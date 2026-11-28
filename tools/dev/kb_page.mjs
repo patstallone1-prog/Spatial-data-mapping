@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+// Open this checkout's page in a fresh headless Chrome with the real GPU, wait until the world (or
+// Kerbside City's Marina) is built, then run steps against it: scripts, key presses, clicks,
+// pictures, and a memory and frame measurement. One run at a time on the machine (heavy_lock.mjs).
+//
+//     node tools/dev/kb_page.mjs --mode city --js look.js --shot out.png --measure
+//
+// Options (steps run in the order given):
+//   --mode city|explore     which mode the page starts in (default city)
+//   --page app-model.html   page under docs/ (default app-model.html)
+//   --query "at=...&x=1"    extra URL parameters (home=0 is always added: no lobby)
+//   --docs <dir>            the folder served (default: this checkout's docs/)
+//   --size 1440x872         viewport
+//   --settle 20             seconds to wait after the world is ready
+//   --timeout 600           seconds to wait for the world before giving up
+//   --ready "<expression>"  what "ready" means instead of "the world is built": for the light
+//                           one-feature sheets, e.g. --page city/car-sheet.html --ready "window.sheetReady"
+//   --no-store              answer /store/* with 404 instead of fetching it from the live site
+//   --console               print the page's console lines and exceptions to stderr
+//   --js <file>             STEP: evaluate the file as the body of an async function in the page;
+//                           its return value (JSON) is printed. `kb.sleep(ms)` is available.
+//   --eval "<expression>"   STEP: the same, from the command line
+//   --shot <png>            STEP: a picture of the page as it is now
+//   --key "ArrowUp:1500"    STEP: hold a key for that many ms (modifiers: "Shift+ArrowUp:1500")
+//   --click "720,430"       STEP: a left click at that point ("right:720,430" for a right click)
+//   --wait 5                STEP: wait that many seconds
+//   --measure               STEP: heap after a collection, GPU objects, triangles drawn, frame times
+//
+// Prints one JSON object: { ready, loadS, steps: [...], failedRequests, exceptions }.
+// The static server answers /store/* from the deployed site, since the bucket is not local.
+
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { acquireHeavyLock, requireDisk } from "./heavy_lock.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const LIVE = "https://spatial-data-mapping.vercel.app";
+const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure"]);
+const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready"]);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export function parseArgs(argv) {
+  const options = { mode: "city", page: "app-model.html", query: "", docs: path.join(ROOT, "docs"), size: "1440x872", settle: 20, timeout: 600, max: 2400, ready: "", store: true, console: false, steps: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i].replace(/^--/, "");
+    if (!argv[i].startsWith("--")) throw new Error(`unexpected argument ${argv[i]}`);
+    if (flag === "no-store") options.store = false;
+    else if (flag === "console") options.console = true;
+    else if (flag === "measure") options.steps.push({ measure: true });
+    else if (STEP_FLAGS.has(flag)) options.steps.push({ [flag]: argv[++i] });
+    else if (VALUE_FLAGS.has(flag)) options[flag] = argv[++i];
+    else throw new Error(`unknown option --${flag}`);
+  }
+  for (const key of ["settle", "timeout", "max"]) options[key] = Number(options[key]);
+  if (!["city", "explore"].includes(options.mode)) throw new Error("--mode is city or explore");
+  const [width, height] = options.size.split("x").map(Number);
+  if (!(width > 0 && height > 0)) throw new Error("--size is WIDTHxHEIGHT");
+  return { ...options, width, height };
+}
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".glb": "model/gltf-binary",
+  ".gltf": "model/gltf+json", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
+
+//: docs/ as a static site on a free local port; /store/* fetched from the deployed site (or 404).
+export function staticServer(docs, { store = true, live = LIVE } = {}) {
+  const root = path.resolve(docs);
+  const server = http.createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url, "http://x");
+      if (url.pathname.startsWith("/store/")) {
+        if (!store) { response.writeHead(404).end(); return; }
+        const upstream = await fetch(live + url.pathname + url.search);
+        const body = Buffer.from(await upstream.arrayBuffer());
+        response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/octet-stream", "cache-control": "no-store" }).end(body);
+        return;
+      }
+      let file = path.join(root, decodeURIComponent(url.pathname));
+      if (file !== root && !file.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
+      let stat = fs.statSync(file, { throwIfNoEntry: false });
+      if (stat?.isDirectory()) { file = path.join(file, "index.html"); stat = fs.statSync(file, { throwIfNoEntry: false }); }
+      if (!stat?.isFile()) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "content-length": stat.size, "cache-control": "no-store" });
+      if (request.method === "HEAD") { response.end(); return; }
+      fs.createReadStream(file).pipe(response);
+    } catch (error) {
+      response.writeHead(502).end(String(error.message || error));
+    }
+  });
+  return new Promise((done, fail) => {
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => done({ server, port: server.address().port }));
+  });
+}
+
+//: A DevTools protocol session over one websocket: send(method, params) and on(event, handler).
+function cdpSession(wsUrl) {
+  const socket = new WebSocket(wsUrl);
+  const waiting = new Map(), handlers = new Map();
+  let next = 0;
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && waiting.has(message.id)) {
+      const { done, fail } = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (message.error) fail(new Error(`${message.error.message}`)); else done(message.result);
+    } else if (message.method) for (const handler of handlers.get(message.method) || []) handler(message.params);
+  });
+  const opened = new Promise((done, fail) => { socket.addEventListener("open", done); socket.addEventListener("error", () => fail(new Error("DevTools socket failed"))); });
+  return {
+    opened,
+    send: (method, params = {}) => new Promise((done, fail) => { const id = ++next; waiting.set(id, { done, fail }); socket.send(JSON.stringify({ id, method, params })); }),
+    on: (event, handler) => { handlers.set(event, [...(handlers.get(event) || []), handler]); },
+    close: () => socket.close(),
+  };
+}
+
+const KEY_CODES = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, " ": 32, Space: 32, Shift: 16, Delete: 46, Tab: 9 };
+export function keyStep(text) {
+  const at = String(text).lastIndexOf(":");
+  const combo = at > 0 ? String(text).slice(0, at) : String(text), ms = at > 0 ? String(text).slice(at + 1) : "80";
+  const parts = combo.split("+"), last = parts.pop();
+  const key = last === "Space" ? " " : last;
+  const code = key === " " ? "Space" : key.length === 1 ? (/[0-9]/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`) : key;
+  const modifiers = (parts.includes("Alt") ? 1 : 0) | (parts.includes("Ctrl") ? 2 : 0) | (parts.includes("Meta") ? 4 : 0) | (parts.includes("Shift") ? 8 : 0);
+  const windowsVirtualKeyCode = KEY_CODES[key] ?? key.toUpperCase().charCodeAt(0);
+  return { key, code, modifiers, windowsVirtualKeyCode, holdMs: Number(ms) };
+}
+
+// What the page reports about itself while it loads.
+const STATE = `(() => { const s = typeof kerbsideLoadState === "function" ? kerbsideLoadState() : null;
+  const c = typeof kerbsideCity === "function" ? kerbsideCity() : null; let g = null;
+  try { const held = window.kerbside?.activeGuest, a = typeof held === "function" ? held() : held; g = a ? { ready: Boolean(a.ready), strip: a.stripKey || "" } : null; } catch {}
+  const text = (id) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent.trim().slice(0, 80) : ""; };
+  return JSON.stringify({ loaded: Boolean(s?.loaded), waiting: s?.waiting ?? null, city: Boolean(c), guest: g, step: text("city-loading-step") || text("progress") }); })()`;
+
+// Frame times over a few seconds, GPU object counts and what the scene draws.
+const MEASURE = `(async () => {
+  const frames = []; let last = performance.now();
+  await new Promise((done) => { const end = last + 6000; const tick = (now) => { frames.push(now - last); last = now; if (now < end) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); setTimeout(done, 9000); });
+  frames.shift(); const sorted = [...frames].sort((a, b) => a - b);
+  const r = window.kerbside?.renderer, info = r?.info;
+  let meshes = 0, triangles = 0, instanced = 0;
+  const count = (scene) => scene?.traverseVisible?.((o) => { if (!o.isMesh || !o.geometry) return; meshes += 1; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position?.count || 0) / 3; triangles += n * (o.isInstancedMesh ? o.count : 1); if (o.isInstancedMesh) instanced += o.count; });
+  count(window.kerbside?.scene);
+  let memory = null; try { memory = typeof kerbsideMemory === "function" ? kerbsideMemory() : null; } catch {}
+  let city = null; try { const c = kerbsideCity?.(); city = c ? { people: c.peopleNow?.().length ?? null } : null; } catch {}
+  return JSON.stringify({
+    heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+    gpu: info ? { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? null } : null,
+    scene: { visibleMeshes: meshes, visibleTriangles: Math.round(triangles), instances: instanced },
+    frames: frames.length ? { n: frames.length, fps: +(1000 / (frames.reduce((a, b) => a + b, 0) / frames.length)).toFixed(1), p95ms: +sorted[Math.floor(sorted.length * 0.95)].toFixed(1), worstMs: +sorted.at(-1).toFixed(1), over250ms: frames.filter((f) => f > 250).length } : null,
+    governor: memory ? { live: memory.live ?? null, heap: memory.heap ?? null } : null, city });
+})()`;
+
+async function run(options) {
+  requireDisk(3);
+  const release = await acquireHeavyLock({ what: `kb_page ${options.mode} (${path.basename(path.dirname(path.resolve(options.docs)))})` });
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kb-page-"));
+  const { server, port } = await staticServer(options.docs, { store: options.store });
+  const chromePath = process.env.KERBSIDE_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--use-angle=metal", "--enable-gpu",
+    "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--no-first-run", "--no-default-browser-check", "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--hide-scrollbars", `--window-size=${options.width},${options.height}`, "about:blank"],
+  { stdio: "ignore" });
+  const awake = spawn("caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+  awake.on("error", () => {});
+  let session = null, keepFront = null, finished = false;
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    clearInterval(keepFront);
+    try { session?.close(); } catch { /* already closed */ }
+    try { chrome.kill("SIGKILL"); } catch { /* already gone */ }
+    try { awake.kill(); } catch { /* already gone */ }
+    server.close();
+    // Chrome may still be writing as it dies: remove the profile once it has.
+    for (let i = 0; i < 5; i += 1) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { /* retry */ } }
+    release();
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { cleanup(); process.exit(130); });
+  const watchdog = setTimeout(() => { console.error(`kb_page: stopped after ${options.max}s`); cleanup(); process.exit(124); }, options.max * 1000);
+  const out = { ready: false, loadS: null, steps: [], failedRequests: [], exceptions: [] };
+  try {
+    let devtools = null;
+    for (let i = 0; i < 100 && !devtools; i += 1) {
+      await sleep(200);
+      try { devtools = Number(fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch { /* not up yet */ }
+    }
+    if (!devtools) throw new Error("Chrome did not start (KERBSIDE_CHROME points at its binary)");
+    const targets = await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json();
+    session = cdpSession(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+    await session.opened;
+    const { send, on } = session;
+    const evaluate = async (expression) => {
+      const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      return result.result.value;
+    };
+    await send("Page.enable");
+    await send("Network.enable");
+    await send("Performance.enable");
+    await send("Network.setCacheDisabled", { cacheDisabled: true });
+    await send("Network.clearBrowserCache");
+    const urls = new Map();
+    on("Network.requestWillBeSent", (p) => urls.set(p.requestId, p.request.url));
+    on("Network.responseReceived", (p) => { if (p.response.status >= 400 && out.failedRequests.length < 40) out.failedRequests.push(`${p.response.status} ${p.response.url.replace(`http://127.0.0.1:${port}`, "")}`); });
+    on("Network.loadingFailed", (p) => { if (!p.canceled && out.failedRequests.length < 40) out.failedRequests.push(`${p.errorText} ${(urls.get(p.requestId) || "").replace(`http://127.0.0.1:${port}`, "")}`); });
+    if (options.console) {
+      await send("Runtime.enable");
+      on("Runtime.consoleAPICalled", (p) => console.error(`[page ${p.type}]`, p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 400)));
+    } else await send("Log.enable");
+    on("Runtime.exceptionThrown", (p) => { const text = p.exceptionDetails.exception?.description || p.exceptionDetails.text; if (out.exceptions.length < 20) out.exceptions.push(String(text).slice(0, 400)); });
+    on("Log.entryAdded", (p) => { if (p.entry.level === "error" && p.entry.source === "javascript" && out.exceptions.length < 20) out.exceptions.push(String(p.entry.text).slice(0, 400)); });
+    await send("Emulation.setDeviceMetricsOverride", { width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false });
+    // A headless tab nobody is looking at stops drawing frames, and the Marina never finishes.
+    const front = () => Promise.all([send("Emulation.setFocusEmulationEnabled", { enabled: true }), send("Page.bringToFront")]).catch(() => {});
+    await front();
+    keepFront = setInterval(front, 4000);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("kerbside:mode", ${JSON.stringify(options.mode)}); } catch {}
+      window.kb = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };` });
+    const query = ["home=0", options.query].filter(Boolean).join("&");
+    const started = Date.now();
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/${options.page}?${query}` });
+    let state = null, said = "";
+    while (Date.now() - started < options.timeout * 1000) {
+      await sleep(2000);
+      if (options.ready) {
+        try { if (await evaluate(`Boolean(${options.ready})`)) { out.ready = true; break; } } catch { /* not there yet */ }
+        continue;
+      }
+      try { state = JSON.parse(await evaluate(STATE)); } catch { continue; }
+      const line = state.loaded ? (state.guest?.ready ? "loaded" : "loaded; waiting for the City area") : state.step;
+      if (line && line !== said) { said = line; console.error(`[${Math.round((Date.now() - started) / 1000)}s] ${line}`); }
+      if (state.loaded && (options.mode !== "city" || (state.city && state.guest?.ready))) { out.ready = true; break; }
+    }
+    out.loadS = Math.round((Date.now() - started) / 1000);
+    out.state = state;
+    if (out.ready) await sleep(options.settle * 1000);
+    for (const step of options.steps) {
+      const result = { ...step };
+      try {
+        if (step.js || step.eval) {
+          const body = step.js ? fs.readFileSync(step.js, "utf8") : `return (${step.eval});`;
+          result.value = await evaluate(`(async () => { ${body}\n})()`);
+        } else if (step.shot) {
+          const { data } = await send("Page.captureScreenshot", { format: "png" });
+          fs.mkdirSync(path.dirname(path.resolve(step.shot)), { recursive: true });
+          fs.writeFileSync(step.shot, Buffer.from(data, "base64"));
+        } else if (step.key) {
+          const { holdMs, ...key } = keyStep(step.key);
+          await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+          for (let held = 0; held < holdMs; held += 50) { await sleep(Math.min(50, holdMs - held)); if (held + 50 < holdMs) await send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: true, ...key }); }
+          await send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+        } else if (step.click) {
+          const right = step.click.startsWith("right:"), [x, y] = step.click.replace("right:", "").split(",").map(Number);
+          const mouse = { x, y, button: right ? "right" : "left", clickCount: 1 };
+          await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+          await send("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse });
+          await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse });
+        } else if (step.wait) await sleep(Number(step.wait) * 1000);
+        else if (step.measure) {
+          await send("HeapProfiler.collectGarbage");
+          result.value = JSON.parse(await evaluate(MEASURE));
+          const metrics = (await send("Performance.getMetrics")).metrics;
+          result.value.v8HeapMB = Math.round((metrics.find((m) => m.name === "JSHeapUsedSize")?.value || 0) / 1048576);
+        }
+      } catch (error) { result.error = String(error.message || error).slice(0, 600); }
+      out.steps.push(result);
+    }
+  } finally {
+    clearTimeout(watchdog);
+    cleanup();
+  }
+  return out;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  let options;
+  try { options = parseArgs(process.argv.slice(2)); } catch (error) { console.error(String(error.message || error)); process.exit(2); }
+  run(options).then((out) => { console.log(JSON.stringify(out, null, 1)); process.exit(out.ready ? 0 : 3); },
+    (error) => { console.error(String(error.stack || error)); process.exit(1); });
+}

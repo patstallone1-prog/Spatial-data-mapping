@@ -1,0 +1,56 @@
+// The development page harness (tools/dev/kb_page.mjs) and the one-heavy-job lock it takes.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { acquireHeavyLock, freeDiskGiB, lockOwner } from "../tools/dev/heavy_lock.mjs";
+import { keyStep, parseArgs, staticServer } from "../tools/dev/kb_page.mjs";
+
+test("steps keep the order they were given in", () => {
+  const options = parseArgs(["--mode", "explore", "--js", "a.js", "--shot", "a.png", "--key", "Shift+ArrowUp:900", "--measure", "--size", "800x600", "--no-store"]);
+  assert.equal(options.mode, "explore");
+  assert.deepEqual(options.steps, [{ js: "a.js" }, { shot: "a.png" }, { key: "Shift+ArrowUp:900" }, { measure: true }]);
+  assert.deepEqual([options.width, options.height, options.store], [800, 600, false]);
+  assert.equal(parseArgs(["--page", "city/car-sheet.html", "--ready", "window.sheetReady"]).ready, "window.sheetReady");
+  assert.throws(() => parseArgs(["--mode", "moon"]), /city or explore/);
+  assert.throws(() => parseArgs(["--nope"]), /unknown option/);
+});
+
+test("a key step names the key, its code and how long it is held", () => {
+  assert.deepEqual(keyStep("Shift+ArrowUp:900"), { key: "ArrowUp", code: "ArrowUp", modifiers: 8, windowsVirtualKeyCode: 38, holdMs: 900 });
+  assert.deepEqual(keyStep("x"), { key: "x", code: "KeyX", modifiers: 0, windowsVirtualKeyCode: 88, holdMs: 80 });
+  assert.equal(keyStep("Space:200").code, "Space");
+  assert.equal(keyStep("3").code, "Digit3");
+});
+
+test("only one heavy job holds the lock, and a dead owner's lock is taken over", async () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "kb-lock-")), "lock");
+  const release = await acquireHeavyLock({ what: "first", dir });
+  assert.equal(lockOwner(dir).pid, process.pid);
+  await assert.rejects(acquireHeavyLock({ what: "second", dir, waitS: 0.2, pollMs: 50, log: () => {} }), /still held/);
+  release();
+  assert.equal(lockOwner(dir), null);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify({ pid: 2 ** 22 + 12345, what: "gone", since: "" }));
+  fs.utimesSync(dir, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+  const again = await acquireHeavyLock({ what: "third", dir, waitS: 5, pollMs: 50, log: () => {} });
+  assert.equal(lockOwner(dir).what, "third");
+  again();
+  assert.ok(freeDiskGiB("/") > 0);
+});
+
+test("the static server serves the folder and nothing outside it", async () => {
+  const docs = fs.mkdtempSync(path.join(os.tmpdir(), "kb-docs-"));
+  fs.writeFileSync(path.join(docs, "a.mjs"), "export const a = 1;");
+  const { server, port } = await staticServer(docs, { store: false });
+  try {
+    const ok = await fetch(`http://127.0.0.1:${port}/a.mjs`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("content-type"), "text/javascript");
+    assert.equal(await ok.text(), "export const a = 1;");
+    assert.equal((await fetch(`http://127.0.0.1:${port}/missing.json`)).status, 404);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/store/avatars/catalogue.json`)).status, 404);
+    assert.notEqual((await fetch(`http://127.0.0.1:${port}/%2e%2e/%2e%2e/etc/hosts`)).status, 200);
+  } finally { server.close(); }
+});
