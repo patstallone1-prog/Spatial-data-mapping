@@ -63,6 +63,7 @@ const CSS = `
 `;
 
 import { exhibitSvg } from "./trial.mjs";
+import { sortMessage } from "./npc-talk.mjs";
 const TAB_LABEL = { players: "Players", npc: "NPC", system: "System" };
 
 export function messagesPanel(api) {

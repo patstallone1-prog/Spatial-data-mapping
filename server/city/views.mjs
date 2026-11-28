@@ -126,6 +126,8 @@ export function viewFor(world, pid, copy = null) {
   }
   if (o.commerce) {
     const C = o.commerce;
+    // Other players' listings on sale, as anyone may see them (the phone's Shop: docs/city/phone-world.mjs).
+    C.market = world.marketListings ? world.marketListings(pid) : [];
     C.listings = (C.listings || []).filter((l) => l.pid === pid);
     C.consigned = (C.consigned || []).filter((x) => x.pid === pid);
     C.quotes = (C.quotes || []).filter(([, q]) => !q?.pid || q.pid === pid);
