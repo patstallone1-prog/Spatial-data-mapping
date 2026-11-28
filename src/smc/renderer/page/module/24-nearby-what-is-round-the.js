@@ -946,6 +946,8 @@ addEventListener("keydown", (e) => {
   // garage. On the map, your own garage (the living city's, docs/city/view.mjs enterKey).
   if (typeof livingCity !== "undefined" && livingCity?.enterKey?.({ map: !cityGame() })) { e.preventDefault(); return; }
   if (enterOrLeave()) e.preventDefault();
+  // Nothing in reach to go in or out of: say so, rather than nothing at all (2026-11-28 audit).
+  else if (cityGame() && typeof livingCity !== "undefined") livingCity?.notify?.("Enter: nothing here to go into, get on or open. Walk up to a door, a car, a bus or your bike.");
 });
 
 //: The light of the room the walker is in: one lamp, moved to the ceiling light of whichever
