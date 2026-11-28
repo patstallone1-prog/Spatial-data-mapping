@@ -9,7 +9,13 @@
 //    stairwell, and it does not overlap a wall or another piece. A table that fails is moved, with
 //    its chairs and whatever is on it, to the nearest place in its room that passes. It is turned
 //    only by a quarter, a half or three quarters, and only where no unturned place passes. A table
-//    with nowhere to go is left out.
+//    with nowhere to go is left out. A restaurant's dining room is not moved: the restaurant engine
+//    lays its seating groups on connected 0.95 m routes from the door and the counter, and moving
+//    one of its joined tables on its own left chairs at the wrong table (2026-11-28).
+// 3. No table and no chair of a restaurant, a cafe or a bar has any part in its kitchen, its
+//    stores or its dish room: one that has is left out, with what goes with it.
+// 4. Every chair starts facing its table: a dining chair turned to its dining table, an office
+//    chair to its desk (docs/city/seating-check.mjs holds the rule and the check).
 //
 // Plan coordinates are the house's own: x east, z north (position_m is [x, y, z]; footprints and
 // segments are [x, z]). rotation_deg turns a piece counter-clockwise in that plan (the renderer
@@ -22,6 +28,12 @@ export const SEARCH_STEP_M = 0.15;
 const RAY_M = 2.5;
 const TABLES = { dining_table: ["dining_chair"], coffee_table: [], desk: ["office_chair"] };
 const NOT_FOR_TABLES = new Set(["hallway", "stair", "closet", "full_bathroom", "toilet", "utility"]);
+//: A food business's rooms that no table or chair stands in.
+export const KITCHEN_ROOMS = new Set(["professional_kitchen", "prep", "dish", "dry_storage", "walk_in", "storage", "back_of_house"]);
+//: Which chair goes to which kind of table.
+const CHAIR_OF = { dining_chair: "dining_table", office_chair: "desk" };
+//: A chair counts as facing its table when it points within this of it (seating-check.mjs).
+export const CHAIR_FACING_MAX_DEG = 60;
 
 // ---- small geometry --------------------------------------------------------------------------
 const ringOf = (poly) => poly?.coordinates?.[0] || [];
@@ -115,6 +127,81 @@ function clearStairLandings(house, report) {
       for (const [a, b] of pieces) walls.push({ ...w, segment: { type: "LineString", coordinates: [a, b] }, cut_for_stair: true });
     }
     f.walls = walls;
+  }
+}
+
+// ---- 3. kitchens ------------------------------------------------------------------------------
+//: A restaurant, cafe or bar: the restaurant engine's schema, or a plan with a professional kitchen.
+export function isFoodBusiness(house) {
+  return house.schema === "kerbside.inferred_restaurant/1" || (house.storeys || []).some((f) => (f.rooms || []).some((r) => r.kind === "professional_kitchen"));
+}
+//: Whether any part of a piece (its footprint) is in a polygon: a corner inside, or a crossing.
+function pieceIn(o, poly) {
+  const fr = ringOf(o.footprint), pr = ringOf(poly);
+  if (fr.some((p) => inPoly(p[0], p[1], poly)) || pr.some((p) => inRing(p[0], p[1], fr))) return true;
+  for (const [a, b] of edges(fr)) for (const [c, d] of edges(pr)) if (segmentsCross(a, b, c, d)) return true;
+  return false;
+}
+function clearKitchens(f, report) {
+  const kitchens = (f.rooms || []).filter((r) => KITCHEN_ROOMS.has(r.kind)).map((r) => r.polygon);
+  if (!kitchens.length) return;
+  const seated = (o) => ["dining_table", "dining_chair", "booth", "bar_stool"].includes(o.role) && o.support?.kind === "floor" && o.footprint;
+  const gone = new Set();
+  for (const o of f.objects || []) if (seated(o) && kitchens.some((k) => pieceIn(o, k))) {
+    // The piece and its whole seating group (its table, the chairs at it, what stands on them).
+    const group = o.seating_group;
+    for (const p of f.objects) if (p === o || (group && p.seating_group === group)) gone.add(p);
+  }
+  for (const p of f.objects || []) if (p.support?.kind === "object" && [...gone].some((g) => g.id === p.support.id)) gone.add(p);
+  if (!gone.size) return;
+  report.kitchen_seating_removed += [...gone].filter((o) => o.role === "dining_table" || o.role === "booth").length || 1;
+  f.objects = f.objects.filter((o) => !gone.has(o));
+}
+
+// ---- 4. chairs face their tables -------------------------------------------------------------
+//: The way a piece at ``rotation_deg`` faces, in plan (x east, z north): its local +z, turned.
+const frontOf = (deg) => { const t = (deg || 0) * Math.PI / 180; return [-Math.sin(t), Math.cos(t)]; };
+//: The nearest point of a piece's footprint (its outline, or inside it) to (x, z).
+function nearestOn(o, x, z) {
+  const r = ringOf(o.footprint);
+  if (r.length && inRing(x, z, r)) return [x, z];
+  let best = [o.position_m[0], o.position_m[2]], bd = Infinity;
+  for (const [a, b] of edges(r)) {
+    const ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / L2));
+    const px = a[0] + ex * t, pz = a[1] + ez * t, d = Math.hypot(px - x, pz - z);
+    if (d < bd) { bd = d; best = [px, pz]; }
+  }
+  return best;
+}
+function faceChairs(f, report) {
+  for (const [chairRole, tableRole] of Object.entries(CHAIR_OF)) {
+    const tables = (f.objects || []).filter((o) => o.role === tableRole && o.position_m);
+    if (!tables.length) continue;
+    for (const c of f.objects) {
+      if (c.role !== chairRole || !c.position_m) continue;
+      const [cx, , cz] = c.position_m;
+      // Its own table (the same seating group), else the nearest.
+      const own = c.seating_group && tables.filter((t) => t.seating_group === c.seating_group);
+      let table = null, bd = 1.25;
+      for (const t of own?.length ? own : tables) {
+        const [px, pz] = nearestOn(t, cx, cz), d = Math.hypot(px - cx, pz - cz);
+        if (d < bd || (own?.length && !table)) { bd = d; table = t; }
+      }
+      if (!table) continue;
+      let [px, pz] = nearestOn(table, cx, cz);
+      if (Math.hypot(px - cx, pz - cz) < 0.05) [px, pz] = [table.position_m[0], table.position_m[2]];
+      const [fx, fz] = frontOf(c.rotation_deg), L = Math.hypot(px - cx, pz - cz) || 1;
+      const err = Math.acos(Math.max(-1, Math.min(1, (fx * (px - cx) + fz * (pz - cz)) / L))) * 180 / Math.PI;
+      if (err <= CHAIR_FACING_MAX_DEG) continue;
+      // Turned about its own middle to face the table: its footprint turns with it.
+      const want = Math.atan2(-(px - cx), pz - cz) * 180 / Math.PI, turn = (want - (c.rotation_deg || 0)) * Math.PI / 180;
+      const cs = Math.cos(turn), sn = Math.sin(turn), rot = (p) => [cx + (p[0] - cx) * cs - (p[1] - cz) * sn, cz + (p[0] - cx) * sn + (p[1] - cz) * cs];
+      if (c.footprint) c.footprint = { ...c.footprint, coordinates: c.footprint.coordinates.map((r) => r.map(rot)) };
+      if (Array.isArray(c.interaction_point_m)) c.interaction_point_m = rot(c.interaction_point_m);
+      c.rotation_deg = ((want % 360) + 360) % 360;
+      c.layout_rule = "turned_to_face_table";
+      report.chairs_turned += 1;
+    }
   }
 }
 
@@ -272,10 +359,15 @@ function placeTables(house, f, report) {
 //: ``layout_rules`` report of what was changed.
 export function applyLayoutRules(house) {
   const out = structuredClone(house);
-  const report = { stair_walls_cut: 0, tables: 0, tables_moved: 0, tables_turned: 0, tables_removed: 0 };
+  const report = { stair_walls_cut: 0, tables: 0, tables_moved: 0, tables_turned: 0, tables_removed: 0, kitchen_seating_removed: 0, chairs_turned: 0 };
   try {
     clearStairLandings(out, report);
-    for (const f of out.storeys || []) placeTables(out, f, report);
+    const food = isFoodBusiness(out);
+    for (const f of out.storeys || []) {
+      if (!food) placeTables(out, f, report);
+      if (food) clearKitchens(f, report);
+      faceChairs(f, report);
+    }
   } catch (error) {
     report.error = String(error?.message || error);
     return Object.assign(structuredClone(house), { layout_rules: report });
