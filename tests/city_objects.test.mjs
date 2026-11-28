@@ -12,6 +12,7 @@ import { rewindToNormals, fleetFile, FULL_FOR_TRAFFIC } from "../docs/city/vehic
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const O = JSON.parse(readFileSync(new URL("../docs/city/objects.json", import.meta.url)));
+const CREDITS = readFileSync(new URL("../docs/city/models/objects/CREDITS.md", import.meta.url), "utf8");
 
 test("every model the manifest names is on disk, small, CC0 or credited CC-BY, and has a near tier", () => {
   let total = 0;
@@ -24,7 +25,10 @@ test("every model the manifest names is on disk, small, CC0 or credited CC-BY, a
     assert.ok(bytes < 200_000, `${id} is ${bytes} bytes`);
     // The lab's own kits are CC0; the store imports (docs/53-store-catalogue.md) are CC0 or CC-BY
     // 4.0, and a CC-BY model is credited by title, author and source.
-    assert.ok(["CC0-1.0", "CC-BY-4.0"].includes(a.license), `${id}: ${a.license}`);
+    // The table's plate and bowl (scripts/build_city_tableware.mjs) are free CGTrader models, each
+    // listed with its licence line in models/objects/CREDITS.md.
+    if (a.provider === "CGTrader") assert.ok(CREDITS.includes(a.file) && CREDITS.includes(a.source), `${id} is in CREDITS.md`);
+    else assert.ok(["CC0-1.0", "CC-BY-4.0"].includes(a.license), `${id}: ${a.license}`);
     if (a.license === "CC-BY-4.0") assert.ok(credited.has(id), `${id} is credited`);
     assert.equal(a.tiers[0].node, "near");
     assert.ok(a.tiers[0].triangles <= O.lod.near_max_triangles, `${id} near tier ${a.tiers[0].triangles}`);

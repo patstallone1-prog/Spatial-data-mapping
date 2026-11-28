@@ -82,6 +82,7 @@ import { NO_POCKETS, figurePlan, figureReach, npcFigures } from "./npc-figures.m
 import { BOTTOM_CODE, TOP_CODE, dressFor, looksOf } from "./wardrobe.mjs";
 import { strideBodies } from "./stride.mjs";
 import { bindingOf, objectKit, projectedPx, tierFor } from "./objects.mjs";
+import { useImportedWare } from "./tableware.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 
 const SAVE_SOLO = "kerbside:city:world";
@@ -259,6 +260,8 @@ export async function startCity(ctx) {
   // model from the user's object lab, fetched the first time it is seen.
   const OBJ = await fetch(ctx.asset("city/objects.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const kit = OBJ && ctx.loadModel ? objectKit(THREE, ctx, OBJ, R) : null;
+  // The imported plate and bowl (tableware.mjs): fetched when the first is laid, not now.
+  if (ctx.loadModel) useImportedWare(THREE, { loadModel: ctx.loadModel, asset: ctx.asset });
   const tolls = await fetch(ctx.asset("highway-tolls.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const gantries = (tolls?.tolls || []).filter((t) => t.kind === "toll_gantry" && Array.isArray(t.p)).map((t) => {
     const [x, z] = ctx.fromLonLat(t.p[0], t.p[1]);
