@@ -90,7 +90,9 @@ def build() -> dict:
     OPUS_LOG.write_text(json.dumps(log, indent=1, sort_keys=True) + "\n")
     opus = 0
     for osm_id, b in log["buildings"].items():
-        if osm_id in ways and b["class"] in SUPPORTED:
+        # (Glass only from a reading: a building the reader saw as nearly all glass, its windows
+        # discounted, smc.exteriors.wall_materials WINDOW_WEIGHT.)
+        if osm_id in ways and (b["class"] in SUPPORTED or b["class"] == "glass"):
             assigned[osm_id] = {"class": b["class"], "confidence": b["confidence"], "basis": "opus_wall_reading",
                                 **({"colour": b["colour"]} if b.get("colour") else {})}
             opus += 1
