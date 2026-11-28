@@ -2021,6 +2021,9 @@ diffuseColor.rgb *= kbCloth;`);
     // Handed over: in the hand at once (a meal with no table to go to as well).
     const toHand = split.hand[0]?.item || (split.table.length && !atTable ? split.table[0].item : null);
     if (toHand) holdItem(toHand);
+    // What is handed over the counter (a bag, a cone, a coffee): the hand out for it at the
+    // counter's height, closing on it (body-moves.mjs reachPose).
+    if ((split.hand.length || split.pack.length) && !pose.kind && !seated.on) { const c = clerk.at || counterPoint(); if (c) ctx.faceTo?.(c.x, c.z); reachFor("reach", 1.05, "grip", () => {}); }
     return r;
   }
   // Shopping in person (shop-floor.mjs, shopping.mjs): the shelves' products taken into a basket and
