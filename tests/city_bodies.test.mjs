@@ -327,3 +327,18 @@ test("the law is pure: the same meeting gives the same answer, and nothing is ch
   assert.equal(JSON.stringify(CAT.mechanics.bodies), before);
   assert.ok(BODIES.crush_share > 0);
 });
+
+test("take_ground: a hand takes what the ground gives, within reach, and only things that come from the ground", async () => {
+  const { CityWorld } = await import("../docs/city/world.mjs");
+  const { loadRules } = await import("../docs/city/core.mjs");
+  const w = new CityWorld(loadRules(JSON.parse(read("../docs/city/rules.json"))), { now: Date.UTC(2026, 10, 4, 21, 0) });
+  const at = { x: 0, z: 0, lon: -122.4194, lat: 37.7749 };
+  w.submit("ana", "join", { name: "Ana", at });
+  const g = B.ground("yard");
+  const r = w.submit("ana", "take_ground", { x: 1, z: 0.5, item: g.takes[0].item, surface: g.surface, at });
+  assert.equal(r.ok, true, r.error); assert.equal(r.item, "grass_blades"); assert.equal(r.surface, "yard");
+  assert.equal(w.player("ana").inventory.grass_blades, 1);
+  assert.equal(w.submit("ana", "take_ground", { x: 40, z: 0, item: "handful_of_dirt", at }).ok, false, "too far");
+  assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "umbrella", at }).ok, false, "not the ground's to give");
+  assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "handful_of_dirt", at }).ok, true);
+});

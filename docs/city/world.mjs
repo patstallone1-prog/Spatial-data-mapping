@@ -509,6 +509,22 @@ export class CityWorld {
     else this.items.delete(thing.id);
     return { item: thing.item, qty: thing.qty, carry: this.carry(p), class: lift.class };
   }
+  //: Taking from the ground under your hand what a hand can take from it: a few blades of grass, a
+  //: handful of dirt or sand, a pebble, a twig, fallen leaves (rules items marked ``from_ground``;
+  //: which of them a ground gives is the object catalogue's, mechanics.ground -- bodies.mjs
+  //: ``ground``). ``x``, ``z``: where (within arm's reach); ``item``: what; ``surface``: the
+  //: ground's name, kept with the record.
+  cmd_take_ground(pid, { x, z, item, surface = null } = {}) {
+    const p = this.player(pid), spec = this.R.items[item];
+    if (!spec || !spec.from_ground) throw new CityError("nothing like that can be taken from the ground");
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot((p.x ?? 1e9) - x, (p.z ?? 1e9) - z) > 3) throw new CityError("too far to reach");
+    const c = this.carry(p);
+    const lift = canLift(this.R, item, p.vitals.strength, c.kg, c.capacity, 1);
+    if (!lift.ok) throw new CityError(lift.reason);
+    if (slotsUsed({ ...p.inventory, [item]: (p.inventory[item] || 0) + 1 }) > SLOTS) throw new CityError(`no room in your inventory: all ${SLOTS} slots are full`);
+    p.inventory[item] = (p.inventory[item] || 0) + 1;
+    return { item, qty: 1, kg: spec.kg, surface: surface ? String(surface).slice(0, 60) : null, carry: this.carry(p) };
+  }
   //: Handing something to another player.
   cmd_give_item(pid, { to, item, qty = 1 }) {
     const p = this.player(pid), q = this.player(to);
@@ -1888,7 +1904,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
-  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "book_service", "use_booking",
+  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
   ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
