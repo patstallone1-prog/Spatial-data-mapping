@@ -56,6 +56,56 @@ const SIZE = {
 //: The aisle kept clear between fixtures (m), the way from the door, and the stock room's depth.
 export const STORE_AISLE_M = 1.2, STOCKROOM_M = 2.4;
 
+//: The largest room rectangle that stands wholly inside the building: ``outline`` is its footprint
+//: in the shop frame as [x, z] (x across the front, z in from it), the room starts at the front
+//: (z 0) and runs back, across [centre - width/2, centre + width/2], no wider than ``width`` nor
+//: deeper than ``depth``, and keeps the door (``doorX``) inside it, a door's width from its sides.
+//: Returns {centre, width, depth} or null when no room of at least ``least`` m across and deep fits.
+//
+// The room used to be ``width`` wide, centred on the front's middle, whatever the building's
+// shape: a shop in a building narrower than that, or set off-centre, had the room standing out of
+// its sides -- over the pavement of a corner building (Noah's Bagels on Chestnut, 2026-11-28).
+export function fitRoomRect(outline, { width, depth, doorX = 0, least = 2.4, step = 0.25 } = {}) {
+  if (!outline || outline.length < 3) return null;
+  const ring = outline[0][0] === outline.at(-1)[0] && outline[0][1] === outline.at(-1)[1] ? outline : [...outline, outline[0]];
+  const xs = ring.map((p) => p[0]), lo = Math.max(Math.min(...xs), doorX - width), hi = Math.min(Math.max(...xs), doorX + width);
+  // How deep the building runs from the front at x: from just inside the front to the first wall
+  // met going back (0 where x is not inside the building just behind the front).
+  const deepAt = (x) => {
+    const zs = [];
+    for (let i = 0; i + 1 < ring.length; i += 1) {
+      const [ax, az] = ring[i], [bx, bz] = ring[i + 1];
+      if ((ax <= x) === (bx <= x)) continue;
+      zs.push(az + (bz - az) * (x - ax) / (bx - ax));
+    }
+    zs.sort((a, b) => a - b);
+    const start = 0.15;
+    let inside = false;
+    for (const z of zs) {
+      if (z > start) return inside ? Math.min(depth, z) : 0;
+      inside = !inside;
+    }
+    return 0;
+  };
+  const cols = [];
+  for (let x = lo; x <= hi + 1e-9; x += step) cols.push([x, deepAt(x)]);
+  let best = null;
+  for (let i = 0; i < cols.length; i += 1) {
+    let d = Infinity;
+    for (let j = i; j < cols.length; j += 1) {
+      d = Math.min(d, cols[j][1]);
+      if (d < least) break;
+      const x0 = cols[i][0], x1 = cols[j][0], w = x1 - x0;
+      if (w > width + 1e-9) break;
+      if (w < least || doorX < x0 + 0.45 || doorX > x1 - 0.45) continue;
+      // (The widest room for its depth; a door near the middle breaks a tie.)
+      const score = w * d - Math.abs((x0 + x1) / 2 - doorX) * 0.01;
+      if (!best || score > best.score) best = { score, centre: (x0 + x1) / 2, width: w, depth: d };
+    }
+  }
+  return best && { centre: best.centre, width: best.width, depth: best.depth };
+}
+
 //: The room for a shop of ``kind`` in a space ``width`` x ``depth`` with its door at ``doorX``:
 //: a supermarket big enough for one laid out as one (grocery-room.mjs, ``name`` its chain).
 export function planStore({ width, depth, doorX = 0, name = "" }, kind) {

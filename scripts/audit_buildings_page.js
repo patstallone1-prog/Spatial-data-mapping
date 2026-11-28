@@ -7,7 +7,9 @@
 //   shots:     pictures (data URLs) of the named places, from the street and from above.
 // Window globals read: kerbside (host), kerbside.activeGuest (the Marina), kerbsideCity().
 // Options come in through window.KB_AUDIT (set with --eval before this step): {shops: N, shots: [...]}.
-const opt = Object.assign({ shops: 400, dwellMs: 1600, shots: [], dump: true }, window.KB_AUDIT || {});
+// A page run holds the machine's page lock for at most 8 minutes (BRIEF.md): by default this only
+// dumps (shops: 0); the rooms of shops are measured in Node from the dump (scripts/audit_buildings.mjs).
+const opt = Object.assign({ shops: 0, dwellMs: 1200, shots: [], dump: true }, window.KB_AUDIT || {});
 const host = window.kerbside, g = host.activeGuest, G = g.window.kerbside, THREE = host.THREE;
 const AREA = [-122.4478, 37.7983, -122.4310, 37.8082];
 const inArea = (p) => p && p[0] >= AREA[0] && p[0] <= AREA[2] && p[1] >= AREA[1] && p[1] <= AREA[3];

@@ -791,8 +791,79 @@ function entryTunnelConflict(entry) {
 // walked up to, the wall that could be seen through stopped the walker at its line
 // (2026-11-12, an engine restaurant entered in the Marina). Every interior without a shell of
 // its own -- the fitted plans and the engine's houses and restaurants alike -- stands in one.
-function outsideWallLining(entry, group, floorY, height) {
-  const lining = [];
+//: The storefront's glass on each outside wall (the designed front's windows, which are real holes
+//: in the facade: cutExteriorWallBands), as {edge: [[t0, t1, sill, head], ...]} -- fractions along
+//: the footprint's edge, heights over the floor. The lining is cut there: a restaurant's lining
+//: was solid plaster behind every window, a blank white wall from inside and from the street
+//: (docs/84-buildings.md).
+function liningGlass(entry) {
+  const plan = typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null;
+  const out = new Map(), ring = entry.local;
+  if (!plan?.origin_lon_lat || !ring?.length) return out;
+  const [ox, north] = xy(...plan.origin_lon_lat);
+  for (const f of plan.facades || []) {
+    const ax = ox + f.a[0], az = -(north + f.a[1]), bx = ox + f.b[0], bz = -(north + f.b[1]);
+    const flen = Math.hypot(bx - ax, bz - az);
+    if (flen < 0.3) continue;
+    // The footprint edge this facade stands on: both its ends within 0.35 m of that edge's line.
+    let edge = -1, best = Infinity;
+    for (let i = 0; i + 1 < ring.length; i += 1) {
+      const [px, pz] = ring[i], [qx, qz] = ring[i + 1], len = Math.hypot(qx - px, qz - pz);
+      if (len < 0.3) continue;
+      const off = (x, z) => Math.abs((x - px) * (qz - pz) - (z - pz) * (qx - px)) / len;
+      const d = Math.max(off(ax, az), off(bx, bz));
+      if (d < 0.35 && d < best) { best = d; edge = i; }
+    }
+    if (edge < 0) continue;
+    const [px, pz] = ring[edge], [qx, qz] = ring[edge + 1], len2 = (qx - px) ** 2 + (qz - pz) ** 2;
+    const tOf = (x, z) => ((x - px) * (qx - px) + (z - pz) * (qz - pz)) / len2;
+    for (const o of f.openings || []) {
+      if (o.kind !== "window" || !(o.w > 0.2) || !(o.h > 0.2)) continue;
+      const at = (u) => [ax + (bx - ax) * (u / flen), az + (bz - az) * (u / flen)];
+      const t0 = tOf(...at(o.u)), t1 = tOf(...at(o.u + o.w));
+      const lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(1, Math.max(t0, t1));
+      if (hi - lo < 1e-3) continue;
+      if (!out.has(edge)) out.set(edge, []);
+      out.get(edge).push([lo, hi, Math.max(0, o.v || 0), Math.max(0, (o.v || 0) + o.h)]);
+    }
+  }
+  return out;
+}
+//: A lining's colour: the house's own first wall colour where its layout gives one (the engine's
+//: restaurants and shops have a palette), else the plaster.
+const LINING_PAINT = new Map();
+function liningMaterial(paint) {
+  if (!paint) return plasterMaterial;
+  if (!LINING_PAINT.has(paint)) LINING_PAINT.set(paint, new THREE.MeshStandardMaterial({ color: new THREE.Color(paint), roughness: 0.92, side: THREE.DoubleSide }));
+  return LINING_PAINT.get(paint);
+}
+function outsideWallLining(entry, group, floorY, height, paint = null) {
+  const lining = [], glass = group ? liningGlass(entry) : new Map(), cut = [];
+  // A run of lining from t = from to t = to on edge i, cut round the storefront's glass: full
+  // height between the windows, and under the sill and over the head of each.
+  const run = (i, from, to, ax, az, bx, bz, ox, oz) => {
+    const p = (t) => [ax + (bx - ax) * t + ox, az + (bz - az) * t + oz];
+    const panes = (glass.get(i) || []).filter(([a, b]) => b > from && a < to).sort((m, n) => m[0] - n[0]);
+    let t = from;
+    // (Quads as four [x, y, z] corners, y over the floor; the reveals close the lining's gap to
+    // the facade round each window, as the doors' do, so no cavity shows past the glass.)
+    const q = (t0, t1, y0, y1) => { const [x0, z0] = p(t0), [x1, z1] = p(t1); cut.push([[x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0]]); };
+    const r = (t0, t1, y0, y1) => { const [x0, z0] = p(t0), [x1, z1] = p(t1); cut.push([[x0 - ox, y0, z0 - oz], [x1 - ox, y0, z1 - oz], [x1, y1, z1], [x0, y1, z0]]); };
+    for (const [a0, b0, sill0, head0] of panes) {
+      const a = Math.max(from, a0), b = Math.min(to, b0);
+      if (b <= t) continue;
+      const sill = Math.min(sill0, height), head = Math.min(head0, height);
+      if (a > t) lining.push([...p(t), ...p(a)]);
+      if (sill > 0.02) q(a, b, 0, sill);
+      if (head < height - 0.02) q(a, b, head, height);
+      if (head - sill > 0.05) for (const at of [a, b]) {
+        const [x, z] = p(at); cut.push([[x - ox, sill, z - oz], [x, sill, z], [x, head, z], [x - ox, head, z - oz]]);
+      }
+      r(a, b, sill, sill); r(a, b, head, head);
+      t = Math.max(t, b);
+    }
+    if (to > t) lining.push([...p(t), ...p(to)]);
+  };
   // The doorway through the wall's depth: its two sides and its head, from the facade to the
   // lining, and its threshold over the floor's edge. The lining stands INTERIOR_WALL_INSET_M
   // inside the facade and the floor stops at it, so every outside door had a hollow either
@@ -813,7 +884,7 @@ function outsideWallLining(entry, group, floorY, height) {
     const [mitreStart, mitreEnd] = liningMitre(entry, i, INTERIOR_WALL_INSET_M).map((m) => m / len);
     let from = mitreStart;
     for (const door of (entry.doors || []).filter((d) => d.edge === i).sort((p, q) => p.t0 - q.t0)) {
-      if (door.t0 > from) lining.push([ax + (bx - ax) * from + ox, az + (bz - az) * from + oz, ax + (bx - ax) * door.t0 + ox, az + (bz - az) * door.t0 + oz]);
+      if (door.t0 > from) run(i, from, door.t0, ax, az, bx, bz, ox, oz);
       // Above the doorway.
       lining.push(null, [ax + (bx - ax) * door.t0 + ox, az + (bz - az) * door.t0 + oz, ax + (bx - ax) * door.t1 + ox, az + (bz - az) * door.t1 + oz]);
       // From a hair outside the facade to a hair inside the lining, so both seams are covered.
@@ -825,15 +896,27 @@ function outsideWallLining(entry, group, floorY, height) {
       from = door.t1;
     }
     const to = 1 - mitreEnd;
-    if (from < to) lining.push([ax + (bx - ax) * from + ox, az + (bz - az) * from + oz, ax + (bx - ax) * to + ox, az + (bz - az) * to + oz]);
+    if (from < to) run(i, from, to, ax, az, bx, bz, ox, oz);
   }
   if (!group) return { thresholds };
   const full = [], lintels = [];
   for (let k = 0; k < lining.length; k += 1) {
     if (lining[k] === null) { lintels.push(lining[k + 1]); k += 1; } else full.push(lining[k]);
   }
-  group.add(new THREE.Mesh(wallQuads(full, floorY, height), plasterMaterial));
-  if (lintels.length) group.add(new THREE.Mesh(wallQuads(lintels, floorY + DOOR_HEIGHT_M, Math.max(0.05, height - DOOR_HEIGHT_M)), plasterMaterial));
+  const paintMaterial = liningMaterial(paint);
+  group.add(new THREE.Mesh(wallQuads(full, floorY, height), paintMaterial));
+  if (lintels.length) group.add(new THREE.Mesh(wallQuads(lintels, floorY + DOOR_HEIGHT_M, Math.max(0.05, height - DOOR_HEIGHT_M)), paintMaterial));
+  // Under each window's sill and over its head, and its reveals (the glass itself is the facade's).
+  if (cut.length) {
+    const position = [];
+    for (const [a, b, c, d] of cut) for (const [x, y, z] of [a, b, c, a, c, d]) position.push(x, floorY + y, z);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.computeVertexNormals();
+    const panes = new THREE.Mesh(geometry, paintMaterial);
+    panes.userData.surface = "interior_window_reveal";
+    group.add(panes);
+  }
   if (reveals.length) {
     const position = [];
     const quad = (p, q, r, s) => position.push(...p, ...q, ...r, ...p, ...r, ...s);

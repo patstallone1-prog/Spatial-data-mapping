@@ -85,3 +85,27 @@ test("corner tables, booths along the walls and each tier's own furniture", () =
   assert.match(scene, /const top=tier==="counter"\?metalTop:tier==="dining"\?darkWood:wood;/, "metal tops at a counter place, wood at a diner");
   assert.match(scene, /const cushion=tier==="counter"\?plastic:banquette\?velvet:vinyl/, "booths in vinyl, banquettes upholstered");
 });
+
+test("a shop's room stands wholly inside its building, whatever the front's middle (Noah's on the pavement)", async () => {
+  const { fitRoomRect } = await import("../docs/city/store-room.mjs");
+  const inside = (ring, x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [ax, az] = ring[i], [bx, bz] = ring[j]; if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) c = !c; } return c; };
+  const cases = [
+    { ring: [[-5, 0], [5, 0], [5, 10], [-5, 10]], width: 22, depth: 20, doorX: 0 },
+    // A narrow building whose front's middle is off to one side of where its depth is.
+    { ring: [[-2, 0], [8, 0], [8, 6], [3, 6], [3, 12], [-2, 12]], width: 22, depth: 20, doorX: 0 },
+    // A corner building, its front skewed.
+    { ring: [[-3.5, 0], [3.5, 0], [4.2, 24], [-3.6, 23.1]], width: 22, depth: 20, doorX: 0.5 },
+  ];
+  for (const c of cases) {
+    const fit = fitRoomRect(c.ring, c);
+    assert.ok(fit && fit.width >= 2.4 && fit.depth >= 2.4, JSON.stringify(c));
+    // Every corner of the room (and points along its sides) is inside the building.
+    for (let k = 0; k <= 10; k += 1) for (const z of [0.2, fit.depth - 0.01]) {
+      const x = fit.centre - fit.width / 2 + (fit.width * k) / 10;
+      assert.ok(inside(c.ring, Math.min(Math.max(x, fit.centre - fit.width / 2 + 0.01), fit.centre + fit.width / 2 - 0.01), z), `${JSON.stringify(c.ring)}: ${x}, ${z}`);
+    }
+    assert.ok(Math.abs(c.doorX - fit.centre) <= fit.width / 2 - 0.45);
+  }
+  // The old room, 22 m across a 10 m building, is now its building's width.
+  assert.ok(fitRoomRect(cases[0].ring, cases[0]).width <= 10);
+});

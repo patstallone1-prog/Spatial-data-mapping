@@ -63,7 +63,7 @@ import { commercePanels } from "./commerce-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
-import { canWalkStore, planStore, storeFixtures } from "./store-room.mjs";
+import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { itemSize, sectionsFor, stockShelves } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
@@ -3578,13 +3578,20 @@ diffuseColor.rgb *= kbCloth;`);
       const front = frontOf(place.ring,place.x,place.z,place.door);
       if (front) I=front;
     }
-    const L = counterLine(I);
     // As deep as the building runs (to 20 m) and, a shop on its own in its building, as wide.
     let D = Math.min(I.depth, 20), W = Math.max(3, Math.min(12, I.half * 2));
     if (place.ring && place.shops?.length <= 1) {
       const across=place.ring.map(([x,z])=>(x-I.x)*I.nz-(z-I.z)*I.nx);
       W=Math.max(W,Math.min(22,2*Math.max(...across.map(Math.abs))));
     }
+    // A shop's box room inside its building, wherever the front's middle is (fitRoomRect: it stood
+    // out over the pavement of a narrow or corner building); the frame moves to the room's middle.
+    if (!kind && place.ring) {
+      const v0=(x,z)=>(x-I.x)*I.nz-(z-I.z)*I.nx, u0=(x,z)=>(x-I.x)*I.nx+(z-I.z)*I.nz;
+      const fit=fitRoomRect(place.ring.map(([x,z])=>[v0(x,z),u0(x,z)]),{width:W,depth:D,doorX:place.door?v0(place.door.x,place.door.z):0});
+      if (fit) { I={...I,x:I.x+I.nz*fit.centre,z:I.z-I.nx*fit.centre,half:fit.width/2,depth:fit.depth}; W=fit.width; D=fit.depth; }
+    }
+    const L = counterLine(I);
     // Local frame: u inward from the front, v along it (to the right seen from the street).
     const lx = I.nz, lz = -I.nx;
     const y = groundAt(I.x - I.nx * 0.8, I.z - I.nz * 0.8);

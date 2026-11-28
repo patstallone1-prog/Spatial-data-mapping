@@ -812,7 +812,7 @@ function requestGeneratedInterior(entry) {
       const holder = new THREE.Group();
       holder.name = `interior:${entry.way.osm_id}`;
       const top = Math.max(...house.storeys.map((f) => (f.elevation_m || 0) + (f.height_m || 0)));
-      outsideWallLining(entry, holder, floorY, Math.max(2.4, top));
+      outsideWallLining(entry, holder, floorY, Math.max(2.4, top), house.style?.walls?.[0] || null);
       holder.add(interior.group);
       interior.group = holder;
     }

@@ -254,6 +254,9 @@ def test_a_generated_interior_with_no_shell_stands_inside_a_lining_of_its_outsid
         "const liningMitre=()=>[0,0];",
         "const insideFootprint=(e,x,z)=>x>0&&x<10&&z>0&&z<8;",
         _extract("wallQuads", page),
+        "const LINING_PAINT=new Map();",
+        _extract("liningGlass", page),
+        _extract("liningMaterial", page),
         _extract("outsideWallLining", page),
         "const entry={local:[[0,0],[10,0],[10,8],[0,8],[0,0]],doors:[{edge:0,t0:0.45,t1:0.55}]};",
         "const kids=[]; const group={add:(m)=>kids.push(m)};",
@@ -268,3 +271,62 @@ def test_a_generated_interior_with_no_shell_stands_inside_a_lining_of_its_outsid
     assert got["wall"] == pytest.approx(36 - 1, abs=1e-6)
     assert got["lintel"] == pytest.approx(1, abs=1e-6)
     assert got["n"] == 3 and got["thresholds"] == 1 and got["none"] == 1
+
+
+def test_the_lining_is_cut_round_the_storefront_glass_and_wears_the_house_paint() -> None:
+    """A restaurant's lining stood solid behind every storefront window: a blank white wall seen
+    from inside and from the street (docs/84-buildings.md). It is cut at each window of the
+    designed front -- under the sill, over the head, and reveals back to the facade -- and is
+    painted the layout's own first wall colour."""
+    import shutil
+    import subprocess
+
+    from tests.test_corridor_geometry_rules import _extract, _page_js
+    page = _page_js()
+    assert "house.style?.walls?.[0] || null" in _extract("requestGeneratedInterior", page)
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is needed to run the renderer's own code")
+    # The same 10 x 8 m box; its first wall (z = 0, x 0..10) carries the designed front, whose
+    # plan is in metres east/north of an origin at the page's (0, 0): z = -north. Two windows,
+    # 2 m and 3 m wide, sills 0.5 m, 2 m tall, either side of the door.
+    script = "\n".join([
+        "const INTERIOR_WALL_INSET_M=0.08, DOOR_HEIGHT_M=2.1, plasterMaterial={plaster:true};",
+        "class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.userData={};}}",
+        "const THREE={Mesh, BufferGeometry: class {setAttribute(k,v){this[k]=v;} computeVertexNormals(){}},",
+        "  Float32BufferAttribute: class {constructor(a){this.array=a;}},",
+        "  MeshStandardMaterial: class {constructor(o){Object.assign(this,o);}}, Color: class {constructor(c){this.c=c;}}, DoubleSide: 2};",
+        "const liningMitre=()=>[0,0];",
+        "const insideFootprint=(e,x,z)=>x>0&&x<10&&z>0&&z<8;",
+        "const xy=()=>[0,0];",
+        "const storeExteriorFor=()=>({origin_lon_lat:[0,0],facades:[{a:[0,0],b:[10,0],openings:["
+        "{kind:'window',u:1,w:2,v:0.5,h:2},{kind:'door',u:4.5,w:1,v:0,h:2.1},{kind:'window',u:6,w:3,v:0.5,h:2}]}]});",
+        _extract("wallQuads", page),
+        "const LINING_PAINT=new Map();",
+        _extract("liningGlass", page),
+        _extract("liningMaterial", page),
+        _extract("outsideWallLining", page),
+        "const entry={local:[[0,0],[10,0],[10,8],[0,8],[0,0]],doors:[{edge:0,t0:0.45,t1:0.55}],way:{}};",
+        "const kids=[]; const group={add:(m)=>kids.push(m)};",
+        "outsideWallLining(entry,group,0,3,'#d8c5a9');",
+        "const len=(m)=>{const p=m.geometry.position.array;let s=0;for(let i=0;i<p.length;i+=18)s+=Math.hypot(p[i+3]-p[i],p[i+5]-p[i+2]);return s;};",
+        "const glass=liningGlass(entry);",
+        "const panes=kids.find(k=>k.userData.surface==='interior_window_reveal');",
+        "const p=panes.geometry.position.array; let area=0;",
+        "for(let i=0;i<p.length;i+=9){const u=[p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]],v=[p[i+6]-p[i],p[i+7]-p[i+1],p[i+8]-p[i+2]];"
+        "area+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;}",
+        "console.log(JSON.stringify({wall:len(kids[0]),edges:[...glass.keys()],panes:glass.get(0),"
+        "paint:kids[0].material.color.c,plaster:Boolean(kids[0].material.plaster),area}));",
+    ])
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    # Only the door's wall has glass; its two windows are found at their places along it.
+    assert got["edges"] == [0]
+    assert [round(x, 6) for x in got["panes"][0]] == [0.1, 0.3, 0.5, 2.5]
+    assert [round(x, 6) for x in got["panes"][1]] == [0.6, 0.9, 0.5, 2.5]
+    # Full height lining: the 36 m round less the 1 m door and the 5 m of windows.
+    assert got["wall"] == pytest.approx(36 - 1 - 5, abs=1e-6)
+    # Under the sills (0.5 m) and over the heads (0.5 m) of 5 m of windows, plus the reveals.
+    assert got["area"] == pytest.approx(5 * 0.5 + 5 * 0.5 + 4 * 2 * 0.08 + 2 * 5 * 0.08, abs=1e-3)
+    assert got["paint"] == "#d8c5a9" and not got["plaster"]

@@ -13,6 +13,7 @@
 //       interiors -- each stored interior's windows against today's shell.
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { applyLayoutRules } from "../docs/inferred-interiors/layout-rules.mjs";
 import { chairsFacing, inKitchen, polygonArea, pointInPolygon, clearWays } from "../docs/city/seating-check.mjs";
 import { SERVICE_TIERS } from "../docs/city/restaurant-room.mjs";
@@ -25,6 +26,8 @@ const CHAIR_TABLE = { dining_chair: "dining_table", office_chair: "desk" };
 //: seating-check.mjs; the plan's rotation_deg turns counter-clockwise with z north, and a chair's
 //: front is its local +z north, so the two conventions meet at yaw = rotation).
 const asBox = (o) => ({ x: o.position_m[0], z: -o.position_m[2], w: o.size_m[0], d: o.size_m[2], yaw: (o.rotation_deg || 0) * Math.PI / 180, id: o.id });
+//: A stored interior from a folder of them, gzipped or not.
+const readJson = (file) => JSON.parse((file.endsWith(".gz") ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString("utf8"));
 const ringOf = (poly) => (poly?.coordinates?.[0] || []).map(([x, z]) => [x, -z]);
 
 export function auditStoredHouse(raw) {
@@ -70,8 +73,8 @@ function summarise(rows) {
 function stored(folder) {
   const rows = [];
   for (const name of fs.readdirSync(folder).sort()) {
-    if (!name.endsWith(".json")) continue;
-    try { rows.push({ file: name, ...auditStoredHouse(JSON.parse(fs.readFileSync(path.join(folder, name), "utf8"))) }); }
+    if (!/\.json(\.gz)?$/.test(name)) continue;
+    try { rows.push({ file: name, ...auditStoredHouse(readJson(path.join(folder, name))) }); }
     catch (error) { rows.push({ file: name, error: error.message, chairs: 0, backwards: [], inKitchen: [] }); }
   }
   return { summary: summarise(rows), worst: rows.filter((r) => r.backwards.length || r.inKitchen.length || r.overDensity).slice(0, 40).map((r) => ({ file: r.file, backwards: r.backwards.length, inKitchen: r.inKitchen.length, overDensity: r.overDensity })), rows };
@@ -147,10 +150,11 @@ function interiorsAgainstShell(dump, storedDir) {
   const toLocal = (b, lonlat) => null;
   for (const b of dump.buildings) {
     if (!b.interior?.file || !b.layout) continue;
-    const file = path.join(storedDir, b.interior.file.replaceAll("/", "_"));
-    if (!fs.existsSync(file)) continue;
+    const base = path.join(storedDir, b.interior.file.replaceAll("/", "_"));
+    const file = [base, `${base}.gz`].find((f) => fs.existsSync(f));
+    if (!file) continue;
     res.houses += 1;
-    const h = JSON.parse(fs.readFileSync(file, "utf8"));
+    const h = readJson(file);
     const env = h.envelope?.windows || [];
     if (!env.length && !b.layout.edges.some((e) => e.windows.length)) continue;
     res.compared += 1;
