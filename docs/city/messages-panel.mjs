@@ -60,11 +60,40 @@ const CSS = `
 #city-exhibit h3{margin:0 0 2px;display:flex;gap:8px;font-size:15px}#city-exhibit h3 span{flex:1}#city-exhibit h3 button{border:0;background:none;font-size:20px;cursor:pointer;color:inherit}
 #city-exhibit .side{margin:0 0 8px;color:#5c6770;font-size:12px}#city-exhibit .pic svg{width:100%;height:auto;border-radius:8px;display:block}
 @media (max-width:560px){#city-msg{top:8px;bottom:8px}}
+/* In the phone (phone/app-messages.mjs): the whole screen, as a phone's messages are -- larger
+   words, round faces, blue bubbles for yours and grey for theirs, nothing on top of the city. */
+#city-msg.in-phone{position:static;inset:auto;width:auto;flex:1;min-height:0;border-radius:0;background:#000;box-shadow:none;font:16px/1.35 -apple-system,system-ui,sans-serif;color:#f5f5f7;z-index:auto}
+#city-msg.in-phone header{padding:2px 10px 6px}
+#city-msg.in-phone header h3{text-align:center;font:700 18px/1.2 -apple-system,system-ui,sans-serif}
+#city-msg.in-phone header button:first-child{background:none;color:#0a84ff;font-size:30px;padding:0 6px;line-height:1}
+#city-msg.in-phone button.x{display:none}
+#city-msg.in-phone nav{padding:0 12px 8px;background:none}
+#city-msg.in-phone nav button{border-radius:9px;background:#1c1c1e;padding:8px 6px;font:600 14px/1.2 -apple-system,system-ui,sans-serif}
+#city-msg.in-phone nav button[aria-pressed=true]{background:#3a3a3c}
+#city-msg.in-phone .body{padding:0 8px 10px}
+#city-msg.in-phone .row{padding:10px 8px;border-radius:0;border-bottom:1px solid #1c1c1e;align-items:center;gap:12px}
+#city-msg.in-phone .row .face{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:600 17px/1 -apple-system,system-ui,sans-serif;color:#fff;font-style:normal}
+#city-msg.in-phone .row .name{font-size:16px}#city-msg.in-phone .row .pre{font-size:14px;color:#8e8e93;opacity:1}
+#city-msg.in-phone .msgs{gap:6px;padding:6px 4px}
+#city-msg.in-phone .msg{max-width:78%;border-radius:18px 18px 18px 6px;background:#26252a;padding:8px 12px;font-size:16px}
+#city-msg.in-phone .msg.mine{background:#0a84ff;border-radius:18px 18px 6px 18px}
+#city-msg.in-phone .msg.official{background:#1c1c1e;border-radius:14px}
+#city-msg.in-phone .msg time{display:block;margin-top:3px}
+#city-msg.in-phone .msg .choices button{border-radius:999px;padding:8px 14px;font-weight:600;background:rgba(255,255,255,.16)}
+#city-msg.in-phone .msg .choices button.primary{background:#0a84ff}
+#city-msg.in-phone form{padding:8px 10px 6px;border-top:1px solid #1c1c1e}
+#city-msg.in-phone input[type=text]{border-radius:18px;background:#1c1c1e;border:1px solid #3a3a3c;padding:9px 14px;font-size:16px}
+#city-msg.in-phone form button.primary{border-radius:50%;width:38px;height:38px;padding:0;font-size:0;background:#0a84ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V6M6 11l6-6 6 6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
+#city-msg.in-phone .tag{font-size:10px}
+#city-msg.in-phone h4{margin:12px 8px 6px;color:#8e8e93;opacity:1}
 `;
 
 import { exhibitSvg } from "./trial.mjs";
 import { sortMessage } from "./npc-talk.mjs";
 const TAB_LABEL = { players: "Players", npc: "NPC", system: "System" };
+//: A conversation's round face in the phone: initials on a colour of the name's own.
+const faceText = (name) => String(name).split(/\s+/).map((x) => x[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+const faceTint = (name) => `hsl(${[...String(name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)} 45% 42%)`;
 
 export function messagesPanel(api) {
   const { h, send, notify, me, getView, peers, courtPlace, placeArg, R, goToCourt } = api;
@@ -76,7 +105,7 @@ export function messagesPanel(api) {
   const panel = h("section", { id: "city-msg", "aria-label": "Messages" });
   panel.hidden = true;
   doc.body.append(tabBtn, panel);
-  const ui = { open: false, on: false, tab: "players", thread: null, person: null, group: false, draft: "", sig: "", lastId: null };
+  const ui = { open: false, on: false, tab: "players", thread: null, person: null, group: false, draft: "", sig: "", lastId: null, phone: false };
 
   //: An exhibit opened on the page: its picture, what it is, and whose it is.
   function showExhibit(x) {
@@ -106,11 +135,12 @@ export function messagesPanel(api) {
   const keep = (el) => { for (const k of ["keydown", "keyup", "keypress"]) el.addEventListener(k, (e) => { if (e.key === "Escape") { el.blur(); return; } e.stopPropagation(); }); return el; };
 
   function open(tab = null, thread = null) {
+    if (ui.phone && !ui.host && api.openPhone) { api.openPhone({ tab, thread }); return; }
     ui.open = true; if (tab) ui.tab = tab; ui.thread = thread; ui.person = null; ui.group = false; ui.npc = null;
     panel.hidden = false; tabBtn.hidden = true;
     draw(true);
   }
-  function close() { ui.open = false; panel.hidden = true; tabBtn.hidden = !ui.on; }
+  function close() { if (ui.phone && ui.host) { api.onPhoneClose?.(); return; } ui.open = false; panel.hidden = true; tabBtn.hidden = !ui.on || ui.phone; }
   //: Clicking another player: who they are, and what you can do with them.
   function person(pid, name = null) { open("players"); ui.person = { pid, name: name || nameOf(pid) }; draw(true); }
   //: Clicking one of the city's people while the messages are open: a conversation with them.
@@ -182,6 +212,7 @@ export function messagesPanel(api) {
     if (!rows.length) out.push(h("p", { className: "note", textContent: ui.tab === "npc" ? "Lawyers, interviewers, your boss and cab drivers write to you here." : ui.tab === "system" ? "The day in Kerbside, City Hall's votes, and your notices come here." : "No conversations yet." }));
     for (const r of rows) {
       out.push(h("div", { className: "row", role: "button", tabIndex: 0, onclick: () => { ui.thread = r.id; draw(true); }, onkeydown: (e) => { if (e.key === "Enter") { ui.thread = r.id; draw(true); } } },
+        ui.phone ? h("i", { className: "face", style: `background:${faceTint(r.name || r.tag || "?")}`, textContent: faceText(r.name || r.tag || "?") }) : null,
         r.waiting ? h("i", { className: "dot", title: "Waiting for your answer" }) : null,
         h("div", { className: "who" }, h("div", { className: "name" }, h("span", { textContent: r.name || "Conversation" }), r.tag ? h("span", { className: `tag ${r.tag}`, textContent: r.tag }) : null),
           h("div", { className: "pre", textContent: r.preview || "" })),
@@ -309,7 +340,7 @@ export function messagesPanel(api) {
     if (x) notify(`✉ ${x.m.name || x.t.name || nameOf(x.m.from)}: ${x.m.text.split("\n")[0].slice(0, 90)}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ""}`);
   }
 
-  globalThis.addEventListener?.("keydown", (e) => { if (e.key === "Escape" && ui.open && !e.defaultPrevented) close(); });
+  globalThis.addEventListener?.("keydown", (e) => { if (e.key === "Escape" && ui.open && !ui.phone && !e.defaultPrevented) close(); });
   const timer = setInterval(() => { if (ui.on) draw(); }, 1000);
 
   return {
@@ -317,9 +348,31 @@ export function messagesPanel(api) {
     layout({ on, left = 0 }) {
       ui.on = on;
       doc.documentElement.style.setProperty("--city-msg-x", `${Math.round(left)}px`);
+      // With the phone, the messages are its app: no strip at the side, and the panel only in it.
+      if (ui.phone) { tabBtn.hidden = true; panel.hidden = !(ui.host && ui.open); return; }
       if (!on) { panel.hidden = true; tabBtn.hidden = true; return; }
       tabBtn.hidden = ui.open; panel.hidden = !ui.open;
     },
+    //: The phone has the messages from now on (the side strip is not shown again).
+    usePhone() { ui.phone = true; tabBtn.hidden = true; if (!ui.host) { panel.hidden = true; ui.open = false; } },
+    //: Drawn in ``host`` (the phone's screen), with what to open; ``unmount`` gives it back.
+    mountIn(host, { tab = null, thread = null } = {}) {
+      ui.phone = true; ui.host = host;
+      panel.classList.add("in-phone");
+      host.append(panel);
+      ui.open = true; panel.hidden = false; tabBtn.hidden = true;
+      if (tab) ui.tab = tab;
+      if (thread !== null) { ui.thread = thread; ui.person = null; ui.group = false; ui.npc = null; }
+      draw(true);
+    },
+    unmount() {
+      ui.host = null; ui.open = false; panel.hidden = true;
+      panel.classList.remove("in-phone");
+      doc.body.append(panel);
+    },
+    //: Back one step inside the messages (a thread to the list): true if there was a step.
+    back() { if (ui.thread || ui.person || ui.group || ui.npc) { ui.thread = null; ui.person = null; ui.group = false; ui.npc = null; draw(true); return true; } return false; },
+    unread() { const ib = box(); return ib ? ib.unread.players + ib.unread.npc + ib.unread.system : 0; },
     open, close, person, npc, draw,
     isOpen: () => ui.open,
     stop() { clearInterval(timer); tabBtn.remove(); panel.remove(); },
