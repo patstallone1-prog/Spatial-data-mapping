@@ -2,8 +2,8 @@
  "schema": "kerbside.city_catalogue/1",
  "basis": "scripts/build_store_catalogue.mjs from docs/city/rules.json and docs/city/objects.json: everything that can be bought in the living city. Aisles, displays and the staples list are the script's own (docs/53-store-catalogue.md).",
  "counts": {
-  "items": 353,
-  "goods": 333,
+  "items": 361,
+  "goods": 341,
   "services": 20,
   "sold_somewhere": 338,
   "drawn_with_model": 246,
@@ -9017,6 +9017,134 @@
     "source_kind": "model",
     "drawn": true,
     "recognisable": true
+   }
+  },
+  {
+   "id": "grass_blades",
+   "name": "Blades of grass",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.006,
+   "length_m": 0.09,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "fallen_leaves",
+   "name": "Fallen leaves",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.02,
+   "length_m": 0.12,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "twig",
+   "name": "Twig",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.03,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "pebble",
+   "name": "Pebble",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.03,
+   "length_m": 0.03,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "handful_of_dirt",
+   "name": "Handful of dirt",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.1,
+   "length_m": 0.08,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "handful_of_sand",
+   "name": "Handful of sand",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.12,
+   "length_m": 0.08,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "handful_of_gravel",
+   "name": "Handful of gravel",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.15,
+   "length_m": 0.08,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "handful_of_mulch",
+   "name": "Handful of mulch",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.04,
+   "length_m": 0.09,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
    }
   }
  ],
