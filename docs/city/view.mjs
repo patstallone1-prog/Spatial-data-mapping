@@ -3824,6 +3824,20 @@ diffuseColor.rgb *= kbCloth;`);
   //: -- a player's business only what it has in stock. The models are the kit's, shared: they
   //: are marked so leaving the shop does not dispose them.
   let aisles = null;
+  //: The hooks pegged goods hang from (shelf-stock.mjs ``hook``): one shared rod and material, an
+  //: instanced mesh per stretch, its own buffers only disposed with the room.
+  const HOOK_GEO = new THREE.CylinderGeometry(0.0025, 0.0025, 1, 6).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const HOOK_MAT = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.8, roughness: 0.35 });
+  function drawHooks(parent, list) {
+    const hooks = list.filter((q) => q.hook);
+    if (!hooks.length) return;
+    const mesh = new THREE.InstancedMesh(HOOK_GEO, HOOK_MAT, hooks.length);
+    hooks.forEach((q, k) => { E.set(0, q.hook.yaw ?? 0, 0); Q.setFromEuler(E); M.compose(V.set(q.hook.x, q.hook.y, q.hook.z), Q, S3.set(1, 1, q.hook.len)); mesh.setMatrixAt(k, M); });
+    // (The rod and its material are kept for every shop: neither a room's disposal nor a fitted
+    // interior's -- sharedInteriorAsset, page module 26 -- may dispose them.)
+    mesh.name = "shelf-hooks"; mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
+    parent.add(mesh);
+  }
   function stockRoom(g, place, plan) {
     if (!kit) return;
     aisles ||= aisleMap(R);
@@ -3834,6 +3848,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const [id, list] of placed) {
       const have = biz ? Math.min(list.length, biz.stock?.[id] || 0) : list.length;
       if (have <= 0) continue;
+      drawHooks(g, list);
       kit.instanced(id, have, "low").then((stock) => {
         if (!stock || !g.parent) return;
         for (let k = 0; k < have; k += 1) {
@@ -3865,10 +3880,13 @@ diffuseColor.rgb *= kbCloth;`);
     const turn = hash32(String(id), "stock") % ids.length;
     ids = [...ids.slice(turn), ...ids.slice(0, turn)];
     const placed = stockShelves({ shelves }, { [section]: ids }, sizeOf, (x) => aisles.displayOf[x], { cap: 360 });
+    for (const [, list] of placed) drawHooks(parent, list);
     for (const [sku, list] of placed) kit.instanced(sku, list.length, "low").then((stock) => {
       if (!stock || !parent.parent) return;
       list.forEach((q, k) => { E.set(0, q.yaw, 0); Q.setFromEuler(E); M.compose(V.set(q.x, q.y, q.z), Q, S3.set(1, 1, 1)); stock.set(k, M); });
       stock.count(list.length); stock.group.userData.shared = true; parent.add(stock.group);
+      // (The kit's geometry is every shop's: a fitted interior let go must not dispose it.)
+      stock.group.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       fittedDrawn.push({ sku, stock, list, have: list.length, obj: parent });
       if (fittedDrawn.length > 4000) fittedDrawn.splice(0, fittedDrawn.length - 4000);
       if (floor.active() && !shop.place) floor.stocked(sku, stock, list, list.length, parent);
@@ -6096,6 +6114,13 @@ diffuseColor.rgb *= kbCloth;`);
       const nm = R.items[it.sku]?.name || it.sku;
       add("take", it.x, it.y + 0.06, it.z, 0.07, { it, name: nm, label: `Take the ${nm.toLowerCase()} (${R.fmt(floor.priceOf ? floor.priceOf(it.sku) : R.items[it.sku]?.price || 0)})` });
     }
+    // A product in your hands (taken, not yet paid for): back onto the shelf, into a place of its
+    // own that is empty -- where it came from, or along the run.
+    const inHands = handProduct.sku;
+    if (inHands && floor.active()) for (const it of floor.spacesFor(inHands, at, 7)) {
+      const nm = R.items[it.sku]?.name || it.sku;
+      add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, label: `Put the ${nm.toLowerCase()} back here` });
+    }
     // Things lying about: picked up (or, too heavy, pushed).
     const lift = liftKg(R, you.vitals.strength);
     for (const t of thingsNear(at.x, at.z, 25)) {
@@ -6137,6 +6162,7 @@ diffuseColor.rgb *= kbCloth;`);
       case "plate": sitToMeal(c.meal); return;
       case "take": takeProduct(c.it); return;
       case "pick_up": fetchThing(c.t); return;
+      case "shelf": { const it = c.it; goTo(it.x, it.z, floor.REACH_M * 0.8, () => { ctx.faceTo?.(it.x, it.z); reachFor("setdown", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.putBack(it.sku, it).then(() => { showProduct(null); refresh(); })); }); return; }
       case "push": { const o = { ...c.t, id: archetypeId(c.t.archetype), spec: c.spec }; pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: c.spec.push_kg || 0, name: c.spec.name, base: substanceOf(mechanics(), c.spec.material) }); return; }
       case "set_down": placeAt(ray, c.g); return;
       case "gather": gatherAt(c.g, c.gather); return;
@@ -7799,6 +7825,7 @@ diffuseColor.rgb *= kbCloth;`);
     drawnTiers.clumps = clumps;
     if (shop.frame?.store) floor.step({ x: you.x, z: you.z }, dt);
     floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
+    floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
     // Nobody walks backwards or sideways (stride.mjs): each one near you is drawn on a body that
     // turns round -- on the spot when slow, round a wider turn the faster -- and steps only the way
@@ -9217,7 +9244,7 @@ diffuseColor.rgb *= kbCloth;`);
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
-    walkFactor: walkFactorNow, walked, hover, aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
+    walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => floor.state(), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
