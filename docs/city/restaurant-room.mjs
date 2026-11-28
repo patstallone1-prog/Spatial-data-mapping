@@ -15,15 +15,48 @@
 //     the tills at the counter and, where there is room, the manager's desk and computer.
 import clipping from "../vendor/polygon-clipping-0.15.7/index.mjs";
 import { recipeOf, stationsFor } from "./kitchen.mjs";
+import { clearWays, inKitchen, polygonArea } from "./seating-check.mjs";
 
 //: Floor per seat (m²) by tier, the share of covers each staff member looks after, and how
 //: many cooks the line takes: the industry's rules of thumb (fast food seats tight and serves at
 //: a counter; fine dining seats wide and has a server for every few tables).
+//: ``table_m2``: the most tables the dining floor takes, one to so many square metres of it (its
+//: chairs and its share of the aisles): a counter place packs them, fine dining sets them wide.
 export const SERVICE_TIERS = {
-  counter: { seat_m2: 1.25, seats_per_server: 40, seats_per_cook: 28, finish: "metal" },
-  casual: { seat_m2: 1.6, seats_per_server: 16, seats_per_cook: 22, finish: "wood" },
-  dining: { seat_m2: 2.1, seats_per_server: 9, seats_per_cook: 13, finish: "linen" },
+  counter: { seat_m2: 1.25, table_m2: 3.0, seats_per_server: 40, seats_per_cook: 28, finish: "metal" },
+  casual: { seat_m2: 1.6, table_m2: 3.8, seats_per_server: 16, seats_per_cook: 22, finish: "wood" },
+  dining: { seat_m2: 2.1, table_m2: 5.2, seats_per_server: 9, seats_per_cook: 13, finish: "linen" },
 };
+//: The fixtures people sit at.
+const SEATED = new Set(["table", "booth", "banquette", "ledge"]);
+//: A table's top and the places at it, in the room's metres (restaurant-scene.mjs draws exactly
+//: these): ``top`` {x, z, w, d}; ``chairs`` the loose chairs, each {x, z, yaw} with yaw the way
+//: its sitter faces (0 looks along -z), toward the table; ``bench`` the fixed places of a booth
+//: or a ledge's stools. ``local`` gives the same about the table's own middle.
+export function tableParts(f) {
+  const four = f.places === 4, booth = f.role === "booth" || f.role === "banquette";
+  const local = { top: null, chairs: [], bench: [] };
+  if (f.role === "ledge") {
+    // Against its side wall: the shelf at the wall, two stools facing it.
+    const s = f.side || 1;
+    local.top = { x: s * 0.28, z: 0, w: 0.43, d: f.d };
+    for (const dz of [-0.43, 0.43]) local.bench.push({ x: -s * 0.27, z: dz, yaw: -s * Math.PI / 2 });
+  } else if (f.corner) {
+    const side = f.side || 1, into = f.into || 1;
+    local.top = { x: 0, z: 0, w: 0.7, d: 0.7 };
+    local.chairs.push({ x: 0, z: into * 0.58, yaw: into > 0 ? 0 : Math.PI }, { x: -side * 0.58, z: 0, yaw: -side * Math.PI / 2 });
+  } else {
+    const w = four ? 1.28 : 0.74;
+    local.top = { x: 0, z: 0, w, d: four ? 0.76 : w };
+    for (const s of [-1, 1]) for (const x of four ? [-0.35, 0.35] : [0]) {
+      if (booth) continue;
+      local.chairs.push({ x, z: s * (four ? 0.77 : 0.58), yaw: s > 0 ? 0 : Math.PI });
+    }
+    if (booth) for (const s of [-1, 1]) for (const dx of [-0.4, 0.4]) local.bench.push({ x: dx, z: s * 0.76, yaw: s > 0 ? 0 : Math.PI });
+  }
+  const at = (p) => ({ ...p, x: f.x + p.x, z: f.z + p.z });
+  return { local, top: at(local.top), chairs: local.chairs.map(at), bench: local.bench.map(at) };
+}
 //: The crew a restaurant of ``seats`` needs at its busiest: cooks on the line, a dishwasher once
 //: there are over twenty seats, servers (or cashiers at a counter), a host where it is fine
 //: dining, and a manager past forty seats. Dearer food takes more hands in the kitchen.
@@ -136,6 +169,9 @@ export function planRestaurant({width,depth,outline,doorX=0,windows=[]},service)
   corners(counterZ-.95);
   // Fine dining: a host stand just inside the door, beside the way in.
   if(service.style==="dining") add("host",aisle+(aisle>0?-1:1)*.95,.75,.6,.45);
+  // The seats, from what is drawn at each table (tableParts): the planned ones above were
+  // approximate, and some faced away from their table.
+  seats.length=0;
   const band=spans(ring,counterZ).find(([a,b])=>a<=aisle && b>=aisle);
   if(band){
     const [a,b]=band, left=aisle-a>b-aisle;
@@ -148,6 +184,8 @@ export function planRestaurant({width,depth,outline,doorX=0,windows=[]},service)
       if(c){c.tills=service.style==="counter"?Math.max(1,Math.min(3,Math.floor(width/1.3))):1;c.pass=service.style!=="counter"||width>2;}
     }
   }
+  settleDining(fixtures,{ring,doorX,counterZ,tier});
+  for(const [i,f] of fixtures.entries()) if(SEATED.has(f.role)){const p=tableParts(f);for(const c of [...p.chairs,...p.bench])seats.push({x:c.x,z:c.z,yaw:c.yaw,table:i});}
   // Fit continuous banks against the back and side walls. Every bank faces the staff aisle.
   for(let z=available-.48;z>counterZ+.65;z-=.24){
     const span=spans(ring,z).filter(([a,b])=>b-a>1).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
@@ -200,6 +238,73 @@ export function planRestaurant({width,depth,outline,doorX=0,windows=[]},service)
   }
   const staff=restaurantStaff(seats.length,service);
   return {ring,fixtures,seats,aisle,counterZ,doorX,windows,service,depth:available,staff,kitchenDepth:available-counterZ};
+}
+//: The kitchen of a plan: the floor from the counter's front to the back wall. No table or chair
+//: has any part in it.
+export function kitchenOf(ring,counterZ) {
+  const back=Math.max(...ring.map(p=>p[1]))+1, xs=ring.map(p=>p[0]), lo=Math.min(...xs)-1, hi=Math.max(...xs)+1;
+  const pieces=clipping.intersection([ring],[[[lo,counterZ-.28],[hi,counterZ-.28],[hi,back],[lo,back],[lo,counterZ-.28]]]);
+  return pieces.map(p=>p[0]);
+}
+//: The dining room kept to the rules (seating-check.mjs): no table or chair in the kitchen, no
+//: more tables or seats than the tier's floor allows, and a clear way from the door to the
+//: counter and to every table. Tables are taken out, the ones in the way first, then corner
+//: tables and ledges, then the farthest from the door; nothing else moves.
+export function settleDining(fixtures,{ring,doorX,counterZ,tier}) {
+  const tables=()=>fixtures.filter(f=>SEATED.has(f.role));
+  const drop=f=>fixtures.splice(fixtures.indexOf(f),1);
+  const parts=f=>tableParts(f);
+  const box=t=>({x:t.x,z:t.z,w:t.w,d:t.d,yaw:0});
+  const kitchens=kitchenOf(ring,counterZ);
+  for(const f of tables()){
+    const p=parts(f);
+    if(inKitchen({tables:[box(p.top)],chairs:[...p.chairs,...p.bench],kitchens}).length || f.z+f.d/2>counterZ-.28)drop(f);
+  }
+  // A chair stands clear of every other table, chair and fixture (a corner table's chairs reach
+  // past its own square): where two clash, the corner table or ledge goes, else the farther.
+  const clash=(a,b,pad=.02)=>Math.abs(a.x-b.x)<(a.w+b.w)/2-pad && Math.abs(a.z-b.z)<(a.d+b.d)/2-pad;
+  const chairBox=c=>({x:c.x,z:c.z,w:.45,d:.45});
+  for(let guard=0;guard<60;guard+=1){
+    const list=tables();let worst=null;
+    for(const f of list){
+      const mine=parts(f).chairs.map(chairBox);
+      for(const g of fixtures){
+        if(g===f)continue;
+        const theirs=SEATED.has(g.role)?[parts(g).top,...parts(g).chairs.map(chairBox)]:[{x:g.x,z:g.z,w:g.w,d:g.d}];
+        if(mine.some(c=>theirs.some(t=>clash(c,t)))){worst=[f,g];break;}
+      }
+      if(worst)break;
+    }
+    if(!worst)break;
+    const [f,g]=worst, rank=h=>!SEATED.has(h.role)?-1:Number(h.corner||0)*2+Number(h.role==="ledge")+Math.hypot(h.x-doorX,h.z)/100;
+    drop(rank(g)>rank(f)?g:f);
+  }
+  // The dining floor: the room in front of the counter.
+  const dining=clipping.difference([ring],kitchens.map(k=>[k])).reduce((a,p)=>a+polygonArea(p[0]),0);
+  const maxTables=Math.max(1,Math.floor(dining/tier.table_m2)), maxSeats=Math.max(4,Math.floor(dining/tier.seat_m2));
+  const seatsOf=f=>{const p=parts(f);return p.chairs.length+p.bench.length;};
+  const door={x:doorX,z:.05};
+  const order=()=>tables().sort((a,b)=>(Number(b.corner||0)+Number(b.role==="ledge"))-(Number(a.corner||0)+Number(a.role==="ledge"))
+    || Math.hypot(b.x-doorX,b.z)-Math.hypot(a.x-doorX,a.z));
+  while(tables().length>maxTables || tables().reduce((n,f)=>n+seatsOf(f),0)>maxSeats)drop(order()[0]);
+  // A clear way from the door to the counter and to every table.
+  const counter=fixtures.find(f=>f.role==="counter");
+  const host=fixtures.filter(f=>f.role==="host").map(f=>({x:f.x,z:f.z,w:f.w,d:f.d}));
+  for(let guard=0;guard<40;guard+=1){
+    const list=tables(), P=list.map(parts);
+    const ways=clearWays({ring:kitchens.length?clipping.difference([ring],kitchens.map(k=>[k]))[0]?.[0]||ring:ring,door,cell:.15,
+      tables:P.map(p=>box(p.top)),chairs:P.flatMap(p=>p.chairs),fixtures:[...host,...list.filter(f=>f.role==="booth"||f.role==="banquette").map(f=>({x:f.x,z:f.z,w:f.w,d:f.d}))],
+      counter:counter?{x:counter.x,z:counter.z,w:counter.w,d:counter.d}:null});
+    if(!ways.start)break;
+    if(ways.counter===false && list.length){
+      // The table nearest the line from the door to the counter's middle goes.
+      const cz=counter.z, cx=counter.x, off=f=>{const t=Math.max(0,Math.min(1,((f.x-doorX)*(cx-doorX)+f.z*cz)/((cx-doorX)**2+cz**2||1)));return Math.hypot(f.x-doorX-(cx-doorX)*t,f.z-cz*t);};
+      drop(list.slice().sort((a,b)=>off(a)-off(b))[0]);continue;
+    }
+    if(!ways.unreached.length)break;
+    drop(list[ways.unreached.at(-1)]);
+  }
+  return fixtures;
 }
 export function canWalkRestaurant(plan,x,z,staff=false) {
   if(!boundsInside(plan.ring,x,z,.42,.42) || (!staff && z>plan.counterZ-.3))return false;
