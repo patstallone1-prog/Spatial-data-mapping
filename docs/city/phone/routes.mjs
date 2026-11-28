@@ -108,7 +108,7 @@ export function taxiOption(R, r, driveS) {
   const [lo, hi] = TL.taxi_hail_from_m || [250, 600];
   const comes = (lo + hi) / 2 / (TL.taxi_speed_ms || 10) + (PH(R).taxi_pickup_s ?? 25);
   const km = r.metres / 1000;
-  return { mode: "taxi", comes, seconds: comes + driveS, ride: driveS, km, fare: (T.taxi_flag || 0) + Math.round((T.taxi_per_km || 0) * km), pts: r.pts, metres: r.metres };
+  return { mode: "taxi", comes, seconds: comes + driveS, ride: driveS, km, fare: (T.taxi_flag || 0) + Math.round((T.taxi_per_km || 0) * km), pts: r.pts, route: r.route, metres: r.metres };
 }
 
 //: Every way there: [{mode, pts, metres, seconds, ...}] in the order the app shows them (walk,
@@ -117,17 +117,17 @@ export function taxiOption(R, r, driveS) {
 export function routeOptions(R, streets, lines, from, to, sec, { car = false, bike = false } = {}) {
   const out = [];
   const walk = streetRoute(streets, from, to, "walk");
-  if (walk) out.push({ mode: "walk", pts: walk.pts, metres: walk.metres, seconds: walk.metres / (PH(R).walk_ms ?? 1.35) });
+  if (walk) out.push({ mode: "walk", pts: walk.pts, route: walk.route, metres: walk.metres, seconds: walk.metres / (PH(R).walk_ms ?? 1.35) });
   const drive = streetRoute(streets, from, to, "drive");
   if (drive || walk) {
     const pts = (drive || walk).pts, metres = (drive || walk).metres;
-    out.push({ mode: "bike", pts, metres, seconds: metres / (PH(R).bike_ms ?? 4.5), own: bike });
+    out.push({ mode: "bike", pts, route: (drive || walk).route, metres, seconds: metres / (PH(R).bike_ms ?? 4.5), own: bike });
   }
   const bus = busOption(R, streets, lines, from, to, sec);
   if (bus) out.push(bus);
   if (drive) {
     const s = driveSeconds(R, streets, drive);
-    out.push({ mode: "drive", pts: drive.pts, metres: drive.metres, seconds: s, own: car });
+    out.push({ mode: "drive", pts: drive.pts, route: drive.route, metres: drive.metres, seconds: s, own: car });
     const taxi = taxiOption(R, drive, s);
     if (taxi) out.push(taxi);
   }
