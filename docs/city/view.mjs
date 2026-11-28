@@ -3487,7 +3487,15 @@ diffuseColor.rgb *= kbCloth;`);
   function drawStops() {
     stopGroup.clear();
     const up = ctx.stopFlags?.() || [];
-    const list = (district.stops || []).filter((st) => !up.some((f) => Math.hypot(f.x - st.x, f.z - st.z) < 14));
+    // Each pole at the pavement's edge by its stop (the page's stopFlagSpot), never at the stop's
+    // own point, which is a schedule's point and lies in the roadway as often as beside it. A
+    // stop with no pavement within reach has no pole.
+    const list = [];
+    for (const st of district.stops || []) {
+      if (up.some((f) => Math.hypot(f.x - st.x, f.z - st.z) < 14)) continue;
+      const spot = ctx.stopFlagSpot ? ctx.stopFlagSpot(st.x, st.z) : { x: st.x, z: st.z };
+      if (spot) list.push(spot);
+    }
     if (!list.length) return;
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.05, 2.9, 6).translate(0, 1.45, 0), lambert({ color: 0x9aa1a6 }), list.length);
     const flag = new THREE.InstancedMesh(box(0.05, 0.42, 0.62, 2.55), lambert({ color: 0xc8102e }), list.length);

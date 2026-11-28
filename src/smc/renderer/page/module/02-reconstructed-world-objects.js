@@ -981,7 +981,12 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
   kinds: {
     // tile_m: the metres one photograph spans; mean: its average colour (linear-ish, from sRGB);
     // relief: how strongly its normal map bends the light.
-    asphalt: { tile_m: 3.2, mean: [0.471, 0.471, 0.471], relief: 0.9 },
+    // (grain: what is drawn finer than the photograph, close to: NEAR_SURFACE.grainColor.)
+    asphalt: { tile_m: 3.2, mean: [0.471, 0.471, 0.471], relief: 0.9, grain: "asphalt" },
+    // Paint on a road -- lane lines, crossings, stop lines, words, stall marks: thermoplastic over
+    // the asphalt, taking a little of its texture, chipped where it has flaked and worn thin where
+    // wheels run. A third of the photograph's light and dark, none of its relief.
+    "road-paint": { tile_m: 3.2, mean: [0.471, 0.471, 0.471], relief: 0, photo: "asphalt", detail: 0.3, grain: "paint" },
     concrete: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6 },
     // A public sidewalk as San Francisco pours it: the same photograph, and over it, in the
     // slabs' own UVs, what the finisher's tools leave -- a tooled joint round every square (three
@@ -1035,7 +1040,97 @@ NEAR_SURFACE.follow ||= function (camera, groundY) {
   }
   const [full, gone] = NEAR_SURFACE.reachFor(camera.position.y - (Number.isFinite(groundY) ? groundY : 0), low);
   NEAR_SURFACE.near.value.x = full; NEAR_SURFACE.near.value.y = gone;
+  // The road's ranges by the quality chosen: no fine grain at Low; the photograph further at Max.
+  const q = typeof QUALITY === "function" ? QUALITY() : null;
+  if (q) NEAR_SURFACE.grain.value.set(q.fineGrain === false ? 0 : 1, 90 * (q.lodScale || 1), 190 * (q.lodScale || 1));
   return full;
+};
+//: The road in three ranges (the owner's ask, 2026-11-28). Close to, a road is drawn finer than
+//: any photograph of it can be: the photograph is 3 mm a texel, and under the walker's feet that
+//: was a blur of soft squares. So where a pixel covers less than a centimetre or so the asphalt
+//: is worked out at the pixel (grainColor): stones of the aggregate a centimetre across in their
+//: several colours with the binder dark between them, bright specks, hairline cracks in patches,
+//: and paint with its flakes gone. In the middle range it is the photograph, as it was. Far off
+//: (``y`` to ``z`` metres from the eye) the photograph fades out and a road is its one colour.
+//: ``x``: the fine grain on (1) or off (0, the Low quality preset).
+NEAR_SURFACE.grain ||= { value: new THREE.Vector3(1, 90, 190) };
+//: The functions the grain needs, once a program.
+NEAR_SURFACE.grainPars ||= function (kind) {
+  if (!NEAR_SURFACE.kinds[kind]?.grain) return "";
+  return `uniform vec3 kbNsGrain;
+float kbRdH(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float kbRdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(kbRdH(i), kbRdH(i + vec2(1.0, 0.0)), f.x), mix(kbRdH(i + vec2(0.0, 1.0)), kbRdH(i + vec2(1.0, 1.0)), f.x), f.y); }
+// The stones of the aggregate: (how far into the nearest stone, the gap to the next, which stone).
+vec3 kbRdStones(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y));
+    float h = kbRdH(i + g);
+    float d = length(g + vec2(h, fract(h * 57.31)) - f);
+    if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+  }
+  return vec3(d1, d2 - d1, id);
+}`;
+};
+//: The grain itself, after the photograph is laid (``kbNsF`` its share, ``kbRdPx`` the metres a
+//: pixel covers, ``kbRdFine`` how far in the fine range). Everything thins to its average as a
+//: pixel grows to cover it, so nothing flickers in and out between pixels and no ring shows.
+NEAR_SURFACE.grainColor ||= function (kind) {
+  const grain = NEAR_SURFACE.kinds[kind]?.grain;
+  if (grain === "asphalt") return `
+if (kbRdFine > 0.0 || kbRdMid > 0.0) {
+  vec2 kbRdP = mod(kbNsW.xz, 64.0);
+  vec3 kbRdC = diffuseColor.rgb;
+  if (kbRdFine > 0.0) {
+    // Stones about 12 mm: dark basalt, grey, pale, the red-brown chert of the city's own hills,
+    // and here and there a bright one. The binder between them is the darkest thing on the road.
+    vec3 kbRdS = kbRdStones(kbRdP * 85.0);
+    vec3 kbRdT = kbRdS.z < 0.46 ? vec3(0.62) : kbRdS.z < 0.78 ? vec3(1.0) : kbRdS.z < 0.91 ? vec3(1.42, 1.38, 1.28)
+      : kbRdS.z < 0.965 ? vec3(1.28, 0.98, 0.80) : vec3(2.1);
+    // A stone's own face is not one shade either.
+    kbRdT *= 0.9 + 0.2 * kbRdH(floor(kbRdP * 340.0));
+    vec3 kbRdG = mix(vec3(0.52), kbRdT, smoothstep(0.03, 0.13, kbRdS.y)) / 0.84;
+    kbRdC = mix(kbRdC, kbRdC * kbRdG, kbRdFine);
+  }
+  if (kbRdMid > 0.0) {
+    // Seen from a little further: patches where the surface is richer or leaner in binder, and
+    // the bright specks, which carry further than the stones do.
+    float kbRdCell = kbRdH(floor(kbRdP * 30.0));
+    float kbRdSpeck = step(0.962, kbRdCell) * (1.0 - smoothstep(0.012, 0.04, kbRdPx));
+    float kbRdLean = (kbRdN(kbRdP * 7.0) - 0.5) * 0.16 + (kbRdN(kbRdP * 1.3 + 9.1) - 0.5) * 0.12;
+    kbRdC *= 1.0 + kbRdMid * (kbRdSpeck * 0.85 + kbRdLean);
+    // Hairline cracks, in the patches that have cracked: a line three or four millimetres wide
+    // wandering across, darker than the binder. Drawn as the share of a pixel it darkens.
+    float kbRdGate = smoothstep(0.56, 0.72, kbRdN(kbRdP * 0.11 + 3.1));
+    if (kbRdGate > 0.0) {
+      float kbRdV = kbRdN(kbRdP * 0.9) + 0.5 * kbRdN(kbRdP * 2.3 + 11.7) + 0.07 * kbRdN(kbRdP * 15.0);
+      float kbRdSlope = length(vec2(dFdx(kbRdV), dFdy(kbRdV))) / kbRdPx;
+      float kbRdOff = abs(kbRdV - 0.78) / max(kbRdSlope, 0.05);
+      float kbRdCrack = (1.0 - smoothstep(0.0015, 0.003 + kbRdPx, kbRdOff)) * min(1.0, 0.006 / (kbRdPx + 0.002));
+      kbRdC *= 1.0 - 0.62 * kbRdCrack * kbRdGate * kbRdMid;
+    }
+  }
+  diffuseColor.rgb = kbRdC;
+}`;
+  if (grain === "paint") return `
+if (kbNsF > 0.0 && kbNsGrain.x > 0.0 && abs(KB_NS_N.y) > 0.6) {
+  vec2 kbRdP = mod(kbNsW.xz, 64.0);
+  // Worn in patches (where wheels run) and chipped here and there: flakes a few centimetres
+  // across are gone and the road shows through; a few in a hundred on sound paint, about one
+  // part in seven where it is worn.
+  float kbRdWorn = smoothstep(0.55, 0.9, kbRdN(kbRdP * 0.45 + 5.7));
+  float kbRdChips = kbRdN(kbRdP * 9.0) * 0.62 + kbRdN(kbRdP * 27.0) * 0.38;
+  float kbRdGone = step(0.76 - 0.13 * kbRdWorn, kbRdChips);
+  float kbRdNear = (1.0 - smoothstep(0.012, 0.04, kbRdPx)) * kbNsGrain.x * kbNsF;
+  if (kbRdGone * kbRdNear > 0.5) discard;
+  // Further off the flakes are the share of a pixel they take: the paint a little greyer.
+  diffuseColor.rgb *= 1.0 - (0.02 + 0.1 * kbRdWorn) * (1.0 - kbRdNear) * kbNsF;
+  // Paint is never one flat white close to: thinner here, a tyre's grey there.
+  diffuseColor.rgb *= 1.0 - 0.1 * kbRdNear * (kbRdWorn * 0.6 + kbRdN(kbRdP * 6.0) * 0.4);
+}`;
+  return "";
 };
 NEAR_SURFACE.mark ||= function (texture, kind) { if (texture && NEAR_SURFACE.kinds[kind]) NEAR_SURFACE.byMap.set(texture, kind); return texture; };
 NEAR_SURFACE.kindOf ||= function (material) {
@@ -1049,17 +1144,27 @@ NEAR_SURFACE.uniformsFor ||= function (kind) {
   let u = NEAR_SURFACE.uniforms.get(kind);
   if (u) return u;
   const k = NEAR_SURFACE.kinds[kind];
-  u = { map: { value: null }, relief: { value: null }, tile: { value: new THREE.Vector4(1 / k.tile_m, k.relief, 0, 0) },
+  // One pair of pictures a photograph, whichever kinds lay it. The walk, the narrow walk, the
+  // kerb and a driveway's apron are all the concrete photograph, and each kind had loaded its
+  // own copy of it: five of the one picture and its relief held on the card.
+  const photo = k.photo || kind, shots = NEAR_SURFACE.photos ||= new Map();
+  let shot = shots.get(photo);
+  if (!shot) {
+    shots.set(photo, shot = { map: { value: null }, relief: { value: null }, tiles: [], ready: false });
+    const loader = new THREE.TextureLoader(), held = shot;
+    const load = (file, srgb, slot, ready) => loader.load(sharedAsset(`textures/near/${photo}-${file}.jpg`), (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      held[slot].value = t;
+      if (ready) { held.ready = true; for (const tile of held.tiles) tile.value.z = 1; }
+    }, undefined, () => { if (!NEAR_SURFACE.missed++) console.warn("kerbside: a near-surface photograph did not load"); });
+    load("color", true, "map", true);
+    load("normal", false, "relief", false);
+  }
+  u = { map: shot.map, relief: shot.relief, tile: { value: new THREE.Vector4(1 / k.tile_m, k.relief, shot.ready ? 1 : 0, 0) },
     mean: { value: new THREE.Vector3(...k.mean.map((c) => Math.pow(c, 2.2))) } };
+  shot.tiles.push(u.tile);
   NEAR_SURFACE.uniforms.set(kind, u);
-  const loader = new THREE.TextureLoader();
-  const load = (file, srgb, slot, ready) => loader.load(sharedAsset(`textures/near/${k.photo || kind}-${file}.jpg`), (t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    u[slot].value = t; if (ready) u.tile.value.z = 1;
-  }, undefined, () => { if (!NEAR_SURFACE.missed++) console.warn("kerbside: a near-surface photograph did not load"); });
-  load("color", true, "map", true);
-  load("normal", false, "relief", false);
   return u;
 };
 //: The finisher's marks, for a scored kind, read from the slabs' own UVs (the sidewalk's map:
@@ -1135,6 +1240,8 @@ NEAR_SURFACE.patch ||= function (shader, kind) {
   if (!fs.includes("#include <color_fragment>") || !fs.includes("#include <normal_fragment_maps>") || !vs.includes("#include <beginnormal_vertex>") || !vs.includes("#include <project_vertex>")) return;
   const u = NEAR_SURFACE.uniformsFor(kind);
   shader.uniforms.kbNsMap = u.map; shader.uniforms.kbNsRelief = u.relief; shader.uniforms.kbNsTile = u.tile; shader.uniforms.kbNsMean = u.mean; shader.uniforms.kbNsNear = NEAR_SURFACE.near;
+  const grain = NEAR_SURFACE.kinds[kind].grain || "", detail = Number(NEAR_SURFACE.kinds[kind].detail ?? 1).toFixed(3);
+  if (grain) shader.uniforms.kbNsGrain = NEAR_SURFACE.grain;
   shader.vertexShader = vs.replace("#include <common>", "#include <common>\nvarying vec3 kbNsW; varying vec3 kbNsN;")
     .replace("#include <project_vertex>", `#include <project_vertex>
 { vec4 kbNsP = vec4(transformed, 1.0); vec3 kbNsO = objectNormal;
@@ -1150,6 +1257,7 @@ varying vec3 kbNsW; varying vec3 kbNsN;
 // the ground, near-black at the walker's feet (Chestnut Street, 2026-11-22).
 #define KB_NS_N (normalize(kbNsN) * (gl_FrontFacing ? 1.0 : -1.0))
 uniform sampler2D kbNsMap; uniform sampler2D kbNsRelief; uniform vec4 kbNsTile; uniform vec3 kbNsMean; uniform vec3 kbNsNear;
+${NEAR_SURFACE.grainPars(kind)}
 // The photograph's place on a surface: the ground by its x and z, a wall by its run and height.
 vec2 kbNsUv(vec3 w, vec3 n, out vec3 t, out vec3 b) {
   vec3 a = abs(n);
@@ -1159,17 +1267,29 @@ vec2 kbNsUv(vec3 w, vec3 n, out vec3 t, out vec3 b) {
 }`)
     .replace("#include <color_fragment>", `#include <color_fragment>
 float kbNsF = kbNsNear.z * kbNsTile.z * (1.0 - smoothstep(kbNsNear.x, kbNsNear.y, distance(kbNsW, cameraPosition)));
+${grain ? `// The metres of ground a pixel covers, and how far into the fine and middle ranges that is.
+float kbRdPx = max(length(fwidth(kbNsW.xz)), 1e-5);
+float kbRdFine = 0.0, kbRdMid = 0.0;` : ""}
+${grain === "asphalt" ? `// Far off a road is its one colour: the photograph is gone by there.
+kbNsF *= 1.0 - smoothstep(kbNsGrain.y, kbNsGrain.z, distance(kbNsW, cameraPosition));
+if (abs(KB_NS_N.y) > 0.6) {
+  kbRdFine = (1.0 - smoothstep(0.004, 0.014, kbRdPx)) * kbNsGrain.x * kbNsF;
+  kbRdMid = (1.0 - smoothstep(0.02, 0.07, kbRdPx)) * kbNsGrain.x * kbNsF;
+}` : ""}
 vec3 kbNsT, kbNsB; vec2 kbNsAt = vec2(0.0);
 // (Sampled wherever the pictures are in, not only inside the ring: a branch that differs from one
 // pixel to the next would leave the texture's mip level undefined along the ring's edge.)
 if (kbNsNear.z * kbNsTile.z > 0.0) {
   kbNsAt = kbNsUv(kbNsW, KB_NS_N, kbNsT, kbNsB) * kbNsTile.x;
   // The one photograph, and a second look at it turned and larger, so its repeat does not show.
-  vec3 kbNsC = texture2D(kbNsMap, kbNsAt).rgb;
+  // (Where the grain is drawn finer than the photograph, the photograph is read coarser: its
+  // stains and patches, not its texels.)
+  vec3 kbNsC = texture2D(kbNsMap, kbNsAt${grain === "asphalt" ? ", 2.5 * kbRdFine" : ""}).rgb;
   vec3 kbNsC2 = texture2D(kbNsMap, mat2(0.8, -0.6, 0.6, 0.8) * kbNsAt * 0.37 + 0.31).rgb;
   vec3 kbNsD = mix(kbNsC, kbNsC * (kbNsC2 / kbNsMean), 0.35) / kbNsMean;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * clamp(kbNsD, 0.0, 2.5), kbNsF);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(1.0), clamp(kbNsD, 0.0, 2.5), ${detail}), kbNsF);
 }
+${NEAR_SURFACE.grainColor(kind)}
 ${NEAR_SURFACE.scoredColor(NEAR_SURFACE.kinds[kind].scored, NEAR_SURFACE.kinds[kind].slabs, NEAR_SURFACE.kinds[kind].slab_m)}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (kbNsNear.z * kbNsTile.z > 0.0 && kbNsTile.y > 0.0) {

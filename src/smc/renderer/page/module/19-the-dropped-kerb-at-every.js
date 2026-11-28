@@ -610,12 +610,41 @@ function onStopFlagGround(x, z) {
   const top = pavementTopAt(x, z);
   return top !== undefined && top > ROAD_TOP_M + 0.04;
 }
-//: The nearest stop-flag ground to (x, z), within reach, as an anchor; or null.
+//: A stop's pole stands at the edge of the pavement: this far behind the kerb's face, as the
+//: city sets a sign post (18 inches), where a rider waits by it and a driver pulls in to it.
+//: The stop's own point is a schedule's point, digitised against a centre line: it lies in the
+//: roadway as often as beside it, and on a wide pavement it can be anywhere across it.
+const STOP_FLAG_KERB_SETBACK_M = 0.5;
+//: The pavement-edge spot for a stop at (x, z): beside the nearest kerb this model drew, a
+//: little in from it, on stop-flag ground. Null where there is no kerb within reach or the
+//: ground behind it is not pavement (the caller falls back on the nearest stop-flag ground).
+function stopFlagKerbSpot(x, z, reach = STOP_FLAG_GROUND_REACH_M) {
+  // On a boarding island the pole is the island's: it stays where it is.
+  if (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z)) return null;
+  const kerb = typeof nearestKerbAt === "function" ? nearestKerbAt(x, z, reach) : null;
+  if (!kerb) return null;
+  for (const back of [STOP_FLAG_KERB_SETBACK_M, 0.7, 0.9, 0.35]) {
+    const px = kerb.x + kerb.nx * back, pz = kerb.z + kerb.nz * back;
+    if (onStopFlagGround(px, pz)) return [px, pz];
+  }
+  // Beside a park or a green there is no poured pavement behind the kerb, and the stop is real
+  // all the same: its pole stands on the verge there. Not in the gap between a street's two
+  // halves, though (the road is a few metres further out that way too).
+  const px = kerb.x + kerb.nx * STOP_FLAG_KERB_SETBACK_M, pz = kerb.z + kerb.nz * STOP_FLAG_KERB_SETBACK_M;
+  const clear = (x2, z2) => !insideCarriageway(x2, z2, 0.05) && !insideJunctionBox(x2, z2);
+  if (clear(px, pz) && !buildingAt(px, pz) && !(typeof onCrossingGround === "function" && onCrossingGround(px, pz))
+      && [1.5, 3, 5, 7].every((out) => clear(kerb.x + kerb.nx * out, kerb.z + kerb.nz * out))) return [px, pz];
+  return null;
+}
+//: The nearest stop-flag ground to (x, z), within reach, as an anchor; or null. The pavement's
+//: edge first (stopFlagKerbSpot), wherever the point itself is; else the nearest ground to it.
 function stopFlagGroundNear(x, z, reach = STOP_FLAG_GROUND_REACH_M) {
   const at = (px, pz) => {
     const top = pavementTopAt(px, pz);
     return { x: px, z: pz, y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + groundLiftAt(px, pz) };
   };
+  const edge = stopFlagKerbSpot(x, z, reach);
+  if (edge) { stopFlagGroundStats.atKerb += 1; return at(edge[0], edge[1]); }
   if (onStopFlagGround(x, z)) return at(x, z);
   for (let r = 0.3; r <= reach + 1e-6; r += 0.3) {
     const n = Math.max(12, Math.round(r * 8));
@@ -637,7 +666,7 @@ function stopFlagAnchor(item) {
   if (spot.x !== a.x || spot.z !== a.z) stopFlagGroundStats.moved += 1;
   return spot;
 }
-var stopFlagGroundStats = { moved: 0, dropped: 0 };
+var stopFlagGroundStats = { moved: 0, dropped: 0, atKerb: 0 };
 window.kerbsideStopFlagGround = () => ({ ...stopFlagGroundStats });
 
 function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {

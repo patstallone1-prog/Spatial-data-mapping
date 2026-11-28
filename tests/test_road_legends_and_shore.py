@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -155,3 +156,40 @@ def test_a_floodlight_mapped_on_a_court_stands_just_off_it_aimed_at_it() -> None
     assert abs(inside["x"] - 20.8) < 1e-9 and inside["z"] == 5 and inside["aim"] == [10, 5]
     assert result["beside"] == {"x": 25, "z": 5, "aim": [10, 5]}
     assert result["far"]["aim"] is None
+
+
+@needs_node
+def test_stop_paint_follows_the_street_where_it_bends() -> None:
+    # A way that leaves its junction heading east and bends 20 degrees after ten metres. On the
+    # straight ray from the junction a bar 16 m out lay square to the mouth's direction, at a
+    # slant to the lanes it crossed; in the way's own frame it is square to the street there.
+    js = _page_js()
+    result = _node([
+        "const KB_LEG_FRAME = { reach_m: 90, smooth_m: 2.5 };",
+        _extract("kbLegFrame", js),
+        "const bend = 20 * Math.PI / 180;",
+        "const pts = [[-30, 0], [0, 0], [10, 0], [10 + 40 * Math.cos(bend), 40 * Math.sin(bend)]];",
+        "const f = kbLegFrame({ pts, i: 1, step: 1 });",
+        "const back = kbLegFrame({ pts, i: 1, step: -1 });",
+        "const [tx, tz] = f.tangent(20);",
+        "const centre = f.at(20, 0), right = f.at(20, 3), seen = f.project(right[0], right[1]);",
+        "console.log(JSON.stringify({ tangent: [tx, tz], centre, right, seen,",
+        "  near: f.at(4, 2), backAt: back.at(12, 2), none: kbLegFrame({ pts, i: 1, step: 0 }), short: kbLegFrame({ pts: [[0, 0]], i: 0, step: 1 }) }));",
+    ])
+    bend = math.radians(20)
+    # The street's direction past the bend, and a point three metres to the arriving drivers' right.
+    assert abs(result["tangent"][0] - math.cos(bend)) < 1e-6 and abs(result["tangent"][1] - math.sin(bend)) < 1e-6
+    cx, cz = result["centre"]
+    assert abs(cx - (10 + 10 * math.cos(bend))) < 1e-6 and abs(cz - 10 * math.sin(bend)) < 1e-6
+    rx, rz = result["right"]
+    assert abs((rx - cx) * math.cos(bend) + (rz - cz) * math.sin(bend)) < 1e-6      # square to the street
+    assert abs(math.hypot(rx - cx, rz - cz) - 3) < 1e-6
+    # Read back in the same frame.
+    assert abs(result["seen"]["along"] - 20) < 1e-6 and abs(result["seen"]["side"] - 3) < 1e-6
+    # Before the bend it is the old straight ray: the right of traffic arriving westward is -z.
+    assert result["near"] == [4, -2]
+    # The same way's other leg runs west: its right-hand side is the other side of the street.
+    assert result["backAt"] == [-12, 2]
+    assert result["none"] is None and result["short"] is None
+    paint = _extract("paintRoadLegends", js)
+    assert "frame ? frame.at(s2, side)" in paint and "ux: -wtx, uz: -wtz" in paint

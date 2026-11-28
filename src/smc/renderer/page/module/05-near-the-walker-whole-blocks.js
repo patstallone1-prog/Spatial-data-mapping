@@ -750,6 +750,8 @@ function materialKey(material) {
     // colour rides on its vertices must never borrow a material that ignores them.
     material.vertexColors ? "vc" : "-",
     (material.envMapIntensity ?? 1).toFixed(2),
+    // What it is close to (module 02 NEAR_SURFACE): road paint is not the same white as a wall's.
+    material.userData?.nearSurface ?? "-",
     material.emissive ? material.emissive.getHexString() : "-",
     material.depthWrite === false ? "nodw" : "dw",
   ].join(":");
@@ -759,8 +761,20 @@ function materialKey(material) {
 //: yard wall in the same texture, say -- used to hold two material objects, and the renderer
 //: re-bound every uniform between them; with one object it sorts them together and binds once.
 const CANONICAL_MATERIALS = new Map();
+//: What is paint on a road: its material takes the road-paint near kind (module 02), so the
+//: lines, crossings and arrows are chipped and worn close to like the paint they are.
+const KB_ROAD_PAINT_SURFACES = new Set(["marking", "crossing", "crossing_edges"]);
+function kbMarkRoadPaint(material) {
+  for (const m of [].concat(material || [])) {
+    if (!m || !m.isMeshStandardMaterial || m.userData?.nearSurface !== undefined) continue;
+    m.userData = { ...m.userData, nearSurface: "road-paint" };
+    m.needsUpdate = true;
+  }
+  return material;
+}
 function addMerged(key, mesh, surface) {
   if (!mesh || !mesh.geometry) return;
+  if (KB_ROAD_PAINT_SURFACES.has(surface)) kbMarkRoadPaint(mesh.material);
   // A copy, never the object itself: BufferGeometry.clone() shares userData between a
   // geometry and its clones, so tagging a wall slice tagged the roof sliced from the same
   // extrusion -- and every nearby house shell then hid its roof with its walls.

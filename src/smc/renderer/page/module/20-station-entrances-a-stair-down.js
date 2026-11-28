@@ -736,7 +736,7 @@ function noteLegendApproach(junction, leg, kind, city = false) {
   }
   const approach = { jx: junction.x, jz: junction.z, ux: leg.ux, uz: leg.uz, half: leg.half,
     oneway, lanes: arrivingLanes(leg.way, oneway), kind, city, key,
-    way: leg.way, vertexAlong, step: leg.step || 0 };
+    way: leg.way, vertexAlong, step: leg.step || 0, pts: leg.pts, i: leg.i };
   legendApproachKeys.set(key, approach);
   legendApproaches.push(approach);
 }
@@ -799,11 +799,64 @@ function approachCrosswalk(a) {
         const cx = Math.cos(pose.bearing), cz = Math.sin(pose.bearing);
         const ca = cx * a.ux + cz * a.uz, cs = cx * rx + cz * rz;
         const slope = Math.abs(cs) > 1e-6 ? Math.max(-0.4, Math.min(0.4, ca / cs)) : 0;
-        if (!best || along < best.along) best = { along, side, slope, width: pose.width || 3.7 };
+        if (!best || along < best.along) best = { along, side, slope, width: pose.width || 3.7, x: pose.x, z: pose.z, bearing: pose.bearing };
       }
     }
   }
   return best;
+}
+//: An approach's own line: the way's drawn centre line as it runs out of the junction. Paint laid
+//: ``along`` it and ``side`` across it (positive to the arriving drivers' right) follows the
+//: street where it bends or leaves the junction at a kink. The paint had been laid on a straight
+//: ray from the junction, on the direction read at the street's mouth: a few degrees out there
+//: put a stop line twelve metres on at a slant to its lanes and a STOP across a lane line.
+//: Returns { at(along, side), tangent(along), project(x, z) } or null when the approach carries
+//: no way to follow (the callers keep the straight ray then).
+const KB_LEG_FRAME = { reach_m: 90, smooth_m: 2.5 };
+function kbLegFrame(a) {
+  const pts = a?.pts, step = a?.step;
+  if (!Array.isArray(pts) || !Number.isInteger(a.i) || !(step === 1 || step === -1)) return null;
+  const run = [];
+  let d = 0;
+  for (let k = a.i; k >= 0 && k < pts.length && d <= KB_LEG_FRAME.reach_m; k += step) {
+    const last = run[run.length - 1];
+    if (last) {
+      const hop = Math.hypot(pts[k][0] - last.x, pts[k][1] - last.z);
+      if (hop < 0.05) continue;
+      d += hop;
+    }
+    run.push({ x: pts[k][0], z: pts[k][1], d });
+  }
+  if (run.length < 2) return null;
+  // The way's point ``s`` metres out (carried on straight past either end of what is drawn).
+  const point = (s) => {
+    let k = 0;
+    while (k < run.length - 2 && run[k + 1].d < s) k += 1;
+    const p = run[k], q = run[k + 1], t = (s - p.d) / (q.d - p.d);
+    return [p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t];
+  };
+  // Its direction there, outward, read over a few metres so a vertex is not a sudden turn.
+  const tangent = (s) => {
+    const s0 = Math.max(0, s - KB_LEG_FRAME.smooth_m), [x0, z0] = point(s0), [x1, z1] = point(s0 + 2 * KB_LEG_FRAME.smooth_m);
+    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    return [(x1 - x0) / len, (z1 - z0) / len];
+  };
+  const at = (s, side) => { const [x, z] = point(s), [tx, tz] = tangent(s); return [x + tz * side, z - tx * side]; };
+  // Where a point is in this frame: the nearest of the run's first forty metres.
+  const project = (x, z) => {
+    let best = null;
+    for (let k = 0; k < run.length - 1 && run[k].d <= 40; k += 1) {
+      const p = run[k], q = run[k + 1], len = q.d - p.d;
+      const ex = (q.x - p.x) / len, ez = (q.z - p.z) / len;
+      const t = Math.max(0, Math.min(len, (x - p.x) * ex + (z - p.z) * ez));
+      const gap = Math.hypot(x - (p.x + ex * t), z - (p.z + ez * t));
+      if (!best || gap < best.gap) best = { gap, along: p.d + t };
+    }
+    if (!best) return null;
+    const [cx, cz] = point(best.along), [tx, tz] = tangent(best.along);
+    return { along: best.along, side: (x - cx) * tz - (z - cz) * tx, tx, tz };
+  };
+  return { at, tangent, project };
 }
 //: One word, white, in a tile of its own; cached by word.
 const roadWordMaterials = new Map();
@@ -882,6 +935,9 @@ function paintRoadLegends(plan) {
     const kind = a.kind === "stop" && signalled.has(junctionKey(a)) ? "signal" : a.kind;
     if (a.city) counts.cityApproaches += 1;
     const rx = a.uz, rz = -a.ux;
+    // Along the way itself where it can be followed (kbLegFrame), else the straight ray.
+    const frame = typeof kbLegFrame === "function" ? kbLegFrame(a) : null;
+    if (frame) counts.followed = (counts.followed || 0) + 1;
     // The lanes arriving: the right half of a two-way street, all of a one-way one.
     let o0 = a.oneway ? -a.half + 0.25 : 0.2, o1 = a.half - 0.25;
     if (o1 - o0 < ROAD_LEGEND.laneMin - 0.6) continue;
@@ -890,8 +946,18 @@ function paintRoadLegends(plan) {
     // along for each metre across, at the crosswalk's slant. Square to the lane, a bar behind a
     // skewed crosswalk ran across it at one end -- (-1970, -880), 2026-11-26.)
     let skew = 0, skewAt = 0;
-    const at = (along, side) => { const s2 = along + (side - skewAt) * skew; return [a.jx + a.ux * s2 + rx * side, a.jz + a.uz * s2 + rz * side]; };
+    const at = (along, side) => { const s2 = along + (side - skewAt) * skew; return frame ? frame.at(s2, side) : [a.jx + a.ux * s2 + rx * side, a.jz + a.uz * s2 + rz * side]; };
     const crosswalk = approachCrosswalk(a);
+    if (crosswalk && frame && Number.isFinite(crosswalk.x) && Number.isFinite(crosswalk.bearing)) {
+      // Read again in the way's own frame: where the crossing is along it, and its slant to it there.
+      const seen = frame.project(crosswalk.x, crosswalk.z);
+      if (seen) {
+        const cx = Math.cos(crosswalk.bearing), cz = Math.sin(crosswalk.bearing);
+        const ca = cx * seen.tx + cz * seen.tz, cs = cx * seen.tz - cz * seen.tx;
+        crosswalk.along = seen.along; crosswalk.side = seen.side;
+        crosswalk.slope = Math.abs(cs) > 1e-6 ? Math.max(-0.4, Math.min(0.4, ca / cs)) : 0;
+      }
+    }
     let b0;
     if (crosswalk) {
       skew = crosswalk.slope; skewAt = crosswalk.side;
@@ -919,9 +985,11 @@ function paintRoadLegends(plan) {
     if (pulled) counts.narrowed += 1;
     const group = `approach:${a.key}`, rank = a.city ? 3 : 2;
     const [bx, bz] = at((b0 + b1) / 2, (o0 + o1) / 2);
+    // The street's direction where the bar lies and where the word lies (outward).
+    const [btx, btz] = frame ? frame.tangent((b0 + b1) / 2) : [a.ux, a.uz];
     // The bar's claim is deeper than the bar: a second line a pace behind the first, from the
     // other node of a junction mapped as two, is the same line painted twice.
-    plan.claim({ kind: "bar", id: `bar:${a.key}`, group, rank, x: bx, z: bz, ux: rx, uz: rz,
+    plan.claim({ kind: "bar", id: `bar:${a.key}`, group, rank, x: bx, z: bz, ux: btz, uz: -btx,
       along: (o1 - o0) / 2, across: ROAD_LEGEND.barClear,
       data: { corners: [at(b0, o0), at(b0, o1), at(b1, o1), at(b1, o0)], surface: "furniture:road_legend" } });
     counts.bars += 1;
@@ -932,6 +1000,17 @@ function paintRoadLegends(plan) {
     // Centred in each lane the way's cross-section has arriving there (arrivingLaneBands), the
     // parking lane and any bike lane left out; where it has none, the arriving half shared out.
     const w0 = b1 + ROAD_LEGEND.wordGap, w1 = w0 + ROAD_LEGEND.wordLength;
+    const [wtx, wtz] = frame ? frame.tangent((w0 + w1) / 2) : [a.ux, a.uz];
+    if (frame) {
+      // How far the old straight ray was from the street here: the turn between the two, and how
+      // far to the side a word in the middle of the arriving lanes moved (kerbsideRoadLegends).
+      const mid = (o0 + o1) / 2, s0 = (w0 + w1) / 2, [fx, fz] = frame.at(s0, mid);
+      const off = Math.hypot(fx - (a.jx + a.ux * s0 + rx * mid), fz - (a.jz + a.uz * s0 + rz * mid));
+      const turn = Math.acos(Math.max(-1, Math.min(1, wtx * a.ux + wtz * a.uz))) * 180 / Math.PI;
+      if (off > 0.3 || turn > 2) counts.realigned = (counts.realigned || 0) + 1;
+      counts.maxOffM = Math.max(counts.maxOffM || 0, +off.toFixed(2));
+      counts.maxTurnDeg = Math.max(counts.maxTurnDeg || 0, +turn.toFixed(1));
+    }
     let cells = arrivingLaneBands(a, (w0 + w1) / 2);
     if (cells) cells = cells.filter((c) => c.mid - c.width / 2 > o0 - 0.6 && c.mid + c.width / 2 < o1 + 0.6).slice(0, 4);
     if (cells && cells.length) counts.inBands = (counts.inBands || 0) + 1;
@@ -947,14 +1026,18 @@ function paintRoadLegends(plan) {
       const [wx, wz] = at((w0 + w1) / 2, mid);
       // The word reads in the direction of travel (against the leg's outward direction), and
       // may be set back a little further from the line to clear an arrow already in the lane.
-      plan.claim({ kind: "word", text: "STOP", id: `stop:${a.key}:${i}`, group, rank, x: wx, z: wz, ux: -a.ux, uz: -a.uz,
+      plan.claim({ kind: "word", text: "STOP", id: `stop:${a.key}:${i}`, group, rank, x: wx, z: wz, ux: -wtx, uz: -wtz,
         along: ROAD_LEGEND.wordLength / 2, across: half, slides: [-1.5, -3.0, -4.5],
         data: { surface: "furniture:road_legend" } });
       counts.words += 1;
     }
   }
+  kbRoadLegendCounts = counts;
   return counts;
 }
+//: What the last pass laid, and how many approaches' paint follows the street off the old ray.
+var kbRoadLegendCounts = null;
+window.kerbsideRoadLegends = () => (kbRoadLegendCounts ? { ...kbRoadLegendCounts } : null);
 //: Lay what the plan settled: the stop lines, the words (STOP, BUS STOP) and the white bus
 //: boxes. One mesh a material; every vertex carries where its piece of paint stands (clipAt),
 //: so a window's edge takes or leaves a word whole (applyBoxClip, wholeClip) and never cuts
@@ -1019,6 +1102,7 @@ function layStreetPaint(plan) {
     geometry.computeBoundingSphere();
     const material = list.material();
     material.userData.wholeClip = true;
+    if (typeof kbMarkRoadPaint === "function") kbMarkRoadPaint(material);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.userData = { surface: list.surface, liftedOntoGround: true,
       source: list.surface === "furniture:bus_zone" ? "gtfs+sfmta_stop_type" : "junction_control+drawn_crossings+sfmta_stop_signs" };
@@ -1433,8 +1517,12 @@ function addOfficialSignPlates(records, signalHeads = []) {
   if (typeof stopFlagGroundNear === "function") {
     for (const post of posts.slice()) {
       const flags = post.rows.filter((row) => plateStyleFor(row.item) === "muni_flag");
-      if (!flags.length || onStopFlagGround(post.anchor.x, post.anchor.z)) continue;
+      if (!flags.length) continue;
+      // (To the pavement's edge even from a spot that is pavement already: the flag is at the
+      // kerb. A signal's pole on the pavement keeps its flag where it stands.)
+      const here = onStopFlagGround(post.anchor.x, post.anchor.z);
       const spot = stopFlagGroundNear(post.anchor.x, post.anchor.z);
+      if (here && (post.signal || !spot || Math.hypot(spot.x - post.anchor.x, spot.z - post.anchor.z) < 0.6)) continue;
       if (!post.signal && spot) { post.anchor = spot; stopFlagGroundStats.moved += 1; continue; }
       post.rows = post.rows.filter((row) => !flags.includes(row));
       if (!post.rows.length && !post.signal) posts.splice(posts.indexOf(post), 1);
@@ -1603,6 +1691,13 @@ function addStopFlags(records) {
   const sinks = new Map(), backs = new Map();
   let drawn = 0;
   records.forEach((item, index) => {
+    // Whoever lists the stop, its flag is at the pavement's edge and never in the road (module
+    // 19 stopFlagAnchor fixes the anchor there; a list that has not been through it is now).
+    if (!item.fixedAnchor && typeof stopFlagAnchor === "function") {
+      const spot = stopFlagAnchor(item);
+      if (!spot) return;
+      item.fixedAnchor = spot;
+    }
     const anchor = furnitureAnchor(item);
     if (!anchor) return;
     const muni = /sfmta|muni/i.test(String(item.source || item.agency || "muni"));

@@ -471,7 +471,28 @@ function setAppMode(mode) {
       // The object catalogue's view of what is round the walker: what a blow can land on.
       objects: () => (typeof objectProximity !== "undefined" ? objectProximity : null),
       // The stop flags the region has up (module 20 addStopFlags): the city's stops use them.
-      stopFlags: () => (typeof drawnStopFlags !== "undefined" ? drawnStopFlags : []),
+      // This page's and the attached region's, in this page's metres. (It had been this page's
+      // alone: in City mode the Marina is the attached region, none of its flags were seen, and
+      // the city stood a second pole of its own at every stop there.)
+      stopFlags: () => {
+        const out = hostWorldActive && typeof drawnStopFlags !== "undefined" ? drawnStopFlags.slice() : [];
+        const g = activeGuest?.ready ? activeGuest : null;
+        for (const f of g?.api.stopFlags?.() || []) out.push({ ...f, x: g.ox + f.x * g.sx, z: g.oz + f.z });
+        return out;
+      },
+      //: Where a stop's pole stands for a stop at (x, z): the pavement's edge by the nearest kerb
+      //: (module 19 stopFlagGroundNear), in whichever world draws the ground there; null where
+      //: there is no pavement for it within reach.
+      stopFlagSpot: (x, z) => {
+        const g = activeGuest?.ready ? activeGuest : null;
+        if (g?.api.stopFlagSpot) {
+          const s = g.api.stopFlagSpot((x - g.ox) / g.sx, z - g.oz);
+          if (s) return { x: g.ox + s.x * g.sx, z: g.oz + s.z };
+          if (!hostWorldActive) return null;
+        }
+        const s = typeof stopFlagGroundNear === "function" ? stopFlagGroundNear(x, z) : null;
+        return s ? { x: s.x, z: s.z } : null;
+      },
       // This device's account (kerbside-account.mjs): the money the backend has put in it.
       account: () => accountLibrary(),
       // The bicycle racks drawn round (x, z) -- this page's and the attached region's, in this

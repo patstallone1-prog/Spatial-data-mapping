@@ -7,7 +7,7 @@
 // and materials are drawn (zoom detail), and how the build is paced: it works for budgetMs, then
 // rests for restMs, so the machine's load is level rather than a minute at full stretch.
 const QUALITY_PRESETS = {
-  low: { label: "Low", fineGround: false, pixelRatio: 0.75, detailScale: 0.55, lodScale: 0.55, budgetMs: 14, restMs: 22 },
+  low: { label: "Low", fineGround: false, fineGrain: false, pixelRatio: 0.75, detailScale: 0.55, lodScale: 0.55, budgetMs: 14, restMs: 22 },
   medium: { label: "Medium", fineGround: false, pixelRatio: 1, detailScale: 0.8, lodScale: 0.8, budgetMs: 20, restMs: 14 },
   high: { label: "High", fineGround: true, pixelRatio: 1, detailScale: 1, lodScale: 1, budgetMs: 28, restMs: 10 },
   max: { label: "Max", fineGround: true, pixelRatio: 2, detailScale: 1.4, lodScale: 1.6, budgetMs: 60, restMs: 0 },

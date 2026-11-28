@@ -1690,6 +1690,7 @@ function addParkingStallMarks(records) {
     polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10,
   }));
   mesh.material.userData.wholeClip = true;
+  kbMarkRoadPaint(mesh.material);
   mesh.userData = { surface: "marking", kind: "parking_stall", source: "sfmta_parking_meters", liftedOntoGround: true, inferred: true,
                     provenance: "inferred_from_official_meter_inventory" };
   groups.furniture.add(mesh);

@@ -669,6 +669,9 @@ window.kerbsideGuestApi = {
   billboardFaces,
   // The city's bicycle racks drawn here, with their places for a bicycle (module 21).
   bikeRacks: () => cityBikeRacks,
+  // The stop flags up here, and where a stop's pole stands: the pavement's edge (module 19).
+  stopFlags: () => (typeof drawnStopFlags !== "undefined" ? drawnStopFlags : []),
+  stopFlagSpot: (x, z) => (typeof stopFlagGroundNear === "function" ? stopFlagGroundNear(x, z) : null),
   root, bbox: DATA.bbox, midLon, midLat, metersPerLon,
   // The ground this world draws, in its own metres: its terrain grid and the apron round it.
   groundBox: BUILD_WINDOW ? (()=>{

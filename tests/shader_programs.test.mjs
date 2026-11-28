@@ -149,3 +149,40 @@ test("the outline of you through a wall is drawn only where you are hidden, and 
   const shot = city.slice(city.indexOf("avatar.userData.magicGhosts"), city.indexOf("renderer.readRenderTargetPixels(portraitTarget"));
   assert.ok(shot.indexOf("o.visible = false") < shot.indexOf("renderer.render(scene, portraitCamera)") && shot.indexOf("renderer.render(scene, portraitCamera)") < shot.indexOf("o.visible = true"));
 });
+
+test("a road is worked out at the pixel close to, and its paint flakes; nothing else pays for it", () => {
+  const frag = (kind) => patched(wall(), kind).fragmentShader;
+  const road = frag("asphalt"), paint = frag("road-paint"), walk = frag("sidewalk");
+  // The aggregate's stones, the specks, the cracks; the photograph read coarser where they are drawn
+  // and gone far off, so a distant road is its one colour.
+  assert.ok(road.includes("vec3 kbRdStones(vec2 p)") && road.includes("kbRdS.z < 0.46") && road.includes("kbRdCrack"));
+  assert.ok(road.includes("texture2D(kbNsMap, kbNsAt, 2.5 * kbRdFine)"));
+  assert.ok(road.includes("kbNsF *= 1.0 - smoothstep(kbNsGrain.y, kbNsGrain.z, distance(kbNsW, cameraPosition));"));
+  // Everything thins by the ground a pixel covers, not by a ring round the camera.
+  assert.ok(road.includes("float kbRdPx = max(length(fwidth(kbNsW.xz)), 1e-5);"));
+  // Paint: flakes gone close to (the road shows through), a third of the photograph's light and dark.
+  assert.ok(paint.includes("if (kbRdGone * kbRdNear > 0.5) discard;") && paint.includes("clamp(kbNsD, 0.0, 2.5), 0.300)"));
+  assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel");
+  // A pavement is as it was: no grain, the whole of its photograph.
+  assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.000)"));
+  assert.equal(patched(wall(), "asphalt").uniforms.kbNsGrain, HOOKS.NEAR_SURFACE.grain);
+  assert.equal(patched(wall(), "sidewalk").uniforms.kbNsGrain, undefined);
+});
+
+test("one photograph is loaded once, whichever kinds lay it", () => {
+  const loads = [];
+  globalThis.sharedAsset = (path) => path;
+  const T = { ...THREE, TextureLoader: class { load(url, done) { loads.push({ url, done }); } } };
+  const own = Function("THREE", "globalThis", `${WORLD.slice(from, to)}\nreturn NEAR_SURFACE;`)(T, {});
+  const walk = own.uniformsFor("sidewalk"), kerb = own.uniformsFor("curb"), road = own.uniformsFor("asphalt"), paint = own.uniformsFor("road-paint");
+  assert.deepEqual(loads.map((l) => l.url).sort(), ["textures/near/asphalt-color.jpg", "textures/near/asphalt-normal.jpg", "textures/near/concrete-color.jpg", "textures/near/concrete-normal.jpg"]);
+  assert.equal(walk.map, kerb.map);
+  assert.equal(road.relief, paint.relief);
+  assert.notEqual(walk.tile, kerb.tile);
+  // Each kind is switched on when its photograph arrives, and a kind first asked for after that is on at once.
+  assert.deepEqual([walk.tile.value.z, kerb.tile.value.z], [0, 0]);
+  loads.find((l) => l.url === "textures/near/concrete-color.jpg").done({ wrapS: 0, wrapT: 0 });
+  assert.deepEqual([walk.tile.value.z, kerb.tile.value.z, road.tile.value.z], [1, 1, 0]);
+  assert.equal(own.uniformsFor("apron").tile.value.z, 1);
+  delete globalThis.sharedAsset;
+});
