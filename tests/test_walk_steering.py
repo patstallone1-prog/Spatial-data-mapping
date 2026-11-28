@@ -102,9 +102,10 @@ def test_down_is_a_one_step_turn_slow_and_a_two_step_pivot_at_a_sprint() -> None
 
 
 def test_the_view_follows_the_turn_slower_than_the_body() -> None:
-    """Seen from behind and from the walker's eyes, the view eases round after the turn and never
-    swings faster than its most -- it wheeled round with the body, or a step behind it."""
-    for eyes, most in ((False, 1.4), (True, 3.0)):
+    """Seen from behind, the view eases round after the turn and never swings faster than its
+    most -- it wheeled round with the body, or a step behind it. From the walker's eyes the steering
+    leaves the view alone: it is the body's own (firstPersonFollow, test_first_person_follow.py)."""
+    for eyes, most in ((False, 1.4),):
         turn = _walk(["ArrowUp", "ArrowRight"], 0.4, 5.36, eyes, before=UP_TO_SPEED)
         facing = turn["yaw"] + math.pi
         lag = abs(math.atan2(math.sin(facing - turn["view"]), math.cos(facing - turn["view"])))
@@ -112,6 +113,7 @@ def test_the_view_follows_the_turn_slower_than_the_body() -> None:
         assert turn["viewRate"] <= most + 1e-6
         back = _walk(["ArrowDown"], 2.5, 5.36, eyes)
         assert back["viewRate"] <= most + 1e-6
+    assert _walk(["ArrowUp", "ArrowRight"], 0.4, 5.36, True, before=UP_TO_SPEED)["viewRate"] == 0
 
 
 def test_up_with_a_side_on_the_move_walks_the_full_pace_curve() -> None:

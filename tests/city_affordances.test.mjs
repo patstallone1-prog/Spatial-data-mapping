@@ -219,9 +219,23 @@ test("the keys that went: V, J, H, B, K, E, G, U, C and PageUp / PageDown are no
   // What a click does, in the city's own click: staff, things, setting down, nails, pushing.
   for (const fn of ["function staffClicked(", "function thingClicked(", "function placeAt(", "function setNailAt(", "function pushUp(", "function pressDown(", "function startNav("]) assert.ok(view.includes(fn), fn);
   // C's thrust and shove are Shift + X; U's use the right click (held: eat on); G's pick-up a click (shelves too).
-  assert.ok(keys.includes('"shift+x": () => thrustKey()') && view.includes("function useDown()") && view.includes("floor.pickAt(ray, me())"));
+  assert.ok(keys.includes('"shift+x": () => thrustKey()') && view.includes("function useDown()") && view.includes("floor.itemsNear(at, 7)"));
+  // A click near things is the lenient pick's (pick.mjs), with the pointer's place on the screen.
+  assert.ok(view.includes("choosePick(pickCandidates(ray, px, py)") && page.includes("livingCity.click(ray, e.clientX, e.clientY)") && page.includes("livingCity.hover(e.clientX, e.clientY)"));
   assert.ok(page.includes("livingCity?.useDown?.()") && page.includes("livingCity?.useUp?.()"));
   for (const c of CONTROLS) assert.ok(!["g", "u", "c"].includes(c.key), c.id);
   // Shift tasks are R's, the bicycle Enter's.
   assert.ok(view.includes('key: "R", run: taskKey') && view.includes('label: "Ride your bicycle", key: "Enter"'));
+});
+
+test("the click's aim is said before the click, in full every time, over the plain pick-up", () => {
+  const s = at({ aim: { label: "Take the cereal ($3.49)", ok: true, kind: "take" }, ground: { name: "Brick" } });
+  const list = affordances(s);
+  assert.equal(list.find((a) => a.key === "click").id, "aim");
+  const chips = hintChips(list, { counts: { aim: 500 } });
+  assert.equal(chips.find((c) => c.key === "click").text, "Take the cereal ($3.49)");
+  const no = hintChips(affordances(at({ aim: { label: "Push the bin", ok: "too heavy", kind: "push" } })));
+  assert.equal(no[0].ok, false);
+  // Never at the wheel.
+  assert.ok(!affordances(at({ mode: "drive", aim: { label: "x", ok: true } })).some((a) => a.id === "aim"));
 });

@@ -114,6 +114,13 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     }
     return best ? { item: best, d: Math.hypot(best.x - here.x, best.z - here.z) } : null;
   }
+  //: The products still on the shelves within ``r`` m of ``here`` (for a click near them: pick.mjs).
+  function itemsNear(here, r = 6) {
+    const out = [];
+    if (!S.place) return out;
+    for (const it of S.items) if (!it.gone && Math.abs(it.x - here.x) < r && Math.abs(it.z - here.z) < r) out.push(it);
+    return out;
+  }
   const tillNear = (here) => S.tills.find((t) => Math.hypot(t.at.x - here.x, t.at.z - here.z) < TILL_M) || null;
   //: Whether a staffed lane has its cashier now: the first lane always, the others through the
   //: busy hours (a supermarket opens lanes as the day fills).
@@ -290,5 +297,5 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     else st.label = st.queue.kind === "self" ? "scanning their shopping" : "paying";
   }
 
-  return { room, fitted, stocked, till, near, pickAt, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, items: S.items.length, gone: S.items.filter((x) => x.gone).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label })) }) };
+  return { room, fitted, stocked, till, near, pickAt, itemsNear, priceOf, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, items: S.items.length, gone: S.items.filter((x) => x.gone).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label })) }) };
 }
