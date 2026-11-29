@@ -218,12 +218,34 @@ head_on }, t }`.
 * Sheets, opened with `tools/dev/kb_page.mjs`: `docs/city/struck-sheet.html` (the crowd's own
   figure through one impact) and `docs/city/crash-sheet.html` (one car as each meeting leaves
   it). Pictures in `build/checks/` (not kept in git).
-* The whole Marina: see the report on the overhaul board for what was and was not seen there.
+* The whole Marina in City mode, a bought car staged at each thing and driven into it through the
+  ordinary `drive()` path (five loads, 2026-11-29):
+  * a parking meter at 20 mph: folded flat, the car goes on at 16 mph; seen lying on the pavement
+    beside the car's way;
+  * a chain-link fence at 19 mph: folded flat, the car goes on at 18 mph;
+  * a street tree at 24 mph: holds, the car's front pushed in 48 cm, -11 health;
+  * a stucco shop front at 10 mph: cracked, the car dented 4 to 6 cm, no harm; at 19 mph: bowed
+    in, 25 cm, -5 health; at 26 to 29 mph: broken through (the hole drawn, chips on the ground),
+    28 cm, the car left with 11 to 20 mph;
+  * a person at 19 mph: wrapped, the windscreen cracked (`glass [1,0,0,0]` on the car's record);
+    another caught by the corner: off over the wing, left lying on their side;
+  * in a city shop room (a bookshop), the arrows walked into a display table: stopped, "The
+    display table shifts as you push", `shed` events;
+  * after every crash the fragments count was 0, 40 or 80 and nothing could be picked up.
+  Found and fixed on the way: a car stopped by its body (not its middle) was never counted as a
+  hit; a car leaving the road was cut to a crawl at once, so nothing off the road was ever hit
+  hard; what a crash laid over was stood up again by the next sync with the books.
 
 ## What is not done
 
 * A car that breaks through a wall stops at it with the hole drawn: it does not go into the
   building (the buildings' footprints still hold the car out).
+* Not seen in the whole Marina: a street light struck (the staged run-ups met a wall first; the
+  meter and the sheet stand for poles), a picture of the struck person in mid-reaction (seen on
+  the sheet, with the crowd's own figures), the crazed windscreen on the driven car (seen on
+  the sheet), a furnishing in a fitted interior shoved or tipped (the collider and the law are
+  tested in Node; in City mode the Marina's shops are the city's own rooms).
+* A fence drawn as one run gets a gap the car's width; the fallen panel is not drawn.
 * The player's own body, hit by a car, is still knocked back as before; the struck clips are on
   the city's people.
 * What a shelf sheds is drawn as small packets on the floor, not as the shelf's own products

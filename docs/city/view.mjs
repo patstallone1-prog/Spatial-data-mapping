@@ -2712,7 +2712,8 @@ diffuseColor.rgb *= kbCloth;`);
     const nx = car.x + fx * (l / 2 + 0.35), nz = car.z + fz * (l / 2 + 0.35);
     const prox = ctx.objects?.();
     let best = null;
-    for (const t of prox?.instancesNear?.(nx, nz, w / 2 + 1.2, () => true, 12) || []) {
+    // (Only what is solid to a car: leaf litter, paint and the like are driven over.)
+    for (const t of prox?.instancesNear?.(nx, nz, w / 2 + 1.2, (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle"), 12) || []) {
       const dx = t.x - nx, dz = t.z - nz, ahead = dx * fx + dz * fz, side = dx * rx + dz * rz;
       if (ahead < -0.9 || ahead > 1.3 || Math.abs(side) > w / 2 + 0.45) continue;
       const id = archetypeId(t.archetype), key = damageKey(id, t.x, t.z);
@@ -2722,6 +2723,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (best) return best;
     const tree = ctx.natureTrees?.(nx, nz, w / 2 + 0.8)?.[0];
     if (tree) return { ref: "vegetation.tree", opt: tree.d ? { d_m: tree.d } : null, bias: ((tree.x - nx) * rx + (tree.z - nz) * rz) / (w / 2), nature: tree.id, key: `nature:${tree.id}`, x: tree.x, z: tree.z };
+    // Anything else solid there that is drawn as itself, not as one of many (a street tree drawn
+    // whole, a piece of furniture, a merged run of fence): what the page's own colliders say.
+    for (const b of [0, -0.7, 0.7]) {
+      const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, k = prox?.blocked?.(px, pz, 0.35);
+      if (!k || k.i >= 0) continue;
+      const key = `solid:${k.c.o.uuid}`;
+      if (laid.has(key)) continue;
+      let cx = 0, cz = 0; for (let i = 0; i < k.pts.length; i += 2) { cx += k.pts[i]; cz += k.pts[i + 1]; } cx /= k.pts.length / 2; cz /= k.pts.length / 2;
+      const size = k.c.holder ? [k.c.holder[3] - k.c.holder[0], k.c.holder[4] - k.c.holder[1], k.c.holder[5] - k.c.holder[2]] : null;
+      const trunk = k.c.trunk ? Math.max(0.12, Math.min(1.2, Math.hypot(k.pts[0] - k.pts[2], k.pts[1] - k.pts[3]))) : null;
+      return { ref: k.c.holder ? k.c.surface : k.c.a.id, opt: size ? { size_m: size } : trunk ? { d_m: trunk } : null, bias: b, whole: k.c.trunk || k.c.holder ? k.c.o : null, merged: k.c.trunk || k.c.holder ? null : k.c.o, key: k.c.trunk || k.c.holder ? key : `${key}:${Math.round(px)},${Math.round(pz)}`, x: k.c.trunk || k.c.holder ? cx : px, z: k.c.trunk || k.c.holder ? cz : pz };
+    }
     for (const b of [0, -0.7, 0.7]) {
       const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, f = district.city?.footprintAt?.(px, pz);
       const face = f ? wallFace(f.ring, px, pz) : null;
@@ -2743,6 +2756,8 @@ diffuseColor.rgb *= kbCloth;`);
       if (out.fate === "leans" || out.fate === "down" || out.fate === "moved") layThing(tgt, out, fx, fz, dims);
       else if (out.fate === "gone") hideBroken(tgt.key, tgt.t.o, tgt.t.i);
     }
+    if (tgt.whole && (out.fate === "leans" || out.fate === "down")) layObject(tgt, out, fx, fz);
+    if (tgt.merged && (out.fate === "down" || out.fate === "gone")) holeIn(tgt.merged, tgt.x, tgt.z, dims[0] / 2 + 0.35);
     if (tgt.nature && out.fate === "down") ctx.fellTree?.(tgt.nature);
     if (tgt.wall && (out.fate === "cracked" || out.fate === "breached")) wallBreak(tgt.wall, out, y + 0.55);
     else if (tgt.wall && out.r.contact) { const Q = obstacleStats(tgt.wall); if (Q) drawMarks(tgt.wall, out.r.contact.struck, Q, y + 0.5, null); }
@@ -2893,21 +2908,66 @@ diffuseColor.rgb *= kbCloth;`);
   //: Kept so the city's mending puts it back (syncDamage: ``hidden``).
   const laid = new Map(), LAY = { M: new THREE.Matrix4(), R: new THREE.Matrix4(), T: new THREE.Matrix4(), A: new THREE.Vector3(), P: new THREE.Vector3() };
   function layThing(tgt, out, fx, fz, dims) {
-    const { o, i } = tgt.t, L = LAY;
-    o.getMatrixAt(i, L.M);
-    if (!laid.has(tgt.key)) laid.set(tgt.key, { o, i, matrix: L.M.clone(), t: performance.now() });
-    if (out.fate === "down" && !hidden.has(tgt.key)) hidden.set(tgt.key, { o, i, matrix: laid.get(tgt.key).matrix });
-    L.P.setFromMatrixPosition(L.M);
+    const L = LAY, prox = ctx.objects?.();
+    // A thing may be drawn as several parts, each one of many (a meter's post and its head, a
+    // light's pole, arm and lamp): every part standing at the same place goes with it.
+    const parts = [tgt.t];
+    for (const q of prox?.instancesNear?.(tgt.x, tgt.z, 0.9, (a) => archetypeId(a) === tgt.ref || a.collision?.source === "mesh", 12) || []) if (!(q.o === tgt.t.o && q.i === tgt.t.i) && archetypeId(q.archetype).split(".")[0] === String(tgt.ref).split(".")[0]) parts.push(q);
+    if (!laid.has(tgt.key)) laid.set(tgt.key, { parts: parts.map(({ o, i }) => { const m = new THREE.Matrix4(); o.getMatrixAt(i, m); return { o, i, matrix: m }; }), t: performance.now() });
     const side = tgt.bias >= 0 ? 1 : -1, rx = -fz, rz = fx;
     const along = out.fate === "down" ? 1.2 : out.fate === "moved" ? Math.min(6, out.moved_m) : 0, across = out.fate === "down" ? side * Math.max(0, dims[0] / 2 + 0.7 - Math.abs(tgt.bias) * dims[0] / 2) : 0;
-    // (Turned about a level axis square to the blow, in the mesh's own frame: its parent may be turned.)
-    L.A.set(fz, 0, -fx).normalize();
-    L.R.makeRotationAxis(L.A, (out.tilt_deg * Math.PI) / 180);
-    L.T.makeTranslation(-L.P.x, -L.P.y, -L.P.z); L.M.premultiply(L.T).premultiply(L.R);
-    L.T.makeTranslation(L.P.x + fx * along + rx * across, L.P.y + (out.fate === "down" ? 0.06 : 0), L.P.z + fz * along + rz * across); L.M.premultiply(L.T);
-    o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
-    ctx.objects?.()?.invalidate?.(o);
+    const foot = groundAt(tgt.x, tgt.z);
+    for (const { o, i } of parts) {
+      o.getMatrixAt(i, L.M);
+      // In the world: turned about a level axis through its foot, square to the blow; then (down)
+      // put beside the car's way. Then back into the mesh's own frame.
+      o.updateWorldMatrix(true, false);
+      L.M.premultiply(o.matrixWorld);
+      L.T.makeTranslation(-tgt.x, -foot, -tgt.z); L.M.premultiply(L.T);
+      L.R.makeRotationAxis(L.A.set(fz, 0, -fx).normalize(), (out.tilt_deg * Math.PI) / 180); L.M.premultiply(L.R);
+      L.T.makeTranslation(tgt.x + fx * along + rx * across, foot + (out.fate === "down" ? 0.06 : 0), tgt.z + fz * along + rz * across); L.M.premultiply(L.T);
+      L.M.premultiply(L.R.copy(o.matrixWorld).invert());
+      o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
+      prox?.invalidate?.(o);
+    }
     if (laid.size > 400) laid.delete(laid.keys().next().value);
+  }
+  //: The same for a thing drawn as itself (a street tree drawn whole, a piece of furniture):
+  //: the object turned about its foot, in its parent's frame.
+  function layObject(tgt, out, fx, fz) {
+    const o = tgt.whole, L = LAY;
+    if (!o?.parent || laid.has(tgt.key)) return;
+    laid.set(tgt.key, { object: o, position: o.position.clone(), quaternion: o.quaternion.clone(), t: performance.now() });
+    o.parent.updateWorldMatrix(true, false);
+    L.M.copy(o.parent.matrixWorld).invert();
+    L.P.set(tgt.x, groundAt(tgt.x, tgt.z), tgt.z).applyMatrix4(L.M);            // the foot, in the parent's frame
+    L.A.set(fz, 0, -fx).transformDirection(L.M);
+    const q = new THREE.Quaternion().setFromAxisAngle(L.A, (out.tilt_deg * Math.PI) / 180);
+    o.position.sub(L.P).applyQuaternion(q).add(L.P); o.quaternion.premultiply(q);
+    o.updateMatrixWorld(true);
+    ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.();
+  }
+  //: A run of fence or rail drawn as one mesh, broken through where the car went: the part of it
+  //: within ``half`` metres of (x, z) is taken out of the mesh (a gap the car's width), and the
+  //: page's colliders with it.
+  function holeIn(o, x, z, half) {
+    const geo = o.geometry, pos = geo?.attributes?.position, index = geo?.index;
+    if (!pos?.array?.length || pos.isInterleavedBufferAttribute) return 0;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, P = pos.array, n = index ? index.count : pos.count, I = index?.array, h2 = half * half;
+    let cut = 0;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+      if (a === b && b === c) continue;
+      const lx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, ly = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, lz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
+      const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      if ((wx - x) * (wx - x) + (wz - z) * (wz - z) > h2) continue;
+      // (A triangle with all three corners the same is drawn as nothing.)
+      if (I) { I[t + 1] = a; I[t + 2] = a; } else { for (let k = 0; k < 3; k += 1) { P[3 * b + k] = P[3 * a + k]; P[3 * c + k] = P[3 * a + k]; } }
+      cut += 1;
+    }
+    if (cut) { if (I) index.needsUpdate = true; else pos.needsUpdate = true; ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.(); }
+    return cut;
   }
   //: A wall a car has cracked or broken through: the crack, or the hole with what is behind the
   //: face showing, drawn on it where it was struck. Two pictures, made once, shared by every one.
@@ -2952,7 +3012,10 @@ diffuseColor.rgb *= kbCloth;`);
     ctl.x = car.x; ctl.z = car.z;
     const onRoad = ctx.onRoad(car.x, car.z);
     const input = { up: held.has("ArrowUp"), down: held.has("ArrowDown"), left: held.has("ArrowLeft"), right: held.has("ArrowRight") };
-    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : 4 });
+    // (Off the road it can make no more than a crawl by its own power -- but a car that leaves the
+    // road at speed keeps it, less what rough ground takes: about a quarter of a g. It used to be
+    // cut to the crawl at once, so nothing off the road was ever hit hard.)
+    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) });
     car.yaw = ctl.yaw; car.speed = ctl.v;
     let dx = step.dx, dz = step.dz;
     if (step.event === "parked") notify("Parked. Enter to get out.");
@@ -2966,12 +3029,13 @@ diffuseColor.rgb *= kbCloth;`);
     // through any gap a person fits -- a walk gate, the space between a fence's posts, a fence
     // itself nose first. Its leading corners and its sides are asked for (carBodyBlocked): it
     // goes only where the whole of its width does, so a gate must be wide enough for it.
+    // (Stopped by its body -- a corner on a pole, a wing on a meter -- is as much a hit as its middle on a wall.)
+    const want = Math.hypot(dx, dz);
     if ((dx || dz) && carBodyBlocked(car.x, car.z, dx, dz)) { dx = 0; dz = 0; }
     const before = { x: car.x, z: car.z };
     const moved = ctx.moveWalker(dx, dz);
     const p = me();
     car.x = p.x; car.z = p.z;
-    const want = Math.hypot(dx, dz);
     if (want > 0.05 && moved < want * 0.3) {
       // Hit something. What each does is the two bodies' own meeting (bodies.mjs, crashInto): the
       // car's end crushed by what it struck, that thing left standing, leaning, down or broken
@@ -5737,9 +5801,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (fell.length) ctx.fellTree?.(fell);
     for (const [key, d] of dmg) {
       if (key.startsWith("nature:")) continue;
-      if (!d.broken || hidden.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
+      if (!d.broken || hidden.has(key) || laid.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
       const hit = prox.findInstance?.(d.archetype, d.x, d.z, 0.9);
       if (hit) hideBroken(key, hit.o, hit.i);
+    }
+    // What a crash laid over lies there while the books have it broken, and stands again when the
+    // city has mended it (or, never taken to the books, after ten minutes).
+    for (const [key, l0] of laid) {
+      if (dmg.get(key)?.broken) { l0.booked = true; continue; }
+      if (!l0.booked && performance.now() - l0.t < 600_000) continue;
+      for (const q of l0.parts || []) { q.o.setMatrixAt(q.i, q.matrix); q.o.instanceMatrix.needsUpdate = true; prox.invalidate?.(q.o); }
+      if (l0.object) { l0.object.position.copy(l0.position); l0.object.quaternion.copy(l0.quaternion); prox.invalidate?.(l0.object); }
+      laid.delete(key);
     }
     for (const [key, h0] of hidden) {
       if (dmg.get(key)?.broken) continue;
@@ -9791,7 +9864,7 @@ diffuseColor.rgb *= kbCloth;`);
       //: heading ``yaw`` at ``speed`` m/s; what a crash could meet round a place; the nearest person
       //: on foot struck as by a ``model`` at ``speed`` (the picture of it only: the books are not told).
       stage: (x, z, yaw, speed) => { if (!car.active) return false; car.x = x; car.z = z; car.yaw = yaw; ctx.moveAvatarTo(x, z, true); const ctl = car.ctl || (car.ctl = carState({ x, z, yaw, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2] })); ctl.x = x; ctl.z = z; ctl.yaw = yaw; ctl.v = speed; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = speed; car.lastCrash = 0; return true; },
-      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { let r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok && world && p) { try { world.ledger.mint(p.account, R.start.balance * 40, "starter_grant", { at: world.now, key: `check:${Date.now()}` }); } catch (error) { return { ok: false, error: String(error) }; } r = await send("buy_vehicle", { model, used_years: 8 }); } if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
+      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { const r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
       state: () => ({ driving: car.active, x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, model: car.model, damage: car.vehicle ? view?.registry.get(car.vehicle)?.attrs?.damage || null : null, me: me(), people: visible.people.length, flings: flings.size, movers: movers.length }),
       //: A straight run of ``len`` metres up to (tx, tz) clear of buildings (and of other things, for the car's width): { x, z, yaw } or null.
       approach: (tx, tz, len = 10, wall = false) => {
@@ -9802,8 +9875,9 @@ diffuseColor.rgb *= kbCloth;`);
           let ok = true, road = 0;
           for (let d = wall ? 1.2 : 2.6; d <= len + 2.6 && ok; d += 0.6) {
             const x = tx - fx * d, z = tz - fz * d;
-            if (district.city?.footprintAt?.(x, z)) ok = false;
-            else if ((prox?.instancesNear?.(x, z, 1.5, () => true, 1) || []).length) ok = false;
+            const solid = (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle");
+            if (district.city?.footprintAt?.(x, z) || district.city?.footprintAt?.(x - fz * 1.1, z + fx * 1.1) || district.city?.footprintAt?.(x + fz * 1.1, z - fx * 1.1)) ok = false;
+            else if ((prox?.instancesNear?.(x, z, 1.6, solid, 1) || []).length || ctx.solidAt?.(x, z, 1.1)) ok = false;
             else if (ctx.roadAt?.(x, z)) road += 1;
           }
           if (ok && (!best || road > best.road)) best = { x: tx - fx * len, z: tz - fz * len, yaw: a, road };
@@ -9829,7 +9903,11 @@ diffuseColor.rgb *= kbCloth;`);
       shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
       enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
-      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, () => true, 400) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
+      picture: (...a) => ctx.pictureFrom?.(...a) ?? null,
+      struckAt: () => visible.people.filter((q) => flings.has(q.id) || rests.get(q.id)?.crash).map((q) => ({ id: q.id, x: q.x, z: q.z, lift: q.lift || 0, move: q.hitMove?.name || null, at: q.hitMove?.at ?? null })),
+      partsAt: (x, z, r = 0.9) => (ctx.objects?.()?.instancesNear?.(x, z, r, () => true, 20) || []).map((t) => { const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m); m.premultiply(t.o.matrixWorld); const up = new THREE.Vector3(0, 1, 0).transformDirection(m); return { a: archetypeId(t.archetype), x: +t.x.toFixed(2), z: +t.z.toFixed(2), up: [+up.x.toFixed(2), +up.y.toFixed(2), +up.z.toFixed(2)], surface: t.o.userData?.surface }; }),
+      speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
+      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
     rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
