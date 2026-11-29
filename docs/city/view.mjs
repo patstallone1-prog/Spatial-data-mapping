@@ -9115,6 +9115,10 @@ diffuseColor.rgb *= kbCloth;`);
     storeSigns: () => [...storeSigns].map(([id, x]) => ({ id, key: x.key, parts: x.group.children.length })),
     scan: () => scan, objective: () => objective(), taskOffers: () => taskOffers(), drawnCars: () => drawnCars, walkerBlocked, walkerSlide, carsAt, cameraBlockers, cameraCue,
     water: (cls, at) => waterProperties(R, cls, at), send,
+    //: The phone (docs/79-phone.md): open(app?, opts?) out of the pocket, close(), isOpen(), app(), and
+    //: for checks the way there in the street (guide) and the photos made so far.
+    phone: () => ({ open: (app = null, opts = {}) => phoneOpen(app, opts), close: () => phoneUI?.close(), isOpen: () => Boolean(phoneUI?.isOpen()), app: () => phoneUI?.appId() || null,
+      guide: () => phoneGuide?.state() || null, ui: () => phoneUI, api: phoneApi }),
     //: For looking at the fleet: each kind it draws at ``tier`` side by side from (x, z) along +x,
     //: facing ``yaw``, in ``colour`` (the bus in its livery); called again, the row is taken away
     //: first. Resolves to what was laid out.
