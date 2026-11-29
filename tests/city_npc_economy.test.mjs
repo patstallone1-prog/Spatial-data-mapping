@@ -144,7 +144,11 @@ test("children, students and retirees never earn; a retiree still pays rent and 
     assert.equal(hoursOn(R, careerOf(R, p, A + 700), p, A + 700, weekdayOfDay(A + 700)), 0);
   }
   const b0 = booksOf(R, old, A + 600, weekdayOfDay), b1 = booksOf(R, old, A + 660, weekdayOfDay);
-  assert.ok(b1.balance < b0.balance);
+  // (On real wages a retiree's savings are real too: spent down to the floor within a couple of
+  // years, so by now the balance falls or is already there; it never rises without pay.)
+  assert.ok(b1.balance <= b0.balance);
+  const young = booksOf(R, old, A + 30, weekdayOfDay), later = booksOf(R, old, A + 90, weekdayOfDay);
+  assert.ok(later.balance < young.balance || young.balance <= 0);
   assert.ok(b1.rent_30d > 0 && b1.spend_30d > 0);
   const k0 = booksOf(R, kid, A + 600, weekdayOfDay), k1 = booksOf(R, kid, A + 660, weekdayOfDay);
   assert.equal(k0.balance, k1.balance);

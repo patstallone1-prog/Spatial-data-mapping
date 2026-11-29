@@ -248,8 +248,9 @@ test("a player's day in the party's world", () => {
   assert.equal(w.submit("ana", "task", { done: true, at }).ok, true);
   w.step(WED_8 + 3_600_000);
   const after = w.submit("ana", "status").balance;
-  // The vision's basic job: 120 every 10 minutes (a barista a little more), net of payroll tax.
-  assert.ok(after > m(2000 + 700) - dock && after < m(2000 + R.jobs.roles.barista.pay / 100 + 5) - dock, `paid ${after - m(2000)} net of tax and the dock, and the tip`);
+  // An hour of the game's clock at a barista's real wage (21.44), net of payroll tax, with at most a small tip.
+  const hour = R.jobs.roles.barista.pay;
+  assert.ok(after > m(2000) + hour * 0.7 - dock && after < m(2000) + hour + m(5) - dock, `paid ${after - m(2000)} net of tax and the dock, and the tip`);
   assert.ok(w.ledger.balance("authority:ssa") > 0 && w.ledger.balance("authority:edd") > 0);
   // Coffee with San Francisco's sales tax.
   const coffee = w.submit("ana", "buy", { item: "coffee", place: { ...cafe, keys: [...cafe.keys] } });
@@ -334,11 +335,18 @@ test("real estate: a building bought with its transfer tax, rent coming in, prop
   assert.ok(w.ledger.balance("player:ana") > m(5_000_000) - bought.price, "rent from the tenants");
 });
 
-test("the vision's prices: rent, a meal, a bus trip, a used car", () => {
-  assert.equal(R.start.room_rent_per_day * 7, m(840), "a room is 800-2,000 a week");
+test("one scale, the real one: a room, a meal, a bus trip, the least wage, a taxi, a used car", () => {
+  assert.equal(R.start.room_rent_per_day * 30, m(1350), "a room in a shared flat, about 1,350 a month");
   assert.equal(R.items.meal.price, m(35));
-  assert.equal(R.transit.bus_fare, m(15));
-  assert.equal(R.jobs.roles.laundry_attendant.pay, m(720), "the floor: 120 every ten minutes");
+  assert.equal(R.transit.bus_fare, m(2.75), "Muni's fare");
+  assert.equal(R.transit.taxi_flag + R.transit.taxi_per_km * 5, m(14.25), "five kilometres by taxi");
+  assert.equal(R.jobs.roles.laundry_attendant.pay, m(19.18), "the floor: San Francisco's minimum wage, an hour of the game's clock");
+  assert.equal(R.jobs.minimum_wage, m(19.18));
+  // Nobody is paid on the old scale (720 an hour), and a shop's wages are the jobs' own.
+  assert.ok(Object.values(R.jobs.roles).every((r) => r.pay < m(120)));
+  assert.equal(R.business.staff.wage_scale, 1);
+  // A month's full-time pay at the floor covers a room and food: 19.18 x 160 = 3,069 before tax.
+  assert.ok(R.jobs.minimum_wage * 160 * 0.78 > R.start.room_rent_per_day * 30 + m(45) * 30 * 0.5);
   const share = R.vehicles.used_share_by_age.filter(([age]) => age <= 5).at(-1)[1];
   assert.equal(Math.round(R.vehicles.models.economy.price * share / 100), 7920, "a used economy car about 8,000");
 });
@@ -464,7 +472,7 @@ test("a bus fare, a taxi meter and a delivery gig", () => {
   w.submit("ana", "join", { name: "Ana", at });
   const start = w.ledger.balance("player:ana");
   w.submit("ana", "board", { kind: "bus" });
-  assert.equal(w.ledger.balance("player:ana"), start - m(15));
+  assert.equal(w.ledger.balance("player:ana"), start - R.transit.bus_fare);
   assert.equal(w.submit("ana", "board", { kind: "taxi" }).ok, false, "riding already");
   w.submit("ana", "alight");
   w.submit("ana", "board", { kind: "taxi" });

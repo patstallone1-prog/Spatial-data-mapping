@@ -437,6 +437,17 @@ function openingsClash(g, k, clear = 0) {
   if (Math.abs(dx * -p.uy + dy * p.ux) > 0.6) return false;
   return Math.abs(dx * p.ux + dy * p.uy) < (p.w + q.w) / 2 + clear;
 }
+//: A measured garage opening's door: the opening's own rectangle, whatever its proportions (a
+//: single door, a double, a tall one for a van, a low wide one under a bay), so the door fills
+//: the hole it was measured in and no gap is left round it. Held only to what a door can be:
+//: no narrower than a car and no lower than one passes under, no taller than a commercial door,
+//: and no wider than nine tenths of the wall it stands in.
+const GARAGE_OPENING_H_M = [1.9, 3.3];
+function garageOpeningSize(w, h, wall) {
+  const widest = Math.max(0.5, wall * 0.9);
+  return { w: Math.min(Math.max(w, Math.min(GARAGE_MIN_W_M, widest)), widest),
+    h: Math.min(GARAGE_OPENING_H_M[1], Math.max(GARAGE_OPENING_H_M[0], h)) };
+}
 function addPhotoGarages(ways) {
   const stats = { photo: 0, kerbReplaced: 0 };
   for (const way of ways) {
@@ -449,11 +460,13 @@ function addPhotoGarages(ways) {
       if (!at) continue;
       if (o.role === "entrance") onFoot.push({ ...at, w: o.w });
       if (o.role !== "garage" || !PHOTO_GARAGE_CERTAINTY.has(o.role_certainty) || !Number.isFinite(o.h)) continue;
-      const w = Math.min(o.w, at.L * 0.9);
+      // (Guarded: this function is also run on its own, by the tests.)
+      const { w, h } = typeof garageOpeningSize === "function" ? garageOpeningSize(o.w, o.h, at.L)
+        : { w: Math.min(o.w, at.L * 0.9), h: Math.min(3.3, Math.max(1.9, o.h)) };
       photo.push({
         a: at.a, b: at.b, w, L: at.L,
         t: Math.min(Math.max(at.t, w / 2 / at.L), 1 - w / 2 / at.L),
-        n: outwardBearing(way, at.a, at.b, 0), h: Math.min(3.3, Math.max(1.9, o.h)),
+        n: outwardBearing(way, at.a, at.b, 0), h,
         // A grid of panels where the photograph showed one, else the commonest door in the city:
         // long horizontal sections. Never a guessed wood stain over a photographed door.
         s: o.design?.panel_style === "sectional_grid" ? 0 : 1,

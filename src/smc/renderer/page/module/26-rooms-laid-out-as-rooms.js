@@ -1663,7 +1663,11 @@ function animateAvatar(distance, direction, moving) {
   // clip carry the gait; lifting the whole rig made both feet hover each step.
   // (In the air: the city's jump, avatar.userData.lift.) In the water (module 33) the feet are
   // on the bottom, or the walker is afloat.
-  const groundY = walkerGroundAt(avatar.position.x, avatar.position.z);
+  // (On street ground the height is perfected from the picture of what is drawn there, within a
+  // hand of the rule's: module 27 kbGroundSnap. Stairs, floors, decks and jumps are the rule's.)
+  const groundInfo = walkerGroundInfo(avatar.position.x, avatar.position.z);
+  const groundY = typeof kbGroundSnap !== "undefined" && kbGroundSnap && kbSnapKinds.has(groundInfo.kind) && !state.indoors
+    ? kbGroundSnap.walker(avatar.position.x, avatar.position.z, groundInfo.y, 1 / 40) : groundInfo.y;
   const wet = typeof walkerWaterAt === "function" ? walkerWaterAt(avatar.position.x, avatar.position.z, groundY) : null;
   avatar.userData.water = wet;
   avatar.position.y = AVATAR_STAND_Y + (wet ? wet.feet : groundY) + (wet?.mode === "swim" ? 0 : (avatar.userData.lift || 0));

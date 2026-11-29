@@ -196,3 +196,18 @@ def test_map_adapter_transforms_stair_heights_and_collisions_by_level(houses):
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_an_opening_on_a_line_of_no_length_is_that_houses_failure() -> None:
+    # A degenerate door line divided by zero and killed the whole batch of twenty (three Marina
+    # batches stored nothing, 2026-11-29). It is now an ordinary failure of the one house.
+    import pytest
+    from shapely.geometry import LineString
+
+    from smc.interiors.inference.engine import opening
+
+    room = {"id": "r0"}
+    with pytest.raises(ValueError, match="some length"):
+        opening(room, None, LineString([(1.0, 2.0), (1.0, 2.0)]), "single_door", 0, 1.0)
+    door = opening(room, None, LineString([(0.0, 0.0), (2.0, 0.0)]), "single_door", 0, 1.0)
+    assert door["rooms"] == ["r0", "outside"]
