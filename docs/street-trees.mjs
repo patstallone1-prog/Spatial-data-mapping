@@ -67,13 +67,29 @@ export const UNIT_HEIGHT = 1.1;
 
 //: A geometry with its quantized attributes (the files are meshopt-compressed: positions and
 //: normals in normalised integers) made float, so that moving it does not clip them to +-1.
+//: Only position and normal are made floats (they are moved: applyMatrix4, and the near tier's
+//: copy per tree); the texture coordinates and colours keep their own small type (normalised
+//: ints, read as they are), and what is not drawn (a second set of coordinates) is left out.
+//: (All of it as floats made each near tree's copy about 14 floats a corner: 4.8 MB for the 46
+//: near in the Marina, 2026-11-29.)
+export const FLOAT_ATTRIBUTES = ["position", "normal"], KEPT_ATTRIBUTES = ["uv", "color"];
 export function floatCopy(THREE, geometry) {
   const g = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(geometry.attributes)) {
-    // (getX.. read through an interleaved attribute too, and undo the normalising.)
-    const out = new Float32Array(a.count * a.itemSize), get = [a.getX, a.getY, a.getZ, a.getW];
-    for (let i = 0; i < a.count; i += 1) for (let c = 0; c < a.itemSize; c += 1) out[i * a.itemSize + c] = get[c].call(a, i);
-    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+    const n = a.count, k = a.itemSize;
+    if (FLOAT_ATTRIBUTES.includes(name)) {
+      // (getX.. read through an interleaved attribute too, and undo the normalising.)
+      const out = new Float32Array(n * k), get = [a.getX, a.getY, a.getZ, a.getW];
+      for (let i = 0; i < n; i += 1) for (let c = 0; c < k; c += 1) out[i * k + c] = get[c].call(a, i);
+      g.setAttribute(name, new THREE.BufferAttribute(out, k));
+    } else if (KEPT_ATTRIBUTES.includes(name)) {
+      // As stored: out of an interleaved buffer into one of its own, the same type and flag.
+      const src = a.isInterleavedBufferAttribute ? a.data.array : a.array;
+      const stride = a.isInterleavedBufferAttribute ? a.data.stride : k, offset = a.isInterleavedBufferAttribute ? a.offset : 0;
+      const out = new src.constructor(n * k);
+      for (let i = 0; i < n; i += 1) for (let c = 0; c < k; c += 1) out[i * k + c] = src[i * stride + offset + c];
+      g.setAttribute(name, new THREE.BufferAttribute(out, k, a.normalized));
+    }
   }
   if (geometry.index) g.setIndex(geometry.index.clone());
   return g;

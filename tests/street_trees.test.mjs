@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { MODEL_OF_GENUS, STREET_TREES, THIN, UNIT_HEIGHT, heightOf, kindFor, streetTreeFor, streetTreeGroups } from "../docs/street-trees.mjs";
+import { MODEL_OF_GENUS, STREET_TREES, THIN, UNIT_HEIGHT, floatCopy, heightOf, kindFor, streetTreeFor, streetTreeGroups } from "../docs/street-trees.mjs";
 
 const tree = (species, more = {}) => ({ species, v: "street", d: 10, plot: [1.2, 0.9], ...more });
 
@@ -70,6 +70,28 @@ test("a model's near and far tiers become two-mesh groups at the unit height", (
   assert.equal(g.far.children[1].material, leafMaterial);
   const box = new THREE.Box3().setFromObject(g.near);
   assert.ok(Math.abs(box.max.y - UNIT_HEIGHT) < 1e-3, `${box.max.y}`);
+});
+
+test("a model's copy: position and normal as floats, coordinates and colours kept small", () => {
+  // As a meshopt GLB loads: one interleaved Int16 buffer (position xyz + pad, normal xyz + pad),
+  // normalised; Uint16 texture coordinates; Uint8 colours; and a second set of coordinates.
+  const data = new THREE.InterleavedBuffer(new Int16Array([16383, 0, -32767, 0, 0, 32767, 0, 0, 0, 32767, 0, 0, 32767, 0, 0, 0]), 8);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.InterleavedBufferAttribute(data, 3, 0, true));
+  g.setAttribute("normal", new THREE.InterleavedBufferAttribute(data, 3, 4, true));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array([0, 65535, 65535, 0]), 2, true));
+  g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array([255, 128, 0, 255, 10, 20, 30, 255]), 4, true));
+  g.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(4), 2));
+  const c = floatCopy(THREE, g);
+  assert.ok(c.attributes.position.array instanceof Float32Array);
+  assert.ok(Math.abs(c.attributes.position.getX(0) - 0.5) < 1e-3 && Math.abs(c.attributes.position.getZ(0) + 1) < 1e-3);
+  assert.ok(Math.abs(c.attributes.normal.getY(0) - 1) < 1e-4 && Math.abs(c.attributes.position.getY(1) - 1) < 1e-4);
+  assert.ok(c.attributes.uv.array instanceof Uint16Array && c.attributes.uv.normalized);
+  assert.deepEqual([...c.attributes.color.array], [255, 128, 0, 255, 10, 20, 30, 255]);
+  assert.equal(c.attributes.uv1, undefined);
+  // Moved as a whole, as the near tier is (applyMatrix4 touches position and normal only).
+  c.applyMatrix4(new THREE.Matrix4().makeTranslation(1, 2, 3));
+  assert.ok(Math.abs(c.attributes.position.getY(0) - 2) < 1e-3);
 });
 
 test("the built models and their record, when they are there: licence, tiers, sizes", () => {
