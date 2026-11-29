@@ -9,9 +9,14 @@ const HEAD_NAMES = ["mixamorigHead", "Head", "head"];
 //: How small the head is made (a bone scaled to 0 makes a singular matrix in some skinning paths).
 export const HEAD_GONE = 1e-3;
 
+//: The eyes' near plane while the body is drawn: out past the collar and the shoulders round the
+//: camera (page run 8: the jacket filled the view), short of the food held up to the mouth.
+export const EYE_NEAR_M = 0.24;
+
 //: ``avatar`` the walker (a three.js Object3D); ``firstPerson()`` whether the view is from its
-//: eyes; ``wanted()`` whether the arms are to be seen now (eating, and not in a car or on a bike).
-export function createFpArms({ avatar, firstPerson, wanted }) {
+//: eyes; ``wanted()`` whether the arms are to be seen now (eating, and not in a car or on a bike);
+//: ``setNear(m | null)`` the eyes' near plane (the page's ctx.setEyeNear).
+export function createFpArms({ avatar, firstPerson, wanted, setNear = () => {} }) {
   let head = null, headKey = null, shown = false;
   const was = { x: 1, y: 1, z: 1 };
   function headBone() {
@@ -26,12 +31,14 @@ export function createFpArms({ avatar, firstPerson, wanted }) {
     const h = headBone();
     if (h) { was.x = h.scale.x; was.y = h.scale.y; was.z = h.scale.z; h.scale.set(HEAD_GONE, HEAD_GONE, HEAD_GONE); }
     avatar.visible = true; shown = true;
+    setNear(EYE_NEAR_M);
   }
   function hide() {
     if (head) head.scale.set(was.x, was.y, was.z);
     // Back as setFirstPerson leaves it: not drawn from the eyes, drawn otherwise.
     avatar.visible = !firstPerson();
     shown = false;
+    setNear(null);
   }
   //: Each frame (no allocation).
   function step() {

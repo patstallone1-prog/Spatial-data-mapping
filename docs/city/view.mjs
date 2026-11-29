@@ -4394,7 +4394,7 @@ diffuseColor.rgb *= kbCloth;`);
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
   //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
-  const fpArms = createFpArms({ avatar: ctx.avatar, firstPerson: () => Boolean(ctx.isFirstPerson?.()), wanted: () => Boolean(eatPlay.active && !car.active && !car.riding && !cycle.active && !transit.ride) });
+  const fpArms = createFpArms({ avatar: ctx.avatar, firstPerson: () => Boolean(ctx.isFirstPerson?.()), wanted: () => Boolean(eatPlay.active && !car.active && !car.riding && !cycle.active && !transit.ride), setNear: (m) => ctx.setEyeNear?.(m) });
   //: Eating and drinking (eat-play.mjs): what is in your hand held as it is held, U a mouthful
   //: (held: all of it). The city is told it was used at the last bite.
   const eatPlay = createEatPlay({

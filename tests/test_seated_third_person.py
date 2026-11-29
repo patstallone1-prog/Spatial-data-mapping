@@ -20,3 +20,9 @@ def test_indoor_first_person_spares_the_seated() -> None:
     assert "if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);" in view
     assert "ctx.limitCameraDist?.(SEATED_CAMERA_M)" in view
     assert "limitCameraDist: (m) =>" in js
+
+
+def test_eyes_near_plane_can_be_set_out_while_the_body_is_drawn() -> None:
+    js = _page_js()
+    assert "(state.eyeNear || 0.12)" in js
+    assert "setEyeNear: (m) => { state.eyeNear = m || null;" in js

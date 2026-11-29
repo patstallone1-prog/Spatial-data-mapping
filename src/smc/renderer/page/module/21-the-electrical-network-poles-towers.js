@@ -2409,7 +2409,9 @@ function fitViewToAltitude() {
   const city = typeof cityLock !== "undefined" && cityLock ? CITY_AREA : null;
   const far = city ? city.farM : Math.max(FAR_M, Math.sqrt(2 * EARTH_RADIUS_M * h + h * h) * 1.15 + h);
   // Pulled in against a wall, the near plane comes in with the camera, so it does not cut into it.
-  const near = state.firstPerson || cameraPulledIn ? 0.12 : Math.max(0.5, Math.min(h * 0.002, 4000));
+  // (From the eyes with the body drawn -- your arms as you eat, docs/81 -- the near plane is set
+  // out past the collar: state.eyeNear.)
+  const near = state.firstPerson || cameraPulledIn ? (state.eyeNear || 0.12) : Math.max(0.5, Math.min(h * 0.002, 4000));
   if (Math.abs(far - camera.far) > far * 0.02 || Math.abs(near - camera.near) > near * 0.05) {
     camera.far = far; camera.near = near; camera.updateProjectionMatrix();
   }
