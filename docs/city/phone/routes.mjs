@@ -18,11 +18,16 @@ const lengthOf = (pts) => { let m = 0; for (let i = 1; i < pts.length; i += 1) m
 
 //: A streets route from (x, z) to (x, z) by ``mode`` ("walk" | "drive"), its ends joined to the
 //: points asked: {pts, metres, route} or null.
+//: On foot the nearest point may be a scrap of path that leads nowhere (a sidewalk piece, a
+//: crossing): then from the nearest street corner instead, which every walk reaches.
 export function streetRoute(streets, from, to, mode = "walk", reach = 200) {
   if (!streets) return null;
-  const a = streets.nearest(from.x, from.z, mode, reach), b = streets.nearest(to.x, to.z, mode, reach);
-  if (a === null || a === undefined || b === null || b === undefined) return null;
-  const route = a === b ? { pts: [[streets.nodes[a].x, streets.nodes[a].z]], classes: [], ids: [a], length: 0 } : streets.route(a, b, mode);
+  const pick = (m) => {
+    const a = streets.nearest(from.x, from.z, m, reach), b = streets.nearest(to.x, to.z, m, reach);
+    if (a === null || a === undefined || b === null || b === undefined) return null;
+    return a === b ? { pts: [[streets.nodes[a].x, streets.nodes[a].z]], classes: [], ids: [a], length: 0 } : streets.route(a, b, mode);
+  };
+  const route = pick(mode) || (mode === "walk" ? pick("kerb") : null);
   if (!route) return null;
   const pts = [[from.x, from.z], ...route.pts.map((p) => [p[0], p[1]]), [to.x, to.z]];
   return { pts, metres: lengthOf(pts), route };
@@ -131,11 +136,14 @@ export function routeOptions(R, streets, lines, from, to, sec, { car = false, bi
     const taxi = taxiOption(R, drive, s);
     if (taxi) out.push(taxi);
   }
+  // The fastest of what you can take: your car only if you have one, your bicycle likewise.
   let best = null;
-  for (const o of out) if (!best || o.seconds < best.seconds) best = o;
+  for (const o of out) if (usable(o) && (!best || o.seconds < best.seconds)) best = o;
   if (best) best.best = true;
   return out;
 }
+
+const usable = (o) => (o.mode === "drive" || o.mode === "bike" ? o.own !== false : true);
 
 //: "4 min", "1 h 5 min", "under a minute".
 export function minutesText(seconds) {

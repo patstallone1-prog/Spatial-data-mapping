@@ -71,8 +71,12 @@ export function createGuide({ THREE, group, groundAt, doc, me, yaw, streets, onE
   //: A route to follow: ``dest`` {label, x, z}; ``option`` one of routes.mjs routeOptions.
   function start(dest, option) {
     drop();
-    const pts = option.pts?.length > 1 ? option.pts : [[me().x, me().z], [dest.x, dest.z]];
-    const names = option.mode === "bus" ? [] : namesFor(streets, option.route, pts);
+    let pts = option.pts?.length > 1 ? option.pts : [[me().x, me().z], [dest.x, dest.z]];
+    let names = option.mode === "bus" ? [] : namesFor(streets, option.route, pts);
+    // From the nearest point of the way, not its first corner: a route's start can lie behind
+    // you (the nearest corner), and the line laid there doubles back over the street.
+    const you = me(), near = guideStep(guidePlan(pts), you.x, you.z, 0);
+    if (near.i > 0 && !near.lost) { pts = [[you.x, you.z], ...pts.slice(near.i + 1)]; names = [null, ...names.slice(near.i + 1)]; }
     on = { dest, mode: option.mode, plan: guidePlan(pts, names), i: 0, at: 0, option };
     mesh = ribbon(pts, WIDTH[option.mode] || 1.2, COLOUR[option.mode] || 0x0a84ff);
     group.add(mesh);

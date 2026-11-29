@@ -9011,9 +9011,10 @@ diffuseColor.rgb *= kbCloth;`);
     world: () => view, player: () => self(), status: () => view.cmd_status.call(view, myId), send, notify, me: () => ({ x: me().x, z: me().z, yaw: ctx.getYaw() }),
     now: () => view?.now ?? gameNow(), year: () => new Date(gameNow()).getUTCFullYear(),
     chain: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z); return jurisdictionAt(R, lon, lat, district.county).chain; },
-    clock: () => { const t = timeAt(gameNow()); return { time: t.label.replace(/^\w+\s/, "").slice(0, 5) || t.label, date: t.label }; },
+    clock: () => { const t = timeAt(gameNow()), m = /^(\w+)\s+(\d+:\d+)/.exec(t.label || ""), day = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" }[m?.[1]];
+      return { time: m ? m[2] : t.label, date: `${day || m?.[1] || ""}${clockHeld() ? " · time held" : ""}` }; },
     badges: () => ({ messages: messages().unread() }), objective: () => { const g = objective(); return g && { ...g, d: Number.isFinite(g.x) ? Math.hypot(g.x - me().x, g.z - me().z) : NaN, dText: Number.isFinite(g.x) ? `${Math.round(Math.hypot(g.x - me().x, g.z - me().z))} m away` : "", kind: "you_go" }; },
-    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: timeAt(gameNow()).label }; },
+    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
     onOpen: () => { closeSide(); closePanel(); }, onClose: () => { sideOut(); },
     messages: () => messages(),
     // Maps.

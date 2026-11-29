@@ -85,3 +85,23 @@ test("times and distances in plain words", () => {
   assert.equal(metresText(344), "340 m");
   assert.equal(metresText(1260), "1.3 km");
 });
+
+test("on foot from beside a scrap of path that leads nowhere: from the nearest street instead", () => {
+  const ways = [];
+  for (let i = 0; i <= 3; i += 1) {
+    ways.push({ kind: "street", id: `e${i}`, name: `${i} St`, lanes: 2, pts: Array.from({ length: 4 }, (_, k) => [k * 100, i * 100]) });
+    ways.push({ kind: "street", id: `n${i}`, name: `${i} Ave`, lanes: 2, pts: Array.from({ length: 4 }, (_, k) => [i * 100, k * 100]) });
+  }
+  ways.push({ kind: "path", pts: [[48, 52], [52, 52]] });   // a scrap in the middle of a block
+  const S2 = new Streets(ways);
+  const r = streetRoute(S2, { x: 50, z: 50 }, { x: 290, z: 290 }, "walk");
+  assert.ok(r, "a way on foot");
+  assert.ok(r.metres > 300, r.metres);
+});
+
+test("the fastest is of what you can take: no car, no driving it", () => {
+  const opts = routeOptions(R, S, [], from, to, 0, { car: false, bike: false });
+  const best = opts.find((o) => o.best);
+  assert.ok(best && !["drive", "bike"].includes(best.mode), best?.mode);
+  assert.equal(opts.find((o) => o.mode === "drive").own, false);
+});
