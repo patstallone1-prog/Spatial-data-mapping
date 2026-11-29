@@ -75,6 +75,13 @@ const CITY_AREA = {
   cellBytes: 32 * 1048576,
 };
 //: null in Explore; in City: {ready, requested, placed}.
+//: The attached region, where it and not this page's own world holds building ``id`` (in City
+//: mode the Marina is one); null where this page's world answers for it.
+function cityShopGuest(id) {
+  const g = typeof activeGuest !== "undefined" && activeGuest?.ready && activeGuest.api.cityShop ? activeGuest : null;
+  if (!g || !g.api.cityShop.has(id)) return null;
+  return !hostWorldActive || typeof footprintById === "undefined" || !footprintById.has(String(id)) ? g : null;
+}
 //: The room every player in City mode shares (multiplayer.mjs: a code of 4 to 12 letters).
 const CITY_ROOM = "KERBSIDECITY";
 var cityLock = null;
@@ -221,6 +228,28 @@ function cityPortrait(size = 96) {
   g.putImageData(img, 0, 0);
   return portraitCanvas.toDataURL("image/jpeg", 0.85);
 }
+//: Any small scene drawn into a picture (a data URL) with the page's renderer: the phone's shop
+//: photos. One target, kept and reused; the frame on screen is not touched.
+let photoTarget = null, photoCanvas = null;
+function cityPhoto(photoScene, camera, size = 256) {
+  if (!photoTarget || photoTarget.width !== size) {
+    photoTarget?.dispose();
+    photoTarget = new THREE.WebGLRenderTarget(size, size);
+    if (THREE.SRGBColorSpace) photoTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    photoCanvas = document.createElement("canvas"); photoCanvas.width = photoCanvas.height = size;
+  }
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(photoTarget);
+  renderer.clear();
+  renderer.render(photoScene, camera);
+  renderer.setRenderTarget(before);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(photoTarget, 0, 0, size, size, px);
+  const g = photoCanvas.getContext("2d"), img = g.createImageData(size, size);
+  for (let y = 0; y < size; y += 1) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+  g.putImageData(img, 0, 0);
+  return photoCanvas.toDataURL("image/jpeg", 0.88);
+}
 //: The mode: "explore" (the map, search, directions, the free view) or "city" (the game: your
 //: body, wallet, job, car, the shops, and the keys that act on them), switched on the map
 //: controls' top line, beside the title.
@@ -287,6 +316,14 @@ function setAppMode(mode) {
       THREE, root, asset: sharedAsset, avatar, standY: AVATAR_STAND_Y, button,
       // The view's camera: the crowd is drawn where it can be seen.
       camera: () => camera,
+      //: A picture from somewhere else than the view's camera, for checks from outside (the
+      //: headless harness): drawn once from (px, py, pz) looking at (tx, ty, tz), as a JPEG data URL.
+      pictureFrom: (px, py, pz, tx, ty, tz, fov = 50) => {
+        const eye = camera.clone(); eye.fov = fov; eye.near = 0.1; eye.updateProjectionMatrix();
+        eye.position.set(px, py, pz); eye.lookAt(tx, ty, tz); eye.updateMatrixWorld(true);
+        renderer.render(scene, eye);
+        return renderer.domElement.toDataURL("image/jpeg", 0.82);
+      },
       enabled: () => !state.explore && !homeScreenUp(),
       //: Behind the loading screen, once the area is built: the city runs (unseen) so its people
       //: and traffic are out and moving before anyone is let in.
@@ -343,6 +380,13 @@ function setAppMode(mode) {
       // Its box, [x0, z0, x1, z1]: the living city keeps track of everyone in it (detail.mjs).
       areaBox: () => (cityLock ? cityLock.box : null),
       moveWalker: (mx, mz) => moveWalker(mx, mz),
+      //: Whether a thing pushed from (ax, az) to (bx, bz) would be put into a wall (the walker's
+      //: own walls: a room's partitions, a building's shell).
+      wallsStop: (ax, az, bx, bz) => {
+        const pt = { x: bx, z: bz }, segments = wallSegmentsNear(bx, bz);
+        if (segments.length) pushOutOfWalls(pt, segments);
+        return Math.hypot(pt.x - bx, pt.z - bz) > 0.02 || (!Number.isFinite(state.floorY) && walkerStepIntoBuilding(ax, az, bx, bz));
+      },
       //: Whether something solid at body height (a fence, a pole, a trunk, a bench) is within
       //: ``r`` of (x, z): for the car, whose body is wider than the walker it is moved as.
       solidAt: (x, z, r) => Boolean(typeof objectProximity !== "undefined" && objectProximity && objectProximity.blocked(x, z, r)),
@@ -403,6 +447,16 @@ function setAppMode(mode) {
       },
       avatarVisible: (on) => { avatar.visible = on; avatar.userData.inCar = !on; },
       getYaw: () => state.yaw,
+      //: The way the walker's body faces, in the view's terms (forward is (-sin, -cos) of it, as
+      //: for getYaw): what is "in front of you" is in front of the body, wherever the view looks.
+      bodyYaw: () => avatar.rotation.y + Math.PI,
+      //: The orbit camera kept within ``m`` of the walker (sat in a room: inside its walls).
+      limitCameraDist: (m) => { if (state.dist > m) state.dist = m; },
+      //: The eyes' near plane while the body is drawn from them (null: as usual).
+      setEyeNear: (m) => { state.eyeNear = m || null; if (typeof fitViewToAltitude === "function") fitViewToAltitude(); },
+      //: One frame of the arrows' steering (module 26 walkSteer): the body turned as a person
+      //: turns, and {way, pace, stepTurn} or null standing -- for walks the city keeps (a shop's floor).
+      steer: (dt, speed) => walkSteer(dt, speed),
       // The walker turned to face (x, z): reaching for a thing, throwing.
       faceTo: (x, z) => { const dx = x - avatar.position.x, dz = z - avatar.position.z; if (dx * dx + dz * dz > 1e-6) avatar.rotation.y = Math.atan2(dx, dz); },
       //: The view swung round behind the car as it turns, not snapped.
@@ -471,7 +525,28 @@ function setAppMode(mode) {
       // The object catalogue's view of what is round the walker: what a blow can land on.
       objects: () => (typeof objectProximity !== "undefined" ? objectProximity : null),
       // The stop flags the region has up (module 20 addStopFlags): the city's stops use them.
-      stopFlags: () => (typeof drawnStopFlags !== "undefined" ? drawnStopFlags : []),
+      // This page's and the attached region's, in this page's metres. (It had been this page's
+      // alone: in City mode the Marina is the attached region, none of its flags were seen, and
+      // the city stood a second pole of its own at every stop there.)
+      stopFlags: () => {
+        const out = hostWorldActive && typeof drawnStopFlags !== "undefined" ? drawnStopFlags.slice() : [];
+        const g = activeGuest?.ready ? activeGuest : null;
+        for (const f of g?.api.stopFlags?.() || []) out.push({ ...f, x: g.ox + f.x * g.sx, z: g.oz + f.z });
+        return out;
+      },
+      //: Where a stop's pole stands for a stop at (x, z): the pavement's edge by the nearest kerb
+      //: (module 19 stopFlagGroundNear), in whichever world draws the ground there; null where
+      //: there is no pavement for it within reach.
+      stopFlagSpot: (x, z) => {
+        const g = activeGuest?.ready ? activeGuest : null;
+        if (g?.api.stopFlagSpot) {
+          const s = g.api.stopFlagSpot((x - g.ox) / g.sx, z - g.oz);
+          if (s) return { x: g.ox + s.x * g.sx, z: g.oz + s.z };
+          if (!hostWorldActive) return null;
+        }
+        const s = typeof stopFlagGroundNear === "function" ? stopFlagGroundNear(x, z) : null;
+        return s ? { x: s.x, z: s.z } : null;
+      },
       // This device's account (kerbside-account.mjs): the money the backend has put in it.
       account: () => accountLibrary(),
       // The bicycle racks drawn round (x, z) -- this page's and the attached region's, in this
@@ -498,9 +573,11 @@ function setAppMode(mode) {
       // Inside a shop: the walker's eyes at (x, y, z), looking along ``yaw``; and back out.
       firstPerson: (on) => setFirstPerson(on),
       isFirstPerson: () => Boolean(state.firstPerson),
+      // ``yaw``: the way the walker is to face (its rotation: atan2 of the way it walks). The view
+      // is put behind it looking the same way (the view's yaw is half a turn from the body's).
       placeAvatar: (x, y, z, yaw = null) => {
         avatar.position.set(x, y + AVATAR_STAND_Y, z);
-        if (yaw !== null) { state.yaw = yaw; avatar.rotation.y = yaw; }
+        if (yaw !== null) { avatar.rotation.y = yaw; state.yaw = yaw + Math.PI; }
         state.target.copy(avatar.position); placeCamera();
       },
       setPitch: (pitch) => { state.pitch = pitch; placeCamera(); },
@@ -510,6 +587,9 @@ function setAppMode(mode) {
       // camera a little in front of the head (its near objects only: the far plane is 4 m),
       // into a picture.
       portrait: (size = 96) => cityPortrait(size),
+      // A picture of a scene of the caller's own (the phone's item photos: city/phone/photos.mjs)
+      // drawn by the page's one renderer into its own target: no second WebGL context.
+      photo: (photoScene, camera, size = 256) => cityPhoto(photoScene, camera, size),
       // The walker's right hand, for what is held in it (the model's bone, where it has one).
       hand: () => avatar.getObjectByName?.("mixamorigRightHand") || avatar.getObjectByName?.("RightHand")
         || avatar.getObjectByName?.("hand_r") || avatar.getObjectByName?.("Hand_R") || null,
@@ -532,48 +612,38 @@ function setAppMode(mode) {
       setHomeInteriorAccess: data => setHomeInteriorAccess(data),
       editHome: homeId => openHomeInteriorLab(homeId),
       // A building's doors (the ones the walker uses: Enter), as {x, z, nx, nz} with n pointing in.
+      // (Each of these is asked of the world that holds the building: this page's, or the
+      // attached region's -- in City mode the Marina -- through its cityShop, in this page's
+      // metres. Module 29 kbFittedShopEntry and the functions after it.)
       enterFittedShop: id => {
-        const entry=footprintById.get(String(id));
-        if (!entry || !(entry.generatedInteriorRef && !entry.generatedInteriorFailed || entry.customInteriorEnabled && !entry.customInteriorFailed)) return false;
-        if (enteredEntry===entry && insideFootprint(entry,avatar.position.x,avatar.position.z)) return true;
-        const doors=(entry.doors||[]).filter(d=>!d.atGrade);
-        const door=doors.sort((a,b)=>Math.hypot(a.cx-avatar.position.x,a.cz-avatar.position.z)-Math.hypot(b.cx-avatar.position.x,b.cz-avatar.position.z))[0];
-        if (!door) return false;
-        const at=toggleDoor(door);
-        if(at)placeWalkerAtDoor(at);
+        const g = cityShopGuest(id);
+        if (g) {
+          const done = g.api.cityShop.enter(id, ...hostToGuest(g, avatar.position.x, avatar.position.z));
+          if (!done) return false;
+          if (done.at) placeWalkerAtDoor({ x: g.ox + done.at.x * g.sx, z: g.oz + done.at.z, yaw: done.at.yaw * Math.sign(g.sx) });
+          return true;
+        }
+        const done = kbEnterFittedShop(id, avatar.position.x, avatar.position.z);
+        if (!done) return false;
+        if (done.at) placeWalkerAtDoor(done.at);
         return true;
       },
       // A shop's fitted interior built to be seen through its windows from the street (the city's
       // shops round the walker, view.mjs previewShops): true where it has one.
-      showFittedShop: id => {
-        const entry=footprintById.get(String(id));
-        if (!entry || !(entry.generatedInteriorRef && !entry.generatedInteriorFailed || entry.customInteriorEnabled && !entry.customInteriorFailed)) return false;
-        if (!entry.interior && entryRoomsPossible(entry)) buildInterior(entry);
-        return true;
-      },
+      showFittedShop: id => { const g = cityShopGuest(id); return g ? g.api.cityShop.show(id) : kbShowFittedShop(id); },
       // The building whose fitted interior the walker is in (module 24's enteredEntry), by id.
-      insideFitted: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null),
+      insideFitted: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null)
+        || (activeGuest?.ready && activeGuest.api.cityShop ? activeGuest.api.cityShop.inside() : null),
       restaurantFront: id => {
-        const entry = footprintById.get(String(id));
-        if (!entry) return null;
-        const exterior = storeExteriorFor(entry.way);
-        const windows = [];
-        if (exterior?.origin_lon_lat) {
-          const [ox, north] = xy(...exterior.origin_lon_lat);
-          for (const f of exterior.facades || []) {
-            const dx=f.b[0]-f.a[0], dy=f.b[1]-f.a[1], length=Math.hypot(dx,dy);
-            if (!length) continue;
-            for (const o of f.openings || []) if (o.kind==="window") {
-              const t=(o.u+o.w/2)/length;
-              windows.push({x:ox+f.a[0]+dx*t,z:-(north+f.a[1]+dy*t),width:o.w,sill:o.v,height:o.h});
-            }
-          }
-        }
-        return { windows };
+        const g = cityShopGuest(id);
+        if (!g) return kbShopWindows(id);
+        const front = g.api.cityShop.windows(id);
+        return front && { windows: front.windows.map((w) => ({ ...w, x: g.ox + w.x * g.sx, z: g.oz + w.z })) };
       },
       doorsOf: (id) => {
-        const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
-        return (entry?.doors || []).filter((d) => !d.atGrade).map((d) => ({ x: d.cx, z: d.cz, nx: d.nx, nz: d.nz }));
+        const g = cityShopGuest(id);
+        if (!g) return kbShopDoors(id);
+        return g.api.cityShop.doors(id).map((d) => { const nx = d.nx * g.sx, len = Math.hypot(nx, d.nz) || 1; return { x: g.ox + d.x * g.sx, z: g.oz + d.z, nx: nx / len, nz: d.nz / len }; });
       },
       // Someone going in or out at (x, z): the door there swings open, and shut behind them.
       nudgeDoor: (x, z) => {

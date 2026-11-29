@@ -1,5 +1,6 @@
 // The plan and its collision bounds share restaurant-local metres, +Z away from the entrance.
 import { placeSetting } from "./tableware.mjs";
+import { tableParts } from "./restaurant-room.mjs";
 export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
   const group=new T.Group(), surfaces=new Map(), geo=new Map(), batches=new Map();
   const material=(c,extra={})=>{const k=c+JSON.stringify(extra);if(!surfaces.has(k))surfaces.set(k,new T.MeshLambertMaterial({color:c,emissive:new T.Color(c).multiplyScalar(.30),...extra}));return surfaces.get(k);};
@@ -117,30 +118,26 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
     }
     // Legs: a chrome pedestal at a counter place, turned wood at a diner (hidden under the cloth in fine dining).
     for(const x of four?[-.42,.42]:[0]){round(x,.36,0,.08,.72,.08,tier==="counter"?chrome:darkWood);round(x,.04,0,.38,.045,.38,tier==="counter"?chrome:edge);}
-    const chairs=f.corner?[]:[-1,1];
-    for(const s of chairs){
-      for(const x of four?[-.35,.35]:[0]){
-        const z=s*(four?.77:.58);
-        if(!booth)chair(tier,x,z,s);
-        if(tier==="dining"){
-          // The sitter on side ``s`` faces the table's middle: the place turned to face them.
-          const L=setting(),yaw=s>0?0:Math.PI;
-          piece("tw-porcelain",()=>L.porcelain,x,.799,s*.21,yaw,white);piece("tw-steel",()=>L.steel,x,.799,s*.21,yaw,steel);
-          piece("tw-linen",()=>L.linen,x,.799,s*.21,yaw,linen);piece("tw-glass",()=>L.glass,x,.799,s*.21,yaw,stemware);
-        }
-        else if(tier==="casual"){box(x,.8,s*.2,.3,.008,.24,cream);}
-      }
-      if(booth)boothSide(tier,f.role==="banquette",s);
-    }
-    // A corner table: a seat on each of its two open sides -- toward the room, and along the
-    // wall toward the room's middle (``into``) -- each with its back away from the table.
-    if(f.corner){
-      const base=frame, side=f.side||1, into=f.into||1;
-      chair(tier,0,into*.58,into);
-      frame=base.clone().multiply(new T.Matrix4().makeRotationY(Math.PI/2));
-      chair(tier,0,-side*.58,-side);
+    // The chairs where the plan has them (restaurant-room.mjs tableParts), each turned to face
+    // the table; at a booth its benches. Corner tables have a chair on each open side.
+    const parts=tableParts(f).local;
+    for(const c of parts.chairs){
+      const base=frame;
+      frame=base.clone().multiply(new T.Matrix4().makeTranslation(c.x,0,c.z)).multiply(new T.Matrix4().makeRotationY(c.yaw));
+      chair(tier,0,0,1);
       frame=base;
     }
+    for(const c of f.corner?[]:[...parts.chairs,...parts.bench]){
+      const s=c.z>0?1:-1,x=c.x;
+      if(tier==="dining"){
+        // The sitter on side ``s`` faces the table's middle: the place turned to face them.
+        const L=setting(),yaw=s>0?0:Math.PI;
+        piece("tw-porcelain",()=>L.porcelain,x,.799,s*.21,yaw,white);piece("tw-steel",()=>L.steel,x,.799,s*.21,yaw,steel);
+        piece("tw-linen",()=>L.linen,x,.799,s*.21,yaw,linen);piece("tw-glass",()=>L.glass,x,.799,s*.21,yaw,stemware);
+      }
+      else if(tier==="casual"){box(x,.8,s*.2,.3,.008,.24,cream);}
+    }
+    if(booth)for(const s of [-1,1])boothSide(tier,f.role==="banquette",s);
     if(tier==="dining"){round(0,.88,0,.08,.19,.08,brass);round(0,1.02,0,.12,.16,.12,green);}
     else if(tier==="casual"){box(0,.86,0,.12,.16,.075,steel);box(0,.935,0,.095,.055,.025,white);round(.18,.86,0,.05,.15,.05,red);}
     else{box(0,.84,0,.14,.12,.08,dark);box(0,.91,0,.11,.02,.06,white);}

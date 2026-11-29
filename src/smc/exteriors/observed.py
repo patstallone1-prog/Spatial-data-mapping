@@ -46,15 +46,40 @@ PLACEHOLDER = re.compile(r"unknown|unidentified|\(neighbou?r\)", re.I)
 ENTRY_W = 1.05 + 2 * 0.18  # the engine's door and the clearance it keeps (engine._openings)
 
 
-def load_models(folder: Path) -> dict[str, dict]:
-    """The lab's read buildings, by the app building (OSM way) each was modelled on."""
+#: A reading this unsure is not drawn: the building keeps the exterior the app inferred for it.
+#: The readings' own confidences (span-weighted over a building's read shops) sit in one mass
+#: from 0.42 to 0.75 (most at 0.45-0.62) with a tail of four buildings at 0.35-0.39 below it
+#: (2026-11-28, 135 read Marina buildings): the cut is in that gap.
+MIN_READING_CONFIDENCE = 0.40
+
+
+def reading_confidence(model: dict) -> float | None:
+    """How sure the reader was of a building: its read shops' confidences, each weighted by the
+    length of wall it spans. None where nothing was read."""
+    rows = [(max(0.1, float(sf.get("u1") or 0) - float(sf.get("u0") or 0)), float(sf.get("evidence", {}).get("confidence") or 0))
+            for sf in model.get("storefronts", []) if _read(sf)]
+    if not rows:
+        return None
+    return sum(w * c for w, c in rows) / sum(w for w, _ in rows)
+
+
+def load_models(folder: Path, *, dropped: list | None = None) -> dict[str, dict]:
+    """The lab's read buildings, by the app building (OSM way) each was modelled on. A reading
+    under MIN_READING_CONFIDENCE is left out (listed in ``dropped`` when given): the building
+    keeps its inferred exterior."""
     models = {}
     for path in sorted(Path(folder).glob("*.json")):
         m = json.loads(path.read_text())
         if m.get("schema") != SCHEMA or not m.get("app_building"):
             continue
-        if any(_read(sf) for sf in m.get("storefronts", [])):
-            models[str(m["app_building"])] = m
+        sure = reading_confidence(m)
+        if sure is None:
+            continue
+        if sure < MIN_READING_CONFIDENCE:
+            if dropped is not None:
+                dropped.append({"model": m.get("id"), "app_building": str(m["app_building"]), "confidence": round(sure, 3)})
+            continue
+        models[str(m["app_building"])] = m
     return models
 
 

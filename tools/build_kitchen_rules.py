@@ -174,6 +174,7 @@ ING = {
     "water_bottle": ("Bottled water", "bottle", 0.4, "dry", "drink", 4, 1, T(fr=1), ["cafe", "american"], True, {}),
     "beer_keg": ("Draft beer", "pint", 1.4, "fridge", "drink", 4, -1, T(bi=2), ["american", "mexican", "japanese", "korean", "indian", "seafood", "thai"], False, {"pour": 3}),
     "wine": ("House wine", "glass", 2.2, "fridge", "drink", 3, -1, T(so=1, bi=1), ["italian", "seafood"], False, {"pour": 2}),
+    "spirits": ("Spirits", "shot", 1.1, "dry", "drink", 1, -2, T(bi=2), ["bar"], False, {"pour": 1}),
 }
 
 # Approximate edible grams per existing pantry unit and kcal per 100 g, as stocked.
@@ -211,7 +212,7 @@ FOOD_MEASURES = {
     "wasabi": (3, 110), "maple_syrup": (20, 260), "chocolate": (10, 535),
     "chocolate_syrup": (18, 280), "sugar": (12, 387), "coffee_beans": (8, 320), "tea_leaves": (2, 100),
     "soda_syrup": (30, 265), "ice": (80, 0), "water": (240, 0), "water_bottle": (500, 0),
-    "beer_keg": (473, 43), "wine": (150, 83),
+    "beer_keg": (473, 43), "wine": (150, 83), "spirits": (44, 231),
     # grams in one shake (fine salt is dense, a dried leafy herb light), kcal per 100 g
     "salt": (0.35, 0), "black_pepper": (0.1, 251), "cumin": (0.12, 375), "paprika": (0.12, 282),
     "smoked_paprika": (0.12, 282), "chili_powder": (0.12, 282), "cayenne": (0.1, 318), "red_pepper_flakes": (0.06, 318),
@@ -317,7 +318,7 @@ KITCHENS = {
     "chinese": [*BASE, "wok", "steamer", "stove", "fryer", "kettle"],
     "thai": [*BASE, "wok", "stove", "steamer", "kettle", "drinks"],
     "vietnamese": [*BASE, "stove", "grill", "toaster", "steamer", "wok", "kettle"],
-    "indian": [*BASE, "tandoor", "stove", "steamer", "grill", "drinks"],
+    "indian": [*BASE, "tandoor", "stove", "steamer", "grill", "blender", "drinks"],
     "korean": [*BASE, "grill", "stove", "steamer", "wok", "drinks"],
     "italian": [*BASE, "stove", "oven", "grill", "drinks"],
     "mediterranean": [*BASE, "grill", "fryer", "stove", "drinks"],
@@ -396,6 +397,30 @@ RECIPES = {
     "clam_chowder": (False, "bowl", [c("clams", 1, "boil"), c("potato", 1, "chop>boil"), c("onion", 1, "chop>boil"), c("cream", 1, "boil"), c("butter", 1, "boil")]),
     "crab": (False, "plate", [c("crab", 1, "steam"), c("butter", 1, "micro", True), c("lemon", 1, "chop", True)]),
     "meal": (False, "plate", [c("chicken", 1, "grill"), c("potato", 1, "chop>bake"), c("broccoli", 1, "steam"), c("butter"), c("salt", 3)]),
+    # Each kind of restaurant's own dishes (2026-11-28: a menu per kind, tools/build_menus.py).
+    "cappuccino": (False, "cup", [c("coffee_beans", 1, "brew"), c("milk", 1, "steam")]),
+    "avocado_toast": (True, "plate", [c("bread", 1, "toast"), c("avocado", 1, "chop"), c("lemon", 1, "chop"), c("salt", 2), c("red_pepper_flakes", 2)]),
+    "grilled_salmon": (True, "plate", [c("salmon", 1, "grill"), c("potato", 1, "chop>bake"), c("broccoli", 1, "steam"), c("lemon", 1, "chop", True), c("butter")]),
+    "cobb_salad": (False, "bowl", [c("lettuce", 2, "chop"), c("chicken", 1, "chop>grill"), c("bacon", 1, "grill"), c("egg", 1, "boil"), c("avocado", 1, "chop"), c("tomato", 1, "chop"), c("cheese")]),
+    "omelette": (True, "plate", [c("egg", 3, "mix>saute"), c("cheese"), c("ham", 1, "chop"), c("bell_pepper", 1, "chop>saute"), c("bread", 1, "toast", True)]),
+    "pozole": (False, "bowl", [c("broth", 2, "boil"), c("pork", 1, "chop>boil"), c("chili", 1, "chop>boil"), c("onion", 1, "chop"), c("cabbage", 1, "chop"), c("lime", 1, "chop")]),
+    "miso_soup": (False, "bowl", [c("broth", 1, "boil"), c("tofu", 1, "chop>boil"), c("scallion", 1, "chop"), c("nori")]),
+    "hot_sour_soup": (False, "bowl", [c("broth", 2, "boil"), c("tofu", 1, "chop>boil"), c("mushroom", 1, "chop>boil"), c("egg", 1, "boil"), c("chili", 1, "chop"), c("soy_sauce")]),
+    "tom_yum": (False, "bowl", [c("broth", 2, "boil"), c("shrimp", 1, "boil"), c("mushroom", 1, "chop>boil"), c("chili", 1, "chop"), c("lime", 1, "chop"), c("fish_sauce")]),
+    "chicken_salad_vn": (False, "bowl", [c("lettuce", 2, "chop"), c("chicken", 1, "boil>chop"), c("cabbage", 1, "chop"), c("carrot", 1, "chop"), c("peanuts", 1, "chop"), c("fish_sauce"), c("lime", 1, "chop")]),
+    "lamb_curry": (False, "bowl", [c("lamb", 1, "chop>boil"), c("curry_paste", 1, "boil"), c("tomato", 1, "chop>boil"), c("onion", 1, "chop>saute"), c("rice", 1, "steam", True)]),
+    "lassi": (False, "cup", [c("yogurt", 2, "blend"), c("sugar", 1, "blend"), c("ice", 1, "blend")]),
+    "kimchi_stew": (False, "bowl", [c("broth", 2, "boil"), c("pork", 1, "chop>boil"), c("tofu", 1, "chop>boil"), c("cabbage", 1, "chop>boil"), c("gochujang", 1, "boil"), c("rice", 1, "steam", True)]),
+    "minestrone": (False, "bowl", [c("broth", 2, "boil"), c("pasta", 1, "boil"), c("tomato", 1, "chop>boil"), c("beans", 1, "boil"), c("carrot", 1, "chop>boil"), c("parmesan")]),
+    "caprese": (False, "bowl", [c("lettuce", 2), c("tomato", 2, "chop"), c("mozzarella", 2, "chop"), c("basil"), c("olive_oil")]),
+    "gyro": (True, "wrap", [c("pita", 1, "grill"), c("lamb", 1, "chop>grill"), c("tomato", 1, "chop"), c("onion", 1, "chop"), c("cucumber", 1, "chop"), c("yogurt")]),
+    "kebab_plate": (True, "plate", [c("lamb", 1, "grill"), c("rice", 1, "boil"), c("tomato", 1, "chop"), c("onion", 1, "chop"), c("yogurt", 1, "-", True)]),
+    "greek_salad": (False, "bowl", [c("lettuce", 2, "chop"), c("tomato", 1, "chop"), c("cucumber", 1, "chop"), c("onion", 1, "chop"), c("cheese"), c("olive_oil"), c("oregano", 2)]),
+    "cioppino": (True, "bowl", [c("broth", 2, "boil"), c("tomato_sauce", 1, "boil"), c("clams", 1, "boil"), c("shrimp", 1, "boil"), c("fish_fillet", 1, "boil"), c("bread", 1, "toast", True)]),
+    "turkey_club": (True, "plate", [c("bread", 1, "toast"), c("turkey"), c("bacon", 1, "grill"), c("lettuce", 1, "chop"), c("tomato", 1, "chop"), c("mayo"), c("bread", 1, "toast")]),
+    "cocktail": (False, "glass", [c("spirits", 2, "pour"), c("lime", 1, "chop"), c("sugar"), c("ice")]),
+    # (A basket of fried potato wedges and salted peanuts: what the bar's kitchen fries.)
+    "bar_snacks": (False, "basket", [c("potato", 1, "chop>fry"), c("peanuts", 2), c("salt", 2)]),
 }
 
 # The costs above are what a unit sells for wholesale; a kitchen pays about twice that once

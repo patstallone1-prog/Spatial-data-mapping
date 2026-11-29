@@ -23,6 +23,18 @@ def test_rooms_are_drawn_from_the_pavement() -> None:
 
 
 def test_the_city_can_ask_for_a_shops_fitted_interior() -> None:
+    # Asked of the world that holds the building: this page's own, or the region attached to it
+    # (in City mode the Marina, where no shop showed its stored interior while only this page's
+    # world was asked).
     src = (MODULES / "30-the-living-city.js").read_text()
-    hook = src[src.index("showFittedShop: id =>"):][:600]
-    assert "buildInterior(entry)" in hook and "generatedInteriorRef" in hook
+    hook = src[src.index("showFittedShop: id =>"):][:160]
+    assert "const g = cityShopGuest(id); return g ? g.api.cityShop.show(id) : kbShowFittedShop(id);" in hook
+    guest = src[src.index("function cityShopGuest(id)"):][:500]
+    assert "g.api.cityShop.has(id)" in guest and "!hostWorldActive" in guest
+    world = (MODULES / "29-one-world-a-region-built.js").read_text()
+    shown = world[world.index("function kbShowFittedShop(id)"):][:260]
+    assert "if (!entry.interior && entryRoomsPossible(entry)) buildInterior(entry);" in shown
+    assert "generatedInteriorRef" in world[world.index("function kbFittedShopEntry(id)"):][:330]
+    assert "show: kbShowFittedShop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop," in world
+    # A door or a window of the attached region is handed back in this page's metres.
+    assert "{ ...w, x: g.ox + w.x * g.sx, z: g.oz + w.z }" in src and "placeWalkerAtDoor({ x: g.ox + done.at.x * g.sx" in src

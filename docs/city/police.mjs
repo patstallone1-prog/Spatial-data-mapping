@@ -18,6 +18,20 @@
 // createPolice(api) is the view's (view.mjs passes what it needs); the decisions are law.mjs's.
 import { callPlan, callStep, crimeOf, pickUnit, pursuitStep, sirenSpeed, stopOutcome } from "./law.mjs";
 
+//: The car called to an arrest, pulled up at the kerb: looked for within ``reach_m`` of you, its
+//: centre ``off_m`` out into the road from the kerb line (half a car's width and a hand), and its
+//: rear door ``door_ahead_m`` behind the centre (the arrest's WAIT_DOOR) level with you.
+export const KERB = { reach_m: 18, off_m: 1.15, door_ahead_m: -1.45 };
+//: kerb {x, z, nx, nz} (n out of the road), you {x, z} -> {x, z, yaw}: the car's frame as
+//: createPolice has it (ahead (-sin yaw, -cos yaw), its right side (cos yaw, -sin yaw)), the right
+//: side towards the kerb.
+export function carFromKerb(k, you) {
+  const n = Math.hypot(k.nx, k.nz) || 1, nx = k.nx / n, nz = k.nz / n;
+  const yaw = Math.atan2(-nz, nx), ax = -Math.sin(yaw), az = -Math.cos(yaw);
+  // Along the kerb to level with you, then the rear door there.
+  const along = (you.x - k.x) * ax + (you.z - k.z) * az - KERB.door_ahead_m;
+  return { x: k.x - nx * KERB.off_m + ax * along, z: k.z - nz * KERB.off_m + az * along, yaw };
+}
 const OFFICERS = ["Ramirez", "Chen", "O'Brien", "Nguyen", "Okafor", "Kowalski", "Delgado", "Park", "Sullivan", "Haddad"];
 const FIRST = ["Maria", "David", "Kevin", "Linh", "Grace", "Tom", "Ana", "Joon", "Erin", "Sami"];
 
@@ -566,8 +580,18 @@ export function createPolice(api) {
     const u = startUnit({ id: `patrol:foot:${offence.id}`, x: officerAt.x, z: officerAt.z, from: "foot" }, c, null);
     u.officer = { x: officerAt.x, z: officerAt.z, yaw: 0, moving: false, gesture: null };
     // (No car of their own here: the one they call takes you, pulled up beside you.)
-    const you = me(); u.x = you.x + 4; u.z = you.z + 4; u.yaw = 0; u.from = "called";
+    const you = me(), at = pulledUp(you);
+    u.x = at.x; u.z = at.z; u.yaw = at.yaw; u.from = "called";
     startStop(u, true);
+  }
+  //: Where the car called to an arrest stands: at the kerb nearest you, its right side (the back
+  //: door you are put in by) to the kerb and that door level with you -- not 4 m off on a
+  //: diagonal, where it stood on the pavement nose into a shop front and the walk to its back
+  //: door ran into the wall (the escort timed out after 20 s).
+  function pulledUp(you) {
+    const k = api.kerbNear?.(you.x, you.z, KERB.reach_m) || null;
+    if (!k || !Number.isFinite(k.nx)) return { x: you.x + 4, z: you.z + 4, yaw: 0 };
+    return carFromKerb(k, you);
   }
 
   // ---- drawn ----------------------------------------------------------------------------------

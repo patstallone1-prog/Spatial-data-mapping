@@ -18,9 +18,12 @@
 // required: until the files load -- or where they are not published -- the page draws the people
 // as it always did.
 
-//: How many people at most are drawn as characters at once: the room each part's instances have.
 import { BIKE, pedalAt } from "./vehicles.mjs";
+import { STRUCK_CLIPS } from "./crash.mjs";
+import { DUTY } from "./wardrobe.mjs";
+import { GEAR, dutyGear } from "./duty-gear.mjs";
 
+//: How many people at most are drawn as characters at once: the room each part's instances have.
 export const NEAR_FIGURES_MAX = 80;
 //: (Kept for figurePlan: those drawn and those coming, together. Nothing is readied ahead now --
 //: a person costs nothing until drawn -- but the plan still says who is coming.)
@@ -108,7 +111,12 @@ export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", 
 //: Of those, the ones played once and held at their end (a blow, a fall, fists coming up).
 const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard"]);
 //: The clips played once rather than round and round (work's reach to a counter; the moves above).
-const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")})$`);
+const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)$`);
+//: Struck by a car (crash.mjs STRUCK_CLIPS, party 2): not captured but worked out -- the trunk
+//: turned as the blow turns it, each limb a pendulum trailing it -- and posed onto these bones
+//: at the bake. Played at the place in the clip the page gives (``moveAt``), in step with where
+//: the body is on its way.
+export const STRUCK_MOVES = Object.keys(STRUCK_CLIPS);
 //: A kitchen counter's top above the floor (metres): kitchen-3d.mjs's COUNTER_Y.
 export const COUNTER_TOP = 0.92;
 
@@ -163,13 +171,18 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   add("mouth", (s.mouth || [])[0], "#4a2a2c");
   // A top and a bottom from any of the suits (a casual top over another suit's trousers): the
   // garment and the legs say which kinds.
-  add("top", choose("top", TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
-  add("bottom", choose("bottom", LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
+  // (On duty, wardrobe.mjs DUTY: the work suit's shirt and trousers, in the uniform's colours.)
+  const duty = look?.duty ? DUTY[look.duty] : null;
+  add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
+  // (The women's bodies have no work suit: the long-trousered casual suit, never the shorts --
+  // crowd sheet, 2026-11-28.)
+  const dutyLegs = duty ? ((s.bottom || []).some((p) => p.asset.includes("worksuit")) ? "worksuit" : "casualsuit01") : null;
+  add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
   add("shoes", choose("shoes"), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.
-  let hat = null;
-  { const u = r(); let acc = 0;
+  let hat = duty?.cap ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
+  if (!duty) { const u = r(); let acc = 0;
     for (const [asset, share] of HATS) { acc += share * (asset === "fedora01" ? (age > 50 && sex === "male" ? 3 : 0.5) : asset === "baseball_cap" && age > 60 ? 0.6 : 1); if (u < acc) { hat = (s.hat || []).find((p) => p.asset === asset) || null; break; } } }
   // Everyone has hair: the wardrobe's cut, a close crop for the bald.
   const cut = look?.cut && look.cut !== "none" ? look.cut : "short";
@@ -183,7 +196,7 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
     if (b < BEARD_SHARE) add("facial_hair", (s.facial_hair || []).find((p) => /beard/.test(p.asset)), look?.hair || "#2b1d14");
     else if (b < BEARD_SHARE + MOUSTACHE_SHARE) add("facial_hair", (s.facial_hair || []).find((p) => /moustache/.test(p.asset)), look?.hair || "#2b1d14");
   }
-  if (hat) add("hat", hat, pickOf(r, HAT_COLOURS[hat.asset] || HAT_COLOURS.baseball_cap));
+  if (hat) add("hat", hat, duty ? duty.cap : pickOf(r, HAT_COLOURS[hat.asset] || HAT_COLOURS.baseball_cap));
   add("eyebrows", choose("eyebrows"), look?.hair || "#2b1d14");
   add("eyes", choose("eyes"), "#ffffff");
   // The build: the wardrobe's (wider or narrower about each sex's own) to the weight morph; some
@@ -510,6 +523,28 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       jobs.push({ name: `Move:${name}`, frames: n(clip.duration), duration: clip.duration,
         pose: (t) => { mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play(); mixer.setTime(Math.min(t, clip.duration - 1e-3)); update(); } });
     }
+    // ---- struck by a car: the trunk turned about the pelvis, the limbs hung on it (crash.mjs).
+    if (stand.size && B.hips) {
+      const X = new THREE.Vector3(1, 0, 0), Zf = new THREE.Vector3(0, 0, 1), ax = new THREE.Vector3(), q = Q4();
+      const about = (bone, axis, angle, turn) => { if (bone && angle) turnWorld(bone, q.setFromAxisAngle(ax.copy(axis).applyQuaternion(turn), angle).clone()); };
+      for (const [name, clip] of Object.entries(STRUCK_CLIPS)) {
+        jobs.push({ name: `Move:${name}`, frames: clip.frames, duration: clip.duration, fixed: true, pose: (t, f, N) => {
+          const st = clip.at(f / (N - 1));
+          putStand();
+          // (+ pitch forward, + roll onto the right side, + yaw to the left; this frame faces +z.)
+          const turn = rotY(st.yaw).multiply(rotZ(st.roll * leftX)).multiply(rotX(st.pitch));
+          turnWorld(B.hips, turn.clone());
+          about(B.spine1 || B.spine, X, st.spine, turn); about(B.neck, X, st.neck, turn);
+          for (const [side, k, out] of [["left", "L", leftX], ["right", "R", -leftX]]) {
+            const arm = B[`${side}arm`], fore = B[`${side}forearm`], leg = B[`${side}upleg`], shin = B[`${side}leg`];
+            about(arm, Zf, out * st[`arm${k}_out`], turn); about(arm, X, -st[`arm${k}_swing`], turn);
+            about(fore, X, -st[`arm${k}_elbow`], turn);
+            about(leg, Zf, out * st[`leg${k}_out`], turn); about(leg, X, -st[`leg${k}_swing`], turn);
+            about(shin, X, st[`leg${k}_knee`], turn);
+          }
+        } });
+      }
+    }
     for (const kind of Object.keys(PH)) {
       jobs.push({ name: `Idle:${kind}`, frames: n(idleD), duration: idleD, pose: (t) => { poseIdle(t); phone(kind, 1); } });
       jobs.push({ name: `Walk:${kind}`, frames: n(walkD), duration: walkD, pose: (t) => { poseWalk("Walk", t); phone(kind, 1); } });
@@ -787,11 +822,46 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         phone = { id: "phone", slot: "phone", kind: "phone", mesh, attrs: g.attrs, triangles: g.triangles, n: 0 };
       }
     }
+    // A police officer's gear (duty-gear.mjs: the belt, the badge, "POLICE" on the back), made
+    // from this body as it was bound, drawn as the phone is on anyone in the duty uniform.
+    let gear = null;
+    try {
+      // (The skeleton back in its bind pose: the bake above left it in its last baked frame.)
+      skeleton.pose(); skeleton.bones[0].parent?.updateMatrixWorld(true);
+      for (const b of skeleton.bones) b.updateMatrixWorld(true);
+      const B = boneMap(skeleton), at = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).toArray();
+      if (B.hips && B.leftarm && B.rightarm && B.leftfoot) {
+        const P = floats(bodyMesh.geometry.attributes.position, 3), v = new THREE.Vector3(), pts = new Float32Array(P.length);
+        for (let i = 0; i < P.length; i += 3) { v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(bodyMesh.matrixWorld); pts[i] = v.x; pts[i + 1] = v.y; pts[i + 2] = v.z; }
+        const chest = B.spine2 || B.spine1 || B.spine, toe = B.lefttoebase || B.lefttoe || B.lefttoe_end;
+        const kit = dutyGear(pts, { hips: { index: skeleton.bones.indexOf(B.hips), at: at(B.hips) }, chest: { index: skeleton.bones.indexOf(chest), at: at(chest) },
+          leftArm: at(B.leftarm), rightArm: at(B.rightarm), foot: at(B.leftfoot), toe: toe ? at(toe) : [0, 0, 1] });
+        const n = kit.position.length / 3, g = new THREE.InstancedBufferGeometry();
+        g.setIndex(new THREE.BufferAttribute(Uint32Array.from(kit.index), 1));
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(kit.position), 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(kit.normal), 3));
+        const j = new Float32Array(n * 4), w = new Float32Array(n * 4);
+        for (let i = 0; i < n; i += 1) { j[i * 4] = kit.joint[i]; w[i * 4] = 1; }
+        g.setAttribute("kbJoint", new THREE.BufferAttribute(j, 4));
+        g.setAttribute("kbWeight", new THREE.BufferAttribute(w, 4));
+        for (let m = 0; m < 4; m += 1) g.setAttribute(`kbM${m}`, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        g.setAttribute("kbAux", new THREE.BufferAttribute(new Float32Array(kit.aux), 2));
+        const inst = instanced(g, kit.triangles);
+        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
+        const mesh = new THREE.Mesh(inst.geometry, material("phone", u, {}));
+        mesh.material.side = THREE.DoubleSide;
+        mesh.name = `city-crowd-${sex}-duty-gear`;
+        mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.visible = false;
+        mesh.matrixAutoUpdate = false; mesh.raycast = () => {}; mesh.renderOrder = 1;
+        parent.add(mesh);
+        gear = { id: "duty", slot: "duty", kind: "phone", mesh, attrs: inst.attrs, triangles: inst.triangles, n: 0 };
+      }
+    } catch (error) { console.warn("kerbside: the officers' gear was not made", sex, error); }
     // The model's own height, from its body as it was bound (feet to the crown): the manifest's
     // is measured in Blender before the export's own scale, and is not the file's.
     const box = new THREE.Box3().setFromBufferAttribute(bodyMesh.geometry.attributes.position).applyMatrix4(bodyMesh.matrixWorld);
     const height = box.max.y - box.min.y > 0.5 ? box.max.y - box.min.y : spec.height_m || 1.75;
-    return { sex, parts, phone, table, hands, height, slots: slotsOf(spec.parts), skinMean };
+    return { sex, parts, phone, gear, table, hands, height, slots: slotsOf(spec.parts), skinMean };
   }
 
   async function load() {
@@ -815,6 +885,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
 
   // ---- each frame -----------------------------------------------------------------------------
   const tone = new THREE.Color();
+  const BADGE = new THREE.Color(GEAR.badge_colour).toArray();
   //: A person's look, chosen once (and again only if who they are changes: a new look object).
   function lookFor(q) {
     let L = S.looks.get(q.id);
@@ -896,6 +967,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const stride = WALK_MS * (pick.height || 1) * (pick.pace || 1);
     const rate = (c) => (c.startsWith("Walk") ? Math.max(0.45, v / stride) : c === "Run" ? Math.max(0.6, v / (RUN_MS * (pick.height || 1))) : 1);
     a.t += dt * rate(a.clip);
+    // (A move the page places itself -- a struck body's, in step with its path: crash.mjs.)
+    if (q.moveAt !== null && q.moveAt !== undefined && a.clip.startsWith("Move:")) a.t = q.moveAt;
     if (a.clip.includes(":pull-")) a.pull = Math.min(1, a.t / table[a.clip].duration);
     if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / FADE_S; if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
     // The mouth: open and shut a syllable at a time while they talk, shut otherwise.
@@ -931,7 +1004,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   function draw(list, now, dt) {
     if (!S.ready) { start(); return 0; }
     const bodies = S.bodyList ||= Object.values(S.bodies);
-    for (const b of bodies) { for (const p of b.parts) if (p) p.n = 0; if (b.phone) b.phone.n = 0; }
+    for (const b of bodies) { for (const p of b.parts) if (p) p.n = 0; if (b.phone) b.phone.n = 0; if (b.gear) b.gear.n = 0; }
     const was = S.drawnPrev; S.drawnPrev = S.drawn; S.drawn = was;
     S.drawn.clear();
     let n = 0, triangles = 0;
@@ -939,7 +1012,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     // compiled at once, before anyone needs it.
     if (!S.warm) {
       S.warm = 1;
-      for (const b of bodies) { for (const p of b.parts) if (p) put(p, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); if (b.phone) put(b.phone, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); }
+      for (const b of bodies) { for (const p of b.parts) if (p) put(p, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); if (b.phone) put(b.phone, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); if (b.gear) put(b.gear, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); }
     }
     for (const q of list) {
       if (n >= capacity) break;
@@ -969,11 +1042,16 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         put(body.phone, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, c[0], c[1], c[2], pick.width, 0, 0);
         triangles += body.phone.triangles;
       }
+      // An officer's belt, badge and lettering (the badge in its gold: GEAR.badge_colour).
+      if (body.gear && q.look?.duty === "police" && body.gear.n < capacity) {
+        put(body.gear, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, BADGE[0], BADGE[1], BADGE[2], pick.width, 0, 0);
+        triangles += body.gear.triangles;
+      }
       S.drawn.add(q.id);
       n += 1;
     }
     let draws = 0;
-    for (const b of bodies) for (const p of b.phone ? [...b.parts, b.phone] : b.parts) {
+    for (const b of bodies) for (const p of (b.drawList ||= [...b.parts, b.phone, b.gear])) {
       if (!p) continue;
       p.mesh.visible = p.n > 0;
       p.mesh.geometry.instanceCount = p.n;

@@ -13,6 +13,7 @@
 
 import { CRASH, clearedUnseen, stretcherAt, towAt, workAt } from "./crash.mjs";
 import { DRIVE_LANE, alongRoute, hash32 } from "./people.mjs";
+import { AMBULANCE_LAYOUT } from "./vehicles.mjs";
 
 //: How near a scene a wreck or a casualty must be to belong to it, how fast a response drives,
 //: how short of the scene it stops, and how far it drives off before it is gone (m, m/s).
@@ -22,20 +23,25 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
   const scenes = [];
   const root = new THREE.Group(); root.name = "city-crash-scenes"; group.add(root);
   const mat = (color, more = {}) => new THREE.MeshLambertMaterial({ color, ...more });
-  // The gear, made once: a crew member (uniformed, a head), the stretcher, and the beacons' lamps.
+  // The gear, made once: the stretcher, the warning lamps, and the back doors. (The crew are the
+  // crowd's people in the paramedics' uniform -- people() -- not shapes of their own.)
+  const LAY = AMBULANCE_LAYOUT, BACK = LAY.back;
   const GEO = {
-    body: new THREE.CapsuleGeometry(0.2, 0.95, 4, 8).translate(0, 0.72, 0),
-    head: new THREE.SphereGeometry(0.115, 10, 8).translate(0, 1.56, 0),
     bed: new THREE.BoxGeometry(0.56, 0.06, 1.9),
     legs: new THREE.BoxGeometry(0.5, 1, 0.04),
     lamp: new THREE.BoxGeometry(0.5, 0.12, 0.22),
-    // The back doors (a pair, hinged at the corners) and the dark of the inside behind them.
-    door: new THREE.BoxGeometry(1, 1.7, 0.06).translate(0.5, 0.85 + 0.38, 0),
-    hold: new THREE.PlaneGeometry(1, 1.7).translate(0, 0.85 + 0.38, 0),
+    // A corner lamp of the box (a lens on its top edge) and the cab's light bar's halves.
+    corner: new THREE.BoxGeometry(0.2, 0.09, 0.07),
+    bar: new THREE.BoxGeometry(0.5, 0.08, 0.2),
+    // The back doors (a pair, hinged at the box's back corners, as the model's own) and the dark
+    // of the inside behind them, sized to the imported ambulance (vehicles.mjs AMBULANCE_LAYOUT).
+    door: new THREE.BoxGeometry(1, BACK.door_h, 0.05).translate(0.5, BACK.sill + BACK.door_h / 2, 0),
+    hold: new THREE.PlaneGeometry(1, BACK.door_h).translate(0, BACK.sill + BACK.door_h / 2, 0),
   };
   const MAT = {
-    medic: mat(0x1f3a5c), skin: mat(0xb5876a), bed: mat(0xe9e6df), frame: mat(0x8a8f96), steel: mat(0x33383e),
+    bed: mat(0xe9e6df), frame: mat(0x8a8f96), steel: mat(0x33383e),
     red: new THREE.MeshBasicMaterial({ color: 0xff2a1e, toneMapped: false }), amber: new THREE.MeshBasicMaterial({ color: 0xffa51e, toneMapped: false }), dark: mat(0x40181a),
+    white: new THREE.MeshBasicMaterial({ color: 0xfff6ea, toneMapped: false }), unlit: mat(0x6b6f74),
     door: mat(0xf1f0ea), inside: new THREE.MeshBasicMaterial({ color: 0x16191c, side: THREE.DoubleSide }),
   };
 
@@ -162,13 +168,15 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
   // ---- the gear, drawn --------------------------------------------------------------------------
   function ambulanceGear() {
     const g = new THREE.Group();
-    const crew = Array.from({ length: SCENE.crew }, () => { const m = new THREE.Group(); m.add(new THREE.Mesh(GEO.body, MAT.medic), new THREE.Mesh(GEO.head, MAT.skin)); g.add(m); return m; });
     const stretcher = new THREE.Group(); stretcher.add(new THREE.Mesh(GEO.bed, MAT.bed));
     const legs = [new THREE.Mesh(GEO.legs, MAT.frame), new THREE.Mesh(GEO.legs, MAT.frame)]; legs[0].position.z = -0.7; legs[1].position.z = 0.7; stretcher.add(...legs); g.add(stretcher);
-    const lamps = [new THREE.Mesh(GEO.lamp, MAT.red), new THREE.Mesh(GEO.lamp, MAT.red)]; g.add(...lamps);
+    // The warning lamps where the model's are: lit in turn while it answers a call.
+    const lamps = LAY.lamps.map((l) => { const m = new THREE.Mesh(l.ahead > 1 ? GEO.bar : GEO.corner, MAT.unlit); m.userData.lamp = l; g.add(m); return m; });
     const doors = [new THREE.Mesh(GEO.door, MAT.door), new THREE.Mesh(GEO.door, MAT.door)], hold = new THREE.Mesh(GEO.hold, MAT.inside);
     g.add(...doors, hold);
     root.add(g);
+    // The crew: two of the crowd (people()), where they are this frame.
+    const crew = Array.from({ length: SCENE.crew }, (_, k) => ({ k, x: 0, z: 0, yaw: 0, visible: false, moving: false, work: null, lean: 0 }));
     return { g, crew, stretcher, legs, lamps, doors, hold };
   }
   //: The tow truck's beacons. (Its body is the imported pickup's, vehicles.mjs BODY_MIX; the boom,
@@ -192,9 +200,9 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
   const lerpXZ = (p, q, u) => ({ x: p.x + (q.x - p.x) * u, z: p.z + (q.z - p.z) * u });
   function backDoors(a, G, D, y, open) {
     const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), rx = -fz, rz = fx;   // forward, and to the right
-    const half = D[0] / 2 - 0.04, w = half, angle = open * 1.75;
+    const half = BACK.half_w, w = half, angle = open * 1.75;
     G.doors.forEach((d, k) => {
-      const s0 = k ? 1 : -1, hinge = behind(a, D[2] / 2 + 0.02, s0 * half);
+      const s0 = k ? 1 : -1, hinge = behind(a, BACK.face + 0.03, s0 * half);
       // Shut, the leaf runs from its corner in toward the middle; open, out round behind it.
       const dx = -s0 * rx * Math.cos(angle) - fx * Math.sin(angle), dz = -s0 * rz * Math.cos(angle) - fz * Math.sin(angle);
       d.position.set(hinge.x, y, hinge.z);
@@ -202,26 +210,38 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
       d.scale.set(w, 1, 1);
       d.visible = open > 0.01;
     });
-    const back = behind(a, D[2] / 2 + 0.015);
+    const back = behind(a, BACK.face + 0.02);
     G.hold.position.set(back.x, y, back.z);
     G.hold.rotation.set(0, Math.atan2(-fx, -fz), 0);
-    G.hold.scale.set(D[0] * 0.92, 1, 1);
+    G.hold.scale.set(half * 2, 1, 1);
     G.hold.visible = open > 0.02;
+  }
+  //: After it pulls up: the crew out of the cab and to the casualty (``out``), kneeling to them
+  //: (``treat`` s), back for the stretcher as the back doors open (``fetch``), and then the
+  //: stretcher work (workAt from ``work``). Seconds from pulling up, worked out once.
+  const WALK_MS = 1.35, TREAT_S = 8, CAB_AHEAD = 2.3;   // (the cab doors: 2.3 m ahead of the middle of the 7 m E-450)
+  function plan(a, list, D) {
+    const c = list[0];
+    const cab = behind(a, -CAB_AHEAD, D[0] / 2 + 0.45), back = behind(a, BACK.face + 0.9);
+    const to = c ? Math.hypot(c.x - cab.x, c.z - cab.z) : 0, home = c ? Math.hypot(c.x - back.x, c.z - back.z) : 0;
+    const out = c ? Math.max(2.2, to / WALK_MS) : 1.5, treat = c ? TREAT_S : 0, fetch = c ? Math.max(1.5, home / WALK_MS) : 0;
+    return { out, treat, fetch, work: out + treat + fetch + OPEN_S };
   }
   function stepAmbulance(s, dt, now) {
     const a = s.ambulance, D = dims.ambulance || [2.1, 2.5, 5.6];
     a.gear ||= ambulanceGear();
     const G = a.gear, list = [...s.casualties.values()];
-    if (a.phase === "coming" && (drive(a, dt, SCENE.speed_ms, SCENE.short_m) || now - a.since > 90_000)) { a.phase = "working"; a.at = now; a.v = 0; a.moving = false; a.speed = 0; if (s.near) notify("The ambulance has pulled up."); }
+    if (a.phase === "coming" && (drive(a, dt, SCENE.speed_ms, SCENE.short_m) || now - a.since > 90_000)) { a.phase = "working"; a.at = now; a.v = 0; a.moving = false; a.speed = 0; a.plan = plan(a, list, D); if (s.near) notify("The ambulance has pulled up: its crew are out."); }
     else if (a.phase === "working") {
-      const w = workAt((now - a.at) / 1000, list.length, CRASH.load_s);
-      for (let i = 0; i < list.length; i += 1) if (i < w.i || w.done) list[i].loaded = true;
-      if (w.done) {
+      const tw = (now - a.at) / 1000 - a.plan.work;
+      const w = workAt(tw, list.length, CRASH.load_s);
+      for (let i = 0; i < list.length; i += 1) if (tw >= 0 && (i < w.i || w.done)) list[i].loaded = true;
+      if (tw >= 0 && w.done) {
         clear({ people: list.map((c) => c.id) });
         // Not off at once: one of the crew in the back with them, the other shuts the doors and
         // walks round to the cab (closing), and then it goes.
         a.phase = "closing"; a.closing = now; a.work = null;
-      } else a.work = w;
+      } else a.work = tw >= 0 ? w : null;
     } else if (a.phase === "closing") {
       if (now - a.closing > (CLOSE_S + CAB_S) * 1000) {
         a.phase = "leaving"; a.left = now; a.route = wayOff(a, "amb") || a.route; a.d = 0; a.v = 1;
@@ -229,18 +249,34 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
         if (s.near && list.length) notify(list.length > 1 ? `The ambulance takes ${list.length} to hospital.` : "The ambulance takes them to hospital.");
       }
     } else if (a.phase === "leaving") { if (drive(a, dt, SCENE.leave_ms + 3, 0) || (a.d > SCENE.off_m && unseenAt(a.x, a.z)) || now - a.left > SCENE.leave_most_s * 1000) a.phase = "gone"; }
-    // The crew and the stretcher: from the doors at the back to the casualty and back.
-    const y = groundAt(a.x, a.z), doors = behind(a, D[2] / 2 + 0.9), work = a.phase === "working" && a.work && !a.work.done ? a.work : null;
+    const y = groundAt(a.x, a.z), doors = behind(a, BACK.face + 0.9), work = a.phase === "working" && a.work && !a.work.done ? a.work : null;
     const c = work ? list[work.i] : null, st = work ? stretcherAt(work.k) : null;
-    G.stretcher.visible = Boolean(work); for (const m of G.crew) m.visible = Boolean(work);
-    // The back doors: swung open as the crew get out, shut again by one of them before it goes.
-    const opened = a.phase === "working" ? Math.min(1, (now - a.at) / 1000 / OPEN_S)
+    const P = a.plan, tw = a.phase === "working" ? (now - a.at) / 1000 : 0;
+    G.stretcher.visible = Boolean(work);
+    for (const m of G.crew) { m.visible = false; m.work = null; m.move = null; m.moving = false; }
+    // The back doors: swung open as the crew come back for the stretcher, shut again by one of them
+    // before it goes.
+    const opened = a.phase === "working" ? Math.max(0, Math.min(1, (tw - (P.work - OPEN_S)) / OPEN_S))
       : a.phase === "closing" ? Math.max(0, 1 - (now - a.closing) / 1000 / CLOSE_S) : 0;
     backDoors(a, G, D, y, opened);
+    // Out of the cab, to the casualty, kneeling to them, and back for the stretcher.
+    const first = list.find((x) => !x.loaded);
+    if (a.phase === "working" && !work && first && tw < P.work) {
+      G.crew.forEach((m, k) => {
+        const sideOf = (k ? 1 : -1), cab = behind(a, -CAB_AHEAD, sideOf * (D[0] / 2 + 0.45));
+        // (Each kneels on their own side of the casualty, facing them.)
+        const kneel = { x: first.x + Math.cos(a.yaw) * 0.55 * sideOf, z: first.z - Math.sin(a.yaw) * 0.55 * sideOf };
+        let at, face, walking = false;
+        if (tw < P.out) { const u = Math.min(1, tw / P.out); at = lerpXZ(cab, kneel, u); face = kneel; walking = u < 1; }
+        else if (tw < P.out + P.treat) { at = kneel; face = first; m.move = "Crouch"; m.moveKey = `${a.id}:treat`; }
+        else { const u = Math.min(1, (tw - P.out - P.treat) / P.fetch); const to = behind(a, BACK.face + 0.7, sideOf * 0.55); at = lerpXZ(kneel, to, u); face = u < 1 ? to : doors; walking = u < 1; }
+        m.x = at.x; m.z = at.z; m.yaw = Math.atan2(-(face.x - at.x), -(face.z - at.z)); m.moving = walking; m.visible = true;
+      });
+    }
     if (work && c) {
       const tx = c.x, tz = c.z;
       // (In at the back: from the doors to the floor inside, slide 0..1.)
-      const slid = st.slide || 0, inside = behind(a, D[2] / 2 - 1.6), from = st.reach > 0 || !slid ? doors : { x: doors.x + (inside.x - doors.x) * slid, z: doors.z + (inside.z - doors.z) * slid };
+      const slid = st.slide || 0, inside = behind(a, BACK.face - 1.6), from = st.reach > 0 || !slid ? doors : { x: doors.x + (inside.x - doors.x) * slid, z: doors.z + (inside.z - doors.z) * slid };
       const sx = from.x + (tx - from.x) * st.reach, sz = from.z + (tz - from.z) * st.reach, gy = groundAt(sx, sz);
       const heading = Math.atan2(-(tx - doors.x), -(tz - doors.z));
       G.stretcher.position.set(sx, gy + st.lift, sz); G.stretcher.rotation.y = heading;
@@ -248,28 +284,35 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
       const legH = st.lift * (1 - 0.85 * slid);
       for (const leg of G.legs) { leg.scale.y = Math.max(0.1, legH); leg.position.y = -legH / 2; }
       G.stretcher.visible = !st.in;
-      // (One at the head and one at the foot, bent to it while they lift; walking, a step's bob.
-      // As it goes in, the one at the head climbs in with it and is out of sight inside.)
-      const moving = st.reach > 0 && st.reach < 1, bob = moving ? Math.abs(Math.sin(now / 1000 * 2 * Math.PI * 0.9)) * 0.035 : 0;
+      // (One at the head and one at the foot, the stretcher in their hands; as it goes in, the one
+      // at the head climbs in with it and is out of sight inside.)
+      const moving = st.reach > 0 && st.reach < 1;
       G.crew.forEach((m, k) => {
-        const off = (k ? 1 : -1) * 1.15;
-        m.position.set(sx - Math.sin(heading) * off, gy + bob, sz - Math.cos(heading) * off); m.rotation.y = heading + (k ? Math.PI : 0); m.rotation.x = st.lift < 0.5 ? 0.5 : 0;
-        m.visible = !st.in && !(k === 1 && slid > 0.35);
+        const off = (k ? 1 : -1) * 1.2;
+        m.x = sx - Math.sin(heading) * off; m.z = sz - Math.cos(heading) * off; m.yaw = heading + (k ? Math.PI : 0);
+        m.moving = moving; m.work = "carry"; m.visible = !st.in && !(k === 1 && slid > 0.35);
       });
       c.pose = st.carried ? { x: sx, z: sz, lift: st.lift + 0.12, yaw: heading, hidden: st.in } : null;
     }
     if (a.phase === "closing") {
       // The one left outside: at the doors to swing them shut, then along the side to the cab.
       const m = G.crew[0], t = (now - a.closing) / 1000, side = D[0] / 2 + 0.45;
-      const at = t < CLOSE_S ? behind(a, D[2] / 2 + 0.7) : (() => { const u = Math.min(1, (t - CLOSE_S) / CAB_S), b0 = behind(a, D[2] / 2 + 0.7), c0 = behind(a, D[2] / 2 + 0.2, -side), c1 = behind(a, -D[2] / 2 + 1.3, -side); return u < 0.3 ? lerpXZ(b0, c0, u / 0.3) : lerpXZ(c0, c1, (u - 0.3) / 0.7); })();
-      const step = t >= CLOSE_S && t < CLOSE_S + CAB_S;
-      m.position.set(at.x, groundAt(at.x, at.z) + (step ? Math.abs(Math.sin(t * 2 * Math.PI * 0.9)) * 0.035 : 0), at.z);
-      m.rotation.set(0, t < CLOSE_S ? a.yaw : a.yaw + Math.PI, 0);
+      const at = t < CLOSE_S ? behind(a, BACK.face + 0.7) : (() => { const u = Math.min(1, (t - CLOSE_S) / CAB_S), b0 = behind(a, BACK.face + 0.7), c0 = behind(a, BACK.face + 0.2, -side), c1 = behind(a, -CAB_AHEAD, -side); return u < 0.3 ? lerpXZ(b0, c0, u / 0.3) : lerpXZ(c0, c1, (u - 0.3) / 0.7); })();
+      m.x = at.x; m.z = at.z; m.yaw = t < CLOSE_S ? a.yaw + Math.PI : a.yaw;
+      m.moving = t >= CLOSE_S && t < CLOSE_S + CAB_S; m.work = t < CLOSE_S ? "door" : null;
       m.visible = t < CLOSE_S + CAB_S * 0.95;
     }
-    G.lamps.forEach((l, k) => l.position.set(a.x + (k ? 0.45 : -0.45) * Math.cos(a.yaw), y + D[1] + 0.08, a.z - (k ? 0.45 : -0.45) * Math.sin(a.yaw)));
-    G.lamps.forEach((l) => { l.rotation.y = a.yaw; });
-    beacon(G.lamps, MAT.red, MAT.dark, now);
+    // The warning lamps, where the model's are, flashing in turn while it answers the call (and the
+    // corner lamps steady red while it stands at the scene with its doors open).
+    const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), on = a.phase !== "leaving" && a.phase !== "gone";
+    const tick = Math.floor(now / 1000 * SCENE.beacon_hz * 2);
+    G.lamps.forEach((m, k) => {
+      const l = m.userData.lamp;
+      m.position.set(a.x + fx * l.ahead - fz * l.side, y + l.y, a.z + fz * l.ahead + fx * l.side);
+      m.rotation.y = a.yaw;
+      const lit = on && (tick + k) % 2 === 0;
+      m.material = lit ? (l.colour === "white" ? MAT.white : MAT.red) : MAT.unlit;
+    });
     if (a.phase === "gone") { drop(a.gear); a.gear = null; }
   }
 
@@ -361,6 +404,18 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     wreck, casualty, step,
     //: Every material the scenes draw with (view.mjs readies their shaders while the city warms up).
     materials: Object.values(MAT),
+    //: The ambulance crews on foot, for the crowd (in the paramedics' uniform: wardrobe.mjs DUTY).
+    people() {
+      const out = [];
+      for (const s of scenes) {
+        const a = s.ambulance;
+        if (s.cleared || !a?.gear) continue;
+        for (const m of a.gear.crew) if (m.visible) out.push({ id: `medic:${a.id}:${m.k}`, x: m.x, z: m.z, yaw: m.yaw, moving: m.moving, speed: m.moving ? WALK_MS : 0, work: m.work, move: m.move, moveKey: m.moveKey,
+          activity: m.move ? "seeing to the casualty" : m.work === "carry" ? "carrying the stretcher" : "on a call", through: true, role: "paramedic",
+          person: { id: `medic:${m.k}:${hash32(a.id, "crew", m.k) % 9973}`, name: m.k ? "Paramedic" : "EMT", role: "paramedic", age: 28 + (hash32(a.id, m.k) % 20), pace: 1.35 } });
+      }
+      return out;
+    },
     //: The response vehicles on the street now, for the page to draw and the traffic to see.
     vehicles() { const out = []; for (const s of scenes) { if (s.cleared) continue; if (s.ambulance && s.ambulance.route && s.ambulance.phase !== "gone") out.push(s.ambulance); for (const t of s.trucks) if (t.phase !== "gone") out.push(t); } return out; },
     //: A wreck's place while a truck has it (drawn up behind the truck, its end lifted), or null.

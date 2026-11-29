@@ -42,7 +42,7 @@ export function createCourtSession(api) {
     if (!r.ok) { notify(r.error); return false; }
     file = r.file; caseId = cid; result = null;
     const here = me();
-    back = { x: here.x, y: here.y - ctx.standY, z: here.z, yaw: ctx.getYaw?.() ?? 0, fp: Boolean(ctx.isFirstPerson?.()) };
+    back = { x: here.x, y: here.y - ctx.standY, z: here.z, yaw: ctx.avatar?.rotation.y ?? 0, fp: Boolean(ctx.isFirstPerson?.()) };
     // Under where you stood, closed in: the page's own world put away while you are here.
     O = { x: here.x - 6, y: (ctx.groundAt?.(here.x, here.z) ?? here.y) - 70, z: here.z - 25 };
     const judgeName = typeof file.judge === "string" ? file.judge.replace(/^(the )?(hon\.?|judge)\s+/i, "") : "";
@@ -60,7 +60,7 @@ export function createCourtSession(api) {
     ctx.firstPerson?.(true);
     ctx.setFloor?.(O.y);
     const st = L(0, 30.5);
-    ctx.placeAvatar(st.x, O.y, st.z, -Math.PI / 2);   // (facing the courtroom's doors)
+    ctx.placeAvatar(st.x, O.y, st.z, Math.PI / 2);   // (facing the courtroom's doors: the body's yaw)
     ctx.setPitch?.(-0.04);
     doc?.addEventListener("keydown", onKey, true);
     const n = cast.filter((c) => c.role === "public").length;
@@ -179,15 +179,20 @@ export function createCourtSession(api) {
   function walkIn(dt, held) {
     if (!S.active) return false;
     if (!held.size) { ctx.animateWalk?.(0); return true; }
-    const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
-    let mx = 0, mz = 0;
-    if (held.has("ArrowUp") || held.has("KeyW")) { mx += fx; mz += fz; }
-    if (held.has("ArrowDown") || held.has("KeyS")) { mx -= fx; mz -= fz; }
-    if (held.has("ArrowRight") || held.has("KeyD")) { mx += rx; mz += rz; }
-    if (held.has("ArrowLeft") || held.has("KeyA")) { mx -= rx; mz -= rz; }
+    const sp0 = 1.5 * (api.walkFactor?.() ?? 1);
+    let mx = 0, mz = 0, pace = 1;
+    // The arrows steer the body as outside (the page's walkSteer), and the view goes with it.
+    if (ctx.steer) { const s = ctx.steer(dt, sp0); if (s) { mx = s.way.x; mz = s.way.z; pace = s.pace; } }
+    else {
+      const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
+      if (held.has("ArrowUp") || held.has("KeyW")) { mx += fx; mz += fz; }
+      if (held.has("ArrowDown") || held.has("KeyS")) { mx -= fx; mz -= fz; }
+      if (held.has("ArrowRight") || held.has("KeyD")) { mx += rx; mz += rz; }
+      if (held.has("ArrowLeft") || held.has("KeyA")) { mx -= rx; mz -= rz; }
+    }
     const len = Math.hypot(mx, mz);
     if (!len) { ctx.animateWalk?.(0); return true; }
-    const p = me(), was = local(p.x, p.z), sp = 1.5 * (api.walkFactor?.() ?? 1);
+    const p = me(), was = local(p.x, p.z), sp = sp0 * pace;
     let x = was.x + (mx / len) * sp * dt, z = was.z + (mz / len) * sp * dt;
     if (atExit(x, z)) { if (performance.now() - exitNoted > 5000) { exitNoted = performance.now(); notify("A deputy at the doors: \"You can't leave while your case is in session. Have a seat.\""); } ctx.animateWalk?.(0); return true; }
     if (!canWalk(x, was.z)) x = was.x;
@@ -195,7 +200,7 @@ export function createCourtSession(api) {
     const w = L(x, z);
     ctx.placeAvatar(w.x, O.y + floorAt(x, z), w.z);
     const stepped = Math.hypot(x - was.x, z - was.z);
-    ctx.animateWalk?.(stepped, (x - was.x) / (stepped || 1), (z - was.z) / (stepped || 1));
+    ctx.animateWalk?.(Math.max(stepped, 2e-4), mx / len, mz / len);   // (facing the way it steers)
     return true;
   }
   //: The chairs to sit in, in the world's frame (for click-to-sit).

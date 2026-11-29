@@ -137,3 +137,47 @@ export function swingPose(t, arm = Math.PI / 2, two = false) {
   return { rUpper: upper, rFore: fore, rSide: side, lUpper: two ? upper * 0.92 : 0.35 + 0.2 * knees,
     lFore: two ? fore + 0.25 : 0.6, lSide: two ? -side * 0.6 : 0, twist, lean, drop: 0.06 * knees, two };
 }
+
+// ---- reaching for things (2026-11-28, docs/82) ------------------------------------------------------
+// Taking a product off a shelf, setting a thing down, taking a little of the ground: one arm out to
+// where the thing is, the body following only as far as it must -- a high shelf on the toes with the
+// arm up, a middle one with the arm out at the shoulder, a low one with the knees bent and the back
+// over, the ground in a squat. The hand closes as it gets there (``grip``, 0 open to 1 closed:
+// fingers round a can, a pinch for a blade of grass) or cups (``cup``: the palm hollowed under a
+// handful of dirt or sand), then the arm comes back with it held.
+
+//: How long a reach takes (s), and when in it the hand closes (the moment the thing is taken).
+export const REACH = { dur_s: 0.9, take: 0.5, ground_s: 1.25 };
+
+//: The reach's shape for a thing ``h`` m over the floor (the walker's own height 1.75 m), at time
+//: ``t`` (0..1): {upper, fore, lean, thigh, shin, drop, rise (heels up, m), grip, cup}, the right
+//: arm's. ``hand``: "grip" | "pinch" | "cup" (how the hand takes it).
+export function reachPose(t, h = 1.0, hand = "grip") {
+  // Out over the first half, back over the second; the hand closing as it arrives.
+  const out = t < REACH.take ? easeOut(t / REACH.take) : 1 - ease((t - REACH.take) / (1 - REACH.take)) * 0.85;
+  const closing = ease((t - REACH.take * 0.7) / (REACH.take * 0.4));
+  // The arm's angle up from hanging: the shoulder at 1.45 m; a high shelf straight up, the floor
+  // straight down past the knees.
+  const shoulder = 1.45, ahead = 0.55;
+  const angle = Math.atan2(h - shoulder, ahead) + Math.PI / 2;   // 0 hanging, pi/2 level, pi up
+  // Low (under knee height): the knees bend and the back goes over so the hand can get there.
+  const low = clamp01((0.75 - h) / 0.7), high = clamp01((h - 1.75) / 0.35);
+  const legs = legsFor(0.3 * low);
+  return {
+    upper: lerp(0.15, Math.max(0.3, angle - 0.6 * low), out),
+    fore: lerp(0.15, 0.25 + 0.3 * low, out),
+    lean: (legs.lean - 0.35 * low) * out,
+    thigh: legs.thigh * out, shin: legs.shin * out, drop: legs.drop * out,
+    rise: 0.06 * high * out,
+    grip: hand === "cup" ? 0.35 * closing : closing * (hand === "pinch" ? 0.6 : 1),
+    cup: hand === "cup" ? closing : 0,
+  };
+}
+//: Down to the ground for a little of it (a blade of grass, a handful of dirt): a squat, the hand to
+//: the ground in front of the feet. ``hand``: "pinch" (grass) or "cup" (dirt, sand, gravel).
+export function gatherPose(t, hand = "cup") { return reachPose(t, 0.05, hand); }
+//: Setting a thing down on something ``h`` m high: the reach, the hand opening at the far end.
+export function setDownPose(t, h = 0.0) {
+  const p = reachPose(t, h, "grip");
+  return { ...p, grip: t < REACH.take ? 1 : 1 - ease((t - REACH.take) / 0.2) };
+}

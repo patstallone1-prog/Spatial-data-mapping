@@ -108,7 +108,8 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
   //: them, past the camera's near plane).
   function mouth() {
     const B = rig();
-    if (firstPerson() && ctx.camera) { const c = ctx.camera(); const p = c.getWorldPosition(V()); return p.addScaledVector(UP, -0.1).addScaledVector(fwd(), 0.1); }
+    // (Past the eyes' near plane while the arms are drawn from them: fp-arms.mjs EYE_NEAR_M.)
+    if (firstPerson() && ctx.camera) { const c = ctx.camera(); const p = c.getWorldPosition(V()); return p.addScaledVector(UP, -0.1).addScaledVector(fwd(), 0.3); }
     if (B.head) { const h = B.head.getWorldPosition(V()); return h.addScaledVector(UP, 0.06).addScaledVector(fwd(), 0.095); }
     return at(0, 1.58, 0.1);
   }

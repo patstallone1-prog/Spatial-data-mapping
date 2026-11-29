@@ -22,7 +22,10 @@ import {
   swimMode, transferTax, walkFactor, waterProperties,
 } from "./core.mjs";
 import { crashScenes } from "./crash-scene.mjs";
-import { CRASH, crumple, scuff, damageKey, damageLevel, damagePace, impactOn, impactZone, personImpact, personPose } from "./crash.mjs";
+import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
+import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
+import { createBodies } from "./bodies.mjs";
+import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
@@ -35,7 +38,7 @@ import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, BUS_SIGN, FLEET_FOR, KENNEY_DEBRIS, KENNEY_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, kenneyGeometry, kenneyMaterial, kenneyVariant, importedKitCar, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -47,7 +50,8 @@ import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
 import { madeFrom } from "./plated.mjs";
-import { JUMP, PUNCH, SWING, jumpAir, jumpCrouch, jumpLand, punchPose, swingPose } from "./body-moves.mjs";
+import { JUMP, PUNCH, REACH, SWING, gatherPose, jumpAir, jumpCrouch, jumpLand, punchPose, reachPose, setDownPose, swingPose } from "./body-moves.mjs";
+import { createLimbIK } from "./climb-pose.mjs";
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
 import { carPoints, entryPose, entrySpot } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
@@ -63,7 +67,7 @@ import { commercePanels } from "./commerce-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
-import { canWalkStore, planStore, storeFixtures } from "./store-room.mjs";
+import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { itemSize, sectionsFor, stockShelves } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
@@ -82,7 +86,16 @@ import { NO_POCKETS, figurePlan, figureReach, npcFigures } from "./npc-figures.m
 import { BOTTOM_CODE, TOP_CODE, dressFor, looksOf } from "./wardrobe.mjs";
 import { strideBodies } from "./stride.mjs";
 import { bindingOf, objectKit, projectedPx, tierFor } from "./objects.mjs";
+import { useImportedWare } from "./tableware.mjs";
+import { choosePick, pickLabel, radiusPx, toScreen } from "./pick.mjs";
+import { createServing, splitOrder } from "./food.mjs";
+import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
+import { createFpArms } from "./fp-arms.mjs";
+import { pocketButton } from "./phone-pocket.mjs";
+//: The phone (docs/79-phone.md) in place of the top bar's buttons and cards: ``?phone=0`` brings
+//: the old bar back (for comparing, and for the checks written against it).
+const PHONE_UI = (() => { try { return new URLSearchParams(globalThis.location?.search || "").get("phone") !== "0"; } catch { return true; } })();
 
 const SAVE_SOLO = "kerbside:city:world";
 const SAVE_ID = "kerbside:city:id";
@@ -259,6 +272,8 @@ export async function startCity(ctx) {
   // model from the user's object lab, fetched the first time it is seen.
   const OBJ = await fetch(ctx.asset("city/objects.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const kit = OBJ && ctx.loadModel ? objectKit(THREE, ctx, OBJ, R) : null;
+  // The imported plate and bowl (tableware.mjs): fetched when the first is laid, not now.
+  if (ctx.loadModel) useImportedWare(THREE, { loadModel: ctx.loadModel, asset: ctx.asset });
   const tolls = await fetch(ctx.asset("highway-tolls.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const gantries = (tolls?.tolls || []).filter((t) => t.kind === "toll_gantry" && Array.isArray(t.p)).map((t) => {
     const [x, z] = ctx.fromLonLat(t.p[0], t.p[1]);
@@ -939,6 +954,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.down || p.fall || p.ride) return null;   // (a crash's fall is the jointed figure's: crash.mjs)
     const g = p.gesture?.kind;
     if (g && CROWD_GESTURE_MOVES[g] && !p.moving) return { name: CROWD_GESTURE_MOVES[g], key: g };
+    // (A move named by whoever placed them: the ambulance crew knelt to a casualty, crash-scene.mjs.)
+    if (p.move && !p.moving) return { name: p.move, key: p.moveKey || p.move };
     if (!p.moving) { const c = clip ?? clipFor(p, hash32(p.id)); if (CROWD_CLIP_MOVES[c]) return { name: CROWD_CLIP_MOVES[c], key: c }; }
     return null;
   }
@@ -953,27 +970,11 @@ diffuseColor.rgb *= kbCloth;`);
   figures.start?.();
   let figuresLast = 0;
   // The traffic: every car an imported body (vehicles.mjs bodyOf: the bought-in cars by how many
-  // of each California buys, the rest the fleet pack's and the Kenney kit's), each body's parts
-  // instanced -- paint, glass and the rest -- so a bus is a bus and a pickup has its bed. The
-  // same body at every tier: its "npc" file near you, its "mid" one further off, a box beyond.
+  // of each California buys, the rest the fleet pack's), each body's parts instanced -- paint,
+  // glass and the rest -- so a bus is a bus and a pickup has its bed. The same body at every
+  // tier: its "npc" file near you, its "mid" one further off. Nothing made here of boxes stands in
+  // for one (2026-11-28: the hand-made and kit cars were deleted).
   const fleet = new Map();
-  // The Kenney Car Kit's bodies (vehicles.mjs), loaded once.
-  const kenney = new Map();   // kit model name -> {geometry, material} | null
-  const kenneyLoads = new Map();
-  let kenneyLoading = false;
-  function loadKenney() {
-    if (kenneyLoading || !ctx.loadModel) return;
-    kenneyLoading = true;
-    const names = [...new Set(Object.values(KENNEY_FOR).flat())];
-    const dimsOf = (name) => VEHICLE_DIMS[Object.keys(KENNEY_FOR).find((k) => KENNEY_FOR[k].includes(name) && VEHICLE_DIMS[k])] || VEHICLE_DIMS.sedan;
-    for (const name of names) {
-      kenneyLoads.set(name, ctx.loadModel(ctx.asset(`city/models/kenney/${name}.glb`)).then((gltf) => {
-        const k = kenneyGeometry(THREE, gltf, dimsOf(name), name);
-        kenney.set(name, { name, geometry: k.geometry, material: kenneyMaterial(THREE, k.map), livery: k.livery });
-      }).catch((error) => { kenney.set(name, null); console.warn("kerbside: a car model did not load", name, error); }));
-    }
-  }
-  loadKenney();
   // The bodies' files (vehicles.mjs bodyFile): the traffic's ("npc" and "mid", a few dozen
   // kilobytes each, asked for when a car first wants them) and the full one -- inside and all --
   // for the one you drive or ride.
@@ -997,7 +998,8 @@ diffuseColor.rgb *= kbCloth;`);
   // The traffic's files are asked for with the page (about a megabyte in all): a car comes into view
   // as itself, not as a box until its file arrives.
   for (const kind of Object.keys(FLEET_FOR)) for (const tier of ["npc", "mid"]) modelAt(fleetFile(kind, tier));
-  for (const id of Object.keys(CAR_MODELS)) for (const tier of ["npc", "mid"]) modelAt(bodyFile({ source: "car", id }, tier));
+  // (The ambulance's are asked for when one is first sent out: it is seldom on the street.)
+  for (const id of Object.keys(CAR_MODELS)) if (CAR_MODELS[id].kind !== "ambulance") for (const tier of ["npc", "mid"]) modelAt(bodyFile({ source: "car", id }, tier));
   //: One instanced mesh of ``geo`` with ``mat``, ``cap`` of them, for the traffic.
   const instanced = (geo, mat, cap, name) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -1007,45 +1009,29 @@ diffuseColor.rgb *= kbCloth;`);
   };
   //: Which levels a body may be drawn at, finest first, for a car that wants ``tier``: a coarser
   //: one stands in while the wanted file loads, never a finer one (the far traffic's cost stays
-  //: the far traffic's); null when none has loaded (the box is drawn).
+  //: the far traffic's); none loaded: not drawn (no box, no kit car stands in).
   const LEVELS = { full: ["full", "npc", "mid"], npc: ["npc", "mid"], mid: ["mid"] };
   //: A car's body for the traffic, as instanced parts ({ parts: [{ mesh, tint }], cap, n }:
   //: ``tint`` takes the car's colour): its body (vehicles.mjs bodyOf, by its number ``shade``)
   //: at the level its ring wants (detail.mjs: FULL the npc file, MODERATE the mid one; ``hero``,
-  //: the bus or the cab you ride in, the full one); the kit's one model at every level.
+  //: the bus or the cab you ride in, the full one). Null until one of its files has loaded.
   const fleetOf = (model, shade = 0, tier = FULL, hero = false) => {
-    const chosen = bodyOf(model, shade);
-    // (A bought-in or fleet body not loaded yet: the kit's model for its kind meanwhile -- never a
-    // box of our own making.)
-    const body = chosen.source !== "kit" && !LEVELS[hero ? "full" : tier === FULL ? "npc" : "mid"].some((level) => modelAt(bodyFile(chosen, level)))
-      ? { source: "kit", id: kenneyVariant(chosen.kind, shade), kind: chosen.kind } : chosen, kind = body.kind;
-    if (body.source === "kit") {
-      const kit = body.id && kenney.get(body.id);
-      if (!kit) return null;
-      const key = `kenney:${kit.name}`;
-      if (!fleet.has(key)) {
-        const cap = kind === "box_truck" ? 40 : MAX_CARS;
-        const m = instanced(kit.geometry, kit.material, cap, `city-traffic-${kit.name}`);
-        m.castShadow = true; m.userData.surface = "car:body";
-        fleet.set(key, { parts: [{ mesh: m, tint: true }], cap, n: 0, livery: kit.livery, dims: bodyDims(body) });
-      }
-      return fleet.get(key);
-    }
+    const body = bodyOf(model, shade), kind = body.kind, livery = liveryOf(kind);
     // (The low ring, the farthest drawn, takes the mid file too: the bought-in model's own coarse
     // cut, not a box.)
     for (const level of LEVELS[hero ? "full" : tier === FULL ? "npc" : "mid"]) {
       const file = bodyFile(body, level), parts = modelAt(file);
       if (!parts) continue;
-      const full = level === "full", key = `body:${file}${kind === "patrol" ? ":patrol" : ""}`;
+      const full = level === "full", key = `body:${file}${livery ? `:${livery.key}` : ""}`;
       if (!fleet.has(key)) {
-        const cap = full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : MAX_CARS;
+        const cap = full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : kind === "ambulance" ? 8 : MAX_CARS;
         const meshes = parts.map((part) => {
-          const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery: kind === "bus" ? BUS_LIVERY : kind === "patrol" ? PATROL_LIVERY : null }), cap, `city-traffic-${body.id}-${level}-${part.name}${kind === "patrol" ? "-patrol" : ""}`);
+          const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery }), cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}`);
           mesh.castShadow = !part.glass; if (part.glass) mesh.renderOrder = 2;
           mesh.userData.surface = carSurface(part.name);
           return { mesh, tint: part.tint };
         });
-        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims: bodyDims(body) });
+        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims: bodyDims(body), livery: Boolean(livery) });
       }
       return fleet.get(key);
     }
@@ -1100,6 +1086,24 @@ diffuseColor.rgb *= kbCloth;`);
   const BLINK_HZ = 1.5;
   const blinkers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false }), MAX_CARS * 2);
   blinkers.name = "city-turn-signals"; blinkers.count = 0; blinkers.frustumCulled = false; blinkers.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(blinkers);
+  // A taxi's roof sign (vehicles.mjs TAXI_SIGN): a box lettered TAXI front and back, lit from
+  // inside (its own light: brighter at night, by a uniform, not a new program).
+  const TAXI_SIGNS = 24;
+  const taxiSign = (() => {
+    const cv = globalThis.document.createElement("canvas"); cv.width = 256; cv.height = 80;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#f4f1e6"; g.fillRect(0, 0, 256, 80);
+    g.fillStyle = "#151515"; g.font = 'bold 60px "Arial Black", Arial, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(TAXI_SIGN.text, 128, 43);
+    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const face = new THREE.MeshLambertMaterial({ map, emissive: 0xfff3c8, emissiveMap: map, emissiveIntensity: 0.15 });
+    const plain = new THREE.MeshLambertMaterial({ color: 0xf2efe4, emissive: 0xfff3c8, emissiveIntensity: 0.15 });
+    // (Box faces: +x, -x, +y, -y, +z, -z: the lettering on the two ends a car's front and back see.)
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(TAXI_SIGN.w, TAXI_SIGN.h, TAXI_SIGN.d), [plain, plain, plain, plain, face, face], TAXI_SIGNS);
+    m.name = "city-taxi-signs"; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.surface = "car:lamp";
+    group.add(m);
+    return { mesh: m, lit: [face, plain] };
+  })();
   const M = new THREE.Matrix4(), B = new THREE.Matrix4(), TM = new THREE.Matrix4(), RM = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
   const groundCache = new Map();
   const groundAt = (x, z) => {
@@ -1161,7 +1165,7 @@ diffuseColor.rgb *= kbCloth;`);
   // with their body, one object a person, not one a frame.
   const lookOf = (p) => {
     const body = bodyFor(p.person, bodies), o = body.outfit;
-    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35 } };
+    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35, duty: o.duty || null } };
   };
   //: Whether someone has a phone on them: twelve or over, in something with a pocket to keep it in
   //: (npc-figures.mjs NO_POCKETS) -- the same people the crowd draws with one. Only they can call
@@ -1250,7 +1254,7 @@ diffuseColor.rgb *= kbCloth;`);
       // its wheels have gone.)
       const bike = p.ride === "bike" ? p.bike : null;
       const mv = crowdMoveFor(p, clip), move = mv && figures.canMove?.(mv.name) ? mv : null;
-      return { id: p.id, move: move?.name || null, moveKey: move?.key ?? null, x: p.x, y: y + (bike ? 0 : (p.lift || 0) + (p.stepLift || 0)), z: p.z, yaw: p.yaw, height: body.height, build: body.build, female: body.female,
+      return { id: p.id, move: move?.name || null, moveKey: move?.key ?? null, moveAt: move?.at ?? null, x: p.x, y: y + (bike ? 0 : (p.lift || 0) + (p.stepLift || 0)), z: p.z, yaw: p.yaw, height: body.height, build: body.build, female: body.female,
         moving: Boolean(p.moving), speed: p.speed ?? (RUNNING.test(p.activity || "") ? 3.6 : p.person.pace), look,
         clip, talking, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
     }), now, dtFig, ready, want);
@@ -1303,7 +1307,9 @@ diffuseColor.rgb *= kbCloth;`);
       if (!p.indoors && !p.ride) shadeAt(peopleShade, SHADE_PEOPLE, p.x, y, p.z, p.yaw, p.down ? 0.9 : 0.8, p.down ? 1.9 : 0.8);
       if (body.build !== 1) b.multiply(TM.makeScale(body.build, 1, 0.92 + body.build * 0.08));
       // Knocked down: falling backward to the ground (and lying there, hurt).
-      if (p.down) b.multiply(RM.makeRotationX(-(p.fall ?? 1) * Math.PI / 2 * 0.96)).multiply(TM.makeTranslation(0, (p.fall ?? 1) * 0.12, 0));
+      // (Struck by a car: turned about the pelvis as the struck clip has the trunk.)
+      if (p.struck) { b.multiply(TM.makeTranslation(0, 0.93, 0)).multiply(RM.makeRotationFromEuler(E.set(p.struck.pitch, p.struck.yaw, -p.struck.roll, "YXZ"))).multiply(TM.makeTranslation(0, -0.93, 0)); E.set(0, 0, 0, "XYZ"); }
+      else if (p.down) b.multiply(RM.makeRotationX(-(p.fall ?? 1) * Math.PI / 2 * 0.96)).multiply(TM.makeTranslation(0, (p.fall ?? 1) * 0.12, 0));
       const swing = p.moving ? Math.sin(phase) * 0.55 : p.down ? 0.35 : 0;
       const set = (mesh, ox, oy, rot) => { M.copy(b).multiply(TM.makeTranslation(ox, oy, 0)).multiply(RM.makeRotationX(rot)); mesh.setMatrixAt(n, M); };
       if (p.ride === "bike" && p.bike && r < MAX_BIKES) {
@@ -1332,6 +1338,13 @@ diffuseColor.rgb *= kbCloth;`);
         set(parts.legL, -0.1, 0.84, -1.1 + Math.sin(crank) * 0.55); set(parts.legR, 0.1, 0.84, -1.1 - Math.sin(crank) * 0.55);
         M.copy(lean).multiply(TM.makeTranslation(-0.24, 1.34, 0)).multiply(RM.makeRotationX(-1.05)); parts.armL.setMatrixAt(n, M);
         M.copy(lean).multiply(TM.makeTranslation(0.24, 1.34, 0)).multiply(RM.makeRotationX(-1.05)); parts.armR.setMatrixAt(n, M);
+      } else if (p.struck) {
+        // The limbs as the struck clip has them: each hung from the trunk, trailing it.
+        const st = p.struck;
+        parts.torso.setMatrixAt(n, b); parts.head.setMatrixAt(n, b); parts.hair.setMatrixAt(n, b);
+        set(parts.legL, -0.1, 0.84, -st.legL_swing); set(parts.legR, 0.1, 0.84, -st.legR_swing);
+        M.copy(b).multiply(TM.makeTranslation(-0.272, 1.34, 0)).multiply(RM.makeRotationX(-st.armL_swing)); M.multiply(TM.makeRotationZ(-st.armL_out)); parts.armL.setMatrixAt(n, M);
+        M.copy(b).multiply(TM.makeTranslation(0.272, 1.34, 0)).multiply(RM.makeRotationX(-st.armR_swing)); M.multiply(TM.makeRotationZ(st.armR_out)); parts.armR.setMatrixAt(n, M);
       } else if (clip) {
         // The trunk leans and turns about the hips; the head on the neck; the arms hang from the
         // shoulders of the trunk as it leans; the legs from the hips, which do not.
@@ -1408,7 +1421,8 @@ diffuseColor.rgb *= kbCloth;`);
       }
       const b = base(p.x, y + (p.lift || 0) + (p.stepLift || 0) + bob, p.z, p.yaw + Math.PI, s);
       if (body.build !== 1) b.multiply(TM.makeScale(body.build, 1, 0.92 + body.build * 0.08));
-      if (p.down) b.multiply(RM.makeRotationX(-(p.fall ?? 1) * Math.PI / 2 * 0.96)).multiply(TM.makeTranslation(0, (p.fall ?? 1) * 0.12, 0));
+      if (p.struck) { b.multiply(TM.makeTranslation(0, 0.93, 0)).multiply(RM.makeRotationFromEuler(E.set(p.struck.pitch, p.struck.yaw, -p.struck.roll, "YXZ"))).multiply(TM.makeTranslation(0, -0.93, 0)); E.set(0, 0, 0, "XYZ"); }
+      else if (p.down) b.multiply(RM.makeRotationX(-(p.fall ?? 1) * Math.PI / 2 * 0.96)).multiply(TM.makeTranslation(0, (p.fall ?? 1) * 0.12, 0));
       // A cyclist leans to the bars.
       else if (p.ride === "bike") b.multiply(TM.makeTranslation(0, 0.8, 0.05)).multiply(RM.makeRotationX(-0.42)).multiply(TM.makeTranslation(0, -0.8, 0));
       return b;
@@ -1596,8 +1610,8 @@ diffuseColor.rgb *= kbCloth;`);
     Q.setFromUnitVectors(DOWN, V);
     mesh.setMatrixAt(i, M.compose(JOINT_A, Q, S3.set(width, len / unit, width)));
   }
-  //: The traffic's tiers (detail.mjs): the kit's body nearest, the code-built one next, and one
-  //: box of the car's size and paint further off; at most so many of each.
+  //: The traffic's tiers (detail.mjs): the npc file nearest, the mid one next, and the mid one
+  //: again furthest off; at most so many of each.
   const CAR_CAPS = [80, 170, MAX_CARS];
   const CAR_FRUSTUM = new THREE.Frustum(), CAR_SPHERE = new THREE.Sphere(new THREE.Vector3(), 3);
   //: Which of ``list`` are drawn, and how finely: in view only (a car behind you, or round the
@@ -1680,7 +1694,7 @@ diffuseColor.rgb *= kbCloth;`);
     after() { for (let i = 0; i < standInShown.length; i += 2) standInShown[i].visible = standInShown[i + 1]; standInShown.length = 0; },
   });
   function drawCars(list, night) {
-    let n = 0, heads = 0, tails = 0, blinks = 0;
+    let n = 0, heads = 0, tails = 0, blinks = 0, taxis = 0;
     const blinkOn = Math.floor(performance.now() / 1000 * BLINK_HZ * 2) % 2 === 0;
     for (const f of fleet.values()) f.n = 0;
     for (const s of signs.values()) s.n = 0;
@@ -1693,8 +1707,8 @@ diffuseColor.rgb *= kbCloth;`);
     for (const { v, detail: tier } of [...full, ...mid, ...low]) {
       if (n >= MAX_CARS) break;
       const [w, hgt, l] = CAR_DIMS[v.model] || CAR_DIMS.sedan;
-      // Every car at every distance is an imported model (its own, or the kit's while its own
-      // loads): one not loaded at all is not drawn rather than drawn as a box.
+      // Every car at every distance is an imported model: one whose files have not loaded is not
+      // drawn rather than drawn as a box.
       const f = fleetOf(v.model, v.shade, tier, v.id === transit.ride?.vehicle || v.mine === true);
       if (!f || f.n >= f.cap) continue;
       const y = tier === FULL ? feetNear.at(v, performance.now(), true) : groundAt(v.x, v.z);
@@ -1725,12 +1739,15 @@ diffuseColor.rgb *= kbCloth;`);
       // The paint: by its kind's shares of the colours new cars are bought in (vehicles.mjs
       // PAINT_MIX), from its own number; a livery's own (a taxi's, a patrol car's, Muni's silver
       // and red on the bus -- painted by the bus's material, BUS_LIVERY) as it is.
-      const paint = f?.livery ? "#ffffff" : v.model === "taxi" ? "#f1c40f" : v.model === "tow_truck" ? "#e8b417" : v.model === "bus" ? BUS_LIVERY.colour : v.model === "patrol" ? (f?.fleet ? PATROL_LIVERY.colour : "#1b2631") : paintOf(v.model, v.shade ?? 0.5);
+      const paint = f?.livery ? (v.model === "bus" ? BUS_LIVERY.colour : v.model === "patrol" ? PATROL_LIVERY.colour : v.model === "taxi" ? TAXI_LIVERY.colour : "#ffffff") : v.model === "tow_truck" ? "#e8b417" : paintOf(v.model, v.shade ?? 0.5);
       C.set(paint);
       // Dented and scraped by its condition: duller, and a wreck scorched.
       if ((v.condition ?? 100) < 85) C.multiplyScalar(0.55 + 0.45 * Math.max(0, v.condition) / 85);
       if (bent) { for (const o of bent.g.children) if (o.userData.tint) { o.setColorAt(0, C); o.instanceColor.needsUpdate = true; } }
       else { for (const part of f.parts) if (part.tint) part.mesh.setColorAt(f.n, C); f.n += 1; }
+      if (v.model === "taxi" && tier !== LOW && taxis < TAXI_SIGNS && !v.wrecked) {
+        taxiSign.mesh.setMatrixAt(taxis++, RM.multiplyMatrices(M, TM.makeTranslation(0, (f.dims || CAR_DIMS.taxi)[1] + TAXI_SIGN.h / 2 - 0.01, TAXI_SIGN.z)));
+      }
       if (v.signal && blinkOn && f && tier !== LOW && blinks < MAX_CARS * 2 - 1) {
         const sx = v.signal * (w / 2 - 0.1), sy = Math.min(1.1, hgt * 0.42);
         blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, -l / 2 + 0.03)));
@@ -1755,6 +1772,8 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of signs.values()) { s.mesh.count = s.n; s.mesh.instanceMatrix.needsUpdate = true; }
     headLights.count = heads; tailLights.count = tails; headLights.instanceMatrix.needsUpdate = tailLights.instanceMatrix.needsUpdate = true;
     blinkers.count = blinks; blinkers.instanceMatrix.needsUpdate = true;
+    taxiSign.mesh.count = taxis; taxiSign.mesh.instanceMatrix.needsUpdate = true;
+    for (const m of taxiSign.lit) m.emissiveIntensity = night ? 0.85 : 0.15;
     for (const mesh of [driverBody, driverHead]) { mesh.count = drivers; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
     drawnTiers.drivers = drivers;
   }
@@ -1777,7 +1796,7 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- your car and your party's ---------------------------------------------------------------
   //: Your car (and your party's, and yours where they are parked): always the finest there is,
   //: whatever the traffic's rings say -- its body's full file (vehicles.mjs bodyOf: a bought-in
-  //: car or the fleet's, inside and all), else the kit's model. Nothing is drawn until it has
+  //: car or the fleet's, inside and all), else its traffic file. Nothing is drawn until it has
   //: loaded (a few hundred kilobytes; the traffic's copy of it is on the street already).
   function makeCar(model, colour, shade = 0) {
     const [w, h, l] = CAR_DIMS[model] || CAR_DIMS.sedan;
@@ -1785,22 +1804,11 @@ diffuseColor.rgb *= kbCloth;`);
     const g = new THREE.Group();
     g.userData = { model, dims: [w, h, l], body: `${body.source}:${body.id}` };
     g.name = "city-car";
-    const fitKit = async () => {
-      const variant = body.source === "kit" ? body.id : kenneyVariant(model, shade);
-      await kenneyLoads.get(variant);
-      const kit = kenney.get(variant);
-      if (!kit || g.userData.bayDisposed) return;
-      clearCarBody(g);
-      const mesh = importedKitCar(THREE, kit, colour);
-      mesh.userData.surface = "car:body";
-      g.add(mesh);
-      g.userData.variant = variant;
-    };
-    if (body.source === "car" || body.source === "fleet") modelReady(bodyFile(body, "full")).then((parts) => {
-      if (g.userData.bayDisposed) return;
-      if (parts) dressFull(g, model, parts, colour); else fitKit();
+    // (The full file failed: the traffic's own, so the car is still itself.)
+    modelReady(bodyFile(body, "full")).then((parts) => parts || modelReady(bodyFile(body, "npc"))).then((parts) => {
+      if (g.userData.bayDisposed || !parts) return;
+      dressFull(g, model, parts, colour);
     });
-    else fitKit();
     return g;
   }
   //: ``g``'s body taken off (its materials are its own; the geometry is the shared model's).
@@ -1810,7 +1818,7 @@ diffuseColor.rgb *= kbCloth;`);
   function dressFull(g, model, parts, colour) {
     clearCarBody(g);
     for (const part of parts) {
-      const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: true, livery: model === "bus" ? BUS_LIVERY : model === "patrol" ? PATROL_LIVERY : null }), 1);
+      const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: true, livery: liveryOf(model) }), 1);
       mesh.setMatrixAt(0, M.identity());
       if (part.tint) mesh.setColorAt(0, C.set(colour));
       mesh.castShadow = !part.glass; mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -1843,7 +1851,13 @@ diffuseColor.rgb *= kbCloth;`);
         geo.computeVertexNormals(); geo.computeBoundingSphere();
       }
       let marks = null;
-      const rgba = mark ? scuff(flat, dims, damage) : null;
+      // The glass (crash.mjs glassOf): tempered panes that went are out of it; a cracked windscreen is crazed.
+      const gl = !mark && glassBroken(damage) && geometry.groups.length <= 1 ? glassOf(flat, geometry.index ? geometry.index.array : null, dims, damage) : null;
+      if (gl?.index) {
+        if (geo === geometry) { geo = new THREE.BufferGeometry(); for (const [name, at] of Object.entries(geometry.attributes)) geo.setAttribute(name, at); geo.boundingSphere = geometry.boundingSphere; }
+        geo.setIndex(new THREE.BufferAttribute(gl.index, 1));
+      }
+      const rgba = mark ? scuff(flat, dims, damage) : gl?.crazed || null;
       if (rgba) {
         marks = new THREE.BufferGeometry();
         marks.setAttribute("position", geo.attributes.position);
@@ -1961,7 +1975,9 @@ diffuseColor.rgb *= kbCloth;`);
   //: The messages strip at the side of the screen (messages-panel.mjs): players, NPCs, the city.
   const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talk: (body) => talk(body), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })),
-    courtPlace: () => enterprise().courtPlace?.() }));
+    courtPlace: () => enterprise().courtPlace?.(),
+    // In the phone (docs/79-phone.md): a thread asked for anywhere comes up on the phone's screen.
+    openPhone: (o) => phoneOpen("messages", o), onPhoneClose: () => phoneUI?.home() }));
   const commerce = () => (commerceUI ||= commercePanels({ R, h, notify, send, self, me, getView: () => view, placeArg, nearestPlace, openSide, drawSide, getSide: () => side,
     people: () => visible.people, peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId),
     openMessages: () => messages().open?.("npc"), syncSlots }));
@@ -2004,8 +2020,22 @@ diffuseColor.rgb *= kbCloth;`);
     if (!place) return { ok: false, error: "walk up to the counter first" };
     const r = await send("checkout", { place, cart: lines });
     if (!r.ok) return r;
-    notify(`${meal ? "Ordered" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}.${meal ? " It's brought to you; it's in your inventory (I)." : " In your inventory (I)."}`);
+    // Where each thing goes (food.mjs): a meal to the table nearest you, on its plate or in its
+    // bowl; what is handed over (a cone, a coffee to go) into your hand; the rest in your bag.
+    const split = splitOrder(R, r.lines), list = (ls) => ls.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ");
+    const atTable = split.table.length ? served.serve(split.table, me(), place) : 0;
+    const where = [];
+    if (split.table.length) where.push(atTable ? `${list(split.table)}: brought to your table (click it to sit and eat)` : `${list(split.table)}: no table here, so it's handed to you`);
+    if (split.hand.length) where.push(`${list(split.hand)}: handed to you`);
+    if (split.pack.length) where.push(`${list(split.pack)}: in your bag (I)`);
+    notify(`${meal ? "Ordered" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}. ${where.join("; ")}.`);
     syncSlots(true);
+    // Handed over: in the hand at once (a meal with no table to go to as well).
+    const toHand = split.hand[0]?.item || (split.table.length && !atTable ? split.table[0].item : null);
+    if (toHand) holdItem(toHand);
+    // What is handed over the counter (a bag, a cone, a coffee): the hand out for it at the
+    // counter's height, closing on it (body-moves.mjs reachPose).
+    if ((split.hand.length || split.pack.length) && !pose.kind && !seated.on) { const c = clerk.at || counterPoint(); if (c) ctx.faceTo?.(c.x, c.z); reachFor("reach", 1.05, "grip", () => {}); }
     return r;
   }
   // Shopping in person (shop-floor.mjs, shopping.mjs): the shelves' products taken into a basket and
@@ -2155,13 +2185,20 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- a chair: click it to sit down; walk to get up -------------------------------------------------
   const seated = { on: false, x: 0, z: 0, floor: null };
+  //: Sat in a room and seen from outside (third person): the camera this close, inside the walls.
+  const SEATED_CAMERA_M = 1.7;
   const SEAT_DROP_M = 0.45;
   //: The seat nearest the click's ray (within a hand's width of it, not across the room): the
   //: restaurant's chairs and booths (restaurant-scene.mjs ``seats``), or a fitted interior's
   //: chairs, stools, sofas, booths and banquettes (inferred-interiors/renderer.mjs ``furnishing:``).
   const SEAT_ROLES = /^(dining_chair|office_chair|bar_stool|stool|chair|armchair|sofa|booth|banquette|bench|seat)$/;
   const seatPt = new THREE.Vector3();
-  function seatClicked(ray) {
+  //: The seats round you now (a shop room's gathered at most once a second, a fitted interior's every few:
+  //: its scene is walked through only then).
+  const seatsKept = { at: 0, key: null, list: [] };
+  function seatsHere() {
+    const key = shop.room ? shop.room.uuid : ctx.insideFitted?.() || null, now = performance.now();
+    if (key === seatsKept.key && now - seatsKept.at < (key && !shop.room ? 4000 : 1000)) return seatsKept.list;
     const cands = [];
     const room = shop.room;
     for (const st of court.seats()) cands.push(st);   // (the courthouse's chairs and pews)
@@ -2180,6 +2217,11 @@ diffuseColor.rgb *= kbCloth;`);
         cands.push({ x: seatPt.x, y: seatPt.y + h0, z: seatPt.z, yaw: Math.atan2(-(q.x - seatPt.x), -(q.z - seatPt.z)), floor: seatPt.y });
       });
     }
+    Object.assign(seatsKept, { at: now, key, list: cands });
+    return cands;
+  }
+  function seatClicked(ray) {
+    const cands = seatsHere();
     let best = null, bd = Infinity;
     for (const c of cands) {
       seatPt.set(c.x, c.y, c.z);
@@ -2188,6 +2230,54 @@ diffuseColor.rgb *= kbCloth;`);
       if (along < bd) { bd = along; best = c; }
     }
     return best;
+  }
+  //: The tables round you: a shop room's (its plan's tables, booths and banquettes), or a fitted
+  //: interior's (its furnishings): [{key, x, z, y (the top), w, d, yaw}]. Kept a few seconds.
+  const TABLE_ROLES = /^(table|dining_table|cafe_table|bistro_table|booth|banquette|bar_table|high_table|picnic_table)$/;
+  const tablesKept = { at: 0, key: null, list: [] }, tableBox = new THREE.Box3();
+  function tablesHere() {
+    const key = shop.room ? shop.room.uuid : ctx.insideFitted?.() || null, now = performance.now();
+    if (key === tablesKept.key && now - tablesKept.at < 4000) return tablesKept.list;
+    const out = [], F = shop.frame, plan = F && (F.restaurant || F.store);
+    if (plan) for (const f of plan.fixtures || []) {
+      if (!TABLE_ROLES.test(f.role || "")) continue;
+      const c = F.at(f.z, f.x), yaw = Math.atan2(F.I.nx, F.I.nz);
+      out.push({ key: `room:${f.x.toFixed(2)},${f.z.toFixed(2)}`, x: c.x, z: c.z, y: F.y + (f.h || 0.75), w: f.w || 0.8, d: f.d || 0.8, yaw });
+    } else if (key) {
+      const here = me();
+      ctx.root?.traverse?.((o) => {
+        const sf = o.userData?.surface;
+        if (typeof sf !== "string" || !sf.startsWith("furnishing:") || !TABLE_ROLES.test(sf.slice(11))) return;
+        o.getWorldPosition(seatPt);
+        if (Math.hypot(seatPt.x - here.x, seatPt.z - here.z) > 16) return;
+        tableBox.setFromObject(o);
+        const size = tableBox.getSize(new THREE.Vector3());
+        out.push({ key: o.uuid, x: (tableBox.min.x + tableBox.max.x) / 2, z: (tableBox.min.z + tableBox.max.z) / 2, y: tableBox.max.y, w: size.x, d: size.z, yaw: 0 });
+      });
+    }
+    Object.assign(tablesKept, { at: now, key, list: out });
+    return out;
+  }
+  //: The meals waiting on their tables (food.mjs).
+  const served = createServing({ THREE, R, add: (g) => group.add(g), makeDish: (item) => makeDish(THREE, R, item), tables: () => tablesHere(), seats: () => seatsHere(), inventory: () => self()?.inventory || {}, notify: (t) => notify(t) });
+  //: A click on your meal: sat down at its place (the seat nearest its plate) with it in front of
+  //: you, and eating begins with a right click (or a click on it). No seat: the plate taken up in the
+  //: hand, eaten standing.
+  function sitToMeal(m) {
+    const seat = served.seatOf(m);
+    // The one being eaten once you are at it (marked on the way, the walk from across the room
+    // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
+    if (seat) {
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+  }
+  //: ``item`` into your hand now (the city told; the bar follows).
+  function holdItem(item, tries = 0) {
+    // On the bar: chosen there (the hand follows the bar). A meal from its table: held as it is.
+    const i = slots.indexOf(item);
+    if (i >= 0 && i < BAR) { if (chosen !== i) selectSlot(i); return; }
+    if (served.eating()?.item === item) { send("hold", { item }).then((r) => { if (r?.ok === false) notify(r.error); syncSlots(true); }); return; }
+    if (tries < 15) setTimeout(() => holdItem(item, tries + 1), 100);
   }
   // (Up again where you stood to sit: a seat is inside its table's bounds, which the walk keeps out of.)
   const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
@@ -2198,7 +2288,8 @@ diffuseColor.rgb *= kbCloth;`);
     seated.on = true; seated.x = c.x; seated.z = c.z; seated.floor = floor; seated.wasFloor = shop.frame ? shop.frame.y : null;
     doc.addEventListener("keydown", onSeatKey, true);
     ctx.firstPerson?.(true);
-    ctx.placeAvatar(c.x, floor, c.z, c.yaw);
+    // (A seat's yaw is a sitter's, as people's are: forward along -(sin, cos); the body's is half a turn on.)
+    ctx.placeAvatar(c.x, floor, c.z, c.yaw + Math.PI);
     // The eyes at a sitter's height: the floor the eye is set from, lowered by the seat's drop.
     ctx.setFloor?.(floor - SEAT_DROP_M);
     ctx.setPitch?.(-0.12);
@@ -2228,7 +2319,7 @@ diffuseColor.rgb *= kbCloth;`);
     const r = await send("ask_favour", { npc: { id: who.id, name: who.name, age: person?.age, role: person?.role || person?.base?.role, wage: person?.wage }, kind, on, offer });
     if (r.ok && r.verdict === "help" && r.favour) {
       talking.until = 0;
-      favours.start(r.favour, e ? { x: e.x, z: e.z, yaw: e.yaw } : me(), { ...me(), yaw: ctx.getYaw() });
+      favours.start(r.favour, e ? { x: e.x, z: e.z, yaw: e.yaw } : me(), { ...me(), yaw: faceYaw() });
       refresh();
     }
     return r;
@@ -2442,7 +2533,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!ownsBicycle()) { notify("You have no bicycle: a bike shop sells them."); return; }
     if (car.active || car.riding || transit.ride || shop.place || ctx.insideFitted?.()) { notify("Get on your bicycle out of doors, on foot."); return; }
     const at = me(), p = self();
-    cycle.entry = { id: `bike:mine:${myId}`, x: at.x, z: at.z, yaw: ctx.getYaw(), v: 0, odo: 0, shade: 0.35, mine: true, resident: true,
+    cycle.entry = { id: `bike:mine:${myId}`, x: at.x, z: at.z, yaw: faceYaw(), v: 0, odo: 0, shade: 0.35, mine: true, resident: true,
       person: { id: `you:${myId}`, age: p?.age ?? 30, pace: 1.35, height: 1.75 } };
     cycle.active = true;
     ctx.avatarVisible(false);
@@ -2508,7 +2599,7 @@ diffuseColor.rgb *= kbCloth;`);
     const r = await send("drive", { vehicle: vehicleId });
     if (!r.ok) { notify(r.error); return; }
     const spec = R.vehicles.models[a.attrs.model];
-    const at = { x: a.attrs.x ?? me().x, z: a.attrs.z ?? me().z, yaw: a.attrs.yaw ?? ctx.getYaw() };
+    const at = { x: a.attrs.x ?? me().x, z: a.attrs.z ?? me().z, yaw: a.attrs.yaw ?? faceYaw() };
     const dims = VEHICLE_DIMS[a.attrs.model] || VEHICLE_DIMS.sedan;
     const points = carPoints(at, dims, 1);
     // Round the car to the driver's door, not through it: from the other side, by its nearer end.
@@ -2615,6 +2706,307 @@ diffuseColor.rgb *= kbCloth;`);
     }
     return false;
   }
+  //: What the car's leading end is against: a building's wall, a tree out in the landscape, or the
+  //: nearest solid thing of the street across its width. { ref, opt, bias, t | wall | nature, x, z }.
+  function crashTarget(lead) {
+    const [w, , l] = CAR_DIMS[car.model] || CAR_DIMS.sedan;
+    const fx = -Math.sin(car.yaw) * lead, fz = -Math.cos(car.yaw) * lead, rx = -fz, rz = fx;
+    const nx = car.x + fx * (l / 2 + 0.35), nz = car.z + fz * (l / 2 + 0.35);
+    const prox = ctx.objects?.();
+    let best = null;
+    // (Only what is solid to a car: leaf litter, paint and the like are driven over.)
+    for (const t of prox?.instancesNear?.(nx, nz, w / 2 + 1.2, (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle"), 12) || []) {
+      const dx = t.x - nx, dz = t.z - nz, ahead = dx * fx + dz * fz, side = dx * rx + dz * rz;
+      if (ahead < -0.9 || ahead > 1.3 || Math.abs(side) > w / 2 + 0.45) continue;
+      const id = archetypeId(t.archetype), key = damageKey(id, t.x, t.z);
+      if (laid.has(key) || hidden.has(key)) continue;
+      if (!best || Math.abs(ahead) + Math.abs(side) * 0.5 < best.score) best = { score: Math.abs(ahead) + Math.abs(side) * 0.5, ref: id, opt: null, bias: side / (w / 2), t, key, x: t.x, z: t.z };
+    }
+    if (best) return best;
+    const tree = ctx.natureTrees?.(nx, nz, w / 2 + 0.8)?.[0];
+    if (tree) return { ref: "vegetation.tree", opt: tree.d ? { d_m: tree.d } : null, bias: ((tree.x - nx) * rx + (tree.z - nz) * rz) / (w / 2), nature: tree.id, key: `nature:${tree.id}`, x: tree.x, z: tree.z };
+    // Anything else solid there that is drawn as itself, not as one of many (a street tree drawn
+    // whole, a piece of furniture, a merged run of fence): what the page's own colliders say.
+    for (const b of [0, -0.7, 0.7]) {
+      const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, k = prox?.blocked?.(px, pz, 0.35);
+      if (!k || k.i >= 0) continue;
+      const key = `solid:${k.c.o.uuid}`;
+      if (laid.has(key)) continue;
+      let cx = 0, cz = 0; for (let i = 0; i < k.pts.length; i += 2) { cx += k.pts[i]; cz += k.pts[i + 1]; } cx /= k.pts.length / 2; cz /= k.pts.length / 2;
+      const size = k.c.holder ? [k.c.holder[3] - k.c.holder[0], k.c.holder[4] - k.c.holder[1], k.c.holder[5] - k.c.holder[2]] : null;
+      const trunk = k.c.trunk ? Math.max(0.12, Math.min(1.2, Math.hypot(k.pts[0] - k.pts[2], k.pts[1] - k.pts[3]))) : null;
+      return { ref: k.c.holder ? k.c.surface : k.c.a.id, opt: size ? { size_m: size } : trunk ? { d_m: trunk } : null, bias: b, whole: k.c.trunk || k.c.holder ? k.c.o : null, merged: k.c.trunk || k.c.holder ? null : k.c.o, key: k.c.trunk || k.c.holder ? key : `${key}:${Math.round(px)},${Math.round(pz)}`, x: k.c.trunk || k.c.holder ? cx : px, z: k.c.trunk || k.c.holder ? cz : pz };
+    }
+    for (const b of [0, -0.7, 0.7]) {
+      const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, f = district.city?.footprintAt?.(px, pz);
+      const face = f ? wallFace(f.ring, px, pz) : null;
+      if (face) return { ref: `wall:${f.pl?.cladding || DEFAULT_CLADDING}`, opt: null, bias: b, wall: { wall: true, key: `wall:${f.pl.id}`, pl: f.pl, ...face }, x: face.px, z: face.pz };
+    }
+    return null;
+  }
+  //: The driven car meets what is in its way at ``impact`` m/s (carMeets): the thing is left as
+  //: the meeting says (laid over, leaning, broken, cracked or holed), what really comes off flies
+  //: (glass, chips, splinters -- never parts), the books hear of what was broken.
+  function crashInto(impact, lead) {
+    const P = physics(), tgt = P ? crashTarget(lead) : null;
+    if (!tgt) return null;
+    const dims = CAR_DIMS[car.model] || CAR_DIMS.sedan, fx = -Math.sin(car.yaw) * lead, fz = -Math.cos(car.yaw) * lead;
+    let out;
+    try { out = carMeets(P, { model: car.model, dims, kind: car.spec?.kind, speed: impact, zone: lead > 0 ? "front" : "rear", bias: tgt.bias, target: tgt.ref, opt: tgt.opt }); } catch (error) { console.warn("kerbside: crash", error); return null; }
+    const y = groundAt(tgt.x, tgt.z);
+    if (tgt.t?.o?.isInstancedMesh) {
+      if (out.fate === "leans" || out.fate === "down" || out.fate === "moved") layThing(tgt, out, fx, fz, dims);
+      else if (out.fate === "gone") hideBroken(tgt.key, tgt.t.o, tgt.t.i);
+    }
+    if (tgt.whole && (out.fate === "leans" || out.fate === "down")) layObject(tgt, out, fx, fz);
+    if (tgt.merged && (out.fate === "down" || out.fate === "gone")) holeIn(tgt.merged, tgt.x, tgt.z, dims[0] / 2 + 0.35);
+    if (tgt.nature && out.fate === "down") ctx.fellTree?.(tgt.nature);
+    if (tgt.wall && (out.fate === "cracked" || out.fate === "breached")) wallBreak(tgt.wall, out, y + 0.55);
+    else if (tgt.wall && out.r.contact) { const Q = obstacleStats(tgt.wall); if (Q) drawMarks(tgt.wall, out.r.contact.struck, Q, y + 0.5, null); }
+    for (const b of out.bits) {
+      const off = b.from === "car" ? -0.4 * dims[2] : 0.2;
+      shards.burst(b.kind, b.from === "car" ? car.x + fx * off : tgt.x, y + (b.from === "car" ? 1.0 : 0.6), b.from === "car" ? car.z + fz * off : tgt.z, fx, fz, Math.min(9, impact), b.n);
+    }
+    // Broken for good: the city's books hear (its repair, and a fine if it was seen).
+    const spec = R.objects?.[tgt.ref];
+    if (spec && (out.fate === "down" || out.fate === "gone")) {
+      send("strike", { target: { key: tgt.key, archetype: tgt.ref, x: tgt.x, z: tgt.z, own: false, spec }, energy: Math.max(1, (spec.break_energy_j || 1000) * 1.05), witnesses: witnessesNear(tgt.x, tgt.z) }).catch(() => {});
+      physicsSay("broke", { key: tgt.key, archetype: tgt.ref, x: tgt.x, z: tgt.z, how: out.struck });
+    }
+    physicsSay("crash", { x: tgt.x, z: tgt.z, speed: impact, fate: out.fate, struck: out.struck, lead: out.lead, target: tgt.ref });
+    if (impact > 3) noteIncident("crash", tgt.x, tgt.z, false);
+    return out;
+  }
+  //: In one of the city's own shop rooms the plan holds you off its fixtures (store-room.mjs
+  //: canWalkStore); walking into one is still a bump: it says what the thing did, and a loaded
+  //: shelf sheds something onto the floor.
+  let shopBumpAt = 0;
+  function shopBump(F, plan, v, u) {
+    const now = performance.now(), P = physics();
+    if (!P || now - shopBumpAt < 1500) return;
+    const f = plan.fixtures.find((q) => q.role !== "partition" && Math.abs(v - q.x) < q.w / 2 + 0.22 && Math.abs(u - q.z) < q.d / 2 + 0.22);
+    if (!f) return;
+    shopBumpAt = now;
+    let r;
+    try { r = P.walkInto(`furnishing:${f.role === "stocked" ? "shelf" : f.role}`, { speed_mps: body.sprinting ? 3.4 : 1.5, strength: self()?.vitals?.strength ?? 50, ground: "douglas_fir_dry" }); } catch { return; }
+    if (r.struck?.sheds_kg > 0) {
+      const at = F.at(u, v);
+      shards.burst("goods", at.x, F.y + 1.1, at.z, me().x - at.x, me().z - at.z, 1, Math.max(1, Math.min(6, Math.round(r.struck.sheds_kg / 2))));
+      physicsSay("shed", { x: at.x, z: at.z, y: F.y + 1.1, kg: r.struck.sheds_kg, surface: `furnishing:${f.role}`, fixture: f });
+    }
+    if (r.text) notify(r.text);
+    physicsSay("bump", { text: r.text, pass: r.pass, role: f.role, sheds_kg: r.struck?.sheds_kg || 0 });
+  }
+  // ---- on foot into a thing (bodies.mjs walkInto) ------------------------------------------------
+  //: The walker has met ``k`` (one of the page's colliders: object-catalogue.mjs) stepping from
+  //: (x0, z0) to (x1, z1). What the two do is the bodies' own: a light loose thing is knocked along
+  //: or over and the step goes on ("through"); a heavier one shifts a little at each push; a
+  //: shelf rocks and may shed something; a wall, a pole or a counter stops them (null).
+  const bumps = new Map(), movers = [];
+  const BUMP = { V: new THREE.Vector3(), W: new THREE.Vector3(), Q: new THREE.Quaternion(), A: new THREE.Vector3(), M: new THREE.Matrix4(), T: new THREE.Matrix4(), R: new THREE.Matrix4() };
+  function walkerMeets(k, x0, z0, x1, z1) {
+    const P = physics();
+    if (!P || car.active || !k?.c) return null;
+    const o = k.c.o, key = k.i >= 0 ? `${o.uuid}:${k.i}` : o.uuid, now = performance.now(), last = bumps.get(key);
+    if (last && now - last.t < 350) return last.gave;   // (one bump at a time)
+    const step = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / step, uz = (z1 - z0) / step;
+    let body = null;
+    try {
+      const b = k.c.holder;
+      body = b ? P.body(k.c.surface, { size_m: [b[3] - b[0], b[4] - b[1], b[5] - b[2]], ...(o.userData?.body || {}) }) : P.body(k.c.a.id);
+    } catch { body = null; }
+    if (!body || body.wall || body.ground || body.hold?.kind === "built_in") { bumps.set(key, { t: now, gave: null, said: last?.said || 0 }); return null; }
+    const pl = self(), speed = (body_sprinting() ? 3.4 : 1.5) * Math.min(1.2, walkFactorNow());
+    let r;
+    try { r = P.walkInto(body, { speed_mps: speed, strength: pl?.vitals?.strength ?? 50, pushing: Boolean(last && now - last.t < 900), ground: ctx.insideFitted?.() ? "douglas_fir_dry" : "concrete" }); } catch (error) { console.warn("kerbside: bump", error); return null; }
+    let gave = null;
+    const st = r.struck || {};
+    if (st.whole === "tipped") { if (tipThing(k, ux, uz)) gave = "through"; }
+    else if ((r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005) { if (shiftThing(k, ux, uz, Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m)), r.pass === "shoved") && r.pass === "shoved") gave = "through"; }
+    else if (r.pass === "pushed") shiftThing(k, ux, uz, 0.04, false);
+    if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
+    if (st.sheds_kg > 0) {
+      // Something falls off it: small things from its upper shelves, onto the floor on your side.
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements, top = (k.c.holder ? k.c.holder[4] : body.size.h) * 0.8;
+      shards.burst("goods", (x0 + e[12]) / 2, e[13] + top, (z0 + e[14]) / 2, -ux, -uz, 1.2, Math.max(1, Math.min(8, Math.round(st.sheds_kg / 1.5))));
+      physicsSay("shed", { x: e[12], z: e[14], y: e[13] + top, kg: st.sheds_kg, surface: k.c.surface, object: o });
+    }
+    const said = r.text && now - (last?.said || 0) > 2500 ? now : last?.said || 0;
+    if (said === now) notify(r.text);
+    physicsSay("bump", { text: r.text, pass: r.pass, surface: k.c.surface, whole: st.whole, moved_m: st.moved_m || 0, sheds_kg: st.sheds_kg || 0 });
+    bumps.set(key, { t: now, gave, said });
+    if (bumps.size > 200) bumps.delete(bumps.keys().next().value);
+    return gave;
+  }
+  const body_sprinting = () => Boolean(body.sprinting);
+  //: Where ``k``'s thing may be put: not into a wall, nor into another thing.
+  function thingMayGo(k, fromX, fromZ, toX, toZ, half) {
+    if (ctx.wallsStop?.(fromX, fromZ, toX, toZ)) return false;
+    const prox = ctx.objects?.();
+    return !(prox?.blocked?.(toX, toZ, half, k.c.o));
+  }
+  //: ``k``'s thing moved ``d`` metres the way (ux, uz): a holder over a quarter of a second (so it
+  //: is seen to go), an instance at once. False where a wall or another thing is in its way.
+  function shiftThing(k, ux, uz, d, slide) {
+    const o = k.c.o, prox = ctx.objects?.();
+    if (k.i >= 0 && o.isInstancedMesh) {
+      o.getMatrixAt(k.i, BUMP.M); BUMP.V.setFromMatrixPosition(BUMP.M).applyMatrix4(o.matrixWorld);
+      if (!thingMayGo(k, BUMP.V.x, BUMP.V.z, BUMP.V.x + ux * d, BUMP.V.z + uz * d, 0.2)) return false;
+      // (In the mesh's own frame: the push's way turned into it.)
+      BUMP.W.set(ux * d, 0, uz * d).transformDirection(BUMP.R.copy(o.matrixWorld).invert()).multiplyScalar(d);
+      BUMP.T.makeTranslation(BUMP.W.x, BUMP.W.y, BUMP.W.z); BUMP.M.premultiply(BUMP.T);
+      o.setMatrixAt(k.i, BUMP.M); o.instanceMatrix.needsUpdate = true; prox?.invalidate?.(o);
+      physicsSay("moved", { object: o, i: k.i, d });
+      return true;
+    }
+    if (!k.c.holder || !o.parent) return false;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, b = k.c.holder, half = Math.max(0.15, Math.min(b[3] - b[0], b[5] - b[2]) * 0.45);
+    if (!thingMayGo(k, e[12], e[14], e[12] + ux * d, e[14] + uz * d, half)) return false;
+    BUMP.V.set(e[12] + ux * d, e[13], e[14] + uz * d); o.parent.worldToLocal(BUMP.V);
+    movers.push({ o, kind: "shift", t0: performance.now(), dur: slide ? 260 : 160, x0: o.position.x, z0: o.position.z, x1: BUMP.V.x, z1: BUMP.V.z });
+    physicsSay("moved", { object: o, d });
+    return true;
+  }
+  //: Knocked over: turned a quarter turn about its foot away from the push, and lying there.
+  function tipThing(k, ux, uz) {
+    const o = k.c.o;
+    if (!k.c.holder || !o.parent || o.userData.tipped) return false;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, h = k.c.holder[4] - k.c.holder[1];
+    if (!thingMayGo(k, e[12], e[14], e[12] + ux * h * 0.6, e[14] + uz * h * 0.6, 0.25)) return false;
+    // (The axis level and square to the push, in the parent's frame.)
+    BUMP.A.set(uz, 0, -ux).transformDirection(BUMP.R.copy(o.parent.matrixWorld).invert());
+    o.userData.tipped = true;
+    movers.push({ o, kind: "tip", t0: performance.now(), dur: 520, q0: o.quaternion.clone(), ax: BUMP.A.x, ay: BUMP.A.y, az: BUMP.A.z, angle: Math.PI / 2 * 0.97 });
+    physicsSay("moved", { object: o, tipped: true });
+    return true;
+  }
+  //: Rocked on its foot and back: a few degrees away from the push, twice, dying away.
+  function rockThing(k, ux, uz, deg) {
+    const o = k.c.o;
+    if (!k.c.holder || !o.parent || o.userData.tipped || movers.some((m) => m.o === o && m.kind !== "shift")) return;
+    BUMP.A.set(uz, 0, -ux).transformDirection(BUMP.R.copy(o.parent.matrixWorld).invert());
+    movers.push({ o, kind: "rock", t0: performance.now(), dur: 900, q0: o.quaternion.clone(), ax: BUMP.A.x, ay: BUMP.A.y, az: BUMP.A.z, angle: (deg * Math.PI) / 180 });
+  }
+  //: The things in motion, a frame on (nothing to do when nothing moves).
+  function stepMovers() {
+    if (!movers.length) return;
+    const now = performance.now();
+    for (let i = movers.length - 1; i >= 0; i -= 1) {
+      const m = movers[i], t = Math.min(1, (now - m.t0) / m.dur), o = m.o;
+      if (!o.parent) { movers.splice(i, 1); continue; }
+      if (m.kind === "shift") { const e = 1 - (1 - t) * (1 - t); o.position.x = m.x0 + (m.x1 - m.x0) * e; o.position.z = m.z0 + (m.z1 - m.z0) * e; }
+      else {
+        const a = m.kind === "tip" ? m.angle * t * t : m.angle * Math.sin(t * Math.PI * 3) * (1 - t);
+        o.quaternion.copy(m.q0).premultiply(BUMP.Q.setFromAxisAngle(BUMP.A.set(m.ax, m.ay, m.az), a));
+      }
+      if (t >= 1) { movers.splice(i, 1); if (m.kind !== "rock") ctx.objects?.()?.refresh?.(); }
+    }
+  }
+  //: A street thing a crash left leaning or laid down: its instance turned about its foot away
+  //: from the blow -- and, down, put beside the car's way (it was knocked from in front of it).
+  //: Kept so the city's mending puts it back (syncDamage: ``hidden``).
+  const laid = new Map(), LAY = { M: new THREE.Matrix4(), R: new THREE.Matrix4(), T: new THREE.Matrix4(), A: new THREE.Vector3(), P: new THREE.Vector3() };
+  function layThing(tgt, out, fx, fz, dims) {
+    const L = LAY, prox = ctx.objects?.();
+    // A thing may be drawn as several parts, each one of many (a meter's post and its head, a
+    // light's pole, arm and lamp): every part standing at the same place goes with it.
+    const parts = [tgt.t];
+    for (const q of prox?.instancesNear?.(tgt.x, tgt.z, 0.9, (a) => archetypeId(a) === tgt.ref || a.collision?.source === "mesh", 12) || []) if (!(q.o === tgt.t.o && q.i === tgt.t.i) && archetypeId(q.archetype).split(".")[0] === String(tgt.ref).split(".")[0]) parts.push(q);
+    if (!laid.has(tgt.key)) laid.set(tgt.key, { parts: parts.map(({ o, i }) => { const m = new THREE.Matrix4(); o.getMatrixAt(i, m); return { o, i, matrix: m }; }), t: performance.now() });
+    const side = tgt.bias >= 0 ? 1 : -1, rx = -fz, rz = fx;
+    const along = out.fate === "down" ? 1.2 : out.fate === "moved" ? Math.min(6, out.moved_m) : 0, across = out.fate === "down" ? side * Math.max(0, dims[0] / 2 + 0.7 - Math.abs(tgt.bias) * dims[0] / 2) : 0;
+    const foot = groundAt(tgt.x, tgt.z);
+    for (const { o, i } of parts) {
+      o.getMatrixAt(i, L.M);
+      // In the world: turned about a level axis through its foot, square to the blow; then (down)
+      // put beside the car's way. Then back into the mesh's own frame.
+      o.updateWorldMatrix(true, false);
+      L.M.premultiply(o.matrixWorld);
+      L.T.makeTranslation(-tgt.x, -foot, -tgt.z); L.M.premultiply(L.T);
+      L.R.makeRotationAxis(L.A.set(fz, 0, -fx).normalize(), (out.tilt_deg * Math.PI) / 180); L.M.premultiply(L.R);
+      L.T.makeTranslation(tgt.x + fx * along + rx * across, foot + (out.fate === "down" ? 0.06 : 0), tgt.z + fz * along + rz * across); L.M.premultiply(L.T);
+      L.M.premultiply(L.R.copy(o.matrixWorld).invert());
+      o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
+      prox?.invalidate?.(o);
+    }
+    if (laid.size > 400) laid.delete(laid.keys().next().value);
+  }
+  //: The same for a thing drawn as itself (a street tree drawn whole, a piece of furniture):
+  //: the object turned about its foot, in its parent's frame.
+  function layObject(tgt, out, fx, fz) {
+    const o = tgt.whole, L = LAY;
+    if (!o?.parent || laid.has(tgt.key)) return;
+    laid.set(tgt.key, { object: o, position: o.position.clone(), quaternion: o.quaternion.clone(), t: performance.now() });
+    o.parent.updateWorldMatrix(true, false);
+    L.M.copy(o.parent.matrixWorld).invert();
+    L.P.set(tgt.x, groundAt(tgt.x, tgt.z), tgt.z).applyMatrix4(L.M);            // the foot, in the parent's frame
+    L.A.set(fz, 0, -fx).transformDirection(L.M);
+    const q = new THREE.Quaternion().setFromAxisAngle(L.A, (out.tilt_deg * Math.PI) / 180);
+    o.position.sub(L.P).applyQuaternion(q).add(L.P); o.quaternion.premultiply(q);
+    o.updateMatrixWorld(true);
+    ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.();
+  }
+  //: A run of fence or rail drawn as one mesh, broken through where the car went: the part of it
+  //: within ``half`` metres of (x, z) is taken out of the mesh (a gap the car's width), and the
+  //: page's colliders with it.
+  function holeIn(o, x, z, half) {
+    const geo = o.geometry, pos = geo?.attributes?.position, index = geo?.index;
+    if (!pos?.array?.length || pos.isInterleavedBufferAttribute) return 0;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, P = pos.array, n = index ? index.count : pos.count, I = index?.array, h2 = half * half;
+    let cut = 0;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+      if (a === b && b === c) continue;
+      const lx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, ly = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, lz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
+      const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      if ((wx - x) * (wx - x) + (wz - z) * (wz - z) > h2) continue;
+      // (A triangle with all three corners the same is drawn as nothing.)
+      if (I) { I[t + 1] = a; I[t + 2] = a; } else { for (let k = 0; k < 3; k += 1) { P[3 * b + k] = P[3 * a + k]; P[3 * c + k] = P[3 * a + k]; } }
+      cut += 1;
+    }
+    if (cut) { if (I) index.needsUpdate = true; else pos.needsUpdate = true; ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.(); }
+    return cut;
+  }
+  //: A wall a car has cracked or broken through: the crack, or the hole with what is behind the
+  //: face showing, drawn on it where it was struck. Two pictures, made once, shared by every one.
+  let wallBreakMats = null;
+  function wallBreak(hit, out, y) {
+    if (!wallBreakMats) {
+      const draw = (hole) => {
+        const c = doc.createElement("canvas"); c.width = c.height = 128;
+        const g = c.getContext("2d");
+        let n = hole ? 91 : 37; const r = () => { n = (n * 1103515245 + 12345) >>> 0; return (n >>> 8) / 16777216; };
+        if (hole) {
+          g.fillStyle = "rgba(24,20,17,0.96)"; g.beginPath();
+          for (let k = 0; k <= 22; k += 1) { const a = (k / 22) * Math.PI * 2, rad = 40 + r() * 16; g[k ? "lineTo" : "moveTo"](64 + Math.cos(a) * rad, 64 + Math.sin(a) * rad * 0.8); }
+          g.closePath(); g.fill();
+          g.strokeStyle = "rgba(196,176,150,0.9)"; g.lineWidth = 3; g.stroke();
+        }
+        g.strokeStyle = "rgba(30,26,22,0.85)"; g.lineCap = "round";
+        for (let k = 0; k < (hole ? 9 : 7); k += 1) {
+          let a = r() * Math.PI * 2, x = 64 + Math.cos(a) * (hole ? 44 : 3), yy = 64 + Math.sin(a) * (hole ? 36 : 3);
+          g.lineWidth = 1 + r() * 1.6; g.beginPath(); g.moveTo(x, yy);
+          for (let j = 0; j < 6; j += 1) { a += (r() - 0.5) * 0.9; const d = 5 + r() * 9; x += Math.cos(a) * d; yy += Math.sin(a) * d; g.lineTo(x, yy); }
+          g.stroke();
+        }
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace || t.colorSpace;
+        return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+      };
+      wallBreakMats = { crack: draw(false), hole: draw(true), geo: new THREE.PlaneGeometry(1, 1) };
+    }
+    if (!marks.group) { marks.group = new THREE.Group(); marks.group.name = "collision-marks"; group.add(marks.group); }
+    const hole = out.fate === "breached", size = hole ? Math.max(1.4, Math.sqrt(out.hole_m2 || 2) * 1.25) : 0.7 + Math.min(1.6, (out.r.force_n || 0) / 2.5e5);
+    const m = new THREE.Mesh(wallBreakMats.geo, hole ? wallBreakMats.hole : wallBreakMats.crack);
+    m.userData.shared = true; m.scale.set(size, hole ? Math.min(size, 1.7) : size, 1);
+    m.position.set(hit.px + hit.nx * 0.03, y + (hole ? 0.25 : 0.1), hit.pz + hit.nz * 0.03);
+    m.lookAt(m.position.x + hit.nx, m.position.y, m.position.z + hit.nz);
+    marks.group.add(m); marks.list.push(m);
+    while (marks.list.length > marks.MAX) { const old = marks.list.shift(); marks.group.remove(old); if (!old.userData.shared) { old.geometry.dispose(); old.material.dispose(); } }
+  }
   function drive(dt, held) {
     if (cycle.active) return pedal(dt, held);
     if (!car.active) return false;
@@ -2622,7 +3014,10 @@ diffuseColor.rgb *= kbCloth;`);
     ctl.x = car.x; ctl.z = car.z;
     const onRoad = ctx.onRoad(car.x, car.z);
     const input = { up: held.has("ArrowUp"), down: held.has("ArrowDown"), left: held.has("ArrowLeft"), right: held.has("ArrowRight") };
-    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : 4 });
+    // (Off the road it can make no more than a crawl by its own power -- but a car that leaves the
+    // road at speed keeps it, less what rough ground takes: about a quarter of a g. It used to be
+    // cut to the crawl at once, so nothing off the road was ever hit hard.)
+    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) });
     car.yaw = ctl.yaw; car.speed = ctl.v;
     let dx = step.dx, dz = step.dz;
     if (step.event === "parked") notify("Parked. Enter to get out.");
@@ -2636,25 +3031,31 @@ diffuseColor.rgb *= kbCloth;`);
     // through any gap a person fits -- a walk gate, the space between a fence's posts, a fence
     // itself nose first. Its leading corners and its sides are asked for (carBodyBlocked): it
     // goes only where the whole of its width does, so a gate must be wide enough for it.
+    // (Stopped by its body -- a corner on a pole, a wing on a meter -- is as much a hit as its middle on a wall.)
+    const want = Math.hypot(dx, dz);
     if ((dx || dz) && carBodyBlocked(car.x, car.z, dx, dz)) { dx = 0; dz = 0; }
     const before = { x: car.x, z: car.z };
     const moved = ctx.moveWalker(dx, dz);
     const p = me();
     car.x = p.x; car.z = p.z;
-    const want = Math.hypot(dx, dz);
     if (want > 0.05 && moved < want * 0.3) {
-      // Hit something: hurt by how fast.
-      const H = R.vitals.health, impact = Math.abs(car.speed);
-      if (impact > H.crash_over_ms && performance.now() - (car.lastCrash || 0) > 1500) {
+      // Hit something. What each does is the two bodies' own meeting (bodies.mjs, crashInto): the
+      // car's end crushed by what it struck, that thing left standing, leaning, down or broken
+      // through; those in the car hurt by the change of speed they went through.
+      const H = R.vitals.health, impact = Math.abs(car.speed), lead = car.speed >= 0 ? 1 : -1;
+      let after = ctl.v * 0.2;
+      if (impact > 0.6 && performance.now() - (car.lastCrash || 0) > 900) {
         car.lastCrash = performance.now();
-        const amount = Math.round((impact - H.crash_over_ms) * H.crash_per_ms);
-        send("collision", { kind: "hit_object", speed: impact, where: { mine: { zone: car.speed >= 0 ? "front" : "rear", bias: 0, at: 0 } } }).then((r) => { if (r.ok) carMarks(); });
-        // What the car hit: the energy of the impact on it (a bench, a light, a bin).
-        const kg = { car: 1500, truck: 2600, van: 2500, bus: 13000 }[car.spec.kind] || 1500;
-        strikeKey(0.5 * kg * impact * impact);
-        send("hurt", { amount, cause: "crash" }).then((r) => r.ok && notify(r.fainted && gameNow() - r.fainted.at < 5000 * CLOCK.rate(clockTime()) ? "" : `Crashed at ${Math.round(impact * MPH)} mph: -${amount} health.`));
+        const out = crashInto(impact, lead);
+        const where = out?.where || { zone: lead > 0 ? "front" : "rear", bias: 0, at: 0 };
+        const dv = out ? out.dv_mps : impact;
+        if (out) after = lead * Math.max(-0.4, out.after_mps);
+        if (!out || out.lead !== "holds" || where.glass?.length) send("collision", { kind: "hit_object", speed: dv, where: { mine: where } }).then((r) => { if (r.ok) carMarks(); });
+        const amount = crashHarm(dv, H.crash_over_ms, H.crash_per_ms);
+        if (out?.text && impact > 1.5) notify(`${out.text}${amount ? ` -${amount} health.` : ""}`);
+        if (amount) send("hurt", { amount, cause: "crash" }).then((r) => r.ok && !out?.text && notify(r.fainted && gameNow() - r.fainted.at < 5000 * CLOCK.rate(clockTime()) ? "" : `Crashed at ${Math.round(impact * MPH)} mph: -${amount} health.`));
       }
-      ctl.v *= 0.2; ctl.throttle *= 0.3; car.speed = ctl.v;
+      ctl.v = after; ctl.throttle *= 0.3; car.speed = ctl.v;
       if (ctl.park || ctl.lane) { ctl.park = null; ctl.lane = null; notify("Something is in the way: the wheel is yours."); }
     }
     watchLights();
@@ -2848,12 +3249,13 @@ diffuseColor.rgb *= kbCloth;`);
         lastTrafficHit = now;
         if (speed < 0.6) { ctx.moveAvatarTo(before.x, before.z, true); car.x = before.x; car.z = before.z; car.speed = 0; return; }
         const hitAt = { ...q };
-        struck(q, "me", fx * Math.sign(car.speed || 1), fz * Math.sign(car.speed || 1), speed, car.model);
+        const plan = struck(q, "me", fx * Math.sign(car.speed || 1), fz * Math.sign(car.speed || 1), speed, car.model, null, car);
         jolts.set("me", { t0: now, speed });
-        debrisAt(car.x + fx * l / 2, car.z + fz * l / 2, car.yaw, speed * 0.6);
+        if (plan.cracks_windscreen) debrisAt(car.x + fx * l * 0.2, car.z + fz * l * 0.2, car.yaw, 2, false);
         noteIncident("crash", car.x + fx * l / 2, car.z + fz * l / 2, true);
-        car.speed *= 0.55;
-        send("collision", { kind: "hit_person", speed, where: { mine: zoneOn(car, q.x, q.z) }, npc: { id: hitAt.id, name: hitAt.person?.name, x: hitAt.x + fx * Math.min(9, 1 + speed * 0.5), z: hitAt.z + fz * Math.min(9, 1 + speed * 0.5), yaw: car.yaw } })
+        // (The car loses what the body takes from it: little, by their masses.)
+        car.speed *= plan.kind === "wrap" ? 0.9 : 0.95;
+        send("collision", { kind: "hit_person", speed, where: { mine: flings.get(q.id)?.where || { ...zoneOn(car, q.x, q.z), level: 0, scratched: speed > 2 } }, npc: { id: hitAt.id, name: hitAt.person?.name, x: hitAt.x + fx * Math.min(9, 1 + speed * 0.5), z: hitAt.z + fz * Math.min(9, 1 + speed * 0.5), yaw: car.yaw } })
           .then((r) => { district.city?.forget(hitAt.id); if (r.ok) carMarks(); if (r.ok && r.offence) police.crime(r.offence, hitAt, { victim: { id: hitAt.id, name: hitAt.person?.name }, plate: car.plate }); notify(r.ok ? `You hit ${hitAt.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.${r.bill ? ` Their care is billed to you: ${R.fmt(r.bill)}.` : ""}` : r.error); });
         return;
       }
@@ -2869,11 +3271,20 @@ diffuseColor.rgb *= kbCloth;`);
       car.speed = -Math.sign(car.speed) * Math.min(1.5, speed * 0.15);
       if (rel < 0.8) return;
       jolts.set(v.id, { t0: now, speed: rel }); district.drivers?.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
-      debrisAt((car.x + v.x) / 2, (car.z + v.z) / 2, car.yaw, rel);
+      if (rel >= 5) debrisAt((car.x + v.x) / 2, (car.z + v.z) / 2, car.yaw, rel);
       noteIncident("crash", (car.x + v.x) / 2, (car.z + v.z) / 2, true);
       const owner = v.vehicle?.owner;
       // Where each was struck: about the middle of where the two bodies meet.
       const mx = (car.x * vl + v.x * l) / (l + vl), mz = (car.z * vl + v.z * l) / (l + vl), where = { mine: zoneOn(car, mx, mz), other: zoneOn(v, mx, mz) };
+      // Each crushed by its own stiffness where it was struck, and their glass (bodies.mjs meet).
+      try {
+        const P = physics(), m = P && carMeets(P, { model: car.model, dims: VEHICLE_DIMS[car.model], kind: car.spec?.kind, speed: rel, zone: where.mine.zone, bias: where.mine.bias, target: P.body(`vehicle:${v.model}`, { dims: VEHICLE_DIMS[v.model], braked: Boolean(v.parked) }), struck_zone: where.other.zone });
+        if (m) {
+          Object.assign(where.mine, { level: m.where.level, glass: m.where.glass, wide: m.where.wide, scratched: true });
+          Object.assign(where.other, { level: +(m.r.struck.level || 0).toFixed(3), glass: (m.r.struck.glass || []).map((g) => g.pane), scratched: true });
+          if (where.mine.glass.length || where.other.glass.length) debrisAt(mx, mz, car.yaw, rel, true);
+        }
+      } catch (error) { console.warn("kerbside: car on car", error); }
       dentCar(v.id, where.other, rel);
       send("collision", { kind: "hit_vehicle", speed: rel, other, where, vehicle: { id: v.id, plate: v.plate, x: v.x, z: v.z, yaw: v.yaw, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: district.roster?.people.get(owner)?.name } })
         .then((r) => {
@@ -3002,7 +3413,33 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The walk as the page made it: counted at a walker's pace however far the zoomed-out view
   //: carries the walker, and reported to the books every few seconds.
+  //: Things lying where you walk (what someone put down): a light one is kicked on, a heavier
+  //: one shifted, by what the foot and the thing are (bodies.mjs walkInto). Looked at a few times
+  //: a second, and only while there are such things.
+  const kick = { at: 0, last: new Map(), px: 0, pz: 0 };
+  function kickThings() {
+    const now = performance.now();
+    if (now - kick.at < 150) return;
+    const at = me(), dx = at.x - kick.px, dz = at.z - kick.pz, d = Math.hypot(dx, dz);
+    kick.at = now; kick.px = at.x; kick.pz = at.z;
+    const items = view?.items;
+    if (!(d > 0.02) || d > 3 || car.active || !items?.size) return;
+    const P = physics();
+    if (!P) return;
+    for (const t of items.values()) {
+      if (Math.abs(t.x - at.x) > 0.45 || Math.abs(t.z - at.z) > 0.45 || (t.x - at.x) * dx + (t.z - at.z) * dz < 0 || now - (kick.last.get(t.id) || 0) < 900) continue;
+      let r;
+      try { r = P.walkInto(`item:${t.item}`, { speed_mps: body.sprinting ? 3.4 : 1.5, strength: self()?.vitals?.strength ?? 50 }); } catch { continue; }
+      if (!["kicked", "shoved", "pushed"].includes(r.pass) || !(r.struck?.moved_m > 0.03)) continue;
+      kick.last.set(t.id, now);
+      const m = Math.min(1.5, r.struck.moved_m);
+      send("move_item", { id: t.id, to: { x: t.x + (dx / d) * m, z: t.z + (dz / d) * m } });
+      if (r.text) notify(r.text);
+      if (kick.last.size > 100) kick.last.clear();
+    }
+  }
   function walked(metres, dt) {
+    kickThings();
     climbPlay.noteSpeed(metres, dt);   // a jump carries on at the pace you were going
     if (!self() || !(metres > 0) || inWater()) return;   // (a swim is counted by swim)
     body.walked += Math.min(metres, dt * 2.6 * (body.sprinting ? R.vitals.stamina.sprint_factor : 1));
@@ -3158,8 +3595,8 @@ diffuseColor.rgb *= kbCloth;`);
   async function pickUp() {
     const at = me(), pl = self();
     if (!pl || pose.kind || reach.t || car.active || transit.ride) return;
-    const shelf = floor.near(at, ctx.getYaw());
-    if (shelf) { await floor.take(shelf.item); refresh(); return; }
+    const shelf = floor.near(at, faceYaw());
+    if (shelf) { takeProduct(shelf.item); return; }
     const lift = liftKg(R, pl.vitals.strength), near = thingsNear(at.x, at.z, PICK_REACH_M);
     const t = near.find((x) => physOf(R, x.item).kg <= lift) || near[0];
     if (!t) { notify("Nothing within reach to pick up. Things on the ground have a yellow ring."); return; }
@@ -3173,14 +3610,14 @@ diffuseColor.rgb *= kbCloth;`);
   const reach = { t: null, since: 0 };
   //: One frame of it, run by the page's walker step (module 26) so the legs walk it: true while
   //: walking over (the page then leaves the walker's pose to this), false once there or given up.
-  function stepReach(dt) {
+  function stepReach(dt, mover = null) {
     const t = reach.t;
     if (!t) return false;
     const at = me(), dx = t.x - at.x, dz = t.z - at.z, d = Math.hypot(dx, dz), near = t.at ?? PICK_AT_M;
     if (d <= near) { reach.t = null; ctx.faceTo?.(t.x, t.z); ctx.animateWalk?.(0); if (t.then) t.then(); else reachDown(t); return false; }
     if (car.active || transit.ride || performance.now() - reach.since > (t.ms ?? 4000)) { reach.t = null; ctx.animateWalk?.(0); notify("Could not get to it: something is in the way."); return false; }
     const step = Math.min(1.3 * dt, d - near + 0.05);
-    const moved = ctx.moveWalker?.((dx / d) * step, (dz / d) * step) ?? step;
+    const moved = mover ? mover((dx / d) * step, (dz / d) * step) ?? 0 : ctx.moveWalker?.((dx / d) * step, (dz / d) * step) ?? step;
     ctx.faceTo?.(t.x, t.z);
     ctx.animateWalk?.(moved, dx / d, dz / d);
     return true;
@@ -3366,7 +3803,9 @@ diffuseColor.rgb *= kbCloth;`);
     const mins = Math.max(1, Math.round(route.length / TL.taxi_speed_ms / 60));
     taxi.warned = false;
     notify(`A yellow taxi is on its way, about ${mins} min. Wait at the kerb; Enter to get in when it pulls up (it waits ${TL.taxi_max_wait_s} s).`);
-    send("ride_note", { note: "coming", minutes: mins });   // the driver writes (messages.mjs)
+    // The call on the world's record (phone-world.mjs call_taxi), and the driver writes (messages.mjs).
+    send("call_taxi", { dest: { name: dest.name || "there", x: dest.x, z: dest.z }, minutes: mins, km: Number.isFinite(dest.km) ? dest.km : null })
+      .then((r) => { if (!r.ok) send("ride_note", { note: "coming", minutes: mins }); });
   }
   //: The point on a street beside (x, z) that a car pulls up at for you: the nearest drivable
   //: way with you on its right (the kerb side), clear of the corners at its ends.
@@ -3487,7 +3926,15 @@ diffuseColor.rgb *= kbCloth;`);
   function drawStops() {
     stopGroup.clear();
     const up = ctx.stopFlags?.() || [];
-    const list = (district.stops || []).filter((st) => !up.some((f) => Math.hypot(f.x - st.x, f.z - st.z) < 14));
+    // Each pole at the pavement's edge by its stop (the page's stopFlagSpot), never at the stop's
+    // own point, which is a schedule's point and lies in the roadway as often as beside it. A
+    // stop with no pavement within reach has no pole.
+    const list = [];
+    for (const st of district.stops || []) {
+      if (up.some((f) => Math.hypot(f.x - st.x, f.z - st.z) < 14)) continue;
+      const spot = ctx.stopFlagSpot ? ctx.stopFlagSpot(st.x, st.z) : { x: st.x, z: st.z };
+      if (spot) list.push(spot);
+    }
     if (!list.length) return;
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.05, 2.9, 6).translate(0, 1.45, 0), lambert({ color: 0x9aa1a6 }), list.length);
     const flag = new THREE.InstancedMesh(box(0.05, 0.42, 0.62, 2.55), lambert({ color: 0xc8102e }), list.length);
@@ -3578,13 +4025,20 @@ diffuseColor.rgb *= kbCloth;`);
       const front = frontOf(place.ring,place.x,place.z,place.door);
       if (front) I=front;
     }
-    const L = counterLine(I);
     // As deep as the building runs (to 20 m) and, a shop on its own in its building, as wide.
     let D = Math.min(I.depth, 20), W = Math.max(3, Math.min(12, I.half * 2));
     if (place.ring && place.shops?.length <= 1) {
       const across=place.ring.map(([x,z])=>(x-I.x)*I.nz-(z-I.z)*I.nx);
       W=Math.max(W,Math.min(22,2*Math.max(...across.map(Math.abs))));
     }
+    // A shop's box room inside its building, wherever the front's middle is (fitRoomRect: it stood
+    // out over the pavement of a narrow or corner building); the frame moves to the room's middle.
+    if (!kind && place.ring) {
+      const v0=(x,z)=>(x-I.x)*I.nz-(z-I.z)*I.nx, u0=(x,z)=>(x-I.x)*I.nx+(z-I.z)*I.nz;
+      const fit=fitRoomRect(place.ring.map(([x,z])=>[v0(x,z),u0(x,z)]),{width:W,depth:D,doorX:place.door?v0(place.door.x,place.door.z):0});
+      if (fit) { I={...I,x:I.x+I.nz*fit.centre,z:I.z-I.nx*fit.centre,half:fit.width/2,depth:fit.depth}; W=fit.width; D=fit.depth; }
+    }
+    const L = counterLine(I);
     // Local frame: u inward from the front, v along it (to the right seen from the street).
     const lx = I.nz, lz = -I.nx;
     const y = groundAt(I.x - I.nx * 0.8, I.z - I.nz * 0.8);
@@ -3660,7 +4114,8 @@ diffuseColor.rgb *= kbCloth;`);
     // Unlit colours, shaded by hand: a light added to the scene would recompile every material in it.
     const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
     const lambert = (o) => flat(o.color, o.side ? { side: o.side } : {});
-    const wall = flat(0xe4ddd1, { side: THREE.BackSide }), sideWall = flat(0xd3cbbd, { side: THREE.BackSide });
+    // (Both faces: a wall seen from either side is there -- docs/84-buildings.md.)
+    const wall = flat(0xe4ddd1, { side: THREE.DoubleSide }), sideWall = flat(0xd3cbbd, { side: THREE.DoubleSide });
     const floor = flat(0x8a6f55, { side: THREE.BackSide });
     const ceiling = flat(0xf4f2ee, { side: THREE.BackSide });
     // The shop window as the houses' are (module 25, WINDOW_GLASS): grey, a little worn, and
@@ -3751,6 +4206,20 @@ diffuseColor.rgb *= kbCloth;`);
   //: -- a player's business only what it has in stock. The models are the kit's, shared: they
   //: are marked so leaving the shop does not dispose them.
   let aisles = null;
+  //: The hooks pegged goods hang from (shelf-stock.mjs ``hook``): one shared rod and material, an
+  //: instanced mesh per stretch, its own buffers only disposed with the room.
+  const HOOK_GEO = new THREE.CylinderGeometry(0.0025, 0.0025, 1, 6).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const HOOK_MAT = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.8, roughness: 0.35 });
+  function drawHooks(parent, list) {
+    const hooks = list.filter((q) => q.hook);
+    if (!hooks.length) return;
+    const mesh = new THREE.InstancedMesh(HOOK_GEO, HOOK_MAT, hooks.length);
+    hooks.forEach((q, k) => { E.set(0, q.hook.yaw ?? 0, 0); Q.setFromEuler(E); M.compose(V.set(q.hook.x, q.hook.y, q.hook.z), Q, S3.set(1, 1, q.hook.len)); mesh.setMatrixAt(k, M); });
+    // (The rod and its material are kept for every shop: neither a room's disposal nor a fitted
+    // interior's -- sharedInteriorAsset, page module 26 -- may dispose them.)
+    mesh.name = "shelf-hooks"; mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
+    parent.add(mesh);
+  }
   function stockRoom(g, place, plan) {
     if (!kit) return;
     aisles ||= aisleMap(R);
@@ -3761,6 +4230,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const [id, list] of placed) {
       const have = biz ? Math.min(list.length, biz.stock?.[id] || 0) : list.length;
       if (have <= 0) continue;
+      drawHooks(g, list);
       kit.instanced(id, have, "low").then((stock) => {
         if (!stock || !g.parent) return;
         for (let k = 0; k < have; k += 1) {
@@ -3792,10 +4262,13 @@ diffuseColor.rgb *= kbCloth;`);
     const turn = hash32(String(id), "stock") % ids.length;
     ids = [...ids.slice(turn), ...ids.slice(0, turn)];
     const placed = stockShelves({ shelves }, { [section]: ids }, sizeOf, (x) => aisles.displayOf[x], { cap: 360 });
+    for (const [, list] of placed) drawHooks(parent, list);
     for (const [sku, list] of placed) kit.instanced(sku, list.length, "low").then((stock) => {
       if (!stock || !parent.parent) return;
       list.forEach((q, k) => { E.set(0, q.yaw, 0); Q.setFromEuler(E); M.compose(V.set(q.x, q.y, q.z), Q, S3.set(1, 1, 1)); stock.set(k, M); });
       stock.count(list.length); stock.group.userData.shared = true; parent.add(stock.group);
+      // (The kit's geometry is every shop's: a fitted interior let go must not dispose it.)
+      stock.group.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       fittedDrawn.push({ sku, stock, list, have: list.length, obj: parent });
       if (fittedDrawn.length > 4000) fittedDrawn.splice(0, fittedDrawn.length - 4000);
       if (floor.active() && !shop.place) floor.stocked(sku, stock, list, list.length, parent);
@@ -3833,7 +4306,7 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.firstPerson?.(true);
     // A couple of steps in: turned round, the checkout panel by the door is in plain view.
     const start = F.restaurant || F.store ? F.at(.6,(F.restaurant || F.store).doorX) : F.at(Math.max(0.9, Math.min(1.9, F.L.counter - 0.7)), 0);
-    ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(-F.I.nx, -F.I.nz));
+    ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(F.I.nx, F.I.nz));   // (facing in)
     ctx.setPitch?.(-0.06);
     if(F.restaurant) notify(shop.staff ? "Your shift: V for your task. Walk back through the entrance to leave." : "Walk up to the counter and you'll be asked what you'd like; click a chair to sit. Walk back through the entrance to leave.");
     else notify(`In ${storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop"}. ${shop.staff ? "V for your task." : "Walk up to the till and you'll be asked what you're after."} Enter at the door, or walking out, leaves.`);
@@ -3886,6 +4359,9 @@ diffuseColor.rgb *= kbCloth;`);
     shopPreviewAt = now;
     const you = me(), away = car.active || transit.ride;
     for (const [id, pv] of shopPreviews) if (away || String(shop.place?.id) === id || Math.hypot(pv.x - you.x, pv.z - you.z) > SHOP_PREVIEW.keep_m) dropShopPreview(id);
+    // A room drawn before the store's fitted interior arrived gives way to it: two rooms stood in
+    // one shop, the drawn one over the other (docs/84-buildings.md).
+    for (const [id, pv] of shopPreviews) if (pv.room && ctx.showFittedShop?.(id)) { disposeRoom(pv.room); pv.room = null; pv.F = null; }
     if (away) return;
     let built = 0;
     for (const pv of shopPreviews.values()) if (Math.hypot(pv.x - you.x, pv.z - you.z) <= SHOP_PREVIEW.near_m) built += 1;
@@ -3938,12 +4414,11 @@ diffuseColor.rgb *= kbCloth;`);
   function isMyWorkplace(place) { const j = self()?.job; return Boolean(j && place && j.place.id === place.id); }
   //: Walking inside: the arrows as outside, kept to the room (and in front of the counter, unless
   //: you work here); walking back out through the front leaves.
-  function walkInside(dt, held) {
-    const F = shop.frame;
-    if (!F) return false;
-    // On the shop's floor, whatever the ground under the building is.
-    if (!air.up && Math.abs(me().y - ctx.standY - F.y) > 0.05) ctx.placeAvatar(me().x, F.y, me().z);
-    if (!held.size) { ctx.animateWalk?.(0); return true; }
+  //: One frame of the arrows indoors: {x, z, pace} the unit way to go and the share of the pace,
+  //: or null standing. The page's steering where it has it (ctx.steer: the body turns), else the
+  //: arrows relative to the view.
+  function walkWay(dt, held, speed) {
+    if (ctx.steer) { const s = ctx.steer(dt, speed); return s ? { x: s.way.x, z: s.way.z, pace: s.pace } : null; }
     const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
     let mx = 0, mz = 0;
     if (held.has("ArrowUp")) { mx += fx; mz += fz; }
@@ -3951,12 +4426,42 @@ diffuseColor.rgb *= kbCloth;`);
     if (held.has("ArrowRight")) { mx += rx; mz += rz; }
     if (held.has("ArrowLeft")) { mx -= rx; mz -= rz; }
     const len = Math.hypot(mx, mz);
-    if (!len) { ctx.animateWalk?.(0); return true; }
+    return len ? { x: mx / len, z: mz / len, pace: 1 } : null;
+  }
+  function walkInside(dt, held) {
+    const F = shop.frame;
+    if (!F) return false;
+    // On the shop's floor, whatever the ground under the building is.
+    if (!air.up && Math.abs(me().y - ctx.standY - F.y) > 0.05) ctx.placeAvatar(me().x, F.y, me().z);
+    // A click's errand (over to a product on a shelf, a seat, a spot to set down): walked on the
+    // room's own floor plan; an arrow pressed takes the legs back.
+    if (reach.t && !held.size) { if (stepReach(dt, inRoom)) return true; }
+    else if (reach.t) reach.t = null;
+    if (!held.size) { ctx.animateWalk?.(0); return true; }
+    // The arrows steer as they do outside (Up the way you face, Left and Right turn you, Down turns
+    // you round): the body turns and walks, and the view goes with it -- not a slide sideways or
+    // backwards under a view that stays put (2026-11-28: walking backwards toward the camera).
     const speed = 1.5 * walkFactorNow();
+    const way = walkWay(dt, held, speed);
+    if (!way) { ctx.animateWalk?.(0); return true; }
+    const d = speed * way.pace * dt;
+    const stepped = inRoom(way.x * d, way.z * d);
+    if (stepped === null) return true;   // (out of the door)
+    // Legs that walk it, facing the way it steers (a fixture slid along does not turn the body).
+    ctx.animateWalk?.(Math.max(stepped, 2e-4), way.x, way.z);
+    walked(stepped, dt);
+    return true;
+  }
+  //: A step (dx, dz) on the shop room's floor: kept to its plan (round its fixtures, this side of
+  //: its counter unless you work there); out of the door it leaves the shop (null). The metres
+  //: gone.
+  function inRoom(dx, dz) {
+    const F = shop.frame;
+    if (!F) return 0;
     const p = me();
-    const want = F.local(p.x + mx / len * speed * dt, p.z + mz / len * speed * dt);
+    const want = F.local(p.x + dx, p.z + dz);
     const plan0 = F.restaurant || F.store;
-    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) { leaveShop(); return true; }
+    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) { leaveShop(); return null; }
     const behind = shop.staff || isMyWorkplace(shop.place);
     const was = F.local(p.x, p.z);
     // The counter is in the way, but for its gap at the right-hand end where staff go through.
@@ -3973,14 +4478,13 @@ diffuseColor.rgb *= kbCloth;`);
       let x=was.v, z=was.u;
       if(ok(plan,want.v,z,behind)) x=want.v;
       if(ok(plan,x,want.u,behind)) z=want.u;
+      // (Stopped by a fixture: what the bump does to it is the two bodies' own -- bodies.mjs.)
+      if (F.store && (x !== want.v || z !== want.u)) shopBump(F, plan, want.v, want.u);
       at=F.at(z,x);
     }else at=F.at(u,v);
+    // (Placed without turning: the steering or the errand has the body's facing.)
     ctx.placeAvatar(at.x, F.y, at.z);
-    const stepped = Math.hypot(at.x - p.x, at.z - p.z);
-    // Legs that walk it, facing the way (a shop's floor glided like the walk over to a thing did).
-    ctx.animateWalk?.(stepped, (at.x - p.x) / (stepped || 1), (at.z - p.z) / (stepped || 1));
-    walked(stepped, dt);
-    return true;
+    return Math.hypot(at.x - p.x, at.z - p.z);
   }
 
   // ---- a shift's work ------------------------------------------------------------------------------
@@ -4159,6 +4663,20 @@ diffuseColor.rgb *= kbCloth;`);
       if (ctx.playMove(move.name, { fade: 0.12, out: 0.2, speed, length })) pose.mocap = true;
     }
   }
+  //: The reaches (body-moves.mjs): to a shelf (``pose.h`` the thing's height over the floor), to the
+  //: ground for a little of it, and setting a thing down. ``pose.hand``: grip | pinch | cup.
+  const REACH_KINDS = new Set(["reach", "gather", "setdown"]);
+  const reachIK = createLimbIK(THREE);
+  function reachNow(t) {
+    if (pose.kind === "gather") return gatherPose(t, pose.hand || "cup");
+    if (pose.kind === "setdown") return setDownPose(t, pose.h ?? 0);
+    return reachPose(t, pose.h ?? 1, pose.hand || "grip");
+  }
+  //: A reach for something ``h`` m over the floor: ``fn`` runs as the hand closes on it.
+  function reachFor(kind, h, hand, fn) {
+    startAct(kind, kind === "gather" ? REACH.ground_s : REACH.dur_s * (h < 0.6 ? 1.25 : 1), REACH.take, fn);
+    pose.h = h; pose.hand = hand;
+  }
   //: Which captured move plays an act: a dig with a shovel (one stroke of its loop), a shove at
   //: something heavy, and a held thing swung -- a two-handed thing brought down overhead, anything
   //: else across. A punch picks its own (swingKey); the pick-up's squat stays posed. ``of``: how
@@ -4240,7 +4758,9 @@ diffuseColor.rgb *= kbCloth;`);
     // Bent down to lift: the hips go down as the back bends.
     const t = pose.kind ? Math.min(1, (performance.now() - pose.t0) / pose.dur) : 0;
     const bend = (pose.kind === "pickup" || pose.kind === "strain") && !pose.mocap ? Math.sin(Math.PI * t) : 0;
-    ctx.avatar.userData.lift = air.y - 0.32 * bend - (jumpBody()?.drop || 0);   // (the captured jump bends its own knees: no drop)
+    pose.reach = REACH_KINDS.has(pose.kind) ? reachNow(t) : null;
+    const reachDrop = pose.reach ? pose.reach.drop - pose.reach.rise : 0;
+    ctx.avatar.userData.lift = air.y - 0.32 * bend - reachDrop - (jumpBody()?.drop || 0);   // (the captured jump bends its own knees: no drop)
   }
   //: What you carry (kg): nothing off the city (on the map, not joined).
   const loadKg = (p = self()) => (!p ? 0 : view.carry ? view.carry(p).kg : carriedKg(R, p.inventory));
@@ -4253,6 +4773,8 @@ diffuseColor.rgb *= kbCloth;`);
     THREE, ctx, notify: (t) => notify(t), legs: legsNow,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
+  //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
+  const fpArms = createFpArms({ avatar: ctx.avatar, firstPerson: () => Boolean(ctx.isFirstPerson?.()), wanted: () => Boolean(eatPlay.active && !car.active && !car.riding && !cycle.active && !transit.ride), setNear: (m) => ctx.setEyeNear?.(m) });
   //: Eating and drinking (eat-play.mjs): what is in your hand held as it is held, U a mouthful
   //: (held: all of it). The city is told it was used at the last bite.
   const eatPlay = createEatPlay({
@@ -4282,11 +4804,23 @@ diffuseColor.rgb *= kbCloth;`);
   function tableAhead() {
     if (!seated.on) return null;
     const a = ctx.avatar, y = a.rotation.y, fx = Math.sin(y), fz = Math.cos(y), floor = seated.floor ?? (me().y - ctx.standY);
-    const from = new THREE.Vector3(me().x + fx * 0.4, floor + 1.3, me().z + fz * 0.4);
-    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2;
+    const px = me().x + fx * 0.4, pz = me().z + fz * 0.4;
+    // The tables the room was laid out with (tablesHere): a top under the point ahead, no ray cast.
+    for (const t of tablesHere()) {
+      const c = Math.cos(t.yaw || 0), sn = Math.sin(t.yaw || 0), dx = px - t.x, dz = pz - t.z;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      if (Math.abs(lx) <= t.w / 2 + 0.05 && Math.abs(lz) <= t.d / 2 + 0.05 && t.y > floor + 0.5 && t.y < floor + 1.15) return { point: new THREE.Vector3(px, t.y + 0.001, pz), toward: new THREE.Vector3(-fx, 0, -fz) };
+    }
+    // Else down through the room (and the world, for a fitted interior). The camera is set: a
+    // sprite (a label) cannot be ray cast without one, and threw out of the city's frame, so a
+    // meal sat down to was never taken up (page run 7, 2026-11-28).
+    const from = new THREE.Vector3(px, floor + 1.3, pz);
+    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2; tableRay.camera = ctx.camera?.() || null;
     const roots = [shop.room, ctx.root].filter(Boolean);
     for (const r of roots) {
-      const hit = tableRay.intersectObject(r, true).find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
+      let hits = [];
+      try { hits = tableRay.intersectObject(r, true); } catch { hits = []; }
+      const hit = hits.find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
       if (hit) return { point: hit.point.clone().add(new THREE.Vector3(0, 0.001, 0)), toward: new THREE.Vector3(-fx, 0, -fz) };
     }
     return null;
@@ -4352,6 +4886,8 @@ diffuseColor.rgb *= kbCloth;`);
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
     // Arrested (police.mjs): hands up to the car, then cuffed behind the back, and sat in the back.
+    // Down where a car left you, or on the stretcher (player-casualty.mjs).
+    if (hurt.pose()) return;
     const pp = police.pose;
     if (pp) {
       const B0 = rigBones(), k = Math.max(0, Math.min(1, pp.f ?? 1)), fwd0 = (b, a) => turn(b, -1, 0, 0, a);
@@ -4429,6 +4965,16 @@ diffuseColor.rgb *= kbCloth;`);
       }
     }
     if (pose.mocap) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
+    // A reach: to a shelf at its height, down to the ground for a little of it, a thing set down
+    // (body-moves.mjs reachPose): the right arm out to it, the legs and back only as far as needed,
+    // the hand closing on it (or cupped under a handful).
+    if (REACH_KINDS.has(pose.kind) && pose.reach) {
+      const P = pose.reach, legs = Boolean(B.rThigh && B.rShin && B.lThigh && B.lShin);
+      if (legs && P.thigh) { fwd(B.rThigh, P.thigh); fwd(B.lThigh, P.thigh); fwd(B.rShin, P.shin); fwd(B.lShin, P.shin); }
+      fwd(B.spine, P.lean); fwd(B.rUpper, P.upper); fwd(B.rFore, P.fore);
+      if (B.rHand) { reachIK.grip(B.rHand, P.grip); if (P.cup) turn(B.rHand, 0, 0, 1, 0.5 * P.cup); }
+      return;
+    }
     if (pose.kind === "pickup" || pose.kind === "strain") {
       // A squat to the ground in front of the feet: the thighs forward and the shins back (the
       // hips come down as the knees bend -- stepBody lowers them), the back bent forward, and the
@@ -4704,6 +5250,8 @@ diffuseColor.rgb *= kbCloth;`);
     const it = R.items[p.hands] || {};
     if (!it.use && !it.wear) { notify(`Nothing to use a ${it.name?.toLowerCase() || "thing"} for here: X swings it, Q throws it.`); return; }
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
+    // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
+    if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
     if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
@@ -4720,7 +5268,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (R.items[p.hands]?.parcel) { notify("The parcel is someone's delivery: hand it over at the address."); return; }
     const t = throwOf(R, p.hands, p.vitals.strength);
     if (!t.ok) { notify(t.reason); return; }
-    const item = p.hands, yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const item = p.hands, yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     ctx.faceTo?.(me().x + fx, me().z + fz);
     startAct("throw", 0.6, 0.55, () => {
       // Its flight, step by step over the ground as it is, and whoever it meets on the way.
@@ -4779,7 +5327,7 @@ diffuseColor.rgb *= kbCloth;`);
   const damageKey = (arch, x, z) => `${arch}@${Math.round(x * 2) / 2},${Math.round(z * 2) / 2}`;
   //: Someone within reach in front of you, to strike (or look at): the nearest.
   function personInReach(reach, cone = 0.35) {
-    const at = me(), yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const at = me(), yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     let best = null, bestD = reach;
     for (const q of visible.people) {
       if (q.down || (q.indoors && !shop.place)) continue;
@@ -4870,16 +5418,20 @@ diffuseColor.rgb *= kbCloth;`);
     const mode = car.active ? "drive" : car.riding || transit.ride ? "ride" : inWater() ? "swim" : climbPlay.mode || (seated.on ? "seated" : shop.room ? "inside" : "walk");
     const ft = mode === "walk" || mode === "inside" ? frontThing() : null;
     const cf = mode === "walk" ? climbPlay.front() : null;
+    // What a click where the pointer is would do (pick.mjs), said before it is pressed.
+    const a = p && mode !== "drive" && mode !== "ride" ? aimNow() : null;
+    // Without an aim (the pointer still), what is in front at your feet or on the shelf: the
+    // older chip. (A shelf's product is keyed by its sku: it read "the it".)
     let ground = null;
-    if (p && (mode === "walk" || mode === "inside")) {
-      const shelf = floor.near(me(), ctx.getYaw());
+    if (p && !a && (mode === "walk" || mode === "inside")) {
+      const shelf = floor.near(me(), faceYaw());
       const near = shelf ? null : thingsNear(me().x, me().z, PICK_REACH_M);
-      if (shelf) ground = { name: R.items[shelf.item]?.name || "it" };
-      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "it" };
+      if (shelf) ground = { name: R.items[shelf.sku || shelf.item]?.name || "thing" };
+      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "thing" };
     }
     const q = promptShown ? promptsHere().find((x) => x.id === promptShown) : null;
     const w = eatPlay.what, shiftTask = p?.clocked?.task || null;
-    return { mode, held: heldState(), ground, under: mode === "walk" ? underfoot() : null, front: { thing: ft?.thing || null, climb: cf?.climb || null, jump: cf?.jump || null },
+    return { mode, held: heldState(), ground, aim: a ? { label: pickLabel(a), ok: a.ok === true ? true : a.ok, kind: a.kind } : null, under: mode === "walk" ? underfoot() : null, front: { thing: ft?.thing || null, climb: cf?.climb || null, jump: cf?.jump || null },
       prompt: q ? { yes: q.label || "Yes", no: "No" } : null,
       eating: eatPlay.active && w ? { label: w.tool === "hand" ? "A bite" : w.tool === "spoon" ? "A spoonful" : w.form === "drink" ? "A sip" : "A forkful" } : null,
       task: shiftTask && Math.hypot(me().x - shiftTask.x, me().z - shiftTask.z) <= R.work_tasks.task_reach_m ? { label: `${shiftTask.label}${working ? "…" : ""}` } : null,
@@ -4924,6 +5476,25 @@ diffuseColor.rgb *= kbCloth;`);
   //: The engine's object-on-object laws (mechanics-collide.mjs): made with the engine, on first need.
   let collisions = null;
   const collide = () => { const M = mechanics(); if (M && collisions === null) { try { collisions = createCollisions(M, catalogue); } catch { collisions = false; } } return collisions || null; };
+  //: Everything as a body and the one law for two of them meeting (bodies.mjs), on first need.
+  let bodyLaw = null;
+  const physics = () => { const M = mechanics(), Cn = collide(); if (M && Cn && bodyLaw === null) { try { bodyLaw = createBodies(M, Cn, catalogue, R, hands()); } catch (error) { console.warn("kerbside: bodies", error); bodyLaw = false; } } return bodyLaw || null; };
+  //: What the ground is at (x, z) and what a hand can take from it (bodies.mjs ground). ``surface``:
+  //: the drawn surface's own name where the caller has it (a clicked mesh's userData.surface);
+  //: without one, the page's word for the ground there (roadway, laid paving, open soil, else lawn).
+  const GROUND_SURFACE = { asphalt: "road", concrete: "walk", soil_loam: "terrain", turf: "yard", sand: "beach" };
+  function groundIs(x, z, surface = null) {
+    const P = physics();
+    if (!P) return null;
+    const named = surface ? P.ground(surface) : null;
+    if (named) return { ...named, x, z };
+    const g = P.ground(GROUND_SURFACE[ctx.groundKind?.(x, z) ?? "turf"] || "yard");
+    return g ? { ...g, x, z } : null;
+  }
+  //: What the engine says happened, for whoever listens (kerbsideCity().physics.on): "shed" (a
+  //: shelf that shed something), "moved" (a thing knocked along), "broke" (a thing broken).
+  const physicsHeard = { shed: [], moved: [], broke: [], crash: [], bump: [] };
+  const physicsSay = (what, e) => { for (const fn of physicsHeard[what] || []) { try { fn(e); } catch (error) { console.warn("kerbside: physics listener", error); } } };
   //: What the ground underfoot is, for a spade: the page says road and pavement; open ground in
   //: the city is taken as a lawn, out in the landscape as loam.
   function underfoot() {
@@ -4945,7 +5516,7 @@ diffuseColor.rgb *= kbCloth;`);
       startAct("push", 0.5, 0.55, async () => {
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
-        const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
+        const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -4967,7 +5538,7 @@ diffuseColor.rgb *= kbCloth;`);
       await send("labour", { kind: "push" });
       if (r.moves && r.speed_mps >= 0.05 && t.o) {
         // It goes where it is pushed: a few tenths of a metre a shove, along your facing.
-        const yaw = ctx.getYaw(), step = Math.min(0.6, 0.2 + r.speed_mps * 0.3);
+        const yaw = faceYaw(), step = Math.min(0.6, 0.2 + r.speed_mps * 0.3);
         const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m);
         m.elements[12] += -Math.sin(yaw) * step; m.elements[14] += -Math.cos(yaw) * step;
         t.o.setMatrixAt(t.i, m); t.o.instanceMatrix.needsUpdate = true; ctx.objects?.()?.invalidate?.(t.o);
@@ -5144,7 +5715,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!chip.ok) { notify(chip.text); return; }
     if (chip.key === "arrows") { notify("Hold the arrow keys (two together for a diagonal)."); return; }
     if (chip.key === "r") { toolWorkKey(true); keyHeld.r = true; setTimeout(() => { keyHeld.r = false; }, 3500); return; }
-    ({ " ": jumpKey, click: pickUp, rclick: useSelected }[chip.key] || KEYS[chip.key])?.();
+    ({ " ": jumpKey, click: () => (chip.id === "aim" && aim.c ? runPick(aim.c, null) : pickUp()), rclick: useSelected }[chip.key] || KEYS[chip.key])?.();
   }
   function learnKey(key) {
     for (const { chip } of hintShown) if (chip.key === key) { hintCounts[chip.id] = (hintCounts[chip.id] || 0) + 1; countsDirty += 1; }
@@ -5232,9 +5803,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (fell.length) ctx.fellTree?.(fell);
     for (const [key, d] of dmg) {
       if (key.startsWith("nature:")) continue;
-      if (!d.broken || hidden.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
+      if (!d.broken || hidden.has(key) || laid.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
       const hit = prox.findInstance?.(d.archetype, d.x, d.z, 0.9);
       if (hit) hideBroken(key, hit.o, hit.i);
+    }
+    // What a crash laid over lies there while the books have it broken, and stands again when the
+    // city has mended it (or, never taken to the books, after ten minutes).
+    for (const [key, l0] of laid) {
+      if (dmg.get(key)?.broken) { l0.booked = true; continue; }
+      if (!l0.booked && performance.now() - l0.t < 600_000) continue;
+      for (const q of l0.parts || []) { q.o.setMatrixAt(q.i, q.matrix); q.o.instanceMatrix.needsUpdate = true; prox.invalidate?.(q.o); }
+      if (l0.object) { l0.object.position.copy(l0.position); l0.object.quaternion.copy(l0.quaternion); prox.invalidate?.(l0.object); }
+      laid.delete(key);
     }
     for (const [key, h0] of hidden) {
       if (dmg.get(key)?.broken) continue;
@@ -5713,7 +6293,7 @@ diffuseColor.rgb *= kbCloth;`);
     out.push(...favours.actions());
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
-      out.push(...floor.actions(here, ctx.getYaw(), gameHour()));
+      out.push(...floor.actions(here, faceYaw(), gameHour()));
       if (p.hands) out.push(...handActions(p));
       out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => leaveShop() });
       return out;
@@ -5721,7 +6301,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Inside a shop's fitted interior (enterShop): buying is from here, and the kitchen to its staff.
     const fittedId = ctx.insideFitted?.(), fitted = fittedId && (district.placeById?.get(fittedId) || district.placeById?.get(Number(fittedId)));
     if (fitted && storesAt(R, fitted.keys).length) {
-      out.push(...floor.actions(here, ctx.getYaw(), gameHour()));
+      out.push(...floor.actions(here, faceYaw(), gameHour()));
       if (view?.kitchenKind?.(fitted) && (isMyWorkplace(fitted) || view.bizAt(fitted.id)?.owner === self()?.account)) out.push(...kitchen().actions(p, here));
       return out;
     }
@@ -5774,7 +6354,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (transit.ride.route) requestStop(); else alight();
       return true;
     }
-    const till = floor.active() ? floor.actions(me(), ctx.getYaw(), gameHour()).find((a) => a.id === "pay") : null;
+    const till = floor.active() ? floor.actions(me(), faceYaw(), gameHour()).find((a) => a.id === "pay") : null;
     if (till) { till.run().then(() => refresh()); return true; }
     if (shop.place) {
       const at = shop.frame.local(me().x, me().z);
@@ -5886,13 +6466,18 @@ diffuseColor.rgb *= kbCloth;`);
       best = e; bd = along;
     }
     if (!best) return false;
-    const p = best.person, tt = fleetAt(Date.now());
+    talkToPerson(best);
+    return true;
+  }
+  //: A word with ``e`` (one of the city's people drawn near you): brought up in the messages with
+  //: their own sheet.
+  function talkToPerson(e) {
+    const p = e.person, tt = fleetAt(Date.now());
     talkTo({ id: p.id, name: p.name, title: p.title });
     const show = (context) => messages().npc({ id: p.id, name: p.name, title: p.title, role: "resident", tone: context?.tone?.family || "reserved" }, context ? { npc: context } : {});
     const request = district.city.characterContext(p, tt, view);
     if (request.state === "ready") show(request.context);
     else { show(null); request.ready.then(() => { const again = district.city.characterContext(p, tt, view); if (again.state === "ready" && messages().isOpen()) show(again.context); }).catch(() => {}); }
-    return true;
   }
   //: A click in the game. In turn: a seat to sit on; letting go of what you are pushing; letting a
   //: nail you have set drop; someone who works here (they come over and ask what you need); a
@@ -5900,34 +6485,230 @@ diffuseColor.rgb *= kbCloth;`);
   //: the ground, to set down what a click picked up; a thing on the ground (walked to and picked
   //: up, or, too heavy to lift, pushed); something loose in the street (walked up to, to push).
   //: Never a swing: X swings. A press on the food or drink in your hand eats it (pressDown).
-  function click(ray) {
+  function click(ray, px, py) {
     if (!self()) return;
-    // A chair, a stool or a booth in a shop or a restaurant: sit down on it.
-    if (ray && (shop.room || ctx.insideFitted?.())) { const seat = seatClicked(ray); if (seat) { sitAt(seat); return; } }
     if (!ray) return;
     if (pushing.on) { stopPushing(`You let go of the ${pushing.name.toLowerCase()}.`); return; }
     if (nailSet && !nailSet.hit) { dropSetNail(); return; }
-    if (staffClicked(ray)) return;
-    // One of the city's people clicked while the messages are open: a conversation with them.
-    if (messages().isOpen() && talkToClicked(ray)) return;
-    // Another player clicked: who they are in the messages, to add as a friend or write to.
+    const hand = self()?.hands || null;
+    // Nails in the hand, wood clicked: a nail set on it there, held for the hammer (exactly where
+    // the ray meets the wood: a nail goes where it is put).
+    if ((hand === "nails" || hand === "nail") && !(car.active || car.riding || transit.ride || climbPlay.busy || pose.kind)) { const o = objectClicked(ray); if (o && isWood(o)) { setNailAt(o); return; } }
+    // Everything else: what the click near things was most likely for (pick.mjs) -- a seat, someone
+    // serving, a person, a product on a shelf, a thing on the ground, the ground to set down on.
+    const at = Number.isFinite(px) ? { x: px, y: py } : pointerOf(ray);
+    const c = pickAt(ray, at.x, at.y);
+    if (c) runPick(c, ray);
+  }
+  //: The screen point a ray goes through (for a click given only its ray: the hint strip's chip).
+  function pointerOf(ray) {
+    const cam = ctx.camera?.();
+    if (!cam) return { x: NaN, y: NaN };
+    rayPt.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 10).project(cam);
+    return { x: (rayPt.x * 0.5 + 0.5) * (globalThis.innerWidth || 1), y: (-rayPt.y * 0.5 + 0.5) * (globalThis.innerHeight || 1) };
+  }
+
+  // ---- a click near things: what it was most likely for (pick.mjs) ----------------------------
+  const pickVP = new THREE.Matrix4(), pickS = {}, pickRay = new THREE.Raycaster(), pickNdc = new THREE.Vector2();
+  //: Everything a click at (px, py) could be for, each on the screen (pick.mjs candidates).
+  function pickCandidates(ray, px, py) {
+    const cam = ctx.camera?.(), you = self();
+    if (!cam || !you) return [];
+    cam.updateMatrixWorld();
+    pickVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const W = globalThis.innerWidth || 1, H = globalThis.innerHeight || 1, fov = cam.fov || 60, at = me(), out = [];
+    const add = (kind, x, y, z, r, extra) => {
+      const q = toScreen(pickVP.elements, x, y, z, W, H, pickS);
+      if (q.behind) return null;
+      const c = { kind, x, y, z, sx: q.sx, sy: q.sy, depth: q.depth, rpx: radiusPx(r, q.depth, fov, H), d: Math.hypot(x - at.x, z - at.z), ok: true, ...extra };
+      out.push(c);
+      return c;
+    };
+    const first = (n) => String(n || "them").split(" ")[0];
+    // Seats in a shop, a restaurant, the courtroom.
+    if (shop.room || ctx.insideFitted?.() || court.active) for (const st of seatsHere()) add("seat", st.x, st.y, st.z, 0.28, { seat: st, label: "Sit down here" });
+    // Whoever works where you are (they come over), and anyone else (a word with them).
+    const place = placeInside();
+    for (const e of visible.people || []) {
+      if (!e.person || e.ride || e.down) continue;
+      if (Math.abs(e.x - at.x) > 14 || Math.abs(e.z - at.z) > 14) continue;
+      const staff = place && e.indoors && String(e.person.work) === String(place.id);
+      add(staff ? "staff" : "person", e.x, floorAt(e.x, e.z) + 1.05, e.z, 0.32, { e, name: e.person.name, label: staff ? `Ask ${first(e.person.name)} for help` : `Talk to ${first(e.person.name)}` });
+    }
     for (const peer of party.session?.players() || []) {
       const pid = party.ids.get(peer.id);
-      if (pid && pid !== myId && peer.avatar?.visible !== false && peer.avatar && ray?.intersectObject(peer.avatar, true).length) { messages().person(pid, peer.name); return; }
+      if (!pid || pid === myId || !peer.avatar || peer.avatar.visible === false) continue;
+      const p = peer.avatar.position;
+      add("player", p.x, p.y + 0.95, p.z, 0.35, { pid, name: peer.name, label: `See ${first(peer.name)}` });
     }
-    if (car.active || car.riding || transit.ride || climbPlay.busy || pose.kind) return;
-    const hand = self()?.hands || null;
-    // Nails in the hand, wood clicked: a nail set on it there, held for the hammer.
-    if (hand === "nails" || hand === "nail") { const o = objectClicked(ray); if (o && isWood(o)) { setNailAt(o); return; } }
-    // What a click picked up, still in the hand: the next click sets it down there.
-    if (carry.item && hand === carry.item) { placeAt(ray); return; }
-    // A product on a shop's shelf: a step to it, and it is taken (into your hands or basket).
-    const shelf = floor.active() ? floor.pickAt(ray, me()) : null;
-    if (shelf) { const it = shelf.item; goTo(it.x, it.z, floor.REACH_M * 0.8, () => floor.take(it).then(() => refresh())); return; }
-    const t = thingClicked(ray);
-    if (t) { fetchThing(t); return; }
-    const o = objectClicked(ray);
-    if (o) pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: o.spec.push_kg || 0, name: o.spec.name, base: substanceOf(mechanics(), o.spec.material) });
+    if (car.active || car.riding || transit.ride || climbPlay.busy || pose.kind) return out;
+    // Your meal at its table (food.mjs: served there).
+    for (const m of served.list()) add("plate", m.x, m.y + 0.03, m.z, 0.14, { meal: m, name: R.items[m.item]?.name, label: `Eat the ${String(R.items[m.item]?.name || "meal").toLowerCase()}` });
+    // Products on the shelves near you.
+    if (floor.active()) for (const it of floor.itemsNear(at, 7)) {
+      const nm = R.items[it.sku]?.name || it.sku;
+      add("take", it.x, it.y + 0.06, it.z, 0.07, { it, name: nm, label: `Take the ${nm.toLowerCase()} (${R.fmt(floor.priceOf ? floor.priceOf(it.sku) : R.items[it.sku]?.price || 0)})` });
+    }
+    // A product in your hands (taken, not yet paid for): back onto the shelf, into a place of its
+    // own that is empty -- where it came from, or along the run.
+    const inHands = handProduct.sku;
+    if (inHands && floor.active()) for (const it of floor.spacesFor(inHands, at, 7)) {
+      const nm = R.items[it.sku]?.name || it.sku;
+      // An empty place among full ones: a click on the gap is for it, not for the products round it
+      // (a product's outline on the screen reaches over its neighbours' gaps).
+      add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, weight: 1.3, label: `Put the ${nm.toLowerCase()} back here` });
+    }
+    // Things lying about: picked up (or, too heavy, pushed).
+    const lift = liftKg(R, you.vitals.strength);
+    for (const t of thingsNear(at.x, at.z, 25)) {
+      if (!pickInRoom(t.x, t.z)) continue;
+      const ph = physOf(R, t.item), heavy = ph.kg > lift && !t.courier;
+      const nm = String((ph.name && ph.name !== "it" ? ph.name : null) || R.items[t.item]?.name || String(t.item || "thing").replace(/_/g, " ")).toLowerCase();
+      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm}` });
+    }
+    // Loose things of the street's to push (a bin, a crate): never what is fixed down.
+    const prox = shop.place || ctx.insideFitted?.() ? null : ctx.objects?.();
+    for (const t of prox?.instancesNear?.(at.x, at.z, 12, (a) => Boolean(R.objects[archetypeId(a.archetype)]?.push_kg), 24) || []) {
+      const spec = R.objects[archetypeId(t.archetype)];
+      add("push", t.x, floorAt(t.x, t.z) + 0.5, t.z, 0.45, { t, spec, name: spec.name, label: `Push the ${String(spec.name).toLowerCase()}` });
+    }
+    // The ground under the pointer: to set down what a click picked up, or to take a little of it.
+    const g = groundHit(ray, 30);
+    if (g) {
+      const carried = carry.item && self()?.hands === carry.item;
+      const kind = carried ? "set_down" : gatherKind(g.x, g.z);
+      if (kind) {
+        const name = carried ? R.items[carry.item]?.name : null;
+        const c = add(carried ? "set_down" : "gather", g.x, g.y, g.z, 0, { g, gather: kind, label: carried ? `Set the ${String(name || "it").toLowerCase()} down here` : GATHER_LABEL[kind] });
+        if (c) { c.sx = px; c.sy = py; c.rpx = 0; }
+      }
+    }
+    return out;
+  }
+  //: Whether (x, z) is where you are: inside a shop's room, within its walls (a thing in the street
+  //: is not clicked through them); inside a fitted interior, within a few steps; outdoors, anywhere.
+  function pickInRoom(x, z) {
+    if (shop.place && shop.frame) { const p = shop.frame.local(x, z); return p.u > -0.3 && p.u < shop.frame.D + 0.3 && Math.abs(p.v) < shop.frame.W / 2 + 0.3; }
+    if (ctx.insideFitted?.()) return Math.hypot(x - me().x, z - me().z) < 6;
+    return true;
+  }
+  //: The candidate a click at (px, py) is for (pick.mjs choosePick), or null.
+  function pickAt(ray, px, py) {
+    if (!Number.isFinite(px)) return null;
+    const held = carry.item && self()?.hands === carry.item ? { carry: true } : null;
+    return choosePick(pickCandidates(ray, px, py), px, py, { held }).best;
+  }
+  //: Do what the chosen candidate is for.
+  function runPick(c, ray) {
+    switch (c.kind) {
+      case "seat": sitAt(c.seat); return;
+      case "staff": staffCome(c.e); return;
+      case "person": talkToPerson(c.e); return;
+      case "player": messages().person(c.pid, c.name); return;
+      case "plate": sitToMeal(c.meal); return;
+      case "take": takeProduct(c.it); return;
+      case "pick_up": fetchThing(c.t); return;
+      case "shelf": { const it = c.it; goTo(it.x, it.z, floor.REACH_M * 0.8, () => { ctx.faceTo?.(it.x, it.z); reachFor("setdown", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.putBack(it.sku, it).then(() => { showProduct(null); refresh(); })); }); return; }
+      case "push": { const o = { ...c.t, id: archetypeId(c.t.archetype), spec: c.spec }; pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: c.spec.push_kg || 0, name: c.spec.name, base: substanceOf(mechanics(), c.spec.material) }); return; }
+      case "set_down": placeAt(ray, c.g); return;
+      case "gather": gatherAt(c.g, c.gather); return;
+      default:
+    }
+  }
+  //: Where the pointer is (CSS px), kept as it moves (module 22): the hint strip says what a click
+  //: there would do, worked out a few times a second at most (aimNow), not on every move.
+  const aim = { px: NaN, py: NaN, at: 0, c: null, moved: 0 };
+  function hover(px, py) { aim.px = px; aim.py = py; aim.moved = performance.now(); }
+  function aimNow() {
+    const now = performance.now();
+    if (!Number.isFinite(aim.px) || now - aim.moved > 8000) { aim.c = null; return null; }
+    if (now - aim.at < 200) return aim.c;
+    aim.at = now;
+    const cam = ctx.camera?.();
+    if (!cam) return null;
+    pickNdc.set((aim.px / (globalThis.innerWidth || 1)) * 2 - 1, -(aim.py / (globalThis.innerHeight || 1)) * 2 + 1);
+    pickRay.setFromCamera(pickNdc, cam);
+    aim.c = pickAt(pickRay, aim.px, aim.py);
+    return aim.c;
+  }
+
+  //: A product on a shelf: a step to it, the arm out to its height, and it is taken (into your
+  //: hands, or the basket or cart you carry); in the hand you see it there.
+  function takeProduct(it) {
+    goTo(it.x, it.z, floor.REACH_M * 0.8, () => {
+      ctx.faceTo?.(it.x, it.z);
+      reachFor("reach", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.take(it).then((r) => { if (r?.ok !== false) showProduct(it.sku, r?.trolley?.carrier); refresh(); }));
+    });
+  }
+  //: The product last taken into your bare hands, drawn in the right hand (a basket's or a cart's
+  //: are in it); gone once it is paid for, put back, or left at the door.
+  //: In first person the body is not drawn (module 21), so the product is held in view instead:
+  //: low and to the right of the eyes, as a hand holds it up to look at it.
+  const handProduct = { sku: null, mesh: null, hand: null, scale: 1 };
+  const HELD_IN_VIEW = { fwd: 0.55, right: 0.2, down: 0.24 };
+  const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
+  function showProduct(sku, carrier) {
+    handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;
+    if (!sku || carrier !== "hands" || !kit) return;
+    const hand = ctx.hand?.();
+    if (!hand) return;
+    const g = new THREE.Group(); g.name = "city-hand-product";
+    handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
+    g.scale.setScalar(handProduct.scale);
+    hand.add(g); handProduct.mesh = g; handProduct.sku = sku; handProduct.hand = hand;
+    kit.dress(g, sku, { centre: true, tier: "near" }).catch(() => {});
+    placeHandProduct();
+  }
+  //: In the hand (third person), or in view below the eyes (first person).
+  function placeHandProduct() {
+    const g = handProduct.mesh;
+    if (!g) return;
+    if (ctx.isFirstPerson?.()) {
+      const cam = ctx.camera?.();
+      if (!cam) return;
+      if (g.parent !== group) { group.add(g); g.scale.setScalar(1); }
+      cam.getWorldPosition(hpV); cam.getWorldQuaternion(hpQ);
+      hpF.set(0, 0, -1).applyQuaternion(hpQ); hpR.set(1, 0, 0).applyQuaternion(hpQ);
+      g.position.copy(hpV).addScaledVector(hpF, HELD_IN_VIEW.fwd).addScaledVector(hpR, HELD_IN_VIEW.right);
+      g.position.y -= HELD_IN_VIEW.down;
+      g.quaternion.copy(hpQ);
+    } else if (handProduct.hand && g.parent !== handProduct.hand) {
+      handProduct.hand.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(handProduct.scale);
+    }
+  }
+  //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
+  function stepHandProduct() {
+    if (!handProduct.sku) return;
+    const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
+    if (!n || !floor.active()) { showProduct(null); return; }
+    placeHandProduct();
+  }
+  //: What a hand can take from the ground at (x, z), or null: party 2's catalogue where it is in
+  //: (kerbsideCity().physics.groundAt: {takes: [{item, verb}]}), else by the ground's kind -- a few
+  //: blades of a lawn's grass, a handful of soil, sand or gravel.
+  const GATHER_LABEL = { grass_blades: "Pull a few blades of grass", handful_of_dirt: "Take a handful of dirt", handful_of_sand: "Take a handful of sand", handful_of_gravel: "Take a handful of gravel", handful_of_mulch: "Take a handful of mulch", fallen_leaves: "Pick up a few leaves" };
+  const GATHER_BY_KIND = { turf: "grass_blades", grass: "grass_blades", soil_loam: "handful_of_dirt", soil: "handful_of_dirt", sand: "handful_of_sand", gravel: "handful_of_gravel", mulch: "handful_of_mulch", duff: "fallen_leaves" };
+  function gatherKind(x, z) {
+    if (Math.hypot(x - me().x, z - me().z) > 8 || shop.place || ctx.insideFitted?.()) return null;
+    let take = null;
+    try { take = globalThis.kerbsideCity?.()?.physics?.groundAt?.(x, z)?.takes?.[0]?.item || null; } catch { take = null; }
+    if (take) return take;
+    const kind = ctx.groundKind?.(x, z);
+    return (kind && GATHER_BY_KIND[kind]) || null;
+  }
+  //: Down for a little of the ground: walked to, a squat, the hand to the ground (pinched for grass,
+  //: cupped for dirt), up again with it in the hand (party 2's take_ground puts it in your bag).
+  function gatherAt(g, item) {
+    goTo(g.x, g.z, 0.65, () => {
+      ctx.faceTo?.(g.x, g.z);
+      reachFor("gather", 0, item === "grass_blades" || item === "fallen_leaves" ? "pinch" : "cup", async () => {
+        const r = await send("take_ground", { x: g.x, z: g.z, item, surface: ctx.groundKind?.(g.x, g.z) || null });
+        if (!r.ok) { notify(String(r.error).startsWith("no such command") ? `${GATHER_LABEL[item] || "Take it"}: not yet in this city's rules.` : r.error); return; }
+        notify(`${String(R.items[r.item || item]?.name || item.replace(/_/g, " "))} -- in your hand.`);
+        syncSlots(true);
+        holdItem(r.item || item);
+      });
+    });
   }
 
   // ---- the mouse on things ----------------------------------------------------------------------
@@ -6018,12 +6799,23 @@ diffuseColor.rgb *= kbCloth;`);
       if (along < bd) { bd = along; best = e; }
     }
     if (!best) return false;
-    clerk.dismissed = best.id; hideClerk();
-    talkTo({ id: best.person.id, name: best.person.name, title: best.person.title });
-    talking.come = { place, since: performance.now() };
-    notify(`${best.person.name.split(" ")[0]} is coming over.`);
+    staffCome(best);
     return true;
   }
+  //: ``e``, at work where you are, stops what they are doing and comes over to ask what you need.
+  function staffCome(e) {
+    const place = placeInside();
+    if (!place) return;
+    clerk.dismissed = e.id; hideClerk();
+    talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
+    talking.come = { place, since: performance.now() };
+    notify(`${e.person.name.split(" ")[0]} is coming over.`);
+  }
+
+  //: The way you face, in the view's terms (forward (-sin, -cos)): the body's, not the camera's --
+  //: what is "in front of you" (a shelf's product, a push, a throw, a blow) is in front of the body,
+  //: wherever the view has been turned to look.
+  function faceYaw() { return ctx.bodyYaw ? ctx.bodyYaw() : ctx.getYaw(); }
 
   // ---- carried by a click: picked up, then set down where the next click is --------------------
   const carry = { item: null };
@@ -6046,12 +6838,12 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Setting down what you carry where the ground was clicked: walked to, bent down for, put there --
   //: not dropped.
-  function placeAt(ray) {
-    const g = groundHit(ray), id = carry.item;
+  function placeAt(ray, hit = null) {
+    const g = hit || groundHit(ray), id = carry.item;
     if (!g) { notify("Click the ground where it should go."); return; }
     const put = () => {
       ctx.faceTo?.(g.x, g.z);
-      startAct("pickup", 0.95, 0.55, async () => {
+      reachFor("setdown", Math.max(0, g.y - (me().y - ctx.standY)), "grip", async () => {
         const r = await send("drop", { item: id, spot: { x: g.x, z: g.z } });
         if (!r.ok) { notify(r.error); return; }
         carry.item = null;
@@ -6146,7 +6938,7 @@ diffuseColor.rgb *= kbCloth;`);
   function stepPushing(dt) {
     if (!pushing.on) return;
     if (car.active || climbPlay.busy || !self()) { stopPushing(); return; }
-    const at = me(), yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const at = me(), yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const dx = pushing.x - at.x, dz = pushing.z - at.z, d = Math.hypot(dx, dz);
     if (d > pushing.gap + 1.6) { stopPushing(`You let go of the ${pushing.name.toLowerCase()}.`); return; }
     if (!arrowsHeld.has("ArrowUp") || !pushing.r?.moves) return;
@@ -6302,7 +7094,7 @@ diffuseColor.rgb *= kbCloth;`);
     m.lookAt(m.position.x + hit.nx, y, m.position.z + hit.nz);
     marks.group.add(m);
     marks.list.push(m);
-    while (marks.list.length > marks.MAX) { const old = marks.list.shift(); marks.group.remove(old); old.geometry.dispose(); old.material.dispose(); }
+    while (marks.list.length > marks.MAX) { const old = marks.list.shift(); marks.group.remove(old); if (!old.userData.shared) { old.geometry.dispose(); old.material.dispose(); } }
   }
 
   // ---- going where a task is: along the pavements, by itself ------------------------------------
@@ -6358,9 +7150,10 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self();
     if (!p) return;
     // (An empty hand stays empty: something new goes to another slot, and is held when you choose it.)
-    const next = arrange(slots, p.inventory, slots[chosen] ? -1 : chosen);
+    // (A meal waiting on its table is not on the bar: food.mjs. The one being eaten is in the hand.)
+    const next = arrange(slots, served.without(p.inventory), slots[chosen] ? -1 : chosen);
     if (next.some((v, i) => v !== slots[i])) { slots = next; saveSlots(); }
-    const want = slots[chosen] || null;
+    const want = served.eating()?.item || slots[chosen] || null;
     if (p.hands !== want && !holding && !car.active) {
       holding = true;
       send(want ? "hold" : "stow", want ? { item: want } : {}).finally(() => { holding = false; drawHotbar(); });
@@ -6517,6 +7310,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!world && clockHeld()) restoreClockHold(null);
     if (world && now - lastSave > 10_000) { lastSave = now; save(); }
     if (online.state === "online" && syncDue(performance.now())) { syncCity().then(ensureJoined); }
+    if (phoneGuide?.active()) phoneGuide.step();   // the way there in the street (phone-guide.mjs)
 
     const dt = Math.min(0.25, (now - (lastFrame || now)) / 1000); lastFrame = now;
     if (car.riding) ride();
@@ -6577,17 +7371,18 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people()], now, focus);
+      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people()], now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
       police.drawBars(wheelsNow, (model) => (bodyDims(bodyOf(model, 0)) || VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan)[1] + 0.01);
       try { animals().frame(dt, now); } catch (error) { if (!animalsFailed) { animalsFailed = true; console.warn("kerbside: the animals skipped a frame", error); } }
       drawThings(now);
-      drawDebris(dt);
+      drawDebris(dt); stepMovers();
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
+    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step();
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
@@ -6596,7 +7391,10 @@ diffuseColor.rgb *= kbCloth;`);
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
     }
-    if (shop.place && !ctx.isFirstPerson?.()) ctx.firstPerson?.(true);
+    // A shop's room is seen from your eyes (an orbit camera has no room in it), except sat down at a
+    // table: there you may look at yourself eating (the view key), and it is your eyes again once up.
+    if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);
+    else if (seated.on && !ctx.isFirstPerson?.() && (shop.place || ctx.insideFitted?.())) ctx.limitCameraDist?.(SEATED_CAMERA_M);
     return Boolean(visible.people.length || visible.vehicles.length || car.active || transit.ride || routeBuses.length || taxi.at || shop.place || working || pose.kind || air.up || air.crouch || air.land || flying.length);
   }
   // ---- the city in motion: each frame ------------------------------------------------------------
@@ -6662,6 +7460,7 @@ diffuseColor.rgb *= kbCloth;`);
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
     incident: (kind, x, z) => noteIncident(kind, x, z, false),
     wallNear: (x, z, r) => ctx.wallNear?.(x, z, r) || null,
+    kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,
     groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     homeAt: () => {
       const p = self(), owned = Boolean(p?.home && (p.home.building || Number.isFinite(p.home.x)));
@@ -7427,17 +8226,28 @@ diffuseColor.rgb *= kbCloth;`);
         else if (planned?.stop) { entry.moving = false; entry.activity = planned.kind === "car" ? "waiting for the car to pass" : "letting them by"; }
       }
       const f = flings.get(entry.id);
-      if (f?.kind) {
-        // Hit by a car (crash.mjs personPose): gone over where they fell, folded onto its bonnet
-        // and carried until it stands, or thrown on ahead.
-        const age = (now - f.t0) / 1000, pose = personPose(f.kind, age, f);
-        if (pose.carried) {
-          const at = f.by === "me" ? (car.active ? car : null) : lastTraffic.find((x) => x.id === f.by);
-          if (at) { const half = (VEHICLE_DIMS[at.model] || VEHICLE_DIMS.sedan)[2] / 2 - 0.55; f.dx = -Math.sin(at.yaw); f.dz = -Math.cos(at.yaw); f.x = at.x + f.dx * half; f.z = at.z + f.dz * half; }
+      if (f?.plan) {
+        // Hit by a car (crash.mjs struckBy, struckPose): on its bonnet they go where it goes; off it,
+        // on along the road from where they left it; the body turned and its limbs trailing as the
+        // struck clip has them (STRUCK_CLIPS), in step with where on that path they are.
+        const age = (now - f.t0) / 1000, pose = struckPose(f.plan, age), rx = -f.dz, rz = f.dx;
+        const at = pose.carried ? (f.by === "me" ? (car.active ? car : null) : lastTraffic.find((x) => x.id === f.by)) : null;
+        if (at) {
+          const half = (VEHICLE_DIMS[at.model] || f.car)[2] / 2, ax = -Math.sin(at.yaw), az = -Math.cos(at.yaw);
+          entry.x = at.x + ax * (half - pose.back_m); entry.z = at.z + az * (half - pose.back_m);
+          f.sep = { x: entry.x, z: entry.z, along: pose.along }; f.dx = ax; f.dz = az;
+        } else {
+          const from = f.sep || { x: f.x, z: f.z, along: 0 };
+          entry.x = from.x + f.dx * (pose.along - from.along) + rx * pose.across; entry.z = from.z + f.dz * (pose.along - from.along) + rz * pose.across;
         }
-        entry.x = f.x + f.dx * pose.along; entry.z = f.z + f.dz * pose.along;
-        entry.lift = pose.lift; entry.fall = pose.fall; entry.down = true; entry.moving = false; entry.yaw = Math.atan2(-f.dx, -f.dz);
-        if (pose.done) { rests.set(id, { x: entry.x, z: entry.z, yaw: entry.yaw, t: now, crash: true }); if (pos.down || age > 6) flings.delete(id); }
+        const clip = STRUCK_CLIPS[pose.clip];
+        entry.lift = pose.lift; entry.fall = 1; entry.down = !f.plan.stands; entry.moving = false; entry.yaw = Math.atan2(-f.dx, -f.dz);
+        if (!f.plan.stands) { entry.struck = clip.at(pose.u); entry.hitMove = { name: pose.clip, key: f.t0, at: pose.u * clip.duration }; }
+        if (pose.done) {
+          if (!f.plan.stands) rests.set(id, { x: entry.x, z: entry.z, yaw: entry.yaw, t: now, crash: true, lying: f.plan.lying, under: f.plan.under, lift: pose.lift, clip: pose.clip, pose: clip.at(1),
+            struck: { kind: f.plan.kind, speed_mps: f.plan.speed, thrown_m: f.plan.thrown_m, head_on: f.plan.head_on } });
+          if (pos.down || age > 6 || f.plan.stands) flings.delete(id);
+        }
       } else if (f) {
         const age = (now - f.t0) / 1000, k = Math.min(1, age / 0.7);
         entry.x = f.x + f.dx * f.throw * Math.sin(k * Math.PI / 2); entry.z = f.z + f.dz * f.throw * Math.sin(k * Math.PI / 2);
@@ -7448,8 +8258,10 @@ diffuseColor.rgb *= kbCloth;`);
         if (age > R.harm.down_s) flings.delete(entry.id);
       } else if (pos.down) {
         entry.fall = 1; entry.down = true;
-        if (!rests.get(id)?.crash) entry.hitMove = { name: "Fall", key: "down" };
         const lying = rests.get(id);
+        if (!lying?.crash) entry.hitMove = { name: "Fall", key: "down" };
+        // (Left by a car: lying as the blow left them -- on their back, their face or their side.)
+        else if (lying.clip) { entry.struck = lying.pose; entry.lift = lying.lift; entry.hitMove = { name: lying.clip, key: "rest", at: STRUCK_CLIPS[lying.clip].duration }; }
         if (lying) { entry.x = lying.x; entry.z = lying.z; entry.yaw = lying.yaw; }
         // To be carried (the books: hurt badly enough for hospital): theirs is a scene, and an
         // ambulance comes for them -- on its stretcher while its crew has them, then gone in.
@@ -7500,7 +8312,8 @@ diffuseColor.rgb *= kbCloth;`);
     spreadClumps(people, c, now, dt);
     drawnTiers.clumps = clumps;
     if (shop.frame?.store) floor.step({ x: you.x, z: you.z }, dt);
-    floor.frame({ x: you.x, z: you.z, yaw: ctx.getYaw() });
+    floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
+    floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
     // Nobody walks backwards or sideways (stride.mjs): each one near you is drawn on a body that
     // turns round -- on the spot when slow, round a wider turn the faster -- and steps only the way
@@ -7600,6 +8413,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
+    hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
@@ -7696,6 +8510,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: marked while it is about, as new again once it has gone from sight. ``rests``: where the
   //: blow left someone lying, which is where they are until the ambulance has them.
   const carDents = new Map(), rests = new Map(), towedTo = new Map();
+  const debrisParts = [];
+  const shards = createShards(THREE, { parent: group, groundAt: (x, z) => groundAt(x, z) });
   const dentCar = (id, where, speed) => { if (id) carDents.set(id, { damage: impactOn(carDents.get(id)?.damage, { ...where, speed }), t: performance.now() }); };
   //: Where on ``v`` (a car: x, z, yaw, model) the point (x, z) is: crash.mjs impactZone.
   const zoneOn = (v, x, z) => {
@@ -7707,6 +8523,7 @@ diffuseColor.rgb *= kbCloth;`);
     // and those whose day it changes have it made again.
     clear: ({ vehicles = [], people = [], shop = null }) => {
       for (const id of vehicles) { carDents.delete(id); const owner = district.roster?.vehicles.get(id)?.owner; if (owner) district.city?.forget(owner); }
+      people = hurt.cleared(people);
       for (const id of people) { rests.delete(id); district.city?.forget(id); }
       return send("crash_cleared", { vehicles, people, shop });
     },
@@ -7740,6 +8557,10 @@ diffuseColor.rgb *= kbCloth;`);
       D.jams.set(`${n}>${best.to}`, until); D.jams.set(`${best.to}>${n}`, until);
       D.tally.shut = (D.tally.shut || 0) + 1;
     } });
+  //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
+  const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
+    placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on), avatar: ctx.avatar,
+    exitAt: (at) => nearestClinicDoor(district.places, (pl) => storesAt(R, pl.keys || []).some((k) => k.kind === "clinic"), at) });
   //: What a crash brings -- the crew, the stretcher, the beacons, the marks on a car, a police
   //: car's light bar, a hole dug -- drawn once, out of sight, while the city warms up: the compile
   //: gate (module 27) readies their shaders behind the loading screen. The first crash in play
@@ -7747,7 +8568,7 @@ diffuseColor.rgb *= kbCloth;`);
   {
     const rehearsal = new THREE.Group(), tiny = new THREE.PlaneGeometry(0.01, 0.01);
     rehearsal.name = "city-rehearsal"; rehearsal.position.set(0, -400, 0);
-    for (const m of [...(scenes.materials || []), HOLE_MAT]) rehearsal.add(new THREE.Mesh(tiny, m));
+    for (const m of [...(scenes.materials || []), HOLE_MAT, shards.material]) rehearsal.add(new THREE.Mesh(tiny, m));
     // The marks carry a colour with its alpha at each corner (a shader of their own for that).
     const marked = tiny.clone(); marked.setAttribute("color", new THREE.BufferAttribute(new Float32Array(marked.attributes.position.count * 4).fill(1), 4));
     rehearsal.add(new THREE.Mesh(marked, SCUFF_MAT));
@@ -7759,15 +8580,31 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Someone hit by a car at ``speed``, the way it was going (dx, dz): gone over, folded onto its
   //: bonnet and carried, or thrown (crash.mjs personImpact). ``by``: the car's id, or "me".
-  function struck(q, by, dx, dz, speed, model, stop = null) {
-    flings.set(q.id, { kind: personImpact(speed), t0: performance.now(), x: q.x, z: q.z, dx, dz, speed, by, car: VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan, stop: stop ?? Math.max(1, speed * speed / (2 * 6.5)) });
+  //: (crash.mjs struckBy: by the height of the car's leading edge against the body's centre of mass,
+  //: the speed, and where across the front they were -- wrapped onto the bonnet and carried,
+  //: thrown ahead, off over a wing, over the roof, or knocked down and gone over.) ``at``: the
+  //: car's place and heading, for where across its front they stood.
+  function struck(q, by, dx, dz, speed, model, stop = null, at = null) {
+    const dims = VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan;
+    let vehicle = null, height = 1.75, kg = 75;
+    try { vehicle = physics()?.body(`vehicle:${model}`, { dims }).vehicle || null; } catch { vehicle = null; }
+    try { const b = bodyFor(q.person, bodies); height = b.height || 1.75; kg = 75 * (b.build || 1) * (height / 1.75) ** 2; } catch { /* as an average adult */ }
+    const offset = at ? Math.max(-1, Math.min(1, ((q.x - at.x) * -dz + (q.z - at.z) * dx) / (dims[0] / 2))) : 0;
+    const plan = struckBy({ speed, vehicle, car: dims, person: { height_m: height, kg }, offset, braking: stop === null || stop < speed * speed / 4, seed: hash32(q.id) });
+    flings.set(q.id, { kind: plan.kind, plan, t0: performance.now(), x: q.x, z: q.z, dx, dz, speed, by, car: dims, sep: null });
+    // What a body does to the car that hit it: a dent in the bonnet, the windscreen cracked by the head.
+    if (plan.dents_bonnet || plan.cracks_windscreen) {
+      const where = { zone: "front", bias: offset, at: 0, level: Math.min(0.12, 0.012 * speed), wide: 0.3, glass: plan.cracks_windscreen ? ["windscreen"] : [], scratched: true };
+      if (by === "me") flings.get(q.id).where = where; else dentCar(by, where, speed * 0.35);
+    }
+    return plan;
   }
   //: A car of the city's that could not stop: it hits you, or someone on foot.
   let lastCityCrash = -Infinity;
   async function carHit(hit, people) {
     const v = district.roster?.vehicles.get(hit.car);
     jolts.set(hit.car, { t0: performance.now(), speed: hit.speed });
-    debrisAt(hit.x - Math.sin(hit.yaw) * 2, hit.z - Math.cos(hit.yaw) * 2, hit.yaw, hit.speed);
+    if (hit.kind === "vehicle" && hit.speed >= 5) debrisAt(hit.x - Math.sin(hit.yaw) * 2, hit.z - Math.cos(hit.yaw) * 2, hit.yaw, hit.speed);
     const dx = -Math.sin(hit.yaw), dz = -Math.cos(hit.yaw);
     // The marks it leaves (crash.mjs): the front of the one that hit -- a body gives less than a
     // car does -- and, of a car hit, the part of it that was struck.
@@ -7784,6 +8621,7 @@ diffuseColor.rgb *= kbCloth;`);
       knockBack(dx, dz, hit.speed);
       const r = await send("collision", { kind: "hit_by_car", speed: hit.speed, vehicle: { id: hit.car, plate: v?.plate, x: hit.x, z: hit.z, yaw: hit.yaw } });
       if (r.ok) notify(`Hit by a car (${v?.plate || "?"}) at ${Math.round(hit.speed * MPH)} mph: ${r.injury.type}, -${r.injury.health} health. ${r.paid_by ? `${r.paid_by[0].toUpperCase()}${r.paid_by.slice(1)} pays the hospital.` : ""}`);
+      if (r.ok && r.admitted) hurt.down(r, { x: me().x, z: me().z, yaw: hit.yaw });
       return;
     }
     // Between the city's own people a crash with casualties is an event, not the traffic's
@@ -7798,7 +8636,7 @@ diffuseColor.rgb *= kbCloth;`);
     const driver = district.roster.people.get(v.owner), targetDriver = other && district.roster.people.get(other.owner);
     const target = hit.kind === "vehicle" ? { ...hit.target, id: other.id, plate: other.plate, driver: other.owner, driverName: targetDriver?.name, kind: "vehicle", where: otherWhere }
       : { id: q.id, name: q.person?.name, x: q.x, z: q.z, yaw: q.yaw, kind: "person" };
-    if (q) struck(q, hit.car, dx, dz, hit.speed, v.model, 0.5);
+    if (q) struck(q, hit.car, dx, dz, hit.speed, v.model, 0.5, hit);
     const incident = world.npcCollision({ id: hit.id, vehicle: { id: v.id, plate: v.plate, driver: v.owner, driverName: driver?.name, x: hit.x, z: hit.z, yaw: hit.yaw, where: hitWhere }, target,
       speed: hit.speed, context: { ...hit.context, region: district.region, lonLat: ctx.toLonLat?.(hit.x, hit.z) } });
     // A partial person in it pays their share out of their own balance (fleet.mjs billPartial):
@@ -7829,47 +8667,17 @@ diffuseColor.rgb *= kbCloth;`);
     };
     requestAnimationFrame(step);
   }
-  //: Pieces of a car, thrown from a crash (the kit's debris), lying a while where they land.
-  const debrisGroup = new THREE.Group(); debrisGroup.name = "city-debris"; group.add(debrisGroup);
-  const debrisParts = [];
-  let debrisKit = null;
-  function loadDebris() {
-    if (debrisKit || !ctx.loadModel) return;
-    debrisKit = Promise.all(KENNEY_DEBRIS.map((n) => ctx.loadModel(ctx.asset(`city/models/kenney/${n}.glb`)).then((g) => {
-      const k = kenneyGeometry(THREE, g, null, n);
-      const mesh = new THREE.Mesh(k.geometry, new THREE.MeshLambertMaterial({ map: k.map }));
-      mesh.userData.debris = n;
-      return mesh;
-    }).catch(() => null))).then((list) => list.filter(Boolean));
+  //: What comes off in a crash: glass dice from a pane that went, chips and splinters of what was
+  //: struck (crash-effects.mjs createShards: one mesh, one material). Never parts: the kit's
+  //: doors, bumpers and tyres used to be thrown from every touch and lay in the road like things
+  //: dropped (the owner, 2026-11-28). ``debrisParts`` stays empty: nothing of a crash is picked up.
+  function debrisAt(x, z, yaw, speed, glass = false) {
+    // (Between two cars: glass only where a pane went -- a hard enough blow -- and a few chips of trim.)
+    const y = groundAt(x, z) + 0.8, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    if (glass || speed >= 9) shards.burst("glass", x, y, z, dx, dz, Math.min(9, speed), Math.min(70, 20 + Math.round(speed * 4)));
+    if (speed >= 5) shards.burst("plastic", x, y - 0.3, z, dx, dz, Math.min(7, speed), Math.min(10, Math.round(speed * 0.6)));
   }
-  async function debrisAt(x, z, yaw, speed) {
-    loadDebris();
-    const kit = debrisKit ? await debrisKit : [];
-    const n = Math.min(9, 2 + Math.round(speed * 0.5));
-    for (let i = 0; i < n; i += 1) {
-      const mesh = kit.length ? kit[i % kit.length].clone() : new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.35), lambert({ color: 0x9aa0a6 }));
-      const a = yaw + Math.PI + (Math.random() - 0.5) * 2.2, v = 1.5 + Math.random() * speed * 0.35;
-      mesh.scale.setScalar(kit.length ? 0.9 : 1);
-      mesh.position.set(x, groundAt(x, z) + 0.6, z);
-      debrisGroup.add(mesh);
-      // A part you can pick up once it lies still (a door, a bumper, a tyre; the rest is scrap).
-      const item = R.found.debris?.[mesh.userData.debris] || null, born = performance.now();
-      debrisParts.push({ mesh, vx: -Math.sin(a) * v, vz: -Math.cos(a) * v, vy: 2 + Math.random() * 3, spin: (Math.random() - 0.5) * 10, born, item, id: `debris:${Math.round(born)}:${i}` });
-    }
-    while (debrisParts.length > 60) { const old = debrisParts.shift(); old.mesh.removeFromParent(); }
-  }
-  function drawDebris(dt) {
-    const now = performance.now();
-    for (let i = debrisParts.length - 1; i >= 0; i -= 1) {
-      const d = debrisParts[i], m = d.mesh;
-      if (now - d.born > 120_000) { m.removeFromParent(); debrisParts.splice(i, 1); continue; }
-      if (d.vy === null) continue;
-      d.vy -= 9.8 * dt;
-      m.position.x += d.vx * dt; m.position.z += d.vz * dt; m.position.y += d.vy * dt; m.rotation.y += d.spin * dt; m.rotation.x += d.spin * 0.5 * dt;
-      const g = groundAt(m.position.x, m.position.z) + 0.04;
-      if (m.position.y <= g) { m.position.y = g; d.vx *= 0.4; d.vz *= 0.4; d.vy = Math.abs(d.vy) > 1.5 ? -d.vy * 0.3 : null; if (d.vy === null) m.rotation.x = 0; }
-    }
-  }
+  function drawDebris(dt) { shards.step(dt); }
   //: Nobody walks through you, nor you through them or a car: pushed apart, out of their way.
   function keepClear() {
     if (car.active || car.riding || transit.ride || !ctx.cityMode?.()) return;
@@ -7939,8 +8747,9 @@ diffuseColor.rgb *= kbCloth;`);
   addEventListener("keydown", (e) => {
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
-    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, nothing.
-    if (court.active || police.locked) return;
+    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
+    // down where a car left you, nothing.
+    if (court.active || police.locked || hurt.locked) return;
     if (e.key === " " && e.target instanceof HTMLButtonElement) return;   // Space on a focused button presses it
     // On the map the walker jumps too (Space); the game's other keys are City mode's.
     if (ctx.cityMode?.() === false) { if (e.key === " ") { e.preventDefault(); jumpKey(); } return; }
@@ -8199,7 +9008,7 @@ diffuseColor.rgb *= kbCloth;`);
     const right = W - 16 - card;                     // the profile card's left edge
     const free = F ? F.right + 10 : 12, pushed = Math.max(free, M ? M.right + 10 : 0);
     let left = right - pushed - tasksW >= 300 ? pushed : free;
-    tasksCard.hidden = !on || !self() || right - left < tasksW + 8;
+    tasksCard.hidden = !on || !self() || right - left < tasksW + 8 || PHONE_UI;
     if (!tasksCard.hidden) { root.style.setProperty("--city-tasks-x", `${Math.round(left)}px`); left += tasksW; }
     // The buttons between the cards, joined to them; under them when there is no room.
     const gap = right - left;
@@ -8221,7 +9030,7 @@ diffuseColor.rgb *= kbCloth;`);
     root.style.setProperty("--city-card-h", `${P && P.height ? Math.round(P.height) : 0}px`);
     // The compass under the profile card while the game is on.
     if (cp) cp.style.top = on && P && P.height ? `${Math.round(P.bottom + 8)}px` : "16px";
-    const B = on ? actionBar.getBoundingClientRect() : null, C = cp ? cp.getBoundingClientRect() : null;
+    const B = on && !PHONE_UI ? actionBar.getBoundingClientRect() : null, C = cp ? cp.getBoundingClientRect() : null;   // (with the phone the bar is a row of chips at the foot)
     root.style.setProperty("--city-under", `${Math.round(Math.max(B && B.height ? B.bottom : y + 44, C ? C.bottom : 0, P ? P.bottom : 0) + 8)}px`);
     // The messages tab at the left edge, clear of the map's controls while they are open.
     messages().layout({ on: on && Boolean(self()), left: M ? M.right + 6 : 0 });
@@ -8244,8 +9053,11 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self();
     const game = ctx.enabled() && ctx.cityMode?.() !== false;
     const on = game && Boolean(p);
-    actionBar.hidden = !game; profileCard.hidden = !on;
-    const acts = game ? actionsHere() : [];
+    actionBar.hidden = !game; profileCard.hidden = !on || PHONE_UI;
+    // (With the phone, a taxi is called and a bus found in its Maps: the chips that only opened
+    // the old ride panel are gone; getting in and out, on Enter, stay.)
+    const acts = (game ? actionsHere() : []).filter((a) => !(PHONE_UI && ["ride", "stop"].includes(a.id) && !a.key));
+    if (PHONE_UI) { actionBar.hidden = !game || !acts.length; phonePocket?.show(on); if (on) phonePocket?.set(messages().unread(), { ...p.vitals, low: p.vitals.stamina < R.vitals.stamina.low }); }
     const key = acts.map((a) => `${a.id}:${a.label}`).join("|");
     if (key !== actionsKey) {
       actionsKey = key;
@@ -8903,6 +9715,142 @@ diffuseColor.rgb *= kbCloth;`);
   globalThis.addEventListener?.("keydown", (e) => { if (e.key === "Escape" && panel) { panel.remove(); panel = null; } });
   refresh();
 
+  // ---- the phone (docs/79-phone.md) -----------------------------------------------------------
+  //: The phone (phone.mjs), loaded the first time it is taken out; the way there in the street
+  //: (phone-guide.mjs), the first time Go is pressed; the pocket button, always (phone-pocket.mjs).
+  //: What follows is only the wiring: what the phone's apps read of the city, and do in it.
+  // (``var``: drawBars and the tick read these before this part of startCity has run.)
+  var phoneUI = null, phoneGuide = null, phonePocket = null;
+  let phoneLoading = null, phoneRoutes = null, phonePhotos = null, phoneSide = null;
+  const phoneKey = () => { if (phoneUI?.isOpen()) phoneUI.close(); else phoneOpen(); };
+  KEYS.t = phoneKey;
+  async function phoneOpen(appId = null, opts = {}) {
+    if (!phoneUI) {
+      phoneLoading ||= Promise.all([import("./phone.mjs"), import("./phone/routes.mjs")]).then(([P, routesMod]) => { phoneRoutes = routesMod; phoneUI = P.createPhone(phoneApi); return phoneUI; });
+      await phoneLoading;
+    }
+    return phoneUI.open(appId, opts);
+  }
+  if (PHONE_UI) {
+    phonePocket = pocketButton(() => phoneKey());
+    phonePocket.show(false);
+    // The top bar's buttons are in the phone now (Shop, Maps' taxi, Settings' time and controls):
+    // what stays on the play screen is what can be done just here.
+    alwaysActions.style.display = "none";
+    actionBar.classList.add("phone-ui");
+    doc.head.append(Object.assign(doc.createElement("style"), { textContent: "#city-top.phone-ui{top:auto!important;bottom:142px;left:50%!important;width:auto!important;max-width:calc(100vw - 260px);transform:translateX(-50%);padding:0;background:none;box-shadow:none;border-radius:0}"
+      + "#city-top.phone-ui .here{border-top:0;padding-top:0}#city-top.phone-ui button{background:rgba(17,24,39,.82);box-shadow:0 3px 10px rgba(0,0,0,.25);padding:6px 11px}#city-top.phone-ui button.primary{background:#1f6feb}" }));
+    messages().usePhone();
+    hudBox.onclick = () => phoneOpen("finances");
+    hudBox.title = "Your phone: Finances";
+    hud();
+  }
+  //: The view's own side panels (the controls, the online lender) drawn inside the phone.
+  function sideInto(host, kind, props = {}) {
+    closeSide();
+    const el = h("div", { className: `kb-side-in kb-side-${kind}` });
+    host.replaceChildren(el);
+    side = { kind, el, place: null, store: 0, inPhone: true, ...props };
+    phoneSide = side;
+    drawSide();
+  }
+  function sideOut() { if (side && side === phoneSide) side = null; phoneSide = null; }
+  const gameSec = () => Date.now() / 1000;
+  //: The task spots for the Maps app: where each thing you have to do, or could take, is.
+  function phonePins() {
+    const p = self(), here = me(), out = [];
+    if (!p) return out;
+    const add = (kind, label, x, z, more = {}) => { if (Number.isFinite(x) && Number.isFinite(z)) out.push({ id: `${kind}:${out.length}`, kind, label, x, z, d: Math.hypot(x - here.x, z - here.z), ...more }); };
+    const g = objective();
+    if (g && Number.isFinite(g.x)) add(p.delivery ? (p.delivery.stage === "pickup" ? "pickup" : "dropoff") : p.errand && /^Errand/.test(g.label) ? "errand" : p.clocked?.task ? "shift" : /^Go to work/.test(g.label) ? "shift" : "you_go", g.label.split(" — ")[0], g.x, g.z, { sub: "where you are going next", order: 0, steps: p.task?.steps });
+    for (const o of todoItems()) {
+      if (!Number.isFinite(o.x) || o.now) continue;
+      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /interview/i.test(o.label) ? "interview" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
+      add(k, o.label, o.x, o.z, { sub: o.sub || "", order: 1 });
+    }
+    if (!p.task && !p.delivery) for (const o of taskOffers()) {
+      const at = o.from || o.stops?.[0] || o.to;
+      const [x, z] = at && Number.isFinite(at.x) ? [at.x, at.z] : at?.at ? ctx.fromLonLat(at.at[1], at.at[0]) : [NaN, NaN];
+      add(o.kind === "courier" ? "courier" : "offer", o.title, x, z, { sub: `${R.fmt(o.pay)} · ${o.km.toFixed(1)} km`, steps: o.steps, order: 3, take: () => send("take_task", { task: o }).then((r) => { notify(r.ok ? `${r.task.title}: ${r.task.steps[0]}.` : r.error); return r; }) });
+    }
+    if (!p.errand) for (const o of errandOffers()) add("errand", `Errand: ${o.to.who || "a neighbour"}`, o.to.x, o.to.z, { sub: `${R.fmt(o.fee)} + ${R.fmt(o.cost)} back · buy ${o.items.map((i) => R.items[i].name.toLowerCase()).join(", ")}`, order: 4,
+      take: () => send("take_errand", { to: o.to, items: o.items }).then((r) => { notify(r.ok ? `Errand for ${o.to.who || "a neighbour"}: bring it to ${o.to.name || "their door"}.` : r.error); return r; }) });
+    for (const a of view?.registry?.held(p.account) || []) {
+      if (a.kind === "vehicle" && Number.isFinite(a.attrs?.x)) add("car", R.vehicles.models[a.attrs.model]?.name || "Your car", a.attrs.x, a.attrs.z, { sub: a.attrs.plate || "", order: 5 });
+      if (a.kind === "home" && Number.isFinite(a.attrs?.x)) add("home", a.attrs.address || "Home", a.attrs.x, a.attrs.z, { order: 6 });
+    }
+    return out;
+  }
+  //: The district as the Maps app draws it, in metres: made once a district (it is kept by the app).
+  function phoneMap() {
+    const streets = [], paths = [], buildings = [], water = [], beach = [], lots = [], piers = [];
+    for (const w of district.allWays?.values() || []) {
+      if (w.kind === "street") streets.push({ pts: w.pts, name: w.name, w: w.road_m || (w.lanes || 2) * 3.4 + (w.service ? -2 : 0) });
+      else paths.push(w.pts);
+    }
+    for (const b of district.allBuildings?.values() || []) if (b.ring) buildings.push(b.ring);
+    const xy = (pts) => pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat));
+    const api = globalThis.kerbside?.activeGuest?.api;
+    for (const w of api?.cityWays?.() || []) {
+      if (!Array.isArray(w.points) || w.points.length < 3) continue;
+      if (w.kind === "water") water.push(xy(w.points)); else if (w.kind === "beach") beach.push(xy(w.points));
+      else if (w.kind === "parking_lot") lots.push(xy(w.points)); else if (w.kind === "pier") piers.push(xy(w.points));
+    }
+    const parks = (api?.cityParks?.() || []).filter((q) => Array.isArray(q.p) && q.p.length > 2).map((q) => ({ name: q.n || null, ring: xy(q.p) }));
+    return { streets, paths, buildings, parks, water, beach, lots, piers };
+  }
+  //: The taxi you called, for the map: where it is, how long it will be, what it has cost so far.
+  function phoneTaxi() {
+    if (!taxi.phase) return null;
+    const left = taxi.route ? Math.max(0, taxi.route.length - taxi.d) : 0, limit = TL.taxi_max_wait_s + ((world || view)?.rideState?.(myId)?.extend ? 60 : 0);
+    const km = transit.ride?.vehicle === taxi.id ? transit.ride.km : 0;
+    return { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left, etaS: left / TL.taxi_speed_ms, waitLeft: taxi.phase === "waiting" ? limit - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * km) };
+  }
+  const phoneApi = {
+    R, fmt: (v) => R.fmt(v), h,
+    world: () => view, player: () => self(), status: () => view.cmd_status.call(view, myId), send, notify, me: () => ({ x: me().x, z: me().z, yaw: ctx.getYaw() }),
+    now: () => view?.now ?? gameNow(), year: () => new Date(gameNow()).getUTCFullYear(),
+    chain: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z); return jurisdictionAt(R, lon, lat, district.county).chain; },
+    clock: () => { const t = timeAt(gameNow()), m = /^(\w+)\s+(\d+:\d+)/.exec(t.label || ""), day = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" }[m?.[1]];
+      return { time: m ? m[2] : t.label, date: `${day || m?.[1] || ""}${clockHeld() ? " · time held" : ""}` }; },
+    badges: () => ({ messages: messages().unread() }), objective: () => { const g = objective(); return g && { ...g, d: Number.isFinite(g.x) ? Math.hypot(g.x - me().x, g.z - me().z) : NaN, dText: Number.isFinite(g.x) ? `${Math.round(Math.hypot(g.x - me().x, g.z - me().z))} m away` : "", kind: "you_go" }; },
+    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
+    onOpen: () => { closeSide(); closePanel(); }, onClose: () => { sideOut(); },
+    messages: () => messages(),
+    // Maps.
+    mapData: phoneMap, tasks: phonePins, stops: () => district.stops || [], nextBuses: (name) => { const s = (district.stops || []).find((x) => x.name === name); return s ? nextBuses(s, Date.now()) : []; },
+    search: (q) => { const k = q.toLowerCase(), here = me(); return district.places.filter((pl) => `${pl.name || ""} ${storesAt(R, pl.keys).map((s) => s.name).join(" ")} ${(pl.tenants || []).map((t) => t.n).join(" ")}`.toLowerCase().includes(k)).map((pl) => ({ label: placeName(pl) || "A place", sub: address(pl.name) || "", x: pl.x, z: pl.z, d: Math.hypot(pl.x - here.x, pl.z - here.z) })).sort((a, b) => a.d - b.d).slice(0, 20); },
+    placeAt: (x, z) => { const pl = nearestPlace(undefined, 12, district.places.filter((q) => Math.abs(q.x - x) < 40 && Math.abs(q.z - z) < 40)); return pl ? { label: placeName(pl) || "A building", sub: address(pl.name) || "", x: pl.x, z: pl.z } : null; },
+    wordsAt: (x, z) => labelAt("Dropped pin", x, z),
+    routes: (to) => phoneRoutes.routeOptions(R, district.streets, district.lines, { x: me().x, z: me().z }, to, gameSec(), { car: (view?.registry?.held(self()?.account) || []).some((a) => a.kind === "vehicle"), bike: ownsBicycle() }),
+    taxi: phoneTaxi, callTaxi: (dest) => { callTaxi(dest); return taxi.phase === "coming" ? { ok: true } : { ok: false }; },
+    cancelTaxi: () => { if (taxi.phase !== "riding") { Object.assign(taxi, { phase: null, route: null, at: null }); return send("cancel_taxi"); } return { ok: false }; },
+    walkThere: (x, z, label) => startNav(x, z, label),
+    guide: async (dest, option) => {
+      if (!phoneGuide) { const G = await import("./phone-guide.mjs"); phoneGuide = G.createGuide({ THREE, group, groundAt, doc, me: () => me(), yaw: () => ctx.getYaw(), streets: district.streets, onEnd: () => {} }); }
+      phoneGuide.start(dest, option);
+    },
+    guideState: () => phoneGuide?.state() || null, stopGuide: () => phoneGuide?.stop("ended"),
+    // Shop.
+    wares: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z), chain = jurisdictionAt(R, lon, lat, district.county).chain; return onlineWares().map((x) => { const price = Math.round(x.it.price * R.online_store.markup * 100) / 100; return { ...x, cat: categoryOf(x.it), price, tax: itemTax(R, chain, x.it, price, view?.laws) }; }); },
+    categories: () => CATEGORIES, services: () => onlineServices(), effectText, weightWord: (kg) => (self() ? weightClass(R, kg, self().vitals.strength) : null),
+    homes: () => { const here = me(); return listings().map((l) => ({ l, name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, d: Math.hypot(l.x - here.x, l.z - here.z) })); },
+    mortgageTerms: (price) => mortgageTerms(R, price),
+    market: () => view?.marketListings?.(myId) || [],   // (the server's view carries them: phone-world.mjs fromJSON)
+    whenText: (at) => { const s = ((view?.now ?? gameNow()) - at) / 1000; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; },
+    get photos() {
+      if (!phonePhotos && kit && ctx.photo) import("./phone/photos.mjs").then((M) => { phonePhotos ||= M.createPhotos({ THREE, kit, photo: ctx.photo, R }); phoneUI?.redraw(); });
+      return phonePhotos;
+    },
+    syncSlots: () => syncSlots(true),
+    // Assets.
+    openings: () => onlineJobs(), placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    // Settings.
+    hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
+    account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
+    sideInto, sideOut, openProfile: () => { phoneUI?.close(); openPanel(true); },
+  };
+
   // The multiplayer session's hooks: what this walker's car is, and drawing the others'.
   return {
     //: How the crowd and the traffic were drawn last frame: so many at each tier (full, moderate,
@@ -8911,15 +9859,68 @@ diffuseColor.rgb *= kbCloth;`);
     fleetNow: () => district.city,
     detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
-    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
+    //: walking into one, a thing dropped; what the ground is at a place and what a hand takes from it.
+    physics: { body: (ref, opt) => physics()?.body(ref, opt) ?? null, meet: (a, b, o) => physics()?.meet(a, b, o) ?? null, walkInto: (q, o) => physics()?.walkInto(q, o) ?? null, drop: (a, b, o) => physics()?.drop(a, b, o) ?? null,
+      groundAt: groundIs, on: (what, fn) => { (physicsHeard[what] ||= []).push(fn); }, shards: () => ({ lying: shards.count(), moving: shards.awake() }), laid: () => laid.size, rests: () => rests,
+      //: For checks from outside (the headless harness): the car you are driving put at (x, z)
+      //: heading ``yaw`` at ``speed`` m/s; what a crash could meet round a place; the nearest person
+      //: on foot struck as by a ``model`` at ``speed`` (the picture of it only: the books are not told).
+      stage: (x, z, yaw, speed) => { if (!car.active) return false; car.x = x; car.z = z; car.yaw = yaw; ctx.moveAvatarTo(x, z, true); const ctl = car.ctl || (car.ctl = carState({ x, z, yaw, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2] })); ctl.x = x; ctl.z = z; ctl.yaw = yaw; ctl.v = speed; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = speed; car.lastCrash = 0; return true; },
+      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { const r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
+      state: () => ({ driving: car.active, x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, model: car.model, damage: car.vehicle ? view?.registry.get(car.vehicle)?.attrs?.damage || null : null, me: me(), people: visible.people.length, flings: flings.size, movers: movers.length }),
+      //: A straight run of ``len`` metres up to (tx, tz) clear of buildings (and of other things, for the car's width): { x, z, yaw } or null.
+      approach: (tx, tz, len = 10, wall = false) => {
+        const prox = ctx.objects?.();
+        let best = null;
+        for (let k = 0; k < 24; k += 1) {
+          const a = (k / 24) * Math.PI * 2, fx = -Math.sin(a), fz = -Math.cos(a);
+          let ok = true, road = 0;
+          for (let d = wall ? 1.2 : 2.6; d <= len + 2.6 && ok; d += 0.6) {
+            const x = tx - fx * d, z = tz - fz * d;
+            const solid = (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle");
+            if (district.city?.footprintAt?.(x, z) || district.city?.footprintAt?.(x - fz * 1.1, z + fx * 1.1) || district.city?.footprintAt?.(x + fz * 1.1, z - fx * 1.1)) ok = false;
+            else if ((prox?.instancesNear?.(x, z, 1.6, solid, 1) || []).length || ctx.solidAt?.(x, z, 1.1)) ok = false;
+            else if (ctx.roadAt?.(x, z)) road += 1;
+          }
+          if (ok && (!best || road > best.road)) best = { x: tx - fx * len, z: tz - fz * len, yaw: a, road };
+        }
+        return best;
+      },
+      //: The nearest building wall with a clear run up to it: { x, z (on the wall), start: { x, z, yaw } }.
+      wallNear: (x, z, reach = 80) => {
+        let best = null;
+        for (let k = 0; k < 36; k += 1) {
+          const a = (k / 36) * Math.PI * 2, fx = -Math.sin(a), fz = -Math.cos(a);
+          for (let d = 12; d < reach; d += 0.5) {
+            const px = x + fx * d, pz = z + fz * d;
+            if (!district.city?.footprintAt?.(px, pz)) continue;
+            let ok = true;
+            for (let b = 1; b <= 11 && ok; b += 0.5) { const qx = px - fx * b, qz = pz - fz * b; if (district.city.footprintAt(qx, qz) || (ctx.objects?.()?.instancesNear?.(qx, qz, 1.4, () => true, 1) || []).length) ok = false; }
+            if (ok && (!best || d < best.d)) best = { d, x: px, z: pz, start: { x: px - fx * 10.5, z: pz - fz * 10.5, yaw: a } };
+            break;
+          }
+        }
+        return best;
+      },
+      shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
+      enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
+      walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
+      picture: (...a) => ctx.pictureFrom?.(...a) ?? null,
+      struckAt: () => visible.people.filter((q) => flings.has(q.id) || rests.get(q.id)?.crash).map((q) => ({ id: q.id, x: q.x, z: q.z, lift: q.lift || 0, move: q.hitMove?.name || null, at: q.hitMove?.at ?? null })),
+      partsAt: (x, z, r = 0.9) => (ctx.objects?.()?.instancesNear?.(x, z, r, () => true, 20) || []).map((t) => { const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m); m.premultiply(t.o.matrixWorld); const up = new THREE.Vector3(0, 1, 0).transformDirection(m); return { a: archetypeId(t.archetype), x: +t.x.toFixed(2), z: +t.z.toFixed(2), up: [+up.x.toFixed(2), +up.y.toFixed(2), +up.z.toFixed(2)], surface: t.o.userData?.surface }; }),
+      speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
+      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
+      strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
+    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
-    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
+    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
-    walkFactor: walkFactorNow, walked, actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
+    walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
@@ -8930,6 +9931,8 @@ diffuseColor.rgb *= kbCloth;`);
     arrestDrill: () => police.arrestNow({ id: `drill:${Date.now()}`, crime: "battery", severity: 4 }, { x: me().x + 1.6, z: me().z + 0.8 }),
     //: Someone down in the street a few metres ahead, kept down for ``s`` seconds, for checks of the
     //: ambulance that comes (crash-scene.mjs).
+    hurtDrill: async (speed = 8) => { const at = me(), r = await send("collision", { kind: "hit_by_car", speed, vehicle: { id: `drill:car:${Date.now()}`, x: at.x, z: at.z, yaw: 0 } }); if (r.ok && r.admitted) hurt.down(r, { x: at.x, z: at.z, yaw: 0 }); return r; },
+    hurt: () => hurt.state(),
     casualtyDrill: (s = 120) => { const at = me(), q = { id: `drill:${Date.now()}`, x: at.x + 4, z: at.z + 1, yaw: 0 }; const t0 = performance.now(); const i = setInterval(() => { if (performance.now() - t0 > s * 1000) clearInterval(i); else scenes.casualty(q, performance.now()); }, 500); return q.id; },
     hittable: () => { const a = nearestHittable(R.tools.reach_m); return a && { kind: a.kind, d: a.d, id: a.q?.id || null }; },
     actNow: () => ({ kind: pose.kind, step: pose.step ? { by: pose.step.by, step_s: pose.step.step_s } : null, punch: pose.punch ? { done: pose.punch.done, started: pose.punch.t0 !== null } : null, move: ctx.moveActive?.() }),
@@ -8966,8 +9969,12 @@ diffuseColor.rgb *= kbCloth;`);
     },
     placePeerCar, carChanged: () => {}, world: () => world, view: () => view, applyHomeInterior: args => send("customize_home", args), applyBusinessInterior: args => send("customize_business", args), notify, district, visible: () => visible, get me() { return myId; }, books: () => ({ state: online.state, why: online.why, version: online.version }),
     storeSigns: () => [...storeSigns].map(([id, x]) => ({ id, key: x.key, parts: x.group.children.length })),
-    scan: () => scan, objective: () => objective(), taskOffers: () => taskOffers(), drawnCars: () => drawnCars, walkerBlocked, walkerSlide, carsAt, cameraBlockers, cameraCue,
+    scan: () => scan, objective: () => objective(), taskOffers: () => taskOffers(), drawnCars: () => drawnCars, walkerBlocked, walkerSlide, carsAt, walkerMeets, cameraBlockers, cameraCue,
     water: (cls, at) => waterProperties(R, cls, at), send,
+    //: The phone (docs/79-phone.md): open(app?, opts?) out of the pocket, close(), isOpen(), app(), and
+    //: for checks the way there in the street (guide) and the photos made so far.
+    phone: () => ({ open: (app = null, opts = {}) => phoneOpen(app, opts), close: () => phoneUI?.close(), isOpen: () => Boolean(phoneUI?.isOpen()), app: () => phoneUI?.appId() || null,
+      guide: () => phoneGuide?.state() || null, ui: () => phoneUI, api: phoneApi }),
     //: For looking at the fleet: each kind it draws at ``tier`` side by side from (x, z) along +x,
     //: facing ``yaw``, in ``colour`` (the bus in its livery); called again, the row is taken away
     //: first. Resolves to what was laid out.

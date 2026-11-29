@@ -7,7 +7,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { BODY_MIX, CAR_MODELS, CA_REGISTRATIONS_2024, FLEET_FOR, KENNEY_FOR, PRIVATE_KIND_SHARE, bodyDims, bodyFile, bodyOf, carSurface, fleetFile, fleetMaterial } from "../docs/city/vehicles.mjs";
+import { BODY_MIX, CAR_MODELS, CA_REGISTRATIONS_2024, FLEET_FOR, LIVERY_FOR, PRIVATE_KIND_SHARE, VEHICLE_DIMS, bodyDims, bodyFile, bodyOf, carSurface, fleetFile, fleetMaterial } from "../docs/city/vehicles.mjs";
 import { PRIVATE_MIX } from "../docs/city/fleet.mjs";
 
 const ROOT = new URL("../", import.meta.url);
@@ -46,7 +46,7 @@ test("the page's record of each car is the build's", () => {
   assert.deepEqual(PRIVATE_KIND_SHARE, Object.fromEntries(PRIVATE_MIX));
 });
 
-test("the bought-in models are most of the street, in California's order, the rest the fleet's and the kit's", () => {
+test("the bought-in models are most of the street, in California's order, the rest the fleet's", () => {
   const share = (kind, id) => BODY_MIX[kind].find(([k]) => k === id)?.[1] || 0;
   // California's order kept (the Civic the commonest), drawn up well past its registrations.
   assert.ok(share("sedan", "civic") > share("sedan", "sonata"));
@@ -55,7 +55,7 @@ test("the bought-in models are most of the street, in California's order, the re
   const N = 40000, counts = {};
   for (let i = 0; i < N; i += 1) {
     const shade = (i * 0.6180339887 + 0.137) % 1;
-    for (const kind of ["sedan", "suv", "pickup", "economy", "compact_ev", "delivery_van", "tow_truck"]) {
+    for (const kind of ["sedan", "suv", "pickup", "economy", "compact_ev", "delivery_van", "tow_truck", "taxi", "patrol", "ambulance"]) {
       const b = bodyOf(kind, shade), key = `${kind}:${b.source}:${b.id}`;
       counts[key] = (counts[key] || 0) + 1;
     }
@@ -63,18 +63,19 @@ test("the bought-in models are most of the street, in California's order, the re
   for (const [kind, list] of Object.entries(BODY_MIX)) for (const [id, s] of list) {
     assert.ok(Math.abs(counts[`${kind}:car:${id}`] / N - s) < 0.01, `${kind} ${id}: ${counts[`${kind}:car:${id}`] / N} vs ${s}`);
   }
-  // Most private cars are bought-in or fleet models; the kit's are the rest.
-  const imported = (kind) => Object.entries(counts).filter(([k]) => k.startsWith(`${kind}:`) && !k.includes(":kit:")).reduce((a, [, n]) => a + n, 0) / N;
-  for (const kind of ["sedan", "suv", "pickup", "economy"]) assert.ok(imported(kind) >= 0.7, `${kind}: ${imported(kind)}`);
+  // Every car is a bought-in or fleet model: nothing is left over for a toy.
+  const imported = (kind) => Object.entries(counts).filter(([k]) => k.startsWith(`${kind}:`) && (k.includes(":car:") || k.includes(":fleet:"))).reduce((a, [, n]) => a + n, 0) / N;
+  for (const kind of ["sedan", "suv", "pickup", "economy", "compact_ev", "taxi", "ambulance"]) assert.equal(imported(kind), 1, `${kind}: ${imported(kind)}`);
   assert.ok(counts["suv:fleet:jeep"] / N > 0.5);
   assert.ok(counts["economy:fleet:cuore"] / N > 0.6);
-  for (const v of KENNEY_FOR.sedan) assert.ok(counts[`sedan:kit:${v}`] / N > 0.08, `sedan ${v}`);
+  // The taxi the Sonata in its cab livery, the ambulance its own type III model.
+  assert.equal(counts["taxi:car:sonata"], N);
+  assert.equal(counts["ambulance:car:e450"], N);
   // No kit van or truck on the street (2026-11-27): every pickup and tow truck the Frontier, every
   // delivery van the ProMaster.
   assert.equal(counts["pickup:car:frontier"], N);
   assert.equal(counts["tow_truck:car:frontier"], N);
   assert.equal(counts["delivery_van:car:promaster"], N);
-  for (const kind of ["pickup", "delivery_van", "box_truck", "tow_truck"]) assert.equal(KENNEY_FOR[kind], undefined, kind);
   // The same car the same body, whatever the tier or the visit.
   assert.deepEqual(bodyOf("sedan", 0.4242), bodyOf("sedan", 0.4242));
   assert.equal(bodyOf("sedan", 0).id, "civic", "a car of yours (number 0) is the commonest model");
@@ -136,6 +137,26 @@ test("every part meets the light as its catalogued material does, and none is a 
   assert.ok("KB_GLOSS" in paint.defines && !("KB_PLAIN" in paint.defines));
   const near = fleetMaterial(THREE, { name: "metal", geometry, tint: false, glass: false }, { standard: true });
   assert.ok(near.isMeshStandardMaterial && !("KB_PLAIN" in (near.defines || {})), "the page's plain light gives the standard one its lobe");
+});
+
+test("every kind of vehicle resolves to an imported model's file at every tier: no hand-made or kit car can be drawn", async () => {
+  const kinds = new Set([...Object.keys(VEHICLE_DIMS), ...Object.keys(JSON.parse(readFileSync(new URL("docs/city/rules.json", ROOT), "utf8")).vehicles.models)]);
+  for (const kind of kinds) for (let i = 0; i < 200; i += 1) {
+    const body = bodyOf(kind, i / 200);
+    assert.ok(body.source === "car" || body.source === "fleet", `${kind} ${i}: ${body.source}`);
+    for (const tier of ["full", "npc", "mid"]) {
+      const file = bodyFile(body, tier);
+      assert.ok(file && existsSync(new URL(`docs/${file}`, ROOT)), `${kind} ${tier}: ${file}`);
+    }
+  }
+  // The kit and its loaders are gone from the code and the files.
+  const vehicles = await import("../docs/city/vehicles.mjs");
+  for (const name of ["KENNEY_FOR", "kenneyVariant", "kenneyGeometry", "kenneyMaterial", "importedKitCar", "KENNEY_DEBRIS"]) assert.equal(vehicles[name], undefined, name);
+  assert.ok(!existsSync(new URL("docs/city/models/kenney", ROOT)), "the Kenney Car Kit's files are deleted");
+  const VIEW = readFileSync(new URL("docs/city/view.mjs", ROOT), "utf8");
+  assert.ok(!/kenney|importedKitCar|fitKit/i.test(VIEW.replace(/\/\/.*$/gm, "")), "the view loads no kit car");
+  // Liveries are painted on imported bodies: the taxi's, the patrol's, the bus's, the ambulance's.
+  for (const kind of ["taxi", "patrol", "bus", "ambulance"]) assert.match(LIVERY_FOR[kind].glsl, /vec3 liveryAt\(vec3 p, vec3 paint\)/, kind);
 });
 
 test("no car is drawn from code; the view tags each part with its surface", () => {

@@ -243,5 +243,21 @@ def test_mechanics_validation_names_what_is_wrong() -> None:
     assert any("unobtainium" in p for p in problems)
     assert any("adamant" in p for p in problems)
     assert any("nowhere" in p for p in problems)
+
+
+def test_every_thing_is_a_body_and_a_broken_body_is_named() -> None:
+    """Every archetype has a body with a hold that exists; a bad hold, wall or missing body is reported."""
+    data = json.loads(json.dumps(catalogue.load()))
+    mx = data["mechanics"]
+    assert len(mx["bodies"]) > 150 and len(mx["walls"]) > 10
+    mx["bodies"]["furniture.bench"]["hold"] = {"kind": "glued_by_magic"}
+    mx["bodies"]["building.exterior"]["wall"] = "cardboard"
+    del mx["bodies"]["furniture.bollard"]
+    mx["walls"]["brick"]["sources"] = ["hearsay"]
+    problems = catalogue.mechanics_problems(data)
+    assert any("glued_by_magic" in p for p in problems)
+    assert any("cardboard" in p for p in problems)
+    assert any("furniture.bollard: no body" in p for p in problems)
+    assert any("hearsay" in p for p in problems)
     with pytest.raises(ValueError):
         catalogue.validate(data)

@@ -32,8 +32,8 @@ def _run(body: str, names: tuple[str, ...]) -> dict:
                        for n in ("DOOR_CLEAR_M", "DOOR_LEAF_M"))
     if "normaliseGarages" in names:
         # The kerb cut a garage stands behind, and the driveway no tree stands in.
-        consts += "\nconst GARAGE_CUT_MARGIN_M = 0.15;\nconst DRIVEWAY_ZONES = [];"
-        names = (*names, "cutOnWall", "cutDrawnWidth", "drivewayZone", "inDriveway", "pointInRing")
+        consts += "\nconst GARAGE_CUT_MARGIN_M = 0.15;\nconst DRIVEWAY_ZONES = [];\nconst GARAGE_SINGLE_M = [2.44, 2.74], GARAGE_DOUBLE_M = 4.88;"
+        names = (*names, "cutOnWall", "cutDrawnWidth", "garageDoorWidth", "drivewayZone", "inDriveway", "pointInRing")
     if "normaliseGarages" in names:
         consts += "\nconst GARAGE_ALIGN_SLACK_M = 0.3, GARAGE_MIN_W_M = 2.2;"
         names = (*names, "garageOnItsCut", "garageFrontBlocked")

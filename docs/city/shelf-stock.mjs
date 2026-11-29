@@ -38,6 +38,24 @@ export function faceShelf(shelf, size, display = "row", { gap = 0.012, rows = 1,
     }
     return out;
   }
+  if (display === "peg") {
+    // Hung from hooks on the back board (cards of batteries, razors, chargers, totes): a hook every
+    // card's width and a little, each card hanging from its hook's tip by its hole -- never stood
+    // on the board -- one row under the board above, another under that where the clear height
+    // takes two. ``hook`` is the hook in the shelf's frame: from the back {x, y, z} out ``len``.
+    const pitch = Math.max(w + 0.035, 0.1), cols = Math.floor(len / pitch);
+    if (cols < 1) return out;
+    const hookLen = Math.min(shelf.deep - 0.03, Math.max(0.12, d * 3 + 0.04)), backZ = shelf.deep / 2 - 0.01;
+    const rowsUp = Math.max(1, Math.min(2, Math.floor((shelf.h - 0.04) / (h + 0.07))));
+    for (let r0 = 0; r0 < rowsUp; r0 += 1) for (let i = 0; i < cols; i += 1) {
+      if (out.length >= most) return out;
+      // The hook's tip a few cm under the board above (or under the row above); the card hangs
+      // with its top at the hook.
+      const hookY = shelf.h - 0.035 - r0 * (h + 0.07), x = x0 + (i + 0.5) * (len / cols);
+      out.push({ x, y: hookY - h - 0.005, z: backZ - hookLen + d / 2 + 0.01, yaw: 0, hook: { x, y: hookY, z: backZ, len: hookLen } });
+    }
+    return out;
+  }
   const cols = Math.floor((len + gap) / (w + gap));
   if (cols < 1) return out;
   const pitch = len / cols;
@@ -97,7 +115,8 @@ export function stockShelves(plan, sections, sizeOf, displayOf, { cap = 7500, pe
     if (!spots.length) continue;
     const n = Math.max(1, Math.floor(spots.length * keep)), pick = n >= spots.length ? spots : Array.from({ length: n }, (_, i) => spots[Math.floor((i + 0.5) * spots.length / n)]);
     const c = Math.cos(sh.yaw), s = Math.sin(sh.yaw), list = placed.get(id) || placed.set(id, []).get(id);
-    for (const p of pick) list.push({ x: sh.x + p.x * c + p.z * s, y: sh.y + p.y, z: sh.z - p.x * s + p.z * c, yaw: sh.yaw + Math.PI + p.yaw });
+    for (const p of pick) list.push({ x: sh.x + p.x * c + p.z * s, y: sh.y + p.y, z: sh.z - p.x * s + p.z * c, yaw: sh.yaw + Math.PI + p.yaw,
+      ...(p.hook ? { hook: { x: sh.x + p.hook.x * c + p.hook.z * s, y: sh.y + p.hook.y, z: sh.z - p.hook.x * s + p.hook.z * c, len: p.hook.len, yaw: sh.yaw } } : {}) });
   }
   return placed;
 }

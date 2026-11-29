@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Courthouse sheet</title>
+<!-- The courthouse (courthouse.mjs buildCourthouse) on its own, for pictures of its rooms: the
+     camera named by ?view= (courtroom, bench, conference, jury) looks into that room from above
+     its ceiling height, the ceilings and the walls in front of it hidden. window.sheetReady is set
+     when it has drawn; window.sheetView(name) moves the camera. (docs/84-buildings.md) -->
+<style>html,body{margin:0;height:100%;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+const q = new URLSearchParams(location.search);
+// (?court=<module> draws another copy of the courthouse, e.g. an earlier one, for a before picture.)
+const { buildCourthouse } = await import(/^\.\/[a-z0-9.-]+\.mjs$/.test(q.get("court") || "") ? q.get("court") : "./courthouse.mjs");
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2b2b2b);
+scene.add(new THREE.HemisphereLight(0xf4f6f8, 0x6b6157, 1.8));
+const sun = new THREE.DirectionalLight(0xfff6e8, 1.1); sun.position.set(6, 30, 10); scene.add(sun);
+const court = buildCourthouse(THREE, { judge: "Hon. A. Reyes" }).group;
+scene.add(court);
+// Seen from above: nothing over 3.3 m (ceilings, coffers, lights) is drawn.
+court.updateMatrixWorld(true);
+const box = new THREE.Box3();
+court.traverse((o) => { if (!o.isMesh) return; box.setFromObject(o); if (box.min.y > 3.3) o.visible = false; });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1); document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+const VIEWS = {
+  courtroom: { eye: [11.2, 15, 12], at: [11.2, 0, 26] },
+  bench: { eye: [11, 6.5, 25], at: [19, 0.6, 25] },
+  conference: { eye: [-4.6, 9, 23.5], at: [-4.6, 0, 25.5] },
+  jury: { eye: [16, 11, 4], at: [16, 0, 10] },
+};
+window.sheetView = (name) => {
+  const v = VIEWS[name] || VIEWS.courtroom;
+  camera.position.set(...v.eye); camera.lookAt(...v.at); camera.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  return name;
+};
+window.sheetView(q.get("view") || "courtroom");
+window.sheetReady = true;
+</script>
+</body></html>

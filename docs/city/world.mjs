@@ -37,8 +37,10 @@ import { LAW_COMMANDS, installLaw } from "./law.mjs";
 import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { SHOPPING_COMMANDS, installShopping } from "./shopping.mjs";
+import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
+import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
 
 const rngOnce = (...parts) => rng(...parts)();
 //: What a vehicle weighs (kg), for the energy of its impact, by its kind.
@@ -508,6 +510,22 @@ export class CityWorld {
     if (thing.found) { this.found.add(thing.id); if (this.found.size > 2000) this.found.delete(this.found.values().next().value); }
     else this.items.delete(thing.id);
     return { item: thing.item, qty: thing.qty, carry: this.carry(p), class: lift.class };
+  }
+  //: Taking from the ground under your hand what a hand can take from it: a few blades of grass, a
+  //: handful of dirt or sand, a pebble, a twig, fallen leaves (rules items marked ``from_ground``;
+  //: which of them a ground gives is the object catalogue's, mechanics.ground -- bodies.mjs
+  //: ``ground``). ``x``, ``z``: where (within arm's reach); ``item``: what; ``surface``: the
+  //: ground's name, kept with the record.
+  cmd_take_ground(pid, { x, z, item, surface = null } = {}) {
+    const p = this.player(pid), spec = this.R.items[item];
+    if (!spec || !spec.from_ground) throw new CityError("nothing like that can be taken from the ground");
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot((p.x ?? 1e9) - x, (p.z ?? 1e9) - z) > 3) throw new CityError("too far to reach");
+    const c = this.carry(p);
+    const lift = canLift(this.R, item, p.vitals.strength, c.kg, c.capacity, 1);
+    if (!lift.ok) throw new CityError(lift.reason);
+    if (slotsUsed({ ...p.inventory, [item]: (p.inventory[item] || 0) + 1 }) > SLOTS) throw new CityError(`no room in your inventory: all ${SLOTS} slots are full`);
+    p.inventory[item] = (p.inventory[item] || 0) + 1;
+    return { item, qty: 1, kg: spec.kg, surface: surface ? String(surface).slice(0, 60) : null, carry: this.carry(p) };
   }
   //: Handing something to another player.
   cmd_give_item(pid, { to, item, qty = 1 }) {
@@ -1323,7 +1341,11 @@ export class CityWorld {
     // Your own car keeps what a crash does to it -- its condition, and its body marked where it
     // was struck (``where.mine``) -- until you take it to a mechanic (workshop.mjs: a body repair
     // makes it whole). It is never taken off to a body shop for you.
-    const zoneOf = (w) => (w && ["front", "rear", "left", "right"].includes(w.zone) ? { zone: w.zone, bias: Math.max(-1, Math.min(1, +w.bias || 0)), at: Math.max(-1, Math.min(1, +w.at || 0)) } : null);
+    // (``level``, ``glass``, ``wide``: what the two bodies' meeting worked out for it -- bodies.mjs
+    // meet, crash-effects.mjs carMeets -- kept within what a car's end can be.)
+    const zoneOf = (w) => (w && ["front", "rear", "left", "right"].includes(w.zone) ? { zone: w.zone, bias: Math.max(-1, Math.min(1, +w.bias || 0)), at: Math.max(-1, Math.min(1, +w.at || 0)),
+      ...(Number.isFinite(+w.level) && w.level !== null && w.level !== undefined ? { level: Math.max(0, Math.min(1, +w.level)), scratched: Boolean(w.scratched), wide: Math.max(0.08, Math.min(1, +w.wide || 1)),
+        glass: (Array.isArray(w.glass) ? w.glass : []).filter((g) => ["windscreen", "rear", "left", "right"].includes(g)).slice(0, 4) } : {}) } : null);
     const damageMine = (v) => {
       if (!mine) return null;
       const d = vehicleDamage(this.R, mine.attrs.condition ?? 100, v);
@@ -1337,7 +1359,9 @@ export class CityWorld {
       p.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause: `hit by a car at ${Math.round(speed * 2.237)} mph` });
       if (vehicle?.id) { const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null); out.vehicle = this.damageVehicle(h, speed * 0.35, place, `hit ${p.name}`, { zone: "front" }); }
       out.injury = injury; out.paid_by = "the driver's insurer";
-      if (p.vitals.health <= 0) out.bill = this.faint(p, "hit by a car").amount;
+      // Hurt badly enough to be carried: down until the ambulance has you, then the stay
+      // (hospital.mjs); the insurer pays.
+      if (injury.hospital_h > 0 || p.vitals.health <= 0) out.admitted = this.admit(p, injury, `hit by a car at ${Math.round(speed * 2.237)} mph`, out.paid_by);
     } else if (kind === "hit_person") {
       if (!npc?.id) throw new CityError("nobody hit");
       const h = this.harmed(npc.id, "person", npc.name || null);
@@ -1888,8 +1912,8 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
-  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS]);
+  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
+  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...PHONE_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
@@ -1907,6 +1931,8 @@ installKitchen(CityWorld, CityError);
 installWorkshop(CityWorld, CityError);
 //: Shopping in person: baskets, shelves and the tills (shopping.mjs).
 installShopping(CityWorld, CityError);
+//: Your own stay in hospital when you are carried there (hospital.mjs).
+installHospital(CityWorld, CityError);
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).
 installFavours(CityWorld, CityError);
 
@@ -1929,3 +1955,5 @@ function plate(id) {
   const L = "ABCDEFGHJKLMNPRSTUVWXYZ";
   return `${1 + (h % 9)}${L[(h >>> 4) % L.length]}${L[(h >>> 9) % L.length]}${L[(h >>> 14) % L.length]}${String((h >>> 3) % 1000).padStart(3, "0")}`;
 }
+//: The phone's asks (phone-world.mjs): a taxi called from Maps, another player's listing bought, money by day. Last: it writes to messages.
+installPhone(CityWorld, CityError);

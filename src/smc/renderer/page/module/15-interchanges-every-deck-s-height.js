@@ -369,7 +369,13 @@ var TRANSIT_ISLAND_SPOTS = [];
 //: Fillmore's southbound lanes and its right-turn lane at Chestnut (street photograph,
 //: 2026-11-26).
 const CONFIRMED_SURVEY_ISLAND_LINES = new Set([4137]);
+//: The longest crossing drawn when the inventory and the photograph both have it (m), and the
+//: yellow of a school crossing's thermoplastic.
+const CROSSING_CONFIRMED_MAX_M = 60;
+const CROSSING_SCHOOL_YELLOW = 0xe9bd2f;
 function surveyedIslandKept(island) {
+  // (A photograph-only outline the aerial review found cars driving over: module 00.)
+  if (island.rejected_by) return false;
   return island.basis !== "survey_unconfirmed" || Boolean(island.closed_in_survey)
     || (island.lines || []).some((id) => CONFIRMED_SURVEY_ISLAND_LINES.has(id));
 }
@@ -626,14 +632,18 @@ for (const way of DRAW_ORDER) {
   const isCrossing = way.kind === "crossing";
   // A few OpenStreetMap ways tagged as crossings run the length of a block -- a path across a
   // plaza, a mis-tagged footway. Painted as ladders they laid bars clear across the scene.
-  if (isCrossing && wayLength(way.points) > 40) continue;
+  // (One the city's inventory records and the aerial photograph shows is drawn, long as it is:
+  // the ladder across the wide mouth of Avila and Casa at Marina Boulevard is 44 m between its
+  // pavements. Module 00 kbApplyAerialReview.)
+  if (isCrossing && wayLength(way.points) > (way.aerial_confirmed ? CROSSING_CONFIRMED_MAX_M : 40)) continue;
   const isSidewalk = way.kind === "sidewalk";
   // A mapped sidewalk along a street's own kerbside walk: the street lays it, kerb to property
   // line, at its height (addKerbsidePavement); drawn again it was a second slab on the first.
   if (isSidewalk && typeof mappedSidewalkIsStreetWalk === "function" && mappedSidewalkIsStreetWalk(way)) continue;
   // White for everything: the value now comes from the texture, and tinting a photograph of
   // concrete amber to say "this is a crossing" was a legend, not a street.
-  const color = 0xffffff;
+  // (But a school crossing's ladder is yellow paint: read off the aerial photograph, module 00.)
+  const color = isCrossing && way.crossing_colour === "yellow" ? CROSSING_SCHOOL_YELLOW : 0xffffff;
   // Widths from San Francisco's own records where it has them: the surveyed footway width for
   // this segment and side, and the carriageway left over after both footways are taken out of
   // the recorded right of way. Every street used to be eight metres wide and every footway

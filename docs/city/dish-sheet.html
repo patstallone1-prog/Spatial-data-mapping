@@ -3,7 +3,9 @@
 <!-- Every dish the kitchens make (dish-models.mjs), laid out on a table to be looked at: ?dish=ramen
      for one close up (?yaw, ?pitch, ?d to move the camera), ?only=a,b,c for a few, ?cols=8. ?bites=3
      takes that many bites (or forkfuls, sips) out of each first. ?made=burnt|raw|missing|extra|order|mess
-     draws each as a cook made it that way (plated.mjs), beside the dish as ordered. -->
+     draws each as a cook made it that way (plated.mjs), beside the dish as ordered. ?ware=1 shows
+     the imported plate and bowl bare, each tier (near, far, low) in a row; ?lathe=1 keeps the lathe
+     stand-ins (the imported models are loaded first otherwise). -->
 <style>body{margin:0;background:#20242a;font:12px system-ui;overflow:hidden}#hud{position:fixed;left:8px;top:8px;color:#fff;background:#0008;padding:4px 8px;border-radius:6px}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
 </head><body><div id="hud">loading…</div>
@@ -12,6 +14,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { makeDish } from "./dish-models.mjs";
 import { madeFrom } from "./plated.mjs";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { loadWare, useImportedWare, wareTier } from "./tableware.mjs";
 const q = new URLSearchParams(location.search), hud = document.getElementById("hud");
 const R = await (await fetch("./rules.json")).json();
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -31,7 +36,20 @@ scene.add(new THREE.HemisphereLight(0xfff6ea, 0x3a3226, 0.5));
 const sun = new THREE.DirectionalLight(0xfff2e0, 2.2); sun.position.set(1.5, 3, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01;
 Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 8 }); scene.add(sun);
 const table = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.55 })); table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
-const one = q.get("dish"), only = q.get("only")?.split(","), names = one ? [one] : only || [...Object.keys(R.kitchen.recipes), "cocktail"];
+// The imported plate and bowl, in before any dish is laid (the page does the same lazily).
+if (!q.get("lathe")) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  useImportedWare(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => `../${p}` });
+  await Promise.all([loadWare(THREE, "plate"), loadWare(THREE, "bowl")]);
+}
+if (q.get("ware")) {
+  ["plate", "bowl"].forEach((kind, row) => ["near", "far", "low"].forEach((tier, i) => {
+    const w = wareTier(THREE, kind, tier); if (!w) return;
+    const m = new THREE.Mesh(w.geometry, w.material); m.castShadow = m.receiveShadow = true;
+    m.position.set((i - 1) * 0.32, 0, (row - 0.5) * 0.34); scene.add(m);
+  }));
+}
+const one = q.get("dish"), only = q.get("only")?.split(","), names = q.get("ware") ? [] : one ? [one] : only || [...Object.keys(R.kitchen.recipes), "cocktail"];
 const cols = +(q.get("cols") || Math.ceil(Math.sqrt(names.length * 1.4))), gap = 0.42;
 const dishes = [], madeMode = q.get("made");
 //: A plate as a cook got it wrong in one way (or all of them: mess), from the recipe.
@@ -70,10 +88,12 @@ for (const { d } of dishes) for (let k = 0; k < bites; k += 1) {
 const camera = new THREE.PerspectiveCamera(one ? 32 : 40, innerWidth / innerHeight, 0.01, 50);
 const controls = new OrbitControls(camera, renderer.domElement);
 if (one) { const yaw = +(q.get("yaw") || 0.5), pitch = +(q.get("pitch") || 0.75), dist = +(q.get("d") || 0.55); camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); controls.target.set(0, 0.04, 0); }
+else if (q.get("ware")) { camera.position.set(0, +(q.get("h") || 0.42), +(q.get("d") || 0.62)); controls.target.set(0, 0, 0); }
 else { const span = cols * gap; camera.position.set(0, span * 0.95, span * 0.62); controls.target.set(0, 0, 0.05); }
 controls.update();
 hud.textContent = `${names.length} dish${names.length > 1 ? "es" : ""}${bites ? ` · ${bites} bites each` : ""}${madeMode ? ` · made: ${madeMode}${notes.length ? ` (${notes.join(", ")})` : ""}` : ""}`;
 addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 (function loop() { if (renderer.domElement.width !== Math.round(innerWidth * renderer.getPixelRatio())) { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix(); } renderer.render(scene, camera); requestAnimationFrame(loop); })();
 window.sheet = { THREE, scene, camera, controls, dishes, renderer };
+window.sheetReady = true;
 </script></body></html>

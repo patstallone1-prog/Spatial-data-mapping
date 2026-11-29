@@ -87,6 +87,10 @@ export const CONTROLS = [
   // On shift: the task at the orange ring.
   { id: "task", key: "r", verb: "Do the task", priority: 39, when: (s) => Boolean(s.task) && (s.mode === "walk" || s.mode === "inside"), label: (s) => s.task.label, ok: () => true },
   { id: "throw", key: "q", verb: "Throw", priority: 20, when: (s) => s.mode === "walk" && Boolean(s.held && !s.held.food), label: (s) => `Throw the ${lower(s.held.name)}`, ok: () => true },
+  // What a click where the pointer is would do (pick.mjs: the thing nearest it that a click can be
+  // for -- a product, a thing on the ground, a seat, someone serving, your meal, the ground to set
+  // down on): said before the click.
+  { id: "aim", key: "click", verb: "Click", priority: 32, always: true, when: (s) => Boolean(s.aim) && s.mode !== "drive" && s.mode !== "ride", label: (s) => s.aim.label, ok: (s) => s.aim.ok === true || s.aim.ok || "Cannot" },
   { id: "pick_up", key: "click", verb: "Pick up", priority: 30, when: (s) => (s.mode === "walk" || s.mode === "inside") && Boolean(s.ground), label: (s) => `Pick up ${the(s.ground)}`, ok: () => true },
   // A question on screen.
   { id: "yes", key: "y", verb: "Yes", priority: 90, when: (s) => Boolean(s.prompt), label: (s) => s.prompt.yes || "Yes", ok: () => true },
@@ -95,7 +99,9 @@ export const CONTROLS = [
 
 //: The keys the city binds (view.mjs KEYS and the arrows), for the check that every control's key
 //: is one (tests).
-export const BOUND = [" ", "arrows", "click", "rclick", "x", "shift+x", "r", "q", "y", "n"];
+export const BOUND = [" ", "arrows", "click", "rclick", "x", "shift+x", "r", "q", "y", "n", "t"];
+//: The phone's key (view.mjs KEYS.t, docs/79-phone.md): takes it out and puts it away.
+export const PHONE_KEY = "t";
 
 //: What applies now: [{ id, key, cap, verb, label, priority, ok, reason }], highest priority first.
 export function affordances(s) {
@@ -105,7 +111,7 @@ export function affordances(s) {
     try { applies = c.when(s); } catch { applies = false; }
     if (!applies) continue;
     const ok = c.ok(s);
-    out.push({ id: c.id, key: c.key, cap: capOf(c.key), verb: c.verb, label: c.label(s), priority: c.priority, ok: ok === true, reason: ok === true ? null : ok });
+    out.push({ id: c.id, key: c.key, cap: capOf(c.key), verb: c.verb, label: c.label(s), priority: c.priority, ok: ok === true, reason: ok === true ? null : ok, ...(c.always ? { always: true } : {}) });
   }
   return out.sort((a, b) => b.priority - a.priority);
 }
@@ -121,8 +127,10 @@ export function hintChips(list, { counts = {}, setting = "full", max = 4, seenKi
   for (const a of byKey.values()) {
     const n = counts[a.id] || 0;
     // Well learned: shown only for something new in front (a label not seen before).
-    if (n >= 20 && a.ok && !(seenKinds && !seenKinds.has(a.label))) continue;
-    const full = setting === "full" && n < 5;
+    // (A chip that names what it is for -- the click's aim -- is always shown in full: its words
+    // are the point of it.)
+    if (n >= 20 && a.ok && !a.always && !(seenKinds && !seenKinds.has(a.label))) continue;
+    const full = a.always ? setting !== "off" : setting === "full" && n < 5;
     out.push({ id: a.id, key: a.key, cap: a.cap, text: !a.ok ? `${a.verb}: ${a.reason}` : full ? a.label : a.verb, ok: a.ok });
     if (out.length >= max) break;
   }

@@ -124,12 +124,46 @@ if (vegetationLibrary?.barkGrain && !HEADSET) vegetationLibrary.barkGrain(shared
 //: Metres to the unit tree, about: a street tree is drawn a few times its unit size.
 const TREE_UNIT_M = 5;
 
+//: The three imported street trees (docs/street-trees.mjs, docs/nature/trees: Poly Haven CC0),
+//: drawn in place of the code-built street, broad and columnar kinds: loaded beside the survey,
+//: awaited by the ground build before it sorts the trees into kinds (module 18). Their leaves
+//: are the city's own leaf card (one material for the three, its colour the cards' own); their
+//: bark the colour and normal baked from each model. Not in the headset.
+var streetTreeLibrary = null, streetTreeModels = null;
+let streetTreeLeaves = null;
+function streetTreeLeafMaterial() {
+  if (streetTreeLeaves) return streetTreeLeaves;
+  const leafMap = treeLeafTexture("broad"), leafNormal = TREE_LEAF_NORMALS.get("broad");
+  streetTreeLeaves = new THREE.MeshStandardMaterial({ map: leafMap, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide,
+    roughness: leafNormal ? 0.72 : 0.85, metalness: 0, ...(leafNormal ? { normalMap: leafNormal, normalScale: new THREE.Vector2(0.9, 0.9) } : {}) });
+  vegetationLibrary?.keepLeavesAtDistance?.(streetTreeLeaves, leafMap.image?.width || 128);
+  foliageMotion?.apply(streetTreeLeaves, "leaves");
+  return streetTreeLeaves;
+}
+var streetTreesReady = HEADSET || !vegetationLibrary ? Promise.resolve(null) : (async () => {
+  const lib = await import(sharedAsset("street-trees.mjs"));
+  const index = await fetch(sharedAsset("nature/trees/trees.json")).then((r) => (r.ok ? r.json() : null));
+  if (!index?.trees) return null;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), gltfs = new Map();
+  await Promise.all(Object.keys(lib.STREET_TREES).filter((id) => index.trees[id]).map(async (id) =>
+    gltfs.set(id, await loader.loadAsync(sharedAsset(`nature/trees/${index.trees[id].file}`)))));
+  streetTreeModels = lib.streetTreeGroups(THREE, gltfs, streetTreeLeafMaterial(), (m) => { foliageMotion?.apply(m, "bark"); return m; });
+  streetTreeLibrary = lib;
+  return streetTreeModels;
+})().catch((error) => { console.warn("kerbside: the imported street trees did not load", error); return null; });
 //: The one kind of street tree the headset draws (see the instancing in the ground build).
 const HEADSET_TREE_KIND = "street";
 //: ``detail``: "far" (the default) is the kind as every tree of it is instanced -- its bark, its
 //: big limbs and its leaf cards, two in three of them a little larger, so the crown reads the
 //: same with a third fewer polygons; "near" is every card, for the trees round you (treeNear).
 function treeVariant(kind, detail = "far") {
+  // An imported street tree (docs/street-trees.mjs): its own tier; the code-built street tree
+  // while the models have not come.
+  if (kind.startsWith("model:")) {
+    const model = streetTreeModels?.get(kind.slice(6));
+    if (model) return detail === "near" ? model.near : model.far;
+    kind = "street";
+  }
   const cardShare = detail === "near" ? 1 : 0.65, cardSize = detail === "near" ? 1 : 1.15;
   let s = 1 + kind.length * 101;
   const rnd = () => { s += 1; return random(s * 2654435761 % 1000003); };

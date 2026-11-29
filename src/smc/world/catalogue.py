@@ -199,6 +199,64 @@ def mechanics_problems(catalogue: dict[str, Any]) -> list[str]:
             problems.append(f"form {arch}: unknown substance {form['substance']!r}")
         if form.get("coat") is not None and form["coat"] not in coats:
             problems.append(f"form {arch}: unknown coat {form['coat']!r}")
+    problems.extend(_body_problems(catalogue, mx, subs, sources))
+    return problems
+
+
+def _body_problems(catalogue: dict[str, Any], mx: dict[str, Any], subs: dict[str, Any], sources: dict[str, Any]) -> list[str]:
+    """Inconsistencies in what makes every thing a body (docs/80-physics.md): each body names a
+    hold that exists, a substance and a wall assembly that exist; each wall and hold cites listed
+    sources; every cladding class has a wall assembly; every ground take is described."""
+    problems: list[str] = []
+    holds, walls, bodies = mx.get("holds", {}), mx.get("walls", {}), mx.get("bodies", {})
+    if not bodies:
+        return problems
+    kinds = {k for k, v in holds.items() if isinstance(v, dict) and "law" in v}
+    for name, hold in holds.items():
+        for src in hold.get("sources", []) if isinstance(hold, dict) else []:
+            if src not in sources:
+                problems.append(f"hold {name}: unlisted source {src!r}")
+    for name, wall in walls.items():
+        if name == "about":
+            continue
+        if wall.get("face") not in subs:
+            problems.append(f"wall {name}: unknown face substance {wall.get('face')!r}")
+        if not (wall.get("moment_knm_m", 0) > 0 and wall.get("kg_m2", 0) > 0):
+            problems.append(f"wall {name}: needs a moment and a weight")
+        for src in wall.get("sources", []):
+            if src not in sources:
+                problems.append(f"wall {name}: unlisted source {src!r}")
+    for cladding in catalogue.get("claddings", {}).get("classes", {}):
+        if cladding not in walls:
+            problems.append(f"cladding {cladding}: no wall assembly")
+    archetypes = catalogue.get("archetypes", {})
+    for name, body in bodies.items():
+        if name in ("about", "defaults") or body.get("not_physical"):
+            continue
+        if "." in name and name not in archetypes:
+            problems.append(f"body {name}: unknown archetype")
+        if body.get("part_of"):
+            if body["part_of"] not in bodies:
+                problems.append(f"body {name}: part of unknown {body['part_of']!r}")
+            continue
+        if body.get("hold", {}).get("kind") not in kinds:
+            problems.append(f"body {name}: unknown hold {body.get('hold', {}).get('kind')!r}")
+        for key in ("substance",):
+            if key in body and body[key] not in subs:
+                problems.append(f"body {name}: unknown substance {body[key]!r}")
+        if "wall" in body and body["wall"] not in walls:
+            problems.append(f"body {name}: unknown wall {body['wall']!r}")
+    for name in archetypes:
+        if name not in bodies and archetypes[name].get("family") not in ("ground", "water") \
+                and archetypes[name].get("collision", {}).get("source") != "ground":
+            problems.append(f"archetype {name}: no body (mechanics.bodies)")
+    for kind, ground in mx.get("ground", {}).items():
+        if isinstance(ground, dict) and "takes" in ground:
+            if ground.get("substance") not in subs:
+                problems.append(f"ground {kind}: unknown substance {ground.get('substance')!r}")
+            for take in ground["takes"]:
+                if not (take.get("item") and take.get("kg", 0) > 0 and take.get("verb")):
+                    problems.append(f"ground {kind}: a take needs an item, a weight and a verb")
     return problems
 
 

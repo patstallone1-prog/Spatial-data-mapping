@@ -73,3 +73,15 @@ test("a held swing winds up over the shoulder and comes through the target", () 
   assert.ok(two.lUpper > 2.0, "both hands on a two-handed swing");
   smooth(samples((t) => swingPose(t, 1.2)), ["rUpper", "rFore", "twist", "lean"], 0.3);
 });
+
+test("a reach goes to the thing's height: a high shelf arm up on the toes, the ground in a squat, the hand closing as it arrives", async () => {
+  const { REACH, reachPose, gatherPose, setDownPose } = await import("../docs/city/body-moves.mjs");
+  const at = (h) => reachPose(REACH.take, h);
+  assert.ok(at(2.0).upper > at(1.4).upper && at(1.4).upper > at(0.9).upper, "higher shelves, the arm higher");
+  assert.ok(at(2.0).rise > 0 && at(1.0).rise === 0, "on the toes only for the top shelf");
+  assert.ok(at(0.05).drop > 0.2 && at(1.0).drop === 0, "a squat only for low down");
+  assert.ok(reachPose(0, 1).grip < 0.05 && reachPose(REACH.take, 1).grip > 0.8, "open going out, closed on it");
+  assert.ok(reachPose(1, 1).upper < reachPose(REACH.take, 1).upper, "and back");
+  assert.ok(gatherPose(REACH.take, "cup").cup > 0.8 && gatherPose(REACH.take, "pinch").cup === 0);
+  assert.ok(setDownPose(REACH.take + 0.25, 0.8).grip < 0.1, "a thing set down is let go");
+});

@@ -715,6 +715,68 @@ if (INVENTORY_CROSSINGS?.schema === "kerbside.inventory_crossings/1" && Array.is
     if (crossing.kind === "crossing" && Array.isArray(crossing.points) && crossing.points.length >= 2) DATA.ways.push(crossing);
   }
 }
+//: What was read off the 0.25 m aerial photographs at the places the sources are least sure of
+//: (docs/aerial-review.json; how each was read is in docs/78-streets-and-aerial-review.md), laid
+//: over the data under strict rules -- a photograph settles what no record says and what was only
+//: inferred, and never overrules a record:
+//:  * a crossing's COLOUR (school yellow) is the photograph's: no source carries it;
+//:  * a crossing mapped as two plain lines that the photograph shows as a ladder of bars becomes
+//:    continental -- unless the city's inventory is what says otherwise;
+//:  * a crossing the city's inventory confirms and the photograph shows, but which is longer than
+//:    a crossing is trusted to be, is confirmed and drawn;
+//:  * an island known ONLY from a photograph's outline, which the photograph shows cars driving
+//:    over, is not drawn; a surveyed island is never dropped this way;
+//:  * where the photograph disagrees with the city's inventory, the inventory stands and the
+//:    disagreement is only recorded (``conflicts`` in the file).
+//: Returns what it changed, for kerbsideAerialReview().
+function kbApplyAerialReview(data, islands, review) {
+  const report = { crossings: { colour: 0, continental: 0, confirmed: 0, held: 0 }, islands: { dropped: 0, held: 0 }, missing: [] };
+  if (!review || review.schema !== "kerbside.aerial_review/1") return report;
+  const byId = new Map();
+  for (const way of data?.ways || []) if (way.kind === "crossing" && way.osm_id != null) byId.set(String(way.osm_id), way);
+  const cityInventory = (way) => way.continental_source === "sfmta_inventory" || way.marking_provenance === "sfmta_inventory";
+  for (const row of review.crossings || []) {
+    for (const id of row.ways || []) {
+      const way = byId.get(String(id));
+      if (!way) { report.missing.push(String(id)); continue; }
+      if (row.colour === "yellow") { way.crossing_colour = "yellow"; report.crossings.colour += 1; }
+      if (row.marking === "continental" && crossingReviewKind(way) !== "continental") {
+        // The city's own record of a plain or unmarked crossing is not a photograph's to change.
+        if (cityInventory(way) && way.continental === false) { report.crossings.held += 1; continue; }
+        way.crossing_markings = "zebra"; way.resolved_crossing_marking = "continental"; way.marking_provenance = "aerial_review";
+        report.crossings.continental += 1;
+      }
+      if (row.confirmed) {
+        // Confirmed only where a record already says there is a marked crossing here.
+        if (crossingReviewKind(way) === "unmarked") { report.crossings.held += 1; continue; }
+        way.aerial_confirmed = true; report.crossings.confirmed += 1;
+      }
+    }
+  }
+  for (const row of review.islands || []) {
+    if (row.verdict !== "absent" || !Array.isArray(row.at)) continue;
+    const reach = row.within_m || 8, k = Math.cos(row.at[1] * Math.PI / 180);
+    for (const island of islands?.islands || []) {
+      if (!Array.isArray(island.p) || !island.p.length) continue;
+      const lon = island.p.reduce((sum, q) => sum + q[0], 0) / island.p.length, lat = island.p.reduce((sum, q) => sum + q[1], 0) / island.p.length;
+      if (Math.hypot((lon - row.at[0]) * 111320 * k, (lat - row.at[1]) * 110574) > reach) continue;
+      // Only an outline that itself came from a photograph: the survey's kerbs stand.
+      if (island.basis !== "aerial") { report.islands.held += 1; continue; }
+      island.rejected_by = "aerial_review"; report.islands.dropped += 1;
+    }
+  }
+  return report;
+}
+//: How a crossing is recorded before a review touches it: "continental", "lines" or "unmarked".
+function crossingReviewKind(way) {
+  const markings = String(way.crossing_markings || "").toLowerCase(), resolved = String(way.resolved_crossing_marking || "").toLowerCase();
+  if (["no", "none", "unmarked"].includes(markings) || resolved === "unmarked") return "unmarked";
+  if (["lines", "parallel", "transverse", "crossing_edges"].includes(markings) && !(way.continental && way.continental_source !== "default_continental")) return "lines";
+  return "continental";
+}
+const AERIAL_REVIEW = await fetch(sharedAsset("aerial-review.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const kbAerialReviewReport = kbApplyAerialReview(DATA, ORTHO_ISLANDS, AERIAL_REVIEW);
+window.kerbsideAerialReview = () => ({ ...kbAerialReviewReport, conflicts: (AERIAL_REVIEW?.conflicts || []).length });
 // What OpenStreetMap says about a building's shape that its outline cannot: parts with their
 // own heights and starting heights, roof shapes, courtyards -- and the buildings mapped as
 // multipolygons, whose outer ways carry no building tag and so never reached the payload.

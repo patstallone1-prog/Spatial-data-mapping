@@ -120,11 +120,40 @@ export function seatsOf() {
   for (let k = 0; k < 5; k += 1) { deliberation.push(s(14.1 + k * 1.05, 8.35, S)); deliberation.push(s(14.1 + k * 1.05, 11.65, N)); }
   deliberation.push(s(13.15, 10.0, E), s(19.05, 10.0, W));
   return {
-    judge: [s(19.45, 25.0, W, 0.9)], clerk: [s(17.4, 28.6, W)], reporter: [s(16.2, 23.95, W)], bailiff: [s(11.0, 33.95, W)],
+    judge: [s(19.45, 25.0, W, 0.9)], clerk: [s(17.85, 28.6, W)], reporter: [s(16.2, 23.95, N)], bailiff: [s(11.0, 33.95, N)],
     witness: [s(17.45, 20.8, W, 0.3)], lectern: [s(13.55, 25.0, E)],
     prosecution: [s(11.15, 21.0, E), s(11.15, 22.6, E)], defence: [s(11.15, 27.4, E), s(11.15, 29.0, E)],
     jurors, gallery, deliberation, chambers: [s(23.1, 26.4, N)],
   };
+}
+
+//: Every chair in the building and what it is drawn at: {x, y (its floor), z, yaw (the way its
+//: sitter faces, as seatsOf), high (a tall back), m (leather or fabric), table: [x0, z0, x1, z1]
+//: the desk or table it faces, or null (the assembly room's rows face its screen)}. Each starts
+//: facing its table (seating-check.mjs: the courtroom's clerk, reporter, witness, judge and
+//: bailiff, and both conference rooms' chairs, faced away from theirs until 2026-11-28).
+export function courtChairs() {
+  const S = seatsOf(), out = [];
+  const c = (x, y, z, yaw, m, table, high = false) => out.push({ x, y, z, yaw, m, table, high });
+  c(S.judge[0].x, S.judge[0].y, S.judge[0].z, S.judge[0].yaw, "leather", [18.2, 21.4, 18.8, 28.6], true);
+  c(S.clerk[0].x, 0, S.clerk[0].z, S.clerk[0].yaw, "fabric", [16.7, 27.0, 17.5, 30.2]);
+  c(S.reporter[0].x, 0, S.reporter[0].z, S.reporter[0].yaw, "fabric", [15.8, 22.6, 16.6, 23.5]);
+  c(S.witness[0].x, S.witness[0].y, S.witness[0].z, S.witness[0].yaw, "leather", [16.58, 19.9, 16.66, 21.5]);
+  for (const s of S.jurors) c(s.x, s.y, s.z, s.yaw, "fabric", [12.5, 18.41, 18.2, 18.49], true);
+  for (const s of [...S.prosecution, ...S.defence]) c(s.x, 0, s.z, s.yaw, "leather", s.z < 25 ? [11.6, 20.0, 12.6, 23.6] : [11.6, 26.4, 12.6, 30.0]);
+  c(S.bailiff[0].x, 0, S.bailiff[0].z, S.bailiff[0].yaw, "fabric", [10.4, 32.6, 11.6, 33.6]);
+  // The lobby's deputies at their desk.
+  for (const x of [3.4, 4.4]) c(x, 0, 6.7, 0, "fabric", [2.6, 5.4, 5.2, 6.4]);
+  for (const s of S.deliberation) c(s.x, 0, s.z, s.yaw, "fabric", [13.6, 8.8, 18.6, 11.2]);
+  // Chambers: the judge's chair behind the desk, two for visitors before it.
+  c(23.1, 0, 26.4, 0, "leather", [22.0, 24.6, 24.2, 25.8], true);
+  for (const x of [22.6, 23.6]) c(x, 0, 23.6, Math.PI, "fabric", [22.0, 24.6, 24.2, 25.8]);
+  // The assembly room's rows, facing its screen.
+  for (const z of [13.0, 14.6, 16.2, 17.8]) for (let x = -10.2; x < -4.4; x += 0.62) c(x, 0, z + 0.28, 0, "fabric", null);
+  // The conference rooms: two chairs each side of each table, facing it.
+  for (const z of [23.5, 27.5]) for (const [dx, dz] of [[-0.6, -1.0], [0.6, -1.0], [-0.6, 1.0], [0.6, 1.0]])
+    c(-4.6 + dx, 0, z + dz, dz < 0 ? Math.PI : 0, "fabric", [-5.6, z - 0.8, -3.6, z + 0.8]);
+  return out;
 }
 
 const pickOf = (r, list) => list[Math.floor(r() * list.length) % list.length];
@@ -358,7 +387,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     add(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8), M.black, 0, 0.21, 0, 0, g);
     return g;
   };
-  chair(19.45, 0.9, 25, -Math.PI / 2, true);
+  for (const ch of courtChairs()) chair(ch.x, ch.y, ch.z, ch.yaw, ch.high, M[ch.m]);
   const gavel = new THREE.Group(); gavel.position.set(18.8, 1.38, 24.2); G.add(gavel);
   add(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 20), M.walnut, 0, 0.012, 0, 0, gavel);
   const hammer = new THREE.Group(); hammer.position.set(0, 0.05, 0.12); gavel.add(hammer);
@@ -399,16 +428,15 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   };
   flag(19.7, 21.0, flagTex.us); flag(19.7, 29.0, flagTex.ca);
   // The clerk's desk and the court reporter's stenotype, at the bench's foot.
-  box(1.4, 1.05, 3.2, M.walnut, 17.4, 0, 28.6); box(1.5, 0.05, 3.3, M.walnut, 17.4, 1.05, 28.6);
-  chair(17.4, 0, 28.6, -Math.PI / 2, false, M.fabric);
+  // (The clerk sits behind the desk, on the bench's side, facing the well.)
+  box(0.8, 1.05, 3.2, M.walnut, 17.1, 0, 28.6); box(0.9, 0.05, 3.3, M.walnut, 17.1, 1.05, 28.6);
   box(0.4, 0.3, 0.3, M.black, 17.0, 1.1, 27.6); box(0.5, 0.02, 0.36, M.paper, 17.1, 1.1, 29.4);
-  box(0.8, 0.75, 0.9, M.walnut, 16.2, 0, 23.05); chair(16.2, 0, 23.95, -Math.PI / 2, false, M.fabric);
+  box(0.8, 0.75, 0.9, M.walnut, 16.2, 0, 23.05);
   box(0.24, 0.06, 0.18, M.black, 16.25, 0.75, 23.0); add(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 6), M.steel, 16.25, 0.55, 23.0);
   // The witness stand: a raised box with its rail, chair and microphone; beside it the screen
   // the exhibits are shown on.
   box(1.6, 0.3, 1.6, M.walnut, 17.4, 0, 20.7); box(0.08, 1.05, 1.6, M.walnut, 16.62, 0.3, 20.7); box(1.6, 1.05, 0.08, M.walnut, 17.4, 0.3, 19.92);
   box(0.12, 0.05, 1.6, M.walnut, 16.62, 1.35, 20.7);
-  chair(17.45, 0.3, 20.8, -Math.PI / 2, false, M.leather);
   add(new THREE.CylinderGeometry(0.006, 0.006, 0.35, 6), M.black, 16.72, 1.5, 20.7); add(new THREE.SphereGeometry(0.025, 8, 6), M.black, 16.78, 1.68, 20.7);
   const exhibitCanvas = doc.createElement("canvas"); exhibitCanvas.width = 768; exhibitCanvas.height = 432;
   const exhibitTex = new THREE.CanvasTexture(exhibitCanvas); if ("colorSpace" in exhibitTex) exhibitTex.colorSpace = THREE.SRGBColorSpace;
@@ -426,15 +454,12 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   box(5.7, 0.18, 1.6, M.walnut, 15.35, 0, 17.6); box(5.7, 0.55, 1.6, M.walnut, 15.35, 0, 15.6);
   box(5.7, 1.0, 0.08, M.walnut, 15.35, 0, 18.45); box(5.8, 0.06, 0.16, M.walnut, 15.35, 1.0, 18.45);
   for (let k = 0; k < 6; k += 1) box(0.75, 0.6, 0.03, M.panel, 13.0 + k * 0.9, 0.2, 18.5);
-  const jurorSeats = seatsOf().jurors;
-  for (const s of jurorSeats) chair(s.x, s.y, s.z, Math.PI, true, M.fabric);
   // The counsel tables (the prosecution's nearer the jury), their chairs, microphones and files;
   // the lectern between.
   for (const z0 of [20.0, 26.4]) {
     box(1.0, 0.74, 3.6, M.walnut, 12.1, 0, z0 + 1.8); box(1.08, 0.04, 3.7, M.walnut, 12.1, 0.74, z0 + 1.8);
     for (const dz of [1.0, 2.6]) { box(0.36, 0.03, 0.3, M.paper, 12.05, 0.78, z0 + dz); add(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 6), M.black, 12.4, 0.93, z0 + dz - 0.4); }
   }
-  for (const s of [...seatsOf().prosecution, ...seatsOf().defence]) chair(s.x, 0, s.z, -Math.PI / 2, false, M.leather);
   box(0.5, 1.12, 0.6, M.walnut, 14.25, 0, 25.0); box(0.6, 0.05, 0.7, M.walnut, 14.25, 1.12, 25.0);
   // The bar: a walnut rail on turned balusters, its gate at the aisle.
   for (const [z0, z1] of [[14.0, 24.4], [25.6, 36.0]]) {
@@ -479,7 +504,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   windowRow([14.2, 17.6], 6.0 - 0.09, -1, 1.0, 2.2);
   windowRow([-1.0, 1.0], 40.0 + 0.09, 1, 0.9, 3.0);
   // The bailiff's desk, a wall clock, the courtroom's own lit EXIT.
-  box(1.2, 0.76, 1.0, M.walnut, 11.0, 0, 33.1); chair(11.0, 0, 33.95, -Math.PI / 2, false, M.fabric);
+  box(1.2, 0.76, 1.0, M.walnut, 11.0, 0, 33.1);
   const clock = tex(256, 256, (x, w) => { const c = w / 2; x.fillStyle = "#fff"; x.beginPath(); x.arc(c, c, c - 6, 0, Math.PI * 2); x.fill(); x.strokeStyle = "#222"; x.lineWidth = 8; x.stroke(); x.fillStyle = "#222"; for (let k = 0; k < 12; k += 1) { const a = k * Math.PI / 6; x.fillRect(c + Math.cos(a) * 100 - 3, c + Math.sin(a) * 100 - 3, 6, 6); } x.lineWidth = 7; x.beginPath(); x.moveTo(c, c); x.lineTo(c + 50, c - 40); x.moveTo(c, c); x.lineTo(c - 10, c - 90); x.stroke(); });
   const ck = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ map: clock })); ck.position.set(2.42, 3.6, 25); ck.rotation.y = Math.PI / 2; G.add(ck);
 
@@ -489,7 +514,6 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   box(2.2, 0.72, 0.7, M.steel, -2.1, 0, 4.6, Math.PI / 2); box(1.0, 0.7, 0.8, M.sign, -2.1, 0.72, 4.6, Math.PI / 2); box(2.3, 0.04, 0.6, M.black, -2.1, 0.74, 4.6, Math.PI / 2);
   for (const s of [-1, 1]) box(0.22, 2.1, 0.4, M.sign, s * 0.78, 0, 4.5); box(1.78, 0.2, 0.4, M.sign, 0, 2.1, 4.5);
   box(2.6, 1.05, 1.0, M.walnut, 3.9, 0, 5.9); box(2.7, 0.05, 1.1, M.marble, 3.9, 1.05, 5.9);
-  chair(3.4, 0, 6.7, 0, false, M.fabric); chair(4.4, 0, 6.7, 0, false, M.fabric);
   for (const [x0, z, len, ry] of [[-5.3, 7.9, 2.6, 0], [5.3, 7.9, 2.6, 0]]) { box(len, 0.45, 0.5, M.oak, x0, 0, z, ry); box(len, 0.45, 0.06, M.oak, x0, 0.45, z + 0.22, ry); }
   const directory = tex(512, 640, (x, w, h) => { x.fillStyle = "#151d2b"; x.fillRect(0, 0, w, h); x.fillStyle = "#e9d9a8"; x.textAlign = "center"; x.font = "bold 30px Georgia"; x.fillText("CIVIC CENTER COURTHOUSE", w / 2, 50); x.font = "20px Georgia"; x.fillText("400 McAllister Street", w / 2, 80); x.textAlign = "left"; x.font = "22px Arial"; const rows = [["Dept. 12", "Criminal · Floor 3"], ["Jury Assembly", "Floor 3"], ["Criminal Clerk", "Floor 3"], ["Attorney Rooms", "Floor 3"], ["Self-Help Center", "Floor 1"], ["Traffic Court", "Floor 1"], ["Probate", "Floor 2"], ["Family Law", "Floor 4"], ["Civil", "Floor 5"]]; rows.forEach(([a, b], i) => { x.fillText(a, 40, 140 + i * 52); x.textAlign = "right"; x.fillText(b, w - 40, 140 + i * 52); x.textAlign = "left"; }); });
   const db = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.5), new THREE.MeshBasicMaterial({ map: directory })); db.position.set(-6.88, 1.9, 6.5); db.rotation.y = Math.PI / 2; G.add(db);
@@ -501,13 +525,12 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   // The jury room: the long table and its twelve chairs, the coffee counter, a water cooler,
   // the whiteboard with "Unanimous" on it.
   box(5.0, 0.74, 2.4, M.oak, 16.1, 0, 10.0); box(5.1, 0.04, 2.5, M.oak, 16.1, 0.74, 10.0);
-  for (const s of seatsOf().deliberation) chair(s.x, 0, s.z, s.yaw, false, M.fabric);
   box(0.6, 0.9, 3.5, M.oak, 12.3, 0, 7.75); box(0.25, 0.35, 0.25, M.black, 12.3, 0.9, 6.8); box(0.28, 1.1, 0.28, M.white, 12.3, 0, 12.5);
   const wb = tex(512, 256, (x, w, h) => { x.fillStyle = "#fbfbf8"; x.fillRect(0, 0, w, h); x.strokeStyle = "#2a5db0"; x.lineWidth = 3; x.font = "30px 'Comic Sans MS', cursive"; x.fillStyle = "#2a5db0"; x.fillText("Verdict must be UNANIMOUS", 30, 60); x.fillText("Burden: beyond a reasonable doubt", 30, 110); x.fillStyle = "#b02a2a"; x.fillText("Guilty  |  Not guilty", 30, 170); });
   const wbm = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), new THREE.MeshBasicMaterial({ map: wb })); wbm.position.set(20.08, 1.6, 10); wbm.rotation.y = -Math.PI / 2; G.add(wbm);
   for (let x = 13; x < 20; x += 3) add(new THREE.PlaneGeometry(1.2, 0.6), M.lamp, x, 3.58, 10).rotation.x = Math.PI / 2;
   // Chambers: the desk, its chairs, a wall of law reports, a robe on its hook.
-  box(2.2, 0.76, 1.2, M.walnut, 23.1, 0, 25.2); chair(23.1, 0, 26.4, 0, true); chair(22.6, 0, 23.6, Math.PI, false, M.fabric); chair(23.6, 0, 23.6, Math.PI, false, M.fabric);
+  box(2.2, 0.76, 1.2, M.walnut, 23.1, 0, 25.2);
   box(0.4, 2.6, 9.0, M.walnut, 25.95, 0, 25.5);
   const books = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.3, 0.06), new THREE.MeshStandardMaterial({ roughness: 0.7, emissive: 0x333333 }), 360);
   { const m4 = new THREE.Matrix4(), c = new THREE.Color(), r = rng("books", 1); let k = 0; for (let shelf = 0; shelf < 6; shelf += 1) for (let i = 0; i < 60; i += 1) { m4.makeTranslation(25.8, 0.25 + shelf * 0.42, 21.3 + i * 0.14); books.setMatrixAt(k, m4); c.setHSL([0.0, 0.02, 0.6, 0.33][Math.floor(r() * 4)], 0.45, 0.18 + r() * 0.12); books.setColorAt(k, c); k += 1; } }
@@ -518,10 +541,9 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   box(1.6, 0.45, 0.5, M.steel, 23.4, 0, 35.05); box(0.45, 0.42, 0.55, M.steel, 20.8, 0, 34.9);
   add(new THREE.PlaneGeometry(0.8, 0.4), M.lamp, 22.2, 3.58, 33.2).rotation.x = Math.PI / 2;
   // The assembly room's rows, the conference rooms' tables, the clerk's counter and its windows.
-  for (const z of [13.0, 14.6, 16.2, 17.8]) for (let x = -10.2; x < -4.4; x += 0.62) chair(x, 0, z + 0.28, 0, false, M.fabric);
   const tv = tex(512, 288, (x, w, h) => { x.fillStyle = "#0e1a2b"; x.fillRect(0, 0, w, h); x.fillStyle = "#e9d9a8"; x.font = "bold 30px Arial"; x.textAlign = "center"; x.fillText("JURY SERVICE", w / 2, 110); x.font = "22px Arial"; x.fillText("Please wait to be called to a courtroom.", w / 2, 160); x.fillText("$15 a day · Code Civ. Proc. 215", w / 2, 200); });
   const tvm = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tv })); tvm.position.set(-7.2, 2.0, 11.12); G.add(tvm);
-  for (const z of [23.5, 27.5]) { box(2.0, 0.74, 1.6, M.oak, -4.6, 0, z); for (const [dx, dz, ry] of [[-0.6, -1.0, 0], [0.6, -1.0, 0], [-0.6, 1.0, Math.PI], [0.6, 1.0, Math.PI]]) chair(-4.6 + dx, 0, z + dz, ry, false, M.fabric); }
+  for (const z of [23.5, 27.5]) box(2.0, 0.74, 1.6, M.oak, -4.6, 0, z);
   box(0.6, 1.1, 8.0, M.walnut, -5.7, 0, 34.5); box(0.75, 0.05, 8.1, M.marble, -5.7, 1.1, 34.5);
   for (const z of [31.5, 34.5, 37.5]) { const sign = tex(256, 96, (x, w, h) => { x.fillStyle = "#1c2433"; x.fillRect(0, 0, w, h); x.fillStyle = "#e9d9a8"; x.font = "bold 28px Arial"; x.textAlign = "center"; x.fillText(z < 33 ? "FILINGS" : z < 36 ? "PAYMENTS" : "RECORDS", w / 2, 60); }); const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshBasicMaterial({ map: sign })); sm.position.set(-5.38, 2.0, z); sm.rotation.y = Math.PI / 2; G.add(sm); }
   for (const r of ["assembly", "conf1", "conf2", "clerk"]) { const q = roomById.get(r); for (let x = q.x0 + 1.2; x < q.x1 - 0.5; x += 2.6) for (let z = q.z0 + 1.2; z < q.z1 - 0.5; z += 2.6) add(new THREE.PlaneGeometry(1.2, 0.6), M.lamp, x, 3.58, z).rotation.x = Math.PI / 2; }

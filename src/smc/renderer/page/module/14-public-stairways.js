@@ -1082,7 +1082,7 @@ const CROSSING_PAINT_STEP_M = 0.5;
 indexMappedDividerGeometry(DATA.ways);
 for (const way of DATA.ways) {
   if (way.kind !== "crossing" || !way.points || way.points.length < 2) continue;
-  if (wayLength(way.points) > 40) continue;
+  if (wayLength(way.points) > (way.aerial_confirmed ? 60 : 40)) continue;
   const span = crossingRectanglePoints(way.points);
   if (!span || span.length < 2) continue;
   const crossingWidth = way.crossing_m || 3.7;

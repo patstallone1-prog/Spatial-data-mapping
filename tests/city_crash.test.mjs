@@ -192,3 +192,116 @@ test('the page waits at a kerb, never in a roadway, and cuts paving off a car pa
   assert.equal(outside([[-5, 0, 1, 0, 0], [-1, 0, 0, 1, 0], [-3, 4, 0, 0, 1]], ring), null, 'one wholly outside is left as it is');
   assert.deepEqual(outside([[2, 2, 1, 0, 0], [6, 2, 0, 1, 0], [4, 6, 0, 0, 1]], ring), [], 'one wholly inside goes');
 });
+
+// ---- 2026-11-28: damage from the bodies' own meeting, glass, and a struck person as a body ----------
+import { STRUCK, STRUCK_CLIPS, STRUCK_PHASES, glassBroken, glassOf, glassPanes, struckBy, struckPose } from '../docs/city/crash.mjs';
+
+test('a blow worked out by the engine marks the car by its crush, not its speed; a pole leaves a notch, a wall the whole width', () => {
+  const wall = impactOn(null, { zone: 'front', level: 0.5, wide: 1, glass: [] }), pole = impactOn(null, { zone: 'front', level: 0.5, wide: 0.15, bias: 0.3, glass: [{ pane: 'windscreen', how: 'cracked' }] });
+  assert.equal(damageLevel(wall), 'crumpled'); assert.equal(wall.front, 0.5); assert.equal(glassBroken(wall), false);
+  assert.deepEqual(pole.glass, [1, 0, 0, 0]); assert.notEqual(damageKey(wall), damageKey(pole));
+  assert.equal(damageLevel(impactOn(null, { zone: 'left', level: 0, scratched: true })), 'scratched');
+  assert.equal(damageLevel(impactOn(null, { zone: 'left', level: 0 })), 'new', 'a fence that marks nothing leaves nothing');
+  // The notch: pushed in most where the pole was, least at the far corner; the wall pushes all of it.
+  const pos = box(), a = crumple(pos, DIMS, wall), b = crumple(pos, DIMS, pole);
+  const noseAt = (arr, x) => { let m = Infinity; for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i] - x) < 0.02 && pos[i + 2] < -2.4 && pos[i + 1] > 0.5 && pos[i + 1] < 0.7) m = Math.min(m, arr[i + 2] - pos[i + 2]); return m; };
+  assert.ok(noseAt(b, 0.23) > 1.8 * noseAt(b, -0.92), `notch ${noseAt(b, 0.23)} vs far corner ${noseAt(b, -0.92)}`);
+  assert.ok(Math.abs(noseAt(a, 0.23) - noseAt(a, -0.92)) < 0.35 * noseAt(a, 0.23));
+  // By speed alone (the city's own cars) a side pushed well in still loses its pane.
+  assert.equal(impactOn(null, { zone: 'left', speed: 12 }).glass[2], 1);
+  assert.equal(impactOn(null, { zone: 'front', speed: 6 }).glass[0], 0);
+});
+
+test('the glass: tempered panes that went are gone from the body, a cracked windscreen stays and is crazed', () => {
+  // A glasshouse: a windscreen and a rear pane across, a pane each side, two triangles each.
+  const quad = (p) => p.flat();
+  const pos = Float32Array.from([
+    ...quad([[-0.7, 0.9, -0.8], [0.7, 0.9, -0.8], [0.7, 1.35, -0.3], [-0.7, 1.35, -0.3]]),   // windscreen
+    ...quad([[-0.7, 0.9, 1.6], [0.7, 0.9, 1.6], [0.7, 1.35, 1.2], [-0.7, 1.35, 1.2]]),        // rear
+    ...quad([[-0.85, 0.9, -0.2], [-0.85, 0.9, 1.0], [-0.8, 1.3, 1.0], [-0.8, 1.3, -0.2]]),     // left
+    ...quad([[0.85, 0.9, -0.2], [0.85, 0.9, 1.0], [0.8, 1.3, 1.0], [0.8, 1.3, -0.2]]),         // right
+  ]);
+  const index = Uint16Array.from([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11, 12, 13, 14, 12, 14, 15]);
+  assert.deepEqual([...glassPanes(pos, index, DIMS)], [0, 0, 1, 1, 2, 2, 3, 3]);
+  assert.deepEqual(glassOf(pos, index, DIMS, newDamage()), { index: null, crazed: null, shards: [] });
+  const side = glassOf(pos, index, DIMS, impactOn(null, { zone: 'left', level: 0.4, glass: ['left'] }));
+  assert.equal(side.index.length, 18, 'the left pane is gone, the rest kept'); assert.equal(side.crazed, null); assert.equal(side.shards.length, 6);
+  assert.ok(![...side.index].some((i) => i >= 8 && i < 12));
+  const screen = glassOf(pos, index, DIMS, impactOn(null, { zone: 'front', level: 0.9, glass: ['windscreen'] }));
+  assert.equal(screen.index, null, 'laminated: it cracks and holds');
+  assert.ok(screen.crazed[3] > 0.2 && screen.crazed[4 * 5 + 3] === 0, 'crazed on the windscreen only');
+});
+
+test('a person struck is a body: what happens follows where the front meets them, their height and the speed', () => {
+  const low = { bonnet_edge_m: 0.75, bonnet_m: 1.15, kg: 1500 }, van = { bonnet_edge_m: 1.2, bonnet_m: 0.55, kg: 2800 }, bus = { bonnet_edge_m: 2, bonnet_m: 0.05, kg: 13000 };
+  const k = (o) => struckBy(o).kind;
+  assert.equal(k({ speed: 1, vehicle: low }), 'nudge');
+  assert.equal(k({ speed: 3, vehicle: low }), 'knock');
+  assert.equal(k({ speed: 9, vehicle: low }), 'wrap');
+  assert.equal(k({ speed: 9, vehicle: low, offset: 0.9 }), 'fender_vault');
+  assert.equal(k({ speed: 18, vehicle: low, braking: false }), 'roof_vault');
+  assert.equal(k({ speed: 18, vehicle: low, braking: true }), 'wrap');
+  // A front as tall as their centre of mass throws them ahead; slowly, it knocks them down and goes over.
+  assert.equal(k({ speed: 9, vehicle: van }), 'forward'); assert.equal(k({ speed: 9, vehicle: bus }), 'forward'); assert.equal(k({ speed: 3, vehicle: bus }), 'run_under');
+  // A child is thrown ahead by a bonnet an adult would be wrapped over.
+  assert.equal(k({ speed: 9, vehicle: low, person: { height_m: 1.15, kg: 22 } }), 'forward');
+  // The head: on the bonnet at town speed in a long-bonneted car, the windscreen faster (the wrap-around distance grows).
+  assert.equal(struckBy({ speed: 4.5, vehicle: { ...low, bonnet_m: 1.4 } }).head_on, 'bonnet');
+  const fast = struckBy({ speed: 13.4, vehicle: low });
+  assert.equal(fast.head_on, 'windscreen'); assert.equal(fast.cracks_windscreen, true);
+  assert.ok(fast.wad_m > 1.75 && fast.wad_m <= 1.35 * 1.75);
+  // How far: more with speed; at 30 mph, braking, about 12-18 m from where they stood (Searle; Wood).
+  assert.ok(fast.thrown_m > 11 && fast.thrown_m < 19, `thrown ${fast.thrown_m}`);
+  assert.ok(struckBy({ speed: 9, vehicle: low }).thrown_m < fast.thrown_m && struckBy({ speed: 6, vehicle: low }).thrown_m < struckBy({ speed: 9, vehicle: low }).thrown_m);
+  // Thrown ahead, the slide is Searle's: v^2 (1 + mu^2) / (2 mu g) within a third.
+  const ahead = struckBy({ speed: 9, vehicle: bus });
+  assert.ok(Math.abs(ahead.thrown_m - ahead.searle_m) < 0.35 * ahead.searle_m, `${ahead.thrown_m} vs ${ahead.searle_m}`);
+  assert.equal(ahead.lying, 'prone'); assert.equal(fast.lying, 'supine'); assert.equal(struckBy({ speed: 9, vehicle: low, offset: -0.9 }).lying, 'side');
+});
+
+test('the struck body is carried, flies, slides and lies still: one continuous path, the clip in step with it', () => {
+  for (const o of [{ speed: 9 }, { speed: 13.4 }, { speed: 9, vehicle: { bonnet_edge_m: 2, bonnet_m: 0.05, kg: 13000 } }, { speed: 10, offset: 0.9 }, { speed: 3 }, { speed: 18, braking: false }]) {
+    const plan = struckBy(o);
+    let last = struckPose(plan, 0), top = 0;
+    assert.equal(last.along, 0); assert.ok(Math.abs(last.lift) < 0.02, 'starts standing');
+    for (let t = 0.02; t <= plan.t.end + 0.5; t += 0.02) {
+      const q = struckPose(plan, t);
+      assert.ok(q.along >= last.along - 1e-6, `${plan.kind}: never back toward the car (${t.toFixed(2)})`);
+      assert.ok(q.along - last.along < plan.speed * 0.02 * 1.3 + 0.02, `${plan.kind}: no jump at ${t.toFixed(2)}: ${q.along - last.along}`);
+      assert.ok(Math.abs(q.pelvis - last.pelvis) < 0.2, `${plan.kind}: no jump in height at ${t.toFixed(2)}`);
+      assert.ok(q.u >= last.u - 1e-9 && q.u <= 1, 'the clip only runs on');
+      assert.ok(q.pelvis >= STRUCK.lying_m - 1e-9);
+      top = Math.max(top, q.pelvis); last = q;
+    }
+    assert.equal(last.done, true); assert.ok(Math.abs(last.along - plan.thrown_m) < 1e-6);
+    assert.ok(Math.abs(last.pelvis - STRUCK.lying_m) < 1e-9, 'lying on the road at the end'); assert.equal(last.u, 1);
+    if (plan.kind === 'wrap') { assert.ok(top > 0.9, 'up on the bonnet'); assert.equal(struckPose(plan, plan.t.a + 0.01).carried, true); }
+  }
+  // A nudge leaves them standing.
+  const nudge = struckBy({ speed: 0.8 });
+  assert.equal(nudge.stands, true); assert.ok(Math.abs(struckPose(nudge, 2).lift) < 1e-9);
+});
+
+test('the limbs follow: they are not set, they trail the trunk, overshoot and settle; a wrap ends on the back, thrown ahead on the face', () => {
+  const wrap = STRUCK_CLIPS.StruckWrap, ahead = STRUCK_CLIPS.StruckForward, vault = STRUCK_CLIPS.StruckVault;
+  assert.ok(Math.abs(wrap.at(1).pitch + Math.PI / 2) < 0.02 && Math.abs(ahead.at(1).pitch - Math.PI / 2) < 0.02 && Math.abs(vault.at(1).roll - Math.PI / 2) < 0.02);
+  for (const c of [wrap, ahead, vault]) {
+    assert.ok(c.frames >= 24 && c.duration > 1);
+    const a0 = c.at(0);
+    assert.ok(Math.abs(a0.pitch) < 1e-9 && Math.abs(a0.armL_swing) < 0.05 && Math.abs(a0.legL_knee) < 0.1, 'starts as they stood');
+    // Not a stiff figure: over the clip every limb moves through a good angle, and the two sides differ.
+    for (const limb of ['armL_swing', 'armR_swing', 'legL_swing', 'legR_swing', 'legL_knee', 'armR_elbow']) {
+      let lo = Infinity, hi = -Infinity;
+      for (let u = 0; u <= 1; u += 0.02) { const v = c.at(u)[limb]; lo = Math.min(lo, v); hi = Math.max(hi, v); assert.ok(Number.isFinite(v)); }
+      assert.ok(hi - lo > 0.35, `${limb} moves ${(hi - lo).toFixed(2)} rad`);
+    }
+    assert.ok(Math.abs(c.at(0.5).armL_swing - c.at(0.5).armR_swing) > 0.1);
+    // Still at the end.
+    assert.ok(Math.abs(c.at(1).armL_swing - c.at(0.97).armL_swing) < 0.1);
+    // Within what joints allow.
+    for (let u = 0; u <= 1; u += 0.05) { const f = c.at(u); assert.ok(f.legL_knee >= -1e-9 && f.legR_knee <= 2.45 && f.armL_elbow >= -1e-9 && Math.abs(f.neck) <= 0.9); }
+  }
+  // They trail: as the trunk is thrown back onto the bonnet the arms are behind where they will come to rest.
+  assert.ok(wrap.at(0.1).armL_swing < 0.6 * wrap.at(0.2).armL_swing);
+  assert.deepEqual(Object.keys(STRUCK_PHASES), ['a', 'b', 'air', 'slide']);
+});
