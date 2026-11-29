@@ -6122,16 +6122,20 @@ diffuseColor.rgb *= kbCloth;`);
     const inHands = handProduct.sku;
     if (inHands && floor.active()) for (const it of floor.spacesFor(inHands, at, 7)) {
       const nm = R.items[it.sku]?.name || it.sku;
-      add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, label: `Put the ${nm.toLowerCase()} back here` });
+      // An empty place among full ones: a click on the gap is for it, not for the products round it
+      // (a product's outline on the screen reaches over its neighbours' gaps).
+      add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, weight: 1.3, label: `Put the ${nm.toLowerCase()} back here` });
     }
     // Things lying about: picked up (or, too heavy, pushed).
     const lift = liftKg(R, you.vitals.strength);
     for (const t of thingsNear(at.x, at.z, 25)) {
+      if (!pickInRoom(t.x, t.z)) continue;
       const ph = physOf(R, t.item), heavy = ph.kg > lift && !t.courier;
-      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: ph.name, label: heavy ? `Push the ${ph.name.toLowerCase()} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${ph.name.toLowerCase()}` });
+      const nm = String((ph.name && ph.name !== "it" ? ph.name : null) || R.items[t.item]?.name || String(t.item || "thing").replace(/_/g, " ")).toLowerCase();
+      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm}` });
     }
     // Loose things of the street's to push (a bin, a crate): never what is fixed down.
-    const prox = ctx.objects?.();
+    const prox = shop.place || ctx.insideFitted?.() ? null : ctx.objects?.();
     for (const t of prox?.instancesNear?.(at.x, at.z, 12, (a) => Boolean(R.objects[archetypeId(a.archetype)]?.push_kg), 24) || []) {
       const spec = R.objects[archetypeId(t.archetype)];
       add("push", t.x, floorAt(t.x, t.z) + 0.5, t.z, 0.45, { t, spec, name: spec.name, label: `Push the ${String(spec.name).toLowerCase()}` });
@@ -6148,6 +6152,13 @@ diffuseColor.rgb *= kbCloth;`);
       }
     }
     return out;
+  }
+  //: Whether (x, z) is where you are: inside a shop's room, within its walls (a thing in the street
+  //: is not clicked through them); inside a fitted interior, within a few steps; outdoors, anywhere.
+  function pickInRoom(x, z) {
+    if (shop.place && shop.frame) { const p = shop.frame.local(x, z); return p.u > -0.3 && p.u < shop.frame.D + 0.3 && Math.abs(p.v) < shop.frame.W / 2 + 0.3; }
+    if (ctx.insideFitted?.()) return Math.hypot(x - me().x, z - me().z) < 6;
+    return true;
   }
   //: The candidate a click at (px, py) is for (pick.mjs choosePick), or null.
   function pickAt(ray, px, py) {
@@ -6199,22 +6210,46 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The product last taken into your bare hands, drawn in the right hand (a basket's or a cart's
   //: are in it); gone once it is paid for, put back, or left at the door.
-  const handProduct = { sku: null, mesh: null };
+  //: In first person the body is not drawn (module 21), so the product is held in view instead:
+  //: low and to the right of the eyes, as a hand holds it up to look at it.
+  const handProduct = { sku: null, mesh: null, hand: null, scale: 1 };
+  const HELD_IN_VIEW = { fwd: 0.4, right: 0.15, down: 0.17 };
+  const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
   function showProduct(sku, carrier) {
-    handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null;
+    handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;
     if (!sku || carrier !== "hands" || !kit) return;
     const hand = ctx.hand?.();
     if (!hand) return;
     const g = new THREE.Group(); g.name = "city-hand-product";
-    g.scale.setScalar(1 / Math.max(1e-3, hand.getWorldScale(new THREE.Vector3()).x));
-    hand.add(g); handProduct.mesh = g; handProduct.sku = sku;
+    handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
+    g.scale.setScalar(handProduct.scale);
+    hand.add(g); handProduct.mesh = g; handProduct.sku = sku; handProduct.hand = hand;
     kit.dress(g, sku, { centre: true, tier: "near" }).catch(() => {});
+    placeHandProduct();
+  }
+  //: In the hand (third person), or in view below the eyes (first person).
+  function placeHandProduct() {
+    const g = handProduct.mesh;
+    if (!g) return;
+    if (ctx.isFirstPerson?.()) {
+      const cam = ctx.camera?.();
+      if (!cam) return;
+      if (g.parent !== group) { group.add(g); g.scale.setScalar(1); }
+      cam.getWorldPosition(hpV); cam.getWorldQuaternion(hpQ);
+      hpF.set(0, 0, -1).applyQuaternion(hpQ); hpR.set(1, 0, 0).applyQuaternion(hpQ);
+      g.position.copy(hpV).addScaledVector(hpF, HELD_IN_VIEW.fwd).addScaledVector(hpR, HELD_IN_VIEW.right);
+      g.position.y -= HELD_IN_VIEW.down;
+      g.quaternion.copy(hpQ);
+    } else if (handProduct.hand && g.parent !== handProduct.hand) {
+      handProduct.hand.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(handProduct.scale);
+    }
   }
   //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
   function stepHandProduct() {
     if (!handProduct.sku) return;
     const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
-    if (!n || !floor.active()) showProduct(null);
+    if (!n || !floor.active()) { showProduct(null); return; }
+    placeHandProduct();
   }
   //: What a hand can take from the ground at (x, z), or null: party 2's catalogue where it is in
   //: (kerbsideCity().physics.groundAt: {takes: [{item, verb}]}), else by the ground's kind -- a few
@@ -9247,7 +9282,7 @@ diffuseColor.rgb *= kbCloth;`);
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
-    walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, 40), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
+    walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, 40), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },

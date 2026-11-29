@@ -49,8 +49,9 @@ export function pickScore(c, px, py, { radius_px = PICK.radius_px, far_m = PICK.
   const reach = Number.isFinite(c.d) ? clamp01((c.d - at_hand_m) / Math.max(0.1, far_m - at_hand_m)) : 0.5;
   let s = PICK.screen_share * screen + PICK.reach_share * reach;
   if (c.ok !== undefined && c.ok !== true) s += PICK.cannot;
-  // The kind's standing: a better kind closes the gap (a ground spot always trails a thing).
-  return (s + 0.02) / k.weight + (k.ground ? 0.5 : 0);
+  // The kind's standing: a better kind closes the gap (a ground spot always trails a thing). A
+  // candidate may carry its own (``weight``): the empty place a product in the hand came from.
+  return (s + 0.02) / (c.weight || k.weight) + (k.ground ? 0.5 : 0);
 }
 
 //: The candidate a click at (px, py) is for, and the rest in order: { best, ranked: [{c, score}] }.

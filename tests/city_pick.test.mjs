@@ -65,3 +65,11 @@ test("labels and the screen: a point projected, a size turned to pixels", () => 
   // A 0.2 m thing 2 m away under a 60 degree view, 900 px high: about 78 px across its radius.
   assert.ok(Math.abs(radiusPx(0.2, 2, 60, 900) - 77.9) < 0.5);
 });
+
+test("an empty place among full ones: a click on the gap puts back, a click on a product takes", () => {
+  // Two products either side of the gap, their outlines (40 px) reaching over it.
+  const left = c("take", 260, 300, { rpx: 40, d: 0.9 }), right = c("take", 340, 300, { rpx: 40, d: 0.9 });
+  const gap = c("shelf", 300, 300, { rpx: 12, d: 0.9, weight: 1.3 });
+  assert.equal(choosePick([left, right, gap], 300, 300).best, gap);
+  assert.equal(choosePick([left, right, gap], 258, 302).best, left);
+});
