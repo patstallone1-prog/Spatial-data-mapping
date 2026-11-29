@@ -76,3 +76,38 @@ def test_a_stored_layout_stands_in_its_own_shell_or_is_refused() -> None:
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == {"own": True, "shifted": False, "older": False, "none": False}
+
+
+def test_touching_buildings_are_drawn_in_clearly_different_colours() -> None:
+    """Module 12 distinctTint: a palette colour unlike its drawn neighbours' (delta E 10), a read
+    colour moved in lightness only, and a building with nobody next door left as it was."""
+    page = _page_js()
+    assert "tint = distinctTint(feature, tint, palette, seed, sampled); DRAWN_TINT.set(" in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is needed to run the page's own code")
+    from tests.test_interior_publish import ROOT
+    three = (ROOT / "docs/vendor/three-0.160.0/three.module.min.js").as_uri()
+    script = "\n".join([
+        f"const THREE = await import({json.dumps(three)});",
+        "THREE.ColorManagement.enabled = true;",
+        "const DRAWN_TINT = new Map(), NEIGHBOUR_DELTA_E = 10, NEIGHBOUR_READ_SHIFT = 0.08;",
+        "const random = () => 0;",                         # the seeded pick: palette[0]
+        "let NEXT = [];",
+        _extract("tintLab", page), _extract("tintGap", page),
+        "function touchingBuildings() { return new Set(NEXT); }",
+        _extract("distinctTint", page),
+        "const palette = [0xe8e0d0, 0xe9e1d1, 0x8aa1b5, 0xc98f6b];",
+        "const alone = distinctTint({}, palette[0], palette, 1, false);",
+        "DRAWN_TINT.set('a', 0xe8e0d0); NEXT = [{ osm_id: 'a' }];",
+        "const pal = distinctTint({}, palette[0], palette, 1, false);",
+        "const read = distinctTint({}, 0xe8e0d0, palette, 1, true);",
+        "const c = new THREE.Color(read), h = {}; c.getHSL(h, THREE.SRGBColorSpace); const o = {}; new THREE.Color(0xe8e0d0).getHSL(o, THREE.SRGBColorSpace);",
+        "console.log(JSON.stringify({ alone, pal, palGap: tintGap(pal, 0xe8e0d0), read, readGap: tintGap(read, 0xe8e0d0), dh: Math.abs(h.h - o.h), dl: Math.abs(h.l - o.l) }));",
+    ])
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert got["alone"] == 0xE8E0D0
+    assert got["pal"] == 0x8AA1B5 and got["palGap"] >= 10          # the near-identical second skipped
+    assert got["readGap"] > 3 and got["dh"] < 0.01 and got["dl"] <= 0.081   # a read colour: lightness only
