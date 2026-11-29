@@ -113,6 +113,33 @@ hour (`p.money_days`, the last 62 days). Each day holds:
   shelves, so nothing is disposed after a shot.
 - **No model.** An item without one gets a drawn card: its first letter on a colour.
 
+## Memory and frame cost (City mode, the Marina, 1440x872, 2026-11-28)
+
+Measured with `kb_page.mjs --mode city --settle 45 --measure --wait 60 --measure`, the phone
+steps, then `--measure` again (`build/checks/phone-real-run.json`). The machine was shared with
+five other parties' runs; this load took 213 s against the baseline's ~150 s.
+
+| | heap MB | geometries | textures | programs | triangles drawn | fps (p95 ms) |
+|---|---|---|---|---|---|---|
+| baseline (main, `BOARD/baseline.json`, 2nd) | 1670 | 5297 | 2329 | 670 | 17.66 M | 30.4 (50) |
+| this branch, phone never opened (2nd, +60 s) | 1672 | 5082 | 2288 | 651 | 16.18 M | 23.8 (66.7) |
+| this branch, after every app, a route on, the shop's photos, phone put away | 1522 | 5188 | 2359 | 671 | 16.18 M | 22.1 (183) |
+
+What the numbers say:
+
+- **Closed and never used.** The phone costs nothing measurable: the heap is the same as the
+  baseline's to within its own drift.
+- **After it has been used:**
+  - +106 geometries, of which the route ribbon is one; the rest is the city's own churn over the
+    same minutes.
+  - +71 textures, of which the photo target is one.
+  - +20 programs, which are expected: the photo scene's own two lights compile each item
+    material once, and the ribbon's MeshBasic adds one.
+- **Frame rate.** Lower on this branch than the baseline, both with the phone never opened and
+  after. A p95 of 183 ms with a route on was not traced, and is not claimed as the phone's or
+  not. The machine was loaded, and the first measure (45 s after ready) ran at 8.5 fps while the
+  world was still filling.
+
 ## Tests
 
 Pure parts:
