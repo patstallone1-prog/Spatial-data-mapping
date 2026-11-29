@@ -943,6 +943,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.down || p.fall || p.ride) return null;   // (a crash's fall is the jointed figure's: crash.mjs)
     const g = p.gesture?.kind;
     if (g && CROWD_GESTURE_MOVES[g] && !p.moving) return { name: CROWD_GESTURE_MOVES[g], key: g };
+    // (A move named by whoever placed them: the ambulance crew knelt to a casualty, crash-scene.mjs.)
+    if (p.move && !p.moving) return { name: p.move, key: p.moveKey || p.move };
     if (!p.moving) { const c = clip ?? clipFor(p, hash32(p.id)); if (CROWD_CLIP_MOVES[c]) return { name: CROWD_CLIP_MOVES[c], key: c }; }
     return null;
   }

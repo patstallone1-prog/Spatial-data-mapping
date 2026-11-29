@@ -74,11 +74,17 @@ export function createPlayerCasualty({ scenes, send, notify, me, groundAt, place
     if (avatar.rotation.order !== "YXZ") avatar.rotation.order = "YXZ";
     avatar.rotation.x = -Math.PI / 2;
     avatar.position.y = S.baseY + CASUALTY.lying_lift;
+    // (The ring round your feet is the walker's own child: laid down with you it stood on end.)
+    teamRing(false);
     return true;
   }
   function restore() {
     if (!avatar) return;
     avatar.rotation.x = 0; avatar.rotation.order = "XYZ"; avatar.position.y = S?.baseY ?? avatar.position.y;
+    teamRing(true);
+  }
+  function teamRing(on) {
+    for (const c of avatar?.children || []) if (c.userData?.teamRing) c.visible = on;
   }
   return { down, step, cleared, pose, get locked() { return Boolean(S); }, state: () => (S ? { x: S.x, z: S.z, carried: Boolean(S.carried), going: S.going, since: performance.now() - S.t0 } : null) };
 }
