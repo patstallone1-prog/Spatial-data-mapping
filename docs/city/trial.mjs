@@ -26,6 +26,7 @@
 // Pure: caseFile (who is in it and what is shown), exhibitSvg, verdictOf. installTrials adds the
 // world's part. Tests: tests/city_trial.test.mjs.
 import { FIRST, LAST, rng } from "./people.mjs";
+import { chargeSeverity } from "./law.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const pickOf = (r, list) => list[Math.floor(r() * list.length) % list.length];
@@ -171,13 +172,29 @@ export function verdictOf(votes, bench) {
   return { by: "jury", verdict, tally };
 }
 //: The sentence the judge passes on a verdict: one of the law's outcomes (rules.json business.law.outcomes).
-export function sentenceFor(verdict, { cls, priors = 0, charge = "" } = {}) {
+//: By how grave the charge is (``severity``, the law's 1 to 6) and the record (``priors``:
+//: convictions already on it), on the rungs of rules.json business.law.sentencing (``rules``;
+//: SENTENCING where none is given): a fine on the record for a petty thing, probation, then jail;
+//: custody on the first conviction for a felony against a person. It had gone by the record
+//: alone, so leaving someone for dead was a fine until the third conviction (the owner, 2026-11-29).
+export const SENTENCING = Object.freeze({
+  ladder: { 1: ["record", "record", "record", "probation"], 2: ["record", "record", "probation", "jail"], 3: ["record", "probation", "jail", "jail"],
+    4: ["probation", "jail", "jail", "jail"], 5: ["jail", "jail", "jail", "jail"], 6: ["jail", "jail", "jail", "jail"] },
+  lesser: { 5: "probation", 6: "jail" }, tried_from_severity: 4, lesser_term_share: 0.5, prior_term_share: 0.5, term_most: 3,
+});
+export function sentenceFor(verdict, { cls, priors = 0, severity = 3, rules = null } = {}) {
+  const S = rules || SENTENCING, sev = Math.max(1, Math.min(6, Math.round(severity) || 1));
   if (verdict === "not_guilty") return "acquitted";
-  if (verdict === "lesser") return "reduced";
-  if (cls !== "criminal") return "record";
-  if (priors >= 2 || (charge === "battery" && priors >= 1)) return "jail";
-  if (priors === 1) return "probation";
-  return "record";
+  if (cls !== "criminal") return verdict === "lesser" ? "reduced" : "record";
+  if (verdict === "lesser") return S.lesser?.[sev] || "reduced";
+  const rungs = S.ladder[sev] || S.ladder[3];
+  return rungs[Math.max(0, Math.min(rungs.length - 1, priors | 0))];
+}
+//: How many times its drawn length a jail term is: longer by each earlier conviction, shorter
+//: for the lesser offence.
+export function termShare(priors = 0, lesser = false, rules = null) {
+  const S = rules || SENTENCING;
+  return Math.min(S.term_most, 1 + S.prior_term_share * Math.max(0, priors | 0)) * (lesser ? S.lesser_term_share : 1);
 }
 
 // ---- an exhibit as a picture -------------------------------------------------------------------
@@ -300,7 +317,8 @@ export function installTrials(CityWorld, CityError, { chargeClass, applyOutcome 
     const c = t.case ? this.cases.get(t.case) : null, p = t.pid ? this.players.get(t.pid) : null, absent = Boolean(c && !c.present);
     const defence = t.file.exhibits.filter((e) => e.weight < 0).reduce((s, e) => s + e.weight, 0);
     const v = verdictOf(votes, benchRuling(t.file.score, { absent, defence }));
-    const outcome = sentenceFor(v.verdict, { cls: t.class, priors: t.priors, charge: t.charge }), O = this.R.business.law.outcomes.find((o) => o.id === outcome);
+    const outcome = sentenceFor(v.verdict, { cls: t.class, priors: t.priors, severity: chargeSeverity(this.R, t.charge), rules: this.R.business.law.sentencing }), O = this.R.business.law.outcomes.find((o) => o.id === outcome);
+    if (c) c.lesser = v.verdict === "lesser";
     t.verdict = { ...v, outcome, name: O?.name || outcome, at: this.now };
     const said = `${t.file.judge}: ${v.by === "jury" ? `The jury's verdict is ${v.verdict === "not_guilty" ? "not guilty" : v.verdict === "lesser" ? "guilty of the lesser offence" : "guilty"} (${v.tally.guilty + v.tally.lesser} for guilt, ${v.tally.not_guilty} against), and the court affirms it.` : `No juror having given a verdict, the court rules on the evidence: ${v.verdict === "not_guilty" ? "not guilty" : v.verdict === "lesser" ? "guilty of the lesser offence" : "guilty"}.`} The sentence: ${O?.name || outcome}.`;
     for (const [pid, j] of Object.entries(t.jurors)) {

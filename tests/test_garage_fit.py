@@ -161,3 +161,28 @@ def test_a_kerb_cut_garage_door_is_as_wide_as_doors_are_made() -> None:
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == [2.0, 2.5, 2.74, 2.74, 2.74, 4.88, 4.88]
+
+
+def test_a_measured_garage_door_fills_its_opening_whatever_its_shape() -> None:
+    # Flexible in both directions, with a least width and height: the door is the measured
+    # rectangle (single, double, tall, low and wide), never snapped to a stock size.
+    page = _page_js()
+    assert "const { w, h } = garageOpeningSize(o.w, o.h, at.L);" in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is needed to run the page's own code")
+    script = "\n".join([
+        "const GARAGE_MIN_W_M = 2.2, GARAGE_OPENING_H_M = [1.9, 3.3];",
+        _extract("garageOpeningSize", page),
+        "const sizes = [[2.4, 2.0, 8], [4.9, 2.1, 8], [3.0, 3.0, 8], [5.6, 2.0, 8], [3.37, 2.63, 8], [1.5, 1.5, 8], [8, 4, 6], [2.6, 2.1, 2.2]];",
+        "console.log(JSON.stringify(sizes.map(([w, h, wall]) => garageOpeningSize(w, h, wall))));",
+    ])
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = [(round(r["w"], 2), round(r["h"], 2)) for r in json.loads(out.stdout)]
+    # Five openings of different proportions come back exactly as measured.
+    assert got[:5] == [(2.4, 2.0), (4.9, 2.1), (3.0, 3.0), (5.6, 2.0), (3.37, 2.63)]
+    # Too small to be a garage: the least door. Too big for its wall: nine tenths of it, the tallest door.
+    assert got[5] == (2.2, 1.9) and got[6] == (5.4, 3.3)
+    # A wall narrower than the least door: the door is what the wall allows.
+    assert got[7] == (1.98, 2.1)

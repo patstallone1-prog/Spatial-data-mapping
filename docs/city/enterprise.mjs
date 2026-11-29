@@ -19,6 +19,8 @@
 import { LedgerError, cityTime, inHours, itemTax, loanPayment, storesAt, withholding } from "./core.mjs";
 import { analyse, foldDay, noteTx } from "./books.mjs";
 import { FIRST, LAST, hash32 as hash, rng } from "./people.mjs";
+import { chargeSeverity } from "./law.mjs";
+import { sentenceFor, termShare } from "./trial.mjs";
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1002,7 +1004,8 @@ export function installEnterprise(CityWorld, CityError) {
 
   // ---- the law --------------------------------------------------------------------------------------
   //: The record lines that count as priors: criminal convictions.
-  W.priorsOf = function (p) { return (p.record || []).filter((l) => l.class === "criminal" && l.charge !== "former_inmate").length; };
+  //: (An arrest is not a conviction, nor is being let out: neither is a prior.)
+  W.priorsOf = function (p) { return (p.record || []).filter((l) => l.class === "criminal" && l.charge !== "former_inmate" && l.outcome !== "arrested" && l.outcome !== "released").length; };
   //: A fine opens a case (a second offence on probation doubles it).
   W.openCase = function (p, bill) {
     if (!bill || bill.case || !p) return null;
@@ -1093,6 +1096,13 @@ export function installEnterprise(CityWorld, CityError) {
     const ws = verdictWeights(R, { skill, evidence: c.evidence, priors: this.priorsOf(p), criminal: c.class === "criminal" });
     let id = outcome || pickW(rng("verdict", this.seed, c.id), Object.entries(ws));
     if (id === "jail" && c.class !== "criminal") id = "record";
+    // (Without a trial too, a conviction is sentenced by how grave the charge is: the chance
+    // decides guilt, and a guilty result is at least the rung the law sets for it.)
+    if (!outcome && c.class === "criminal" && ["plea", "record", "probation"].includes(id)) {
+      const due = sentenceFor("guilty", { cls: c.class, priors: this.priorsOf(p), severity: chargeSeverity(R, c.charge), rules: L.sentencing });
+      const rank = { plea: 0, record: 1, probation: 2, jail: 3 };
+      if (rank[due] > rank[id]) id = due;
+    }
     const o = L.outcomes.find((x) => x.id === id);
     const bill = this.billing.bills.get(c.bill);
     c.verdict = { outcome: id, name: o.name, absent, at: this.now, by: outcome ? "trial" : "chance" };
@@ -1116,7 +1126,8 @@ export function installEnterprise(CityWorld, CityError) {
     const R = this.R, L = R.business.law;
     const [a, b] = L.jail_days[c.charge] || L.jail_days.default;
     const r = rng("jail", this.seed, c.id);
-    const days = a + Math.floor(r() * (b - a + 1));
+    // (Longer for each earlier conviction; shorter where the verdict was the lesser offence.)
+    const days = Math.max(1, Math.round((a + Math.floor(r() * (b - a + 1))) * termShare(Math.max(0, this.priorsOf(p)), Boolean(c.lesser), L.sentencing)));
     const events = [];
     const n = Math.min(days, 2 + Math.floor(days / 3), 8);
     const daysAt = [...new Set(Array.from({ length: n }, () => 1 + Math.floor(r() * days)))].sort((x, y) => x - y);
@@ -1160,6 +1171,9 @@ export function installEnterprise(CityWorld, CityError) {
     for (const c of this.cases.values()) {
       if (c.closed) continue;
       const bill = this.billing.bills.get(c.bill);
+      // (A grave charge is not settled by paying its fine: it is tried all the same, on its day.)
+      if (bill && bill.status === "paid" && !c.verdict && c.class === "criminal" && c.court
+          && chargeSeverity(this.R, c.charge) >= (L.sentencing?.tried_from_severity ?? 99)) continue;
       if (bill && bill.status !== "open" && !c.verdict) {
         // Paid (or dismissed at a contest hearing) before it came to court.
         c.closed = this.now;
