@@ -5020,17 +5020,19 @@ diffuseColor.rgb *= kbCloth;`);
     const mode = car.active ? "drive" : car.riding || transit.ride ? "ride" : inWater() ? "swim" : climbPlay.mode || (seated.on ? "seated" : shop.room ? "inside" : "walk");
     const ft = mode === "walk" || mode === "inside" ? frontThing() : null;
     const cf = mode === "walk" ? climbPlay.front() : null;
+    // What a click where the pointer is would do (pick.mjs), said before it is pressed.
+    const a = p && mode !== "drive" && mode !== "ride" ? aimNow() : null;
+    // Without an aim (the pointer still), what is in front at your feet or on the shelf: the
+    // older chip. (A shelf's product is keyed by its sku: it read "the it".)
     let ground = null;
-    if (p && (mode === "walk" || mode === "inside")) {
+    if (p && !a && (mode === "walk" || mode === "inside")) {
       const shelf = floor.near(me(), faceYaw());
       const near = shelf ? null : thingsNear(me().x, me().z, PICK_REACH_M);
-      if (shelf) ground = { name: R.items[shelf.item]?.name || "it" };
-      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "it" };
+      if (shelf) ground = { name: R.items[shelf.sku || shelf.item]?.name || "thing" };
+      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "thing" };
     }
     const q = promptShown ? promptsHere().find((x) => x.id === promptShown) : null;
     const w = eatPlay.what, shiftTask = p?.clocked?.task || null;
-    // What a click where the pointer is would do (pick.mjs), said before it is pressed.
-    const a = p && mode !== "drive" && mode !== "ride" ? aimNow() : null;
     return { mode, held: heldState(), ground, aim: a ? { label: pickLabel(a), ok: a.ok === true ? true : a.ok, kind: a.kind } : null, under: mode === "walk" ? underfoot() : null, front: { thing: ft?.thing || null, climb: cf?.climb || null, jump: cf?.jump || null },
       prompt: q ? { yes: q.label || "Yes", no: "No" } : null,
       eating: eatPlay.active && w ? { label: w.tool === "hand" ? "A bite" : w.tool === "spoon" ? "A spoonful" : w.form === "drink" ? "A sip" : "A forkful" } : null,
@@ -6217,7 +6219,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: In first person the body is not drawn (module 21), so the product is held in view instead:
   //: low and to the right of the eyes, as a hand holds it up to look at it.
   const handProduct = { sku: null, mesh: null, hand: null, scale: 1 };
-  const HELD_IN_VIEW = { fwd: 0.4, right: 0.15, down: 0.17 };
+  const HELD_IN_VIEW = { fwd: 0.55, right: 0.2, down: 0.24 };
   const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
   function showProduct(sku, carrier) {
     handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;

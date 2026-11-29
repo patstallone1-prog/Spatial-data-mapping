@@ -202,7 +202,7 @@ Tested in `tests/city_food.test.mjs`.
 - **Take, carry, put back.**
   - A click near a product takes it (`takeProduct`). The reach pose plays and the kit model shows
     in the right hand (`showProduct`). In first person, where the body is not drawn, it is held in
-    view instead: 0.4 m ahead of the eyes, 0.15 m right and 0.17 m down (`placeHandProduct`).
+    view instead: 0.55 m ahead of the eyes, 0.2 m right and 0.24 m down (`placeHandProduct`).
   - While it is in the hand, the empty spaces on that shelf become candidates (`spacesFor`).
   - A click near one puts the product back in that exact space (`putBack`), with a reach.
   - A click on the ground sets it down there.
