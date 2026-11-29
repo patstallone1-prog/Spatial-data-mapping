@@ -288,6 +288,18 @@ export const BUS_LIVERY = {
   ].join("\n"),
 };
 //: The livery a kind is painted in by place on its body (null: one colour, its paint).
+//: The imported ambulance (e450) measured from its model, in its own frame (``ahead`` m from its
+//: middle toward its nose, ``side`` m to its right, ``y`` m up): the box's back face and its two
+//: barn doors (hinged at ``half_w`` each side, ``door_h`` tall from ``sill``), and its warning
+//: lamps -- the light bar on the cab roof and the box's four top corners -- for crash-scene.mjs.
+export const AMBULANCE_LAYOUT = {
+  back: { face: 3.15, half_w: 0.736, sill: 0.62, door_h: 1.7 },
+  lamps: [
+    { ahead: 1.18, side: -0.42, y: 2.02, colour: "red" }, { ahead: 1.18, side: 0.42, y: 2.02, colour: "white" },
+    { ahead: 0.92, side: -1.13, y: 2.45, colour: "red" }, { ahead: 0.92, side: 1.13, y: 2.45, colour: "red" },
+    { ahead: -2.99, side: -1.13, y: 2.45, colour: "red" }, { ahead: -2.99, side: 1.13, y: 2.45, colour: "red" },
+  ],
+};
 export const LIVERY_FOR = { bus: BUS_LIVERY, patrol: PATROL_LIVERY, taxi: TAXI_LIVERY, ambulance: AMBULANCE_LIVERY };
 export const liveryOf = (kind) => LIVERY_FOR[kind] || null;
 

@@ -6561,7 +6561,7 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people()], now, focus);
+      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people()], now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);

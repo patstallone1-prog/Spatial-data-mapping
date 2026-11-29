@@ -112,7 +112,7 @@ const C = {
 //: Work that is done in its own clothes: {role: [top, bottom]} (the top in the role's uniform colour).
 export const WORK_DRESS = {
   judge: ["suit", "suit_trousers"], court_clerk: ["button_up", "chinos"],
-  police: ["button_up", "work_trousers"], security_guard: ["button_up", "work_trousers"], firefighter: ["work_jacket", "work_trousers"],
+  police: ["button_up", "work_trousers"], paramedic: ["work_jacket", "work_trousers"], security_guard: ["button_up", "work_trousers"], firefighter: ["work_jacket", "work_trousers"],
   nurse: ["scrubs", "scrubs"], pharmacist: ["button_up", "chinos"], pharmacy_tech: ["scrubs", "scrubs"],
   cook: ["chef", "work_trousers"], baker: ["chef", "work_trousers"], server: ["button_up", "work_trousers"], bartender: ["button_up", "work_trousers"],
   barista: ["tee", "jeans"], clerk: ["tee", "chinos"], grocer: ["tee", "chinos"], stylist: ["tee", "jeans"], laundry_attendant: ["tee", "jeans"],
@@ -124,7 +124,9 @@ export const WORK_DRESS = {
 //: A police officer's patrol uniform (generic, no department's insignia): a dark navy shirt and
 //: trousers, black boots, a navy cap, the duty belt, the badge and "POLICE" on the back (the belt,
 //: badge and lettering are duty-gear.mjs, drawn by npc-figures.mjs on anyone dressed ``duty``).
-export const DUTY = { police: { top: "#1b2435", legs: "#18202f", shoes: "#141414", cap: "#121826", trim: "#141b29" } };
+//: A paramedic's: a dark blue shirt and trousers, black boots, no cap (crash-scene.mjs crew).
+export const DUTY = { police: { top: "#1b2435", legs: "#18202f", shoes: "#141414", cap: "#121826", trim: "#141b29" },
+  paramedic: { top: "#243556", legs: "#1d2433", shoes: "#141414", cap: null, trim: "#c9ccd2" } };
 //: Work done at a desk: what is worn to it, by how formal the work is.
 const DESK = {
   formal: { tops: { suit: 0.55, button_up: 0.45 }, bottoms: { suit_trousers: 1 } },

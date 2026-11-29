@@ -172,7 +172,7 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   add("shoes", choose("shoes"), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.
-  let hat = duty ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
+  let hat = duty?.cap ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
   if (!duty) { const u = r(); let acc = 0;
     for (const [asset, share] of HATS) { acc += share * (asset === "fedora01" ? (age > 50 && sex === "male" ? 3 : 0.5) : asset === "baseball_cap" && age > 60 ? 0.6 : 1); if (u < acc) { hat = (s.hat || []).find((p) => p.asset === asset) || null; break; } } }
   // Everyone has hair: the wardrobe's cut, a close crop for the bald.
