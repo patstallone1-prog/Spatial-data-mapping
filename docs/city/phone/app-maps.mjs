@@ -321,7 +321,7 @@ export function createApp(phone) {
       if (next.length) out.push(note(`At ${o.board}: ${next.map((b) => `${b.route} ${b.next.map((n) => (n.wait < 30 ? "now" : `${Math.ceil(n.wait / 60)} min`)).join(", ")}`).join(" · ")}`));
     }
     const acts = [];
-    if (o?.mode === "taxi") acts.push(button(`Call a taxi · ≈ ${api.fmt(o.fare)}`, async () => { const r = await api.callTaxi({ name: st.dest.label, x: st.dest.x, z: st.dest.z }); if (r?.ok !== false) { st.sheet = "taxi"; st.follow = true; drawSheet(); request(); } }, "primary"));
+    if (o?.mode === "taxi") acts.push(button(`Call a taxi · ≈ ${api.fmt(o.fare)}`, async () => { const r = await api.callTaxi({ name: st.dest.label, x: st.dest.x, z: st.dest.z, km: o.km }); if (r?.ok !== false) { st.sheet = "taxi"; st.follow = true; drawSheet(); request(); } }, "primary"));
     else if (o) acts.push(button("Go", () => { api.guide({ ...st.dest }, o); phone.close(); }, "primary"));
     if (o?.mode === "walk") acts.push(button("Walk me there", () => { api.walkThere(st.dest.x, st.dest.z, st.dest.label); api.guide({ ...st.dest }, o); phone.close(); }, ""));
     acts.push(button("Back", () => { st.sheet = st.pin ? "pin" : "browse"; st.options = null; st.mode = null; drawSheet(); request(); }, "ghost"));

@@ -144,7 +144,7 @@ const api = {
   wordsAt: () => "Dropped pin",
   routes: (to) => routesMod.routeOptions(R, streets, lines, you, to, 1_000_000, { car: true, bike: false }),
   taxi: () => (taxi.phase ? { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left: taxi.route.length - taxi.d, etaS: (taxi.route.length - taxi.d) / 10, waitLeft: taxi.phase === "waiting" ? 45 - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag } : null),
-  callTaxi: (dest) => { const a = streets.nearest(650, 100, "drive", 200), b = streets.nearest(you.x, you.z, "drive", 200); taxi.route = streets.route(a, b, "drive"); Object.assign(taxi, { phase: "coming", d: 0, dest }); send("call_taxi", { dest, minutes: 2, km: 1 }); return { ok: true }; },
+  callTaxi: (dest) => { const a = streets.nearest(650, 100, "drive", 200), b = streets.nearest(you.x, you.z, "drive", 200); taxi.route = streets.route(a, b, "drive"); Object.assign(taxi, { phase: "coming", d: 0, dest }); send("call_taxi", { dest, minutes: 2, km: dest.km ?? 1 }); return { ok: true }; },
   cancelTaxi: () => { taxi.phase = null; return send("cancel_taxi"); },
   walkThere: () => {}, guide: () => {}, guideState: () => null, stopGuide: () => {},
   wares: () => wares, categories: () => CATS, services: () => [{ id: "haircut", it: R.items.haircut || { name: "Haircut", price: R.money(30) }, pl: shopAt[0], d: 240, label: "Supercuts" }].filter((x) => x.it), effectText, weightWord: (kg) => (kg < 2 ? "light" : kg < 10 ? "manageable" : "heavy"),

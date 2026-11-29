@@ -125,7 +125,8 @@ export const PHONE_CSS = `
 #kb-phone .kb-side-in{font-size:15px;line-height:1.4}
 #kb-phone .kb-side-in>h3{display:none}
 #kb-phone .kb-side-in>h3+p.note{display:none}
-#kb-phone .kb-side-in>input[type=search],#kb-phone .kb-side-in>div:has(>select),#kb-phone .kb-side-in>h3~.tabs:first-of-type{display:none}
+#kb-phone .kb-side-in>input[type=search],#kb-phone .kb-side-in>div:has(>select),#kb-phone .kb-side-in>div:has(>select)+.tabs{display:none!important}
+#kb-phone .kb-side-help tr,#kb-phone .kb-side-help td{display:block}#kb-phone .kb-side-help td{border-top:0;padding:2px 12px 10px}#kb-phone .kb-side-help td:first-child{padding:12px 12px 2px;border-top:1px solid #2c2c2e}#kb-phone .kb-side-help tr:first-child td:first-child{border-top:0}
 #kb-phone .kb-side-in h4{margin:16px 0 6px;font:600 13px/1.2 -apple-system,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#8e8e93}
 #kb-phone .kb-side-in table{width:100%;border-collapse:collapse;background:#1c1c1e;border-radius:14px;overflow:hidden}
 #kb-phone .kb-side-in td{padding:10px 12px;vertical-align:top;border-top:1px solid #2c2c2e;font-size:14px}

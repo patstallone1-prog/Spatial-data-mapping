@@ -8948,7 +8948,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: The view's own side panels (the controls, the online lender) drawn inside the phone.
   function sideInto(host, kind, props = {}) {
     closeSide();
-    const el = h("div", { className: "kb-side-in" });
+    const el = h("div", { className: `kb-side-in kb-side-${kind}` });
     host.replaceChildren(el);
     side = { kind, el, place: null, store: 0, inPhone: true, ...props };
     phoneSide = side;
