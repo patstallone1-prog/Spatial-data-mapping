@@ -26,7 +26,9 @@ test("a garage door drawn off its opening is measured in cm", () => {
 });
 
 test("the page step parses as kb_page runs it (the body of an async function)", () => {
-  const body = readFileSync(new URL("../scripts/audit_buildings_page.js", import.meta.url), "utf8");
   const AsyncFunction = (async () => {}).constructor;
-  assert.equal(typeof new AsyncFunction("kb", body), "function");
+  for (const step of ["audit_buildings_page.js", "check_buildings_page.js"]) {
+    const body = readFileSync(new URL(`../scripts/${step}`, import.meta.url), "utf8");
+    assert.equal(typeof new AsyncFunction("kb", body), "function", step);
+  }
 });
