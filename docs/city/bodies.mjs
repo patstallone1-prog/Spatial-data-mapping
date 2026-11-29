@@ -32,8 +32,8 @@ const DEG = Math.PI / 180;
 export const BODIES = Object.freeze({
   //: How much wider than the thing struck the crush in a car is, and how it widens with depth (narrow_object).
   spread_m: 0.3, spread_per_m: 0.5,
-  //: The deepest a car's end crushes, as a share of its length (the passenger cell does not).
-  crush_share: 0.28,
+  //: The deepest a car's end crushes, as a share of its length (the passenger cell does not): crash.mjs CRASH.crush_share draws the same.
+  crush_share: 0.2,
   //: A wall's span between floors (m), and how tall a patch of it a car's front bears on (m).
   storey_m: 2.6, patch_m: 0.9,
   //: What comes back from a blow that breaks or crushes something (restitution of a plastic impact).
@@ -301,10 +301,12 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
         Es[i] = i ? Es[i - 1] + 0.5 * (Fs[i] + Fs[i - 1]) * (c - Cs[i - 1]) : g0;
       }
       const at = (F) => { if (F <= Fs[0]) return -1; let lo = 0, hi = N; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (Fs[mid] <= F) lo = mid; else hi = mid; } return lo + (F - Fs[lo]) / Math.max(1e-9, Fs[hi] - Fs[lo]); };
+      // Past the end of its crush the passenger cell takes it: ten times as stiff, and it gives little.
+      const cell = 10 * b * across;
       return {
-        cap: Fs[N],
-        energy: (F) => { const x = at(F); if (x < 0) return g0 * (F / Fs[0]) ** 2; if (F >= Fs[N]) return Es[N]; const i = Math.floor(x), t = x - i; return Es[i] + t * (Es[Math.min(N, i + 1)] - Es[i]); },
-        crush: (F) => { const x = at(F); if (x < 0) return 0; if (F >= Fs[N]) return most; const i = Math.floor(x), t = x - i; return Cs[i] + t * (Cs[Math.min(N, i + 1)] - Cs[i]); },
+        cap: Infinity,
+        energy: (F) => { const x = at(F); if (x < 0) return g0 * (F / Fs[0]) ** 2; if (F >= Fs[N]) return Es[N] + (F * F - Fs[N] * Fs[N]) / (2 * cell); const i = Math.floor(x), t = x - i; return Es[i] + t * (Es[Math.min(N, i + 1)] - Es[i]); },
+        crush: (F) => { const x = at(F); if (x < 0) return 0; if (F >= Fs[N]) return most + (F - Fs[N]) / cell; const i = Math.floor(x), t = x - i; return Cs[i] + t * (Cs[Math.min(N, i + 1)] - Cs[i]); },
         width,
       };
     }
@@ -367,7 +369,7 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
     const wEng = Math.min(lead, facing);
     const yP = yielding(P, zone, Number.isFinite(facing) ? facing : lead), yQ = yielding(Q, o.struck_zone ?? "left", lead);
     const absorb = (F) => yP.energy(F) + yQ.energy(F);
-    const cap = Math.min(yP.cap, 1e9);
+    const cap = 1e9;
     const solve = (E) => { if (absorb(cap) <= E) return cap; let lo = 0, hi = 1; while (absorb(hi) < E && hi < cap) hi *= 2; hi = Math.min(hi, cap); for (let k = 0; k < 50; k += 1) { const mid = (lo + hi) / 2; if (absorb(mid) >= E) hi = mid; else lo = mid; } return hi; };
     const G0 = gives(Q, h, wEng, o); res.gives = G0;
     // The force between them rises until the blow's energy is spent. On the way each thing Q can
@@ -394,7 +396,7 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
     if (freed) {
       const v1 = Math.sqrt(Math.max(0, 2 * left / mP)), mq = freed.then === "free" ? Math.max(0.01, freed.free_kg ?? Q.kg ?? 1) : 0;
       if (mq > 0) {
-        const e = F >= 0.5 * cap || P.vehicle ? BODIES.plastic_e : Math.min(restitutionOf(P, Q), 0.5);
+        const e = P.vehicle ? BODIES.plastic_e : Math.min(restitutionOf(P, Q), 0.5);
         const red = (mP * mq) / (mP + mq), Edef = 0.5 * red * v1 * v1 * (1 - e * e);
         const F2 = solve(absorb(F) + Edef); F = Math.max(F, F2);
         vP = (v1 * (mP - e * mq)) / (mP + mq); vQ = (v1 * mP * (1 + e)) / (mP + mq);

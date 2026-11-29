@@ -1339,7 +1339,11 @@ export class CityWorld {
     // Your own car keeps what a crash does to it -- its condition, and its body marked where it
     // was struck (``where.mine``) -- until you take it to a mechanic (workshop.mjs: a body repair
     // makes it whole). It is never taken off to a body shop for you.
-    const zoneOf = (w) => (w && ["front", "rear", "left", "right"].includes(w.zone) ? { zone: w.zone, bias: Math.max(-1, Math.min(1, +w.bias || 0)), at: Math.max(-1, Math.min(1, +w.at || 0)) } : null);
+    // (``level``, ``glass``, ``wide``: what the two bodies' meeting worked out for it -- bodies.mjs
+    // meet, crash-effects.mjs carMeets -- kept within what a car's end can be.)
+    const zoneOf = (w) => (w && ["front", "rear", "left", "right"].includes(w.zone) ? { zone: w.zone, bias: Math.max(-1, Math.min(1, +w.bias || 0)), at: Math.max(-1, Math.min(1, +w.at || 0)),
+      ...(Number.isFinite(+w.level) && w.level !== null && w.level !== undefined ? { level: Math.max(0, Math.min(1, +w.level)), scratched: Boolean(w.scratched), wide: Math.max(0.08, Math.min(1, +w.wide || 1)),
+        glass: (Array.isArray(w.glass) ? w.glass : []).filter((g) => ["windscreen", "rear", "left", "right"].includes(g)).slice(0, 4) } : {}) } : null);
     const damageMine = (v) => {
       if (!mine) return null;
       const d = vehicleDamage(this.R, mine.attrs.condition ?? 100, v);
