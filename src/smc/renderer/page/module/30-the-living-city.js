@@ -428,10 +428,20 @@ function setAppMode(mode) {
         m.end += ms * (1 - speed);
         setTimeout(() => { if (WALKER_MOVES.active === m) m.action.timeScale = was; }, ms);
       },
-      hasMove: (name) => Boolean(typeof avatarActions !== "undefined" && avatarActions[name] && typeof WALKER_MOVES !== "undefined"),
+      hasMove: (name) => Boolean(typeof avatarActions !== "undefined" && typeof WALKER_MOVES !== "undefined" && walkerHasMove(name)),
       moveActive: () => (typeof WALKER_MOVES !== "undefined" ? WALKER_MOVES.active?.name || null : null),
-      moveDuration: (name) => (typeof avatarActions !== "undefined" && avatarActions[name] ? avatarActions[name].getClip().duration : null),
-      moveReach: (name) => (typeof WALKER_MOVES !== "undefined" && WALKER_MOVES.reach?.targets?.[walkerMovesBody()]?.moves?.[name]?.reach) || null,
+      moveDuration: (name) => {
+        if (typeof avatarActions === "undefined") return null;
+        if (avatarActions[name]) return avatarActions[name].getClip().duration;
+        const take = typeof WALKER_MOVES !== "undefined" ? walkerVariantTable()?.[name]?.takes[0] : null;
+        return take ? take.duration : null;
+      },
+      //: (The take playing's own reach where it is a variation of ``name``: its hand lands then.)
+      moveReach: (name) => (typeof WALKER_MOVES !== "undefined" && ((WALKER_MOVES.active?.name === name && WALKER_MOVES.active.reach)
+        || WALKER_MOVES.reach?.targets?.[walkerMovesBody()]?.moves?.[name]?.reach)) || null,
+      //: Whether the walker is free to fidget while standing (City: nothing else has the body --
+      //: not seated, held, arrested, at work, in a car or a shop).
+      walkerCalm: (calm) => { if (typeof WALKER_MOVES !== "undefined") WALKER_MOVES.calm = Boolean(calm); },
       animateWalk: (distance, dx = 0, dz = 0) => {
         const moving = distance > 1e-4 && dx * dx + dz * dz > 1e-9;
         avatar.userData.pace = 0.6; avatar.userData.onStairs = false; avatar.userData.grade = 0;

@@ -946,7 +946,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: (npc-figures.mjs CROWD_MOVES): {name, key} -- the key starts a once-played move again -- or
   //: null. Struck: flinched, knocked back or down (``hitMove``, from strikePerson); squaring up,
   //: holding someone, cuffing them; talking, waving one down, cowering or crouched to help, startled.
-  const CROWD_GESTURE_MOVES = { guard: "PunchGuard", grab: "Push", cuffing: "Interact" };
+  const CROWD_GESTURE_MOVES = { guard: "PunchGuard", grab: "Push", cuffing: "Cuffing" };   // (Cuffing: Kimodo's, docs/85; Interact where it is not baked)
   //: (Sitting and leaning on a wall from Mixamo's capture: the jointed figure had no knees to sit with.)
   const CROWD_CLIP_MOVES = { talk: "Talk", wave: "Call", hail: "Call", cower: "Crouch", help: "Crouch", startle: "HitChest", sit: "SeatIdle", sit_phone: "SeatIdle", lean_wall: "LeanWall" };
   function crowdMoveFor(p, clip = null) {
@@ -4684,6 +4684,9 @@ diffuseColor.rgb *= kbCloth;`);
   const ACT_MOVES = {
     dig: () => ({ name: "Dig", of: 0.5 }),
     push: () => ({ name: "PushObject", of: 0.9 }),
+    // (Kimodo's, docs/85: a thing up off the ground with the body bent to it; the throw itself.)
+    pickup: () => ({ name: "PickUpFloor" }),
+    throw: () => ({ name: "Throw" }),
     swing: (p) => (p?.hands ? { name: ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),
   };
   //: In the air, and either side of it (body-moves.mjs): ``crouch`` the load before take-off,
@@ -4693,6 +4696,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: time), the fall held in the air (JumpFall, a loop), and the landing (JumpLanding: the knees
   //: take it and the body comes up) -- cut short once you walk off. Where the moves are not loaded,
   //: body-moves' posed jump as before.
+  //: (Played exactly as captured: each is one phase of the jump, timed to its flight; Kimodo's
+  //: takes are whole jumps -- docs/85.)
   const JUMP_MOVES = ["JumpUp", "JumpFall", "JumpLanding"];
   const jumpMocap = () => JUMP_MOVES.every((n) => ctx.hasMove?.(n));
   let lastAt = null, walkSpeed = 0;
@@ -4742,14 +4747,14 @@ diffuseColor.rgb *= kbCloth;`);
     // Down into the knees first, then off the ground (jumpKey).
     if (air.crouch && performance.now() - air.crouch.t0 >= JUMP.crouch_s * 1000) {
       Object.assign(air, { up: true, v: air.crouch.v, v0: air.crouch.v, y: 0.001, peak: 0, crouch: null, land: null });
-      if (air.mocap) ctx.playMove?.("JumpFall", { loop: true, fade: 0.14 });
+      if (air.mocap) ctx.playMove?.("JumpFall", { loop: true, fade: 0.14, exact: true });
     }
     if (air.up) {
       air.y += air.v * dt; air.v -= 9.81 * dt; air.peak = Math.max(air.peak, air.y);
       if (air.y <= 0) {
         air.y = 0; air.v = 0; air.up = false;
         // The landing: harder (slower to come up) the further the fall.
-        const played = air.mocap ? ctx.playMove?.("JumpLanding", { fade: 0.06, out: 0.22, speed: air.peak > 0.6 ? 1 : 1.35 }) : null;
+        const played = air.mocap ? ctx.playMove?.("JumpLanding", { fade: 0.06, out: 0.22, speed: air.peak > 0.6 ? 1 : 1.35, exact: true }) : null;
         air.land = { t0: performance.now(), fall: air.peak, ms: played ? played.duration * 1000 : JUMP.land_s * 1000 };
         if (air.mocap && !played) air.mocap = false;
       }
@@ -4845,7 +4850,7 @@ diffuseColor.rgb *= kbCloth;`);
     air.mocap = jumpMocap() && !self()?.hands;
     if (air.mocap) {
       const clip = ctx.moveDuration?.("JumpUp") || JUMP.crouch_s;
-      if (!ctx.playMove("JumpUp", { fade: 0.06, out: 0.12, speed: clip / JUMP.crouch_s })) air.mocap = false;
+      if (!ctx.playMove("JumpUp", { fade: 0.06, out: 0.12, speed: clip / JUMP.crouch_s, exact: true })) air.mocap = false;
     }
   }
   // The bones the poses turn: the clip's (a Mixamo-named figure) or the drawn walker's limbs.
@@ -4891,7 +4896,10 @@ diffuseColor.rgb *= kbCloth;`);
     const pp = police.pose;
     if (pp) {
       const B0 = rigBones(), k = Math.max(0, Math.min(1, pp.f ?? 1)), fwd0 = (b, a) => turn(b, -1, 0, 0, a);
-      if (pp.kind === "hands_up") { fwd0(B0.rUpper, 2.5 * k); fwd0(B0.lUpper, 2.5 * k); fwd0(B0.rFore, 0.35 * k); fwd0(B0.lFore, 0.35 * k); }
+      // (A stance captured for it is playing -- docs/85: palms on the wall, cuffed, into the car --
+      // and has the arms already: only the cuffs go on the wrists.)
+      if (pp.mocap) { /* the clip's */ }
+      else if (pp.kind === "hands_up") { fwd0(B0.rUpper, 2.5 * k); fwd0(B0.lUpper, 2.5 * k); fwd0(B0.rFore, 0.35 * k); fwd0(B0.lFore, 0.35 * k); }
       // Facing the wall, the palms flat on it a little above the head and apart, the elbows soft.
       else if (pp.kind === "hands_wall") {
         fwd0(B0.rUpper, 2.15 * k); fwd0(B0.lUpper, 2.15 * k); turn(B0.rUpper, 0, 0, 1, -0.32 * k); turn(B0.lUpper, 0, 0, 1, 0.32 * k);
@@ -5149,9 +5157,11 @@ diffuseColor.rgb *= kbCloth;`);
       const played = step ? (punchDur ? { duration: punchDur } : null) : ctx.playMove(name, { fade: 0.08, out: 0.22 });
       if (played) {
         const lead = step ? step.step_s : 0;
+        // (Thrown now: the take chosen of it (docs/85 variations) lands at its own moment.)
+        const landed = (!step && ctx.moveReach?.(name)) || reach;
         startAct("swing", lead + played.duration, 2, null);
         Object.assign(pose, { mocap: true, step: step && { ...step, guard: Boolean(guard), name },
-          punch: { aim, hand: reach.hand, at_s: reach.at_s || 0.25, t0: step ? null : performance.now(), done: false } });
+          punch: { aim, hand: landed.hand, at_s: landed.at_s || 0.25, t0: step ? null : performance.now(), done: false } });
         return;
       }
     }
@@ -7325,6 +7335,8 @@ diffuseColor.rgb *= kbCloth;`);
     cityStart ||= { x: me().x, z: me().z };
     if (!court.active) police.frame(dt);
     court.frame(dt);
+    // Free to fidget while standing about (docs/85): nothing else has the body.
+    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !eatPlay.active && !hurt.locked);
     if (district.city) { district.city.wet = wetNow(); district.city.through = R.density?.through_driven ?? THROUGH_DRIVEN; }
     if (transit.ride) followRide();
     stepWork();
@@ -7458,6 +7470,7 @@ diffuseColor.rgb *= kbCloth;`);
     exitCar: () => exitCar(), entering: () => Boolean(entry), placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on),
     animateWalk: (...a) => ctx.animateWalk?.(...a), faceYaw: (y) => { ctx.avatar.rotation.y = y; },
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
+    hasMove: (name) => Boolean(ctx.hasMove?.(name)), moveDuration: (name) => ctx.moveDuration?.(name) ?? null,
     incident: (kind, x, z) => noteIncident(kind, x, z, false),
     wallNear: (x, z, r) => ctx.wallNear?.(x, z, r) || null,
     kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,

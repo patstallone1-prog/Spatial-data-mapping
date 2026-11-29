@@ -6,6 +6,12 @@ turn, 1 mm for a move -- so the curve the page plays is the same to the eye, at 
 bytes. Keys at the ends are always kept.
 
     python3 tools/avatars/thin_moves.py docs/city/models/moves/*.glb
+    python3 tools/avatars/thin_moves.py --compact docs/city/models/moves/variants/*.glb
+
+``--compact`` (Kimodo's variations, docs/85): a channel that never moves is kept as one key, data
+that is the same in two channels (the relaxed fingers, the same in every take) is stored once, and
+rotations are stored as normalised 16-bit integers (glTF allows it for a rotation; three.js reads
+them back to floats) -- a 30-microradian step, far under the thinning's own tolerance.
 """
 
 from __future__ import annotations
@@ -91,7 +97,7 @@ def thin(times, values, kind, tol):
     return keep
 
 
-def rebuild(path: Path, out: Path | None = None) -> tuple[int, int]:
+def rebuild(path: Path, out: Path | None = None, compact: bool = False) -> tuple[int, int]:
     gltf, binary = read_glb(path)
     before = path.stat().st_size
     # How big a metre is in the rig's units: the Soldier's skeleton is in centimetres.
@@ -100,21 +106,41 @@ def rebuild(path: Path, out: Path | None = None) -> tuple[int, int]:
         if node.get("scale") and abs(node["scale"][0] - 0.01) < 1e-4:
             scale = 100.0
     chunks, views, accessors = [], [], []
+    shared, anim_view = {}, [None, 0]
 
-    def add(floats, width, kind_type, minmax=False):
-        raw = struct.pack(f"<{len(floats) * width}f", *[x for v in floats for x in v])
+    def add(floats, width, kind_type, minmax=False, int16=False):
+        if int16:
+            raw = struct.pack(f"<{len(floats) * width}h", *[max(-32767, min(32767, round(x * 32767))) for v in floats for x in v])
+        else:
+            raw = struct.pack(f"<{len(floats) * width}f", *[x for v in floats for x in v])
+        key = (raw, kind_type, int16)
+        if compact and key in shared:
+            return shared[key]
         offset = sum(len(c) for c in chunks)
         pad = (-offset) % 4
         if pad:
             chunks.append(b"\0" * pad)
             offset += pad
         chunks.append(raw)
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw)})
-        acc = {"bufferView": len(views) - 1, "componentType": 5126, "count": len(floats), "type": kind_type}
+        if compact:
+            # (Every clip's data in one view: an accessor is its place in it.)
+            if anim_view[0] is None:
+                views.append({"buffer": 0, "byteOffset": offset, "byteLength": 0})
+                anim_view[:] = [len(views) - 1, offset]
+            acc = {"bufferView": anim_view[0], "byteOffset": offset - anim_view[1], "componentType": 5122 if int16 else 5126, "count": len(floats), "type": kind_type}
+        else:
+            views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw)})
+            acc = {"bufferView": len(views) - 1, "componentType": 5122 if int16 else 5126, "count": len(floats), "type": kind_type}
+        if int16:
+            acc["normalized"] = True
         if minmax:
-            acc["min"] = [min(v[i] for v in floats) for i in range(width)]
-            acc["max"] = [max(v[i] for v in floats) for i in range(width)]
+            # (Bounds rounded outward in a compact file: shorter in its JSON, still bounds.)
+            lo = [min(v[i] for v in floats) for i in range(width)]
+            hi = [max(v[i] for v in floats) for i in range(width)]
+            acc["min"] = [math.floor(x * 1e5) / 1e5 for x in lo] if compact else lo
+            acc["max"] = [math.ceil(x * 1e5) / 1e5 for x in hi] if compact else hi
         accessors.append(acc)
+        shared[key] = len(accessors) - 1
         return len(accessors) - 1
 
     # Everything not animation (the skeleton, the one triangle, its skin) copied over as it was.
@@ -183,6 +209,9 @@ def rebuild(path: Path, out: Path | None = None) -> tuple[int, int]:
                 idx = thin(times, values, path_kind, tol)
                 times = [times[i] for i in idx]
                 values = [values[i] for i in idx]
+                # (Still from end to end: one key holds it.)
+                if compact and len(values) == 2 and (angle(values[0], values[1]) if path_kind == "rotation" else math.dist(values[0], values[1])) <= tol:
+                    times, values = times[:1], values[:1]
             # (Time lists are shared between channels whose keys fell at the same times.)
             tkey = tuple(round(t, 6) for t in times)
             if tkey not in time_cache:
@@ -190,11 +219,15 @@ def rebuild(path: Path, out: Path | None = None) -> tuple[int, int]:
             sampler["input"] = time_cache[tkey]
             stats[0] += len(values)
             stats[1] += sampler_count
-            sampler["output"] = add(values, len(values[0]), {3: "VEC3", 4: "VEC4"}[len(values[0])])
+            sampler["output"] = add(values, len(values[0]), {3: "VEC3", 4: "VEC4"}[len(values[0])], int16=compact and path_kind == "rotation")
             sampler["_done"] = True
         for sampler in anim["samplers"]:
             sampler.pop("_done", None)
+            if compact and sampler.get("interpolation") == "LINEAR":
+                del sampler["interpolation"]   # (the default)
     body = b"".join(chunks)
+    if anim_view[0] is not None:
+        views[anim_view[0]]["byteLength"] = len(body) - anim_view[1]
     body += b"\0" * ((-len(body)) % 4)
     gltf["bufferViews"], gltf["accessors"] = views, accessors
     gltf["buffers"] = [{"byteLength": len(body)}]
@@ -208,6 +241,7 @@ def rebuild(path: Path, out: Path | None = None) -> tuple[int, int]:
 
 
 if __name__ == "__main__":
-    for arg in sys.argv[1:]:
-        b, a = rebuild(Path(arg))
+    compact = "--compact" in sys.argv
+    for arg in [a for a in sys.argv[1:] if a != "--compact"]:
+        b, a = rebuild(Path(arg), compact=compact)
         print(f"{arg}: {b} -> {a} bytes")
