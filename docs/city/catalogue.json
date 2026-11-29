@@ -2,17 +2,17 @@
  "schema": "kerbside.city_catalogue/1",
  "basis": "scripts/build_store_catalogue.mjs from docs/city/rules.json and docs/city/objects.json: everything that can be bought in the living city. Aisles, displays and the staples list are the script's own (docs/53-store-catalogue.md).",
  "counts": {
-  "items": 353,
-  "goods": 333,
+  "items": 376,
+  "goods": 356,
   "services": 20,
-  "sold_somewhere": 338,
-  "drawn_with_model": 246,
-  "imported": 143,
+  "sold_somewhere": 358,
+  "drawn_with_model": 248,
+  "imported": 145,
   "store_items_with_aisle": 165,
   "store_items_imported": 142,
   "vehicles": 11,
   "licences": 3,
-  "kitchen_ingredients": 141,
+  "kitchen_ingredients": 142,
   "fixtures": 3
  },
  "aisles": {
@@ -277,7 +277,8 @@
    "sold_at": [
     "bakery",
     "cafe",
-    "diner"
+    "diner",
+    "vietnamese"
    ],
    "aisle": null,
    "display": null,
@@ -451,13 +452,9 @@
    "kind": "prepared_food",
    "service": false,
    "sold_at": [
-    "chinese",
     "deli",
-    "indian",
-    "korean",
-    "mediterranean",
-    "restaurant",
-    "thai"
+    "diner",
+    "restaurant"
    ],
    "aisle": null,
    "display": null,
@@ -484,7 +481,6 @@
     "american",
     "deli",
     "italian",
-    "mediterranean",
     "pizza",
     "restaurant"
    ],
@@ -590,6 +586,7 @@
     "korean",
     "mexican",
     "pizza",
+    "restaurant",
     "seafood",
     "thai"
    ],
@@ -720,6 +717,7 @@
     "ice_cream",
     "indian",
     "liquor",
+    "mediterranean",
     "mexican",
     "pharmacy",
     "restaurant",
@@ -3204,7 +3202,6 @@
    "kind": "prepared_food",
    "service": false,
    "sold_at": [
-    "indian",
     "thai"
    ],
    "aisle": null,
@@ -3700,6 +3697,7 @@
    "sold_at": [
     "bar",
     "italian",
+    "restaurant",
     "seafood"
    ],
    "aisle": null,
@@ -5055,6 +5053,68 @@
     "license": "CC0-1.0",
     "drawn": true,
     "recognisable": true
+   }
+  },
+  {
+   "id": "plate",
+   "name": "Dinner plate",
+   "price": 14,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.55,
+   "length_m": 0.272,
+   "model": {
+    "status": "imported",
+    "asset": "ware-plate",
+    "providers": [
+     "CGTrader"
+    ],
+    "license": "CGTrader Royalty Free License (no AI)",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
+   }
+  },
+  {
+   "id": "bowl",
+   "name": "Bowl",
+   "price": 12,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.45,
+   "length_m": 0.16,
+   "model": {
+    "status": "imported",
+    "asset": "ware-bowl",
+    "providers": [
+     "CGTrader"
+    ],
+    "license": "CC0-1.0 (CGTrader Custom License: \"CC0.\")",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
+   }
+  },
+  {
+   "id": "ceramic_shards",
+   "name": "Broken crockery",
+   "price": 0,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.3,
+   "length_m": 0.1,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
    }
   },
   {
@@ -9018,6 +9078,367 @@
     "drawn": true,
     "recognisable": true
    }
+  },
+  {
+   "id": "cappuccino",
+   "name": "Cappuccino",
+   "price": 5.5,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "bakery",
+    "cafe"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.25,
+   "length_m": 0.1,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "avocado_toast",
+   "name": "Avocado toast",
+   "price": 15,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "restaurant"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.3,
+   "length_m": 0.2,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "grilled_salmon",
+   "name": "Grilled salmon",
+   "price": 36,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "restaurant"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.6,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "cobb_salad",
+   "name": "Cobb salad",
+   "price": 21,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "american"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.55,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "omelette",
+   "name": "Omelette and toast",
+   "price": 17,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "diner"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.45,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "pozole",
+   "name": "Pozole",
+   "price": 16,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "mexican"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.7,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "miso_soup",
+   "name": "Miso soup",
+   "price": 6,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "japanese"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.3,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "hot_sour_soup",
+   "name": "Hot and sour soup",
+   "price": 10,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "chinese"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.5,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "tom_yum",
+   "name": "Tom yum soup",
+   "price": 18,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "thai"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.6,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "chicken_salad_vn",
+   "name": "Vietnamese chicken salad",
+   "price": 16,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "vietnamese"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.45,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "lamb_curry",
+   "name": "Lamb curry and rice",
+   "price": 24,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "indian"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.65,
+   "length_m": 0.25,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "lassi",
+   "name": "Sweet lassi",
+   "price": 6,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "indian"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.35,
+   "length_m": 0.19,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "kimchi_stew",
+   "name": "Kimchi stew",
+   "price": 19,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "korean"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.7,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "minestrone",
+   "name": "Minestrone",
+   "price": 13,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "italian"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.55,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "caprese",
+   "name": "Caprese salad",
+   "price": 16,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "italian"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.35,
+   "length_m": 0.27,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "gyro",
+   "name": "Lamb gyro",
+   "price": 17,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "mediterranean"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.45,
+   "length_m": 0.25,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "kebab_plate",
+   "name": "Lamb kebab plate",
+   "price": 22,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "mediterranean"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.6,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "greek_salad",
+   "name": "Greek salad",
+   "price": 15,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "mediterranean"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.4,
+   "length_m": 0.16,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "cioppino",
+   "name": "Cioppino",
+   "price": 42,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "seafood"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.25,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "turkey_club",
+   "name": "Turkey club",
+   "price": 16,
+   "kind": "prepared_food",
+   "service": false,
+   "sold_at": [
+    "deli"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.4,
+   "length_m": 0.2,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
   }
  ],
  "fixtures": {
@@ -10246,6 +10667,13 @@
    "unit": "glass",
    "cost": 4.84,
    "kept": "fridge"
+  },
+  {
+   "id": "spirits",
+   "name": "Spirits",
+   "unit": "shot",
+   "cost": 2.42,
+   "kept": "dry"
   }
  ],
  "grocery_survey": {
