@@ -22,6 +22,7 @@ import {
   swimMode, transferTax, walkFactor, waterProperties,
 } from "./core.mjs";
 import { crashScenes } from "./crash-scene.mjs";
+import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, crumple, scuff, damageKey, damageLevel, damagePace, impactOn, impactZone, personImpact, personPose } from "./crash.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
@@ -4336,6 +4337,8 @@ diffuseColor.rgb *= kbCloth;`);
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
     // Arrested (police.mjs): hands up to the car, then cuffed behind the back, and sat in the back.
+    // Down where a car left you, or on the stretcher (player-casualty.mjs).
+    if (hurt.pose()) return;
     const pp = police.pose;
     if (pp) {
       const B0 = rigBones(), k = Math.max(0, Math.min(1, pp.f ?? 1)), fwd0 = (b, a) => turn(b, -1, 0, 0, a);
@@ -7584,6 +7587,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
+    hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
@@ -7691,6 +7695,7 @@ diffuseColor.rgb *= kbCloth;`);
     // and those whose day it changes have it made again.
     clear: ({ vehicles = [], people = [], shop = null }) => {
       for (const id of vehicles) { carDents.delete(id); const owner = district.roster?.vehicles.get(id)?.owner; if (owner) district.city?.forget(owner); }
+      people = hurt.cleared(people);
       for (const id of people) { rests.delete(id); district.city?.forget(id); }
       return send("crash_cleared", { vehicles, people, shop });
     },
@@ -7724,6 +7729,10 @@ diffuseColor.rgb *= kbCloth;`);
       D.jams.set(`${n}>${best.to}`, until); D.jams.set(`${best.to}>${n}`, until);
       D.tally.shut = (D.tally.shut || 0) + 1;
     } });
+  //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
+  const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
+    placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on), avatar: ctx.avatar,
+    exitAt: (at) => nearestClinicDoor(district.places, (pl) => storesAt(R, pl.keys || []).some((k) => k.kind === "clinic"), at) });
   //: What a crash brings -- the crew, the stretcher, the beacons, the marks on a car, a police
   //: car's light bar, a hole dug -- drawn once, out of sight, while the city warms up: the compile
   //: gate (module 27) readies their shaders behind the loading screen. The first crash in play
@@ -7768,6 +7777,7 @@ diffuseColor.rgb *= kbCloth;`);
       knockBack(dx, dz, hit.speed);
       const r = await send("collision", { kind: "hit_by_car", speed: hit.speed, vehicle: { id: hit.car, plate: v?.plate, x: hit.x, z: hit.z, yaw: hit.yaw } });
       if (r.ok) notify(`Hit by a car (${v?.plate || "?"}) at ${Math.round(hit.speed * MPH)} mph: ${r.injury.type}, -${r.injury.health} health. ${r.paid_by ? `${r.paid_by[0].toUpperCase()}${r.paid_by.slice(1)} pays the hospital.` : ""}`);
+      if (r.ok && r.admitted) hurt.down(r, { x: me().x, z: me().z, yaw: hit.yaw });
       return;
     }
     // Between the city's own people a crash with casualties is an event, not the traffic's
@@ -7900,8 +7910,9 @@ diffuseColor.rgb *= kbCloth;`);
   addEventListener("keydown", (e) => {
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
-    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, nothing.
-    if (court.active || police.locked) return;
+    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
+    // down where a car left you, nothing.
+    if (court.active || police.locked || hurt.locked) return;
     if (e.key === " " && e.target instanceof HTMLButtonElement) return;   // Space on a focused button presses it
     // On the map the walker jumps too (Space); the game's other keys are City mode's.
     if (ctx.cityMode?.() === false) { if (e.key === " ") { e.preventDefault(); jumpKey(); } return; }
@@ -8877,7 +8888,7 @@ diffuseColor.rgb *= kbCloth;`);
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
-    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
+    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     walkFactor: walkFactorNow, walked, actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
@@ -8891,6 +8902,8 @@ diffuseColor.rgb *= kbCloth;`);
     arrestDrill: () => police.arrestNow({ id: `drill:${Date.now()}`, crime: "battery", severity: 4 }, { x: me().x + 1.6, z: me().z + 0.8 }),
     //: Someone down in the street a few metres ahead, kept down for ``s`` seconds, for checks of the
     //: ambulance that comes (crash-scene.mjs).
+    hurtDrill: async (speed = 8) => { const at = me(), r = await send("collision", { kind: "hit_by_car", speed, vehicle: { id: `drill:car:${Date.now()}`, x: at.x, z: at.z, yaw: 0 } }); if (r.ok && r.admitted) hurt.down(r, { x: at.x, z: at.z, yaw: 0 }); return r; },
+    hurt: () => hurt.state(),
     casualtyDrill: (s = 120) => { const at = me(), q = { id: `drill:${Date.now()}`, x: at.x + 4, z: at.z + 1, yaw: 0 }; const t0 = performance.now(); const i = setInterval(() => { if (performance.now() - t0 > s * 1000) clearInterval(i); else scenes.casualty(q, performance.now()); }, 500); return q.id; },
     hittable: () => { const a = nearestHittable(R.tools.reach_m); return a && { kind: a.kind, d: a.d, id: a.q?.id || null }; },
     actNow: () => ({ kind: pose.kind, step: pose.step ? { by: pose.step.by, step_s: pose.step.step_s } : null, punch: pose.punch ? { done: pose.punch.done, started: pose.punch.t0 !== null } : null, move: ctx.moveActive?.() }),
