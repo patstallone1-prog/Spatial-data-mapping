@@ -115,7 +115,7 @@ def is_food(it: dict) -> bool:
 def main() -> None:
     lines = RULES.read_text().split("\n")
     R = json.loads("\n".join(lines))
-    items, kinds = R["items"], R["stores"]["kinds"]
+    items = R["items"]
     # The items block: one item per line, from '  "items": {' to its closing '  },'.
     start = next(i for i, x in enumerate(lines) if x.startswith('  "items": {'))
     end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("  }"))

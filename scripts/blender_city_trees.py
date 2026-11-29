@@ -28,10 +28,10 @@ import math
 import os
 import sys
 
-import bpy
 import bmesh
-from mathutils import Matrix
+import bpy
 import numpy as np
+from mathutils import Matrix
 
 
 def parse():
@@ -117,7 +117,7 @@ def main():
     z0 = trunk_pts[:, 2].min()
     foot = trunk_pts[trunk_pts[:, 2] < z0 + (trunk_pts[:, 2].max() - z0) * 0.05]
     cx, cy = foot[:, 0].mean(), foot[:, 1].mean()
-    for ob in sum(parts.values(), []):
+    for ob in [o for group in parts.values() for o in group]:
         ob.data.transform(Matrix.Translation((-cx, -cy, -z0)))
         ob.data.update()
 
@@ -218,7 +218,7 @@ def main():
             corners = [p - side * h - up * h, p + side * h - up * h, p + side * h + up * h, p - side * h + up * h]
             face = bm.faces.new([bm.verts.new(c.tolist()) for c in corners])
             shade = 0.82 + 0.3 * rng.random() - 0.12 * (p[2] < centre[2])
-            for loop, (u, v) in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            for loop, (u, v) in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1)), strict=True):
                 loop[uv].uv = (u, v)
                 loop[col] = (*(c * shade for c in green), 1.0)
         bm.to_mesh(mesh)
