@@ -56,7 +56,7 @@ export function createApp(phone) {
       return;
     }
     const total = list.reduce((s, a) => s + a.value, 0), upkeep = list.reduce((s, a) => s + a.upkeep, 0);
-    body.append(h("div", { className: "pcard", style: "display:flex;justify-content:space-between;gap:10px" }, figure(fmt(total), "All you own"), figure(fmt(upkeep), "Upkeep a year")));
+    body.append(h("div", { className: "pcard" }, figure(fmt(total), "All you own"), h("div", { className: "pnote", style: "margin:6px 0 0" }, `${fmt(upkeep)} a year to keep it all: running costs, fees and tax`)));
     if (!list.length) { body.append(note("Nothing owned yet: a car, a home, a business or a good tool shows here with what it is worth.")); return; }
     const kinds = [["vehicle", "Vehicles"], ["home", "Homes"], ["building", "Buildings"], ["business", "Businesses"], ["goods", "Goods of value"]];
     for (const [k, title] of kinds) {

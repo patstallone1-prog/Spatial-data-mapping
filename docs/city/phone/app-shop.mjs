@@ -61,7 +61,7 @@ export function createApp(phone) {
       return;
     }
     const top = h("div", { className: "shead" });
-    st.el.replaceChildren(header("Shop", { back: () => phone.home(), action: h("span", { className: "pback", style: "font-size:14px;text-align:right;min-width:70px;color:#8e8e93" }, p && w ? fmt(w.ledger.balance(p.account)) : "") }), top, body);
+    st.el.replaceChildren(header("Shop", { back: () => phone.home() }), top, body);
     if (!p || !w) { body.append(note("Setting up your place in the city…")); return; }
     top.append(h("div", { className: "chips", role: "tablist" }, ...TABS.map(([k, label]) => h("button", { type: "button", "aria-pressed": String(st.tab === k), onclick: () => { st.tab = k; st.open = null; draw(true); } }, label))));
     if (st.tab === "goods") goods(top, body, p, w);
@@ -111,13 +111,14 @@ export function createApp(phone) {
     }
     // Another player's listing.
     const l = api.market().find((y) => y.id === o.id);
-    if (!l) { body.append(note("That listing has gone.")); return; }
+    if (!l) { body.append(note(st.asked === o.id ? "Asked for: your money is held for the seller until they say yes in Messages. A no, or no answer in two game days, and it comes back." : "That listing has gone.")); return; }
     const it = R.items[l.sku] || { name: l.sku }, balance = w.ledger.balance(p.account);
     body.append(h("div", { className: "sdetail" }, img(l.sku, it.name), h("h3", {}, it.name), h("div", { className: "price" }, fmt(l.price)), h("div", { className: "pnote", style: "text-align:center;margin:0" }, `from ${l.seller || "a player"}`)));
     body.append(...facts(it, null), group("The listing", row("New in the shops", fmt(it.price || 0)), row("Listed", api.whenText(l.listed)), l.status === "buyer" ? row("Status", "someone has asked") : null));
     const buy = button(balance < l.price ? `Not enough: ${fmt(l.price - balance)} short` : `Buy · ${fmt(l.price)}`, async (e) => {
       e.currentTarget.disabled = true;
       const r = await api.send("buy_listing", { listing: l.id });
+      if (r.ok) st.asked = l.id;
       api.notify(r.ok ? `Asked for: ${fmt(l.price)} is held for ${l.seller || "the seller"} until they say yes in Messages.` : r.error);
       if (r.ok) phone.toast("The seller has your offer: Messages");
       draw(true);

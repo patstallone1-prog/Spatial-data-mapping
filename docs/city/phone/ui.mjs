@@ -64,8 +64,9 @@ export function lineChart(points, { fmt = String, colour = "#30d158", height = 1
     box.append(svg("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "rgba(255,255,255,.12)", "stroke-width": 1 }),
       svg("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end", text: fmt(v), class: "pax" }));
   }
-  const every = Math.max(1, Math.ceil(n / 5));
-  points.forEach((p, i) => { if (i % every === 0 || i === n - 1) box.append(svg("text", { x: X(i), y: H - 6, "text-anchor": i === n - 1 ? "end" : i === 0 ? "start" : "middle", text: p.label, class: "pax" })); });
+  // The first, the middle and the last: never two crowding.
+  const at = new Set(n > 3 ? [0, Math.round((n - 1) / 2), n - 1] : points.map((_, i) => i));
+  points.forEach((p, i) => { if (at.has(i)) box.append(svg("text", { x: X(i), y: H - 6, "text-anchor": i === n - 1 ? "end" : i === 0 ? "start" : "middle", text: p.label, class: "pax" })); });
   const d = points.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(p.value).toFixed(1)}`).join(" ");
   const area = `${d} L${X(n - 1).toFixed(1)} ${Y(lo).toFixed(1)} L${X(0).toFixed(1)} ${Y(lo).toFixed(1)} Z`;
   const gid = `g${Math.random().toString(36).slice(2, 8)}`;

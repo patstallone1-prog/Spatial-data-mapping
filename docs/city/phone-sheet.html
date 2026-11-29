@@ -44,7 +44,7 @@ for (let d = 29; d >= 0; d -= 1) {
   w.now = NOW - d * DAY;
   const day = Math.floor(w.now / DAY);
   const pay = d % 7 < 5 ? R.money(180 + (d % 3) * 25) : 0, food = R.money(18 + (d % 4) * 6), rent = d === 20 || d === 6 ? R.money(640) : 0;
-  if (pay) w.ledger.mint("player:ana", pay, "wages", { at: w.now, memo: "Wages: barista" });
+  if (pay) w.ledger.mint("player:ana", pay, "npc_wage", { at: w.now, memo: "Wages: barista" });
   const st = w.cmd_status.call(w, "ana"); const nw = netWorth(R, st);
   ana.money_days = [...(ana.money_days || []).filter((x) => x.day !== day), dayRecord(day, { ...nw, net: nw.net - R.money(d * 40) }, { in: pay ? { Work: pay } : {}, out: { Shopping: food, ...(rent ? { Housing: rent } : {}), ...(d % 5 === 0 ? { "Getting about": R.money(14) } : {}) } })];
   worth = nw.net;

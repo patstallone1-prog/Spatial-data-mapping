@@ -50,7 +50,7 @@ const CSS = `
 #kb-phone .legs{margin:8px 0 0;padding:0;list-style:none}
 #kb-phone .legs li{display:flex;gap:10px;padding:6px 0;font-size:15px}
 #kb-phone .legs li i{flex:none;width:10px;border-radius:5px;margin:3px 0}
-#kb-phone .live{display:flex;align-items:baseline;gap:8px}#kb-phone .live b{font:700 30px/1 -apple-system,system-ui,sans-serif;color:#ffd60a}
+#kb-phone .live{display:flex;align-items:baseline;gap:10px}#kb-phone .live b{flex:none;white-space:nowrap;font:700 30px/1 -apple-system,system-ui,sans-serif;color:#ffd60a}
 `;
 const ico = (path, colour = "#fff") => `<svg viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 
@@ -145,13 +145,15 @@ export function createApp(phone) {
     }
     if (v.s < 0.55) return;
     g.font = `500 ${v.s > 2 ? 13 : 11}px -apple-system,system-ui,sans-serif`;
+    const said = new Map();
     for (const l of L.labels) {
-      if (l.len * v.s < 60) continue;
+      if (l.len * v.s < 60 || (said.get(l.name) || 0) >= 2) continue;
       const [x, y] = toScreen(v, l.x, l.z);
-      if (x < -60 || y < -20 || x > v.W + 60 || y > v.H + 20) continue;
+      if (x < 20 || y < 60 || x > v.W - 20 || y > v.H - 20) continue;
       const text = shortName(l.name), w = g.measureText(text).width;
       const bw = Math.abs(Math.cos(l.angle)) * w + 14, bh = Math.abs(Math.sin(l.angle)) * w + 14;
       if (!clear(x, y, bw, bh)) continue;
+      said.set(l.name, (said.get(l.name) || 0) + 1);
       g.save(); g.translate(x, y); g.rotate(l.angle);
       g.lineWidth = 3; g.strokeStyle = "#1c1d21"; g.strokeText(text, 0, 0);
       g.fillStyle = "#c7c7cc"; g.fillText(text, 0, 0);

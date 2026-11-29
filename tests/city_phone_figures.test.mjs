@@ -117,3 +117,11 @@ test("short money for axes", () => {
   assert.equal(shortMoney(-m(300), m(1)), "−$300");
   assert.equal(shortMoney(m(1.25e6), m(1)), "$1.3m");
 });
+
+test("netWorth counts an open loan against you (the status leaves loans out)", async () => {
+  const { netWorth } = await import("../docs/city/phone/figures.mjs");
+  const R0 = { vehicles: { models: {} }, items: {} };
+  const st = { balance: 100000 };
+  assert.equal(netWorth(R0, st).net, 100000);
+  assert.equal(netWorth(R0, st, [{ status: "open", owed: 60000 }, { status: "paid", owed: 999 }]).net, 40000);
+});

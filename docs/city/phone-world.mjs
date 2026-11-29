@@ -168,7 +168,7 @@ export function installPhone(CityWorld, CityError) {
     // Entries of an earlier day still unfolded (the world asleep over midnight) are folded into today.
     const folded = foldEntries(fresh, p.account);
     if (j.length) p.money_seq = j[j.length - 1].seq;
-    const worth = netWorth(w.R, w.cmd_status(p.id));
+    const worth = netWorth(w.R, w.cmd_status(p.id), p.loans);
     const days = p.money_days || [];
     const prev = days.length && days[days.length - 1].day === day ? days[days.length - 1] : null;
     p.money_days = keepDays(days, dayRecord(day, worth, folded, prev), KEEP_DAYS);

@@ -64,3 +64,9 @@ test("pinAt finds the pin under a tap and nothing far away; every kind has a pic
   assert.deepEqual(boxOf([[[1, 2], [5, -3]], [[0, 9]]]), [0, -3, 5, 9]);
   assert.deepEqual(boxOf([]), [-500, -500, 500, 500]);
 });
+
+test("streetLabels all: every long piece a spot, for writing the name where the street is in sight", () => {
+  const all = streetLabels([{ name: "Bay Street", pts: [[0, 0], [100, 0], [200, 0], [210, 0]] }], { all: true });
+  assert.equal(all.length, 2);
+  assert.deepEqual(all.map((l) => l.x).sort((a, b) => a - b), [50, 150]);
+});

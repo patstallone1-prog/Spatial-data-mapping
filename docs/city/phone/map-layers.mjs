@@ -28,22 +28,26 @@ export function boxOf(lists) {
 
 //: Where each street's name is written: at the middle of its longest straight piece, along it
 //: (never upside down), once a street however many ways it is drawn as. [{name, x, z, angle, len}].
-export function streetLabels(streets, { minLen = 40 } = {}) {
-  const best = new Map();
+//: ``all``: every piece long enough instead (the map writes a name where the street is on the
+//: screen, not only at its longest piece, which may be out of sight).
+export function streetLabels(streets, { minLen = 40, all = false } = {}) {
+  const best = new Map(), every = [];
   for (const st of streets || []) {
     if (!st.name) continue;
     const pts = st.pts;
     for (let i = 1; i < pts.length; i += 1) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
       if (len < minLen) continue;
-      const was = best.get(st.name);
-      if (was && was.len >= len) continue;
       let angle = Math.atan2(bz - az, bx - ax);
       if (angle > Math.PI / 2) angle -= Math.PI; else if (angle < -Math.PI / 2) angle += Math.PI;
-      best.set(st.name, { name: st.name, x: (ax + bx) / 2, z: (az + bz) / 2, angle, len });
+      const spot = { name: st.name, x: (ax + bx) / 2, z: (az + bz) / 2, angle, len };
+      if (all) { every.push(spot); continue; }
+      const was = best.get(st.name);
+      if (was && was.len >= len) continue;
+      best.set(st.name, spot);
     }
   }
-  return [...best.values()].sort((a, b) => b.len - a.len);
+  return (all ? every : [...best.values()]).sort((a, b) => b.len - a.len);
 }
 //: A street name as a street sign shortens it.
 export const shortName = (t) => String(t).replace(/\bStreet\b/g, "St").replace(/\bAvenue\b/g, "Ave").replace(/\bBoulevard\b/g, "Blvd").replace(/\bDrive\b/g, "Dr").replace(/\bPlace\b/g, "Pl").replace(/\bTerrace\b/g, "Ter").replace(/\bRoad\b/g, "Rd");
@@ -103,7 +107,7 @@ export function buildLayers(data) {
     water: P(data.water), beach: P(data.beach), parks: P((data.parks || []).map((p) => p.ring || p)), lots: P(data.lots), piers: P(data.piers),
     buildings: P(data.buildings), paths: P(data.paths, false),
     streets: [...byW.entries()].sort((a, b) => a[0] - b[0]).map(([w, list]) => [w, P(list, false)]),
-    labels: streetLabels(data.streets),
+    labels: streetLabels(data.streets, { all: true }),
     parkNames: (data.parks || []).filter((p) => p.name && p.ring?.length > 2).map((p) => { const b = boxOf([p.ring]); return { name: p.name, x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, size: Math.min(b[2] - b[0], b[3] - b[1]) }; }),
     box: data.box || boxOf([...(data.buildings || []), ...(data.streets || []).map((s) => s.pts)]),
   };

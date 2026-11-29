@@ -52,7 +52,7 @@ export function foldEntries(entries, account) {
 
 //: What you are worth from your status (world.mjs cmd_status): the same sums as view.mjs
 //: wealthOf (tests/city_phone_figures.test.mjs holds them to it), without its lists' labels.
-export function netWorth(R, st) {
+export function netWorth(R, st, loans = []) {
   let owned = 0, owing = 0;
   for (const v of st.vehicles || []) owned += Math.max(0, Math.round(v.attrs?.value || R.vehicles?.models?.[v.attrs?.model]?.price || 0));
   for (const b of st.properties || []) owned += Math.max(0, Math.round(b.attrs?.assessed || b.attrs?.value || 0));
@@ -66,6 +66,9 @@ export function netWorth(R, st) {
   for (const [id, n] of Object.entries(st.inventory || {})) owned += Math.max(0, Math.round((R.items?.[id]?.price || 0) * (Number(n) || 0)));
   for (const b of st.bills || []) owing += Math.max(0, Math.round(b.owed || 0));
   for (const m of st.mortgages || []) owing += Math.max(0, Math.round(m.owed || 0));
+  // Loans (p.loans: not in the status; the view's wealthOf leaves them out, and counted the loan's
+  // cash with nothing against it).
+  for (const l of loans || []) if (l.status === "open") owing += Math.max(0, Math.round(l.owed || 0));
   const cash = Math.round(st.balance || 0) + Math.round(st.fastrak?.balance || 0);
   return { cash, owned, owing, net: cash + owned - owing };
 }

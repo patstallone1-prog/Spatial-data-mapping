@@ -31,7 +31,7 @@ export function createApp(phone) {
     const body = h("div", { className: "pscroll" });
     st.el.replaceChildren(header("Finances", { back: () => phone.home() }), body);
     if (!p || !w) { body.append(note("Setting up your place in the city…")); return; }
-    const status = api.status(), worth = netWorth(R, status), now = api.now(), today = dayOf(now);
+    const status = api.status(), worth = netWorth(R, status, p.loans), now = api.now(), today = dayOf(now);
     const days = p.money_days || [];
     const series = worthSeries(days, today, Number(st.span));
     const first = series[0]?.net ?? worth.net, change = worth.net - first;
@@ -50,9 +50,8 @@ export function createApp(phone) {
     // The month.
     const m = monthSummary(days, today, 30);
     const unit = (v) => fmt(v);
-    body.append(h("section", { className: "pgroup" }, h("h3", {}, "The past month"),
-      h("div", { className: "pcard", style: "margin:0;display:flex;justify-content:space-between;gap:10px" },
-        figure(fmt(m.totalIn), "In", "good"), figure(fmt(m.totalOut), "Out", m.totalOut ? "bad" : ""), figure(`${m.net >= 0 ? "+" : "−"}${fmt(Math.abs(m.net))}`, "Left over", m.net < 0 ? "bad" : ""))));
+    body.append(group("The past month", row("Money in", fmt(m.totalIn), { tone: m.totalIn ? "good" : "" }), row("Money out", fmt(m.totalOut), { tone: m.totalOut ? "bad" : "" }),
+      row("Left over", `${m.net >= 0 ? "+" : "−"}${fmt(Math.abs(m.net))}`, { tone: m.net < 0 ? "bad" : "good", sub: m.days ? `over ${m.days} game day${m.days === 1 ? "" : "s"}` : null })));
     if (m.in.length) body.append(group("Earned", h("div", {}, bars(m.in.slice(0, 7), { fmt: unit, colour: "#30d158" }))));
     if (m.out.length) body.append(group("Spent", h("div", {}, bars(m.out.slice(0, 9), { fmt: unit, colour: "#ff9f0a" }))));
     if (!m.in.length && !m.out.length) body.append(note("Nothing in or out yet this month (counted from the day you arrived, a game day at a time)."));

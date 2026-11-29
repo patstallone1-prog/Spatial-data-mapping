@@ -95,7 +95,7 @@ export function assetBook(R, st, { chain = ["city:san-francisco"], year = 2026, 
     const it = R.items?.[id];
     if (!it || it.service || it.parcel || !(it.price * n >= min)) continue;
     const life = P(R).goods_life_years ?? 6;
-    out.push({ id: `goods:${id}`, kind: "goods", name: `${n > 1 ? `${n} × ` : ""}${it.name}`, under: it.kind?.replace(/_/g, " ") || "", sku: id,
+    out.push({ id: `goods:${id}`, kind: "goods", name: `${n > 1 ? `${n} × ` : ""}${it.name}`, under: it.tool ? "a tool" : it.wear ? "worn" : "", sku: id,
       details: [["Weight", `${it.kg ?? "—"} kg`], ["Bought for", it.price * n]], value: Math.round(it.price * n * 0.6), paid: it.price * n, upkeep: 0, tax: 0, upkeepParts: [],
       change: -Math.round(it.price * n * 0.6 / life), changeShare: -1 / life, at: null });
   }
