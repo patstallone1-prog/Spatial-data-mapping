@@ -4,7 +4,7 @@
 // serving flow), soups and salads in the bowl; the generic restaurant only where nothing else cooks.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { loadRules, storesAt } from "../docs/city/core.mjs";
@@ -74,4 +74,8 @@ test("menus are priced to their tier: a counter's dishes cheap, a dining room's 
   assert.ok(mean("pizza") < mean("italian"));
   assert.ok(mean("cafe") < mean("restaurant"));
   assert.ok(mean("seafood") >= R.money(24));
+});
+
+test("the menus are written by their tool", () => {
+  assert.ok(existsSync(new URL("../tools/build_menus.py", import.meta.url)), "tools/build_menus.py writes the menus and dishes");
 });

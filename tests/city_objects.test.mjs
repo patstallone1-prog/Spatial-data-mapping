@@ -123,3 +123,15 @@ test("the models come from the object lab through one builder", () => {
   const builder = readFileSync(new URL("../scripts/build_city_objects.mjs", import.meta.url), "utf8");
   assert.ok(builder.includes("--lab") && builder.includes("--out"));
 });
+
+test("no object model is darkened by its vertex colours (scripts/fix_object_vertex_colours.mjs)", () => {
+  assert.ok(existsSync(new URL("../scripts/fix_object_vertex_colours.mjs", import.meta.url)));
+  const dir = new URL("../docs/city/models/objects/", import.meta.url);
+  for (const f of ["imp-cookies.glb", "imp-garlic.glb", "imp-bread.glb", "imp-peanut-butter.glb"]) {
+    const b = readFileSync(new URL(f, dir)), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+    for (const m of json.meshes) for (const p of m.primitives) {
+      const textured = Boolean(json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorTexture);
+      if (textured) assert.equal(p.attributes.COLOR_0, undefined, `${f}: a textured part keeps no vertex colour`);
+    }
+  }
+});

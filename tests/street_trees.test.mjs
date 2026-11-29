@@ -87,3 +87,8 @@ test("the built models and their record, when they are there: licence, tiers, si
     assert.ok(t.textures.bark_px <= 2048);
   }
 });
+
+test("the trees are built by their two scripts", () => {
+  assert.ok(existsSync(new URL("../scripts/blender_city_trees.py", import.meta.url)), "the Blender pass: bark baked, leaves as cards");
+  assert.ok(existsSync(new URL("../scripts/build_city_trees.mjs", import.meta.url)), "the pack: WebP, meshopt, limbed up, the record");
+});

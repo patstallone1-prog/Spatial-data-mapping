@@ -90,3 +90,7 @@ test("a plate made before its model is in turns into the model when it arrives; 
   const laid = placeSetting(T, { segments: 28 });
   assert.ok(laid.porcelain.attributes.position.count > 0);
 });
+
+test("the plate and bowl are built by their script", () => {
+  assert.ok(existsSync(new URL("../scripts/build_city_tableware.mjs", import.meta.url)), "the build that measures and tiers them");
+});
