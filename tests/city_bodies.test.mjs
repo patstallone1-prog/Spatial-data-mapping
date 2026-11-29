@@ -382,7 +382,7 @@ test("the page asks the engine when the walker meets a thing, and the city answe
   assert.match(mover, /met === "through"/);
   assert.match(city, /wallsStop: \(ax, az, bx, bz\) =>/);
   assert.match(view, /walkerSlide, carsAt, walkerMeets,/);
-  for (const fn of ["function walkerMeets(", "function shiftThing(", "function tipThing(", "function rockThing(", "function stepMovers(", "function shopBump(", "function crashInto(", "function crashTarget(", "function layThing(", "function wallBreak("]) assert.ok(view.includes(fn), fn);
+  for (const fn of ["function walkerMeets(", "function shiftThing(", "function tipThing(", "function rockThing(", "function stepMovers(", "function shopBump(", "function crashInto(", "function kickThings(", "function crashTarget(", "function layThing(", "function wallBreak("]) assert.ok(view.includes(fn), fn);
   // Nothing of a crash is a thing to pick up: the kit's parts are no longer thrown.
   assert.ok(!/debrisKit|loadDebris\(/.test(view), "the debris kit is gone");
   assert.match(view, /const debrisParts = \[\];/);

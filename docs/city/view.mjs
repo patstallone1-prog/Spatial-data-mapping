@@ -3274,7 +3274,33 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The walk as the page made it: counted at a walker's pace however far the zoomed-out view
   //: carries the walker, and reported to the books every few seconds.
+  //: Things lying where you walk (what someone put down): a light one is kicked on, a heavier
+  //: one shifted, by what the foot and the thing are (bodies.mjs walkInto). Looked at a few times
+  //: a second, and only while there are such things.
+  const kick = { at: 0, last: new Map(), px: 0, pz: 0 };
+  function kickThings() {
+    const now = performance.now();
+    if (now - kick.at < 150) return;
+    const at = me(), dx = at.x - kick.px, dz = at.z - kick.pz, d = Math.hypot(dx, dz);
+    kick.at = now; kick.px = at.x; kick.pz = at.z;
+    const items = view?.items;
+    if (!(d > 0.02) || d > 3 || car.active || !items?.size) return;
+    const P = physics();
+    if (!P) return;
+    for (const t of items.values()) {
+      if (Math.abs(t.x - at.x) > 0.45 || Math.abs(t.z - at.z) > 0.45 || (t.x - at.x) * dx + (t.z - at.z) * dz < 0 || now - (kick.last.get(t.id) || 0) < 900) continue;
+      let r;
+      try { r = P.walkInto(`item:${t.item}`, { speed_mps: body.sprinting ? 3.4 : 1.5, strength: self()?.vitals?.strength ?? 50 }); } catch { continue; }
+      if (!["kicked", "shoved", "pushed"].includes(r.pass) || !(r.struck?.moved_m > 0.03)) continue;
+      kick.last.set(t.id, now);
+      const m = Math.min(1.5, r.struck.moved_m);
+      send("move_item", { id: t.id, to: { x: t.x + (dx / d) * m, z: t.z + (dz / d) * m } });
+      if (r.text) notify(r.text);
+      if (kick.last.size > 100) kick.last.clear();
+    }
+  }
   function walked(metres, dt) {
+    kickThings();
     climbPlay.noteSpeed(metres, dt);   // a jump carries on at the pace you were going
     if (!self() || !(metres > 0) || inWater()) return;   // (a swim is counted by swim)
     body.walked += Math.min(metres, dt * 2.6 * (body.sprinting ? R.vitals.stamina.sprint_factor : 1));
