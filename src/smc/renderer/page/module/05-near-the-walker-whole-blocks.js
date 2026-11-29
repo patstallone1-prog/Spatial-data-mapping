@@ -774,7 +774,7 @@ function kbMarkRoadPaint(material) {
 }
 function addMerged(key, mesh, surface) {
   if (!mesh || !mesh.geometry) return;
-  if (KB_ROAD_PAINT_SURFACES.has(surface)) kbMarkRoadPaint(mesh.material);
+  if (typeof KB_ROAD_PAINT_SURFACES !== "undefined" && KB_ROAD_PAINT_SURFACES.has(surface)) kbMarkRoadPaint(mesh.material);
   // A copy, never the object itself: BufferGeometry.clone() shares userData between a
   // geometry and its clones, so tagging a wall slice tagged the roof sliced from the same
   // extrusion -- and every nearby house shell then hid its roof with its walls.
