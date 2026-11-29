@@ -221,6 +221,28 @@ function cityPortrait(size = 96) {
   g.putImageData(img, 0, 0);
   return portraitCanvas.toDataURL("image/jpeg", 0.85);
 }
+//: Any small scene drawn into a picture (a data URL) with the page's renderer: the phone's shop
+//: photos. One target, kept and reused; the frame on screen is not touched.
+let photoTarget = null, photoCanvas = null;
+function cityPhoto(photoScene, camera, size = 256) {
+  if (!photoTarget || photoTarget.width !== size) {
+    photoTarget?.dispose();
+    photoTarget = new THREE.WebGLRenderTarget(size, size);
+    if (THREE.SRGBColorSpace) photoTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    photoCanvas = document.createElement("canvas"); photoCanvas.width = photoCanvas.height = size;
+  }
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(photoTarget);
+  renderer.clear();
+  renderer.render(photoScene, camera);
+  renderer.setRenderTarget(before);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(photoTarget, 0, 0, size, size, px);
+  const g = photoCanvas.getContext("2d"), img = g.createImageData(size, size);
+  for (let y = 0; y < size; y += 1) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+  g.putImageData(img, 0, 0);
+  return photoCanvas.toDataURL("image/jpeg", 0.88);
+}
 //: The mode: "explore" (the map, search, directions, the free view) or "city" (the game: your
 //: body, wallet, job, car, the shops, and the keys that act on them), switched on the map
 //: controls' top line, beside the title.
@@ -548,6 +570,9 @@ function setAppMode(mode) {
       // camera a little in front of the head (its near objects only: the far plane is 4 m),
       // into a picture.
       portrait: (size = 96) => cityPortrait(size),
+      // A picture of a scene of the caller's own (the phone's item photos: city/phone/photos.mjs)
+      // drawn by the page's one renderer into its own target: no second WebGL context.
+      photo: (photoScene, camera, size = 256) => cityPhoto(photoScene, camera, size),
       // The walker's right hand, for what is held in it (the model's bone, where it has one).
       hand: () => avatar.getObjectByName?.("mixamorigRightHand") || avatar.getObjectByName?.("RightHand")
         || avatar.getObjectByName?.("hand_r") || avatar.getObjectByName?.("Hand_R") || null,

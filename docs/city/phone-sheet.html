@@ -1,0 +1,167 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Phone sheet</title>
+<!-- The phone (phone.mjs, docs/79-phone.md) on a small made-up world, for looking at by eye: a
+     real CityWorld (rules.json) with you and another player in it, streets every 100 m with
+     buildings between them, a park and the bay, a bus line, a taxi you can call, and the city's
+     real items with their photos (objects.mjs, through this page's one renderer).
+     ?app=maps|shop|finances|assets|settings|messages opens that app; window.phone is the phone,
+     window.sheet the fake world's handles; window.sheetReady is set when it is up. -->
+<style>html,body{margin:0;height:100%;background:linear-gradient(160deg,#5d7a8c,#2c3a44);font:14px system-ui}#note{position:fixed;left:10px;top:8px;color:#fff;opacity:.7}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body><div id="note">phone sheet</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { loadRules } from "./core.mjs";
+import { CityWorld } from "./world.mjs";
+import { Streets } from "./people.mjs";
+import { buildLines } from "./transit.mjs";
+import { objectKit } from "./objects.mjs";
+import { messagesPanel } from "./messages-panel.mjs";
+import { createPhone } from "./phone.mjs";
+import * as routesMod from "./phone/routes.mjs";
+import { createPhotos } from "./phone/photos.mjs";
+import { dayRecord, netWorth } from "./phone/figures.mjs";
+
+const q = new URLSearchParams(location.search);
+const R = loadRules(await (await fetch("rules.json")).json());
+const O = await (await fetch("objects.json")).json();
+const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 9, 15, 30);
+const AT = { x: 250, z: 350, lon: -122.4368, lat: 37.8003, county: "county:san-francisco" };
+
+// ---- the world: you (Ana) and Bo, a car, a loan, bills, listings, a month of money ---------------
+const w = new CityWorld(R, { now: NOW - 30 * DAY, seed: "phone-sheet" });
+for (const [id, name] of [["ana", "Ana Ruiz"], ["bo", "Bo Chen"]]) { w.submit(id, "join", { name, at: AT }); w.ledger.mint(`player:${id}`, R.money(40000), "account_grant", { at: w.now }); }
+const ana = w.players.get("ana");
+ana.inventory.hammer = 1; ana.inventory.axe = 1; ana.inventory.crowbar = 1;
+w.players.get("bo").inventory.saw = 1;
+const car = w.submit("ana", "buy_vehicle", { model: "sedan", used_years: 4 });
+if (car.ok) { const v = [...w.registry.held("player:ana")].find((a) => a.kind === "vehicle"); if (v) Object.assign(v.attrs, { x: 420, z: 310, odometer_km: 61000 }); }
+// A month of days, the world's own record kept as it goes (phone-world.mjs): pay in, spending out.
+let worth = 0;
+for (let d = 29; d >= 0; d -= 1) {
+  w.now = NOW - d * DAY;
+  const day = Math.floor(w.now / DAY);
+  const pay = d % 7 < 5 ? R.money(180 + (d % 3) * 25) : 0, food = R.money(18 + (d % 4) * 6), rent = d === 20 || d === 6 ? R.money(640) : 0;
+  if (pay) w.ledger.mint("player:ana", pay, "npc_wage", { at: w.now, memo: "Wages: barista" });
+  const st = w.cmd_status.call(w, "ana"); const nw = netWorth(R, st);
+  ana.money_days = [...(ana.money_days || []).filter((x) => x.day !== day), dayRecord(day, { ...nw, net: nw.net - R.money(d * 40) }, { in: pay ? { Work: pay } : {}, out: { Shopping: food, ...(rent ? { Housing: rent } : {}), ...(d % 5 === 0 ? { "Getting about": R.money(14) } : {}) } })];
+  worth = nw.net;
+}
+w.now = NOW;
+const loan = w.submit("ana", "take_loan", { product: "personal", amount: R.money(600), months: 12 });
+w.billing.issue({ payer: "player:ana", payee: "city:san-francisco", kind: "parking_citation", amount: R.money(96), memo: "Parking: street cleaning, Chestnut St", at: NOW - 2 * DAY });
+w.billing.issue({ payer: "player:ana", payee: "fastrak", kind: "toll", amount: R.money(8.75), memo: "Golden Gate Bridge toll", at: NOW - DAY, due_days: 5 });
+w.submit("bo", "list_item", { item: "saw", channel: "listing", price: R.money(22) });
+w.submit("ana", "list_item", { item: "crowbar", channel: "listing", price: R.money(30) });
+
+// ---- the district: a grid of streets, buildings, a park and the bay ---------------------------------
+const NAMES = ["Marina Blvd", "Jefferson Street", "Beach Street", "North Point Street", "Bay Street", "Francisco Street", "Chestnut Street"];
+const AVES = ["Baker Street", "Broderick Street", "Divisadero Street", "Scott Street", "Pierce Street", "Steiner Street", "Fillmore Street"];
+const ways = [];
+for (let i = 0; i <= 6; i += 1) {
+  ways.push({ kind: "street", id: `ew${i}`, name: NAMES[i], lanes: i === 6 ? 4 : 2, road_m: i === 6 ? 16 : 11, pts: Array.from({ length: 7 }, (_, k) => [k * 100, i * 100]) });
+  ways.push({ kind: "street", id: `ns${i}`, name: AVES[i], lanes: 2, road_m: 11, pts: Array.from({ length: 7 }, (_, k) => [i * 100, k * 100]) });
+}
+const streets = new Streets(ways);
+const buildings = [], places = [];
+for (let bx = 0; bx < 6; bx += 1) for (let bz = 1; bz < 6; bz += 1) {
+  if (bx === 1 && bz === 2) continue;   // the park
+  for (let k = 0; k < 4; k += 1) for (const side of [0, 1]) {
+    const x0 = bx * 100 + 12 + k * 20, z0 = bz * 100 + (side ? 56 : 12);
+    buildings.push([[x0, z0], [x0 + 17, z0], [x0 + 17, z0 + 32], [x0, z0 + 32]]);
+  }
+}
+const park = { name: "Moscone Park", ring: [[108, 208], [192, 208], [192, 292], [108, 292]] };
+const water = [[[-200, -400], [800, -400], [800, -30], [-200, -30]]];
+const stops = [0, 200, 400, 600].map((x, i) => ({ id: `s${i}`, name: `Chestnut & ${AVES[i * 2]}`, lon: x, lat: 600, modes: ["bus"], routes: ["30"] }));
+const lines = buildLines(R, stops, streets, (lon, lat) => [lon, lat]);
+const shopAt = [{ id: "p1", name: "2055 Chestnut Street", x: 230, z: 590, label: "Blue Bottle Coffee" }, { id: "p2", name: "3001 Fillmore Street", x: 590, z: 420, label: "Marina Hardware" }, { id: "p3", name: "1800 Lombard Street", x: 330, z: 470, label: "Safeway" }];
+
+// ---- what the phone reads of the city (as view.mjs phoneApi) ----------------------------------------
+const you = { x: 250, z: 350, yaw: 0.6 };
+const taxi = { phase: null, route: null, d: 0, dest: null, at: null, since: 0 };
+const fmt = (v) => R.fmt(v);
+const send = async (cmd, args = {}) => { const r = w.submit("ana", cmd, { ...args, at: AT }); if (!r.ok) console.warn(cmd, r.error); return r; };
+const notify = (t) => { document.getElementById("note").textContent = t; };
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k.startsWith("aria-")) e.setAttribute(k, v); else e[k] = v; } e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
+const msgs = messagesPanel({ R, h, send, notify, me: () => "ana", getView: () => w, peers: () => [{ pid: "bo", name: "Bo Chen" }], placeArg: (p) => p, goToCourt: () => {}, courtPlace: () => null, talk: async () => ({ ok: false }), talkBox: () => h("div"),
+  openPhone: (o) => phone.open("messages", o), onPhoneClose: () => phone.home() });
+msgs.usePhone();
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(8, 8); renderer.outputColorSpace = THREE.SRGBColorSpace;
+const photoTarget = new THREE.WebGLRenderTarget(256, 256); photoTarget.texture.colorSpace = THREE.SRGBColorSpace;
+const pc = document.createElement("canvas"); pc.width = pc.height = 256;
+const photo = (scene, cam, size = 256) => {
+  renderer.setRenderTarget(photoTarget); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(null);
+  const px = new Uint8Array(size * size * 4); renderer.readRenderTargetPixels(photoTarget, 0, 0, size, size, px);
+  const g = pc.getContext("2d"), img = g.createImageData(size, size);
+  for (let y = 0; y < size; y += 1) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+  g.putImageData(img, 0, 0); return pc.toDataURL("image/jpeg", 0.88);
+};
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const kit = objectKit(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p }, O, R);
+const photos = createPhotos({ THREE, kit, photo, R });
+const CATS = [["food", "Food & drink"], ["health", "Health"], ["tools", "Tools"], ["materials", "Building materials"], ["clothes", "Clothes"], ["everyday", "Everyday"]];
+const catOf = (it) => (it.wear ? "clothes" : it.tool || it.strike ? "tools" : it.material ? "materials" : it.use && (it.use.health || 0) > (it.use.stamina || 0) ? "health" : it.kind === "prepared_food" || it.kind === "groceries" || it.use?.stamina ? "food" : "everyday");
+const wares = (() => { const seen = new Map(); for (const [kind, st] of Object.entries(R.stores.kinds)) { if (kind === "basis" || !st.items) continue; for (const id of st.items) { const it = R.items[id]; if (!it || it.service || it.parcel) continue; if (!seen.has(id)) seen.set(id, { id, it, from: [] }); seen.get(id).from.push(st.name); } }
+  return [...seen.values()].sort((a, b) => a.it.name.localeCompare(b.it.name)).map((x) => ({ ...x, cat: catOf(x.it), price: Math.round(x.it.price * R.online_store.markup * 100) / 100, tax: Math.round(x.it.price * R.online_store.markup * 0.08625) })); })();
+const effectText = (it) => Object.entries(it.use || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).concat(it.tool ? [`tool (${it.tool})`] : []).join(", ");
+const settings = { fps: 30, quality: "high" };
+globalThis.kerbsideSettings = { get: () => ({ ...settings }), set: (c) => Object.assign(settings, c), presets: { low: { label: "Low", fineGround: false, pixelRatio: 0.75, detailScale: 0.55 }, medium: { label: "Medium", fineGround: false, pixelRatio: 1, detailScale: 0.8 }, high: { label: "High", fineGround: true, pixelRatio: 1, detailScale: 1 }, max: { label: "Max", fineGround: true, pixelRatio: 2, detailScale: 1.4 } }, fpsChoices: [15, 30, 40] };
+let cam = "strong"; globalThis.kerbsideCameraman = (s) => { if (s) cam = s; return { strength: cam }; };
+let hints = "full", held = false;
+function stepTaxi() {
+  if (!taxi.phase || !taxi.route) return;
+  if (taxi.phase === "coming") taxi.d = Math.min(taxi.route.length, taxi.d + 10 * 0.25);
+  const S = taxi.route.s, P = taxi.route.pts; let i = 1; while (i < P.length - 1 && S[i] < taxi.d) i += 1;
+  const t = (taxi.d - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1]), x = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, z = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t;
+  taxi.at = { x, z, yaw: Math.atan2(-(P[i][0] - P[i - 1][0]), -(P[i][1] - P[i - 1][1])) };
+  if (taxi.phase === "coming" && taxi.d >= taxi.route.length) { taxi.phase = "waiting"; taxi.waitSince = performance.now(); }
+}
+setInterval(stepTaxi, 250);
+const api = {
+  R, fmt, h, world: () => w, player: () => w.players.get("ana"), status: () => w.cmd_status.call(w, "ana"), send, notify, me: () => you,
+  now: () => w.now, year: () => 2026, chain: () => ["state:ca", "county:san-francisco", "city:san-francisco"],
+  clock: () => ({ time: "15:30", date: "Monday 9 November" }), badges: () => ({ messages: msgs.unread() || 2 }),
+  objective: () => ({ label: "Deliver to 2201 Bay Street", x: 520, z: 400, d: 280, dText: "280 m away", kind: "dropoff" }),
+  money: () => ({ balance: fmt(w.ledger.balance("player:ana")), owed: fmt(w.billing.owed("player:ana")), where: "Marina" }),
+  messages: () => msgs,
+  mapData: () => ({ streets: ways.map((s) => ({ pts: s.pts, name: s.name, w: s.road_m })), paths: [], buildings, parks: [park], water, beach: [], lots: [[[408, 108], [492, 108], [492, 192], [408, 192]]], piers: [] }),
+  tasks: () => [
+    { id: "a", kind: "dropoff", label: "Deliver to 2201 Bay Street", sub: "where you are going next", x: 520, z: 400, d: 280, order: 0 },
+    { id: "b", kind: "shift", label: "Work: Barista at Blue Bottle", sub: "06:00–14:00", x: 230, z: 590, d: 240, order: 1 },
+    { id: "c", kind: "interview", label: "Interview: cashier at Safeway", sub: "in Messages", x: 330, z: 470, d: 140, order: 1 },
+    { id: "d", kind: "court", label: "Court date: parking appeal", sub: "Thursday 10:00", x: 50, z: 150, d: 290, order: 1 },
+    { id: "e", kind: "courier", label: "Courier: 3 parcels on Chestnut", sub: "₡42 · 1.2 km", x: 610, z: 590, d: 420, order: 3, take: async () => ({ ok: true }), steps: ["Pick up at Marina Hardware", "Drop at 2210 Chestnut", "Drop at 2300 Chestnut"] },
+    { id: "f", kind: "errand", label: "Errand: Mrs Okafor", sub: "₡12 + what it costs · buy milk", x: 150, z: 450, d: 150, order: 4, take: async () => ({ ok: true }) },
+    { id: "g", kind: "car", label: "Sedan", sub: "7ABC123", x: 420, z: 310, d: 170, order: 5 },
+  ],
+  stops: () => lines[0]?.stops || [], nextBuses: () => [{ route: "30", next: [{ wait: 180 }, { wait: 780 }] }],
+  search: (s) => shopAt.filter((p) => p.label.toLowerCase().includes(s.toLowerCase())).map((p) => ({ label: p.label, sub: p.name, x: p.x, z: p.z })),
+  placeAt: (x, z) => { const p = shopAt.find((s) => Math.hypot(s.x - x, s.z - z) < 25); return p ? { label: p.label, sub: p.name, x: p.x, z: p.z } : null; },
+  wordsAt: () => "Dropped pin",
+  routes: (to) => routesMod.routeOptions(R, streets, lines, you, to, 1_000_000, { car: true, bike: false }),
+  taxi: () => (taxi.phase ? { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left: taxi.route.length - taxi.d, etaS: (taxi.route.length - taxi.d) / 10, waitLeft: taxi.phase === "waiting" ? 45 - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag } : null),
+  callTaxi: (dest) => { const a = streets.nearest(650, 100, "drive", 200), b = streets.nearest(you.x, you.z, "drive", 200); taxi.route = streets.route(a, b, "drive"); Object.assign(taxi, { phase: "coming", d: 0, dest }); send("call_taxi", { dest, minutes: 2, km: dest.km ?? 1 }); return { ok: true }; },
+  cancelTaxi: () => { taxi.phase = null; return send("cancel_taxi"); },
+  walkThere: () => {}, guide: () => {}, guideState: () => null, stopGuide: () => {},
+  wares: () => wares, categories: () => CATS, services: () => [{ id: "haircut", it: R.items.haircut || { name: "Haircut", price: R.money(30) }, pl: shopAt[0], d: 240, label: "Supercuts" }].filter((x) => x.it), effectText, weightWord: (kg) => (kg < 2 ? "light" : kg < 10 ? "manageable" : "heavy"),
+  homes: () => [{ l: { kind: "sale", price: R.money(1_250_000), sqft: 1100, neighbourhood: "Marina", beds: 2, x: 300, z: 520 }, name: "2 bd flat — 3150 Pierce Street", d: 190 }, { l: { kind: "rent", price: R.money(3400), sqft: 640, neighbourhood: "Marina", beds: 1, x: 100, z: 520 }, name: "1 bd flat — 1950 Beach Street", d: 260 }],
+  mortgageTerms: (price) => ({ upfront: Math.round(price * 0.22), monthly: Math.round(price * 0.8 * 0.0062) }),
+  market: () => w.marketListings("ana"), whenText: (at) => `${Math.max(1, Math.round((w.now - at) / 3_600_000))} h ago`,
+  photos, syncSlots: () => {},
+  openings: () => [["barista", shopAt[0], 240], ["clerk", shopAt[2], 140], ["delivery_driver", shopAt[1], 420], ["cook", shopAt[0], 240]].filter(([r]) => R.jobs.roles[r]).map(([role, pl, d]) => ({ role, spec: R.jobs.roles[role], pl, d, label: pl.label })),
+  placeArg: (p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, keys: ["shop:cafe"], lon: AT.lon, lat: AT.lat, county: AT.county }), placeName: (p) => p?.label || p?.name || "",
+  hints: () => hints, setHints: (v) => { hints = v; }, timeState: () => ({ practice: true, held, label: "Mon 15:30" }), holdTime: () => { held = true; return { ok: true }; }, releaseTime: () => { held = false; return { ok: true }; },
+  account: () => ({ state: "off", why: "the offline practice game", name: "Ana Ruiz", id: "ana", server: null, canSwitch: false }),
+  sideInto: (host) => host.append(h("p", { textContent: "(the view's own key table is drawn here in the city)" })), sideOut: () => {}, openProfile: () => {},
+};
+const phone = createPhone(api);
+globalThis.phone = phone;
+globalThis.sheet = { world: w, api, taxi, streets, loan, car };
+await phone.open(q.get("app") || null);
+await new Promise((r) => setTimeout(r, 400));
+globalThis.sheetReady = true;
+</script></body></html>

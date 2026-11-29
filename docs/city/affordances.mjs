@@ -99,7 +99,9 @@ export const CONTROLS = [
 
 //: The keys the city binds (view.mjs KEYS and the arrows), for the check that every control's key
 //: is one (tests).
-export const BOUND = [" ", "arrows", "click", "rclick", "x", "shift+x", "r", "q", "y", "n"];
+export const BOUND = [" ", "arrows", "click", "rclick", "x", "shift+x", "r", "q", "y", "n", "t"];
+//: The phone's key (view.mjs KEYS.t, docs/79-phone.md): takes it out and puts it away.
+export const PHONE_KEY = "t";
 
 //: What applies now: [{ id, key, cap, verb, label, priority, ok, reason }], highest priority first.
 export function affordances(s) {

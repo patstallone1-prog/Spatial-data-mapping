@@ -696,6 +696,8 @@ window.kerbsideGuestApi = {
   eligibleLanding, pickRayBuilding, streetNameAt, crossStreetsAt,
   // The living city's district here (docs/city/view.mjs): read once, as the region arrives.
   cityParkingStalls: () => cityParkingStalls(),
+  // (The parks' outlines and names too: the phone's Maps app draws them, city/phone/map-layers.mjs.)
+  cityParks: () => (typeof GROUND !== "undefined" && GROUND?.parks) || [],
   cityWays: () => DATA.ways, cityCourts: () => PARK_EVIDENCE?.court_layout?.courts || [], insideCarriageway, mappedWaterAt, cityInlandAt,
   signalHeads: () => signalLamps?.heads || [], setSignalLights,
   perchesNear: (x, z, reach) => (typeof streetPerchesNear === "function" ? streetPerchesNear(x, z, reach) : []),
