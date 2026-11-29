@@ -124,6 +124,7 @@ five other parties' runs; this load took 213 s against the baseline's ~150 s.
 | baseline (main, `BOARD/baseline.json`, 2nd) | 1670 | 5297 | 2329 | 670 | 17.66 M | 30.4 (50) |
 | this branch, phone never opened (2nd, +60 s) | 1672 | 5082 | 2288 | 651 | 16.18 M | 23.8 (66.7) |
 | this branch, after every app, a route on, the shop's photos, phone put away | 1522 | 5188 | 2359 | 671 | 16.18 M | 22.1 (183) |
+| run 3 (2026-11-29, a quieter machine): a route on, a taxi called and cancelled, Controls, Borrow, phone put away, +30 s | 1703 | 5173 | 1553 | 659 | 17.06 M | 25.0 (50.1) |
 
 What the numbers say:
 
@@ -138,7 +139,54 @@ What the numbers say:
 - **Frame rate.** Lower on this branch than the baseline, both with the phone never opened and
   after. A p95 of 183 ms with a route on was not traced, and is not claimed as the phone's or
   not. The machine was loaded, and the first measure (45 s after ready) ran at 8.5 fps while the
-  world was still filling.
+  world was still filling. On a quieter machine (run 3), the same page with a route on, after
+  the phone had been used, ran at 25 fps with a p95 of 50 ms: the baseline's p95. Its heap
+  (1703 MB) is within the baseline's drift. It was measured only 30 s after the steps, so it is
+  not a settled figure.
+
+## Seen in the real page (City mode, the Marina)
+
+Three `kb_page.mjs --mode city` runs (`build/checks/phone-real-run.json`, `-run2.json`, `-run3.json`):
+
+- **Run 1.** T brings the phone up, and every app opens on the district's own data. Maps draws 433
+  streets, 3567 buildings, 12 parks and 9 task pins. The Shop shows real photos. The top bar's
+  buttons and the tasks and profile cards are gone, and the pocket button shows. No exceptions.
+- **Run 2.**
+  - **Directions to a courier pin.** All five ways are offered: Walk 4 min, Bike 2 min, Bus on
+    Muni 28, Drive (marked "you have no car here", so not FASTEST) and Taxi (FASTEST, about
+    ₡12.54).
+  - **Go.** The route lies on the ground from where you stand, and the pill reads "Turn sharp
+    right in 30 m".
+  - **The taxi call.** It is on the world's record, the Maps sheet follows it ("Your taxi is on
+    its way · 1 min · 750 m away"), the cab driver writes in Messages, and Cancel clears it.
+  - **The shop item page.** It has the wrench's photo, name and price pinned at the top, the
+    details, and Buy with tax.
+  - **Settings › Controls and Finances › Borrow.** Both open inside the phone.
+  - **No exceptions.**
+- **What run 2 found, fixed after it:**
+  - **The taxi call's distance.** The call was recorded without its distance (km 0, so the flag
+    fare only). The Maps app now passes the option's km; the sheet shows 0.4 km and ₡12.22
+    recorded.
+  - **Borrow.** It still showed the online store's order menu and category chips. That row has
+    an inline `display:flex`, which beat the rule, and `.tabs:first-of-type` never matched. Both
+    are now hidden.
+  - **Controls.** The key table squeezed the words into a narrow column. Each key's row now
+    stacks the key above its words.
+- **Run 3 (2026-11-29).**
+  - **The taxi call.** Recorded with 0.6 km and ₡13.42, the same as the Maps quote.
+  - **Controls.** The key table stacks (`phone-real-controls.png`).
+  - **The play screen with a route on** (`phone-real-play.png`): no top-bar buttons, the route
+    pill at the top, and the pocket with its badge.
+  - **No exceptions.**
+- **What run 3 found.** Borrow had lost the lender's own form: its div also holds a select, so
+  the hiding rule caught it. The rule now hides only the div followed straight by the category
+  `.tabs`. This was checked on the sheet with the same markup, not in the Marina again.
+- **Still to note:**
+  - **The pill's arrow.** It points where the route goes from the way you face, not at the next
+    turn. At the start that can be "behind you, left" while the words say "Turn sharp right in
+    30 m".
+  - **The route at your feet.** Where its first two pieces meet, the see-through overlap shows
+    lighter.
 
 ## Tests
 
