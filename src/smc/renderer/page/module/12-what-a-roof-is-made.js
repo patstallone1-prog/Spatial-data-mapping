@@ -953,6 +953,66 @@ function shapedBuildingGeometry(feature, height) {
   return { geometry, top };
 }
 
+//: Neighbours told apart (docs/84-buildings.md): the tint each building's walls were drawn in, by
+//: osm id, and how far apart (CIE76 delta E, sRGB) two that touch must be. A building whose colour
+//: is the palette's (nobody read it) takes the first of its palette's colours, from its own seeded
+//: one on, that stands that far from every drawn neighbour -- or the farthest. One whose colour was
+//: read (a photograph, the Opus reader) keeps its hue and saturation and moves only its lightness,
+//: by at most NEIGHBOUR_READ_SHIFT, when it would be the same as the house next door: a reading
+//: is that building's, and two touching fronts read the same are drawn one shade apart.
+const DRAWN_TINT = new Map(), DRAWN_MATERIAL = new Map();
+//: (For the audits: every drawn building's chosen tint, its wall look's tint and its material.)
+window.kerbsideWallTints = () => Object.fromEntries([...DRAWN_TINT].map(([id, t]) => [id, [t, BUILDING_WALL_LOOK.get(id)?.tint ?? null, DRAWN_MATERIAL.get(id) || null]]));
+const NEIGHBOUR_DELTA_E = 10, NEIGHBOUR_READ_SHIFT = 0.08;
+function tintLab(hex) {
+  const c = new THREE.Color(hex), lin = [c.r, c.g, c.b];   // (three's Color is linear light)
+  const X = 0.4124 * lin[0] + 0.3576 * lin[1] + 0.1805 * lin[2];
+  const Y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  const Z = 0.0193 * lin[0] + 0.1192 * lin[1] + 0.9505 * lin[2];
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(X / 0.95047), fy = f(Y), fz = f(Z / 1.08883);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+function tintGap(a, b) {
+  const p = tintLab(a), q = tintLab(b);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+//: The buildings that touch this one: another footprint 0.15 m outside any of its walls, at the
+//: wall's middle or a third of the way either side (partyWall's probe).
+function touchingBuildings(feature) {
+  const out = new Set();
+  for (const wall of footprintWalls(feature.points)) for (const t of [-1 / 3, 0, 1 / 3]) {
+    const p = wallPoint(wall, t * wall.span, 0.15), other = buildingAt(p.x, p.z);
+    if (other && other !== feature) out.add(other);
+  }
+  return out;
+}
+function distinctTint(feature, tint, palette, seed, sampled) {
+  const drawn = [...touchingBuildings(feature)].map((n) => DRAWN_TINT.get(String(n.osm_id))).filter((t) => t !== undefined);
+  const gap = (t) => Math.min(Infinity, ...drawn.map((d) => tintGap(t, d)));
+  if (!drawn.length || gap(tint) >= NEIGHBOUR_DELTA_E) return tint;
+  if (!sampled && palette?.length > 1) {
+    const start = Math.floor(random(seed + 11) * palette.length);
+    let best = tint, bestGap = gap(tint);
+    for (let k = 1; k < palette.length; k += 1) {
+      const candidate = palette[(start + k) % palette.length], g = gap(candidate);
+      if (g >= NEIGHBOUR_DELTA_E) return candidate;
+      if (g > bestGap) { best = candidate; bestGap = g; }
+    }
+    return best;
+  }
+  const colour = new THREE.Color(tint), hsl = {};
+  colour.getHSL(hsl, THREE.SRGBColorSpace);
+  let best = tint, bestGap = gap(tint);
+  for (const step of [1, -1, 2, -2]) {
+    const l = Math.max(0.12, Math.min(0.94, hsl.l + (step * NEIGHBOUR_READ_SHIFT) / 2));
+    const candidate = new THREE.Color().setHSL(hsl.h, hsl.s, l, THREE.SRGBColorSpace).getHex(), g = gap(candidate);
+    if (g >= NEIGHBOUR_DELTA_E) return candidate;
+    if (g > bestGap) { best = candidate; bestGap = g; }
+  }
+  return best;
+}
+
 function buildingMesh(feature) {
   // A station under the street has no walls above it.
   if (feature.underground) return null;
@@ -1070,6 +1130,7 @@ function buildingMesh(feature) {
     ? liftSampledColour(photoColour)
     : palette[Math.floor(random(seed + 11) * palette.length)];
   const sampled = photoColour !== undefined;
+  if (kind === "building") { tint = distinctTint(feature, tint, palette, seed, sampled); DRAWN_TINT.set(String(feature.osm_id), tint); DRAWN_MATERIAL.set(String(feature.osm_id), material.name); }
   // Solid, both of them. Transparency was carrying a meaning -- an inferred height was drawn
   // see-through so it could not be mistaken for a measured one -- and it was paying far too much
   // for it. A translucent building shows the buildings behind it through its own roof, puts

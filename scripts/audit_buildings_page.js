@@ -9,7 +9,11 @@
 // Options come in through window.KB_AUDIT (set with --eval before this step): {shops: N, shots: [...]}.
 // A page run holds the machine's page lock for at most 8 minutes (BRIEF.md): by default this only
 // dumps (shops: 0); the rooms of shops are measured in Node from the dump (scripts/audit_buildings.mjs).
-const opt = Object.assign({ shops: 0, dwellMs: 1200, shots: [], dump: true }, window.KB_AUDIT || {});
+const opt = Object.assign({ shops: 0, dwellMs: 1200, shots: [], dump: true, parts: ["buildings", "garages", "places", "shots"], budgetMs: 70000 }, window.KB_AUDIT || {});
+// (Each part is timed and stopped at the budget, so one slow part cannot hold the page lock:
+// run the parts as separate steps, KB_AUDIT.parts naming one each time.)
+const started = Date.now(), want = new Set(opt.parts), timing = {};
+const late = () => Date.now() - started > opt.budgetMs;
 const host = window.kerbside, g = host.activeGuest, G = g.window.kerbside, THREE = host.THREE;
 const AREA = [-122.4478, 37.7983, -122.4310, 37.8082];
 const inArea = (p) => p && p[0] >= AREA[0] && p[0] <= AREA[2] && p[1] >= AREA[1] && p[1] <= AREA[3];
@@ -36,9 +40,16 @@ function distToRing(x, z, ring) {
 const entries = [...G.footprintById.values()].filter((e) => inArea(e.way.centroid || e.way.points?.[0]) && e.way.kind === "building");
 const out = { at: new Date().toISOString(), guest: { ox: g.ox, oy: g.oy, oz: g.oz, sx: g.sx }, counts: {}, buildings: [], rooms: [], shots: {}, errors: [] };
 out.counts.entries = entries.length;
-out.garageDoors = g.window.kerbsideGarageDoors?.() || null;
+out.timing = timing;
+if (want.has("garages")) {
+  out.garageDoors = g.window.kerbsideGarageDoors?.() || null;
+  out.wallTints = g.window.kerbsideWallTints?.() || null;
+}
 // ---- every building's openings, as laid ----
-if (opt.dump) for (const e of entries) {
+let done = 0;
+if (opt.dump && want.has("buildings")) for (const e of entries) {
+  if (late()) { out.errors.push(`buildings: budget reached after ${done}`); break; }
+  if (++done % 250 === 0) { console.log(`audit: ${done} buildings, ${Date.now() - started} ms`); await kb.sleep(0); }
   const id = String(e.way.osm_id), spec = G.HOME_RENDER.get(id);
   const row = { id, ring: e.local.map(([x, z]) => [r3(x), r3(z)]), shops: (e.way.shops || []).map((s) => s.n || s.t), height: e.way.height_m,
     interior: e.generatedInteriorRef ? { file: e.generatedInteriorRef.file, kind: e.generatedInteriorRef.kind || null, origin: e.generatedInteriorRef.origin_lon_lat } : null,
@@ -56,8 +67,9 @@ if (opt.dump) for (const e of entries) {
   }
   out.buildings.push(row);
 }
+timing.buildings = Date.now() - started;
 // ---- the garage doors drawn, from the merged meshes (their quads) ----
-{
+if (want.has("garages")) {
   const quads = [];
   g.window.kerbside.scene?.traverse?.((o) => {});
   host.scene.traverse((o) => {
@@ -74,9 +86,10 @@ if (opt.dump) for (const e of entries) {
 }
 // ---- the rooms round each shop ----
 const city = window.kerbsideCity?.();
-const places = (city?.fleetNow?.()?.roster?.list || city?.fleetNow?.()?.places || []).filter((p) => p.shops?.length);
+timing.garages = Date.now() - started;
+const places = want.has("places") || want.has("shots") ? (city?.fleetNow?.()?.roster?.list || city?.fleetNow?.()?.places || []).filter((p) => p.shops?.length) : [];
 out.counts.shopPlaces = places.length;
-out.places = places.map((p) => ({ id: String(p.id), name: p.name, shops: p.shops, x: r3(p.x), z: r3(p.z), front: p.front, door: p.door && { x: r3(p.door.x), z: r3(p.door.z), from: p.door.from },
+if (want.has("places")) out.places = places.map((p) => ({ id: String(p.id), name: p.name, shops: p.shops, x: r3(p.x), z: r3(p.z), front: p.front, door: p.door && { x: r3(p.door.x), z: r3(p.door.z), from: p.door.from },
   ring: p.ring?.map(([x, z]) => [r3(x), r3(z)]), kitchen: city.view?.()?.kitchenKind?.(p) || null }));
 function roomsNear(id, ring) {
   const found = [];
@@ -131,7 +144,9 @@ async function shoot(name, eye, at, fov = 55) {
   out.shots[name] = host.renderer.domElement.toDataURL("image/png");
   cam.fov = old.fov; cam.updateProjectionMatrix(); cam.position.copy(old.p); cam.quaternion.copy(old.q);
 }
-for (const s of opt.shots) {
+timing.places = Date.now() - started;
+for (const s of want.has("shots") ? opt.shots : []) {
+  if (late()) { out.errors.push(`shots: budget reached before ${s.name}`); break; }
   try {
     const p = places.find((q) => String(q.id) === String(s.id));
     const e = G.footprintById.get(String(s.id));
@@ -150,4 +165,5 @@ for (const s of opt.shots) {
     out.rooms.push({ id: String(s.id), name: s.name, shot: true, rooms: roomsNear(s.id, e.local).map((o) => measureRoom(o, e.local)) });
   } catch (error) { out.errors.push(`shot ${s.name}: ${error.message}`); }
 }
+timing.shots = Date.now() - started;
 return out;
