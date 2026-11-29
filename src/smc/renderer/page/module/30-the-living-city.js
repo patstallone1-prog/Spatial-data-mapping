@@ -406,6 +406,8 @@ function setAppMode(mode) {
       //: The way the walker's body faces, in the view's terms (forward is (-sin, -cos) of it, as
       //: for getYaw): what is "in front of you" is in front of the body, wherever the view looks.
       bodyYaw: () => avatar.rotation.y + Math.PI,
+      //: The orbit camera kept within ``m`` of the walker (sat in a room: inside its walls).
+      limitCameraDist: (m) => { if (state.dist > m) state.dist = m; },
       //: One frame of the arrows' steering (module 26 walkSteer): the body turned as a person
       //: turns, and {way, pace, stepTurn} or null standing -- for walks the city keeps (a shop's floor).
       steer: (dt, speed) => walkSteer(dt, speed),

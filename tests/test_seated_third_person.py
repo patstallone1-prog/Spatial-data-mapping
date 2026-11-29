@@ -18,3 +18,5 @@ def test_indoor_first_person_spares_the_seated() -> None:
     assert f"if (insideId && insideEntry?.interior && !state.firstPerson && {seated})" in js
     view = (ROOT / "docs/city/view.mjs").read_text()
     assert "if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);" in view
+    assert "ctx.limitCameraDist?.(SEATED_CAMERA_M)" in view
+    assert "limitCameraDist: (m) =>" in js

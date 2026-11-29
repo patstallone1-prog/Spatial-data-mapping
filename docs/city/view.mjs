@@ -2174,6 +2174,8 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- a chair: click it to sit down; walk to get up -------------------------------------------------
   const seated = { on: false, x: 0, z: 0, floor: null };
+  //: Sat in a room and seen from outside (third person): the camera this close, inside the walls.
+  const SEATED_CAMERA_M = 1.7;
   const SEAT_DROP_M = 0.45;
   //: The seat nearest the click's ray (within a hand's width of it, not across the room): the
   //: restaurant's chairs and booths (restaurant-scene.mjs ``seats``), or a fitted interior's
@@ -4422,11 +4424,23 @@ diffuseColor.rgb *= kbCloth;`);
   function tableAhead() {
     if (!seated.on) return null;
     const a = ctx.avatar, y = a.rotation.y, fx = Math.sin(y), fz = Math.cos(y), floor = seated.floor ?? (me().y - ctx.standY);
-    const from = new THREE.Vector3(me().x + fx * 0.4, floor + 1.3, me().z + fz * 0.4);
-    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2;
+    const px = me().x + fx * 0.4, pz = me().z + fz * 0.4;
+    // The tables the room was laid out with (tablesHere): a top under the point ahead, no ray cast.
+    for (const t of tablesHere()) {
+      const c = Math.cos(t.yaw || 0), sn = Math.sin(t.yaw || 0), dx = px - t.x, dz = pz - t.z;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      if (Math.abs(lx) <= t.w / 2 + 0.05 && Math.abs(lz) <= t.d / 2 + 0.05 && t.y > floor + 0.5 && t.y < floor + 1.15) return { point: new THREE.Vector3(px, t.y + 0.001, pz), toward: new THREE.Vector3(-fx, 0, -fz) };
+    }
+    // Else down through the room (and the world, for a fitted interior). The camera is set: a
+    // sprite (a label) cannot be ray cast without one, and threw out of the city's frame, so a
+    // meal sat down to was never taken up (page run 7, 2026-11-28).
+    const from = new THREE.Vector3(px, floor + 1.3, pz);
+    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2; tableRay.camera = ctx.camera?.() || null;
     const roots = [shop.room, ctx.root].filter(Boolean);
     for (const r of roots) {
-      const hit = tableRay.intersectObject(r, true).find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
+      let hits = [];
+      try { hits = tableRay.intersectObject(r, true); } catch { hits = []; }
+      const hit = hits.find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
       if (hit) return { point: hit.point.clone().add(new THREE.Vector3(0, 0.001, 0)), toward: new THREE.Vector3(-fx, 0, -fz) };
     }
     return null;
@@ -4854,6 +4868,8 @@ diffuseColor.rgb *= kbCloth;`);
     const it = R.items[p.hands] || {};
     if (!it.use && !it.wear) { notify(`Nothing to use a ${it.name?.toLowerCase() || "thing"} for here: X swings it, Q throws it.`); return; }
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
+    // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
+    if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
     if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
@@ -6967,6 +6983,7 @@ diffuseColor.rgb *= kbCloth;`);
     // A shop's room is seen from your eyes (an orbit camera has no room in it), except sat down at a
     // table: there you may look at yourself eating (the view key), and it is your eyes again once up.
     if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);
+    else if (seated.on && !ctx.isFirstPerson?.() && (shop.place || ctx.insideFitted?.())) ctx.limitCameraDist?.(SEATED_CAMERA_M);
     return Boolean(visible.people.length || visible.vehicles.length || car.active || transit.ride || routeBuses.length || taxi.at || shop.place || working || pose.kind || air.up || air.crouch || air.land || flying.length);
   }
   // ---- the city in motion: each frame ------------------------------------------------------------

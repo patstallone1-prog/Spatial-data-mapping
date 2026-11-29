@@ -70,3 +70,12 @@ test("the meal is marked as being eaten on arrival, not on the click across the 
   assert.ok(body.includes("goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat);"));
   assert.ok(!/const seat = served\.seatOf\(m\);\s*m\.eating = true;/.test(body));
 });
+
+test("the table ahead of a diner: the room's own tables first; a ray cast has its camera", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("function tableAhead()"), src.indexOf("function climbKey()"));
+  assert.ok(body.indexOf("for (const t of tablesHere())") < body.indexOf("intersectObject"));
+  assert.ok(body.includes("tableRay.camera = ctx.camera?.() || null"));
+  assert.ok(body.includes("try { hits = tableRay.intersectObject(r, true); } catch"));
+});
