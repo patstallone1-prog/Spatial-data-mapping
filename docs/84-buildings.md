@@ -107,7 +107,58 @@ from v1. Restaurants take today's storefront door (38 of 52 Marina restaurants' 
 more than 1 m from it) and windows; houses are laid round their garage openings
 (`--include-garages`).
 
+Published (public bucket, nothing under the live keys touched):
+
+- `interiors/v2/shops/sf-corridor/` — 58 of 82 Marina shops tried: restaurants 49 of 52 (Indigo,
+  Bistro Aix and Bonita Taqueria not accepted), stores 3 of 8, specialty 6 of 22. The rest are in
+  the tiles' `retired` lists; a retired restaurant gets the city-drawn room.
+- `interiors/v2/houses/sf-corridor/` — 1,325 of the 1,604 v1 Marina-area houses are eligible today
+  (the other 279 keep their v1 layouts), in 67 batches of 20, 3 at a time. A house the engine
+  cannot lay round its garage openings is laid again without them (`retry_without_garages`); in
+  the finished batches about 43% of passes were accepted only that way, and of a 179-house sample
+  7 have a garage room. Batches 000-010 ran before `garageDoorWidth`, with the older, wider doors.
+- `interiors/v2/overlay/{-6122_1889,-6122_1890,-6123_1889,-6123_1890}.json` and `index.json`.
+
+## Checked in the Marina (one run)
+
+`node tools/dev/kb_page.mjs --mode city --max 480 --settle 45 --measure --wait 60 --measure --js
+scripts/check_buildings_page.js` (2026-11-29, with the house rerun's 3 workers busy on the same
+machine): no page errors or exceptions.
+
+- Garage 263350106, the sample the wall fit changed: 2.4 m door on a 2.56 m wall kept at 2.3 m,
+  0 cm past the opening, 0 windows over it. Only 2 Marina garages were changed by the wall fit.
+- Neighbours: 2,310 buildings, 1,857 touching pairs, 145 within ΔE 10 (100 of those the same
+  material, so told apart by it).
+- Noah's Bagels: its room now stands behind the glass, not on the pavement
+  (`noahs-bagels-front-before.png` / `-after.jpg`).
+- Not verified: the sample's room measurement. It matched any city room within 25 m and kept the
+  last, a neighbour's (every sample reported 100% outside, 7-17 m away); the check now takes the
+  room whose centre is inside the footprint. `fitRoomRect` is proven by `tests/city_store_room.test.mjs`.
+- Found, not fixed: the stored interior was not mounted for any sample (Noah's and Isa have stored
+  layouts). Module 30's city hooks `showFittedShop`, `enterFittedShop`, `restaurantFront` and
+  `doorsOf` look the building up in the page's own `footprintById`, but in City mode the Marina is
+  a guest region and its buildings are in the guest window's map (`kerbside.activeGuest.window`).
+  So the city never learns a Marina shop has a fitted interior and draws its own room. The fix is
+  for those hooks to ask the guest under the building (a guest API entry for each, coordinates
+  through `hostToGuest`), with entering checked in a page run; it was not made here because
+  entering shops goes through it and could not be walked again in this pass.
+
+Memory (`BOARD/baseline.json` is unmodified main, 2026-11-28):
+
+| | heap MB | geometries | textures | programs | triangles | fps | p95 ms | people |
+|---|---|---|---|---|---|---|---|---|
+| main, first | 1,650 | 5,299 | 2,329 | 670 | 17.6 M | 29.0 | 50 | 57 |
+| this, first | 1,907 | 5,089 | 1,536 | 642 | 16.1 M | 15.9 | 117 | 0 |
+| main, 60 s on | 1,670 | 5,297 | 2,329 | 670 | 17.7 M | 30.4 | 50 | 51 |
+| this, 60 s on | 1,700 | 5,162 | 1,560 | 662 | 17.5 M | 24.1 | 67 | 227 |
+
+The baseline's first measure came about 10 minutes after load (its ready check timed out); this
+run's came 45 s after a 184 s load, with the city still filling (0 people). 60 s on, the heap is
+within 30 MB of main. The frame rate is not comparable: the house rerun was using 3 cores.
+
 ## Pictures
 
 `build/checks/`: courthouse before/after (`docs/city/courthouse-sheet.html`, `?court=` draws
-another copy of the module).
+another copy of the module); `restaurant-room-american-after.png`
+(`docs/city/restaurant-room-sheet.html`); Noah's Bagels, Isa and 2027 Chestnut front before and
+after, and the four samples' front and inside after; `garage-fitted-after.jpg`.

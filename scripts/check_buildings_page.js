@@ -80,11 +80,20 @@ async function visit(id, name) {
   const row = { id: String(id), name, interior: null, cityRoom: null, shots: {} };
   if (e.interior?.group) row.interior = { file: e.generatedInteriorRef?.file || null, failed: Boolean(e.generatedInteriorFailed), ...outsideShare(e.interior.group, e.local) };
   else if (e.generatedInteriorFailed) row.interior = { file: e.generatedInteriorRef?.file || null, failed: true };
+  // Whether the region's own window has a stored layout for this building, and whether the page's
+  // own footprints (the ones module 30's showFittedShop asks) know the building at all.
+  row.storedRef = Boolean(e.generatedInteriorRef && !e.generatedInteriorFailed);
+  row.hostHasEntry = typeof footprintById !== "undefined" && footprintById.has(String(id));
+  // The city room standing in this building: the one whose centre is inside its footprint (a
+  // neighbour's room 10 m away is not this shop's), else the nearest within 25 m, marked as such.
+  let pick = null;
   host.scene.traverse((m) => {
     if (m.name !== "city-shop-seen" && m.name !== "city-shop-room") return;
     const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), [gx, gz] = toGuest(c.x, c.z);
-    if (Math.hypot(gx - cx, gz - cz) < 25) row.cityRoom = outsideShare(m, e.local);
+    const d = Math.hypot(gx - cx, gz - cz), inside = pointInRing(gx, gz, e.local);
+    if ((inside && !pick?.inside) || (inside === Boolean(pick?.inside) && d < (pick?.d ?? 25))) pick = { m, d, inside };
   });
+  if (pick) row.cityRoom = { centreInside: pick.inside, centreM: r2(pick.d), ...outsideShare(pick.m, e.local) };
   if (opt.shots) {
     row.shots.front = await shoot(toHost(f.x - f.nx * 10, ground + 1.7, f.z - f.nz * 10), toHost(f.x + f.nx * 3, ground + 1.4, f.z + f.nz * 3));
     row.shots.inside = await shoot(toHost(f.x + f.nx * 1.0, ground + 1.6, f.z + f.nz * 1.0), toHost(f.x + f.nx * 8, ground + 1.2, f.z + f.nz * 8), 75);
