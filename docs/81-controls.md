@@ -90,6 +90,13 @@ The kind weights:
 | gather | 0.5 |
 | set down | 0.45 |
 
+A candidate may carry its own weight. The empty place a product in the hand can go back into has
+1.3: the products either side of a gap reach over it on the screen, and a click on the gap is for
+the gap.
+
+Inside a shop's room only what is inside its walls is a candidate (`pickInRoom`); inside a
+fitted interior, only what is within 6 m. Nothing in the street is clicked through a wall.
+
 `choosePick` returns the lowest score. Two rules apply first:
 
 - "set down" is a candidate only while you carry something;
@@ -160,6 +167,8 @@ Then:
 - **Clicking the plate** (pick kind `plate`) walks you to the seat nearest it, sits you down, and
   holds the meal. Eating then plays through `eat-play.mjs` with the arm and the utensil.
 - While you eat, the plate on the table is hidden, since the eating draws it.
+- A shop's room is otherwise seen in first person, but sat down at a table the view key gives
+  third person, so you can watch yourself eat; standing up puts you back in your eyes.
 - Once eaten, the meal is cleared from the table.
 - If you walk more than 3.5 m away, the meal waits on its table.
 
@@ -187,7 +196,8 @@ Tested in `tests/city_food.test.mjs`.
   From outside, and further off, the simple shapes stay. `close()` drops the full models.
 - **Take, carry, put back.**
   - A click near a product takes it (`takeProduct`). The reach pose plays and the kit model shows
-    in the right hand (`showProduct`).
+    in the right hand (`showProduct`). In first person, where the body is not drawn, it is held in
+    view instead: 0.4 m ahead of the eyes, 0.15 m right and 0.17 m down (`placeHandProduct`).
   - While it is in the hand, the empty spaces on that shelf become candidates (`spacesFor`).
   - A click near one puts the product back in that exact space (`putBack`), with a reach.
   - A click on the ground sets it down there.
