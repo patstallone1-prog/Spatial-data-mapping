@@ -1513,7 +1513,8 @@ function walkSteer(dt, speed = 1.4) {
   // it is being dragged; seen from the walker's eyes, forward is always the way the head goes).
   const [dx, dz] = dirOf(h);
   // (A view set by hand a moment ago is kept as set: magicViewKept, module 32.)
-  if (state.firstPerson || (!dragging && !(typeof magicViewKept === "function" && magicViewKept()))) {
+  // (From the walker's eyes the view is the body's own: firstPersonFollow, not eased after it.)
+  if (!state.firstPerson && !dragging && !(typeof magicViewKept === "function" && magicViewKept())) {
     const eyes = state.firstPerson;
     const gap = Math.atan2(Math.sin(h + Math.PI - state.yaw), Math.cos(h + Math.PI - state.yaw));
     // The magic camera (module 32) comes round faster the further you have turned from it: turned
@@ -1523,6 +1524,46 @@ function walkSteer(dt, speed = 1.4) {
     state.yaw += Math.max(-most, Math.min(most, gap * Math.min(1, dt * ((eyes ? WALK_VIEW_FOLLOW_EYES : WALK_VIEW_FOLLOW) + 2.6 * urgent))));
   }
   return { way: new THREE.Vector3(dx, 0, dz), pace, stepTurn };
+}
+//: First person, the view is the body's (2026-11-28, the owner: "the way you are looking always
+//: the direction you are pointing"): forward on the screen is the way the walker faces, whatever
+//: turned it -- the arrows, a step turn, a click's walk over to a thing, a seat, a door. A drag
+//: still looks about: the head turns up to FP_HEAD_MAX_RAD either way, and past it the body turns
+//: with the drag; once the walker moves the look eases back ahead (FP_HEAD_RETURN_S). A view set
+//: by the page (a door, a pin, a seat) turns the body to it.
+const FP_HEAD_MAX_RAD = 1.45;
+const FP_HEAD_RETURN_S = 0.3;
+//: A change of the view this soon after a drag (ms) is still the drag's.
+const FP_DRAG_TAIL_MS = 160;
+var fpLastAt = null, fpHead = 0, fpViewWas = null, fpDragAt = -1e9;
+//: The head's turn from the body for a view yaw ``viewYaw`` and a body rotation ``bodyY``, held
+//: within the most a head turns: {head, bodyY} (the body turned on where the drag went past it).
+function fpHeadTurn(viewYaw, bodyY, max = FP_HEAD_MAX_RAD) {
+  const ahead = bodyY + Math.PI;
+  const head = Math.atan2(Math.sin(viewYaw - ahead), Math.cos(viewYaw - ahead));
+  if (Math.abs(head) <= max) return { head, bodyY };
+  const over = head - Math.sign(head) * max;
+  return { head: Math.sign(head) * max, bodyY: bodyY + over };
+}
+//: One frame of it: the view's yaw set from the body's and the head's turn. ``moved``: whether the
+//: walker went anywhere this frame (or the arrows are walking it); ``drag``: a drag is on;
+//: ``now``: ms.
+function firstPersonFollow(dt, moved, drag, now = 0) {
+  if (!state.firstPerson || state.explore || typeof avatar === "undefined") { fpViewWas = null; fpHead = 0; return false; }
+  if (drag) fpDragAt = now;
+  const changed = fpViewWas !== null && Math.abs(state.yaw - fpViewWas) > 1e-9;
+  if (changed && now - fpDragAt <= FP_DRAG_TAIL_MS) {
+    // Looked about by hand: the head turns to it; past its most, the body turns too.
+    const turned = fpHeadTurn(state.yaw, avatar.rotation.y);
+    avatar.rotation.y = turned.bodyY; fpHead = turned.head;
+  } else if (changed) {
+    // Set by the page (a door, a pin, a seat): the body faces the way the view was set.
+    avatar.rotation.y = state.yaw - Math.PI; fpHead = 0;
+  } else if (fpViewWas === null) fpHead = 0;   // just into the eyes: looking ahead
+  else if (moved && !drag) { fpHead *= Math.exp(-Math.max(0, dt) / FP_HEAD_RETURN_S); if (Math.abs(fpHead) < 1e-4) fpHead = 0; }
+  state.yaw = avatar.rotation.y + Math.PI + fpHead;
+  fpViewWas = state.yaw;
+  return true;
 }
 function animateAvatar(distance, direction, moving) {
   avatar.userData.lastMoving=moving;
@@ -1860,6 +1901,15 @@ function stepAvatar(now) {
   const dt = Math.min((now - previous) / 1000, 0.1);   // clamped: a backgrounded tab returns
   previous = now;                                       // with a huge delta and would teleport
   if (state.explore) { exploreStep(dt); return; }
+  // First person: the view turned with the body (whatever turned it last frame), eased back
+  // ahead from a look about once the walker moves (firstPersonFollow).
+  const fpOwnBody = !(typeof livingCity !== "undefined" && (livingCity?.driving || livingCity?.riding || livingCity?.entering));
+  if (state.firstPerson && fpOwnBody) {
+    const p = avatar.position, was = fpLastAt;
+    const moved = held.size > 0 || Boolean(was && Math.hypot(p.x - was.x, p.z - was.z) > 0.002);
+    fpLastAt = fpLastAt || new THREE.Vector3(); fpLastAt.copy(p);
+    if (firstPersonFollow(dt, moved, dragging, now)) placeCamera();
+  }
   if (typeof magicCameraStep === "function") magicCameraStep(dt);
   // At the wheel the arrows are the pedals and the wheel (docs/city/view.mjs); riding in a party
   // member's car, the walker goes where that car goes.

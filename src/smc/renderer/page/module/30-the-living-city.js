@@ -410,6 +410,14 @@ function setAppMode(mode) {
       },
       avatarVisible: (on) => { avatar.visible = on; avatar.userData.inCar = !on; },
       getYaw: () => state.yaw,
+      //: The way the walker's body faces, in the view's terms (forward is (-sin, -cos) of it, as
+      //: for getYaw): what is "in front of you" is in front of the body, wherever the view looks.
+      bodyYaw: () => avatar.rotation.y + Math.PI,
+      //: The orbit camera kept within ``m`` of the walker (sat in a room: inside its walls).
+      limitCameraDist: (m) => { if (state.dist > m) state.dist = m; },
+      //: One frame of the arrows' steering (module 26 walkSteer): the body turned as a person
+      //: turns, and {way, pace, stepTurn} or null standing -- for walks the city keeps (a shop's floor).
+      steer: (dt, speed) => walkSteer(dt, speed),
       // The walker turned to face (x, z): reaching for a thing, throwing.
       faceTo: (x, z) => { const dx = x - avatar.position.x, dz = z - avatar.position.z; if (dx * dx + dz * dz > 1e-6) avatar.rotation.y = Math.atan2(dx, dz); },
       //: The view swung round behind the car as it turns, not snapped.
@@ -526,9 +534,11 @@ function setAppMode(mode) {
       // Inside a shop: the walker's eyes at (x, y, z), looking along ``yaw``; and back out.
       firstPerson: (on) => setFirstPerson(on),
       isFirstPerson: () => Boolean(state.firstPerson),
+      // ``yaw``: the way the walker is to face (its rotation: atan2 of the way it walks). The view
+      // is put behind it looking the same way (the view's yaw is half a turn from the body's).
       placeAvatar: (x, y, z, yaw = null) => {
         avatar.position.set(x, y + AVATAR_STAND_Y, z);
-        if (yaw !== null) { state.yaw = yaw; avatar.rotation.y = yaw; }
+        if (yaw !== null) { avatar.rotation.y = yaw; state.yaw = yaw + Math.PI; }
         state.target.copy(avatar.position); placeCamera();
       },
       setPitch: (pitch) => { state.pitch = pitch; placeCamera(); },

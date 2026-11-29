@@ -768,6 +768,12 @@ canvas.addEventListener("pointerdown", (e) => {
   ray.setFromCamera(pointer, camera);
   cityPress = Boolean(livingCity.pressDown(ray));
 });
+// Where the pointer is, for the city's hint of what a click there would do (docs/city/pick.mjs):
+// only kept here; the city works out the aim a few times a second, not on every move.
+canvas.addEventListener("pointermove", (e) => {
+  if (e.buttons || e.pointerType === "touch" || !cityGame() || typeof livingCity === "undefined" || !livingCity?.hover) return;
+  livingCity.hover(e.clientX, e.clientY);
+});
 const endCityPress = () => { if (typeof livingCity !== "undefined") livingCity?.useUp?.(); if (cityPress) { cityPress = false; livingCity?.pressUp?.(); return true; } return false; };
 canvas.addEventListener("pointercancel", endCityPress);
 addEventListener("blur", endCityPress);
@@ -1227,7 +1233,7 @@ canvas.addEventListener("pointerup", (e) => {
   if (e.button === 0 && pinnedPlaceHit(ray)) return;
   // In the game a click is the city's (a seat, someone to talk to, a thing to pick up, set down or
   // push: docs/city/view.mjs click); nobody is flown.
-  if (cityGame()) { if (e.button === 0 && typeof livingCity !== "undefined" && livingCity?.click) livingCity.click(ray); return; }
+  if (cityGame()) { if (e.button === 0 && typeof livingCity !== "undefined" && livingCity?.click) livingCity.click(ray, e.clientX, e.clientY); return; }
   if(e.button===0 && activateBillboard(ray))return;
   // A marker is a place across the bay, not a link to another page: clicking one flies you
   // to it in the world you are already in.

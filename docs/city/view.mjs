@@ -50,7 +50,8 @@ import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
 import { madeFrom } from "./plated.mjs";
-import { JUMP, PUNCH, SWING, jumpAir, jumpCrouch, jumpLand, punchPose, swingPose } from "./body-moves.mjs";
+import { JUMP, PUNCH, REACH, SWING, gatherPose, jumpAir, jumpCrouch, jumpLand, punchPose, reachPose, setDownPose, swingPose } from "./body-moves.mjs";
+import { createLimbIK } from "./climb-pose.mjs";
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
 import { carPoints, entryPose, entrySpot } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
@@ -86,7 +87,11 @@ import { BOTTOM_CODE, TOP_CODE, dressFor, looksOf } from "./wardrobe.mjs";
 import { strideBodies } from "./stride.mjs";
 import { bindingOf, objectKit, projectedPx, tierFor } from "./objects.mjs";
 import { useImportedWare } from "./tableware.mjs";
+import { choosePick, pickLabel, radiusPx, toScreen } from "./pick.mjs";
+import { createServing, splitOrder } from "./food.mjs";
+import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
+import { createFpArms } from "./fp-arms.mjs";
 
 const SAVE_SOLO = "kerbside:city:world";
 const SAVE_ID = "kerbside:city:id";
@@ -2007,8 +2012,22 @@ diffuseColor.rgb *= kbCloth;`);
     if (!place) return { ok: false, error: "walk up to the counter first" };
     const r = await send("checkout", { place, cart: lines });
     if (!r.ok) return r;
-    notify(`${meal ? "Ordered" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}.${meal ? " It's brought to you; it's in your inventory (I)." : " In your inventory (I)."}`);
+    // Where each thing goes (food.mjs): a meal to the table nearest you, on its plate or in its
+    // bowl; what is handed over (a cone, a coffee to go) into your hand; the rest in your bag.
+    const split = splitOrder(R, r.lines), list = (ls) => ls.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ");
+    const atTable = split.table.length ? served.serve(split.table, me(), place) : 0;
+    const where = [];
+    if (split.table.length) where.push(atTable ? `${list(split.table)}: brought to your table (click it to sit and eat)` : `${list(split.table)}: no table here, so it's handed to you`);
+    if (split.hand.length) where.push(`${list(split.hand)}: handed to you`);
+    if (split.pack.length) where.push(`${list(split.pack)}: in your bag (I)`);
+    notify(`${meal ? "Ordered" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}. ${where.join("; ")}.`);
     syncSlots(true);
+    // Handed over: in the hand at once (a meal with no table to go to as well).
+    const toHand = split.hand[0]?.item || (split.table.length && !atTable ? split.table[0].item : null);
+    if (toHand) holdItem(toHand);
+    // What is handed over the counter (a bag, a cone, a coffee): the hand out for it at the
+    // counter's height, closing on it (body-moves.mjs reachPose).
+    if ((split.hand.length || split.pack.length) && !pose.kind && !seated.on) { const c = clerk.at || counterPoint(); if (c) ctx.faceTo?.(c.x, c.z); reachFor("reach", 1.05, "grip", () => {}); }
     return r;
   }
   // Shopping in person (shop-floor.mjs, shopping.mjs): the shelves' products taken into a basket and
@@ -2158,13 +2177,20 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- a chair: click it to sit down; walk to get up -------------------------------------------------
   const seated = { on: false, x: 0, z: 0, floor: null };
+  //: Sat in a room and seen from outside (third person): the camera this close, inside the walls.
+  const SEATED_CAMERA_M = 1.7;
   const SEAT_DROP_M = 0.45;
   //: The seat nearest the click's ray (within a hand's width of it, not across the room): the
   //: restaurant's chairs and booths (restaurant-scene.mjs ``seats``), or a fitted interior's
   //: chairs, stools, sofas, booths and banquettes (inferred-interiors/renderer.mjs ``furnishing:``).
   const SEAT_ROLES = /^(dining_chair|office_chair|bar_stool|stool|chair|armchair|sofa|booth|banquette|bench|seat)$/;
   const seatPt = new THREE.Vector3();
-  function seatClicked(ray) {
+  //: The seats round you now (a shop room's gathered at most once a second, a fitted interior's every few:
+  //: its scene is walked through only then).
+  const seatsKept = { at: 0, key: null, list: [] };
+  function seatsHere() {
+    const key = shop.room ? shop.room.uuid : ctx.insideFitted?.() || null, now = performance.now();
+    if (key === seatsKept.key && now - seatsKept.at < (key && !shop.room ? 4000 : 1000)) return seatsKept.list;
     const cands = [];
     const room = shop.room;
     for (const st of court.seats()) cands.push(st);   // (the courthouse's chairs and pews)
@@ -2183,6 +2209,11 @@ diffuseColor.rgb *= kbCloth;`);
         cands.push({ x: seatPt.x, y: seatPt.y + h0, z: seatPt.z, yaw: Math.atan2(-(q.x - seatPt.x), -(q.z - seatPt.z)), floor: seatPt.y });
       });
     }
+    Object.assign(seatsKept, { at: now, key, list: cands });
+    return cands;
+  }
+  function seatClicked(ray) {
+    const cands = seatsHere();
     let best = null, bd = Infinity;
     for (const c of cands) {
       seatPt.set(c.x, c.y, c.z);
@@ -2191,6 +2222,54 @@ diffuseColor.rgb *= kbCloth;`);
       if (along < bd) { bd = along; best = c; }
     }
     return best;
+  }
+  //: The tables round you: a shop room's (its plan's tables, booths and banquettes), or a fitted
+  //: interior's (its furnishings): [{key, x, z, y (the top), w, d, yaw}]. Kept a few seconds.
+  const TABLE_ROLES = /^(table|dining_table|cafe_table|bistro_table|booth|banquette|bar_table|high_table|picnic_table)$/;
+  const tablesKept = { at: 0, key: null, list: [] }, tableBox = new THREE.Box3();
+  function tablesHere() {
+    const key = shop.room ? shop.room.uuid : ctx.insideFitted?.() || null, now = performance.now();
+    if (key === tablesKept.key && now - tablesKept.at < 4000) return tablesKept.list;
+    const out = [], F = shop.frame, plan = F && (F.restaurant || F.store);
+    if (plan) for (const f of plan.fixtures || []) {
+      if (!TABLE_ROLES.test(f.role || "")) continue;
+      const c = F.at(f.z, f.x), yaw = Math.atan2(F.I.nx, F.I.nz);
+      out.push({ key: `room:${f.x.toFixed(2)},${f.z.toFixed(2)}`, x: c.x, z: c.z, y: F.y + (f.h || 0.75), w: f.w || 0.8, d: f.d || 0.8, yaw });
+    } else if (key) {
+      const here = me();
+      ctx.root?.traverse?.((o) => {
+        const sf = o.userData?.surface;
+        if (typeof sf !== "string" || !sf.startsWith("furnishing:") || !TABLE_ROLES.test(sf.slice(11))) return;
+        o.getWorldPosition(seatPt);
+        if (Math.hypot(seatPt.x - here.x, seatPt.z - here.z) > 16) return;
+        tableBox.setFromObject(o);
+        const size = tableBox.getSize(new THREE.Vector3());
+        out.push({ key: o.uuid, x: (tableBox.min.x + tableBox.max.x) / 2, z: (tableBox.min.z + tableBox.max.z) / 2, y: tableBox.max.y, w: size.x, d: size.z, yaw: 0 });
+      });
+    }
+    Object.assign(tablesKept, { at: now, key, list: out });
+    return out;
+  }
+  //: The meals waiting on their tables (food.mjs).
+  const served = createServing({ THREE, R, add: (g) => group.add(g), makeDish: (item) => makeDish(THREE, R, item), tables: () => tablesHere(), seats: () => seatsHere(), inventory: () => self()?.inventory || {}, notify: (t) => notify(t) });
+  //: A click on your meal: sat down at its place (the seat nearest its plate) with it in front of
+  //: you, and eating begins with a right click (or a click on it). No seat: the plate taken up in the
+  //: hand, eaten standing.
+  function sitToMeal(m) {
+    const seat = served.seatOf(m);
+    // The one being eaten once you are at it (marked on the way, the walk from across the room
+    // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
+    if (seat) {
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+  }
+  //: ``item`` into your hand now (the city told; the bar follows).
+  function holdItem(item, tries = 0) {
+    // On the bar: chosen there (the hand follows the bar). A meal from its table: held as it is.
+    const i = slots.indexOf(item);
+    if (i >= 0 && i < BAR) { if (chosen !== i) selectSlot(i); return; }
+    if (served.eating()?.item === item) { send("hold", { item }).then((r) => { if (r?.ok === false) notify(r.error); syncSlots(true); }); return; }
+    if (tries < 15) setTimeout(() => holdItem(item, tries + 1), 100);
   }
   // (Up again where you stood to sit: a seat is inside its table's bounds, which the walk keeps out of.)
   const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
@@ -2201,7 +2280,8 @@ diffuseColor.rgb *= kbCloth;`);
     seated.on = true; seated.x = c.x; seated.z = c.z; seated.floor = floor; seated.wasFloor = shop.frame ? shop.frame.y : null;
     doc.addEventListener("keydown", onSeatKey, true);
     ctx.firstPerson?.(true);
-    ctx.placeAvatar(c.x, floor, c.z, c.yaw);
+    // (A seat's yaw is a sitter's, as people's are: forward along -(sin, cos); the body's is half a turn on.)
+    ctx.placeAvatar(c.x, floor, c.z, c.yaw + Math.PI);
     // The eyes at a sitter's height: the floor the eye is set from, lowered by the seat's drop.
     ctx.setFloor?.(floor - SEAT_DROP_M);
     ctx.setPitch?.(-0.12);
@@ -2231,7 +2311,7 @@ diffuseColor.rgb *= kbCloth;`);
     const r = await send("ask_favour", { npc: { id: who.id, name: who.name, age: person?.age, role: person?.role || person?.base?.role, wage: person?.wage }, kind, on, offer });
     if (r.ok && r.verdict === "help" && r.favour) {
       talking.until = 0;
-      favours.start(r.favour, e ? { x: e.x, z: e.z, yaw: e.yaw } : me(), { ...me(), yaw: ctx.getYaw() });
+      favours.start(r.favour, e ? { x: e.x, z: e.z, yaw: e.yaw } : me(), { ...me(), yaw: faceYaw() });
       refresh();
     }
     return r;
@@ -2445,7 +2525,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!ownsBicycle()) { notify("You have no bicycle: a bike shop sells them."); return; }
     if (car.active || car.riding || transit.ride || shop.place || ctx.insideFitted?.()) { notify("Get on your bicycle out of doors, on foot."); return; }
     const at = me(), p = self();
-    cycle.entry = { id: `bike:mine:${myId}`, x: at.x, z: at.z, yaw: ctx.getYaw(), v: 0, odo: 0, shade: 0.35, mine: true, resident: true,
+    cycle.entry = { id: `bike:mine:${myId}`, x: at.x, z: at.z, yaw: faceYaw(), v: 0, odo: 0, shade: 0.35, mine: true, resident: true,
       person: { id: `you:${myId}`, age: p?.age ?? 30, pace: 1.35, height: 1.75 } };
     cycle.active = true;
     ctx.avatarVisible(false);
@@ -2511,7 +2591,7 @@ diffuseColor.rgb *= kbCloth;`);
     const r = await send("drive", { vehicle: vehicleId });
     if (!r.ok) { notify(r.error); return; }
     const spec = R.vehicles.models[a.attrs.model];
-    const at = { x: a.attrs.x ?? me().x, z: a.attrs.z ?? me().z, yaw: a.attrs.yaw ?? ctx.getYaw() };
+    const at = { x: a.attrs.x ?? me().x, z: a.attrs.z ?? me().z, yaw: a.attrs.yaw ?? faceYaw() };
     const dims = VEHICLE_DIMS[a.attrs.model] || VEHICLE_DIMS.sedan;
     const points = carPoints(at, dims, 1);
     // Round the car to the driver's door, not through it: from the other side, by its nearer end.
@@ -3443,8 +3523,8 @@ diffuseColor.rgb *= kbCloth;`);
   async function pickUp() {
     const at = me(), pl = self();
     if (!pl || pose.kind || reach.t || car.active || transit.ride) return;
-    const shelf = floor.near(at, ctx.getYaw());
-    if (shelf) { await floor.take(shelf.item); refresh(); return; }
+    const shelf = floor.near(at, faceYaw());
+    if (shelf) { takeProduct(shelf.item); return; }
     const lift = liftKg(R, pl.vitals.strength), near = thingsNear(at.x, at.z, PICK_REACH_M);
     const t = near.find((x) => physOf(R, x.item).kg <= lift) || near[0];
     if (!t) { notify("Nothing within reach to pick up. Things on the ground have a yellow ring."); return; }
@@ -3458,14 +3538,14 @@ diffuseColor.rgb *= kbCloth;`);
   const reach = { t: null, since: 0 };
   //: One frame of it, run by the page's walker step (module 26) so the legs walk it: true while
   //: walking over (the page then leaves the walker's pose to this), false once there or given up.
-  function stepReach(dt) {
+  function stepReach(dt, mover = null) {
     const t = reach.t;
     if (!t) return false;
     const at = me(), dx = t.x - at.x, dz = t.z - at.z, d = Math.hypot(dx, dz), near = t.at ?? PICK_AT_M;
     if (d <= near) { reach.t = null; ctx.faceTo?.(t.x, t.z); ctx.animateWalk?.(0); if (t.then) t.then(); else reachDown(t); return false; }
     if (car.active || transit.ride || performance.now() - reach.since > (t.ms ?? 4000)) { reach.t = null; ctx.animateWalk?.(0); notify("Could not get to it: something is in the way."); return false; }
     const step = Math.min(1.3 * dt, d - near + 0.05);
-    const moved = ctx.moveWalker?.((dx / d) * step, (dz / d) * step) ?? step;
+    const moved = mover ? mover((dx / d) * step, (dz / d) * step) ?? 0 : ctx.moveWalker?.((dx / d) * step, (dz / d) * step) ?? step;
     ctx.faceTo?.(t.x, t.z);
     ctx.animateWalk?.(moved, dx / d, dz / d);
     return true;
@@ -4044,6 +4124,20 @@ diffuseColor.rgb *= kbCloth;`);
   //: -- a player's business only what it has in stock. The models are the kit's, shared: they
   //: are marked so leaving the shop does not dispose them.
   let aisles = null;
+  //: The hooks pegged goods hang from (shelf-stock.mjs ``hook``): one shared rod and material, an
+  //: instanced mesh per stretch, its own buffers only disposed with the room.
+  const HOOK_GEO = new THREE.CylinderGeometry(0.0025, 0.0025, 1, 6).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const HOOK_MAT = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.8, roughness: 0.35 });
+  function drawHooks(parent, list) {
+    const hooks = list.filter((q) => q.hook);
+    if (!hooks.length) return;
+    const mesh = new THREE.InstancedMesh(HOOK_GEO, HOOK_MAT, hooks.length);
+    hooks.forEach((q, k) => { E.set(0, q.hook.yaw ?? 0, 0); Q.setFromEuler(E); M.compose(V.set(q.hook.x, q.hook.y, q.hook.z), Q, S3.set(1, 1, q.hook.len)); mesh.setMatrixAt(k, M); });
+    // (The rod and its material are kept for every shop: neither a room's disposal nor a fitted
+    // interior's -- sharedInteriorAsset, page module 26 -- may dispose them.)
+    mesh.name = "shelf-hooks"; mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
+    parent.add(mesh);
+  }
   function stockRoom(g, place, plan) {
     if (!kit) return;
     aisles ||= aisleMap(R);
@@ -4054,6 +4148,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const [id, list] of placed) {
       const have = biz ? Math.min(list.length, biz.stock?.[id] || 0) : list.length;
       if (have <= 0) continue;
+      drawHooks(g, list);
       kit.instanced(id, have, "low").then((stock) => {
         if (!stock || !g.parent) return;
         for (let k = 0; k < have; k += 1) {
@@ -4085,10 +4180,13 @@ diffuseColor.rgb *= kbCloth;`);
     const turn = hash32(String(id), "stock") % ids.length;
     ids = [...ids.slice(turn), ...ids.slice(0, turn)];
     const placed = stockShelves({ shelves }, { [section]: ids }, sizeOf, (x) => aisles.displayOf[x], { cap: 360 });
+    for (const [, list] of placed) drawHooks(parent, list);
     for (const [sku, list] of placed) kit.instanced(sku, list.length, "low").then((stock) => {
       if (!stock || !parent.parent) return;
       list.forEach((q, k) => { E.set(0, q.yaw, 0); Q.setFromEuler(E); M.compose(V.set(q.x, q.y, q.z), Q, S3.set(1, 1, 1)); stock.set(k, M); });
       stock.count(list.length); stock.group.userData.shared = true; parent.add(stock.group);
+      // (The kit's geometry is every shop's: a fitted interior let go must not dispose it.)
+      stock.group.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       fittedDrawn.push({ sku, stock, list, have: list.length, obj: parent });
       if (fittedDrawn.length > 4000) fittedDrawn.splice(0, fittedDrawn.length - 4000);
       if (floor.active() && !shop.place) floor.stocked(sku, stock, list, list.length, parent);
@@ -4126,7 +4224,7 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.firstPerson?.(true);
     // A couple of steps in: turned round, the checkout panel by the door is in plain view.
     const start = F.restaurant || F.store ? F.at(.6,(F.restaurant || F.store).doorX) : F.at(Math.max(0.9, Math.min(1.9, F.L.counter - 0.7)), 0);
-    ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(-F.I.nx, -F.I.nz));
+    ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(F.I.nx, F.I.nz));   // (facing in)
     ctx.setPitch?.(-0.06);
     if(F.restaurant) notify(shop.staff ? "Your shift: V for your task. Walk back through the entrance to leave." : "Walk up to the counter and you'll be asked what you'd like; click a chair to sit. Walk back through the entrance to leave.");
     else notify(`In ${storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop"}. ${shop.staff ? "V for your task." : "Walk up to the till and you'll be asked what you're after."} Enter at the door, or walking out, leaves.`);
@@ -4231,12 +4329,11 @@ diffuseColor.rgb *= kbCloth;`);
   function isMyWorkplace(place) { const j = self()?.job; return Boolean(j && place && j.place.id === place.id); }
   //: Walking inside: the arrows as outside, kept to the room (and in front of the counter, unless
   //: you work here); walking back out through the front leaves.
-  function walkInside(dt, held) {
-    const F = shop.frame;
-    if (!F) return false;
-    // On the shop's floor, whatever the ground under the building is.
-    if (!air.up && Math.abs(me().y - ctx.standY - F.y) > 0.05) ctx.placeAvatar(me().x, F.y, me().z);
-    if (!held.size) { ctx.animateWalk?.(0); return true; }
+  //: One frame of the arrows indoors: {x, z, pace} the unit way to go and the share of the pace,
+  //: or null standing. The page's steering where it has it (ctx.steer: the body turns), else the
+  //: arrows relative to the view.
+  function walkWay(dt, held, speed) {
+    if (ctx.steer) { const s = ctx.steer(dt, speed); return s ? { x: s.way.x, z: s.way.z, pace: s.pace } : null; }
     const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
     let mx = 0, mz = 0;
     if (held.has("ArrowUp")) { mx += fx; mz += fz; }
@@ -4244,12 +4341,42 @@ diffuseColor.rgb *= kbCloth;`);
     if (held.has("ArrowRight")) { mx += rx; mz += rz; }
     if (held.has("ArrowLeft")) { mx -= rx; mz -= rz; }
     const len = Math.hypot(mx, mz);
-    if (!len) { ctx.animateWalk?.(0); return true; }
+    return len ? { x: mx / len, z: mz / len, pace: 1 } : null;
+  }
+  function walkInside(dt, held) {
+    const F = shop.frame;
+    if (!F) return false;
+    // On the shop's floor, whatever the ground under the building is.
+    if (!air.up && Math.abs(me().y - ctx.standY - F.y) > 0.05) ctx.placeAvatar(me().x, F.y, me().z);
+    // A click's errand (over to a product on a shelf, a seat, a spot to set down): walked on the
+    // room's own floor plan; an arrow pressed takes the legs back.
+    if (reach.t && !held.size) { if (stepReach(dt, inRoom)) return true; }
+    else if (reach.t) reach.t = null;
+    if (!held.size) { ctx.animateWalk?.(0); return true; }
+    // The arrows steer as they do outside (Up the way you face, Left and Right turn you, Down turns
+    // you round): the body turns and walks, and the view goes with it -- not a slide sideways or
+    // backwards under a view that stays put (2026-11-28: walking backwards toward the camera).
     const speed = 1.5 * walkFactorNow();
+    const way = walkWay(dt, held, speed);
+    if (!way) { ctx.animateWalk?.(0); return true; }
+    const d = speed * way.pace * dt;
+    const stepped = inRoom(way.x * d, way.z * d);
+    if (stepped === null) return true;   // (out of the door)
+    // Legs that walk it, facing the way it steers (a fixture slid along does not turn the body).
+    ctx.animateWalk?.(Math.max(stepped, 2e-4), way.x, way.z);
+    walked(stepped, dt);
+    return true;
+  }
+  //: A step (dx, dz) on the shop room's floor: kept to its plan (round its fixtures, this side of
+  //: its counter unless you work there); out of the door it leaves the shop (null). The metres
+  //: gone.
+  function inRoom(dx, dz) {
+    const F = shop.frame;
+    if (!F) return 0;
     const p = me();
-    const want = F.local(p.x + mx / len * speed * dt, p.z + mz / len * speed * dt);
+    const want = F.local(p.x + dx, p.z + dz);
     const plan0 = F.restaurant || F.store;
-    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) { leaveShop(); return true; }
+    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) { leaveShop(); return null; }
     const behind = shop.staff || isMyWorkplace(shop.place);
     const was = F.local(p.x, p.z);
     // The counter is in the way, but for its gap at the right-hand end where staff go through.
@@ -4270,12 +4397,9 @@ diffuseColor.rgb *= kbCloth;`);
       if (F.store && (x !== want.v || z !== want.u)) shopBump(F, plan, want.v, want.u);
       at=F.at(z,x);
     }else at=F.at(u,v);
+    // (Placed without turning: the steering or the errand has the body's facing.)
     ctx.placeAvatar(at.x, F.y, at.z);
-    const stepped = Math.hypot(at.x - p.x, at.z - p.z);
-    // Legs that walk it, facing the way (a shop's floor glided like the walk over to a thing did).
-    ctx.animateWalk?.(stepped, (at.x - p.x) / (stepped || 1), (at.z - p.z) / (stepped || 1));
-    walked(stepped, dt);
-    return true;
+    return Math.hypot(at.x - p.x, at.z - p.z);
   }
 
   // ---- a shift's work ------------------------------------------------------------------------------
@@ -4454,6 +4578,20 @@ diffuseColor.rgb *= kbCloth;`);
       if (ctx.playMove(move.name, { fade: 0.12, out: 0.2, speed, length })) pose.mocap = true;
     }
   }
+  //: The reaches (body-moves.mjs): to a shelf (``pose.h`` the thing's height over the floor), to the
+  //: ground for a little of it, and setting a thing down. ``pose.hand``: grip | pinch | cup.
+  const REACH_KINDS = new Set(["reach", "gather", "setdown"]);
+  const reachIK = createLimbIK(THREE);
+  function reachNow(t) {
+    if (pose.kind === "gather") return gatherPose(t, pose.hand || "cup");
+    if (pose.kind === "setdown") return setDownPose(t, pose.h ?? 0);
+    return reachPose(t, pose.h ?? 1, pose.hand || "grip");
+  }
+  //: A reach for something ``h`` m over the floor: ``fn`` runs as the hand closes on it.
+  function reachFor(kind, h, hand, fn) {
+    startAct(kind, kind === "gather" ? REACH.ground_s : REACH.dur_s * (h < 0.6 ? 1.25 : 1), REACH.take, fn);
+    pose.h = h; pose.hand = hand;
+  }
   //: Which captured move plays an act: a dig with a shovel (one stroke of its loop), a shove at
   //: something heavy, and a held thing swung -- a two-handed thing brought down overhead, anything
   //: else across. A punch picks its own (swingKey); the pick-up's squat stays posed. ``of``: how
@@ -4535,7 +4673,9 @@ diffuseColor.rgb *= kbCloth;`);
     // Bent down to lift: the hips go down as the back bends.
     const t = pose.kind ? Math.min(1, (performance.now() - pose.t0) / pose.dur) : 0;
     const bend = (pose.kind === "pickup" || pose.kind === "strain") && !pose.mocap ? Math.sin(Math.PI * t) : 0;
-    ctx.avatar.userData.lift = air.y - 0.32 * bend - (jumpBody()?.drop || 0);   // (the captured jump bends its own knees: no drop)
+    pose.reach = REACH_KINDS.has(pose.kind) ? reachNow(t) : null;
+    const reachDrop = pose.reach ? pose.reach.drop - pose.reach.rise : 0;
+    ctx.avatar.userData.lift = air.y - 0.32 * bend - reachDrop - (jumpBody()?.drop || 0);   // (the captured jump bends its own knees: no drop)
   }
   //: What you carry (kg): nothing off the city (on the map, not joined).
   const loadKg = (p = self()) => (!p ? 0 : view.carry ? view.carry(p).kg : carriedKg(R, p.inventory));
@@ -4548,6 +4688,8 @@ diffuseColor.rgb *= kbCloth;`);
     THREE, ctx, notify: (t) => notify(t), legs: legsNow,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
+  //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
+  const fpArms = createFpArms({ avatar: ctx.avatar, firstPerson: () => Boolean(ctx.isFirstPerson?.()), wanted: () => Boolean(eatPlay.active && !car.active && !car.riding && !cycle.active && !transit.ride) });
   //: Eating and drinking (eat-play.mjs): what is in your hand held as it is held, U a mouthful
   //: (held: all of it). The city is told it was used at the last bite.
   const eatPlay = createEatPlay({
@@ -4577,11 +4719,23 @@ diffuseColor.rgb *= kbCloth;`);
   function tableAhead() {
     if (!seated.on) return null;
     const a = ctx.avatar, y = a.rotation.y, fx = Math.sin(y), fz = Math.cos(y), floor = seated.floor ?? (me().y - ctx.standY);
-    const from = new THREE.Vector3(me().x + fx * 0.4, floor + 1.3, me().z + fz * 0.4);
-    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2;
+    const px = me().x + fx * 0.4, pz = me().z + fz * 0.4;
+    // The tables the room was laid out with (tablesHere): a top under the point ahead, no ray cast.
+    for (const t of tablesHere()) {
+      const c = Math.cos(t.yaw || 0), sn = Math.sin(t.yaw || 0), dx = px - t.x, dz = pz - t.z;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      if (Math.abs(lx) <= t.w / 2 + 0.05 && Math.abs(lz) <= t.d / 2 + 0.05 && t.y > floor + 0.5 && t.y < floor + 1.15) return { point: new THREE.Vector3(px, t.y + 0.001, pz), toward: new THREE.Vector3(-fx, 0, -fz) };
+    }
+    // Else down through the room (and the world, for a fitted interior). The camera is set: a
+    // sprite (a label) cannot be ray cast without one, and threw out of the city's frame, so a
+    // meal sat down to was never taken up (page run 7, 2026-11-28).
+    const from = new THREE.Vector3(px, floor + 1.3, pz);
+    tableRay.set(from, new THREE.Vector3(0, -1, 0)); tableRay.far = 1.2; tableRay.camera = ctx.camera?.() || null;
     const roots = [shop.room, ctx.root].filter(Boolean);
     for (const r of roots) {
-      const hit = tableRay.intersectObject(r, true).find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
+      let hits = [];
+      try { hits = tableRay.intersectObject(r, true); } catch { hits = []; }
+      const hit = hits.find((h) => h.point.y > floor + 0.5 && h.point.y < floor + 1.15 && !h.object.name?.startsWith("dish:") && h.object.visible);
       if (hit) return { point: hit.point.clone().add(new THREE.Vector3(0, 0.001, 0)), toward: new THREE.Vector3(-fx, 0, -fz) };
     }
     return null;
@@ -4726,6 +4880,16 @@ diffuseColor.rgb *= kbCloth;`);
       }
     }
     if (pose.mocap) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
+    // A reach: to a shelf at its height, down to the ground for a little of it, a thing set down
+    // (body-moves.mjs reachPose): the right arm out to it, the legs and back only as far as needed,
+    // the hand closing on it (or cupped under a handful).
+    if (REACH_KINDS.has(pose.kind) && pose.reach) {
+      const P = pose.reach, legs = Boolean(B.rThigh && B.rShin && B.lThigh && B.lShin);
+      if (legs && P.thigh) { fwd(B.rThigh, P.thigh); fwd(B.lThigh, P.thigh); fwd(B.rShin, P.shin); fwd(B.lShin, P.shin); }
+      fwd(B.spine, P.lean); fwd(B.rUpper, P.upper); fwd(B.rFore, P.fore);
+      if (B.rHand) { reachIK.grip(B.rHand, P.grip); if (P.cup) turn(B.rHand, 0, 0, 1, 0.5 * P.cup); }
+      return;
+    }
     if (pose.kind === "pickup" || pose.kind === "strain") {
       // A squat to the ground in front of the feet: the thighs forward and the shins back (the
       // hips come down as the knees bend -- stepBody lowers them), the back bent forward, and the
@@ -5001,6 +5165,8 @@ diffuseColor.rgb *= kbCloth;`);
     const it = R.items[p.hands] || {};
     if (!it.use && !it.wear) { notify(`Nothing to use a ${it.name?.toLowerCase() || "thing"} for here: X swings it, Q throws it.`); return; }
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
+    // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
+    if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
     if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
@@ -5017,7 +5183,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (R.items[p.hands]?.parcel) { notify("The parcel is someone's delivery: hand it over at the address."); return; }
     const t = throwOf(R, p.hands, p.vitals.strength);
     if (!t.ok) { notify(t.reason); return; }
-    const item = p.hands, yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const item = p.hands, yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     ctx.faceTo?.(me().x + fx, me().z + fz);
     startAct("throw", 0.6, 0.55, () => {
       // Its flight, step by step over the ground as it is, and whoever it meets on the way.
@@ -5076,7 +5242,7 @@ diffuseColor.rgb *= kbCloth;`);
   const damageKey = (arch, x, z) => `${arch}@${Math.round(x * 2) / 2},${Math.round(z * 2) / 2}`;
   //: Someone within reach in front of you, to strike (or look at): the nearest.
   function personInReach(reach, cone = 0.35) {
-    const at = me(), yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const at = me(), yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     let best = null, bestD = reach;
     for (const q of visible.people) {
       if (q.down || (q.indoors && !shop.place)) continue;
@@ -5167,16 +5333,20 @@ diffuseColor.rgb *= kbCloth;`);
     const mode = car.active ? "drive" : car.riding || transit.ride ? "ride" : inWater() ? "swim" : climbPlay.mode || (seated.on ? "seated" : shop.room ? "inside" : "walk");
     const ft = mode === "walk" || mode === "inside" ? frontThing() : null;
     const cf = mode === "walk" ? climbPlay.front() : null;
+    // What a click where the pointer is would do (pick.mjs), said before it is pressed.
+    const a = p && mode !== "drive" && mode !== "ride" ? aimNow() : null;
+    // Without an aim (the pointer still), what is in front at your feet or on the shelf: the
+    // older chip. (A shelf's product is keyed by its sku: it read "the it".)
     let ground = null;
-    if (p && (mode === "walk" || mode === "inside")) {
-      const shelf = floor.near(me(), ctx.getYaw());
+    if (p && !a && (mode === "walk" || mode === "inside")) {
+      const shelf = floor.near(me(), faceYaw());
       const near = shelf ? null : thingsNear(me().x, me().z, PICK_REACH_M);
-      if (shelf) ground = { name: R.items[shelf.item]?.name || "it" };
-      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "it" };
+      if (shelf) ground = { name: R.items[shelf.sku || shelf.item]?.name || "thing" };
+      else if (near?.length) ground = { name: R.items[near[0].item]?.name || "thing" };
     }
     const q = promptShown ? promptsHere().find((x) => x.id === promptShown) : null;
     const w = eatPlay.what, shiftTask = p?.clocked?.task || null;
-    return { mode, held: heldState(), ground, under: mode === "walk" ? underfoot() : null, front: { thing: ft?.thing || null, climb: cf?.climb || null, jump: cf?.jump || null },
+    return { mode, held: heldState(), ground, aim: a ? { label: pickLabel(a), ok: a.ok === true ? true : a.ok, kind: a.kind } : null, under: mode === "walk" ? underfoot() : null, front: { thing: ft?.thing || null, climb: cf?.climb || null, jump: cf?.jump || null },
       prompt: q ? { yes: q.label || "Yes", no: "No" } : null,
       eating: eatPlay.active && w ? { label: w.tool === "hand" ? "A bite" : w.tool === "spoon" ? "A spoonful" : w.form === "drink" ? "A sip" : "A forkful" } : null,
       task: shiftTask && Math.hypot(me().x - shiftTask.x, me().z - shiftTask.z) <= R.work_tasks.task_reach_m ? { label: `${shiftTask.label}${working ? "…" : ""}` } : null,
@@ -5261,7 +5431,7 @@ diffuseColor.rgb *= kbCloth;`);
       startAct("push", 0.5, 0.55, async () => {
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
-        const yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
+        const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -5283,7 +5453,7 @@ diffuseColor.rgb *= kbCloth;`);
       await send("labour", { kind: "push" });
       if (r.moves && r.speed_mps >= 0.05 && t.o) {
         // It goes where it is pushed: a few tenths of a metre a shove, along your facing.
-        const yaw = ctx.getYaw(), step = Math.min(0.6, 0.2 + r.speed_mps * 0.3);
+        const yaw = faceYaw(), step = Math.min(0.6, 0.2 + r.speed_mps * 0.3);
         const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m);
         m.elements[12] += -Math.sin(yaw) * step; m.elements[14] += -Math.cos(yaw) * step;
         t.o.setMatrixAt(t.i, m); t.o.instanceMatrix.needsUpdate = true; ctx.objects?.()?.invalidate?.(t.o);
@@ -5460,7 +5630,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!chip.ok) { notify(chip.text); return; }
     if (chip.key === "arrows") { notify("Hold the arrow keys (two together for a diagonal)."); return; }
     if (chip.key === "r") { toolWorkKey(true); keyHeld.r = true; setTimeout(() => { keyHeld.r = false; }, 3500); return; }
-    ({ " ": jumpKey, click: pickUp, rclick: useSelected }[chip.key] || KEYS[chip.key])?.();
+    ({ " ": jumpKey, click: () => (chip.id === "aim" && aim.c ? runPick(aim.c, null) : pickUp()), rclick: useSelected }[chip.key] || KEYS[chip.key])?.();
   }
   function learnKey(key) {
     for (const { chip } of hintShown) if (chip.key === key) { hintCounts[chip.id] = (hintCounts[chip.id] || 0) + 1; countsDirty += 1; }
@@ -6029,7 +6199,7 @@ diffuseColor.rgb *= kbCloth;`);
     out.push(...favours.actions());
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
-      out.push(...floor.actions(here, ctx.getYaw(), gameHour()));
+      out.push(...floor.actions(here, faceYaw(), gameHour()));
       if (p.hands) out.push(...handActions(p));
       out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => leaveShop() });
       return out;
@@ -6037,7 +6207,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Inside a shop's fitted interior (enterShop): buying is from here, and the kitchen to its staff.
     const fittedId = ctx.insideFitted?.(), fitted = fittedId && (district.placeById?.get(fittedId) || district.placeById?.get(Number(fittedId)));
     if (fitted && storesAt(R, fitted.keys).length) {
-      out.push(...floor.actions(here, ctx.getYaw(), gameHour()));
+      out.push(...floor.actions(here, faceYaw(), gameHour()));
       if (view?.kitchenKind?.(fitted) && (isMyWorkplace(fitted) || view.bizAt(fitted.id)?.owner === self()?.account)) out.push(...kitchen().actions(p, here));
       return out;
     }
@@ -6090,7 +6260,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (transit.ride.route) requestStop(); else alight();
       return true;
     }
-    const till = floor.active() ? floor.actions(me(), ctx.getYaw(), gameHour()).find((a) => a.id === "pay") : null;
+    const till = floor.active() ? floor.actions(me(), faceYaw(), gameHour()).find((a) => a.id === "pay") : null;
     if (till) { till.run().then(() => refresh()); return true; }
     if (shop.place) {
       const at = shop.frame.local(me().x, me().z);
@@ -6202,13 +6372,18 @@ diffuseColor.rgb *= kbCloth;`);
       best = e; bd = along;
     }
     if (!best) return false;
-    const p = best.person, tt = fleetAt(Date.now());
+    talkToPerson(best);
+    return true;
+  }
+  //: A word with ``e`` (one of the city's people drawn near you): brought up in the messages with
+  //: their own sheet.
+  function talkToPerson(e) {
+    const p = e.person, tt = fleetAt(Date.now());
     talkTo({ id: p.id, name: p.name, title: p.title });
     const show = (context) => messages().npc({ id: p.id, name: p.name, title: p.title, role: "resident", tone: context?.tone?.family || "reserved" }, context ? { npc: context } : {});
     const request = district.city.characterContext(p, tt, view);
     if (request.state === "ready") show(request.context);
     else { show(null); request.ready.then(() => { const again = district.city.characterContext(p, tt, view); if (again.state === "ready" && messages().isOpen()) show(again.context); }).catch(() => {}); }
-    return true;
   }
   //: A click in the game. In turn: a seat to sit on; letting go of what you are pushing; letting a
   //: nail you have set drop; someone who works here (they come over and ask what you need); a
@@ -6216,34 +6391,230 @@ diffuseColor.rgb *= kbCloth;`);
   //: the ground, to set down what a click picked up; a thing on the ground (walked to and picked
   //: up, or, too heavy to lift, pushed); something loose in the street (walked up to, to push).
   //: Never a swing: X swings. A press on the food or drink in your hand eats it (pressDown).
-  function click(ray) {
+  function click(ray, px, py) {
     if (!self()) return;
-    // A chair, a stool or a booth in a shop or a restaurant: sit down on it.
-    if (ray && (shop.room || ctx.insideFitted?.())) { const seat = seatClicked(ray); if (seat) { sitAt(seat); return; } }
     if (!ray) return;
     if (pushing.on) { stopPushing(`You let go of the ${pushing.name.toLowerCase()}.`); return; }
     if (nailSet && !nailSet.hit) { dropSetNail(); return; }
-    if (staffClicked(ray)) return;
-    // One of the city's people clicked while the messages are open: a conversation with them.
-    if (messages().isOpen() && talkToClicked(ray)) return;
-    // Another player clicked: who they are in the messages, to add as a friend or write to.
+    const hand = self()?.hands || null;
+    // Nails in the hand, wood clicked: a nail set on it there, held for the hammer (exactly where
+    // the ray meets the wood: a nail goes where it is put).
+    if ((hand === "nails" || hand === "nail") && !(car.active || car.riding || transit.ride || climbPlay.busy || pose.kind)) { const o = objectClicked(ray); if (o && isWood(o)) { setNailAt(o); return; } }
+    // Everything else: what the click near things was most likely for (pick.mjs) -- a seat, someone
+    // serving, a person, a product on a shelf, a thing on the ground, the ground to set down on.
+    const at = Number.isFinite(px) ? { x: px, y: py } : pointerOf(ray);
+    const c = pickAt(ray, at.x, at.y);
+    if (c) runPick(c, ray);
+  }
+  //: The screen point a ray goes through (for a click given only its ray: the hint strip's chip).
+  function pointerOf(ray) {
+    const cam = ctx.camera?.();
+    if (!cam) return { x: NaN, y: NaN };
+    rayPt.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 10).project(cam);
+    return { x: (rayPt.x * 0.5 + 0.5) * (globalThis.innerWidth || 1), y: (-rayPt.y * 0.5 + 0.5) * (globalThis.innerHeight || 1) };
+  }
+
+  // ---- a click near things: what it was most likely for (pick.mjs) ----------------------------
+  const pickVP = new THREE.Matrix4(), pickS = {}, pickRay = new THREE.Raycaster(), pickNdc = new THREE.Vector2();
+  //: Everything a click at (px, py) could be for, each on the screen (pick.mjs candidates).
+  function pickCandidates(ray, px, py) {
+    const cam = ctx.camera?.(), you = self();
+    if (!cam || !you) return [];
+    cam.updateMatrixWorld();
+    pickVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const W = globalThis.innerWidth || 1, H = globalThis.innerHeight || 1, fov = cam.fov || 60, at = me(), out = [];
+    const add = (kind, x, y, z, r, extra) => {
+      const q = toScreen(pickVP.elements, x, y, z, W, H, pickS);
+      if (q.behind) return null;
+      const c = { kind, x, y, z, sx: q.sx, sy: q.sy, depth: q.depth, rpx: radiusPx(r, q.depth, fov, H), d: Math.hypot(x - at.x, z - at.z), ok: true, ...extra };
+      out.push(c);
+      return c;
+    };
+    const first = (n) => String(n || "them").split(" ")[0];
+    // Seats in a shop, a restaurant, the courtroom.
+    if (shop.room || ctx.insideFitted?.() || court.active) for (const st of seatsHere()) add("seat", st.x, st.y, st.z, 0.28, { seat: st, label: "Sit down here" });
+    // Whoever works where you are (they come over), and anyone else (a word with them).
+    const place = placeInside();
+    for (const e of visible.people || []) {
+      if (!e.person || e.ride || e.down) continue;
+      if (Math.abs(e.x - at.x) > 14 || Math.abs(e.z - at.z) > 14) continue;
+      const staff = place && e.indoors && String(e.person.work) === String(place.id);
+      add(staff ? "staff" : "person", e.x, floorAt(e.x, e.z) + 1.05, e.z, 0.32, { e, name: e.person.name, label: staff ? `Ask ${first(e.person.name)} for help` : `Talk to ${first(e.person.name)}` });
+    }
     for (const peer of party.session?.players() || []) {
       const pid = party.ids.get(peer.id);
-      if (pid && pid !== myId && peer.avatar?.visible !== false && peer.avatar && ray?.intersectObject(peer.avatar, true).length) { messages().person(pid, peer.name); return; }
+      if (!pid || pid === myId || !peer.avatar || peer.avatar.visible === false) continue;
+      const p = peer.avatar.position;
+      add("player", p.x, p.y + 0.95, p.z, 0.35, { pid, name: peer.name, label: `See ${first(peer.name)}` });
     }
-    if (car.active || car.riding || transit.ride || climbPlay.busy || pose.kind) return;
-    const hand = self()?.hands || null;
-    // Nails in the hand, wood clicked: a nail set on it there, held for the hammer.
-    if (hand === "nails" || hand === "nail") { const o = objectClicked(ray); if (o && isWood(o)) { setNailAt(o); return; } }
-    // What a click picked up, still in the hand: the next click sets it down there.
-    if (carry.item && hand === carry.item) { placeAt(ray); return; }
-    // A product on a shop's shelf: a step to it, and it is taken (into your hands or basket).
-    const shelf = floor.active() ? floor.pickAt(ray, me()) : null;
-    if (shelf) { const it = shelf.item; goTo(it.x, it.z, floor.REACH_M * 0.8, () => floor.take(it).then(() => refresh())); return; }
-    const t = thingClicked(ray);
-    if (t) { fetchThing(t); return; }
-    const o = objectClicked(ray);
-    if (o) pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: o.spec.push_kg || 0, name: o.spec.name, base: substanceOf(mechanics(), o.spec.material) });
+    if (car.active || car.riding || transit.ride || climbPlay.busy || pose.kind) return out;
+    // Your meal at its table (food.mjs: served there).
+    for (const m of served.list()) add("plate", m.x, m.y + 0.03, m.z, 0.14, { meal: m, name: R.items[m.item]?.name, label: `Eat the ${String(R.items[m.item]?.name || "meal").toLowerCase()}` });
+    // Products on the shelves near you.
+    if (floor.active()) for (const it of floor.itemsNear(at, 7)) {
+      const nm = R.items[it.sku]?.name || it.sku;
+      add("take", it.x, it.y + 0.06, it.z, 0.07, { it, name: nm, label: `Take the ${nm.toLowerCase()} (${R.fmt(floor.priceOf ? floor.priceOf(it.sku) : R.items[it.sku]?.price || 0)})` });
+    }
+    // A product in your hands (taken, not yet paid for): back onto the shelf, into a place of its
+    // own that is empty -- where it came from, or along the run.
+    const inHands = handProduct.sku;
+    if (inHands && floor.active()) for (const it of floor.spacesFor(inHands, at, 7)) {
+      const nm = R.items[it.sku]?.name || it.sku;
+      // An empty place among full ones: a click on the gap is for it, not for the products round it
+      // (a product's outline on the screen reaches over its neighbours' gaps).
+      add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, weight: 1.3, label: `Put the ${nm.toLowerCase()} back here` });
+    }
+    // Things lying about: picked up (or, too heavy, pushed).
+    const lift = liftKg(R, you.vitals.strength);
+    for (const t of thingsNear(at.x, at.z, 25)) {
+      if (!pickInRoom(t.x, t.z)) continue;
+      const ph = physOf(R, t.item), heavy = ph.kg > lift && !t.courier;
+      const nm = String((ph.name && ph.name !== "it" ? ph.name : null) || R.items[t.item]?.name || String(t.item || "thing").replace(/_/g, " ")).toLowerCase();
+      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm}` });
+    }
+    // Loose things of the street's to push (a bin, a crate): never what is fixed down.
+    const prox = shop.place || ctx.insideFitted?.() ? null : ctx.objects?.();
+    for (const t of prox?.instancesNear?.(at.x, at.z, 12, (a) => Boolean(R.objects[archetypeId(a.archetype)]?.push_kg), 24) || []) {
+      const spec = R.objects[archetypeId(t.archetype)];
+      add("push", t.x, floorAt(t.x, t.z) + 0.5, t.z, 0.45, { t, spec, name: spec.name, label: `Push the ${String(spec.name).toLowerCase()}` });
+    }
+    // The ground under the pointer: to set down what a click picked up, or to take a little of it.
+    const g = groundHit(ray, 30);
+    if (g) {
+      const carried = carry.item && self()?.hands === carry.item;
+      const kind = carried ? "set_down" : gatherKind(g.x, g.z);
+      if (kind) {
+        const name = carried ? R.items[carry.item]?.name : null;
+        const c = add(carried ? "set_down" : "gather", g.x, g.y, g.z, 0, { g, gather: kind, label: carried ? `Set the ${String(name || "it").toLowerCase()} down here` : GATHER_LABEL[kind] });
+        if (c) { c.sx = px; c.sy = py; c.rpx = 0; }
+      }
+    }
+    return out;
+  }
+  //: Whether (x, z) is where you are: inside a shop's room, within its walls (a thing in the street
+  //: is not clicked through them); inside a fitted interior, within a few steps; outdoors, anywhere.
+  function pickInRoom(x, z) {
+    if (shop.place && shop.frame) { const p = shop.frame.local(x, z); return p.u > -0.3 && p.u < shop.frame.D + 0.3 && Math.abs(p.v) < shop.frame.W / 2 + 0.3; }
+    if (ctx.insideFitted?.()) return Math.hypot(x - me().x, z - me().z) < 6;
+    return true;
+  }
+  //: The candidate a click at (px, py) is for (pick.mjs choosePick), or null.
+  function pickAt(ray, px, py) {
+    if (!Number.isFinite(px)) return null;
+    const held = carry.item && self()?.hands === carry.item ? { carry: true } : null;
+    return choosePick(pickCandidates(ray, px, py), px, py, { held }).best;
+  }
+  //: Do what the chosen candidate is for.
+  function runPick(c, ray) {
+    switch (c.kind) {
+      case "seat": sitAt(c.seat); return;
+      case "staff": staffCome(c.e); return;
+      case "person": talkToPerson(c.e); return;
+      case "player": messages().person(c.pid, c.name); return;
+      case "plate": sitToMeal(c.meal); return;
+      case "take": takeProduct(c.it); return;
+      case "pick_up": fetchThing(c.t); return;
+      case "shelf": { const it = c.it; goTo(it.x, it.z, floor.REACH_M * 0.8, () => { ctx.faceTo?.(it.x, it.z); reachFor("setdown", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.putBack(it.sku, it).then(() => { showProduct(null); refresh(); })); }); return; }
+      case "push": { const o = { ...c.t, id: archetypeId(c.t.archetype), spec: c.spec }; pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: c.spec.push_kg || 0, name: c.spec.name, base: substanceOf(mechanics(), c.spec.material) }); return; }
+      case "set_down": placeAt(ray, c.g); return;
+      case "gather": gatherAt(c.g, c.gather); return;
+      default:
+    }
+  }
+  //: Where the pointer is (CSS px), kept as it moves (module 22): the hint strip says what a click
+  //: there would do, worked out a few times a second at most (aimNow), not on every move.
+  const aim = { px: NaN, py: NaN, at: 0, c: null, moved: 0 };
+  function hover(px, py) { aim.px = px; aim.py = py; aim.moved = performance.now(); }
+  function aimNow() {
+    const now = performance.now();
+    if (!Number.isFinite(aim.px) || now - aim.moved > 8000) { aim.c = null; return null; }
+    if (now - aim.at < 200) return aim.c;
+    aim.at = now;
+    const cam = ctx.camera?.();
+    if (!cam) return null;
+    pickNdc.set((aim.px / (globalThis.innerWidth || 1)) * 2 - 1, -(aim.py / (globalThis.innerHeight || 1)) * 2 + 1);
+    pickRay.setFromCamera(pickNdc, cam);
+    aim.c = pickAt(pickRay, aim.px, aim.py);
+    return aim.c;
+  }
+
+  //: A product on a shelf: a step to it, the arm out to its height, and it is taken (into your
+  //: hands, or the basket or cart you carry); in the hand you see it there.
+  function takeProduct(it) {
+    goTo(it.x, it.z, floor.REACH_M * 0.8, () => {
+      ctx.faceTo?.(it.x, it.z);
+      reachFor("reach", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.take(it).then((r) => { if (r?.ok !== false) showProduct(it.sku, r?.trolley?.carrier); refresh(); }));
+    });
+  }
+  //: The product last taken into your bare hands, drawn in the right hand (a basket's or a cart's
+  //: are in it); gone once it is paid for, put back, or left at the door.
+  //: In first person the body is not drawn (module 21), so the product is held in view instead:
+  //: low and to the right of the eyes, as a hand holds it up to look at it.
+  const handProduct = { sku: null, mesh: null, hand: null, scale: 1 };
+  const HELD_IN_VIEW = { fwd: 0.55, right: 0.2, down: 0.24 };
+  const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
+  function showProduct(sku, carrier) {
+    handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;
+    if (!sku || carrier !== "hands" || !kit) return;
+    const hand = ctx.hand?.();
+    if (!hand) return;
+    const g = new THREE.Group(); g.name = "city-hand-product";
+    handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
+    g.scale.setScalar(handProduct.scale);
+    hand.add(g); handProduct.mesh = g; handProduct.sku = sku; handProduct.hand = hand;
+    kit.dress(g, sku, { centre: true, tier: "near" }).catch(() => {});
+    placeHandProduct();
+  }
+  //: In the hand (third person), or in view below the eyes (first person).
+  function placeHandProduct() {
+    const g = handProduct.mesh;
+    if (!g) return;
+    if (ctx.isFirstPerson?.()) {
+      const cam = ctx.camera?.();
+      if (!cam) return;
+      if (g.parent !== group) { group.add(g); g.scale.setScalar(1); }
+      cam.getWorldPosition(hpV); cam.getWorldQuaternion(hpQ);
+      hpF.set(0, 0, -1).applyQuaternion(hpQ); hpR.set(1, 0, 0).applyQuaternion(hpQ);
+      g.position.copy(hpV).addScaledVector(hpF, HELD_IN_VIEW.fwd).addScaledVector(hpR, HELD_IN_VIEW.right);
+      g.position.y -= HELD_IN_VIEW.down;
+      g.quaternion.copy(hpQ);
+    } else if (handProduct.hand && g.parent !== handProduct.hand) {
+      handProduct.hand.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(handProduct.scale);
+    }
+  }
+  //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
+  function stepHandProduct() {
+    if (!handProduct.sku) return;
+    const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
+    if (!n || !floor.active()) { showProduct(null); return; }
+    placeHandProduct();
+  }
+  //: What a hand can take from the ground at (x, z), or null: party 2's catalogue where it is in
+  //: (kerbsideCity().physics.groundAt: {takes: [{item, verb}]}), else by the ground's kind -- a few
+  //: blades of a lawn's grass, a handful of soil, sand or gravel.
+  const GATHER_LABEL = { grass_blades: "Pull a few blades of grass", handful_of_dirt: "Take a handful of dirt", handful_of_sand: "Take a handful of sand", handful_of_gravel: "Take a handful of gravel", handful_of_mulch: "Take a handful of mulch", fallen_leaves: "Pick up a few leaves" };
+  const GATHER_BY_KIND = { turf: "grass_blades", grass: "grass_blades", soil_loam: "handful_of_dirt", soil: "handful_of_dirt", sand: "handful_of_sand", gravel: "handful_of_gravel", mulch: "handful_of_mulch", duff: "fallen_leaves" };
+  function gatherKind(x, z) {
+    if (Math.hypot(x - me().x, z - me().z) > 8 || shop.place || ctx.insideFitted?.()) return null;
+    let take = null;
+    try { take = globalThis.kerbsideCity?.()?.physics?.groundAt?.(x, z)?.takes?.[0]?.item || null; } catch { take = null; }
+    if (take) return take;
+    const kind = ctx.groundKind?.(x, z);
+    return (kind && GATHER_BY_KIND[kind]) || null;
+  }
+  //: Down for a little of the ground: walked to, a squat, the hand to the ground (pinched for grass,
+  //: cupped for dirt), up again with it in the hand (party 2's take_ground puts it in your bag).
+  function gatherAt(g, item) {
+    goTo(g.x, g.z, 0.65, () => {
+      ctx.faceTo?.(g.x, g.z);
+      reachFor("gather", 0, item === "grass_blades" || item === "fallen_leaves" ? "pinch" : "cup", async () => {
+        const r = await send("take_ground", { x: g.x, z: g.z, item, surface: ctx.groundKind?.(g.x, g.z) || null });
+        if (!r.ok) { notify(String(r.error).startsWith("no such command") ? `${GATHER_LABEL[item] || "Take it"}: not yet in this city's rules.` : r.error); return; }
+        notify(`${String(R.items[r.item || item]?.name || item.replace(/_/g, " "))} -- in your hand.`);
+        syncSlots(true);
+        holdItem(r.item || item);
+      });
+    });
   }
 
   // ---- the mouse on things ----------------------------------------------------------------------
@@ -6334,12 +6705,23 @@ diffuseColor.rgb *= kbCloth;`);
       if (along < bd) { bd = along; best = e; }
     }
     if (!best) return false;
-    clerk.dismissed = best.id; hideClerk();
-    talkTo({ id: best.person.id, name: best.person.name, title: best.person.title });
-    talking.come = { place, since: performance.now() };
-    notify(`${best.person.name.split(" ")[0]} is coming over.`);
+    staffCome(best);
     return true;
   }
+  //: ``e``, at work where you are, stops what they are doing and comes over to ask what you need.
+  function staffCome(e) {
+    const place = placeInside();
+    if (!place) return;
+    clerk.dismissed = e.id; hideClerk();
+    talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
+    talking.come = { place, since: performance.now() };
+    notify(`${e.person.name.split(" ")[0]} is coming over.`);
+  }
+
+  //: The way you face, in the view's terms (forward (-sin, -cos)): the body's, not the camera's --
+  //: what is "in front of you" (a shelf's product, a push, a throw, a blow) is in front of the body,
+  //: wherever the view has been turned to look.
+  function faceYaw() { return ctx.bodyYaw ? ctx.bodyYaw() : ctx.getYaw(); }
 
   // ---- carried by a click: picked up, then set down where the next click is --------------------
   const carry = { item: null };
@@ -6362,12 +6744,12 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Setting down what you carry where the ground was clicked: walked to, bent down for, put there --
   //: not dropped.
-  function placeAt(ray) {
-    const g = groundHit(ray), id = carry.item;
+  function placeAt(ray, hit = null) {
+    const g = hit || groundHit(ray), id = carry.item;
     if (!g) { notify("Click the ground where it should go."); return; }
     const put = () => {
       ctx.faceTo?.(g.x, g.z);
-      startAct("pickup", 0.95, 0.55, async () => {
+      reachFor("setdown", Math.max(0, g.y - (me().y - ctx.standY)), "grip", async () => {
         const r = await send("drop", { item: id, spot: { x: g.x, z: g.z } });
         if (!r.ok) { notify(r.error); return; }
         carry.item = null;
@@ -6462,7 +6844,7 @@ diffuseColor.rgb *= kbCloth;`);
   function stepPushing(dt) {
     if (!pushing.on) return;
     if (car.active || climbPlay.busy || !self()) { stopPushing(); return; }
-    const at = me(), yaw = ctx.getYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const at = me(), yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const dx = pushing.x - at.x, dz = pushing.z - at.z, d = Math.hypot(dx, dz);
     if (d > pushing.gap + 1.6) { stopPushing(`You let go of the ${pushing.name.toLowerCase()}.`); return; }
     if (!arrowsHeld.has("ArrowUp") || !pushing.r?.moves) return;
@@ -6674,9 +7056,10 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self();
     if (!p) return;
     // (An empty hand stays empty: something new goes to another slot, and is held when you choose it.)
-    const next = arrange(slots, p.inventory, slots[chosen] ? -1 : chosen);
+    // (A meal waiting on its table is not on the bar: food.mjs. The one being eaten is in the hand.)
+    const next = arrange(slots, served.without(p.inventory), slots[chosen] ? -1 : chosen);
     if (next.some((v, i) => v !== slots[i])) { slots = next; saveSlots(); }
-    const want = slots[chosen] || null;
+    const want = served.eating()?.item || slots[chosen] || null;
     if (p.hands !== want && !holding && !car.active) {
       holding = true;
       send(want ? "hold" : "stow", want ? { item: want } : {}).finally(() => { holding = false; drawHotbar(); });
@@ -6904,6 +7287,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
+    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step();
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
@@ -6912,7 +7296,10 @@ diffuseColor.rgb *= kbCloth;`);
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
     }
-    if (shop.place && !ctx.isFirstPerson?.()) ctx.firstPerson?.(true);
+    // A shop's room is seen from your eyes (an orbit camera has no room in it), except sat down at a
+    // table: there you may look at yourself eating (the view key), and it is your eyes again once up.
+    if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);
+    else if (seated.on && !ctx.isFirstPerson?.() && (shop.place || ctx.insideFitted?.())) ctx.limitCameraDist?.(SEATED_CAMERA_M);
     return Boolean(visible.people.length || visible.vehicles.length || car.active || transit.ride || routeBuses.length || taxi.at || shop.place || working || pose.kind || air.up || air.crouch || air.land || flying.length);
   }
   // ---- the city in motion: each frame ------------------------------------------------------------
@@ -7829,7 +8216,8 @@ diffuseColor.rgb *= kbCloth;`);
     spreadClumps(people, c, now, dt);
     drawnTiers.clumps = clumps;
     if (shop.frame?.store) floor.step({ x: you.x, z: you.z }, dt);
-    floor.frame({ x: you.x, z: you.z, yaw: ctx.getYaw() });
+    floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
+    floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
     // Nobody walks backwards or sideways (stride.mjs): each one near you is drawn on a body that
     // turns round -- on the spot when slow, round a wider turn the faster -- and steps only the way
@@ -9292,7 +9680,7 @@ diffuseColor.rgb *= kbCloth;`);
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
-    walkFactor: walkFactorNow, walked, actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
+    walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },

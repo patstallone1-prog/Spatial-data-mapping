@@ -93,3 +93,34 @@ test("shelves stocked with the shop's own products, faced by display, at their s
   assert.equal(new Set(faceShelf(shelf, [0.07, 0.25, 0.07], "row").map((q) => q.y)).size, 1);
   assert.ok(faceShelf(shelf, [0.08, 0.08, 0.08], "bin").some((q) => q.y > 0));
 });
+
+test("pegged goods hang from hooks on the back board, under the board above: never stood on the shelf", () => {
+  const shelf = { len: 1.2, deep: 0.45, h: 0.5, x: 0, y: 1.0, z: 0, yaw: 0 };
+  const spots = faceShelf(shelf, [0.09, 0.16, 0.03], "peg");
+  assert.ok(spots.length >= 8);
+  for (const p of spots) {
+    assert.ok(p.hook && p.hook.len > 0.1, "on a hook");
+    // Its top at the hook, the hook under the board above (the clear height), and off the board below.
+    assert.ok(Math.abs(p.y + 0.16 + 0.005 - p.hook.y) < 1e-9 && p.hook.y < shelf.h && p.y > 0.02);
+    // The hook out from the back board; the card at its tip.
+    assert.ok(Math.abs(p.hook.z - (shelf.deep / 2 - 0.01)) < 1e-9 && p.z < p.hook.z && p.z > p.hook.z - p.hook.len - 0.02);
+  }
+  // Two rows where the clear height takes them, one where it does not.
+  assert.equal(new Set(spots.map((p) => p.hook.y.toFixed(3))).size, 2);
+  assert.equal(new Set(faceShelf({ ...shelf, h: 0.25 }, [0.09, 0.16, 0.03], "peg").map((p) => p.hook.y.toFixed(3))).size, 1);
+});
+
+test("everything stood on a shelf rests on its board or on what is under it: nothing floats", () => {
+  const shelf = { len: 1.0, deep: 0.4, h: 0.4, x: 0, y: 0.8, z: 0, yaw: 0 };
+  for (const [display, size] of [["row", [0.07, 0.2, 0.07]], ["stack", [0.08, 0.11, 0.08]], ["bin", [0.08, 0.08, 0.08]]]) {
+    const spots = faceShelf(shelf, size, display, { rows: 3 });
+    assert.ok(spots.length > 0, display);
+    const h = size[1];
+    for (const p of spots) {
+      // On the board (y 0) or on a layer below it: a whole number of layers up (a bin's second layer
+      // sits in the hollows of the first, at 0.7 of a piece).
+      const layer = display === "bin" ? p.y / (h * 0.7) : p.y / h;
+      assert.ok(Math.abs(layer - Math.round(layer)) < 1e-9 && p.y + h <= shelf.h + 1e-9 + (display === "bin" ? h : 0), `${display} at ${p.y}`);
+    }
+  }
+});

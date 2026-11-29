@@ -70,14 +70,71 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const made = [];
     for (let k = 0; k < have; k += 1) {
       const q = list[k], w = V.set(q.x, q.y, q.z).applyMatrix4(obj.matrixWorld).clone();
-      made.push({ sku, stock, k, local: q, x: w.x, y: w.y, z: w.z, gone: false, n: have });
+      made.push({ sku, stock, k, local: q, x: w.x, y: w.y, z: w.z, gone: false, n: have, obj });
     }
     S.items.push(...made);
     // Off the shelf already (bought, or in someone's basket): from the end of the run, so the front stays faced.
     for (let k = made.length - 1; k >= 0 && S.hideLeft[sku] > 0; k -= 1) { hide(made[k]); S.hideLeft[sku] -= 1; }
   }
-  const hide = (item) => { item.gone = true; M.compose(V.set(HIDE.x, HIDE.y, HIDE.z), Q.identity(), ZERO); item.stock.set(item.k, M); item.stock.count(item.n); };
-  const show = (item) => { item.gone = false; E.set(0, item.local.yaw, 0); Q.setFromEuler(E); M.compose(V.set(item.local.x, item.local.y, item.local.z), Q, ONE); item.stock.set(item.k, M); item.stock.count(item.n); };
+  const hide = (item) => { if (item.fine) unfine(item); item.gone = true; M.compose(V.set(HIDE.x, HIDE.y, HIDE.z), Q.identity(), ZERO); item.stock.set(item.k, M); item.stock.count(item.n); };
+  const show = (item) => { item.gone = false; if (item.fine) return; E.set(0, item.local.yaw, 0); Q.setFromEuler(E); M.compose(V.set(item.local.x, item.local.y, item.local.z), Q, ONE); item.stock.set(item.k, M); item.stock.count(item.n); };
+  // ---- in full up close ---------------------------------------------------------------------------
+  //: The shelves are stocked at the models' lowest tier (thousands of products). Inside the shop,
+  //: those within FINE_M of you are drawn at their full tier instead (objects.mjs "near"): a label,
+  //: a cap, a box's print -- what a thing is, seen as you would see it at arm's length. At most
+  //: FINE_MOST at once; each product's full copies share one instanced mesh per shelf stretch.
+  const FINE_M = 2.6, FINE_MOST = 48, FINE_EACH = 24;
+  const fineSets = new Map();   // obj uuid + sku -> { stock (instanced near tier) | null while loading, used: [item | null] }
+  let fineAt = 0;
+  function fineSet(item) {
+    const key = `${item.obj.uuid}|${item.sku}`;
+    if (fineSets.has(key)) return fineSets.get(key);
+    const set = { stock: null, used: new Array(FINE_EACH).fill(null), obj: item.obj };
+    fineSets.set(key, set);
+    kit?.instanced(item.sku, FINE_EACH, "near").then((stock) => {
+      if (!stock || fineSets.get(key) !== set || !set.obj.parent) return;
+      stock.group.userData.shared = true;
+      stock.group.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
+      for (let i = 0; i < FINE_EACH; i += 1) { M.compose(V.set(HIDE.x, HIDE.y, HIDE.z), Q.identity(), ZERO); stock.set(i, M); }
+      stock.count(FINE_EACH);
+      set.stock = stock; set.obj.add(stock.group);
+    }).catch(() => {});
+    return set;
+  }
+  function fine(item) {
+    const set = fineSet(item);
+    if (!set.stock) return false;
+    const i = set.used.indexOf(null);
+    if (i < 0) return false;
+    set.used[i] = item; item.fine = { set, i };
+    E.set(0, item.local.yaw, 0); Q.setFromEuler(E); M.compose(V.set(item.local.x, item.local.y, item.local.z), Q, ONE); set.stock.set(i, M); set.stock.count(FINE_EACH);
+    M.compose(V.set(HIDE.x, HIDE.y, HIDE.z), Q.identity(), ZERO); item.stock.set(item.k, M); item.stock.count(item.n);
+    return true;
+  }
+  function unfine(item) {
+    const f = item.fine;
+    if (!f) return;
+    item.fine = null; f.set.used[f.i] = null;
+    M.compose(V.set(HIDE.x, HIDE.y, HIDE.z), Q.identity(), ZERO); f.set.stock?.set(f.i, M); f.set.stock?.count(FINE_EACH);
+    if (!item.gone) show(item);
+  }
+  //: A few times a second inside: the products round you in full, the rest at their low tier.
+  function detail(here, now = 0) {
+    if (!S.place || !kit || now - fineAt < 400) return;
+    fineAt = now;
+    let n = 0;
+    for (const it of S.items) {
+      if (it.gone || !it.obj) continue;
+      const near = Math.abs(it.x - here.x) < FINE_M && Math.abs(it.z - here.z) < FINE_M && Math.hypot(it.x - here.x, it.z - here.z) < FINE_M;
+      if (near && n < FINE_MOST) { n += 1; if (!it.fine) fine(it); }
+      else if (it.fine) unfine(it);
+    }
+  }
+  function dropFine() {
+    for (const set of fineSets.values()) { set.stock?.group.removeFromParent(); set.stock?.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+    fineSets.clear();
+  }
+
   //: A fitted interior's till (retail-fixtures.mjs): ``obj`` the fixture, its role.
   function till(obj, { role }) {
     if (!S.place || S.F) return;
@@ -114,6 +171,13 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     }
     return best ? { item: best, d: Math.hypot(best.x - here.x, best.z - here.z) } : null;
   }
+  //: The products still on the shelves within ``r`` m of ``here`` (for a click near them: pick.mjs).
+  function itemsNear(here, r = 6) {
+    const out = [];
+    if (!S.place) return out;
+    for (const it of S.items) if (!it.gone && Math.abs(it.x - here.x) < r && Math.abs(it.z - here.z) < r) out.push(it);
+    return out;
+  }
   const tillNear = (here) => S.tills.find((t) => Math.hypot(t.at.x - here.x, t.at.z - here.z) < TILL_M) || null;
   //: Whether a staffed lane has its cashier now: the first lane always, the others through the
   //: busy hours (a supermarket opens lanes as the day fills).
@@ -127,13 +191,22 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     carry(t.carrier);
     return r;
   }
-  async function putBack(sku) {
+  //: Put one ``sku`` back on the shelf: into ``spot`` (one of its own places now empty, where a
+  //: click put it: back where it came from or along the shelf), else the last place taken from.
+  async function putBack(sku, spot = null) {
     const r = await send("shelf_return", { place: S.place, item: sku });
     if (!r.ok) { notify(r.error); return r; }
-    const it = [...S.items].reverse().find((x) => x.sku === sku && x.gone);
+    const it = spot && spot.gone && spot.sku === sku ? spot : [...S.items].reverse().find((x) => x.sku === sku && x.gone);
     if (it) show(it);
-    notify(`Put the ${name(sku).toLowerCase()} back.`);
+    notify(`Put the ${name(sku).toLowerCase()} back on the shelf.`);
     return r;
+  }
+  //: The empty places on the shelves within ``r`` m where a ``sku`` taken off them can go back.
+  function spacesFor(sku, here, r = 7) {
+    const out = [];
+    if (!S.place) return out;
+    for (const it of S.items) if (it.gone && it.sku === sku && Math.abs(it.x - here.x) < r && Math.abs(it.z - here.z) < r) out.push(it);
+    return out;
   }
   async function pay(t, hour) {
     if (t.kind === "staffed" && !laneOpen(t, hour)) { notify(`Lane ${t.lane} is closed: try an open lane or the self-checkouts.`); return null; }
@@ -186,6 +259,8 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
       if (!quiet && had && r?.ok) notify(`You leave the ${p.trolley?.carrier === "hands" ? "things" : p.trolley?.carrier || "basket"} by the door: what you had not paid for goes back on the shelves.`);
     }
     S.mesh?.removeFromParent(); S.mesh = null; S.meshKind = null;
+    for (const it of S.items) if (it.fine) unfine(it);
+    dropFine();
     S.place = null; S.F = null; S.plan = null; S.items = []; S.tills = []; S.agents = new Map(); S.grid = null;
   }
 
@@ -290,5 +365,5 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     else st.label = st.queue.kind === "self" ? "scanning their shopping" : "paying";
   }
 
-  return { room, fitted, stocked, till, near, pickAt, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, items: S.items.length, gone: S.items.filter((x) => x.gone).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label })) }) };
+  return { room, fitted, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, items: S.items.length, gone: S.items.filter((x) => x.gone).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label })) }) };
 }
