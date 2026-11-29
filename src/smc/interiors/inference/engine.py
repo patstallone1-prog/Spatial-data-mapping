@@ -87,6 +87,10 @@ def opening(
     c = line.interpolate(0.5, normalized=True)
     x, y = next(iter(line.coords)), list(line.coords)[-1]
     length = math.dist(x, y)
+    if length < 1e-6:
+        # One house with nowhere to put a door is that house's failure, not the batch's: a line
+        # of no length divided by zero here and the nineteen houses beside it were lost with it.
+        raise ValueError("an opening needs a line with some length")
     use = min(length - 0.08, width_m) if width_m is not None else length
     if use < length - 0.001:
         c = line.interpolate(max(use / 2 + 0.04, min(length - use / 2 - 0.04, length * fraction)))
@@ -178,7 +182,11 @@ def connect(
             ]
             edge = min(edges, key=lambda e: e.distance(near))
             t = max(0.55, min(edge.length - 0.55, edge.project(near)))
-            line = LineString([edge.interpolate(t - 0.52), edge.interpolate(t + 0.52)])
+            # (Held to the edge: on one shorter than a door both ends were its one end.)
+            lo, hi = max(0.0, t - 0.52), min(edge.length, t + 0.52)
+            if hi - lo < 0.6:
+                raise ValueError("no exterior edge long enough for an entrance")
+            line = LineString([edge.interpolate(lo), edge.interpolate(hi)])
         else:
             choices = [
                 (line.length, r, line)
