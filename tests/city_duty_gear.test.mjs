@@ -73,6 +73,16 @@ test("the gear: a belt round the waist above the hips, the badge on the left bre
   for (let i = 0; i < n; i += 1) assert.ok([1, 3].includes(g.joint[i]));
 });
 
+test("the belt keeps to the waist when the hands hang beside it (no hoop round the hands)", () => {
+  const body = [...column()];
+  // Two hands at the belt's height, 0.38 m out to each side.
+  for (const side of [-1, 1]) for (let y = 0.95; y <= 1.1; y += 0.01) for (let k = 0; k < 12; k += 1) { const a = (k / 12) * 2 * Math.PI; body.push(side * 0.38 + Math.cos(a) * 0.04, y, Math.sin(a) * 0.04); }
+  const g = dutyGear(new Float32Array(body), BONES);
+  let wide = 0;
+  for (let i = 0; i < g.position.length / 3; i += 1) if (g.aux[i * 2] === GEAR.belt.grey) wide = Math.max(wide, Math.abs(g.position[i * 3]));
+  assert.ok(wide < 0.17 + GEAR.belt.clear + GEAR.belt.thick + 0.03, `belt reaches ${wide.toFixed(2)} m out`);
+});
+
 test("a body facing the other way gets its gear turned with it", () => {
   const flip = column().map((v, i) => (i % 3 === 2 ? -v : i % 3 === 0 ? -v : v));
   const g = dutyGear(flip, { ...BONES, leftArm: [-0.18, 1.45, 0], rightArm: [0.18, 1.45, 0], toe: [0.1, 0.02, -0.12] });
@@ -86,4 +96,13 @@ test("the figures draw the gear on anyone dressed for duty, with the phone's mat
   assert.match(src, /material\("phone", u, \{\}\)[\s\S]{0,200}duty-gear/);
   const view = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
   assert.match(view, /duty: o\.duty \|\| null/);
+});
+
+test("an officer on a body with no work suit wears the long-trousered suit, never shorts", () => {
+  const slots = { female: { top: [{ index: 0, asset: "female_casualsuit01" }, { index: 1, asset: "female_casualsuit02" }], bottom: [{ index: 2, asset: "female_casualsuit01" }, { index: 3, asset: "female_casualsuit02" }, { index: 4, asset: "female_sportsuit01" }],
+    hat: [{ index: 5, asset: "baseball_cap" }] } };
+  for (let i = 0; i < 20; i += 1) {
+    const look = crowdLook(`officer:f${i}`, { top: DUTY.police.top, bottom: DUTY.police.legs, duty: "police", age: 35 }, slots, { female: true });
+    assert.equal(look.parts.find((p) => p.slot === "bottom").index, 2);
+  }
 });

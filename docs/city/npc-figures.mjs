@@ -168,7 +168,10 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   // (On duty, wardrobe.mjs DUTY: the work suit's shirt and trousers, in the uniform's colours.)
   const duty = look?.duty ? DUTY[look.duty] : null;
   add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
-  add("bottom", choose("bottom", duty ? "worksuit" : LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
+  // (The women's bodies have no work suit: the long-trousered casual suit, never the shorts --
+  // crowd sheet, 2026-11-28.)
+  const dutyLegs = duty ? ((s.bottom || []).some((p) => p.asset.includes("worksuit")) ? "worksuit" : "casualsuit01") : null;
+  add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
   add("shoes", choose("shoes"), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.

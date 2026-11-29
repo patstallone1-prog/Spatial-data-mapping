@@ -13,7 +13,7 @@
 
 //: The gear's sizes (m) and greys (as the phone material reads them: -grey).
 export const GEAR = {
-  belt: { above_hips: 0.075, height: 0.052, clear: 0.03, thick: 0.012, grey: -0.03 },
+  belt: { above_hips: 0.075, height: 0.052, clear: 0.03, thick: 0.012, grey: -0.03, waist_max: 0.24 },
   buckle: { w: 0.055, h: 0.04, d: 0.008, grey: -0.55 },
   holster: { w: 0.06, h: 0.17, d: 0.055, grey: -0.025, at_deg: 100 },
   radio: { w: 0.05, h: 0.1, d: 0.035, grey: -0.05, at_deg: -80 },
@@ -73,8 +73,11 @@ export function dutyGear(points, bones, G = GEAR) {
   };
 
   // ---- the belt: round the waist, a little above the hip joint, clear of the trousers ------------
-  const B = G.belt, yb = bones.hips.at[1] + B.above_hips, slice = near(yb, 0.02);
-  const cx = slice.reduce((s, p) => s + p[0], 0) / (slice.length || 1), cz = slice.reduce((s, p) => s + p[2], 0) / (slice.length || 1);
+  // (Round the hips bone, and only the body's own waist: the hands hang at this height, and a
+  // ring taken round them stood out from the body like a hoop -- crowd sheet, 2026-11-28.)
+  const B = G.belt, yb = bones.hips.at[1] + B.above_hips;
+  const cx = bones.hips.at[0], cz = bones.hips.at[2];
+  const slice = near(yb, 0.02).filter((p) => Math.hypot(p[0] - cx, p[2] - cz) < B.waist_max);
   const N = 32, r = new Array(N).fill(0);
   for (const p of slice) { const a = Math.atan2(p[2] - cz, p[0] - cx), k = ((Math.round((a / (2 * Math.PI)) * N) % N) + N) % N; r[k] = Math.max(r[k], Math.hypot(p[0] - cx, p[2] - cz)); }
   // (Bins the slice missed take their neighbours'; then smoothed, so the band runs round evenly.)

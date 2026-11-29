@@ -26,7 +26,9 @@ const sun = new THREE.DirectionalLight(0xfff4e6, 1.6); sun.position.set(4, 9, 6)
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8c8a85 })); scene.add(ground);
 const group = new THREE.Group(); scene.add(group);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const figures = npcFigures(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p, parent: group });
+// (``?store=1``: the bodies from the store, as the city has them -- /store/npc/ -- where this
+// checkout has none of its own.)
+const figures = npcFigures(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p, parent: group, store: q.get("store") ? new URL("/store/npc/", location.href).href : null });
 // People as the city makes them (view.mjs bodyFor): a sex, a height and a build, skin and hair,
 // what they wear.
 const ROLES = q.get("roles") ? q.get("roles").split(",") : ["clerk", "cook", "nurse", "student", "banker", "builder", "driver", null, null, null];
