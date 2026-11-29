@@ -483,7 +483,7 @@ function fitGaragesToWalls(ways) {
     if (!(length > 0.5)) continue;
     const w = Math.min(Number.isFinite(g.w) ? g.w : 2.6, length * 0.9), half = w / 2;
     const t = Math.min(Math.max((Number(g.t) || 0) * length, half), Math.max(half, length - half)) / length;
-    if (Math.abs(w - g.w) > 1e-6 || Math.abs(t - g.t) > 1e-9) fitted += 1;
+    if (Math.abs(w - g.w) > 1e-6 || Math.abs(t - g.t) > 1e-9) { fitted += 1; g.fittedFrom = { t: g.t, w: g.w }; }
     g.w = w; g.t = t;
   }
   return fitted;
