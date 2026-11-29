@@ -102,6 +102,22 @@ Officers are crowd people dressed by `wardrobe.mjs DUTY.police`:
 
 Pictures: `build/checks/uniforms/front.png` and `back.png` (crowd sheet, `?store=1&roles=police,paramedic`).
 
+## The arrest, watched
+
+The arrest was watched in the Marina (`kerbsideCity().arrestDrill()`, one frame every 0.6 s, with
+the police state beside each: `build/checks/run1/arrest`). The officer's grab, the walk to the
+wall, the hands on it and the cuffs went as written. One fault was found and fixed:
+
+- The car called to an arrest stood 4 m off on a diagonal (yaw 0, wherever that fell). In the
+  Marina it stood on the pavement, its nose in a shop front, and the walk to its back door ran into
+  the wall: the escort stood still for 13 s until its 20 s timeout. `police.mjs carFromKerb` now
+  pulls it up at the kerb nearest you (the page's `kerbAt`, passed as `kerbNear`), its right side
+  to the kerb and its back door level with you (`tests/city_arrest_car.test.mjs`).
+
+The same run showed a fault in the check, not the game: the arrest was still going when the
+ambulance check began, and its end (home, released) moved you 42 m off the scene. The check now
+lets the arrest finish first.
+
 ## Street trees
 
 Three Poly Haven models (CC0), drawn in place of the code-built street, broad and columnar kinds.
@@ -129,3 +145,23 @@ tree's model, in this order:
 3. Otherwise, the tree gets the model nearest its height.
 
 Module 17 loads the models. Module 18 sorts the trees with `kindFor`.
+
+| id | file | near triangles (bark + cards) | far triangles | bark textures |
+|---|---|---|---|---|
+| round | 175 KB | 3,824 (2,657 + 1,167) | 841 | 256 px colour + 256 px normal, WebP |
+| gnarled | 111 KB | 1,428 (1,028 + 400) | 361 | 256 + 256 |
+| slender | 123 KB | 1,407 (899 + 508) | 523 | 256 + 256 |
+
+The leaves use the city's own 1024 px leaf card (no new leaf texture).
+
+The first build (512 px bark, 3,315 and 2,710 near triangles for gnarled and slender) raised the
+trees' memory in the Marina by about 7.8 MB over the code-built kinds (run1). Most of that was
+the bark textures (3 x 512x256 colour + normal, 4.2 MB) and a clone of the near tier per near
+tree. The rebuild quarters the bark and halves gnarled and slender. A collapse that stalls on
+loose twigs is now pruned and collapsed again (`decimated`, within `--slack` of the target). The
+jacaranda keeps its one-pass collapse (`--slack 1.6`): a second pass thinned its stems to slivers.
+
+How they were made: gnarled and slender `--near 900 --far 300 --cells 9 --bake 256`; round
+`--near 1800 --far 300 --prune 0.09 --slack 1.6 --bake 256`; then
+`build_city_trees.mjs --bark 256 --normal 256`. Pictures:
+`build/checks/trees/after-all.png` (tree sheet: near tier in front, far behind).
