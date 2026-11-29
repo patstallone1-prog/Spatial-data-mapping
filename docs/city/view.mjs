@@ -2932,7 +2932,10 @@ diffuseColor.rgb *= kbCloth;`);
     ctl.x = car.x; ctl.z = car.z;
     const onRoad = ctx.onRoad(car.x, car.z);
     const input = { up: held.has("ArrowUp"), down: held.has("ArrowDown"), left: held.has("ArrowLeft"), right: held.has("ArrowRight") };
-    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : 4 });
+    // (Off the road it can make no more than a crawl by its own power -- but a car that leaves the
+    // road at speed keeps it, less what rough ground takes: about a quarter of a g. It used to be
+    // cut to the crawl at once, so nothing off the road was ever hit hard.)
+    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) });
     car.yaw = ctl.yaw; car.speed = ctl.v;
     let dx = step.dx, dz = step.dz;
     if (step.event === "parked") notify("Parked. Enter to get out.");
@@ -2946,12 +2949,13 @@ diffuseColor.rgb *= kbCloth;`);
     // through any gap a person fits -- a walk gate, the space between a fence's posts, a fence
     // itself nose first. Its leading corners and its sides are asked for (carBodyBlocked): it
     // goes only where the whole of its width does, so a gate must be wide enough for it.
+    // (Stopped by its body -- a corner on a pole, a wing on a meter -- is as much a hit as its middle on a wall.)
+    const want = Math.hypot(dx, dz);
     if ((dx || dz) && carBodyBlocked(car.x, car.z, dx, dz)) { dx = 0; dz = 0; }
     const before = { x: car.x, z: car.z };
     const moved = ctx.moveWalker(dx, dz);
     const p = me();
     car.x = p.x; car.z = p.z;
-    const want = Math.hypot(dx, dz);
     if (want > 0.05 && moved < want * 0.3) {
       // Hit something. What each does is the two bodies' own meeting (bodies.mjs, crashInto): the
       // car's end crushed by what it struck, that thing left standing, leaning, down or broken
@@ -9330,6 +9334,7 @@ diffuseColor.rgb *= kbCloth;`);
       shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
       enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
+      picture: (...a) => ctx.pictureFrom?.(...a) ?? null,
       speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
       near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },

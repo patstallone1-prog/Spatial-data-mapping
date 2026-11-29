@@ -287,6 +287,14 @@ function setAppMode(mode) {
       THREE, root, asset: sharedAsset, avatar, standY: AVATAR_STAND_Y, button,
       // The view's camera: the crowd is drawn where it can be seen.
       camera: () => camera,
+      //: A picture from somewhere else than the view's camera, for checks from outside (the
+      //: headless harness): drawn once from (px, py, pz) looking at (tx, ty, tz), as a JPEG data URL.
+      pictureFrom: (px, py, pz, tx, ty, tz, fov = 50) => {
+        const eye = camera.clone(); eye.fov = fov; eye.near = 0.1; eye.updateProjectionMatrix();
+        eye.position.set(px, py, pz); eye.lookAt(tx, ty, tz); eye.updateMatrixWorld(true);
+        renderer.render(scene, eye);
+        return renderer.domElement.toDataURL("image/jpeg", 0.82);
+      },
       enabled: () => !state.explore && !homeScreenUp(),
       //: Behind the loading screen, once the area is built: the city runs (unseen) so its people
       //: and traffic are out and moving before anyone is let in.
