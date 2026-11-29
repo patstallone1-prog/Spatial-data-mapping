@@ -1013,6 +1013,43 @@ function distinctTint(feature, tint, palette, seed, sampled) {
   return best;
 }
 
+//: The inside faces of a shopfront building's outside walls, STOREFRONT_INNER_M in from the
+//: facade (outside any room's own lining, 0.08 m in), cut where the designed front has glass
+//: (glassOnRing), for the city's merged walls. Every wall then has both its faces: seen through
+//: the glass, a building with no room built in it shows its own far wall, not the street beyond.
+const STOREFRONT_INNER_M = 0.03;
+const storefrontInnerMaterial = new THREE.MeshLambertMaterial({ color: 0xd9d2c6, side: THREE.DoubleSide });
+function storefrontInnerFaces(feature, plan, bottom, height) {
+  const local = (feature.points || []).map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; });
+  if (local.length < 4 || !(height > 0.5)) return null;
+  const ring = local[0][0] === local.at(-1)[0] && local[0][1] === local.at(-1)[1] ? local : [...local, local[0]];
+  let area = 0;
+  for (let i = 0; i + 1 < ring.length; i += 1) area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  const inward = area > 0 ? 1 : -1, glass = glassOnRing(ring, plan), position = [];
+  const quad = (p, q, y0, y1) => position.push(p[0], y0, p[1], q[0], y0, q[1], q[0], y1, q[1], p[0], y0, p[1], q[0], y1, q[1], p[0], y1, p[1]);
+  for (let i = 0; i + 1 < ring.length; i += 1) {
+    const [ax, az] = ring[i], [bx, bz] = ring[i + 1], len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.2) continue;
+    // (Inward: to the left of the edge on a ring wound counter-clockwise in x, z.)
+    const nx = (-(bz - az) / len) * inward, nz = ((bx - ax) / len) * inward;
+    const at = (t) => [ax + (bx - ax) * t + nx * STOREFRONT_INNER_M, az + (bz - az) * t + nz * STOREFRONT_INNER_M];
+    let t = 0;
+    for (const [lo, hi, sill, head] of (glass.get(i) || []).slice().sort((m, n) => m[0] - n[0])) {
+      if (hi <= t) continue;
+      if (lo > t) quad(at(t), at(lo), bottom, bottom + height);
+      if (sill > 0.02) quad(at(Math.max(t, lo)), at(hi), bottom, bottom + Math.min(sill, height));
+      if (head < height - 0.02) quad(at(Math.max(t, lo)), at(hi), bottom + head, bottom + height);
+      t = hi;
+    }
+    if (t < 1) quad(at(t), at(1), bottom, bottom + height);
+  }
+  if (!position.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, storefrontInnerMaterial);
+}
+
 function buildingMesh(feature) {
   // A station under the street has no walls above it.
   if (feature.underground) return null;
@@ -1325,7 +1362,12 @@ function buildingMesh(feature) {
     feature._hasDesignedFront = Boolean(exteriorPlan || feature.exteriorEdit);
     if(exteriorPlan) { const exteriorGroup=new THREE.Group();group.add(exteriorGroup);const mounted=STORE_EXTERIOR_RUNTIME.renderer.mount(exteriorGroup,exteriorPlan,exteriorOrigin);
       feature._showMappedSign=visible=>{const signs=mounted?.getObjectByName("mapped-store-signs"); if(signs) signs.visible=visible;};
-      storeExteriorDrawn.set(feature,exteriorGroup); }
+      storeExteriorDrawn.set(feature,exteriorGroup);
+      // Its walls' inside faces: the designed front's windows are holes in the facade
+      // (cutExteriorWallBands) and the facade is drawn from the street only, so a shop with no
+      // room built behind its glass showed straight through to the street beyond.
+      const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height);
+      if(inner)addMerged("wall",inner,"building"); }
     addGroundFacadeDetail(group, feature, seed, height, tint);
     addSouthFacadeDetail(group, feature, seed, height);
     photoDetailParts(group, feature);

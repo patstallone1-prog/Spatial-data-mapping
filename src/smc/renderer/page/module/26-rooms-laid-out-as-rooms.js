@@ -797,8 +797,11 @@ function entryTunnelConflict(entry) {
 //: was solid plaster behind every window, a blank white wall from inside and from the street
 //: (docs/84-buildings.md).
 function liningGlass(entry) {
-  const plan = typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null;
-  const out = new Map(), ring = entry.local;
+  return glassOnRing(entry.local, typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null);
+}
+//: The same for any footprint ring (page metres, [x, z]) and designed front ``plan``.
+function glassOnRing(ring, plan) {
+  const out = new Map();
   if (!plan?.origin_lon_lat || !ring?.length) return out;
   const [ox, north] = xy(...plan.origin_lon_lat);
   for (const f of plan.facades || []) {

@@ -111,3 +111,37 @@ def test_touching_buildings_are_drawn_in_clearly_different_colours() -> None:
     assert got["alone"] == 0xE8E0D0
     assert got["pal"] == 0x8AA1B5 and got["palGap"] >= 10          # the near-identical second skipped
     assert got["readGap"] > 3 and got["dh"] < 0.01 and got["dl"] <= 0.081   # a read colour: lightness only
+
+
+def test_a_shopfront_building_has_the_inside_faces_of_its_walls_cut_at_its_glass() -> None:
+    """Module 12 storefrontInnerFaces: seen through a designed front's glass, an empty shop shows
+    its own far wall, not the street beyond (the facade is drawn from the street only)."""
+    page = _page_js()
+    assert 'const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height);' in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is needed to run the page's own code")
+    script = "\n".join([
+        "class Mesh{constructor(g,m){this.geometry=g;this.material=m;}}",
+        "const THREE={Mesh,DoubleSide:2,BufferGeometry:class{setAttribute(k,v){this[k]=v;}computeVertexNormals(){}},",
+        "  Float32BufferAttribute:class{constructor(a){this.array=a;}},MeshLambertMaterial:class{constructor(o){Object.assign(this,o);}}};",
+        "const xy=(x,y)=>[x,y];",                                # lon/lat as metres; page z = -y
+        "const STOREFRONT_INNER_M=0.03, storefrontInnerMaterial={};",
+        _extract("glassOnRing", page),
+        _extract("storefrontInnerFaces", page),
+        # A 10 x 8 m shop (page z from 0 to -8); its front on the z = 0 wall with a 4 m window.
+        "const feature={points:[[0,0],[10,0],[10,8],[0,8],[0,0]]};",
+        "const plan={origin_lon_lat:[0,0],facades:[{a:[0,0],b:[10,0],openings:[{kind:'window',u:3,w:4,v:0.5,h:2}]}]};",
+        "const m=storefrontInnerFaces(feature,plan,0,3.5), p=m.geometry.position.array;",
+        "let area=0, inside=true;",
+        "for(let i=0;i<p.length;i+=9){const u=[p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]],v=[p[i+6]-p[i],p[i+7]-p[i+1],p[i+8]-p[i+2]];",
+        "  area+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;",
+        "  for(let k=0;k<9;k+=3){const x=p[i+k],z=p[i+k+2]; if(x<-1e-6||x>10+1e-6||z>1e-6||z<-8-1e-6) inside=false;}}",
+        "console.log(JSON.stringify({area,inside}));",
+    ])
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    # The walls' 36 m round x 3.5 m (less a hair at the inset corners), less the 4 x 2 m window.
+    assert got["area"] == pytest.approx(36 * 3.5 - 8, abs=0.6)
+    assert got["inside"]
