@@ -1151,7 +1151,7 @@ diffuseColor.rgb *= kbCloth;`);
   // with their body, one object a person, not one a frame.
   const lookOf = (p) => {
     const body = bodyFor(p.person, bodies), o = body.outfit;
-    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35 } };
+    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35, duty: o.duty || null } };
   };
   //: Whether someone has a phone on them: twelve or over, in something with a pocket to keep it in
   //: (npc-figures.mjs NO_POCKETS) -- the same people the crowd draws with one. Only they can call
