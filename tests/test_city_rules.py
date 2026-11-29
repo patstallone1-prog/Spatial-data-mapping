@@ -18,11 +18,14 @@ WED_8 = int(datetime(2026, 11, 4, 16, 0, tzinfo=UTC).timestamp() * 1000)  # 08:0
 M = R["unit"]
 
 
-def test_prices_on_the_visions_scale() -> None:
-    assert R["start"]["room_rent_per_day"] * 7 == 840 * M
+def test_prices_on_the_one_real_scale() -> None:
+    # What a thing costs is its real price; what is paid by time is the real rate for that much
+    # of the game's clock (docs/85). A job had paid 720 an hour beside real prices.
+    assert R["start"]["room_rent_per_day"] * 30 == 1350 * M
     assert R["items"]["meal"]["price"] == 35 * M
-    assert R["transit"]["bus_fare"] == 15 * M
-    assert R["jobs"]["roles"]["laundry_attendant"]["pay"] == 720 * M
+    assert R["transit"]["bus_fare"] == 275
+    assert R["jobs"]["roles"]["laundry_attendant"]["pay"] == 1918
+    assert R["jobs"]["minimum_wage"] == 1918
 
 
 def test_taxes_match_the_viewer() -> None:

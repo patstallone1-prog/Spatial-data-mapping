@@ -30,7 +30,7 @@ export const ECONOMY_RULES = {
     same_family: 0.7,
   },
   looking: { basis: "BLS CPS 2024: median spell of unemployment about 9 weeks; most find work inside ten", days: [7, 70] },
-  retirement: { basis: "Social Security full retirement age is 66-67; children under 5 are not at school", age: 66, adult_age: 18, school_age: 5 },
+  retirement: { basis: "Social Security full retirement age is 66-67; children under 5 are not at school. A retired worker's benefit averages 1,976 a month (SSA, January 2025), paid with the month's rent: on real wages and real rents a retiree with savings alone was penniless in a season", age: 66, adult_age: 18, school_age: 5, benefit_per_30d: 1976 },
   tax: { basis: "federal, state and payroll withholding on a median wage in California, about 22%", withholding: 0.22 },
   payday: { basis: "biweekly is the commonest US pay period (BLS 2023, about 43% of workers); paid on Fridays from 2023-01-06", every: 14, first: 19363 },
   spending: {
@@ -295,6 +295,12 @@ function stepDay(x, d, bal, note = null) {
     if (net > 0) { bal += net; if (note) note("pay", net, `Pay, ${x.R.jobs.roles[spellOn(x, d - 1).role]?.title || "work"}`); }
   }
   if (x.child) return bal;
+  // (A retiree's benefit: not pay for work, so it is no part of the income a job brings.)
+  if (isRentDay(E, d) && E.retirement.benefit_per_30d && spellOn(x, d).status === "retired") {
+    const benefit = x.R.money(E.retirement.benefit_per_30d);
+    bal += benefit;
+    if (note) note("benefit", benefit, "Retirement benefit");
+  }
   if (x.share > 0 && isRentDay(E, d)) {
     const amt = Math.max(0, Math.min(x.share, bal - x.floor));
     bal -= amt;
