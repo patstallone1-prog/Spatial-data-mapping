@@ -6958,7 +6958,9 @@ diffuseColor.rgb *= kbCloth;`);
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
     }
-    if (shop.place && !ctx.isFirstPerson?.()) ctx.firstPerson?.(true);
+    // A shop's room is seen from your eyes (an orbit camera has no room in it), except sat down at a
+    // table: there you may look at yourself eating (the view key), and it is your eyes again once up.
+    if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true);
     return Boolean(visible.people.length || visible.vehicles.length || car.active || transit.ride || routeBuses.length || taxi.at || shop.place || working || pose.kind || air.up || air.crouch || air.land || flying.length);
   }
   // ---- the city in motion: each frame ------------------------------------------------------------
