@@ -387,6 +387,8 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
       for (const k of colliders) if (k.c.solid && k.c.o !== skip && circleTouches(k.pts, x, z, r)) return k;
       return null;
     },
+    //: The fixtures and furniture (holders) within the radius, nearest first: { surface, x, z, d, object }.
+    holdersNear() { return described.filter((e) => e.c.holder).sort((p, q) => p.d - q.d).map((e) => ({ surface: e.c.surface, x: e.ax, z: e.az, d: e.d, object: e.c.o })); },
     //: The colliders gathered again where the walker stands (a thing was pushed or knocked over).
     refresh() { if (at) update(at.x, at.feet, at.z, true); },
     //: The walking speed's fraction at (x, z): 1 in the open, less in a shrub or long grass.
