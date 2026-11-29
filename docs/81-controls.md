@@ -257,5 +257,33 @@ Party 3 owns the click and the bend-down; party 2 owns the catalogue.
 
 ## 9. Verification
 
-The scripted page runs are in `build/checks/` (see the work record on the overhaul board for the
-pictures and numbers).
+Each check was a scripted run in the real page (`tools/dev/kb_page.mjs --mode city`, the Marina).
+The scripts and pictures are in `build/checks/run3` to `run8` (not committed).
+
+| Check | Run | Result |
+| --- | --- | --- |
+| First person after a tap of Down, then of Right | 6 | view 0 rad off the body both times (was 2.86 and 2.49) |
+| A product taken by a click 20 px off it | 3, 6 | the hint strip named it first ("Take the mixed nuts"); taken |
+| Full models up close | 3, 4, 6 | 41 to 48 products in full within 2.6 m |
+| Put back by a click 6 px off its empty place | 6 | aim "Put the mixed nuts back here"; back on the shelf |
+| A packaged snack bought (no `serve`) | 4, 6 | cookies: "in your bag (I)", none served |
+| A thing on the pavement picked up by a click 24 px beside it, set down by a click on the ground | 4 | picked up, set down 1.5 m away |
+| A click on open ground with empty hands | 4, 6 | aim "Pull a few blades of grass"; the walk and the gather squat (`groundAt` stubbed: not in this branch) |
+| A meal (`serve: "table"`, set at run time) bought in a cafe | 6, 7 | brought to the nearest table; a click 18 px off the plate sat the walker down to it |
+| The meal eaten, from the eyes and in third person | 8 | see the work record on the board |
+
+Memory, in the brief's form (`--settle 45 --measure --wait 60 --measure`, run 7), against
+`baseline.json` (unmodified main):
+
+| | Baseline, 2nd | This branch, 2nd |
+| --- | --- | --- |
+| heap (MB) | 1670 | 1724 |
+| GPU geometries | 5297 | 5183 |
+| GPU textures | 2329 | 1560 |
+| programs | 670 | 678 |
+| visible triangles | 17.7 M | 17.1 M |
+| people | 51 | 139 |
+
+The baseline's first measure came after about ten minutes of world time; this one came 45 s after
+load, while the city was still filling (its first measure had 0 people and 7 fps). The frame rate
+(30 against 20) is not comparable: other parties were working on the machine during this run.
