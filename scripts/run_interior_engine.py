@@ -63,6 +63,9 @@ STORE_OVERLAY = "interiors/overlay"
 #: Its overlay tiles also list ``retired``: the buildings the rerun tried and did not accept,
 #: which the page then leaves unfurnished instead of falling back to the older layout.
 STORE_PREFIX = "interiors"
+#: --include-garages: each house's garage openings (as the page fits them to their walls) go
+#: into its envelope, so the rooms are laid round the garage the street front shows.
+INCLUDE_GARAGES = False
 
 
 def use_prefix(prefix: str) -> None:
@@ -167,10 +170,54 @@ def run_batch(region: str, index: int, rows: list[dict], out: Path, key: str = "
     with open(folder / "run.log", "w") as log:
         code = subprocess.call(
             [sys.executable, str(ROOT / "scripts/build_inferred_interiors.py"),
-             "--input", str(folder / "request.json"), "--out", str(folder)],
+             "--input", str(folder / "request.json"), "--out", str(folder),
+             *(["--include-garages"] if INCLUDE_GARAGES else [])],
             stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "KERBSIDE_REGION": region})
+    if INCLUDE_GARAGES and (folder / "manifest.json").exists():
+        retry_without_garages(folder, rows, region)
     passed = sum(line.startswith("PASS") for line in (folder / "run.log").read_text().splitlines())
     return f"{region} {index}: {passed}/{len(rows)} passed in {time.time() - started:.0f} s (exit {code})"
+
+
+def retry_without_garages(folder: Path, rows: list[dict], region: str) -> int:
+    """The houses a batch could not lay round their garage openings are laid again without them
+    (as the first run laid every house), in ``<folder>/plain``, and merged into the batch's
+    manifest and overlay: a house keeps rooms rather than being retired for its garage."""
+    manifest = json.loads((folder / "manifest.json").read_text())
+    failed = {r["id"] for r in manifest["houses"] if not r.get("passed")}
+    again = [row for row in rows if row["id"] in failed]
+    if not again:
+        return 0
+    plain = folder / "plain"
+    plain.mkdir(exist_ok=True)
+    (plain / "request.json").write_text(json.dumps(again))
+    with open(plain / "run.log", "w") as log:
+        subprocess.call([sys.executable, str(ROOT / "scripts/build_inferred_interiors.py"),
+                         "--input", str(plain / "request.json"), "--out", str(plain)],
+                        stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "KERBSIDE_REGION": region})
+    if not (plain / "manifest.json").exists():
+        return 0
+    second = {r["id"]: r for r in json.loads((plain / "manifest.json").read_text())["houses"]}
+    refs = json.loads((plain / "map-overlay.json").read_text())["buildings"]
+    overlay = json.loads((folder / "map-overlay.json").read_text())
+    won = 0
+    for i, record in enumerate(manifest["houses"]):
+        redo = second.get(record["id"])
+        if record.get("passed") or not redo or not redo.get("passed"):
+            continue
+        manifest["houses"][i] = {**redo, "file": f"plain/{redo.get('file', '')}", "garages": "not laid round (failed with them)"}
+        osm_id = record["id"].removeprefix("osm-")
+        if osm_id in refs:
+            overlay["buildings"][osm_id] = {**refs[osm_id], "file": f"plain/{refs[osm_id]['file']}"}
+        won += 1
+    manifest["passed"] = sum(bool(r.get("passed")) for r in manifest["houses"])
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    (folder / "map-overlay.json").write_text(json.dumps(overlay, indent=1) + "\n")
+    with open(folder / "run.log", "a") as log:
+        for line in (plain / "run.log").read_text().splitlines():
+            if line.startswith("PASS"):
+                log.write(line + " (without garages)\n")
+    return won
 
 
 def merge(out: Path) -> None:
@@ -288,6 +335,8 @@ def publish_to_store(folder: Path, store, out: Path | None = None) -> int:
     for path in folder.iterdir():
         if path.is_file() and path.name not in {"manifest.json", "map-overlay.json", "run.log", "store.json"}:
             path.unlink()
+        elif path.is_dir() and path.name == "plain":
+            shutil.rmtree(path)
     return len(put)
 
 
@@ -363,8 +412,11 @@ def main() -> None:
                         "only newer page code reads (never over the live interiors/houses|overlay)")
     parser.add_argument("--ids-file", type=Path, help="with --homes: rerun exactly these homes (a JSON list "
                         "of osm ids), furnished on the site or not")
+    parser.add_argument("--include-garages", action="store_true", help="lay each house round its garage openings")
     args = parser.parse_args()
     use_prefix(args.prefix)
+    global INCLUDE_GARAGES
+    INCLUDE_GARAGES = args.include_garages
     args.out.mkdir(parents=True, exist_ok=True)
     if args.counts:
         print(json.dumps(batch_counts(args.regions)))
