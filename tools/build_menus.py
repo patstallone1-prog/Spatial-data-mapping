@@ -32,10 +32,10 @@ from pathlib import Path
 RULES = Path(__file__).resolve().parents[1] / "docs" / "city" / "rules.json"
 
 MENUS = {
-    "cafe": ["coffee", "cappuccino", "latte", "tea", "juice", "smoothie", "pastry", "bagel", "avocado_toast", "sandwich", "water"],
+    "cafe": ["coffee", "cappuccino", "latte", "tea", "juice", "smoothie", "pastry", "bagel", "sandwich", "water"],
     "bakery": ["bread", "pastry", "donut", "bagel", "cake", "coffee", "cappuccino", "sandwich"],
-    "restaurant": ["grilled_salmon", "roast_chicken", "steak_frites", "burger_fries", "pasta_dish", "meal", "salad", "soup", "dessert", "glass_of_wine", "beer", "soda", "water"],
-    "american": ["burger_fries", "wings", "fries", "roast_chicken", "steak_frites", "cobb_salad", "milkshake", "soda", "beer"],
+    "restaurant": ["grilled_salmon", "avocado_toast", "roast_chicken", "steak_frites", "burger_fries", "pasta_dish", "meal", "salad", "soup", "dessert", "glass_of_wine", "beer", "soda", "water"],
+    "american": ["burger_fries", "wings", "fries", "roast_chicken", "steak_frites", "cobb_salad", "salad", "milkshake", "soda", "beer"],
     "diner": ["breakfast_plate", "pancakes", "omelette", "burger_fries", "sandwich", "soup", "coffee", "milkshake", "juice"],
     "mexican": ["burrito", "tacos", "quesadilla", "pozole", "soda", "beer", "water"],
     "japanese": ["ramen", "sushi_set", "teriyaki", "miso_soup", "tea", "beer"],
@@ -96,12 +96,12 @@ SERVED = {
     # meals at a table, on a plate
     **{k: (T, "plate") for k in ["burger_fries", "roast_chicken", "steak_frites", "pasta_dish", "meal", "breakfast_plate", "pancakes", "omelette", "sandwich", "turkey_club",
                                  "avocado_toast", "grilled_salmon", "tacos", "quesadilla", "teriyaki", "fried_rice", "chow_mein", "kung_pao", "pad_thai", "korean_bbq",
-                                 "kebab_plate", "caprese", "oysters", "crab", "bar_snacks"]},
+                                 "kebab_plate", "oysters", "crab"]},
     # soups, salads, curries and rice bowls: in the bowl
-    **{k: (T, "bowl") for k in ["salad", "soup", "cobb_salad", "greek_salad", "chicken_salad_vn", "pozole", "miso_soup", "hot_sour_soup", "tom_yum", "kimchi_stew",
+    **{k: (T, "bowl") for k in ["salad", "caprese", "soup", "cobb_salad", "greek_salad", "chicken_salad_vn", "pozole", "miso_soup", "hot_sour_soup", "tom_yum", "kimchi_stew",
                                 "minestrone", "cioppino", "clam_chowder", "ramen", "pho", "green_curry", "tikka_masala", "lamb_curry", "bibimbap", "risotto", "dessert"]},
     # at the table in what it comes in: a basket, a board, a steamer
-    **{k: (T, None) for k in ["fries", "wings", "fish_and_chips", "sushi_set", "dumplings", "pizza", "naan"]},
+    **{k: (T, None) for k in ["fries", "bar_snacks", "wings", "fish_and_chips", "sushi_set", "dumplings", "pizza", "naan"]},
 }
 
 

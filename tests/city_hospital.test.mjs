@@ -56,7 +56,7 @@ test("the nearest clinic door in reach is where you are let out", () => {
 });
 
 test("on the page: down, on the scene's list, carried, and in -- then the stay asked for", async () => {
-  const sent = [], notes = [], avatar = { position: { y: 0.9 }, rotation: { x: 0, y: 0, order: "XYZ" } };
+  const sent = [], notes = [], avatar = { position: { y: 0.9 }, rotation: { x: 0, y: 0, order: "XYZ" }, children: [{ userData: { teamRing: true }, visible: true }] };
   let pose = null, has = true, visible = true;
   const listed = [];
   const scenes = { casualty: (q, now) => listed.push([q.id, now]), casualtyPose: () => pose, has: () => has, report: () => [{ ambulance: "coming" }] };
@@ -69,6 +69,7 @@ test("on the page: down, on the scene's list, carried, and in -- then the stay a
   hurt.step(100);
   assert.deepEqual(listed[0], [YOU, 100]);
   assert.ok(hurt.pose() && avatar.rotation.x === -Math.PI / 2 && avatar.rotation.order === "YXZ", "on its back");
+  assert.equal(avatar.children[0].visible, false, "the ring round your feet hidden while you lie");
   pose = { x: 3, z: 4, lift: 0.9, yaw: 1 };
   hurt.step(200);
   assert.deepEqual(avatar.at, [3, 4]);
@@ -81,6 +82,7 @@ test("on the page: down, on the scene's list, carried, and in -- then the stay a
   assert.equal(hurt.locked, false);
   assert.equal(visible, true);
   assert.equal(avatar.rotation.x, 0);
+  assert.equal(avatar.children[0].visible, true, "and back when you are up");
   assert.deepEqual(avatar.at, [9, 9]);
   assert.ok(notes.at(-1).includes("2 days in hospital") && notes.at(-1).includes("driver's insurer"));
   assert.equal(sent[1][0], "acknowledge_hospital");

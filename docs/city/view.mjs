@@ -954,6 +954,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.down || p.fall || p.ride) return null;   // (a crash's fall is the jointed figure's: crash.mjs)
     const g = p.gesture?.kind;
     if (g && CROWD_GESTURE_MOVES[g] && !p.moving) return { name: CROWD_GESTURE_MOVES[g], key: g };
+    // (A move named by whoever placed them: the ambulance crew knelt to a casualty, crash-scene.mjs.)
+    if (p.move && !p.moving) return { name: p.move, key: p.moveKey || p.move };
     if (!p.moving) { const c = clip ?? clipFor(p, hash32(p.id)); if (CROWD_CLIP_MOVES[c]) return { name: CROWD_CLIP_MOVES[c], key: c }; }
     return null;
   }
@@ -7458,6 +7460,7 @@ diffuseColor.rgb *= kbCloth;`);
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
     incident: (kind, x, z) => noteIncident(kind, x, z, false),
     wallNear: (x, z, r) => ctx.wallNear?.(x, z, r) || null,
+    kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,
     groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     homeAt: () => {
       const p = self(), owned = Boolean(p?.home && (p.home.building || Number.isFinite(p.home.x)));

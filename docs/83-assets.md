@@ -64,6 +64,28 @@ On the page (`docs/city/player-casualty.mjs`):
 If no ambulance can come (no way in), you are taken after 75 s. `kerbsideCity().hurtDrill(speed)`
 plays it. `tests/city_hospital.test.mjs` covers both sides.
 
+### Watched in the Marina
+
+Run2 (`build/checks/run_b.sh`): you hit at the spawn point and a stranger hurt beside you, one
+frame every 2.8 s with the scene's state (`build/checks/run2/ambulance`):
+
+- The call is made (5 s), and the ambulance comes about 1.2 km by road (about 50 s). It pulls up
+  12 m from you, in the street.
+- The two crew walk out, kneel to you for 8 s, walk back, and come with the stretcher. You are
+  carried in, then the stranger. The doors are shut, one walks round to the cab, and it leaves.
+- You come round at the door of the nearest clinic, told "2 days in hospital (broken leg)" with
+  the story, the bill (the driver's insurer) and the mending to go.
+
+Two faults were found and fixed:
+
+1. The crew stood over you when they should have knelt. The crowd never read a person's `move`;
+   `crowdMoveFor` now plays it.
+2. The walker's ring (a child of the avatar) stood on end when you were laid down. It is now
+   hidden while you lie.
+
+Both fixes are covered by tests (`city_ambulance_crew`, `city_hospital`), not yet by a second
+look in the Marina.
+
 ## Plate and bowl
 
 Two imported models, sized to a 27 cm dinner plate and a 16 cm bowl, in three tiers
@@ -102,6 +124,22 @@ Officers are crowd people dressed by `wardrobe.mjs DUTY.police`:
 
 Pictures: `build/checks/uniforms/front.png` and `back.png` (crowd sheet, `?store=1&roles=police,paramedic`).
 
+## The arrest, watched
+
+The arrest was watched in the Marina (`kerbsideCity().arrestDrill()`, one frame every 0.6 s, with
+the police state beside each: `build/checks/run1/arrest`). The officer's grab, the walk to the
+wall, the hands on it and the cuffs went as written. One fault was found and fixed:
+
+- The car called to an arrest stood 4 m off on a diagonal (yaw 0, wherever that fell). In the
+  Marina it stood on the pavement, its nose in a shop front, and the walk to its back door ran into
+  the wall: the escort stood still for 13 s until its 20 s timeout. `police.mjs carFromKerb` now
+  pulls it up at the kerb nearest you (the page's `kerbAt`, passed as `kerbNear`), its right side
+  to the kerb and its back door level with you (`tests/city_arrest_car.test.mjs`).
+
+The same run showed a fault in the check, not the game: the arrest was still going when the
+ambulance check began, and its end (home, released) moved you 42 m off the scene. The check now
+lets the arrest finish first.
+
 ## Street trees
 
 Three Poly Haven models (CC0), drawn in place of the code-built street, broad and columnar kinds.
@@ -129,3 +167,53 @@ tree's model, in this order:
 3. Otherwise, the tree gets the model nearest its height.
 
 Module 17 loads the models. Module 18 sorts the trees with `kindFor`.
+
+| id | file | near triangles (bark + cards) | far triangles | bark textures |
+|---|---|---|---|---|
+| round | 175 KB | 3,824 (2,657 + 1,167) | 841 | 256 px colour + 256 px normal, WebP |
+| gnarled | 111 KB | 1,428 (1,028 + 400) | 361 | 256 + 256 |
+| slender | 123 KB | 1,407 (899 + 508) | 523 | 256 + 256 |
+
+The leaves use the city's own 1024 px leaf card (no new leaf texture).
+
+The first build (512 px bark, 3,315 and 2,710 near triangles for gnarled and slender) raised the
+trees' memory in the Marina by about 7.8 MB over the code-built kinds (run1). Most of that was
+the bark textures (3 x 512x256 colour + normal, 4.2 MB) and a clone of the near tier per near
+tree. The rebuild quarters the bark and halves gnarled and slender. A collapse that stalls on
+loose twigs is now pruned and collapsed again (`decimated`, within `--slack` of the target). The
+jacaranda keeps its one-pass collapse (`--slack 1.6`): a second pass thinned its stems to slivers.
+
+### Their memory in the Marina
+
+Measured by surface (`build/checks/trees/treemem.js`) in the same Marina run as the brief's
+measurements:
+
+| run | tree geometry | tree textures | of which near-tier copies (46) |
+|---|---|---|---|
+| run1, first build | 7.77 MB | 19.35 MB | 7.26 MB |
+| run2, lighter build | 5.25 MB | 16.21 MB | 4.76 MB |
+| run3, + compact copies | 3.72 MB | 16.21 MB | 3.25 MB |
+
+The textures include the city's 1024 px leaf card and the palm and conifer bark, which were there
+before. The models add 2.1 MB of bark (three 256 px colour + normal).
+
+The code-built kinds they replace would cost, by the same measure:
+
+- about 0.22 MB of instanced geometry (the models: 0.11 MB);
+- about 1.8 MB of near copies (46 trees at about 39 KB each; the models: 3.25 MB);
+- no textures of their own.
+
+So the trees still cost about 3.4 MB more than the code-built kinds (down from about 11 MB in the
+first build). The brief's "must not rise" is not met yet. Dropping the bark normal maps (1 MB) or
+halving the round tree's near tier would be the next steps.
+
+### Pavement widths
+
+At the 639 surveyed trees within 400 m of the spawn point, from the kerb (`kerbAt`) to the
+building line (`wallSegmentsNear`), in 0.5 m bins: most are 2.5 to 5.5 m; 47 are under 2 m
+(thin: the slender tree); 98 have no wall within reach and 4 no kerb.
+
+How they were made: gnarled and slender `--near 900 --far 300 --cells 9 --bake 256`; round
+`--near 1800 --far 300 --prune 0.09 --slack 1.6 --bake 256`; then
+`build_city_trees.mjs --bark 256 --normal 256`. Pictures:
+`build/checks/trees/after-all.png` (tree sheet: near tier in front, far behind).

@@ -4,6 +4,7 @@
 // the cab, and it goes -- in that order.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import { crashScenes } from "../docs/city/crash-scene.mjs";
 import { AMBULANCE_LAYOUT, VEHICLE_DIMS } from "../docs/city/vehicles.mjs";
@@ -64,4 +65,10 @@ test("an ambulance call plays in order: lamps, pull up, crew out, treated, loade
   assert.ok(sawCarry, "the crew carry the stretcher");
   assert.ok(sawDoor, "one of them shuts the back doors");
   assert.deepEqual(cleared.find((c) => c.people).people, ["npc:hurt"]);
+});
+
+test("the crowd plays a move named on a person (the crew's Crouch), as run2's frames had them standing", () => {
+  const src = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("function crowdMoveFor("), src.indexOf("const figureFits"));
+  assert.match(body, /if \(p\.move && !p\.moving\) return \{ name: p\.move, key: p\.moveKey \|\| p\.move \}/);
 });

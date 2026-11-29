@@ -125,7 +125,7 @@ export const WORK_DRESS = {
 //: trousers, black boots, a navy cap, the duty belt, the badge and "POLICE" on the back (the belt,
 //: badge and lettering are duty-gear.mjs, drawn by npc-figures.mjs on anyone dressed ``duty``).
 //: A paramedic's: a dark blue shirt and trousers, black boots, no cap (crash-scene.mjs crew).
-export const DUTY = { police: { top: "#1b2435", legs: "#18202f", shoes: "#141414", cap: "#121826", trim: "#141b29" },
+export const DUTY = { police: { top: "#1b2631", legs: "#18202f", shoes: "#141414", cap: "#121826", trim: "#141b29" },
   paramedic: { top: "#243556", legs: "#1d2433", shoes: "#141414", cap: null, trim: "#c9ccd2" } };
 //: Work done at a desk: what is worn to it, by how formal the work is.
 const DESK = {
@@ -236,7 +236,7 @@ export function dressFor(person, body, temperament, shares = { skirt_female: 0.3
     shoes: pick(r, C.shoes[shoeKind]),
     hair: body?.bald ? "none" : hairDraw < long ? "long" : hairDraw < long + shares.collar_hair ? "collar" : "short",
     // On duty in a uniform of its own (DUTY): its colours over the role's, long sleeves, boots.
-    ...(DUTY[role] ? { topColour: DUTY[role].top, bottoms: DUTY[role].legs, legTrim: DUTY[role].legs, trim: DUTY[role].trim, shoes: DUTY[role].shoes, sleeves: "long", tie: null, duty: role } : {}),
+    ...(DUTY[role] ? { topColour: person.uniform || DUTY[role].top, bottoms: DUTY[role].legs, legTrim: DUTY[role].legs, trim: DUTY[role].trim, shoes: DUTY[role].shoes, sleeves: "long", tie: null, duty: role } : {}),
   };
 }
 //: ``hex`` darker (k < 1) or lighter (k > 1), as sRGB.

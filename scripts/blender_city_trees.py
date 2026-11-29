@@ -45,6 +45,7 @@ def parse():
     p.add_argument("--bake", type=int, default=512)
     p.add_argument("--cells", type=int, default=13)
     p.add_argument("--far-cards", type=float, default=0.6)
+    p.add_argument("--slack", type=float, default=1.25, help="the near tier collapsed again (harder prune) while over this many times --near: a second collapse can thin thick stems to slivers (the jacaranda's), so such a tree is given more")
     p.add_argument("--prune", type=float, default=0.04, help="twigs under this share of the height go from the near tier (three times it from the far)")
     return p.parse_args(argv)
 
@@ -60,12 +61,16 @@ def select_only(*obs, active=None):
     bpy.context.view_layer.objects.active = active or obs[0]
 
 
-def prune_twigs(ob, least):
+def prune_twigs(ob, least, keep_ground=False):
     """The loose pieces of ``ob`` smaller than ``least`` (m, their bounds' diagonal) taken off:
     twigs a collapse cannot take below a few faces each, hidden in the crown anyway."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.verts.ensure_lookup_table()
+    # (In the harder prunes, a piece that starts at the ground is a trunk or a stem, whatever its
+    # size: kept. The jacaranda's three stems are loose pieces, and a harder prune took them all.)
+    zs = [v.co.z for v in bm.verts]
+    floor = min(zs) + 0.12 * (max(zs) - min(zs)) if zs and keep_ground else -1e9
     seen, drop = set(), []
     for v in bm.verts:
         if v.index in seen:
@@ -81,7 +86,7 @@ def prune_twigs(ob, least):
                     seen.add(o.index)
                     stack.append(o)
         co = np.array([w.co[:] for w in part])
-        if np.linalg.norm(co.max(axis=0) - co.min(axis=0)) < least:
+        if co[:, 2].min() > floor and np.linalg.norm(co.max(axis=0) - co.min(axis=0)) < least:
             drop.extend(part)
     bmesh.ops.delete(bm, geom=drop, context="VERTS")
     bm.to_mesh(ob.data)
@@ -89,7 +94,7 @@ def prune_twigs(ob, least):
     ob.data.update()
 
 
-def decimated(src, name, target, least=0.0):
+def decimated(src, name, target, least=0.0, slack=1.25):
     """A copy of ``src`` with its pieces under ``least`` m taken off, collapsed to about
     ``target`` faces."""
     ob = src.copy()
@@ -98,6 +103,30 @@ def decimated(src, name, target, least=0.0):
     bpy.context.collection.objects.link(ob)
     if least > 0:
         prune_twigs(ob, least)
+    collapse(ob, target)
+    # A collapse stops short where the crown is many loose twigs (each keeps a few faces): left
+    # over ``slack`` x the target, the twigs a little bigger are taken off too and it is collapsed
+    # again -- on a copy, kept only while it still has half the target (island_tree_01 at a 900
+    # target stayed at 2,331 faces after one pass, and one prune 1.6x up left the bare trunk).
+    for _ in range(6):
+        if faces(ob) <= target * slack or least <= 0:
+            break
+        least *= 1.2
+        trial = ob.copy()
+        trial.data = ob.data.copy()
+        bpy.context.collection.objects.link(trial)
+        prune_twigs(trial, least, keep_ground=True)
+        collapse(trial, target)
+        if faces(trial) < target * 0.5:
+            bpy.data.objects.remove(trial, do_unlink=True)
+            break
+        bpy.data.objects.remove(ob, do_unlink=True)
+        trial.name = name
+        ob = trial
+    return ob
+
+
+def collapse(ob, target):
     n = faces(ob)
     if n > target:
         mod = ob.modifiers.new("decimate", "DECIMATE")
@@ -105,7 +134,6 @@ def decimated(src, name, target, least=0.0):
         mod.ratio = max(1e-4, target / n)
         select_only(ob)
         bpy.ops.object.modifier_apply(modifier=mod.name)
-    return ob
 
 
 def leaf_colour(mat):
@@ -162,7 +190,7 @@ def main():
     high.name = "bark-high"
     high_faces = faces(high)
     tall = max(high.dimensions)
-    near = decimated(high, "bark", a.near, least=tall * a.prune)
+    near = decimated(high, "bark", a.near, least=tall * a.prune, slack=a.slack)
     select_only(near)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")

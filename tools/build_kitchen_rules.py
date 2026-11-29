@@ -412,14 +412,15 @@ RECIPES = {
     "lassi": (False, "cup", [c("yogurt", 2, "blend"), c("sugar", 1, "blend"), c("ice", 1, "blend")]),
     "kimchi_stew": (False, "bowl", [c("broth", 2, "boil"), c("pork", 1, "chop>boil"), c("tofu", 1, "chop>boil"), c("cabbage", 1, "chop>boil"), c("gochujang", 1, "boil"), c("rice", 1, "steam", True)]),
     "minestrone": (False, "bowl", [c("broth", 2, "boil"), c("pasta", 1, "boil"), c("tomato", 1, "chop>boil"), c("beans", 1, "boil"), c("carrot", 1, "chop>boil"), c("parmesan")]),
-    "caprese": (False, "plate", [c("tomato", 2, "chop"), c("mozzarella", 2, "chop"), c("basil"), c("olive_oil")]),
+    "caprese": (False, "bowl", [c("lettuce", 2), c("tomato", 2, "chop"), c("mozzarella", 2, "chop"), c("basil"), c("olive_oil")]),
     "gyro": (True, "wrap", [c("pita", 1, "grill"), c("lamb", 1, "chop>grill"), c("tomato", 1, "chop"), c("onion", 1, "chop"), c("cucumber", 1, "chop"), c("yogurt")]),
     "kebab_plate": (True, "plate", [c("lamb", 1, "grill"), c("rice", 1, "boil"), c("tomato", 1, "chop"), c("onion", 1, "chop"), c("yogurt", 1, "-", True)]),
     "greek_salad": (False, "bowl", [c("lettuce", 2, "chop"), c("tomato", 1, "chop"), c("cucumber", 1, "chop"), c("onion", 1, "chop"), c("cheese"), c("olive_oil"), c("oregano", 2)]),
     "cioppino": (True, "bowl", [c("broth", 2, "boil"), c("tomato_sauce", 1, "boil"), c("clams", 1, "boil"), c("shrimp", 1, "boil"), c("fish_fillet", 1, "boil"), c("bread", 1, "toast", True)]),
     "turkey_club": (True, "plate", [c("bread", 1, "toast"), c("turkey"), c("bacon", 1, "grill"), c("lettuce", 1, "chop"), c("tomato", 1, "chop"), c("mayo"), c("bread", 1, "toast")]),
     "cocktail": (False, "glass", [c("spirits", 2, "pour"), c("lime", 1, "chop"), c("sugar"), c("ice")]),
-    "bar_snacks": (False, "plate", [c("peanuts", 3), c("salt", 2)]),
+    # (A basket of fried potato wedges and salted peanuts: what the bar's kitchen fries.)
+    "bar_snacks": (False, "basket", [c("potato", 1, "chop>fry"), c("peanuts", 2), c("salt", 2)]),
 }
 
 # The costs above are what a unit sells for wholesale; a kitchen pays about twice that once
