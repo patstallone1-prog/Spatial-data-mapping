@@ -54,3 +54,19 @@ test("the static server serves the folder and nothing outside it", async () => {
     assert.notEqual((await fetch(`http://127.0.0.1:${port}/%2e%2e/%2e%2e/etc/hosts`)).status, 200);
   } finally { server.close(); }
 });
+
+test("the heavy lock goes to whoever has waited longest", async () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "kb-lock-")), "lock");
+  const release = await acquireHeavyLock({ what: "holder", dir });
+  const order = [];
+  // Two waiters, the second arriving later but polling far more often: the first still goes first.
+  const first = acquireHeavyLock({ what: "first", dir, waitS: 20, pollMs: 300, log: () => {} }).then((free) => { order.push("first"); return free; });
+  await new Promise((done) => setTimeout(done, 30));
+  const second = acquireHeavyLock({ what: "second", dir, waitS: 20, pollMs: 5, log: () => {} }).then((free) => { order.push("second"); return free; });
+  await new Promise((done) => setTimeout(done, 60));
+  release();
+  (await first)();
+  (await second)();
+  assert.deepEqual(order, ["first", "second"]);
+  assert.deepEqual(fs.readdirSync(`${dir}.queue`), []);
+});
