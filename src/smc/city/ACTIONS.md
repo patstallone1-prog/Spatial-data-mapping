@@ -272,7 +272,7 @@ night, up to 14 days.
 |---|---|---|---|
 | Start with ₡2,000 and a room free for a week, then ₡120 a day | City › Join | `join` | Live |
 | Money the backend grants your device's account (`supabase/kerbside_city_grants.sql`): into your wallet once, when you are in the city and hold the books (alone or as the party's host); never asked of a host by a guest | (automatic, on load) | `account_grant` | Live |
-| Earn at a basic job: ₡120 every 10 minutes (₡720/h); other roles by their wage ratio | Yes / No at the workplace (clock in / out), City › You | `take_job`, `clock_in`, `clock_out` | Live |
+| Earn at a basic job: the real minimum wage for an hour of the game's clock (₡19.18/h), paid every 10 minutes; other roles at their real wage | Yes / No at the workplace (clock in / out), City › You | `take_job`, `clock_in`, `clock_out` | Live |
 | Work the shift: a task every 35–80 s (serve at the counter, restock from the back, sweep the kerb…), done at its spot by staying there till the bar fills; tips on top; 10 minutes with nothing done is unpaid, 30 and you are sent home | V | `task` | Live |
 | Errands for neighbours: buy what they ask and bring it to their door; paid back what it cost and ₡25 + ₡30/km | J (task board); hand-over is a Yes / No at the door | `take_errand`, `deliver_errand`, `cancel_errand` | Live |
 | Delivery gigs: ₡40 + ₡45/km, half pay if late | Shop window, J; G picks up; hand-over is a Yes / No | `take_delivery`, `deliver`, `cancel_delivery` | Live |

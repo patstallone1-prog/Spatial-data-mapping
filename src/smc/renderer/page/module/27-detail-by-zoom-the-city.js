@@ -366,6 +366,8 @@ function animate(now) {
     if (!xrFrame) runCompileGate();
     // The near photographs out to all the ground in view but what is seen at a grazing angle.
     NEAR_SURFACE.follow(camera, (state.firstPerson ? avatar.position : state.target).y);
+    // The picture of the drawn ground round the walker, for feet to stand on (docs/ground-snap.mjs).
+    if (kbGroundSnap && !xrFrame && !state.explore) kbGroundSnap.update(avatar.position.x, avatar.position.z, walkerGroundAt(avatar.position.x, avatar.position.z), performance.now());
     renderer.render(scene, camera);
     if (!ATTACH) markBootRendered();
   }
@@ -455,6 +457,20 @@ function runPreupload() {
 //: scene's own lights -- what makes them ready for the card -- and put back where it was. A few
 //: frames late; never a frozen one. (var: the first adds can come before this part has run.)
 var COMPILE_GATE_LAYER = 29, COMPILE_GATE_MAX_MS = 4000;
+//: Feet on what is drawn (docs/ground-snap.mjs): the walker's height and the city's people's taken
+//: from a picture of the drawn ground where it is within a hand of the ground rule's. One for the
+//: page; an attached region's ground is in this page's scene and so in its picture.
+var kbGroundSnap = null, kbSnapKinds = null;
+if (!ATTACH && !META) import(sharedAsset("ground-snap.mjs")).then((lib) => {
+  kbSnapKinds = lib.SNAP_KINDS;
+  kbGroundSnap = lib.createGroundSnap({ THREE, renderer, scene });
+  window.kerbsideGroundSnap = (x, z) => (x === undefined ? kbGroundSnap.report() : kbGroundSnap.heightAt(x, z));
+}).catch((error) => console.warn("kerbside: no ground snap", error));
+//: The ground rule's height at (x, z), perfected from the picture where it is street ground.
+function kbSnappedGroundAt(x, z) {
+  const info = walkerGroundInfo(x, z);
+  return kbGroundSnap && kbSnapKinds.has(info.kind) ? kbGroundSnap.snap(x, z, info.y) : info.y;
+}
 var compileGateJobs = [], compileGateStats = { gated: 0, compiled: 0, late: 0, warmMs: 0 };
 //: What a job already holds (something gated, then moved under something else gated before it was
 //: ready: the later job must not save the gate's layer as its own and put it back).

@@ -334,7 +334,8 @@ function setAppMode(mode) {
       joinCityRoom: (name) => { if (appMode === "city" && !multiplayer.session && typeof multiplayer.join === "function") multiplayer.join(CITY_ROOM, name).catch((error) => console.warn("kerbside: the city's room could not be joined", error)); },
       toLonLat: (x, z) => [x / metersPerLon + midLon, -z / metersPerLat + midLat],
       fromLonLat: (lon, lat) => { const [x, y] = xy(lon, lat); return [x, -y]; },
-      groundAt: (x, z) => walkerGroundAt(x, z),
+      // (Perfected from the picture of the drawn ground where it is street ground: module 27.)
+      groundAt: (x, z) => (typeof kbSnappedGroundAt === "function" ? kbSnappedGroundAt(x, z) : walkerGroundAt(x, z)),
       //: What the ground at (x, z) is made of, for a spade (docs/city/view.mjs underfoot): the
       //: landscape's soil out past the regions, the carriageway's asphalt, the laid pavement's
       //: concrete; null for open ground in the city (a lawn, a bed, a verge).
