@@ -2410,7 +2410,9 @@ function fitViewToAltitude() {
   const city = typeof cityLock !== "undefined" && cityLock ? CITY_AREA : null;
   const far = city ? city.farM : Math.max(FAR_M, Math.sqrt(2 * EARTH_RADIUS_M * h + h * h) * 1.15 + h);
   // Pulled in against a wall, the near plane comes in with the camera, so it does not cut into it.
-  const near = state.firstPerson || cameraPulledIn ? 0.12 : Math.max(0.5, Math.min(h * 0.002, 4000));
+  // (From the eyes with the body drawn -- your arms as you eat, docs/81 -- the near plane is set
+  // out past the collar: state.eyeNear.)
+  const near = state.firstPerson || cameraPulledIn ? (state.eyeNear || 0.12) : Math.max(0.5, Math.min(h * 0.002, 4000));
   if (Math.abs(far - camera.far) > far * 0.02 || Math.abs(near - camera.near) > near * 0.05) {
     camera.far = far; camera.near = near; camera.updateProjectionMatrix();
   }
@@ -2522,7 +2524,7 @@ function setFirstPerson(on) {
   const button = document.getElementById("firstperson");
   if (button) button.setAttribute("aria-pressed", on ? "true" : "false");
   // At eye height the kerb is half a metre away; the orbit camera's near plane would cut it.
-  camera.near = on ? 0.12 : 0.5;
+  camera.near = on ? (state.eyeNear || 0.12) : 0.5;
   // Leaving the walker's eyes puts the zoom back; entering starts at 1x.
   state.zoom = 1;
   camera.fov = FIRST_PERSON_FOV;

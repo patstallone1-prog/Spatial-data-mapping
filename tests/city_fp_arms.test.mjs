@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { createFpArms, HEAD_GONE } from "../docs/city/fp-arms.mjs";
+import { createFpArms, EYE_NEAR_M, HEAD_GONE } from "../docs/city/fp-arms.mjs";
 
 function walker() {
   const avatar = new THREE.Group(), body = new THREE.Group(), head = new THREE.Bone();
@@ -15,20 +15,22 @@ function walker() {
 
 test("eating from the eyes: the body drawn, the head gone; after: as it was", () => {
   const { avatar, head } = walker();
-  let fp = true, eating = false;
-  const arms = createFpArms({ avatar, firstPerson: () => fp, wanted: () => eating });
+  let fp = true, eating = false, near = null;
+  const arms = createFpArms({ avatar, firstPerson: () => fp, wanted: () => eating, setNear: (m) => { near = m; } });
   assert.equal(arms.step(), false);
   assert.equal(avatar.visible, false);
   eating = true;
   assert.equal(arms.step(), true);
   assert.equal(avatar.visible, true);
   assert.equal(head.scale.x, HEAD_GONE);
+  assert.equal(near, EYE_NEAR_M, "the near plane out past the collar");
   // Something else hid it for a frame: drawn again while still wanted.
   avatar.visible = false; arms.step(); assert.equal(avatar.visible, true);
   eating = false;
   assert.equal(arms.step(), false);
   assert.equal(avatar.visible, false, "not drawn from the eyes again");
   assert.equal(head.scale.x, 1.02, "the head's own scale back");
+  assert.equal(near, null, "the near plane as usual");
 });
 
 test("the view out of the eyes mid-meal: the walker drawn whole", () => {

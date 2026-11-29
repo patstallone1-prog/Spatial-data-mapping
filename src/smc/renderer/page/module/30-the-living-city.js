@@ -444,6 +444,8 @@ function setAppMode(mode) {
       bodyYaw: () => avatar.rotation.y + Math.PI,
       //: The orbit camera kept within ``m`` of the walker (sat in a room: inside its walls).
       limitCameraDist: (m) => { if (state.dist > m) state.dist = m; },
+      //: The eyes' near plane while the body is drawn from them (null: as usual).
+      setEyeNear: (m) => { state.eyeNear = m || null; if (typeof fitViewToAltitude === "function") fitViewToAltitude(); },
       //: One frame of the arrows' steering (module 26 walkSteer): the body turned as a person
       //: turns, and {way, pace, stepTurn} or null standing -- for walks the city keeps (a shop's floor).
       steer: (dt, speed) => walkSteer(dt, speed),

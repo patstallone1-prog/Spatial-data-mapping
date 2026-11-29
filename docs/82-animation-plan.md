@@ -117,6 +117,7 @@ Status: **done** (exists and is played), **posed** (exists as a posed or thing-d
 | Fork or chopsticks, a forkful | posed | `eat-play.mjs` "scoop" |
 | Pick fries with the fingers | posed | `eat-play.mjs` "pick" |
 | Chew, swallow (jaw, throat) | posed | Jaw bone turns, a nod on the swallow |
+| Your own arms eating, seen from your eyes | **built** | `fp-arms.mjs`: in first person the walker is drawn with its head bone scaled away and the eyes' near plane at 0.24 m, so the arms eat-play reaches to the food are in view; the food comes up 0.3 m before the eyes |
 | Sit down to a served meal at its table | **built** | A click on the plate: walked to the seat nearest it, sat facing the table (`sitToMeal`) |
 | Pick up the plate, carry it, put it on another table | missing | The plate is in eat-play's left hand when eaten standing; a "carry" kind for the served plate and a set-down on a table top is the next step with party 2's plate physics |
 | Wipe the mouth with a napkin | missing | Low priority |
@@ -183,3 +184,8 @@ In `docs/city/body-moves.mjs` (tested in `tests/city_body_moves.test.mjs`), play
   drop and the fingers curled by `createLimbIK().grip`.
 
 No new clip files: the sizes of `models/moves/*.glb` are unchanged.
+- `docs/city/fp-arms.mjs` (2026-11-29, tested in `tests/city_fp_arms.test.mjs`): your arms from
+  your eyes while eating. No clip: one bone's scale, the walker's visibility and the near plane,
+  each put back when the eating ends.
+- A product in your hands in first person is held in view (0.55 m ahead, 0.2 m right, 0.24 m
+  down, `view.mjs placeHandProduct`); in third person it is in the right hand.

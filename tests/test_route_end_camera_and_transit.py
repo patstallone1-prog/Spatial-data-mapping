@@ -91,7 +91,8 @@ console.log(JSON.stringify({
     # (The cameraman may look a little off you -- over a shoulder, at who you talk to -- so the
     # test runs from the point looked at, which is the aim when it is off.)
     assert "orbitBlockedAt(look, camera.position)" in place and "magicShotLook(aim, yawV) : aim" in place and "magic ? magicAim(state.target) : state.target" in place and "state.dist <= ORBIT_BLOCK_REACH_M" in place
-    assert "state.firstPerson || cameraPulledIn ? 0.12" in _extract("fitViewToAltitude", js)
+    # (0.12 unless the body is drawn from the eyes: state.eyeNear, docs/81.)
+    assert "state.firstPerson || cameraPulledIn ? (state.eyeNear || 0.12)" in _extract("fitViewToAltitude", js)
     # A region drawn over the page answers for its own buildings.
     assert "buildingTopAt,\n  eligibleLanding," in js
 

@@ -258,7 +258,7 @@ Party 3 owns the click and the bend-down; party 2 owns the catalogue.
 ## 9. Verification
 
 Each check was a scripted run in the real page (`tools/dev/kb_page.mjs --mode city`, the Marina).
-The scripts and pictures are in `build/checks/run3` to `run8` (not committed).
+The scripts and pictures are in `build/checks/audit` and `run3` to `run10` (not committed).
 
 | Check | Run | Result |
 | --- | --- | --- |
@@ -270,7 +270,10 @@ The scripts and pictures are in `build/checks/run3` to `run8` (not committed).
 | A thing on the pavement picked up by a click 24 px beside it, set down by a click on the ground | 4 | picked up, set down 1.5 m away |
 | A click on open ground with empty hands | 4, 6 | aim "Pull a few blades of grass"; the walk and the gather squat (`groundAt` stubbed: not in this branch) |
 | A meal (`serve: "table"`, set at run time) bought in a cafe | 6, 7 | brought to the nearest table; a click 18 px off the plate sat the walker down to it |
-| The meal eaten, from the eyes and in third person | 8 | see the work record on the board |
+| The meal taken up on sitting down, eaten a forkful at a time | 8, 9 | eat-play active, "scoop" phases run, the salad goes down (1, 0.93, 0.86, 0.79) |
+| Eaten in third person | 9 | picture 84: seated walker, the bowl held up in the hand, the arm visible |
+| Eaten from the eyes | 10 | picture 90: the bowl below the view and a sleeve coming up; head scaled 0.001, near plane 0.24 m. Rough: the forearm reads as a dark shape at the top of the view |
+| The scripted controls pass (arrows, Shift, Space, I, /, 1-8, X, Shift+X, R, Q, Z, L, Enter) | audit | each answered (`build/checks/audit/run1.json`); Enter with nothing in reach now says why |
 
 Memory, in the brief's form (`--settle 45 --measure --wait 60 --measure`, run 7), against
 `baseline.json` (unmodified main):
@@ -287,3 +290,14 @@ Memory, in the brief's form (`--settle 45 --measure --wait 60 --measure`, run 7)
 The baseline's first measure came after about ten minutes of world time; this one came 45 s after
 load, while the city was still filling (its first measure had 0 people and 7 fps). The frame rate
 (30 against 20) is not comparable: other parties were working on the machine during this run.
+
+Still rough or open:
+
+- **The walker's seated pose while eating.** In picture 84 the walker leans over the chair more
+  than it sits in it.
+- **The camera in a small room.** In third person it can end up inside a partition. Picture 83,
+  taken from across the table, shows only the wall.
+- **Grass and dirt.** These need party 2's `groundAt` and `take_ground` to be merged. Here
+  `groundAt` was stubbed and the notice said "not yet in this city's rules".
+- **Dark scanned produce.** Garlic, cookies and bread come out near-black because of their vertex
+  colours. This is with party 4.

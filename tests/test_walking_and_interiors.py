@@ -275,7 +275,8 @@ def test_inside_a_house_the_view_is_first_person_and_the_roof_stays() -> None:
     js = _page_js()
     update = _extract("updateDoors", js)
     assert "insideEntranceRecess(insideEntry, x, z)" in update
-    assert "if (insideId && insideEntry?.interior && !state.firstPerson) {" in update
+    # (Sat down at a table in the city the view may be third person, to watch yourself eat: docs/81.)
+    assert 'if (insideId && insideEntry?.interior && !state.firstPerson && !(typeof livingCity !== "undefined" && livingCity?.seated?.())) {' in update
     assert "state.autoFirstPerson = true;" in update
     assert "if (!insideId && state.autoFirstPerson) setFirstPerson(false);" in update
     assert update.index("buildInterior(entry)") < update.index("setFirstPerson(true)")
