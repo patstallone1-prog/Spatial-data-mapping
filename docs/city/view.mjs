@@ -2707,6 +2707,7 @@ diffuseColor.rgb *= kbCloth;`);
       physicsSay("shed", { x: at.x, z: at.z, y: F.y + 1.1, kg: r.struck.sheds_kg, surface: `furnishing:${f.role}`, fixture: f });
     }
     if (r.text) notify(r.text);
+    physicsSay("bump", { text: r.text, pass: r.pass, role: f.role, sheds_kg: r.struck?.sheds_kg || 0 });
   }
   // ---- on foot into a thing (bodies.mjs walkInto) ------------------------------------------------
   //: The walker has met ``k`` (one of the page's colliders: object-catalogue.mjs) stepping from
@@ -2745,6 +2746,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     const said = r.text && now - (last?.said || 0) > 2500 ? now : last?.said || 0;
     if (said === now) notify(r.text);
+    physicsSay("bump", { text: r.text, pass: r.pass, surface: k.c.surface, whole: st.whole, moved_m: st.moved_m || 0, sheds_kg: st.sheds_kg || 0 });
     bumps.set(key, { t: now, gave, said });
     if (bumps.size > 200) bumps.delete(bumps.keys().next().value);
     return gave;
@@ -5241,7 +5243,7 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: What the engine says happened, for whoever listens (kerbsideCity().physics.on): "shed" (a
   //: shelf that shed something), "moved" (a thing knocked along), "broke" (a thing broken).
-  const physicsHeard = { shed: [], moved: [], broke: [], crash: [] };
+  const physicsHeard = { shed: [], moved: [], broke: [], crash: [], bump: [] };
   const physicsSay = (what, e) => { for (const fn of physicsHeard[what] || []) { try { fn(e); } catch (error) { console.warn("kerbside: physics listener", error); } } };
   //: What the ground underfoot is, for a spade: the page says road and pavement; open ground in
   //: the city is taken as a lawn, out in the landscape as loam.
@@ -9239,7 +9241,7 @@ diffuseColor.rgb *= kbCloth;`);
       //: heading ``yaw`` at ``speed`` m/s; what a crash could meet round a place; the nearest person
       //: on foot struck as by a ``model`` at ``speed`` (the picture of it only: the books are not told).
       stage: (x, z, yaw, speed) => { if (!car.active) return false; car.x = x; car.z = z; car.yaw = yaw; ctx.moveAvatarTo(x, z, true); const ctl = car.ctl || (car.ctl = carState({ x, z, yaw, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2] })); ctl.x = x; ctl.z = z; ctl.yaw = yaw; ctl.v = speed; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = speed; car.lastCrash = 0; return true; },
-      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { const r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
+      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { let r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok && world && p) { try { world.ledger.mint(p.account, R.start.balance * 40, "starter_grant", { at: world.now, key: `check:${Date.now()}` }); } catch (error) { return { ok: false, error: String(error) }; } r = await send("buy_vehicle", { model, used_years: 8 }); } if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
       state: () => ({ driving: car.active, x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, model: car.model, damage: car.vehicle ? view?.registry.get(car.vehicle)?.attrs?.damage || null : null, me: me(), people: visible.people.length, flings: flings.size, movers: movers.length }),
       //: A straight run of ``len`` metres up to (tx, tz) clear of buildings (and of other things, for the car's width): { x, z, yaw } or null.
       approach: (tx, tz, len = 10, wall = false) => {
@@ -9275,7 +9277,7 @@ diffuseColor.rgb *= kbCloth;`);
         return best;
       },
       shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
-      enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), inside: () => ctx.insideFitted?.() ?? null,
+      enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
       near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, () => true, 400) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
