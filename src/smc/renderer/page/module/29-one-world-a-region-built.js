@@ -654,7 +654,64 @@ function guestTick({ eye, dist, firstPerson, at, dt }) {
 function releaseModuleScope() {
   /*__RELEASE_MODULE_SCOPE__*/
 }
+//: A shop's fitted interior, its doors and its windows, asked of the world that holds the
+//: building. The living city asked only the page's own world for these (module 30), and in City
+//: mode the Marina is the attached region: no Marina shop ever showed its stored interior, and
+//: the city drew a room of its own in every one (found 2026-11-29). The same functions answer
+//: for this page and, through kerbsideGuestApi.cityShop, for a region attached to another.
+function kbFittedShopEntry(id) {
+  const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
+  return entry && (entry.generatedInteriorRef && !entry.generatedInteriorFailed || entry.customInteriorEnabled && !entry.customInteriorFailed) ? entry : null;
+}
+//: Built to be seen through its windows from the street; true where the building has one.
+function kbShowFittedShop(id) {
+  const entry = kbFittedShopEntry(id);
+  if (!entry) return false;
+  if (!entry.interior && entryRoomsPossible(entry)) buildInterior(entry);
+  return true;
+}
+//: The doors a walker uses, as {x, z, nx, nz} with n pointing in (this world's metres).
+function kbShopDoors(id) {
+  const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
+  return (entry?.doors || []).filter((d) => !d.atGrade).map((d) => ({ x: d.cx, z: d.cz, nx: d.nx, nz: d.nz }));
+}
+//: The windows of its storefront, as { windows: [{x, z, width, sill, height}] }, or null.
+function kbShopWindows(id) {
+  const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
+  if (!entry) return null;
+  const exterior = storeExteriorFor(entry.way);
+  const windows = [];
+  if (exterior?.origin_lon_lat) {
+    const [ox, north] = xy(...exterior.origin_lon_lat);
+    for (const f of exterior.facades || []) {
+      const dx = f.b[0] - f.a[0], dy = f.b[1] - f.a[1], length = Math.hypot(dx, dy);
+      if (!length) continue;
+      for (const o of f.openings || []) if (o.kind === "window") {
+        const t = (o.u + o.w / 2) / length;
+        windows.push({ x: ox + f.a[0] + dx * t, z: -(north + f.a[1] + dy * t), width: o.w, sill: o.v, height: o.h });
+      }
+    }
+  }
+  return { windows };
+}
+//: In by the door nearest (x, z): null where it has no fitted interior or no door; { inside }
+//: when the walker is in it already; else { at } where the door puts the walker (or null while
+//: the door is still opening).
+function kbEnterFittedShop(id, x, z) {
+  const entry = kbFittedShopEntry(id);
+  if (!entry) return null;
+  if (enteredEntry === entry && insideFootprint(entry, x, z)) return { inside: true };
+  const door = (entry.doors || []).filter((d) => !d.atGrade).sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z))[0];
+  if (!door) return null;
+  return { at: toggleDoor(door) || null };
+}
 window.kerbsideGuestApi = {
+  // The living city's shops in this world (module 30).
+  cityShop: {
+    has: (id) => typeof footprintById !== "undefined" && footprintById.has(String(id)),
+    show: kbShowFittedShop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
+    inside: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null),
+  },
   interiorStatus,
   hasInteriorBuilding:id=>footprintById.has(String(id)),
   interiorEditorBaseline:(id,access)=>{syncGuestInteriorAccess(access);return editorBaseline(id);},
