@@ -2689,6 +2689,132 @@ diffuseColor.rgb *= kbCloth;`);
     if (impact > 3) noteIncident("crash", tgt.x, tgt.z, false);
     return out;
   }
+  //: In one of the city's own shop rooms the plan holds you off its fixtures (store-room.mjs
+  //: canWalkStore); walking into one is still a bump: it says what the thing did, and a loaded
+  //: shelf sheds something onto the floor.
+  let shopBumpAt = 0;
+  function shopBump(F, plan, v, u) {
+    const now = performance.now(), P = physics();
+    if (!P || now - shopBumpAt < 1500) return;
+    const f = plan.fixtures.find((q) => q.role !== "partition" && Math.abs(v - q.x) < q.w / 2 + 0.22 && Math.abs(u - q.z) < q.d / 2 + 0.22);
+    if (!f) return;
+    shopBumpAt = now;
+    let r;
+    try { r = P.walkInto(`furnishing:${f.role === "stocked" ? "shelf" : f.role}`, { speed_mps: body.sprinting ? 3.4 : 1.5, strength: self()?.vitals?.strength ?? 50, ground: "douglas_fir_dry" }); } catch { return; }
+    if (r.struck?.sheds_kg > 0) {
+      const at = F.at(u, v);
+      shards.burst("goods", at.x, F.y + 1.1, at.z, me().x - at.x, me().z - at.z, 1, Math.max(1, Math.min(6, Math.round(r.struck.sheds_kg / 2))));
+      physicsSay("shed", { x: at.x, z: at.z, y: F.y + 1.1, kg: r.struck.sheds_kg, surface: `furnishing:${f.role}`, fixture: f });
+    }
+    if (r.text) notify(r.text);
+  }
+  // ---- on foot into a thing (bodies.mjs walkInto) ------------------------------------------------
+  //: The walker has met ``k`` (one of the page's colliders: object-catalogue.mjs) stepping from
+  //: (x0, z0) to (x1, z1). What the two do is the bodies' own: a light loose thing is knocked along
+  //: or over and the step goes on ("through"); a heavier one shifts a little at each push; a
+  //: shelf rocks and may shed something; a wall, a pole or a counter stops them (null).
+  const bumps = new Map(), movers = [];
+  const BUMP = { V: new THREE.Vector3(), W: new THREE.Vector3(), Q: new THREE.Quaternion(), A: new THREE.Vector3(), M: new THREE.Matrix4(), T: new THREE.Matrix4(), R: new THREE.Matrix4() };
+  function walkerMeets(k, x0, z0, x1, z1) {
+    const P = physics();
+    if (!P || car.active || !k?.c) return null;
+    const o = k.c.o, key = k.i >= 0 ? `${o.uuid}:${k.i}` : o.uuid, now = performance.now(), last = bumps.get(key);
+    if (last && now - last.t < 350) return last.gave;   // (one bump at a time)
+    const step = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / step, uz = (z1 - z0) / step;
+    let body = null;
+    try {
+      const b = k.c.holder;
+      body = b ? P.body(k.c.surface, { size_m: [b[3] - b[0], b[4] - b[1], b[5] - b[2]], ...(o.userData?.body || {}) }) : P.body(k.c.a.id);
+    } catch { body = null; }
+    if (!body || body.wall || body.ground || body.hold?.kind === "built_in") { bumps.set(key, { t: now, gave: null, said: last?.said || 0 }); return null; }
+    const pl = self(), speed = (body_sprinting() ? 3.4 : 1.5) * Math.min(1.2, walkFactorNow());
+    let r;
+    try { r = P.walkInto(body, { speed_mps: speed, strength: pl?.vitals?.strength ?? 50, pushing: Boolean(last && now - last.t < 900), ground: ctx.insideFitted?.() ? "douglas_fir_dry" : "concrete" }); } catch (error) { console.warn("kerbside: bump", error); return null; }
+    let gave = null;
+    const st = r.struck || {};
+    if (st.whole === "tipped") { if (tipThing(k, ux, uz)) gave = "through"; }
+    else if ((r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005) { if (shiftThing(k, ux, uz, Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m)), r.pass === "shoved") && r.pass === "shoved") gave = "through"; }
+    else if (r.pass === "pushed") shiftThing(k, ux, uz, 0.04, false);
+    if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
+    if (st.sheds_kg > 0) {
+      // Something falls off it: small things from its upper shelves, onto the floor on your side.
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements, top = (k.c.holder ? k.c.holder[4] : body.size.h) * 0.8;
+      shards.burst("goods", (x0 + e[12]) / 2, e[13] + top, (z0 + e[14]) / 2, -ux, -uz, 1.2, Math.max(1, Math.min(8, Math.round(st.sheds_kg / 1.5))));
+      physicsSay("shed", { x: e[12], z: e[14], y: e[13] + top, kg: st.sheds_kg, surface: k.c.surface, object: o });
+    }
+    const said = r.text && now - (last?.said || 0) > 2500 ? now : last?.said || 0;
+    if (said === now) notify(r.text);
+    bumps.set(key, { t: now, gave, said });
+    if (bumps.size > 200) bumps.delete(bumps.keys().next().value);
+    return gave;
+  }
+  const body_sprinting = () => Boolean(body.sprinting);
+  //: Where ``k``'s thing may be put: not into a wall, nor into another thing.
+  function thingMayGo(k, fromX, fromZ, toX, toZ, half) {
+    if (ctx.wallsStop?.(fromX, fromZ, toX, toZ)) return false;
+    const prox = ctx.objects?.();
+    return !(prox?.blocked?.(toX, toZ, half, k.c.o));
+  }
+  //: ``k``'s thing moved ``d`` metres the way (ux, uz): a holder over a quarter of a second (so it
+  //: is seen to go), an instance at once. False where a wall or another thing is in its way.
+  function shiftThing(k, ux, uz, d, slide) {
+    const o = k.c.o, prox = ctx.objects?.();
+    if (k.i >= 0 && o.isInstancedMesh) {
+      o.getMatrixAt(k.i, BUMP.M); BUMP.V.setFromMatrixPosition(BUMP.M).applyMatrix4(o.matrixWorld);
+      if (!thingMayGo(k, BUMP.V.x, BUMP.V.z, BUMP.V.x + ux * d, BUMP.V.z + uz * d, 0.2)) return false;
+      // (In the mesh's own frame: the push's way turned into it.)
+      BUMP.W.set(ux * d, 0, uz * d).transformDirection(BUMP.R.copy(o.matrixWorld).invert()).multiplyScalar(d);
+      BUMP.T.makeTranslation(BUMP.W.x, BUMP.W.y, BUMP.W.z); BUMP.M.premultiply(BUMP.T);
+      o.setMatrixAt(k.i, BUMP.M); o.instanceMatrix.needsUpdate = true; prox?.invalidate?.(o);
+      physicsSay("moved", { object: o, i: k.i, d });
+      return true;
+    }
+    if (!k.c.holder || !o.parent) return false;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, b = k.c.holder, half = Math.max(0.15, Math.min(b[3] - b[0], b[5] - b[2]) * 0.45);
+    if (!thingMayGo(k, e[12], e[14], e[12] + ux * d, e[14] + uz * d, half)) return false;
+    BUMP.V.set(e[12] + ux * d, e[13], e[14] + uz * d); o.parent.worldToLocal(BUMP.V);
+    movers.push({ o, kind: "shift", t0: performance.now(), dur: slide ? 260 : 160, x0: o.position.x, z0: o.position.z, x1: BUMP.V.x, z1: BUMP.V.z });
+    physicsSay("moved", { object: o, d });
+    return true;
+  }
+  //: Knocked over: turned a quarter turn about its foot away from the push, and lying there.
+  function tipThing(k, ux, uz) {
+    const o = k.c.o;
+    if (!k.c.holder || !o.parent || o.userData.tipped) return false;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, h = k.c.holder[4] - k.c.holder[1];
+    if (!thingMayGo(k, e[12], e[14], e[12] + ux * h * 0.6, e[14] + uz * h * 0.6, 0.25)) return false;
+    // (The axis level and square to the push, in the parent's frame.)
+    BUMP.A.set(uz, 0, -ux).transformDirection(BUMP.R.copy(o.parent.matrixWorld).invert());
+    o.userData.tipped = true;
+    movers.push({ o, kind: "tip", t0: performance.now(), dur: 520, q0: o.quaternion.clone(), ax: BUMP.A.x, ay: BUMP.A.y, az: BUMP.A.z, angle: Math.PI / 2 * 0.97 });
+    physicsSay("moved", { object: o, tipped: true });
+    return true;
+  }
+  //: Rocked on its foot and back: a few degrees away from the push, twice, dying away.
+  function rockThing(k, ux, uz, deg) {
+    const o = k.c.o;
+    if (!k.c.holder || !o.parent || o.userData.tipped || movers.some((m) => m.o === o && m.kind !== "shift")) return;
+    BUMP.A.set(uz, 0, -ux).transformDirection(BUMP.R.copy(o.parent.matrixWorld).invert());
+    movers.push({ o, kind: "rock", t0: performance.now(), dur: 900, q0: o.quaternion.clone(), ax: BUMP.A.x, ay: BUMP.A.y, az: BUMP.A.z, angle: (deg * Math.PI) / 180 });
+  }
+  //: The things in motion, a frame on (nothing to do when nothing moves).
+  function stepMovers() {
+    if (!movers.length) return;
+    const now = performance.now();
+    for (let i = movers.length - 1; i >= 0; i -= 1) {
+      const m = movers[i], t = Math.min(1, (now - m.t0) / m.dur), o = m.o;
+      if (!o.parent) { movers.splice(i, 1); continue; }
+      if (m.kind === "shift") { const e = 1 - (1 - t) * (1 - t); o.position.x = m.x0 + (m.x1 - m.x0) * e; o.position.z = m.z0 + (m.z1 - m.z0) * e; }
+      else {
+        const a = m.kind === "tip" ? m.angle * t * t : m.angle * Math.sin(t * Math.PI * 3) * (1 - t);
+        o.quaternion.copy(m.q0).premultiply(BUMP.Q.setFromAxisAngle(BUMP.A.set(m.ax, m.ay, m.az), a));
+      }
+      if (t >= 1) { movers.splice(i, 1); if (m.kind !== "rock") ctx.objects?.()?.refresh?.(); }
+    }
+  }
   //: A street thing a crash left leaning or laid down: its instance turned about its foot away
   //: from the blow -- and, down, put beside the car's way (it was knocked from in front of it).
   //: Kept so the city's mending puts it back (syncDamage: ``hidden``).
@@ -4119,6 +4245,8 @@ diffuseColor.rgb *= kbCloth;`);
       let x=was.v, z=was.u;
       if(ok(plan,want.v,z,behind)) x=want.v;
       if(ok(plan,x,want.u,behind)) z=want.u;
+      // (Stopped by a fixture: what the bump does to it is the two bodies' own -- bodies.mjs.)
+      if (F.store && (x !== want.v || z !== want.u)) shopBump(F, plan, want.v, want.u);
       at=F.at(z,x);
     }else at=F.at(u,v);
     ctx.placeAvatar(at.x, F.y, at.z);
@@ -6749,7 +6877,7 @@ diffuseColor.rgb *= kbCloth;`);
       police.drawBars(wheelsNow, (model) => (bodyDims(bodyOf(model, 0)) || VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan)[1] + 0.01);
       try { animals().frame(dt, now); } catch (error) { if (!animalsFailed) { animalsFailed = true; console.warn("kerbside: the animals skipped a frame", error); } }
       drawThings(now);
-      drawDebris(dt);
+      drawDebris(dt); stepMovers();
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
@@ -7607,7 +7735,7 @@ diffuseColor.rgb *= kbCloth;`);
           entry.x = from.x + f.dx * (pose.along - from.along) + rx * pose.across; entry.z = from.z + f.dz * (pose.along - from.along) + rz * pose.across;
         }
         const clip = STRUCK_CLIPS[pose.clip];
-        entry.lift = pose.lift; entry.fall = 1; entry.down = !f.plan.stands; entry.moving = false; entry.yaw = Math.atan2(f.dx, f.dz);
+        entry.lift = pose.lift; entry.fall = 1; entry.down = !f.plan.stands; entry.moving = false; entry.yaw = Math.atan2(-f.dx, -f.dz);
         if (!f.plan.stands) { entry.struck = clip.at(pose.u); entry.hitMove = { name: pose.clip, key: f.t0, at: pose.u * clip.duration }; }
         if (pose.done) {
           if (!f.plan.stands) rests.set(id, { x: entry.x, z: entry.z, yaw: entry.yaw, t: now, crash: true, lying: f.plan.lying, under: f.plan.under, lift: pose.lift, clip: pose.clip, pose: clip.at(1),
@@ -9136,7 +9264,7 @@ diffuseColor.rgb *= kbCloth;`);
     },
     placePeerCar, carChanged: () => {}, world: () => world, view: () => view, applyHomeInterior: args => send("customize_home", args), applyBusinessInterior: args => send("customize_business", args), notify, district, visible: () => visible, get me() { return myId; }, books: () => ({ state: online.state, why: online.why, version: online.version }),
     storeSigns: () => [...storeSigns].map(([id, x]) => ({ id, key: x.key, parts: x.group.children.length })),
-    scan: () => scan, objective: () => objective(), taskOffers: () => taskOffers(), drawnCars: () => drawnCars, walkerBlocked, walkerSlide, carsAt, cameraBlockers, cameraCue,
+    scan: () => scan, objective: () => objective(), taskOffers: () => taskOffers(), drawnCars: () => drawnCars, walkerBlocked, walkerSlide, walkerMeets, carsAt, cameraBlockers, cameraCue,
     water: (cls, at) => waterProperties(R, cls, at), send,
     //: For looking at the fleet: each kind it draws at ``tier`` side by side from (x, z) along +x,
     //: facing ``yaw``, in ``colour`` (the bus in its livery); called again, the row is taken away

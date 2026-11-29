@@ -343,6 +343,13 @@ function setAppMode(mode) {
       // Its box, [x0, z0, x1, z1]: the living city keeps track of everyone in it (detail.mjs).
       areaBox: () => (cityLock ? cityLock.box : null),
       moveWalker: (mx, mz) => moveWalker(mx, mz),
+      //: Whether a thing pushed from (ax, az) to (bx, bz) would be put into a wall (the walker's
+      //: own walls: a room's partitions, a building's shell).
+      wallsStop: (ax, az, bx, bz) => {
+        const pt = { x: bx, z: bz }, segments = wallSegmentsNear(bx, bz);
+        if (segments.length) pushOutOfWalls(pt, segments);
+        return Math.hypot(pt.x - bx, pt.z - bz) > 0.02 || (!Number.isFinite(state.floorY) && walkerStepIntoBuilding(ax, az, bx, bz));
+      },
       //: Whether something solid at body height (a fence, a pole, a trunk, a bench) is within
       //: ``r`` of (x, z): for the car, whose body is wider than the walker it is moved as.
       solidAt: (x, z, r) => Boolean(typeof objectProximity !== "undefined" && objectProximity && objectProximity.blocked(x, z, r)),

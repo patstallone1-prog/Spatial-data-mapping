@@ -342,3 +342,48 @@ test("take_ground: a hand takes what the ground gives, within reach, and only th
   assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "umbrella", at }).ok, false, "not the ground's to give");
   assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "handful_of_dirt", at }).ok, true);
 });
+
+// ---- the page's colliders (docs/object-catalogue.mjs): a furnishing is solid whatever is under its holder ----
+test("a furnishing's holder is one solid box: still solid when its model is nested deep, and it follows the holder when pushed", async () => {
+  const THREE = await import("../docs/vendor/three-0.160.0/three.module.min.js");
+  const { createCatalogue, createProximity } = await import("../docs/object-catalogue.mjs");
+  const root = new THREE.Group();
+  // As the page fits a room (module 26 furniturePiece): a holder named for its role, the model
+  // two levels under it (a loaded file's own nodes), no name on the meshes themselves.
+  const holder = new THREE.Group(); holder.position.set(4, 0, 0); holder.userData = { surface: "furnishing:shelf", editorFurnishing: { role: "shelf", size: [1.0, 2.0, 0.45] } };
+  const model = new THREE.Group(), node = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.45).translate(0, 1, 0), new THREE.MeshBasicMaterial());
+  node.add(mesh); model.add(node); holder.add(model); root.add(holder);
+  // One with no size given: its box is taken round what is under it.
+  const chair = new THREE.Group(); chair.position.set(0, 0, 3); chair.userData = { surface: "furnishing:dining_chair" };
+  const seat = new THREE.Group(); seat.add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 0.5).translate(0, 0.425, 0), new THREE.MeshBasicMaterial())); chair.add(seat); root.add(chair);
+  // A carpet is no obstacle, and a picture is its wall's.
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial()); rug.userData = { surface: "furnishing:carpet" }; rug.position.set(-4, 0.01, 0); root.add(rug);
+  root.updateMatrixWorld(true);
+  const p = createProximity({ THREE, catalogue: createCatalogue(CAT), roots: () => [root] });
+  p.update(3, 0, 0, true);
+  assert.ok(p.blocked(4, 0, 0.3), "the shelf stops a walker");
+  assert.ok(p.blocked(4.45, 0.1, 0.3), "anywhere on its box");
+  assert.equal(p.blocked(4, 1.2, 0.3), null, "and not beside it");
+  assert.equal(p.blocked(4, 0, 0.3).c.surface, "furnishing:shelf");
+  p.update(0, 0, 2.2, true);
+  assert.ok(p.blocked(0, 3, 0.3), "the chair, by the box round its model");
+  assert.equal(p.blocked(0, 3, 0.3, chair), null, "skipped when it is the thing being pushed");
+  p.update(-4, 0, 0, true);
+  assert.equal(p.blocked(-4, 0, 0.3), null, "a carpet is walked on");
+  // Pushed: the box goes with the holder.
+  holder.position.x = 5.5; p.update(4, 0, 0, true);
+  assert.equal(p.blocked(4, 0, 0.3), null); assert.ok(p.blocked(5.5, 0, 0.3));
+  assert.deepEqual(p.unresolved(), {});
+});
+
+test("the page asks the engine when the walker meets a thing, and the city answers", () => {
+  const mover = read("../src/smc/renderer/page/module/23-pins-1-2-and-3.js"), city = read("../src/smc/renderer/page/module/30-the-living-city.js"), view = read("../docs/city/view.mjs");
+  assert.match(mover, /livingCity\.walkerMeets\(struck, p\.x, p\.z, toX, toZ\)/);
+  assert.match(mover, /met === "through"/);
+  assert.match(city, /wallsStop: \(ax, az, bx, bz\) =>/);
+  assert.match(view, /walkerBlocked, walkerSlide, walkerMeets,/);
+  for (const fn of ["function walkerMeets(", "function shiftThing(", "function tipThing(", "function rockThing(", "function stepMovers(", "function shopBump(", "function crashInto(", "function crashTarget(", "function layThing(", "function wallBreak("]) assert.ok(view.includes(fn), fn);
+  // Nothing of a crash is a thing to pick up: the kit's parts are no longer thrown.
+  assert.ok(!/debrisKit|loadDebris\(/.test(view), "the debris kit is gone");
+  assert.match(view, /const debrisParts = \[\];/);
+});

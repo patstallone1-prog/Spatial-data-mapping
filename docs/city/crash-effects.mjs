@@ -51,7 +51,9 @@ export const crashHarm = (dv, over, per) => Math.max(0, Math.round((dv - over) *
 
 // ---- drawn: the fragments ---------------------------------------------------------------------------
 
-const LOOK = { glass: { size: [0.012, 0.03], colour: [0.78, 0.9, 0.86] }, chip: { size: [0.03, 0.09], colour: [0.62, 0.58, 0.52] }, splinter: { size: [0.02, 0.05], colour: [0.6, 0.45, 0.28], long: 5 }, plastic: { size: [0.02, 0.06], colour: [0.12, 0.12, 0.13] } };
+const LOOK = { glass: { size: [0.012, 0.03], colour: [0.78, 0.9, 0.86] }, chip: { size: [0.03, 0.09], colour: [0.62, 0.58, 0.52] }, splinter: { size: [0.02, 0.05], colour: [0.6, 0.45, 0.28], long: 5 }, plastic: { size: [0.02, 0.06], colour: [0.12, 0.12, 0.13] },
+  // (What a bumped shelf sheds: small packets and tins, by eye.)
+  goods: { size: [0.07, 0.13], colour: [0.75, 0.55, 0.35], vary: true } };
 //: The fragments: ``max`` of them at most, the oldest lying ones giving way to new. ``groundAt``:
 //: the road's height at (x, z).
 export function createShards(THREE, { parent, groundAt, max = 360, life_s = 90 } = {}) {
@@ -78,7 +80,8 @@ export function createShards(THREE, { parent, groundAt, max = 360, life_s = 90 }
       const s = L.size[0] + rnd() * (L.size[1] - L.size[0]);
       S[o + 6] = s * (L.long || 1); S[o + 7] = s * (kind === "glass" ? 0.9 : 0.5); S[o + 8] = s;
       S[o + 9] = rnd() * 6.28; S[o + 10] = (rnd() - 0.5) * 14; S[o + 11] = clock;
-      mesh.setColorAt(i, C.setRGB(L.colour[0] * (0.85 + 0.3 * rnd()), L.colour[1] * (0.85 + 0.3 * rnd()), L.colour[2] * (0.85 + 0.3 * rnd())));
+      if (L.vary) mesh.setColorAt(i, C.setHSL(rnd(), 0.5, 0.5));
+      else mesh.setColorAt(i, C.setRGB(L.colour[0] * (0.85 + 0.3 * rnd()), L.colour[1] * (0.85 + 0.3 * rnd()), L.colour[2] * (0.85 + 0.3 * rnd())));
       put(i);
     }
     mesh.count = n; awake = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
