@@ -6649,6 +6649,7 @@ diffuseColor.rgb *= kbCloth;`);
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
     incident: (kind, x, z) => noteIncident(kind, x, z, false),
     wallNear: (x, z, r) => ctx.wallNear?.(x, z, r) || null,
+    kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,
     groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     homeAt: () => {
       const p = self(), owned = Boolean(p?.home && (p.home.building || Number.isFinite(p.home.x)));
