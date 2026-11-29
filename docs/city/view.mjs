@@ -83,6 +83,10 @@ import { BOTTOM_CODE, TOP_CODE, dressFor, looksOf } from "./wardrobe.mjs";
 import { strideBodies } from "./stride.mjs";
 import { bindingOf, objectKit, projectedPx, tierFor } from "./objects.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
+import { pocketButton } from "./phone-pocket.mjs";
+//: The phone (docs/79-phone.md) in place of the top bar's buttons and cards: ``?phone=0`` brings
+//: the old bar back (for comparing, and for the checks written against it).
+const PHONE_UI = (() => { try { return new URLSearchParams(globalThis.location?.search || "").get("phone") !== "0"; } catch { return true; } })();
 
 const SAVE_SOLO = "kerbside:city:world";
 const SAVE_ID = "kerbside:city:id";
@@ -1961,7 +1965,9 @@ diffuseColor.rgb *= kbCloth;`);
   //: The messages strip at the side of the screen (messages-panel.mjs): players, NPCs, the city.
   const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talk: (body) => talk(body), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })),
-    courtPlace: () => enterprise().courtPlace?.() }));
+    courtPlace: () => enterprise().courtPlace?.(),
+    // In the phone (docs/79-phone.md): a thread asked for anywhere comes up on the phone's screen.
+    openPhone: (o) => phoneOpen("messages", o), onPhoneClose: () => phoneUI?.home() }));
   const commerce = () => (commerceUI ||= commercePanels({ R, h, notify, send, self, me, getView: () => view, placeArg, nearestPlace, openSide, drawSide, getSide: () => side,
     people: () => visible.people, peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId),
     openMessages: () => messages().open?.("npc"), syncSlots }));
@@ -3366,7 +3372,9 @@ diffuseColor.rgb *= kbCloth;`);
     const mins = Math.max(1, Math.round(route.length / TL.taxi_speed_ms / 60));
     taxi.warned = false;
     notify(`A yellow taxi is on its way, about ${mins} min. Wait at the kerb; Enter to get in when it pulls up (it waits ${TL.taxi_max_wait_s} s).`);
-    send("ride_note", { note: "coming", minutes: mins });   // the driver writes (messages.mjs)
+    // The call on the world's record (phone-world.mjs call_taxi), and the driver writes (messages.mjs).
+    send("call_taxi", { dest: { name: dest.name || "there", x: dest.x, z: dest.z }, minutes: mins, km: Number.isFinite(dest.km) ? dest.km : null })
+      .then((r) => { if (!r.ok) send("ride_note", { note: "coming", minutes: mins }); });
   }
   //: The point on a street beside (x, z) that a car pulls up at for you: the nearest drivable
   //: way with you on its right (the kerb side), clear of the corners at its ends.
@@ -6517,6 +6525,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!world && clockHeld()) restoreClockHold(null);
     if (world && now - lastSave > 10_000) { lastSave = now; save(); }
     if (online.state === "online" && syncDue(performance.now())) { syncCity().then(ensureJoined); }
+    if (phoneGuide?.active()) phoneGuide.step();   // the way there in the street (phone-guide.mjs)
 
     const dt = Math.min(0.25, (now - (lastFrame || now)) / 1000); lastFrame = now;
     if (car.riding) ride();
@@ -8199,7 +8208,7 @@ diffuseColor.rgb *= kbCloth;`);
     const right = W - 16 - card;                     // the profile card's left edge
     const free = F ? F.right + 10 : 12, pushed = Math.max(free, M ? M.right + 10 : 0);
     let left = right - pushed - tasksW >= 300 ? pushed : free;
-    tasksCard.hidden = !on || !self() || right - left < tasksW + 8;
+    tasksCard.hidden = !on || !self() || right - left < tasksW + 8 || PHONE_UI;
     if (!tasksCard.hidden) { root.style.setProperty("--city-tasks-x", `${Math.round(left)}px`); left += tasksW; }
     // The buttons between the cards, joined to them; under them when there is no room.
     const gap = right - left;
@@ -8221,7 +8230,7 @@ diffuseColor.rgb *= kbCloth;`);
     root.style.setProperty("--city-card-h", `${P && P.height ? Math.round(P.height) : 0}px`);
     // The compass under the profile card while the game is on.
     if (cp) cp.style.top = on && P && P.height ? `${Math.round(P.bottom + 8)}px` : "16px";
-    const B = on ? actionBar.getBoundingClientRect() : null, C = cp ? cp.getBoundingClientRect() : null;
+    const B = on && !PHONE_UI ? actionBar.getBoundingClientRect() : null, C = cp ? cp.getBoundingClientRect() : null;   // (with the phone the bar is a row of chips at the foot)
     root.style.setProperty("--city-under", `${Math.round(Math.max(B && B.height ? B.bottom : y + 44, C ? C.bottom : 0, P ? P.bottom : 0) + 8)}px`);
     // The messages tab at the left edge, clear of the map's controls while they are open.
     messages().layout({ on: on && Boolean(self()), left: M ? M.right + 6 : 0 });
@@ -8244,8 +8253,11 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self();
     const game = ctx.enabled() && ctx.cityMode?.() !== false;
     const on = game && Boolean(p);
-    actionBar.hidden = !game; profileCard.hidden = !on;
-    const acts = game ? actionsHere() : [];
+    actionBar.hidden = !game; profileCard.hidden = !on || PHONE_UI;
+    // (With the phone, a taxi is called and a bus found in its Maps: the chips that only opened
+    // the old ride panel are gone; getting in and out, on Enter, stay.)
+    const acts = (game ? actionsHere() : []).filter((a) => !(PHONE_UI && ["ride", "stop"].includes(a.id) && !a.key));
+    if (PHONE_UI) { actionBar.hidden = !game || !acts.length; phonePocket?.show(on); if (on) phonePocket?.set(messages().unread(), { ...p.vitals, low: p.vitals.stamina < R.vitals.stamina.low }); }
     const key = acts.map((a) => `${a.id}:${a.label}`).join("|");
     if (key !== actionsKey) {
       actionsKey = key;
@@ -8902,6 +8914,141 @@ diffuseColor.rgb *= kbCloth;`);
   // Escape closes the window over the screen.
   globalThis.addEventListener?.("keydown", (e) => { if (e.key === "Escape" && panel) { panel.remove(); panel = null; } });
   refresh();
+
+  // ---- the phone (docs/79-phone.md) -----------------------------------------------------------
+  //: The phone (phone.mjs), loaded the first time it is taken out; the way there in the street
+  //: (phone-guide.mjs), the first time Go is pressed; the pocket button, always (phone-pocket.mjs).
+  //: What follows is only the wiring: what the phone's apps read of the city, and do in it.
+  // (``var``: drawBars and the tick read these before this part of startCity has run.)
+  var phoneUI = null, phoneGuide = null, phonePocket = null;
+  let phoneLoading = null, phoneRoutes = null, phonePhotos = null, phoneSide = null;
+  const phoneKey = () => { if (phoneUI?.isOpen()) phoneUI.close(); else phoneOpen(); };
+  KEYS.t = phoneKey;
+  async function phoneOpen(appId = null, opts = {}) {
+    if (!phoneUI) {
+      phoneLoading ||= Promise.all([import("./phone.mjs"), import("./phone/routes.mjs")]).then(([P, routesMod]) => { phoneRoutes = routesMod; phoneUI = P.createPhone(phoneApi); return phoneUI; });
+      await phoneLoading;
+    }
+    return phoneUI.open(appId, opts);
+  }
+  if (PHONE_UI) {
+    phonePocket = pocketButton(() => phoneKey());
+    phonePocket.show(false);
+    // The top bar's buttons are in the phone now (Shop, Maps' taxi, Settings' time and controls):
+    // what stays on the play screen is what can be done just here.
+    alwaysActions.style.display = "none";
+    actionBar.classList.add("phone-ui");
+    doc.head.append(Object.assign(doc.createElement("style"), { textContent: "#city-top.phone-ui{top:auto!important;bottom:142px;left:50%!important;width:auto!important;max-width:calc(100vw - 260px);transform:translateX(-50%);padding:0;background:none;box-shadow:none;border-radius:0}"
+      + "#city-top.phone-ui .here{border-top:0;padding-top:0}#city-top.phone-ui button{background:rgba(17,24,39,.82);box-shadow:0 3px 10px rgba(0,0,0,.25);padding:6px 11px}#city-top.phone-ui button.primary{background:#1f6feb}" }));
+    messages().usePhone();
+    hudBox.onclick = () => phoneOpen("finances");
+    hudBox.title = "Your phone: Finances";
+    hud();
+  }
+  //: The view's own side panels (the controls, the online lender) drawn inside the phone.
+  function sideInto(host, kind, props = {}) {
+    closeSide();
+    const el = h("div", { className: "kb-side-in" });
+    host.replaceChildren(el);
+    side = { kind, el, place: null, store: 0, inPhone: true, ...props };
+    phoneSide = side;
+    drawSide();
+  }
+  function sideOut() { if (side && side === phoneSide) side = null; phoneSide = null; }
+  const gameSec = () => Date.now() / 1000;
+  //: The task spots for the Maps app: where each thing you have to do, or could take, is.
+  function phonePins() {
+    const p = self(), here = me(), out = [];
+    if (!p) return out;
+    const add = (kind, label, x, z, more = {}) => { if (Number.isFinite(x) && Number.isFinite(z)) out.push({ id: `${kind}:${out.length}`, kind, label, x, z, d: Math.hypot(x - here.x, z - here.z), ...more }); };
+    const g = objective();
+    if (g && Number.isFinite(g.x)) add(p.delivery ? (p.delivery.stage === "pickup" ? "pickup" : "dropoff") : p.errand && /^Errand/.test(g.label) ? "errand" : p.clocked?.task ? "shift" : /^Go to work/.test(g.label) ? "shift" : "you_go", g.label.split(" — ")[0], g.x, g.z, { sub: "where you are going next", order: 0, steps: p.task?.steps });
+    for (const o of todoItems()) {
+      if (!Number.isFinite(o.x) || o.now) continue;
+      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /interview/i.test(o.label) ? "interview" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
+      add(k, o.label, o.x, o.z, { sub: o.sub || "", order: 1 });
+    }
+    if (!p.task && !p.delivery) for (const o of taskOffers()) {
+      const at = o.from || o.stops?.[0] || o.to;
+      const [x, z] = at && Number.isFinite(at.x) ? [at.x, at.z] : at?.at ? ctx.fromLonLat(at.at[1], at.at[0]) : [NaN, NaN];
+      add(o.kind === "courier" ? "courier" : "offer", o.title, x, z, { sub: `${R.fmt(o.pay)} · ${o.km.toFixed(1)} km`, steps: o.steps, order: 3, take: () => send("take_task", { task: o }).then((r) => { notify(r.ok ? `${r.task.title}: ${r.task.steps[0]}.` : r.error); return r; }) });
+    }
+    if (!p.errand) for (const o of errandOffers()) add("errand", `Errand: ${o.to.who || "a neighbour"}`, o.to.x, o.to.z, { sub: `${R.fmt(o.fee)} + ${R.fmt(o.cost)} back · buy ${o.items.map((i) => R.items[i].name.toLowerCase()).join(", ")}`, order: 4,
+      take: () => send("take_errand", { to: o.to, items: o.items }).then((r) => { notify(r.ok ? `Errand for ${o.to.who || "a neighbour"}: bring it to ${o.to.name || "their door"}.` : r.error); return r; }) });
+    for (const a of view?.registry?.held(p.account) || []) {
+      if (a.kind === "vehicle" && Number.isFinite(a.attrs?.x)) add("car", R.vehicles.models[a.attrs.model]?.name || "Your car", a.attrs.x, a.attrs.z, { sub: a.attrs.plate || "", order: 5 });
+      if (a.kind === "home" && Number.isFinite(a.attrs?.x)) add("home", a.attrs.address || "Home", a.attrs.x, a.attrs.z, { order: 6 });
+    }
+    return out;
+  }
+  //: The district as the Maps app draws it, in metres: made once a district (it is kept by the app).
+  function phoneMap() {
+    const streets = [], paths = [], buildings = [], water = [], beach = [], lots = [], piers = [];
+    for (const w of district.allWays?.values() || []) {
+      if (w.kind === "street") streets.push({ pts: w.pts, name: w.name, w: w.road_m || (w.lanes || 2) * 3.4 + (w.service ? -2 : 0) });
+      else paths.push(w.pts);
+    }
+    for (const b of district.allBuildings?.values() || []) if (b.ring) buildings.push(b.ring);
+    const xy = (pts) => pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat));
+    const api = globalThis.kerbside?.activeGuest?.api;
+    for (const w of api?.cityWays?.() || []) {
+      if (!Array.isArray(w.points) || w.points.length < 3) continue;
+      if (w.kind === "water") water.push(xy(w.points)); else if (w.kind === "beach") beach.push(xy(w.points));
+      else if (w.kind === "parking_lot") lots.push(xy(w.points)); else if (w.kind === "pier") piers.push(xy(w.points));
+    }
+    const parks = (api?.cityParks?.() || []).filter((q) => Array.isArray(q.p) && q.p.length > 2).map((q) => ({ name: q.n || null, ring: xy(q.p) }));
+    return { streets, paths, buildings, parks, water, beach, lots, piers };
+  }
+  //: The taxi you called, for the map: where it is, how long it will be, what it has cost so far.
+  function phoneTaxi() {
+    if (!taxi.phase) return null;
+    const left = taxi.route ? Math.max(0, taxi.route.length - taxi.d) : 0, limit = TL.taxi_max_wait_s + ((world || view)?.rideState?.(myId)?.extend ? 60 : 0);
+    const km = transit.ride?.vehicle === taxi.id ? transit.ride.km : 0;
+    return { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left, etaS: left / TL.taxi_speed_ms, waitLeft: taxi.phase === "waiting" ? limit - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * km) };
+  }
+  const phoneApi = {
+    R, fmt: (v) => R.fmt(v), h,
+    world: () => view, player: () => self(), status: () => view.cmd_status.call(view, myId), send, notify, me: () => ({ x: me().x, z: me().z, yaw: ctx.getYaw() }),
+    now: () => view?.now ?? gameNow(), year: () => new Date(gameNow()).getUTCFullYear(),
+    chain: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z); return jurisdictionAt(R, lon, lat, district.county).chain; },
+    clock: () => { const t = timeAt(gameNow()); return { time: t.label.replace(/^\w+\s/, "").slice(0, 5) || t.label, date: t.label }; },
+    badges: () => ({ messages: messages().unread() }), objective: () => { const g = objective(); return g && { ...g, d: Number.isFinite(g.x) ? Math.hypot(g.x - me().x, g.z - me().z) : NaN, dText: Number.isFinite(g.x) ? `${Math.round(Math.hypot(g.x - me().x, g.z - me().z))} m away` : "", kind: "you_go" }; },
+    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: timeAt(gameNow()).label }; },
+    onOpen: () => { closeSide(); closePanel(); }, onClose: () => { sideOut(); },
+    messages: () => messages(),
+    // Maps.
+    mapData: phoneMap, tasks: phonePins, stops: () => district.stops || [], nextBuses: (name) => { const s = (district.stops || []).find((x) => x.name === name); return s ? nextBuses(s, Date.now()) : []; },
+    search: (q) => { const k = q.toLowerCase(), here = me(); return district.places.filter((pl) => `${pl.name || ""} ${storesAt(R, pl.keys).map((s) => s.name).join(" ")} ${(pl.tenants || []).map((t) => t.n).join(" ")}`.toLowerCase().includes(k)).map((pl) => ({ label: placeName(pl) || "A place", sub: address(pl.name) || "", x: pl.x, z: pl.z, d: Math.hypot(pl.x - here.x, pl.z - here.z) })).sort((a, b) => a.d - b.d).slice(0, 20); },
+    placeAt: (x, z) => { const pl = nearestPlace(undefined, 12, district.places.filter((q) => Math.abs(q.x - x) < 40 && Math.abs(q.z - z) < 40)); return pl ? { label: placeName(pl) || "A building", sub: address(pl.name) || "", x: pl.x, z: pl.z } : null; },
+    wordsAt: (x, z) => labelAt("Dropped pin", x, z),
+    routes: (to) => phoneRoutes.routeOptions(R, district.streets, district.lines, { x: me().x, z: me().z }, to, gameSec(), { car: (view?.registry?.held(self()?.account) || []).some((a) => a.kind === "vehicle"), bike: ownsBicycle() }),
+    taxi: phoneTaxi, callTaxi: (dest) => { callTaxi(dest); return taxi.phase === "coming" ? { ok: true } : { ok: false }; },
+    cancelTaxi: () => { if (taxi.phase !== "riding") { Object.assign(taxi, { phase: null, route: null, at: null }); return send("cancel_taxi"); } return { ok: false }; },
+    walkThere: (x, z, label) => startNav(x, z, label),
+    guide: async (dest, option) => {
+      if (!phoneGuide) { const G = await import("./phone-guide.mjs"); phoneGuide = G.createGuide({ THREE, group, groundAt, doc, me: () => me(), yaw: () => ctx.getYaw(), streets: district.streets, onEnd: () => {} }); }
+      phoneGuide.start(dest, option);
+    },
+    guideState: () => phoneGuide?.state() || null, stopGuide: () => phoneGuide?.stop("ended"),
+    // Shop.
+    wares: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z), chain = jurisdictionAt(R, lon, lat, district.county).chain; return onlineWares().map((x) => { const price = Math.round(x.it.price * R.online_store.markup * 100) / 100; return { ...x, cat: categoryOf(x.it), price, tax: itemTax(R, chain, x.it, price, view?.laws) }; }); },
+    categories: () => CATEGORIES, services: () => onlineServices(), effectText, weightWord: (kg) => (self() ? weightClass(R, kg, self().vitals.strength) : null),
+    homes: () => { const here = me(); return listings().map((l) => ({ l, name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, d: Math.hypot(l.x - here.x, l.z - here.z) })); },
+    mortgageTerms: (price) => mortgageTerms(R, price),
+    market: () => view?.marketListings?.(myId) || [],   // (the server's view carries them: phone-world.mjs fromJSON)
+    whenText: (at) => { const s = ((view?.now ?? gameNow()) - at) / 1000; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; },
+    get photos() {
+      if (!phonePhotos && kit && ctx.photo) import("./phone/photos.mjs").then((M) => { phonePhotos ||= M.createPhotos({ THREE, kit, photo: ctx.photo, R }); phoneUI?.redraw(); });
+      return phonePhotos;
+    },
+    syncSlots: () => syncSlots(true),
+    // Assets.
+    openings: () => onlineJobs(), placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    // Settings.
+    hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
+    account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
+    sideInto, sideOut, openProfile: () => { phoneUI?.close(); openPanel(true); },
+  };
 
   // The multiplayer session's hooks: what this walker's car is, and drawing the others'.
   return {

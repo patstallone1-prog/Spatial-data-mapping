@@ -10,6 +10,7 @@ import { loadRules } from "../docs/city/core.mjs";
 import { CityWorld, PLAYER_COMMANDS } from "../docs/city/world.mjs";
 import { PHONE_COMMANDS } from "../docs/city/phone-world.mjs";
 import { leaks, viewFor } from "../server/city/views.mjs";
+import { eligible } from "../server/city/guard.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const NOW = Date.UTC(2026, 10, 9, 18, 0), HOUR = 3_600_000, DAY = 86_400_000;
@@ -115,4 +116,16 @@ test("money by day: worth and the day's money in and out by kind, kept through a
   const n = days.length;
   w.step(NOW + 2 * DAY + 1000);
   assert.equal(w.players.get("ana").money_days.length, n);
+});
+
+test("on a server: a taxi goes to a place in the city, its quote held to a ride's size; a listing is named", () => {
+  const canon = { inBounds: (x, z) => Math.abs(x) < 3000 && Math.abs(z) < 3000 };
+  const ok = eligible(null, canon, {}, "ana", "call_taxi", { dest: { name: "x".repeat(300), x: 10, z: 20, extra: 1 }, minutes: 900, km: 250 }, AT);
+  assert.deepEqual(ok.dest, { name: "x".repeat(80), x: 10, z: 20 });
+  assert.equal(ok.minutes, 30);
+  assert.equal(ok.km, 60);
+  assert.throws(() => eligible(null, canon, {}, "ana", "call_taxi", { dest: { x: 9e6, z: 0 } }, AT), /place in the city/);
+  assert.throws(() => eligible(null, canon, {}, "ana", "call_taxi", {}, AT), /place in the city/);
+  assert.throws(() => eligible(null, canon, {}, "ana", "buy_listing", { listing: { id: 1 } }, AT), /which listing/);
+  assert.equal(eligible(null, canon, {}, "ana", "buy_listing", { listing: "listing:1" }, AT).listing, "listing:1");
 });

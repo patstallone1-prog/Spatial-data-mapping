@@ -121,5 +121,15 @@ export function eligible(world, canon, srv, pid, command, args, here) {
     }
     if (Math.hypot(args.found.x - here.x, args.found.z - here.z) > 6) throw new Refused("too far to reach");
   }
+  // The phone's taxi (docs/city/phone-world.mjs): to a place in the city, its name a name, the
+  // quote's minutes and kilometres no more than a ride in it can be.
+  if (command === "call_taxi") {
+    const d = args.dest;
+    if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z) || !canon.inBounds(d.x, d.z)) throw new Refused("a taxi goes to a place in the city");
+    args.dest = { name: String(d.name || "there").slice(0, 80), x: d.x, z: d.z };
+    if (typeof args.minutes === "number") args.minutes = Math.max(1, Math.min(30, Math.round(args.minutes)));
+    if (typeof args.km === "number") args.km = Math.min(args.km, 60);
+  }
+  if (command === "buy_listing" && typeof args.listing !== "string") throw new Refused("which listing?");
   return args;
 }

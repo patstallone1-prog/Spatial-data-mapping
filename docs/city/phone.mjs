@@ -121,6 +121,21 @@ export const PHONE_CSS = `
 #kb-phone .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}#kb-phone .chips::-webkit-scrollbar{display:none}
 #kb-phone .chips button{flex:none;border:0;border-radius:999px;background:#1c1c1e;color:inherit;font:600 14px/1 -apple-system,system-ui,sans-serif;padding:9px 14px;cursor:pointer;white-space:nowrap}
 #kb-phone .chips button[aria-pressed=true]{background:#f5f5f7;color:#000}
+/* the view's own panels drawn in the phone (the controls, the online lender: view.mjs sideInto) */
+#kb-phone .kb-side-in{font-size:15px;line-height:1.4}
+#kb-phone .kb-side-in>h3{display:none}
+#kb-phone .kb-side-in>h3+p.note{display:none}
+#kb-phone .kb-side-in>input[type=search],#kb-phone .kb-side-in>div:has(>select),#kb-phone .kb-side-in>h3~.tabs:first-of-type{display:none}
+#kb-phone .kb-side-in h4{margin:16px 0 6px;font:600 13px/1.2 -apple-system,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#8e8e93}
+#kb-phone .kb-side-in table{width:100%;border-collapse:collapse;background:#1c1c1e;border-radius:14px;overflow:hidden}
+#kb-phone .kb-side-in td{padding:10px 12px;vertical-align:top;border-top:1px solid #2c2c2e;font-size:14px}
+#kb-phone .kb-side-in tr:first-child td{border-top:0}
+#kb-phone .kb-side-in kbd{display:inline-block;font:600 13px/1 ui-monospace,monospace;background:#2c2c2e;border-radius:6px;padding:4px 7px;white-space:nowrap}
+#kb-phone .kb-side-in .note{color:#8e8e93;font-size:14px;margin:6px 2px}
+#kb-phone .kb-side-in button{border:0;border-radius:10px;background:#2c2c2e;color:#f5f5f7;font:600 14px/1.2 -apple-system,system-ui,sans-serif;padding:8px 12px;margin:3px 4px 3px 0;cursor:pointer}
+#kb-phone .kb-side-in button.primary,#kb-phone .kb-side-in .tabs button[aria-pressed=true]{background:#0a84ff;color:#fff}
+#kb-phone .kb-side-in .tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+#kb-phone .kb-side-in input,#kb-phone .kb-side-in select{background:#1c1c1e;color:inherit;border:0;border-radius:8px;padding:6px 8px;font:inherit}
 #kb-phone .toast{position:absolute;left:5%;right:5%;top:calc(var(--pw,390px) * .14);z-index:6;border-radius:16px;background:rgba(44,44,46,.96);padding:12px 14px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer}
 `;
 
