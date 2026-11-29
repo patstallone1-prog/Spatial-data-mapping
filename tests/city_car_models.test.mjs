@@ -55,7 +55,7 @@ test("the bought-in models are most of the street, in California's order, the re
   const N = 40000, counts = {};
   for (let i = 0; i < N; i += 1) {
     const shade = (i * 0.6180339887 + 0.137) % 1;
-    for (const kind of ["sedan", "suv", "pickup", "economy", "compact_ev", "delivery_van", "tow_truck", "taxi", "ambulance"]) {
+    for (const kind of ["sedan", "suv", "pickup", "economy", "compact_ev", "delivery_van", "tow_truck", "taxi", "patrol", "ambulance"]) {
       const b = bodyOf(kind, shade), key = `${kind}:${b.source}:${b.id}`;
       counts[key] = (counts[key] || 0) + 1;
     }

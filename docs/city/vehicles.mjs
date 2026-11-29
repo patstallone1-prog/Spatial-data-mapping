@@ -29,7 +29,7 @@ export const VEHICLE_DIMS = {
   sports: FLEET_DIMS.porsche,
   // What comes to a crash (crash-scene.mjs): the imported type III ambulance (its drawn size,
   // cars.json), and the Frontier as a tow truck.
-  ambulance: [2.454, 2.786, 6.9], tow_truck: [2.03, 1.96, 5.89],
+  ambulance: [2.584, 2.665, 7.0], tow_truck: [2.03, 1.96, 5.89],
 };
 //: The fleet's file for a kind at a tier: "npc" (the traffic nearest you: the pack's LOD1, the
 //: Porsche cut to 15,000 triangles from its 200,000), "mid" (the traffic further off: about 1,600
@@ -65,7 +65,7 @@ export const CAR_MODELS = {
   promaster: { kind: "delivery_van", dims: [2.493, 2.55, 6.364], registrations: null, title: "Ram ProMaster high roof" },
   // The ambulance (2026-11-28: "import an ambulance"): a Ford E-series cutaway with a type III
   // modular box, as San Francisco's private and fire-department ambulances are.
-  e450: { kind: "ambulance", dims: [2.454, 2.786, 6.9], registrations: null, title: "Ford E-450 type III ambulance" },
+  e450: { kind: "ambulance", dims: [2.584, 2.665, 7.0], registrations: null, title: "Ford E-450 type III ambulance" },
 };
 //: California's new light vehicles registered in 2024 (the same report: 482,708 cars and
 //: 1,276,492 light trucks), and each private kind's share of the city's cars (fleet.mjs
