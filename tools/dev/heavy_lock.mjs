@@ -28,18 +28,42 @@ export function lockOwner(dir = lockPath()) {
   } catch { return null; }
 }
 
+//: Whoever has waited longest goes next. Each waiter leaves a ticket (its arrival time and pid)
+//: beside the lock and only the oldest ticket whose owner is still alive tries for the lock:
+//: taken by whoever polled at the right moment, one job waited 26 minutes while later ones went
+//: through (2026-11-28). Returns { first(): whether this ticket is the oldest, done() }.
+function queueTicket(dir) {
+  const queue = `${dir}.queue`;
+  fs.mkdirSync(queue, { recursive: true });
+  const mine = `${String(Date.now()).padStart(15, "0")}-${process.pid}`;
+  fs.writeFileSync(path.join(queue, mine), "");
+  const done = () => fs.rmSync(path.join(queue, mine), { force: true });
+  const first = () => {
+    for (const name of fs.readdirSync(queue).sort()) {
+      if (name === mine) return true;
+      if (alive(Number(name.split("-")[1]))) return false;
+      fs.rmSync(path.join(queue, name), { force: true });   // its owner is gone
+    }
+    return true;
+  };
+  return { first, done };
+}
+
 //: Take the lock, waiting up to ``waitS`` for another job to finish. Returns a release function.
 export async function acquireHeavyLock({ what = "heavy job", waitS = 3600, pollMs = 4000, dir = lockPath(), log = console.error } = {}) {
-  const until = Date.now() + waitS * 1000;
+  const until = Date.now() + waitS * 1000, ticket = queueTicket(dir);
   let told = 0;
   for (;;) {
-    try {
-      fs.mkdirSync(dir);
-      fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify({ pid: process.pid, what, since: new Date().toISOString() }));
-      let released = false;
-      return () => { if (!released) { released = true; fs.rmSync(dir, { recursive: true, force: true }); } };
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+    if (ticket.first()) {
+      try {
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify({ pid: process.pid, what, since: new Date().toISOString() }));
+        ticket.done();
+        let released = false;
+        return () => { if (!released) { released = true; fs.rmSync(dir, { recursive: true, force: true }); } };
+      } catch (error) {
+        if (error.code !== "EEXIST") { ticket.done(); throw error; }
+      }
     }
     const owner = lockOwner(dir);
     if (!owner) {
@@ -49,7 +73,7 @@ export async function acquireHeavyLock({ what = "heavy job", waitS = 3600, pollM
       await sleep(200);
       continue;
     }
-    if (Date.now() > until) throw new Error(`heavy lock still held by pid ${owner.pid} (${owner.what}) after ${waitS}s`);
+    if (Date.now() > until) { ticket.done(); throw new Error(`heavy lock still held by pid ${owner.pid} (${owner.what}) after ${waitS}s`); }
     if (Date.now() - told > 60000) { told = Date.now(); log(`waiting for the heavy lock: pid ${owner.pid} (${owner.what}, since ${owner.since})`); }
     await sleep(pollMs);
   }
