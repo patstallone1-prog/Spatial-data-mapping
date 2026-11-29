@@ -58,6 +58,24 @@ HOME_MAX_HEIGHT_M = 13.0
 TILE_DEG = 0.02
 STORE_HOUSES = "interiors/houses"
 STORE_OVERLAY = "interiors/overlay"
+#: A rerun goes under a versioned prefix (``--prefix interiors/v2``) that only newer page code
+#: reads, never over the live objects: ``<prefix>/houses``, ``<prefix>/shops``, ``<prefix>/overlay``.
+#: Its overlay tiles also list ``retired``: the buildings the rerun tried and did not accept,
+#: which the page then leaves unfurnished instead of falling back to the older layout.
+STORE_PREFIX = "interiors"
+
+
+def use_prefix(prefix: str) -> None:
+    """Point every store path at ``prefix`` (``interiors`` is the live, unversioned one)."""
+    global STORE_HOUSES, STORE_OVERLAY, STORE_PREFIX
+    prefix = prefix.strip("/")
+    if prefix != "interiors" and not prefix.startswith("interiors/v"):
+        raise ValueError("a rerun's prefix is interiors/v<N>")
+    STORE_PREFIX, STORE_HOUSES, STORE_OVERLAY = prefix, f"{prefix}/houses", f"{prefix}/overlay"
+
+
+def versioned() -> bool:
+    return STORE_PREFIX != "interiors"
 
 
 def region_base(region: str) -> Path:
@@ -107,13 +125,19 @@ def eligible(region: str, *, max_area: float = 240, homes: bool = False) -> list
     return sorted(rows, key=lambda r: hashlib.sha256(r["osm_id"].encode()).hexdigest())
 
 
-def home_selection(region: str, out: Path, *, max_area: float = 240, marina_first: bool = False) -> list[dict]:
-    """--homes: the region's homes less those the site furnishes, frozen on first use."""
+def home_selection(region: str, out: Path, *, max_area: float = 240, marina_first: bool = False,
+                   ids: list[str] | None = None) -> list[dict]:
+    """--homes: the region's homes less those the site furnishes, frozen on first use; with
+    ``ids``, exactly those of them (a rerun of what an earlier run put in the store)."""
     path = out / region / "selection.json"
     if path.exists():
         return json.loads(path.read_text())
-    furnished = set(json.loads((PUBLISHED / "map-overlay.json").read_text())["buildings"])
-    rows = [row for row in eligible(region, max_area=max_area, homes=True) if row["osm_id"] not in furnished]
+    if ids is not None:
+        wanted = {str(i) for i in ids}
+        rows = [row for row in eligible(region, max_area=max_area, homes=True) if row["osm_id"] in wanted]
+    else:
+        furnished = set(json.loads((PUBLISHED / "map-overlay.json").read_text())["buildings"])
+        rows = [row for row in eligible(region, max_area=max_area, homes=True) if row["osm_id"] not in furnished]
     if marina_first:
         rows.sort(key=lambda r: r.get("priority_area") != "Marina")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,11 +253,23 @@ def publish_to_store(folder: Path, store, out: Path | None = None) -> int:
     by_tile: dict[str, dict] = {}
     for osm_id, ref in put.items():
         by_tile.setdefault(tile_key(*ref["origin_lon_lat"]), {})[osm_id] = ref
+    # Under a versioned prefix, the houses tried and not accepted are listed as retired.
+    retired: dict[str, set] = {}
+    if versioned():
+        tried = {str(r["osm_id"]): r["origin_lon_lat"] for r in json.loads((folder / "request.json").read_text())} \
+            if (folder / "request.json").exists() else {}
+        for osm_id, origin in tried.items():
+            if osm_id not in put:
+                retired.setdefault(tile_key(*origin), set()).add(osm_id)
+                by_tile.setdefault(tile_key(*origin), {})
     counts = {}
     for key, houses in sorted(by_tile.items()):
         def add(tile, key=key, houses=houses):
             tile = tile or {"schema": "kerbside.inferred_house_overlay/1", "tile": key, "buildings": {}}
             tile["buildings"].update(houses)
+            if versioned():
+                gone = (set(tile.get("retired", [])) | retired.get(key, set())) - set(tile["buildings"])
+                tile["retired"] = sorted(gone)
             return tile
         counts[key] = len(_merge_json(store, f"{STORE_OVERLAY}/{key}.json", add)["buildings"])
     if counts:
@@ -323,7 +359,12 @@ def main() -> None:
     parser.add_argument("--batch-ids", default="", help="with --batch: the batch's homes (osm ids, comma separated), "
                         "taken from the region's homes whatever the site furnishes now")
     parser.add_argument("--counts", action="store_true", help="print each region's batch count as JSON")
+    parser.add_argument("--prefix", default="interiors", help="the store prefix: interiors/v2 for a rerun "
+                        "only newer page code reads (never over the live interiors/houses|overlay)")
+    parser.add_argument("--ids-file", type=Path, help="with --homes: rerun exactly these homes (a JSON list "
+                        "of osm ids), furnished on the site or not")
     args = parser.parse_args()
+    use_prefix(args.prefix)
     args.out.mkdir(parents=True, exist_ok=True)
     if args.counts:
         print(json.dumps(batch_counts(args.regions)))
@@ -398,8 +439,9 @@ def run_homes(args) -> None:
         from smc.cloud.store import open_store
         store = open_store(args.store, role="public")
     queues = {}
+    wanted = json.loads(args.ids_file.read_text()) if getattr(args, "ids_file", None) else None
     for region in args.regions:
-        rows = home_selection(region, args.out, max_area=args.max_area, marina_first=args.marina_first)
+        rows = home_selection(region, args.out, max_area=args.max_area, marina_first=args.marina_first, ids=wanted)
         queues[region] = [(region, i // BATCH, rows[i:i + BATCH]) for i in range(0, len(rows), BATCH)]
         print(f"{region}: {len(rows)} homes, {len(queues[region])} batches", flush=True)
     if args.count:

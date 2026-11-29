@@ -82,6 +82,58 @@ def listing_service(row, tag, google=None):
     return out
 
 
+EXTERIORS = ROOT / "docs/storefront-exteriors.json"
+
+
+def _storefronts():
+    return json.loads(EXTERIORS.read_text()).get("buildings", {}) if EXTERIORS.exists() else {}
+
+
+def todays_front(row, plan):
+    """The designed front a venue has today (docs/storefront-exteriors.json): its public door's
+    middle as the layout's entrance, and its windows as the envelope's, in the row's own local
+    metres. A layout fitted to an older front put its door and dining room where the street front
+    no longer has them. Returns (entrance or None, windows)."""
+    import math
+
+    from shapely.geometry import LineString, Point, shape
+
+    if not plan:
+        return None, []
+    (lon0, lat0), (lon1, lat1) = row["origin_lon_lat"], plan["origin_lon_lat"]
+    kx = 111320 * math.cos(math.radians(lat0))
+    dx, dy = (lon1 - lon0) * kx, (lat1 - lat0) * 111320
+    poly = shape(row["footprint"])
+    ring = list(poly.exterior.coords)
+    edges = [LineString(ring[i:i + 2]) for i in range(len(ring) - 1)]
+    doors, windows = [], []
+    for f in plan.get("facades", []):
+        a, b = (f["a"][0] + dx, f["a"][1] + dy), (f["b"][0] + dx, f["b"][1] + dy)
+        length = math.dist(a, b)
+        if length < 0.3:
+            continue
+        mid = Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        edge = min(range(len(edges)), key=lambda i: edges[i].distance(mid))
+        if edges[edge].distance(mid) > 0.4:
+            continue
+        at = lambda u: (a[0] + (b[0] - a[0]) * u / length, a[1] + (b[1] - a[1]) * u / length)  # noqa: E731
+        ea, eb = ring[edge], ring[edge + 1]
+        for o in f.get("openings", []):
+            if o["kind"] == "door" and f.get("role", "public") == "public":
+                doors.append((o["w"], at(o["u"] + o["w"] / 2)))
+            elif o["kind"] == "window" and o["w"] >= 0.3:
+                start = LineString([ea, eb]).project(Point(at(o["u"])))
+                windows.append({"id": f"{row['id']}:storefront:{len(windows)}", "kind": "window", "edge": edge,
+                                "a": list(ea), "b": list(eb), "u": start, "w": o["w"], "v": o.get("v", 0), "h": o["h"],
+                                "grade": "designed_storefront_today", "source": f["id"]})
+    entrance = None
+    if doors:
+        _, (x, y) = max(doors)
+        p = poly.exterior.interpolate(poly.exterior.project(Point(x, y)))
+        entrance = [p.x, p.y]
+    return entrance, windows
+
+
 def restaurant_jobs(keep, region="sf-corridor"):
     from build_inferred_restaurants import ALL_FOOD_TAGS, candidates
 
@@ -89,11 +141,15 @@ def restaurant_jobs(keep, region="sf-corridor"):
     tags = {str(w["osm_id"]): w["shops"][0].get("t") for w in (world or {}).get("ways", [])
             if w.get("kind") == "building" and len(w.get("shops") or []) == 1}
     services = json.loads(PRICES.read_text()).get("services", {}) if PRICES.exists() else {}
-    return [
-        {"engine": "restaurant", "osm_id": r["osm_id"], "name": r["name"],
-         "row": listing_service(r, tags.get(r["osm_id"]), services.get(r["id"]))}
-        for r in candidates(region, tags=ALL_FOOD_TAGS, keep=keep)
-    ]
+    fronts = _storefronts()
+    jobs = []
+    for r in candidates(region, tags=ALL_FOOD_TAGS, keep=keep):
+        entrance, windows = todays_front(r, fronts.get(r["osm_id"]))
+        if entrance:
+            r = {**r, "entrance": entrance, "entrance_source": "designed storefront door today"}
+        jobs.append({"engine": "restaurant", "osm_id": r["osm_id"], "name": r["name"], "windows": windows,
+                     "row": listing_service(r, tags.get(r["osm_id"]), services.get(r["id"]))})
+    return jobs
 
 
 def store_jobs(keep):
@@ -159,6 +215,9 @@ def solve(job):
 
             h = infer_restaurant(RestaurantInput.from_json(row))
             h.update(name=row["name"], input_evidence=row)
+            # Today's storefront windows where the front is designed, not the engine's guess.
+            if job.get("windows"):
+                h["envelope"]["windows"] = job["windows"]
         elif job["engine"] == "store":
             from smc.interiors.stores import StoreInput, infer_store, validate_store
 
@@ -180,8 +239,10 @@ def solve(job):
 
 
 def publish(store, region, job, house, footprints):
-    from run_interior_engine import STORE_OVERLAY, TILE_DEG, _gzipped, _merge_json, tile_key
+    import run_interior_engine as engine
+    from run_interior_engine import TILE_DEG, _gzipped, _merge_json, tile_key
 
+    STORE_OVERLAY = engine.STORE_OVERLAY
     key = f"{STORE_SHOPS}/{region}/osm-{job['osm_id']}.json"
     store.put(key, _gzipped(house), content_type="application/json", content_encoding="gzip",
               cache_control="public, max-age=3600")
@@ -208,6 +269,27 @@ def publish(store, region, job, house, footprints):
     return key
 
 
+def retire(store, jobs, results):
+    """Under a versioned prefix: the venues this rerun tried and did not fit are listed as
+    ``retired`` in their overlay tiles, so the page leaves them unfurnished rather than show the
+    older layout."""
+    import run_interior_engine as engine
+    from run_interior_engine import _merge_json, tile_key
+
+    if not engine.versioned():
+        return
+    by_tile: dict[str, set] = {}
+    for job in jobs:
+        if not results.get(job["osm_id"], {}).get("passed"):
+            by_tile.setdefault(tile_key(*job["row"]["origin_lon_lat"]), set()).add(job["osm_id"])
+    for tile, ids in by_tile.items():
+        def add(value, tile=tile, ids=ids):
+            value = value or {"schema": "kerbside.inferred_house_overlay/1", "tile": tile, "buildings": {}}
+            value["retired"] = sorted((set(value.get("retired", [])) | ids) - set(value["buildings"]))
+            return value
+        _merge_json(store, f"{engine.STORE_OVERLAY}/{tile}.json", add)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", type=Path, required=True)
@@ -216,7 +298,14 @@ def main():
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     p.add_argument("--store", help="the public store URL: publish each accepted layout")
     p.add_argument("--list", action="store_true", help="only list the venues each engine would try")
+    p.add_argument("--prefix", default="interiors", help="the store prefix: interiors/v2 for a rerun only "
+                   "newer page code reads (never over the live interiors/shops|overlay)")
     a = p.parse_args()
+    global STORE_SHOPS
+    import run_interior_engine as engine
+
+    engine.use_prefix(a.prefix)
+    STORE_SHOPS = f"{engine.STORE_PREFIX}/shops"
     box = tuple(float(v) for v in a.bbox.split(","))
     engines = [e for e in a.engines.split(",") if e]
     keep = inside(box)
@@ -297,6 +386,8 @@ def main():
                   f"({seconds:.0f} s) eta {eta / 60:.1f} min" + ("" if house else f" — {reason[:160]}"),
                   flush=True)
     save()
+    if store is not None:
+        retire(store, jobs, results)
     summary = json.loads(done_path.read_text())
     print(f"done: {summary['passed']}/{summary['total']} fitted", summary["by_engine"], flush=True)
     return 0

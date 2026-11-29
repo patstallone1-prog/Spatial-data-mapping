@@ -468,8 +468,29 @@ function addPhotoGarages(ways) {
   }
   return stats;
 }
+//: Every garage fitted to its own wall once, as the door is drawn (garagePanel: no wider than 0.9
+//: of the wall, its whole width on the wall): the width and the place along the wall that the
+//: windows are laid round (homeWindowLayout, the shells' reservations), doors are moved off
+//: (moveDoorOffGarages) and the door is drawn at are then the same numbers. They were not: the
+//: panel narrowed and slid a garage near a corner while everything else kept the kerb cut's,
+//: and windows stood over the door drawn, or a gap of wall stood where the opening was kept
+//: (docs/84-buildings.md). Returns how many garages it changed.
+function fitGaragesToWalls(ways) {
+  let fitted = 0;
+  for (const way of ways) for (const g of way.garages || []) {
+    const [ax, ay] = xy(g.a[0], g.a[1]), [bx, by] = xy(g.b[0], g.b[1]);
+    const length = Math.hypot(bx - ax, by - ay);
+    if (!(length > 0.5)) continue;
+    const w = Math.min(Number.isFinite(g.w) ? g.w : 2.6, length * 0.9), half = w / 2;
+    const t = Math.min(Math.max((Number(g.t) || 0) * length, half), Math.max(half, length - half)) / length;
+    if (Math.abs(w - g.w) > 1e-6 || Math.abs(t - g.t) > 1e-9) fitted += 1;
+    g.w = w; g.t = t;
+  }
+  return fitted;
+}
 const garageStats = normaliseGarages(DATA.ways || []);
 Object.assign(garageStats, addPhotoGarages(DATA.ways || []));
+garageStats.fittedToWall = fitGaragesToWalls(DATA.ways || []);
 const unnamedShops = inferUnnamedShops(DATA.ways || []);
 for (const way of DATA.ways || []) {
   const edit = way.kind === "building" && EXTERIOR_EDITS.get(String(way.osm_id));

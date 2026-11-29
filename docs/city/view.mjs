@@ -3667,7 +3667,8 @@ diffuseColor.rgb *= kbCloth;`);
     // Unlit colours, shaded by hand: a light added to the scene would recompile every material in it.
     const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
     const lambert = (o) => flat(o.color, o.side ? { side: o.side } : {});
-    const wall = flat(0xe4ddd1, { side: THREE.BackSide }), sideWall = flat(0xd3cbbd, { side: THREE.BackSide });
+    // (Both faces: a wall seen from either side is there -- docs/84-buildings.md.)
+    const wall = flat(0xe4ddd1, { side: THREE.DoubleSide }), sideWall = flat(0xd3cbbd, { side: THREE.DoubleSide });
     const floor = flat(0x8a6f55, { side: THREE.BackSide });
     const ceiling = flat(0xf4f2ee, { side: THREE.BackSide });
     // The shop window as the houses' are (module 25, WINDOW_GLASS): grey, a little worn, and

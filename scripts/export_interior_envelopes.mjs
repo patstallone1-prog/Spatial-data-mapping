@@ -7,7 +7,7 @@ const root=new URL('../',import.meta.url),read=p=>JSON.parse(fs.readFileSync(new
 const source=rendererSource();
 const names=['random','xy','pageToTerrain','rawTerrainHeightAt','groundBaseFor','entryFloorY','insideFootprint','buildingAt','frontageNormalFor','frontageFitFor','homeStoreyCount','homeStoreyHeight','regularHomeWindows','windowTooNear','designedHomeWindows','frontageWindowsOnEdge','editedEdge','homeWindowLayout','photographedEdge','balconyPart','balconyProposal','inferredBalconies','footprintWalls','bestFacadeWall','wallPoint','garagesOnWall','streetDistanceFacing','partyWall','frontDoorSpot','indexJunctionVertices','isUnmarkedService','isTunnelWay','distanceToSegmentSquared','garageSpansOnEdge','takeDownGarage','moveDoorOffGarages','doorOn','photoEntryDoor','settleDoors'];
 const withGarages=process.argv.includes('--with-garages');
-if(withGarages)names.push('normaliseGarages','cutOnWall','cutDrawnWidth','drivewayZone','outwardBearing','pointInRing','fitOpeningOnOutline','addPhotoGarages','garageOnItsCut','garageFrontBlocked','openingsClash');
+if(withGarages)names.push('normaliseGarages','cutOnWall','cutDrawnWidth','drivewayZone','outwardBearing','pointInRing','fitOpeningOnOutline','addPhotoGarages','garageOnItsCut','garageFrontBlocked','openingsClash','fitGaragesToWalls');
 const functions=names.map(n=>{const match=source.match(new RegExp(`function ${n}\\([^\n]*?\{[^\n]*?\}[^\n]*$`,'m')) || source.match(new RegExp(`function ${n}\\([^]*?\\n}`));if(!match)throw Error(`missing canonical ${n}`);return match[0];}).join('\n');
 // Which region's shells: KERBSIDE_REGION names one under docs/regions/; unset, the corridor beside the page.
 const REGION=process.env.KERBSIDE_REGION||'sf-corridor',BASE=REGION==='sf-corridor'?'docs/':`docs/regions/${REGION}/`;
@@ -28,7 +28,7 @@ const entries=new Map();for(const way of DATA.ways){if(way.kind!=='building'||!w
 const local=way.points.map(p=>{const [x,y]=xy(...p);return [x,-y];}),xs=local.map(p=>p[0]),zs=local.map(p=>p[1]);
 const e={way,local,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};entries.set(String(way.osm_id),e);
 for(let x=Math.floor(e.minX/FOOTPRINT_CELL);x<=Math.floor(e.maxX/FOOTPRINT_CELL);x++)for(let z=Math.floor(e.minZ/FOOTPRINT_CELL);z<=Math.floor(e.maxZ/FOOTPRINT_CELL);z++){const k=x+':'+z;if(!footprintGrid.has(k))footprintGrid.set(k,[]);footprintGrid.get(k).push(e);}}
-if(RESIDENTIAL_MODE){normaliseGarages(DATA.ways);addPhotoGarages(DATA.ways);}
+if(RESIDENTIAL_MODE){normaliseGarages(DATA.ways);addPhotoGarages(DATA.ways);fitGaragesToWalls(DATA.ways);}
 `,context);
 context.fits=read(BASE+'sf-corridor-interiors.json').buildings;
 context.inputs=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));

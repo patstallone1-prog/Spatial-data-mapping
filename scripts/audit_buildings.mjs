@@ -138,8 +138,55 @@ export function auditPage(dump, storedDir = null) {
     out.rooms.measured += 1;
     for (const m of r.rooms) if (m.far > Math.max(4, m.points * 0.02)) out.rooms.outside.push({ id: r.id, name: r.name, room: m.name, far: m.far, points: m.points, worst: m.worst });
   }
+  // Each garage as the data has it (its kerb cut's place and width on its wall) against the door
+  // drawn for it: the misfit in cm at either side; and the windows laid over the data's opening.
+  for (const b of dump.buildings) for (const g of b.garages || []) {
+    const s = seg(g.a, g.b), cx = g.a[0] + (g.b[0] - g.a[0]) * g.t, cz = g.a[1] + (g.b[1] - g.a[1]) * g.t;
+    const quad = (dump.garageQuads || []).filter((q) => Math.max(...q.map((p) => p[1])) - Math.min(...q.map((p) => p[1])) > 0.3)
+      .map((q) => ({ q, d: Math.hypot(q.reduce((a, p) => a + p[0], 0) / 4 - cx, q.reduce((a, p) => a + p[2], 0) / 4 - cz) }))
+      .sort((m, n) => m.d - n.d)[0];
+    if (!quad || quad.d > 3) { out.garages.vsOpening.push({ id: b.id, drawn: false }); continue; }
+    const along = quad.q.map((p) => (p[0] - g.a[0]) * s.ux + (p[2] - g.a[1]) * s.uz), u = g.t * s.L;
+    const misfit = Math.max(Math.abs(Math.min(...along) - (u - g.w / 2)), Math.abs(Math.max(...along) - (u + g.w / 2)));
+    out.garages.vsOpening.push({ id: b.id, drawn: true, cm: Math.round(misfit * 100) });
+    // The windows on the garage's own wall that overlap the opening as the data has it.
+    const edge = b.ring.findIndex((p, i) => i + 1 < b.ring.length && Math.hypot(p[0] - g.a[0], p[1] - g.a[1]) < 0.3 && Math.hypot(b.ring[i + 1][0] - g.b[0], b.ring[i + 1][1] - g.b[1]) < 0.3);
+    const layout = b.layout?.edges.find((e) => e.edge === edge);
+    for (const [wu, wv, ww] of layout?.windows || []) if (wu < u + g.w / 2 && wu + ww > u - g.w / 2 && wv < b.layout.floor + (g.h || 2.7)) out.windows.overGarage += 1;
+  }
+  const fits = out.garages.vsOpening.filter((v) => v.drawn);
+  out.garages.misfit = { garages: out.garages.vsOpening.length, drawn: fits.length, notDrawn: out.garages.vsOpening.length - fits.length,
+    over2cm: fits.filter((v) => v.cm > 2).length, over10cm: fits.filter((v) => v.cm > 10).length, worstCm: Math.max(0, ...fits.map((v) => v.cm)) };
+  out.garages.misfitCases = fits.filter((v) => v.cm > 2).sort((m, n) => n.cm - m.cm).slice(0, 40);
   if (storedDir) out.interiors = interiorsAgainstShell(dump, storedDir);
   return out;
+}
+
+//: The city's own shop rooms (view.mjs shopFrame) for every shop place in the dump, laid as the
+//: old frame laid them (a box up to 22 m wide on the front's middle) and as fitRoomRect lays them:
+//: the share of each room's floor outside its building.
+export async function shopRoomsOutside(dump) {
+  const { fitRoomRect } = await import("../docs/city/store-room.mjs");
+  const inside = (ring, x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [ax, az] = ring[i], [bx, bz] = ring[j]; if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) c = !c; } return c; };
+  const res = { shops: 0, old: { outside: 0, cases: [] }, fitted: { outside: 0, cases: [], none: 0 } };
+  for (const p of dump.places || []) {
+    const I = p.front, ring = p.ring;
+    if (!I || !ring || p.kitchen) continue;   // (restaurants are planned clipped to the outline)
+    res.shops += 1;
+    let D = Math.min(I.depth, 20), W = Math.max(3, Math.min(12, I.half * 2));
+    const v0 = (x, z) => (x - I.x) * I.nz - (z - I.z) * I.nx, u0 = (x, z) => (x - I.x) * I.nx + (z - I.z) * I.nz;
+    if (p.shops.length <= 1) W = Math.max(W, Math.min(22, 2 * Math.max(...ring.map(([x, z]) => Math.abs(v0(x, z))))));
+    const outline = ring.map(([x, z]) => [v0(x, z), u0(x, z)]);
+    const share = (c, w, d) => { let n = 0, out = 0; for (let i = 0; i < 20; i++) for (let k = 0; k < 20; k++) { n++; if (!inside(outline, c - w / 2 + (w * (i + 0.5)) / 20, (d * (k + 0.5)) / 20)) out++; } return out / n; };
+    const old = share(0, W, D);
+    if (old > 0.02) { res.old.outside += 1; res.old.cases.push({ id: p.id, name: p.name, share: Math.round(old * 100) }); }
+    const fit = fitRoomRect(outline, { width: W, depth: D, doorX: p.door ? v0(p.door.x, p.door.z) : 0 });
+    if (!fit) { res.fitted.none += 1; continue; }
+    const now = share(fit.centre, fit.width, fit.depth);
+    if (now > 0.02) { res.fitted.outside += 1; res.fitted.cases.push({ id: p.id, name: p.name, share: Math.round(now * 100) }); }
+  }
+  res.old.cases.sort((a, b) => b.share - a.share);
+  return res;
 }
 
 //: Each stored interior's windows (its envelope, laid against the shell of its day) against the
@@ -179,8 +226,27 @@ function interiorsAgainstShell(dump, storedDir) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [mode, target] = process.argv.slice(2);
   const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : null; };
-  const result = mode === "stored" ? stored(target) : mode === "page" ? auditPage(JSON.parse(fs.readFileSync(target, "utf8")).steps.at(-1).value, flag("stored")) : null;
-  if (!result) { console.error("usage: audit_buildings.mjs stored <folder> | page <dump.json> [--stored <folder>]"); process.exit(2); }
+  // A page run's steps, each a part of the dump (audit_buildings_page.js KB_AUDIT.parts), merged.
+  const merged = () => {
+    const steps = JSON.parse(fs.readFileSync(target, "utf8")).steps.map((s) => s.value).filter((v) => v && typeof v === "object" && v.counts);
+    const dump = { buildings: [], garageQuads: [], places: [], rooms: [], shots: {}, errors: [] };
+    for (const v of steps) for (const [k, x] of Object.entries(v)) {
+      if (Array.isArray(x) && Array.isArray(dump[k])) dump[k].push(...x);
+      else if (k === "shots") Object.assign(dump.shots, x);
+      else if (x !== null && x !== undefined && !(k in dump && Array.isArray(dump[k]))) dump[k] = x;
+    }
+    return dump;
+  };
+  let result = null;
+  if (mode === "stored") result = stored(target);
+  else if (mode === "page") { const dump = merged(); result = auditPage(dump, flag("stored")); result.shopRooms = await shopRoomsOutside(dump); }
+  else if (mode === "shots") {
+    const dump = merged(), dir = flag("out") || "build/checks";
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, url] of Object.entries(dump.shots)) fs.writeFileSync(path.join(dir, `${flag("tag") || ""}${name}.png`), Buffer.from(url.split(",")[1], "base64"));
+    result = { written: Object.keys(dump.shots), errors: dump.errors };
+  }
+  if (!result) { console.error("usage: audit_buildings.mjs stored <folder> | page <dump.json> [--stored <folder>] | shots <dump.json> [--out dir] [--tag prefix]"); process.exit(2); }
   if (flag("json")) fs.writeFileSync(flag("json"), JSON.stringify(result, null, 1));
   const { rows, ...rest } = result;
   console.log(JSON.stringify(rest, (k, v) => (Array.isArray(v) && v.length > 12 ? [...v.slice(0, 12), `... ${v.length} in all`] : v), 1));
