@@ -167,6 +167,11 @@ Then:
 - **Clicking the plate** (pick kind `plate`) walks you to the seat nearest it, sits you down, and
   holds the meal. Eating then plays through `eat-play.mjs` with the arm and the utensil.
 - While you eat, the plate on the table is hidden, since the eating draws it.
+- **Eating from your eyes shows your arms** (`docs/city/fp-arms.mjs`). In first person the walker
+  is not drawn, so while eating it is drawn with its head bone scaled to nothing: what is left in
+  view is the arms and hands that eat-play reaches to the food, and the chest below. The head's
+  own scale and the walker's visibility are restored when the eating ends or the view leaves the
+  eyes. Nothing is created or freed (`tests/city_fp_arms.test.mjs`).
 - A shop's room is otherwise seen in first person, but sat down at a table the view key gives
   third person, so you can watch yourself eat; standing up puts you back in your eyes.
 - Once eaten, the meal is cleared from the table.
