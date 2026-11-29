@@ -24,5 +24,6 @@ def test_indoor_first_person_spares_the_seated() -> None:
 
 def test_eyes_near_plane_can_be_set_out_while_the_body_is_drawn() -> None:
     js = _page_js()
-    assert "(state.eyeNear || 0.12)" in js
+    assert "(state.eyeNear || 0.12) : Math.max(0.5" in js
+    assert "camera.near = on ? (state.eyeNear || 0.12) : 0.5;" in js
     assert "setEyeNear: (m) => { state.eyeNear = m || null;" in js

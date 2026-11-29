@@ -2523,7 +2523,7 @@ function setFirstPerson(on) {
   const button = document.getElementById("firstperson");
   if (button) button.setAttribute("aria-pressed", on ? "true" : "false");
   // At eye height the kerb is half a metre away; the orbit camera's near plane would cut it.
-  camera.near = on ? 0.12 : 0.5;
+  camera.near = on ? (state.eyeNear || 0.12) : 0.5;
   // Leaving the walker's eyes puts the zoom back; entering starts at 1x.
   state.zoom = 1;
   camera.fov = FIRST_PERSON_FOV;

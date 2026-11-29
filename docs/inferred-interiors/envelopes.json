@@ -1,7 +1,7 @@
 {
   "schema": "kerbside.interior_envelopes/1",
   "canonical_rules_sha256": "94add66d6b3c5975b0d2132c5a757e62fd8766f29eb5f141f456664d7f1435c1",
-  "canonical_source_sha256": "f4389a347c055ae69578fa99b7f467c85ec86e0b33ea4533762842aca2ede8b6",
+  "canonical_source_sha256": "febcfac7f0e8cfba2c30cd49aae2aa26e8660996dd690185dacd01819dcdcbd2",
   "buildings": {
     "osm-460228342": {
       "id": "osm-460228342",
