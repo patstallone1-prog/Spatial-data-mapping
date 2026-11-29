@@ -49,6 +49,14 @@ Measured before → after:
   Now a stored layout always uses its ref's origin, and `interiorFitsShell` refuses it unless its
   ground floor is today's footprint (every corner within 0.35 m), in which case the fitted plan is
   drawn instead.
+- **A city room gives way to the fitted interior.** A shop seen before the store's overlay arrived
+  got a city-drawn room, and when its fitted interior was built later both stood in the shop.
+  `previewShops` now drops the drawn room once `showFittedShop` has one.
+- **Shopfront buildings have both faces of their walls.** The designed front's windows are holes
+  in the facade and the facade is drawn from the street only: through the glass of a shop with no
+  room built, the street beyond showed through the far side. Module 12 `storefrontInnerFaces`
+  draws the walls' inside faces 3 cm in (outside any room's own lining), cut at the glass, merged
+  with the city's walls.
 - **City-drawn shop rooms** (`view.mjs shopFrame`) were a box up to 22 m wide centred on the
   front's middle, standing out of a narrow or corner building over the pavement.
   `store-room.mjs fitRoomRect` lays the widest rectangle that stands wholly inside the footprint
@@ -67,6 +75,14 @@ whole on the wall; the windows (`homeWindowLayout`, the shells' reservations) an
 off garages used the kerb cut's raw width and place. `fitGaragesToWalls` (module 13) now fits every
 garage to its wall once, after the kerb cuts and photographs are merged, so all of them use the
 same numbers (`tests/test_garage_fit.py`). The envelope exporter applies the same rule.
+
+A kerb-cut garage's door was the cut's own width less 15 cm each side (a 3.5 m cut, a 3.2 m door;
+a 5 m apron, a 4.7 m door): wider than garage doors are made. `garageDoorWidth` sizes it as doors
+are made within the room the cut gives: a single door 2.44-2.74 m (8-9 ft), a double 4.88 m
+(16 ft). A photographed garage keeps its measured width and height. With a narrower door the front
+door's room goes to one side of it, not in two slivers either side. (On main, the panel's own
+narrowing and sliding moved none of 1,540 Marina garages: the orchestrator's facts, so the misfit
+seen was the door's size, not its place.)
 
 ## Exteriors read by Opus
 
