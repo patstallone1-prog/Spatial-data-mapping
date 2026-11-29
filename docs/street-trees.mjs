@@ -1,0 +1,103 @@
+// The street trees drawn from three imported models (docs/nature/trees: Poly Haven, CC0), in
+// place of the code-built street, broad and columnar kinds (module 17 treeVariant; palms and
+// conifers stay code-built). Which of the three a surveyed tree is drawn as:
+//
+//   1. on a thin pavement (its opening two feet or less across, or a walk under 2.4 m), the
+//      slender one: nothing wider fits there;
+//   2. a species the survey names, the closest of the three by its form (MODEL_OF_GENUS);
+//   3. anything else, the one whose grown height is nearest the tree's own (the lidar's top,
+//      or else what its trunk's girth says).
+//
+// Each model is made by scripts/blender_city_trees.py and scripts/build_city_trees.mjs: its bark
+// baked onto a low trunk (colour and normal), its leaves as cards drawn with the city's own leaf
+// card (no leaf texture of its own), in two tiers, near and far.
+
+//: The three, and what each stands for. ``grown_m``: a grown street tree's height of that form
+//: (approx., SF street trees: Urban Forest Plan 2014 species list, mature heights).
+export const STREET_TREES = {
+  round: { model: "round", from: "jacaranda_tree", grown_m: 13, form: "a broad rounded crown on a stout trunk: plane, magnolia, fig, acacia, gum" },
+  gnarled: { model: "gnarled", from: "island_tree_01", grown_m: 6, form: "a low rounded evergreen on a twisting trunk: olive, Victorian box, bottlebrush, strawberry tree" },
+  slender: { model: "slender", from: "tree_small_02", grown_m: 9, form: "a narrow upright tree with a small high crown: Brisbane box, water gum, pear, ginkgo" },
+};
+
+//: The survey's genus (the first word of its species) to the model drawn for it, or to "palm" /
+//: "conifer" (left to the code-built kinds).
+export const MODEL_OF_GENUS = {
+  round: ["Platanus", "Magnolia", "Ficus", "Acacia", "Metrosideros", "Ulmus", "Quercus", "Corymbia", "Eucalyptus", "Liquidambar", "Liriodendron",
+    "Celtis", "Cinnamomum", "Schinus", "Ceratonia", "Persea", "Jacaranda", "Fraxinus", "Lyonothamnus", "Zelkova", "Tilia", "Catalpa", "Robinia"],
+  gnarled: ["Pittosporum", "Olea", "Callistemon", "Arbutus", "Eriobotrya", "Prunus", "Ligustrum", "Syzygium", "Myoporum", "Pistacia", "Citrus", "Malus",
+    "Laurus", "Rhamnus", "Dodonaea", "Rhaphiolepis", "Photinia", "Crataegus", "Nerium", "Ilex", "Leptospermum", "Grevillea", "Agonis", "Melaleuca", "Cercis", "Lagerstroemia"],
+  slender: ["Tristaniopsis", "Lophostemon", "Pyrus", "Maytenus", "Ginkgo", "Betula", "Lagunaria", "Acer", "Carpinus", "Geijera", "Podocarpus"],
+  palm: ["Cordyline", "Yucca", "Dicksonia", "Syagrus", "Trachycarpus", "Chamaerops", "Washingtonia", "Phoenix", "Archontophoenix", "Butia"],
+  conifer: ["Juniperus", "Taxus", "Cupressus", "Pinus", "Afrocarpus", "Calocedrus", "Chamaecyparis", "Sequoia", "Cedrus", "Araucaria"],
+};
+const GENUS = new Map(Object.entries(MODEL_OF_GENUS).flatMap(([to, list]) => list.map((g) => [g, to])));
+
+//: A thin pavement: an opening at most this across (m: two feet), or a walk narrower than this.
+export const THIN = { opening_m: 0.62, walk_m: 2.4 };
+
+//: A tree's grown height (m) from what the survey has: the lidar's top, or its trunk (``d``,
+//: inches at breast height: about half a metre of tree an inch, approx., capped).
+export const heightOf = (tree) => (tree.h > 0 ? tree.h : Math.max(3, Math.min(20, 2.5 + (tree.d || 10) * 0.45)));
+
+//: Which model a surveyed tree is drawn as: "round" | "gnarled" | "slender", or "palm" /
+//: "conifer" for the code-built kinds, with the reason.
+export function streetTreeFor(tree) {
+  if (tree.v === "palm" || tree.v === "conifer") return { model: tree.v, why: "survey kind" };
+  const genus = String(tree.species || "").split(" ::")[0].trim().split(/\s+/)[0];
+  const known = GENUS.get(genus);
+  if (known === "palm" || known === "conifer") return { model: known, why: `genus ${genus}` };
+  const plot = Array.isArray(tree.plot) ? Math.min(...tree.plot.filter((x) => x > 0)) : null;
+  if ((plot !== null && Number.isFinite(plot) && plot <= THIN.opening_m) || (tree.walk_m > 0 && tree.walk_m < THIN.walk_m)) return { model: "slender", why: "thin pavement" };
+  if (known) return { model: known, why: `genus ${genus}` };
+  const h = heightOf(tree);
+  let best = null;
+  for (const [id, T] of Object.entries(STREET_TREES)) { const d = Math.abs(Math.log(h / T.grown_m)); if (!best || d < best.d) best = { d, id }; }
+  return { model: best.id, why: `height ${h.toFixed(1)} m` };
+}
+//: The kind module 17 instances a tree as: "model:<id>" for the imported, else the survey's own.
+export const kindFor = (tree, ready = null) => {
+  const m = streetTreeFor(tree).model;
+  return STREET_TREES[m] && (!ready || ready.has(m)) ? `model:${m}` : m === "palm" || m === "conifer" ? m : tree.v;
+};
+
+//: The height (in the code-built kinds' units) the models are drawn at, so treeScale sizes them as
+//: it sizes the code-built ones: a street tree's prototype stands about this tall.
+export const UNIT_HEIGHT = 1.1;
+
+//: The loaded models: from each GLB's "near" and "far" nodes, a group of two meshes (bark, leaves)
+//: as treeVariant returns, scaled to UNIT_HEIGHT. ``leafMaterial(tint)``: the city's leaf card
+//: material (module 17), the cards' own colours carried as vertex colours. Returns a Map id ->
+//: { near, far } of THREE.Group.
+export function streetTreeGroups(THREE, gltfs, leafMaterial, dress = (m) => m) {
+  const out = new Map();
+  for (const [id, gltf] of gltfs) {
+    const tiers = {};
+    for (const tier of ["near", "far"]) {
+      const node = gltf.scene.getObjectByName(tier);
+      if (!node) continue;
+      node.updateMatrixWorld(true);
+      const meshes = [];
+      node.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      const bark = meshes.find((m) => /bark/.test(m.name)), leaves = meshes.find((m) => /leaves/.test(m.name));
+      if (!bark || !leaves) continue;
+      const group = new THREE.Group();
+      let top = 0;
+      for (const m of [bark, leaves]) { m.geometry.computeBoundingBox(); top = Math.max(top, m.geometry.boundingBox.max.y); }
+      const s = UNIT_HEIGHT / (top || 1);
+      for (const [m, kind] of [[bark, "bark"], [leaves, "leaves"]]) {
+        const g = m.geometry.clone().applyMatrix4(m.matrixWorld).scale(s, s, s);
+        g.computeBoundingSphere();
+        const material = kind === "bark" ? dress(m.material, "bark") : leafMaterial;
+        const mesh = new THREE.Mesh(g, material);
+        mesh.name = `tree:${id}:${tier}:${kind}`;
+        group.add(mesh);
+      }
+      tiers[tier] = group;
+    }
+    if (tiers.near && tiers.far) out.set(id, tiers);
+    // (The file's own geometry is let go: each tier holds its scaled copy.)
+    gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  }
+  return out;
+}

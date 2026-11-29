@@ -1411,10 +1411,12 @@ const groundReady = (async () => {
   // Trees, one instanced mesh per variant. The trunk diameter the city recorded sets the size:
   // a three inch stem is a sapling and a thirty inch one has a crown over the roadway.
   const byVariant = new Map();
+  // (The imported street trees, where they have loaded: docs/street-trees.mjs kindFor.)
+  const treeModels = await streetTreesReady;
   for (const tree of trees) {
     // In the headset every street tree is the one tree in the one bark: a model and a bark a
     // kind was more than it could draw.
-    const kind = HEADSET ? HEADSET_TREE_KIND : tree.v;
+    const kind = HEADSET ? HEADSET_TREE_KIND : treeModels && streetTreeLibrary ? streetTreeLibrary.kindFor(tree, treeModels) : tree.v;
     if (!byVariant.has(kind)) byVariant.set(kind, []);
     byVariant.get(kind).push(tree);
   }
