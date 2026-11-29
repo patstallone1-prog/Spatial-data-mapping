@@ -87,6 +87,7 @@ import { choosePick, pickLabel, radiusPx, toScreen } from "./pick.mjs";
 import { createServing, splitOrder } from "./food.mjs";
 import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
+import { createFpArms } from "./fp-arms.mjs";
 
 const SAVE_SOLO = "kerbside:city:world";
 const SAVE_ID = "kerbside:city:id";
@@ -4389,6 +4390,8 @@ diffuseColor.rgb *= kbCloth;`);
     THREE, ctx, notify: (t) => notify(t), legs: legsNow,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
+  //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
+  const fpArms = createFpArms({ avatar: ctx.avatar, firstPerson: () => Boolean(ctx.isFirstPerson?.()), wanted: () => Boolean(eatPlay.active && !car.active && !car.riding && !cycle.active && !transit.ride) });
   //: Eating and drinking (eat-play.mjs): what is in your hand held as it is held, U a mouthful
   //: (held: all of it). The city is told it was used at the last bite.
   const eatPlay = createEatPlay({
@@ -6949,7 +6952,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
-    served.step(eatPlay.what?.item || null, me()); stepHandProduct();
+    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step();
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
