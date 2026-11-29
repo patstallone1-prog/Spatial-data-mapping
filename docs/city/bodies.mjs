@@ -40,6 +40,9 @@ export const BODIES = Object.freeze({
   plastic_e: 0.1,
   //: Friction of loose goods on a shelf (cardboard, plastic and glass on painted steel: about 0.3-0.4).
   shelf_mu: 0.35,
+  //: How near the shelf's edge the foremost goods stand (m), over what depth they stand behind
+  //: that (m), and the share of a shelf's load that is near enough the edge to go at all.
+  shelf_margin_m: 0.02, shelf_depth_m: 0.25, shelf_edge_share: 0.3,
   //: A crush this deep in a door or a wing has folded the frame on its pane (m): the tempered glass goes.
   pane_m: 0.08,
   //: The reach of a hand-high contact on a tall thing: where a walker's hip and hands meet it (share of height).
@@ -456,11 +459,15 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
         if (st.whole === "holds") st.whole = st.moved_m > 0.02 ? "slid" : "nudged";
       }
     }
-    // Loose things on it: shed when it is jerked harder than their friction holds, all of them if it goes over.
+    // Loose things on it: the blow jerks it out from under them. They slide on it as far as
+    // their friction lets the jerk take them, dv^2 / (2 mu g); the ones that far from the edge or
+    // nearer go over it. All of them if it goes over itself.
     if (Q.contents_kg > 0) {
-      const aQ = F / Math.max(1, (Q.kg ?? 1) + Q.contents_kg);
-      const share = st.whole === "tipped" || st.whole === "sheared" || st.whole === "torn_off" ? 1 : clamp((aQ / (BODIES.shelf_mu * G) - 1) * 0.12 + (st.tip_deg > 0 ? st.tip_deg / 30 : 0), 0, 1);
-      if (aQ > BODIES.shelf_mu * G || share >= 1) st.sheds_kg = Math.max(share * Q.contents_kg, Math.min(Q.contents_kg, 0.3));
+      const all = ["tipped", "sheared", "torn_off", "folded", "torn_out", "snapped"].includes(st.whole);
+      const dv = (mP * Math.abs(v - Math.max(0, vP))) / Math.max(1, (Q.kg ?? 1) + Q.contents_kg);
+      const slip = (dv * dv) / (2 * BODIES.shelf_mu * G);
+      const share = all ? 1 : BODIES.shelf_edge_share * clamp((slip - BODIES.shelf_margin_m) / BODIES.shelf_depth_m, 0, 1);
+      if (share > 0) st.sheds_kg = share * Q.contents_kg;
     }
     if (Q.releases && ["sheared", "snapped", "torn_off", "folded"].includes(st.whole)) st.releases = Q.releases;
     res.energy.left_j = 0.5 * mP * vP * vP + 0.5 * (freed?.free_kg ?? 0) * vQ * vQ;

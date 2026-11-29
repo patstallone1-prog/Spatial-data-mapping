@@ -150,9 +150,13 @@ test("on foot, nothing is walked through and nothing stops you by decree", () =>
   // A chair is knocked aside without breaking stride; a table shifts if you lean on it.
   assert.equal(walk("furnishing:dining_chair").pass, "shoved"); assert.ok(walk("furnishing:dining_chair").struck.moved_m > 0.1);
   assert.equal(walk("furnishing:dining_table").pass, "pushed");
-  // A loaded gondola stops you, and the bump shakes something off it.
-  const g = walk("furnishing:gondola");
-  assert.equal(g.pass, "blocked"); assert.ok(g.struck.sheds_kg > 0 && g.struck.sheds_kg < 20);
+  // A loaded gondola stops you. At a walk a quarter of a tonne is hardly jerked and keeps its goods;
+  // run into, the things nearest its edge go. A light table bumped at a walk sheds a little.
+  const g = walk("furnishing:gondola"), gRun = walk("furnishing:gondola", { speed_mps: 4.5, strength: 100 });
+  assert.equal(g.pass, "blocked"); assert.equal(g.struck.sheds_kg, 0);
+  assert.equal(gRun.pass, "blocked"); assert.ok(gRun.struck.sheds_kg > 0.5 && gRun.struck.sheds_kg < 20);
+  const table = walk("furnishing:display_table");
+  assert.ok(table.struck.sheds_kg > 0.2 && table.struck.sheds_kg < 6, `a bumped table sheds ${table.struck.sheds_kg}`);
   // A free-standing shelf is tall for its base: a bump rocks it; run into at a sprint it goes over.
   assert.equal(walk("furnishing:shelf").struck.whole, "rocked");
   assert.equal(walk("furnishing:shelf", { speed_mps: 5, strength: 100 }).struck.whole, "tipped");
@@ -382,7 +386,7 @@ test("the page asks the engine when the walker meets a thing, and the city answe
   assert.match(mover, /met === "through"/);
   assert.match(city, /wallsStop: \(ax, az, bx, bz\) =>/);
   assert.match(view, /walkerSlide, carsAt, walkerMeets,/);
-  for (const fn of ["function walkerMeets(", "function shiftThing(", "function tipThing(", "function rockThing(", "function stepMovers(", "function shopBump(", "function crashInto(", "function kickThings(", "function crashTarget(", "function layThing(", "function wallBreak("]) assert.ok(view.includes(fn), fn);
+  for (const fn of ["function walkerMeets(", "function shiftThing(", "function tipThing(", "function rockThing(", "function stepMovers(", "function shopBump(", "function crashInto(", "function layObject(", "function holeIn(", "function kickThings(", "function crashTarget(", "function layThing(", "function wallBreak("]) assert.ok(view.includes(fn), fn);
   // Nothing of a crash is a thing to pick up: the kit's parts are no longer thrown.
   assert.ok(!/debrisKit|loadDebris\(/.test(view), "the debris kit is gone");
   assert.match(view, /const debrisParts = \[\];/);

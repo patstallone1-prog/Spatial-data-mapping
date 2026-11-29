@@ -2651,6 +2651,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (best) return best;
     const tree = ctx.natureTrees?.(nx, nz, w / 2 + 0.8)?.[0];
     if (tree) return { ref: "vegetation.tree", opt: tree.d ? { d_m: tree.d } : null, bias: ((tree.x - nx) * rx + (tree.z - nz) * rz) / (w / 2), nature: tree.id, key: `nature:${tree.id}`, x: tree.x, z: tree.z };
+    // Anything else solid there that is drawn as itself, not as one of many (a street tree drawn
+    // whole, a piece of furniture, a merged run of fence): what the page's own colliders say.
+    for (const b of [0, -0.7, 0.7]) {
+      const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, k = prox?.blocked?.(px, pz, 0.35);
+      if (!k || k.i >= 0) continue;
+      const key = `solid:${k.c.o.uuid}`;
+      if (laid.has(key)) continue;
+      let cx = 0, cz = 0; for (let i = 0; i < k.pts.length; i += 2) { cx += k.pts[i]; cz += k.pts[i + 1]; } cx /= k.pts.length / 2; cz /= k.pts.length / 2;
+      const size = k.c.holder ? [k.c.holder[3] - k.c.holder[0], k.c.holder[4] - k.c.holder[1], k.c.holder[5] - k.c.holder[2]] : null;
+      const trunk = k.c.trunk ? Math.max(0.12, Math.min(1.2, Math.hypot(k.pts[0] - k.pts[2], k.pts[1] - k.pts[3]))) : null;
+      return { ref: k.c.holder ? k.c.surface : k.c.a.id, opt: size ? { size_m: size } : trunk ? { d_m: trunk } : null, bias: b, whole: k.c.trunk || k.c.holder ? k.c.o : null, merged: k.c.trunk || k.c.holder ? null : k.c.o, key: k.c.trunk || k.c.holder ? key : `${key}:${Math.round(px)},${Math.round(pz)}`, x: k.c.trunk || k.c.holder ? cx : px, z: k.c.trunk || k.c.holder ? cz : pz };
+    }
     for (const b of [0, -0.7, 0.7]) {
       const px = nx + rx * b * w / 2, pz = nz + rz * b * w / 2, f = district.city?.footprintAt?.(px, pz);
       const face = f ? wallFace(f.ring, px, pz) : null;
@@ -2672,6 +2684,8 @@ diffuseColor.rgb *= kbCloth;`);
       if (out.fate === "leans" || out.fate === "down" || out.fate === "moved") layThing(tgt, out, fx, fz, dims);
       else if (out.fate === "gone") hideBroken(tgt.key, tgt.t.o, tgt.t.i);
     }
+    if (tgt.whole && (out.fate === "leans" || out.fate === "down")) layObject(tgt, out, fx, fz);
+    if (tgt.merged && (out.fate === "down" || out.fate === "gone")) holeIn(tgt.merged, tgt.x, tgt.z, dims[0] / 2 + 0.35);
     if (tgt.nature && out.fate === "down") ctx.fellTree?.(tgt.nature);
     if (tgt.wall && (out.fate === "cracked" || out.fate === "breached")) wallBreak(tgt.wall, out, y + 0.55);
     else if (tgt.wall && out.r.contact) { const Q = obstacleStats(tgt.wall); if (Q) drawMarks(tgt.wall, out.r.contact.struck, Q, y + 0.5, null); }
@@ -2837,6 +2851,43 @@ diffuseColor.rgb *= kbCloth;`);
     o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
     ctx.objects?.()?.invalidate?.(o);
     if (laid.size > 400) laid.delete(laid.keys().next().value);
+  }
+  //: The same for a thing drawn as itself (a street tree drawn whole, a piece of furniture):
+  //: the object turned about its foot, in its parent's frame.
+  function layObject(tgt, out, fx, fz) {
+    const o = tgt.whole, L = LAY;
+    if (!o?.parent || laid.has(tgt.key)) return;
+    laid.set(tgt.key, { object: o, position: o.position.clone(), quaternion: o.quaternion.clone(), t: performance.now() });
+    o.parent.updateWorldMatrix(true, false);
+    L.M.copy(o.parent.matrixWorld).invert();
+    L.P.set(tgt.x, groundAt(tgt.x, tgt.z), tgt.z).applyMatrix4(L.M);            // the foot, in the parent's frame
+    L.A.set(fz, 0, -fx).transformDirection(L.M);
+    const q = new THREE.Quaternion().setFromAxisAngle(L.A, (out.tilt_deg * Math.PI) / 180);
+    o.position.sub(L.P).applyQuaternion(q).add(L.P); o.quaternion.premultiply(q);
+    o.updateMatrixWorld(true);
+    ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.();
+  }
+  //: A run of fence or rail drawn as one mesh, broken through where the car went: the part of it
+  //: within ``half`` metres of (x, z) is taken out of the mesh (a gap the car's width), and the
+  //: page's colliders with it.
+  function holeIn(o, x, z, half) {
+    const geo = o.geometry, pos = geo?.attributes?.position, index = geo?.index;
+    if (!pos?.array?.length || pos.isInterleavedBufferAttribute) return 0;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements, P = pos.array, n = index ? index.count : pos.count, I = index?.array, h2 = half * half;
+    let cut = 0;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+      if (a === b && b === c) continue;
+      const lx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, ly = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, lz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
+      const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      if ((wx - x) * (wx - x) + (wz - z) * (wz - z) > h2) continue;
+      // (A triangle with all three corners the same is drawn as nothing.)
+      if (I) { I[t + 1] = a; I[t + 2] = a; } else { for (let k = 0; k < 3; k += 1) { P[3 * b + k] = P[3 * a + k]; P[3 * c + k] = P[3 * a + k]; } }
+      cut += 1;
+    }
+    if (cut) { if (I) index.needsUpdate = true; else pos.needsUpdate = true; ctx.objects?.()?.invalidate?.(o); ctx.objects?.()?.refresh?.(); }
+    return cut;
   }
   //: A wall a car has cracked or broken through: the crack, or the hole with what is behind the
   //: face showing, drawn on it where it was struck. Two pictures, made once, shared by every one.
@@ -9279,7 +9330,8 @@ diffuseColor.rgb *= kbCloth;`);
       shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
       enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
-      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, () => true, 400) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
+      speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
+      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
     rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
