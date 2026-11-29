@@ -709,6 +709,8 @@ const ROAD_LEGEND = {
   barClear: 1.2,          // two stop lines closer than this, one behind the other, are one line
   unmarkedSetback: 3.0,   // no crosswalk painted: the line stands behind the pavement's width
   narrowMax: 2.5,         // how far a line's ends are pulled in to reach the drawn kerbs
+  barOffCrossing: 0.6,    // a stop line stands at least this far from any crossing's paint
+  barPushMax: 9,          // and is moved back along the street up to this far to do so
 };
 //: Travel lanes arriving on a way, from the lane profile the lane lines are painted from:
 //: its total on a one-way street, the larger direction's on a two-way one, else one.
@@ -799,7 +801,8 @@ function approachCrosswalk(a) {
         const cx = Math.cos(pose.bearing), cz = Math.sin(pose.bearing);
         const ca = cx * a.ux + cz * a.uz, cs = cx * rx + cz * rz;
         const slope = Math.abs(cs) > 1e-6 ? Math.max(-0.4, Math.min(0.4, ca / cs)) : 0;
-        if (!best || along < best.along) best = { along, side, slope, width: pose.width || 3.7, x: pose.x, z: pose.z, bearing: pose.bearing };
+        const steep = Math.abs(cs) > 1e-6 ? Math.max(-3, Math.min(3, ca / cs)) : 0;
+        if (!best || along < best.along) best = { along, side, slope, steep, width: pose.width || 3.7, x: pose.x, z: pose.z, bearing: pose.bearing };
       }
     }
   }
@@ -956,10 +959,22 @@ function paintRoadLegends(plan) {
         const ca = cx * seen.tx + cz * seen.tz, cs = cx * seen.tz - cz * seen.tx;
         crosswalk.along = seen.along; crosswalk.side = seen.side;
         crosswalk.slope = Math.abs(cs) > 1e-6 ? Math.max(-0.4, Math.min(0.4, ca / cs)) : 0;
+        crosswalk.steep = Math.abs(cs) > 1e-6 ? Math.max(-3, Math.min(3, ca / cs)) : 3;
       }
     }
     let b0;
-    if (crosswalk) {
+    if (crosswalk && Math.abs(crosswalk.steep ?? crosswalk.slope) > 0.4) {
+      // A crossing laid far off square to this street (across the wide mouth of a street that
+      // meets the junction at a slant): a bar cannot run parallel to it and stay a stop line, so
+      // it is square to the lanes, behind the crossing's far end across the arriving lanes. (It
+      // had followed the crossing as far as 22 degrees and no further, and lay across its bars
+      // with the STOP on top of them: Beach & Mallorca, 2026-11-28.)
+      const steep = crosswalk.steep ?? crosswalk.slope;
+      b0 = crosswalk.along + Math.max((o0 - crosswalk.side) * steep, (o1 - crosswalk.side) * steep)
+        + (crosswalk.width / 2 + ROAD_LEGEND.barBehindCrossing) * Math.hypot(1, steep);
+      counts.squareBehindSkew = (counts.squareBehindSkew || 0) + 1;
+    }
+    else if (crosswalk) {
       skew = crosswalk.slope; skewAt = crosswalk.side;
       // Behind it measured square to its lines (a slanted crossing's band is wider along the lane).
       b0 = crosswalk.along + (crosswalk.width / 2 + ROAD_LEGEND.barBehindCrossing) * Math.hypot(1, skew);
@@ -971,6 +986,17 @@ function paintRoadLegends(plan) {
       if (b0 === null) { counts.noCrosswalk += 1; continue; }
       counts.cityUnmarked += 1;
     } else { counts.noCrosswalk += 1; continue; }
+    // Whatever placed it, a stop line is never on a crossing's paint: back along the street until
+    // it is clear of every crossing drawn there (an unmarked approach's line knows of none, and a
+    // crossing this approach did not take for its own can lie across it), or not laid.
+    if (typeof onCrossingGround === "function") {
+      const clearAt = (b) => [[b, o0], [b, o1], [b + ROAD_LEGEND.barWidth, o0], [b + ROAD_LEGEND.barWidth, o1], [b + ROAD_LEGEND.barWidth / 2, (o0 + o1) / 2]]
+        .every(([along, side]) => { const [x, z] = at(along, side); return !onCrossingGround(x, z, ROAD_LEGEND.barOffCrossing); });
+      let pushed = 0;
+      while (pushed < ROAD_LEGEND.barPushMax && !clearAt(b0)) { b0 += 0.5; pushed += 0.5; }
+      if (!clearAt(b0)) { counts.onCrossing = (counts.onCrossing || 0) + 1; continue; }
+      if (pushed) counts.pushedOffCrossing = (counts.pushedOffCrossing || 0) + 1;
+    }
     const b1 = b0 + ROAD_LEGEND.barWidth;
     // Drawn kerb to drawn kerb: where a bulb-out or a measured kerb stands inside the mapped
     // width the line is shortened to it, an end at a time, rather than not painted at all.
@@ -1023,6 +1049,8 @@ function paintRoadLegends(plan) {
     for (let i = 0; i < cells.length; i += 1) {
       const mid = cells[i].mid, half = Math.min(ROAD_LEGEND.wordWidth, cells[i].width - 0.5) / 2;
       if (!onRoad([at(w1, mid - half), at(w1, mid + half), at(w0, mid + half), at(w0, mid - half)])) { counts.offRoad += 1; continue; }
+      if (typeof onCrossingGround === "function" && [at(w1, mid - half), at(w1, mid + half), at(w0, mid + half), at(w0, mid - half), at((w0 + w1) / 2, mid)]
+        .some(([x, z]) => onCrossingGround(x, z, ROAD_LEGEND.barOffCrossing))) { counts.onCrossing = (counts.onCrossing || 0) + 1; continue; }
       const [wx, wz] = at((w0 + w1) / 2, mid);
       // The word reads in the direction of travel (against the leg's outward direction), and
       // may be set back a little further from the line to clear an arrow already in the lane.

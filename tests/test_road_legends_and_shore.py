@@ -193,3 +193,29 @@ def test_stop_paint_follows_the_street_where_it_bends() -> None:
     assert result["none"] is None and result["short"] is None
     paint = _extract("paintRoadLegends", js)
     assert "frame ? frame.at(s2, side)" in paint and "ux: -wtx, uz: -wtz" in paint
+
+
+@needs_node
+def test_a_bar_is_square_behind_a_crossing_laid_far_off_square_and_never_on_one() -> None:
+    js = _page_js()
+    result = _node([
+        "const CROSSING_DEDUPE_CELL_M = 4; const crossingDrawGrid = new Map();",
+        "const add = (pose) => { const k = `${Math.floor(pose.x / 4)}:${Math.floor(pose.z / 4)}`;"
+        " if (!crossingDrawGrid.has(k)) crossingDrawGrid.set(k, []); crossingDrawGrid.get(k).push(pose); };",
+        _extract("crossingBearingDifference", js),
+        _extract("approachCrosswalk", js),
+        "const a = { jx: 0, jz: 0, ux: 1, uz: 0, half: 5 };",
+        # Eighteen degrees off square is still taken for this approach's crossing.
+        "add({ x: 9, z: 0, bearing: Math.PI / 2 + 0.31, length: 12, width: 3.7 });",
+        "console.log(JSON.stringify({ found: approachCrosswalk(a) }));",
+    ])
+    found = result["found"]
+    # What a bar may follow is held to 0.4; the crossing's true slant is kept beside it.
+    assert abs(found["slope"]) <= 0.4 and abs(abs(found["steep"]) - math.tan(0.31)) < 0.02
+    paint = _extract("paintRoadLegends", js)
+    # Past 0.4 the bar is square to the lanes, behind the crossing's far end across them.
+    assert "Math.abs(crosswalk.steep ?? crosswalk.slope) > 0.4" in paint
+    assert "Math.max((o0 - crosswalk.side) * steep, (o1 - crosswalk.side) * steep)" in paint
+    # And whatever placed it, the line and the word are kept off every crossing's paint.
+    assert "while (pushed < ROAD_LEGEND.barPushMax && !clearAt(b0)) { b0 += 0.5; pushed += 0.5; }" in paint
+    assert paint.count("onCrossingGround(x, z, ROAD_LEGEND.barOffCrossing)") == 2

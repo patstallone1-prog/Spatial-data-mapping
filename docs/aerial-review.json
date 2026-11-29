@@ -1,0 +1,74 @@
+{
+ "schema": "kerbside.aerial_review/1",
+ "about": "What was read by eye off the NOAA 2025 0.25 m aerial photographs (flown 2025-02-05..08, CC0) at the Marina's low and medium confidence junctions and islands (docs/marina-confidence.json), 2026-11-28. Applied by the page under the rules in module 00 kbApplyAerialReview; docs/78-streets-and-aerial-review.md has the method and each place.",
+ "imagery": {
+  "source": "noaa-sf-2025",
+  "gsd_m": 0.25
+ },
+ "crossings": [
+  {
+   "place": "Bay Street & Cervantes Boulevard",
+   "ways": [
+    1353981925,
+    1353981926,
+    1353981927,
+    1353981930,
+    1353981934,
+    1353981935,
+    1353981939
+   ],
+   "colour": "yellow",
+   "seen": "every ladder at the junction is yellow (the school crossing by Marina Middle School), in full sun"
+  },
+  {
+   "place": "Beach Street & Fillmore Street, east leg",
+   "ways": [
+    1409578817
+   ],
+   "marking": "continental",
+   "seen": "a ladder of bars across Beach Street east of Fillmore, in full sun; mapped as two plain lines"
+  },
+  {
+   "place": "Marina Boulevard at Avila Street and Casa Way",
+   "ways": [
+    302293976
+   ],
+   "confirmed": true,
+   "seen": "one ladder across the whole mouth of the two streets, about 30 m of paint; the city's inventory has it; it was not drawn because the mapped line is 44 m long"
+  }
+ ],
+ "islands": [
+  {
+   "place": "Lombard Street at Richardson Avenue",
+   "at": [
+    -122.4448831,
+    37.7988228
+   ],
+   "within_m": 8,
+   "verdict": "absent",
+   "seen": "the 12 m2 outline lies in the westbound lanes: cars stand on it in the photograph, and the lidar reads it flat. The real median, with its yellow kerb, begins three metres south of it and is not in the survey"
+  }
+ ],
+ "conflicts": [
+  {
+   "place": "Avila Street & Prado Street",
+   "seen": "no crossing paint on the west leg, in full sun; the north and south legs are in shadow",
+   "record": "the city's inventory has marked crossings on all three legs",
+   "kept": "the inventory"
+  },
+  {
+   "place": "Lombard Street at Richardson Avenue",
+   "seen": "a raised median with a yellow kerb between Lombard's lanes and the Richardson merge, about 40 m long",
+   "record": "no survey kerb or island there",
+   "kept": "nothing is drawn from the photograph alone: a photograph-drawn outline overreaches (docs/50)"
+  }
+ ],
+ "agreed": [
+  "Baker Street & Bay Street",
+  "Fillmore Street & Retiro Way",
+  "Marina Boulevard & Webster Street",
+  "Capra Way & Mallorca Way",
+  "Casa Way & Retiro Way",
+  "Lombard Street & Pierce Street (islands 071-074: the hedged median ends short of the crossing, as drawn)"
+ ]
+}
