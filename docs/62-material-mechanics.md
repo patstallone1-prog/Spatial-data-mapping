@@ -318,8 +318,10 @@ As a whole, each object has the strength and stiffness of its shape (Roark):
   under a point (with any temper's compression): 1.35 kN for a 6 mm window.
 * **A board** whose strength is the board's, not its core's, says so in the form (`flexural_mpa`).
   Paper-faced gypsum is 5 MPa by ASTM C1396.
-* **Fixed things** (a building's wall, the ground) are half-spaces at the scale of a contact. They
-  are not broken by a push.
+* **Fixed things** (a building's wall, the ground) are half-spaces at the scale of a contact:
+  that is how they are *marked*. Whether they hold, crack or are broken through as a whole is
+  worked out one level up, from how each is held and built (`docs/city/bodies.mjs`,
+  `docs/80-physics.md`): nothing is fixed by decree any more.
 
 ### The contact, layer by layer
 
@@ -421,6 +423,10 @@ While your hands are on something you push (`view.mjs` `stepPushing`):
 
 A building's walls are taken as painted render, unless the place names its cladding; the city's
 places carry none yet.
+
+Since 2026-11-28 every drawn thing is a body with a mass, a size and a hold, and any two meeting
+go through one law (`docs/city/bodies.mjs`: a car into a pole, a walker into a shelf, a mug onto
+a floor). See `docs/80-physics.md`.
 
 Not yet:
 

@@ -1405,7 +1405,12 @@ function moveWalker(mx, mz) {
     // Poles, trunks (measured or inferred alike), benches and fences at body height. One already
     // inside one -- arrived by a teleport -- may walk out of it.
     const struck = objects ? objects.blocked(toX, toZ, WALKER_RADIUS_M) : null;
-    if (struck && !objects.blocked(p.x, p.z, WALKER_RADIUS_M)) {
+    // What the walker and the thing do to each other is the two bodies' own (docs/city/bodies.mjs
+    // walkInto, asked through the living city): a chair is knocked aside and the step goes on, a
+    // shelf rocks and stops it, a wall just stops it. "through": it was shoved out of the way.
+    const met = struck && !objects.blocked(p.x, p.z, WALKER_RADIUS_M) && typeof livingCity !== "undefined" && livingCity?.walkerMeets
+      ? livingCity.walkerMeets(struck, p.x, p.z, toX, toZ) : null;
+    if (struck && !objects.blocked(p.x, p.z, WALKER_RADIUS_M) && !(met === "through" && !objects.blocked(toX, toZ, WALKER_RADIUS_M))) {
       const slide = slidePastObjects(p.x, p.z, toX, toZ, belowBuildings, struck);
       if (!slide) { walled = true; break; }
       [toX, toZ] = slide;

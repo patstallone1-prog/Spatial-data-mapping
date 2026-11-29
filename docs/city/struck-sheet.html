@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Struck sheet</title>
+<!-- Someone struck by a car (crash.mjs struckBy, struckPose, STRUCK_CLIPS), by eye: the crowd's
+     own figures (npc-figures.mjs), one for each moment of the blow, each where the body is then
+     along the road and posed as the struck clip has it -- a contact sheet of one impact.
+     ?speed=9 (m/s) &front=low|van|bus &offset=0 (-1..1 across the front) &braking=1 &n=9
+     &height=1.75 &view=side|front|over &cam=x,y,z,tx,ty,tz. The car (a box of its size) is drawn
+     where it struck and, faint, where it is at each moment. window.__struck: the plan. -->
+<style>html,body{margin:0;height:100%;background:#9aa4ad}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#111;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body><div id="t"></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { npcFigures } from "./npc-figures.mjs";
+import { dressFor, looksOf } from "./wardrobe.mjs";
+import { temperamentOf } from "./temperament.mjs";
+import { STRUCK, STRUCK_CLIPS, struckBy, struckPose } from "./crash.mjs";
+const q = new URLSearchParams(location.search), num = (k, v) => +(q.get(k) ?? v);
+const FRONTS = { low: { bonnet_edge_m: 0.75, bonnet_m: 1.15, kg: 1500, dims: [1.84, 1.45, 4.9] }, van: { bonnet_edge_m: 1.2, bonnet_m: 0.55, kg: 2800, dims: [2.05, 2.5, 6.3] }, bus: { bonnet_edge_m: 2, bonnet_m: 0.05, kg: 13000, dims: [2.6, 3.2, 12] } };
+const front = FRONTS[q.get("front") || "low"], N = num("n", 9), height = num("height", 1.75);
+const plan = struckBy({ speed: num("speed", 9), vehicle: front, car: front.dims, person: { height_m: height, kg: 75 }, offset: num("offset", 0), braking: q.get("braking") !== "0", seed: 1 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa4ad);
+scene.add(new THREE.HemisphereLight(0xeef2f6, 0x5d5448, 1.5));
+const sun = new THREE.DirectionalLight(0xfff4e6, 1.6); sun.position.set(4, 9, -6); scene.add(sun);
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(120, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x77787a })));
+const group = new THREE.Group(); scene.add(group);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// (The crowd is in the store, as the page has it: /store/npc/ names it.)
+const figures = npcFigures(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p, parent: group, store: new URL("/store/npc/", location.href).href });
+// The car goes along +x; the one struck stood at x = 0. Each figure is the same person a moment later.
+const person = { id: "npc:struck:0", age: 34, role: "clerk", pace: 1.3 };
+const looks = looksOf(person, {}), body = { height, build: 1, female: false, hair: looks.hair, skin: looks.skin, heritage: looks.heritage, bald: false };
+const o = dressFor(person, body, temperamentOf(person));
+const look = { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: false, heritage: body.heritage, age: person.age };
+const clip = STRUCK_CLIPS[plan.clip], [cw, ch, cl] = front.dims;
+const carMat = new THREE.MeshLambertMaterial({ color: 0x2f5d8a }), ghost = new THREE.MeshLambertMaterial({ color: 0x2f5d8a, transparent: true, opacity: 0.16, depthWrite: false });
+const carAt = (t) => { const a = STRUCK.brake_g * STRUCK.g, v = plan.speed; return plan.braking ? v * Math.min(t, v / a) - 0.5 * a * Math.min(t, v / a) ** 2 : v * t; };
+const carBox = (x, mat) => { const g = new THREE.Group(); const low = new THREE.Mesh(new THREE.BoxGeometry(cl, front.bonnet_edge_m, cw), mat); low.position.set(x - cl / 2, front.bonnet_edge_m / 2, 0);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(cl - front.bonnet_m - 0.6, ch - front.bonnet_edge_m, cw * 0.92), mat); cab.position.set(x - front.bonnet_m - (cl - front.bonnet_m - 0.6) / 2, front.bonnet_edge_m + (ch - front.bonnet_edge_m) / 2, 0); g.add(low, cab); scene.add(g); };
+carBox(-0.25, carMat);
+const people = [];
+for (let i = 0; i < N; i += 1) {
+  const t = (plan.t.end * i) / (N - 1), pose = struckPose(plan, t);
+  // (On the car: at its front as it is then, back from its leading edge.)
+  const x = pose.carried ? carAt(t) - 0.25 - pose.back_m + 0.25 : pose.along;
+  if (i && i < N - 1) carBox(carAt(t) - 0.25, ghost);
+  people.push({ id: `npc:struck:${i}`, x, y: pose.lift, z: -pose.across + (q.get("spread") ? i * 0.0 : 0), yaw: Math.atan2(-1, -0), height, build: 1, female: false, moving: false, speed: 0, look, person, clip: null, talking: false,
+    move: plan.stands ? null : pose.clip, moveKey: 1, moveAt: pose.u * clip.duration, t, pose });
+}
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const far = Math.max(6, plan.thrown_m), mid = far / 2;
+const views = { side: [mid, 2.2, -(6 + far * 0.75), mid, 0.8, 0], front: [far + 7, 2.2, -1.5, mid, 0.8, 0], over: [mid, 9 + far * 0.6, -3, mid, 0, 0] };
+const v = q.get("cam") ? q.get("cam").split(",").map(Number) : views[q.get("view") || "side"];
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 300);
+cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]);
+figures.start();
+const t0 = performance.now();
+while (!figures.ready && !figures.failed && performance.now() - t0 < 40000) await new Promise((r) => setTimeout(r, 50));
+let now = 1000;
+for (let k = 0; k < 20; k += 1) { now += 33; figures.draw(people, now, 1 / 30); }
+renderer.render(scene, cam);
+const st = figures.stats();
+document.getElementById("t").textContent = `${plan.kind} at ${plan.speed} m/s (${Math.round(plan.speed * 2.237)} mph), front ${q.get("front") || "low"}: thrown ${plan.thrown_m.toFixed(1)} m, head on ${plan.head_on || "nothing"}, left lying ${plan.lying}\n${people.map((p) => `${p.t.toFixed(2)}s x ${p.x.toFixed(1)} pelvis ${p.pose.pelvis.toFixed(2)} u ${p.pose.u.toFixed(2)}${p.pose.carried ? " on the car" : ""}`).join("\n")}`;
+window.__struck = { plan, canMove: figures.canMove?.(plan.clip), stats: st, failed: figures.failed || null };
+window.sheetReady = true;
+document.title = figures.failed ? "failed" : `ready ${plan.kind} drawn ${st.live}`;
+</script></body></html>

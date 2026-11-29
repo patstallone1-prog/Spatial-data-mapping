@@ -139,9 +139,48 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
   let candidates = [], indexedAt = -Infinity, at = null, colliders = [], described = [];
   const grids = new WeakMap(), m = new THREE.Matrix4(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
 
+  //: A fixture or a piece of furniture: a holder named ``furnishing:<role>`` with its model under
+  //: it, however deep. The whole of it is one solid box -- its drawn size where the layout gave one
+  //: (userData.editorFurnishing.size, or userData.size_m), else the box round what is under it,
+  //: in the holder's own frame -- so it stays solid when the model replaces its stand-in, and it
+  //: can be pushed about as one thing. (2026-11-28: only a mesh and its parent were asked for a
+  //: surface name, so every modelled furnishing was walked straight through.)
+  const inv = new THREE.Matrix4(), box3 = new THREE.Box3(), part3 = new THREE.Box3();
+  function holderBox(o) {
+    const u = o.userData || {}, size = u.editorFurnishing?.size || u.size_m;
+    if (Array.isArray(size) && size.length === 3 && size.every((n) => n > 0)) return [-size[0] / 2, 0, -size[2] / 2, size[0] / 2, size[1], size[2] / 2];
+    o.updateWorldMatrix(true, true);
+    inv.copy(o.matrixWorld).invert(); box3.makeEmpty();
+    o.traverse((c) => {
+      if (!c.isMesh || !c.geometry) return;
+      c.geometry.boundingBox || c.geometry.computeBoundingBox();
+      part3.copy(c.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, c.matrixWorld)); box3.union(part3);
+    });
+    return box3.isEmpty() ? null : [box3.min.x, box3.min.y, box3.min.z, box3.max.x, box3.max.y, box3.max.z];
+  }
   function reindex() {
     candidates = [];
-    for (const root of roots()) root?.traverse?.((o) => {
+    const walk = (o) => {
+      const named = o.userData?.surface;
+      if (!o.isMesh && typeof named === "string" && named.startsWith("furnishing:") && o.children.length) {
+        const a = catalogue.archetype(named);
+        if (a && a.collision.source === "mesh" && a.collision.blocks.includes("character") && o.visible !== false) {
+          const was = holders.get(o), n = o.children.length;
+          const box = was && was.n === n ? was.box : holderBox(o);
+          holders.set(o, { box, n });
+          if (box) candidates.push({ o, a, surface: named, solid: true, soft: false, trunk: false, holder: box });
+        }
+        return;
+      }
+      visit(o);
+      for (const c of o.children) walk(c);
+    };
+    for (const root of roots()) if (root) walk(root);
+    indexedAt = performance.now();
+  }
+  const holders = new WeakMap();
+  function visit(o) {
+    {
       if (!o.isMesh || !o.geometry) return;
       const surface = surfaceOf(o);
       const a = surface && catalogue.archetype(surface);
@@ -153,8 +192,7 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
       // limbs at head height and its leaves give way (2026-11-25: they had stood as an unseen wall).
       const trunk = solid && a.collision.shape === "trunk" && !o.isInstancedMesh;
       candidates.push({ o, a, surface, solid, soft, trunk });
-    });
-    indexedAt = performance.now();
+    }
   }
 
   // A grid cell's key: a number, not a string -- a merged wall is tens of thousands of triangles,
@@ -283,6 +321,20 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
     const reach = Math.ceil(radius / CELL_M);
     for (const c of candidates) {
       const o = c.o;
+      if (c.holder) {
+        // One box: its foot's four corners where it stands now (it may have been pushed since).
+        if (!o.parent) continue;
+        o.updateWorldMatrix(true, false);
+        const b = c.holder, e = o.matrixWorld.elements;
+        const low = e[13] + b[1] * e[5], high = e[13] + b[4] * e[5], ax = e[12], az = e[14], d = Math.hypot(ax - x, az - z);
+        if (d > radius + Math.max(b[3] - b[0], b[5] - b[2])) continue;
+        described.push({ c, i: -1, d, low, high, ax, az });
+        if (high <= feet + step || low >= feet + clearance) continue;
+        const pts = [];
+        for (const [px, pz] of [[b[0], b[2]], [b[3], b[2]], [b[3], b[5]], [b[0], b[5]]]) pts.push(e[0] * px + e[8] * pz + e[12], e[2] * px + e[10] * pz + e[14]);
+        colliders.push({ c, i: -1, pts });
+        continue;
+      }
       o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
       if (!o.isInstancedMesh) {
         sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
@@ -330,10 +382,15 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
     update,
     reindex,
     //: Whether a walker of radius r standing at (x, z) is inside something solid at body height.
-    blocked(x, z, r) {
-      for (const k of colliders) if (k.c.solid && circleTouches(k.pts, x, z, r)) return k;
+    //: (``skip``: a thing not asked about -- the one being pushed, when asking where it may go.)
+    blocked(x, z, r, skip = null) {
+      for (const k of colliders) if (k.c.solid && k.c.o !== skip && circleTouches(k.pts, x, z, r)) return k;
       return null;
     },
+    //: The fixtures and furniture (holders) within the radius, nearest first: { surface, x, z, d, object }.
+    holdersNear() { return described.filter((e) => e.c.holder).sort((p, q) => p.d - q.d).map((e) => ({ surface: e.c.surface, x: e.ax, z: e.az, d: e.d, object: e.c.o })); },
+    //: The colliders gathered again where the walker stands (a thing was pushed or knocked over).
+    refresh() { if (at) update(at.x, at.feet, at.z, true); },
     //: The walking speed's fraction at (x, z): 1 in the open, less in a shrub or long grass.
     speedAt(x, z, r = 0) {
       let speed = 1;
@@ -413,6 +470,8 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
       for (const root of roots()) root?.traverse?.((o) => {
         const s = o.isMesh && surfaceOf(o);
         if (s && !catalogue.resolve(s)) missing.set(s, (missing.get(s) || 0) + 1);
+        const held = !o.isMesh && o.userData?.surface;
+        if (typeof held === "string" && held.startsWith("furnishing:") && !catalogue.resolve(held)) missing.set(held, (missing.get(held) || 0) + 1);
       });
       return Object.fromEntries(missing);
     },

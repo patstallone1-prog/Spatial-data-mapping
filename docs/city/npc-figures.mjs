@@ -20,6 +20,7 @@
 
 //: How many people at most are drawn as characters at once: the room each part's instances have.
 import { BIKE, pedalAt } from "./vehicles.mjs";
+import { STRUCK_CLIPS } from "./crash.mjs";
 
 export const NEAR_FIGURES_MAX = 80;
 //: (Kept for figurePlan: those drawn and those coming, together. Nothing is readied ahead now --
@@ -108,7 +109,12 @@ export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", 
 //: Of those, the ones played once and held at their end (a blow, a fall, fists coming up).
 const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard"]);
 //: The clips played once rather than round and round (work's reach to a counter; the moves above).
-const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")})$`);
+const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)$`);
+//: Struck by a car (crash.mjs STRUCK_CLIPS, party 2): not captured but worked out -- the trunk
+//: turned as the blow turns it, each limb a pendulum trailing it -- and posed onto these bones
+//: at the bake. Played at the place in the clip the page gives (``moveAt``), in step with where
+//: the body is on its way.
+export const STRUCK_MOVES = Object.keys(STRUCK_CLIPS);
 //: A kitchen counter's top above the floor (metres): kitchen-3d.mjs's COUNTER_Y.
 export const COUNTER_TOP = 0.92;
 
@@ -510,6 +516,28 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       jobs.push({ name: `Move:${name}`, frames: n(clip.duration), duration: clip.duration,
         pose: (t) => { mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play(); mixer.setTime(Math.min(t, clip.duration - 1e-3)); update(); } });
     }
+    // ---- struck by a car: the trunk turned about the pelvis, the limbs hung on it (crash.mjs).
+    if (stand.size && B.hips) {
+      const X = new THREE.Vector3(1, 0, 0), Zf = new THREE.Vector3(0, 0, 1), ax = new THREE.Vector3(), q = Q4();
+      const about = (bone, axis, angle, turn) => { if (bone && angle) turnWorld(bone, q.setFromAxisAngle(ax.copy(axis).applyQuaternion(turn), angle).clone()); };
+      for (const [name, clip] of Object.entries(STRUCK_CLIPS)) {
+        jobs.push({ name: `Move:${name}`, frames: clip.frames, duration: clip.duration, fixed: true, pose: (t, f, N) => {
+          const st = clip.at(f / (N - 1));
+          putStand();
+          // (+ pitch forward, + roll onto the right side, + yaw to the left; this frame faces +z.)
+          const turn = rotY(st.yaw).multiply(rotZ(st.roll * leftX)).multiply(rotX(st.pitch));
+          turnWorld(B.hips, turn.clone());
+          about(B.spine1 || B.spine, X, st.spine, turn); about(B.neck, X, st.neck, turn);
+          for (const [side, k, out] of [["left", "L", leftX], ["right", "R", -leftX]]) {
+            const arm = B[`${side}arm`], fore = B[`${side}forearm`], leg = B[`${side}upleg`], shin = B[`${side}leg`];
+            about(arm, Zf, out * st[`arm${k}_out`], turn); about(arm, X, -st[`arm${k}_swing`], turn);
+            about(fore, X, -st[`arm${k}_elbow`], turn);
+            about(leg, Zf, out * st[`leg${k}_out`], turn); about(leg, X, -st[`leg${k}_swing`], turn);
+            about(shin, X, st[`leg${k}_knee`], turn);
+          }
+        } });
+      }
+    }
     for (const kind of Object.keys(PH)) {
       jobs.push({ name: `Idle:${kind}`, frames: n(idleD), duration: idleD, pose: (t) => { poseIdle(t); phone(kind, 1); } });
       jobs.push({ name: `Walk:${kind}`, frames: n(walkD), duration: walkD, pose: (t) => { poseWalk("Walk", t); phone(kind, 1); } });
@@ -896,6 +924,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const stride = WALK_MS * (pick.height || 1) * (pick.pace || 1);
     const rate = (c) => (c.startsWith("Walk") ? Math.max(0.45, v / stride) : c === "Run" ? Math.max(0.6, v / (RUN_MS * (pick.height || 1))) : 1);
     a.t += dt * rate(a.clip);
+    // (A move the page places itself -- a struck body's, in step with its path: crash.mjs.)
+    if (q.moveAt !== null && q.moveAt !== undefined && a.clip.startsWith("Move:")) a.t = q.moveAt;
     if (a.clip.includes(":pull-")) a.pull = Math.min(1, a.t / table[a.clip].duration);
     if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / FADE_S; if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
     // The mouth: open and shut a syllable at a time while they talk, shut otherwise.
