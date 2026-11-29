@@ -9208,7 +9208,48 @@ diffuseColor.rgb *= kbCloth;`);
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
     //: walking into one, a thing dropped; what the ground is at a place and what a hand takes from it.
     physics: { body: (ref, opt) => physics()?.body(ref, opt) ?? null, meet: (a, b, o) => physics()?.meet(a, b, o) ?? null, walkInto: (q, o) => physics()?.walkInto(q, o) ?? null, drop: (a, b, o) => physics()?.drop(a, b, o) ?? null,
-      groundAt: groundIs, on: (what, fn) => { (physicsHeard[what] ||= []).push(fn); }, shards: () => ({ lying: shards.count(), moving: shards.awake() }), laid: () => laid.size, rests: () => rests },
+      groundAt: groundIs, on: (what, fn) => { (physicsHeard[what] ||= []).push(fn); }, shards: () => ({ lying: shards.count(), moving: shards.awake() }), laid: () => laid.size, rests: () => rests,
+      //: For checks from outside (the headless harness): the car you are driving put at (x, z)
+      //: heading ``yaw`` at ``speed`` m/s; what a crash could meet round a place; the nearest person
+      //: on foot struck as by a ``model`` at ``speed`` (the picture of it only: the books are not told).
+      stage: (x, z, yaw, speed) => { if (!car.active) return false; car.x = x; car.z = z; car.yaw = yaw; ctx.moveAvatarTo(x, z, true); const ctl = car.ctl || (car.ctl = carState({ x, z, yaw, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2] })); ctl.x = x; ctl.z = z; ctl.yaw = yaw; ctl.v = speed; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = speed; car.lastCrash = 0; return true; },
+      wheel: async (model = "sedan") => { if (car.active) return { ok: true, already: true }; const p = self(); let id = p && view.registry.held(p.account).find((x) => x.kind === "vehicle")?.id; if (!id) { const r = await send("buy_vehicle", { model, used_years: 8 }); if (!r.ok) return r; id = r.vehicle; } await enterCar(id); return { ok: true, vehicle: id }; },
+      state: () => ({ driving: car.active, x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, model: car.model, damage: car.vehicle ? view?.registry.get(car.vehicle)?.attrs?.damage || null : null, me: me(), people: visible.people.length, flings: flings.size, movers: movers.length }),
+      //: A straight run of ``len`` metres up to (tx, tz) clear of buildings (and of other things, for the car's width): { x, z, yaw } or null.
+      approach: (tx, tz, len = 10, wall = false) => {
+        const prox = ctx.objects?.();
+        let best = null;
+        for (let k = 0; k < 24; k += 1) {
+          const a = (k / 24) * Math.PI * 2, fx = -Math.sin(a), fz = -Math.cos(a);
+          let ok = true, road = 0;
+          for (let d = wall ? 1.2 : 2.6; d <= len + 2.6 && ok; d += 0.6) {
+            const x = tx - fx * d, z = tz - fz * d;
+            if (district.city?.footprintAt?.(x, z)) ok = false;
+            else if ((prox?.instancesNear?.(x, z, 1.5, () => true, 1) || []).length) ok = false;
+            else if (ctx.roadAt?.(x, z)) road += 1;
+          }
+          if (ok && (!best || road > best.road)) best = { x: tx - fx * len, z: tz - fz * len, yaw: a, road };
+        }
+        return best;
+      },
+      //: The nearest building wall with a clear run up to it: { x, z (on the wall), start: { x, z, yaw } }.
+      wallNear: (x, z, reach = 80) => {
+        let best = null;
+        for (let k = 0; k < 36; k += 1) {
+          const a = (k / 36) * Math.PI * 2, fx = -Math.sin(a), fz = -Math.cos(a);
+          for (let d = 12; d < reach; d += 0.5) {
+            const px = x + fx * d, pz = z + fz * d;
+            if (!district.city?.footprintAt?.(px, pz)) continue;
+            let ok = true;
+            for (let b = 1; b <= 11 && ok; b += 0.5) { const qx = px - fx * b, qz = pz - fz * b; if (district.city.footprintAt(qx, qz) || (ctx.objects?.()?.instancesNear?.(qx, qz, 1.4, () => true, 1) || []).length) ok = false; }
+            if (ok && (!best || d < best.d)) best = { d, x: px, z: pz, start: { x: px - fx * 10.5, z: pz - fz * 10.5, yaw: a } };
+            break;
+          }
+        }
+        return best;
+      },
+      near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, () => true, 400) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
+      strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
     rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
