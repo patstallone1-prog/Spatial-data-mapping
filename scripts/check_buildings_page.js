@@ -16,6 +16,7 @@ const opt = Object.assign({
     { id: "272616984", name: "noahs-bagels" },
     { id: "272616974", name: "isa-restaurant" },
     { id: "272616959", name: "city-shop-books" },
+    { id: "272610346", name: "city-shop-2027-chestnut" },
   ],
   garage: true, tints: true, wait: 4500, shots: true,
 }, window.KB_CHECK || {});
