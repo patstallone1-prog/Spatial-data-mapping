@@ -2641,7 +2641,8 @@ diffuseColor.rgb *= kbCloth;`);
     const nx = car.x + fx * (l / 2 + 0.35), nz = car.z + fz * (l / 2 + 0.35);
     const prox = ctx.objects?.();
     let best = null;
-    for (const t of prox?.instancesNear?.(nx, nz, w / 2 + 1.2, () => true, 12) || []) {
+    // (Only what is solid to a car: leaf litter, paint and the like are driven over.)
+    for (const t of prox?.instancesNear?.(nx, nz, w / 2 + 1.2, (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle"), 12) || []) {
       const dx = t.x - nx, dz = t.z - nz, ahead = dx * fx + dz * fz, side = dx * rx + dz * rz;
       if (ahead < -0.9 || ahead > 1.3 || Math.abs(side) > w / 2 + 0.45) continue;
       const id = archetypeId(t.archetype), key = damageKey(id, t.x, t.z);
@@ -2836,20 +2837,28 @@ diffuseColor.rgb *= kbCloth;`);
   //: Kept so the city's mending puts it back (syncDamage: ``hidden``).
   const laid = new Map(), LAY = { M: new THREE.Matrix4(), R: new THREE.Matrix4(), T: new THREE.Matrix4(), A: new THREE.Vector3(), P: new THREE.Vector3() };
   function layThing(tgt, out, fx, fz, dims) {
-    const { o, i } = tgt.t, L = LAY;
-    o.getMatrixAt(i, L.M);
-    if (!laid.has(tgt.key)) laid.set(tgt.key, { o, i, matrix: L.M.clone(), t: performance.now() });
-    if (out.fate === "down" && !hidden.has(tgt.key)) hidden.set(tgt.key, { o, i, matrix: laid.get(tgt.key).matrix });
-    L.P.setFromMatrixPosition(L.M);
+    const L = LAY, prox = ctx.objects?.();
+    // A thing may be drawn as several parts, each one of many (a meter's post and its head, a
+    // light's pole, arm and lamp): every part standing at the same place goes with it.
+    const parts = [tgt.t];
+    for (const q of prox?.instancesNear?.(tgt.x, tgt.z, 0.9, (a) => archetypeId(a) === tgt.ref || a.collision?.source === "mesh", 12) || []) if (!(q.o === tgt.t.o && q.i === tgt.t.i) && archetypeId(q.archetype).split(".")[0] === String(tgt.ref).split(".")[0]) parts.push(q);
+    if (!laid.has(tgt.key)) laid.set(tgt.key, { parts: parts.map(({ o, i }) => { const m = new THREE.Matrix4(); o.getMatrixAt(i, m); return { o, i, matrix: m }; }), t: performance.now() });
     const side = tgt.bias >= 0 ? 1 : -1, rx = -fz, rz = fx;
     const along = out.fate === "down" ? 1.2 : out.fate === "moved" ? Math.min(6, out.moved_m) : 0, across = out.fate === "down" ? side * Math.max(0, dims[0] / 2 + 0.7 - Math.abs(tgt.bias) * dims[0] / 2) : 0;
-    // (Turned about a level axis square to the blow, in the mesh's own frame: its parent may be turned.)
-    L.A.set(fz, 0, -fx).normalize();
-    L.R.makeRotationAxis(L.A, (out.tilt_deg * Math.PI) / 180);
-    L.T.makeTranslation(-L.P.x, -L.P.y, -L.P.z); L.M.premultiply(L.T).premultiply(L.R);
-    L.T.makeTranslation(L.P.x + fx * along + rx * across, L.P.y + (out.fate === "down" ? 0.06 : 0), L.P.z + fz * along + rz * across); L.M.premultiply(L.T);
-    o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
-    ctx.objects?.()?.invalidate?.(o);
+    const foot = groundAt(tgt.x, tgt.z);
+    for (const { o, i } of parts) {
+      o.getMatrixAt(i, L.M);
+      // In the world: turned about a level axis through its foot, square to the blow; then (down)
+      // put beside the car's way. Then back into the mesh's own frame.
+      o.updateWorldMatrix(true, false);
+      L.M.premultiply(o.matrixWorld);
+      L.T.makeTranslation(-tgt.x, -foot, -tgt.z); L.M.premultiply(L.T);
+      L.R.makeRotationAxis(L.A.set(fz, 0, -fx).normalize(), (out.tilt_deg * Math.PI) / 180); L.M.premultiply(L.R);
+      L.T.makeTranslation(tgt.x + fx * along + rx * across, foot + (out.fate === "down" ? 0.06 : 0), tgt.z + fz * along + rz * across); L.M.premultiply(L.T);
+      L.M.premultiply(L.R.copy(o.matrixWorld).invert());
+      o.setMatrixAt(i, L.M); o.instanceMatrix.needsUpdate = true;
+      prox?.invalidate?.(o);
+    }
     if (laid.size > 400) laid.delete(laid.keys().next().value);
   }
   //: The same for a thing drawn as itself (a street tree drawn whole, a piece of furniture):
@@ -5608,9 +5617,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (fell.length) ctx.fellTree?.(fell);
     for (const [key, d] of dmg) {
       if (key.startsWith("nature:")) continue;
-      if (!d.broken || hidden.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
+      if (!d.broken || hidden.has(key) || laid.has(key) || Math.hypot(d.x - me().x, d.z - me().z) > 400) continue;
       const hit = prox.findInstance?.(d.archetype, d.x, d.z, 0.9);
       if (hit) hideBroken(key, hit.o, hit.i);
+    }
+    // What a crash laid over lies there while the books have it broken, and stands again when the
+    // city has mended it (or, never taken to the books, after ten minutes).
+    for (const [key, l0] of laid) {
+      if (dmg.get(key)?.broken) { l0.booked = true; continue; }
+      if (!l0.booked && performance.now() - l0.t < 600_000) continue;
+      for (const q of l0.parts || []) { q.o.setMatrixAt(q.i, q.matrix); q.o.instanceMatrix.needsUpdate = true; prox.invalidate?.(q.o); }
+      if (l0.object) { l0.object.position.copy(l0.position); l0.object.quaternion.copy(l0.quaternion); prox.invalidate?.(l0.object); }
+      laid.delete(key);
     }
     for (const [key, h0] of hidden) {
       if (dmg.get(key)?.broken) continue;
@@ -9307,8 +9325,9 @@ diffuseColor.rgb *= kbCloth;`);
           let ok = true, road = 0;
           for (let d = wall ? 1.2 : 2.6; d <= len + 2.6 && ok; d += 0.6) {
             const x = tx - fx * d, z = tz - fz * d;
-            if (district.city?.footprintAt?.(x, z)) ok = false;
-            else if ((prox?.instancesNear?.(x, z, 1.5, () => true, 1) || []).length) ok = false;
+            const solid = (a) => a.collision?.source === "mesh" && a.collision.blocks?.includes("vehicle");
+            if (district.city?.footprintAt?.(x, z) || district.city?.footprintAt?.(x - fz * 1.1, z + fx * 1.1) || district.city?.footprintAt?.(x + fz * 1.1, z - fx * 1.1)) ok = false;
+            else if ((prox?.instancesNear?.(x, z, 1.6, solid, 1) || []).length || ctx.solidAt?.(x, z, 1.1)) ok = false;
             else if (ctx.roadAt?.(x, z)) road += 1;
           }
           if (ok && (!best || road > best.road)) best = { x: tx - fx * len, z: tz - fz * len, yaw: a, road };
@@ -9335,6 +9354,8 @@ diffuseColor.rgb *= kbCloth;`);
       enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
       picture: (...a) => ctx.pictureFrom?.(...a) ?? null,
+      struckAt: () => visible.people.filter((q) => flings.has(q.id) || rests.get(q.id)?.crash).map((q) => ({ id: q.id, x: q.x, z: q.z, lift: q.lift || 0, move: q.hitMove?.name || null, at: q.hitMove?.at ?? null })),
+      partsAt: (x, z, r = 0.9) => (ctx.objects?.()?.instancesNear?.(x, z, r, () => true, 20) || []).map((t) => { const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m); m.premultiply(t.o.matrixWorld); const up = new THREE.Vector3(0, 1, 0).transformDirection(m); return { a: archetypeId(t.archetype), x: +t.x.toFixed(2), z: +t.z.toFixed(2), up: [+up.x.toFixed(2), +up.y.toFixed(2), +up.z.toFixed(2)], surface: t.o.userData?.surface }; }),
       speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
       near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
