@@ -2252,10 +2252,11 @@ diffuseColor.rgb *= kbCloth;`);
   //: hand, eaten standing.
   function sitToMeal(m) {
     const seat = served.seatOf(m);
-    m.eating = true;
+    // The one being eaten once you are at it (marked on the way, the walk from across the room
+    // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
     if (seat) {
-      goTo(seat.x, seat.z, 1.1, () => { sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
-    } else goTo(m.x, m.z, 0.9, () => { holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
   }
   //: ``item`` into your hand now (the city told; the bar follows).
   function holdItem(item, tries = 0) {

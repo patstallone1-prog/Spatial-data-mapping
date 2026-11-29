@@ -60,3 +60,13 @@ test("served meals wait on their table, off the bar, and are cleared once eaten"
   const none = createServing({ THREE, R, add: () => {}, makeDish: () => null, tables: () => [], seats: () => [] });
   assert.equal(none.serve([{ item: "soup", qty: 1 }], { x: 0, z: 0 }), 0);
 });
+
+test("the meal is marked as being eaten on arrival, not on the click across the room", async () => {
+  // served.step lets go of a meal more than 3.5 m from you: marked at the click, a walk from
+  // further off cleared it before you sat (page run 6, 2026-11-28: sat down with nothing in hand).
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("function sitToMeal(m)"), src.indexOf("function holdItem("));
+  assert.ok(body.includes("goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat);"));
+  assert.ok(!/const seat = served\.seatOf\(m\);\s*m\.eating = true;/.test(body));
+});

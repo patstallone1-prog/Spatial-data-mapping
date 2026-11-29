@@ -1138,7 +1138,7 @@ function updateDoors(dt) {
   // and the rooms are seen as they would be. This applies to saved indoor positions as well as
   // doorway entries; a stair or landing recess is not a room. Walking out puts back the view
   // the walker had, unless they chose first person themselves.
-  if (insideId && insideEntry?.interior && !state.firstPerson) {
+  if (insideId && insideEntry?.interior && !state.firstPerson && !(typeof livingCity !== "undefined" && livingCity?.seated?.())) {
     setFirstPerson(true);
     state.autoFirstPerson = true;
   }
