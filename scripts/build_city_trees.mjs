@@ -17,7 +17,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((out, a, i, all) =>
 for (const k of ["raw", "modules"]) if (!args[k]) throw new Error(`--${k} is needed`);
 const RAW = resolve(args.raw), ROOT = resolve(new URL("..", import.meta.url).pathname);
 const OUT = join(ROOT, "docs/nature/trees");
-const BARK = +(args.bark || 512), NORMAL = +(args.normal || 512);
+const BARK = +(args.bark || 512), NORMAL = +(args.normal || 256);
 const need = createRequire(join(resolve(args.modules), "package.json"));
 const load = async (name) => import(pathToFileURL(need.resolve(name)).href);
 const { NodeIO } = await load("@gltf-transform/core");
@@ -35,6 +35,8 @@ const TREES = {
   slender: { from: "tree_small_02", title: "Tree Small 02", authors: "Rico Cilliers (all)" },
 };
 
+//: The share of a tree's height kept clear of leaves (the lowest cards dropped).
+const LIMBED_UP = 0.3;
 const tris = (p) => (p.getIndices() ? p.getIndices().getCount() : p.getAttribute("POSITION").getCount()) / 3;
 async function smaller(tex, px, normal) {
   const img = sharp(Buffer.from(tex.getImage())).resize(px, px, { fit: "inside" });
@@ -60,6 +62,30 @@ for (const [id, T] of Object.entries(TREES)) {
       if (mat.getNormalTexture()) await smaller(mat.getNormalTexture(), NORMAL, true);
     }
   }
+  // The cards' colours made here: the tree's green (the report's ``leaf_colour``, linear) a card
+  // at a time, each a little lighter or darker, the lower ones darker (Blender's export of its
+  // corner colours came out pale).
+  for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) {
+    if (!/leaves/.test(prim.getMaterial()?.getName() || "")) continue;
+    const P = prim.getAttribute("POSITION"), n = P.getCount(), col = new Float32Array(n * 3), p = [0, 0, 0];
+    let top = 0;
+    for (let i = 0; i < n; i += 1) { P.getElement(i, p); top = Math.max(top, p[1]); }
+    for (let i = 0; i < n; i += 4) {
+      P.getElement(i, p);
+      const h = Math.sin((i + 1) * 12.9898) * 43758.5453, shade = 0.8 + 0.3 * (h - Math.floor(h)) - 0.15 * (1 - p[1] / (top || 1));
+      for (let k = i; k < Math.min(n, i + 4); k += 1) for (let c = 0; c < 3; c += 1) col[k * 3 + c] = report.leaf_colour[c] * shade;
+    }
+    // Limbed up as a street tree is (San Francisco keeps 8 ft clear over the walk, Public Works
+    // Code 805): no card under LIMBED_UP of the height, whatever the tree grew as in the open.
+    const I = prim.getIndices(), keep = [], a = [0, 0, 0], b = [0, 0, 0], c = [0, 0, 0];
+    for (let t = 0; t < I.getCount(); t += 3) {
+      P.getElement(I.getScalar(t), a); P.getElement(I.getScalar(t + 1), b); P.getElement(I.getScalar(t + 2), c);
+      if ((a[1] + b[1] + c[1]) / 3 >= top * LIMBED_UP) keep.push(I.getScalar(t), I.getScalar(t + 1), I.getScalar(t + 2));
+    }
+    prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(keep)).setBuffer(P.getBuffer()));
+    prim.setAttribute("COLOR_1", null);
+    prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(col).setBuffer(P.getBuffer()));
+  }
   const tiers = {};
   for (const node of root.listNodes()) {
     const tier = node.getName();
@@ -69,7 +95,7 @@ for (const [id, T] of Object.entries(TREES)) {
     tiers[tier] = { ...parts, triangles: (parts.bark || 0) + (parts.cards || 0) };
   }
   doc.createExtension(EXTTextureWebP).setRequired(true);
-  await doc.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+  await doc.transform(dedup(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
   const file = `${id}.glb`;
   await io.write(join(OUT, file), doc);
   const bytes = statSync(join(OUT, file)).size;

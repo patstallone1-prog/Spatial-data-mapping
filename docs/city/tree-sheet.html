@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Tree sheet</title>
+<!-- The three imported street trees (docs/street-trees.mjs, docs/nature/trees), by eye: each at
+     its near tier (front row) and far tier (back row), at a street tree's size, with the city's
+     own leaf card on the cards (vegetation-geometry.mjs leafCardTextures) and the bark as baked.
+     Beside them, the code-built street tree for comparison.
+     ?h=8 (metres tall) &view=side|over|low &cam=x,y,z,tx,ty,tz. window.__trees: triangles each. -->
+<style>html,body{margin:0;height:100%;background:#9aa4ad}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#111;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body><div id="t"></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { STREET_TREES, UNIT_HEIGHT, streetTreeGroups } from "../street-trees.mjs";
+import * as veg from "../vegetation-geometry.mjs";
+
+const q = new URLSearchParams(location.search), H = +(q.get("h") || 8);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb8c4cc);
+scene.add(new THREE.HemisphereLight(0xeef2f6, 0x5d5448, 1.3));
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.0); sun.position.set(-8, 14, 10); scene.add(sun);
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8c8a85 })));
+
+const cards = veg.leafCardTextures(THREE, { form: "street", layout: "spray", size: 1024, seed: 11 });
+const leafMaterial = new THREE.MeshStandardMaterial({ map: cards.map, normalMap: cards.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true,
+  alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.72, metalness: 0 });
+veg.keepLeavesAtDistance?.(leafMaterial, 1024);
+
+const index = await fetch("../nature/trees/trees.json").then((r) => r.json());
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), gltfs = new Map();
+for (const id of Object.keys(STREET_TREES)) if (index.trees[id]) gltfs.set(id, await loader.loadAsync(`../nature/trees/${index.trees[id].file}`));
+const groups = streetTreeGroups(THREE, gltfs, leafMaterial);
+const out = {}, s = H / UNIT_HEIGHT;
+[...groups].filter(([id]) => !q.get("only") || q.get("only") === id).forEach(([id, g], i) => {
+  for (const [tier, row] of [["near", 0], ["far", 1]]) {
+    const t = g[tier].clone(); t.scale.setScalar(s); t.position.set((i - 1) * 9, 0, -row * 12); scene.add(t);
+    let tris = 0; t.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    (out[id] ||= {})[tier] = tris;
+  }
+});
+const view = q.get("view") || "side";
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 400);
+const cam = (q.get("cam") || (view === "over" ? "0,40,14,0,0,-6" : view === "low" ? "0,1.6,16,0,5,0" : "0,7,30,0,4,-6")).split(",").map(Number);
+camera.position.set(cam[0], cam[1], cam[2]); camera.lookAt(cam[3], cam[4], cam[5]);
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(devicePixelRatio);
+document.body.append(renderer.domElement);
+const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+renderer.render(scene, camera);
+document.getElementById("t").textContent = Object.entries(out).map(([id, t]) => `${id}: near ${t.near}, far ${t.far} triangles`).join("\n");
+window.__trees = out; window.sheetReady = true;
+</script></body></html>

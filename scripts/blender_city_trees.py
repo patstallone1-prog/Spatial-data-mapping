@@ -2,7 +2,7 @@
 
     Blender -b --factory-startup --disable-autoexec -P scripts/blender_city_trees.py -- \
         --src <downloaded model.gltf> --id <tree id> --out <folder> \
-        [--near 2600] [--far 700] [--bake 512] [--cells 13]
+        [--near 2600] [--far 700] [--bake 512] [--cells 13] [--prune 0.04]
 
 A Poly Haven tree (CC0: docs/nature/trees/CREDITS.md) is millions of modelled leaves and a trunk
 and branches of hundreds of thousands of faces. Made here into what the city draws one with:
@@ -45,6 +45,7 @@ def parse():
     p.add_argument("--bake", type=int, default=512)
     p.add_argument("--cells", type=int, default=13)
     p.add_argument("--far-cards", type=float, default=0.6)
+    p.add_argument("--prune", type=float, default=0.04, help="twigs under this share of the height go from the near tier (three times it from the far)")
     return p.parse_args(argv)
 
 
@@ -59,12 +60,44 @@ def select_only(*obs, active=None):
     bpy.context.view_layer.objects.active = active or obs[0]
 
 
-def decimated(src, name, target):
-    """A copy of ``src`` collapsed to about ``target`` faces."""
+def prune_twigs(ob, least):
+    """The loose pieces of ``ob`` smaller than ``least`` (m, their bounds' diagonal) taken off:
+    twigs a collapse cannot take below a few faces each, hidden in the crown anyway."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    seen, drop = set(), []
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        stack, part = [v], []
+        seen.add(v.index)
+        while stack:
+            w = stack.pop()
+            part.append(w)
+            for e in w.link_edges:
+                o = e.other_vert(w)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    stack.append(o)
+        co = np.array([w.co[:] for w in part])
+        if np.linalg.norm(co.max(axis=0) - co.min(axis=0)) < least:
+            drop.extend(part)
+    bmesh.ops.delete(bm, geom=drop, context="VERTS")
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
+def decimated(src, name, target, least=0.0):
+    """A copy of ``src`` with its pieces under ``least`` m taken off, collapsed to about
+    ``target`` faces."""
     ob = src.copy()
     ob.data = src.data.copy()
     ob.name = name
     bpy.context.collection.objects.link(ob)
+    if least > 0:
+        prune_twigs(ob, least)
     n = faces(ob)
     if n > target:
         mod = ob.modifiers.new("decimate", "DECIMATE")
@@ -128,7 +161,8 @@ def main():
     high = bpy.context.view_layer.objects.active
     high.name = "bark-high"
     high_faces = faces(high)
-    near = decimated(high, "bark", a.near)
+    tall = max(high.dimensions)
+    near = decimated(high, "bark", a.near, least=tall * a.prune)
     select_only(near)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
@@ -173,11 +207,16 @@ def main():
     mat.node_tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
     mat.node_tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = 0.92
-    far = decimated(near, "bark-far", a.far)
+    far = decimated(near, "bark-far", a.far, least=tall * a.prune * 3)
 
     # ---- the leaves as cards -------------------------------------------------------------------
     leaf_mat = parts["leaves"][0].data.materials[0] if parts["leaves"][0].data.materials else None
-    green = leaf_colour(leaf_mat) if leaf_mat else [0.18, 0.3, 0.1]
+    measured = leaf_colour(leaf_mat) if leaf_mat else [0.3, 0.45, 0.2]
+    # The texture's mean is sRGB and darkened by the gaps and the shade between its leaves: its
+    # hue kept, linear, its brightest channel brought to the code-built street tree's (0x86b35e:
+    # 0.45 linear), so the cards on the city's pale leaf card read as bright as the other trees.
+    lin = [((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92 for c in measured]
+    green = [c * 0.45 / max(1e-3, max(lin)) for c in lin]
     pts = np.concatenate([np.array([v.co[:] for v in o.data.vertices], dtype=np.float32) for o in parts["leaves"]])
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     cell = (hi[2] - lo[2]) / a.cells
@@ -237,7 +276,7 @@ def main():
               "radius_m": float(max(np.abs(pts[:, :2]).max(axis=0))), "trunk_m": float(foot[:, 0].max() - foot[:, 0].min()),
               "faces": {"high": high_faces, "leaves_high": int(sum(faces(o) for o in parts["leaves"])), "bark_near": faces(near), "bark_far": faces(far),
                         "cards_near": faces(leaves_near), "cards_far": faces(leaves_far)},
-              "cell_m": float(cell), "leaf_colour": green, "bake_px": a.bake}
+              "cell_m": float(cell), "leaf_colour": green, "leaf_measured_srgb": measured, "bake_px": a.bake}
     for ob in list(bpy.context.scene.objects):
         if ob not in (near, far, leaves_near, leaves_far):
             bpy.data.objects.remove(ob, do_unlink=True)

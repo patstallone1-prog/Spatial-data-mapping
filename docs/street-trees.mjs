@@ -65,6 +65,19 @@ export const kindFor = (tree, ready = null) => {
 //: it sizes the code-built ones: a street tree's prototype stands about this tall.
 export const UNIT_HEIGHT = 1.1;
 
+//: A geometry with its quantized attributes (the files are meshopt-compressed: positions and
+//: normals in normalised integers) made float, so that moving it does not clip them to +-1.
+export function floatCopy(THREE, geometry) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(geometry.attributes)) {
+    // (getX.. read through an interleaved attribute too, and undo the normalising.)
+    const out = new Float32Array(a.count * a.itemSize), get = [a.getX, a.getY, a.getZ, a.getW];
+    for (let i = 0; i < a.count; i += 1) for (let c = 0; c < a.itemSize; c += 1) out[i * a.itemSize + c] = get[c].call(a, i);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  if (geometry.index) g.setIndex(geometry.index.clone());
+  return g;
+}
 //: The loaded models: from each GLB's "near" and "far" nodes, a group of two meshes (bark, leaves)
 //: as treeVariant returns, scaled to UNIT_HEIGHT. ``leafMaterial(tint)``: the city's leaf card
 //: material (module 17), the cards' own colours carried as vertex colours. Returns a Map id ->
@@ -82,11 +95,13 @@ export function streetTreeGroups(THREE, gltfs, leafMaterial, dress = (m) => m) {
       const bark = meshes.find((m) => /bark/.test(m.name)), leaves = meshes.find((m) => /leaves/.test(m.name));
       if (!bark || !leaves) continue;
       const group = new THREE.Group();
+      // (Measured in metres, as placed: the file's own numbers are quantized.)
+      const geos = [bark, leaves].map((m) => floatCopy(THREE, m.geometry).applyMatrix4(m.matrixWorld));
       let top = 0;
-      for (const m of [bark, leaves]) { m.geometry.computeBoundingBox(); top = Math.max(top, m.geometry.boundingBox.max.y); }
+      for (const g of geos) { g.computeBoundingBox(); top = Math.max(top, g.boundingBox.max.y); }
       const s = UNIT_HEIGHT / (top || 1);
-      for (const [m, kind] of [[bark, "bark"], [leaves, "leaves"]]) {
-        const g = m.geometry.clone().applyMatrix4(m.matrixWorld).scale(s, s, s);
+      for (const [i, [m, kind]] of [[bark, "bark"], [leaves, "leaves"]].entries()) {
+        const g = geos[i].scale(s, s, s);
         g.computeBoundingSphere();
         const material = kind === "bark" ? dress(m.material, "bark") : leafMaterial;
         const mesh = new THREE.Mesh(g, material);
