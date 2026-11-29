@@ -1,0 +1,131 @@
+{
+ "basis": "Poly Haven CC0 models made by scripts/blender_city_trees.py (bark decimated, unwrapped and baked: colour and normal; leaves as cards on the crown's filled cells) and scripts/build_city_trees.mjs; drawn by docs/street-trees.mjs",
+ "trees": {
+  "round": {
+   "file": "round.glb",
+   "bytes": 205132,
+   "provider": "Poly Haven",
+   "source": "https://polyhaven.com/a/jacaranda_tree",
+   "title": "Jacaranda Tree",
+   "authors": "Rico Cilliers (all), Rob Tuytel (guidance)",
+   "license": "CC0-1.0",
+   "model_height_m": 19.47,
+   "crown_radius_m": 12.85,
+   "leaf_colour": [
+    0.3839,
+    0.45,
+    0.1765
+   ],
+   "tiers": {
+    "near": {
+     "bark": 2657,
+     "cards": 1167,
+     "triangles": 3824
+    },
+    "far": {
+     "bark": 144,
+     "cards": 697,
+     "triangles": 841
+    }
+   },
+   "textures": {
+    "bark_px": 512,
+    "normal_px": 256,
+    "format": "webp"
+   },
+   "cells_m": 1.325,
+   "from_faces": {
+    "high": 1461398,
+    "leaves_high": 2402434,
+    "bark_near": 2657,
+    "bark_far": 144,
+    "cards_near": 1248,
+    "cards_far": 748
+   }
+  },
+  "gnarled": {
+   "file": "gnarled.glb",
+   "bytes": 193112,
+   "provider": "Poly Haven",
+   "source": "https://polyhaven.com/a/island_tree_01",
+   "title": "Island Tree 01",
+   "authors": "Rob Tuytel (scanning, processing), Rico Cilliers (cleanup, processing)",
+   "license": "CC0-1.0",
+   "model_height_m": 5.03,
+   "crown_radius_m": 2.56,
+   "leaf_colour": [
+    0.3947,
+    0.45,
+    0.1152
+   ],
+   "tiers": {
+    "near": {
+     "bark": 2331,
+     "cards": 984,
+     "triangles": 3315
+    },
+    "far": {
+     "bark": 125,
+     "cards": 596,
+     "triangles": 721
+    }
+   },
+   "textures": {
+    "bark_px": 512,
+    "normal_px": 256,
+    "format": "webp"
+   },
+   "cells_m": 0.337,
+   "from_faces": {
+    "high": 539371,
+    "leaves_high": 1060032,
+    "bark_near": 2331,
+    "bark_far": 125,
+    "cards_near": 1050,
+    "cards_far": 630
+   }
+  },
+  "slender": {
+   "file": "slender.glb",
+   "bytes": 208468,
+   "provider": "Poly Haven",
+   "source": "https://polyhaven.com/a/tree_small_02",
+   "title": "Tree Small 02",
+   "authors": "Rico Cilliers (all)",
+   "license": "CC0-1.0",
+   "model_height_m": 4.56,
+   "crown_radius_m": 2.91,
+   "leaf_colour": [
+    0.335,
+    0.45,
+    0.126
+   ],
+   "tiers": {
+    "near": {
+     "bark": 1600,
+     "cards": 1110,
+     "triangles": 2710
+    },
+    "far": {
+     "bark": 499,
+     "cards": 666,
+     "triangles": 1165
+    }
+   },
+   "textures": {
+    "bark_px": 512,
+    "normal_px": 256,
+    "format": "webp"
+   },
+   "cells_m": 0.236,
+   "from_faces": {
+    "high": 123107,
+    "leaves_high": 1939380,
+    "bark_near": 1600,
+    "bark_far": 499,
+    "cards_near": 1110,
+    "cards_far": 666
+   }
+  }
+ }
+}

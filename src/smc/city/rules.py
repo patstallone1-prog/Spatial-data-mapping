@@ -249,8 +249,15 @@ def carry_capacity(rules: dict, strength: float, inventory: dict[str, int] | Non
 
 def stores_at(rules: dict, keys: list[str] | set[str]) -> list[dict[str, Any]]:
     have = set(keys)
-    return [{"kind": kind, "name": s["name"], "items": [i for i in s["items"] if i in rules["items"]]}
-            for kind, s in rules["stores"]["kinds"].items() if any(k in have for k in s["at"])]
+    found = [{"kind": kind, "name": s["name"], "items": [i for i in s["items"] if i in rules["items"]]}
+             for kind, s in rules["stores"]["kinds"].items() if any(k in have for k in s["at"])]
+    # A ``fallback`` kind (the generic restaurant) only where no other kind there cooks (core.mjs).
+    kinds, items = rules["stores"]["kinds"], rules["items"]
+
+    def cooks(st: dict) -> bool:
+        return any(items.get(i, {}).get("kind") == "prepared_food" for i in st["items"])
+
+    return [st for st in found if not kinds[st["kind"]].get("fallback") or not any(o is not st and cooks(o) for o in found)]
 
 
 def tenant_kinds(rules: dict, name: str | None) -> list[str]:

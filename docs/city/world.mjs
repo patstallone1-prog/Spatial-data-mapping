@@ -37,6 +37,7 @@ import { LAW_COMMANDS, installLaw } from "./law.mjs";
 import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { SHOPPING_COMMANDS, installShopping } from "./shopping.mjs";
+import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 
@@ -1357,7 +1358,9 @@ export class CityWorld {
       p.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause: `hit by a car at ${Math.round(speed * 2.237)} mph` });
       if (vehicle?.id) { const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null); out.vehicle = this.damageVehicle(h, speed * 0.35, place, `hit ${p.name}`, { zone: "front" }); }
       out.injury = injury; out.paid_by = "the driver's insurer";
-      if (p.vitals.health <= 0) out.bill = this.faint(p, "hit by a car").amount;
+      // Hurt badly enough to be carried: down until the ambulance has you, then the stay
+      // (hospital.mjs); the insurer pays.
+      if (injury.hospital_h > 0 || p.vitals.health <= 0) out.admitted = this.admit(p, injury, `hit by a car at ${Math.round(speed * 2.237)} mph`, out.paid_by);
     } else if (kind === "hit_person") {
       if (!npc?.id) throw new CityError("nobody hit");
       const h = this.harmed(npc.id, "person", npc.name || null);
@@ -1909,7 +1912,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS]);
+  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
@@ -1927,6 +1930,8 @@ installKitchen(CityWorld, CityError);
 installWorkshop(CityWorld, CityError);
 //: Shopping in person: baskets, shelves and the tills (shopping.mjs).
 installShopping(CityWorld, CityError);
+//: Your own stay in hospital when you are carried there (hospital.mjs).
+installHospital(CityWorld, CityError);
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).
 installFavours(CityWorld, CityError);
 

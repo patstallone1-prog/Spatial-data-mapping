@@ -22,6 +22,7 @@ import {
   swimMode, transferTax, walkFactor, waterProperties,
 } from "./core.mjs";
 import { crashScenes } from "./crash-scene.mjs";
+import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
 import { createBodies } from "./bodies.mjs";
 import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
@@ -37,7 +38,7 @@ import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, BUS_SIGN, FLEET_FOR, KENNEY_DEBRIS, KENNEY_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, kenneyGeometry, kenneyMaterial, kenneyVariant, importedKitCar, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -84,6 +85,7 @@ import { NO_POCKETS, figurePlan, figureReach, npcFigures } from "./npc-figures.m
 import { BOTTOM_CODE, TOP_CODE, dressFor, looksOf } from "./wardrobe.mjs";
 import { strideBodies } from "./stride.mjs";
 import { bindingOf, objectKit, projectedPx, tierFor } from "./objects.mjs";
+import { useImportedWare } from "./tableware.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 
 const SAVE_SOLO = "kerbside:city:world";
@@ -261,6 +263,8 @@ export async function startCity(ctx) {
   // model from the user's object lab, fetched the first time it is seen.
   const OBJ = await fetch(ctx.asset("city/objects.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const kit = OBJ && ctx.loadModel ? objectKit(THREE, ctx, OBJ, R) : null;
+  // The imported plate and bowl (tableware.mjs): fetched when the first is laid, not now.
+  if (ctx.loadModel) useImportedWare(THREE, { loadModel: ctx.loadModel, asset: ctx.asset });
   const tolls = await fetch(ctx.asset("highway-tolls.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const gantries = (tolls?.tolls || []).filter((t) => t.kind === "toll_gantry" && Array.isArray(t.p)).map((t) => {
     const [x, z] = ctx.fromLonLat(t.p[0], t.p[1]);
@@ -955,27 +959,11 @@ diffuseColor.rgb *= kbCloth;`);
   figures.start?.();
   let figuresLast = 0;
   // The traffic: every car an imported body (vehicles.mjs bodyOf: the bought-in cars by how many
-  // of each California buys, the rest the fleet pack's and the Kenney kit's), each body's parts
-  // instanced -- paint, glass and the rest -- so a bus is a bus and a pickup has its bed. The
-  // same body at every tier: its "npc" file near you, its "mid" one further off, a box beyond.
+  // of each California buys, the rest the fleet pack's), each body's parts instanced -- paint,
+  // glass and the rest -- so a bus is a bus and a pickup has its bed. The same body at every
+  // tier: its "npc" file near you, its "mid" one further off. Nothing made here of boxes stands in
+  // for one (2026-11-28: the hand-made and kit cars were deleted).
   const fleet = new Map();
-  // The Kenney Car Kit's bodies (vehicles.mjs), loaded once.
-  const kenney = new Map();   // kit model name -> {geometry, material} | null
-  const kenneyLoads = new Map();
-  let kenneyLoading = false;
-  function loadKenney() {
-    if (kenneyLoading || !ctx.loadModel) return;
-    kenneyLoading = true;
-    const names = [...new Set(Object.values(KENNEY_FOR).flat())];
-    const dimsOf = (name) => VEHICLE_DIMS[Object.keys(KENNEY_FOR).find((k) => KENNEY_FOR[k].includes(name) && VEHICLE_DIMS[k])] || VEHICLE_DIMS.sedan;
-    for (const name of names) {
-      kenneyLoads.set(name, ctx.loadModel(ctx.asset(`city/models/kenney/${name}.glb`)).then((gltf) => {
-        const k = kenneyGeometry(THREE, gltf, dimsOf(name), name);
-        kenney.set(name, { name, geometry: k.geometry, material: kenneyMaterial(THREE, k.map), livery: k.livery });
-      }).catch((error) => { kenney.set(name, null); console.warn("kerbside: a car model did not load", name, error); }));
-    }
-  }
-  loadKenney();
   // The bodies' files (vehicles.mjs bodyFile): the traffic's ("npc" and "mid", a few dozen
   // kilobytes each, asked for when a car first wants them) and the full one -- inside and all --
   // for the one you drive or ride.
@@ -999,7 +987,8 @@ diffuseColor.rgb *= kbCloth;`);
   // The traffic's files are asked for with the page (about a megabyte in all): a car comes into view
   // as itself, not as a box until its file arrives.
   for (const kind of Object.keys(FLEET_FOR)) for (const tier of ["npc", "mid"]) modelAt(fleetFile(kind, tier));
-  for (const id of Object.keys(CAR_MODELS)) for (const tier of ["npc", "mid"]) modelAt(bodyFile({ source: "car", id }, tier));
+  // (The ambulance's are asked for when one is first sent out: it is seldom on the street.)
+  for (const id of Object.keys(CAR_MODELS)) if (CAR_MODELS[id].kind !== "ambulance") for (const tier of ["npc", "mid"]) modelAt(bodyFile({ source: "car", id }, tier));
   //: One instanced mesh of ``geo`` with ``mat``, ``cap`` of them, for the traffic.
   const instanced = (geo, mat, cap, name) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -1009,45 +998,29 @@ diffuseColor.rgb *= kbCloth;`);
   };
   //: Which levels a body may be drawn at, finest first, for a car that wants ``tier``: a coarser
   //: one stands in while the wanted file loads, never a finer one (the far traffic's cost stays
-  //: the far traffic's); null when none has loaded (the box is drawn).
+  //: the far traffic's); none loaded: not drawn (no box, no kit car stands in).
   const LEVELS = { full: ["full", "npc", "mid"], npc: ["npc", "mid"], mid: ["mid"] };
   //: A car's body for the traffic, as instanced parts ({ parts: [{ mesh, tint }], cap, n }:
   //: ``tint`` takes the car's colour): its body (vehicles.mjs bodyOf, by its number ``shade``)
   //: at the level its ring wants (detail.mjs: FULL the npc file, MODERATE the mid one; ``hero``,
-  //: the bus or the cab you ride in, the full one); the kit's one model at every level.
+  //: the bus or the cab you ride in, the full one). Null until one of its files has loaded.
   const fleetOf = (model, shade = 0, tier = FULL, hero = false) => {
-    const chosen = bodyOf(model, shade);
-    // (A bought-in or fleet body not loaded yet: the kit's model for its kind meanwhile -- never a
-    // box of our own making.)
-    const body = chosen.source !== "kit" && !LEVELS[hero ? "full" : tier === FULL ? "npc" : "mid"].some((level) => modelAt(bodyFile(chosen, level)))
-      ? { source: "kit", id: kenneyVariant(chosen.kind, shade), kind: chosen.kind } : chosen, kind = body.kind;
-    if (body.source === "kit") {
-      const kit = body.id && kenney.get(body.id);
-      if (!kit) return null;
-      const key = `kenney:${kit.name}`;
-      if (!fleet.has(key)) {
-        const cap = kind === "box_truck" ? 40 : MAX_CARS;
-        const m = instanced(kit.geometry, kit.material, cap, `city-traffic-${kit.name}`);
-        m.castShadow = true; m.userData.surface = "car:body";
-        fleet.set(key, { parts: [{ mesh: m, tint: true }], cap, n: 0, livery: kit.livery, dims: bodyDims(body) });
-      }
-      return fleet.get(key);
-    }
+    const body = bodyOf(model, shade), kind = body.kind, livery = liveryOf(kind);
     // (The low ring, the farthest drawn, takes the mid file too: the bought-in model's own coarse
     // cut, not a box.)
     for (const level of LEVELS[hero ? "full" : tier === FULL ? "npc" : "mid"]) {
       const file = bodyFile(body, level), parts = modelAt(file);
       if (!parts) continue;
-      const full = level === "full", key = `body:${file}${kind === "patrol" ? ":patrol" : ""}`;
+      const full = level === "full", key = `body:${file}${livery ? `:${livery.key}` : ""}`;
       if (!fleet.has(key)) {
-        const cap = full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : MAX_CARS;
+        const cap = full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : kind === "ambulance" ? 8 : MAX_CARS;
         const meshes = parts.map((part) => {
-          const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery: kind === "bus" ? BUS_LIVERY : kind === "patrol" ? PATROL_LIVERY : null }), cap, `city-traffic-${body.id}-${level}-${part.name}${kind === "patrol" ? "-patrol" : ""}`);
+          const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery }), cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}`);
           mesh.castShadow = !part.glass; if (part.glass) mesh.renderOrder = 2;
           mesh.userData.surface = carSurface(part.name);
           return { mesh, tint: part.tint };
         });
-        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims: bodyDims(body) });
+        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims: bodyDims(body), livery: Boolean(livery) });
       }
       return fleet.get(key);
     }
@@ -1102,6 +1075,24 @@ diffuseColor.rgb *= kbCloth;`);
   const BLINK_HZ = 1.5;
   const blinkers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false }), MAX_CARS * 2);
   blinkers.name = "city-turn-signals"; blinkers.count = 0; blinkers.frustumCulled = false; blinkers.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(blinkers);
+  // A taxi's roof sign (vehicles.mjs TAXI_SIGN): a box lettered TAXI front and back, lit from
+  // inside (its own light: brighter at night, by a uniform, not a new program).
+  const TAXI_SIGNS = 24;
+  const taxiSign = (() => {
+    const cv = globalThis.document.createElement("canvas"); cv.width = 256; cv.height = 80;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#f4f1e6"; g.fillRect(0, 0, 256, 80);
+    g.fillStyle = "#151515"; g.font = 'bold 60px "Arial Black", Arial, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(TAXI_SIGN.text, 128, 43);
+    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const face = new THREE.MeshLambertMaterial({ map, emissive: 0xfff3c8, emissiveMap: map, emissiveIntensity: 0.15 });
+    const plain = new THREE.MeshLambertMaterial({ color: 0xf2efe4, emissive: 0xfff3c8, emissiveIntensity: 0.15 });
+    // (Box faces: +x, -x, +y, -y, +z, -z: the lettering on the two ends a car's front and back see.)
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(TAXI_SIGN.w, TAXI_SIGN.h, TAXI_SIGN.d), [plain, plain, plain, plain, face, face], TAXI_SIGNS);
+    m.name = "city-taxi-signs"; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.surface = "car:lamp";
+    group.add(m);
+    return { mesh: m, lit: [face, plain] };
+  })();
   const M = new THREE.Matrix4(), B = new THREE.Matrix4(), TM = new THREE.Matrix4(), RM = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
   const groundCache = new Map();
   const groundAt = (x, z) => {
@@ -1163,7 +1154,7 @@ diffuseColor.rgb *= kbCloth;`);
   // with their body, one object a person, not one a frame.
   const lookOf = (p) => {
     const body = bodyFor(p.person, bodies), o = body.outfit;
-    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35 } };
+    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35, duty: o.duty || null } };
   };
   //: Whether someone has a phone on them: twelve or over, in something with a pocket to keep it in
   //: (npc-figures.mjs NO_POCKETS) -- the same people the crowd draws with one. Only they can call
@@ -1608,8 +1599,8 @@ diffuseColor.rgb *= kbCloth;`);
     Q.setFromUnitVectors(DOWN, V);
     mesh.setMatrixAt(i, M.compose(JOINT_A, Q, S3.set(width, len / unit, width)));
   }
-  //: The traffic's tiers (detail.mjs): the kit's body nearest, the code-built one next, and one
-  //: box of the car's size and paint further off; at most so many of each.
+  //: The traffic's tiers (detail.mjs): the npc file nearest, the mid one next, and the mid one
+  //: again furthest off; at most so many of each.
   const CAR_CAPS = [80, 170, MAX_CARS];
   const CAR_FRUSTUM = new THREE.Frustum(), CAR_SPHERE = new THREE.Sphere(new THREE.Vector3(), 3);
   //: Which of ``list`` are drawn, and how finely: in view only (a car behind you, or round the
@@ -1692,7 +1683,7 @@ diffuseColor.rgb *= kbCloth;`);
     after() { for (let i = 0; i < standInShown.length; i += 2) standInShown[i].visible = standInShown[i + 1]; standInShown.length = 0; },
   });
   function drawCars(list, night) {
-    let n = 0, heads = 0, tails = 0, blinks = 0;
+    let n = 0, heads = 0, tails = 0, blinks = 0, taxis = 0;
     const blinkOn = Math.floor(performance.now() / 1000 * BLINK_HZ * 2) % 2 === 0;
     for (const f of fleet.values()) f.n = 0;
     for (const s of signs.values()) s.n = 0;
@@ -1705,8 +1696,8 @@ diffuseColor.rgb *= kbCloth;`);
     for (const { v, detail: tier } of [...full, ...mid, ...low]) {
       if (n >= MAX_CARS) break;
       const [w, hgt, l] = CAR_DIMS[v.model] || CAR_DIMS.sedan;
-      // Every car at every distance is an imported model (its own, or the kit's while its own
-      // loads): one not loaded at all is not drawn rather than drawn as a box.
+      // Every car at every distance is an imported model: one whose files have not loaded is not
+      // drawn rather than drawn as a box.
       const f = fleetOf(v.model, v.shade, tier, v.id === transit.ride?.vehicle || v.mine === true);
       if (!f || f.n >= f.cap) continue;
       const y = tier === FULL ? feetNear.at(v, performance.now(), true) : groundAt(v.x, v.z);
@@ -1737,12 +1728,15 @@ diffuseColor.rgb *= kbCloth;`);
       // The paint: by its kind's shares of the colours new cars are bought in (vehicles.mjs
       // PAINT_MIX), from its own number; a livery's own (a taxi's, a patrol car's, Muni's silver
       // and red on the bus -- painted by the bus's material, BUS_LIVERY) as it is.
-      const paint = f?.livery ? "#ffffff" : v.model === "taxi" ? "#f1c40f" : v.model === "tow_truck" ? "#e8b417" : v.model === "bus" ? BUS_LIVERY.colour : v.model === "patrol" ? (f?.fleet ? PATROL_LIVERY.colour : "#1b2631") : paintOf(v.model, v.shade ?? 0.5);
+      const paint = f?.livery ? (v.model === "bus" ? BUS_LIVERY.colour : v.model === "patrol" ? PATROL_LIVERY.colour : v.model === "taxi" ? TAXI_LIVERY.colour : "#ffffff") : v.model === "tow_truck" ? "#e8b417" : paintOf(v.model, v.shade ?? 0.5);
       C.set(paint);
       // Dented and scraped by its condition: duller, and a wreck scorched.
       if ((v.condition ?? 100) < 85) C.multiplyScalar(0.55 + 0.45 * Math.max(0, v.condition) / 85);
       if (bent) { for (const o of bent.g.children) if (o.userData.tint) { o.setColorAt(0, C); o.instanceColor.needsUpdate = true; } }
       else { for (const part of f.parts) if (part.tint) part.mesh.setColorAt(f.n, C); f.n += 1; }
+      if (v.model === "taxi" && tier !== LOW && taxis < TAXI_SIGNS && !v.wrecked) {
+        taxiSign.mesh.setMatrixAt(taxis++, RM.multiplyMatrices(M, TM.makeTranslation(0, (f.dims || CAR_DIMS.taxi)[1] + TAXI_SIGN.h / 2 - 0.01, TAXI_SIGN.z)));
+      }
       if (v.signal && blinkOn && f && tier !== LOW && blinks < MAX_CARS * 2 - 1) {
         const sx = v.signal * (w / 2 - 0.1), sy = Math.min(1.1, hgt * 0.42);
         blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, -l / 2 + 0.03)));
@@ -1767,6 +1761,8 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of signs.values()) { s.mesh.count = s.n; s.mesh.instanceMatrix.needsUpdate = true; }
     headLights.count = heads; tailLights.count = tails; headLights.instanceMatrix.needsUpdate = tailLights.instanceMatrix.needsUpdate = true;
     blinkers.count = blinks; blinkers.instanceMatrix.needsUpdate = true;
+    taxiSign.mesh.count = taxis; taxiSign.mesh.instanceMatrix.needsUpdate = true;
+    for (const m of taxiSign.lit) m.emissiveIntensity = night ? 0.85 : 0.15;
     for (const mesh of [driverBody, driverHead]) { mesh.count = drivers; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
     drawnTiers.drivers = drivers;
   }
@@ -1789,7 +1785,7 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- your car and your party's ---------------------------------------------------------------
   //: Your car (and your party's, and yours where they are parked): always the finest there is,
   //: whatever the traffic's rings say -- its body's full file (vehicles.mjs bodyOf: a bought-in
-  //: car or the fleet's, inside and all), else the kit's model. Nothing is drawn until it has
+  //: car or the fleet's, inside and all), else its traffic file. Nothing is drawn until it has
   //: loaded (a few hundred kilobytes; the traffic's copy of it is on the street already).
   function makeCar(model, colour, shade = 0) {
     const [w, h, l] = CAR_DIMS[model] || CAR_DIMS.sedan;
@@ -1797,22 +1793,11 @@ diffuseColor.rgb *= kbCloth;`);
     const g = new THREE.Group();
     g.userData = { model, dims: [w, h, l], body: `${body.source}:${body.id}` };
     g.name = "city-car";
-    const fitKit = async () => {
-      const variant = body.source === "kit" ? body.id : kenneyVariant(model, shade);
-      await kenneyLoads.get(variant);
-      const kit = kenney.get(variant);
-      if (!kit || g.userData.bayDisposed) return;
-      clearCarBody(g);
-      const mesh = importedKitCar(THREE, kit, colour);
-      mesh.userData.surface = "car:body";
-      g.add(mesh);
-      g.userData.variant = variant;
-    };
-    if (body.source === "car" || body.source === "fleet") modelReady(bodyFile(body, "full")).then((parts) => {
-      if (g.userData.bayDisposed) return;
-      if (parts) dressFull(g, model, parts, colour); else fitKit();
+    // (The full file failed: the traffic's own, so the car is still itself.)
+    modelReady(bodyFile(body, "full")).then((parts) => parts || modelReady(bodyFile(body, "npc"))).then((parts) => {
+      if (g.userData.bayDisposed || !parts) return;
+      dressFull(g, model, parts, colour);
     });
-    else fitKit();
     return g;
   }
   //: ``g``'s body taken off (its materials are its own; the geometry is the shared model's).
@@ -1822,7 +1807,7 @@ diffuseColor.rgb *= kbCloth;`);
   function dressFull(g, model, parts, colour) {
     clearCarBody(g);
     for (const part of parts) {
-      const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: true, livery: model === "bus" ? BUS_LIVERY : model === "patrol" ? PATROL_LIVERY : null }), 1);
+      const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: true, livery: liveryOf(model) }), 1);
       mesh.setMatrixAt(0, M.identity());
       if (part.tint) mesh.setColorAt(0, C.set(colour));
       mesh.castShadow = !part.glass; mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -4662,6 +4647,8 @@ diffuseColor.rgb *= kbCloth;`);
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
     // Arrested (police.mjs): hands up to the car, then cuffed behind the back, and sat in the back.
+    // Down where a car left you, or on the stretcher (player-casualty.mjs).
+    if (hurt.pose()) return;
     const pp = police.pose;
     if (pp) {
       const B0 = rigBones(), k = Math.max(0, Math.min(1, pp.f ?? 1)), fwd0 = (b, a) => turn(b, -1, 0, 0, a);
@@ -6906,7 +6893,7 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people()], now, focus);
+      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people()], now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -7942,6 +7929,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
+    hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
@@ -8051,6 +8039,7 @@ diffuseColor.rgb *= kbCloth;`);
     // and those whose day it changes have it made again.
     clear: ({ vehicles = [], people = [], shop = null }) => {
       for (const id of vehicles) { carDents.delete(id); const owner = district.roster?.vehicles.get(id)?.owner; if (owner) district.city?.forget(owner); }
+      people = hurt.cleared(people);
       for (const id of people) { rests.delete(id); district.city?.forget(id); }
       return send("crash_cleared", { vehicles, people, shop });
     },
@@ -8084,6 +8073,10 @@ diffuseColor.rgb *= kbCloth;`);
       D.jams.set(`${n}>${best.to}`, until); D.jams.set(`${best.to}>${n}`, until);
       D.tally.shut = (D.tally.shut || 0) + 1;
     } });
+  //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
+  const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
+    placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on), avatar: ctx.avatar,
+    exitAt: (at) => nearestClinicDoor(district.places, (pl) => storesAt(R, pl.keys || []).some((k) => k.kind === "clinic"), at) });
   //: What a crash brings -- the crew, the stretcher, the beacons, the marks on a car, a police
   //: car's light bar, a hole dug -- drawn once, out of sight, while the city warms up: the compile
   //: gate (module 27) readies their shaders behind the loading screen. The first crash in play
@@ -8144,6 +8137,7 @@ diffuseColor.rgb *= kbCloth;`);
       knockBack(dx, dz, hit.speed);
       const r = await send("collision", { kind: "hit_by_car", speed: hit.speed, vehicle: { id: hit.car, plate: v?.plate, x: hit.x, z: hit.z, yaw: hit.yaw } });
       if (r.ok) notify(`Hit by a car (${v?.plate || "?"}) at ${Math.round(hit.speed * MPH)} mph: ${r.injury.type}, -${r.injury.health} health. ${r.paid_by ? `${r.paid_by[0].toUpperCase()}${r.paid_by.slice(1)} pays the hospital.` : ""}`);
+      if (r.ok && r.admitted) hurt.down(r, { x: me().x, z: me().z, yaw: hit.yaw });
       return;
     }
     // Between the city's own people a crash with casualties is an event, not the traffic's
@@ -8269,8 +8263,9 @@ diffuseColor.rgb *= kbCloth;`);
   addEventListener("keydown", (e) => {
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
-    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, nothing.
-    if (court.active || police.locked) return;
+    // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
+    // down where a car left you, nothing.
+    if (court.active || police.locked || hurt.locked) return;
     if (e.key === " " && e.target instanceof HTMLButtonElement) return;   // Space on a focused button presses it
     // On the map the walker jumps too (Space); the game's other keys are City mode's.
     if (ctx.cityMode?.() === false) { if (e.key === " ") { e.preventDefault(); jumpKey(); } return; }
@@ -9289,12 +9284,12 @@ diffuseColor.rgb *= kbCloth;`);
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
       near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, () => true, 400) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
-    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
-    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
+    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     walkFactor: walkFactorNow, walked, actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
@@ -9308,6 +9303,8 @@ diffuseColor.rgb *= kbCloth;`);
     arrestDrill: () => police.arrestNow({ id: `drill:${Date.now()}`, crime: "battery", severity: 4 }, { x: me().x + 1.6, z: me().z + 0.8 }),
     //: Someone down in the street a few metres ahead, kept down for ``s`` seconds, for checks of the
     //: ambulance that comes (crash-scene.mjs).
+    hurtDrill: async (speed = 8) => { const at = me(), r = await send("collision", { kind: "hit_by_car", speed, vehicle: { id: `drill:car:${Date.now()}`, x: at.x, z: at.z, yaw: 0 } }); if (r.ok && r.admitted) hurt.down(r, { x: at.x, z: at.z, yaw: 0 }); return r; },
+    hurt: () => hurt.state(),
     casualtyDrill: (s = 120) => { const at = me(), q = { id: `drill:${Date.now()}`, x: at.x + 4, z: at.z + 1, yaw: 0 }; const t0 = performance.now(); const i = setInterval(() => { if (performance.now() - t0 > s * 1000) clearInterval(i); else scenes.casualty(q, performance.now()); }, 500); return q.id; },
     hittable: () => { const a = nearestHittable(R.tools.reach_m); return a && { kind: a.kind, d: a.d, id: a.q?.id || null }; },
     actNow: () => ({ kind: pose.kind, step: pose.step ? { by: pose.step.by, step_s: pose.step.step_s } : null, punch: pose.punch ? { done: pose.punch.done, started: pose.punch.t0 !== null } : null, move: ctx.moveActive?.() }),

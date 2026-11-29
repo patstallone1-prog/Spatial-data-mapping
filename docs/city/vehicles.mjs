@@ -1,11 +1,12 @@
 // The city's vehicles: which body each car is drawn with, at what detail, in what paint. Every
-// body is an imported model -- the bought-in cars (docs/city/models/cars, scripts/city_cars.json),
-// the user's Unreal fleet pack (docs/city/models/fleet) and the Kenney Car Kit
-// (docs/city/models/kenney) -- each at three levels: "full" (inside and all: the one you drive or
-// ride), "npc" (the traffic near you) and "mid" (the traffic 100 to 200 m off, a tenth as many
-// triangles); beyond that a box of the car's size and paint. Front is -z, right is +x, the ground
-// is y = 0 (the page's convention for its cars). The driver sits on the left, as in the United
-// States.
+// body is an imported model -- the bought-in cars (docs/city/models/cars, scripts/city_cars.json)
+// and the user's Unreal fleet pack (docs/city/models/fleet) -- each at three levels: "full"
+// (inside and all: the one you drive or ride), "npc" (the traffic near you) and "mid" (the
+// traffic 100 to 200 m off, a tenth as many triangles). Nothing is drawn of a car whose file has
+// not loaded: no body is made here of boxes, and the Kenney Car Kit's toy cars were deleted
+// (2026-11-28: "delete all handmade car renders so they literally do not exist anymore"). Front is
+// -z, right is +x, the ground is y = 0 (the page's convention for its cars). The driver sits on
+// the left, as in the United States.
 
 //: The imported fleet (scripts/build_city_fleet.mjs from the user's Unreal fleet pack; the files in
 //: docs/city/models/fleet, their record in fleet.json): which kinds it draws, and each model's
@@ -20,14 +21,15 @@ export const FLEET_DIMS = {
 //: a car takes, and what it is drawn as. A kind the fleet draws is that model's own size; the
 //: others are a common car of the kind (makers' figures, body without mirrors): a Chevrolet Bolt
 //: (compact EV), a Toyota Camry (sedan), a Ford F-150 SuperCrew with the 5.5 ft bed (pickup), a
-//: Ram ProMaster 159" high roof (delivery van: the imported model's own), a Toyota Prius (taxi), a Ford Police Interceptor
-//: sedan (patrol) -- the Kenney Car Kit's bodies are stretched to them.
+//: Ram ProMaster 159" high roof (delivery van: the imported model's own), the Sonata (taxi and
+//: patrol: the body they are drawn with), and the Ford E-450 type III ambulance (its model's own).
 export const VEHICLE_DIMS = {
   economy: FLEET_DIMS.cuore, compact_ev: [1.77, 1.6, 4.15], sedan: [1.84, 1.45, 4.92], suv: FLEET_DIMS.jeep, pickup: [2.03, 1.96, 5.89],
-  delivery_van: [2.05, 2.52, 6.363], box_truck: FLEET_DIMS.truck, taxi: [1.78, 1.43, 4.6], bus: FLEET_DIMS.bus, patrol: [1.94, 1.55, 5.15],
+  delivery_van: [2.05, 2.52, 6.363], box_truck: FLEET_DIMS.truck, taxi: [1.865, 1.475, 4.855], bus: FLEET_DIMS.bus, patrol: [1.94, 1.55, 5.15],
   sports: FLEET_DIMS.porsche,
-  // What comes to a crash (crash-scene.mjs): the kit's ambulance, and the Frontier as a tow truck.
-  ambulance: [2.1, 2.45, 5.6], tow_truck: [2.03, 1.96, 5.89],
+  // What comes to a crash (crash-scene.mjs): the imported type III ambulance (its drawn size,
+  // cars.json), and the Frontier as a tow truck.
+  ambulance: [2.584, 2.665, 7.0], tow_truck: [2.03, 1.96, 5.89],
 };
 //: The fleet's file for a kind at a tier: "npc" (the traffic nearest you: the pack's LOD1, the
 //: Porsche cut to 15,000 triangles from its 200,000), "mid" (the traffic further off: about 1,600
@@ -61,6 +63,9 @@ export const CAR_MODELS = {
   // Every delivery van (2026-11-27: "a simple but realistic white truck", for the kit's toy-like
   // vans and trucks): the Opel Movano's body, sold here as the Ram ProMaster high roof.
   promaster: { kind: "delivery_van", dims: [2.493, 2.55, 6.364], registrations: null, title: "Ram ProMaster high roof" },
+  // The ambulance (2026-11-28: "import an ambulance"): a Ford E-series cutaway with a type III
+  // modular box, as San Francisco's private and fire-department ambulances are.
+  e450: { kind: "ambulance", dims: [2.584, 2.665, 7.0], registrations: null, title: "Ford E-450 type III ambulance" },
 };
 //: California's new light vehicles registered in 2024 (the same report: 482,708 cars and
 //: 1,276,492 light trucks), and each private kind's share of the city's cars (fleet.mjs
@@ -69,24 +74,30 @@ export const CA_REGISTRATIONS_2024 = 1759200;
 export const PRIVATE_KIND_SHARE = { economy: 0.3, sedan: 0.22, suv: 0.2, compact_ev: 0.14, pickup: 0.07, delivery_van: 0.05, sports: 0.02 };
 //: How many of a kind's cars each bought-in model is. In California's order (a Civic the
 //: commonest car of all, 3.0% of new cars and 13.7% of the city's sedans by registrations), but
-//: drawn up well past it, so the street is mostly the detailed models, not the kit's toy-like
-//: ones (2026-11-26: "increase the imported cars' share"): the Civic and the Sonata stand in for
-//: the economy cars and the small electric ones as well. The rest of a kind are the fleet's model
-//: (FLEET_FOR), else the Kenney kit's variants, a car taking one by its number.
+//: drawn up well past it (2026-11-26: "increase the imported cars' share"): the Civic and the
+//: Sonata stand in for the economy cars and the small electric ones as well. The rest of a kind
+//: are the fleet's model (FLEET_FOR). Every kind's shares end in an imported body: none is left
+//: over for a toy (tests/city_car_models.test.mjs).
 export const BODY_MIX = {
-  sedan: [["civic", 0.45], ["sonata", 0.3]],
+  sedan: [["civic", 0.6], ["sonata", 0.4]],
   economy: [["civic", 0.35]],
-  compact_ev: [["civic", 0.35], ["sonata", 0.25]],
+  compact_ev: [["civic", 0.58], ["sonata", 0.42]],
   suv: [["glk", 0.45]],
   // The kit's pickup, delivery van and van were taken off the street (2026-11-27): every pickup is
   // the Frontier, the tow truck too (its gear in crash-scene.mjs); every delivery van the ProMaster.
   pickup: [["frontier", 1]],
   tow_truck: [["frontier", 1]],
   delivery_van: [["promaster", 1]],
+  // A taxi is the Sonata in a cab company's yellow (TAXI_LIVERY) with its roof sign: no free
+  // taxi model of a car San Francisco's cabs are could be used (CGTrader's are Editorial-only or
+  // in a format nothing here reads; docs/83-assets.md). The ambulance is its own model.
+  taxi: [["sonata", 1]],
+  patrol: [["sonata", 1]],
+  ambulance: [["e450", 1]],
 };
 //: The body a car of ``model`` (its kind) whose number is ``shade`` is drawn with, the same at
-//: every tier and on every visit: { source: "car" | "fleet" | "kit", id, kind }. Its own digits,
-//: not the paint's (shade x 7919.37) nor the kit's choice among its variants (shade x 997).
+//: every tier and on every visit: { source: "car" | "fleet", id, kind }. Its own digits, not the
+//: paint's (shade x 7919.37). A kind with no body of its own is drawn as a sedan's.
 export function bodyOf(model, shade = 0) {
   const kind = VEHICLE_DIMS[model] ? model : "sedan";
   // A patrol car is the nearest body of ours to the Police Interceptor sedan -- the Sonata, a
@@ -94,13 +105,15 @@ export function bodyOf(model, shade = 0) {
   if (kind === "patrol" && CAR_MODELS[PATROL_BODY]) return { source: "car", id: PATROL_BODY, kind };
   const u = (((shade ?? 0) * 104729.31) % 1 + 1) % 1;
   let acc = 0;
-  for (const [id, share] of BODY_MIX[kind] || []) { acc += share; if (u < acc) return { source: "car", id, kind }; }
+  const mix = BODY_MIX[kind] || [];
+  for (const [id, share] of mix) { acc += share; if (u < acc) return { source: "car", id, kind }; }
   if (FLEET_FOR[kind]) return { source: "fleet", id: FLEET_FOR[kind], kind };
-  const variant = kenneyVariant(kind, shade);
-  return variant ? { source: "kit", id: variant, kind } : { source: "none", id: null, kind };
+  // (Shares that fall short of the whole and no fleet model: the kind's last bought-in model.)
+  if (mix.length) return { source: "car", id: mix[mix.length - 1][0], kind };
+  const sedan = bodyOf("sedan", shade);
+  return { ...sedan, kind };
 }
-//: The file of ``body`` at ``tier`` ("full", "npc" or "mid"); null for the kit's (its one model
-//: is every tier's).
+//: The file of ``body`` at ``tier`` ("full", "npc" or "mid").
 export function bodyFile(body, tier = "npc") {
   if (body.source === "car") return `city/models/cars/${body.id}-${tier}.glb`;
   if (body.source === "fleet") return fleetFile(body.kind, tier);
@@ -133,122 +146,6 @@ export function vehicleMaterials(THREE) {
     globalThis.__kerbsideRealGlass?.(materialCache.get(THREE).glass, { face: 0.35 });
   }
   return materialCache.get(THREE);
-}
-
-// ---- the Kenney Car Kit's cars (CC0, www.kenney.nl; docs/city/models/kenney/License.txt) ----------
-//
-// The traffic's bodies: Kenney's low-poly cars, each made one geometry (its body and wheels, in
-// place), turned to face -z, and stretched to the city's own size for its kind (VEHICLE_DIMS: the
-// kit's cars are toy-short). The body's own paint (the colour most of its body is) takes each
-// car's colour; glass, lights, tyres and liveries (a taxi's yellow, a police car's) keep the
-// kit's. The kinds the imported fleet draws (FLEET_FOR) take the kit's model only until the
-// fleet's has loaded (the bus, which the kit has not, the code-built one), and the sports car the
-// kit's sports sedan.
-
-//: The kit's models for each kind (more than one: a car takes one by its number).
-export const KENNEY_FOR = {
-  economy: ["hatchback-sports", "sedan"], compact_ev: ["sedan-sports", "hatchback-sports"], sedan: ["sedan", "sedan-sports"], suv: ["suv", "suv-luxury"], sports: ["sedan-sports"],
-  taxi: ["taxi"], patrol: ["police"], ambulance: ["ambulance"], firetruck: ["firetruck"],
-};
-export function kenneyVariant(model, shade = 0) {
-  const variants = KENNEY_FOR[model];
-  return variants?.[Math.floor((shade ?? 0) * 997) % variants.length];
-}
-
-// A single city vehicle uses the same atlas, paint mask and livery as the instanced street fleet.
-export function importedKitCar(THREE, kit, colour) {
-  const mesh = new THREE.InstancedMesh(kit.geometry, kenneyMaterial(THREE, kit.material.map), 1);
-  mesh.setMatrixAt(0, new THREE.Matrix4());
-  mesh.setColorAt(0, new THREE.Color(kit.livery ? 0xffffff : colour));
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.name = "city-car-" + kit.name;
-  return mesh;
-}
-//: Liveried: their colours are theirs, not repainted.
-export const KENNEY_LIVERY = new Set(["taxi", "police", "ambulance", "firetruck"]);
-export const KENNEY_DEBRIS = ["debris-bumper", "debris-door", "debris-plate-a", "debris-plate-small-a", "debris-tire", "debris-spoiler-a", "debris-bolt"];
-
-//: One kit model as a single geometry with a ``paintMask`` attribute (1 where the body's paint
-//: is), and its texture. ``dims``: [width, height, length] to stretch it to (null: as it is).
-export function kenneyGeometry(THREE, gltf, dims, name = "") {
-  const scene = gltf.scene;
-  scene.updateMatrixWorld(true);
-  const parts = [];
-  let map = null;
-  scene.traverse((o) => { if (o.isMesh) { parts.push(o); map ||= o.material?.map || null; } });
-  // The paint: the commonest texel under the body's vertices.
-  let pixels = null, pw = 0, ph = 0;
-  const img = map?.image;
-  if (img && globalThis.OffscreenCanvas) {
-    try {
-      pw = img.width; ph = img.height;
-      const cv = new OffscreenCanvas(pw, ph), g = cv.getContext("2d");
-      g.drawImage(img, 0, 0); pixels = g.getImageData(0, 0, pw, ph).data;
-    } catch { pixels = null; }
-  }
-  const texel = (u, v) => {
-    if (!pixels) return -1;
-    const x = Math.min(pw - 1, Math.max(0, Math.floor((u - Math.floor(u)) * pw))), y = Math.min(ph - 1, Math.max(0, Math.floor((v - Math.floor(v)) * ph)));
-    const i = (y * pw + x) * 4;
-    return (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
-  };
-  const livery = KENNEY_LIVERY.has(name);
-  let paint = -1;
-  if (!livery) {
-    const count = new Map();
-    for (const o of parts) {
-      if (!/body/i.test(o.name) || !o.geometry.attributes.uv) continue;
-      const uv = o.geometry.attributes.uv;
-      for (let i = 0; i < uv.count; i += 1) { const k = texel(uv.getX(i), uv.getY(i)); count.set(k, (count.get(k) || 0) + 1); }
-    }
-    let best = 0;
-    for (const [k, n] of count) if (n > best && k >= 0) { best = n; paint = k; }
-  }
-  const pos = [], nor = [], uvs = [], mask = [], index = [];
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
-  for (const o of parts) {
-    const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
-    const base = pos.length / 3, body = /body/i.test(o.name);
-    nm.getNormalMatrix(o.matrixWorld);
-    for (let i = 0; i < P.count; i += 1) {
-      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z);
-      if (N) { n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(n.x, n.y, n.z); } else nor.push(0, 1, 0);
-      const u = U ? U.getX(i) : 0, w = U ? U.getY(i) : 0;
-      uvs.push(u, w);
-      mask.push(body && paint >= 0 && texel(u, w) === paint ? 1 : 0);
-    }
-    if (g.index) for (let i = 0; i < g.index.count; i += 1) index.push(base + g.index.getX(i));
-    else for (let i = 0; i < P.count; i += 1) index.push(base + i);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute("paintMask", new THREE.Float32BufferAttribute(mask, 1));
-  geo.setIndex(index);
-  // The kit's cars face +z: turned to face -z, on the ground, centred, and stretched to size.
-  geo.rotateY(Math.PI);
-  geo.computeBoundingBox();
-  const b = geo.boundingBox, size = new THREE.Vector3(), mid = new THREE.Vector3();
-  b.getSize(size); b.getCenter(mid);
-  geo.translate(-mid.x, -b.min.y, -mid.z);
-  if (dims) geo.scale(dims[0] / size.x, dims[1] / size.y, dims[2] / size.z);
-  geo.computeBoundingSphere();
-  return { geometry: geo, map, livery };
-}
-//: The kit's material: its texture, the paint taking the instance colour (and only the paint).
-export function kenneyMaterial(THREE, map) {
-  const m = new THREE.MeshLambertMaterial({ map, color: 0xffffff });
-  m.onBeforeCompile = (shader) => { globalThis.__kerbsideProxyLight?.patch?.(shader);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float paintMask;\nvarying float vPaint;")
-      .replace("#include <color_vertex>", "#include <color_vertex>\nvPaint = paintMask;\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz = mix(vec3(1.0), instanceColor.xyz, paintMask);\n#endif");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vPaint;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), vPaint);");
-  };
-  m.customProgramCacheKey = () => "kenney-paint-v1";
-  return m;
 }
 
 // ---- paint ----------------------------------------------------------------------------------------
@@ -300,7 +197,7 @@ export const PAINT_MIX = {
 export const BIKE_PAINT_MIX = [["black", 26], ["white", 10], ["grey", 10], ["graphite", 6], ["red", 12], ["blue", 12], ["skyblue", 4], ["green", 7], ["orange", 7], ["yellow", 4], ["silver", 2]];
 //: The paint for a car of ``model`` whose number is ``shade`` (0 to 1): a name in PAINTS, by its
 //: kind's shares (``mix`` to give others). Its own digits, not the ones that chose its body
-//: (the kit's models are picked by shade x 997), so the two are not tied.
+//: (bodyOf's are shade x 104729.31), so the two are not tied.
 export function paintNameOf(model, shade, mix = null) {
   const list = mix || PAINT_MIX[model] || NORTH_AMERICA;
   const total = list.reduce((a, [, w]) => a + w, 0);
@@ -337,6 +234,45 @@ export const PATROL_LIVERY = {
     "}",
   ].join("\n"),
 };
+//: A taxi's paint (TAXI_LIVERY, on the Sonata): a San Francisco cab company's yellow all over,
+//: a black band of checks along the doors at the waist, and the company's number in black on the
+//: front doors; the roof sign is TAXI_SIGN. In the model's frame (front -z, the Sonata's 4.86 m).
+export const TAXI_LIVERY = {
+  key: "sf-cab-yellow-1",
+  colour: "#f2c018",
+  glsl: [
+    "vec3 liveryAt(vec3 p, vec3 paint) {",
+    "  vec3 yellow = vec3(0.86, 0.6, 0.05);",
+    "  vec3 black = vec3(0.02, 0.02, 0.022);",
+    "  float doors = (1.0 - step(1.15, abs(p.z + 0.1))) * step(0.62, p.y) * (1.0 - step(0.74, p.y));",
+    "  float check = step(0.5, fract(floor(p.z / 0.06) * 0.5 + floor((p.y - 0.62) / 0.06) * 0.5));",
+    "  float digits = (1.0 - step(0.22, abs(p.z + 0.62))) * step(0.42, p.y) * (1.0 - step(0.54, p.y)) * step(0.5, fract(p.z / 0.045));",
+    "  return mix(yellow, black, max(doors * check, digits));",
+    "}",
+  ].join("\n"),
+};
+//: The taxi's roof sign: a lit box across the roof (w, h, d in metres), its middle ``z`` m along
+//: the car (the roof's middle on the Sonata), its face reading TAXI to the front and the back.
+export const TAXI_SIGN = { w: 0.62, h: 0.2, d: 0.2, z: 0.25, text: "TAXI" };
+//: An ambulance's paint (AMBULANCE_LIVERY, on the type III body): white, a red stripe the length
+//: of it at the waist and a thinner one along the box's top, and a red cross-and-star panel on
+//: each side of the box. In the model's frame (front -z, 6.9 m long, the box from about z -0.7 back).
+export const AMBULANCE_LIVERY = {
+  key: "sf-ambulance-1",
+  colour: "#ffffff",
+  glsl: [
+    "vec3 liveryAt(vec3 p, vec3 paint) {",
+    "  vec3 white = vec3(0.88, 0.89, 0.9);",
+    "  vec3 red = vec3(0.6, 0.02, 0.03);",
+    "  float waist = step(0.86, p.y) * (1.0 - step(1.06, p.y));",
+    "  float box = step(-0.7, p.z);",
+    "  float top = box * step(2.42, p.y) * (1.0 - step(2.5, p.y));",
+    "  vec2 q = vec2(p.z - 1.55, p.y - 1.72);",
+    "  float star = box * step(0.3, abs(p.x)) * (1.0 - step(0.2, max(min(abs(q.x), abs(q.y)), 0.0))) * (1.0 - step(0.38, max(abs(q.x), abs(q.y))));",
+    "  return mix(white, red, max(max(waist, top), star));",
+    "}",
+  ].join("\n"),
+};
 export const BUS_LIVERY = {
   key: "muni-silver-red-1",
   colour: "#b4b8bc",
@@ -351,6 +287,21 @@ export const BUS_LIVERY = {
     "}",
   ].join("\n"),
 };
+//: The livery a kind is painted in by place on its body (null: one colour, its paint).
+//: The imported ambulance (e450) measured from its model, in its own frame (``ahead`` m from its
+//: middle toward its nose, ``side`` m to its right, ``y`` m up): the box's back face and its two
+//: barn doors (hinged at ``half_w`` each side, ``door_h`` tall from ``sill``), and its warning
+//: lamps -- the light bar on the cab roof and the box's four top corners -- for crash-scene.mjs.
+export const AMBULANCE_LAYOUT = {
+  back: { face: 3.15, half_w: 0.736, sill: 0.62, door_h: 1.7 },
+  lamps: [
+    { ahead: 1.18, side: -0.42, y: 2.02, colour: "red" }, { ahead: 1.18, side: 0.42, y: 2.02, colour: "white" },
+    { ahead: 0.92, side: -1.13, y: 2.45, colour: "red" }, { ahead: 0.92, side: 1.13, y: 2.45, colour: "red" },
+    { ahead: -2.99, side: -1.13, y: 2.45, colour: "red" }, { ahead: -2.99, side: 1.13, y: 2.45, colour: "red" },
+  ],
+};
+export const LIVERY_FOR = { bus: BUS_LIVERY, patrol: PATROL_LIVERY, taxi: TAXI_LIVERY, ambulance: AMBULANCE_LIVERY };
+export const liveryOf = (kind) => LIVERY_FOR[kind] || null;
 
 //: The bus's destination sign, over its windscreen: where it stands on the fleet's bus (its frame:
 //: front -z; the front's profile measured from bus-npc.glb, upright from 2.6 m up at z -5.70 to

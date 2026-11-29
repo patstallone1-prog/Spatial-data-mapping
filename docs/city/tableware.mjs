@@ -79,14 +79,18 @@ export function lathe(THREE, profile, segments = 40) {
 //: rim: where a liquid can be), ``rim`` (the rim's height), ``grip`` (how and where a hand holds
 //: it: wrap | stem | handle | pinch, at [x, y, z] in its frame, and the palm's facing), ``ml``.
 export const VESSELS = {
-  // A 27 cm dinner plate: a foot ring, a shallow well, a rim that rises and turns out.
-  plate: { outer: [[0, 0.005], [0.085, 0.005], [0.088, 0], [0.094, 0], [0.097, 0.004], [0.112, 0.011], [0.133, 0.02], [0.136, 0.023], [0.134, 0.025], [0.111, 0.016], [0.096, 0.011], [0.086, 0.0105], [0, 0.0105]], material: "porcelain", top: 0.0105, radius: 0.136 },
+  // A 27 cm dinner plate: a foot ring, a shallow well, a rim that rises and turns out. Drawn with
+  // the imported model (models/objects/ware-plate.glb, CREDITS.md there) once it is in; this
+  // profile is the imported plate's own, measured (objects.json assets ware-plate vessel), so a
+  // dish laid on either sits on the same well.
+  plate: { outer: [[0, 0.0012], [0.072, 0.0012], [0.074, 0], [0.084, 0], [0.09, 0.0026], [0.105, 0.0106], [0.116, 0.013], [0.126, 0.0166], [0.136, 0.0182], [0.1365, 0.019], [0.1355, 0.0196], [0.1216, 0.017], [0.1085, 0.0144], [0.0947, 0.0104], [0.0913, 0.0065], [0.088, 0.0038], [0, 0.0038]], material: "porcelain", top: 0.0038, radius: 0.136, imported: "ware-plate", kg: 0.55, wall_m: 0.006 },
   side_plate: { outer: [[0, 0.004], [0.06, 0.004], [0.062, 0], [0.067, 0], [0.07, 0.004], [0.088, 0.015], [0.09, 0.018], [0.088, 0.019], [0.07, 0.01], [0, 0.009]], material: "porcelain", top: 0.009, radius: 0.09 },
   saucer: { outer: [[0, 0.003], [0.04, 0.003], [0.042, 0], [0.046, 0], [0.05, 0.005], [0.068, 0.016], [0.07, 0.018], [0.068, 0.019], [0.05, 0.01], [0.022, 0.008], [0.021, 0.01], [0, 0.01]], material: "porcelain", top: 0.01, radius: 0.07 },
   // A 20 cm ramen bowl, 9 cm deep: a foot, a deep curve, a straight rim.
   ramen_bowl: { outer: [[0, 0.008], [0.036, 0.008], [0.038, 0], [0.044, 0], [0.046, 0.008], [0.07, 0.03], [0.09, 0.06], [0.1, 0.088], [0.1, 0.092], [0.095, 0.092], [0.094, 0.087], [0.085, 0.06], [0.065, 0.033], [0.042, 0.016], [0, 0.013]], inner: [[0, 0.013], [0.042, 0.016], [0.065, 0.033], [0.085, 0.06], [0.094, 0.087]], rim: 0.092, material: "porcelain", ml: 1100, grip: { kind: "wrap", at: [0, 0.04, -0.085], palm: [0, 0, 1] } },
-  // A 16 cm soup or rice bowl.
-  bowl: { outer: [[0, 0.006], [0.028, 0.006], [0.03, 0], [0.036, 0], [0.038, 0.007], [0.058, 0.025], [0.074, 0.05], [0.08, 0.066], [0.08, 0.07], [0.076, 0.07], [0.075, 0.065], [0.068, 0.049], [0.053, 0.027], [0.034, 0.012], [0, 0.01]], inner: [[0, 0.01], [0.034, 0.012], [0.053, 0.027], [0.068, 0.049], [0.075, 0.065]], rim: 0.07, material: "porcelain", ml: 600, grip: { kind: "wrap", at: [0, 0.035, -0.07], palm: [0, 0, 1] } },
+  // A 16 cm soup, salad or rice bowl, 8.5 cm deep: the imported bowl's own profile, measured
+  // (models/objects/ware-bowl.glb, objects.json assets ware-bowl vessel).
+  bowl: { outer: [[0, 0], [0.038, 0], [0.046, 0.0028], [0.054, 0.007], [0.0614, 0.015], [0.069, 0.025], [0.0768, 0.037], [0.0795, 0.05], [0.08, 0.0849], [0.0789, 0.0851], [0.0756, 0.0784], [0.0758, 0.0717], [0.0752, 0.0584], [0.0721, 0.045], [0.0662, 0.0317], [0.0578, 0.0183], [0.0518, 0.0117], [0.04, 0.0065], [0, 0.005]], inner: [[0, 0.005], [0.04, 0.0065], [0.0518, 0.0117], [0.0578, 0.0183], [0.0662, 0.0317], [0.0721, 0.045], [0.0752, 0.0584], [0.0758, 0.0717], [0.0756, 0.0784]], rim: 0.0851, top: 0.005, radius: 0.08, material: "porcelain", ml: 1000, grip: { kind: "wrap", at: [0, 0.042, -0.08], palm: [0, 0, 1] }, imported: "ware-bowl", kg: 0.45, wall_m: 0.005 },
   // A 12 oz diner mug, a handle on its side.
   mug: { outer: [[0, 0.003], [0.036, 0.003], [0.038, 0], [0.041, 0.004], [0.042, 0.05], [0.042, 0.096], [0.041, 0.098], [0.038, 0.098], [0.037, 0.094], [0.037, 0.012], [0, 0.01]], inner: [[0, 0.01], [0.037, 0.012], [0.037, 0.094]], rim: 0.098, material: "stoneware", ml: 350, handle: { from: 0.078, to: 0.024, out: 0.032, r: 0.006 }, grip: { kind: "handle", at: [0.068, 0.052, 0], palm: [-1, 0, 0] } },
   // A cappuccino cup on its saucer: a rounded bowl on a little foot.
@@ -129,13 +133,85 @@ function radiusAt(profile, y) {
   return best;
 }
 
+// ---- the imported plate and bowl -----------------------------------------------------------------------
+
+//: The imported models (objects.json assets ware-plate, ware-bowl: nodes near, far, low), hooked
+//: once per page: ``loadModel(url)`` gives a glTF (the meshopt decoder set), ``asset(path)`` the
+//: URL. Nothing is fetched until the first plate or bowl is made; then every one made, before or
+//: after, is drawn with the model (the lathe shape stands in only while it loads).
+export function useImportedWare(THREE, { loadModel, asset }) {
+  const s = shared(THREE);
+  if (!s.ware) s.ware = { loadModel, asset, kinds: new Map(), waiting: new Map() };
+  else Object.assign(s.ware, { loadModel, asset });
+  return s.ware;
+}
+//: The imported tier (``near`` | ``far`` | ``low``) of ``kind``: {geometry, material} once in, else null.
+export function wareTier(THREE, kind, tier = "near") {
+  const k = shared(THREE).ware?.kinds.get(kind);
+  return k && !k.then ? k[tier] || k.near : null;
+}
+//: A loaded mesh's geometry in plain floats with its node's place and scale applied (the file's
+//: positions are quantized, undone by the node's scale): one geometry, its own frame the vessel's.
+function baked(THREE, mesh) {
+  const g = new THREE.BufferGeometry(), get = ["getX", "getY", "getZ", "getW"];
+  for (const [name, a] of Object.entries(mesh.geometry.attributes)) {
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i += 1) for (let k = 0; k < a.itemSize; k += 1) out[i * a.itemSize + k] = a[get[k]](i);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  if (mesh.geometry.index) g.setIndex(new THREE.BufferAttribute(mesh.geometry.index.array.slice(), 1));
+  mesh.updateWorldMatrix(true, false);
+  g.applyMatrix4(mesh.matrixWorld);
+  mesh.geometry.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+//: Fetch ``kind``'s model (once); resolves to its tiers or null. The glaze: porcelain's clear
+//: coat over the model's own grain and normal maps.
+export function loadWare(THREE, kind) {
+  const w = shared(THREE).ware, spec = VESSELS[kind];
+  if (!w || !spec?.imported) return Promise.resolve(null);
+  if (w.kinds.has(kind)) { const k = w.kinds.get(kind); return k.then ? k : Promise.resolve(k); }
+  const p = w.loadModel(w.asset(`city/models/objects/${spec.imported}.glb`)).then((gltf) => {
+    const porcelain = tablewareMaterials(THREE).porcelain, out = {};
+    for (const tier of ["near", "far", "low"]) {
+      let mesh = null;
+      gltf.scene.getObjectByName(tier)?.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      if (!mesh) continue;
+      const src = mesh.material, mat = porcelain.clone();
+      if (src?.map) mat.map = src.map;
+      if (src?.normalMap) { mat.normalMap = src.normalMap; mat.normalScale.set(0.6, 0.6); }
+      mat.name = `ware:${kind}:${tier}`;
+      src?.dispose?.();
+      out[tier] = { geometry: baked(THREE, mesh), material: mat };
+    }
+    if (!out.near) return null;
+    w.kinds.set(kind, out);
+    // Every plate or bowl drawn while it loaded: its body to the model.
+    for (const body of w.waiting.get(kind) || []) { body.geometry = out.near.geometry; body.material = out.near.material; }
+    w.waiting.delete(kind);
+    return out;
+  }).catch((error) => { console.warn("kerbside: the imported", kind, "did not load", error); w.kinds.set(kind, null); return null; });
+  w.kinds.set(kind, p);
+  return p;
+}
+
 //: A vessel built: a Group named for it, its spec in ``userData.vessel`` (inner, rim, grip, ml).
+//: A plate or a bowl is the imported model (useImportedWare), its lathe shape only until it loads.
 export function makeVessel(THREE, kind) {
   const spec = VESSELS[kind];
   if (!spec) throw new Error(`no vessel ${kind}`);
   const M = tablewareMaterials(THREE), g = new THREE.Group();
   g.name = `vessel:${kind}`;
-  const body = new THREE.Mesh(memo(THREE, `v:${kind}`, () => lathe(THREE, spec.outer, spec.material === "glass" ? 48 : 40)), M[spec.material]);
+  const ware = spec.imported ? wareTier(THREE, kind, "near") : null;
+  const body = ware ? new THREE.Mesh(ware.geometry, ware.material) : new THREE.Mesh(memo(THREE, `v:${kind}`, () => lathe(THREE, spec.outer, spec.material === "glass" ? 48 : 40)), M[spec.material]);
+  if (spec.imported && !ware && shared(THREE).ware) {
+    const w = shared(THREE).ware;
+    if (!w.waiting.has(kind)) w.waiting.set(kind, new Set());
+    w.waiting.get(kind).add(body);
+    loadWare(THREE, kind);
+  }
+  body.name = spec.imported ? `ware:${kind}` : `vessel-body:${kind}`;
   body.castShadow = spec.material !== "glass"; body.receiveShadow = true;
   if (spec.material === "glass") body.renderOrder = 3;
   g.add(body);
@@ -297,7 +373,9 @@ export function roundedSlab(THREE, w, d, t, r) {
 export function placeSetting(THREE, { fine = false, depth = 0.24, segments = 40 } = {}) {
   const parts = { porcelain: [], glass: [], steel: [], linen: [] };
   const put = (geo, key, x, z, yaw = 0, y = 0) => { const g = geo.clone(); g.rotateY(yaw); g.translate(x, y, z); parts[key].push(g.index ? g.toNonIndexed() : g); };
-  put(memo(THREE, `v:plate:${segments}`, () => lathe(THREE, VESSELS.plate.outer, segments)), "porcelain", 0, -depth);
+  // The imported plate's far tier where it is in (fewer faces than the lathe's, and the real one).
+  const plate = wareTier(THREE, "plate", "far")?.geometry;
+  put(plate || memo(THREE, `v:plate:${segments}`, () => lathe(THREE, VESSELS.plate.outer, segments)), "porcelain", 0, -depth);
   // The cutlery lies with its business end away from the sitter (-z): turned round.
   put(memo(THREE, "u:fork", () => forkGeometry(THREE)), "steel", -0.17, -depth + 0.01, Math.PI, 0.0025);
   put(memo(THREE, "u:knife", () => knifeGeometry(THREE)), "steel", 0.165, -depth + 0.01, Math.PI);

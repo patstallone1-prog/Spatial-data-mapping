@@ -1970,7 +1970,7 @@ window.kerbsideFrameStats = () => ({ samples: frameSamples ? frameSamples.length
 //: not listed -- the roadway, the pavement, the buildings, the ground -- are drawn to the fog.
 const DETAIL_RANGE_M = {
   kerb: 500, marking: 400, crossing_edges: 400, crossing: 700, walk_underlay: 600, footprint: 600,
-  wall: 800, front_walk: 700, tree_pit: 400, "tree:street": 1200, "tree:broad": 1500, "tree:columnar": 1200,
+  wall: 800, front_walk: 700, tree_pit: 400, "tree:street": 1200, "tree:broad": 1500, "tree:columnar": 1200, "tree:model:round": 1500, "tree:model:gnarled": 1200, "tree:model:slender": 1200,
   // A warning pad is under a metre across and a ramp not much more: past these they are under
   // a pixel. A court's lines are five centimetres; a bike lane's green reads further off.
   tactile_warning: 300, curb_ramp: 350, court_line: 500, bike: 900, house_window: 900,

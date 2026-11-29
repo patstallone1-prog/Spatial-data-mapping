@@ -317,6 +317,70 @@
     2.549,
     6.364
    ]
+  },
+  "e450": {
+   "title": "Ford E-450 type III ambulance (a box ambulance on the E-series cab: the Quebec Ambulance model, drawn in the city's own livery)",
+   "kind": "ambulance",
+   "maker_dims": [
+    2.44,
+    2.66,
+    7
+   ],
+   "source": {
+    "site": "CGTrader",
+    "url": "https://www.cgtrader.com/free-3d-models/vehicle/truck/quebec-ambulance",
+    "author": "377iq",
+    "licence": "CGTrader Royalty Free License (no AI)",
+    "file": "QC.Ambulance.rar (Ambulance.blend + Textures)"
+   },
+   "popularity": {
+    "registrations_2024": null,
+    "segment": "type III ambulances",
+    "counted_as": "every ambulance of the city (the one ambulance drawn)"
+   },
+   "lods": {
+    "full": {
+     "file": "e450-full.glb",
+     "bytes": 486960,
+     "triangles": 54626,
+     "parts": {
+      "glass": 202,
+      "lamp": 2993,
+      "tyre": 2816,
+      "interior": 18613,
+      "metal": 9484,
+      "body": 9122,
+      "trim": 11396
+     }
+    },
+    "npc": {
+     "file": "e450-npc.glb",
+     "bytes": 89352,
+     "triangles": 9004,
+     "parts": {
+      "glass": 198,
+      "trim": 4543,
+      "tyre": 1200,
+      "metal": 1600,
+      "body": 1463
+     }
+    },
+    "mid": {
+     "file": "e450-mid.glb",
+     "bytes": 19600,
+     "triangles": 1614,
+     "parts": {
+      "glass": 133,
+      "trim": 483,
+      "body": 998
+     }
+    }
+   },
+   "dims": [
+    2.584,
+    2.665,
+    7
+   ]
   }
  }
 }

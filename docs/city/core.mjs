@@ -655,8 +655,12 @@ export function carriedKg(R, inventory = {}) {
 //: The stores in a place, by its keys (shop:cafe, use:restaurant, ...): [{kind, name, items}].
 export function storesAt(R, keys) {
   const have = new Set(keys);
-  return Object.entries(R.stores.kinds).filter(([, s]) => s.at.some((k) => have.has(k)))
+  const all = Object.entries(R.stores.kinds).filter(([, s]) => s.at.some((k) => have.has(k)))
     .map(([kind, s]) => ({ kind, name: s.name, items: s.items.filter((id) => R.items[id]) }));
+  // A ``fallback`` kind (the generic restaurant: a building used as one) is a place's menu only
+  // where no other kind there cooks: a taqueria is not also a bistro (tools/build_menus.py).
+  const cooks = (st) => st.items.some((id) => R.items[id]?.kind === "prepared_food");
+  return all.filter((st) => !R.stores.kinds[st.kind].fallback || !all.some((o) => o !== st && cooks(o)));
 }
 //: The store kinds a tenant's name tells (a clinic, a gym), where the map's tag does not.
 export function tenantKinds(R, name) {
