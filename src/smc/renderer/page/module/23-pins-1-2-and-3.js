@@ -597,8 +597,14 @@ function requestGeneratedInteriors() {
 //: The engine's houses beyond the site's own (scripts/run_interior_engine.py --homes --store):
 //: each a gzipped file in the public store, listed by the overlay tile of its 0.02 degree square
 //: (interiors/overlay/<tile>.json, named in its index.json). Only this store's own files are read.
-const STORE_HOUSE_FILE = /^interiors\/(houses|shops)\/[a-z0-9-]+\/osm-[0-9]+\.json$/;
+const STORE_HOUSE_FILE = /^interiors\/(v[0-9]+\/)?(houses|shops)\/[a-z0-9-]+\/osm-[0-9]+\.json$/;
 const STORE_TILE_KEY = /^-?[0-9]{1,5}_-?[0-9]{1,5}$/;
+//: The store's interiors, newest run first: a rerun goes under a versioned prefix that only this
+//: page reads (interiors/v2: every Marina home and shop fitted again to today's exteriors,
+//: docs/84-buildings.md); what it did not reach is read from the first run (interiors/). A
+//: building the rerun tried and did not accept is ``retired`` in its tile: left unfurnished
+//: rather than given the older layout, fitted to a front it no longer has.
+const STORE_INTERIOR_RUNS = ["interiors/v2", "interiors"];
 function storeInteriorBase() {
   // The site's own /store path: every deployment rewrites it to the store, so it is read from
   // this page's origin (the store's CORS lets only the site itself read the store directly).
@@ -607,25 +613,32 @@ function storeInteriorBase() {
 function requestStoreInteriors(base) {
   const store = storeInteriorBase();
   if (!store) return;
-  fetch(new URL("interiors/overlay/index.json", store), { cache: "no-cache" })
-    .then(r => r.ok ? r.json() : null).then(index => {
-      const deg = Number(index?.tile_deg);
-      if (!(deg > 0)) return;
-      // The squares this page's own buildings stand in, of those the store has houses for.
-      const listed = new Set(Object.keys(index.tiles || {}).filter(k => STORE_TILE_KEY.test(k)));
+  const json = (key) => fetch(new URL(key, store), { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
+  Promise.all(STORE_INTERIOR_RUNS.map(run => json(`${run}/overlay/index.json`))).then(indexes => {
+    // The squares this page's own buildings stand in, of those each run has houses for.
+    const runs = STORE_INTERIOR_RUNS.map((run, i) => ({ run, index: indexes[i] })).filter(({ index }) => Number(index?.tile_deg) > 0);
+    return Promise.all(runs.map(({ run, index }) => {
+      const deg = Number(index.tile_deg), listed = new Set(Object.keys(index.tiles || {}).filter(k => STORE_TILE_KEY.test(k)));
       const wanted = new Set();
       for (const entry of footprintById.values()) {
         const c = entry.way.centroid || entry.way.points?.[0];
         const key = c && `${Math.floor(c[0] / deg)}_${Math.floor(c[1] / deg)}`;
         if (key && listed.has(key)) wanted.add(key);
       }
-      return Promise.all([...wanted].map(key => fetch(new URL(`interiors/overlay/${key}.json`, store))
-        .then(r => r.ok ? r.json() : null).then(tile => {
+      return Promise.all([...wanted].map(key => json(`${run}/overlay/${key}.json`)));
+    })).then(byRun => {
+      // Newest first: a building the newer run has (or retired) is not taken from an older one.
+      const settled = new Set();
+      for (const tiles of byRun) {
+        const here = new Set();
+        for (const tile of tiles) {
+          for (const id of tile?.retired || []) here.add(String(id));
           for (const [id, ref] of Object.entries(tile?.buildings || {})) {
-            if (!STORE_HOUSE_FILE.test(String(ref?.file))) continue;
+            if (settled.has(id) || !STORE_HOUSE_FILE.test(String(ref?.file))) continue;
+            here.add(id);
             const entry = footprintById.get(id);
             if (!entry || entry.way.parkFacility || entry.way._structure) continue;
-            const shop = String(ref.file).startsWith("interiors/shops/");
+            const shop = /^interiors\/(v[0-9]+\/)?shops\//.test(String(ref.file));
             if (shop && !shopLayoutFits(entry, ref)) continue;
             // The site's own accepted interior, where it has one, stays; but a shop fitted by the
             // current engines replaces the site's older layout for the same shop.
@@ -633,8 +646,11 @@ function requestStoreInteriors(base) {
             entry.generatedInteriorRef = {...ref, base, fileBase: store};
             if (entry.interior) removeInterior(entry);
           }
-        }).catch(() => {})));
-    }).catch(error => console.warn("kerbside: store interiors unavailable", error));
+        }
+        for (const id of here) settled.add(id);
+      }
+    });
+  }).catch(error => console.warn("kerbside: store interiors unavailable", error));
 }
 // User designs stay in the city's saved world; its source footprint and facade remain authoritative.
 let homeEditorBridge = null, homeEditorBridgePromise = null, homeEditorAccess = { homes: [], designs: [] }, homeEditorHost=null, homePropertyMenu=null, homeEditorWasPaused=false;
@@ -661,6 +677,29 @@ async function emptyMarinaBaseline(entry) {
   // (Worked out when the page has a moment, not in the frame that happened to ask.)
   await new Promise(resolve=>(globalThis.requestIdleCallback?globalThis.requestIdleCallback(resolve,{timeout:500}):setTimeout(resolve,0)));
   const house=emptyMarinaHouse(snapshot);entry.emptyMarinaShell=true;entry.editorBaseline=structuredClone(house);return house;
+}
+//: Whether a stored layout stands in this building's shell as drawn today: every corner of its
+//: ground-floor footprint inside the footprint (or within ``slack`` m of its walls), and every
+//: corner of the footprint within ``slack`` of the layout's. A layout fitted to an older outline,
+//: or placed from another origin, is refused (the fitted plan is drawn instead) rather than drawn
+//: through its walls.
+function interiorFitsShell(entry, house, origin, slack = 0.35) {
+  const ring = house?.storeys?.[0]?.footprint?.coordinates?.[0];
+  if (!ring?.length || !entry?.local?.length) return false;
+  const [east, north] = origin, pts = ring.map(([x, y]) => [east + x, -north - y]);
+  const near = (x, z, poly) => {
+    let best = Infinity;
+    for (let i = 0; i + 1 < poly.length; i += 1) {
+      const [ax, az] = poly[i], [bx, bz] = poly[i + 1], ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+      best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    }
+    return best;
+  };
+  const shell = entry.local, closed = (p) => (p[0][0] === p.at(-1)[0] && p[0][1] === p.at(-1)[1] ? p : [...p, p[0]]);
+  const outer = closed(shell), inner = closed(pts);
+  if (!pts.every(([x, z]) => insideFootprint(entry, x, z) || near(x, z, outer) <= slack)) return false;
+  return outer.every(([x, z]) => near(x, z, inner) <= slack);
 }
 function interiorGuest(buildingId) {
   const g=typeof activeGuest!=="undefined"?activeGuest:null;
@@ -790,7 +829,12 @@ function requestGeneratedInterior(entry) {
     if (entry.interior) removeInterior(entry);
     const [lon, lat] = ref.origin_lon_lat;
     const floorY = entryFloorY(entry);
-    const origin=entry.editorOrigin||xy(lon, lat);
+    // A stored layout is in metres from its own origin (the ref's); the editor's origin (a fit's
+    // centre, set when an empty shell was offered before the store's layout arrived) is for the
+    // editor's baselines only. Taken for a stored layout it moved the whole interior by the
+    // difference -- out through its walls, on to the pavement (docs/84-buildings.md).
+    const origin=hasSource?xy(lon, lat):(entry.editorOrigin||xy(lon, lat));
+    if(hasSource&&!interiorFitsShell(entry,house,origin))throw new Error("stored layout is not this building's shell");
     if(house.envelope?.windows_customized){
       const {mountWindowShell}=await import(new URL("../interior-lab/window-shell.mjs",interiorAssetBase()).href);
       entry.customWindowShell?.restore();
@@ -812,7 +856,7 @@ function requestGeneratedInterior(entry) {
       const holder = new THREE.Group();
       holder.name = `interior:${entry.way.osm_id}`;
       const top = Math.max(...house.storeys.map((f) => (f.elevation_m || 0) + (f.height_m || 0)));
-      outsideWallLining(entry, holder, floorY, Math.max(2.4, top));
+      outsideWallLining(entry, holder, floorY, Math.max(2.4, top), house.style?.walls?.[0] || null);
       holder.add(interior.group);
       interior.group = holder;
     }

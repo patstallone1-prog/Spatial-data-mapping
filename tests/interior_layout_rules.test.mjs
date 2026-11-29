@@ -73,3 +73,30 @@ test("a table with room round it is left as it is, and a house with no table or 
   const bare = applyLayoutRules({ id: "x", stairs: [], storeys: [] });
   assert.equal(bare.layout_rules.error, undefined);
 });
+
+test("every chair is turned to face its table; a restaurant's seating stays where its engine routed it", () => {
+  const h = house(), f = h.storeys[0];
+  f.objects.push(piece("t", "dining_table", 5, 6.3, 0.9, 0.9, "L0:dining"),
+    // West of the table, facing west (rotation 90: its front is -x): away from it.
+    piece("c1", "dining_chair", 4.3, 6.3, 0.45, 0.45, "L0:dining", { rotation_deg: 90 }),
+    // East of it, already facing it (rotation 90: -x).
+    piece("c2", "dining_chair", 5.7, 6.3, 0.45, 0.45, "L0:dining", { rotation_deg: 90 }));
+  const out = applyLayoutRules(h), at = (id) => out.storeys[0].objects.find((o) => o.id === id);
+  assert.equal(out.layout_rules.chairs_turned, 1);
+  assert.equal(Math.round(at("c1").rotation_deg), 270);
+  assert.equal(at("c2").rotation_deg, 90);
+  assert.equal(at("c1").layout_rule, "turned_to_face_table");
+  // A restaurant: its tables are not moved by the passage rule, and nothing to sit at stays in
+  // its kitchen.
+  const r = house();
+  r.schema = "kerbside.inferred_restaurant/1";
+  r.storeys[0].rooms.push({ id: "L0:kitchen", kind: "professional_kitchen", polygon: rect(0, 6, 10, 8) });
+  r.storeys[0].objects.push(piece("t1", "dining_table", 3, 4, 0.9, 0.9, "L0:hall", { seating_group: "g1" }),
+    piece("t2", "dining_table", 5, 6.3, 0.9, 0.9, "L0:dining", { seating_group: "g2" }),
+    piece("c3", "dining_chair", 5, 5.6, 0.45, 0.45, "L0:dining", { seating_group: "g2", rotation_deg: 0 }));
+  const ro = applyLayoutRules(r), ids = ro.storeys[0].objects.map((o) => o.id);
+  assert.deepEqual(ro.storeys[0].objects.find((o) => o.id === "t1").position_m, [3, 0, 4]);
+  assert.equal(ro.layout_rules.tables_moved, 0);
+  assert.ok(!ids.includes("t2") && !ids.includes("c3"), "the table across the kitchen's edge and its chair stayed");
+  assert.equal(ro.layout_rules.kitchen_seating_removed, 1);
+});

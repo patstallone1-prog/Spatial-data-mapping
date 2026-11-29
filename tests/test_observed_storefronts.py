@@ -216,3 +216,18 @@ def test_the_renderer_draws_the_read_awning_blade_and_lettering_in_front_of_the_
     assert got["textFront"] > 0  # the valance lettering, in front of the awning's edge
     assert 1.0 <= got["out"] < 1.5  # nothing reaches past the blade and the awning
     assert got["biggest"] <= got["cap"]  # sign art stays small
+
+
+def test_a_very_unsure_reading_is_dropped_and_the_building_keeps_its_inferred_exterior(tmp_path):
+    from smc.exteriors.observed import MIN_READING_CONFIDENCE, reading_confidence
+    sure, unsure = model(), model()
+    unsure["app_building"] = "901"
+    for sf in unsure["storefronts"]:
+        sf["evidence"] = {**sf.get("evidence", {}), "confidence": MIN_READING_CONFIDENCE - 0.05}
+    assert reading_confidence(unsure) < MIN_READING_CONFIDENCE <= reading_confidence(sure)
+    (tmp_path / "a.json").write_text(json.dumps(sure))
+    (tmp_path / "b.json").write_text(json.dumps(unsure))
+    dropped = []
+    models = load_models(tmp_path, dropped=dropped)
+    assert set(models) == {str(sure["app_building"])}
+    assert [d["app_building"] for d in dropped] == ["901"]

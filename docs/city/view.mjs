@@ -67,7 +67,7 @@ import { commercePanels } from "./commerce-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
-import { canWalkStore, planStore, storeFixtures } from "./store-room.mjs";
+import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { itemSize, sectionsFor, stockShelves } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
@@ -3951,13 +3951,20 @@ diffuseColor.rgb *= kbCloth;`);
       const front = frontOf(place.ring,place.x,place.z,place.door);
       if (front) I=front;
     }
-    const L = counterLine(I);
     // As deep as the building runs (to 20 m) and, a shop on its own in its building, as wide.
     let D = Math.min(I.depth, 20), W = Math.max(3, Math.min(12, I.half * 2));
     if (place.ring && place.shops?.length <= 1) {
       const across=place.ring.map(([x,z])=>(x-I.x)*I.nz-(z-I.z)*I.nx);
       W=Math.max(W,Math.min(22,2*Math.max(...across.map(Math.abs))));
     }
+    // A shop's box room inside its building, wherever the front's middle is (fitRoomRect: it stood
+    // out over the pavement of a narrow or corner building); the frame moves to the room's middle.
+    if (!kind && place.ring) {
+      const v0=(x,z)=>(x-I.x)*I.nz-(z-I.z)*I.nx, u0=(x,z)=>(x-I.x)*I.nx+(z-I.z)*I.nz;
+      const fit=fitRoomRect(place.ring.map(([x,z])=>[v0(x,z),u0(x,z)]),{width:W,depth:D,doorX:place.door?v0(place.door.x,place.door.z):0});
+      if (fit) { I={...I,x:I.x+I.nz*fit.centre,z:I.z-I.nx*fit.centre,half:fit.width/2,depth:fit.depth}; W=fit.width; D=fit.depth; }
+    }
+    const L = counterLine(I);
     // Local frame: u inward from the front, v along it (to the right seen from the street).
     const lx = I.nz, lz = -I.nx;
     const y = groundAt(I.x - I.nx * 0.8, I.z - I.nz * 0.8);
@@ -4033,7 +4040,8 @@ diffuseColor.rgb *= kbCloth;`);
     // Unlit colours, shaded by hand: a light added to the scene would recompile every material in it.
     const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
     const lambert = (o) => flat(o.color, o.side ? { side: o.side } : {});
-    const wall = flat(0xe4ddd1, { side: THREE.BackSide }), sideWall = flat(0xd3cbbd, { side: THREE.BackSide });
+    // (Both faces: a wall seen from either side is there -- docs/84-buildings.md.)
+    const wall = flat(0xe4ddd1, { side: THREE.DoubleSide }), sideWall = flat(0xd3cbbd, { side: THREE.DoubleSide });
     const floor = flat(0x8a6f55, { side: THREE.BackSide });
     const ceiling = flat(0xf4f2ee, { side: THREE.BackSide });
     // The shop window as the houses' are (module 25, WINDOW_GLASS): grey, a little worn, and
@@ -4277,6 +4285,9 @@ diffuseColor.rgb *= kbCloth;`);
     shopPreviewAt = now;
     const you = me(), away = car.active || transit.ride;
     for (const [id, pv] of shopPreviews) if (away || String(shop.place?.id) === id || Math.hypot(pv.x - you.x, pv.z - you.z) > SHOP_PREVIEW.keep_m) dropShopPreview(id);
+    // A room drawn before the store's fitted interior arrived gives way to it: two rooms stood in
+    // one shop, the drawn one over the other (docs/84-buildings.md).
+    for (const [id, pv] of shopPreviews) if (pv.room && ctx.showFittedShop?.(id)) { disposeRoom(pv.room); pv.room = null; pv.F = null; }
     if (away) return;
     let built = 0;
     for (const pv of shopPreviews.values()) if (Math.hypot(pv.x - you.x, pv.z - you.z) <= SHOP_PREVIEW.near_m) built += 1;

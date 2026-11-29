@@ -236,7 +236,8 @@ function pickMaterial(seed, height, archetype, facade = null, osmId = null, home
   // The storefront lab's Opus reader saw this building's wall apart from its windows and doors:
   // its background material is the whole shell's, on every side (smc.exteriors.wall_materials).
   if (assignment && assignment.basis === "opus_wall_reading") {
-    const read = MATERIALS.find((material) => material.name === PHOTO_CLASS_TO_MATERIAL[assignment.class]);
+    // (Glass only where the reader saw a building nearly all glass, its windows discounted.)
+    const read = MATERIALS.find((material) => material.name === (assignment.class === "glass" ? "glass" : PHOTO_CLASS_TO_MATERIAL[assignment.class]));
     if (read) return { ...read, photoLabel: assignment.class, materialBasis: "opus_read_background" };
   }
   // A class read off this building's photographs: the matcher's at 0.70 and up, CLIP's where

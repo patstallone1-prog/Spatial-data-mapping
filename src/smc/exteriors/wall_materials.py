@@ -34,7 +34,14 @@ LAB_TO_CLASS = {
     "wood_siding": "wood_siding", "shiplap": "wood_siding", "shingle": "wood_siding",
     "painted_wood": "wood_siding",
     "stone": "stone", "concrete": "concrete", "tile": "ceramic_tile", "metal_panel": "metal_panel",
+    # A wall the reader saw as glass itself (a curtain wall, a glass shopfront system), not as a
+    # wall with windows in it.
+    "glass": "glass", "curtain_wall": "glass",
 }
+#: Windows and shop glazing count toward a glass background at this share of their area: a shop
+#: with big front windows is a rendered or brick building with windows in it; only one that is
+#: nearly all glass (the glazing outweighing every solid wall six to one) is a glass building.
+WINDOW_WEIGHT = 0.15
 #: Kinds of building whose fallback comes from the read walls rather than the city's average.
 #: Their real stock is wood frame, render and brick; a glass skin is an office's.
 TYPE_PRIOR_KINDS = ("restaurant", "retail")
@@ -91,6 +98,9 @@ def solid_parts(model: dict, edges) -> list[dict]:
             colour = _hex((s.get("palette") or {}).get("wall")) or _hex(wall.get("colour"))
             parts.append({"edge": e, "part": s.get("id"), "lab": s.get("material") or wall.get("material"),
                           "class": cls, "colour": colour, "solid_m2": max(0.0, band - glazed)})
+            if glazed > 0:
+                parts.append({"edge": e, "part": f"{s.get('id')}:glazing", "lab": "glass", "class": "glass",
+                              "colour": None, "solid_m2": glazed * WINDOW_WEIGHT, "windows": True})
 
         def in_band(o, shops=shops):
             v = float(o.get("v") if o.get("v") is not None else o.get("v0") or 0)
@@ -102,6 +112,9 @@ def solid_parts(model: dict, edges) -> list[dict]:
         parts.append({"edge": e, "part": wall.get("id") or f"w{e}", "lab": wall.get("material"),
                       "class": LAB_TO_CLASS.get(wall.get("material")), "colour": _hex(wall.get("colour")),
                       "solid_m2": max(0.0, length * height - bands - openings)})
+        if openings > 0:
+            parts.append({"edge": e, "part": f"{wall.get('id') or f'w{e}'}:windows", "lab": "glass", "class": "glass",
+                          "colour": None, "solid_m2": openings * WINDOW_WEIGHT, "windows": True})
     return parts
 
 
@@ -150,6 +163,12 @@ def build_log(root: Path) -> dict:
         model = json.loads(model_path.read_text())
         if not model.get("app_building"):
             skipped["no_app_building"] += 1
+            continue
+        # A reading too unsure to be drawn (smc.exteriors.observed) says nothing of its walls.
+        from smc.exteriors.observed import MIN_READING_CONFIDENCE, reading_confidence
+        sure = reading_confidence(model)
+        if sure is not None and sure < MIN_READING_CONFIDENCE:
+            skipped["low_confidence_reading"] += 1
             continue
         grouped[str(model["app_building"])].append((model, json.loads(path.read_text())))
     buildings = {}

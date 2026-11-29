@@ -44,9 +44,21 @@ def test_windows_doors_and_shopfront_glass_are_cut_out_before_counting():
     assert W.background([(m, _obs(0))])["class"] == "wood_siding"
 
 
-def test_glass_is_never_a_background_and_two_tenants_pool():
+def test_windows_are_heavily_discounted_but_a_building_that_is_all_glass_is_glass():
+    # Big shop windows (two thirds of the front) in a rendered wall: a rendered building.
+    shop = _model(walls=[{"id": "w0", "length_m": 10.0, "material": "stucco", "colour": "#d9d2c3",
+                          "openings": [{"kind": "window", "u": 0.5, "v": 0.5, "w": 9, "h": 7.5}]}])
+    assert W.background([(shop, _obs(0))])["class"] == "stucco_render"
+    # A wall the reader saw as glass itself (an Apple store's): glass.
     glass = _model(walls=[{"id": "w0", "length_m": 10.0, "material": "glass", "colour": "#88aacc"}])
-    assert W.background([(glass, _obs(0))]) is None
+    assert W.background([(glass, _obs(0))])["class"] == "glass"
+    # Nearly all window, a thin frame of wall: the glazing wins at its discounted share.
+    thin = _model(walls=[{"id": "w0", "length_m": 10.0, "material": "stucco", "colour": "#d9d2c3",
+                          "openings": [{"kind": "window", "u": 0.05, "v": 0.05, "w": 9.9, "h": 9.9}]}])
+    assert W.background([(thin, _obs(0))])["class"] == "glass"
+
+
+def test_two_tenants_pool():
     other = _model(id="n", walls=[{"id": "w0", "length_m": 30.0, "material": "brick", "colour": "#9c5540"}])
     b = W.background([(_model(), _obs(0)), (other, _obs(0))])
     assert b["class"] == "brick" and b["read_walls"] == ["m:0", "n:0"]
