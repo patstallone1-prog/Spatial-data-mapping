@@ -158,7 +158,7 @@ function normaliseGarages(ways) {
       // The cut as the pavement draws it (dropKerbsAtDriveways), and the door a little narrower,
       // straight back from it: a car drives up the drop and in without turning.
       const cutW = cutDrawnWidth(g);
-      const w = Math.min(cutW - 2 * GARAGE_CUT_MARGIN_M, length * 0.9);
+      const w = Math.min(garageDoorWidth(cutW - 2 * GARAGE_CUT_MARGIN_M), length * 0.9);
       const cutCentre = t * length;
       const centre = Math.min(Math.max(cutCentre, w / 2), length - w / 2);
       const wallKey = `${g.a.join(",")}|${g.b.join(",")}`;
@@ -186,7 +186,7 @@ function normaliseGarages(ways) {
         const span = hi - lo - 2 * GARAGE_CUT_MARGIN_M;
         const widest = doors.reduce((p, q) => (q.cutW > p.cutW ? q : p));
         const merged = span <= Math.min(4.9, doors[0].length * 0.62)
-          ? { ...widest, w: span, cutCentre: (lo + hi) / 2, cutW: hi - lo }
+          ? { ...widest, w: garageDoorWidth(span), cutCentre: (lo + hi) / 2, cutW: hi - lo }
           : { ...widest };
         merged.centre = Math.min(Math.max(merged.cutCentre, merged.w / 2), merged.length - merged.w / 2);
         merged.t = merged.centre / merged.length;
@@ -205,10 +205,13 @@ function normaliseGarages(ways) {
       const room = GARAGE_DOOR_ROOM_M;
       const onWall = fitted.filter((g) => doors.includes(g));
       const spare = onWall.length ? onWall[0].length - onWall.reduce((s, g) => s + g.w + 0.6, 0) : Infinity;
-      if (spare < room && onWall.length) {
+      // (Room on the wall, but split in two slivers either side of a door made the size doors are
+      // made: the door goes to one side all the same.)
+      const sideRoom = (g) => Math.max(g.centre - g.w / 2, g.length - g.centre - g.w / 2);
+      if (onWall.length && (spare < room || (onWall.length === 1 && sideRoom(onWall[0]) < room + 0.25))) {
         const g = onWall[0];
-        const w = Math.max(2.4, g.w - (room - spare));
-        if (w < g.w) {
+        const w = Math.max(2.4, Math.min(g.w, g.w - (room - spare)));
+        if (w < g.w || (onWall.length === 1 && sideRoom(g) < room + 0.25)) {
           // The front door's room all on one side, away from the nearer end, rather than two
           // slivers -- and the door stays behind its own cut: it gives up width on that side
           // instead of sliding out from behind the cut.
@@ -291,6 +294,18 @@ function garageFrontBlocked(way, g, walls, cell) {
 const GARAGE_REACH_PAGE_M = 22;
 //: How much narrower than its kerb cut a garage door is, each side.
 const GARAGE_CUT_MARGIN_M = 0.15;
+//: A garage door as wide as doors are made, within the room a kerb cut gives it: a single door
+//: 8-9 ft (2.44-2.74 m), a double 16 ft (4.88 m) where the cut is wide enough for one. The door
+//: was the cut's own width less a hand each side -- a 4 m door behind a 4.3 m driveway apron,
+//: wider than any garage opening on the street (docs/84-buildings.md). A photographed garage
+//: keeps its measured width (addPhotoGarages).
+const GARAGE_SINGLE_M = [2.44, 2.74], GARAGE_DOUBLE_M = 4.88;
+function garageDoorWidth(room) {
+  if (!(room > 0)) return GARAGE_SINGLE_M[0];
+  if (room >= GARAGE_DOUBLE_M) return GARAGE_DOUBLE_M;
+  if (room >= GARAGE_SINGLE_M[1]) return GARAGE_SINGLE_M[1];
+  return Math.max(Math.min(room, GARAGE_SINGLE_M[1]), Math.min(2.2, room));
+}
 //: The width of a kerb cut as the pavement draws it (dropKerbsAtDriveways' half, doubled).
 function cutDrawnWidth(g) {
   return Math.max(2.2, g.w || 3.5);

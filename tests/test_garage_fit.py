@@ -145,3 +145,19 @@ def test_a_shopfront_building_has_the_inside_faces_of_its_walls_cut_at_its_glass
     # The walls' 36 m round x 3.5 m (less a hair at the inset corners), less the 4 x 2 m window.
     assert got["area"] == pytest.approx(36 * 3.5 - 8, abs=0.6)
     assert got["inside"]
+
+
+def test_a_kerb_cut_garage_door_is_as_wide_as_doors_are_made() -> None:
+    page = _page_js()
+    assert "garageDoorWidth(cutW - 2 * GARAGE_CUT_MARGIN_M)" in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is needed to run the page's own code")
+    script = "\n".join([
+        "const GARAGE_SINGLE_M=[2.44,2.74], GARAGE_DOUBLE_M=4.88;",
+        _extract("garageDoorWidth", page),
+        "console.log(JSON.stringify([2.0, 2.5, 3.2, 4.0, 4.7, 5.4, 7].map(garageDoorWidth)));",
+    ])
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [2.0, 2.5, 2.74, 2.74, 2.74, 4.88, 4.88]

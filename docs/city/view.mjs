@@ -3894,6 +3894,9 @@ diffuseColor.rgb *= kbCloth;`);
     shopPreviewAt = now;
     const you = me(), away = car.active || transit.ride;
     for (const [id, pv] of shopPreviews) if (away || String(shop.place?.id) === id || Math.hypot(pv.x - you.x, pv.z - you.z) > SHOP_PREVIEW.keep_m) dropShopPreview(id);
+    // A room drawn before the store's fitted interior arrived gives way to it: two rooms stood in
+    // one shop, the drawn one over the other (docs/84-buildings.md).
+    for (const [id, pv] of shopPreviews) if (pv.room && ctx.showFittedShop?.(id)) { disposeRoom(pv.room); pv.room = null; pv.F = null; }
     if (away) return;
     let built = 0;
     for (const pv of shopPreviews.values()) if (Math.hypot(pv.x - you.x, pv.z - you.z) <= SHOP_PREVIEW.near_m) built += 1;
