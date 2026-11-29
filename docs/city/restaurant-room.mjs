@@ -23,9 +23,9 @@ import { clearWays, inKitchen, polygonArea } from "./seating-check.mjs";
 //: ``table_m2``: the most tables the dining floor takes, one to so many square metres of it (its
 //: chairs and its share of the aisles): a counter place packs them, fine dining sets them wide.
 export const SERVICE_TIERS = {
-  counter: { seat_m2: 1.25, table_m2: 3.0, seats_per_server: 40, seats_per_cook: 28, finish: "metal" },
-  casual: { seat_m2: 1.6, table_m2: 3.8, seats_per_server: 16, seats_per_cook: 22, finish: "wood" },
-  dining: { seat_m2: 2.1, table_m2: 5.2, seats_per_server: 9, seats_per_cook: 13, finish: "linen" },
+  counter: { seat_m2: 1.25, seats_per_server: 40, seats_per_cook: 28, finish: "metal", table_m2: 3.0 },
+  casual: { seat_m2: 1.6, seats_per_server: 16, seats_per_cook: 22, finish: "wood", table_m2: 3.8 },
+  dining: { seat_m2: 2.1, seats_per_server: 9, seats_per_cook: 13, finish: "linen", table_m2: 5.2 },
 };
 //: The fixtures people sit at.
 const SEATED = new Set(["table", "booth", "banquette", "ledge"]);

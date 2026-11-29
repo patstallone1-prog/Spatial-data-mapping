@@ -962,7 +962,7 @@ function shapedBuildingGeometry(feature, height) {
 //: is that building's, and two touching fronts read the same are drawn one shade apart.
 const DRAWN_TINT = new Map(), DRAWN_MATERIAL = new Map();
 //: (For the audits: every drawn building's chosen tint, its wall look's tint and its material.)
-window.kerbsideWallTints = () => Object.fromEntries([...DRAWN_TINT].map(([id, t]) => [id, [t, BUILDING_WALL_LOOK.get(id)?.tint ?? null, DRAWN_MATERIAL.get(id) || null]]));
+if (typeof window !== "undefined") window.kerbsideWallTints = () => Object.fromEntries([...DRAWN_TINT].map(([id, t]) => [id, [t, BUILDING_WALL_LOOK.get(id)?.tint ?? null, DRAWN_MATERIAL.get(id) || null]]));
 const NEIGHBOUR_DELTA_E = 10, NEIGHBOUR_READ_SHIFT = 0.08;
 function tintLab(hex) {
   const c = new THREE.Color(hex), lin = [c.r, c.g, c.b];   // (three's Color is linear light)
