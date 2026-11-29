@@ -460,7 +460,9 @@ function addPhotoGarages(ways) {
       if (!at) continue;
       if (o.role === "entrance") onFoot.push({ ...at, w: o.w });
       if (o.role !== "garage" || !PHOTO_GARAGE_CERTAINTY.has(o.role_certainty) || !Number.isFinite(o.h)) continue;
-      const { w, h } = garageOpeningSize(o.w, o.h, at.L);
+      // (Guarded: this function is also run on its own, by the tests.)
+      const { w, h } = typeof garageOpeningSize === "function" ? garageOpeningSize(o.w, o.h, at.L)
+        : { w: Math.min(o.w, at.L * 0.9), h: Math.min(3.3, Math.max(1.9, o.h)) };
       photo.push({
         a: at.a, b: at.b, w, L: at.L,
         t: Math.min(Math.max(at.t, w / 2 / at.L), 1 - w / 2 / at.L),

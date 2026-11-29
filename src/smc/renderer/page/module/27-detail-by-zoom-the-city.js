@@ -365,9 +365,9 @@ function animate(now) {
     if (!xrFrame) runPreupload();
     if (!xrFrame) runCompileGate();
     // The near photographs out to all the ground in view but what is seen at a grazing angle.
-    NEAR_SURFACE.follow(camera, (state.firstPerson ? avatar.position : state.target).y);
     // The picture of the drawn ground round the walker, for feet to stand on (docs/ground-snap.mjs).
     if (kbGroundSnap && !xrFrame && !state.explore) kbGroundSnap.update(avatar.position.x, avatar.position.z, walkerGroundAt(avatar.position.x, avatar.position.z), performance.now());
+    NEAR_SURFACE.follow(camera, (state.firstPerson ? avatar.position : state.target).y);
     renderer.render(scene, camera);
     if (!ATTACH) markBootRendered();
   }

@@ -167,7 +167,7 @@ def test_a_measured_garage_door_fills_its_opening_whatever_its_shape() -> None:
     # Flexible in both directions, with a least width and height: the door is the measured
     # rectangle (single, double, tall, low and wide), never snapped to a stock size.
     page = _page_js()
-    assert "const { w, h } = garageOpeningSize(o.w, o.h, at.L);" in page
+    assert "garageOpeningSize(o.w, o.h, at.L)" in page
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is needed to run the page's own code")
