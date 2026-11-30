@@ -5580,13 +5580,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: What the ground is at (x, z) and what a hand can take from it (bodies.mjs ground). ``surface``:
   //: the drawn surface's own name where the caller has it (a clicked mesh's userData.surface);
   //: without one, the page's word for the ground there (roadway, laid paving, open soil, else lawn).
-  const GROUND_SURFACE = { asphalt: "road", concrete: "walk", soil_loam: "terrain", turf: "yard", sand: "beach" };
+  const GROUND_SURFACE = { asphalt: "road", concrete: "walk", soil_loam: "terrain", soil: "median_soil", turf: "yard", sand: "beach" };
   function groundIs(x, z, surface = null) {
     const P = physics();
     if (!P) return null;
     const named = surface ? P.ground(surface) : null;
     if (named) return { ...named, x, z };
-    const g = P.ground(GROUND_SURFACE[ctx.groundKind?.(x, z) ?? "turf"] || "yard");
+    // (Where the page does not know the ground, nothing is taken from it: it had been a lawn.)
+    const known = GROUND_SURFACE[ctx.groundKind?.(x, z)];
+    const g = known ? P.ground(known) : null;
     return g ? { ...g, x, z } : null;
   }
   //: What the engine says happened, for whoever listens (kerbsideCity().physics.on): "shed" (a
@@ -6597,8 +6599,12 @@ diffuseColor.rgb *= kbCloth;`);
     // serving, a person, a product on a shelf, a thing on the ground, the ground to set down on.
     const at = Number.isFinite(px) ? { x: px, y: py } : pointerOf(ray);
     const c = pickAt(ray, at.x, at.y);
-    if (c) runPick(c, ray);
+    if (c) { runPick(c, ray); return; }
+    // Nothing a hand could take or use where the click fell: say so (not for every stray click).
+    const g = groundHit(ray, 12), now = performance.now();
+    if (g && Math.hypot(g.x - me().x, g.z - me().z) <= 8 && now - nothingSaid > 4000 && !(car.active || car.riding || transit.ride)) { nothingSaid = now; notify("Nothing within reach to pick up there."); }
   }
+  let nothingSaid = -Infinity;
   //: The screen point a ray goes through (for a click given only its ray: the hint strip's chip).
   function pointerOf(ray) {
     const cam = ctx.camera?.();
@@ -6790,8 +6796,9 @@ diffuseColor.rgb *= kbCloth;`);
   function gatherKind(x, z) {
     if (Math.hypot(x - me().x, z - me().z) > 8 || shop.place || ctx.insideFitted?.()) return null;
     let take = null;
-    try { take = globalThis.kerbsideCity?.()?.physics?.groundAt?.(x, z)?.takes?.[0]?.item || null; } catch { take = null; }
-    if (take) return take;
+    // (The engine's word is final where it is in: paving, a painted lane, a road give nothing.)
+    const engine = globalThis.kerbsideCity?.()?.physics;
+    if (engine?.groundAt) { try { take = engine.groundAt(x, z)?.takes?.find((t) => !t.needs)?.item || null; } catch { take = null; } return take; }
     const kind = ctx.groundKind?.(x, z);
     return (kind && GATHER_BY_KIND[kind]) || null;
   }
@@ -7678,6 +7685,12 @@ diffuseColor.rgb *= kbCloth;`);
     portal: (x, z) => byWall(wallAt, x, z, CLOSE.car_portal_m),
     // A bicycle at its rider's pace; a car as glideCar lets its wheels take it.
     pace: (v) => (v.model === "bike" ? Math.max(v.speed || 0, 2.5) : Math.max(4, v.speed || 0) * 1.6 + 2),
+    // No car close by is brought to its place through a building (one bound into a garage goes
+    // in): the lock drew a car whose place had moved straight to it at its pace, across the
+    // block (2026-11-29: a visitor's car 100 m from its place, inside a house).
+    open: (x, z, v) => !wallAt(x, z) || Boolean(wallAt(v.x, v.z)),
+    // One whose place has gone far off and that is not seen (glideCar: lostJump) is there at once.
+    free: (v) => Boolean(v.lostJump),
   });
   //: Who you are talking with (talkTo): they stand and face you while it lasts.
   const talking = { id: null, until: 0, at: null, met: new Map(), come: null };
@@ -7976,7 +7989,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: behind it, or to one side, it stands (or rolls on) and is met there; it is never drawn hopping
   //: back, or square across, to it. Standing, it stays where it was drawn. Far off its place
   //: (CAR_SNAP_M: a jump of the day, a street shut), it is there at once.
-  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5;
+  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5, CAR_LOST_M = 40;
   function glideCar(v, now, dt) {
     const g = glided.get(v.id);
     // (Close by, a car is never put where the traffic has it: it gets there on its wheels, or
@@ -7994,8 +8007,18 @@ diffuseColor.rgb *= kbCloth;`);
       v.x = g.x = to[0]; v.z = g.z = to[1];
       return;
     }
+    // Its place gone far from where it is drawn (its day on to another trip, its way changed): no
+    // wheels take it there. Seen, it stands where it is, facing as it was; not seen, it is there.
+    // (It was drawn driving the way its far place faced: off the street and through the block,
+    // 2026-11-29.) And no step is ever taken from the open into a building.
+    if (d >= CAR_LOST_M) {
+      if (unseenAt(g.x, g.z)) { g.x = v.x; g.z = v.z; g.yaw = v.yaw; v.lostJump = true; return; }
+      v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0;
+      return;
+    }
     const to = v.moving ? wheelStep(g.x, g.z, v.x, v.z, v.yaw, (Math.max(4, v.speed || 0) * 1.6 + 2) * span + 0.02, Boolean(v.reversing)) : [g.x, g.z];
-    v.x = g.x = to[0]; v.z = g.z = to[1];
+    if (v.moving && wallAt(to[0], to[1]) && !wallAt(g.x, g.z) && !wallAt(v.x, v.z)) { v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0; return; }
+    v.x = g.x = to[0]; v.z = g.z = to[1]; g.yaw = v.yaw;
   }
   //: The first and last few metres of a leg: out of its spot at the kerb into the lane, and
   //: back in to the kerb at the end (the lane's line is a metre or two out from it).

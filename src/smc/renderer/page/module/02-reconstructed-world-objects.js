@@ -1146,18 +1146,17 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
   if (grain === "paint") return `
 if (kbNsF > 0.0 && kbNsGrain.x > 0.0 && abs(KB_NS_N.y) > 0.6) {
   vec2 kbRdP = mod(kbNsW.xz, 64.0);
-  // Worn in patches (where wheels run) and chipped here and there: flakes a few centimetres
-  // across are gone and the road shows through; a few in a hundred on sound paint, about one
-  // part in seven where it is worn.
-  float kbRdWorn = smoothstep(0.55, 0.9, kbRdN(kbRdP * 0.45 + 5.7));
-  float kbRdChips = kbRdN(kbRdP * 9.0) * 0.62 + kbRdN(kbRdP * 27.0) * 0.38;
-  float kbRdGone = step(0.76 - 0.13 * kbRdWorn, kbRdChips);
-  float kbRdNear = (1.0 - smoothstep(0.012, 0.04, kbRdPx)) * kbNsGrain.x * kbNsF;
+  // Small flecks gone, a centimetre or two across, spread evenly over all the paint there is:
+  // about two parts in a hundred, the same on a lane line, a crossing's bar and a word. (It had
+  // been worn in patches, a seventh of the paint gone in them: a crossing read as chewed.)
+  float kbRdChips = kbRdN(kbRdP * 48.0) * 0.6 + kbRdN(kbRdP * 117.0) * 0.4;
+  float kbRdGone = step(0.79, kbRdChips);
+  float kbRdNear = (1.0 - smoothstep(0.006, 0.02, kbRdPx)) * kbNsGrain.x * kbNsF;
   if (kbRdGone * kbRdNear > 0.5) discard;
-  // Further off the flakes are the share of a pixel they take: the paint a little greyer.
-  diffuseColor.rgb *= 1.0 - (0.02 + 0.1 * kbRdWorn) * (1.0 - kbRdNear) * kbNsF;
-  // Paint is never one flat white close to: thinner here, a tyre's grey there.
-  diffuseColor.rgb *= 1.0 - 0.1 * kbRdNear * (kbRdWorn * 0.6 + kbRdN(kbRdP * 6.0) * 0.4);
+  // Further off the flecks are the share of a pixel they take: the paint a touch greyer.
+  diffuseColor.rgb *= 1.0 - 0.02 * (1.0 - kbRdNear) * kbNsF;
+  // Paint is never one flat white close to.
+  diffuseColor.rgb *= 1.0 - 0.05 * kbRdNear * kbRdN(kbRdP * 6.0);
 }`;
   return "";
 };

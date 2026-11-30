@@ -38,6 +38,7 @@ const { ALL_EXTENSIONS } = await load("@gltf-transform/extensions");
 const { weld, dedup, prune, simplify, meshopt } = await load("@gltf-transform/functions");
 const { MeshoptEncoder, MeshoptSimplifier, MeshoptDecoder } = await load("meshoptimizer");
 const sharp = (await load("sharp")).default;
+const { rubberTyres } = await import(pathToFileURL(join(ROOT, "docs/city/vehicles.mjs")).href);
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 
@@ -180,7 +181,10 @@ for (const [id, car] of Object.entries(CONFIG.cars)) {
         prim.setAttribute("_PAINT", doc.createAccessor().setType("SCALAR").setArray(new Float32Array(n).fill(1)).setBuffer(buffer));
         prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(new Float32Array(n * 3).fill(1)).setBuffer(buffer));
       } else {
-        prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(Float32Array.from(g.col)).setBuffer(buffer));
+        // (Tyres in rubber, whatever the download's materials said: three came with none and were
+        // baked white. docs/city/vehicles.mjs rubberTyres, which the page applies to the files too.)
+        const rubber = part === "tyre" ? rubberTyres(Float32Array.from(g.pos), Float32Array.from(g.col), 3) : null;
+        prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(rubber || Float32Array.from(g.col)).setBuffer(buffer));
       }
       prim.setMaterial(material);
       scene.addChild(doc.createNode(part).setMesh(doc.createMesh(part).addPrimitive(prim)));

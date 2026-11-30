@@ -405,7 +405,164 @@ export function fleetParts(THREE, gltf) {
     out.push({ name, node: o.name, geometry, glass, map: o.material?.map || null, colour: o.material?.color?.clone() || null, opacity: o.material?.opacity ?? 1,
       tint: name === "body" ? Boolean(geometry.attributes._paint) : name === "paint-atlas" });
   });
+  // Tyres are black rubber (rubberTyres): a model whose download had no picture for them came
+  // with every tyre white.
+  let tyre = out.find((p) => p.name === "tyre");
+  const trim = out.find((p) => p.name === "trim"), paint = tyre ? [tyre] : trim ? [trim] : [];
+  // A car that came with wheels and no tyres round them is given tyres (fittedTyres).
+  if (!tyre && trim) {
+    const bare = wheelDiscs(trim.geometry.attributes.position.array).filter((d) => tyreCover(trim.geometry.attributes.position.array, d) < TYRE_RUBBER.cover_least);
+    const made = bare.length ? fittedTyres(THREE, bare) : null;
+    if (made) { tyre = { name: "tyre", node: "tyre", geometry: made, glass: false, map: null, colour: null, opacity: 1, tint: false }; out.push(tyre); paint.push(tyre); }
+  }
+  for (const part of paint) {
+    const col = part.geometry.attributes.color, pos = part.geometry.attributes.position;
+    if (!col || !pos) continue;
+    // (As fractions: the files keep their colours as whole numbers, 0 to 255 or 65,535.)
+    const size = col.itemSize, plain = new Float32Array(col.count * size), get = ["getX", "getY", "getZ", "getW"];
+    for (let i = 0; i < col.count; i += 1) for (let c = 0; c < size; c += 1) plain[i * size + c] = col[get[c]](i);
+    const fixed = rubberTyres(pos.array, plain, size, { whole: part === tyre });
+    if (fixed) { part.geometry.setAttribute("color", new THREE.BufferAttribute(fixed, size)); part.geometry.userData.rubber = true; }
+  }
   return out;
+}
+//: Tyres in black rubber. A bought-in car's parts carry one colour a vertex, baked from the
+//: download's materials (scripts/build_city_cars.mjs), and three of the downloads (the Civic, the
+//: GLK, the ambulance) had no picture for their tyres: they were baked white, a white ring at
+//: every wheel with its tread and sidewall lost in the glare (the owner, 2026-11-29). Here every
+//: vertex of a tyre takes rubber's colour by where it is on its wheel -- the tread darkest, the
+//: sidewall a shade lighter, a lighter band where a tyre's lettering stands -- so the tread
+//: blocks and the sidewall's shape show in the light as rubber's do.
+//: ``positions``: x, y, z a vertex (front -z, wheels on the ground, metres); ``colours``: its
+//: colours (``size`` a vertex, linear, as fractions). ``whole``: the part is the tyres alone (every
+//: vertex is rubber). Else the tyres are found in the part (a car whose tyres are in its trim: the
+//: Sonata's came in the colours of the wrong picture, blue and orange; a far copy's are merged
+//: in): each wheel from where the part touches the ground (wheelDiscs), its rubber the ring from
+//: its rim (TYRE_RUBBER.rim_share of its radius) out to its tread; and any untouched-white vertex
+//: at a wheel's height. Returns the new colours, or null where there is nothing to do.
+export const TYRE_RUBBER = { tread: 0.012, shoulder: 0.016, wall: 0.021, band: 0.03, white: 0.97, wheel_top_m: 0.85, axle_gap_m: 0.6,
+  rim_share: 0.68, ground_m: 0.1, side_share: 0.5, arch_gap_m: 0.045, radius_m: [0.24, 0.6], lowest_m: 0.2, cover_bins: 24, cover_least: 0.7 };
+//: The wheels of a part that stands on the ground: [{ cy, cz, radius, x0, x1 }]. Of what lies
+//: within ``ground_m`` of its lowest point, each clump along the car and each side of it is the
+//: foot of a wheel: a chord of its circle, which gives its radius and its middle.
+export function wheelDiscs(positions) {
+  const R = TYRE_RUBBER, n = Math.floor(positions.length / 3);
+  let floor = Infinity;
+  for (let i = 0; i < n; i += 1) floor = Math.min(floor, positions[i * 3 + 1]);
+  if (!(floor < R.lowest_m)) return [];
+  // (At the car's sides: what hangs lowest under its middle -- an exhaust, a floor pan -- is no wheel.)
+  let half = 0;
+  for (let i = 0; i < n; i += 1) half = Math.max(half, Math.abs(positions[i * 3]));
+  const low = [];
+  for (let i = 0; i < n; i += 1) if (positions[i * 3 + 1] < floor + R.ground_m && Math.abs(positions[i * 3]) > half * R.side_share) low.push(i);
+  low.sort((a, b) => positions[a * 3 + 2] - positions[b * 3 + 2]);
+  const axles = low.length ? [[low[0]]] : [];
+  for (let k = 1; k < low.length; k += 1) { if (positions[low[k] * 3 + 2] - positions[low[k - 1] * 3 + 2] > R.axle_gap_m) axles.push([]); axles[axles.length - 1].push(low[k]); }
+  const out = [];
+  for (const axle of axles) for (const side of [-1, 1]) {
+    const list = axle.filter((i) => Math.sign(positions[i * 3]) === side);
+    if (list.length < 5) continue;
+    let z0 = Infinity, z1 = -Infinity, x0 = Infinity, x1 = -Infinity, top = -Infinity;
+    for (const i of list) { const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); top = Math.max(top, y); }
+    const c = (z1 - z0) / 2, h = top - floor, cz = (z0 + z1) / 2;
+    if (!(c > 0.05) || x1 - x0 > 0.5) continue;
+    // Its height, read up the wheel's own middle: the part's vertices there from the ground up
+    // to the first clear gap (the space under the wheel arch) are the wheel, top to bottom.
+    const column = [];
+    for (let i = 0; i < n; i += 1) { const x = positions[i * 3], z = positions[i * 3 + 2]; if (x >= x0 - 0.05 && x <= x1 + 0.05 && Math.abs(z - cz) < 0.07) column.push(positions[i * 3 + 1]); }
+    column.sort((p, q) => p - q);
+    let crown = null;
+    for (let k = 1; k < column.length; k += 1) if (column[k - 1] - floor >= 2 * R.radius_m[0] && column[k] - column[k - 1] > R.arch_gap_m) { crown = column[k - 1]; break; }
+    if (crown === null && column.length && column[column.length - 1] - floor <= 2 * R.radius_m[1]) crown = column[column.length - 1];
+    // (Else from its foot alone: a chord of its circle.)
+    const radius = crown !== null && crown - floor >= 2 * R.radius_m[0] && crown - floor <= 2 * R.radius_m[1] ? (crown - floor) / 2 : h > 0.03 ? (c * c + h * h) / (2 * h) : 0;
+    if (radius < R.radius_m[0] || radius > R.radius_m[1]) continue;
+    out.push({ cy: floor + radius, cz, radius, x0: x0 - 0.05, x1: x1 + 0.05 });
+  }
+  return out;
+}
+//: How much of the way round a wheel there is tyre: the share of TYRE_RUBBER.cover_bins slices
+//: of its circle with a vertex out where the tread is.
+export function tyreCover(positions, disc) {
+  const R = TYRE_RUBBER, seen = new Uint8Array(R.cover_bins), n = Math.floor(positions.length / 3);
+  for (let i = 0; i < n; i += 1) {
+    const x = positions[i * 3], y = positions[i * 3 + 1] - disc.cy, z = positions[i * 3 + 2] - disc.cz;
+    if (x < disc.x0 || x > disc.x1) continue;
+    const r = Math.hypot(y, z) / disc.radius;
+    if (r < 0.86 || r > 1.06) continue;
+    seen[Math.min(R.cover_bins - 1, Math.floor((Math.atan2(y, z) + Math.PI) / (2 * Math.PI) * R.cover_bins))] = 1;
+  }
+  return seen.reduce((a, b) => a + b, 0) / R.cover_bins;
+}
+//: Tyres for wheels that came without them (one download's wheels were its alloys and little
+//: else: the Sonata stood on its rims, 2026-11-29). For each wheel (wheelDiscs) a tyre is made:
+//: from its rim's edge out to the ground it stands on, as wide as the wheel, its shoulders
+//: rounded, grooves round its tread. One geometry of them all (white: rubberTyres paints it).
+export function fittedTyres(THREE, discs, { sides = 32, grooves = 4 } = {}) {
+  const position = [], normal = [], colour = [], index = [];
+  for (const w of discs) {
+    const hw = Math.min(0.15, Math.max(0.09, (w.x1 - w.x0 - 0.1) / 2 + 0.02)), xm = (w.x0 + w.x1) / 2, rout = w.radius, rin = rout * TYRE_RUBBER.rim_share * 0.97, wall = rout - rin;
+    // The tyre's section, from one bead round the tread to the other: [across, radius].
+    const section = [[-hw * 0.82, rin], [-hw, rin + wall * 0.35], [-hw, rin + wall * 0.72], [-hw * 0.9, rout - wall * 0.1], [-hw * 0.74, rout]];
+    for (let g = 0; g < grooves; g += 1) { const a = -hw * 0.74 + (hw * 1.48) * (g + 0.5) / grooves, gw = hw * 0.07; section.push([a - gw, rout], [a - gw * 0.5, rout - 0.008], [a + gw * 0.5, rout - 0.008], [a + gw, rout]); }
+    section.push([hw * 0.74, rout], [hw * 0.9, rout - wall * 0.1], [hw, rin + wall * 0.72], [hw, rin + wall * 0.35], [hw * 0.82, rin]);
+    const base = position.length / 3, m = section.length;
+    for (let k = 0; k <= sides; k += 1) {
+      const a = (k / sides) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 0; j < m; j += 1) {
+        const [ax, r] = section[j], p = section[Math.max(0, j - 1)], q = section[Math.min(m - 1, j + 1)];
+        // (The section's own normal: across by radius, turned round the axle.)
+        let nx = -(q[1] - p[1]), nr = q[0] - p[0]; const nl = Math.hypot(nx, nr) || 1; nx /= nl; nr /= nl;
+        position.push(xm + ax, w.cy + sa * r, w.cz + ca * r); normal.push(nx, sa * nr, ca * nr); colour.push(1, 1, 1);
+      }
+    }
+    for (let k = 0; k < sides; k += 1) for (let j = 0; j + 1 < m; j += 1) { const a = base + k * m + j, b = a + m; index.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  if (!position.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(position), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(normal), 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(colour), 3));
+  geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
+  geometry.userData.fitted = discs.length;
+  rewindToNormals(geometry);
+  geometry.computeBoundingSphere(); geometry.computeBoundingBox();
+  return geometry;
+}
+export function rubberTyres(positions, colours, size = 3, { whole = true } = {}) {
+  const n = Math.floor(positions.length / 3), R = TYRE_RUBBER;
+  const out = Float32Array.from(colours);
+  const paint = (i, r) => { const c = r > 0.93 ? R.tread : r > 0.8 ? R.shoulder : r > R.rim_share ? R.band : R.wall; out[i * size] = c; out[i * size + 1] = c; out[i * size + 2] = c * 1.04; };
+  let done = 0;
+  const loose = [];
+  if (whole) {
+    // (Already rubber: a model baked dark is left as it was made.)
+    let sum = 0;
+    for (let i = 0; i < n; i += 1) { sum += colours[i * size] + colours[i * size + 1] + colours[i * size + 2]; loose.push(i); }
+    if (!n || sum / (3 * n) < 0.2) return null;
+  } else {
+    const discs = wheelDiscs(positions);
+    for (let i = 0; i < n; i += 1) {
+      const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+      const disc = discs.find((d) => x >= d.x0 && x <= d.x1 && Math.hypot(y - d.cy, z - d.cz) <= d.radius * 1.08);
+      const r = disc ? Math.hypot(y - disc.cy, z - disc.cz) / disc.radius : 0;
+      if (disc && r >= R.rim_share) { paint(i, r); done += 1; continue; }
+      if (!disc && y <= R.wheel_top_m && colours[i * size] >= R.white && colours[i * size + 1] >= R.white && colours[i * size + 2] >= R.white) loose.push(i);
+    }
+  }
+  if (loose.length) {
+    // By the wheel each is on: the vertices along the car, in clumps a gap apart.
+    loose.sort((a, b) => positions[a * 3 + 2] - positions[b * 3 + 2]);
+    const groups = [[loose[0]]];
+    for (let k = 1; k < loose.length; k += 1) { if (positions[loose[k] * 3 + 2] - positions[loose[k - 1] * 3 + 2] > R.axle_gap_m) groups.push([]); groups[groups.length - 1].push(loose[k]); }
+    for (const group of groups) {
+      let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const i of group) { const y = positions[i * 3 + 1], z = positions[i * 3 + 2]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, radius = Math.max(y1 - y0, z1 - z0) / 2 || 1;
+      for (const i of group) { paint(i, Math.hypot(positions[i * 3 + 1] - cy, positions[i * 3 + 2] - cz) / radius); done += 1; }
+    }
+  }
+  return done ? out : null;
 }
 //: Night lamps fitted to this tier's body, rather than floating at its bounding-box nose.
 //: Computed once per model; a lamp with no body behind it is omitted.

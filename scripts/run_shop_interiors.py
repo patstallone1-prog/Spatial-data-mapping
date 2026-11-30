@@ -157,7 +157,36 @@ def store_jobs(keep):
 
     with tempfile.TemporaryDirectory() as tmp:
         rows = mapped(Path(tmp), keep=keep, cohort=None, markets=True)
-    return [{"engine": "store", "osm_id": r["osm_id"], "name": r["name"], "row": r} for r in rows]
+    return [{"engine": "store", "osm_id": r["osm_id"], "name": r["name"], "row": small_format(r)} for r in rows]
+
+
+#: A grocer in a shopfront this narrow, or this small, is laid out as a small-format store: one
+#: counter, cold cases on a wall, shelves down the room. The grocery programme (two checkout
+#: lanes and more, produce islands, a bakery) does not go into a room seven metres wide, and
+#: every such shop was refused (a delicatessen, an olive-oil shop, a butcher: 2026-11-29).
+SMALL_FORMAT = {"narrow_m": 10.0, "area_m2": 300.0}
+#: A ground storey measured a little under the engine's least height is that height: the
+#: measure is a facade's storey line, good to a few centimetres.
+HEIGHT_SLACK_M = 0.2
+
+
+def small_format(row):
+    """``row`` as the store engine should take it: a narrow or small grocer as a corner store, a
+    storey a hair under 2.4 m as 2.4 m. What was changed is noted on the row."""
+    import math
+
+    from shapely.geometry import shape
+
+    row = dict(row)
+    poly = shape(row["footprint"])
+    c = list(poly.minimum_rotated_rectangle.exterior.coords)
+    narrow = min(math.dist(c[0], c[1]), math.dist(c[1], c[2]))
+    if row.get("kind") == "grocery" and (narrow < SMALL_FORMAT["narrow_m"] or poly.area < SMALL_FORMAT["area_m2"]):
+        row.update(kind="corner_store", programme_basis=f"small format: {narrow:.1f} m wide, {poly.area:.0f} m2")
+    h = row.get("height_m")
+    if isinstance(h, (int, float)) and 2.4 - HEIGHT_SLACK_M <= h < 2.4:
+        row.update(height_m=2.4, height_basis=f"measured {h:.2f} m, taken as the least storey")
+    return row
 
 
 def specialty_jobs(keep, world):
@@ -166,6 +195,7 @@ def specialty_jobs(keep, world):
 
     from smc.exteriors.kerbside import from_kerbside
     from smc.exteriors.library import category
+    from smc.interiors.specialty import service_programme
 
     ways = world["ways"]
     streets = [w for w in ways if w.get("kind") == "street"]
@@ -183,14 +213,9 @@ def specialty_jobs(keep, world):
             name = spec.tenants[0]["name"].lower()
             if spec.footprint.area > 350:
                 raise ValueError("large building needs a supplied tenant boundary")
-            if any(t in name for t in ["massage", "spa", "nail"]):
-                raise ValueError("coarse salon classification needs a specific service program")
-            if (
-                kind == "laundry"
-                and any(t in name for t in ["cleaners", "dry clean"])
-                and spec.tenants[0].get("tags", {}).get("self_service") != "yes"
-            ):
-                raise ValueError("coarse cleaners classification does not establish self-service laundry")
+            # A dry cleaner and a nail salon have their own programmes; a massage room or a spa
+            # has none, and is turned away (smc.interiors.specialty.service_programme).
+            service = service_programme(kind, name, spec.tenants[0].get("tags"))
         except (ValueError, KeyError, TypeError) as exc:
             rejected.append({"engine": "specialty", "osm_id": str(way["osm_id"]), "name": shop.get("n", ""),
                              "passed": False, "reason": str(exc), "stage": "selection"})
@@ -201,6 +226,8 @@ def specialty_jobs(keep, world):
             origin_lon_lat=spec.origin_lon_lat, geometry_evidence=spec.geometry_evidence,
             canonical_points=spec.canonical_points,
         )
+        if service:
+            row["service_programme"] = service
         jobs.append({"engine": "specialty", "osm_id": str(way["osm_id"]), "name": shop.get("n", ""), "row": row})
     return jobs, rejected
 
@@ -230,7 +257,7 @@ def solve(job):
 
             h = infer_specialty_shop(row)
             h["tenant_boundary_basis"] = "inferred whole ground floor; source building shell retained"
-            h.update(name=job["name"], input_evidence={k: row[k] for k in ("id", "kind", "origin_lon_lat")})
+            h.update(name=job["name"], input_evidence={k: row[k] for k in ("id", "kind", "origin_lon_lat", "service_programme") if k in row})
         if not h.get("validation", {}).get("passed") or h.get("grade") != "inferred":
             raise ValueError("layout did not pass its own validation")
         return h, None, time.time() - start

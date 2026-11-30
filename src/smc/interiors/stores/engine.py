@@ -76,18 +76,57 @@ def _room(key, kind, p, style, index):
     return {"id": key, "kind": kind, "shape": p, "materials": materials}
 
 
-def _partitions(spec, angle):
+#: The back-of-house arrangements tried for a layout frame, the first being the plain one every
+#: regular shell takes: (band depth or None for the frame's own, the WC's corner, its width and
+#: depth). A shell with a stepped or splayed rear -- most of a street's older shopfronts -- cut
+#: the plain band into pieces, or left a WC no fixture could be reached in, and the shop was
+#: refused whole (3 of 8 Marina stores fitted, 2026-11-29): the others are the same rooms in
+#: the other rear corner, a deeper band, and a roomier WC.
+BACK_OF_HOUSE = (
+    (None, "left", 2.25, 2.4),
+    (None, "right", 2.25, 2.4),
+    (3.4, "left", 2.6, 2.6),
+    (3.4, "right", 2.6, 2.6),
+    (4.4, "left", 2.6, 3.0),
+    (4.4, "right", 2.6, 3.0),
+)
+
+
+def _largest(p):
+    """The largest polygon of ``p`` and the rest of it (or None, None where it has none)."""
+    pieces = [q for q in getattr(p, "geoms", [p]) if q.geom_type == "Polygon" and q.area > 1e-6]
+    if not pieces:
+        return None, None
+    main = max(pieces, key=lambda q: q.area)
+    return main, unary_union([q for q in pieces if q is not main])
+
+
+def _partitions(spec, angle, variant=0):
     inside = spec.footprint.buffer(-0.15, join_style=2)
     if inside.geom_type != "Polygon":
         raise ValueError("wall inset disconnects store")
     local = affinity.rotate(inside, -angle, origin=(0, 0))
     x0, y0, x1, y1 = local.bounds
-    depth = min(4.5, max(2.55, (y1 - y0) * 0.14))
+    deep, corner, wc_w, wc_d = BACK_OF_HOUSE[variant]
+    depth = min(4.5, max(2.55, (y1 - y0) * 0.14)) if deep is None else min(deep, (y1 - y0) * 0.4)
     # A stock room, staff WC and a connected selling polygon retain the exact shell.
     band = local.intersection(box(x0 - 1, y1 - depth, x1 + 1, y1 + 1))
-    wc = band.intersection(box(x0 - 1, y1 - 2.4, x0 + 2.25, y1 + 1))
-    stock = band.difference(wc)
-    sales = local.difference(band)
+    if variant:
+        # (A stepped rear: the band is its largest piece; the scraps are the selling floor's.)
+        band, _ = _largest(band)
+        if band is None:
+            raise ValueError("staff WC and stockroom cannot fit")
+        bx0, _, bx1, _ = band.bounds
+        wc_box = box(bx0 - 1, y1 - wc_d, bx0 + wc_w, y1 + 1) if corner == "left" else box(bx1 - wc_w, y1 - wc_d, bx1 + 1, y1 + 1)
+        wc, _ = _largest(band.intersection(wc_box))
+        stock, _ = _largest(band.difference(wc)) if wc is not None else (None, None)
+        if wc is None or stock is None:
+            raise ValueError("staff WC and stockroom cannot fit")
+        sales = local.difference(unary_union([wc, stock]))
+    else:
+        wc = band.intersection(box(x0 - 1, y1 - 2.4, x0 + 2.25, y1 + 1))
+        stock = band.difference(wc)
+        sales = local.difference(band)
     if any(p.geom_type != "Polygon" or p.area < 3.5 for p in (wc, stock, sales)):
         raise ValueError("staff WC and stockroom cannot fit")
     return inside, [affinity.rotate(p, angle, origin=(0, 0)) for p in (sales, stock, wc)]
@@ -335,11 +374,11 @@ def _walls(rooms, opens, height):
     return result
 
 
-def _build(spec, angle, catalog):
+def _build(spec, angle, catalog, variant=0):
     from .parking import add_parking, parking_core
 
     style = store_style(spec)
-    inside, parts = _partitions(spec, angle)
+    inside, parts = _partitions(spec, angle, variant)
     rooms = [
         _room(f"{spec.id}:sales", "sales_floor", parts[0], style, 0),
         _room(f"{spec.id}:stock", "stockroom", parts[1], style, 1),
@@ -487,13 +526,18 @@ def infer_store(spec: StoreInput, catalog=None):
         a, b = list(edge.coords)
         angle = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
     failures = []
-    for theta in dict.fromkeys([angle, angle + 180, angle + 90, angle - 90]):
-        try:
-            h = _build(spec, theta, catalog)
-            h["validation"] = validate_store(h)
-            if h["validation"]["passed"]:
-                return h
-            failures += h["validation"]["errors"][:3]
-        except (ValueError, IndexError) as exc:
-            failures.append(str(exc))
+    # Every frame with the plain back of house first (what a regular shell takes, as before);
+    # then, frame by frame, the other arrangements (BACK_OF_HOUSE).
+    for variant in range(len(BACK_OF_HOUSE)):
+        for theta in dict.fromkeys([angle, angle + 180, angle + 90, angle - 90]):
+            try:
+                h = _build(spec, theta, catalog, variant)
+                h["validation"] = validate_store(h)
+                if h["validation"]["passed"]:
+                    if variant:
+                        h["back_of_house"] = dict(zip(("band_depth_m", "wc_corner", "wc_width_m", "wc_depth_m"), BACK_OF_HOUSE[variant], strict=True))
+                    return h
+                failures += h["validation"]["errors"][:3]
+            except (ValueError, IndexError) as exc:
+                failures.append(str(exc))
     raise ValueError("no plausible store layout: " + "; ".join(dict.fromkeys(failures))[:900])

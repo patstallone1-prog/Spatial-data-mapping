@@ -1,7 +1,7 @@
 {
   "schema": "kerbside.interior_envelopes/1",
-  "canonical_rules_sha256": "94add66d6b3c5975b0d2132c5a757e62fd8766f29eb5f141f456664d7f1435c1",
-  "canonical_source_sha256": "89c01ca04aa45ef2a71496cc44ede947f57ecaeec06d03523c1f8409a46f988b",
+  "canonical_rules_sha256": "957b11204457470895e8e3b3bc628f866c66b96563ad83a59a7d0b5c462749ba",
+  "canonical_source_sha256": "1f822c16f0221b04ec0b7a1be9cd43ea8e5dbf4b8390b778b488bd92bba8e5e1",
   "buildings": {
     "osm-460228342": {
       "id": "osm-460228342",
@@ -1624,12 +1624,13 @@
         },
         {
           "u": 2.5,
-          "v": 6.2480363127248495,
+          "v": 6.284018156362421,
           "w": 0.62,
-          "h": 1.5,
+          "h": 1.4640181563624282,
           "confidence": 0.9,
           "kind": "window",
           "grade": "image_on_prior_geometry",
+          "storeyCut": true,
           "id": "osm-243591156:window:2:1",
           "edge": 2,
           "a": [
@@ -1650,12 +1651,13 @@
         },
         {
           "u": 4.62,
-          "v": 6.2480363127248495,
+          "v": 6.284018156362421,
           "w": 0.5,
-          "h": 1.5,
+          "h": 1.4640181563624282,
           "confidence": 0.81,
           "kind": "window",
           "grade": "image_on_prior_geometry",
+          "storeyCut": true,
           "id": "osm-243591156:window:2:2",
           "edge": 2,
           "a": [
@@ -1678,10 +1680,11 @@
           "u": 2.5,
           "v": 7.868036312724847,
           "w": 0.75,
-          "h": 1.88,
+          "h": 1.307990921818785,
           "confidence": 0.84,
           "kind": "window",
           "grade": "image_on_prior_geometry",
+          "storeyCut": true,
           "id": "osm-243591156:window:2:3",
           "edge": 2,
           "a": [
@@ -1704,10 +1707,11 @@
           "u": 4.25,
           "v": 7.868036312724847,
           "w": 1.38,
-          "h": 1.75,
+          "h": 1.307990921818785,
           "confidence": 0.91,
           "kind": "window",
           "grade": "image_on_prior_geometry",
+          "storeyCut": true,
           "id": "osm-243591156:window:2:4",
           "edge": 2,
           "a": [

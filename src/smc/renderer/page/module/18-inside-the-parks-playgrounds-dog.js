@@ -1957,8 +1957,10 @@ function settleStreetShapes() {
   // What each piece standing apart is: a scrap (taken out), an island (drawn again), or left.
   const gone = new Set(), redraw = new Map(), clipped = new Set();
   // (Within a few centimetres of a surveyed island: its own kerb, which is kept.)
-  const bySurvey = (x, z, r) => typeof surveyedIslandAt === "function"
-    && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => surveyedIslandAt(x + dx, z + dz));
+  // (Or on an island laid as a joined shape -- module 16 joinIslandShapes: its kerb is that outline.)
+  const onJoined = (x, z) => typeof joinedIslandAt === "function" && joinedIslandAt(x, z);
+  const bySurvey = (x, z, r) => onJoined(x, z) || (typeof surveyedIslandAt === "function"
+    && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => surveyedIslandAt(x + dx, z + dz)));
   for (const comp of comps) {
     if (!comp) continue;
     const area = comp.cells * c * c;
@@ -1975,7 +1977,7 @@ function settleStreetShapes() {
       if (!isle) return;
       isle.pts.push([ax, az], [bx, bz], [cx, cz]);
       isle.faces = (isle.faces || 0) + 1;
-      if (typeof surveyedIslandAt === "function" && surveyedIslandAt((ax + bx + cx) / 3, (az + bz + cz) / 3)) isle.surveyed = (isle.surveyed || 0) + 1;
+      if (onJoined((ax + bx + cx) / 3, (az + bz + cz) / 3) || (typeof surveyedIslandAt === "function" && surveyedIslandAt((ax + bx + cx) / 3, (az + bz + cz) / 3))) isle.surveyed = (isle.surveyed || 0) + 1;
       isle.top = Math.max(isle.top, pos.getY(i), pos.getY(j), pos.getY(k));
     });
   }
@@ -2157,6 +2159,129 @@ function shapeRoundedOutline(ring, radius) {
 }
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const worldSweepsDrawn = emitWorldSweeps();
+//: No bare ground in the roadway. The carriageways are ribbons and boxes laid from the streets'
+//: centre lines, and the pavements and islands are laid from the kerbs: where the two do not meet
+//: -- beside an island, between a slip lane and the lanes it leaves, in the throat of a wide
+//: junction -- the ground showed through, a grey-blue patch of nothing in the road (Cervantes at
+//: Fillmore, 2026-11-29). Everything laid is in hand here (MERGED, and the ground's covers), so
+//: the question is asked of what is drawn, not of the rules that drew it: on a grid
+//: (ROAD_GAPS.cell_m), a patch with nothing on it is a gap in the roadway where it is small
+//: (most_m2), shut in on every side by what is laid, and enough of its edge (road_share) is
+//: roadway. Asphalt is laid in it, a hair below a junction's box, so it shows only where nothing
+//: else is drawn. Ground that carries on out of the street (a yard, a lot, a park) is never a gap.
+const ROAD_GAPS = { cell_m: 0.5, most_m2: 140, road_share: 0.3, lap_m: 0.12, face_most_m: 60, cells_most: 60e6 };
+const roadGapStats = { gaps: 0, filled_m2: 0, left: 0 };
+const ROAD_GAP_ROADWAY = new Set(["road", "busway", "bike"]);
+const ROAD_GAP_LAID = new Set(["walk", "walk_narrow", "walk_underlay", "median", "transit_island", "kerb", "curb_ramp", "divider_block"]);
+const ROAD_GAP_COVER = /^(yard|park|park:.*|plaza|front_walk|service_yard|court|parking_lot|parking_bays|neutral_ground|inferred:(grass|paving|service)|median_soil|tree_pit.*|beach|pier)$/;
+//: The gaps of a grid: ``state`` (0 nothing, 1 roadway, 2 anything else laid), ``W`` by ``H``.
+//: Each a list of cells: small, off the grid's edge, ``share`` of its edge roadway.
+function roadGapCells(state, W, H, most, share) {
+  const seen = new Uint8Array(W * H), out = [];
+  for (let start = 0; start < state.length; start += 1) {
+    if (state[start] !== 0 || seen[start]) continue;
+    let list = [start], edge = false, road = 0, other = 0, big = false;
+    seen[start] = 1;
+    for (let k = 0; k < list.length; k += 1) {
+      const c = list[k], x = c % W, y = (c - x) / W;
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+      for (let side = 0; side < 4; side += 1) {
+        const n = side === 0 ? (x > 0 ? c - 1 : -1) : side === 1 ? (x < W - 1 ? c + 1 : -1) : side === 2 ? (y > 0 ? c - W : -1) : (y < H - 1 ? c + W : -1);
+        if (n < 0) continue;
+        const v = state[n];
+        if (v === 1) road += 1;
+        else if (v === 2) other += 1;
+        else if (!seen[n]) { seen[n] = 1; list.push(n); }
+      }
+      // (The open ground of a block: walked to its end so it is not met again, and not kept.)
+      if (!big && list.length > most) big = true;
+      if (big && k > 65536) { list = list.slice(k + 1); k = -1; }
+    }
+    if (!big && !edge && road > 0 && road >= share * (road + other)) out.push(list);
+  }
+  return out;
+}
+function fillRoadwayGaps() {
+  if (typeof MERGED === "undefined" || HEADSET) return null;
+  const G = ROAD_GAPS, c = G.cell_m, layers = [];
+  for (const [key, bucket] of MERGED) {
+    if (isBuilt(key)) continue;
+    const kind = ROAD_GAP_ROADWAY.has(bucket.surface) ? 1 : ROAD_GAP_LAID.has(bucket.surface) ? 2 : 0;
+    if (kind) for (const g of bucket.parts) if (g.getAttribute("position")) layers.push([g, kind, 0, 0]);
+  }
+  if (typeof groups !== "undefined" && groups.ground) groups.ground.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.getAttribute("position") || !ROAD_GAP_COVER.test(o.userData?.surface || "")) return;
+    o.updateMatrixWorld();
+    layers.push([o.geometry, 2, o.matrixWorld.elements[12], o.matrixWorld.elements[14]]);
+  });
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [g, kind, ox, oz] of layers) {
+    if (kind !== 1) continue;
+    g.computeBoundingBox();
+    x0 = Math.min(x0, g.boundingBox.min.x + ox); z0 = Math.min(z0, g.boundingBox.min.z + oz); x1 = Math.max(x1, g.boundingBox.max.x + ox); z1 = Math.max(z1, g.boundingBox.max.z + oz);
+  }
+  if (!(x1 > x0)) return null;
+  x0 -= 2 * c; z0 -= 2 * c;
+  const W = Math.ceil((x1 - x0) / c) + 3, H = Math.ceil((z1 - z0) / c) + 3;
+  roadGapStats.grid = [W, H];
+  if (!(W > 0 && H > 0) || W * H > G.cells_most) return null;
+  const state = new Uint8Array(W * H), faceMost = Math.round((G.face_most_m / c) ** 2), t0 = performance.now();
+  // Each near-level face of each layer, on the grid (roadway wins a cell it shares).
+  for (const [g, kind, ox, oz] of layers) {
+    const pos = g.getAttribute("position"), index = g.getIndex(), n = index ? index.count : pos.count;
+    for (let t = 0; t < n; t += 3) {
+      const i = index ? index.getX(t) : t, j = index ? index.getX(t + 1) : t + 1, k = index ? index.getX(t + 2) : t + 2;
+      const ax = pos.getX(i) + ox, az = pos.getZ(i) + oz, bx = pos.getX(j) + ox, bz = pos.getZ(j) + oz, cx = pos.getX(k) + ox, cz = pos.getZ(k) + oz;
+      const ux = bx - ax, uy = pos.getY(j) - pos.getY(i), uz = bz - az, vx = cx - ax, vy = pos.getY(k) - pos.getY(i), vz = cz - az;
+      const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
+      if (!(nl > 0) || Math.abs(ny) / nl < 0.7) continue;
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(d) < 1e-9) continue;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / c)), i1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / c));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / c)), j1 = Math.min(H - 1, Math.floor((Math.max(az, bz, cz) - z0) / c));
+      // (A face wider than face_most_m is open country -- a park's lawn, a beach: its ground is no
+      // gap in a street, and walking the grid under each such face was the whole build's time.)
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > faceMost) continue;
+      for (let jj = j0; jj <= j1; jj += 1) for (let ii = i0; ii <= i1; ii += 1) {
+        const q = jj * W + ii;
+        if (state[q] === 1) continue;
+        const px = x0 + (ii + 0.5) * c, pz = z0 + (jj + 0.5) * c;
+        const wa = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, wb = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
+        if (wa >= -0.02 && wb >= -0.02 && wa + wb <= 1.02) state[q] = kind;
+      }
+    }
+  }
+  const top = ROAD_TOP_M - JUNCTION_BOX_DROP_M - 0.003, lap = G.lap_m;
+  const position = [], uv = [], index = [];
+  for (const list of roadGapCells(state, W, H, Math.round(G.most_m2 / (c * c)), G.road_share)) {
+    list.sort((p, q) => p - q);
+    // Row by row, each run of cells one quad (lapped a little under what bounds it).
+    for (let k = 0; k < list.length;) {
+      let m = k;
+      while (m + 1 < list.length && list[m + 1] === list[m] + 1 && (list[m + 1] % W) !== 0) m += 1;
+      const i = list[k] % W, j = (list[k] - i) / W, n = m - k + 1;
+      k = m + 1;
+      const ax = x0 + i * c - lap, bx = x0 + (i + n) * c + lap, az = z0 + j * c - lap, bz = z0 + (j + 1) * c + lap, base = position.length / 3;
+      position.push(ax, top, az, bx, top, az, bx, top, bz, ax, top, bz);
+      uv.push(ax / 8, az / 8, bx / 8, az / 8, bx / 8, bz / 8, ax / 8, bz / 8);
+      index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+    roadGapStats.gaps += 1; roadGapStats.filled_m2 += list.length * c * c;
+  }
+  roadGapStats.filled_m2 = Math.round(roadGapStats.filled_m2); roadGapStats.ms = Math.round(performance.now() - t0);
+  if (!position.length) return roadGapStats;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, surfaceMaterial("road", 0xffffff, 1.0));
+  mesh.userData.surface = "road";
+  addMerged("junction:box", mesh, "road");
+  return roadGapStats;
+}
+window.kerbsideRoadGaps = roadGapStats;   // (for checks)
+try { fillRoadwayGaps(); } catch (error) { roadGapStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the roadway's gaps were left", error); }
 try { settleStreetShapes(); } catch (error) { streetShapeStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street shapes were left as laid", error); }
 window.kerbsideStreetShapes = () => ({ ...streetShapeStats });
 flushMerged(groups.streets, (key) => !isBuilt(key));

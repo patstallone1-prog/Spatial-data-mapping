@@ -158,7 +158,31 @@ def _door_candidates(door, rooms):
     return sorted(options, key=lambda o: o["swing_into"] != door["rooms"][0])
 
 
-def _furnish_main(room, style, catalog, opens, windows, kind):
+#: What a shop of a kind does, where its name says more than its map tag: a "laundry" that is a
+#: dry cleaner is a counter and rails of garments, not a room of washing machines, and a "salon"
+#: that does nails is tables and chairs, not basins and mirrors. Each had no programme and was
+#: refused (ten of the Marina's twenty-two specialty shops, 2026-11-29). None: the kind's own.
+SERVICE_WORDS = {
+    "dry_cleaning": ("cleaners", "dry clean", "drycleaner", "dry-clean"),
+    "nails": ("nail", "manicure", "pedicure"),
+}
+
+
+def service_programme(kind, name, tags=None):
+    """The service programme a tenant's name gives its kind, or None for the kind's own.
+    Raises ValueError where the name asks for a programme there is none for (a massage room, a
+    spa), which the kind's own rooms would misrepresent."""
+    name = (name or "").lower()
+    if kind == "laundry" and (tags or {}).get("self_service") != "yes" and any(w in name for w in SERVICE_WORDS["dry_cleaning"]):
+        return "dry_cleaning"
+    if kind == "salon" and any(w in name for w in SERVICE_WORDS["nails"]):
+        return "nails"
+    if kind == "salon" and any(w in name for w in ("massage", "spa")):
+        raise ValueError("coarse salon classification needs a specific service program")
+    return None
+
+
+def _furnish_main(room, style, catalog, opens, windows, kind, service=None):
     portals = [shape(o["segment"]) for o in opens if room["id"] in o["rooms"]]
     f = RoomFurnisher(
         room,
@@ -170,7 +194,33 @@ def _furnish_main(room, style, catalog, opens, windows, kind):
         windows=windows,
         walk_radius=0.4,
     )
-    if kind == "laundry":
+    if service == "dry_cleaning":
+        # A counter by the door, the garments on rails along the walls behind it, a table where
+        # orders are made up, somewhere to wait.
+        f.wall("reception_desk", [(1.6, 0.7, 1.05), (1.15, 0.65, 1.05)], required=True)
+        f.wall("clothing_rail", [(1.8, 0.6, 1.8), (1.3, 0.55, 1.75)], required=True)
+        for _ in range(max(1, min(10, int(room["shape"].area / 7)))):
+            f.wall("clothing_rail", [(1.8, 0.6, 1.8), (1.3, 0.55, 1.75)])
+        table = f.centre("folding_table", [(1.6, 0.8, 0.91), (1.2, 0.7, 0.91)], surround=0.85)
+        _target(f, table)
+        f.wall("waiting_bench", [(1.3, 0.48, 0.72), (0.85, 0.45, 0.72)])
+        f.wall("product_cabinet", [(0.85, 0.4, 1.8), (0.6, 0.35, 1.65)])
+        f.centre("laundry_cart", [(0.65, 0.48, 0.85)], surround=0.2)
+    elif service == "nails":
+        # Manicure tables down the room, a chair either side of each (the room round it); the
+        # pedicure chairs along a wall; the desk, the bench and the polish by the door.
+        f.wall("reception_desk", [(1.15, 0.65, 1.05), (0.85, 0.55, 1.05)], required=True)
+        f.wall("salon_chair", [(0.9, 1.5, 1.15), (0.8, 1.35, 1.1)], required=True)
+        table = f.centre("display_table", [(1.1, 0.5, 0.76), (0.9, 0.45, 0.76)], required=True, surround=0.75)
+        _target(f, table)
+        f.wall("waiting_bench", [(1.4, 0.52, 0.8), (0.85, 0.48, 0.8)], required=True)
+        for _ in range(max(0, min(5, int(room["shape"].area / 12)) - 1)):
+            f.wall("salon_chair", [(0.9, 1.5, 1.15), (0.8, 1.35, 1.1)])
+        for _ in range(max(0, min(8, int(room["shape"].area / 9)) - 1)):
+            table = f.centre("display_table", [(1.1, 0.5, 0.76), (0.9, 0.45, 0.76)], surround=0.75)
+            _target(f, table)
+        f.wall("product_cabinet", [(0.85, 0.4, 1.8), (0.6, 0.35, 1.65)])
+    elif kind == "laundry":
         table = f.centre(
             "folding_table", [(1.6, 0.8, 0.91), (1.2, 0.7, 0.91)], required=True, surround=0.85
         )
@@ -216,7 +266,12 @@ def _furnish_main(room, style, catalog, opens, windows, kind):
     return f
 
 
-def _build(spec, exterior, kind, angle):
+#: The back-of-house arrangements tried for a layout frame, the plain one first (what every
+#: regular shell takes, as before): (band depth or None for the frame's own, the WC's corner).
+BACK_OF_HOUSE = ((None, "left"), (None, "right"), (3.2, "left"), (3.2, "right"))
+
+
+def _build(spec, exterior, kind, angle, service=None, variant=0):
     envelope = interior_envelope(exterior)
     ss = StoreInput(
         spec.id,
@@ -232,9 +287,20 @@ def _build(spec, exterior, kind, angle):
         raise ValueError("wall inset disconnects shop")
     local = set_precision(affinity.rotate(inside, -angle, origin=(0, 0)), 1e-7)
     x0, y0, x1, y1 = local.bounds
-    depth = min(3.5, max(2.55, (y1 - y0) * 0.16))
+    deep, corner = BACK_OF_HOUSE[variant]
+    depth = min(3.5, max(2.55, (y1 - y0) * 0.16)) if deep is None else min(deep, (y1 - y0) * 0.4)
     band = local.intersection(box(x0 - 1, y1 - depth, x1 + 1, y1 + 1))
-    wc = band.intersection(box(x0 - 1, y1 - depth, x0 + 2.05, y1 + 1))
+    if variant:
+        # (A stepped rear: the band is its largest piece, the scraps are the public floor's; the
+        # WC in the band's own corner.)
+        pieces = [q for q in getattr(band, "geoms", [band]) if q.geom_type == "Polygon"]
+        if not pieces:
+            raise ValueError("public floor, staff area and WC do not fit")
+        band = max(pieces, key=lambda q: q.area)
+        bx0, _, bx1, _ = band.bounds
+        wc = band.intersection(box(bx0 - 1, y1 - depth, bx0 + 2.05, y1 + 1) if corner == "left" else box(bx1 - 2.05, y1 - depth, bx1 + 1, y1 + 1))
+    else:
+        wc = band.intersection(box(x0 - 1, y1 - depth, x0 + 2.05, y1 + 1))
     staff = band.difference(wc)
     public = local.difference(band)
     if any(p.geom_type != "Polygon" or p.area < 3.5 for p in [public, staff, wc]):
@@ -274,7 +340,7 @@ def _build(spec, exterior, kind, angle):
         o = opening(r, parent, edge, "single_door", 100 + i, width_m=0.9)
         o["appearance"] = door_finish(style, r["kind"], o["id"])
         opens.append(o)
-    main = _furnish_main(rooms[0], style, Catalog(), opens, envelope["windows"], kind)
+    main = _furnish_main(rooms[0], style, Catalog(), opens, envelope["windows"], kind, service)
     items = list(main.items)
     targets = [dict(room_id=rooms[0]["id"], point=[p.x, p.y]) for p in main.targets]
     for r in rooms[1:]:
@@ -348,6 +414,10 @@ def _build(spec, exterior, kind, angle):
         corroboration_count=0,
         references=exterior["references"],
     )
+    if service:
+        plan["service_programme"] = service
+    if variant:
+        plan["back_of_house"] = dict(zip(("band_depth_m", "wc_corner"), BACK_OF_HOUSE[variant], strict=True))
     doors = [o for o in opens if not o.get("entrance")]
     candidates = [_door_candidates(o, rooms) for o in doors]
     for swings in product(*candidates):
@@ -383,15 +453,21 @@ def infer_specialty_shop(row):
     face = next(f for f in exterior["facades"] if f["role"] == "public")
     a, b = face["a"], face["b"]
     theta = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+    service = row.get("service_programme")
+    if service not in (None, "dry_cleaning", "nails"):
+        raise ValueError("unknown service programme")
+    if service and {"dry_cleaning": "laundry", "nails": "salon"}[service] != kind:
+        raise ValueError("service programme conflicts with tenant category")
     failures = []
-    for angle in [theta, theta + 180, theta + 90, theta - 90]:
-        try:
-            p = _build(spec, exterior, kind, angle)
-            if p["validation"]["passed"]:
-                return p
-            failures += p["validation"]["errors"]
-        except ValueError as exc:
-            failures.append(str(exc))
+    for variant in range(len(BACK_OF_HOUSE)):
+        for angle in [theta, theta + 180, theta + 90, theta - 90]:
+            try:
+                p = _build(spec, exterior, kind, angle, service, variant)
+                if p["validation"]["passed"]:
+                    return p
+                failures += p["validation"]["errors"]
+            except ValueError as exc:
+                failures.append(str(exc))
     raise ValueError("no valid specialty layout: " + "; ".join(dict.fromkeys(failures))[:1200])
 
 

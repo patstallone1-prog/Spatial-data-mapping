@@ -905,7 +905,11 @@ export class City {
     const mid = s.route(start, b.node, "drive");
     if (mid) for (let i = 0; i < mid.pts.length; i += 1) push(mid.pts[i][0], mid.pts[i][1], mid.halves[i] ?? mid.halves[i - 1] ?? 3, mid.classes[i] ?? mid.classes[i - 1] ?? "residential", mid.ids?.[i] ?? -1, mid.parks?.[i] ?? mid.parks?.[i - 1] ?? null,
       mid.lanes?.[i] ?? mid.lanes?.[i - 1] ?? 2, mid.oneways?.[i] ?? mid.oneways?.[i - 1] ?? false, mid.bikes?.[i] ?? mid.bikes?.[i - 1] ?? null, mid.twins?.[i] ?? mid.twins?.[i - 1] ?? null);
-    else { const n = s.nodes[b.node]; push(n.x, n.z, 3, "residential", b.node); }
+    // No lawful way by the streets (one-way streets between, or a kerb cut off from the rest): no
+    // way that is seen, as for two pieces of the district. (It was drawn as one straight line
+    // from end to end -- through every building on it, and cab after cab on the same line to the
+    // same stand: 2026-11-29.) A start and an end at one node need no way between.
+    else if (start !== b.node) { leg.route = null; return null; }
     if (b.garage || b.gateway || !b.edge) push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
     else push(b.cx, b.cz, b.edge.half, b.edge.cls, -1, b.edge.park ?? null);
     const S = [0];
