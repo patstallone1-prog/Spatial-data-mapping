@@ -1007,6 +1007,10 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // strip. A driveway's dropped walk ("apron", module 19) is the same plain pour.
     curb: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
     apron: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
+    // A kerb island's top (module 16): one pour down its length, jointed across it every six
+    // feet and nowhere along it, so its sides are each one edge; its slabs a shade apart at most
+    // (its UVs are metres along and across the island).
+    median: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "median", slabs: 4, slab_m: 1.8288 },
     wood: { tile_m: 2.0, mean: [0.313, 0.243, 0.18], relief: 0.8 },
     "painted-wood": { tile_m: 2.6, mean: [0.7, 0.652, 0.588], relief: 0.9 },
     // From Poly Haven (CC0), tuned in Blender for the street's light (tools/materials, docs/86):
@@ -1214,7 +1218,7 @@ NEAR_SURFACE.walkCanvas ||= { value: new THREE.Vector3(0.12, 0.12, 0.12) };
 NEAR_SURFACE.walkSquares ||= {
   grey: { share: 0.74, lo: 0.55, hi: 0.68, tint: [0.99, 1.0, 0.985] },
   buff: { lo: 0.64, hi: 0.735, tint: [1.05, 1.0, 0.875] },
-  kin: 0.55, kin_squares: 3.2, rough: [0.7, 0.93],
+  kin: 0.55, kin_squares: 3.2, rough: [0.7, 0.93], median_kin: 0.85,
 };
 //: The way the squares run, over the ground: every walk ribbon (module 05 ``ribbon``) hands in its
 //: spine, and each 6 m cell holds the way (degrees, a quarter turn the same) of the walk nearest
@@ -1300,7 +1304,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {
   if (!mode) return "";
   const M = Number(slabM).toFixed(5);   // metres a square
-  const walk = mode === "walk" ? 1 : 0;
+  const walk = mode === "walk" || mode === "median" ? 1 : 0, median = mode === "median";
   const Q = NEAR_SURFACE.walkSquares, f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
   return `float kbSwBx = 0.0, kbSwBz = 0.0, kbSwRough = 0.9;
 vec2 kbSwDir = vec2(1.0, 0.0);
@@ -1323,7 +1327,16 @@ vec2 kbSwDir = vec2(1.0, 0.0);
     kbSwDeg = mod(floor(degrees(atan(kbSwTu.z, kbSwTu.x)) + 0.5), 90.0);
   }
   kbSwDir = vec2(cos(radians(kbSwDeg)), sin(radians(kbSwDeg)));
-  vec2 kbSwG = vec2(dot(kbNsW.xz, kbSwDir), dot(kbNsW.xz, vec2(-kbSwDir.y, kbSwDir.x))) / ${M};
+  vec2 kbSwG = vec2(dot(kbNsW.xz, kbSwDir), dot(kbNsW.xz, vec2(-kbSwDir.y, kbSwDir.x))) / ${M};${median ? `
+  // An island: its own frame (UVs in metres along it and across), slabs only along it.
+  {
+    vec3 kbSwQ1 = dFdx(kbNsW), kbSwQ2 = dFdy(kbNsW);
+    vec2 kbSwT1 = dFdx(vMapUv), kbSwT2 = dFdy(vMapUv);
+    float kbSwJd = kbSwT1.x * kbSwT2.y - kbSwT2.x * kbSwT1.y;
+    vec3 kbSwTu = abs(kbSwJd) > 1e-14 ? (kbSwQ1 * kbSwT2.y - kbSwQ2 * kbSwT1.y) / kbSwJd : vec3(1.0, 0.0, 0.0);
+    kbSwDir = normalize(kbSwTu.xz + vec2(1e-6, 0.0));
+    kbSwG = vec2(vMapUv.x / ${M}, 0.5);
+  }` : ""}
   vec2 kbSwId = floor(kbSwG), kbSwFr = kbSwG - kbSwId;
   vec2 kbSwD = min(kbSwFr, 1.0 - kbSwFr) * ${M};
   // The ground a pixel covers (m): a joint narrower is the share of the pixel it darkens.
@@ -1340,8 +1353,9 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   float kbSwN00 = fract(sin(dot(kbSwKi, vec2(12.99, 78.23))) * 43758.5453), kbSwN10 = fract(sin(dot(kbSwKi + vec2(1.0, 0.0), vec2(12.99, 78.23))) * 43758.5453);
   float kbSwN01 = fract(sin(dot(kbSwKi + vec2(0.0, 1.0), vec2(12.99, 78.23))) * 43758.5453), kbSwN11 = fract(sin(dot(kbSwKi + vec2(1.0, 1.0), vec2(12.99, 78.23))) * 43758.5453);
   float kbSwKin = mix(mix(kbSwN00, kbSwN10, kbSwKf.x), mix(kbSwN01, kbSwN11, kbSwKf.x), kbSwKf.y);
-  float kbSwT = mix((kbSwH1 + kbSwH2 + kbSwH3) / 3.0, kbSwKin, ${f(Q.kin)});
-  float kbSwBuff = step(${f(Q.grey.share)}, mix(kbSwH4, kbSwKin, ${f(Q.kin * 0.6)}));
+  // (An island's slabs are one pour's: mostly their run's shade, and grey or buff along it whole.)
+  float kbSwT = mix((kbSwH1 + kbSwH2 + kbSwH3) / 3.0, kbSwKin, ${f(median ? Q.median_kin : Q.kin)});
+  float kbSwBuff = step(${f(Q.grey.share)}, mix(kbSwH4, kbSwKin, ${f(median ? 1 : Q.kin * 0.6)}));
   float kbSwL = ${walk}.0 > 0.5 ? mix(mix(${f(Q.grey.lo)}, ${f(Q.grey.hi)}, kbSwT), mix(${f(Q.buff.lo)}, ${f(Q.buff.hi)}, kbSwT), kbSwBuff)
     : ${f((Q.grey.lo + Q.grey.hi) / 2)};
   vec3 kbSwTint = ${walk}.0 > 0.5 ? mix(${v3(Q.grey.tint)}, ${v3(Q.buff.tint)}, kbSwBuff) : ${v3(Q.grey.tint)};
@@ -1351,7 +1365,7 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   diffuseColor.rgb = diffuseColor.rgb / max(kbNsWalkCanvas, vec3(1e-3)) * kbSwSq;
   kbSwRough = ${walk}.0 > 0.5 ? mix(${f(Q.rough[0])}, ${f(Q.rough[1])}, mix((kbSwH2 + kbSwH4) / 2.0, kbSwKin, 0.4)) : ${f((Q.rough[0] + Q.rough[1]) / 2)};
   // The joints: every square's, on the walk's top; none in a lip or on a face.
-  float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0;
+  float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 ? ${median ? "kbSwD.x" : "min(kbSwD.x, kbSwD.y)"} : 9.0;
   // A tooled joint, some 3/8 inch across, its shadow darker: a crisp edge at every distance, never
   // less than a pixel's width further off, so the squares always read.
   float kbSwHalf = max(0.005, kbSwPx * 0.6);
@@ -1452,7 +1466,7 @@ if (kbNsNear.z * kbNsTile.z > 0.0 && kbNsTile.y > 0.0) {
 }
 ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
   // A square's roughness (scoredColor's kbSwRough) is the material's from here on, the sun's glint too.
-  if (scored === "walk" && shader.fragmentShader.includes("#include <roughnessmap_fragment>")) {
+  if ((scored === "walk" || scored === "median") && shader.fragmentShader.includes("#include <roughnessmap_fragment>")) {
     shader.fragmentShader = "#define KB_SW_ROUGH\n" + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kbSwRough;");
   }
 };
