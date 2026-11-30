@@ -1,0 +1,84 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Variants sheet</title>
+<!-- Kimodo's takes of a move (models/moves/variants, docs/85) on a body: one row per take (the
+     captured original first, where there is one), ``n`` moments of each side by side, so the takes
+     are compared at a glance. ?body=<glb with a mesh> ?who=male|female|soldier ?move=PunchJab ?n=6
+     ?view=side|front ?mix=1 (one figure playing the move as the game mixes it, again and again) -->
+<style>body{margin:0;background:#cfd6da;font:12px system-ui;overflow:hidden}#hud{position:fixed;left:8px;top:8px;background:#fffd;padding:6px 8px;border-radius:6px;white-space:pre}
+.lab{position:fixed;left:8px;background:#fffc;padding:2px 6px;border-radius:4px}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body><div id="hud">loading…</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { variantTable, chooseTakes, underRate, seeded } from "./move-variants.mjs";
+const q = new URLSearchParams(location.search);
+const who = q.get("who") || "male", move = q.get("move") || "PunchJab", n = +(q.get("n") || 6), view = q.get("view") || "side", mix = q.get("mix") === "1";
+const hud = document.getElementById("hud");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd6da);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x667766, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(3, 6, 4); scene.add(sun);
+const loader = new GLTFLoader();
+const [bodyBytes, moves, variants, manifest] = await Promise.all([
+  fetch(q.get("body")).then((r) => r.arrayBuffer()),
+  loader.loadAsync(`models/moves/${who}.glb`).catch(() => ({ animations: [] })),
+  loader.loadAsync(`models/moves/variants/${who}.glb`),
+  fetch("models/moves/variants/variants.json").then((r) => r.json())]);
+const clips = [...moves.animations, ...variants.animations];
+const table = variantTable(manifest, who, clips.map((c) => c.name));
+const entry = table[move];
+if (!entry) { hud.textContent = `no takes of ${move}`; throw new Error("no move"); }
+const clipOf = (name) => clips.find((c) => c.name === name);
+const bodyOf = async () => {
+  const fig = (await loader.parseAsync(bodyBytes.slice(0), "")).scene;
+  fig.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const mt of [o.material].flat()) { mt.transparent = false; mt.alphaTest = 0.5; mt.depthWrite = true; } } });
+  fig.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(fig, true), tall = box.max.y - box.min.y;
+  if (tall > 0) fig.scale.multiplyScalar(1.75 / tall);
+  if (view === "side") fig.rotation.y = Math.PI / 2;
+  return fig;
+};
+const rows = mix ? 1 : entry.takes.length, cols = mix ? 1 : n, gx = 1.1, gy = 2.3, mixers = [];
+for (let r = 0; r < rows; r += 1) {
+  for (let c = 0; c < cols; c += 1) {
+    const fig = await bodyOf();
+    fig.position.set((c - (cols - 1) / 2) * gx, 0, -r * gy * 0);
+    fig.position.y = (rows - 1 - r) * gy;
+    scene.add(fig);
+    const mixer = new THREE.AnimationMixer(fig);
+    if (!mix) {
+      const clip = clipOf(entry.takes[r].name), a = mixer.clipAction(clip);
+      a.play(); mixer.setTime(entry.loops ? (clip.duration * c) / cols : (clip.duration * c) / Math.max(1, cols - 1) * 0.999);
+    }
+    mixers.push({ mixer, fig });
+  }
+}
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 400);
+const w = cols * gx + 0.6, h = rows * gy;
+const d = Math.max(w / (2 * Math.tan((15 * Math.PI) / 180) * camera.aspect), h / (2 * Math.tan((15 * Math.PI) / 180))) + 1.5;
+camera.position.set(0, h / 2, d); camera.lookAt(0, h / 2, 0);
+hud.textContent = `${who} ${move}: ${entry.takes.length} takes (${entry.blend}${entry.loops ? ", loop" : ""})  ` + entry.takes.map((t) => `${t.name} ${(clipOf(t.name)?.duration ?? 0).toFixed(2)}s`).join("  ");
+// ?mix=1: the game's choice each time round (chooseTakes): a take, one under it, the tempo.
+if (mix) {
+  const { mixer } = mixers[0], rng = seeded("sheet");
+  let last = null, until = 0;
+  const playNext = () => {
+    const p = chooseTakes(entry, rng, last); last = p.take;
+    mixer.stopAllAction();
+    const a = mixer.clipAction(clipOf(p.take)), u = p.under ? mixer.clipAction(clipOf(p.under)) : null;
+    a.reset().setEffectiveWeight(1 - p.weight).play(); a.timeScale = p.tempo;
+    if (u) { u.reset().setEffectiveWeight(p.weight).play(); u.timeScale = p.tempo * underRate(a.getClip().duration, u.getClip().duration); }
+    until = performance.now() + (a.getClip().duration / p.tempo) * 1000 + 300;
+    hud.textContent = `${move}: ${p.take}${u ? ` + ${p.under} at ${(p.weight * 100).toFixed(0)}%` : ""}, tempo ${p.tempo.toFixed(2)}`;
+  };
+  playNext();
+  const clock = new THREE.Clock();
+  (function frame() { mixer.update(clock.getDelta()); if (performance.now() > until) playNext(); renderer.render(scene, camera); requestAnimationFrame(frame); })();
+} else {
+  renderer.render(scene, camera);
+}
+window.ready = true;
+</script></body></html>

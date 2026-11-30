@@ -378,13 +378,24 @@ export function createPolice(api) {
       const d = dist(you, to), st = Math.min(d, speed * dt), yaw = yawTo(you, to);
       const nx = you.x + ((to.x - you.x) / (d || 1)) * st, nz = you.z + ((to.z - you.z) / (d || 1)) * st;
       placeAvatar(nx, groundAt(nx, nz), nz, yaw);
-      if (st > 1e-4 && !S.walking && api.playMove?.("Walk", { loop: true, speed: 0.8, fade: 0.2 })) S.walking = true;
+      // (Cuffed, walked with the hands behind the back: CuffedWalk, docs/85, where the body has it.)
+      if (st > 1e-4 && !S.walking) {
+        const name = S.cuffed && api.hasMove?.("CuffedWalk") ? "CuffedWalk" : "Walk";
+        if (api.playMove?.(name, { loop: true, speed: 0.8, fade: 0.2 })) { S.walking = name; S.held = null; }
+      }
       // (animateAvatar turns the figure to atan2(dx, dz): this keeps it at ``yaw``, as placed --
       // sin(-yaw), cos(-yaw) turned it to -yaw, side-on or backwards on any slant of the street.)
       api.animateWalk?.(st, Math.sin(yaw), Math.cos(yaw));
       return { d: d - st, yaw, x: nx, z: nz, st };
     };
-    const stopWalking = () => { if (S.walking) { api.stopMove?.("Walk"); S.walking = false; } };
+    const stopWalking = () => { if (S.walking) { api.stopMove?.(S.walking); S.walking = false; } hold(S.cuffed ? "Cuffed" : null); };
+    //: A held stance captured for it (docs/85: the palms on the wall, standing cuffed), looped while
+    //: it lasts; the posed one where the body has none. True where the clip has the body.
+    const hold = (name) => {
+      if (!name || !api.hasMove?.(name)) { if (S.held) { api.stopMove?.(S.held); S.held = null; } return false; }
+      if (S.held !== name && !S.walking) S.held = api.playMove?.(name, { loop: true, fade: 0.3 }) ? name : null;
+      return S.held === name;
+    };
     //: Arrived: within ``near`` m, or no nearer for STALL_S (the walker kept off the car's body or
     //: a kerb by the page's own collision), so that no step of it can hang.
     const arrived = (d, near = 0.08) => {
@@ -413,7 +424,7 @@ export function createPolice(api) {
       if (arrived(step.d) || S.t > 9) { stopWalking(); S.step = "wall"; S.t = 0; S.best = null; }
     } else if (S.step === "wall") {
       faceYaw?.(S.yaw);
-      pose = { kind: "hands_wall", f: Math.min(1, S.t / 0.6) };
+      pose = { kind: "hands_wall", f: Math.min(1, S.t / 0.6), mocap: hold("WallSpread") };
       walkTo(o, behind(S.yaw, you, 0.5, 0.18), Q.officer_walk_ms, dt);
       o.yaw = S.yaw; o.work = "escort"; o.gesture = null;
       watched(you.x, you.z);
@@ -422,7 +433,8 @@ export function createPolice(api) {
       faceYaw?.(S.yaw);
       o.moving = false; o.work = null; o.gesture = { kind: "cuffing", f: Math.min(1, S.t / 0.5) };
       pose = { kind: "cuffed", f: Math.min(1, S.t / 0.9) };
-      if (S.t > 0.9) cuffsOn(true);
+      if (S.t > 0.9) { cuffsOn(true); S.cuffed = true; pose.mocap = hold("Cuffed"); }
+      else if (S.held) hold(null);
       if (S.t > 2.8) {
         S.step = "escort"; S.t = 0; S.door = carAt(u, WAIT_DOOR.side, WAIT_DOOR.ahead);
         // Round the car, not through it: by its corners where you stand on its other side.
@@ -437,13 +449,13 @@ export function createPolice(api) {
       watched(step.x, step.z);
       const at = behind(step.yaw, step, 0.52, 0.3);
       o.x = at.x; o.z = at.z; o.yaw = step.yaw; o.moving = step.st > 1e-4; o.work = "escort"; o.gesture = null;
-      pose = { kind: "cuffed", f: 1 };
+      pose = { kind: "cuffed", f: 1, mocap: S.walking === "CuffedWalk" || hold("Cuffed") };
       if (arrived(step.d) || S.t > 20) { stopWalking(); S.step = "door"; S.t = 0; S.best = null; }
     } else if (S.step === "door") {
       // The officer's hand off your back to the door handle, and the door swung open; you wait
       // just behind it.
       faceYaw?.(yawTo(you, carAt(u, AT_DOOR.side, AT_DOOR.ahead)));
-      pose = { kind: "cuffed", f: 1 };
+      pose = { kind: "cuffed", f: 1, mocap: hold("Cuffed") };
       const hold = carAt(u, HOLD_DOOR.side, HOLD_DOOR.ahead);
       const there = walkTo(o, hold, Q.officer_walk_ms, dt) || S.t > 3;
       o.work = "door"; o.gesture = null;
@@ -460,17 +472,24 @@ export function createPolice(api) {
       o.yaw = yawTo(o, door);
       if (!S.atDoor) {
         const step = walkYou(door, 0.9);
-        pose = { kind: "cuffed", f: 1 };
+        pose = { kind: "cuffed", f: 1, mocap: S.walking === "CuffedWalk" || hold("Cuffed") };
         if (arrived(step.d, 0.06) || S.t > 4) { stopWalking(); S.atDoor = true; S.t0 = S.t; S.best = null; }
         return;
       }
       const t = S.t - S.t0;
-      if (!S.sitting) { S.sitting = true; S.mocap = Boolean(api.playMove?.("SitDown", { fade: 0.2, out: 0.1 })); }
+      // (Ducked in, the head bowed, the hands behind: PoliceCarEnter, docs/85, fitted to the time
+      // the seat takes; SitDown where the body has none.)
+      if (!S.sitting) {
+        S.sitting = true; hold(null);
+        const len = api.hasMove?.("PoliceCarEnter") ? api.moveDuration?.("PoliceCarEnter") : null;
+        S.mocap = Boolean(len ? api.playMove?.("PoliceCarEnter", { fade: 0.2, out: 0.1, speed: Math.max(0.6, Math.min(1.8, len / SIT)) }) : api.playMove?.("SitDown", { fade: 0.2, out: 0.1 }));
+        S.inMove = Boolean(len && S.mocap);
+      }
       const k = Math.max(0, Math.min(1, (t - 0.35) / (SIT - 0.5))), e = k * k * (3 - 2 * k);
       const x = door.x + (seat.x - door.x) * e, z = door.z + (seat.z - door.z) * e;
       placeAvatar(x, groundAt(x, z), z, null);
       faceYaw?.(yawTo(seat, door));   // facing out of the door: the back to the seat
-      pose = S.mocap ? { kind: "cuffed", f: 1 } : { kind: "seated_cuffed", f: Math.min(1, t / 1.2) };
+      pose = S.mocap ? { kind: "cuffed", f: 1, mocap: S.inMove } : { kind: "seated_cuffed", f: Math.min(1, t / 1.2) };
       if (t > SIT) { S.step = "close"; S.t = 0; }
     } else if (S.step === "close") {
       // The hand off, the door shut on you.
