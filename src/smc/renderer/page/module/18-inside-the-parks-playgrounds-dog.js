@@ -274,6 +274,50 @@ function placeParkModule(parts, x, z, yaw, surface) {
     PARK_PARTS.push({ g: p.g, c: p.c, m: PARK_PART_M.clone(), surface });
   }
 }
+//: Poly Haven's models of a park's tables and benches (docs/city/models/street, fitted in Blender
+//: by tools/materials/fit_polyhaven_models.py, docs/86): where one stands, the box parts it
+//: replaces are drawn first (placeParkModule) and hidden once the model is in. ``surface`` prefix
+//: -> the model's file.
+const PARK_MODEL_FOR = [["park:picnic", "picnic-table"], ["park:bench", "park-bench"]];
+const PARK_MODEL_SPOTS = [];
+const PARK_MODEL_FILES = new Map();
+function placeParkPiece(parts, x, z, yaw, surface) {
+  placeParkModule(parts, x, z, yaw, surface);
+  const model = PARK_MODEL_FOR.find(([prefix]) => surface.startsWith(prefix))?.[1];
+  if (model && !HEADSET) PARK_MODEL_SPOTS.push({ model, x, y: groundLiftAt(x, z) + PLAYGROUND_Y, z, yaw, surface });
+}
+function parkModelFile(model) {
+  if (!PARK_MODEL_FILES.has(model)) PARK_MODEL_FILES.set(model, new GLTFLoader().loadAsync(sharedAsset(`city/models/street/${model}.glb`))
+    .catch((error) => { console.warn(`kerbside: the ${model} model did not load; the drawn one stays`, error); return null; }));
+  return PARK_MODEL_FILES.get(model);
+}
+//: Each model at every spot of it, instanced (a draw a material of it), and the boxes it replaces
+//: hidden. (The boxes stay, hidden: what reads the park's parts for a collision still has them.)
+function emitParkModels(boxes) {
+  const spots = PARK_MODEL_SPOTS.splice(0), ground = groups.ground;   // (this build's ground, whenever the file comes)
+  const byModel = new Map();
+  for (const spot of spots) { if (!byModel.has(spot.model)) byModel.set(spot.model, []); byModel.get(spot.model).push(spot); }
+  for (const [model, list] of byModel) {
+    parkModelFile(model).then((gltf) => {
+      if (!gltf) return;
+      gltf.scene.updateMatrixWorld(true);
+      const at = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+      gltf.scene.traverse((node) => {
+        if (!node.isMesh) return;
+        const mesh = new THREE.InstancedMesh(node.geometry, node.material, list.length);
+        list.forEach((spot, i) => {
+          at.compose(new THREE.Vector3(spot.x, spot.y, spot.z), q.setFromAxisAngle(up, spot.yaw), one).multiply(node.matrixWorld);
+          mesh.setMatrixAt(i, at);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        mesh.userData = { surface: list[0].surface, model: `polyhaven:${model}`, liftedOntoGround: true };
+        ground.add(mesh);
+      });
+      for (const box of boxes) if (list.some((spot) => spot.surface === box.userData.surface)) box.visible = false;
+    });
+  }
+}
 function emitParkParts() {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.12 });
   const twoSided = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05, side: THREE.DoubleSide });
@@ -283,7 +327,7 @@ function emitParkParts() {
     if (!groupsOf.has(key)) groupsOf.set(key, []);
     groupsOf.get(key).push(part);
   }
-  const colour = new THREE.Color();
+  const colour = new THREE.Color(), boxes = [];
   for (const [key, list] of groupsOf) {
     const [surface, g] = key.split("|");
     const mesh = new THREE.InstancedMesh(parkGeometry(g), g === "chute" ? twoSided : material, list.length);
@@ -294,8 +338,10 @@ function emitParkParts() {
     mesh.userData = { surface, basis: surface.endsWith(":mapped") ? "osm_playground_feature" : "visual_prior_fill",
       liftedOntoGround: true };
     groups.ground.add(mesh);
+    boxes.push(mesh);
   }
   PARK_PARTS.length = 0;
+  emitParkModels(boxes);
 }
 
 function playFenceTexture() {
@@ -329,7 +375,7 @@ function rubberTexture(hex) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return NEAR_SURFACE.mark(texture, "court");   // (near: Poly Haven's poured rubber, docs/86)
 }
 
 //: A fence round the outline, open where each gate is, with the gate leaf swung inward.
@@ -582,14 +628,14 @@ function* buildParkAreasSteps(areas) {
       const bench = gridSpots(frame, [pts], holes, 1.6, 0.5, 6, 100, 0.9, 2);
       for (const [u, v] of bench.slice(0, frame.area > 120 ? 2 : 1)) {
         const [x, z] = frame.page(u, v);
-        placeParkModule(benchParts([]), x, z, frame.yaw, "park:bench");
+        placeParkPiece(benchParts([]), x, z, frame.yaw, "park:bench");
       }
       fenceArea(area, pts, area.fence?.height_m || 1.2, "playground", picket);
     } else if (area.kind === "dog_area") {
       stats.dog_areas += 1;
       // A sign and a waste station by the way in, benches along a side. No fence assumed.
       const spots = gridSpots(frame, [pts], holes, 1.6, 0.5, 8, 100, 1.0, 2);
-      for (const [u, v] of spots) { const [x, z] = frame.page(u, v); placeParkModule(benchParts([]), x, z, frame.yaw, "park:bench"); }
+      for (const [u, v] of spots) { const [x, z] = frame.page(u, v); placeParkPiece(benchParts([]), x, z, frame.yaw, "park:bench"); }
       const [sx, sz] = frame.page(frame.minU + 1.2, (frame.minV + frame.maxV) / 2);
       if (insideRing(sx, sz, pts)) {
         const parts = [];
@@ -603,7 +649,7 @@ function* buildParkAreasSteps(areas) {
     } else if (area.kind === "picnic") {
       const tables = area.tables?.length ? area.tables.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y, "mapped"]; })
         : gridSpots(frame, [pts], holes, 1.8, 1.6, 2.4, 2.2, 0.8, 14).map(([u, v]) => [...frame.page(u, v), "fill"]);
-      for (const [x, z, basis] of tables) { placeParkModule(picnicParts([]), x, z, frame.yaw, `park:picnic:${basis}`); stats.picnic_tables += 1; }
+      for (const [x, z, basis] of tables) { placeParkPiece(picnicParts([]), x, z, frame.yaw, `park:picnic:${basis}`); stats.picnic_tables += 1; }
     } else if (area.kind === "garden") {
       for (const [u, v] of gridSpots(frame, [pts], holes, 3.0, 1.2, 1.0, 0.9, 0.8, 40)) {
         const [x, z] = frame.page(u, v);

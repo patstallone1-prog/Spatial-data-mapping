@@ -580,7 +580,10 @@ let HOUSE_FLAT_WALL = null;
 //: painted boards for a painted or wooden one (San Francisco's wood siding is painted), none
 //: for the rest. A flat house wall is one plain map a kind, so each knows which it is.
 function nearWallKind(material) {
-  return material?.name === "concrete" ? "concrete" : material?.name === "painted" || material?.name === "wood" ? "painted-wood" : null;
+  // (Stucco: Poly Haven's sand-float finish, docs/86. Brick and stone walls of a building keep
+  // their own painted courses -- a photographed course over them would not line up.)
+  return material?.name === "concrete" ? "concrete" : material?.name === "painted" || material?.name === "wood" ? "painted-wood"
+    : material?.name === "stucco" ? "stucco" : null;
 }
 const HOUSE_FLAT_WALLS = new Map();
 function houseWallIsFlat(material) {

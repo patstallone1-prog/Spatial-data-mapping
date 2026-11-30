@@ -673,6 +673,25 @@ function walkerIdleStep(now) {
     if (move) playWalkerMove(move, { fade: 0.3, out: 0.4 });
   }
 }
+//: Setting off from standing, and coming to a stand (Kimodo's WalkStart / WalkStop, docs/85): the
+//: first and the last steps, the page moving the body as it does (the clips' own travel taken out
+//: in prep: ``carried``), and what comes after waiting for them. Not in a step turn (its own move),
+//: on a flight of steps, afloat, or from the eyes; not twice within WALKER_GAIT_GAP_MS.
+const WALKER_GAIT_GAP_MS = 1500, WALKER_GAIT_FIT_S = 0.6;
+function walkerGaitStep(name, next) {
+  const M = WALKER_MOVES, now = performance.now(), from = avatarActiveAction?.getClip().name || "";
+  if (now - (M.gaitAt || 0) < WALKER_GAIT_GAP_MS || state.firstPerson) return false;
+  const u = typeof avatar !== "undefined" ? avatar.userData : {};
+  if (u.stepTurn || u.onStairs || u.water || u.swim) return false;
+  const move = (name === "Walk" || name === "Run") && /^Idle(~\d+)?$/.test(from) ? "WalkStart"
+    : name === "Idle" && /^(Walk|Run)$/.test(from) ? "WalkStop" : null;
+  if (!move || !walkerHasMove(move)) return false;
+  // (Fitted to a short step: the page's way on builds in about WALKER_GAIT_FIT_S.)
+  const clip = walkerVariantTable()?.[move]?.takes?.[0]?.duration || WALKER_GAIT_FIT_S;
+  if (!playWalkerMove(move, { fade: 0.12, out: 0.22, speed: Math.max(1, clip / WALKER_GAIT_FIT_S) })) return false;
+  M.gaitAt = now; M.want = next;
+  return true;
+}
 function setAvatarAction(name) {
   // (A move playing: what is asked for underneath waits for it.)
   if (typeof WALKER_MOVES !== "undefined" && WALKER_MOVES.active) {
@@ -684,6 +703,7 @@ function setAvatarAction(name) {
   if (!next || next === avatarActiveAction) return;
   // (Standing already, in one of the idle's takes: that is the idle.)
   if (name === "Idle" && avatarActiveAction && /^Idle~\d+$/.test(avatarActiveAction.getClip().name)) return;
+  if (walkerGaitStep(name, next)) return;
   next.reset().fadeIn(0.18).play();
   if (avatarActiveAction) avatarActiveAction.fadeOut(0.18);
   avatarActiveAction = next;

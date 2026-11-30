@@ -974,7 +974,7 @@ function soilTexture() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  return texture;
+  return NEAR_SURFACE.mark(texture, "soil");   // (near: crumbs and clods, Poly Haven's dirt, docs/86)
 }
 
 const GRASS_TEXTURES = new Map();
@@ -1125,7 +1125,8 @@ function grassTexture(kind = "yard", variant = 0) {
   texture.userData.shared = true;
   GRASS_TEXTURES.set(key, texture);
   SHARED_GRASS.set(key, texture);
-  return texture;
+  // (Near, the blades and thatch of Poly Haven's grass over it: NEAR_SURFACE "lawn", docs/86.)
+  return NEAR_SURFACE.mark(texture, "lawn");
 }
 
 function grassVariantForRing(ring, count) {
@@ -1302,6 +1303,9 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
   });
   material.onBeforeCompile = (shader) => {
     globalThis.__kerbsideProxyLight?.patch?.(shader);
+    // (Its own hook, so the near photographs are laid here: the lawn's, docs/86.)
+    const near = globalThis.__kerbsideNearSurface, kind = near?.kindOf(material);
+    if (kind) near.patch(shader, kind);
     shader.uniforms.groundHardMask = { value: hardMask.texture };
     shader.vertexShader = shader.vertexShader.replace("#include <common>",
       "#include <common>\nvarying vec2 vGroundHardUv;");
@@ -1315,7 +1319,7 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
   };
   // These extents are baked into the shader above. A shared key reused the
   // previous window/city's UV transform with the new mask, exposing random patches.
-  material.customProgramCacheKey = () => `ground-hard-mask-v4-${park ? "park" : "yard"}-`
+  material.customProgramCacheKey = () => `ground-hard-mask-v4-${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
     + [hardMask.west,hardMask.east,hardMask.south,hardMask.north].map(glslFloat).join(":");
   return material;
 }

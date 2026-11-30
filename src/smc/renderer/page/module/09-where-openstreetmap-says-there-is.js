@@ -2437,9 +2437,11 @@ function addSidewalkCrossingReplacements(points, y) {
   return added;
 }
 
-// Four independently seeded slabs make the aggregate change at each joint instead of stamping
-// one square across every sidewalk in the city -- the grain only: every slab is the one pour's
-// colour (a square a shade lighter than the next read as a patchwork, 2026-11-21).
+// Four independently seeded patches of grit, so the aggregate does not stamp one square across
+// every sidewalk in the city. The canvas is the grain only: the squares, their joints and each
+// square's own shade are the shader's (NEAR_SURFACE.scoredColor), cut once on one grid over the
+// world -- a canvas drawing its own joints put a second set of lines wherever two walks' UVs
+// disagreed (a corner, a walk over its underlay), 2026-11-29.
 const SLAB_BLOCK = 4;
 function sidewalkSlab(variant, size, seed) {
   const canvas = document.createElement("canvas");
@@ -2465,19 +2467,6 @@ function sidewalkSlab(variant, size, seed) {
     ctx.fillStyle = grit(y * 29) < 0.5 ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.04)";
     ctx.fillRect(0, y, size, 1);
   }
-  // A curb is one long troweled pour, jointed every fifteen feet: no squares scored in it.
-  if (variant === "curb") return canvas;
-  // The joint is a groove in the same concrete, not a line drawn on it: the slab's own colour
-  // in shadow down its two edges, with the far shoulder catching a little light.
-  if (variant === "narrow") {
-    ctx.strokeStyle = "rgba(0,0,0,0.42)"; ctx.lineWidth = 2.0;
-    ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(size - 1, size - 1); ctx.stroke();
-    return canvas;
-  }
-  ctx.fillStyle = "rgba(0,0,0,0.42)";
-  ctx.fillRect(0, 0, size, 2); ctx.fillRect(0, 0, 2, size);
-  ctx.fillStyle = "rgba(255,255,255,0.05)";
-  ctx.fillRect(0, 2, size, 1); ctx.fillRect(2, 0, 1, size);
   return canvas;
 }
 function sidewalkTexture(variant = "square") {
@@ -2490,12 +2479,17 @@ function sidewalkTexture(variant = "square") {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  // Its mean, in linear light: the shader takes the grain about it and lays each square's colour.
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data, lin = (c) => (c / 255) ** 2.2, mean = [0, 0, 0];
+  for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c += 1) mean[c] += lin(px[i + c]);
+  texture.userData.linearMean = mean.map((m) => m / (px.length / 4));
   return texture;
 }
 
 //: The sidewalk's squares near you take the finisher's marks (NEAR_SURFACE "sidewalk"), a narrow
 //: walk the same at its own slab ("narrow-walk"), the curb its own troweled pour ("curb").
 const SIDEWALK = NEAR_SURFACE.mark(sidewalkTexture(), "sidewalk");
+NEAR_SURFACE.walkCanvas.value.fromArray(SIDEWALK.userData.linearMean);
 const NARROW_SIDEWALK = NEAR_SURFACE.mark(sidewalkTexture("narrow"), "narrow-walk");
 const KERB_CONCRETE = NEAR_SURFACE.mark(sidewalkTexture("curb"), "curb");
 //: The walk is laid from the street: the curb's six-inch lip first (KERB_LIP_M, one strip with
@@ -2636,7 +2630,7 @@ function sandTexture() {
 }
 
 const BIKE_LANE = bikeLaneTexture();
-const SAND = sandTexture();
+const SAND = NEAR_SURFACE.mark(sandTexture(), "sand");   // (near: Poly Haven's coast sand, docs/86)
 const BIKE_LANE_M = 1.75;
 //: A two-way track mapped as its own way, where the map gives no width.
 const BIKE_TRACK_TWO_WAY_M = 2.4;

@@ -97,19 +97,19 @@ MOVES: dict[str, dict] = {
         "A person walks down a flight of stairs.",
         "A person walks down stairs carefully, looking at their feet.",
         "A person walks down stairs quickly.")},
-    "WalkStart": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "travel": True, "hook": "the walker's first step from standing (module 22 setAvatarAction Idle -> Walk)", "prompts": _v(
+    "WalkStart": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "travel": True, "carried": True, "hook": "the walker's first step from standing (module 22 setAvatarAction Idle -> Walk)", "prompts": _v(
         "A person standing still starts walking forward.",
         "A person standing still steps off with the left foot and walks forward.",
         "A person standing still starts walking forward briskly.")},
-    "WalkStop": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "travel": True, "hook": "the walker's last step into standing (module 22 Walk -> Idle)", "prompts": _v(
+    "WalkStop": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "travel": True, "carried": True, "hook": "the walker's last step into standing (module 22 Walk -> Idle)", "prompts": _v(
         "A person walking forward comes to a stop and stands still.",
         "A person walking forward slows down and stops, feet together.",
         "A person walking forward stops abruptly.")},
-    "TurnLeft": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "hook": "a step turn in place (walkSteer)", "prompts": _v(
+    "TurnLeft": {"kind": "once", "spin": True, "blend": "mix", "n": 3, "dur": 0.9, "new": True, "hook": "a step turn in place (walkSteer)", "prompts": _v(
         "A person standing turns ninety degrees to their left in place.",
         "A person turns to the left with two small steps.",
         "A person pivots on the spot to face left.")},
-    "TurnRight": {"kind": "once", "blend": "mix", "n": 3, "dur": 0.9, "new": True, "hook": "a step turn in place (walkSteer)", "prompts": _v(
+    "TurnRight": {"kind": "once", "spin": True, "blend": "mix", "n": 3, "dur": 0.9, "new": True, "hook": "a step turn in place (walkSteer)", "prompts": _v(
         "A person standing turns ninety degrees to their right in place.",
         "A person turns to the right with two small steps.",
         "A person pivots on the spot to face right.")},
@@ -395,11 +395,11 @@ MOVES: dict[str, dict] = {
         "A person leans against a wall looking at a phone." + _SPOT)},
 
     # ---- cars, buses, the law, the ambulance (the larger sequences) --------------------------
-    "CarEnter": {"kind": "once", "blend": "pick", "n": 3, "dur": 2.6, "new": True, "hook": "getting into a driver's seat (car-entry.mjs: turn, sit, legs in)", "prompts": _v(
+    "CarEnter": {"kind": "once", "spin": True, "blend": "pick", "n": 3, "dur": 2.6, "new": True, "hook": "getting into a driver's seat (car-entry.mjs: turn, sit, legs in)", "prompts": _v(
         "A person opens a car door, ducks down and sits into the driver's seat, swinging their legs in.",
         "A person gets into a car, lowering into the seat and pulling their legs inside.",
         "A person climbs into a car seat quickly.")},
-    "CarExit": {"kind": "once", "blend": "pick", "n": 3, "dur": 2.2, "new": True, "hook": "getting out of a car (car-entry.mjs EXIT)", "prompts": _v(
+    "CarExit": {"kind": "once", "spin": True, "blend": "pick", "n": 3, "dur": 2.2, "new": True, "hook": "getting out of a car (car-entry.mjs EXIT)", "prompts": _v(
         "A person sitting in a car swings their legs out and stands up out of the car.",
         "A person gets out of a car, pushing up from the seat.",
         "A person climbs out of a car and steps away.")},
@@ -474,7 +474,7 @@ MOVES: dict[str, dict] = {
         "A person lands from a jump with knees bending deeply, then rises." + _SPOT,
         "A person drops onto both feet from a jump, absorbing the landing." + _SPOT,
         "A person lands a jump and takes a breath." + _SPOT)},
-    "Vault": {"kind": "once", "blend": "pick", "n": 2, "dur": 1.6, "new": True, "travel": True, "hook": "vault a low wall (climb-play)", "prompts": _v(
+    "Vault": {"kind": "once", "blend": "pick", "n": 2, "dur": 1.6, "new": True, "travel": True, "carried": "arc", "hook": "vault a low wall (climb-play)", "prompts": _v(
         "A person vaults over a low wall, putting one hand on it.",
         "A person climbs quickly over a low fence.")},
     "Swim": {"kind": "loop", "blend": "gait", "n": 3, "dur": 1.35, "travel": True, "segments": 2, "lying": FLOAT, "prompts": _v(

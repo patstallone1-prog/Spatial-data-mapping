@@ -1,0 +1,393 @@
+{
+ "schema": "kerbside.near_photos/1",
+ "kinds": {
+  "stucco": {
+   "source": "Poly Haven",
+   "asset": "white_stucco_02",
+   "name": "White Stucco 02",
+   "page": "https://polyhaven.com/a/white_stucco_02",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 1.8,
+   "on": "stucco house and building walls (module 07 nearWallKind)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.6,
+    "contrast": 0.8,
+    "knee": 0.82,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.7,
+    "detail": 0.8,
+    "mean": [
+     0.606,
+     0.606,
+     0.605
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.606,
+     0.606,
+     0.605
+    ],
+    "spread": 0.0456,
+    "raw_mean_lum": 0.679
+   }
+  },
+  "lawn": {
+   "source": "Poly Haven",
+   "asset": "leafy_grass",
+   "name": "Leafy Grass",
+   "page": "https://polyhaven.com/a/leafy_grass",
+   "authors": {
+    "Charlotte Baglioni": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.0,
+   "on": "lawns, yards and park grass (module 16 grassTexture)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.7,
+    "contrast": 0.75,
+    "knee": 0.8,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.5,
+    "detail": 0.55,
+    "mean": [
+     0.419,
+     0.413,
+     0.4
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.419,
+     0.413,
+     0.4
+    ],
+    "spread": 0.053,
+    "raw_mean_lum": 0.52
+   }
+  },
+  "soil": {
+   "source": "Poly Haven",
+   "asset": "dirt",
+   "name": "Dirt",
+   "page": "https://polyhaven.com/a/dirt",
+   "authors": {
+    "Charlotte Baglioni": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.0,
+   "on": "bare soil: tree pits, beds and park dirt (module 16 soilTexture)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt/dirt_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt/dirt_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt/dirt_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.8,
+    "contrast": 0.85,
+    "knee": 0.82,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.8,
+    "detail": 0.9,
+    "mean": [
+     0.308,
+     0.302,
+     0.295
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.308,
+     0.302,
+     0.295
+    ],
+    "spread": 0.0264,
+    "raw_mean_lum": 0.331
+   }
+  },
+  "sand": {
+   "source": "Poly Haven",
+   "asset": "coast_sand_01",
+   "name": "Coast Sand 01",
+   "page": "https://polyhaven.com/a/coast_sand_01",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 15.0,
+   "on": "beaches (module 09 SAND)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.6,
+    "contrast": 0.8,
+    "knee": 0.78,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.6,
+    "detail": 0.8,
+    "mean": [
+     0.444,
+     0.438,
+     0.43
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.444,
+     0.438,
+     0.43
+    ],
+    "spread": 0.0504,
+    "raw_mean_lum": 0.455
+   }
+  },
+  "roof-gravel": {
+   "source": "Poly Haven",
+   "asset": "tarred_gravel",
+   "name": "Tarred Gravel",
+   "page": "https://polyhaven.com/a/tarred_gravel",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.2,
+   "on": "flat tar and gravel roofs (module 12 roofSurfaceTexture tar, gravel)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/tarred_gravel/tarred_gravel_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/tarred_gravel/tarred_gravel_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/tarred_gravel/tarred_gravel_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.7,
+    "contrast": 0.85,
+    "knee": 0.8,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.6,
+    "detail": 0.8,
+    "mean": [
+     0.215,
+     0.214,
+     0.212
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.215,
+     0.214,
+     0.212
+    ],
+    "spread": 0.023,
+    "raw_mean_lum": 0.236
+   }
+  },
+  "court": {
+   "source": "Poly Haven",
+   "asset": "rubberized_track",
+   "name": "Rubberized Track",
+   "page": "https://polyhaven.com/a/rubberized_track",
+   "authors": {
+    "Charlotte Baglioni": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.0,
+   "on": "poured-rubber play surfaces and courts (module 18 rubberTexture)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.5,
+    "contrast": 0.8,
+    "knee": 0.85,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.4,
+    "detail": 0.7,
+    "mean": [
+     0.281,
+     0.261,
+     0.258
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.281,
+     0.261,
+     0.258
+    ],
+    "spread": 0.0209,
+    "raw_mean_lum": 0.282
+   }
+  },
+  "stone": {
+   "source": "Poly Haven",
+   "asset": "stone_wall",
+   "name": "Stone Wall",
+   "page": "https://polyhaven.com/a/stone_wall",
+   "authors": {
+    "Dario Barresi": "Processing",
+    "Charlotte Baglioni": "Photography"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.0,
+   "on": "rubble stone walls: public stairways, retaining and garden walls (module 13 stoneWallTexture)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.9,
+    "contrast": 0.9,
+    "knee": 0.85,
+    "rough_damp": 0.25,
+    "neutral": 0.3,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 1.0,
+    "detail": 1.0,
+    "mean": [
+     0.538,
+     0.499,
+     0.443
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.538,
+     0.499,
+     0.443
+    ],
+    "spread": 0.1147,
+    "raw_mean_lum": 0.579
+   }
+  },
+  "brick": {
+   "source": "Poly Haven",
+   "asset": "red_brick",
+   "name": "Red Brick",
+   "page": "https://polyhaven.com/a/red_brick",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 1.4,
+   "on": "brick garden and retaining walls (module 13 brickWallTexture)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.8,
+    "contrast": 0.9,
+    "knee": 0.85,
+    "rough_damp": 0.25,
+    "neutral": 0.0,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.8,
+    "detail": 1.0,
+    "mean": [
+     0.525,
+     0.378,
+     0.295
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.525,
+     0.378,
+     0.295
+    ],
+    "spread": 0.0383,
+    "raw_mean_lum": 0.43
+   }
+  },
+  "trail": {
+   "source": "Poly Haven",
+   "asset": "gravel_ground_01",
+   "name": "Gravel Ground 01",
+   "page": "https://polyhaven.com/a/gravel_ground_01",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 3.0,
+   "on": "park trails and gravel paths (decomposed granite)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_nor_gl_1k.jpg",
+    "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_ground_01/gravel_ground_01_arm_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.7,
+    "contrast": 0.85,
+    "knee": 0.8,
+    "rough_damp": 0.25,
+    "neutral": 0.9,
+    "tool": "tools/materials/tune_near_photos.py (Blender)"
+   },
+   "page_uniforms": {
+    "relief": 0.7,
+    "detail": 0.85,
+    "mean": [
+     0.461,
+     0.456,
+     0.447
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.461,
+     0.456,
+     0.447
+    ],
+    "spread": 0.0679,
+    "raw_mean_lum": 0.518
+   }
+  }
+ }
+}

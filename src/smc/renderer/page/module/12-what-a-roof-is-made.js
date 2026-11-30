@@ -182,7 +182,13 @@ function roofSurfaceTexture(surface, variant) {
 }
 function roofSurfaceTextureFor(surface, seed) {
   const key = `${surface}-${Math.floor(random(seed + 13) * 3)}`;
-  if (!ROOF_CACHE.has(key)) ROOF_CACHE.set(key, roofSurfaceTexture(surface, Number(key.slice(-1))));
+  if (!ROOF_CACHE.has(key)) {
+    const texture = roofSurfaceTexture(surface, Number(key.slice(-1)));
+    // A flat roof's tar or gravel: near, Poly Haven's tarred gravel over it (docs/86). A shingle,
+    // a tile, a membrane or a slab keeps its own painted courses and seams.
+    if (surface === "tar" || surface === "gravel") NEAR_SURFACE.mark(texture, "roof-gravel");
+    ROOF_CACHE.set(key, texture);
+  }
   return ROOF_CACHE.get(key);
 }
 

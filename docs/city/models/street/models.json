@@ -1,0 +1,81 @@
+{
+ "schema": "kerbside.street_models/1",
+ "models": {
+  "picnic-table": {
+   "file": "picnic-table.glb",
+   "asset": "wooden_picnic_table",
+   "name": "Wooden Picnic Table",
+   "page": "https://polyhaven.com/a/wooden_picnic_table",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "module 18 picnicParts (park picnic tables)",
+   "triangles": 3395,
+   "triangles_source": 10210,
+   "size_m": [
+    1.83,
+    0.746,
+    1.6
+   ],
+   "texture_px": 512,
+   "finish": [
+    {
+     "material": "wooden_picnic_table_bottom",
+     "roughness": 0.9,
+     "metal": 0.0
+    },
+    {
+     "material": "wooden_picnic_table_table",
+     "roughness": 0.9,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 198828,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "park-bench": {
+   "file": "park-bench.glb",
+   "asset": "modular_street_seating",
+   "name": "Modular Street Seating",
+   "page": "https://polyhaven.com/a/modular_street_seating",
+   "authors": {
+    "Stuart Attenborrow": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "module 18 benchParts (park benches)",
+   "triangles": 3395,
+   "triangles_source": 12500,
+   "size_m": [
+    1.801,
+    0.865,
+    0.622
+   ],
+   "texture_px": 512,
+   "finish": [
+    {
+     "material": "modular_street_seating_armrests",
+     "roughness": 0.6,
+     "metal": 0.0
+    },
+    {
+     "material": "modular_street_seating_supports",
+     "roughness": 0.6,
+     "metal": 0.0
+    },
+    {
+     "material": "modular_street_seating_armrests.001",
+     "roughness": 0.6,
+     "metal": 0.0
+    },
+    {
+     "material": "modular_street_seating_timber",
+     "roughness": 0.88,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 325312,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  }
+ }
+}
