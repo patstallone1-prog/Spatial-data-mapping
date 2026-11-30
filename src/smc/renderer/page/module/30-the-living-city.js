@@ -75,6 +75,17 @@ const CITY_AREA = {
   cellBytes: 32 * 1048576,
 };
 //: null in Explore; in City: {ready, requested, placed}.
+//: What a cover's surface is underfoot: turf, soil, sand, concrete, or null where it is not known
+//: (and nothing is taken from it by hand).
+function kbGroundKindOf(surface) {
+  const s = String(surface || "");
+  // (Whole names: "park" is a lawn and "parking_lot" is not.)
+  if (/^(yard|park|grass|inferred:grass|park:(dog_area|garden|picnic[a-z_:]*))$/.test(s)) return "turf";
+  if (/^(median_soil|hedge|tree_pit(\|.*)?)$/.test(s)) return "soil";
+  if (/^beach$/.test(s)) return "sand";
+  if (/^(plaza|front_walk|service_yard|neutral_ground|court|court_line|parking_lot|parking_bays|inferred:(paving|asphalt|service)|park:(play_surface|skatepark_surface|playground[a-z_:]*)|median|transit_island|kerb|walk|walk_narrow|walk_underlay)$/.test(s)) return "concrete";
+  return null;
+}
 //: The attached region, where it and not this page's own world holds building ``id`` (in City
 //: mode the Marina is one); null where this page's world answers for it.
 function cityShopGuest(id) {
@@ -339,11 +350,17 @@ function setAppMode(mode) {
       //: What the ground at (x, z) is made of, for a spade (docs/city/view.mjs underfoot): the
       //: landscape's soil out past the regions, the carriageway's asphalt, the laid pavement's
       //: concrete; null for open ground in the city (a lawn, a bed, a verge).
+      // (Asked of the ground rule, which answers for the attached region too: this had asked this
+      // page's own roadway and pavement only, so in City mode every spot in the Marina was
+      // "open ground" and a handful of grass came off a painted bike lane. Now: a roadway is
+      // asphalt, a pavement, a floor, a stair or a deck concrete, a lawn or a park turf, a bed
+      // soil, a beach sand; paving of any other kind concrete; and where nothing is known, null.)
       groundKind: (x, z) => {
         if (typeof outsideTerrainGrid === "function" && outsideTerrainGrid(x, z)) return "soil_loam";
-        if (hostWorldActive && typeof insideCarriageway === "function" && insideCarriageway(x, z, 0)) return "asphalt";
-        if (typeof pavementTopAt === "function" && pavementTopAt(x, z) !== undefined) return "concrete";
-        return null;
+        const info = walkerGroundInfo(x, z);
+        if (info.kind === "road") return "asphalt";
+        if (info.kind !== "terrain") return "concrete";
+        return kbGroundKindOf(info.surface);
       },
       regionData, onRoad,
       //: Whether (x, z) is roadway as drawn -- a carriageway, not a deck or the open country

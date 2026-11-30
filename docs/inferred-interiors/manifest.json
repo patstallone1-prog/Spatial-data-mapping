@@ -1,6 +1,6 @@
 {
   "schema": "kerbside.inferred_house_batch/1",
-  "selection": "caller-supplied fixed cohort before inference; no solver filtering",
+  "selection": "eight fixed stress shapes + eight OSM houses ordered by SHA256(id); no solver filtering",
   "houses": [
     {
       "id": "stress-compact",

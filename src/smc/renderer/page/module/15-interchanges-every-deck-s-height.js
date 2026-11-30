@@ -512,6 +512,9 @@ for (const way of DRAW_ORDER) {
   }
   if (way.kind === "divider") {
     if (!way.points || way.points.length < 2 || !dividerFootprintIsRoadborne(way)) continue;
+    // (A closed one is an island: laid with the survey's islands as one shape, module 16.)
+    const islandRing = typeof dividerIslandRing === "function" ? dividerIslandRing(way) : null;
+    if (islandRing && islandRing.length >= 3) { DIVIDER_ISLAND_RINGS.push(islandRing); continue; }
     const divider = dividerBlockMesh(way, ROAD_TOP_M);
     if (divider) addMerged("divider:block", divider, "divider_block");
     continue;

@@ -2758,6 +2758,16 @@ function dividerFootprintIsRoadborne(feature) {
   return inside / ring.length >= 0.5 && insideCarriageway(cx, cz, 0.55);
 }
 
+//: The closed dividers' outlines (page x, z), kept for the islands' one laying (module 16
+//: joinIslandShapes): a mapped traffic island and the survey's kerbs for the same island were two
+//: slabs of two heights and two outlines, one through the other (Cervantes at Marina Boulevard,
+//: 2026-11-29).
+const DIVIDER_ISLAND_RINGS = [];
+function dividerIslandRing(feature) {
+  const points = feature.points || [];
+  if (points.length < 4 || points[0][0] !== points[points.length - 1][0] || points[0][1] !== points[points.length - 1][1]) return null;
+  return points.slice(0, -1).map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+}
 function dividerBlockMesh(feature, roadTop) {
   const points = feature.points || [];
   if (points.length < 2) return null;

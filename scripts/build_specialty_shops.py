@@ -15,7 +15,7 @@ from shapely.geometry import mapping
 from smc.exteriors.bundle import build_bundle
 from smc.exteriors.kerbside import from_kerbside
 from smc.exteriors.library import category
-from smc.interiors.specialty import infer_specialty_shop
+from smc.interiors.specialty import infer_specialty_shop, service_programme
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,16 +50,7 @@ def build(out, inputs, world=None, limit=12):
                 kind = category(spec.tenants[0]["category"], spec.tenants[0].get("tags"))
                 if spec.footprint.area > 350:
                     raise ValueError("large building needs a supplied tenant boundary")
-                if any(t in spec.tenants[0]["name"].lower() for t in ["massage", "spa", "nail"]):
-                    raise ValueError("coarse salon classification needs a specific service program")
-                if (
-                    kind == "laundry"
-                    and any(t in spec.tenants[0]["name"].lower() for t in ["cleaners", "dry clean"])
-                    and spec.tenants[0].get("tags", {}).get("self_service") != "yes"
-                ):
-                    raise ValueError(
-                        "coarse cleaners classification does not establish self-service laundry"
-                    )
+                service = service_programme(kind, spec.tenants[0]["name"], spec.tenants[0].get("tags"))
                 rows.append(
                     dict(
                         id=key,
@@ -72,6 +63,7 @@ def build(out, inputs, world=None, limit=12):
                         origin_lon_lat=spec.origin_lon_lat,
                         geometry_evidence=spec.geometry_evidence,
                         canonical_points=spec.canonical_points,
+                        **({"service_programme": service} if service else {}),
                     )
                 )
             except (ValueError, KeyError, TypeError) as e:
