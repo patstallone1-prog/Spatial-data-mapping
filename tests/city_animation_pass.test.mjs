@@ -35,7 +35,9 @@ test("a punch is landed on contact, from where the fist is, not on whoever was a
 
 test("the arrest walks you to the car, sits you in, and people give the officer room", () => {
   const police = readFileSync(new URL("../docs/city/police.mjs", import.meta.url), "utf8");
-  assert.match(police, /playMove\?\.\("Walk", \{ loop: true/);
+  // (Walked on the Walk, or cuffed on CuffedWalk where the body has it: docs/85.)
+  assert.match(police, /const name = S\.cuffed && api\.hasMove\?\.\("CuffedWalk"\) \? "CuffedWalk" : "Walk";/);
+  assert.match(police, /playMove\?\.\(name, \{ loop: true/);
   assert.match(police, /playMove\?\.\("SitDown"/);
   assert.match(police, /function giveWay\(id, entry, dt\)/);
   assert.match(police, /incident\?\.\("arrest"/);
@@ -55,7 +57,7 @@ const walker = readFileSync(new URL("../src/smc/renderer/page/module/22-explore-
 
 test("the jump is captured: take-off fitted to the crouch, held falling, landed, and walked out of", () => {
   assert.match(view, /const JUMP_MOVES = \["JumpUp", "JumpFall", "JumpLanding"\]/);
-  assert.match(view, /ctx\.playMove\("JumpUp", \{ fade: 0\.06, out: 0\.12, speed: clip \/ JUMP\.crouch_s \}\)/);
+  assert.match(view, /ctx\.playMove\("JumpUp", \{ fade: 0\.06, out: 0\.12, speed: clip \/ JUMP\.crouch_s, exact: true \}\)/);
   assert.match(view, /if \(air\.mocap\) ctx\.playMove\?\.\("JumpFall", \{ loop: true/);
   assert.match(view, /ctx\.playMove\?\.\("JumpLanding"/);
   // Walking off cuts the landing short; the posed jump is not laid over the captured one.
@@ -76,7 +78,7 @@ test("held swings, digging and pushing are captured moves fitted to the act, not
   // What is held stays in the hand through a captured move.
   assert.match(view, /if \(pose\.mocap\) \{ if \(p\?\.hands && pose\.kind !== "pickup"\) inHand\(\); return; \}/);
   // A move may be played for only the first part of its clip.
-  assert.match(walker, /function playWalkerMove\(name, \{ fade = 0\.12, out = 0\.18, speed = 1, loop = false, length = null \} = \{\}\)/);
+  assert.match(walker, /function playWalkerMove\(name, \{ fade = 0\.12, out = 0\.18, speed = 1, loop = false, length = null, exact = false \} = \{\}\)/);
 });
 
 test("the crowd sits and leans on its own bodies", () => {

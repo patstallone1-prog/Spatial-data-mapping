@@ -22,6 +22,7 @@ import { BIKE, pedalAt } from "./vehicles.mjs";
 import { STRUCK_CLIPS } from "./crash.mjs";
 import { DUTY } from "./wardrobe.mjs";
 import { GEAR, dutyGear } from "./duty-gear.mjs";
+import { FIDGETS, chooseFidget, fidgetDue, seeded } from "./move-variants.mjs";
 
 //: How many people at most are drawn as characters at once: the room each part's instances have.
 export const NEAR_FIGURES_MAX = 80;
@@ -108,10 +109,24 @@ export const WALKS = ["Walk", "WalkBrisk", "WalkEasy", "WalkSway", "WalkPockets"
 //: fists up, sitting. Without them a person doing any of these was swapped for the jointed
 //: figure, which has no knees or elbows (docs/71-animation-catalogue.md).
 export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", "Call", "Crouch", "FoldArms", "Interact", "Push", "PunchGuard", "SeatIdle", "LeanWall", "No"];
+//: Kimodo's variations (docs/85; models/moves/variants) baked beside them: up to CROWD_TAKES of
+//: each of the moves above, of the idle (``Move:Idle~k``: the idle goes round them, a different
+//: one each time it comes round), of the fidgets people do standing about (FIDGETS: a look round,
+//: the watch, a stretch), and of the moves only the variations have (CPR at a casualty, a radio).
+//: Each ask of a move takes one of its takes at random (the person's own draw).
+export const CROWD_TAKES = 3;
+export const CROWD_VARIANT_MOVES = ["Idle", ...CROWD_MOVES, ...FIDGETS.moves, "CPR", "Cuffing", "Radio", "Halt", "Point", "HandsUp", "Cuffed", "LieHurt", "Browse", "SitTalk"];
+//: Where a move has no take baked, the one played in its place.
+export const MOVE_STAND_IN = { CPR: "Crouch", Cuffing: "Interact", Radio: "Phone", Halt: "Call", Point: "Call", Browse: "Interact", LieHurt: "Fall" };
+//: (The most rows a body's bake gives the variations: the texture is a row a frame.)
+const VARIANT_ROWS_MAX = 6000;
 //: Of those, the ones played once and held at their end (a blow, a fall, fists coming up).
-const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard"]);
-//: The clips played once rather than round and round (work's reach to a counter; the moves above).
-const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)$`);
+const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard", ...FIDGETS.moves, "Halt", "Point", "Radio"]);
+//: The clips played once rather than round and round (work's reach to a counter; the moves above
+//: and their takes).
+const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)(~\\d+)?$`);
+//: A fidget is played once and let go (back to the idle), not held at its end.
+const FIDGET = new RegExp(`^Move:(${FIDGETS.moves.join("|")})(~\\d+)?$`);
 //: Struck by a car (crash.mjs STRUCK_CLIPS, party 2): not captured but worked out -- the trunk
 //: turned as the blow turns it, each limb a pendulum trailing it -- and posed onto these bones
 //: at the bake. Played at the place in the clip the page gives (``moveAt``), in step with where
@@ -269,7 +284,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: frames and length. Made here from the three the file has (Idle, Walk, Run): the ways of
   //: walking (WALKS), the cyclist, and the phone held to the ear, up to film, or read -- and
   //: taken out of a pocket into each.
-  function bake(gltf, skeleton, hand, moves = null) {
+  function bake(gltf, skeleton, hand, moves = null, variants = null) {
     const t0 = performance.now();
     const root = gltf.scene, mixer = new THREE.AnimationMixer(root);
     // (The moves' clips bind to this skeleton by its bones' names: the same rig they were made on.)
@@ -523,6 +538,19 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       jobs.push({ name: `Move:${name}`, frames: n(clip.duration), duration: clip.duration,
         pose: (t) => { mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play(); mixer.setTime(Math.min(t, clip.duration - 1e-3)); update(); } });
     }
+    // ---- Kimodo's takes (docs/85): of the idle and the moves, as many as the rows allow.
+    if (variants?.animations?.length) {
+      let rows = 0;
+      for (let k = 1; k <= CROWD_TAKES; k += 1) {
+        for (const name of CROWD_VARIANT_MOVES) {
+          const clip = variants.animations.find((a) => a.name === `${name}~${k}`);
+          if (!clip || rows + n(clip.duration) > VARIANT_ROWS_MAX) continue;
+          rows += n(clip.duration);
+          jobs.push({ name: `Move:${name}~${k}`, frames: n(clip.duration), duration: clip.duration,
+            pose: (t) => { mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play(); mixer.setTime(Math.min(t, clip.duration - 1e-3)); update(); } });
+        }
+      }
+    }
     // ---- struck by a car: the trunk turned about the pelvis, the limbs hung on it (crash.mjs).
     if (stand.size && B.hips) {
       const X = new THREE.Vector3(1, 0, 0), Zf = new THREE.Vector3(0, 0, 1), ax = new THREE.Vector3(), q = Q4();
@@ -767,8 +795,10 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const boneAt = new Map(skeleton.bones.map((b, i) => [b.name, i]));
     const hand = handFrame(skeleton);
     // (The moves for this body, where they are published: docs/city/models/moves.)
-    const moves = await loadModel(asset(`city/models/moves/${sex}.glb`)).catch(() => null);
-    const { texture, table, hands } = bake(gltf, skeleton, hand, moves);
+    const [moves, variants] = await Promise.all([loadModel(asset(`city/models/moves/${sex}.glb`)).catch(() => null),
+      // (The crowd's own file: only the takes it bakes, CROWD_VARIANT_MOVES up to CROWD_TAKES.)
+      loadModel(asset(`city/models/moves/variants/crowd-${sex}.glb`)).catch(() => null)]);
+    const { texture, table, hands } = bake(gltf, skeleton, hand, moves, variants);
     const [young, old] = await Promise.all(spec.skins.map((f) => tex(f)));
     const skinMean = meanOf(young);
     const parts = [];
@@ -913,13 +943,37 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: What a person's ``clip`` (the city's, clips.mjs) asks of the phone: at the ear, up to film,
   //: read; or nothing.
   const phoneOf = (clip) => (clip === "phone" || clip === "walk_phone" || clip === "sit_phone" || clip === "call" ? "call" : clip === "film" || clip === "record" ? "record" : clip === "walk_text" || clip === "text" ? "text" : null);
+  //: A move's takes as baked in ``table`` (docs/85): its own clip (``Move:X``; the idle's is
+  //: ``Idle``) and Kimodo's (``Move:X~k``). Kept per table.
+  const takeCache = new WeakMap();
+  function takesOf(table, move) {
+    let m = takeCache.get(table);
+    if (!m) takeCache.set(table, (m = new Map()));
+    let out = m.get(move);
+    if (!out) {
+      out = [move === "Idle" ? "Idle" : `Move:${move}`];
+      for (let k = 1; k <= CROWD_TAKES; k += 1) out.push(`Move:${move}~${k}`);
+      out = out.filter((c) => table[c]);
+      m.set(move, out);
+    }
+    return out;
+  }
+  //: The move a clip is a take of: ``Move:Talk~2`` -> Talk, ``Move:Idle~1`` and ``Idle`` -> Idle.
+  const takeBase = (clip) => (clip ? clip.replace(/^Move:/, "").replace(/~\d+$/, "") : clip);
   //: Where a person is in their clips: the clip they are in, how far through it, and the one they
   //: are leaving as it fades; the phone out (``phone``, and ``pull``: 0 to 1 as it is brought out of
   //: the pocket); the mouth.
   function animate(q, L, dt, now) {
     const body = L.body, table = body.table;
     let a = S.anim.get(q.id);
-    if (!a) { const r = stream(String(q.id) + "|phase"); a = { clip: "Idle", t: r() * 3, prev: null, pt: 0, fade: 1, seen: now, phone: null, pull: 1, mouth: 0, talk: r() * 10 }; S.anim.set(q.id, a); }
+    if (!a) {
+      const r = stream(String(q.id) + "|phase");
+      a = { clip: "Idle", t: r() * 3, prev: null, pt: 0, fade: 1, seen: now, phone: null, pull: 1, mouth: 0, talk: r() * 10, rng: seeded(`${q.id}|takes`) };
+      // (Each their own idle to start from: one of its takes.)
+      const idles = takesOf(table, "Idle");
+      a.idleTake = idles[Math.floor(r() * idles.length) % Math.max(1, idles.length)] || "Idle"; a.clip = a.idleTake;
+      S.anim.set(q.id, a);
+    }
     a.seen = now;
     const v = q.moving ? q.speed || 0 : 0;
     const pick = L.pick, style = table[pick.walk] ? pick.walk : "Walk";
@@ -941,19 +995,50 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         a.workKey = q.workKey;
       } else want = null;
     }
-    // A move (CROWD_MOVES) asked of them: started again for each new ask (``moveKey``).
-    if (!want && q.move && table[`Move:${q.move}`]) {
-      want = `Move:${q.move}`;
-      if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = 0; a.fade = 0; }
-      a.moveKey = q.moveKey;
+    // A move (CROWD_MOVES) asked of them: started again for each new ask (``moveKey``), and each
+    // ask one of its takes (docs/85), the person's own draw; a move with none baked, its stand-in.
+    if (!want && q.move) {
+      const move = takesOf(table, q.move).length ? q.move : MOVE_STAND_IN[q.move];
+      const takes = move ? takesOf(table, move) : [];
+      if (takes.length) {
+        if (q.moveKey !== a.moveKey || !a.moveTake || takeBase(a.moveTake) !== move) a.moveTake = takes[Math.floor(a.rng() * takes.length) % takes.length];
+        want = a.moveTake;
+        if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = 0; a.fade = 0; }
+        a.moveKey = q.moveKey;
+      }
     }
+    const free = !want && !q.ride && !running && !a.phone && !q.talking && gait === "Idle";
     if (want) { /* at work, or a move */ }
     else if (q.ride) want = "Cycle";
     else if (running) want = "Run";
     else if (a.phone && a.pull < 1) want = `${gait}:pull-${a.phone}`;
     else if (a.phone) want = `${gait}:${a.phone}`;
-    else want = gait === "Walk" ? style : "Idle";
+    else want = gait === "Walk" ? style : (table[a.idleTake] ? a.idleTake : "Idle");
     if (!table[want]) want = gait === "Walk" ? (table[style] ? style : "Walk") : "Idle";
+    // Standing about (docs/85): now and then a fidget -- a look round, the watch, a stretch --
+    // played once and let go back to the idle.
+    if (free) {
+      if (a.fidget && a.clip === a.fidget && a.t >= table[a.fidget].duration) { a.fidget = null; a.idleFor = 0; }
+      a.idleFor = (a.idleFor || 0) + dt;
+      a.fidgetDue ||= fidgetDue(a.rng);
+      if (!a.fidget && a.idleFor > a.fidgetDue) {
+        const f = chooseFidget(a.rng, (m) => takesOf(table, m).length > 0, { night: Boolean(S.night) });
+        const takes = f ? takesOf(table, f) : [];
+        a.fidget = takes.length ? takes[Math.floor(a.rng() * takes.length) % takes.length] : null;
+        a.idleFor = 0; a.fidgetDue = 0;
+      }
+      if (a.fidget) want = a.fidget;
+    } else { a.fidget = null; a.idleFor = 0; }
+    // A held loop with takes goes round each once, then on to another (never the same twice
+    // running), faded across.
+    if (want === a.clip && !ONCE.test(want) && (want === "Idle" || want.startsWith("Move:")) && a.t >= table[want].duration) {
+      const base = takeBase(want), takes = takesOf(table, base).filter((c) => c !== want);
+      if (takes.length) {
+        const next = takes[Math.floor(a.rng() * takes.length) % takes.length];
+        if (base === "Idle") a.idleTake = next; else a.moveTake = next;
+        a.prev = a.clip; a.pt = a.t; a.clip = next; a.fade = 0; a.t = 0; want = next;
+      }
+    }
     if (want !== a.clip) {
       const walking = (c) => c.startsWith("Walk") || c === "Run";
       // (A walk from a walk keeps its step: the same place in the stride.)
@@ -962,7 +1047,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       // (Getting the phone out walking and then standing is the one reach: the stand's clip goes on
       // from as far as the walk's had brought it, not from the pocket again -- 2026-11-26.)
       const samePull = want.includes(":pull-") && a.prev.includes(":pull-") && want.split(":pull-")[1] === a.prev.split(":pull-")[1];
-      a.t = samePull ? a.pull * table[want].duration : want.includes(":pull-") || ONCE.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration : a.t;
+      a.t = samePull ? a.pull * table[want].duration : want.includes(":pull-") || ONCE.test(want) || FIDGET.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration
+        : takeBase(want) !== takeBase(a.prev) && (want === "Idle" || want.startsWith("Move:")) ? 0 : a.t;
     }
     const stride = WALK_MS * (pick.height || 1) * (pick.pace || 1);
     const rate = (c) => (c.startsWith("Walk") ? Math.max(0.45, v / stride) : c === "Run" ? Math.max(0.6, v / (RUN_MS * (pick.height || 1))) : 1);
@@ -1076,7 +1162,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     draw, start,
     has: (id) => S.drawn.has(id) || S.drawnPrev.has(id),
     //: Whether every body can show move ``name`` (CROWD_MOVES, baked when the moves loaded).
-    canMove: (name) => { const b = Object.values(S.bodies); return b.length > 0 && b.every((x) => x.table[`Move:${name}`]); },
+    canMove: (name) => { const b = Object.values(S.bodies); return b.length > 0 && b.every((x) => takesOf(x.table, name).length > 0 || (MOVE_STAND_IN[name] && takesOf(x.table, MOVE_STAND_IN[name]).length > 0)); },
+    //: Night (more yawning): set by the city each frame.
+    set night(v) { S.night = Boolean(v); },
     get ready() { return S.ready; }, get failed() { return S.failed; },
     //: Where someone is in their clips (for checks: the clip, the phone and how far out).
     //: Where ``id``'s hands are as last drawn, in their own frame (metres, facing +z, the floor at

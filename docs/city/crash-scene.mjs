@@ -268,7 +268,7 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
         const kneel = { x: first.x + Math.cos(a.yaw) * 0.55 * sideOf, z: first.z - Math.sin(a.yaw) * 0.55 * sideOf };
         let at, face, walking = false;
         if (tw < P.out) { const u = Math.min(1, tw / P.out); at = lerpXZ(cab, kneel, u); face = kneel; walking = u < 1; }
-        else if (tw < P.out + P.treat) { at = kneel; face = first; m.move = "Crouch"; m.moveKey = `${a.id}:treat`; }
+        else if (tw < P.out + P.treat) { at = kneel; face = first; m.move = "CPR"; m.moveKey = `${a.id}:treat`; }   // (Crouch where CPR is not baked: npc-figures MOVE_STAND_IN)
         else { const u = Math.min(1, (tw - P.out - P.treat) / P.fetch); const to = behind(a, BACK.face + 0.7, sideOf * 0.55); at = lerpXZ(kneel, to, u); face = u < 1 ? to : doors; walking = u < 1; }
         m.x = at.x; m.z = at.z; m.yaw = Math.atan2(-(face.x - at.x), -(face.z - at.z)); m.moving = walking; m.visible = true;
       });

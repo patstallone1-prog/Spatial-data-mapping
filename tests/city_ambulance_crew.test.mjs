@@ -52,7 +52,7 @@ test("an ambulance call plays in order: lamps, pull up, crew out, treated, loade
     for (const q of crew) {
       assert.equal(q.role, "paramedic"); assert.equal(q.person.role, "paramedic");
       assert.ok(Number.isFinite(q.x) && Number.isFinite(q.z) && Number.isFinite(q.yaw));
-      if (q.move === "Crouch") { sawCrouch = true; apart = Math.min(apart, Math.hypot(q.x - hurt.x, q.z - hurt.z)); }
+      if (q.move === "CPR" || q.move === "Crouch") { sawCrouch = true; apart = Math.min(apart, Math.hypot(q.x - hurt.x, q.z - hurt.z)); }
       if (q.work === "carry") sawCarry = true;
       if (q.work === "door") sawDoor = true;
     }

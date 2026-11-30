@@ -77,6 +77,9 @@ RULES = [
     (["tests/mechanics_holdout.mjs"], ["tests/mechanics.test.mjs"]),
     # run in Blender, not importable here: the moves it writes are what the test reads
     (["tools/avatars/build_moves.py", "tools/avatars/thin_moves.py", "docs/city/models/moves/**", "docs/city/moves-sheet.html"], ["tests/test_moves_library.py"]),
+    # Kimodo's variations (docs/85): the batch talks to a web demo and the build runs in Blender;
+    # the spec, the prep's maths and the published takes are what the test reads
+    (["tools/avatars/kimodo_*.py", "tools/avatars/build_kimodo_moves.py", "tools/avatars/soma77_tpose.json", "docs/city/models/moves/variants/**"], ["tests/test_kimodo_variants.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

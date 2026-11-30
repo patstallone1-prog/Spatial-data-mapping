@@ -514,7 +514,11 @@ placeCamera();
 //: file per body -- the creator's male and female, and the Soldier). A move is played over the
 //: idle, walk or run, faded in and back out by the mixer (playWalkerMove), so nothing snaps; while
 //: one plays, the idle/walk/run asked for is only noted, and taken up as the move fades.
-var WALKER_MOVES = { files: new Map(), manifest: null, active: null, want: null };
+var WALKER_MOVES = { files: new Map(), manifest: null, active: null, want: null,
+  // Kimodo's variations of every move (docs/85; city/move-variants.mjs): per body the clips, the
+  // table of takes per move, and the last take of each played (not played twice running).
+  varFiles: new Map(), varManifest: null, lib: null, table: null, tableBody: null, last: {}, rng: Math.random,
+  idle: { since: 0, due: 0, cycleEnd: 0, take: null }, calm: true };
 //: Which body's moves fit the walker now: the creator figure's, or the Soldier's.
 function walkerMovesBody() {
   return walkerFigure && walkerFigure.holder.parent === avatar ? (walkerFigure.body === "female" ? "female" : "male") : "soldier";
@@ -526,27 +530,83 @@ function loadWalkerMoves(body = walkerMovesBody()) {
     if (!WALKER_MOVES.manifest) WALKER_MOVES.manifest = fetch(sharedAsset("city/models/moves/moves.json")).then((r) => (r.ok ? r.json() : null))
       .then((m) => { WALKER_MOVES.reach = m; return m; }).catch(() => null);
   }
-  return WALKER_MOVES.files.get(body).then((clips) => { if (body === walkerMovesBody()) addWalkerMoveActions(clips); return clips; });
+  if (!WALKER_MOVES.varFiles.has(body)) {
+    // (The variations come after the moves: the moves are what the game asks for by name.)
+    WALKER_MOVES.varFiles.set(body, new GLTFLoader().loadAsync(sharedAsset(`city/models/moves/variants/${body}.glb`))
+      .then((g) => g.animations || []).catch((error) => { console.warn("Move variations unavailable:", body, error?.message || error); return []; }));
+    if (!WALKER_MOVES.varManifest) {
+      WALKER_MOVES.varManifest = Promise.all([
+        fetch(sharedAsset("city/models/moves/variants/variants.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        import(sharedAsset("city/move-variants.mjs?rev=__CITY_HASH__")).catch(() => null),
+      ]).then(([m, lib]) => { WALKER_MOVES.lib = lib; return m; });
+    }
+  }
+  return WALKER_MOVES.files.get(body).then(async (clips) => {
+    if (body === walkerMovesBody()) addWalkerMoveActions(clips);
+    const [more, manifest] = await Promise.all([WALKER_MOVES.varFiles.get(body), WALKER_MOVES.varManifest]);
+    if (body === walkerMovesBody() && more.length) {
+      addWalkerMoveActions(more);
+      walkerVariantTable(manifest, body);
+    }
+    return clips;
+  });
 }
 //: The moves as actions on the walker's mixer (each time the mixer is made anew).
 function addWalkerMoveActions(clips) {
   if (!avatarMixer || !clips) return;
   for (const clip of clips) if (!avatarActions[clip.name]) avatarActions[clip.name] = avatarMixer.clipAction(clip);
 }
+//: The takes of every move this body can play (originals as take 0): move-variants.mjs.
+function walkerVariantTable(manifest = null, body = walkerMovesBody()) {
+  const M = WALKER_MOVES, lib = M.lib;
+  if (!lib || !avatarActions) return null;
+  if (manifest || M.tableBody !== body || M.tableActions !== avatarActions) {
+    const m = manifest || M.varManifestValue;
+    if (!m) return M.table;
+    M.varManifestValue = m;
+    M.table = lib.variantTable(m, body, Object.keys(avatarActions));
+    for (const e of Object.values(M.table)) for (const t of e.takes) if (t.duration == null) t.duration = avatarActions[t.name]?.getClip().duration ?? null;
+    M.tableBody = body; M.tableActions = avatarActions;
+  }
+  return M.table;
+}
+//: Whether the walker can play move ``name`` (its own clip, or a variation of it).
+function walkerHasMove(name) {
+  return Boolean(avatarActions && (avatarActions[name] || walkerVariantTable()?.[name]?.takes.length));
+}
 //: Play move ``name`` once (or ``loop``), at ``speed``; faded in over ``fade`` s and back out over
-//: ``out``. Returns {duration} or null where there is no such move.
-function playWalkerMove(name, { fade = 0.12, out = 0.18, speed = 1, loop = false, length = null } = {}) {
-  const a = avatarActions[name];
+//: ``out``. Returns {duration} or null where there is no such move. Where the move has variations
+//: (docs/85), the take is chosen each time (move-variants.mjs chooseTakes): never the same twice
+//: running, a second laid under it at a share of the weight, its tempo moved a touch; a held loop
+//: goes on to another take each time it comes round. ``exact``: the move's own clip, as captured.
+function playWalkerMove(name, { fade = 0.12, out = 0.18, speed = 1, loop = false, length = null, exact = false } = {}) {
+  const M = WALKER_MOVES;
+  const entry = exact ? null : walkerVariantTable()?.[name];
+  const plan = entry && M.lib ? M.lib.chooseTakes(entry, M.rng, M.last[name]) : null;
+  const a = avatarActions[plan?.take || name];
   if (!a || !avatarMixer) return null;
+  if (plan) M.last[name] = plan.take;
+  const rate = speed * (plan?.tempo || 1);
   // (``length``: only so many seconds of the clip from its start -- the share of a long loop an act
   // takes -- then it lets go.)
-  const M = WALKER_MOVES, now = performance.now(), duration = Math.min(a.getClip().duration, length ?? Infinity) / speed;
+  const now = performance.now(), duration = Math.min(a.getClip().duration, length ?? Infinity) / rate;
+  const u = plan?.under ? avatarActions[plan.under] : null;
   if (M.active && M.active.action !== a) M.active.action.fadeOut(fade);
+  if (M.active?.under && M.active.under !== a && M.active.under !== u) M.active.under.fadeOut(fade);
   if (!M.active && avatarActiveAction && avatarActiveAction !== a) { M.want = avatarActiveAction; avatarActiveAction.fadeOut(fade); }
+  const w = u ? plan.weight : 0;
   a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-  a.clampWhenFinished = !loop; a.timeScale = speed; a.setEffectiveWeight(1); a.fadeIn(fade).play();
+  a.clampWhenFinished = !loop; a.timeScale = rate; a.setEffectiveWeight(1 - w); a.fadeIn(fade).play();
+  let ratio = 1;
+  if (u) {
+    // (Laid under it: started with it and ended with it, whatever its own length.)
+    ratio = WALKER_MOVES.lib.underRate(a.getClip().duration, u.getClip().duration);
+    u.reset(); u.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    u.clampWhenFinished = !loop; u.timeScale = rate * ratio; u.setEffectiveWeight(w); u.fadeIn(fade).play();
+  }
   avatarActiveAction = null;
-  M.active = { name, action: a, end: loop ? Infinity : now + duration * 1000, out };
+  M.active = { name, action: a, under: u, ratio, weight: w, end: loop ? Infinity : now + duration * 1000, out, reach: plan?.reach || null,
+    chain: loop && entry?.blend === "chain" && entry.takes.length > 1 ? now + (a.getClip().duration / rate) * 1000 : null, seam: plan?.seam || 0.35 };
   return { duration };
 }
 //: The move playing (``name``, or any) let go: faded back to the idle, walk or run.
@@ -554,14 +614,64 @@ function stopWalkerMove(name = null) {
   const m = WALKER_MOVES.active;
   if (m && (!name || m.name === name)) m.end = performance.now();
 }
-//: Each frame, before the mixer: a move at its end fades out into what is wanted underneath.
+//: Each frame, before the mixer: a move at its end fades out into what is wanted underneath; a held
+//: loop with variations goes on to its next take as it comes round; standing about, the next idle
+//: take, and now and then a fidget (docs/85 section 3.2).
 function walkerMoveStep() {
-  const M = WALKER_MOVES, m = M.active;
-  if (!m || performance.now() < m.end - m.out * 1000) return;
+  const M = WALKER_MOVES, m = M.active, now = performance.now();
+  if (m?.under) m.under.timeScale = m.action.timeScale * m.ratio;
+  if (m && m.chain && now >= m.chain && now < m.end - m.out * 1000) walkerChainNext(m, now);
+  if (!m) { walkerIdleStep(now); return; }
+  if (now < m.end - m.out * 1000) return;
   m.action.fadeOut(m.out);
+  m.under?.fadeOut(m.out);
   const base = M.want || avatarActions.Idle || null;
   M.active = null; M.want = null;
+  M.idle.since = now;
   if (base && base !== m.action) { base.reset().fadeIn(m.out).play(); avatarActiveAction = base; }
+}
+//: A held loop on to its next take (never the same twice running), cross-faded over its seam.
+function walkerChainNext(m, now) {
+  const M = WALKER_MOVES, entry = walkerVariantTable()?.[m.name];
+  const plan = entry && M.lib ? M.lib.chooseTakes(entry, M.rng, M.last[m.name]) : null;
+  const next = plan ? avatarActions[plan.take] : null;
+  if (!next || next === m.action) { m.chain = now + (m.action.getClip().duration / Math.max(0.05, m.action.timeScale)) * 1000; return; }
+  M.last[m.name] = plan.take;
+  const rate = m.action.timeScale, w = m.weight;
+  next.reset(); next.setLoop(THREE.LoopRepeat, Infinity); next.timeScale = rate; next.setEffectiveWeight(1 - w); next.play();
+  next.crossFadeFrom(m.action, plan.seam, false);
+  if (m.under) m.ratio = M.lib.underRate(next.getClip().duration, m.under.getClip().duration);
+  m.action = next;
+  m.reach = plan.reach;
+  m.chain = now + (next.getClip().duration / Math.max(0.05, rate)) * 1000;
+}
+//: Standing about: the idle goes round its takes, and after a while a fidget is done (a look round,
+//: a glance at the watch, a stretch) -- only when nothing else has the body (``calm``: City sets it).
+function walkerIdleStep(now) {
+  const M = WALKER_MOVES, I = M.idle;
+  const idle = avatarActiveAction && (avatarActiveAction === avatarActions.Idle || /^Idle~\d+$/.test(avatarActiveAction.getClip().name));
+  if (!idle || !M.lib) { I.since = now; I.due = 0; I.cycleEnd = 0; return; }
+  const entry = walkerVariantTable()?.Idle;
+  if (!I.cycleEnd) I.cycleEnd = now + (avatarActiveAction.getClip().duration / Math.max(0.05, avatarActiveAction.timeScale)) * 1000;
+  if (entry && entry.takes.length > 1 && now >= I.cycleEnd) {
+    const plan = M.lib.chooseTakes(entry, M.rng, M.last.Idle || avatarActiveAction.getClip().name);
+    const next = avatarActions[plan.take];
+    if (next && next !== avatarActiveAction) {
+      M.last.Idle = plan.take;
+      next.reset(); next.setLoop(THREE.LoopRepeat, Infinity); next.timeScale = 1; next.setEffectiveWeight(1); next.play();
+      next.crossFadeFrom(avatarActiveAction, plan.seam || 0.35, false);
+      avatarActiveAction = next;
+    }
+    I.cycleEnd = now + (avatarActiveAction.getClip().duration / Math.max(0.05, avatarActiveAction.timeScale)) * 1000;
+  }
+  if (!I.due) I.due = M.lib.fidgetDue(M.rng);
+  if (M.calm && !state.firstPerson && now - I.since > I.due * 1000) {
+    let night = false;
+    try { night = (window.kerbsideEnvironment?.snapshot?.()?.night?.dark ?? 0) > 0.5; } catch { night = false; }
+    const move = M.lib.chooseFidget(M.rng, walkerHasMove, { night: Boolean(night) });
+    I.since = now; I.due = 0;
+    if (move) playWalkerMove(move, { fade: 0.3, out: 0.4 });
+  }
 }
 function setAvatarAction(name) {
   // (A move playing: what is asked for underneath waits for it.)
@@ -572,6 +682,8 @@ function setAvatarAction(name) {
   }
   const next = avatarActions[name] || avatarActions.Walk || avatarActions.Run || avatarActions.Idle;
   if (!next || next === avatarActiveAction) return;
+  // (Standing already, in one of the idle's takes: that is the idle.)
+  if (name === "Idle" && avatarActiveAction && /^Idle~\d+$/.test(avatarActiveAction.getClip().name)) return;
   next.reset().fadeIn(0.18).play();
   if (avatarActiveAction) avatarActiveAction.fadeOut(0.18);
   avatarActiveAction = next;
