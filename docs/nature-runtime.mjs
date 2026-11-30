@@ -933,7 +933,8 @@ if(fract(dot(gl_FragCoord.xy,vec2(.75487766,.56984029)))>1.-smoothstep(${NEAR0}.
       }
     }
     if(trailI.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(trailP,3));g.setAttribute("color",new THREE.Float32BufferAttribute(trailC,3));g.setIndex(trailI);g.computeVertexNormals();
-      const mesh=new THREE.Mesh(g,material);mesh.userData.surface="nature_trail";mesh.userData.provenance="OpenStreetMap; unknown widths/finish inferred";group.add(mesh);}
+      const trailMaterial=material.clone();trailMaterial.userData={...trailMaterial.userData,nearSurface:"trail"};// (near: Poly Haven's gravel ground over the trail's colours, docs/86)
+      const mesh=new THREE.Mesh(g,trailMaterial);mesh.userData.surface="nature_trail";mesh.userData.provenance="OpenStreetMap; unknown widths/finish inferred";group.add(mesh);}
     group.userData.counts={trees:[...trees.values()].reduce((n,a)=>n+a.length,0),shrubs:[...shrubs.values()].reduce((n,a)=>n+a.length,0),rocks:rocks.length,trails:trailI.length/6,
       wildGrass:[...wildGrass.values()].reduce((n,a)=>n+a.length,0),deadwood:logs.length};group.userData.obstacles=obstacles;features.add(group);return group;
   }

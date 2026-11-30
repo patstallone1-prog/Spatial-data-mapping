@@ -2636,7 +2636,7 @@ function sandTexture() {
 }
 
 const BIKE_LANE = bikeLaneTexture();
-const SAND = sandTexture();
+const SAND = NEAR_SURFACE.mark(sandTexture(), "sand");   // (near: Poly Haven's coast sand, docs/86)
 const BIKE_LANE_M = 1.75;
 //: A two-way track mapped as its own way, where the map gives no width.
 const BIKE_TRACK_TWO_WAY_M = 2.4;

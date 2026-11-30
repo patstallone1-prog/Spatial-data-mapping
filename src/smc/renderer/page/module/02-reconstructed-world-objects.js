@@ -1005,6 +1005,27 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     apron: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
     wood: { tile_m: 2.0, mean: [0.313, 0.243, 0.18], relief: 0.8 },
     "painted-wood": { tile_m: 2.6, mean: [0.7, 0.652, 0.588], relief: 0.9 },
+    // From Poly Haven (CC0), tuned in Blender for the street's light (tools/materials, docs/86):
+    // ambient occlusion in, the shine damped, highlights rolled off, the colour taken to grey but
+    // for brick and stone. ``detail``: the share of the picture's light and dark laid on.
+    // A stuccoed wall (the city's commonest): a sand-float finish, its fine pits and ridges.
+    stucco: { tile_m: 1.8, mean: [0.606, 0.606, 0.605], relief: 0.7, detail: 0.8, source: "polyhaven:white_stucco_02" },
+    // A lawn, a yard or park grass: the blades and the thatch between them (the kind of grass and its green are the city's: grassTexture).
+    lawn: { tile_m: 2.0, mean: [0.419, 0.413, 0.400], relief: 0.5, detail: 0.55, source: "polyhaven:leafy_grass" },
+    // Bare soil: a tree pit, a bed, a park's dirt; crumbs, clods and grit.
+    soil: { tile_m: 2.0, mean: [0.308, 0.302, 0.295], relief: 0.8, detail: 0.9, source: "polyhaven:dirt" },
+    // A beach, Ocean Beach's dark granitic sand (the picture spans 15 m; read at 6, the grains a walk's size).
+    sand: { tile_m: 6.0, mean: [0.444, 0.438, 0.430], relief: 0.6, detail: 0.8, source: "polyhaven:coast_sand_01" },
+    // A flat roof's tar and gravel (most of the city's row-house roofs), seen from above.
+    "roof-gravel": { tile_m: 2.2, mean: [0.215, 0.214, 0.212], relief: 0.6, detail: 0.8, source: "polyhaven:tarred_gravel" },
+    // Poured rubber under a playground and on a court.
+    court: { tile_m: 2.0, mean: [0.281, 0.261, 0.258], relief: 0.4, detail: 0.7, source: "polyhaven:rubberized_track" },
+    // Rubble stone: the walls of the public stairways and the Presidio's retaining walls. The photograph is the wall (stoneWallTexture is its mean colour, flat).
+    stone: { tile_m: 2.0, mean: [0.538, 0.499, 0.443], relief: 1.0, detail: 1.0, source: "polyhaven:stone_wall" },
+    // A brick garden or retaining wall: the photograph is the wall (brickWallTexture is its mean colour, flat).
+    brick: { tile_m: 1.4, mean: [0.525, 0.378, 0.295], relief: 0.8, detail: 1.0, source: "polyhaven:red_brick" },
+    // A park trail's decomposed granite and loose gravel (nature-runtime.mjs).
+    trail: { tile_m: 3.0, mean: [0.461, 0.456, 0.447], relief: 0.7, detail: 0.85, source: "polyhaven:gravel_ground_01" },
   },
   byMap: new WeakMap(),
   uniforms: new Map(),
