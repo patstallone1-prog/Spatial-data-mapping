@@ -1,8 +1,15 @@
 # 79 — The phone
 
 T takes your phone out of your pocket. It comes up to the middle of the screen and grows to fill
-the window at a real phone's proportions (9 by 19.5). T again, Esc on its home screen, or the bar
-at its foot puts it away. The city keeps going behind it, because it is one shared world.
+the window at a real phone's proportions (9 by 19.5), always on its home screen with its six apps'
+icons, which come up one after another. An app you left open the last time is closed, as a real
+phone's is when you pick it up again (a notice or the money pill still opens its own app).
+
+**Closing an app.** Press the bar at the phone's foot and drag up. The app follows your finger and
+shrinks, with the home screen behind it. Let go after a short swipe (`CLOSE_SWIPE`, an eighth of
+the phone's height) or a flick, and the app flies back into its icon. Let go sooner and it settles
+back. A tap on the bar also closes the app. On the home screen the same swipe (or a tap) puts the
+phone away, as do T and Esc. The city keeps going behind it, because it is one shared world.
 
 The phone has six apps. Each is modelled on a well-known app but kept simpler, with large text
 and icons drawn for this game:
