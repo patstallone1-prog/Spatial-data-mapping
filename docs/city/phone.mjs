@@ -1,7 +1,9 @@
 // The phone in your pocket (docs/79-phone.md). T takes it out: it comes up from the pocket to the
 // middle of the screen and grows until it is as big as the window lets it be at a real phone's
-// shape (9 by 19.5), on its home screen of six apps. T again, Esc, or the bar at its foot (twice)
-// puts it away. The city goes on behind it: it is one shared world.
+// shape (9 by 19.5), always on its home screen of six apps. An app is closed by pressing the bar
+// at the phone's foot and dragging up: the app shrinks back into its icon on the home screen. T
+// again, Esc, or the same swipe on the home screen puts it away. The city goes on behind it: it is
+// one shared world.
 //
 //   Messages   conversations: players, the city's people (a boss, a lawyer, a cab driver,
 //              buyers), and the city's notices (messages-panel.mjs, drawn in the phone)
@@ -21,6 +23,8 @@ import { h } from "./phone/ui.mjs";
 
 //: A real phone's shape: width over height.
 export const PHONE_ASPECT = 9 / 19.5;
+//: How far up the bar an app is dragged to close it, as a share of the phone's height (or a flick).
+export const CLOSE_SWIPE = 0.12;
 //: The phone's size for a window ``W`` x ``H``: as tall as fits with a margin, at its shape; and
 //: as wide as fits if the window is narrow. Never under 260 px tall.
 export function phoneSize(W, H, margin = 12) {
@@ -62,8 +66,15 @@ export const PHONE_CSS = `
 #kb-phone .sbar .icons{display:flex;gap:6px;align-items:center}
 #kb-phone .sbar svg{height:12px;width:auto;fill:#f5f5f7}
 #kb-phone .body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
-#kb-phone .homebar{flex:none;height:26px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:4}
-#kb-phone .homebar i{display:block;width:36%;height:5px;border-radius:3px;background:rgba(255,255,255,.75)}
+#kb-phone .homebar{flex:none;height:30px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:4;touch-action:none;user-select:none}
+#kb-phone .homebar:active{cursor:grabbing}
+#kb-phone .homebar i{display:block;width:36%;height:5px;border-radius:3px;background:rgba(255,255,255,.75);transition:width .15s,background .15s}
+#kb-phone .homebar:hover i,#kb-phone .homebar.held i{width:40%;background:#fff}
+/* closing an app: the app follows the bar up and shrinks, the home screen behind it */
+#kb-phone .body>.home.under{position:absolute;inset:0;z-index:0}
+#kb-phone .body>.appv.lifted{position:relative;z-index:1;border-radius:calc(var(--pw,390px) * .1);overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.55);will-change:transform}
+#kb-phone .body>.appv.flying{transition:transform .3s cubic-bezier(.3,.8,.3,1),opacity .3s,border-radius .3s}
+#kb-phone .body>.appv.settling{transition:transform .22s cubic-bezier(.2,.9,.3,1.2),border-radius .22s}
 /* the home screen */
 #kb-phone .home{flex:1;display:flex;flex-direction:column;padding:4% 7% 0;background:radial-gradient(120% 80% at 20% 0%,#3b4f7a 0%,#1b2236 45%,#0b0e16 100%)}
 #kb-phone .home .clock{text-align:center;margin:4% 0 6%}
@@ -75,6 +86,10 @@ export const PHONE_CSS = `
 #kb-phone .widget .money{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #kb-phone .widget .money b{font-size:24px}
 #kb-phone .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:7% 6%;justify-items:center}
+/* the icons come up as the phone opens to its home screen */
+#kb-phone .home.arrive .app{animation:kbAppIn .34s cubic-bezier(.2,.9,.3,1.15) both;animation-delay:calc(var(--i,0) * 30ms + 60ms)}
+#kb-phone .home.arrive .widget,#kb-phone .home.arrive .clock{animation:kbAppIn .3s ease-out both}
+@keyframes kbAppIn{from{opacity:0;transform:scale(.6) translateY(12px)}to{opacity:1;transform:none}}
 #kb-phone .app{border:0;background:none;color:inherit;font:500 13px/1.2 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;padding:0;position:relative;width:100%}
 #kb-phone .app .ic{width:min(72px,calc(var(--pw,390px) * .19));aspect-ratio:1;border-radius:24%;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #kb-phone .app .ic svg{width:66%;height:66%}
@@ -147,7 +162,7 @@ export function createPhone(api) {
   el.hidden = true;
   const sbar = h("div", { className: "sbar" }, h("span", { className: "time" }), h("span", { className: "icons", innerHTML: SIGNAL }));
   const body = h("div", { className: "body" });
-  const homebar = h("div", { className: "homebar", title: "Home (tap); put the phone away (tap on the home screen, T or Esc)", role: "button", "aria-label": "Home" }, h("i"));
+  const homebar = h("div", { className: "homebar", title: "Drag up to close the app and go home (on the home screen: put the phone away)", role: "button", "aria-label": "Home" }, h("i"));
   el.append(h("div", { className: "scr" }, h("div", { className: "notch" }), sbar, body, homebar));
   doc.body.append(el);
   const ui = { open: false, app: null, appId: null, loaded: new Map(), timer: null, toastAt: 0, opening: null };
@@ -171,7 +186,10 @@ export function createPhone(api) {
         ui.timer = setInterval(() => tick(), 1000);
         api.onOpen?.();
       }
-      if (appId) await phone.show(appId, opts); else if (!ui.app) home(); else drawApp(true);
+      // (Taken out, it is on its home screen with its apps: the app last used is closed, as a
+      // phone's is when it is picked up again. Asked for an app -- the money pill, a notice -- it
+      // opens that.)
+      if (appId) await phone.show(appId, opts); else home(true);
       tick();
     },
     //: Back into the pocket.
@@ -212,12 +230,93 @@ export function createPhone(api) {
     },
     redraw: () => drawApp(true),
   };
-  homebar.onclick = () => { if (ui.appId) home(); else phone.close(); };
+  // The bar at the foot: pressed and dragged up, the app goes back into its icon (closeGesture).
+  homebar.onclick = (e) => { if (gesture.moved) { e.preventDefault(); return; } if (ui.appId) closeApp(); else phone.close(); };
+  const gesture = closeGesture();
 
-  function home() {
+  function home(arrive = false) {
     try { ui.app?.hide?.(); } catch (error) { console.warn("kerbside: phone app", error); }
     ui.app = null; ui.appId = null;
-    body.replaceChildren(homeScreen());
+    const screen = homeScreen();
+    if (arrive) { screen.classList.add("arrive"); ui.arrivedAt = performance.now(); }
+    body.replaceChildren(screen);
+  }
+  //: The app back into its icon on the home screen (the end of the swipe, or a tap on the bar).
+  function closeApp(view = body.querySelector(".appv"), under = null) {
+    const appId = ui.appId;
+    if (!appId || !view) return home();
+    if (!under) { under = homeScreen(); under.classList.add("under"); body.prepend(under); view.classList.add("lifted"); }
+    const icon = under.querySelector(`.app[data-app="${appId}"] .ic`);
+    const vr = view.getBoundingClientRect(), ir = icon?.getBoundingClientRect();
+    view.classList.add("flying");
+    if (ir && vr.width) {
+      const k = ir.width / vr.width;
+      const tx = ir.left + ir.width / 2 - (vr.left + vr.width / 2), ty = ir.top + ir.height / 2 - (vr.top + vr.height / 2);
+      view.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
+    } else view.style.transform = "translateY(-40%) scale(.2)";
+    view.style.opacity = "0";
+    view.style.borderRadius = "40%";
+    let done = false;
+    const finish = () => { if (done) return; done = true; home(); };
+    view.addEventListener("transitionend", finish, { once: true });
+    setTimeout(finish, 360);
+  }
+  //: Pressing the bar and dragging up. The app follows the finger and shrinks, the home screen
+  //: behind it; let go past CLOSE_SWIPE (a share of the phone's height) or flicked up and the app
+  //: closes into its icon, short of it and it settles back. On the home screen the swipe puts the
+  //: phone away.
+  function closeGesture() {
+    const g = { moved: false, id: null, y0: 0, t0: 0, view: null, under: null, dy: 0 };
+    const H = () => el.getBoundingClientRect().height || 800;
+    const lift = (dy) => {
+      const p = Math.min(1, dy / (H() * 0.45));
+      if (g.view) {
+        g.view.style.transform = `translateY(${-dy * 0.6}px) scale(${1 - 0.45 * p})`;
+        g.view.style.borderRadius = `calc(var(--pw,390px) * ${(0.1 + 0.1 * p).toFixed(3)})`;
+      } else el.style.transform = `translateY(${-dy * 0.35}px)`;
+    };
+    homebar.addEventListener("pointerdown", (e) => {
+      if (!ui.open || e.button > 0) return;
+      g.id = e.pointerId; g.y0 = e.clientY; g.t0 = performance.now(); g.moved = false; g.dy = 0;
+      g.view = ui.appId ? body.querySelector(".appv") : null; g.under = null;
+      homebar.classList.add("held");
+      try { homebar.setPointerCapture(e.pointerId); } catch { /* (a synthetic pointer) */ }
+    });
+    homebar.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== g.id) return;
+      g.dy = Math.max(0, g.y0 - e.clientY);
+      if (!g.moved && g.dy > 6) {
+        g.moved = true;
+        if (g.view) {
+          g.under = homeScreen(); g.under.classList.add("under"); body.prepend(g.under);
+          g.view.classList.remove("settling", "flying"); g.view.classList.add("lifted");
+        }
+      }
+      if (g.moved) lift(g.dy);
+    });
+    const end = (e) => {
+      if (e.pointerId !== g.id) return;
+      g.id = null; homebar.classList.remove("held");
+      if (!g.moved) return;
+      const fast = g.dy / Math.max(1, performance.now() - g.t0) > 0.6;
+      const enough = g.dy > H() * CLOSE_SWIPE || (fast && g.dy > 20);
+      if (g.view) {
+        if (enough && e.type === "pointerup") closeApp(g.view, g.under);
+        else {
+          const view = g.view, under = g.under;
+          view.classList.add("settling"); view.style.transform = ""; view.style.borderRadius = "";
+          setTimeout(() => { view.classList.remove("settling", "lifted"); under?.remove(); }, 230);
+        }
+      } else {
+        el.style.transform = "";
+        if (enough && e.type === "pointerup") phone.close();
+      }
+      // (The click that follows a drag is not a tap.)
+      setTimeout(() => { g.moved = false; }, 0);
+    };
+    homebar.addEventListener("pointerup", end);
+    homebar.addEventListener("pointercancel", end);
+    return g;
   }
   function homeScreen() {
     const t = api.clock?.() || { time: "", date: "" };
@@ -225,14 +324,14 @@ export function createPhone(api) {
     const goal = api.objective?.();
     const money = api.money?.();
     const apps = h("div", { className: "apps" }, ...APPS.map((a) => {
-      const b = h("button", { type: "button", className: "app", onclick: () => phone.show(a.id), "aria-label": `${a.name}${badges[a.id] ? `, ${badges[a.id]} new` : ""}` },
+      const b = h("button", { type: "button", className: "app", style: `--i:${APPS.indexOf(a)}`, "data-app": a.id, onclick: () => phone.show(a.id), "aria-label": `${a.name}${badges[a.id] ? `, ${badges[a.id]} new` : ""}` },
         h("span", { className: "ic", style: `background:${a.tint}`, innerHTML: glyph(a.id) }), a.name, badges[a.id] ? h("em", {}, String(Math.min(99, badges[a.id]))) : null);
       return b;
     }));
     const widgets = [];
     if (money) widgets.push(h("button", { type: "button", className: "widget", onclick: () => phone.show("finances") }, h("small", {}, "Wallet"), h("div", { className: "money" }, h("b", {}, money.balance), money.owed ? h("span", { style: "color:#ff9f0a" }, `owed ${money.owed}`) : h("span", { style: "opacity:.7" }, money.where || ""))));
     if (goal) widgets.push(h("button", { type: "button", className: "widget", onclick: () => phone.show("maps", { focus: goal }) }, h("small", {}, "Next"), h("b", {}, goal.label), Number.isFinite(goal.d) ? h("span", { style: "opacity:.75;font-size:14px" }, goal.dText) : null));
-    return h("div", { className: "home" }, h("div", { className: "clock" }, h("b", {}, t.time), h("span", {}, t.date)), ...widgets, apps, h("div", { className: "dock" }, "T or Esc puts the phone away"));
+    return h("div", { className: "home" }, h("div", { className: "clock" }, h("b", {}, t.time), h("span", {}, t.date)), ...widgets, apps, h("div", { className: "dock" }, "Swipe up from the bar to close an app · T or Esc puts the phone away"));
   }
   function drawApp(force = false) { if (ui.open && ui.app) { try { ui.app.draw?.(force); } catch (error) { console.warn("kerbside: phone app", error); } } }
   //: Each second while it is out: the clock, the home screen's figures, the app's live parts.
@@ -240,7 +339,9 @@ export function createPhone(api) {
     if (!ui.open) return;
     const t = api.clock?.();
     if (t) sbar.querySelector(".time").textContent = t.time;
-    if (!ui.app) { body.replaceChildren(homeScreen()); return; }
+    // (Not while an app is being swiped away over it.)
+    // (Nor while its icons are still coming up.)
+    if (!ui.app) { if (!body.querySelector(".appv") && performance.now() - (ui.arrivedAt || 0) > 700) body.replaceChildren(homeScreen()); return; }
     drawApp(false);
   }
   globalThis.addEventListener?.("keydown", (e) => {
