@@ -1197,16 +1197,20 @@ if (kbNsF > 0.0) {
   // The joints: every square's, all alike, on the walk's top. The lip, a driveway and the curb's
   // face have none (mode "lip").
   float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0;
-  // A tooled joint is a groove a quarter-inch wide with radiused shoulders, in the same concrete:
-  // only the shadow in it is darker.
-  float kbSwGroove = (1.0 - smoothstep(0.0025, 0.0065 + kbSwPx, kbSwJ)) * min(1.0, 0.0085 / (kbSwPx + 0.002));
+  // A tooled joint: a groove some 3/8 inch across, in the same concrete, its shadow darker. Drawn
+  // as a line with a crisp edge at every distance -- its own width close to (edged to the pixel,
+  // not smoothed over a centimetre), and never less than a pixel's width further off -- so the
+  // squares always read. (It was dark only within 2.5 mm of the joint and gone by 6.5 mm, a third
+  // as dark: up close the photograph's grain swallowed it and the squares blended out.)
+  float kbSwHalf = max(0.005, kbSwPx * 0.6);
+  float kbSwGroove = kbSwJ > 8.0 ? 0.0 : clamp((kbSwHalf - kbSwJ) / kbSwPx + 0.5, 0.0, 1.0);
   // The broom, pulled across the walk and the lip alike: fine streaks along it, each a shade
   // off the next, wavering a little as a broom does; none on a face.
   float kbSwAlong = kbSwS.x * kbSwMs.x + 0.004 * sin(kbSwS.y * kbSwMs.y * 9.8);
   float kbSwStreak = fract(sin(floor(kbSwAlong * 260.0) * 91.7) * 43758.5);
   float kbSwBroom = (kbSwStreak - 0.5) * kbSwUp * (1.0 - smoothstep(0.002, 0.01, kbSwPx));
   vec3 kbSwC = diffuseColor.rgb * (1.0 + 0.11 * kbSwBroom);
-  kbSwC *= 1.0 - 0.42 * kbSwGroove;
+  kbSwC *= 1.0 - 0.5 * kbSwGroove;
   diffuseColor.rgb = mix(diffuseColor.rgb, kbSwC, kbNsF);
   // The shoulders fall toward the joint: the light bends that way just either side of it.
   float kbSwSh = smoothstep(0.002, 0.005, kbSwJ) * (1.0 - smoothstep(0.005, 0.013, kbSwJ)) * (1.0 - smoothstep(0.004, 0.02, kbSwPx));

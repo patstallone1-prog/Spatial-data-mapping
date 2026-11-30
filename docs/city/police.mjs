@@ -17,6 +17,7 @@
 //
 // createPolice(api) is the view's (view.mjs passes what it needs); the decisions are law.mjs's.
 import { callPlan, callStep, crimeOf, pickUnit, pursuitStep, sirenSpeed, stopOutcome } from "./law.mjs";
+import { policeSees, seesIt } from "./enforcement.mjs";
 
 //: The car called to an arrest, pulled up at the kerb: looked for within ``reach_m`` of you, its
 //: centre ``off_m`` out into the road from the kerb line (half a car's width and a hand), and its
@@ -55,11 +56,15 @@ export function barFlash(t) {
 export function createPolice(api) {
   const { THREE, R, group, notify, send, me, car, speedLimitAt, streets, alongRoute, lane, patrolCars, stationAt, exitCar, entering, placeAvatar, avatarVisible, homeAt, groundAt, fmt, faceYaw } = api;
   const L = R.law, D = L.dispatch, Q = L.pursuit, A = L.arrest;
+  //: Whether a building stands between two points (the page's line of sight): who saw what.
+  const blocked = (ax, az, bx, bz) => Boolean(api.sightBlocked?.(ax, az, bx, bz));
   const crimes = [];          // offences waiting on a witness: {id, offence, kind, x, z, t0, victim, plate, considered, callers}
   const units = new Map();    // cars sent: id -> unit
   const hidden = new Set();   // the city's own patrol cars taken off their round while they answer
   let arrest = null, siren = null, cuffs = null, pose = null;
   const busy = () => new Set([...units.values()].map((u) => u.fromId));
+  //: How long (ms) a caller points you out once their call is through.
+  const POINT_MS = 2600;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const focus = () => (car.active ? car : me());
   const nameFor = (seed) => { let h = 0; for (const c of String(seed)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `${FIRST[h % FIRST.length]} ${OFFICERS[(h >>> 5) % OFFICERS.length]}`; };
@@ -75,8 +80,8 @@ export function createPolice(api) {
     if (crimes.length > 8) crimes.shift();
     // A victim in a car (the other driver in a crash) calls from it: not drawn, but timed the same.
     if (victim && unseenVictim) { const plan = callPlan(R, c.kind, { role: "victim", seed: `${c.id}:victim` }); if (plan.calls) c.callers.set(`victim:${victim.id}`, { plan, unseen: true, name: victim.name, role: "victim" }); }
-    // An officer who saw it.
-    const near = [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => dist(u, at) <= R.enforcement.witness.police_reach_m);
+    // An officer who saw it: near, and in plain sight -- not round the corner of a block.
+    const near = [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => policeSees(R, u, at, { blocked }));
     if (near) seenByPolice(c, near);
   }
   //: Seen by an officer: it is theirs at once -- reported, and after you from where they are.
@@ -128,10 +133,14 @@ export function createPolice(api) {
     let posed = false;
     for (const c of crimes) {
       if (c.reported) continue;
-      if (!c.considered.has(id) && Math.hypot(entry.x - c.x, entry.z - c.z) < 24 && performance.now() - c.t0 < 30_000) {
+      if (!c.considered.has(id) && Math.hypot(entry.x - c.x, entry.z - c.z) < R.enforcement.witness.person.range_m && performance.now() - c.t0 < 30_000) {
         c.considered.add(id);
         const role = c.victim && String(c.victim.id) === String(id) ? "victim" : "bystander";
-        if (c.callers.size < 3) {
+        // Only one who saw it may call it in (enforcement.mjs seesIt: looking that way or near
+        // enough to hear, no building between, not indoors): everyone within 24 m could, behind
+        // a wall or facing away.
+        const saw = role === "victim" || seesIt(R, { x: entry.x, z: entry.z, yaw: entry.yaw, indoors: entry.indoors, down }, c, { blocked });
+        if (saw && c.callers.size < 3) {
           mind ||= typeof mindOf === "function" ? mindOf() : mindOf;
           const plan = callPlan(R, c.kind, { role, temperament: mind, alarm: c.alarm, fought: role === "victim", seed: `${c.id}:${id}`, phone: role === "victim" && c.victim?.phone != null ? c.victim.phone : phone });
           if (plan.calls) c.callers.set(id, { plan, name: entry.person?.name || "someone", role });
@@ -150,7 +159,15 @@ export function createPolice(api) {
         if (was !== k.plan.state && k.plan.state === "phone" && d < 60 && !c.told) { c.told = true; notify(k.role === "victim" ? `${k.name} has their phone out: they're calling the police.` : "Someone who saw it has their phone out."); }
         if (was === "talking" && k.plan.state === "phone" && d < 4) notify("You came at them: the call is cut off. They'll try again.");
       }
-      if (k.plan.state === "reported") report(c, k);
+      if (k.plan.state === "reported") {
+        if (!c.reported) k.pointUntil = performance.now() + POINT_MS;
+        report(c, k);
+      }
+      // Through to 911, they point you out (Kimodo's Point) for a moment, if you are in sight.
+      if (!down && k.pointUntil > performance.now() && Math.hypot(entry.x - you.x, entry.z - you.z) < 40) {
+        entry.moving = false; entry.gesture = { kind: "point", f: 1 }; entry.yaw = Math.atan2(-(you.x - entry.x), -(you.z - entry.z));
+        entry.activity = "pointing you out"; posed = true;
+      }
     }
     return posed;
   }
@@ -310,7 +327,7 @@ export function createPolice(api) {
   function startStop(u, onFoot = false) {
     u.phase = "stop"; u.v = 0; u.t = 0;
     const outcome = stopOutcome(R, [...u.offences].map((id) => ({ crime: u.kinds.get(id) || "speeding" })), { resisting: u.plateRead || u.resisting });
-    u.stop = { outcome, step: onFoot ? (outcome === "arrest" ? "grab" : "talk") : "out", t: 0 };
+    u.stop = { outcome, step: onFoot ? (outcome === "arrest" ? "hands" : "talk") : "out", t: 0 };
     if (!u.officer) u.officer = { x: u.x, z: u.z, yaw: u.yaw, moving: false };
     u.officer.run = false;
     if (outcome === "arrest") { arrest = u; notify(`Officer ${u.name}: "Hands where I can see them!"`); }
@@ -333,13 +350,15 @@ export function createPolice(api) {
       if (walkTo(o, door, Q.officer_walk_ms, dt)) {
         if (S.outcome === "cite") { S.step = "talk"; S.t = 0; }
         else if (car.active) { if (S.t > 2 && !S.asked) { S.asked = true; notify(`"Step out of the vehicle."`); exitCar(); } }
-        else if (!entering()) { S.step = "grab"; S.t = 0; }
+        else if (!entering()) { S.step = "hands"; S.t = 0; }
         o.yaw = Math.atan2(-(at.x - o.x), -(at.z - o.z));
       }
       return;
     }
     if (S.step === "talk") {
       o.moving = false; o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z));
+      // (Calling your licence in on the shoulder radio while they write it up: Kimodo's Radio.)
+      o.gesture = S.t > 0.6 && S.t < 3.2 ? { kind: "radio", f: 1, key: `${u.id}:radio` } : null;
       if (S.t > 1 && !S.sent) {
         S.sent = true;
         send("police_stop", { offences: [...u.offences], outcome: "cite", officer: { name: u.name } }).then((r) => {
@@ -404,6 +423,15 @@ export function createPolice(api) {
       return S.t - S.best.t > STALL_S && d < 1.2;
     };
     const watched = (x, z) => { if (!S.seen || performance.now() - S.seen > 5000) { S.seen = performance.now(); api.incident?.("arrest", x, z); } };
+    if (S.step === "hands") {
+      // "Hands where I can see them!": the officer squared up to you, a hand out to stop you
+      // (Halt); your hands up (HandsUp, docs/85 -- the posed arms where the body has no take).
+      o.moving = false; o.work = null; o.yaw = yawTo(o, you); o.gesture = { kind: "halt", f: Math.min(1, S.t / 0.3), key: `${u.id}:halt` };
+      pose = { kind: "hands_up", f: Math.min(1, S.t / 0.45), mocap: hold("HandsUp") };
+      watched(you.x, you.z);
+      if (S.t > 1.8) { hold(null); o.gesture = null; S.step = "grab"; S.t = 0; }
+      return;
+    }
     if (S.step === "grab") {
       // Where to: a wall near (the officer's choice), else the car's side.
       if (!S.spot) {

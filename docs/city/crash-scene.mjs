@@ -253,7 +253,7 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     const c = work ? list[work.i] : null, st = work ? stretcherAt(work.k) : null;
     const P = a.plan, tw = a.phase === "working" ? (now - a.at) / 1000 : 0;
     G.stretcher.visible = Boolean(work);
-    for (const m of G.crew) { m.visible = false; m.work = null; m.move = null; m.moving = false; }
+    for (const m of G.crew) { m.visible = false; m.work = null; m.move = null; m.moveWalks = false; m.moving = false; }
     // The back doors: swung open as the crew come back for the stretcher, shut again by one of them
     // before it goes.
     const opened = a.phase === "working" ? Math.max(0, Math.min(1, (tw - (P.work - OPEN_S)) / OPEN_S))
@@ -291,6 +291,12 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
         const off = (k ? 1 : -1) * 1.2;
         m.x = sx - Math.sin(heading) * off; m.z = sz - Math.cos(heading) * off; m.yaw = heading + (k ? Math.PI : 0);
         m.moving = moving; m.work = "carry"; m.visible = !st.in && !(k === 1 && slid > 0.35);
+        // (Kimodo's, docs/85: bent to the stretcher's bar and lifting it with the casualty on it,
+        // at the casualty; wheeling it, hands on its bar, on the way. npc-figures stands Crouch in
+        // for the lift where it is not baked.)
+        const lifting = st.reach >= 1 && !st.carried && st.lift < 0.74;
+        if (lifting) { m.move = "StretcherLift"; m.moveKey = `${a.id}:${work.i}:lift`; m.moveWalks = false; }
+        else if (moving) { m.move = "StretcherCarry"; m.moveKey = `${a.id}:${work.i}:carry`; m.moveWalks = true; }
       });
       c.pose = st.carried ? { x: sx, z: sz, lift: st.lift + 0.12, yaw: heading, hidden: st.in } : null;
     }

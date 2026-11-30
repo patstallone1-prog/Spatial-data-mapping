@@ -237,14 +237,32 @@ Wired in this round:
 | PickUpFloor, Throw | The walker picking a thing up off the ground and throwing (view.mjs `ACT_MOVES`; the captured Throw had not been played before) |
 | Every existing move | Its takes, mixed (sections 2 and 3), wherever it was played before |
 
-Built and published, with the call site still to come (each falls back to what is done today):
+Wired in the second round (2026-11-29), each falling back to what was done before where a body has no take:
 
-| Move | Where it is meant to play |
+| Move | Played by |
 |---|---|
-| WalkStart, WalkStop, TurnLeft, TurnRight | The walker's first and last steps, and step turns (module 26 walkSteer): need the stride matched to the walking speed |
+| WalkStart, WalkStop | The walker setting off from standing and coming to a stand (module 22 `walkerGaitStep`, from `setAvatarAction` Idle -> Walk/Run and back), quickened to a 0.6 s step, never twice within 1.5 s, not in a step turn, on steps, afloat or from the eyes. Prep takes their travel out (`carried`): the page moves the body. |
+| TurnLeft, TurnRight | A step turn on the spot (module 26 `walkerTurnMove` from `walkSteer`), played while the turn is held and let go when it ends; it takes over a fidget, nothing else. Prep takes the clip's own whole-body turn out (`spin`): the page turns the walker at its rate. |
+| CarEnter, CarExit | Getting into and out of the driver's seat (view.mjs `entryMove`): the page still places and turns the body along car-entry.mjs, slowed and the clip quickened to meet at 2 s; the posed bends and the hip drop are skipped while it plays (`spin` in prep). |
+| BusBoard | Up a bus's step (view.mjs `board`), the walker hidden inside once most of it has played; a taxi hides at once. |
+| OpenDoor, PressButton, HandOver, Receive | A shop's door in and out, the garage opener, a parcel or an errand handed over, a thing taken at a counter (view.mjs `moveOnce`, only when no act already has the body). |
+| ReachHigh, SetDown, PickUpFloor | The reaches (view.mjs `ACT_MOVES`): up to a shelf at 1.7 m or more, setting a thing down below 0.5 m, gathering off the ground. A shelf between keeps the posed arm (reachPose), which lands the hand on the thing. |
+| Block, Stumble | A blow taken (view.mjs `knockBack`): on the guard if you threw a punch in the last 1.4 s, else off balance; not in a car or at speed (that is the knockback and the fall). |
+| SeatIdle, SitEat, WipeMouth | Sat in a seat: SeatIdle, SitEat while a meal is in front of you, the mouth wiped once it is finished, then sat on (view.mjs `seatedMove`, `stepSeat`). The seated body had no pose before (from the eyes only the eye height came down). |
+| PushCart | A cart, trolley, pram or hand truck pushed while it goes (view.mjs `cartMove`); anything else pushed keeps the posed arms. |
+| Vault | Over a low wall (climb-play.mjs): the page's arc carries the body up and over in 0.9 s, the clip quickened to it, its rise capped at the take-off height in prep (`carried: "arc"`); the hand still lands on the top by IK. |
+| StretcherLift, StretcherCarry | The ambulance crew lifting the stretcher and carrying it to the ambulance (crash-scene.mjs; baked for the crowd, Crouch where not). |
+| LieHurt | Anyone down for more than 2.5 s, and a crash casualty lying on the back (view.mjs `crowdMoveFor`), after the fall. |
+| HandsUp, Halt, Radio, Point | An arrest on foot (police.mjs): the officer's hand up to halt you and yours raised before the grab; the officer on the radio while talking; a witness pointing you out when they report you. |
+
+Still built and published with no call site:
+
+| Move | Why |
+|---|---|
 | Walk, Run takes for the walker's own walking | Module 26 sets the walk's rate from the pace for the original clip's stride; a take's stride differs, so a take would slide. They play where a move asks for "Walk" (the police escort). |
-| OpenDoor, PressButton, HandOver, Receive, ReachHigh, SetDown, WipeMouth | Doors, buttons, tills, counters, shelves, set-downs, after eating. A hand that has to land on a thing is posed to it today (body-moves.mjs reachPose, setDownPose; eat-play): the take would go under the posed arm. |
-| CarEnter, CarExit, BusBoard, BusStand, StretcherLift, StretcherCarry, LieHurt, Vault, Stumble, Block, Halt, Point, Radio, HandsUp, SitEat, Browse, CarryTray, PushCart | Car entry (car-entry.mjs), buses (transit), the crew's stretcher work and the casualty (crash-scene.mjs), climbing (climb-play), blows, officers, meals, shops, restaurant staff. Several are baked for the crowd already (Radio, Halt, Point, HandsUp, Cuffed, LieHurt, Browse, SitTalk) and play as soon as anything asks for them. |
+| BusStand | The bus rider is hidden inside the bus: there is nobody standing in the aisle to see. |
+| CarryTray | No waiter walks a dining room yet (the restaurant's staff work at their stations). |
+| Browse | The crowd has no shop-floor browsing state to play it on; it is baked and plays as soon as one asks for it. |
 
 ## 5. Not made with Kimodo, and why
 

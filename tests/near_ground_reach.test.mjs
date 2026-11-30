@@ -105,7 +105,10 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   const src = M02.slice(M02.indexOf("NEAR_SURFACE.scoredColor ||="), M02.indexOf("NEAR_SURFACE.scoredNormal ||="));
   assert.equal(glsl, null);
   assert.match(src, /float kbSwPx = max\(length\(fwidth\(kbSwS\) \* kbSwMs\)/, "a pixel measured in metres on each axis");
-  assert.match(src, /kbSwGroove = \(1\.0 - smoothstep\(0\.0025, 0\.0065 \+ kbSwPx/);
+  // The joints stay crisp lines at every distance: their own width close to, edged to the pixel,
+  // and never thinner than a pixel further off (they blended out up close).
+  assert.match(src, /float kbSwHalf = max\(0\.005, kbSwPx \* 0\.6\);/);
+  assert.match(src, /kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : clamp\(\(kbSwHalf - kbSwJ\) \/ kbSwPx \+ 0\.5, 0\.0, 1\.0\);/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);
   assert.match(src, /vMapUv \* \$\{Number\(slabs\)/, "each walk at its own slab");
 });
