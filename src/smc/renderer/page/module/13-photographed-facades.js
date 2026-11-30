@@ -1501,11 +1501,13 @@ function walkCoverTopAt(x, z, near = null) {
       if (u < -1e-7 || v < -1e-7 || w < -1e-7) continue;
       const y = Y(a) * u + Y(b) * v + Y(c) * w + rec.oy;
       if (Number.isFinite(near) && Math.abs(y - near) > WALK_COVER_REACH_M) continue;
-      if (best === null || y > best) best = y;
+      if (best === null || y > best) { best = y; walkCoverTopAt.surfaceFound = rec.mesh.userData?.surface || null; }
     }
   }
   return best;
 }
+//: The surface name of the cover walkCoverTopAt last found (a lawn, a plaza, a front path), for
+//: whoever asks what the ground there is (walkerGroundInfo's ``surface``).
 //: The pavement's top as the walker finds it at (x, z), above the ground: lowered at a driveway as
 //: the drawn pavement is (dropKerbsAtDriveways: from the gutter at the kerb up to the footway over
 //: the drop's depth, flared either side). The walker stood a kerb's height over every drop.
@@ -1622,7 +1624,7 @@ function walkerGroundInfo(x, z, referenceY) {
   // On the lawn, the park, the plaza or the front path as it is drawn (walkCoverTopAt), not on
   // the bare grid under it. Plain ground still: a cliff of it is not walked up (walkPace).
   const cover = typeof walkCoverTopAt === "function" ? walkCoverTopAt(x, z, lifted) : null;
-  if (cover !== null) return { y: cover, kind: "terrain", cover: true };
+  if (cover !== null) return { y: cover, kind: "terrain", cover: true, surface: walkCoverTopAt.surfaceFound ?? null };
   // Where only the property-line underlay is laid, on it: it is drawn under the ground's plane.
   const underlay = typeof walkerUnderlayTop === "function" && typeof STREET_STANDING !== "undefined" && STREET_STANDING
     ? walkerUnderlayTop(x, z) : null;

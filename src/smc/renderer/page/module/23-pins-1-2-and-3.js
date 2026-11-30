@@ -550,6 +550,48 @@ function commercialInterior(entry) {
   return Boolean(w.shops?.length || ["retail","restaurant","office","hotel","industrial","commercial"].includes(w.archetype)
     || ["retail","commercial","industrial","office","hotel"].includes(w.tags?.building));
 }
+//: The entrance stair is open to the house above it. A house's steps up from the street are set
+//: into its front (the stoop's recess, module 24), and a fitted plan's floor is cut round them
+//: (module 26 stoopCutRing). A stored interior is laid by the engine, which knows nothing of the
+//: page's stoop: its main floor ran on over the recess, a floor across the top of the stair you
+//: had just climbed, and across the way down it from inside (2026-11-29). Every level floor of
+//: the stored house within ENTRY_STAIR_FLOOR_M of the entrance floor is cut off the stair's run,
+//: a little wider (ENTRY_STAIR_PAD_M) so nobody's shoulder is in the slab.
+const ENTRY_STAIR_FLOOR_M = [-0.1, 0.2], ENTRY_STAIR_PAD_M = 0.06, ENTRY_STAIR_FINE_M = 0.06;
+const entryStairStats = { houses: 0, floors: 0 };
+function entryStairRings(entry) {
+  if (typeof stoopCutRing !== "function") return [];
+  return (entry.doors || []).map((door) => {
+    const ring = stoopCutRing(door);
+    if (!ring) return null;
+    // (Out past the door's own wall too: the floor's edge lies in that wall.)
+    const half = door.stoopPlan.width / 2 + ENTRY_STAIR_PAD_M, end = door.stoopPlan.steps * STEP_TREAD_M + 0.02 + ENTRY_STAIR_PAD_M;
+    return [[-half, -0.3], [half, -0.3], [half, end], [-half, end]].map(([along, inward]) => [door.cx + door.ux * along + door.nx * inward, door.cz + door.uz * along + door.nz * inward]);
+  }).filter(Boolean);
+}
+function openFloorsOverEntryStairs(entry, group, floorY) {
+  const rings = entryStairRings(entry);
+  if (!rings.length || typeof cutCoverBy !== "function") return 0;
+  const inside = (x, z) => rings.some((ring) => pointInRing(x, z, ring));
+  group.updateMatrixWorld(true);
+  const world = new THREE.Vector3(), inverse = new THREE.Matrix4(), identity = new THREE.Matrix4();
+  let cut = 0;
+  group.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.geometry?.type !== "ShapeGeometry" || !mesh.geometry.getIndex()) return;
+    mesh.getWorldPosition(world);
+    if (world.y < floorY + ENTRY_STAIR_FLOOR_M[0] || world.y > floorY + ENTRY_STAIR_FLOOR_M[1]) return;
+    // In the world's own metres for the cut, and back: the engine lays its floors turned and mirrored.
+    const baked = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const done = cutCoverBy({ geometry: baked, matrixWorld: identity }, inside, ENTRY_STAIR_FINE_M);
+    if (!done) { baked.dispose(); return; }
+    baked.applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+    mesh.geometry.dispose(); mesh.geometry = baked;
+    cut += 1;
+  });
+  if (cut) { entryStairStats.houses += 1; entryStairStats.floors += cut; }
+  return cut;
+}
+window.kerbsideEntryStairs = () => ({ ...entryStairStats });   // (for checks)
 function interiorStatus(id) {
   const e=footprintById.get(String(id));
   if(!e)return null;
@@ -862,6 +904,7 @@ function requestGeneratedInterior(entry) {
     }
     entry.interior = interior;
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
+    openFloorsOverEntryStairs(entry, interior.group, floorY);
   }).catch(error => {
     entry.customWindowShell?.restore();entry.customWindowShell=null;
     entry.generatedInteriorFailed = true; entry.customInteriorFailed = true;

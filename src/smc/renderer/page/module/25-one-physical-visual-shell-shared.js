@@ -187,6 +187,40 @@ function designedHomeWindows(length, bottom, top, seed, storeys, reserved) {
   for (let r = 1; r < rows; r += 1) for (const c of upper) put(c, r, wide);
   return out;
 }
+//: A window is in one storey. A window read from a photograph, or laid by a rule, could stand
+//: across the line between two floors -- its head in the storey above, through the floor that is
+//: there (the owner, 2026-11-29). Each is held to the storey its middle is in: its head cut off
+//: WINDOW_STOREY_PAD_M below the floor above (and its sill as far above its own floor), its
+//: width as it was. One left shorter than WINDOW_STOREY_MIN_M is not a window, and goes.
+//: ``floor``: the ground storey's floor; ``storey``: a storey's height; ``top``: the wall's top.
+//: (The pad and the least height are the function's own, so the tools that lift it out of the
+//: page -- scripts/export_interior_envelopes.mjs -- cut the same windows the page does.)
+function windowInItsStorey(o, floor, storey, top, WINDOW_STOREY_PAD_M = 0.1, WINDOW_STOREY_MIN_M = 0.4) {
+  if (!(storey >= 2.3) || !(o.h > 0)) return o;
+  const rows = Math.max(1, Math.round((top - floor) / storey));
+  const row = Math.min(rows - 1, Math.max(0, Math.floor((o.v + o.h / 2 - floor) / storey)));
+  const low = floor + row * storey + WINDOW_STOREY_PAD_M;
+  const high = row === rows - 1 ? Math.max(top, o.v + o.h) : floor + (row + 1) * storey - WINDOW_STOREY_PAD_M;
+  const v = Math.max(o.v, low), h = Math.min(o.v + o.h, high) - v;
+  if (Math.abs(v - o.v) < 1e-6 && Math.abs(h - o.h) < 1e-6) return o;
+  if (h < WINDOW_STOREY_MIN_M) return null;
+  return { ...o, v, h, storeyCut: true };
+}
+//: The windows a wall is known to have, from its photograph's fit or its read openings ({u, v,
+//: w, h} along the wall and up it), whether or not the wall wears the photograph itself. What a
+//: door is kept clear of (module 24 doorClearOfWindows).
+function knownWindowsOnEdge(entry, edge) {
+  const a = entry.local[edge], b = entry.local[edge + 1];
+  if (!a || !b) return [];
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (length < 0.2) return [];
+  const id = String(entry.way.osm_id), spec = typeof HOME_RENDER !== "undefined" ? HOME_RENDER.get(id) : null;
+  const bottom = spec ? spec.base : entryFloorY(entry);
+  const fitted = frontageWindowsOnEdge(entry, a, b, length, bottom);
+  if (fitted) return fitted.map((o) => ({ u: o.u, v: o.v, w: o.w, h: o.h }));
+  const observed = HOME_OPENINGS.buildings[id]?.walls[String(edge)];
+  return observed ? observed.map(([u, v, w, h]) => ({ u, v: bottom + v, w, h })) : [];
+}
 function setBatchedHomeVisible(id, visible) {
   for (const { mesh, start, indices } of BUILDING_VISUAL_RANGES.get(String(id)) || []) {
     const index = mesh.geometry.getIndex();
@@ -403,6 +437,8 @@ function homeWindowLayout(entry, spec) {
   const hillside = highest - lowest > HILLSIDE_RISE_M;
   const storeys = homeStoreyCount(entry, top - floor);
   const groundStoreyM = (top - floor) / Math.max(1, storeys);
+  // (As the floors divide; guarded for the tools that lift this rule out of the page alone.)
+  const storeyM = typeof homeStoreyHeight === "function" ? homeStoreyHeight(entry, top - floor) : groundStoreyM;
   const front = entry.way._frontDoor;
   const edges = [];
   for (let edge = 0; edge + 1 < entry.local.length; edge += 1) {
@@ -463,7 +499,9 @@ function homeWindowLayout(entry, spec) {
         const neighbour = buildingAt(a[0] + ux * (o.u + o.w * t) - nx * 0.15,
           a[1] + uz * (o.u + o.w * t) - nz * 0.15);
         return !neighbour || String(neighbour.osm_id) === id;
-      }));
+      }))
+      // Each in its own storey: none through the floor above it (windowInItsStorey).
+      .map((o) => (typeof windowInItsStorey === "function" ? windowInItsStorey(o, floor, storeyM, top) : o)).filter(Boolean);
     edges.push({ edge, a, b, length, ux, uz, nx, nz, windows });
   }
   return { bottom, top, floor, edges };

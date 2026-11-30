@@ -52,12 +52,114 @@ const entryGlassMaterial = new THREE.MeshStandardMaterial({ color: 0x899a99, met
 realGlass(entryGlassMaterial, { face: 0.18 });
 const entryFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x414646, roughness: .5 });
 const doorsShown = new Set();
+//: A plain door is a made door. Where nothing measured a house's door it was drawn as a sheet of
+//: glass with four thin strips round it: an outline, seen through, and where the wall behind it
+//: had a window the two were one over the other (the owner, 2026-11-29). It is a solid wooden
+//: door now, in one of WOOD_DOORS.kinds by the house's own number, in one of a few woods and
+//: paints, in a solid casing, with a handle: nothing of it is seen through.
+const WOOD_DOORS = { kinds: ["six_panel", "four_panel", "plank", "two_panel"], thick_m: 0.05, casing_m: 0.1, proud_m: 0.012,
+  finishes: [0x6b4a2f, 0x4a2f1f, 0x8a6a45, 0x7a2a22, 0x25423a, 0x23324a, 0x2b2b2d], move_step_m: 0.25, move_most_m: 3, clear_m: 0.15 };
+//: One material for every made door, its colours a vertex's own: a door is one draw (its leaf)
+//: and another (its casing), not one for each of its panels -- forty doors in sight were sixteen
+//: hundred draws when each panel, handle and jamb was its own mesh (measured 2026-11-29).
+const woodDoorMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.62, metalness: 0.0 });
+const WOOD_DOOR_BRASS = new THREE.Color(0xb08d45);
+//: Boxes as one geometry: each [w, h, d, x, y, z, colour (THREE.Color), shade].
+function boxesGeometry(boxes) {
+  const position = [], normal = [], colour = [];
+  for (const [w, h, d, x, y, z, c, shade = 1] of boxes) {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal;
+    for (let i = 0; i < P.count; i += 1) { position.push(P.getX(i) + x, P.getY(i) + y, P.getZ(i) + z); normal.push(N.getX(i), N.getY(i), N.getZ(i)); colour.push(c.r * shade, c.g * shade, c.b * shade); }
+    g.dispose();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
+  return geometry;
+}
+//: The panels of a door ``width`` by ``height``, as [x, y, w, h] from its middle: what stands
+//: proud of its face, by kind. (Pure: tests/wooden_doors.test.mjs.)
+function woodDoorPanels(kind, width, height) {
+  const stile = Math.min(0.13, width * 0.14), rail = 0.12, out = [];
+  const inner = width - 2 * stile, x0 = -width / 2 + stile;
+  const rows = (cols, heights) => {
+    const gaps = heights.length + 1, free = height - 2 * rail - (heights.length - 1) * rail, total = heights.reduce((a, b) => a + b, 0);
+    const colW = (inner - (cols - 1) * stile) / cols;
+    let y = -height / 2 + rail;
+    for (const share of heights) {
+      const h = free * share / total;
+      for (let c = 0; c < cols; c += 1) out.push([x0 + c * (colW + stile) + colW / 2, y + h / 2, colW, h]);
+      y += h + rail;
+    }
+    return gaps;
+  };
+  if (kind === "six_panel") rows(2, [3.2, 3.2, 1.6]);
+  else if (kind === "four_panel") rows(2, [3.4, 2.2]);
+  else if (kind === "two_panel") rows(1, [2.6, 3.2]);
+  else {
+    // Boards side by side, and three ledges across them.
+    const n = Math.max(4, Math.round(width / 0.19)), w = width / n;
+    for (let k = 0; k < n; k += 1) out.push([-width / 2 + (k + 0.5) * w, 0, w - 0.012, height - 0.02]);
+    for (const f of [-0.36, 0, 0.36]) out.push([0, f * height, width - 0.04, 0.11]);
+  }
+  return out;
+}
+function woodenDoorLeaf(width, height, seed) {
+  const W = WOOD_DOORS, kind = W.kinds[seed % W.kinds.length], hex = W.finishes[Math.floor(seed / W.kinds.length) % W.finishes.length];
+  const wood = new THREE.Color(hex), plank = kind === "plank";
+  const boxes = [[width, height, W.thick_m, 0, 0, 0, wood, plank ? 0.82 : 1]];
+  for (const [x, y, w, h] of woodDoorPanels(kind, width, height)) for (const side of [1, -1])
+    boxes.push([w, h, W.proud_m, x, y, side * (W.thick_m / 2 + W.proud_m / 2 - 0.001), wood, plank ? 1 : 0.86]);
+  for (const side of [1, -1]) {
+    boxes.push([0.045, 0.2, 0.012, width / 2 - 0.09, -0.06, side * (W.thick_m / 2 + 0.006), WOOD_DOOR_BRASS, 1]);
+    boxes.push([0.05, 0.05, 0.06, width / 2 - 0.09, -0.02, side * (W.thick_m / 2 + 0.036), WOOD_DOOR_BRASS, 1]);
+  }
+  const leaf = new THREE.Mesh(boxesGeometry(boxes), woodDoorMaterial);
+  leaf.userData = { surface: "door:wood", kind, finish: hex };
+  return leaf;
+}
+//: A door is kept clear of the windows its wall is known to have. Every building has a door, so
+//: the door stays and the window gives way: the door is moved along its wall to the nearest
+//: place clear of every known window, garage and corner (within WOOD_DOORS.move_most_m); where
+//: there is none, the windows it stands over are noted (``door.overWindows``) and are covered
+//: by wall behind it. Once a door: ``door.windowsSettled``.
+const doorWindowStats = { clear: 0, moved: 0, covered: 0 };
+function doorClearOfWindows(door, bottomY, topY = bottomY) {
+  if (door.windowsSettled || door.photoEntry || typeof knownWindowsOnEdge !== "function") return;
+  door.windowsSettled = true;
+  const entry = door.entry, a = entry.local[door.edge], b = entry.local[door.edge + 1];
+  if (!a || !b) return;
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]), W = WOOD_DOORS;
+  const windows = knownWindowsOnEdge(entry, door.edge).filter((o) => o.v < topY + DOOR_HEIGHT_M + W.clear_m && o.v + o.h > bottomY + 0.05);
+  const hits = (u) => windows.filter((o) => u + door.width / 2 + W.clear_m > o.u && u - door.width / 2 - W.clear_m < o.u + o.w);
+  const centre = (door.t0 + door.t1) / 2 * length;
+  if (!hits(centre).length) { doorWindowStats.clear += 1; return; }
+  const garages = typeof garageSpansOnEdge === "function" ? garageSpansOnEdge(entry, door.edge) : [];
+  const others = (entry.doors || []).filter((d) => d !== door && d.edge === door.edge).map((d) => [(d.t0 + d.t1) / 2 * length, d.width]);
+  const free = (u) => u >= door.width / 2 + 0.2 && u <= length - door.width / 2 - 0.2 && !hits(u).length
+    && garages.every(([g, w]) => Math.abs(u - g) >= w / 2 + door.width / 2 + (typeof DOOR_CLEAR_M === "number" ? DOOR_CLEAR_M : 0.3))
+    && others.every(([o, w]) => Math.abs(u - o) >= (w + door.width) / 2 + 0.3);
+  let to = null;
+  for (let s = W.move_step_m; s <= W.move_most_m + 1e-6 && to === null; s += W.move_step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u)) to = u;
+  const moved = to === null ? null : doorOn(entry, door.edge, to / length, door.width, door.source);
+  if (moved) {
+    Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz });
+    doorWindowStats.moved += 1;
+    return;
+  }
+  door.overWindows = hits(centre).map((o) => ({ ...o }));
+  doorWindowStats.covered += 1;
+}
+window.kerbsideDoorWindows = () => ({ ...doorWindowStats });   // (for checks)
 function showDoor(door) {
   if (door.mesh) return;
   const street = terrainGroundAt(door.cx - door.nx * 0.6, door.cz - door.nz * 0.6);
   // A generic doorway inferred from a footprint must not fill a tunnel opening.
   if(typeof pointInTunnelVoid === "function"
       && pointInTunnelVoid(door.cx,street+DOOR_HEIGHT_M/2,door.cz))return;
+  // (Clear of its wall's known windows first: where it stands decides its stoop.)
+  if (!door.entry.way._hasDesignedFront) doorClearOfWindows(door, Math.min(street, entryFloorY(door.entry)), Math.max(street, entryFloorY(door.entry)));
   const pe = door.photoEntry;
   let ground, stoopPlan, frontStair = null;
   if (pe) {
@@ -120,18 +222,44 @@ function showDoor(door) {
   const leafDepth = door.stoopPlan ? door.stoopPlan.depth : -DOOR_STANDOFF_M;
   hinge.position.set(hx + door.nx * leafDepth, leafGround, hz + door.nz * leafDepth);
   hinge.rotation.y = Math.atan2(-door.uz, door.ux);
-  const leaf = new THREE.Mesh(new THREE.PlaneGeometry(door.width, DOOR_HEIGHT_M), entryGlassMaterial);
+  // A made wooden door where nothing drew the house's own (a designed front and a photographed
+  // entry show theirs): solid, in its casing, the wall made good over any window it stands on.
+  const made = !door.entry.way._hasDesignedFront && !door.photoEntry;
+  const doorSeed = Math.abs(Number(door.entry.way.osm_id) || 0) + door.edge * 7;
+  const leaf = made ? woodenDoorLeaf(door.width, DOOR_HEIGHT_M, doorSeed) : new THREE.Mesh(new THREE.PlaneGeometry(door.width, DOOR_HEIGHT_M), entryGlassMaterial);
   leaf.position.set(door.width / 2, DOOR_HEIGHT_M / 2, 0);
   leaf.castShadow = true;
   leaf.renderOrder = INTERIOR_ORDER;
-  if (!door.entry.way._hasDesignedFront && !door.photoEntry) {
-    for (const [x,y,w,h] of [[-door.width/2,0,.045,DOOR_HEIGHT_M],[door.width/2,0,.045,DOOR_HEIGHT_M],
-      [0,DOOR_HEIGHT_M/2,door.width,.045],[0,-DOOR_HEIGHT_M/2,door.width,.09],[door.width*.36,-.1,.025,.28]]) {
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(w,h,.045), entryFrameMaterial);
-      trim.position.set(x,y,.02); leaf.add(trim);
-    }
-  } else leaf.visible = false;
+  if (!made) leaf.visible = false;
   hinge.add(leaf);
+  if (made) {
+    // The casing stays in the wall when the leaf swings: jambs and a head, as deep as the wall's
+    // standoff, in the leaf's own wood a shade darker.
+    const surround = new THREE.Group(), C = WOOD_DOORS.casing_m, wood = new THREE.Color(leaf.userData.finish);
+    surround.position.set(hx + door.nx * leafDepth, leafGround, hz + door.nz * leafDepth);
+    surround.rotation.y = hinge.rotation.y;
+    const casing = new THREE.Mesh(boxesGeometry([[-C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width + C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width / 2, DOOR_HEIGHT_M + C / 2, door.width, C]]
+      .map(([x, y, w, h]) => [w, h, 0.09, x, y, 0, wood, 0.7])), woodDoorMaterial);
+    casing.castShadow = true; surround.add(casing);
+    // The wall made good over each window the door could not be moved off: the whole window,
+    // in the wall's own colour, behind the door and its casing.
+    if (door.overWindows?.length) {
+      const wall = new THREE.MeshStandardMaterial({ color: new THREE.Color(typeof drawnWallColour === "function" ? drawnWallColour(door.entry.way) : 0xc8c2b8), roughness: 0.92, metalness: 0 });
+      const edgeA = door.entry.local[door.edge], u0 = (hx - edgeA[0]) * door.ux + (hz - edgeA[1]) * door.uz;
+      // (On the wall's own face, a hair in front of its picture, wherever the leaf stands.)
+      const zAxis = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), hinge.rotation.y);
+      const depth = (-(DOOR_STANDOFF_M - 0.015) - leafDepth) * (zAxis.x * door.nx + zAxis.z * door.nz > 0 ? 1 : -1);
+      for (const o of door.overWindows) {
+        const patch = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.16, o.h + 0.16, 0.02), wall);
+        patch.position.set(o.u + o.w / 2 - u0, o.v + o.h / 2 - leafGround, depth);
+        patch.userData.surface = "door:wall_made_good";
+        surround.add(patch);
+      }
+      surround.userData.ownMaterial = wall;
+    }
+    doorGroup.add(surround);
+    door.surround = surround;
+  }
   const portalBottom = door.stoopPlan ? street : ground;
   const portalHeight = ground + DOOR_HEIGHT_M - portalBottom;
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.1, door.width - 0.04), portalHeight - 0.02), portalMaterial);
@@ -688,6 +816,7 @@ function hideDoor(door) {
     door.recessWalls = null;
   }
   doorGroup.remove(door.mesh, door.opening, door.portal);
+  if (door.surround) { doorGroup.remove(door.surround); door.surround.traverse((o) => o.geometry?.dispose()); door.surround.userData.ownMaterial?.dispose(); door.surround = null; }
   door.leaf.traverse(o => o.geometry?.dispose());
   door.opening.geometry.dispose();
   door.portal.geometry.dispose();

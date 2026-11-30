@@ -59,7 +59,7 @@ test("a sliver left after the trim is not drawn", () => {
 });
 
 test("every island the page lays goes through the trim", () => {
-  assert.match(M16, /\.flatMap\(\(ring\) => \{ const r = islandRingOffRoadway\(ring\);/);
+  assert.match(M16, /\.flatMap\(\(ring\) => \{ const r = islandRingOffRoadway\(ring, plan\);/);
 });
 
 test("a median down the street it divides is kept, cut only out of the junction box", () => {

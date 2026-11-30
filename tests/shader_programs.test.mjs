@@ -162,6 +162,8 @@ test("a road is worked out at the pixel close to, and its paint flakes; nothing 
   assert.ok(road.includes("float kbRdPx = max(length(fwidth(kbNsW.xz)), 1e-5);"));
   // Paint: flakes gone close to (the road shows through), a third of the photograph's light and dark.
   assert.ok(paint.includes("if (kbRdGone * kbRdNear > 0.5) discard;") && paint.includes("clamp(kbNsD, 0.0, 2.5), 0.300)"));
+  // Flecks, evenly: one threshold for all paint, no worn patches.
+  assert.ok(paint.includes("float kbRdGone = step(0.79, kbRdChips);") && !paint.includes("kbRdWorn"));
   assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel");
   // A pavement is as it was: no grain, the whole of its photograph.
   assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.000)"));
