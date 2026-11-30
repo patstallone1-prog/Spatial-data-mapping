@@ -98,7 +98,8 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
     assert 'const SIDEWALK = NEAR_SURFACE.mark(sidewalkTexture(), "sidewalk");' in js
     assert 'NEAR_SURFACE.mark(sidewalkTexture("curb"), "curb")' in js
     script = "\n".join([
-        "const THREE = { Vector3: class { constructor(...a) { this.a = a; } } };",
+        "const THREE = { Vector3: class { constructor(...a) { this.a = a; } }, Vector4: class { constructor(...a) { this.a = a; } },",
+        "  DataTexture: class { constructor(...a) { this.a = a; } }, RGBAFormat: 1023, NearestFilter: 1003 };",
         "const sharedAsset = (p) => p;",
         js[js.index("const NEAR_SURFACE ="):js.index("//: Into a material's shader")],
         "const walk = NEAR_SURFACE.scoredColor('walk'), curb = NEAR_SURFACE.scoredColor('curb');",
@@ -119,13 +120,13 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
         assert got["kinds"][plain]["relief"] == got["kinds"]["sidewalk"]["relief"]
     # Three-foot squares; the joints only on the walk (on "curb"/"lip" the joint test is off).
     assert got["kinds"]["sidewalk"]["slab_m"] == pytest.approx(0.9144)
-    assert "vec2(0.91440)" in got["walk"]
+    assert ") / 0.91440;" in got["walk"]
     assert "1.0 > 0.5 && kbSwUp > 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0" in got["walk"]
     assert "0.0 > 0.5 && kbSwUp > 0.5" in got["curb"]
     # The joint is shadow in the same concrete: it only darkens, no colour of its own.
-    assert "kbSwC *= 1.0 - 0.5 * kbSwGroove;" in got["walk"] and "kbSwMargin" not in got["walk"]
+    assert "(1.0 - 0.5 * kbSwGroove)" in got["walk"] and "kbSwMargin" not in got["walk"]
     assert got["none"] == ""
-    assert "dFdx(vMapUv)" in got["normal"]
+    assert "vec3(kbSwDir.x, 0.0, kbSwDir.y)" in got["normal"]
 
 
 def test_surveyed_curb_section_keeps_its_survey_and_takes_the_standard_shape() -> None:

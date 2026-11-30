@@ -561,6 +561,11 @@ function ribbon(points, widthOrWidths, color, opacity, y, thickness = 1.4, surfa
   const width = Array.isArray(widthOrWidths)
     ? widthOrWidths.reduce((a, b) => a + b, 0) / widthOrWidths.length : widthOrWidths;
   const [scaleU, scaleV] = surfaceScale(surface, width);
+  // The walks' spines (in metres: ``points`` are longitudes and latitudes) lay the way their
+  // squares run (NEAR_SURFACE.walkGrid).
+  if (surface === "walk" || surface === "walk_narrow" || surface === "walk_underlay") {
+    NEAR_SURFACE.walkGrid?.add(left.map((p, i) => [(p[0] + right[i][0]) / 2, (p[1] + right[i][1]) / 2]));
+  }
   const phaseU = surface === "crossing"
     ? (stripePhase ?? crossingStripePhase(distances[distances.length - 1] || 0)) : 0;
   const top = y + thickness / 2;

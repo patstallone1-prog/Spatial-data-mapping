@@ -923,6 +923,10 @@ irradiance = irradiance * kbSky + kbBnc;
   float kbSR = KB_GLOSS, kbSF0 = 0.05;
   #else
   float kbSR = clamp(kbSOpt.x > 0.0 ? kbSOpt.x : roughnessFactor, 0.08, 1.0), kbSF0 = kbSOpt.y;
+  #ifdef KB_SW_ROUGH
+  // (A sidewalk square's own roughness, NEAR_SURFACE.scoredColor: each square a little its own.)
+  kbSR = clamp(roughnessFactor, 0.08, 1.0);
+  #endif
   #endif
   vec3 kbSV = normalize(vViewPosition), kbSL = directionalLights[0].direction, kbSH = normalize(kbSL + kbSV);
   float kbSNL = max(dot(normal, kbSL), 0.0), kbSNV = max(dot(normal, kbSV), 0.001), kbSNH = max(dot(normal, kbSH), 0.0), kbSVH = max(dot(kbSV, kbSH), 0.0);
@@ -1188,51 +1192,176 @@ NEAR_SURFACE.uniformsFor ||= function (kind) {
   NEAR_SURFACE.uniforms.set(kind, u);
   return u;
 };
-//: The finisher's marks, for a scored kind, read from the slabs' own UVs (the sidewalk's map:
-//: four squares of SLAB_M to a repeat, ``u`` along the street and ``v`` across it from the
-//: property line). Distances are in metres from the nearest joint. "walk": every square tooled,
-//: broomed inside a troweled margin, a deeper joint each third square.
-//: Its marks bend the light (kbSwBx along u, kbSwBz across) for scoredNormal.
+//: The finisher's marks, for a scored kind, and the squares' own colours. Every sidewalk is cut
+//: into squares once: the joints are one grid in the world's own metres -- three-foot squares
+//: (``slabM``), turned to the walk's way (its UVs' u on the ground, a quarter turn the same grid,
+//: snapped to a whole degree) and laid from the world's origin -- so two walks that overlap (a
+//: walk over its property-line underlay, a corner where two streets' walks meet, a front walk
+//: beside the public one) cut the same lines, and a walk that ends where the next begins runs its
+//: joints on into it. (They were each mesh's own UVs: a corner had two grids crossing, cuts
+//: stopping half way across a square, rows a few inches off the next piece's, 2026-11-29.)
+//: "walk": the squares jointed, each its own shade (walkSquareColor); "lip" (the curb's top, a
+//: driveway's apron): one pour, no joints, the walk's middle grey.
+//: Its marks bend the light (kbSwBx, kbSwBz along the grid) for scoredNormal; kbSwRough is the
+//: square's roughness, for the sun's glint (PROXY_LIGHT) and the full light alike.
+NEAR_SURFACE.walkCanvas ||= { value: new THREE.Vector3(0.12, 0.12, 0.12) };
+//: The squares' colours (sRGB at neutral light, the city's sun and shade laid on later), from the
+//: owner's samples (2026-11-29): greys from #8E9090 to #ADAEA9 with the faintest green-grey cast,
+//: and a buff from the brownish-yellow #C2B79C -- the cream #DEDBCD left out as an outlier, the
+//: buff brought a little toward the greys. ``grey``: the share of squares that are grey; each
+//: group's lightness is the mean of three draws, so the middle tones are the common ones.
+//: ``kin``: how much a square's draw is its neighbourhood's (a slow noise over the squares), so
+//: a square is near the shade of those it touches. Roughness 0.70-0.93, middle-weighted too.
+NEAR_SURFACE.walkSquares ||= {
+  grey: { share: 0.74, lo: 0.55, hi: 0.68, tint: [0.99, 1.0, 0.985] },
+  buff: { lo: 0.64, hi: 0.735, tint: [1.05, 1.0, 0.875] },
+  kin: 0.55, kin_squares: 3.2, rough: [0.7, 0.93],
+};
+//: The way the squares run, over the ground: every walk ribbon (module 05 ``ribbon``) hands in its
+//: spine, and each 6 m cell holds the way (degrees, a quarter turn the same) of the walk nearest
+//: it within 30 m. Ways within 2.5 degrees of one of the city's few street grids are that grid's
+//: (OSM's spines wander a degree from block to block, and a square grid half a degree off its
+//: walk drifts a joint across it in a hundred metres). Cells with no walk near are left out.
+NEAR_SURFACE.walkGrid ||= (() => {
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+  blank.needsUpdate = true;
+  const g = { segs: [], map: { value: blank }, box: { value: new THREE.Vector4(0, 0, 1, 0) }, timer: 0, cell: 6, reach: 30 };
+  g.add = (points) => {
+    if (!points || points.length < 2) return;
+    for (let i = 1; i < points.length; i += 1) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len > 0.05 && Number.isFinite(len)) g.segs.push(ax, az, bx, bz, ((Math.atan2(bz - az, bx - ax) * 180 / Math.PI) % 90 + 90) % 90, len);
+    }
+    if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; g.build(); }, 400);
+  };
+  // The city's street grids: the length of walk at each quarter degree, the heaviest ways in turn.
+  g.grids = () => {
+    const bins = new Float64Array(360), S = g.segs;
+    for (let i = 0; i < S.length; i += 6) bins[Math.floor(S[i + 4] * 4) % 360] += S[i + 5];
+    const total = bins.reduce((a, b) => a + b, 0), peaks = [];
+    const near = (a, b) => { const d = Math.abs(a - b) % 90; return Math.min(d, 90 - d); };
+    const smooth = Array.from(bins, (_, i) => { let w = 0; for (let k = -4; k <= 4; k += 1) w += bins[(i + k + 360) % 360]; return w; });
+    while (peaks.length < 8) {
+      let best = -1;
+      for (let i = 0; i < 360; i += 1) if (!peaks.some((p) => near(p, i / 4) < 5) && (best < 0 || smooth[i] > smooth[best])) best = i;
+      if (best < 0 || smooth[best] < total * 0.03) break;
+      // Its way: the walks' length-weighted mean within 2.5 degrees of the peak.
+      let sw = 0, sa = 0;
+      for (let i = 0; i < S.length; i += 6) {
+        let d = S[i + 4] - best / 4; d -= 90 * Math.round(d / 90);
+        if (Math.abs(d) <= 2.5) { sw += S[i + 5]; sa += S[i + 5] * d; }
+      }
+      peaks.push(((best / 4 + (sw ? sa / sw : 0)) % 90 + 90) % 90);
+    }
+    return peaks;
+  };
+  g.build = () => {
+    const S = g.segs;
+    if (!S.length) return;
+    const grids = g.grids();
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < S.length; i += 6) {
+      x0 = Math.min(x0, S[i], S[i + 2]); x1 = Math.max(x1, S[i], S[i + 2]);
+      z0 = Math.min(z0, S[i + 1], S[i + 3]); z1 = Math.max(z1, S[i + 1], S[i + 3]);
+    }
+    x0 -= g.reach; z0 -= g.reach; x1 += g.reach; z1 += g.reach;
+    const cell = Math.max(g.cell, Math.max(x1 - x0, z1 - z0) / 2048), n = Math.ceil(Math.max(x1 - x0, z1 - z0) / cell);
+    const dist = new Float32Array(n * n).fill(Infinity), way = new Float32Array(n * n).fill(-1);
+    const R = g.reach, r = Math.ceil(R / cell);
+    for (let i = 0; i < S.length; i += 6) {
+      const ax = S[i], az = S[i + 1], bx = S[i + 2], bz = S[i + 3];
+      let deg = S[i + 4];
+      for (const p of grids) { let d = deg - p; d -= 90 * Math.round(d / 90); if (Math.abs(d) <= 2.5) { deg = p; break; } }
+      const dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz;
+      const ci0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / cell) - r), ci1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) - x0) / cell) + r);
+      const cj0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / cell) - r), cj1 = Math.min(n - 1, Math.floor((Math.max(az, bz) - z0) / cell) + r);
+      for (let cj = cj0; cj <= cj1; cj += 1) for (let ci = ci0; ci <= ci1; ci += 1) {
+        const px = x0 + (ci + 0.5) * cell, pz = z0 + (cj + 0.5) * cell;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / ll));
+        const d = Math.hypot(px - ax - dx * t, pz - az - dz * t), k = cj * n + ci;
+        if (d <= R && d < dist[k]) { dist[k] = d; way[k] = deg; }
+      }
+    }
+    const data = new Uint8Array(n * n * 4);
+    for (let k = 0; k < n * n; k += 1) {
+      if (way[k] < 0) continue;
+      const v = Math.round(way[k] * 100) % 9000;
+      data[k * 4] = v >> 8; data[k * 4 + 1] = v & 255; data[k * 4 + 2] = 255; data[k * 4 + 3] = 255;
+    }
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    const old = g.map.value;
+    g.map.value = t; g.box.value.set(x0, z0, 1 / cell, n);
+    if (old && old !== blank) old.dispose();
+    g.grid_ways = grids;
+  };
+  return g;
+})();
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {
   if (!mode) return "";
-  const M = Number(slabM).toFixed(5);   // metres a square along the walk
+  const M = Number(slabM).toFixed(5);   // metres a square
   const walk = mode === "walk" ? 1 : 0;
-  return `float kbSwBx = 0.0, kbSwBz = 0.0;
+  const Q = NEAR_SURFACE.walkSquares, f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
+  return `float kbSwBx = 0.0, kbSwBz = 0.0, kbSwRough = 0.9;
+vec2 kbSwDir = vec2(1.0, 0.0);
 #ifdef USE_MAP
-if (kbNsF > 0.0) {
-  vec2 kbSwS = vMapUv * ${Number(slabs).toFixed(5)}, kbSwFr = fract(kbSwS);
-  // Metres a square on each axis, from how the surface's place and its UVs change across the
-  // pixel: along the walk always three feet, across it the walk's own row (module 09 walkRowM,
-  // stretched up to four and a half feet so no part-square is left at an edge).
-  vec3 kbSwQ1 = dFdx(kbNsW), kbSwQ2 = dFdy(kbNsW);
-  vec2 kbSwT1 = dFdx(kbSwS), kbSwT2 = dFdy(kbSwS);
-  float kbSwJd = kbSwT1.x * kbSwT2.y - kbSwT2.x * kbSwT1.y;
-  vec2 kbSwMs = vec2(${M});
-  if (abs(kbSwJd) > 1e-12) kbSwMs = clamp(vec2(length(kbSwQ1 * kbSwT2.y - kbSwQ2 * kbSwT1.y), length(kbSwQ2 * kbSwT1.x - kbSwQ1 * kbSwT2.x)) / abs(kbSwJd), vec2(0.2), vec2(3.0));
-  vec2 kbSwD = min(kbSwFr, 1.0 - kbSwFr) * kbSwMs;
-  // The ground a pixel covers (m): further off, a joint narrower than that is drawn as the share
-  // of the pixel it darkens, and the broom's streaks, a few millimetres apart, as their average --
-  // not a line that flickers in and out between pixels (the ring reaches 200 m and more).
-  float kbSwPx = max(length(fwidth(kbSwS) * kbSwMs), 1e-5);
+{
+  // The squares' way: the nearest street walk's (walkGrid, laid from every walk ribbon), so a
+  // plaza, a front walk, a corner's quads and the walk all turn the one way; where no walk is
+  // near, this mesh's own u, from how its place and UVs change across the pixel, to a degree.
+  float kbSwDeg = -1.0;
+  vec2 kbSwGc = (kbNsW.xz - kbSwGridBox.xy) * kbSwGridBox.z;
+  if (kbSwGc.x >= 0.0 && kbSwGc.y >= 0.0 && kbSwGc.x < kbSwGridBox.w && kbSwGc.y < kbSwGridBox.w) {
+    vec4 kbSwGt = texture2D(kbSwGrid, (floor(kbSwGc) + 0.5) / kbSwGridBox.w);
+    if (kbSwGt.b > 0.5) kbSwDeg = (floor(kbSwGt.r * 255.0 + 0.5) * 256.0 + floor(kbSwGt.g * 255.0 + 0.5)) / 100.0;
+  }
+  if (kbSwDeg < 0.0) {
+    vec3 kbSwQ1 = dFdx(kbNsW), kbSwQ2 = dFdy(kbNsW);
+    vec2 kbSwT1 = dFdx(vMapUv), kbSwT2 = dFdy(vMapUv);
+    float kbSwJd = kbSwT1.x * kbSwT2.y - kbSwT2.x * kbSwT1.y;
+    vec3 kbSwTu = abs(kbSwJd) > 1e-14 ? (kbSwQ1 * kbSwT2.y - kbSwQ2 * kbSwT1.y) / kbSwJd : vec3(1.0, 0.0, 0.0);
+    kbSwDeg = mod(floor(degrees(atan(kbSwTu.z, kbSwTu.x)) + 0.5), 90.0);
+  }
+  kbSwDir = vec2(cos(radians(kbSwDeg)), sin(radians(kbSwDeg)));
+  vec2 kbSwG = vec2(dot(kbNsW.xz, kbSwDir), dot(kbNsW.xz, vec2(-kbSwDir.y, kbSwDir.x))) / ${M};
+  vec2 kbSwId = floor(kbSwG), kbSwFr = kbSwG - kbSwId;
+  vec2 kbSwD = min(kbSwFr, 1.0 - kbSwFr) * ${M};
+  // The ground a pixel covers (m): a joint narrower is the share of the pixel it darkens.
+  float kbSwPx = max(length(fwidth(kbNsW.xz)), 1e-5);
   float kbSwUp = step(0.6, abs(KB_NS_N.y));
-  // The joints: every square's, all alike, on the walk's top. The lip, a driveway and the curb's
-  // face have none (mode "lip").
+  // The square's own shade: grey or buff, its lightness the mean of three draws (middle tones
+  // common), each draw part the square's and part its neighbourhood's.
+  float kbSwH1 = fract(sin(dot(kbSwId, vec2(127.1, 311.7))) * 43758.5453);
+  float kbSwH2 = fract(sin(dot(kbSwId, vec2(269.5, 183.3))) * 43758.5453);
+  float kbSwH3 = fract(sin(dot(kbSwId, vec2(419.2, 371.9))) * 43758.5453);
+  float kbSwH4 = fract(sin(dot(kbSwId, vec2(91.7, 57.3))) * 43758.5453);
+  vec2 kbSwK = kbSwId / ${f(Q.kin_squares)};
+  vec2 kbSwKi = floor(kbSwK), kbSwKf = kbSwK - kbSwKi; kbSwKf = kbSwKf * kbSwKf * (3.0 - 2.0 * kbSwKf);
+  float kbSwN00 = fract(sin(dot(kbSwKi, vec2(12.99, 78.23))) * 43758.5453), kbSwN10 = fract(sin(dot(kbSwKi + vec2(1.0, 0.0), vec2(12.99, 78.23))) * 43758.5453);
+  float kbSwN01 = fract(sin(dot(kbSwKi + vec2(0.0, 1.0), vec2(12.99, 78.23))) * 43758.5453), kbSwN11 = fract(sin(dot(kbSwKi + vec2(1.0, 1.0), vec2(12.99, 78.23))) * 43758.5453);
+  float kbSwKin = mix(mix(kbSwN00, kbSwN10, kbSwKf.x), mix(kbSwN01, kbSwN11, kbSwKf.x), kbSwKf.y);
+  float kbSwT = mix((kbSwH1 + kbSwH2 + kbSwH3) / 3.0, kbSwKin, ${f(Q.kin)});
+  float kbSwBuff = step(${f(Q.grey.share)}, mix(kbSwH4, kbSwKin, ${f(Q.kin * 0.6)}));
+  float kbSwL = ${walk}.0 > 0.5 ? mix(mix(${f(Q.grey.lo)}, ${f(Q.grey.hi)}, kbSwT), mix(${f(Q.buff.lo)}, ${f(Q.buff.hi)}, kbSwT), kbSwBuff)
+    : ${f((Q.grey.lo + Q.grey.hi) / 2)};
+  vec3 kbSwTint = ${walk}.0 > 0.5 ? mix(${v3(Q.grey.tint)}, ${v3(Q.buff.tint)}, kbSwBuff) : ${v3(Q.grey.tint)};
+  vec3 kbSwSq = pow(clamp(kbSwL * kbSwTint, 0.0, 1.0), vec3(2.2));
+  // The painted map is the grit and the stain (about its own mean, kbNsWalkCanvas); the square
+  // is the colour, the material's own tint over it (a service yard's darker concrete).
+  diffuseColor.rgb = diffuseColor.rgb / max(kbNsWalkCanvas, vec3(1e-3)) * kbSwSq;
+  kbSwRough = ${walk}.0 > 0.5 ? mix(${f(Q.rough[0])}, ${f(Q.rough[1])}, mix((kbSwH2 + kbSwH4) / 2.0, kbSwKin, 0.4)) : ${f((Q.rough[0] + Q.rough[1]) / 2)};
+  // The joints: every square's, on the walk's top; none in a lip or on a face.
   float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0;
-  // A tooled joint: a groove some 3/8 inch across, in the same concrete, its shadow darker. Drawn
-  // as a line with a crisp edge at every distance -- its own width close to (edged to the pixel,
-  // not smoothed over a centimetre), and never less than a pixel's width further off -- so the
-  // squares always read. (It was dark only within 2.5 mm of the joint and gone by 6.5 mm, a third
-  // as dark: up close the photograph's grain swallowed it and the squares blended out.)
+  // A tooled joint, some 3/8 inch across, its shadow darker: a crisp edge at every distance, never
+  // less than a pixel's width further off, so the squares always read.
   float kbSwHalf = max(0.005, kbSwPx * 0.6);
   float kbSwGroove = kbSwJ > 8.0 ? 0.0 : clamp((kbSwHalf - kbSwJ) / kbSwPx + 0.5, 0.0, 1.0);
-  // The broom, pulled across the walk and the lip alike: fine streaks along it, each a shade
-  // off the next, wavering a little as a broom does; none on a face.
-  float kbSwAlong = kbSwS.x * kbSwMs.x + 0.004 * sin(kbSwS.y * kbSwMs.y * 9.8);
+  // The broom, pulled across the walk: fine streaks along it, each a shade off the next.
+  float kbSwAlong = kbSwG.x * ${M} + 0.004 * sin(kbSwG.y * ${M} * 9.8);
   float kbSwStreak = fract(sin(floor(kbSwAlong * 260.0) * 91.7) * 43758.5);
-  float kbSwBroom = (kbSwStreak - 0.5) * kbSwUp * (1.0 - smoothstep(0.002, 0.01, kbSwPx));
-  vec3 kbSwC = diffuseColor.rgb * (1.0 + 0.11 * kbSwBroom);
-  kbSwC *= 1.0 - 0.5 * kbSwGroove;
-  diffuseColor.rgb = mix(diffuseColor.rgb, kbSwC, kbNsF);
+  float kbSwBroom = (kbSwStreak - 0.5) * kbSwUp * (1.0 - smoothstep(0.002, 0.01, kbSwPx)) * kbNsF;
+  diffuseColor.rgb *= (1.0 + 0.11 * kbSwBroom) * (1.0 - 0.5 * kbSwGroove);
   // The shoulders fall toward the joint: the light bends that way just either side of it.
   float kbSwSh = smoothstep(0.002, 0.005, kbSwJ) * (1.0 - smoothstep(0.005, 0.013, kbSwJ)) * (1.0 - smoothstep(0.004, 0.02, kbSwPx));
   kbSwBx = (kbSwD.x <= kbSwD.y ? sign(kbSwFr.x - 0.5) : 0.0) * kbSwSh + kbSwBroom * 0.3;
@@ -1244,13 +1373,9 @@ NEAR_SURFACE.scoredNormal ||= function (mode) {
   if (!mode) return "";
   return `#ifdef USE_MAP
 if (kbNsF > 0.0 && (kbSwBx != 0.0 || kbSwBz != 0.0)) {
-  // The slabs' u and v as directions on the surface, from how they change across the pixel.
-  vec3 kbSwQ1 = dFdx(kbNsW), kbSwQ2 = dFdy(kbNsW);
-  vec2 kbSwT1 = dFdx(vMapUv), kbSwT2 = dFdy(vMapUv);
-  float kbSwDet = sign(kbSwT1.x * kbSwT2.y - kbSwT2.x * kbSwT1.y);
+  // The grid's two ways on the ground (scoredColor's kbSwDir), held to the surface.
   vec3 kbSwN = KB_NS_N;
-  vec3 kbSwTu = (kbSwQ1 * kbSwT2.y - kbSwQ2 * kbSwT1.y) * kbSwDet;
-  vec3 kbSwTv = (kbSwQ2 * kbSwT1.x - kbSwQ1 * kbSwT2.x) * kbSwDet;
+  vec3 kbSwTu = vec3(kbSwDir.x, 0.0, kbSwDir.y), kbSwTv = vec3(-kbSwDir.y, 0.0, kbSwDir.x);
   kbSwTu = normalize(kbSwTu - kbSwN * dot(kbSwN, kbSwTu) + vec3(1e-6));
   kbSwTv = normalize(kbSwTv - kbSwN * dot(kbSwN, kbSwTv) + vec3(1e-6));
   vec3 kbSwBent = normalize(kbSwN + (kbSwTu * kbSwBx + kbSwTv * kbSwBz) * 0.9);
@@ -1267,6 +1392,8 @@ NEAR_SURFACE.patch ||= function (shader, kind) {
   shader.uniforms.kbNsMap = u.map; shader.uniforms.kbNsRelief = u.relief; shader.uniforms.kbNsTile = u.tile; shader.uniforms.kbNsMean = u.mean; shader.uniforms.kbNsNear = NEAR_SURFACE.near;
   const grain = NEAR_SURFACE.kinds[kind].grain || "", detail = Number(NEAR_SURFACE.kinds[kind].detail ?? 1).toFixed(3);
   if (grain) shader.uniforms.kbNsGrain = NEAR_SURFACE.grain;
+  const scored = NEAR_SURFACE.kinds[kind].scored;
+  if (scored) { shader.uniforms.kbSwGrid = NEAR_SURFACE.walkGrid.map; shader.uniforms.kbSwGridBox = NEAR_SURFACE.walkGrid.box; shader.uniforms.kbNsWalkCanvas = NEAR_SURFACE.walkCanvas; }
   shader.vertexShader = vs.replace("#include <common>", "#include <common>\nvarying vec3 kbNsW; varying vec3 kbNsN;")
     .replace("#include <project_vertex>", `#include <project_vertex>
 { vec4 kbNsP = vec4(transformed, 1.0); vec3 kbNsO = objectNormal;
@@ -1282,6 +1409,7 @@ varying vec3 kbNsW; varying vec3 kbNsN;
 // the ground, near-black at the walker's feet (Chestnut Street, 2026-11-22).
 #define KB_NS_N (normalize(kbNsN) * (gl_FrontFacing ? 1.0 : -1.0))
 uniform sampler2D kbNsMap; uniform sampler2D kbNsRelief; uniform vec4 kbNsTile; uniform vec3 kbNsMean; uniform vec3 kbNsNear;
+${scored ? "uniform sampler2D kbSwGrid; uniform vec4 kbSwGridBox; uniform vec3 kbNsWalkCanvas;" : ""}
 ${NEAR_SURFACE.grainPars(kind)}
 // The photograph's place on a surface: the ground by its x and z, a wall by its run and height.
 vec2 kbNsUv(vec3 w, vec3 n, out vec3 t, out vec3 b) {
@@ -1324,6 +1452,10 @@ if (kbNsNear.z * kbNsTile.z > 0.0 && kbNsTile.y > 0.0) {
   normal = normalize(mix(normal, normalize((viewMatrix * vec4(kbNsBent, 0.0)).xyz), kbNsF));
 }
 ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
+  // A square's roughness (scoredColor's kbSwRough) is the material's from here on, the sun's glint too.
+  if (scored === "walk" && shader.fragmentShader.includes("#include <roughnessmap_fragment>")) {
+    shader.fragmentShader = "#define KB_SW_ROUGH\n" + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kbSwRough;");
+  }
 };
 // Every lit material, without each being told: a material with no hook of its own uses this one,
 // and those that chain a hook (patchMaterial, the box clips) call it first. A material that sets

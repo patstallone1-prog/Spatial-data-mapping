@@ -32,7 +32,7 @@ the picture instead (below).
 |---|---|---|---|
 | Road, parking lot, tunnel (asphalt) | canvas grain + near photo (ambientCG Asphalt031) + shader aggregate | asphalt_02..; no better than what is there | kept |
 | Road paint, crossings | canvas + asphalt photo at a third | — | kept |
-| Sidewalk, kerb, curb ramp, apron, median (concrete) | slab canvas + near photo (ambientCG Concrete047A) + tooled joints | concrete_floor..; equal | kept |
+| Sidewalk, kerb, curb ramp, apron, median (concrete) | grit canvas + near photo (ambientCG Concrete047A) + one world grid of tooled joints, each square its own shade (below) | concrete_floor..; equal | kept; **squares recut and coloured** |
 | Tactile warning | canvas domes | — | kept |
 | Public stairs | concrete canvas | — | kept |
 | **Building walls, stucco** (40% of the stock) | flat or windowed canvas, **no near photo** | white_stucco_02 | **near kind `stucco`** |
@@ -138,6 +138,33 @@ In Kerbside City (Marina, headless Chrome via `tools/dev/kb_page.mjs`):
   programs (665 programs).
 - **Models:** 24 picnic tables and 126 park benches drawn as the models, with their boxes
   hidden.
+
+## Sidewalk squares (cut once, each its own shade)
+
+Every sidewalk is cut into three-foot squares once (module 02 `NEAR_SURFACE.scoredColor`):
+
+- **One grid over the world.** The joints were each mesh's own UVs, so wherever two walks
+  overlapped or met (a walk over its property-line underlay, a corner where two streets' walks
+  meet, a front walk beside the public one) two grids crossed: cuts stopping half way across a
+  square, rows a few inches off the next piece's. Now the squares are laid from the world's
+  origin in metres and turned to the way of the nearest walk (`NEAR_SURFACE.walkGrid`: every
+  walk ribbon hands in its spine; each 6 m cell holds the nearest walk's way within 30 m, a
+  quarter turn the same, and ways within 2.5° of one of the city's street grids are that
+  grid's: the Marina's is 80.9°). Walks, plazas, front walks and corner quads all cut the same
+  lines. The canvas no longer draws joints of its own (nor the diagonal it drew in a narrow walk).
+- **Each square its own shade** (`NEAR_SURFACE.walkSquares`), from the owner's samples at
+  neutral light: 74% grey, from #8B8C8A to #ACADAB with the faintest green cast (the samples
+  #8A8D8D–#ADAEA9), and 26% buff about #B8AF99 (toward the sample #C2B79C, brought a little to
+  the greys; the cream #DEDBCD left out as an outlier). A square's lightness is the mean of three
+  draws, so the middle tones are the common ones, and 55% of it is its neighbourhood's (a slow
+  noise over the squares, about three squares across), so a square is near the shade of those
+  it touches and the buff ones come in small clusters. The canvas gives the grit about its own
+  mean; the material's tint (a park's darker service concrete) still lays over it.
+- **Each square its own roughness**, 0.70–0.93, middle-weighted, written to the material's
+  roughness and used by the sun's glint and the rough-diffuse term, so squares catch a low sun
+  a little differently.
+
+Kerbs and aprons (`scored: "lip"`) are one pour: no joints, the walks' middle grey.
 
 ## Making them again
 

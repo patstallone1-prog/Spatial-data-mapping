@@ -104,13 +104,38 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   // (scoredColor is defined after the object; read it from the source.)
   const src = M02.slice(M02.indexOf("NEAR_SURFACE.scoredColor ||="), M02.indexOf("NEAR_SURFACE.scoredNormal ||="));
   assert.equal(glsl, null);
-  assert.match(src, /float kbSwPx = max\(length\(fwidth\(kbSwS\) \* kbSwMs\)/, "a pixel measured in metres on each axis");
+  assert.match(src, /float kbSwPx = max\(length\(fwidth\(kbNsW\.xz\)\), 1e-5\);/, "a pixel measured in metres of ground");
   // The joints stay crisp lines at every distance: their own width close to, edged to the pixel,
   // and never thinner than a pixel further off (they blended out up close).
   assert.match(src, /float kbSwHalf = max\(0\.005, kbSwPx \* 0\.6\);/);
   assert.match(src, /kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : clamp\(\(kbSwHalf - kbSwJ\) \/ kbSwPx \+ 0\.5, 0\.0, 1\.0\);/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);
-  assert.match(src, /vMapUv \* \$\{Number\(slabs\)/, "each walk at its own slab");
+  // One grid over the world, cut once: three-foot squares from the world's origin, turned to
+  // the nearest walk's way (walkGrid), so overlapping and meeting walks cut the same lines.
+  assert.match(src, /vec2 kbSwG = vec2\(dot\(kbNsW\.xz, kbSwDir\), dot\(kbNsW\.xz, vec2\(-kbSwDir\.y, kbSwDir\.x\)\)\) \/ \$\{M\};/);
+  assert.match(src, /texture2D\(kbSwGrid, \(floor\(kbSwGc\) \+ 0\.5\) \/ kbSwGridBox\.w\)/);
+  assert.doesNotMatch(src, /vMapUv \* \$\{Number\(slabs\)/, "no walk's own UV grid");
+});
+
+test("each square its own shade, greys mostly, middle tones common, near its neighbours', its own roughness", () => {
+  const src = M02.slice(M02.indexOf("NEAR_SURFACE.walkSquares ||="), M02.indexOf("NEAR_SURFACE.scoredNormal ||="));
+  const q = Function(`return ${src.slice(src.indexOf("{"), src.indexOf("};") + 1)}`)();
+  const hex = (l, t) => t.map((c) => Math.round(Math.min(1, l * c) * 255));
+  // Greys within the owner's samples (#8A8D8D..#ADAEA9), the buff about #C2B79C, conservative.
+  assert.ok(q.grey.share > 0.6 && q.grey.share < 0.85);
+  for (const l of [q.grey.lo, q.grey.hi]) for (const v of hex(l, q.grey.tint)) assert.ok(v >= 0x8a && v <= 0xb0, `grey ${v}`);
+  const buff = hex((q.buff.lo + q.buff.hi) / 2, q.buff.tint), sample = [0xc2, 0xb7, 0x9c];
+  assert.ok(buff.every((v, i) => Math.abs(v - sample[i]) <= 20) && buff[0] > buff[2] + 15, `buff ${buff}`);
+  assert.ok(q.rough[0] >= 0.7 && q.rough[1] <= 0.95 && q.kin > 0 && q.kin < 1);
+  assert.match(src, /\(kbSwH1 \+ kbSwH2 \+ kbSwH3\) \/ 3\.0/, "the mean of three draws: middle tones common");
+  assert.match(src, /mix\(\(kbSwH1 \+ kbSwH2 \+ kbSwH3\) \/ 3\.0, kbSwKin,/, "part its neighbourhood's");
+  // The roughness reaches the light and the sun's glint.
+  assert.match(M02, /roughnessFactor = kbSwRough;/);
+  assert.match(M02, /#ifdef KB_SW_ROUGH\n  \/\/ [^\n]*\n  kbSR = clamp\(roughnessFactor, 0\.08, 1\.0\);/);
+  // The canvas no longer draws joints of its own: the shader's are the only cuts.
+  const slab = M09.slice(M09.indexOf("function sidewalkSlab("), M09.indexOf("function sidewalkTexture("));
+  assert.doesNotMatch(slab, /fillRect\(0, 0, size, 2\)|lineTo\(size - 1, size - 1\)/);
+  assert.match(M05, /NEAR_SURFACE\.walkGrid\?\.add\(left\.map/);
 });
 
 test("every kind of paved ground drawn near you is one of the near finishes", () => {
