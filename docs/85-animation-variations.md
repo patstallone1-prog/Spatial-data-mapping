@@ -272,5 +272,20 @@ Built and published, with the call site still to come (each falls back to what i
         --out docs/city/models/moves/variants --prefix crowd- --takes 3 --manifest "" --only <CROWD_VARIANT_MOVES>
     python3 tools/avatars/thin_moves.py --compact docs/city/models/moves/variants/*.glb
 
-`--only Move ...` remakes one move's takes; `--redo` asks again for takes already made. The raw takes
-are not kept in the repository.
+`--only Move ...` remakes one move's takes, `--only Move~k` one take; `--redo` asks again for takes
+already made. The raw takes are not kept in the repository.
+
+Looking them over. The batch's checks (the hand used, wandering, turning) catch a take that did the
+right thing badly, not one that did something else. Kimodo sometimes reads a prompt as another
+move: CPR as sitting on the ground, getting into a car as sitting the whole time, a pick-up that never
+reaches the floor, hands on a wall as standing with the hands down. The prep therefore prints
+`look at Move~k: ...` for each take whose head height (start, middle, end, lowest) or lean is far from
+the median of its move's takes (three or more). Each was looked at on
+`docs/city/variants-sheet.html?body=<a body glb>&who=male&move=<Move>` (one row per take), and asked
+again with a prompt that says the posture to start from and what the arms do rather than the
+object (Kimodo has no wall, no car, no patient). What still came back wrong is in `REJECTED`
+(kimodo_moves.py) with the reason, and is left out; the move keeps its other takes. Prompts that
+name a thing ("a paramedic", "a police car") are read less reliably than ones that name a pose.
+
+Two moves are placed by the prep: the stairs (`ground`), caught part way up a flight, have the
+cycle's lowest step put on the ground; and the swim strokes (`lying`), see section 3.

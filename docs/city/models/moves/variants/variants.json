@@ -5,7 +5,7 @@
  "targets": {
   "male": {
    "file": "male.glb",
-   "bytes": 6902660,
+   "bytes": 6684608,
    "clips": {
     "Aim~1": {
      "move": "Aim",
@@ -175,20 +175,6 @@
       "up_m": 0.634
      }
     },
-    "CPR~1": {
-     "move": "CPR",
-     "k": 1,
-     "loops": true,
-     "blend": "chain",
-     "frames": 98,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.267,
-      "ahead_m": 0.072,
-      "up_m": 0.455
-     }
-    },
     "CPR~2": {
      "move": "CPR",
      "k": 2,
@@ -264,13 +250,13 @@
      "k": 1,
      "loops": false,
      "blend": "pick",
-     "frames": 120,
-     "duration_s": 3.967,
+     "frames": 89,
+     "duration_s": 2.933,
      "reach": {
-      "hand": "left",
-      "at_s": 3.033,
-      "ahead_m": 0.35,
-      "up_m": 0.043
+      "hand": "right",
+      "at_s": 0.7,
+      "ahead_m": 0.567,
+      "up_m": 0.011
      }
     },
     "CarEnter~2": {
@@ -572,13 +558,13 @@
      "k": 2,
      "loops": true,
      "blend": "gait",
-     "frames": 36,
-     "duration_s": 1.2,
+     "frames": 97,
+     "duration_s": 3.233,
      "reach": {
-      "hand": "left",
-      "at_s": 1.167,
-      "ahead_m": 0.427,
-      "up_m": 0.044
+      "hand": "right",
+      "at_s": 3.0,
+      "ahead_m": 0.455,
+      "up_m": 0.026
      }
     },
     "CrouchWalk~3": {
@@ -743,10 +729,10 @@
      "frames": 84,
      "duration_s": 2.767,
      "reach": {
-      "hand": "right",
-      "at_s": 2.767,
-      "ahead_m": -0.12,
-      "up_m": -0.006
+      "hand": "left",
+      "at_s": 1.267,
+      "ahead_m": 0.271,
+      "up_m": 0.088
      }
     },
     "Cuffing~2": {
@@ -985,20 +971,6 @@
       "at_s": 0.1,
       "ahead_m": 0.688,
       "up_m": -0.106
-     }
-    },
-    "GetUp~3": {
-     "move": "GetUp",
-     "k": 3,
-     "loops": false,
-     "blend": "pick",
-     "frames": 84,
-     "duration_s": 2.767,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.033,
-      "ahead_m": 0.217,
-      "up_m": 0.077
      }
     },
     "Halt~1": {
@@ -1869,20 +1841,6 @@
       "up_m": -0.127
      }
     },
-    "OpenChest~1": {
-     "move": "OpenChest",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 72,
-     "duration_s": 2.367,
-     "reach": {
-      "hand": "right",
-      "at_s": 2.367,
-      "ahead_m": 0.193,
-      "up_m": -0.088
-     }
-    },
     "OpenChest~2": {
      "move": "OpenChest",
      "k": 2,
@@ -2009,34 +1967,6 @@
       "up_m": -0.625
      }
     },
-    "PickUpFloor~2": {
-     "move": "PickUpFloor",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 99,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.233,
-      "ahead_m": 0.681,
-      "up_m": -0.328
-     }
-    },
-    "PickUpFloor~3": {
-     "move": "PickUpFloor",
-     "k": 3,
-     "loops": false,
-     "blend": "mix",
-     "frames": 82,
-     "duration_s": 2.7,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.333,
-      "ahead_m": 0.351,
-      "up_m": -0.086
-     }
-    },
     "PickUpFloor~4": {
      "move": "PickUpFloor",
      "k": 4,
@@ -2147,34 +2077,6 @@
       "at_s": 0.5,
       "ahead_m": 0.261,
       "up_m": -0.147
-     }
-    },
-    "PoliceCarEnter~1": {
-     "move": "PoliceCarEnter",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.4,
-      "ahead_m": 0.391,
-      "up_m": 0.147
-     }
-    },
-    "PoliceCarEnter~2": {
-     "move": "PoliceCarEnter",
-     "k": 2,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.233,
-      "ahead_m": 0.123,
-      "up_m": -0.102
      }
     },
     "PoliceCarEnter~3": {
@@ -2597,20 +2499,6 @@
       "up_m": 0.375
      }
     },
-    "Push~2": {
-     "move": "Push",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 48,
-     "duration_s": 1.6,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.667,
-      "ahead_m": 0.932,
-      "up_m": 0.222
-     }
-    },
     "Push~3": {
      "move": "Push",
      "k": 3,
@@ -2849,20 +2737,6 @@
       "up_m": 0.066
      }
     },
-    "SeatIdle~2": {
-     "move": "SeatIdle",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 72,
-     "duration_s": 2.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.6,
-      "ahead_m": 0.449,
-      "up_m": 0.219
-     }
-    },
     "SeatIdle~3": {
      "move": "SeatIdle",
      "k": 3,
@@ -2910,27 +2784,13 @@
      "k": 1,
      "loops": false,
      "blend": "mix",
-     "frames": 84,
-     "duration_s": 2.767,
+     "frames": 78,
+     "duration_s": 2.567,
      "reach": {
       "hand": "right",
       "at_s": 2.233,
-      "ahead_m": 0.663,
-      "up_m": -0.518
-     }
-    },
-    "SetDown~2": {
-     "move": "SetDown",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 43,
-     "duration_s": 1.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.833,
-      "ahead_m": 0.247,
-      "up_m": 0.156
+      "ahead_m": 0.726,
+      "up_m": -0.307
      }
     },
     "SetDown~3": {
@@ -4184,27 +4044,13 @@
      "k": 1,
      "loops": true,
      "blend": "chain",
-     "frames": 68,
-     "duration_s": 2.267,
+     "frames": 54,
+     "duration_s": 1.8,
      "reach": {
       "hand": "left",
-      "at_s": 1.6,
-      "ahead_m": 0.101,
-      "up_m": -0.12
-     }
-    },
-    "WallSpread~2": {
-     "move": "WallSpread",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.467,
-      "ahead_m": 0.103,
-      "up_m": -0.128
+      "at_s": 1.433,
+      "ahead_m": 0.896,
+      "up_m": 0.277
      }
     },
     "WallSpread~3": {
@@ -4212,13 +4058,13 @@
      "k": 3,
      "loops": true,
      "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
+     "frames": 117,
+     "duration_s": 3.9,
      "reach": {
-      "hand": "left",
-      "at_s": 1.733,
-      "ahead_m": 0.113,
-      "up_m": -0.161
+      "hand": "right",
+      "at_s": 1.367,
+      "ahead_m": 0.718,
+      "up_m": 0.411
      }
     },
     "WipeMouth~1": {
@@ -4323,7 +4169,7 @@
   },
   "female": {
    "file": "female.glb",
-   "bytes": 6894056,
+   "bytes": 6676568,
    "clips": {
     "Aim~1": {
      "move": "Aim",
@@ -4493,20 +4339,6 @@
       "up_m": 0.564
      }
     },
-    "CPR~1": {
-     "move": "CPR",
-     "k": 1,
-     "loops": true,
-     "blend": "chain",
-     "frames": 98,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.267,
-      "ahead_m": 0.064,
-      "up_m": 0.405
-     }
-    },
     "CPR~2": {
      "move": "CPR",
      "k": 2,
@@ -4582,13 +4414,13 @@
      "k": 1,
      "loops": false,
      "blend": "pick",
-     "frames": 120,
-     "duration_s": 3.967,
+     "frames": 89,
+     "duration_s": 2.933,
      "reach": {
-      "hand": "left",
-      "at_s": 3.033,
-      "ahead_m": 0.312,
-      "up_m": 0.038
+      "hand": "right",
+      "at_s": 0.7,
+      "ahead_m": 0.505,
+      "up_m": 0.009
      }
     },
     "CarEnter~2": {
@@ -4890,13 +4722,13 @@
      "k": 2,
      "loops": true,
      "blend": "gait",
-     "frames": 36,
-     "duration_s": 1.2,
+     "frames": 97,
+     "duration_s": 3.233,
      "reach": {
-      "hand": "left",
-      "at_s": 1.167,
-      "ahead_m": 0.38,
-      "up_m": 0.039
+      "hand": "right",
+      "at_s": 3.0,
+      "ahead_m": 0.405,
+      "up_m": 0.023
      }
     },
     "CrouchWalk~3": {
@@ -5061,10 +4893,10 @@
      "frames": 84,
      "duration_s": 2.767,
      "reach": {
-      "hand": "right",
-      "at_s": 2.767,
-      "ahead_m": -0.107,
-      "up_m": -0.005
+      "hand": "left",
+      "at_s": 1.267,
+      "ahead_m": 0.241,
+      "up_m": 0.078
      }
     },
     "Cuffing~2": {
@@ -5303,20 +5135,6 @@
       "at_s": 0.1,
       "ahead_m": 0.612,
       "up_m": -0.095
-     }
-    },
-    "GetUp~3": {
-     "move": "GetUp",
-     "k": 3,
-     "loops": false,
-     "blend": "pick",
-     "frames": 84,
-     "duration_s": 2.767,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.033,
-      "ahead_m": 0.193,
-      "up_m": 0.069
      }
     },
     "Halt~1": {
@@ -6187,20 +6005,6 @@
       "up_m": -0.113
      }
     },
-    "OpenChest~1": {
-     "move": "OpenChest",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 72,
-     "duration_s": 2.367,
-     "reach": {
-      "hand": "right",
-      "at_s": 2.367,
-      "ahead_m": 0.171,
-      "up_m": -0.078
-     }
-    },
     "OpenChest~2": {
      "move": "OpenChest",
      "k": 2,
@@ -6327,34 +6131,6 @@
       "up_m": -0.556
      }
     },
-    "PickUpFloor~2": {
-     "move": "PickUpFloor",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 99,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.233,
-      "ahead_m": 0.606,
-      "up_m": -0.292
-     }
-    },
-    "PickUpFloor~3": {
-     "move": "PickUpFloor",
-     "k": 3,
-     "loops": false,
-     "blend": "mix",
-     "frames": 82,
-     "duration_s": 2.7,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.333,
-      "ahead_m": 0.313,
-      "up_m": -0.077
-     }
-    },
     "PickUpFloor~4": {
      "move": "PickUpFloor",
      "k": 4,
@@ -6465,34 +6241,6 @@
       "at_s": 0.5,
       "ahead_m": 0.233,
       "up_m": -0.131
-     }
-    },
-    "PoliceCarEnter~1": {
-     "move": "PoliceCarEnter",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.4,
-      "ahead_m": 0.348,
-      "up_m": 0.131
-     }
-    },
-    "PoliceCarEnter~2": {
-     "move": "PoliceCarEnter",
-     "k": 2,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.233,
-      "ahead_m": 0.109,
-      "up_m": -0.09
      }
     },
     "PoliceCarEnter~3": {
@@ -6915,20 +6663,6 @@
       "up_m": 0.334
      }
     },
-    "Push~2": {
-     "move": "Push",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 48,
-     "duration_s": 1.6,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.667,
-      "ahead_m": 0.829,
-      "up_m": 0.197
-     }
-    },
     "Push~3": {
      "move": "Push",
      "k": 3,
@@ -7167,20 +6901,6 @@
       "up_m": 0.059
      }
     },
-    "SeatIdle~2": {
-     "move": "SeatIdle",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 72,
-     "duration_s": 2.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.6,
-      "ahead_m": 0.4,
-      "up_m": 0.195
-     }
-    },
     "SeatIdle~3": {
      "move": "SeatIdle",
      "k": 3,
@@ -7228,27 +6948,13 @@
      "k": 1,
      "loops": false,
      "blend": "mix",
-     "frames": 84,
-     "duration_s": 2.767,
+     "frames": 78,
+     "duration_s": 2.567,
      "reach": {
       "hand": "right",
       "at_s": 2.233,
-      "ahead_m": 0.59,
-      "up_m": -0.461
-     }
-    },
-    "SetDown~2": {
-     "move": "SetDown",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 43,
-     "duration_s": 1.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.833,
-      "ahead_m": 0.22,
-      "up_m": 0.139
+      "ahead_m": 0.646,
+      "up_m": -0.273
      }
     },
     "SetDown~3": {
@@ -8502,27 +8208,13 @@
      "k": 1,
      "loops": true,
      "blend": "chain",
-     "frames": 68,
-     "duration_s": 2.267,
+     "frames": 54,
+     "duration_s": 1.8,
      "reach": {
       "hand": "left",
-      "at_s": 1.6,
-      "ahead_m": 0.09,
-      "up_m": -0.107
-     }
-    },
-    "WallSpread~2": {
-     "move": "WallSpread",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.467,
-      "ahead_m": 0.091,
-      "up_m": -0.114
+      "at_s": 1.433,
+      "ahead_m": 0.797,
+      "up_m": 0.246
      }
     },
     "WallSpread~3": {
@@ -8530,13 +8222,13 @@
      "k": 3,
      "loops": true,
      "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
+     "frames": 117,
+     "duration_s": 3.9,
      "reach": {
-      "hand": "left",
-      "at_s": 1.733,
-      "ahead_m": 0.101,
-      "up_m": -0.143
+      "hand": "right",
+      "at_s": 1.367,
+      "ahead_m": 0.639,
+      "up_m": 0.366
      }
     },
     "WipeMouth~1": {
@@ -8641,7 +8333,7 @@
   },
   "soldier": {
    "file": "soldier.glb",
-   "bytes": 6802116,
+   "bytes": 6587096,
    "clips": {
     "Aim~1": {
      "move": "Aim",
@@ -8811,20 +8503,6 @@
       "up_m": 0.695
      }
     },
-    "CPR~1": {
-     "move": "CPR",
-     "k": 1,
-     "loops": true,
-     "blend": "chain",
-     "frames": 98,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.267,
-      "ahead_m": 0.079,
-      "up_m": 0.499
-     }
-    },
     "CPR~2": {
      "move": "CPR",
      "k": 2,
@@ -8900,13 +8578,13 @@
      "k": 1,
      "loops": false,
      "blend": "pick",
-     "frames": 120,
-     "duration_s": 3.967,
+     "frames": 89,
+     "duration_s": 2.933,
      "reach": {
-      "hand": "left",
-      "at_s": 3.033,
-      "ahead_m": 0.384,
-      "up_m": 0.047
+      "hand": "right",
+      "at_s": 0.7,
+      "ahead_m": 0.622,
+      "up_m": 0.012
      }
     },
     "CarEnter~2": {
@@ -9208,13 +8886,13 @@
      "k": 2,
      "loops": true,
      "blend": "gait",
-     "frames": 36,
-     "duration_s": 1.2,
+     "frames": 97,
+     "duration_s": 3.233,
      "reach": {
-      "hand": "left",
-      "at_s": 1.167,
-      "ahead_m": 0.468,
-      "up_m": 0.048
+      "hand": "right",
+      "at_s": 3.0,
+      "ahead_m": 0.499,
+      "up_m": 0.029
      }
     },
     "CrouchWalk~3": {
@@ -9379,10 +9057,10 @@
      "frames": 84,
      "duration_s": 2.767,
      "reach": {
-      "hand": "right",
-      "at_s": 2.767,
-      "ahead_m": -0.132,
-      "up_m": -0.006
+      "hand": "left",
+      "at_s": 1.267,
+      "ahead_m": 0.297,
+      "up_m": 0.097
      }
     },
     "Cuffing~2": {
@@ -9621,20 +9299,6 @@
       "at_s": 0.1,
       "ahead_m": 0.755,
       "up_m": -0.117
-     }
-    },
-    "GetUp~3": {
-     "move": "GetUp",
-     "k": 3,
-     "loops": false,
-     "blend": "pick",
-     "frames": 84,
-     "duration_s": 2.767,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.033,
-      "ahead_m": 0.238,
-      "up_m": 0.085
      }
     },
     "Halt~1": {
@@ -10505,20 +10169,6 @@
       "up_m": -0.139
      }
     },
-    "OpenChest~1": {
-     "move": "OpenChest",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 72,
-     "duration_s": 2.367,
-     "reach": {
-      "hand": "right",
-      "at_s": 2.367,
-      "ahead_m": 0.211,
-      "up_m": -0.097
-     }
-    },
     "OpenChest~2": {
      "move": "OpenChest",
      "k": 2,
@@ -10645,34 +10295,6 @@
       "up_m": -0.686
      }
     },
-    "PickUpFloor~2": {
-     "move": "PickUpFloor",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 99,
-     "duration_s": 3.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.233,
-      "ahead_m": 0.747,
-      "up_m": -0.36
-     }
-    },
-    "PickUpFloor~3": {
-     "move": "PickUpFloor",
-     "k": 3,
-     "loops": false,
-     "blend": "mix",
-     "frames": 82,
-     "duration_s": 2.7,
-     "reach": {
-      "hand": "right",
-      "at_s": 1.333,
-      "ahead_m": 0.385,
-      "up_m": -0.094
-     }
-    },
     "PickUpFloor~4": {
      "move": "PickUpFloor",
      "k": 4,
@@ -10783,34 +10405,6 @@
       "at_s": 0.5,
       "ahead_m": 0.287,
       "up_m": -0.161
-     }
-    },
-    "PoliceCarEnter~1": {
-     "move": "PoliceCarEnter",
-     "k": 1,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.4,
-      "ahead_m": 0.429,
-      "up_m": 0.161
-     }
-    },
-    "PoliceCarEnter~2": {
-     "move": "PoliceCarEnter",
-     "k": 2,
-     "loops": false,
-     "blend": "pick",
-     "frames": 129,
-     "duration_s": 4.267,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.233,
-      "ahead_m": 0.135,
-      "up_m": -0.111
      }
     },
     "PoliceCarEnter~3": {
@@ -11233,20 +10827,6 @@
       "up_m": 0.412
      }
     },
-    "Push~2": {
-     "move": "Push",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 48,
-     "duration_s": 1.6,
-     "reach": {
-      "hand": "left",
-      "at_s": 0.667,
-      "ahead_m": 1.022,
-      "up_m": 0.243
-     }
-    },
     "Push~3": {
      "move": "Push",
      "k": 3,
@@ -11485,20 +11065,6 @@
       "up_m": 0.072
      }
     },
-    "SeatIdle~2": {
-     "move": "SeatIdle",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 72,
-     "duration_s": 2.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.6,
-      "ahead_m": 0.492,
-      "up_m": 0.24
-     }
-    },
     "SeatIdle~3": {
      "move": "SeatIdle",
      "k": 3,
@@ -11546,27 +11112,13 @@
      "k": 1,
      "loops": false,
      "blend": "mix",
-     "frames": 84,
-     "duration_s": 2.767,
+     "frames": 78,
+     "duration_s": 2.567,
      "reach": {
       "hand": "right",
       "at_s": 2.233,
-      "ahead_m": 0.727,
-      "up_m": -0.568
-     }
-    },
-    "SetDown~2": {
-     "move": "SetDown",
-     "k": 2,
-     "loops": false,
-     "blend": "mix",
-     "frames": 43,
-     "duration_s": 1.4,
-     "reach": {
-      "hand": "right",
-      "at_s": 0.833,
-      "ahead_m": 0.271,
-      "up_m": 0.171
+      "ahead_m": 0.796,
+      "up_m": -0.336
      }
     },
     "SetDown~3": {
@@ -12820,27 +12372,13 @@
      "k": 1,
      "loops": true,
      "blend": "chain",
-     "frames": 68,
-     "duration_s": 2.267,
+     "frames": 54,
+     "duration_s": 1.8,
      "reach": {
       "hand": "left",
-      "at_s": 1.6,
-      "ahead_m": 0.11,
-      "up_m": -0.132
-     }
-    },
-    "WallSpread~2": {
-     "move": "WallSpread",
-     "k": 2,
-     "loops": true,
-     "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
-     "reach": {
-      "hand": "left",
-      "at_s": 1.467,
-      "ahead_m": 0.112,
-      "up_m": -0.14
+      "at_s": 1.433,
+      "ahead_m": 0.983,
+      "up_m": 0.304
      }
     },
     "WallSpread~3": {
@@ -12848,13 +12386,13 @@
      "k": 3,
      "loops": true,
      "blend": "chain",
-     "frames": 55,
-     "duration_s": 1.833,
+     "frames": 117,
+     "duration_s": 3.9,
      "reach": {
-      "hand": "left",
-      "at_s": 1.733,
-      "ahead_m": 0.124,
-      "up_m": -0.176
+      "hand": "right",
+      "at_s": 1.367,
+      "ahead_m": 0.787,
+      "up_m": 0.451
      }
     },
     "WipeMouth~1": {

@@ -89,11 +89,11 @@ MOVES: dict[str, dict] = {
         "A person walks forward carrying a box in both arms in front of them.",
         "A person walks forward carrying a heavy box held against their chest.",
         "A person walks forward carefully carrying a wide box with both hands.")},
-    "StairsUp": {"kind": "loop", "blend": "gait", "n": 3, "dur": 1.37, "travel": True, "segments": 2, "prompts": _v(
+    "StairsUp": {"kind": "loop", "ground": True, "blend": "gait", "n": 3, "dur": 1.37, "travel": True, "segments": 2, "prompts": _v(
         "A person walks up a flight of stairs.",
         "A person climbs stairs at a steady pace, one hand near the rail.",
         "A person walks up stairs, a little tired.")},
-    "StairsDown": {"kind": "loop", "blend": "gait", "n": 3, "dur": 0.93, "travel": True, "segments": 2, "prompts": _v(
+    "StairsDown": {"kind": "loop", "ground": True, "blend": "gait", "n": 3, "dur": 0.93, "travel": True, "segments": 2, "prompts": _v(
         "A person walks down a flight of stairs.",
         "A person walks down stairs carefully, looking at their feet.",
         "A person walks down stairs quickly.")},
@@ -189,12 +189,12 @@ MOVES: dict[str, dict] = {
         "A person quickly grabs an item from a shelf at waist height." + _SPOT)},
     "PickUpFloor": {"kind": "once", "blend": "mix", "n": 4, "dur": 2.0, "new": True, "hand": "right", "hook": "pick up a thing from the ground (afterPose pickup)", "prompts": _v(
         "A person bends down and picks something up from the floor with their right hand." + _SPOT,
-        "A person squats and picks an object up off the ground." + _SPOT,
-        "A person bends at the waist to pick up something small from the ground." + _SPOT,
+        "A person standing up squats down, picks an object up off the ground and stands up again." + _SPOT,
+        "A person standing bends at the waist to pick up something small from the ground with their right hand, then straightens up." + _SPOT,
         "A person crouches, picks up a box with both hands and stands up." + _SPOT)},
     "SetDown": {"kind": "once", "blend": "mix", "n": 3, "dur": 1.6, "new": True, "hand": "right", "hook": "set a thing down (setDownPose)", "prompts": _v(
         "A person bends down and puts an object on the floor." + _SPOT,
-        "A person places something on a table in front of them." + _SPOT,
+        "A person standing up places something on a table in front of them." + _SPOT,
         "A person carefully sets a box down on the ground." + _SPOT)},
     "ReachHigh": {"kind": "once", "blend": "mix", "n": 3, "dur": 1.6, "new": True, "hand": "right", "hook": "a high shelf (reachPose over 1.75 m)", "prompts": _v(
         "A person reaches up to a high shelf with their right hand and takes something." + _SPOT,
@@ -230,7 +230,7 @@ MOVES: dict[str, dict] = {
         "A person wipes their mouth with a napkin." + _SPOT,
         "A person wipes their mouth with the back of their hand." + _SPOT)},
     "OpenChest": {"kind": "once", "blend": "pick", "n": 3, "dur": 1.4, "prompts": _v(
-        "A person bends down and lifts open the lid of a chest." + _SPOT,
+        "A person bends down, lifts open the lid of a chest on the floor and straightens up." + _SPOT,
         "A person opens the lid of a box on the floor." + _SPOT,
         "A person opens a car trunk and looks inside." + _SPOT)},
     "CarryTray": {"kind": "loop", "blend": "gait", "n": 2, "dur": 1.1, "new": True, "travel": True, "segments": 2, "hook": "staff carrying a tray (restaurant)", "prompts": _v(
@@ -247,7 +247,7 @@ MOVES: dict[str, dict] = {
     # ---- tools and force ---------------------------------------------------------------------
     "Push": {"kind": "loop", "blend": "chain", "n": 3, "dur": 2.7, "segments": 2, "prompts": _v(
         "A person shoves someone with both hands." + _SPOT,
-        "A person pushes hard against a heavy object with both hands." + _SPOT,
+        "A person standing upright pushes hard forward with both hands at chest height against something heavy." + _SPOT,
         "A person pushes someone away angrily." + _SPOT)},
     "PushObject": {"kind": "loop", "blend": "gait", "n": 3, "dur": 2.0, "travel": True, "segments": 2, "prompts": _v(
         "A person pushes a heavy crate forward with both hands, walking slowly.",
@@ -348,7 +348,7 @@ MOVES: dict[str, dict] = {
     "GetUp": {"kind": "once", "blend": "pick", "n": 3, "dur": 1.6, "prompts": _v(
         "A person lying on their back gets up to a standing position." + _SPOT,
         "A person lying on the ground rolls over and pushes themselves up to stand." + _SPOT,
-        "A person slowly gets up from the ground, hurt." + _SPOT)},
+        "A person lying flat on the ground slowly gets up to standing, hurt." + _SPOT)},
     "LieHurt": {"kind": "loop", "blend": "chain", "n": 3, "dur": 4.0, "new": True, "segments": 3, "hook": "a casualty on the ground waiting for the ambulance (crash-scene)", "prompts": _v(
         "A person lies on their back on the ground, injured, moving slightly." + _SPOT,
         "A person lies on the ground holding their leg in pain." + _SPOT,
@@ -370,7 +370,7 @@ MOVES: dict[str, dict] = {
         "A person sits leaning forward, elbows on knees." + _SPOT)},
     "SeatIdle": {"kind": "loop", "blend": "chain", "n": 5, "dur": 4.0, "segments": 3, "prompts": _v(
         "A person sits on a bench, relaxed, shifting slightly." + _SPOT,
-        "A person sits with legs crossed." + _SPOT,
+        "A person sits on a chair with legs crossed." + _SPOT,
         "A person sits and looks at their phone in their lap." + _SPOT,
         "A person sits, leaning back, arms resting." + _SPOT,
         "A person sits fidgeting, tapping a foot." + _SPOT)},
@@ -404,17 +404,19 @@ MOVES: dict[str, dict] = {
         "A person gets out of a car, pushing up from the seat.",
         "A person climbs out of a car and steps away.")},
     "PoliceCarEnter": {"kind": "once", "blend": "pick", "n": 3, "dur": 2.8, "new": True, "hook": "the arrested put into the back of the squad car (police.mjs seat step)", "prompts": _v(
-        "A handcuffed person with hands behind their back ducks their head and sits down into the back seat of a car.",
-        "A person with hands tied behind their back is lowered into a car seat, head bowed.",
+        "A person standing with hands behind their back bends forward, ducks their head low and sits down onto a low seat.",
+        "A standing person with wrists behind their back bows their head and lowers themselves down into a car seat.",
         "A handcuffed person bends and gets into the back of a police car.")},
     "HandsUp": {"kind": "loop", "blend": "chain", "n": 3, "dur": 3.0, "new": True, "segments": 2, "hook": "police: hands up (afterPose)", "prompts": _v(
         "A person raises both hands above their head and holds them up, surrendering." + _SPOT,
         "A person puts their hands up nervously." + _SPOT,
         "A person slowly raises their hands to shoulder height, palms out." + _SPOT)},
     "WallSpread": {"kind": "loop", "blend": "chain", "n": 3, "dur": 3.0, "new": True, "segments": 2, "hook": "police: hands on the wall (police.mjs wall step)", "prompts": _v(
-        "A person stands facing a wall with both palms flat against it, legs apart." + _SPOT,
-        "A person leans with their hands on a wall, head down." + _SPOT,
-        "A person puts both hands on a wall and spreads their feet." + _SPOT)},
+        # (Kimodo has no wall: the arms are said, not the wall -- straight out ahead at shoulder
+        # height, the weight forward onto them.)
+        "A person leans forward with both arms stretched straight out in front at shoulder height, palms flat, feet wide apart." + _SPOT,
+        "A person standing with feet apart leans slightly forward, both arms straight out ahead at head height, palms forward, head bowed." + _SPOT,
+        "A person stands with feet wide apart and both arms raised straight ahead, palms pressed forward, leaning in." + _SPOT)},
     "Cuffed": {"kind": "loop", "blend": "chain", "n": 3, "dur": 3.0, "new": True, "segments": 2, "hook": "standing handcuffed (police.mjs cuffed pose)", "prompts": _v(
         "A person stands with their hands behind their back, handcuffed, head down." + _SPOT,
         "A person stands handcuffed, shifting their weight nervously." + _SPOT,
@@ -424,7 +426,7 @@ MOVES: dict[str, dict] = {
         "A handcuffed person walks forward, head down, hands behind their back.",
         "A person with hands behind their back is walked forward reluctantly.")},
     "Cuffing": {"kind": "once", "blend": "mix", "n": 2, "dur": 1.6, "new": True, "hook": "the officer putting the cuffs on (police.mjs cuff step)", "prompts": _v(
-        "A police officer reaches forward and handcuffs someone's hands behind their back." + _SPOT,
+        "A police officer stands, both hands together in front at waist height, clicking handcuffs onto someone's wrists." + _SPOT,
         "A person grabs someone's wrists in front of them and twists them together." + _SPOT)},
     "Radio": {"kind": "once", "blend": "mix", "n": 3, "dur": 2.5, "new": True, "hook": "an officer calling it in (police patrol, crash scene)", "prompts": _v(
         "A police officer presses the radio on their left shoulder and speaks into it." + _SPOT,
@@ -434,7 +436,7 @@ MOVES: dict[str, dict] = {
         "A police officer holds up their hand, signalling to stop." + _SPOT,
         "A person points and shouts at someone to stop." + _SPOT)},
     "CPR": {"kind": "loop", "blend": "chain", "n": 2, "dur": 3.0, "new": True, "segments": 2, "hook": "the ambulance crew at a casualty (crash-scene treat)", "prompts": _v(
-        "A paramedic kneels and does chest compressions on someone lying on the ground." + _SPOT,
+        "A person kneeling upright on both knees pushes straight down with both hands stacked, again and again, like chest compressions." + _SPOT,
         "A person kneels beside someone on the ground and checks on them." + _SPOT)},
     "StretcherLift": {"kind": "once", "blend": "pick", "n": 2, "dur": 2.0, "new": True, "hook": "the crew lifting the stretcher (crash-scene load)", "prompts": _v(
         "A person bends down and lifts a heavy stretcher handle with both hands, standing up." + _SPOT,
@@ -489,6 +491,23 @@ MOVES: dict[str, dict] = {
     "SwimTread": {"kind": "loop", "blend": "chain", "n": 2, "dur": 3.0, "segments": 3, "prompts": _v(
         "A person treads water calmly." + _SPOT,
         "A person treads water, tired." + _SPOT)},
+}
+
+#: Takes looked at (kimodo_prep.py's posture check, docs/city/variants-sheet.html) and left out:
+#: Kimodo read the prompt as something else, and asking again gave the same reading. A move keeps
+#: its other takes.
+REJECTED: dict[str, str] = {
+    "CPR~1": "sits on the ground, hands in the lap: no kneeling, no compressions",
+    "GetUp~3": "starts kneeling, not on the ground",
+    "OpenChest~1": "ends bent over, does not straighten up",
+    "PickUpFloor~2": "crouched from start to end: never stands",
+    "PickUpFloor~3": "never bends to the floor",
+    "PoliceCarEnter~1": "seated from start to end: never gets in",
+    "PoliceCarEnter~2": "stays bent over standing: never sits",
+    "Push~2": "bent double throughout",
+    "SeatIdle~2": "sits on the floor, not on a seat",
+    "SetDown~2": "starts already bent over",
+    "WallSpread~2": "kneels with the hands on the ground",
 }
 
 #: Moves in the game that Kimodo is not asked for, and why (docs/85 section 4).

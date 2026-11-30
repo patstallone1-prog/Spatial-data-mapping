@@ -142,7 +142,7 @@ async def main_async(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     todo = [(n, k, p) for n, s in MOVES.items() for k, p in enumerate(s["prompts"], 1)
-            if (not a.only or n in a.only) and (a.redo or not (out / f"{n}~{k}.json").exists())]
+            if (not a.only or n in a.only or f"{n}~{k}" in a.only) and (a.redo or not (out / f"{n}~{k}.json").exists())]
     print(f"{len(todo)} variations to make", flush=True)
     q: asyncio.Queue = asyncio.Queue()
     for item in todo:
@@ -159,7 +159,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
     p.add_argument("--workers", type=int, default=2)
-    p.add_argument("--only", nargs="*")
+    p.add_argument("--only", nargs="*", help="moves, or single takes (Move~k)")
     p.add_argument("--redo", action="store_true")
     asyncio.run(main_async(p.parse_args()))
 

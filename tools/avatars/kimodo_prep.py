@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kimodo_moves import FPS, MOVES
+from kimodo_moves import FPS, MOVES, REJECTED
 
 SOMA = json.loads((Path(__file__).resolve().parent / "soma77_tpose.json").read_text())
 NAMES = SOMA["names"]
@@ -273,6 +273,12 @@ def prepare(raw: dict, spec: dict, flip: bool = False) -> dict:
         if loop:
             ground = ground - ground.mean(0)
     hips = np.stack([ground[:, 0], hips[:, 1], ground[:, 1]], -1)
+    if spec.get("ground"):
+        # (A flight climbed or come down is caught part way up: the lowest step of the cycle put on
+        # the ground, as the captured stairs have it -- the game lifts the walker step by step.)
+        _, P0 = fk(local, hips)
+        low = P0[:, [J["LeftFoot"], J["RightFoot"]], 1].min()
+        hips[:, 1] -= low - FOOT_Y
     if spec.get("lying"):
         # (Afloat where the captured stroke is, not on the ground Kimodo swam on.)
         h = float(OFFSETS[0][1])
@@ -294,11 +300,43 @@ def prepare(raw: dict, spec: dict, flip: bool = False) -> dict:
             "frames": n, "P": P.astype(np.float32), "reach": reach}
 
 
+#: The ankle's height over the ground standing in the T-pose (m).
+FOOT_Y = float(fk(np.tile(np.eye(3), (1, len(NAMES), 1, 1)), np.array([[0.0, OFFSETS[0][1], 0.0]]))[1][0, J["LeftFoot"], 1])
+
+
 def lying_down(P) -> bool:
     """Whether the body lies flat (hips to head within 30 degrees of level) most of the take."""
     up = P[:, J["Head"]] - P[:, 0]
     tilt = np.degrees(np.arccos(np.clip(up[:, 1] / np.linalg.norm(up, axis=1), -1, 1)))
     return float(np.median(tilt)) > 60
+
+
+def posture(P) -> dict:
+    """The head's height at the start, the middle (median), the end and lowest, and how far the body
+    leans (degrees): a take that misread its prompt (sat on the floor, never bent to the ground,
+    stood up from a car seat) stands apart from its siblings in these."""
+    head = P[:, J["Head"], 1]
+    up = P[:, J["Head"]] - P[:, 0]
+    lean = np.degrees(np.arccos(np.clip(up[:, 1] / np.linalg.norm(up, axis=1), -1, 1)))
+    return {"start": float(head[0]), "middle": float(np.median(head)), "end": float(head[-1]), "lowest": float(head.min()), "lean": float(np.median(lean))}
+
+
+def odd_ones_out(shapes: dict, metres: float = 0.35, degrees: float = 35) -> dict:
+    """Takes whose posture is far from the median of their move's (three takes or more): to be looked
+    at on docs/city/variants-sheet.html and asked again (kimodo_batch.py --only Move~k)."""
+    by_move: dict = {}
+    for clip_name, (move, f) in shapes.items():
+        by_move.setdefault(move, []).append((clip_name, f))
+    out = {}
+    for rows in by_move.values():
+        if len(rows) < 3:
+            continue
+        med = {key: float(np.median([f[key] for _, f in rows])) for key in rows[0][1]}
+        for clip_name, f in rows:
+            off = [key for key in f if abs(f[key] - med[key]) > (degrees if key == "lean" else metres)]
+            if off:
+                out[clip_name] = ", ".join(f"{key} {f[key]:.2f} (others {med[key]:.2f})" for key in off)
+    return out
 
 
 def tpose_dirs() -> dict:
@@ -312,6 +350,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     dirs, hips_h = tpose_dirs()
     report = {"fps": FPS, "tpose_dirs": dirs, "tpose_hips_m": hips_h, "clips": {}}
+    shapes: dict = {}
     for meta_path in sorted(raw_dir.glob("*~*.json")):
         meta = json.loads(meta_path.read_text())
         name, k = meta["move"], meta["k"]
@@ -319,6 +358,8 @@ def main():
         raw = dict(np.load(meta_path.with_suffix(".npz")))
         # (A take that did it with the other hand, and nothing else wrong: mirrored.)
         problems = list(meta.get("problems", []))
+        if f"{name}~{k}" in REJECTED:
+            problems.append(f"looked at: {REJECTED[f'{name}~{k}']}")
         if spec.get("lying"):
             # (Swum lying down on the spot: right. Upright, it walked or waded instead.)
             problems = [p for p in problems if p != "did not go forward"]
@@ -331,11 +372,15 @@ def main():
             print(f"left out {name}~{k}: {problems}")
             continue
         clip = prepare(raw, spec, flip)
+        shapes[f"{name}~{k}"] = (name, posture(clip["P"]))
         np.savez_compressed(out_dir / f"{name}~{k}.npz", G=clip["G"], hips=clip["hips"], bones=clip["bones"])
         report["clips"][f"{name}~{k}"] = {"move": name, "k": k, "kind": spec["kind"], "blend": spec["blend"],
                                           "frames": clip["frames"], "duration_s": round((clip["frames"] - (0 if spec["kind"] == "loop" else 1)) / FPS, 3),
                                           "loop_error": round(float(clip["loop_error"]), 4), "mirrored": flip, "reach": clip["reach"],
                                           "prompt": meta["prompt"], "seed": meta["seed"]}
+    report["check"] = odd_ones_out(shapes)
+    for clip_name, why in report["check"].items():
+        print(f"look at {clip_name}: {why}")
     (out_dir / "prep.json").write_text(json.dumps(report, indent=1))
     print(json.dumps({"clips": len(report["clips"]), "mirrored": sum(1 for c in report["clips"].values() if c["mirrored"])}))
 

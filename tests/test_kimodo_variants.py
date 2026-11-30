@@ -144,6 +144,7 @@ def test_the_published_takes_are_on_every_body_and_only_on_its_bones():
             move, k = name.split("~")
             assert c["move"] == move and move in kimodo_moves.MOVES and 1 <= int(k) <= kimodo_moves.MOVES[move]["n"]
             assert c["blend"] == kimodo_moves.MOVES[move]["blend"] and c["duration_s"] > 0.15
+    assert not names & set(kimodo_moves.REJECTED)
     moves = {n.split("~")[0] for n in names}
     # Most of the list made it (a move whose every take failed its checks is left out, and said so).
     assert len(moves) >= 0.9 * len(kimodo_moves.MOVES)
@@ -157,7 +158,8 @@ def test_the_crowd_has_its_own_smaller_file_of_only_the_takes_it_bakes():
         path = VARIANTS / f"crowd-{body}.glb"
         clips = {a["name"] for a in glb_json(path)["animations"]}
         assert clips and all(c.split("~")[0] in baked and int(c.split("~")[1]) <= takes for c in clips), body
-        assert {"Idle~1", "CPR~1", "Cuffing~1", "LookAround~1"} <= clips, body
+        assert {"Idle", "CPR", "Cuffing", "LookAround"} <= {c.split("~")[0] for c in clips}, body
+        assert not clips & set(kimodo_moves.REJECTED), body
         assert path.stat().st_size < (VARIANTS / f"{body}.glb").stat().st_size / 2
 
 
@@ -175,3 +177,19 @@ def test_a_swim_is_kept_only_lying_down_and_lifted_to_where_the_captured_stroke_
     for move in ("Swim", "SwimStroke"):
         assert kimodo_moves.MOVES[move]["lying"] == kimodo_moves.FLOAT
     assert 1.3 < kimodo_moves.FLOAT["up"] < 1.6
+
+
+def test_a_take_standing_apart_from_its_siblings_is_named_for_a_look():
+    stand = {"start": 1.6, "middle": 1.6, "end": 1.6, "lowest": 1.55, "lean": 5}
+    floor = {"start": 0.7, "middle": 0.7, "end": 0.7, "lowest": 0.68, "lean": 5}
+    shapes = {f"SeatIdle~{k}": ("SeatIdle", stand) for k in (1, 3, 4)} | {"SeatIdle~2": ("SeatIdle", floor)}
+    assert set(prep.odd_ones_out(shapes)) == {"SeatIdle~2"}
+    assert prep.odd_ones_out({"CPR~1": ("CPR", floor), "CPR~2": ("CPR", stand)}) == {}   # (two: no median)
+
+
+def test_every_take_left_out_by_eye_is_a_take_of_the_list_and_says_why():
+    for name, why in kimodo_moves.REJECTED.items():
+        move, k = name.split("~")
+        assert move in kimodo_moves.MOVES and 1 <= int(k) <= kimodo_moves.MOVES[move]["n"] and why, name
+        # (A move keeps at least one take.)
+        assert sum(f"{move}~{j}" not in kimodo_moves.REJECTED for j in range(1, kimodo_moves.MOVES[move]["n"] + 1)) >= 1, move
