@@ -22,6 +22,11 @@ test("a car whose place has gone far off stands where it is, or is there unseen;
   const glide = cut(VIEW, "  function glideCar(v, now, dt) {", "  //: The first and last few metres of a leg");
   assert.match(VIEW, /CAR_LOST_M = \d+/);
   assert.match(glide, /if \(d >= CAR_LOST_M\) \{\s*if \(unseenAt\(g\.x, g\.z\)\) \{ g\.x = v\.x; g\.z = v\.z;/);
+  assert.match(glide, /v\.lostJump = true; return; \}/);
+  // The close lock too: it brought a car to its place in a straight line at its pace.
+  const lock = cut(VIEW, 'const carsLock = closeLock("cars", {', "  //: Who you are talking with");
+  assert.match(lock, /open: \(x, z, v\) => !wallAt\(x, z\) \|\| Boolean\(wallAt\(v\.x, v\.z\)\)/);
+  assert.match(lock, /free: \(v\) => Boolean\(v\.lostJump\)/);
   assert.match(glide, /v\.moving = false; v\.speed = 0;\s*return;\s*\}/);
   assert.match(glide, /wallAt\(to\[0\], to\[1\]\) && !wallAt\(g\.x, g\.z\) && !wallAt\(v\.x, v\.z\)/);
   // The lost-car rule comes before any step is taken.

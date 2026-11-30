@@ -149,7 +149,7 @@
     "notice_due_days": 21,
     "late_penalty_share": 1.0,
     "contest": {"hearing_days": 14, "dismissed_without": 2},
-    "witness": {"basis": "a moving violation (speeding, a carpool lane short of its riders) is charged only where it is seen: in the field of view of one of the map's enforcement cameras (the speed cameras drawn on their poles; each looks along its street, a 70-degree cone out to 45 m, approx. a fixed camera's working range), or with a patrol car within 60 m", "camera_fov_deg": 70, "camera_range_m": 45, "police_reach_m": 60}
+    "witness": {"basis": "a moving violation (speeding, a carpool lane short of its riders) is charged only where it is seen: in the field of view of one of the map's enforcement cameras (the speed cameras drawn on their poles; each looks along its street, a 70-degree cone out to 45 m, approx. a fixed camera's working range), or with a patrol car within 60 m", "camera_fov_deg": 70, "camera_range_m": 45, "police_reach_m": 60, "person": {"range_m": 24, "fov_deg": 200, "hear_m": 5, "basis": "a person sees what is done in front of them (a 200-degree field, eyes and head together) and hears a fight or breaking glass within 5 m whichever way they face; not through a building, and not from indoors or lying hurt"}}
   },
   "fines": {
     "theft": 1500, "speeding": 238, "unsafe_driving": 238, "hov_violation": 490, "toll_evasion": 25, "trespass": 250, "jaywalking": 196, "red_light": 490, "illegal_parking": 110, "battery": 2000, "vandalism": 400, "assault": 5000, "vehicular_assault": 7500, "attempted_murder": 25000, "evading": 1500, "hit_and_run": 1000},

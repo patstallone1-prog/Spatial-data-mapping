@@ -707,63 +707,26 @@ function groundTopAt(x, z) {
   return top === undefined ? 0.0 : top;
 }
 
-//: Coursed rubble: irregular blocks in staggered rows, mortar between, the Presidio's kind.
-function stoneWallTexture() {
-  const size = 256;
+//: A stone or brick wall (a public stairway's, a retaining wall, a garden wall) is Poly Haven's
+//: photograph of one, laid in the wall's own metres by NEAR_SURFACE ("stone": rubble stone_wall,
+//: "brick": red_brick; docs/86). Its map is that photograph's mean colour, flat -- what the wall
+//: is before the picture is in, and past where it reaches. These were painted: coursed blocks and
+//: running bond on a 256 px canvas, a pattern the photographs now draw for real (mortar, faces,
+//: the light in the joints).
+function flatWallTexture(kind) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  canvas.width = canvas.height = 4;
   const ctx = canvas.getContext("2d");
-  // Cool charcoal mortar and neutral blue-grey blocks keep a retaining wall visibly separate
-  // from the warmer green-grey scored concrete used for sidewalks.
-  ctx.fillStyle = "#454b4f";                                // the mortar
-  ctx.fillRect(0, 0, size, size);
-  const rows = 6;
-  const rowH = size / rows;
-  for (let r = 0; r < rows; r += 1) {
-    let x = -random(r * 17) * 40;
-    while (x < size) {
-      const w = 28 + random(r * 31 + x) * 40;
-      const tone = 104 + random(r * 7 + x * 3) * 48;
-      ctx.fillStyle = `rgb(${tone - 5},${tone},${tone + 5})`;
-      ctx.fillRect(x + 2, r * rowH + 2, w - 4, rowH - 4);
-      // A face that is not flat: a darker lower edge and a lit top edge on each block.
-      ctx.fillStyle = "rgba(0,0,0,0.18)";
-      ctx.fillRect(x + 2, r * rowH + rowH - 6, w - 4, 3);
-      ctx.fillStyle = "rgba(255,255,255,0.14)";
-      ctx.fillRect(x + 2, r * rowH + 2, w - 4, 2);
-      x += w;
-    }
-  }
+  const [r, g, b] = NEAR_SURFACE.kinds[kind].mean.map((c) => Math.round(c * 255));
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillRect(0, 0, 4, 4);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return NEAR_SURFACE.mark(texture, kind);
 }
-
-//: Running bond brick: 215 x 65 mm bricks, half-offset per course.
-function brickWallTexture() {
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#b9ac98";                                // the mortar
-  ctx.fillRect(0, 0, size, size);
-  const courses = 12;
-  const h = size / courses;
-  const w = size / 4;
-  for (let c = 0; c < courses; c += 1) {
-    const offset = c % 2 ? w / 2 : 0;
-    for (let x = -w; x < size + w; x += w) {
-      const tone = random(c * 13 + x) ;
-      ctx.fillStyle = tone < 0.5 ? "#8d4a3a" : tone < 0.8 ? "#9a5744" : "#7d4033";
-      ctx.fillRect(x + offset + 2, c * h + 2, w - 4, h - 3);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
+function stoneWallTexture() { return flatWallTexture("stone"); }
+function brickWallTexture() { return flatWallTexture("brick"); }
 
 const WALL_TEXTURES = { stone: null, brick: null };
 function wallMaterialFor(way) {

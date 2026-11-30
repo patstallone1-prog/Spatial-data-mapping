@@ -80,6 +80,9 @@ RULES = [
     # Kimodo's variations (docs/85): the batch talks to a web demo and the build runs in Blender;
     # the spec, the prep's maths and the published takes are what the test reads
     (["tools/avatars/kimodo_*.py", "tools/avatars/build_kimodo_moves.py", "tools/avatars/soma77_tpose.json", "docs/city/models/moves/variants/**"], ["tests/test_kimodo_variants.py"]),
+    # Poly Haven's near photographs and park models (docs/86): the Blender scripts cannot be imported
+    # by a test (bpy); what they write is checked.
+    (["tools/materials/*.py", "docs/textures/near/**", "docs/city/models/street/**"], ["tests/test_polyhaven_surfaces.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

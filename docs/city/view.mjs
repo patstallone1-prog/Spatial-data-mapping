@@ -33,7 +33,7 @@ import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsO
 import { CITATIONS, CityWorld } from "./world.mjs";
 import { cityClient, cityServerUrl } from "./server-client.mjs";
 import { cityLive, syncPlan } from "./live.mjs";
-import { witnessOf } from "./enforcement.mjs";
+import { policeSees, seesIt, witnessOf } from "./enforcement.mjs";
 import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
@@ -53,7 +53,7 @@ import { madeFrom } from "./plated.mjs";
 import { JUMP, PUNCH, REACH, SWING, gatherPose, jumpAir, jumpCrouch, jumpLand, punchPose, reachPose, setDownPose, swingPose } from "./body-moves.mjs";
 import { createLimbIK } from "./climb-pose.mjs";
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
-import { carPoints, entryPose, entrySpot } from "./car-entry.mjs";
+import { ENTRY, EXIT, carPoints, entryPose, entrySpot } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, byWall, closeLock, feetTracker } from "./close-lock.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
@@ -946,7 +946,9 @@ diffuseColor.rgb *= kbCloth;`);
   //: (npc-figures.mjs CROWD_MOVES): {name, key} -- the key starts a once-played move again -- or
   //: null. Struck: flinched, knocked back or down (``hitMove``, from strikePerson); squaring up,
   //: holding someone, cuffing them; talking, waving one down, cowering or crouched to help, startled.
-  const CROWD_GESTURE_MOVES = { guard: "PunchGuard", grab: "Push", cuffing: "Cuffing" };   // (Cuffing: Kimodo's, docs/85; Interact where it is not baked)
+  //: (Kimodo's, docs/85 -- each with a stand-in where it is not baked, npc-figures MOVE_STAND_IN:
+  //: cuffing someone, an officer's "Stop!" and their shoulder radio, a caller pointing you out.)
+  const CROWD_GESTURE_MOVES = { guard: "PunchGuard", grab: "Push", cuffing: "Cuffing", halt: "Halt", radio: "Radio", point: "Point" };
   //: (Sitting and leaning on a wall from Mixamo's capture: the jointed figure had no knees to sit with.)
   const CROWD_CLIP_MOVES = { talk: "Talk", wave: "Call", hail: "Call", cower: "Crouch", help: "Crouch", startle: "HitChest", sit: "SeatIdle", sit_phone: "SeatIdle", lean_wall: "LeanWall" };
   function crowdMoveFor(p, clip = null) {
@@ -955,7 +957,8 @@ diffuseColor.rgb *= kbCloth;`);
     const g = p.gesture?.kind;
     if (g && CROWD_GESTURE_MOVES[g] && !p.moving) return { name: CROWD_GESTURE_MOVES[g], key: g };
     // (A move named by whoever placed them: the ambulance crew knelt to a casualty, crash-scene.mjs.)
-    if (p.move && !p.moving) return { name: p.move, key: p.moveKey || p.move };
+    // (``moveWalks``: a move made on the way, the crew wheeling the stretcher: played walking.)
+    if (p.move && (!p.moving || p.moveWalks)) return { name: p.move, key: p.moveKey || p.move };
     if (!p.moving) { const c = clip ?? clipFor(p, hash32(p.id)); if (CROWD_CLIP_MOVES[c]) return { name: CROWD_CLIP_MOVES[c], key: c }; }
     return null;
   }
@@ -2035,7 +2038,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (toHand) holdItem(toHand);
     // What is handed over the counter (a bag, a cone, a coffee): the hand out for it at the
     // counter's height, closing on it (body-moves.mjs reachPose).
-    if ((split.hand.length || split.pack.length) && !pose.kind && !seated.on) { const c = clerk.at || counterPoint(); if (c) ctx.faceTo?.(c.x, c.z); reachFor("reach", 1.05, "grip", () => {}); }
+    if ((split.hand.length || split.pack.length) && !pose.kind && !seated.on) { const c = clerk.at || counterPoint(); if (c) ctx.faceTo?.(c.x, c.z); reachFor("reach", 1.05, "grip", () => {}, ctx.hasMove?.("Receive") ? "Receive" : null); }
     return r;
   }
   // Shopping in person (shop-floor.mjs, shopping.mjs): the shelves' products taken into a basket and
@@ -2294,11 +2297,22 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.setFloor?.(floor - SEAT_DROP_M);
     ctx.setPitch?.(-0.12);
     ctx.animateWalk?.(0);
+    seatedMove();
     notify("Sitting down. Walk to get up.");
+  }
+  //: Sat: the body sat on the seat (Mixamo's SeatIdle), at a meal Kimodo's SitEat between the
+  //: bites -- it stood, unseen from the eyes but seen from behind, in a seat.
+  function seatedMove() {
+    if (!seated.on) return;
+    const name = served.eating() && ctx.hasMove?.("SitEat") ? "SitEat" : ctx.hasMove?.("SeatIdle") ? "SeatIdle" : null;
+    if (!name || seated.move === name) return;
+    if (seated.move) ctx.stopMove?.(seated.move);
+    seated.move = ctx.playMove(name, { loop: true, fade: 0.35 }) ? name : null;
   }
   function standUp() {
     if (!seated.on) return;
     seated.on = false;
+    if (seated.move) { ctx.stopMove?.(seated.move); seated.move = null; }
     doc.removeEventListener("keydown", onSeatKey, true);
     ctx.setFloor?.(seated.wasFloor);
     const back = seated.from;
@@ -2306,7 +2320,15 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.setPitch?.(-0.06);
   }
   //: Up as soon as you walk (or are moved) off the seat.
-  function stepSeat() { if (seated.on && Math.hypot(me().x - seated.x, me().z - seated.z) > 0.12) standUp(); }
+  function stepSeat() {
+    if (!seated.on) return;
+    if (Math.hypot(me().x - seated.x, me().z - seated.z) > 0.12) { standUp(); return; }
+    // (Sat on after something else had the body -- a reach, a wipe of the mouth -- or a meal come or
+    // gone: the seated loop again, the one for now.)
+    const playing = ctx.moveActive?.();
+    if (!playing) seated.move = null;
+    if (!playing || (playing === seated.move && (seated.move === "SitEat") !== Boolean(served.eating()))) seatedMove();
+  }
   //: Money: the bank's desks, your credit, the online lender, a business's books, talking (finance-panels.mjs).
   let financeUI = null;
   const finance = () => (financeUI ||= financePanels({ R, h, act, notify, send, self, getView: () => view, placeArg, address, openSide, drawSide, getSide: () => side, talk, onTalk: (who) => talkTo(who), askFavour: (who, kind, o) => askFavour(who, kind, o) }));
@@ -2651,6 +2673,7 @@ diffuseColor.rgb *= kbCloth;`);
       notify(metered ? "Parked at a meter: pay it in the City panel, or expect a ticket an hour after it runs out." : "Parked.");
       refresh();
     } };
+    entryMove(entry);
     poseEntry(0);
   }
   //: Where the body is ``dt`` on in getting in or out: walked to the door, then turned, sat and
@@ -2665,7 +2688,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (d > 12) { entry.path = [entry.path[entry.path.length - 1]]; ctx.moveAvatarTo(entry.path[0].x, entry.path[0].z, true); return true; }
       if (d < 0.05) {
         entry.path.shift();
-        if (!entry.path.length) { entry.phase = "pose"; entry.t = 0; }
+        if (!entry.path.length) { entry.phase = "pose"; entry.t = 0; entryMove(entry); }
         return true;
       }
       ctx.moveAvatarTo(here.x + dx / d * step, here.z + dz / d * step, true);
@@ -2673,9 +2696,21 @@ diffuseColor.rgb *= kbCloth;`);
       ctx.animateWalk?.(step, dx, dz);
       return true;
     }
-    entry.t += dt;
+    entry.t += dt * (entry.rate || 1);
     poseEntry(entry.t);
     return true;
+  }
+  //: In or out as Kimodo has it (CarEnter / CarExit, docs/85): the clip bends the body and sits it
+  //: down, the page still places and turns it (the clip's own turn taken out in prep: ``spin``).
+  //: The two met half way in time: the page's steps slowed and the clip quickened to ENTRY_MOVE_S.
+  const ENTRY_MOVE_S = 2.0;
+  function entryMove(e) {
+    const name = e.into ? "CarEnter" : "CarExit";
+    if (!ctx.hasMove?.(name)) return;
+    const total = e.into ? ENTRY.turn + ENTRY.sit + ENTRY.legs : EXIT.legs + EXIT.stand + EXIT.step;
+    const len = ctx.moveDuration?.(name) || total, target = Math.max(total, Math.min(len, ENTRY_MOVE_S));
+    if (!ctx.playMove(name, { fade: 0.15, out: 0.25, speed: len / target })) return;
+    e.rate = total / target; e.mocap = name;
   }
   function poseEntry(t) {
     const e = entry, P = entryPose(t, e.into), at = entrySpot(e.points, P);
@@ -2684,8 +2719,8 @@ diffuseColor.rgb *= kbCloth;`);
     // The legs walk the step away; otherwise the body stands (and the bones are bent by afterPose).
     ctx.animateWalk?.(P.stepping ? 0.025 : 0, P.stepping ? e.points.out.x : 0, P.stepping ? e.points.out.z : 0);
     ctx.avatar.rotation.y = at.yaw;
-    ctx.avatar.position.y -= P.drop;
-    if (P.done) { entry = null; e.then?.(); }
+    if (!e.mocap) ctx.avatar.position.y -= P.drop;   // (the clip sits the body itself)
+    if (P.done) { if (e.mocap && e.into) ctx.stopMove?.(e.mocap); entry = null; e.then?.(); }
   }
   //: Each frame you drive: the arrows are the pedals and the wheel (car-control.mjs: a pedal goes
   //: down the longer it is held, the wheel turns while an arrow is held and comes back by itself,
@@ -3717,7 +3752,10 @@ diffuseColor.rgb *= kbCloth;`);
     if (!r.ok) { notify(r.error); return; }
     transit.ride = { kind: v.model, vehicle: v.id, seen: performance.now(), km: 0, x: v.x, z: v.z, route: String(v.id).startsWith("bus:") ? v.route : null, from: v.stop ?? null, stop: false };
     if (v.id === taxi.id) taxiToDestination();
-    ctx.avatarVisible(false);
+    // Up the bus's step (Kimodo's BusBoard, docs/85), then out of sight inside; a taxi at once.
+    const step = String(v.id).startsWith("bus:") || v.model === "bus" ? ctx.hasMove?.("BusBoard") && ctx.playMove("BusBoard", { fade: 0.1, out: 0.15 }) : null;
+    if (step) setTimeout(() => { if (transit.ride) ctx.avatarVisible(false); }, Math.min(1600, (step.duration || 1) * 850));
+    else ctx.avatarVisible(false);
     if (side?.kind === "ride") closeSide();
     notify(transit.ride.route ? `On the ${v.route} toward ${v.nextName || "the end of the line"}: ${R.fmt(R.transit.bus_fare)} paid. Enter asks for the next stop.`
       : v.id === taxi.id ? `In your taxi to ${taxi.dest?.name || "where you asked"}: ${R.fmt(R.transit.taxi_flag)} and ${R.fmt(R.transit.taxi_per_km)} a km.`
@@ -4651,11 +4689,11 @@ diffuseColor.rgb *= kbCloth;`);
   //: What the arms are doing: null, or {kind: pickup | strain | swing | throw, t0, dur, at (the
   //: share of it when ``fn`` runs: the grip, the blow, the release), fn}.
   const pose = { kind: null, t0: 0, dur: 0, at: 0, fn: null, fired: false };
-  function startAct(kind, dur, at, fn) {
+  function startAct(kind, dur, at, fn, opts = {}) {
     Object.assign(pose, { kind, t0: performance.now(), dur: dur * 1000, at, fn, fired: false, mocap: false, step: null, punch: null });
     // The act played as a move captured from life where there is one (Mixamo, models/moves), fitted
-    // to the act's time; the posed turns below are the fallback.
-    const move = ACT_MOVES[kind]?.(self());
+    // to the act's time; the posed turns below are the fallback. (``opts.move``: the move named.)
+    const move = opts.move ? { name: opts.move } : ACT_MOVES[kind]?.(self(), opts);
     if (move && ctx.hasMove?.(move.name)) {
       const clip = ctx.moveDuration?.(move.name) || dur, length = move.of ? clip * move.of : clip;
       // (Not hurried past a real pace: a long stroke runs on a little after the act's own time.)
@@ -4673,8 +4711,8 @@ diffuseColor.rgb *= kbCloth;`);
     return reachPose(t, pose.h ?? 1, pose.hand || "grip");
   }
   //: A reach for something ``h`` m over the floor: ``fn`` runs as the hand closes on it.
-  function reachFor(kind, h, hand, fn) {
-    startAct(kind, kind === "gather" ? REACH.ground_s : REACH.dur_s * (h < 0.6 ? 1.25 : 1), REACH.take, fn);
+  function reachFor(kind, h, hand, fn, move = null) {
+    startAct(kind, kind === "gather" ? REACH.ground_s : REACH.dur_s * (h < 0.6 ? 1.25 : 1), REACH.take, fn, { h, move });
     pose.h = h; pose.hand = hand;
   }
   //: Which captured move plays an act: a dig with a shovel (one stroke of its loop), a shove at
@@ -4687,8 +4725,21 @@ diffuseColor.rgb *= kbCloth;`);
     // (Kimodo's, docs/85: a thing up off the ground with the body bent to it; the throw itself.)
     pickup: () => ({ name: "PickUpFloor" }),
     throw: () => ({ name: "Throw" }),
+    // The reaches, where Kimodo has the body for them (docs/85): up to a high shelf, down to the
+    // ground for a handful, a thing set down on the floor. A shelf or a counter between is the
+    // posed arm (reachPose), which lands the hand on the thing itself.
+    reach: (p, o) => (o?.h >= 1.7 ? { name: "ReachHigh" } : null),
+    gather: () => ({ name: "PickUpFloor" }),
+    setdown: (p, o) => (o?.h < 0.5 ? { name: "SetDown" } : null),
     swing: (p) => (p?.hands ? { name: ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),
   };
+  //: One of Kimodo's moves played once over what the walker is doing (docs/85): a door opened, a
+  //: button pressed, a thing handed over -- where the body has it and nothing else has the body.
+  //: ``force``: over an act too (a blow taken). {duration} or null.
+  function moveOnce(name, opts = {}, force = false) {
+    if (!ctx.hasMove?.(name) || car.active || car.riding || transit.ride || seated.on || (pose.kind && !force)) return null;
+    return ctx.playMove(name, { fade: 0.12, out: 0.22, ...opts }) || null;
+  }
   //: In the air, and either side of it (body-moves.mjs): ``crouch`` the load before take-off,
   //: ``land`` the knees giving after it.
   const air = { y: 0, v: 0, up: false, v0: 0, peak: 0, crouch: null, land: null, mocap: false };
@@ -4799,6 +4850,11 @@ diffuseColor.rgb *= kbCloth;`);
       const r = await send("use", { item });
       if (!r.ok) { notify(r.error); return false; }
       notify(`Finished the ${(it.name || item).toLowerCase()}: ${Object.entries(r.effect || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ") || "done"}.`);
+      // The mouth wiped with the back of a hand (Kimodo's WipeMouth), then sat on as before.
+      if (it.kind === "prepared_food" || it.food || it.drink) {
+        const wipe = ctx.hasMove?.("WipeMouth") && !car.active ? ctx.playMove("WipeMouth", { fade: 0.15, out: 0.25 }) : null;
+        if (wipe && seated.on) seated.move = null;   // (stepSeat sits on again after it)
+      }
       syncSlots(true);
       return true;
     },
@@ -4922,6 +4978,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Getting into a car or out of it (car-entry.mjs): sat down -- the hips bent, the knees bent
     // back so the shins hang -- the back over as the body goes in, the hands to the wheel.
     if (entry?.pose) {
+      if (entry.mocap) return;   // (Kimodo's CarEnter / CarExit has the body)
       const P = entry.pose, seated = P.drop / 0.45;
       if (B.rThigh && B.lThigh) { fwd(B.rThigh, P.thigh); fwd(B.lThigh, P.thigh); fwd(B.rShin, P.shin); fwd(B.lShin, P.shin); }
       fwd(B.spine, -P.lean);
@@ -5093,6 +5150,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!hold || hold === "hand") { fwd(B.lUpper, J.upper); fwd(B.lFore, J.fore); if (!hold) { fwd(B.rUpper, J.upper); fwd(B.rFore, J.fore); } }
     }
     // Hands on what you push: both out at the chest, the back leaning in behind them.
+    if (pushing.on && ctx.moveActive?.() === "PushCart") return;   // (Kimodo's, stepPushing)
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
@@ -5135,7 +5193,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!p || pose.kind || car.active || car.riding || transit.ride) return;
     const sw = swingOf(R, p.hands, p.vitals.strength);
     if (!sw.ok) { notify(sw.reason); return; }
-    const aim = nearestHittable(R.tools.reach_m);
+    // (A fist reaches a thing at arm's length; something in the hand, as far as it swings.)
+    const aim = nearestHittable(R.tools.reach_m, p.hands ? R.tools.reach_m : FIST_THING_M);
     if (aim) ctx.faceTo?.(aim.x, aim.z);
     if (aim?.kind === "person") cueCamera("fight", aim.q.id);
     pose.aim = aim ? aimOf(aim) : AIM_AHEAD;
@@ -5169,10 +5228,13 @@ diffuseColor.rgb *= kbCloth;`);
     const heldDur = heldMove && ctx.moveDuration?.(heldMove.name);
     startAct("swing", heldDur ? heldDur / 1.15 : p.hands ? SWING.dur_s : PUNCH.dur_s,
       heldDur && heldReach ? Math.min(0.9, heldReach.at_s / heldDur) : p.hands ? SWING.hit : PUNCH.hit,
-      () => (aim?.kind === "person" && !p.hands ? punchLands(aim, "right") : strikeKey(null, aim)));
+      () => (aim?.kind === "person" && !p.hands ? punchLands(aim, "right") : aim ? strikeKey(null, aim, { exact: true }) : null));
   }
   //: The punches thrown in turn, and the pause (ms) after which the next starts from the jab.
   const PUNCHES = ["PunchJab", "PunchCross", "PunchHook"], PUNCH_RESET_MS = 1400, PUNCH_REACH_M = 1.75;
+  //: How far off a thing a fist is aimed at (m, to its middle: a trunk, a post, a window's face),
+  //: and how near the fist must come to it to land: a punch into the air lands on nothing.
+  const FIST_THING_M = 1.1, FIST_THING_TOUCH = 0.45;
   let punchAt = 0, punchN = 0;
   //: A body's half-width at the chest (m), and how near the fist must come to it to land.
   const BODY_R = 0.2, FIST_TOUCH = 0.12;
@@ -5201,16 +5263,34 @@ diffuseColor.rgb *= kbCloth;`);
     if (s < 0.45 * P.at_s) return;
     const q = P.aim?.kind === "person" ? visible.people.find((e) => e.id === P.aim.q.id) || P.aim.q : null;
     const late = s > P.at_s + 0.12;
-    if (!q) { if (s >= P.at_s) { P.done = true; strikeKey(null, P.aim); } return; }
+    if (!q) {
+      if (s < P.at_s) return;
+      P.done = true;
+      // (A thing is struck only where the fist gets to it; a punch at nothing is a punch at the
+      // air. It struck the nearest bench, sign, tree or shop window within 2.4 m, touched or not.)
+      if (P.aim?.kind === "thing") {
+        if (fistToPoint(P.aim, P.hand) <= FIST_THING_TOUCH) strikeKey(null, P.aim, { exact: true });
+        else notify(`The punch falls short of the ${P.aim.t.spec.name.toLowerCase()}.`);
+      }
+      return;
+    }
     const d = fistTo(q, P.hand);
     if (d <= BODY_R + FIST_TOUCH * 0.5 || (late && d <= BODY_R + FIST_TOUCH)) {
       P.done = true;
       ctx.holdMove?.(0.25, 70);
-      strikeKey(null, { ...P.aim, q, x: q.x, z: q.z });
+      strikeKey(null, { ...P.aim, q, x: q.x, z: q.z }, { exact: true });
     } else if (late) {
       P.done = true;
       notify(`The punch misses ${q.person?.name || "them"}: the fist never reached them.`);
     }
+  }
+  function fistToPoint(at, hand) {
+    const B = rigBones(), bone = hand === "left" ? B.lHand : B.rHand;
+    if (!bone?.parent) return Math.hypot(at.x - me().x, at.z - me().z) - 0.75;
+    ctx.avatar.updateMatrixWorld(true);
+    bone.getWorldPosition(handR);
+    ctx.avatar.parent?.worldToLocal(handR);
+    return Math.hypot(handR.x - at.x, handR.z - at.z);
   }
   function fistTo(q, hand) {
     const B = rigBones(), bone = hand === "left" ? B.lHand : B.rHand;
@@ -5224,21 +5304,21 @@ diffuseColor.rgb *= kbCloth;`);
   //: they are now, not where they were -- or a miss. (It landed on whoever had been aimed at within
   //: 2.4 m, whatever the fist did: docs/71.)
   function punchLands(aim, hand) {
-    if (aim?.kind !== "person") return strikeKey(null, aim);
+    if (aim?.kind !== "person") return aim ? strikeKey(null, aim, { exact: true }) : null;
     const q = visible.people.find((e) => e.id === aim.q.id) || aim.q;
     const d = fistTo(q, hand);
     if (!(d <= BODY_R + FIST_TOUCH)) { notify(`The punch misses ${q.person?.name || "them"}: the fist never reached them.`); return; }
-    return strikeKey(null, { ...aim, q, x: q.x, z: q.z });
+    return strikeKey(null, { ...aim, q, x: q.x, z: q.z }, { exact: true });
   }
   //: The nearest person or breakable thing within ``reach`` of you, any way round:
   //: {kind: "person", q, x, z, d} or {kind: "thing", t, x, z, d}. Someone is taken over a thing
   //: up to 0.4 m further off (as the blow always has).
-  function nearestHittable(reach) {
+  function nearestHittable(reach, thingReach = reach) {
     const at = me();
     // A person is hit within arm's length and a step (stepInFor): a fist reaches 0.65 m, a step
     // in another 0.8. (Up to 1.1 m it stood and threw from where it was, and a punch from a
     // little further off was no punch at all.) Something in the hand reaches a little further.
-    const who = personInReach(Math.min(reach, self()?.hands ? 1.6 : PUNCH_REACH_M), -2), t = strikeTarget(reach);
+    const who = personInReach(Math.min(reach, self()?.hands ? 1.6 : PUNCH_REACH_M), -2), t = strikeTarget(thingReach);
     const dw = who ? Math.hypot(who.x - at.x, who.z - at.z) : Infinity, dt = t ? Math.hypot(t.x - at.x, t.z - at.z) : Infinity;
     if (who && dw <= dt + 0.4) return { kind: "person", q: who, x: who.x, z: who.z, d: dw };
     return t ? { kind: "thing", t, x: t.x, z: t.z, d: dt } : null;
@@ -5298,7 +5378,7 @@ diffuseColor.rgb *= kbCloth;`);
       heldHidden = true;
       flying.push({ mesh, path, t0: performance.now(), each: 20, done: async () => {
         heldHidden = false;
-        const r = await send("throw", { item, to: { x: end[0], z: end[2] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: Math.max(0, witnessesNear(end[0], end[2]) - (hit ? 1 : 0)) });
+        const r = await send("throw", { item, to: { x: end[0], z: end[2] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
         if (!r.ok) { notify(r.error); return; }
         const name = R.items[item]?.name.toLowerCase() || "it";
         if (r.hit) {
@@ -5368,8 +5448,14 @@ diffuseColor.rgb *= kbCloth;`);
     }
     return null;
   }
-  const witnessesNear = (x, z) => Math.min(5, visible.people.filter((q) => !q.indoors && Math.hypot(q.x - x, q.z - z) < R.damage.witness_reach_m).length);
-  async function strikeKey(energy = null, aimed = null) {
+  //: How many of the people round saw what was done at (x, z) (enforcement.mjs seesIt: near,
+  //: looking that way or near enough to hear, no building between; not the one it was done to,
+  //: ``but``). It counted everyone within reach, behind a wall, facing away or indoors.
+  const sightBlocked = (ax, az, bx, bz) => Boolean(ctx.sightBlocked?.(ax, az, bx, bz));
+  const witnessesNear = (x, z, but = null) => Math.min(5, visible.people.filter((q) => q.id !== but && !q.down
+    && seesIt(R, q, { x, z }, { range_m: R.damage.witness_reach_m, blocked: sightBlocked })).length);
+  //: ``exact``: the blow goes to ``aimed`` or nowhere -- never to whatever else is near now.
+  async function strikeKey(energy = null, aimed = null, { exact = false } = {}) {
     const p = self();
     if (!p) return;
     if (!energy && (car.active || transit.ride || car.riding)) return;
@@ -5379,7 +5465,9 @@ diffuseColor.rgb *= kbCloth;`);
     // What the swing was aimed at (X turned you to it), if it is still within reach when the
     // blow lands; otherwise the nearest now.
     const at = me();
-    const aim = energy ? null : aimed && Math.hypot(aimed.x - at.x, aimed.z - at.z) <= R.tools.reach_m + 0.6 ? aimed : nearestHittable(R.tools.reach_m);
+    const near = aimed && Math.hypot(aimed.x - at.x, aimed.z - at.z) <= R.tools.reach_m + 0.6;
+    if (exact && !energy && !near) return;
+    const aim = energy ? null : near ? aimed : nearestHittable(R.tools.reach_m);
     if (aim?.kind === "person") return strikePerson(aim.q);
     const t = energy ? strikeTarget(6) : aim?.t || null;
     if (!t) { if (!energy) notify("Nothing within reach to strike. Benches, bins, lights, signs, trees and windows break."); return; }
@@ -5762,7 +5850,7 @@ diffuseColor.rgb *= kbCloth;`);
     const policeNear = Boolean(patrol.phase) || visible.people.some((e) => e.id !== q.id && ["police", "patrol"].includes(e.person?.role) && Math.hypot(e.x - q.x, e.z - q.z) < 45);
     const phone = carriesPhone(q.person);
     const r = await send("strike_person", { npc: { id: q.id, name: q.person?.name, role: q.person?.role, phone: phone !== false, age: q.person?.age ?? q.person?.base?.age, strength: re?.victim.strength, x: q.x, z: q.z, yaw: q.yaw },
-      witnesses: witnessesNear(q.x, q.z) - 1, reaction: re ? { kind: re.kind, zone: re.zone, steps: re.steps, fracture: re.fracture } : null, near: { police: policeNear } });
+      witnesses: witnessesNear(q.x, q.z, q.id), reaction: re ? { kind: re.kind, zone: re.zone, steps: re.steps, fracture: re.fracture } : null, near: { police: policeNear } });
     if (!r.ok) { notify(r.error); return; }
     // Caught or not (law.mjs): an officer struck arrests you; otherwise it waits on who saw it.
     if (r.offence) { if (r.arrest) police.arrestNow(r.offence, { x: q.x, z: q.z }); else police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone } }); }
@@ -6307,7 +6395,7 @@ diffuseColor.rgb *= kbCloth;`);
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
       out.push(...floor.actions(here, faceYaw(), gameHour()));
       if (p.hands) out.push(...handActions(p));
-      out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => leaveShop() });
+      out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => { standUp(); moveOnce("OpenDoor"); leaveShop(); } });
       return out;
     }
     // Inside a shop's fitted interior (enterShop): buying is from here, and the kitchen to its staff.
@@ -6318,7 +6406,7 @@ diffuseColor.rgb *= kbCloth;`);
       return out;
     }
     const shopAt = nearestShop();
-    if (shopAt) out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${storesAt(R, shopAt.keys).map((s) => s.name).join(", ")}`, key: "Enter", run: () => { if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+    if (shopAt) out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${storesAt(R, shopAt.keys).map((s) => s.name).join(", ")}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
     const thing = thingsNear(here.x, here.z, 3.2)[0];
@@ -6425,6 +6513,7 @@ diffuseColor.rgb *= kbCloth;`);
     return door && mine.has(door.building) ? door : null;
   }
   function garageKey(door) {
+    moveOnce("PressButton");   // (the opener on the wall by the door)
     const up = door.toggle();
     notify(up ? "Your garage door goes up. Enter again to shut it." : "Your garage door comes down.");
   }
@@ -6946,15 +7035,25 @@ diffuseColor.rgb *= kbCloth;`);
   function stopPushing(msg = null) {
     if (!pushing.on) return;
     pushing.on = false;
+    cartMove(false);
     if (pushing.o) ctx.objects?.()?.invalidate?.(pushing.o.o);
     if (pushing.thing) send("move_item", { id: pushing.thing.id, to: { x: pushing.x, z: pushing.z } });
     if (msg) notify(msg);
   }
   //: Each frame while pushing: Up held, it goes ahead of you along your facing, waiting for you
   //: when it gets a stride ahead; walk off or turn away and your hands come off it.
+  //: A cart or a trolley pushed along by its handle (Kimodo's PushCart loop, docs/85) while it
+  //: goes; anything else pushed, or stood still, the posed arms (afterPose).
+  const CART_NAME = /\b(cart|trolley|stroller|pram|buggy|dolly|hand ?truck|wheelbarrow)\b/i;
+  function cartMove(on) {
+    const playing = ctx.moveActive?.() === "PushCart";
+    if (on && !playing && !pose.kind && ctx.hasMove?.("PushCart")) ctx.playMove("PushCart", { loop: true, fade: 0.25 });
+    else if (!on && playing) ctx.stopMove?.("PushCart");
+  }
   function stepPushing(dt) {
     if (!pushing.on) return;
     if (car.active || climbPlay.busy || !self()) { stopPushing(); return; }
+    cartMove(CART_NAME.test(pushing.name || "") && arrowsHeld.has("ArrowUp") && Boolean(pushing.r?.moves) && !pushing.stuck);
     const at = me(), yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const dx = pushing.x - at.x, dz = pushing.z - at.z, d = Math.hypot(dx, dz);
     if (d > pushing.gap + 1.6) { stopPushing(`You let go of the ${pushing.name.toLowerCase()}.`); return; }
@@ -7223,11 +7322,11 @@ diffuseColor.rgb *= kbCloth;`);
       if (p.clocked && dist(p.job.place) > R.jobs.workplace_reach_m * 2) out.push({ id: `out:${p.job.place.id}`, label: "Clock out", text: "You have left work. Clock out (paid for the time worked)?", run: workKey });
     }
     if (p.delivery && p.delivery.stage !== "pickup" && dist(p.delivery.to) <= R.delivery.reach_m) {
-      out.push({ id: `deliver:${p.delivery.to.id}`, label: "Hand over the parcel", text: `Hand the parcel over at ${p.delivery.to.name || "this address"}?`, run: async () => { const r = await send("deliver"); notify(r.ok ? `Delivered${r.late ? " late, at half pay" : ""}: ${R.fmt(r.pay)}.` : r.error); syncSlots(true); } });
+      out.push({ id: `deliver:${p.delivery.to.id}`, label: "Hand over the parcel", text: `Hand the parcel over at ${p.delivery.to.name || "this address"}?`, run: async () => { moveOnce("HandOver"); const r = await send("deliver"); notify(r.ok ? `Delivered${r.late ? " late, at half pay" : ""}: ${R.fmt(r.pay)}.` : r.error); syncSlots(true); } });
     }
     if (p.errand && dist(p.errand.to) <= R.errands.reach_m) {
       const missing = p.errand.items.filter((i) => !((p.inventory[i] || 0) > 0));
-      if (!missing.length) out.push({ id: `errand:${p.errand.to.id}`, label: "Give them the shopping", text: `Give ${p.errand.to.who || "them"} the shopping (${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")})?`, run: async () => { const r = await send("deliver_errand"); notify(r.ok ? `Errand done: ${R.fmt(r.reimbursed)} back and a ${R.fmt(r.fee)} fee.` : r.error); syncSlots(true); } });
+      if (!missing.length) out.push({ id: `errand:${p.errand.to.id}`, label: "Give them the shopping", text: `Give ${p.errand.to.who || "them"} the shopping (${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")})?`, run: async () => { moveOnce("HandOver"); const r = await send("deliver_errand"); notify(r.ok ? `Errand done: ${R.fmt(r.reimbursed)} back and a ${R.fmt(r.fee)} fee.` : r.error); syncSlots(true); } });
     }
     return out;
   }
@@ -7477,6 +7576,7 @@ diffuseColor.rgb *= kbCloth;`);
     exitCar: () => exitCar(), entering: () => Boolean(entry), placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on),
     animateWalk: (...a) => ctx.animateWalk?.(...a), faceYaw: (y) => { ctx.avatar.rotation.y = y; },
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
+    sightBlocked: (ax, az, bx, bz) => Boolean(ctx.sightBlocked?.(ax, az, bx, bz)),
     hasMove: (name) => Boolean(ctx.hasMove?.(name)), moveDuration: (name) => ctx.moveDuration?.(name) ?? null,
     incident: (kind, x, z) => noteIncident(kind, x, z, false),
     wallNear: (x, z, r) => ctx.wallNear?.(x, z, r) || null,
@@ -7585,6 +7685,12 @@ diffuseColor.rgb *= kbCloth;`);
     portal: (x, z) => byWall(wallAt, x, z, CLOSE.car_portal_m),
     // A bicycle at its rider's pace; a car as glideCar lets its wheels take it.
     pace: (v) => (v.model === "bike" ? Math.max(v.speed || 0, 2.5) : Math.max(4, v.speed || 0) * 1.6 + 2),
+    // No car close by is brought to its place through a building (one bound into a garage goes
+    // in): the lock drew a car whose place had moved straight to it at its pace, across the
+    // block (2026-11-29: a visitor's car 100 m from its place, inside a house).
+    open: (x, z, v) => !wallAt(x, z) || Boolean(wallAt(v.x, v.z)),
+    // One whose place has gone far off and that is not seen (glideCar: lostJump) is there at once.
+    free: (v) => Boolean(v.lostJump),
   });
   //: Who you are talking with (talkTo): they stand and face you while it lasts.
   const talking = { id: null, until: 0, at: null, met: new Map(), come: null };
@@ -7906,7 +8012,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (It was drawn driving the way its far place faced: off the street and through the block,
     // 2026-11-29.) And no step is ever taken from the open into a building.
     if (d >= CAR_LOST_M) {
-      if (unseenAt(g.x, g.z)) { g.x = v.x; g.z = v.z; g.yaw = v.yaw; return; }
+      if (unseenAt(g.x, g.z)) { g.x = v.x; g.z = v.z; g.yaw = v.yaw; v.lostJump = true; return; }
       v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0;
       return;
     }
@@ -8289,8 +8395,14 @@ diffuseColor.rgb *= kbCloth;`);
       } else if (pos.down) {
         entry.fall = 1; entry.down = true;
         const lying = rests.get(id);
-        if (!lying?.crash) entry.hitMove = { name: "Fall", key: "down" };
+        // Down for a while (Kimodo's LieHurt, docs/85): lying on their back, hurt, moving a little --
+        // not held still in the last frame of the fall. A car's casualty on their back the same,
+        // once the blow's clip has left them there; face down or on their side, as it left them.
+        const downFor = (now - (downSince.get(id) ?? (downSince.set(id, now), now))) / 1000;
+        const hurtLying = downFor > LIE_HURT_AFTER_S && figures.canMove?.("LieHurt");
+        if (!lying?.crash) entry.hitMove = hurtLying ? { name: "LieHurt", key: "lying" } : { name: "Fall", key: "down" };
         // (Left by a car: lying as the blow left them -- on their back, their face or their side.)
+        else if (hurtLying && lying.lying === "supine") { entry.lift = lying.lift; entry.hitMove = { name: "LieHurt", key: "lying" }; }
         else if (lying.clip) { entry.struck = lying.pose; entry.lift = lying.lift; entry.hitMove = { name: lying.clip, key: "rest", at: STRUCK_CLIPS[lying.clip].duration }; }
         if (lying) { entry.x = lying.x; entry.z = lying.z; entry.yaw = lying.yaw; }
         // To be carried (the books: hurt badly enough for hospital): theirs is a scene, and an
@@ -8303,6 +8415,7 @@ diffuseColor.rgb *= kbCloth;`);
         }
       }
       else {
+        downSince.delete(id);
         glide(entry, now, dt, 3.2, 60, tier === LOW, true);
         // (Nobody walks backwards: see strides below, once everyone has stepped apart.)
         // (A glide or a step round you is a straight line: kept out of the walls as the way is.)
@@ -8540,6 +8653,9 @@ diffuseColor.rgb *= kbCloth;`);
   //: marked while it is about, as new again once it has gone from sight. ``rests``: where the
   //: blow left someone lying, which is where they are until the ambulance has them.
   const carDents = new Map(), rests = new Map(), towedTo = new Map();
+  //: Since when (ms) each person has been down, and how long the fall is held before they lie
+  //: hurt (LieHurt, docs/85): the fall's own clip is over by then.
+  const downSince = new Map(), LIE_HURT_AFTER_S = 2.5;
   const debrisParts = [];
   const shards = createShards(THREE, { parent: group, groundAt: (x, z) => groundAt(x, z) });
   const dentCar = (id, where, speed) => { if (id) carDents.set(id, { damage: impactOn(carDents.get(id)?.damage, { ...where, speed }), t: performance.now() }); };
@@ -8685,6 +8801,9 @@ diffuseColor.rgb *= kbCloth;`);
   flash.style.cssText = "position:fixed;inset:0;z-index:33;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,20,20,0) 40%,rgba(200,20,20,.55));opacity:0;transition:opacity .6s";
   globalThis.document.body.append(flash);
   function knockBack(dx, dz, speed) {
+    // Taken on the guard, the fists up from a punch just thrown (Block); else knocked off balance
+    // (Stumble) -- Kimodo's, docs/85, over whatever the walker was doing.
+    if (!car.active && !car.riding && speed < 4) moveOnce(performance.now() - punchAt < PUNCH_RESET_MS ? "Block" : "Stumble", { fade: 0.06, out: 0.25 }, true);
     flash.style.transition = "none"; flash.style.opacity = String(Math.min(1, 0.35 + speed * 0.06));
     requestAnimationFrame(() => { flash.style.transition = "opacity 1.4s"; flash.style.opacity = "0"; });
     const metres = Math.min(7, 0.8 + speed * 0.45), t0 = performance.now();

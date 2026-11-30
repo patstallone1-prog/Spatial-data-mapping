@@ -193,3 +193,50 @@ def test_every_take_left_out_by_eye_is_a_take_of_the_list_and_says_why():
         assert move in kimodo_moves.MOVES and 1 <= int(k) <= kimodo_moves.MOVES[move]["n"] and why, name
         # (A move keeps at least one take.)
         assert sum(f"{move}~{j}" not in kimodo_moves.REJECTED for j in range(1, kimodo_moves.MOVES[move]["n"] + 1)) >= 1, move
+
+
+def _moving_once(T=90, travel=0.0, spin=0.0, rise=0.0):
+    """A one-off: an arm swung through the middle, the hips carried ``travel`` m ahead, turned
+    ``spin`` rad and raised ``rise`` m about the middle -- as Kimodo gives a step, a turn, a vault."""
+    local = np.tile(np.eye(3), (T, len(prep.NAMES), 1, 1)).copy()
+    k = np.clip((np.arange(T) - 20) / 50, 0, 1)
+    arm = prep.J["RightArm"]
+    local[:, arm] = prep.rot_y(1.2 * np.sin(np.pi * k)) @ local[:, arm]
+    local, hips = prep.turn_whole(local, np.stack([np.zeros(T), 1 + rise * np.sin(np.pi * k), travel * k], -1), spin * k)
+    _, P = prep.fk(local, hips)
+    return {"local_rot_mats": local, "posed_joints": P, "foot_contacts": np.zeros((T, 4), bool)}
+
+
+def test_a_step_the_page_carries_has_its_travel_taken_out_and_a_vault_its_rise():
+    base = {"kind": "once", "blend": "mix", "dur": 1.0, "name": "x", "travel": True}
+    kept = prep.prepare(_moving_once(travel=0.8), base)
+    carried = prep.prepare(_moving_once(travel=0.8), {**base, "carried": True})
+    assert np.abs(kept["hips"][-1, [0, 2]]).max() > 0.3            # (Knockback, Fall: the path kept)
+    assert np.abs(carried["hips"][[0, -1]][:, [0, 2]]).max() < 0.02  # (WalkStart: the page moves the body)
+    arc = prep.prepare(_moving_once(rise=0.4), {**base, "carried": "arc"})
+    assert arc["hips"][:, 1].max() <= arc["hips"][0, 1] + 1e-6
+    for move in ("WalkStart", "WalkStop"):
+        assert kimodo_moves.MOVES[move].get("carried") is True
+    assert kimodo_moves.MOVES["Vault"].get("carried") == "arc"
+
+
+def test_a_step_turn_or_a_car_seat_keeps_its_steps_but_not_its_whole_body_turn():
+    spec = {"kind": "once", "blend": "mix", "dur": 1.0, "name": "x"}
+    turned = prep.prepare(_moving_once(spin=1.4), spec)
+    spun = prep.prepare(_moving_once(spin=1.4), {**spec, "spin": True})
+    head = lambda c: prep.heading_angle(c["P"].astype(np.float64))  # noqa: E731
+    assert np.ptp(head(turned)) > 0.8 and np.ptp(head(spun)) < 0.05
+    for move in ("TurnLeft", "TurnRight", "CarEnter", "CarExit"):
+        assert kimodo_moves.MOVES[move].get("spin"), move
+
+
+def test_every_new_move_is_played_somewhere_or_said_not_to_be():
+    sources = "".join((ROOT / f).read_text() for f in (
+        "docs/city/view.mjs", "docs/city/police.mjs", "docs/city/crash-scene.mjs", "docs/city/climb-play.mjs",
+        "docs/city/npc-figures.mjs", "docs/city/move-variants.mjs",
+        *[str(p.relative_to(ROOT)) for p in (ROOT / "src/smc/renderer/page/module").glob("*.js")]))
+    doc = (ROOT / "docs/85-animation-variations.md").read_text()
+    unplayed = doc[doc.index("Still built and published with no call site"):doc.index("## 5.")]
+    for name, spec in kimodo_moves.MOVES.items():
+        if spec.get("new"):
+            assert f'"{name}"' in sources or f"| {name} |" in unplayed, f"{name}: no call site and not listed as unplayed"

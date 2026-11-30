@@ -255,6 +255,11 @@ def prepare(raw: dict, spec: dict, flip: bool = False) -> dict:
         err = None
         local, hips = local[a:b], hips[a:b]
         theta = theta[a:b]
+        if spec.get("spin"):
+            # (A step turn: the page turns the walker at its own rate; the clip keeps the feet
+            # stepping round and the shoulders leading, its whole-body turn taken out.)
+            local, hips = turn_whole(local, hips - hips[:1] * [1, 0, 1], -(theta - theta[0]))
+            theta = np.full_like(theta, theta[0])
     n = len(hips)
     t = np.arange(n) / max(n - 1, 1)
     # Out with the steady turn (a loop that comes round facing where it set off) and the drift.
@@ -266,13 +271,17 @@ def prepare(raw: dict, spec: dict, flip: bool = False) -> dict:
         # The game moves the body: take out the average speed, keep the sway about it.
         ground = ground - ground[:1] - (ground[-1:] - ground[:1]) * t[:, None] * (n / max(n - 1, 1))
         ground = ground - ground.mean(0)
-    elif spec.get("travel"):
+    elif spec.get("travel") and not spec.get("carried"):
         ground = ground - ground[:1]   # (a one-off that travels keeps its path: Knockback, Fall)
     else:
         ground = ground - ground[:1] - (ground[-1:] - ground[:1]) * t[:, None]
         if loop:
             ground = ground - ground.mean(0)
     hips = np.stack([ground[:, 0], hips[:, 1], ground[:, 1]], -1)
+    if spec.get("carried") == "arc":
+        # (Carried over by the page's own arc -- climb-play's vault: the clip keeps its dip at the
+        # take-off and the legs swung over, not the rise, which the arc gives.)
+        hips[:, 1] = np.minimum(hips[:, 1], hips[0, 1])
     if spec.get("ground"):
         # (A flight climbed or come down is caught part way up: the lowest step of the cycle put on
         # the ground, as the captured stairs have it -- the game lifts the walker step by step.)

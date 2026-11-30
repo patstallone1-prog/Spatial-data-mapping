@@ -1533,6 +1533,22 @@ function walkTurn(speed) {
 //: One frame of steering from the arrows held (``held``) at ``speed`` (metres a second): the
 //: walker's facing turned, and { way, pace } -- the unit way to walk this frame (a Vector3) and
 //: the share of the walking speed -- or null when it stands.
+//: A step turn on the spot stepped as Kimodo has it (TurnLeft / TurnRight, docs/85; the clips' own
+//: whole-body turn taken out in prep, ``spin``: the page turns the walker at its rate): played
+//: while the turn is held, again each time it comes round, let go when the turn ends. ``side``:
+//: 1 right, -1 left, 0 none. Only over the standing body (a fidget it takes over; nothing else).
+const WALK_TURN_MOVE_SPEED = 1.5;
+function walkerTurnMove(side) {
+  if (typeof playWalkerMove !== "function" || typeof WALKER_MOVES === "undefined") return;
+  const playing = WALKER_MOVES.active?.name || null, turning = /^Turn(Left|Right)$/.test(playing || "");
+  const name = side > 0 ? "TurnRight" : side < 0 ? "TurnLeft" : null;
+  // (A turn's own steps are no setting off or coming to a stand: WalkStart/Stop wait a moment.)
+  if (!name) { if (turning) { stopWalkerMove(playing); WALKER_MOVES.gaitAt = performance.now(); } return; }
+  if (playing === name || state.firstPerson || !walkerHasMove(name)) return;
+  const fidget = playing && WALKER_MOVES.lib?.FIDGETS?.moves?.includes(playing);
+  if (playing && !turning && !fidget) return;
+  if (playWalkerMove(name, { fade: 0.12, out: 0.2, speed: WALK_TURN_MOVE_SPEED })) WALKER_MOVES.gaitAt = performance.now();
+}
 function walkSteer(dt, speed = 1.4) {
   const turn = (held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0);
   const up = held.has("ArrowUp"), down = held.has("ArrowDown");
@@ -1590,6 +1606,7 @@ function walkSteer(dt, speed = 1.4) {
   const goal = walking && !stepTurn ? Math.min(1, pace) : 0;
   walkWayOn += (goal - walkWayOn) * Math.min(1, dt / (goal > walkWayOn ? WALK_WAY_ON_S : WALK_WAY_OFF_S));
   avatar.userData.stepTurn = stepTurn;
+  if (typeof walkerTurnMove === "function") walkerTurnMove(stepTurn && walkTurnBack === null ? Math.sign(turn) : 0);
   avatar.rotation.y = h;
   if (!walking) {
     animateAvatar(0, new THREE.Vector3(), false);
