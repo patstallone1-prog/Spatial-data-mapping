@@ -70,5 +70,5 @@ test("an ambulance call plays in order: lamps, pull up, crew out, treated, loade
 test("the crowd plays a move named on a person (the crew's Crouch), as run2's frames had them standing", () => {
   const src = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
   const body = src.slice(src.indexOf("function crowdMoveFor("), src.indexOf("const figureFits"));
-  assert.match(body, /if \(p\.move && !p\.moving\) return \{ name: p\.move, key: p\.moveKey \|\| p\.move \}/);
+  assert.match(body, /if \(p\.move && \(!p\.moving \|\| p\.moveWalks\)\) return \{ name: p\.move, key: p\.moveKey \|\| p\.move \}/);
 });

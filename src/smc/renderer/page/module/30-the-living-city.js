@@ -391,6 +391,18 @@ function setAppMode(mode) {
       //: Whether something solid at body height (a fence, a pole, a trunk, a bench) is within
       //: ``r`` of (x, z): for the car, whose body is wider than the walker it is moved as.
       solidAt: (x, z, r) => Boolean(typeof objectProximity !== "undefined" && objectProximity && objectProximity.blocked(x, z, r)),
+      //: Whether a building stands between (ax, az) and (bx, bz): a line of sight, for who saw
+      //: what (enforcement.mjs seesIt) -- the attached region's buildings where one is drawn.
+      sightBlocked: (ax, az, bx, bz) => {
+        const guest = typeof guestUnder === "function" && activeGuest ? guestUnder(bx, bz) : null;
+        if (guest?.ready && guest.api.firstBuildingCollision) {
+          const [gax, gaz] = hostToGuest(guest, ax, az), [gbx, gbz] = hostToGuest(guest, bx, bz);
+          const hit = guest.api.firstBuildingCollision(gax, gaz, gbx, gbz);
+          return hit !== null && hit !== undefined;
+        }
+        const hit = typeof firstBuildingCollision === "function" ? firstBuildingCollision(ax, az, bx, bz) : null;
+        return hit !== null && hit !== undefined;
+      },
       // The walker's legs for a move the city made (walking over to pick a thing up, a shop's
       // floor): ``distance`` metres the way (dx, dz), at a walk -- 0 stands it still. Without
       // it a walker moved by the city glided along in its standing pose.

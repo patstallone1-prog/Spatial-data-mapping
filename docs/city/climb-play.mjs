@@ -24,6 +24,8 @@ export const CLIMB_REACH_M = 1.15, FACING_DOT = 0.55;
 //: The turns either side of where you face that a jump looks along for something to take hold of.
 export const CLIMB_FAN_RAD = [0, 0.2, -0.2, 0.4, -0.4];
 
+const VAULT_MOVE_S = 0.9;
+
 export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () => ({}), legs = () => ({ height: 0.45, speed: 3 }) }) {
   // The mechanics, from the object catalogue (fetched once, on first need).
   let mech = null, mechP = null;
@@ -299,8 +301,12 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     }
     if (plan.action === "vault") {
       // A hand on the top and the legs swung over it, landing a stride beyond.
-      const to = F.toWorld(0, 0, -T - 0.7);
-      flight = arcTo(at, feetY(), to.x, m.farG, to.z, 0.7, null, { hand: F.toWorld(0, m.top - m.gy + 0.02, -T / 2), over: m.top + 0.15 });
+      // (Kimodo's Vault where the body has it, docs/85: the arc carries the body up and over, the
+      // clip the dip, the hand and the legs; the arc a touch longer and the clip quickened to meet.)
+      const to = F.toWorld(0, 0, -T - 0.7), clip = ctx.hasMove?.("Vault") ? ctx.moveDuration?.("Vault") : null;
+      const s = clip ? VAULT_MOVE_S : 0.7;
+      if (clip) ctx.playMove?.("Vault", { fade: 0.08, out: 0.2, speed: clip / s });
+      flight = arcTo(at, feetY(), to.x, m.farG, to.z, s, null, { hand: F.toWorld(0, m.top - m.gy + 0.02, -T / 2), over: m.top + 0.15 });
       return true;
     }
     if (plan.action === "catch_top" || plan.action === "catch_holds") {
