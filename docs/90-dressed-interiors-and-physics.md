@@ -142,7 +142,9 @@ Holodeck's object-selection and constraint step is cut to one call per room.
 
 - Restaurants dress with their trade and pass the restaurant validator.
 - Shops pass the store validator once queue zones are kept clear.
-- Specialty shops keep their programmes.
+- Salons, barbers, jewellers and laundries are dressed too (`dress_business`). Their validator
+  now treats only standing things as obstacles. A Chestnut nail bar went from 11–20 objects
+  to 41–61.
 
 The one limit is the shop engine: a few unusual stores (two entrances, two parking levels)
 were already hard to fit, and dressing does not change that.
@@ -157,5 +159,36 @@ were already hard to fit, and dressing does not change that.
   rooms instead of being retired.
 - **What the page reads.** It reads `interiors/v3`, then `interiors/v2`, then `interiors`.
 
-The block run, its addresses and the full-Marina estimate are in §3.1, which was filled in
-after the run.
+### 3.1 The first blocks (2026-11-30, from the Mac)
+
+**Homes.** All 100 homes on Avila Street, Alhambra Street and Toledo Way were run. The 43 on
+Avila were heroes.
+
+- 76 were accepted and are in `interiors/v3`: 33 on Avila (every one a hero), 20 on
+  Alhambra and 23 on Toledo.
+- The run took 1,347 s with 3 workers, sharing the CPU with the shop run and the tests.
+- Homes average 190 objects and 51 kinds.
+- The 24 misses are the engine's existing layout failures, the same with dressing off (dining
+  set, bed or sink not reachable in narrow rooms). They keep their v2 rooms.
+
+**Chestnut Street and Lombard Street, Scott Street to Fillmore Street.**
+
+- 36 of 41 venues were accepted: 30 of 33 restaurants, 1 of 2 stores and 5 of 6 salons.
+- The run took 629 s with 3 workers, all of them heroes.
+- 14 venues kept the model's choice. For 22, the hero layout failed validation, so the
+  procedural dressing stands.
+- The misses fail on the footprint (no WC, entrance outside the customer area, a GEOS topology
+  error), before any dressing.
+
+**Hero cost:** 447 rooms asked, $0.30 in all, about 5 s a room.
+
+**The whole Marina from the Mac:** 2,954 eligible homes and about 76 venues.
+
+| | Measured here | Whole Marina, 3 workers | 6 workers (overnight) |
+|---|---|---|---|
+| Homes | 13.5 s a home | about 11 h | about 6–7 h |
+| Venues | 15 s a venue | about 20 min | about 12 min |
+| Hero, every room | $0.0067 a home | about $20 | — |
+
+Disk use is small (batches go to the store as they finish; 8 MB of local working files for
+these blocks). The runner holds a batch while less than 1.5 GB is free.

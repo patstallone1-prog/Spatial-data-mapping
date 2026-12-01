@@ -501,6 +501,26 @@ class Dresser:
                 self.floor("crate", [(0.6, 0.4, 0.4), (0.45, 0.35, 0.3)]) or self.floor("box", [(0.45, 0.35, 0.3)])
             self.floor("fire_extinguisher", [(0.2, 0.2, 0.55)])
             self.lamps(1)
+        elif kind in ("salon", "barber", "jewelry", "laundry"):
+            # A service shop's floor: plants and pictures, a clock, a coat stand by the chairs,
+            # small things on its desks and counters.
+            for _ in range(max(1, round(area / 20))):
+                self.floor("plant", [(0.45, 0.45, 1.2), (0.35, 0.35, 0.9)])
+            for _ in range(1 + round(area / 25)):
+                self.hang("wall_art", 0.6 + self.roll("art") * 0.4, 0.45 + self.roll("art") * 0.3, 1.5)
+            if self.chance("clock", 0.6):
+                self.hang("wall_clock", 0.35, 0.35, 2.0)
+            if kind in ("salon", "barber"):
+                self.floor("coat_rack", [(0.45, 0.45, 1.75)])
+            self.floor("trash_can", [(0.35, 0.35, 0.6)])
+            for desk in [i for i in self.f.items if i["role"] in ("reception_desk", "counter", "display_case", "nail_table", "styling_station")][:4]:
+                self.scatter(desk, 1 + int(self.roll("desk") * 2), {"plant_small": 0.8, "bottle": 1.0, "vase": 0.5, "box": 0.4})
+            self.lamps(lights)
+        elif kind == "utility":
+            for _ in range(max(1, round(area / 5))):
+                self.floor("box", [(0.45, 0.35, 0.3)]) or self.floor("crate", [(0.6, 0.4, 0.35)])
+            self.floor("fire_extinguisher", [(0.2, 0.2, 0.55)])
+            self.lamps(1)
         elif kind in ("toilet", "full_bathroom"):
             sink = next(iter(self.items_of("bath_sink")), None)
             self.scatter(sink, 1, {"bottle": 1.0, "plant_small": 0.5})

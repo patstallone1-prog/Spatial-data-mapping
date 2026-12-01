@@ -16,6 +16,7 @@ from smc.exteriors.interiors import interior_envelope
 from smc.exteriors.library import category
 from smc.exteriors.validate import validate_exterior
 from smc.interiors.inference.catalog import Catalog
+from smc.interiors.inference.dressing import dress_existing
 from smc.interiors.inference.engine import opening
 from smc.interiors.inference.furnish import RoomFurnisher, inward_point, oriented_box
 from smc.interiors.inference.partition import lines, polygons, shared
@@ -341,8 +342,10 @@ def _build(spec, exterior, kind, angle, service=None, variant=0):
         o["appearance"] = door_finish(style, r["kind"], o["id"])
         opens.append(o)
     main = _furnish_main(rooms[0], style, Catalog(), opens, envelope["windows"], kind, service)
-    items = list(main.items)
     targets = [dict(room_id=rooms[0]["id"], point=[p.x, p.y]) for p in main.targets]
+    # Dressed by the trade (dressing.py), its work points kept reachable.
+    own = list(main.items)
+    items = own + dress_existing(main, own, list(main.targets))
     for r in rooms[1:]:
         portals = [shape(o["segment"]) for o in opens if r["id"] in o["rooms"]]
         f = RoomFurnisher(
@@ -363,8 +366,9 @@ def _build(spec, exterior, kind, angle, service=None, variant=0):
         else:
             f.wall("utility_sink", [(0.65, 0.55, 0.9), (0.5, 0.45, 0.9)], required=True)
             f.wall("towel_storage", [(0.8, 0.4, 1.8), (0.55, 0.35, 1.7)])
-        items += f.items
-        targets += [dict(room_id=r["id"], point=[p.x, p.y]) for p in f.targets]
+        own, reach = list(f.items), list(f.targets)
+        items += own + dress_existing(f, own, reach)
+        targets += [dict(room_id=r["id"], point=[p.x, p.y]) for p in reach]
     for item in items:
         item.setdefault("collision_polygons", _parts(item))
         item.setdefault(
@@ -498,7 +502,15 @@ def validate_specialty_shop(plan):
     if coverage.symmetric_difference(inside).area > 0.001:
         errors.append("rooms do not cover actual inside footprint")
     byroom = {r["id"]: r for r in rooms}
+    def standing(o):
+        # (What hangs on a wall, lights from a ceiling or sits on another thing is no obstacle.)
+        return o.get("support", {}).get("kind", "floor") == "floor"
+
     for a, b in combinations(items, 2):
+        if "floor_cover" in (a.get("support", {}).get("kind"), b.get("support", {}).get("kind")):
+            continue
+        if min(a["position_m"][1] + a["size_m"][1], b["position_m"][1] + b["size_m"][1]) - max(a["position_m"][1], b["position_m"][1]) <= 0.002:
+            continue
         if shape(a["footprint"]).intersection(shape(b["footprint"])).area > 0.001:
             errors.append("fixture envelopes overlap")
     for o in items:
@@ -509,7 +521,7 @@ def validate_specialty_shop(plan):
             or o["position_m"][1] + o["size_m"][1] > floor["height_m"] + 0.001
         ):
             errors.append("fixture exceeds floor height")
-        if any(
+        if standing(o) and any(
             shape(o["footprint"]).intersects(shape(d["clearance"]))
             for d in floor["openings"]
             if o["room_id"] in d["rooms"]
@@ -523,7 +535,7 @@ def validate_specialty_shop(plan):
     for r in rooms:
         rr = 0.4 if r is rooms[0] else 0.32
         obstacles = [
-            shape(p) for o in items if o["room_id"] == r["id"] for p in o["collision_polygons"]
+            shape(p) for o in items if o["room_id"] == r["id"] and standing(o) for p in o["collision_polygons"]
         ]
         leaves = [
             shape(o["open_leaf_polygon"])
