@@ -1119,3 +1119,23 @@ const renderer = ATTACH ? ATTACH.renderer : new THREE.WebGLRenderer({
 // the driver to finish compiling it: a whole-second stall the first time a house's windows,
 // a sign or a tree kind came into view. The shaders are the library's own; the check is off.
 if (renderer.debug) renderer.debug.checkShaderErrors = false;
+// compileAsync (r160) polls each material's program until the driver has it ready. A material
+// disposed while it waits (a tile rebuilt, a car gone) has no program any more, and the poll threw
+// "reading 'isReady'" from a timer: the promise never settled, so whatever waited on it (the
+// compile gate, module 27) waited for good (2026-12-01). A material with no program counts as done.
+if (!ATTACH && renderer.compileAsync) {
+  renderer.compileAsync = function compileAsyncSafe(object, camera, scene = null) {
+    const pending = this.compile(object, camera, scene);
+    const props = this.properties;
+    return new Promise((resolve) => {
+      const check = () => {
+        pending.forEach((material) => {
+          const program = props.get(material).currentProgram;
+          if (!program || program.isReady()) pending.delete(material);
+        });
+        if (pending.size) setTimeout(check, 10); else resolve(object);
+      };
+      setTimeout(check, 10);
+    });
+  };
+}
