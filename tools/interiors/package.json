@@ -1,0 +1,14 @@
+{
+  "name": "kerbside-interior-tools",
+  "private": true,
+  "type": "module",
+  "description": "Asset import for the interiors' shared library (objaverse_library.py, normalize_glb.mjs) and Kiln programs (kiln/).",
+  "dependencies": {
+    "@gltf-transform/core": "4.1.1",
+    "@gltf-transform/extensions": "4.1.1",
+    "@gltf-transform/functions": "4.1.1",
+    "meshoptimizer": "0.22.0",
+    "sharp": "0.33.5",
+    "@instruktlabs/kiln": "1.10.1"
+  }
+}

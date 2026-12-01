@@ -9,6 +9,13 @@ from smc.interiors.inference.model import seed_for
 
 ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_MANIFEST = ROOT / "docs/interior-assets/manifest.json"
+#: The shared library (tools/interiors/objaverse_library.py: Holodeck's annotated Objaverse objects,
+#: CC-BY and CC0 only, and Kiln's programs), served from the public store (``store: true``).
+DEFAULT_LIBRARY = ROOT / "docs/interior-assets/library.json"
+#: How many of the best-fitting assets a house draws among (seeded by the house), and how far behind
+#: the best one may score: the variety between houses of one size without a poor fit.
+SPREAD = 6
+SPREAD_SCORE = 0.9
 
 # Prices are reproducible selection allowances, never represented as real product prices.
 ROLE_COST = {
@@ -28,6 +35,12 @@ ROLE_COST = {
     "plant": 75,
     "picture": 90,
 }
+
+
+#: Roles a house mixes within itself (each picture, plant and small thing its own), where the
+#: furniture roles keep one design through the house.
+DECOR = {"wall_art", "plant", "plant_small", "vase", "book", "candle", "bowl", "mug", "bottle", "box", "basket",
+         "cushion", "table_lamp", "pan", "plate", "towel", "rug", "table_clock", "toy", "teddy_bear"}
 
 
 def asset_style(asset_id: str) -> str:
@@ -53,8 +66,28 @@ def asset_style(asset_id: str) -> str:
     )
 
 
+#: Words in an annotation that mark a dear piece or a cheap one (the library has no prices).
+PREMIUM_WORDS = {"elegant", "luxury", "luxurious", "leather", "velvet", "ornate", "designer", "antique",
+                 "marble", "chesterfield", "tufted", "mahogany", "upholstered", "carved", "brass", "gold"}
+ECONOMY_WORDS = {"simple", "plain", "basic", "plastic", "folding", "cheap", "metal", "wire", "small", "stool"}
+
+
+def library_tiers(rows: list[dict]) -> None:
+    """A price tier for each library asset of one role without one: its annotation's words first,
+    else how much model it is (the top quarter by bytes premium, the bottom quarter economy)."""
+    lib = sorted((a for a in rows if "tier" not in a and a.get("store")), key=lambda a: (a.get("bytes", 0), a["id"]))
+    for i, a in enumerate(lib):
+        words = set(str(a.get("description", "")).lower().replace(",", " ").replace(".", " ").split())
+        if words & PREMIUM_WORDS:
+            a["tier"] = "premium"
+        elif words & ECONOMY_WORDS:
+            a["tier"] = "economy"
+        else:
+            a["tier"] = "economy" if i < len(lib) / 4 else "premium" if i >= len(lib) * 3 / 4 else "standard"
+
+
 class Catalog:
-    def __init__(self, path: Path = DEFAULT_MANIFEST):
+    def __init__(self, path: Path = DEFAULT_MANIFEST, library: Path | None = DEFAULT_LIBRARY):
         self.path = path
         self.assets = json.loads(path.read_text())["assets"] if path.exists() else []
         self.assets = [
@@ -62,8 +95,19 @@ class Catalog:
             for a in self.assets
             if (path.parent / a["model"]).is_file() and a.get("license") in {"CC0-1.0", "CC-BY-4.0"}
         ]
+        if library is not None and library.exists():
+            self.assets += [
+                a
+                for a in json.loads(library.read_text())["assets"]
+                if a.get("store") and a.get("license") in {"CC0-1.0", "CC-BY-4.0", "project"}
+            ]
+        self.by_role: dict[str, list[dict]] = {}
+        for a in self.assets:
+            self.by_role.setdefault(a.get("role", a.get("kind")), []).append(a)
+        for rows in self.by_role.values():
+            library_tiers(rows)
 
-    def choose(self, role: str, style: dict, size: tuple[float, float, float], key: str) -> dict:
+    def choose(self, role: str, style: dict, size: tuple[float, float, float], key: str, prefer: str | None = None) -> dict:
         restaurant_seat = style.get("usage") == "restaurant" and role in {
             "dining_chair",
             "dining_table",
@@ -73,7 +117,7 @@ class Catalog:
         if restaurant_seat:
             key = str(style["seed"]) + ":" + role
         source_role = "dining_chair" if role == "office_chair" else role
-        rows = [r for r in self.assets if r.get("role", r.get("kind")) == source_role]
+        rows = list(self.by_role.get(source_role, ()))
         if style.get("usage") == "restaurant":
             if style["tier"] == "economy" and role in {"dining_chair", "dining_table"}:
                 rows = [r for r in rows if "metal" in r["id"].lower()]
@@ -126,13 +170,24 @@ class Catalog:
             )
             score = match + min(2, distortion) + max(0, price / allowance - 1)
             score += (seed_for(key + row["id"]) % 1000) / 5000
+            if prefer:
+                # The hero pass's description against the asset's own (Holodeck's annotation): the
+                # more of its words it shares, the nearer (up to a whole point).
+                want = {w for w in prefer.lower().replace(",", " ").split() if len(w) > 2}
+                have = set(f"{row.get('description', '')} {row.get('category', '')} {row['id']}".lower().replace(",", " ").split())
+                score -= min(1.0, len(want & have) / max(1, len(want)) * 1.5)
             scored.append((score, row, price))
+        ranked = sorted(scored, key=lambda x: x[0])
         if restaurant_seat:
-            ranked = sorted(scored, key=lambda x: x[0])
             plausible = [r for r in ranked if r[0] <= ranked[0][0] + 0.6][:4]
-            _, row, price = plausible[seed_for(key) % len(plausible)]
+        elif prefer:
+            plausible = ranked[:1]
         else:
-            _, row, price = min(scored, key=lambda x: x[0])
+            # A house draws among the few that fit about as well (seeded by the house and the role,
+            # so its chairs match each other and the house next door's need not).
+            plausible = [r for r in ranked if r[0] <= ranked[0][0] + SPREAD_SCORE][:SPREAD]
+            key = str(style.get("seed", "")) + ":" + role + ":" + key.rsplit(":", 1)[-1] * (role in DECOR)
+        _, row, price = plausible[seed_for(key) % len(plausible)]
         return {
             k: row[k]
             for k in (

@@ -81,6 +81,15 @@ def versioned() -> bool:
     return STORE_PREFIX != "interiors"
 
 
+#: --keep-older: a rerun that only adds to the older layouts (interiors/v3, the dressed rooms) lists
+#: nothing as retired, so a building it did not accept keeps the older run's rooms.
+KEEP_OLDER = False
+
+
+def retiring() -> bool:
+    return versioned() and not KEEP_OLDER
+
+
 def region_base(region: str) -> Path:
     return ROOT / "docs" if region == "sf-corridor" else ROOT / "docs/regions" / region
 
@@ -302,7 +311,7 @@ def publish_to_store(folder: Path, store, out: Path | None = None) -> int:
         by_tile.setdefault(tile_key(*ref["origin_lon_lat"]), {})[osm_id] = ref
     # Under a versioned prefix, the houses tried and not accepted are listed as retired.
     retired: dict[str, set] = {}
-    if versioned():
+    if retiring():
         tried = {str(r["osm_id"]): r["origin_lon_lat"] for r in json.loads((folder / "request.json").read_text())} \
             if (folder / "request.json").exists() else {}
         for osm_id, origin in tried.items():
@@ -314,7 +323,7 @@ def publish_to_store(folder: Path, store, out: Path | None = None) -> int:
         def add(tile, key=key, houses=houses):
             tile = tile or {"schema": "kerbside.inferred_house_overlay/1", "tile": key, "buildings": {}}
             tile["buildings"].update(houses)
-            if versioned():
+            if retiring():
                 gone = (set(tile.get("retired", [])) | retired.get(key, set())) - set(tile["buildings"])
                 tile["retired"] = sorted(gone)
             return tile
@@ -413,8 +422,12 @@ def main() -> None:
     parser.add_argument("--ids-file", type=Path, help="with --homes: rerun exactly these homes (a JSON list "
                         "of osm ids), furnished on the site or not")
     parser.add_argument("--include-garages", action="store_true", help="lay each house round its garage openings")
+    parser.add_argument("--keep-older", action="store_true", help="retire nothing: a house this rerun does not "
+                        "accept keeps the older run's rooms (interiors/v3, rooms dressed from the library)")
     args = parser.parse_args()
     use_prefix(args.prefix)
+    global KEEP_OLDER
+    KEEP_OLDER = args.keep_older
     global INCLUDE_GARAGES
     INCLUDE_GARAGES = args.include_garages
     args.out.mkdir(parents=True, exist_ok=True)

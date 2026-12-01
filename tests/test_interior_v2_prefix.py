@@ -60,3 +60,24 @@ def test_a_shop_rerun_takes_its_door_and_windows_from_todays_front() -> None:
     # Along the footprint's own edge (8,20) -> (0,20): the window from 0.5 m to 5 m.
     assert windows[0]["u"] == pytest.approx(0.5) and windows[0]["w"] == pytest.approx(4.5)
     assert shops.todays_front(row, None) == (None, [])
+
+
+def test_a_rerun_that_keeps_older_rooms_retires_nothing(tmp_path) -> None:
+    """interiors/v3 (rooms dressed from the library) only adds: a house it did not accept keeps the
+    older run's rooms rather than being left unfurnished."""
+    from smc.cloud.store import LocalStore
+    engine = _engine()
+    out, store = tmp_path / "build", LocalStore(tmp_path / "store")
+    engine.use_prefix("interiors/v3")
+    engine.KEEP_OLDER = True
+    try:
+        _batch(out / "sf-corridor/batch-000", {"1": {"grade": "inferred", "validation": {"passed": True}},
+                                               "3": {"grade": "inferred", "validation": {"passed": False}}})
+        rows = [{"osm_id": i, "origin_lon_lat": [-122.4, 37.8]} for i in ("1", "3")]
+        (out / "sf-corridor/batch-000/request.json").write_text(json.dumps(rows))
+        assert engine.publish_to_store(out / "sf-corridor/batch-000", store, out) == 1
+        tile = json.loads(gzip.decompress(store.get(f"interiors/v3/overlay/{engine.tile_key(-122.4, 37.8)}.json")))
+        assert set(tile["buildings"]) == {"1"} and not tile.get("retired")
+    finally:
+        engine.KEEP_OLDER = False
+        engine.use_prefix("interiors")

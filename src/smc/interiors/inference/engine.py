@@ -425,6 +425,7 @@ def _build(
                         elevation,
                         portal_zones=zones,
                         windows=(spec.envelope or {}).get("windows", []),
+                        dress=True,
                     ).furnish()
                 )
         # Record a cabinet divider only when it physically narrows an open transition.
@@ -636,6 +637,7 @@ def infer_house(
                     / area
                 )
                 result["space_score"] = 10 * hall_fraction + oversized
+                result["_kept"] = (candidate, include_closets)
                 solutions.append(result)
                 break
             except (ValueError, GEOSException) as exc:
@@ -644,6 +646,23 @@ def infer_house(
             break
     if solutions:
         result = min(solutions, key=lambda r: r["space_score"])
+        for r in solutions:
+            kept = r.pop("_kept")
+            if r is result:
+                winner = kept
+        from smc.interiors.inference import hero
+
+        def rebuild():
+            r = _build(spec, winner[0], catalog, style, closets=winner[1])
+            stamp_inference(r, 0.25)
+            r["validation"] = validate_house(r)
+            return r
+
+        heroic = hero.as_hero(spec.id, rebuild, lambda r: r["validation"]["passed"])
+        if heroic is not None:
+            heroic.update({k: result[k] for k in ("search", "space_score") if k in result})
+            heroic["hero"] = True
+            result = heroic
         result["search"]["valid_layouts_compared"] = len(solutions)
         result["search"]["candidates_tried"] = attempt
         result["search"]["objective"] = "least circulation and oversized low-use room area"

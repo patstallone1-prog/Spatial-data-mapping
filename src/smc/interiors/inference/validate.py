@@ -95,6 +95,11 @@ def validate_house(house: dict) -> dict:
             p = item_shapes[o["id"]]
             if not shapes[o["room_id"]].buffer(0.002).covers(p):
                 errors.append(f"object outside room {o['id']}")
+            if o["support"]["kind"] == "floor_cover":
+                # A rug or a mat: on the floor (a few millimetres up), walked over, under the rest.
+                room_y = rooms[o["room_id"]].get("elevation_m", floor["elevation_m"])
+                if not -0.001 <= o["position_m"][1] - room_y <= 0.02:
+                    errors.append(f"floating floor cover {o['id']}")
             if o["support"]["kind"] == "floor":
                 room_y = rooms[o["room_id"]].get("elevation_m", floor["elevation_m"])
                 if abs(o["position_m"][1] - room_y) > 0.001:
@@ -116,6 +121,13 @@ def validate_house(house: dict) -> dict:
                     ):
                         errors.append(f"bed aisle blocked {o['id']}")
         for a, b in combinations(objects, 2):
+            # (A rug lies under what stands on it; a cushion sits in its sofa.)
+            if "floor_cover" in (a["support"]["kind"], b["support"]["kind"]):
+                continue
+            if (a["support"]["kind"] == "seat" and a["support"]["id"] == b["id"]) or (
+                b["support"]["kind"] == "seat" and b["support"]["id"] == a["id"]
+            ):
+                continue
             ay, by = a["position_m"][1], b["position_m"][1]
             overlap_y = min(ay + a["size_m"][1], by + b["size_m"][1]) - max(ay, by)
             if (
@@ -185,6 +197,15 @@ def validate_house(house: dict) -> dict:
             ):
                 errors.append(f"{key}: door-to-furniture navigation disconnected")
     for o in all_objects.values():
+        if o["support"]["kind"] == "seat":
+            parent = all_objects.get(o["support"]["id"])
+            if parent is None:
+                errors.append(f"missing physical support {o['id']}")
+            elif not shape(parent["footprint"]).buffer(0.002).covers(shape(o["footprint"])) or not (
+                parent["position_m"][1] <= o["position_m"][1] <= parent["position_m"][1] + parent["size_m"][1]
+            ):
+                errors.append(f"cushion off its seat {o['id']}")
+            continue
         if o["support"]["kind"] != "object":
             continue
         parent = all_objects.get(o["support"]["id"])
@@ -196,7 +217,8 @@ def validate_house(house: dict) -> dict:
             errors.append(f"floating/intersecting tabletop object {o['id']}")
         if not shape(parent["footprint"]).covers(shape(o["footprint"])):
             errors.append(f"unsupported overhang {o['id']}")
-        if math.dist(o["position_m"][::2], parent["position_m"][::2]) > 0.001:
+        # (The engine's one placeholder on a surface sits at its middle; dressed rooms lay several.)
+        if o["role"] in {"table_item", "counter_item"} and math.dist(o["position_m"][::2], parent["position_m"][::2]) > 0.001:
             errors.append(f"uncentred tabletop object {o['id']}")
     for stair in house["stairs"]:
         lo, hi = stair["from_level"], stair["to_level"]

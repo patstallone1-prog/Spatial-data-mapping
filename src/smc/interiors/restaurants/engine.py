@@ -16,6 +16,7 @@ from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import unary_union
 
 from smc.interiors.inference.catalog import Catalog
+from smc.interiors.inference.dressing import dress_existing
 from smc.interiors.inference.engine import opening
 from smc.interiors.inference.furnish import (
     RoomFurnisher,
@@ -763,6 +764,12 @@ def _build(spec, style, inside, rooms, opens, catalog):
             items, ts = _bar(r, style, catalog, opens)
         else:
             items, groups, ts, queue, accessible = _seating(r, style, catalog, opens, mode)
+        # Dressed by the trade (dressing.py): plants, pictures, lights, things on the counters.
+        dining = r["kind"] == "dining"
+        items = items + dress_existing(
+            _furnisher(r, style, catalog, opens, ROUTE_RADIUS if dining else 0.45), items, ts,
+            [shape(g["occupied_envelope"]) for g in groups] if dining else (),
+        )
         objects += items
         targets += ts
     walls = []
@@ -947,7 +954,9 @@ def validate_restaurant(h):
                 or abs(o["position_m"][1] - parent["position_m"][1] - parent["size_m"][1]) > 0.001
             ):
                 errors.append("floating table prop")
-            elif (
+            elif ":dress:" not in o["id"] and (
+                # (The engine's own prop sits at its table's middle; a dressed room's things --
+                # bottles along a sideboard -- are checked for overhang and collision only.)
                 math.dist(
                     [o["position_m"][0], o["position_m"][2]],
                     [parent["position_m"][0], parent["position_m"][2]],
@@ -1141,6 +1150,7 @@ def infer_restaurant(spec: RestaurantInput, catalog=None):
                             - (result["service"]["kitchen_depth_m"] or 0),
                         )
                     )
+                    result["_kept"] = (base + rotation, fraction, side)
                     solutions.append((score, result))
                     # Evaluate multiple orientations without tuning to the first successful venue.
                     if len(solutions) >= 4:
@@ -1160,6 +1170,25 @@ def infer_restaurant(spec: RestaurantInput, catalog=None):
     if not solutions:
         raise ValueError("no feasible restaurant: " + "; ".join(dict.fromkeys(failures))[:1400])
     _, result = max(solutions, key=lambda x: x[0])
+    winner = result["_kept"]
+    for _, r in solutions:
+        r.pop("_kept", None)
+    from smc.interiors.inference import hero
+
+    def rebuild():
+        inside, rooms = _parts(spec, style, winner[0], winner[1], winner[2])
+        r = _build(spec, style, inside, rooms, _openings(spec, inside, rooms), catalog)
+        stamp_inference(r, 0.2)
+        r["validation"] = validate_restaurant(r)
+        return r
+
+    heroic = hero.as_hero(spec.id, rebuild, lambda r: r["validation"]["passed"])
+    if heroic is not None:
+        for k in ("space_efficiency",):
+            heroic[k] = result.get(k)
+        heroic["validation"]["metrics"].update(isolated_clear_floor_m2=result["validation"]["metrics"].get("isolated_clear_floor_m2"))
+        heroic["hero"] = True
+        result = heroic
     result["search"] = {
         "candidates_tried": len(failures) + len(solutions),
         "valid_candidates": len(solutions),

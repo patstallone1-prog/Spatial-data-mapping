@@ -16,7 +16,7 @@
 // (world-changes.mjs).
 
 export const RING = {
-  hz: 30, max_steps: 3, reach_m: 8, max_static: 2000, max_dynamic: 100,
+  hz: 30, max_steps: 3, reach_m: 30, max_static: 2000, max_dynamic: 100,
   wall_h_m: 3, wall_t_m: 0.12, gravity: -9.81,
   // A thing at rest: under ``rest_mps`` (and turning under ``rest_rad_s``) for ``settle_ms``.
   rest_mps: 0.04, rest_rad_s: 0.06, settle_ms: 500, give_up_ms: 6000,
@@ -80,7 +80,13 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     bodies.clear(); stats.builds += 1; stats.fixed = 0;
     const gy = Number.isFinite(keep?.floor) ? keep.floor : ground(x, z);
     world.createCollider(R.ColliderDesc.cuboid(RING.reach_m + 4, 0.1, RING.reach_m + 4).setTranslation(x, gy - 0.1, z).setFriction(RING.mu));
-    for (const s of solids(x, z, RING.reach_m) || []) {
+    // (Past ``max_static`` the nearest are kept: a far fence gives way to the bench beside you.)
+    let near = solids(x, z, RING.reach_m) || [];
+    if (near.length > RING.max_static) {
+      const d = (s) => s.movable || !s.pts ? -1 : Math.hypot(s.pts[0] - x, s.pts[1] - z);
+      near = near.map((s) => [d(s), s]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+    }
+    for (const s of near) {
       if (s.movable) { addMoving(s.key, s.movable); continue; }
       if (stats.fixed >= RING.max_static || !s.pts || s.pts.length < 6) continue;
       const lo = Number.isFinite(s.low) ? s.low : gy, hi = Number.isFinite(s.high) ? s.high : gy + 1.2;

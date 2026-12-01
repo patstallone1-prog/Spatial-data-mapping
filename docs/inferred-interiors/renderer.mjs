@@ -284,9 +284,43 @@ export function buildInferredHouse(THREE, house, options = {}) {
       box(parent,w*.88,.11,.024,0,h-.10,d/2+.014,role==='clothes_dryer'?dark:material('#ccc9bf'));
       const dial=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.025,16),steel);dial.rotation.x=Math.PI/2;dial.position.set(w*.25,h-.10,d/2+.035);parent.add(dial);
       box(parent,w*.24,.035,.008,-w*.22,h-.10,d/2+.031,material('#56888c'));
+    } else if(dressedFixture(parent,o,w,h,d)) {
+      // (drawn: a dressed room's piece, below)
     } else {
       box(parent,w,h,d,0,h/2,0,role.includes('item')?ceramic:wood);
     }
+  }
+  // A dressed room's pieces (src/smc/interiors/inference/dressing.py) as plain stand-ins, drawn
+  // until (or unless) the library's model for them has loaded: their shape and colour, at their size.
+  const tint=(id,list)=>list[String(id).split('').reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%list.length];
+  const cyl=(parent,rt,rb,h,y,mat,seg=20)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.position.y=y;m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
+  function dressedFixture(parent,o,w,h,d){
+    const role=o.role,accent=material(house.style.accent),cloth=material(tint(o.id,[house.style.fabric,house.style.accent,'#c9b79c','#7d8b99','#a8584a']),{roughness:.95});
+    const leafy=material(tint(o.id,['#4f7a46','#5f8c4f','#3e6a45']),{roughness:.8}),pot=material(tint(o.id,['#b46a4c','#e8e2d6','#3c3f42']),{roughness:.6});
+    if(role==='rug'){box(parent,w,h,d,0,h/2,0,cloth);box(parent,w*.8,h+.002,d*.76,0,h/2+.001,0,material(tint(o.id+'f',['#d9cdb4','#3a4a5e','#8c4a3c','#e8e2d6'])),{roughness:1});return true;}
+    if(role==='television'||role==='computer_monitor'){box(parent,w,h*.86,Math.min(d,.05),0,h*.57,0,material('#141618',{roughness:.25,metalness:.2}));box(parent,w*.3,h*.06,d*.6,0,h*.03,0,dark);box(parent,.05,h*.14,.03,0,h*.1,-.01,dark);return true;}
+    if(role==='mirror'||role==='wall_clock'){if(role==='mirror'){box(parent,w,h,d,0,h/2,0,material(house.style.wood));box(parent,w-.06,h-.06,.006,0,h/2,d/2+.004,material('#aac4cb',{metalness:.65,roughness:.12}));}else{const f=cyl(parent,w/2,w/2,d,h/2,material('#f4f1ea'),32);f.rotation.x=Math.PI/2;const r=cyl(parent,w/2+.01,w/2+.01,d*.8,h/2,dark,32);r.rotation.x=Math.PI/2;r.position.z=-.004;}return true;}
+    if(role==='towel'){box(parent,w,h,d*.5,0,h/2,0,cloth);const bar=cyl(parent,.01,.01,w+.08,h-.01,steel,10);bar.rotation.z=Math.PI/2;return true;}
+    if(role==='ceiling_lamp'){cyl(parent,.006,.006,h,h/2,dark,6);cyl(parent,Math.min(w,.4)*.25,Math.min(w,.4)*.5,.22,.11,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.35,roughness:.8}),24);return true;}
+    if(role==='floor_lamp'||role==='table_lamp'){cyl(parent,w*.3,w*.36,.03,.015,dark);cyl(parent,.012,.012,h*.78,h*.39,steel,8);cyl(parent,w*.3,w*.48,h*.24,h*.86,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.25,roughness:.9}),24);return true;}
+    if(role==='plant'||role==='plant_small'){cyl(parent,w*.32,w*.24,h*.32,h*.16,pot);const s=new THREE.Mesh(new THREE.SphereGeometry(.5,14,10),leafy);s.scale.set(w*.9,h*.72,d*.9);s.position.y=h*.62;s.castShadow=true;parent.add(s);return true;}
+    if(['book','box','laptop','remote','cutting_board','toy_box','pet_bed','ottoman'].includes(role)){box(parent,w,h,d,0,h/2,0,role==='book'?material(tint(o.id,['#536f66','#af7d5c','#8a3b3b','#2f4a6b','#d5c49e'])):role==='laptop'?material('#9aa0a6',{metalness:.5,roughness:.35}):role==='remote'?dark:role==='cutting_board'||role==='toy_box'?material(house.style.wood):cloth);return true;}
+    if(['bowl','plate','mug','vase','bottle','candle','kettle','pan','trash_can','basket','laundry_basket','umbrella_stand','table_clock','globe','fire_extinguisher'].includes(role)){
+      const mat=role==='bottle'?material('#3f6b4a',{roughness:.2,transparent:true,opacity:.85}):role==='candle'?material('#f4efe3'):role==='pan'||role==='kettle'||role==='trash_can'?steel:role==='fire_extinguisher'?material('#b3261e',{roughness:.4}):role.includes('basket')?material('#b99569',{roughness:.9}):ceramic;
+      const r=Math.min(w,d)/2;cyl(parent,r*(role==='vase'||role==='bottle'?.55:role==='bowl'?1:.92),r*(role==='bowl'?.55:.9),h,h/2,mat,role==='plate'?28:18);return true;}
+    if(['wardrobe','tv_stand','sideboard','side_table','filing_cabinet','shoe_rack','dresser','nightstand','bookshelf','piano'].includes(role)){
+      const body=role==='piano'?material('#18181a',{roughness:.3}):material(house.style.wood);box(parent,w,h,d,0,h/2,0,body);
+      const doors=role==='wardrobe'?2:role==='filing_cabinet'?3:role==='tv_stand'||role==='sideboard'?3:0;
+      for(let i=0;i<doors;i++){const vertical=role==='filing_cabinet';box(parent,vertical?w*.9:w/doors-.03,vertical?h/doors-.03:h*.8,.012,vertical?0:-w/2+(i+.5)*w/doors,vertical?(i+.5)*h/doors:h*.48,d/2+.006,material(house.style.wood,{roughness:.6}));box(parent,vertical?.12:.015,vertical?.015:.12,.02,vertical?0:-w/2+(i+.5)*w/doors+(i%2?-1:1)*(w/doors/2-.06),vertical?(i+.5)*h/doors+h/doors*.3:h*.5,d/2+.015,steel);}
+      return true;
+    }
+    if(role==='guitar'){const b=new THREE.Mesh(new THREE.SphereGeometry(.5,16,12),material('#a86a36',{roughness:.4}));b.scale.set(w,h*.42,d*.5);b.position.y=h*.24;parent.add(b);box(parent,.05,h*.55,.03,0,h*.7,0,dark);return true;}
+    if(['microwave','toaster','coffee_maker','knife_block','headphones','radio','teddy_bear','cushion','coat_rack','clothes_rack','mannequin'].includes(role)){
+      const mat=role==='cushion'||role==='teddy_bear'?cloth:role==='microwave'||role==='toaster'||role==='coffee_maker'||role==='radio'?material('#d8dad6',{roughness:.4}):role==='knife_block'?material(house.style.wood):dark;
+      if(role==='coat_rack'||role==='clothes_rack'||role==='mannequin'){cyl(parent,.02,.02,h,h/2,mat,8);cyl(parent,w*.35,w*.4,.03,.015,mat);return true;}
+      box(parent,w,h,d,0,h/2,0,mat);if(role==='microwave')box(parent,w*.62,h*.7,.01,-w*.12,h/2,d/2+.006,material('#1d2226',{roughness:.2}));return true;
+    }
+    return false;
   }
   function furnish(parent,o) {
     const holder=new THREE.Group();holder.position.set(...o.position_m);holder.rotation.y=-o.rotation_deg*Math.PI/180;
