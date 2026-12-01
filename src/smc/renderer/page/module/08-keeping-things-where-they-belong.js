@@ -1511,7 +1511,12 @@ const frontageSides = [];
 const FRONTAGE_STEP_M = 1.0;
 const FRONTAGE_PROBE_M = 0.1;
 const FRONTAGE_MIN_M = 0.15;
-const FRONTAGE_BELOW_M = 0.003;   // under the pavement it meets, so the two never fight
+//: How far under the pavement it meets the frontage fill and the setbacks are laid: none
+//: (2026-11-30). They were 3 mm under it, and the square of pavement nearest the houses -- the
+//: fill out to the property line, the setback on to the house front -- read as a separate layer
+//: a step below the rest of the sidewalk. They are laid at the pavement's own top now, starting
+//: at its drawn edge rather than under it, so nothing overlaps for the two to fight over.
+const FRONTAGE_BELOW_M = 0;
 //: A stretch of a side with no pavement at all, but pavement on both sides of it along the same
 //: kerb, is the same footway with a piece missing, and is carried through when it is no longer
 //: than this.

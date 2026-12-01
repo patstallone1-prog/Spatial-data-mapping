@@ -94,11 +94,91 @@ export function floatCopy(THREE, geometry) {
   if (geometry.index) g.setIndex(geometry.index.clone());
   return g;
 }
+//: Our own trunk and limbs, in place of the models' bark (2026-11-30): the imported bark was
+//: decimated to a few hundred faces and its limbs came out as slivers a few centimetres across
+//: at the size a street tree is drawn, which flickered in and out as broken lines. These are
+//: round tubes, thick enough to hold on screen, fitted to each model's own crown: a flared
+//: trunk up into the crown's underside, a few main limbs out and up into its mass, a side
+//: limb off each, every tip ending inside the leaves. In the unit tree (UNIT_HEIGHT tall):
+//: ``trunk``: the trunk's radius at its foot as a share of the tree's height; ``limbs``: main
+//: limbs; ``fork``: how far up the crown (bottom 0, top 1) the trunk forks; ``twist``: how far
+//: the trunk wanders (the gnarled one's twisting trunk); ``leader``: a central stem on up
+//: through the crown; ``least``: the thinnest a limb is drawn, as a share of the height (about
+//: 6 cm on a 9 m tree: no line thinner than a pixel or two close to).
+export const OWN_BARK = {
+  round:   { trunk: 0.024, limbs: 5, fork: 0.12, twist: 0.0,  leader: false, spread: 0.62, least: 0.0065 },
+  gnarled: { trunk: 0.032, limbs: 4, fork: 0.08, twist: 0.05, leader: false, spread: 0.58, least: 0.0080 },
+  slender: { trunk: 0.020, limbs: 3, fork: 0.18, twist: 0.0,  leader: true,  spread: 0.45, least: 0.0065 },
+};
+//: The crown a model's leaves fill (unit tree): its foot (y a seventh of the way up its cards),
+//: its top, its middle across, and its reach (three quarters of the cards are within it).
+export function crownOf(positions) {
+  const n = positions.length / 3, ys = [], cx = [0, 0];
+  for (let i = 0; i < n; i += 1) { ys.push(positions[i * 3 + 1]); cx[0] += positions[i * 3]; cx[1] += positions[i * 3 + 2]; }
+  if (!n) return null;
+  ys.sort((a, b) => a - b);
+  const mx = cx[0] / n, mz = cx[1] / n, rs = [];
+  for (let i = 0; i < n; i += 1) rs.push(Math.hypot(positions[i * 3] - mx, positions[i * 3 + 2] - mz));
+  rs.sort((a, b) => a - b);
+  return { foot: ys[Math.floor(n * 0.14)], top: ys[n - 1], x: mx, z: mz, reach: rs[Math.floor(n * 0.75)] };
+}
+//: The trunk and limbs as chains of points with a radius at each ([x, y, z] in the unit tree).
+//: Seeded by the model, so a model's near and far tiers have the same tree.
+export function ownBarkChains(id, crown, height = UNIT_HEIGHT) {
+  const o = OWN_BARK[id] || OWN_BARK.round;
+  let seed = [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7);
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const least = height * o.least, r0 = Math.max(least * 2.5, height * o.trunk);
+  const span = Math.max(0.05 * height, crown.top - crown.foot);
+  const forkY = Math.max(0.16 * height, crown.foot + span * o.fork);
+  const fork = [crown.x * 0.7, forkY, crown.z * 0.7], rf = Math.max(least * 1.6, r0 * 0.72);
+  const chains = [];
+  // The trunk: sunk a little and flared at its foot, wandering a little if it twists.
+  const trunk = [], tr = [], steps = 6;
+  for (let k = 0; k <= steps; k += 1) {
+    const t = k / steps, wob = o.twist * height * Math.sin(t * Math.PI * 1.6 + 0.7) * Math.sin(t * Math.PI);
+    trunk.push([fork[0] * t + wob, -0.02 * height + (forkY + 0.02 * height) * t, fork[2] * t + wob * 0.6]);
+    tr.push(t === 0 ? r0 * 1.3 : k === 1 ? r0 * 1.08 : r0 + (rf - r0) * t);
+  }
+  // On past the fork a little, so the limbs leave a trunk and not the open end of one.
+  trunk.push([fork[0], forkY + rf * 1.5, fork[2]]); tr.push(rf * 0.8);
+  chains.push({ points: trunk, radii: tr, sides: 10 });
+  const clampR = (r) => Math.max(least, r);
+  for (let l = 0; l < o.limbs; l += 1) {
+    const a = (l / o.limbs) * Math.PI * 2 + rnd() * 0.7;
+    const out = crown.reach * o.spread * (0.85 + rnd() * 0.3);
+    const up = crown.foot + span * (0.42 + rnd() * 0.22);
+    const mid = [crown.x + Math.cos(a) * out * 0.55, crown.foot + span * (0.18 + rnd() * 0.1), crown.z + Math.sin(a) * out * 0.55];
+    const tip = [crown.x + Math.cos(a) * out, up, crown.z + Math.sin(a) * out];
+    const rl = rf * (0.62 + rnd() * 0.1);
+    chains.push({ points: [[fork[0], forkY - rf, fork[2]], mid, tip], radii: [rl, clampR(rl * 0.62), clampR(rl * 0.3)], sides: 7 });
+    // A side limb off the middle, up into the crown beside it.
+    const b = a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.4);
+    const side = [crown.x + Math.cos(b) * out * 0.7, crown.foot + span * (0.55 + rnd() * 0.2), crown.z + Math.sin(b) * out * 0.7];
+    chains.push({ points: [mid, side], radii: [clampR(rl * 0.45), clampR(rl * 0.2)], sides: 5 });
+  }
+  if (o.leader) chains.push({ points: [[fork[0], forkY, fork[2]], [crown.x, crown.foot + span * 0.5, crown.z], [crown.x, crown.foot + span * 0.82, crown.z]],
+    radii: [rf * 0.8, clampR(rf * 0.5), clampR(rf * 0.22)], sides: 7 });
+  return chains;
+}
+//: The chains drawn as one bark geometry (``barkTube``: vegetation-geometry.mjs). ``metres``: the
+//: unit tree to metres for the model's grown size, for the bark's tile.
+export function ownBarkGeometry(THREE, chains, barkTube, metres) {
+  const out = { position: [], normal: [], uv: [] };
+  for (const c of chains) barkTube(out, c.points, c.radii, [metres, metres], { sides: c.sides, size: [1, 1] });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(out.position, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(out.normal, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(out.uv, 2));
+  return g;
+}
 //: The loaded models: from each GLB's "near" and "far" nodes, a group of two meshes (bark, leaves)
 //: as treeVariant returns, scaled to UNIT_HEIGHT. ``leafMaterial(tint)``: the city's leaf card
 //: material (module 17), the cards' own colours carried as vertex colours. Returns a Map id ->
 //: { near, far } of THREE.Group.
-export function streetTreeGroups(THREE, gltfs, leafMaterial, dress = (m) => m) {
+//: ``own`` ({ barkTube, material }): draw our own trunk and limbs (OWN_BARK) in the given bark
+//: material instead of the model's bark.
+export function streetTreeGroups(THREE, gltfs, leafMaterial, dress = (m) => m, own = null) {
   const out = new Map();
   for (const [id, gltf] of gltfs) {
     const tiers = {};
@@ -116,10 +196,18 @@ export function streetTreeGroups(THREE, gltfs, leafMaterial, dress = (m) => m) {
       let top = 0;
       for (const g of geos) { g.computeBoundingBox(); top = Math.max(top, g.boundingBox.max.y); }
       const s = UNIT_HEIGHT / (top || 1);
+      for (const g of geos) g.scale(s, s, s);
+      if (own?.barkTube) {
+        const crown = crownOf(geos[1].getAttribute("position").array);
+        if (crown) {
+          geos[0].dispose();
+          geos[0] = ownBarkGeometry(THREE, ownBarkChains(id, crown), own.barkTube, (STREET_TREES[id]?.grown_m || 10) / UNIT_HEIGHT);
+        }
+      }
       for (const [i, [m, kind]] of [[bark, "bark"], [leaves, "leaves"]].entries()) {
-        const g = geos[i].scale(s, s, s);
+        const g = geos[i];
         g.computeBoundingSphere();
-        const material = kind === "bark" ? dress(m.material, "bark") : leafMaterial;
+        const material = kind === "bark" ? dress(own?.barkTube && own.material ? own.material : m.material, "bark") : leafMaterial;
         const mesh = new THREE.Mesh(g, material);
         mesh.name = `tree:${id}:${tier}:${kind}`;
         group.add(mesh);

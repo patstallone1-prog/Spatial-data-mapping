@@ -1172,7 +1172,11 @@ function* addFrontageFillSteps() {
       if (to + FRONTAGE_PROBE_M > reach)
         frontageSetbacks.push({ point, from: to, top: top - FRONTAGE_BELOW_M, ux: (b[0] - a[0]) / run, uz: (b[1] - a[1]) / run, color, opacity });
       if (to - from < FRONTAGE_MIN_M) { frontageStats.skipped.noRoom += 1; return { kind: "paved", top, edge: point(inner) }; }
-      return { kind: "paved", top, edge: point(inner), fill: { from: from - 0.05, to, point, top: top - FRONTAGE_BELOW_M } };
+      // From the footway's drawn outer edge exactly (inner + walk), where that is the edge the
+      // probe found: laid over the footway's last few centimetres, at its height, the two
+      // surfaces fought along the join.
+      const edge = inner + walk, fillFrom = Math.abs(from - edge) <= 0.15 ? edge : from - 0.05;
+      return { kind: "paved", top, edge: point(inner), fill: { from: fillFrom, to, point, top: top - FRONTAGE_BELOW_M } };
     });
     // A bare stretch between two paved stations: the footway carried through from the kerb, at
     // the height of the pavement either side of it.

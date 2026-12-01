@@ -169,9 +169,20 @@ const area = (mesh) => {
 };
 const park = area(tileLawns([[0, 0, 400, 0, 400, 400, 0, 400, 0, 0]], f, material)[0]);
 const yard = tileLawns([[0, 0, 30, 0, 30, 30, 0, 30, 0, 0]], f, material)[0].geometry.getIndex().count;
-console.log(JSON.stringify({ park, yard }));
+// Laid a triangle at a time (a piece closed on time, 2026-11-30): the same lawn, carried on from
+// the triangle after the last, and the yard after it.
+const rows = [[0, 0, 400, 0, 400, 400, 0, 400, 0, 0], [0, 0, 30, 0, 30, 30, 0, 30, 0, 0]];
+let k = 0, tri = 0, calls = 0, pieces = 0;
+while (k < rows.length && calls < 50) {
+  const done = { rows: 0, tri: 0 };
+  const out = tileLawns(rows.slice(k), f, material, -1, done, tri);
+  for (const m of out) pieces += area(m).total;
+  k += done.rows; tri = done.tri; calls += 1;
+}
+console.log(JSON.stringify({ park, yard, calls, pieces }));
 """)
     assert out["park"]["wet"] == 0
     # 160,000 m² of park less the 40,000 m² lake, to within the shore's 8 m pieces.
     assert 116000 < out["park"]["total"] < 124000
     assert out["yard"] == 6, "a small lawn is laid as it was, unasked"
+    assert out["calls"] >= 3 and abs(out["pieces"] - out["park"]["total"] - 900) < 1, "the same lawn, laid in pieces"

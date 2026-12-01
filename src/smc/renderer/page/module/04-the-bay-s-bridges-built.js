@@ -899,8 +899,11 @@ async function buildTile(tile, layers) {
   };
   try { await buildTileNow(tile, layers, slice); } finally { tileGroundMemo = null; }
 }
-//: Lawn rings to a mesh at a time, so a park's hundreds of rings are not one frame's work.
-const TILE_LAWN_ROWS_A_PIECE = 48;
+//: Lawn rings to a mesh at a time, so a park's hundreds of rings are not one frame's work; and
+//: a piece is closed early once it has taken TILE_LAWN_PIECE_MS. A ring by the water is cut into
+//: dry pieces and each read against the ground, and 48 of those were 0.5 s of one frame as the
+//: walker ran into new ground (2026-11-30).
+const TILE_LAWN_ROWS_A_PIECE = 48, TILE_LAWN_PIECE_MS = 6;
 async function buildTileNow(tile, layers, slice = async () => {}) {
   const group = new THREE.Group();
   group.name = `tile:${tile.id}`;
@@ -935,8 +938,11 @@ async function buildTileNow(tile, layers, slice = async () => {}) {
   await slice();
   if (layers.buildings) addTileMeshes(group, tileBuildings(layers.buildings, f, lonOf, latOf, materials.buildings));
   await slice();
-  if (layers.lawns) for (let k = 0; k < layers.lawns.length; k += TILE_LAWN_ROWS_A_PIECE) {
-    addTileMeshes(group, tileLawns(layers.lawns.slice(k, k + TILE_LAWN_ROWS_A_PIECE), f, materials.lawns));
+  if (layers.lawns) for (let k = 0, tri = 0; k < layers.lawns.length;) {
+    const done = { rows: 0, tri: 0 };
+    addTileMeshes(group, tileLawns(layers.lawns.slice(k, k + TILE_LAWN_ROWS_A_PIECE), f, materials.lawns, performance.now() + TILE_LAWN_PIECE_MS, done, tri));
+    // (A ring by the water left part laid goes on from its next triangle.)
+    k += done.rows; tri = done.tri;
     await slice();
   }
   // The street, from the outside in: carriageway and footways.  Crossings are not a wide road
@@ -1326,8 +1332,12 @@ function dryLawnPieces(a, b, c, wetAt, out, depth = 0) {
   const ab = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bc = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], ca = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2];
   for (const [p, q, r] of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) dryLawnPieces(p, q, r, wetAt, out, depth + 1);
 }
-function tileLawns(rows, f, material) {
+//: ``until``: stop after the ring that passes this time (performance.now()), or within a ring by
+//: the water after the triangle that does; ``done.rows``: how many of ``rows`` were laid whole,
+//: ``done.tri``: the triangle of the next to go on from (``fromTri``: of the first).
+function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0) {
   const position = [], index = [], uv = [];
+  let laid = 0;
   const nature = typeof NATURE !== "undefined" && NATURE;
   const wetAt = tileLawnWetTest();
   const vertex = (x, z) => {
@@ -1336,23 +1346,33 @@ function tileLawns(rows, f, material) {
     if (!HEADSET) uv.push(x / 8, -z / 8);
     return position.length / 3 - 1;
   };
+  let cut = 0;
   for (const row of rows) {
+    if (laid && until !== Infinity && performance.now() > until) break;
     const ring = [];
     for (let i = 0; i + 1 < row.length; i += 2) ring.push(new THREE.Vector2(f.x0 + row[i] * f.sx, -(f.y0 + row[i + 1] * f.sy)));
     if (ring.length > 3 && ring[0].equals(ring[ring.length - 1])) ring.pop();
-    if (ring.length < 3) continue;
+    if (ring.length < 3) { laid += 1; continue; }
     const triangles = THREE.ShapeUtils.triangulateShape(ring, []);
     if (wetAt && ringOverWater(ring, wetAt)) {
-      const pieces = [];
-      for (const [a, b, c] of triangles) dryLawnPieces([ring[a].x, ring[a].y], [ring[b].x, ring[b].y], [ring[c].x, ring[c].y], wetAt, pieces);
+      const pieces = [], from = laid ? 0 : fromTri;
+      for (let t = from; t < triangles.length; t += 1) {
+        const [a, b, c] = triangles[t];
+        dryLawnPieces([ring[a].x, ring[a].y], [ring[b].x, ring[b].y], [ring[c].x, ring[c].y], wetAt, pieces);
+        if (t + 1 < triangles.length && until !== Infinity && performance.now() > until) { cut = t + 1; break; }
+      }
       for (let i = 0; i + 5 < pieces.length; i += 6)
         index.push(vertex(pieces[i], pieces[i + 1]), vertex(pieces[i + 2], pieces[i + 3]), vertex(pieces[i + 4], pieces[i + 5]));
+      if (cut) break;
+      laid += 1;
       continue;
     }
+    laid += 1;
     const base = position.length / 3;
     for (const p of ring) vertex(p.x, p.y);
     for (const [a, b, c] of triangles) index.push(base + a, base + b, base + c);
   }
+  if (done) { done.rows = laid; done.tri = cut; }
   if (!index.length) return [];
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));

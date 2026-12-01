@@ -114,3 +114,35 @@ test("the trees are built by their two scripts", () => {
   assert.ok(existsSync(new URL("../scripts/blender_city_trees.py", import.meta.url)), "the Blender pass: bark baked, leaves as cards");
   assert.ok(existsSync(new URL("../scripts/build_city_trees.mjs", import.meta.url)), "the pack: WebP, meshopt, limbed up, the record");
 });
+
+test("our own trunk and limbs replace the model's bark: thick, and every tip inside the crown", async () => {
+  const { OWN_BARK, crownOf, ownBarkChains } = await import("../docs/street-trees.mjs");
+  const { barkTube } = await import("../docs/vegetation-geometry.mjs");
+  const scene = new THREE.Group();
+  for (const tier of ["near", "far"]) {
+    const root = new THREE.Group(); root.name = tier;
+    const bark = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 6).translate(0, 3, 0), new THREE.MeshStandardMaterial());
+    const leaves = new THREE.Mesh(new THREE.SphereGeometry(4, 24, 16).translate(0, 8, 0), new THREE.MeshStandardMaterial());
+    bark.name = `${tier}-bark`; leaves.name = `${tier}-leaves`;
+    root.add(bark, leaves); scene.add(root);
+  }
+  const material = new THREE.MeshStandardMaterial();
+  const out = streetTreeGroups(THREE, new Map([["round", { scene }]]), new THREE.MeshStandardMaterial(), (m) => m, { barkTube, material });
+  const bark = out.get("round").near.children[0];
+  assert.equal(bark.material, material);
+  // Many more faces than the 6-sided stand-in: trunk, five limbs, five side limbs.
+  assert.ok(bark.geometry.getAttribute("position").count > 300);
+  // The chains: the trunk at least OWN_BARK.trunk of the height across its foot, no limb thinner
+  // than `least`, and every limb's tip within the crown's reach and above its foot.
+  const leaves = out.get("round").near.children[1].geometry.getAttribute("position").array;
+  const crown = crownOf(leaves);
+  const chains = ownBarkChains("round", crown);
+  assert.ok(chains[0].radii[0] >= OWN_BARK.round.trunk * UNIT_HEIGHT);
+  for (const c of chains) {
+    for (const r of c.radii) assert.ok(r >= OWN_BARK.round.least * UNIT_HEIGHT - 1e-9, `radius ${r}`);
+    const tip = c.points[c.points.length - 1];
+    assert.ok(Math.hypot(tip[0] - crown.x, tip[2] - crown.z) <= crown.reach * 1.01 && tip[1] >= crown.foot - 1e-9, JSON.stringify(tip));
+  }
+  // The same tree in both tiers.
+  assert.deepEqual(ownBarkChains("gnarled", crown), ownBarkChains("gnarled", crown));
+});

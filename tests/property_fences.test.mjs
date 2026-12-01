@@ -133,7 +133,9 @@ test("records of one tree a little apart are one tree, at their average, abreast
 
 test("the page: fences from the record, a dark frame round each way in, trees merged and cut out of paving", () => {
   const PAGE = readFileSync(new URL("../src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js", import.meta.url), "utf8");
-  assert.match(PAGE, /api\.fenceRuns\(\[ring\], \{ blocked: lineBlocked \}\)/);
+  assert.match(PAGE, /api\.fenceRuns\(\[ring\], \{ blocked: ownBlocked \}\)/);
+  // A school's own line: round its yard, not across its front (FENCE_FRONT.school_wall_m).
+  assert.match(PAGE, /prop\.kind === "school" && typeof fenceBeforeFront === "function"/);
   assert.match(PAGE, /api\.placeGates\(runs, \{ known, score: gateScore, drive: prop\.kind === "parking"/);
   // No fence where a building is on the line, across a roadway, or where a court's own fence is.
   assert.match(PAGE, /const lineBlocked = \(x, z, ux, uz\) => insideCarriageway\(x, z, 0\.15\) \|\| buildingAt\(x, z\)/);

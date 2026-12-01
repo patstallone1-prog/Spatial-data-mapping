@@ -788,7 +788,10 @@ async function buildPropertyFences() {
     if (!ring.some(([x, z]) => insideBBoxPage(x, z))) continue;
     // What carries fence: the line itself where the property is fenced, and the recorded lines.
     const sets = [];
-    if (prop.verdict === "fenced") sets.push({ style: prop.fence.style, h: prop.fence.height_m, runs: api.fenceRuns([ring], { blocked: lineBlocked }) });
+    // (A school's: round its yard, not across its front -- FENCE_FRONT.school_wall_m.)
+    const ownBlocked = prop.kind === "school" && typeof fenceBeforeFront === "function"
+      ? (x, z, ux, uz) => lineBlocked(x, z, ux, uz) || fenceBeforeFront(x, z, ux, uz, FENCE_FRONT.school_wall_m, (px, pz) => pointInRing(px, pz, ring)) : lineBlocked;
+    if (prop.verdict === "fenced") sets.push({ style: prop.fence.style, h: prop.fence.height_m, runs: api.fenceRuns([ring], { blocked: ownBlocked }) });
     for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, runs: api.fenceRuns([run.p.map(toPage)], { blocked: recordedBlocked }) });
     const runs = sets.flatMap((g) => g.runs.map((run) => ({ ...run, style: g.style, h: g.h })));
     if (!runs.length) continue;

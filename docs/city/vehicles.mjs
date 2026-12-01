@@ -362,10 +362,50 @@ export function rewindToNormals(geometry) {
   if (turned) geometry.setIndex(new geometry.index.constructor(idx, 1));
   return turned;
 }
+//: A coarse level's bodywork turned to face out (``fleetParts`` with ``outward``): the mid files
+//: are simplified to about 1,600 triangles, and the simplification left their windings and their
+//: normals at odds patch by patch -- a car 150 m off drawn in light and dark facets, like crumpled
+//: foil (the Sonata's, 2026-11-30). A mid level has no inside, so out is away from the car's
+//: middle: each triangle is wound to face away from it (the outward direction of the car's own
+//: ellipsoid at the triangle), and a vertex whose normal points against the faces round it takes
+//: theirs. Returns { turned, renormalled }.
+export function orientOutward(geometry) {
+  const P = geometry.attributes.position, N = geometry.attributes.normal, I = geometry.index;
+  if (!P || !I) return { turned: 0, renormalled: 0 };
+  geometry.computeBoundingBox();
+  const bb = geometry.boundingBox, c = [(bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, (bb.min.z + bb.max.z) / 2];
+  const h = [Math.max(0.05, (bb.max.x - bb.min.x) / 2), Math.max(0.05, (bb.max.y - bb.min.y) / 2), Math.max(0.05, (bb.max.z - bb.min.z) / 2)];
+  const src = I.array, idx = new (src.constructor)(src.length);
+  idx.set(src);
+  const acc = new Float32Array(P.count * 3);
+  let turned = 0, renormalled = 0;
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    let a = idx[t], b = idx[t + 1], cc = idx[t + 2];
+    const ux = P.getX(b) - P.getX(a), uy = P.getY(b) - P.getY(a), uz = P.getZ(b) - P.getZ(a);
+    const vx = P.getX(cc) - P.getX(a), vy = P.getY(cc) - P.getY(a), vz = P.getZ(cc) - P.getZ(a);
+    let gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
+    const mx = (P.getX(a) + P.getX(b) + P.getX(cc)) / 3 - c[0], my = (P.getY(a) + P.getY(b) + P.getY(cc)) / 3 - c[1], mz = (P.getZ(a) + P.getZ(b) + P.getZ(cc)) / 3 - c[2];
+    const ox = mx / (h[0] * h[0]), oy = my / (h[1] * h[1]), oz = mz / (h[2] * h[2]);
+    if (gx * ox + gy * oy + gz * oz < 0) { idx[t + 1] = cc; idx[t + 2] = b; gx = -gx; gy = -gy; gz = -gz; turned += 1; }
+    for (const v of [a, b, cc]) { acc[v * 3] += gx; acc[v * 3 + 1] += gy; acc[v * 3 + 2] += gz; }
+  }
+  if (turned) geometry.setIndex(new geometry.index.constructor(idx, 1));
+  if (N) {
+    for (let v = 0; v < P.count; v += 1) {
+      const ax = acc[v * 3], ay = acc[v * 3 + 1], az = acc[v * 3 + 2], l = Math.hypot(ax, ay, az);
+      if (!l) continue;
+      const nx = N.getX(v), ny = N.getY(v), nz = N.getZ(v), nl = Math.hypot(nx, ny, nz) || 1;
+      if ((nx * ax + ny * ay + nz * az) / (nl * l) < 0.2) { N.setXYZ(v, ax / l, ay / l, az / l); renormalled += 1; }
+    }
+    if (renormalled) N.needsUpdate = true;
+  }
+  return { turned, renormalled };
+}
 //: The parts of a loaded fleet model: [{ name, geometry, tint, glass, map }] (``tint``: takes the
 //: car's colour). The geometry is in the model's frame (each node's transform applied: the
 //: build's quantisation leaves a scale and an offset on every node).
-export function fleetParts(THREE, gltf) {
+//: ``outward``: a coarse level with no inside, its bodywork turned to face out (orientOutward).
+export function fleetParts(THREE, gltf, { outward = false } = {}) {
   const scene = gltf.scene, out = [];
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
@@ -400,7 +440,7 @@ export function fleetParts(THREE, gltf) {
     // Glass is drawn from both sides; the rest from the front only, so a triangle wound
     // against its own normals is a hole seen from outside (a triangle, or two meeting at a point:
     // an hourglass). The pack's LOD1s and the Porsche's simplification left hundreds.
-    if (!glass) geometry.userData.rewound = rewindToNormals(geometry);
+    if (!glass) geometry.userData.rewound = outward ? orientOutward(geometry).turned : rewindToNormals(geometry);
     geometry.computeBoundingSphere(); geometry.computeBoundingBox();
     out.push({ name, node: o.name, geometry, glass, map: o.material?.map || null, colour: o.material?.color?.clone() || null, opacity: o.material?.opacity ?? 1,
       tint: name === "body" ? Boolean(geometry.attributes._paint) : name === "paint-atlas" });
@@ -597,7 +637,14 @@ export function fleetMaterial(THREE, part, { standard = false, livery = null } =
   if (part.glass) {
     return new THREE.MeshStandardMaterial({ color: part.colour || 0x1d2a33, metalness: 0.6, roughness: 0.08, transparent: true, opacity: Math.min(0.55, part.opacity), depthWrite: false, side: THREE.DoubleSide });
   }
-  const opts = { color: 0xffffff, map: part.map || null, vertexColors: Boolean(part.geometry.attributes.color) };
+  // Drawn from both sides, as the glass is (2026-11-30). rewindToNormals turns a triangle round
+  // only where all three of its normals disagree with it, and the npc and mid levels'
+  // simplification left hundreds that it cannot judge: culled, each was a hole -- a pillar
+  // missing, a dark slash across a door (the inside seen through it), a see-through line along
+  // a sill. Measured on the car sheet (car-inspect): up to 67,000 pixels of a car's silhouette
+  // open at its mid level, none once both sides are drawn. A back face is lit by its own facing
+  // (the material flips its normal), so a turned-round triangle shades as its neighbours do.
+  const opts = { color: 0xffffff, map: part.map || null, vertexColors: Boolean(part.geometry.attributes.color), side: THREE.DoubleSide };
   // Painted parts as paint is, a little metallic, and the sky's reflection in them held down: at
   // full strength it washed the bus's red to pink and its silver to white on the one you ride
   // (seen at noon, 2026-11-13), and the traffic's Lambert paint beside it has none.

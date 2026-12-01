@@ -33,7 +33,10 @@ def test_tile_builds_read_each_point_once_and_skip_far_bridge_cuts() -> None:
     assert "const memo = new Map();" in tiles and "tileGroundMemo = memo;" in tiles
     # Built a piece at a time: the frame goes on between its layers and its lawns.
     assert "await buildTile(tile, layers);" in tiles
-    assert "for (let k = 0; k < layers.lawns.length; k += TILE_LAWN_ROWS_A_PIECE)" in tiles
+    assert "for (let k = 0, tri = 0; k < layers.lawns.length;) {" in tiles
+    # ...and a piece of lawns closed once it has taken TILE_LAWN_PIECE_MS (2026-11-30).
+    assert "performance.now() + TILE_LAWN_PIECE_MS, done, tri)" in tiles and "k += done.rows; tri = done.tri;" in tiles
+    assert "if (laid && until !== Infinity && performance.now() > until) break;" in tiles
     ground = _module("03")
     assert "if(x<bridgeCutsBox[0]||x>bridgeCutsBox[2]||z<bridgeCutsBox[1]||z>bridgeCutsBox[3])return y;" in ground
 

@@ -102,8 +102,11 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     const gy = ctx.groundAt(p.x + n.x * 0.3, p.z + n.z * 0.3);
     // The top: the highest height a level ray still meets it, found in 10 cm steps then refined.
     const across = (u, y, far = 1.2) => hitOn(o, v2.set(p.x + along.x * u + n.x * 0.6, y, p.z + along.z * u + n.z * 0.6), v1.set(-n.x, 0, -n.z), far);
+    // (Half a metre at a time, then 10 cm, then 1 cm: every level ray goes through the whole of a
+    // merged mesh, and 10 cm steps up a house front were 80 of them -- 1.7 s a frame, 2026-11-30.)
     let top = p.y;
-    for (let y = p.y; y < gy + 8; y += 0.1) { if (across(0, y)) top = y; else break; }
+    for (let y = p.y; y < gy + 8; y += 0.5) { if (across(0, y)) top = y; else break; }
+    for (let y = top; y < top + 0.5; y += 0.1) { if (across(0, y)) top = y; else break; }
     for (let y = top; y < top + 0.1; y += 0.01) { if (across(0, y)) top = y; else break; }
     // Its thickness: from beyond it, back to its far face.
     const back = hitOn(o, v2.set(p.x - n.x * 1.6, Math.max(gy + 0.3, top - 0.08), p.z - n.z * 1.6), v1.set(n.x, 0, n.z), 1.6);
@@ -420,11 +423,16 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
   //: For the hint strip (affordances.mjs): what is in front to climb and what Space would do at
   //: it -- {climb: {name, kind, ok, reason}, jump: {action, name}} -- or null. A few raycasts: the
   //: page asks a few times a second, not each frame.
+  //: The last face measured (front): standing still in front of the same thing, it is not measured
+  //: again -- the hint strip asks a few times a second, and a measure is up to sixty rays.
+  let measured = null;
   function front() {
     if (climb || perch || flight) return null;
     const found = thingInFront();
     if (!found) return null;
-    const m = measure(found), name = found.name;
+    const at = me(), key = `${found.k.c.a.id}|${Math.round(at.x * 4)}|${Math.round(at.z * 4)}|${Math.round(ctx.avatar.rotation.y * 12)}`, now = performance.now();
+    if (!measured || measured.key !== key || now - measured.at > 3000) measured = { key, at: now, m: measure(found) };
+    const m = measured.m, name = found.name;
     let jump = null;
     if (m.spec) {
       const j = legs();
