@@ -87,7 +87,14 @@ test("car paint: a clear coat's glint and the sky mirrored, on the plain paint a
   for (const stage of ["vertexShader", "fragmentShader"]) assert.deepEqual(redeclared(flatten(lambert[stage], THREE.ShaderChunk, L)), [], stage);
   const flat = flatten(lambert.fragmentShader, THREE.ShaderChunk, L);
   assert.match(flat, /float kbSR = KB_GLOSS/);
-  assert.match(flat, /hemisphereLights\[0\]\.skyColor \* \(mix\(0\.15, 1\.0, smoothstep\(-0\.1, 0\.3, kbSRw\.y\)\) \* kbSFv \* kbSky\)/, "the sky along a glancing panel");
+  // The sky along a glancing panel: its radiance (its light over pi), the dark street below, and
+  // no more of it than a coat that rough mirrors -- not the whole sky's light on every panel seen
+  // edge-on, which made the white vans look bare metal (2026-12-01).
+  assert.match(flat, /mix\(hemisphereLights\[0\]\.groundColor, hemisphereLights\[0\]\.skyColor, smoothstep\(-0\.1, 0\.3, kbSRw\.y\)\)/, "the sky along a glancing panel");
+  assert.match(flat, /kbSSky \* \(RECIPROCAL_PI \* kbSFv \* kbSky\)/);
+  assert.match(flat, /max\(1\.0 - kbSR, kbSF0\)/, "Fresnel held to what a rough coat mirrors");
+  // The sun's glint off paint held to a few times the paint's own light.
+  assert.match(flat, /min\(kbSD \* kbSFr \* kbSVis, 2\.5\)/);
   const full = patched(new THREE.MeshStandardMaterial({ metalness: 0.45, roughness: 0.38 }));
   const F = flatten(full.fragmentShader, THREE.ShaderChunk, { ...BASE, KB_GLOSS: "0.2" });
   assert.deepEqual(redeclared(F), []);

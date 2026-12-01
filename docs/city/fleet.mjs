@@ -2559,9 +2559,47 @@ function segInfo(route, st) {
   return { oneway: Boolean(route.oneways?.[i]), twin: route.twins?.[i] ?? null, half: +(route.halves?.[i] ?? 0).toFixed(1), lanes: route.lanes?.[i] ?? null, n: laneCount(route, i), cls: route.classes?.[i],
     off: +st.side(route.halves?.[i] ?? 0, route.classes?.[i], route.parks?.[i] ?? null, i, route).toFixed(1), ids: [route.ids?.[i], route.ids?.[i + 1]] };
 }
+//: How a crash scene holds a car at ``d`` along ``route`` (at ``here``, facing fx, fz): the speed
+//: it may make there, the room it has to slow to it, and why -- or null where none touches it.
+//: ``holds``: [{x, z, r, kind}] -- "ambulance": the scene round an ambulance at work, which every
+//: way running into the circle stops short of (one already in it and going out of it goes on);
+//: "hurt": someone lying in the road, passed at a crawl (SCENE_CRAWL_MS) within ``SCENE_SLOW_M``.
+export const SCENE_CRAWL_MS = 2.2, SCENE_SLOW_M = 28;
+export function sceneHold(holds, route, d, here, fx, fz, length = 4.5, T = TRAFFIC) {
+  let best = null;
+  const take = (v, gap, reason) => { if (!best || v < best.v) best = { v: Math.max(0, v), gap, reason }; };
+  for (const h of holds) {
+    const dx = h.x - here.x, dz = h.z - here.z, far = T.look_m + h.r + length;
+    if (Math.abs(dx) > far || Math.abs(dz) > far) continue;
+    if (h.kind === "ambulance") {
+      // Along its own way: where it first comes within the circle, if it does.
+      const d0 = Math.hypot(dx, dz);
+      if (d0 < h.r) {
+        // (In it already: on, if its way leads out of it; stopped where it is, if on into it.)
+        const p = alongRoute(route, Math.min(route.length, d + 2));
+        if (Math.hypot(h.x - p.x, h.z - p.z) < d0 - 0.2) take(0, 0.4, "the ambulance at work");
+        continue;
+      }
+      for (let k = 2; k <= T.look_m + h.r && d + k <= route.length; k += 2) {
+        const p = alongRoute(route, d + k);
+        if (Math.hypot(h.x - p.x, h.z - p.z) < h.r) {
+          const gap = Math.max(0, k - length / 2 - 1);
+          take(Math.sqrt(2 * T.brake * gap), gap, "the ambulance at work");
+          break;
+        }
+      }
+    } else {
+      const fwd = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+      if (fwd < -length - 1 || fwd > SCENE_SLOW_M || lat > 6) continue;   // (till its tail is by them)
+      const gap = Math.max(0, fwd - length / 2 - 3);
+      take(SCENE_CRAWL_MS + Math.sqrt(2 * T.brake * gap) * 0.6, gap, "someone hurt in the road");
+    }
+  }
+  return best;
+}
 //: Whether a reason a car is held is one it must wait for (a light, a stop sign, someone in the
 //: road, its turn in the junction, a junction it cannot get out of): never pushed on through.
-const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out/;
+const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out|ambulance/;
 //: ... or something its own way shows it would drive into: braked for whatever is behind it.
 const SEEN_AHEAD = /in its way|letting one in|in the lane|coming across/;
 //: Where a car that has arrived stands: in the parking lane, off the way of the traffic.
@@ -2650,6 +2688,8 @@ export function crosses(a, b) {
 
 export class Drivers {
   constructor(streets, T = TRAFFIC) {
+    //: Where crash scenes hold the traffic this frame (crash-scene.mjs holds: the page sets it).
+    this.holds = [];
     this.streets = streets; this.T = T; this.cars = new Map(); this.delays = new Map(); this.claims = new Map(); this.boxes = new Map();
     this.stood = new Map();   // people: where each was last seen to move from, and when
     this.jams = new Map();    // blocks stood full: "a>b" -> known until (s)
@@ -3252,6 +3292,14 @@ export class Drivers {
         if (v < target) { target = v; reason = "the car ahead"; st.leader = null; st.byBlocker = ov < 0.5; }
         if (st.v > ov + 0.5 && gap < 30) hard = Math.max(hard, (st.v * st.v - ov * ov) / (2 * Math.max(0.4, gap - 0.5)));
         if (ov < 0.3 && gap < 12) holdIf({ x: o.x, z: o.z, hw: (o.width || 1.9) / 2, hl: (o.length || 4.5) / 2, id: `blocker:${k}` }, gap);
+      }
+      // A crash scene (crash-scene.mjs holds): with the ambulance pulled up and its crew out, every
+      // driver whose way runs into the scene stops short of it and waits until it has driven off --
+      // nobody drives through; someone lying hurt is passed at a crawl and wide (the dodge, as for
+      // anything standing in the lane: over the middle line only with nothing coming), or waited for.
+      if (this.holds.length) {
+        const h0 = sceneHold(this.holds, c.route, st.d, here, fx, fz, c.length, T);
+        if (h0 && h0.v < target) { target = h0.v; reason = h0.reason; if (st.v > h0.v + 0.5) hard = Math.max(hard, (st.v * st.v - h0.v * h0.v) / (2 * Math.max(0.4, h0.gap))); }
       }
       // (Blocked last frame by something standing that is not dead ahead: that, too.)
       if (st.blockedBy && String(st.blockedBy).startsWith("blocker:")) {

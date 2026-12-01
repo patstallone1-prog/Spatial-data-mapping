@@ -330,7 +330,16 @@ export function struckBy({ speed = 6, vehicle = null, car = [1.84, 1.45, 4.9], p
     speed: v, v_proj: vp, braking, on_car_s: onCar, thrown_m: d.carried + d.air + d.slide, searle_m: (vp * vp * (1 + S.road_mu ** 2)) / (2 * S.road_mu * S.g), wad_m: wad, head_on,
     cracks_windscreen: head_on === "windscreen" && v >= S.screen_ms, dents_bonnet: kind === "wrap" && v >= S.wrap_ms,
     lying: kind === "wrap" || kind === "knock" || kind === "roof_vault" ? "supine" : kind === "fender_vault" ? "side" : "prone", side, under: kind === "run_under",
-    stands: kind === "nudge", h0, edge, height_m: H, t, d, lateral_m: kind === "fender_vault" ? side * (0.9 + 0.12 * v) : kind === "roof_vault" ? 0 : side * 0.25 };
+    stands: kind === "nudge", h0, edge, height_m: H, half_w: car[0] / 2, t, d,
+    // Off to the side the blow landed on, and turned about by it (2026-12-01: "reactive to how the
+    // car strikes"): struck square in the middle of the front they go straight on; struck off
+    // centre, the front pushes them out that side at up to a fifth of a radian of the way (more
+    // the further out) and the blow turns the body round as it goes -- harder the faster. Off a
+    // corner, over the wing well clear of it (the vault's own clip turns them about).
+    lateral_m: kind === "fender_vault" ? side * (0.9 + 0.12 * v) : kind === "roof_vault" ? side * Math.abs(offset) * 0.6 : kind === "nudge" ? 0 : side * (0.25 + Math.abs(offset) * 0.2 * (d.carried + d.air + d.slide)),
+    // (The side of them nearer the middle of the front is driven on and the far side lags: struck
+    // on the car's right they turn to the right, yaw falling; on its left, to the left.)
+    spin: kind === "fender_vault" || kind === "nudge" ? 0 : -side * Math.min(2.2, Math.abs(offset) * (0.5 + 0.07 * v)) };
 }
 
 const smooth = (x) => { const k = clamp01(x); return k * k * (3 - 2 * k); };
@@ -367,8 +376,14 @@ export function struckPose(plan, age) {
   }
   if (plan.stands) u = 0;
   const done = age >= t.end;
-  const across = plan.lateral_m * smooth(age / Math.max(t3, 0.2));
-  return { along, across, pelvis, lift: pelvis - stand, u, carried, back_m: back, under: plan.under && age > t1, done, lying: plan.lying, clip: plan.clip };
+  // (Across: on the car no further than its bonnet reaches -- it carries them -- the rest as they
+  // fly and slide off it.)
+  const lat = plan.lateral_m || 0, keep = onCar ? Math.sign(lat) * Math.min(Math.abs(lat), Math.max(0, (plan.half_w ?? 0.92) - 0.35)) : lat;
+  const across = !onCar ? lat * smooth(age / Math.max(t3, 0.2))
+    : age < t2 ? keep * smooth(age / Math.max(t2, 0.2)) : keep + (lat - keep) * smooth((age - t2) / Math.max(t4 - t2, 0.2));
+  // (``turn``: how far round about the upright the blow has turned them, rad, + to the left.)
+  const turn = (plan.spin || 0) * smooth(age / Math.max(t4, 0.3));
+  return { along, across, pelvis, lift: pelvis - stand, u, carried, back_m: back, under: plan.under && age > t1, done, lying: plan.lying, clip: plan.clip, turn };
 }
 
 // The struck clips: how the trunk turns and what the limbs do through one, by ``u`` (0..1, the

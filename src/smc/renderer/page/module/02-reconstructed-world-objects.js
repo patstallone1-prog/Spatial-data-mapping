@@ -934,7 +934,13 @@ irradiance = irradiance * kbSky + kbBnc;
   float kbSD = kbSA2 / (3.14159265 * kbSDn * kbSDn);
   float kbSFr = kbSF0 + (1.0 - kbSF0) * pow(1.0 - kbSVH, 5.0);
   float kbSK = kbSA * 0.5, kbSVis = 0.25 / ((kbSNL * (1.0 - kbSK) + kbSK) * (kbSNV * (1.0 - kbSK) + kbSK));
+  #ifdef KB_GLOSS
+  // (A clear coat's glint is the sun's, softened to the panel's own curve: held to a few times the
+  // paint's own light, not the white-hot patch a whole low-poly panel lit at once had made of it.)
+  vec3 kbSpec = directionalLights[0].color * (kbLit * kbSNL * min(kbSD * kbSFr * kbSVis, 2.5));
+  #else
   vec3 kbSpec = directionalLights[0].color * (kbLit * kbSNL * min(kbSD * kbSFr * kbSVis, 8.0));
+  #endif
   #ifdef KB_PLAIN
   // A rough surface is not evenly matt: its grain throws light back towards where it came from,
   // so asphalt and stucco are brighter seen from the sun's side and duller against it, and do
@@ -950,14 +956,17 @@ irradiance = irradiance * kbSky + kbBnc;
   #else
   reflectedLight.directDiffuse += kbSpec;
   #endif
-  // Gloss paint mirrors the sky as well as the sun: little seen square on, most of it along a
+  // Gloss paint mirrors the sky as well as the sun: little seen square on, more of it along a
   // bonnet or a roof at a glancing angle, the open sky above and the dark street below. (Paint
-  // on the full material has the sky from its own reflection.)
+  // on the full material has the sky from its own reflection.) The sky's radiance is its light
+  // over pi -- at its light itself every panel seen edge-on was a mirror of the whole sky, and a
+  // white van looked bare metal (2026-12-01) -- and a coat this rough never mirrors all of it.
   #if defined( KB_GLOSS ) && !defined( STANDARD ) && NUM_HEMI_LIGHTS > 0
   {
     vec3 kbSRw = inverseTransformDirection(reflect(-kbSV, normal), viewMatrix);
-    float kbSFv = kbSF0 + (1.0 - kbSF0) * pow(1.0 - kbSNV, 5.0);
-    reflectedLight.directDiffuse += hemisphereLights[0].skyColor * (mix(0.15, 1.0, smoothstep(-0.1, 0.3, kbSRw.y)) * kbSFv * kbSky);
+    float kbSFv = kbSF0 + (max(1.0 - kbSR, kbSF0) - kbSF0) * pow(1.0 - kbSNV, 5.0);
+    vec3 kbSSky = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-0.1, 0.3, kbSRw.y));
+    reflectedLight.directDiffuse += kbSSky * (RECIPROCAL_PI * kbSFv * kbSky);
   }
   #endif
 }

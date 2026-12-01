@@ -132,13 +132,14 @@ export function carSurface(partName) {
 //: The shared materials: the paint is per instance (instance colour over white vertices).
 const materialCache = new WeakMap();
 //: The clear coat's roughness, as the shader takes it (docs/reflectance.mjs CAR_PAINT.gloss).
-const GLOSS_PAINT = "0.2";
+const GLOSS_PAINT = "0.3";
 export function vehicleMaterials(THREE) {
   if (!materialCache.has(THREE)) {
     materialCache.set(THREE, {
       // (KB_GLOSS: a clear coat's glint of the sun over the paint, and the sky mirrored along a
       // glancing panel -- module 02, PROXY_LIGHT.patch; the figures are docs/reflectance.mjs's.)
-      paint: Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.38, vertexColors: true }), { defines: { STANDARD: "", KB_GLOSS: GLOSS_PAINT } }),
+      // (Paint, not bare metal: no metalness -- the sheen is the clear coat's, 2026-12-01.)
+      paint: Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 0.45, vertexColors: true }), { defines: { STANDARD: "", KB_GLOSS: GLOSS_PAINT } }),
       glass: new THREE.MeshStandardMaterial({ color: 0x1d2a33, metalness: 0.6, roughness: 0.08, transparent: true, opacity: 0.42, depthWrite: false }),
       fixed: new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.2, roughness: 0.7, vertexColors: true }),
     });
@@ -645,11 +646,12 @@ export function fleetMaterial(THREE, part, { standard = false, livery = null } =
   // open at its mid level, none once both sides are drawn. A back face is lit by its own facing
   // (the material flips its normal), so a turned-round triangle shades as its neighbours do.
   const opts = { color: 0xffffff, map: part.map || null, vertexColors: Boolean(part.geometry.attributes.color), side: THREE.DoubleSide };
-  // Painted parts as paint is, a little metallic, and the sky's reflection in them held down: at
-  // full strength it washed the bus's red to pink and its silver to white on the one you ride
-  // (seen at noon, 2026-11-13), and the traffic's Lambert paint beside it has none.
+  // Painted parts as paint is -- a coloured base under a clear coat, not metal: with a third of a
+  // metal's sheen every white van and truck read as bare, unpainted steel (the owner, 2026-12-01)
+  // -- and the sky's reflection in them held down: at full strength it washed the bus's red to
+  // pink and its silver to white on the one you ride (seen at noon, 2026-11-13).
   const painted = part.name === "body" || part.tint;
-  const m = standard ? new THREE.MeshStandardMaterial({ ...opts, metalness: painted ? 0.35 : 0.1, roughness: painted ? 0.45 : 0.65, envMapIntensity: painted ? 0.35 : 1 }) : new THREE.MeshLambertMaterial(opts);
+  const m = standard ? new THREE.MeshStandardMaterial({ ...opts, metalness: painted ? 0 : 0.1, roughness: painted ? 0.5 : 0.65, envMapIntensity: painted ? 0.35 : 1 }) : new THREE.MeshLambertMaterial(opts);
   // A clear coat over the paint (KB_GLOSS, as vehicleMaterials): the traffic's plain paint had no
   // highlight at all, and a car in the sun was as matt as the wall behind it.
   if (painted) m.defines = { ...(m.defines || {}), KB_GLOSS: GLOSS_PAINT };
@@ -673,12 +675,16 @@ export function fleetMaterial(THREE, part, { standard = false, livery = null } =
         ? ["#include <map_fragment>", "{", `  const float PAINT_ALPHA_FLOOR = ${(8 / 255).toFixed(5)};`,
           "  float w = clamp((sampledDiffuseColor.a - PAINT_ALPHA_FLOOR) / (1.0 - PAINT_ALPHA_FLOOR), 0.0, 1.0);",
           "  float lum = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));",
-          "  vec3 tinted = liveryAt(vBodyPos, vPaint) * clamp(lum / 0.72, 0.3, 1.18);",
+          // (The atlas's own shading: its shadows kept, its baked highlights -- a photograph's glare,
+          // fixed to the panel whichever way the sun is -- pressed down to the paint's own colour.)
+          "  float shade = lum / 0.72;",
+          "  shade = shade < 1.0 ? max(shade, 0.3) : 1.0 + (shade - 1.0) * 0.15;",
+          "  vec3 tinted = liveryAt(vBodyPos, vPaint) * min(shade, 1.04);",
           "  diffuseColor.rgb = mix(sampledDiffuseColor.rgb, tinted, w);",
           "  diffuseColor.a = 1.0;", "}"].join("\n")
         : ["#include <color_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, liveryAt(vBodyPos, vPaint) * 0.92, vPaintW);"].join("\n"));
   };
-  m.customProgramCacheKey = () => `fleet-paint-v4-${atlas ? "atlas" : "body"}-${livery?.key || "plain"}-${standard ? "std" : "lam"}`;
+  m.customProgramCacheKey = () => `fleet-paint-v5-${atlas ? "atlas" : "body"}-${livery?.key || "plain"}-${standard ? "std" : "lam"}`;
   return m;
 }
 
