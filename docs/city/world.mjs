@@ -76,6 +76,10 @@ const LABOUR = { dig: { stamina: 0.8, tool: "shovel" }, carve: { stamina: 0.15, 
 //: How far from where you stand you can set a thing down (m).
 const PLACE_REACH_M = 2.5;
 const NAILS_PER_BOX = 50;
+//: A hurt resident treated out of sight (cmd_npc_treated): out of view for ``unseen_ms`` and more
+//: than ``hidden_m`` from you (a couple of seconds' running) before they are; at most ``most`` at
+//: once; a visit (not kept in) billed at ``visit_share`` of a stay.
+export const NPC_TREATED = { unseen_ms: 2000, hidden_m: 12, most: 12, visit_share: 0.35 };
 
 export class CityError extends Error {}
 
@@ -1159,6 +1163,33 @@ export class CityWorld {
       out.people += 1;
     }
     return out;
+  }
+  //: The city's hurt people treated where nobody saw (the page sends it once each has been out of
+  //: view, and more than a couple of seconds from coming into it, for ``NPC_TREATED.unseen_ms``):
+  //: mended and back on their day, and billed for it -- the hospital's bill to their own account
+  //: (``npc:<id>``, as their id is), the stay's bill if they were kept in, a visit's if not.
+  treatPerson(h) {
+    const T = NPC_TREATED, V = this.R.vitals.health;
+    const kept = (h.hospital_until || 0) > this.now || (h.down_until || 0) > this.now && h.carried;
+    const amount = Math.round(V.hospital_bill * (kept ? 1 : T.visit_share));
+    const account = this.ledger.open(String(h.id).startsWith("npc:") ? h.id : `npc:${h.id}`, "person");
+    const bill = this.billing.issue({ payer: account, payee: "business:hospital", kind: "medical", amount,
+      memo: `${kept ? "Hospital stay" : "Treated and sent home"}${h.injuries?.at(-1)?.type ? ` (${h.injuries.at(-1).type})` : ""}`, at: this.now, due_days: 30, penalties: [Math.round(amount * 0.1)] });
+    h.health = this.R.harm.npc_health; h.down_until = this.now; h.out_until = this.now; h.hospital_until = this.now; h.carried = false; h.state = "fine";
+    h.bills = [...(h.bills || []).slice(-4), bill.id];
+    this.note(h, `treated and back on their way: billed $${amount}`);
+    return { id: h.id, bill: bill.id, amount };
+  }
+  cmd_npc_treated(pid, { ids = [] } = {}) {
+    this.player(pid);
+    const out = [];
+    for (const id of (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string").slice(0, NPC_TREATED.most)) {
+      const h = this.harm.get(id);
+      if (!h || h.kind !== "person") continue;
+      if (!((h.down_until || 0) > this.now || (h.out_until || 0) > this.now)) continue;
+      out.push(this.treatPerson(h));
+    }
+    return { treated: out };
   }
   cmd_crash_cleared(pid, args = {}) {
     this.player(pid);

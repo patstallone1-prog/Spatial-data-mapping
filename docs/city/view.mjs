@@ -30,7 +30,7 @@ import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, cloc
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
-import { CITATIONS, CityWorld } from "./world.mjs";
+import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
 import { cityClient, cityServerUrl } from "./server-client.mjs";
 import { cityLive, syncPlan } from "./live.mjs";
 import { policeSees, seesIt, witnessOf } from "./enforcement.mjs";
@@ -38,7 +38,7 @@ import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, seatFromGlass } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -55,7 +55,7 @@ import { createLimbIK } from "./climb-pose.mjs";
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
 import { ENTRY, EXIT, carPoints, entryPose, entrySpot } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
-import { CLOSE, byWall, closeLock, feetTracker } from "./close-lock.mjs";
+import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
@@ -863,6 +863,8 @@ diffuseColor.rgb *= kbCloth;`);
   // it is ridden (drawBikes); at the low tier, and until that has loaded, two wheels and a frame
   // built here, one instanced mesh. Their riders are drawn as people, on the saddle (riderPose).
   const MAX_BIKES = 120;
+  //: A bicycle going faster than this is being ridden: drawn only with its rider.
+  const BIKE_RIDERLESS_MPS = 0.05;
   const bikeFarGeo = (() => {
     const geos = [];
     for (const z of [-0.52, 0.52]) geos.push(new THREE.TorusGeometry(0.33, 0.028, 5, 16).rotateY(Math.PI / 2).translate(0, 0.34, z));
@@ -1036,9 +1038,11 @@ diffuseColor.rgb *= kbCloth;`);
           const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery }), cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}`);
           mesh.castShadow = !part.glass; if (part.glass) mesh.renderOrder = 2;
           mesh.userData.surface = carSurface(part.name);
-          return { mesh, tint: part.tint };
+          return { mesh, tint: part.tint, glass: part.glass };
         });
-        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims: bodyDims(body), livery: Boolean(livery) });
+        // Where its driver sits, read off its own windscreen (vehicles.mjs seatFromGlass).
+        const dims = bodyDims(body), seat = seatFromGlass(parts, dims, kind);
+        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims, livery: Boolean(livery), seat });
       }
       return fleet.get(key);
     }
@@ -1180,13 +1184,17 @@ diffuseColor.rgb *= kbCloth;`);
   const carriesPhone = (person) => { if (!person) return null; const { look } = lookOf({ person }); return !NO_POCKETS.has(look.legs) && (look.age ?? 35) >= 12; };
   //: The form each person was last drawn in (0 a character, 1 jointed, 2 simple, 3 basic), and when.
   const formWas = new Map(), FORM_OF = new Map(), FORM_MEMORY_MS = 450, lockStats = { changes: 0, changesNear: 0, held: 0, near: 0, nearLow: 0, nearSum: 0, nearLowSum: 0, heldLowSum: 0, carChanges: 0, carChangesNear: 0, carHeld: 0 };
-  let figuresWere = false;
+  let figuresWere = false, peopleDrawNo = 0;
   function drawPeople(list, now, focus = null) {
     if (now - blendSweep > 2500) { blendSweep = now; for (const [id, st] of blends) if (now - st.lastNow > 3000) blends.delete(id); }
     const seen = peopleInView(list);
     // Each at the tier the frame gave it (frameCity), or -- a cyclist, a passenger -- by where it is.
     for (const q of seen) q.detail = q.p.detail ?? (detailNow ? detailNow.tier("people", q.p.x, q.p.z) : FULL);
     let [full, mid, low] = byTier(seen, PEOPLE_CAPS);
+    // The bicycles whose riders are drawn this frame: a bicycle that moves is drawn only with its
+    // rider on it (drawBikes), never riding itself.
+    peopleDrawNo += 1;
+    for (const tier of [full, mid, low]) for (const q of tier) if (q.p.ride === "bike" && q.p.bike) q.p.bike.riderSeen = peopleDrawNo;
     // Near you, the characters; then the jointed figures, which were the near ring, for the rest
     // of it and the moderate ring; past that the basic shapes. (While the characters load, the
     // rings are as they were.)
@@ -1572,6 +1580,8 @@ diffuseColor.rgb *= kbCloth;`);
       // Yours (``mine``: there is no bicycle of your own to ride yet) in full, its wheels turning.
       const tier = b.mine ? FULL : detailNow ? detailNow.tier("people", b.x, b.z) : FULL;
       if (tier === TRACKED) continue;
+      // Moving with no rider drawn on it (the people's caps left them out): not drawn either.
+      if (!b.mine && (b.v || 0) > BIKE_RIDERLESS_MPS && b.riderSeen !== peopleDrawNo) continue;
       BIKE_M.copy(base(b.x, tier === FULL ? feetNear.at(b, performance.now(), true) : groundAt(b.x, b.z), b.z, b.yaw, 1));
       C.set(paintOf("bike", b.shade, BIKE_PAINT_MIX));
       if (!L || tier === LOW) {
@@ -1728,8 +1738,10 @@ diffuseColor.rgb *= kbCloth;`);
       const bent = f && !standIn && v.damage && damageLevel(v.damage) !== "new" ? wreckBody(v.id, f) : null;
       if (bent) { dentBody(bent.g, f.dims || [w, hgt, l], v.damage); bent.g.matrix.copy(M); bent.g.matrixWorldNeedsUpdate = true; bent.seen = drawNo; }
       if (tier !== LOW) shadeAt(carShade, MAX_CARS, v.x, y, v.z, v.yaw, w + 0.7, l + 0.6);
-      if (tier !== LOW && !standIn && !v.parked && !v.wrecked && !v.response && !v.bike && v.model !== "bike" && v.mine !== true && drivers < MAX_CARS) {
-        const seat = driverSeat(v.model, w, hgt, l), fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), who = hash32(v.vehicle?.owner || v.id);
+      // Every car that moves has someone at the wheel, at every distance (a response vehicle too:
+      // its crew get out where it stops). Not yours: you are drawn in it.
+      if (!standIn && !v.parked && !v.wrecked && (!v.response || v.moving) && !v.bike && v.model !== "bike" && v.mine !== true && drivers < MAX_CARS) {
+        const seat = f?.seat || driverSeat(v.model, w, hgt, l), fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), who = hash32(v.vehicle?.owner || v.id);
         // (Left of the way it faces: the kerb, and the doors a bus opens, are on its right.)
         DRIVER_M.makeRotationY(v.yaw).setPosition(v.x + fx * seat.ahead + fz * seat.side, y + seat.up, v.z + fz * seat.ahead - fx * seat.side);
         driverBody.setMatrixAt(drivers, DRIVER_M); driverBody.setColorAt(drivers, DRIVER_C.setHex(DRIVER_CLOTH[who % DRIVER_CLOTH.length]));
@@ -7488,6 +7500,7 @@ diffuseColor.rgb *= kbCloth;`);
       // (A patrol car of the city's answering a call is drawn as it answers, not on its round.)
       if (police.active) visible.vehicles = visible.vehicles.filter((v) => !police.hidden(v.id));
       keepClear();
+      treatUnseen(now, focus);
       syncRacks(now); syncLots(now); syncStoreSigns(now);
       stepBikes(dt, t / 1000, focus, now);
       // The residents' bicycles: ridden (their riders on them) and stood by their doors -- the
@@ -7686,6 +7699,11 @@ diffuseColor.rgb *= kbCloth;`);
     along: (w, d) => district.city?.walkEnds(w.pave, d, 0, null, null),
     // Out past the ring: their day has them again, as far along as it says (no time owed).
     release: (e) => { if (e?.walk?.key) district.city?.walkLags.delete(e.walk.key); },
+    // Well behind their day: out of view and away from you, they leave and come back in from
+    // outside the ring, behind their day on their own way (close-lock.mjs REJOIN).
+    hidden: (x, z) => Boolean(closeFocus) && unseenAt(x, z) && Math.hypot(x - closeFocus.x, z - closeFocus.z) > REJOIN.hidden_m,
+    rejoin: (e) => closeFocus ? rejoinSpot(e, { focus: closeFocus, ring: CLOSE.ring.people * CLOSE.exit, along: (w, d) => district.city?.walkEnds(w.pave, d, 0, null, null),
+      unseen: unseenAt, open: (x, z) => !wallAt(x, z) && !district.city?.kerbside?.onRoad?.(x, z) }) : null,
   });
   //: Whether ``id`` is drawn inside the close ring just now (by ``lock``'s record of it).
   const lockedClose = (lock, kind, id) => { const r = lock.records.get(id); return Boolean(r?.drawn) && closeIn(kind)(r.x, r.z, CLOSE.exit); };
@@ -8842,6 +8860,35 @@ diffuseColor.rgb *= kbCloth;`);
   }
   function drawDebris(dt) { shards.step(dt); }
   //: Nobody walks through you, nor you through them or a car: pushed apart, out of their way.
+  //: The city's hurt people treated where nobody sees (world.mjs cmd_npc_treated): someone lying
+  //: hurt whose spot has been out of view, and more than NPC_TREATED.hidden_m from you, for
+  //: NPC_TREATED.unseen_ms -- or someone kept in or at home, not on the street at all -- is treated,
+  //: billed, and back on their day (the close lock walks them on from where they lay, or brings
+  //: them back in from outside the ring). Not one an ambulance crew has hold of.
+  const treatSeen = new Map();   // id -> when first found unseen
+  let treatAt = 0;
+  function treatUnseen(now, focus) {
+    if (now - treatAt < 500) return;
+    treatAt = now;
+    const book = (world || view)?.harm;
+    if (!book || !focus) return;
+    const gms = gameNow(), ids = [];
+    for (const [id, h] of book) {
+      if (h.kind !== "person") continue;
+      const down = (h.down_until || 0) > gms, out = !down && (h.out_until || 0) > gms;
+      if (!down && !out) { treatSeen.delete(id); continue; }
+      if (scenes.casualtyPose?.(id)) { treatSeen.delete(id); continue; }
+      const at = down ? h.at : null;
+      const hidden = !at || (unseenAt(at.x, at.z) && Math.hypot(at.x - focus.x, at.z - focus.z) > NPC_TREATED.hidden_m);
+      if (!hidden) { treatSeen.delete(id); continue; }
+      const since = treatSeen.get(id);
+      if (since === undefined) { treatSeen.set(id, now); continue; }
+      if (since > 0 && now - since >= NPC_TREATED.unseen_ms && ids.length < NPC_TREATED.most) ids.push(id);
+    }
+    if (!ids.length) return;
+    for (const id of ids) treatSeen.set(id, -now);   // (sent: not again until the books answer)
+    send("npc_treated", { ids }).then(() => { for (const id of ids) treatSeen.delete(id); }).catch(() => { for (const id of ids) treatSeen.delete(id); });
+  }
   function keepClear() {
     if (car.active || car.riding || transit.ride || !ctx.cityMode?.()) return;
     const you = me();
