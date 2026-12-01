@@ -53,6 +53,6 @@ test("the pavement and its lip are laid with their top a kerb's height over the 
 });
 
 test("the page measures it on what is drawn: kerbsideKerbReveal", () => {
-  assert.match(M19, /function kerbRevealReport\(\{ x = 0, z = 0, r = 200, step = 2, walk_m = 0\.3, road_m = 0\.45, min = 0\.05, most = 80 \} = \{\}\)/);
+  assert.match(M19, /function kerbRevealReport\(\{ x = 0, z = 0, r = 200, step = 2, walk_m = 0\.3, road_m = 0\.45, min = 0\.05, most = 80, stations = 600 \} = \{\}\)/);
   assert.match(M19, /window\.kerbsideKerbReveal = \(o\) => globalThis\.__kerbsideKerbReveals\.map/);
 });

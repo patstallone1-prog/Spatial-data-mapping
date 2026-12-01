@@ -524,19 +524,28 @@ function nearestKerbAt(x, z, reach = CURB_SNAP_REACH_M, alongX = null, alongZ = 
 //: the first level ground each meets. A kerb whose walk side is under ``min`` above its road side
 //: is flat (``flat``), and what was hit there is listed. Where the walk is not reached (a
 //: crossing, a driveway's apron, a junction's corner) it is counted, not judged.
-function kerbRevealReport({ x = 0, z = 0, r = 200, step = 2, walk_m = 0.3, road_m = 0.45, min = 0.05, most = 80 } = {}) {
+function kerbRevealReport({ x = 0, z = 0, r = 200, step = 2, walk_m = 0.3, road_m = 0.45, min = 0.05, most = 80, stations = 600 } = {}) {
   // (x, z) and the rays are the world's; this page's streets are in its root's own frame (an
   // attached region's root is moved to where it sits).
   root.updateMatrixWorld(true);
   const centre = root.worldToLocal(new THREE.Vector3(x, 0, z));
   x = centre.x; z = centre.z;
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0).transformDirection(root.matrixWorld), from = new THREE.Vector3();
-  const ground = [];
-  root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.visible) ground.push(o); });
+  // Only what lies flat-ish and under the spot is asked: each mesh's box on the ground, once.
+  const ground = [], box = new THREE.Box3();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || !o.geometry) return;
+    o.geometry.boundingBox || o.geometry.computeBoundingBox();
+    box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    ground.push({ o, x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z });
+  });
+  const under = [];
   const surfaceOf = (o) => { for (let q = o; q; q = q.parent) if (q.userData?.surface) return q.userData.surface; return o.material?.userData?.nearSurface || "?"; };
   const topAt = (px, pz) => {
     root.localToWorld(from.set(px, 400, pz)); ray.set(from, down); ray.far = 800;
-    for (const hit of ray.intersectObjects(ground, false)) {
+    under.length = 0;
+    for (const g of ground) if (from.x >= g.x0 && from.x <= g.x1 && from.z >= g.z0 && from.z <= g.z1) under.push(g.o);
+    for (const hit of ray.intersectObjects(under, false)) {
       const n = hit.face?.normal; if (!n) continue;
       const ny = Math.abs(n.clone().transformDirection(hit.object.matrixWorld).y);
       if (ny > 0.7) return { y: hit.point.y, s: surfaceOf(hit.object) };
@@ -556,6 +565,7 @@ function kerbRevealReport({ x = 0, z = 0, r = 200, step = 2, walk_m = 0.3, road_
       const cx = ax + ux * t, cz = az + uz * t;
       if (Math.hypot(cx - x, cz - z) > r) continue;
       for (const side of [1, -1]) {
+        if (out.stations >= stations) break;
         const nx = -tz * side, nz = tx * side, kx = cx + nx * half, kz = cz + nz * half;
         if (insideCarriageway(kx + nx * walk_m, kz + nz * walk_m, 0)) continue;   // another street's roadway: no kerb here
         out.stations += 1;
