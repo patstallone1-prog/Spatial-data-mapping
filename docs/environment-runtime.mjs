@@ -2,6 +2,7 @@ import {WEATHER,solarState,previewTime} from './sky-clock.mjs';
 import {Sky} from './vendor/three-sky-r160.mjs';
 import {makeClock,CLOCK_SPEC,clockTime} from './city/clock.mjs';
 import {createClouds} from './sky-clouds.mjs';
+import {createSunPath} from './sun-path.mjs';
 
 // The sky, the sun and the weather, on the game's clock (city/clock.mjs: a day in 72 real
 // minutes, 48 of daylight and 24 of night). The night is meant to be played (2026-11-14): cool
@@ -57,6 +58,12 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
   let clockMode='live';
   const clockNow=()=>clockMode==='game' ? new Date(gameClock.game(clockTime(Date.now()))) : new Date();
   let environment=null,preset='sunny',override=null,observed=null,lastClock=-Infinity,lastCapture=-Infinity,capturedDay=-1,latest=null;
+  // The sun's direction: the equations run only at its key times, the frames read a curve through
+  // them (sun-path.mjs), so the light and the shadows move on smoothly rather than in steps.
+  const sunPath=createSunPath((ms)=>solarState(new Date(ms),lat,lon).direction),pathSun=[0,1,0];
+  const pathState=(date)=>{sunPath.at(+date,pathSun);return {altitude:Math.asin(Math.max(-1,Math.min(1,pathSun[1]))),direction:pathSun};};
+  // What the last full update (four times a second) set for the light, kept for the frames between.
+  const lightMix={ready:false,toSun:1};
   // The clouds (sky-clouds.mjs): a few patterns through the game's day, at the far plane.
   const deck=createClouds(THREE),clouds=deck.mesh;scene.add(clouds);
   const rainPositions=new Float32Array(600*6);
@@ -165,10 +172,19 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     // (What the city's people and drivers go by: city/view.mjs.)
     globalThis.kerbsideWeather={rain:Boolean(weather.rain),cloud:weather.cloud};
     deck.update(now,{weather});
+    // Each frame: the light where the sun's curve has it now (the moon's by night, as below).
+    if(lightMix.ready){
+      const ps=pathState(override || clockNow());
+      sunDir.fromArray(ps.direction);
+      const hx=-sunDir.x,hz=-sunDir.z,hl=Math.hypot(hx,hz)||1,ma=Math.min(1.15,.07+Math.max(0,-ps.altitude)*.95);
+      moonDir.set(hx/hl*Math.cos(ma),Math.sin(ma),hz/hl*Math.cos(ma));
+      lightDir.copy(moonDir).lerp(sunDir,lightMix.toSun).normalize();
+      sun.position.copy(lightDir).multiplyScalar(900);
+    }
     if(now-lastClock<250)return;lastClock=now;
     // City mode: the game's time, not the wall clock's. Explore: live (setClock). The headset
     // sets its own noon.
-    const date=override || clockNow(), s=solarState(date,lat,lon);
+    const date=override || clockNow(), s=pathState(date);
     const day=smooth(s.altitude,-.12,.15),dark=1-day;
     // How far into the night: 0 as the sun sets, 1 with it a third of the way down.
     const depth=smooth(-s.altitude,.03,.55);
@@ -185,7 +201,7 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     // The light: the sun's by day; by night the moon's, a fifth as strong and slate-blue.
     const sunI=2*day*weather.sun,moonI=2*NIGHT_LOOK.moon_share*depth*(1-.5*weather.cloud);
     const toSun=smooth(day,.04,.3);
-    lightDir.copy(moonDir).lerp(sunDir,toSun).normalize();
+    lightDir.copy(moonDir).lerp(sunDir,toSun).normalize();lightMix.toSun=toSun;lightMix.ready=true;
     sun.position.copy(lightDir).multiplyScalar(900);sun.intensity=sunI+moonI*(1-toSun);
     dayColour.setHSL(.1,.16+dark*.3,.94);sun.color.copy(moonColour).lerp(dayColour,toSun);
     // The fill: never black; deep blue by night.

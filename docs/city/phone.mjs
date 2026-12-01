@@ -23,8 +23,11 @@ import { h } from "./phone/ui.mjs";
 
 //: A real phone's shape: width over height.
 export const PHONE_ASPECT = 9 / 19.5;
-//: How far up the bar an app is dragged to close it, as a share of the phone's height (or a flick).
-export const CLOSE_SWIPE = 0.12;
+//: How far up the bar an app is dragged to close it: a little way, a share of the phone's height
+//: (about 30 px on a laptop's phone) but never less than CLOSE_SWIPE_PX. It closes as the finger
+//: passes it, without waiting to be let go.
+export const CLOSE_SWIPE = 0.04;
+export const CLOSE_SWIPE_PX = 22;
 //: The phone's size for a window ``W`` x ``H``: as tall as fits with a margin, at its shape; and
 //: as wide as fits if the window is narrow. Never under 260 px tall.
 export function phoneSize(W, H, margin = 12) {
@@ -66,7 +69,7 @@ export const PHONE_CSS = `
 #kb-phone .sbar .icons{display:flex;gap:6px;align-items:center}
 #kb-phone .sbar svg{height:12px;width:auto;fill:#f5f5f7}
 #kb-phone .body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
-#kb-phone .homebar{flex:none;height:30px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:4;touch-action:none;user-select:none}
+#kb-phone .homebar{flex:none;height:40px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:4;touch-action:none;user-select:none}
 #kb-phone .homebar:active{cursor:grabbing}
 #kb-phone .homebar i{display:block;width:36%;height:5px;border-radius:3px;background:rgba(255,255,255,.75);transition:width .15s,background .15s}
 #kb-phone .homebar:hover i,#kb-phone .homebar.held i{width:40%;background:#fff}
@@ -293,15 +296,19 @@ export function createPhone(api) {
         }
       }
       if (g.moved) lift(g.dy);
+      // Past the little way up: closed now, while the finger is still down.
+      if (g.moved && g.dy > reach()) { g.id = null; homebar.classList.remove("held"); commit(); setTimeout(() => { g.moved = false; }, 0); }
     });
+    const reach = () => Math.max(CLOSE_SWIPE_PX, H() * CLOSE_SWIPE);
+    const commit = () => { if (g.view) closeApp(g.view, g.under); else { el.style.transform = ""; phone.close(); } };
     const end = (e) => {
       if (e.pointerId !== g.id) return;
       g.id = null; homebar.classList.remove("held");
       if (!g.moved) return;
       const fast = g.dy / Math.max(1, performance.now() - g.t0) > 0.6;
-      const enough = g.dy > H() * CLOSE_SWIPE || (fast && g.dy > 20);
+      const enough = g.dy > reach() || (fast && g.dy > 12);
       if (g.view) {
-        if (enough && e.type === "pointerup") closeApp(g.view, g.under);
+        if (enough && e.type === "pointerup") commit();
         else {
           const view = g.view, under = g.under;
           view.classList.add("settling"); view.style.transform = ""; view.style.borderRadius = "";
@@ -309,7 +316,7 @@ export function createPhone(api) {
         }
       } else {
         el.style.transform = "";
-        if (enough && e.type === "pointerup") phone.close();
+        if (enough && e.type === "pointerup") commit();
       }
       // (The click that follows a drag is not a tap.)
       setTimeout(() => { g.moved = false; }, 0);

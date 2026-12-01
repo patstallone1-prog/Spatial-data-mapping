@@ -64,7 +64,8 @@ test("the page reads the fine map in every lit surface, and nothing turns on a t
   const world = read("../src/smc/renderer/page/module/02-reconstructed-world-objects.js"), loop = read("../src/smc/renderer/page/module/27-detail-by-zoom-the-city.js"), fine = read("../docs/fine-shadows.mjs"), view = read("../docs/city/view.mjs");
   assert.match(world, /import\(sharedAsset\("fine-shadows\.mjs"\)\)/);
   assert.match(world, /shader\.uniforms\.kbFSMap = P\.fineMap; shader\.uniforms\.kbFSMoving = P\.fineMoving;/);
-  assert.match(world, /min\(texture2D\(kbFSMap, kbFSuv\)\.r, texture2D\(kbFSMoving, kbFSuv\)\.r\)/);
+  // Both maps read: the still one where the line to the sun now crosses it (warp), the moving one as drawn.
+  assert.match(world, /float kbFl = min\(kbFSPcf\(kbFSMap, kbFuv, kbFzs, kbFSK\.y\), kbFSPcf\(kbFSMoving, kbFm\.xy, kbFm\.z - kbFSK\.w, kbFSK\.y\)\);/);
   assert.match(loop, /fineShadowController\?\.update\(now,/);
   // (A light that casts changes every material's program: docs/freeze-investigation.)
   for (const src of [world, fine]) assert.doesNotMatch(src, /castShadow\s*=\s*true|shadowMap\.enabled\s*=\s*true/);

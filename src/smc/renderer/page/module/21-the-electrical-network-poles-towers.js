@@ -2305,6 +2305,8 @@ function placeCamera() {
   }
   // The headset's follow view is always on the walker, wherever it was put down or walked to.
   if (META && typeof avatar !== "undefined") state.target.copy(avatar.position);
+  // The camera rig's views off the orbit: on the car (hood, bumper), or beside the road (module 32).
+  if (typeof cameraRigPlace === "function" && cameraRigPlace()) return;
   // In City mode the view looks after itself (module 32): turned and raised a little to see past
   // a building, a little ahead of you, further back at speed.
   const magic = typeof magicCameraOn === "function" && magicCameraOn();

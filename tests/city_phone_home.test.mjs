@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { APPS, CLOSE_SWIPE, glyph } from "../docs/city/phone.mjs";
+import { APPS, CLOSE_SWIPE, CLOSE_SWIPE_PX, glyph } from "../docs/city/phone.mjs";
 
 const SRC = readFileSync(new URL("../docs/city/phone.mjs", import.meta.url), "utf8");
 
@@ -19,13 +19,18 @@ test("taken out, the phone is on its home screen, every app an icon", () => {
   assert.match(SRC, /\.home\.arrive \.app\{animation:kbAppIn/);
 });
 
-test("pressing the bar and dragging up closes the app into its icon; a short drag settles back", () => {
-  assert.ok(CLOSE_SWIPE > 0.05 && CLOSE_SWIPE < 0.25, "a short swipe, not half the screen");
+test("pressing the bar and sliding up a little closes the app into its icon, without letting go", () => {
+  assert.ok(CLOSE_SWIPE > 0.02 && CLOSE_SWIPE <= 0.05, "a little way up, not a long swipe");
+  assert.ok(CLOSE_SWIPE_PX >= 12 && CLOSE_SWIPE_PX <= 30);
   for (const ev of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) assert.match(SRC, new RegExp(`homebar\\.addEventListener\\("${ev}"`));
-  assert.match(SRC, /const enough = g\.dy > H\(\) \* CLOSE_SWIPE \|\| \(fast && g\.dy > 20\);/);
-  assert.match(SRC, /if \(enough && e\.type === "pointerup"\) closeApp\(g\.view, g\.under\);/);
-  // On the home screen the same swipe puts the phone away; a tap still works as it did.
-  assert.match(SRC, /if \(enough && e\.type === "pointerup"\) phone\.close\(\);/);
+  // Closed as the finger passes the little way up (pointermove), or let go past it or flicked.
+  assert.match(SRC, /if \(g\.moved && g\.dy > reach\(\)\) \{ g\.id = null; homebar\.classList\.remove\("held"\); commit\(\);/);
+  assert.match(SRC, /const reach = \(\) => Math\.max\(CLOSE_SWIPE_PX, H\(\) \* CLOSE_SWIPE\);/);
+  assert.match(SRC, /const enough = g\.dy > reach\(\) \|\| \(fast && g\.dy > 12\);/);
+  // The app into its icon; on the home screen the same slide puts the phone away.
+  assert.match(SRC, /const commit = \(\) => \{ if \(g\.view\) closeApp\(g\.view, g\.under\); else \{ el\.style\.transform = ""; phone\.close\(\); \} \};/);
+  // A taller bar to take hold of.
+  assert.match(SRC, /\.homebar\{flex:none;height:40px;/);
   assert.match(SRC, /homebar\.onclick = \(e\) => \{ if \(gesture\.moved\) \{ e\.preventDefault\(\); return; \} if \(ui\.appId\) closeApp\(\); else phone\.close\(\); \};/);
   assert.match(SRC, /touch-action:none/);
 });

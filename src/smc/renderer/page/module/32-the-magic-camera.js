@@ -120,6 +120,8 @@ function magicCameraStep(dt) {
   MAGIC.lead += (leadGoal - MAGIC.lead) * Math.min(1, dt * 1.5);
   const backGoal = driving ? Math.min(0.3, MAGIC.speed / 45) : moving ? Math.min(MAGIC_TRAIL.most, MAGIC.speed * MAGIC_TRAIL.perMps) : 0;
   MAGIC.back += (backGoal - MAGIC.back) * Math.min(1, dt * (driving ? 1.2 : MAGIC_TRAIL.ease));
+  // The camera rig (below), where it is loaded and on: the presets, the gimbal and the spring arm.
+  if (typeof cameraRigOn === "function" && cameraRigOn() && state.dist <= ORBIT_BLOCK_REACH_M + 30) { cameraRigStep(dt, t, now, driving); return; }
   // The cameraman, where it is loaded and on: it does the looking for a clear view from here.
   if (cameramanOn() && state.dist <= ORBIT_BLOCK_REACH_M) { cameramanStep(dt, t, now, dragging, driving, !dragging && magicViewKept(now)); return; }
   MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
@@ -478,7 +480,7 @@ var cmLook = null, cmShift = null;
 function magicShotLook(aim, yaw) {
   cmLook ||= new THREE.Vector3(); cmShift ||= new THREE.Vector3();
   cmLook.copy(aim);
-  if (!cameramanOn() || typeof MAGIC === "undefined") return cmLook;
+  if (!(cameramanOn() || (typeof cameraRigOn === "function" && cameraRigOn())) || typeof MAGIC === "undefined") return cmLook;
   const sh = MAGIC.shoulder || 0, rx = Math.cos(yaw), rz = -Math.sin(yaw), f = MAGIC.focus, fm = f ? MAGIC.focusMix || 0 : 0;
   cmLook.x += rx * sh * 0.5 + (f ? (f.x - aim.x) * fm : 0);
   cmLook.y += f ? (f.y - aim.y) * fm : 0;
@@ -495,4 +497,149 @@ function cameramanGhost(blocked, buildingGhost) {
   if (buildingGhost) CM.bSince ??= now; else CM.bSince = null;
   const pulledPast = blocked !== null && !buildingGhost;
   return (Boolean(MAGIC.cmGhost) && !pulledPast) || (CM.bSince !== null && now - CM.bSince > 250);
+}
+// ---- The camera rig (docs/91, docs/city/camera-rig.mjs) ------------------------------------------
+//: The City view as a preset anchor, a free-look gimbal and a camera on a spring arm. V steps
+//: through the presets (Shift+V back): five on foot (over the shoulder, follow, wide, high, low)
+//: and five at the wheel (chase, chase far, high, hood, bumper). Your drag turns the gimbal; standing
+//: still it stays, moving it eases back to the preset, the faster you go the sooner. Something in
+//: the way shortens the arm; held short, the rig switches to a preset with a clear view, and back.
+//: At speed in the car, and for a crash, it cuts to a cinematic shot for a few seconds. The
+//: cameraman (above) is what runs when the rig is off: ``kerbsideCameraRig(false)`` or ?rig=0.
+//: From the walker's eyes (F) the view is as it was.
+var RC = { lib: null, rig: null, on: true, pose: null, wrote: null, clearAt: 0, clearKey: "", clearShare: 1, aim: null, probe: null, cueSeen: new Set() };
+try {
+  const q = new URLSearchParams(location.search).get("rig"), kept = localStorage.getItem("kerbside.rig");
+  RC.on = q !== null ? q !== "0" : kept !== "0";
+} catch { RC.on = true; }
+if (typeof sharedAsset === "function" && typeof location !== "undefined") {
+  import(sharedAsset("city/camera-rig.mjs?rev=__CITY_HASH__"))
+    .then((lib) => { RC.lib = lib; RC.rig = lib.createRig(); })
+    .catch((e) => console.warn("camera rig not loaded", e));
+}
+//: (Asked by frames drawn while this module is still being read: until RC exists, off.)
+function cameraRigOn() { return typeof RC !== "undefined" && Boolean(RC) && RC.on && Boolean(RC.rig) && typeof magicCameraOn === "function" && magicCameraOn(); }
+if (typeof window !== "undefined") {
+  window.kerbsideCameraRig = (on) => {
+    if (on !== undefined) { RC.on = Boolean(on); try { localStorage.setItem("kerbside.rig", RC.on ? "1" : "0"); } catch {} RC.wrote = null; }
+    const r = RC.rig;
+    return { on: RC.on, ready: Boolean(r), ...(r ? { mode: r.mode, chosen: { ...r.chosen }, auto: r.auto, preset: RC.pose?.preset || null, cut: RC.pose?.cut || null, gimbal: { ...r.gimbal }, arm: r.arm, zoom: r.zoom, stats: { ...r.stats } } : {}) };
+  };
+  //: V (Shift+V): the next preset (the one before). Not while typing, nor from the walker's eyes.
+  addEventListener("keydown", (e) => {
+    if ((e.key !== "v" && e.key !== "V") || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;
+    if (!cameraRigOn()) return;
+    const name = RC.rig.next(e.shiftKey ? -1 : 1);
+    RC.wrote = null;
+    const label = RC.lib.presetOf(RC.rig.mode, name).label;
+    if (typeof livingCity !== "undefined" && livingCity?.notify) livingCity.notify(`View: ${label}`);
+    else console.info(`kerbside: view ${label}`);
+  });
+}
+//: The way you face, in the view's terms (the camera behind you sits at this yaw), and the car's half length.
+function rigSubject(driving) {
+  if (driving) {
+    const c = livingCity?.car?.();
+    if (c && Number.isFinite(c.yaw)) return { heading: c.yaw, half: (c.dims?.[2] || c.length || 4.6) / 2, car: c };
+  }
+  return { heading: (typeof avatar !== "undefined" ? avatar.rotation.y : 0) + Math.PI, half: 0, car: null };
+}
+//: How much of the arm is free for ``pose`` round ``aim`` (0..1): the first building in the way
+//: (orbitBlockedAt) or the first thing solid to the eye (the cameraman's occluders). Asked about 8
+//: times a second for the pose in use; a trial pose is asked at once.
+function rigClear(aim, pose) {
+  RC.probe ||= new THREE.Vector3();
+  const d = pose.dist, at = (k) => {
+    const rx = Math.cos(pose.yaw), rz = -Math.sin(pose.yaw);
+    return RC.probe.set(aim.x + rx * pose.side + Math.sin(pose.yaw) * Math.cos(pose.pitch) * d * k,
+      aim.y + (pose.lift || 0) + Math.sin(pose.pitch) * d * k, aim.z + rz * pose.side + Math.cos(pose.yaw) * Math.cos(pose.pitch) * d * k);
+  };
+  let free = d;
+  const wall = orbitBlockedAt(aim, at(1));
+  if (wall !== null) free = Math.min(free, wall);
+  if (CM.occ) {
+    for (const k of [0.3, 0.5, 0.7, 0.85, 1]) {
+      if (k * d >= free) break;
+      const p = at(k);
+      if (CM.occ.occlusion({ x: p.x, y: p.y, z: p.z }, aim) >= 0.6) { free = Math.min(free, Math.max(0, (k - 0.2) * d)); break; }
+    }
+  }
+  return d > 0 ? free / d : 1;
+}
+//: Each frame in City mode, before the view is placed (magicCameraStep): the rig stepped, and its
+//: pose written into the orbit the page places (yaw, pitch, distance) and the magic camera's
+//: shoulder, lift and lead. A drag or a zoom since the last frame is the gimbal's and the zoom's.
+function cameraRigStep(dt, t, now, driving) {
+  const rig = RC.rig;
+  if (RC.wrote) {
+    const dy = Math.atan2(Math.sin(state.yaw - RC.wrote.yaw), Math.cos(state.yaw - RC.wrote.yaw)), dp = state.pitch - RC.wrote.pitch;
+    if (Math.abs(dy) > 1e-5 || Math.abs(dp) > 1e-5) rig.look(dy, dp, now);
+    if (Math.abs(state.dist - RC.wrote.dist) > 1e-3 && RC.wrote.dist > 0) rig.zoomBy(state.dist / RC.wrote.dist);
+  }
+  if (typeof cmGather === "function" && CM.occ) cmGather(t, now);
+  CM.home = typeof cmBuildingTop === "function" ? cmBuildingTop(t.x, t.z)?.way || null : null;
+  const sub = rigSubject(driving);
+  const cue = typeof livingCity !== "undefined" ? livingCity?.cameraCue?.() : null;
+  for (const ev of cue?.events || []) { const k = `${ev}`; if (!RC.cueSeen.has(k)) { RC.cueSeen.add(k); rig.cue(ev, now); } }
+  if (!(cue?.events || []).length) RC.cueSeen.clear();
+  const aim = (RC.aim ||= new THREE.Vector3()).set(t.x, t.y, t.z);
+  const pose = rig.step({
+    now, dt, mode: driving ? "drive" : "walk", heading: sub.heading, speed: MAGIC.speed, x: t.x, z: t.z, size: { half: sub.half },
+    clear: (p) => {
+      const key = `${p.preset}|${p.dist.toFixed(1)}`;
+      if (key === RC.clearKey && now - RC.clearAt < 120 && p.preset === RC.pose?.preset) return RC.clearShare;
+      const lead = p.ahead || 0, a = { x: t.x - Math.sin(p.yaw) * lead, y: t.y, z: t.z - Math.cos(p.yaw) * lead };
+      const share = rigClear(a, p);
+      if (p.preset === (RC.pose?.preset ?? p.preset)) { RC.clearKey = key; RC.clearAt = now; RC.clearShare = share; }
+      return share;
+    },
+  });
+  RC.pose = pose; RC.subject = sub;
+  // Standing still, nothing else places the view this frame (the walk places it only as you
+  // move), so a preset eased in, a free look let back or an arm let out is placed here.
+  const placeIfStill = () => {
+    if (MAGIC.speed > RC.lib.RIG.stillMps || typeof placeCamera !== "function") return;
+    const sig = pose.mount || pose.fixed ? `${pose.preset}|${pose.cut || ""}`
+      : `${pose.preset}|${state.yaw.toFixed(4)}|${state.pitch.toFixed(4)}|${MAGIC.distK.toFixed(3)}|${state.dist.toFixed(3)}|${MAGIC.shoulder.toFixed(3)}|${MAGIC.lift.toFixed(3)}`;
+    if (sig === RC.placedSig) return;
+    RC.placedSig = sig;
+    placeCamera();
+  };
+  if (pose.mount || pose.fixed) { RC.wrote = null; placeIfStill(); return; }
+  state.yaw = pose.yaw; state.pitch = pose.pitch; state.dist = pose.dist;
+  RC.wrote = { yaw: state.yaw, pitch: state.pitch, dist: state.dist };
+  MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0; MAGIC.push = MAGIC.pushGoal = 0;
+  MAGIC.back = 0; MAGIC.lead = pose.ahead || 0; MAGIC.ahead = null;
+  MAGIC.distK = pose.dist > 0 && Number.isFinite(pose.arm) ? Math.max(0.05, pose.arm / pose.dist) : 1;
+  MAGIC.shoulder = pose.side || 0; MAGIC.lift = pose.lift || 0; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
+  if (CM.fadeEl) cmFade(0);
+  placeIfStill();
+  // (Read after placing: a cap placeCamera puts on the distance is not your zoom.)
+  RC.wrote = { yaw: state.yaw, pitch: state.pitch, dist: state.dist };
+}
+//: A pose not on the orbit (placeCamera asks first): on the car itself (hood, bumper), or a camera
+//: stood beside the road (a fly-by). True when it placed the camera.
+function cameraRigPlace() {
+  if (!cameraRigOn() || !RC.pose) return false;
+  const P = RC.pose, sub = RC.subject;
+  if (P.mount && sub?.car) {
+    const c = sub.car, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), k = P.mount.at * P.mount.half;
+    const x = c.x + fx * k, z = c.z + fz * k, g = typeof walkerGroundAt === "function" ? walkerGroundAt(x, z) : (c.y || 0);
+    camera.position.set(x, g + P.mount.up, z);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(x + fx * 30, g + P.mount.up - 0.6, z + fz * 30);
+    cameraPulledIn = true; fitViewToAltitude();
+    return true;
+  }
+  if (P.fixed && sub?.car) {
+    const g = typeof walkerGroundAt === "function" ? walkerGroundAt(P.fixed.x, P.fixed.z) : 0;
+    camera.position.set(P.fixed.x, g + P.fixed.up, P.fixed.z);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(sub.car.x, g + 0.9, sub.car.z);
+    cameraPulledIn = true; fitViewToAltitude();
+    return true;
+  }
+  return false;
 }

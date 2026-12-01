@@ -1617,7 +1617,8 @@ function walkSteer(dt, speed = 1.4) {
   const [dx, dz] = dirOf(h);
   // (A view set by hand a moment ago is kept as set: magicViewKept, module 32.)
   // (From the walker's eyes the view is the body's own: firstPersonFollow, not eased after it.)
-  if (!state.firstPerson && !dragging && !(typeof magicViewKept === "function" && magicViewKept())) {
+  // (Under the camera rig the view's turn is the rig's: its anchor follows you, module 32.)
+  if (!state.firstPerson && !dragging && !(typeof magicViewKept === "function" && magicViewKept()) && !(typeof cameraRigOn === "function" && cameraRigOn())) {
     const eyes = state.firstPerson;
     const gap = Math.atan2(Math.sin(h + Math.PI - state.yaw), Math.cos(h + Math.PI - state.yaw));
     // The magic camera (module 32) comes round faster the further you have turned from it: turned

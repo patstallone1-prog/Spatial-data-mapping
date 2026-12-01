@@ -11,8 +11,15 @@
 //   - what stands still (buildings, fences, kerbs, trees, parked scenery), drawn a slice a frame
 //     and swapped in whole when the last slice is done; again when you have walked on, the sun
 //     has moved, or streets have arrived since;
-//   - what moves (the city's people and cars, you), drawn every frame.
+//   - what moves (the city's people and cars, you), drawn every frame from where the sun is now.
 // The shader takes the nearer of the two (module 02, PROXY_LIGHT.patch).
+//
+// Between two drawings of what stands still the sun moves on (its path is a smooth curve:
+// sun-path.mjs), and the still map is read as the sun is now, not as it was drawn (``warp``): a
+// point's line to the sun is followed across the old map -- the thing that shaded it, a few
+// steps further toward the sun -- so a shadow's edge slides with the sun from frame to frame
+// instead of jumping each time the map is drawn again. So the map is drawn again only every few
+// degrees (``sun_deg``), not every fifth of one.
 //
 // Nothing here is a three.js "shadow": the sun light casts none, so no material's program
 // changes and no light count moves (docs/freeze: a changed count recompiles every shader).
@@ -25,7 +32,8 @@ export const FINE = {
   frame_tris: 1200000,   // the still map is drawn this many triangles a frame, until it is whole
   list_ms: 8000,         // what stands still is listed again this often (or when the scene's geometry changes)
   recentre_m: 10,        // walked this far from the square's centre: drawn again
-  sun_deg: 0.2,          // the sun has moved this far: drawn again
+  sun_deg: 2,            // the sun has moved this far: drawn again (between, the map is warped)
+  warp_from_deg: 0.01,   // the warp is on once the sun is this far from where the map was drawn
   refresh_ms: 6000,      // and this often when streets have arrived since
   min_el_deg: 5,         // below this the sun's shadows are longer than the square: off
   fade_el_deg: 9,        // full strength from here up
@@ -119,7 +127,7 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
   const eye = new THREE.OrthographicCamera(-F.half_m, F.half_m, F.half_m, -F.half_m, 1, F.depth_m);
   eye.matrixAutoUpdate = true;
   const movingScene = new THREE.Scene(); movingScene.matrixWorldAutoUpdate = false; movingScene.overrideMaterial = depth;
-  const state = { on: true, ok: true, ready: false, job: null, at: 0, centre: new THREE.Vector3(), dir: new THREE.Vector3(), jobs: 0, stillMs: 0, movingMs: 0, hiddenStill: 0, strength: 0 };
+  const state = { on: true, ok: true, ready: false, job: null, at: 0, centre: new THREE.Vector3(), dir: new THREE.Vector3(), R: new THREE.Vector3(1, 0, 0), Up: new THREE.Vector3(0, 0, 1), jobs: 0, stillMs: 0, movingMs: 0, hiddenStill: 0, strength: 0, warpDeg: 0 };
   const dir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const toUv = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const pending = new THREE.Matrix4();
@@ -161,7 +169,7 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
       }
       meshes.push(o); tris.push(trianglesOf(o));
     }
-    state.job = { c: new THREE.Vector3(c.x, c.y, c.z), d: d.clone(), step: 0, meshes, parts: batches(tris, F.frame_tris), t0: now, ms: 0, calls: 0, tris: 0, walk_ms: performance.now() - w0 };
+    state.job = { c: new THREE.Vector3(c.x, c.y, c.z), d: d.clone(), R: right.clone(), Up: up.clone(), step: 0, meshes, parts: batches(tris, F.frame_tris), t0: now, ms: 0, calls: 0, tris: 0, walk_ms: performance.now() - w0 };
     state.hiddenStill = listed.meshes.length;
   }
   function slice() {
@@ -182,11 +190,24 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
     U.fineMat.value.copy(pending);
     [still, next] = [next, still];
     U.fineMap.value = still.depthTexture;
-    state.centre.copy(job.c); state.dir.copy(job.d); state.at = job.t0; state.jobs += 1; state.stillMs = job.ms; state.stillCalls = job.calls; state.stillTris = job.tris; state.walkMs = job.walk_ms; state.frames = job.parts.length; state.geoms = renderer.info.memory.geometries; state.ready = true; state.job = null;
+    state.centre.copy(job.c); state.dir.copy(job.d); state.R.copy(job.R); state.Up.copy(job.Up); state.at = job.t0; state.jobs += 1; state.stillMs = job.ms; state.stillCalls = job.calls; state.stillTris = job.tris; state.walkMs = job.walk_ms; state.frames = job.parts.length; state.geoms = renderer.info.memory.geometries; state.ready = true; state.job = null;
   }
-  function drawMoving() {
+  //: The still map read as the sun is now (``d``): how far a point's line to the sun moves across
+  //: the map, and nearer the sun, a metre along it (module 02 reads U.fineWarp).
+  function warp(d) {
+    const turned = Math.acos(Math.max(-1, Math.min(1, d.dot(state.dir)))) * 180 / Math.PI;
+    state.warpDeg = turned;
+    if (!U.fineWarp) return;
+    if (!(turned > F.warp_from_deg)) { U.fineWarp.value.set(0, 0, 1 / (F.depth_m - 1), 0); return; }
+    U.fineWarp.value.set(d.dot(state.R) / (2 * F.half_m), d.dot(state.Up) / (2 * F.half_m), d.dot(state.dir) / (F.depth_m - 1), 1);
+  }
+  const movingMat = new THREE.Matrix4();
+  function drawMoving(d) {
     const t0 = performance.now();
-    whole(); aim(state.centre, state.dir);
+    // From where the sun is now (its own matrix): what moves is drawn afresh every frame anyway.
+    whole(); aim(state.centre, d);
+    movingMat.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).premultiply(toUv);
+    if (U.fineMatM) U.fineMatM.value.copy(movingMat);
     const roots = [...U.dynamic].filter((o) => o && o.visible && o.parent), out = [];
     for (const root of roots) { root.updateMatrixWorld(); root.traverse((o) => { if (castsNothing(o)) out.push(o); }); }
     const hidden = hide(out);
@@ -212,7 +233,7 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
         const off = Math.hypot(focus.x - state.centre.x, focus.z - state.centre.z), turned = Math.acos(Math.max(-1, Math.min(1, dir.dot(state.dir)))) * 180 / Math.PI;
         if (!state.ready || off > F.recentre_m || turned > F.sun_deg || (now - state.at > F.refresh_ms && renderer.info.memory.geometries !== state.geoms)) { begin(focus, dir, now); slice(); }
       }
-      if (state.ready) drawMoving();
+      if (state.ready) { warp(dir); drawMoving(dir); }
     } catch (error) {
       state.ok = false; U.fineK.value.x = 0;
       console.warn("kerbside: no fine shadows", error);
@@ -223,7 +244,7 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
   return {
     update,
     setEnabled(on) { state.on = Boolean(on); if (!state.on) U.fineK.value.x = 0; },
-    stats: () => ({ on: state.on, ok: state.ok, ready: state.ready, strength: +state.strength.toFixed(2), jobs: state.jobs, still_ms: +state.stillMs.toFixed(1), moving_ms: +state.movingMs.toFixed(2), casters: state.hiddenStill, frames: state.frames, still_calls: state.stillCalls, still_tris: state.stillTris, walk_ms: +(state.walkMs || 0).toFixed(1), moving_calls: state.movingCalls, texel_cm: +((200 * F.half_m) / F.size).toFixed(1), gpu_mib: Math.round((3 * F.size * F.size * 5) / 1048576) }),
+    stats: () => ({ on: state.on, ok: state.ok, ready: state.ready, strength: +state.strength.toFixed(2), jobs: state.jobs, warp_deg: +state.warpDeg.toFixed(3), still_ms: +state.stillMs.toFixed(1), moving_ms: +state.movingMs.toFixed(2), casters: state.hiddenStill, frames: state.frames, still_calls: state.stillCalls, still_tris: state.stillTris, walk_ms: +(state.walkMs || 0).toFixed(1), moving_calls: state.movingCalls, texel_cm: +((200 * F.half_m) / F.size).toFixed(1), gpu_mib: Math.round((3 * F.size * F.size * 5) / 1048576) }),
     settings: F,
     targets: { get still() { return still; }, moving },
     dispose() { for (const t of [still, next, moving]) { t.depthTexture.dispose(); t.dispose(); } depth.dispose(); U.fineK.value.x = 0; },
