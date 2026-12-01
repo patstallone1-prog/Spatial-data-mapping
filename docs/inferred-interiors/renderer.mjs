@@ -52,6 +52,33 @@ export function buildInferredHouse(THREE, house, options = {}) {
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(.7,.7);texture.anisotropy=4;
     const mat=material('#ffffff',{map:texture,side:THREE.DoubleSide});floorMaterials.set(key,mat);return mat;
   }
+  // A slab: the outline (a GeoJSON polygon) made solid ``depth`` metres up from ``y``, its holes
+  // left open (a stair's well). Ceilings and the sub-floor are slabs, not sheets: seen edge on,
+  // from below, or through a crack where two finishes meet, there is something there.
+  function slab(parent, geometry, color, y, depth, holes=[]) {
+    const shape=shapeOf(geometry);
+    for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
+    const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false}),material(color,{roughness:.9}));
+    mesh.rotation.x=-Math.PI/2; mesh.position.y=y; mesh.castShadow=mesh.receiveShadow=true; parent.add(mesh); return mesh;
+  }
+  // A room's outline grown by ``d`` metres all round (each side moved out square to itself, the
+  // corners met): its floor runs half way under the walls round it.
+  function grown(geometry, d) {
+    const ring=geometry.coordinates[0].slice(0, -1);if(ring.length<3)return geometry;
+    let area=0;for(let i=0;i<ring.length;i++){const p=ring[i],q=ring[(i+1)%ring.length];area+=p[0]*q[1]-q[0]*p[1];}
+    const s=area>0?-1:1,out=[];
+    for(let i=0;i<ring.length;i++){
+      const p=ring[(i-1+ring.length)%ring.length],c=ring[i],n=ring[(i+1)%ring.length];
+      const l1=Math.hypot(c[0]-p[0],c[1]-p[1])||1,l2=Math.hypot(n[0]-c[0],n[1]-c[1])||1;
+      const n1=[s*(c[1]-p[1])/l1,-s*(c[0]-p[0])/l1],n2=[s*(n[1]-c[1])/l2,-s*(n[0]-c[0])/l2];
+      let mx=n1[0]+n2[0],mz=n1[1]+n2[1];const ml=Math.hypot(mx,mz);
+      if(ml<1e-6){out.push([c[0]+n1[0]*d,c[1]+n1[1]*d]);continue;}
+      mx/=ml;mz/=ml;const k=Math.min(3,1/Math.max(.33,mx*n1[0]+mz*n1[1]));
+      out.push([c[0]+mx*d*k,c[1]+mz*d*k]);
+    }
+    out.push(out[0]);
+    return {type:'Polygon',coordinates:[out,...geometry.coordinates.slice(1)]};
+  }
   function plane(parent, geometry, color, y, holes=[], finish=null) {
     const shape=shapeOf(geometry);
     for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
@@ -80,8 +107,14 @@ export function buildInferredHouse(THREE, house, options = {}) {
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);
     mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
   }
-  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null) {
-    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(length<.015)return;
+  // A wall is a box ``thick`` deep, and runs on past each of its ends by half its depth
+  // (``ext``: [at a, at b]) so walls meeting at a corner or a T overlap there: no seam of light
+  // between two walls, nor between a wall and the slabs it stands on and holds up.
+  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null,ext=null) {
+    const run=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run<.015)return;
+    const [ea,eb]=ext||[thick/2,thick/2],ux=(b[0]-a[0])/run,uz=(b[1]-a[1])/run;
+    a=[a[0]-ux*ea,a[1]-uz*ea];b=[b[0]+ux*eb,b[1]+uz*eb];
+    const length=run+ea+eb;
     let mats;
     if(Array.isArray(color)){const cap=wallCapColour(house,color[0],interiorColour),capMat=cap?.isMaterial?cap:material(cap);
       mats=[capMat,capMat,capMat,capMat,color[0]?.isMaterial?color[0]:material(color[0]),color[1]?.isMaterial?color[1]:material(color[1])];
@@ -354,14 +387,22 @@ export function buildInferredHouse(THREE, house, options = {}) {
     group.add(fg);floorGroups.push(fg);
     const holes=f.slab_holes||[];
     for(const area of f.outdoor_areas||[])if(area.kind==='pedestrian_path')plane(fg,area.polygon,'#c7c9bd',f.elevation_m+.018,[],'concrete');
+    // The sub-floor: the whole storey's footprint, out to the middle of its outer walls, a slab
+    // under the finished floors, so no crack between rooms (or at a wall's foot) shows a void.
+    const wells=f.level>0?[...house.stairs.filter(s=>s.from_level===f.level-1),...(house.ramps||[]).filter(s=>s.from_level===f.level-1)].map(s=>s.footprint):[];
+    const sub=slab(fg,f.footprint,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
     for(const room of f.rooms) {
       if(room.kind==='stair')continue;
-      const mesh=plane(fg,room.polygon,room.materials.floor,(room.elevation_m??f.elevation_m)+.01,[],room.materials.floor_finish);
+      // (Grown by half the thinnest wall's depth: the finish runs half way under the walls.)
+      const mesh=plane(fg,grown(room.polygon,.05),room.materials.floor,(room.elevation_m??f.elevation_m)+.01,[],room.materials.floor_finish);
       mesh.userData={roomId:room.id,kind:room.kind,grade:'inferred',editorTarget:{type:room.kind==='stair'?'stairs':'floor',id:room.id,level:f.level}};
     }
     for(const region of f.finish_regions||[]){const mesh=plane(fg,region.polygon,region.color,f.elevation_m+(region.kind==='carpet'?.024:.018),[],region.finish);mesh.userData={surface:'custom_floor_region',editorTarget:{type:'floor',id:region.room_id,regionId:region.id,level:f.level},grade:'user_edit'};}
-    if(ceilings)plane(fg,f.inside,'#e6decf',f.elevation_m+f.height_m-.15,
-      f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);
+    // The ceiling: a slab out to the middle of the outer walls, from its plaster (15 cm down) up
+    // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
+    // run into it and it into the slab above: nothing open between them.
+    if(ceilings){const c=slab(fg,f.footprint,'#e6decf',f.elevation_m+f.height_m-.15,.15,
+      f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     for(const [wallIndex,w] of f.walls.entries()) {
       const firstChild=fg.children.length;const coords=w.segment.coordinates;
       const rawPaint=w.side_materials||w.materials,originalPaint=Array.isArray(rawPaint)?rawPaint:[rawPaint,rawPaint];
@@ -397,7 +438,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
           if(!holes.some(o=>u>o[0]&&u<o[2]&&v>o[1]&&v<o[3])){
             const room=wallRoom(f,a,b,u),insideLeft=inPolygon(a[0]+ux*u-uz*.2,a[1]+uz*u+ux*.2,f.inside),inner=room?.materials.wall||house.style.walls[0],outer=exteriorColor||house.style.stone;
             const p=[a[0]+ux*xs[x],a[1]+uz*xs[x]],q=[a[0]+ux*xs[x+1],a[1]+uz*xs[x+1]];
-            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner);
+            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner,[x===0?exteriorThickness/2:0,x===xs.length-2?exteriorThickness/2:0]);
             if(ys[y]===0)wall(fg,p,q,f.elevation_m,.11,house.style.wood,exteriorThickness+.025);
             for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'exterior',edge:i,level:f.level};
           }
@@ -482,6 +523,6 @@ export function buildInferredHouse(THREE, house, options = {}) {
       mesh.rotation.x=-Math.PI/2;mesh.position.y=s.base_y_m??f.elevation_m;mesh.castShadow=mesh.receiveShadow=true;mesh.userData.editorTarget={type:'stairs',level:f.level};fg.add(mesh);
     }
   }
-  group.userData={surface:'interior',grade:'inferred',engine:'kerbside-polygon-v1'};
+  group.userData={surface:'interior',grade:'inferred',engine:'kerbside-polygon-v1',house:house.id??null};
   return {group,floorGroups,doors,segments,pending,assetErrors,ready:Promise.all(pending)};
 }

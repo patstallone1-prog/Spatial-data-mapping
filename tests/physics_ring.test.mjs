@@ -1,0 +1,63 @@
+// The browser's moving-body ring (docs/city/physics-ring.mjs) against the shared scenarios
+// (docs/city/physics-scenarios.json, docs/89 P-6): slides go their friction distance, pushes
+// chain, walls and fixed posts stop things, a high blow tips a tall case.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
+import { RING, createPhysicsRing, loadRapier, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+
+const S = JSON.parse(readFileSync(new URL("../docs/city/physics-scenarios.json", import.meta.url), "utf8"));
+const R = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+
+function run(sc) {
+  const scene = new THREE.Group(), holders = new Map();
+  for (const t of sc.things) if (!t.fixed) { const o = new THREE.Object3D(); o.position.set(t.x, 0, t.z); scene.add(o); holders.set(t.key, o); }
+  scene.updateMatrixWorld(true);
+  let settled = [];
+  const ring = createPhysicsRing(R, THREE, {
+    ground: () => 0,
+    walls: () => sc.walls || [],
+    solids: () => sc.things.map((t) => (t.fixed ? { key: t.key, pts: t.fixed, low: 0, high: t.high } : { key: t.key, movable: { object: holders.get(t.key), box: t.box, kg: t.kg, mu: t.mu } })),
+    onSettle: (out) => { settled = out; },
+  });
+  const t = sc.things.find((x) => x.key === sc.push.key);
+  const speed = sc.push.slide_m ? slideSpeed(sc.push.slide_m, t.mu ?? RING.mu) : 0;
+  ring.push({ key: t.key, x: t.x, z: t.z, movable: { object: holders.get(t.key), box: t.box, kg: t.kg, mu: t.mu } }, { ux: sc.push.ux, uz: sc.push.uz, speed, tip: Boolean(sc.push.tip) });
+  for (let i = 0; i < 600 && ring.active; i += 1) ring.step(1 / 60);
+  return { ring, settled: new Map(settled.map((s) => [s.key, s])), holders };
+}
+
+for (const sc of S.scenarios) {
+  test(`scenario: ${sc.name}`, () => {
+    const { ring, settled, holders } = run(sc);
+    assert.equal(ring.active, false, "the ring lets go once everything is at rest");
+    for (const [key, want] of Object.entries(sc.expect)) {
+      const got = settled.get(key) || { moved_m: 0, tilt_deg: 0 };
+      if (want.moved_m) assert.ok(got.moved_m >= want.moved_m[0] && got.moved_m <= want.moved_m[1], `${key} moved ${got.moved_m.toFixed(2)} m, wanted ${want.moved_m}`);
+      if (want.tilt_deg) assert.ok(got.tilt_deg >= want.tilt_deg[0] && got.tilt_deg <= want.tilt_deg[1], `${key} tilted ${got.tilt_deg.toFixed(0)} deg, wanted ${want.tilt_deg}`);
+      if (got.moved_m > 0.05) assert.ok(Math.abs(holders.get(key).position.x - got.pose.x) < 1e-3 || Math.abs(holders.get(key).position.z - got.pose.z) < 1e-3, "the holder is put where the body is");
+    }
+  });
+}
+
+test("the ring's laws: a slide speed for a distance, a tip speed for a shape", () => {
+  assert.ok(Math.abs(slideSpeed(1, 0.5) - Math.sqrt(9.81)) < 1e-9);
+  assert.ok(tipSpeed(1.9, 0.3) > 0 && tipSpeed(1.9, 0.3) < tipSpeed(0.6, 0.6) * 3);
+  assert.equal(RING.hz, 30); assert.equal(RING.max_static, 2000); assert.equal(RING.max_dynamic, 100);
+});
+
+test("a full ring of fixed things steps inside the frame budget", () => {
+  const scene = new THREE.Group(), things = [];
+  for (let i = 0; i < 60; i += 1) { const o = new THREE.Object3D(); o.position.set((i % 10) * 0.8 - 4, 0, Math.floor(i / 10) * 0.8 - 2.4); scene.add(o); things.push({ key: `m${i}`, movable: { object: o, box: [-0.25, 0, -0.25, 0.25, 0.5, 0.25], kg: 8 } }); }
+  for (let i = 0; i < 1900; i += 1) { const x = (i % 50) * 0.32 - 8, z = Math.floor(i / 50) * 0.42 - 8; things.push({ key: `f${i}`, pts: [x, z, x + 0.1, z, x + 0.1, z + 0.1, x, z + 0.1], low: 0, high: 1 }); }
+  scene.updateMatrixWorld(true);
+  const ring = createPhysicsRing(R, THREE, { ground: () => 0, solids: () => things });
+  ring.push({ key: "m0", x: things[0].movable.object.position.x, z: things[0].movable.object.position.z, movable: things[0].movable }, { ux: 1, uz: 0, speed: 3 });
+  const t0 = performance.now();
+  let n = 0;
+  for (let i = 0; i < 60 && ring.active; i += 1) { ring.step(1 / 30); n += 1; }
+  const per = (performance.now() - t0) / n;
+  assert.ok(ring.stats.fixed >= 1900, `fixed ${ring.stats.fixed}`);
+  assert.ok(per < 8, `a step took ${per.toFixed(2)} ms`);
+});

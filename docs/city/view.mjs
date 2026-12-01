@@ -56,6 +56,8 @@ import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, star
 import { ENTRY, EXIT, carPoints, entryPose, entrySpot } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
+import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
+import { changeKey } from "./world-changes.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
@@ -2818,9 +2820,21 @@ diffuseColor.rgb *= kbCloth;`);
       const off = b.from === "car" ? -0.4 * dims[2] : 0.2;
       shards.burst(b.kind, b.from === "car" ? car.x + fx * off : tgt.x, y + (b.from === "car" ? 1.0 : 0.6), b.from === "car" ? car.z + fz * off : tgt.z, fx, fz, Math.min(9, impact), b.n);
     }
+    // Kept by the city (world-changes.mjs) so every player sees it, and after a reload, until it
+    // is mended: what leans or lies there, the hole in a run of fence, the wall's crack or hole.
+    // (Broken for good with a repair bill: the strike below keeps it instead.)
+    const spec = R.objects?.[tgt.ref], struck = spec && (out.fate === "down" || out.fate === "gone");
+    const lay = { fate: out.fate, tilt_deg: out.tilt_deg || 0, fx, fz, bias: tgt.bias || 0, along: out.moved_m || 0, w: dims[0] };
+    const kept = [];
+    if (tgt.t?.o?.isInstancedMesh && ["leans", "moved", "down"].includes(out.fate) && !struck) kept.push({ key: tgt.key, kind: "instance", state: out.fate === "leans" ? "leaning" : out.fate, x: tgt.x, z: tgt.z, archetype: tgt.ref, pose: lay });
+    if (tgt.whole && (out.fate === "leans" || out.fate === "down")) kept.push({ key: changeKey("whole", { archetype: tgt.ref, x: tgt.x, z: tgt.z }), kind: "whole", state: out.fate === "leans" ? "leaning" : "down", x: tgt.x, z: tgt.z, archetype: tgt.ref, pose: lay });
+    if (tgt.merged && (out.fate === "down" || out.fate === "gone")) kept.push({ key: changeKey("merged", { archetype: tgt.ref, x: tgt.x, z: tgt.z }), kind: "merged", state: "breached", x: tgt.x, z: tgt.z, archetype: tgt.ref, pose: { w: dims[0] / 2 + 0.35 } });
+    if (tgt.wall && (out.fate === "cracked" || out.fate === "breached")) kept.push({ key: changeKey("wall", { place: tgt.wall.pl?.id, x: tgt.x, z: tgt.z }), kind: "wall", state: out.fate, x: tgt.x, z: tgt.z, place: tgt.wall.pl?.id, archetype: tgt.ref,
+      face: { px: tgt.wall.px, pz: tgt.wall.pz, nx: tgt.wall.nx, nz: tgt.wall.nz, y: y + 0.55, size: out.hole_m2 || 0, half: out.r?.force_n || 0 } });
+    for (const c of kept) applied.set(c.key, { here: true });
+    keepChanges(kept);
     // Broken for good: the city's books hear (its repair, and a fine if it was seen).
-    const spec = R.objects?.[tgt.ref];
-    if (spec && (out.fate === "down" || out.fate === "gone")) {
+    if (struck) {
       send("strike", { target: { key: tgt.key, archetype: tgt.ref, x: tgt.x, z: tgt.z, own: false, spec }, energy: Math.max(1, (spec.break_energy_j || 1000) * 1.05), witnesses: witnessesNear(tgt.x, tgt.z) }).catch(() => {});
       physicsSay("broke", { key: tgt.key, archetype: tgt.ref, x: tgt.x, z: tgt.z, how: out.struck });
     }
@@ -2872,7 +2886,20 @@ diffuseColor.rgb *= kbCloth;`);
     try { r = P.walkInto(body, { speed_mps: speed, strength: pl?.vitals?.strength ?? 50, pushing: Boolean(last && now - last.t < 900), ground: ctx.insideFitted?.() ? "douglas_fir_dry" : "concrete" }); } catch (error) { console.warn("kerbside: bump", error); return null; }
     let gave = null;
     const st = r.struck || {};
-    if (st.whole === "tipped") { if (tipThing(k, ux, uz)) gave = "through"; }
+    // Carried out by the ring where it has come (a holder loose enough to move): it goes its own
+    // way from here, through whatever else it meets.
+    const ring = k.c.holder && o.parent && !o.userData.tipped ? physicsRing() : null;
+    const tips = st.whole === "tipped", slides = (r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005;
+    if (ring && (tips || slides)) {
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements, b = k.c.holder;
+      const d = Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m || 0));
+      if (ring.push({ key: o.uuid, x: e[12], z: e[14], floor: e[13] + b[1] * e[5], movable: { object: o, box: b, kg: body.kg } }, { ux, uz, speed: slideSpeed(d), tip: tips })) {
+        if (tips || r.pass === "shoved") gave = "through";
+        physicsSay("moved", { object: o, d, tipped: tips, ring: true });
+      }
+    }
+    else if (tips) { if (tipThing(k, ux, uz)) gave = "through"; }
     else if ((r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005) { if (shiftThing(k, ux, uz, Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m)), r.pass === "shoved") && r.pass === "shoved") gave = "through"; }
     else if (r.pass === "pushed") shiftThing(k, ux, uz, 0.04, false);
     if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
@@ -2956,6 +2983,75 @@ diffuseColor.rgb *= kbCloth;`);
       if (t >= 1) { movers.splice(i, 1); if (m.kind !== "rock") ctx.objects?.()?.refresh?.(); }
     }
   }
+  // ---- the moving-body ring (physics-ring.mjs; docs/89 P-1, P-3, P-4) ----------------------------
+  // A shoved or tipped piece of furniture is carried out by Rapier near you: it slides its friction
+  // distance, pushes what it meets, stops at walls and fixed things, goes over when struck high.
+  // Rapier is loaded the first time you are inside a fitted room or bump a holder; until it has
+  // come, the scripted moves above stand in. When it settles, what moved is kept by the city
+  // (world_change) so a reload, or another player, finds it as it was left.
+  let ringP = null, ringLoad = null;
+  const RAPIER_URL = new URL("../vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href;
+  function physicsRing() {
+    if (ringP || ringLoad === false) return ringP;
+    ringLoad ||= loadRapier(RAPIER_URL).then((Rp) => {
+      ringP = createPhysicsRing(Rp, THREE, {
+        solids: (x, z, r) => ringSolids(x, z, r),
+        walls: (x, z) => ctx.wallSegments?.(x, z) || [],
+        ground: (x, z) => ctx.floorY?.() ?? groundAt(x, z),
+        onSettle: (out) => ringSettled(out),
+      });
+    }).catch((error) => { console.warn("kerbside: physics ring", error); ringLoad = false; });
+    return null;
+  }
+  //: A holder's body, by its own law (bodies.mjs): loose and wheeled things move in the ring, the
+  //: rest are fixed there.
+  function holderBody(o, b, surface) {
+    try { return physics()?.body(surface, { size_m: [b[3] - b[0], b[4] - b[1], b[5] - b[2]], ...(o.userData?.body || {}) }) || null; } catch { return null; }
+  }
+  function ringSolids(x, z, r) {
+    const out = [];
+    for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
+      if (!s.holder) { out.push(s); continue; }
+      const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
+      if (body && !body.wall && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg } });
+      else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
+    }
+    return out;
+  }
+  //: The fitted room ``o`` is in (inferred-interiors renderer: userData.house) and its group.
+  function roomOf(o) {
+    for (let p = o.parent; p; p = p.parent) if (p.userData?.surface === "interior" && p.userData.house != null) return p;
+    return null;
+  }
+  const RING_POSE = { M: new THREE.Matrix4(), I: new THREE.Matrix4(), V: new THREE.Vector3(), Q: new THREE.Quaternion(), S: new THREE.Vector3() };
+  function ringSettled(out) {
+    const changes = [];
+    for (const m of out) {
+      const o = m.object, room = roomOf(o), state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
+      if (state === "tipped") o.userData.tipped = true;
+      if (room && o.userData?.id != null) {
+        // In the room's own frame: it is kept wherever the house is next drawn.
+        room.updateWorldMatrix(true, false); o.updateWorldMatrix(true, false);
+        RING_POSE.M.copy(RING_POSE.I.copy(room.matrixWorld).invert()).multiply(o.matrixWorld).decompose(RING_POSE.V, RING_POSE.Q, RING_POSE.S);
+        const place = String(room.userData.house), object = String(o.userData.id);
+        changes.push({ key: changeKey("furniture", { place, object }), kind: "furniture", state, x: m.pose.x, z: m.pose.z, place, object, archetype: o.userData.surface || null,
+          pose: { x: RING_POSE.V.x, y: RING_POSE.V.y, z: RING_POSE.V.z, qx: RING_POSE.Q.x, qy: RING_POSE.Q.y, qz: RING_POSE.Q.z, qw: RING_POSE.Q.w } });
+      } else if (o.userData?.surface) {
+        changes.push({ key: changeKey("whole", { archetype: o.userData.surface, x: m.start.x, z: m.start.z }), kind: "whole", state, x: m.start.x, z: m.start.z, archetype: o.userData.surface,
+          pose: { dx: m.pose.x - m.start.x, dz: m.pose.z - m.start.z, y: m.pose.y, qx: m.pose.qx, qy: m.pose.qy, qz: m.pose.qz, qw: m.pose.qw } });
+      }
+      physicsSay("moved", { object: o, d: m.moved_m, tipped: state === "tipped", ring: true });
+    }
+    ctx.objects?.()?.invalidate?.(); ctx.objects?.()?.refresh?.();
+    keepChanges(changes);
+  }
+  //: What a meeting left, sent to the city's books to be kept (world.mjs cmd_world_change).
+  function keepChanges(changes) {
+    if (!changes.length) return;
+    send("world_change", { changes }).catch(() => {});
+  }
+  //: The changes this page has put back on the world (syncDamage), by key.
+  const applied = new Map();
   //: A street thing a crash left leaning or laid down: its instance turned about its foot away
   //: from the blow -- and, down, put beside the car's way (it was knocked from in front of it).
   //: Kept so the city's mending puts it back (syncDamage: ``hidden``).
@@ -5908,6 +6004,65 @@ diffuseColor.rgb *= kbCloth;`);
     o.setMatrixAt(i, FAR); o.instanceMatrix.needsUpdate = true;
     ctx.objects?.()?.invalidate?.(o);
   }
+  //: The city's kept changes (world-changes.mjs) put on this page's world: made by others, or
+  //: before a reload. A street thing laid or leaning as it was left; a fence holed; a wall cracked;
+  //: a fitted room's furniture where it was pushed (once you are near enough to have it drawn).
+  //: Furniture goes back where its layout had it when the record is mended.
+  function applyChanges(prox, dmg) {
+    const here = me();
+    for (const [key, d] of dmg) {
+      if (!d.change || applied.has(key) || d.kind === "furniture") continue;
+      if (Math.hypot(d.x - here.x, d.z - here.z) > (d.kind === "wall" ? 400 : 120)) continue;
+      const p = d.pose || {};
+      if (d.kind === "instance") {
+        const hit = prox.findInstance?.(d.archetype, d.x, d.z, 0.9);
+        if (!hit) continue;
+        layThing({ t: hit, ref: d.archetype, key, x: d.x, z: d.z, bias: p.bias || 0 }, { fate: p.fate || "leans", tilt_deg: p.tilt_deg || 20, moved_m: p.along || 0 }, p.fx || 0, p.fz || 1, [p.w || 1.8, 0, 0]);
+        applied.set(key, { laid: true });
+      } else if (d.kind === "wall" && d.face) {
+        wallBreak({ px: d.face.px, pz: d.face.pz, nx: d.face.nx, nz: d.face.nz }, { fate: d.state, hole_m2: d.face.size || 2, r: { force_n: d.face.half || 0 } }, d.face.y ?? groundAt(d.x, d.z) + 0.55);
+        applied.set(key, { wall: true });
+      } else if (d.kind === "whole" || d.kind === "merged") {
+        // (Only drawn things near you are known by where they stand: tried again as you come near.)
+        const k = prox.blocked?.(d.x, d.z, 0.5);
+        if (!k || k.i >= 0) continue;
+        if (d.kind === "merged") { if (!k.c.holder && !k.c.trunk) { holeIn(k.c.o, d.x, d.z, p.w || 1.3); applied.set(key, { holed: true }); } continue; }
+        if (p.fate) { layObject({ whole: k.c.o, key, x: d.x, z: d.z }, { tilt_deg: p.tilt_deg || 20 }, p.fx || 0, p.fz || 1); applied.set(key, { laid: true }); continue; }
+        const o = k.c.o;
+        if (!o.parent) continue;
+        laid.set(key, { object: o, position: o.position.clone(), quaternion: o.quaternion.clone(), t: performance.now(), booked: true });
+        o.updateWorldMatrix(true, false);
+        RING_POSE.V.setFromMatrixPosition(o.matrixWorld); RING_POSE.V.x += p.dx || 0; RING_POSE.V.z += p.dz || 0;
+        if (Number.isFinite(p.y)) RING_POSE.V.y = p.y;
+        o.parent.worldToLocal(RING_POSE.V); o.position.copy(RING_POSE.V);
+        if (Number.isFinite(p.qw)) { o.parent.getWorldQuaternion(RING_POSE.Q); o.quaternion.copy(RING_POSE.Q.invert().multiply(new THREE.Quaternion(p.qx, p.qy, p.qz, p.qw))); }
+        o.updateMatrixWorld(true); prox.invalidate?.(o);
+        applied.set(key, { laid: true });
+      }
+    }
+    // A fitted room's furniture: each holder near you, by its room and its id.
+    for (const h of prox.holdersNear?.() || []) {
+      const o = h.object, room = roomOf(o);
+      if (!room || o.userData?.id == null) continue;
+      const key = changeKey("furniture", { place: String(room.userData.house), object: String(o.userData.id) }), d = dmg.get(key), was = applied.get(key);
+      if (d?.change && d.pose && (!was || was.at !== d.at)) {
+        if (ringP?.active) continue;   // (moving now: it is put where it settles)
+        const first = was?.first || { position: o.position.clone(), quaternion: o.quaternion.clone() };
+        // (Kept in the room's frame; the holder's parent may be a storey or a room inside it.)
+        room.updateWorldMatrix(true, false);
+        RING_POSE.M.compose(RING_POSE.V.set(d.pose.x, d.pose.y, d.pose.z), RING_POSE.Q.set(d.pose.qx ?? 0, d.pose.qy ?? 0, d.pose.qz ?? 0, d.pose.qw ?? 1), RING_POSE.S.set(1, 1, 1)).premultiply(room.matrixWorld);
+        RING_POSE.M.premultiply(RING_POSE.I.copy(o.parent.matrixWorld).invert());
+        RING_POSE.M.decompose(o.position, o.quaternion, RING_POSE.S);
+        o.userData.tipped = d.state === "tipped";
+        o.updateMatrixWorld(true); prox.invalidate?.(o);
+        applied.set(key, { at: d.at, first, object: o });
+      } else if (!d && was?.first && was.object === o) {
+        o.position.copy(was.first.position); o.quaternion.copy(was.first.quaternion); o.userData.tipped = false;
+        o.updateMatrixWorld(true); prox.invalidate?.(o); applied.delete(key);
+      }
+    }
+    if (applied.size > 2000) applied.delete(applied.keys().next().value);
+  }
   //: The books' broken things, gone from the street (also those broken by others, or before
   //: this page); and back once the city has mended them.
   const felledHere = new Set();
@@ -5925,12 +6080,13 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // What a crash laid over lies there while the books have it broken, and stands again when the
     // city has mended it (or, never taken to the books, after ten minutes).
+    applyChanges(prox, dmg);
     for (const [key, l0] of laid) {
-      if (dmg.get(key)?.broken) { l0.booked = true; continue; }
+      if (dmg.get(key)?.broken || dmg.get(key)?.change) { l0.booked = true; continue; }
       if (!l0.booked && performance.now() - l0.t < 600_000) continue;
       for (const q of l0.parts || []) { q.o.setMatrixAt(q.i, q.matrix); q.o.instanceMatrix.needsUpdate = true; prox.invalidate?.(q.o); }
       if (l0.object) { l0.object.position.copy(l0.position); l0.object.quaternion.copy(l0.quaternion); prox.invalidate?.(l0.object); }
-      laid.delete(key);
+      laid.delete(key); applied.delete(key);
     }
     for (const [key, h0] of hidden) {
       if (dmg.get(key)?.broken) continue;
@@ -7519,6 +7675,7 @@ diffuseColor.rgb *= kbCloth;`);
       try { animals().frame(dt, now); } catch (error) { if (!animalsFailed) { animalsFailed = true; console.warn("kerbside: the animals skipped a frame", error); } }
       drawThings(now);
       drawDebris(dt); stepMovers();
+      if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
