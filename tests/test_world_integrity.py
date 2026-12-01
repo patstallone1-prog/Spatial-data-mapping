@@ -206,8 +206,9 @@ def test_the_walked_surfaces_are_filed_where_they_are_laid() -> None:
     path = _extract("renderPedestrianPath", js)
     assert "if(mesh)stampWalkerPaved(run.points,width,ROAD_TOP_M+.006+.004);" in path
     # Every kerbside footway is laid at the kerb's height over the road: measured-else-inferred is
-    # the one rule (renderedKerbHeight), and a measurement of 0 is no measurement.
-    assert "return Math.min((way && way.kerb_m) || KERB_FALLBACK, KERB_RENDER_MAX_M);" in js
+    # the one rule (renderedKerbHeight), a measurement of 0 is no measurement, and no kerb is
+    # drawn under 10 cm (KERB_RENDER_MIN_M: a 2 cm reading drew the walk level with the road).
+    assert "return Math.max(KERB_RENDER_MIN_M, Math.min((way && way.kerb_m) || KERB_FALLBACK, KERB_RENDER_MAX_M));" in js
     assert "const KERB_FALLBACK = DATA.kerb_height_m || 0.126;" in js
     assert "roadTop + KERB / 2 - KERBSIDE_BELOW_MAPPED_M, KERB, way);" in js
 
