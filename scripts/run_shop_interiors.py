@@ -303,7 +303,7 @@ def retire(store, jobs, results):
     import run_interior_engine as engine
     from run_interior_engine import _merge_json, tile_key
 
-    if not engine.versioned():
+    if not engine.retiring():
         return
     by_tile: dict[str, set] = {}
     for job in jobs:
@@ -327,11 +327,14 @@ def main():
     p.add_argument("--list", action="store_true", help="only list the venues each engine would try")
     p.add_argument("--prefix", default="interiors", help="the store prefix: interiors/v2 for a rerun only "
                    "newer page code reads (never over the live interiors/shops|overlay)")
+    p.add_argument("--keep-older", action="store_true", help="retire nothing: a venue this rerun does not fit "
+                   "keeps the older run's layout")
     a = p.parse_args()
     global STORE_SHOPS
     import run_interior_engine as engine
 
     engine.use_prefix(a.prefix)
+    engine.KEEP_OLDER = a.keep_older
     STORE_SHOPS = f"{engine.STORE_PREFIX}/shops"
     box = tuple(float(v) for v in a.bbox.split(","))
     engines = [e for e in a.engines.split(",") if e]

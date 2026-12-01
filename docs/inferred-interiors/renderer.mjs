@@ -52,6 +52,33 @@ export function buildInferredHouse(THREE, house, options = {}) {
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(.7,.7);texture.anisotropy=4;
     const mat=material('#ffffff',{map:texture,side:THREE.DoubleSide});floorMaterials.set(key,mat);return mat;
   }
+  // A slab: the outline (a GeoJSON polygon) made solid ``depth`` metres up from ``y``, its holes
+  // left open (a stair's well). Ceilings and the sub-floor are slabs, not sheets: seen edge on,
+  // from below, or through a crack where two finishes meet, there is something there.
+  function slab(parent, geometry, color, y, depth, holes=[]) {
+    const shape=shapeOf(geometry);
+    for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
+    const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false}),material(color,{roughness:.9}));
+    mesh.rotation.x=-Math.PI/2; mesh.position.y=y; mesh.castShadow=mesh.receiveShadow=true; parent.add(mesh); return mesh;
+  }
+  // A room's outline grown by ``d`` metres all round (each side moved out square to itself, the
+  // corners met): its floor runs half way under the walls round it.
+  function grown(geometry, d) {
+    const ring=geometry.coordinates[0].slice(0, -1);if(ring.length<3)return geometry;
+    let area=0;for(let i=0;i<ring.length;i++){const p=ring[i],q=ring[(i+1)%ring.length];area+=p[0]*q[1]-q[0]*p[1];}
+    const s=area>0?-1:1,out=[];
+    for(let i=0;i<ring.length;i++){
+      const p=ring[(i-1+ring.length)%ring.length],c=ring[i],n=ring[(i+1)%ring.length];
+      const l1=Math.hypot(c[0]-p[0],c[1]-p[1])||1,l2=Math.hypot(n[0]-c[0],n[1]-c[1])||1;
+      const n1=[s*(c[1]-p[1])/l1,-s*(c[0]-p[0])/l1],n2=[s*(n[1]-c[1])/l2,-s*(n[0]-c[0])/l2];
+      let mx=n1[0]+n2[0],mz=n1[1]+n2[1];const ml=Math.hypot(mx,mz);
+      if(ml<1e-6){out.push([c[0]+n1[0]*d,c[1]+n1[1]*d]);continue;}
+      mx/=ml;mz/=ml;const k=Math.min(3,1/Math.max(.33,mx*n1[0]+mz*n1[1]));
+      out.push([c[0]+mx*d*k,c[1]+mz*d*k]);
+    }
+    out.push(out[0]);
+    return {type:'Polygon',coordinates:[out,...geometry.coordinates.slice(1)]};
+  }
   function plane(parent, geometry, color, y, holes=[], finish=null) {
     const shape=shapeOf(geometry);
     for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
@@ -80,8 +107,14 @@ export function buildInferredHouse(THREE, house, options = {}) {
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);
     mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
   }
-  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null) {
-    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(length<.015)return;
+  // A wall is a box ``thick`` deep, and runs on past each of its ends by half its depth
+  // (``ext``: [at a, at b]) so walls meeting at a corner or a T overlap there: no seam of light
+  // between two walls, nor between a wall and the slabs it stands on and holds up.
+  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null,ext=null) {
+    const run=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run<.015)return;
+    const [ea,eb]=ext||[thick/2,thick/2],ux=(b[0]-a[0])/run,uz=(b[1]-a[1])/run;
+    a=[a[0]-ux*ea,a[1]-uz*ea];b=[b[0]+ux*eb,b[1]+uz*eb];
+    const length=run+ea+eb;
     let mats;
     if(Array.isArray(color)){const cap=wallCapColour(house,color[0],interiorColour),capMat=cap?.isMaterial?cap:material(cap);
       mats=[capMat,capMat,capMat,capMat,color[0]?.isMaterial?color[0]:material(color[0]),color[1]?.isMaterial?color[1]:material(color[1])];
@@ -251,9 +284,43 @@ export function buildInferredHouse(THREE, house, options = {}) {
       box(parent,w*.88,.11,.024,0,h-.10,d/2+.014,role==='clothes_dryer'?dark:material('#ccc9bf'));
       const dial=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.025,16),steel);dial.rotation.x=Math.PI/2;dial.position.set(w*.25,h-.10,d/2+.035);parent.add(dial);
       box(parent,w*.24,.035,.008,-w*.22,h-.10,d/2+.031,material('#56888c'));
+    } else if(dressedFixture(parent,o,w,h,d)) {
+      // (drawn: a dressed room's piece, below)
     } else {
       box(parent,w,h,d,0,h/2,0,role.includes('item')?ceramic:wood);
     }
+  }
+  // A dressed room's pieces (src/smc/interiors/inference/dressing.py) as plain stand-ins, drawn
+  // until (or unless) the library's model for them has loaded: their shape and colour, at their size.
+  const tint=(id,list)=>list[String(id).split('').reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%list.length];
+  const cyl=(parent,rt,rb,h,y,mat,seg=20)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.position.y=y;m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
+  function dressedFixture(parent,o,w,h,d){
+    const role=o.role,accent=material(house.style.accent),cloth=material(tint(o.id,[house.style.fabric,house.style.accent,'#c9b79c','#7d8b99','#a8584a']),{roughness:.95});
+    const leafy=material(tint(o.id,['#4f7a46','#5f8c4f','#3e6a45']),{roughness:.8}),pot=material(tint(o.id,['#b46a4c','#e8e2d6','#3c3f42']),{roughness:.6});
+    if(role==='rug'){box(parent,w,h,d,0,h/2,0,cloth);box(parent,w*.8,h+.002,d*.76,0,h/2+.001,0,material(tint(o.id+'f',['#d9cdb4','#3a4a5e','#8c4a3c','#e8e2d6'])),{roughness:1});return true;}
+    if(role==='television'||role==='computer_monitor'){box(parent,w,h*.86,Math.min(d,.05),0,h*.57,0,material('#141618',{roughness:.25,metalness:.2}));box(parent,w*.3,h*.06,d*.6,0,h*.03,0,dark);box(parent,.05,h*.14,.03,0,h*.1,-.01,dark);return true;}
+    if(role==='mirror'||role==='wall_clock'){if(role==='mirror'){box(parent,w,h,d,0,h/2,0,material(house.style.wood));box(parent,w-.06,h-.06,.006,0,h/2,d/2+.004,material('#aac4cb',{metalness:.65,roughness:.12}));}else{const f=cyl(parent,w/2,w/2,d,h/2,material('#f4f1ea'),32);f.rotation.x=Math.PI/2;const r=cyl(parent,w/2+.01,w/2+.01,d*.8,h/2,dark,32);r.rotation.x=Math.PI/2;r.position.z=-.004;}return true;}
+    if(role==='towel'){box(parent,w,h,d*.5,0,h/2,0,cloth);const bar=cyl(parent,.01,.01,w+.08,h-.01,steel,10);bar.rotation.z=Math.PI/2;return true;}
+    if(role==='ceiling_lamp'){cyl(parent,.006,.006,h,h/2,dark,6);cyl(parent,Math.min(w,.4)*.25,Math.min(w,.4)*.5,.22,.11,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.35,roughness:.8}),24);return true;}
+    if(role==='floor_lamp'||role==='table_lamp'){cyl(parent,w*.3,w*.36,.03,.015,dark);cyl(parent,.012,.012,h*.78,h*.39,steel,8);cyl(parent,w*.3,w*.48,h*.24,h*.86,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.25,roughness:.9}),24);return true;}
+    if(role==='plant'||role==='plant_small'){cyl(parent,w*.32,w*.24,h*.32,h*.16,pot);const s=new THREE.Mesh(new THREE.SphereGeometry(.5,14,10),leafy);s.scale.set(w*.9,h*.72,d*.9);s.position.y=h*.62;s.castShadow=true;parent.add(s);return true;}
+    if(['book','box','laptop','remote','cutting_board','toy_box','pet_bed','ottoman'].includes(role)){box(parent,w,h,d,0,h/2,0,role==='book'?material(tint(o.id,['#536f66','#af7d5c','#8a3b3b','#2f4a6b','#d5c49e'])):role==='laptop'?material('#9aa0a6',{metalness:.5,roughness:.35}):role==='remote'?dark:role==='cutting_board'||role==='toy_box'?material(house.style.wood):cloth);return true;}
+    if(['bowl','plate','mug','vase','bottle','candle','kettle','pan','trash_can','basket','laundry_basket','umbrella_stand','table_clock','globe','fire_extinguisher'].includes(role)){
+      const mat=role==='bottle'?material('#3f6b4a',{roughness:.2,transparent:true,opacity:.85}):role==='candle'?material('#f4efe3'):role==='pan'||role==='kettle'||role==='trash_can'?steel:role==='fire_extinguisher'?material('#b3261e',{roughness:.4}):role.includes('basket')?material('#b99569',{roughness:.9}):ceramic;
+      const r=Math.min(w,d)/2;cyl(parent,r*(role==='vase'||role==='bottle'?.55:role==='bowl'?1:.92),r*(role==='bowl'?.55:.9),h,h/2,mat,role==='plate'?28:18);return true;}
+    if(['wardrobe','tv_stand','sideboard','side_table','filing_cabinet','shoe_rack','dresser','nightstand','bookshelf','piano'].includes(role)){
+      const body=role==='piano'?material('#18181a',{roughness:.3}):material(house.style.wood);box(parent,w,h,d,0,h/2,0,body);
+      const doors=role==='wardrobe'?2:role==='filing_cabinet'?3:role==='tv_stand'||role==='sideboard'?3:0;
+      for(let i=0;i<doors;i++){const vertical=role==='filing_cabinet';box(parent,vertical?w*.9:w/doors-.03,vertical?h/doors-.03:h*.8,.012,vertical?0:-w/2+(i+.5)*w/doors,vertical?(i+.5)*h/doors:h*.48,d/2+.006,material(house.style.wood,{roughness:.6}));box(parent,vertical?.12:.015,vertical?.015:.12,.02,vertical?0:-w/2+(i+.5)*w/doors+(i%2?-1:1)*(w/doors/2-.06),vertical?(i+.5)*h/doors+h/doors*.3:h*.5,d/2+.015,steel);}
+      return true;
+    }
+    if(role==='guitar'){const b=new THREE.Mesh(new THREE.SphereGeometry(.5,16,12),material('#a86a36',{roughness:.4}));b.scale.set(w,h*.42,d*.5);b.position.y=h*.24;parent.add(b);box(parent,.05,h*.55,.03,0,h*.7,0,dark);return true;}
+    if(['microwave','toaster','coffee_maker','knife_block','headphones','radio','teddy_bear','cushion','coat_rack','clothes_rack','mannequin'].includes(role)){
+      const mat=role==='cushion'||role==='teddy_bear'?cloth:role==='microwave'||role==='toaster'||role==='coffee_maker'||role==='radio'?material('#d8dad6',{roughness:.4}):role==='knife_block'?material(house.style.wood):dark;
+      if(role==='coat_rack'||role==='clothes_rack'||role==='mannequin'){cyl(parent,.02,.02,h,h/2,mat,8);cyl(parent,w*.35,w*.4,.03,.015,mat);return true;}
+      box(parent,w,h,d,0,h/2,0,mat);if(role==='microwave')box(parent,w*.62,h*.7,.01,-w*.12,h/2,d/2+.006,material('#1d2226',{roughness:.2}));return true;
+    }
+    return false;
   }
   function furnish(parent,o) {
     const holder=new THREE.Group();holder.position.set(...o.position_m);holder.rotation.y=-o.rotation_deg*Math.PI/180;
@@ -354,14 +421,22 @@ export function buildInferredHouse(THREE, house, options = {}) {
     group.add(fg);floorGroups.push(fg);
     const holes=f.slab_holes||[];
     for(const area of f.outdoor_areas||[])if(area.kind==='pedestrian_path')plane(fg,area.polygon,'#c7c9bd',f.elevation_m+.018,[],'concrete');
+    // The sub-floor: the whole storey's footprint, out to the middle of its outer walls, a slab
+    // under the finished floors, so no crack between rooms (or at a wall's foot) shows a void.
+    const wells=f.level>0?[...house.stairs.filter(s=>s.from_level===f.level-1),...(house.ramps||[]).filter(s=>s.from_level===f.level-1)].map(s=>s.footprint):[];
+    const sub=slab(fg,f.footprint,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
     for(const room of f.rooms) {
       if(room.kind==='stair')continue;
-      const mesh=plane(fg,room.polygon,room.materials.floor,(room.elevation_m??f.elevation_m)+.01,[],room.materials.floor_finish);
+      // (Grown by half the thinnest wall's depth: the finish runs half way under the walls.)
+      const mesh=plane(fg,grown(room.polygon,.05),room.materials.floor,(room.elevation_m??f.elevation_m)+.01,[],room.materials.floor_finish);
       mesh.userData={roomId:room.id,kind:room.kind,grade:'inferred',editorTarget:{type:room.kind==='stair'?'stairs':'floor',id:room.id,level:f.level}};
     }
     for(const region of f.finish_regions||[]){const mesh=plane(fg,region.polygon,region.color,f.elevation_m+(region.kind==='carpet'?.024:.018),[],region.finish);mesh.userData={surface:'custom_floor_region',editorTarget:{type:'floor',id:region.room_id,regionId:region.id,level:f.level},grade:'user_edit'};}
-    if(ceilings)plane(fg,f.inside,'#e6decf',f.elevation_m+f.height_m-.15,
-      f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);
+    // The ceiling: a slab out to the middle of the outer walls, from its plaster (15 cm down) up
+    // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
+    // run into it and it into the slab above: nothing open between them.
+    if(ceilings){const c=slab(fg,f.footprint,'#e6decf',f.elevation_m+f.height_m-.15,.15,
+      f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     for(const [wallIndex,w] of f.walls.entries()) {
       const firstChild=fg.children.length;const coords=w.segment.coordinates;
       const rawPaint=w.side_materials||w.materials,originalPaint=Array.isArray(rawPaint)?rawPaint:[rawPaint,rawPaint];
@@ -397,7 +472,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
           if(!holes.some(o=>u>o[0]&&u<o[2]&&v>o[1]&&v<o[3])){
             const room=wallRoom(f,a,b,u),insideLeft=inPolygon(a[0]+ux*u-uz*.2,a[1]+uz*u+ux*.2,f.inside),inner=room?.materials.wall||house.style.walls[0],outer=exteriorColor||house.style.stone;
             const p=[a[0]+ux*xs[x],a[1]+uz*xs[x]],q=[a[0]+ux*xs[x+1],a[1]+uz*xs[x+1]];
-            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner);
+            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner,[x===0?exteriorThickness/2:0,x===xs.length-2?exteriorThickness/2:0]);
             if(ys[y]===0)wall(fg,p,q,f.elevation_m,.11,house.style.wood,exteriorThickness+.025);
             for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'exterior',edge:i,level:f.level};
           }
@@ -482,6 +557,6 @@ export function buildInferredHouse(THREE, house, options = {}) {
       mesh.rotation.x=-Math.PI/2;mesh.position.y=s.base_y_m??f.elevation_m;mesh.castShadow=mesh.receiveShadow=true;mesh.userData.editorTarget={type:'stairs',level:f.level};fg.add(mesh);
     }
   }
-  group.userData={surface:'interior',grade:'inferred',engine:'kerbside-polygon-v1'};
+  group.userData={surface:'interior',grade:'inferred',engine:'kerbside-polygon-v1',house:house.id??null};
   return {group,floorGroups,doors,segments,pending,assetErrors,ready:Promise.all(pending)};
 }

@@ -174,3 +174,15 @@ def test_real_tour_collision_can_reach_every_room_and_each_work_target(plans, tm
         p["connected_rooms"] == 3 and p["wall_collision"] and p["door_collision"]
         for p in result["cases"]
     )
+
+
+def test_every_service_shop_is_dressed_by_its_trade(plans):
+    """docs/90: pictures, plants and lights on the shop floor, the back rooms stocked and lit;
+    none of it in the way of a chair, a station or a door."""
+    for plan in plans.values():
+        assert plan["validation"]["passed"], plan["validation"]["errors"]
+        objects = plan["storeys"][0]["objects"]
+        public = plan["storeys"][0]["rooms"][0]["id"]
+        dressed = {o["role"] for o in objects if ":dress:" in o["id"] and o["room_id"] == public}
+        assert "ceiling_lamp" in dressed and dressed & {"plant", "wall_art"}, (plan["id"], dressed)
+        assert all(o["support"]["kind"] == "ceiling" for o in objects if o["role"] == "ceiling_lamp")

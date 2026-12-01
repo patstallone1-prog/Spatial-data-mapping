@@ -389,6 +389,22 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
     },
     //: The fixtures and furniture (holders) within the radius, nearest first: { surface, x, z, d, object }.
     holdersNear() { return described.filter((e) => e.c.holder).sort((p, q) => p.d - q.d).map((e) => ({ surface: e.c.surface, x: e.ax, z: e.az, d: e.d, object: e.c.o })); },
+    //: The solid things within ``r`` of (x, z), for the moving-body ring (docs/city/physics-ring.mjs):
+    //: fixtures and furniture as { holder: true, object, box, surface, x, z }, everything else as
+    //: its outline at body height { pts, low, high, surface } (from the walker's feet to head height).
+    solidsNear(x, z, r = radius) {
+      const out = [], feet = at ? at.feet : 0;
+      for (const k of colliders) {
+        if (!k.c.solid) continue;
+        let cx = 0, cz = 0;
+        for (let i = 0; i < k.pts.length; i += 2) { cx += k.pts[i]; cz += k.pts[i + 1]; }
+        cx /= k.pts.length / 2; cz /= k.pts.length / 2;
+        if (Math.hypot(cx - x, cz - z) > r) continue;
+        if (k.c.holder) out.push({ holder: true, object: k.c.o, box: k.c.holder, surface: k.c.surface, x: cx, z: cz, pts: Array.from(k.pts), low: feet, high: feet + Math.min(clearance, k.c.holder[4] - k.c.holder[1]) });
+        else out.push({ pts: Array.from(k.pts), low: feet, high: feet + clearance, surface: k.c.surface });
+      }
+      return out;
+    },
     //: The colliders gathered again where the walker stands (a thing was pushed or knocked over).
     refresh() { if (at) update(at.x, at.feet, at.z, true); },
     //: The walking speed's fraction at (x, z): 1 in the open, less in a shrub or long grass.

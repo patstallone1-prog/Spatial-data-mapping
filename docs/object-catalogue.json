@@ -281,6 +281,8 @@
       "custom_floor_region": "interior.floor",
       "garage_ramp": "ground.sidewalk",
       "skirting": "interior.wall",
+      "subfloor": "interior.floor",
+      "ceiling": "interior.ceiling",
       "wall:plaster": "interior.wall"
     },
     "prefix": {

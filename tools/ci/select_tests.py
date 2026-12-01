@@ -83,6 +83,9 @@ RULES = [
     # Poly Haven's near photographs and park models (docs/86): the Blender scripts cannot be imported
     # by a test (bpy); what they write is checked.
     (["tools/materials/*.py", "docs/textures/near/**", "docs/city/models/street/**"], ["tests/test_polyhaven_surfaces.py"]),
+    # The interiors' library (docs/90): its builder fetches from Objaverse and its Kiln programs run
+    # in Kiln; the manifest they publish, and that every program made its asset, are what is checked.
+    (["tools/interiors/**", "docs/interior-assets/library.json"], ["tests/test_interior_dressing.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

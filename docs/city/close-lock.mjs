@@ -49,6 +49,45 @@ export const CLOSE = {
   settle_m: 0.75,
   stuck_share: 0.25,
 };
+//: One close by who has fallen well behind their day (``lag_m``), or been stuck ``stuck_times``
+//: times over, is not walked on behind it or left standing (they had frozen up): where nobody sees
+//: them -- out of view and more than ``hidden_m`` from you -- they leave, and come back in from
+//: outside the ring (``margin_m`` past it, out of view, on open ground) on their own way, behind
+//: where their day has them: further from where they are going, never ahead of it (one put ahead
+//: would stand and wait for their day to come). With no point of their way out there: as far from
+//: where they are going as their day is (or further), round another way. ``every_ms``: the least
+//: time between two for one person; ``step_m`` / ``reach_m``: how their way is searched.
+export const REJOIN = { lag_m: 15, stuck_times: 2, hidden_m: 20, margin_m: 12, every_ms: 8000, step_m: 4, reach_m: 480, turns: 16, out_m: 200 };
+//: Where one behind their day comes back in (see REJOIN): {x, z, walk, how} or null. ``e`` the
+//: entry (its day: ``x``, ``z``, ``walk`` {key, pave, d, dir, round}); ``focus`` you; ``ring`` the
+//: close ring (m); ``along(walk, d)`` a point of a way; ``unseen(x, z)`` out of view; ``open(x, z)``
+//: ground one may stand on (no wall, no roadway).
+export function rejoinSpot(e, { focus, ring, along = null, unseen = () => true, open = () => true }) {
+  const far = ring + REJOIN.margin_m;
+  const ok = (x, z) => Number.isFinite(x) && Math.hypot(x - focus.x, z - focus.z) > far && unseen(x, z) && open(x, z);
+  const w = e.walk, L = w?.pave?.length || 0, dir = w?.dir || 1;
+  if (w && L > 0 && along) {
+    // Behind their day on their own way (``d`` back toward where the way began).
+    for (let k = REJOIN.step_m; k <= REJOIN.reach_m; k += REJOIN.step_m) {
+      const d = (w.d ?? 0) - dir * k;
+      if (d < 0 || d > L) break;
+      const p = along(w, d);
+      if (p && ok(p.x, p.z)) return { x: p.x, z: p.z, walk: { key: w.key, pave: w.pave, d, end: w.round ? 0 : dir > 0 ? L : 0 }, how: "behind" };
+    }
+  }
+  // Round another way: as far from where they are going as their day is, or further.
+  const end = w && L > 0 && along ? along(w, w.round ? 0 : dir > 0 ? L : 0) : null;
+  const D = end && Number.isFinite(end.x) ? end : { x: e.x, z: e.z };
+  const R0 = Math.max(Math.hypot(e.x - D.x, e.z - D.z), 1), a0 = Math.atan2(e.z - D.z, e.x - D.x);
+  for (let R = R0; R <= R0 + REJOIN.out_m; R += 10) {
+    for (let k = 1; k <= REJOIN.turns; k += 1) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (2 * Math.PI / REJOIN.turns);
+      const x = D.x + Math.cos(a) * R, z = D.z + Math.sin(a) * R;
+      if (ok(x, z)) return { x, z, walk: null, how: R > R0 ? "further" : "round" };
+    }
+  }
+  return null;
+}
 
 //: The paces things move at when nothing better is known (m/s).
 export const PACE = { people: 1.35, bike: 6.5, cars: 14 };
@@ -111,9 +150,9 @@ function towards(rec, x, z, max, open = null) {
 //: ``release(entry)``: one drawn close by is out past the ring again (its day has it from here).
 //: ``open(x, z, entry)``: false where nothing may stand (inside a building): a straight step there is
 //: slid along the wall, or not taken.
-export function closeLock(kind, { portal = () => false, inClose, free = () => false, pace = null, along = null, release = null, open = null } = {}) {
+export function closeLock(kind, { portal = () => false, inClose, free = () => false, pace = null, along = null, release = null, open = null, rejoin = null, hidden = null } = {}) {
   const recs = new Map();
-  const stats = { withheld: 0, ghosts: 0, held: 0, admitted: 0, cuts: 0, jumpsNear: 0, wentIn: 0, settled: 0, jumpsStopped: 0, stuck: 0 };
+  const stats = { withheld: 0, ghosts: 0, held: 0, admitted: 0, cuts: 0, jumpsNear: 0, wentIn: 0, settled: 0, jumpsStopped: 0, stuck: 0, rejoined: 0 };
   const drawnAt = new Map();   // id -> where it was drawn last frame {x, z, t}
   let focusWas = null, lastAt = -Infinity, cutNow = true, cutFrame = false;
   const own = (e) => pace?.(e) ?? Math.max(e.speed || 0, e.person?.pace || (kind === "cars" ? PACE.cars : PACE.people));
@@ -173,9 +212,19 @@ export function closeLock(kind, { portal = () => false, inClose, free = () => fa
         // (Getting nowhere -- a wall, a fence, a knot of people between it and where its day has
         // it: it stands where it is, not walking on the spot, and looks again in a while. It does
         // not go into the wall, and it is not put anywhere.)
+        // Well behind their day, or stuck again and again, and nobody sees: back in from outside
+        // the ring on their own way, behind their day (REJOIN, rejoinSpot).
+        if (rejoin && ((r.lag || 0) > REJOIN.lag_m || (r.stuckTimes || 0) >= REJOIN.stuck_times) && now - (r.rejoinedAt || -Infinity) > REJOIN.every_ms && hidden?.(r.x, r.z)) {
+          const spot = rejoin(e, r);
+          if (spot) {
+            r.x = spot.x; r.z = spot.z; r.walk = spot.walk || null; r.rejoinedAt = now; r.stuckTimes = 0;
+            r.waitUntil = 0; r.since = undefined; r.px = undefined; r.lag = Math.hypot(e.x - r.x, e.z - r.z);
+            e.x = r.x; e.z = r.z; e.rejoined = spot.how; stats.rejoined += 1; out.push(e); continue;
+          }
+        }
         if (r.waitUntil && now >= r.waitUntil) { r.waitUntil = 0; r.since = undefined; r.px = undefined; }
         if (r.waitUntil > now || (r.lag > 0.05 && stuckFor(r, r.lastMax ?? max, now) > CLOSE.stuck_ms)) {
-          if (!(r.waitUntil > now)) { r.waitUntil = now + CLOSE.stuck_wait_ms; stats.stuck += 1; }
+          if (!(r.waitUntil > now)) { r.waitUntil = now + CLOSE.stuck_wait_ms; stats.stuck += 1; r.stuckTimes = (r.stuckTimes || 0) + 1; }
           r.lag = Math.hypot(e.x - r.x, e.z - r.z);
           const dx = e.x - r.x, dz = e.z - r.z;
           e.x = r.x; e.z = r.z; e.moving = false; e.speed = 0; e.lagM = r.lag; e.waiting = true;

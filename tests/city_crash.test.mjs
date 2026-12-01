@@ -305,3 +305,23 @@ test('the limbs follow: they are not set, they trail the trunk, overshoot and se
   assert.ok(wrap.at(0.1).armL_swing < 0.6 * wrap.at(0.2).armL_swing);
   assert.deepEqual(Object.keys(STRUCK_PHASES), ['a', 'b', 'air', 'slide']);
 });
+
+test('someone hurt and out of sight is treated, billed to their own account and back on their day', async () => {
+  const { NPC_TREATED } = await import('../docs/city/world.mjs');
+  const now = Date.parse('2026-11-23T20:00:00Z'), w = new CityWorld(R, { now });
+  w.cmd_join('me', { name: 'Me' });
+  const vehicle = { id: 'veh:b', plate: '1ABC235', driver: 'npc:b', driverName: 'B', x: 10, z: 20, yaw: 0, where: { zone: 'front', bias: 0.4, at: 0 } };
+  w.npcCollision({ id: 'c2', vehicle, target: { id: 'npc:q', name: 'Walker', kind: 'person', x: 10, z: 16 }, speed: 14 });
+  const person = w.harm.get('npc:q');
+  assert.ok(harmNow(person, now).down);
+  const r = w.cmd_npc_treated('me', { ids: ['npc:q', 'npc:nobody', 'veh:b'] });
+  assert.equal(r.treated.length, 1, 'only the hurt person');
+  assert.equal(harmNow(person, now), null, 'mended: their day has them again');
+  assert.equal(person.health, R.harm.npc_health);
+  const bill = w.billing.bills?.get?.(r.treated[0].bill) || [...(w.billing.bills?.values?.() || [])].find((b) => b.id === r.treated[0].bill);
+  assert.ok(r.treated[0].amount > 0 && r.treated[0].amount <= R.vitals.health.hospital_bill);
+  if (bill) assert.equal(bill.payer, 'npc:q');
+  // Treated once: asked again, nothing.
+  assert.equal(w.cmd_npc_treated('me', { ids: ['npc:q'] }).treated.length, 0);
+  assert.ok(NPC_TREATED.unseen_ms === 2000);
+});

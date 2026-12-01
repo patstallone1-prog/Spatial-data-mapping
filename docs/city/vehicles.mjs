@@ -401,6 +401,41 @@ export function orientOutward(geometry) {
   }
   return { turned, renormalled };
 }
+//: Where a driver sits, read from the model's own windscreen: the driver's head is this far
+//: behind the windscreen's top edge (where the roof starts) and this far under it. The traffic's
+//: driver figure has its head's centre ``head_centre_m`` over its hips. The windscreen is the glass
+//: across the middle of the front half (``middle`` of the width) over ``glass_min_h`` of the height:
+//: lamps are lower. Its top edge is the most forward of the highest glass there: a cab's back
+//: window is as high but behind it, and a lamp's glass (some models' lamps are glass) is low.
+export const SEAT = { behind_top_m: 0.42, under_top_m: 0.27, head_centre_m: 0.66, side: 0.23, glass_min_h: 0.45, middle: 0.3 };
+//: A model with no glass of its own (its windows painted on): the seat by its kind, as a share of
+//: its length forward of the middle and its hips over the ground.
+export const SEAT_BY_KIND = { box_truck: { ahead_l: 0.36, up_h: 0.46 }, suv: { ahead_l: 0.02, up_h: 0.3 }, default: { ahead_l: 0.04, up_h: 0.3 } };
+//: The driver's seat in a fleet model (``parts`` from fleetParts, ``dims`` [w, h, l]): ``side``
+//: (to the left), ``ahead`` (forward of the middle) and ``up`` (the hips over the ground), as
+//: view.mjs's driverSeat. A fixed share of the length had sat a box truck's driver in its cargo
+//: box and a van's in its windscreen.
+export function seatFromGlass(parts, dims, kind = null) {
+  const [w, h, l] = dims;
+  let top = -Infinity;
+  const pts = [];
+  for (const p of parts || []) {
+    if (!p.glass) continue;
+    const pos = p.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (Math.abs(x) < w * SEAT.middle && z < 0 && y > h * SEAT.glass_min_h) pts.push(y, z);
+    }
+  }
+  for (let i = 0; i < pts.length; i += 2) if (pts[i] > top) top = pts[i];
+  if (pts.length < 6) {
+    const k = SEAT_BY_KIND[kind] || SEAT_BY_KIND.default;
+    return { side: w * SEAT.side, ahead: l * k.ahead_l, up: h * k.up_h, guessed: true };
+  }
+  let z = Infinity;
+  for (let i = 0; i < pts.length; i += 2) if (pts[i] > top - 0.06 && pts[i + 1] < z) z = pts[i + 1];
+  return { side: w * SEAT.side, ahead: -(z + SEAT.behind_top_m), up: Math.max(0.3, top - SEAT.under_top_m - SEAT.head_centre_m) };
+}
 //: The parts of a loaded fleet model: [{ name, geometry, tint, glass, map }] (``tint``: takes the
 //: car's colour). The geometry is in the model's frame (each node's transform applied: the
 //: build's quantisation leaves a scale and an offset on every node).

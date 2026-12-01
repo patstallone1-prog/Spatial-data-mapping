@@ -249,3 +249,45 @@ test("where the way ahead is rough the ground is read every few millimetres, so 
   f3.at({ id: "u", x: 0, z: 0, yaw: 0 }, 0, false);
   assert.equal(f3.stats.looks, 0);
 });
+
+// ---- REJOIN: one far behind their day, out of sight, comes back in from outside the ring ------
+import { REJOIN, rejoinSpot } from "../docs/city/close-lock.mjs";
+// A straight way along x from -400 to +400 (d = x + 400), walked toward +x.
+const lineWay = { key: "w1", pave: { length: 800 }, dir: 1 };
+const alongLine = (w, d) => ({ x: d - 400, z: 0 });
+
+test("one far behind their day, unseen, comes back in from outside the ring behind it, never ahead", () => {
+  const ring = CLOSE.ring.people * CLOSE.exit;
+  const day = { id: "p", x: 30, z: 0, walk: { ...lineWay, d: 430 } };
+  const spot = rejoinSpot(day, { focus: { x: 0, z: 0 }, ring, along: alongLine, unseen: () => true });
+  assert.equal(spot.how, "behind");
+  assert.ok(Math.hypot(spot.x, spot.z) > ring + REJOIN.margin_m, "outside the ring");
+  // Behind: further from where they are going (x = +400) than their day is.
+  assert.ok(400 - spot.x >= 400 - day.x, "not ahead of their day");
+  assert.ok(spot.walk.d < day.walk.d);
+});
+
+test("with no point of their way out of sight: round another way, as far from where they are going or further", () => {
+  const ring = CLOSE.ring.people * CLOSE.exit;
+  const day = { id: "p", x: 30, z: 0, walk: { ...lineWay, d: 430 } };
+  // Everything along the line is in view; elsewhere is not.
+  const spot = rejoinSpot(day, { focus: { x: 0, z: 0 }, ring, along: alongLine, unseen: (x, z) => Math.abs(z) > 1 });
+  assert.ok(spot && spot.how !== "behind");
+  const D = { x: 400, z: 0 };
+  assert.ok(Math.hypot(spot.x - D.x, spot.z - D.z) >= Math.hypot(day.x - D.x, day.z - D.z) - 1e-6);
+  assert.ok(Math.hypot(spot.x, spot.z) > ring + REJOIN.margin_m);
+});
+
+test("the lock moves one far behind only where nobody sees them go", () => {
+  for (const hiddenNow of [true, false]) {
+    let calls = 0;
+    const lock = closeLock("people", { inClose, hidden: () => hiddenNow, rejoin: () => { calls += 1; return { x: 150, z: 0, walk: null, how: "round" }; } });
+    lock.frame({ x: 0, z: 0 }, 0); lock.step([person("a", 10, 0)], 1 / 60, 0);
+    // Their day leaps 40 m on (a long frame of the day's): far behind it now.
+    let now = 16, out;
+    for (let i = 0; i < 3; i += 1) { now += 16; lock.frame({ x: 0, z: 0 }, now); out = lock.step([person("a", 50, 0)], 1 / 60, now); }
+    const a = out.find((e) => e.id === "a");
+    if (hiddenNow) { assert.equal(calls, 1); assert.ok(a.x > 140, "back in from outside the ring, walking in"); assert.equal(lock.stats.rejoined, 1); }
+    else { assert.equal(calls, 0); assert.ok(a.x < 12, "walks on from where it was, in view"); }
+  }
+});
