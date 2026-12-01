@@ -47,11 +47,11 @@ export const RIG = {
 //: ``fallback``: the presets to switch to when this one is blocked, in order.
 export const PRESETS = {
   walk: [
-    { name: "close", label: "Over the shoulder", dist: 2.4, pitch: 0.14, side: 0.55, lift: 0.1, ahead: 1.5, fallback: ["follow", "high"] },
+    { name: "close", label: "Over the shoulder", dist: 2.8, pitch: 0.14, side: 0.55, lift: 0.1, ahead: 1.5, fallback: ["follow", "high"] },
     { name: "follow", label: "Follow", dist: 4.6, pitch: 0.3, fallback: ["close", "high"] },
     { name: "wide", label: "Wide", dist: 8.5, pitch: 0.38, fallback: ["follow", "high", "close"] },
     { name: "high", label: "High", dist: 13, pitch: 0.95, fallback: ["follow", "close"] },
-    { name: "low", label: "Low", dist: 3.4, pitch: -0.04, lift: -0.55, ahead: 2.5, fallback: ["close", "follow"] },
+    { name: "low", label: "Low", dist: 5, pitch: -0.04, lift: -0.45, ahead: 2.5, fallback: ["close", "follow"] },
   ],
   drive: [
     { name: "chase", label: "Chase", dist: 7, pitch: 0.2, ahead: 4, fallback: ["chase_far", "high"] },

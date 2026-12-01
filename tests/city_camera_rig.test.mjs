@@ -58,7 +58,7 @@ test("the spring arm comes in at once and lets out slowly; held short, the rig s
   assert.ok(Math.abs(len - (1.5 - RIG.armMargin)) < 1e-9, `in at once: ${len}`);
   const out = springArm(1.25, 4.6, Infinity, 0.1);
   assert.ok(out > 1.25 && out < 2.5, `out slowly: ${out}`);
-  // A wall behind on "follow" (4.6 m back): clear only within 1.5 m; "close" (2.4 m) is clear.
+  // A wall behind on "follow" (4.6 m back): clear only within 1.5 m; "close" (2.8 m) is clear.
   let wall = true;
   const rig = createRig(), s = { now: 0, mode: "walk", heading: 0, speed: 1.4, x: 0, z: 0, clear: (p) => (!wall ? 1 : p.dist > 3 ? 1.5 / p.dist : 1) };
   let pose = run(rig, 60, s);

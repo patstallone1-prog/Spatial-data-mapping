@@ -22,11 +22,11 @@ page module 32 `cameraRigStep` / `cameraRigPlace`):
 
 | On foot | | At the wheel | |
 |---|---|---|---|
-| Over the shoulder | 2.4 m, 8°, 0.55 m right | Chase | 7 m, 11° |
+| Over the shoulder | 2.8 m, 8°, 0.55 m right | Chase | 7 m, 11° |
 | Follow (default) | 4.6 m, 17° | Chase far (default) | 13 m, 25° |
 | Wide | 8.5 m, 22° | High | 22 m, 49° |
 | High | 13 m, 54° | Hood | on the car, 1.32 m up, looking ahead |
-| Low | 3.4 m, level, 0.55 m down | Bumper | on the car's nose, 0.55 m up |
+| Low | 5 m, level, 0.45 m down | Bumper | on the car's nose, 0.55 m up |
 
 **Switching when blocked.** When the arm is held under half its length for 0.35 s, the rig tries
 the preset's fallbacks in order. Follow falls back to over the shoulder, then high. The rig takes
