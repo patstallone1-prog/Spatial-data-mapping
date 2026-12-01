@@ -47,7 +47,11 @@ test("the full model's paint is the traffic's colour, not washed out by the sky"
   const geometry = new THREE.BufferGeometry();
   const atlas = fleetMaterial(THREE, { name: "paint-atlas", tint: true, glass: false, map: null, geometry }, { standard: true, livery: BUS_LIVERY });
   const trim = fleetMaterial(THREE, { name: "atlas-1", tint: false, glass: false, map: null, geometry }, { standard: true });
-  assert.ok(atlas.isMeshStandardMaterial && atlas.envMapIntensity < 0.5 && atlas.metalness > trim.metalness);
+  assert.ok(atlas.isMeshStandardMaterial && atlas.envMapIntensity < 0.5);
+  // (Paint, not metal: the owner, 2026-12-01 -- "the white trucks especially look completely
+  // metallic". Its sheen is the clear coat's, KB_GLOSS; tests/city_car_gloss.test.mjs.)
+  assert.equal(atlas.metalness, 0);
+  assert.ok(trim.metalness >= atlas.metalness);
   assert.equal(trim.envMapIntensity, 1);
   assert.ok(fleetMaterial(THREE, { name: "paint-atlas", tint: true, glass: false, map: null, geometry }).isMeshLambertMaterial, "the traffic's");
 });

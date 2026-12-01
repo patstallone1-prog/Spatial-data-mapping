@@ -18,7 +18,9 @@
 export const DEFAULT_OPTICS = Object.freeze({ roughness: -1, specular: 0.04 });
 //: A car's clear coat: polyurethane lacquer (n 1.5: 4-5% head on), smooth but not a mirror once
 //: it has been driven. The paint under it scatters the colour; the coat mirrors the sun and sky.
-export const CAR_PAINT = Object.freeze({ gloss: 0.2, specular: 0.05 });
+//: (0.3, 2026-12-01: at 0.2 the sun lit whole facets of the street's low-poly bodies white -- spots
+//: that read as baked on, not a glint along the body's curve.)
+export const CAR_PAINT = Object.freeze({ gloss: 0.3, specular: 0.05 });
 export const CAR_GLASS = Object.freeze({ gloss: 0.06, specular: 0.043 });
 
 //: The head-on mirrored share of a clear material of refractive index ``n``.

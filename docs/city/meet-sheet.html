@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Meet sheet</title>
+<!-- Two cars meeting, by eye, from above (impact-motion.mjs carsMeet, as view.mjs carHit uses it):
+     each case staged as kerbsideCity().physics.crashCars stages it -- the striker's front touching
+     the struck car's side, back or front at ``along`` of it -- and both drawn every 0.15 s from
+     the blow to rest, fainter the earlier; the striker red, the struck car blue, their noses dark.
+     ?speed=<m/s, all cases> &mass=<struck car kg>. window.__meet: each case's numbers. -->
+<style>html,body{margin:0;height:100%;background:#e9ecef}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.35 system-ui;color:#111;white-space:pre}</style>
+</head><body><div id="t"></div><canvas id="c"></canvas>
+<script type="module">
+import { carsMeet } from "./impact-motion.mjs";
+const q = new URLSearchParams(location.search), P = Math.PI, D = [1.84, 1.45, 4.6];
+const sp = q.get("speed") ? Number(q.get("speed")) : null, mb = Number(q.get("mass") || 1500);
+const CASES = [
+  ["side, middle", P / 2, 0, 13], ["side, behind the middle", P / 2, -0.75, 13], ["side, ahead (left)", -P / 2, 0.6, 8], ["side, middle, slow", P / 2, 0, 6],
+  ["rear-end, square", 0, 0, 10], ["rear-end, offset", 0, 0.65, 10], ["glancing, at the corner", 0.3, 0.85, 12], ["head-on, offset", P, 0.35, 9],
+];
+// (As view.mjs physics.crashCars: b at the origin facing -z, a's front on the point struck.)
+const stage = (angle, along, speed) => {
+  const yaw = angle, fx = -Math.sin(yaw), fz = -Math.cos(yaw), side = Math.abs(Math.sin(angle)) > 0.5, sg = Math.sign(Math.sin(angle) || 1);
+  const p = side ? { x: sg * D[0] / 2, z: -along * D[2] / 2 } : { x: along * D[0] / 2, z: Math.sign(Math.cos(angle)) * D[2] / 2 };
+  return [{ x: p.x - fx * D[2] / 2, z: p.z - fz * D[2] / 2, yaw, v: speed, m: 1500, dims: D }, { x: 0, z: 0, yaw: 0, v: 0, m: mb, dims: D }];
+};
+const cv = document.getElementById("c"), W = innerWidth, H = innerHeight, cols = 4, rows = 2, pw = W / cols, ph = (H - 40) / rows;
+cv.width = W; cv.height = H; const g = cv.getContext("2d");
+const out = [];
+CASES.forEach(([name, angle, along, v0], i) => {
+  const speed = sp ?? v0, [a, b] = stage(angle, along, speed), r = carsMeet(a, b);
+  const ox = (i % cols) * pw + pw / 2, oy = 40 + Math.floor(i / cols) * ph + ph / 2, s = Math.min(pw, ph) / 16;
+  // (World x to the right, z down the page.)
+  const car = (p, col, alpha) => {
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = -fz, rz = fx, hl = D[2] / 2, hw = D[0] / 2;
+    const pt = (u, w) => [ox + (p.x + fx * u + rx * w) * s, oy + (p.z + fz * u + rz * w) * s];
+    g.globalAlpha = alpha; g.fillStyle = col; g.strokeStyle = "#222"; g.lineWidth = 1;
+    g.beginPath(); for (const [u, w] of [[hl, -hw], [hl, hw], [-hl, hw], [-hl, -hw]]) g.lineTo(...pt(u, w)); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "#222"; g.beginPath(); for (const [u, w] of [[hl, -hw], [hl, hw], [hl - 0.7, hw], [hl - 0.7, -hw]]) g.lineTo(...pt(u, w)); g.closePath(); g.fill();
+  };
+  g.globalAlpha = 1; g.strokeStyle = "#bbb"; g.strokeRect(ox - pw / 2 + 2, oy - ph / 2 + 2, pw - 4, ph - 4);
+  const end = Math.max(r.a.t, r.b.t);
+  for (let t = 0; t <= end + 1e-6; t += 0.15) { const k = 0.12 + 0.5 * (t / Math.max(end, 0.01)); car(r.b.at(t), "#3d7bd9", k); car(r.a.at(t), "#d94a3d", k); }
+  car(r.b.end, "#3d7bd9", 0.95); car(r.a.end, "#d94a3d", 0.95);
+  g.globalAlpha = 1; g.fillStyle = "#c00"; g.beginPath(); g.arc(ox + r.contact.x * s, oy + r.contact.z * s, 4, 0, 2 * P); g.fill();
+  const lines = [`${name}, ${speed} m/s${r.a.met || r.b.met ? " (met again)" : ""}`, `struck ${r.b.moved.toFixed(1)} m, ${Math.round(r.b.turned * 57.3)} deg; striker ${r.a.moved.toFixed(1)} m, ${Math.round(r.a.turned * 57.3)} deg`];
+  g.fillStyle = "#111"; g.font = "12px system-ui"; lines.forEach((l, k) => g.fillText(l, ox - pw / 2 + 8, oy - ph / 2 + 18 + k * 15));
+  out.push({ name, speed, face: r.contact.face, struck: { moved: +r.b.moved.toFixed(2), turned_deg: Math.round(r.b.turned * 57.3), t: +r.b.t.toFixed(2) }, striker: { moved: +r.a.moved.toFixed(2), turned_deg: Math.round(r.a.turned * 57.3), t: +r.a.t.toFixed(2) }, met: Boolean(r.a.met || r.b.met) });
+});
+document.getElementById("t").textContent = `Two cars meeting (impact-motion.mjs), from above; red the striker, blue the struck car${mb !== 1500 ? ` (${mb} kg)` : ""}; dark ends their fronts; red dot where they met.`;
+window.__meet = out; window.sheetReady = true;
+</script></body></html>

@@ -95,6 +95,7 @@ import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 import { createFpArms } from "./fp-arms.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
+import { carsMeet } from "./impact-motion.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
 const PLAN_MS_A_FRAME = 4;
 //: Where each car was last drawn (frameCity), for a car whose route waits on budgetPlans.
@@ -3167,8 +3168,11 @@ diffuseColor.rgb *= kbCloth;`);
     // road at speed keeps it, less what rough ground takes: about a quarter of a g. It used to be
     // cut to the crawl at once, so nothing off the road was ever hit hard.)
     const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) });
-    car.yaw = ctl.yaw; car.speed = ctl.v;
     let dx = step.dx, dz = step.dz;
+    // Turned and shoved sideways by a blow (hitInTraffic: impact-motion.mjs), dying away as the
+    // tyres bite again.
+    if (car.kick) { const k = car.kick, age = (performance.now() - k.t0) / 1000, f = Math.exp(-age / 0.5); if (age > 2.5) car.kick = null; else { ctl.yaw += k.w * f * dt; dx += k.vx * f * dt; dz += k.vz * f * dt; } }
+    car.yaw = ctl.yaw; car.speed = ctl.v;
     if (step.event === "parked") notify("Parked. Enter to get out.");
     else if (step.event === "stopped") notify(car.light && car.light.light !== "green" && car.light.toLine < 12 ? "Stopped at the line. Up when it is green." : "Stopped.");
     // City mode's area ends here: the car stops at its edge (not a crash).
@@ -3420,12 +3424,18 @@ diffuseColor.rgb *= kbCloth;`);
       ctx.moveAvatarTo(before.x, before.z, true); car.x = before.x; car.z = before.z;
       car.speed = -Math.sign(car.speed) * Math.min(1.5, speed * 0.15);
       if (rel < 0.8) return;
+      // The blow (impact-motion.mjs): your car checked and turned by where it struck, the other
+      // shoved the way it went and spun by where it was hit -- not stopped dead on the spot.
+      const meet = meetOf({ x: car.x, z: car.z, yaw: car.yaw, v: car.ctl?.v ?? car.speed, model: car.model }, { x: v.x, z: v.z, yaw: v.yaw, v: v.parked ? 0 : other, model: v.model });
+      { const fx0 = -Math.sin(car.yaw), fz0 = -Math.cos(car.yaw), b = meet.blow.a, ahead = b.vx * fx0 + b.vz * fz0;
+        if (car.ctl) car.ctl.v = ahead; car.speed = ahead;
+        car.kick = { t0: now, w: b.w, vx: b.vx - fx0 * ahead, vz: b.vz - fz0 * ahead }; }
       jolts.set(v.id, { t0: now, speed: rel }); district.drivers?.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
       if (rel >= 5) debrisAt((car.x + v.x) / 2, (car.z + v.z) / 2, car.yaw, rel);
       noteIncident("crash", (car.x + v.x) / 2, (car.z + v.z) / 2, true);
       const owner = v.vehicle?.owner;
       // Where each was struck: about the middle of where the two bodies meet.
-      const mx = (car.x * vl + v.x * l) / (l + vl), mz = (car.z * vl + v.z * l) / (l + vl), where = { mine: zoneOn(car, mx, mz), other: zoneOn(v, mx, mz) };
+      const mx = meet.contact.x, mz = meet.contact.z, where = { mine: { ...zoneOn(car, mx, mz), bias: meet.contact.bias }, other: whereOn(meet.contact) };
       // Each crushed by its own stiffness where it was struck, and their glass (bodies.mjs meet).
       try {
         const P = physics(), m = P && carMeets(P, { model: car.model, dims: VEHICLE_DIMS[car.model], kind: car.spec?.kind, speed: rel, zone: where.mine.zone, bias: where.mine.bias, target: P.body(`vehicle:${v.model}`, { dims: VEHICLE_DIMS[v.model], braked: Boolean(v.parked) }), struck_zone: where.other.zone });
@@ -3436,7 +3446,10 @@ diffuseColor.rgb *= kbCloth;`);
         }
       } catch (error) { console.warn("kerbside: car on car", error); }
       dentCar(v.id, where.other, rel);
-      send("collision", { kind: "hit_vehicle", speed: rel, other, where, vehicle: { id: v.id, plate: v.plate, x: v.x, z: v.z, yaw: v.yaw, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: district.roster?.people.get(owner)?.name } })
+      // (Hit hard enough to stand where it is left: slid there before your eyes.)
+      let restAt = { x: v.x, z: v.z, yaw: v.yaw };
+      if (rel >= CRASH.dent_ms && !v.parked && meet.b.moved > 0.05) { slides.set(v.id, { t0: now, path: meet.b }); restAt = { x: meet.b.end.x, z: meet.b.end.z, yaw: meet.b.end.yaw }; }
+      send("collision", { kind: "hit_vehicle", speed: rel, other, where, vehicle: { id: v.id, plate: v.plate, ...restAt, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: district.roster?.people.get(owner)?.name } })
         .then((r) => {
           if (!r.ok) { notify(r.error); return; }
           carMarks();
@@ -7701,6 +7714,7 @@ diffuseColor.rgb *= kbCloth;`);
   const SIM_M = 240;          // cars nearer than this are driven by the rules (fleet.mjs Drivers)
   const flings = new Map();   // someone knocked down: id -> {t0, x, z, dx, dz, speed}
   const jolts = new Map();    // a car in a crash: id -> {t0, speed}
+  const slides = new Map();   // a car shoved by a crash, sliding to where it stands: id -> {t0, path} (impact-motion.mjs)
   const dodge = new Map();    // someone stepping round you: id -> sideways metres
   // The people near you decide for themselves (temperament.mjs): out of the way of a car that
   // is not stopping for them, and -- at a crash or a fight -- to run, to watch, to film it, to
@@ -8559,12 +8573,18 @@ diffuseColor.rgb *= kbCloth;`);
           const half = (VEHICLE_DIMS[at.model] || f.car)[2] / 2, ax = -Math.sin(at.yaw), az = -Math.cos(at.yaw);
           entry.x = at.x + ax * (half - pose.back_m); entry.z = at.z + az * (half - pose.back_m);
           f.sep = { x: entry.x, z: entry.z, along: pose.along }; f.dx = ax; f.dz = az;
+          // (Across the bonnet as the blow pushes them, kept on it: off it, on from there.)
+          entry.x += -az * pose.across; entry.z += ax * pose.across;
         } else {
           const from = f.sep || { x: f.x, z: f.z, along: 0 };
           entry.x = from.x + f.dx * (pose.along - from.along) + rx * pose.across; entry.z = from.z + f.dz * (pose.along - from.along) + rz * pose.across;
         }
         const clip = STRUCK_CLIPS[pose.clip];
-        entry.lift = pose.lift; entry.fall = 1; entry.down = !f.plan.stands; entry.moving = false; entry.yaw = Math.atan2(-f.dx, -f.dz);
+        entry.lift = pose.lift; entry.fall = 1; entry.down = !f.plan.stands; entry.moving = false;
+        // Turned by the blow (crash.mjs struckPose ``turn``): from the way they faced as it came, round
+        // to their back to it as they are scooped up, and on round by where across the front it struck.
+        { const to = Math.atan2(-f.dx, -f.dz) + (pose.turn || 0), k = f.yaw0 === null ? 1 : Math.min(1, age / Math.max(0.12, f.plan.t.a));
+          entry.yaw = f.yaw0 === null ? to : f.yaw0 + ((to - f.yaw0 + Math.PI * 3) % (Math.PI * 2) - Math.PI) * (k * k * (3 - 2 * k)); }
         if (!f.plan.stands) { entry.struck = clip.at(pose.u); entry.hitMove = { name: pose.clip, key: f.t0, at: pose.u * clip.duration }; }
         if (pose.done) {
           if (!f.plan.stands) rests.set(id, { x: entry.x, z: entry.z, yaw: entry.yaw, t: now, crash: true, lying: f.plan.lying, under: f.plan.under, lift: pose.lift, clip: pose.clip, pose: clip.at(1),
@@ -8589,16 +8609,22 @@ diffuseColor.rgb *= kbCloth;`);
         const hurtLying = downFor > LIE_HURT_AFTER_S && figures.canMove?.("LieHurt");
         if (!lying?.crash) entry.hitMove = hurtLying ? { name: "LieHurt", key: "lying" } : { name: "Fall", key: "down" };
         // (Left by a car: lying as the blow left them -- on their back, their face or their side.)
-        else if (hurtLying && lying.lying === "supine") { entry.lift = lying.lift; entry.hitMove = { name: "LieHurt", key: "lying" }; }
+        // (LieHurt is captured lying, its hips a hand off the road: drawn on the ground, not lowered
+        // by the blow's clip's drop, which is for a body posed at standing height -- 2026-12-01.)
+        else if (hurtLying && lying.lying === "supine") { entry.lift = 0; entry.hitMove = { name: "LieHurt", key: "lying" }; }
         else if (lying.clip) { entry.struck = lying.pose; entry.lift = lying.lift; entry.hitMove = { name: lying.clip, key: "rest", at: STRUCK_CLIPS[lying.clip].duration }; }
         if (lying) { entry.x = lying.x; entry.z = lying.z; entry.yaw = lying.yaw; }
         // To be carried (the books: hurt badly enough for hospital): theirs is a scene, and an
         // ambulance comes for them -- on its stretcher while its crew has them, then gone in.
         if (pos.carried) {
-          scenes.casualty(entry, now);
+          // (The way their body lies along the ground: the blow's clip leaves the trunk turned off
+          // the way they face by its own last yaw. The crew lay the stretcher along that.)
+          const axisOff = lying?.crash && lying.clip && !(hurtLying && lying.lying === "supine") ? lying.pose?.yaw || 0 : 0;
+          scenes.casualty({ id, x: entry.x, z: entry.z, yaw: entry.yaw, axis: entry.yaw + axisOff }, now);
           const cp = scenes.casualtyPose(id);
           if (cp?.hidden) continue;
-          if (cp) { entry.x = cp.x; entry.z = cp.z; entry.yaw = cp.yaw; entry.lift = cp.lift; }
+          // On the stretcher (or being lifted onto it): lying as they lay, raised by its deck.
+          if (cp) { entry.x = cp.x; entry.z = cp.z; entry.yaw = cp.yaw - axisOff; entry.lift = (entry.lift || 0) + cp.lift; }
         }
       }
       else {
@@ -8684,6 +8710,9 @@ diffuseColor.rgb *= kbCloth;`);
         // stopped: its scene's, until the tow truck has it -- drawn up behind the truck, then gone.
         if (h0.shop) { base.parked = true; base.damage = null; vehicles.push(base); continue; }
         base.wrecked = true;
+        // (Shoved by the blow: drawn sliding and turning from where it was struck to where it stands.)
+        const sl = slides.get(v.id);
+        if (sl) { const age = (now - sl.t0) / 1000; if (age < sl.path.t) { const q = sl.path.at(age); base.x = q.x; base.z = q.z; base.yaw = q.yaw; } else slides.delete(v.id); }
         scenes.wreck(base, now);
         const wp = scenes.wreckPose(v.id);
         if (wp?.hidden) continue;
@@ -8759,6 +8788,10 @@ diffuseColor.rgb *= kbCloth;`);
       const [bw, , bl] = VEHICLE_DIMS[b.model] || VEHICLE_DIMS.sedan;
       blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.speed || 0, length: bl + (b.towing ? 5 : 0), width: bw });
     }
+    // The scene's holds (crash-scene.mjs): the ambulance at work stops everyone coming up to it until
+    // it has gone; someone lying hurt in the road is solid, passed slowly and wide or waited for.
+    D.holds = scenes.holds().filter((h) => h.kind !== "hurt" || ctx.onRoad?.(h.x, h.z));
+    for (const h of D.holds) if (h.kind === "hurt" && Math.abs(h.x - focus.x) < SIM_M && Math.abs(h.z - focus.z) < SIM_M) blockers.push({ x: h.x, z: h.z, yaw: 0, v: 0, length: 1.8, width: 1.8 });
     // Cyclists are traffic too: a car behind one in a shared lane slows for it.
     // (The residents' own are driven by the rules with the cars, each seen by the other there.)
     for (const b of bikes) if (!b.resident && b.x !== undefined && Math.abs(b.x - focus.x) < SIM_M && Math.abs(b.z - focus.z) < SIM_M) blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.v, length: 1.8, width: 0.65 });
@@ -8929,7 +8962,7 @@ diffuseColor.rgb *= kbCloth;`);
     try { const b = bodyFor(q.person, bodies); height = b.height || 1.75; kg = 75 * (b.build || 1) * (height / 1.75) ** 2; } catch { /* as an average adult */ }
     const offset = at ? Math.max(-1, Math.min(1, ((q.x - at.x) * -dz + (q.z - at.z) * dx) / (dims[0] / 2))) : 0;
     const plan = struckBy({ speed, vehicle, car: dims, person: { height_m: height, kg }, offset, braking: stop === null || stop < speed * speed / 4, seed: hash32(q.id) });
-    flings.set(q.id, { kind: plan.kind, plan, t0: performance.now(), x: q.x, z: q.z, dx, dz, speed, by, car: dims, sep: null });
+    flings.set(q.id, { kind: plan.kind, plan, t0: performance.now(), x: q.x, z: q.z, dx, dz, speed, by, car: dims, sep: null, yaw0: Number.isFinite(q.yaw) ? q.yaw : null });
     // What a body does to the car that hit it: a dent in the bonnet, the windscreen cracked by the head.
     if (plan.dents_bonnet || plan.cracks_windscreen) {
       const where = { zone: "front", bias: offset, at: 0, level: Math.min(0.12, 0.012 * speed), wide: 0.3, glass: plan.cracks_windscreen ? ["windscreen"] : [], scratched: true };
@@ -8937,6 +8970,18 @@ diffuseColor.rgb *= kbCloth;`);
     }
     return plan;
   }
+  //: Two cars meeting (impact-motion.mjs carsMeet): ``a`` struck ``b`` (each {x, z, yaw, v, model}).
+  //: Each one's weight from the engine's body for its kind; a slide stops short of a building.
+  //: { contact, blow, a, b (slides), impact (m/s: the closing speed, and a share of the scrape) }.
+  const kgOf = (model) => { try { const b = physics()?.body(`vehicle:${model}`, { dims: VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan }); return b?.vehicle?.kg || b?.kg || null; } catch { return null; } };
+  function meetOf(a, b) {
+    const body = (q) => { const dims = VEHICLE_DIMS[q.model] || VEHICLE_DIMS.sedan; return { ...q, dims, m: kgOf(q.model) || 1500 * (dims[0] * dims[2]) / (1.84 * 4.6) }; };
+    const m = carsMeet(body(a), body(b), {}, (x, z) => Boolean(district.city?.footprintAt?.(x, z)));
+    const along = Math.max(0, Math.hypot(m.blow.a.vx - m.blow.b.vx, m.blow.a.vz - m.blow.b.vz));
+    return { ...m, impact: Math.hypot(m.blow.closing, 0.35 * along * m.blow.glancing) };
+  }
+  //: The part of the struck car a contact is on, for its marks (crash.mjs impactOn).
+  const whereOn = (c) => (c.face === "front" || c.face === "rear" ? { zone: c.face, bias: c.across, at: 0 } : { zone: c.face, bias: 0, at: -c.along });
   //: A car of the city's that could not stop: it hits you, or someone on foot.
   let lastCityCrash = -Infinity;
   async function carHit(hit, people) {
@@ -8947,13 +8992,18 @@ diffuseColor.rgb *= kbCloth;`);
     // The marks it leaves (crash.mjs): the front of the one that hit -- a body gives less than a
     // car does -- and, of a car hit, the part of it that was struck.
     const hitWhere = { zone: "front", bias: 0, at: 0 };
-    let otherWhere = null;
-    dentCar(hit.car, hitWhere, hit.kind === "vehicle" ? hit.speed : hit.speed * 0.35);
+    let otherWhere = null, meet = null;
     if (hit.kind === "vehicle" && hit.target) {
+      // Where the two met, and what the blow does to each (impact-motion.mjs): the one struck pushed
+      // the way it goes and turned by where it lands, the striker on or round off it; each marked
+      // where it was struck, by how squarely (a glancing blow scrapes, a square one crumples).
       const tv = district.roster?.vehicles.get(hit.who);
-      otherWhere = zoneOn({ ...hit.target, model: tv?.model }, hit.x + dx * 2.2, hit.z + dz * 2.2);
-      dentCar(hit.who, otherWhere, hit.speed);
-    }
+      meet = meetOf({ x: hit.x, z: hit.z, yaw: hit.yaw, v: hit.context?.speed ?? hit.speed, model: v?.model }, { ...hit.target, v: hit.context?.otherSpeed || 0, model: tv?.model });
+      hitWhere.bias = meet.contact.bias;
+      otherWhere = whereOn(meet.contact);
+      dentCar(hit.car, hitWhere, meet.impact);
+      dentCar(hit.who, otherWhere, meet.impact);
+    } else dentCar(hit.car, hitWhere, hit.kind === "vehicle" ? hit.speed : hit.speed * 0.35);
     if (hit.player) {
       noteIncident("crash", hit.x, hit.z, false);
       knockBack(dx, dz, hit.speed);
@@ -8972,10 +9022,13 @@ diffuseColor.rgb *= kbCloth;`);
     const q = hit.kind !== "vehicle" && people.find((x) => x.id === hit.who), other = district.roster?.vehicles.get(hit.who);
     if (!world || !v || (!q && !other)) return;
     const driver = district.roster.people.get(v.owner), targetDriver = other && district.roster.people.get(other.owner);
-    const target = hit.kind === "vehicle" ? { ...hit.target, id: other.id, plate: other.plate, driver: other.owner, driverName: targetDriver?.name, kind: "vehicle", where: otherWhere }
+    // (Each stands where the blow left it, slid there before your eyes: ``slides``.)
+    const rest = (id, path, at) => { if (!path || path.moved < 0.05) return at; slides.set(id, { t0: performance.now(), path }); return { x: path.end.x, z: path.end.z, yaw: path.end.yaw }; };
+    const atA = rest(v.id, meet?.a, { x: hit.x, z: hit.z, yaw: hit.yaw });
+    const target = hit.kind === "vehicle" ? { ...hit.target, ...rest(other.id, meet?.b, hit.target), id: other.id, plate: other.plate, driver: other.owner, driverName: targetDriver?.name, kind: "vehicle", where: otherWhere }
       : { id: q.id, name: q.person?.name, x: q.x, z: q.z, yaw: q.yaw, kind: "person" };
     if (q) struck(q, hit.car, dx, dz, hit.speed, v.model, 0.5, hit);
-    const incident = world.npcCollision({ id: hit.id, vehicle: { id: v.id, plate: v.plate, driver: v.owner, driverName: driver?.name, x: hit.x, z: hit.z, yaw: hit.yaw, where: hitWhere }, target,
+    const incident = world.npcCollision({ id: hit.id, vehicle: { id: v.id, plate: v.plate, driver: v.owner, driverName: driver?.name, x: atA.x, z: atA.z, yaw: atA.yaw, where: hitWhere }, target,
       speed: hit.speed, context: { ...hit.context, region: district.region, lonLat: ctx.toLonLat?.(hit.x, hit.z) } });
     // A partial person in it pays their share out of their own balance (fleet.mjs billPartial):
     // the one time their money moves.
@@ -10281,6 +10334,25 @@ diffuseColor.rgb *= kbCloth;`);
       partsAt: (x, z, r = 0.9) => (ctx.objects?.()?.instancesNear?.(x, z, r, () => true, 20) || []).map((t) => { const m = new THREE.Matrix4(); t.o.getMatrixAt(t.i, m); m.premultiply(t.o.matrixWorld); const up = new THREE.Vector3(0, 1, 0).transformDirection(m); return { a: archetypeId(t.archetype), x: +t.x.toFixed(2), z: +t.z.toFixed(2), up: [+up.x.toFixed(2), +up.y.toFixed(2), +up.z.toFixed(2)], surface: t.o.userData?.surface }; }),
       speed: (v) => { if (!car.active || !car.ctl) return false; car.ctl.v = v; car.speed = v; return true; },
       near: (x, z, reach = 60) => (ctx.objects?.()?.instancesNear?.(x, z, reach, (a) => a.collision.source === "mesh", 600) || []).map((t) => ({ archetype: archetypeId(t.archetype), x: t.x, z: t.z, d: t.d })),
+      //: For checks (the crash renders): car ``a`` of the city's driven into car ``b`` at ``speed``,
+      //: ``angle`` between their ways (0 from behind, pi/2 square into its side, pi head on) and
+      //: ``along`` b's length where it lands (-1 its back .. 1 its front; ends: across its width).
+      //: Booked and drawn as a crash between two of the city's cars is (carHit).
+      crashCars: (a, b, { speed = 12, angle = Math.PI / 2, along = 0 } = {}) => {
+        const A = drawnCars.find((v) => v.id === a), B = drawnCars.find((v) => v.id === b);
+        if (!A || !B) return null;
+        const [bw, , bl] = VEHICLE_DIMS[B.model] || VEHICLE_DIMS.sedan, [, , al] = VEHICLE_DIMS[A.model] || VEHICLE_DIMS.sedan;
+        const yaw = B.yaw + angle, fx = -Math.sin(yaw), fz = -Math.cos(yaw), bfx = -Math.sin(B.yaw), bfz = -Math.cos(B.yaw);
+        // (The point struck on b, and a's middle half its length back from it along its own way.)
+        const side = Math.abs(Math.sin(angle)) > 0.5, sg = Math.sign(Math.sin(angle) || 1);
+        const px = side ? B.x + bfx * along * bl / 2 - sg * bfz * bw / 2 : B.x - bfx * Math.sign(Math.cos(angle)) * bl / 2 - bfz * along * bw / 2;
+        const pz = side ? B.z + bfz * along * bl / 2 + sg * bfx * bw / 2 : B.z - bfz * Math.sign(Math.cos(angle)) * bl / 2 + bfx * along * bw / 2;
+        const hit = { id: `check:${a}:${b}:${Math.round(performance.now())}`, car: a, kind: "vehicle", who: b, speed, x: px - fx * al / 2, z: pz - fz * al / 2, yaw, until: 0,
+          target: { x: B.x, z: B.z, yaw: B.yaw }, context: { speed, otherSpeed: 0, check: true } };
+        lastCityCrash = -Infinity;
+        carHit(hit, visible.people);
+        return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
+      },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
     rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
