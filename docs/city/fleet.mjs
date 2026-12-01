@@ -28,6 +28,10 @@ import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
 import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf } from "./sports.mjs";
 
+//: Someone standing still in the roadway, not hurt (City.offStreet): after ``wait_ms`` there,
+//: walked at ``pace_mps`` to the nearest pavement; ``moved_m``: their day has moved them this far
+//: from where they stood and they go on; ``rejoin_ms``: eased back on to their way over this.
+export const STREET_STILL = { wait_ms: 3000, pace_mps: 1.3, moved_m: 1.5, rejoin_ms: 1200 };
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 const FIRST = ["Alex", "Sam", "Maria", "Wei", "Priya", "Jordan", "Luis", "Mei", "Ana", "Omar", "Grace", "Diego", "Hana", "Noah",
   "Fatima", "Kenji", "Rosa", "Theo", "Aisha", "Marco", "Lena", "Jamal", "Sofia", "Ravi", "Elena", "Kai", "Nadia", "Ivan", "Lucy", "Tomas",
@@ -887,6 +891,8 @@ export class City {
   //: where it is next seen standing.
   legRoute(leg) {
     if (leg.route !== undefined) return leg.route;
+    // (A first route is worked out within the frame's allowance: budgetPlans.)
+    if (!this.mayPlan()) return null;
     const s = this.streets, v = leg.cab || this.roster.vehicles.get(leg.vehicle);
     const a = this.spotOf(v, leg.from), b = this.spotOf(v, leg.to);
     if (!a || !b) { leg.route = null; return null; }
@@ -1511,10 +1517,76 @@ export class City {
   //: be is put out on the nearest outside face of the wall (keepOutside). Walkers cut corners
   //: through buildings and stood in them (2026-11-14): drawn in from a door step by a straight
   //: blend, a door on a wall shared with the house next door, a break spot in a doorway.
+  //: A frame's allowance for working out ways on foot for the first time (a walk's route, its
+  //: line along the pavement, a round's): ``budgetPlans(ms)`` from the page each frame; past it,
+  //: whoever still needs one is worked out on a later frame (``mayPlan`` false), and one already
+  //: drawn stands where they last were meanwhile (personAt). Running into a street of people new
+  //: to the frame planned every one of them in it: 0.8 s of routes and 0.4 s of pavement lines,
+  //: one frame of 1.5 s (2026-11-30). With no allowance set (the tests, the server) there is no
+  //: limit.
+  budgetPlans(ms) { this._planUntil = performance.now() + ms; }
+  mayPlan() {
+    if (this._planUntil === undefined || performance.now() < this._planUntil) return true;
+    this._planDeferred = true;
+    return false;
+  }
   personAt(p, t, seg = segAt(this.planOf(p, t).segs, t.minute), focus = null) {
-    const pos = this.placeOnFoot(p, t, seg, focus);
+    this._planDeferred = false;
+    let pos = this.placeOnFoot(p, t, seg, focus);
+    const last = this._lastOnFoot ??= new Map();
+    if (!pos && this._planDeferred) {
+      // Not worked out this frame: where they were a moment ago, if they were drawn.
+      const was = last.get(p.id);
+      return was && t.ms - was.ms < 2000 ? { ...was.pos } : null;
+    }
+    if (pos && !pos.indoors) { if (last.size > 3000) last.delete(last.keys().next().value); last.set(p.id, { pos: { ...pos }, ms: t.ms }); }
     if (pos && pos.mode === "walk" && !pos.indoors && !pos.through && !pos.down && this.guardWalls !== false) this.keepOutside(pos, seg?.mode === "wait" ? "wait" : seg?.kind === "go" ? "walk" : seg?.kind || "stay");
+    if (pos && pos.mode === "walk" && !pos.indoors && !pos.through && !pos.down) this.offStreet(p, pos, t, seg);
+    else this._streetStill?.delete(p.id);
     return pos;
+  }
+  //: Someone on foot standing still in the roadway, not hurt (``down`` is left where they fell),
+  //: for STREET_STILL.wait_ms: nudged to the nearest pavement (pavementBy) at a walk, and stood
+  //: there; when their day moves them on (another part of it, or their own way leading off),
+  //: they are eased back on to their route over rejoin_ms. Walkers held in a lane -- a wait put
+  //: in the road, a walk paused on a crossing that never cleared -- stood in the traffic for as
+  //: long as their day said (2026-11-30). ``this._streetStill``: id -> where each one is in this.
+  offStreet(p, pos, t, seg) {
+    const K = this.kerbside, S = STREET_STILL, now = t.ms;
+    if (!K?.onRoad || !Number.isFinite(now)) return;
+    const memo = this._streetStill ??= new Map();
+    // (Those no longer asked after -- gone out of reach -- are let go now and then.)
+    if (memo.size > 400) for (const [id, r] of memo) if (now - (r.back?.t0 ?? r.t0 ?? r.since) > 60000) memo.delete(id);
+    let m = memo.get(p.id);
+    // Easing back on to their route after a nudge.
+    if (m?.back) {
+      const f = Math.min(1, (now - m.back.t0) / S.rejoin_ms);
+      if (f >= 1 || m.seg !== seg) { memo.delete(p.id); return; }
+      const k = f * f * (3 - 2 * f);
+      pos.x = m.back.x + (pos.x - m.back.x) * k; pos.z = m.back.z + (pos.z - m.back.z) * k;
+      return;
+    }
+    const inRoad = K.onRoad(pos.x, pos.z);
+    if (!m) {
+      if (!pos.moving && inRoad) memo.set(p.id, { since: now, seg, x: pos.x, z: pos.z });
+      return;
+    }
+    const left = m.seg !== seg || Math.hypot(pos.x - m.x, pos.z - m.z) > S.moved_m;
+    if (!m.to) {
+      // Moved on by themselves, or out of the road: nothing to do.
+      if (left || pos.moving || !inRoad) { memo.delete(p.id); return; }
+      if (now - m.since < S.wait_ms) return;
+      const to = this.pavementBy(pos.x, pos.z);
+      if (!to) { m.since = now; return; }   // (no pavement in reach: looked at again later)
+      m.to = to; m.from = [pos.x, pos.z]; m.t0 = now;
+      m.ms = Math.max(400, (Math.hypot(to.x - pos.x, to.z - pos.z) / S.pace_mps) * 1000);
+      this.streetNudges = (this.streetNudges || 0) + 1;
+    }
+    const f = Math.min(1, (now - m.t0) / m.ms), x = m.from[0] + (m.to.x - m.from[0]) * f, z = m.from[1] + (m.to.z - m.from[1]) * f;
+    if (left && f >= 1) { m.back = { x, z, t0: now }; m.to = null; m.seg = seg; return this.offStreet(p, pos, t, seg); }
+    if (f < 1) { pos.yaw = Math.atan2(-(m.to.x - m.from[0]), -(m.to.z - m.from[1])); pos.moving = true; }
+    else pos.moving = false;
+    pos.x = x; pos.z = z; pos.offStreet = true;
   }
   // -- the buildings' walls ---------------------------------------------------------------------
   //: The district's footprints (its places' rings) in a grid, for asking what a point is inside.
@@ -1854,7 +1926,7 @@ export class City {
       // On the pavement, over the streets at the crosswalks (pavementRoute), as far along as
       // the waits at the kerb have left them (walkLags: held there, then a quicker step after).
       const a0 = this.anchor(seg.from, seg.fromXZ), a1 = this.anchor(seg.to, seg.toXZ);
-      if (seg.pave === undefined) seg.pave = this.paveFor(p, route, { from: a0, to: a1 });
+      if (seg.pave === undefined) { if (!this.mayPlan()) return null; seg.pave = this.paveFor(p, route, { from: a0, to: a1 }); }
       const pave = seg.pave, L = pave.length, pace = L / Math.max(1, (seg.t1 - seg.t0) * 60);
       // Fewer on the narrow walks: a walk mostly along one is out of sight more often (decided
       // once, with the walk's way, before they are ever drawn).
@@ -2011,6 +2083,7 @@ export class City {
   }
   walkRoute(seg) {
     if (seg.route !== undefined) return seg.route;
+    if (!this.mayPlan()) return null;
     const s = this.streets, P = this.roster.places;
     const end = (id, xz) => xz ? s.nearest(xz[0], xz[1], "walk", 120) : P.get(id)?.node;
     const a = end(seg.from, seg.fromXZ), b = end(seg.to, seg.toXZ);
@@ -2117,6 +2190,7 @@ export class City {
     const key = `${p.id}:${t.day}:${Math.round(seg.t0)}:${leg}`;
     let r0 = this.roams.get(key);
     if (r0 === undefined) {
+      if (!this.mayPlan()) return null;
       const r = rng(p.id, t.day, seg.act.kind, leg), drive = seg.drive, mode = drive ? "drive" : "walk";
       // A round at work on foot is walked on the worker's own patch (the same every day), not
       // out from the door and back with everyone else who works from it.
@@ -2247,7 +2321,9 @@ export class City {
     // (The first scan, with nothing yet drawn, takes longer slices: it used to take one, of up
     // to half a minute.)
     const deadline = performance.now() + (budget === Infinity ? SCAN_FIRST_SLICE_MS : SCAN_SLICE_MS);
-    const over = () => !whole && (n & 31) === 0 && n > 0 && performance.now() > deadline;
+    // (Asked every fourth: one first plan can take tens of milliseconds, and asked every
+    // thirty-second the slice ran to 740 ms when a run brought a street of new people in, 2026-11-30.)
+    const over = () => !whole && (n & 3) === 0 && n > 0 && performance.now() > deadline;
     for (; S.i < S.P.length && n < budget && !over(); S.i += 1, n += 1) {
       const p = S.P[S.i], t = own ? own(p.id, t0) : t0;
       const plan = this.planOf(p, t), seg = segAt(plan.segs, t.minute);

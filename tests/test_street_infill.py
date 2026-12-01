@@ -143,7 +143,7 @@ console.log(JSON.stringify({ before, bridged: pavementSurfaceAt(20, -6), kerbsid
     assert got["road"] is None
     assert got["stats"]["bridged_m"] == pytest.approx(9)
     assert got["lowest"] == pytest.approx(0.06)       # its kerb face goes down to the road
-    assert got["highest"] == pytest.approx(0.18 - 0.003)
+    assert got["highest"] == pytest.approx(0.18)          # the strip by the house at the pavement's own top
     assert got["basis"] == "inferred"
 
 

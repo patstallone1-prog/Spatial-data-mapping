@@ -93,6 +93,10 @@ import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 import { createFpArms } from "./fp-arms.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
+//: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
+const PLAN_MS_A_FRAME = 4;
+//: Where each car was last drawn (frameCity), for a car whose route waits on budgetPlans.
+const lastCarAt = new Map();
 //: The phone (docs/79-phone.md) in place of the top bar's buttons and cards: ``?phone=0`` brings
 //: the old bar back (for comparing, and for the checks written against it).
 const PHONE_UI = (() => { try { return new URLSearchParams(globalThis.location?.search || "").get("phone") !== "0"; } catch { return true; } })();
@@ -990,7 +994,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (have !== undefined) return have === "loading" ? null : have;
     if (!ctx.loadModel) { bodyModels.set(file, null); return null; }
     bodyModels.set(file, "loading");
-    bodyLoads.set(file, ctx.loadModel(ctx.asset(file)).then((gltf) => { const parts = fleetParts(THREE, gltf); bodyModels.set(file, parts); return parts; })
+    bodyLoads.set(file, ctx.loadModel(ctx.asset(file)).then((gltf) => { const parts = fleetParts(THREE, gltf, { outward: /-mid\.glb$/.test(file) }); bodyModels.set(file, parts); return parts; })
       .catch((error) => { bodyModels.set(file, null); console.warn("kerbside: a vehicle model did not load", file, error); return null; }));
     return null;
   }
@@ -7473,7 +7477,12 @@ diffuseColor.rgb *= kbCloth;`);
       detailNow = detailField({ x: focus.x, z: focus.z }, { vx: fv.vx, vz: fv.vz, ahead: routeAheadNow(), look: EYE.ok ? [EYE.fx, EYE.fz] : null });
       // The city's frame never takes the page's with it: one car or person that cannot be placed
       // is left out of this frame (said once), and the world goes on being drawn.
+      // (Ways on foot worked out for the first time: a few milliseconds of it a frame -- fleet.mjs budgetPlans.)
+      district.city?.budgetPlans?.(PLAN_MS_A_FRAME);
       try { visible = frameCity(t, dt, now, focus); } catch (error) { if (!frameFailed) { frameFailed = true; console.warn("kerbside: the living city skipped a frame", error); } }
+      // (Where each car was drawn, for one whose next route waits a frame or two: frameCity.)
+      for (const v of visible?.vehicles || []) if (Number.isFinite(v.x)) { const q = lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.at = now; } else lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, at: now }); }
+      if (lastCarAt.size > 2000) for (const [id, q] of lastCarAt) if (now - q.at > 5000) lastCarAt.delete(id);
       // Where the real routes run, the buses are theirs (the timetable's), not the crowd's.
       if (district.lines?.length) visible.vehicles = visible.vehicles.filter((v) => v.model !== "bus");
       // (A patrol car of the city's answering a call is drawn as it answers, not on its round.)
@@ -8515,8 +8524,13 @@ diffuseColor.rgb *= kbCloth;`);
           continue;
         }
         leg = round; route = round.route; key = `${v.id}:${round.key}`;
-      } else { route = c.legRoute(leg); key = City.legKey(v, leg, tv.day); }
-      if (!route || route.length < 1) continue;
+      } else { c._planDeferred = false; route = c.legRoute(leg); key = City.legKey(v, leg, tv.day); }
+      if (!route || route.length < 1) {
+        // Its route not worked out this frame (budgetPlans): where it was drawn a moment ago.
+        const was = !route && c._planDeferred && lastCarAt.get(v.id);
+        if (was && now - was.at < 2000) { base.x = was.x; base.z = was.z; base.yaw = was.yaw; base.moving = false; vehicles.push(base); }
+        continue;
+      }
       const startS = (dayStart + leg.t0 * 60000) / 1000, durS = Math.max(1, (leg.t1 - leg.t0) * 60);
       const sched = (ts) => Math.max(0, Math.min(1, (ts + shift - startS) / durS)) * route.length;
       const unsched = (d) => startS + (d / route.length) * durS - shift;

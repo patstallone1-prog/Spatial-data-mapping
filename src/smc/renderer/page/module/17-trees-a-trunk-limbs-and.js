@@ -147,7 +147,9 @@ var streetTreesReady = HEADSET || !vegetationLibrary ? Promise.resolve(null) : (
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), gltfs = new Map();
   await Promise.all(Object.keys(lib.STREET_TREES).filter((id) => index.trees[id]).map(async (id) =>
     gltfs.set(id, await loader.loadAsync(sharedAsset(`nature/trees/${index.trees[id].file}`)))));
-  streetTreeModels = lib.streetTreeGroups(THREE, gltfs, streetTreeLeafMaterial(), (m) => { foliageMotion?.apply(m, "bark"); return m; });
+  // Their trunks and limbs our own (OWN_BARK): the models' were slivers that broke up on screen.
+  const own = vegetationLibrary.barkTube ? { barkTube: vegetationLibrary.barkTube, material: treeBarkMaterial("model", 0x5a4a3a) } : null;
+  streetTreeModels = lib.streetTreeGroups(THREE, gltfs, streetTreeLeafMaterial(), (m) => { foliageMotion?.apply(m, "bark"); return m; }, own);
   streetTreeLibrary = lib;
   return streetTreeModels;
 })().catch((error) => { console.warn("kerbside: the imported street trees did not load", error); return null; });
@@ -1410,13 +1412,22 @@ function onPublicPath(x, z) { return pathTreadAt(x, z, -0.1); }
 //: yard; where the building itself comes up to the street the building is the boundary, and the
 //: fence drawn on along its front stood a few steps before its doors (Marina Middle School on
 //: Chestnut Street, 2026-11-23).
-const FENCE_FRONT = { wall_m: 9, street_m: 10 };
-function fenceBeforeFront(x, z, ux, uz) {
+//: ``school_wall_m``: a school's own line (module 18 buildPropertyFences) is fenced round its
+//: yard only: where its building stands up to this far behind the line, the ground between is the
+//: school's front -- a planted strip, a forecourt -- open to the street. The fence along Chestnut
+//: ran on past the yard across Marina Middle School's front strip, 4 to 13 m deep before its
+//: south building; it ends now where the building starts (2026-11-30). (Its car park by
+//: Fillmore, 30 m and more across, is yard, and fenced.)
+const FENCE_FRONT = { wall_m: 9, street_m: 10, school_wall_m: 24 };
+//: ``inside(x, z)``: the property's own side, where its building must be (a school's: not the
+//: houses across the street, which cut the yard's fence short of the school's corner).
+function fenceBeforeFront(x, z, ux, uz, wallM = FENCE_FRONT.wall_m, inside = null) {
   if (typeof buildingAt !== "function" || typeof insideCarriageway !== "function") return false;
   const nx = -uz, nz = ux;
   for (const side of [1, -1]) {
+    if (inside && !inside(x + nx * side * 1.0, z + nz * side * 1.0)) continue;
     let wall = false, street = false;
-    for (let d = 1.5; d <= FENCE_FRONT.wall_m && !wall; d += 1.5) wall = Boolean(buildingAt(x + nx * side * d, z + nz * side * d));
+    for (let d = 1.5; d <= wallM && !wall; d += 1.5) wall = Boolean(buildingAt(x + nx * side * d, z + nz * side * d));
     if (!wall) continue;
     for (let d = 1; d <= FENCE_FRONT.street_m && !street; d += 1.5) street = insideCarriageway(x - nx * side * d, z - nz * side * d, 0);
     if (street) return true;
@@ -1743,6 +1754,8 @@ const COURT_STYLE = {
 //: as a car park beside it. (A tint over the concrete texture: SIDEWALK is pale, so the tint is
 //: the colour the slab comes out.)
 const COURT_SLAB_GREY = 0xb3b0a8, COURT_SLAB_TONE = 0.33;
+//: The courts whose filler is poured in the court's own colour (buildCourts).
+const COURT_POURED = /^basketball/;
 function courtSlabColour(style) {
   const play = style.play ?? style.surround ?? COURT_SLAB_GREY, k = COURT_SLAB_TONE;
   const mix = (shift) => Math.round(((COURT_SLAB_GREY >> shift) & 255) * (1 - k) + ((play >> shift) & 255) * k);
@@ -2073,19 +2086,34 @@ function buildCourts(ground) {
   // fence -- plain concrete, unpainted, toned to the court ("slab:<colour>", courtSlabColour).
   // Its pad was the park's grass, and a tennis court's fence held as much lawn as court
   // (Moscone, 2026-11-24). A field (soccer: surround null) is grass still.
+  // A basketball court's filler -- the pad round and between its courts, out to the fence -- is
+  // one continuous pour in the court's own main colour ("pour:<colour>"), in a park or out of
+  // one: a dark asphalt ring or a pale slab round the blue court read as a separate surface
+  // (2026-11-30). The same surface as the court, so the court and its filler are one ground.
   const byVariant = new Map();
   for (const pitch of pitches) {
     const style = COURT_STYLE[pitch.s];
     if (!style) continue;
     const [lon, lat] = ringCentroid(pitch.p);
     const inPark = style.surround === null ? -1 : parkVariantAt(lon, lat);
-    const variant = inPark === -1 ? -1 : inPark !== null ? `slab:${courtSlabColour(style)}` : `hard:${style.surround}`;
+    const variant = inPark === -1 ? -1 : COURT_POURED.test(pitch.s) ? `pour:${style.play}`
+      : inPark !== null ? `slab:${courtSlabColour(style)}` : `hard:${style.surround}`;
     if (!byVariant.has(variant)) byVariant.set(variant, []);
     byVariant.get(variant).push(pitch.p);
   }
   for (const [variant, rings] of byVariant) {
     const geom = ringGeometry(rings, COURT_Y);
     if (!geom) continue;
+    if (typeof variant === "string" && variant.startsWith("pour:")) {
+      // The court's own surface (the playing surface's material below): no joints, no seam.
+      const pad = addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+        map: courtSurface(Number(variant.slice(5))), color: 0xffffff, roughness: 0.9, metalness: 0.0,
+        side: THREE.DoubleSide, depthWrite: false,
+      })), "court");
+      pad.renderOrder = -0.5;
+      pad.userData.courtPour = true;
+      continue;
+    }
     if (typeof variant === "string" && variant.startsWith("slab:")) {
       const pad = addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
         map: SIDEWALK, color: Number(variant.slice(5)), roughness: 0.93, metalness: 0.0,

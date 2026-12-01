@@ -15,7 +15,7 @@ test("a trip with no lawful way by the streets has no route: never a straight li
   assert.match(leg, /else if \(start !== b\.node\) \{ leg\.route = null; return null; \}/);
   assert.doesNotMatch(leg, /push\(n\.x, n\.z, 3, "residential", b\.node\)/, "the straight line to the far node");
   // What reads a route already takes "none" (two pieces of the district were always that).
-  assert.match(VIEW, /if \(!route \|\| route\.length < 1\) continue;/);
+  assert.match(VIEW, /if \(!route \|\| route\.length < 1\) (continue;|\{[^}]*budgetPlans[\s\S]{0,400}?\n\s*continue;)/);
 });
 
 test("a car whose place has gone far off stands where it is, or is there unseen; none steps into a wall", () => {

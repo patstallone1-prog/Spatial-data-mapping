@@ -168,5 +168,14 @@ test("a hard court in a park stands on a concrete slab toned to the court, out t
   const [r, g, b] = rgb(tennis);
   assert.ok(g > r && g > b, "greener than the plain grey");
   assert.ok(rgb(grey).every((v, i) => Math.abs(v - rgb(tennis)[i]) < 70), "still concrete, not paint");
-  assert.ok(trees.includes("const variant = inPark === -1 ? -1 : inPark !== null ? `slab:${courtSlabColour(style)}` : `hard:${style.surround}`;"));
+  assert.ok(trees.includes(": inPark !== null ? `slab:${courtSlabColour(style)}` : `hard:${style.surround}`;"));
+});
+
+test("a basketball court's filler is one pour in the court's own colour, in a park or out", () => {
+  assert.ok(trees.includes("const COURT_POURED = /^basketball/;"));
+  assert.ok(trees.includes("COURT_POURED.test(pitch.s) ? `pour:${style.play}`"));
+  // Drawn with the court's own surface material: no joints (not SIDEWALK), the play colour.
+  const pour = trees.slice(trees.indexOf('variant.startsWith("pour:")'), trees.indexOf('variant.startsWith("slab:")'));
+  assert.match(pour, /map: courtSurface\(Number\(variant\.slice\(5\)\)\)/);
+  assert.doesNotMatch(pour, /SIDEWALK/);
 });

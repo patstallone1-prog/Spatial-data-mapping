@@ -1103,7 +1103,12 @@ function cyclewaySides(way) {
 const BIKE_GAP_INFER_M = 45.0;
 const BIKE_GAP_STRAIGHT_DEG = 20.0;
 const bikeInferenceStats = { ways: 0, metres: 0 };
+//: Off (2026-11-30): a lane is drawn only where it was mapped. A short untagged piece is most
+//: often a junction's own piece of the street, and a lane guessed through it ran green into the
+//: crossroads; where the lane is not measured it ends at the edge of the block.
+const BIKE_GAP_INFER = false;
 function inferBikeLaneGaps(ways) {
+  if (!BIKE_GAP_INFER) return;
   const ends = new Map();
   const keyOf = (p) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
   const bearingAt = (pts, atStart) => {
@@ -1196,6 +1201,8 @@ function crossbikeDashOnIsland(dash) {
 //: A crossbike: the dashed green trail San Francisco paints across the mouth of a junction where
 //: the lane has no paint of its own.
 const BIKE_CROSSBIKE_MARK_M = 0.9;
+//: Whether a way's crossbikes are on record (a mapped crossbike=yes), not inferred.
+const BIKE_CROSSBIKE_MEASURED = (way) => !!way && (way.crossbike === "yes" || way.crossbike === true);
 const BIKE_CROSSBIKE_GAP_M = 0.9;
 //: The skip line through a mixing zone -- two feet of paint, four of road.
 const BIKE_SKIP_M = 0.6;
@@ -1774,7 +1781,11 @@ function addBikeLaneMarkings(way, renderPoints, roadWidth, roadTop) {
     for (const run of bikeLaneZones(lane, way, stepped)) {
       if (run.label === "crossing") {
         // No lane lines across a junction -- the lane has no priority there and painting its
-        // edges through would say it did. San Francisco marks the gap with a crossbike instead.
+        // edges through would say it did. San Francisco marks some gaps with a crossbike, but
+        // which ones is not measured here: a crossbike guessed at every junction ran the green
+        // into the crossroads. Unless the way says one is painted (crossbike=yes), the lane
+        // ends at the edge of the block (2026-11-30).
+        if (!BIKE_CROSSBIKE_MEASURED(way)) continue;
         for (const dash of dashRuns(run.points, BIKE_CROSSBIKE_MARK_M, BIKE_CROSSBIKE_GAP_M)) {
           // Not on an island the trail passes over (Fillmore's median end at Bay): paint is on
           // the road, and the rider rides round the nose or over its cut, never up its kerb.

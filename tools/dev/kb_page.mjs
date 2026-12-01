@@ -25,6 +25,8 @@
 //   --click "720,430"       STEP: a left click at that point ("right:720,430" for a right click)
 //   --wait 5                STEP: wait that many seconds
 //   --measure               STEP: heap after a collection, GPU objects, triangles drawn, frame times
+//   --profile-start         STEP: start the page's CPU profiler (1 ms samples)
+//   --profile-stop <file>   STEP: stop it and write the .cpuprofile (open in Chrome's DevTools)
 //
 // Prints one JSON object: { ready, loadS, steps: [...], failedRequests, exceptions }.
 // The static server answers /store/* from the deployed site, since the bucket is not local.
@@ -39,7 +41,7 @@ import { acquireHeavyLock, requireDisk } from "./heavy_lock.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LIVE = "https://spatial-data-mapping.vercel.app";
-const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure"]);
+const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure", "profile-stop"]);
 const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready"]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -51,6 +53,7 @@ export function parseArgs(argv) {
     if (flag === "no-store") options.store = false;
     else if (flag === "console") options.console = true;
     else if (flag === "measure") options.steps.push({ measure: true });
+    else if (flag === "profile-start") options.steps.push({ "profile-start": true });
     else if (STEP_FLAGS.has(flag)) options.steps.push({ [flag]: argv[++i] });
     else if (VALUE_FLAGS.has(flag)) options[flag] = argv[++i];
     else throw new Error(`unknown option --${flag}`);
@@ -263,6 +266,15 @@ async function run(options) {
           await send("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse });
           await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse });
         } else if (step.wait) await sleep(Number(step.wait) * 1000);
+        else if (step["profile-start"]) {
+          await send("Profiler.enable");
+          await send("Profiler.setSamplingInterval", { interval: 1000 });
+          await send("Profiler.start");
+        } else if (step["profile-stop"]) {
+          const { profile } = await send("Profiler.stop");
+          fs.mkdirSync(path.dirname(path.resolve(step["profile-stop"])), { recursive: true });
+          fs.writeFileSync(step["profile-stop"], JSON.stringify(profile));
+        }
         else if (step.measure) {
           await send("HeapProfiler.collectGarbage");
           result.value = JSON.parse(await evaluate(MEASURE));

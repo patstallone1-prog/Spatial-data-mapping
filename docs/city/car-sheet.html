@@ -29,7 +29,7 @@ const xs = bodies.map((b) => { const w = Math.max(bodyDims(b)[0], 2.3); x += w /
 const mid = x / 2;
 await Promise.all(LODS.map((lod, row) => Promise.all(bodies.map(async (body, i) => {
   const gltf = await loader.loadAsync("../" + bodyFile(body, lod));
-  const parts = fleetParts(THREE, gltf), g = new THREE.Group();
+  const parts = fleetParts(THREE, gltf, { outward: lod === "mid" }), g = new THREE.Group();
   let tris = 0;
   for (const part of parts) {
     const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: lod === "full" }), 1);

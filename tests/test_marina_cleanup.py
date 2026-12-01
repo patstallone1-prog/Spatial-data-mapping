@@ -148,6 +148,10 @@ console.log(JSON.stringify({ stats: frontageSetbackStats, rings: rings.length, f
     assert "const lawnDrawnAt = (x, z) => !parkPavementAt(x, z) && (" in js
     # Every station the survey's reach stopped short is handed on.
     assert "if (to + FRONTAGE_PROBE_M > reach)" in _extract("addFrontageFillSteps", js)
+    # The fill and the setbacks at the pavement's own height, from its drawn edge (2026-11-30):
+    # the square nearest the houses is the same layer as the rest of the sidewalk.
+    assert "const FRONTAGE_BELOW_M = 0;" in js
+    assert "fillFrom = Math.abs(from - edge) <= 0.15 ? edge : from - 0.05;" in _extract("addFrontageFillSteps", js)
 
 
 def test_the_street_photographs_light_a_surface_on_the_side_that_is_seen():
