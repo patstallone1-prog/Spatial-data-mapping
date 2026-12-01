@@ -503,7 +503,8 @@ function setAppMode(mode) {
       followYaw: (yaw, dt) => {
         let d = yaw - state.yaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        state.yaw += d * Math.min(1, dt * 3);
+        // (Under the camera rig its anchor does the following: module 32.)
+        if (!(typeof cameraRigOn === "function" && cameraRigOn())) state.yaw += d * Math.min(1, dt * 3);
         state.target.copy(avatar.position); placeCamera();
       },
       waterAt: (x, z) => cityWaterAt(x, z),

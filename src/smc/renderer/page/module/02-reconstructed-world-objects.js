@@ -846,6 +846,8 @@ PROXY_LIGHT.fineMoving ||= { value: null };
 PROXY_LIGHT.fineMat ||= { value: new THREE.Matrix4() };
 PROXY_LIGHT.fineK ||= { value: new THREE.Vector4(0, 1 / 2048, 0.07, 0.0001) };   // strength, a texel, the look-up's step off the surface (m), the depth it is brought forward
 PROXY_LIGHT.fineDir ||= { value: new THREE.Vector3(0, 1, 0) };                    // towards the sun
+PROXY_LIGHT.fineMatM ||= { value: new THREE.Matrix4() };                           // the moving map's (drawn from the sun as it is now)
+PROXY_LIGHT.fineWarp ||= { value: new THREE.Vector4(0, 0, 1 / 699, 0) };          // the still map read as the sun is now: uv a metre toward it, depth a metre toward it, on
 // How each material meets the sun (docs/reflectance.mjs): x its roughness (under 0: the drawn
 // material's own), y the share it mirrors head on. One uniform to a material, so the catalogue's
 // figures arrive without a program being compiled again.
@@ -865,11 +867,11 @@ PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
   const begin = THREE.ShaderChunk.lights_fragment_begin, call = "getDirectionalLightInfo( directionalLight, directLight );";
   if (!begin.includes(call)) { if (!P.missed++) console.warn("kerbside: this three.js lights differently; no shadows"); return; }
   shader.uniforms.kbPLMap = P.map; shader.uniforms.kbPLBounce = P.bounce; shader.uniforms.kbPLBox = P.box; shader.uniforms.kbPLK = P.k; shader.uniforms.kbPLSun = P.sun; shader.uniforms.kbPLLampMap = P.lampMap; shader.uniforms.kbPLLamp = P.lamp;
-  shader.uniforms.kbFSMap = P.fineMap; shader.uniforms.kbFSMoving = P.fineMoving; shader.uniforms.kbFSMat = P.fineMat; shader.uniforms.kbFSK = P.fineK; shader.uniforms.kbFSDir = P.fineDir; shader.uniforms.kbSOpt = P.opticsOf(material);
+  shader.uniforms.kbFSMap = P.fineMap; shader.uniforms.kbFSMoving = P.fineMoving; shader.uniforms.kbFSMat = P.fineMat; shader.uniforms.kbFSK = P.fineK; shader.uniforms.kbFSDir = P.fineDir; shader.uniforms.kbFSMatM = P.fineMatM; shader.uniforms.kbFSW = P.fineWarp; shader.uniforms.kbSOpt = P.opticsOf(material);
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;")
     .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 kbPLp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nkbPLp = instanceMatrix * kbPLp;\n#endif\nkbPLw = (modelMatrix * kbPLp).xyz; }");
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;\nuniform sampler2D kbPLMap; uniform sampler2D kbPLBounce; uniform vec4 kbPLBox; uniform vec4 kbPLK; uniform vec3 kbPLSun; uniform sampler2D kbPLLampMap; uniform vec4 kbPLLamp;\nuniform sampler2D kbFSMap; uniform sampler2D kbFSMoving; uniform mat4 kbFSMat; uniform vec4 kbFSK; uniform vec3 kbFSDir; uniform vec2 kbSOpt;\nfloat kbFSLit(vec2 kbFSuv, float kbFSz) { return step(kbFSz, min(texture2D(kbFSMap, kbFSuv).r, texture2D(kbFSMoving, kbFSuv).r)); }")
+    .replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;\nuniform sampler2D kbPLMap; uniform sampler2D kbPLBounce; uniform vec4 kbPLBox; uniform vec4 kbPLK; uniform vec3 kbPLSun; uniform sampler2D kbPLLampMap; uniform vec4 kbPLLamp;\nuniform sampler2D kbFSMap; uniform sampler2D kbFSMoving; uniform mat4 kbFSMat; uniform vec4 kbFSK; uniform vec3 kbFSDir; uniform mat4 kbFSMatM; uniform vec4 kbFSW; uniform vec2 kbSOpt;\nfloat kbFSLit(sampler2D kbFSm, vec2 kbFSuv, float kbFSz) { return step(kbFSz, texture2D(kbFSm, kbFSuv).r); }\nfloat kbFSPcf(sampler2D kbFSm, vec2 kbFSuv, float kbFSz, float kbFSt) { vec2 kbFt = kbFSuv / kbFSt - 0.5, kbFf = fract(kbFt), kbFb = (floor(kbFt) + 0.5) * kbFSt; return mix(mix(kbFSLit(kbFSm, kbFb, kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt, 0.0), kbFSz), kbFf.x), mix(kbFSLit(kbFSm, kbFb + vec2(0.0, kbFSt), kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt), kbFSz), kbFf.x), kbFf.y); }")
     .replace("#include <lights_fragment_begin>", `float kbLit = 1.0, kbSky = 1.0; vec3 kbBnc = vec3(0.0);
 if (kbPLK.w > 0.0) {
   vec3 kbN = inverseTransformDirection(normal, viewMatrix);
@@ -888,13 +890,30 @@ if (kbPLK.w > 0.0) {
     // Near you the shadow is the fine one: is anything between this point and the sun, as the
     // sun sees it? Four texels about the point, weighed by where it lies among them.
     if (kbFSK.x > 0.0) {
-      vec4 kbFp = kbFSMat * vec4(kbPLw + kbN * (kbFSK.z * (1.0 - 0.7 * clamp(dot(kbN, kbFSDir), 0.0, 1.0))), 1.0);
+      vec4 kbFw = vec4(kbPLw + kbN * (kbFSK.z * (1.0 - 0.7 * clamp(dot(kbN, kbFSDir), 0.0, 1.0))), 1.0);
+      vec4 kbFp = kbFSMat * kbFw, kbFm = kbFSMatM * kbFw;
       vec2 kbFi = min(kbFp.xy, 1.0 - kbFp.xy);
       float kbFe = smoothstep(0.0, 1.0, clamp(min(kbFi.x, kbFi.y) * 8.0, 0.0, 1.0)) * kbFSK.x * step(kbFp.z, 1.0) * step(0.0, kbFp.z);
       if (kbFe > 0.0) {
         float kbFz = kbFp.z - kbFSK.w;
-        vec2 kbFt = kbFp.xy / kbFSK.y - 0.5, kbFf = fract(kbFt), kbFb = (floor(kbFt) + 0.5) * kbFSK.y;
-        float kbFl = mix(mix(kbFSLit(kbFb, kbFz), kbFSLit(kbFb + vec2(kbFSK.y, 0.0), kbFz), kbFf.x), mix(kbFSLit(kbFb + vec2(0.0, kbFSK.y), kbFz), kbFSLit(kbFb + vec2(kbFSK.y), kbFz), kbFf.x), kbFf.y);
+        // The still map was drawn with the sun a little back along its path: the point's line to
+        // the sun now is followed across it (fine-shadows.mjs warp). First the thing that shaded
+        // it then, so far along; else a few steps out toward the sun. The first that stands in the
+        // line is what shades it now, and the map is read there.
+        vec2 kbFuv = kbFp.xy; float kbFzs = kbFz;
+        if (kbFSW.w > 0.0) {
+          float kbFk = 1.0 / 699.0, kbFhit = -1.0;
+          float kbFt0 = max(0.0, (kbFz - texture2D(kbFSMap, kbFp.xy).r) / kbFk);
+          if (kbFt0 > 0.05 && texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFt0).r < kbFz - kbFt0 * kbFSW.z - 0.0004) kbFhit = kbFt0;
+          for (int kbFj = 0; kbFj < 4; kbFj++) {
+            if (kbFhit >= 0.0) break;
+            float kbFtj = kbFj == 0 ? 1.5 : kbFj == 1 ? 5.0 : kbFj == 2 ? 12.0 : 26.0;
+            if (texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFtj).r < kbFz - kbFtj * kbFSW.z - 0.0004) kbFhit = kbFtj;
+          }
+          float kbFtu = kbFhit >= 0.0 ? kbFhit : kbFt0;
+          kbFuv = kbFp.xy + kbFSW.xy * kbFtu; kbFzs = kbFz - kbFtu * kbFSW.z;
+        }
+        float kbFl = min(kbFSPcf(kbFSMap, kbFuv, kbFzs, kbFSK.y), kbFSPcf(kbFSMoving, kbFm.xy, kbFm.z - kbFSK.w, kbFSK.y));
         kbLit = mix(kbLit, mix(1.0, kbFl, min(1.0, kbPLK.x)), kbFe);
       }
     }
@@ -1366,15 +1385,21 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   kbSwRough = ${walk}.0 > 0.5 ? mix(${f(Q.rough[0])}, ${f(Q.rough[1])}, mix((kbSwH2 + kbSwH4) / 2.0, kbSwKin, 0.4)) : ${f((Q.rough[0] + Q.rough[1]) / 2)};
   // The joints: every square's, on the walk's top; none in a lip or on a face.
   float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 ? ${median ? "kbSwD.x" : "min(kbSwD.x, kbSwD.y)"} : 9.0;
-  // A tooled joint, some 3/8 inch across, its shadow darker: a crisp edge at every distance, never
-  // less than a pixel's width further off, so the squares always read.
-  float kbSwHalf = max(0.005, kbSwPx * 0.6);
-  float kbSwGroove = kbSwJ > 8.0 ? 0.0 : clamp((kbSwHalf - kbSwJ) / kbSwPx + 0.5, 0.0, 1.0);
+  // A tooled joint, some 3/8 inch across, its shadow darker. Each way of joint is measured by the
+  // ground a pixel covers ACROSS that joint (fwidth of the grid's own coordinate), not by the
+  // pixel's longest side: at a low angle that was the depth-wise footprint, and a joint running
+  // away from you grew into a wedge. So the same width in the world near to (an edge over a few
+  // pixels, never thinner than one) and at least a pixel and a half further off, fading only where
+  // the squares themselves shrink under a few pixels.
+  vec2 kbSwPxG = max(fwidth(kbSwG) * ${M}, vec2(1e-5));
+  vec2 kbSwHalfG = max(vec2(0.0055), kbSwPxG * 0.75);
+  vec2 kbSwGrG = clamp((kbSwHalfG - kbSwD) / kbSwPxG + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 10.0, ${M} / 4.0, kbSwPxG));
+  float kbSwGroove = kbSwJ > 8.0 ? 0.0 : ${median ? "kbSwGrG.x" : "max(kbSwGrG.x, kbSwGrG.y)"};
   // The broom, pulled across the walk: fine streaks along it, each a shade off the next.
   float kbSwAlong = kbSwG.x * ${M} + 0.004 * sin(kbSwG.y * ${M} * 9.8);
   float kbSwStreak = fract(sin(floor(kbSwAlong * 260.0) * 91.7) * 43758.5);
   float kbSwBroom = (kbSwStreak - 0.5) * kbSwUp * (1.0 - smoothstep(0.002, 0.01, kbSwPx)) * kbNsF;
-  diffuseColor.rgb *= (1.0 + 0.11 * kbSwBroom) * (1.0 - 0.5 * kbSwGroove);
+  diffuseColor.rgb *= (1.0 + 0.11 * kbSwBroom) * (1.0 - 0.55 * kbSwGroove);
   // The shoulders fall toward the joint: the light bends that way just either side of it.
   float kbSwSh = smoothstep(0.002, 0.005, kbSwJ) * (1.0 - smoothstep(0.005, 0.013, kbSwJ)) * (1.0 - smoothstep(0.004, 0.02, kbSwPx));
   kbSwBx = (kbSwD.x <= kbSwD.y ? sign(kbSwFr.x - 0.5) : 0.0) * kbSwSh + kbSwBroom * 0.3;

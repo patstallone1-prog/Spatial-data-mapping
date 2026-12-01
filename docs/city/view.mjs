@@ -3085,6 +3085,7 @@ diffuseColor.rgb *= kbCloth;`);
       let after = ctl.v * 0.2;
       if (impact > 0.6 && performance.now() - (car.lastCrash || 0) > 900) {
         car.lastCrash = performance.now();
+        if (impact > 4) cueCamera("crash");   // (the camera rig's crash shot)
         const out = crashInto(impact, lead);
         const where = out?.where || { zone: lead > 0 ? "front" : "rear", bias: 0, at: 0 };
         const dv = out ? out.dv_mps : impact;
@@ -9603,7 +9604,7 @@ diffuseColor.rgb *= kbCloth;`);
       ["Z", "at a bed: lie down (in your own, sleep); again, get up"],
       ["Tasks (top left)", "click your task, delivery or errand: its card -- the steps, an arrow pointing the way and how far, Go there (walks you there along the pavements; an arrow key takes over), Close (back to the list) and Cancel (drops it). Your pets are on your profile, under Relationships › Family"],
       ["Top bar", "Inventory, the Task board (work to take), the Shop (everything, from anywhere, at twice the shop price; real estate at its price), Taxi (call one to where you stand) and these Controls; your money, health, stamina and strength at the top right (a click opens your profile)"],
-      ["? or /", "these controls"], ["F", "first person"], ["S", "what is under the pointer"], ["Esc", "close the window over the screen"]];
+      ["? or /", "these controls"], ["F", "first person"], ["V / Shift+V", "next / previous camera view (on foot: over the shoulder, follow, wide, high, low; at the wheel: chase, chase far, high, hood, bumper)"], ["S", "what is under the pointer"], ["Esc", "close the window over the screen"]];
     const asked = "Asked as a Yes / No where it applies: clocking in at your workplace (and out when you leave), handing over a parcel at its address, and an errand's shopping at the neighbour's door. Answer No and it stays on the buttons along the bottom while it applies. A window closes with its × or its key again.";
     const bars = [["Health", "wears slowly; quickly with no stamina left. Medicine (pharmacy), a doctor's visit (clinic), a night's sleep. At 0 you faint, wake at home, and pay the ambulance."],
       ["Stamina", "runs down through the day, faster at work and sprinting; comes back at night, fastest asleep at home. Food and drink at cafés, restaurants, bars and grocers give it back. Low, you are slowed."],

@@ -107,8 +107,12 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   assert.match(src, /float kbSwPx = max\(length\(fwidth\(kbNsW\.xz\)\), 1e-5\);/, "a pixel measured in metres of ground");
   // The joints stay crisp lines at every distance: their own width close to, edged to the pixel,
   // and never thinner than a pixel further off (they blended out up close).
-  assert.match(src, /float kbSwHalf = max\(0\.005, kbSwPx \* 0\.6\);/);
-  assert.match(src, /kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : clamp\(\(kbSwHalf - kbSwJ\) \/ kbSwPx \+ 0\.5, 0\.0, 1\.0\);/);
+  // Each joint measured by the pixel's footprint across it (a constant width, not a wedge at an angle).
+  assert.match(src, /vec2 kbSwPxG = max\(fwidth\(kbSwG\) \* \$\{M\}, vec2\(1e-5\)\);/);
+  assert.match(src, /vec2 kbSwHalfG = max\(vec2\(0\.0055\), kbSwPxG \* 0\.75\);/);
+  assert.match(src, /vec2 kbSwGrG = clamp\(\(kbSwHalfG - kbSwD\) \/ kbSwPxG \+ 0\.5, 0\.0, 1\.0\)/);
+  assert.match(src, /float kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : \$\{median \? "kbSwGrG\.x" : "max\(kbSwGrG\.x, kbSwGrG\.y\)"\};/);
+  assert.doesNotMatch(src, /kbSwHalf - kbSwJ\) \/ kbSwPx/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);
   // One grid over the world, cut once: three-foot squares from the world's origin, turned to
   // the nearest walk's way (walkGrid), so overlapping and meeting walks cut the same lines.

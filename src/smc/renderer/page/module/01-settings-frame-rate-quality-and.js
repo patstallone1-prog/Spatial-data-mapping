@@ -157,9 +157,13 @@ const KERB_RENDER_MAX_M = 0.2;
 // broken in others.
 const KERB_RENDER_UNIFORM = true;
 
+//: No kerb is drawn lower than this (m): a measured height under it is the reading's noise or a
+//: dropped kerb (drawn as its own piece, module 19), and a kerb that low reads as level with the
+//: street (docs/91, tests/kerb_reveal.test.mjs).
+const KERB_RENDER_MIN_M = 0.1;
 function renderedKerbHeight(way) {
-  if (KERB_RENDER_UNIFORM) return Math.min(KERB_FALLBACK, KERB_RENDER_MAX_M);
-  return Math.min((way && way.kerb_m) || KERB_FALLBACK, KERB_RENDER_MAX_M);
+  if (KERB_RENDER_UNIFORM) return Math.max(KERB_RENDER_MIN_M, Math.min(KERB_FALLBACK, KERB_RENDER_MAX_M));
+  return Math.max(KERB_RENDER_MIN_M, Math.min((way && way.kerb_m) || KERB_FALLBACK, KERB_RENDER_MAX_M));
 }
 
 const root = new THREE.Group();
