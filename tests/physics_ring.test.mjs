@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { RING, createPhysicsRing, loadRapier, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+import { RING, createPhysicsRing, loadRapier, rectOf, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
 
 const S = JSON.parse(readFileSync(new URL("../docs/city/physics-scenarios.json", import.meta.url), "utf8"));
 const R = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
@@ -57,11 +57,21 @@ test("a full ring of fixed things steps inside the frame budget", () => {
   ring.push({ key: "m0", x: things[0].movable.object.position.x, z: things[0].movable.object.position.z, movable: things[0].movable }, { ux: 1, uz: 0, speed: 3 });
   // Building the ring (once per push far from the last) is a hitch the walker may feel: kept short.
   const built = performance.now() - b0;
-  assert.ok(built < 60, `building the ring took ${built.toFixed(1)} ms`);
+  assert.ok(built < 40, `building the ring took ${built.toFixed(1)} ms`);
   const t0 = performance.now();
   let n = 0;
   for (let i = 0; i < 60 && ring.active; i += 1) { ring.step(1 / 30); n += 1; }
   const per = (performance.now() - t0) / n;
   assert.ok(ring.stats.fixed >= 1900, `fixed ${ring.stats.fixed}`);
   assert.ok(per < 8, `a step took ${per.toFixed(2)} ms`);
+});
+
+
+test("a rectangular outline is a turned box; any other is a hull", () => {
+  const c = Math.cos(0.5), s = Math.sin(0.5), pt = (u, v) => [2 + u * c - v * s, 3 + u * s + v * c];
+  const r = rectOf([...pt(-1, -0.25), ...pt(1, -0.25), ...pt(1, 0.25), ...pt(-1, 0.25)]);
+  assert.ok(r && Math.abs(r.x - 2) < 1e-9 && Math.abs(r.z - 3) < 1e-9 && Math.abs(r.hx - 1) < 1e-9 && Math.abs(r.hz - 0.25) < 1e-9);
+  assert.ok(Math.abs(r.yaw - 0.5) < 1e-9);
+  assert.equal(rectOf([0, 0, 2, 0, 2.5, 1, 0, 1]), null);
+  assert.equal(rectOf([0, 0, 1, 0, 0.5, 1]), null);
 });

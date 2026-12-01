@@ -27,7 +27,8 @@ still decides what a meeting does (P-2).
 
 - A push takes a slide speed from the distance the meeting asked for,
   `sqrt(2·mu·g·d)`, or a tip speed from the thing's shape.
-- Fixed things are convex hulls of their collider outlines between their low and high.
+- Fixed things are boxes where their outline is a rectangle, about 7 times cheaper to make;
+  any other outline is a convex hull. Each spans its low to its high.
 - Moving things are cuboids on their holder box.
 - When everything sleeps, the ring is torn down. Each body's start, distance moved, tilt and
   final pose are reported.
@@ -36,7 +37,7 @@ Tests (`tests/physics_ring.test.mjs`):
 
 - The shared scenario file (`docs/city/physics-scenarios.json`, P-6) runs in CI: a slide, a
   chain push, a wall stop, a bookcase tip, and a post stopping a slide.
-- A ring of 1,900 fixed and 60 moving bodies builds in under 60 ms and steps in under 8 ms.
+- A ring of 1,900 fixed and 60 moving bodies builds in under 40 ms (6.7 ms on the Mac) and steps in under 8 ms.
 
 ### 1.2 Persistence (P-4, P-5): `docs/city/world-changes.mjs`, `cmd_world_change`
 

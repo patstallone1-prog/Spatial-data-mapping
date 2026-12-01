@@ -27,6 +27,19 @@ export const RING = {
 };
 
 //: The speed that slides a thing ``d`` metres before friction ``mu`` stops it (v^2 = 2 mu g d).
+/** A four-cornered outline ([x, z, ...], closed or not) that is a rectangle: its centre, half
+ * sides and heading; else null. */
+export function rectOf(pts) {
+  let n = pts.length / 2;
+  if (n === 5 && Math.abs(pts[0] - pts[8]) < 1e-6 && Math.abs(pts[1] - pts[9]) < 1e-6) n = 4;
+  if (n !== 4) return null;
+  const ax = pts[2] - pts[0], az = pts[3] - pts[1], bx = pts[4] - pts[2], bz = pts[5] - pts[3];
+  const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+  if (la < 1e-4 || lb < 1e-4 || Math.abs(ax * bx + az * bz) > 0.02 * la * lb) return null;
+  if (Math.hypot(pts[0] + bx - pts[6], pts[1] + bz - pts[7]) > 0.01 * Math.max(la, lb)) return null;
+  return { x: (pts[0] + pts[4]) / 2, z: (pts[1] + pts[5]) / 2, hx: la / 2, hz: lb / 2, yaw: Math.atan2(az, ax) };
+}
+
 export const slideSpeed = (d, mu = RING.mu) => Math.sqrt(2 * mu * -RING.gravity * Math.max(0, d));
 //: The speed at a thing's top (``h`` tall, ``w`` deep the way it is pushed) that just tips it over
 //: its edge, with a share to spare: its middle lifted over the edge it turns on.
@@ -90,6 +103,17 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (s.movable) { addMoving(s.key, s.movable); continue; }
       if (stats.fixed >= RING.max_static || !s.pts || s.pts.length < 6) continue;
       const lo = Number.isFinite(s.low) ? s.low : gy, hi = Number.isFinite(s.high) ? s.high : gy + 1.2;
+      // A rectangle (most outlines: a bench, a bin, a fixture) is a turned box, seven times
+      // cheaper to make than a hull; any other outline is its hull.
+      const box = rectOf(s.pts);
+      if (box) {
+        Q.setFromAxisAngle(UP, -box.yaw);
+        const h = Math.max(hi, lo + 0.05) - lo;
+        world.createCollider(R.ColliderDesc.cuboid(box.hx, h / 2, box.hz).setTranslation(box.x, lo + h / 2, box.z)
+          .setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }).setFriction(RING.mu));
+        stats.fixed += 1;
+        continue;
+      }
       const pts = new Float32Array((s.pts.length / 2) * 6);
       for (let i = 0, j = 0; i < s.pts.length; i += 2) { pts[j++] = s.pts[i]; pts[j++] = lo; pts[j++] = s.pts[i + 1]; pts[j++] = s.pts[i]; pts[j++] = Math.max(hi, lo + 0.05); pts[j++] = s.pts[i + 1]; }
       const desc = R.ColliderDesc.convexHull(pts);
