@@ -94,4 +94,7 @@ test("the page runs it: module 32 steps it, places its car views, and leaves fir
   // Placed after first person is handled (magicCameraOn is false from the eyes).
   assert.ok(M21.indexOf("cameraRigPlace()") > M21.indexOf("if (state.firstPerson && typeof avatar !== \"undefined\")"));
   assert.match(M26, /!\(typeof cameraRigOn === "function" && cameraRigOn\(\)\)/);
+  // Standing still the walk does not place the view: the rig places what it moved itself.
+  assert.match(M32, /if \(MAGIC\.speed > RC\.lib\.RIG\.stillMps \|\| typeof placeCamera !== "function"\) return;/);
+  assert.match(M32, /if \(CM\.fadeEl\) cmFade\(0\);\n  placeIfStill\(\);\n/);
 });

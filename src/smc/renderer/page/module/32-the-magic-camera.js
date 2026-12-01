@@ -597,7 +597,17 @@ function cameraRigStep(dt, t, now, driving) {
     },
   });
   RC.pose = pose; RC.subject = sub;
-  if (pose.mount || pose.fixed) { RC.wrote = null; return; }
+  // Standing still, nothing else places the view this frame (the walk places it only as you
+  // move), so a preset eased in, a free look let back or an arm let out is placed here.
+  const placeIfStill = () => {
+    if (MAGIC.speed > RC.lib.RIG.stillMps || typeof placeCamera !== "function") return;
+    const sig = pose.mount || pose.fixed ? `${pose.preset}|${pose.cut || ""}`
+      : `${pose.preset}|${state.yaw.toFixed(4)}|${state.pitch.toFixed(4)}|${MAGIC.distK.toFixed(3)}|${state.dist.toFixed(3)}|${MAGIC.shoulder.toFixed(3)}|${MAGIC.lift.toFixed(3)}`;
+    if (sig === RC.placedSig) return;
+    RC.placedSig = sig;
+    placeCamera();
+  };
+  if (pose.mount || pose.fixed) { RC.wrote = null; placeIfStill(); return; }
   state.yaw = pose.yaw; state.pitch = pose.pitch; state.dist = pose.dist;
   RC.wrote = { yaw: state.yaw, pitch: state.pitch, dist: state.dist };
   MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0; MAGIC.push = MAGIC.pushGoal = 0;
@@ -605,6 +615,9 @@ function cameraRigStep(dt, t, now, driving) {
   MAGIC.distK = pose.dist > 0 && Number.isFinite(pose.arm) ? Math.max(0.05, pose.arm / pose.dist) : 1;
   MAGIC.shoulder = pose.side || 0; MAGIC.lift = pose.lift || 0; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
   if (CM.fadeEl) cmFade(0);
+  placeIfStill();
+  // (Read after placing: a cap placeCamera puts on the distance is not your zoom.)
+  RC.wrote = { yaw: state.yaw, pitch: state.pitch, dist: state.dist };
 }
 //: A pose not on the orbit (placeCamera asks first): on the car itself (hood, bumper), or a camera
 //: stood beside the road (a fly-by). True when it placed the camera.
