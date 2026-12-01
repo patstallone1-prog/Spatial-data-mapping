@@ -83,16 +83,26 @@ Now each way of joint is measured by the ground a pixel covers *across that join
 
 ## Kerbs never level with the street
 
-`kerbsideKerbReveal({x, z, r})` (module 19) measures this along every carriageway edge in the
-page, every 2 m. It casts a ray down a hand out on the walk and one in the road, and reports how
-far the walk stands above the road. Each copy of the page's code answers for its own streets
-(this page's and the attached Marina).
-
 `tests/kerb_reveal.test.mjs` fails if any kerb the page's builder lays has its street edge within
-5 cm of the road.
+5 cm of the road: every way a kerb's height is chosen (measured, uniform, fallback), the laying of
+its top, and its profile. It caught one: a measured kerb under 5 cm (a 0.02 m reading) was drawn
+at that height when the uniform kerb is off. Module 01 now draws no kerb under 10 cm
+(`KERB_RENDER_MIN_M`).
+
+A check on the drawn page was tried and dropped: in the City the Marina's ground is drawn by the
+visual tile tree, where two depths overlap while one fades in and building footprints are holes,
+so rays down could not say which surface the eye sees.
 
 ## Phone: a short slide closes the app
 
 Press the bar at the foot of the phone and slide up about 30 px: the app goes back into its icon
 on the home screen, without needing to let go. On the home screen the same slide puts the phone
 away. The bar is taller (40 px) to take hold of.
+
+## Shader compiles that never finished
+
+three.js r160's `compileAsync` polls each material's program until the driver has it. A material
+disposed during that wait (a tile rebuilt, a car gone) has no program left, and the poll threw
+"reading 'isReady'" from a timer. Its promise never settled, so the compile gate (module 27)
+waited for good on whatever it was holding back. Module 00 replaces `compileAsync` with the same
+poll, which counts a material with no program as done (`tests/compile_async_safe.test.mjs`).

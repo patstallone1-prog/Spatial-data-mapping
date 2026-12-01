@@ -9,7 +9,7 @@ import fs from "node:fs";
 
 const dir = new URL("../src/smc/renderer/page/module/", import.meta.url);
 const read = (name) => fs.readFileSync(new URL(fs.readdirSync(dir).find((f) => f.startsWith(name)), dir), "utf8");
-const M01 = read("01-"), M05 = read("05-"), M09 = read("09-"), M14 = read("14-"), M19 = read("19-");
+const M01 = read("01-"), M05 = read("05-"), M09 = read("09-"), M14 = read("14-");
 const KERB_MIN_REVEAL_M = 0.05;
 const num = (src, name) => { const m = src.match(new RegExp(`const ${name} = ([^;]+);`)); assert.ok(m, name); return m[1]; };
 
@@ -50,9 +50,4 @@ test("the pavement and its lip are laid with their top a kerb's height over the 
   // from it (KERB_PROFILE): nothing of the top is laid at the road's level.
   assert.match(M05, /const top = y \+ thickness \/ 2;/);
   assert.match(M05, /topRow\.push\(\[\s*push\(left\[i\]\[0\] \+ wx \* lIn, left\[i\]\[1\] \+ wz \* lIn, top,/);
-});
-
-test("the page measures it on what is drawn: kerbsideKerbReveal", () => {
-  assert.match(M19, /function kerbRevealReport\(\{ x = 0, z = 0, r = 200, step = 2, walk_m = 0\.3, road_m = 0\.45, min = 0\.05, most = 80, stations = 600, explain = false \} = \{\}\)/);
-  assert.match(M19, /window\.kerbsideKerbReveal = \(o\) => globalThis\.__kerbsideKerbReveals\.map/);
 });
