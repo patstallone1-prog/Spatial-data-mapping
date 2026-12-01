@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CAR_MODELS, FLEET_FOR, bodyDims, bodyFile, carSurface, fleetMaterial, fleetParts, paintOf } from "./vehicles.mjs";
+import { CAR_MODELS, FLEET_FOR, bodyDims, bodyFile, carSurface, fleetMaterial, fleetParts, paintOf, seatFromGlass, VEHICLE_DIMS } from "./vehicles.mjs";
 const q = new URLSearchParams(location.search);
 const ID = q.get("id") || "civic", LOD = q.get("lod") || "npc", BG = q.get("bg") || "ff00ff";
 const all = [...Object.keys(CAR_MODELS).map((id) => ({ source: "car", id, kind: CAR_MODELS[id].kind })),
@@ -34,6 +34,16 @@ for (const part of parts) {
   if (q.get("only") && part.name !== q.get("only")) continue;
   scene.add(mesh); info.push({ name: part.name, glass: !!part.glass, tint: !!part.tint, tris: (part.geometry.index ? part.geometry.index.count : part.geometry.attributes.position.count) / 3 });
 }
+// ?driver=1: the traffic's driver figure where seatFromGlass sits it (the box body and head of view.mjs).
+let seat = null;
+if (q.get("driver")) {
+  seat = seatFromGlass(parts, bodyDims(body), body.kind);
+  if (seat) {
+    const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x1060ff });
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.5, 0.26).translate(0, 0.25, 0), m), new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8).translate(0, 0.66, 0), m));
+    g.position.set(-seat.side, seat.up, -seat.ahead); scene.add(g);
+  }
+}
 const box = new THREE.Box3().setFromObject(scene); const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
 const R = Math.max(sz.x, sz.z) * 1.05;
 const views = [[R, sz.y * 0.75, R * 0.5], [-R, sz.y * 0.75, -R * 0.5], [R * 0.9, sz.y * 0.55, -R * 0.9], [-R * 1.2, sz.y * 0.5, 0.0]];
@@ -44,5 +54,5 @@ views.forEach((v, i) => { const x = (i % 2) * W / 2, y = (1 - Math.floor(i / 2))
   renderer.setViewport(x, y, W / 2, H / 2); renderer.setScissor(x, y, W / 2, H / 2);
   cam.position.set(c.x + v[0], c.y + v[1], c.z + v[2]); cam.lookAt(c); renderer.render(scene, cam); });
 document.getElementById("t").textContent = `${ID} ${LOD} ` + info.map((p) => `${p.name}${p.glass ? "(g)" : ""}:${p.tris}`).join(" ");
-window.__inspect = { info, size: sz.toArray() };
+window.__inspect = { info, size: sz.toArray(), seat };
 </script></body></html>

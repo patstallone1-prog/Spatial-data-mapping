@@ -38,6 +38,7 @@ import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { SHOPPING_COMMANDS, installShopping } from "./shopping.mjs";
 import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
+import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
@@ -76,6 +77,10 @@ const LABOUR = { dig: { stamina: 0.8, tool: "shovel" }, carve: { stamina: 0.15, 
 //: How far from where you stand you can set a thing down (m).
 const PLACE_REACH_M = 2.5;
 const NAILS_PER_BOX = 50;
+//: A hurt resident treated out of sight (cmd_npc_treated): out of view for ``unseen_ms`` and more
+//: than ``hidden_m`` from you (a couple of seconds' running) before they are; at most ``most`` at
+//: once; a visit (not kept in) billed at ``visit_share`` of a stay.
+export const NPC_TREATED = { unseen_ms: 2000, hidden_m: 12, most: 12, visit_share: 0.35 };
 
 export class CityError extends Error {}
 
@@ -1160,6 +1165,51 @@ export class CityWorld {
     }
     return out;
   }
+  //: What a meeting left in the world (world-changes.mjs; the page's physics decided it): kept in
+  //: the books with the city's broken things, merged with what was there (never made less), and
+  //: put right on its own clock. ``changes``: up to CHANGE.marks at once, each near where you are.
+  cmd_world_change(pid, { changes = [] } = {}) {
+    const p = this.player(pid), out = [];
+    for (const raw of (Array.isArray(changes) ? changes : [changes]).slice(0, CHANGE.marks)) {
+      const c = cleanChange(raw);
+      if (!c) continue;
+      if (Number.isFinite(p.x) && Math.hypot(p.x - c.x, p.z - c.z) > CHANGE.reach_m) continue;
+      const prior = this.damage.get(c.key);
+      if (prior && !prior.change) continue;   // (a thing broken outright stays broken)
+      const d = mergeChange(prior, c, pid, this.now);
+      d.change = true; d.last = this.now;
+      this.damage.set(c.key, d);
+      out.push({ key: d.key, state: d.state, mend_at: d.mend_at });
+    }
+    return { kept: out };
+  }
+  //: The city's hurt people treated where nobody saw (the page sends it once each has been out of
+  //: view, and more than a couple of seconds from coming into it, for ``NPC_TREATED.unseen_ms``):
+  //: mended and back on their day, and billed for it -- the hospital's bill to their own account
+  //: (``npc:<id>``, as their id is), the stay's bill if they were kept in, a visit's if not.
+  treatPerson(h) {
+    const T = NPC_TREATED, V = this.R.vitals.health;
+    const kept = (h.hospital_until || 0) > this.now || (h.down_until || 0) > this.now && h.carried;
+    const amount = Math.round(V.hospital_bill * (kept ? 1 : T.visit_share));
+    const account = this.ledger.open(String(h.id).startsWith("npc:") ? h.id : `npc:${h.id}`, "person");
+    const bill = this.billing.issue({ payer: account, payee: "business:hospital", kind: "medical", amount,
+      memo: `${kept ? "Hospital stay" : "Treated and sent home"}${h.injuries?.at(-1)?.type ? ` (${h.injuries.at(-1).type})` : ""}`, at: this.now, due_days: 30, penalties: [Math.round(amount * 0.1)] });
+    h.health = this.R.harm.npc_health; h.down_until = this.now; h.out_until = this.now; h.hospital_until = this.now; h.carried = false; h.state = "fine";
+    h.bills = [...(h.bills || []).slice(-4), bill.id];
+    this.note(h, `treated and back on their way: billed $${amount}`);
+    return { id: h.id, bill: bill.id, amount };
+  }
+  cmd_npc_treated(pid, { ids = [] } = {}) {
+    this.player(pid);
+    const out = [];
+    for (const id of (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string").slice(0, NPC_TREATED.most)) {
+      const h = this.harm.get(id);
+      if (!h || h.kind !== "person") continue;
+      if (!((h.down_until || 0) > this.now || (h.out_until || 0) > this.now)) continue;
+      out.push(this.treatPerson(h));
+    }
+    return { treated: out };
+  }
   cmd_crash_cleared(pid, args = {}) {
     this.player(pid);
     const ids = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === "string").slice(0, 12) : []);
@@ -1824,6 +1874,7 @@ export class CityWorld {
     }
     // Public works mend what was broken, after a while.
     for (const [key, d] of this.damage) {
+      if (d.change) { if (this.now >= (d.mend_at || 0)) this.damage.delete(key); continue; }
       const hours = this.R.damage.repair_hours[d.archetype] ?? this.R.damage.repair_hours.default;
       if (d.broken ? this.now - d.broken > hours * 3_600_000 : this.now - d.last > DAY) this.damage.delete(key);
     }
@@ -1912,7 +1963,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
-  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
+  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
   ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...PHONE_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);

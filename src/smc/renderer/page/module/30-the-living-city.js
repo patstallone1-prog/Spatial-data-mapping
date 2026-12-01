@@ -405,6 +405,11 @@ function setAppMode(mode) {
         if (segments.length) pushOutOfWalls(pt, segments);
         return Math.hypot(pt.x - bx, pt.z - bz) > 0.02 || (!Number.isFinite(state.floorY) && walkerStepIntoBuilding(ax, az, bx, bz));
       },
+      //: The walls near (x, z) as [ax, az, bx, bz] runs (a room's partitions, a building's
+      //: shell, a hedge's sides): the fixed walls of the moving-body ring (physics-ring.mjs).
+      wallSegments: (x, z) => (typeof wallSegmentsNear === "function" ? wallSegmentsNear(x, z) : []),
+      //: The floor the walker stands on (a fitted interior's, a deck's), or null out of doors.
+      floorY: () => (Number.isFinite(state.floorY) ? state.floorY : null),
       //: Whether something solid at body height (a fence, a pole, a trunk, a bench) is within
       //: ``r`` of (x, z): for the car, whose body is wider than the walker it is moved as.
       solidAt: (x, z, r) => Boolean(typeof objectProximity !== "undefined" && objectProximity && objectProximity.blocked(x, z, r)),

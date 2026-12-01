@@ -11,6 +11,7 @@ from shapely.geometry import LineString, Point, box, shape
 from shapely.ops import unary_union
 
 from smc.interiors.inference.catalog import Catalog
+from smc.interiors.inference.dressing import dress_existing
 from smc.interiors.inference.engine import opening
 from smc.interiors.inference.furnish import RoomFurnisher, inward_point
 from smc.interiors.inference.model import geo, stamp_inference
@@ -408,7 +409,10 @@ def _build(spec, angle, catalog, variant=0):
             if room["shape"].geom_type != "Polygon" or room["shape"].area < 3.5:
                 raise ValueError("vehicle access disconnects or removes a required store room")
     sales, checkouts = _sales(spec, rooms[0], style, catalog, opens, angle, 0, reserves, core)
-    objects = list(sales.items)
+    objects = list(sales.items) + dress_existing(
+        _furniture(rooms[0], style, catalog, opens, 0, radius=0.6 if spec.kind == "grocery" else 0.48), sales.items, sales.targets,
+        [shape(c["queue_zone"]) for c in checkouts if c.get("queue_zone")],
+    )
     for o in objects:
         if o["role"] in {
             "gondola_shelf",
@@ -444,7 +448,7 @@ def _build(spec, angle, catalog, variant=0):
         else:
             f.wall("dry_storage", [(1.8, 0.55, 1.9), (0.9, 0.45, 1.8)], required=True)
             f.wall("prep_table", [(1.4, 0.65, 0.9), (0.9, 0.55, 0.9)])
-        objects += f.items
+        objects += f.items + dress_existing(_furniture(r, style, catalog, opens, 0, radius=0.4), f.items, f.targets)
         targets += [{"room_id": r["id"], "point": [p.x, p.y], "kind": "staff"} for p in f.targets]
     if core:
         rooms.append(
@@ -534,6 +538,17 @@ def infer_store(spec: StoreInput, catalog=None):
                 h = _build(spec, theta, catalog, variant)
                 h["validation"] = validate_store(h)
                 if h["validation"]["passed"]:
+                    from smc.interiors.inference import hero
+
+                    def rebuild(theta=theta, variant=variant):
+                        r = _build(spec, theta, catalog, variant)
+                        r["validation"] = validate_store(r)
+                        return r
+
+                    heroic = hero.as_hero(spec.id, rebuild, lambda r: r["validation"]["passed"])
+                    if heroic is not None:
+                        heroic["hero"] = True
+                        h = heroic
                     if variant:
                         h["back_of_house"] = dict(zip(("band_depth_m", "wc_corner", "wc_width_m", "wc_depth_m"), BACK_OF_HOUSE[variant], strict=True))
                     return h

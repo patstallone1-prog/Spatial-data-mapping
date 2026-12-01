@@ -10,6 +10,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from smc.interiors.inference.catalog import Catalog
+from smc.interiors.inference.dressing import Dresser
 from smc.interiors.inference.memo import geometry_cached
 from smc.interiors.inference.model import geo
 from smc.interiors.inference.partition import polygons
@@ -60,8 +61,13 @@ class RoomFurnisher:
         portal_zones: list | None = None,
         windows: list | None = None,
         walk_radius: float = WALK_RADIUS,
+        dress: bool = False,
     ):
         self.room, self.style, self.catalog = room, style, catalog
+        # (Dressed only for the house kept: the engine also furnishes rooms to test a layout.)
+        self.dress = dress
+        # A role's wanted look (the hero pass's description): the library's nearest asset is drawn.
+        self.prefer: dict[str, str] = {}
         self.p = room["shape"]
         self.floor_y = floor_y
         self.windows = windows or []
@@ -149,7 +155,7 @@ class RoomFurnisher:
                 "id": supported_by["id"] if supported_by else self.room["id"],
                 "surface_y_m": self.floor_y if base_y is None else base_y,
             },
-            "asset": self.catalog.choose(role, self.style, (w, h, d), f"{self.room['id']}:{index}"),
+            "asset": self.catalog.choose(role, self.style, (w, h, d), f"{self.room['id']}:{index}", prefer=self.prefer.get(role)),
             "materials": self.room["materials"],
             "grade": "inferred",
         }
@@ -250,19 +256,24 @@ class RoomFurnisher:
             for j in range(1, 12)
         ]
         spots.sort(key=lambda q: math.dist(q, (c.x, c.y)))
-        for w, d in ((1.3, 0.8), (0.9, 0.75)):
+        # (A table for six where the room takes one, then four, then two.)
+        sizes = ((1.8, 0.9), (1.3, 0.8), (0.9, 0.75)) if self.dress else ((1.3, 0.8), (0.9, 0.75))
+        for w, d in sizes:
             for angle in (0, 90):
                 a = math.radians(angle)
                 for x, y in spots:
                     table_poly = oriented_box(x, y, w, d, angle)
                     chairs, targets = [], []
+                    along = [-w / 4, w / 4] if w >= 1.2 and self.dress else [0.0]
                     for sign in (-1, 1):
                         off = d / 2 + 0.32
-                        cx, cy = x - math.sin(a) * off * sign, y + math.cos(a) * off * sign
-                        chairs.append((cx, cy, oriented_box(cx, cy, 0.43, 0.43, angle)))
-                        targets.append(
-                            Point(cx - math.sin(a) * sign * 0.60, cy + math.cos(a) * sign * 0.60)
-                        )
+                        for t in along:
+                            cx = x - math.sin(a) * off * sign + math.cos(a) * t
+                            cy = y + math.cos(a) * off * sign + math.sin(a) * t
+                            chairs.append((cx, cy, oriented_box(cx, cy, 0.43, 0.43, angle), sign))
+                            targets.append(
+                                Point(cx - math.sin(a) * sign * 0.60, cy + math.cos(a) * sign * 0.60)
+                            )
                     assembly = unary_union([table_poly] + [c[2] for c in chairs])
                     if not self.fits(assembly):
                         continue
@@ -275,8 +286,9 @@ class RoomFurnisher:
                     table = self.put("dining_table", x, y, w, d, 0.75, angle, required=True)
                     if table is None:
                         continue
-                    self.on_top(table)
-                    for i, (cx, cy, _) in enumerate(chairs):
+                    if not self.dress:
+                        self.on_top(table)
+                    for i, (cx, cy, _, sign) in enumerate(chairs):
                         self.put(
                             "dining_chair",
                             cx,
@@ -284,15 +296,23 @@ class RoomFurnisher:
                             0.43,
                             0.43,
                             0.85,
-                            angle + (180 if i else 0),
+                            angle + (180 if sign > 0 else 0),
                             target=targets[i],
                             required=True,
                         )
+                    if self.dress and w >= 1.2:
+                        # A chair at each end where there is room to sit at it.
+                        for sign in (-1, 1):
+                            off = w / 2 + 0.32
+                            cx, cy = x + math.cos(a) * off * sign, y + math.sin(a) * off * sign
+                            self.put("dining_chair", cx, cy, 0.43, 0.43, 0.85, angle + (90 if sign < 0 else -90),
+                                     target=Point(cx + math.cos(a) * sign * 0.6, cy + math.sin(a) * sign * 0.6))
                     return
         raise ValueError(f"{self.room['id']}: no reachable dining set fits")
 
     def on_top(self, parent, role="table_item", size=(0.19, 0.19, 0.12)):
-        if parent is None:
+        # (A dressed room has real things on its surfaces: dressing.py's scatter.)
+        if parent is None or (self.dress and role in {"table_item", "counter_item"}):
             return
         x, base, y = parent["position_m"]
         w, d, h = size
@@ -397,4 +417,6 @@ class RoomFurnisher:
                 )
             else:
                 self.wall("washing_machine", [(0.62, 0.62, 0.9)], required=True)
+        if self.dress:
+            Dresser(self).dress()
         return self.items

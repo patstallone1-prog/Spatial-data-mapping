@@ -645,8 +645,9 @@ const STORE_TILE_KEY = /^-?[0-9]{1,5}_-?[0-9]{1,5}$/;
 //: page reads (interiors/v2: every Marina home and shop fitted again to today's exteriors,
 //: docs/84-buildings.md); what it did not reach is read from the first run (interiors/). A
 //: building the rerun tried and did not accept is ``retired`` in its tile: left unfurnished
-//: rather than given the older layout, fitted to a front it no longer has.
-const STORE_INTERIOR_RUNS = ["interiors/v2", "interiors"];
+//: rather than given the older layout, fitted to a front it no longer has. interiors/v3: rooms
+//: dressed from the shared library (docs/90-dressed-interiors-and-physics.md), block by block.
+const STORE_INTERIOR_RUNS = ["interiors/v3", "interiors/v2", "interiors"];
 function storeInteriorBase() {
   // The site's own /store path: every deployment rewrites it to the store, so it is read from
   // this page's origin (the store's CORS lets only the site itself read the store directly).

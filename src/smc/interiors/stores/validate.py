@@ -41,7 +41,8 @@ def validate_store(h):
         )
         if inside.difference(assigned).area > 0.02:
             errors.append("unassigned floor area")
-        floor_items = f["objects"]
+        # (Pictures on the walls and lights on the ceiling are not standing on the floor.)
+        floor_items = [o for o in f["objects"] if o["support"]["kind"] == "floor"]
         for a, b in combinations(floor_items, 2):
             if (
                 a["support"]["kind"] == b["support"]["kind"] == "floor"
@@ -123,7 +124,7 @@ def validate_store(h):
         q = shape(checkout["queue_zone"])
         if not shape(sales["polygon"]).covers(q):
             errors.append("checkout queue outside selling floor")
-        if any(q.intersects(shape(o["footprint"])) for o in sale_items):
+        if any(q.intersects(shape(o["footprint"])) for o in sale_items if o["support"]["kind"] == "floor"):
             errors.append("fixture blocks checkout queue")
     # Every occupied room needs a route to a pedestrian entrance. Vehicle gates do
     # not replace pedestrian egress; a car landing is reached via the ramp network.
