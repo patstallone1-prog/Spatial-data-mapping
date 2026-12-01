@@ -350,5 +350,18 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8 } = {}) {
     mesh.frustumCulled = false;
     g.add(mesh);
   }
+  // Each fixture also stands in the page's collider index (object-catalogue.mjs holders; docs/89
+  // P-7): a box its size, named for what it is, so a thing pushed or a car driven into the shop
+  // meets it. Drawn together above, it is held where it stands (``fixed``): it rocks and sheds,
+  // never slides away from its drawing.
+  for (const f of plan.fixtures) {
+    if (!(f.w > 0) || !(f.d > 0)) continue;
+    const h = f.role === "partition" ? 2.4 : f.h ?? (f.role === "till" || f.role === "counter" || f.role === "bar" ? 1.05 : 1.8);
+    const holder = new THREE.Group();
+    holder.position.set(f.x, 0, f.z);
+    holder.userData = { surface: `furnishing:${f.role === "stocked" ? "shelf" : f.role === "partition" ? "shelf" : f.role}`, size_m: [f.w, h, f.d], fixed: true, store_fixture: f.role };
+    holder.add(new THREE.Object3D());
+    g.add(holder);
+  }
   return g;
 }

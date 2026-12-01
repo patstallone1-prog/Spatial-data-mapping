@@ -2888,7 +2888,9 @@ diffuseColor.rgb *= kbCloth;`);
     const st = r.struck || {};
     // Carried out by the ring where it has come (a holder loose enough to move): it goes its own
     // way from here, through whatever else it meets.
-    const ring = k.c.holder && o.parent && !o.userData.tipped ? physicsRing() : null;
+    // (A shop's fixture is drawn with the rest of its room: it is never slid away from that.)
+    if (o.userData?.fixed && (st.whole === "tipped" || r.pass === "shoved" || r.pass === "pushed")) { r.pass = "blocked"; st.whole = st.sheds_kg > 0 ? st.whole : "rocked"; }
+    const ring = k.c.holder && o.parent && !o.userData.tipped && !o.userData.fixed ? physicsRing() : null;
     const tips = st.whole === "tipped", slides = (r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005;
     if (ring && (tips || slides)) {
       o.updateWorldMatrix(true, false);
@@ -3013,7 +3015,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
-      if (body && !body.wall && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg } });
+      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg } });
       else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
     }
     return out;
