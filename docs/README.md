@@ -3,7 +3,7 @@
 The numbered files are written in the order the work happened, so a number says *when*, not *what*.
 A few numbers were used twice by work that landed the same day (08, 25, 33, 45, 57, 62, 63, 65, 71,
 85, 86); both files stay, since commits and other write-ups link to them by name. New write-ups take
-the next free number (95 onward).
+the next free number (96 onward).
 
 ## The project, capture and storage
 01 dependency stack · 02 comparables · 03 build order · 04 capture rig and simulation · 05 CARLA
@@ -42,7 +42,8 @@ physics plan · 90 dressed interiors and the physics ring
 42 game clock and night · 43 ad media and bike racks · 45 city server · 45 login · 46 credit, books,
 voices · 47 kitchen game · 49 proxy light and NPC minds · 51 near-ring people · 54 shopping in person
 and favours · 55 MakeHuman crowd · 56–57 animals · 58 trials · 67 law, police, courthouse ·
-85 snap, prices, sentences · 94 plans: realism, all of San Francisco, working staff, NPC minds
+85 snap, prices, sentences · 94 plans: realism, all of San Francisco, working staff, NPC minds ·
+95 city realism: real opening hours, census population, block days, who knows whom, shifts, litter
 
 ## Bodies, vehicles and controls
 3d-navigation-plan · 57 driving, camera, water · 62 crashes, held clock, leaves · 62 material
