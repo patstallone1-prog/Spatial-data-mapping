@@ -23,6 +23,7 @@ import {
 } from "./people.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
+import { blockAt, drawAt, outgoingOf } from "./blocks.mjs";
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
 import { TASKS, dayPlan, milestonesOf, routineType } from "./routines.mjs";
@@ -267,7 +268,10 @@ export class Roster {
     const total = roles.reduce((s, [, x]) => s + x.share, 0);
     // (A hotspot's passers-by multiplier is for the crowd beyond the residents: on the residents'
     // own days it made nearly everyone run every errand and go out every evening. Capped.)
-    const outgoing = Math.min(R.density?.resident_outgoing_max ?? Infinity, this.toLonLat ? densityAt(R, ...this.toLonLat(home.x, home.z), "walkers") : 1);
+    // How readily they go out is their block's (blocks.mjs: how much there is to go out to within a
+    // block or two); where there is no fingerprint, the rules' density and hotspots as before.
+    const byBlock = outgoingOf(R, blockAt(R, lon, lat));
+    const outgoing = byBlock ?? Math.min(R.density?.resident_outgoing_max ?? Infinity, this.toLonLat ? densityAt(R, ...this.toLonLat(home.x, home.z), "walkers") : 1);
     const T = R.density?.trim;
     const kept = householdsFor(R, home, { cap: R.households?.cap ?? HOME_CAP, tract });
     const occ = occupancyOf(R, home, tract);
@@ -757,6 +761,21 @@ export class City {
     const open = ways.filter((w) => w && w.d >= far * 0.6);
     const best = open.length ? open[Math.floor(r() * open.length) % open.length] : null;
     return best ? [best.a, best.b] : null;
+  }
+  //: For a network's places (fleet visitors' stops): by the hour, the running total of how strongly
+  //: each draws people then (blocks.mjs drawAt). Worked out once per list.
+  drawWeightsOf(key, places) {
+    this._draw ??= new Map();
+    const had = this._draw.get(key);
+    if (had && had.places === places) return had.cum;
+    const cum = Array.from({ length: 24 }, (_, h) => {
+      const c = new Float64Array(places.length);
+      let sum = 0;
+      for (let i = 0; i < places.length; i += 1) { sum += drawAt(this.R, places[i], h + 0.5); c[i] = sum; }
+      return c;
+    });
+    this._draw.set(key, { places, cum });
+    return cum;
   }
   //: The network of streets a node is on (-1: none).
   netOf(node) { return node === null || node === undefined || !this.streets.comp ? -1 : this.streets.comp[node]; }
@@ -1532,9 +1551,20 @@ export class City {
     }
     // (A stop at a shop is at one open then -- its real hours or its kind's typical week,
     // opening-hours.mjs: three looked at, else they drive on through.)
+    // Which one is drawn as each draws people at that hour (blocks.mjs drawAt: a restaurant at
+    // dinner, a café in the morning, an office in working hours), not evenly.
+    const drawCum = this.drawWeightsOf(net[0], places);
+    const pickDrawn = (at) => {
+      const cum = drawCum[Math.floor(at / 60) % 24], total = cum[cum.length - 1];
+      if (!(total > 0)) return pick(r, places);
+      const v = r() * total;
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] > v) hi = m; else lo = m + 1; }
+      return places[lo];
+    };
     const openShop = (at) => {
       for (let k = 0; k < 3; k += 1) {
-        const pl = pick(r, places), kinds = [...(pl.keys || [])].filter((x) => x.startsWith("shop:")).map((x) => x.slice(5));
+        const pl = pickDrawn(at), kinds = [...(pl.keys || [])].filter((x) => x.startsWith("shop:")).map((x) => x.slice(5));
         if (!kinds.length || placeOpenAt(this.R, pl, kinds, t.weekday ?? 1, (at / 60) % 24)) return pl.id;
       }
       return null;

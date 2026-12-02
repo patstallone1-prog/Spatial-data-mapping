@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 
 import { loadRules } from "../../docs/city/core.mjs";
+import { attachBlocks } from "../../docs/city/blocks.mjs";
 import { attachNeighbourhoods } from "../../docs/city/neighbourhoods.mjs";
 import { attachRealHours } from "../../docs/city/opening-hours.mjs";
 import { liveInfo, realtimeAnnouncer } from "./announce.mjs";
@@ -32,6 +33,7 @@ export function loadCity() {
   attachRealHours(R, json("../../docs/city/opening-hours.json"));
   // (And each census tract's people: the households the server resolves must be the page's.)
   attachNeighbourhoods(R, json("../../docs/city/neighbourhoods.json"));
+  attachBlocks(R, json("../../docs/city/blocks.json"));
   const canon=new Canon(json("./canon/marina.json"),R);canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
 }
 

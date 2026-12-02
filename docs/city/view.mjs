@@ -17,6 +17,7 @@
 // over a parcel or an errand's shopping are a Yes / No asked where it applies. The action bar
 // shows what can be done where you stand.
 
+import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
@@ -278,11 +279,13 @@ export async function startCity(ctx) {
   // once and never changed; a business with none keeps its kind's typical week).
   // And each census tract's people (neighbourhoods.mjs): who lives in each home is drawn by them.
   const optional = (path) => fetch(ctx.asset(path)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [rulesJson, hoursJson, hoodsJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
-    optional("city/opening-hours.json"), optional("city/neighbourhoods.json")]);
+  // And each block's own day (blocks.mjs): when it is busy and how readily its residents go out.
+  const [rulesJson, hoursJson, hoodsJson, blocksJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
+    optional("city/opening-hours.json"), optional("city/neighbourhoods.json"), optional("city/blocks.json")]);
   const R = loadRules(rulesJson);
   attachRealHours(R, hoursJson);
   attachNeighbourhoods(R, hoodsJson);
+  attachBlocks(R, blocksJson);
   // The counties' and towns' real outlines (scripts/build_jurisdictions.py), when they come.
   fetch(ctx.asset("city/jurisdictions.json")).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.counties) R.boundaries = b; }).catch(() => {});
   // What things look like (docs/city/objects.json, scripts/build_city_objects.mjs): each item's
@@ -10171,8 +10174,10 @@ diffuseColor.rgb *= kbCloth;`);
       // (Who really lives here -- every occupied flat, the census's tracts: Roster.occupancy -- and,
       // of them, the few whose days are followed: a limit on the simulation, not on the people.)
       const pop = roster?.population?.();
+      // (And the block you are on: what it is and when it is busiest -- blocks.mjs.)
+      const hereLL = ctx.toLonLat ? ctx.toLonLat(me().x, me().z) : null, blk = hereLL ? blockAt(R, hereLL[0], hereLL[1]) : null;
       const real = pop?.residents ? `About ${pop.residents.toLocaleString("en-US")} people live in this district, in ${pop.households.toLocaleString("en-US")} households (${Math.round(100 * pop.occupied / Math.max(1, pop.units))}% of ${pop.units.toLocaleString("en-US")} homes lived in). Followed through their days: ` : "";
-      return [h("p", { className: "note", textContent: `${real}${district.people.length} people in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
+      return [...(blk ? [h("p", { className: "note", textContent: `This block: ${describeBlock(blk)}.` })] : []), h("p", { className: "note", textContent: `${real}${district.people.length} people in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
         h("table", {}, ...list.flatMap((x) => {
           const r0 = row(`${x.person.name} — ${x.person.title}`, x.activity || "");
           r0.style.cursor = "pointer"; r0.title = "Who they are";
