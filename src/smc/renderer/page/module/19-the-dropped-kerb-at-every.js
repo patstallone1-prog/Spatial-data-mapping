@@ -1662,3 +1662,34 @@ const transitStats = { placed: null };
 window.kerbsideTransit = () => ({ ...transitStats });
 
 
+
+// ---- litter and grime in the gutters (docs/city/street-litter.mjs) -------------------------------
+//: A little of a street's litter where the street gathers it: at the drain mouths, in the
+//: gutter's sags, against the posts at the kerb, in the trees' wells and at the foot of walls --
+//: round the walker, a tile at a time, and not from high above. Never in the headset.
+var streetLitter = null, streetLitterLoading = null;
+function streetLitterStep(at, now, viewHeight = 0) {
+  if (HEADSET || !at || typeof nearestKerbAt !== "function") return;
+  if (!streetLitter) {
+    if (!streetLitterLoading) streetLitterLoading = import(sharedAsset("city/street-litter.mjs?rev=__CITY_HASH__")).then((lib) => {
+      let refY = at.y;
+      streetLitter = lib.createStreetLitter(THREE, {
+        parent: groups.ground,
+        kerb: (x, z, reach) => nearestKerbAt(x, z, reach),
+        drains: (x, z, r) => (typeof window.kerbsideDrainsNear === "function" ? window.kerbsideDrainsNear(x, z, r) : []),
+        ground: (x, z) => { const g = walkerGroundAt(x, z, refY); return Number.isFinite(g) ? g : refY; },
+        post: (x, z, r) => typeof kerbPostNear === "function" && kerbPostNear(x, z, r),
+        trees: (x, z, r) => (typeof leafTrees === "function" ? leafTrees(x, z, r) : []),
+        building: (x, z) => Boolean(buildingAt(x, z)),
+        solid: (x, z) => Boolean(buildingAt(x, z)),
+      });
+      streetLitter.setRef = (y) => { refY = y; };
+      window.kerbsideLitter = () => ({ ...streetLitter.stats });
+    }).catch((error) => { console.warn("kerbside: street litter unavailable", error); streetLitterLoading = Promise.resolve(); });
+    return;
+  }
+  if (viewHeight > 40) { streetLitter.visible = false; return; }
+  streetLitter.visible = true;
+  streetLitter.setRef(at.y);
+  streetLitter.step(at);
+}
