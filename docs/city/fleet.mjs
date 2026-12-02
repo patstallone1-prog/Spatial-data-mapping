@@ -24,9 +24,10 @@ import {
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, drawAt, outgoingOf } from "./blocks.mjs";
+import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "./relations.mjs";
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
-import { TASKS, dayPlan, milestonesOf, routineType } from "./routines.mjs";
+import { TASKS, dayPlan, isHomebody, milestonesOf, routineType } from "./routines.mjs";
 import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
 import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf } from "./sports.mjs";
@@ -1049,24 +1050,99 @@ export class City {
     this.plans.set(key, plan);
     return plan;
   }
+  //: A resident's day before any meeting with a friend, in game minutes: their kind of day's stops
+  //: (routines.mjs), the optional ones kept by the rules' share. A guest's and a host's days are
+  //: both checked against it, so it is kept (a day at a time).
+  baseDay(p, t) {
+    const key = `${p.id}:${t.day}`;
+    this._base ??= new Map();
+    const had = this._base.get(key);
+    if (had) return had;
+    if (!p.visitor) this.roster.today?.(p, t.day);
+    const R = this.R, hh = this.roster.householdOf?.(p) || null;
+    // (The fuller days have about three stops for every one the old template had: the optional
+    // ones -- not work, school or the school run -- are kept by the rules' share, so the streets
+    // carry about what they did; rules.json routine.task_keep.)
+    const keep = R.routine.task_keep ?? 0.5, must = /^school_/;
+    const day = R.routine.planner === "legacy" ? daySchedule(R, p, t.day, t.weekday, this.roster.list)
+      : dayPlan(R, p, t.day, t.weekday, this.roster.list, { household: hh, career: p.career || null })
+        .filter((a) => !a.task || must.test(a.task) || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
+    if (this._base.size > 60000) this._base.delete(this._base.keys().next().value);
+    this._base.set(key, day);
+    return day;
+  }
+  //: Today's meeting with a friend, if they have one ({q, m, place, mine, theirs}: the friend, the
+  //: meeting (relations.mjs meetingOf), where, and the minutes each takes to get there), or null.
+  //: One a day at most: of the pair's meetings that can happen (a place open throughout, both free
+  //: at home either side), the first by the pair's own order -- and only if it is the first for
+  //: the friend too, so the two days always agree.
+  meetingToday(p, t) {
+    const key = `${p.id}:${t.day}`;
+    this._meet ??= new Map();
+    if (this._meet.has(key)) return this._meet.get(key);
+    const pick = this.meetingCandidates(p, t)[0] || null;
+    const got = pick && this.meetingCandidates(pick.q, t)[0]?.q === p ? pick : null;
+    if (this._meet.size > 60000) this._meet.delete(this._meet.keys().next().value);
+    this._meet.set(key, got);
+    return got;
+  }
+  //: The meetings a person could have today, the pair's order first.
+  meetingCandidates(p, t) {
+    const key = `${p.id}:${t.day}`;
+    this._meetC ??= new Map();
+    const had = this._meetC.get(key);
+    if (had) return had;
+    const out = [], places = this.roster.places, R = this.R;
+    if (!p.visitor && !p.infant && p.age >= 16 && !(R.routine.planner === "legacy")) {
+      const walk = (who) => (a, b) => { const A = places.get(a), B = places.get(b); return A && B && a !== b ? Math.min(45, 3 + Math.ceil(Math.hypot(A.x - B.x, A.z - B.z) / ((who.pace || 1.3) * 60))) : 0; };
+      for (const f of relationsFor(this.roster, p).ties) {
+        if (f.kind !== "friend") continue;
+        const q = this.roster.people.get(f.id);
+        if (!q || !relationsFor(this.roster, q).ties.some((x) => x.id === p.id && x.kind === "friend")) continue;
+        const m = meetingOf(p, q, t.day, t.weekday);
+        if (!m) continue;
+        // (A homebody keeps in: they may have a friend round, not go out.)
+        if ((!m.host || m.host !== p.id) && isHomebody(R, p)) continue;
+        if ((!m.host || m.host !== q.id) && isHomebody(R, q)) continue;
+        const A = places.get(p.home), B = places.get(q.home);
+        if (!A || !B) continue;
+        const at = m.host ? (m.host === p.id ? p.home : q.home) : meetingPlace(R, this.roster.list, A, B, m, t.weekday);
+        if (!at) continue;
+        const mine = walk(p)(p.home, at), theirs = walk(q)(q.home, at);
+        const freeP = freeAtHome(this.baseDay(p, t), p.home, walk(p)), freeQ = freeAtHome(this.baseDay(q, t), q.home, walk(q));
+        const fits = (free, tr) => free.some(([a, b]) => m.start - tr >= a && m.end + tr <= b);
+        if (!fits(freeP, mine) || !fits(freeQ, theirs)) continue;
+        out.push({ q, m, place: at, mine, theirs, order: hash32(p.id < q.id ? `${p.id}|${q.id}` : `${q.id}|${p.id}`, t.day, "meet-order") });
+      }
+      out.sort((a, b) => a.order - b.order);
+    }
+    if (this._meetC.size > 60000) this._meetC.delete(this._meetC.keys().next().value);
+    this._meetC.set(key, out);
+    return out;
+  }
+  //: A day with today's meeting put in, in the place of time at home (relations.mjs withMeeting).
+  withMeetings(p, t, base) {
+    const g = this.meetingToday(p, t);
+    if (!g) return base;
+    const { q, m, place, mine } = g, hosting = m.host === p.id;
+    const kind = { coffee: "meal", lunch: "meal", dinner: "meal", drink: "evening", visit: "evening" }[m.kind];
+    const act = hosting ? { kind: "home", start: m.start, end: m.end, place: p.home, label: `${q.name} round`, with: q.id, meeting: m.kind }
+      : { kind, start: m.start, end: m.end, place, label: `${m.label} ${q.name}`, with: q.id, meeting: m.kind, ...(m.kind === "visit" ? {} : { task: m.kind === "drink" ? "drink" : m.kind }) };
+    return withMeeting(base, act, p.home, hosting ? 0 : mine, hosting ? 0 : mine);
+  }
   residentPlan(p, t) {
     const R = this.R, places = this.roster.places, segs = [];
     // (The very young are at home; a parent's day is theirs.)
     if (p.infant) return { segs: [{ kind: "stay", t0: 0, t1: 1441, place: p.home, act: { kind: "home", start: 0, end: 1441, place: p.home, label: "At home" } }], drives: [], start: null };
     // The day by the kind of day it is (routines.mjs: a shift worker's, a parent's, a retiree's,
     // someone looking for work...), each stop a task; the old one template where the rules say.
-    const hh = this.roster.householdOf?.(p) || null;
-    // (The fuller days have about three stops for every one the old template had: the optional
-    // ones -- not work, school or the school run -- are kept by the rules' share, so the streets
-    // carry about what they did; rules.json routine.task_keep.)
-    const keep = R.routine.task_keep ?? 0.5, must = /^school_/;
-    const sched = (R.routine.planner === "legacy" ? daySchedule(R, p, t.day, t.weekday, this.roster.list)
-      : dayPlan(R, p, t.day, t.weekday, this.roster.list, { household: hh, career: p.career || null })
-        .filter((a) => !a.task || must.test(a.task) || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep)
+    // The day planned (baseDay), and a friend met in the time they would have spent at home
+    // (withMeeting: relations.mjs).
     // The day is planned in game minutes (a shift 9 to 5 by the game's clock) and travelled in
     // real ones (clock.mjs fleetTime): each stop's start and end carried into the fleet's minutes,
     // the journeys between them as long as they really take.
-    ).map((a) => (t.toFleet ? { ...a, start: t.toFleet(a.start), end: t.toFleet(a.end), gameStart: a.start, gameEnd: a.end } : a));
+    const sched = this.withMeetings(p, t, this.baseDay(p, t))
+      .map((a) => (t.toFleet ? { ...a, start: t.toFleet(a.start), end: t.toFleet(a.end), gameStart: a.start, gameEnd: a.end } : a));
     // What they go by, further than a walk: their car, or their bicycle.
     const v = p.car ? this.roster.vehicles.get(p.car) : p.bike ? this.roster.vehicles.get(p.bike) : null;
     const farM = v?.bike ? BIKE_MIN_M : DRIVE_MIN_M, vMs = v?.bike ? BIKE_MS : DRIVE_MS;

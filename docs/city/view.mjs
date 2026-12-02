@@ -18,6 +18,7 @@
 // shows what can be done where you stand.
 
 import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
+import { relationsFor } from "./relations.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
@@ -10143,6 +10144,16 @@ diffuseColor.rgb *= kbCloth;`);
         const owed = view?.billing.owed(p.id) || 0;
         if (owed) out.push(h("p", { className: "note", textContent: `Collision debt ${R.fmt(owed)}; charges: ${(view?.harm.get(p.id)?.record || []).map((r) => r.charge.replaceAll("_", " ")).join(", ")}.` }));
         if (b) out.push(h("p", { className: "note", textContent: `Balance ${R.fmt(b.balance)}${b.wage_hour ? `, paid ${R.fmt(b.wage_hour)}/h` : ""}; in the last 30 days ${R.fmt(b.income_30d)} in, ${R.fmt(b.spend_30d + b.rent_30d)} out${b.next_pay && b.wage_hour ? `; next pay ${dayOf(b.next_pay) && new Date(b.next_pay * 86_400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : ""}. ${b.assets.length ? `Owns: ${b.assets.map((x) => `${x.label} (${R.fmt(x.value)})`).join(", ")}. ` : ""}Net worth ${R.fmt(b.net_worth)}.` }));
+        // Who they know (relations.mjs): the same from either side, so a friend's panel names them back.
+        const rel = !a.visitor && roster ? relationsFor(roster, p) : null;
+        if (rel && (rel.ties.length || rel.regular || rel.regulars.length)) {
+          const names = (kind) => rel.ties.filter((t) => t.kind === kind).map((t) => t.name);
+          const parts = [["Friends", names("friend")], ["neighbours", names("neighbour")], ["works with", names("coworker")], ["at the school gate", names("school_parent")]].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(", ")}`);
+          const reg = rel.regular ? roster.places.get(rel.regular) : null;
+          if (reg) parts.push(`a regular at ${address(reg.name) || storesAt(R, reg.keys).map((x) => x.name)[0] || "a café nearby"}`);
+          if (rel.regulars.length) parts.push(`knows the regulars ${rel.regulars.map((t) => t.name).join(", ")}`);
+          if (parts.length) out.push(h("p", { className: "note", textContent: `Knows — ${parts.join("; ")}.` }));
+        }
         if (!a.visitor) out.push(h("p", { className: "note", textContent: `Gets about on foot and ${a.travel === "drive" ? "by car" : a.travel === "bike" ? "by bicycle" : "by bus or taxi"}. Today: ${String(a.routine).replace(/_/g, " ")}.` }));
         if (a.milestones?.length) out.push(h("table", {}, ...a.milestones.map((m) => { const r0 = row(`by ${hhmm(tt.toGame(m.at))}`, `${m.label || ""}${m.name ? ` — ${address(m.name) || m.name}` : ""}`); if (a.next && m.at === a.next.at) r0.style.fontWeight = "700"; else if (m.at <= tt.minute) r0.style.opacity = "0.55"; return r0; })));
         const request = district.city.characterContext(p, tt, view);

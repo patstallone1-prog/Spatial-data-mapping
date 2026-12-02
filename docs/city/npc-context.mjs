@@ -3,6 +3,7 @@
 import { hash32 } from './people.mjs';
 import { ROLE_FAMILY } from './npc-economy.mjs';
 import { selectNpcStory, npcTone, npcHobbies } from './npc-stories.mjs';
+import { relationsFor } from './relations.mjs';
 
 export const NPC_CONTEXT_VERSION = 1;
 const FAMILIES = ['reserved', 'warm', 'direct', 'expressive'];
@@ -142,6 +143,14 @@ export function groupNpcs({ people = [], entries = null, city, time, previousGro
 
 // `world` is optional: null debt/history means the corresponding runtime source is unavailable.
 // Route legs are the actual plan's go segments, not inferred from habitual travel preferences.
+function relationshipsOf(city, person) {
+  const roster = city?.roster;
+  if (!roster?.people || !roster.places || !Array.isArray(roster.list) || person.visitor) return null;
+  const r = relationsFor(roster, person);
+  const place = r.regular ? roster.places?.get(r.regular) : null;
+  return { ties: r.ties.map((t) => ({ name: t.name ?? null, kind: t.kind })), regular_at: place ? (place.name ?? null) : null, regulars: r.regulars.map((t) => t.name ?? null) };
+}
+
 export function buildNpcContext({ person, city, world, time, groups = [], group: selectedGroup = undefined }) {
   if (!person?.id) throw new Error('A person with an ID is required');
   const about = snapshot(person, city, time);
@@ -162,6 +171,9 @@ export function buildNpcContext({ person, city, world, time, groups = [], group:
     history: { career: about.career?.history ?? null, incidents: harm?.history ? harm.history.slice(-8) : world?.harm ? [] : null },
     job: about.career ?? (person.title || person.role ? { role: person.role ?? null, title: person.title ?? null, status: person.visitor ? 'visitor' : person.infant ? 'child' : 'unknown' } : null),
     hobbies: { values: npcHobbies(creativeProfile, person.id), source: 'authored' },
+    // Who they know (relations.mjs): household, friends, neighbours, workmates, school parents, and
+    // the shop they are a regular at -- names only, from the running simulation.
+    relationships: relationshipsOf(city, person),
     travel: { preferred: about.travel ?? (person.visitor && person.car ? 'drive' : null), milestones: about.milestones ?? null,
       routes: plan ? plan.segs.filter((s) => s.kind === 'go').map((s) => ({ mode: s.mode ?? null, from: s.from ?? s.fromXZ ?? null, to: s.to ?? s.toXZ ?? null, start: s.t0, end: s.t1 })) : null },
   };
