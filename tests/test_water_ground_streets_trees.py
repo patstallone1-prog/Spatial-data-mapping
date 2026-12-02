@@ -150,7 +150,7 @@ def test_a_far_park_round_a_lake_is_drawn_round_it_not_over_it() -> None:
                + _const("TILE_LAWN_PROBE_M", js).replace("const ", "var ", 1)
                + _const("TILE_LAWN_ASK_M2", js)
                + _extract("tileLawnWetTest", js) + _extract("ringOverWater", js) + _extract("pointInVectorRing", js)
-               + _extract("dryLawnPieces", js) + _extract("tileLawns", js) + """
+               + _extract("dryLawnPieces", js) + _extract("tileNormals", js) + _extract("tileLawns", js) + """
 // A 400 m square park with a 200 m lake in its middle (page z = -north).
 const lake = (x, z) => x > 100 && x < 300 && -z > 100 && -z < 300;
 // The atlas is asked in its own east and north.
@@ -172,12 +172,13 @@ const yard = tileLawns([[0, 0, 30, 0, 30, 30, 0, 30, 0, 0]], f, material)[0].geo
 // Laid a triangle at a time (a piece closed on time, 2026-11-30): the same lawn, carried on from
 // the triangle after the last, and the yard after it.
 const rows = [[0, 0, 400, 0, 400, 400, 0, 400, 0, 0], [0, 0, 30, 0, 30, 30, 0, 30, 0, 0]];
-let k = 0, tri = 0, calls = 0, pieces = 0;
-while (k < rows.length && calls < 50) {
-  const done = { rows: 0, tri: 0 };
-  const out = tileLawns(rows.slice(k), f, material, -1, done, tri);
+// And within a triangle, from the piece after the last (2026-12-01).
+let k = 0, tri = 0, stack = null, calls = 0, pieces = 0;
+while (k < rows.length && calls < 500) {
+  const done = { rows: 0, tri: 0, stack: null };
+  const out = tileLawns(rows.slice(k), f, material, -1, done, tri, stack);
   for (const m of out) pieces += area(m).total;
-  k += done.rows; tri = done.tri; calls += 1;
+  k += done.rows; tri = done.tri; stack = done.stack; calls += 1;
 }
 console.log(JSON.stringify({ park, yard, calls, pieces }));
 """)

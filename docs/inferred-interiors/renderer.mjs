@@ -91,16 +91,24 @@ export function buildInferredHouse(THREE, house, options = {}) {
   const porcelain=material('#f6f4ee',{roughness:.25}),stemware=material('#e6f1f3',{transparent:true,opacity:.3,roughness:.05,depthWrite:false}),
     cutlery=material('#d9dde0',{metalness:.9,roughness:.25}),napkin=material(finedining?'#f4f1ea':'#d9cdb4',{roughness:.95}),mugGlaze=material('#31475a',{roughness:.35}),
     fruitSkin=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45});
-  let settingGeo=null;
+  let settingGeo=null;const laidTables=new Map();
+  // Tables of one size share their laid places, one geometry a kind: laid afresh for each, a
+  // restaurant's tables were 90-145 ms of one frame as it came in (2026-12-01).
   function layTable(parent,w,d,h){
     settingGeo||=placeSetting(THREE,{fine:finedining,depth:.2,segments:18});
-    const per=Math.max(1,Math.min(3,Math.floor(w/.6))),parts={porcelain:[],glass:[],steel:[],linen:[]};
-    for(const side of [-1,1])for(let i=0;i<per;i+=1){
-      const x=(i-(per-1)/2)*(w/per);
-      for(const k of Object.keys(parts))if(settingGeo[k]){const g=settingGeo[k].clone();if(side<0)g.rotateY(Math.PI);g.translate(x,h,side*d/2);parts[k].push(g);}
+    const per=Math.max(1,Math.min(3,Math.floor(w/.6))),key=`${per}|${w.toFixed(3)}|${d.toFixed(3)}|${h.toFixed(3)}`;
+    let laid=laidTables.get(key);
+    if(!laid){
+      const parts={porcelain:[],glass:[],steel:[],linen:[]};
+      for(const side of [-1,1])for(let i=0;i<per;i+=1){
+        const x=(i-(per-1)/2)*(w/per);
+        for(const k of Object.keys(parts))if(settingGeo[k]){const g=settingGeo[k].clone();if(side<0)g.rotateY(Math.PI);g.translate(x,h,side*d/2);parts[k].push(g);}
+      }
+      laid={};for(const [k,list] of Object.entries(parts))if(list.length)laid[k]=mergeSimple(THREE,list);
+      laidTables.set(key,laid);
     }
     const mats={porcelain,glass:stemware,steel:cutlery,linen:napkin};
-    for(const [k,list] of Object.entries(parts))if(list.length){const m=new THREE.Mesh(mergeSimple(THREE,list),mats[k]);m.castShadow=k!=='glass';m.receiveShadow=true;m.name=`table-laid:${k}`;parent.add(m);}
+    for(const [k,geo] of Object.entries(laid)){const m=new THREE.Mesh(geo,mats[k]);m.castShadow=k!=='glass';m.receiveShadow=true;m.name=`table-laid:${k}`;parent.add(m);}
     if(!restaurant&&d>=.75){const fb=fruitBowlGeometry(THREE);const b=new THREE.Mesh(fb.bowl,porcelain),f=new THREE.Mesh(fb.fruit,fruitSkin);b.position.y=f.position.y=h;b.castShadow=f.castShadow=true;parent.add(b,f);}
   }
   function box(parent,w,h,d,x,y,z,mat=wood) {

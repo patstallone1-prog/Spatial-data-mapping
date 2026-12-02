@@ -67,8 +67,12 @@ jobs:
           file: cloud/containers/gpu.Dockerfile
           load: true
           tags: kerbside-gpu:test
+          # Only the final image's layers are kept (mode=min), and a cache that cannot be written
+          # never fails the build: with every stage kept (mode=max) the GPU image alone filled the
+          # repository's 10 GB of Actions cache, its older layers were evicted under the index
+          # that still named them, and every build from 2026-11-29 failed "blob ... not found".
           cache-from: type=gha,scope=gpu
-          cache-to: type=gha,mode=max,scope=gpu
+          cache-to: type=gha,mode=min,scope=gpu,ignore-error=true
       - name: the CUDA stack imports
         run: docker run --rm --entrypoint python kerbside-gpu:test -c "import torch, torchvision, transformers, kornia, lightglue; print(torch.__version__, torch.version.cuda, transformers.__version__)"
       - name: the whole lifecycle inside the image

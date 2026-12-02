@@ -702,6 +702,30 @@ export function createPolice(api) {
     for (let i = n; i < bars.length; i += 1) bars[i].visible = false;
     sirenSound(list);
   }
+  //: The siren's sound, made once: silent until a siren is near. Made in the frame a siren first
+  //: came near, the audio context alone held that frame 150 ms (2026-12-01); it is made at a
+  //: quiet moment after the first key or click instead (a page may not play sound before one).
+  function sirenReady() {
+    if (siren) return true;
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AC) return false;
+    const ac = new AC();
+    const osc = ac.createOscillator(), osc2 = ac.createOscillator(), gain = ac.createGain(), mix = ac.createGain();
+    osc.type = "sawtooth"; osc2.type = "square"; mix.gain.value = 0.5; gain.gain.value = 0;
+    osc.connect(mix); osc2.connect(mix); mix.connect(gain); gain.connect(ac.destination);
+    osc.start(); osc2.start();
+    siren = { ac, osc, osc2, gain };
+    return true;
+  }
+  if (globalThis.addEventListener) {
+    const early = () => {
+      globalThis.removeEventListener("keydown", early, true); globalThis.removeEventListener("pointerdown", early, true);
+      // (No deadline: forced at 3 s it landed mid-run, 110 ms in a headless page. Never idle, the
+      // first siren near makes it, as before.)
+      (globalThis.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => { try { sirenReady(); } catch { /* no sound here */ } });
+    };
+    globalThis.addEventListener("keydown", early, true); globalThis.addEventListener("pointerdown", early, true);
+  }
   // The siren: a wail (the pitch swept up and down over four seconds) while coming, the faster
   // yelp in a chase, loudest near (WebAudio; silent until the page may play sound).
   function sirenSound(list) {
@@ -710,14 +734,7 @@ export function createPolice(api) {
     for (const v of list) if (v.siren) { const d = Math.hypot(v.x - you.x, v.z - you.z); if (d < nd) { nd = d; near = v; } }
     if (!near || nd > 600) { if (siren) siren.gain.gain.value = 0; return; }
     try {
-      if (!siren) {
-        const ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)();
-        const osc = ac.createOscillator(), osc2 = ac.createOscillator(), gain = ac.createGain(), mix = ac.createGain();
-        osc.type = "sawtooth"; osc2.type = "square"; mix.gain.value = 0.5; gain.gain.value = 0;
-        osc.connect(mix); osc2.connect(mix); mix.connect(gain); gain.connect(ac.destination);
-        osc.start(); osc2.start();
-        siren = { ac, osc, osc2, gain };
-      }
+      if (!sirenReady()) return;
       if (siren.ac.state === "suspended") siren.ac.resume().catch(() => {});
       const t = siren.ac.currentTime, chase = units.get(near.id)?.phase === "pursuit";
       const k = chase ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 0.36) : 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 4);

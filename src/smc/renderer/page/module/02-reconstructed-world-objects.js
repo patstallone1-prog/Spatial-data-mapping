@@ -1526,7 +1526,13 @@ const PLAIN_LIGHT = globalThis.__kerbsidePlainLight ||= {
       // second declaration is a compile error on some drivers, and what used it was not drawn.)
       .replace("#include <lights_physical_pars_fragment>", /varying\s+vec3\s+vViewPosition\s*;/.test(shader.fragmentShader)
         ? THREE.ShaderChunk.lights_lambert_pars_fragment.replace(/varying\s+vec3\s+vViewPosition\s*;/, "") : "#include <lights_lambert_pars_fragment>")
-      .replace("#include <lights_physical_fragment>", "float specularStrength = 1.0;\n#include <lights_lambert_fragment>");
+      .replace("#include <lights_physical_fragment>", "float specularStrength = 1.0;\n#include <lights_lambert_fragment>")
+      // An occlusion map darkens the mirrored sky by the surface's roughness (three.js's
+      // aomap_fragment, with the scene's environment): a matt surface has no mirrored sky and its
+      // material no roughness, and the program was refused -- a furnished room's sofa or rug with
+      // an AO map, compiled as its room came in (module 27's compile gate), turned the plain light
+      // off for the whole city, and every frame cost a quarter more (2026-12-01).
+      .replace("#include <aomap_fragment>", THREE.ShaderChunk.aomap_fragment.replace(/#if defined\( USE_ENVMAP \) && defined\( STANDARD \)[\s\S]*?#endif\s*/, ""));
   },
 };
 if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {

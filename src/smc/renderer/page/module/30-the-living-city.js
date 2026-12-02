@@ -201,17 +201,63 @@ function cityPlaceWalker() {
   state.dist = Math.min(state.dist, ARRIVAL_DIST);
   placeCamera();
 }
+//: A target's pixels read without waiting for the GPU: copied into a buffer of its own, and handed
+//: to ``done`` once the GPU has finished drawing them (a fence, looked at once a frame). Read at
+//: once instead, the page sat until everything already sent to the GPU was drawn: 160-300 ms,
+//: every time the profile card's face was drawn again (2026-12-01).
+function readTargetLater(target, size, done) {
+  const gl = renderer.getContext();
+  if (typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) {
+    const px = new Uint8Array(size * size * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, px);
+    done(px);
+    return;
+  }
+  const buffer = gl.createBuffer(), before = renderer.getRenderTarget();
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, size * size * 4, gl.STREAM_READ);
+  renderer.setRenderTarget(target);
+  gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+  renderer.setRenderTarget(before);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  const look = () => {
+    if (gl.isContextLost()) return;
+    if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) { setTimeout(look, 16); return; }
+    gl.deleteSync(fence);
+    const px = new Uint8Array(size * size * 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.deleteBuffer(buffer);
+    done(px);
+  };
+  setTimeout(look, 16);
+}
 //: The walker's head, drawn into a small picture (a data URL) for the profile card. Drawn into its
-//: own target, so the frame on screen is not touched; null with no avatar in sight.
+//: own target, so the frame on screen is not touched; null with no avatar in sight. The picture
+//: comes a frame or two later, to ``done`` (readTargetLater); without ``done`` it is read at once.
+//: Only you are in it (a layer of its own, with the scene's lights): drawn whole, whatever stood
+//: behind your head -- a bus's glass, a passer-by -- had its shaders built for this picture there
+//: and then, 100-250 ms each (2026-12-01). (Your own are built the first time, once: compiled
+//: ahead with compileAsync they were not the ones the picture then drew with.)
 let portraitTarget = null, portraitCamera = null, portraitCanvas = null;
-const portraitAt = new THREE.Vector3();
-function cityPortrait(size = 96) {
+const portraitAt = new THREE.Vector3(), PORTRAIT_LAYER = 28;
+function portraitLayer(on) {
+  const lights = [];
+  scene.traverse((o) => { if (o.isLight) lights.push(o); });
+  avatar.traverse((o) => { if (on) o.layers.enable(PORTRAIT_LAYER); else o.layers.disable(PORTRAIT_LAYER); });
+  for (const l of lights) if (on) l.layers.enable(PORTRAIT_LAYER); else l.layers.disable(PORTRAIT_LAYER);
+}
+function cityPortrait(size = 96, done = null) {
   if (!avatar.visible || !avatar.parent || ATTACH) return null;
   if (!portraitTarget || portraitTarget.width !== size) {
     portraitTarget?.dispose();
     portraitTarget = new THREE.WebGLRenderTarget(size, size);
     if (THREE.SRGBColorSpace) portraitTarget.texture.colorSpace = THREE.SRGBColorSpace;
     portraitCamera = new THREE.PerspectiveCamera(30, 1, 0.05, 4);
+    portraitCamera.layers.set(PORTRAIT_LAYER);
     portraitCanvas = document.createElement("canvas"); portraitCanvas.width = portraitCanvas.height = size;
   }
   const head = avatar.getObjectByName?.("mixamorigHead") || avatar.getObjectByName?.("Head") || avatar.getObjectByName?.("head");
@@ -223,21 +269,26 @@ function cityPortrait(size = 96) {
   portraitCamera.position.set(portraitAt.x + Math.sin(yaw) * d, portraitAt.y + 0.04, portraitAt.z + Math.cos(yaw) * d);
   portraitCamera.lookAt(portraitAt);
   const before = renderer.getRenderTarget();
-  // (Your face as it is: not the outline the camera draws of you through a wall -- module 32.)
-  const outlines = (avatar.userData.magicGhosts || []).filter((o) => o.visible);
-  for (const o of outlines) o.visible = false;
-  renderer.setRenderTarget(portraitTarget);
-  renderer.clear();
-  renderer.render(scene, portraitCamera);
-  renderer.setRenderTarget(before);
-  for (const o of outlines) o.visible = true;
+  portraitLayer(true);
+  try {
+    // (Your face as it is: not the outline the camera draws of you through a wall -- module 32.)
+    const outlines = (avatar.userData.magicGhosts || []).filter((o) => o.visible);
+    for (const o of outlines) o.visible = false;
+    renderer.setRenderTarget(portraitTarget);
+    try { renderer.clear(); renderer.render(scene, portraitCamera); }
+    finally { renderer.setRenderTarget(before); for (const o of outlines) o.visible = true; }
+  } finally { portraitLayer(false); }
+  const picture = (px) => {
+    const g = portraitCanvas.getContext("2d"), img = g.createImageData(size, size);
+    // The target is read bottom row first: turned the right way up.
+    for (let y = 0; y < size; y += 1) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+    g.putImageData(img, 0, 0);
+    return portraitCanvas.toDataURL("image/jpeg", 0.85);
+  };
+  if (done) { readTargetLater(portraitTarget, size, (px) => done(picture(px))); return null; }
   const px = new Uint8Array(size * size * 4);
   renderer.readRenderTargetPixels(portraitTarget, 0, 0, size, size, px);
-  const g = portraitCanvas.getContext("2d"), img = g.createImageData(size, size);
-  // The target is read bottom row first: turned the right way up.
-  for (let y = 0; y < size; y += 1) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
-  g.putImageData(img, 0, 0);
-  return portraitCanvas.toDataURL("image/jpeg", 0.85);
+  return picture(px);
 }
 //: Any small scene drawn into a picture (a data URL) with the page's renderer: the phone's shop
 //: photos. One target, kept and reused; the frame on screen is not touched.
@@ -632,7 +683,7 @@ function setAppMode(mode) {
       // The walker's face for the top bar's profile card: the scene drawn once, small, from a
       // camera a little in front of the head (its near objects only: the far plane is 4 m),
       // into a picture.
-      portrait: (size = 96) => cityPortrait(size),
+      portrait: (size = 96, done = null) => cityPortrait(size, done),
       // A picture of a scene of the caller's own (the phone's item photos: city/phone/photos.mjs)
       // drawn by the page's one renderer into its own target: no second WebGL context.
       photo: (photoScene, camera, size = 256) => cityPhoto(photoScene, camera, size),

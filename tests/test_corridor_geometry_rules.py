@@ -1559,6 +1559,7 @@ def test_every_road_in_a_tile_is_its_own_ribbon_not_stitched_to_the_first() -> N
              "const TILE_OWN_BOX = null;\n",
              _extract("tileOutsideRuns", _page_js()),
              """
+function tileNormals() {}
 const THREE = { BufferGeometry: class { constructor() { this.attributes = {}; }
                   setAttribute(n, a) { this.attributes[n] = a; }
                   setIndex(i) { this.index = i; } computeVertexNormals() {} computeBoundingSphere() {} },
@@ -1658,6 +1659,7 @@ const TILE_GROUND_Y = 0;
 const TILE_ROAD_Y = 0.15;
 function earthDrop() { return 0; }
 let TILE_OWN_BOX = [0, 0, 1, 1];          // the region drawn in full: 0..1 in lon and lat
+function tileNormals() {}
 const THREE = { BufferGeometry: class { constructor() { this.attributes = {}; }
                   setAttribute(n, a) { this.attributes[n] = a; }
                   setIndex(i) { this.index = i; } computeVertexNormals() {} computeBoundingSphere() {} },

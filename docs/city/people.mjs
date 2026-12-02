@@ -195,6 +195,19 @@ export class Streets {
   }
   get size() { return this.nodes.length; }
   nearest(x, z, mode = "walk", reach = 200) {
+    // (Kept: the same places are asked for again and again -- every car's spot, every visitor's
+    // shop -- and each answer looks through a few hundred squares of the grid.)
+    if (this._nearestOf !== this.reach) { this._nearestOf = this.reach; this._nearest = new Map(); }
+    const key = `${mode}|${reach}|${x}|${z}`;
+    let found = this._nearest.get(key);
+    if (found === undefined) {
+      found = this.nearestFresh(x, z, mode, reach);
+      if (this._nearest.size >= 40000) this._nearest.clear();
+      this._nearest.set(key, found);
+    }
+    return found;
+  }
+  nearestFresh(x, z, mode = "walk", reach = 200) {
     let best = null, bestD = reach;
     const r = Math.ceil(reach / this.cell), cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     for (let i = -r; i <= r; i += 1) for (let j = -r; j <= r; j += 1) {

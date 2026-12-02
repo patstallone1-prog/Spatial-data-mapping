@@ -473,7 +473,15 @@ export async function startCity(ctx) {
     district.placeById = roster.places;
     // (The books keep the game's time: ``ms`` is the fleet's real one, so the game's is asked for.)
     const harm = (id) => harmNow((world || view)?.harm?.get(id), gameNow());
-    const delay = (v, leg, day) => (district.drivers?.delayOf(City.legKey(v, leg, day)) || 0) / 60;
+    // (A trip's key written once, not for every leg of every car at every look: 1.6 s of a run.)
+    const legKeys = new WeakMap();
+    const delay = (v, leg, day) => {
+      const D = district.drivers;
+      if (!D || (D.delays && !D.delays.size)) return 0;
+      let k = legKeys.get(leg);
+      if (!k || k.day !== day || k.v !== v.id) legKeys.set(leg, k = { day, v: v.id, key: City.legKey(v, leg, day) });
+      return (D.delayOf(k.key) || 0) / 60;
+    };
     // The streets as wide as the world draws them (people.mjs Streets.calibrate): lanes, parked
     // cars and pavements all to the same kerbs.
     if (ctx.kerbAt) {
@@ -1714,7 +1722,9 @@ diffuseColor.rgb *= kbCloth;`);
     after() { for (let i = 0; i < standInShown.length; i += 2) standInShown[i].visible = standInShown[i + 1]; standInShown.length = 0; },
   });
   function drawCars(list, night) {
-    let n = 0, heads = 0, tails = 0, blinks = 0, taxis = 0;
+    // (A model's lamps are found on its body once, by rays: ~46 ms each, so one model a frame --
+    // at dusk every model in view was found in the same frame, 2026-12-01.)
+    let n = 0, heads = 0, tails = 0, blinks = 0, taxis = 0, lampsFound = 0;
     const blinkOn = Math.floor(performance.now() / 1000 * BLINK_HZ * 2) % 2 === 0;
     for (const f of fleet.values()) f.n = 0;
     for (const s of signs.values()) s.n = 0;
@@ -1775,8 +1785,11 @@ diffuseColor.rgb *= kbCloth;`);
         blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, -l / 2 + 0.03)));
         blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, l / 2 - 0.03)));
       }
-      if (night && f) {
-        f.lamps ||= vehicleLampAnchors(THREE, f.parts.filter((p) => !p.mesh.material.transparent).map((p) => p.mesh.geometry), f.dims || [w, hgt, l]);
+      if (night && f && !f.lamps && lampsFound < 1) {
+        lampsFound += 1;
+        f.lamps = vehicleLampAnchors(THREE, f.parts.filter((p) => !p.mesh.material.transparent).map((p) => p.mesh.geometry), f.dims || [w, hgt, l]);
+      }
+      if (night && f?.lamps) {
         B.copy(M);
         for (const lamp of f.lamps) {
           M.multiplyMatrices(B, lamp.matrix);
@@ -9469,7 +9482,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (face && now - faceAt < 45000) return face;
     if (!ctx.portrait || car.active || car.riding || transit.ride || shop.place) return face;
     faceAt = now;
-    try { face = ctx.portrait(96) || face; } catch (error) { console.warn("kerbside: portrait", error); }
+    // (The picture comes a frame or two later, read without holding the page up: module 30.)
+    try { face = ctx.portrait(96, (url) => { if (url) face = url; }) || face; } catch (error) { console.warn("kerbside: portrait", error); }
     return face;
   }
   function drawBars() {
