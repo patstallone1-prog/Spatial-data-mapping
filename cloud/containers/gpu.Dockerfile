@@ -25,7 +25,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  && mkdir -p /usr/include/opencv4 \
  && git clone --depth 1 --branch "${COLMAP_VERSION}" https://github.com/colmap/colmap.git /src/colmap \
  && cmake -S /src/colmap -B /src/build -GNinja -DCMAKE_BUILD_TYPE=Release -DCUDA_ENABLED=ON \
-      -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHS}" -DGUI_ENABLED=OFF -DOPENGL_ENABLED=OFF -DTESTS_ENABLED=OFF \
+      -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHS}" -DGUI_ENABLED=OFF -DOPENGL_ENABLED=OFF -DTESTS_ENABLED=OFF -DONNX_ENABLED=OFF \
  && cmake --build /src/build && cmake --install /src/build --prefix /opt/colmap \
  && mkdir -p /opt/colmap/lib \
  && for lib in $(ldd /opt/colmap/bin/colmap | awk '/=> \//{print $3}' \
