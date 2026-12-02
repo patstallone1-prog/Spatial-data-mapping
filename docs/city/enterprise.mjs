@@ -20,6 +20,7 @@ import { LedgerError, cityTime, inHours, itemTax, loanPayment, storesAt, withhol
 import { analyse, foldDay, noteTx } from "./books.mjs";
 import { FIRST, LAST, hash32 as hash, rng } from "./people.mjs";
 import { chargeSeverity } from "./law.mjs";
+import { everyDay, hoursOfPlace, openAt, realHoursOf, weekSpan } from "./opening-hours.mjs";
 import { sentenceFor, termShare } from "./trial.mjs";
 
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -37,7 +38,7 @@ export function nameKey(name) {
 
 //: The commands this adds to the world's.
 export const ENTERPRISE_COMMANDS = ["lease_storefront", "end_storefront", "register_business", "fund_business", "withdraw_business",
-  "order_stock", "set_prices", "set_hours", "set_duties", "hire", "accept_employment", "decline_employment", "fire", "schedule",
+  "order_stock", "set_prices", "set_hours", "reset_hours", "set_duties", "hire", "accept_employment", "decline_employment", "fire", "schedule",
   "order_staff", "set_wage", "post_opening", "close_opening", "headhunt_staff", "appraise_business", "buy_business", "close_business",
   "hire_lawyer", "attend_court", "expunge", "headhunt", "take_offer", "dismiss_offer", "acknowledge_release", "lawyers", "candidates"];
 
@@ -83,7 +84,7 @@ export function priceDemand(R, id, pf) {
 //: middle of the hour. Returns the hour's numbers; nothing is posted to the books here.
 export function hourOf(R, b, t, { unlimited = false, first = false, last = false, extra = 0, noise = 1 } = {}) {
   const B = R.business, g = groupOf(R, b.kind);
-  const open = b.status === "open" && isOpen(b.hours, t);
+  const open = b.status === "open" && bizOpen(b, t);
   const on = (b.staff || []).filter((s) => !s.player && onShift(s, t) && (s.home_until || 0) <= t.ms && !(s.left));
   // The late: low morale makes someone miss the first hour of their shift.
   const here = on.filter((s) => !(s.morale < B.staff.late_below && shiftHour(s, t) === 0));
@@ -149,6 +150,29 @@ export function isOpen(hours, t) {
   const [o, c] = hours;
   return inHours([[o, c > 24 ? c - 24 : c]], t);
 }
+//: Whether business ``b`` is open at ``t``: by its week (``b.week``, opening-hours.mjs: the real
+//: hours, or the owner's own) where it keeps one, else by its one ``hours`` every day.
+export function bizOpen(b, t) {
+  return b.week ? openAt(b.week, t.weekday, t.hour + (t.minute % 60) / 60) : isOpen(b.hours, t);
+}
+//: Whether the hour at ``t`` is the business's first of a spell open (it opens up) or its last
+//: (it closes up): open now, and shut the hour before or after.
+export function openingEdges(b, t) {
+  if (!b.week) return { first: t.hour === b.hours[0] % 24, last: (t.hour + 1) % 24 === b.hours[1] % 24 };
+  const h = t.hour + 0.5, wd = t.weekday;
+  if (!openAt(b.week, wd, h)) return { first: false, last: false };
+  const before = h >= 1 ? openAt(b.week, wd, h - 1) : openAt(b.week, (wd + 6) % 7, h + 23);
+  const after = h + 1 < 24 ? openAt(b.week, wd, h + 1) : openAt(b.week, (wd + 1) % 7, h - 23);
+  return { first: !before, last: !after };
+}
+//: The hours a business of ``kind`` at ``place`` keeps to begin with: its real ones where the
+//: record has them (opening-hours.mjs; the record itself is never changed) or its kind's typical
+//: week; ``real`` says which. A copy: the owner's to change.
+export function startingHours(R, place, kind, { real = true } = {}) {
+  const h = real ? hoursOfPlace(R, place, kind) : hoursOfPlace(R, { id: `new:${place?.id ?? place}` }, kind);
+  if (!h) return { hours: hoursFor(R, kind), week: null, real: false, src: null };
+  return { hours: weekSpan(h.week) || hoursFor(R, kind), week: h.week.map((d) => d.map((s) => [...s])), real: h.real, src: h.src };
+}
 //: Whether staff member ``s`` is on shift at ``t`` (shifts: [{days: [0-6], from, to}], to past 24 runs on).
 export function onShift(s, t) { return shiftHour(s, t) >= 0; }
 function shiftHour(s, t) {
@@ -160,19 +184,27 @@ function shiftHour(s, t) {
   return -1;
 }
 //: The staff an NPC shop of ``kind`` keeps (for its modelled books): one a role, two at a busy kind.
-function defaultStaff(R, kind, seed) {
+function defaultStaff(R, kind, seed, hours = hoursFor(R, kind), week = null) {
   const g = groupOf(R, kind), roles = rolesFor(R, kind).filter((r) => R.jobs.player_jobs.includes(r) || R.jobs.roles[r]);
-  const H = [Math.max(6, hoursFor(R, kind)[0] - 1), hoursFor(R, kind)[1]];
+  // (In an hour before opening, to set up; a place open round the clock keeps its kind's staffing.)
+  const span = hours[1] - hours[0] >= 24 ? hoursFor(R, kind) : hours;
+  const H = [Math.max(0, span[0] - 1), span[1]];
   const split = H[1] - H[0] > 9 ? [[H[0], H[0] + Math.ceil((H[1] - H[0]) / 2)], [H[0] + Math.ceil((H[1] - H[0]) / 2), H[1]]] : [H];
   const out = [];
   const per = g === "retail" ? 1 : 2;
   for (const [i, sh] of split.entries()) for (let k = 0; k < per; k += 1) {
     const role = roles[(i + k) % roles.length], r = rng(seed, "staff", i, k);
     out.push({ id: `staff:${seed}:${i}:${k}`, name: personName(r), role, wage: goingRate(R, role), skill: 0.4 + 0.4 * r(), morale: R.business.staff.morale_start,
-      shifts: [{ days: [0, 1, 2, 3, 4, 5, 6], from: sh[0], to: sh[1] }] });
+      shifts: [{ days: openDays(week), from: sh[0], to: sh[1] }] });
   }
   return out;
 }
+//: The days a week has any opening (every day where there is no week): a shop shut on Mondays
+//: has nobody on shift, and pays nobody, on a Monday.
+//: A business's hours fields from startingHours: ``hours`` and ``week`` its own (to change), and
+//: ``hours_from`` where they came from ("real": the city's record; "typical": its kind's).
+const hoursFields = (H) => ({ hours: H.hours, week: H.week, hours_from: H.week ? (H.real ? "real" : "typical") : null, hours_src: H.src || null });
+const openDays = (week) => (week ? [0, 1, 2, 3, 4, 5, 6].filter((d) => week[d]?.length) : [0, 1, 2, 3, 4, 5, 6]);
 //: A kind's usual hours.
 export function hoursFor(R, kind) {
   const g = groupOf(R, kind);
@@ -196,13 +228,14 @@ function typicalWeek(R, place, kind, rivals) {
   if (!cache) TYPICAL.set(R, cache = new Map());
   const key = `${place.id}|${kind}|${rivals}|${(place.chain || []).join(",")}`;
   if (cache.has(key)) return cache.get(key);
-  const b = { id: place.id, kind, status: "open", hours: hoursFor(R, kind), prices: {}, stock: {}, reputation: R.business.reputation.start,
-    rivals, chain: place.chain || [], staff: defaultStaff(R, kind, place.id), duties: R.business.duties };
+  const H = startingHours(R, place, kind);
+  const b = { id: place.id, kind, status: "open", hours: H.hours, week: H.week, prices: {}, stock: {}, reputation: R.business.reputation.start,
+    rivals, chain: place.chain || [], staff: defaultStaff(R, kind, place.id, H.hours, H.week), duties: R.business.duties };
   const start = Date.UTC(2026, 0, 5, 8);   // a Monday, Pacific midnight
   const sum = { sales: 0, cogs: 0, wages: 0, tax: 0, rent: R.business.storefront_lease_per_week, units: 0, served: 0, lost: 0, visits: 0, items: {} };
   for (let h = 0; h < 24 * 7; h += 1) {
     const t = cityTime(start + h * HOUR + HOUR / 2, R.clock.zone);
-    const o = hourOf(R, b, t, { unlimited: true, first: t.hour === b.hours[0], last: (t.hour + 1) % 24 === b.hours[1] % 24 });
+    const o = hourOf(R, b, t, { unlimited: true, ...openingEdges(b, t) });
     sum.sales += o.sales; sum.cogs += o.cogs; sum.tax += o.tax; sum.served += o.served; sum.lost += o.lost; sum.visits += o.visits;
     for (const v of Object.values(o.wages)) sum.wages += v;
     for (const n of Object.values(o.units)) sum.units += n;
@@ -410,13 +443,14 @@ export function installEnterprise(CityWorld, CityError) {
     const R = this.R, limit = hourFloor(this.now);
     if (s.sim_to < limit - 14 * DAY) s.sim_to = limit - 14 * DAY;
     if (s.sim_to >= limit) return;
-    const b = { id: s.id, kind: s.kind, status: "open", hours: hoursFor(R, s.kind), prices: {}, stock: {}, reputation: R.business.reputation.start, rivals: s.rivals,
-      chain: s.chain || [], staff: defaultStaff(R, s.kind, s.id), duties: R.business.duties, carry: s.carry, laws: this.laws };
+    const H = startingHours(R, s.id, s.kind);
+    const b = { id: s.id, kind: s.kind, status: "open", hours: H.hours, week: H.week, prices: {}, stock: {}, reputation: R.business.reputation.start, rivals: s.rivals,
+      chain: s.chain || [], staff: defaultStaff(R, s.kind, s.id, H.hours, H.week), duties: R.business.duties, carry: s.carry, laws: this.laws };
     while (s.sim_to < limit) {
       const t = cityTime(s.sim_to + HOUR / 2, R.clock.zone);
       if (t.day !== s.today.day) this.closeShopDay(s, t.day);
       const kit = this.kitchenBeforeHour?.(b, t);   // a kitchen that is worked sells from its pantry (kitchen.mjs)
-      const o = hourOf(R, b, t, { unlimited: !kit, first: t.hour === b.hours[0] % 24, last: (t.hour + 1) % 24 === b.hours[1] % 24, noise: dayNoise(s.id, t.day) });
+      const o = hourOf(R, b, t, { unlimited: !kit, ...openingEdges(b, t), noise: dayNoise(s.id, t.day) });
       if (kit) this.kitchenAfterHour(kit, b, o);
       const d = s.today;
       d.visits += o.visits; d.served += o.served; d.lost += o.lost; d.sales += o.sales; d.tax += o.tax; d.cogs += o.cogs;
@@ -512,7 +546,7 @@ export function installEnterprise(CityWorld, CityError) {
     const account = this.ledger.open(`firm:${id}`, "business");
     const t = this.time;
     const b = { id, place: slimPlace(place), kind, name: nm, owner: p.account, owner_pid: pid, account, chain: here.chain, city: here.city || null,
-      county: here.county, premises: owned ? "owned" : "lease", stock: {}, prices: {}, hours: hoursFor(R, kind), duties: [...B.duties],
+      county: here.county, premises: owned ? "owned" : "lease", stock: {}, prices: {}, ...hoursFields(startingHours(R, place, kind, { real: false })), duties: [...B.duties],
       staff: [], reputation: B.reputation.start, licences: Object.fromEntries(lic.map((l) => [l.id, this.now + B.renew_days * DAY])),
       books: [], today: freshDay(t.day), sim_to: hourFloor(this.now), incoming: [], loan: null, status: "open", opened: this.now,
       rivals: Math.max(0, rivals | 0), headhunted_until: 0 };
@@ -557,12 +591,38 @@ export function installEnterprise(CityWorld, CityError) {
     for (const [id, f] of Object.entries(prices)) if (sold.has(id) && Number.isFinite(+f)) b.prices[id] = Math.round(clamp(+f, lo, hi) * 100) / 100;
     return { prices: b.prices };
   };
-  W.cmd_set_hours = function (pid, { business, open, close }) {
+  //: The owner's hours (City mode: the record of the real ones is never touched): the same open
+  //: and close every day (``open``, ``close``), one day changed (``day`` 0-6 Sunday first, with
+  //: ``open``/``close`` or ``closed: true``), or a whole week (``week``: seven lists of [open, close]).
+  //: Close past midnight as 25, 26...
+  W.cmd_set_hours = function (pid, { business, open, close, day = null, closed = false, week = null }) {
     const p = this.player(pid), b = this.ownBiz(p, business);
-    const o = Math.round(+open), c = Math.round(+close);
-    if (!(o >= 0 && o < 24 && c > o && c <= o + 24)) fail("open and close as hours of the day (close past midnight as 25, 26...)");
-    b.hours = [o, c];
-    return { hours: b.hours };
+    const spell = (o, c) => {
+      o = Math.round(+o * 4) / 4; c = Math.round(+c * 4) / 4;
+      if (!(o >= 0 && o < 24 && c > o && c <= o + 24)) fail("open and close as hours of the day (close past midnight as 25, 26...)");
+      return [o, c];
+    };
+    let next;
+    if (Array.isArray(week)) {
+      if (week.length !== 7) fail("seven days, Sunday first");
+      next = week.map((d) => (Array.isArray(d) ? d.slice(0, 4).map((s) => spell(s?.[0], s?.[1])) : []));
+    } else if (day !== null && day !== undefined) {
+      const d = Math.round(+day);
+      if (!(d >= 0 && d <= 6)) fail("which day? 0 is Sunday, 6 Saturday");
+      next = (b.week || everyDay(b.hours[0], b.hours[1])).map((x) => x.map((s) => [...s]));
+      next[d] = closed ? [] : [spell(open, close)];
+    } else next = everyDay(...spell(open, close));
+    if (next.every((d) => !d.length)) fail("open on at least one day");
+    b.week = next; b.hours = weekSpan(next); b.hours_from = "owner";
+    return { hours: b.hours, week: b.week, hours_from: b.hours_from };
+  };
+  //: The hours put back as they were when the business was taken on: the real ones where the
+  //: city's record has them, else its kind's typical week.
+  W.cmd_reset_hours = function (pid, { business }) {
+    const p = this.player(pid), b = this.ownBiz(p, business);
+    const H = startingHours(this.R, b.place, b.kind, { real: !!b.bought });
+    Object.assign(b, hoursFields(H));
+    return { hours: b.hours, week: b.week, hours_from: b.hours_from };
   };
   W.cmd_set_duties = function (pid, { business, duties = [] }) {
     const p = this.player(pid), b = this.ownBiz(p, business), all = BR(this).duties;
@@ -799,14 +859,15 @@ export function installEnterprise(CityWorld, CityError) {
     if (this.ledger.balance(p.account) < pay) fail(`${financed ? "the down payment" : "the price"} is ${R.fmt(pay)}`);
     this.ledger.transfer(p.account, seller, pay, { kind: "business_sale", memo: `${place.name || place.id}${financed ? ", down payment" : ""}`, at: this.now });
     const id = `biz:${place.id}`, here = this.where(p), t = this.time;
-    const staff = defaultStaff(R, a.kind, place.id).map((s) => ({ ...s, hired: this.now, holiday: 0, ytd: { year: t.year, wages: 0, withheld: 0 }, reliability: 0.85, order: null, home_until: 0, notice: null }));
+    const H = startingHours(R, place, a.kind);
+    const staff = defaultStaff(R, a.kind, place.id, H.hours, H.week).map((s) => ({ ...s, hired: this.now, holiday: 0, ytd: { year: t.year, wages: 0, withheld: 0 }, reliability: 0.85, order: null, home_until: 0, notice: null }));
     const stock = {};
     const items = itemsFor(R, a.kind);
     const perItem = items.length ? a.stock_cost / items.length : 0;
     for (const it of items) stock[it] = Math.max(4, Math.round(perItem / unitCost(R, it)));
     const account = this.ledger.open(`firm:${id}`, "business");
     const b = { id, place: slimPlace(place), kind: a.kind, name: String(name || place.name || R.stores.kinds[a.kind].name).slice(0, B.name_max), owner: p.account, owner_pid: pid,
-      account, chain: here.chain, city: here.city || null, county: here.county, premises: "lease", stock, prices: {}, hours: hoursFor(R, a.kind), duties: [...B.duties], staff,
+      account, chain: here.chain, city: here.city || null, county: here.county, premises: "lease", stock, prices: {}, ...hoursFields(H), duties: [...B.duties], staff,
       reputation: B.reputation.start, licences: Object.fromEntries(licencesFor(R, a.kind, place.area).map((l) => [l.id, this.now + B.renew_days * DAY])),
       books: [], today: freshDay(t.day), sim_to: hourFloor(this.now), incoming: [], status: "open", opened: this.now, rivals: Math.max(0, rivals | 0), headhunted_until: 0, bought: { price: a.asking, at: this.now },
       loan: financed ? { seller, principal: a.asking - a.down, monthly: a.monthly, left: a.months, next_due: this.now + 30 * DAY, missed: 0 } : null };
@@ -864,7 +925,7 @@ export function installEnterprise(CityWorld, CityError) {
       b.laws = this.laws;
       const live = b.sim_to + HOUR >= limit;
       const kit = this.kitchenBeforeHour?.(b, t);   // its dishes are what the pantry can make (kitchen.mjs)
-      const o = hourOf(R, b, t, { first: t.hour === b.hours[0] % 24, last: (t.hour + 1) % 24 === b.hours[1] % 24, extra: live ? this.handsIn(b) : 0, noise: dayNoise(b.id, t.day) });
+      const o = hourOf(R, b, t, { ...openingEdges(b, t), extra: live ? this.handsIn(b) : 0, noise: dayNoise(b.id, t.day) });
       if (kit) this.kitchenAfterHour(kit, b, o);
       delete b.laws;
       const d = b.today;
@@ -990,8 +1051,10 @@ export function installEnterprise(CityWorld, CityError) {
   };
   //: What the panels show of a business.
   W.bizView = function (b) {
+    // (The real hours, as the city's record has them, beside the owner's own: to see, and to put back.)
+    const real = realHoursOf(this.R, b.place, { kind: b.kind });
     return { ...b, balance: this.ledger.balance(b.account), candidates: undefined, roles: rolesFor(this.R, b.kind), items: itemsFor(this.R, b.kind),
-      stars: Math.round(b.reputation / 20 * 2) / 2 };
+      stars: Math.round(b.reputation / 20 * 2) / 2, real_hours: real ? { week: real.week, oh: real.oh, src: real.src } : null };
   };
   //: A player's businesses, cases, record and offers, for the status (and the profile).
   W.enterpriseStatus = function (p) {

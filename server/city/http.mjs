@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 
 import { loadRules } from "../../docs/city/core.mjs";
+import { attachRealHours } from "../../docs/city/opening-hours.mjs";
 import { liveInfo, realtimeAnnouncer } from "./announce.mjs";
 import { CityAuthority, WORLD_ID as WORLD } from "./authority.mjs";
 import { Canon } from "./canon.mjs";
@@ -26,6 +27,8 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "
 
 export function loadCity() {
   const R = loadRules(json("../../docs/city/rules.json"));
+  // (The businesses' real opening hours: the record is read here, never written.)
+  attachRealHours(R, json("../../docs/city/opening-hours.json"));
   const canon=new Canon(json("./canon/marina.json"),R);canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
 }
 

@@ -29,7 +29,7 @@ import { cutPieces, CUT_COUNTS } from "./kitchen-cuts.mjs";
 import { appliance, dial, levels } from "./kitchen-appliances.mjs";
 import { workableDough, validShape, doughDimensions } from "./dough.mjs";
 import { cityTime, itemTax, storesAt } from "./core.mjs";
-import { estimateWeek, groupOf, hoursFor, isOpen, itemsFor, priceDemand, unitCost } from "./enterprise.mjs";
+import { bizOpen, estimateWeek, groupOf, itemsFor, priceDemand, startingHours, unitCost } from "./enterprise.mjs";
 import { FIRST, LAST, hash32, rng } from "./people.mjs";
 import { menuDishes } from "./menu-dish.mjs";
 
@@ -711,8 +711,9 @@ export function installKitchen(CityWorld, CityError) {
   //: Whether the shop is taking customers now, and how busy it is (0-1).
   W.kitchenBusy = function (k) {
     const t = this.time, b = k.business ? this.biz.get(k.business) : null;
-    const hours = b?.hours || hoursFor(this.R, k.kind);
-    if (!isOpen(hours, t) || (b && b.status !== "open")) return 0;
+    // (Its owner's hours, or the restaurant's real ones: opening-hours.mjs.)
+    const open = b ? bizOpen(b, t) : bizOpen(startingHours(this.R, k.place?.id ?? k.id, k.kind), t);
+    if (!open || (b && b.status !== "open")) return 0;
     return this.R.business.hour_curves[groupOf(this.R, k.kind)][t.hour] ?? 0;
   };
   //: The dishes customers can order: the menu, less what the pantry cannot make.

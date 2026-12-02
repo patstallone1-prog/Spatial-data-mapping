@@ -1,0 +1,642 @@
+{
+ "schema": "kerbside.opening_hours/1",
+ "basis": "Real opening hours for the Marina's businesses: OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within 120 m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
+ "built": "2026-12-02",
+ "counts": {
+  "tenants": 427,
+  "matched": 72,
+  "sources": 104
+ },
+ "places": {
+  "197423592": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "24/7",
+    "src": "a394847184",
+    "m": 2
+   }
+  ],
+  "224143252": [
+   {
+    "n": "Côte Ouest Bistro",
+    "t": "restaurant",
+    "oh": "Mo-Fr 11:30-14:30,17:30-21:30; Sa 09:30-14:30,17:30-21:30; Su 09:30-14:30",
+    "src": "n2071647990",
+    "m": 5
+   }
+  ],
+  "225193477": [
+   {
+    "n": "76",
+    "t": "shop",
+    "oh": "24/7",
+    "src": "atp:phillips_66_conoco_76:0000848713",
+    "m": 4
+   }
+  ],
+  "258926286": [
+   {
+    "n": "GIO Gelati",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "n9341258835",
+    "m": 6
+   }
+  ],
+  "259126359": [
+   {
+    "n": "Wildseed",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:30-21:30, Fr 11:30-22:30, Sa 11:00-22:30, Su 11:00-21:30",
+    "src": "n10279460824",
+    "m": 11
+   }
+  ],
+  "259220272": [
+   {
+    "n": "Fawn",
+    "t": "clothing",
+    "oh": "Sa-Su 11:00-19:00",
+    "src": "n2340020972",
+    "m": 4
+   }
+  ],
+  "26135377": [
+   {
+    "n": "Safeway",
+    "t": "grocery",
+    "oh": "Mo-Su 05:00-24:00",
+    "src": "atp:safeway:1711",
+    "m": 15
+   }
+  ],
+  "26135462": [
+   {
+    "n": "Mel's Drive-in",
+    "t": "restaurant",
+    "oh": "Su-Th 06:30-00:00; Fr-Sa 06:30-03:00",
+    "src": "n286132370",
+    "m": 11
+   }
+  ],
+  "261546081": [
+   {
+    "n": "Golden Gate Urgent Care",
+    "t": "pharmacy",
+    "oh": "Mo-Fr 07:00-22:00; Sa-Su 08:00-18:00",
+    "src": "n11739253116",
+    "m": 12
+   }
+  ],
+  "262263715": [
+   {
+    "n": "Fuel 24:7",
+    "t": "shop",
+    "oh": "24/7",
+    "src": "n992609557",
+    "m": 4
+   }
+  ],
+  "263343086": [
+   {
+    "n": "Namaste",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-15:00,16:00-23:00",
+    "src": "n10236678796",
+    "m": 3
+   }
+  ],
+  "263347484": [
+   {
+    "n": "Alegrias Food from Spain",
+    "t": "restaurant",
+    "oh": "We-Su 17:30-21:30",
+    "src": "n9657382469",
+    "m": 1
+   }
+  ],
+  "263347486": [
+   {
+    "n": "Law Offices of Matthew J. Quinlan",
+    "t": "shop",
+    "oh": "Mo-Su 08:00-20:00",
+    "src": "a526694972",
+    "m": 1
+   }
+  ],
+  "263347510": [
+   {
+    "n": "San Francisco Honda",
+    "t": "hardware",
+    "oh": "Mo-Fr 07:00-18:00; Sa 08:00-17:00",
+    "src": "n2340009917",
+    "m": 12
+   },
+   {
+    "n": "Stock in Trade",
+    "t": "bar",
+    "oh": "14:00-02:00",
+    "src": "n3960697185",
+    "m": 11
+   }
+  ],
+  "263347511": [
+   {
+    "n": "Stock in Trade",
+    "t": "bar",
+    "oh": "14:00-02:00",
+    "src": "n3960697185",
+    "m": 16
+   }
+  ],
+  "263352347": [
+   {
+    "n": "US Post Office",
+    "t": "bank",
+    "oh": "Mo-Fr 09:30-17:00; Sa 10:00-15:00",
+    "src": "atp:usps:1371852",
+    "m": 5
+   }
+  ],
+  "263352355": [
+   {
+    "n": "Starbucks",
+    "t": "cafe",
+    "oh": "Mo-We,Fr-Su 05:00-18:30; Th 05:30-18:30",
+    "src": "atp:starbucks_us:8097",
+    "m": 16
+   }
+  ],
+  "263404722": [
+   {
+    "n": "T-Mobile",
+    "t": "shop",
+    "oh": "Mo-Th,Sa 10:00-19:00; Fr 08:00-19:00; Su 11:00-18:00",
+    "src": "atp:tmobile_us:9803",
+    "m": 12
+   }
+  ],
+  "263404723": [
+   {
+    "n": "Sweetgreen",
+    "t": "bar",
+    "oh": "Mo-Th 10:00-22:00; Fr 10:30-15:00; Sa-Su 10:30-20:00",
+    "src": "atp:sweetgreen_us:marina",
+    "m": 4
+   }
+  ],
+  "272578377": [
+   {
+    "n": "FedEx Office",
+    "t": "shop",
+    "oh": "Mo-Fr 08:00-20:00; Sa 09:00-18:00; Su 12:00-18:00",
+    "src": "atp:fedex:SFOKK",
+    "m": 13
+   }
+  ],
+  "272593896": [
+   {
+    "n": "Fichu Bridal Gowns",
+    "t": "clothing",
+    "oh": "Tu-Fr 10:00-18:00;Sa 11:00-17:00",
+    "src": "n416779859",
+    "m": 9
+   }
+  ],
+  "272598431": [
+   {
+    "n": "A16",
+    "t": "restaurant",
+    "oh": "Mo-Th 17:00-21:00; Sa 12:00-21:30; Su 12:00-21:00",
+    "src": "n3380825006",
+    "m": 11
+   }
+  ],
+  "272598432": [
+   {
+    "n": "We Olive",
+    "t": "grocery",
+    "oh": "Mo-Th 10:00-19:00;Fr-Sa 10:00-20:00;Su 11:00-18:00",
+    "src": "n3380825016",
+    "m": 3
+   }
+  ],
+  "272598435": [
+   {
+    "n": "United Studios Of Self Defense",
+    "t": "shop",
+    "oh": "Mo-Fr 13:00-21:00; Sa 09:00-14:00; Su off",
+    "src": "n3941004070",
+    "m": 8
+   }
+  ],
+  "272598436": [
+   {
+    "n": "Asa Sushi",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:30-14:30,17:30-22:00;Fr 11:30-14:30,17:30-23:00;Sa 14:30-15:00,17:30-23:00",
+    "src": "n416683850",
+    "m": 12
+   }
+  ],
+  "272598439": [
+   {
+    "n": "The Chestnut Bakery",
+    "t": "bakery",
+    "oh": "Mo-Sa 07:00-17:00; Su 08:00-15:00",
+    "src": "n3380825015",
+    "m": 11
+   }
+  ],
+  "272598442": [
+   {
+    "n": "Tiya",
+    "t": "restaurant",
+    "oh": "Su-Th 17:00-21:30; Fr-Sa 17:00-22:30",
+    "src": "n13264480901",
+    "m": 7
+   }
+  ],
+  "272598450": [
+   {
+    "n": "Viva Goa",
+    "t": "restaurant",
+    "oh": "Mo off; Tu-Su 11:00-15:00,17:00-22:00",
+    "src": "a545196900",
+    "m": 1
+   }
+  ],
+  "272598452": [
+   {
+    "n": "Mezes Kitchen & Wine Bar",
+    "t": "restaurant",
+    "oh": "Mo-Th 17:00-21:00;Fr-Sa 17:00-22:00;Su 17:00-21:00",
+    "src": "n3380825010",
+    "m": 10
+   }
+  ],
+  "272598453": [
+   {
+    "n": "Lucky Brand",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-21:00;Su 11:00-18:00",
+    "src": "n416779712",
+    "m": 27
+   }
+  ],
+  "272604428": [
+   {
+    "n": "Home Plate",
+    "t": "restaurant",
+    "oh": "07:00-15:00",
+    "src": "n2328579239",
+    "m": 13
+   }
+  ],
+  "272604437": [
+   {
+    "n": "Indigo",
+    "t": "restaurant",
+    "oh": "Tu-We 17:00-22:00; Th 17:00-23:00; Fr-Sa 17:00-24:00; Su 15:00-22:00, Sa-Su 11:00-15:00",
+    "src": "n2340083601",
+    "m": 11
+   }
+  ],
+  "272604446": [
+   {
+    "n": "Apple Store",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-20:00; Su 11:00-19:00",
+    "src": "atp:apple:R217",
+    "m": 16
+   },
+   {
+    "n": "SusieCakes",
+    "t": "bakery",
+    "oh": "We-Su 11:00-18:00",
+    "src": "n5857653887",
+    "m": 6
+   },
+   {
+    "n": "California Wine Merchant",
+    "t": "bar",
+    "oh": "Mo-Th 13:00-22:00; Fr-Sa 13:00-24:00; Su 14:00-19:00",
+    "src": "n9341171152",
+    "m": 9
+   },
+   {
+    "n": "World Wrapps",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-20:00",
+    "src": "n9341171153",
+    "m": 8
+   }
+  ],
+  "272604449": [
+   {
+    "n": "Gap",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-20:00; Su 11:00-19:00",
+    "src": "atp:gap_ca_pr_us:139",
+    "m": 10
+   }
+  ],
+  "272610346": [
+   {
+    "n": "Pacific Catch",
+    "t": "restaurant",
+    "oh": "11:00 -22:00",
+    "src": "n2340007197",
+    "m": 8
+   }
+  ],
+  "272610347": [
+   {
+    "n": "Nippon Curry",
+    "t": "restaurant",
+    "oh": "Tu 17:00-21:00; We-Fr 11:00-15:00,17:00-21:00; Sa 11:00-21:00; Su 11:00-15:00",
+    "src": "n2340007195",
+    "m": 9
+   }
+  ],
+  "272610348": [
+   {
+    "n": "Morella",
+    "t": "restaurant",
+    "oh": "Tu-Th 16:30-22:00; Fr 16:00-23:00; Sa 10:00-15:00,16:30-23:00; Su 10:00-15:00; 16:30-22:00",
+    "src": "n2340007153",
+    "m": 9
+   }
+  ],
+  "272616963": [
+   {
+    "n": "Bistro Aix",
+    "t": "restaurant",
+    "oh": "Mo-Th 17:30-22:00;Fr-Sa 17:30-23:00",
+    "src": "n2340083268",
+    "m": 5
+   }
+  ],
+  "272616966": [
+   {
+    "n": "Saiwalks",
+    "t": "restaurant",
+    "oh": "11:30-21:00",
+    "src": "n3379321535",
+    "m": 5
+   }
+  ],
+  "272616971": [
+   {
+    "n": "Bay Watch",
+    "t": "restaurant",
+    "oh": "07:00-14:30",
+    "src": "n3379321521",
+    "m": 7
+   },
+   {
+    "n": "Home Plate",
+    "t": "restaurant",
+    "oh": "Mo-Fr 07:00-14:00; Sa-Su 07:00-15:00",
+    "src": "n5857654885",
+    "m": 9
+   }
+  ],
+  "272616974": [
+   {
+    "n": "Isa",
+    "t": "restaurant",
+    "oh": "Mo-Fr 17:30-22:00;Sa 17:00-22:00;Su 17:00-21:00",
+    "src": "n1419473685",
+    "m": 9
+   }
+  ],
+  "272616976": [
+   {
+    "n": "Ristorante Parma",
+    "t": "restaurant",
+    "oh": "Mo-Sa 17:00-22:30",
+    "src": "n2340006084",
+    "m": 7
+   },
+   {
+    "n": "Toma Mexican Restaurant",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:00-22:00;Fr 11:00-23:00;Sa 10:30-23:00;Su 10:30-21:30",
+    "src": "n3379321536",
+    "m": 7
+   }
+  ],
+  "272616981": [
+   {
+    "n": "Nectar Wine Lounge",
+    "t": "bar",
+    "oh": "Mo-Th 17:00-22:30;Fr-Sa 17:00-00:00;Su 17:00-22:00",
+    "src": "n3379321525",
+    "m": 8
+   }
+  ],
+  "272616984": [
+   {
+    "n": "Noah's Bagels",
+    "t": "restaurant",
+    "oh": "Mo-Fr 05:30-14:00; Sa-Su 06:00-14:00",
+    "src": "atp:noahs_bagels_us:https://locations.noahs.com/us/ca/san-francisco/2075-chestnut-st",
+    "m": 5
+   }
+  ],
+  "272632243": [
+   {
+    "n": "Squat & Gobble",
+    "t": "restaurant",
+    "oh": "08:00-22:00",
+    "src": "n416783945",
+    "m": 13
+   }
+  ],
+  "272632265": [
+   {
+    "n": "Studio on Chestnut",
+    "t": "clothing",
+    "oh": "Mo-Fr 10:30-18:00;Sa 10:00-18:00",
+    "src": "n416783841",
+    "m": 8
+   },
+   {
+    "n": "Partita Jewelry",
+    "t": "clothing",
+    "oh": "Tu-Th 11:00-18:00;Fr 11:00-19:00;Sa 11:00-18:00;Su 12:00-18:00",
+    "src": "n416783877",
+    "m": 8
+   }
+  ],
+  "272632279": [
+   {
+    "n": "Campus - San Francisco",
+    "t": "bar",
+    "oh": "Mo-Fr 16:00-01:00; Sa 11:00-01:00; Su 10:00-01:00",
+    "src": "n3379996811",
+    "m": 3
+   }
+  ],
+  "272632283": [
+   {
+    "n": "dress San Francisco",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:30-18:30;Su 11:00-18:00",
+    "src": "n416783967",
+    "m": 7
+   }
+  ],
+  "272632284": [
+   {
+    "n": "Jack's San Francisco",
+    "t": "clothing",
+    "oh": "Mo-Su 10:00-17:00",
+    "src": "n416783971",
+    "m": 3
+   }
+  ],
+  "272632287": [
+   {
+    "n": "Marine Layer",
+    "t": "clothing",
+    "oh": "10:00-19:00",
+    "src": "n3380023322",
+    "m": 4
+   }
+  ],
+  "272632313": [
+   {
+    "n": "Books Inc.",
+    "t": "books",
+    "oh": "Mo-Sa 09:00-22:00; Su 09:00-21:00",
+    "src": "n3379996810",
+    "m": 16
+   }
+  ],
+  "272632315": [
+   {
+    "n": "Bonita Taqueria Y Rotisserie",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "n3379996809",
+    "m": 25
+   }
+  ],
+  "272647179": [
+   {
+    "n": "Lucca Delicatessen",
+    "t": "grocery",
+    "oh": "Mo-Su 09:00-18:00",
+    "src": "a545294358",
+    "m": 1
+   }
+  ],
+  "272647183": [
+   {
+    "n": "Citibank",
+    "t": "bank",
+    "oh": "Mo-Fr 10:00-17:00; Sa 10:00-14:00",
+    "src": "atp:citi:412",
+    "m": 17
+   }
+  ],
+  "272647186": [
+   {
+    "n": "Chase",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:chase_us:Branch-11473",
+    "m": 12
+   }
+  ],
+  "272647187": [
+   {
+    "n": "GNC",
+    "t": "shop",
+    "oh": "Mo-Fr 09:00-20:00; Sa 09:00-19:00; Su 10:00-18:30",
+    "src": "atp:gnc:https://stores.gnc.com/#24059733",
+    "m": 1
+   }
+  ],
+  "272647191": [
+   {
+    "n": "Wells Fargo",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:wells_fargo_us:https://locations.wellsfargo.com/ca/san-francisco/2100-chestnut-st",
+    "m": 3
+   }
+  ],
+  "272647192": [
+   {
+    "n": "Peet's Coffee",
+    "t": "cafe",
+    "oh": "Mo-Fr 05:00-19:30; Sa-Su 05:30-19:30",
+    "src": "atp:peets_coffee_us:92214115",
+    "m": 6
+   }
+  ],
+  "272687478": [
+   {
+    "n": "Bank of America",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-16:00; Sa-Su closed",
+    "src": "atp:bank_of_america:https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-7792.html",
+    "m": 13
+   }
+  ],
+  "288387755": [
+   {
+    "n": "Greens Restaurant",
+    "t": "restaurant",
+    "oh": "Tu-Th 11:30-14:30, 17:00-21:00; Fr 11:30-14:30, 17:00-21:00; Sa, Su 10:30-14:30, 17:00-21:00; Mo off",
+    "src": "n2653235898",
+    "m": 33
+   },
+   {
+    "n": "The Interval",
+    "t": "bar",
+    "oh": "Mo 17:00-22:00; Tu-Fr 10:00-23:00; Sa 15:00-23:00; Su 15:00-22:00",
+    "src": "n4010401866",
+    "m": 20
+   },
+   {
+    "n": "Radhaus",
+    "t": "restaurant",
+    "oh": "Mo 12:00-20:00; Tu-Th 12:00-21:00; Fr 12:00-22:00; Sa 11:00-22:00; Su 10:00-20:00",
+    "src": "n5859927491",
+    "m": 11
+   }
+  ],
+  "330895630": [
+   {
+    "n": "Mathnasium",
+    "t": "shop",
+    "oh": "Su 10:00-15:00; Mo-Th 15:00-21:00",
+    "src": "n2340008725",
+    "m": 6
+   }
+  ],
+  "398609305": [
+   {
+    "n": "Museo Italo Americano",
+    "t": "shop",
+    "oh": "Tu-Sa 12:00-16:00; Su 10:00-14:00",
+    "src": "n4022645781",
+    "m": 24
+   }
+  ],
+  "58524120": [
+   {
+    "n": "Equator",
+    "t": "cafe",
+    "oh": "Mo-Fr 06:30-16:00; Sa,Su 07:00-16:00",
+    "src": "a117048240",
+    "m": 1
+   }
+  ]
+ }
+}

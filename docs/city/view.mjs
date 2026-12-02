@@ -17,6 +17,7 @@
 // over a parcel or an errand's shopping are a Yes / No asked where it applies. The action bar
 // shows what can be done where you stand.
 
+import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
   LaneIndex, carriedKg, carryCapacity, cityTime, fuelPrice, gantriesCrossed, itemTax, jurisdictionAt, loadRules, propertyTax, salesRate, storesAt,
   swimMode, transferTax, walkFactor, waterProperties,
@@ -272,7 +273,12 @@ const store = {
 
 export async function startCity(ctx) {
   const { THREE } = ctx;
-  const R = loadRules(await fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()));
+  // The rules, and the businesses' real opening hours (opening-hours.mjs: the city's record, read
+  // once and never changed; a business with none keeps its kind's typical week).
+  const [rulesJson, hoursJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
+    fetch(ctx.asset("city/opening-hours.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  const R = loadRules(rulesJson);
+  attachRealHours(R, hoursJson);
   // The counties' and towns' real outlines (scripts/build_jurisdictions.py), when they come.
   fetch(ctx.asset("city/jurisdictions.json")).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.counties) R.boundaries = b; }).catch(() => {});
   // What things look like (docs/city/objects.json, scripts/build_city_objects.mjs): each item's
@@ -2559,6 +2565,18 @@ diffuseColor.rgb *= kbCloth;`);
     sellsCache.set(pl, { keys: pl.keys, n: pl.keys.length, sells: v });
     return v;
   };
+  //: Whether the shop at ``pl`` is open now, by its hours (opening-hours.mjs): its owner's own
+  //: where a player runs it, else its tenants' real hours or their kinds' typical weeks. Null for
+  //: a place with no hours to go by (taken as open). {open, text}: "open till 21:00".
+  function shopHoursNow(pl) {
+    const t = fleetAt(Date.now()), hour = ((t.gameMinute ?? t.minute) / 60) % 24;
+    const own = (world || view)?.bizAt?.(pl.id);
+    const weeks = own ? [own.week || everyDay(own.hours[0], own.hours[1])]
+      : storesAt(R, pl.keys).map((s) => hoursOfPlace(R, pl, s.kind)?.week).filter(Boolean);
+    return weeks.length ? hoursNote(weeks, t.weekday, hour) : null;
+  }
+  //: Whether you may go in when it is shut: you work there, or it is yours.
+  const letIn = (pl) => isMyWorkplace(pl) || (world || view)?.bizAt?.(pl.id)?.owner === self()?.account;
   function nearestShop() {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
@@ -4462,6 +4480,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!self() || car.active || transit.ride || court.active || police.locked) return false;
     const place = district.places?.find((pl) => String(pl.id) === String(id) && storesAt(R, pl.keys).length);
     if (!place) { notify("Closed: nothing here sells to the public."); return false; }
+    const hrs = shopHoursNow(place);
+    if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
     if (!(place.front && enterShop(place))) openStore(place);
     return true;
   }
@@ -6607,7 +6627,12 @@ diffuseColor.rgb *= kbCloth;`);
       return out;
     }
     const shopAt = nearestShop();
-    if (shopAt) out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${storesAt(R, shopAt.keys).map((s) => s.name).join(", ")}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+    if (shopAt) {
+      // (Its hours: shut, the door is locked to the public -- not to its staff or its owner.)
+      const hrs = shopHoursNow(shopAt), names = storesAt(R, shopAt.keys).map((s) => s.name).join(", ");
+      if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
+      else out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+    }
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
     const thing = thingsNear(here.x, here.z, 3.2)[0];
@@ -6673,7 +6698,10 @@ diffuseColor.rgb *= kbCloth;`);
     const car0 = carHere();
     if (car0) here.push(car0);
     const place = nearestShop();
-    if (place) here.push({ d: place.distance, run: () => { if (!(place.front && enterShop(place))) openStore(place); } });
+    if (place) {
+      const hrs = shopHoursNow(place);
+      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } if (!(place.front && enterShop(place))) openStore(place); } });
+    }
     const door = myGarageHere();
     if (door) here.push({ d: door.d, run: () => garageKey(door) });
     // Your bicycle (it goes with you, wheeled): on it, when nothing else is in reach.
