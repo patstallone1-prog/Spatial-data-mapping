@@ -35,12 +35,7 @@ BOX = (37.7960, -122.4500, 37.8100, -122.4290)
 #: The farthest a source's point may be from the building it is matched to (m): a mapped point is
 #: at the door or the middle of the shop, and a big building's middle can be 60 m from either.
 MATCH_M = 120
-ATP_SPIDERS = (
-    "walgreens chase_us safeway ihop bank_of_america citi wells_fargo_us starbucks_us peets_coffee_us sweetgreen_us "
-    "noahs_bagels_us round_table_pizza gnc gap_ca_pr_us tmobile_us verizon_us fedex ups_store usps apple crunch_fitness "
-    "barrys fleet_feet_us paper_source_us brandy_melville g_star_raw state_farm_us phillips_66_conoco_76 "
-    "the_bar_method_ca_us lululemon_ca_us equinox orangetheory_fitness"
-).split()
+ATP_SPIDERS = ["walgreens", "chase_us", "safeway", "ihop", "bank_of_america", "citi", "wells_fargo_us", "starbucks_us", "peets_coffee_us", "sweetgreen_us", "noahs_bagels_us", "round_table_pizza", "gnc", "gap_ca_pr_us", "tmobile_us", "verizon_us", "fedex", "ups_store", "usps", "apple", "crunch_fitness", "barrys", "fleet_feet_us", "paper_source_us", "brandy_melville", "g_star_raw", "state_farm_us", "phillips_66_conoco_76", "the_bar_method_ca_us", "lululemon_ca_us", "equinox", "orangetheory_fitness"]
 
 
 def norm(name: str) -> str:
@@ -73,7 +68,7 @@ USABLE = re.compile(r"\d{1,2}:\d{2}|24/7")
 
 
 def read_pbf(pbf: str) -> list[dict]:
-    import osmium  # noqa: PLC0415 -- only for a rebuild
+    import osmium  # (only for a rebuild)
 
     s, w, n, e = BOX
     out: list[dict] = []

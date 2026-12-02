@@ -98,7 +98,7 @@ def blend(profiles: list[dict], weights: list[float]) -> dict:
     def mean(values: list):
         if isinstance(values[0], dict):
             return {k: mean([v.get(k, 0) for v in values]) for k in values[0]}
-        return round(sum(v * w for v, w in zip(values, weights)) / total, 4) if all(isinstance(v, (int, float)) for v in values) else values[0]
+        return round(sum(v * w for v, w in zip(values, weights, strict=True)) / total, 4) if all(isinstance(v, (int, float)) for v in values) else values[0]
 
     return mean(profiles)
 
