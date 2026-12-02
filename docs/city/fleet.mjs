@@ -23,7 +23,7 @@ import {
 } from "./people.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
-import { blockAt, drawAt, outgoingOf } from "./blocks.mjs";
+import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
 import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "./relations.mjs";
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
@@ -765,6 +765,20 @@ export class City {
   }
   //: For a network's places (fleet visitors' stops): by the hour, the running total of how strongly
   //: each draws people then (blocks.mjs drawAt). Worked out once per list.
+  //: Which of a street network's places a delivery driver calls at, by how much each takes in:
+  //: a restaurant, a café, a grocer every day (food, drink, supplies), a shop now and then
+  //: (cumulative weights, in ``places``' order).
+  supplyWeightsOf(key, places) {
+    this._supply ??= new Map();
+    const had = this._supply.get(key);
+    if (had && had.places === places) return had.cum;
+    const W = { food: 3, cafe: 3, night: 2, grocery: 3, retail: 1, hotel: 1.5, office: 0.6, civic: 0.4 };
+    const cum = new Float64Array(places.length);
+    let sum = 0;
+    for (let i = 0; i < places.length; i += 1) { sum += W[categoryOf(places[i].keys || [], this.R.business.curve_by_kind)] ?? 0.5; cum[i] = sum; }
+    this._supply.set(key, { places, cum });
+    return cum;
+  }
   drawWeightsOf(key, places) {
     this._draw ??= new Map();
     const had = this._draw.get(key);
@@ -1439,7 +1453,7 @@ export class City {
     if (p.visitor) return { visitor: true, kind: p.kind, title: p.title };
     const R = this.R, roster = this.roster, hh = roster.householdOf(p), home = roster.places.get(p.home);
     const plan = this.planOf(p, t), career = p.career || null;
-    const type = p.infant ? "infant" : routineType(R, p, { household: hh, career, day: t.day, weekday: t.weekday });
+    const type = p.infant ? "infant" : routineType(R, p, { household: hh, career, day: t.day, weekday: t.weekday, workplace: p.work ? roster.places.get(p.work) || null : null });
     // (The day's stops as it was planned: the stays, in order.)
     const stops = milestonesOf(plan.segs.filter((s) => s.act).map((s) => ({ ...s.act, start: s.t0 }))).map((m) => ({ ...m, name: roster.places.get(m.place)?.name || null }));
     const next = stops.find((m) => m.at > t.minute) || null;
@@ -1645,10 +1659,27 @@ export class City {
       }
       return null;
     };
+    // A delivery is to a place that takes them -- the restaurants, cafés and grocers most -- when
+    // someone is there to sign: open, or opening within ``supply_lead`` hours (the kitchen's prep,
+    // the shelves filled before the doors open). Three looked at, else on to the next street.
+    const supplyCum = K.kind === "delivery" && places.length ? this.supplyWeightsOf(net[0], places) : null;
+    const supplyLead = this.R.business?.supply_lead_h ?? 1.5;
+    const supplyStop = (at) => {
+      const total = supplyCum[supplyCum.length - 1];
+      for (let k = 0; k < 3; k += 1) {
+        let lo = 0, hi = supplyCum.length - 1;
+        const v = r() * total;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (supplyCum[m] > v) hi = m; else lo = m + 1; }
+        const pl = places[lo], kinds = [...(pl.keys || [])].filter((x) => x.startsWith("shop:")).map((x) => x.slice(5));
+        const h = (at / 60) % 24, wd = t.weekday ?? 1;
+        if (!kinds.length || placeOpenAt(this.R, pl, kinds, wd, h) || placeOpenAt(this.R, pl, kinds, wd, (h + supplyLead) % 24)) return pl.id;
+      }
+      return null;
+    };
     for (let k = 0; k < (works ? 0 : n); k += 1) {
       const [g1, g2] = ends(), stops = r() < stopShare, call = stops && homes.length && r() < callsShare;
       const at = hourPick() * 60 + r() * 60;
-      trips.push({ at, visit: call ? pick(r, homes).id : stops && places.length ? (K.stop ? pick(r, places).id : openShop(at)) : null, call, g1, g2, dwell: call ? 20 + r() * 70 : d0 + r() * (d1 - d0), brief: Boolean(K.stop) });
+      trips.push({ at, visit: call ? pick(r, homes).id : stops && places.length ? (supplyCum ? supplyStop(at) : K.stop ? pick(r, places).id : openShop(at)) : null, call, g1, g2, dwell: call ? 20 + r() * 70 : d0 + r() * (d1 - d0), brief: Boolean(K.stop) });
     }
     // Some existing visiting motorists book an indoor appointment on their own street network.
     if (trips.length && !K.stop) {

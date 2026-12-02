@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { loadRules } from "../docs/city/core.mjs";
+import { attachRealHours } from "../docs/city/opening-hours.mjs";
 import { daySchedule, rng, workplacesByRole } from "../docs/city/people.mjs";
-import { ROUTINE_TYPES, TASKS, dayPlan, milestonesOf, routineType } from "../docs/city/routines.mjs";
+import { ROUTINE_TYPES, SHIFT_LEAD, TASKS, dayPlan, fitShift, milestonesOf, openSpells, routineType } from "../docs/city/routines.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const KINDS = new Set(["sleep", "home", "work", "break", "errand", "meal", "stroll", "sport", "evening"]);
@@ -114,23 +115,56 @@ test("every kind of day keeps daySchedule's shape and invariants", () => {
   for (const t of Object.values(ROUTINE_TYPES)) assert.ok(t.basis.length > 10);
 });
 
-test("shifts are daySchedule's to the minute", () => {
-  const roles = ["office_worker", "barista", "grocer", "police", "bartender", "night_auditor", "nurse", "teacher", "security_guard", "taxi_driver", "remote_worker", "firefighter"];
-  let compared = 0;
+test("shifts are daySchedule's to the minute, kept to a shop's or restaurant's hours", () => {
+  const roles = ["office_worker", "barista", "grocer", "police", "bartender", "night_auditor", "nurse", "teacher", "security_guard", "taxi_driver", "remote_worker", "firefighter", "cook", "server", "clerk"];
+  const byId = new Map(PLACES.map((pl) => [pl.id, pl]));
+  let compared = 0, kept = 0;
   for (const role of roles) for (let i = 0; i < 12; i += 1) {
-    const p = person(i, role), q = person(i, role);
+    const p = person(i, role), q = person(i, role), spec = R.jobs.roles[role];
     for (let day = 10; day < 17; day += 1) {
       const weekday = day % 7;
       const old = daySchedule(R, q, day, weekday, PLACES).filter((a) => a.kind === "work");
       const now = dayPlan(R, p, day, weekday, PLACES).filter((a) => a.kind === "work");
-      assert.equal(now.length > 0, old.length > 0, `${p.id} day ${day}: works`);
-      if (!old.length) continue;
-      assert.equal(now[0].start, old[0].start, `${p.id} day ${day}: start`);
-      assert.equal(now[now.length - 1].end, old[old.length - 1].end, `${p.id} day ${day}: end`);
-      compared += 1;
+      const place = byId.get(p.work), spells = place && openSpells(R, place, { keys: spec.at }, weekday);
+      if (!spells) {
+        // Where the workplace keeps no trading hours (an office, a school, a station): exactly as before.
+        assert.equal(now.length > 0, old.length > 0, `${p.id} day ${day}: works`);
+        if (!old.length) continue;
+        assert.equal(now[0].start, old[0].start, `${p.id} day ${day}: start`);
+        assert.equal(now[now.length - 1].end, old[old.length - 1].end, `${p.id} day ${day}: end`);
+        compared += 1;
+        continue;
+      }
+      // A shop's or restaurant's: never on a day it is shut, never in before its lead or after its stay.
+      const day0 = spells.filter(([a, b]) => !(a === 0 && b < 600 && spells.length > 1));
+      if (!old.length) { assert.equal(now.length, 0, `${p.id} day ${day}: off as before`); continue; }
+      if (!day0.length) { assert.equal(now.filter((a) => a.start < 1440 && a.start > 0).length, 0, `${p.id} day ${day}: shut, so off`); continue; }
+      if (!now.length) continue;
+      const [lead, stay] = SHIFT_LEAD[role] || SHIFT_LEAD.default, first = now.find((a) => a.start > 0) || now[0];
+      if (first.start > 0 && !(day0[0][0] <= 0 && day0[day0.length - 1][1] >= 1440)) {
+        assert.ok(day0.some(([a, b]) => first.start >= a - lead - 11 && first.start <= b + stay + 11), `${p.id} day ${day}: in at ${first.start}, open ${JSON.stringify(day0)}`);
+      }
+      kept += 1;
     }
   }
-  assert.ok(compared >= 100, `compared ${compared}`);
+  assert.ok(compared >= 80 && kept >= 40, `compared ${compared}, kept ${kept}`);
+});
+
+test("a shift kept to the hours: staff in before opening, out after closing, none on a day shut", () => {
+  const R2 = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
+  // A restaurant open 17:00-22:00 but shut on Monday; a clothes shop 10:00-19:00 every day.
+  attachRealHours(R2, { places: { r1: [{ n: "Trattoria", t: "restaurant", oh: "Tu-Su 17:00-22:00" }], c1: [{ n: "Threads", t: "clothing", oh: "Mo-Su 10:00-19:00" }] } });
+  const cook = R2.jobs.roles.cook, clerk = R2.jobs.roles.clerk;
+  const rest = { id: "r1", keys: new Set(["shop:restaurant"]) }, shop = { id: "c1", keys: new Set(["shop:clothing"]) };
+  assert.deepEqual(openSpells(R2, rest, { keys: cook.at }, 2), [[17 * 60, 22 * 60]]);
+  assert.deepEqual(fitShift(R2, cook, rest, 2, [16 * 60, 24 * 60]), [16 * 60, 22.5 * 60], "the kitchen in an hour before, out half an hour after");
+  assert.deepEqual(fitShift(R2, cook, rest, 2, [10 * 60, 18 * 60]), [16 * 60, 22.5 * 60], "a morning shift moved to when it is open");
+  assert.equal(fitShift(R2, cook, rest, 1, [10 * 60, 18 * 60]), null, "shut on Monday: no shift");
+  assert.deepEqual(fitShift(R2, clerk, shop, 3, [9 * 60, 17 * 60]), [9 * 60 + 40, 17 * 60], "in twenty minutes before opening");
+  assert.deepEqual(fitShift(R2, clerk, shop, 3, [12 * 60, 20 * 60]), [12 * 60, 19 * 60 + 15], "out a quarter of an hour after closing");
+  // An office keeps no trading hours: the template as it is.
+  const office = { id: "o1", keys: new Set(["use:office"]) };
+  assert.deepEqual(fitShift(R, R.jobs.roles.office_worker, office, 3, [540, 1020]), [540, 1020]);
 });
 
 test("each kind of day is its own", () => {
