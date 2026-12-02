@@ -17,6 +17,7 @@
 // over a parcel or an errand's shopping are a Yes / No asked where it applies. The action bar
 // shows what can be done where you stand.
 
+import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
   LaneIndex, carriedKg, carryCapacity, cityTime, fuelPrice, gantriesCrossed, itemTax, jurisdictionAt, loadRules, propertyTax, salesRate, storesAt,
@@ -275,10 +276,13 @@ export async function startCity(ctx) {
   const { THREE } = ctx;
   // The rules, and the businesses' real opening hours (opening-hours.mjs: the city's record, read
   // once and never changed; a business with none keeps its kind's typical week).
-  const [rulesJson, hoursJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
-    fetch(ctx.asset("city/opening-hours.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  // And each census tract's people (neighbourhoods.mjs): who lives in each home is drawn by them.
+  const optional = (path) => fetch(ctx.asset(path)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [rulesJson, hoursJson, hoodsJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
+    optional("city/opening-hours.json"), optional("city/neighbourhoods.json")]);
   const R = loadRules(rulesJson);
   attachRealHours(R, hoursJson);
+  attachNeighbourhoods(R, hoodsJson);
   // The counties' and towns' real outlines (scripts/build_jurisdictions.py), when they come.
   fetch(ctx.asset("city/jurisdictions.json")).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.counties) R.boundaries = b; }).catch(() => {});
   // What things look like (docs/city/objects.json, scripts/build_city_objects.mjs): each item's
@@ -10128,6 +10132,8 @@ diffuseColor.rgb *= kbCloth;`);
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
         if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
+        const occ = roster?.occupancy?.get(p.home);
+        if (occ) out.push(h("p", { className: "note", textContent: `Their building: ${occ.units === 1 ? "a house" : `${occ.units} homes, ${occ.occupied} lived in`}, ${occ.residents} ${occ.residents === 1 ? "resident" : "residents"}${occ.neighbourhood ? ` (${occ.neighbourhood}, census tract ${occ.tract})` : ""}.` }));
         if (H) out.push(h("p", { className: "note", textContent: `${p.age}, ${a.relation === "head" ? "head of the household" : a.relation}. ${H.size === 1 ? "Lives alone" : `Household of ${H.size} (${H.kind.replace("_", " ")}): ${H.members.filter((m) => m.id !== p.id).map((m) => `${m.name}, ${m.relation}, ${m.age}`).join("; ")}`} — ${H.beds ? `${H.beds}-bed` : "studio"} ${H.label ? `flat ${H.label}` : "house"}, ${H.tenure === "own" ? "owned" : "rented"}${H.garage ? ", with a garage" : ""}.` }));
         if (c) out.push(h("p", { className: "note", textContent: c.status === "employed" ? `${c.title} since ${dayOf(c.since)}${c.level ? ` (level ${c.level + 1})` : ""}${c.history.length ? `; before: ${c.history.slice(0, 2).map((x) => `${x.title || x.role}${x.reason && x.reason !== "found_work" ? ` (${x.reason.replace("_", " ")})` : ""}`).join(", ")}` : ""}.`
           : c.status === "looking" ? `Looking for work since ${dayOf(c.since)}${c.left ? ` (${c.left.reason.replace("_", " ")})` : ""}.` : c.status === "retired" ? "Retired." : "At school." }));
@@ -10162,7 +10168,11 @@ diffuseColor.rgb *= kbCloth;`);
         }
         return out;
       };
-      return [h("p", { className: "note", textContent: `${district.people.length} people live in this district in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
+      // (Who really lives here -- every occupied flat, the census's tracts: Roster.occupancy -- and,
+      // of them, the few whose days are followed: a limit on the simulation, not on the people.)
+      const pop = roster?.population?.();
+      const real = pop?.residents ? `About ${pop.residents.toLocaleString("en-US")} people live in this district, in ${pop.households.toLocaleString("en-US")} households (${Math.round(100 * pop.occupied / Math.max(1, pop.units))}% of ${pop.units.toLocaleString("en-US")} homes lived in). Followed through their days: ` : "";
+      return [h("p", { className: "note", textContent: `${real}${district.people.length} people in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
         h("table", {}, ...list.flatMap((x) => {
           const r0 = row(`${x.person.name} — ${x.person.title}`, x.activity || "");
           r0.style.cursor = "pointer"; r0.title = "Who they are";

@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 
 import { loadRules } from "../../docs/city/core.mjs";
+import { attachNeighbourhoods } from "../../docs/city/neighbourhoods.mjs";
 import { attachRealHours } from "../../docs/city/opening-hours.mjs";
 import { liveInfo, realtimeAnnouncer } from "./announce.mjs";
 import { CityAuthority, WORLD_ID as WORLD } from "./authority.mjs";
@@ -29,6 +30,8 @@ export function loadCity() {
   const R = loadRules(json("../../docs/city/rules.json"));
   // (The businesses' real opening hours: the record is read here, never written.)
   attachRealHours(R, json("../../docs/city/opening-hours.json"));
+  // (And each census tract's people: the households the server resolves must be the page's.)
+  attachNeighbourhoods(R, json("../../docs/city/neighbourhoods.json"));
   const canon=new Canon(json("./canon/marina.json"),R);canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
 }
 

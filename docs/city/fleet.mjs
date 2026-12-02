@@ -11,6 +11,7 @@
 // the trips of the day say how it got there (``history``). Pure, as people.mjs is
 // (tests/city.test.mjs).
 
+import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
 import { STEADY_STYLE, timeToMeet } from "./temperament.mjs";
 import { VEHICLE_DIMS } from "./vehicles.mjs";
@@ -20,7 +21,8 @@ import {
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
   JUNCTION_SPAN_M,
 } from "./people.mjs";
-import { householdsFor } from "./households.mjs";
+import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
+import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
 import { TASKS, dayPlan, milestonesOf, routineType } from "./routines.mjs";
@@ -102,9 +104,21 @@ const DRIVE_MIN_M = 700;
 //: this speed; the bicycle is 1.8 m long and 0.65 m across the bars.
 export const BIKE_TRANSIT_SHARE = 0.33;
 export const BIKE_MIN_M = 600, BIKE_MS = 4.8, BIKE_TOP_MS = 5.6, BIKE_DIMS = [0.65, 1.1, 1.8];
-//: The most residents of one building kept (whole households; households.mjs): the rest of a big
-//: block's flats are not followed, to keep a district's thousands within a frame.
+//: The most residents of one building FOLLOWED (whole households; households.mjs): a limit on what
+//: is simulated, for the frame's sake -- not on who lives there. How many really do is the home's
+//: ledger (``occupancyOf``, ``Roster.occupancy``: every occupied flat), and each followed resident
+//: stands for its share of them (``p.stands``), which is how often their walks are seen.
 export const HOME_CAP = 6;
+//: A home's real occupancy, whatever is followed of it: its flats (market.mjs unitsOf), those
+//: lived in and their households and people (households.mjs, with no cap), and how many of the
+//: people are children. Pure: the same building always gives the same count.
+export function occupancyOf(R, home, tract = null) {
+  const all = householdsFor(R, home, { cap: Infinity, tract });
+  let residents = 0, children = 0, cars = 0;
+  for (const hh of all) { residents += hh.size; cars += hh.cars; for (const m of hh.members) if (!m.adult) children += 1; }
+  const flats = unitsOf(R, home).length, H = { ...HOUSEHOLD_RULES, ...(R.households || {}) };
+  return { units: flats > 1 ? Math.max(1, Math.round(flats * (H.homes_share?.apartment ?? 1))) : flats, occupied: all.length, households: all.length, residents, children, cars };
+}
 //: A round at work driven is a leg every so many minutes (roamDrive).
 export const ROAM_SLOT_MIN = 4;
 const DRIVE_MS = 9.5;
@@ -212,7 +226,7 @@ export class Roster {
   constructor(R, { seed = "district", saved = null, toLonLat = null } = {}) {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
     this.places = new Map(); this.people = new Map(); this.vehicles = new Map(); this.visitors = new Map(); this.commuters = new Map();
-    this.homesDone = new Set(); this.list = []; this.work = {}; this.households = new Map(); this.open = [];
+    this.homesDone = new Set(); this.list = []; this.work = {}; this.households = new Map(); this.open = []; this.occupancy = new Map();
     this.saved = { work: { ...(saved?.work || {}) }, npcGroups: Array.isArray(saved?.npcGroups) ? saved.npcGroups : [] };
     this.version = 0; this.dirty = false;
   }
@@ -241,14 +255,24 @@ export class Roster {
   //: each has), each member a person with their own trade, pace and way of getting about --
   //: on foot and by car where the household has a garage or room at the kerb, on foot and by
   //: bicycle where it has not.
+  //: Its census tract's people (neighbourhoods.mjs): households, ages, heritage, cars and work as
+  //: the tract has them. And its ledger (``occupancy``): how many really live there -- every
+  //: occupied flat's household, counted -- against the few followed (HOME_CAP), and so how many
+  //: real residents each followed one stands for (``p.stands``).
   house(home) {
-    const R = this.R, roles = Object.entries(R.jobs.roles).filter(([id]) => id !== "student" && id !== "retiree");
+    const R = this.R;
+    const [lon, lat] = Number.isFinite(home.lon) ? [home.lon, home.lat] : this.toLonLat ? this.toLonLat(home.x, home.z) : [NaN, NaN];
+    const tract = tractAt(R, lon, lat);
+    const roles = roleWeightsFor(R, tract);
     const total = roles.reduce((s, [, x]) => s + x.share, 0);
     // (A hotspot's passers-by multiplier is for the crowd beyond the residents: on the residents'
     // own days it made nearly everyone run every errand and go out every evening. Capped.)
     const outgoing = Math.min(R.density?.resident_outgoing_max ?? Infinity, this.toLonLat ? densityAt(R, ...this.toLonLat(home.x, home.z), "walkers") : 1);
     const T = R.density?.trim;
-    for (const hh of householdsFor(R, home, { cap: R.households?.cap ?? HOME_CAP })) {
+    const kept = householdsFor(R, home, { cap: R.households?.cap ?? HOME_CAP, tract });
+    const occ = occupancyOf(R, home, tract);
+    let followed = 0;
+    for (const hh of kept) {
       this.households.set(hh.id, hh);
       const cut = new Set();
       for (const m of hh.members) {
@@ -273,6 +297,9 @@ export class Roster {
           drives: Boolean(ROLE_VEHICLE[role]) || (m.mode === "drive" && m.age >= 18), height, outdoor: spec.outdoor || null, age: m.age,
           base: { id, role, shift, age: m.age, home: home.id } };
         p.rides = !p.drives && m.mode === "bike";
+        if (m.heritage) p.heritage = m.heritage;
+        if (tract) p.tract = tract.tract;
+        followed += 1;
         this.people.set(id, p);
         this.employ(p);
         if (p.drives) {
@@ -286,6 +313,20 @@ export class Roster {
       }
       if (cut.size) { hh.members = hh.members.filter((m) => !cut.has(m.k)); hh.size = hh.members.length; this.trimmed = (this.trimmed || 0) + cut.size; }
     }
+    const stands = followed ? occ.residents / followed : 0;
+    for (const hh of kept) for (const m of hh.members) { const p = this.people.get(`npc:${home.id}:${m.k}`); if (p) p.stands = stands; }
+    this.occupancy.set(home.id, { ...occ, followed, stands, tract: tract?.tract ?? null, neighbourhood: tract?.name ?? null });
+  }
+  //: The district's people as they really are (``occupancy``, home by home) and as followed: homes,
+  //: flats, flats lived in, households, residents; and by tract.
+  population() {
+    const out = { homes: 0, units: 0, occupied: 0, households: 0, residents: 0, followed: 0, by_tract: {} };
+    for (const o of this.occupancy.values()) {
+      out.homes += 1; out.units += o.units; out.occupied += o.occupied; out.households += o.households; out.residents += o.residents; out.followed += o.followed;
+      const t = (out.by_tract[o.tract ?? "city"] ||= { homes: 0, residents: 0, followed: 0 });
+      t.homes += 1; t.residents += o.residents; t.followed += o.followed;
+    }
+    return out;
   }
   //: Someone's work on ``day`` (npc-economy.mjs careerOf): jobs are left and new ones found, so
   //: their trade, title and workplace are the day's -- set here before the day is planned. (Those
@@ -1088,7 +1129,9 @@ export class City {
     // through traffic is (``through``); and so is one that would have them out long before the
     // thing it is for -- leaving home in the small hours to be at work by eight
     // (``walk_early_max``, game minutes).
-    const WS = this.R.density?.walks_seen;
+    // (Each as often as the real residents they stand for: rules.json density.represent.)
+    const WS = this.R.density?.walks_seen, REP = this.R.density?.represent;
+    const seenFor = (q) => (REP && q.stands > 0 ? Math.max(REP.lo, Math.min(REP.hi, q.stands / REP.ref)) * REP.scale : 1);
     if (WS !== undefined && t.toGame) {
       const most = this.R.density?.walk_early_max ?? 240;
       for (let i = 0; i < segs.length; i += 1) {
@@ -1097,7 +1140,7 @@ export class City {
         let next = null;
         for (let j = i + 1; j < segs.length; j += 1) if (segs[j].kind !== "go") { next = segs[j]; break; }
         const at = next?.act?.gameStart ?? t.toGame(next ? next.t0 : g.t1);
-        g.unseen = at - t.toGame(g.t0) > most || hash32(p.id, t.day, "walk", Math.round(g.t0 * 10)) % 1000 >= WS * 1000;
+        g.unseen = at - t.toGame(g.t0) > most || hash32(p.id, t.day, "walk", Math.round(g.t0 * 10)) % 1000 >= WS * seenFor(p) * 1000;
       }
       // The wait at a bus stop or the kerb for a cab is seen as the walk there is: all of a stop's
       // riders were drawn while most of their walks were not, and 70 stood at the 30's pole at
@@ -1487,9 +1530,19 @@ export class City {
       const pool = places.length && (w() < 0.7 || !homes.length) ? places : homes, [g1, g2] = ends();
       trips.push({ at, visit: pick(w, pool).id, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
     }
+    // (A stop at a shop is at one open then -- its real hours or its kind's typical week,
+    // opening-hours.mjs: three looked at, else they drive on through.)
+    const openShop = (at) => {
+      for (let k = 0; k < 3; k += 1) {
+        const pl = pick(r, places), kinds = [...(pl.keys || [])].filter((x) => x.startsWith("shop:")).map((x) => x.slice(5));
+        if (!kinds.length || placeOpenAt(this.R, pl, kinds, t.weekday ?? 1, (at / 60) % 24)) return pl.id;
+      }
+      return null;
+    };
     for (let k = 0; k < (works ? 0 : n); k += 1) {
       const [g1, g2] = ends(), stops = r() < stopShare, call = stops && homes.length && r() < callsShare;
-      trips.push({ at: hourPick() * 60 + r() * 60, visit: call ? pick(r, homes).id : stops && places.length ? pick(r, places).id : null, call, g1, g2, dwell: call ? 20 + r() * 70 : d0 + r() * (d1 - d0), brief: Boolean(K.stop) });
+      const at = hourPick() * 60 + r() * 60;
+      trips.push({ at, visit: call ? pick(r, homes).id : stops && places.length ? (K.stop ? pick(r, places).id : openShop(at)) : null, call, g1, g2, dwell: call ? 20 + r() * 70 : d0 + r() * (d1 - d0), brief: Boolean(K.stop) });
     }
     // Some existing visiting motorists book an indoor appointment on their own street network.
     if (trips.length && !K.stop) {
