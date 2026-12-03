@@ -1,0 +1,450 @@
+// The bought-in cars' geometry, made right for the page and cut to its coarser levels
+// (scripts/build_city_cars.mjs). Pure JavaScript but for the simplifier it is handed
+// (meshoptimizer's), so tests/city_car_lod.test.mjs can run it on small shapes.
+//
+// What was wrong (2026-12-03, docs/city/car-angles.html from every side): the downloads' panels are
+// single sheets, many wound the wrong way round, and the page draws them from both sides lit by
+// the way each faces -- so whole panels lit as if they faced into the car came out as flat bright
+// or dark rectangles on a van's side and a car's doors; the coarse levels were cut from Blender's
+// own coarse files with each vertex's normal carried from the fine mesh, so a simplified door was
+// lit as the fine one's bumps (a crumpled look), and the far level's shell, cut to 1,600 triangles
+// with its hidden insides still in it, tore into shards with star-shaped wheels. Here:
+//
+//   orientFaces   every triangle turned to face the side of it that sees more of the open sky
+//                 (the outside of a panel), by rays; where neither side is plainly more open, the
+//                 way its own vertex normals said.
+//   smoothNormals the normals worked out again from the triangles as they now are: smooth across a
+//                 panel, a crease where two faces meet at more than ``crease_deg``.
+//   visibleFaces  which triangles can be seen at all from round the car (a ray from them reaches
+//                 the open air above the road): the coarse levels leave out the inner skins, the
+//                 engine bay and the floor's top -- triangles nobody sees that a simplifier would
+//                 otherwise spend its budget keeping.
+//   simplifyPart  a part cut towards a triangle count, its colours kept (meshoptimizer's simplifier
+//                 with the colour as an attribute), loose specks pruned.
+
+import { buildTree, nearestHit, hemisphere } from "./car_shade_bake.mjs";
+
+export const LOD_RULES = {
+  //: Rays a triangle sends each way to tell its outside from its inside, and how far they look (m).
+  orient: { rays: 24, reach_m: 3, plain: 0.12 },
+  //: Where two faces meet at more than this, an edge (the normals not averaged across it).
+  crease_deg: { full: 40, npc: 44, mid: 55 },
+  //: Rays a sample point of a triangle sends over the whole sphere to look for the open air, and
+  //: how far they look (m) -- past that, out.
+  visible: { rays: 96, far_m: 6, below: -0.02 },
+};
+//: The far level's shell (shellLevel): passes of clearing specks, the colour's weight against
+//: position (an attribute's unit change over a metre counts as 1/weight metres), and the error
+//: it may move the surface by (m), from and at most.
+export const SHELL_RULES = { speck_passes: 2, error_m: [0.004, 0.15], flags: [], blend_m: 0.04 };
+
+const cross = (ax, ay, az, bx, by, bz) => [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+//: A triangle's corners, its centre and its normal (not unit: twice its area long).
+function triangle(part, t) {
+  const a = part.idx[t] * 3, b = part.idx[t + 1] * 3, c = part.idx[t + 2] * 3, p = part.pos;
+  const n = cross(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]);
+  return { a, b, c, cx: (p[a] + p[b] + p[c]) / 3, cy: (p[a + 1] + p[b + 1] + p[c + 1]) / 3, cz: (p[a + 2] + p[b + 2] + p[c + 2]) / 3, n };
+}
+//: One tree over every part that stops light (``occluder`` false: the glass, which does not).
+export function treeOf(parts, { glass = false } = {}) {
+  let total = 0;
+  for (const p of parts) if (glass || p.occluder !== false) total += p.idx.length / 3;
+  const tris = new Float32Array(total * 9);
+  let k = 0;
+  for (const p of parts) {
+    if (!glass && p.occluder === false) continue;
+    for (let i = 0; i < p.idx.length; i += 1) { const v = p.idx[i] * 3; tris[k++] = p.pos[v]; tris[k++] = p.pos[v + 1]; tris[k++] = p.pos[v + 2]; }
+  }
+  return buildTree(tris);
+}
+//: A frame round the unit vector (nx, ny, nz): two unit vectors square to it and each other.
+function frame(nx, ny, nz) {
+  const ax = Math.abs(nx) < 0.9 ? 1 : 0, ay = ax ? 0 : 1;
+  let tx = ay * nz, ty = -ax * nz, tz = ax * ny - ay * nx;
+  const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+  return [tx, ty, tz, ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx];
+}
+//: The share of ``dirs`` (a hemisphere round +z) that, laid round (nx, ny, nz) from (x, y, z), meet
+//: nothing within ``reach`` -- the road below included.
+function openness(tree, dirs, x, y, z, nx, ny, nz, reach) {
+  const [tx, ty, tz, bx, by, bz] = frame(nx, ny, nz), n = dirs.length / 3;
+  const ox = x + nx * 0.003, oy = y + ny * 0.003, oz = z + nz * 0.003;
+  let open = 0;
+  for (let r = 0; r < n; r += 1) {
+    const u = dirs[r * 3], v = dirs[r * 3 + 1], w = dirs[r * 3 + 2];
+    const dx = tx * u + bx * v + nx * w, dy = ty * u + by * v + ny * w, dz = tz * u + bz * v + nz * w;
+    if (dy < 0 && -oy / dy < reach) continue;
+    if (nearestHit(tree, ox, oy, oz, dx, dy, dz, reach, true) >= reach) open += 1;
+  }
+  return open / n;
+}
+
+//: Every triangle of every part turned to face its open side (in place). Returns how many were
+//: turned, by part.
+export function orientFaces(parts, { rays = LOD_RULES.orient.rays, reach = LOD_RULES.orient.reach_m, plain = LOD_RULES.orient.plain } = {}) {
+  const tree = treeOf(parts), dirs = hemisphere(rays), turned = {};
+  for (const part of parts) {
+    let count = 0;
+    for (let t = 0; t < part.idx.length; t += 3) {
+      const { a, b, c, cx, cy, cz, n } = triangle(part, t), l = Math.hypot(n[0], n[1], n[2]);
+      if (!(l > 1e-10)) continue;
+      const nx = n[0] / l, ny = n[1] / l, nz = n[2] / l;
+      const front = openness(tree, dirs, cx, cy, cz, nx, ny, nz, reach), back = openness(tree, dirs, cx, cy, cz, -nx, -ny, -nz, reach);
+      let flip;
+      if (front - back > plain) flip = false;
+      else if (back - front > plain) flip = true;
+      else {
+        // Neither side plainly more open (a spoiler's blade, a panel inside the car): as the
+        // triangle's own vertex normals have it.
+        const N = part.nor;
+        const said = N ? (N[a] + N[b] + N[c]) * nx + (N[a + 1] + N[b + 1] + N[c + 1]) * ny + (N[a + 2] + N[b + 2] + N[c + 2]) * nz : 1;
+        flip = said < 0;
+      }
+      if (flip) { const k = part.idx[t + 1]; part.idx[t + 1] = part.idx[t + 2]; part.idx[t + 2] = k; count += 1; }
+    }
+    turned[part.name] = count;
+  }
+  return turned;
+}
+
+//: ``part`` with its normals worked out again from its triangles: each corner the mean of the faces
+//: at that place within ``creaseDeg`` of its own face, weighed by their areas; a vertex split where
+//: its corners' normals differ. Its colours (and any ``extra`` per-vertex arrays, ``{ name:
+//: [array, size] }``) carried with it.
+export function smoothNormals(part, creaseDeg = 40) {
+  const p = part.pos, nv = p.length / 3, place = new Int32Array(nv), key = new Map();
+  for (let i = 0; i < nv; i += 1) {
+    const k = `${Math.round(p[i * 3] * 10000)},${Math.round(p[i * 3 + 1] * 10000)},${Math.round(p[i * 3 + 2] * 10000)}`;
+    let j = key.get(k);
+    if (j === undefined) { j = key.size; key.set(k, j); }
+    place[i] = j;
+  }
+  const nt = part.idx.length / 3, fn = new Float32Array(nt * 3), fu = new Float32Array(nt * 3), at = Array.from({ length: key.size }, () => []);
+  for (let f = 0; f < nt; f += 1) {
+    const { n } = triangle(part, f * 3), l = Math.hypot(n[0], n[1], n[2]) || 1e-12;
+    fn.set(n, f * 3); fu[f * 3] = n[0] / l; fu[f * 3 + 1] = n[1] / l; fu[f * 3 + 2] = n[2] / l;
+    for (let k = 0; k < 3; k += 1) at[place[part.idx[f * 3 + k]]].push(f);
+  }
+  const cos = Math.cos(creaseDeg * Math.PI / 180), out = { ...part, pos: [], nor: [], col: part.col ? [] : null, idx: new Uint32Array(part.idx.length), extra: {} };
+  const extra = Object.entries(part.extra || {});
+  for (const [name] of extra) out.extra[name] = [[], part.extra[name][1]];
+  // At each place the faces there in smoothing groups: each joins the first group whose normal so
+  // far is within the crease of its own, else starts one (so every corner of a group has the same
+  // normal, and a vertex is split only where a crease is).
+  const group = new Map(), sums = new Map();
+  for (let pl = 0; pl < at.length; pl += 1) {
+    const list = [];
+    for (const f of at[pl]) {
+      let g = list.findIndex((s) => { const l = Math.hypot(s[0], s[1], s[2]) || 1; return (s[0] * fu[f * 3] + s[1] * fu[f * 3 + 1] + s[2] * fu[f * 3 + 2]) / l >= cos; });
+      if (g < 0) { g = list.length; list.push([0, 0, 0]); }
+      list[g][0] += fn[f * 3]; list[g][1] += fn[f * 3 + 1]; list[g][2] += fn[f * 3 + 2];
+      group.set(pl * 1e7 + f, g);
+    }
+    sums.set(pl, list);
+  }
+  const made = new Map(), q = (v) => Math.round(v * 1000);
+  for (let f = 0; f < nt; f += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      const i = part.idx[f * 3 + k], pl = place[i], g = group.get(pl * 1e7 + f), s = sums.get(pl)[g];
+      let x = s[0], y = s[1], z = s[2];
+      const l = Math.hypot(x, y, z);
+      if (l > 0) { x /= l; y /= l; z /= l; } else { x = fu[f * 3]; y = fu[f * 3 + 1]; z = fu[f * 3 + 2]; }
+      // (One vertex a place, smoothing group, colour and extras: copies the source kept apart for
+      // its own old normals are one again.)
+      let mk = `${pl}|${g}`;
+      if (part.col) mk += `|${q(part.col[i * 3])},${q(part.col[i * 3 + 1])},${q(part.col[i * 3 + 2])}`;
+      for (const [, [arr, size]] of extra) for (let c = 0; c < size; c += 1) mk += `,${q(arr[i * size + c])}`;
+      let j = made.get(mk);
+      if (j === undefined) {
+        j = out.pos.length / 3; made.set(mk, j);
+        out.pos.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); out.nor.push(x, y, z);
+        if (part.col) out.col.push(part.col[i * 3], part.col[i * 3 + 1], part.col[i * 3 + 2]);
+        for (const [name, [arr, size]] of extra) for (let s = 0; s < size; s += 1) out.extra[name][0].push(arr[i * size + s]);
+      }
+      out.idx[f * 3 + k] = j;
+    }
+  }
+  out.pos = Float32Array.from(out.pos); out.nor = Float32Array.from(out.nor); if (out.col) out.col = Float32Array.from(out.col);
+  for (const name of Object.keys(out.extra)) out.extra[name] = [Float32Array.from(out.extra[name][0]), out.extra[name][1]];
+  return out;
+}
+
+//: Directions over the whole sphere (a Fibonacci sphere).
+export function sphere(n) {
+  const out = new Float32Array(n * 3), golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i += 1) {
+    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * golden;
+    out[i * 3] = r * Math.cos(a); out[i * 3 + 1] = y; out[i * 3 + 2] = r * Math.sin(a);
+  }
+  return out;
+}
+//: For every part, a Uint8Array a triangle: 1 if it can be seen from somewhere round the car (from
+//: its middle or a point towards any corner, some ray reaches the air past ``far`` without going
+//: down into the road or meeting the car on the way; the glass lets rays through).
+export function visibleFaces(parts, { rays = LOD_RULES.visible.rays, far = LOD_RULES.visible.far_m, below = LOD_RULES.visible.below } = {}) {
+  const tree = treeOf(parts), dirs = sphere(rays), out = [];
+  for (const part of parts) {
+    const seen = new Uint8Array(part.idx.length / 3), p = part.pos;
+    for (let t = 0; t < part.idx.length; t += 3) {
+      const { a, b, c, cx, cy, cz, n } = triangle(part, t), l = Math.hypot(n[0], n[1], n[2]) || 1;
+      const nx = n[0] / l, ny = n[1] / l, nz = n[2] / l;
+      const points = [[cx, cy, cz], ...[a, b, c].map((v) => [cx * 0.55 + p[v] * 0.45, cy * 0.55 + p[v + 1] * 0.45, cz * 0.55 + p[v + 2] * 0.45])];
+      let found = false;
+      for (const [x, y, z] of points) {
+        for (const side of [1, -1]) {
+          const ox = x + nx * side * 0.004, oy = y + ny * side * 0.004, oz = z + nz * side * 0.004;
+          for (let r = 0; r < rays && !found; r += 1) {
+            const dx = dirs[r * 3], dy = dirs[r * 3 + 1], dz = dirs[r * 3 + 2];
+            if (dy < below || (dx * nx + dy * ny + dz * nz) * side <= 0.02) continue;
+            if (nearestHit(tree, ox, oy, oz, dx, dy, dz, far, true) >= far) found = true;
+          }
+          if (found) break;
+        }
+        if (found) break;
+      }
+      seen[t / 3] = found ? 1 : 0;
+    }
+    out.push(seen);
+  }
+  return out;
+}
+//: ``part`` with only the triangles ``keep`` says (1), its unused vertices dropped.
+export function keepFaces(part, keep) {
+  const used = new Map(), idx = [];
+  const out = { ...part, pos: [], nor: part.nor ? [] : null, col: part.col ? [] : null };
+  for (let t = 0; t < part.idx.length / 3; t += 1) {
+    if (!keep[t]) continue;
+    for (let k = 0; k < 3; k += 1) {
+      const i = part.idx[t * 3 + k];
+      let j = used.get(i);
+      if (j === undefined) {
+        j = out.pos.length / 3; used.set(i, j);
+        out.pos.push(part.pos[i * 3], part.pos[i * 3 + 1], part.pos[i * 3 + 2]);
+        if (part.nor) out.nor.push(part.nor[i * 3], part.nor[i * 3 + 1], part.nor[i * 3 + 2]);
+        if (part.col) out.col.push(part.col[i * 3], part.col[i * 3 + 1], part.col[i * 3 + 2]);
+      }
+      idx.push(j);
+    }
+  }
+  out.pos = Float32Array.from(out.pos); if (out.nor) out.nor = Float32Array.from(out.nor); if (out.col) out.col = Float32Array.from(out.col);
+  out.idx = Uint32Array.from(idx);
+  return out;
+}
+//: Parts joined into one (``name``).
+export function joinParts(name, list, extra = {}) {
+  const pos = [], nor = [], col = [], idx = [];
+  for (const p of list) {
+    const base = pos.length / 3;
+    for (const v of p.pos) pos.push(v);
+    for (let i = 0; i < p.pos.length / 3; i += 1) {
+      nor.push(p.nor ? p.nor[i * 3] : 0, p.nor ? p.nor[i * 3 + 1] : 1, p.nor ? p.nor[i * 3 + 2] : 0);
+      col.push(p.col ? p.col[i * 3] : 1, p.col ? p.col[i * 3 + 1] : 1, p.col ? p.col[i * 3 + 2] : 1);
+    }
+    for (const i of p.idx) idx.push(base + i);
+  }
+  return { name, ...extra, pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), idx: Uint32Array.from(idx) };
+}
+
+//: ``part`` cut towards ``target`` triangles by ``simplifier`` (meshoptimizer's MeshoptSimplifier),
+//: moving the surface no further than ``error`` (metres) if it can, up to ``most`` (metres) if it
+//: must: the same places welded first (the colour kept apart: a seam between two colours stays a
+//: seam), the colour weighed as an attribute, specks smaller than the error pruned.
+export function simplifyPart(part, target, simplifier, { error = 0.01, most = 0.08, colourWeight = 0.6 } = {}) {
+  if (part.idx.length / 3 <= target) return part;
+  const key = new Map(), pos = [], col = [], remap = new Uint32Array(part.pos.length / 3);
+  for (let i = 0; i < part.pos.length / 3; i += 1) {
+    const c = part.col ? [part.col[i * 3], part.col[i * 3 + 1], part.col[i * 3 + 2]] : [1, 1, 1];
+    const k = `${Math.round(part.pos[i * 3] * 2000)},${Math.round(part.pos[i * 3 + 1] * 2000)},${Math.round(part.pos[i * 3 + 2] * 2000)}|${c.map((v) => Math.round(v * 40)).join(",")}`;
+    let j = key.get(k);
+    if (j === undefined) { j = pos.length / 3; key.set(k, j); pos.push(part.pos[i * 3], part.pos[i * 3 + 1], part.pos[i * 3 + 2]); col.push(...c); }
+    remap[i] = j;
+  }
+  const I = Uint32Array.from(part.idx, (i) => remap[i]), P = Float32Array.from(pos), C = Float32Array.from(col);
+  // (Colours in linear light: a dark trim's differences are small numbers; their square roots
+  // weigh a black against a grey as the eye does.)
+  const A = Float32Array.from(C, (v) => Math.sqrt(Math.max(0, v)));
+  let idx = I, e = error;
+  for (; e <= most + 1e-9; e *= 1.5) {
+    [idx] = simplifier.simplifyWithAttributes(I, P, 3, A, 3, [colourWeight, colourWeight, colourWeight], null, Math.max(3, target * 3), e, ["ErrorAbsolute", "Prune"]);
+    if (idx.length <= target * 3 * 1.1) break;
+  }
+  // (Still well over -- a part of a thousand pieces each a colour, the GLK's rims -- the colours'
+  // seams may be crossed.)
+  if (idx.length > target * 3 * 1.25) [idx] = simplifier.simplifyWithAttributes(I, P, 3, A, 3, [colourWeight, colourWeight, colourWeight], null, Math.max(3, target * 3), most, ["ErrorAbsolute", "Prune", "Permissive"]);
+  const used = new Map(), out = { ...part, pos: [], nor: null, col: [], idx: new Uint32Array(idx.length) };
+  for (let k = 0; k < idx.length; k += 1) {
+    const i = idx[k];
+    let j = used.get(i);
+    if (j === undefined) { j = out.pos.length / 3; used.set(i, j); out.pos.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); out.col.push(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]); }
+    out.idx[k] = j;
+  }
+  out.pos = Float32Array.from(out.pos); out.col = Float32Array.from(out.col);
+  out.error_m = Math.min(e, most);
+  return out;
+}
+
+//: The far level as one closed shell (meshoptimizer's remesher, ``Shell``: the car's outside at
+//: ``resolution`` cells along its longest side), cut to ``target`` triangles. A shell of 1,600
+//: triangles cut from the car's own pieces -- hundreds of open sheets, its wheels' spokes and
+//: bolts -- tore into shards and star-shaped wheels (2026-12-03); a shell has no edges to tear
+//: along. Before it is cut, each of the fine shell's vertices is given what is seen there from
+//: outside (the first of the car's own surfaces a ray meets coming in along its normal: which part,
+//: and its colour), each triangle the part most of its corners are, and the vertices split where
+//: two parts meet -- so the simplifier keeps those seams as seams (a window's edge, a bumper's
+//: line) and lets go of everything else first.
+//: ``parts``: the full level's (seen from outside: visibleFaces); ``into``: the part each source
+//: part is drawn as at this level (null: left out). Returns the level's parts.
+export function shellLevel(parts, simplifier, { resolution = 160, target = 1600, into = {} } = {}) {
+  const src = parts.filter((p) => into[p.name] !== null && p.idx.length);
+  const joined = joinParts("shell", src);
+  const soup = simplifier.remesh(joined.idx, joined.pos, 3, resolution, SHELL_RULES.flags);
+  // Welded (the remesher's triangles share their corners by value).
+  const key = new Map(), pos = [], idx = new Uint32Array(soup.length / 3);
+  for (let i = 0; i < soup.length / 3; i += 1) {
+    const k = `${Math.round(soup[i * 3] * 1e5)},${Math.round(soup[i * 3 + 1] * 1e5)},${Math.round(soup[i * 3 + 2] * 1e5)}`;
+    let j = key.get(k);
+    if (j === undefined) { j = pos.length / 3; key.set(k, j); pos.push(soup[i * 3], soup[i * 3 + 1], soup[i * 3 + 2]); }
+    idx[i] = j;
+  }
+  const P = Float32Array.from(pos), nv = P.length / 3, nt = idx.length / 3;
+  // The fine shell's vertex normals (area-weighted).
+  const N = new Float32Array(nv * 3);
+  for (let t = 0; t < nt; t += 1) {
+    const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+    const n = cross(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2], P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]);
+    for (const v of [a, b, c]) { N[v] += n[0]; N[v + 1] += n[1]; N[v + 2] += n[2]; }
+  }
+  // What each vertex is (the number of the part it is drawn in, -1: nothing found) and its colour.
+  const drawn = [...new Set(src.map((p) => into[p.name] ?? p.name))];
+  const tree = treeOf(src, { glass: true }), owner = [];
+  for (const [k, p] of src.entries()) for (let t = 0; t < p.idx.length; t += 3) owner.push([k, t]);
+  const label = new Int32Array(nv).fill(-1), colour = new Float32Array(nv * 3).fill(1);
+  for (let v = 0; v < nv; v += 1) {
+    const l = Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]) || 1, nx = N[v * 3] / l, ny = N[v * 3 + 1] / l, nz = N[v * 3 + 2] / l;
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    let d = nearestHit(tree, x + nx * 0.06, y + ny * 0.06, z + nz * 0.06, -nx, -ny, -nz, 0.3), hit = nearestHit.hit;
+    if (!(d < 0.3 && hit >= 0)) { d = nearestHit(tree, x, y, z, nx, ny, nz, 0.2); hit = nearestHit.hit; }
+    if (hit < 0) continue;
+    const [k, ft] = owner[hit], from = src[k];
+    label[v] = drawn.indexOf(into[from.name] ?? from.name);
+    if (from.col) for (let q = 0; q < 3; q += 1) colour[v * 3 + q] = (from.col[from.idx[ft] * 3 + q] + from.col[from.idx[ft + 1] * 3 + q] + from.col[from.idx[ft + 2] * 3 + q]) / 3;
+  }
+  // (A vertex nothing was found for: its neighbours' part, a few passes.)
+  for (let pass = 0; pass < 4; pass += 1) {
+    for (let t = 0; t < nt; t += 1) for (let q = 0; q < 3; q += 1) {
+      const v = idx[t * 3 + q];
+      if (label[v] >= 0) continue;
+      const o = [idx[t * 3 + (q + 1) % 3], idx[t * 3 + (q + 2) % 3]].find((u) => label[u] >= 0);
+      if (o !== undefined) { label[v] = label[o]; colour.set(colour.subarray(o * 3, o * 3 + 3), v * 3); }
+    }
+  }
+  const body = Math.max(0, drawn.indexOf("body"));
+  // Specks and thin lines of one part among another's (a badge, a seal round a window a voxel or
+  // two wide) are the part round them: each pass every vertex takes the part most common among
+  // itself (counted twice) and its neighbours. (Every seam is triangles the simplifier must keep:
+  // at 1,600 triangles there is no room for a window's rubber.)
+  const nbr = Array.from({ length: nv }, () => []);
+  for (let t = 0; t < nt; t += 1) for (let q = 0; q < 3; q += 1) nbr[idx[t * 3 + q]].push(idx[t * 3 + (q + 1) % 3], idx[t * 3 + (q + 2) % 3]);
+  for (let pass = 0; pass < SHELL_RULES.speck_passes; pass += 1) {
+    const next = Int32Array.from(label);
+    for (let v = 0; v < nv; v += 1) {
+      const count = new Map([[label[v], 2]]);
+      for (const u of nbr[v]) count.set(label[u], (count.get(label[u]) || 0) + 1);
+      const same = count.get(label[v]);
+      const [best, n] = [...count.entries()].sort((x, y) => y[1] - x[1])[0];
+      if (best >= 0 && n > same) {
+        next[v] = best;
+        const u = nbr[v].find((w) => label[w] === best);
+        colour.set(colour.subarray(u * 3, u * 3 + 3), v * 3);
+      }
+    }
+    label.set(next);
+  }
+  // The shell cut to its budget with nothing held: its outline is the car's, and nothing tears.
+  // (Holding the windows' outlines as seams cost the wheels: at 1,600 triangles they went to
+  // spikes, 2026-12-03.)
+  let cut = idx, e = SHELL_RULES.error_m[0];
+  for (; e <= SHELL_RULES.error_m[1]; e *= 1.25) {
+    [cut] = simplifier.simplify(idx, P, 3, target * 3, e, ["ErrorAbsolute", "Prune"]);
+    if (cut.length <= target * 3 * 1.03) break;
+  }
+  // What the fine shell is near a point: its vertices within ``r`` (nearer ones counting more),
+  // widening until some are found.
+  const glass = drawn.indexOf("glass"), isGlass = (l) => glass >= 0 && l === glass;
+  const cell = SHELL_RULES.blend_m, grid = new Map(), at = (x) => Math.floor(x / cell);
+  for (let v = 0; v < nv; v += 1) {
+    const k = `${at(P[v * 3])},${at(P[v * 3 + 1])},${at(P[v * 3 + 2])}`;
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(v);
+  }
+  const around = (x, y, z, each) => {
+    for (let reach = 1; reach <= 4; reach += 1) {
+      let found = 0;
+      const r = cell * reach;
+      for (let a = -reach; a <= reach; a += 1) for (let b = -reach; b <= reach; b += 1) for (let c = -reach; c <= reach; c += 1) {
+        for (const v of grid.get(`${at(x) + a},${at(y) + b},${at(z) + c}`) || []) {
+          const d = Math.hypot(P[v * 3] - x, P[v * 3 + 1] - y, P[v * 3 + 2] - z);
+          if (d <= r) { each(v, 1 - d / r); found += 1; }
+        }
+      }
+      if (found) return;
+    }
+  };
+  // Each triangle glass or not: what most of seven points of it are on the fine shell.
+  const B = [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.45, 0.45, 0.1], [0.1, 0.45, 0.45], [0.45, 0.1, 0.45]];
+  const glassTri = new Uint8Array(cut.length / 3);
+  for (let t = 0; t < cut.length; t += 3) {
+    let gw = 0, ow = 0;
+    for (const [wa, wb, wc] of B) {
+      const p = [0, 1, 2].map((q) => P[cut[t] * 3 + q] * wa + P[cut[t + 1] * 3 + q] * wb + P[cut[t + 2] * 3 + q] * wc);
+      around(p[0], p[1], p[2], (v, w) => { if (isGlass(label[v])) gw += w; else ow += w; });
+    }
+    glassTri[t / 3] = gw > ow ? 1 : 0;
+  }
+  // Each vertex of an opaque triangle: what the fine shell round it is, glass aside -- the share
+  // of it that is paint, and the colour of the rest (the black trim's, the tyres' rubber, a rim's
+  // metal). The glass's triangles their own vertices, the glass's colour, unpainted: a window's
+  // edge is an edge, the paint and a grille's black meet across a triangle (as they blur at the
+  // distance this level is drawn at).
+  let gr = 0, gg = 0, gb = 0, gn = 0;
+  for (let v = 0; v < nv; v += 1) if (isGlass(label[v])) { gr += colour[v * 3]; gg += colour[v * 3 + 1]; gb += colour[v * 3 + 2]; gn += 1; }
+  const glassColour = gn ? [gr / gn, gg / gn, gb / gn].map((c) => Math.min(0.12, c)) : [0.05, 0.06, 0.07];
+  const used = new Map(), vpos = [], col = [], paint = [], out = new Uint32Array(cut.length);
+  for (let k = 0; k < cut.length; k += 1) {
+    const i = cut[k], g = glassTri[Math.floor(k / 3)];
+    const key = g ? -1 - k : i;
+    let j = used.get(key);
+    if (j === undefined) {
+      j = vpos.length / 3; used.set(key, j);
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      vpos.push(x, y, z);
+      if (g) { paint.push(0); col.push(...glassColour); }
+      else {
+        let wp = 0, wr = 0, r = 0, gg2 = 0, b = 0;
+        around(x, y, z, (v, w) => {
+          const l = label[v] < 0 ? body : label[v];
+          if (isGlass(l)) return;
+          if (l === body) wp += w;
+          else { wr += w; r += colour[v * 3] * w; gg2 += colour[v * 3 + 1] * w; b += colour[v * 3 + 2] * w; }
+        });
+        if (wp + wr === 0) wp = 1;
+        paint.push(wp / (wp + wr));
+        col.push(wr > 0 ? r / wr : 1, wr > 0 ? gg2 / wr : 1, wr > 0 ? b / wr : 1);
+      }
+    }
+    out[k] = j;
+  }
+  let painted = 0;
+  for (const s of paint) painted += s;
+  if (process.env.KB_SHELL_DEBUG) {
+    const by = {};
+    for (let v = 0; v < nv; v += 1) { const n = drawn[label[v]] ?? "none"; const o = by[n] ||= [0, 0, 0, 0]; o[0] += 1; o[1] += colour[v * 3]; o[2] += colour[v * 3 + 1]; o[3] += colour[v * 3 + 2]; }
+    console.log("shell labels", Object.entries(by).map(([n, o]) => `${n}:${o[0]} (${(o[1] / o[0]).toFixed(2)},${(o[2] / o[0]).toFixed(2)},${(o[3] / o[0]).toFixed(2)})`).join(" "));
+    // (By where on the car: the vertices under a wheel's crown.)
+    let n = 0, s = 0, c = 0;
+    for (let i = 0; i < vpos.length / 3; i += 1) if (Math.abs(vpos[i * 3 + 2]) > 1.2 && Math.abs(vpos[i * 3 + 2]) < 1.8 && vpos[i * 3 + 1] < 0.5 && Math.abs(vpos[i * 3]) > 0.7) { n += 1; s += paint[i]; c += col[i * 3]; }
+    console.log("wheel vertices", n, "paint", (s / n).toFixed(2), "red", (c / n).toFixed(2));
+  }
+  shellLevel.last = { fine: nt, cut: cut.length / 3, error_m: +Math.min(e, SHELL_RULES.error_m[1]).toFixed(4), glass: glassTri.reduce((a, b) => a + b, 0), paint_share: +(painted / paint.length).toFixed(3) };
+  return [{ name: "body", occluder: true, pos: Float32Array.from(vpos), nor: null, col: Float32Array.from(col), idx: out, extra: { _paint: [Float32Array.from(paint), 1] } }];
+}

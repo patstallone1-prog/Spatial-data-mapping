@@ -29,7 +29,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, a, i, all) => (a.startsWith("--") ? [...out, [a.slice(2), all[i + 1]]] : out), []));
-for (const k of ["raw", "modules"]) if (!args[k]) throw new Error(`--${k} is needed`);
+for (const k of args.rework ? ["modules"] : ["raw", "modules"]) if (!args[k]) throw new Error(`--${k} is needed`);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const need = createRequire(join(resolve(args.modules), "package.json"));
 const load = async (name) => import(pathToFileURL(need.resolve(name)).href);
@@ -39,6 +39,8 @@ const { weld, dedup, prune, simplify, meshopt } = await load("@gltf-transform/fu
 const { MeshoptEncoder, MeshoptSimplifier, MeshoptDecoder } = await load("meshoptimizer");
 const sharp = (await load("sharp")).default;
 const { rubberTyres } = await import(pathToFileURL(join(ROOT, "docs/city/vehicles.mjs")).href);
+const { LOD_RULES, orientFaces, smoothNormals, visibleFaces, keepFaces, joinParts, simplifyPart, shellLevel } = await import(pathToFileURL(join(ROOT, "scripts/car_lod.mjs")).href);
+const { bakeShade } = await import(pathToFileURL(join(ROOT, "scripts/car_shade_bake.mjs")).href);
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 
@@ -50,6 +52,12 @@ const MERGED = { npc: { trim: ["trim", "interior", "lamp"] }, mid: { trim: ["tri
 //: How far (a share of the part's size) the simplifier may move the surface: the traffic nearest
 //: you a little, the cars further off more.
 const ERROR = { npc: 0.006, mid: 0.02 };
+//: The coarse levels' error in metres (scripts/car_lod.mjs simplifyPart): a few millimetres near
+//: you, a couple of centimetres 100 m off; up to eight times that where a budget asks for it.
+const ERROR_M = { npc: 0.004, mid: 0.015 };
+//: The far level's shell: cells along the car's longest side (meshoptimizer's remesher, 256 at
+//: most): 2.8 cm on a sedan, so a wheel arch's gap stays open.
+const SHELL_CELLS = +(process.env.KB_SHELL_CELLS || 192);
 //: The surface each part is (its material's looks, as the page's own parts are drawn).
 const LOOK = {
   body: { metallic: 0.45, roughness: 0.38 }, trim: { metallic: 0, roughness: 0.75 }, metal: { metallic: 0.9, roughness: 0.3 },
@@ -80,7 +88,7 @@ async function gather(doc) {
     const g = parts.get(part) || { pos: [], nor: [], col: [], idx: [] };
     parts.set(part, g);
     for (const prim of mesh.listPrimitives()) {
-      const P = prim.getAttribute("POSITION"), N = prim.getAttribute("NORMAL"), T = prim.getAttribute("TEXCOORD_0");
+      const P = prim.getAttribute("POSITION"), N = prim.getAttribute("NORMAL"), T = prim.getAttribute("TEXCOORD_0"), K = prim.getAttribute("COLOR_0"), kc = [0, 0, 0, 0];
       const mat = prim.getMaterial(), base = mat?.getBaseColorFactor() || [1, 1, 1, 1];
       const tex = mat?.getBaseColorTexture(), pic = tex && T ? await picture(tex) : null;
       const start = g.pos.length / 3, v = [0, 0, 0], n = [0, 0, 0], uv = [0, 0];
@@ -95,6 +103,8 @@ async function gather(doc) {
           const k = (py * pic.w + px) * 4;
           r *= srgbToLinear(pic.data[k] / 255); gg *= srgbToLinear(pic.data[k + 1] / 255); b *= srgbToLinear(pic.data[k + 2] / 255);
         }
+        // (A file this script wrote -- --rework -- has its colours per vertex already.)
+        if (K) { K.getElement(i, kc); r *= kc[0]; gg *= kc[1]; b *= kc[2]; }
         g.col.push(r, gg, b);
       }
       const I = prim.getIndices();
@@ -149,19 +159,58 @@ const cars = {};
 for (const [id, car] of Object.entries(CONFIG.cars)) {
   if (only && !only.has(id)) { if (kept[id]) cars[id] = kept[id]; continue; }
   const record = { title: car.title, kind: car.kind, maker_dims: car.dims, source: car.source, popularity: car.popularity, lods: {} };
+  // The full level: Blender's full file (or, with --rework, the one already in docs/city/models/cars).
+  const src = args.rework ? join(resolve(args.rework), `${id}-full.glb`) : join(resolve(args.raw), `${id}-full.raw.glb`);
+  const fine = [];
+  for (const [part, raw] of await gather(await io.read(src))) {
+    // (The full file is Blender's to cut to its budgets; a part Blender could not -- the
+    // Movano's tyres, thousands of separate tread blocks, left at six times theirs -- is
+    // simplified here.)
+    const fullBudget = CONFIG.budgets.full[part] || CONFIG.budgets.full.trim;
+    const g = raw.idx.length / 3 > fullBudget * 1.5 ? simplified(raw, fullBudget, ERROR.npc) : raw;
+    if (!g.idx.length) continue;
+    fine.push({ name: part, pos: Float32Array.from(g.pos), nor: Float32Array.from(g.nor), col: Float32Array.from(g.col), idx: Uint32Array.from(g.idx), occluder: part !== "glass" });
+  }
+  // Every face turned to its outside and lit by its own shape (scripts/car_lod.mjs).
+  const turned = orientFaces(fine);
+  console.log(id, "turned to face out:", JSON.stringify(turned));
+  const levels = { full: fine.map((p) => smoothNormals(p, LOD_RULES.crease_deg.full)) };
+  // The coarse levels from it: what cannot be seen from round the car left out, the parts merged
+  // as the level draws them, each cut to its budget, its normals made again.
+  const seen = visibleFaces(levels.full);
+  const outside = levels.full.map((p, i) => keepFaces(p, seen[i]));
+  // The far level: one closed shell, cut to its budget, painted where the car is paint.
+  const into = { interior: null };
+  for (const [name, from] of Object.entries(MERGED.mid)) for (const p of from) into[p] = name;
+  const midTarget = Object.values(CONFIG.budgets.mid).reduce((a, b) => a + b, 0);
+  levels.mid = shellLevel(outside, MeshoptSimplifier, { resolution: SHELL_CELLS, target: midTarget, into })
+    .map((p) => smoothNormals(p, LOD_RULES.crease_deg.mid));
+  console.log(id, "far shell:", JSON.stringify(shellLevel.last));
+  for (const lod of ["npc"]) {
+    const groups = new Map();
+    for (const p of outside) {
+      const into = Object.entries(MERGED[lod]).find(([, from]) => from.includes(p.name))?.[0] ?? (lod === "mid" && p.name === "interior" ? null : p.name);
+      if (!into || !p.idx.length) continue;
+      if (!groups.has(into)) groups.set(into, []);
+      groups.get(into).push(p);
+    }
+    levels[lod] = [];
+    for (const [name, list] of groups) {
+      const joined = joinParts(name, list, { occluder: name !== "glass" });
+      const budget = (MERGED[lod][name] || [name]).reduce((s, p) => s + (CONFIG.budgets[lod][p] || 0), 0);
+      const cut = simplifyPart(joined, budget, MeshoptSimplifier, { error: ERROR_M[lod], most: ERROR_M[lod] * 15 });
+      if (!cut.idx.length) continue;
+      levels[lod].push(smoothNormals(cut, LOD_RULES.crease_deg[lod]));
+    }
+  }
   for (const lod of ["full", "npc", "mid"]) {
-    const src = join(resolve(args.raw), `${id}-${lod}.raw.glb`);
-    const parts = await gather(await io.read(src));
     const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene();
     const tris = {};
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const [part, raw] of parts) {
-      // (The full file is Blender's to cut to its budgets; a part Blender could not -- the
-      // Movano's tyres, thousands of separate tread blocks, left at six times theirs -- is
-      // simplified here as the coarse files are.)
-      const fullBudget = CONFIG.budgets.full[part] || CONFIG.budgets.full.trim;
-      const budget = lod === "full" ? (raw.idx.length / 3 > fullBudget * 1.5 ? fullBudget : Infinity) : (MERGED[lod][part] || [part]).reduce((s, p) => s + (CONFIG.budgets[lod][p] || 0), 0);
-      const g = raw.idx.length / 3 > budget ? simplified(raw, budget, ERROR[lod] ?? ERROR.npc) : raw;
+    // The car's shade on itself (scripts/car_shade_bake.mjs; vehicles.mjs CAR_SHADE draws it).
+    const shade = bakeShade(levels[lod].map((p) => ({ ...p, occluder: p.name !== "glass" })), { lod });
+    for (const [k, g] of levels[lod].entries()) {
+      const part = g.name;
       if (!g.idx.length) continue;
       tris[part] = g.idx.length / 3;
       for (let i = 0; i < g.pos.length; i += 3) for (let a = 0; a < 3; a += 1) { lo[a] = Math.min(lo[a], g.pos[i + a]); hi[a] = Math.max(hi[a], g.pos[i + a]); }
@@ -178,18 +227,24 @@ for (const [id, car] of Object.entries(CONFIG.cars)) {
         const k = 3 / g.col.length, dim = (c) => Math.min(0.25, c * k);
         material.setBaseColorFactor([dim(r), dim(gg), dim(b), 0.45]).setAlphaMode("BLEND");
       } else if (part === "body") {
-        prim.setAttribute("_PAINT", doc.createAccessor().setType("SCALAR").setArray(new Float32Array(n).fill(1)).setBuffer(buffer));
-        prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(new Float32Array(n * 3).fill(1)).setBuffer(buffer));
+        // (Paint all over; the far level's one shell paint where it is the car's paint and its
+        // own colours elsewhere -- scripts/car_lod.mjs shellLevel.)
+        const share = g.extra?._paint?.[0];
+        prim.setAttribute("_PAINT", doc.createAccessor().setType("SCALAR").setArray(share ? Float32Array.from(share) : new Float32Array(n).fill(1)).setBuffer(buffer));
+        prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(share ? Float32Array.from(g.col) : new Float32Array(n * 3).fill(1)).setBuffer(buffer));
       } else {
         // (Tyres in rubber, whatever the download's materials said: three came with none and were
         // baked white. docs/city/vehicles.mjs rubberTyres, which the page applies to the files too.)
         const rubber = part === "tyre" ? rubberTyres(Float32Array.from(g.pos), Float32Array.from(g.col), 3) : null;
         prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(rubber || Float32Array.from(g.col)).setBuffer(buffer));
       }
+      if (part !== "glass") {
+        prim.setAttribute("_SHADE", doc.createAccessor().setType("SCALAR").setArray(Uint8Array.from(shade[k], (v) => Math.round(Math.min(1, Math.max(0, v)) * 255))).setNormalized(true).setBuffer(buffer));
+      }
       prim.setMaterial(material);
       scene.addChild(doc.createNode(part).setMesh(doc.createMesh(part).addPrimitive(prim)));
     }
-    await doc.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+    await doc.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "high" }));
     const file = join(OUT, `${id}-${lod}.glb`);
     await io.write(file, doc);
     record.lods[lod] = { file: `${id}-${lod}.glb`, bytes: statSync(file).size, triangles: Object.values(tris).reduce((a, b) => a + b, 0), parts: tris };
