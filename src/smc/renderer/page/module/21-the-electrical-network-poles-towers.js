@@ -2419,8 +2419,8 @@ function placeCamera() {
   let magicNear = null;
   if (magic) {
     const full = camera.position.distanceTo(look);
-    MAGIC.placed = { blocked, full: +full.toFixed(2), home: orbitBuildingTop(look.x, look.z)?.way ?? null, look: [look.x, look.y, look.z].map((v) => +v.toFixed(2)), cam: camera.position.toArray().map((v) => +v.toFixed(2)) };
     magicNear = magicPullIn(blocked, full);
+    MAGIC.placed = { blocked, full: +full.toFixed(2), home: orbitBuildingTop(look.x, look.z)?.way ?? null, look: [look.x, look.y, look.z].map((v) => +v.toFixed(2)), cam: camera.position.toArray().map((v) => +v.toFixed(2)) };
     if (magicNear !== null) { camera.position.sub(look).setLength(magicNear).add(look); cameraPulledIn = true; }
     const buildingGhost = blocked !== null && (magicNear === null || magicNear > blocked + 0.05);
     magicShowGhost(typeof cameramanOn === "function" && cameramanOn() ? cameramanGhost(blocked, buildingGhost) : buildingGhost);

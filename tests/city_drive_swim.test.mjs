@@ -189,8 +189,10 @@ test("the magic camera zooms in short of a building, eased, and back out when it
   const make = new Function("performance", "THREE", `
     const state = { yaw: 0, pitch: 0.3, dist: 10 }, dragging = false;
     ${cam}
-    return { MAGIC, magicPullIn };`);
-  const { MAGIC, magicPullIn } = make({ now: () => now }, {});
+    return { MAGIC, magicPullIn, PLAIN_VIEW };`);
+  const { MAGIC, magicPullIn, PLAIN_VIEW } = make({ now: () => now }, {});
+  // (The magic camera's own zoom: the plain views stop at the wall at once, tests/plain_view.test.mjs.)
+  PLAIN_VIEW.on = false;
   const step = (wall, ms = 16) => { now += ms; return magicPullIn(wall, 10); };
   // Nothing in the way: at the distance asked for.
   assert.equal(step(null), null);
