@@ -1668,8 +1668,12 @@ window.kerbsideTransit = () => ({ ...transitStats });
 //: gutter's sags, against the posts at the kerb, in the trees' wells and at the foot of walls --
 //: round the walker, a tile at a time, and not from high above. Never in the headset.
 var streetLitter = null, streetLitterLoading = null;
+//: (Where it was last asked for, and the kerb there: for checks from outside.)
+const streetLitterAt = { x: NaN, z: NaN, view: NaN };
+window.kerbsideLitterProbe = (r = 60) => ({ ...streetLitterAt, kerb: Number.isFinite(streetLitterAt.x) ? nearestKerbAt(streetLitterAt.x, streetLitterAt.z, r) : null, ready: Boolean(streetLitter?.ready), loaded: Boolean(streetLitter) });
 function streetLitterStep(at, now, viewHeight = 0) {
   if (HEADSET || !at || typeof nearestKerbAt !== "function") return;
+  streetLitterAt.x = at.x; streetLitterAt.z = at.z; streetLitterAt.view = viewHeight;
   if (!streetLitter) {
     if (!streetLitterLoading) streetLitterLoading = import(sharedAsset("city/street-litter.mjs?rev=__CITY_HASH__")).then((lib) => {
       let refY = at.y;
@@ -1689,6 +1693,15 @@ function streetLitterStep(at, now, viewHeight = 0) {
     return;
   }
   if (viewHeight > 40) { streetLitter.visible = false; return; }
+  // (Not before the kerbs are there to find -- a tile built before them would stay empty -- and
+  // all of it again once the drains are: the waterworks are a layer of their own, loaded later.)
+  if (!streetLitter.ready) {
+    if (now - (streetLitter.tried || 0) < 1000) return;
+    streetLitter.tried = now;
+    if (!nearestKerbAt(at.x, at.z, 60)) return;
+    streetLitter.ready = true; streetLitter.refresh();
+  }
+  if (!streetLitter.drains && typeof window.kerbsideDrainsNear === "function") { streetLitter.drains = true; streetLitter.refresh(); }
   streetLitter.visible = true;
   streetLitter.setRef(at.y);
   streetLitter.step(at);
