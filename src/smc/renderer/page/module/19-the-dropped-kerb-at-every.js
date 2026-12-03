@@ -233,12 +233,14 @@ function* dropKerbsAtDrivewaysSteps(ways) {
   }
   return lowered;
 }
-//: Where the curb is cut, the walk let down to the gutter is one plain pour (NEAR_SURFACE
-//: "apron"): no squares scored across a driveway. The walk's triangles whose middle is over a
-//: cut -- the driveway's width and half its flare, from the gutter back to the property line --
-//: are taken out of its mesh into one of their own, with their own copies of the vertices (the
-//: lift and the terrain drape that follow move each mesh's vertices once).
-const APRON_MATERIALS = new Map();
+//: Where the curb is cut, the walk let down to the gutter. The walk's triangles whose middle is
+//: over a cut -- the driveway's width and half its flare, from the gutter back to the property
+//: line -- are taken out of its mesh into one of their own, with their own copies of the vertices
+//: (the lift and the terrain drape that follow move each mesh's vertices once). It keeps the
+//: walk's own material, so its squares are the walk's: the joints run on across the driveway in
+//: line with the squares either side. (It was a plain pour with no joints, NEAR_SURFACE "apron",
+//: and a walker by a garage stood on a blank patch in a scored walk -- the owner, 2026-12-02:
+//: "the sidewalk must remain lined".)
 function apronsOutOf(o, grid, cell) {
   const g = o.geometry, pos = g.getAttribute("position"), index = g.getIndex();
   const triangles = index ? index.count / 3 : pos.count / 3;
@@ -267,14 +269,7 @@ function apronsOutOf(o, grid, cell) {
   apron.setIndex(local);
   apron.computeBoundingSphere();
   g.setIndex(keep);
-  let material = APRON_MATERIALS.get(o.material);
-  if (!material) {
-    material = o.material.clone();
-    material.map = KERB_CONCRETE;
-    material.userData = { ...o.material.userData, nearSurface: "apron" };
-    APRON_MATERIALS.set(o.material, material);
-  }
-  const mesh = new THREE.Mesh(apron, material);
+  const mesh = new THREE.Mesh(apron, o.material);
   mesh.name = `${o.name || "walk"}:apron`;
   mesh.userData = { ...o.userData, apron: true };
   mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
