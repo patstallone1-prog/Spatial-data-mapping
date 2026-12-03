@@ -86,6 +86,9 @@ RULES = [
     # The interiors' library (docs/90): its builder fetches from Objaverse and its Kiln programs run
     # in Kiln; the manifest they publish, and that every program made its asset, are what is checked.
     (["tools/interiors/**", "docs/interior-assets/library.json"], ["tests/test_interior_dressing.py"]),
+    # The City's block fingerprints (docs/95): the tool writes docs/city/blocks.json from the
+    # server's record; the record it writes is what the test reads.
+    (["tools/build_city_blocks.mjs"], ["tests/city_blocks.test.mjs"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module
