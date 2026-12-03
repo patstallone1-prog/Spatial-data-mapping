@@ -3896,8 +3896,13 @@ diffuseColor.rgb *= kbCloth;`);
   async function pickUp() {
     const at = me(), pl = self();
     if (!pl || pose.kind || reach.t || car.active || transit.ride) return;
+    // In a shop: a basket or a cart off the stack you are at, yours taken hold of; else a product
+    // off the shelf you face; else (one in your hands, pushed) let go of where you stand.
+    const grab = floor.active() ? floor.grabHere(at) : null;
+    if (grab && grab.id !== "letgo") { Promise.resolve(grab.run()).then(() => refresh()); return; }
     const shelf = floor.near(at, faceYaw());
     if (shelf) { takeProduct(shelf.item); return; }
+    if (grab) { grab.run(); refresh(); return; }
     const lift = liftKg(R, pl.vitals.strength), near = thingsNear(at.x, at.z, PICK_REACH_M);
     const t = near.find((x) => physOf(R, x.item).kg <= lift) || near[0];
     if (!t) { notify("Nothing within reach to pick up. Things on the ground have a yellow ring."); return; }
@@ -7018,6 +7023,21 @@ diffuseColor.rgb *= kbCloth;`);
       // (a product's outline on the screen reaches over its neighbours' gaps).
       add("shelf", it.x, it.y + 0.06, it.z, 0.09, { it, name: nm, weight: 1.3, label: `Put the ${nm.toLowerCase()} back here` });
     }
+    // The baskets and carts by the door, yours, and what is set down on the shop's floor.
+    if (floor.active()) {
+      const yours = floor.yoursAt(), held = handProduct.sku || floor.hand();
+      if (!yours) for (const st of floor.stacks()) if (st.world) add("grab_stack", st.world.x, floorAt(st.world.x, st.world.z) + (st.kind === "cart" ? 0.55 : 0.35), st.world.z, st.kind === "cart" ? st.half[0] : 0.3, { st, label: st.kind === "cart" ? "Take a cart" : "Grab a basket" });
+      if (yours) {
+        const cart = yours.kind === "cart", got = floor.youGot(), y = yours.y + (cart ? 0.55 : 0.05), r = cart ? 0.55 : 0.28;
+        const nm = (sku) => String(R.items[sku]?.name || sku).toLowerCase();
+        if (floor.hand()) add("into_carrier", yours.x, y, yours.z, r, { yours, label: `Put the ${nm(floor.hand())} in your ${yours.kind}` });
+        else if (got.length) add("from_carrier", yours.x, y, yours.z, r, { yours, label: `Take the ${nm(got[got.length - 1])} out of your ${yours.kind}` });
+        else if (!yours.held) add("hold_carrier", yours.x, y, yours.z, r, { yours, label: `Take hold of your ${yours.kind}` });
+      }
+      for (const d of floor.dropped()) add("take_dropped", d.x, d.y + 0.06, d.z, 0.1, { d, label: `Pick up the ${String(R.items[d.sku]?.name || d.sku).toLowerCase()}` });
+      const g = held ? groundHit(ray, 12) : null;
+      if (g && pickInRoom(g.x, g.z)) { const c = add("put_down", g.x, g.y, g.z, 0, { g, sku: held, label: `Set the ${String(R.items[held]?.name || held).toLowerCase()} down here` }); if (c) { c.sx = px; c.sy = py; c.rpx = 0; } }
+    }
     // Things lying about: picked up (or, too heavy, pushed).
     const lift = liftKg(R, you.vitals.strength);
     for (const t of thingsNear(at.x, at.z, 25)) {
@@ -7072,6 +7092,12 @@ diffuseColor.rgb *= kbCloth;`);
       case "push": { const o = { ...c.t, id: archetypeId(c.t.archetype), spec: c.spec }; pushUp({ o, arch: o.id, x: o.x, z: o.z, kg: c.spec.push_kg || 0, name: c.spec.name, base: substanceOf(mechanics(), c.spec.material) }); return; }
       case "set_down": placeAt(ray, c.g); return;
       case "gather": gatherAt(c.g, c.gather); return;
+      case "grab_stack": { const w = c.st.standW; goTo(w.x, w.z, 0.5, () => { ctx.faceTo?.(c.st.world.x, c.st.world.z); Promise.resolve(floor.grabHere(w)?.run()).then(() => refresh()); }); return; }
+      case "into_carrier": goTo(c.yours.x, c.yours.z, 1.1, () => { ctx.faceTo?.(c.yours.x, c.yours.z); reachFor("setdown", c.yours.kind === "cart" ? 0.8 : 0.45, "grip", () => { floor.toCarrier(); showProduct(null); refresh(); }); }); return;
+      case "from_carrier": goTo(c.yours.x, c.yours.z, 1.1, () => { ctx.faceTo?.(c.yours.x, c.yours.z); reachFor("reach", c.yours.kind === "cart" ? 0.8 : 0.45, "grip", () => { const sku = floor.fromCarrier(); if (sku) showProduct(sku, "hands"); refresh(); }); }); return;
+      case "hold_carrier": goTo(c.yours.x, c.yours.z, 1.1, () => { floor.grabHere(me())?.run(); refresh(); }); return;
+      case "take_dropped": { const d = c.d; goTo(d.x, d.z, 0.7, () => { ctx.faceTo?.(d.x, d.z); reachFor("reach", 0, "grip", () => floor.takeDropped(d).then((r) => { if (r?.ok !== false) showProduct(d.sku, "hands"); refresh(); })); }); return; }
+      case "put_down": { const g = c.g, sku = c.sku; goTo(g.x, g.z, 0.7, () => { ctx.faceTo?.(g.x, g.z); reachFor("setdown", 0, "grip", () => floor.putDown(sku, g).then(() => { showProduct(null); refresh(); })); }); return; }
       default:
     }
   }
@@ -7097,7 +7123,7 @@ diffuseColor.rgb *= kbCloth;`);
   function takeProduct(it) {
     goTo(it.x, it.z, floor.REACH_M * 0.8, () => {
       ctx.faceTo?.(it.x, it.z);
-      reachFor("reach", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.take(it).then((r) => { if (r?.ok !== false) showProduct(it.sku, r?.trolley?.carrier); refresh(); }));
+      reachFor("reach", Math.max(0, it.y - floorAt(it.x, it.z)), "grip", () => floor.take(it).then((r) => { if (r?.ok !== false) showProduct(floor.hand() || it.sku, floor.hand() ? "hands" : r?.trolley?.carrier); refresh(); }));
     });
   }
   //: The product last taken into your bare hands, drawn in the right hand (a basket's or a cart's
@@ -7137,10 +7163,13 @@ diffuseColor.rgb *= kbCloth;`);
     }
   }
   //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
+  //: (With a basket or a cart, the one in your hand is the shop floor's: shop-floor.mjs hand().)
   function stepHandProduct() {
+    const inHand = floor.active() ? floor.hand() : null;
+    if (inHand && inHand !== handProduct.sku) { showProduct(inHand, "hands"); return; }
     if (!handProduct.sku) return;
     const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
-    if (!n || !floor.active()) { showProduct(null); return; }
+    if ((!n && inHand !== handProduct.sku) || !floor.active()) { showProduct(null); return; }
     placeHandProduct();
   }
   //: What a hand can take from the ground at (x, z), or null: party 2's catalogue where it is in

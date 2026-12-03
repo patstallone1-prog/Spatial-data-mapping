@@ -40,7 +40,7 @@ function town({ kinds = ["cafe", "grocery", "bakery", "pharmacy", "restaurant"] 
     const zf = side < 0 ? j * STEP + set : (j + 1) * STEP - set, zb = zf - side * DEEP;
     const ring = [[x0, zf], [x1, zf], [x1, zb], [x0, zb]];
     const kind = k % 5 === 0 ? kinds[(k / 5) % kinds.length] : null;
-    const b = { id: `b${k}`, x: (x0 + x1) / 2, z: (zf + zb) / 2, archetype: "residential", floors: 3, area: W * DEEP, shops: kind ? [{ t: kind, n: "Corner" }] : [],
+    const b = { id: `b${k}`, x: (x0 + x1) / 2, z: (zf + zb) / 2, archetype: "residential", floors: 3, area: W * DEEP, shops: kind ? [{ t: kind, n: kind === "grocery" ? "Safeway" : "Corner" }] : [],
       name: `${k} Test Street`, tag: "apartments" };
     const pl = placeFromBuilding(b, streets, R);
     if (!pl) continue;

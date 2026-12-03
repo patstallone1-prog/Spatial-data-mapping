@@ -17,7 +17,8 @@
 import { lanePoints } from "./grocery-room.mjs";
 import { Queue, STEER, runTask, steer, storeNav, task } from "./npc-steer.mjs";
 import { canWalkStore } from "./store-room.mjs";
-import { canWalkFitted, shelvesOf, tillPlaces } from "./fitted-floor.mjs";
+import { canWalkFitted, shelvesOf, takeQuad, tillPlaces } from "./fitted-floor.mjs";
+import { CARRIERS, carrierStacks, stackStand } from "./shop-carriers.mjs";
 import { carrierSpec, trolleyLoad } from "./shopping.mjs";
 import { hash32, rng } from "./people.mjs";
 
@@ -28,7 +29,7 @@ export const CART_AHEAD_M = 0.8, BASKET_AHEAD_M = 0.34, BASKET_UP_M = 0.6, GOODS
 const HIDE = { x: 0, y: -50, z: 0 };
 
 export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, sync = () => {} }) {
-  const S = { place: null, F: null, plan: null, floorY: 0, parent: null, items: [], tills: [], carrier: null, mesh: null, meshKind: null, agents: new Map(), grid: null, queues: [], seen: 0 };
+  const S = { place: null, F: null, plan: null, floorY: 0, parent: null, items: [], tills: [], carrier: null, agents: new Map(), grid: null, queues: [], seen: 0, stacks: [], you: null, hand: null, dropped: [] };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), ZERO = new THREE.Vector3(0, 0, 0);
   const trolley = () => { const p = self(); return p?.trolley && S.place && String(p.trolley.place) === String(S.place.id) ? p.trolley : null; };
   const name = (sku) => R.items[sku]?.name || sku;
@@ -41,6 +42,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     close(true);
     Object.assign(S, { place, F, plan, floorY: F.y, parent, items: [], tills: [], agents: new Map(), queues: [], hideLeft: {} });
     S.grid = storeNav(plan, canWalkStore, 0.3);
+    placeStacks(carrierStacks({ doorX: plan.doorX ?? 0, width: plan.width ?? F.W ?? 8, free: (x, z) => S.grid.freeAt(x, z), carts: Boolean(plan.grocery) }));
     // The tills: each staffed lane (its shopper's place, its cashier's), each self-checkout, a
     // small shop's counter.
     for (const f of plan.fixtures || []) {
@@ -170,7 +172,11 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   function navigate({ F, plan, parent }) {
     if (!S.place || (S.plan && !S.plan.fitted)) return false;
     Object.assign(S, { F, plan, floorY: F.y, parent, agents: new Map(), shelvesN: -1 });
+    // The baskets (a supermarket's carts too) by the door, taken off the floor before it is walked.
+    const stacks = carrierStacks({ doorX: plan.doorX ?? 0, width: plan.width, free: (x, z) => canWalkFitted(plan, x, z), carts: Boolean(plan.grocery) });
+    for (const st of stacks) { const [h, o] = st.half; takeQuad(plan.occ, [st.x - h, st.z - o, st.x + h, st.z - o, st.x + h, st.z + o, st.x - h, st.z + o], 0.18); }
     S.grid = storeNav(plan, canWalkFitted, 0.3);
+    placeStacks(stacks);
     for (const t of S.tills) placeTill(t);
     return true;
   }
@@ -243,7 +249,10 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     if (!r.ok) { notify(r.error); return r; }
     hide(it);
     const t = r.trolley, load = trolleyLoad(R, t.lines), sub = Object.entries(t.lines).reduce((a, [id, n]) => a + priceOf(id) * n, 0);
-    notify(`${name(it.sku)} — ${R.fmt(priceOf(it.sku))}. ${t.carrier === "hands" ? "In your hands" : `In your ${t.carrier}`}: ${load.units} ${load.units === 1 ? "thing" : "things"}, ${R.fmt(sub)} before tax.`);
+    // With a basket or a cart: in your hand first (a click on the basket or cart puts it in);
+    // one already in your hand goes into it now.
+    if (S.you) { if (S.hand) toCarrier(); S.hand = it.sku; }
+    notify(`${name(it.sku)} — ${R.fmt(priceOf(it.sku))}. ${t.carrier === "hands" ? "In your hands" : `In your hand: click your ${t.carrier} to put it in`}. ${load.units} ${load.units === 1 ? "thing" : "things"}, ${R.fmt(sub)} before tax.`);
     carry(t.carrier);
     return r;
   }
@@ -254,6 +263,8 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     if (!r.ok) { notify(r.error); return r; }
     const it = spot && spot.gone && spot.sku === sku ? spot : [...S.items].reverse().find((x) => x.sku === sku && x.gone);
     if (it) show(it);
+    if (S.hand === sku) S.hand = null;
+    else if (S.you) { const i = S.you.got.lastIndexOf(sku); if (i >= 0) { S.you.got.splice(i, 1); regoods(S.you); } }
     notify(`Put the ${name(sku).toLowerCase()} back on the shelf.`);
     return r;
   }
@@ -271,13 +282,15 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const n = r.lines.reduce((a, l) => a + l.qty, 0);
     notify(`${t.kind === "self" ? "Scanned and paid" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""} for ${n} ${n === 1 ? "thing" : "things"}: yours, in your inventory (I).${r.bags?.length ? ` ${r.bags.reduce((a, b) => a + b.qty, 0)} more than you can carry are bagged by the door: click them to pick them up, or stow them in your car.` : ""}`);
     sync(true);
+    S.hand = null;
+    if (S.you) { S.you.got = []; regoods(S.you); }
     return r;
   }
   async function carrier(kind) {
     const r = await send("shop_carrier", { place: S.place, carrier: kind });
     if (!r.ok) { notify(r.error); return r; }
     carry(kind);
-    notify(kind === "hands" ? "Put the basket back." : `Took a ${kind}. Walk up to anything on the shelves and G takes it.`);
+    notify(kind === "hands" ? "Put the basket back." : `Took a ${kind}. Click anything on the shelves to take it into your hand, then click the ${kind} to put it in.`);
     return r;
   }
   //: What you can do here, for the page's prompt: taking, putting back, a basket, paying.
@@ -291,10 +304,10 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
       out.push({ id: "shelf", label: `Take: ${spec?.name || it.item.sku} ${R.fmt(priceOf(it.item.sku))}`, key: "Click", run: () => take(it.item) });
     }
     const atDoor = S.F ? S.F.local(here.x, here.z).u < DOOR_M : false;
-    if ((!t || t.carrier === "hands") && (atDoor || !S.F)) {
-      out.push({ id: "basket", label: "Take a basket", key: "", run: () => carrier("basket") });
-      if (S.plan?.grocery || !S.F) out.push({ id: "cart", label: "Take a cart", key: "", run: () => carrier("cart") });
-    }
+    const g = grabHere(here);
+    if (g && !it) out.push({ id: g.id, label: g.label, key: "G", run: g.run });
+    // (A shop with no room by its door for a stack: a basket from the counter, as before.)
+    if (!S.stacks.length && (!t || t.carrier === "hands") && (atDoor || !S.F)) out.push({ id: "basket", label: "Take a basket", key: "", run: () => carrier("basket") });
     const tl = tillNear(here);
     if (tl && n) {
       const sub = Object.entries(lines).reduce((a, [id, k]) => a + priceOf(id) * k, 0);
@@ -314,35 +327,158 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
       const r = await send("trolley_leave", { place: S.place });
       if (!quiet && had && r?.ok) notify(`You leave the ${p.trolley?.carrier === "hands" ? "things" : p.trolley?.carrier || "basket"} by the door: what you had not paid for goes back on the shelves.`);
     }
-    S.mesh?.removeFromParent(); S.mesh = null; S.meshKind = null;
+    dropYou();
+    for (const d of S.dropped) d.g?.removeFromParent();
+    S.dropped = []; S.hand = null;
+    for (const st of S.stacks) st.group?.removeFromParent();
+    S.stacks = [];
     for (const a of S.agents.values()) dropCarrier(a);
     for (const it of S.items) if (it.fine) unfine(it);
     dropFine();
     S.place = null; S.F = null; S.plan = null; S.items = []; S.tills = []; S.agents = new Map(); S.grid = null;
   }
 
-  // ---- the basket or cart in front of you ---------------------------------------------------------
+  // ---- the basket or cart you have ------------------------------------------------------------------
+  //: Yours is drawn as the other shoppers' are (holderOf, addGood): the model and what you have put
+  //: in it. ``S.you.held``: in your hands (a basket) or pushed (a cart); else left where you let go.
   function carry(kind) {
-    if (S.meshKind === kind) return;
-    S.mesh?.removeFromParent(); S.mesh = null; S.meshKind = kind;
-    if (!kit || kind === "hands" || !S.parent) return;
-    const sku = kind === "cart" ? "shopping_cart" : "shopping_basket";
-    kit.build(sku, { tier: "near" }).then((g) => {
-      if (!g || S.meshKind !== kind || !S.place) return;
-      g.traverse((o) => { if (o.isMesh) o.userData.sharedModel = true; });
-      g.userData.shared = true;
-      S.mesh = g; S.parent.parent?.add(g);
-    }).catch(() => {});
+    if (kind === "hands" || !kind) { dropYou(); return; }
+    if (S.you?.carrier === kind) return;
+    dropYou();
+    const lines = trolley()?.lines || {}, got = [];
+    for (const [id, n] of Object.entries(lines)) for (let k = 0; k < n; k += 1) got.push(id);
+    if (S.hand) { const i = got.lastIndexOf(S.hand); if (i >= 0) got.splice(i, 1); }
+    S.you = { id: "you", carrier: kind, carrierOn: true, out: false, got: [], goods: [], holder: null, held: true, from: S.you?.from };
+    holderOf(S.you);
+    S.you.pending = got;
   }
-  //: Each frame: the basket held a little in front and to the right; the cart pushed ahead.
+  function dropYou() {
+    if (!S.you) return;
+    dropCarrier(S.you); S.you = null;
+  }
+  //: Its goods laid in again from ``got`` (after one is taken out from among them).
+  function regoods(a) {
+    for (const g of a.goods) g?.removeFromParent();
+    a.goods = [];
+    for (const sku of a.got.slice(0, GOODS_DRAWN[a.carrier])) addGood(a, sku);
+  }
+  //: Where your basket or cart is now (world), or null.
+  function yoursAt() {
+    const h = S.you?.holder;
+    return h ? { x: h.position.x, y: h.position.y, z: h.position.z, kind: S.you.carrier, held: S.you.held } : null;
+  }
+  //: Each frame: the basket held a little in front and to the right; the cart pushed ahead (and
+  //: left where you let go of it).
   function frame(you) {
-    if (!S.mesh || !S.place) return;
+    const a = S.you;
+    if (!a || !S.place) return;
+    if (!a.holder) { holderOf(a); return; }
+    if (a.pending) { a.got.push(...a.pending); a.pending = null; regoods(a); }
+    if (!a.held) return;
     const fx = -Math.sin(you.yaw), fz = -Math.cos(you.yaw), rx = -fz, rz = fx;
-    const cart = S.meshKind === "cart", ahead = cart ? 0.85 : 0.32, side = cart ? 0 : 0.26;
-    S.mesh.position.set(you.x + fx * ahead + rx * side, S.floorY + (cart ? 0 : 0.42), you.z + fz * ahead + rz * side);
-    S.mesh.rotation.y = you.yaw + (cart ? Math.PI : 0);
+    const cart = a.carrier === "cart", ahead = cart ? 0.85 : 0.32, side = cart ? 0 : 0.26;
+    a.holder.position.set(you.x + fx * ahead + rx * side, S.floorY + (cart ? 0 : 0.42), you.z + fz * ahead + rz * side);
+    a.holder.rotation.y = you.yaw;
   }
-
+  //: The product in your hand (taken off a shelf, out of your basket, up off the floor): into the
+  //: basket or cart with a click on it; back onto the shelf, or down where you click.
+  function toCarrier() {
+    const a = S.you, sku = S.hand;
+    if (!a || !sku) return false;
+    a.got.push(sku); addGood(a, sku); S.hand = null;
+    notify(`The ${name(sku).toLowerCase()} is in your ${a.carrier}.`);
+    return true;
+  }
+  function fromCarrier() {
+    const a = S.you;
+    if (!a || S.hand || !a.got.length) return null;
+    const sku = a.got.pop();
+    regoods(a); S.hand = sku;
+    return sku;
+  }
+  //: Set the product in your hand down on the floor at ``at`` ({x, y, z}): it is not yours any
+  //: more (back on the shop's books) and lies there till someone picks it up.
+  async function putDown(sku, at) {
+    const r = await send("shelf_return", { place: S.place, item: sku });
+    if (!r.ok) { notify(r.error); return r; }
+    if (S.hand === sku) S.hand = null;
+    const d = { sku, x: at.x, y: at.y ?? S.floorY, z: at.z, g: null };
+    S.dropped.push(d);
+    kit?.build(sku, { tier: "near", upright: true }).then((g) => {
+      if (!g || !S.place || !S.dropped.includes(d)) return;
+      g.traverse((o) => { if (o.isMesh) o.userData.sharedModel = true; });
+      g.userData.shared = true; g.position.set(d.x, d.y, d.z); g.rotation.y = (hash32(sku, Math.round(d.x * 10)) % 628) / 100;
+      d.g = g; S.parent?.parent?.add(g);
+    }).catch(() => {});
+    notify(`You set the ${name(sku).toLowerCase()} down.`);
+    return r;
+  }
+  async function takeDropped(d) {
+    const r = await send("shelf_take", { place: S.place, item: d.sku });
+    if (!r.ok) { notify(r.error); return r; }
+    d.g?.removeFromParent(); S.dropped = S.dropped.filter((x) => x !== d);
+    if (S.you) { if (S.hand) toCarrier(); S.hand = d.sku; } else carry(r.trolley?.carrier);
+    return r;
+  }
+  // ---- the stacks by the door ------------------------------------------------------------------------
+  //: Each stack in the world, with its models (drawn as kit models are: one built, the rest copies).
+  function placeStacks(list) {
+    for (const st of S.stacks) st.group?.removeFromParent();
+    S.stacks = list.map((st) => {
+      const w = S.F.at(st.z, st.x), w2 = S.F.at(st.z, st.x + st.along[0]), stand = stackStand(st, S.plan?.doorX ?? 0);
+      return { ...st, world: { x: w.x, z: w.z }, yaw: Math.atan2(w2.x - w.x, w2.z - w.z), stand, standW: S.F.at(stand.z, stand.x), n: CARRIERS[st.kind].n, shown: -1, group: null, models: [] };
+    });
+    if (!kit || !S.parent) return;
+    for (const st of S.stacks) {
+      const sku = st.kind === "cart" ? "shopping_cart" : "shopping_basket";
+      kit.build(sku, { tier: "near" }).then((g) => {
+        if (!g || !S.stacks.includes(st)) return;
+        g.traverse((o) => { if (o.isMesh) o.userData.sharedModel = true; });
+        const grp = new THREE.Group(); grp.name = `shop-${st.kind}s`; grp.userData.shared = true;
+        grp.position.set(st.world.x, S.floorY, st.world.z); grp.rotation.y = st.yaw;
+        g.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3());
+        // (Along the wall each model's long side: turned a quarter if it is across.)
+        const turn = size.x > size.z ? Math.PI / 2 : 0, C = CARRIERS[st.kind];
+        for (let i = 0; i < st.n; i += 1) {
+          const m = i ? g.clone() : g;
+          m.rotation.y = turn;
+          if (st.kind === "cart") m.position.set(0, 0, -st.half[0] + C.l / 2 + i * C.step);
+          else m.position.set(0, i * C.rise, 0);
+          grp.add(m); st.models.push(m);
+        }
+        st.group = grp; st.shown = -1;
+        S.parent?.parent?.add(grp);
+      }).catch(() => {});
+    }
+  }
+  //: How many are left in each stack: less those out on the floor (the other shoppers', yours).
+  function stacksNow() {
+    for (const st of S.stacks) {
+      if (!st.models.length) continue;
+      let out = 0;
+      for (const a of S.agents.values()) if (a.carrierOn && !a.out && a.carrier === st.kind) out += 1;
+      if (S.you?.carrier === st.kind && S.you.from === st) out += 1;
+      const n = Math.max(1, st.n - out);
+      if (n === st.shown) continue;
+      st.shown = n;
+      // Carts off the end nearer the door; baskets off the top.
+      st.models.forEach((m, i) => { m.visible = st.kind === "cart" ? i >= st.n - n : i < n; });
+    }
+  }
+  //: What G does here, if anything: take a basket or a cart off its stack, take hold of yours
+  //: where you left it, or let go of it. {id, label, run} or null.
+  function grabHere(here) {
+    if (!S.place) return null;
+    const a = S.you;
+    if (a?.held) return { id: "letgo", label: `Let go of the ${a.carrier}`, run: () => { a.held = false; notify(`You leave the ${a.carrier} here. G beside it to take it again; click it to take something out.`); } };
+    const at = yoursAt();
+    if (a && at && Math.hypot(at.x - here.x, at.z - here.z) < 1.6) return { id: "hold", label: `Take hold of your ${a.carrier}`, run: () => { a.held = true; } };
+    if (a) return null;
+    const st = S.stacks.map((q) => ({ q, d: Math.hypot(q.world.x - here.x, q.world.z - here.z) })).filter((q) => q.d < q.q.half[0] + 1.3).sort((x, y) => x.d - y.d)[0]?.q;
+    if (!st) return null;
+    return { id: st.kind, label: st.kind === "cart" ? "Take a cart" : "Grab a basket", run: () => carrier(st.kind).then((r) => { if (r?.ok !== false && S.you) S.you.from = st; return r; }) };
+  }
   // ---- the other shoppers -------------------------------------------------------------------------
   //: Someone the page draws in this room (``entry``, its x/z as their day has them): walked here
   //: instead -- staff at the tills or stocking shelves, shoppers round the shelves to a till and
@@ -391,7 +527,11 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     // You are in the way like anyone (and, at a till, in its line).
     const me = S.F.local(you.x, you.z), body = { id: "you", x: me.v, z: me.u, moving: Boolean(you.moving), vx: 0, vz: 0 };
     for (const t of tillsUp()) { const d = Math.hypot(t.local.x - body.x, t.local.z - body.z); if (d < 0.9) t.queue.join("you"); else if (t.queue.place("you") >= 0 && d > 2) t.queue.leave("you"); }
-    steer([...list, body], dt, S.grid);
+    // Your basket or cart in the way too: pushed ahead of you, or left standing where you let go.
+    const yours = yoursAt(), extra = [body];
+    if (yours) { const l = S.F.local(yours.x, yours.z); extra.push({ id: "you:carrier", of: "you", x: l.v, z: l.u, moving: Boolean(yours.held && you.moving), vx: 0, vz: 0, yaw: 0 }); }
+    steer([...list, ...extra], dt, S.grid);
+    stacksNow();
   }
   function shopperTask(a) {
     if (a.list) return listTask(a);
@@ -464,7 +604,9 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const r = rng(a.id, S.place.id, "list", (a.round = (a.round || 0) + 1));
     const steps = [], door = S.grid.nearestFree(S.plan.doorX, 0.9) || { x: a.x, z: a.z };
     if (a.paid) return task([{ x: door.x, z: door.z, dwell: 0.6, label: "heading out", act: "out" }]);
-    if (a.carrier !== "hands" && !a.carrierOn) steps.push({ x: door.x, z: door.z, dwell: 1.4, label: `taking a ${a.carrier}`, act: "carrier" });
+    // (Off its stack by the door, where there is one.)
+    const stack = S.stacks.find((q) => q.kind === a.carrier), atStack = stack && S.grid.nearestFree(stack.stand.x, stack.stand.z);
+    if (a.carrier !== "hands" && !a.carrierOn) steps.push({ x: (atStack || door).x, z: (atStack || door).z, dwell: 1.4, label: `taking a ${a.carrier}`, act: "carrier" });
     const want = new Map();
     for (const l of a.list) want.set(l.item, (want.get(l.item) || 0) + l.qty);
     for (const sku of a.got) if (want.has(sku)) { const n = want.get(sku) - 1; if (n > 0) want.set(sku, n); else want.delete(sku); }
@@ -497,7 +639,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const tl = (open.length ? open : tillsUp()).slice().sort((x, y) => (x.queue?.ids.length || 0) - (y.queue?.ids.length || 0) || (x.kind === "self") - (y.kind === "self"))[0];
     if (tl) steps.push({ x: tl.local.x, z: tl.local.z, dwell: pay, queue: tl, label: tl.kind === "self" ? "scanning their shopping" : "paying", act: "pay" });
     else steps.push({ x: door.x, z: door.z, dwell: 0.5, label: "heading out", act: "pay" });
-    if (a.carrier === "basket") steps.push({ x: door.x, z: door.z, dwell: 1.1, label: "putting the basket back", act: "drop" });
+    if (a.carrier === "basket") steps.push({ x: (atStack || door).x, z: (atStack || door).z, dwell: 1.1, label: "putting the basket back", act: "drop" });
     steps.push({ x: door.x, z: door.z, dwell: 0.6, label: "heading out", act: "out" });
     return task(steps, (st) => {
       if (st.queue) { const other = tillsUp().find((t) => t !== st.queue && !t.queue.full()); return other ? { ...st, x: other.local.x, z: other.local.z, queue: other } : null; }
@@ -611,5 +753,6 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     else st.label = st.queue.kind === "self" ? "scanning their shopping" : "paying";
   }
 
-  return { room, fitted, navigate, navigable: () => Boolean(S.plan?.fitted && S.grid), placeId: () => S.place?.id ?? null, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, fitted: Boolean(S.plan?.fitted), shelves: S.plan?.shelves?.length || 0, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [], at: { x: +t.at.x.toFixed(2), z: +t.at.z.toFixed(2) }, up: Boolean(t.queue), shopper: t.fitted && t.local ? S.F.at(t.local.z, t.local.x) : undefined })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, why: a.t?.log.at(-1)?.why || null, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
+  return { room, fitted, navigate, navigable: () => Boolean(S.plan?.fitted && S.grid), hand: () => S.hand, yoursAt, youGot: () => S.you?.got.slice() || [], toCarrier, fromCarrier, putDown, takeDropped, dropped: () => S.dropped, grabHere,
+    stacks: () => S.stacks.map((q) => ({ kind: q.kind, x: q.world.x, z: q.world.z, shown: q.shown, n: q.n, drawn: Boolean(q.group) })), placeId: () => S.place?.id ?? null, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, fitted: Boolean(S.plan?.fitted), carts: Boolean(S.plan?.grocery), stacks: S.stacks.map((q) => `${q.kind}:${q.shown}`), you: S.you ? { carrier: S.you.carrier, held: S.you.held, got: S.you.got.length, drawn: S.you.goods.filter(Boolean).length } : null, hand: S.hand, dropped: S.dropped.length, shelves: S.plan?.shelves?.length || 0, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [], at: { x: +t.at.x.toFixed(2), z: +t.at.z.toFixed(2) }, up: Boolean(t.queue), shopper: t.fitted && t.local ? S.F.at(t.local.z, t.local.x) : undefined })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, why: a.t?.log.at(-1)?.why || null, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
 }
