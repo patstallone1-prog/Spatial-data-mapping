@@ -1026,8 +1026,10 @@ function addGroundFacadeDetail(group, feature, seed, height, tint) {
   const panelW = 3.2;
   const panelH = Math.min(3.35, height - 0.3);
   const anchor = wallPoint(wall, along, 0.11);
-  planePart(group, anchor.x, 0.06, anchor.z, panelW, panelH,
-            entryTextureFor(seed, feature.archetype), wall.yaw);
+  // (No picture of a door is laid on the wall any more: it stayed there, a faint painted door with
+  // a glass pane, beside or under the made door that stands in the wall near you (module 24,
+  // out to DOOR_DRAW_M) -- "faint outlines of doors", the owner, 2026-12-02. Where the door is
+  // is kept: the house's door stands there.)
   feature._frontDoor = { x: anchor.x, z: anchor.z, yaw: wall.yaw, nx: wall.nx, nz: wall.nz };
 }
 

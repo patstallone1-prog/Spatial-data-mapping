@@ -44,6 +44,7 @@ export const CLOSE = {
   cut_jump_m: 40,
   cut_gap_ms: 20000,
   stuck_ms: 800,
+  face_m: 1.0,
   stuck_wait_ms: 3000,
   walk_lag_s: 3600,
   settle_m: 0.75,
@@ -228,7 +229,10 @@ export function closeLock(kind, { portal = () => false, inClose, free = () => fa
           r.lag = Math.hypot(e.x - r.x, e.z - r.z);
           const dx = e.x - r.x, dz = e.z - r.z;
           e.x = r.x; e.z = r.z; e.moving = false; e.speed = 0; e.lagM = r.lag; e.waiting = true;
-          if (Math.hypot(dx, dz) > 0.05) e.yaw = Math.atan2(-dx, -dz);
+          // Facing where they are going only when that is somewhere: a place a step off wanders,
+          // and one standing held was turned to face each wander (they shook: 2026-12-02).
+          if (Math.hypot(dx, dz) > CLOSE.face_m) r.yaw = e.yaw = Math.atan2(-dx, -dz);
+          else if (r.yaw !== undefined) e.yaw = r.yaw; else r.yaw = e.yaw;
           stats.held += 1; out.push(e); continue;
         }
         r.px = r.x; r.pz = r.z; r.lastMax = max;

@@ -711,6 +711,7 @@ window.kerbsideGuestApi = {
     has: (id) => typeof footprintById !== "undefined" && footprintById.has(String(id)),
     show: kbShowFittedShop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
     inside: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null),
+    floorCut: (id, y) => (typeof kbShopFloorCut === "function" ? kbShopFloorCut(id, y) : false),
   },
   interiorStatus,
   hasInteriorBuilding:id=>footprintById.has(String(id)),

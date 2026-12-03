@@ -1,6 +1,72 @@
 // The plan and its collision bounds share restaurant-local metres, +Z away from the entrance.
 import { placeSetting } from "./tableware.mjs";
 import { tableParts } from "./restaurant-room.mjs";
+//: A restaurant's look. Every city-drawn restaurant had the one cream wall (the owner at the
+//: Good Life Pizza, 2026-12-02: "walls set to a boring gray"). A place's walls, the panelling
+//: under them, its wood, its seats and the pictures on its walls now go together, by what it
+//: serves: read from its name and its kind, and among a kind's looks by the place's own number,
+//: so two pizzerias on one street are not the same room.
+//: Each: wall, wainscot (the lower wall), wood, darkWood, fabric, vinyl, seat, floor (a casual or
+//: dining room's boards), and art (the colours of the pictures).
+export const RESTAURANT_LOOKS = {
+  pizza: [
+    { wall: 0xc9684a, wainscot: 0x6b3a2a, wood: 0x8a5a36, darkWood: 0x4b2f1f, fabric: 0x7a2f26, vinyl: 0x8c2f28, seat: 0xb23a2a, floor: "#8a6a4c", art: [0x2f5d3a, 0xf1e6c8, 0xa8322a] },
+    { wall: 0xe2c58f, wainscot: 0x7a4a2c, wood: 0x9a6742, darkWood: 0x55361f, fabric: 0x8a3b2b, vinyl: 0x7e2b27, seat: 0xc8452f, floor: "#94734f", art: [0xa8322a, 0x2f5d3a, 0x33312e] },
+  ],
+  italian: [{ wall: 0xd9b98a, wainscot: 0x5b3a24, wood: 0x80512f, darkWood: 0x43291a, fabric: 0x6b2a2a, vinyl: 0x6e2623, seat: 0x8f3a2c, floor: "#85633f", art: [0x2f5d3a, 0x8a2f28, 0xe9dcc0] }],
+  mexican: [{ wall: 0xe0a246, wainscot: 0x1f7a78, wood: 0x9a6038, darkWood: 0x5a3520, fabric: 0xb8472e, vinyl: 0xb8472e, seat: 0x1f7a78, floor: "#9a7450", art: [0xc23b3b, 0x1f7a78, 0xf0d77a] }],
+  japanese: [{ wall: 0xd9d3c0, wainscot: 0x3a3f3c, wood: 0xc9a777, darkWood: 0x2f2a25, fabric: 0x39464a, vinyl: 0x2f3a3d, seat: 0x4a5a55, floor: "#b59a72", art: [0x2f2a25, 0xb8443a, 0xe8e0cc] }],
+  chinese: [{ wall: 0xb8463a, wainscot: 0x3a2a22, wood: 0x7a4a2c, darkWood: 0x33211a, fabric: 0x9a2f28, vinyl: 0x8a2a24, seat: 0xc8a13a, floor: "#8a6444", art: [0xd4a93a, 0x1f1a17, 0xe9dcc0] }],
+  thai: [{ wall: 0xd7b45a, wainscot: 0x5a3a52, wood: 0x8a5a36, darkWood: 0x4a2f22, fabric: 0x6a3a62, vinyl: 0x6a3a62, seat: 0x8a4a7a, floor: "#8c6a48", art: [0x5a3a52, 0x2f6a4a, 0xf0e0b0] }],
+  indian: [{ wall: 0xd98a3a, wainscot: 0x7a2a3a, wood: 0x8a5632, darkWood: 0x4a2a1c, fabric: 0x8a2a4a, vinyl: 0x7a2a3a, seat: 0xb8463a, floor: "#8a6242", art: [0x7a2a3a, 0x1f6a6a, 0xf0d28a] }],
+  burger: [{ wall: 0xe6dccb, wainscot: 0xb5372d, wood: 0x9a6742, darkWood: 0x4a3324, fabric: 0xb5372d, vinyl: 0xb5372d, seat: 0xb5372d, floor: "#a08a6c", art: [0x1f3a5a, 0xb5372d, 0xf0c53a] }],
+  cafe: [
+    { wall: 0xe9e1d0, wainscot: 0x4f7a72, wood: 0xb48a5a, darkWood: 0x5a4030, fabric: 0x4f7a72, vinyl: 0x3f6a62, seat: 0x4f7a72, floor: "#a98660", art: [0x4f7a72, 0xc98a4a, 0x33312e] },
+    { wall: 0xd8c7ae, wainscot: 0x6a4a36, wood: 0xa67a4c, darkWood: 0x4a3324, fabric: 0x8a5a3a, vinyl: 0x6a4a36, seat: 0xc98a4a, floor: "#9c7a56", art: [0x6a4a36, 0x2f4a3a, 0xe8d8b8] },
+  ],
+  bakery: [{ wall: 0xf0dfc4, wainscot: 0xc9a06a, wood: 0xb98a55, darkWood: 0x6a4a30, fabric: 0xc98a8a, vinyl: 0xc98a8a, seat: 0xd9a6a0, floor: "#b0906a", art: [0xc98a8a, 0x8a6a45, 0xf7efe0] }],
+  bar: [{ wall: 0x2f4a40, wainscot: 0x3a2a1f, wood: 0x6a4428, darkWood: 0x2f1f16, fabric: 0x5a2a2a, vinyl: 0x5a2a2a, seat: 0x6a3a2a, floor: "#6a4c34", art: [0xb3915f, 0xe8dcc0, 0x7a2a2a] }],
+  seafood: [{ wall: 0xa9cdd4, wainscot: 0x2f5a78, wood: 0xb99a72, darkWood: 0x4a3a2c, fabric: 0x2f5a78, vinyl: 0x2f5a78, seat: 0x3f7a9a, floor: "#b29a78", art: [0x2f5a78, 0xd98a5a, 0xf2ecdc] }],
+  fine: [{ wall: 0x3f4a55, wainscot: 0x2a2f36, wood: 0x6a4a34, darkWood: 0x2f2019, fabric: 0x3d4f5c, vinyl: 0x4a2f2a, seat: 0x5a4a44, floor: "#6f563c", art: [0xb3915f, 0xe8e0cc, 0x7a8a94] }],
+  plain: [
+    { wall: 0xdcc9a6, wainscot: 0x6a5240, wood: 0x9a6742, darkWood: 0x5b3a24, fabric: 0x705749, vinyl: 0x7e2b27, seat: 0xc8452f, floor: "#997b5b", art: [0x4a6a5a, 0xa8553a, 0x33312e] },
+    { wall: 0xb9cfb4, wainscot: 0x4a5a48, wood: 0xa67a4c, darkWood: 0x4a3324, fabric: 0x5a6a52, vinyl: 0x4a5a48, seat: 0x6a8a6a, floor: "#9c8260", art: [0x4a5a48, 0xc98a4a, 0xe8e0cc] },
+    { wall: 0xd7b9a6, wainscot: 0x6a3f3a, wood: 0x95603c, darkWood: 0x4f2f22, fabric: 0x7a4a44, vinyl: 0x6a3f3a, seat: 0xa8553a, floor: "#93714f", art: [0x6a3f3a, 0x3a5a6a, 0xf0e4cc] },
+  ],
+};
+const LOOK_WORDS = [
+  ["pizza", /pizz|slice|pie\b/], ["mexican", /taqueria|taco|burrito|mexic|cantina|tortill/], ["japanese", /sushi|ramen|izakaya|japan|udon|bento|poke/],
+  ["chinese", /china|chinese|dim sum|dumpling|szechuan|sichuan|wok|noodle/], ["thai", /thai|pho|viet|lao/], ["indian", /india|curry|tandoor|masala|biryani/],
+  ["burger", /burger|diner|grill|wings|bbq|barbecue|fried chicken|hot dog/], ["seafood", /seafood|oyster|fish|crab|lobster/], ["italian", /ital|trattoria|osteria|pasta|ristorante/],
+  ["bakery", /bakery|bake|patisserie|donut|doughnut|crumble|cupcake|bagel/], ["cafe", /caf[eé]|coffee|roast|espresso|tea\b|boba|juice|creamery|ice cream|gelato|yogurt/],
+  ["bar", /\bbar\b|pub|tavern|brew|taproom|saloon|lounge|wine/], ["fine", /bistro|brasserie|steakhouse|omakase|chophouse/],
+];
+//: The look of a place called ``name`` of kind ``kind`` (its service tier's kind, or the map's),
+//: at ``tier`` ("counter", "casual", "dining"); ``seed`` picks among a kind's looks.
+export function restaurantLook(name, kind = "", tier = "casual", seed = 0) {
+  const text = `${name || ""} ${kind || ""}`.toLowerCase();
+  let key = (LOOK_WORDS.find(([, re]) => re.test(text)) || [])[0] || (tier === "dining" ? "fine" : "plain");
+  const list = RESTAURANT_LOOKS[key];
+  return { ...list[Math.abs(Math.trunc(seed)) % list.length], look: key };
+}
+//: Where pictures hang on a wall ``len`` long with ``openings`` ([from, to, sill, head]) and
+//: things standing against it (``against``: [from, to] along it): the middles of the clear
+//: stretches at least ART.clear_m long, one picture for each ART.every_m of a stretch, none
+//: within ART.end_m of a corner. [[along, width]].
+export const ART = { clear_m: 1.5, every_m: 2.4, end_m: 0.45, y: 1.62, h: 0.56, most_w: 0.9, wainscot_m: 0.95 };
+export function artSpots(len, openings, against = [], A = ART) {
+  const taken = [...openings.filter((o) => o[3] > A.y - A.h / 2 - 0.1 && o[2] < A.y + A.h / 2 + 0.1).map((o) => [o[0] - 0.2, o[1] + 0.2]), ...against.map(([a, b]) => [a - 0.15, b + 0.15])].sort((p, q) => p[0] - q[0]);
+  const clear = []; let from = A.end_m;
+  for (const [a, b] of taken) { if (a > from) clear.push([from, Math.min(a, len - A.end_m)]); from = Math.max(from, b); }
+  if (len - A.end_m > from) clear.push([from, len - A.end_m]);
+  const out = [];
+  for (const [a, b] of clear) {
+    const span = b - a; if (span < A.clear_m) continue;
+    const n = Math.max(1, Math.floor(span / A.every_m)), w = Math.min(A.most_w, span / n - 0.5);
+    for (let k = 0; k < n; k += 1) out.push([a + span * (k + 0.5) / n, w]);
+  }
+  return out;
+}
 export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
   const group=new T.Group(), surfaces=new Map(), geo=new Map(), batches=new Map();
   const material=(c,extra={})=>{const k=c+JSON.stringify(extra);if(!surfaces.has(k))surfaces.set(k,new T.MeshLambertMaterial({color:c,emissive:new T.Color(c).multiplyScalar(.30),...extra}));return surfaces.get(k);};
@@ -96,11 +162,28 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
         const w=cuts[k]-cuts[k-1],cx=(cuts[k]+cuts[k-1])/2;
         if(w<.005)continue;
         const apertures=openings.filter(o=>o[0]<cx && o[1]>cx);
-        const ys=[0,3.16,...apertures.flatMap(o=>o.slice(2)).filter(v=>v>=0 && v<=3.16)].sort((a,b)=>a-b);
+        // (The lower wall panelled in the look's wainscot, where the look has one.)
+        const rail=finish.wainscot?ART.wainscot_m:null;
+        const ys=[0,3.16,...(rail?[rail]:[]),...apertures.flatMap(o=>o.slice(2)).filter(v=>v>=0 && v<=3.16)].sort((a,b)=>a-b);
         for(let n=1;n<ys.length;n++){
           const h=ys[n]-ys[n-1],cy=(ys[n]+ys[n-1])/2;
-          if(h>.005 && !apertures.some(o=>o[2]<cy && o[3]>cy))box(cx,cy,0,w,h,.045,material(finish.wall||0xe4dccc));
+          if(h>.005 && !apertures.some(o=>o[2]<cy && o[3]>cy))box(cx,cy,0,w,h,.045,material(rail&&cy<rail?finish.wainscot:finish.wall||0xe4dccc));
         }
+        if(rail && !apertures.some(o=>o[2]<rail && o[3]>rail))box(cx,rail,.03,w,.05,.03,material(finish.darkWood||0x5b3a24));
+      }
+      // Pictures, where the wall is clear: not the shopfront, not behind what stands against it,
+      // not in the kitchen.
+      if(finish.art && Math.max(z,zz)>=.08){
+        const against=(plan.fixtures||[]).filter(f=>distance(f.x,f.z)<Math.max(f.w||0,f.d||0)/2+.35).map(f=>{const c=project(f.x,f.z),r=Math.max(f.w||0,f.d||0)/2;return [c-r,c+r];});
+        const kitchen=Number.isFinite(plan.counterZ)?plan.counterZ:Infinity;
+        artSpots(len,openings,against).forEach(([u,aw],n)=>{
+          if(z+uz*u>kitchen-.3)return;
+          const colour=finish.art[(n+i)%finish.art.length], tall=(n+i)%3===1, w0=tall?aw*.62:aw, h0=tall?ART.h*1.25:ART.h;
+          box(u,ART.y,.035,w0+.07,h0+.07,.03,material(finish.darkWood||0x5b3a24));
+          box(u,ART.y,.052,w0,h0,.012,material(0xf2ecdf));
+          box(u,ART.y,.060,w0*.72,h0*.66,.008,material(colour));
+          box(u-w0*.12,ART.y-h0*.1,.066,w0*.3,h0*.3,.006,material(finish.art[(n+i+1)%finish.art.length]));
+        });
       }
     }
     frame=identity;

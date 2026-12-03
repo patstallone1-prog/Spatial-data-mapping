@@ -573,7 +573,16 @@ for (const way of DRAW_ORDER) {
         // Fourteen thousand garage doors, six styles between them, tinted to their building.
         // The tint is already in the texture, so keying on that merges them down to the number
         // of distinct doors the city actually has rather than the number of openings.
-        if (panel) { rememberGarageDoor(panel, way.osm_id); addMerged("garage", panel, "garage"); }
+        if (panel) {
+          // The wall made good a foot round it first, in the wall's own colour (module 07).
+          if (typeof wallBackingGeometry === "function") {
+            const p = panel.geometry.parameters, back = new THREE.Mesh(wallBackingGeometry(p.width, p.height), wallBackingMaterial(way.colour !== undefined ? new THREE.Color(way.colour).getHex() : 0x9aa0a4));
+            const nx = Math.sin(Math.PI - panel.rotation.y), nz = -Math.cos(Math.PI - panel.rotation.y);
+            back.position.set(panel.position.x - nx * 0.012, 0, panel.position.z - nz * 0.012); back.rotation.y = panel.rotation.y;
+            addMerged("garage:wall", back, "garage_wall");
+          }
+          rememberGarageDoor(panel, way.osm_id); addMerged("garage", panel, "garage");
+        }
         // The dropped kerb itself is made after the pavements are merged, in
         // dropKerbsAtDriveways: the pavement is let down, not a ramp laid on it.
       }

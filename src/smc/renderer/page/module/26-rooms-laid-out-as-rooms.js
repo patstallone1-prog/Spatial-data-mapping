@@ -1014,6 +1014,8 @@ function buildInterior(entry) {
   entry.accessZones = entryAccessZones(entry, accessRooms);
   const houseSeed = Math.abs(Number(entry.way.osm_id) || 0);
   const roomKindAt = (x, z) => (accessRooms.find((r) => pointInRing(x, z, r.pts)) || {}).kind || null;
+  // No street door into a bathroom (module 23 doorsOffBathrooms): before the walls are cut for the doors.
+  if (typeof doorsOffBathrooms === "function" && doorsOffBathrooms(entry, roomKindAt)) entry.accessZones = entryAccessZones(entry, accessRooms);
   // Which rooms a line between two rooms divides (sampled a little either side of its middle).
   const sidesOf = (ax, az, bx, bz) => {
     const len = Math.hypot(bx - ax, bz - az) || 1;
@@ -1624,8 +1626,10 @@ function walkSteer(dt, speed = 1.4) {
     // The magic camera (module 32) comes round faster the further you have turned from it: turned
     // right round, it swings behind you in a second or so, so you are not walking toward it.
     const urgent = !eyes && typeof magicCameraOn === "function" && magicCameraOn() ? Math.min(1, Math.max(0, (Math.abs(gap) - 0.6) / 1.6)) : 0;
-    const most = ((eyes ? WALK_VIEW_MAX_RATE_EYES : WALK_VIEW_MAX_RATE) + 2.2 * urgent) * dt;
-    state.yaw += Math.max(-most, Math.min(most, gap * Math.min(1, dt * ((eyes ? WALK_VIEW_FOLLOW_EYES : WALK_VIEW_FOLLOW) + 2.6 * urgent))));
+    // (Under the plain views, the quicker the faster you go: plainViewRound, module 32.)
+    const round = typeof plainViewRound === "function" ? plainViewRound() : 1;
+    const most = ((eyes ? WALK_VIEW_MAX_RATE_EYES : WALK_VIEW_MAX_RATE) * round + 2.2 * urgent) * dt;
+    state.yaw += Math.max(-most, Math.min(most, gap * Math.min(1, dt * ((eyes ? WALK_VIEW_FOLLOW_EYES : WALK_VIEW_FOLLOW) * round + 2.6 * urgent))));
   }
   return { way: new THREE.Vector3(dx, 0, dz), pace, stepTurn };
 }

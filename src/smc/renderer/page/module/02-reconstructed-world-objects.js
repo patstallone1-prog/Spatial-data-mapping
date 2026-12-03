@@ -2019,7 +2019,10 @@ TERRAIN_MATERIAL.customProgramCacheKey = () => "terrain-indoor-cut-unified-ocean
 //: terrain alone was cut, so walking up through such a house the walker stayed on the level
 //: floor while the underlay and the yards went on up the hill round him -- a sloping floor he
 //: sank into, with the house's real floor showing under it.
-const INDOOR_CUT_SURFACES = /^(walk_underlay|yard|lawn|backyard|front_walk|service_yard|parking_lot|footprint|park|plaza|court|garden|tree_pit|planting|grass)/;
+//: (And the pavement itself, its kerb, ramps and pads, the paving inferred from photographs and the
+//: islands: on a street that climbs, the sidewalk beside a shop stands above the shop's level floor
+//: by the uphill end, and where its strip overlapped the footprint it lay across the floor.)
+const INDOOR_CUT_SURFACES = /^(walk|walk_narrow|walk_underlay|kerb|curb_ramp|tactile_warning|median|inferred:|neutral_ground|yard|lawn|backyard|front_walk|service_yard|parking_lot|footprint|park|plaza|court|garden|tree_pit|planting|grass)/;
 function installIndoorGroundCut(object) {
   let installed = 0;
   object.traverse((o) => {
