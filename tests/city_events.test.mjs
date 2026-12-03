@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { cityTime, loadRules } from "../docs/city/core.mjs";
 import { clockOf, fleetTime } from "../docs/city/clock.mjs";
 import { Streets } from "../docs/city/people.mjs";
-import { Roster, City } from "../docs/city/fleet.mjs";
+import { KEPT_STOPS, Roster, City } from "../docs/city/fleet.mjs";
 import { ROW_M, WEEKEND_EVENTS, alongWay, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf, wayIn, wayLength } from "../docs/city/events.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
@@ -134,15 +134,21 @@ test("the people at an event are in the crowd's scan near its venue: it is out i
   assert.equal(city.scanMore(Infinity, true).people.length, 0, "not from across the district");
 });
 
+//: The Marina's people on the game's clock (clock.mjs fleetTime): ``city`` and the fleet time at
+//: ``hour`` on the first ``weekday`` after the clock's start.
+function marinaOnClock(weekday, hour) {
+  const CL = clockOf(R), fleetAt = (ms) => fleetTime(CL, ms, R.clock.zone);
+  const ro = new Roster(R, { seed: "marina" });
+  ro.add(C.places.map((p) => ({ ...p, keys: new Set(p.keys) })));
+  const city = new City(R, ro, new Streets([{ kind: "street", pts: [[-3000, -1000], [0, -1000]], lanes: 2, oneway: 0, id: "a", name: "A" }]), { seed: "marina", timeAt: fleetAt });
+  let k = 3; while (cityTime(CL.sun(k).noon).weekday !== weekday) k += 1;
+  return { ro, city, t: fleetAt(CL.real(CL.sun(k).noon + (hour - 12) * 3600_000)) };
+}
+
 test("on the game's clock a household at the market is there for it: not walked off to their next stop before it began", () => {
   // The day is planned in game minutes and walked in real ones: a walk on to the next stop is game
   // hours long, and leaving early for it took the whole of a market's few real minutes.
-  const C = clockOf(R), fleetAt = (ms) => fleetTime(C, ms, R.clock.zone);
-  const ro = new Roster(R, { seed: "marina" });
-  ro.add(JSON.parse(readFileSync(new URL("../server/city/canon/marina.json", import.meta.url))).places.map((p) => ({ ...p, keys: new Set(p.keys) })));
-  const city = new City(R, ro, new Streets([{ kind: "street", pts: [[-3000, -1000], [0, -1000]], lanes: 2, oneway: 0, id: "a", name: "A" }]), { seed: "marina", timeAt: fleetAt });
-  let k = 3; while (cityTime(C.sun(k).noon).weekday !== 0) k += 1;
-  const t = fleetAt(C.real(C.sun(k).noon - 2 * 3600_000));
+  const { ro, city, t } = marinaOnClock(0, 10);
   let planned = 0, kept = 0, there = 0, gap = 0, n = 0;
   for (const p of ro.people.values()) {
     if (n++ > 2500) break;
@@ -158,4 +164,28 @@ test("on the game's clock a household at the market is there for it: not walked 
   assert.ok(planned > 40 && kept / planned > 0.8, `${kept} of ${planned} who planned the market had it in their day`);
   assert.ok(there > 15, `${there} at the market at ten`);
   assert.equal(gap, 0);
+});
+
+test("on the game's clock the shopping, a meal and an evening out are stayed at, not walked to the door and away", () => {
+  // (Before: walked to the shop's door, out of sight there two minutes, and straight on to the
+  // next stop -- 1 errand in 100 was ever in the shop.)
+  const { ro, city, t } = marinaOnClock(3, 12);
+  const by = {}; let n = 0, gaps = 0;
+  for (const p of ro.people.values()) {
+    if (n++ > 1500) break;
+    const sched = city.withMeetings(p, t, city.baseDay(p, t)), segs = city.planOf(p, t).segs;
+    for (const a of sched) {
+      if (!KEPT_STOPS.has(a.kind)) continue;
+      const b = (by[a.kind] ||= { planned: 0, kept: 0 });
+      b.planned += 1;
+      const i = segs.findIndex((s) => s.act && s.act.kind === a.kind && Math.abs((s.act.gameStart ?? -9) - a.start) < 1e-6);
+      if (i < 0) continue;
+      b.kept += 1;
+      // All of it, from when they get there.
+      assert.ok(segs[i].t1 >= t.toFleet(a.end) - 1e-6, `${p.id} stays at ${a.kind} to its end`);
+      if (segs[i - 1]?.kind === "go" && segs[i].t0 - segs[i - 1].t1 > 0.01) gaps += 1;
+    }
+  }
+  for (const k of ["errand", "meal"]) assert.ok(by[k].kept / by[k].planned > 0.55, `${k}: ${by[k].kept} of ${by[k].planned}`);
+  assert.ok(gaps / Math.max(1, by.errand.kept) < 0.05, `${gaps} out of sight between the walk and the stop`);
 });

@@ -487,6 +487,11 @@ const segAt = (segs, minute) => {
 };
 const hhmm = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
+//: The stops gone out for (routines.mjs kinds) that are stayed at for their whole time, the next
+//: stop cut rather than left for early: the shopping and other errands, a meal, an evening out, a
+//: game, a weekend event. (Home, work and a walk are left early to be somewhere on time.)
+export const KEPT_STOPS = new Set(["errand", "meal", "evening", "sport", "event"]);
+
 export class City {
   //: ``harm(id, ms)``: the books' word on someone hurt or something broken ({state, ...}), or null.
   constructor(R, roster, streets, { seed = "district", timeAt, harm = () => null, delay = () => 0 } = {}) {
@@ -1217,10 +1222,12 @@ export class City {
         // home are both home.)
         let floor = clock;
         for (let i = segs.length - 1; i >= 0 && segs[i].kind === "stay" && segs[i].place === prev.place; i -= 1) floor = segs[i].t0;
-        // (Never out of a weekend event early for what comes after it: the household went for it,
-        // and it is a few real minutes long -- the next stop's walk, game hours long on the game's
-        // clock, took the whole of it, and the market stood empty. The next stop is cut instead.)
-        if (prev.kind === "event") floor = Math.max(floor, clock);
+        // (Never out of a stop they went out for -- the shopping, a meal, an evening, a game, a
+        // weekend event -- before its time is up, for what comes after it: it is a few real minutes
+        // long, and leaving early for the next stop's walk, game hours long on the game's clock,
+        // took the whole of it -- walked to the shop's door and straight on (1 errand in 100 was
+        // ever in the shop, the Marina 2026-12-03). The next stop is cut instead.)
+        if (KEPT_STOPS.has(prev.kind)) floor = Math.max(floor, clock);
         const earliest = t.toFleet ? Math.max(floor, Math.min(Math.max(prev.end, clock), a.start - need)) : Math.max(prev.end, clock);
         const depart = Math.max(earliest, Math.min(a.start - need, prev.end + 600));
         const last = segs[segs.length - 1];
@@ -1238,9 +1245,9 @@ export class City {
           go(carAt, p.home, clock, "drive");
         } else travel(prev.place, a.place, depart);
       }
-      // (At an event from the moment they are there: in at the gate, not stood out of sight there
-      // until it is time.)
-      const t0 = a.kind === "event" && prev && prev.place !== a.place ? Math.min(Math.max(a.start, clock), Math.max(clock, a.start - 3)) : Math.max(a.start, clock);
+      // (There from the moment they arrive -- in at the door, at the gate -- not out of sight
+      // outside until it is time: the walk there is timed to arrive a little early.)
+      const t0 = prev && prev.place !== a.place ? Math.min(Math.max(a.start, clock), Math.max(clock, a.start - 3)) : Math.max(a.start, clock);
       if (a.end > t0) {
         const roam = a.kind === "stroll" || (a.kind === "work" && a.outdoor);
         segs.push({ kind: roam ? "roam" : "stay", t0, t1: a.end, place: a.place, act: a, drive: roam && a.kind !== "stroll" && p.drives && !v?.bike && !/route|site/.test(a.outdoor || "") && carAt === a.place });
