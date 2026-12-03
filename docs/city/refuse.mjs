@@ -245,8 +245,7 @@ export function streetLines(streets) {
     }
     const len = cum[cum.length - 1];
     if (len < 20) continue;
-    const L = { name: e.name, ids, pts, cum, len, oneway: fwd > len * 0.6 ? 1 : back > len * 0.6 ? -1 : 0, half: e.half || 3,
-      tag: `${Math.round(pts[0].x / 40)},${Math.round(pts[0].z / 40)}` };
+    const L = { name: e.name, ids, pts, cum, len, oneway: fwd > len * 0.6 ? 1 : back > len * 0.6 ? -1 : 0, half: e.half || 3 };
     for (let i = 1; i < ids.length; i += 1) of.set(edgeKey(ids[i - 1], ids[i]), { line: L, i: i - 1 });
     lines.push(L);
   }
@@ -285,10 +284,29 @@ export function lineAt(streets, x, z, reach = 30) {
 //: way it drives (+1 the way the line runs: the kerb on its right; a one-way street's way on
 //: both sides), where it comes in and goes out (u, the drive in and out included), the start of
 //: its sweeping and its end, its minute of the day and how long it takes (game minutes).
+//: A line's stretches: cut where it crosses the world's grid lines ``part_m`` apart (across the
+//: way it mostly runs), so a stretch -- and its sweeping day -- is the same whatever length of the
+//: street is loaded: [{idx, lo, hi}] in u.
+export function stretchesOf(L) {
+  if (L._stretches) return L._stretches;
+  const a = L.pts[0], b = L.pts[L.pts.length - 1], alongX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
+  const idxAt = (u) => { const p = pointOnLine(L, u); return Math.floor((alongX ? p.x : p.z) / SWEEP.part_m); };
+  const out = [];
+  let cur = { idx: idxAt(0), lo: 0, hi: 0 };
+  for (let u = 5; u <= L.len + 4.99; u += 5) {
+    const v = Math.min(u, L.len), k = idxAt(v);
+    if (k !== cur.idx) { cur.hi = v - 2.5; out.push(cur); cur = { idx: k, lo: v - 2.5, hi: v }; } else cur.hi = v;
+  }
+  out.push(cur);
+  // (A scrap of a stretch at a loaded line's end goes with its neighbour.)
+  const keep = out.filter((q, i) => q.hi - q.lo >= 40 || out.length === 1 || (i > 0 && i < out.length - 1));
+  for (const q of out) if (!keep.includes(q)) { const nb = keep.reduce((m, r) => (Math.abs(r.lo - q.hi) < 1 || Math.abs(r.hi - q.lo) < 1 ? r : m), null); if (nb) { nb.lo = Math.min(nb.lo, q.lo); nb.hi = Math.max(nb.hi, q.hi); } }
+  return (L._stretches = keep.length ? keep : out);
+}
 export function passOf(L, u, side) {
-  const n = Math.max(1, Math.round(L.len / SWEEP.part_m)), partLen = L.len / n;
-  const part = Math.max(0, Math.min(n - 1, Math.floor(u / partLen))), lo = part * partLen, hi = lo + partLen;
-  const key = `${L.name.toLowerCase()}|${L.tag}|${part}|${side > 0 ? "a" : "b"}`;
+  const st = stretchesOf(L), here = st.find((q) => u >= q.lo - 1e-6 && u <= q.hi + 1e-6) || st[u < st[0].lo ? 0 : st.length - 1];
+  const part = here.idx, lo = here.lo, hi = here.hi;
+  const key = `${L.name.toLowerCase()}|${part}|${side > 0 ? "a" : "b"}`;
   const dir = L.oneway || (side > 0 ? 1 : -1);
   const leadIn = Math.min(SWEEP.lead_m, dir > 0 ? lo : L.len - hi), leadOut = Math.min(SWEEP.lead_m, dir > 0 ? L.len - hi : lo);
   const from = dir > 0 ? lo - leadIn : hi + leadIn, to = dir > 0 ? hi + leadOut : lo - leadOut;
@@ -339,9 +357,9 @@ export function passesNear(streets, x, z, r, gameMs, zone = ZONE) {
       const s = of.get(edgeKey(a, e.to));
       if (!s || seen.has(s.line)) continue;
       seen.add(s.line);
-      const L = s.line, n = Math.max(1, Math.round(L.len / SWEEP.part_m));
-      for (let part = 0; part < n; part += 1) for (const side of [1, -1]) {
-        const P = passOf(L, ((part + 0.5) * L.len) / n, side);
+      const L = s.line;
+      for (const st of stretchesOf(L)) for (const side of [1, -1]) {
+        const P = passOf(L, (st.lo + st.hi) / 2, side);
         const t0 = passStarts(P, gameMs, zone)[0];
         if (!(gameMs >= t0 && gameMs < t0 + P.dur * MIN)) continue;
         const gone = (gameMs - t0) / MIN / P.minPerM, u = P.from + Math.sign(P.to - P.from) * gone;

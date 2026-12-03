@@ -35,7 +35,7 @@ import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
 import { createBodies } from "./bodies.mjs";
 import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
-import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset } from "./clock.mjs";
+import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
@@ -337,6 +337,9 @@ export async function startCity(ctx) {
   const CLOCK = clockOf(R);
   // (All of it read through clockTime: the practice game can hold its clock -- clock.mjs.)
   const gameNow = (ms = Date.now()) => CLOCK.game(clockTime(ms));
+  //: (The street's own work -- the rubbish round, the sweepers -- by the clock run on at real speed
+  //: while it is held: clock.mjs streetTime.)
+  const streetNow = (ms = Date.now()) => CLOCK.game(streetTime(ms));
   const fleetAt = (ms) => fleetTime(CLOCK, clockTime(ms), R.clock.zone);
   //: Real minutes until game time ``gameMs`` (a deadline, as you live it).
   const realMinutesTo = (gameMs) => (CLOCK.real(gameMs) - clockTime()) / 60000;
@@ -1289,6 +1292,9 @@ diffuseColor.rgb *= kbCloth;`);
     for (const q of seen) if (forms.get(q) === 0 && !planned.has(q)) asked.push(q);
     near.length = 0; for (const q of asked) near.push(q);
     const dtFig = figuresLast ? Math.min(0.1, (now - figuresLast) / 1000) : 0; figuresLast = now;
+    // The breeze their clothes move in: the Marina's sea breeze off the bay from the west-north-west,
+    // light in the morning, strongest late in the afternoon (npc-figures.mjs kbWind).
+    { const hr = gameHour(); figures.wind = { x: 0.92, z: 0.38, strength: 0.18 + 0.42 * Math.max(0, Math.sin(((hr - 9) / 12) * Math.PI)) }; }
     const asFigures = figures.draw(near.map(({ p, y }) => {
       const { body, look } = lookOf(p);
       // What they are doing, for the phone and the mouth: the city's clip (clips.mjs) -- filming
@@ -7594,7 +7600,8 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- the frame -------------------------------------------------------------------------------
   let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
-  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false, refuseFailed = false, mindsFailed = false;
+  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false, refuseFailed = new Set(), mindsFailed = false;
+  const streetWorkFailed = (name, error) => { if (!refuseFailed.has(name)) { refuseFailed.add(name); console.warn(name, error); } };
   //: The nearest people's feet, for the grass to bend under them as it does under the walker's
   //: (foliage-motion.mjs reads this once a frame). The same few objects each frame: no garbage.
   const FEET_NEAR_M = 18, feetPool = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, d: 0 })), feetOut = [];
@@ -8848,7 +8855,10 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
-    try { refuse.step(focus, Math.min(dt, 0.1)); sweepers.step(focus, Math.min(dt, 0.1)); fairs.step(focus); } catch (error) { if (!refuseFailed) { refuseFailed = true; console.warn("refuse/events", error); } }
+    // (Each on its own: one failing never stops the others.)
+    try { refuse.step(focus, Math.min(dt, 0.1)); } catch (error) { streetWorkFailed("refuse", error); }
+    try { sweepers.step(focus, Math.min(dt, 0.1)); } catch (error) { streetWorkFailed("sweepers", error); }
+    try { fairs.step(focus); } catch (error) { streetWorkFailed("events", error); }
     hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
@@ -9004,12 +9014,12 @@ diffuseColor.rgb *= kbCloth;`);
   //: loader at each building, the carts tipped into its hopper; the world told what it emptied.
   const refuse = refuseRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, places: () => district.places || [],
     doorOf: (pl) => district.city?.doorOf?.(pl) || pl.door || null, parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked"), traffic: () => lastTraffic,
-    gameNow: () => gameNow(), send, dims: VEHICLE_DIMS });
+    gameNow: () => streetNow(), send, dims: VEHICLE_DIMS });
   //: The street sweepers (sweeper-run.mjs): a side of a street a stretch at a time on its days, its
   //: litter gone behind the broom (the page's street litter asks when each gutter was swept).
   const sweepers = sweeperRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, streets: () => district.streets,
     parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked").map((v) => { const [w, , l] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan; return { x: v.x, z: v.z, yaw: v.yaw, width: w, length: l }; }),
-    traffic: () => lastTraffic, people: () => visible.people, gameNow: () => gameNow(), litter: (x, z, r) => globalThis.kerbsideLitterSwept?.(x, z, r) });
+    traffic: () => lastTraffic, people: () => visible.people, gameNow: () => streetNow(), litter: (x, z, r) => globalThis.kerbsideLitterSwept?.(x, z, r) });
   globalThis.kerbsideSweptAt = (x, z) => sweepers.sweptDays(x, z);
   //: The weekend's events (events-run.mjs): a market's stalls stood out while it is on.
   //: The minds of the people near you (npc-mind.mjs): their ties (relations.mjs), their
@@ -10490,7 +10500,7 @@ diffuseColor.rgb *= kbCloth;`);
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
-    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
+    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,
     //: alternative, steps and stop.
     walkPlans: () => [...walkPlans].map(([id, P]) => ({ id, side: +P.side.toFixed(2), want: P.want, alt: P.plan.alt, steps: P.plan.steps.length, stop: P.plan.stop, pts: P.plan.pts.length, age: Math.round(performance.now() - P.at) })),

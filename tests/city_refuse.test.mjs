@@ -154,7 +154,11 @@ test("the sweepers' streets: a street's line through its junctions, a stretch of
   const on = passesNear(S, 300, 3 * STEP, 400, mid).find((p) => p.key === a.key);
   assert.ok(on, "the pass is on");
   const at = pointOnLine(st3, on.u);
-  const behind = sweptAt(S, at.x - 20 * on.dir, at.z + 5, mid), ahead = sweptAt(S, at.x + 20 * on.dir, at.z + 5, mid);
+  // (Points in the middle of a block behind it and ahead of it: clear of the cross streets' gutters.)
+  const mids = Array.from({ length: N }, (_, k) => k * STEP + STEP / 2);
+  const bx = mids.filter((x) => (x - at.x) * on.dir < -3).sort((p, q) => Math.abs(p - at.x) - Math.abs(q - at.x))[0];
+  const ax = mids.filter((x) => (x - at.x) * on.dir > 3).sort((p, q) => Math.abs(p - at.x) - Math.abs(q - at.x))[0];
+  const behind = sweptAt(S, bx, at.z + 5, mid), ahead = sweptAt(S, ax, at.z + 5, mid);
   assert.ok(mid - behind.last < 30 * 60_000, "just swept behind it");
   assert.ok(mid - ahead.last > 86_400_000, "not yet ahead of it");
   assert.ok(Math.abs(on.u - at.x) < 1e-6 && SWEEP.mps > 1);

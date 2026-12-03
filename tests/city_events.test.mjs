@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadRules } from "../docs/city/core.mjs";
 import { Roster, City } from "../docs/city/fleet.mjs";
-import { ROW_M, WEEKEND_EVENTS, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf } from "../docs/city/events.mjs";
+import { ROW_M, WEEKEND_EVENTS, alongWay, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf, wayIn, wayLength } from "../docs/city/events.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const C = JSON.parse(readFileSync(new URL("../server/city/canon/marina.json", import.meta.url)));
@@ -50,6 +50,32 @@ test("at the venue: at a stall in an aisle (never in a stall), on the sideline, 
       const dx = s.x - st.x, dz = s.z - st.z, fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
       const along = Math.abs(dx * fz - dz * fx), deep = Math.abs(dx * fx + dz * fz);
       assert.ok(!(along < 1.5 && deep < 1.2), "stood in a stall");
+    }
+  }
+  // Walking from one aisle to another: round the end of the rows, never through a stall.
+  let crossings = 0;
+  for (let i = 0; i < 300; i += 1) for (let m = 0; m < 4; m += 0.05) {
+    const w = spotAt(market, { seed: `w${i}`, group: `g${i}` }, 0, m);
+    if (!w.moving) continue;
+    crossings += 1;
+    for (const st of stalls) {
+      const dx = w.x - st.x, dz = w.z - st.z, fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+      assert.ok(!(Math.abs(dx * fz - dz * fx) < 1.5 && Math.abs(dx * fx + dz * fz) < 1.2), "walked through a stall");
+    }
+  }
+  assert.ok(crossings > 100);
+  // In from the street and out again the same: round the end of the rows (gates on every side).
+  for (const [gx, gz] of [[0, 60], [0, -60], [60, 0], [-60, 0], [40, 40]]) {
+    const gate = { x: market.x + gx, z: market.z + gz };
+    for (let i = 0; i < 60; i += 1) {
+      const way = wayIn(market, spotAt(market, { seed: `in${i}`, group: `gi${i}` }, 0, 0), gate), L = wayLength(way);
+      for (let d = 0; d < L; d += 0.5) {
+        const w = alongWay(way, d);
+        for (const st of stalls) {
+          const dx = w.x - st.x, dz = w.z - st.z, fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+          assert.ok(!(Math.abs(dx * fz - dz * fx) < 1.5 && Math.abs(dx * fx + dz * fz) < 1.2), "walked in through a stall");
+        }
+      }
     }
   }
   // Two of a household: near each other, not on the same spot.

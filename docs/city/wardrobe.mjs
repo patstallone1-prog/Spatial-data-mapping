@@ -96,6 +96,24 @@ export const TOP_CODE = Object.fromEntries(TOPS.map((t, i) => [t, i + 1]));
 export const BOTTOMS = ["jeans", "chinos", "suit_trousers", "sweatpants", "shorts", "running_shorts", "skirt", "scrubs", "work_trousers"];
 export const BOTTOM_CODE = Object.fromEntries(BOTTOMS.map((t, i) => [t, i + 1]));
 
+//: What each is made of and how it hangs (the owner, 2026-12-03: clothes "catalogued for physics,
+//: move in the wind and as people walk, have some crinkled if jeans"). The fabrics' own figures
+//: are the object catalogue's (docs/object-catalogue.json mechanics.garments: areal mass, bending
+//: stiffness, how much the wind takes it); here, per garment: its fabric, ``sway`` (0..1: how free
+//: it hangs -- a skirt's hem, a pair of shorts' legs; slim jeans hardly at all) and ``crease``
+//: (0..1: denim's creases behind the knee, the whiskers at the hips, the stack at the ankle).
+//: npc-figures.mjs moves and creases each person's by these (kbCloth).
+export const GARMENT_CLOTH = {
+  jeans: { fabric: "denim", sway: 0.06, crease: 1 }, chinos: { fabric: "cotton_twill", sway: 0.14, crease: 0.4 },
+  suit_trousers: { fabric: "wool_suiting", sway: 0.18, crease: 0.15 }, sweatpants: { fabric: "fleece", sway: 0.22, crease: 0.3 },
+  shorts: { fabric: "cotton_twill", sway: 0.32, crease: 0.25 }, running_shorts: { fabric: "poly_mesh", sway: 0.55, crease: 0 },
+  skirt: { fabric: "rayon_challis", sway: 1, crease: 0 }, scrubs: { fabric: "poly_cotton", sway: 0.3, crease: 0.1 },
+  work_trousers: { fabric: "cotton_canvas", sway: 0.1, crease: 0.55 },
+  tee: { fabric: "cotton_jersey", sway: 0.22, crease: 0 }, sweatshirt: { fabric: "fleece", sway: 0.12, crease: 0 }, hoodie: { fabric: "fleece", sway: 0.14, crease: 0 },
+  button_up: { fabric: "cotton_poplin", sway: 0.2, crease: 0 }, suit: { fabric: "wool_suiting", sway: 0.16, crease: 0 }, running: { fabric: "poly_mesh", sway: 0.3, crease: 0 },
+  work_jacket: { fabric: "cotton_canvas", sway: 0.12, crease: 0 }, hi_vis: { fabric: "poly_mesh", sway: 0.35, crease: 0 }, chef: { fabric: "poly_cotton", sway: 0.2, crease: 0 },
+};
+
 //: Colours that go with each garment (sRGB). ``vivid``: the bright ones, worn by the bold.
 const C = {
   tee: { calm: ["#f2f1ec", "#1e1e22", "#2e4057", "#9aa3ab", "#3f6e4a", "#6b5b45", "#7d8a96"], vivid: ["#d64045", "#e3c45c", "#2e86c1", "#e2711d", "#8e44ad", "#16a085", "#f06292"] },

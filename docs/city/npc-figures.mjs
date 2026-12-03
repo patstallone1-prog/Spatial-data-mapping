@@ -20,7 +20,7 @@
 
 import { BIKE, pedalAt } from "./vehicles.mjs";
 import { STRUCK_CLIPS } from "./crash.mjs";
-import { DUTY } from "./wardrobe.mjs";
+import { DUTY, GARMENT_CLOTH } from "./wardrobe.mjs";
 import { GEAR, dutyGear } from "./duty-gear.mjs";
 import { FIDGETS, chooseFidget, fidgetDue, seeded } from "./move-variants.mjs";
 
@@ -226,7 +226,7 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   let walk = WALKS[Math.floor(r() * WALKS.length) % WALKS.length];
   const pace = 0.92 + r() * 0.16;
   if (walk === "WalkPockets" && !pocket) walk = "Walk";
-  return { sex, parts, weight, muscle, old, height: height / modelHeight, width: 1 + (build - mean) * 0.25, phone, walk, pace };
+  return { sex, parts, weight, muscle, old, height: height / modelHeight, width: 1 + (build - mean) * 0.25, phone, walk, pace, pocket };
 }
 
 // ---- the renderer -----------------------------------------------------------------------------
@@ -238,6 +238,9 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
 //: stirring, pouring) and where the hands are in every frame (handsOf), for a cook whose hands hold
 //: what they carry; ``only``: load just that body ("male" or "female").
 export function npcFigures(THREE, { loadModel, asset, parent, base = "city/models/crowd/", store = null, capacity = NEAR_FIGURES_MAX, work = false, only = null }) {
+  //: The breeze the clothes move in: its way (x, z, in the world), how strong (0..1), and the time
+  //: (s) its gusts go by. Set by the city (``wind``); a light westerly off the bay until then.
+  const WIND = { value: new THREE.Vector4(0.94, 0.34, 0.35, 0) };
   const S = { ready: false, failed: false, loading: null, retryAt: 0, bodies: {}, manifest: null, drawn: new Set(), drawnPrev: new Set(), anim: new Map(), looks: new Map(),
     warm: 0, bakeMs: 0, frames: 0, last: { people: 0, draws: 0, triangles: 0 } };
   let from = null;
@@ -531,6 +534,59 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         { name: "Idle:door", frames: n(idleD), duration: idleD, pose: (t) => { poseIdle(t); one(W3(-0.32, 0.98, 0.42), W3(-1, -0.4, -0.5)); } },
       );
     }
+    // ---- standing about (the owner, 2026-12-03: "add a few different postures for npc's currently
+    // they all slump awkwardly"): the chest up and the shoulders back over the idle, and on that
+    // the ways people stand -- the weight on one leg (the hip of that leg up, the other knee
+    // eased), the hands behind the back, on the hips, in the pockets. The feet stay where they
+    // stood (the legs reach back to them); the arms are reached to where the hands go.
+    if (stand.size && B.hips && B.leftarm && B.rightarm) {
+      const W3 = (x, y, z) => new THREE.Vector3(x, y, z);
+      const upright = (k = 1) => {
+        const chest = B.spine2 || B.spine1;
+        if (B.spine1) turnWorld(B.spine1, rotX(-0.05 * k));
+        if (chest && chest !== B.spine1) turnWorld(chest, rotX(-0.035 * k));
+        if (B.neck) turnWorld(B.neck, rotX(-0.07 * k));
+        for (const side of ["left", "right"]) { const sh = B[`${side}shoulder`], out = side === "left" ? leftX : -leftX; if (sh) turnWorld(sh, rotY(out * 0.07 * k)); }
+      };
+      const keepFeet = (fn) => {
+        const at = {}, q = {};
+        for (const side of ["left", "right"]) { const f = B[`${side}foot`]; if (f) { at[side] = pos(f); q[side] = wq(f); } }
+        fn(at);
+        for (const side of ["left", "right"]) {
+          const up = B[`${side}upleg`], knee = B[`${side}leg`], foot = B[`${side}foot`];
+          if (!up || !knee || !foot || !at[side]) continue;
+          ik(up, knee, foot, at[side].t || at[side], W3(0, 0, 1));
+          setWorldQ(foot, q[side]);
+        }
+      };
+      const weightOn = (side) => keepFeet((at) => {
+        const out = side === "left" ? leftX : -leftX, free = side === "left" ? "right" : "left";
+        const hp = pos(B.hips).add(W3(out * 0.038, -0.012, 0));
+        B.hips.position.copy(B.hips.parent.worldToLocal(hp)); update();
+        turnWorld(B.hips, rotZ(out * 0.065));
+        if (B.spine1 || B.spine) turnWorld(B.spine1 || B.spine, rotZ(-out * 0.06));
+        // (The free leg's knee eased forward, its foot a little out and ahead.)
+        if (at[free]) at[free] = { t: at[free].clone().add(W3(-out * 0.03, 0.025, 0.07)) };
+      });
+      const hands = (L, R, poleL, poleR) => {
+        ik(B.leftarm, B.leftforearm, B.lefthand, L, poleL);
+        ik(B.rightarm, B.rightforearm, B.righthand, R, poleR);
+      };
+      const side = (s2) => (s2 === "left" ? leftX : -leftX);
+      const behind = () => { const h = pos(B.hips); hands(h.clone().add(W3(side("left") * 0.045, 0.06, -0.17)), h.clone().add(W3(side("right") * 0.045, 0.04, -0.18)), W3(side("left"), -0.2, -0.7), W3(side("right"), -0.2, -0.7)); };
+      const onHips = () => { const h = pos(B.hips); hands(h.clone().add(W3(side("left") * 0.175, 0.1, 0.02)), h.clone().add(W3(side("right") * 0.175, 0.1, 0.02)), W3(side("left"), 0.1, -0.5), W3(side("right"), 0.1, -0.5)); };
+      const STANCE_POSE = {
+        upright: () => {},
+        hipL: () => weightOn("left"),
+        hipR: () => weightOn("right"),
+        behind: () => { weightOn("right"); behind(); },
+        onHips: () => { weightOn("left"); onHips(); },
+        pockets: () => { weightOn("left"); pocketHands(); },
+      };
+      for (const [name, extra] of Object.entries(STANCE_POSE)) {
+        jobs.push({ name: `Stand:${name}`, frames: n(idleD), duration: idleD, pose: (t) => { poseIdle(t); upright(); extra(); update(); } });
+      }
+    }
     // ---- the moves: sampled as they were captured (in place, like every clip here).
     for (const name of CROWD_MOVES) {
       const clip = moveClip(name);
@@ -657,7 +713,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       shader.vertexShader = VERTEX_HEAD + shader.vertexShader
         .replace("#include <beginnormal_vertex>", VERTEX_NORMAL)
         .replace("#include <begin_vertex>", VERTEX_POSITION);
-      shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader.replace("#include <map_fragment>", FRAGMENT_MAP);
+      shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader.replace("#include <map_fragment>", FRAGMENT_MAP).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${FRAGMENT_CREASE}`);
     };
     return m;
   }
@@ -665,7 +721,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: The room for ``capacity`` people's instance values on ``g``.
   function instanced(g, triangles) {
     const inst = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-    const attrs = { pos: inst("kbPos", 4), anim: inst("kbAnim", 4), shape: inst("kbShape", 4), color: inst("kbColor", 4), mask: inst("kbMask", 2) };
+    const attrs = { pos: inst("kbPos", 4), anim: inst("kbAnim", 4), shape: inst("kbShape", 4), color: inst("kbColor", 4), mask: inst("kbMask", 2), cloth: inst("kbCloth", 4) };
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     return { geometry: g, attrs, triangles };
@@ -813,6 +869,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const boneIndex = m.skeleton.bones.map((b) => boneAt.get(b.name) ?? 0);
       const post = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, m.bindMatrixInverse);
       const u = { kbBones: { value: texture }, kbBind: { value: m.bindMatrix.clone() }, kbPost: { value: post }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
+        // (The breeze, shared; where this garment hangs free: below the hips for the legs, about the
+        // hem for a top -- nothing else sways.)
+        kbWind: WIND, kbHang: { value: p.slot === "bottom" ? new THREE.Vector2(0.4, 0.95) : p.slot === "top" ? new THREE.Vector2(0.9, 1.15) : new THREE.Vector2(-1, -0.5) },
         kbJawPivot: { value: jaw.clone().applyMatrix4(m.matrixWorld.clone().invert()) } };
       let kind = "cloth", maps = {};
       const extra = [];
@@ -840,7 +899,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     if (phoneFile) {
       const g = phoneGeometry(phoneFile, hand);
       if (g) {
-        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
+        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
         const mesh = new THREE.Mesh(g.geometry, material("phone", u, {}));
         // (Both sides: the imported model's faces wind both ways, and one-sided the case seen from
         // behind the caller was its outline only -- 2253 triangles, nothing to save.)
@@ -877,7 +936,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         for (let m = 0; m < 4; m += 1) g.setAttribute(`kbM${m}`, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute("kbAux", new THREE.BufferAttribute(new Float32Array(kit.aux), 2));
         const inst = instanced(g, kit.triangles);
-        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
+        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
         const mesh = new THREE.Mesh(inst.geometry, material("phone", u, {}));
         mesh.material.side = THREE.DoubleSide;
         mesh.name = `city-crowd-${sex}-duty-gear`;
@@ -935,7 +994,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const p of pick.parts) if (p.index >= 0 && bits[p.index]?.bit != null) mask += 2 ** bits[p.index].bit;
     const hat = pick.parts.find((p) => p.slot === "hat");
     const hatLine = hat ? body.parts[hat.index + 1]?.hatLine || 0 : 0;
-    L = { src: q.look, h: q.height, body, pick, colours, phone, hatLine, maskLo: mask % 4096, maskHi: Math.floor(mask / 4096) };
+    const cloth = { top: GARMENT_CLOTH[q.look?.garment] || GARMENT_CLOTH.tee, bottom: GARMENT_CLOTH[q.look?.legs] || GARMENT_CLOTH.chinos };
+    L = { src: q.look, h: q.height, body, pick, colours, phone, hatLine, cloth, maskLo: mask % 4096, maskHi: Math.floor(mask / 4096) };
     if (S.looks.size > 4000) S.looks.clear();
     S.looks.set(q.id, L);
     return L;
@@ -957,6 +1017,19 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       m.set(move, out);
     }
     return out;
+  }
+  //: How someone stands about (bake's Stand: clips; folded arms are the captured move): each their
+  //: own, the weight shifted now and then (every half minute or so); the old more often with their
+  //: hands behind them, nobody's in pockets they do not have. Now and then the idle as captured.
+  const STANCES = [["upright", 1.2], ["hipL", 1.6], ["hipR", 1.6], ["behind", 0.8], ["onHips", 0.45], ["pockets", 1.1], ["fold", 0.7], ["idle", 0.9]];
+  const hashOf = (str, k) => { let h = 2166136261 ^ k; for (let i = 0; i < str.length; i += 1) h = Math.imul(h ^ str.charCodeAt(i), 16777619); h ^= h >>> 13; h = Math.imul(h, 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function stanceOf(q, L, table, now) {
+    const id = String(q.id), spell = Math.floor(now / 1000 / (28 + hashOf(id, 1) * 30) + hashOf(id, 2));
+    const ok = STANCES.filter(([s]) => (s === "idle" || s === "fold" ? true : Boolean(table[`Stand:${s}`])) && (s !== "pockets" || L.pick.pocket) && (s !== "fold" || takesOf(table, "FoldArms").length));
+    const w = ok.map(([s, v]) => v * (s === "behind" ? 1 + 3 * (L.pick.old || 0) : 1) * (s === "onHips" && L.pick.old > 0.5 ? 0.3 : 1));
+    let x = hashOf(id, 100 + spell) * w.reduce((t, v) => t + v, 0);
+    for (let i = 0; i < ok.length; i += 1) { x -= w[i]; if (x <= 0) { const s = ok[i][0]; return s === "idle" ? null : s === "fold" ? takesOf(table, "FoldArms")[0] : `Stand:${s}`; } }
+    return null;
   }
   //: The move a clip is a take of: ``Move:Talk~2`` -> Talk, ``Move:Idle~1`` and ``Idle`` -> Idle.
   const takeBase = (clip) => (clip ? clip.replace(/^Move:/, "").replace(/~\d+$/, "") : clip);
@@ -1013,7 +1086,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     else if (running) want = "Run";
     else if (a.phone && a.pull < 1) want = `${gait}:pull-${a.phone}`;
     else if (a.phone) want = `${gait}:${a.phone}`;
-    else want = gait === "Walk" ? style : (table[a.idleTake] ? a.idleTake : "Idle");
+    else want = gait === "Walk" ? style : stanceOf(q, L, table, now) || (table[a.idleTake] ? a.idleTake : "Idle");
     if (!table[want]) want = gait === "Walk" ? (table[style] ? style : "Walk") : "Idle";
     // Standing about (docs/85): now and then a fidget -- a look round, the watch, a stretch --
     // played once and let go back to the idle.
@@ -1100,6 +1173,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       S.warm = 1;
       for (const b of bodies) { for (const p of b.parts) if (p) put(p, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); if (b.phone) put(b.phone, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); if (b.gear) put(b.gear, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1); }
     }
+    WIND.value.w = now / 1000;
     for (const q of list) {
       if (n >= capacity) break;
       const L = lookFor(q), body = L.body, pick = L.pick;
@@ -1111,6 +1185,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       if (a.prev) { const g = a.prev === "Cycle" ? cycleFrame(body.table, q.crank || 0, FB) : frameOf(body.table, a.prev, a.pt, FB, a.prev.includes(":pull-") || ONCE.test(a.prev)); fb = g.a; fw = 1 - a.fade; }
       a.fa = f.a; a.fb = fb; a.fw = fw; a.scale = q.ride ? 1 : pick.height; a.body = body;
       const yaw = (q.yaw || 0) + FACING_OFFSET;
+      const stride = a.clip.startsWith("Walk") || a.clip === "Run" ? ((a.t / (body.table[a.clip]?.duration || 1)) % 1) * Math.PI * 2 : 0;
       // (On a bicycle, as tall as the model: the saddle, bars and pedals are where the bake put them.)
       const height = q.ride ? 1 : pick.height;
       for (let k = 0; k < pick.parts.length; k += 1) {
@@ -1119,7 +1194,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         const c = L.colours[k];
         // (The fourth of the clip's values: the mouth for the head, the hat's edge for the hair.)
         const w = part.slot === "head" ? a.mouth : part.slot === "hair" ? L.hatLine : 0;
-        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], pick.width, L.maskLo, L.maskHi);
+        // (Their clothes: how freely each hangs and how it creases, the pace they go at and where
+        // in the stride -- the shader's wind and walk sway, denim's creases: GARMENT_CLOTH.)
+        const G = part.slot === "bottom" ? L.cloth.bottom : part.slot === "top" ? L.cloth.top : null;
+        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], pick.width, L.maskLo, L.maskHi,
+          G ? G.sway : 0, G ? G.crease : 0, q.moving ? Math.min(3, q.speed || 0) : 0, stride);
         triangles += part.triangles;
       }
       // The phone, once it is out of the pocket (and gone at once as it is put away).
@@ -1148,9 +1227,10 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     S.last.people = n; S.last.draws = draws; S.last.triangles = triangles;
     return n;
   }
-  function put(p, x, y, z, yaw, fa, fb, fw, mouth, weight, muscle, old, height, r, g, b, width, maskLo = 0, maskHi = 0) {
+  function put(p, x, y, z, yaw, fa, fb, fw, mouth, weight, muscle, old, height, r, g, b, width, maskLo = 0, maskHi = 0, sway = 0, crease = 0, speed = 0, phase = 0) {
     // (Written in place: nothing made a person a frame.)
-    const o = p.n * 4, A = p.attrs, P = A.pos.array, N = A.anim.array, H = A.shape.array, C = A.color.array, K = A.mask.array;
+    const o = p.n * 4, A = p.attrs, P = A.pos.array, N = A.anim.array, H = A.shape.array, C = A.color.array, K = A.mask.array, W = A.cloth.array;
+    W[o] = sway; W[o + 1] = crease; W[o + 2] = speed; W[o + 3] = phase;
     P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = yaw;
     N[o] = fa; N[o + 1] = fb; N[o + 2] = fw; N[o + 3] = mouth;
     H[o] = weight; H[o + 1] = muscle; H[o + 2] = old; H[o + 3] = height;
@@ -1165,6 +1245,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     canMove: (name) => { const b = Object.values(S.bodies); return b.length > 0 && b.every((x) => takesOf(x.table, name).length > 0 || (MOVE_STAND_IN[name] && takesOf(x.table, MOVE_STAND_IN[name]).length > 0)); },
     //: Night (more yawning): set by the city each frame.
     set night(v) { S.night = Boolean(v); },
+    //: The breeze ({x, z: its way; strength 0..1}): the loose clothes go with it.
+    set wind(v) { if (!v) return; const l = Math.hypot(v.x || 0, v.z || 0) || 1; WIND.value.x = (v.x || 0) / l; WIND.value.y = (v.z || 0) / l; WIND.value.z = Math.max(0, Math.min(1, v.strength ?? 0.35)); },
     get ready() { return S.ready; }, get failed() { return S.failed; },
     //: Where someone is in their clips (for checks: the clip, the phone and how far out).
     //: Where ``id``'s hands are as last drawn, in their own frame (metres, facing +z, the floor at
@@ -1190,7 +1272,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 kbJoint; attribute vec4 kbWeight; attribute vec2 kbAux;
 attribute vec3 kbM0; attribute vec3 kbM1; attribute vec3 kbM2; attribute vec3 kbM3;
-attribute vec4 kbPos; attribute vec4 kbAnim; attribute vec4 kbShape; attribute vec4 kbColor; attribute vec2 kbMask;
+attribute vec4 kbPos; attribute vec4 kbAnim; attribute vec4 kbShape; attribute vec4 kbColor; attribute vec2 kbMask; attribute vec4 kbCloth;
+uniform vec4 kbWind; uniform vec2 kbHang;
+#ifdef KB_CLOTH
+  varying vec3 vKbBind; varying vec4 vKbCloth;
+#endif
 uniform highp sampler2D kbBones; uniform mat4 kbBind; uniform mat4 kbPost; uniform vec3 kbJawPivot;
 varying vec3 vKbColor; varying float vKbAux; varying float vKbOld; varying float vKbHide; varying float vKbCut;
 mat4 kbBone(float j, float frame) {
@@ -1241,14 +1327,52 @@ const VERTEX_POSITION = /* glsl */ `
     kbP = kbJawPivot + kbJawTurn(kbP - kbJawPivot, kbJawA);
   #endif
   vec3 transformed = (kbM * vec4(kbP, 1.0)).xyz;
+  #ifdef KB_CLOTH
+    // The cloth: where on the body it is (standing, m, facing +z), for the creases; and where it
+    // hangs free (kbHang), moved by the breeze in gusts, trailed back by the pace and swung with
+    // the stride -- most at the hem, by how freely the garment hangs (kbCloth.x).
+    vec3 kbB = (kbBind * vec4(position, 1.0)).xyz;
+    vKbBind = kbB; vKbCloth = kbCloth;
+    float kbFree = kbCloth.x * (1.0 - smoothstep(kbHang.x, kbHang.y, kbB.y));
+    if (kbFree > 0.001) {
+      float kbC = cos(kbPos.w), kbS = sin(kbPos.w);
+      vec2 kbWm = vec2(kbC * kbWind.x - kbS * kbWind.y, kbS * kbWind.x + kbC * kbWind.y) * kbWind.z;
+      float kbFl = 0.5 + 0.5 * sin(kbWind.w * 5.3 + kbB.y * 11.0 + kbB.x * 9.0 + kbPos.x * 0.7 + kbPos.z * 0.3);
+      vec3 kbD = vec3(kbWm.x, 0.0, kbWm.y) * (0.03 + 0.035 * kbFl);
+      kbD.z -= 0.018 * kbCloth.z;
+      kbD.x += 0.012 * sin(kbCloth.w + kbB.y * 4.0) * min(kbCloth.z, 1.8);
+      kbD.y += 0.3 * length(kbD.xz);
+      transformed += kbD * kbFree;
+    }
+  #endif
   transformed *= vec3(kbShape.w * kbColor.w, kbShape.w, kbShape.w * (0.92 + kbColor.w * 0.08));
   transformed = kbYaw(transformed) + kbPos.xyz;
   #ifdef USE_ALPHAHASH
     vPosition = transformed;
   #endif
 `;
+//: Denim's creases (kbCloth.y): a fan behind the knee, the whiskers at the front of the hips, the
+//: stack at the ankle -- the light bent across each fold and the fold's hollow a little darker.
+const FRAGMENT_CREASE = /* glsl */ `
+  #ifdef KB_CLOTH
+    if (vKbCloth.y > 0.0) {
+      float kbY = vKbBind.y, kbZ = vKbBind.z;
+      float kbKnee = (1.0 - smoothstep(0.02, 0.075, abs(kbY - 0.5))) * (1.0 - smoothstep(-0.02, 0.03, kbZ));
+      float kbHip = (1.0 - smoothstep(0.015, 0.06, abs(kbY - 0.86))) * smoothstep(-0.01, 0.04, kbZ) * (1.0 - smoothstep(0.05, 0.14, abs(vKbBind.x)));
+      float kbAnkle = 1.0 - smoothstep(0.09, 0.17, kbY);
+      float kbArg = kbY * 230.0 + sin(vKbBind.x * 37.0 + kbZ * 23.0) * 1.7 + kbHip * vKbBind.x * 60.0;
+      float kbH = clamp((kbKnee * 0.9 + kbHip * 0.65 + kbAnkle * 0.75) * vKbCloth.y, 0.0, 1.0);
+      vec3 kbUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+      normal = normalize(normal + kbUp * cos(kbArg) * 0.55 * kbH);
+      diffuseColor.rgb *= 1.0 - 0.16 * kbH * (0.5 + 0.5 * sin(kbArg));
+    }
+  #endif
+`;
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vKbColor; varying float vKbAux; varying float vKbOld; varying float vKbHide; varying float vKbCut;
+#ifdef KB_CLOTH
+  varying vec3 vKbBind; varying vec4 vKbCloth;
+#endif
 uniform sampler2D kbOldMap; uniform vec3 kbMean;
 #define KB_SKIN_LIGHTEST 0.44
 #ifdef KB_JAW

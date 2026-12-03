@@ -266,8 +266,9 @@ export function refuseRun({ THREE, group, groundAt, kerbAt, places, doorOf, park
             person: { id: `loader:${hash32(w.r.key, "p") % 99991}`, name: "Refuse loader", role: "refuse_worker", age: 24 + (hash32(w.r.key, "age") % 30), pace: 1.4 } } };
         trucks.set(w.r.key, tr);
       }
-      driveTruck(tr, gms, cars, dt, realNow);
     }
+    // (Every truck on the street driven, the one a check started too -- its run need not be on now.)
+    for (const tr of trucks.values()) driveTruck(tr, gms, cars, dt, realNow);
     // The carts out at the kerb near you (relaid a few times a second; the ones in the loader's
     // hands every frame).
     if (realNow - lastLay > 700) { lastLay = realNow; cartsNow = cartsNear(at, gms); }
@@ -293,7 +294,9 @@ export function refuseRun({ THREE, group, groundAt, kerbAt, places, doorOf, park
   function driveTruck(tr, gms, cars, dt, realNow) {
     const run = tr.run, n = run.stops.length, per = stopReal();
     // Real seconds since the run began (the game's minutes back to real ones), less any hold-up.
-    let e = (gms - tr.start) / 1000 / REFUSE.game_per_real - tr.lag;
+    // (Never before it began: a truck is put on the street a little ahead of its run, waiting at the
+    // first stop's approach until then -- 2026-12-03, a negative time asked for stop -1.)
+    let e = Math.max(0, (gms - tr.start) / 1000 / REFUSE.game_per_real - tr.lag);
     const i = Math.floor(e / per), u = e - i * per;
     const yaw = Math.atan2(-run.fx, -run.fz);
     let x, z, moving = false, speed = 0;

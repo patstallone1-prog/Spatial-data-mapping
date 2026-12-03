@@ -140,7 +140,7 @@ export function spotAt(venue, { seed, group = seed, k = 0, child = false }, t0, 
       const side = h(group, L, "side") < 0.5 ? -1 : 1, along = (h(group, L, "along") - 0.5) * 1.5 * r;
       // (A stall's front is 1.2 m into the aisle from its row; they stand a step in front of it.)
       const u = side < 0 ? a.u + 1.2 + 0.75 : b.u - 1.2 - 0.75;
-      return { p: at(u + (k % 2) * 0.2 * -side, along + k * 0.62), face: dirOf(side < 0 ? -1 : 1, 0) };
+      return { p: at(u + (k % 2) * 0.2 * -side, along + k * 0.62), face: dirOf(side < 0 ? -1 : 1, 0), aisle: pair, mid, along };
     }
     if (ev.layout === "field") {
       if (child) {
@@ -157,16 +157,54 @@ export function spotAt(venue, { seed, group = seed, k = 0, child = false }, t0, 
     return { p: { x: venue.x + Math.cos(a) * d + (k - 0.5) * 0.85 + jig * 0.6, z: venue.z + Math.sin(a) * d + k * 0.35 }, face: a + Math.PI + k * 0.6, sit: ev.kind === "park" && jig === 0 };
   };
   const A = spotOf(leg), B = spotOf(leg + 1);
-  // The last minute of each leg: on to the next spot (at a walk; a child at a run).
-  const walkF = child ? 0.6 : 0.25;
-  if (into > 1 - walkF && (A.p.x !== B.p.x || A.p.z !== B.p.z)) {
-    const f = (into - (1 - walkF)) / walkF;
-    const x = A.p.x + (B.p.x - A.p.x) * f, z = A.p.z + (B.p.z - A.p.z) * f;
-    return { x, z, yaw: Math.atan2(-(B.p.x - A.p.x), -(B.p.z - A.p.z)), moving: true, speed: child ? 2.6 : 1.1, activity: child ? "playing soccer" : ev.label };
+  // The end of each leg: on to the next spot (at a walk; a child at a run). In a market, to
+  // another aisle by the end of the rows -- out of this aisle, across and down the next -- never
+  // through the stalls; the walk takes as long as its length at their pace.
+  let path = [A.p, B.p];
+  if (ev.layout === "market" && A.aisle !== B.aisle) {
+    const end = (A.along + B.along >= 0 ? 1 : -1) * 0.95 * r;
+    path = [A.p, at(A.mid, end), at(B.mid, end), B.p];
+  }
+  let len = 0;
+  for (let i = 1; i < path.length; i += 1) len += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+  const pace = child ? 2.6 : 1.1;
+  const walkF = child ? 0.6 : Math.min(0.75, Math.max(0.12, len / pace / 240));
+  if (into > 1 - walkF && len > 0.01) {
+    let d = ((into - (1 - walkF)) / walkF) * len, i = 1;
+    for (; i < path.length - 1; i += 1) { const l = Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z); if (d <= l) break; d -= l; }
+    const P = path[i - 1], Q = path[i], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1, f = Math.min(1, d / l);
+    return { x: P.x + (Q.x - P.x) * f, z: P.z + (Q.z - P.z) * f, yaw: Math.atan2(-(Q.x - P.x), -(Q.z - P.z)), moving: true, speed: pace, activity: child ? "playing soccer" : ev.label };
   }
   return { x: A.p.x, z: A.p.z, yaw: A.face, moving: Boolean(A.run && child), speed: A.run ? 2.4 : 0, gesture: A.sit ? { kind: "sit", f: 1 } : null,
     activity: child && ev.layout === "field" ? "playing soccer" : ev.layout === "market" ? "looking at a stall" : ev.layout === "field" ? "watching the game" : ev.label };
 }
+
+//: The way between the street (``gate``) and a spot at the venue, as a line of points from the
+//: gate: straight over a field or a lawn; into a market by the end of the rows nearer the gate and
+//: down the spot's aisle -- never through the stalls.
+export function wayIn(venue, spot, gate) {
+  const ev = venue.event;
+  if (ev.layout !== "market") return [gate, spot];
+  const r = ev.r, rows = ev.rows || 4, c = Math.cos(ev.yaw || 0), s = Math.sin(ev.yaw || 0);
+  const at = (u, w) => ({ x: venue.x + u * c - w * s, z: venue.z + u * s + w * c });
+  const loc = (p) => ({ u: (p.x - venue.x) * c + (p.z - venue.z) * s, w: -(p.x - venue.x) * s + (p.z - venue.z) * c });
+  const S = loc(spot), G = loc(gate), pairs = Math.max(1, Math.floor(rows / 2));
+  let mid = S.u, best = Infinity;
+  for (let q = 0; q < pairs; q += 1) { const m = (rowAt(q * 2, rows).u + rowAt(q * 2 + 1, rows).u) / 2; if (Math.abs(m - S.u) < best) { best = Math.abs(m - S.u); mid = m; } }
+  const end = (G.w >= 0 ? 1 : -1) * 0.95 * r, out = [gate];
+  // (From beside the rows: out past their end first, then along it.)
+  if (Math.abs(G.w) < 0.95 * r) out.push(at(G.u, end));
+  out.push(at(mid, end), spot);
+  return out;
+}
+//: The point ``d`` m along a line of points, and the way it goes there.
+export function alongWay(pts, d) {
+  let i = 1;
+  for (; i < pts.length - 1; i += 1) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); if (d <= l) break; d -= l; }
+  const P = pts[i - 1], Q = pts[i], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1, f = Math.max(0, Math.min(1, d / l));
+  return { x: P.x + (Q.x - P.x) * f, z: P.z + (Q.z - P.z) * f, yaw: Math.atan2(-(Q.x - P.x), -(Q.z - P.z)) };
+}
+export const wayLength = (pts) => pts.slice(1).reduce((t, q, i) => t + Math.hypot(q.x - pts[i].x, q.z - pts[i].z), 0);
 
 //: The stalls of a market venue, for the page to draw: [{x, z, yaw, w, d}] (two rows an aisle,
 //: facing in).

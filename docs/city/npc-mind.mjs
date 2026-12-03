@@ -340,6 +340,11 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
   //: placed them; not those talking with you, hurt, or in a shop): their place in a conversation,
   //: talking, listening or silent; walking in their household's two-and-two; a wave to someone
   //: they know going by. Returns ``hold``: their walk waits while they stand.
+  //: (A conversation's state worked out once a frame, not once for each of its people.)
+  const stateNow = (chat, now) => {
+    if (chat._at !== now) { chat._at = now; chat._st = chatState(chat, (now - chat.t0) / 1000); }
+    return chat._st;
+  };
   function apply(e, now) {
     const m = minds.get(e.id);
     if (!m || m.seen < now - 1000) return null;
@@ -347,15 +352,15 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
     if (chat && !chat.walking) {
       const spot = chat.spots.get(e.id);
       if (!spot) return null;
-      const s = (now - chat.t0) / 1000, ending = now >= chat.until;
+      const ending = now >= chat.until;
       e.x = spot.x; e.z = spot.z; e.yaw = spot.yaw; e.moving = false; e.speed = 0;
       const other = chat.ids.find((q) => q !== e.id), name = chat.names.get(other) || "someone";
       if (ending) {
         e.talking = false; e.move = "Call"; e.moveKey = `${chat.id}:bye`; e.activity = `saying goodbye to ${name}`; e.mind = "goodbye";
       } else {
-        const st = chatState(chat, s).state[e.id];
+        const now2 = stateNow(chat, now), st = now2.state[e.id];
         e.mind = st;
-        if (st === "talking") { e.talking = true; e.move = "Talk"; e.moveKey = `${chat.id}:${chatState(chat, s).i}`; e.activity = `talking with ${name}`; }
+        if (st === "talking") { e.talking = true; e.move = "Talk"; e.moveKey = now2.i; e.activity = `talking with ${name}`; }
         else if (st === "listening") { e.talking = false; e.move = u01(e.id, 11) < 0.35 ? "FoldArms" : null; e.moveKey = e.move ? `${chat.id}:listen` : null; e.activity = `listening to ${name}`; }
         else { e.talking = false; e.move = null; e.activity = `with ${name}`; }
       }
@@ -368,7 +373,7 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
       const k = g.ids.indexOf(e.id), f = formation(g.ids.length, k), fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
       e.x += -fz * f.side - fx * f.back; e.z += fx * f.side - fz * f.back;
       const c = g.chat ? chats.get(g.chat) : null;
-      if (c) { const st = chatState(c, (now - c.t0) / 1000).state[e.id] || "silent"; e.mind = st; e.talking = st === "talking"; e.chat = { id: c.id, with: g.ids.filter((q) => q !== e.id), state: st, walking: true }; }
+      if (c) { const st = stateNow(c, now).state[e.id] || "silent"; e.mind = st; e.talking = st === "talking"; e.chat = { id: c.id, with: g.ids.filter((q) => q !== e.id), state: st, walking: true }; }
       return null;
     }
     if (m.greet && now < m.greet.until) {

@@ -28,7 +28,7 @@ import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
 import { TASKS, dayPlan, isHomebody, milestonesOf, routineType, settleGaps } from "./routines.mjs";
-import { eventVenues, spotAt } from "./events.mjs";
+import { alongWay, eventVenues, spotAt, wayIn, wayLength } from "./events.mjs";
 import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
 import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf } from "./sports.mjs";
@@ -2503,16 +2503,17 @@ export class City {
     const hh = this.roster.householdOf?.(p), k = hh ? Math.max(0, hh.members.findIndex((m) => m.id === p.id)) : 0;
     const who = { seed: p.id, group: hh?.id ?? p.id, k, child: (p.age ?? 30) < 13 && place.event.layout === "field" };
     const gate = this.anchor(place.id, null, { door: false }) || place;
-    const pace = (p.pace || 1.3) * 0.9, min = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / pace / 60;
-    const first = spotAt(place, who, 0, 0), inMin = min(gate, first), base = seg.t0 + inMin;
+    // (In and out by wayIn: a market's stalls are gone round, not through.)
+    const pace = (p.pace || 1.3) * 0.9, first = spotAt(place, who, 0, 0), wIn = wayIn(place, first, gate), inMin = wayLength(wIn) / pace / 60, base = seg.t0 + inMin;
     if (t.minute < seg.t0 + inMin) {
-      const f = (t.minute - seg.t0) / Math.max(1e-6, inMin);
-      return { x: gate.x + (first.x - gate.x) * f, z: gate.z + (first.z - gate.z) * f, yaw: Math.atan2(-(first.x - gate.x), -(first.z - gate.z)), moving: true, speed: pace, mode: "walk", activity: `to ${place.event.name}` };
+      const at = alongWay(wIn, ((t.minute - seg.t0) / 60) * pace * 60);
+      return { x: at.x, z: at.z, yaw: at.yaw, moving: true, speed: pace, mode: "walk", activity: `to ${place.event.name}` };
     }
-    const outMin = min(spotAt(place, who, base, seg.t1), gate);
+    const outMin = wayLength(wayIn(place, spotAt(place, who, base, seg.t1), gate)) / pace / 60;
     if (t.minute > seg.t1 - outMin) {
-      const from = spotAt(place, who, base, seg.t1 - outMin), f = (t.minute - (seg.t1 - outMin)) / Math.max(1e-6, outMin);
-      return { x: from.x + (gate.x - from.x) * f, z: from.z + (gate.z - from.z) * f, yaw: Math.atan2(-(gate.x - from.x), -(gate.z - from.z)), moving: true, speed: pace, mode: "walk", activity: "heading home" };
+      const wOut = wayIn(place, spotAt(place, who, base, seg.t1 - outMin), gate).reverse();
+      const at = alongWay(wOut, (t.minute - (seg.t1 - outMin)) * pace * 60);
+      return { x: at.x, z: at.z, yaw: at.yaw, moving: true, speed: pace, mode: "walk", activity: "heading home" };
     }
     return { ...spotAt(place, who, base, t.minute), mode: "walk" };
   }
