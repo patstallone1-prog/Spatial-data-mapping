@@ -104,6 +104,10 @@ const HOLD = (globalThis.__kerbsideClockHold ||= { at: null, since: 0, skew: 0 }
 //: The time the game's clock is read at, at real time ``realMs``.
 export function clockTime(realMs = Date.now()) { return HOLD.at !== null ? HOLD.at : realMs - HOLD.skew; }
 export const clockHeld = () => HOLD.at !== null;
+//: The clock as the street's own work runs by it (the rubbish round, the sweepers): with the clock
+//: held, on from the held moment at real speed -- a truck at work goes on along its street, as the
+//: people and the traffic do -- else the clock's own time.
+export function streetTime(realMs = Date.now()) { return HOLD.at !== null ? HOLD.at + Math.max(0, realMs - HOLD.since) : realMs - HOLD.skew; }
 //: The clock stopped: at this moment, or at ``at`` (a clock time, as clockTime gives).
 export function holdClock(realMs = Date.now(), at = null) {
   HOLD.at = at ?? (HOLD.at !== null ? HOLD.at : realMs - HOLD.skew);

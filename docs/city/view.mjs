@@ -18,7 +18,9 @@
 // shows what can be done where you stand.
 
 import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
-import { relationsFor } from "./relations.mjs";
+import { relationsFor, tieBetween } from "./relations.mjs";
+import { createMinds } from "./npc-mind.mjs";
+import { stockOn } from "./pantry.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
@@ -26,11 +28,14 @@ import {
   swimMode, transferTax, walkFactor, waterProperties,
 } from "./core.mjs";
 import { crashScenes } from "./crash-scene.mjs";
+import { refuseRun } from "./refuse-run.mjs";
+import { eventsRun } from "./events-run.mjs";
+import { sweeperRun } from "./sweeper-run.mjs";
 import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
 import { createBodies } from "./bodies.mjs";
 import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
-import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset } from "./clock.mjs";
+import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
@@ -84,6 +89,7 @@ import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { shopWindow } from "./shop-window.mjs";
 import { shopFloor } from "./shop-floor.mjs";
+import { FITTED, fittedPlan, occupancy, takeQuad, takeTriangle } from "./fitted-floor.mjs";
 import { favourRun } from "./favour-run.mjs";
 import { onTheirWay } from "./npc-favours.mjs";
 import { doorHolds, swerveAhead } from "./npc-steer.mjs";
@@ -332,6 +338,9 @@ export async function startCity(ctx) {
   const CLOCK = clockOf(R);
   // (All of it read through clockTime: the practice game can hold its clock -- clock.mjs.)
   const gameNow = (ms = Date.now()) => CLOCK.game(clockTime(ms));
+  //: (The street's own work -- the rubbish round, the sweepers -- by the clock run on at real speed
+  //: while it is held: clock.mjs streetTime.)
+  const streetNow = (ms = Date.now()) => CLOCK.game(streetTime(ms));
   const fleetAt = (ms) => fleetTime(CLOCK, clockTime(ms), R.clock.zone);
   //: Real minutes until game time ``gameMs`` (a deadline, as you live it).
   const realMinutesTo = (gameMs) => (CLOCK.real(gameMs) - clockTime()) / 60000;
@@ -1284,12 +1293,16 @@ diffuseColor.rgb *= kbCloth;`);
     for (const q of seen) if (forms.get(q) === 0 && !planned.has(q)) asked.push(q);
     near.length = 0; for (const q of asked) near.push(q);
     const dtFig = figuresLast ? Math.min(0.1, (now - figuresLast) / 1000) : 0; figuresLast = now;
+    // The breeze their clothes move in: the Marina's sea breeze off the bay from the west-north-west,
+    // light in the morning, strongest late in the afternoon (npc-figures.mjs kbWind).
+    { const hr = gameHour(); figures.wind = { x: 0.92, z: 0.38, strength: 0.18 + 0.42 * Math.max(0, Math.sin(((hr - 9) / 12) * Math.PI)) }; }
     const asFigures = figures.draw(near.map(({ p, y }) => {
       const { body, look } = lookOf(p);
       // What they are doing, for the phone and the mouth: the city's clip (clips.mjs) -- filming
       // held up to film, walking or not -- and talking (to you, to each other, on the phone).
       const clip = p.gesture?.kind === "film" ? "film" : p.gesture?.kind === "phone" ? "call" : clipFor(p, hash32(p.id));
-      const talking = clip === "talk" || clip === "phone" || clip === "walk_phone";
+      // (A word in the street, npc-mind.mjs: talking or listening as their turn has them.)
+      const talking = p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
       // (A cyclist sat on the bicycle as it is drawn: on the ground under it, its crank turned as
       // its wheels have gone.)
       const bike = p.ride === "bike" ? p.bike : null;
@@ -2095,10 +2108,15 @@ diffuseColor.rgb *= kbCloth;`);
   // A fitted interior's shelves and tills are drawn when it is (the hooks below), not when you go in:
   // kept a while, and given to the floor when you are inside.
   const fittedDrawn = [];
+  let fittedNavAt = -Infinity;
   function fittedFloor() {
     const place = ctx.insideFitted?.() && placeInside();
     if (!place) { if (floor.active() && !shop.place) floor.close(); return; }
-    if (floor.active()) return;
+    if (floor.active()) {
+      // (Its interior not drawn yet when you came in: walkable once it is.)
+      if (!shop.place && !floor.navigable() && performance.now() - fittedNavAt > 2000) { fittedNavAt = performance.now(); navFitted(place); }
+      return;
+    }
     floor.fitted(place);
     for (let k = fittedDrawn.length - 1; k >= 0; k -= 1) {
       const f = fittedDrawn[k];
@@ -2107,6 +2125,87 @@ diffuseColor.rgb *= kbCloth;`);
       const e = f.obj.matrixWorld.elements;
       if (Math.hypot(e[12] - place.x, e[14] - place.z) > 70) continue;
       if (f.till) floor.till(f.obj, f.till); else floor.stocked(f.sku, f.stock, f.list, f.have, f.obj);
+    }
+    fittedNavAt = performance.now();
+    navFitted(place);
+  }
+  // The shop's other shoppers in a fitted interior (fitted-floor.mjs): its floor made walkable from
+  // the interior as drawn -- the shop's frame in its building (shopFrame), and every wall, shelf,
+  // counter and piece of furniture between the ankle and the head taken off it -- so they are
+  // walked round its aisles to a till and out as in a shop room, never through what stands there.
+  const fittedCarts = new THREE.Group();
+  fittedCarts.name = "fitted-shop-carts";
+  group.add(fittedCarts);
+  const NB = new THREE.Box3(), NM = new THREE.Matrix4(), NI = new THREE.Matrix4(), NV = new THREE.Vector3();
+  function navFitted(place) {
+    try {
+      // (A shop with its stock on shelves: not a restaurant or a café, whose people are seated and
+      // served by restaurant-scene.mjs; walkable once its stock is drawn.)
+      if (view?.kitchenKind?.(place) || !floor.counterItems()) return false;
+      const F = shopFrame(place);
+      if (!F) return false;
+      // The interior the shop's shelves and tills are in.
+      let root = null;
+      for (const f of fittedDrawn) {
+        let o = f.obj;
+        while (o && o.userData?.surface !== "interior") o = o.parent;
+        if (!o?.parent) continue;
+        o.getWorldPosition(NV);
+        if (Math.hypot(NV.x - place.x, NV.z - place.z) < 90) { root = o; break; }
+      }
+      if (!root) return false;
+      const feet = me().y;
+      if (Number.isFinite(feet) && Math.abs(feet - F.y) < 3) F.y = feet;
+      const O = occupancy(F.W, F.D), lo = F.y + FITTED.low_m, hi = F.y + FITTED.high_m;
+      let tris = 0;
+      // A box's footprint, its four corners (at its foot) to the frame.
+      const box = (b, M) => {
+        const e = M.elements, pts = [];
+        for (const [x, z] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
+          const wx = e[0] * x + e[4] * b.min.y + e[8] * z + e[12], wz = e[2] * x + e[6] * b.min.y + e[10] * z + e[14], l = F.local(wx, wz);
+          pts.push(l.v, l.u);
+        }
+        takeQuad(O, pts);
+      };
+      root.updateWorldMatrix(true, true);
+      root.traverse((o) => {
+        if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        // (Not the stock on the shelves, nor the carts: the shelves they are on are what stands there.)
+        if (o.userData?.sharedInteriorAsset || o.userData?.shared || o.userData?.sharedModel) return;
+        const g = o.geometry;
+        g.boundingBox || g.computeBoundingBox();
+        if (o.isInstancedMesh) {
+          if (o.count > 400) return;
+          for (let i = 0; i < o.count; i += 1) {
+            o.getMatrixAt(i, NI); NM.multiplyMatrices(o.matrixWorld, NI);
+            NB.copy(g.boundingBox).applyMatrix4(NM);
+            if (NB.max.y >= lo && NB.min.y <= hi) box(g.boundingBox, NM);
+          }
+          return;
+        }
+        NB.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+        if (NB.max.y < lo || NB.min.y > hi) return;
+        const size = NB.getSize(NV);
+        // Something the size of a piece of furniture: its box; walls and the rest, triangle by triangle.
+        if (Math.max(size.x, size.z) < 2.5 || tris > FITTED.tris_most) { box(g.boundingBox, o.matrixWorld); return; }
+        const P = g.attributes.position, I = g.index, n = I ? I.count : P.count, e = o.matrixWorld.elements;
+        const at = (k, out) => { const x = P.getX(k), y = P.getY(k), z = P.getZ(k); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
+        const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
+        for (let t = 0; t + 2 < n && tris <= FITTED.tris_most; t += 3) {
+          at(I ? I.getX(t) : t, A); at(I ? I.getX(t + 1) : t + 1, B); at(I ? I.getX(t + 2) : t + 2, C);
+          if (Math.max(A[1], B[1], C[1]) < lo || Math.min(A[1], B[1], C[1]) > hi) continue;
+          tris += 1;
+          const a = F.local(A[0], A[2]), b = F.local(B[0], B[2]), c = F.local(C[0], C[2]);
+          takeTriangle(O, a.v, a.u, b.v, b.u, c.v, c.u);
+        }
+      });
+      const door = place.door && F.local(place.door.x, place.door.z);
+      const doorX = door && Math.abs(door.u) < 1.5 && Math.abs(door.v) < F.W / 2 - 0.6 ? door.v : 0;
+      const grocery = /grocery|supermarket/.test(String(place.shops?.[0] || ""));
+      return floor.navigate({ F, plan: fittedPlan({ width: F.W, depth: F.D, doorX, grocery, occ: O }), parent: (() => { const g = new THREE.Group(); fittedCarts.clear(); fittedCarts.add(g); return g; })() });
+    } catch (error) {
+      console.warn("kerbside: the fitted shop's floor could not be walked", error?.message || error);
+      return false;
     }
   }
   const shopWindowUI = () => (shopWin ||= shopWindow({ h, doc, fmt: (x) => R.fmt(x), price: menuNumber, order: (lines) => buyHere(lines, true), checkout: (lines) => buyHere(lines, false) }));
@@ -3861,7 +3960,7 @@ diffuseColor.rgb *= kbCloth;`);
   const taxi = { id: null, phase: null, route: null, d: 0, at: null, dest: null, n: 0 };
   //: Everything on wheels near you: the crowd's traffic, the route buses and your taxi.
   //: (Yours and the route buses first, so a crowded street's cap never leaves them out.)
-  function wheels() { const out = taxi.at ? [taxi.at, ...routeBuses, ...visible.vehicles] : [...routeBuses, ...visible.vehicles]; if (patrol.at) out.push(patrol.at); for (const r of scenes.vehicles()) out.push(r); for (const u of police.vehicles()) out.push(u); return out; }
+  function wheels() { const out = taxi.at ? [taxi.at, ...routeBuses, ...visible.vehicles] : [...routeBuses, ...visible.vehicles]; if (patrol.at) out.push(patrol.at); for (const r of scenes.vehicles()) out.push(r); for (const r of refuse.vehicles()) out.push(r); for (const r of sweepers.vehicles()) out.push(r); for (const u of police.vehicles()) out.push(u); return out; }
   //: Where you stand from a vehicle: how far to its right (the door side, the kerb's) and along it.
   function besideOf(v, p) {
     const fx = -Math.sin(v.yaw || 0), fz = -Math.cos(v.yaw || 0), rx = -fz, rz = fx;
@@ -6625,6 +6724,20 @@ diffuseColor.rgb *= kbCloth;`);
     const bay = shop.place || nearestPlace(undefined, R.jobs.workplace_reach_m, district.workshops || []);
     if (bay && isWorkshop(R, bay, view.bizAt(bay.id))) out.push({ id: "repair-bay", label: "Repair shop · service desk", key: "", run: () => workshop().open(bay) });
     out.push(...favours.actions());
+    // A cart out at the kerb within reach, and something in your hands: into it (refuse.mjs).
+    if (p.hands && !shop.place) {
+      const bin = refuse.cartsNear(here.x, here.z, 2.2).sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0];
+      if (bin) out.push({ id: "bin", label: `Throw away: ${R.items[p.hands]?.name || p.hands} (the ${bin.stream} cart)`, key: "", run: async () => { const r = await send("bin_throw", { bin, item: p.hands, qty: 1 }); if (r?.ok === false || r?.error) notify(r.error || "It would not go in."); else notify(`Into the ${bin.stream} cart: it goes when the truck comes.`); } });
+      // (Else a public litter bin on the street, within reach: its id where it stands, the same
+      // every visit; emptied every morning -- refuse.mjs.)
+      else {
+        const can = (ctx.objects?.()?.solidsNear?.(here.x, here.z, 1.8) || []).find((q) => /litter_bin|trash_can/.test(q.surface || q.object?.userData?.surface || ""));
+        if (can) {
+          const at = { x: can.x ?? here.x, z: can.z ?? here.z }, id = `${Math.round(at.x * 2) / 2},${Math.round(at.z * 2) / 2}`;
+          out.push({ id: "bin", label: `Throw away: ${R.items[p.hands]?.name || p.hands} (the litter bin)`, key: "", run: async () => { const r = await send("bin_throw", { bin: { can: id, x: at.x, z: at.z }, item: p.hands, qty: 1 }); if (r?.ok === false || r?.error) notify(r.error || "Not thrown away."); else notify("In the litter bin."); } });
+        }
+      }
+    }
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
       out.push(...floor.actions(here, faceYaw(), gameHour()));
@@ -7588,7 +7701,8 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- the frame -------------------------------------------------------------------------------
   let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
-  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false;
+  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false, refuseFailed = new Set(), mindsFailed = false;
+  const streetWorkFailed = (name, error) => { if (!refuseFailed.has(name)) { refuseFailed.add(name); console.warn(name, error); } };
   //: The nearest people's feet, for the grass to bend under them as it does under the walker's
   //: (foliage-motion.mjs reads this once a frame). The same few objects each frame: no garbage.
   const FEET_NEAR_M = 18, feetPool = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, d: 0 })), feetOut = [];
@@ -7737,7 +7851,7 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people()], now, focus);
+      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people(), ...refuse.people()], now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -8426,6 +8540,29 @@ diffuseColor.rgb *= kbCloth;`);
     if (bodyTurns.size > 3000) for (const [k, q] of bodyTurns) if (now - q.t > 3000) bodyTurns.delete(k);
     return b.off;
   }
+  //: For checking (kerbsideCity().fairs().goers): of those whose day is planned, how many are
+  //: at each weekend venue in their plans and now, and how many of those the crowd's scan has.
+  function eventGoers() {
+    const c = district.city;
+    if (!c) return null;
+    const tt = fleetAt(Date.now()), inScan = new Set(scan.people.map((e) => e.p.id));
+    const S = c._scan, out = { day: tt.day, weekday: tt.weekday, gameMinute: Math.round(tt.gameMinute), minute: +tt.minute.toFixed(1), people: c.roster.people.size, plans: c.plans.size, planned: 0, planned_at: {}, now_at: {}, scanned: 0, sample: [],
+      scan: { scanning, at: S ? `${S.i}/${S.P.length} ${S.j}/${S.V.length}` : null, of: scan.people.length, minute: scan.time ? Math.round(scan.time.gameMinute ?? scan.time.minute) : null, day: scan.time?.day ?? null } };
+    for (const p of c.roster.people.values()) {
+      const tp = timeFor(p.id, tt), plan = c.plans.get(`${p.id}:${tp.day}`);
+      if (!plan) continue;
+      out.planned += 1;
+      for (const s of plan.segs) {
+        if (s.act?.kind !== "event") continue;
+        out.planned_at[s.place] = (out.planned_at[s.place] || 0) + 1;
+        if (tp.minute < s.t0 || tp.minute >= s.t1) continue;
+        out.now_at[s.place] = (out.now_at[s.place] || 0) + 1;
+        if (inScan.has(p.id)) out.scanned += 1;
+        if (out.sample.length < 4) out.sample.push({ id: p.id, kind: s.kind, t0: +s.t0.toFixed(1), t1: +s.t1.toFixed(1), at: +tp.minute.toFixed(1), day: tp.day });
+      }
+    }
+    return out;
+  }
   function frameCity(ms, dt, now, focus) {
     const c = district.city, D = district.drivers, tt = fleetAt(ms), gms = tt.gameMs;
     eyeNow();
@@ -8451,6 +8588,12 @@ diffuseColor.rgb *= kbCloth;`);
     for (const v of police.vehicles()) if (v.siren && v.moving && Math.abs(v.x - focus.x) < 60 && Math.abs(v.z - focus.z) < 60) noteIncident("siren", v.x, v.z);
     for (const v of scenes.vehicles()) if (v.model === "ambulance" && v.phase === "coming" && Math.abs(v.x - focus.x) < 60 && Math.abs(v.z - focus.z) < 60) noteIncident("siren", v.x, v.z);
     for (let i = incidents.length - 1; i >= 0; i -= 1) if (now - incidents[i].t0 > REACT.incident_s * 1000) incidents.splice(i, 1);
+    // Their minds (npc-mind.mjs), near you only: who they see that they know, what they see happen,
+    // the word they stop for and the turns of it; a household walking together.
+    try { npcMinds.think(visible.people, focus, now, incidents); } catch (error) { if (!mindsFailed) { mindsFailed = true; console.warn("minds", error); } }
+    // The shop you are in, its floor walked (its room's aisles, or a fitted interior made walkable):
+    // every customer in it drawn and walked there, not only the few the counter has places for.
+    if (c) c.walkedShop = shop.frame?.store ? String(shop.place.id) : floor.navigable() ? String(floor.placeId()) : null;
     for (const e of scan.people) {
       // Tracked only, or drawn low and placed a moment ago: left as it is until its next look.
       const id = e.p.id, was = personTiers.get(id);
@@ -8478,13 +8621,15 @@ diffuseColor.rgb *= kbCloth;`);
       if (pos.indoors && String(pos.indoors) !== String(shop.place?.id)) { const seen = shopPreviews.get(String(pos.indoors)); if (seen?.F) placeInShop(pos, e.p, id, seen.F); }
       // In a shop and not the one you are in: seen through its window from close by, or not at all.
       let tier = detailNow ? detailNow.tier("people", pos.x, pos.z, was?.tier) : FULL;
-      if (pos.indoors && pos.indoors !== shop.place?.id && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
+      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId()) && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
       if (tier === TRACKED) { personTiers.set(id, { tier, next: nextAt(id, now, TRACK_EVERY_MS), seen: now }); trackedPeople += 1; continue; }
       // (In sight -- or drawn close by, seen or not: their day is not started again under them.)
       if (!unseenAt(pos.x, pos.z) || lockedClose(peopleLock, "people", id)) holdInSight(id, now);
       const entry = { id, person: e.p, ...pos, detail: tier };
       // In the shop room you are in: walked round its aisles to a till and out (shop-floor.mjs).
-      const walkedIn = Boolean(pos.indoors && shop.frame?.store && floor.walk(entry, you, dt, gameHour()));
+      const walkedIn = Boolean(pos.indoors && (shop.frame?.store || floor.navigable()) && floor.walk(entry, you, dt, gameHour()));
+      // (Paid and gone out of the door: the rest of their visit is not in this room.)
+      if (walkedIn && entry.outOfShop) { personTiers.delete(id); continue; }
       // Doing you a favour (favour-run.mjs): where the favour has them, their day kept waiting.
       favourWalk = pos.walk; favourDt = Math.min(dt, 0.25);
       const favoured = !walkedIn && favours.drive(entry, pos, you, dt, holdFavoured);
@@ -8629,6 +8774,12 @@ diffuseColor.rgb *= kbCloth;`);
           if (age < sg.dur + 0.6) entry.hitMove = { name: sg.flinch ? (sg.head ? "HitHead" : "HitChest") : "Knockback", key: sg.t0 };
         }
       }
+      // Stopped for a word with someone they know, or walking with their household (npc-mind.mjs):
+      // where the conversation has them, talking, listening or quiet; their walk waits meanwhile.
+      if (tier !== LOW && !pos.indoors && !pos.down && !held && !favoured && !walkedIn && !busy && !flings.has(id) && !pos.through) {
+        const r = npcMinds.apply(entry, now);
+        if (r?.hold) { busy = true; if (pos.walk) c.holdWalk(pos.walk.key, Math.min(dt, 0.25), true); }
+      }
       // At the kerb of a crosswalk: waiting for the light or a gap in the traffic, then over.
       if (pos.walk && pos.moving && !pos.down && !held && !busy) {
         const hold = waitsAtKerb(pos.walk, tsec, pos);
@@ -8747,7 +8898,7 @@ diffuseColor.rgb *= kbCloth;`);
     sweepWalkPlans(now);
     spreadClumps(people, c, now, dt);
     drawnTiers.clumps = clumps;
-    if (shop.frame?.store) floor.step({ x: you.x, z: you.z }, dt);
+    if (shop.frame?.store || floor.navigable()) floor.step({ x: you.x, z: you.z }, dt);
     floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
     floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
@@ -8860,13 +9011,17 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
+    // (Each on its own: one failing never stops the others.)
+    try { refuse.step(focus, Math.min(dt, 0.1)); } catch (error) { streetWorkFailed("refuse", error); }
+    try { sweepers.step(focus, Math.min(dt, 0.1)); } catch (error) { streetWorkFailed("sweepers", error); }
+    try { fairs.step(focus); } catch (error) { streetWorkFailed("events", error); }
     hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
       blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: bl, width: bw });
     }
-    for (const b of scenes.vehicles()) {
+    for (const b of [...scenes.vehicles(), ...refuse.vehicles(), ...sweepers.vehicles()]) {
       if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[b.model] || VEHICLE_DIMS.sedan;
       blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.speed || 0, length: bl + (b.towing ? 5 : 0), width: bw });
@@ -9011,6 +9166,23 @@ diffuseColor.rgb *= kbCloth;`);
       D.jams.set(`${n}>${best.to}`, until); D.jams.set(`${best.to}>${n}`, until);
       D.tally.shut = (D.tally.shut || 0) + 1;
     } });
+  //: The rubbish round (refuse-run.mjs): the carts out on their street's day, the truck and its
+  //: loader at each building, the carts tipped into its hopper; the world told what it emptied.
+  const refuse = refuseRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, places: () => district.places || [],
+    doorOf: (pl) => district.city?.doorOf?.(pl) || pl.door || null, parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked"), traffic: () => lastTraffic,
+    gameNow: () => streetNow(), send, dims: VEHICLE_DIMS });
+  //: The street sweepers (sweeper-run.mjs): a side of a street a stretch at a time on its days, its
+  //: litter gone behind the broom (the page's street litter asks when each gutter was swept).
+  const sweepers = sweeperRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, streets: () => district.streets,
+    parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked").map((v) => { const [w, , l] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan; return { x: v.x, z: v.z, yaw: v.yaw, width: w, length: l }; }),
+    traffic: () => lastTraffic, people: () => visible.people, gameNow: () => streetNow(), litter: (x, z, r) => globalThis.kerbsideLitterSwept?.(x, z, r) });
+  globalThis.kerbsideSweptAt = (x, z) => sweepers.sweptDays(x, z);
+  //: The weekend's events (events-run.mjs): a market's stalls stood out while it is on.
+  //: The minds of the people near you (npc-mind.mjs): their ties (relations.mjs), their
+  //: temperament, the walls they cannot see through, the road they do not stop in.
+  const npcMinds = createMinds({ tieOf: (p, q) => (district.roster ? tieBetween(district.roster, p, q) : null), householdOf: (p) => district.roster?.householdOf?.(p)?.id ?? null,
+    temperOf: (p) => temperamentOf(p), blocked: (x, z) => Boolean(district.city?.footprintAt?.(x, z)), onRoad: (x, z) => Boolean(ctx.onRoad?.(x, z)), gameNow: () => gameNow(), minuteOf: () => gameHour() * 60 });
+  const fairs = eventsRun({ THREE, group, groundAt, places: () => district.roster?.list || district.places || [], gameNow: () => gameNow() });
   //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
   const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on), avatar: ctx.avatar,
@@ -9022,7 +9194,7 @@ diffuseColor.rgb *= kbCloth;`);
   {
     const rehearsal = new THREE.Group(), tiny = new THREE.PlaneGeometry(0.01, 0.01);
     rehearsal.name = "city-rehearsal"; rehearsal.position.set(0, -400, 0);
-    for (const m of [...(scenes.materials || []), HOLE_MAT, shards.material]) rehearsal.add(new THREE.Mesh(tiny, m));
+    for (const m of [...(scenes.materials || []), ...(refuse.materials || []), ...(sweepers.materials || []), ...(fairs.materials || []), HOLE_MAT, shards.material]) rehearsal.add(new THREE.Mesh(tiny, m));
     // The marks carry a colour with its alpha at each corner (a shader of their own for that).
     const marked = tiny.clone(); marked.setAttribute("color", new THREE.BufferAttribute(new Float32Array(marked.attributes.position.count * 4).fill(1), 4));
     rehearsal.add(new THREE.Mesh(marked, SCUFF_MAT));
@@ -10188,6 +10360,23 @@ diffuseColor.rgb *= kbCloth;`);
           if (rel.regulars.length) parts.push(`knows the regulars ${rel.regulars.map((t) => t.name).join(", ")}`);
           if (parts.length) out.push(h("p", { className: "note", textContent: `Knows — ${parts.join("; ")}.` }));
         }
+        // What is on their mind (npc-mind.mjs), when they have been near you: news they carry and who
+        // from; a word they are in the middle of.
+        const mind = npcMinds.mindOf(p.id);
+        if (mind?.mem.length) {
+          const nameOf = (id) => roster?.people.get(id)?.name || "someone";
+          const news = mind.mem.filter((q) => q.kind !== "met").slice(0, 4).map((q) => `a ${q.kind}${q.from ? ` (heard from ${nameOf(q.from)})` : " (saw it)"}`);
+          const met = mind.mem.filter((q) => q.kind === "met").slice(0, 3).map((q) => nameOf(q.about));
+          if (news.length || met.length) out.push(h("p", { className: "note", textContent: `On their mind — ${[news.length ? `news of ${news.join(", ")}` : "", met.length ? `ran into ${met.join(", ")}` : ""].filter(Boolean).join("; ")}.` }));
+        }
+        // What the household has in (pantry.mjs): what has run out and what is running low -- the
+        // reason for today's shopping, when there is some.
+        const hhRaw = !a.visitor ? roster?.householdOf?.(p) : null;
+        if (hhRaw && R.items) {
+          const stock = Object.entries(stockOn(R, hhRaw, tt.day)), word = ([id]) => (R.items[id]?.name || id).toLowerCase();
+          const gone = stock.filter(([, d]) => d === 0).map(word), low = stock.filter(([, d]) => d > 0 && d <= 1).map(word);
+          if (stock.length) out.push(h("p", { className: "note", textContent: `At home: ${gone.length ? `out of ${gone.slice(0, 5).join(", ")}${gone.length > 5 ? ` and ${gone.length - 5} more` : ""}` : "nothing run out"}${low.length ? `; the last of the ${low.slice(0, 4).join(", ")}` : ""}.` }));
+        }
         if (!a.visitor) out.push(h("p", { className: "note", textContent: `Gets about on foot and ${a.travel === "drive" ? "by car" : a.travel === "bike" ? "by bicycle" : "by bus or taxi"}. Today: ${String(a.routine).replace(/_/g, " ")}.` }));
         if (a.milestones?.length) out.push(h("table", {}, ...a.milestones.map((m) => { const r0 = row(`by ${hhmm(tt.toGame(m.at))}`, `${m.label || ""}${m.name ? ` — ${address(m.name) || m.name}` : ""}`); if (a.next && m.at === a.next.at) r0.style.fontWeight = "700"; else if (m.at <= tt.minute) r0.style.opacity = "0.55"; return r0; })));
         const request = district.city.characterContext(p, tt, view);
@@ -10456,7 +10645,7 @@ diffuseColor.rgb *= kbCloth;`);
         return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
       },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
-    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), fairs: () => ({ ...fairs.report(), goers: eventGoers() }), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
@@ -10467,7 +10656,7 @@ diffuseColor.rgb *= kbCloth;`);
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
-    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
+    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, place: q.indoors ? String(q.indoors) : null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,
     //: alternative, steps and stop.
     walkPlans: () => [...walkPlans].map(([id, P]) => ({ id, side: +P.side.toFixed(2), want: P.want, alt: P.plan.alt, steps: P.plan.steps.length, stop: P.plan.stop, pts: P.plan.pts.length, age: Math.round(performance.now() - P.at) })),

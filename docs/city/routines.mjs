@@ -10,6 +10,9 @@
 import { hash32, rng, shopCapacity, worksOn } from "./people.mjs";
 import { SESSION_MIN, joinsGame } from "./sports.mjs";
 import { hoursOfPlace } from "./opening-hours.mjs";
+import { chooseStore, listText, tripsOn } from "./pantry.mjs";
+import { eventsNear, goesTo, venuesIn } from "./events.mjs";
+import { storesAt } from "./core.mjs";
 
 //: The kinds of day, each with what puts a person in it.
 export const ROUTINE_TYPES = {
@@ -105,7 +108,7 @@ const DAY_OFF_ERRANDS = { ...ERRANDS, laundry: 3, haircut: 1.5 };
 const ROUND_LABEL = { patrol: "On patrol", deliveries: "Making deliveries", fares: "Driving a taxi", bus: "Driving the bus",
   sweep: "Sweeping the streets", route: "Delivering the mail", site: "On site" };
 const KIND_LABEL = { sleep: "Asleep", home: "At home", work: "At work", break: "On a break", errand: "Running an errand",
-  meal: "Eating out", stroll: "Out for a walk", sport: "Playing sport", evening: "Out for the evening" };
+  meal: "Eating out", stroll: "Out for a walk", sport: "Playing sport", evening: "Out for the evening", event: "At an event" };
 const WORKING = new Set(["day_shift", "late_shift", "night_shift", "rounds", "student", "remote"]);
 //: The kinds of day on which a homebody stays in (rules.json routine.homebody_share): no shift
 //: or school to go out to (and no work to look for: someone out of work goes job hunting).
@@ -229,14 +232,14 @@ export function dayPlan(R, person, day, weekday, places, { household = null, car
   const type = routineType(R, person, { household, career, day, weekday, workplace });
   const key = `${day}|${weekday}|${type}|${places.length}`;
   if (person._plans?.has(key)) return person._plans.get(key);
-  const result = build(R, person, day, weekday, places, type, career, workplace);
+  const result = build(R, person, day, weekday, places, type, career, workplace, household);
   person._plans ??= new Map();
   if (person._plans.size > 3) person._plans.delete(person._plans.keys().next().value);
   person._plans.set(key, result);
   return result;
 }
 
-function build(R, person, day, weekday, places, type, career, workplace = null) {
+function build(R, person, day, weekday, places, type, career, workplace = null, household = null) {
   const ix = indexOf(places);
   const r = rng(person.id, day, "plan");
   const routine = R.routine;
@@ -361,7 +364,8 @@ function build(R, person, day, weekday, places, type, career, workplace = null) 
   const errands = (n, lo, hi, weights = parent ? PARENT_ERRANDS : ERRANDS) => {
     let got = 0;
     for (let k = 0; k < n * 3 && got < n; k += 1) {
-      const ids = Object.keys(weights).filter((id) => !done.has(id));
+      // (Groceries are bought when the household needs them -- pantry.mjs, above -- not by chance.)
+      const ids = Object.keys(weights).filter((id) => !done.has(id) && !(pantryOn && id === "groceries"));
       if (!ids.length) break;
       let x = r() * ids.reduce((s, id) => s + weights[id], 0), id = ids[ids.length - 1];
       for (const c of ids) { x -= weights[c]; if (x <= 0) { id = c; break; } }
@@ -398,9 +402,18 @@ function build(R, person, day, weekday, places, type, career, workplace = null) 
   const nearSchool = parent && schoolDay ? choose(TASKS.school_drop, home)?.place || null : null;
   const drop = nearSchool && clock < 420 && (!shift || shift[0] >= 515 + travel(nearSchool.id, person.work));
   const coffee = (cls === "day_shift" || base === "student") && chance(routine.meal_out_chance);
+  // The weekend's event the household goes to, if any (events.mjs): a morning one is got up for.
+  let outing = null;
+  if (household && R.events !== false && age >= 3) {
+    const venues = venuesIn(places), H = ix.byId.get(home);
+    for (const { ev, venue, d } of venues.length && H ? eventsNear(venues, weekday, H) : []) {
+      const go = goesTo(ev, household, day, d, { outgoing: routine.event_outgoing ?? 1 });
+      if (go && go.stay >= 15) { outing = { ev, venue, go }; break; }
+    }
+  }
   // The first thing to be at in the morning.
   const commit = drop ? { at: 480, place: nearSchool.id } : atSchool ? { at: 495, place: school.id }
-    : shift && shift[0] < 1440 ? { at: shift[0], place: person.work } : null;
+    : shift && shift[0] < 1440 ? { at: shift[0], place: person.work } : outing && outing.go.at < 720 ? { at: outing.go.at, place: outing.venue.id } : null;
   const lazy = { retiree: 390 + r() * 90, school_child: 480 + r() * 90, job_seeker: 450 + r() * 90, day_off: 510 + r() * 120,
     late_shift: 450 + r() * 120, night_shift: 570 + r() * 120, remote: 420 + r() * 90 }[cls && base === "rounds" ? cls : base] ?? 600;
   if (clock > 0) {
@@ -471,6 +484,41 @@ function build(R, person, day, weekday, places, type, career, workplace = null) 
   dayTo = Math.floor(hardBed);
   if (drop) fit("school_drop", 480, 500);
   if (nearSchool) fit("school_pick", 900, 930);
+
+  // ---- the household's shopping, when it is this one's turn (pantry.mjs: the milk running out,
+  // the main shop every few days): at the store that is best for them of price against the walk,
+  // fitted into their free time -- after a day's work, else when they are free -- with the list.
+  const pantryOn = Boolean(household) && R.pantry !== false && person.k !== undefined;
+  if (pantryOn && (person.age ?? 30) >= 16) {
+    for (const trip of tripsOn(R, household, day).filter((x) => x.shopper === person.k)) {
+      const store = chooseStore(R, trip, groceryStoresNear(R, places, ix.byId.get(home)), { pace: person.pace || 1.3 });
+      if (!store) continue;
+      const list = store.list.map(({ item, qty }) => ({ item, qty }));
+      const units = list.reduce((n, l) => n + l.qty, 0), m = Math.round(Math.min(45, 6 + units * 0.6));
+      const t = { ...TASKS.groceries, minutes: [m, m + 6] };
+      const label = trip.kind === "main" ? "Doing the shopping" : `Picking up ${listText(R, list, 3)}`;
+      // (On a free day, at the household's own time of it: from half past nine to four, the
+      // supermarkets' long weekend peak, not all at the first free moment after breakfast.)
+      const pref = 570 + Math.floor(r() * 390);
+      const windows = shift && shift[1] < 1290 ? [[shift[1], 1290], [clock, shift[0] - 15]] : shift ? [[clock, shift[0] - 15], [420, 1290]] : [[pref, 1290], [540, 1290], [420, 1290]];
+      for (const [lo, hi] of windows) {
+        if (hi - lo < m) continue;
+        const a = fitAt("groceries", t, { place: store.place, label }, lo, hi);
+        if (a) { Object.assign(a, { list, trip: trip.kind, store_kind: store.kind, basket: units > 12 ? "cart" : units > 2 ? "basket" : "hands" }); break; }
+      }
+    }
+  }
+
+  // ---- the weekend's event (events.mjs, chosen before the morning: the household is up for it):
+  // theirs together -- the market on Sunday morning, the children's soccer, an afternoon on the
+  // Green -- at the household's time exactly (they arrive together), or for one not free then, not
+  // at all.
+  if (outing) {
+    const { ev, venue, go } = outing;
+    const t = { id: "event", label: ev.label, kind: "event", hours: [ev.from / 60, ev.to / 60], minutes: [go.stay, go.stay] };
+    const a = fitAt("event", t, { place: { id: venue.id }, label: ev.label }, go.at, go.at);
+    if (a) a.event = ev.id;
+  }
 
   // ---- the tasks, by the kind of day (none for a homebody on a day with nothing to go out to:
   // up and dressed, and in all day)
@@ -558,10 +606,57 @@ function build(R, person, day, weekday, places, type, career, workplace = null) 
     }
     result.push(a);
   }
-  const end = result[result.length - 1];
+  const settled = settleGaps(result, home, travel, person.id);
+  const end = settled[settled.length - 1];
   if (end?.kind === "sleep") end.end = 1441;
-  for (const a of result) a.by = a.start;
-  return result;
+  for (const a of settled) a.by = a.start;
+  return settled;
+}
+
+//: The district's stores a household buys its groceries at (the kinds that sell milk or toilet
+//: paper: supermarkets, corner shops, delis, pharmacies), each with how far it is from ``from``.
+const GROCERS = new WeakMap();
+export function groceryStoresNear(R, places, from, reach = 1600) {
+  let all = GROCERS.get(places);
+  if (!all) {
+    const kinds = new Set(Object.entries(R.stores?.kinds || {}).filter(([, k]) => k.items.includes("milk") || k.items.includes("toilet_paper")).map(([kind]) => kind));
+    all = [];
+    for (const pl of places) {
+      if (!pl.keys || pl.use === "residential" && !pl.shops?.length) continue;
+      for (const st of storesAt(R, pl.keys)) if (kinds.has(st.kind)) all.push({ place: pl, kind: st.kind });
+    }
+    GROCERS.set(places, all);
+  }
+  if (!from) return all.map((s) => ({ ...s, dist: 0 }));
+  const out = [];
+  for (const s of all) { const d = Math.hypot(s.place.x - from.x, s.place.z - from.z); if (d <= reach) out.push({ ...s, dist: d }); }
+  return out;
+}
+
+//: Nobody stood where they were once it is over: after an outing (a shift, a meal, an errand)
+//: they set out at once -- home, if home is next (time at home until it); else, where there is
+//: not time to go home and out again, over to the next place and a look round the shops there till
+//: it begins. (The fleet keeps a person at their last stop until they set out for the next: with
+//: nothing between a shift and bed, a worker done at five stood at work until ten -- 3,376 of
+//: 14,695 shifts' ends on a Marina Wednesday, 2026-12-03.) ``travel(a, b)``: minutes on foot.
+//: Returns a new plan (in order); the one given is not changed.
+export function settleGaps(plan, home, travel, seed = "") {
+  const out = [];
+  for (const a0 of plan) {
+    const a = { ...a0 }, b = out[out.length - 1];
+    if (b && b.place !== home && b.kind !== "sleep") {
+      if (a.place === home) {
+        const h0 = b.end + travel(b.place, home);
+        if (a.kind === "home" && !a.meeting && a.start - h0 >= 15) a.start = h0;
+        else if (a.start - h0 >= 15) out.push({ kind: "home", start: h0, end: a.start, place: home, label: KIND_LABEL.home, by: h0 });
+      } else if (a.place !== b.place) {
+        const s0 = b.end + travel(b.place, a.place);
+        if (a.start - s0 >= 20) out.push({ kind: "stroll", start: s0, end: a.start, place: a.place, label: "Looking round the shops", outdoor: "stroll", seed: hash32(seed, Math.round(s0), "browse"), by: s0 });
+      }
+    }
+    out.push(a);
+  }
+  return out;
 }
 
 //: Where the person has to be and by when, in order: one milestone each time the place changes.

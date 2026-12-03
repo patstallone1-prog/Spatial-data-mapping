@@ -30,6 +30,9 @@ export const VEHICLE_DIMS = {
   // What comes to a crash (crash-scene.mjs): the imported type III ambulance (its drawn size,
   // cars.json), and the Frontier as a tow truck.
   ambulance: [2.584, 2.665, 7.0], tow_truck: [2.03, 1.96, 5.89],
+  // The rubbish truck on its round (refuse-run.mjs TRUCK: drawn there, not by the fleet).
+  refuse_truck: [2.5, 3.5, 9.6],
+  street_sweeper: [2.4, 3.0, 6.2],
 };
 //: The fleet's file for a kind at a tier: "npc" (the traffic nearest you: the pack's LOD1, the
 //: Porsche cut to 15,000 triangles from its 200,000), "mid" (the traffic further off: about 1,600

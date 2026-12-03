@@ -93,6 +93,7 @@ export class CityAuthority {
     const world = doc ? CityWorld.fromJSON(this.R, structuredClone(doc.state.world)) : new CityWorld(this.R, { now: this.gameNow(), seed: this.worldId });
     world.authoritativeJobs = true;
     world.knowTenants?.(this.canon.tenants);
+    world.knowPlaces?.(this.canon.placeList ||= [...this.canon.places.values()]);
     world.voices = Boolean(this.voices);
     world.step(this.gameNow());
     return { version: doc?.version ?? 0, world, srv: doc ? structuredClone(doc.state.server) : freshServer() };
@@ -135,6 +136,7 @@ export class CityAuthority {
       const world = doc ? CityWorld.fromJSON(this.R, structuredClone(doc.state.world)) : new CityWorld(this.R, { now: this.gameNow(), seed: this.worldId });
       world.authoritativeJobs = true;
       world.knowTenants?.(this.canon.tenants);
+      world.knowPlaces?.(this.canon.placeList ||= [...this.canon.places.values()]);
       world.voices = Boolean(this.voices);
       L = this.live = { version: doc?.version ?? 0, world, srv: doc ? structuredClone(doc.state.server) : freshServer(), text: null, at: 0, views: new Map() };
     }

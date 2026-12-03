@@ -102,3 +102,47 @@ test("the other shoppers walk to the shelves and a till, in line, never through 
   assert.equal(inShelf, 0, "nobody stood in a shelf");
   assert.ok(steps.has("looking along the shelves") && [...steps].some((l) => /paying|scanning|waiting in line/.test(l)), [...steps].join(", "));
 });
+
+test("a household's shopper: along the shelves for their list, into the cart, paid, out (pantry.mjs)", () => {
+  const { floor, plan, mesh } = setup();
+  // Three more things on three more shelves.
+  const g = new THREE.Group(); new THREE.Group().add(g);
+  const others = R.stores.kinds.grocery.items.filter((id) => id !== sku && !R.items[id].needs).slice(0, 3);
+  const shelves = plan.shelves.filter((s) => s.section !== "checkout");
+  others.forEach((id, n) => {
+    const sh = shelves[(n + 3) % shelves.length];
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial(), 4);
+    floor.stocked(id, { set: (i, M) => m.setMatrixAt(i, M), count: (k) => { m.count = k; } }, Array.from({ length: 4 }, (_, k) => ({ x: sh.x + k * 0.12, y: sh.y, z: sh.z, yaw: 0 })), 4, g);
+  });
+  void mesh;
+  const list = [{ item: sku, qty: 2 }, ...others.map((item) => ({ item, qty: 1 }))];
+  const entries = [
+    { id: "npc:c1:0", indoors: place.id, x: plan.doorX, z: 0.8, person: { work: "elsewhere" }, list, basket: "cart", visit: { f: 0, left_s: 200 } },
+    { id: "npc:c2:0", indoors: place.id, x: plan.doorX + 0.5, z: 0.8, person: { work: "elsewhere" }, list: [{ item: others[0], qty: 1 }], basket: "basket", visit: { f: 0, left_s: 90 } },
+  ];
+  const floorGrid = storeNav(plan, canWalkStore, 0.3);
+  let inShelf = 0, cartInShelf = 0, out = new Set(), labels = new Set(), carts = 0;
+  for (let k = 0; k < 30 * 400 && out.size < 2; k += 1) {
+    for (const e of entries) {
+      if (out.has(e.id)) continue;
+      const q = { ...e };
+      floor.walk(q, { x: 50, z: 50 }, 1 / 30, 12);
+      if (q.outOfShop) out.add(e.id);
+    }
+    floor.step({ x: 50, z: 50, yaw: 0 }, 1 / 30);
+    for (const a of floor.state().agents) {
+      if (!a.out && !floorGrid.freeAt(a.x, a.z)) inShelf += 1;
+      if (a.cart) { carts += 1; if (!floorGrid.freeAt(a.cart.x, a.cart.z)) cartInShelf += 1; }
+      labels.add(a.label);
+    }
+  }
+  const st = floor.state();
+  assert.equal(out.size, 2, `both paid and gone out: ${[...labels].join(", ")}`);
+  assert.equal(st.byNpc, 2 + others.length + 1, "each thing taken off the shelf");
+  assert.equal(inShelf, 0, "nobody in a shelf");
+  assert.ok(carts > 100, "the cart pushed");
+  assert.ok(cartInShelf < carts * 0.02, `the cart kept off the shelves (${cartInShelf} of ${carts})`);
+  for (const l of ["taking a cart", "taking a basket", "putting the basket back", "heading out"]) assert.ok(labels.has(l), `${l}: ${[...labels].join(", ")}`);
+  assert.ok([...labels].some((l) => /^taking /.test(l) && !/cart|basket/.test(l)));
+  assert.ok([...labels].some((l) => /paying|scanning/.test(l)));
+});

@@ -27,7 +27,8 @@ import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
 import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "./relations.mjs";
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
-import { TASKS, dayPlan, isHomebody, milestonesOf, routineType } from "./routines.mjs";
+import { TASKS, dayPlan, isHomebody, milestonesOf, routineType, settleGaps } from "./routines.mjs";
+import { alongWay, eventVenues, spotAt, wayIn, wayLength } from "./events.mjs";
 import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
 import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf } from "./sports.mjs";
@@ -242,6 +243,11 @@ export class Roster {
       this.places.set(pl.id, pl); added += 1;
     }
     if (!added) return 0;
+    // The weekend's venues (events.mjs), once the district's places are in to put them by.
+    if (!this.venuesAt && this.places.size >= 40 && this.R.events !== false) {
+      this.venuesAt = eventVenues([...this.places.values()], this.toLonLat);
+      for (const v of this.venuesAt) this.places.set(v.id, v);
+    }
     this.list = [...this.places.values()];
     this.work = workplacesByRole(this.R, this.list);
     // The trades with somewhere to work here (a change of job is to one of them): no drivers of
@@ -298,7 +304,7 @@ export class Roster {
         const height = m.age < 6 ? 0.95 + r() * 0.2 : m.age < 13 ? 1.2 + r() * 0.25 : m.age < 18 ? 1.5 + r() * 0.2 : 1.58 + r() * 0.3;
         const shift = Math.floor(r() * Math.max(1, spec.shifts.length));
         const p = { id, name: `${m.first} ${m.surname}`, role, title: m.age < 5 ? "Child" : spec.title, uniform: spec.uniform || pick(r, CLOTHES),
-          home: home.id, hh: hh.id, relation: m.relation, infant: m.age < 5, work: null, needsWork: true, shift, pace: m.age < 10 ? pace * 0.8 : pace, outgoing,
+          home: home.id, hh: hh.id, k: m.k, relation: m.relation, infant: m.age < 5, work: null, needsWork: true, shift, pace: m.age < 10 ? pace * 0.8 : pace, outgoing,
           drives: Boolean(ROLE_VEHICLE[role]) || (m.mode === "drive" && m.age >= 18), height, outdoor: spec.outdoor || null, age: m.age,
           base: { id, role, shift, age: m.age, home: home.id } };
         p.rides = !p.drives && m.mode === "bike";
@@ -316,6 +322,8 @@ export class Roster {
           p.bike = `bike:${id}`;
         }
       }
+      // (How many really live there -- who eats, who uses up the toilet paper: pantry.mjs -- is kept.)
+      hh.lives = hh.size; hh.eat = hh.members.reduce((s, m) => s + ((m.age ?? 30) < 13 ? 0.6 : 1), 0); hh.babies = hh.members.filter((m) => (m.age ?? 30) < 3).length;
       if (cut.size) { hh.members = hh.members.filter((m) => !cut.has(m.k)); hh.size = hh.members.length; this.trimmed = (this.trimmed || 0) + cut.size; }
     }
     const stands = followed ? occ.residents / followed : 0;
@@ -479,6 +487,13 @@ const segAt = (segs, minute) => {
 };
 const hhmm = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
+//: The stops gone out for (routines.mjs kinds) that are stayed at for their whole time, the next
+//: stop cut rather than left for early: the shopping and other errands, a meal, an evening out, a
+//: game, a weekend event. (Home, work and a walk are left early to be somewhere on time.)
+//: How far out from a weekend event (m) the way into it and out of it is walked in sight (residentPlan).
+export const EVENT_WALK_SEEN_M = 220;
+export const KEPT_STOPS = new Set(["errand", "meal", "evening", "sport", "event"]);
+
 export class City {
   //: ``harm(id, ms)``: the books' word on someone hurt or something broken ({state, ...}), or null.
   constructor(R, roster, streets, { seed = "district", timeAt, harm = () => null, delay = () => 0 } = {}) {
@@ -519,7 +534,7 @@ export class City {
     this.streets = streets;
     streets.setPreferences?.(this.R.traffic);
     for (const pl of this.roster.places.values()) pl.node = streets.nearest(pl.x, pl.z, "walk", 120) ?? pl.node;
-    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null;
+    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
     this.shopBooks = new Map(); this.admitted = new Map(); this.staffLanes = new Map(); this._footprints = null;
     this._walkOffsets = null;
     this.rackTaken = new Map();
@@ -1076,11 +1091,12 @@ export class City {
     const R = this.R, hh = this.roster.householdOf?.(p) || null;
     // (The fuller days have about three stops for every one the old template had: the optional
     // ones -- not work, school or the school run -- are kept by the rules' share, so the streets
-    // carry about what they did; rules.json routine.task_keep.)
+    // carry about what they did; rules.json routine.task_keep. A household's shopping trip -- pantry.mjs,
+    // with its list -- is not optional: the milk has run out.)
     const keep = R.routine.task_keep ?? 0.5, must = /^school_/;
     const day = R.routine.planner === "legacy" ? daySchedule(R, p, t.day, t.weekday, this.roster.list)
       : dayPlan(R, p, t.day, t.weekday, this.roster.list, { household: hh, career: p.career || null })
-        .filter((a) => !a.task || must.test(a.task) || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
+        .filter((a) => !a.task || must.test(a.task) || a.list || a.event || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
     if (this._base.size > 60000) this._base.delete(this._base.keys().next().value);
     this._base.set(key, day);
     return day;
@@ -1137,12 +1153,15 @@ export class City {
   //: A day with today's meeting put in, in the place of time at home (relations.mjs withMeeting).
   withMeetings(p, t, base) {
     const g = this.meetingToday(p, t);
-    if (!g) return base;
+    // (And nobody left standing at work until it is time for the next thing: routines.mjs
+    // settleGaps, over the day as the household's timing left it.)
+    const places = this.roster.places, walk = (a, b) => { const A = places.get(a), B = places.get(b); return A && B && a !== b ? Math.min(45, 3 + Math.ceil(Math.hypot(A.x - B.x, A.z - B.z) / ((p.pace || 1.3) * 60))) : 0; };
+    if (!g) return settleGaps(base, p.home, walk, p.id);
     const { q, m, place, mine } = g, hosting = m.host === p.id;
     const kind = { coffee: "meal", lunch: "meal", dinner: "meal", drink: "evening", visit: "evening" }[m.kind];
     const act = hosting ? { kind: "home", start: m.start, end: m.end, place: p.home, label: `${q.name} round`, with: q.id, meeting: m.kind }
       : { kind, start: m.start, end: m.end, place, label: `${m.label} ${q.name}`, with: q.id, meeting: m.kind, ...(m.kind === "visit" ? {} : { task: m.kind === "drink" ? "drink" : m.kind }) };
-    return withMeeting(base, act, p.home, hosting ? 0 : mine, hosting ? 0 : mine);
+    return settleGaps(withMeeting(base, act, p.home, hosting ? 0 : mine, hosting ? 0 : mine), p.home, walk, p.id);
   }
   residentPlan(p, t) {
     const R = this.R, places = this.roster.places, segs = [];
@@ -1205,6 +1224,12 @@ export class City {
         // home are both home.)
         let floor = clock;
         for (let i = segs.length - 1; i >= 0 && segs[i].kind === "stay" && segs[i].place === prev.place; i -= 1) floor = segs[i].t0;
+        // (Never out of a stop they went out for -- the shopping, a meal, an evening, a game, a
+        // weekend event -- before its time is up, for what comes after it: it is a few real minutes
+        // long, and leaving early for the next stop's walk, game hours long on the game's clock,
+        // took the whole of it -- walked to the shop's door and straight on (1 errand in 100 was
+        // ever in the shop, the Marina 2026-12-03). The next stop is cut instead.)
+        if (KEPT_STOPS.has(prev.kind)) floor = Math.max(floor, clock);
         const earliest = t.toFleet ? Math.max(floor, Math.min(Math.max(prev.end, clock), a.start - need)) : Math.max(prev.end, clock);
         const depart = Math.max(earliest, Math.min(a.start - need, prev.end + 600));
         const last = segs[segs.length - 1];
@@ -1222,7 +1247,9 @@ export class City {
           go(carAt, p.home, clock, "drive");
         } else travel(prev.place, a.place, depart);
       }
-      const t0 = Math.max(a.start, clock);
+      // (There from the moment they arrive -- in at the door, at the gate -- not out of sight
+      // outside until it is time: the walk there is timed to arrive a little early.)
+      const t0 = prev && prev.place !== a.place ? Math.min(Math.max(a.start, clock), Math.max(clock, a.start - 3)) : Math.max(a.start, clock);
       if (a.end > t0) {
         const roam = a.kind === "stroll" || (a.kind === "work" && a.outdoor);
         segs.push({ kind: roam ? "roam" : "stay", t0, t1: a.end, place: a.place, act: a, drive: roam && a.kind !== "stroll" && p.drives && !v?.bike && !/route|site/.test(a.outdoor || "") && carAt === a.place });
@@ -1231,6 +1258,17 @@ export class City {
       prev = a;
     }
     segs.sort((x, y) => x.t0 - y.t0);
+    // A round on foot at work is walked on the worker's own patch (roamOf: beatOf): the walk
+    // there ends at it and the walk away starts from it -- not at the workplace's door, a jump of
+    // a few hundred metres the moment the round began or ended.
+    for (let i = 0; i < segs.length; i += 1) {
+      const g = segs[i];
+      if (g.kind !== "roam" || g.drive || g.act?.kind !== "work") continue;
+      const beat = this.beatOf(p, places.get(g.place));
+      if (!beat) continue;
+      for (let j = i - 1; j >= 0 && segs[j].kind === "go"; j -= 1) if (segs[j].mode === "walk" && segs[j].to === g.place && !segs[j].toXZ) { segs[j].toXZ = [beat.x, beat.z]; break; }
+      for (let j = i + 1; j < segs.length && segs[j].kind === "go"; j += 1) if (segs[j].mode === "walk" && segs[j].from === g.place && !segs[j].fromXZ) { segs[j].fromXZ = [beat.x, beat.z]; break; }
+    }
     // The walks seen. On the game's clock a day is 72 minutes and a walk is as long as it really
     // is, so a day's walking done at once had a third of the district out on the pavements at
     // every hour (8,300 out of doors at 20:00 in the Marina, 2,600 walking at 03:00: measured
@@ -1257,6 +1295,28 @@ export class City {
       for (let i = 1; i < segs.length; i += 1) {
         const g = segs[i], w = segs[i - 1];
         if (g.kind === "go" && g.mode === "wait" && w.kind === "go" && w.mode === "walk") g.unseen = Boolean(w.unseen);
+      }
+      // The way into a weekend event and out of it, seen for its last (first) EVENT_WALK_SEEN_M:
+      // a market, a game, a lawn is out in the open, and nobody comes out of the open air near you
+      // (close-lock.mjs) -- with the walks unseen, those arriving were never drawn while you were
+      // there, and those leaving stood at the gate. They walk in from down the street, and away.
+      for (let i = 0; i < segs.length; i += 1) {
+        const g = segs[i];
+        if (g.kind !== "go" || g.mode !== "walk" || !g.unseen) continue;
+        const into = places.get(g.to)?.event ? g.to : null, outOf = places.get(g.from)?.event ? g.from : null;
+        if (!into && !outOf) continue;
+        const A = g.fromXZ ? { x: g.fromXZ[0], z: g.fromXZ[1] } : places.get(g.from), B = g.toXZ ? { x: g.toXZ[0], z: g.toXZ[1] } : places.get(g.to);
+        if (!A || !B) continue;
+        const L = Math.hypot(B.x - A.x, B.z - A.z);
+        // (All of it, a short way or from one event to another -- or with no street to split it at.)
+        if (L <= EVENT_WALK_SEEN_M * 1.25 || (into && outOf)) { g.unseen = false; continue; }
+        // (Split at the street node nearest the point that far out: walked on from there.)
+        const f = into ? 1 - EVENT_WALK_SEEN_M / L : EVENT_WALK_SEEN_M / L, n = this.streets.nearest?.(A.x + (B.x - A.x) * f, A.z + (B.z - A.z) * f, "walk", 120);
+        const N = n === null || n === undefined ? null : this.streets.nodes[n];
+        if (!N) { g.unseen = false; continue; }
+        const tm = g.t0 + (g.t1 - g.t0) * f, at = [N.x, N.z];
+        segs.splice(i, 1, { ...g, t1: tm, toXZ: at, unseen: Boolean(into) }, { ...g, t0: tm, fromXZ: at, unseen: !into });
+        i += 1;
       }
     }
     // In at the shops' doors as far as there is room (each shop's capacity), the rest waiting,
@@ -2187,6 +2247,7 @@ export class City {
     if (seg.kind === "roam") return this.roaming(p, seg, place, t);
     const a = seg.act;
     if (a.kind === "sport" && place.court) return this.playing(p, seg, place, t);
+    if (a.kind === "event" && place.event) return this.atEvent(p, seg, place, t);
     // A break is taken out of doors by one in BREAK_OUTSIDE_OF of a place's people; the rest take
     // theirs inside. (Everyone out at once stood twenty and more at one doorway: 468 of the 525
     // people in tight groups in the Marina, 2026-11-17.)
@@ -2218,9 +2279,14 @@ export class City {
     if (place.inside && focus && Math.hypot(place.x - focus.x, place.z - focus.z) < INDOOR_REACH_M) {
       const lane = seg.lane !== undefined ? { k: seg.lane } : a.kind === "work" && COUNTER_ROLES.has(p.role) ? this.staffLane(place, p) : null;
       // (More staff on than the counter has lanes for: the rest are in the back, not seen; and
-      // the customers beyond the drawn floor's places are further in, among the aisles.)
-      if (lane?.back || (seg.lane !== undefined && seg.lane >= shopSeen(place))) return null;
-      return indoorSpot(p, a, place, t, lane);
+      // the customers beyond the drawn floor's places are further in, among the aisles -- unless
+      // it is the shop you are in, whose floor is walked (view.mjs walkedShop): all of them there.)
+      if (lane?.back || (seg.lane !== undefined && seg.lane >= shopSeen(place) && String(place.id) !== this.walkedShop)) return null;
+      const spot = indoorSpot(p, a, place, t, lane);
+      // A household's shopping (pantry.mjs): the list, the carrier, how far through the visit -- the
+      // shop floor walks them along the shelves for it (shop-floor.mjs).
+      if (spot && a.list) Object.assign(spot, { list: a.list, basket: a.basket, visit: { f: Math.max(0, Math.min(1, (t.minute - seg.t0) / Math.max(1, seg.t1 - seg.t0))), left_s: Math.max(0, (seg.t1 - t.minute) * 60) } });
+      return spot;
     }
     return null;
   }
@@ -2425,6 +2491,20 @@ export class City {
     const of = Math.max(BREAK_OUTSIDE_OF, Math.ceil((this._staff.by.get(p.work) || 0) / BREAK_OUTSIDE_MOST));
     return hash32(p.id, t.day, "break-out") % of === 0;
   }
+  //: The worker's own patch for a round on foot at ``place`` (the same every day): a street node
+  //: some way off in their own direction, or null. {x, z, node}.
+  beatOf(p, place) {
+    if (!place) return null;
+    this._beats ??= new Map();
+    const key = `${p.id}|${place.id}`;
+    if (this._beats.has(key)) return this._beats.get(key);
+    const ang = ((hash32(p.id, "beat") % 3600) / 3600) * Math.PI * 2, far = BEAT_M[0] + ((hash32(p.id, "beat-far") % 1000) / 1000) * (BEAT_M[1] - BEAT_M[0]);
+    const node = this.streets.nearest(place.x + Math.cos(ang) * far, place.z + Math.sin(ang) * far, "walk", 160);
+    const out = node !== null && node !== undefined ? { x: this.streets.nodes[node].x, z: this.streets.nodes[node].z, node } : null;
+    if (this._beats.size > 20000) this._beats.delete(this._beats.keys().next().value);
+    this._beats.set(key, out);
+    return out;
+  }
   roamOf(p, seg, place, t, leg) {
     const key = `${p.id}:${t.day}:${Math.round(seg.t0)}:${leg}`;
     let r0 = this.roams.get(key);
@@ -2435,9 +2515,8 @@ export class City {
       // out from the door and back with everyone else who works from it.
       let base = place, beat = null;
       if (!drive && seg.act.kind !== "stroll") {
-        const ang = ((hash32(p.id, "beat") % 3600) / 3600) * Math.PI * 2, far = BEAT_M[0] + ((hash32(p.id, "beat-far") % 1000) / 1000) * (BEAT_M[1] - BEAT_M[0]);
-        const node = this.streets.nearest(place.x + Math.cos(ang) * far, place.z + Math.sin(ang) * far, "walk", 160);
-        if (node !== null && node !== undefined) { const N = this.streets.nodes[node]; beat = { x: N.x, z: N.z }; base = { x: N.x, z: N.z, node }; }
+        const b = this.beatOf(p, place);
+        if (b) { beat = { x: b.x, z: b.z }; base = b; }
       }
       const from = drive ? this.streets.nearest(place.x, place.z, "kerb", 200) : base.node;
       let to = null;
@@ -2454,6 +2533,27 @@ export class City {
       this.roams.set(key, r0);
     }
     return r0;
+  }
+  //: At an event (events.mjs spotAt): about the venue with their household -- along the stalls, on
+  //: the sideline, on the grass -- having walked in from where their way ended, and out to it again
+  //: at the end (no one put down in the middle of it from the street).
+  atEvent(p, seg, place, t) {
+    const hh = this.roster.householdOf?.(p), k = hh ? Math.max(0, hh.members.findIndex((m) => m.id === p.id)) : 0;
+    const who = { seed: p.id, group: hh?.id ?? p.id, k, child: (p.age ?? 30) < 13 && place.event.layout === "field" };
+    const gate = this.anchor(place.id, null, { door: false }) || place;
+    // (In and out by wayIn: a market's stalls are gone round, not through.)
+    const pace = (p.pace || 1.3) * 0.9, first = spotAt(place, who, 0, 0), wIn = wayIn(place, first, gate), inMin = wayLength(wIn) / pace / 60, base = seg.t0 + inMin;
+    if (t.minute < seg.t0 + inMin) {
+      const at = alongWay(wIn, ((t.minute - seg.t0) / 60) * pace * 60);
+      return { x: at.x, z: at.z, yaw: at.yaw, moving: true, speed: pace, mode: "walk", activity: `to ${place.event.name}` };
+    }
+    const outMin = wayLength(wayIn(place, spotAt(place, who, base, seg.t1), gate)) / pace / 60;
+    if (t.minute > seg.t1 - outMin) {
+      const wOut = wayIn(place, spotAt(place, who, base, seg.t1 - outMin), gate).reverse();
+      const at = alongWay(wOut, (t.minute - (seg.t1 - outMin)) * pace * 60);
+      return { x: at.x, z: at.z, yaw: at.yaw, moving: true, speed: pace, mode: "walk", activity: "heading home" };
+    }
+    return { ...spotAt(place, who, base, t.minute), mode: "walk" };
   }
   roaming(p, seg, place, t) {
     if (seg.drive) {
@@ -2597,6 +2697,9 @@ export class City {
       const pl = P.get(seg.place);
       if (!pl) continue;
       if (seg.kind === "roam") { if (!seg.drive && near(pl.x, pl.z, 350)) people.push({ p, seg }); continue; }
+      // At a weekend event (events.mjs): about its venue, out in the open -- along the stalls, on
+      // the sidelines, on the lawn.
+      if (pl.event) { if (seg.act.kind === "event" && near(pl.x, pl.z, pl.event.r || 40)) people.push({ p, seg }); continue; }
       if (seg.act.kind === "sport") {
         // Everyone at a court, near or not, so each knows their place in its game (playing).
         if (pl.court) { let list = S.courts.get(pl.id); if (!list) S.courts.set(pl.id, list = []); list.push(p.id); if (near(pl.x, pl.z)) people.push({ p, seg }); }

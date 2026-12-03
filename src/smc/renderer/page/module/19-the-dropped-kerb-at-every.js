@@ -1665,6 +1665,8 @@ window.kerbsideTransit = () => ({ ...transitStats });
 var streetLitter = null, streetLitterLoading = null;
 //: (Where it was last asked for, and the kerb there: for checks from outside.)
 const streetLitterAt = { x: NaN, z: NaN, view: NaN };
+//: (A sweeper going by: the litter near it drawn again, from when each gutter was swept.)
+window.kerbsideLitterSwept = (x, z, r) => streetLitter?.refreshNear?.(x, z, r);
 window.kerbsideLitterProbe = (r = 60) => ({ ...streetLitterAt, kerb: Number.isFinite(streetLitterAt.x) ? nearestKerbAt(streetLitterAt.x, streetLitterAt.z, r) : null, ready: Boolean(streetLitter?.ready), loaded: Boolean(streetLitter) });
 function streetLitterStep(at, now, viewHeight = 0) {
   if (HEADSET || !at || typeof nearestKerbAt !== "function") return;
@@ -1681,6 +1683,8 @@ function streetLitterStep(at, now, viewHeight = 0) {
         trees: (x, z, r) => (typeof leafTrees === "function" ? leafTrees(x, z, r) : []),
         building: (x, z) => Boolean(buildingAt(x, z)),
         solid: (x, z) => Boolean(buildingAt(x, z)),
+        // (How long since the gutter there was swept: the City's sweepers, when it is running.)
+        swept: (x, z) => (typeof window.kerbsideSweptAt === "function" ? window.kerbsideSweptAt(x, z) : null),
       });
       streetLitter.setRef = (y) => { refY = y; };
       window.kerbsideLitter = () => ({ ...streetLitter.stats });

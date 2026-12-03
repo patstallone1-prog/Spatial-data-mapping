@@ -1021,6 +1021,8 @@ export function installKitchen(CityWorld, CityError) {
     const cost = Object.entries(gone).reduce((s, [i, n]) => s + ingCost(this.R, i, n), 0);
     staffRec(k, pid).waste += cost;
     book(this, k, "waste", cost);
+    // Into the restaurant's own compost cart (refuse.mjs): there until its run empties it.
+    for (const [i, n] of Object.entries(gone)) { const g = ingredient(this.R, i); this.binPut?.({ place: k.id, stream: "compost" }, { item: i, qty: n, kg: Math.round((/^(g|ml)$/.test(g?.unit || g?.measure || "") ? n / 1000 : n * 0.15) * 100) / 100, by: pid, things: [] }); }
     this.kitchenLog(k, { kind: "waste", pid, cost, memo: `${p.name} binned ${Object.entries(gone).map(([i, n]) => `${n} ${ingredient(this.R, i).name.toLowerCase()}`).join(", ")} (${String(why).slice(0, 40)})` });
     this.reviewStaff(k, pid);
     return { kitchen: this.kitchenView(k, p, role), cost };
