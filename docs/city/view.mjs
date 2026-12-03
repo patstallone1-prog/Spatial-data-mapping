@@ -4437,7 +4437,7 @@ diffuseColor.rgb *= kbCloth;`);
     if(F.restaurant){
       // (Its walls, wood, seats and pictures by what it serves: restaurant-scene.mjs restaurantLook.)
       const called=view.bizAt(place.id)?.name || place.name || R.stores.kinds[F.restaurant.service.kind]?.name;
-      const finish=restaurantLook(called,`${F.restaurant.service.kind||""} ${(place.keys||[]).join(" ")}`,F.restaurant.service.tier||F.restaurant.service.style,hash32(String(place.id)));
+      const finish=restaurantLook(called,`${F.restaurant.service.kind||""} ${(Array.isArray(place.keys)||place.keys instanceof Set?[...place.keys]:[place.keys||""]).join(" ")}`,F.restaurant.service.tier||F.restaurant.service.style,hash32(String(place.id)));
       const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish});
       g.add(room);g.userData.panel=room.userData.panel;
       return g;

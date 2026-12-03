@@ -69,9 +69,11 @@ var PLAIN_VIEW = {
   // ahead of you it looks once you walk (m). (The owner, 2026-12-03: from 3.4 m behind and a metre
   // up "you can only see a tiny sliver of space, not even enough to see oncoming cars": further
   // back and higher, looking along the street, the walker low in the frame.)
-  walk: { dist_m: 6.2, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.7, lead_m: 2.5 },
+  // ``aim_up_m``: the aim raised off your feet to your chest, so the view runs up the street to
+  // the next corner and the cars coming instead of down onto the pavement round you.
+  walk: { dist_m: 6.2, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.9, lead_m: 2.5, aim_up_m: 1.4 },
   // Riding: further back and higher, looking down the diagonal and well up the road ahead.
-  ride: { dist_m: 14, pitch: 0.5, shoulder_m: 0, lift_m: 1.2, lead_m: 6, lead_s: 0.45 },
+  ride: { dist_m: 14, pitch: 0.5, shoulder_m: 0, lift_m: 1.2, lead_m: 6, lead_s: 0.45, aim_up_m: 0.8 },
   // A wall between the camera and you (your back to a building, a narrow side passage): the view
   // swings round to your side -- the smallest turn that sees you whole -- and only failing that
   // rises; it does not zoom in onto you or go to your eyes. Looked for so often (ms); how quickly
@@ -111,6 +113,7 @@ function plainViewStep(dt, riding, moving, held) {
   MAGIC.push = MAGIC.pushGoal = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
   MAGIC.distK = 1; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
   MAGIC.shoulder += (V.shoulder_m - MAGIC.shoulder) * k; MAGIC.lift += (V.lift_m - MAGIC.lift) * k;
+  MAGIC.aimUp = (MAGIC.aimUp || 0) + ((V.aim_up_m || 0) - (MAGIC.aimUp || 0)) * k;
   // Ahead of you as you go: on foot a couple of metres once walking, riding more the faster.
   const leadGoal = moving ? Math.min(V.lead_m + (V.lead_s || 0) * MAGIC.speed, riding ? 14 : V.lead_m) : 0;
   MAGIC.lead += (leadGoal - MAGIC.lead) * Math.min(1, dt * 1.2);
@@ -194,7 +197,7 @@ function magicCameraStep(dt) {
   if (!magicCameraOn()) {
     MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0; MAGIC.lead = 0; MAGIC.back = 0;
     MAGIC.push = MAGIC.pushGoal = 0; MAGIC.near = null; MAGIC.ahead = null;
-    MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
+    MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.aimUp = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
     if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
     return;
   }
@@ -242,7 +245,7 @@ function magicCameraStep(dt) {
   if (typeof cameraRigOn === "function" && cameraRigOn() && state.dist <= ORBIT_BLOCK_REACH_M + 30) { cameraRigStep(dt, t, now, driving); return; }
   // The cameraman, where it is loaded and on: it does the looking for a clear view from here.
   if (cameramanOn() && state.dist <= ORBIT_BLOCK_REACH_M) { cameramanStep(dt, t, now, dragging, driving, !dragging && magicViewKept(now)); return; }
-  MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
+  MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.aimUp = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
   if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
   if (moving && !held && now - MAGIC.checkedAt > MAGIC.checkEveryMs && state.dist <= ORBIT_BLOCK_REACH_M) {
     MAGIC.checkedAt = now;
@@ -611,6 +614,8 @@ function magicShotLook(aim, yaw) {
   cmLook.z += rz * sh * 0.5 + (f ? (f.z - aim.z) * fm : 0);
   cmShift.set(cmLook.x - aim.x + rx * sh * 0.5, cmLook.y - aim.y + (MAGIC.lift || 0), cmLook.z - aim.z + rz * sh * 0.5);
   camera.position.add(cmShift);
+  // (The plain views look at your chest, not your feet: the camera stays where it is.)
+  if (plainViewOn()) cmLook.y += MAGIC.aimUp || 0;
   return cmLook;
 }
 //: The outline under the cameraman: only when it has found you hidden for a moment -- and not for

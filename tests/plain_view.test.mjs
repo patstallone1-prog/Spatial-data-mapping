@@ -29,6 +29,10 @@ test("on foot the view is over the shoulder, well above the head, far enough bac
   assert.ok(MAGIC.shoulder > 0.3 && MAGIC.lift >= 1.5, "over a shoulder, well up");
   // (The owner, 2026-12-03: "only a sliver of space, not even enough to see oncoming cars".)
   assert.ok(state.dist >= 6 && Math.sin(state.pitch) * state.dist + MAGIC.lift > 3.2, "back and up");
+  // Looking at your chest, not your feet: up the street rather than down onto the pavement.
+  assert.ok(MAGIC.aimUp > 1.2, `aim raised ${MAGIC.aimUp}`);
+  const down = Math.atan2(Math.sin(state.pitch) * state.dist + MAGIC.lift - MAGIC.aimUp, Math.cos(state.pitch) * state.dist);
+  assert.ok(down < 0.42, `looks along the street, ${down.toFixed(2)} rad down`);
   assert.ok(Math.abs(MAGIC.lead - PLAIN_VIEW.walk.lead_m) < 0.05, "looking ahead of you as you walk");
   for (const key of ["yawOff", "pitchOff", "goalYaw", "goalPitch", "push", "back"]) assert.ok(Math.abs(MAGIC[key]) < 1e-3, key);
   assert.equal(MAGIC.distK, 1); assert.equal(MAGIC.ahead, null); assert.equal(MAGIC.cmGhost, false);
