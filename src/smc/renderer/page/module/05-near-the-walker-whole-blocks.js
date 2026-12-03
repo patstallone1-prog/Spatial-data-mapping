@@ -564,7 +564,11 @@ function ribbon(points, widthOrWidths, color, opacity, y, thickness = 1.4, surfa
   // The walks' spines (in metres: ``points`` are longitudes and latitudes) lay the way their
   // squares run (NEAR_SURFACE.walkGrid).
   if (surface === "walk" || surface === "walk_narrow" || surface === "walk_underlay") {
-    NEAR_SURFACE.walkGrid?.add(left.map((p, i) => [(p[0] + right[i][0]) / 2, (p[1] + right[i][1]) / 2]));
+    // (With its edges, and which is the kerb: the squares are counted from the kerb, and its
+    // six-inch top has none.)
+    NEAR_SURFACE.walkGrid?.add(left.map((p, i) => [(p[0] + right[i][0]) / 2, (p[1] + right[i][1]) / 2]),
+      { left, right, street: surface === "walk_underlay" ? 0 : kerbStreetSide(left, right),
+        paved: (x, z) => pavementTopAt(x, z) !== undefined && !insideCarriageway(x, z, 0), under: surface === "walk_underlay" });
   }
   const phaseU = surface === "crossing"
     ? (stripePhase ?? crossingStripePhase(distances[distances.length - 1] || 0)) : 0;

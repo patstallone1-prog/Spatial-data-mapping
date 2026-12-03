@@ -2419,6 +2419,7 @@ function placeCamera() {
   let magicNear = null;
   if (magic) {
     const full = camera.position.distanceTo(look);
+    MAGIC.placed = { blocked, full: +full.toFixed(2), home: orbitBuildingTop(look.x, look.z)?.way ?? null, look: [look.x, look.y, look.z].map((v) => +v.toFixed(2)), cam: camera.position.toArray().map((v) => +v.toFixed(2)) };
     magicNear = magicPullIn(blocked, full);
     if (magicNear !== null) { camera.position.sub(look).setLength(magicNear).add(look); cameraPulledIn = true; }
     const buildingGhost = blocked !== null && (magicNear === null || magicNear > blocked + 0.05);
@@ -2446,7 +2447,15 @@ function placeCamera() {
   // walls), the camera stood inside the walker's legs -- "a super zoomed view of the jeans, and
   // inside them". So it looks from the walker's eyes instead, the way the view faces, and the
   // walker is not drawn, until the view has room again (2026-11-12).
-  if (typeof walkerEyeView === "function" && walkerEyeView(cameraPulledIn ? (magicNear ?? blocked) : null)) return;
+  // (Not while the plain view swings round to your side to see past a wall: module 32 plainDodging.)
+  // Under the plain views there is no going to the eyes (the owner, 2026-12-03: "don't auto switch
+  // into first person or some ultra zoomed view"): where nothing round you clears, the view stands
+  // over you, looking down at you from a little behind (plainOverhead).
+  const pulledTo = cameraPulledIn ? (magicNear ?? blocked) : null;
+  if (magic && typeof plainViewOn === "function" && plainViewOn()) {
+    if (pulledTo !== null && pulledTo < PLAIN_OVERHEAD_UNDER_M && !(typeof plainDodging === "function" && plainDodging()) && plainOverhead()) return;
+    walkerEyeView(null);
+  } else if (typeof walkerEyeView === "function" && walkerEyeView(pulledTo)) return;
   // The ground stops it too. Not under the ground (a walker in a tunnel or a station has its
   // own bore to keep the camera in: constrainWorldCamera), and not from the air.
   cameraOnGround = false;
@@ -2466,6 +2475,23 @@ function placeCamera() {
 //: Pulled in closer than this to the walker, the view is from its eyes (placeCamera).
 const ORBIT_MIN_WALKER_M = 1.6;
 var walkerHiddenByCamera = false;
+//: The plain views' last resort, nearer than this to you (m): from over your head and a little
+//: behind, looking down at you -- the walker whole in the frame, never the walker's own eyes.
+const PLAIN_OVERHEAD_UNDER_M = 2.2;
+const PLAIN_OVERHEAD = { up_m: 3.4, back_m: 1.1 };
+function plainOverhead() {
+  if (typeof avatar === "undefined") return false;
+  const t = state.target, bx = Math.sin(state.yaw) * PLAIN_OVERHEAD.back_m, bz = Math.cos(state.yaw) * PLAIN_OVERHEAD.back_m;
+  // (Not up into a floor above: under a bay or an arcade it stands as high as there is room.)
+  const over = orbitBuildingTop(t.x + bx, t.z + bz);
+  let up = PLAIN_OVERHEAD.up_m;
+  if (over && over.top > t.y + 1.2) up = Math.max(1.2, Math.min(up, (over.base ?? t.y + 2.6) - t.y - 0.3));
+  camera.position.set(t.x + bx, t.y + up, t.z + bz);
+  camera.lookAt(t.x - bx * 0.6, t.y + 0.4, t.z - bz * 0.6);
+  if (walkerHiddenByCamera) { walkerHiddenByCamera = false; if (!state.firstPerson && !avatar.userData?.inCar) avatar.visible = true; }
+  fitViewToAltitude();
+  return true;
+}
 function walkerEyeView(pulledTo) {
   const walker = typeof avatar !== "undefined" && !state.explore && !(typeof ATTACH !== "undefined" && ATTACH)
     && typeof walkerGroundAt === "function" && Math.hypot(state.target.x - avatar.position.x, state.target.z - avatar.position.z) < 0.5;
@@ -2573,6 +2599,9 @@ function buildingTopAt(x, z) {
 //: would be inside a building below its roof (less ORBIT_WALL_GAP_M, and clear of the wall to
 //: either side), or null when nothing is in the way. The building the target is in (the walker
 //: indoors) is not in the way: that view is the walker's own.
+//: Under the plain views, how far from you your own building's footprint is let pass (a doorway's
+//: recess, a stoop under a bay) before it stops the view as any wall would.
+const ORBIT_HOME_RECESS_M = 1.4;
 function orbitBlockedAt(target, position) {
   const dx = position.x - target.x, dy = position.y - target.y, dz = position.z - target.z;
   const length = Math.hypot(dx, dy, dz);
@@ -2580,7 +2609,12 @@ function orbitBlockedAt(target, position) {
   const home = orbitBuildingTop(target.x, target.z)?.way || null;
   const ux = dx / length, uy = dy / length, uz = dz / length;
   const ceiling = target.y + ORBIT_TALLEST_M;
-  const inWall = (x, y, z) => { const hit = orbitBuildingTop(x, z); return Boolean(hit && hit.way !== home && y < hit.top); };
+  // (Under the plain views, out of doors, the building you stand against is a wall like any
+  // other past the first step or so -- a doorway's recess is in its footprint: the view from
+  // behind a walker with its back to a house front was drawn from inside the front room.)
+  const strict = typeof plainViewOn === "function" && plainViewOn() && !state.indoors;
+  const inWall = (x, y, z) => { const hit = orbitBuildingTop(x, z); if (!hit || !(y < hit.top)) return false;
+    return hit.way !== home || (strict && Math.hypot(x - target.x, z - target.z) > ORBIT_HOME_RECESS_M); };
   const side = (s) => [target.x + ux * s, target.y + uy * s, target.z + uz * s];
   // Room to either side: a view along a wall at a slant would otherwise have it in its near plane.
   const crowded = (s) => {
