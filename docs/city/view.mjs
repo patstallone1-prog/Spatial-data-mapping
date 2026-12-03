@@ -8509,6 +8509,28 @@ diffuseColor.rgb *= kbCloth;`);
     if (bodyTurns.size > 3000) for (const [k, q] of bodyTurns) if (now - q.t > 3000) bodyTurns.delete(k);
     return b.off;
   }
+  //: For checking (kerbsideCity().fairs().goers): of those whose day is planned, how many are
+  //: at each weekend venue in their plans and now, and how many of those the crowd's scan has.
+  function eventGoers() {
+    const c = district.city;
+    if (!c) return null;
+    const tt = fleetAt(Date.now()), inScan = new Set(scan.people.map((e) => e.p.id));
+    const out = { day: tt.day, weekday: tt.weekday, gameMinute: Math.round(tt.gameMinute), minute: +tt.minute.toFixed(1), people: c.roster.people.size, planned: 0, planned_at: {}, now_at: {}, scanned: 0, sample: [] };
+    for (const p of c.roster.people.values()) {
+      const tp = timeFor(p.id, tt), plan = c.plans.get(`${p.id}:${tp.day}`);
+      if (!plan) continue;
+      out.planned += 1;
+      for (const s of plan.segs) {
+        if (s.act?.kind !== "event") continue;
+        out.planned_at[s.place] = (out.planned_at[s.place] || 0) + 1;
+        if (tp.minute < s.t0 || tp.minute >= s.t1) continue;
+        out.now_at[s.place] = (out.now_at[s.place] || 0) + 1;
+        if (inScan.has(p.id)) out.scanned += 1;
+        if (out.sample.length < 4) out.sample.push({ id: p.id, kind: s.kind, t0: +s.t0.toFixed(1), t1: +s.t1.toFixed(1), at: +tp.minute.toFixed(1), day: tp.day });
+      }
+    }
+    return out;
+  }
   function frameCity(ms, dt, now, focus) {
     const c = district.city, D = district.drivers, tt = fleetAt(ms), gms = tt.gameMs;
     eyeNow();
@@ -10588,7 +10610,7 @@ diffuseColor.rgb *= kbCloth;`);
         return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
       },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
-    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), fairs: () => fairs.report(), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), fairs: () => ({ ...fairs.report(), goers: eventGoers() }), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;

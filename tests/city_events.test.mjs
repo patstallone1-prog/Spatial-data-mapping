@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loadRules } from "../docs/city/core.mjs";
+import { cityTime, loadRules } from "../docs/city/core.mjs";
+import { clockOf, fleetTime } from "../docs/city/clock.mjs";
+import { Streets } from "../docs/city/people.mjs";
 import { Roster, City } from "../docs/city/fleet.mjs";
 import { ROW_M, WEEKEND_EVENTS, alongWay, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf, wayIn, wayLength } from "../docs/city/events.mjs";
 
@@ -130,4 +132,30 @@ test("the people at an event are in the crowd's scan near its venue: it is out i
   assert.equal(city.scanMore(Infinity, true).people.length, 1, "at the market, seen from beside it");
   city.scanBegin(0, { x: 900, z: 900 }, 120);
   assert.equal(city.scanMore(Infinity, true).people.length, 0, "not from across the district");
+});
+
+test("on the game's clock a household at the market is there for it: not walked off to their next stop before it began", () => {
+  // The day is planned in game minutes and walked in real ones: a walk on to the next stop is game
+  // hours long, and leaving early for it took the whole of a market's few real minutes.
+  const C = clockOf(R), fleetAt = (ms) => fleetTime(C, ms, R.clock.zone);
+  const ro = new Roster(R, { seed: "marina" });
+  ro.add(JSON.parse(readFileSync(new URL("../server/city/canon/marina.json", import.meta.url))).places.map((p) => ({ ...p, keys: new Set(p.keys) })));
+  const city = new City(R, ro, new Streets([{ kind: "street", pts: [[-3000, -1000], [0, -1000]], lanes: 2, oneway: 0, id: "a", name: "A" }]), { seed: "marina", timeAt: fleetAt });
+  let k = 3; while (cityTime(C.sun(k).noon).weekday !== 0) k += 1;
+  const t = fleetAt(C.real(C.sun(k).noon - 2 * 3600_000));
+  let planned = 0, kept = 0, there = 0, gap = 0, n = 0;
+  for (const p of ro.people.values()) {
+    if (n++ > 2500) break;
+    if (!city.withMeetings(p, t, city.baseDay(p, t)).some((a) => a.kind === "event" && a.place === "event:fort-mason-market")) continue;
+    planned += 1;
+    const segs = city.planOf(p, t).segs, i = segs.findIndex((s) => s.act?.kind === "event");
+    if (i < 0) continue;
+    kept += 1;
+    if (t.minute >= segs[i].t0 && t.minute < segs[i].t1) there += 1;
+    // In at the gate as they get there: no time out of sight between the walk there and the stay.
+    if (segs[i - 1]?.kind === "go" && segs[i].t0 - segs[i - 1].t1 > 0.01) gap += 1;
+  }
+  assert.ok(planned > 40 && kept / planned > 0.8, `${kept} of ${planned} who planned the market had it in their day`);
+  assert.ok(there > 15, `${there} at the market at ten`);
+  assert.equal(gap, 0);
 });
