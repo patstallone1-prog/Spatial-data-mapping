@@ -390,7 +390,7 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
     mindOf: (id) => minds.get(id) || null,
     report: () => ({
       minds: minds.size, chats: [...chats.values()].map((c) => ({ id: c.id, ids: c.ids, walking: c.walking, left_s: +((c.until - performance.now()) / 1000).toFixed(1), turns: c.turns.length, told: c.told.size,
-        state: chatState(c, (performance.now() - c.t0) / 1000).state })),
+        state: chatState(c, (performance.now() - c.t0) / 1000).state, spots: Object.fromEntries([...c.spots].map(([id, q]) => [id, [+q.x.toFixed(2), +q.z.toFixed(2)]])) })),
       groups: [...new Set(groups.values())].map((g) => g.ids), pending: pending.size, stats: { ...stats },
       news: [...minds.values()].filter((m) => m.mem.length).slice(0, 40).map((m) => ({ id: m.id, mem: m.mem.map((q) => `${q.kind}${q.from ? "<" + q.from : ""}#${q.hops}`) })),
     }),
