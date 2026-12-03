@@ -125,3 +125,18 @@ def test_the_park_models_keep_to_the_near_budget_and_replace_the_boxes():
     assert 'PARK_MODEL_FOR = [["park:picnic", "picnic-table"], ["park:bench", "park-bench"]]' in m18
     assert "city/models/street/${model}.glb" in m18 and "box.visible = false" in m18
     assert "placeParkModule(benchParts(" not in m18 and "placeParkModule(picnicParts(" not in m18
+
+
+def test_the_office_models_are_the_set_fitted_cc0_and_small():
+    office = ROOT / "docs/city/models/office"
+    manifest = json.loads((office / "models.json").read_text())["models"]
+    assert set(manifest) == set(polyhaven_models.OFFICE)
+    for name, row in manifest.items():
+        glb = office / row["file"]
+        assert glb.read_bytes()[:4] == b"glTF", name
+        assert row["license"] == "CC0-1.0" and row["authors"], name
+        assert row["triangles"] <= polyhaven_models.OFFICE[name]["triangles"], name
+        assert glb.stat().st_size < 200_000, name
+    # Desks fitted along the ground (their own height); a 15-inch laptop, not Poly Haven's 65 cm one.
+    assert manifest["office-desk"]["size_m"][0] == 1.4 and 0.7 < manifest["office-desk"]["size_m"][1] < 0.8
+    assert abs(manifest["laptop"]["size_m"][0] - 0.36) < 0.01

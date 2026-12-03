@@ -47,6 +47,7 @@ import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
+import { deskKit } from "./desk-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
@@ -299,6 +300,8 @@ export async function startCity(ctx) {
   // model from the user's object lab, fetched the first time it is seen.
   const OBJ = await fetch(ctx.asset("city/objects.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const kit = OBJ && ctx.loadModel ? objectKit(THREE, ctx, OBJ, R) : null;
+  // Desks and what is on them, Poly Haven's CC0 models (desk-kit.mjs).
+  const desks = ctx.loadModel ? deskKit(THREE, { loadModel: ctx.loadModel, asset: ctx.asset }) : null;
   // The imported plate and bowl (tableware.mjs): fetched when the first is laid, not now.
   if (ctx.loadModel) useImportedWare(THREE, { loadModel: ctx.loadModel, asset: ctx.asset });
   const tolls = await fetch(ctx.asset("highway-tolls.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -4438,7 +4441,8 @@ diffuseColor.rgb *= kbCloth;`);
       // (Its walls, wood, seats and pictures by what it serves: restaurant-scene.mjs restaurantLook.)
       const called=view.bizAt(place.id)?.name || place.name || R.stores.kinds[F.restaurant.service.kind]?.name;
       const finish=restaurantLook(called,`${F.restaurant.service.kind||""} ${(Array.isArray(place.keys)||place.keys instanceof Set?[...place.keys]:[place.keys||""]).join(" ")}`,F.restaurant.service.tier||F.restaurant.service.style,hash32(String(place.id)));
-      const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish});
+      const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish,deskModels:Boolean(desks)});
+      for(const spot of room.userData.desks||[])desks.dress(room,spot);
       g.add(room);g.userData.panel=room.userData.panel;
       return g;
     }
@@ -4460,7 +4464,12 @@ diffuseColor.rgb *= kbCloth;`);
     g.add(shell);
     // The room fitted to its trade (store-room.mjs): the till by the door, the walls and the floor
     // as such a shop has them, the stock room behind. (Before, a counter straight across.)
-    if (F.store) g.add(storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint }));
+    if (F.store) {
+      const fx = storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint, deskModels: Boolean(desks) });
+      g.add(fx);
+      // Its desks: Poly Haven's, and what is on them (desk-kit.mjs).
+      for (const spot of fx.userData.desks) desks.dress(fx, spot);
+    }
     // A supermarket's shelves stocked with what it sells, each product where its aisle is and
     // faced the way a store faces it (shelf-stock.mjs), its strip lights over the aisles.
     if (F.store?.shelves?.length) stockRoom(g, place, F.store);

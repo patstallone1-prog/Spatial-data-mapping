@@ -67,7 +67,10 @@ export function artSpots(len, openings, against = [], A = ART) {
   }
   return out;
 }
-export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
+// ``deskModels``: the manager's desk keeps its top, legs and chair, and what is on it is left to
+// desk-kit.mjs (a laptop, papers, a lamp): its spot is put in ``group.userData.desks``.
+export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,deskModels=false}) {
+  const desks=[];
   const group=new T.Group(), surfaces=new Map(), geo=new Map(), batches=new Map();
   const material=(c,extra={})=>{const k=c+JSON.stringify(extra);if(!surfaces.has(k))surfaces.set(k,new T.MeshLambertMaterial({color:c,emissive:new T.Color(c).multiplyScalar(.30),...extra}));return surfaces.get(k);};
   const wood=material(finish.wood||0x9a6742), dark=material(0x30383a), steel=material(0xaab8b7), edge=material(0x647575),
@@ -328,8 +331,10 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
       // The manager's corner: a desk, its computer and a chair, a filing cabinet and the rota.
       const sd=f.side||1;frame=frame.clone().multiply(new T.Matrix4().makeRotationY(-sd*Math.PI/2));
       box(0,.72,0,f.w,.04,f.d,wood);for(const x of [-1,1])box(x*(f.w/2-.03),.36,0,.04,.72,f.d-.04,edge);
-      box(-.15,.98,.12,.5,.32,.03,dark);box(-.15,.98,.105,.46,.28,.01,screen);box(-.15,.78,.16,.06,.12,.06,dark);
-      box(-.15,.745,-.08,.42,.015,.14,dark);box(.3,.745,-.06,.07,.02,.1,dark);
+      // (The manager sits on -z, the chair's side.)
+      if(deskModels)desks.push({m:frame.clone(),w:f.w,d:f.d,h:.74,user:-1,seed:Math.floor(f.w*7919+f.d*104729+(f.x||0)*131+(f.z||0)*17)>>>0});
+      else{box(-.15,.98,.12,.5,.32,.03,dark);box(-.15,.98,.105,.46,.28,.01,screen);box(-.15,.78,.16,.06,.12,.06,dark);
+      box(-.15,.745,-.08,.42,.015,.14,dark);box(.3,.745,-.06,.07,.02,.1,dark);}
       box(f.w/2-.22,.36,0,.38,.7,.5,edge);
       box(0,.47,-.55,.46,.06,.44,dark);box(0,.75,-.76,.44,.5,.05,dark);round(0,.24,-.55,.06,.46,.06,steel);
       label("Rota",0,1.6,.27,.5,.14);continue;
@@ -364,7 +369,7 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true}) {
     const mesh=new T.InstancedMesh(geometry,m,instances.length);
     instances.forEach((x,i)=>mesh.setMatrixAt(i,x));group.add(mesh);
   }
-  group.name="restaurant-interior";group.userData.panel=panel;group.userData.seats=seats;
+  group.name="restaurant-interior";group.userData.panel=panel;group.userData.seats=seats;group.userData.desks=desks;
   return group;
 }
 

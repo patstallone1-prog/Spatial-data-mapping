@@ -34,9 +34,40 @@ MODELS: dict[str, dict] = {
                    "finish": {"timber": {"roughness": 0.88, "metal": 0.0}, "": {"roughness": 0.6, "metal": 0.0}}},
 }
 
+# The office set (docs/city/models/office/): the desks of the service shops' back rooms and the
+# restaurants' manager's corners (store-room.mjs, restaurant-scene.mjs), and what is on them, in
+# place of the slab-and-box desks and the boxes standing for a screen, a keyboard and papers
+# (docs/city/desk-kit.mjs lays them out). Desks are fitted along the ground as the park pieces are;
+# what goes on a desk keeps Poly Haven's own measured size (``true_size``).
+OFFICE: dict[str, dict] = {
+    "office-desk": {"asset": "metal_office_desk", "replaces": "store-room.mjs desk, restaurant-scene.mjs office desk",
+                    "keep": None, "length_m": 1.4, "depth_m": 0.7, "triangles": 3000, "texture_px": 512,
+                    "finish": {"": {"roughness": 0.55, "metal": 0.0}}},
+    "school-desk": {"asset": "SchoolDesk_01", "replaces": "store-room.mjs desk (a plainer one)",
+                    "keep": None, "length_m": 1.2, "depth_m": 0.6, "triangles": 2500, "texture_px": 512,
+                    "finish": {"": {"roughness": 0.7, "metal": 0.0}}},
+    # (Poly Haven's "classic" laptop is modelled 65 cm across: brought to a 15-inch one's 36 cm.)
+    "laptop": {"asset": "classic_laptop", "replaces": "the box screen and keyboard on a desk", "keep": None,
+               "uniform_m": 0.36, "triangles": 2500, "texture_px": 256, "finish": {"": {"roughness": 0.45, "metal": 0.0}}},
+    "papers": {"asset": "office_notepads", "replaces": "box papers on a desk", "keep": ["office_notepads_a4_stack", "office_notepads_a4_a"],
+               "true_size": True, "turn": False, "triangles": 300, "texture_px": 256, "finish": {"": {"roughness": 0.9, "metal": 0.0}}},
+    "legal-pad": {"asset": "office_notepads", "replaces": "box papers on a desk", "keep": ["office_notepads_yellow_pad"],
+                  "true_size": True, "turn": False, "triangles": 200, "texture_px": 256, "finish": {"": {"roughness": 0.9, "metal": 0.0}}},
+    "notes": {"asset": "office_notepads", "replaces": "box papers on a desk", "keep": ["office_notepads_note_stack", "office_notepads_sticky_stack"],
+              "true_size": True, "turn": False, "triangles": 200, "texture_px": 256, "finish": {"": {"roughness": 0.9, "metal": 0.0}}},
+    "notebook": {"asset": "binder_notebook", "replaces": "box files on a desk", "keep": ["binder_notebook_closed"],
+                 "true_size": True, "turn": False, "triangles": 900, "texture_px": 256, "finish": {"": {"roughness": 0.8, "metal": 0.0}}},
+    "clipboard": {"asset": "clipboard", "replaces": "box papers on a desk", "keep": None,
+                  "true_size": True, "turn": False, "triangles": 900, "texture_px": 256, "finish": {"": {"roughness": 0.75, "metal": 0.0}}},
+    "desk-lamp": {"asset": "desk_lamp_arm_01", "replaces": "a desk's lamp", "keep": None,
+                  "uniform_m": None, "true_size": True, "turn": False, "triangles": 2500, "texture_px": 256,
+                  "finish": {"": {"roughness": 0.5, "metal": 0.0}}},
+}
+SETS = {"street": MODELS, "office": OFFICE}
 
-def fetch(name: str, out: Path) -> dict:
-    spec = MODELS[name]
+
+def fetch(name: str, out: Path, models: dict | None = None) -> dict:
+    spec = (models or MODELS)[name]
     asset = spec["asset"]
     info = json.loads(get(f"{API}/info/{asset}"))
     g = json.loads(get(f"{API}/files/{asset}"))["gltf"]["1k"]["gltf"]
@@ -55,10 +86,12 @@ def fetch(name: str, out: Path) -> dict:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("out", type=Path)
+    p.add_argument("--set", default="street", choices=sorted(SETS))
     a = p.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
-    rows = {name: fetch(name, a.out) for name in MODELS}
-    (a.out / "fetched.json").write_text(json.dumps({"models": rows, "fit": MODELS}, indent=1) + "\n")
+    models = SETS[a.set]
+    rows = {name: fetch(name, a.out, models) for name in models}
+    (a.out / "fetched.json").write_text(json.dumps({"models": rows, "fit": models}, indent=1) + "\n")
     for r in rows.values():
         print(r["model"], r["asset"], r["polycount"], r["dimensions_mm"])
     return 0
