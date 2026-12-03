@@ -148,7 +148,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     if (!S.place || (S.F && !S.plan?.fitted)) return;
     obj.updateWorldMatrix(true, false);
     const w = new THREE.Vector3(0, 0, 0).applyMatrix4(obj.matrixWorld);
-    const t = { kind: role === "self_checkout" ? "self" : "staffed", lane: S.tills.length + 1, at: { x: w.x, z: w.z }, fitted: true };
+    const t = { kind: role === "self_checkout" ? "self" : "staffed", lane: S.tills.length + 1, at: { x: w.x, z: w.z }, fitted: true, obj };
     S.tills.push(t);
     if (S.grid) placeTill(t);
   }
@@ -165,6 +165,13 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   //: A fitted till's places: its customer's on the side toward the door, its cashier's behind it,
   //: its line back from the customer's (none: a till walled in, left alone).
   function placeTill(t) {
+    // (Where the lane stands: its middle as built -- the hook comes before its counter is made,
+    // and the fixture's own origin can be at one end of it.)
+    if (t.obj) {
+      t.obj.updateWorldMatrix(true, true);
+      const b = new THREE.Box3().setFromObject(t.obj);
+      if (!b.isEmpty()) { const c = b.getCenter(new THREE.Vector3()); t.at = { x: c.x, z: c.z }; }
+    }
     const l = S.F.local(t.at.x, t.at.z), p = tillPlaces(l.v, l.u, (x, z) => S.grid.freeAt(x, z), 0);
     if (!p) return;
     t.local = p.shopper; t.cashier = p.cashier;
