@@ -295,10 +295,10 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
         if (mb.chat || groups.has(b.id)) continue;
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (d > MIND.notice_m) continue;
+        if (now - (ma.again.get(b.id) ?? -Infinity) < MIND.again_s * 1000) continue;
         // (Not stopped in the road, nor at a crossing's kerb waiting for the lights.)
         if (onRoad(a.x, a.z) || onRoad(b.x, b.z)) continue;
         const key = pairKey(a.id, b.id);
-        if (now - (ma.again.get(b.id) ?? -Infinity) < MIND.again_s * 1000) continue;
         if (!sees(a, b.x, b.z, blocked) && !sees(b, a.x, a.z, blocked)) continue;
         let p = pending.get(key);
         if (!p) {

@@ -527,7 +527,7 @@ export class City {
     this.streets = streets;
     streets.setPreferences?.(this.R.traffic);
     for (const pl of this.roster.places.values()) pl.node = streets.nearest(pl.x, pl.z, "walk", 120) ?? pl.node;
-    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null;
+    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
     this.shopBooks = new Map(); this.admitted = new Map(); this.staffLanes = new Map(); this._footprints = null;
     this._walkOffsets = null;
     this.rackTaken = new Map();
@@ -2242,8 +2242,9 @@ export class City {
     if (place.inside && focus && Math.hypot(place.x - focus.x, place.z - focus.z) < INDOOR_REACH_M) {
       const lane = seg.lane !== undefined ? { k: seg.lane } : a.kind === "work" && COUNTER_ROLES.has(p.role) ? this.staffLane(place, p) : null;
       // (More staff on than the counter has lanes for: the rest are in the back, not seen; and
-      // the customers beyond the drawn floor's places are further in, among the aisles.)
-      if (lane?.back || (seg.lane !== undefined && seg.lane >= shopSeen(place))) return null;
+      // the customers beyond the drawn floor's places are further in, among the aisles -- unless
+      // it is the shop you are in, whose floor is walked (view.mjs walkedShop): all of them there.)
+      if (lane?.back || (seg.lane !== undefined && seg.lane >= shopSeen(place) && String(place.id) !== this.walkedShop)) return null;
       const spot = indoorSpot(p, a, place, t, lane);
       // A household's shopping (pantry.mjs): the list, the carrier, how far through the visit -- the
       // shop floor walks them along the shelves for it (shop-floor.mjs).

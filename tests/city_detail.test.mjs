@@ -99,7 +99,8 @@ test("the view draws by tier, culls the traffic to the view, and tracks the area
   assert.doesNotMatch(VIEW, /lowCars|city-traffic-low/);
   // Tracked only: not placed every frame, and not drawn; nor someone in a shop out of sight.
   assert.match(VIEW, /if \(was\.tier === TRACKED\) \{ trackedPeople \+= 1; continue; \}/);
-  assert.match(VIEW, /pos\.indoors && pos\.indoors !== shop\.place\?\.id/);
+  // (Indoors and not the shop you are in -- its room, or the fitted interior you walked into.)
+  assert.match(VIEW, /pos\.indoors && String\(pos\.indoors\) !== String\(shop\.place\?\.id \?\? floor\.placeId\(\)\)/);
   assert.match(VIEW, /scanReach = trackReach\(focus\)/);
   // The ride's route stretches the field.
   assert.match(VIEW, /detailField\(\{ x: focus\.x, z: focus\.z \}, \{ vx: fv\.vx, vz: fv\.vz, ahead: routeAheadNow\(\), look: EYE\.ok \? \[EYE\.fx, EYE\.fz\] : null \}\)/);

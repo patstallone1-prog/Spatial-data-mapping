@@ -17,6 +17,7 @@
 import { lanePoints } from "./grocery-room.mjs";
 import { Queue, STEER, runTask, steer, storeNav, task } from "./npc-steer.mjs";
 import { canWalkStore } from "./store-room.mjs";
+import { canWalkFitted, shelvesOf, tillPlaces } from "./fitted-floor.mjs";
 import { carrierSpec, trolleyLoad } from "./shopping.mjs";
 import { hash32, rng } from "./people.mjs";
 
@@ -144,10 +145,41 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
 
   //: A fitted interior's till (retail-fixtures.mjs): ``obj`` the fixture, its role.
   function till(obj, { role }) {
-    if (!S.place || S.F) return;
+    if (!S.place || (S.F && !S.plan?.fitted)) return;
     obj.updateWorldMatrix(true, false);
     const w = new THREE.Vector3(0, 0, 0).applyMatrix4(obj.matrixWorld);
-    S.tills.push({ kind: role === "self_checkout" ? "self" : "staffed", lane: S.tills.length + 1, at: { x: w.x, z: w.z }, fitted: true });
+    const t = { kind: role === "self_checkout" ? "self" : "staffed", lane: S.tills.length + 1, at: { x: w.x, z: w.z }, fitted: true };
+    S.tills.push(t);
+    if (S.grid) placeTill(t);
+  }
+  //: A fitted interior made walkable (fitted-floor.mjs): its frame ``F``, its ``plan`` (the grid
+  //: of what stands on its floor) and ``parent``, whose parent the carts are drawn in. The other
+  //: shoppers are walked in it from then on as in a shop room.
+  function navigate({ F, plan, parent }) {
+    if (!S.place || (S.plan && !S.plan.fitted)) return false;
+    Object.assign(S, { F, plan, floorY: F.y, parent, agents: new Map(), shelvesN: -1 });
+    S.grid = storeNav(plan, canWalkFitted, 0.3);
+    for (const t of S.tills) placeTill(t);
+    return true;
+  }
+  //: A fitted till's places: its customer's on the side toward the door, its cashier's behind it,
+  //: its line back from the customer's (none: a till walled in, left alone).
+  function placeTill(t) {
+    const l = S.F.local(t.at.x, t.at.z), p = tillPlaces(l.v, l.u, (x, z) => S.grid.freeAt(x, z), 0);
+    if (!p) return;
+    t.local = p.shopper; t.cashier = p.cashier;
+    t.queue = new Queue(t.local, p.back, { free: (x, z) => S.grid.freeAt(x, z), most: 6 });
+  }
+  //: The tills the other shoppers can use (a fitted one walled in has no place to stand).
+  const tillsUp = () => S.tills.filter((t) => t.local && t.queue);
+  //: The shelves to walk up to: a shop room's plan's; a fitted interior's from where its stock is
+  //: drawn (worked out again as more of it comes).
+  function shelves() {
+    if (S.plan?.fitted && S.shelvesN !== S.items.length) {
+      S.shelvesN = S.items.length;
+      S.plan.shelves = shelvesOf(S.items.map((it) => { const l = S.F.local(it.x, it.z); return { key: `${it.obj?.uuid}|${it.sku}`, x: l.v, z: l.u }; }), (x, z) => S.grid.freeAt(x, z));
+    }
+    return S.plan?.shelves || [];
   }
 
   // ---- you ----------------------------------------------------------------------------------------
@@ -338,40 +370,40 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     if (!S.grid) return;
     S.seen += 1;
     const list = [];
-    for (const [id, a] of S.agents) { if (a.touched < S.seen - 2) { S.agents.delete(id); dropCarrier(a); for (const t of S.tills) t.queue.leave(id); continue; } if (!a.out) list.push(a); if (a.ghost && !a.out) list.push(a.ghost); }
+    for (const [id, a] of S.agents) { if (a.touched < S.seen - 2) { S.agents.delete(id); dropCarrier(a); for (const t of tillsUp()) t.queue.leave(id); continue; } if (!a.out) list.push(a); if (a.ghost && !a.out) list.push(a.ghost); }
     // You are in the way like anyone (and, at a till, in its line).
     const me = S.F.local(you.x, you.z), body = { id: "you", x: me.v, z: me.u, moving: Boolean(you.moving), vx: 0, vz: 0 };
-    for (const t of S.tills) { const d = Math.hypot(t.local.x - body.x, t.local.z - body.z); if (d < 0.9) t.queue.join("you"); else if (t.queue.place("you") >= 0 && d > 2) t.queue.leave("you"); }
+    for (const t of tillsUp()) { const d = Math.hypot(t.local.x - body.x, t.local.z - body.z); if (d < 0.9) t.queue.join("you"); else if (t.queue.place("you") >= 0 && d > 2) t.queue.leave("you"); }
     steer([...list, body], dt, S.grid);
   }
   function shopperTask(a) {
     if (a.list) return listTask(a);
-    const r = rng(a.id, S.place.id, S.seen), shelves = (S.plan.shelves || []).filter((s) => s.section !== "checkout");
+    const r = rng(a.id, S.place.id, S.seen), shelfs = shelves().filter((s) => s.section !== "checkout");
     const front = (sh) => S.grid.nearestFree(sh.x - Math.sin(sh.yaw) * (sh.deep / 2 + 0.45), sh.z - Math.cos(sh.yaw) * (sh.deep / 2 + 0.45));
     const steps = [];
-    for (let k = 0, n = 2 + Math.floor(r() * 3); k < n && shelves.length; k += 1) {
-      const sh = shelves[Math.floor(r() * shelves.length)], s = front(sh);
+    for (let k = 0, n = 2 + Math.floor(r() * 3); k < n && shelfs.length; k += 1) {
+      const sh = shelfs[Math.floor(r() * shelfs.length)], s = front(sh);
       if (s) steps.push({ x: s.x, z: s.z, dwell: 2.5 + r() * 4, face: sh.yaw + Math.PI, reach: true, label: "looking along the shelves" });
     }
-    const tills = S.tills.filter((t) => t.kind === "self" || t.lane <= 2);
+    const tills = tillsUp().filter((t) => t.kind === "self" || t.lane <= 2);
     const tl = tills.length ? tills[Math.floor(r() * tills.length)] : null;
     if (tl) steps.push({ x: tl.local.x, z: tl.local.z + S.queues.length * 0, dwell: 4 + r() * 3, queue: tl, label: tl.kind === "self" ? "scanning their shopping" : "paying" });
     const out = S.grid.nearestFree(S.plan.doorX, 0.8);
     if (out) steps.push({ x: out.x, z: out.z, dwell: 0.5, label: "heading out", leave: true });
     // Another shelf of the same section when one cannot be reached; another till when its line is too long.
     return task(steps, (st) => {
-      if (st.queue) { const other = S.tills.find((t) => t !== st.queue && !t.queue.full()); return other ? { ...st, x: other.local.x, z: other.local.z, queue: other } : null; }
-      const sh = shelves[Math.floor(r() * shelves.length)], s = sh && front(sh);
+      if (st.queue) { const other = tillsUp().find((t) => t !== st.queue && !t.queue.full()); return other ? { ...st, x: other.local.x, z: other.local.z, queue: other } : null; }
+      const sh = shelfs[Math.floor(r() * shelfs.length)], s = sh && front(sh);
       return s ? { ...st, x: s.x, z: s.z, face: sh.yaw + Math.PI } : null;
     });
   }
   function staffTask(a) {
     // The first staff at the lanes, a cashier to each; the rest filling the shelves from the back.
-    const staffed = S.tills.filter((t) => t.kind === "staffed" && t.cashier), k = [...S.agents.values()].filter((x) => x.staff && x !== a).length;
+    const staffed = tillsUp().filter((t) => t.kind === "staffed" && t.cashier), k = [...S.agents.values()].filter((x) => x.staff && x !== a).length;
     if (k < staffed.length) { const c = S.grid.nearestFree(staffed[k].cashier.x, staffed[k].cashier.z, 3) || staffed[k].cashier; return task([{ x: c.x, z: c.z, dwell: 1e9, label: "on the till", staffPost: true }]); }
     const r = rng(a.id, S.seen), part = (S.plan.fixtures || []).find((f) => f.role === "partition");
     const back = S.grid.nearestFree(part ? part.door : 0, part ? part.z - 0.6 : S.plan.depth - 1) || { x: 0, z: S.plan.depth - 1 };
-    const shelves = S.plan.shelves || [], sh = shelves[Math.floor(r() * shelves.length)];
+    const all = shelves(), sh = all[Math.floor(r() * all.length)];
     const s = sh && S.grid.nearestFree(sh.x - Math.sin(sh.yaw) * (sh.deep / 2 + 0.45), sh.z - Math.cos(sh.yaw) * (sh.deep / 2 + 0.45));
     return task([{ x: back.x, z: back.z, dwell: 3, label: "fetching stock from the back" }, ...(s ? [{ x: s.x, z: s.z, dwell: 8, face: sh.yaw + Math.PI, reach: true, label: "stocking the shelves", act: "restock" }] : [])]);
   }
@@ -435,23 +467,23 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const takeS = stops.reduce((n, s) => n + 3 + s.qty * 0.8, 0);
     // (Time in hand: a few looks along the shelves on the way, about two thirds of it.)
     let spare = Math.max(0, (a.leftS - walkS - takeS - pay - 30) * 0.65);
-    const shelves = (S.plan.shelves || []).filter((sh) => sh.section !== "checkout");
+    const shelfs = shelves().filter((sh) => sh.section !== "checkout");
     const front = (sh) => S.grid.nearestFree(sh.x - Math.sin(sh.yaw) * (sh.deep / 2 + 0.45), sh.z - Math.cos(sh.yaw) * (sh.deep / 2 + 0.45));
     for (const s of stops) {
-      if (spare > 8 && shelves.length && r() < 0.4) {
-        const sh = shelves[Math.floor(r() * shelves.length)], f = front(sh), d = Math.min(spare, 5 + r() * 9);
+      if (spare > 8 && shelfs.length && r() < 0.4) {
+        const sh = shelfs[Math.floor(r() * shelfs.length)], f = front(sh), d = Math.min(spare, 5 + r() * 9);
         if (f) { steps.push({ x: f.x, z: f.z, dwell: d, face: sh.yaw + Math.PI, reach: true, label: "looking along the shelves" }); spare -= d; }
       }
       steps.push({ x: s.stand.x, z: s.stand.z, dwell: 2 + s.qty * 0.8 + r() * 2, face: s.face, reach: true, take: s.sku, qty: s.qty, label: `taking ${name(s.sku).toLowerCase()}` });
     }
-    const open = S.tills.filter((t) => laneOpen(t, a.hour ?? 12) && (t.kind !== "self" || units <= 15));
-    const tl = (open.length ? open : S.tills).slice().sort((x, y) => (x.queue?.ids.length || 0) - (y.queue?.ids.length || 0) || (x.kind === "self") - (y.kind === "self"))[0];
+    const open = tillsUp().filter((t) => laneOpen(t, a.hour ?? 12) && (t.kind !== "self" || units <= 15));
+    const tl = (open.length ? open : tillsUp()).slice().sort((x, y) => (x.queue?.ids.length || 0) - (y.queue?.ids.length || 0) || (x.kind === "self") - (y.kind === "self"))[0];
     if (tl) steps.push({ x: tl.local.x, z: tl.local.z, dwell: pay, queue: tl, label: tl.kind === "self" ? "scanning their shopping" : "paying", act: "pay" });
     else steps.push({ x: door.x, z: door.z, dwell: 0.5, label: "heading out", act: "pay" });
     if (a.carrier === "basket") steps.push({ x: door.x, z: door.z, dwell: 1.1, label: "putting the basket back", act: "drop" });
     steps.push({ x: door.x, z: door.z, dwell: 0.6, label: "heading out", act: "out" });
     return task(steps, (st) => {
-      if (st.queue) { const other = S.tills.find((t) => t !== st.queue && !t.queue.full()); return other ? { ...st, x: other.local.x, z: other.local.z, queue: other } : null; }
+      if (st.queue) { const other = tillsUp().find((t) => t !== st.queue && !t.queue.full()); return other ? { ...st, x: other.local.x, z: other.local.z, queue: other } : null; }
       if (st.take) { const s2 = shelfStop(st.take, a.x + (r() - 0.5) * 3, a.z + (r() - 0.5) * 3); return s2 ? { ...st, x: s2.stand.x, z: s2.stand.z, face: s2.face } : null; }
       return null;
     });
@@ -562,5 +594,5 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     else st.label = st.queue.kind === "self" ? "scanning their shopping" : "paying";
   }
 
-  return { room, fitted, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
+  return { room, fitted, navigate, navigable: () => Boolean(S.plan?.fitted && S.grid), placeId: () => S.place?.id ?? null, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, fitted: Boolean(S.plan?.fitted), shelves: S.plan?.shelves?.length || 0, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, why: a.t?.log.at(-1)?.why || null, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
 }

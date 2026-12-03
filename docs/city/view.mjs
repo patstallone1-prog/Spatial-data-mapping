@@ -89,6 +89,7 @@ import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { shopWindow } from "./shop-window.mjs";
 import { shopFloor } from "./shop-floor.mjs";
+import { FITTED, fittedPlan, occupancy, takeQuad, takeTriangle } from "./fitted-floor.mjs";
 import { favourRun } from "./favour-run.mjs";
 import { onTheirWay } from "./npc-favours.mjs";
 import { doorHolds, swerveAhead } from "./npc-steer.mjs";
@@ -2107,10 +2108,15 @@ diffuseColor.rgb *= kbCloth;`);
   // A fitted interior's shelves and tills are drawn when it is (the hooks below), not when you go in:
   // kept a while, and given to the floor when you are inside.
   const fittedDrawn = [];
+  let fittedNavAt = -Infinity;
   function fittedFloor() {
     const place = ctx.insideFitted?.() && placeInside();
     if (!place) { if (floor.active() && !shop.place) floor.close(); return; }
-    if (floor.active()) return;
+    if (floor.active()) {
+      // (Its interior not drawn yet when you came in: walkable once it is.)
+      if (!shop.place && !floor.navigable() && performance.now() - fittedNavAt > 2000) { fittedNavAt = performance.now(); navFitted(place); }
+      return;
+    }
     floor.fitted(place);
     for (let k = fittedDrawn.length - 1; k >= 0; k -= 1) {
       const f = fittedDrawn[k];
@@ -2119,6 +2125,87 @@ diffuseColor.rgb *= kbCloth;`);
       const e = f.obj.matrixWorld.elements;
       if (Math.hypot(e[12] - place.x, e[14] - place.z) > 70) continue;
       if (f.till) floor.till(f.obj, f.till); else floor.stocked(f.sku, f.stock, f.list, f.have, f.obj);
+    }
+    fittedNavAt = performance.now();
+    navFitted(place);
+  }
+  // The shop's other shoppers in a fitted interior (fitted-floor.mjs): its floor made walkable from
+  // the interior as drawn -- the shop's frame in its building (shopFrame), and every wall, shelf,
+  // counter and piece of furniture between the ankle and the head taken off it -- so they are
+  // walked round its aisles to a till and out as in a shop room, never through what stands there.
+  const fittedCarts = new THREE.Group();
+  fittedCarts.name = "fitted-shop-carts";
+  group.add(fittedCarts);
+  const NB = new THREE.Box3(), NM = new THREE.Matrix4(), NI = new THREE.Matrix4(), NV = new THREE.Vector3();
+  function navFitted(place) {
+    try {
+      // (A shop with its stock on shelves: not a restaurant or a café, whose people are seated and
+      // served by restaurant-scene.mjs; walkable once its stock is drawn.)
+      if (view?.kitchenKind?.(place) || !floor.counterItems()) return false;
+      const F = shopFrame(place);
+      if (!F) return false;
+      // The interior the shop's shelves and tills are in.
+      let root = null;
+      for (const f of fittedDrawn) {
+        let o = f.obj;
+        while (o && o.userData?.surface !== "interior") o = o.parent;
+        if (!o?.parent) continue;
+        o.getWorldPosition(NV);
+        if (Math.hypot(NV.x - place.x, NV.z - place.z) < 90) { root = o; break; }
+      }
+      if (!root) return false;
+      const feet = me().y;
+      if (Number.isFinite(feet) && Math.abs(feet - F.y) < 3) F.y = feet;
+      const O = occupancy(F.W, F.D), lo = F.y + FITTED.low_m, hi = F.y + FITTED.high_m;
+      let tris = 0;
+      // A box's footprint, its four corners (at its foot) to the frame.
+      const box = (b, M) => {
+        const e = M.elements, pts = [];
+        for (const [x, z] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
+          const wx = e[0] * x + e[4] * b.min.y + e[8] * z + e[12], wz = e[2] * x + e[6] * b.min.y + e[10] * z + e[14], l = F.local(wx, wz);
+          pts.push(l.v, l.u);
+        }
+        takeQuad(O, pts);
+      };
+      root.updateWorldMatrix(true, true);
+      root.traverse((o) => {
+        if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        // (Not the stock on the shelves, nor the carts: the shelves they are on are what stands there.)
+        if (o.userData?.sharedInteriorAsset || o.userData?.shared || o.userData?.sharedModel) return;
+        const g = o.geometry;
+        g.boundingBox || g.computeBoundingBox();
+        if (o.isInstancedMesh) {
+          if (o.count > 400) return;
+          for (let i = 0; i < o.count; i += 1) {
+            o.getMatrixAt(i, NI); NM.multiplyMatrices(o.matrixWorld, NI);
+            NB.copy(g.boundingBox).applyMatrix4(NM);
+            if (NB.max.y >= lo && NB.min.y <= hi) box(g.boundingBox, NM);
+          }
+          return;
+        }
+        NB.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+        if (NB.max.y < lo || NB.min.y > hi) return;
+        const size = NB.getSize(NV);
+        // Something the size of a piece of furniture: its box; walls and the rest, triangle by triangle.
+        if (Math.max(size.x, size.z) < 2.5 || tris > FITTED.tris_most) { box(g.boundingBox, o.matrixWorld); return; }
+        const P = g.attributes.position, I = g.index, n = I ? I.count : P.count, e = o.matrixWorld.elements;
+        const at = (k, out) => { const x = P.getX(k), y = P.getY(k), z = P.getZ(k); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
+        const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
+        for (let t = 0; t + 2 < n && tris <= FITTED.tris_most; t += 3) {
+          at(I ? I.getX(t) : t, A); at(I ? I.getX(t + 1) : t + 1, B); at(I ? I.getX(t + 2) : t + 2, C);
+          if (Math.max(A[1], B[1], C[1]) < lo || Math.min(A[1], B[1], C[1]) > hi) continue;
+          tris += 1;
+          const a = F.local(A[0], A[2]), b = F.local(B[0], B[2]), c = F.local(C[0], C[2]);
+          takeTriangle(O, a.v, a.u, b.v, b.u, c.v, c.u);
+        }
+      });
+      const door = place.door && F.local(place.door.x, place.door.z);
+      const doorX = door && Math.abs(door.u) < 1.5 && Math.abs(door.v) < F.W / 2 - 0.6 ? door.v : 0;
+      const grocery = /grocery|supermarket/.test(String(place.shops?.[0] || ""));
+      return floor.navigate({ F, plan: fittedPlan({ width: F.W, depth: F.D, doorX, grocery, occ: O }), parent: (() => { const g = new THREE.Group(); fittedCarts.clear(); fittedCarts.add(g); return g; })() });
+    } catch (error) {
+      console.warn("kerbside: the fitted shop's floor could not be walked", error?.message || error);
+      return false;
     }
   }
   const shopWindowUI = () => (shopWin ||= shopWindow({ h, doc, fmt: (x) => R.fmt(x), price: menuNumber, order: (lines) => buyHere(lines, true), checkout: (lines) => buyHere(lines, false) }));
@@ -8450,6 +8537,9 @@ diffuseColor.rgb *= kbCloth;`);
     // Their minds (npc-mind.mjs), near you only: who they see that they know, what they see happen,
     // the word they stop for and the turns of it; a household walking together.
     try { npcMinds.think(visible.people, focus, now, incidents); } catch (error) { if (!mindsFailed) { mindsFailed = true; console.warn("minds", error); } }
+    // The shop you are in, its floor walked (its room's aisles, or a fitted interior made walkable):
+    // every customer in it drawn and walked there, not only the few the counter has places for.
+    if (c) c.walkedShop = shop.frame?.store ? String(shop.place.id) : floor.navigable() ? String(floor.placeId()) : null;
     for (const e of scan.people) {
       // Tracked only, or drawn low and placed a moment ago: left as it is until its next look.
       const id = e.p.id, was = personTiers.get(id);
@@ -8477,13 +8567,13 @@ diffuseColor.rgb *= kbCloth;`);
       if (pos.indoors && String(pos.indoors) !== String(shop.place?.id)) { const seen = shopPreviews.get(String(pos.indoors)); if (seen?.F) placeInShop(pos, e.p, id, seen.F); }
       // In a shop and not the one you are in: seen through its window from close by, or not at all.
       let tier = detailNow ? detailNow.tier("people", pos.x, pos.z, was?.tier) : FULL;
-      if (pos.indoors && pos.indoors !== shop.place?.id && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
+      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId()) && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
       if (tier === TRACKED) { personTiers.set(id, { tier, next: nextAt(id, now, TRACK_EVERY_MS), seen: now }); trackedPeople += 1; continue; }
       // (In sight -- or drawn close by, seen or not: their day is not started again under them.)
       if (!unseenAt(pos.x, pos.z) || lockedClose(peopleLock, "people", id)) holdInSight(id, now);
       const entry = { id, person: e.p, ...pos, detail: tier };
       // In the shop room you are in: walked round its aisles to a till and out (shop-floor.mjs).
-      const walkedIn = Boolean(pos.indoors && shop.frame?.store && floor.walk(entry, you, dt, gameHour()));
+      const walkedIn = Boolean(pos.indoors && (shop.frame?.store || floor.navigable()) && floor.walk(entry, you, dt, gameHour()));
       // (Paid and gone out of the door: the rest of their visit is not in this room.)
       if (walkedIn && entry.outOfShop) { personTiers.delete(id); continue; }
       // Doing you a favour (favour-run.mjs): where the favour has them, their day kept waiting.
@@ -8754,7 +8844,7 @@ diffuseColor.rgb *= kbCloth;`);
     sweepWalkPlans(now);
     spreadClumps(people, c, now, dt);
     drawnTiers.clumps = clumps;
-    if (shop.frame?.store) floor.step({ x: you.x, z: you.z }, dt);
+    if (shop.frame?.store || floor.navigable()) floor.step({ x: you.x, z: you.z }, dt);
     floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
     floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
@@ -10509,7 +10599,7 @@ diffuseColor.rgb *= kbCloth;`);
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
-    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
+    peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, place: q.indoors ? String(q.indoors) : null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,
     //: alternative, steps and stop.
     walkPlans: () => [...walkPlans].map(([id, P]) => ({ id, side: +P.side.toFixed(2), want: P.want, alt: P.plan.alt, steps: P.plan.steps.length, stop: P.plan.stop, pts: P.plan.pts.length, age: Math.round(performance.now() - P.at) })),
