@@ -7,7 +7,11 @@
 
 import { unitsOf } from "./market.mjs";
 import { FIRST, LAST, rng } from "./people.mjs";
+import { adultAgeFor, householdRulesFor, weightedPick } from "./neighbourhoods.mjs";
 
+//: Share of couples whose partners are of different heritages (approx. Pew Research: about one in
+//: five newlyweds in the Bay Area, about one in ten of all married couples).
+export const MIXED_COUPLE = 0.12;
 //: The defaults; ``R.households`` overrides them key by key.
 export const HOUSEHOLD_RULES = {
   size_share: { basis: "San Francisco households by number of people, approx. Census ACS 5-year: about 37% one person, 33% two, 13% three, 10% four, 4.5% five, 2% six, 0.5% seven; nothing above seven is simulated",
@@ -22,6 +26,7 @@ export const HOUSEHOLD_RULES = {
   garage: { basis: "chance a household has a garage space (the numbers docs/city/fleet.mjs uses): a house 0.6, a block of four or more floors 0.45, other flats 0.15", single_family: 0.6, tall: 0.45, tall_floors: 4, apartment: 0.15 },
   kerb_share: { basis: "chance a household with no garage keeps a car at the kerb: on a side street most do (San Francisco: about 70% of households have a car, most of them parked on the street); on a main street -- an arterial or a corridor such as Lombard -- none (no room, and no stopping at the busy hours); where the street is not known, a few", side_street: 0.55, busy_street: 0, share: 0.15 },
   bike_share: { basis: "share of those with no car who keep a bicycle and ride it (San Francisco: about 4% of trips to work are by bicycle, a tenth or so of those without a car); the rest go by bus or cab", share: 0.14 },
+  homes_share: { basis: "share of a block of flats' units (market.mjs unitsOf: its floor area over a flat's) that are homes: the rest of the floor area is garages, shops, halls and stairs -- the Marina's blocks stand on their garages. Calibrated to the census: ACS 2020-2024 counts 1,631 housing units in tract 126.01, the one tract wholly inside the City's district, where unitsOf makes 2,639 (0.62); the tracts partly inside point the same way (0.4-0.7)", apartment: 0.6 },
   second_car: { basis: "chance a driving household with two or more adults has a second car, approx. SF vehicles-per-household from Census ACS", share: 0.3 },
 };
 
@@ -47,30 +52,39 @@ function kindFor(H, size, r) {
   if (size > K.flatmates_max) delete w.flatmates;
   return weighted(r, w);
 }
-// The people of one household, without their building-wide index yet.
-function membersFor(H, hid, kind, size, r) {
+// The people of one household, without their building-wide index yet. In a profiled tract
+// (neighbourhoods.mjs, ``H.tract``) a head living alone or in a couple is as old as the tract's
+// adults are (its own draw, ``ra``), and the household has a heritage (``hr``): a family shares
+// one, a partner is of another now and then (their children then of both), flatmates each their own.
+function membersFor(H, hid, kind, size, r, ra = null, hr = null) {
   const surname = pick(r, LAST), out = [];
-  const person = (relation, age, own = surname) => out.push({ hh: hid, relation, first: pick(r, FIRST), surname: own, age, adult: age >= 18 });
-  if (kind === "single") person("head", r() < 0.8 ? between(r, 25, 60) : between(r, 22, 85));
+  const T = H.tract || null, mix = T?.profile?.heritage || null;
+  const own = mix && hr ? weightedPick(hr, mix) : null;
+  const person = (relation, age, sur = surname, heritage = own) => out.push({ hh: hid, relation, first: pick(r, FIRST), surname: sur, age, adult: age >= 18, ...(heritage ? { heritage } : {}) });
+  const headAge = () => (T && ra ? adultAgeFor(T, ra) : r() < 0.8 ? between(r, 25, 60) : between(r, 22, 85));
+  let partnerHeritage = own;
+  if (kind === "single") person("head", headAge());
   else if (kind === "flatmates") {
     person("head", between(r, 21, 38));
-    for (let i = 1; i < size; i += 1) person("flatmate", between(r, 21, 38), pick(r, LAST));
+    for (let i = 1; i < size; i += 1) person("flatmate", between(r, 21, 38), pick(r, LAST), mix && hr ? weightedPick(hr, mix) : null);
   } else if (kind === "couple") {
-    const head = r() < 0.8 ? between(r, 25, 60) : between(r, 22, 85);
+    const head = headAge();
     person("head", head);
-    person("partner", Math.max(20, head + between(r, -6, 6)), r() < 0.2 ? pick(r, LAST) : surname);
+    if (mix && hr && hr() < MIXED_COUPLE) partnerHeritage = weightedPick(hr, mix);
+    person("partner", Math.max(20, head + between(r, -6, 6)), r() < 0.2 ? pick(r, LAST) : surname, partnerHeritage);
   } else {
     const head = between(r, 25, 55);
     person("head", head);
     let kids = size - 1, youngest = head;
     if (kind === "family") {
       const partner = Math.max(22, head + between(r, -6, 6));
-      person("partner", partner, r() < 0.2 ? pick(r, LAST) : surname);
+      if (mix && hr && hr() < MIXED_COUPLE) partnerHeritage = weightedPick(hr, mix);
+      person("partner", partner, r() < 0.2 ? pick(r, LAST) : surname, partnerHeritage);
       youngest = Math.min(head, partner); kids -= 1;
       if (kids >= 2 && r() < H.kind_by_size.grandparent_share) { person("parent", between(r, Math.min(88, Math.max(62, head + 20)), 88)); kids -= 1; }
     }
     const oldest = Math.max(0, Math.min(17, youngest - 20));
-    for (let i = 0; i < kids; i += 1) person("child", between(r, 0, oldest));
+    for (let i = 0; i < kids; i += 1) person("child", between(r, 0, oldest), surname, partnerHeritage !== own ? "mixed" : own);
   }
   return out;
 }
@@ -78,7 +92,7 @@ function membersFor(H, hid, kind, size, r) {
 function householdFor(R, H, home, unit, kerb = null) {
   const hid = `hh:${unit.id}`, r = rng(unit.id, "household");
   const size = sizeFor(H, unit, r), kind = kindFor(H, size, r);
-  const members = membersFor(H, hid, kind, size, r);
+  const members = H.tract ? membersFor(H, hid, kind, size, r, rng(unit.id, "household", "age"), rng(unit.id, "household", "heritage")) : membersFor(H, hid, kind, size, r);
   const G = H.garage;
   const garageOdds = unit.type === "single_family" ? G.single_family : (home.floors || 1) >= G.tall_floors ? G.tall : G.apartment;
   const garage = r() < garageOdds;
@@ -105,10 +119,16 @@ function householdFor(R, H, home, unit, kerb = null) {
 //: the building, in unit order.
 //: ``kerb``: whether the home's street has room at the kerb for a resident's car (true on a
 //: side street, false on a main one, null where not known).
-export function householdsFor(R, home, { cap = 10, kerb = home.kerb ?? null } = {}) {
-  const H = { ...HOUSEHOLD_RULES, ...(R.households || {}) };
-  const units = unitsOf(R, home), order = units.map((_, i) => i), r = rng(home.id, "households");
+//: ``tract``: the census tract the home is in (neighbourhoods.mjs tractAt): its households are
+//: drawn by the city's rules moved to the tract's own (none: the city's, as they always were).
+export function householdsFor(R, home, { cap = 10, kerb = home.kerb ?? null, tract = null } = {}) {
+  const H = householdRulesFor(R, { ...HOUSEHOLD_RULES, ...(R.households || {}) }, tract);
+  const units = unitsOf(R, home), r = rng(home.id, "households");
+  let order = units.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i -= 1) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  // Only so many of a block's units are homes (homes_share): the first of the seeded order, so the
+  // followed households (a cap) are always among the real ones (no cap).
+  if (units.length > 1 && H.homes_share?.apartment) order = order.slice(0, Math.max(1, Math.round(units.length * H.homes_share.apartment)));
   const chosen = [];
   let people = 0, first = null;
   for (const i of order) {

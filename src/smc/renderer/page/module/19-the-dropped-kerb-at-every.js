@@ -233,12 +233,14 @@ function* dropKerbsAtDrivewaysSteps(ways) {
   }
   return lowered;
 }
-//: Where the curb is cut, the walk let down to the gutter is one plain pour (NEAR_SURFACE
-//: "apron"): no squares scored across a driveway. The walk's triangles whose middle is over a
-//: cut -- the driveway's width and half its flare, from the gutter back to the property line --
-//: are taken out of its mesh into one of their own, with their own copies of the vertices (the
-//: lift and the terrain drape that follow move each mesh's vertices once).
-const APRON_MATERIALS = new Map();
+//: Where the curb is cut, the walk let down to the gutter. The walk's triangles whose middle is
+//: over a cut -- the driveway's width and half its flare, from the gutter back to the property
+//: line -- are taken out of its mesh into one of their own, with their own copies of the vertices
+//: (the lift and the terrain drape that follow move each mesh's vertices once). It keeps the
+//: walk's own material, so its squares are the walk's: the joints run on across the driveway in
+//: line with the squares either side. (It was a plain pour with no joints, NEAR_SURFACE "apron",
+//: and a walker by a garage stood on a blank patch in a scored walk -- the owner, 2026-12-02:
+//: "the sidewalk must remain lined".)
 function apronsOutOf(o, grid, cell) {
   const g = o.geometry, pos = g.getAttribute("position"), index = g.getIndex();
   const triangles = index ? index.count / 3 : pos.count / 3;
@@ -267,14 +269,7 @@ function apronsOutOf(o, grid, cell) {
   apron.setIndex(local);
   apron.computeBoundingSphere();
   g.setIndex(keep);
-  let material = APRON_MATERIALS.get(o.material);
-  if (!material) {
-    material = o.material.clone();
-    material.map = KERB_CONCRETE;
-    material.userData = { ...o.material.userData, nearSurface: "apron" };
-    APRON_MATERIALS.set(o.material, material);
-  }
-  const mesh = new THREE.Mesh(apron, material);
+  const mesh = new THREE.Mesh(apron, o.material);
   mesh.name = `${o.name || "walk"}:apron`;
   mesh.userData = { ...o.userData, apron: true };
   mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
@@ -1662,3 +1657,47 @@ const transitStats = { placed: null };
 window.kerbsideTransit = () => ({ ...transitStats });
 
 
+
+// ---- litter and grime in the gutters (docs/city/street-litter.mjs) -------------------------------
+//: A little of a street's litter where the street gathers it: at the drain mouths, in the
+//: gutter's sags, against the posts at the kerb, in the trees' wells and at the foot of walls --
+//: round the walker, a tile at a time, and not from high above. Never in the headset.
+var streetLitter = null, streetLitterLoading = null;
+//: (Where it was last asked for, and the kerb there: for checks from outside.)
+const streetLitterAt = { x: NaN, z: NaN, view: NaN };
+window.kerbsideLitterProbe = (r = 60) => ({ ...streetLitterAt, kerb: Number.isFinite(streetLitterAt.x) ? nearestKerbAt(streetLitterAt.x, streetLitterAt.z, r) : null, ready: Boolean(streetLitter?.ready), loaded: Boolean(streetLitter) });
+function streetLitterStep(at, now, viewHeight = 0) {
+  if (HEADSET || !at || typeof nearestKerbAt !== "function") return;
+  streetLitterAt.x = at.x; streetLitterAt.z = at.z; streetLitterAt.view = viewHeight;
+  if (!streetLitter) {
+    if (!streetLitterLoading) streetLitterLoading = import(sharedAsset("city/street-litter.mjs?rev=__CITY_HASH__")).then((lib) => {
+      let refY = at.y;
+      streetLitter = lib.createStreetLitter(THREE, {
+        parent: groups.ground,
+        kerb: (x, z, reach) => nearestKerbAt(x, z, reach),
+        drains: (x, z, r) => (typeof window.kerbsideDrainsNear === "function" ? window.kerbsideDrainsNear(x, z, r) : []),
+        ground: (x, z) => { const g = walkerGroundAt(x, z, refY); return Number.isFinite(g) ? g : refY; },
+        post: (x, z, r) => typeof kerbPostNear === "function" && kerbPostNear(x, z, r),
+        trees: (x, z, r) => (typeof leafTrees === "function" ? leafTrees(x, z, r) : []),
+        building: (x, z) => Boolean(buildingAt(x, z)),
+        solid: (x, z) => Boolean(buildingAt(x, z)),
+      });
+      streetLitter.setRef = (y) => { refY = y; };
+      window.kerbsideLitter = () => ({ ...streetLitter.stats });
+    }).catch((error) => { console.warn("kerbside: street litter unavailable", error); streetLitterLoading = Promise.resolve(); });
+    return;
+  }
+  if (viewHeight > 40) { streetLitter.visible = false; return; }
+  // (Not before the kerbs are there to find -- a tile built before them would stay empty -- and
+  // all of it again once the drains are: the waterworks are a layer of their own, loaded later.)
+  if (!streetLitter.ready) {
+    if (now - (streetLitter.tried || 0) < 1000) return;
+    streetLitter.tried = now;
+    if (!nearestKerbAt(at.x, at.z, 60)) return;
+    streetLitter.ready = true; streetLitter.refresh();
+  }
+  if (!streetLitter.drains && typeof window.kerbsideDrainsNear === "function") { streetLitter.drains = true; streetLitter.refresh(); }
+  streetLitter.visible = true;
+  streetLitter.setRef(at.y);
+  streetLitter.step(at);
+}

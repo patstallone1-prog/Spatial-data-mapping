@@ -79,7 +79,11 @@ export function luminance(hex) {
 //: A person's heritage, skin and hair colour (``grey``: their hair has gone grey).
 export function looksOf(person, { grey = false } = {}) {
   const r = stream(person?.id, "looks");
-  const heritage = weighted(r, SF_HERITAGE);
+  // (A resident's own heritage, their household's in their census tract's shares (households.mjs,
+  // neighbourhoods.mjs), where they have one; anyone else's drawn from the city's. Drawn either
+  // way, so the rest of their looks come out as they always did.)
+  const drawn = weighted(r, SF_HERITAGE);
+  const heritage = person?.heritage && SKIN_ANCHORS[person.heritage] ? person.heritage : drawn;
   const skin = skinTone(heritage, r(), r());
   const hair = grey ? (r() < 0.5 ? "#8f8f8f" : "#d8d2c4") : pick(r, HAIR_TONES[weighted(r, HAIR_MIX[heritage])]);
   return { heritage, skin, hair };

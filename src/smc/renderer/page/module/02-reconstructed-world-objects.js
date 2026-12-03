@@ -1032,7 +1032,8 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // The curb (Standard Plan 87,185: six inches across the top, a rounded nose, the street face
     // battered one in four) is the lip the walk's last squares stop at: the walk's own concrete
     // and colour and the same broom finish ("lip": the walk's marks without its joints), one long
-    // strip. A driveway's dropped walk ("apron", module 19) is the same plain pour.
+    // strip. ("apron": the same plain pour, for a dropped walk drawn apart from the walk; a
+    // driveway's, module 19, keeps the walk's own squares.)
     curb: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
     apron: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
     // A kerb island's top (module 16): one pour down its length, jointed across it every six

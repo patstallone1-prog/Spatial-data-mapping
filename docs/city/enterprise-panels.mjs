@@ -5,6 +5,7 @@
 
 import { cityTime, storesAt } from "./core.mjs";
 import { goingRate, itemsFor, leastWage, rolesFor, unitCost } from "./enterprise.mjs";
+import { DAYS, everyDay, formatWeek } from "./opening-hours.mjs";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -248,7 +249,24 @@ export function enterprisePanels(api) {
       side.duties ||= [...b.duties];
       const move = (i, d) => { const a = side.duties; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; drawSide(); };
       const names = { serve: "Serve the counter", restock: "Restock the shelves", clean: "Clean", deliver: "Make deliveries", open_close: "Open and close" };
-      out.push(h("h4", { textContent: "Hours" }), h("div", {}, "Open ", o, " close ", c, " ", act("Set", () => run("set_hours", { business: id, open: +o.value, close: +c.value }, "Hours set."))),
+      // The week as kept now (the real hours when bought, then the owner's), a day at a time; the
+      // real hours, as the city's record has them, to see and to put back -- the record itself is
+      // never changed.
+      const week = b.week || everyDay(b.hours[0], b.hours[1]);
+      const from = { real: "the real hours", typical: `a typical ${(R.stores.kinds[b.kind]?.name || "shop").toLowerCase()}'s hours`, owner: "your own hours" }[b.hours_from] || "";
+      const dayRow = (d) => {
+        const sp = week[d][0], shut = !sp, o1 = num(sp ? sp[0] : b.hours[0], { min: "0", max: "23.75", step: "0.25", style: "width:4.2em" }),
+          c1 = num(sp ? sp[1] : b.hours[1], { min: "0.25", max: "30", step: "0.25", style: "width:4.2em" });
+        return h("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" }, h("b", { style: "width:2.4em", textContent: DAYS[d] }),
+          shut ? h("small", { textContent: "closed" }) : h("span", {}, o1, "–", c1),
+          act(shut ? "Open" : "Set", () => run("set_hours", { business: id, day: d, open: +o1.value, close: +c1.value }, `${DAYS[d]} set.`)),
+          shut ? null : act("Close", () => run("set_hours", { business: id, day: d, closed: true }, `${DAYS[d]}: closed.`)));
+      };
+      out.push(h("h4", { textContent: "Hours" }), h("p", { className: "note", textContent: `${formatWeek(week)}${from ? ` (${from})` : ""}` }),
+        ...[1, 2, 3, 4, 5, 6, 0].map(dayRow),
+        h("div", {}, "Every day: open ", o, " close ", c, " ", act("Set all", () => run("set_hours", { business: id, open: +o.value, close: +c.value }, "Hours set."))),
+        b.real_hours ? h("p", { className: "note", textContent: `Real hours: ${formatWeek(b.real_hours.week)}` }) : null,
+        b.hours_from === "owner" ? act(b.real_hours ? "Put back the real hours" : "Put back the usual hours", () => run("reset_hours", { business: id }, "Hours put back."), false) : null,
         h("p", { className: "note", textContent: "Close past midnight as 25, 26… Customers come only while open; staff are paid for their shifts." }),
         h("h4", { textContent: "Duties, most important first" }),
         h("ol", {}, ...side.duties.map((d, i) => h("li", {}, `${names[d]} `, h("button", { textContent: "↑", onclick: () => move(i, -1) }), h("button", { textContent: "↓", onclick: () => move(i, 1) })))),

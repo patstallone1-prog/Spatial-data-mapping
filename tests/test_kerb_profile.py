@@ -110,8 +110,8 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
     assert out.returncode == 0, out.stderr
     got = json.loads(out.stdout)
     assert got["kinds"]["sidewalk"]["photo"] == "concrete" and got["kinds"]["sidewalk"]["scored"] == "walk"
-    # The curb is one long troweled strip and a driveway's apron one plain pour: no joints in
-    # either, in the walk's own concrete.
+    # The curb is one long troweled strip, and "apron" a plain pour: no joints in either, in the
+    # walk's own concrete. (A driveway's dropped walk keeps the walk's squares: the next test.)
     for plain in ("curb", "apron"):
         # The walk's own finish (the broom) without the walk's joints.
         assert got["kinds"][plain].get("scored") == "lip"
@@ -127,6 +127,17 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
     assert "(1.0 - 0.55 * kbSwGroove)" in got["walk"] and "kbSwMargin" not in got["walk"]
     assert got["none"] == ""
     assert "vec3(kbSwDir.x, 0.0, kbSwDir.y)" in got["normal"]
+
+
+def test_a_driveways_dropped_walk_keeps_the_walks_squares() -> None:
+    # The owner, 2026-12-02: "the sidewalk must remain lined" -- across a driveway too. The
+    # dropped walk is cut into a mesh of its own but drawn with the walk's own material (its map
+    # marks it "sidewalk"), not a plain apron pour.
+    js = _page_js()
+    body = js[js.index("function apronsOutOf("):]
+    body = body[:body.index("\n}\n")]
+    assert "new THREE.Mesh(apron, o.material)" in body
+    assert 'nearSurface: "apron"' not in body and "KERB_CONCRETE" not in body
 
 
 def test_surveyed_curb_section_keeps_its_survey_and_takes_the_standard_shape() -> None:

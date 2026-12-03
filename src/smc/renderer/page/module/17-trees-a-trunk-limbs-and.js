@@ -526,6 +526,8 @@ function leafTrees(x, z, reach) {
 }
 //: Each frame the walker is on foot near the ground (not from high above: a leaf is not seen).
 function leafLitterStep(at, now, viewHeight = 0) {
+  // (And the street's litter where it gathers: module 19, streetLitterStep.)
+  if (typeof streetLitterStep === "function") streetLitterStep(at, now, viewHeight);
   if (typeof leafLibrary === "undefined" || !leafLibrary || typeof treeNear === "undefined" || !treeNear || !at) return;
   if (viewHeight > 40) { if (leafLitter) leafLitter.mesh.visible = false; leafLitterAt = now; return; }
   if (!leafLitter) {

@@ -40,6 +40,8 @@ export function sheetFromContext(R, c = {}) {
     job: { status: str(job.status, 20), title: str(job.title, 60), role: str(job.role, 40), since_day: num(job.since) },
     history: Array.isArray(c.history?.career) ? c.history.career.slice(0, 4).map((x) => ({ title: str(x.title || x.role, 60), left_because: str(x.reason, 30) })) : null,
     hobbies: Array.isArray(c.hobbies?.values) ? c.hobbies.values.slice(0, 4).map((x) => str(x, 30)) : [],
+    knows: Array.isArray(c.relationships?.ties) ? c.relationships.ties.slice(0, 12).map((t) => ({ name: str(t.name, 60), as: str(t.kind, 20) })) : null,
+    regular_at: str(c.relationships?.regular_at, 60),
     travel: { usually: str(c.travel?.preferred, 12), today: Array.isArray(c.travel?.milestones) ? c.travel.milestones.slice(0, 8).map((m) => ({ by_minute: num(m.at), what: str(m.label, 50), where: str(m.name, 60) })) : null, routes },
   };
 }

@@ -9,6 +9,7 @@
 
 import { hash32, rng, shopCapacity, worksOn } from "./people.mjs";
 import { SESSION_MIN, joinsGame } from "./sports.mjs";
+import { hoursOfPlace } from "./opening-hours.mjs";
 
 //: The kinds of day, each with what puts a person in it.
 export const ROUTINE_TYPES = {
@@ -65,6 +66,37 @@ export const TASKS = {
   walk: { id: "walk", label: "Out for a walk", kind: "stroll", keys: [], home: true, minutes: [25, 60], hours: [6, 21] },
 };
 
+//: The times on ``weekday`` (minutes from midnight, past 1440 after it) a place is open for a
+//: task: the spells of its hours for the kinds the task goes there for (opening-hours.mjs: its
+//: real hours, or its kind's typical week), joined. Null where the task names no shop kind there
+//: (a park, a school, a home): no hours to keep to.
+const OPEN_SPELLS = new WeakMap();
+export function openSpells(R, place, task, weekday) {
+  const kinds = [];
+  for (const k of task.keys || []) {
+    const kind = k.startsWith("shop:") ? k.slice(5) : k === "use:restaurant" ? "restaurant" : null;
+    if (kind && place.keys?.has?.(k) && !kinds.includes(kind)) kinds.push(kind);
+  }
+  if (!kinds.length) return null;
+  let memo = OPEN_SPELLS.get(place);
+  if (!memo) OPEN_SPELLS.set(place, (memo = new Map()));
+  const key = `${kinds.join()}|${weekday}`;
+  if (memo.has(key)) return memo.get(key);
+  const spells = [];
+  for (const kind of kinds) {
+    const h = hoursOfPlace(R, place, kind);
+    if (!h) { memo.set(key, null); return null; }
+    for (const [a, b] of h.week[weekday] || []) spells.push([Math.round(a * 60), Math.round(b * 60)]);
+    // (A spell of the day before that runs past midnight is open in this day's small hours.)
+    for (const [, b] of h.week[(weekday + 6) % 7] || []) if (b > 24) spells.push([0, Math.round((b - 24) * 60)]);
+  }
+  spells.sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const sp of spells) { const l = out[out.length - 1]; if (l && sp[0] <= l[1]) l[1] = Math.max(l[1], sp[1]); else out.push([...sp]); }
+  memo.set(key, out);
+  return out;
+}
+
 // How often each errand comes up, by kind of day.
 const ERRANDS = { groceries: 4, pharmacy: 2, bank: 1, laundry: 1.5, post: 1, hardware: 0.8, haircut: 0.6 };
 const PARENT_ERRANDS = { ...ERRANDS, groceries: 9 };
@@ -85,10 +117,47 @@ const PARENTAL = new Set(["day_shift", "late_shift", "remote", "job_seeker", "da
 
 // ---- who does what today ---------------------------------------------------------------------------
 
-// The shift on a day: daySchedule's, to the minute (a few seeded minutes early or late).
-function shiftOf(spec, person, d, wd) {
-  return (spec && spec.shifts.length && person.work && worksOn(spec.days, wd, d, hash32(person.id) % 7))
-    ? spec.shifts[(person.shift || 0) % spec.shifts.length].map((h) => h * 60 + Math.round((rng(person.id, d, "late")() - 0.5) * 20)) : null;
+// The shift on a day: daySchedule's, to the minute (a few seeded minutes early or late) -- kept to
+// the hours of the shop or restaurant they work at, where it has them (``place``: fitShift).
+function shiftOf(spec, person, d, wd, R = null, place = null) {
+  if (!(spec && spec.shifts.length && person.work && worksOn(spec.days, wd, d, hash32(person.id) % 7))) return null;
+  const [s, e] = spec.shifts[(person.shift || 0) % spec.shifts.length].map((h) => h * 60);
+  const fitted = R && place ? fitShift(R, spec, place, wd, [s, e]) : [s, e];
+  if (!fitted) return null;
+  const late = Math.round((rng(person.id, d, "late")() - 0.5) * 20);
+  return [fitted[0] + late, fitted[1] + late];
+}
+//: How long before opening each trade's staff are in (setting up, the kitchen's prep, the till),
+//: and how long after closing they stay (the clean-down, cashing up), minutes.
+export const SHIFT_LEAD = { cook: [60, 30], baker: [0, 0], barista: [30, 20], server: [30, 30], bartender: [30, 30], grocer: [30, 20],
+  clerk: [20, 15], stylist: [15, 15], pharmacist: [30, 15], pharmacy_tech: [30, 15], teller: [30, 30], laundry_attendant: [15, 15], default: [20, 15] };
+//: A shift ([start, end], minutes) kept to the hours its workplace keeps on ``weekday``: started no
+//: earlier than its lead before opening and ended no later than its stay after closing, moved
+//: within them if too little of it is left; none on a day the place is shut. Unchanged where the
+//: place has no hours for the trade (an office, a hotel, a clinic) or is open round the clock.
+const ROLE_OF = new WeakMap();
+export function fitShift(R, spec, place, weekday, [s, e]) {
+  const spells = openSpells(R, place, { keys: spec.at }, weekday);
+  if (!spells) return [s, e];
+  // (The day's own opening, not the small hours of the night before.)
+  const day = spells.filter(([a, b]) => !(a === 0 && b < 600 && spells.length > 1));
+  if (!day.length) return null;
+  const overlap = ([a, b]) => Math.max(0, Math.min(b, e) - Math.max(a, s));
+  const [open, close] = day.reduce((x, y) => (overlap(y) > overlap(x) || (overlap(y) === overlap(x) && y[1] - y[0] > x[1] - x[0]) ? y : x));
+  if (open <= 0 && close >= 1440) return [s, e];
+  let role = ROLE_OF.get(spec);
+  if (role === undefined) { role = Object.keys(R.jobs.roles).find((k) => R.jobs.roles[k] === spec) || null; ROLE_OF.set(spec, role); }
+  const [lead, stay] = SHIFT_LEAD[role] || SHIFT_LEAD.default;
+  // (A baker's is before the doors open: theirs is the early start, kept.)
+  if (!lead && !stay) return [s, e];
+  const lo = open - lead, hi = close >= 1440 ? Math.max(e, close + stay) : close + stay;
+  let a = Math.max(s, lo), b = Math.min(e, hi);
+  if (b - a < Math.min(e - s, 240)) {
+    const len = Math.min(e - s, hi - lo);
+    a = s < lo ? lo : Math.max(lo, hi - len);
+    b = a + len;
+  }
+  return [a, b];
 }
 // The role they work at, if they work: a career, when given, says whether they do.
 function workOf(R, person, career) {
@@ -100,13 +169,13 @@ function workOf(R, person, career) {
 const shiftClass = ([s, e]) => (e > 1440 || s < 300 ? "night_shift" : s >= 660 ? "late_shift" : "day_shift");
 const youngChild = (household) => Boolean(household?.members?.some((m) => (m.age ?? 99) < 12));
 
-function baseType(R, person, career, day, weekday) {
+function baseType(R, person, career, day, weekday, workplace = null) {
   const { status, role, spec } = workOf(R, person, career);
   const age = person.age ?? 30;
   if (status === "child" || (age < 18 && status !== "employed")) return "school_child";
   if (status === "retired" || (!status && role === "retiree")) return "retiree";
   if (status === "looking" || (!status && role === "unemployed")) return "job_seeker";
-  const shift = shiftOf(spec, person, day, weekday);
+  const shift = shiftOf(spec, person, day, weekday, R, workplace);
   if (status === "student" || role === "student") return shift ? "student" : "day_off";
   if (!shift) return "day_off";
   if (spec.at.includes("home")) return "remote";
@@ -116,8 +185,8 @@ function baseType(R, person, career, day, weekday) {
 
 //: The kind of day a person has today (one of ROUTINE_TYPES). A household with a child under 12
 //: makes an adult a parent; a career, when given, says whether they work at all.
-export function routineType(R, person, { household = null, career = null, day = 0, weekday = 0 } = {}) {
-  const base = baseType(R, person, career, day, weekday);
+export function routineType(R, person, { household = null, career = null, day = 0, weekday = 0, workplace = null } = {}) {
+  const base = baseType(R, person, career, day, weekday, workplace);
   if (PARENTAL.has(base) && (person.age ?? 30) >= 18 && youngChild(household)) return "parent";
   return base;
 }
@@ -156,24 +225,25 @@ function indexOf(places) {
 //: minute to be there ``by`` and, for a purposeful stop, its ``task``.
 export function dayPlan(R, person, day, weekday, places, { household = null, career = null } = {}) {
   if (!places?.length) return [];
-  const type = routineType(R, person, { household, career, day, weekday });
+  const workplace = person.work ? indexOf(places).byId.get(person.work) || null : null;
+  const type = routineType(R, person, { household, career, day, weekday, workplace });
   const key = `${day}|${weekday}|${type}|${places.length}`;
   if (person._plans?.has(key)) return person._plans.get(key);
-  const result = build(R, person, day, weekday, places, type, career);
+  const result = build(R, person, day, weekday, places, type, career, workplace);
   person._plans ??= new Map();
   if (person._plans.size > 3) person._plans.delete(person._plans.keys().next().value);
   person._plans.set(key, result);
   return result;
 }
 
-function build(R, person, day, weekday, places, type, career) {
+function build(R, person, day, weekday, places, type, career, workplace = null) {
   const ix = indexOf(places);
   const r = rng(person.id, day, "plan");
   const routine = R.routine;
   const home = person.home;
   const age = person.age ?? 30;
   const { spec } = workOf(R, person, career);
-  const base = type === "parent" ? baseType(R, person, career, day, weekday) : type;
+  const base = type === "parent" ? baseType(R, person, career, day, weekday, workplace) : type;
   const parent = type === "parent";
   const schoolDay = weekday >= 1 && weekday <= 5;
   const ready = routine.ready_minutes;
@@ -199,9 +269,10 @@ function build(R, person, day, weekday, places, type, career) {
 
   // The nearest of three seeded picks (the nearest outright for a school), not one already used.
   const used = new Map();
-  const choose = (t, origin) => {
+  const choose = (t, origin, skip = null) => {
     const avoid = used.get(t.id);
     let list = ix.forTask(t), fallback = false;
+    if (skip?.size) list = list.filter((p) => !skip.has(p.id));
     if (avoid?.size) {
       const rest = list.filter((p) => !avoid.has(p.id));
       if (rest.length) list = rest;
@@ -230,21 +301,46 @@ function build(R, person, day, weekday, places, type, career) {
   };
   let dayTo = 1430;
   // A task fitted into the first free stretch that has room for it, the way there and back.
+  //: Whether a place is open for the whole of a visit from ``from`` to ``to`` (minutes) today.
+  const openThrough = (place, t, from, to) => { const sp = place.keys ? openSpells(R, place, t, weekday) : null; return !sp || sp.some(([a, b]) => from >= a && to <= b); };
+  // ... and only while the place is open (its hours: openSpells): one shut then is passed over
+  // for another, up to twice, before the task is given up.
   const fit = (id, lo, hi, { origin = home } = {}) => {
     const t = TASKS[id];
-    const got = t.home ? { place: ix.byId.get(home) || { id: home }, label: t.label } : choose(t, origin);
-    if (!got?.place) return null;
+    const skip = new Set();
+    for (let tries = 0; tries < 3; tries += 1) {
+      const got = t.home ? { place: ix.byId.get(home) || { id: home }, label: t.label } : choose(t, origin, skip);
+      if (!got?.place) return null;
+      const placed = fitAt(id, t, got, lo, hi);
+      if (placed !== undefined || t.home) return placed;
+      skip.add(got.place.id);
+    }
+    return null;
+  };
+  //: The task at the place chosen: its time fitted into the first free stretch with room, inside the
+  //: task's hours and the place's. Null for no room in the day; undefined for the place shut
+  //: whenever there was room (another place may do).
+  const fitAt = (id, t, got, lo, hi) => {
     const P = got.place.id;
     const [m0, m1] = id === "sport" && routine.sport_minutes ? routine.sport_minutes : t.minutes;
     const len = m0 + Math.floor(r() * (m1 - m0 + 1));
     const lo2 = Math.max(lo, Math.round(t.hours[0] * 60)), hi2 = Math.min(hi, Math.round(t.hours[1] * 60) - len);
     if (hi2 < lo2) return null;
+    const open = got.place.keys ? openSpells(R, got.place, t, weekday) : null;
+    if (open && !open.length) return undefined;
     out.sort((a, b) => a.start - b.start);
+    let shut = false;
     for (let i = 0; i < out.length; i += 1) {
       const a = out[i], b = out[i + 1];
       const g1 = b ? b.start : dayTo;
-      const e0 = Math.max(a.end + travel(a.place, P), lo2), e1 = Math.min(g1 - travel(P, b ? b.place : home) - len, hi2);
+      let e0 = Math.max(a.end + travel(a.place, P), lo2), e1 = Math.min(g1 - travel(P, b ? b.place : home) - len, hi2);
       if (e1 < e0) continue;
+      if (open) {
+        // The first of its open spells that holds the whole visit within this stretch.
+        const sp = open.find(([s0, s1]) => Math.min(e1, s1 - len) >= Math.max(e0, s0));
+        if (!sp) { shut = true; continue; }
+        e0 = Math.max(e0, sp[0]); e1 = Math.min(e1, sp[1] - len);
+      }
       let start = e0 + Math.floor(r() * (Math.min(e1 - e0, 40) + 1));
       if (id === "sport" && got.place.court) {
         // A game is on the hour (sports.mjs): start with it, if this court has one then and a place in it.
@@ -259,7 +355,7 @@ function build(R, person, day, weekday, places, type, career) {
       used.get(id).add(P);
       return add(t.kind, start, start + len, P, extra);
     }
-    return null;
+    return shut ? undefined : null;
   };
   const done = new Set();
   const errands = (n, lo, hi, weights = parent ? PARENT_ERRANDS : ERRANDS) => {
@@ -285,13 +381,13 @@ function build(R, person, day, weekday, places, type, career) {
   };
 
   // ---- the morning: still at work from last night, or asleep until it is time to get ready
-  const yesterday = shiftOf(spec, person, day - 1, (weekday + 6) % 7);
+  const yesterday = shiftOf(spec, person, day - 1, (weekday + 6) % 7, R, workplace);
   let clock = 0;
   if (yesterday && yesterday[1] > 1440) {
     add("work", 0, yesterday[1] - 1440, person.work, { ...workExtra });
     clock = yesterday[1] - 1440;
   }
-  const shift = WORKING.has(base) ? shiftOf(spec, person, day, weekday) : null;
+  const shift = WORKING.has(base) ? shiftOf(spec, person, day, weekday, R, workplace) : null;
   const cls = shift ? shiftClass(shift) : null;
   const school = (() => {
     const own = ix.byId.get(person.work);
@@ -329,7 +425,7 @@ function build(R, person, day, weekday, places, type, career) {
   }
 
   // ---- the night: in bed in time for tomorrow, children by nine
-  const tomorrow = shiftOf(spec, person, day + 1, (weekday + 1) % 7);
+  const tomorrow = shiftOf(spec, person, day + 1, (weekday + 1) % 7, R, workplace);
   let softBed = { retiree: 1260 + r() * 60, school_child: age < 12 ? 1170 + r() * 60 : 1230 + r() * 30 }[base] ?? 1320 + r() * 90;
   let hardBed = base === "retiree" ? softBed + 20 : base === "school_child" ? 1260 : 1430;
   if (tomorrow) {
@@ -349,7 +445,7 @@ function build(R, person, day, weekday, places, type, career) {
       const L = chance(routine.meal_out_chance * 1.3) ? choose(TASKS.lunch, W) : null;
       if (L?.place) {
         const l0 = b + travel(W, L.place.id), l1 = l0 + 30 + Math.floor(r() * 25);
-        if (l0 >= 660 && l1 <= 900 && l1 + travel(L.place.id, W) < e - 60) { add("meal", l0, l1, L.place.id, { task: "lunch", label: L.label }); t = l1; cur = L.place.id; }
+        if (l0 >= 660 && l1 <= 900 && l1 + travel(L.place.id, W) < e - 60 && openThrough(L.place, TASKS.lunch, l0, l1)) { add("meal", l0, l1, L.place.id, { task: "lunch", label: L.label }); t = l1; cur = L.place.id; }
         else add("break", b, b + routine.break_minutes, W, { outside: true });
       } else add("break", b, b + routine.break_minutes, W, { outside: true });
       // Some afternoons at a café.
@@ -358,7 +454,7 @@ function build(R, person, day, weekday, places, type, career) {
         const c0 = t + travel(cur, C.place.id);
         let c1 = c0 + 60 + Math.floor(r() * 61);
         if (c1 + travel(C.place.id, W) + 20 > e) c1 = e;
-        if (c1 <= 18 * 60 && c1 - c0 >= 45) { add("work", c0, c1, C.place.id, { outdoor: person.outdoor, task: "cafe_work", label: C.label }); t = c1; cur = C.place.id; }
+        if (c1 <= 18 * 60 && c1 - c0 >= 45 && openThrough(C.place, TASKS.cafe_work, c0, c1)) { add("work", c0, c1, C.place.id, { outdoor: person.outdoor, task: "cafe_work", label: C.label }); t = c1; cur = C.place.id; }
       }
       if (t < e) add("work", t + travel(cur, W), e, W, { ...workExtra });
     } else if (e - s > 6 * 60) {

@@ -17,6 +17,10 @@
 // over a parcel or an errand's shopping are a Yes / No asked where it applies. The action bar
 // shows what can be done where you stand.
 
+import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
+import { relationsFor } from "./relations.mjs";
+import { attachNeighbourhoods } from "./neighbourhoods.mjs";
+import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
   LaneIndex, carriedKg, carryCapacity, cityTime, fuelPrice, gantriesCrossed, itemTax, jurisdictionAt, loadRules, propertyTax, salesRate, storesAt,
   swimMode, transferTax, walkFactor, waterProperties,
@@ -272,7 +276,17 @@ const store = {
 
 export async function startCity(ctx) {
   const { THREE } = ctx;
-  const R = loadRules(await fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()));
+  // The rules, and the businesses' real opening hours (opening-hours.mjs: the city's record, read
+  // once and never changed; a business with none keeps its kind's typical week).
+  // And each census tract's people (neighbourhoods.mjs): who lives in each home is drawn by them.
+  const optional = (path) => fetch(ctx.asset(path)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // And each block's own day (blocks.mjs): when it is busy and how readily its residents go out.
+  const [rulesJson, hoursJson, hoodsJson, blocksJson] = await Promise.all([fetch(ctx.asset("city/rules.json"), { cache: "no-cache" }).then((r) => r.json()),
+    optional("city/opening-hours.json"), optional("city/neighbourhoods.json"), optional("city/blocks.json")]);
+  const R = loadRules(rulesJson);
+  attachRealHours(R, hoursJson);
+  attachNeighbourhoods(R, hoodsJson);
+  attachBlocks(R, blocksJson);
   // The counties' and towns' real outlines (scripts/build_jurisdictions.py), when they come.
   fetch(ctx.asset("city/jurisdictions.json")).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.counties) R.boundaries = b; }).catch(() => {});
   // What things look like (docs/city/objects.json, scripts/build_city_objects.mjs): each item's
@@ -2559,6 +2573,18 @@ diffuseColor.rgb *= kbCloth;`);
     sellsCache.set(pl, { keys: pl.keys, n: pl.keys.length, sells: v });
     return v;
   };
+  //: Whether the shop at ``pl`` is open now, by its hours (opening-hours.mjs): its owner's own
+  //: where a player runs it, else its tenants' real hours or their kinds' typical weeks. Null for
+  //: a place with no hours to go by (taken as open). {open, text}: "open till 21:00".
+  function shopHoursNow(pl) {
+    const t = fleetAt(Date.now()), hour = ((t.gameMinute ?? t.minute) / 60) % 24;
+    const own = (world || view)?.bizAt?.(pl.id);
+    const weeks = own ? [own.week || everyDay(own.hours[0], own.hours[1])]
+      : storesAt(R, pl.keys).map((s) => hoursOfPlace(R, pl, s.kind)?.week).filter(Boolean);
+    return weeks.length ? hoursNote(weeks, t.weekday, hour) : null;
+  }
+  //: Whether you may go in when it is shut: you work there, or it is yours.
+  const letIn = (pl) => isMyWorkplace(pl) || (world || view)?.bizAt?.(pl.id)?.owner === self()?.account;
   function nearestShop() {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
@@ -4462,6 +4488,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!self() || car.active || transit.ride || court.active || police.locked) return false;
     const place = district.places?.find((pl) => String(pl.id) === String(id) && storesAt(R, pl.keys).length);
     if (!place) { notify("Closed: nothing here sells to the public."); return false; }
+    const hrs = shopHoursNow(place);
+    if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
     if (!(place.front && enterShop(place))) openStore(place);
     return true;
   }
@@ -6607,7 +6635,12 @@ diffuseColor.rgb *= kbCloth;`);
       return out;
     }
     const shopAt = nearestShop();
-    if (shopAt) out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${storesAt(R, shopAt.keys).map((s) => s.name).join(", ")}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+    if (shopAt) {
+      // (Its hours: shut, the door is locked to the public -- not to its staff or its owner.)
+      const hrs = shopHoursNow(shopAt), names = storesAt(R, shopAt.keys).map((s) => s.name).join(", ");
+      if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
+      else out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+    }
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
     const thing = thingsNear(here.x, here.z, 3.2)[0];
@@ -6673,7 +6706,10 @@ diffuseColor.rgb *= kbCloth;`);
     const car0 = carHere();
     if (car0) here.push(car0);
     const place = nearestShop();
-    if (place) here.push({ d: place.distance, run: () => { if (!(place.front && enterShop(place))) openStore(place); } });
+    if (place) {
+      const hrs = shopHoursNow(place);
+      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } if (!(place.front && enterShop(place))) openStore(place); } });
+    }
     const door = myGarageHere();
     if (door) here.push({ d: door.d, run: () => garageKey(door) });
     // Your bicycle (it goes with you, wheeled): on it, when nothing else is in reach.
@@ -10100,12 +10136,24 @@ diffuseColor.rgb *= kbCloth;`);
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
         if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
+        const occ = roster?.occupancy?.get(p.home);
+        if (occ) out.push(h("p", { className: "note", textContent: `Their building: ${occ.units === 1 ? "a house" : `${occ.units} homes, ${occ.occupied} lived in`}, ${occ.residents} ${occ.residents === 1 ? "resident" : "residents"}${occ.neighbourhood ? ` (${occ.neighbourhood}, census tract ${occ.tract})` : ""}.` }));
         if (H) out.push(h("p", { className: "note", textContent: `${p.age}, ${a.relation === "head" ? "head of the household" : a.relation}. ${H.size === 1 ? "Lives alone" : `Household of ${H.size} (${H.kind.replace("_", " ")}): ${H.members.filter((m) => m.id !== p.id).map((m) => `${m.name}, ${m.relation}, ${m.age}`).join("; ")}`} — ${H.beds ? `${H.beds}-bed` : "studio"} ${H.label ? `flat ${H.label}` : "house"}, ${H.tenure === "own" ? "owned" : "rented"}${H.garage ? ", with a garage" : ""}.` }));
         if (c) out.push(h("p", { className: "note", textContent: c.status === "employed" ? `${c.title} since ${dayOf(c.since)}${c.level ? ` (level ${c.level + 1})` : ""}${c.history.length ? `; before: ${c.history.slice(0, 2).map((x) => `${x.title || x.role}${x.reason && x.reason !== "found_work" ? ` (${x.reason.replace("_", " ")})` : ""}`).join(", ")}` : ""}.`
           : c.status === "looking" ? `Looking for work since ${dayOf(c.since)}${c.left ? ` (${c.left.reason.replace("_", " ")})` : ""}.` : c.status === "retired" ? "Retired." : "At school." }));
         const owed = view?.billing.owed(p.id) || 0;
         if (owed) out.push(h("p", { className: "note", textContent: `Collision debt ${R.fmt(owed)}; charges: ${(view?.harm.get(p.id)?.record || []).map((r) => r.charge.replaceAll("_", " ")).join(", ")}.` }));
         if (b) out.push(h("p", { className: "note", textContent: `Balance ${R.fmt(b.balance)}${b.wage_hour ? `, paid ${R.fmt(b.wage_hour)}/h` : ""}; in the last 30 days ${R.fmt(b.income_30d)} in, ${R.fmt(b.spend_30d + b.rent_30d)} out${b.next_pay && b.wage_hour ? `; next pay ${dayOf(b.next_pay) && new Date(b.next_pay * 86_400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : ""}. ${b.assets.length ? `Owns: ${b.assets.map((x) => `${x.label} (${R.fmt(x.value)})`).join(", ")}. ` : ""}Net worth ${R.fmt(b.net_worth)}.` }));
+        // Who they know (relations.mjs): the same from either side, so a friend's panel names them back.
+        const rel = !a.visitor && roster ? relationsFor(roster, p) : null;
+        if (rel && (rel.ties.length || rel.regular || rel.regulars.length)) {
+          const names = (kind) => rel.ties.filter((t) => t.kind === kind).map((t) => t.name);
+          const parts = [["Friends", names("friend")], ["neighbours", names("neighbour")], ["works with", names("coworker")], ["at the school gate", names("school_parent")]].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(", ")}`);
+          const reg = rel.regular ? roster.places.get(rel.regular) : null;
+          if (reg) parts.push(`a regular at ${address(reg.name) || storesAt(R, reg.keys).map((x) => x.name)[0] || "a café nearby"}`);
+          if (rel.regulars.length) parts.push(`knows the regulars ${rel.regulars.map((t) => t.name).join(", ")}`);
+          if (parts.length) out.push(h("p", { className: "note", textContent: `Knows — ${parts.join("; ")}.` }));
+        }
         if (!a.visitor) out.push(h("p", { className: "note", textContent: `Gets about on foot and ${a.travel === "drive" ? "by car" : a.travel === "bike" ? "by bicycle" : "by bus or taxi"}. Today: ${String(a.routine).replace(/_/g, " ")}.` }));
         if (a.milestones?.length) out.push(h("table", {}, ...a.milestones.map((m) => { const r0 = row(`by ${hhmm(tt.toGame(m.at))}`, `${m.label || ""}${m.name ? ` — ${address(m.name) || m.name}` : ""}`); if (a.next && m.at === a.next.at) r0.style.fontWeight = "700"; else if (m.at <= tt.minute) r0.style.opacity = "0.55"; return r0; })));
         const request = district.city.characterContext(p, tt, view);
@@ -10134,7 +10182,13 @@ diffuseColor.rgb *= kbCloth;`);
         }
         return out;
       };
-      return [h("p", { className: "note", textContent: `${district.people.length} people live in this district in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
+      // (Who really lives here -- every occupied flat, the census's tracts: Roster.occupancy -- and,
+      // of them, the few whose days are followed: a limit on the simulation, not on the people.)
+      const pop = roster?.population?.();
+      // (And the block you are on: what it is and when it is busiest -- blocks.mjs.)
+      const hereLL = ctx.toLonLat ? ctx.toLonLat(me().x, me().z) : null, blk = hereLL ? blockAt(R, hereLL[0], hereLL[1]) : null;
+      const real = pop?.residents ? `About ${pop.residents.toLocaleString("en-US")} people live in this district, in ${pop.households.toLocaleString("en-US")} households (${Math.round(100 * pop.occupied / Math.max(1, pop.units))}% of ${pop.units.toLocaleString("en-US")} homes lived in). Followed through their days: ` : "";
+      return [...(blk ? [h("p", { className: "note", textContent: `This block: ${describeBlock(blk)}.` })] : []), h("p", { className: "note", textContent: `${real}${district.people.length} people in ${hhs.length} households (${n(1)} alone, ${n(2)} of two, ${n(3)} of three, ${hhs.length - n(1) - n(2) - n(3)} larger), with ${carsN} cars and ${bikesN} bicycles. Out of doors near you: ${visible.people.length} on foot, ${riders.length} cycling, ${visible.vehicles.length} vehicles.` }),
         h("table", {}, ...list.flatMap((x) => {
           const r0 = row(`${x.person.name} — ${x.person.title}`, x.activity || "");
           r0.style.cursor = "pointer"; r0.title = "Who they are";
