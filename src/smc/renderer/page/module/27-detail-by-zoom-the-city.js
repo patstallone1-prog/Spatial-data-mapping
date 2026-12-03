@@ -517,6 +517,31 @@ function compileGateAdd(object, changed = false) {
 //: Materials given a new shader after they were first drawn (patchMaterial, module 02): the
 //: objects drawing them are found on the next frame and held back as anything new is.
 var compileGateRecheck = null;
+//: A job's pictures sent to the GPU before it is drawn, so many bytes a frame (shared by every job
+//: due in it): what is left goes up in the frames after, the job held back till then. Drawn as
+//: they came -- a furnished room's sofa, lamps and pictures, 2K and 4K each -- a room's every
+//: texture went up in the one frame: 0.3-0.7 s of uploads a second as the rooms of a street came
+//: in (2026-12-01). Returns what is left of ``room``.
+var COMPILE_GATE_TEXTURE_BYTES = 12 << 20, COMPILE_GATE_EVERY_MS = 250, compileGateDrawnAt = 0, compileGateLights = null;
+function compileGateUpload(job, room) {
+  if (!job.textures) {
+    const seen = new Set();
+    job.object.traverse((o) => {
+      const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of list) for (const key in m) { const v = m[key]; if (v && v.isTexture && !v.isRenderTargetTexture) seen.add(v); }
+    });
+    job.textures = [...seen];
+  }
+  const props = renderer.properties;
+  while (job.textures.length && room > 0) {
+    const t = job.textures.pop();
+    if (!(t.version > 0) || !t.image || props.get(t).__version === t.version) continue;
+    room -= t.isCompressedTexture ? (t.mipmaps?.[0]?.data?.byteLength || 0) * 1.34
+      : (t.image.width || 0) * (t.image.height || 0) * (t.generateMipmaps ? 5.34 : 4);
+    try { renderer.initTexture(t); } catch (error) { /* it goes up when it is drawn */ }
+  }
+  return room;
+}
 function compileGateMaterial(material) {
   if (typeof renderer === "undefined" || !renderer.compileAsync || !renderer.properties.get(material).currentProgram) return;
   (compileGateRecheck ||= new Set()).add(material);
@@ -546,13 +571,33 @@ function runCompileGate() {
   compileGateRechecked();
   if (!compileGateJobs.length) return;
   const now = performance.now();
-  const due = compileGateJobs.filter((j) => j.ready || now - j.at > COMPILE_GATE_MAX_MS);
+  let room = COMPILE_GATE_TEXTURE_BYTES;
+  const due = compileGateJobs.filter((j) => {
+    if (!(j.ready || now - j.at > COMPILE_GATE_MAX_MS)) return false;
+    if (now - j.at > COMPILE_GATE_MAX_MS * 2) return true;
+    room = compileGateUpload(j, room);
+    return !j.textures.length;
+  });
   if (!due.length) return;
+  // Drawn a few times a second, not every frame: a street's rooms come in as a stream of small
+  // pieces, and each draw walks the whole scene -- 125 ms a second of it, 400 at worst, as a run
+  // brought the rooms of a street in (2026-12-01). What is due waits for the next.
+  if (now - compileGateDrawnAt < COMPILE_GATE_EVERY_MS && !due.some((j) => now - j.at > COMPILE_GATE_MAX_MS)) return;
+  compileGateDrawnAt = now;
   compileGateJobs = compileGateJobs.filter((j) => !due.includes(j));
   // Those still compiling are kept out of the one-pixel draw: drawn, they would compile there and then.
   const waiting = compileGateJobs.filter((j) => j.object.visible).map((j) => j.object);
-  const t0 = performance.now(), lights = [];
-  scene.traverse((o) => { if (o.isLight) lights.push(o); });
+  const t0 = performance.now();
+  // (The scene's lights, looked for once in a while: the scene is tens of thousands of things.)
+  if (!compileGateLights || now - compileGateLights.at > 2000) {
+    const list = [];
+    scene.traverse((o) => { if (o.isLight) list.push(o); });
+    compileGateLights = { at: now, list };
+  }
+  const lights = compileGateLights.list;
+  // Only what is drawn has its place worked out: the rest of the world's are this frame's already.
+  const autoMatrices = scene.matrixWorldAutoUpdate;
+  for (const j of due) if (j.object.parent) j.object.updateMatrixWorld(true);
   const mask = camera.layers.mask, autoShadow = renderer.shadowMap.autoUpdate, scissorTest = renderer.getScissorTest();
   renderer.getViewport(preuploadViewport); renderer.getScissor(preuploadScissor);
   try {
@@ -562,6 +607,7 @@ function runCompileGate() {
     camera.layers.set(COMPILE_GATE_LAYER);
     for (const o of waiting) o.visible = false;
     renderer.shadowMap.autoUpdate = false;
+    scene.matrixWorldAutoUpdate = false;
     renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
     if (due.some((j) => j.object.parent)) {
       renderer.render(scene, camera);
@@ -574,6 +620,7 @@ function runCompileGate() {
   finally {
     renderer.setViewport(preuploadViewport); renderer.setScissor(preuploadScissor); renderer.setScissorTest(scissorTest);
     renderer.shadowMap.autoUpdate = autoShadow;
+    scene.matrixWorldAutoUpdate = autoMatrices;
     camera.layers.mask = mask;
     for (const o of waiting) o.visible = true;
     for (const l of lights) l.layers.disable(COMPILE_GATE_LAYER);

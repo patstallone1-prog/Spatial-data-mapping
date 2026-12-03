@@ -1026,6 +1026,11 @@ function facadePanelBuilding(panel) {
 // ---- interiors ---------------------------------------------------------------------------------
 const interiorGroup = new THREE.Group();
 interiorGroup.name = "interiors";
+// The rooms and what is in them have their shaders compiled before they are drawn (module 27's
+// compile gate), as a house's shell has. Drawn at once, a dressed room's lamps, glass and
+// cushions each stopped the page for 10-300 ms -- on the street and again in the light map's
+// picture -- as you walked past a house whose rooms were coming in (2026-12-01).
+interiorGroup.userData.compileGate = true;
 root.add(interiorGroup);
 const interiorsBuilt = new Set();
 const plasterMaterial = new THREE.MeshStandardMaterial({ color: 0xece6dc, roughness: 0.92, side: THREE.DoubleSide });

@@ -126,8 +126,16 @@ export const BREAK_OUTSIDE_MOST = 7;
 export const BEAT_M = [140, 420];
 //: Up to this speed one of the city's drivers stops dead for one of its walkers (about 15 mph).
 export const NPC_STOP_DEAD_MS = 7;
-//: The longest a frame's slice of the district scan may run (ms).
-export const SCAN_SLICE_MS = 10, SCAN_FIRST_SLICE_MS = 60;
+//: The longest a frame's slice of the district scan may run (ms). 6, not 10: running into new
+//: streets the scan ran its whole slice in frame after frame, on top of a 15-30 ms draw and the
+//: tiles' building -- frames of 67-83 ms (2026-12-01). Each look is cheaper now (kerbNear,
+//: takenCell, the trips' delays), so the scan takes about as many frames as it did.
+export const SCAN_SLICE_MS = 6, SCAN_FIRST_SLICE_MS = 60;
+//: How long a "no kerb here" answer is kept (kerbNear), and how many answers at most.
+const KERB_NONE_KEPT_MS = 15_000, KERB_MEMO_MAX = 60_000;
+//: A 12 m square of the parked cars' spots (City.taken), as one number: a key written out as
+//: text for each of the nine squares round every spot tried was most of a parking search.
+const takenCell = (i, j) => (i + 0x8000) * 0x10000 + (j + 0x8000);
 //: Someone out on a break stands at least this far back from the kerb (m).
 export const BREAK_KERB_M = 1.0;
 export const tripMinutes = (metres, speed) => (metres * 1.32 / speed + 20) / 60;
@@ -474,6 +482,30 @@ export class City {
   //: and ``kerbParking(x, z, ax, az, halfLen, kind)`` -> why a car may not stand there, or null.
   //: Set, every spot is found again against it.
   setKerbside(k) { this.kerbside = k || null; this._walkOffsets = null; this.spots = new Map(); this.taken = new Map(); this.plans = new Map(); this.breakSpots?.clear(); this.shopBooks = new Map(); this.admitted = new Map(); this.rackTaken = new Map(); this.lotTaken = new Map(); }
+  //: The drawn kerb at a point along a street (the page's kerbAt), kept: a visitor's parking
+  //: search asks the same points of the street for every car that might stand there, and the
+  //: kerb, once drawn, does not move -- asked afresh each time it was the largest single cost of
+  //: a walk through the Marina (3.7 s of 56, 2026-12-01). An answer of "no kerb here" is asked
+  //: again after KERB_NONE_KEPT_MS: the square there may not have been built yet. Asked for a
+  //: point ``along`` a street ``edge`` (kerbSpot's), the answer is kept under the edge and that
+  //: number: a key written out from four coordinates cost more than the kerb it saved (1.4 s of
+  //: a two-minute run, 2026-12-01).
+  kerbNear(x, z, ax, az, edge = null, along = 0) {
+    const K = this.kerbside;
+    if (!K?.kerbAt) return null;
+    if (this._kerbMemoOf !== K) { this._kerbMemoOf = K; this._kerbMemo = new Map(); this._kerbByEdge = new WeakMap(); }
+    let memo = this._kerbMemo, key = along;
+    if (edge) {
+      memo = this._kerbByEdge.get(edge);
+      if (!memo) this._kerbByEdge.set(edge, memo = new Map());
+    } else key = `${x},${z},${ax},${az}`;
+    const had = memo.get(key);
+    if (had && (had.k || Date.now() - had.at < KERB_NONE_KEPT_MS)) return had.k;
+    const k = K.kerbAt(x, z, ax, az) || null;
+    if (!edge && memo.size >= KERB_MEMO_MAX) memo.clear();
+    memo.set(key, { k, at: Date.now() });
+    return k;
+  }
   //: The bicycle racks the world draws (the page's module 21 placeCityBikeRacks: the city's
   //: racks, DataSF), each with its places for a bicycle ({x, z, yaw, lock}). A rider out on an
   //: errand locks up to the nearest with a place free, within BIKE_RACK_WALK_M of the
@@ -604,12 +636,24 @@ export class City {
   //: The gates of ``gates`` a trip can start at (``way`` "in") or end at ("out").
   gatesFor(gates, way) {
     this.gateways;
+    // (The same list for the same gates each time: pickGate keeps its weights by the list.)
+    this._gatesFor ??= new WeakMap();
+    let both = this._gatesFor.get(gates);
+    if (!both || both.of !== this.streets) this._gatesFor.set(gates, both = { of: this.streets });
+    if (both[way]) return both[way];
     const set = way === "in" ? this._gateIn : this._gateOut, list = gates.filter((g) => set.has(g));
-    return list.length ? list : gates;
+    return (both[way] = list.length ? list : gates);
   }
   //: A gate's street: its name, its class, and how much through traffic comes by it (a
   //: corridor's weight, an arterial's, or a side street's 1; rules.json traffic).
   gateInfo(g) {
+    // (Kept a gate: every visitor's trip weighs every gate, 1 s of a 56 s walk worked out again.)
+    if (this._gateInfoOf !== this.streets) { this._gateInfoOf = this.streets; this._gateInfo = new Map(); }
+    let info = this._gateInfo.get(g);
+    if (!info) this._gateInfo.set(g, info = this.gateInfoFresh(g));
+    return info;
+  }
+  gateInfoFresh(g) {
     // Of the streets at it, the busiest.
     const T = this.R.traffic || {}, es = this.streets.edges[g].filter((e) => e.drive || e.name);
     let best = null;
@@ -637,7 +681,11 @@ export class City {
       }
       return s;
     };
-    const w = gates.map((g) => this.gateInfo(g).weight * shareOf(g)), total = w.reduce((a, b) => a + b, 0);
+    // (The weights kept for each list of gates: the same few lists are drawn from all day.)
+    this._gateWeights ??= new WeakMap();
+    let w = this._gateWeights.get(gates);
+    if (!w || w.of !== this.streets) { w = gates.map((g) => this.gateInfo(g).weight * shareOf(g)); w.of = this.streets; this._gateWeights.set(gates, w); }
+    const total = w.reduce((a, b) => a + b, 0);
     let x = r() * total;
     for (let i = 0; i < gates.length; i += 1) { x -= w[i]; if (x <= 0) return gates[i]; }
     return gates[gates.length - 1];
@@ -837,7 +885,7 @@ export class City {
       const rx = -c.uz, rz = c.ux, half = c.e.half || 3;
       let x = c.cx + rx * PARKED_OFF(half, width), z = c.cz + rz * PARKED_OFF(half, width), ax = c.ux, az = c.uz;
       const px = c.cx + rx * Math.max(1, half - 1), pz = c.cz + rz * Math.max(1, half - 1);
-      const k = this.kerbside?.kerbAt(px, pz, c.ux, c.uz);
+      const k = this.kerbNear(px, pz, c.ux, c.uz, c.e, c.along);
       // This street's kerb on this side (not the cross street's round the corner), beside it.
       if (k && k.nx * rx + k.nz * rz > 0.5 && Math.abs((k.x - px) * c.ux + (k.z - pz) * c.uz) < 1 && Math.abs(Math.hypot(k.x - c.cx, k.z - c.cz) - half) < P.kerb_reach_m) {
         // Along the kerb, the way of travel; pulled in to it.
@@ -858,8 +906,9 @@ export class City {
   //: Both cars' own half-lengths: the space between two parked cars is offered only to a car
   //: that fits it with the gap kept at each end (kerbRunFor), a hatchback where a pickup is not.
   clashes(x, z, ax, az, halfLen, win = null) {
+    const cx = Math.floor(x / 12), cz = Math.floor(z / 12);
     for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
-      const cell = this.taken.get(`${Math.floor(x / 12) + i},${Math.floor(z / 12) + j}`);
+      const cell = this.taken.get(takenCell(cx + i, cz + j));
       if (!cell) continue;
       for (const o of cell) {
         const dx = o.x - x, dz = o.z - z, along = Math.abs(dx * ax + dz * az), across = Math.abs(dx * az - dz * ax);
@@ -869,7 +918,7 @@ export class City {
     return false;
   }
   take(x, z, ax, az, halfLen, win = null) {
-    const key = `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
+    const key = takenCell(Math.floor(x / 12), Math.floor(z / 12));
     if (!this.taken.has(key)) this.taken.set(key, []);
     const cell = this.taken.get(key);
     // A visiting car's old whiles (other days) let go: the cell keeps today's and the homes'.
@@ -2265,7 +2314,8 @@ export class City {
     let last = null;
     for (const s of plan.drives) {
       // How far behind its day the car has fallen in traffic (minutes), seen driven.
-      const lag = s.kind === "go" ? this.delay(v, s, t.day) : 0;
+      // (A leg not begun is not late yet: its delay is not looked up -- 1.6 s of a run.)
+      const lag = s.kind === "go" && s.t0 <= m ? this.delay(v, s, t.day) : 0;
       if (s.t0 <= m && m < s.t1 + lag) {
         if (s.kind === "roam") {
           const pos = this.personAt(owner, t, s);
@@ -2323,9 +2373,13 @@ export class City {
     const deadline = performance.now() + (budget === Infinity ? SCAN_FIRST_SLICE_MS : SCAN_SLICE_MS);
     // (Asked every fourth: one first plan can take tens of milliseconds, and asked every
     // thirty-second the slice ran to 740 ms when a run brought a street of new people in, 2026-11-30.)
-    const over = () => !whole && (n & 3) === 0 && n > 0 && performance.now() > deadline;
+    // And straight after any first plan: four of them in a row ran the slice to 120-850 ms
+    // (2026-12-01, the frame hitches of a walk).
+    let planned = this.plans.size;
+    const over = () => !whole && n > 0 && ((n & 3) === 0 || this.plans.size !== planned) && performance.now() > deadline;
     for (; S.i < S.P.length && n < budget && !over(); S.i += 1, n += 1) {
       const p = S.P[S.i], t = own ? own(p.id, t0) : t0;
+      planned = this.plans.size;
       const plan = this.planOf(p, t), seg = segAt(plan.segs, t.minute);
       const h = this.harm(p.id, t.ms);
       if (h?.down) { if (near(h.at.x, h.at.z)) people.push({ p, seg: null }); continue; }

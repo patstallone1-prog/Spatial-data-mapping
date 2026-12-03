@@ -66,6 +66,19 @@ test("a wall's patched program compiles: nothing is declared twice", () => {
   assert.equal(plain, kinds.length * Object.keys(SETS).length, "the plain light is what walls use: this test is of the program that is drawn");
 });
 
+test("a plain-lit surface with an occlusion map, in a scene with a sky to mirror, still compiles", () => {
+  // (Refused on the page, 2026-12-01: 'roughness' : no such field in structure.)
+  const set = { ...BASE, USE_AOMAP: "", AOMAP_UV: "vAoMapUv", USE_UV: "", USE_ENVMAP: "", ENVMAP_TYPE_CUBE_UV: "", ENVMAP_MODE_REFLECTION: "", ENVMAP_BLENDING_NONE: "", CUBEUV_TEXEL_WIDTH: 0.001, CUBEUV_TEXEL_HEIGHT: 0.001, CUBEUV_MAX_MIP: "8.0" };
+  const flat = flatten(patched(wall()).fragmentShader, THREE.ShaderChunk, set);
+  assert.match(flat, /RE_Direct_Lambert/, "the plain light is what is under test");
+  assert.match(flat, /reflectedLight\.indirectDiffuse \*= ambientOcclusion;/, "the occlusion still darkens the sky's fill");
+  assert.ok(!/computeSpecularOcclusion|material\.roughness/.test(flat), "nothing of the highlight's material asked for");
+  assert.deepEqual(redeclared(flat), []);
+  // The full light keeps it.
+  const full = flatten(patched(new THREE.MeshStandardMaterial({ metalness: 0.9, roughness: 0.6 })).fragmentShader, THREE.ShaderChunk, set);
+  assert.match(full, /computeSpecularOcclusion\( dotNV, ambientOcclusion, material\.roughness \)/);
+});
+
 test("each material's own roughness and mirrored share reach the glint, one uniform to a material", () => {
   const a = wall(), b = wall();
   const sa = patched(a), sb = patched(b);
@@ -140,6 +153,17 @@ test("on a live page a refused shader is reported once, with what it is", () => 
   const later = new WeakSet(), met = new WeakSet();
   assert.deepEqual(failedPrograms(renderer, later, met), [], "a program just made is left a turn");
   assert.equal(failedPrograms(renderer, later, met).length, 1);
+});
+
+test("a shader the driver is still compiling is asked about later, not waited for", () => {
+  const COMPLETION = 0x91b1, bad = { type: 35632, ok: false, done: false };
+  const gl = { FRAGMENT_SHADER: 35632, COMPILE_STATUS: 1, SHADER_TYPE: 2, getAttachedShaders: (p) => p.shaders,
+    getExtension: (name) => (name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: COMPLETION } : null),
+    getShaderParameter: (s, what) => (what === COMPLETION ? s.done : what === 1 ? s.ok : s.type), getShaderInfoLog: () => "refused" };
+  const renderer = { getContext: () => gl, info: { programs: [{ program: { shaders: [bad] }, usedTimes: 1, cacheKey: "gated" }] } }, seen = new WeakSet();
+  assert.deepEqual(failedPrograms(renderer, seen), [], "still compiling: not asked");
+  bad.done = true;
+  assert.equal(failedPrograms(renderer, seen).length, 1, "asked once it is done");
 });
 
 test("the page looks for refused shaders itself and falls back to the full light", () => {

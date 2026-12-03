@@ -91,13 +91,19 @@ export function redeclared(flat) {
 //: second call costs only the programs made since. A program is only asked about once it has
 //: been drawn with, when its status is already known and asking does not wait for the driver;
 //: with `met` (a WeakSet) a program is left until the call after the one that first saw it.
+//: A program the driver is still compiling (KHR_parallel_shader_compile says so without waiting)
+//: is left for a later call: asked at once, the page waited for it -- a shader compiled ahead
+//: (the compile gate, module 27) counts as used before it is ready (2026-12-01).
 export function failedPrograms(renderer, skip = null, met = null) {
   const gl = renderer.getContext(), bad = [];
+  const parallel = gl.getExtension?.("KHR_parallel_shader_compile") || null;
   for (const p of renderer.info?.programs || []) {
     if (!p.program || !(p.usedTimes > 0) || skip?.has(p)) continue;
     if (met && !met.has(p)) { met.add(p); continue; }
+    const shaders = gl.getAttachedShaders(p.program) || [];
+    if (parallel && shaders.some((shader) => !gl.getShaderParameter(shader, parallel.COMPLETION_STATUS_KHR))) continue;
     skip?.add(p);
-    for (const shader of gl.getAttachedShaders(p.program) || []) {
+    for (const shader of shaders) {
       if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) continue;
       bad.push({ key: String(p.cacheKey || ""), stage: gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER ? "fragment" : "vertex", log: String(gl.getShaderInfoLog(shader) || "").slice(0, 300) });
     }

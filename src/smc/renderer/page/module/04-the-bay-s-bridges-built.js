@@ -938,11 +938,11 @@ async function buildTileNow(tile, layers, slice = async () => {}) {
   await slice();
   if (layers.buildings) addTileMeshes(group, tileBuildings(layers.buildings, f, lonOf, latOf, materials.buildings));
   await slice();
-  if (layers.lawns) for (let k = 0, tri = 0; k < layers.lawns.length;) {
-    const done = { rows: 0, tri: 0 };
-    addTileMeshes(group, tileLawns(layers.lawns.slice(k, k + TILE_LAWN_ROWS_A_PIECE), f, materials.lawns, performance.now() + TILE_LAWN_PIECE_MS, done, tri));
-    // (A ring by the water left part laid goes on from its next triangle.)
-    k += done.rows; tri = done.tri;
+  if (layers.lawns) for (let k = 0, tri = 0, stack = null; k < layers.lawns.length;) {
+    const done = { rows: 0, tri: 0, stack: null };
+    addTileMeshes(group, tileLawns(layers.lawns.slice(k, k + TILE_LAWN_ROWS_A_PIECE), f, materials.lawns, performance.now() + TILE_LAWN_PIECE_MS, done, tri, stack));
+    // (A ring by the water left part laid goes on from the piece it stopped at.)
+    k += done.rows; tri = done.tri; stack = done.stack;
     await slice();
   }
   // The street, from the outside in: carriageway and footways.  Crossings are not a wide road
@@ -1197,7 +1197,9 @@ function tileInventedColour(archetype, at, height) {
 }
 
 function tileBuildings(rows, f, lonOf, latOf, material) {
-  const position = [], colour = [], index = [], uv = [];
+  // (Each wall a quad of its own and each roof flat, so a vertex's normal is its face's: written
+  // here, not worked out after -- working them out was 36 ms of a 58 ms tile, 2026-12-01.)
+  const position = [], colour = [], index = [], uv = [], normal = [];
   const nature=typeof NATURE!=="undefined"&&NATURE,profiles=[];
   const roof = new THREE.Color();
   for (const row of rows) {
@@ -1239,6 +1241,8 @@ function tileBuildings(rows, f, lonOf, latOf, material) {
       const repeats=Math.max(1,Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])/2.7));
       const floors=Math.max(1,Math.round(height/3.1));
       uv.push(0,0,repeats,0,repeats,floors,0,floors);
+      const ex = p[1][0] - p[0][0], ez = p[1][1] - p[0][1], el = Math.hypot(ex, ez), nx = el ? -ez / el : 0, nz = el ? ex / el : 0;
+      normal.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
       for (let k = 0; k < 4; k += 1) colour.push(wall.r, wall.g, wall.b);
       index.push(vertexBase, vertexBase + 1, vertexBase + 2,
                  vertexBase, vertexBase + 2, vertexBase + 3);
@@ -1250,9 +1254,15 @@ function tileBuildings(rows, f, lonOf, latOf, material) {
     if (faces.length) {
       const base = position.length / 3;
       const shade = wall.clone().multiplyScalar(0.82);
-      for (const [x, z] of ring) { position.push(x, top, z); colour.push(shade.r, shade.g, shade.b); uv.push(.01,.01); }
-      const up = THREE.ShapeUtils.isClockWise(contour);
-      for (const [a, b, c] of faces) index.push(base + a, base + (up ? b : c), base + (up ? c : b));
+      for (const [x, z] of ring) { position.push(x, top, z); colour.push(shade.r, shade.g, shade.b); uv.push(.01,.01); normal.push(0, 1, 0); }
+      // Each triangle wound to face up by its own corners. (Wound by the ring's direction, the
+      // roofs of every building whose ring ran the other way faced down, and from above the far
+      // city was half open boxes: the triangulation's own winding does not follow the ring's.)
+      for (const [a, b, c] of faces) {
+        const [ax, az] = ring[a], [bx, bz] = ring[b], [cx, cz] = ring[c];
+        const up = (cz - bz) * (ax - bx) - (cx - bx) * (az - bz) > 0;   // y of (C-B)x(A-B)
+        index.push(base + a, base + (up ? b : c), base + (up ? c : b));
+      }
     }
     if(nature)profiles.push({ring,base:groundY,first:firstVertex,end:position.length/3});
   }
@@ -1261,8 +1271,8 @@ function tileBuildings(rows, f, lonOf, latOf, material) {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   const mesh=new THREE.Mesh(geometry, material);
   if(nature)mesh.userData.natureBuildings=profiles;
@@ -1314,14 +1324,18 @@ function pointInVectorRing(x, z, ring) {
   }
   return inside;
 }
-//: The dry pieces of triangle (a, b, c), as flat [ax, az, bx, bz, cx, cz] onto ``out``.
-function dryLawnPieces(a, b, c, wetAt, out, depth = 0) {
+//: The dry pieces of triangle (a, b, c), as flat [ax, az, bx, bz, cx, cz] onto ``out``. Given a
+//: ``stack``, a triangle to be cut finer is put on it ([a, b, c, depth] each) rather than cut
+//: there and then: tileLawns takes them off one by one and can stop between any two -- a park's
+//: one big triangle was 20-40 ms of pieces and ground heights, in one go (2026-12-01).
+function dryLawnPieces(a, b, c, wetAt, out, depth = 0, stack = null) {
   const longest = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(b[0] - c[0], b[1] - c[1]), Math.hypot(c[0] - a[0], c[1] - a[1]));
-  if (longest > TILE_LAWN_PIECE_M && depth < 12) {
+  const split = () => {
     const ab = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bc = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], ca = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2];
-    for (const [p, q, r] of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) dryLawnPieces(p, q, r, wetAt, out, depth + 1);
-    return;
-  }
+    for (const [p, q, r] of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]])
+      if (stack) stack.push([p, q, r, depth + 1]); else dryLawnPieces(p, q, r, wetAt, out, depth + 1);
+  };
+  if (longest > TILE_LAWN_PIECE_M && depth < 12) { split(); return; }
   const wet = [wetAt(a[0], a[1]), wetAt(b[0], b[1]), wetAt(c[0], c[1]), wetAt((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3)];
   const n = wet.filter(Boolean).length;
   if (n === 4) return;
@@ -1329,13 +1343,34 @@ function dryLawnPieces(a, b, c, wetAt, out, depth = 0) {
     if (!wet[3]) out.push(a[0], a[1], b[0], b[1], c[0], c[1]);
     return;
   }
-  const ab = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bc = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], ca = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2];
-  for (const [p, q, r] of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) dryLawnPieces(p, q, r, wetAt, out, depth + 1);
+  split();
+}
+//: A tile mesh's vertex normals: what BufferGeometry.computeVertexNormals works out (each
+//: triangle's area-weighted normal added to its corners, then made unit), in one pass over the
+//: plain arrays. The library's goes through a Vector3 per corner: 10-14 ms for one piece of a
+//: tile's lawns, a frame's whole budget, while running into new streets (2026-12-01).
+function tileNormals(geometry) {
+  const p = geometry.attributes.position.array, index = geometry.index.array, n = new Float32Array(p.length);
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+    const cbx = p[c] - p[b], cby = p[c + 1] - p[b + 1], cbz = p[c + 2] - p[b + 2];
+    const abx = p[a] - p[b], aby = p[a + 1] - p[b + 1], abz = p[a + 2] - p[b + 2];
+    const nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
+    n[a] += nx; n[a + 1] += ny; n[a + 2] += nz;
+    n[b] += nx; n[b + 1] += ny; n[b + 2] += nz;
+    n[c] += nx; n[c + 1] += ny; n[c + 2] += nz;
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const l = Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1;
+    n[i] /= l; n[i + 1] /= l; n[i + 2] /= l;
+  }
+  geometry.setAttribute("normal", new THREE.BufferAttribute(n, 3));
 }
 //: ``until``: stop after the ring that passes this time (performance.now()), or within a ring by
-//: the water after the triangle that does; ``done.rows``: how many of ``rows`` were laid whole,
-//: ``done.tri``: the triangle of the next to go on from (``fromTri``: of the first).
-function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0) {
+//: the water after the piece that does; ``done.rows``: how many of ``rows`` were laid whole,
+//: ``done.tri``: the triangle of the next to go on from (``fromTri``: of the first), and
+//: ``done.stack`` what was left of it to cut (``fromStack``).
+function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0, fromStack = null) {
   const position = [], index = [], uv = [];
   let laid = 0;
   const nature = typeof NATURE !== "undefined" && NATURE;
@@ -1346,7 +1381,7 @@ function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0
     if (!HEADSET) uv.push(x / 8, -z / 8);
     return position.length / 3 - 1;
   };
-  let cut = 0;
+  let cut = null, steps = 0;
   for (const row of rows) {
     if (laid && until !== Infinity && performance.now() > until) break;
     const ring = [];
@@ -1356,13 +1391,25 @@ function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0
     const triangles = THREE.ShapeUtils.triangulateShape(ring, []);
     if (wetAt && ringOverWater(ring, wetAt)) {
       const pieces = [], from = laid ? 0 : fromTri;
+      let stack = laid ? null : fromStack;
       for (let t = from; t < triangles.length; t += 1) {
-        const [a, b, c] = triangles[t];
-        dryLawnPieces([ring[a].x, ring[a].y], [ring[b].x, ring[b].y], [ring[c].x, ring[c].y], wetAt, pieces);
-        if (t + 1 < triangles.length && until !== Infinity && performance.now() > until) { cut = t + 1; break; }
+        if (!stack) {
+          const [a, b, c] = triangles[t];
+          stack = [[[ring[a].x, ring[a].y], [ring[b].x, ring[b].y], [ring[c].x, ring[c].y], 0]];
+        }
+        // A piece at a time, laid on the ground as it is cut (the heights are most of its cost).
+        while (stack.length) {
+          const [p, q, r, depth] = stack.pop();
+          dryLawnPieces(p, q, r, wetAt, pieces, depth, stack);
+          for (let i = 0; i + 5 < pieces.length; i += 6)
+            index.push(vertex(pieces[i], pieces[i + 1]), vertex(pieces[i + 2], pieces[i + 3]), vertex(pieces[i + 4], pieces[i + 5]));
+          pieces.length = 0;
+          if (stack.length && until !== Infinity && (++steps & 7) === 0 && performance.now() > until) break;
+        }
+        if (stack.length) { cut = { tri: t, stack }; break; }
+        stack = null;
+        if (t + 1 < triangles.length && until !== Infinity && performance.now() > until) { cut = { tri: t + 1, stack: null }; break; }
       }
-      for (let i = 0; i + 5 < pieces.length; i += 6)
-        index.push(vertex(pieces[i], pieces[i + 1]), vertex(pieces[i + 2], pieces[i + 3]), vertex(pieces[i + 4], pieces[i + 5]));
       if (cut) break;
       laid += 1;
       continue;
@@ -1372,7 +1419,7 @@ function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0
     for (const p of ring) vertex(p.x, p.y);
     for (const [a, b, c] of triangles) index.push(base + a, base + b, base + c);
   }
-  if (done) { done.rows = laid; done.tri = cut; }
+  if (done) { done.rows = laid; done.tri = cut ? cut.tri : 0; done.stack = cut ? cut.stack : null; }
   if (!index.length) return [];
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
@@ -1386,7 +1433,7 @@ function tileLawns(rows, f, material, until = Infinity, done = null, fromTri = 0
     }
   }
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
+  tileNormals(geometry);
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
@@ -1448,7 +1495,7 @@ function tileRoads(rows, f, lonOf, latOf, material, height = TILE_ROAD_Y) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
+  tileNormals(geometry);
   geometry.computeBoundingSphere();
   return [new THREE.Mesh(geometry, material)];
 }
