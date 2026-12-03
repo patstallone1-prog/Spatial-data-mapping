@@ -1018,6 +1018,53 @@ function garageTexture(variant, base) {
   return texture;
 }
 
+//: The wall made good round a door. A door or a garage is put into a wall, not laid over it: the
+//: wall's own colour first, over the opening and a foot round it (OPENING_PAD_M), so nothing
+//: that was there -- a painted door, a window of the photograph, a sill -- shows beside the new
+//: door; then the door. The made-good wall fades out over its last OPENING_FEATHER_M, so there
+//: is no edge where it ends (the owner, 2026-12-02: "no visible seam").
+const OPENING_PAD_M = 0.3, OPENING_FEATHER_M = 0.22;
+let WALL_FEATHER = null;
+const WALL_BACKING = new Map();
+function wallBackingMaterial(tint) {
+  if (!WALL_FEATHER) {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const ctx = c.getContext("2d"), img = ctx.createImageData(64, 64);
+    for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
+      // (Opaque in the middle, clear at the edge: the plane's uv spans the feather at each side.)
+      const e = Math.min(x, 63 - x, y, 63 - y) / 12, a = Math.max(0, Math.min(1, e)), v = Math.round(a * a * (3 - 2 * a) * 255), i = (y * 64 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    WALL_FEATHER = new THREE.CanvasTexture(c);
+  }
+  // (Sixteen levels a channel, in sRGB: near enough the wall's own colour, and a few hundred
+  // materials for a city of doors.)
+  const colour = new THREE.Color(tint), srgb = { r: 0, g: 0, b: 0 };
+  colour.getRGB(srgb, THREE.SRGBColorSpace);
+  const bucket = [srgb.r, srgb.g, srgb.b].map((v) => Math.round(v * 16) / 16), key = bucket.join(",");
+  if (!WALL_BACKING.has(key)) WALL_BACKING.set(key, new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setRGB(bucket[0], bucket[1], bucket[2], THREE.SRGBColorSpace), alphaMap: WALL_FEATHER, transparent: true, depthWrite: false,
+    roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  return WALL_BACKING.get(key);
+}
+//: The made-good wall for an opening ``w`` by ``h`` (m): a plane a pad wider each side and above,
+//: its uv set so the feather is OPENING_FEATHER_M wide whatever its size. In the plane's own
+//: frame, its foot at y = 0 (nothing is made good below the ground).
+function wallBackingGeometry(w, h) {
+  const W = w + 2 * OPENING_PAD_M, H = h + OPENING_PAD_M, g = new THREE.PlaneGeometry(W, H, 3, 2);
+  const pos = g.attributes.position, uv = g.attributes.uv, f = OPENING_FEATHER_M, edge = 12 / 63;
+  for (let i = 0; i < pos.count; i += 1) {
+    // (Columns at -W/2, -W/2 + f, W/2 - f, W/2; rows at the foot, H - f and H.)
+    const col = i % 4, row = Math.floor(i / 4);
+    pos.setX(i, [-W / 2, -W / 2 + f, W / 2 - f, W / 2][col]);
+    pos.setY(i, [H, H - f, 0][row]);
+    uv.setXY(i, [0, edge, 1 - edge, 1][col], [1, 1 - edge, 0.5][row]);
+  }
+  pos.needsUpdate = true; uv.needsUpdate = true;
+  return g;
+}
+
 const GARAGE_CACHE = new Map();
 function garageTextureFor(variant, tint) {
   // Keyed on the colour quantised to three levels a channel. A door painted the house's exact

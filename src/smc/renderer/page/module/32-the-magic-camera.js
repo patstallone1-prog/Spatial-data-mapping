@@ -54,6 +54,54 @@ var MAGIC_TRIES = (() => {
   for (const dp of [0, 0.14, 0.3]) for (const dy of [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.05, -1.05]) out.push([dy, dp, Math.abs(dy) + 2.2 * dp]);
   return out.sort((a, b) => a[2] - b[2]);
 })();
+//: The plain views (the owner, 2026-12-02: "guard the cameraman feature for now"). In City mode
+//: there are three views and nothing else moves the camera: from your eyes; over your shoulder
+//: on foot, a few feet above your head; and from above and behind, on the diagonal, whatever you
+//: ride (a car, a bicycle, a bus, a cab). It is yours to turn any way; while you move it comes
+//: round behind you by itself, the faster the faster you go, until it looks the way your head
+//: points. No zoom. It does not turn, rise or cut to see round a building: where a building
+//: would be between it and you it stands on your side of that wall, as a real camera there
+//: would, and never sees into one. The cameraman, the rig's presets and the dodging are all
+//: still here, off: ``?view=full`` or kerbsidePlainView(false) gives them back.
+var PLAIN_VIEW = {
+  on: true,
+  // On foot: how far behind (m), looking down by (rad), to your right (m), above (m).
+  walk: { dist_m: 3.4, pitch: 0.34, shoulder_m: 0.45, lift_m: 1.0 },
+  // Riding: further back and higher, looking down the diagonal.
+  ride: { dist_m: 11.5, pitch: 0.62, shoulder_m: 0, lift_m: 0.6 },
+  // A view turned by hand is kept this long (ms) before it comes round again.
+  hold_ms: 1400,
+  // Coming round behind you: so much quicker for each m/s you go (walkSteer, module 26).
+  round_per_mps: 0.75, round_least: 0.6, round_most: 3.2,
+};
+try {
+  const q = new URLSearchParams(location.search).get("view"), kept = localStorage.getItem("kerbside.view");
+  if (q === "full" || (q === null && kept === "full")) PLAIN_VIEW.on = false;
+} catch {}
+if (typeof window !== "undefined") window.kerbsidePlainView = (on) => {
+  if (on !== undefined) { PLAIN_VIEW.on = Boolean(on); try { localStorage.setItem("kerbside.view", PLAIN_VIEW.on ? "plain" : "full"); } catch {} }
+  return { on: PLAIN_VIEW.on, walk: { ...PLAIN_VIEW.walk }, ride: { ...PLAIN_VIEW.ride }, dist: state.dist, pitch: state.pitch, shoulder: MAGIC.shoulder, lift: MAGIC.lift };
+};
+//: Whether the plain views are what places the camera now.
+function plainViewOn() { return typeof PLAIN_VIEW !== "undefined" && Boolean(PLAIN_VIEW) && PLAIN_VIEW.on && magicCameraOn(); }
+//: How much quicker than its own rate the view comes round behind you at this speed.
+function plainViewRound() {
+  if (!plainViewOn()) return 1;
+  return Math.max(PLAIN_VIEW.round_least, Math.min(PLAIN_VIEW.round_most, MAGIC.speed * PLAIN_VIEW.round_per_mps));
+}
+//: Each frame under the plain views: the distance held (there is no zoom), the height and the
+//: shoulder set, the look-down eased back while you move, and none of the camera's own turns.
+function plainViewStep(dt, riding, moving, held) {
+  const V = riding ? PLAIN_VIEW.ride : PLAIN_VIEW.walk, k = Math.min(1, dt * 4);
+  state.dist += (V.dist_m - state.dist) * k;
+  if (Math.abs(V.dist_m - state.dist) < 0.01) state.dist = V.dist_m;
+  if (moving && !held) state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 0.9 * plainViewRound());
+  MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0;
+  MAGIC.push = MAGIC.pushGoal = 0; MAGIC.lead = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
+  MAGIC.distK = 1; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
+  MAGIC.shoulder += (V.shoulder_m - MAGIC.shoulder) * k; MAGIC.lift += (V.lift_m - MAGIC.lift) * k;
+  if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
+}
 //: Whether the view looks after itself now: City mode, from behind (not the walker's eyes), not
 //: in the headset.
 function magicCameraOn() {
@@ -97,6 +145,12 @@ function magicCameraStep(dt) {
   MAGIC.lastX = t.x; MAGIC.lastZ = t.z;
   const moving = MAGIC.speed > 0.3, driving = typeof livingCity !== "undefined" && Boolean(livingCity?.driving);
   const now = performance.now(), held = dragging || now - MAGIC.draggedAt < MAGIC.dragHoldMs;
+  // The plain views: nothing below (the given views' easing, the dodging, the rig, the cameraman).
+  if (PLAIN_VIEW.on) {
+    const riding = driving || (typeof livingCity !== "undefined" && Boolean(livingCity?.riding));
+    plainViewStep(dt, riding, moving, dragging || now - MAGIC.draggedAt < PLAIN_VIEW.hold_ms);
+    return;
+  }
   // The view you are given: behind and above, nearer on foot and further back at the wheel
   // (MAGIC_VIEWS). Taken up when the city is entered and each time you get in or out of a car,
   // eased; yours to turn right round or zoom as before -- the moment you do, it is left to you.
@@ -195,6 +249,8 @@ function magicPullIn(wall, full) {
   if (wall !== null) goal = Math.min(goal, wall);
   if (MAGIC.ahead !== null && now < MAGIC.aheadUntil) goal = Math.min(goal, MAGIC.ahead);
   goal = Math.max(0.3, goal);
+  // (The plain views: at the wall at once, as a camera that cannot pass it -- no frame inside it.)
+  if (typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on && wall !== null) { MAGIC.near = Math.min(MAGIC.near ?? full, Math.max(0.3, wall)); return MAGIC.near; }
   if (MAGIC.near === null) {
     if (goal >= full - 0.01) return null;
     MAGIC.near = full;
@@ -212,7 +268,7 @@ function magicPullIn(wall, full) {
 }
 //: Whether a view set by hand (dragged, or zoomed) is still to be kept as it was set.
 function magicViewKept(now = performance.now()) {
-  return typeof MAGIC !== "undefined" && Boolean(MAGIC) && magicCameraOn() && now - MAGIC.draggedAt < MAGIC.dragHoldMs;
+  return typeof MAGIC !== "undefined" && Boolean(MAGIC) && magicCameraOn() && now - MAGIC.draggedAt < (PLAIN_VIEW.on ? PLAIN_VIEW.hold_ms : MAGIC.dragHoldMs);
 }
 //: The view zoomed by hand: kept as set, as a drag is.
 function magicViewSet() {
@@ -316,7 +372,7 @@ if (typeof window !== "undefined") {
     return { strength: CM.strength, ready: Boolean(CM.man), occluders: CM.occ?.count ?? 0, ...(CM.man ? { stats: { ...CM.man.stats }, shot: CM.man.current, moving: CM.man.moving } : {}) };
   };
 }
-function cameramanOn() { return Boolean(CM.man) && CM.strength !== "off"; }
+function cameramanOn() { return Boolean(CM.man) && CM.strength !== "off" && !(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on); }
 //: What blocks the eye, by the catalogue's archetype: a post (drawn as its upright only: a street
 //: light's arm is not a wall), a turned box, a tree (a trunk and a see-through crown) or a crown. The
 //: number is how solid it is to the eye.
@@ -480,7 +536,7 @@ var cmLook = null, cmShift = null;
 function magicShotLook(aim, yaw) {
   cmLook ||= new THREE.Vector3(); cmShift ||= new THREE.Vector3();
   cmLook.copy(aim);
-  if (!(cameramanOn() || (typeof cameraRigOn === "function" && cameraRigOn())) || typeof MAGIC === "undefined") return cmLook;
+  if (!(cameramanOn() || (typeof cameraRigOn === "function" && cameraRigOn()) || plainViewOn()) || typeof MAGIC === "undefined") return cmLook;
   const sh = MAGIC.shoulder || 0, rx = Math.cos(yaw), rz = -Math.sin(yaw), f = MAGIC.focus, fm = f ? MAGIC.focusMix || 0 : 0;
   cmLook.x += rx * sh * 0.5 + (f ? (f.x - aim.x) * fm : 0);
   cmLook.y += f ? (f.y - aim.y) * fm : 0;
@@ -518,7 +574,7 @@ if (typeof sharedAsset === "function" && typeof location !== "undefined") {
     .catch((e) => console.warn("camera rig not loaded", e));
 }
 //: (Asked by frames drawn while this module is still being read: until RC exists, off.)
-function cameraRigOn() { return typeof RC !== "undefined" && Boolean(RC) && RC.on && Boolean(RC.rig) && typeof magicCameraOn === "function" && magicCameraOn(); }
+function cameraRigOn() { return typeof RC !== "undefined" && Boolean(RC) && RC.on && !(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on) && Boolean(RC.rig) && typeof magicCameraOn === "function" && magicCameraOn(); }
 if (typeof window !== "undefined") {
   window.kerbsideCameraRig = (on) => {
     if (on !== undefined) { RC.on = Boolean(on); try { localStorage.setItem("kerbside.rig", RC.on ? "1" : "0"); } catch {} RC.wrote = null; }
