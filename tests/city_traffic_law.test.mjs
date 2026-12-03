@@ -108,8 +108,15 @@ test("a large place's people do not all take their break at its door, and a roun
   assert.ok(out("depot") >= 1);
   assert.ok(out("shop") <= Math.ceil(10 / BREAK_OUTSIDE_OF) + 3);
   assert.ok(BEAT_M[0] >= 100 && BEAT_M[1] > BEAT_M[0]);
-  const src = (await import("node:fs")).readFileSync(new URL("../docs/city/fleet.mjs", import.meta.url), "utf8");
-  assert.match(src, /if \(!drive && seg\.act\.kind !== "stroll"\) \{\s*\n\s*const ang = \(\(hash32\(p\.id, "beat"\)/);
+  // Each worker's patch: a street node in their own direction, BEAT_M from the place, the same
+  // every time it is asked for; the walks to and from a round on foot end and start there.
+  const nodes = [];
+  const streets = { nodes, nearest: (x, z) => { nodes.push({ x, z }); return nodes.length - 1; } };
+  const fake = { streets }, place = { id: "site", x: 100, z: 200 };
+  const beats = ["w1", "w2", "w3"].map((id) => City.prototype.beatOf.call(fake, { id }, place));
+  for (const b of beats) { const d = Math.hypot(b.x - place.x, b.z - place.z); assert.ok(d >= BEAT_M[0] - 1e-6 && d <= BEAT_M[1] + 1e-6, `${d}`); }
+  assert.ok(new Set(beats.map((b) => `${Math.round(b.x)},${Math.round(b.z)}`)).size === 3, "each their own");
+  assert.equal(City.prototype.beatOf.call(fake, { id: "w1" }, place), beats[0]);
 });
 
 test("a car keeps its time behind the one ahead, and stops for one that stops dead", () => {

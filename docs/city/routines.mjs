@@ -558,10 +558,37 @@ function build(R, person, day, weekday, places, type, career, workplace = null) 
     }
     result.push(a);
   }
-  const end = result[result.length - 1];
+  const settled = settleGaps(result, home, travel, person.id);
+  const end = settled[settled.length - 1];
   if (end?.kind === "sleep") end.end = 1441;
-  for (const a of result) a.by = a.start;
-  return result;
+  for (const a of settled) a.by = a.start;
+  return settled;
+}
+
+//: Nobody stood where they were once it is over: after an outing (a shift, a meal, an errand)
+//: they set out at once -- home, if home is next (time at home until it); else, where there is
+//: not time to go home and out again, over to the next place and a look round the shops there till
+//: it begins. (The fleet keeps a person at their last stop until they set out for the next: with
+//: nothing between a shift and bed, a worker done at five stood at work until ten -- 3,376 of
+//: 14,695 shifts' ends on a Marina Wednesday, 2026-12-03.) ``travel(a, b)``: minutes on foot.
+//: Returns a new plan (in order); the one given is not changed.
+export function settleGaps(plan, home, travel, seed = "") {
+  const out = [];
+  for (const a0 of plan) {
+    const a = { ...a0 }, b = out[out.length - 1];
+    if (b && b.place !== home && b.kind !== "sleep") {
+      if (a.place === home) {
+        const h0 = b.end + travel(b.place, home);
+        if (a.kind === "home" && !a.meeting && a.start - h0 >= 15) a.start = h0;
+        else if (a.start - h0 >= 15) out.push({ kind: "home", start: h0, end: a.start, place: home, label: KIND_LABEL.home, by: h0 });
+      } else if (a.place !== b.place) {
+        const s0 = b.end + travel(b.place, a.place);
+        if (a.start - s0 >= 20) out.push({ kind: "stroll", start: s0, end: a.start, place: a.place, label: "Looking round the shops", outdoor: "stroll", seed: hash32(seed, Math.round(s0), "browse"), by: s0 });
+      }
+    }
+    out.push(a);
+  }
+  return out;
 }
 
 //: Where the person has to be and by when, in order: one milestone each time the place changes.

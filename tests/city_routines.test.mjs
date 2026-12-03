@@ -66,7 +66,8 @@ function check(plan, p, places = PLACES, what = "") {
     if (i) assert.ok(a.start >= plan[i - 1].end, `${tag}: ${plan[i - 1].kind}→${a.kind} overlap`);
     if (a.kind === "work") assert.equal(a.outdoor, p.outdoor, `${tag}: work outdoor`);
     if (a.kind === "break") { assert.equal(a.outside, true); assert.equal(a.place, p.work); }
-    if (a.kind === "stroll") { assert.equal(a.outdoor, "stroll"); assert.ok(Number.isInteger(a.seed)); assert.equal(a.place, p.home); }
+    // (A walk from home; or a look round the shops where the next thing is, waiting for it.)
+    if (a.kind === "stroll") { assert.equal(a.outdoor, "stroll"); assert.ok(Number.isInteger(a.seed)); assert.ok(a.place === p.home || (plan[i + 1] && plan[i + 1].place === a.place && plan[i + 1].start === a.end), `${tag}: stroll at ${a.place}`); }
     if (a.task) {
       const t = TASKS[a.task], place = P.get(a.place);
       assert.ok(t, `${tag}: task ${a.task}`);
@@ -257,4 +258,26 @@ test("task keys are kinds the city knows", () => {
     for (const k of t.keys) assert.ok(known.has(k), `${t.id}: ${k}`);
     assert.ok(t.minutes[1] >= t.minutes[0] && t.hours[1] > t.hours[0] && t.label);
   }
+});
+
+test("nobody stands where they were once it is over: home at once, or over to the next thing", async () => {
+  const { settleGaps } = await import("../docs/city/routines.mjs");
+  const travel = (a, b) => (a === b ? 0 : 20);
+  // A shift to five, then nothing until bed at ten: home by twenty past five.
+  const day = [{ kind: "work", start: 540, end: 1020, place: "w" }, { kind: "sleep", start: 1320, end: 1441, place: "h" }];
+  const a = settleGaps(day, "h", travel, "p1");
+  assert.deepEqual(a.map((x) => [x.kind, x.start, x.end]), [["work", 540, 1020], ["home", 1040, 1320], ["sleep", 1320, 1441]]);
+  assert.equal(day.length, 2, "the plan given is not changed");
+  // Time at home already there: it begins as soon as they are home.
+  const b = settleGaps([{ kind: "work", start: 540, end: 1020, place: "w" }, { kind: "home", start: 1200, end: 1320, place: "h" }], "h", travel);
+  assert.equal(b[1].start, 1040);
+  // A friend round (a meeting at home) keeps its hour.
+  const c = settleGaps([{ kind: "work", start: 540, end: 1020, place: "w" }, { kind: "home", start: 1200, end: 1320, place: "h", meeting: "visit" }], "h", travel);
+  assert.deepEqual(c.map((x) => [x.kind, x.start]), [["work", 540], ["home", 1040], ["home", 1200]]);
+  // Dinner an hour after work, too soon to go home and out: over to the restaurant, a look round.
+  const d = settleGaps([{ kind: "work", start: 540, end: 1020, place: "w" }, { kind: "meal", start: 1080, end: 1150, place: "r" }], "h", travel, "p2");
+  assert.deepEqual(d.map((x) => [x.kind, x.place, x.start, x.end]), [["work", "w", 540, 1020], ["stroll", "r", 1040, 1080], ["meal", "r", 1080, 1150]]);
+  assert.equal(d[1].outdoor, "stroll"); assert.ok(Number.isInteger(d[1].seed));
+  // Straight on to the next thing: nothing put in.
+  assert.equal(settleGaps([{ kind: "work", start: 540, end: 1020, place: "w" }, { kind: "meal", start: 1045, end: 1100, place: "r" }], "h", travel).length, 2);
 });
