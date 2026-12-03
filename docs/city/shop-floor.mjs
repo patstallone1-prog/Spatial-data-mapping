@@ -152,6 +152,18 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     S.tills.push(t);
     if (S.grid) placeTill(t);
   }
+  //: Where a fitted till stands: its lane's middle as built. (The hook comes while its fixture is
+  //: being made -- before its counter is and before it is put in its place in the room -- so it
+  //: is read once the fixture is in the room and drawn.)
+  function tillAt(t) {
+    if (t.obj && !t.built && t.obj.parent) {
+      t.obj.updateWorldMatrix(true, true);
+      const b = new THREE.Box3().setFromObject(t.obj), c = new THREE.Vector3();
+      if (!b.isEmpty()) b.getCenter(c); else c.setFromMatrixPosition(t.obj.matrixWorld);
+      t.at = { x: c.x, z: c.z }; t.built = true;
+    }
+    return t.at;
+  }
   //: A fitted interior made walkable (fitted-floor.mjs): its frame ``F``, its ``plan`` (the grid
   //: of what stands on its floor) and ``parent``, whose parent the carts are drawn in. The other
   //: shoppers are walked in it from then on as in a shop room.
@@ -165,20 +177,18 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   //: A fitted till's places: its customer's on the side toward the door, its cashier's behind it,
   //: its line back from the customer's (none: a till walled in, left alone).
   function placeTill(t) {
-    // (Where the lane stands: its middle as built -- the hook comes before its counter is made,
-    // and the fixture's own origin can be at one end of it.)
-    if (t.obj) {
-      t.obj.updateWorldMatrix(true, true);
-      const b = new THREE.Box3().setFromObject(t.obj);
-      if (!b.isEmpty()) { const c = b.getCenter(new THREE.Vector3()); t.at = { x: c.x, z: c.z }; }
-    }
-    const l = S.F.local(t.at.x, t.at.z), p = tillPlaces(l.v, l.u, (x, z) => S.grid.freeAt(x, z), 0);
+    if (t.obj && !t.obj.parent) return;
+    t.placed = true;
+    const at = tillAt(t), l = S.F.local(at.x, at.z), p = tillPlaces(l.v, l.u, (x, z) => S.grid.freeAt(x, z), 0);
     if (!p) return;
     t.local = p.shopper; t.cashier = p.cashier;
     t.queue = new Queue(t.local, p.back, { free: (x, z) => S.grid.freeAt(x, z), most: 6 });
   }
   //: The tills the other shoppers can use (a fitted one walled in has no place to stand).
-  const tillsUp = () => S.tills.filter((t) => t.local && t.queue);
+  const tillsUp = () => {
+    if (S.grid) for (const t of S.tills) if (!t.placed && t.obj?.parent) placeTill(t);
+    return S.tills.filter((t) => t.local && t.queue);
+  };
   //: The shelves to walk up to: a shop room's plan's; a fitted interior's from where its stock is
   //: drawn (worked out again as more of it comes).
   function shelves() {
@@ -224,7 +234,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     for (const it of S.items) if (!it.gone && Math.abs(it.x - here.x) < r && Math.abs(it.z - here.z) < r) out.push(it);
     return out;
   }
-  const tillNear = (here) => S.tills.find((t) => Math.hypot(t.at.x - here.x, t.at.z - here.z) < TILL_M) || null;
+  const tillNear = (here) => S.tills.find((t) => { const at = tillAt(t); return Math.hypot(at.x - here.x, at.z - here.z) < TILL_M; }) || null;
   //: Whether a staffed lane has its cashier now: the first lane always, the others through the
   //: busy hours (a supermarket opens lanes as the day fills).
   const laneOpen = (t, hour) => t.kind === "self" || t.lane <= 1 || (hour >= 10 && hour < 20 && t.lane <= 1 + Math.floor((Math.min(hour, 23 - hour) - 6) / 2));
@@ -601,5 +611,5 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     else st.label = st.queue.kind === "self" ? "scanning their shopping" : "paying";
   }
 
-  return { room, fitted, navigate, navigable: () => Boolean(S.plan?.fitted && S.grid), placeId: () => S.place?.id ?? null, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, fitted: Boolean(S.plan?.fitted), shelves: S.plan?.shelves?.length || 0, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [] })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, why: a.t?.log.at(-1)?.why || null, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
+  return { room, fitted, navigate, navigable: () => Boolean(S.plan?.fitted && S.grid), placeId: () => S.place?.id ?? null, stocked, till, near, pickAt, itemsNear, spacesFor, putBack, priceOf, detail, fineCount: () => S.items.filter((x) => x.fine).length, REACH_M, actions, take, close, frame, walk, step, active: () => Boolean(S.place), counterItems: () => S.items.length, has: (sku) => S.items.some((x) => x.sku === sku), state: () => ({ place: S.place?.id || null, fitted: Boolean(S.plan?.fitted), shelves: S.plan?.shelves?.length || 0, items: S.items.length, gone: S.items.filter((x) => x.gone).length, byNpc: S.items.filter((x) => x.gone && x.byNpc).length, tills: S.tills.map((t) => ({ kind: t.kind, lane: t.lane, line: t.queue?.ids.slice() || [], at: { x: +t.at.x.toFixed(2), z: +t.at.z.toFixed(2) }, up: Boolean(t.queue), shopper: t.fitted && t.local ? S.F.at(t.local.z, t.local.x) : undefined })), agents: [...S.agents.values()].map((a) => ({ id: a.id, x: a.x, z: a.z, staff: a.staff, step: a.t?.i, label: a.t?.steps[a.t.i]?.label, why: a.t?.log.at(-1)?.why || null, list: a.list ? a.list.length : 0, got: a.got?.length || 0, carrier: a.carrier || null, carrierOn: Boolean(a.carrierOn), drawn: a.goods?.filter(Boolean).length || 0, holder: Boolean(a.holder), paid: Boolean(a.paid), out: Boolean(a.out), cart: a.ghost ? { x: a.ghost.x, z: a.ghost.z } : null })) }) };
 }

@@ -130,6 +130,26 @@ test("in a fitted grocery the shoppers walk their list round its gondolas, pay a
   assert.ok([...labels].some((l) => /paying|scanning|waiting in line/.test(l)));
 });
 
+test("a fitted till is read where its lane stands once it is built and in the room", () => {
+  const { floor } = setup();
+  // The hook comes while the fixture is being made: an empty group, not yet in the room.
+  const fixture = new THREE.Group();
+  floor.till(fixture, { role: "checkout_lane" });
+  assert.equal(floor.state().tills.length, 3);
+  assert.equal(floor.state().tills[2].up, false, "not placed before it is in the room");
+  // Then its counter (off its origin, as the lane's belt counter is) and its place in the room.
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 3.2));
+  counter.position.set(-0.35, 0.45, 0.6);
+  fixture.add(counter);
+  const holder = new THREE.Group(); holder.position.set(1.5, 0, 2.6); holder.add(fixture);
+  new THREE.Group().add(holder);
+  floor.step({ x: 50, z: 50, yaw: 0 }, 1 / 30);
+  const t = floor.state().tills[2];
+  assert.ok(t.up, "placed once it is in the room");
+  assert.ok(Math.abs(t.at.x - 1.15) < 0.01 && Math.abs(t.at.z - 3.2) < 0.01, `at the counter's middle: ${JSON.stringify(t.at)}`);
+  assert.ok(Math.hypot(t.shopper.x - 1.15, t.shopper.z - 3.2) < 2.7, `its customer by it: ${JSON.stringify(t.shopper)}`);
+});
+
 test("a shop room's shoppers are not given a fitted interior's walking", () => {
   const w = new CityWorld(R, { now: T0, seed: "fitted2" });
   const floor = shopFloor({ THREE, R, send: async (c, a) => w.submit("ana", c, a), notify: () => {}, getView: () => w, self: () => null });

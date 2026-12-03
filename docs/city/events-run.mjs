@@ -64,5 +64,5 @@ export function eventsRun({ THREE, group, groundAt, places, gameNow }) {
     }
     for (const [k, m] of Object.entries(I)) { m.count = k === "valance" ? n.canopy : k === "produce" ? n.crate : n[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
-  return { step, materials: Object.values(MAT), report: () => ({ shown, stalls: I.canopy.count }) };
+  return { step, materials: Object.values(MAT), report: () => ({ shown, stalls: I.canopy.count, venues: venuesIn(places()).map((v) => ({ id: v.id, x: Math.round(v.x), z: Math.round(v.z) })) }) };
 }
