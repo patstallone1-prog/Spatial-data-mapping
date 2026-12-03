@@ -592,6 +592,57 @@ function openFloorsOverEntryStairs(entry, group, floorY) {
   return cut;
 }
 window.kerbsideEntryStairs = () => ({ ...entryStairStats });   // (for checks)
+//: No door from outside opens into a bathroom (the owner, 2026-12-02). A building's street doors
+//: come from the map and from where a front faces; its rooms come from a plan fitted afterwards,
+//: and a door could stand in the wall of the bathroom. Each door is looked at once its rooms are
+//: known (``kindAt(x, z)``: the kind of room at a point, or null): one that opens into a
+//: bathroom is moved along its wall to the nearest place that opens into another room (clear
+//: of the wall's ends and the house's other doors); where its wall has none, it goes if the
+//: house has another door, and is left (and counted) if it is the only one. A bathroom's own
+//: door is always from a room: the plans give every bathroom one.
+const BATHROOM_KINDS = /^(full_bathroom|half_bathroom|bathroom|bath|toilet|wc|restroom|powder_room|shower_room)$/;
+const DOOR_OFF_BATH = { in_m: 0.7, step_m: 0.25, clear_m: 0.3 };
+const bathroomDoorStats = { looked: 0, moved: 0, removed: 0, left: 0 };
+function doorOpensIntoBathroom(door, kindAt, u = null) {
+  const a = door.entry.local[door.edge], b = door.entry.local[door.edge + 1];
+  const t = u === null ? (door.t0 + door.t1) / 2 : u;
+  const x = a[0] + (b[0] - a[0]) * t + door.nx * DOOR_OFF_BATH.in_m, z = a[1] + (b[1] - a[1]) * t + door.nz * DOOR_OFF_BATH.in_m;
+  // (Across its width: a door half into a bathroom opens into it.)
+  const half = door.width / 2 * 0.8;
+  return [0, half, -half].some((off) => BATHROOM_KINDS.test(String(kindAt(x + door.ux * off, z + door.uz * off) || "")));
+}
+function doorsOffBathrooms(entry, kindAt) {
+  if (!entry.doors?.length || typeof kindAt !== "function") return 0;
+  let changed = 0;
+  for (const door of [...entry.doors]) {
+    bathroomDoorStats.looked += 1;
+    if (!doorOpensIntoBathroom(door, kindAt)) continue;
+    const a = entry.local[door.edge], b = entry.local[door.edge + 1], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const centre = (door.t0 + door.t1) / 2 * length, D = DOOR_OFF_BATH;
+    const others = entry.doors.filter((d) => d !== door && d.edge === door.edge).map((d) => [(d.t0 + d.t1) / 2 * length, d.width]);
+    const garages = typeof garageSpansOnEdge === "function" ? garageSpansOnEdge(entry, door.edge) : [];
+    const free = (u) => u >= door.width / 2 + 0.2 && u <= length - door.width / 2 - 0.2
+      && others.every(([o, w]) => Math.abs(u - o) >= (w + door.width) / 2 + D.clear_m)
+      && garages.every(([g, w]) => Math.abs(u - g) >= w / 2 + door.width / 2 + D.clear_m)
+      && kindAt(a[0] + (b[0] - a[0]) * u / length + door.nx * D.in_m, a[1] + (b[1] - a[1]) * u / length + door.nz * D.in_m) !== null
+      && !doorOpensIntoBathroom(door, kindAt, u / length);
+    let to = null;
+    for (let s = D.step_m; s <= length && to === null; s += D.step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u)) to = u;
+    const moved = to === null ? null : doorOn(entry, door.edge, to / length, door.width, door.source);
+    if (moved) {
+      if (door.mesh && typeof hideDoor === "function") hideDoor(door);
+      Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz, stoopPlan: undefined, windowsSettled: false });
+      bathroomDoorStats.moved += 1; changed += 1;
+    } else if (entry.doors.length > 1) {
+      if (door.mesh && typeof hideDoor === "function") hideDoor(door);
+      entry.doors = entry.doors.filter((d) => d !== door);
+      bathroomDoorStats.removed += 1; changed += 1;
+    } else bathroomDoorStats.left += 1;
+  }
+  if (changed) entry.shellNeedsRebuild = true;
+  return changed;
+}
+window.kerbsideBathroomDoors = () => ({ ...bathroomDoorStats });   // (for checks)
 function interiorStatus(id) {
   const e=footprintById.get(String(id));
   if(!e)return null;
@@ -906,6 +957,11 @@ function requestGeneratedInterior(entry) {
     entry.interior = interior;
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
+    // No street door into a bathroom: the rooms are the stored house's, in its own metres.
+    {
+      const rooms = (house.storeys?.[0]?.rooms || []).map((r) => ({ kind: r.kind, ring: r.polygon?.coordinates?.[0] || [] }));
+      doorsOffBathrooms(entry, (x, z) => { const lx = x - origin[0], ly = -z - origin[1]; return (rooms.find((r) => pointInRing(lx, ly, r.ring)) || {}).kind || null; });
+    }
   }).catch(error => {
     entry.customWindowShell?.restore();entry.customWindowShell=null;
     entry.generatedInteriorFailed = true; entry.customInteriorFailed = true;

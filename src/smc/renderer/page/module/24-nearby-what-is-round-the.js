@@ -225,7 +225,7 @@ function showDoor(door) {
   // A made wooden door where nothing drew the house's own (a designed front and a photographed
   // entry show theirs): solid, in its casing, the wall made good over any window it stands on.
   const made = !door.entry.way._hasDesignedFront && !door.photoEntry;
-  const doorSeed = Math.abs(Number(door.entry.way.osm_id) || 0) + door.edge * 7;
+  const doorSeed = Math.abs(Number(door.entry.way.osm_id) || 0);
   const leaf = made ? woodenDoorLeaf(door.width, DOOR_HEIGHT_M, doorSeed) : new THREE.Mesh(new THREE.PlaneGeometry(door.width, DOOR_HEIGHT_M), entryGlassMaterial);
   leaf.position.set(door.width / 2, DOOR_HEIGHT_M / 2, 0);
   leaf.castShadow = true;
@@ -241,8 +241,18 @@ function showDoor(door) {
     const casing = new THREE.Mesh(boxesGeometry([[-C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width + C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width / 2, DOOR_HEIGHT_M + C / 2, door.width, C]]
       .map(([x, y, w, h]) => [w, h, 0.09, x, y, 0, wood, 0.7])), woodDoorMaterial);
     casing.castShadow = true; surround.add(casing);
-    // The wall made good over each window the door could not be moved off: the whole window,
-    // in the wall's own colour, behind the door and its casing.
+    // The wall made good a foot round the door, in the wall's own colour, fading out at its edge
+    // (module 07 wallBackingGeometry): whatever the wall carried there is not seen beside the door.
+    if (typeof wallBackingGeometry === "function" && !door.stoopPlan) {
+      const colour = new THREE.Color(typeof drawnWallColour === "function" ? drawnWallColour(door.entry.way) : 0xc8c2b8).getHex();
+      const zAxis0 = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), hinge.rotation.y);
+      const back = new THREE.Mesh(wallBackingGeometry(door.width + 2 * C, DOOR_HEIGHT_M + C), wallBackingMaterial(colour));
+      back.position.set(door.width / 2, 0, (-(DOOR_STANDOFF_M - 0.02) - leafDepth) * (zAxis0.x * door.nx + zAxis0.z * door.nz > 0 ? 1 : -1));
+      back.userData.surface = "door:wall_made_good"; back.userData.shared = true;
+      surround.add(back);
+    }
+    // And over each window the door could not be moved off: the whole window, in the wall's own
+    // colour, behind the door and its casing.
     if (door.overWindows?.length) {
       const wall = new THREE.MeshStandardMaterial({ color: new THREE.Color(typeof drawnWallColour === "function" ? drawnWallColour(door.entry.way) : 0xc8c2b8), roughness: 0.92, metalness: 0 });
       const edgeA = door.entry.local[door.edge], u0 = (hx - edgeA[0]) * door.ux + (hz - edgeA[1]) * door.uz;
@@ -1109,9 +1119,15 @@ function updateIndoorGroundCut(x, z) {
   // boxes round the footprints, as it was, the houses of a terrace on a lot turned off the grid
   // all stood at distance nought -- their boxes overlap -- and the first built won: inside one
   // house the hill was cut out of its neighbour, and stood up through the walker's own floor.
+  // A city shop you are in (kbShopFloorCut) is the one, whatever else is near.
+  if (shopFloorCut) { setIndoorCut(shopFloorCut.entry, shopFloorCut.floorY); return; }
   let best = null, bestD = 30;
   for (const entry of interiorsBuilt) {
-    if (!entry.roomsLowered) continue;
+    // (Every building with rooms, not only those brought down to their door: a shop's floor is
+    // level at its door on a street that climbs, as real shops' are -- the storefront's base
+    // takes up the slope outside, and inside the hill is held back by the wall. The pavement
+    // came up over the floor of every shop on a hill, 2026-12-02.)
+    if (!Number.isFinite(entry.floorY)) continue;
     const box = Math.hypot(Math.max(entry.minX - x, 0, x - entry.maxX), Math.max(entry.minZ - z, 0, z - entry.maxZ));
     if (box >= bestD) continue;
     let d = 0;
@@ -1126,13 +1142,28 @@ function updateIndoorGroundCut(x, z) {
     }
     if (d < bestD) { best = entry; bestD = d; }
   }
-  if (best === indoorCutEntry) return;
-  indoorCutEntry = best;
-  const ring = best ? best.local.slice(0, -1) : [];
-  if (!best || ring.length > INDOOR_CUT_MAX) { indoorCut.count.value = 0; return; }
+  setIndoorCut(best, best ? best.floorY : null);
+}
+//: The cut set to ``entry``'s footprint above ``floorY`` (none: off). A footprint of more points
+//: than the shader takes is thinned to them, evenly: a little of the hill left at a corner is
+//: better than all of it across the floor.
+function setIndoorCut(entry, floorY) {
+  if (entry === indoorCutEntry && (!entry || indoorCut.floor.value === floorY)) return;
+  indoorCutEntry = entry;
+  let ring = entry ? entry.local.slice(0, -1) : [];
+  if (!entry || ring.length < 3 || !Number.isFinite(floorY)) { indoorCut.count.value = 0; return; }
+  if (ring.length > INDOOR_CUT_MAX) { const n = ring.length; ring = Array.from({ length: INDOOR_CUT_MAX }, (_, i) => ring[Math.floor(i * n / INDOOR_CUT_MAX)]); }
   ring.forEach(([px, pz], i) => indoorCut.ring.value[i].set(px, pz));
   indoorCut.count.value = ring.length;
-  indoorCut.floor.value = best.floorY;
+  indoorCut.floor.value = floorY;
+}
+//: A city shop's own floor (module 30 floorCut): building ``id`` at ``y``, or none.
+let shopFloorCut = null;
+function kbShopFloorCut(id, y) {
+  const entry = id !== null && id !== undefined && typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
+  shopFloorCut = entry && Number.isFinite(y) ? { entry, floorY: y } : null;
+  if (shopFloorCut) setIndoorCut(entry, y); else { indoorCutEntry = undefined; }
+  return Boolean(shopFloorCut);
 }
 
 //: Rooms are memory: a house's furnished rooms were built with its shell, for every house within

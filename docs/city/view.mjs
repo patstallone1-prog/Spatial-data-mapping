@@ -76,7 +76,7 @@ import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
-import { restaurantScene } from "./restaurant-scene.mjs";
+import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
 import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
 import { lanePoints } from "./grocery-room.mjs";
@@ -4409,7 +4409,10 @@ diffuseColor.rgb *= kbCloth;`);
     const g = new THREE.Group(); g.name = "city-shop-room";
     g.position.set(F.I.x, F.y, F.I.z); g.rotation.y = Math.atan2(F.I.nx, F.I.nz);
     if(F.restaurant){
-      const room=restaurantScene(THREE,F.restaurant,{doc,name:view.bizAt(place.id)?.name || place.name || R.stores.kinds[F.restaurant.service.kind]?.name});
+      // (Its walls, wood, seats and pictures by what it serves: restaurant-scene.mjs restaurantLook.)
+      const called=view.bizAt(place.id)?.name || place.name || R.stores.kinds[F.restaurant.service.kind]?.name;
+      const finish=restaurantLook(called,`${F.restaurant.service.kind||""} ${(place.keys||[]).join(" ")}`,F.restaurant.service.tier||F.restaurant.service.style,hash32(String(place.id)));
+      const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish});
       g.add(room);g.userData.panel=room.userData.panel;
       return g;
     }
@@ -4608,6 +4611,8 @@ diffuseColor.rgb *= kbCloth;`);
     shop.room = buildRoom(place, F); group.add(shop.room);
     if (F.store && !shop.staff) floor.room(place, F, F.store, shop.room);
     ctx.setFloor?.(F.y);
+    // (Its floor is level at its door: the hill and the pavement inside its walls are cut away.)
+    ctx.floorCut?.(place.id, F.y);
     shop.was = Boolean(ctx.isFirstPerson?.());
     ctx.firstPerson?.(true);
     // A couple of steps in: turned round, the checkout panel by the door is in plain view.
@@ -4628,7 +4633,7 @@ diffuseColor.rgb *= kbCloth;`);
     delete (district.placeById?.get(shop.place.id) || shop.place).diningFrame;
     disposeRoom(shop.room);
     shop.place = null; shop.room = null; shop.frame = null;
-    ctx.setFloor?.(null);
+    ctx.setFloor?.(null); ctx.floorCut?.(null, null);
     if (!shop.was) ctx.firstPerson?.(false);
     const exit=F.at(-1.6,(F.restaurant || F.store)?.doorX || 0);
     ctx.moveAvatarTo(exit.x,exit.z);
@@ -8324,6 +8329,32 @@ diffuseColor.rgb *= kbCloth;`);
     if (clumpSince.size > 4000) for (const [id, t] of clumpSince) if (now - t > 60_000) clumpSince.delete(id);
     if (clumpBack.size > 4000) clumpBack.clear();
   }
+  //: The cars near you as boxes, for the bodies of people on foot (stride.mjs): a point within a
+  //: car's length and width (and BODY_CAR_PAD_M) is in it. Filled once a frame from the cars as
+  //: last placed; looked up by a 6 m grid.
+  const BODY_CAR_PAD_M = 0.2, BODY_CAR_CELL_M = 6;
+  const carBoxes = {
+    cells: new Map(),
+    fill(list, own) {
+      this.cells.clear();
+      const put = (v, model) => {
+        if (!Number.isFinite(v.x) || !Number.isFinite(v.z) || v.model === "bike" || v.vehicle?.bike) return;
+        const [w, , l] = VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan, hl = l / 2 + BODY_CAR_PAD_M, hw = w / 2 + BODY_CAR_PAD_M, reach = Math.hypot(hl, hw);
+        const box = { x: v.x, z: v.z, fx: -Math.sin(v.yaw || 0), fz: -Math.cos(v.yaw || 0), hl, hw };
+        for (let i = Math.floor((v.x - reach) / BODY_CAR_CELL_M); i <= Math.floor((v.x + reach) / BODY_CAR_CELL_M); i += 1) for (let j = Math.floor((v.z - reach) / BODY_CAR_CELL_M); j <= Math.floor((v.z + reach) / BODY_CAR_CELL_M); j += 1) {
+          const key = i * 100003 + j; let cell = this.cells.get(key); if (!cell) this.cells.set(key, cell = []); cell.push(box);
+        }
+      };
+      for (const v of list || []) put(v, v.model);
+      if (own) put(own, own.model);
+    },
+    at(x, z) {
+      const cell = this.cells.get(Math.floor(x / BODY_CAR_CELL_M) * 100003 + Math.floor(z / BODY_CAR_CELL_M));
+      if (!cell) return false;
+      for (const b of cell) { const dx = x - b.x, dz = z - b.z; if (Math.abs(dx * b.fx + dz * b.fz) < b.hl && Math.abs(dx * b.fz - dz * b.fx) < b.hw) return true; }
+      return false;
+    },
+  };
   //: How far behind the place they are drawn a walker's true place may be and still be waited for (m).
   const BACK_HOLD_M = 4;
   function glide(e, now, dt, top, snap, face = false, noBack = false) {
@@ -8874,9 +8905,12 @@ diffuseColor.rgb *= kbCloth;`);
     // Nobody walks backwards or sideways (stride.mjs): each one near you is drawn on a body that
     // turns round -- on the spot when slow, round a wider turn the faster -- and steps only the way
     // it faces. (Not the low tier, placed now and then and kept from frame to frame.)
+    // (And into no house and no car: the body stops at a wall or a car's side, or goes along it.)
+    carBoxes.fill(lastTraffic, car.active ? car : null);
+    const bodyOpen = (x, z) => !wallAt(x, z) && !carBoxes.at(x, z);
     for (const e of people) {
       if (e.detail === LOW || e.down || e.ride || e.fall || e.gesture || e.lift) { strides.forget(e.id); continue; }
-      strides.follow(e, now, dt, e.person?.pace ?? 1.35);
+      strides.follow(e, now, dt, e.person?.pace ?? 1.35, e.indoors || e.through || shop.place ? null : bodyOpen);
     }
     if (now - stridesSwept > 2000) { stridesSwept = now; strides.sweep(now); }
     // (Close by, nothing after the lock moves anyone further than they could go: close-lock.mjs.)

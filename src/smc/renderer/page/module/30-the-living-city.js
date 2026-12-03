@@ -560,7 +560,8 @@ function setAppMode(mode) {
         let d = yaw - state.yaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         // (Under the camera rig its anchor does the following: module 32.)
-        if (!(typeof cameraRigOn === "function" && cameraRigOn())) state.yaw += d * Math.min(1, dt * 3);
+        // (Not while you hold the view turned: it is yours to look any way; magicViewKept.)
+        if (!(typeof cameraRigOn === "function" && cameraRigOn()) && !dragging && !(typeof magicViewKept === "function" && magicViewKept())) state.yaw += d * Math.min(1, dt * 3 * (typeof plainViewRound === "function" ? Math.max(1, plainViewRound() / 3) : 1));
         state.target.copy(avatar.position); placeCamera();
       },
       waterAt: (x, z) => cityWaterAt(x, z),
@@ -679,6 +680,13 @@ function setAppMode(mode) {
       },
       setPitch: (pitch) => { state.pitch = pitch; placeCamera(); },
       setFloor: (y) => { state.floorY = y; placeCamera(); },
+      //: A city shop's floor (building ``id`` at height ``y``; null on leaving): the ground inside
+      //: its walls above that floor is not drawn, in whichever world holds the building.
+      floorCut: (id, y) => {
+        const g = id !== null && id !== undefined ? cityShopGuest(id) : (typeof activeGuest !== "undefined" && activeGuest?.ready ? activeGuest : null);
+        if (g?.api?.cityShop?.floorCut) g.api.cityShop.floorCut(id, y);
+        else if (typeof kbShopFloorCut === "function") kbShopFloorCut(id, y);
+      },
       goTo: (x, z) => goTo({ x, z }, { travel: true }),
       // The walker's face for the top bar's profile card: the scene drawn once, small, from a
       // camera a little in front of the head (its near objects only: the far plane is 4 m),

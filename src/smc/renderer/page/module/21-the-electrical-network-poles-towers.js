@@ -1806,9 +1806,94 @@ function streetPerchesNear(x, z, reach) {
     for (const q of streetPerchGrid.get(`${i}:${j}`) || []) if (Math.abs(q.x - x) <= reach && Math.abs(q.z - z) <= reach) out.push(q);
   return out;
 }
+//: A pole stands on a median, not in the lanes beside it. The city's lights down the middle of a
+//: divided street are surveyed where its median is; the page's median is the divider it draws
+//: (DIVIDER_BEDS, module 16), narrower than the city's and cut short of each crossing, and where
+//: it was cut away or never raised the light was left standing in the road (79 of Lombard's 150,
+//: 2026-12-02: "where I suspect road divider used to exist"). A pole on the roadway is moved to
+//: the middle line of the nearest divider within POLE_MEDIAN.reach_m, at a place where the
+//: divider is wide enough to hold it clear of both kerbs (clear_m each side); with no divider
+//: near, to the nearest ground off the road; with neither, it is not drawn.
+const POLE_MEDIAN = { reach_m: 9, along_m: 25, gap_m: 10, kerb_m: 16, clear_m: 0.4, road_slack_m: 0.15, step_m: 0.5 };
+const poleMedianStats = { looked: 0, onRoad: 0, toMedian: 0, toKerb: 0, dropped: 0 };
+//: The place on a divider's middle line nearest (x, z) where it is at least ``clear`` wide each
+//: side: { x, z, top, d } or null. ``beds``: [{ pts: [[x, z]...], half: [...], top }].
+function medianStandAt(x, z, beds, P = POLE_MEDIAN) {
+  let best = null;
+  for (const bed of beds || []) {
+    const pts = bed.pts || [], half = bed.half || [];
+    for (let i = 0; i + 1 < pts.length; i += 1) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+      if (!(L > 1e-6)) continue;
+      const n = Math.max(1, Math.ceil(L / P.step_m));
+      for (let k = 0; k <= n; k += 1) {
+        const t = k / n, w = (half[i] ?? 0) + ((half[i + 1] ?? 0) - (half[i] ?? 0)) * t;
+        if (w < P.clear_m) continue;
+        const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+        if (d <= P.reach_m && (!best || d < best.d)) best = { x: px, z: pz, top: bed.top, d };
+      }
+    }
+  }
+  return best;
+}
+//: Roadway on two opposite sides of (x, z), within ``gap_m`` in all: the strip between two
+//: carriageways, which is drawn as road where no divider is drawn (module 18 fillRoadwayGaps).
+function betweenRoads(x, z, P = POLE_MEDIAN) {
+  for (let a = 0; a < 4; a += 1) {
+    const ux = Math.cos(a * Math.PI / 4), uz = Math.sin(a * Math.PI / 4);
+    let d1 = 0, d2 = 0;
+    for (let d = P.step_m; d <= P.gap_m && !d1; d += P.step_m) if (insideCarriageway(x + ux * d, z + uz * d, 0)) d1 = d;
+    if (!d1) continue;
+    for (let d = P.step_m; d1 + d <= P.gap_m && !d2; d += P.step_m) if (insideCarriageway(x - ux * d, z - uz * d, 0)) d2 = d;
+    if (d2) return true;
+  }
+  return false;
+}
+//: ``anchor`` ({x, y, z}) as a pole may stand: itself where it is off the roadway (and not in the
+//: strip between two carriageways, unless on raised ground there); else on a divider; else at the
+//: nearest ground off the road; else null.
+function poleOffRoad(anchor) {
+  poleMedianStats.looked += 1;
+  const P = POLE_MEDIAN;
+  if (!anchor) return anchor;
+  // ("Well on" raised ground -- a refuge, a bus island, a raised median: raised under it and
+  // clear_m every way round it.)
+  const raised = (x, z) => { if (typeof pavementSurfaceAt !== "function") return false; const top = pavementSurfaceAt(x, z); return top !== null && top !== undefined && top > ROAD_TOP_M + 0.05; };
+  const wellOn = (x, z) => { const c = P.clear_m; return raised(x, z) && [[c, 0], [-c, 0], [0, c], [0, -c]].every(([dx, dz]) => raised(x + dx, z + dz)); };
+  const onRoad = insideCarriageway(anchor.x, anchor.z, P.road_slack_m) || (typeof insideJunctionBox === "function" && insideJunctionBox(anchor.x, anchor.z));
+  if (wellOn(anchor.x, anchor.z)) return anchor;
+  const between = !onRoad && betweenRoads(anchor.x, anchor.z);
+  if (!onRoad && !between) return anchor;
+  poleMedianStats.onRoad += 1;
+  if (between) poleMedianStats.between = (poleMedianStats.between || 0) + 1;
+  const m = medianStandAt(anchor.x, anchor.z, typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS : [], between ? { ...P, reach_m: P.along_m } : P);
+  if (m) { poleMedianStats.toMedian += 1; return { x: m.x, z: m.z, y: m.top + groundLiftAt(m.x, m.z) }; }
+  // (The nearest ground that is neither roadway nor the strip between carriageways.)
+  let spot = null;
+  for (let r = 1; r <= P.kerb_m && !spot; r += 1) for (let a = 0; a < 16; a += 1) {
+    const x = anchor.x + Math.cos(a * Math.PI / 8) * r, z = anchor.z + Math.sin(a * Math.PI / 8) * r;
+    if (insideCarriageway(x, z, P.clear_m) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z)) || buildingAt(x, z)) continue;
+    if (pavementTopAt(x, z) === undefined || (!wellOn(x, z) && betweenRoads(x, z))) continue;
+    spot = [x, z]; break;
+  }
+  if (spot) {
+    poleMedianStats.toKerb += 1;
+    return { x: spot[0], z: spot[1], y: pavementTopAt(spot[0], spot[1]) + groundLiftAt(spot[0], spot[1]) };
+  }
+  poleMedianStats.dropped += 1;
+  return null;
+}
+const poleAnchorsPlaced = [];   // (for checks: where each light's foot was put)
+window.kerbsidePoleMedians = () => ({ ...poleMedianStats, placed: poleAnchorsPlaced.length, onRoadNow: poleAnchorsPlaced.filter((a) => insideCarriageway(a.x, a.z, POLE_MEDIAN.road_slack_m)).length, sample: poleAnchorsPlaced.filter((a) => insideCarriageway(a.x, a.z, POLE_MEDIAN.road_slack_m)).slice(0, 6).map((a) => [+a.x.toFixed(1), +a.z.toFixed(1), window.kerbsidePoleWhy(a.x, a.z)]) });
+window.kerbsidePoleWhy = (x, z) => {   // (for checks: how the rule reads one place)
+  const top = typeof pavementSurfaceAt === "function" ? pavementSurfaceAt(x, z) : undefined;
+  const m = medianStandAt(x, z, typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS : []);
+  return { road: insideCarriageway(x, z, POLE_MEDIAN.road_slack_m), box: typeof insideJunctionBox === "function" && insideJunctionBox(x, z), top: top ?? null, roadTop: ROAD_TOP_M, median: m ? +m.d.toFixed(1) : null, beds: typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS.length : -1 };
+};
 function addStreetLights(records,anchorFor=furnitureAnchor) {
-  const rows = records.map((item) => ({ item, anchor: anchorFor(item) })).filter((row) => row.anchor);
+  const rows = records.map((item) => ({ item, anchor: poleOffRoad(anchorFor(item)) })).filter((row) => row.anchor);
   if (!rows.length) return { rows, drawn: 0 };
+  for (const row of rows) poleAnchorsPlaced.push({ x: row.anchor.x, z: row.anchor.z });
   const colour = new THREE.Color();
   const shafts = [], rods = [], heads = [], globes = [], caps = [];
   for (const row of rows) {
@@ -2578,6 +2663,8 @@ function zoomSensitivity(dist) {
 }
 // Zoom by a factor on the distance (> 1 out); in the walker's eyes, by field of view, 1x to 2x.
 function zoomBy(factor) {
+  // (The plain views have no zoom: module 32.)
+  if (typeof plainViewOn === "function" && plainViewOn()) return;
   // The headset's follow view: in as far as the walker's eyes, out no further than it starts.
   // (Guarded: the tests run this on its own.)
   if (typeof META !== "undefined" && META) {

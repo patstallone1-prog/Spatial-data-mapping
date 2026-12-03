@@ -225,7 +225,7 @@
       "waterworks:gutter": "ground.gutter", "waterworks:stream": "water.stream", "waterworks:stream_bank": "ground.terrain",
       "waterworks:water_tank": "structure.water_tank", "waterworks:clarifier": "structure.treatment_tank",
       "waterworks:treatment_basin": "structure.treatment_tank",
-      "building": "building.exterior", "garage": "building.exterior", "roof": "building.exterior", "shingle": "building.exterior", "wall": "building.exterior",
+      "building": "building.exterior", "garage": "building.exterior", "garage_wall": "building.exterior", "roof": "building.exterior", "shingle": "building.exterior", "wall": "building.exterior",
       "plane": "building.exterior", "facade": "building.exterior", "reconstructed": "building.exterior", "inferred_storefront": "building.exterior", "structure": "building.exterior",
       "park_facility": "building.exterior", "park_facility:roof_slab": "building.exterior", "park_facility:corrugation": "building.exterior",
       "park_facility:louvre": "building.exterior", "park_facility:detail": "building.facade_detail", "detail": "building.facade_detail",
