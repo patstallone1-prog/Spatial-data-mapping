@@ -94,7 +94,15 @@ test("three levels of each: the full one with its inside, the traffic's a fracti
       assert.ok(!(json.images || []).length, `${id}-${lod}: colours per vertex, no textures`);
       const names = json.materials.map((m) => m.name);
       for (const name of names) assert.ok(catalogue.surfaces.exact[carSurface(name)], `${id}-${lod} ${name} is catalogued`);
-      assert.ok(names.includes("body") && names.includes("glass"), `${id}-${lod} body and glass`);
+      // (The far level is one shell, one draw: its windows are dark glass colour in the body's
+      // own vertices, scripts/car_lod.mjs shellLevel. The two near ones keep a glass part.)
+      assert.ok(names.includes("body") && (lod === "mid" || names.includes("glass")), `${id}-${lod} body and glass`);
+      if (lod === "mid") assert.deepEqual(names, ["body"], `${id}-mid is one mesh`);
+      // The shade regions baked in (scripts/car_shade_bake.mjs), on every opaque part.
+      for (const mesh of json.meshes) for (const p of mesh.primitives) {
+        const name = json.materials[p.material].name;
+        assert.equal("_SHADE" in p.attributes, name !== "glass", `${id}-${lod} ${name} _SHADE`);
+      }
     }
     assert.ok("interior" in full.parts && full.parts.interior > 5000, `${id}: seats inside`);
     assert.ok("tyre" in full.parts || "metal" in full.parts, `${id}: wheels`);
