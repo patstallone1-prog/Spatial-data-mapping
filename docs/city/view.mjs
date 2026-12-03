@@ -19,6 +19,7 @@
 
 import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
 import { relationsFor } from "./relations.mjs";
+import { stockOn } from "./pantry.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import {
@@ -10153,6 +10154,14 @@ diffuseColor.rgb *= kbCloth;`);
           if (reg) parts.push(`a regular at ${address(reg.name) || storesAt(R, reg.keys).map((x) => x.name)[0] || "a café nearby"}`);
           if (rel.regulars.length) parts.push(`knows the regulars ${rel.regulars.map((t) => t.name).join(", ")}`);
           if (parts.length) out.push(h("p", { className: "note", textContent: `Knows — ${parts.join("; ")}.` }));
+        }
+        // What the household has in (pantry.mjs): what has run out and what is running low -- the
+        // reason for today's shopping, when there is some.
+        const hhRaw = !a.visitor ? roster?.householdOf?.(p) : null;
+        if (hhRaw && R.items) {
+          const stock = Object.entries(stockOn(R, hhRaw, tt.day)), word = ([id]) => (R.items[id]?.name || id).toLowerCase();
+          const gone = stock.filter(([, d]) => d === 0).map(word), low = stock.filter(([, d]) => d > 0 && d <= 1).map(word);
+          if (stock.length) out.push(h("p", { className: "note", textContent: `At home: ${gone.length ? `out of ${gone.slice(0, 5).join(", ")}${gone.length > 5 ? ` and ${gone.length - 5} more` : ""}` : "nothing run out"}${low.length ? `; the last of the ${low.slice(0, 4).join(", ")}` : ""}.` }));
         }
         if (!a.visitor) out.push(h("p", { className: "note", textContent: `Gets about on foot and ${a.travel === "drive" ? "by car" : a.travel === "bike" ? "by bicycle" : "by bus or taxi"}. Today: ${String(a.routine).replace(/_/g, " ")}.` }));
         if (a.milestones?.length) out.push(h("table", {}, ...a.milestones.map((m) => { const r0 = row(`by ${hhmm(tt.toGame(m.at))}`, `${m.label || ""}${m.name ? ` — ${address(m.name) || m.name}` : ""}`); if (a.next && m.at === a.next.at) r0.style.fontWeight = "700"; else if (m.at <= tt.minute) r0.style.opacity = "0.55"; return r0; })));

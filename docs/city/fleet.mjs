@@ -298,7 +298,7 @@ export class Roster {
         const height = m.age < 6 ? 0.95 + r() * 0.2 : m.age < 13 ? 1.2 + r() * 0.25 : m.age < 18 ? 1.5 + r() * 0.2 : 1.58 + r() * 0.3;
         const shift = Math.floor(r() * Math.max(1, spec.shifts.length));
         const p = { id, name: `${m.first} ${m.surname}`, role, title: m.age < 5 ? "Child" : spec.title, uniform: spec.uniform || pick(r, CLOTHES),
-          home: home.id, hh: hh.id, relation: m.relation, infant: m.age < 5, work: null, needsWork: true, shift, pace: m.age < 10 ? pace * 0.8 : pace, outgoing,
+          home: home.id, hh: hh.id, k: m.k, relation: m.relation, infant: m.age < 5, work: null, needsWork: true, shift, pace: m.age < 10 ? pace * 0.8 : pace, outgoing,
           drives: Boolean(ROLE_VEHICLE[role]) || (m.mode === "drive" && m.age >= 18), height, outdoor: spec.outdoor || null, age: m.age,
           base: { id, role, shift, age: m.age, home: home.id } };
         p.rides = !p.drives && m.mode === "bike";
@@ -316,6 +316,8 @@ export class Roster {
           p.bike = `bike:${id}`;
         }
       }
+      // (How many really live there -- who eats, who uses up the toilet paper: pantry.mjs -- is kept.)
+      hh.lives = hh.size; hh.eat = hh.members.reduce((s, m) => s + ((m.age ?? 30) < 13 ? 0.6 : 1), 0); hh.babies = hh.members.filter((m) => (m.age ?? 30) < 3).length;
       if (cut.size) { hh.members = hh.members.filter((m) => !cut.has(m.k)); hh.size = hh.members.length; this.trimmed = (this.trimmed || 0) + cut.size; }
     }
     const stands = followed ? occ.residents / followed : 0;
@@ -1076,11 +1078,12 @@ export class City {
     const R = this.R, hh = this.roster.householdOf?.(p) || null;
     // (The fuller days have about three stops for every one the old template had: the optional
     // ones -- not work, school or the school run -- are kept by the rules' share, so the streets
-    // carry about what they did; rules.json routine.task_keep.)
+    // carry about what they did; rules.json routine.task_keep. A household's shopping trip -- pantry.mjs,
+    // with its list -- is not optional: the milk has run out.)
     const keep = R.routine.task_keep ?? 0.5, must = /^school_/;
     const day = R.routine.planner === "legacy" ? daySchedule(R, p, t.day, t.weekday, this.roster.list)
       : dayPlan(R, p, t.day, t.weekday, this.roster.list, { household: hh, career: p.career || null })
-        .filter((a) => !a.task || must.test(a.task) || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
+        .filter((a) => !a.task || must.test(a.task) || a.list || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
     if (this._base.size > 60000) this._base.delete(this._base.keys().next().value);
     this._base.set(key, day);
     return day;
