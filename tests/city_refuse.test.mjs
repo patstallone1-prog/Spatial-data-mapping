@@ -88,6 +88,16 @@ test("what is thrown away is in the cart until its run has been; the kitchen's w
   const L = localDay(w.now), runs = runsOf(PLACES).of.get(home.id);
   const on = runs.some(({ run }) => runsOn(run, L.weekday) && L.minute >= runTimes(run).start - 5 && L.minute <= runTimes(run).end + 30);
   assert.equal(early.ok, on);
+  // A public litter bin on the street: anyone's, landfill, emptied every morning.
+  p.inventory[sku] = 1;
+  const can = { can: `${Math.round(p.x)},${Math.round(p.z)}`, x: p.x + 0.5, z: p.z };
+  const c1 = w.submit("ana", "bin_throw", { bin: can, item: sku, qty: 1 });
+  assert.equal(c1.ok, true, c1.error);
+  assert.equal((c1.result ?? c1).stream, "landfill");
+  assert.equal((w.submit("ana", "bin_state", { bin: can }).result ?? {}).in?.length ?? w.submit("ana", "bin_state", { bin: can }).in.length, 1);
+  w.now += DAY;
+  const cs = w.submit("ana", "bin_state", { bin: can });
+  assert.equal((cs.result ?? cs).in.length, 0, "emptied in the morning");
   // Saved and loaded, the bins are kept.
   const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(w.toJSON())));
   assert.ok(again.bins.size >= 1);

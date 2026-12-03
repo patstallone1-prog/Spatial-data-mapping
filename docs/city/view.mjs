@@ -6636,6 +6636,15 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.hands && !shop.place) {
       const bin = refuse.cartsNear(here.x, here.z, 2.2).sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0];
       if (bin) out.push({ id: "bin", label: `Throw away: ${R.items[p.hands]?.name || p.hands} (the ${bin.stream} cart)`, key: "", run: async () => { const r = await send("bin_throw", { bin, item: p.hands, qty: 1 }); if (r?.ok === false || r?.error) notify(r.error || "It would not go in."); else notify(`Into the ${bin.stream} cart: it goes when the truck comes.`); } });
+      // (Else a public litter bin on the street, within reach: its id where it stands, the same
+      // every visit; emptied every morning -- refuse.mjs.)
+      else {
+        const can = (ctx.objects?.()?.solidsNear?.(here.x, here.z, 1.8) || []).find((q) => /litter_bin|trash_can/.test(q.surface || q.object?.userData?.surface || ""));
+        if (can) {
+          const at = { x: can.x ?? here.x, z: can.z ?? here.z }, id = `${Math.round(at.x * 2) / 2},${Math.round(at.z * 2) / 2}`;
+          out.push({ id: "bin", label: `Throw away: ${R.items[p.hands]?.name || p.hands} (the litter bin)`, key: "", run: async () => { const r = await send("bin_throw", { bin: { can: id, x: at.x, z: at.z }, item: p.hands, qty: 1 }); if (r?.ok === false || r?.error) notify(r.error || "Not thrown away."); else notify("In the litter bin."); } });
+        }
+      }
     }
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
