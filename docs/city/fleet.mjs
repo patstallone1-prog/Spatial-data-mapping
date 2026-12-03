@@ -2660,6 +2660,9 @@ export class City {
       const pl = P.get(seg.place);
       if (!pl) continue;
       if (seg.kind === "roam") { if (!seg.drive && near(pl.x, pl.z, 350)) people.push({ p, seg }); continue; }
+      // At a weekend event (events.mjs): about its venue, out in the open -- along the stalls, on
+      // the sidelines, on the lawn.
+      if (pl.event) { if (seg.act.kind === "event" && near(pl.x, pl.z, pl.event.r || 40)) people.push({ p, seg }); continue; }
       if (seg.act.kind === "sport") {
         // Everyone at a court, near or not, so each knows their place in its game (playing).
         if (pl.court) { let list = S.courts.get(pl.id); if (!list) S.courts.set(pl.id, list = []); list.push(p.id); if (near(pl.x, pl.z)) people.push({ p, seg }); }

@@ -119,3 +119,15 @@ test("on the Marina a Saturday has people at the events, households together; a 
   assert.ok(together > 0.9, `${together}`);
   assert.equal(count(3, 20429).n, 0);
 });
+
+test("the people at an event are in the crowd's scan near its venue: it is out in the open, not indoors", () => {
+  const venue = { id: "event:x", x: 500, z: 500, event: { ...WEEKEND_EVENTS[0], r: 38 }, outdoor: true, keys: new Set(["use:park"]) };
+  const there = { kind: "stay", t0: 600, t1: 700, place: venue.id, act: { kind: "event", label: venue.event.label } };
+  const p = { id: "npc:h1:0" }, roster = { people: new Map([[p.id, p]]), visitors: new Map(), commuters: new Map(), vehicles: new Map(), places: new Map([[venue.id, venue]]) };
+  const city = Object.create(City.prototype);
+  Object.assign(city, { R, roster, timeAt: (ms) => ({ ms, minute: 660, day: 20427, weekday: 0 }), harm: () => null, plans: new Map(), planOf: () => ({ segs: [there] }) });
+  city.scanBegin(0, { x: 530, z: 480 }, 120);
+  assert.equal(city.scanMore(Infinity, true).people.length, 1, "at the market, seen from beside it");
+  city.scanBegin(0, { x: 900, z: 900 }, 120);
+  assert.equal(city.scanMore(Infinity, true).people.length, 0, "not from across the district");
+});
