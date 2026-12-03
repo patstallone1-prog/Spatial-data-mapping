@@ -11,6 +11,7 @@ import { hash32, rng, shopCapacity, worksOn } from "./people.mjs";
 import { SESSION_MIN, joinsGame } from "./sports.mjs";
 import { hoursOfPlace } from "./opening-hours.mjs";
 import { chooseStore, listText, tripsOn } from "./pantry.mjs";
+import { eventsNear, goesTo, venuesIn } from "./events.mjs";
 import { storesAt } from "./core.mjs";
 
 //: The kinds of day, each with what puts a person in it.
@@ -107,7 +108,7 @@ const DAY_OFF_ERRANDS = { ...ERRANDS, laundry: 3, haircut: 1.5 };
 const ROUND_LABEL = { patrol: "On patrol", deliveries: "Making deliveries", fares: "Driving a taxi", bus: "Driving the bus",
   sweep: "Sweeping the streets", route: "Delivering the mail", site: "On site" };
 const KIND_LABEL = { sleep: "Asleep", home: "At home", work: "At work", break: "On a break", errand: "Running an errand",
-  meal: "Eating out", stroll: "Out for a walk", sport: "Playing sport", evening: "Out for the evening" };
+  meal: "Eating out", stroll: "Out for a walk", sport: "Playing sport", evening: "Out for the evening", event: "At an event" };
 const WORKING = new Set(["day_shift", "late_shift", "night_shift", "rounds", "student", "remote"]);
 //: The kinds of day on which a homebody stays in (rules.json routine.homebody_share): no shift
 //: or school to go out to (and no work to look for: someone out of work goes job hunting).
@@ -401,9 +402,18 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   const nearSchool = parent && schoolDay ? choose(TASKS.school_drop, home)?.place || null : null;
   const drop = nearSchool && clock < 420 && (!shift || shift[0] >= 515 + travel(nearSchool.id, person.work));
   const coffee = (cls === "day_shift" || base === "student") && chance(routine.meal_out_chance);
+  // The weekend's event the household goes to, if any (events.mjs): a morning one is got up for.
+  let outing = null;
+  if (household && R.events !== false && age >= 3) {
+    const venues = venuesIn(places), H = ix.byId.get(home);
+    for (const { ev, venue, d } of venues.length && H ? eventsNear(venues, weekday, H) : []) {
+      const go = goesTo(ev, household, day, d, { outgoing: routine.event_outgoing ?? 1 });
+      if (go && go.stay >= 15) { outing = { ev, venue, go }; break; }
+    }
+  }
   // The first thing to be at in the morning.
   const commit = drop ? { at: 480, place: nearSchool.id } : atSchool ? { at: 495, place: school.id }
-    : shift && shift[0] < 1440 ? { at: shift[0], place: person.work } : null;
+    : shift && shift[0] < 1440 ? { at: shift[0], place: person.work } : outing && outing.go.at < 720 ? { at: outing.go.at, place: outing.venue.id } : null;
   const lazy = { retiree: 390 + r() * 90, school_child: 480 + r() * 90, job_seeker: 450 + r() * 90, day_off: 510 + r() * 120,
     late_shift: 450 + r() * 120, night_shift: 570 + r() * 120, remote: 420 + r() * 90 }[cls && base === "rounds" ? cls : base] ?? 600;
   if (clock > 0) {
@@ -497,6 +507,17 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
         if (a) { Object.assign(a, { list, trip: trip.kind, store_kind: store.kind, basket: units > 12 ? "cart" : units > 2 ? "basket" : "hands" }); break; }
       }
     }
+  }
+
+  // ---- the weekend's event (events.mjs, chosen before the morning: the household is up for it):
+  // theirs together -- the market on Sunday morning, the children's soccer, an afternoon on the
+  // Green -- at the household's time exactly (they arrive together), or for one not free then, not
+  // at all.
+  if (outing) {
+    const { ev, venue, go } = outing;
+    const t = { id: "event", label: ev.label, kind: "event", hours: [ev.from / 60, ev.to / 60], minutes: [go.stay, go.stay] };
+    const a = fitAt("event", t, { place: { id: venue.id }, label: ev.label }, go.at, go.at);
+    if (a) a.event = ev.id;
   }
 
   // ---- the tasks, by the kind of day (none for a homebody on a day with nothing to go out to:

@@ -1,0 +1,95 @@
+// events.mjs: the weekend's events -- where, when, who goes (households together), where they
+// are at the venue -- and the market's stalls.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { loadRules } from "../docs/city/core.mjs";
+import { Roster, City } from "../docs/city/fleet.mjs";
+import { ROW_M, WEEKEND_EVENTS, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf } from "../docs/city/events.mjs";
+
+const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
+const C = JSON.parse(readFileSync(new URL("../server/city/canon/marina.json", import.meta.url)));
+
+test("the venues are put on the district's ground from their lon/lat", () => {
+  const f = lonLatToXZ(C.places);
+  const sw = C.places.find((p) => p.name === "Safeway");
+  const at = f(sw.lon, sw.lat);
+  assert.ok(Math.hypot(at.x - sw.x, at.z - sw.z) < 1, "the fit puts a place back where it is");
+  const v = eventVenues(C.places);
+  assert.equal(v.length, WEEKEND_EVENTS.length);
+  assert.ok(v.every((q) => q.id.startsWith("event:") && q.event));
+});
+
+test("who goes: a household together, more of those it is for, fewer from further away; never on a weekday", () => {
+  const v = eventVenues(C.places), home = { x: v[1].x + 300, z: v[1].z };
+  const soccer = eventsNear(v, 6, home).find((e) => e.ev.id === "moscone-soccer");
+  assert.ok(soccer);
+  assert.equal(eventsNear(v, 3, home).length, 0);
+  let withKids = 0, without = 0;
+  for (let i = 0; i < 4000; i += 1) {
+    if (goesTo(soccer.ev, { id: `k${i}`, members: [{ age: 40 }, { age: 8 }] }, 20000, 300)) withKids += 1;
+    if (goesTo(soccer.ev, { id: `n${i}`, members: [{ age: 40 }, { age: 38 }] }, 20000, 300)) without += 1;
+  }
+  assert.ok(withKids > without * 8, `${withKids} families, ${without} without children`);
+  const near = [0, 0];
+  for (let i = 0; i < 4000; i += 1) { if (goesTo(soccer.ev, { id: `a${i}`, members: [{ age: 30 }] }, 1, 100)) near[0] += 1; if (goesTo(soccer.ev, { id: `a${i}`, members: [{ age: 30 }] }, 1, 1400)) near[1] += 1; }
+  assert.ok(near[0] > near[1]);
+  const g = goesTo(soccer.ev, { id: "k1", members: [{ age: 8 }] }, 20000, 300) || goesTo(soccer.ev, { id: "k2", members: [{ age: 8 }] }, 20000, 300) || goesTo(soccer.ev, { id: "k3", members: [{ age: 8 }] }, 20000, 300);
+  assert.ok(g && g.at >= soccer.ev.from && g.at + g.stay <= soccer.ev.to);
+});
+
+test("at the venue: at a stall in an aisle (never in a stall), on the sideline, on the grass; household members a step apart", () => {
+  const v = eventVenues(C.places), market = v.find((q) => q.event.layout === "market"), field = v.find((q) => q.event.layout === "field");
+  const stalls = stallsOf(market);
+  assert.ok(stalls.length > 20);
+  for (let i = 0; i < 300; i += 1) {
+    const s = spotAt(market, { seed: `p${i}`, group: `h${i}`, k: 0 }, 0, (i % 50) * 1.3);
+    if (s.moving) continue;
+    // Not inside any stall (each 3 m along its row by 2.4 deep).
+    for (const st of stalls) {
+      const dx = s.x - st.x, dz = s.z - st.z, fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+      const along = Math.abs(dx * fz - dz * fx), deep = Math.abs(dx * fx + dz * fz);
+      assert.ok(!(along < 1.5 && deep < 1.2), "stood in a stall");
+    }
+  }
+  // Two of a household: near each other, not on the same spot.
+  const a = spotAt(market, { seed: "x", group: "hh", k: 0 }, 0, 1), b = spotAt(market, { seed: "y", group: "hh", k: 1 }, 0, 1);
+  const d = Math.hypot(a.x - b.x, a.z - b.z);
+  assert.ok(d > 0.4 && d < 2.5, `${d}`);
+  // On the sideline, facing the field; a child on it, running.
+  const side = spotAt(field, { seed: "m", group: "f", k: 0 }, 0, 1);
+  assert.ok(Math.hypot(side.x - field.x, side.z - field.z) > field.event.r * 0.6);
+  const toField = Math.atan2(-(field.x - side.x), -(field.z - side.z));
+  assert.ok(Math.abs(Math.atan2(Math.sin(side.yaw - toField), Math.cos(side.yaw - toField))) < Math.PI / 2 + 0.2, "facing the field");
+  assert.ok(ROW_M > 5);
+});
+
+test("on the Marina a Saturday has people at the events, households together; a weekday none", () => {
+  const ro = new Roster(R, { seed: "marina" });
+  ro.add(C.places.map((p) => ({ ...p, keys: new Set(p.keys) })));
+  assert.ok(ro.venuesAt?.length >= 3);
+  const fake = { R, roster: ro };
+  for (const k of ["baseDay", "meetingToday", "meetingCandidates", "withMeetings"]) fake[k] = City.prototype[k].bind(fake);
+  // (A day number of its own each: the plans are kept by day.)
+  const count = (weekday, day) => {
+    const by = new Map();
+    let n = 0, k = 0;
+    for (const p of ro.people.values()) {
+      if (k++ > 3000) break;
+      for (const a of fake.withMeetings(p, { day, weekday }, fake.baseDay(p, { day, weekday }))) {
+        if (a.kind !== "event") continue;
+        n += 1;
+        const hh = ro.householdOf(p)?.id;
+        if (!by.has(`${hh}:${a.event}`)) by.set(`${hh}:${a.event}`, new Set());
+        by.get(`${hh}:${a.event}`).add(Math.round(a.start));
+      }
+    }
+    return { n, by };
+  };
+  const sat = count(6, 20426);
+  assert.ok(sat.n > 50, `${sat.n} at events on a Saturday`);
+  // A household's members there arrive together (the same minute, or the one stayed for a meeting).
+  const together = [...sat.by.values()].filter((s) => s.size === 1).length / Math.max(1, sat.by.size);
+  assert.ok(together > 0.9, `${together}`);
+  assert.equal(count(3, 20429).n, 0);
+});

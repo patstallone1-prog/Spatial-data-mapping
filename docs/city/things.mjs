@@ -19,7 +19,7 @@
 import { rng } from "./people.mjs";
 
 export const MAX_DEPTH = 2;   // a courier bag > a meal box > a soup cup; no deeper
-export const PLACES = new Set(["held", "ground", "in", "placed", "consigned", "gone", "shelf", "vehicle"]);
+export const PLACES = new Set(["held", "ground", "in", "placed", "consigned", "gone", "shelf", "vehicle", "bin"]);
 
 export class ThingError extends Error {}
 

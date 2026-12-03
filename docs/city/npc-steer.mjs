@@ -166,12 +166,15 @@ export class Queue {
 
 // ---- walking ----------------------------------------------------------------------------------------
 
-//: One step for everyone walked (``agents``: {id, x, z, yaw, path: [{x, z}], goal, hold, v}):
+//: One step for everyone walked (``agents``: {id, x, z, yaw, path: [{x, z}], goal, hold, v}; one
+//: with ``of`` -- a cart pushed by agent ``of`` -- is in everyone's way but its pusher's, and is
+//: not walked):
 //: on toward the next point of their way, apart from one another, round whoever is in the way.
 //: Sets ``moving``, and ``blocked`` (s held) -- the way planned again round the blocker at
 //: STEER.replan_s, ``stuck`` true at STEER.give_up_s for the task to deal with.
 export function steer(agents, dt, grid, S = STEER) {
   for (const a of agents) {
+    if (a.of) continue;   // (a cart: where its pusher has it, going as they go)
     a.moving = false;
     if (a.hold || !a.path?.length) { a.blocked = 0; continue; }
     const p = a.path[0], dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz);
@@ -181,7 +184,7 @@ export function steer(agents, dt, grid, S = STEER) {
     // Looking ahead: someone in the way, near and slower (standing, or in line).
     let blocker = null, bd = S.look_m;
     for (const o of agents) {
-      if (o === a) continue;
+      if (o === a || o.of === a.id) continue;   // (one's own cart is not in one's way)
       const ox = o.x - a.x, oz = o.z - a.z, along = (ox * tx + oz * tz) / td, side = Math.abs((ox * tz - oz * tx) / td);
       if (along <= 0 || along > bd || side > S.radius * 2.2) continue;
       const theirs = o.moving ? (o.vx * tx + o.vz * tz) / td : 0;
@@ -196,7 +199,7 @@ export function steer(agents, dt, grid, S = STEER) {
       // (Planned again every so often while held: each time round everyone standing near the way.)
       if (a.blocked - (a.replanned || 0) > S.replan_s && grid && a.goal) {
         grid.unweigh();
-        for (const o of agents) if (o !== a && !o.moving && Math.hypot(o.x - a.x, o.z - a.z) < S.look_m * 3) grid.weigh(o.x, o.z, S.radius * 2.4 + grid.cell * 0.5);
+        for (const o of agents) if (o !== a && o.of !== a.id && !o.moving && Math.hypot(o.x - a.x, o.z - a.z) < S.look_m * 3) grid.weigh(o.x, o.z, S.radius * 2.4 + grid.cell * 0.5);
         const round = grid.path(a.x, a.z, a.goal.x, a.goal.z);
         grid.unweigh();
         if (round?.length) a.path = round;
@@ -207,7 +210,7 @@ export function steer(agents, dt, grid, S = STEER) {
     // Apart: nobody stands in anybody (meeting head on, each a little to their right).
     let px = 0, pz = 0;
     for (const o of agents) {
-      if (o === a) continue;
+      if (o === a || o.of === a.id) continue;
       const ox = a.x - o.x, oz = a.z - o.z, od = Math.hypot(ox, oz);
       if (od >= S.apart_m || od < 1e-4) continue;
       const push = (S.apart_m - od) * (o.moving ? 1.2 : 2.2);

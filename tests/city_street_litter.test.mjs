@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LITTER, LITTER_KINDS, litterAt, seedAt, sitesInTile } from "../docs/city/street-litter.mjs";
+import { LITTER, LITTER_KINDS, fillAfter, litterAt, seedAt, sitesInTile } from "../docs/city/street-litter.mjs";
 
 // A straight street along x: its kerb at z = 5 (the pavement beyond, z > 5), a sag in the gutter
 // at x = 12, a drain at x = 40, a pole at x = 60, a tree at x = 80 and buildings from z = 9.
@@ -67,4 +67,19 @@ test("what lies there: kinds as common as they are, never inside a building, the
   // The same litter every visit.
   const site = { x: 3, z: 4, kind: "low", ax: 0, az: 1, nx: 1, nz: 0, seed: 12345 };
   assert.deepEqual(litterAt(site), litterAt(site));
+});
+
+test("swept: the gutter's litter gone just after the sweeper and back over the days after, the same pieces", () => {
+  assert.equal(fillAfter(null), 1);
+  assert.ok(fillAfter(0) < 0.1 && fillAfter(LITTER.regrow_days) === 1 && fillAfter(4) > fillAfter(2));
+  let full = 0, after = 0, half = 0;
+  for (let k = 0; k < 400; k += 1) {
+    const site = { x: k * 3, z: 5, kind: "drain", ax: 1, az: 0, nx: 0, nz: 1, seed: seedAt(k * 3, 5, 9) };
+    const a = litterAt(site), b = litterAt(site, { fill: fillAfter(0) }), c = litterAt(site, { fill: fillAfter(4) });
+    full += a.pieces.length; after += b.pieces.length; half += c.pieces.length;
+    // What is there part way back is some of what is there in full, where it lay.
+    for (const p of c.pieces) assert.ok(a.pieces.some((q) => q.x === p.x && q.z === p.z && q.kind === p.kind));
+  }
+  assert.ok(after < full * 0.12 && half > after && half < full, `${full} ${half} ${after}`);
+  assert.deepEqual(LITTER.swept_kinds, ["drain", "low", "gutter"]);
 });

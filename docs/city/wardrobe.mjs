@@ -130,7 +130,9 @@ export const WORK_DRESS = {
 //: badge and lettering are duty-gear.mjs, drawn by npc-figures.mjs on anyone dressed ``duty``).
 //: A paramedic's: a dark blue shirt and trousers, black boots, no cap (crash-scene.mjs crew).
 export const DUTY = { police: { top: "#1b2631", legs: "#18202f", shoes: "#141414", cap: "#121826", trim: "#141b29" },
-  paramedic: { top: "#243556", legs: "#1d2433", shoes: "#141414", cap: null, trim: "#c9ccd2" } };
+  paramedic: { top: "#243556", legs: "#1d2433", shoes: "#141414", cap: null, trim: "#c9ccd2" },
+  // The rubbish round's loader: a hi-vis orange top with its reflective bands, work trousers, boots.
+  refuse_worker: { top: "#e8732a", legs: "#2b3136", shoes: "#1a1a1a", cap: null, trim: "#d8dcdf" } };
 //: Work done at a desk: what is worn to it, by how formal the work is.
 const DESK = {
   formal: { tops: { suit: 0.55, button_up: 0.45 }, bottoms: { suit_trousers: 1 } },

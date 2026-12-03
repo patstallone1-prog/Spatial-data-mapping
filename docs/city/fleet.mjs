@@ -28,6 +28,7 @@ import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
 import { TASKS, dayPlan, isHomebody, milestonesOf, routineType, settleGaps } from "./routines.mjs";
+import { eventVenues, spotAt } from "./events.mjs";
 import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
 import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf } from "./sports.mjs";
@@ -242,6 +243,11 @@ export class Roster {
       this.places.set(pl.id, pl); added += 1;
     }
     if (!added) return 0;
+    // The weekend's venues (events.mjs), once the district's places are in to put them by.
+    if (!this.venuesAt && this.places.size >= 40 && this.R.events !== false) {
+      this.venuesAt = eventVenues([...this.places.values()], this.toLonLat);
+      for (const v of this.venuesAt) this.places.set(v.id, v);
+    }
     this.list = [...this.places.values()];
     this.work = workplacesByRole(this.R, this.list);
     // The trades with somewhere to work here (a change of job is to one of them): no drivers of
@@ -1083,7 +1089,7 @@ export class City {
     const keep = R.routine.task_keep ?? 0.5, must = /^school_/;
     const day = R.routine.planner === "legacy" ? daySchedule(R, p, t.day, t.weekday, this.roster.list)
       : dayPlan(R, p, t.day, t.weekday, this.roster.list, { household: hh, career: p.career || null })
-        .filter((a) => !a.task || must.test(a.task) || a.list || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
+        .filter((a) => !a.task || must.test(a.task) || a.list || a.event || a.place === p.home || a.place === p.work || rng(p.id, t.day, "keep", Math.round(a.start))() < keep);
     if (this._base.size > 60000) this._base.delete(this._base.keys().next().value);
     this._base.set(key, day);
     return day;
@@ -2204,6 +2210,7 @@ export class City {
     if (seg.kind === "roam") return this.roaming(p, seg, place, t);
     const a = seg.act;
     if (a.kind === "sport" && place.court) return this.playing(p, seg, place, t);
+    if (a.kind === "event" && place.event) return this.atEvent(p, seg, place, t);
     // A break is taken out of doors by one in BREAK_OUTSIDE_OF of a place's people; the rest take
     // theirs inside. (Everyone out at once stood twenty and more at one doorway: 468 of the 525
     // people in tight groups in the Marina, 2026-11-17.)
@@ -2237,7 +2244,11 @@ export class City {
       // (More staff on than the counter has lanes for: the rest are in the back, not seen; and
       // the customers beyond the drawn floor's places are further in, among the aisles.)
       if (lane?.back || (seg.lane !== undefined && seg.lane >= shopSeen(place))) return null;
-      return indoorSpot(p, a, place, t, lane);
+      const spot = indoorSpot(p, a, place, t, lane);
+      // A household's shopping (pantry.mjs): the list, the carrier, how far through the visit -- the
+      // shop floor walks them along the shelves for it (shop-floor.mjs).
+      if (spot && a.list) Object.assign(spot, { list: a.list, basket: a.basket, visit: { f: Math.max(0, Math.min(1, (t.minute - seg.t0) / Math.max(1, seg.t1 - seg.t0))), left_s: Math.max(0, (seg.t1 - t.minute) * 60) } });
+      return spot;
     }
     return null;
   }
@@ -2484,6 +2495,26 @@ export class City {
       this.roams.set(key, r0);
     }
     return r0;
+  }
+  //: At an event (events.mjs spotAt): about the venue with their household -- along the stalls, on
+  //: the sideline, on the grass -- having walked in from where their way ended, and out to it again
+  //: at the end (no one put down in the middle of it from the street).
+  atEvent(p, seg, place, t) {
+    const hh = this.roster.householdOf?.(p), k = hh ? Math.max(0, hh.members.findIndex((m) => m.id === p.id)) : 0;
+    const who = { seed: p.id, group: hh?.id ?? p.id, k, child: (p.age ?? 30) < 13 && place.event.layout === "field" };
+    const gate = this.anchor(place.id, null, { door: false }) || place;
+    const pace = (p.pace || 1.3) * 0.9, min = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / pace / 60;
+    const first = spotAt(place, who, 0, 0), inMin = min(gate, first), base = seg.t0 + inMin;
+    if (t.minute < seg.t0 + inMin) {
+      const f = (t.minute - seg.t0) / Math.max(1e-6, inMin);
+      return { x: gate.x + (first.x - gate.x) * f, z: gate.z + (first.z - gate.z) * f, yaw: Math.atan2(-(first.x - gate.x), -(first.z - gate.z)), moving: true, speed: pace, mode: "walk", activity: `to ${place.event.name}` };
+    }
+    const outMin = min(spotAt(place, who, base, seg.t1), gate);
+    if (t.minute > seg.t1 - outMin) {
+      const from = spotAt(place, who, base, seg.t1 - outMin), f = (t.minute - (seg.t1 - outMin)) / Math.max(1e-6, outMin);
+      return { x: from.x + (gate.x - from.x) * f, z: from.z + (gate.z - from.z) * f, yaw: Math.atan2(-(gate.x - from.x), -(gate.z - from.z)), moving: true, speed: pace, mode: "walk", activity: "heading home" };
+    }
+    return { ...spotAt(place, who, base, t.minute), mode: "walk" };
   }
   roaming(p, seg, place, t) {
     if (seg.drive) {

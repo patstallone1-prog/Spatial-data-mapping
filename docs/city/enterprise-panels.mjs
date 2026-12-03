@@ -34,6 +34,8 @@ export function enterprisePanels(api) {
       for (const b of district.allBuildings.values()) { for (const s of b.shops || []) if (s.n) names.push(s.n); }
       if (names.length !== w._knownCount) { w.knowTenants(names); w._knownCount = names.length; }
     }
+    // (The district's places, for the carts' runs: refuse.mjs.)
+    if (w.knowPlaces && district.places && w._refusePlaces !== district.places) w.knowPlaces(district.places);
     const open = [...w.biz.values()].filter((b) => b.status === "open");
     const sig = open.map((b) => `${b.id}:${b.kind}`).join("|");
     if (!force && sig === seenBiz) return;

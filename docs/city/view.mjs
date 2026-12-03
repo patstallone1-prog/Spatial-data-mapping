@@ -18,7 +18,8 @@
 // shows what can be done where you stand.
 
 import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
-import { relationsFor } from "./relations.mjs";
+import { relationsFor, tieBetween } from "./relations.mjs";
+import { createMinds } from "./npc-mind.mjs";
 import { stockOn } from "./pantry.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
@@ -27,6 +28,9 @@ import {
   swimMode, transferTax, walkFactor, waterProperties,
 } from "./core.mjs";
 import { crashScenes } from "./crash-scene.mjs";
+import { refuseRun } from "./refuse-run.mjs";
+import { eventsRun } from "./events-run.mjs";
+import { sweeperRun } from "./sweeper-run.mjs";
 import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
 import { createBodies } from "./bodies.mjs";
@@ -1290,7 +1294,8 @@ diffuseColor.rgb *= kbCloth;`);
       // What they are doing, for the phone and the mouth: the city's clip (clips.mjs) -- filming
       // held up to film, walking or not -- and talking (to you, to each other, on the phone).
       const clip = p.gesture?.kind === "film" ? "film" : p.gesture?.kind === "phone" ? "call" : clipFor(p, hash32(p.id));
-      const talking = clip === "talk" || clip === "phone" || clip === "walk_phone";
+      // (A word in the street, npc-mind.mjs: talking or listening as their turn has them.)
+      const talking = p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
       // (A cyclist sat on the bicycle as it is drawn: on the ground under it, its crank turned as
       // its wheels have gone.)
       const bike = p.ride === "bike" ? p.bike : null;
@@ -3862,7 +3867,7 @@ diffuseColor.rgb *= kbCloth;`);
   const taxi = { id: null, phase: null, route: null, d: 0, at: null, dest: null, n: 0 };
   //: Everything on wheels near you: the crowd's traffic, the route buses and your taxi.
   //: (Yours and the route buses first, so a crowded street's cap never leaves them out.)
-  function wheels() { const out = taxi.at ? [taxi.at, ...routeBuses, ...visible.vehicles] : [...routeBuses, ...visible.vehicles]; if (patrol.at) out.push(patrol.at); for (const r of scenes.vehicles()) out.push(r); for (const u of police.vehicles()) out.push(u); return out; }
+  function wheels() { const out = taxi.at ? [taxi.at, ...routeBuses, ...visible.vehicles] : [...routeBuses, ...visible.vehicles]; if (patrol.at) out.push(patrol.at); for (const r of scenes.vehicles()) out.push(r); for (const r of refuse.vehicles()) out.push(r); for (const r of sweepers.vehicles()) out.push(r); for (const u of police.vehicles()) out.push(u); return out; }
   //: Where you stand from a vehicle: how far to its right (the door side, the kerb's) and along it.
   function besideOf(v, p) {
     const fx = -Math.sin(v.yaw || 0), fz = -Math.cos(v.yaw || 0), rx = -fz, rz = fx;
@@ -6621,6 +6626,11 @@ diffuseColor.rgb *= kbCloth;`);
     const bay = shop.place || nearestPlace(undefined, R.jobs.workplace_reach_m, district.workshops || []);
     if (bay && isWorkshop(R, bay, view.bizAt(bay.id))) out.push({ id: "repair-bay", label: "Repair shop · service desk", key: "", run: () => workshop().open(bay) });
     out.push(...favours.actions());
+    // A cart out at the kerb within reach, and something in your hands: into it (refuse.mjs).
+    if (p.hands && !shop.place) {
+      const bin = refuse.cartsNear(here.x, here.z, 2.2).sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0];
+      if (bin) out.push({ id: "bin", label: `Throw away: ${R.items[p.hands]?.name || p.hands} (the ${bin.stream} cart)`, key: "", run: async () => { const r = await send("bin_throw", { bin, item: p.hands, qty: 1 }); if (r?.ok === false || r?.error) notify(r.error || "It would not go in."); else notify(`Into the ${bin.stream} cart: it goes when the truck comes.`); } });
+    }
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
       out.push(...floor.actions(here, faceYaw(), gameHour()));
@@ -7584,7 +7594,7 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- the frame -------------------------------------------------------------------------------
   let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
-  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false;
+  let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false, refuseFailed = false, mindsFailed = false;
   //: The nearest people's feet, for the grass to bend under them as it does under the walker's
   //: (foliage-motion.mjs reads this once a frame). The same few objects each frame: no garbage.
   const FEET_NEAR_M = 18, feetPool = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, d: 0 })), feetOut = [];
@@ -7733,7 +7743,7 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people()], now, focus);
+      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people(), ...refuse.people()], now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -8421,6 +8431,9 @@ diffuseColor.rgb *= kbCloth;`);
     for (const v of police.vehicles()) if (v.siren && v.moving && Math.abs(v.x - focus.x) < 60 && Math.abs(v.z - focus.z) < 60) noteIncident("siren", v.x, v.z);
     for (const v of scenes.vehicles()) if (v.model === "ambulance" && v.phase === "coming" && Math.abs(v.x - focus.x) < 60 && Math.abs(v.z - focus.z) < 60) noteIncident("siren", v.x, v.z);
     for (let i = incidents.length - 1; i >= 0; i -= 1) if (now - incidents[i].t0 > REACT.incident_s * 1000) incidents.splice(i, 1);
+    // Their minds (npc-mind.mjs), near you only: who they see that they know, what they see happen,
+    // the word they stop for and the turns of it; a household walking together.
+    try { npcMinds.think(visible.people, focus, now, incidents); } catch (error) { if (!mindsFailed) { mindsFailed = true; console.warn("minds", error); } }
     for (const e of scan.people) {
       // Tracked only, or drawn low and placed a moment ago: left as it is until its next look.
       const id = e.p.id, was = personTiers.get(id);
@@ -8455,6 +8468,8 @@ diffuseColor.rgb *= kbCloth;`);
       const entry = { id, person: e.p, ...pos, detail: tier };
       // In the shop room you are in: walked round its aisles to a till and out (shop-floor.mjs).
       const walkedIn = Boolean(pos.indoors && shop.frame?.store && floor.walk(entry, you, dt, gameHour()));
+      // (Paid and gone out of the door: the rest of their visit is not in this room.)
+      if (walkedIn && entry.outOfShop) { personTiers.delete(id); continue; }
       // Doing you a favour (favour-run.mjs): where the favour has them, their day kept waiting.
       favourWalk = pos.walk; favourDt = Math.min(dt, 0.25);
       const favoured = !walkedIn && favours.drive(entry, pos, you, dt, holdFavoured);
@@ -8598,6 +8613,12 @@ diffuseColor.rgb *= kbCloth;`);
           // (Drawn as the blow's own move: a flinch at the head or the chest, a stumble knocked back.)
           if (age < sg.dur + 0.6) entry.hitMove = { name: sg.flinch ? (sg.head ? "HitHead" : "HitChest") : "Knockback", key: sg.t0 };
         }
+      }
+      // Stopped for a word with someone they know, or walking with their household (npc-mind.mjs):
+      // where the conversation has them, talking, listening or quiet; their walk waits meanwhile.
+      if (tier !== LOW && !pos.indoors && !pos.down && !held && !favoured && !walkedIn && !busy && !flings.has(id) && !pos.through) {
+        const r = npcMinds.apply(entry, now);
+        if (r?.hold) { busy = true; if (pos.walk) c.holdWalk(pos.walk.key, Math.min(dt, 0.25), true); }
       }
       // At the kerb of a crosswalk: waiting for the light or a gap in the traffic, then over.
       if (pos.walk && pos.moving && !pos.down && !held && !busy) {
@@ -8827,13 +8848,14 @@ diffuseColor.rgb *= kbCloth;`);
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
+    try { refuse.step(focus, Math.min(dt, 0.1)); sweepers.step(focus, Math.min(dt, 0.1)); fairs.step(focus); } catch (error) { if (!refuseFailed) { refuseFailed = true; console.warn("refuse/events", error); } }
     hurt.step(now);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
       blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: bl, width: bw });
     }
-    for (const b of scenes.vehicles()) {
+    for (const b of [...scenes.vehicles(), ...refuse.vehicles(), ...sweepers.vehicles()]) {
       if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[b.model] || VEHICLE_DIMS.sedan;
       blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.speed || 0, length: bl + (b.towing ? 5 : 0), width: bw });
@@ -8978,6 +9000,23 @@ diffuseColor.rgb *= kbCloth;`);
       D.jams.set(`${n}>${best.to}`, until); D.jams.set(`${best.to}>${n}`, until);
       D.tally.shut = (D.tally.shut || 0) + 1;
     } });
+  //: The rubbish round (refuse-run.mjs): the carts out on their street's day, the truck and its
+  //: loader at each building, the carts tipped into its hopper; the world told what it emptied.
+  const refuse = refuseRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, places: () => district.places || [],
+    doorOf: (pl) => district.city?.doorOf?.(pl) || pl.door || null, parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked"), traffic: () => lastTraffic,
+    gameNow: () => gameNow(), send, dims: VEHICLE_DIMS });
+  //: The street sweepers (sweeper-run.mjs): a side of a street a stretch at a time on its days, its
+  //: litter gone behind the broom (the page's street litter asks when each gutter was swept).
+  const sweepers = sweeperRun({ THREE, group, groundAt, kerbAt: (x, z, ax, az, reach) => ctx.kerbAt?.(x, z, ax, az, reach) || null, streets: () => district.streets,
+    parked: () => visible.vehicles.filter((v) => v.parked || v.state === "parked").map((v) => { const [w, , l] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan; return { x: v.x, z: v.z, yaw: v.yaw, width: w, length: l }; }),
+    traffic: () => lastTraffic, people: () => visible.people, gameNow: () => gameNow(), litter: (x, z, r) => globalThis.kerbsideLitterSwept?.(x, z, r) });
+  globalThis.kerbsideSweptAt = (x, z) => sweepers.sweptDays(x, z);
+  //: The weekend's events (events-run.mjs): a market's stalls stood out while it is on.
+  //: The minds of the people near you (npc-mind.mjs): their ties (relations.mjs), their
+  //: temperament, the walls they cannot see through, the road they do not stop in.
+  const npcMinds = createMinds({ tieOf: (p, q) => (district.roster ? tieBetween(district.roster, p, q) : null), householdOf: (p) => district.roster?.householdOf?.(p)?.id ?? null,
+    temperOf: (p) => temperamentOf(p), blocked: (x, z) => Boolean(district.city?.footprintAt?.(x, z)), onRoad: (x, z) => Boolean(ctx.onRoad?.(x, z)), gameNow: () => gameNow(), minuteOf: () => gameHour() * 60 });
+  const fairs = eventsRun({ THREE, group, groundAt, places: () => district.roster?.list || district.places || [], gameNow: () => gameNow() });
   //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
   const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on), avatar: ctx.avatar,
@@ -8989,7 +9028,7 @@ diffuseColor.rgb *= kbCloth;`);
   {
     const rehearsal = new THREE.Group(), tiny = new THREE.PlaneGeometry(0.01, 0.01);
     rehearsal.name = "city-rehearsal"; rehearsal.position.set(0, -400, 0);
-    for (const m of [...(scenes.materials || []), HOLE_MAT, shards.material]) rehearsal.add(new THREE.Mesh(tiny, m));
+    for (const m of [...(scenes.materials || []), ...(refuse.materials || []), ...(sweepers.materials || []), ...(fairs.materials || []), HOLE_MAT, shards.material]) rehearsal.add(new THREE.Mesh(tiny, m));
     // The marks carry a colour with its alpha at each corner (a shader of their own for that).
     const marked = tiny.clone(); marked.setAttribute("color", new THREE.BufferAttribute(new Float32Array(marked.attributes.position.count * 4).fill(1), 4));
     rehearsal.add(new THREE.Mesh(marked, SCUFF_MAT));
@@ -10155,6 +10194,15 @@ diffuseColor.rgb *= kbCloth;`);
           if (rel.regulars.length) parts.push(`knows the regulars ${rel.regulars.map((t) => t.name).join(", ")}`);
           if (parts.length) out.push(h("p", { className: "note", textContent: `Knows — ${parts.join("; ")}.` }));
         }
+        // What is on their mind (npc-mind.mjs), when they have been near you: news they carry and who
+        // from; a word they are in the middle of.
+        const mind = npcMinds.mindOf(p.id);
+        if (mind?.mem.length) {
+          const nameOf = (id) => roster?.people.get(id)?.name || "someone";
+          const news = mind.mem.filter((q) => q.kind !== "met").slice(0, 4).map((q) => `a ${q.kind}${q.from ? ` (heard from ${nameOf(q.from)})` : " (saw it)"}`);
+          const met = mind.mem.filter((q) => q.kind === "met").slice(0, 3).map((q) => nameOf(q.about));
+          if (news.length || met.length) out.push(h("p", { className: "note", textContent: `On their mind — ${[news.length ? `news of ${news.join(", ")}` : "", met.length ? `ran into ${met.join(", ")}` : ""].filter(Boolean).join("; ")}.` }));
+        }
         // What the household has in (pantry.mjs): what has run out and what is running low -- the
         // reason for today's shopping, when there is some.
         const hhRaw = !a.visitor ? roster?.householdOf?.(p) : null;
@@ -10431,7 +10479,7 @@ diffuseColor.rgb *= kbCloth;`);
         return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
       },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
-    rules: R, tick, drive, noteIncident, sendPatrol, crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), fairs: () => fairs.report(), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;

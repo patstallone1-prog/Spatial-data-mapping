@@ -4,7 +4,9 @@
 // along the gutter. Sparse: most of a block's kerb is clean; a drain mouth almost never is. (The
 // owner, 2026-12-02: "add some trash and dirt to the roads and sidewalks placed to be at low points
 // or where objects block movement or in gutter mouths where water would naturally trap it, just
-// not too condensed". Street sweeping is not modelled yet: the litter stays where it lies.)
+// not too condensed".) What lies in the gutter -- at a drain, in a sag, along it -- is swept away
+// on the street side's sweeping days and gathers again over the days after (``swept``: how many
+// days since the gutter there was last swept; refuse.mjs and the sweepers, sweeper-run.mjs).
 //
 // The first half is pure -- where the sites are and what lies at each -- with the world asked
 // through the functions it is given (tests/city_street_litter.test.mjs); the second draws them
@@ -26,7 +28,12 @@ export const LITTER = {
   // How many pieces lie there [least, most], and whether a patch of silt and grime does.
   pieces: { drain: [2, 6], low: [1, 4], post: [1, 3], tree: [1, 3], wall: [1, 2], gutter: [1, 1] },
   grime: { drain: 1, low: 0.85, post: 0.15, tree: 0.25, wall: 0.3, gutter: 0.12 },
+  // What a sweeper sweeps (the road's gutter, not the pavement), and the days its litter takes to
+  // gather again as it was; how much is left just after (a scrap the broom missed).
+  swept_kinds: ["drain", "low", "gutter"], regrow_days: 9, left_after: 0.06,
 };
+//: How much of a gutter site's litter is there ``days`` after the sweeper (0..1; 1 when unknown).
+export const fillAfter = (days, L = LITTER) => (Number.isFinite(days) ? Math.min(1, L.left_after + Math.max(0, days) / L.regrow_days) : 1);
 
 //: The things that lie about, by how often: what each is (``shape`` drawn), how big (m) and its
 //: colours.
@@ -103,8 +110,10 @@ export function sitesInTile(i, j, env, L = LITTER) {
 
 //: What lies at a site: {pieces: [{x, z, size, kind, shape, colour, turn, tilt}], grime: {x, z,
 //: long, wide, turn, tone} | null} -- nothing at most of them (LITTER.chance by its kind).
-//: ``solid(x, z)``: a piece is never put inside a building.
-export function litterAt(site, { solid = () => false } = {}, L = LITTER) {
+//: ``solid(x, z)``: a piece is never put inside a building. ``fill`` (0..1): how much of it has
+//: gathered since the gutter was swept (fillAfter) -- each piece there or not by its own number,
+//: so the same pieces come back as the days go.
+export function litterAt(site, { solid = () => false, fill = 1 } = {}, L = LITTER) {
   const s = site.seed, kind = site.kind;
   if (rand(s, 1) >= (L.chance[kind] ?? 0)) return { pieces: [], grime: null };
   const [n0, n1] = L.pieces[kind] || [1, 1], n = n0 + Math.floor(rand(s, 2) * (n1 - n0 + 1));
@@ -126,13 +135,13 @@ export function litterAt(site, { solid = () => false } = {}, L = LITTER) {
     // (Across the gutter: towards the kerb face, never far out into the road.)
     const nx = Number.isFinite(site.nx) ? site.nx : 0, nz = Number.isFinite(site.nz) ? site.nz : 0, c = off ? 0 : w * across;
     const x = site.x + dx + nx * c, z = site.z + dz + nz * c;
-    if (solid(x, z)) continue;
+    if (solid(x, z) || rand(s, 40 + q) >= fill) continue;
     const [a, b] = K.size;
     pieces.push({ x, z, kind: K.kind, shape: K.shape, size: a + (b - a) * rand(s, 14 + q * 7), colour: K.colours[Math.floor(rand(s, 16 + q * 7) * K.colours.length)],
       turn: rand(s, 17 + q * 7) * Math.PI * 2, tilt: (rand(s, 18 + q * 7) - 0.5) * 0.5 });
   }
   let grime = null;
-  if (rand(s, 3) < (L.grime[kind] ?? 0)) {
+  if (rand(s, 3) < (L.grime[kind] ?? 0) * (0.3 + 0.7 * fill)) {
     // Silt lies in a streak along the gutter; at a post, a tree, a wall, a rounder stain.
     const long = kind === "drain" ? 0.9 + rand(s, 4) * 0.9 : kind === "low" ? 0.7 + rand(s, 4) * 1.1 : kind === "gutter" ? 0.4 + rand(s, 4) * 0.8 : 0.35 + rand(s, 4) * 0.4;
     const wide = kind === "drain" || kind === "low" || kind === "gutter" ? 0.16 + rand(s, 5) * 0.14 : long * (0.6 + rand(s, 5) * 0.3);
@@ -173,6 +182,7 @@ export function createStreetLitter(THREE, { parent, ...env }) {
   grime.userData = { surface: "litter:grime", inferred: true };
   parent.add(grime);
   const tiles = new Map();   // "i:j" -> {i, j, pieces, grime}
+  const stale = new Set();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   let last = { x: Infinity, z: Infinity };
   const stats = { tiles: 0, sites: 0, pieces: 0, grime: 0, built_ms: 0 };
@@ -180,7 +190,8 @@ export function createStreetLitter(THREE, { parent, ...env }) {
     const sites = sitesInTile(i, j, env);
     const pieces = [], blots = [];
     for (const site of sites) {
-      const got = litterAt(site, { solid: env.solid });
+      const fill = env.swept && L.swept_kinds.includes(site.kind) ? fillAfter(env.swept(site.x, site.z)) : 1;
+      const got = litterAt(site, { solid: env.solid, fill });
       for (const p of got.pieces) { p.y = env.ground(p.x, p.z); if (Number.isFinite(p.y)) pieces.push(p); }
       if (got.grime) { got.grime.y = env.ground(got.grime.x, got.grime.z); if (Number.isFinite(got.grime.y)) blots.push(got.grime); }
     }
@@ -190,6 +201,13 @@ export function createStreetLitter(THREE, { parent, ...env }) {
   //: ``perStep`` new tiles a call, nearest first, so a run across the district does not hitch.
   function step(at, perStep = 2) {
     if (!at) return;
+    // Tiles a sweeper has been through, built again where they are (the old drawn till then).
+    if (stale.size) {
+      const redo = [...stale].slice(0, perStep);
+      for (const key of redo) { stale.delete(key); const t = tiles.get(key); if (t) tiles.set(key, tile(t.i, t.j)); }
+      lay(at);
+      return;
+    }
     const T = L.tile_m, moved = Math.hypot(at.x - last.x, at.z - last.z) > 4;
     const ci = Math.floor(at.x / T), cj = Math.floor(at.z / T), r = Math.ceil(L.near_m / T);
     const want = [];
@@ -238,7 +256,9 @@ export function createStreetLitter(THREE, { parent, ...env }) {
   return {
     meshes: all, stats, tiles, step,
     set visible(v) { for (const m of all) m.visible = v; },
-    refresh: () => { tiles.clear(); last = { x: Infinity, z: Infinity }; },
+    refresh: () => { tiles.clear(); stale.clear(); last = { x: Infinity, z: Infinity }; },
+    //: The tiles within ``r`` of (x, z) to be built again (a sweeper going by).
+    refreshNear: (x, z, r = 10) => { for (const [key, t] of tiles) { const T = L.tile_m, cx = Math.max(t.i * T, Math.min((t.i + 1) * T, x)), cz = Math.max(t.j * T, Math.min((t.j + 1) * T, z)); if (Math.hypot(cx - x, cz - z) <= r) stale.add(key); } },
     dispose: () => { for (const m of all) { m.removeFromParent(); m.geometry.dispose(); } mat.dispose(); grimeMat.dispose(); tiles.clear(); },
   };
 }
