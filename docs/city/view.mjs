@@ -42,7 +42,7 @@ import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, seatFromGlass } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -1735,6 +1735,27 @@ diffuseColor.rgb *= kbCloth;`);
     },
     after() { for (let i = 0; i < standInShown.length; i += 2) standInShown[i].visible = standInShown[i + 1]; standInShown.length = 0; },
   });
+  // The cars' shade on themselves (vehicles.mjs CAR_SHADE) follows the day: the page's sun and sky
+  // lights read each frame, the depth worked out again every few game minutes and eased between.
+  // (The lights are the scene's own -- module 02's sun and sky -- found once from the group up,
+  // and looked for again now and then in case they were not there yet.)
+  const shadeLights = { sun: null, sky: null, lookedAt: -1e9 };
+  function followCarShade() {
+    const now = performance.now();
+    if ((!shadeLights.sun || !shadeLights.sky) && now - shadeLights.lookedAt > 5000) {
+      shadeLights.lookedAt = now;
+      let root = group;
+      while (root.parent) root = root.parent;
+      for (const o of root.children) {
+        if (o.isDirectionalLight && (!shadeLights.sun || o.intensity > shadeLights.sun.intensity)) shadeLights.sun = o;
+        if (o.isHemisphereLight && !shadeLights.sky) shadeLights.sky = o;
+      }
+    }
+    const { sun, sky } = shadeLights;
+    if (!sun && !sky) return;
+    const c = sky?.color;
+    CAR_SHADE.follow(gameNow() / 60000, sun?.intensity ?? 0, sky?.intensity ?? 1, c ? [c.r, c.g, c.b] : null);
+  }
   function drawCars(list, night) {
     // (A model's lamps are found on its body once, by rays: ~46 ms each, so one model a frame --
     // at dusk every model in view was found in the same frame, 2026-12-01.)
@@ -1747,7 +1768,7 @@ diffuseColor.rgb *= kbCloth;`);
     carShade.material.opacity = 0.5 - 0.3 * (globalThis.__kerbsideProxyLight?.fineK?.value.x || 0);
     drawnTiers.cars = [full.length, mid.length, low.length];
     let drivers = 0;
-    if (!standIn) drawNo += 1;
+    if (!standIn) { drawNo += 1; followCarShade(); }
     for (const { v, detail: tier } of [...full, ...mid, ...low]) {
       if (n >= MAX_CARS) break;
       const [w, hgt, l] = CAR_DIMS[v.model] || CAR_DIMS.sedan;

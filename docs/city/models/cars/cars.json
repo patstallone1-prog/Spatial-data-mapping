@@ -25,7 +25,7 @@
    "lods": {
     "full": {
      "file": "civic-full.glb",
-     "bytes": 778684,
+     "bytes": 783240,
      "triangles": 87994,
      "parts": {
       "glass": 4999,
@@ -39,19 +39,19 @@
     },
     "npc": {
      "file": "civic-npc.glb",
-     "bytes": 176248,
-     "triangles": 13870,
+     "bytes": 176928,
+     "triangles": 13893,
      "parts": {
       "glass": 983,
-      "trim": 5039,
-      "tyre": 1269,
+      "trim": 5059,
+      "tyre": 1272,
       "metal": 1587,
       "body": 4992
      }
     },
     "mid": {
      "file": "civic-mid.glb",
-     "bytes": 27136,
+     "bytes": 26592,
      "triangles": 1618,
      "parts": {
       "body": 1618
@@ -87,34 +87,36 @@
    "lods": {
     "full": {
      "file": "sonata-full.glb",
-     "bytes": 712152,
-     "triangles": 81984,
+     "bytes": 762768,
+     "triangles": 88565,
      "parts": {
       "glass": 3019,
       "lamp": 2561,
       "interior": 19935,
-      "metal": 9951,
+      "metal": 9978,
       "body": 29984,
-      "trim": 16534
+      "trim": 16688,
+      "tyre": 6400
      }
     },
     "npc": {
      "file": "sonata-npc.glb",
-     "bytes": 154804,
-     "triangles": 12086,
+     "bytes": 170380,
+     "triangles": 13252,
      "parts": {
       "glass": 900,
-      "trim": 4599,
+      "trim": 4565,
       "metal": 1592,
-      "body": 4995
+      "body": 4996,
+      "tyre": 1199
      }
     },
     "mid": {
      "file": "sonata-mid.glb",
-     "bytes": 29876,
-     "triangles": 1570,
+     "bytes": 28632,
+     "triangles": 1628,
      "parts": {
-      "body": 1570
+      "body": 1628
      }
     }
    },
@@ -147,42 +149,42 @@
    "lods": {
     "full": {
      "file": "glk-full.glb",
-     "bytes": 802832,
-     "triangles": 92711,
+     "bytes": 999540,
+     "triangles": 112538,
      "parts": {
       "glass": 4993,
-      "lamp": 2992,
-      "tyre": 5994,
+      "lamp": 6932,
+      "tyre": 13632,
       "interior": 19977,
-      "metal": 14849,
+      "metal": 23098,
       "body": 29939,
       "trim": 13967
      }
     },
     "npc": {
      "file": "glk-npc.glb",
-     "bytes": 154392,
-     "triangles": 13538,
+     "bytes": 161416,
+     "triangles": 13828,
      "parts": {
-      "glass": 898,
-      "trim": 4585,
-      "tyre": 1200,
-      "metal": 1557,
-      "body": 5298
+      "glass": 899,
+      "trim": 4591,
+      "tyre": 1501,
+      "metal": 1564,
+      "body": 5273
      }
     },
     "mid": {
      "file": "glk-mid.glb",
-     "bytes": 26632,
-     "triangles": 1634,
+     "bytes": 25776,
+     "triangles": 1516,
      "parts": {
-      "body": 1634
+      "body": 1516
      }
     }
    },
    "dims": [
     1.99,
-    1.64,
+    1.672,
     4.522
    ]
   },
@@ -209,7 +211,7 @@
    "lods": {
     "full": {
      "file": "frontier-full.glb",
-     "bytes": 468356,
+     "bytes": 468604,
      "triangles": 64377,
      "parts": {
       "glass": 5000,
@@ -222,11 +224,11 @@
     },
     "npc": {
      "file": "frontier-npc.glb",
-     "bytes": 130728,
-     "triangles": 12159,
+     "bytes": 130752,
+     "triangles": 12157,
      "parts": {
       "glass": 966,
-      "trim": 4599,
+      "trim": 4597,
       "metal": 1598,
       "body": 4996
      }
@@ -269,7 +271,7 @@
    "lods": {
     "full": {
      "file": "promaster-full.glb",
-     "bytes": 816644,
+     "bytes": 817040,
      "triangles": 90551,
      "parts": {
       "glass": 4999,
@@ -283,11 +285,11 @@
     },
     "npc": {
      "file": "promaster-npc.glb",
-     "bytes": 159316,
-     "triangles": 12956,
+     "bytes": 159404,
+     "triangles": 12955,
      "parts": {
       "glass": 899,
-      "trim": 4579,
+      "trim": 4578,
       "tyre": 1180,
       "metal": 1313,
       "body": 4985
@@ -331,7 +333,7 @@
    "lods": {
     "full": {
      "file": "e450-full.glb",
-     "bytes": 386904,
+     "bytes": 387480,
      "triangles": 54626,
      "parts": {
       "glass": 202,
@@ -345,19 +347,19 @@
     },
     "npc": {
      "file": "e450-npc.glb",
-     "bytes": 115900,
-     "triangles": 12751,
+     "bytes": 115864,
+     "triangles": 12749,
      "parts": {
       "glass": 202,
       "trim": 4751,
-      "tyre": 1202,
+      "tyre": 1200,
       "metal": 1597,
       "body": 4999
      }
     },
     "mid": {
      "file": "e450-mid.glb",
-     "bytes": 22348,
+     "bytes": 23796,
      "triangles": 1570,
      "parts": {
       "body": 1570

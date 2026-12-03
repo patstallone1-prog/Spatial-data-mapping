@@ -147,13 +147,15 @@ export const CAR_SHADE = {
   //: x: how far a shut-in vertex's sky light is taken down; y: the share of that the sun's is;
   //: z: on (1) or off (0).
   k: { value: [0.72, 0.38, 1, 0] },
-  //: The colour the shade leans to (linear): the street's bounce, warmer at dusk, bluer by night.
+  //: The colour the shade leans to (linear): the light that reaches into it, as the sky's colour
+  //: goes through the day (bluer by night).
   tint: { value: [0.9, 0.86, 0.8] },
   //: Game minutes between workings-out; the depth by day and by night; the share of the sun's.
   every_min: 5, day: 0.8, night: 0.5, sun_share: 0.38,
   state: null,
   //: What the shade should be under a sun of ``sun`` and a sky of ``sky`` (the page's light
-  //: intensities) with the ground's colour ``ground`` ([r, g, b]): { x, y, tint }.
+  //: intensities), the light reaching into it the colour ``ground`` ([r, g, b]; view.mjs passes
+  //: its sky light's colour; none: a little warm): { x, y, tint }.
   target(sun, sky, ground = null) {
     const day = Math.max(0, Math.min(1, (0.6 * sun) / 2 + (0.4 * sky) / 1.0));
     const g = ground && Math.max(ground[0], ground[1], ground[2]) > 0 ? ground.map((c) => c / Math.max(ground[0], ground[1], ground[2])) : [1, 0.95, 0.88];
@@ -170,7 +172,8 @@ export const CAR_SHADE = {
       const t = this.target(sun, sky, ground);
       this.state = { at: minute, from: t, to: t };
     } else if (minute - s.at >= this.every_min) {
-      this.state = { at: minute, from: this.now(minute - this.every_min, s), to: this.target(sun, sky, ground) };
+      // (From where the last easing has got to -- its end, by now -- so nothing jumps.)
+      this.state = { at: minute, from: this.now(minute, s), to: this.target(sun, sky, ground) };
     }
     const now = this.now(minute, this.state);
     this.k.value[0] = now.x; this.k.value[1] = now.y;

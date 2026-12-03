@@ -230,6 +230,168 @@ export function keepFaces(part, keep) {
   out.idx = Uint32Array.from(idx);
   return out;
 }
+//: The wheels made whole (in place): of the four (``wheelDiscs``, vehicles.mjs, on the wheel parts'
+//: vertices), the one with the most triangles -- the least torn -- is copied to the other three
+//: corners (mirrored across the car to the other side), theirs taken out; then tyres
+//: (``fittedTyres(discs)``, a part named "tyre") round any wheel that has none. A wheel is every
+//: triangle of the metal, the trim and the tyres within its radius of its axle, from its outer face
+//: to ``inboard_m`` inside it (the disc and calliper with it); the arch round it is further out.
+//: Returns what was done.
+export function repairWheels(parts, { wheelDiscs, fittedTyres, inboard_m = 0.3 }) {
+  const wheelParts = parts.filter((p) => ["metal", "trim", "tyre"].includes(p.name));
+  const all = [];
+  for (const p of wheelParts) for (const v of p.pos) all.push(v);
+  const discs = wheelDiscs(Float32Array.from(all));
+  if (discs.length !== 4) return { discs: discs.length, done: false };
+  const of = (d, x, y, z) => {
+    const side = Math.sign(d.x0 + d.x1), outer = Math.max(Math.abs(d.x0), Math.abs(d.x1)), inner = Math.min(Math.abs(d.x0), Math.abs(d.x1)) - inboard_m;
+    return Math.sign(x) === side && Math.abs(x) <= outer + 0.02 && Math.abs(x) >= inner && Math.hypot(y - d.cy, z - d.cz) <= d.radius * 1.01;
+  };
+  // Each triangle's wheel (-1: none), and the wheel any corner of it is in (the torn wheels' long
+  // shards reach out of them: one corner in the wheel, the others under the sill or up the arch).
+  const owner = [], touches = [];
+  for (const p of wheelParts) {
+    const w = new Int8Array(p.idx.length / 3).fill(-1), some = new Int8Array(p.idx.length / 3).fill(-1);
+    for (let t = 0; t < p.idx.length; t += 3) {
+      for (const [k, d] of discs.entries()) {
+        const inside = [0, 1, 2].map((q) => { const v = p.idx[t + q] * 3; return of(d, p.pos[v], p.pos[v + 1], p.pos[v + 2]); });
+        if (inside.every(Boolean)) { w[t / 3] = k; some[t / 3] = k; break; }
+        if (inside.some(Boolean)) { some[t / 3] = k; break; }
+      }
+    }
+    owner.push(w); touches.push(some);
+  }
+  const counts = discs.map((_, k) => owner.reduce((s, w) => s + w.reduce((a, x) => a + (x === k ? 1 : 0), 0), 0));
+  const best = counts.indexOf(Math.max(...counts)), b = discs[best], bside = Math.sign(b.x0 + b.x1);
+  for (const [i, p] of wheelParts.entries()) {
+    // (A tyre the source has is kept whole: only the metal and trim are torn.)
+    const keep = Uint8Array.from(owner[i], (w, t) => (w === best || (w < 0 && (p.name === "tyre" || touches[i][t] < 0 || touches[i][t] === best)) ? 1 : 0));
+    const kept = keepFaces(p, keep), pos = Array.from(kept.pos), nor = Array.from(kept.nor || []), col = Array.from(kept.col || []), idx = Array.from(kept.idx);
+    for (const [k, d] of discs.entries()) {
+      if (k === best) continue;
+      const mirror = Math.sign(d.x0 + d.x1) !== bside, dy = d.cy - b.cy, dz = d.cz - b.cz;
+      for (let t = 0; t < p.idx.length; t += 3) {
+        if (owner[i][t / 3] !== best) continue;
+        const base = pos.length / 3, corners = mirror ? [0, 2, 1] : [0, 1, 2];
+        for (const q of corners) {
+          const v = p.idx[t + q] * 3;
+          pos.push(mirror ? -p.pos[v] : p.pos[v], p.pos[v + 1] + dy, p.pos[v + 2] + dz);
+          if (p.nor) nor.push(mirror ? -p.nor[v] : p.nor[v], p.nor[v + 1], p.nor[v + 2]);
+          if (p.col) col.push(p.col[v], p.col[v + 1], p.col[v + 2]);
+        }
+        idx.push(base, base + 1, base + 2);
+      }
+    }
+    p.pos = Float32Array.from(pos); if (p.nor) p.nor = Float32Array.from(nor); if (p.col) p.col = Float32Array.from(col); p.idx = Uint32Array.from(idx);
+  }
+  let tyres = 0;
+  if (!parts.some((p) => p.name === "tyre") && fittedTyres) {
+    const made = fittedTyres(discs);
+    if (made) { parts.push(made); tyres = discs.length; }
+  }
+  return { discs: 4, best, triangles: counts, tyres, done: true };
+}
+//: Stray shards taken out (in place): in the parts named ``names``, every island (triangles joined
+//: by shared corners, welded at half a millimetre) of at most ``most`` triangles that reaches
+//: ``min_m`` or more corner to corner -- a lone flat triangle stuck out past a mirror or hanging
+//: under a sill, left over from the source's own clean-up. (One triangle, not two: a lone quad is
+//: as often a grille slat. Even so, only for a car that asks: the Frontier's lower grille slats
+//: are lone triangles.) Returns how many triangles went, by part.
+export function dropStrays(parts, { names = ["trim", "metal", "interior"], most = 1, min_m = 0.1 } = {}) {
+  const gone = {};
+  for (const p of parts) {
+    if (!names.includes(p.name)) continue;
+    const n = p.pos.length / 3, weld = new Int32Array(n), seen = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const k = `${Math.round(p.pos[i * 3] * 2000)},${Math.round(p.pos[i * 3 + 1] * 2000)},${Math.round(p.pos[i * 3 + 2] * 2000)}`;
+      if (!seen.has(k)) seen.set(k, i);
+      weld[i] = seen.get(k);
+    }
+    const up = Int32Array.from({ length: n }, (_, i) => i);
+    const root = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+    const T = p.idx.length / 3;
+    for (let t = 0; t < T; t += 1) {
+      const a = root(weld[p.idx[t * 3]]);
+      for (let k = 1; k < 3; k += 1) { const b = root(weld[p.idx[t * 3 + k]]); if (a !== b) up[b] = a; }
+    }
+    const islands = new Map();
+    for (let t = 0; t < T; t += 1) { const r = root(weld[p.idx[t * 3]]); if (!islands.has(r)) islands.set(r, []); islands.get(r).push(t); }
+    const keep = new Uint8Array(T).fill(1);
+    let dropped = 0;
+    for (const tris of islands.values()) {
+      if (tris.length > most) continue;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (const t of tris) for (let k = 0; k < 3; k += 1) { const v = p.idx[t * 3 + k] * 3; for (let a = 0; a < 3; a += 1) { lo[a] = Math.min(lo[a], p.pos[v + a]); hi[a] = Math.max(hi[a], p.pos[v + a]); } }
+      if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < min_m) continue;
+      for (const t of tris) keep[t] = 0;
+      dropped += tris.length;
+    }
+    if (!dropped) continue;
+    Object.assign(p, keepFaces(p, keep));
+    gone[p.name] = dropped;
+  }
+  return gone;
+}
+//: Corners dragged down put back (in place): a vertex of the ``names`` parts lower by ``drop_m`` or
+//: more than every corner it shares a triangle with, outside every wheel (``discs``, vehicles.mjs
+//: wheelDiscs, their radius ``grow`` times over), goes to the middle of those corners. Blender's
+//: collapse pulled the middle of the Sonata's inner door panels down past its sills, where each
+//: showed as a dark spike under the door; put back, the panel is flat behind the door again.
+//: Returns how many moved.
+export function liftDropped(parts, discs, { names = ["trim", "interior"], drop_m = 0.1, grow = 1.15 } = {}) {
+  const inWheel = (x, y, z) => discs.some((d) => Math.sign(x) === Math.sign(d.x0 + d.x1) && Math.hypot(y - d.cy, z - d.cz) <= d.radius * grow);
+  let moved = 0;
+  for (const p of parts) {
+    if (!names.includes(p.name)) continue;
+    const n = p.pos.length / 3, seen = new Map(), weld = new Int32Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const k = `${Math.round(p.pos[i * 3] * 2000)},${Math.round(p.pos[i * 3 + 1] * 2000)},${Math.round(p.pos[i * 3 + 2] * 2000)}`;
+      if (!seen.has(k)) seen.set(k, i);
+      weld[i] = seen.get(k);
+    }
+    const ring = new Map();
+    for (let t = 0; t < p.idx.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        const a = weld[p.idx[t + k]];
+        if (!ring.has(a)) ring.set(a, new Set());
+        for (let q = 1; q < 3; q += 1) { const b = weld[p.idx[t + (k + q) % 3]]; if (b !== a) ring.get(a).add(b); }
+      }
+    }
+    const to = new Map();
+    for (const [a, near] of ring) {
+      const y = p.pos[a * 3 + 1];
+      if (near.size < 3 || inWheel(p.pos[a * 3], y, p.pos[a * 3 + 2])) continue;
+      if (![...near].every((b) => p.pos[b * 3 + 1] - y >= drop_m)) continue;
+      const mid = [0, 0, 0];
+      for (const b of near) for (let c = 0; c < 3; c += 1) mid[c] += p.pos[b * 3 + c] / near.size;
+      to.set(a, mid);
+    }
+    for (let i = 0; i < n; i += 1) { const m = to.get(weld[i]); if (m) { p.pos.set(m, i * 3); moved += 1; } }
+  }
+  return moved;
+}
+//: The arch liners made black plastic (in place): every grey triangle (its colour's channels within
+//: ``grey`` of each other: the seats' tan is not) of the ``names`` parts whose middle is round a
+//: wheel's arch -- on its side, ``x_m`` or more out from the middle of the car, within ``reach``
+//: wheel radii of the axle -- takes ``colour`` at its corners. (The Sonata's liners came in its
+//: grey cloth, joined to the cabin's tub: a pale hoop round each tyre.) Returns how many triangles
+//: were painted.
+export function blackenLiners(parts, discs, { names = ["interior"], x_m = 0.55, reach = 2, grey = 0.06, colour = [0.035, 0.035, 0.038] } = {}) {
+  const near = (x, y, z) => Math.abs(x) >= x_m && discs.some((d) => Math.sign(x) === Math.sign(d.x0 + d.x1) && Math.hypot(y - d.cy, z - d.cz) <= d.radius * reach);
+  let painted = 0;
+  for (const p of parts) {
+    if (!names.includes(p.name) || !p.col) continue;
+    for (let t = 0; t < p.idx.length; t += 3) {
+      const mid = [0, 1, 2].map((a) => (p.pos[p.idx[t] * 3 + a] + p.pos[p.idx[t + 1] * 3 + a] + p.pos[p.idx[t + 2] * 3 + a]) / 3);
+      if (!near(...mid)) continue;
+      const c = p.idx[t] * 3;
+      if (Math.max(p.col[c], p.col[c + 1], p.col[c + 2]) - Math.min(p.col[c], p.col[c + 1], p.col[c + 2]) > grey) continue;
+      for (let k = 0; k < 3; k += 1) p.col.set(colour, p.idx[t + k] * 3);
+      painted += 1;
+    }
+  }
+  return painted;
+}
 //: Parts joined into one (``name``).
 export function joinParts(name, list, extra = {}) {
   const pos = [], nor = [], col = [], idx = [];
@@ -436,15 +598,6 @@ export function shellLevel(parts, simplifier, { resolution = 160, target = 1600,
   }
   let painted = 0;
   for (const s of paint) painted += s;
-  if (process.env.KB_SHELL_DEBUG) {
-    const by = {};
-    for (let v = 0; v < nv; v += 1) { const n = drawn[label[v]] ?? "none"; const o = by[n] ||= [0, 0, 0, 0]; o[0] += 1; o[1] += colour[v * 3]; o[2] += colour[v * 3 + 1]; o[3] += colour[v * 3 + 2]; }
-    console.log("shell labels", Object.entries(by).map(([n, o]) => `${n}:${o[0]} (${(o[1] / o[0]).toFixed(2)},${(o[2] / o[0]).toFixed(2)},${(o[3] / o[0]).toFixed(2)})`).join(" "));
-    // (By where on the car: the vertices under a wheel's crown.)
-    let n = 0, s = 0, c = 0;
-    for (let i = 0; i < vpos.length / 3; i += 1) if (Math.abs(vpos[i * 3 + 2]) > 1.2 && Math.abs(vpos[i * 3 + 2]) < 1.8 && vpos[i * 3 + 1] < 0.5 && Math.abs(vpos[i * 3]) > 0.7) { n += 1; s += paint[i]; c += col[i * 3]; }
-    console.log("wheel vertices", n, "paint", (s / n).toFixed(2), "red", (c / n).toFixed(2));
-  }
   shellLevel.last = { fine: nt, cut: cut.length / 3, error_m: +Math.min(e, SHELL_RULES.error_m[1]).toFixed(4), glass: glassTri.reduce((a, b) => a + b, 0), paint_share: +(painted / paint.length).toFixed(3) };
   return [{ name: "body", occluder: true, pos: Float32Array.from(vpos), nor: null, col: Float32Array.from(col), idx: out, extra: { _paint: [Float32Array.from(paint), 1] } }];
 }

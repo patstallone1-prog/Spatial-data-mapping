@@ -41,6 +41,8 @@
       "front": "-y",
       "rotate_deg": [-90, 0, 0],
       "one_wheel": {"wheelbase_m": 2.805},
+      "wheels": "copy_best",
+      "strays": "drop",
       "parts": [
         ["body", "\\|carpaint$"],
         ["glass", "\\|(windowglass|clearglass|mirror)$"],

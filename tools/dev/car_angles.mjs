@@ -3,7 +3,7 @@
 // one headless Chrome (tools/dev/kb_page.mjs, under the heavy lock) for the whole set.
 //
 //     node tools/dev/car_angles.mjs --out /tmp/cars [--ids civic,glk] [--lods full,npc,mid]
-//          [--sets round,close] [--ao 1] [--light 1] [--tag before]
+//          [--sets round,close] [--ao 1] [--light 1] [--flat 1] [--tag before]
 //
 // Each picture is <out>/<id>-<lod>-<set>[-<tag>].png; a line per picture is printed.
 
@@ -18,7 +18,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((out, a, i, all) =>
 if (!args.out) throw new Error("--out is needed");
 const list = (v, d) => String(v ?? d).split(",").filter(Boolean);
 const ids = list(args.ids, "civic,sonata,glk,frontier,promaster,e450"), lods = list(args.lods, "full,npc,mid"), sets = list(args.sets, "round,close");
-const jobs = ids.flatMap((id) => lods.flatMap((lod) => sets.map((set) => ({ id, lod, set, ao: +(args.ao ?? 1), light: +(args.light ?? 1) }))));
+const jobs = ids.flatMap((id) => lods.flatMap((lod) => sets.map((set) => ({ id, lod, set, ao: +(args.ao ?? 1), light: +(args.light ?? 1), flat: +(args.flat ?? 0) }))));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "car-angles-"));
 // One step a picture: a whole set returned at once (tens of megabytes over the DevTools socket)
 // never arrived.
