@@ -8515,7 +8515,8 @@ diffuseColor.rgb *= kbCloth;`);
     const c = district.city;
     if (!c) return null;
     const tt = fleetAt(Date.now()), inScan = new Set(scan.people.map((e) => e.p.id));
-    const out = { day: tt.day, weekday: tt.weekday, gameMinute: Math.round(tt.gameMinute), minute: +tt.minute.toFixed(1), people: c.roster.people.size, planned: 0, planned_at: {}, now_at: {}, scanned: 0, sample: [] };
+    const S = c._scan, out = { day: tt.day, weekday: tt.weekday, gameMinute: Math.round(tt.gameMinute), minute: +tt.minute.toFixed(1), people: c.roster.people.size, plans: c.plans.size, planned: 0, planned_at: {}, now_at: {}, scanned: 0, sample: [],
+      scan: { scanning, at: S ? `${S.i}/${S.P.length} ${S.j}/${S.V.length}` : null, of: scan.people.length, minute: scan.time ? Math.round(scan.time.gameMinute ?? scan.time.minute) : null, day: scan.time?.day ?? null } };
     for (const p of c.roster.people.values()) {
       const tp = timeFor(p.id, tt), plan = c.plans.get(`${p.id}:${tp.day}`);
       if (!plan) continue;

@@ -490,6 +490,8 @@ const hhmm = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; retu
 //: The stops gone out for (routines.mjs kinds) that are stayed at for their whole time, the next
 //: stop cut rather than left for early: the shopping and other errands, a meal, an evening out, a
 //: game, a weekend event. (Home, work and a walk are left early to be somewhere on time.)
+//: How far out from a weekend event (m) the way into it and out of it is walked in sight (residentPlan).
+export const EVENT_WALK_SEEN_M = 220;
 export const KEPT_STOPS = new Set(["errand", "meal", "evening", "sport", "event"]);
 
 export class City {
@@ -1293,6 +1295,28 @@ export class City {
       for (let i = 1; i < segs.length; i += 1) {
         const g = segs[i], w = segs[i - 1];
         if (g.kind === "go" && g.mode === "wait" && w.kind === "go" && w.mode === "walk") g.unseen = Boolean(w.unseen);
+      }
+      // The way into a weekend event and out of it, seen for its last (first) EVENT_WALK_SEEN_M:
+      // a market, a game, a lawn is out in the open, and nobody comes out of the open air near you
+      // (close-lock.mjs) -- with the walks unseen, those arriving were never drawn while you were
+      // there, and those leaving stood at the gate. They walk in from down the street, and away.
+      for (let i = 0; i < segs.length; i += 1) {
+        const g = segs[i];
+        if (g.kind !== "go" || g.mode !== "walk" || !g.unseen) continue;
+        const into = places.get(g.to)?.event ? g.to : null, outOf = places.get(g.from)?.event ? g.from : null;
+        if (!into && !outOf) continue;
+        const A = g.fromXZ ? { x: g.fromXZ[0], z: g.fromXZ[1] } : places.get(g.from), B = g.toXZ ? { x: g.toXZ[0], z: g.toXZ[1] } : places.get(g.to);
+        if (!A || !B) continue;
+        const L = Math.hypot(B.x - A.x, B.z - A.z);
+        // (All of it, a short way or from one event to another -- or with no street to split it at.)
+        if (L <= EVENT_WALK_SEEN_M * 1.25 || (into && outOf)) { g.unseen = false; continue; }
+        // (Split at the street node nearest the point that far out: walked on from there.)
+        const f = into ? 1 - EVENT_WALK_SEEN_M / L : EVENT_WALK_SEEN_M / L, n = this.streets.nearest?.(A.x + (B.x - A.x) * f, A.z + (B.z - A.z) * f, "walk", 120);
+        const N = n === null || n === undefined ? null : this.streets.nodes[n];
+        if (!N) { g.unseen = false; continue; }
+        const tm = g.t0 + (g.t1 - g.t0) * f, at = [N.x, N.z];
+        segs.splice(i, 1, { ...g, t1: tm, toXZ: at, unseen: Boolean(into) }, { ...g, t0: tm, fromXZ: at, unseen: !into });
+        i += 1;
       }
     }
     // In at the shops' doors as far as there is room (each shop's capacity), the rest waiting,

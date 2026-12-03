@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { cityTime, loadRules } from "../docs/city/core.mjs";
 import { clockOf, fleetTime } from "../docs/city/clock.mjs";
 import { Streets } from "../docs/city/people.mjs";
-import { KEPT_STOPS, Roster, City } from "../docs/city/fleet.mjs";
+import { EVENT_WALK_SEEN_M, KEPT_STOPS, Roster, City } from "../docs/city/fleet.mjs";
 import { ROW_M, WEEKEND_EVENTS, alongWay, eventVenues, eventsNear, goesTo, lonLatToXZ, spotAt, stallsOf, wayIn, wayLength } from "../docs/city/events.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
@@ -140,7 +140,11 @@ function marinaOnClock(weekday, hour) {
   const CL = clockOf(R), fleetAt = (ms) => fleetTime(CL, ms, R.clock.zone);
   const ro = new Roster(R, { seed: "marina" });
   ro.add(C.places.map((p) => ({ ...p, keys: new Set(p.keys) })));
-  const city = new City(R, ro, new Streets([{ kind: "street", pts: [[-3000, -1000], [0, -1000]], lanes: 2, oneway: 0, id: "a", name: "A" }]), { seed: "marina", timeAt: fleetAt });
+  // (Streets: a 100 m grid over the district, for where a walk is split.)
+  const ways = [];
+  for (let x = -3200; x <= 200; x += 100) ways.push({ kind: "street", pts: Array.from({ length: 17 }, (_, j) => [x, -1500 + j * 100]), lanes: 2, oneway: 0, id: `v${x}`, name: `V${x}` });
+  for (let z = -1500; z <= 100; z += 100) ways.push({ kind: "street", pts: Array.from({ length: 35 }, (_, j) => [-3200 + j * 100, z]), lanes: 2, oneway: 0, id: `h${z}`, name: `H${z}` });
+  const city = new City(R, ro, new Streets(ways), { seed: "marina", timeAt: fleetAt });
   let k = 3; while (cityTime(CL.sun(k).noon).weekday !== weekday) k += 1;
   return { ro, city, t: fleetAt(CL.real(CL.sun(k).noon + (hour - 12) * 3600_000)) };
 }
@@ -188,4 +192,25 @@ test("on the game's clock the shopping, a meal and an evening out are stayed at,
   }
   for (const k of ["errand", "meal"]) assert.ok(by[k].kept / by[k].planned > 0.55, `${k}: ${by[k].kept} of ${by[k].planned}`);
   assert.ok(gaps / Math.max(1, by.errand.kept) < 0.05, `${gaps} out of sight between the walk and the stop`);
+});
+
+test("the way into a weekend event is walked in sight for its last stretch, and the way out for its first", () => {
+  // Nobody comes out of the open air near you (close-lock.mjs): with the walks there unseen, those
+  // arriving were never drawn while you were at the market, and those leaving stood at its gate.
+  const { ro, city, t } = marinaOnClock(0, 10);
+  const V = ro.places.get("event:fort-mason-market");
+  let into = 0, out = 0, far = 0;
+  for (const p of ro.people.values()) {
+    for (const s of city.planOf(p, t).segs) {
+      if (s.kind !== "go" || s.mode !== "walk") continue;
+      if (s.to === V.id && !s.toXZ) {
+        into += 1;
+        assert.ok(!s.unseen, `${p.id} walks in in sight`);
+        // (From down the street -- or from the bus stop, or a cab, beside it.)
+        if (s.fromXZ) { const d = Math.hypot(s.fromXZ[0] - V.x, s.fromXZ[1] - V.z); assert.ok(d < EVENT_WALK_SEEN_M + 120, `from ${d.toFixed(0)} m out`); if (d > 120) far += 1; }
+      }
+      if (s.from === V.id && !s.fromXZ) { out += 1; assert.ok(!s.unseen, `${p.id} walks away in sight`); }
+    }
+  }
+  assert.ok(into > 100 && out > 100 && far > into / 2, `${into} in (${far} from down the street), ${out} out`);
 });
