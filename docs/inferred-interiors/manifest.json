@@ -346,10 +346,10 @@
       "style": "Walnut & muted terracotta",
       "metrics": {
         "room_count": 15,
-        "objects": 133,
+        "objects": 36,
         "coverage_min": 0.9999999965954549,
         "hallway_area_fraction_max": 0.18390783890224308,
-        "downloaded_assets_used": 132,
+        "downloaded_assets_used": 27,
         "connected_rooms": 15
       },
       "search": {
@@ -505,10 +505,10 @@
       "style": "Ash & slate",
       "metrics": {
         "room_count": 24,
-        "objects": 219,
+        "objects": 54,
         "coverage_min": 0.999999996607931,
         "hallway_area_fraction_max": 0.11578689366309909,
-        "downloaded_assets_used": 217,
+        "downloaded_assets_used": 31,
         "connected_rooms": 24
       },
       "search": {
@@ -528,10 +528,10 @@
       "style": "Walnut & muted terracotta",
       "metrics": {
         "room_count": 18,
-        "objects": 185,
+        "objects": 45,
         "coverage_min": 0.9999999955798983,
         "hallway_area_fraction_max": 0.2302728963140124,
-        "downloaded_assets_used": 184,
+        "downloaded_assets_used": 35,
         "connected_rooms": 18
       },
       "search": {
@@ -608,10 +608,10 @@
       "style": "Coastal linen & blue",
       "metrics": {
         "room_count": 15,
-        "objects": 140,
+        "objects": 36,
         "coverage_min": 0.9999999892811702,
         "hallway_area_fraction_max": 0.18901944529547027,
-        "downloaded_assets_used": 139,
+        "downloaded_assets_used": 22,
         "connected_rooms": 15
       },
       "search": {
@@ -642,10 +642,10 @@
       "style": "Coastal linen & blue",
       "metrics": {
         "room_count": 27,
-        "objects": 259,
+        "objects": 63,
         "coverage_min": 1.0,
         "hallway_area_fraction_max": 0.09510028246091085,
-        "downloaded_assets_used": 256,
+        "downloaded_assets_used": 37,
         "connected_rooms": 27
       },
       "search": {
@@ -710,10 +710,10 @@
       "style": "Walnut & muted terracotta",
       "metrics": {
         "room_count": 24,
-        "objects": 218,
+        "objects": 54,
         "coverage_min": 0.999999996407233,
         "hallway_area_fraction_max": 0.1442107252626653,
-        "downloaded_assets_used": 216,
+        "downloaded_assets_used": 39,
         "connected_rooms": 24
       },
       "search": {
@@ -733,10 +733,10 @@
       "style": "Warm oak & sage",
       "metrics": {
         "room_count": 21,
-        "objects": 214,
+        "objects": 54,
         "coverage_min": 0.9999999977076058,
         "hallway_area_fraction_max": 0.1414054208962923,
-        "downloaded_assets_used": 212,
+        "downloaded_assets_used": 34,
         "connected_rooms": 21
       },
       "search": {
@@ -808,10 +808,10 @@
       "style": "Coastal linen & blue",
       "metrics": {
         "room_count": 25,
-        "objects": 232,
+        "objects": 63,
         "coverage_min": 0.9999999955644873,
         "hallway_area_fraction_max": 0.12141897777340593,
-        "downloaded_assets_used": 230,
+        "downloaded_assets_used": 41,
         "connected_rooms": 25
       },
       "search": {

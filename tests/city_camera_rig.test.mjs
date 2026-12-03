@@ -89,7 +89,7 @@ test("the page runs it: module 32 steps it, places its car views, and leaves fir
   const M26 = fs.readFileSync(new URL("../src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js", import.meta.url), "utf8");
   assert.match(M32, /import\(sharedAsset\("city\/camera-rig\.mjs\?rev=__CITY_HASH__"\)\)/);
   assert.match(M32, /if \(typeof cameraRigOn === "function" && cameraRigOn\(\) && state\.dist <= ORBIT_BLOCK_REACH_M \+ 30\) \{ cameraRigStep\(dt, t, now, driving\); return; \}/);
-  assert.match(M32, /function cameraRigOn\(\) \{ return typeof RC !== "undefined" && Boolean\(RC\) && RC\.on && Boolean\(RC\.rig\) && typeof magicCameraOn === "function" && magicCameraOn\(\); \}/);
+  assert.match(M32, /function cameraRigOn\(\) \{ return typeof RC !== "undefined" && Boolean\(RC\) && RC\.on && !\(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW\.on\) && Boolean\(RC\.rig\) && typeof magicCameraOn === "function" && magicCameraOn\(\); \}/);
   assert.match(M32, /e\.key !== "v" && e\.key !== "V"/);
   // Placed after first person is handled (magicCameraOn is false from the eyes).
   assert.ok(M21.indexOf("cameraRigPlace()") > M21.indexOf("if (state.firstPerson && typeof avatar !== \"undefined\")"));
