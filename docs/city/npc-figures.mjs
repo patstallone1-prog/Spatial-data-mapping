@@ -309,6 +309,27 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : [0.5, 0.5, 0.5];
     } catch { return [0.5, 0.5, 0.5]; }
   }
+  //: A texture's average (linear) at the points ``uvs`` (buffer attributes) take it from: what a
+  //: mesh actually shows of it. Null if it cannot be read.
+  function meanAtUvs(texture, uvs) {
+    const img = texture.image;
+    if (!img || !uvs.length) return null;
+    try {
+      const N = 128, c = (globalThis.OffscreenCanvas ? new OffscreenCanvas(N, N) : Object.assign(document.createElement("canvas"), { width: N, height: N }));
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0, N, N);
+      const d = g.getImageData(0, 0, N, N).data;
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const acc = [0, 0, 0, 0];
+      for (const uv of uvs) for (let i = 0; i < uv.count; i += 1) {
+        // (flipY off: v runs down the image as it is stored.)
+        const u = uv.getX(i) - Math.floor(uv.getX(i)), v = uv.getY(i) - Math.floor(uv.getY(i));
+        const k = (Math.min(N - 1, Math.floor(v * N)) * N + Math.min(N - 1, Math.floor(u * N))) * 4;
+        acc[0] += lin(d[k]); acc[1] += lin(d[k + 1]); acc[2] += lin(d[k + 2]); acc[3] += 1;
+      }
+      return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : null;
+    } catch { return null; }
+  }
   //: A buffer attribute's values as plain floats (normalized, interleaved or not).
   function floats(attr, size) {
     const out = new Float32Array(attr.count * size);
@@ -742,6 +763,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const d of extra) m.defines[d] = "";
     const key = `kb-crowd-${kind}${extra.length ? "-" + extra.join("-") : ""}`;
     m.customProgramCacheKey = () => key;
+    // (Its uniforms, for looking at from outside: the same objects the shader reads.)
+    m.userData.kbUniforms = u;
     m.onBeforeCompile = (shader) => {
       globalThis.__kerbsideProxyLight?.patch?.(shader);
       Object.assign(shader.uniforms, u);
@@ -895,7 +918,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       loadModel(asset(`city/models/moves/variants/crowd-${sex}.glb`)).catch(() => null)]);
     const { texture, table, hands } = bake(gltf, skeleton, hand, moves, variants);
     const [young, old] = await Promise.all(spec.skins.map((f) => tex(f)));
-    const skinMean = meanOf(young);
+    // (Each skin's average where the body and the head take it from -- not over the whole sheet,
+    // which is mostly a beige fill: the old photograph's body is paler than its fill, and its
+    // average over the sheet left every older person lifted pale, 12-03.)
+    const headMesh = meshes.find((m) => kbOf(m)?.slot === "head");
+    const skinUvs = [bodyMesh, headMesh].filter(Boolean).map((m) => m.geometry.attributes.uv).filter(Boolean);
+    const skinMean = meanAtUvs(young, skinUvs) || meanOf(young), oldMean = meanAtUvs(old, skinUvs) || meanOf(old);
     const parts = [];
     const byId = new Map(meshes.map((m) => [nameOf(m).replace(/\./g, ""), m]));
     const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get(p.id.replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.id)) }))];
@@ -914,8 +942,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         kbJawPivot: { value: jaw.clone().applyMatrix4(m.matrixWorld.clone().invert()) } };
       let kind = "cloth", maps = {};
       const extra = [];
-      if (p.slot === "body") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); extra.push("KB_BODY"); }
-      else if (p.slot === "head") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); extra.push("KB_JAW"); }
+      if (p.slot === "body") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); u.kbOldMean = { value: new THREE.Vector3().fromArray(oldMean) }; extra.push("KB_BODY"); }
+      else if (p.slot === "head") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); u.kbOldMean = { value: new THREE.Vector3().fromArray(oldMean) }; extra.push("KB_JAW"); }
       else if (p.texture) {
         const t = await tex(`${sex}/${p.texture}`).catch(() => null);
         if (t) { kind = p.slot === "eyes" ? "plain" : "tint"; maps = { map: t }; u.kbMean.value.fromArray(meanOf(t)); }
@@ -1412,7 +1440,10 @@ varying vec3 vKbColor; varying float vKbAux; varying float vKbOld; varying float
   varying vec3 vKbBind; varying vec4 vKbCloth;
 #endif
 uniform sampler2D kbOldMap; uniform vec3 kbMean;
-#define KB_SKIN_LIGHTEST 0.44
+#if defined(KB_SKIN)
+  uniform vec3 kbOldMean;
+#endif
+#define KB_SKIN_LIGHTEST 0.3
 #ifdef KB_JAW
   varying float vKbInner;
 #endif
@@ -1424,7 +1455,10 @@ const FRAGMENT_MAP = /* glsl */ `
     // The person's tone, with the photograph's light and dark about its own average (pores,
     // lips, the shade under a brow) and no more: a tone is never multiplied up to white by a
     // pale photograph, or by one that has not arrived (seen as chalk-white "ghost" walkers).
-    vec3 kbPhoto = mix(kbYoung.rgb, kbOlder.rgb, vKbOld) / max(kbMean, vec3(0.02));
+    // (Each photograph about its own average: the older skin's is 13% lighter, less red and
+    // bluer than the young one's, and taken about the young one's it made everyone older a
+    // paler, greyer yellow than their tone -- the grey-haired were the "ghosts", 12-03.)
+    vec3 kbPhoto = mix(kbYoung.rgb / max(kbMean, vec3(0.02)), kbOlder.rgb / max(kbOldMean, vec3(0.02)), vKbOld);
     float kbPhotoL = dot(kbPhoto, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb *= vKbColor * clamp(mix(vec3(kbPhotoL), kbPhoto, 0.6), 0.5, 1.3);
     // (And a hard limit: no skin throws back more light than the palest skin does.)
