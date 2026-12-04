@@ -209,3 +209,22 @@ They go in through the crowd's existing build (`tools/avatars/build_crowd_people
   - nothing trimmed off the lanes.
 - `tests/lane_islands.test.mjs`: lanes keep clear of an island on their left.
 - The 12-03 City probe again: sides, pieces, lanes, pads and poles.
+
+### Measured after (headless City, 2026-12-03)
+
+| | Before (3bde75872) | After |
+|---|---|---|
+| Shape sides, median / max | 12 / 93 | 7 / 9 |
+| Islands over 10 sides | 98 | 0 |
+| Islands as 1 / 2 / 3 shapes | — | 122 / 17 / 17 |
+| Split pieces without a shared side | — | 0 |
+| Pads centred on an island, wholly on it | — | 11 of 12 (the last 0.11 m over, on the 1.5 m sliver of survey line 4311) |
+| Lights still on the road after placing | — | 8 of 487 |
+| Setback stations paved | 12,290 | 30,261 |
+
+The builder's pad evidence follows module 09's own placement (`tactilePadCorners`):
+- it counts an island within 2 m of a crossing's end, or up to 6 m ahead of it;
+- it steps the pad on a quarter metre at a time, first wholly on the island and then within 0.2 m;
+- module 09 then tries wholly-on before the 0.2 m slack.
+
+22 islands lie where the lane model (`insideCarriageway`) puts lanes, mostly Marina Boulevard's lit median. Traffic keeps clear of them, but the lane paint is not cut around them.

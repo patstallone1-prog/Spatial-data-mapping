@@ -395,7 +395,7 @@ function surveyedIslandKept(island) {
 //: ---- island shapes (pure) ----
 const ISLAND_BUILD = {
   cell_m: 0.25, join_m: 2.5, sliver_m: 0.5, min_m2: 1.0, area_max_m2: 2500,
-  pole_reach_m: 1.5, pole_clear_m: 0.45, pad_reach_m: 3.0, pad_setback_m: 0.18, pad_depth_m: 0.91, pad_w_m: 1.52,
+  pole_reach_m: 1.5, pole_clear_m: 0.45, pad_reach_m: 3.0, pad_setback_m: 0.18, pad_depth_m: 0.91, pad_w_m: 1.52, pad_w_min_m: 1.22,
   sides_max: 9, shapes_max: 3, split_sides_max: 23, fit_one: 0.88, fit_gain: 0.05, shared_side_min_m: 0.6, piece_min_m2: 0.3, thin_m: 0.06,
 };
 function kbRingArea(r) {
@@ -771,11 +771,13 @@ async function kbIslandEvidence(B = ISLAND_BUILD) {
     if (way.kind !== "crossing" || !way.points || way.points.length < 2) continue;
     const pts = way.points.map(toXZ);
     const b = boxOf(pts);
-    const cs = cands.filter((c) => !(b[0] > c.box[2] + B.pad_reach_m || b[2] < c.box[0] - B.pad_reach_m || b[1] > c.box[3] + B.pad_reach_m || b[3] < c.box[1] - B.pad_reach_m));
+    // (As far as module 09 looks ahead of a crossing's end for an island: 6 m.)
+    const reach = Math.max(B.pad_reach_m, 6.25);
+    const cs = cands.filter((c) => !(b[0] > c.box[2] + reach || b[2] < c.box[0] - reach || b[1] > c.box[3] + reach || b[3] < c.box[1] - reach));
     if (!cs.length) continue;
-    const padAt = (c, px, pz, ix, iz) => {
+    const padAt = (c, px, pz, ix, iz, width = B.pad_w_m) => {
       // A pad from the kerb at (px, pz), in along (ix, iz) (out of the crossing, onto the island).
-      const ax = -iz, az = ix, s = B.pad_setback_m, d = B.pad_depth_m, w = B.pad_w_m / 2;
+      const ax = -iz, az = ix, s = B.pad_setback_m, d = B.pad_depth_m, w = width / 2;
       const corners = [[px + ix * s - ax * w, pz + iz * s - az * w], [px + ix * s + ax * w, pz + iz * s + az * w],
         [px + ix * (s + d) + ax * w, pz + iz * (s + d) + az * w], [px + ix * (s + d) - ax * w, pz + iz * (s + d) - az * w]];
       c.pads.push({ corners, at: [px, pz], into: [ix, iz] });
@@ -796,12 +798,28 @@ async function kbIslandEvidence(B = ISLAND_BUILD) {
           padAt(c, px, pz, ux * into, uz * into);
         }
       }
-      // An end short of the island, its line running on into it.
+      // The pad module 09 lays at a crossing's end that lands on the island (tactilePadCorners,
+      // padOnSurveyedIsland: the island within 2 m of the end, or ahead of it along the crossing
+      // within 6 m): from the end, on along the crossing a quarter metre at a time until it is
+      // wholly on the island -- found here on the evidence ring, so the island keeps it whole.
       for (const [end, prev] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]]) {
-        if (kbInRing(end[0], end[1], c.ring)) continue;
         const L = Math.hypot(end[0] - prev[0], end[1] - prev[1]);
         if (!(L > 0.3)) continue;
         const ux = (end[0] - prev[0]) / L, uz = (end[1] - prev[1]) / L;
+        const lands = KB_PAD_NEAR.some(([dx, dz]) => kbInRing(end[0] + dx, end[1] + dz, c.ring))
+          || Array.from({ length: 16 }, (_, k) => 2.25 + k * 0.25).some((d) => kbInRing(end[0] + ux * d, end[1] + uz * d, c.ring));
+        if (lands) {
+          // (As module 09 tries them: wholly on, full width then narrowed; then within 0.2 m.)
+          let fitted = false;
+          for (const slack of [0, 0.2]) for (const width of [B.pad_w_m, B.pad_w_min_m]) for (let k = 0; k < 16 && !fitted; k += 1) {
+            const px = end[0] + ux * k * 0.25, pz = end[1] + uz * k * 0.25, before = c.pads.length;
+            padAt(c, px, pz, ux, uz, width);
+            if (c.pads[before].corners.every(([x, z]) => kbInRing(x, z, c.ring) || (slack > 0 && kbRingDist(x, z, c.ring) <= slack))) fitted = true;
+            else c.pads.pop();
+          }
+          if (fitted) continue;
+        }
+        if (kbInRing(end[0], end[1], c.ring)) { padAt(c, end[0], end[1], ux, uz); continue; }
         let hit = null;
         for (let t = 0.1; t <= B.pad_reach_m + 1e-6; t += 0.1) if (kbInRing(end[0] + ux * t, end[1] + uz * t, c.ring)) { hit = t; break; }
         if (hit === null || !onRoad(end[0], end[1])) continue;
@@ -811,6 +829,8 @@ async function kbIslandEvidence(B = ISLAND_BUILD) {
   }
   return cands;
 }
+//: Where module 09 looks for an island round a crossing's end (padOnSurveyedIsland).
+const KB_PAD_NEAR = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]];
 //: The region's islands, decided once: [{ id, shapes: [ring...], outline, box, source, poles,
 //: pads, fit, sides }]. (``?islands=raw`` draws the evidence rings as given, for comparing.)
 const ISLAND_RAW = /[?&]islands=raw\b/.test(globalThis.location?.search || "");
