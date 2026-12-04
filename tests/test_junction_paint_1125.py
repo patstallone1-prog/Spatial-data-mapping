@@ -92,5 +92,6 @@ def test_lines_and_bike_lanes_use_the_crosswalk_cut() -> None:
     js = _page_js()
     runs = js[js.index("function markingRunsClearOfJunctions("):]
     assert 'onMappedCrossing(x, -y)' in runs[:4000]
-    assert "for (const piece of splitAtMappedCrossings(run.points))" in js
+    # (Each piece then stopped at an island's kerb: kbOffIslands, docs/99.)
+    assert "for (const piece of splitAtMappedCrossings(run.points).flatMap(" in js
     assert "indexMappedCrossing(span, crossingWidth);" in js

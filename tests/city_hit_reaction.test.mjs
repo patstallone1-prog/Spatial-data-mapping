@@ -139,3 +139,45 @@ test("someone hit with no phone on them never calls the police; one with a phone
   assert.equal(without, 0);
   assert.ok(withPhone > 0);
 });
+
+// Hit back (12-04): their blow is owed when your punch lands and taken when it reaches you
+// (cmd_hit_back, from the page's counter as its fist gets there) -- it cost your health at once,
+// before they had moved. A miss is taken only once you are away from them; owed and never said,
+// it lands when it falls due.
+test("a blow back is owed until it lands; it misses only someone who got away", () => {
+  const AT = { x: 0, z: 0, lon: -122.437, lat: 37.80 };
+  const owed = (w, i) => {
+    for (let k = 0; k < 400; k += 1) {
+      const r = w.submit("me", "strike_person", { npc: { id: `npc:f${i}:${k}`, name: "F", role: "builder", x: 1, z: 0, strength: 90 }, witnesses: 0, reaction: { kind: "flinch", zone: "chest", steps: 0 } });
+      w.players.get("me").vitals.health = 100;
+      if (r.response === "hit back") return r;
+    }
+    return null;
+  };
+  const w = new CityWorld(R, { now: Date.UTC(2026, 10, 25, 20), seed: "t" });
+  w.submit("me", "join", { name: "Pat", at: AT });
+  const me = w.players.get("me");
+  const r = owed(w, 1);
+  assert.ok(r, "someone hits back");
+  assert.equal(me.vitals.health, 100, "not yet: they have not reached you");
+  assert.ok(r.hurt > 0 && me.counter?.hurt === r.hurt);
+  // Still beside them, a miss is not taken.
+  me.x = 0.4; me.z = 0;
+  const near = w.submit("me", "hit_back", { npc: me.counter.npc, missed: true });
+  assert.ok(near.ok && near.landed, JSON.stringify(near));
+  assert.equal(me.vitals.health, 100 - r.hurt);
+  assert.equal(w.submit("me", "hit_back", { npc: "npc:none" }).ok, false, "nothing owed");
+  // Away from where they stood: it misses.
+  me.vitals.health = 100;
+  owed(w, 2);
+  me.x = 4; me.z = 0;
+  const away = w.submit("me", "hit_back", { npc: me.counter.npc, missed: true });
+  assert.ok(away.ok && !away.landed);
+  assert.equal(me.vitals.health, 100);
+  // Never said: it lands when it falls due.
+  owed(w, 3);
+  const due = me.counter.due, hurt = me.counter.hurt;
+  w.step(due + 1);
+  assert.equal(me.counter, null);
+  assert.ok(me.vitals.health <= 100 - hurt + 1, `${me.vitals.health}`);
+});

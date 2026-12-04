@@ -6,6 +6,8 @@
      ?n=40 people &cols=8 &gap=1.4 m &t=1.5 s played &view=front|side|back|close|over|row
      &cam=x,y,z,tx,ty,tz &run=1 (some running) &walk=0.5 (the share walking) &yaw=deg (all facing).
      &roles=police,clerk (everyone's role, in turn: police in the duty uniform).
+     &city=1: lit as the city is (module 02): ACES at 0.95, its hemisphere and sun, the sky's
+     gradient as the environment, a concrete ground -- for judging skin and cloth as played.
      The title says what was drawn; window.__crowd the stats and each person's picks. -->
 <style>html,body{margin:0;height:100%;background:#9aa4ad}canvas{display:block}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
@@ -20,10 +22,11 @@ import { dressFor, looksOf } from "./wardrobe.mjs";
 import { temperamentOf } from "./temperament.mjs";
 const q = new URLSearchParams(location.search), num = (k, v) => +(q.get(k) ?? v);
 const N = num("n", 40), COLS = num("cols", 8), GAP = num("gap", 1.4), T = num("t", 1.5), WALK = num("walk", 0.5);
+const CITY = !!q.get("city");
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa4ad);
-scene.add(new THREE.HemisphereLight(0xeef2f6, 0x5d5448, 1.5));
-const sun = new THREE.DirectionalLight(0xfff4e6, 1.6); sun.position.set(4, 9, 6); scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8c8a85 })); scene.add(ground);
+scene.add(CITY ? new THREE.HemisphereLight(0xe4ecf4, 0x071013, 0.92) : new THREE.HemisphereLight(0xeef2f6, 0x5d5448, 1.5));
+const sun = new THREE.DirectionalLight(CITY ? 0xfff4e2 : 0xfff4e6, CITY ? 2.0 : 1.6); sun.position.set(4, 9, 6); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), CITY ? new THREE.MeshStandardMaterial({ color: 0x9a9890, roughness: 0.9 }) : new THREE.MeshLambertMaterial({ color: 0x8c8a85 })); scene.add(ground);
 const group = new THREE.Group(); scene.add(group);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // (``?store=1``: the bodies from the store, as the city has them -- /store/npc/ -- where this
@@ -42,7 +45,7 @@ const people = Array.from({ length: N }, (_, i) => {
   const looks = looksOf(person, { grey: person.age > 55 && rnd(i, 9) < 0.6 });
   const body = { height, build, female, hair: looks.hair, skin: looks.skin, heritage: looks.heritage, bald: person.age > 30 && rnd(i, 10) < 0.1 };
   const o = dressFor(person, body, temperamentOf(person));
-  const look = { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: person.age, duty: o.duty || null };
+  const look = { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, frock: !!o.frock, shoe: o.shoeKind || null, cut: o.hair, bald: body.bald, heritage: body.heritage, age: person.age, duty: o.duty || null };
   const row = Math.floor(i / COLS), col = i % COLS;
   const moving = rnd(i, 11) < WALK, running = moving && q.get("run") && rnd(i, 12) < 0.3;
   // ?clip=phone|film|walk_text|mix (the city's clips: the phone at the ear, filming, reading),
@@ -55,6 +58,15 @@ const people = Array.from({ length: N }, (_, i) => {
 });
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+if (CITY) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+  // (module 02 skyTexture's dome, without its sun and cirrus.)
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, 256);
+  [[0, "#1d4e86"], [0.22, "#2f6ba4"], [0.4, "#5b93c2"], [0.49, "#a8c8dc"], [0.52, "#c8d8e0"], [0.6, "#8fa4ac"], [1, "#5d6d72"]].forEach(([t, col]) => grad.addColorStop(t, col));
+  g.fillStyle = grad; g.fillRect(0, 0, 512, 256);
+  const sky = new THREE.CanvasTexture(c); sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromEquirectangular(sky).texture; pmrem.dispose(); scene.background = sky;
+}
 document.body.appendChild(renderer.domElement);
 const rows = Math.ceil(N / COLS), W = COLS * GAP, D = rows * GAP * 1.3;
 // (A person's yaw 0 faces -z: "front" looks at them from -z.)
@@ -99,6 +111,7 @@ for (let k = 0; k < steps; k += 1) { now += 1000 / 30; turn(1 / 30); figures.dra
 renderer.render(scene, cam);
 const st = figures.stats();
 const info = renderer.info;
+window.__scene = scene;
 window.__crowd = { figures, state: people.map((p) => figures.stateOf(p.id)), stats: st, render: { calls: info.render.calls, triangles: info.render.triangles, programs: info.programs?.length }, people: people.map((p) => ({ id: p.id, female: p.female, age: p.person.age, garment: p.look.garment, legs: p.look.legs, cut: p.look.cut })) };
 // (For checks by hand: step the clips on, ``k`` frames at 30 a second, and draw.)
 window.__sheet = { step: (k = 1) => { for (let i = 0; i < k; i += 1) { now += 1000 / 30; turn(1 / 30); figures.draw(people, now, 1 / 30); } renderer.render(scene, cam); return people.map((p) => figures.stateOf(p.id)); } };

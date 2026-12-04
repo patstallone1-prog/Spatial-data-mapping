@@ -437,9 +437,10 @@ let environmentController=null;
 // The game's night is 24 real minutes (docs/city/clock.mjs) and is meant to be played: cool blue,
 // not black (environment-runtime.mjs sets the moon, the ambient and the fog). Two things here are
 // shared with the materials that need them, set by the environment each second: the houses'
-// windows, a share of them lit warm through the evening and fewer after midnight; and a faint rim
-// of light round people -- the walker, the others, the city's crowd -- so a figure never goes
-// into the background.
+// windows, a share of them lit warm through the evening and fewer after midnight. (There was a
+// blue rim of light round people too -- the walker, the others, the jointed figures -- "so a
+// figure never goes into the background"; the owner, 12-03: "get rid of that blueish glow ... so
+// looks normal". Gone: people at night are lit by the night as everything else is.)
 // (One for the page and every region attached to it: an attached region runs this same code again
 // in this page -- module 00 ATTACH -- and its windows must light with the page's night, which only
 // the page's own sky sets.)
@@ -447,8 +448,6 @@ const NIGHT = globalThis.__kerbsideNight ||= {
   night: { value: 0 },                                  // 0 by day, 1 at full night
   lit: { value: 0.5 },                                  // the share of windows lit, by the hour
   warm: { value: new THREE.Color(1.0, 0.46, 0.16) },    // tungsten through a curtain (deep: the tone mapper pales it)
-  rim: { value: 0 },                                    // the rim's strength
-  rimColour: { value: new THREE.Color(0.55, 0.68, 1.0) },
 };
 //: Chains a patch onto ``material``'s shader once (by ``key``). Kept in a WeakMap, not on the
 //: material: a clone copies userData but not the shader hook, and must be patched again.
@@ -542,21 +541,6 @@ function nightLampGlow(positions, size = 2.6, colour = 0xffd9a0) {
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
   return points;
-}
-//: A figure's rim at night: light along its edges as the camera sees them (a fresnel term), so a
-//: person stands out against a dark street.
-function nightRim(material) {
-  return patchMaterial(material, "kbNightRim", (sh) => {
-    sh.uniforms.kbRim = NIGHT.rim; sh.uniforms.kbRimColour = NIGHT.rimColour;
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float kbRim; uniform vec3 kbRimColour;")
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-{ float kbF = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-  totalEmissiveRadiance += kbRimColour * kbRim * pow(kbF, 2.4); }`);
-  });
-}
-//: Every material on ``object`` given the rim (the walker's model and the other players' as they load).
-function nightRimAll(object) {
-  object?.traverse?.((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !isPatched(m, "kbNightRim") && "emissive" in m) nightRim(m); });
 }
 // ---- glass ---------------------------------------------------------------------------------------
 //: Glass as it is seen in the street, at the cost of one pane: nearly clear looking straight

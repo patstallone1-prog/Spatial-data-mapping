@@ -940,6 +940,187 @@ function clearOfSurveyedIslands(points, reach) {
   if (run.length >= 2) pieces.push(run);
   return pieces;
 }
+//: ---- island paint (tests/island_paint.test.mjs) ----
+// ---- the paint round the islands (docs/99) ---------------------------------------------------------
+//
+// A line painted along a street that meets an island in it does what the paint in the street does
+// (MUTCD 3B.10, approach markings for an obstruction in the roadway; the 2025 aerials at Fillmore
+// and Chestnut): it is led off the island on a taper -- ten along for one across -- and runs past
+// it a hand's breadth off its kerb, then back. The double yellow parts round a median's nose, one
+// line down each side, with yellow bars across the widening gap ahead of the nose. A line that
+// would have to move more than a lane's share to clear it (a lane line meeting a slip lane's pork
+// chop end on) stops short of the nose instead. Every lane and centre line ran straight on under
+// the islands (only the median-edge line was ever cut): a line into the kerb's face, out of the
+// far end, and a yellow stripe along the slab where the island was narrower than the pair.
+const ISLAND_PAINT = { clear_m: 0.3, step_m: 0.5, taper: 10, taper_min_m: 4, probe_m: 0.1, most_shift_m: { centre: 2.6, lane: 1.2, edge: 1.2 },
+  lead_m: 1.0, hatch_from_m: 0.5, hatch_every_m: 2.4, hatch_slant_m: 1.8, hatch_w_m: 0.2 };
+const islandPaintStats = { lines: 0, met: 0, deflected_m: 0, cut_m: 0, hatches: 0 };
+window.kerbsideIslandPaint = () => ({ ...islandPaintStats });
+//: The island shape (SURVEYED_ISLANDS) within ``c`` m of (x, z), or null.
+function islandNearPaint(x, z, c, list = SURVEYED_ISLANDS) {
+  for (const s of list) {
+    if (x < s.x0 - c || x > s.x1 + c || z < s.z0 - c || z > s.z1 + c) continue;
+    if (pointInRing(x, z, s.ring)) return s;
+    const r = s.ring;
+    for (let i = 0; i < r.length; i += 1) {
+      const a = r[i], b = r[(i + 1) % r.length];
+      if (distanceToSegmentSquared(x, z, a[0], a[1], b[0], b[1]) < c * c) return s;
+    }
+  }
+  return null;
+}
+//: A painted line (lon/lat points) led round the islands it meets: { runs (lon/lat pieces to
+//: paint), xz, keep, st, hit } -- ``xz`` the line as moved, point for point with the line
+//: densified to ``step_m`` (so two lines offset from one densified run keep step: the hatch).
+function kbPaintAroundIslands(points, kind = "lane") {
+  const P = ISLAND_PAINT, most = P.most_shift_m[kind] ?? P.most_shift_m.lane;
+  islandPaintStats.lines += 1;
+  if (!SURVEYED_ISLANDS.length || !points || points.length < 2) return { runs: [points], xz: null };
+  const dense = densifyWay(points, P.step_m);
+  const xz = dense.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  // (Most lines are nowhere near an island: their box is asked first.)
+  const pad = most + P.clear_m + 1;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of xz) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  // (And only the islands near it are asked after: a long street's box takes in many.)
+  const near = SURVEYED_ISLANDS.filter((s) => s.x1 >= x0 - pad && s.x0 <= x1 + pad && s.z1 >= z0 - pad && s.z0 <= z1 + pad);
+  if (!near.length) return { runs: [points], xz: null };
+  const n = xz.length, st = new Float64Array(n), nx = new Float64Array(n), nz = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    if (i) st[i] = st[i - 1] + Math.hypot(xz[i][0] - xz[i - 1][0], xz[i][1] - xz[i - 1][1]);
+    const a = xz[Math.max(0, i - 1)], b = xz[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    // Left of travel in x/z (z is south): (dz, -dx).
+    nx[i] = (b[1] - a[1]) / L; nz[i] = -(b[0] - a[0]) / L;
+  }
+  const hit = xz.map(([x, z]) => islandNearPaint(x, z, P.clear_m, near));
+  if (!hit.some(Boolean)) return { runs: [points], xz: null };
+  islandPaintStats.met += 1;
+  // Each stretch on an island: moved off it, away from the island's middle, as far as it must go.
+  const shift = new Float64Array(n), cut = new Uint8Array(n);
+  for (let i = 0; i < n;) {
+    if (!hit[i]) { i += 1; continue; }
+    let j = i;
+    while (j + 1 < n && hit[j + 1]) j += 1;
+    let vote = 0;
+    for (let k = i; k <= j; k += 1) {
+      const s = hit[k], cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+      vote += (cx - xz[k][0]) * nx[k] + (cz - xz[k][1]) * nz[k] > 0 ? -1 : 1;
+    }
+    const side = vote >= 0 ? 1 : -1;
+    let ok = true;
+    for (let k = i; k <= j && ok; k += 1) {
+      let d = P.probe_m;
+      while (d <= most && islandNearPaint(xz[k][0] + nx[k] * side * d, xz[k][1] + nz[k] * side * d, P.clear_m, near)) d += P.probe_m;
+      if (d > most) ok = false; else shift[k] = side * d;
+    }
+    if (!ok) for (let k = i; k <= j; k += 1) { cut[k] = 1; shift[k] = 0; }
+    i = j + 1;
+  }
+  // Led in and out on a taper: the most any shift near asks, less a metre for every ``taper`` along.
+  const led = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    if (!shift[i]) continue;
+    const m = Math.abs(shift[i]), sg = Math.sign(shift[i]), reach = Math.max(P.taper_min_m, m * P.taper);
+    for (let k = i; k >= 0 && st[i] - st[k] <= reach; k -= 1) { const v = m * (1 - (st[i] - st[k]) / reach); if (v > Math.abs(led[k])) led[k] = sg * v; }
+    for (let k = i + 1; k < n && st[k] - st[i] <= reach; k += 1) { const v = m * (1 - (st[k] - st[i]) / reach); if (v > Math.abs(led[k])) led[k] = sg * v; }
+  }
+  // A line that cannot be moved clear stops short of the nose (and starts again past the tail).
+  const off = new Uint8Array(n);
+  for (let i = 0; i < n; i += 1) if (cut[i]) {
+    for (let k = i; k >= 0 && st[i] - st[k] <= P.lead_m; k -= 1) off[k] = 1;
+    for (let k = i; k < n && st[k] - st[i] <= P.lead_m; k += 1) off[k] = 1;
+  }
+  const out = xz.map(([x, z], i) => [x + nx[i] * led[i], z + nz[i] * led[i]]);
+  const keep = out.map(([x, z], i) => !off[i] && (!led[i] || (!islandNearPaint(x, z, P.clear_m * 0.5, near) && insideCarriageway(x, z, MARK_W / 2))));
+  for (let i = 1; i < n; i += 1) { const dl = st[i] - st[i - 1]; if (led[i]) islandPaintStats.deflected_m += dl; if (!keep[i]) islandPaintStats.cut_m += dl; }
+  const lonLat = ([x, z]) => [midLon + x / metersPerLon, midLat - z / metersPerLat];
+  const runs = [];
+  let run = [];
+  for (let i = 0; i < n; i += 1) {
+    if (keep[i]) run.push(lonLat(out[i]));
+    else { if (run.length >= 2) runs.push(run); run = []; }
+  }
+  if (run.length >= 2) runs.push(run);
+  return { runs: runs.filter((r) => wayLength(r) > 1.0), xz: out, keep, st, hit, near };
+}
+//: The yellow bars across the gap where a double yellow parts round an island (each a pair of
+//: lon/lat points), from two lines kbPaintAroundIslands moved point for point. Only ahead of the
+//: nose (the middle between them not yet on the island) and where they stand apart by more than
+//: ``hatch_from_m`` beyond the pair's own gap.
+function kbCentreHatch(a, b, apart) {
+  const P = ISLAND_PAINT, bars = [];
+  if (!a?.xz || !b?.xz || a.xz.length !== b.xz.length) return bars;
+  const n = a.xz.length, lonLat = ([x, z]) => [midLon + x / metersPerLon, midLat - z / metersPerLat];
+  let next = -Infinity;
+  for (let i = 0; i < n; i += 1) {
+    if (a.st[i] < next || !a.keep[i] || !b.keep[i]) continue;
+    const [ax, az] = a.xz[i], [bx, bz] = b.xz[i];
+    const gap = Math.hypot(bx - ax, bz - az);
+    if (gap - 2 * apart < P.hatch_from_m) continue;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if (islandNearPaint(mx, mz, P.clear_m, a.near)) continue;
+    // Slanted: from this line to the other a little further on.
+    let j = i;
+    while (j + 1 < n && a.st[j] - a.st[i] < P.hatch_slant_m) j += 1;
+    if (!b.keep[j] || islandNearPaint(b.xz[j][0], b.xz[j][1], P.clear_m, a.near)) continue;
+    // (Only the gap between them, not the lines themselves: each bar starts and ends a line's width in.)
+    const [cx, cz] = b.xz[j], L = Math.hypot(cx - ax, cz - az) || 1, ux = (cx - ax) / L, uz = (cz - az) / L, inset = MARK_W * 1.5;
+    bars.push([lonLat([ax + ux * inset, az + uz * inset]), lonLat([cx - ux * inset, cz - uz * inset])]);
+    next = a.st[i] + P.hatch_every_m;
+  }
+  islandPaintStats.hatches += bars.length;
+  return bars;
+}
+//: The pieces of a line (lon/lat points) that are off the islands -- for paint that is not led
+//: round them but stops at their kerb: a bike lane mapped through a median's nose. Within
+//: ``clear`` m of an island's edge counts as on it.
+function kbOffIslands(points, clear = 0.1) {
+  if (!SURVEYED_ISLANDS.length || !points || points.length < 2) return [points];
+  const dense = densifyWay(points, ISLAND_PAINT.step_m);
+  const xz = dense.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of xz) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const near = SURVEYED_ISLANDS.filter((s) => s.x1 >= x0 - 1 && s.x0 <= x1 + 1 && s.z1 >= z0 - 1 && s.z0 <= z1 + 1);
+  if (!near.length) return [points];
+  const runs = [];
+  let run = [];
+  for (let i = 0; i < dense.length; i += 1) {
+    if (!islandNearPaint(xz[i][0], xz[i][1], clear, near)) { run.push(dense[i]); continue; }
+    if (i) islandPaintStats.cut_m += ISLAND_PAINT.step_m;
+    if (run.length >= 2) runs.push(run);
+    run = [];
+  }
+  if (run.length >= 2) runs.push(run);
+  return runs.filter((r) => wayLength(r) > 0.5);
+}
+//: The same for straight pieces of paint given in x/z ([[x, z], [x, z]], module 16's lines across
+//: the roadway filled to the kerbs): each cut where it runs over an island. (Those lines ran down
+//: the middle of Marina Boulevard's lit median, 2,700 triangles of paint on its slab.)
+function kbSegmentsOffIslands(segments, clear = 0.1, islands = SURVEYED_ISLANDS) {
+  if (!islands.length) return segments;
+  const out = [], step = ISLAND_PAINT.step_m;
+  for (const [a, b] of segments) {
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+    const near = islands.filter((s) => s.x1 >= x0 - clear && s.x0 <= x1 + clear && s.z1 >= z0 - clear && s.z0 <= z1 + clear);
+    if (!near.length) { out.push([a, b]); continue; }
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / step));
+    let start = null, last = null;
+    for (let i = 0; i <= n; i += 1) {
+      const t = i / n, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (islandNearPaint(p[0], p[1], clear, near)) {
+        islandPaintStats.cut_m += L / n;
+        if (start && last && last !== start) out.push([start, last]);
+        start = null; last = null;
+        continue;
+      }
+      if (!start) start = p;
+      last = p;
+    }
+    if (start && last && last !== start) out.push([start, last]);
+  }
+  return out;
+}
+//: ---- island paint end ----
 //: Stations of an inferred median left as roadway because the survey has the island there, and
 //: points of the median-edge line not painted beside one.
 const medianSurveyStats = { yielded: 0, edgeLinesCut: 0 };
@@ -1141,11 +1322,16 @@ for (const way of DRAW_ORDER) {
     const joinEnd = bikeLaneJoinTarget(ex, -ey, ...laneEndDirection(lane, false));
     if (joinStart) lane = blendLaneEnd(lane, joinStart, true);
     if (joinEnd) lane = blendLaneEnd(lane, joinEnd, false);
-    const fill = ribbon(lane, trackWidth, 0xffffff, 1.0, ROAD_TOP_M + 0.010, 0.012, "bike");
-    if (fill) addMerged("bike:fill", fill, "bike");
+    // (Stopped at an island's kerb, not painted over its slab: kbOffIslands.)
+    for (const piece of kbOffIslands(lane)) {
+      const fill = ribbon(piece, trackWidth, 0xffffff, 1.0, ROAD_TOP_M + 0.010, 0.012, "bike");
+      if (fill) addMerged("bike:fill", fill, "bike");
+    }
     for (const side of [1, -1]) {
-      const edge = paintedLine(offsetWay(lane, side * bikePaintEdgeOffset(trackWidth)), BIKE_EDGE_W_M, 0xf2f5ef, ROAD_TOP_M + 0.030);
-      if (edge) addMerged("bike:edge", edge, "marking");
+      for (const piece of kbOffIslands(offsetWay(lane, side * bikePaintEdgeOffset(trackWidth)))) {
+        const edge = paintedLine(piece, BIKE_EDGE_W_M, 0xf2f5ef, ROAD_TOP_M + 0.030);
+        if (edge) addMerged("bike:edge", edge, "marking");
+      }
     }
     continue;
   }
@@ -1334,22 +1520,42 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
       for (const mark of crossSectionMarks(way, markingPoints, markCutStart) || []) {
         for (const run of markingRunsClearOfJunctions(mark.points, way)) {
           if (mark.kind === "centre") {
-            for (const side of [1, -1]) {
-              const line = paintedLine(offsetWay(run, side * apart), MARK_W, 0xd8a92e, roadTop + 0.02);
+            // Led round the islands it meets (kbPaintAroundIslands): the pair parts round a nose.
+            const dense = densifyWay(run, ISLAND_PAINT.step_m);
+            const pair = [1, -1].map((side) => kbPaintAroundIslands(offsetWay(dense, side * apart), "centre"));
+            for (const one of pair) for (const piece of one.runs) {
+              const line = paintedLine(piece, MARK_W, 0xd8a92e, roadTop + 0.02);
+              if (line) addMerged("marking:centre", line, "marking");
+            }
+            for (const bar of kbCentreHatch(pair[0], pair[1], apart)) {
+              const line = paintedLine(bar, ISLAND_PAINT.hatch_w_m, 0xd8a92e, roadTop + 0.02);
               if (line) addMerged("marking:centre", line, "marking");
             }
           } else {
-            const line = paintedLine(run, MARK_W, 0xdfe3e0, roadTop + 0.015, mark.kind === "lane" ? { dash: true } : {});
-            if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+            for (const piece of kbPaintAroundIslands(run, mark.kind === "lane" ? "lane" : "edge").runs) {
+              const line = paintedLine(piece, MARK_W, 0xdfe3e0, roadTop + 0.015, mark.kind === "lane" ? { dash: true } : {});
+              if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+            }
           }
         }
       }
     } else if (markingPoints.length >= 2) {
-      for (const mark of laneMarkingPaints(laneMarkingProfile(way, road))) {
-        for (const run of markingRuns) {
-          const line = paintedLine(offsetWay(run, mark.offset), MARK_W, mark.color,
-                                   roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {});
-          if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+      const paints = laneMarkingPaints(laneMarkingProfile(way, road));
+      for (const run of markingRuns) {
+        // Each led round the islands it meets (kbPaintAroundIslands); the two of the double
+        // yellow from one densified run, point for point, for the bars between them.
+        const dense = densifyWay(run, ISLAND_PAINT.step_m), centres = [];
+        for (const mark of paints) {
+          const moved = kbPaintAroundIslands(offsetWay(dense, mark.offset), mark.kind === "centre" ? "centre" : "lane");
+          if (mark.kind === "centre") centres.push(moved);
+          for (const piece of moved.runs) {
+            const line = paintedLine(piece, MARK_W, mark.color, roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {});
+            if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+          }
+        }
+        if (centres.length === 2) for (const bar of kbCentreHatch(centres[0], centres[1], (MARK_W + DOUBLE_GAP_M) / 2)) {
+          const line = paintedLine(bar, ISLAND_PAINT.hatch_w_m, 0xd8a92e, roadTop + 0.02);
+          if (line) addMerged("marking:centre", line, "marking");
         }
       }
     }
@@ -1393,6 +1599,8 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
       const before = lane[lane.length - 2];
       const [x1, y1] = xy(before[0], before[1]);
       const [x2, y2] = xy(tail[0], tail[1]);
+      // (Never on an island, nor in the lane where the paint is led off one.)
+      if (islandNearPaint(x2, -y2, 1.6) || islandNearPaint(x1, -y1, 1.6)) continue;
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(Math.min(laneWidth * 0.6, 1.9), 2.6),
         new THREE.MeshStandardMaterial({

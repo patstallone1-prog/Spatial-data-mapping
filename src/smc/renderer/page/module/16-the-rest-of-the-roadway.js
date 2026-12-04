@@ -61,6 +61,8 @@ function travelAlong(way, x, z) {
   return best;
 }
 
+//: (fillRoadwayToKerbs' lines, held for emitFillLines.)
+let KB_FILL_LINES_PENDING = null;
 function fillRoadwayToKerbs() {
   if (!officialCurbGrid.size) return { asphalt: 0, islands: 0, lines: 0 };
   const asphalt = { positions: [], uvs: [], index: [] };
@@ -224,31 +226,9 @@ function fillRoadwayToKerbs() {
   };
   emit(asphalt, surfaceMaterial("road", 0xffffff, 1.0), "road", "junction:box");
   emit(island, surfaceMaterial("walk", 0xffffff, 1.0), "median", "median");
-  for (const [color, list, y] of [[0xd8a92e, lines.yellow, 0.02], [0xdfe3e0, lines.white, 0.015]]) {
-    if (!list.length) continue;
-    const positions = [];
-    const index = [];
-    for (const [a, b] of list) {
-      const dx = b[0] - a[0], dz = b[1] - a[1];
-      const len = Math.hypot(dx, dz) || 1;
-      const px = -dz / len * MARK_W / 2, pz = dx / len * MARK_W / 2;
-      const base = positions.length / 3;
-      const h = ROAD_TOP_M + y;
-      positions.push(a[0] + px, h, a[1] + pz, a[0] - px, h, a[1] - pz,
-                     b[0] - px, h, b[1] - pz, b[0] + px, h, b[1] + pz);
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-      color, roughness: 0.8, metalness: 0.0, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
-    }));
-    mesh.userData.surface = "marking";
-    addMerged(`marking:fill:${color.toString(16)}`, mesh, "marking");
-  }
+  // (Painted once every island is laid -- emitFillLines, after the twin dividers: laid later than
+  // this, they had the lines running down the middle of Marina Boulevard's median.)
+  KB_FILL_LINES_PENDING = lines;
   return counts;
 }
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
@@ -489,6 +469,44 @@ function joinedIslandAt(x, z, slack = 0.35) {
   return false;
 }
 const officialIslandsLaid = addClosedOfficialIslandSurfaces();
+//: The lines across the roadway filled to the kerbs (fillRoadwayToKerbs), painted now that every
+//: island is laid -- the survey's and module 15's, and the dividers between twin halves laid here --
+//: and cut where they run over one (module 15 kbSegmentsOffIslands).
+function emitFillLines() {
+  const lines = KB_FILL_LINES_PENDING;
+  KB_FILL_LINES_PENDING = null;
+  if (!lines) return;
+  const laid = KB_ISLAND_RINGS_LAID.map((ring) => ({ ring, x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
+    z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
+  for (const [color, all, y] of [[0xd8a92e, lines.yellow, 0.02], [0xdfe3e0, lines.white, 0.015]]) {
+    // (Cut where they run over an island: module 15 kbSegmentsOffIslands.)
+    const list = typeof kbSegmentsOffIslands === "function" ? kbSegmentsOffIslands(all, 0.1, [...SURVEYED_ISLANDS, ...laid]) : all;
+    if (!list.length) continue;
+    const positions = [];
+    const index = [];
+    for (const [a, b] of list) {
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const px = -dz / len * MARK_W / 2, pz = dx / len * MARK_W / 2;
+      const base = positions.length / 3;
+      const h = ROAD_TOP_M + y;
+      positions.push(a[0] + px, h, a[1] + pz, a[0] - px, h, a[1] - pz,
+                     b[0] - px, h, b[1] - pz, b[0] + px, h, b[1] + pz);
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      color, roughness: 0.8, metalness: 0.0, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    }));
+    mesh.userData.surface = "marking";
+    addMerged(`marking:fill:${color.toString(16)}`, mesh, "marking");
+  }
+}
+emitFillLines();
 window.kerbsideIslands = islandStats;   // (for checks: how many were kept, trimmed off the roadway, dropped)
 window.kerbsideMedianKinds = medianKindStats;   // (refuges and dividers, and why: medianKind)
 window.kerbsideBikeLanes = bikeLaneStats;   // (lanes laid along their kerbs, and far joins)

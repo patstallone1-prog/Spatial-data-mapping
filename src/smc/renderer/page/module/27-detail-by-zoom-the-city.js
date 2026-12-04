@@ -272,10 +272,7 @@ function animate(now) {
   // And the fine ones near you, drawn from the sun's side (docs/fine-shadows.mjs).
   fineShadowController?.update(now, state.firstPerson ? avatar.position : state.target, { indoors: Boolean(state.indoors), level: PROXY_LIGHT.k.value.w });
   if(frameCount%60===0 && environmentController){const clock=document.getElementById("world-clock");
-    if(clock)clock.textContent=`Game time: ${environmentController.snapshot()?.localTime || ""} (a day in 72 minutes)`;
-    // The walker's rim at night (and the other players'), once their models are in.
-    if(typeof avatar!=="undefined")nightRimAll(avatar);
-    if(typeof multiplayer!=="undefined" && multiplayer?.group)nightRimAll(multiplayer.group);}
+    if(clock)clock.textContent=`Game time: ${environmentController.snapshot()?.localTime || ""} (a day in 72 minutes)`;}
   if(frameCount%60===0 && !ATTACH){const output=document.getElementById("stream-status");
     if(output)output.textContent=window.kerbsideStreamDetail?.() || "Preparing world streaming…";}
   // The frame-rate cap, and the idle rate when nothing moves.

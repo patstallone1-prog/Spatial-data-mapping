@@ -605,14 +605,18 @@ function playWalkerMove(name, { fade = 0.12, out = 0.18, speed = 1, loop = false
     u.clampWhenFinished = !loop; u.timeScale = rate * ratio; u.setEffectiveWeight(w); u.fadeIn(fade).play();
   }
   avatarActiveAction = null;
+  // (A move played once ends on its own clock -- the clip's time reaching ``stop`` -- not the wall's:
+  // the mixer steps at most 0.1 s a frame, so on slow frames the clip runs behind the wall and a
+  // punch faded out before its fist got there. ``cap``: in case the clip stops being stepped.)
   M.active = { name, action: a, under: u, ratio, weight: w, end: loop ? Infinity : now + duration * 1000, out, reach: plan?.reach || null,
+    once: !loop, stop: Math.min(a.getClip().duration, length ?? Infinity), cap: loop ? Infinity : now + duration * 4000 + 1000,
     chain: loop && entry?.blend === "chain" && entry.takes.length > 1 ? now + (a.getClip().duration / rate) * 1000 : null, seam: plan?.seam || 0.35 };
   return { duration };
 }
 //: The move playing (``name``, or any) let go: faded back to the idle, walk or run.
 function stopWalkerMove(name = null) {
   const m = WALKER_MOVES.active;
-  if (m && (!name || m.name === name)) m.end = performance.now();
+  if (m && (!name || m.name === name)) { m.end = performance.now(); m.stopped = true; }
 }
 //: Each frame, before the mixer: a move at its end fades out into what is wanted underneath; a held
 //: loop with variations goes on to its next take as it comes round; standing about, the next idle
@@ -622,13 +626,83 @@ function walkerMoveStep() {
   if (m?.under) m.under.timeScale = m.action.timeScale * m.ratio;
   if (m && m.chain && now >= m.chain && now < m.end - m.out * 1000) walkerChainNext(m, now);
   if (!m) { walkerIdleStep(now); return; }
-  if (now < m.end - m.out * 1000) return;
+  if (now < walkerMoveEndsAt(m, now) - m.out * 1000) return;
   m.action.fadeOut(m.out);
   m.under?.fadeOut(m.out);
   const base = M.want || avatarActions.Idle || null;
   M.active = null; M.want = null;
   M.idle.since = now;
   if (base && base !== m.action) { base.reset().fadeIn(m.out).play(); avatarActiveAction = base; }
+}
+//: When the move playing comes to its end (ms, on the wall's clock): a move played once when its
+//: clip reaches its stop at the rate it plays now; a loop, or a move let go, at ``end``.
+function walkerMoveEndsAt(m, now) {
+  if (!m.once || m.stopped) return m.end;
+  if (now >= m.cap) return now;
+  return now + Math.max(0, m.stop - m.action.time) / Math.max(0.05, Math.abs(m.action.timeScale)) * 1000;
+}
+//: Where the move ``name`` is in its clip now (s of the clip, not the wall: what a take's measured
+//: reach time is on), or null when it is not the one playing.
+function walkerMoveClock(name) {
+  const m = WALKER_MOVES.active;
+  return m && m.name === name ? m.action.time : null;
+}
+//: Where a take's fist is at its reach time ``at_s``, in the walker's own frame (+z ahead):
+//: {lx, lz, r, angle} -- ``angle`` how far round from straight ahead it lands (rad, as
+//: Math.atan2(lx, lz)), ``r`` how far out from the body's middle. Kimodo measured a punch's reach
+//: straight ahead of the hips (``ahead_m``), but a boxer's punch comes across the body: PunchJab~5's
+//: fist lands 0.92 m out and only 0.70 m ahead, so a punch faced square at someone went past them.
+//: Found by playing the take on a bare copy of the figure's bones, off the scene, once per take.
+const WALKER_TAKE_AIM = new Map();
+function walkerTakeAim(take, at_s, hand = "right", under = null, weight = 0, ratio = 1) {
+  // (With the take laid under it as it plays -- chooseTakes' ``under`` at its weight and rate --
+  // its fist is somewhere between the two.)
+  const key = `${walkerMovesBody()}|${take}|${hand}|${at_s}|${under || ""}|${weight.toFixed(2)}|${ratio.toFixed(3)}`;
+  if (WALKER_TAKE_AIM.has(key)) return WALKER_TAKE_AIM.get(key);
+  let out = null;
+  try {
+    const clip = avatarActions?.[take]?.getClip(), root = avatarMixer?.getRoot();
+    const shown = avatar.getObjectByName("imported-realistic-demo-character") || root;
+    let skin = null;
+    shown?.traverse((o) => { if (!skin && o.isSkinnedMesh && o.skeleton?.bones.length) skin = o; });
+    const top = skin?.skeleton.bones.find((b) => !b.parent?.isBone);
+    if (clip && top?.parent) {
+      const copy = (b) => { const o = new THREE.Object3D(); o.name = b.name; o.position.copy(b.position); o.quaternion.copy(b.quaternion); o.scale.copy(b.scale); for (const c of b.children) if (c.isBone) o.add(copy(c)); return o; };
+      avatar.updateMatrixWorld(true);
+      const base = new THREE.Group();
+      base.matrixAutoUpdate = false;
+      base.matrix.copy(avatar.matrixWorld).invert().multiply(top.parent.matrixWorld);
+      base.add(copy(top));
+      const names = new Set(); base.traverse((o) => names.add(o.name));
+      const tracks = clip.tracks.filter((t) => names.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));
+      const mixer = new THREE.AnimationMixer(base);
+      const over = mixer.clipAction(new THREE.AnimationClip(clip.name, clip.duration, tracks));
+      over.setLoop(THREE.LoopOnce, 1); over.clampWhenFinished = true; over.setEffectiveWeight(1 - weight); over.play();
+      const uClip = under && weight > 0 ? avatarActions?.[under]?.getClip() : null;
+      if (uClip) {
+        const u = mixer.clipAction(new THREE.AnimationClip(uClip.name, uClip.duration, uClip.tracks.filter((t) => names.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName))));
+        u.setLoop(THREE.LoopOnce, 1); u.clampWhenFinished = true; u.timeScale = ratio; u.setEffectiveWeight(weight); u.play();
+      }
+      mixer.update(Math.min(at_s, clip.duration - 1e-3));
+      base.matrixWorld.copy(base.matrix); base.children[0].updateMatrixWorld(true);
+      const side = hand === "left" ? "Left" : "Right";
+      let fist = null; base.traverse((o) => { if (!fist && new RegExp(`${side}Hand$`).test(o.name)) fist = o; });
+      if (fist) {
+        const v = new THREE.Vector3().setFromMatrixPosition(fist.matrixWorld);
+        out = { lx: v.x, lz: v.z, r: Math.hypot(v.x, v.z), angle: Math.atan2(v.x, v.z) };
+      }
+      mixer.stopAllAction(); mixer.uncacheRoot(base);
+    }
+  } catch (error) { console.warn("take aim", take, error); }
+  WALKER_TAKE_AIM.set(key, out);
+  return out;
+}
+//: The take of ``name`` playing now and where its fist lands (walkerTakeAim), or null.
+function walkerMoveAim(name) {
+  const m = WALKER_MOVES.active;
+  if (!m || m.name !== name || !m.reach?.at_s) return null;
+  const aim = walkerTakeAim(m.action.getClip().name, m.reach.at_s, m.reach.hand, m.under?.getClip().name || null, m.under ? m.weight : 0, m.ratio || 1);
+  return aim ? { ...aim, take: m.action.getClip().name, at_s: m.reach.at_s, hand: m.reach.hand } : null;
 }
 //: A held loop on to its next take (never the same twice running), cross-faded over its seam.
 function walkerChainNext(m, now) {

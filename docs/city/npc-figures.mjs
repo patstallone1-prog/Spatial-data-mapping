@@ -84,6 +84,16 @@ export const WALK_MS = 1.35, RUN_MS = 3.4;
 export const BAKE_FPS = 30;
 //: A change of clip (idle, walk, run) cross-faded over this long (s).
 const FADE_S = 0.3;
+//: A blow's own move cuts in at once: faded in over 0.3 s, a 0.4 s flinch was half over before it
+//: showed, and the fist went in with the body still walking (12-04, the owner: "you don't really
+//: see the impact or immediate reaction").
+const HIT_FADE_S = 0.05;
+const HIT_MOVE = /^Move:(HitChest|HitHead|Knockback|Fall|Struck[A-Za-z]+)(~\d+)?$/;
+//: A blow taken shows the moment it lands: each take of one is started where the head first turns
+//: (HIT_ONSET_DEG from where it was), less HIT_LEAD_KEEP_S. Kimodo's takes stand still 0.1-0.3 s
+//: before they react (and peak at 0.4-0.9 s), so a punch landed on someone who did nothing yet.
+//: A take that turns the head less than HIT_REACT_MIN_DEG in all is not played where another is.
+const HIT_ONSET_DEG = 6, HIT_LEAD_KEEP_S = 0.04, HIT_REACT_MIN_DEG = 12;
 //: How long a phone stays out with nobody asking for it (a flinch, a frame without the call).
 const PHONE_GRACE_S = 0.8;
 //: The phone they carry (the imported smartphone, beside the page).
@@ -108,7 +118,7 @@ export const WALKS = ["Walk", "WalkBrisk", "WalkEasy", "WalkSway", "WalkPockets"
 //: back, down, talking, waving one down, crouched, arms folded, a hand to something, a shove,
 //: fists up, sitting. Without them a person doing any of these was swapped for the jointed
 //: figure, which has no knees or elbows (docs/71-animation-catalogue.md).
-export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", "Call", "Crouch", "FoldArms", "Interact", "Push", "PunchGuard", "SeatIdle", "LeanWall", "No"];
+export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", "Call", "Crouch", "FoldArms", "Interact", "Push", "PunchGuard", "PunchCross", "SeatIdle", "LeanWall", "No"];
 //: Kimodo's variations (docs/85; models/moves/variants) baked beside them: up to CROWD_TAKES of
 //: each of the moves above, of the idle (``Move:Idle~k``: the idle goes round them, a different
 //: one each time it comes round), of the fidgets people do standing about (FIDGETS: a look round,
@@ -121,7 +131,7 @@ export const MOVE_STAND_IN = { CPR: "Crouch", Cuffing: "Interact", Radio: "Phone
 //: (The most rows a body's bake gives the variations: the texture is a row a frame.)
 const VARIANT_ROWS_MAX = 6000;
 //: Of those, the ones played once and held at their end (a blow, a fall, fists coming up).
-const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard", ...FIDGETS.moves, "Halt", "Point", "Radio", "StretcherLift"]);
+const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard", "PunchCross", ...FIDGETS.moves, "Halt", "Point", "Radio", "StretcherLift"]);
 //: The clips played once rather than round and round (work's reach to a counter; the moves above
 //: and their takes).
 const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)(~\\d+)?$`);
@@ -308,6 +318,27 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) { acc[0] += lin(d[i]); acc[1] += lin(d[i + 1]); acc[2] += lin(d[i + 2]); acc[3] += 1; }
       return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : [0.5, 0.5, 0.5];
     } catch { return [0.5, 0.5, 0.5]; }
+  }
+  //: A texture's average (linear) at the points ``uvs`` (buffer attributes) take it from: what a
+  //: mesh actually shows of it. Null if it cannot be read.
+  function meanAtUvs(texture, uvs) {
+    const img = texture.image;
+    if (!img || !uvs.length) return null;
+    try {
+      const N = 128, c = (globalThis.OffscreenCanvas ? new OffscreenCanvas(N, N) : Object.assign(document.createElement("canvas"), { width: N, height: N }));
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0, N, N);
+      const d = g.getImageData(0, 0, N, N).data;
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const acc = [0, 0, 0, 0];
+      for (const uv of uvs) for (let i = 0; i < uv.count; i += 1) {
+        // (flipY off: v runs down the image as it is stored.)
+        const u = uv.getX(i) - Math.floor(uv.getX(i)), v = uv.getY(i) - Math.floor(uv.getY(i));
+        const k = (Math.min(N - 1, Math.floor(v * N)) * N + Math.min(N - 1, Math.floor(u * N))) * 4;
+        acc[0] += lin(d[k]); acc[1] += lin(d[k + 1]); acc[2] += lin(d[k + 2]); acc[3] += 1;
+      }
+      return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : null;
+    } catch { return null; }
   }
   //: A buffer attribute's values as plain floats (normalized, interleaved or not).
   function floats(attr, size) {
@@ -683,9 +714,18 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const job of jobs) {
       if ((job.name.startsWith("Idle") && !src.Idle) || (job.name.startsWith("Walk") && !src.Walk) || (job.name === "Run" && !src.Run)) continue;
       table[job.name] = { start: row, frames: job.frames, duration: job.duration };
+      // (A blow taken: where in it the head first moves, and how far it goes -- hitOnset.)
+      const hit = HIT_MOVE.test(job.name) && B.head ? { q0: null, onset: null, peak: 0 } : null;
       for (let f = 0; f < job.frames; f += 1, row += 1) {
         root.position.set(0, 0, 0); update();
         job.pose((f / job.frames) * job.duration, f, job.frames);
+        if (hit) {
+          const hq = wq(B.head);
+          if (!hit.q0) hit.q0 = hq.clone();
+          const deg = (2 * Math.acos(Math.min(1, Math.abs(hq.dot(hit.q0)))) * 180) / Math.PI;
+          if (hit.onset === null && deg >= HIT_ONSET_DEG) hit.onset = (f / job.frames) * job.duration;
+          hit.peak = Math.max(hit.peak, deg);
+        }
         if (!job.fixed) {
           // (In place: the hips' way over the ground taken off, so a walk is walked where they are.)
           pos(B.hips || skeleton.bones[0], at);
@@ -699,6 +739,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
           for (let r = 0; r < 3; r += 1) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; }
         }
       }
+      if (hit) Object.assign(table[job.name], { lead: Math.max(0, (hit.onset ?? 0) - HIT_LEAD_KEEP_S), react: hit.peak });
     }
     mixer.stopAllAction(); mixer.uncacheRoot(root);
     root.position.set(0, 0, 0); skeleton.pose(); update();
@@ -742,6 +783,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const d of extra) m.defines[d] = "";
     const key = `kb-crowd-${kind}${extra.length ? "-" + extra.join("-") : ""}`;
     m.customProgramCacheKey = () => key;
+    // (Its uniforms, for looking at from outside: the same objects the shader reads.)
+    m.userData.kbUniforms = u;
     m.onBeforeCompile = (shader) => {
       globalThis.__kerbsideProxyLight?.patch?.(shader);
       Object.assign(shader.uniforms, u);
@@ -895,7 +938,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       loadModel(asset(`city/models/moves/variants/crowd-${sex}.glb`)).catch(() => null)]);
     const { texture, table, hands } = bake(gltf, skeleton, hand, moves, variants);
     const [young, old] = await Promise.all(spec.skins.map((f) => tex(f)));
-    const skinMean = meanOf(young);
+    // (Each skin's average where the body and the head take it from -- not over the whole sheet,
+    // which is mostly a beige fill: the old photograph's body is paler than its fill, and its
+    // average over the sheet left every older person lifted pale, 12-03.)
+    const headMesh = meshes.find((m) => kbOf(m)?.slot === "head");
+    const skinUvs = [bodyMesh, headMesh].filter(Boolean).map((m) => m.geometry.attributes.uv).filter(Boolean);
+    const skinMean = meanAtUvs(young, skinUvs) || meanOf(young), oldMean = meanAtUvs(old, skinUvs) || meanOf(old);
     const parts = [];
     const byId = new Map(meshes.map((m) => [nameOf(m).replace(/\./g, ""), m]));
     const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get(p.id.replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.id)) }))];
@@ -914,8 +962,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         kbJawPivot: { value: jaw.clone().applyMatrix4(m.matrixWorld.clone().invert()) } };
       let kind = "cloth", maps = {};
       const extra = [];
-      if (p.slot === "body") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); extra.push("KB_BODY"); }
-      else if (p.slot === "head") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); extra.push("KB_JAW"); }
+      if (p.slot === "body") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); u.kbOldMean = { value: new THREE.Vector3().fromArray(oldMean) }; extra.push("KB_BODY"); }
+      else if (p.slot === "head") { kind = "skin"; maps = { map: young }; u.kbMean.value.fromArray(skinMean); u.kbOldMean = { value: new THREE.Vector3().fromArray(oldMean) }; extra.push("KB_JAW"); }
       else if (p.texture) {
         const t = await tex(`${sex}/${p.texture}`).catch(() => null);
         if (t) { kind = p.slot === "eyes" ? "plain" : "tint"; maps = { map: t }; u.kbMean.value.fromArray(meanOf(t)); }
@@ -1040,6 +1088,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: What a person's ``clip`` (the city's, clips.mjs) asks of the phone: at the ear, up to film,
   //: read; or nothing.
   const phoneOf = (clip) => (clip === "phone" || clip === "walk_phone" || clip === "sit_phone" || clip === "call" ? "call" : clip === "film" || clip === "record" ? "record" : clip === "walk_text" || clip === "text" ? "text" : null);
+  //: Moves whose own clip is not the move the city asks for, and what stands in where no Kimodo take
+  //: of it is baked. Knockback is a stumble back on your feet (strikePerson's stagger: the person
+  //: walks on after it); UAL's Hit_Knockback throws the body to the floor -- its hips from 0.9 m to
+  //: 0.04 m in 0.2 s -- so one stumble in four was drawn lying flat and then stood straight up.
+  const BASE_NOT_THE_MOVE = { Knockback: "HitChest" };
   //: A move's takes as baked in ``table`` (docs/85): its own clip (``Move:X``; the idle's is
   //: ``Idle``) and Kimodo's (``Move:X~k``). Kept per table.
   const takeCache = new WeakMap();
@@ -1051,6 +1104,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       out = [move === "Idle" ? "Idle" : `Move:${move}`];
       for (let k = 1; k <= CROWD_TAKES; k += 1) out.push(`Move:${move}~${k}`);
       out = out.filter((c) => table[c]);
+      // (A move whose own clip is not what it is used for: only Kimodo's takes of it, or the stand-in.)
+      if (BASE_NOT_THE_MOVE[move]) { out = out.filter((c) => c !== `Move:${move}`); if (!out.length) out = takesOf(table, BASE_NOT_THE_MOVE[move]); }
+      // (A blow taken that hardly moves the head is no blow seen: Kimodo's HitChest~1, 8 degrees in a
+      // second. Left out where another take of it shows one.)
+      const seen = out.filter((c) => !(table[c]?.react < HIT_REACT_MIN_DEG));
+      if (seen.length) out = seen;
       m.set(move, out);
     }
     return out;
@@ -1113,7 +1172,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       if (takes.length) {
         if (q.moveKey !== a.moveKey || !a.moveTake || takeBase(a.moveTake) !== move) a.moveTake = takes[Math.floor(a.rng() * takes.length) % takes.length];
         want = a.moveTake;
-        if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = 0; a.fade = 0; }
+        if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = table[want]?.lead || 0; a.fade = 0; }
         a.moveKey = q.moveKey;
       }
     }
@@ -1157,7 +1216,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       // (Getting the phone out walking and then standing is the one reach: the stand's clip goes on
       // from as far as the walk's had brought it, not from the pocket again -- 2026-11-26.)
       const samePull = want.includes(":pull-") && a.prev.includes(":pull-") && want.split(":pull-")[1] === a.prev.split(":pull-")[1];
-      a.t = samePull ? a.pull * table[want].duration : want.includes(":pull-") || ONCE.test(want) || FIDGET.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration
+      a.t = samePull ? a.pull * table[want].duration : ONCE.test(want) ? table[want]?.lead || 0 : want.includes(":pull-") || FIDGET.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration
         : takeBase(want) !== takeBase(a.prev) && (want === "Idle" || want.startsWith("Move:")) ? 0 : a.t;
     }
     const stride = WALK_MS * (pick.height || 1) * (pick.pace || 1);
@@ -1166,7 +1225,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     // (A move the page places itself -- a struck body's, in step with its path: crash.mjs.)
     if (q.moveAt !== null && q.moveAt !== undefined && a.clip.startsWith("Move:")) a.t = q.moveAt;
     if (a.clip.includes(":pull-")) a.pull = Math.min(1, a.t / table[a.clip].duration);
-    if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / FADE_S; if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
+    if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / (HIT_MOVE.test(a.clip) ? HIT_FADE_S : FADE_S); if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
     // The mouth: open and shut a syllable at a time while they talk, shut otherwise.
     let mouth = 0;
     if (q.talking) {
@@ -1412,7 +1471,10 @@ varying vec3 vKbColor; varying float vKbAux; varying float vKbOld; varying float
   varying vec3 vKbBind; varying vec4 vKbCloth;
 #endif
 uniform sampler2D kbOldMap; uniform vec3 kbMean;
-#define KB_SKIN_LIGHTEST 0.44
+#if defined(KB_SKIN)
+  uniform vec3 kbOldMean;
+#endif
+#define KB_SKIN_LIGHTEST 0.3
 #ifdef KB_JAW
   varying float vKbInner;
 #endif
@@ -1424,7 +1486,10 @@ const FRAGMENT_MAP = /* glsl */ `
     // The person's tone, with the photograph's light and dark about its own average (pores,
     // lips, the shade under a brow) and no more: a tone is never multiplied up to white by a
     // pale photograph, or by one that has not arrived (seen as chalk-white "ghost" walkers).
-    vec3 kbPhoto = mix(kbYoung.rgb, kbOlder.rgb, vKbOld) / max(kbMean, vec3(0.02));
+    // (Each photograph about its own average: the older skin's is 13% lighter, less red and
+    // bluer than the young one's, and taken about the young one's it made everyone older a
+    // paler, greyer yellow than their tone -- the grey-haired were the "ghosts", 12-03.)
+    vec3 kbPhoto = mix(kbYoung.rgb / max(kbMean, vec3(0.02)), kbOlder.rgb / max(kbOldMean, vec3(0.02)), vKbOld);
     float kbPhotoL = dot(kbPhoto, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb *= vKbColor * clamp(mix(vec3(kbPhotoL), kbPhoto, 0.6), 0.5, 1.3);
     // (And a hard limit: no skin throws back more light than the palest skin does.)

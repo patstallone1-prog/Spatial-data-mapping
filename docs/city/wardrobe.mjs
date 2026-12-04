@@ -33,26 +33,38 @@ export const SF_HERITAGE = { white: 0.39, east_asian: 0.27, southeast_asian: 0.0
 //: for light European and East Asian skin, 0.25 for medium, 0.08 for dark African skin), not a
 //: screen colour picked by eye: a figure in the sun is lit to several times its colour, and a
 //: tone chosen to look right as a swatch is chalk-white outdoors.
+//:
+//: (12-03, the owner: "too many are just this ghostly pale". Lit by the city's sun and sky and
+//: through its ACES tone mapping, a skin above about 0.3 sits on the curve's shoulder, where ACES
+//: takes the colour out of it and turns the orange that is left to yellow: the light tones all
+//: came out one flat pale yellow, and the white and East Asian anchors -- two thirds of the city --
+//: were the same colour at the same cap. The anchors are now below the shoulder and apart: the
+//: white ones pinker, the East Asian ones a little more olive (never the golden
+//: yellow ACES makes of orange), each over a wider range, and ``warm`` a real
+//: undertone (pink to olive) rather than a few per cent.)
 export const SKIN_ANCHORS = {
-  white: { tone: "#c99473", range: [0.8, 1.15] },
-  east_asian: { tone: "#c4996b", range: [0.8, 1.12] },
-  southeast_asian: { tone: "#a97c52", range: [0.75, 1.2] },
-  hispanic: { tone: "#b58560", range: [0.7, 1.2] },
-  black: { tone: "#6b452e", range: [0.55, 1.5] },
-  south_asian: { tone: "#996a45", range: [0.7, 1.25] },
-  mixed: { tone: "#a87a55", range: [0.6, 1.3] },
+  white: { tone: "#c08068", range: [0.62, 1.08] },
+  east_asian: { tone: "#bc8a6c", range: [0.64, 1.02] },
+  southeast_asian: { tone: "#a06c45", range: [0.62, 1.15] },
+  hispanic: { tone: "#ab7552", range: [0.55, 1.12] },
+  black: { tone: "#6b452e", range: [0.45, 1.5] },
+  south_asian: { tone: "#93623d", range: [0.6, 1.2] },
+  mixed: { tone: "#a06e4e", range: [0.5, 1.25] },
 };
 //: The palest a skin is drawn: its relative luminance (0..1) never over this. A hard limit: the
-//: tones are held to it here, and the crowd's shader holds what it draws to it again.
-export const SKIN_LIGHTEST = 0.4;
+//: tones are held to it here, and the crowd's shader holds what it draws to it again (below the
+//: tone mapper's shoulder in the sun: see SKIN_ANCHORS).
+export const SKIN_LIGHTEST = 0.27;
+//: How far ``warm`` moves the undertone: red up and blue down (pink), or the other way (olive).
+const SKIN_UNDERTONE = 0.2;
 const toLinear = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const toSrgb = (v) => Math.round(255 * Math.max(0, Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
 //: A person's skin: their heritage's anchor, ``t`` (0..1) of the way from the darkest of its
 //: range to the lightest, and ``warm`` (0..1) a little redder or yellower. Never over SKIN_LIGHTEST.
 export function skinTone(heritage, t = 0.5, warm = 0.5) {
   const A = SKIN_ANCHORS[heritage] || SKIN_ANCHORS.mixed, n = parseInt(A.tone.slice(1), 16);
-  const k = A.range[0] + Math.max(0, Math.min(1, t)) * (A.range[1] - A.range[0]), w = (Math.max(0, Math.min(1, warm)) - 0.5) * 0.08;
-  let rgb = [toLinear((n >> 16) & 255) * k * (1 + w), toLinear((n >> 8) & 255) * k, toLinear(n & 255) * k * (1 - w)];
+  const k = A.range[0] + Math.max(0, Math.min(1, t)) * (A.range[1] - A.range[0]), w = (Math.max(0, Math.min(1, warm)) - 0.5) * SKIN_UNDERTONE;
+  let rgb = [toLinear((n >> 16) & 255) * k * (1 + w), toLinear((n >> 8) & 255) * k * (1 - w * 0.25), toLinear(n & 255) * k * (1 - w * 1.5)];
   const y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
   if (y > SKIN_LIGHTEST) rgb = rgb.map((v) => v * SKIN_LIGHTEST / y);
   return "#" + rgb.map((v) => toSrgb(v).toString(16).padStart(2, "0")).join("");

@@ -16,8 +16,8 @@ import {createSunPath} from './sun-path.mjs';
 //    city's glow).
 //  - The stars: the bright ones of a real catalogue (sky-stars.json) where they stand over San
 //    Francisco at the game's hour, so the constellations are the real ones.
-//  - Warm windows and a rim of light round people: the page's NIGHT uniforms (module 02), set
-//    here.
+//  - Warm windows: the page's NIGHT uniforms (module 02), set here. (No rim round people: the
+//    owner had the blue glow taken off, 12-03.)
 export const NIGHT_LOOK=Object.freeze({
   moon_share:.22,                // moonlight as a share of the day's directional light
   moon_colour:0x9fb0e0,          // desaturated slate-blue
@@ -28,7 +28,6 @@ export const NIGHT_LOOK=Object.freeze({
   ambient_sky_day:0xe4ecf4, ambient_ground_day:0x071013,
   dome_horizon:0x2a3a66, dome_zenith:0x070c1f,
   fog_night:[.63,.32,.1],        // HSL
-  rim:.38,
 });
 //: The share of a city's windows lit at game hour ``h`` after dark: most through the evening,
 //: fewer towards midnight, a few in the small hours, some again before dawn.
@@ -212,12 +211,12 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     starMaterial.uniforms.show.value=smooth(-s.altitude,.1,.3)*(1-weather.cloud*.92);
     if(stars.visible)placeStars(date);
     if(scene.fog){fogDay.setHSL(.58,.12,.035+.69-weather.cloud*.12);scene.fog.color.copy(fogNight).lerp(fogDay,day);}
-    // The page's night: windows lit by the hour, a rim round people.
+    // The page's night: windows lit by the hour.
     const hour=+new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',hourCycle:'h23'}).format(date);
-    if(night){night.night.value=smooth(-s.altitude,-.03,.12);night.lit.value=litShare(hour);night.rim.value=NIGHT_LOOK.rim*dark;}
+    if(night){night.night.value=smooth(-s.altitude,-.03,.12);night.lit.value=litShare(hour);}
     latest={...s,preset:observed?.preset||preset,weatherBasis:observed?'nws_station_observation':'user_selected_visual_preset_not_live_observation',
       observed:observed&&{station:observed.station,at:observed.observed,standsIn:observed.standsIn,text:observed.text},date:date.toISOString(),live:!override,
-      game:!override,day,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value,rim:night.rim.value}};
+      game:!override,day,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value}};
     // The reflections taken again as the light changes (the day is short now), never per frame.
     if(now-lastCapture>=300000 || (Math.abs(day-capturedDay)>.06 && now-lastCapture>=4000)){lastCapture=now;capturedDay=day;
       const next=pmrem.fromScene(skyScene,0,.1,100000);scene.environment=next.texture;environment?.dispose();environment=next;}
