@@ -112,9 +112,9 @@ function gutterTexture(THREE, doc) {
       g.fillStyle = `rgba(${v},${v - 2},${v - 8},0.35)`;
       g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1 + Math.floor(rnd() * 2), 1);
     }
-    // The darker lip against the kerb, where grit lies, and the joint scored across the pan.
+    // The darker lip against the kerb, where grit lies. (No joint scored across the pan: one
+    // every repeat read as lines ruled across the gutter, the owner, 2026-12-03.)
     g.fillStyle = "rgba(70,68,62,0.35)"; g.fillRect(0, 0, w, 3);
-    g.fillStyle = "rgba(55,53,48,0.8)"; g.fillRect(0, 0, 2, h);
   });
   if (!c) return null;
   const t = asColour(THREE, new THREE.CanvasTexture(c));

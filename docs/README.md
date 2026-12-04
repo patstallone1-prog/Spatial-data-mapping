@@ -3,7 +3,8 @@
 The numbered files are written in the order the work happened, so a number says *when*, not *what*.
 A few numbers were used twice by work that landed the same day (08, 25, 33, 45, 57, 62, 63, 65, 71,
 85, 86); both files stay, since commits and other write-ups link to them by name. New write-ups take
-the next free number (96 onward).
+the next free number (98 onward). The current state of the whole project, with every known bug, is
+`HANDOFF.md` in the main checkout.
 
 ## The project, capture and storage
 01 dependency stack · 02 comparables · 03 build order · 04 capture rig and simulation · 05 CARLA
@@ -24,7 +25,8 @@ confidence · 78 streets and aerial review · `camera-only-fusion-respec.md` ·
 and shop fronts · 60 sun shadows and chain link · 61 cleanup rules · 63 one kerb, shapes, fences,
 windows · 64 parking lanes and kerb lines · 65 garages, fences, courts, moves · 65 grass and glass ·
 71 close lock · 72–75 Marina fixes (11-26) · 84 buildings · 86 surfaces and Poly Haven ·
-87 island outlines · 88 fixes 11-30 · 91 camera rig, shadows, kerbs · `nature-atlas-audit.md` ·
+87 island outlines · 88 fixes 11-30 · 91 camera rig, shadows, kerbs · 96 fixes 12-02 (plain camera, hill
+shops, door seams, Lombard poles) · `nature-atlas-audit.md` ·
 `nature-ecotones-audit.md` · `tunnel-geometry.md` · `tunnel-ground-safety-audit.md`
 
 ## Interiors and storefronts
@@ -49,4 +51,4 @@ and favours · 55 MakeHuman crowd · 56–57 animals · 58 trials · 67 law, pol
 3d-navigation-plan · 57 driving, camera, water · 62 crashes, held clock, leaves · 62 material
 mechanics · 63 context controls · 66 hit reactions · 70 cameraman · 71 animation catalogue ·
 77 van, lanes, tiles · 79 phone · 80 physics · 81 controls · 82 animation plan · 83 assets ·
-85 animation variations · 86 fixes 11-29 · 92 cars, crashes, ambulance
+85 animation variations · 86 fixes 11-29 · 92 cars, crashes, ambulance · 97 car models and their shade
