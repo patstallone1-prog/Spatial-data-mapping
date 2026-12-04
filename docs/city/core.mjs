@@ -662,6 +662,22 @@ export function storesAt(R, keys) {
   const cooks = (st) => st.items.some((id) => R.items[id]?.kind === "prepared_food");
   return all.filter((st) => !R.stores.kinds[st.kind].fallback || !all.some((o) => o !== st && cooks(o)));
 }
+//: A grocery is a supermarket -- a chain's, or one big enough to be one (its footprint, m2) --
+//: or else a corner market: the map tags the corner shops and the little produce markets of the
+//: Marina "grocery" as it does its Safeway, and they were all drawn and shopped as supermarkets
+//: (carts, a dozen lanes, the weekly shop). The rest are corner stores (stores.kinds.convenience).
+export const SUPERMARKET = Object.freeze({ area_m2: 1500, chains: /safeway|trader joe|whole foods|\blucky\b|mollie stone|gus'?s (community )?market|costco|\btarget\b|smart ?(&|and) ?final|grocery outlet|sprouts|foods ?co\b|cal-?mart|andronico|wholefoods/i });
+export function isSupermarket(b, names = []) {
+  if ((b?.area || 0) >= SUPERMARKET.area_m2) return true;
+  return [b?.name, b?.chain, ...names].some((n) => n && SUPERMARKET.chains.test(n));
+}
+//: ``shops`` (a place's store kinds) with a grocery that is no supermarket made a corner store.
+export function groceryScale(shops, b, names = []) {
+  if (!shops.includes("grocery") || isSupermarket(b, names)) return shops;
+  const out = [];
+  for (const k of shops) { const t = k === "grocery" ? "convenience" : k; if (!out.includes(t)) out.push(t); }
+  return out;
+}
 //: The store kinds a tenant's name tells (a clinic, a gym), where the map's tag does not.
 export function tenantKinds(R, name) {
   if (!name) return [];

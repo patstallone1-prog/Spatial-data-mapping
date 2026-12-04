@@ -5,8 +5,12 @@ A map of the walkable world, built from ordinary photographs and the city's own 
 Navigation systems know the roads to the centimetre and almost nothing about the three feet
 beside them. This builds that missing layer — kerb height, footway width, surface, whether a
 ramp is really passable — and renders the Bay Area's streets as a walkable 3D model you can
-open in a browser: <https://spatial-data-mapping.vercel.app/> (Vercel serves `docs/` as
-committed; see `vercel.json`).
+open in a browser: <https://spatial-data-mapping.vercel.app/> (Vercel builds the app pages and
+serves `docs/`; see `vercel.json`). The same page carries **Kerbside City**, a life simulation
+played in the Marina on that map, with its own server (`server/city`, `docs/city/`).
+
+**Start with `HANDOFF.md`** (a working document kept beside the main checkout, not in git) for the
+current state, how it is built and deployed, and every known bug and long-standing issue.
 
 This repository is the whole project. The former `Curb-measurements` repository only ever held
 built copies of `docs/`; its research code already lives here (`src/smc/curbmeasure/`,
@@ -243,7 +247,7 @@ scripts/          the builders, one per artefact, each a command with its own --
 tools/            publishing: the app, the landing page, the pages bundle, the contact sheets
 tests/            pytest; behaviour, not the text of the code
 data/             the sources and the derived tables that are kept (see .gitignore for what is not)
-docs/             the published site (GitHub Pages), and the written record under docs/NN-*.md
+docs/             the published site (Vercel), Kerbside City (docs/city/), and the written record under docs/NN-*.md
 unreal/ clients/  the Unreal world and the capture clients
 ```
 
@@ -277,7 +281,8 @@ make lint                                    # the pinned ruff over the scope py
 tools/build_all.sh                                           # build every page into docs/
 python tools/build_deploy_pages.py           # the app pages, runtime-release.json and sw.js (not committed)
 python -m smc.city --hours 6                 # Kerbside V2's city core on a synthetic district
-# Deploy: push main. Vercel runs tools/build_deploy_pages.py (standard library only), then serves docs/.
+# Deploy: merge a pull request into main after ruff, pytest and the render audit pass; Vercel's gate
+# (tools/vercel/gate.mjs) then runs tools/build_deploy_pages.py and serves docs/. Direct pushes never deploy.
 tools/shots/shoot.sh docs/sf-corridor-3d.html spots.json sheet.png       # photograph it before deploying
 ```
 
@@ -286,8 +291,11 @@ tools/shots/shoot.sh docs/sf-corridor-3d.html spots.json sheet.png       # photo
 
 ## Documentation
 
-`docs/` carries the research, the dependency and licensing audit, the build order, and
-`docs/07-status.md`, the running record of what was measured, what was built and what is open.
+`HANDOFF.md` (beside the main checkout, not in git) is the current state of the whole project, with
+the known bugs. `docs/README.md` indexes
+the numbered write-ups (`docs/NN-*.md`, 01–97) by subject: the research, the dependency and
+licensing audit, the build order, and a record of each piece of work. `docs/07-status.md` is the
+August status record and is no longer kept current.
 
 ## Licence
 

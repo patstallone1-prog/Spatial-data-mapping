@@ -132,6 +132,87 @@ export function carSurface(partName) {
   return "car:body";
 }
 
+// ---- the cars' shade on themselves ----------------------------------------------------------------
+//
+// Each bought-in car's file carries, per vertex, how shut in from the sky its surface is by the
+// car's own shape and the road under it (``_shade``, 0 open to 1 shut in: scripts/car_shade_bake.mjs,
+// ambient occlusion by rays, smoothed so a region fades out within a hand's width or two): under
+// the sills and bumpers, up in the wheel arches, round the lamps and the mirrors' stalks, where a
+// panel curves under. It replaced nothing painted: what was wrong before was panels wound the wrong
+// way round and lit as if they faced into the car -- flat bright and dark rectangles on a van's
+// side and a car's doors that looked baked on (scripts/car_lod.mjs orientFaces, 2026-12-03).
+// The light a vertex gets is taken down by its shade times ``k.x`` (the sky's, and its glint in
+// the clear coat) and ``k.y`` of that (the sun's), leaning to ``tint`` (the street's bounced
+// colour) as it darkens. How deep, and its colour, follow the day's light (follow): worked out
+// every ``every_min`` game minutes and eased from the last value to the new one over the next
+// interval, so the change is never seen as a step.
+export const CAR_SHADE = {
+  //: x: how far a shut-in vertex's sky light is taken down; y: the share of that the sun's is;
+  //: z: on (1) or off (0).
+  k: { value: [0.72, 0.38, 1, 0] },
+  //: The colour the shade leans to (linear): the light that reaches into it, as the sky's colour
+  //: goes through the day (bluer by night).
+  tint: { value: [0.9, 0.86, 0.8] },
+  //: Game minutes between workings-out; the depth by day and by night; the share of the sun's.
+  every_min: 5, day: 0.8, night: 0.5, sun_share: 0.38,
+  state: null,
+  //: What the shade should be under a sun of ``sun`` and a sky of ``sky`` (the page's light
+  //: intensities), the light reaching into it the colour ``ground`` ([r, g, b]; view.mjs passes
+  //: its sky light's colour; none: a little warm): { x, y, tint }.
+  target(sun, sky, ground = null) {
+    const day = Math.max(0, Math.min(1, (0.6 * sun) / 2 + (0.4 * sky) / 1.0));
+    const g = ground && Math.max(ground[0], ground[1], ground[2]) > 0 ? ground.map((c) => c / Math.max(ground[0], ground[1], ground[2])) : [1, 0.95, 0.88];
+    // (The bounce under a car is the street's colour, lit: by day a little warm, by night the
+    // ground's own blue-grey; never more than a lean -- the shade is a shade, not a colour.)
+    const lean = 0.35 + 0.15 * (1 - day);
+    return { x: this.night + (this.day - this.night) * day, y: this.sun_share * day, tint: g.map((c) => 1 - lean + lean * c) };
+  },
+  //: Each frame: the game's minute now and the page's light. Returns the k in use.
+  follow(minute, sun, sky, ground = null) {
+    const s = this.state;
+    if (!s || !(minute >= s.at) || minute - s.at > 60) {
+      // (The first frame, or the clock moved on or back by more than an hour: no easing over it.)
+      const t = this.target(sun, sky, ground);
+      this.state = { at: minute, from: t, to: t };
+    } else if (minute - s.at >= this.every_min) {
+      // (From where the last easing has got to -- its end, by now -- so nothing jumps.)
+      this.state = { at: minute, from: this.now(minute, s), to: this.target(sun, sky, ground) };
+    }
+    const now = this.now(minute, this.state);
+    this.k.value[0] = now.x; this.k.value[1] = now.y;
+    this.tint.value[0] = now.tint[0]; this.tint.value[1] = now.tint[1]; this.tint.value[2] = now.tint[2];
+    return this.k.value;
+  },
+  //: The value ``minute`` along ``s``'s easing (smoothstep over one interval).
+  now(minute, s = this.state) {
+    const u = Math.max(0, Math.min(1, (minute - s.at) / this.every_min)), e = u * u * (3 - 2 * u);
+    const mix = (a, b) => a + (b - a) * e;
+    return { x: mix(s.from.x, s.to.x), y: mix(s.from.y, s.to.y), tint: s.from.tint.map((c, i) => mix(c, s.to.tint[i])) };
+  },
+  //: Into a material's shader (``shader`` as onBeforeCompile is given it): the shade read from
+  //: ``_shade`` and laid on the light before it is added up. Before the page's own patches (its
+  //: plain light rewrites the occlusion chunk this goes in front of).
+  patch(shader) {
+    if (shader.uniforms.kbCarShade || !shader.fragmentShader.includes("#include <aomap_fragment>")) return;
+    shader.uniforms.kbCarShade = CAR_SHADE.k; shader.uniforms.kbCarShadeTint = CAR_SHADE.tint;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float _shade;\nvarying float vKbShade;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKbShade = _shade;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vKbShade;\nuniform vec4 kbCarShade;\nuniform vec3 kbCarShadeTint;")
+      .replace("#include <aomap_fragment>", [
+        "{",
+        "  float kbCo = clamp(vKbShade, 0.0, 1.0) * kbCarShade.x * kbCarShade.z;",
+        "  vec3 kbCt = mix(vec3(1.0), kbCarShadeTint, clamp(vKbShade * 1.4, 0.0, 1.0) * kbCarShade.z);",
+        "  reflectedLight.indirectDiffuse *= (1.0 - kbCo) * kbCt;",
+        "  reflectedLight.indirectSpecular *= 1.0 - kbCo;",
+        "  reflectedLight.directDiffuse *= (1.0 - kbCo * kbCarShade.y) * kbCt;",
+        "  reflectedLight.directSpecular *= 1.0 - kbCo * kbCarShade.y;",
+        "}",
+        "#include <aomap_fragment>"].join("\n"));
+  },
+};
+
 //: The shared materials: the paint is per instance (instance colour over white vertices).
 const materialCache = new WeakMap();
 //: The clear coat's roughness, as the shader takes it (docs/reflectance.mjs CAR_PAINT.gloss).
@@ -488,8 +569,10 @@ export function fleetParts(THREE, gltf, { outward = false } = {}) {
   // with every tyre white.
   let tyre = out.find((p) => p.name === "tyre");
   const trim = out.find((p) => p.name === "trim"), paint = tyre ? [tyre] : trim ? [trim] : [];
-  // A car that came with wheels and no tyres round them is given tyres (fittedTyres).
-  if (!tyre && trim) {
+  // A car that came with wheels and no tyres round them is given tyres (fittedTyres). (Not the far
+  // level: its wheels are part of its one shell, rubber already -- scripts/car_lod.mjs shellLevel --
+  // and a fitted set is four times the triangles of the whole car.)
+  if (!tyre && trim && !outward) {
     const bare = wheelDiscs(trim.geometry.attributes.position.array).filter((d) => tyreCover(trim.geometry.attributes.position.array, d) < TYRE_RUBBER.cover_least);
     const made = bare.length ? fittedTyres(THREE, bare) : null;
     if (made) { tyre = { name: "tyre", node: "tyre", geometry: made, glass: false, map: null, colour: null, opacity: 1, tint: false }; out.push(tyre); paint.push(tyre); }
@@ -699,10 +782,19 @@ export function fleetMaterial(THREE, part, { standard = false, livery = null } =
   // The standard material is given it by the page's plain light; the traffic's Lambert one asks
   // for it here (its program has no roughness of its own: the lobe's stand-in when none is told).
   else if (!standard) m.defines = { ...(m.defines || {}), KB_PLAIN: "", roughnessFactor: "0.7" };
-  if (!part.tint) return m;
+  // The car's shade on itself, where its file has it (CAR_SHADE).
+  const shaded = Boolean(part.geometry.attributes._shade);
+  if (!part.tint) {
+    if (shaded) {
+      const page = THREE.Material.prototype.onBeforeCompile, pageKey = THREE.Material.prototype.customProgramCacheKey;
+      m.onBeforeCompile = function (shader, renderer) { CAR_SHADE.patch(shader); page.call(this, shader, renderer); };
+      m.customProgramCacheKey = function () { return `${pageKey.call(this)}|car-shade-1`; };
+    }
+    return m;
+  }
   const atlas = part.name === "paint-atlas";
   const plain = "vec3 liveryAt(vec3 p, vec3 paint) { return paint; }";
-  m.onBeforeCompile = (shader) => { globalThis.__kerbsideProxyLight?.patch?.(shader);
+  m.onBeforeCompile = (shader) => { if (shaded) CAR_SHADE.patch(shader); globalThis.__kerbsideProxyLight?.patch?.(shader);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", ["#include <common>", atlas ? "" : "attribute float _paint;", "varying vec3 vPaint;", "varying float vPaintW;", "varying vec3 vBodyPos;"].join("\n"))
       .replace("#include <color_vertex>", ["#include <color_vertex>", "vPaint = vec3(1.0);", "#ifdef USE_INSTANCING_COLOR", "vPaint = instanceColor.xyz;", "#endif", "vBodyPos = position;",
@@ -722,7 +814,7 @@ export function fleetMaterial(THREE, part, { standard = false, livery = null } =
           "  diffuseColor.a = 1.0;", "}"].join("\n")
         : ["#include <color_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, liveryAt(vBodyPos, vPaint) * 0.92, vPaintW);"].join("\n"));
   };
-  m.customProgramCacheKey = () => `fleet-paint-v5-${atlas ? "atlas" : "body"}-${livery?.key || "plain"}-${standard ? "std" : "lam"}`;
+  m.customProgramCacheKey = () => `fleet-paint-v5-${atlas ? "atlas" : "body"}-${livery?.key || "plain"}-${standard ? "std" : "lam"}${shaded ? "-shade1" : ""}`;
   return m;
 }
 

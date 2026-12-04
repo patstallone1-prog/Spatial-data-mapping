@@ -65,10 +65,20 @@ var MAGIC_TRIES = (() => {
 //: still here, off: ``?view=full`` or kerbsidePlainView(false) gives them back.
 var PLAIN_VIEW = {
   on: true,
-  // On foot: how far behind (m), looking down by (rad), to your right (m), above (m).
-  walk: { dist_m: 3.4, pitch: 0.34, shoulder_m: 0.45, lift_m: 1.0 },
-  // Riding: further back and higher, looking down the diagonal.
-  ride: { dist_m: 11.5, pitch: 0.62, shoulder_m: 0, lift_m: 0.6 },
+  // On foot: how far behind (m), looking down by (rad), to your right (m), above (m), and how far
+  // ahead of you it looks once you walk (m). (The owner, 2026-12-03: from 3.4 m behind and a metre
+  // up "you can only see a tiny sliver of space, not even enough to see oncoming cars": further
+  // back and higher, looking along the street, the walker low in the frame.)
+  // ``aim_up_m``: the aim raised off your feet to your chest, so the view runs up the street to
+  // the next corner and the cars coming instead of down onto the pavement round you.
+  walk: { dist_m: 6.2, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.9, lead_m: 2.5, aim_up_m: 1.4 },
+  // Riding: further back and higher, looking down the diagonal and well up the road ahead.
+  ride: { dist_m: 14, pitch: 0.5, shoulder_m: 0, lift_m: 1.2, lead_m: 6, lead_s: 0.45, aim_up_m: 0.8 },
+  // A wall between the camera and you (your back to a building, a narrow side passage): the view
+  // swings round to your side -- the smallest turn that sees you whole -- and only failing that
+  // rises; it does not zoom in onto you or go to your eyes. Looked for so often (ms); how quickly
+  // it swings there and back (per s).
+  dodge_ms: 150, swing_rate: 5,
   // A view turned by hand is kept this long (ms) before it comes round again.
   hold_ms: 1400,
   // Coming round behind you: so much quicker for each m/s you go (walkSteer, module 26).
@@ -80,7 +90,11 @@ try {
 } catch {}
 if (typeof window !== "undefined") window.kerbsidePlainView = (on) => {
   if (on !== undefined) { PLAIN_VIEW.on = Boolean(on); try { localStorage.setItem("kerbside.view", PLAIN_VIEW.on ? "plain" : "full"); } catch {} }
-  return { on: PLAIN_VIEW.on, walk: { ...PLAIN_VIEW.walk }, ride: { ...PLAIN_VIEW.ride }, dist: state.dist, pitch: state.pitch, shoulder: MAGIC.shoulder, lift: MAGIC.lift };
+  // (And the turn it has taken round a wall, with what each of the first turns would see: for checks.)
+  const aim = typeof magicAim === "function" && state.target ? magicAim(state.target) : null;
+  return { on: PLAIN_VIEW.on, walk: { ...PLAIN_VIEW.walk }, ride: { ...PLAIN_VIEW.ride }, dist: state.dist, pitch: state.pitch, shoulder: MAGIC.shoulder, lift: MAGIC.lift,
+    placed: MAGIC.placed || null, indoors: Boolean(state.indoors), dodge: { yawOff: MAGIC.yawOff, goalYaw: MAGIC.goalYaw, pitchOff: MAGIC.pitchOff, goalPitch: MAGIC.goalPitch, near: MAGIC.near,
+      tries: aim && typeof PLAIN_TRIES !== "undefined" ? PLAIN_TRIES.slice(0, 14).map(([dy, dp]) => [dy, dp, plainClear(aim, dy, dp)]).concat([[0, 0, plainClear(aim, 0, 0)]]) : null } };
 };
 //: Whether the plain views are what places the camera now.
 function plainViewOn() { return typeof PLAIN_VIEW !== "undefined" && Boolean(PLAIN_VIEW) && PLAIN_VIEW.on && magicCameraOn(); }
@@ -96,11 +110,64 @@ function plainViewStep(dt, riding, moving, held) {
   state.dist += (V.dist_m - state.dist) * k;
   if (Math.abs(V.dist_m - state.dist) < 0.01) state.dist = V.dist_m;
   if (moving && !held) state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 0.9 * plainViewRound());
-  MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0;
-  MAGIC.push = MAGIC.pushGoal = 0; MAGIC.lead = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
+  MAGIC.push = MAGIC.pushGoal = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
   MAGIC.distK = 1; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
   MAGIC.shoulder += (V.shoulder_m - MAGIC.shoulder) * k; MAGIC.lift += (V.lift_m - MAGIC.lift) * k;
+  MAGIC.aimUp = (MAGIC.aimUp || 0) + ((V.aim_up_m || 0) - (MAGIC.aimUp || 0)) * k;
+  // Ahead of you as you go: on foot a couple of metres once walking, riding more the faster.
+  const leadGoal = moving ? Math.min(V.lead_m + (V.lead_s || 0) * MAGIC.speed, riding ? 14 : V.lead_m) : 0;
+  MAGIC.lead += (leadGoal - MAGIC.lead) * Math.min(1, dt * 1.2);
+  // A wall in the way: round to the side (plainViewDodge). A view turned by hand is left alone.
+  if (!held) plainViewDodge();
+  const sw = Math.min(1, dt * PLAIN_VIEW.swing_rate);
+  MAGIC.yawOff += (MAGIC.goalYaw - MAGIC.yawOff) * sw;
+  MAGIC.pitchOff += (MAGIC.goalPitch - MAGIC.pitchOff) * sw;
   if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
+}
+//: The turns tried when the view from behind is blocked, the smallest first: round to either side
+//: (to beside you, and on to the front quarter), and only then up as well.
+var PLAIN_TRIES = (() => {
+  const out = [];
+  for (const dp of [0, 0.3, 0.6, 0.95]) for (const dy of [0.45, 0.8, 1.15, 1.5, 1.85, 2.2]) for (const sg of [1, -1]) out.push([sg * dy, dp, dy + 2.5 * dp]);
+  for (const dp of [0.3, 0.6, 0.95]) out.push([0, dp, 2.5 * dp]);
+  return out.sort((a, b) => a[2] - b[2]);
+})();
+//: Whether the view is swinging round a wall now (the walker is not swapped for its eyes meanwhile).
+function plainDodging() {
+  return typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on && typeof MAGIC !== "undefined" && Boolean(MAGIC)
+    && (Math.abs(MAGIC.goalYaw - MAGIC.yawOff) > 0.04 || Math.abs(MAGIC.goalPitch - MAGIC.pitchOff) > 0.04);
+}
+//: Whether the plain view turned ``dy`` and raised ``dp`` sees you: from where it is placed (over
+//: the shoulder and lifted, magicShotLook), to the point it looks at.
+var plainProbe = null, plainLook = null;
+function plainClear(aim, dy, dp) {
+  if (typeof THREE === "undefined" || typeof orbitBlockedAt !== "function") return magicClear(aim, dy, dp);
+  plainProbe ||= new THREE.Vector3(); plainLook ||= new THREE.Vector3();
+  magicCameraAt(aim, dy, dp, plainProbe);
+  const yaw = state.yaw + dy, sh = MAGIC.shoulder || 0, rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  plainLook.set(aim.x + rx * sh * 0.5, aim.y, aim.z + rz * sh * 0.5);
+  plainProbe.x += rx * sh; plainProbe.z += rz * sh; plainProbe.y += MAGIC.lift || 0;
+  return orbitBlockedAt(plainLook, plainProbe) === null;
+}
+function plainViewDodge() {
+  const now = performance.now();
+  if (now - (MAGIC.checkedAt || 0) < PLAIN_VIEW.dodge_ms) return;
+  MAGIC.checkedAt = now;
+  const aim = magicAim(state.target);
+  const magicClear = plainClear;
+  // Clear from behind: back there.
+  if (magicClear(aim, 0, 0)) { MAGIC.goalYaw = 0; MAGIC.goalPitch = 0; return; }
+  // The turn already taken still sees you: kept (no hunting from side to side).
+  if ((MAGIC.goalYaw || MAGIC.goalPitch) && magicClear(aim, MAGIC.goalYaw, MAGIC.goalPitch)) return;
+  // Else the smallest that does, on the side already turned to when it is a tie.
+  const side = Math.sign(MAGIC.goalYaw || MAGIC.yawOff || 0);
+  let best = null;
+  for (const t of PLAIN_TRIES) {
+    if (best && t[2] > best[2] + 1e-6) break;
+    if (!magicClear(aim, t[0], t[1])) continue;
+    if (!best || (side && Math.sign(t[0]) === side)) best = t;
+  }
+  if (best) { MAGIC.goalYaw = best[0]; MAGIC.goalPitch = best[1]; }
 }
 //: Whether the view looks after itself now: City mode, from behind (not the walker's eyes), not
 //: in the headset.
@@ -130,7 +197,7 @@ function magicCameraStep(dt) {
   if (!magicCameraOn()) {
     MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0; MAGIC.lead = 0; MAGIC.back = 0;
     MAGIC.push = MAGIC.pushGoal = 0; MAGIC.near = null; MAGIC.ahead = null;
-    MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
+    MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.aimUp = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
     if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
     return;
   }
@@ -178,7 +245,7 @@ function magicCameraStep(dt) {
   if (typeof cameraRigOn === "function" && cameraRigOn() && state.dist <= ORBIT_BLOCK_REACH_M + 30) { cameraRigStep(dt, t, now, driving); return; }
   // The cameraman, where it is loaded and on: it does the looking for a clear view from here.
   if (cameramanOn() && state.dist <= ORBIT_BLOCK_REACH_M) { cameramanStep(dt, t, now, dragging, driving, !dragging && magicViewKept(now)); return; }
-  MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
+  MAGIC.distK = 1; MAGIC.shoulder = 0; MAGIC.lift = 0; MAGIC.aimUp = 0; MAGIC.focusMix = 0; MAGIC.cmGhost = false;
   if (typeof CM !== "undefined" && CM.fadeEl) cmFade(0);
   if (moving && !held && now - MAGIC.checkedAt > MAGIC.checkEveryMs && state.dist <= ORBIT_BLOCK_REACH_M) {
     MAGIC.checkedAt = now;
@@ -250,7 +317,11 @@ function magicPullIn(wall, full) {
   if (MAGIC.ahead !== null && now < MAGIC.aheadUntil) goal = Math.min(goal, MAGIC.ahead);
   goal = Math.max(0.3, goal);
   // (The plain views: at the wall at once, as a camera that cannot pass it -- no frame inside it.)
-  if (typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on && wall !== null) { MAGIC.near = Math.min(MAGIC.near ?? full, Math.max(0.3, wall)); return MAGIC.near; }
+  // (Where the wall is this frame, not the nearest it has been: held at its nearest it never came
+  // back out while any wall was in the way, and sat on the walker's back.)
+  // Nothing in the way: at the distance at once (the plain views have no zoom to ease back out
+  // of; eased, a slow frame or two left it on the walker's back).
+  if (typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW.on) { MAGIC.near = wall === null ? null : Math.max(0.3, Math.min(full, wall)); return MAGIC.near; }
   if (MAGIC.near === null) {
     if (goal >= full - 0.01) return null;
     MAGIC.near = full;
@@ -543,6 +614,8 @@ function magicShotLook(aim, yaw) {
   cmLook.z += rz * sh * 0.5 + (f ? (f.z - aim.z) * fm : 0);
   cmShift.set(cmLook.x - aim.x + rx * sh * 0.5, cmLook.y - aim.y + (MAGIC.lift || 0), cmLook.z - aim.z + rz * sh * 0.5);
   camera.position.add(cmShift);
+  // (The plain views look at your chest, not your feet: the camera stays where it is.)
+  if (plainViewOn()) cmLook.y += MAGIC.aimUp || 0;
   return cmLook;
 }
 //: The outline under the cameraman: only when it has found you hidden for a moment -- and not for

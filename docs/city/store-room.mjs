@@ -152,8 +152,11 @@ export function planStore({ width, depth, doorX = 0, name = "" }, kind) {
   else if (P.rear) {
     const [rw, rd] = SIZE[P.rear];
     const most = { shampoo: 2, fitting: 3, workbench: 1, desk: 2, dispensary: 1 }[P.rear] ?? 99;
+    // (Clear of the stock room's partition where there is one: at 5 cm it touched the partition and
+    // no desk, bench or basin was ever put in a shop deep enough to have a stock room.)
+    const rearGap = stock ? 0.13 : 0.05;
     let placed = 0;
-    for (let x = -half + 0.2 + rw / 2; x + rw / 2 < half - 0.2 && placed < most; x += rw + 0.05) if (add(P.rear, x, floorEnd - rd / 2 - 0.05, rw, rd, { side: 0, back: true })) placed += 1;
+    for (let x = -half + 0.2 + rw / 2; x + rw / 2 < half - 0.2 && placed < most; x += rw + 0.05) if (add(P.rear, x, floorEnd - rd / 2 - rearGap, rw, rd, { side: 0, back: true })) placed += 1;
   }
   // Islands in rows down the middle, an aisle each side and a clear way in from the door.
   if (P.island) {
@@ -222,8 +225,10 @@ export function canWalkStore(plan, x, z, staff = false) {
 
 //: The room's fixtures as meshes (unlit, shaded by hand, as the shop room's are): one group in
 //: the plan's frame. ``seed`` varies the goods' colours; ``tint`` is the shop's own colour.
-export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8 } = {}) {
-  const g = new THREE.Group(); g.name = "store-fixtures";
+//: ``deskModels``: a desk is left to desk-kit.mjs (Poly Haven's desks and what is on them): its spot
+//: is put in ``g.userData.desks`` ({m, w, d, seed, desk, user}) and no box is drawn for it.
+export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskModels = false } = {}) {
+  const g = new THREE.Group(); g.name = "store-fixtures"; g.userData.desks = [];
   const mats = new Map();
   const mat = (c, extra) => { const k = `${c}|${extra ? JSON.stringify(extra) : ""}`; if (!mats.has(k)) mats.set(k, new THREE.MeshBasicMaterial({ color: c, ...(extra || {}) })); return mats.get(k); };
   const geos = new Map(), batches = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3();
@@ -305,7 +310,10 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8 } = {}) {
       case "fitting": box(0, 1.1, 0.5, along, 2.2, 0.04, light); for (const s of [-1, 1]) box(s * along / 2, 1.1, 0, 0.04, 2.2, deep, light); box(0, 1.15, -deep / 2, along, 1.9, 0.02, 0x7d3c5a); break;
       case "waiting": box(0, 0.42, 0, along, 0.08, deep, dark); box(0, 0.2, 0, along - 0.1, 0.4, deep - 0.1, steel); break;
       case "armchair": box(0, 0.25, 0, 0.8, 0.5, 0.8, 0x6b4f3a); box(0, 0.65, 0.33, 0.8, 0.6, 0.14, 0x6b4f3a); for (const s of [-1, 1]) box(s * 0.36, 0.55, 0, 0.1, 0.25, 0.8, 0x6b4f3a); break;
-      case "workbench": case "desk": box(0, 0.86, 0, along, 0.05, deep, wood); for (const s of [-1, 1]) box(s * (along / 2 - 0.04), 0.43, 0, 0.06, 0.86, deep - 0.06, dark); if (f.role === "desk") { box(0, 1.1, 0.15, 0.5, 0.32, 0.03, dark); box(0, 0.89, -0.1, 0.42, 0.015, 0.14, dark); } break;
+      case "workbench": case "desk":
+        // (The one who works at a desk sits behind it, on +z, facing the room.)
+        if (f.role === "desk" && deskModels) { g.userData.desks.push({ m: frame.clone(), w: along, d: deep, seed: Math.floor(r() * 2 ** 31), desk: true, user: 1 }); break; }
+        box(0, 0.86, 0, along, 0.05, deep, wood); for (const s of [-1, 1]) box(s * (along / 2 - 0.04), 0.43, 0, 0.06, 0.86, deep - 0.06, dark); if (f.role === "desk") { box(0, 1.1, 0.15, 0.5, 0.32, 0.03, dark); box(0, 0.89, -0.1, 0.42, 0.015, 0.14, dark); } break;
       case "backbar": shelving(along, deep, 3, 1.8, wood, false); for (let k = 0; k < Math.floor(along / 0.12); k += 1) can(-along / 2 + 0.08 + k * 0.12, 1.0 + (k % 3) * 0.4, 0, 0.07, 0.3, 0.07, [0x2f5d3a, 0x8a5a2e, 0xc0c8cc, 0x6b2a24][k % 4], { transparent: true, opacity: 0.85 }); break;
       case "booth_wall": box(0, 0.22, 0, along, 0.44, deep * 0.35, wood); box(0, 0.47, 0, along, 0.1, deep * 0.33, 0x7e2b27); box(0, 0.85, deep * 0.15, along, 0.7, 0.12, 0x7e2b27); box(0, 0.74, -deep * 0.35, along * 0.8, 0.04, 0.6, wood); break;
       case "till": case "bar": {

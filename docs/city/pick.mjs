@@ -31,6 +31,15 @@ export const KINDS = {
   push: { verb: "Push", weight: 0.55 },              // a loose object of the street's
   gather: { verb: "Take", weight: 0.5, ground: true },   // a blade of grass, a handful of dirt
   set_down: { verb: "Set down", weight: 0.45, ground: true },
+  // A shop's baskets and carts (shop-floor.mjs): one off the stack by the door; the product in
+  // your hand into yours (any part of it), one out of it into your hand, yours taken hold of again;
+  // a product set down on the floor, and picked up off it.
+  grab_stack: { verb: "Take", weight: 1.05 },
+  into_carrier: { verb: "Put in", weight: 1.2 },
+  from_carrier: { verb: "Take out", weight: 1.05 },
+  hold_carrier: { verb: "Take hold of", weight: 1.0 },
+  take_dropped: { verb: "Pick up", weight: 1.1 },
+  put_down: { verb: "Set down", weight: 0.45, ground: true },
 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

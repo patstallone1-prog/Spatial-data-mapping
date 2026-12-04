@@ -7,7 +7,7 @@
 // browsers in a party with the same seed and clock see the same person on the same corner
 // without sending a byte about them. Pure, as docs/city/core.mjs is (tests/city_people.test.mjs).
 
-import { shopKinds, tenantKinds } from "./core.mjs";
+import { groceryScale, shopKinds, tenantKinds } from "./core.mjs";
 
 // ---- seeded numbers ------------------------------------------------------------------------------
 
@@ -1291,6 +1291,9 @@ export function placeFromBuilding(b, streets, R = null) {
   if (R) {
     if (!shops.length && use !== "residential") for (const kind of tenantKinds(R, b.name)) shops.push(kind);
   }
+  // (A grocery that is no supermarket is a corner market: core.mjs groceryScale.)
+  const scaled = groceryScale(shops, b, (b.shops || []).map((s) => s.n));
+  if (scaled !== shops) shops.splice(0, shops.length, ...scaled);
   const node = streets.nearest(b.x, b.z, "walk", 120);
   if (node === null) return null;
   const keys = new Set([`use:${use}`, ...shops.map((t) => `shop:${t}`)]);

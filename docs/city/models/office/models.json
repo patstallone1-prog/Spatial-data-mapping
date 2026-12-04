@@ -1,0 +1,268 @@
+{
+ "schema": "kerbside.office_models/1",
+ "models": {
+  "office-desk": {
+   "file": "office-desk.glb",
+   "asset": "metal_office_desk",
+   "name": "Metal Office Desk",
+   "page": "https://polyhaven.com/a/metal_office_desk",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "store-room.mjs desk, restaurant-scene.mjs office desk",
+   "triangles": 2910,
+   "triangles_source": 6898,
+   "size_m": [
+    1.4,
+    0.788,
+    0.7
+   ],
+   "texture_px": 512,
+   "finish": [
+    {
+     "material": "metal_office_desk",
+     "roughness": 0.55,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 162264,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "school-desk": {
+   "file": "school-desk.glb",
+   "asset": "SchoolDesk_01",
+   "name": "School Desk 01",
+   "page": "https://polyhaven.com/a/SchoolDesk_01",
+   "authors": {
+    "Ethan Place": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "store-room.mjs desk (a plainer one)",
+   "triangles": 2424,
+   "triangles_source": 4162,
+   "size_m": [
+    1.2,
+    0.883,
+    0.6
+   ],
+   "texture_px": 512,
+   "finish": [
+    {
+     "material": "SchoolDesk_01",
+     "roughness": 0.7,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 111644,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "laptop": {
+   "file": "laptop.glb",
+   "asset": "classic_laptop",
+   "name": "Classic Laptop",
+   "page": "https://polyhaven.com/a/classic_laptop",
+   "authors": {
+    "Arrangemonk": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "the box screen and keyboard on a desk",
+   "triangles": 2425,
+   "triangles_source": 14450,
+   "size_m": [
+    0.361,
+    0.301,
+    0.268
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "classic_laptop",
+     "roughness": 0.45,
+     "metal": 0.0
+    },
+    {
+     "material": "classic_laptop_screen",
+     "roughness": 0.45,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 147312,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "papers": {
+   "file": "papers.glb",
+   "asset": "office_notepads",
+   "name": "Office Notepads",
+   "page": "https://polyhaven.com/a/office_notepads",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "box papers on a desk",
+   "triangles": 132,
+   "triangles_source": 132,
+   "size_m": [
+    0.44,
+    0.01,
+    0.29
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "office_notepads",
+     "roughness": 0.9,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 14408,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "legal-pad": {
+   "file": "legal-pad.glb",
+   "asset": "office_notepads",
+   "name": "Office Notepads",
+   "page": "https://polyhaven.com/a/office_notepads",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "box papers on a desk",
+   "triangles": 12,
+   "triangles_source": 12,
+   "size_m": [
+    0.223,
+    0.01,
+    0.307
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "office_notepads",
+     "roughness": 0.9,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 11216,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "notes": {
+   "file": "notes.glb",
+   "asset": "office_notepads",
+   "name": "Office Notepads",
+   "page": "https://polyhaven.com/a/office_notepads",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "box papers on a desk",
+   "triangles": 24,
+   "triangles_source": 24,
+   "size_m": [
+    0.287,
+    0.022,
+    0.112
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "office_notepads",
+     "roughness": 0.9,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 12060,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "notebook": {
+   "file": "notebook.glb",
+   "asset": "binder_notebook",
+   "name": "Binder Notebook",
+   "page": "https://polyhaven.com/a/binder_notebook",
+   "authors": {
+    "DaDrood": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "box files on a desk",
+   "triangles": 873,
+   "triangles_source": 9056,
+   "size_m": [
+    0.17,
+    0.025,
+    0.2
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "binder_notebook",
+     "roughness": 0.8,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 54052,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "clipboard": {
+   "file": "clipboard.glb",
+   "asset": "clipboard",
+   "name": "Clipboard",
+   "page": "https://polyhaven.com/a/clipboard",
+   "authors": {
+    "ProgrammerOnCoffee": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "box papers on a desk",
+   "triangles": 873,
+   "triangles_source": 6176,
+   "size_m": [
+    0.228,
+    0.042,
+    0.337
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "clipboard",
+     "roughness": 0.75,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 61868,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "desk-lamp": {
+   "file": "desk-lamp.glb",
+   "asset": "desk_lamp_arm_01",
+   "name": "Desk Lamp Arm 01",
+   "page": "https://polyhaven.com/a/desk_lamp_arm_01",
+   "authors": {
+    "Yann Kervran": "Rigging",
+    "Kuutti Siitonen": "Modeling & texturing"
+   },
+   "license": "CC0-1.0",
+   "replaces": "a desk's lamp",
+   "triangles": 2425,
+   "triangles_source": 24102,
+   "size_m": [
+    0.203,
+    0.893,
+    0.616
+   ],
+   "texture_px": 256,
+   "finish": [
+    {
+     "material": "desk_lamp_arm_01",
+     "roughness": 0.5,
+     "metal": 0.0
+    },
+    {
+     "material": "desk_lamp_arm_01_light",
+     "roughness": 0.5,
+     "metal": 0.0
+    }
+   ],
+   "bytes": 148004,
+   "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  }
+ }
+}

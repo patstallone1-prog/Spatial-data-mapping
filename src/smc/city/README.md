@@ -54,6 +54,12 @@ simulated day with 1,000 NPCs takes about 4 s on the Mac.
 
 ## What comes next (not built yet)
 
+> **2026-12-03:** most of this list was built in JavaScript instead of here: the authoritative
+> server and its Supabase store (`server/city/`), the client (`docs/city/view.mjs`), courts and
+> trials (`docs/city/court-session.mjs`, `trial.mjs`), the home market (`docs/city/market.mjs`).
+> The game runs on `docs/city/` (rules shared through `docs/city/rules.json`); this Python core is
+> a reference implementation and lags it. See `HANDOFF.md` section 7.
+
 * **Server**: an authoritative process that owns a `World` per district, steps it in real time
   and accepts `submit` commands from signed-in players (Supabase auth). The command API was
   designed for this.

@@ -121,10 +121,13 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
     # Three-foot squares; the joints only on the walk (on "curb"/"lip" the joint test is off).
     assert got["kinds"]["sidewalk"]["slab_m"] == pytest.approx(0.9144)
     assert ") / 0.91440;" in got["walk"]
-    assert "1.0 > 0.5 && kbSwUp > 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0" in got["walk"]
+    # (And none on the six-inch lip along the kerb: kbSwLip, from the walk grid's kerb picture.)
+    assert "1.0 > 0.5 && kbSwUp > 0.5 && kbSwLip < 0.5 ? min(kbSwD.x, kbSwD.y) : 9.0" in got["walk"]
     assert "0.0 > 0.5 && kbSwUp > 0.5" in got["curb"]
     # The joint is shadow in the same concrete: it only darkens, no colour of its own.
-    assert "(1.0 - 0.55 * kbSwGroove)" in got["walk"] and "kbSwMargin" not in got["walk"]
+    # (Darker by the joint's wear, rougher toward the review's 0.95.)
+    assert "(1.0 - kbSwJointWear * kbSwGroove)" in got["walk"] and "kbSwMargin" not in got["walk"]
+    assert "0.9500, kbSwGroove)" in got["walk"]
     assert got["none"] == ""
     assert "vec3(kbSwDir.x, 0.0, kbSwDir.y)" in got["normal"]
 

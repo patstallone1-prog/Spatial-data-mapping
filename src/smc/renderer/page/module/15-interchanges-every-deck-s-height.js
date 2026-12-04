@@ -367,8 +367,9 @@ var TRANSIT_ISLAND_SPOTS = [];
 //: Islands confirmed from a photograph where the aerial pass could not confirm them, by the
 //: survey's line ids (``lines`` in the islands file). 4137: the narrow island between
 //: Fillmore's southbound lanes and its right-turn lane at Chestnut (street photograph,
-//: 2026-11-26).
-const CONFIRMED_SURVEY_ISLAND_LINES = new Set([4137]);
+//: 2026-11-26). 6603: the triangle between Cervantes Boulevard and Fillmore at Bay, drawn as a
+//: stub with the road's grey over the rest of it (the owner, 2026-12-03).
+const CONFIRMED_SURVEY_ISLAND_LINES = new Set([4137, 6603]);
 //: The longest crossing drawn when the inventory and the photograph both have it (m), and the
 //: yellow of a school crossing's thermoplastic.
 const CROSSING_CONFIRMED_MAX_M = 60;

@@ -30,7 +30,7 @@ import bpy
 import mathutils
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from polyhaven_models import MODELS  # noqa: E402
+from polyhaven_models import MODELS, SETS  # noqa: E402
 
 BENCH_CLOSE = {"legs_single": 0.13, "arm_rest_01": 0.13, "legs_double": -0.15, "arm_rest_02": -0.15}
 BENCH_PIECES = ["seat", "seat_back", "back_support_l", "back_support_r", "arm_rest_01", "arm_rest_02",
@@ -42,6 +42,7 @@ def args():
     p.add_argument("--raw", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--preview", type=Path, default=None)
+    p.add_argument("--set", default="street", choices=sorted(SETS))
     return p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
 
@@ -63,6 +64,20 @@ def fit(name: str, spec: dict, raw: Path, row: dict, out: Path) -> dict:
         # one bench, its legs and arms brought in to the seat's ends.
         for o in meshes:
             o.location.x += BENCH_CLOSE.get(o.name, 0.0)
+        bpy.context.view_layer.update()
+    elif spec.get("keep"):
+        # One piece (or a few) of a set: the rest taken out. Kept pieces are brought together
+        # side by side (a set is laid out spread across the floor for its picture).
+        keep = list(spec["keep"])
+        for o in list(meshes):
+            if o.name not in keep:
+                bpy.data.objects.remove(o)
+        meshes = sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: keep.index(o.name))
+        x = 0.0
+        for o in meshes:
+            o.location.y = 0.0
+            o.location.x = x + o.dimensions.x / 2
+            x += o.dimensions.x + 0.02
         bpy.context.view_layer.update()
     before = tris(meshes)
     # One object: the pieces joined (a draw a material on the page, not one a piece).
@@ -101,9 +116,14 @@ def fit(name: str, spec: dict, raw: Path, row: dict, out: Path) -> dict:
         v.co.y -= centre.y
         v.co.z -= lo.z
     length, depth = hi.x - lo.x, hi.y - lo.y
-    sx = spec["length_m"] / length
-    sy = spec["depth_m"] / depth if spec.get("depth_m") else sx
-    obj.data.transform(mathutils.Matrix.Diagonal((sx, sy, 1.0, 1.0)))
+    # (What goes on a desk keeps the size Poly Haven measured it at.)
+    sx = 1.0 if spec.get("true_size") else spec.get("length_m", length) / length
+    sy = 1.0 if spec.get("true_size") else (spec["depth_m"] / depth if spec.get("depth_m") else sx)
+    sz = 1.0
+    # A thing modelled at the wrong size altogether: brought to its length, height and all.
+    if spec.get("uniform_m"):
+        sx = sy = sz = spec["uniform_m"] / length
+    obj.data.transform(mathutils.Matrix.Diagonal((sx, sy, sz, 1.0)))
     obj.data.update()
     # Cut to the budget.
     now = tris([obj])
@@ -182,14 +202,15 @@ def preview(out: Path, names: list[str], path: Path):
 def main():
     a = args()
     fetched = json.loads((a.raw / "fetched.json").read_text())["models"]
+    models = SETS[a.set]
     manifest_path = a.out / "models.json"
-    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"schema": "kerbside.street_models/1", "models": {}}
-    for name, spec in MODELS.items():
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"schema": f"kerbside.{a.set}_models/1", "models": {}}
+    for name, spec in models.items():
         manifest["models"][name] = fit(name, spec, a.raw, fetched[name], a.out)
         print(name, {k: manifest["models"][name][k] for k in ("triangles", "triangles_source", "size_m", "bytes")})
     manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
     if a.preview:
-        preview(a.out, list(MODELS), a.preview)
+        preview(a.out, list(models), a.preview)
 
 
 if __name__ == "__main__":

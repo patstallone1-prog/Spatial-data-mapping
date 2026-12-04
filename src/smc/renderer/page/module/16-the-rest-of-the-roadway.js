@@ -56,7 +56,13 @@ const ISLAND_RINGS = ORTHO_ISLANDS?.schema === "kerbside.islands/1" ? (ORTHO_ISL
   // (And those confirmed from a photograph: module 15 CONFIRMED_SURVEY_ISLAND_LINES.)
   .filter((island) => (typeof surveyedIslandKept === "function" ? surveyedIslandKept(island)
     : island.basis !== "survey_unconfirmed" || island.closed_in_survey))
-  .map((island) => island.p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }))
+  .map((island) => {
+    const ring = island.p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+    // (Confirmed from a photograph by the owner: laid whole, over whatever roadway the street
+    // centre lines put there -- islandRingOffRoadway.)
+    if (typeof CONFIRMED_SURVEY_ISLAND_LINES !== "undefined" && (island.lines || []).some((id) => CONFIRMED_SURVEY_ISLAND_LINES.has(id))) ring.confirmed = true;
+    return ring;
+  })
   .filter((ring) => ring.length >= 4) : null;
 
 //: The way a one-way ``way`` carries traffic at (x, z), as a unit x/z vector; null on a two-way
@@ -305,7 +311,10 @@ function islandRingOffRoadway(ring, plan = null) {
     inside += 1;
     if (onRoad(x, z)) road += 1;
   }
-  if (!road) { islandStats.kept += 1; if (plan) { plan.push({ ring, out: null }); return null; } return ring; }
+  // An island the owner has confirmed is there whole, whatever roadway the page's streets lay over
+  // it (the triangle at Fillmore, Cervantes and Bay was mostly "on the roadway" and dropped to a
+  // stub: 2026-12-03).
+  if (!road || ring.confirmed) { islandStats.kept += 1; if (ring.confirmed) islandStats.confirmed = (islandStats.confirmed || 0) + 1; if (plan) { plan.push({ ring, out: null }); return null; } return ring; }
   // A median: long and narrow down the street it divides. The page's carriageway is laid from the
   // street's centre line and covers it, but it is the street's own island, its sections either
   // side of each crossing one line of kerb (2026-11-25: Fillmore's, between Chestnut and Bay, was

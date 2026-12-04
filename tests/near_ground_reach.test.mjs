@@ -114,23 +114,33 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   assert.match(src, /float kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : \$\{median \? "kbSwGrG\.x" : "max\(kbSwGrG\.x, kbSwGrG\.y\)"\};/);
   assert.doesNotMatch(src, /kbSwHalf - kbSwJ\) \/ kbSwPx/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);
-  // One grid over the world, cut once: three-foot squares from the world's origin, turned to
-  // the nearest walk's way (walkGrid), so overlapping and meeting walks cut the same lines.
-  assert.match(src, /vec2 kbSwG = vec2\(dot\(kbNsW\.xz, kbSwDir\), dot\(kbNsW\.xz, vec2\(-kbSwDir\.y, kbSwDir\.x\)\)\) \/ \$\{M\};/);
-  assert.match(src, /texture2D\(kbSwGrid, \(floor\(kbSwGc\) \+ 0\.5\) \/ kbSwGridBox\.w\)/);
+  // The squares' frame from walkGrid: a street grid's from the world's origin (walks on it cut the
+  // same lines), a bending walk's own along it from its kerb -- eased between the cells of the one
+  // walk round the point, so a bend's squares carry on without the zig-zag (2026-12-03).
+  assert.match(src, /vec2 \$\{g\} = vec2\(dot\(\$\{g\}r, \$\{g\}d\) \+ \$\{F\}\.a, dot\(\$\{g\}r, vec2\(-\$\{g\}d\.y, \$\{g\}d\.x\)\) \* \$\{g\}s\);/);
+  assert.match(src, /vec2 kbSwCell = \(floor\(kbSwGc\) \+ 0\.5\) \/ kbSwGridBox\.w;/);
+  assert.match(src, /if \(abs\(kbSwN\$\{k\}\.x - kbSwG0\.x\) < 0\.6 && abs\(kbSwN\$\{k\}\.y - kbSwG0\.y\) < 0\.6\)/, "only the one walk's cells eased together");
+  // Where no walk is near: the mesh's own way, from the world's origin.
+  assert.match(src, /kbSwG = vec2\(dot\(kbNsW\.xz, kbSwDir\), dot\(kbNsW\.xz, vec2\(-kbSwDir\.y, kbSwDir\.x\)\)\) \/ \$\{M\};/);
   assert.doesNotMatch(src, /vMapUv \* \$\{Number\(slabs\)/, "no walk's own UV grid");
+  // The curb's six-inch top has no squares: only the joint behind it.
+  assert.match(src, /float kbSwJ = \$\{walk\}\.0 > 0\.5 && kbSwUp > 0\.5 && kbSwLip < 0\.5 \?/);
+  assert.match(src, /kbSwLipJ = abs\(kbSwLipD - \$\{f\(Q\.lip_m\)\}\)/);
 });
 
 test("each square its own shade, greys mostly, middle tones common, near its neighbours', its own roughness", () => {
   const src = M02.slice(M02.indexOf("NEAR_SURFACE.walkSquares ||="), M02.indexOf("NEAR_SURFACE.scoredNormal ||="));
   const q = Function(`return ${src.slice(src.indexOf("{"), src.indexOf("};") + 1)}`)();
   const hex = (l, t) => t.map((c) => Math.round(Math.min(1, l * c) * 255));
-  // Greys within the owner's samples (#8A8D8D..#ADAEA9), the buff about #C2B79C, conservative.
-  assert.ok(q.grey.share > 0.6 && q.grey.share < 0.85);
-  for (const l of [q.grey.lo, q.grey.hi]) for (const v of hex(l, q.grey.tint)) assert.ok(v >= 0x8a && v <= 0xb0, `grey ${v}`);
-  const buff = hex((q.buff.lo + q.buff.hi) / 2, q.buff.tint), sample = [0xc2, 0xb7, 0x9c];
-  assert.ok(buff.every((v, i) => Math.abs(v - sample[i]) <= 20) && buff[0] > buff[2] + 15, `buff ${buff}`);
-  assert.ok(q.rough[0] >= 0.7 && q.rough[1] <= 0.95 && q.kin > 0 && q.kin < 1);
+  // Greys warm and low in saturation, #989894..#B8B7B2 (the review the owner passed on, 2026-12-03),
+  // the buff an accent about #C4B9A5..#D1C7B5.
+  assert.ok(q.grey.share > 0.7 && q.grey.share < 0.9);
+  for (const l of [q.grey.lo, q.grey.hi]) for (const v of hex(l, q.grey.tint)) assert.ok(v >= 0x94 && v <= 0xbc, `grey ${v}`);
+  for (const l of [q.grey.lo, q.grey.hi]) { const [r, , b] = hex(l, q.grey.tint); assert.ok(r >= b && r - b <= 8, "warm, barely"); }
+  const buff = hex((q.buff.lo + q.buff.hi) / 2, q.buff.tint), sample = [0xca, 0xc0, 0xad];
+  assert.ok(buff.every((v, i) => Math.abs(v - sample[i]) <= 14) && buff[0] > buff[2] + 15, `buff ${buff}`);
+  assert.ok(q.rough[0] >= 0.6 && q.rough[1] <= 0.92 && q.kin > 0 && q.kin < 1 && q.joint_rough >= 0.93);
+  assert.ok(q.warm > 0.01 && q.warm <= 0.04 && q.damp > 0 && q.damp <= 0.1 && Math.abs(q.lip_m - 0.1524) < 1e-9);
   assert.match(src, /\(kbSwH1 \+ kbSwH2 \+ kbSwH3\) \/ 3\.0/, "the mean of three draws: middle tones common");
   assert.match(src, /mix\(\(kbSwH1 \+ kbSwH2 \+ kbSwH3\) \/ 3\.0, kbSwKin,/, "part its neighbourhood's");
   // The roughness reaches the light and the sun's glint.
@@ -140,6 +150,7 @@ test("each square its own shade, greys mostly, middle tones common, near its nei
   const slab = M09.slice(M09.indexOf("function sidewalkSlab("), M09.indexOf("function sidewalkTexture("));
   assert.doesNotMatch(slab, /fillRect\(0, 0, size, 2\)|lineTo\(size - 1, size - 1\)/);
   assert.match(M05, /NEAR_SURFACE\.walkGrid\?\.add\(left\.map/);
+  assert.match(M05, /\{ left, right, street: surface === "walk_underlay" \? 0 : kerbStreetSide\(left, right\),/);
 });
 
 test("every kind of paved ground drawn near you is one of the near finishes", () => {
