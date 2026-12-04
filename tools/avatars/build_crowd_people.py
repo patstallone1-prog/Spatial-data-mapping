@@ -3,6 +3,7 @@ inside Blender with MPFB:
 
     ~/Applications/Blender.app/Contents/MacOS/Blender -b --python tools/avatars/build_crowd_people.py -- \
         --out build/crowd --soldier path/to/Soldier.glb [--only male]
+    (or ``--clips-from <an earlier crowd build>`` for its Idle, Walk and Run instead of the Soldier's)
 
 One GLB per sex: the MakeHuman body as its low-poly proxy (female1605 / male1591: ~3,000
 triangles) on MPFB's Mixamo skeleton, with Idle, Walk and Run (the three.js Soldier's Mixamo
@@ -15,8 +16,10 @@ Each mesh carries:
     so one mesh is any build and age (the page mixes them per person);
   - clothes: ``_shade``, the garment's own texture as light and dark (folds, seams, pockets),
     so the page needs no clothes textures and colours each person's clothes itself;
-  - the body: ``_cover``, a bit per part (its MakeHuman delete group): the skin under what a
-    person wears is not drawn.
+  - the body: ``_cover0`` .. ``_cover3``, a bit per part (its MakeHuman delete group) in four
+    words of 12 bits (exact in floats): the skin under what a person wears is not drawn. (One
+    float of 24 bits was too few: the men's parts had 26.) ``_cover`` keeps the first 24 for the
+    page as it was.
 Hair, eyebrows and eyes keep a small texture (alpha). The skins are written as JPEGs, two a sex
 (young, old), toned per person by the page. ``crowd.json`` lists the parts, their slots, bits
 and credits. Everything here is CC0 (the two AGPL beards are left out).
@@ -83,7 +86,32 @@ PARTS = [
     ("eyebrows", "eyebrows", "eyebrow001", "Eyebrows", ["male", "female"], 0, True),
     ("eyebrows", "eyebrows", "eyebrow006", "Eyebrows", ["male", "female"], 0, True),
     ("eyes", "eyes", "low-poly", "Eyes", ["male", "female"], 0, True),
+    # The community packs (CC0; docs/98 G): what is worn on a San Francisco street, whole -- a
+    # top, a pair of trousers or shorts, a skirt, a dress (top and bottom in one), shoes and boots.
+    # (Left out: the costume pieces -- the harem trousers, the kimono, the tunic, the flapper
+    # dress, the hero and pirate boots, the go-go and water boots.)
+    *[("top", "clothes", a, "Clothes", ["male"], 1300, False)
+      for a in ["elvs_crude_t-shirt_male", "namuhekam_male_polo_shirt"]],
+    *[("top", "clothes", a, "Clothes", ["female"], 1300, False)
+      for a in ["joepal_crude_t-shirt_female", "toigo_camisole_top", "toigo_keyhole_tank_top"]],
+    *[("top", "clothes", a, "Clothes", ["male", "female"], 1300, False)
+      for a in ["toigo_basic_tucked_t-shirt", "toigo_fisherman_sweater"]],
+    *[("bottom", "clothes", a, "Clothes", ["male", "female"], 1300, False)
+      for a in ["cortu_cargo_pants", "toigo_wool_pants", "cortu_jeans_shorts"]],
+    *[("bottom", "clothes", a, "Clothes", ["female"], 1300, False)
+      for a in ["frankyaye_mini_skirt_01", "toigo_tiered_mini_skirt", "toigo_tiered_skirt", "toigo_long_full_skirt"]],
+    *[("dress", "clothes", a, "Clothes", ["female"], 2000, False)
+      for a in ["toigo_shift_dress", "toigo_halter_dress_knee_length", "toigo_halter_dress_midi",
+                "toigo_keyhole_neck_dress", "toigo_dress_with_tiered_skirt", "toigo_camisole_dress_with_full_skirt"]],
+    *[("shoes", "clothes", a, "Clothes", ["male"], 420, False)
+      for a in ["toigo_ankle_boots_male", "culturalibre_male_boots"]],
+    *[("shoes", "clothes", a, "Clothes", ["female"], 420, False)
+      for a in ["toigo_flats", "toigo_ballet_flats", "cortu_t-bar", "toigo_ankle_boots_female"]],
+    ("shoes", "clothes", "toigo_mj_cloth_shoes", "Clothes", ["male", "female"], 420, False),
 ]
+#: The body's cover: bits a word (exact in a float), and how many words.
+COVER_WORD_BITS = 12
+COVER_WORDS = 4
 SKINS = {
     "male": ("young_caucasian_male", "old_caucasian_male"),
     "female": ("young_caucasian_female", "old_caucasian_female"),
@@ -92,14 +120,18 @@ PART_TEXTURE_PX = 256
 SKIN_PX = 512
 CREDIT = (
     "MakeHuman system assets (CC0: Data Collection AB, Joel Palmius, Jonas Hauquier), MakeHuman community "
-    "bodyparts05 beards (CC0: RehmanPolanski); bodies made with MPFB; motion: the three.js Soldier's Mixamo clips."
+    "bodyparts05 beards (CC0: RehmanPolanski); MakeHuman community packs shirts01, pants01, skirts01, dress01, "
+    "shoes01 (CC0: Toigo, Cortu, Elvs, Joepal, Namuhekam, Frankyaye, Culturalibre); bodies made with MPFB; "
+    "motion: the three.js Soldier's Mixamo clips."
 )
 
 
 def args():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--soldier", type=Path, required=True)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--soldier", type=Path, help="the three.js Soldier.glb, its clips retargeted")
+    src.add_argument("--clips-from", type=Path, help="a crowd build's folder: its <sex>.glb's clips, already on these bones")
     p.add_argument("--only", choices=["male", "female"])
     return p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
 
@@ -460,7 +492,50 @@ def make_cap(rig, base, marks, kind: str):
 # ---- one sex --------------------------------------------------------------------------------
 
 
-def build(sex: str, soldier: Path, out: Path) -> dict:
+def clips_from(path: Path, rig) -> list:
+    """Idle, Walk and Run from an earlier crowd build's GLB (the same MPFB Mixamo skeleton): each
+    baked onto ``rig`` bone for bone in world space, so how the importer turns the bones does not
+    matter."""
+    before, before_actions = set(bpy.data.objects), set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    new = [o for o in bpy.data.objects if o not in before]
+    src = next(o for o in new if o.type == "ARMATURE")
+    imported = [a for a in bpy.data.actions if a not in before_actions]
+    rig.animation_data_create()
+    src.animation_data_create()
+    clips = []
+    for name in av.SOLDIER_CLIPS:
+        act = next(a for a in imported if a.name == name or a.name.split("|")[-1] == name or a.name.startswith(name + "_"))
+        src.animation_data.action = act
+        if getattr(act, "slots", None) and hasattr(src.animation_data, "action_slot"):
+            src.animation_data.action_slot = act.slots[0]
+        start, end = (int(round(f)) for f in act.frame_range)
+        for pb in rig.pose.bones:
+            if pb.name in src.pose.bones:
+                c = pb.constraints.new("COPY_TRANSFORMS")
+                c.target, c.subtarget = src, pb.name
+        bpy.ops.object.select_all(action="DESELECT")
+        rig.hide_set(False)
+        rig.select_set(True)
+        bpy.context.view_layer.objects.active = rig
+        bpy.ops.object.mode_set(mode="POSE")
+        bpy.ops.pose.select_all(action="SELECT")
+        bpy.ops.nla.bake(frame_start=start, frame_end=end, only_selected=False, visual_keying=True,
+                         clear_constraints=True, use_current_action=False, bake_types={"POSE"})
+        bpy.ops.object.mode_set(mode="OBJECT")
+        baked = rig.animation_data.action
+        rig.animation_data.action = None
+        baked.name = name
+        clips.append(baked)
+        print(f"  clip {name}: frames {start}-{end} from {path.name}", flush=True)
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for a in imported:
+        bpy.data.actions.remove(a)
+    return clips
+
+
+def build(sex: str, soldier: Path | None, out: Path, clips_dir: Path | None = None) -> dict:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     macro = TargetService.get_default_macro_info_dict()
     macro["gender"] = 1.0 if sex == "male" else 0.0
@@ -600,15 +675,26 @@ def build(sex: str, soldier: Path, out: Path) -> dict:
                 piece = name
             if piece in bits:
                 cover[i] |= 1 << bits[piece]
+    if len(bits) > COVER_WORD_BITS * COVER_WORDS:
+        raise SystemExit(f"{sex}: {len(bits)} cover bits, more than {COVER_WORD_BITS * COVER_WORDS}")
+    mask = (1 << COVER_WORD_BITS) - 1
+    for k in range(COVER_WORDS):
+        attr = body.data.attributes.new(f"_cover{k}", "FLOAT", "POINT")
+        attr.data.foreach_set("value", [float((c >> (k * COVER_WORD_BITS)) & mask) for c in cover])
+    # (The first 24 bits as one float, as the page before the words read it.)
     attr = body.data.attributes.new("_cover", "FLOAT", "POINT")
-    attr.data.foreach_set("value", [float(c) for c in cover])
+    attr.data.foreach_set("value", [float(c & ((1 << 24) - 1)) for c in cover])
     body["kb"] = json.dumps({"slot": "body"})
     # (The skin is the page's to load: skins/*.jpg; no image goes in the GLB.)
     body.data.materials.clear()
     body.data.materials.append(bpy.data.materials.new("skin"))
-    # Motion: the Soldier's clips on the skeleton.
-    soldier_arm, soldier_objs = av.import_soldier(soldier)
-    clips = [av.retarget(soldier_arm, rig, clip) for clip in av.SOLDIER_CLIPS]
+    # Motion: the Soldier's clips on the skeleton (retargeted, or an earlier build's as they were).
+    if clips_dir:
+        soldier_objs = []
+        clips = clips_from(clips_dir / f"{sex}.glb", rig)
+    else:
+        soldier_arm, soldier_objs = av.import_soldier(soldier)
+        clips = [av.retarget(soldier_arm, rig, clip) for clip in av.SOLDIER_CLIPS]
     for clip in clips:
         clip.use_fake_user = True
         rig.animation_data.nla_tracks.new().strips.new(clip.name, 0, clip)
@@ -657,6 +743,7 @@ def build(sex: str, soldier: Path, out: Path) -> dict:
         "height_m": round(height, 3),
         "parts": out_parts,
         "bits": len(bits),
+        "cover_words": COVER_WORDS,
         "body_triangles": sum(len(p.vertices) - 2 for p in body.data.polygons),
         "jaw_pivot": jaw_pivot,
     }
@@ -689,7 +776,7 @@ def main():
     a = args()
     built = {}
     for sex in [a.only] if a.only else ["male", "female"]:
-        built[sex] = build(sex, a.soldier, a.out)
+        built[sex] = build(sex, a.soldier, a.out, a.clips_from)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     skins = write_skins(a.out)
     manifest = {

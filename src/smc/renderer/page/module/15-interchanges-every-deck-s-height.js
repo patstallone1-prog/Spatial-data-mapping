@@ -374,20 +374,516 @@ const CONFIRMED_SURVEY_ISLAND_LINES = new Set([4137, 6603]);
 //: yellow of a school crossing's thermoplastic.
 const CROSSING_CONFIRMED_MAX_M = 60;
 const CROSSING_SCHOOL_YELLOW = 0xe9bd2f;
+//: Whether an island of the islands file stands without further evidence: the photograph saw it
+//: raised, or the owner confirmed it. An unconfirmed survey ring stands only where the city's own
+//: records put something on it -- a light, a signal, a crossing (kbIslandEvidence).
 function surveyedIslandKept(island) {
   // (A photograph-only outline the aerial review found cars driving over: module 00.)
   if (island.rejected_by) return false;
-  return island.basis !== "survey_unconfirmed" || Boolean(island.closed_in_survey)
+  return island.basis !== "survey_unconfirmed"
     || (island.lines || []).some((id) => CONFIRMED_SURVEY_ISLAND_LINES.has(id));
 }
-//: The kept islands as x/z rings with their bounds: [{ ring, x0, z0, x1, z1 }].
-const SURVEYED_ISLANDS = (typeof ORTHO_ISLANDS !== "undefined" && ORTHO_ISLANDS?.schema === "kerbside.islands/1")
-  ? (ORTHO_ISLANDS.islands || []).filter(surveyedIslandKept)
-    .map((island) => island.p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }))
-    .filter((ring) => ring.length >= 4)
-    .map((ring) => ({ ring, x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
-      z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }))
-  : [];
+
+// ---- one island builder (docs/98) ----
+//
+// Every kerb island is decided here, once, before any street, crossing, pad, light or car needs
+// to know where it is. Its evidence is the survey's and the photograph's ring, the mapped closed
+// divider, the city's lights and signals standing on it and the crossings landing on it; its
+// shape is one to three shapes of fewer than ten sides, each sharing a whole side with another,
+// that hold every pad and pole. Nothing is trimmed to the lanes: the lanes keep clear of it
+// (people.mjs leftOf).
+//: ---- island shapes (pure) ----
+const ISLAND_BUILD = {
+  cell_m: 0.25, join_m: 2.5, sliver_m: 0.5, min_m2: 1.0, area_max_m2: 2500,
+  pole_reach_m: 1.5, pole_clear_m: 0.45, pad_reach_m: 3.0, pad_setback_m: 0.18, pad_depth_m: 0.91, pad_w_m: 1.52,
+  sides_max: 9, shapes_max: 3, split_sides_max: 23, fit_one: 0.88, fit_gain: 0.05, shared_side_min_m: 0.6, piece_min_m2: 0.3, thin_m: 0.06,
+};
+function kbRingArea(r) {
+  let a = 0;
+  for (let i = 0; i < r.length; i += 1) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a / 2;
+}
+function kbInRing(x, z, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, zi] = r[i], [xj, zj] = r[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+function kbSegCross(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12));
+}
+//: Whether ``r`` is a simple ring (no two of its sides cross).
+function kbRingSimple(r) {
+  const n = r.length;
+  for (let i = 0; i < n; i += 1) for (let j = i + 2; j < n; j += 1) {
+    if (i === 0 && j === n - 1) continue;
+    if (kbSegCross(r[i], r[(i + 1) % n], r[j], r[(j + 1) % n])) return false;
+  }
+  return true;
+}
+function kbSegDist(x, z, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+  const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+}
+function kbRingDist(x, z, r) {
+  let d = Infinity;
+  for (let i = 0; i < r.length; i += 1) d = Math.min(d, kbSegDist(x, z, r[i], r[(i + 1) % r.length]));
+  return d;
+}
+//: The nearest point of ring ``r``'s edge to (x, z).
+function kbRingNearest(x, z, r) {
+  let best = null, bd = Infinity;
+  for (let i = 0; i < r.length; i += 1) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+    const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+    const px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < bd) { bd = d; best = [px, pz]; }
+  }
+  return best;
+}
+//: A grid over ``box`` ([x0, z0, x1, z1]) of ``cell`` m: { W, H, x0, z0, cell, m (Uint8Array) }.
+function kbGrid(box, cell, pad) {
+  const x0 = Math.floor(box[0] / cell) * cell - pad * cell, z0 = Math.floor(box[1] / cell) * cell - pad * cell;
+  const W = Math.ceil((box[2] - x0) / cell) + pad + 1, H = Math.ceil((box[3] - z0) / cell) + pad + 1;
+  return { W, H, x0, z0, cell, m: new Uint8Array(W * H) };
+}
+//: Ring ``r`` drawn on grid ``g`` (cells whose middle is inside): into ``into`` (default g.m).
+function kbFill(g, r, into = g.m) {
+  const { W, H, x0, z0, cell } = g;
+  let n = 0;
+  for (let y = 0; y < H; y += 1) {
+    const z = z0 + (y + 0.5) * cell, xs = [];
+    for (let k = 0; k < r.length; k += 1) { const a = r[k], b = r[(k + 1) % r.length]; if ((a[1] > z) !== (b[1] > z)) xs.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])); }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const c0 = Math.max(0, Math.ceil((xs[k] - x0) / cell - 0.5)), c1 = Math.min(W - 1, Math.floor((xs[k + 1] - x0) / cell - 0.5));
+      for (let x = c0; x <= c1; x += 1) { into[y * W + x] = 1; n += 1; }
+    }
+  }
+  return n;
+}
+//: A band ``w`` wide from a to b (a pole's or a pad's bridge to its island).
+function kbCapsule(a, b, w) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9, nx = -dz / L * w / 2, nz = dx / L * w / 2;
+  const ux = dx / L * w / 2, uz = dz / L * w / 2;
+  return [[a[0] + nx - ux, a[1] + nz - uz], [b[0] + nx + ux, b[1] + nz + uz], [b[0] - nx + ux, b[1] - nz + uz], [a[0] - nx - ux, a[1] - nz - uz]];
+}
+function kbGrow(src, W, H, r) {
+  const mid = new Uint8Array(W * H), out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y += 1) { let last = -1e9; for (let x = 0; x < W; x += 1) { if (src[y * W + x]) last = x; if (x - last <= r) mid[y * W + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x -= 1) { if (src[y * W + x]) last = x; if (last - x <= r) mid[y * W + x] = 1; } }
+  for (let x = 0; x < W; x += 1) { let last = -1e9; for (let y = 0; y < H; y += 1) { if (mid[y * W + x]) last = y; if (y - last <= r) out[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= 0; y -= 1) { if (mid[y * W + x]) last = y; if (last - y <= r) out[y * W + x] = 1; } }
+  return out;
+}
+function kbShrink(src, W, H, r) {
+  const inv = new Uint8Array(W * H); for (let i = 0; i < inv.length; i += 1) inv[i] = src[i] ? 0 : 1;
+  const g = kbGrow(inv, W, H, r); for (let i = 0; i < g.length; i += 1) g[i] = g[i] ? 0 : 1;
+  return g;
+}
+//: The 4-joined pieces of a grid, each a list of cells.
+function kbPieces(src, W, H) {
+  const seen = new Uint8Array(W * H), out = [];
+  for (let i = 0; i < src.length; i += 1) {
+    if (!src[i] || seen[i]) continue;
+    const list = [i]; seen[i] = 1;
+    for (let k = 0; k < list.length; k += 1) {
+      const c = list[k], x = c % W, y = (c - x) / W;
+      for (const n of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, y > 0 ? c - W : -1, y < H - 1 ? c + W : -1]) if (n >= 0 && src[n] && !seen[n]) { seen[n] = 1; list.push(n); }
+    }
+    out.push(list);
+  }
+  return out;
+}
+//: A piece's outer outline in metres: the middles of its boundary's unit edges, in order.
+function kbOutline(list, g) {
+  const { W, H, x0, z0, cell } = g, on = new Uint8Array(W * H);
+  for (const c of list) on[c] = 1;
+  const at = (x, y) => x >= 0 && y >= 0 && x < W && y < H && on[y * W + x] === 1;
+  const next = new Map(), key = (x, y) => y * (W + 1) + x;
+  const add = (ax, ay, bx, by) => { const k = key(ax, ay); if (!next.has(k)) next.set(k, []); next.get(k).push([bx, by]); };
+  for (const c of list) {
+    const x = c % W, y = (c - x) / W;
+    if (!at(x, y - 1)) add(x + 1, y, x, y);
+    if (!at(x + 1, y)) add(x + 1, y + 1, x + 1, y);
+    if (!at(x, y + 1)) add(x, y + 1, x + 1, y + 1);
+    if (!at(x - 1, y)) add(x, y, x, y + 1);
+  }
+  let best = null;
+  while (next.size) {
+    const [k0] = next.keys(), loop = [];
+    let x = k0 % (W + 1), y = (k0 - x) / (W + 1), dx = 0, dy = 0;
+    for (let guard = 0; guard < 4 * W * H + 8; guard += 1) {
+      const k = key(x, y), outs = next.get(k);
+      if (!outs) break;
+      let pick = 0;
+      if (outs.length > 1) { let most = -Infinity; outs.forEach(([bx, by], i) => { const cr = dx * (by - y) - dy * (bx - x); if (cr > most) { most = cr; pick = i; } }); }
+      const [bx, by] = outs.splice(pick, 1)[0];
+      if (!outs.length) next.delete(k);
+      loop.push([x, y]); dx = bx - x; dy = by - y; x = bx; y = by;
+      if (key(x, y) === k0) break;
+    }
+    const area = Math.abs(kbRingArea(loop));
+    if (!best || area > best.area) best = { loop, area };
+  }
+  if (!best || best.loop.length < 4) return null;
+  return best.loop.map(([x, y], i) => { const [nx, ny] = best.loop[(i + 1) % best.loop.length]; return [x0 + (x + nx) / 2 * cell, z0 + (y + ny) / 2 * cell]; });
+}
+//: Douglas and Peucker on a closed ring, within ``tol`` (the grid's stair read as the line it is).
+function kbThin(r, tol) {
+  const n = r.length;
+  if (n < 5) return r.slice();
+  let far = 0, fd = -1;
+  for (let i = 1; i < n; i += 1) { const d = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (d > fd) { fd = d; far = i; } }
+  const keep = new Uint8Array(n); keep[0] = keep[far] = 1;
+  const stack = [[0, far], [far, n]];
+  while (stack.length) {
+    const [i, j] = stack.pop(), a = r[i], b = r[j % n];
+    let worst = -1, wd = tol;
+    for (let k = i + 1; k < j; k += 1) { const d = kbSegDist(r[k][0], r[k][1], a, b); if (d > wd) { wd = d; worst = k; } }
+    if (worst >= 0) { keep[worst] = 1; stack.push([i, worst], [worst, j]); }
+  }
+  return r.filter((_, i) => keep[i]);
+}
+//: Visvalingam and Whyatt: ``r`` reduced a corner at a time (the one whose triangle is least)
+//: down to ``least`` corners, the ring kept simple and every point of ``need`` kept inside. The
+//: ring at each count on the way: Map(count -> ring).
+function kbReduce(r, least, need = []) {
+  const steps = new Map();
+  let cur = r.slice();
+  steps.set(cur.length, cur);
+  const okAfter = (next, i) => {
+    // (Only the new side can cross another.)
+    const n = next.length, a = next[(i - 1 + n) % n], c = next[i % n];
+    for (let k = 0; k < n; k += 1) {
+      const p = next[k], q = next[(k + 1) % n];
+      if (p === a || q === a || p === c || q === c) continue;
+      if (kbSegCross(a, c, p, q)) return false;
+    }
+    return need.every(([x, z]) => kbInRing(x, z, next));
+  };
+  while (cur.length > Math.max(3, least)) {
+    const n = cur.length;
+    const order = cur.map((b, i) => {
+      const a = cur[(i - 1 + n) % n], c = cur[(i + 1) % n];
+      return [Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2, i];
+    }).sort((p, q) => p[0] - q[0]);
+    let done = false;
+    for (const [, i] of order) {
+      const next = cur.slice(0, i).concat(cur.slice(i + 1));
+      if (Math.abs(kbRingArea(next)) < 1e-6 || !okAfter(next, i)) continue;
+      cur = next; done = true; break;
+    }
+    if (!done) break;
+    steps.set(cur.length, cur);
+  }
+  return steps;
+}
+//: How well ring ``r`` covers grid ``g``'s mask: intersection over union of their cells.
+function kbFit(g, r) {
+  const mine = new Uint8Array(g.W * g.H);
+  kbFill(g, r, mine);
+  let both = 0, either = 0;
+  for (let i = 0; i < mine.length; i += 1) { if (mine[i] && g.m[i]) both += 1; if (mine[i] || g.m[i]) either += 1; }
+  return either ? both / either : 0;
+}
+//: Whether the chord from corner i to corner j of ``r`` lies inside it.
+function kbChordInside(r, i, j) {
+  const n = r.length, a = r[i], b = r[j];
+  for (let k = 0; k < n; k += 1) {
+    const kk = (k + 1) % n;
+    if (k === i || kk === i || k === j || kk === j) continue;
+    if (kbSegCross(a, b, r[k], r[kk])) return false;
+  }
+  for (const t of [0.25, 0.5, 0.75]) if (!kbInRing(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, r)) return false;
+  return true;
+}
+//: ``r`` cut along one chord into two pieces of at most ``most`` corners, the largest piece as
+//: large as it can be; null where none does. Each piece has the chord as a whole side.
+function kbSplitTwo(r, most, B = ISLAND_BUILD) {
+  const n = r.length;
+  let best = null;
+  for (let i = 0; i < n; i += 1) for (let j = i + 2; j < n; j += 1) {
+    if (i === 0 && j === n - 1) continue;
+    const A = r.slice(i, j + 1), C = r.slice(j).concat(r.slice(0, i + 1));
+    if (A.length > most || C.length > most) continue;
+    if (Math.hypot(r[j][0] - r[i][0], r[j][1] - r[i][1]) < B.shared_side_min_m || !kbChordInside(r, i, j)) continue;
+    const aA = Math.abs(kbRingArea(A)), aC = Math.abs(kbRingArea(C));
+    if (aA < B.piece_min_m2 || aC < B.piece_min_m2) continue;
+    const score = Math.max(aA, aC);
+    if (!best || score > best.score) best = { score, pieces: aA >= aC ? [A, C] : [C, A] };
+  }
+  return best ? best.pieces : null;
+}
+//: ``r`` as 1-3 pieces of at most ``B.sides_max`` corners: one cut (two pieces), or two (three):
+//: the second cut is across one of the first two pieces, so the first cut stays a whole side of
+//: one of its halves -- every piece shares a whole side with another. Null where it cannot be.
+function kbSplit(r, B = ISLAND_BUILD) {
+  const most = B.sides_max;
+  if (r.length <= most) return [r];
+  const two = kbSplitTwo(r, most, B);
+  if (two) return two;
+  // Three: a first cut leaving one piece of at most ``most`` and one that two more pieces can make.
+  const n = r.length;
+  let best = null;
+  for (let i = 0; i < n; i += 1) for (let j = i + 2; j < n; j += 1) {
+    if (i === 0 && j === n - 1) continue;
+    const A = r.slice(i, j + 1), C = r.slice(j).concat(r.slice(0, i + 1));
+    const [small, big] = A.length <= C.length ? [A, C] : [C, A];
+    if (small.length > most || big.length > 2 * most - 2) continue;
+    if (Math.hypot(r[j][0] - r[i][0], r[j][1] - r[i][1]) < B.shared_side_min_m || !kbChordInside(r, i, j)) continue;
+    if (Math.abs(kbRingArea(small)) < B.piece_min_m2) continue;
+    const rest = kbSplitTwo(big, most, B);
+    if (!rest) continue;
+    const pieces = [small, ...rest], score = Math.max(...pieces.map((p) => Math.abs(kbRingArea(p))));
+    if (!best || score > best.score) best = { score, pieces: pieces.sort((p, q) => Math.abs(kbRingArea(q)) - Math.abs(kbRingArea(p))) };
+  }
+  return best ? best.pieces : null;
+}
+//: Whether pieces ``P`` each share a whole side (at least ``min`` m) with another piece.
+function kbSharesSides(P, min = ISLAND_BUILD.shared_side_min_m) {
+  if (P.length < 2) return true;
+  const key = (a, b) => { const s = [a, b].map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).sort(); return s.join("|"); };
+  const sides = P.map((r) => new Set(r.map((p, i) => [p, r[(i + 1) % r.length]]).filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) >= min).map(([a, b]) => key(a, b))));
+  return sides.every((S, i) => sides.some((T, j) => j !== i && [...S].some((k) => T.has(k))));
+}
+//: The shapes of one island from its outline (``outline``), on its grid (``g``, the mask), keeping
+//: every ``need`` point inside: { shapes, fit, sides }.
+function kbIslandShapes(outline, g, need = [], B = ISLAND_BUILD) {
+  let r = kbThin(outline, B.thin_m);
+  if (kbRingArea(r) < 0) r = r.slice().reverse();
+  if (!kbRingSimple(r)) r = outline.slice();
+  const steps = kbReduce(r, 3, need);
+  const counts = [...steps.keys()].sort((a, b) => a - b);
+  const fitOf = new Map();
+  const fit = (k) => { if (!fitOf.has(k)) fitOf.set(k, kbFit(g, steps.get(k))); return fitOf.get(k); };
+  // One shape: the fewest sides, 3 to 9, that fit.
+  const ones = counts.filter((k) => k <= B.sides_max);
+  let one = ones.find((k) => fit(k) >= B.fit_one);
+  if (one === undefined && ones.length) one = ones.reduce((a, b) => (fit(b) > fit(a) ? b : a));
+  if (one !== undefined && fit(one) >= B.fit_one) return { shapes: [steps.get(one)], fit: fit(one), sides: one };
+  // Two or three, only where they fit clearly better than the one: the fewest corners that fit,
+  // or failing that the most a split can take.
+  const oneFit = one === undefined ? 0 : fit(one);
+  const multi = counts.filter((c) => c > B.sides_max && c <= B.split_sides_max);
+  const tries = multi.filter((k) => fit(k) >= B.fit_one);
+  if (multi.length && !tries.includes(multi[multi.length - 1])) tries.push(multi[multi.length - 1]);
+  for (const k of tries) {
+    if (fit(k) < oneFit + B.fit_gain) continue;
+    const pieces = kbSplit(steps.get(k), B);
+    if (pieces && kbSharesSides(pieces, B.shared_side_min_m)) return { shapes: pieces, fit: fit(k), sides: k };
+  }
+  if (one !== undefined) return { shapes: [steps.get(one)], fit: oneFit, sides: one };
+  return { shapes: [steps.get(counts[0])], fit: fit(counts[0]), sides: counts[0] };
+}
+//: Islands from their evidence. ``items``: [{ ring, kind }] (kind "ring": an island's own outline;
+//: "pole": a light's disc; "pad": a crossing pad's rectangle), each with ``anchor`` for a pole or
+//: pad (the ring point its bridge runs to; null for a ring). Rings near each other are one island
+//: (closed over gaps under ``join_m``). Returns [{ shapes, outline, fit, sides, area, need }].
+function kbIslandsFrom(items, B = ISLAND_BUILD) {
+  const rings = items.filter((it) => it.kind === "ring");
+  if (!rings.length) return [];
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const it of items) for (const [x, z] of it.ring) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
+  const rj = Math.max(1, Math.round(B.join_m / 2 / B.cell_m)), ro = Math.max(1, Math.round(B.sliver_m / 2 / B.cell_m));
+  const g = kbGrid(box, B.cell_m, rj + ro + 3);
+  const { W, H } = g, need = new Uint8Array(W * H), needPts = [];
+  for (const it of rings) kbFill(g, it.ring);
+  for (const it of items) {
+    if (it.kind === "ring") continue;
+    const here = new Uint8Array(W * H);
+    kbFill(g, it.ring, here);
+    if (it.anchor) {
+      let cx = 0, cz = 0; for (const [x, z] of it.ring) { cx += x; cz += z; } cx /= it.ring.length; cz /= it.ring.length;
+      kbFill(g, kbCapsule([cx, cz], it.anchor, it.kind === "pole" ? 2 * B.pole_clear_m : Math.min(B.pad_w_m, 1.2)), here);
+    }
+    for (let i = 0; i < here.length; i += 1) if (here[i]) { g.m[i] = 1; need[i] = 1; }
+    // (Its points, a little in from its corners, kept inside the shapes.)
+    let cx = 0, cz = 0; for (const [x, z] of it.ring) { cx += x; cz += z; } cx /= it.ring.length; cz /= it.ring.length;
+    for (const [x, z] of it.ring) needPts.push([cx + (x - cx) * 0.8, cz + (z - cz) * 0.8]);
+  }
+  // Gaps closed, slivers off (never a pad's or a pole's own ground), holes filled.
+  let M = kbShrink(kbGrow(g.m, W, H, rj), W, H, rj);
+  for (let i = 0; i < M.length; i += 1) if (g.m[i]) M[i] = 1;
+  const opened = kbGrow(kbShrink(M, W, H, ro), W, H, ro);
+  for (let i = 0; i < M.length; i += 1) if (M[i] && !opened[i] && !need[i]) M[i] = 0;
+  {
+    const inv = new Uint8Array(W * H); for (let i = 0; i < M.length; i += 1) inv[i] = M[i] ? 0 : 1;
+    for (const list of kbPieces(inv, W, H)) if (!list.some((c) => { const x = c % W, y = (c - x) / W; return x === 0 || y === 0 || x === W - 1 || y === H - 1; })) for (const c of list) M[c] = 1;
+  }
+  const out = [];
+  for (const list of kbPieces(M, W, H)) {
+    if (list.length * B.cell_m * B.cell_m < B.min_m2) continue;
+    const outline = kbOutline(list, g);
+    if (!outline) continue;
+    const gi = { ...g, m: new Uint8Array(W * H) };
+    for (const c of list) gi.m[c] = 1;
+    const mine = needPts.filter(([x, z]) => { const cx = Math.floor((x - g.x0) / g.cell), cy = Math.floor((z - g.z0) / g.cell); return cx >= 0 && cy >= 0 && cx < W && cy < H && gi.m[cy * W + cx] && kbInRing(x, z, outline); });
+    const fitted = kbIslandShapes(outline, gi, mine, B);
+    out.push({ ...fitted, outline: fitted.shapes.length === 1 ? fitted.shapes[0] : outline, area: list.length * B.cell_m * B.cell_m, need: mine.length });
+  }
+  return out;
+}
+//: ---- island shapes end ----
+
+//: The evidence of the region's islands, in page x/z: [{ id, ring, source, poles: [[x, z]],
+//: pads: [{ corners, at }] }] -- each ring of the islands file and each closed mapped divider,
+//: with the lights and signals standing on or by it and the crossings landing on it.
+async function kbIslandEvidence(B = ISLAND_BUILD) {
+  const toXZ = ([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; };
+  const boxOf = (r) => { let b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } return b; };
+  const cands = [];
+  if (ORTHO_ISLANDS?.schema === "kerbside.islands/1") {
+    for (const island of ORTHO_ISLANDS.islands || []) {
+      if (!Array.isArray(island.p) || island.p.length < 4 || island.rejected_by) continue;
+      const ring = island.p.map(toXZ);
+      if (Math.abs(kbRingArea(ring)) > B.area_max_m2) continue;
+      cands.push({ id: `survey:${(island.lines || []).join("+") || cands.length}`, ring, kept: surveyedIslandKept(island), source: island.basis, lines: island.lines || [] });
+    }
+  }
+  for (const way of DATA.ways || []) {
+    if (way.kind !== "divider" || !way.points || way.points.length < 4) continue;
+    const ring = typeof dividerIslandRing === "function" ? dividerIslandRing(way) : null;
+    if (!ring || ring.length < 3 || Math.abs(kbRingArea(ring)) < B.min_m2 || Math.abs(kbRingArea(ring)) > B.area_max_m2) continue;
+    if (typeof dividerFootprintIsRoadborne === "function" && !dividerFootprintIsRoadborne(way)) continue;
+    cands.push({ id: `divider:${way.osm_id ?? cands.length}`, ring, kept: true, source: "osm_divider", lines: [] });
+  }
+  for (const c of cands) { c.box = boxOf(c.ring); c.poles = []; c.pads = []; }
+  const near = (x, z, reach) => cands.filter((c) => x >= c.box[0] - reach && x <= c.box[2] + reach && z >= c.box[1] - reach && z <= c.box[3] + reach);
+  const onRoad = (x, z) => insideCarriageway(x, z, 0.3) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z));
+  // The city's lights and signals (sf-corridor-furniture.json).
+  let furniture = null;
+  try { furniture = typeof streetFurnitureOnce === "function" ? await streetFurnitureOnce() : null; } catch { furniture = null; }
+  const official = furniture?.geometry_based || {};
+  for (const item of (official.street_lights || []).concat(official.traffic_signals || [])) {
+    if (!item?.p || item.p.length < 2) continue;
+    const [x, z] = toXZ(item.p);
+    for (const c of near(x, z, B.pole_reach_m)) {
+      const inside = kbInRing(x, z, c.ring);
+      if (inside || (kbRingDist(x, z, c.ring) <= B.pole_reach_m && onRoad(x, z))) c.poles.push([x, z]);
+    }
+  }
+  // The crossings landing on each: through it, a pad each side; ending short of it, a pad at the end.
+  for (const way of DATA.ways || []) {
+    if (way.kind !== "crossing" || !way.points || way.points.length < 2) continue;
+    const pts = way.points.map(toXZ);
+    const b = boxOf(pts);
+    const cs = cands.filter((c) => !(b[0] > c.box[2] + B.pad_reach_m || b[2] < c.box[0] - B.pad_reach_m || b[1] > c.box[3] + B.pad_reach_m || b[3] < c.box[1] - B.pad_reach_m));
+    if (!cs.length) continue;
+    const padAt = (c, px, pz, ix, iz) => {
+      // A pad from the kerb at (px, pz), in along (ix, iz) (out of the crossing, onto the island).
+      const ax = -iz, az = ix, s = B.pad_setback_m, d = B.pad_depth_m, w = B.pad_w_m / 2;
+      const corners = [[px + ix * s - ax * w, pz + iz * s - az * w], [px + ix * s + ax * w, pz + iz * s + az * w],
+        [px + ix * (s + d) + ax * w, pz + iz * (s + d) + az * w], [px + ix * (s + d) - ax * w, pz + iz * (s + d) - az * w]];
+      c.pads.push({ corners, at: [px, pz], into: [ix, iz] });
+    };
+    for (const c of cs) {
+      for (let i = 1; i < pts.length; i += 1) {
+        const a = pts[i - 1], q = pts[i], L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+        if (!(L > 0.2)) continue;
+        const ux = (q[0] - a[0]) / L, uz = (q[1] - a[1]) / L;
+        for (let k = 0; k < c.ring.length; k += 1) {
+          const e0 = c.ring[k], e1 = c.ring[(k + 1) % c.ring.length];
+          if (!kbSegCross(a, q, e0, e1)) continue;
+          // Where the crossing's line meets this kerb.
+          const ex = e1[0] - e0[0], ez = e1[1] - e0[1], den = ux * ez - uz * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((e0[0] - a[0]) * ez - (e0[1] - a[1]) * ex) / den, px = a[0] + ux * t, pz = a[1] + uz * t;
+          const into = kbInRing(px + ux * 0.3, pz + uz * 0.3, c.ring) ? 1 : -1;
+          padAt(c, px, pz, ux * into, uz * into);
+        }
+      }
+      // An end short of the island, its line running on into it.
+      for (const [end, prev] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]]) {
+        if (kbInRing(end[0], end[1], c.ring)) continue;
+        const L = Math.hypot(end[0] - prev[0], end[1] - prev[1]);
+        if (!(L > 0.3)) continue;
+        const ux = (end[0] - prev[0]) / L, uz = (end[1] - prev[1]) / L;
+        let hit = null;
+        for (let t = 0.1; t <= B.pad_reach_m + 1e-6; t += 0.1) if (kbInRing(end[0] + ux * t, end[1] + uz * t, c.ring)) { hit = t; break; }
+        if (hit === null || !onRoad(end[0], end[1])) continue;
+        padAt(c, end[0], end[1], ux, uz);
+      }
+    }
+  }
+  return cands;
+}
+//: The region's islands, decided once: [{ id, shapes: [ring...], outline, box, source, poles,
+//: pads, fit, sides }]. (``?islands=raw`` draws the evidence rings as given, for comparing.)
+const ISLAND_RAW = /[?&]islands=raw\b/.test(globalThis.location?.search || "");
+const kbIslandStats = { evidence: 0, kept: 0, unconfirmedKept: 0, unconfirmedLeft: 0, islands: 0, shapes: 0, sidesMost: 0, split: 0, poles: 0, pads: 0, fitLow: 0 };
+async function kbBuildIslands(B = ISLAND_BUILD) {
+  const cands = await kbIslandEvidence(B);
+  kbIslandStats.evidence = cands.length;
+  const used = cands.filter((c) => {
+    if (c.kept) return true;
+    // An unconfirmed survey ring stands where a light, a signal or a crossing is on it.
+    const ok = c.poles.length > 0 || c.pads.length > 0;
+    kbIslandStats[ok ? "unconfirmedKept" : "unconfirmedLeft"] += 1;
+    return ok;
+  });
+  kbIslandStats.kept = used.length;
+  // Evidence near each other is one island's (union-find on their boxes, within join_m).
+  const parent = used.map((_, i) => i), find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let i = 0; i < used.length; i += 1) for (let j = i + 1; j < used.length; j += 1) {
+    const A = used[i].box, C = used[j].box, r = B.join_m;
+    if (A[0] - C[2] > r || C[0] - A[2] > r || A[1] - C[3] > r || C[1] - A[3] > r) continue;
+    parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  used.forEach((c, i) => { const k = find(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
+  const out = [];
+  for (const group of groups.values()) {
+    if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();
+    const items = [];
+    for (const c of group) {
+      items.push({ kind: "ring", ring: c.ring });
+      for (const [x, z] of c.poles) {
+        const r = B.pole_clear_m, disc = Array.from({ length: 8 }, (_, k) => [x + Math.cos(k * Math.PI / 4) * r, z + Math.sin(k * Math.PI / 4) * r]);
+        items.push({ kind: "pole", ring: disc, anchor: kbInRing(x, z, c.ring) ? null : kbRingNearest(x, z, c.ring) });
+      }
+      for (const p of c.pads) items.push({ kind: "pad", ring: p.corners, anchor: kbInRing(p.at[0] + p.into[0] * 0.5, p.at[1] + p.into[1] * 0.5, c.ring) ? null : kbRingNearest(p.at[0], p.at[1], c.ring) });
+    }
+    const made = ISLAND_RAW ? group.map((c) => ({ shapes: [c.ring], outline: c.ring, fit: 1, sides: c.ring.length, need: 0 })) : kbIslandsFrom(items, B);
+    for (const isl of made) {
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const s of isl.shapes) for (const [x, z] of s) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
+      const on = (x, z) => isl.shapes.some((s) => kbInRing(x, z, s));
+      const poles = group.flatMap((c) => c.poles).filter(([x, z]) => on(x, z));
+      const pads = group.flatMap((c) => c.pads).filter((p) => p.corners.every(([x, z]) => on(x, z)));
+      out.push({ id: group.map((c) => c.id).join(","), shapes: isl.shapes, outline: isl.outline, box, source: [...new Set(group.map((c) => c.source))].join("+"), poles, pads, fit: +isl.fit.toFixed(3), sides: isl.shapes.map((s) => s.length) });
+      kbIslandStats.islands += 1; kbIslandStats.shapes += isl.shapes.length; kbIslandStats.poles += poles.length; kbIslandStats.pads += pads.length;
+      kbIslandStats.sidesMost = Math.max(kbIslandStats.sidesMost, ...isl.shapes.map((s) => s.length));
+      if (isl.shapes.length > 1) kbIslandStats.split += 1;
+      if (isl.fit < B.fit_one) kbIslandStats.fitLow += 1;
+    }
+  }
+  return out;
+}
+const KB_ISLANDS = await kbBuildIslands();
+window.kerbsideIslandBuild = () => ({ ...kbIslandStats, islands: KB_ISLANDS.map((i) => ({ id: i.id, source: i.source, sides: i.sides, fit: i.fit, poles: i.poles.length, pads: i.pads.length, box: i.box.map((v) => +v.toFixed(1)) })) });
+//: Every island shape as x/z rings with their bounds: [{ ring, x0, z0, x1, z1, island }].
+const SURVEYED_ISLANDS = KB_ISLANDS.flatMap((island) => island.shapes.map((ring) => ({ ring, island,
+  x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
+  z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) })));
+// The kerbs the crossings and the fill read an island by: the islands' own outlines, not the
+// survey's every line (some of which no island is drawn at).
+if (typeof officialIslandCurbGrid !== "undefined") {
+  officialIslandCurbGrid.clear();
+  if (typeof crossingIslandCurbGrid !== "undefined") crossingIslandCurbGrid.clear();
+  if (typeof mappedDividerCurbGrid !== "undefined") mappedDividerCurbGrid.clear();
+  for (const island of KB_ISLANDS) {
+    const r = island.outline;
+    for (let i = 0; i < r.length; i += 1) {
+      const a = r[i], b = r[(i + 1) % r.length];
+      addOfficialCurbGridSegment(officialIslandCurbGrid, a[0], a[1], b[0], b[1]);
+      if (typeof crossingIslandCurbGrid !== "undefined") addOfficialCurbGridSegment(crossingIslandCurbGrid, a[0], a[1], b[0], b[1]);
+    }
+  }
+}
 function surveyedIslandAt(x, z) {
   for (const s of SURVEYED_ISLANDS) {
     if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;

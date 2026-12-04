@@ -182,6 +182,7 @@ function releaseGuest(g) {
   if (!g) return;
   const root = g.root, api = g.api;
   if (root) scene.remove(root);
+  try { api?.forgetWalks?.(); } catch { /* (its walks stay; harmless) */ }
   if (g.url) URL.revokeObjectURL(g.url);
   g.api = null;
   g.root = null;
@@ -541,6 +542,7 @@ async function attachRegion(region, centre = null, radius = META ? STREAM.arriva
     holder.sx = metersPerLon / api.metersPerLon;
     holder.oy = -earthDrop(hx, -hy);
     holder.root.position.set(holder.ox, holder.oy, holder.oz);
+    api.setWorldOffset?.(holder.ox, holder.oz, holder.sx);
     holder.root.scale.set(holder.sx, 1, 1);
     holder.root.updateMatrixWorld(true);
     api.setRootInverse(holder.root.matrixWorld.clone().invert());
@@ -706,6 +708,12 @@ function kbEnterFittedShop(id, x, z) {
   return { at: toggleDoor(door) || null };
 }
 window.kerbsideGuestApi = {
+  // The kerb islands as laid (docs/98), x/z rings in this region's frame.
+  islandShapes: () => (typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : []),
+  // Where this region's frame stands in its host's world, for the sidewalk squares (module 02
+  // walkGrid reads world positions); and its walks forgotten when it is released.
+  setWorldOffset: (ox, oz, sx = 1) => { KB_WALK_REALM.ox = ox; KB_WALK_REALM.oz = oz; KB_WALK_REALM.sx = sx; NEAR_SURFACE.walkGrid?.soon?.(); },
+  forgetWalks: () => NEAR_SURFACE.walkGrid?.forget?.(KB_WALK_REALM),
   // The living city's shops in this world (module 30).
   cityShop: {
     has: (id) => typeof footprintById !== "undefined" && footprintById.has(String(id)),

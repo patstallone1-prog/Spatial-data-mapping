@@ -681,9 +681,78 @@ export function DRIVE_LANE(half, cls = null, park = null, i = 0, route = null) {
 //: to its left (Streets.twinOf: a street drawn as two one-way lines), when each keeps its own
 //: side of the gap between them, the two inner lanes 3.4 m apart as on a two-way street.
 export function leftOf(half, cls, park, i, route) {
-  if (!(route.owLanes ? route.owLanes[i] : route.oneways?.[i])) return 1.7;
-  const kerb = -LANE(half, cls, park), twin = route.twins?.[i];
-  return twin === null || twin === undefined ? kerb : Math.max(kerb, 1.7 - twin / 2);
+  let left;
+  if (!(route.owLanes ? route.owLanes[i] : route.oneways?.[i])) left = 1.7;
+  else {
+    const kerb = -LANE(half, cls, park), twin = route.twins?.[i];
+    left = twin === null || twin === undefined ? kerb : Math.max(kerb, 1.7 - twin / 2);
+  }
+  // And clear of a kerb island on the left (docs/98): the islands are where the city's kerbs put
+  // them, and the lanes keep off them -- not the other way round.
+  const isle = islandReach(route, i, half);
+  return isle === null ? left : Math.max(left, isle + ISLAND_LANE_CLEAR_M);
+}
+//: The page's kerb islands (docs/98, module 15 KB_ISLANDS), for the lanes to keep clear of. A
+//: car's middle keeps ISLAND_LANE_CLEAR_M from an island on its left; where the street is then too
+//: narrow for its lanes they all keep to the kerb lane (laneOffset), as beside a twin's gap.
+export const ISLAND_LANE_CLEAR_M = 1.3;
+const ISLAND_LANE_CELL_M = 32;
+let LANE_ISLANDS = null;
+//: ``rings``: [[x, z]...] outlines in the city's x/z. Null or empty clears them.
+export function setLaneIslands(rings) {
+  if (!rings || !rings.length) { LANE_ISLANDS = null; return 0; }
+  const grid = new Map(), C = ISLAND_LANE_CELL_M;
+  let n = 0;
+  for (const ring of rings) {
+    if (!Array.isArray(ring) || ring.length < 3) continue;
+    // Its edge every metre (a long side read along its length, not only at its corners).
+    const pts = [];
+    for (let k = 0; k < ring.length; k += 1) {
+      const a = ring[k], b = ring[(k + 1) % ring.length], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+      for (let s = 0; s < m; s += 1) pts.push([a[0] + (b[0] - a[0]) * s / m, a[1] + (b[1] - a[1]) * s / m]);
+    }
+    const isle = { pts, id: n };
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    for (let i = Math.floor(Math.min(...xs) / C); i <= Math.floor(Math.max(...xs) / C); i += 1)
+      for (let j = Math.floor(Math.min(...zs) / C); j <= Math.floor(Math.max(...zs) / C); j += 1) {
+        const key = `${i},${j}`;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(isle);
+      }
+    n += 1;
+  }
+  LANE_ISLANDS = n ? grid : null;
+  return n;
+}
+//: How far right of segment ``i``'s line (metres; negative: left of it) the islands lying along it
+//: on its left reach, or null where none does. An island counts where it comes to within half a
+//: metre right of the line along the segment (a median, a refuge at its middle); one wholly on the
+//: right -- a slip lane's pork chop -- is passed on its left as before.
+export function islandReach(route, i, half) {
+  if (!LANE_ISLANDS || !route?.pts || i < 0 || i + 1 >= route.pts.length) return null;
+  const memo = route._isles || (route._isles = []);
+  if (memo[i] !== undefined) return memo[i];
+  const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+  if (!(L > 0.5)) return (memo[i] = null);
+  const ux = (bx - ax) / L, uz = (bz - az) / L, rx = -uz, rz = ux, reach = (half || 3) + 1, C = ISLAND_LANE_CELL_M;
+  const seen = new Set();
+  let out = null;
+  for (let ci = Math.floor((Math.min(ax, bx) - reach) / C); ci <= Math.floor((Math.max(ax, bx) + reach) / C); ci += 1)
+    for (let cj = Math.floor((Math.min(az, bz) - reach) / C); cj <= Math.floor((Math.max(az, bz) + reach) / C); cj += 1) {
+      for (const isle of LANE_ISLANDS.get(`${ci},${cj}`) || []) {
+        if (seen.has(isle.id)) continue;
+        seen.add(isle.id);
+        let lo = Infinity, hi = -Infinity;
+        for (const [x, z] of isle.pts) {
+          const along = (x - ax) * ux + (z - az) * uz, c = (x - ax) * rx + (z - az) * rz;
+          if (along < 0 || along > L || Math.abs(c) > reach) continue;
+          lo = Math.min(lo, c); hi = Math.max(hi, c);
+        }
+        if (lo === Infinity || lo > 0.5) continue;
+        out = out === null ? hi : Math.max(out, hi);
+      }
+    }
+  return (memo[i] = out);
 }
 //: Lane ``j`` of segment ``i`` (0 the kerb lane, n - 1 the leftmost), as metres right of the
 //: street's middle: the driving lanes only -- never the parking lane at the kerb (LANE keeps

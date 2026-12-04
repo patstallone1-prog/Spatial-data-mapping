@@ -26,7 +26,8 @@ and shop fronts · 60 sun shadows and chain link · 61 cleanup rules · 63 one k
 windows · 64 parking lanes and kerb lines · 65 garages, fences, courts, moves · 65 grass and glass ·
 71 close lock · 72–75 Marina fixes (11-26) · 84 buildings · 86 surfaces and Poly Haven ·
 87 island outlines · 88 fixes 11-30 · 91 camera rig, shadows, kerbs · 96 fixes 12-02 (plain camera, hill
-shops, door seams, Lombard poles) · `nature-atlas-audit.md` ·
+shops, door seams, Lombard poles) · 98 one island builder, the sidewalk by the houses, crowd
+clothing packs · `nature-atlas-audit.md` ·
 `nature-ecotones-audit.md` · `tunnel-geometry.md` · `tunnel-ground-safety-audit.md`
 
 ## Interiors and storefronts

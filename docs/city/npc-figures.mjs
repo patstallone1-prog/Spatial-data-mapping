@@ -89,7 +89,7 @@ const PHONE_GRACE_S = 0.8;
 //: The phone they carry (the imported smartphone, beside the page).
 export const PHONE_FILE = "city/models/objects/imp-smartphone.glb";
 //: The slots a person is dressed in, in the order they are drawn.
-export const SLOTS = ["body", "head", "mouth", "top", "bottom", "shoes", "hair", "facial_hair", "hat", "eyebrows", "eyes"];
+export const SLOTS = ["body", "head", "mouth", "top", "bottom", "dress", "shoes", "hair", "facial_hair", "hat", "eyebrows", "eyes"];
 //: Hats by how often they are worn on a San Francisco street: a baseball cap most, a beanie some,
 //: a fedora seldom (an older man's, mostly). Shares of everyone.
 export const HATS = [["baseball_cap", 0.09], ["beanie", 0.035], ["fedora01", 0.008]];
@@ -147,8 +147,20 @@ function stream(seed) {
 const pickOf = (r, list) => list[Math.floor(r() * list.length) % list.length];
 //: The wardrobe's garments (wardrobe.mjs dressFor ``top``) to MakeHuman's suits: a suit or a
 //: button-up the elegant suit, work clothes the work suit, running gear the sports suit.
-const TOP_PREFER = { suit: "elegantsuit", button_up: "elegantsuit", hi_vis: "worksuit", work_jacket: "worksuit", chef: "worksuit", scrubs: "worksuit", running: "sportsuit" };
-const LEGS_PREFER = { suit_trousers: "elegantsuit", work_trousers: "worksuit", scrubs: "worksuit", running_shorts: "sportsuit", sweatpants: "sportsuit" };
+//: (And the community packs' whole garments, docs/98 G: a tee the tees, polos, camisoles and tanks;
+//: a sweatshirt a sweater; shorts the jean shorts; a skirt the skirts; trousers the cargo and wool
+//: ones beside the suits'.)
+const TOP_PREFER = { suit: "elegantsuit", button_up: "elegantsuit", hi_vis: "worksuit", work_jacket: "worksuit", chef: "worksuit", scrubs: "worksuit", running: "sportsuit",
+  tee: /t-shirt|polo|camisole|tank|casualsuit/, sweatshirt: /sweater|casualsuit/ };
+const LEGS_PREFER = { suit_trousers: "elegantsuit", work_trousers: /worksuit|cargo/, scrubs: "worksuit", running_shorts: "sportsuit", sweatpants: "sportsuit",
+  jeans: /casualsuit/, chinos: /cargo|wool_pants|casualsuit/, shorts: /shorts/, skirt: /skirt/ };
+//: Shoes by the wardrobe's kind (dressFor ``shoeKind``): boots for work; with a skirt or a dress,
+//: flats or ankle boots where the body has them.
+const SHOE_PREFER = { work: /boots/ };
+const SKIRT_SHOES = /flats|t-bar|ankle_boots/;
+//: What is never chosen unless asked for: the suits' special pieces, legs that are not trousers,
+//: boots and flats.
+const ASKED_ONLY = /elegant|work|sport|skirt|shorts|boots|flats|t-bar/;
 //: Hairstyles by the wardrobe's cut (dressFor ``hair``), for each body.
 const CUTS = {
   female: { long: ["long01", "long01", "ponytail01", "braid01", "bob02"], collar: ["bob02", "bob02", "short02", "afro01"], short: ["short03", "short04", "short02", "afro01"] },
@@ -167,6 +179,25 @@ export function slotsOf(parts) {
   parts.forEach((p, index) => (out[p.slot] ||= []).push({ index, asset: p.asset, id: p.id, slot: p.slot }));
   return out;
 }
+//: The body's cover in words (build_crowd_people.py COVER_WORDS of COVER_WORD_BITS): the vertex
+//: shader hides the skin under any part whose bit is in both a point's words and the person's.
+export const COVER_WORDS = 4, COVER_WORD_BITS = 12;
+//: The words of the parts ``worn`` ([{index}]) from the manifest's ``parts`` (their ``bit``).
+export function coverMask(worn, parts) {
+  const m = new Array(COVER_WORDS).fill(0);
+  for (const p of worn) {
+    const bit = p.index >= 0 ? parts[p.index]?.bit : null;
+    if (bit == null || bit >= COVER_WORDS * COVER_WORD_BITS) continue;
+    m[Math.floor(bit / COVER_WORD_BITS)] += 2 ** (bit % COVER_WORD_BITS);
+  }
+  return m;
+}
+//: Two numbers a point (the phone's and the officer's kit: shade, 0) widened to the cover's four.
+function auxWide(a) {
+  const n = a.length / 2, out = new Float32Array(n * COVER_WORDS);
+  for (let i = 0; i < n; i += 1) { out[i * COVER_WORDS] = a[i * 2]; out[i * COVER_WORDS + 1] = a[i * 2 + 1]; }
+  return out;
+}
 //: What a person wears, from who they are (``look``: the view's lookOf -- colours, the wardrobe's
 //: garment and cut, age, heritage, build) and the parts a body has (slotsOf). Returns
 //: {sex, parts: [{slot, index, colour}], weight, muscle, old, height, width}: every choice the
@@ -177,7 +208,8 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   const s = slots[sex] || slots;
   const parts = [];
   // (What the garment asks for where the body has one; else the everyday kinds; else any.)
-  const pref = (list, want) => { const hit = want ? list.filter((p) => p.asset.includes(want)) : []; return hit.length ? hit : list.filter((p) => !/elegant|work|sport/.test(p.asset)); };
+  const fits = (p, want) => (want instanceof RegExp ? want.test(p.asset) : p.asset.includes(want));
+  const pref = (list, want) => { const hit = want ? list.filter((p) => fits(p, want)) : []; return hit.length ? hit : list.filter((p) => !ASKED_ONLY.test(p.asset)); };
   const choose = (slot, want) => { const list = s[slot] || []; if (!list.length) return null; const c = pref(list, want); return pickOf(r, c.length ? c : list); };
   const add = (slot, part, colour) => { if (part) parts.push({ slot, index: part.index, colour }); };
   add("body", { index: -1 }, look?.skin || "#c99a7a");
@@ -188,12 +220,15 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   // garment and the legs say which kinds.
   // (On duty, wardrobe.mjs DUTY: the work suit's shirt and trousers, in the uniform's colours.)
   const duty = look?.duty ? DUTY[look.duty] : null;
-  add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
+  // A dress (the wardrobe's skirt that is one: ``frock``), top and bottom in one, in the top's colour.
+  const dress = !duty && look?.frock && (s.dress || []).length ? choose("dress") : null;
+  if (dress) add("dress", dress, look?.top || "#56606b");
+  else add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
   // (The women's bodies have no work suit: the long-trousered casual suit, never the shorts --
   // crowd sheet, 2026-11-28.)
   const dutyLegs = duty ? ((s.bottom || []).some((p) => p.asset.includes("worksuit")) ? "worksuit" : "casualsuit01") : null;
-  add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
-  add("shoes", choose("shoes"), look?.shoes || "#2a2a2a");
+  if (!dress) add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
+  add("shoes", choose("shoes", duty ? SHOE_PREFER.work : look?.legs === "skirt" ? SKIRT_SHOES : SHOE_PREFER[look?.shoe] || null), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.
   let hat = duty?.cap ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
@@ -721,7 +756,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: The room for ``capacity`` people's instance values on ``g``.
   function instanced(g, triangles) {
     const inst = (name, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-    const attrs = { pos: inst("kbPos", 4), anim: inst("kbAnim", 4), shape: inst("kbShape", 4), color: inst("kbColor", 4), mask: inst("kbMask", 2), cloth: inst("kbCloth", 4) };
+    const attrs = { pos: inst("kbPos", 4), anim: inst("kbAnim", 4), shape: inst("kbShape", 4), color: inst("kbColor", 4), mask: inst("kbMask", COVER_WORDS), cloth: inst("kbCloth", 4) };
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     return { geometry: g, attrs, triangles };
@@ -751,17 +786,21 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       if (t && !src.morphTargetsRelative) { const p = g.attributes.position.array; d = d.map((v, i) => v - p[i]); }
       g.setAttribute(`kbM${k}`, new THREE.BufferAttribute(d, 3));
     });
-    // _cover (the body: the bits of the parts over each point, in two halves of 12 bits, kept
-    // exact in floats) or _shade (a garment's light and dark); else 1. The head's _jaw (how much of
-    // the jaw each point is) in the second.
-    const aux = new Float32Array(n * 2).fill(1);
-    const cover = src.attributes._cover, shade = src.attributes._shade, jaw = src.attributes._jaw;
+    // The body's cover (the bits of the parts over each point, COVER_WORDS words of 12 bits, kept
+    // exact in floats: _cover0.._cover3; a build before them had _cover, 24 bits in one) or _shade
+    // (a garment's light and dark); else 1. The head's _jaw (how much of the jaw each point is) in
+    // the second.
+    const aux = new Float32Array(n * COVER_WORDS).fill(1);
+    const words = Array.from({ length: COVER_WORDS }, (_, k) => src.attributes[`_cover${k}`]);
+    const cover = words[0] ? null : src.attributes._cover, shade = src.attributes._shade, jaw = src.attributes._jaw;
     for (let i = 0; i < n; i += 1) {
-      if (cover) { const c = Math.round(cover.getX(i)); aux[i * 2] = c & 0xfff; aux[i * 2 + 1] = Math.floor(c / 4096); }
-      else if (shade) aux[i * 2] = shade.getX(i);
-      if (jaw) aux[i * 2 + 1] = jaw.getX(i);
+      const o = i * COVER_WORDS;
+      if (words[0]) for (let k = 0; k < COVER_WORDS; k += 1) aux[o + k] = words[k] ? Math.round(words[k].getX(i)) : 0;
+      else if (cover) { const c = Math.round(cover.getX(i)); aux[o] = c & 0xfff; aux[o + 1] = Math.floor(c / 4096) & 0xfff; aux[o + 2] = 0; aux[o + 3] = 0; }
+      else if (shade) aux[o] = shade.getX(i);
+      if (jaw) aux[o + 1] = jaw.getX(i);
     }
-    g.setAttribute("kbAux", new THREE.BufferAttribute(aux, 2));
+    g.setAttribute("kbAux", new THREE.BufferAttribute(aux, COVER_WORDS));
     return instanced(g, (src.index ? src.index.count : n) / 3);
   }
 
@@ -835,7 +874,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (let i = 0; i < n; i += 1) w[i * 4] = 1;
     g.setAttribute("kbWeight", new THREE.BufferAttribute(w, 4));
     for (let m = 0; m < 4; m += 1) g.setAttribute(`kbM${m}`, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute("kbAux", new THREE.BufferAttribute(new Float32Array(aux), 2));
+    g.setAttribute("kbAux", new THREE.BufferAttribute(auxWide(aux), COVER_WORDS));
     return instanced(g, idx.length / 3);
   }
 
@@ -871,7 +910,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const u = { kbBones: { value: texture }, kbBind: { value: m.bindMatrix.clone() }, kbPost: { value: post }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
         // (The breeze, shared; where this garment hangs free: below the hips for the legs, about the
         // hem for a top -- nothing else sways.)
-        kbWind: WIND, kbHang: { value: p.slot === "bottom" ? new THREE.Vector2(0.4, 0.95) : p.slot === "top" ? new THREE.Vector2(0.9, 1.15) : new THREE.Vector2(-1, -0.5) },
+        kbWind: WIND, kbHang: { value: p.slot === "bottom" || p.slot === "dress" ? new THREE.Vector2(0.4, 0.95) : p.slot === "top" ? new THREE.Vector2(0.9, 1.15) : new THREE.Vector2(-1, -0.5) },
         kbJawPivot: { value: jaw.clone().applyMatrix4(m.matrixWorld.clone().invert()) } };
       let kind = "cloth", maps = {};
       const extra = [];
@@ -934,7 +973,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         g.setAttribute("kbJoint", new THREE.BufferAttribute(j, 4));
         g.setAttribute("kbWeight", new THREE.BufferAttribute(w, 4));
         for (let m = 0; m < 4; m += 1) g.setAttribute(`kbM${m}`, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-        g.setAttribute("kbAux", new THREE.BufferAttribute(new Float32Array(kit.aux), 2));
+        g.setAttribute("kbAux", new THREE.BufferAttribute(auxWide(kit.aux), COVER_WORDS));
         const inst = instanced(g, kit.triangles);
         const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
         const mesh = new THREE.Mesh(inst.geometry, material("phone", u, {}));
@@ -989,13 +1028,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       return [tone.r, tone.g, tone.b];
     });
     const phone = pick.phone ? tone.set(pick.phone).toArray() : null;
-    let mask = 0;
-    const bits = S.manifest.bodies[body.sex].parts;
-    for (const p of pick.parts) if (p.index >= 0 && bits[p.index]?.bit != null) mask += 2 ** bits[p.index].bit;
+    const mask = coverMask(pick.parts, S.manifest.bodies[body.sex].parts);
     const hat = pick.parts.find((p) => p.slot === "hat");
     const hatLine = hat ? body.parts[hat.index + 1]?.hatLine || 0 : 0;
     const cloth = { top: GARMENT_CLOTH[q.look?.garment] || GARMENT_CLOTH.tee, bottom: GARMENT_CLOTH[q.look?.legs] || GARMENT_CLOTH.chinos };
-    L = { src: q.look, h: q.height, body, pick, colours, phone, hatLine, cloth, maskLo: mask % 4096, maskHi: Math.floor(mask / 4096) };
+    L = { src: q.look, h: q.height, body, pick, colours, phone, hatLine, cloth, mask };
     if (S.looks.size > 4000) S.looks.clear();
     S.looks.set(q.id, L);
     return L;
@@ -1196,20 +1233,20 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         const w = part.slot === "head" ? a.mouth : part.slot === "hair" ? L.hatLine : 0;
         // (Their clothes: how freely each hangs and how it creases, the pace they go at and where
         // in the stride -- the shader's wind and walk sway, denim's creases: GARMENT_CLOTH.)
-        const G = part.slot === "bottom" ? L.cloth.bottom : part.slot === "top" ? L.cloth.top : null;
-        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], pick.width, L.maskLo, L.maskHi,
+        const G = part.slot === "bottom" || part.slot === "dress" ? L.cloth.bottom : part.slot === "top" ? L.cloth.top : null;
+        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], pick.width, L.mask,
           G ? G.sway : 0, G ? G.crease : 0, q.moving ? Math.min(3, q.speed || 0) : 0, stride);
         triangles += part.triangles;
       }
       // The phone, once it is out of the pocket (and gone at once as it is put away).
       if (body.phone && a.phone && a.pull >= 0.45 && body.phone.n < capacity) {
         const c = L.phone;
-        put(body.phone, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, c[0], c[1], c[2], pick.width, 0, 0);
+        put(body.phone, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, c[0], c[1], c[2], pick.width, null);
         triangles += body.phone.triangles;
       }
       // An officer's belt, badge and lettering (the badge in its gold: GEAR.badge_colour).
       if (body.gear && q.look?.duty === "police" && body.gear.n < capacity) {
-        put(body.gear, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, BADGE[0], BADGE[1], BADGE[2], pick.width, 0, 0);
+        put(body.gear, q.x, q.y, q.z, yaw, f.a, fb, fw, 0, 0, 0, 0, height, BADGE[0], BADGE[1], BADGE[2], pick.width, null);
         triangles += body.gear.triangles;
       }
       S.drawn.add(q.id);
@@ -1227,7 +1264,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     S.last.people = n; S.last.draws = draws; S.last.triangles = triangles;
     return n;
   }
-  function put(p, x, y, z, yaw, fa, fb, fw, mouth, weight, muscle, old, height, r, g, b, width, maskLo = 0, maskHi = 0, sway = 0, crease = 0, speed = 0, phase = 0) {
+  function put(p, x, y, z, yaw, fa, fb, fw, mouth, weight, muscle, old, height, r, g, b, width, mask = null, sway = 0, crease = 0, speed = 0, phase = 0) {
     // (Written in place: nothing made a person a frame.)
     const o = p.n * 4, A = p.attrs, P = A.pos.array, N = A.anim.array, H = A.shape.array, C = A.color.array, K = A.mask.array, W = A.cloth.array;
     W[o] = sway; W[o + 1] = crease; W[o + 2] = speed; W[o + 3] = phase;
@@ -1235,7 +1272,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     N[o] = fa; N[o + 1] = fb; N[o + 2] = fw; N[o + 3] = mouth;
     H[o] = weight; H[o + 1] = muscle; H[o + 2] = old; H[o + 3] = height;
     C[o] = r; C[o + 1] = g; C[o + 2] = b; C[o + 3] = width;
-    K[p.n * 2] = maskLo; K[p.n * 2 + 1] = maskHi;
+    for (let k = 0, m = p.n * COVER_WORDS; k < COVER_WORDS; k += 1) K[m + k] = mask ? mask[k] : 0;
     p.n += 1;
   }
   return {
@@ -1270,9 +1307,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
 // ---- the shaders (three's MeshStandardMaterial, its position and normal made here) -------------
 
 const VERTEX_HEAD = /* glsl */ `
-attribute vec4 kbJoint; attribute vec4 kbWeight; attribute vec2 kbAux;
+attribute vec4 kbJoint; attribute vec4 kbWeight; attribute vec4 kbAux;
 attribute vec3 kbM0; attribute vec3 kbM1; attribute vec3 kbM2; attribute vec3 kbM3;
-attribute vec4 kbPos; attribute vec4 kbAnim; attribute vec4 kbShape; attribute vec4 kbColor; attribute vec2 kbMask; attribute vec4 kbCloth;
+attribute vec4 kbPos; attribute vec4 kbAnim; attribute vec4 kbShape; attribute vec4 kbColor; attribute vec4 kbMask; attribute vec4 kbCloth;
 uniform vec4 kbWind; uniform vec2 kbHang;
 #ifdef KB_CLOTH
   varying vec3 vKbBind; varying vec4 vKbCloth;
@@ -1315,8 +1352,9 @@ const VERTEX_NORMAL = /* glsl */ `
   #endif
   #ifdef KB_BODY
     // Skin under what they wear: drawn just inside it, and cut away (a fragment's worth) below.
-    int kbLo = int(kbAux.x + 0.5) & int(kbMask.x + 0.5), kbHi = int(kbAux.y + 0.5) & int(kbMask.y + 0.5);
-    vKbHide = (kbLo != 0 || kbHi != 0) ? 1.0 : 0.0;
+    // (COVER_WORDS words of 12 bits: the parts over this point, and the parts this person wears.)
+    ivec4 kbOver = ivec4(kbAux + 0.5) & ivec4(kbMask + 0.5);
+    vKbHide = any(notEqual(kbOver, ivec4(0))) ? 1.0 : 0.0;
   #endif
 `;
 const VERTEX_POSITION = /* glsl */ `

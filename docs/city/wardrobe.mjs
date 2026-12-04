@@ -207,6 +207,10 @@ export function isRunner(person) {
   return v;
 }
 
+//: Of the women in a skirt, the share whose is a dress (the near figures draw it whole: the crowd's
+//: dress slot, docs/98 G).
+export const FROCK_SHARE = 0.4;
+
 //: What ``person`` ({id, age, role, title, uniform, pace}) wears. ``body`` {female, bald} and
 //: ``temperament`` (temperament.mjs) shape it. The result keeps the fields the figures read
 //: (bottom: trousers|shorts|skirt, bottoms, sleeves, shoes, hair) and adds the garments
@@ -258,6 +262,9 @@ export function dressFor(person, body, temperament, shares = { skirt_female: 0.3
     bottoms: legColour,
     sleeves: shortSleeves ? "short" : "long",
     shoes: pick(r, C.shoes[shoeKind]),
+    // The kind of shoe (the near figures' boots for work, flats with a skirt), and whether a skirt
+    // is a dress -- from a stream of its own, so nothing else anyone wears changes.
+    shoeKind, frock: legs === "skirt" && !work && stream(person?.id, "frock")() < FROCK_SHARE,
     hair: body?.bald ? "none" : hairDraw < long ? "long" : hairDraw < long + shares.collar_hair ? "collar" : "short",
     // On duty in a uniform of its own (DUTY): its colours over the role's, long sleeves, boots.
     ...(DUTY[role] ? { topColour: person.uniform || DUTY[role].top, bottoms: DUTY[role].legs, legTrim: DUTY[role].legs, trim: DUTY[role].trim, shoes: DUTY[role].shoes, sleeves: "long", tie: null, duty: role } : {}),

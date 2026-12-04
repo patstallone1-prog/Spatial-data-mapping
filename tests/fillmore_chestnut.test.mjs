@@ -43,27 +43,37 @@ test("a plate on a signal's pole stands off the pole's face, not through it", ()
 });
 
 // The survey's islands (module 15), on a made-up ring: x along the street, a strip 1.8 m wide.
-const islands = (records) => new Function("ORTHO_ISLANDS", `
-  const xy = (lon, lat) => [lon, lat], window = {};
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+//: Module 15's islands built from ``records`` (an islands file) with ``lights`` ([lon, lat]) from the
+//: furniture record: the one island builder (docs/98) with the page's roadway stubbed out.
+const islands = (records, lights = []) => new AsyncFunction("ORTHO_ISLANDS", "LIGHTS", `
+  const xy = (lon, lat) => [lon, lat], window = {}, DATA = { ways: [] };
+  const insideCarriageway = () => false, insideJunctionBox = () => false, dividerIslandRing = () => null;
+  const streetFurnitureOnce = async () => ({ geometry_based: { street_lights: LIGHTS.map((p) => ({ p })) } });
+  const lastYieldAt = 0, sliceBudget = () => 1e9, yieldFrame = async () => {};
   ${fn(M09, "pointInRing")}
   ${slice(M15, "const CONFIRMED_SURVEY_ISLAND_LINES", "const DRAW_ORDER")}
-  return { surveyedIslandKept, surveyedIslandAt, surveyedIslandAcross, clearOfSurveyedIslands, medianSurveyStats, SURVEYED_ISLANDS };`)(
-  { schema: "kerbside.islands/1", islands: records });
+  return { surveyedIslandKept, surveyedIslandAt, surveyedIslandAcross, clearOfSurveyedIslands, medianSurveyStats, SURVEYED_ISLANDS, KB_ISLANDS };`)(
+  { schema: "kerbside.islands/1", islands: records }, lights);
 // (z is -y: the ring's y is north; this strip is at y 10..11.8, so z -11.8..-10.)
 const strip = { basis: "survey_aerial_confirmed", lines: [1], p: [[0, 10], [40, 10], [40, 11.8], [0, 11.8]] };
 
-test("an island confirmed from a photograph is kept with the aerial ones", () => {
-  const { surveyedIslandKept } = islands([]);
+test("an island confirmed from a photograph is kept with the aerial ones; an unconfirmed one only with something of the city's on it", async () => {
+  const { surveyedIslandKept } = await islands([]);
   assert.equal(surveyedIslandKept({ basis: "survey_unconfirmed", lines: [4137] }), true);
   assert.equal(surveyedIslandKept({ basis: "survey_unconfirmed", lines: [12] }), false);
-  assert.equal(surveyedIslandKept({ basis: "survey_unconfirmed", closed_in_survey: true, lines: [12] }), true);
   assert.equal(surveyedIslandKept({ basis: "survey_aerial_confirmed", lines: [12] }), true);
-  const { SURVEYED_ISLANDS } = islands([strip, { basis: "survey_unconfirmed", lines: [7], p: strip.p }]);
-  assert.equal(SURVEYED_ISLANDS.length, 1);
+  const far = { basis: "survey_unconfirmed", lines: [7], p: [[0, 30], [40, 30], [40, 31.8], [0, 31.8]] };
+  const { KB_ISLANDS } = await islands([strip, far]);
+  assert.equal(KB_ISLANDS.length, 1, "the unconfirmed ring with nothing on it is left");
+  // A street light standing on it: the city's own record puts something there, and it stands.
+  const lit = await islands([strip, far], [[20, 30.9]]);
+  assert.equal(lit.KB_ISLANDS.length, 2);
+  assert.ok(lit.surveyedIslandAt(20, -30.9), "the light is on its island");
 });
 
-test("a gap with a surveyed island across it is the survey's island, not an inferred median", () => {
-  const { surveyedIslandAcross, surveyedIslandAt } = islands([strip]);
+test("a gap with a surveyed island across it is the survey's island, not an inferred median", async () => {
+  const { surveyedIslandAcross, surveyedIslandAt } = await islands([strip]);
   assert.equal(surveyedIslandAt(20, -11), true);
   assert.equal(surveyedIslandAt(20, -9), false);
   // From one half's inner edge (z -6) across the gap to the other's (z -16): the strip is in it.
@@ -72,8 +82,8 @@ test("a gap with a surveyed island across it is the survey's island, not an infe
   assert.equal(surveyedIslandAcross(45, -6, 45, -16), false);
 });
 
-test("no median-edge line beside a surveyed island; the line runs on where there is none", () => {
-  const { clearOfSurveyedIslands, medianSurveyStats } = islands([strip]);
+test("no median-edge line beside a surveyed island; the line runs on where there is none", async () => {
+  const { clearOfSurveyedIslands, medianSurveyStats } = await islands([strip]);
   // A half running east (+x) at y 6 (z -6): its left is north (+y), where the strip is.
   const line = Array.from({ length: 31 }, (_, i) => [i * 2, 6]);
   const pieces = clearOfSurveyedIslands(line, 9);

@@ -115,6 +115,7 @@ def test_a_house_set_back_behind_the_footway_is_paved_to_not_left_a_ledge_below_
     out = _run(
         "const FRONTAGE_STEP_M = 1.0, FRONTAGE_PROBE_M = 0.1, FRONTAGE_MIN_M = 0.15, FRONTAGE_BELOW_M = 0.003, WALK_UV_M = 1;\n"
         + _const("FRONTAGE_SETBACK_M", js) + "\n"
+        + _const("FRONTAGE_SETBACK_PROBE_M", js) + "\n"
         "const frontageSetbacks = [], frontageSetbackStats = { stations: 0, paved: 0, paved_m2: 0, lawn: 0, open: 0, bare: 0 };\n"
         # A street along z = 0 whose footway is drawn out to z = 3.2 (the survey reached 3.0), the
         # underlay behind it to z = 8; houses from z = 5 except along x 40..50 (an open lot).
@@ -138,7 +139,9 @@ console.log(JSON.stringify({ stats: frontageSetbackStats, rings: rings.length, f
   meshes: meshes.length, kind: meshes[0]?.material.kind }));
 """)
     s = out["stats"]
-    assert (s["paved"], s["lawn"], s["open"]) == (1, 1, 1), "paved to the house; not over a lawn; not into an open lot"
+    # (docs/98 E: wherever the low underlay would show -- to a house front, to a lawn's edge, and
+    # across an open lot to where the underlay ends -- never over the lawn itself.)
+    assert (s["paved"], s.get("front"), s["lawn"], s.get("underlayEnd")) == (3, 1, 1, 1), s
     assert abs(out["far"] - 5.0) <= 0.11, "up to the house front"
     assert 3.1 <= out["near"] <= 3.25, "from the footway's drawn edge, not the survey's"
     assert abs(out["top"] - 0.18) < 1e-6, "at the footway's own height"

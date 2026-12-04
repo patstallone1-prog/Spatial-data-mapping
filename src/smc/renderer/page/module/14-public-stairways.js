@@ -1334,6 +1334,9 @@ function crossingOverDividers(points) {
     const d = crossingEndOnDivider(out[i], out[j]);
     if (!d || !(d.toMiddle > -0.5) || d.toMiddle > 5) continue;
     const [x, y] = xy(out[i][0], out[i][1]), on = Math.max(0, d.toMiddle) + CROSSING_PAINT_END_TRIM_M;
+    // (An island decided whole -- module 15 KB_ISLANDS, never cut short of its crossings -- is
+    // the crossing's landing: it ends at the kerb with its pads on the island, no paint over it.)
+    if (typeof surveyedIslandAt === "function" && surveyedIslandAt(x + d.ox * Math.max(0, d.toMiddle), -y + d.oz * Math.max(0, d.toMiddle))) continue;
     out[i] = lonLatFromXZ(x + d.ox * on, -y + d.oz * on);
     out.overDivider[e] = true;
     if (medianKindStats.ends.length < 2000) medianKindStats.ends.push([+x.toFixed(1), +(-y).toFixed(1), +d.width.toFixed(2), d.why]);

@@ -1,5 +1,9 @@
 # 87. Kerb island outlines: side limits, clean ends, one edge (2026-11-29)
 
+> Superseded by [docs/98](98-one-island-builder.md) (2026-12-03): the trim, the tidier and the
+> joiner described here are gone; every island is now drawn once, from all its evidence, as 1–3
+> shapes of at most 9 sides.
+
 Every kerb island is drawn from a ring: the city's survey, an outline traced from the aerial
 photographs (docs/73), a ring trimmed off the roadway, or a divider cut into pieces with
 rounded noses (module 16 `dividerPieces`). Drawn as given, these showed:
