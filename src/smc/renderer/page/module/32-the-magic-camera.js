@@ -541,10 +541,13 @@ function cmSubjectPoints(t, driving) {
   const fy = Number.isFinite(state.floorY) ? state.floorY : (typeof walkerGroundAt === "function" ? walkerGroundAt(feet.x, feet.z) : feet.y);
   pts.push({ x: feet.x, y: fy + 1.65, z: feet.z, w: 3 }, { x: feet.x, y: fy + 1.25, z: feet.z, w: 2 }, { x: feet.x, y: fy + 0.15, z: feet.z, w: 1 });
   // The hands, from the bones (found once a body).
-  const key = typeof avatar !== "undefined" ? avatar.children[0]?.uuid : null;
+  // (The figure drawn -- not the hidden Soldier beside it, whose hands share the names -- and found
+  // again when the figure changes.)
+  const shown = typeof avatar !== "undefined" ? avatar.getObjectByName?.("imported-realistic-demo-character") || avatar : null;
+  const key = shown?.uuid || null;
   if (key && CM.bonesKey !== key) {
     CM.bonesKey = key;
-    CM.bones = [avatar.getObjectByName?.("mixamorigRightHand"), avatar.getObjectByName?.("mixamorigLeftHand")].filter(Boolean);
+    CM.bones = [shown.getObjectByName?.("mixamorigRightHand"), shown.getObjectByName?.("mixamorigLeftHand")].filter(Boolean);
   }
   CM.probe ||= new THREE.Vector3();
   for (const b of CM.bones || []) {

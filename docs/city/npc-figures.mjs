@@ -84,6 +84,16 @@ export const WALK_MS = 1.35, RUN_MS = 3.4;
 export const BAKE_FPS = 30;
 //: A change of clip (idle, walk, run) cross-faded over this long (s).
 const FADE_S = 0.3;
+//: A blow's own move cuts in at once: faded in over 0.3 s, a 0.4 s flinch was half over before it
+//: showed, and the fist went in with the body still walking (12-04, the owner: "you don't really
+//: see the impact or immediate reaction").
+const HIT_FADE_S = 0.05;
+const HIT_MOVE = /^Move:(HitChest|HitHead|Knockback|Fall|Struck[A-Za-z]+)(~\d+)?$/;
+//: A blow taken shows the moment it lands: each take of one is started where the head first turns
+//: (HIT_ONSET_DEG from where it was), less HIT_LEAD_KEEP_S. Kimodo's takes stand still 0.1-0.3 s
+//: before they react (and peak at 0.4-0.9 s), so a punch landed on someone who did nothing yet.
+//: A take that turns the head less than HIT_REACT_MIN_DEG in all is not played where another is.
+const HIT_ONSET_DEG = 6, HIT_LEAD_KEEP_S = 0.04, HIT_REACT_MIN_DEG = 12;
 //: How long a phone stays out with nobody asking for it (a flinch, a frame without the call).
 const PHONE_GRACE_S = 0.8;
 //: The phone they carry (the imported smartphone, beside the page).
@@ -108,7 +118,7 @@ export const WALKS = ["Walk", "WalkBrisk", "WalkEasy", "WalkSway", "WalkPockets"
 //: back, down, talking, waving one down, crouched, arms folded, a hand to something, a shove,
 //: fists up, sitting. Without them a person doing any of these was swapped for the jointed
 //: figure, which has no knees or elbows (docs/71-animation-catalogue.md).
-export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", "Call", "Crouch", "FoldArms", "Interact", "Push", "PunchGuard", "SeatIdle", "LeanWall", "No"];
+export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", "Call", "Crouch", "FoldArms", "Interact", "Push", "PunchGuard", "PunchCross", "SeatIdle", "LeanWall", "No"];
 //: Kimodo's variations (docs/85; models/moves/variants) baked beside them: up to CROWD_TAKES of
 //: each of the moves above, of the idle (``Move:Idle~k``: the idle goes round them, a different
 //: one each time it comes round), of the fidgets people do standing about (FIDGETS: a look round,
@@ -121,7 +131,7 @@ export const MOVE_STAND_IN = { CPR: "Crouch", Cuffing: "Interact", Radio: "Phone
 //: (The most rows a body's bake gives the variations: the texture is a row a frame.)
 const VARIANT_ROWS_MAX = 6000;
 //: Of those, the ones played once and held at their end (a blow, a fall, fists coming up).
-const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard", ...FIDGETS.moves, "Halt", "Point", "Radio", "StretcherLift"]);
+const ONCE_MOVES = new Set(["HitChest", "HitHead", "Knockback", "Fall", "Call", "Interact", "PunchGuard", "PunchCross", ...FIDGETS.moves, "Halt", "Point", "Radio", "StretcherLift"]);
 //: The clips played once rather than round and round (work's reach to a counter; the moves above
 //: and their takes).
 const ONCE = new RegExp(`:reach$|^Move:(${[...ONCE_MOVES].join("|")}|Struck[A-Za-z]+)(~\\d+)?$`);
@@ -704,9 +714,18 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const job of jobs) {
       if ((job.name.startsWith("Idle") && !src.Idle) || (job.name.startsWith("Walk") && !src.Walk) || (job.name === "Run" && !src.Run)) continue;
       table[job.name] = { start: row, frames: job.frames, duration: job.duration };
+      // (A blow taken: where in it the head first moves, and how far it goes -- hitOnset.)
+      const hit = HIT_MOVE.test(job.name) && B.head ? { q0: null, onset: null, peak: 0 } : null;
       for (let f = 0; f < job.frames; f += 1, row += 1) {
         root.position.set(0, 0, 0); update();
         job.pose((f / job.frames) * job.duration, f, job.frames);
+        if (hit) {
+          const hq = wq(B.head);
+          if (!hit.q0) hit.q0 = hq.clone();
+          const deg = (2 * Math.acos(Math.min(1, Math.abs(hq.dot(hit.q0)))) * 180) / Math.PI;
+          if (hit.onset === null && deg >= HIT_ONSET_DEG) hit.onset = (f / job.frames) * job.duration;
+          hit.peak = Math.max(hit.peak, deg);
+        }
         if (!job.fixed) {
           // (In place: the hips' way over the ground taken off, so a walk is walked where they are.)
           pos(B.hips || skeleton.bones[0], at);
@@ -720,6 +739,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
           for (let r = 0; r < 3; r += 1) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; }
         }
       }
+      if (hit) Object.assign(table[job.name], { lead: Math.max(0, (hit.onset ?? 0) - HIT_LEAD_KEEP_S), react: hit.peak });
     }
     mixer.stopAllAction(); mixer.uncacheRoot(root);
     root.position.set(0, 0, 0); skeleton.pose(); update();
@@ -1068,6 +1088,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   //: What a person's ``clip`` (the city's, clips.mjs) asks of the phone: at the ear, up to film,
   //: read; or nothing.
   const phoneOf = (clip) => (clip === "phone" || clip === "walk_phone" || clip === "sit_phone" || clip === "call" ? "call" : clip === "film" || clip === "record" ? "record" : clip === "walk_text" || clip === "text" ? "text" : null);
+  //: Moves whose own clip is not the move the city asks for, and what stands in where no Kimodo take
+  //: of it is baked. Knockback is a stumble back on your feet (strikePerson's stagger: the person
+  //: walks on after it); UAL's Hit_Knockback throws the body to the floor -- its hips from 0.9 m to
+  //: 0.04 m in 0.2 s -- so one stumble in four was drawn lying flat and then stood straight up.
+  const BASE_NOT_THE_MOVE = { Knockback: "HitChest" };
   //: A move's takes as baked in ``table`` (docs/85): its own clip (``Move:X``; the idle's is
   //: ``Idle``) and Kimodo's (``Move:X~k``). Kept per table.
   const takeCache = new WeakMap();
@@ -1079,6 +1104,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       out = [move === "Idle" ? "Idle" : `Move:${move}`];
       for (let k = 1; k <= CROWD_TAKES; k += 1) out.push(`Move:${move}~${k}`);
       out = out.filter((c) => table[c]);
+      // (A move whose own clip is not what it is used for: only Kimodo's takes of it, or the stand-in.)
+      if (BASE_NOT_THE_MOVE[move]) { out = out.filter((c) => c !== `Move:${move}`); if (!out.length) out = takesOf(table, BASE_NOT_THE_MOVE[move]); }
+      // (A blow taken that hardly moves the head is no blow seen: Kimodo's HitChest~1, 8 degrees in a
+      // second. Left out where another take of it shows one.)
+      const seen = out.filter((c) => !(table[c]?.react < HIT_REACT_MIN_DEG));
+      if (seen.length) out = seen;
       m.set(move, out);
     }
     return out;
@@ -1141,7 +1172,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       if (takes.length) {
         if (q.moveKey !== a.moveKey || !a.moveTake || takeBase(a.moveTake) !== move) a.moveTake = takes[Math.floor(a.rng() * takes.length) % takes.length];
         want = a.moveTake;
-        if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = 0; a.fade = 0; }
+        if (want === a.clip && q.moveKey !== a.moveKey && ONCE.test(want)) { a.prev = a.clip; a.pt = a.t; a.t = table[want]?.lead || 0; a.fade = 0; }
         a.moveKey = q.moveKey;
       }
     }
@@ -1185,7 +1216,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       // (Getting the phone out walking and then standing is the one reach: the stand's clip goes on
       // from as far as the walk's had brought it, not from the pocket again -- 2026-11-26.)
       const samePull = want.includes(":pull-") && a.prev.includes(":pull-") && want.split(":pull-")[1] === a.prev.split(":pull-")[1];
-      a.t = samePull ? a.pull * table[want].duration : want.includes(":pull-") || ONCE.test(want) || FIDGET.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration
+      a.t = samePull ? a.pull * table[want].duration : ONCE.test(want) ? table[want]?.lead || 0 : want.includes(":pull-") || FIDGET.test(want) ? 0 : keep ? (a.t / (table[a.prev]?.duration || 1)) * table[want].duration
         : takeBase(want) !== takeBase(a.prev) && (want === "Idle" || want.startsWith("Move:")) ? 0 : a.t;
     }
     const stride = WALK_MS * (pick.height || 1) * (pick.pace || 1);
@@ -1194,7 +1225,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     // (A move the page places itself -- a struck body's, in step with its path: crash.mjs.)
     if (q.moveAt !== null && q.moveAt !== undefined && a.clip.startsWith("Move:")) a.t = q.moveAt;
     if (a.clip.includes(":pull-")) a.pull = Math.min(1, a.t / table[a.clip].duration);
-    if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / FADE_S; if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
+    if (a.prev) { a.pt += dt * rate(a.prev); a.fade += dt / (HIT_MOVE.test(a.clip) ? HIT_FADE_S : FADE_S); if (a.fade >= 1) { a.prev = null; a.fade = 1; } }
     // The mouth: open and shut a syllable at a time while they talk, shut otherwise.
     let mouth = 0;
     if (q.talking) {

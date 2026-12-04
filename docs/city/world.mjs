@@ -23,7 +23,7 @@ import { hash32 as hash, rng } from "./people.mjs";
 import { injuryFor, vehicleDamage, vehicleState } from "./fleet.mjs";
 import { RESPONSE, injuryAt, instinct } from "./hit-reaction.mjs";
 import { temperamentOf } from "./temperament.mjs";
-import { CRASH, damageLevel, impactOn } from "./crash.mjs";
+import { CRASH, PANES, damageLevel, impactOn } from "./crash.mjs";
 import { canLift, swingOf, throwOf } from "./handling.mjs";
 import { SLOTS, STACK, slotsUsed } from "./inventory.mjs";
 import { ENTERPRISE_COMMANDS, chargeClass, installEnterprise } from "./enterprise.mjs";
@@ -85,6 +85,10 @@ const NAILS_PER_BOX = 50;
 export const NPC_TREATED = { unseen_ms: 2000, hidden_m: 12, most: 12, visit_share: 0.35 };
 
 export class CityError extends Error {}
+
+//: A blow back owed is landed this long after your punch if the page has not said (ms), and missed
+//: only from this far from where they stood (m).
+const COUNTER_DUE_MS = 6000, COUNTER_DODGE_M = 1.6;
 
 export class CityWorld {
   constructor(R, { now = Date.now(), seed = "city" } = {}) {
@@ -1324,9 +1328,12 @@ export class CityWorld {
     if (response === "hit back") {
       const [a, b] = this.R.harm.retaliate_health;
       hurt = Math.round(a + r() * (b - a));
-      p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - hurt) };
       const mine = injuryFor(this.R, { joules: 30 + hurt * 4, seed: `${pid}:${this.now}` });
-      p.injuries.push({ type: mine.type, severity: mine.severity, at: this.now, cause: `hit back by ${npc.name || "them"}` });
+      // Their blow back is thrown when they reach you and lands when its fist does (the page's
+      // ``counter``: cmd_hit_back); until then it is owed. It took your health the moment your own
+      // punch landed, before they had moved. Not reported, it lands when it falls due (step).
+      p.counter = { npc: npc.id, name: npc.name || null, hurt, injury: { type: mine.type, severity: mine.severity },
+        x: Number.isFinite(npc.x) ? npc.x : null, z: Number.isFinite(npc.z) ? npc.z : null, due: this.now + COUNTER_DUE_MS };
     }
     // Not charged for the blow but for being caught (law.mjs): an officer struck arrests you there
     // and then; otherwise it waits on a camera, an officer, or a call that gets through -- the
@@ -1335,10 +1342,73 @@ export class CityWorld {
     const crime = h.health <= 0 ? "attempted_murder" : weapon ? "assault" : "battery";
     const off = this.offence(p, crime, { npc, memo: `${crime === "battery" ? "battery" : crime === "assault" ? "assault" : "attempted murder"} on ${npc.name || "a resident"}${weapon ? ` with ${weapon}` : ""}`, care_bill: injury.bill || 0 });
     const fine = 0, restitution = 0;
-    if (p.vitals.health <= 0) this.faint(p, "a fight");
     this.log("struck_person", { player: pid, npc: npc.id, injury: injury.type, zone: injury.zone || null, reaction: re?.kind || null, response });
     return { tool, joules: Math.round(joules), injury, health: h.health, down, response, hurt, fine, restitution, reaction: re, vitals: p.vitals,
       offence: { id: off.id, crime: off.crime, severity: off.severity }, arrest: npc.role === "police" || response === "arrest" };
+  }
+  //: Their blow back reaching you, or not (the page: its fist got there, or you were away). A miss
+  //: is taken only once you are COUNTER_DODGE_M from where they stood when you struck them.
+  cmd_hit_back(pid, { npc, missed = false } = {}) {
+    const p = this.player(pid), c = p.counter;
+    if (!c || c.npc !== npc) throw new CityError("no blow is coming");
+    const away = c.x !== null && p.x !== undefined && Math.hypot(p.x - c.x, p.z - c.z) >= COUNTER_DODGE_M;
+    const landed = !(missed && away);
+    this.counterLands(p, landed);
+    return { landed, hurt: landed ? c.hurt : 0, vitals: p.vitals };
+  }
+  //: A blow back owed (cmd_strike_person) settled: the health and the injury it costs, landed.
+  counterLands(p, landed = true) {
+    const c = p.counter;
+    if (!c) return;
+    p.counter = null;
+    if (landed) {
+      p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - c.hurt) };
+      p.injuries.push({ type: c.injury.type, severity: c.injury.severity, at: this.now, cause: `hit back by ${c.name || "them"}` });
+      if (p.vitals.health <= 0) this.faint(p, "a fight");
+    }
+    this.log("hit_back", { player: p.id, npc: c.npc, landed, hurt: landed ? c.hurt : 0 });
+  }
+  //: A blow on a car from someone on foot (car-strike.mjs: the page meets the fist with the car's
+  //: surface and the material engine says what the blow did -- as it says where a punch lands on a
+  //: person, cmd_strike_person ``reaction``). A side window broken is kept on the car until it is
+  //: mended (its harm record's damage, as a crash's glass); breaking it is vandalism when it is
+  //: caught, a parked car's alarm drawing those near. Bare hands on glass are cut by it.
+  cmd_strike_vehicle(pid, { vehicle, part = {}, broke = false }) {
+    const p = this.player(pid);
+    if (!vehicle?.id) throw new CityError("no car there");
+    // (Its middle can be half a car's length off a fist at its side.)
+    if (p.x !== undefined && Number.isFinite(vehicle.x) && Math.hypot(p.x - vehicle.x, p.z - vehicle.z) > this.R.tools.reach_m * 2 + 3) throw new CityError("out of reach");
+    const blow = this.blowWith(p), tool = blow.kind;
+    const spec = this.R.tools.kinds[tool] || this.R.tools.kinds.fists;
+    p.vitals = { ...p.vitals, stamina: Math.max(0, p.vitals.stamina - (0.25 + (blow.joules ?? spec.energy_j) / 400)) };
+    if (blow.breaks) this.shatter(p, p.hands);
+    const zone = ["front", "rear", "left", "right"].includes(part.zone) ? part.zone : "left";
+    const pane = part.part === "glass" && PANES.includes(part.pane) && part.pane === zone ? part.pane : null;
+    const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null);
+    const already = pane ? (h.damage?.glass?.[PANES.indexOf(pane)] || 0) > 0 : false;
+    if (already) throw new CityError("that window is broken already");
+    const out = { tool, broke: false, hurt: 0, alarm: false };
+    if (pane && broke) {
+      h.damage = impactOn(h.damage, { zone, bias: Math.max(-1, Math.min(1, +part.bias || 0)), at: Math.max(-1, Math.min(1, +part.at || 0)), level: 0, glass: [pane], scratched: false });
+      this.note(h, `its ${pane} window broken by ${p.name}`);
+      out.broke = true; out.damage = h.damage;
+      out.alarm = Boolean(vehicle.parked);
+    }
+    // Bare hands: glass cuts the hand that goes through it, and a car's steel or a pane that held bruises it.
+    if (tool === "fists") {
+      const hurts = this.R.tools.kinds.fists.hurts || {};
+      out.hurt = pane ? (out.broke ? (hurts.glass || 0) : Math.round((hurts.glass || 0) / 2)) : hurts.steel || 0;
+      if (out.hurt) p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - out.hurt) };
+    }
+    if (out.broke) {
+      const owner = vehicle.owner || null;
+      const off = this.offence(p, "vandalism", { memo: `breaking a window of ${vehicle.plate || "a car"}`, npc: owner ? { id: owner, name: vehicle.ownerName || null } : null,
+        vehicle: { id: vehicle.id, plate: vehicle.plate || null, owner }, alarm: out.alarm, x: vehicle.x, z: vehicle.z });
+      out.offence = { id: off.id, crime: off.crime, severity: off.severity, alarm: out.alarm };
+    }
+    this.log("struck_vehicle", { player: pid, vehicle: vehicle.id, pane, broke: out.broke, tool });
+    if (p.vitals.health <= 0) this.faint(p, "injury");
+    return out;
   }
   //: The city's own collisions use the same harm, court and billing records as a player's.
   //: ``id`` identifies a single impact, so sustained contact/replayed reports cannot bill twice.
@@ -1843,6 +1913,7 @@ export class CityWorld {
       if (!p.vitals) { p.vitals = newVitals(this.R, this.now); p.inventory = p.inventory || {}; p.worn = p.worn || {}; }
       p.vitals = vitalsStep(this.R, p.vitals, this.now, this.vitalsContext(p));
       if (p.vitals.health <= 0) this.faint(p, p.vitals.stamina <= 0 ? "exhaustion" : "illness");
+      if (p.counter && this.now >= p.counter.due) this.counterLands(p, true);
       if (p.clocked) this.nextTask(p);
       this.housingMonth(p);
       // The room: after its free week, a day's rent each day, or a notice.
@@ -1965,7 +2036,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
-  "strike_person", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
+  "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
   ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...PHONE_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);

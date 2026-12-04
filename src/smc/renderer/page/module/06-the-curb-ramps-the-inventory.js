@@ -1796,21 +1796,27 @@ function addBikeLaneMarkings(way, renderPoints, roadWidth, roadTop) {
         continue;
       }
       // (Broken where a mapped crosswalk crosses it: the crosswalk is painted, not the lane.)
-      for (const piece of splitAtMappedCrossings(run.points)) {
+      // (And stopped at an island's kerb: module 15 kbOffIslands -- a lane mapped through a median's
+      // nose was painted over its slab. Called from module 15, after the islands are laid.)
+      for (const piece of splitAtMappedCrossings(run.points).flatMap((p) => (typeof kbOffIslands === "function" ? kbOffIslands(p) : [p]))) {
         if (run.label !== "mixing" && typeof notePaintedBikeBand === "function") notePaintedBikeBand(piece);
         const fill = ribbon(piece, BIKE_LANE_M, 0xffffff, 1.0, roadTop + 0.010, 0.012, "bike");
         if (fill) addMerged("bike:fill", fill, "bike");
         // Both edges, every metre of the way, whether or not there is green under them: the lines
         // are the lane and the colour is a treatment on top of it.
-        const outer = paintedLine(offsetWay(piece, side * bikePaintEdgeOffset(BIKE_LANE_M)),
-                                  BIKE_EDGE_W_M, 0xf2f5ef, roadTop + 0.030);
-        const innerPoints = offsetWay(piece, -side * bikePaintEdgeOffset(BIKE_LANE_M));
-        const inner = run.label === "mixing"
-          ? paintedLine(densifyWay(innerPoints, BIKE_SKIP_M / 3), BIKE_EDGE_W_M, 0xf2f5ef,
-                        roadTop + 0.032, { dash: true, dashM: BIKE_SKIP_M, gapM: BIKE_SKIP_GAP_M })
-          : paintedLine(innerPoints, BIKE_EDGE_W_M, 0xf2f5ef, roadTop + 0.032);
-        if (outer) addMerged("bike:edge", outer, "marking");
-        if (inner) addMerged("bike:edge", inner, "marking");
+        // (Each edge stopped at an island's kerb on its own: the lane beside an island keeps it.)
+        const offIslands = (pts) => (typeof kbOffIslands === "function" ? kbOffIslands(pts) : [pts]);
+        for (const edgePts of offIslands(offsetWay(piece, side * bikePaintEdgeOffset(BIKE_LANE_M)))) {
+          const outer = paintedLine(edgePts, BIKE_EDGE_W_M, 0xf2f5ef, roadTop + 0.030);
+          if (outer) addMerged("bike:edge", outer, "marking");
+        }
+        for (const innerPoints of offIslands(offsetWay(piece, -side * bikePaintEdgeOffset(BIKE_LANE_M)))) {
+          const inner = run.label === "mixing"
+            ? paintedLine(densifyWay(innerPoints, BIKE_SKIP_M / 3), BIKE_EDGE_W_M, 0xf2f5ef,
+                          roadTop + 0.032, { dash: true, dashM: BIKE_SKIP_M, gapM: BIKE_SKIP_GAP_M })
+            : paintedLine(innerPoints, BIKE_EDGE_W_M, 0xf2f5ef, roadTop + 0.032);
+          if (inner) addMerged("bike:edge", inner, "marking");
+        }
       }
     }
   }

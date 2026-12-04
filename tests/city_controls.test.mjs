@@ -251,7 +251,7 @@ test("X aims at the nearest target's height and turns to it; G walks over with t
   // The swing turns you to what it is aimed at, and the blow lands on that.
   assert.match(src, /const aim = nearestHittable\(R\.tools\.reach_m, p\.hands \? R\.tools\.reach_m : FIST_THING_M\);\n    if \(aim\) ctx\.faceTo\?\.\(aim\.x, aim\.z\);/);
   // (Something held: the captured swing's own length and strike where it is loaded, else SWING's.)
-  assert.match(src, /startAct\("swing", heldDur \? heldDur \/ 1\.15 : p\.hands \? SWING\.dur_s : PUNCH\.dur_s,\s*heldDur && heldReach \? Math\.min\(0\.9, heldReach\.at_s \/ heldDur\) : p\.hands \? SWING\.hit : PUNCH\.hit,\s*\(\) => \(aim\?\.kind === "person" && !p\.hands \? punchLands\(aim, "right"\) : aim \? strikeKey\(null, aim, \{ exact: true \}\) : null\)\)/);
+  assert.match(src, /startAct\("swing", heldDur \? heldDur \/ 1\.15 : p\.hands \? SWING\.dur_s : PUNCH\.dur_s,\s*heldDur && heldReach \? Math\.min\(0\.9, heldReach\.at_s \/ heldDur\) : p\.hands \? SWING\.hit : PUNCH\.hit,\s*\(\) => \(aim\?\.kind === "person" && !p\.hands \? punchLands\(aim, "right"\) : aim\?\.kind === "car" \? strikeCar\(aim, p\.hands \? null : "right"\) : aim \? strikeKey\(null, aim, \{ exact: true \}\) : null\)\)/);
   // An empty hand punches straight out at that height rather than swinging overhead; what is held
   // is swung through it (body-moves.mjs; city_body_moves.test.mjs reads the curves).
   assert.match(src, /const S = p\?\.hands \? swingPose\(t, arm, hold === "two_hands" \|\| hold === "shoulder"\) : punchPose\(t, arm\);/);

@@ -100,7 +100,8 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
     const a = av(), key = a.getObjectByName?.("imported-realistic-demo-character")?.uuid || a.children.length;
     if (bones && bonesKey === key) return bones;
     bones = limbBones(a); bonesKey = key; fingersOf = new Map();
-    const jaw = a.getObjectByName?.("mixamorigJaw") || a.getObjectByName?.("Jaw") || a.getObjectByName?.("jaw") || null;
+    const fig = a.getObjectByName?.("imported-realistic-demo-character") || a;
+    const jaw = fig.getObjectByName?.("mixamorigJaw") || fig.getObjectByName?.("Jaw") || fig.getObjectByName?.("jaw") || null;
     bones.jaw = jaw;
     return bones;
   }

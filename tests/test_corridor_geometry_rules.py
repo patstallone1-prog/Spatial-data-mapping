@@ -787,7 +787,11 @@ def test_lane_markings_are_painted_with_a_width() -> None:
     assert "new THREE.Mesh(" in marking, "the marking is not geometry"
     # Every marking -- lane line, both halves of the double yellow, taper -- is one paint from
     # laneMarkingPaints handed to paintedLine at MARK_W, per junction-clear run.
-    assert "paintedLine(offsetWay(run, mark.offset), MARK_W" in js
+    # (Since 12-04 each run is densified, offset per mark and led round the islands it meets
+    # (kbPaintAroundIslands, docs/99), and every piece of it painted at MARK_W.)
+    assert "const dense = densifyWay(run, ISLAND_PAINT.step_m)" in js
+    assert "kbPaintAroundIslands(offsetWay(dense, mark.offset)" in js
+    assert "paintedLine(piece, MARK_W, mark.color" in js
     assert "paintedLine(run, MARK_W, mark.color" in js
     # Four inches, which is what the MUTCD says and what San Francisco paints.
     assert re.search(r"const MARK_W = 0\.10\d?;", js)
@@ -2226,7 +2230,7 @@ def test_lane_markings_stop_at_every_junction_not_only_at_a_way_s_ends() -> None
     assert "const markingRuns = markingRunsClearOfJunctions(markingPoints, way);" in js
     assert "for (const run of markingRuns) {" in js
     assert "for (const run of markingRunsClearOfJunctions(points, way))" in js
-    for caller in ("paintedLine(offsetWay(run, mark.offset), MARK_W",
+    for caller in ("kbPaintAroundIslands(offsetWay(dense, mark.offset)",
                    "paintedLine(run, MARK_W, mark.color"):
         assert caller in js, caller
 

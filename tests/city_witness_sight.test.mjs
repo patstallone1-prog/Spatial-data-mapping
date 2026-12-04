@@ -44,7 +44,9 @@ test("the page counts witnesses and callers by sight, and a punch lands only whe
   assert.match(police, /policeSees\(R, u, at, \{ blocked \}\)/);
   assert.match(police, /const saw = role === "victim" \|\| seesIt\(/);
   // The punch at nothing strikes nothing; a thing only where the fist gets to it.
-  assert.match(view, /if \(P\.aim\?\.kind === "thing"\) \{\s*if \(fistToPoint\(P\.aim, P\.hand\) <= FIST_THING_TOUCH\) strikeKey\(null, P\.aim, \{ exact: true \}\)/);
+  // (Followed as it goes out, 12-04: struck the moment it gets there, not at the take's reach time.)
+  assert.match(view, /const d = P\.aim\?\.kind === "thing" \? fistToPoint\(P\.aim, P\.hand\) : null;/);
+  assert.match(view, /if \(d !== null && d <= FIST_THING_TOUCH\) \{ P\.done = true; strikeKey\(null, P\.aim, \{ exact: true \}\); return; \}/);
   assert.match(view, /if \(exact && !energy && !near\) return;/);
   assert.doesNotMatch(view, /strikeKey\(null, P\.aim\);/);
   // An empty hand aims at things within arm's length only.

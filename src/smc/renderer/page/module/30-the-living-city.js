@@ -260,7 +260,9 @@ function cityPortrait(size = 96, done = null) {
     portraitCamera.layers.set(PORTRAIT_LAYER);
     portraitCanvas = document.createElement("canvas"); portraitCanvas.width = portraitCanvas.height = size;
   }
-  const head = avatar.getObjectByName?.("mixamorigHead") || avatar.getObjectByName?.("Head") || avatar.getObjectByName?.("head");
+  // (The figure drawn: the hidden Soldier has a head of the same name, and was found first.)
+  const shown = avatar.getObjectByName?.("imported-realistic-demo-character") || avatar;
+  const head = shown.getObjectByName?.("mixamorigHead") || shown.getObjectByName?.("Head") || shown.getObjectByName?.("head");
   avatar.updateMatrixWorld(true);
   if (head) head.getWorldPosition(portraitAt);
   else { avatar.getWorldPosition(portraitAt); portraitAt.y += 1.55 * (avatar.scale.y || 1); }
@@ -522,6 +524,12 @@ function setAppMode(mode) {
       },
       hasMove: (name) => Boolean(typeof avatarActions !== "undefined" && typeof WALKER_MOVES !== "undefined" && walkerHasMove(name)),
       moveActive: () => (typeof WALKER_MOVES !== "undefined" ? WALKER_MOVES.active?.name || null : null),
+      //: (Seconds into the clip of ``name`` playing: a take's reach time is on the clip's clock.)
+      moveClock: (name) => (typeof WALKER_MOVES !== "undefined" ? walkerMoveClock(name) : null),
+      //: (Where the fist of the take of ``name`` playing lands, in the walker's frame: walkerTakeAim.)
+      moveAim: (name) => (typeof WALKER_MOVES !== "undefined" ? walkerMoveAim(name) : null),
+      //: (The take of it playing: its clip's name.)
+      moveTake: () => (typeof WALKER_MOVES !== "undefined" ? WALKER_MOVES.active?.action?.getClip().name || null : null),
       moveDuration: (name) => {
         if (typeof avatarActions === "undefined") return null;
         if (avatarActions[name]) return avatarActions[name].getClip().duration;
@@ -621,8 +629,6 @@ function setAppMode(mode) {
       loadModel: (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url),
       // The near ring's Unreal characters: Epic content, read from the store, not the repo (docs/51).
       npcStore: new URL("npc/", storeInteriorBase() || new URL("/store/", location.href)).href,
-      // A figure's rim of light at night (module 02 nightRim): the city's people stand out.
-      nightRim: (material) => nightRim(material),
       // The landscape's own trees round (x, z) (out past the regions: the Presidio's forest), and
       // felling them.
       natureTrees: (x, z, reach) => (typeof natureWorld !== "undefined" && natureWorld?.treesNear ? natureWorld.treesNear(x, z, reach) : []),
@@ -703,8 +709,10 @@ function setAppMode(mode) {
       // drawn by the page's one renderer into its own target: no second WebGL context.
       photo: (photoScene, camera, size = 256) => cityPhoto(photoScene, camera, size),
       // The walker's right hand, for what is held in it (the model's bone, where it has one).
-      hand: () => avatar.getObjectByName?.("mixamorigRightHand") || avatar.getObjectByName?.("RightHand")
-        || avatar.getObjectByName?.("hand_r") || avatar.getObjectByName?.("Hand_R") || null,
+      // (The figure drawn: the Soldier kept hidden beside it has a hand of the same name, found first,
+      // and what you held was carried by a hand nobody sees.)
+      hand: () => { const f = avatar.getObjectByName?.("imported-realistic-demo-character") || avatar;
+        return f.getObjectByName?.("mixamorigRightHand") || f.getObjectByName?.("RightHand") || f.getObjectByName?.("hand_r") || f.getObjectByName?.("Hand_R") || null; },
       // Beds within reach: the furniture of the rooms built round you (Z lies down only at one).
       bedsNear: (x, z, reach = 2.5) => {
         const out = [], v = new THREE.Vector3();

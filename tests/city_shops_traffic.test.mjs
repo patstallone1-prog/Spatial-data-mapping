@@ -112,7 +112,9 @@ test("bikes ride in the bike lane, beside the kerb or outside the parked cars", 
 test("a bus is boarded from the kerb side and left onto the pavement", () => {
   assert.ok(VIEW.includes('if (d < reach && v.model === "bus" && !fromKerbSide(v, p)) { wrongSide = v; continue; }'));
   assert.ok(VIEW.includes("besideOf(at, v.pole).right > 0.5"), "the pole only where it is on the door side");
-  assert.ok(VIEW.includes("ctx.moveAvatarTo(at.x + Math.cos(yaw) * out, at.z - Math.sin(yaw) * out)"), "else off the door side");
+  assert.ok(VIEW.includes("offTo(at.x + Math.cos(yaw) * out, at.z - Math.sin(yaw) * out)"), "else off the door side");
+  // (Stepped off by the walls, from the bus's side: set straight down there, it put you into a shop front.)
+  assert.ok(VIEW.includes("const offTo = (x, z) => { ctx.moveAvatarTo(at.x, at.z); if (ctx.moveWalker) ctx.moveWalker(x - at.x, z - at.z); else ctx.moveAvatarTo(x, z); };"));
 });
 
 test("people are of many heights and builds, from their ids, and walk with a step", () => {

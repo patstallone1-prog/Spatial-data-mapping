@@ -1337,29 +1337,58 @@ function pushOutOfWalls(p, segments) {
 
 // (Every step of the walker's: no Set a call -- each entry is stamped with the call's number --
 // and no spread of ring points into the distance test, which built two iterators a side.)
-function walkerFootprintBlocked(x, z) {
-  // (The count is kept on the function: tests lift it out on its own.)
-  const stamp = walkerFootprintBlocked.stamp = (walkerFootprintBlocked.stamp || 0) + 1;
+//: Whether (x, z) is inside a building's footprint (not the one entered by its door).
+function walkerFootprintInside(x, z) {
   const gx = Math.floor(x / FOOTPRINT_CELL), gz = Math.floor(z / FOOTPRINT_CELL);
-  for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) {
-    const list = footprintGrid.get(`${gx + dx}:${gz + dz}`);
-    if (!list) continue;
-    for (let e = 0; e < list.length; e += 1) {
-      const entry = list[e];
-      if (entry._footStamp === stamp) continue;
-      entry._footStamp = stamp;
-      // Inside the house entered by its door, its walls (wallSegmentsNear) are what hold the walker.
+  for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1)
+    for (const entry of footprintGrid.get(`${gx + dx}:${gz + dz}`) || []) {
       if (typeof enteredEntry !== "undefined" && entry === enteredEntry) continue;
-      if(typeof stairRecessClear === "function" && stairRecessClear(entry,x,z))continue;
+      if (typeof stairRecessClear === "function" && stairRecessClear(entry, x, z)) continue;
       if (insideFootprint(entry, x, z)) return true;
-      const ring = entry.local;
-      for (let i = 1; i < ring.length; i += 1) {
-        const a = ring[i - 1], b = ring[i];
-        if (distanceToSegmentSquared(x, z, a[0], a[1], b[0], b[1]) < WALKER_RADIUS_M ** 2 - 1e-9) return true;
+    }
+  return false;
+}
+//
+// ``fromX, fromZ``: where the step starts. A walker already in a footprint, or within a body's
+// width of one -- pushed in by a car or the crowd, set down by a door, a crash, a spawn -- may
+// take any step that leaves them less deep in it: without this, one so placed could not move at
+// all (12-03: 32 of 32 walls tried, set 0.8 m in, walked out 0 m -- "my character is getting
+// stuck"). Without a start, any depth is blocked, as before.
+function walkerFootprintBlocked(x, z, fromX, fromZ) {
+  // How deep (x, z) is: a body's width plus the way to the nearest wall inside one, what of the
+  // body's width overlaps a wall outside, 0 clear of every footprint.
+  const depthAt = (px, pz) => {
+    // (The count is kept on the function: tests lift it out on its own.)
+    const stamp = walkerFootprintBlocked.stamp = (walkerFootprintBlocked.stamp || 0) + 1;
+    const gx = Math.floor(px / FOOTPRINT_CELL), gz = Math.floor(pz / FOOTPRINT_CELL);
+    let deepest = 0;
+    for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) {
+      const list = footprintGrid.get(`${gx + dx}:${gz + dz}`);
+      if (!list) continue;
+      for (let e = 0; e < list.length; e += 1) {
+        const entry = list[e];
+        if (entry._footStamp === stamp) continue;
+        entry._footStamp = stamp;
+        // Inside the house entered by its door, its walls (wallSegmentsNear) are what hold the walker.
+        if (typeof enteredEntry !== "undefined" && entry === enteredEntry) continue;
+        if(typeof stairRecessClear === "function" && stairRecessClear(entry,px,pz))continue;
+        const ring = entry.local;
+        let near = Infinity;
+        for (let i = 1; i < ring.length; i += 1) {
+          const a = ring[i - 1], b = ring[i];
+          near = Math.min(near, distanceToSegmentSquared(px, pz, a[0], a[1], b[0], b[1]));
+        }
+        near = Math.sqrt(near);
+        const d = insideFootprint(entry, px, pz) ? WALKER_RADIUS_M + near : near < WALKER_RADIUS_M - 1e-9 ? WALKER_RADIUS_M - near : 0;
+        if (d > deepest) deepest = d;
       }
     }
-  }
-  return false;
+    return deepest;
+  };
+  const d = depthAt(x, z);
+  if (d <= 0) return false;
+  if (Number.isFinite(fromX) && Number.isFinite(fromZ)) return d >= depthAt(fromX, fromZ) - 1e-4;
+  return true;
 }
 
 // What is within the interaction radius of the walker, from the object catalogue: solid where
@@ -1397,10 +1426,10 @@ function walkerStepIntoBuilding(ax, az, bx, bz) {
     const [gax, gaz] = hostToGuest(guest, ax, az), [gbx, gbz] = hostToGuest(guest, bx, bz);
     const hit = guest.api.firstBuildingCollision(gax, gaz, gbx, gbz);
     if (hit !== null && hit !== undefined) return true;
-    return Boolean(guest.api.walkerFootprintBlocked?.(gbx, gbz));
+    return Boolean(guest.api.walkerFootprintBlocked?.(gbx, gbz, gax, gaz));
   }
   const hit = firstBuildingCollision(ax, az, bx, bz);
-  return (hit !== null && hit !== undefined) || walkerFootprintBlocked(bx, bz);
+  return (hit !== null && hit !== undefined) || walkerFootprintBlocked(bx, bz, ax, az);
 }
 
 //: Anything no wider than this the walker is knocked round rather than stopped by: a pole, a
@@ -1484,7 +1513,7 @@ function nudgeToOpening(x, z, ux, uz, step, objects) {
   const side = dx * -uz + dz * ux, m = Math.min(step, Math.abs(side));
   if (m < 0.01) return null;
   const tx = x + -uz * Math.sign(side) * m, tz = z + ux * Math.sign(side) * m;
-  const blocked = guest?.ready && guest.api.walkerFootprintBlocked ? guest.api.walkerFootprintBlocked(...hostToGuest(guest, tx, tz)) : walkerFootprintBlocked(tx, tz);
+  const blocked = guest?.ready && guest.api.walkerFootprintBlocked ? guest.api.walkerFootprintBlocked(...hostToGuest(guest, tx, tz), ...hostToGuest(guest, x, z)) : walkerFootprintBlocked(tx, tz, x, z);
   if (blocked || walkerStepIntoBuilding(x, z, tx, tz)) return null;
   if (objects && objects.blocked(tx, tz, WALKER_RADIUS_M) && !objects.blocked(x, z, WALKER_RADIUS_M)) return null;
   const cars = typeof livingCity !== "undefined" ? livingCity?.walkerBlocked : null;
@@ -1521,7 +1550,13 @@ function moveWalker(mx, mz) {
     // 2D footprint above it must never become a wall across the underground road.
     const cut=typeof occupiedApproachAt === "function" ? occupiedApproachAt(p.x,p.z,feet) : null;
     const belowBuildings=Boolean(below || cut);
-    if (segments.length && !belowBuildings) pushOutOfWalls(next, segments);
+    // (Not while stepping out of a footprint the walker is in: the walls' push is away from the
+    // nearest wall, and from the inside that is back in -- it held them there.)
+    const guestHere = typeof guestUnder === "function" && activeGuest ? guestUnder(p.x, p.z) : null;
+    const inFootprint = !belowBuildings && (guestHere?.ready && guestHere.api.walkerFootprintInside
+      ? guestHere.api.walkerFootprintInside(...hostToGuest(guestHere, p.x, p.z))
+      : typeof walkerFootprintInside === "function" && walkerFootprintInside(p.x, p.z));
+    if (segments.length && !belowBuildings && !inFootprint) pushOutOfWalls(next, segments);
     const nextX = next.x, nextZ = next.z;
     const guest = typeof guestUnder === "function" && activeGuest ? guestUnder(nextX, nextZ) : null;
     const tunnelClear=guest?.ready && guest.api.tunnelMoveAllowed
@@ -1537,8 +1572,8 @@ function moveWalker(mx, mz) {
     } else hit = belowBuildings ? null : firstBuildingCollision(p.x, p.z, nextX, nextZ);
     if (hit !== null && hit !== undefined) { walled = true; break; }
     const blocked = !belowBuildings && (guest?.ready && guest.api.walkerFootprintBlocked
-      ? guest.api.walkerFootprintBlocked(...hostToGuest(guest, nextX, nextZ))
-      : walkerFootprintBlocked(nextX, nextZ));
+      ? guest.api.walkerFootprintBlocked(...hostToGuest(guest, nextX, nextZ), ...hostToGuest(guest, p.x, p.z))
+      : walkerFootprintBlocked(nextX, nextZ, p.x, p.z));
     if (blocked) { walled = true; break; }
     // Fallen trunks, stumps and big rocks in a wood are climbed round, not walked through;
     // undergrowth is pushed through. A walker already standing in one may walk out of it.

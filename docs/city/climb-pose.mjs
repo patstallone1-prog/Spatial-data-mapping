@@ -6,8 +6,17 @@
 // afterPose); nothing here keeps state between frames but scratch vectors.
 
 //: The bones a pose works with, found once per figure by the names rigs use.
+//: The figure the walker is drawn as: the one named "imported-realistic-demo-character" (module 22
+//: showWalkerFigure), else the walker itself (the boxes, before any loads).
+export function activeFigure(avatar) {
+  return avatar?.getObjectByName?.("imported-realistic-demo-character") || avatar;
+}
 export function limbBones(avatar) {
-  const find = (...names) => { for (const n of names) { const o = avatar.getObjectByName?.(n); if (o?.parent) return o; } return null; };
+  // The bones of the figure drawn (module 22 names the one in use "imported-realistic-demo-character";
+  // the Soldier it stands in for is kept, hidden, with bones of the same names, and was found first:
+  // every pose, reach and fist was measured and bent on the hidden Soldier -- 12-04).
+  const root = activeFigure(avatar);
+  const find = (...names) => { for (const n of names) { const o = root.getObjectByName?.(n); if (o?.parent) return o; } return null; };
   return {
     hips: find("mixamorigHips", "Hips", "pelvis", "Pelvis"),
     spine: find("mixamorigSpine1", "mixamorigSpine", "Spine1", "Spine", "spine_02", "spine_01"),
