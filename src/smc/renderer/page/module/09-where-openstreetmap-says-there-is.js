@@ -2249,15 +2249,20 @@ function tactilePadCorners(endpoint, intoCrossing, crossingWidth) {
     [cx + acrossX * width / 2 + outX * depth / 2, cz + acrossZ * width / 2 + outZ * depth / 2],
     [cx - acrossX * width / 2 + outX * depth / 2, cz - acrossZ * width / 2 + outZ * depth / 2],
   ];
-  const startX = cx, startZ = cz;
-  for (const narrowed of island ? [width, TACTILE_PAD_MIN_W_M] : [width]) {
+  const startX = cx, startZ = cz, wide = width;
+  // (On an island: wholly on it first, every corner -- stepping on and narrowing as needed; only
+  // then within 0.2 m of its kerb.)
+  for (const slack of island ? [0, 0.2] : [0.2])
+  for (const narrowed of island ? [wide, TACTILE_PAD_MIN_W_M] : [wide]) {
     width = narrowed; cx = startX; cz = startZ;
     // (Onto an island ahead of the crossing's mapped end: up to ISLAND_LANDING_AHEAD_M on.)
     for (let step = 0; step < (island ? 16 : 8); step += 1) {
       const corners = cornersAt();
-      if (!insideCarriageway(cx, cz, 0.10)
-          && !corners.some(([x, z]) => insideCarriageway(x, z, -0.05))
-          && (!island || corners.every(([x, z]) => onSurveyedIsland(x, z, 0.2)))) {
+      // (On an island it is the island that decides: the island is built round its crossings' pads
+      // (module 15 kbIslandEvidence), and where the map's carriageway runs over it the pad was
+      // refused for standing "in the road" and never laid.)
+      if (island ? corners.every(([x, z]) => onSurveyedIsland(x, z, slack))
+          : (!insideCarriageway(cx, cz, 0.10) && !corners.some(([x, z]) => insideCarriageway(x, z, -0.05)))) {
         return { corners, width, depth };
       }
       cx += outX * 0.25;
@@ -2752,8 +2757,8 @@ function dividerFootprintIsRoadborne(feature) {
   return inside / ring.length >= 0.5 && insideCarriageway(cx, cz, 0.55);
 }
 
-//: The closed dividers' outlines (page x, z), kept for the islands' one laying (module 16
-//: joinIslandShapes): a mapped traffic island and the survey's kerbs for the same island were two
+//: The closed dividers' outlines (page x, z), evidence for the islands' one builder (module 15
+//: kbIslandEvidence, docs/98): a mapped traffic island and the survey's kerbs for the same island were two
 //: slabs of two heights and two outlines, one through the other (Cervantes at Marina Boulevard,
 //: 2026-11-29).
 const DIVIDER_ISLAND_RINGS = [];

@@ -1335,6 +1335,8 @@ const groundReady = (async () => {
       }
     }
     if (buildingAt(tx,tz) || inDriveway(tx,tz) || insideBikeLane(tx,tz,.1)) return false;
+    // On a kerb island the island already is (docs/98): no second island inferred round it.
+    if (typeof surveyedIslandAt === "function" && surveyedIslandAt(tx, tz)) return true;
     // None in the street: not in a junction's box, and not with its trunk on the roadway's edge.
     if (!insideCarriageway(tx,tz,0)) {
       if (insideJunctionBox(tx,tz)) { treeIslandStats.junction += 1; return false; }
@@ -1960,7 +1962,8 @@ function settleStreetShapes() {
   // What each piece standing apart is: a scrap (taken out), an island (drawn again), or left.
   const gone = new Set(), redraw = new Map(), clipped = new Set();
   // (Within a few centimetres of a surveyed island: its own kerb, which is kept.)
-  // (Or on an island laid as a joined shape -- module 16 joinIslandShapes: its kerb is that outline.)
+  // (Or on an island as the one builder laid it -- module 15 kbBuildIslands, docs/98: its kerb is
+  // that outline.)
   const onJoined = (x, z) => typeof joinedIslandAt === "function" && joinedIslandAt(x, z);
   const bySurvey = (x, z, r) => onJoined(x, z) || (typeof surveyedIslandAt === "function"
     && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => surveyedIslandAt(x + dx, z + dz)));
@@ -1984,7 +1987,6 @@ function settleStreetShapes() {
       isle.top = Math.max(isle.top, pos.getY(i), pos.getY(j), pos.getY(k));
     });
   }
-  const shapes = [];
   for (const [id, isle] of redraw) {
     // An island the survey drew (module 15 SURVEYED_ISLANDS) is in its own shape already: drawn
     // again as its rectangle it took in the inferred pieces round it (Fillmore & Chestnut, a slab
@@ -2003,20 +2005,12 @@ function settleStreetShapes() {
         ring += 1; if (insideCarriageway(x, z, 0) && !labelNear(x, z)) road += 1;
       }
     }
-    const hullArea = shapeRingArea(hull), box = shapeTightRectangle(hull);
-    // (A long thin one -- a median down a street -- is its rectangle or it is left: the curve
-    // round a median that bends with its street would fill the bend, into the lane.)
-    const sides = [Math.hypot(box.ring[1][0] - box.ring[0][0], box.ring[1][1] - box.ring[0][1]), Math.hypot(box.ring[2][0] - box.ring[1][0], box.ring[2][1] - box.ring[1][1])];
-    const long = Math.max(...sides) / Math.max(0.1, Math.min(...sides)) > S.long_ratio;
-    let outline = null;
-    if (ring && road / ring >= S.road_share) {
-      if (isle.area / box.area >= (long ? S.long_fill : S.rectangle_fill)) { outline = shapeRoundedOutline(box.ring, Math.min(0.35, S.round_m)); streetShapeStats.rectangles += 1; }
-      else if (!long && isle.area / hullArea >= S.hull_fill) { outline = shapeRoundedOutline(shapeThinnedOutline(hull, 0.35), S.round_m); streetShapeStats.curves += 1; }
-    }
-    if (!outline) { redraw.delete(id); streetShapeStats.left += 1; continue; }
-    // (As high as a kerb at least: one with only its underlay left was level with the road.)
-    shapes.push({ id, outline, top: Math.max(isle.top, ROAD_TOP_M + Math.min(KERB_FALLBACK, KERB_RENDER_MAX_M)) });
-    streetShapeStats.islands += 1;
+    // A piece standing apart in the roadway with no island under it is a scrap, not an island: the
+    // islands are decided once from their evidence (module 15 KB_ISLANDS, docs/98), and redrawn
+    // here as a rectangle or a hull it was a twelfth way of making one -- across the lanes. It
+    // is taken out; the road-gap fill lays asphalt where it was.
+    if (ring && road / ring >= S.road_share) { redraw.delete(id); gone.add(id); streetShapeStats.scraps = (streetShapeStats.scraps || 0) + 1; continue; }
+    redraw.delete(id); streetShapeStats.left += 1;
   }
   // Out of the pieces as laid: the scraps, the islands' old pieces, and every kerb with no walk
   // beside it (or beside a scrap or an island's old outline: the island has its own, below).
@@ -2051,33 +2045,6 @@ function settleStreetShapes() {
       for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) if (pavementTopAt(x + dx, z + dz) !== undefined) return false;
       return true;
     });
-  }
-  // The islands again: one slab each in its plain shape, and its kerb round it.
-  const walkMaterial = surfaceMaterial("walk", 0xffffff, 1.0), kerbMaterial = surfaceMaterial("kerb", 0xffffff, 1.0);
-  for (const { outline, top } of shapes) {
-    const flat = outline.map(([x, z]) => new THREE.Vector2(x, z)), faces = THREE.ShapeUtils.triangulateShape(flat, []);
-    const slab = new THREE.BufferGeometry(), sp = [], su = [];
-    for (const [x, z] of outline) { sp.push(x, top, z); su.push(0, 0); }
-    slab.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)); slab.setAttribute("uv", new THREE.Float32BufferAttribute(su, 2));
-    // (Wound so the slab faces up, whichever way the outline goes round.)
-    const up = shapeRingArea(outline, true) < 0;
-    slab.setIndex(faces.flatMap(([a, b, d]) => (up ? [a, b, d] : [a, d, b]))); slab.computeVertexNormals();
-    const mesh = new THREE.Mesh(slab, walkMaterial); mesh.userData.surface = "walk";
-    addMerged("walk:island", mesh, "walk");
-    const kp = [], ku = [], ki = [], foot = ROAD_TOP_M - 0.03;
-    let run = 0;
-    for (let k = 0; k < outline.length; k += 1) {
-      const p = outline[k], q = outline[(k + 1) % outline.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), base = kp.length / 3;
-      kp.push(p[0], top, p[1], q[0], top, q[1], q[0], foot, q[1], p[0], foot, p[1]);
-      ku.push(run / WALK_UV_M, 0, (run + len) / WALK_UV_M, 0, (run + len) / WALK_UV_M, (top - foot) / WALK_UV_M, run / WALK_UV_M, (top - foot) / WALK_UV_M);
-      ki.push(base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2);
-      run += len;
-    }
-    const skirt = new THREE.BufferGeometry();
-    skirt.setAttribute("position", new THREE.Float32BufferAttribute(kp, 3)); skirt.setAttribute("uv", new THREE.Float32BufferAttribute(ku, 2));
-    skirt.setIndex(ki); skirt.computeVertexNormals();
-    const edge = new THREE.Mesh(skirt, kerbMaterial); edge.userData.surface = "kerb";
-    addMerged("kerb:island", edge, "kerb");
   }
   // One grid of squares for every sidewalk: square to the streets (their bearing, by length,
   // taken four ways round), measured from one place.

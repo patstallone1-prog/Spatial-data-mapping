@@ -16,6 +16,7 @@
 //   --ready "<expression>"  what "ready" means instead of "the world is built": for the light
 //                           one-feature sheets, e.g. --page city/car-sheet.html --ready "window.sheetReady"
 //   --no-store              answer /store/* with 404 instead of fetching it from the live site
+//   (env KB_STORE_LOCAL=<dir>: files under it answer /store/* first -- an unpublished build)
 //   --console               print the page's console lines and exceptions to stderr
 //   --js <file>             STEP: evaluate the file as the body of an async function in the page;
 //                           its return value (JSON) is printed. `kb.sleep(ms)` is available.
@@ -77,6 +78,14 @@ export function staticServer(docs, { store = true, live = LIVE } = {}) {
       const url = new URL(request.url, "http://x");
       if (url.pathname.startsWith("/store/")) {
         if (!store) { response.writeHead(404).end(); return; }
+        // (KB_STORE_LOCAL: a folder laid out as the store -- a build not yet published, e.g. its
+        // crowd/current.json and crowd/<build>/ -- answers first where it has the file.)
+        const rel = decodeURIComponent(url.pathname.slice("/store/".length));
+        const local = process.env.KB_STORE_LOCAL && [rel, rel.replace(/^[^/]+\//, "")].map((r) => path.join(process.env.KB_STORE_LOCAL, r)).find((f) => fs.statSync(f, { throwIfNoEntry: false })?.isFile());
+        if (local) {
+          response.writeHead(200, { "content-type": TYPES[path.extname(local).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" }).end(fs.readFileSync(local));
+          return;
+        }
         const upstream = await fetch(live + url.pathname + url.search);
         const body = Buffer.from(await upstream.arrayBuffer());
         response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/octet-stream", "cache-control": "no-store" }).end(body);

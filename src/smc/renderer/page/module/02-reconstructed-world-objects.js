@@ -1274,15 +1274,32 @@ NEAR_SURFACE.walkGrid ||= (() => {
   //: ``points``: the walk's spine (m); ``edges``: {left, right, street, paved} -- its edges as the
   //: ribbon laid them, which is the kerb (1 the left, -1 the right, 0 not known), and whether its
   //: page has pavement at (x, z) (asked once all are laid: the guest region's page, not the host's).
+  //: ``edges.realm``: the page the walk was laid by ({ id, ox, oz, sx }): an attached region lays
+  //: its walks in its own frame, and they are placed where its root stands in this page's world
+  //: (the squares are read at world positions). A walk is kept once, however often its window is
+  //: built again; a released region's walks go with it (g.forget).
+  g.keys = new Set();
   g.add = (points, edges = null) => {
     if (!points || points.length < 2) return;
-    for (let i = 1; i < points.length; i += 1) {
-      const [ax, az] = points[i - 1], [bx, bz] = points[i];
-      const len = Math.hypot(bx - ax, bz - az);
-      if (len > 0.05 && Number.isFinite(len)) g.segs.push(ax, az, bx, bz, ((Math.atan2(bz - az, bx - ax) * 180 / Math.PI) % 90 + 90) % 90, len);
-    }
-    g.lines.push({ c: points, left: edges?.left || null, right: edges?.right || null, street: edges?.street || 0, paved: edges?.paved || null, under: Boolean(edges?.under) });
-    if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; g.build(); }, 400);
+    const realm = edges?.realm || null, last = points[points.length - 1];
+    const key = `${realm?.id ?? 0}|${edges?.under ? 1 : 0}|${points.length}|${points[0][0].toFixed(2)},${points[0][1].toFixed(2)}|${last[0].toFixed(2)},${last[1].toFixed(2)}`;
+    if (g.keys.has(key)) return;
+    g.keys.add(key);
+    g.lines.push({ key, realm, c: points, left: edges?.left || null, right: edges?.right || null, street: edges?.street || 0, paved: edges?.paved || null, under: Boolean(edges?.under) });
+    g.soon();
+  };
+  g.soon = () => { if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; g.build(); }, 400); };
+  g.forget = (realm) => {
+    const before = g.lines.length;
+    g.lines = g.lines.filter((l) => l.realm !== realm);
+    if (g.lines.length !== before) { g.keys = new Set(g.lines.map((l) => l.key)); g.soon(); }
+  };
+  //: A line as it stands in this page's world: its realm's offset applied.
+  const placed = (l) => {
+    const R = l.realm;
+    if (!R || (!R.ox && !R.oz && (R.sx ?? 1) === 1)) return l;
+    const sx = R.sx ?? 1, at = (p) => (p ? [R.ox + p[0] * sx, R.oz + p[1]] : p), all = (list) => (list ? list.map(at) : list);
+    return { ...l, c: all(l.c), left: all(l.left), right: all(l.right), paved: l.paved ? (x, z) => l.paved((x - R.ox) / sx, z - R.oz) : null };
   };
   // The city's street grids: the length of walk at each quarter degree, the heaviest ways in turn.
   g.grids = () => {
@@ -1311,9 +1328,9 @@ NEAR_SURFACE.walkGrid ||= (() => {
   // (The property-line underlay a walk is laid over gives its frame only where no walk is near:
   // two frames of one pavement taking turns cell by cell were seams across it every few metres.)
   const UNDER_PENALTY_M = 12;
-  g.frames = (grids) => {
+  g.frames = (grids, lines = g.lines) => {
     const out = [];
-    for (const line of g.lines) {
+    for (const line of lines) {
       const c = line.c, n = c.length;
       const seg = [];
       for (let i = 1; i < n; i += 1) { const dx = c[i][0] - c[i - 1][0], dz = c[i][1] - c[i - 1][1], L = Math.hypot(dx, dz); seg.push(L > 1e-6 ? [dx / L, dz / L, L] : null); }
@@ -1354,9 +1371,16 @@ NEAR_SURFACE.walkGrid ||= (() => {
     return out;
   };
   g.build = () => {
-    const S = g.segs;
+    const lines = g.lines.map(placed);
+    // The segments' ways and lengths, for the street grids (g.grids).
+    const S = [];
+    for (const { c } of lines) for (let i = 1; i < c.length; i += 1) {
+      const [ax, az] = c[i - 1], [bx, bz] = c[i], len = Math.hypot(bx - ax, bz - az);
+      if (len > 0.05 && Number.isFinite(len)) S.push(ax, az, bx, bz, ((Math.atan2(bz - az, bx - ax) * 180 / Math.PI) % 90 + 90) % 90, len);
+    }
+    g.segs = S;
     if (!S.length) return;
-    const grids = g.grids(), F = g.frames(grids);
+    const grids = g.grids(), F = g.frames(grids, lines);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < S.length; i += 6) {
       x0 = Math.min(x0, S[i], S[i + 2]); x1 = Math.max(x1, S[i], S[i + 2]);
@@ -1376,7 +1400,9 @@ NEAR_SURFACE.walkGrid ||= (() => {
       for (let cj = cj0; cj <= cj1; cj += 1) for (let ci = ci0; ci <= ci1; ci += 1) {
         const px = x0 + (ci + 0.5) * cell, pz = z0 + (cj + 0.5) * cell;
         const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / ll));
-        const d0 = Math.hypot(px - ax - dx * t, pz - az - dz * t), d = d0 + f[13], k = cj * n + ci;
+        // (Owned by the walk whose ribbon is nearest -- inside it, nothing -- not whose spine is: the
+        // strip by the houses lay nearer another walk's spine and took its squares.)
+        const d0 = Math.hypot(px - ax - dx * t, pz - az - dz * t), d = Math.max(0, d0 - f[12]) + f[13], k = cj * n + ci;
         if (d0 > R || d >= dist[k]) continue;
         dist[k] = d;
         frame[k * 4] = f[4]; frame[k * 4 + 1] = f[5]; frame[k * 4 + 2] = f[6]; frame[k * 4 + 3] = f[7];
@@ -1394,7 +1420,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
     g.grid_ways = grids;
     g.frames_n = F.length;
     g.stats = { lines: g.lines.length, kerbed: g.lines.filter((l) => l.street).length, under: g.lines.filter((l) => l.under).length,
-      bent: F.filter((f) => f[5] !== 0 || f[6] !== 0).length, kerb_frames: F.filter((f) => f[10] || f[11]).length };
+      bent: F.filter((f) => f[5] !== 0 || f[6] !== 0).length, realms: new Set(g.lines.map((l) => l.realm?.id ?? 0)).size, kerb_frames: F.filter((f) => f[10] || f[11]).length };
   };
   return g;
 })();

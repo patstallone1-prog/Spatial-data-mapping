@@ -414,6 +414,13 @@ function setAppMode(mode) {
         return kbGroundKindOf(info.surface);
       },
       regionData, onRoad,
+      //: The kerb islands as drawn (docs/98), in this page's x/z: the guest region's shapes moved
+      //: into this page's frame, or this page's own. The lanes keep clear of them.
+      islands: () => {
+        const g = window.kerbside?.activeGuest;
+        if (g?.ready && g.api?.islandShapes) return g.api.islandShapes().map((r) => r.map(([x, z]) => [g.ox + x * g.sx, g.oz + z]));
+        return typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : [];
+      },
       //: Whether (x, z) is roadway as drawn -- a carriageway, not a deck or the open country
       //: (onRoad counts those as road, for the car): null where the world is not built in full.
       roadAt: (x, z) => {

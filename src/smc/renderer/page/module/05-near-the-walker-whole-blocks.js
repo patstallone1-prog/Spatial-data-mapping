@@ -554,6 +554,10 @@ function kerbStreetSide(left, right) {
   return l === r ? 0 : l > r ? 1 : -1;
 }
 
+//: This page's walks as the square grid knows them (NEAR_SURFACE.walkGrid): a region attached into
+//: another page lays them in its own frame, and its host says where that frame stands
+//: (kerbsideGuestApi.setWorldOffset); released, they are forgotten with it.
+const KB_WALK_REALM = { id: (globalThis.__kbWalkRealms = (globalThis.__kbWalkRealms || 0) + 1), ox: 0, oz: 0, sx: 1 };
 function ribbon(points, widthOrWidths, color, opacity, y, thickness = 1.4, surface = null, stripePhase = null) {
   const edges = mitredEdges(points, widthOrWidths);
   if (!edges) return new THREE.Group();
@@ -568,7 +572,7 @@ function ribbon(points, widthOrWidths, color, opacity, y, thickness = 1.4, surfa
     // six-inch top has none.)
     NEAR_SURFACE.walkGrid?.add(left.map((p, i) => [(p[0] + right[i][0]) / 2, (p[1] + right[i][1]) / 2]),
       { left, right, street: surface === "walk_underlay" ? 0 : kerbStreetSide(left, right),
-        paved: (x, z) => pavementTopAt(x, z) !== undefined && !insideCarriageway(x, z, 0), under: surface === "walk_underlay" });
+        paved: (x, z) => pavementTopAt(x, z) !== undefined && !insideCarriageway(x, z, 0), under: surface === "walk_underlay", realm: KB_WALK_REALM });
   }
   const phaseU = surface === "crossing"
     ? (stripePhase ?? crossingStripePhase(distances[distances.length - 1] || 0)) : 0;

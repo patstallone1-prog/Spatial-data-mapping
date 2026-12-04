@@ -16,7 +16,10 @@ triangle budget:
 | Slot | Parts | Triangles each |
 | --- | --- | --- |
 | top, bottom | 8 men's suits, 4 women's, each split into its top and its bottom | 1,300 |
-| shoes | shoes01–06 | 420 |
+| top (whole) | community shirts01 (CC0): men's tee and polo; women's tee, camisole, keyhole tank; tucked tee and fisherman sweater for both | 1,300 |
+| bottom (whole) | pants01 (CC0): cargo pants, wool pants, jean shorts; skirts01 (women): mini, tiered mini, tiered, long full | 1,300 |
+| dress (women) | dress01 (CC0): shift, knee and midi halter, keyhole neck, tiered, camisole with full skirt | 2,000 |
+| shoes | shoes01–06; shoes01 pack (CC0): men's ankle boots and work boots, cloth shoes; women's flats, ballet flats, T-bar, ankle boots | 420 |
 | hair | short01–04, bob02, long01, ponytail01, braid01, afro01 | ≤ 1,800 |
 | facial hair (men) | rehmanpolanski's viking beard and moustache | 1,200 / 600 |
 | head | the full base mesh's face and scalp, cut below the chin | 3,800 |
@@ -38,8 +41,15 @@ shirt. One-piece garments, like overalls, are cut by height. This means any top 
 bottom: 8 × 8 combinations for men and 4 × 4 for women.
 
 **Hidden skin:** the skin under clothes is not drawn. Each part's delete group on the body becomes
-a bit of the body's `_cover` attribute. A person's parts make a mask, and the skin under the mask
-is pulled in and cut away.
+a bit of the body's cover, written as four words of 12 bits (`_cover0`–`_cover3`, each exact in a
+float; 48 bits, docs/98 G). A person's parts make a mask of four words (`coverMask`), and the skin
+under the mask is pulled in and cut away. (Until 12-03 it was one float, `_cover`, of 24 bits: the
+men's body had 26 parts with bits, so the last two hid the wrong skin. `_cover` is still written,
+its first 24 bits, and read when a build has no words.)
+
+**Clips without the Soldier:** `--clips-from <an earlier build>` takes Idle, Walk and Run from that
+build's GLB (the same skeleton), baked bone for bone in world space, in place of retargeting the
+three.js Soldier again.
 
 ## Who wears what (`crowdLook`)
 

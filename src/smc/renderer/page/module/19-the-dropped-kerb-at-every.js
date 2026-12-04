@@ -669,7 +669,9 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
   if (!item || !item.p || item.p.length < 2) return null;
   let [x, y] = xy(item.p[0], item.p[1]);
   let z = -y;
-  if (insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, 0.25)) {
+  // (On a kerb island it stands where the city put it: the island was built round it, docs/98.)
+  const onIsland = typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z);
+  if (!onIsland && (insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, 0.25))) {
     // SFMTA's sign points are digitised against its centrelines and a good half of them land
     // on the roadway of this model, whose kerbs are a metre or two from where the city's
     // lines put them. They were dropped -- 14,000 of 24,600 signs -- when they are simply

@@ -47,24 +47,6 @@ function roadwayCovered(x, z) {
     || (pavementTopAt(x, z) || 0) > 0 || filledAt(x, z);
 }
 
-//: The islands the aerial photographs decided (scripts/build_ortho_islands.py), as x/z rings:
-//: the survey's ring where the photograph saw it raised, the photograph's own outline where the
-//: survey left only pieces, and a ring the survey closed that the photograph could not see. Where
-//: there are such islands, they are the region's islands: the fill no longer strings ragged
-//: strips between fragments of kerb.
-const ISLAND_RINGS = ORTHO_ISLANDS?.schema === "kerbside.islands/1" ? (ORTHO_ISLANDS.islands || [])
-  // (And those confirmed from a photograph: module 15 CONFIRMED_SURVEY_ISLAND_LINES.)
-  .filter((island) => (typeof surveyedIslandKept === "function" ? surveyedIslandKept(island)
-    : island.basis !== "survey_unconfirmed" || island.closed_in_survey))
-  .map((island) => {
-    const ring = island.p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
-    // (Confirmed from a photograph by the owner: laid whole, over whatever roadway the street
-    // centre lines put there -- islandRingOffRoadway.)
-    if (typeof CONFIRMED_SURVEY_ISLAND_LINES !== "undefined" && (island.lines || []).some((id) => CONFIRMED_SURVEY_ISLAND_LINES.has(id))) ring.confirmed = true;
-    return ring;
-  })
-  .filter((ring) => ring.length >= 4) : null;
-
 //: The way a one-way ``way`` carries traffic at (x, z), as a unit x/z vector; null on a two-way
 //: way or one with no points near.
 function travelAlong(way, x, z) {
@@ -173,7 +155,7 @@ function fillRoadwayToKerbs() {
           const width = t1 - t0;
           const kerbed = (t) => islands.some((v) => Math.abs(v - t) <= 0.45);
           const run = { t0, t1, a: at(t0, 0), b: at(t1, 0), halfStep, at,
-                        island: !ISLAND_RINGS && width >= ROAD_FILL_ISLAND_MIN_M && kerbed(t0) && kerbed(t1), line: null };
+                        island: !KB_ISLANDS.length && width >= ROAD_FILL_ISLAND_MIN_M && kerbed(t0) && kerbed(t1), line: null };
           if (!run.island) {
             // A line where two carriageways meet across the strip.
             const left = carriagewaySourceAt(...at(t0 - 0.35, 0));
@@ -272,71 +254,12 @@ function fillRoadwayToKerbs() {
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const roadwayFilled = fillRoadwayToKerbs();
 
-//: An island ring ([x, z] points) as far as it is off the roadway this page draws -- the
-//: carriageways the traffic drives and the junction boxes. The survey and the photograph put an
-//: island where the kerbs are; the page's streets come from OpenStreetMap, and where the two
-//: disagree the island lay across lanes the cars drove through: Fillmore's centre median ran its
-//: nose (and a 7 m² refuge beside it) into the page's Chestnut and Fillmore crossroads, white
-//: concrete across the lanes at the bus stop, and a 27 cm "island" 119 m long lay down the middle
-//: of a lane near Lombard (2026-11-21). An island mostly on the roadway (ISLAND_ROAD_MAX of its
-//: area) is not drawn; one partly on it loses the part that is (its outline densified to
-//: ISLAND_TRIM_STEP_M and the points on the roadway dropped). Null where less than
-//: ISLAND_TRIM_MIN_M2 is left.
-const ISLAND_TRIM_STEP_M = 0.5, ISLAND_TRIM_MIN_M2 = 1.0, ISLAND_ROAD_MAX = 0.35;
-const islandStats = { kept: 0, trimmed: 0, dropped: 0, medians: 0 };
-//: Where a drawn crossing ends on an island, the island is kept under it: its ramps' yellow paint
-//: stood on the bare road beside a refuge trimmed back out of the junction box (2026-11-25, Bay and
-//: Fillmore). Within ISLAND_LANDING_M of a crossing's end and its half-width across.
-const ISLAND_LANDING_M = 2.0;
-function islandCrossingLanding(x, z) {
-  if (typeof crossingDrawGrid === "undefined") return false;
-  const cell = typeof CROSSING_DEDUPE_CELL_M === "number" ? CROSSING_DEDUPE_CELL_M : 4;
-  const cx = Math.floor(x / cell), cz = Math.floor(z / cell), reach = Math.ceil(30 / cell);
-  for (let dx = -reach; dx <= reach; dx += 1) for (let dz = -reach; dz <= reach; dz += 1) {
-    for (const p of crossingDrawGrid.get(`${cx + dx}:${cz + dz}`) || []) {
-      const ux = Math.cos(p.bearing), uz = Math.sin(p.bearing), half = (p.length || 0) / 2;
-      const a = (x - p.x) * ux + (z - p.z) * uz, c = Math.abs(-(x - p.x) * uz + (z - p.z) * ux);
-      if (c <= (p.width || 3.7) / 2 + 0.5 && Math.abs(Math.abs(a) - half) <= ISLAND_LANDING_M) return true;
-    }
-  }
-  return false;
-}
-function islandRingOffRoadway(ring, plan = null) {
-  const onRoad = (x, z) => (insideCarriageway(x, z, 0) || insideJunctionBox(x, z)) && !islandCrossingLanding(x, z);
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-  let inside = 0, road = 0;
-  for (let x = x0 + 0.25; x < x1; x += 0.5) for (let z = z0 + 0.25; z < z1; z += 0.5) {
-    if (!pointInRing(x, z, ring)) continue;
-    inside += 1;
-    if (onRoad(x, z)) road += 1;
-  }
-  // An island the owner has confirmed is there whole, whatever roadway the page's streets lay over
-  // it (the triangle at Fillmore, Cervantes and Bay was mostly "on the roadway" and dropped to a
-  // stub: 2026-12-03).
-  if (!road || ring.confirmed) { islandStats.kept += 1; if (ring.confirmed) islandStats.confirmed = (islandStats.confirmed || 0) + 1; if (plan) { plan.push({ ring, out: null }); return null; } return ring; }
-  // A median: long and narrow down the street it divides. The page's carriageway is laid from the
-  // street's centre line and covers it, but it is the street's own island, its sections either
-  // side of each crossing one line of kerb (2026-11-25: Fillmore's, between Chestnut and Bay, was
-  // dropped and left only its crossings' yellow paint and a trimmed piece, unconnected). It is
-  // cut back out of the junction box only, where cars turn across it.
-  const along = islandMedianAxis(ring);
-  if (along) {
-    // A divider (medianKind: too thin to wait on, or long and thin, with no bus stop) ends short
-    // of each crosswalk, its noses rounded, and the crosswalk crosses the street there; a refuge
-    // keeps the ground under the crossing's ends, as before.
-    const kind = countMedianKind(medianKind({ width: along.W, length: along.L, busStop: busStopOnMedian(along.cx, along.cz) }));
-    if (kind.kind === "divider") return dividerPieces(ring, along);
-    const box = (x, z) => insideJunctionBox(x, z) && !islandCrossingLanding(x, z);
-    if (plan) { plan.push({ ring, out: box, stat: "medians" }); return null; }
-    return islandOutOf(ring, box, "medians");
-  }
-  if (road > inside * ISLAND_ROAD_MAX) { islandStats.dropped += 1; return null; }
-  // (With a ``plan``: not cut here, point by point, but noted with what is cut from it, and laid
-  // with its neighbours as one shape -- joinIslandShapes.)
-  if (plan) { plan.push({ ring, out: onRoad, stat: "trimmed" }); return null; }
-  return islandOutOf(ring, onRoad, "trimmed");
-}
+//: What laying the islands did (for checks: window.kerbsideIslands). The islands themselves are
+//: decided once in module 15 (KB_ISLANDS, docs/98): nothing here trims, joins or reshapes them.
+const islandStats = { islands: 0, shapes: 0, sidesMost: 0, dividers: 0, twinCovered: 0, twinShapes: 0, skirts: 0 };
+//: Every island shape laid, x/z rings: what the living city's lanes keep clear of (people.mjs leftOf).
+const KB_ISLAND_RINGS_LAID = [];
+
 //: Whether ``ring`` is a median: lying along the carriageway nearest its middle, between
 //: ISLAND_MEDIAN_WIDTH_M wide and at least ISLAND_MEDIAN_LONG times as long as it is wide.
 const ISLAND_MEDIAN_WIDTH_M = [0.9, 4.5], ISLAND_MEDIAN_LONG = 3;
@@ -422,324 +345,6 @@ function dividerPieces(ring, axis, source = "island") {
   islandStats.dividers = (islandStats.dividers || 0) + out.length;
   return out;
 }
-//: ``ring`` with what lies where ``out(x, z)`` cut away (densified, then the points kept), or null
-//: for a sliver; counted under ``stat`` when anything was cut.
-function islandOutOf(ring, out, stat) {
-  const dense = [];
-  for (let i = 0; i < ring.length; i += 1) {
-    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / ISLAND_TRIM_STEP_M));
-    for (let k = 0; k < n; k += 1) dense.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
-  }
-  const kept = dense.filter(([x, z]) => !out(x, z));
-  if (kept.length === dense.length) { islandStats[stat === "medians" ? "medians" : "kept"] += 1; return ring; }
-  let area = 0;
-  for (let i = 0; i < kept.length; i += 1) {
-    const [ax, az] = kept[i], [bx, bz] = kept[(i + 1) % kept.length];
-    area += ax * bz - bx * az;
-  }
-  if (kept.length < 3 || Math.abs(area) / 2 < ISLAND_TRIM_MIN_M2) { islandStats.dropped += 1; return null; }
-  islandStats[stat] += 1;
-  return kept;
-}
-//: An island's outline tidied before it is raised (tidyIslandRing). The rings come from the
-//: survey, from the aerial photographs' traced outlines (a staircase of 0.25-0.5 m pixel steps),
-//: from trimming off the roadway (kept points of a 0.5 m densified edge) and from dividerPieces (a
-//: pair of points every 0.25 m down each side): drawn as given, their edges were a sawtooth, their
-//: tips a bunch of slivers. Each is simplified within ISLAND_TIDY.tol_m of where it was:
-//: - a side is at least ``side_min_m`` long, except round a curve: a short side between two
-//:   vertices that turn the same way, each by less than ``curve_turn_max_deg``, is part of an
-//:   arc (a divider's rounded nose, an island's radius) and is kept down to ``curve_side_min_m``;
-//: - a short side elsewhere is closed up to where its two neighbours meet (a sharp end becomes
-//:   one clean point, a triangle's tip), or to its middle if they meet far off;
-//: - at most ``sides_base`` sides, plus one for every ``curve_deg_per_side`` degrees an island's
-//:   arcs turn through, up to ``sides_max``: the least of its corners go first (the smallest
-//:   triangle each makes with its neighbours);
-//: - and the result is used only if it is a simple ring and its area is within ``area_change``
-//:   of the original's; otherwise the original.
-const ISLAND_TIDY = {
-  // (?islands=raw: as given, for comparing.)
-  on: !/[?&]islands=raw\b/.test(globalThis.location?.search || ""),
-  tol_m: 0.2, tol_of_width: 0.15, side_min_m: 0.6, curve_side_min_m: 0.08, curve_turn_max_deg: 40, curve_run_min_deg: 30, arc_sagitta_m: 0.04, arc_side_max_m: 1.5,
-  meet_max_m: 0.6, sides_base: 10, curve_deg_per_side: 12, sides_max: 64, area_change: 0.15,
-  side_of_size: 0.12, drop_area_max_m2: 0.6, drop_area_share: 0.01,
-  smooth_m: 3.0, dense_side_m: 0.5, dense_smooth_m: 1.2, jog_deg: 15, jogs_min: 14, strip_long: 3, strip_step_m: 0.5, strip_median_m: 6, strip_mean_m: 3.0, strip_area_gain: 0.15, strip_min_m: 12, corner_deg: 50, corner_leg_m: 1.2, corner_tol_m: 0.35, step_m: 0.25,
-};
-function islandRingArea(r) {
-  let a = 0;
-  for (let i = 0; i < r.length; i += 1) { const [x0, z0] = r[i], [x1, z1] = r[(i + 1) % r.length]; a += x0 * z1 - x1 * z0; }
-  return a / 2;
-}
-function islandRingSimple(r) {
-  const n = r.length;
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  for (let i = 0; i < n; i += 1) for (let j = i + 2; j < n; j += 1) {
-    if (i === 0 && j === n - 1) continue;
-    const a = r[i], b = r[(i + 1) % n], c = r[j], d = r[(j + 1) % n];
-    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
-    if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)) && d1 && d2 && d3 && d4) return false;
-  }
-  return true;
-}
-//: Douglas and Peucker's simplification of a closed ring, within ``tol``.
-function islandRingDP(r, tol) {
-  const n = r.length;
-  if (n < 5) return r.slice();
-  // Split at the vertex furthest from the first, so both halves are open polylines.
-  let far = 0, fd = -1;
-  for (let i = 1; i < n; i += 1) { const d = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (d > fd) { fd = d; far = i; } }
-  const keep = new Uint8Array(n); keep[0] = keep[far] = 1;
-  const stack = [[0, far], [far, n]];
-  while (stack.length) {
-    const [i, j] = stack.pop();
-    const a = r[i], b = r[j % n], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
-    let worst = -1, wd = tol;
-    for (let k = i + 1; k < j; k += 1) {
-      const p = r[k], t = ll ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / ll)) : 0;
-      const d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
-      if (d > wd) { wd = d; worst = k; }
-    }
-    if (worst >= 0) { keep[worst] = 1; stack.push([i, worst], [worst, j]); }
-  }
-  return r.filter((_, i) => keep[i]);
-}
-//: The turn at each vertex (radians, + left), for a ring.
-function islandRingTurns(r) {
-  const n = r.length;
-  return r.map((b, i) => {
-    const a = r[(i + n - 1) % n], c = r[(i + 1) % n];
-    return Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]));
-  });
-}
-//: Which vertices lie on an arc: runs of vertices turning the same way, each by less than the
-//: limit, through at least ``curve_run_min_deg`` in all. With the arcs' total turn.
-function islandRingArcs(r, T = ISLAND_TIDY) {
-  const n = r.length, turns = islandRingTurns(r), lim = T.curve_turn_max_deg * Math.PI / 180;
-  const arc = new Uint8Array(n);
-  // (An arc is of short sides: a vertex between a long straight side and the next is not on one.)
-  const side = r.map((p, i) => Math.hypot(r[(i + 1) % n][0] - p[0], r[(i + 1) % n][1] - p[1]));
-  const small = turns.map((t, i) => Math.abs(t) > 0.02 && Math.abs(t) < lim && side[i] <= T.arc_side_max_m && side[(i + n - 1) % n] <= T.arc_side_max_m);
-  let total = 0;
-  for (let i = 0; i < n; i += 1) {
-    if (!small[i] || (small[(i + n - 1) % n] && Math.sign(turns[(i + n - 1) % n]) === Math.sign(turns[i]))) continue;
-    // A run starts here.
-    let j = i, sum = 0, len = 0;
-    while (small[j % n] && Math.sign(turns[j % n]) === Math.sign(turns[i]) && len < n) { sum += Math.abs(turns[j % n]); j += 1; len += 1; }
-    // (And it bows: a centimetre's wobble down a straight side turns as much, but is no arc.)
-    const a = r[(i + n - 1) % n], b = r[j % n], dx = b[0] - a[0], dz = b[1] - a[1], ll = Math.hypot(dx, dz) || 1;
-    let bow = 0;
-    for (let k = i; k < j; k += 1) { const p = r[k % n]; bow = Math.max(bow, Math.abs((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / ll); }
-    if (sum * 180 / Math.PI >= T.curve_run_min_deg && len >= 3 && bow >= T.arc_sagitta_m) { for (let k = i; k < j; k += 1) arc[k % n] = 1; total += sum; }
-  }
-  // (A ring all of one arc -- a circle -- has no start: every vertex is on it.)
-  if (!arc.some(Boolean) && small.every(Boolean) && turns.every((t) => Math.sign(t) === Math.sign(turns[0]))) { arc.fill(1); total = turns.reduce((s, t) => s + Math.abs(t), 0); }
-  return { arc, total };
-}
-//: The outline's steps smoothed out (a traced photograph's pixel staircase, a trim's notches),
-//: its true corners and arcs kept: each point moved to the mean of the outline within
-//: ``smooth_m`` of it along the edge, the mean taken no further than the next kept point. A true
-//: corner turns ``corner_deg`` or more between two sides ``corner_leg_m`` long, as the outline
-//: is within ``corner_tol_m`` (so a pixel step is no corner).
-//: How ragged an outline is: how often its turns (those of ``jog_deg`` or more) change hands.
-//: A drawn island turns one way round, with a reverse at each notch (an L: 2, a zigzag median:
-//: 10); a photograph's traced staircase reverses at every step (18 to 100 in the Marina).
-function islandRingJogs(r, T = ISLAND_TIDY) {
-  const lim = T.jog_deg * Math.PI / 180, t = islandRingTurns(r).filter((x) => Math.abs(x) >= lim);
-  let flips = 0;
-  for (let i = 0; i < t.length; i += 1) if (Math.sign(t[i]) !== Math.sign(t[(i + 1) % t.length])) flips += 1;
-  return flips;
-}
-function islandRingSmooth(r, T = ISLAND_TIDY) {
-  const n = r.length;
-  const pin = new Uint8Array(n);
-  const { arc } = islandRingArcs(r, T);
-  for (let i = 0; i < n; i += 1) if (arc[i]) pin[i] = 1;
-  const coarse = islandRingDP(r, T.corner_tol_m), cn = coarse.length, at = new Map(r.map((p, i) => [p, i]));
-  for (let k = 0; k < cn; k += 1) {
-    const a = coarse[(k + cn - 1) % cn], b = coarse[k], c = coarse[(k + 1) % cn];
-    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-    const t = Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])));
-    if (t * 180 / Math.PI >= T.corner_deg && Math.min(l1, l2) >= T.corner_leg_m) pin[at.get(b)] = 1;
-  }
-  // Densified, each point knowing whether it is kept.
-  const pts = [], kept = [];
-  for (let i = 0; i < n; i += 1) {
-    const a = r[i], b = r[(i + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / T.step_m));
-    for (let k = 0; k < m; k += 1) { pts.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); kept.push(k === 0 && pin[i] ? 2 : k === 0 && pin[(i + n - 1) % n] && arc[i] ? 2 : 0); }
-  }
-  // (Points along an arc's own sides are the arc: kept.)
-  for (let i = 0, j = 0; i < n; i += 1) {
-    const a = r[i], b = r[(i + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / T.step_m));
-    if (arc[i] && arc[(i + 1) % n]) for (let k = 0; k < m; k += 1) kept[j + k] = Math.max(kept[j + k], 1);
-    j += m;
-  }
-  const N = pts.length, half = Math.max(1, Math.round(T.smooth_m / 2 / T.step_m));
-  if (!kept.some(Boolean) && N < 2 * half + 2) return r;
-  const out = pts.map((p, i) => {
-    if (kept[i]) return p;
-    let sx = p[0], sz = p[1], sw = 1;
-    for (const dir of [1, -1]) for (let k = 1; k <= half; k += 1) {
-      const j = (i + dir * k + N) % N;
-      if (kept[j] === 2) break;
-      const w = 1 - k / (half + 1);
-      sx += pts[j][0] * w; sz += pts[j][1] * w; sw += w;
-    }
-    return [sx / sw, sz / sw];
-  });
-  return out;
-}
-//: A ragged outline that is a strip -- ``strip_long`` times as long as it is wide down its own
-//: axis, one span across it at every station -- rebuilt as one: its two edges read across every
-//: ``strip_step_m``, each the running mean of the middle half of ``strip_median_m`` of edge (a notch in the traced
-//: photograph -- a car, a tree's shadow -- is not the island's), then a ``strip_mean_m`` mean, so
-//: each side is one continuous edge. Null where it is not a strip.
-function islandStripRing(r, T = ISLAND_TIDY) {
-  const n = r.length;
-  let cx = 0, cz = 0, w = 0;
-  for (let i = 0; i < n; i += 1) {
-    const a = r[i], b = r[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    cx += (a[0] + b[0]) / 2 * l; cz += (a[1] + b[1]) / 2 * l; w += l;
-  }
-  cx /= w; cz /= w;
-  let sxx = 0, sxz = 0, szz = 0;
-  for (let i = 0; i < n; i += 1) {
-    const a = r[i], b = r[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2 - cx, z = (a[1] + b[1]) / 2 - cz;
-    sxx += x * x * l; sxz += x * z * l; szz += z * z * l;
-  }
-  const th = Math.atan2(2 * sxz, sxx - szz) / 2, ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
-  const A = r.map(([x, z]) => [(x - cx) * ux + (z - cz) * uz, (x - cx) * vx + (z - cz) * vz]);
-  let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
-  for (const [a, c] of A) { a0 = Math.min(a0, a); a1 = Math.max(a1, a); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
-  const across = (a) => {
-    const hits = [];
-    for (let i = 0; i < n; i += 1) {
-      const [p0, q0] = A[i], [p1, q1] = A[(i + 1) % n];
-      if ((p0 - a) * (p1 - a) > 0 || p0 === p1) continue;
-      hits.push(q0 + (q1 - q0) * (a - p0) / (p1 - p0));
-    }
-    // (A notch cuts the station four times: its outermost two are the island's sides.)
-    return hits.length >= 2 ? [Math.min(...hits), Math.max(...hits)] : null;
-  };
-  const st = [];
-  for (let a = a0 + T.strip_step_m / 2; a < a1; a += T.strip_step_m) { const c = across(a); if (!c) return null; st.push({ a, lo: c[0], hi: c[1] }); }
-  if (st.length < 4) return null;
-  const width = st.map((s) => s.hi - s.lo).sort((x, y) => x - y)[st.length >> 1];
-  if (a1 - a0 < T.strip_long * width || a1 - a0 < T.strip_min_m) return null;
-  const run = (vals, half, f) => vals.map((_, i) => f(vals.slice(Math.max(0, i - half), i + half + 1)));
-  // (The middle half's mean: a notch here and there is out of it; a side stepping in and out
-  // evenly is read down its middle.)
-  const mean = (v) => v.reduce((s, x) => s + x, 0) / v.length;
-  const med = (v) => { const o = v.slice().sort((x, y) => x - y), q = Math.floor(o.length / 4); return mean(o.slice(q, o.length - q)); };
-  const hm = Math.max(1, Math.round(T.strip_median_m / 2 / T.strip_step_m)), hn = Math.max(1, Math.round(T.strip_mean_m / 2 / T.strip_step_m));
-  const lo = run(run(st.map((s) => s.lo), hm, med), hn, mean), hi = run(run(st.map((s) => s.hi), hm, med), hn, mean);
-  const at = (a, c) => [cx + ux * a + vx * c, cz + uz * a + vz * c];
-  const left = st.map((s, i) => at(s.a, hi[i])), right = st.map((s, i) => at(s.a, lo[i]));
-  // Its two ends square across where the outline's were (a narrow end closes to a point by the
-  // short-side rule, as any).
-  const m = lo.length - 1;
-  const strip = [at(a0, lo[0]), ...right, at(a1, lo[m]), at(a1, hi[m]), ...left.reverse(), at(a0, hi[0])];
-  // (Not a strip after all -- a bend, filled across -- if it is much more than the outline was.)
-  const was = Math.abs(islandRingArea(r)), now = Math.abs(islandRingArea(strip));
-  return now <= was * (1 + T.strip_area_gain) && now >= was * (1 - T.strip_area_gain) ? strip : null;
-}
-function tidyIslandRing(ring, T = ISLAND_TIDY) {
-  if (!ring || ring.length < 4) return ring;
-  let r = [];
-  for (const p of ring) if (!r.length || Math.hypot(p[0] - r[r.length - 1][0], p[1] - r[r.length - 1][1]) > 0.01) r.push([p[0], p[1]]);
-  if (r.length > 1 && Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) <= 0.01) r.pop();
-  if (r.length < 4) return ring;
-  const area0 = Math.abs(islandRingArea(r));
-  let perim = 0;
-  for (let i = 0; i < r.length; i += 1) perim += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
-  // A small island's sides may be shorter: at most ``side_of_size`` of its size (the square root of
-  // its area), so a two-metre refuge keeps its shape.
-  const sideMin = Math.min(T.side_min_m, T.side_of_size * Math.sqrt(area0));
-  // And a narrow one is held closer: within ``tol_of_width`` of its width (twice its area over
-  // its perimeter), so a metre-wide median keeps its metre.
-  T = { ...T, tol_m: Math.min(T.tol_m, Math.max(0.04, T.tol_of_width * 2 * area0 / perim)) };
-  // Arcs (on the outline as given) keep their own vertices: Douglas and Peucker would flatten a
-  // small radius to a chord.
-  const arcs0 = islandRingArcs(r, T), key = (p) => `${p[0]},${p[1]}`;
-  const onArc = new Set(r.filter((_, i) => arcs0.arc[i]).map(key));
-  // (Smoothed only where it steps: a surveyed or drawn outline's corners are its own.)
-  const ragged = islandRingJogs(r, T) >= T.jogs_min;
-  // (A dense trace -- a point every few centimetres, each a little off -- is smoothed lightly,
-  // so its sides run down the middle of its noise and not between its outermost points.)
-  const sides0 = r.map((p, i) => Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1])).sort((x, y) => x - y);
-  const dense = sides0[sides0.length >> 1] < T.dense_side_m;
-  const sm = ragged ? (islandStripRing(r, T) || islandRingSmooth(r, T)) : dense ? islandRingSmooth(r, { ...T, smooth_m: T.dense_smooth_m }) : r;
-  const kept = new Set(islandRingDP(sm, T.tol_m));
-  let at = sm.map((p, i) => i).filter((i) => kept.has(sm[i]) || onArc.has(key(sm[i])));
-  // A vertex left on a straight side goes, where every point of the outline between its two
-  // neighbours is within ``tol_m`` of the side that joins them (Douglas and Peucker keep one
-  // there when the whole side lay off their first chord).
-  const within = (i0, i1) => {
-    const a = sm[i0], b = sm[i1], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
-    for (let k = (i0 + 1) % sm.length; k !== i1; k = (k + 1) % sm.length) {
-      const p = sm[k], t = ll ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / ll)) : 0;
-      if (Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t) > T.tol_m) return false;
-    }
-    return true;
-  };
-  for (let changed = true; changed && at.length > 4;) {
-    changed = false;
-    for (let k = 0; k < at.length && at.length > 4; k += 1) {
-      if (onArc.has(key(sm[at[k]]))) continue;
-      if (within(at[(k + at.length - 1) % at.length], at[(k + 1) % at.length])) { at.splice(k, 1); changed = true; k -= 1; }
-    }
-  }
-  r = at.map((i) => sm[i]);
-  // Short sides, closed up.
-  for (let pass = 0; pass < 200 && r.length > 3; pass += 1) {
-    const { arc } = islandRingArcs(r, T), n = r.length;
-    let worst = -1, wl = Infinity;
-    for (let i = 0; i < n; i += 1) {
-      const b = r[(i + 1) % n], len = Math.hypot(b[0] - r[i][0], b[1] - r[i][1]);
-      // (A side to or from an arc's vertex is the arc's: its first and last sides are short too.)
-      const min = arc[i] || arc[(i + 1) % n] ? T.curve_side_min_m : sideMin;
-      if (len < min && len < wl) { wl = len; worst = i; }
-    }
-    if (worst < 0) break;
-    const i = worst, a = r[(i + n - 1) % n], p = r[i], q = r[(i + 1) % n], b = r[(i + 2) % n];
-    // Where the sides either side meet, if they meet near.
-    const d1 = [p[0] - a[0], p[1] - a[1]], d2 = [q[0] - b[0], q[1] - b[1]], den = d1[0] * d2[1] - d1[1] * d2[0];
-    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-    let at = mid;
-    if (Math.abs(den) > 1e-9) {
-      // On a's side through p at t (1 is p), on b's through q at u (1 is q): they meet past both.
-      const t = ((b[0] - a[0]) * d2[1] - (b[1] - a[1]) * d2[0]) / den;
-      const u = ((b[0] - a[0]) * d1[1] - (b[1] - a[1]) * d1[0]) / den;
-      const m = [a[0] + d1[0] * t, a[1] + d1[1] * t];
-      if (t >= 1 && u >= 1 && Math.hypot(m[0] - mid[0], m[1] - mid[1]) <= T.meet_max_m) at = m;
-    }
-    // (The short side's two ends become the one point.)
-    r[i] = at; r.splice((i + 1) % n, 1);
-  }
-  // The number of sides, by the arcs it has.
-  const { total } = islandRingArcs(r, T);
-  const most = Math.min(T.sides_max, T.sides_base + Math.ceil(total * 180 / Math.PI / T.curve_deg_per_side));
-  // (Only corners that cost little: one whose triangle with its neighbours is under
-  // ``drop_area_max_m2``, and whose going leaves the ring simple. An island that needs more sides
-  // than the limit to keep its shape keeps them.)
-  while (r.length > Math.max(3, most)) {
-    const order = r.map((b, i) => {
-      const a = r[(i + r.length - 1) % r.length], c = r[(i + 1) % r.length];
-      return [Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2, i];
-    }).sort((x, y) => x[0] - y[0]);
-    let dropped = false;
-    for (const [area, i] of order) {
-      if (area > Math.min(T.drop_area_max_m2, T.drop_area_share * area0)) break;
-      const next = r.filter((_, k) => k !== i);
-      if (islandRingSimple(next)) { r = next; dropped = true; break; }
-    }
-    if (!dropped) break;
-  }
-  if (r.length < 3 || !islandRingSimple(r)) return ring;
-  const area1 = Math.abs(islandRingArea(r));
-  // (Its area kept: within ``area_change`` of it, or what moving the outline ``tol_m`` would make.)
-  if (Math.abs(area1 - area0) > Math.max(T.area_change * area0, T.tol_m * perim * 0.5)) return ring;
-  return r;
-}
 //: An island's way: its long axis through its middle (the spread of its sides, weighed by length).
 function islandAxis(ring) {
   let cx = 0, cz = 0, w = 0;
@@ -767,67 +372,32 @@ function ISLAND_TOP_MATERIAL() {
 }
 function addClosedOfficialIslandSurfaces() {
   let laid = 0;
-  // (A divider comes back as its pieces, each with its noses: dividerPieces.)
-  const surveyed = (ISLAND_RINGS || (OFFICIAL_GEOMETRY.curb_lines || []).map(closedOfficialIslandRing)).filter(Boolean);
-  // (A refuge and a junction island are noted on ``plan`` with what is cut from them, and laid
-  // below as one shape with their neighbours: joinIslandShapes.)
-  const plan = [];
-  const rings = surveyed
-    .flatMap((ring) => { const r = islandRingOffRoadway(ring, plan); return !r ? [] : !r.length ? [] : Array.isArray(r[0][0]) ? r : [r]; });
-  // The mapped traffic islands (module 15): the same islands as the survey's, or ones it has not.
-  if (typeof DIVIDER_ISLAND_RINGS !== "undefined") for (const ring of DIVIDER_ISLAND_RINGS) plan.push({ ring, out: null, rough: true });
-  // A crossing's pad left on the bare road by an island cut from under it: the islands beside it
-  // are joined out to it.
-  if (typeof tactileWarningPads !== "undefined") for (const c of tactileWarningPads) {
-    const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, mz = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
-    if (!(insideCarriageway(mx, mz, 0.3) || insideJunctionBox(mx, mz))) continue;
-    plan.push({ ring: c.map(([x, z]) => [mx + (x - mx) * ISLAND_PAD_GROW, mz + (z - mz) * ISLAND_PAD_GROW]), out: null, seed: true });
-  }
-  const joined = joinIslandShapes(plan, { channel: typeof insideBikeLane === "function" ? (x, z) => insideBikeLane(x, z, 0) : null });
-  window.kerbsideIslandJoins = () => ({ plan: plan.map((it) => ({ ring: it.ring, cut: Boolean(it.out), seed: Boolean(it.seed), rough: Boolean(it.rough), stat: it.stat || null })), rings: joined.rings, changed: joined.changed, channels: joined.channels });   // (for checks)
-  islandStats.planned = plan.length; islandStats.joined = joined.joined; islandStats.filled_m2 = joined.filled_m2; islandStats.channels = joined.channels.length; islandStats.slivers = joined.slivers;
-  rings.push(...joined.rings);
-  for (const ring of joined.changed.concat(joined.channels)) {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of ring) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    JOINED_ISLANDS.push({ ring, box: [x0, z0, x1, z1] });
-  }
-  // A bike lane through an island: the lane's own width of concrete at the road's height, the
-  // island's kerbs either side of it.
-  for (const ring of joined.channels) {
-    const shape = new THREE.Shape();
-    ring.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
-    shape.closePath();
-    const geometry = new THREE.ShapeGeometry(shape);
-    geometry.rotateX(-Math.PI / 2);
-    geometry.translate(0, ROAD_TOP_M + ISLAND_CHANNEL_LIFT_M, 0);
-    const mesh = new THREE.Mesh(geometry, surfaceMaterial("walk", 0xffffff, 1.0));
-    mesh.userData.surface = "median";
-    addMerged("median:bike-channel", mesh, "median");
-  }
-  // The dividers between divided streets' halves (addDividedMedians), where no surveyed island
-  // already lies: laid the same way.
-  const boxes = surveyed.map((ring) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, z0, x1, z1, ring]; });
-  const surveyedAt = (x, z) => boxes.some(([x0, z0, x1, z1, ring]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(x, z, ring));
+  // The islands as decided (module 15 kbBuildIslands): each of its shapes raised as it is.
+  const rings = KB_ISLANDS.flatMap((island) => island.shapes);
+  islandStats.islands = KB_ISLANDS.length;
+  // The dividers between divided streets' halves (addDividedMedians), where no island stands:
+  // cut short of their crosswalks with rounded noses (dividerPieces), each piece then through the
+  // same shape fitting as every island -- under ten sides a shape, a whole side shared between
+  // shapes.
   for (const { ring, street } of TWIN_DIVIDER_RINGS) {
     const n = ring.length / 2;
     const probes = [0.2, 0.4, 0.6, 0.8].map((f) => { const i = Math.min(n - 1, Math.floor(f * n)), a = ring[i], b = ring[ring.length - 1 - i]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; });
-    if (probes.some(([x, z]) => surveyedAt(x, z))) { islandStats.twinCovered = (islandStats.twinCovered || 0) + 1; continue; }
+    if (probes.some(([x, z]) => surveyedIslandAt(x, z))) { islandStats.twinCovered += 1; continue; }
     const axis = islandMedianAxis(ring);
     const [a, b] = [ring[0], ring[n - 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     let cx = 0, cz = 0;
     for (const [x, z] of ring) { cx += x; cz += z; }
-    rings.push(...dividerPieces(ring, axis ? { ...axis, street } : { ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, cx: cx / ring.length, cz: cz / ring.length, street }, "twin"));
+    for (const piece of dividerPieces(ring, axis ? { ...axis, street } : { ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, cx: cx / ring.length, cz: cz / ring.length, street }, "twin")) {
+      for (const made of kbIslandsFrom([{ kind: "ring", ring: piece }])) { rings.push(...made.shapes); islandStats.twinShapes += made.shapes.length; }
+    }
   }
-  // Each outline tidied (tidyIslandRing): no slivers at a sharp end, no sawtooth down a side.
-  const shaped = rings.filter(Boolean).map((ring) => ({ raw: ring, ring: ISLAND_TIDY.on ? tidyIslandRing(ring) : ring }));
-  islandStats.tidied = shaped.filter((l) => l.ring !== l.raw).length;
-  // (Kept for measuring: the rings as given and as laid, and the counts.)
-  globalThis.__kerbsideIslandsLaid = { rings: shaped.map((l) => l.ring), raw: shaped.map((l) => l.raw), stats: islandStats };
-  for (const { ring } of shaped) {
-    if (!ring) continue;
-    // The closed official curb is the physical evidence. Do not reject it using
-    // the approximate OSM carriageway ribbon, which can miss small junction islands.
+  islandStats.shapes = rings.length;
+  KB_ISLAND_RINGS_LAID.push(...rings.filter((r) => r && r.length >= 3));
+  islandStats.sidesMost = rings.reduce((m, r) => Math.max(m, r.length), 0);
+  // (Kept for measuring: the shapes as laid, each island's evidence outline, and the counts.)
+  globalThis.__kerbsideIslandsLaid = { rings, raw: KB_ISLANDS.map((i) => i.outline), islands: KB_ISLANDS, stats: islandStats };
+  for (const ring of rings) {
+    if (!ring || ring.length < 3) continue;
     const shape = new THREE.Shape();
     ring.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
     shape.closePath();
@@ -851,7 +421,7 @@ function addClosedOfficialIslandSurfaces() {
     stampPavedRing(ring, ROAD_TOP_M + MEDIAN_KERB_M + 0.006);
     laid += 1;
   }
-  addSurveyedIslandSkirts(surveyed.concat(joined.changed));
+  addSurveyedIslandSkirts(KB_ISLANDS.map((i) => i.outline));
   return laid;
 }
 // A short island the survey has in the gap between two carriageways stands where the inferred
@@ -901,195 +471,11 @@ function addSurveyedIslandSkirts(surveyed) {
   }
   islandStats.skirts = skirts;
 }
-//: Islands laid as whole shapes. The survey has a junction's island as its kerbs, often in
-//: pieces, and the page cuts each piece back off the roadway it draws: what was left was shards --
-//: a nose here, a sliver there, a crossing's pad on the bare road between them, an outline with a
-//: bite out of it where points on the road were dropped one by one (Cervantes at Fillmore and at
-//: Marina Boulevard, 2026-11-29). Here the pieces within ISLAND_JOIN_M of each other are laid as
-//: one: each drawn on a grid (ISLAND_JOIN_CELL_M) less what is cut from it, the gaps between them
-//: narrower than ISLAND_JOIN_M closed with inferred concrete (no lane is that narrow), anything
-//: thinner than ISLAND_SLIVER_M taken off, pieces under ISLAND_JOIN_MIN_M2 dropped, holes filled,
-//: and the outline read back smooth (ISLAND_OUTLINE_TOL_M). Where a bike lane (``channel``) runs
-//: through, its width is taken out of the island at full width and given back as ``channels``:
-//: concrete at the road's height, the island's kerbs either side.
-//: ``items``: [{ ring, out(x, z) or null, seed }] (a ``seed`` is a crossing's pad: joined to an
-//: island near it, never an island by itself; ``rough``: an outline always read back from the
-//: grid, its needle noses taken off). An island nothing was done to comes back as its
-//: own ring, exactly. Returns { rings, channels, changed, joined, filled_m2, slivers }.
-const ISLAND_JOIN_M = 2.5, ISLAND_JOIN_CELL_M = 0.25, ISLAND_SLIVER_M = 0.6, ISLAND_JOIN_MIN_M2 = 1.0, ISLAND_OUTLINE_TOL_M = 0.2;
-const ISLAND_PAD_GROW = 1.5, ISLAND_CHANNEL_LIFT_M = 0.008;
-function joinIslandShapes(items, opt = {}) {
-  const cell = opt.cell ?? ISLAND_JOIN_CELL_M, join = opt.join ?? ISLAND_JOIN_M, sliver = opt.sliver ?? ISLAND_SLIVER_M;
-  const minArea = opt.minArea ?? ISLAND_JOIN_MIN_M2, tol = opt.tol ?? ISLAND_OUTLINE_TOL_M, channel = opt.channel || null;
-  const result = { rings: [], channels: [], changed: [], joined: 0, filled_m2: 0, slivers: 0 };
-  const boxes = items.map(({ ring }) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, z0, x1, z1]; });
-  // Neighbours: boxes within ``join`` of each other (the grid decides what truly joins).
-  const parent = items.map((_, i) => i);
-  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
-  for (let i = 0; i < items.length; i += 1) for (let j = i + 1; j < items.length; j += 1) {
-    const A = boxes[i], B = boxes[j];
-    if (A[0] - B[2] > join || B[0] - A[2] > join || A[1] - B[3] > join || B[1] - A[3] > join) continue;
-    parent[find(i)] = find(j);
-  }
-  const groups = new Map();
-  items.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
-  // A square's worth of growing (``r`` cells each way), and of shrinking.
-  const grow = (src, W, H, r) => {
-    const mid = new Uint8Array(W * H), out = new Uint8Array(W * H);
-    for (let y = 0; y < H; y += 1) { let last = -1e9; for (let x = 0; x < W; x += 1) { if (src[y * W + x]) last = x; if (x - last <= r) mid[y * W + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x -= 1) { if (src[y * W + x]) last = x; if (last - x <= r) mid[y * W + x] = 1; } }
-    for (let x = 0; x < W; x += 1) { let last = -1e9; for (let y = 0; y < H; y += 1) { if (mid[y * W + x]) last = y; if (y - last <= r) out[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= 0; y -= 1) { if (mid[y * W + x]) last = y; if (last - y <= r) out[y * W + x] = 1; } }
-    return out;
-  };
-  const shrink = (src, W, H, r) => { const inv = new Uint8Array(W * H); for (let i = 0; i < inv.length; i += 1) inv[i] = src[i] ? 0 : 1; const g = grow(inv, W, H, r); for (let i = 0; i < g.length; i += 1) g[i] = g[i] ? 0 : 1; return g; };
-  // The pieces of a grid (4-joined), each a list of cells.
-  const pieces = (src, W, H) => {
-    const seen = new Uint8Array(W * H), out = [];
-    for (let i = 0; i < src.length; i += 1) {
-      if (!src[i] || seen[i]) continue;
-      const list = [i]; seen[i] = 1;
-      for (let k = 0; k < list.length; k += 1) {
-        const c = list[k], x = c % W, y = (c - x) / W;
-        for (const n of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, y > 0 ? c - W : -1, y < H - 1 ? c + W : -1]) if (n >= 0 && src[n] && !seen[n]) { seen[n] = 1; list.push(n); }
-      }
-      out.push(list);
-    }
-    return out;
-  };
-  // A piece's outline (its outer edge, corner to corner), smoothed to ``tol``.
-  const outline = (list, W, H, x0, z0) => {
-    const on = new Uint8Array(W * H); for (const c of list) on[c] = 1;
-    const at = (x, y) => x >= 0 && y >= 0 && x < W && y < H && on[y * W + x] === 1;
-    // Each edge with the piece on its left, from its corner (corners are (W + 1) across).
-    const next = new Map(), key = (x, y) => y * (W + 1) + x;
-    const add = (ax, ay, bx, by) => { const k = key(ax, ay); if (!next.has(k)) next.set(k, []); next.get(k).push([bx, by]); };
-    for (const c of list) {
-      const x = c % W, y = (c - x) / W;
-      if (!at(x, y - 1)) add(x + 1, y, x, y);
-      if (!at(x + 1, y)) add(x + 1, y + 1, x + 1, y);
-      if (!at(x, y + 1)) add(x, y + 1, x + 1, y + 1);
-      if (!at(x - 1, y)) add(x, y, x, y + 1);
-    }
-    let best = null;
-    while (next.size) {
-      const [k0] = next.keys(), loop = [];
-      let x = k0 % (W + 1), y = (k0 - x) / (W + 1), dx = 0, dy = 0;
-      for (let guard = 0; guard < 4 * W * H + 8; guard += 1) {
-        const k = key(x, y), outs = next.get(k);
-        if (!outs) break;
-        // At a corner two edges leave (pieces meeting at a point): the one turning tightest.
-        let pick = 0;
-        if (outs.length > 1) { let most = -Infinity; outs.forEach(([bx, by], i) => { const cr = dx * (by - y) - dy * (bx - x); if (cr > most) { most = cr; pick = i; } }); }
-        const [bx, by] = outs.splice(pick, 1)[0];
-        if (!outs.length) next.delete(k);
-        loop.push([x, y]); dx = bx - x; dy = by - y; x = bx; y = by;
-        if (key(x, y) === k0) break;
-      }
-      let area = 0;
-      for (let i = 0; i < loop.length; i += 1) { const a = loop[i], b = loop[(i + 1) % loop.length]; area += a[0] * b[1] - b[0] * a[1]; }
-      if (!best || Math.abs(area) > Math.abs(best.area)) best = { loop, area };
-    }
-    if (!best || best.loop.length < 4) return null;
-    // (The middle of each edge, not its corners: a slanting kerb read off the grid is a stair,
-    // and through the middles of its steps it is the straight line it was.)
-    const pts = best.loop.map(([x, y], i) => { const [nx, ny] = best.loop[(i + 1) % best.loop.length]; return [x0 + (x + nx) / 2 * cell, z0 + (y + ny) / 2 * cell]; });
-    // Smoothed: the furthest point from the first, the two halves each thinned (Douglas-Peucker).
-    let far = 0, fd = -1;
-    for (let i = 1; i < pts.length; i += 1) { const d = Math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]); if (d > fd) { fd = d; far = i; } }
-    const thin = (run) => {
-      const keep = new Uint8Array(run.length); keep[0] = keep[run.length - 1] = 1;
-      const stack = [[0, run.length - 1]];
-      while (stack.length) {
-        const [a, b] = stack.pop(), [ax, az] = run[a], [bx, bz] = run[b], L = Math.hypot(bx - ax, bz - az) || 1e-9;
-        let worst = -1, wd = tol;
-        for (let i = a + 1; i < b; i += 1) { const d = Math.abs((run[i][0] - ax) * (bz - az) - (run[i][1] - az) * (bx - ax)) / L; if (d > wd) { wd = d; worst = i; } }
-        if (worst > 0) { keep[worst] = 1; stack.push([a, worst], [worst, b]); }
-      }
-      return run.filter((_, i) => keep[i]);
-    };
-    const one = thin(pts.slice(0, far + 1)), two = thin(pts.slice(far).concat([pts[0]]));
-    const ring = one.concat(two.slice(1, -1));
-    return ring.length >= 3 ? ring : null;
-  };
-  const rj = Math.max(1, Math.round(join / 2 / cell)), ro = Math.max(1, Math.round(sliver / 2 / cell));
-  for (const group of groups.values()) {
-    if (group.every((i) => items[i].seed)) continue;                       // pads alone: as they were
-    if (group.length === 1 && !items[group[0]].out && !items[group[0]].rough && !channel) { result.rings.push(items[group[0]].ring); continue; }
-    const pad = rj + ro + 3;
-    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
-    for (const i of group) { bx0 = Math.min(bx0, boxes[i][0]); bz0 = Math.min(bz0, boxes[i][1]); bx1 = Math.max(bx1, boxes[i][2]); bz1 = Math.max(bz1, boxes[i][3]); }
-    const x0 = Math.floor(bx0 / cell) * cell - pad * cell, z0 = Math.floor(bz0 / cell) * cell - pad * cell;
-    const W = Math.ceil((bx1 - x0) / cell) + pad, H = Math.ceil((bz1 - z0) / cell) + pad;
-    const kept = new Uint8Array(W * H), own = new Int32Array(W * H), solid = new Uint8Array(W * H);
-    const raw = new Map(); let touched = group.some((i) => items[i].rough);
-    for (const i of group) {
-      const { ring, out, seed } = items[i];
-      let n = 0;
-      // The ring's cells, row by row (a cell is the ring's where its middle is inside).
-      for (let y = 0; y < H; y += 1) {
-        const z = z0 + (y + 0.5) * cell, xs = [];
-        for (let k = 0; k < ring.length; k += 1) { const a = ring[k], b = ring[(k + 1) % ring.length]; if ((a[1] > z) !== (b[1] > z)) xs.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])); }
-        xs.sort((p, q) => p - q);
-        for (let k = 0; k + 1 < xs.length; k += 2) {
-          const c0 = Math.max(0, Math.ceil((xs[k] - x0) / cell - 0.5)), c1 = Math.min(W - 1, Math.floor((xs[k + 1] - x0) / cell - 0.5));
-          for (let x = c0; x <= c1; x += 1) {
-            const c = y * W + x;
-            if (out && out(x0 + (x + 0.5) * cell, z)) { touched = true; continue; }
-            kept[c] = 1; n += 1;
-            if (!seed) { solid[c] = 1; own[c] = own[c] && own[c] !== i + 1 ? -1 : i + 1; }
-          }
-        }
-      }
-      raw.set(i + 1, n);
-    }
-    // The gaps closed; a pad that reached no island let go.
-    let J = shrink(grow(kept, W, H, rj), W, H, rj);
-    for (let c = 0; c < J.length; c += 1) if (kept[c]) J[c] = 1;
-    for (const list of pieces(J, W, H)) if (!list.some((c) => solid[c])) for (const c of list) J[c] = 0;
-    // The bike lane through it, at its full width.
-    const C = new Uint8Array(W * H); let cut = 0;
-    if (channel) for (let c = 0; c < J.length; c += 1) { if (!J[c]) continue; const x = c % W, y = (c - x) / W; if (channel(x0 + (x + 0.5) * cell, z0 + (y + 0.5) * cell)) { J[c] = 0; C[c] = 1; cut += 1; } }
-    let filled = 0;
-    for (let c = 0; c < J.length; c += 1) if (J[c] && !solid[c]) filled += 1;
-    const plain = !touched && !cut && !filled;
-    if (plain) { for (const i of group) if (!items[i].seed) result.rings.push(items[i].ring); continue; }
-    // Slivers off, holes filled.
-    const opened = grow(shrink(J, W, H, ro), W, H, ro);
-    for (let c = 0; c < J.length; c += 1) if (J[c] && !opened[c]) { J[c] = 0; result.slivers += 1; }
-    {
-      const inv = new Uint8Array(W * H); for (let c = 0; c < J.length; c += 1) inv[c] = J[c] || C[c] ? 0 : 1;
-      for (const list of pieces(inv, W, H)) { const edge = list.some((c) => { const x = c % W, y = (c - x) / W; return x === 0 || y === 0 || x === W - 1 || y === H - 1; }); if (!edge) for (const c of list) J[c] = 1; }
-    }
-    for (const list of pieces(J, W, H)) {
-      if (list.length * cell * cell < minArea) continue;
-      // A piece that is one island whole, untouched: its own ring.
-      const first = own[list[0]];
-      if (first > 0 && !items[first - 1].out && !items[first - 1].rough && list.length === raw.get(first) && list.every((c) => own[c] === first)) { result.rings.push(items[first - 1].ring); continue; }
-      const ring = outline(list, W, H, x0, z0);
-      if (!ring) continue;
-      result.rings.push(ring); result.changed.push(ring);
-      const made = new Set(list.map((c) => own[c]).filter((o) => o > 0));
-      if (made.size > 1 || list.some((c) => !solid[c])) result.joined += 1;
-    }
-    result.filled_m2 += filled * cell * cell;
-    // The lane's concrete: where the island stood either side of it (a lane that only brushed
-    // the island's edge is the road's).
-    if (cut) {
-      const near = grow(J, W, H, 1);
-      for (const list of pieces(C, W, H)) {
-        if (list.length * cell * cell < 0.5 || !list.some((c) => near[c])) continue;
-        const ring = outline(list, W, H, x0, z0);
-        if (ring) result.channels.push(ring);
-      }
-    }
-  }
-  result.filled_m2 = +result.filled_m2.toFixed(1);
-  return result;
-}
 //: The islands laid as joined shapes (their outlines, and a bike lane's channel through one), for
 //: what settles the street's shapes afterwards (module 18 settleStreetShapes): an island there is
 //: trimmed to "the survey's own kerb", and a joined island's kerb is its joined outline -- trimmed
 //: to the survey's pieces it was shards again. On one, or within ``slack`` of its edge.
-const JOINED_ISLANDS = [];
+const JOINED_ISLANDS = KB_ISLANDS.map((island) => ({ ring: island.outline, box: island.box }));
 function joinedIslandAt(x, z, slack = 0.35) {
   for (const { ring, box } of JOINED_ISLANDS) {
     if (x < box[0] - slack || x > box[2] + slack || z < box[1] - slack || z > box[3] + slack) continue;
@@ -1280,7 +666,12 @@ function* addFrontageFillSteps() {
 //: Chestnut by Fillmore, 2026-11-22). Where a house front stands within this of the footway's
 //: outer edge, and no lawn, park or planted lot lies between, the footway is carried on to it at
 //: its own height -- the paved entry and garage apron a Marina house has there.
-const FRONTAGE_SETBACK_M = 4;
+//: And with no house front within reach, as far as the underlay itself reaches: wherever it would
+//: show it is covered at the pavement's height, so the sidewalk by the houses is one level with the
+//: rest of it, never a lower strip (docs/98: 16,763 of 39,266 stations were left at the underlay's
+//: height when only a front within 4 m was paved to).
+const FRONTAGE_SETBACK_M = typeof PROPERTY_LINE_PAVEMENT_WIDTH_M === "number" ? PROPERTY_LINE_PAVEMENT_WIDTH_M : 8.6;
+const FRONTAGE_SETBACK_PROBE_M = 0.2;
 //: Whether (x, z) lies in any of `rings` ([lon, lat] outlines): a 16 m grid of their page-space
 //: outlines.
 function ringCover(rings) {
@@ -1312,16 +703,18 @@ function addFrontageSetbacks(coveredAt) {
     s.from = start;
     // Only where the underlay is what shows behind the footway.
     if (!parkPavementAt(...s.point(s.from + 2 * FRONTAGE_PROBE_M))) { frontageSetbackStats.bare += 1; continue; }
-    let d = s.from, front = false, lawn = false;
-    while (d + FRONTAGE_PROBE_M <= s.from + FRONTAGE_SETBACK_M) {
-      const [px, pz] = s.point(d + FRONTAGE_PROBE_M);
-      if (buildingAt(px, pz)) { front = true; break; }
+    let d = s.from, front = false, lawn = false, under = true;
+    while (d + FRONTAGE_SETBACK_PROBE_M <= s.from + FRONTAGE_SETBACK_M) {
+      const [px, pz] = s.point(d + FRONTAGE_SETBACK_PROBE_M);
+      // (To the probe that found the wall, so no strip of the underlay shows at its foot.)
+      if (buildingAt(px, pz)) { front = true; d += FRONTAGE_SETBACK_PROBE_M; break; }
       if (coveredAt(px, pz)) { lawn = true; break; }
       if (insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)) break;
-      if (d > s.from + 2 * FRONTAGE_PROBE_M && pavementSurfaceAt(px, pz) !== null) break;   // a footway beyond
-      d += FRONTAGE_PROBE_M;
+      if (d > s.from + 2 * FRONTAGE_SETBACK_PROBE_M && pavementSurfaceAt(px, pz) !== null) break;   // a footway beyond
+      if (!parkPavementAt(px, pz)) { under = false; break; }   // the underlay ends: nothing low shows past here
+      d += FRONTAGE_SETBACK_PROBE_M;
     }
-    if (!front) { frontageSetbackStats[lawn ? "lawn" : "open"] += 1; continue; }
+    frontageSetbackStats[front ? "front" : lawn ? "lawn" : under ? "open" : "underlayEnd"] = (frontageSetbackStats[front ? "front" : lawn ? "lawn" : under ? "open" : "underlayEnd"] || 0) + 1;
     if (d - s.from < FRONTAGE_MIN_M) continue;
     const key = `${s.color}|${s.opacity}`;
     if (!sinks.has(key)) sinks.set(key, { color: s.color, opacity: s.opacity, position: [], uv: [], index: [] });

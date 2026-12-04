@@ -36,7 +36,7 @@ import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, da
 import { createBodies } from "./bodies.mjs";
 import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
-import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
+import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
@@ -470,6 +470,8 @@ export async function startCity(ctx) {
     district.key = data.key;
     if (!added && !fresh.length && district.city) return;
     const streets = new Streets([...district.allWays.values()]);
+    // The kerb islands as the page drew them (docs/98): the lanes keep clear of them (people.mjs leftOf).
+    try { setLaneIslands(ctx.islands?.() || []); } catch { setLaneIslands(null); }
     // Each building's front: the wall facing the pavement it is reached from, its middle, the way
     // in, and how deep the building runs from it -- where a shop's counter goes.
     for (const b of fresh) {
@@ -1213,7 +1215,7 @@ diffuseColor.rgb *= kbCloth;`);
   // with their body, one object a person, not one a frame.
   const lookOf = (p) => {
     const body = bodyFor(p.person, bodies), o = body.outfit;
-    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35, duty: o.duty || null } };
+    return { body, look: body.look ||= { top: o.topColour, bottom: o.bottoms, shoes: o.shoes, hair: body.hair, skin: body.skin, garment: o.top, legs: o.legs, frock: !!o.frock, shoe: o.shoeKind || null, cut: o.hair, bald: body.bald, heritage: body.heritage, age: p.person?.age ?? 35, duty: o.duty || null } };
   };
   //: Whether someone has a phone on them: twelve or over, in something with a pocket to keep it in
   //: (npc-figures.mjs NO_POCKETS) -- the same people the crowd draws with one. Only they can call
