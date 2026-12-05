@@ -1589,8 +1589,13 @@ function onPavedSegment(r, x, z) {
   return Math.abs((x - r.ax) * ez - (z - r.az) * ex) / span <= r.half;
 }
 
-function stampPaved(run, width, top) {
+function stampPaved(run, width, top, exact = true) {
   // The ribbon's actual footprint, walked along its length and across its width.
+  //
+  // (``exact`` false: the coarse cells only. A corner slab stamps its diagonal this way for the
+  // tree pits and files its own outline exactly with stampPavedRing; filed exactly as well, the
+  // diagonal's band reached past the slab's corners over the road, and a crossing's pad stood
+  // there on "pavement" that was asphalt.)
   //
   // Dilating by whole cells instead put every tree within six metres of a footway on pavement,
   // which is 23,888 of the corridor's 25,123 street trees -- including the ones standing in
@@ -1604,9 +1609,9 @@ function stampPaved(run, width, top) {
     const bz = -by;
     const span = Math.hypot(bx - ax, bz - az);
     if (span < 1e-6) continue;
-    const exact = width / 2;
-    filePavedShape(Math.min(ax, bx) - exact, Math.min(az, bz) - exact, Math.max(ax, bx) + exact, Math.max(az, bz) + exact,
-      { ax, az, bx, bz, half: exact, top });
+    const h = width / 2;
+    if (exact) filePavedShape(Math.min(ax, bx) - h, Math.min(az, bz) - h, Math.max(ax, bx) + h, Math.max(az, bz) + h,
+      { ax, az, bx, bz, half: h, top });
     const nx = -(bz - az) / span;
     const nz = (bx - ax) / span;
     const along = Math.max(1, Math.ceil(span / (PAVED_CELL * 0.6)));

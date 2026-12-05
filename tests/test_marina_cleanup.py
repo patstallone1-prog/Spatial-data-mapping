@@ -147,7 +147,7 @@ console.log(JSON.stringify({ stats: frontageSetbackStats, rings: rings.length, f
     assert abs(out["top"] - 0.18) < 1e-6, "at the footway's own height"
     assert out["meshes"] == 1 and out["kind"] == "walk"
     # The ground pass lays them once it knows the lawns, and a lawn under the underlay is not one.
-    assert 'for (const mesh of addFrontageSetbacks(lawnDrawnAt)) addGround(mesh, "walk");' in js
+    assert 'for (const mesh of addFrontageSetbacks(lawnDrawnAt)) {' in js and 'addGround(mesh, "walk");' in js
     assert "const lawnDrawnAt = (x, z) => !parkPavementAt(x, z) && (" in js
     # Every station the survey's reach stopped short is handed on.
     assert "if (to + FRONTAGE_PROBE_M > reach)" in _extract("addFrontageFillSteps", js)

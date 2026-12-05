@@ -1777,6 +1777,11 @@ function auditSignPlates(postSpots) {
   }
   signStats.clashes = clashes;
   signStats.onCrossing = postSpots.filter((p) => onCrossingGround(p.x, p.z, 0)).length;
+  // A post in the roadway (not on an island, not on paving): the island must hold it (docs/103).
+  const inRoad = postSpots.filter((p) => insideCarriageway(p.x, p.z, 0) && !(typeof surveyedIslandAt === "function" && surveyedIslandAt(p.x, p.z))
+    && pavementTopAt(p.x, p.z) === undefined);
+  signStats.onRoad = inRoad.length;
+  signStats.onRoadAt = inRoad.slice(0, 40).map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]);
   return signStats;
 }
 

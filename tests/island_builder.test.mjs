@@ -7,7 +7,7 @@ import { test } from "node:test";
 const M15 = readFileSync(new URL("../src/smc/renderer/page/module/15-interchanges-every-deck-s-height.js", import.meta.url), "utf8");
 const a = M15.indexOf("//: ---- island shapes (pure) ----"), b = M15.indexOf("//: ---- island shapes end ----");
 assert.ok(a > 0 && b > a, "the pure island-shape block is marked");
-const K = new Function(`${M15.slice(a, b)}\nreturn { ISLAND_BUILD, kbIslandsFrom, kbIslandShapes, kbSplit, kbSharesSides, kbRingSimple, kbRingArea, kbInRing };`)();
+const K = new Function(`${M15.slice(a, b)}\nreturn { ISLAND_BUILD, kbIslandsFrom, kbIslandShapes, kbSplit, kbSharesSides, kbRingSimple, kbRingArea, kbInRing, kbOffNose, kbRingNearest };`)();
 const B = K.ISLAND_BUILD;
 
 const box = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -106,4 +106,24 @@ test("a split's pieces share their cut as a whole side, never a point", () => {
   assert.ok(K.kbSharesSides(pieces, B.shared_side_min_m));
   const total = pieces.reduce((s, p) => s + area(p), 0);
   assert.ok(Math.abs(total - area(r)) < 1e-6, "the pieces tile the outline");
+});
+
+test("a sign post in the road beside an island's long side: the island grows on that side to hold it", () => {
+  const ring = box(0, 0, 20, 2.4);
+  const post = [8, 3.1];   // 0.7 m off the kerb, in the road
+  assert.equal(K.kbOffNose(post[0], post[1], ring, B), null, "a long side is no nose: the island grows");
+  const r = B.pole_clear_m, disc = Array.from({ length: 8 }, (_, k) => [post[0] + Math.cos(k * Math.PI / 4) * r, post[1] + Math.sin(k * Math.PI / 4) * r]);
+  const islands = K.kbIslandsFrom([{ kind: "ring", ring }, { kind: "pole", ring: disc, anchor: K.kbRingNearest(post[0], post[1], ring) }], B);
+  check(islands, { poles: [post] });
+  // Only that side grew: the far side is where it was.
+  const far = islands[0].shapes.flat().reduce((m, p) => Math.min(m, p[1]), Infinity);
+  assert.ok(far > -0.3, `far side at ${far}`);
+});
+
+test("a sign post off a sharp nose is moved onto the nose, not drawn out into a spike", () => {
+  const ring = [[0, 0], [12, 1.2], [0, 2.4]];   // a long narrow wedge, its nose at (12, 1.2)
+  const moved = K.kbOffNose(13.0, 1.25, ring, B);
+  assert.ok(moved, "a post beyond the nose is moved");
+  assert.ok(K.kbInRing(moved[0], moved[1], ring), "onto the island");
+  assert.ok(Math.hypot(moved[0] - 12, moved[1] - 1.2) < 6, "on the nose, not across the island");
 });

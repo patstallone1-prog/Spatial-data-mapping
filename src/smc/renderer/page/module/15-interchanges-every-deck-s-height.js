@@ -395,7 +395,7 @@ function surveyedIslandKept(island) {
 //: ---- island shapes (pure) ----
 const ISLAND_BUILD = {
   cell_m: 0.25, join_m: 2.5, sliver_m: 0.5, min_m2: 1.0, area_max_m2: 2500,
-  pole_reach_m: 1.5, pole_clear_m: 0.45, pad_reach_m: 3.0, pad_setback_m: 0.18, pad_depth_m: 0.91, pad_w_m: 1.52, pad_w_min_m: 1.22,
+  pole_reach_m: 1.5, pole_clear_m: 0.45, nose_deg: 60, nose_near_m: 0.35, pad_reach_m: 3.0, pad_setback_m: 0.18, pad_depth_m: 0.91, pad_w_m: 1.52, pad_w_min_m: 1.22,
   sides_max: 9, shapes_max: 3, split_sides_max: 23, fit_one: 0.88, fit_gain: 0.05, shared_side_min_m: 0.6, piece_min_m2: 0.3, thin_m: 0.06,
 };
 function kbRingArea(r) {
@@ -446,6 +446,34 @@ function kbRingNearest(x, z, r) {
   }
   return best;
 }
+//: A pole off a sharp nose of ring ``r`` (its corner nearest the pole turns through less than
+//: ``nose_deg``): the spot on the nose, in along its bisector until a pole's clearance fits, where
+//: it stands instead; null where the nearest kerb is not such a nose (the island grows there).
+function kbOffNose(x, z, r, B = ISLAND_BUILD) {
+  const n = r.length;
+  let k = -1, kd = Infinity;
+  for (let i = 0; i < n; i += 1) { const d = Math.hypot(r[i][0] - x, r[i][1] - z); if (d < kd) { kd = d; k = i; } }
+  if (k < 0 || kd - kbRingDist(x, z, r) > B.nose_near_m) return null;
+  const p = r[k], a = r[(k - 1 + n) % n], b = r[(k + 1) % n];
+  const ua = [a[0] - p[0], a[1] - p[1]], ub = [b[0] - p[0], b[1] - p[1]];
+  const la = Math.hypot(...ua) || 1, lb = Math.hypot(...ub) || 1;
+  const angle = Math.acos(Math.max(-1, Math.min(1, (ua[0] * ub[0] + ua[1] * ub[1]) / (la * lb))));
+  if (angle * 180 / Math.PI >= B.nose_deg) return null;
+  let bx = ua[0] / la + ub[0] / lb, bz = ua[1] / la + ub[1] / lb;
+  const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+  // In far enough that the pole's clearance is inside both sides of the nose.
+  const d = B.pole_clear_m / Math.max(0.15, Math.sin(angle / 2));
+  for (const f of [1, 0.75, 0.5]) {
+    const q = [p[0] + bx * d * f, p[1] + bz * d * f];
+    if (kbInRing(q[0], q[1], r)) return q;
+  }
+  return null;
+}
+//: Posts moved onto an island's nose (kbOffNose), by where the inventory put them.
+const KB_POLE_MOVES = new Map();
+function kbPoleKey(x, z) { return `${Math.round(x * 20)}:${Math.round(z * 20)}`; }
+//: Where a post the inventory put at (x, z) stands: on the nose of its island, or null (as it is).
+function kbPoleMoved(x, z) { return KB_POLE_MOVES.get(kbPoleKey(x, z)) || null; }
 //: A grid over ``box`` ([x0, z0, x1, z1]) of ``cell`` m: { W, H, x0, z0, cell, m (Uint8Array) }.
 function kbGrid(box, cell, pad) {
   const x0 = Math.floor(box[0] / cell) * cell - pad * cell, z0 = Math.floor(box[1] / cell) * cell - pad * cell;
@@ -766,6 +794,25 @@ async function kbIslandEvidence(B = ISLAND_BUILD) {
       if (inside || (kbRingDist(x, z, c.ring) <= B.pole_reach_m && onRoad(x, z))) c.poles.push([x, z]);
     }
   }
+  // The city's sign posts too (the owner, 2026-12-04: "signage poles are still on the street"):
+  // a post the inventory puts in the roadway within reach of an island stands on it, and the
+  // island grows on that side to hold it -- as a light's does. Off a sharp nose the island is not
+  // drawn out to a spike: the post is moved onto the nose instead (kbOffNose, KB_POLE_MOVES).
+  // (Street-name blades and ALL WAY plaques are not drawn where the inventory has them.)
+  for (const item of official.street_signs || []) {
+    if (!item?.p || item.p.length < 2) continue;
+    const category = String((item.tags || {}).SIGN_CATEGORY || "").toUpperCase();
+    if (item.sign_kind === "all_way" || category === "ALL WAY" || category === "STREET NAME") continue;
+    const [x, z] = toXZ(item.p);
+    for (const c of near(x, z, B.pole_reach_m)) {
+      if (kbInRing(x, z, c.ring)) { c.poles.push([x, z]); continue; }
+      if (kbRingDist(x, z, c.ring) > B.pole_reach_m || !onRoad(x, z)) continue;
+      const moved = kbOffNose(x, z, c.ring, B);
+      if (moved) { KB_POLE_MOVES.set(kbPoleKey(x, z), moved); kbIslandStats.polesMoved += 1; }
+      c.poles.push(moved || [x, z]);
+      kbIslandStats.signPoles += 1;
+    }
+  }
   // The crossings landing on each: through it, a pad each side; ending short of it, a pad at the end.
   for (const way of DATA.ways || []) {
     if (way.kind !== "crossing" || !way.points || way.points.length < 2) continue;
@@ -834,7 +881,7 @@ const KB_PAD_NEAR = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.2, 1.2], [-1.2
 //: The region's islands, decided once: [{ id, shapes: [ring...], outline, box, source, poles,
 //: pads, fit, sides }]. (``?islands=raw`` draws the evidence rings as given, for comparing.)
 const ISLAND_RAW = /[?&]islands=raw\b/.test(globalThis.location?.search || "");
-const kbIslandStats = { evidence: 0, kept: 0, unconfirmedKept: 0, unconfirmedLeft: 0, islands: 0, shapes: 0, sidesMost: 0, split: 0, poles: 0, pads: 0, fitLow: 0 };
+const kbIslandStats = { signPoles: 0, polesMoved: 0, evidence: 0, kept: 0, unconfirmedKept: 0, unconfirmedLeft: 0, islands: 0, shapes: 0, sidesMost: 0, split: 0, poles: 0, pads: 0, fitLow: 0 };
 async function kbBuildIslands(B = ISLAND_BUILD) {
   const cands = await kbIslandEvidence(B);
   kbIslandStats.evidence = cands.length;

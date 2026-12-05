@@ -221,6 +221,12 @@ function worldSweepLocal(record) {
 //: What each reconstructed object stands in for. A kerb claims the stretch of kerb line within
 //: reach of it and running its way; a bench or a post claims a disc. The page's own drawing
 //: of the same thing is left out there.
+//:
+//: Only what is drawn claims anything. The swept kerbs are not drawn (module 18 says why), and
+//: while their claims stood the page's own kerb was taken out wherever the linework ran -- 57%
+//: of the Marina's walk edges (2026-12-04) had no kerb face at all, the walk's top ending in
+//: the air over the road.
+const WORLD_KERB_DRAWN = false;
 const WORLD_CLAIM_CELL_M = 10;
 const WORLD_CLAIM_ALIGN_COS = Math.cos(35 * Math.PI / 180);
 let WORLD_CLAIMS = null;
@@ -230,6 +236,7 @@ function worldClaims() {
   for (const record of (WORLD_OBJECTS.objects || [])) {
     const claim = record.claim;
     if (!claim) continue;
+    if (record.type === "curb" && !WORLD_KERB_DRAWN) continue;
     if (claim.along === "sweep" && record.sweep) {
       // The claimed line is the swept path itself, in the object's local metres.
       const path = worldSweepLevel(record.sweep.lods).path;

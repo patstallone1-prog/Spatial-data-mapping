@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 const read = (name) => readFileSync(new URL(`../src/smc/renderer/page/module/${name}`, import.meta.url), 'utf8');
 const parks = read('18-inside-the-parks-playgrounds-dog.js'), trees = read('17-trees-a-trunk-limbs-and.js');
 const explore = read('22-explore-the-view-without-the.js'), rooms = read('26-rooms-laid-out-as-rooms.js');
+const objects = read('02-reconstructed-world-objects.js');
 //: The source of ``function name(...) {...}`` at the top level of a module.
 function fn(source, name) {
   const start = source.indexOf(`\nfunction ${name}(`) + 1;
@@ -43,7 +44,10 @@ test('a rectangle with a corner missing is its rectangle; a many-sided island is
 });
 
 test('only the walk\'s own kerb is drawn, and the city\'s kerb linework is measured against it', () => {
-  assert.ok(parks.includes('const WORLD_KERB_DRAWN = false;'));
+  // (The flag lives with the claims in module 02: a kerb that is not drawn claims nothing, so the
+  // walk's own kerb is laid along every edge -- 57% of the Marina's had none while it did.)
+  assert.ok(objects.includes('const WORLD_KERB_DRAWN = false;'));
+  assert.ok(objects.includes('if (record.type === "curb" && !WORLD_KERB_DRAWN) continue;'));
   assert.ok(parks.includes('if (curb && !WORLD_KERB_DRAWN) { worldSweepStats.withheld = (worldSweepStats.withheld || 0) + 1; continue; }'));
   assert.ok(parks.includes('window.kerbsideKerbSources = kerbSourceReport;') && parks.includes('offsets.push((x - k.x) * k.nx + (z - k.z) * k.nz);'));
   // A kerb with no walk beside it goes; so does a scrap of walk; the pass runs before the merge.

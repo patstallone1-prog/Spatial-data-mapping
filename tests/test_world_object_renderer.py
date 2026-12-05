@@ -47,6 +47,7 @@ const KERB_RENDER_UNIFORM = false;
 function renderedKerbHeight() { return 0.126; }
 const WORLD_MITER_LIMIT = 4.0;
 const WORLD_CLAIM_CELL_M = 10;
+const WORLD_KERB_DRAWN = false;
 const WORLD_CLAIM_ALIGN_COS = Math.cos(35 * Math.PI / 180);
 let WORLD_CLAIMS = null;
 """
@@ -175,27 +176,22 @@ def _lonlat(x: float, z: float) -> list[float]:
     return [x / 111412.84, -z / (111132.954 - 559.822)]
 
 
-def test_a_reconstructed_kerb_takes_the_legacy_kerb_out_only_where_it_stands() -> None:
+def test_a_reconstructed_kerb_that_is_not_drawn_takes_no_kerb_out() -> None:
+    # The swept kerbs are withheld (module 18: one kerb, the walk's own), and a kerb that is not
+    # drawn claims nothing: while their claims stood, 57% of the Marina's walk edges had no kerb
+    # face at all (docs/103).
     record = {"type": "curb", "anchor": [0.0, 0.0], "claim": {"kind": "curb", "along": "sweep",
                                                              "reach_m": 1.5},
               "sweep": {"lods": [{"level": 1, "path": [0, 0, 20000, 0]}], "profile": [0, 0]}}
     beside = [_lonlat(x, -0.6) for x in (-10.0, 30.0)]    # legacy kerb 0.6 m off, and longer
-    across = [_lonlat(10.0, z) for z in (-10.0, 10.0)]    # a kerb crossing it at right angles
-    far = [_lonlat(x, -6.0) for x in (0.0, 20.0)]          # the kerb across the street
     out = run_page({"objects": [record]}, f"""
-        const toX = (run) => run.map(([lon]) => lon * PER_LON);
         console.log(JSON.stringify({{
-          beside: unclaimedKerbRuns({json.dumps(beside)}).map(toX),
-          across: unclaimedKerbRuns({json.dumps(across)}).length,
-          far: unclaimedKerbRuns({json.dumps(far)}).length,
+          drawn: WORLD_KERB_DRAWN,
+          beside: unclaimedKerbRuns({json.dumps(beside)}),
         }}));
     """)
-    runs = out["beside"]
-    assert len(runs) == 2
-    first, second = runs
-    assert min(first) == pytest.approx(-10.0, abs=1e-6) and max(first) < 0.5
-    assert min(second) > 19.5 and max(second) == pytest.approx(30.0, abs=1e-6)
-    assert out["across"] == 1 and out["far"] == 1
+    assert out["drawn"] is False and "const WORLD_KERB_DRAWN = false;" in _page_js()
+    assert out["beside"] == [beside]
 
 
 def test_with_no_reconstructed_objects_every_kerb_is_drawn_as_before() -> None:
