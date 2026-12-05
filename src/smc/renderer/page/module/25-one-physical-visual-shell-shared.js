@@ -697,7 +697,8 @@ function stuccoMaps() {
 function giveWallSurface(material, cladding, uScale, vScale) {
   if (!material || !cladding || cladding.name === "glass" || cladding.name === "metal") return;
   const maps = stuccoMaps();
-  if (["stucco", "concrete", "painted"].includes(cladding.name)) {
+  // (A wall drawn with relief has its surface from that, in the world's own metres: module 02 WALL_RELIEF.)
+  if (["stucco", "concrete", "painted"].includes(cladding.name) && !(typeof WALL_RELIEF !== "undefined" && WALL_RELIEF.of(material))) {
     material.normalMap = maps.normal.clone(); material.normalMap.repeat.set(uScale / 0.6, vScale / 0.6); material.normalMap.needsUpdate = true;
     material.normalScale = new THREE.Vector2(0.45, 0.45);
   }

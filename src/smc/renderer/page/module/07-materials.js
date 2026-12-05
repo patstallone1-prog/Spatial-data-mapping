@@ -476,6 +476,24 @@ function toPaintableDetail(ctx, canvas) {
   }
   ctx.putImageData(image, 0, 0);
 }
+//: The relief a wall of this cladding is drawn with (module 02 WALL_RELIEF), or none: one of the
+//: material's few patterns, by the wall picture's own variant.
+function wallReliefFor(material, variant = 0) {
+  return typeof WALL_RELIEF !== "undefined" && WALL_RELIEF.enabled ? WALL_RELIEF.patternFor(material, variant) : null;
+}
+//: A photograph's one average colour, as a canvas fill.
+function photoMeanColour(photo) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 16;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingQuality = "high";
+  x.drawImage(photo, 0, 0, 16, 16);
+  const px = x.getImageData(0, 0, 16, 16).data;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+  const n = px.length / 4;
+  return `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+}
 function facadeFor(material, seed, style, variant = 0, withWindows = true) {
   // One canvas per material and window arrangement, not per building. A few hundred buildings
   // share a few dozen textures, and the rest of the variation comes from the tint.
@@ -489,10 +507,16 @@ function facadeFor(material, seed, style, variant = 0, withWindows = true) {
   ctx.scale(canvas.width / w, canvas.height / h);
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
-  if (photo) ctx.drawImage(photo, 0, 0, w, h);
-  if (photo && (PAINTABLE_PHOTO_CLASSES.has(materialClass) || material.neutralColourDetail)) toPaintableDetail(ctx, canvas);
+  // A cladding laid in courses whose relief is drawn (module 02 WALL_RELIEF: brick, stone, tile):
+  // the wall's picture is the photograph's one average colour, and the courses, each piece's own
+  // shade and the joints are the relief's -- a photographed course under them would not line up.
+  const relief = typeof wallReliefFor === "function" ? wallReliefFor(material, variant) : null;
+  const coursed = Boolean(relief && WALL_RELIEF.coursed(relief.pattern));
+  if (photo && coursed) { ctx.fillStyle = photoMeanColour(photo); ctx.fillRect(0, 0, w, h); }
+  else if (photo) ctx.drawImage(photo, 0, 0, w, h);
+  if (photo && !coursed && (PAINTABLE_PHOTO_CLASSES.has(materialClass) || material.neutralColourDetail)) toPaintableDetail(ctx, canvas);
 
-  if (!photo && material.name === "brick") {
+  if (!photo && material.name === "brick" && !coursed) {
     // Courses, offset every other row. Coarse at this scale, but it is the pattern the eye
     // reads as brick from across a street.
     ctx.fillStyle = "rgba(0,0,0,0.16)";
@@ -521,7 +545,7 @@ function facadeFor(material, seed, style, variant = 0, withWindows = true) {
 
   // Grit. Weathering, soot and patching, which is most of what separates a real wall from a
   // flat fill at this distance.
-  for (let i = 0; !photo && i < w * h * material.grit; i += 1) {
+  for (let i = 0; !photo && !coursed && i < w * h * material.grit; i += 1) {
     ctx.fillStyle = random(seed + i) < 0.5 ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.13)";
     ctx.fillRect(random(seed + i * 3) * w, random(seed + i * 7) * h, 1, 1);
   }
@@ -564,6 +588,7 @@ function facadeTextureFor(material, seed) {
     const texture = facadeFor(material, effectiveSeed, style, variant);
     texture.userData = { material, seed: effectiveSeed, style, variant, shared: true };
     NEAR_SURFACE.mark(texture, nearWallKind(material));
+    if (typeof WALL_RELIEF !== "undefined") WALL_RELIEF.mark(texture, wallReliefFor(material, variant));
     FACADE_CACHE.set(key, texture);
   }
   return FACADE_CACHE.get(key);
@@ -595,7 +620,10 @@ function houseWallIsFlat(material) {
 //: house the street sees and the house the walker opens are one surface.
 function bareFacadeTextureFor(material, seed) {
   if (houseWallIsFlat(material)) {
-    const near = nearWallKind(material);
+    const kind = nearWallKind(material);
+    // One plain map a kind and a relief pattern: the pattern is the wall's (a few a material).
+    const flatRelief = wallReliefFor(material, Math.floor(random(seed) * MATERIAL_VARIANTS));
+    const near = kind && flatRelief ? `${kind}|${flatRelief.pattern}` : kind;
     if (near) {
       if (!HOUSE_FLAT_WALLS.has(near)) {
         const canvas = document.createElement("canvas");
@@ -606,7 +634,8 @@ function bareFacadeTextureFor(material, seed) {
         const flat = new THREE.CanvasTexture(canvas);
         flat.wrapS = flat.wrapT = THREE.RepeatWrapping;
         flat.userData = { flat: true };
-        HOUSE_FLAT_WALLS.set(near, NEAR_SURFACE.mark(flat, near));
+        if (flatRelief) WALL_RELIEF.mark(flat, flatRelief);
+        HOUSE_FLAT_WALLS.set(near, NEAR_SURFACE.mark(flat, kind));
       }
       return HOUSE_FLAT_WALLS.get(near);
     }
@@ -629,6 +658,7 @@ function bareFacadeTextureFor(material, seed) {
     const texture = facadeFor(material, effectiveSeed, 0, variant, false);
     texture.userData = { material, seed: effectiveSeed, style: 0, variant, bare: true, shared: true };
     NEAR_SURFACE.mark(texture, nearWallKind(material));
+    if (typeof WALL_RELIEF !== "undefined") WALL_RELIEF.mark(texture, wallReliefFor(material, variant));
     bareWallMaps.set(key, texture);
   }
   return bareWallMaps.get(key);
