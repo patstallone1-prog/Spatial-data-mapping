@@ -145,9 +145,10 @@ export class Sim {
     return v;
   }
   know(a, b, bond = 0.9) { this.ties.set(a < b ? `${a}|${b}` : `${b}|${a}`, bond); }
-  sig(ids) { return ids.join(">"); }
+  //: A way's name, to tell one from another: the nodes it goes by and how long it is from there.
+  sig(ids, line = null) { return line ? `${ids.join(">")}|${Math.round(line.length - Math.hypot(line.pts[1][0] - line.pts[0][0], line.pts[1][1] - line.pts[0][1]))}` : ids.join(">"); }
   install(a, found) {
-    a.line = found.line; a.ids = found.ids; a.d = 0; a.sig = this.sig(found.ids); a.bestRemaining = Infinity; a.noProgress = 0;
+    a.line = found.line; a.ids = found.ids; a.d = 0; a.sig = this.sig(found.ids, found.line); a.bestRemaining = Infinity; a.noProgress = 0;
   }
   //: The engine asks for another way round a point: "changed", "same" or "none".
   reroute(a, q) {
@@ -171,10 +172,10 @@ export class Sim {
     const found = this.routeFrom(a.x, a.z, a.to, avoid, from.length ? from : near);
     if (!found) { this.m.searches_none += 1; if (q.hard) a.avoid = avoid; return "none"; }
     // (The same way as they are on: by its points from here on, not only its nodes.)
-    const sig = this.sig(found.ids), remaining = a.ids.slice(a.ids.indexOf(found.ids[0]) >= 0 ? a.ids.indexOf(found.ids[0]) : 0);
+    const sig = this.sig(found.ids, found.line), remaining = a.ids.slice(a.ids.indexOf(found.ids[0]) >= 0 ? a.ids.indexOf(found.ids[0]) : 0);
     const next = found.line.pts[1], on = a.line.at(Math.min(a.line.length, a.d + Math.min(2, Math.hypot(next[0] - a.x, next[1] - a.z))));
     const sameWay = Math.hypot(found.line.length - a.remaining) < 0.5 && on && segDist(on[0], on[1], a.x, a.z, next[0], next[1]) < 0.3;
-    if (sameWay || (found.ids.length > 1 && (sig === this.sig(remaining) || sig === a.sig))) { if (q.hard) a.avoid = avoid; return "same"; }
+    if (sameWay || sig === a.sig || (found.ids.length > 1 && sig === this.sig(remaining))) { if (q.hard) a.avoid = avoid; return "same"; }
     // A soft change (a jam ahead) only where the other way is not much longer than staying.
     if (!q.hard && found.cost > a.remaining + (q.cost || 60)) return "same";
     a.avoid = avoid;
@@ -212,6 +213,9 @@ export class Sim {
         if (this.t < a.start) continue;
         // (Not put down on top of someone: they wait their moment at the door.)
         if (this.agents.some((o) => o.active && o.arrived === null && o.failed === null && Math.hypot(o.x - a.x, o.z - a.z) < a.r + o.r + 0.1)) { a.start = this.t + 0.5; continue; }
+        // (Coming out of a building: they wait inside, which is not this world's, until nobody is
+        // in the doorway coming in.)
+        if (a.leaving && this.agents.some((o) => o.active && o.arrived === null && o.failed === null && !o.leaving && W.kindAt(o.x, o.z) === KIND.DOORWAY && Math.hypot(o.x - a.x, o.z - a.z) < 3)) { a.start = this.t + 0.5; continue; }
         const found = this.routeFrom(a.x, a.z, a.to);
         if (!found) { a.failed = this.t; a.failWhy = "no_route_at_start"; continue; }
         this.install(a, found); a.active = true; a.t0 = this.t;
@@ -297,6 +301,13 @@ export class Sim {
         if (hit || car) {
           if (a.speed > 0.3 && this.t - a.lastBump > SIM.bump_gap_s) { a.lastBump = this.t; if (hit) M.bumps += 1; else M.vehicle_hits += car.speed > 0.5 ? 1 : 0; }
           nx = a.x; nz = a.z; a.speed = 0; moved = 0;
+          // Up against a standing car with a side to take: along it, sideways, as anyone would.
+          if (car && !(car.speed > 0.5) && !c.goto && !c.hold && a.line && Math.abs(c.side - a.side) > 0.05) {
+            const p0 = a.line.at(Math.max(0, a.d - 0.2)), p1 = a.line.at(Math.min(a.line.length, a.d + 0.2));
+            const tx = p1[0] - p0[0], tz = p1[1] - p0[1], tl = Math.hypot(tx, tz) || 1, step = Math.sign(c.side - a.side) * Math.min(0.8 * dt, Math.abs(c.side - a.side));
+            const sx = a.x + (-tz / tl) * step, sz = a.z + (tx / tl) * step;
+            if (W.kindAt(sx, sz) !== KIND.BLOCKED && !live.some((o) => o !== a && Math.hypot(o.x - sx, o.z - sz) < 2 * NPC.core_m)) { nx = sx; nz = sz; moved = Math.abs(step); a.sideCmd = a.side + step; }
+          }
         }
       }
       if (moved > 1e-6) { a.hx = dx; a.hz = dz; }

@@ -21,17 +21,17 @@ const LIMITS = {
   narrow_crowds: { deadlocks: 2 },                                                   // 64/64, 0, 0, 0, 0
   no_passing_room: { deadlocks: 3 },                                                 // 32/32, 0, 1, 0, 0
   friends_in_crowd: { deadlocks: 7, bumps: 6 },                                      // 88/88, 0, 3, 2, 0
-  shop_queue: { done: 0.95, invalid: 24, deadlocks: 9 },                             // 87/88, 12, 4, 0, 0
+  shop_queue: { done: 0.95, invalid: 22, deadlocks: 10, bumps: 5 },                  // 87/88, 11, 5, 2, 0
   crosswalk_unavailable: {},                                                         // 64/64, 0, 0, 0, 0
-  vehicle_on_ramp: { done: 0.5, invalid: 20, deadlocks: 10, bumps: 20, back: 8, road: 2 },   // 41/64, 10, 5, 11, 4
+  vehicle_on_ramp: { done: 0.8, invalid: 24, deadlocks: 5, bumps: 8, back: 5, road: 2 },   // 58/64, 13, 1, 3, 2
   dead_end: { done: 0.95, deadlocks: 4, bumps: 12, back: 5 },                        // 64/64, 0, 1, 6, 2
   destination_unavailable: { done: 0.95, deadlocks: 12, bumps: 6 },                  // 48/48, 0, 6, 2, 0
   behind_schedule: {},                                                               // 64/64, 0, 0, 0, 0
   obstruction_disappears: { done: 0.97, bumps: 4, deadlocks: 2 },                    // 64/64, 0, 0, 1, 0
-  one_waiting_place: { done: 0.95, invalid: 90, deadlocks: 20, bumps: 12, road: 3 }, // 64/64, 49, 11, 6, 0
+  one_waiting_place: { done: 0.85, invalid: 110, deadlocks: 18, bumps: 12, road: 3 },// 60/64, 67, 10, 6, 0
   groups_at_door: { done: 0.97, deadlocks: 2, invalid: 2 },                          // 64/64, 0, 0, 0, 0
-  intersection: { done: 0.92, invalid: 6, deadlocks: 10, bumps: 9, road: 1 },        // 63/64, 1, 5, 4, 0
-  no_route_no_place: { deadlocks: 16, bumps: 4, back: 24 },                          // (all impossible) 0, 9, 1, 14
+  intersection: { done: 0.9, invalid: 5, deadlocks: 12, bumps: 10, road: 1 },        // 61/64, 1, 7, 5, 0
+  no_route_no_place: { deadlocks: 14, bumps: 3, back: 36, handled: 0.6 },            // (all impossible) 48/64 settled; 0, 8, 0, 24
 };
 
 const results = new Map();

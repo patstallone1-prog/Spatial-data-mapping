@@ -8541,7 +8541,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: What the engine is told of each walker (one record a walker, kept; a few dozen numbers),
   //: of the cars near (how long each has stood), and what the page did with what it decided.
   const npcRecs = new Map(), npcAgents = [], npcCars = [], npcStill = new Map(), npcSides = new Map(), npcHeld = new Map();
-  const npcStat = { frames: 0, agents: 0, holds: 0, held_s: 0, sides: 0, stops_refused: 0, stands_moved: 0, meets_refused: 0, meets_ok: 0, hold_cut: 0, still_s: 0, still_road_s: 0, still_crosswalk_s: 0, road_stops: 0, crosswalk_stops: 0, step_ms: 0, step_ms_max: 0 };
+  const npcStat = { frames: 0, agents: 0, holds: 0, held_s: 0, sides: 0, stops_refused: 0, stands_moved: 0, meets_refused: 0, meets_ok: 0, hold_cut: 0, still_s: 0, still_road_s: 0, still_crosswalk_s: 0, road_stops: 0, crosswalk_stops: 0, step_ms: 0, step_ms_max: 0, road_why: {} };
   const NPC_SAY = { "giving way": "letting them by", "letting them through": "waiting their turn", blocked: "waiting for the way to clear", "waiting for the way to clear": "waiting for the way to clear", far_kerb_full: "waiting for room to cross", vehicle_on_crossing: "waiting for the car to move", "in a queue": "waiting in the queue", "waiting at the door": "waiting at the door", "letting them out": "letting them out" };
   const NPC_SIDE_WHY = new Set(["keeping right", "passing", "overtaking", "round the van", "walking together", "in file"]);
   let npcForgot = 0;
@@ -8572,6 +8572,8 @@ diffuseColor.rgb *= kbCloth;`);
         npcStill.set(e.id, on); npcStat.still_s += dt;
         if (k === NPC_KIND.ROAD) { npcStat.still_road_s += dt; if (was < 1 && on >= 1) npcStat.road_stops += 1; }
         else if (k === NPC_KIND.CROSSWALK) { npcStat.still_crosswalk_s += dt; if (was < 1 && on >= 1) npcStat.crosswalk_stops += 1; }
+        // (What each was doing, stood there: whose stop it is.)
+        if (k === NPC_KIND.ROAD || k === NPC_KIND.CROSSWALK) { const why = e.activity || "-"; npcStat.road_why[why] = (npcStat.road_why[why] || 0) + dt; }
       } else if (npcStill.size) npcStill.delete(e.id);
     }
     npcCars.length = 0;
@@ -9314,7 +9316,9 @@ diffuseColor.rgb *= kbCloth;`);
         // Held by the engine: giving way where only one can pass, their turn at a narrow stretch
         // not yet come, the far kerb of a crossing full or a car across it, behind someone who
         // cannot be passed. (Never for ever on its say alone: after forty seconds they go on.)
-        let engHold = Boolean(nc && !favoured && !walkedIn && (nc.hold || nc.pace === 0));
+        // (Not in a roadway, whatever it says: there they walk on.)
+        const onRoadNow = ctx.onRoad?.(pos.x, pos.z);
+        let engHold = Boolean(nc && !favoured && !walkedIn && !onRoadNow && (nc.hold || nc.pace === 0));
         if (engHold) {
           let h = npcHeld.get(id);
           if (!h) npcHeld.set(id, h = { since: now, cut: 0 });

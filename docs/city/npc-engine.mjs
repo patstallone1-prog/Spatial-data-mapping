@@ -1404,6 +1404,17 @@ export class Engine {
     }
     return this.safeWait(r, why);
   }
+  //: Stood where people come out (a door's front, a crossing's landing, a passage's mouth) with
+  //: nowhere beside to go: back along their own way to the first ground clear of it.
+  backOff(r, bad) {
+    if (!bad || !r.host.ahead) return null;
+    for (let m = -1.5; m >= -8; m -= 0.5) {
+      const p = r.host.ahead(m);
+      if (!p) break;
+      if (STAND[this.map.kindAt(p[0], p[1])] && !this.landing(p[0], p[1]) && !this.reservedBy(p[0], p[1], r.key)) return { x: p[0], z: p[1], m };
+    }
+    return null;
+  }
   //: Nothing to be done but wait somewhere safe and try again later; after long enough, give up
   //: (``cmd.abort``: the host sends them home, or leaves them standing where it is safe).
   safeWait(r, why) {
@@ -1415,7 +1426,7 @@ export class Engine {
     // (Turned away at a door -- full, shut: well back from it and its line, not stood at it.)
     const away = NOT_THE_WAY.has(why) && r.host.dest?.door && Math.hypot(r.x - r.host.dest.door.x, r.z - r.host.dest.door.z) < 7 ? r.host.ahead?.(-7) || r.host.ahead?.(-4) : null;
     const far = away ? this.findSpot(r, "wait", away[0], away[1], NPC.spot_reach_m, null, lane) : null;
-    const spot = far ? far : tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
+    const spot = far ? far : tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || this.backOff(r, bad) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
     if (!spot) { this.count("no_safe_place"); c.pace = NOSTOP[r.kind] ? 1 : 0; c.why = "no safe place"; c.abort = this.now - since > NPC.giveup_s; return false; }
     const giveUp = this.now - since > NPC.giveup_s * r.trait.patience;
     const res = this.propose(r, { kind: giveUp ? "abort" : "wait", spot, must: true, forced: true, why: giveUp ? "given up" : "blocked", cause: why, way: !NOT_THE_WAY.has(why), m: spot.m || 0 });

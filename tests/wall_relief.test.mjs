@@ -188,7 +188,7 @@ test("the shader goes into a wall's program once, with the near photograph or wi
 });
 
 test("the page lays relief on walls only where it may", () => {
-  assert.match(MODULE, /enabled: !HEADSET/, "not on the headset");
+  assert.match(MODULE, /enabled: typeof HEADSET === "undefined" \|\| !HEADSET/, "not on the headset");
   assert.match(MODULE, /ranges: \{ low: null, medium: \[0, 0, \d+\]/, "none at Low; no walk at Medium");
   assert.match(MODULE, /globalThis\.__kerbsideWallRelief\?\.patch\(shader, this\)/);
   assert.match(MODULE, /const relief = globalThis\.__kerbsideWallRelief\?\.of\(this\) \? "\|relief" : ""/, "one program family, kept apart from the plain wall's");

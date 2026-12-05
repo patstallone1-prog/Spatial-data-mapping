@@ -42,7 +42,7 @@ being stuck was nobody's business at all (the walk's clock simply ran on, or was
 
 ## 2. What was built
 
-`docs/city/npc-engine.mjs` (pure, 1.6 thousand lines, imports one hash function). One engine, given
+`docs/city/npc-engine.mjs` (pure, 1.7 thousand lines, imports one hash function). One engine, given
 once a step who is where and on what way, and asked what each is to do: `hold`, a `pace`, a `side`
 (metres right of their way), a place to `goto` and stand, and why. The pieces above now propose
 and carry out; it decides. Deterministic: no random numbers but those seeded from a name, no clock
@@ -139,6 +139,38 @@ validates them); walking in formation (households are `npc-mind`'s); weather and
 `window.kerbsideCity().npcEngine()` reports what it did: counts by kind and life stage, the time it
 took, and the page's own tally of anyone stood still on a roadway or a crossing.
 
+### What was checked in the running page, and what was not
+
+Three headless runs of Kerbside City at the Marina (`tools/dev/kb_page.mjs --mode city`), each read
+after about 145 s of the city running, the last with the engine and its wiring as merged:
+
+- It runs: no exception, 173 walkers in its care at the end, 0.44 MB of ground asked for, a step
+  of the engine 0.46 ms a frame on average (18 ms at worst, once), a look 0.02 ms on average.
+- It decides: 10,991 times a side was settled for someone; 233 holds (204 s of standing in all,
+  under 1% of those walkers' time; none ran into the 40 s cut); 2,697 frames of a planned halt
+  refused because it was in a roadway and 150 because it would have shut the pavement; 8 pairs
+  settled who gives way; 123 narrow stretches found and 3 turns taken at them; one word allowed
+  and one stand moved off the roadway (few of either happened in those minutes).
+- A mistake the first run showed and the later ones do not: the engine took every walker the page
+  had stood still for its own reasons to be stuck, and held them (1,015 holds, 17 cut at 40 s).
+  The page now says when a stop is its own (`hostStill`), and vouches for its own ways
+  (`wayTrusted`: a walk that ends at a door inside a building's outline is not a wall across the
+  pavement).
+- **People still stand on the roadway in the page**: 83 times in those 145 s, 246 s in all, by the
+  page's own road test. By what they were doing: a delivery driver at work 71 s, on the way home
+  64 s, out for a walk 43 s, waiting to cross 22 s, a construction worker at work 18 s, the rest
+  under 6 s each. None of those are the engine's holds (it holds nobody on a roadway); they are
+  where the day's plan stands someone (`fleet.mjs`), which the engine does not move. Whether some
+  are a kerb's edge read as roadway was not looked into. This is the largest thing left undone in
+  the page.
+
+Not checked: any of it by eye (the page's pictures are black headless; nobody has watched two
+walkers meet on a narrow pavement with it on); a busy hour (the runs are at the hour the page
+opens on); whether holding a walker's clock where the engine would have them step back looks
+right; the frame rate's cost from the engine apart from everything else (56 to 59 fps in the last
+run, with it on throughout); other regions; the desktop app; the headset build (it takes the same
+path there; not run).
+
 ## 4. How it is tried
 
 `docs/city/npc-sim.mjs` is a small world with nothing of the page in it: ground put down as
@@ -171,9 +203,117 @@ the fifteen situations from a seed and a number of people; `tools/dev/npc_stress
   (every position of every step, hashed).
 - *Decision time*: per look and per think, from the clock handed to the engine.
 
-RESULTS
+## 5. What it measured
 
-## 5. Files
+`node tools/dev/npc_stress.mjs --seeds 8 --n 8,24,48`: the fifteen scenarios, 8 seeds each, at 8, 24, 48 people a scenario (a scenario's street is about 80 m long: 8 is a quiet street, 24 a busy one, 48 a crush), each run twice for the replay. 9648 trips in 360 runs. Measured on this M4 Air, node 25, 2026-12-05.
+
+### Against the targets
+
+| Target | 8 people | 24 people | 48 people | Met? |
+| --- | --- | --- | --- | --- |
+| Illegal roadway stopping: 0 | 1 stops (0.10 per 100 trips) | 6 stops (0.21 per 100 trips) | 349 stops (6.08 per 100 trips) | No |
+| Illegal crosswalk stopping: 0 | 6 (0.6 per 100) | 199 (6.9 per 100) | 1496 (26.0 per 100) | No |
+| Invalid stationary positions: 0 | 33 of 1371 stops (2.41%) | 275 of 13588 stops (2.02%) | 2050 of 68765 stops (2.98%) | No |
+| Unnecessary collisions: near zero | 10 (1.0 per 100 trips) | 151 (5.2 per 100 trips) | 889 (15.5 per 100 trips) | No (8 people: 1.0 per 100 trips; more with more people) |
+| Route completion, feasible trips: > 99% | 915/928 (98.6%) | 2604/2656 (98.0%) | 4463/5264 (84.8%) | No |
+| Deadlocks past the 30 s recovery threshold: < 0.1% of trips | 25 (2.5%) | 177 (6.1%) | 935 (16.3%) | No |
+| Route oscillation: < 0.1% of trips | 16 (1.59%) | 69 (2.38%) | 281 (4.89%) | No |
+| Recovery from temporary obstructions: > 99% | 64/64 (100.0%) | 192/192 (100.0%) | 348/384 (90.6%) | Yes at 8 and 24; no at 48 |
+| Unnecessary replans: < 1% of trips | 16 of 188 changes of way (1.59% of trips) | 69 of 658 changes of way (2.38% of trips) | 281 of 2386 changes of way (4.89% of trips) | No |
+| Deterministic replay: 100% | 120/120 | 120/120 | 120/120 | Yes |
+| Impossible cases settled (not a target; counted apart) | 70/80 | 195/240 | 383/480 | n/a |
+| Long waits (standing where it is right to, by choice, over 30 s; not a target) | 153 | 806 | 2648 | n/a |
+| A moving car reaching someone (not a target; the cars brake) | 22 | 26 | 46 | n/a |
+
+Decision time, all 3,728,611 looks and 353,879 thinks: a look p50 10 us, p95 24 us, p99 256 us; a think p50 1.8 us, p95 5.4 us, p99 12.0 us. **Budget: a look within 100 us and a think within 50 us at the 95th percentile: met.** At 3.3 looks a second each, 130 walkers cost about 10 ms of every second at the 95th-percentile rate.
+
+**Most targets are not met.** What is met: deterministic replay (every run), the decision-time
+budget, and recovery from temporary obstructions at 8 and 24 people. What is not, and where it
+comes from:
+
+- *At 8 people* eleven of the fourteen scenarios with feasible trips have every trip arrive; the
+  others: the intersection 98.4%, the shop queue 98.2%, friends in a crowd 97.9%, and a van across
+  the kerb ramp 87.5% (people coming off the crossing find the landing shut). The one roadway stop
+  and five of the six crosswalk stops are that van's; the other is at the intersection.
+- *At 24 people* 183 of the 199 crosswalk stops are at the kerb with room for three to wait
+  (scenario 12: people coming over meet those still waiting), 10 at the intersection, 5 at the van.
+  Below 98% arrived: a destination that shuts (81.9%: everyone turns to one other door, and 26 of
+  144 had not got in by the end), the one waiting place (94.8%), the van (95.8%), the
+  intersection (97.4%).
+- *Doorways*: all of the shop queue's invalid stops (22 and 67) are in the doorway itself, people
+  coming out held a second or more by those going in.
+- *At 48 people* (a crush: the whole population of a busy block face arriving at one door, one
+  crossing or one passage inside a minute) completion falls to 85% and stops on crossings rise,
+  again mostly in scenarios 7 and 12. The single-file passages (2, 3) and the blocked or shut ways
+  (1, 6) still complete 99 to 100%.
+- *Deadlocks* (2.5%, 6.1%, 16.3% of trips against a target under 0.1%) are counted strictly: anyone
+  within a metre and a half of where they were for 30 s who is not standing, by the engine's own
+  choice, somewhere it is right to stand with another try coming. Many are people in a slow file
+  behind such a wait (a queue that takes more than 30 s to move), which this count does not excuse.
+- *Oscillation and unnecessary replans* (1.6% to 4.9% of trips against under 0.1% and 1%): all 16
+  at 8 people, 65 of 69 at 24 and 155 of 281 at 48 are in scenario 15, whose trips are all
+  impossible (a way is tried, found shut, another tried, and the first again). Over feasible trips
+  alone it is 0 of 928 at 8 people (met), 4 of 2,656 (0.15%) at 24 and 126 of 5,264 (2.4%) at 48.
+- *Collisions* are walking into someone at over 0.3 m/s: 1.0 per 100 trips at 8 people, 5.2 at 24,
+  15.5 at 48, most where files merge at a door or a passage's mouth.
+
+What would close the gap (not done): a reserved landing at the far kerb before stepping onto a
+crossing (so nobody is on it when the landing fills); the door queue taking those turned away in
+order rather than their trying again on a timer; and files that merge by turn at a mouth. The
+impossible cases need a memory of what is shut that does not run out while they stand in sight of it.
+
+### By scenario
+
+| Scenario | People | Trips | Arrived (of feasible) | Roadway stops | Crosswalk stops | Invalid stops | Collisions | Deadlocks | Long waits | Ways changed (back) | Replay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Sidewalk fully blocked | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 24 (0) | 8/8 |
+| 1 Sidewalk fully blocked | 24 | 192 | 192/192 (100.0%) | 0 | 1 | 1 | 3 | 0 | 0 | 82 (0) | 8/8 |
+| 1 Sidewalk fully blocked | 48 | 384 | 381/384 (99.2%) | 0 | 31 | 31 | 5 | 14 | 20 | 170 (1) | 8/8 |
+| 2 Two crowds on a narrow pavement | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 1 | 2 | 0 (0) | 8/8 |
+| 2 Two crowds on a narrow pavement | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 1 | 66 | 2 (0) | 8/8 |
+| 2 Two crowds on a narrow pavement | 48 | 384 | 384/384 (100.0%) | 0 | 0 | 0 | 2 | 0 | 236 | 18 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 8 | 32 | 32/32 (100.0%) | 0 | 0 | 0 | 0 | 1 | 3 | 0 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 24 | 96 | 96/96 (100.0%) | 0 | 0 | 0 | 0 | 2 | 22 | 0 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 48 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 3 | 45 | 0 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 8 | 96 | 94/96 (97.9%) | 0 | 0 | 0 | 1 | 11 | 13 | 0 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 24 | 256 | 254/256 (99.2%) | 0 | 0 | 0 | 8 | 18 | 20 | 3 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 48 | 512 | 406/512 (79.3%) | 0 | 0 | 0 | 120 | 106 | 119 | 225 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 8 | 112 | 110/112 (98.2%) | 0 | 0 | 22 | 0 | 3 | 3 | 0 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 24 | 240 | 239/240 (99.6%) | 0 | 0 | 67 | 12 | 16 | 57 | 1 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 48 | 432 | 373/432 (86.3%) | 0 | 0 | 79 | 155 | 107 | 225 | 34 (0) | 8/8 |
+| 6 Crosswalk unavailable | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 62 (0) | 8/8 |
+| 6 Crosswalk unavailable | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 191 (0) | 8/8 |
+| 6 Crosswalk unavailable | 48 | 384 | 384/384 (100.0%) | 28 | 329 | 357 | 13 | 3 | 2 | 304 (6) | 8/8 |
+| 7 Vehicle on a curb ramp | 8 | 64 | 56/64 (87.5%) | 1 | 5 | 10 | 1 | 0 | 9 | 32 (0) | 8/8 |
+| 7 Vehicle on a curb ramp | 24 | 192 | 184/192 (95.8%) | 5 | 5 | 13 | 5 | 3 | 25 | 128 (2) | 8/8 |
+| 7 Vehicle on a curb ramp | 48 | 384 | 224/384 (58.3%) | 271 | 21 | 418 | 86 | 96 | 229 | 555 (39) | 8/8 |
+| 8 Dead end | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 2 | 2 | 0 | 32 (0) | 8/8 |
+| 8 Dead end | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 16 | 6 | 8 | 103 (2) | 8/8 |
+| 8 Dead end | 48 | 384 | 370/384 (96.4%) | 0 | 0 | 0 | 104 | 123 | 175 | 399 (40) | 8/8 |
+| 9 Destination becomes unavailable | 8 | 64 | 48/48 (100.0%) | 0 | 0 | 0 | 0 | 2 | 33 | 0 (0) | 8/8 |
+| 9 Destination becomes unavailable | 24 | 192 | 118/144 (81.9%) | 0 | 0 | 0 | 33 | 36 | 294 | 3 (0) | 8/8 |
+| 9 Destination becomes unavailable | 48 | 384 | 151/288 (52.4%) | 0 | 0 | 0 | 43 | 118 | 624 | 8 (0) | 8/8 |
+| 10 Far behind schedule | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0) | 8/8 |
+| 10 Far behind schedule | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 0 (0) | 8/8 |
+| 10 Far behind schedule | 48 | 384 | 380/384 (99.0%) | 0 | 0 | 0 | 7 | 3 | 2 | 0 (0) | 8/8 |
+| 11 Obstruction disappears | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 3 (0) | 8/8 |
+| 11 Obstruction disappears | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 9 (0) | 8/8 |
+| 11 Obstruction disappears | 48 | 384 | 348/384 (90.6%) | 0 | 0 | 0 | 158 | 31 | 29 | 106 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 1 | 1 | 0 | 0 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 24 | 192 | 182/192 (94.8%) | 1 | 183 | 184 | 17 | 49 | 40 | 5 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 48 | 384 | 117/384 (30.5%) | 50 | 967 | 1017 | 86 | 213 | 375 | 128 (33) | 8/8 |
+| 13 Groups entering and leaving | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0) | 8/8 |
+| 13 Groups entering and leaving | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 8 | 1 | 1 | 0 (0) | 8/8 |
+| 13 Groups entering and leaving | 48 | 384 | 374/384 (97.4%) | 0 | 0 | 0 | 16 | 13 | 35 | 1 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 8 | 64 | 63/64 (98.4%) | 0 | 1 | 1 | 3 | 1 | 20 | 1 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 24 | 192 | 187/192 (97.4%) | 0 | 10 | 10 | 45 | 13 | 69 | 11 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 48 | 384 | 379/384 (98.7%) | 0 | 148 | 148 | 86 | 41 | 191 | 195 (7) | 8/8 |
+| 15 No viable route or safe place | 8 | 64 | none feasible; 54/64 settled | 0 | 0 | 0 | 1 | 3 | 70 | 34 (16) | 8/8 |
+| 15 No viable route or safe place | 24 | 192 | none feasible; 149/192 settled | 0 | 0 | 0 | 2 | 32 | 204 | 120 (65) | 8/8 |
+| 15 No viable route or safe place | 48 | 384 | none feasible; 294/384 settled | 0 | 0 | 0 | 8 | 64 | 341 | 243 (155) | 8/8 |
+
+
+## 7. Files
 
 - `docs/city/npc-engine.mjs`: the engine. `docs/city/npc-sim.mjs`: the test world.
 - `docs/city/people.mjs`: `Streets.search` adds `avoid` costs for walkers too.

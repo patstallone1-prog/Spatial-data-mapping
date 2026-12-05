@@ -1826,7 +1826,7 @@ const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
   sun: { value: new THREE.Vector3(0.3, 0.8, 0.5) },
   //: Not on the headset (its materials are made plain as they are added), nor without WebGL 2
   //: (the walk reads the picture at a stated size: textureGrad).
-  enabled: !HEADSET,
+  enabled: typeof HEADSET === "undefined" || !HEADSET,
   // The ranges by the quality chosen: [the walk full within, gone by, facing and shade gone by].
   ranges: { low: null, medium: [0, 0, 90], high: [12, 22, 140], max: [18, 34, 220] },
   byMap: new WeakMap(), uniforms: new Map(), wanted: [], lib: null, baked: 0,
@@ -1899,7 +1899,7 @@ WALL_RELIEF.follow ||= function (quality, sunLight) {
   if (r) WALL_RELIEF.on.value.set(1, r[0], r[1], r[2]); else WALL_RELIEF.on.value.x = 0;
   if (sunLight) WALL_RELIEF.sun.value.copy(sunLight.position).sub(sunLight.target.position).normalize();
 };
-window.kerbsideWallRelief = () => ({ enabled: WALL_RELIEF.enabled, on: WALL_RELIEF.on.value.toArray(), patterns: [...WALL_RELIEF.uniforms.keys()], baked: WALL_RELIEF.baked, waiting: WALL_RELIEF.wanted.length });
+if (typeof window !== "undefined") window.kerbsideWallRelief = () => ({ enabled: WALL_RELIEF.enabled, on: WALL_RELIEF.on.value.toArray(), patterns: [...WALL_RELIEF.uniforms.keys()], baked: WALL_RELIEF.baked, waiting: WALL_RELIEF.wanted.length });
 // Every lit material, without each being told: a material with no hook of its own uses this one,
 // and those that chain a hook (patchMaterial, the box clips) call it first. A material that sets
 // its own hook outright calls PROXY_LIGHT.patch itself. The same hook lays the near photographs

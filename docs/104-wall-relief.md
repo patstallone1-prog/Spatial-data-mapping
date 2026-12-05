@@ -86,7 +86,7 @@ Three ranges, by distance and by how much of the depth a pixel can show:
 | Max | full to 18 m, gone by 34 m | to 220 m |
 
 The walk is also dropped wherever a pixel covers several times the depth (it would move the
-picture by less than the pixel). On the headset build it is off altogether (`enabled: !HEADSET`):
+picture by less than the pixel). On the headset build it is off altogether (`WALL_RELIEF.enabled` is false there):
 that build makes every material plain as it is added.
 
 One program family (`|relief` in the program key) serves every pattern: the pattern is a picture
@@ -121,7 +121,36 @@ So at worst about half a millisecond a frame for a screen full of near wall.
 
 ## What was checked, and what was not
 
-PAGE_CHECK
+**Checked.**
+
+- The shader on its own (the relief sheet, headless Chrome with the real GPU): compiles with no
+  error, all fourteen patterns draw, and looked at in pictures: brick at a slant hides its upright
+  joints and shadows the joints under each course; clapboard shows the shadow under every board's
+  edge; turned twenty degrees off the grid the courses stay level and unstretched. The frame
+  costs above.
+- The real page, Kerbside City at the Marina (`tools/dev/kb_page.mjs --mode city`, three runs,
+  about 190 s to load each): no exception; `kerbsideWallRelief()` reports it on at High
+  (`[1, 12, 22, 140]`), eleven patterns asked for by the Marina's walls and all eleven made, none
+  waiting; `kerbsideShaderCheck()` reports 745 to 777 programs and **none refused**, the plain
+  light still on; the compile gate reports 491 to 494 gated and compiled, **none late**; no frame
+  over 250 ms in the measured stretches; heap 1.74 to 1.87 GB.
+- Frame rate with relief switched off and on again in one run, same view: 56.5 fps on, 58.8 off,
+  59.3 on (p95 33.3, 16.7, 16.7 ms). No difference that can be told from the run-to-run variation.
+  That view is wherever the headless page starts, not one chosen to fill the screen with near wall.
+
+**Not checked.**
+
+- How it looks on the Marina's own houses in the page. The page's pictures come out black
+  headless, so the only pictures looked at are the sheet's. Nobody has walked a street with it on.
+- Frame cost in the page from a walker's eye close to a wall, on a real display, at Max quality or
+  at a pixel ratio of 2. The sheet's figure (about half a millisecond for a screen of near wall at
+  1440 x 872) is the only measure of that.
+- Shader compile time on a cold GPU cache after the deploy (the relief changes every wall's
+  program text once).
+- Other regions than the Marina, the Explore mode at height, the desktop app, and the headset
+  build (where it is off by a flag that was read, not run).
+- That the eleven patterns chosen are the right ones for the buildings they landed on: which
+  pattern a cladding takes is a table, not a reading of each building.
 
 ## Not done
 
