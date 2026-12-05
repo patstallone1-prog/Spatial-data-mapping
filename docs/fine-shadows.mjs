@@ -218,11 +218,14 @@ export function createFineShadows({ THREE, renderer, scene, sun, uniforms, F = F
   }
 
   //: Once a frame, after the world's matrices are current. `focus`: where you are; `indoors`: in
-  //: a room (its roof would put it in the dark); `level`: the stand-in's own 0..1 (it fades in).
+  //: a room (kept on: the room's own light reads it); `level`: the stand-in's own 0..1 (it fades in).
   function update(now, focus, { indoors = false, level = 1 } = {}) {
     dir.copy(sun.position).normalize();
     const el = Math.asin(Math.max(-1, Math.min(1, dir.y))) * 180 / Math.PI;
-    const want = state.on && state.ok && !indoors && focus && sun.intensity > 0.02 ? strengthFor(el, F) : 0;
+    // (Indoors too: a room's own light reads it for the sun through its windows -- module 02
+    // KB_INDOOR -- while the street's surfaces, with the stand-in off indoors, do not.)
+    void indoors;
+    const want = state.on && state.ok && focus && sun.intensity > 0.02 ? strengthFor(el, F) : 0;
     state.strength = want * (state.ready ? 1 : 0) * level;
     U.fineK.value.set(state.strength, 1 / F.size, F.normal_m, F.bias_m / (F.depth_m - 1));
     U.fineDir.value.copy(dir);

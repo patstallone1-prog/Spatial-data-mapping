@@ -228,6 +228,65 @@ function setBatchedHomeVisible(id, visible) {
     index.array.set(visible ? indices : indices.map(() => indices[0]), start);
     index.needsUpdate = true;
   }
+  // (Put back whole, it is put back over walls another house's shell had folded away: folded again.)
+  if (visible && typeof COINCIDENT_WALLS !== "undefined") for (const list of COINCIDENT_WALLS.values()) for (const f of list) {
+    if (f.owner !== String(id)) continue;
+    f.index.array[f.at + 1] = f.index.array[f.at + 2] = f.index.array[f.at]; f.index.needsUpdate = true;
+  }
+}
+
+//: Other buildings' walls lying in a shell's own wall planes, folded away while the shell is
+//: drawn: [shell id] -> [{index, at, tri}]. Where two mapped footprints overlap, a neighbour's
+//: wall stood exactly where the shell's did, facing the same way, and the two fought for the
+//: same pixels (measured, docs/101). Only triangles wholly inside the shell's wall -- its span
+//: and its height -- so a taller neighbour's wall above the shell's roof stays.
+const COINCIDENT_WALLS = new Map();
+const COINCIDENT_M = 0.005;
+function setCoincidentWallsHidden(entry, hide) {
+  const id = String(entry?.way?.osm_id);
+  if (!hide) {
+    for (const { index, at, tri, owner } of COINCIDENT_WALLS.get(id) || []) {
+      // (A neighbour now drawn as its own shell has its triangles put back by its own removal.)
+      if (footprintById.get(owner)?.homeShell) continue;
+      index.array[at] = tri[0]; index.array[at + 1] = tri[1]; index.array[at + 2] = tri[2]; index.needsUpdate = true;
+    }
+    COINCIDENT_WALLS.delete(id);
+    return;
+  }
+  const ring = entry.local, group = entry.homeShell?.group;
+  if (!ring || ring.length < 3 || !group || COINCIDENT_WALLS.has(id)) return;
+  const box = new THREE.Box3().setFromObject(group), y0 = box.min.y - 0.02, y1 = box.max.y + 0.02;
+  const n = ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1] ? ring.length - 1 : ring.length;
+  const edges = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = ring[i], b = ring[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L > 0.2) edges.push({ ax: a[0], az: a[1], tx: (b[0] - a[0]) / L, tz: (b[1] - a[1]) / L, L });
+  }
+  const hidden = [], v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const [other, e] of footprintById) {
+    if (other === id || !(e.maxX >= box.min.x - 0.1 && e.minX <= box.max.x + 0.1 && e.maxZ >= box.min.z - 0.1 && e.minZ <= box.max.z + 0.1)) continue;
+    for (const { mesh, start, indices } of BUILDING_VISUAL_RANGES.get(String(other)) || []) {
+      const index = mesh.geometry.getIndex(), P = mesh.geometry.getAttribute("position");
+      if (!index || !P) continue;
+      let changed = false;
+      for (let k = 0; k + 2 < indices.length; k += 3) {
+        const at = start + k, A = index.array, tri = [A[at], A[at + 1], A[at + 2]];
+        if (tri[0] === tri[1] && tri[1] === tri[2]) continue;
+        for (let j = 0; j < 3; j += 1) v[j].fromBufferAttribute(P, tri[j]).applyMatrix4(mesh.matrixWorld);
+        if (v.some((p) => p.y < y0 || p.y > y1)) continue;
+        const inPlane = edges.some((E) => v.every((p) => {
+          const dx = p.x - E.ax, dz = p.z - E.az, along = dx * E.tx + dz * E.tz;
+          return Math.abs(dx * -E.tz + dz * E.tx) <= COINCIDENT_M && along >= -0.01 && along <= E.L + 0.01;
+        }));
+        if (!inPlane) continue;
+        hidden.push({ index, at, tri, owner: String(other) });
+        A[at + 1] = A[at + 2] = A[at];
+        changed = true;
+      }
+      if (changed) index.needsUpdate = true;
+    }
+  }
+  COINCIDENT_WALLS.set(id, hidden);
 }
 
 //: Each panel of a shell wall overlaps its neighbours by this much, inside the wall's own
@@ -563,6 +622,191 @@ function updateShellGlass() {
       (entry.minZ + entry.maxZ) / 2 - camera.position.z);
     for(const material of entry.homeShell.glasses || [glass]) material.opacity = shellGlassOpacity(d);
   }
+  // The porch lamps: lit as the street lamps are (the stand-in's lamp strength, 0 by day).
+  const night = globalThis.__kerbsideProxyLight?.lamp?.value?.w ?? 0;
+  if (HOUSE_LAMP_GLOW.emissiveIntensity !== night * 2.2) HOUSE_LAMP_GLOW.emissiveIntensity = night * 2.2;
+}
+
+// ---- house detail (docs/house-detail.mjs, docs/100 part 5) -------------------------------------
+//
+// What a near house's shell adds on and in its measured walls: the reveal of each opening, the
+// glass set back in it, casings, sills, sashes and muntins, belt courses and a parapet cap on the
+// street front, its downspouts, meters, vents, number, mailbox and lamps, grime at its foot and
+// streaks under its sills, and blinds or curtains inside its windows. Nothing measured moves.
+// Until the module arrives the shells are built as before, and are built again once it has.
+let HOUSE_DETAIL = null;
+if (typeof sharedAsset === "function") import(sharedAsset("house-detail.mjs")).then((m) => {
+  HOUSE_DETAIL = m;
+  for (const e of homeShells) e.shellNeedsRebuild = true;
+}).catch((error) => console.warn("kerbside: no house detail", error));
+//: The fixtures' own materials, shared by every house.
+const HOUSE_FIXTURE_MATERIALS = {
+  metal: new THREE.MeshStandardMaterial({ color: 0x8e9396, roughness: 0.55, metalness: 0.6 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x1d1e1f, roughness: 0.6, metalness: 0.3 }),
+  vent: new THREE.MeshStandardMaterial({ color: 0x2e2c29, roughness: 0.9, metalness: 0.2 }),
+  rod: new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: 0.4, metalness: 0.7 }),
+  blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
+};
+HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
+const HOUSE_LAMP_GLOW = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.3, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 });
+const CURTAIN_COLOURS = [0xe8e0d0, 0xcfc4b0, 0x8a3b3b, 0x3d4f6b, 0x6b7a5a, 0xd8cfc2, 0x5a4a6b, 0xb8a27a];
+const curtainMaterials = new Map();
+function curtainMaterial(colour) {
+  if (!curtainMaterials.has(colour)) { const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }); m.userData.kbIndoor = true; curtainMaterials.set(colour, m); }
+  return curtainMaterials.get(colour);
+}
+//: Grime and streaks: a dark wash over the wall, its alpha a fade (alphaMap reads green).
+function weatherTexture(kind) {
+  const c = document.createElement("canvas"); c.width = kind === "grime" ? 4 : 32; c.height = 64;
+  const x = c.getContext("2d");
+  if (kind === "grime") {
+    const g = x.createLinearGradient(0, 64, 0, 0); g.addColorStop(0, "#9a9a9a"); g.addColorStop(0.35, "#4a4a4a"); g.addColorStop(1, "#000");
+    x.fillStyle = g; x.fillRect(0, 0, 4, 64);
+  } else {
+    // A streak: strongest just under the sill, its edges soft, broken into a few runs.
+    for (let i = 0; i < 32; i += 1) {
+      const across = Math.sin((i / 31) * Math.PI), run = 0.55 + 0.45 * Math.sin(i * 1.7) * Math.sin(i * 0.61);
+      const g = x.createLinearGradient(0, 0, 0, 64);
+      g.addColorStop(0, `rgb(${Math.round(150 * across * run)},${Math.round(150 * across * run)},${Math.round(150 * across * run)})`);
+      g.addColorStop(1, "#000");
+      x.fillStyle = g; x.fillRect(i, 0, 1, 64);
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+const HOUSE_WEATHER = {
+  grime: new THREE.MeshStandardMaterial({ color: 0x2b2620, roughness: 1, metalness: 0, transparent: true, depthWrite: false, alphaMap: weatherTexture("grime"),
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
+  streak: new THREE.MeshStandardMaterial({ color: 0x24221e, roughness: 1, metalness: 0, transparent: true, depthWrite: false, alphaMap: weatherTexture("streak"),
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
+};
+//: Stucco's orange peel and the slow change in its roughness: one normal and one roughness picture
+//: for every rendered wall, tiled at about 0.6 m and 4 m (the colour is the wall's own).
+let STUCCO_NORMAL = null, WALL_ROUGHNESS = null;
+function stuccoMaps() {
+  if (STUCCO_NORMAL) return { normal: STUCCO_NORMAL, rough: WALL_ROUGHNESS };
+  const n = 128, h = new Float32Array(n * n);
+  // A tileable bumpy height: a few octaves of value noise on a wrapped lattice.
+  const lat = (g, s) => { const a = new Float32Array(g * g); for (let i = 0; i < a.length; i += 1) a[i] = random(s * 977 + i * 13); return a; };
+  for (const [g, amp, s] of [[16, 0.5, 1], [32, 0.3, 2], [64, 0.2, 3]]) {
+    const L = lat(g, s);
+    for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
+      const fx = x / n * g, fy = y / n * g, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+      const v = (i, j) => L[((j + g) % g) * g + ((i + g) % g)];
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      h[y * n + x] += amp * ((v(x0, y0) * (1 - sx) + v(x0 + 1, y0) * sx) * (1 - sy) + (v(x0, y0 + 1) * (1 - sx) + v(x0 + 1, y0 + 1) * sx) * sy);
+    }
+  }
+  const data = new Uint8Array(n * n * 4), rough = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
+    const H = (i, j) => h[((j + n) % n) * n + ((i + n) % n)];
+    const dx = (H(x + 1, y) - H(x - 1, y)) * 2.2, dy = (H(x, y + 1) - H(x, y - 1)) * 2.2, len = Math.hypot(dx, dy, 1), o = (y * n + x) * 4;
+    data[o] = Math.round((-dx / len * 0.5 + 0.5) * 255); data[o + 1] = Math.round((-dy / len * 0.5 + 0.5) * 255); data[o + 2] = Math.round((1 / len * 0.5 + 0.5) * 255); data[o + 3] = 255;
+    const r = Math.round(255 * (0.86 + 0.14 * h[y * n + x]));
+    rough[o] = rough[o + 1] = rough[o + 2] = r; rough[o + 3] = 255;
+  }
+  STUCCO_NORMAL = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); STUCCO_NORMAL.wrapS = STUCCO_NORMAL.wrapT = THREE.RepeatWrapping;
+  STUCCO_NORMAL.generateMipmaps = true; STUCCO_NORMAL.minFilter = THREE.LinearMipmapLinearFilter; STUCCO_NORMAL.needsUpdate = true;
+  WALL_ROUGHNESS = new THREE.DataTexture(rough, n, n, THREE.RGBAFormat); WALL_ROUGHNESS.wrapS = WALL_ROUGHNESS.wrapT = THREE.RepeatWrapping;
+  WALL_ROUGHNESS.generateMipmaps = true; WALL_ROUGHNESS.minFilter = THREE.LinearMipmapLinearFilter; WALL_ROUGHNESS.needsUpdate = true;
+  return { normal: STUCCO_NORMAL, rough: WALL_ROUGHNESS };
+}
+//: A wall's surface given its bumps: stucco, concrete and painted render take the orange peel;
+//: every wall but glass and metal the slow roughness change. ``uScale``/``vScale`` are the metres
+//: one unit of its uv spans (the facade's own map, FACADE_UV).
+function giveWallSurface(material, cladding, uScale, vScale) {
+  if (!material || !cladding || cladding.name === "glass" || cladding.name === "metal") return;
+  const maps = stuccoMaps();
+  if (["stucco", "concrete", "painted"].includes(cladding.name)) {
+    material.normalMap = maps.normal.clone(); material.normalMap.repeat.set(uScale / 0.6, vScale / 0.6); material.normalMap.needsUpdate = true;
+    material.normalScale = new THREE.Vector2(0.45, 0.45);
+  }
+  material.roughnessMap = maps.rough.clone(); material.roughnessMap.repeat.set(uScale / 4, vScale / 4); material.roughnessMap.needsUpdate = true;
+  material.needsUpdate = true;
+}
+//: A box in a wall's frame (house-detail.mjs: centre u, v, n; size w, h, d) as a mesh.
+function wallBox(a, ux, uz, nx, nz, b, material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.004, b.w), Math.max(0.004, b.h), Math.max(0.004, b.d)), material);
+  mesh.position.set(a[0] + ux * b.u + nx * b.n, b.v, a[1] + uz * b.u + nz * b.n);
+  mesh.rotation.y = Math.atan2(-nx, -nz);
+  return mesh;
+}
+//: A flat quad on a wall, ``out`` metres out from its face, facing the street.
+function wallQuad(a, ux, uz, nx, nz, q, out, material) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), material);
+  mesh.position.set(a[0] + ux * q.u - nx * out, q.v, a[1] + uz * q.u - nz * out);
+  mesh.rotation.y = Math.atan2(-nx, -nz);
+  return mesh;
+}
+//: An opening's reveal: its outline returned into the wall, in the wall's own material.
+function revealMesh(a, ux, uz, nx, nz, outline, depth, uvMap, material) {
+  const position = [], uv = [];
+  for (const quad of HOUSE_DETAIL.revealQuads(outline, depth)) {
+    const P = quad.map(([u, v, n]) => [a[0] + ux * u + nx * n, v, a[1] + uz * u + nz * n]);
+    const T = quad.map(([u, v, n]) => uvMap(u + n, v));
+    for (const k of [0, 1, 2, 0, 2, 3]) { position.push(...P[k]); uv.push(...T[k]); }
+  }
+  if (!position.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+//: The house number, painted on a small plate: one picture per house (only the near few have one).
+function houseNumberMaterial(text) {
+  const c = document.createElement("canvas"); c.width = 160; c.height = 64;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f2efe6"; x.fillRect(0, 0, 160, 64);
+  x.fillStyle = "#1c1c1c"; x.font = "bold 44px Georgia, serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(text.slice(0, 6), 80, 35);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.1 });
+}
+//: The garage doors of a house drawn with depth: the jambs and head round each, the rubber seal
+//: at its foot, and its panels raised as the door's own picture draws them (garageTexture's grids).
+function garageDoorDetail(id, frame) {
+  if (typeof GARAGE_DOORS === "undefined") return [];
+  const out = [];
+  for (const g of GARAGE_DOORS.values()) {
+    if (g.building !== id) continue;
+    // A plane faces +z turned by yaw: its face's normal, out to the street, and along it.
+    const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw), ax = Math.cos(g.yaw), az = -Math.sin(g.yaw);
+    const put = (along, up, out_m, w, h, d, material, uvRect = null) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1])); }
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(g.x + ax * along + fx * out_m, up, g.z + az * along + fz * out_m);
+      m.rotation.y = g.yaw;
+      out.push(m);
+    };
+    const jw = 0.09;
+    for (const s of [-1, 1]) put(s * (g.w / 2 + jw / 2), g.h / 2, 0.01, jw, g.h + jw, 0.05, frame);
+    put(0, g.h + jw / 2, 0.01, g.w + 2 * jw, jw, 0.05, frame);
+    put(0, 0.012, 0.012, g.w, 0.024, 0.03, HOUSE_FIXTURE_MATERIALS.dark);
+    // The raised panels: the variant's grid (4 x 6 or 2 x 4), each a shallow box carrying its part
+    // of the door's own picture.
+    if (g.map) {
+      const [cols, rows] = g.variant === 5 ? [2, 4] : g.variant === 4 || g.variant === 0 ? [4, 6] : [0, 0];
+      const mat = garagePanelMaterial(g.map);
+      for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
+        const u0 = c / cols + 0.06 / cols, u1 = (c + 1) / cols - 0.06 / cols, v0 = 1 - (r + 1) / rows + 0.06 / rows, v1 = 1 - r / rows - 0.06 / rows;
+        put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0.006, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.012, mat, [u0, v0, u1, v1]);
+      }
+    }
+  }
+  return out;
+}
+const garagePanelMaterials = new Map();
+function garagePanelMaterial(map) {
+  if (!garagePanelMaterials.has(map)) garagePanelMaterials.set(map, new THREE.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0 }));
+  return garagePanelMaterials.get(map);
+}
+//: Whether a house's roof is flat (a parapet to cap): unless its data says it is pitched.
+function homeRoofFlat(spec) {
+  const shape = spec?.feature?.roof || spec?.feature?.tags?.["roof:shape"] || spec?.feature?.roof_shape || "flat";
+  return !["gabled", "hipped", "half-hipped", "gambrel", "saltbox", "mansard", "round", "pyramidal", "dome"].includes(shape);
 }
 
 function frontageOutcropsOnEdge(entry,a,b,length,bottom) {
@@ -654,11 +898,19 @@ function buildHomeShell(entry) {
   realGlass(shellGlass, { paneUv: true });                             // (and the glass's)
   const shellGlassInside = realGlass(homeGlassInsideMaterial.clone(), { paneUv: true });
   const shellFrame = homeFrameMaterial.clone();
+  // The inside of the walls and the inside of the glass are a room's (KB_INDOOR).
+  shellPlaster.userData.kbIndoor = true; shellGlassInside.userData.kbIndoor = true;
   const bands=spec.appearanceBands || [{material:spec.material,tint:spec.tint,bottom:0,top:spec.height}];
   const bandMaterials=bands.map(b=>b.frontBasis ? new THREE.MeshStandardMaterial({
     map:bareFacadeTextureFor(b.material,spec.seed),color:b.tint,roughness:b.material.rough,metalness:b.material.metal,
     envMapIntensity:b.material.name==="glass" ? 1.6 : b.material.name==="metal" ? 1.1 : .35,side:THREE.DoubleSide}) : material);
   if (typeof facadeGlass === "function") for (let i = 0; i < bands.length; i += 1) if (bandMaterials[i] !== material) facadeGlass(bandMaterials[i], bands[i].material);
+  // The wall's surface: orange peel on render, its roughness never quite even (house detail).
+  const D = HOUSE_DETAIL;
+  if (D) { giveWallSurface(material, spec.material, BAY_M, storeyM); for (let i = 0; i < bands.length; i += 1) if (bandMaterials[i] !== material) giveWallSurface(bandMaterials[i], bands[i].material, BAY_M, storeyM); }
+  const seed = Math.abs(Number(entry.way.osm_id) || 0), trimKind = D ? D.trimKind(spec.material?.name) : "full";
+  const tags = spec.feature?.tags || entry.way.tags || {};
+  let windowIndex = 0;
   const trimMaterials=new Map();
   // As the decal reads until updateShellGlass sets it for the camera, the next frame.
   shellGlass.opacity = shellGlassOpacity(Infinity);
@@ -707,6 +959,10 @@ function buildHomeShell(entry) {
     }
     for(const surface of [{a,ux,uz,nx,nz,windows:projected.flatWindows},...projected.surfaces]) {
     const {a,ux,uz,nx,nz}=surface;
+    // The wall's thickness here (to its lining), and how far in from its face the glass stands.
+    const flatWall = surface.windows === projected.flatWindows, depth = flatWall ? INTERIOR_WALL_INSET_M : 0.04;
+    const glassBack = D ? (flatWall ? D.DETAIL.glass_back_m : D.DETAIL.glass_back_bay_m) : 0.025;
+    const surfaceUv = (u, v) => [(spec.clockwise ? length - u : u) / BAY_M, (v - bottom) / storeyM];
     for (const o of surface.windows) {
       const arch=homeWindowArchSpring(o)!==null;
       if(arch) {
@@ -726,10 +982,11 @@ function buildHomeShell(entry) {
       }
       const frameMaterial=trimColour ? trimMaterials.get(trimColour) : shellFrame;
       const glassPair={outer:shellGlass,inner:shellGlassInside};
-      // The outer face looks out of the house (n points in), the inner one in.
+      // The outer face looks out of the house (n points in), the inner one in. The glass stands
+      // back in the wall's thickness (glassBack), not on its face.
       const pane = new THREE.Mesh(homeWindowPaneGeometry(o), glassPair.outer);
-      pane.position.set(a[0] + ux * (o.u + o.w / 2) + nx * 0.025,
-        o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2) + nz * 0.025);
+      pane.position.set(a[0] + ux * (o.u + o.w / 2) + nx * glassBack,
+        o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2) + nz * glassBack);
       pane.rotation.y = Math.atan2(-nx, -nz);
       pane.userData = { surface: "window", canonicalBuilding: id, edge, ...o };
       group.add(pane);
@@ -739,29 +996,102 @@ function buildHomeShell(entry) {
       inner.rotation.y = pane.rotation.y + Math.PI;
       group.add(inner);
       windowRegistry.push(pane.userData);
-      const divisions = o.design ? [
-        ...(o.design.vertical_bars || []).map(t=>{const h=homeWindowCrown(o,t);return [o.u+o.w*t,o.v+h/2,.035,h];}),
-        ...(o.design.horizontal_bars || []).map(t=>{
-          const spring=homeWindowArchSpring(o),y=o.h*(1-t),half=spring===null || y<=o.h*spring ? o.w/2
-            : o.w/2*Math.sqrt(Math.max(0,1-((y-o.h*spring)/(o.h*(1-spring)))**2));
-          return [o.u+o.w/2,o.v+y,half*2,.035];})]
-        : [[o.u+o.w/2,o.v+o.h/2,.035,o.h]];
-      if(arch) {
-        const shape=homeWindowShape(o);shape.holes.push(homeWindowShape(o,.06));
-        const geometry=new THREE.ExtrudeGeometry(shape,{depth:.05,bevelEnabled:false});geometry.translate(-o.w/2,-o.h/2,-.025);
-        const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.copy(pane.position);frame.rotation.copy(pane.rotation);group.add(frame);
-      }
-      const perimeter=arch ? [] : [...(o.frameLeft===false ? [] : [[o.u, o.v + o.h / 2, 0.06, o.h]]),
-        ...(o.frameRight===false ? [] : [[o.u + o.w, o.v + o.h / 2, 0.06, o.h]]), [o.u + o.w / 2, o.v, o.w, 0.06],
-        [o.u + o.w / 2, o.v + o.h, o.w, 0.06]];
-      for (const [u, v, w, h] of [...perimeter, ...divisions]) {
-        // Shallow, so its lit edges do not stand out from the decal's flat frame.
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), frameMaterial);
-        frame.position.set(a[0] + ux * u, v, a[1] + uz * u);
-        frame.rotation.y = pane.rotation.y;
-        group.add(frame);
+      // The band of the facade the window sits in: its reveal is that band's material.
+      const mid = o.v + o.h / 2 - bottom, bandAt = Math.max(0, bands.findIndex((b) => mid >= b.bottom && mid <= b.top));
+      if (D) {
+        // The reveal: the opening's outline returned into the wall to its lining.
+        const outline = arch ? homeWindowShape(o).getPoints(24).map((p) => [o.u + p.x, o.v + p.y]) : D.rectOutline(o);
+        if (arch && outline.length > 2 && Math.hypot(outline[0][0] - outline.at(-1)[0], outline[0][1] - outline.at(-1)[1]) < 1e-6) outline.pop();
+        const reveal = revealMesh(a, ux, uz, nx, nz, outline, depth, surfaceUv, bandMaterials[bandAt] || material);
+        if (reveal) group.add(reveal);
+        // Casing, head and sill out on the face; on an arch, a casing following the arch.
+        for (const b of D.windowTrim(o, trimKind, { arched: arch, frameLeft: o.frameLeft !== false, frameRight: o.frameRight !== false }))
+          group.add(wallBox(a, ux, uz, nx, nz, b, frameMaterial));
+        if (arch && trimKind !== "none") {
+          const cw = trimKind === "full" ? D.DETAIL.casing_w : D.DETAIL.casing_thin_w, co = trimKind === "full" ? D.DETAIL.casing_out : D.DETAIL.casing_thin_out;
+          const ring = homeWindowShape(o, -cw); ring.holes.push(homeWindowShape(o));
+          const geometry = new THREE.ExtrudeGeometry(ring, { depth: co, bevelEnabled: false }); geometry.translate(-o.w / 2, -o.h / 2, 0);
+          const casing = new THREE.Mesh(geometry, frameMaterial);
+          casing.position.set(a[0] + ux * (o.u + o.w / 2), o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2)); casing.rotation.y = pane.rotation.y;
+          group.add(casing);
+        }
+        // The sashes: stiles and rails just in front of the glass; a double-hung window's upper
+        // sash proud of the lower at the meeting rail; muntins as thin as they are. A window the
+        // reading saw no bars in keeps the one upright bar it always had.
+        const bars = o.design ? { horizontal: o.design.horizontal_bars || [], vertical: o.design.vertical_bars || [] } : { horizontal: [], vertical: [0.5] };
+        for (const b of D.sashMembers(o, glassBack, bars, { arched: arch })) group.add(wallBox(a, ux, uz, nx, nz, b, frameMaterial));
+        if (arch) {
+          const shape=homeWindowShape(o);shape.holes.push(homeWindowShape(o,.05));
+          const geometry=new THREE.ExtrudeGeometry(shape,{depth:.03,bevelEnabled:false});geometry.translate(-o.w/2,-o.h/2,-.032);
+          const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.copy(pane.position);frame.rotation.copy(pane.rotation);group.add(frame);
+        }
+        // Blinds or curtains inside, just behind the lining (seen from the street and the room).
+        const dress = D.windowDressing(o, seed, windowIndex++);
+        if (dress) {
+          const n = depth + 0.035;
+          if (dress.kind === "blinds") {
+            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.head, n, d: 0.05 }, HOUSE_FIXTURE_MATERIALS.blind));
+            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.slats, n: n + 0.005, d: 0.012 }, HOUSE_FIXTURE_MATERIALS.blind));
+          } else {
+            const cm = curtainMaterial(CURTAIN_COLOURS[Math.floor(random(seed * 7 + windowIndex) * CURTAIN_COLOURS.length) % CURTAIN_COLOURS.length]);
+            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.rod, n: n + 0.03, d: 0.025 }, HOUSE_FIXTURE_MATERIALS.rod));
+            for (const pnl of dress.panels) group.add(wallBox(a, ux, uz, nx, nz, { ...pnl, n: n + 0.05, d: 0.02 }, cm));
+          }
+        }
+      } else {
+        // (Until the house detail has loaded: the shallow frame the shell always had.)
+        const divisions = o.design ? [
+          ...(o.design.vertical_bars || []).map(t=>{const h=homeWindowCrown(o,t);return [o.u+o.w*t,o.v+h/2,.035,h];}),
+          ...(o.design.horizontal_bars || []).map(t=>{
+            const spring=homeWindowArchSpring(o),y=o.h*(1-t),half=spring===null || y<=o.h*spring ? o.w/2
+              : o.w/2*Math.sqrt(Math.max(0,1-((y-o.h*spring)/(o.h*(1-spring)))**2));
+            return [o.u+o.w/2,o.v+y,half*2,.035];})]
+          : [[o.u+o.w/2,o.v+o.h/2,.035,o.h]];
+        if(arch) {
+          const shape=homeWindowShape(o);shape.holes.push(homeWindowShape(o,.06));
+          const geometry=new THREE.ExtrudeGeometry(shape,{depth:.05,bevelEnabled:false});geometry.translate(-o.w/2,-o.h/2,-.025);
+          const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.copy(pane.position);frame.rotation.copy(pane.rotation);group.add(frame);
+        }
+        const perimeter=arch ? [] : [...(o.frameLeft===false ? [] : [[o.u, o.v + o.h / 2, 0.06, o.h]]),
+          ...(o.frameRight===false ? [] : [[o.u + o.w, o.v + o.h / 2, 0.06, o.h]]), [o.u + o.w / 2, o.v, o.w, 0.06],
+          [o.u + o.w / 2, o.v + o.h, o.w, 0.06]];
+        for (const [u, v, w, h] of [...perimeter, ...divisions]) {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), frameMaterial);
+          frame.position.set(a[0] + ux * u, v, a[1] + uz * u);
+          frame.rotation.y = pane.rotation.y;
+          group.add(frame);
+        }
       }
     }
+    }
+    // The street front: belt courses at the floor lines and a cap on a flat roof's parapet, what
+    // is fixed to it, and weathering at its foot and under its sills. A front is a wall with a
+    // door in it (where the house is entered from the street).
+    if (D && doors.length) {
+      const floorLines = [], step = homeStoreyHeight(entry, top - floor);
+      for (let y = floor + step; y < top - 1.2; y += step) floorLines.push(y);
+      const cutsAll = [...cuts, ...windows, ...bays];
+      for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec) }))
+        group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "cap" ? shellFrame : (trimMaterials.values().next().value || shellFrame)));
+      const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, raised: Math.max(0, floor - bottom),
+        units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed);
+      for (const b of fixtures) {
+        if (b.kind === "number") {
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, d: 0.01, n: -0.005 }, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallQuad(a, ux, uz, nx, nz, b, 0.0115, houseNumberMaterial(b.text)));
+        } else if (b.kind === "lamp") {
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.25, v: b.v + b.h * 0.38 }, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, w: b.w * 0.8, h: b.h * 0.7, d: b.d * 0.8 }, HOUSE_LAMP_GLOW));
+        } else {
+          const mat = b.kind === "mailbox" ? HOUSE_FIXTURE_MATERIALS.dark : b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
+            : b.kind === "downspout" ? (trimMaterials.values().next().value || shellFrame) : HOUSE_FIXTURE_MATERIALS.metal;
+          group.add(wallBox(a, ux, uz, nx, nz, b, mat));
+        }
+      }
+    }
+    if (D) for (const q of D.weathering(panels, windows, { bottom, seed: seed + edge })) {
+      if (q.kind === "grime" && q.v - q.h / 2 > bottom + 0.05) continue;
+      group.add(wallQuad(a, ux, uz, nx, nz, q, q.kind === "streak" ? 0.004 : 0.003, HOUSE_WEATHER[q.kind]));
     }
     for (const d of doors.filter((d) => d.stoopPlan)) {
       const half = d.stoopPlan.width / 2, depth = d.stoopPlan.depth;
@@ -784,11 +1114,12 @@ function buildHomeShell(entry) {
       group.add(new THREE.Mesh(soffit, shellPlaster));
     }
   }
+  if (D) for (const m of garageDoorDetail(id, shellFrame)) group.add(m);
   group.userData = { grade: "visual_detail_not_measured", windows: windowRegistry };
   batchHomeShell(group);
   // Until its rooms are built: a wooden floor and a ceiling on every storey (plainRoomsFor).
   const plain = plainRoomsFor(entry);
-  if (plain) group.add(plain);
+  if (plain) group.add(PROXY_LIGHT.indoorLight ? PROXY_LIGHT.indoorLight(plain) : plain);
   homeShellGroup.add(group);
   // (The layout it was laid out from, which the decal pass compares against, not the headset's copy.)
   entry.homeShell = { group, material, glass: shellGlass, layout: laidOut, liningFaces, plain,
@@ -797,6 +1128,7 @@ function buildHomeShell(entry) {
   entry.shellNeedsRebuild = false;
   homeShells.add(entry);
   setBatchedHomeVisible(id, false);
+  setCoincidentWallsHidden(entry, true);
   setHomeDecalsVisible(id, false);
   // Its rooms only if it had them, or you are in it or going in: a shell does not bring its
   // rooms with it any more (module 24 interiorsOnStop builds the nearest few when you stop).
@@ -856,6 +1188,7 @@ function syncPlainRooms(entry) {
 function removeHomeShell(entry) {
   if (!entry.homeShell) return;
   setBatchedHomeVisible(entry.way.osm_id, true);
+  setCoincidentWallsHidden(entry, false);
   setHomeDecalsVisible(String(entry.way.osm_id), true);
   homeShellGroup.remove(entry.homeShell.group);
   entry.homeShell.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
@@ -1026,6 +1359,14 @@ function facadePanelBuilding(panel) {
 // ---- interiors ---------------------------------------------------------------------------------
 const interiorGroup = new THREE.Group();
 interiorGroup.name = "interiors";
+// Whatever is laid in here -- by any builder: the inferred rooms, the fitted, the generated, the
+// store's -- is a room, lit as one (module 02 PROXY_LIGHT.indoorLight, KB_INDOOR), flagged before
+// it is added so its shaders are compiled once, as a room's. (The page's own add is looked up at
+// the call: module 27's compile gate wraps it after this runs.)
+interiorGroup.add = function (...objects) {
+  for (const o of objects) PROXY_LIGHT.indoorLight?.(o);
+  return THREE.Object3D.prototype.add.apply(this, objects);
+};
 // The rooms and what is in them have their shaders compiled before they are drawn (module 27's
 // compile gate), as a house's shell has. Drawn at once, a dressed room's lamps, glass and
 // cushions each stopped the page for 10-300 ms -- on the street and again in the light map's

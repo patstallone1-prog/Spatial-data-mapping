@@ -47,5 +47,5 @@ test("the environment reads the curve each frame; the still shadow map is drawn 
   assert.match(FS, /if \(state\.ready\) \{ warp\(dir\); drawMoving\(dir\); \}/);
   const M02 = fs.readFileSync(new URL("../src/smc/renderer/page/module/02-reconstructed-world-objects.js", import.meta.url), "utf8");
   assert.match(M02, /kbFuv = kbFp\.xy \+ kbFSW\.xy \* kbFtu; kbFzs = kbFz - kbFtu \* kbFSW\.z;/);
-  assert.match(M02, /float kbFl = min\(kbFSPcf\(kbFSMap, kbFuv, kbFzs, kbFSK\.y\), kbFSPcf\(kbFSMoving, kbFm\.xy, kbFm\.z - kbFSK\.w, kbFSK\.y\)\);/);
+  assert.match(M02, /return min\(kbFSPcf\(kbFSMap, kbFuv, kbFzs, kbFSK\.y\), kbFSPcf\(kbFSMoving, kbFm\.xy, kbFm\.z - kbFSK\.w \* \(1\.0 \+ kbTan\), kbFSK\.y\)\);/);
 });

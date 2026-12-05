@@ -221,7 +221,19 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     group.position.set(origin.x, origin.y, origin.z);
     for (const f of plan.facades) {
       const matrix = faceMatrix(THREE, f), p = f.palette;
+      // Two openings side by side each have a jamb at the edge they share, and a door under a
+      // transom a head where the transom has its sill: the same box twice, or two boxes with faces
+      // in one plane, which fight for the same pixels and flicker. A box exactly like one already
+      // there is left out; one overlapping another stands 2 mm back on every face.
+      const placed = [];
       const box = (u, v, n, w, h, d, m) => {
+        const same = (a, b) => Math.abs(a - b) < 1e-4;
+        for (const q of placed) {
+          if (q.batch !== batch || Math.abs(u - q.u) * 2 >= w + q.w || Math.abs(v - q.v) * 2 >= h + q.h || Math.abs(n - q.n) * 2 >= d + q.d) continue;
+          if (q.m === m && same(u, q.u) && same(v, q.v) && same(n, q.n) && same(w, q.w) && same(h, q.h) && same(d, q.d)) return;
+          w = Math.max(0.002, w - 0.004); h = Math.max(0.002, h - 0.004); d += 0.004;
+        }
+        placed.push({u, v, n, w, h, d, m, batch});
         const at = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u, v, n));
         batch.add(new THREE.BoxGeometry(w, h, d), m, at);
       };

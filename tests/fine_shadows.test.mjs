@@ -64,8 +64,10 @@ test("the page reads the fine map in every lit surface, and nothing turns on a t
   const world = read("../src/smc/renderer/page/module/02-reconstructed-world-objects.js"), loop = read("../src/smc/renderer/page/module/27-detail-by-zoom-the-city.js"), fine = read("../docs/fine-shadows.mjs"), view = read("../docs/city/view.mjs");
   assert.match(world, /import\(sharedAsset\("fine-shadows\.mjs"\)\)/);
   assert.match(world, /shader\.uniforms\.kbFSMap = P\.fineMap; shader\.uniforms\.kbFSMoving = P\.fineMoving;/);
-  // Both maps read: the still one where the line to the sun now crosses it (warp), the moving one as drawn.
-  assert.match(world, /float kbFl = min\(kbFSPcf\(kbFSMap, kbFuv, kbFzs, kbFSK\.y\), kbFSPcf\(kbFSMoving, kbFm\.xy, kbFm\.z - kbFSK\.w, kbFSK\.y\)\);/);
+  // Both maps read: the still one where the line to the sun now crosses it (warp), the moving one as
+  // drawn, its bias grown on a slope (kbTan) -- in kbFine, which the street's light and a room's both call.
+  assert.match(world, /return min\(kbFSPcf\(kbFSMap, kbFuv, kbFzs, kbFSK\.y\), kbFSPcf\(kbFSMoving, kbFm\.xy, kbFm\.z - kbFSK\.w \* \(1\.0 \+ kbTan\), kbFSK\.y\)\);/);
+  assert.equal((world.match(/float kbFe = 0\.0, kbFl = kbFine\(kbN, kbFe\);/g) || []).length, 2);
   assert.match(loop, /fineShadowController\?\.update\(now,/);
   // (A light that casts changes every material's program: docs/freeze-investigation.)
   for (const src of [world, fine]) assert.doesNotMatch(src, /castShadow\s*=\s*true|shadowMap\.enabled\s*=\s*true/);

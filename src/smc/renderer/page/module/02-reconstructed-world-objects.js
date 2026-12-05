@@ -843,6 +843,26 @@ PROXY_LIGHT.opticsOf ||= function opticsOf(material) {
   if (!u) PROXY_LIGHT.optics.set(material, u = { value: new THREE.Vector2(-1, 0.04) });
   return u;
 };
+//: A room's share of the sky's light (KB_INDOOR): what comes in through its windows, spread over
+//: the room, against the open street's 1. (Daylight factors in a lit room run 2-5% of the open
+//: sky's illuminance; the eye's adaptation, which the exposure stands for, brings that most of
+//: the way back -- 0.55 reads as a room by day, not a cave.)
+PROXY_LIGHT.indoorSky ??= 0.55;
+//: Mark everything under ``object`` as a room's (KB_INDOOR): its materials are lit as a room is.
+//: A material already drawn is given its new shader (and the compile gate holds what draws it).
+PROXY_LIGHT.indoorLight ||= function indoorLight(object) {
+  if (!object?.traverse) return object;
+  object.traverse((o) => {
+    const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of list) {
+      if (!m || m.userData.kbIndoor || m.isShaderMaterial || m.isMeshBasicMaterial || m.isSpriteMaterial || m.isLineBasicMaterial) continue;
+      m.userData.kbIndoor = true;
+      if (typeof renderer !== "undefined" && renderer.properties.get(m).currentProgram) { m.needsUpdate = true; if (typeof compileGateMaterial === "function") compileGateMaterial(m); }
+    }
+  });
+  return object;
+};
+globalThis.__kerbsideIndoorLight = PROXY_LIGHT.indoorLight;
 //: The lookup, put into a lit material's shader (``shader`` as onBeforeCompile is given it). A
 //: material with no lighting of its own (a sign, a lamp, the sky) is left as it is.
 PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
@@ -852,11 +872,26 @@ PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
   if (!begin.includes(call)) { if (!P.missed++) console.warn("kerbside: this three.js lights differently; no shadows"); return; }
   shader.uniforms.kbPLMap = P.map; shader.uniforms.kbPLBounce = P.bounce; shader.uniforms.kbPLBox = P.box; shader.uniforms.kbPLK = P.k; shader.uniforms.kbPLSun = P.sun; shader.uniforms.kbPLLampMap = P.lampMap; shader.uniforms.kbPLLamp = P.lamp;
   shader.uniforms.kbFSMap = P.fineMap; shader.uniforms.kbFSMoving = P.fineMoving; shader.uniforms.kbFSMat = P.fineMat; shader.uniforms.kbFSK = P.fineK; shader.uniforms.kbFSDir = P.fineDir; shader.uniforms.kbFSMatM = P.fineMatM; shader.uniforms.kbFSW = P.fineWarp; shader.uniforms.kbSOpt = P.opticsOf(material);
+  // A room's own materials (indoorLight): lit as a room is, never by the street's stand-in.
+  if (material?.userData?.kbIndoor) shader.fragmentShader = `#define KB_INDOOR\n#define KB_INDOOR_SKY ${PROXY_LIGHT.indoorSky.toFixed(3)}\n` + shader.fragmentShader;
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;")
     .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 kbPLp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nkbPLp = instanceMatrix * kbPLp;\n#endif\nkbPLw = (modelMatrix * kbPLp).xyz; }");
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;\nuniform sampler2D kbPLMap; uniform sampler2D kbPLBounce; uniform vec4 kbPLBox; uniform vec4 kbPLK; uniform vec3 kbPLSun; uniform sampler2D kbPLLampMap; uniform vec4 kbPLLamp;\nuniform sampler2D kbFSMap; uniform sampler2D kbFSMoving; uniform mat4 kbFSMat; uniform vec4 kbFSK; uniform vec3 kbFSDir; uniform mat4 kbFSMatM; uniform vec4 kbFSW; uniform vec2 kbSOpt;\nfloat kbFSLit(sampler2D kbFSm, vec2 kbFSuv, float kbFSz) { return step(kbFSz, texture2D(kbFSm, kbFSuv).r); }\nfloat kbFSPcf(sampler2D kbFSm, vec2 kbFSuv, float kbFSz, float kbFSt) { vec2 kbFt = kbFSuv / kbFSt - 0.5, kbFf = fract(kbFt), kbFb = (floor(kbFt) + 0.5) * kbFSt; return mix(mix(kbFSLit(kbFSm, kbFb, kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt, 0.0), kbFSz), kbFf.x), mix(kbFSLit(kbFSm, kbFb + vec2(0.0, kbFSt), kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt), kbFSz), kbFf.x), kbFf.y); }")
+    .replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;\nuniform sampler2D kbPLMap; uniform sampler2D kbPLBounce; uniform vec4 kbPLBox; uniform vec4 kbPLK; uniform vec3 kbPLSun; uniform sampler2D kbPLLampMap; uniform vec4 kbPLLamp;\nuniform sampler2D kbFSMap; uniform sampler2D kbFSMoving; uniform mat4 kbFSMat; uniform vec4 kbFSK; uniform vec3 kbFSDir; uniform mat4 kbFSMatM; uniform vec4 kbFSW; uniform vec2 kbSOpt;\nfloat kbFSLit(sampler2D kbFSm, vec2 kbFSuv, float kbFSz) { return step(kbFSz, texture2D(kbFSm, kbFSuv).r); }\nfloat kbFSPcf(sampler2D kbFSm, vec2 kbFSuv, float kbFSz, float kbFSt) { vec2 kbFt = kbFSuv / kbFSt - 0.5, kbFf = fract(kbFt), kbFb = (floor(kbFt) + 0.5) * kbFSt; return mix(mix(kbFSLit(kbFSm, kbFb, kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt, 0.0), kbFSz), kbFf.x), mix(kbFSLit(kbFSm, kbFb + vec2(0.0, kbFSt), kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt), kbFSz), kbFf.x), kbFf.y); }\n\n// The fine shadow at this point: 1 lit, 0 in shadow; kbFe how much the fine map has to say here\n// (0 outside its square, with it off, or on a surface turned from the sun).\nfloat kbFine(vec3 kbN, out float kbFe) {\n  kbFe = 0.0;\n  if (kbFSK.x <= 0.0) return 1.0;\n  // How square the surface is to the sun. Lit at a slant, the depth across one texel of the map\n  // changes by the texel times the slope's tangent: a fixed bias let each texel shade itself, a\n  // checker of 5.5 cm squares that crawled as the sun moved (docs/100 4.2). The bias grows with the\n  // tangent, and a surface nearly edge-on to the sun -- which the sun hardly lights anyway -- is\n  // left to the stand-in's own shadow.\n  float kbNL = dot(kbN, kbFSDir), kbNLc = clamp(kbNL, 0.0, 1.0);\n  float kbTan = min(10.0, sqrt(max(0.0, 1.0 - kbNLc * kbNLc)) / max(kbNLc, 0.05));\n  vec4 kbFw = vec4(kbPLw + kbN * (kbFSK.z * (1.0 - 0.7 * kbNLc)), 1.0);\n  vec4 kbFp = kbFSMat * kbFw, kbFm = kbFSMatM * kbFw;\n  vec2 kbFi = min(kbFp.xy, 1.0 - kbFp.xy);\n  kbFe = smoothstep(0.0, 1.0, clamp(min(kbFi.x, kbFi.y) * 8.0, 0.0, 1.0)) * kbFSK.x * step(kbFp.z, 1.0) * step(0.0, kbFp.z) * smoothstep(0.03, 0.12, kbNL);\n  if (kbFe <= 0.0) return 1.0;\n  float kbFz = kbFp.z - kbFSK.w * (1.0 + kbTan);\n  // The still map was drawn with the sun a little back along its path: the point's line to the sun\n  // now is followed across it (fine-shadows.mjs warp). First the thing that shaded it then, so far\n  // along; else a few steps out toward the sun. The first that stands in the line is what shades\n  // it now, and the map is read there.\n  vec2 kbFuv = kbFp.xy; float kbFzs = kbFz;\n  if (kbFSW.w > 0.0) {\n    float kbFk = 1.0 / 699.0, kbFhit = -1.0;\n    float kbFt0 = max(0.0, (kbFz - texture2D(kbFSMap, kbFp.xy).r) / kbFk);\n    if (kbFt0 > 0.05 && texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFt0).r < kbFz - kbFt0 * kbFSW.z - 0.0004) kbFhit = kbFt0;\n    for (int kbFj = 0; kbFj < 4; kbFj++) {\n      if (kbFhit >= 0.0) break;\n      float kbFtj = kbFj == 0 ? 1.5 : kbFj == 1 ? 5.0 : kbFj == 2 ? 12.0 : 26.0;\n      if (texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFtj).r < kbFz - kbFtj * kbFSW.z - 0.0004) kbFhit = kbFtj;\n    }\n    float kbFtu = kbFhit >= 0.0 ? kbFhit : kbFt0;\n    kbFuv = kbFp.xy + kbFSW.xy * kbFtu; kbFzs = kbFz - kbFtu * kbFSW.z;\n  }\n  return min(kbFSPcf(kbFSMap, kbFuv, kbFzs, kbFSK.y), kbFSPcf(kbFSMoving, kbFm.xy, kbFm.z - kbFSK.w * (1.0 + kbTan), kbFSK.y));\n}")
     .replace("#include <lights_fragment_begin>", `float kbLit = 1.0, kbSky = 1.0; vec3 kbBnc = vec3(0.0);
+#ifdef KB_INDOOR
+// A room (its walls, floors, ceilings, what is in it): under its own roof, lit as a room is. The
+// sun only where it comes in through an opening -- the fine map, the sun's own view, says where --
+// and none where that map is not to hand; the sky's light through the windows, even across the
+// room. Never the street's stand-in, whose texels are metres: read on a room's wall it painted soft
+// squares that changed as the square was drawn again (docs/100 4.2).
+{
+  vec3 kbN = inverseTransformDirection(normal, viewMatrix);
+  float kbFe = 0.0, kbFl = kbFine(kbN, kbFe);
+  kbLit = kbFe * kbFl;
+  kbSky = KB_INDOOR_SKY;
+}
+#else
 if (kbPLK.w > 0.0) {
   vec3 kbN = inverseTransformDirection(normal, viewMatrix);
   // Looked up a texel and a half out from the surface: a wall reads the street it faces, not the roof behind it.
@@ -873,34 +908,8 @@ if (kbPLK.w > 0.0) {
     kbSky = mix(1.0, mix(kbL.g, 1.0, kbOpen), kbEdge * kbPLK.z);
     // Near you the shadow is the fine one: is anything between this point and the sun, as the
     // sun sees it? Four texels about the point, weighed by where it lies among them.
-    if (kbFSK.x > 0.0) {
-      vec4 kbFw = vec4(kbPLw + kbN * (kbFSK.z * (1.0 - 0.7 * clamp(dot(kbN, kbFSDir), 0.0, 1.0))), 1.0);
-      vec4 kbFp = kbFSMat * kbFw, kbFm = kbFSMatM * kbFw;
-      vec2 kbFi = min(kbFp.xy, 1.0 - kbFp.xy);
-      float kbFe = smoothstep(0.0, 1.0, clamp(min(kbFi.x, kbFi.y) * 8.0, 0.0, 1.0)) * kbFSK.x * step(kbFp.z, 1.0) * step(0.0, kbFp.z);
-      if (kbFe > 0.0) {
-        float kbFz = kbFp.z - kbFSK.w;
-        // The still map was drawn with the sun a little back along its path: the point's line to
-        // the sun now is followed across it (fine-shadows.mjs warp). First the thing that shaded
-        // it then, so far along; else a few steps out toward the sun. The first that stands in the
-        // line is what shades it now, and the map is read there.
-        vec2 kbFuv = kbFp.xy; float kbFzs = kbFz;
-        if (kbFSW.w > 0.0) {
-          float kbFk = 1.0 / 699.0, kbFhit = -1.0;
-          float kbFt0 = max(0.0, (kbFz - texture2D(kbFSMap, kbFp.xy).r) / kbFk);
-          if (kbFt0 > 0.05 && texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFt0).r < kbFz - kbFt0 * kbFSW.z - 0.0004) kbFhit = kbFt0;
-          for (int kbFj = 0; kbFj < 4; kbFj++) {
-            if (kbFhit >= 0.0) break;
-            float kbFtj = kbFj == 0 ? 1.5 : kbFj == 1 ? 5.0 : kbFj == 2 ? 12.0 : 26.0;
-            if (texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFtj).r < kbFz - kbFtj * kbFSW.z - 0.0004) kbFhit = kbFtj;
-          }
-          float kbFtu = kbFhit >= 0.0 ? kbFhit : kbFt0;
-          kbFuv = kbFp.xy + kbFSW.xy * kbFtu; kbFzs = kbFz - kbFtu * kbFSW.z;
-        }
-        float kbFl = min(kbFSPcf(kbFSMap, kbFuv, kbFzs, kbFSK.y), kbFSPcf(kbFSMoving, kbFm.xy, kbFm.z - kbFSK.w, kbFSK.y));
-        kbLit = mix(kbLit, mix(1.0, kbFl, min(1.0, kbPLK.x)), kbFe);
-      }
-    }
+    float kbFe = 0.0, kbFl = kbFine(kbN, kbFe);
+    if (kbFe > 0.0) kbLit = mix(kbLit, mix(1.0, kbFl, min(1.0, kbPLK.x)), kbFe);
     vec4 kbB = texture2D(kbPLBounce, kbUv);
     kbBnc = kbB.rgb * kbPLSun * (kbEdge * (1.0 - kbOpen) * mix(1.0, 0.35, clamp(kbN.y, 0.0, 1.0)));
     // Under a tree the shadow is not whole: light comes through the leaves in patches.
@@ -910,6 +919,7 @@ if (kbPLK.w > 0.0) {
     kbBnc += kbPLLamp.rgb * (texture2D(kbPLLampMap, kbUv).r * kbEdge * (1.0 - smoothstep(4.0, 10.0, kbY - kbL.b)));
   }
 }
+#endif
 ${begin.replace(call, `${call}\n directLight.color *= kbLit;`)}
 #if defined( RE_IndirectDiffuse )
 irradiance = irradiance * kbSky + kbBnc;
@@ -1691,7 +1701,8 @@ if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {
   const key = THREE.Material.prototype.customProgramCacheKey;
   THREE.Material.prototype.customProgramCacheKey = function () {
     const kind = globalThis.__kerbsideNearSurface?.kindOf(this), plain = globalThis.__kerbsidePlainLight?.on(this) ? "|plain-light" : "";
-    return kind ? `${key.call(this)}|near:${kind}${plain}` : `${key.call(this)}${plain}`;
+    const indoor = this.userData?.kbIndoor ? "|indoor" : "";
+    return kind ? `${key.call(this)}|near:${kind}${plain}${indoor}` : `${key.call(this)}${plain}${indoor}`;
   };
 }
 let proxyLightController = null, fineShadowController = null;

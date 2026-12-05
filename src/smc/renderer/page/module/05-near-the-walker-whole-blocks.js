@@ -791,7 +791,9 @@ function addMerged(key, mesh, surface) {
   // A copy, never the object itself: BufferGeometry.clone() shares userData between a
   // geometry and its clones, so tagging a wall slice tagged the roof sliced from the same
   // extrusion -- and every nearby house shell then hid its roof with its walls.
-  if (BUILDING_VISUAL_ID !== null && (key === "wall" || key === "plane"))
+  // (And a piece that stands in the walls' plane, a house's parapet: hidden with them when its
+  // shell is drawn, whose walls run up past it -- left, its face and the shell's fought, docs/101.)
+  if (BUILDING_VISUAL_ID !== null && (key === "wall" || key === "plane" || mesh.userData?.withHomeWalls))
     mesh.geometry.userData = { ...mesh.geometry.userData, homeId: BUILDING_VISUAL_ID };
   const fingerprint = materialKey(mesh.material);
   const liftKey=typeof cutLiftAt === "function" && WAY_LIFT===cutLiftAt ? 'cut-road' : WAY_LIFT?.groundLiftKey;

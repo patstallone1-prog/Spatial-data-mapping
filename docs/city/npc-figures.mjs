@@ -23,6 +23,7 @@ import { STRUCK_CLIPS } from "./crash.mjs";
 import { DUTY, GARMENT_CLOTH } from "./wardrobe.mjs";
 import { GEAR, dutyGear } from "./duty-gear.mjs";
 import { FIDGETS, chooseFidget, fidgetDue, seeded } from "./move-variants.mjs";
+import { JOINTS } from "./hit-volumes.mjs";
 
 //: How many people at most are drawn as characters at once: the room each part's instances have.
 export const NEAR_FIGURES_MAX = 80;
@@ -1037,7 +1038,17 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     // is measured in Blender before the export's own scale, and is not the file's.
     const box = new THREE.Box3().setFromBufferAttribute(bodyMesh.geometry.attributes.position).applyMatrix4(bodyMesh.matrixWorld);
     const height = box.max.y - box.min.y > 0.5 ? box.max.y - box.min.y : spec.height_m || 1.75;
-    return { sex, parts, phone, gear, table, hands, height, slots: slotsOf(spec.parts), skinMean };
+    // Where the bones are, for whatever needs them off the GPU (jointsOf: the hit volumes). Each
+    // joint is its baked skin matrix (bone x its inverse bind) applied to where the joint was bound.
+    const named = boneMap(skeleton), bind = {}, inv = new THREE.Matrix4();
+    for (const name of JOINTS) {
+      const b = named[name], i = b ? skeleton.bones.indexOf(b) : -1;
+      if (i < 0) continue;
+      const at = new THREE.Vector3().setFromMatrixPosition(inv.copy(skeleton.boneInverses[i]).invert());
+      bind[name] = [i, at.x, at.y, at.z];
+    }
+    const pose = { data: texture.image.data, width: texture.image.width, bind, post: bodyPost.clone() };
+    return { sex, parts, phone, gear, table, hands, height, slots: slotsOf(spec.parts), skinMean, pose };
   }
 
   async function load() {
@@ -1281,6 +1292,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       if (a.prev) { const g = a.prev === "Cycle" ? cycleFrame(body.table, q.crank || 0, FB) : frameOf(body.table, a.prev, a.pt, FB, a.prev.includes(":pull-") || ONCE.test(a.prev)); fb = g.a; fw = 1 - a.fade; }
       a.fa = f.a; a.fb = fb; a.fw = fw; a.scale = q.ride ? 1 : pick.height; a.body = body;
       const yaw = (q.yaw || 0) + FACING_OFFSET;
+      // (Where they were put, as the shader is told it: jointsOf poses their bones the same way.)
+      const at = a.at ||= new Float64Array(6);
+      at[0] = q.x; at[1] = q.y; at[2] = q.z; at[3] = yaw; at[4] = q.ride ? 1 : pick.height; at[5] = pick.width;
       const stride = a.clip.startsWith("Walk") || a.clip === "Run" ? ((a.t / (body.table[a.clip]?.duration || 1)) % 1) * Math.PI * 2 : 0;
       // (On a bicycle, as tall as the model: the saddle, bars and pedals are where the bake put them.)
       const height = q.ride ? 1 : pick.height;
@@ -1355,6 +1369,32 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       return { left, right, mid: [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2] };
     },
     //: The clip ``id`` is in, and how far through (0 to 1).
+    //: Where someone drawn has each joint now (hit-volumes JOINTS' names -> [x, y, z], in the
+    //: crowd's parent's frame), as the shader draws them: their two frames blended, scaled to them
+    //: and turned their way. Null for someone not drawn. (Into ``out`` when given.)
+    jointsOf(id, out = {}) {
+      const a = S.anim.get(id), P = a?.body?.pose, at = a?.at;
+      if (!P || !at || !Number.isFinite(a.fa) || !(S.drawn.has(id) || S.drawnPrev.has(id))) return null;
+      const D = P.data, e = P.post.elements, c = Math.cos(at[3]), s = Math.sin(at[3]);
+      const h = at[4], sx = h * at[5], sz = h * (0.92 + at[5] * 0.08);
+      const rowA = Math.round(a.fa), rowB = Math.round(Number.isFinite(a.fb) ? a.fb : a.fa), wb = Number.isFinite(a.fw) ? a.fw : 0;
+      for (const name in P.bind) {
+        const [b, bx, by, bz] = P.bind[name];
+        let px = 0, py = 0, pz = 0;
+        for (let k = 0; k < 2; k += 1) {
+          const w = k ? wb : 1 - wb;
+          if (!(w > 0)) continue;
+          const o = ((k ? rowB : rowA) * P.width + b * 3) * 4;
+          px += w * (D[o] * bx + D[o + 1] * by + D[o + 2] * bz + D[o + 3]);
+          py += w * (D[o + 4] * bx + D[o + 5] * by + D[o + 6] * bz + D[o + 7]);
+          pz += w * (D[o + 8] * bx + D[o + 9] * by + D[o + 10] * bz + D[o + 11]);
+        }
+        const x = (e[0] * px + e[4] * py + e[8] * pz + e[12]) * sx, y = (e[1] * px + e[5] * py + e[9] * pz + e[13]) * h, z = (e[2] * px + e[6] * py + e[10] * pz + e[14]) * sz;
+        const j = out[name] ||= [0, 0, 0];
+        j[0] = c * x + s * z + at[0]; j[1] = y + at[1]; j[2] = -s * x + c * z + at[2];
+      }
+      return out;
+    },
     clipOf(id) { const a = S.anim.get(id); const c = a && a.body?.table[a.clip]; return a ? { clip: a.clip, u: c ? Math.min(1, a.t / c.duration) : 0 } : null; },
     stateOf: (id) => { const a = S.anim.get(id); return a ? { clip: a.clip, phone: a.phone, pull: +a.pull.toFixed(2), mouth: +a.mouth.toFixed(2) } : null; },
     stats: () => ({ ready: S.ready, heights: Object.fromEntries(Object.entries(S.bodies).map(([k, b]) => [k, +b.height.toFixed(3)])), failed: S.failed, capacity, live: S.last.people, draws: S.last.draws, triangles: S.last.triangles, bakeMs: Math.round(S.bakeMs), looks: S.looks.size,

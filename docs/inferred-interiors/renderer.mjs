@@ -118,9 +118,50 @@ export function buildInferredHouse(THREE, house, options = {}) {
   // A wall is a box ``thick`` deep, and runs on past each of its ends by half its depth
   // (``ext``: [at a, at b]) so walls meeting at a corner or a T overlap there: no seam of light
   // between two walls, nor between a wall and the slabs it stands on and holds up.
+  // Where walls meet. A wall runs half its depth past each end, so a corner is closed -- but its
+  // end then lay in the same plane as the other wall's face, and two walls in a line overlapped
+  // face on face for a wall's depth: the two surfaces fought for the same pixels and flickered
+  // (docs/100, part 4). Now a wall that carries straight on past a joint meets it end to end, and
+  // an end that closes a corner stops JOINT_INSET_M short of the face it closes against (inside
+  // the other wall, never seen; the notch it leaves at the corner is a millimetre and a half).
+  const JOINT_INSET_M=.0015,SLAB_INSET_M=.03;
+  let jointSegments=null;
+  const carriesOn=(p,ux,uz)=>jointSegments?.some(([q,r])=>{
+    for(const [at,to] of [[q,r],[r,q]]){
+      if(Math.hypot(at[0]-p[0],at[1]-p[1])>.012)continue;
+      const L=Math.hypot(to[0]-at[0],to[1]-at[1]);if(L<.015)continue;
+      // The other segment leaves the joint the way this one would carry on.
+      if(Math.abs((to[0]-at[0])/L*uz-(to[1]-at[1])/L*ux)<.02&&((to[0]-at[0])*ux+(to[1]-at[1])*uz)>0)return true;
+    }
+    return false;
+  });
+  // Each stretch of wall once. A layout can give two walls along one line over the same stretch
+  // (a room's side and its neighbour's, both kept): drawn as they came, the two lay face on face
+  // and fought for the same pixels. A later wall is drawn only where no earlier one on its line
+  // stands; each piece keeps its own wall's paint, height and index (the editor's).
+  function wallPieces(walls) {
+    const kept=[],out=[];
+    for(const [wallIndex,w] of walls.entries()) {
+      const c=w.segment.coordinates;
+      for(let i=0;i<c.length-1;i++) {
+        const a=c[i],b=c[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.015)continue;
+        const tx=(b[0]-a[0])/L,tz=(b[1]-a[1])/L,off=p=>Math.abs((p[0]-a[0])*-tz+(p[1]-a[1])*tx);
+        let spans=[[0,1]];
+        for(const k of kept) {
+          if(off(k.a)>.02||off(k.b)>.02)continue;
+          const s0=((k.a[0]-a[0])*tx+(k.a[1]-a[1])*tz)/L,s1=((k.b[0]-a[0])*tx+(k.b[1]-a[1])*tz)/L,lo=Math.min(s0,s1),hi=Math.max(s0,s1);
+          spans=spans.flatMap(([u,v])=>hi<=u||lo>=v?[[u,v]]:[[u,Math.max(u,lo)],[Math.min(v,hi),v]].filter(([p,q])=>(q-p)*L>.02));
+        }
+        for(const [u,v] of spans){const p=[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u],q=[a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v];out.push({w,wallIndex,a:p,b:q});kept.push({a:p,b:q});}
+      }
+    }
+    return out;
+  }
   function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null,ext=null) {
     const run=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run<.015)return;
-    const [ea,eb]=ext||[thick/2,thick/2],ux=(b[0]-a[0])/run,uz=(b[1]-a[1])/run;
+    const ux=(b[0]-a[0])/run,uz=(b[1]-a[1])/run;
+    let [ea,eb]=ext||[carriesOn(a,-ux,-uz)?0:thick/2,carriesOn(b,ux,uz)?0:thick/2];
+    if(ea>JOINT_INSET_M)ea-=JOINT_INSET_M;if(eb>JOINT_INSET_M)eb-=JOINT_INSET_M;
     a=[a[0]-ux*ea,a[1]-uz*ea];b=[b[0]+ux*eb,b[1]+uz*eb];
     const length=run+ea+eb;
     let mats;
@@ -432,7 +473,10 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // The sub-floor: the whole storey's footprint, out to the middle of its outer walls, a slab
     // under the finished floors, so no crack between rooms (or at a wall's foot) shows a void.
     const wells=f.level>0?[...house.stairs.filter(s=>s.from_level===f.level-1),...(house.ramps||[]).filter(s=>s.from_level===f.level-1)].map(s=>s.footprint):[];
-    const sub=slab(fg,f.footprint,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
+    // (Three centimetres in from the outline: on it, its edge lay in the house shell's own wall face,
+    // and the two fought along every floor line from the street, docs/101. Still inside the walls.)
+    const slabRing=grown(f.footprint,-SLAB_INSET_M);
+    const sub=slab(fg,slabRing,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
     for(const room of f.rooms) {
       if(room.kind==='stair')continue;
       // (Grown by half the thinnest wall's depth: the finish runs half way under the walls.)
@@ -443,10 +487,12 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // The ceiling: a slab out to the middle of the outer walls, from its plaster (15 cm down) up
     // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
     // run into it and it into the slab above: nothing open between them.
-    if(ceilings){const c=slab(fg,f.footprint,'#e6decf',f.elevation_m+f.height_m-.15,.15,
+    if(ceilings){const c=slab(fg,slabRing,'#e6decf',f.elevation_m+f.height_m-.15,.15,
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
-    for(const [wallIndex,w] of f.walls.entries()) {
-      const firstChild=fg.children.length;const coords=w.segment.coordinates;
+    const pieces=wallPieces(f.walls);
+    jointSegments=pieces.map(p=>[p.a,p.b]);
+    for(const {w,wallIndex,a:pa,b:pb} of pieces) {
+      const firstChild=fg.children.length;const coords=[pa,pb];
       const rawPaint=w.side_materials||w.materials,originalPaint=Array.isArray(rawPaint)?rawPaint:[rawPaint,rawPaint];
       const mid=[(coords[0][0]+coords.at(-1)[0])/2,(coords[0][1]+coords.at(-1)[1])/2],dx=coords.at(-1)[0]-coords[0][0],dz=coords.at(-1)[1]-coords[0][1],length=Math.hypot(dx,dz)||1;
       const customPaint=[1,-1].map((side,i)=>{const r=f.rooms.find(r=>r.custom_finish&&inPolygon(mid[0]-dz/length*.04*side,mid[1]+dx/length*.04*side,r.polygon));return r?.materials.wall||originalPaint?.[i]||house.style.walls?.[0]||'#dcded4';});
@@ -461,6 +507,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'wall',index:wallIndex,level:f.level};
       segments.push({level:f.level,line:[...a,...b]});
     }
+    jointSegments=null;
     if(exterior) {
       const ring=f.footprint.coordinates[0];
       for(let i=0;i<ring.length-1;i++) {
@@ -481,7 +528,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
             const room=wallRoom(f,a,b,u),insideLeft=inPolygon(a[0]+ux*u-uz*.2,a[1]+uz*u+ux*.2,f.inside),inner=room?.materials.wall||house.style.walls[0],outer=exteriorColor||house.style.stone;
             const p=[a[0]+ux*xs[x],a[1]+uz*xs[x]],q=[a[0]+ux*xs[x+1],a[1]+uz*xs[x+1]];
             const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner,[x===0?exteriorThickness/2:0,x===xs.length-2?exteriorThickness/2:0]);
-            if(ys[y]===0)wall(fg,p,q,f.elevation_m,.11,house.style.wood,exteriorThickness+.025);
+            if(ys[y]===0)wall(fg,p,q,f.elevation_m,.11,house.style.wood,exteriorThickness+.025,null,[x===0?(exteriorThickness+.025)/2:0,x===xs.length-2?(exteriorThickness+.025)/2:0]);
             for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'exterior',edge:i,level:f.level};
           }
         }

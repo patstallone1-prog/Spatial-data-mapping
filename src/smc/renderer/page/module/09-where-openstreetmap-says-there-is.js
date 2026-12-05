@@ -2090,7 +2090,7 @@ function rememberGarageDoor(panel, building) {
   const p = panel.geometry.parameters || {};
   const key = `${Math.round(panel.position.x * 10)},${Math.round(panel.position.z * 10)}`;
   GARAGE_DOORS.set(key, { key, building: String(building), x: panel.position.x, z: panel.position.z, yaw: panel.rotation.y,
-    w: p.width || 2.4, h: p.height || 2.7, map: panel.material.map || null });
+    w: p.width || 2.4, h: p.height || 2.7, map: panel.material.map || null, variant: panel.userData.garageVariant ?? null });
   if (GARAGE_DOORS.size > 60000) GARAGE_DOORS.delete(GARAGE_DOORS.keys().next().value);
 }
 function garagePanel(opening, tint) {
@@ -2128,6 +2128,8 @@ function garagePanel(opening, tint) {
   // atan2(nx, ny) + pi/2, which is ninety degrees out: every door stood side-on to its own
   // building, and read from the street as a grey slab planted on the pavement.
   mesh.rotation.y = Math.PI - bearing;
+  // (Which of garageTexture's designs it wears: the near house's shell raises its panels to match.)
+  mesh.userData.garageVariant = 4 + (opening.s % 2);
   return mesh;
 }
 
