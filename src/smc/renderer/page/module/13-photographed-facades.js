@@ -18,7 +18,8 @@ const FACADE_STANDOFF_M = 0.06;
 //: Doors, garage doors and doorway portals stand clear in front of the facade photograph, so
 //: a picture of the wall never covers the door you walk through.
 const DOOR_STANDOFF_M = 0.09;
-const GARAGE_STANDOFF_M = 0.12;
+//: (A garage door stands in its wall, in the opening cut for it: none. docs/104.)
+const GARAGE_STANDOFF_M = 0;
 const PORTAL_STANDOFF_M = 0.11;
 
 function facadePanel(wall) {

@@ -10,7 +10,6 @@
 // and cuts its walk meshes by these shapes.
 
 export const RAMP = {
-  road_m: 0.35,        // the shape reaches this far into the road (the kerb's own face is in it)
   level_back_m: 0.12,  // level ground behind the pad's back edge before the slope starts
   side_m: 0.15,        // level ground either side of the pad
   slope_m: 1.8,        // the slope up to the footway (six inches at one in twelve)
@@ -22,6 +21,8 @@ export const RAMP = {
   square_m: 0.9144,    // the walk's squares (three feet), counted from the kerb's lip
   lip_m: 0.1524,       // the kerb's top (six inches)
   kerb_search_m: 3.0,  // how far back from a pad its kerb is looked for
+  kerb_out_m: 0.05,    // the shape's natural side: just out past the kerb's face, in the road
+  same_kerb_deg: 25,   // two pads' kerbs this near parallel are one kerb
 };
 
 const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -79,11 +80,16 @@ export function convexMeet(A, B, gap = 0) {
 
 //: One pad's ramp: ``pad`` is the pad's frame (module 09: corners, width, depth, outX/outZ out of
 //: the road into the walk, acrossX/acrossZ along the kerb); ``room(s)`` true while the walk goes on
-//: ``s`` m in from the kerb. { level, shape, inner, pads: [pad] } or null where the walk has no room.
-//: ``onWalk(x, z)``, where given, finds the kerb itself: back from the pad's front edge along its
-//: crossing to where the walk ends (a pad stepped in from its crossing's mapped end, or along it
-//: clear of another's, is further from the kerb than ``setback``).
+//: ``s`` m in from the kerb. { level, shape, rise, inner, pads: [pad] } or null where the walk has
+//: no room. ``onWalk(x, z)``, where given, finds the kerb itself: back from the pad's front edge
+//: along its crossing to where the walk ends (a pad stepped in from its crossing's mapped end, or
+//: along it clear of another's, is further from the kerb than ``setback``).
+//:
+//: Its shape is the kerb -- its natural side, where the walk ends anyway -- and exactly three sides
+//: of its own (``rise``, the lines the walk rises to): the two flares out along the kerb, and the
+//: inner line behind the pad where the footway first starts down. Only those three are risen to.
 export function rampOf(pad, room, R = RAMP, setback = 0.18, onWalk = null) {
+  const setback0 = setback;
   const ux = pad.outX, uz = pad.outZ, vx = pad.acrossX, vz = pad.acrossZ;
   const [a, b] = pad.corners;
   const fx = (a[0] + b[0]) / 2, fz = (a[1] + b[1]) / 2;
@@ -104,46 +110,125 @@ export function rampOf(pad, room, R = RAMP, setback = 0.18, onWalk = null) {
   let inner = levelEnd + slope;
   const n = Math.round((inner - R.lip_m) / R.square_m), onJoint = R.lip_m + n * R.square_m;
   if (onJoint >= levelEnd + Math.min(R.slope_min_m, slope) && onJoint <= avail && Math.abs(onJoint - inner) <= R.square_m / 2) inner = onJoint;
-  const half = pad.width / 2 + R.side_m, flare = R.flare_m;
+  const half = pad.width / 2 + R.side_m, flare = R.flare_m, e = R.kerb_out_m;
   const at = (u, v) => [kx + ux * u + vx * v, kz + uz * u + vz * v];
-  const ccw = (P) => (P.length > 2 && cross(P[0], P[1], P[2]) < 0 ? P.slice().reverse() : P);
-  const level = ccw([at(-R.road_m, -half), at(-R.road_m, half), at(levelEnd, half), at(levelEnd, -half)]);
-  const shape = ccw([at(-R.road_m, -half - flare), at(-R.road_m, half + flare), at(inner, half), at(inner, -half)]);
-  return { level: hull(level), shape: hull(shape), inner, kerb: [kx, kz], pads: [pad] };
+  const level = hull([at(-e, -half), at(-e, half), at(levelEnd, half), at(levelEnd, -half)]);
+  const shape = hull([at(-e, -half - flare), at(-e, half + flare), at(inner, half), at(inner, -half)]);
+  const rise = [[at(-e, half + flare), at(inner, half)], [at(inner, half), at(inner, -half)], [at(inner, -half), at(-e, -half - flare)]];
+  return { level, shape, rise, inner, levelEnd, slope: inner - levelEnd, half, kerb: [kx, kz], out: [ux, uz], across: [vx, vz], pads: [pad],
+    remake: (R2) => rampOf(pad, room, R2, setback0, onWalk) };
 }
 
-//: The ramps as shapes: two whose shapes meet (or nearly) become one, holding both pads, its
-//: level ground and its shape the hulls of theirs -- unless the joined shape would take in another
-//: pad. A shape that still meets an earlier one is left out (its pad keeps the kerb's height).
-export function joinRamps(ramps, R = RAMP) {
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const unit = (a) => { const L = Math.hypot(a[0], a[1]) || 1; return [a[0] / L, a[1] / L]; };
+
+//: Two pads' ramps as one shape, or null where they do not make one. Always the kerb and exactly
+//: three sides of its own: a flare from each far end and one inner line behind both pads -- along
+//: one kerb, the inner line parallel to it; round a corner, straight across behind the two (square
+//: to the corner's bisector), so the corner between them is let down to the street and slopes up
+//: both ways, as tight to them as the slope allows: never the whole corner. Every point of its
+//: rising sides must be on the walk (``room``).
+export function joinTwo(A, B, R = RAMP, room = null) {
+  const e = R.kerb_out_m, onRoom = (p) => !room || room(p[0], p[1]);
+  const slope = Math.min(A.slope, B.slope);
+  const along = dot(A.out, B.out);
+  // (Sampled along each side, short of its kerb end, which is just out in the road.)
+  const fits = (rise) => rise.every(([p, q]) => [0.1, 0.25, 0.5, 0.75, 0.9].every((t) => onRoom([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])));
+  if (along > Math.cos(R.same_kerb_deg * Math.PI / 180)) {
+    // Along one kerb, in A's frame.
+    const vOf = (p) => dot(sub(p, A.kerb), A.across), uOf = (p) => dot(sub(p, A.kerb), A.out);
+    const corners = A.level.concat(B.level);
+    const vmin = Math.min(...corners.map(vOf)), vmax = Math.max(...corners.map(vOf));
+    const levelEnd = Math.max(...corners.map(uOf));
+    const inner = Math.min(A.inner, B.inner);
+    if (inner < levelEnd + Math.min(R.slope_min_m, slope) - 1e-9) return null;
+    const at = (u, v) => [A.kerb[0] + A.out[0] * u + A.across[0] * v, A.kerb[1] + A.out[1] * u + A.across[1] * v];
+    const rise = [[at(-e, vmax + R.flare_m), at(inner, vmax)], [at(inner, vmax), at(inner, vmin)], [at(inner, vmin), at(-e, vmin - R.flare_m)]];
+    if (!fits(rise)) return null;
+    return { level: hull(corners), shape: hull(rise.flat()), rise, inner, levelEnd, slope: inner - levelEnd, half: (vmax - vmin) / 2,
+      kerb: A.kerb, out: A.out, across: A.across, pads: A.pads.concat(B.pads) };
+  }
+  if (along < -0.5) return null;        // facing each other: two sides of a narrow island
+  // Round a corner: where the two kerbs (just out in the road, past their faces) meet.
+  const pA = [A.kerb[0] - A.out[0] * e, A.kerb[1] - A.out[1] * e], pB = [B.kerb[0] - B.out[0] * e, B.kerb[1] - B.out[1] * e];
+  const den = A.across[0] * B.across[1] - A.across[1] * B.across[0];
+  if (Math.abs(den) < 1e-6) return null;
+  const w = sub(pB, pA), t = (w[0] * B.across[1] - w[1] * B.across[0]) / den;
+  const C = [pA[0] + A.across[0] * t, pA[1] + A.across[1] * t];
+  const mid = unit([A.out[0] + B.out[0], A.out[1] + B.out[1]]);
+  // Level: both pads' level ground and the corner between them.
+  const level = hull(A.level.concat(B.level, [C]));
+  // The inner line: square to the bisector, the slope behind the level ground's furthest point.
+  const innerD = Math.max(...level.map((q) => dot(sub(q, C), mid))) + slope;
+  // Each pad's way along its kerb from the corner, how far along its level ground runs, its far
+  // flare's end on the kerb, and where its far side meets the inner line.
+  const side = (P) => {
+    const dir0 = Math.sign(dot(sub(P.kerb, C), P.across)) || 1, dir = [P.across[0] * dir0, P.across[1] * dir0];
+    const d = Math.max(...P.level.map((q) => dot(sub(q, C), dir)));
+    const k = dot(P.out, mid);
+    if (!(k > 0.2)) return null;
+    const s = (innerD - d * dot(dir, mid)) / k;
+    if (!(s > 0)) return null;
+    return { kerbEnd: [C[0] + dir[0] * (d + R.flare_m), C[1] + dir[1] * (d + R.flare_m)], inner: [C[0] + dir[0] * d + P.out[0] * s, C[1] + dir[1] * d + P.out[1] * s] };
+  };
+  const sA = side(A), sB = side(B);
+  if (!sA || !sB) return null;
+  const rise = [[sA.kerbEnd, sA.inner], [sA.inner, sB.inner], [sB.inner, sB.kerbEnd]];
+  const shape = hull([C, sA.kerbEnd, sA.inner, sB.inner, sB.kerbEnd]);
+  // (Convex, with the corner and both far ends on it: else it is not one shape.)
+  if (shape.length !== 5 || !level.every(([x, z]) => inConvex(x, z, shape, 1e-6))) return null;
+  if (!fits(rise)) return null;
+  return { level, shape, rise, inner: innerD, levelEnd: innerD - slope, slope, half: 0,
+    kerb: C, out: mid, across: [-mid[1], mid[0]], pads: A.pads.concat(B.pads), corner: true };
+}
+
+//: The ramps as shapes: two whose shapes meet (or nearly) become one (joinTwo), holding both pads
+//: -- unless the joined shape would take in another pad, or has no room. Two that meet and cannot
+//: be one are each made smaller (``remake``: the shortest slope, the narrowest flares) until they
+//: are apart; only a ramp that still meets an earlier one is left out (its pad keeps the kerb's
+//: height), and counted.
+export function joinRamps(ramps, R = RAMP, room = null) {
   const out = [];
   const allPads = ramps.flatMap((r) => r.pads);
   const used = new Set();
+  const small = { ...R, slope_m: R.slope_min_m, walk_keep_m: 0, flare_m: R.side_m };
+  const smaller = (r) => (r.remake ? r.remake(small) || r : r);
+  const takesIn = (joined) => allPads.some((p) => !joined.pads.includes(p) && p.corners.some(([x, z]) => inConvex(x, z, joined.shape, 1e-6)));
   for (let i = 0; i < ramps.length; i += 1) {
     if (used.has(i)) continue;
     let mine = ramps[i];
     for (let j = i + 1; j < ramps.length && mine.pads.length < R.most_pads; j += 1) {
       if (used.has(j) || !convexMeet(mine.shape, ramps[j].shape, R.join_gap_m)) continue;
-      const shape = hull(mine.shape.concat(ramps[j].shape));
-      const pads = mine.pads.concat(ramps[j].pads);
-      // (Never over a third crossing's pad.)
-      if (allPads.some((p) => !pads.includes(p) && p.corners.some(([x, z]) => inConvex(x, z, shape, 1e-6)))) continue;
-      mine = { level: hull(mine.level.concat(ramps[j].level)), shape, inner: Math.max(mine.inner, ramps[j].inner), kerb: mine.kerb, pads };
+      let joined = joinTwo(mine, ramps[j], R, room);
+      if (!joined || takesIn(joined)) joined = mine.pads.length === 1 ? joinTwo(smaller(mine), smaller(ramps[j]), small, room) : null;
+      if (!joined || takesIn(joined)) continue;
+      mine = joined;
       used.add(j);
     }
     used.add(i);
-    if (out.some((o) => convexMeet(o.shape, mine.shape, 0))) { mine.dropped = true; continue; }
+    if (out.some((o) => convexMeet(o.shape, mine.shape, 0))) mine = smaller(mine);
+    if (out.some((o) => convexMeet(o.shape, mine.shape, 0))) {
+      // The earlier one made smaller too, where that parts them.
+      const k = out.findIndex((o) => convexMeet(o.shape, mine.shape, 0));
+      const other = smaller(out[k]);
+      if (!out.some((o, n) => n !== k && convexMeet(o.shape, mine.shape, 0)) && !convexMeet(other.shape, mine.shape, 0)) out[k] = other;
+      else { mine.dropped = true; continue; }
+    }
     out.push(mine);
   }
   return out;
 }
 
 //: The height of the walk at (x, z) on ramp ``r``, from its height ``y`` before (the footway's):
-//: the gutter on the level ground, rising to ``y`` at the shape's edge; null outside the shape.
+//: the gutter on the level ground, rising to ``y`` at its three sides (never at the kerb, its
+//: natural side); null outside the shape.
 export function rampHeight(r, x, z, y, gutter) {
   if (!inConvex(x, z, r.shape, 1e-6)) return null;
   if (inConvex(x, z, r.level, 1e-9)) return gutter;
-  const dl = edgeDist(x, z, r.level), ds = edgeDist(x, z, r.shape);
+  const dl = edgeDist(x, z, r.level);
+  let ds = Infinity;
+  for (const [p, q] of r.rise) ds = Math.min(ds, segDist(x, z, p, q));
   const t = dl + ds > 1e-9 ? dl / (dl + ds) : 1;
   return gutter + (y - gutter) * t;
 }

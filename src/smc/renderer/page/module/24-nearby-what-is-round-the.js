@@ -59,6 +59,28 @@ const doorsShown = new Set();
 //: paints, in a solid casing, with a handle: nothing of it is seen through.
 const WOOD_DOORS = { kinds: ["six_panel", "four_panel", "plank", "two_panel"], thick_m: 0.05, casing_m: 0.1, proud_m: 0.012,
   finishes: [0x6b4a2f, 0x4a2f1f, 0x8a6a45, 0x7a2a22, 0x25423a, 0x23324a, 0x2b2b2d], move_step_m: 0.25, move_most_m: 3, clear_m: 0.15 };
+//: A door stands in its wall (docs/104): where the house's shell has cut its opening, the leaf is
+//: set into the opening (its outer face this far back from the wall's face) and its casing stands
+//: only a trim's depth proud, as a window's does -- never a door hung in front of a solid wall.
+//: Beyond the shells' reach (the batched wall has no opening) it keeps DOOR_STANDOFF_M, a few
+//: pixels at that distance, and is seated as the shell that cuts it is built (out of sight).
+const DOOR_SEAT = { leaf_back_m: 0.03, casing_proud_m: 0.012, casing_d_m: 0.09 };
+//: Where a door's leaf and casing stand along its wall's normal (n points into the house).
+function doorDepths(door) {
+  if (door.stoopPlan) return { leaf: door.stoopPlan.depth, casing: door.stoopPlan.depth };
+  if (door.entry.homeShell?.cutDoors?.has(door))
+    return { leaf: DOOR_SEAT.leaf_back_m + WOOD_DOORS.thick_m / 2, casing: DOOR_SEAT.casing_d_m / 2 - DOOR_SEAT.casing_proud_m };
+  return { leaf: -DOOR_STANDOFF_M, casing: -DOOR_STANDOFF_M };
+}
+//: Puts a shown door's leaf and casing where its wall now is (called as its shell is built or
+//: taken down).
+function seatDoor(door) {
+  if (!door.mesh || door.hingeAt == null) return;
+  const { leaf, casing } = doorDepths(door), [hx, hz] = door.hingeAt;
+  door.mesh.position.set(hx + door.nx * leaf, door.leafGround, hz + door.nz * leaf);
+  door.surround?.position.set(hx + door.nx * casing, door.leafGround, hz + door.nz * casing);
+  door.seated = Boolean(door.entry.homeShell?.cutDoors?.has(door));
+}
 //: One material for every made door, its colours a vertex's own: a door is one draw (its leaf)
 //: and another (its casing), not one for each of its panels -- forty doors in sight were sixteen
 //: hundred draws when each panel, handle and jamb was its own mesh (measured 2026-11-29).
@@ -122,8 +144,9 @@ function woodenDoorLeaf(width, height, seed) {
 //: A door is kept clear of the windows its wall is known to have. Every building has a door, so
 //: the door stays and the window gives way: the door is moved along its wall to the nearest
 //: place clear of every known window, garage and corner (within WOOD_DOORS.move_most_m); where
-//: there is none, the windows it stands over are noted (``door.overWindows``) and are covered
-//: by wall behind it. Once a door: ``door.windowsSettled``.
+//: there is none, the windows it stands over are noted (``door.overWindows``) and give way: the
+//: house's shell leaves them out of its wall (no patch of wall is hung over them). Once a door:
+//: ``door.windowsSettled``.
 const doorWindowStats = { clear: 0, moved: 0, covered: 0 };
 function doorClearOfWindows(door, bottomY, topY = bottomY) {
   if (door.windowsSettled || door.photoEntry || typeof knownWindowsOnEdge !== "function") return;
@@ -152,6 +175,29 @@ function doorClearOfWindows(door, bottomY, topY = bottomY) {
   doorWindowStats.covered += 1;
 }
 window.kerbsideDoorWindows = () => ({ ...doorWindowStats });   // (for checks)
+//: (For checks: every shown door against its wall. ``proud`` -- in a built shell but not in an
+//: opening of it (waiting on the shell's rebuild); ``inFront`` -- seated, yet its leaf's face or
+//: its casing's further out than a trim; ``windowBehind`` -- a window of the shell under a door;
+//: ``patches`` -- anything hung over the wall round a door.)
+window.kerbsideDoorFit = () => {
+  const out = { shown: 0, seated: 0, farOff: 0, proud: 0, inFront: 0, windowBehind: 0, patches: 0, where: [] };
+  for (const door of doorsShown) {
+    out.shown += 1;
+    door.surround?.traverse((o) => { if (o.userData?.surface === "door:wall_made_good") out.patches += 1; });
+    const shell = door.entry.homeShell;
+    if (!shell) { out.farOff += 1; continue; }
+    if (door.stoopPlan) continue;
+    if (!door.seated) { out.proud += 1; if (out.where.length < 6) out.where.push(["proud", door.cx, door.cz]); continue; }
+    out.seated += 1;
+    const [hx, hz] = door.hingeAt, at = (o) => (o.position.x - hx) * door.nx + (o.position.z - hz) * door.nz;
+    if (at(door.mesh) - WOOD_DOORS.thick_m / 2 - WOOD_DOORS.proud_m < -1e-6
+      || at(door.surround || door.mesh) - DOOR_SEAT.casing_d_m / 2 < -DOOR_SEAT.casing_proud_m - 1e-6) { out.inFront += 1; if (out.where.length < 6) out.where.push(["front", door.cx, door.cz]); }
+    const a = door.entry.local[door.edge], b = door.entry.local[door.edge + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u0 = door.t0 * L, u1 = door.t1 * L, top = door.leafGround + DOOR_HEIGHT_M;
+    for (const w of shell.group.userData?.windows || []) if (w.edge === door.edge && w.u < u1 && w.u + w.w > u0 && w.v < top) out.windowBehind += 1;
+  }
+  return out;
+};
 function showDoor(door) {
   if (door.mesh) return;
   const street = terrainGroundAt(door.cx - door.nx * 0.6, door.cz - door.nz * 0.6);
@@ -213,13 +259,14 @@ function showDoor(door) {
   if (!Number.isFinite(leafGround) || !Number.isFinite(street)
       || (leafGround - street > .1524 && !door.stoopPlan && !door.frontStair)) return;
   const hinge = new THREE.Group();
-  // Hinged at the t0 end, standing a hair outside the wall so it is not lost in it.
+  // Hinged at the t0 end, in its wall's opening (seatDoor).
   const hx = door.entry.local[door.edge][0] + (door.entry.local[door.edge + 1][0] - door.entry.local[door.edge][0]) * door.t0;
   const hz = door.entry.local[door.edge][1] + (door.entry.local[door.edge + 1][1] - door.entry.local[door.edge][1]) * door.t0;
-  // A raised entry's leaf belongs at the end of its recessed stair and landing.
-  // A door on a flat frontage stands in front of the facade's photograph (FACADE_STANDOFF_M)
-  // so it is never painted over by the picture of the wall it is in.
-  const leafDepth = door.stoopPlan ? door.stoopPlan.depth : -DOOR_STANDOFF_M;
+  // A raised entry's leaf belongs at the end of its recessed stair and landing; any other in
+  // the opening its house's shell cuts for it (doorDepths).
+  door.hingeAt = [hx, hz];
+  door.leafGround = leafGround;
+  const { leaf: leafDepth, casing: casingDepth } = doorDepths(door);
   hinge.position.set(hx + door.nx * leafDepth, leafGround, hz + door.nz * leafDepth);
   hinge.rotation.y = Math.atan2(-door.uz, door.ux);
   // A made wooden door where nothing drew the house's own (a designed front and a photographed
@@ -233,31 +280,17 @@ function showDoor(door) {
   if (!made) leaf.visible = false;
   hinge.add(leaf);
   if (made) {
-    // The casing stays in the wall when the leaf swings: jambs and a head, as deep as the wall's
-    // standoff, in the leaf's own wood a shade darker.
+    // The casing stays in the wall when the leaf swings: jambs and a head round the opening, a
+    // trim's depth proud of the wall, in the leaf's own wood a shade darker.
     const surround = new THREE.Group(), C = WOOD_DOORS.casing_m, wood = new THREE.Color(leaf.userData.finish);
-    surround.position.set(hx + door.nx * leafDepth, leafGround, hz + door.nz * leafDepth);
+    surround.position.set(hx + door.nx * casingDepth, leafGround, hz + door.nz * casingDepth);
     surround.rotation.y = hinge.rotation.y;
     const casing = new THREE.Mesh(boxesGeometry([[-C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width + C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width / 2, DOOR_HEIGHT_M + C / 2, door.width, C]]
-      .map(([x, y, w, h]) => [w, h, 0.09, x, y, 0, wood, 0.7])), woodDoorMaterial);
+      .map(([x, y, w, h]) => [w, h, DOOR_SEAT.casing_d_m, x, y, 0, wood, 0.7])), woodDoorMaterial);
     casing.castShadow = true; surround.add(casing);
-    // (No pad of "wall made good" round it: the house's own wall runs to its casing.)
-    // And over each window the door could not be moved off: the whole window, in the wall's own
-    // colour, behind the door and its casing.
-    if (door.overWindows?.length) {
-      const wall = new THREE.MeshStandardMaterial({ color: new THREE.Color(typeof drawnWallColour === "function" ? drawnWallColour(door.entry.way) : 0xc8c2b8), roughness: 0.92, metalness: 0 });
-      const edgeA = door.entry.local[door.edge], u0 = (hx - edgeA[0]) * door.ux + (hz - edgeA[1]) * door.uz;
-      // (On the wall's own face, a hair in front of its picture, wherever the leaf stands.)
-      const zAxis = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), hinge.rotation.y);
-      const depth = (-(DOOR_STANDOFF_M - 0.015) - leafDepth) * (zAxis.x * door.nx + zAxis.z * door.nz > 0 ? 1 : -1);
-      for (const o of door.overWindows) {
-        const patch = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.16, o.h + 0.16, 0.02), wall);
-        patch.position.set(o.u + o.w / 2 - u0, o.v + o.h / 2 - leafGround, depth);
-        patch.userData.surface = "door:wall_made_good";
-        surround.add(patch);
-      }
-      surround.userData.ownMaterial = wall;
-    }
+    // (No pad of "wall made good" round it, and none over a window it stands on: the house's own
+    // wall runs to its casing, and a window the door could not be moved off is left out of the
+    // wall by the shell -- buildHomeShell.)
     doorGroup.add(surround);
     door.surround = surround;
   }
@@ -822,6 +855,7 @@ function hideDoor(door) {
   door.opening.geometry.dispose();
   door.portal.geometry.dispose();
   door.mesh = null;
+  door.seated = false;
   doorsShown.delete(door);
 }
 
@@ -1263,7 +1297,8 @@ function updateDoors(dt) {
     const target = door.open ? Math.PI / 2 * 0.95 : 0;
     door.angle += Math.sign(target - door.angle) * Math.min(Math.abs(target - door.angle), dt * 3.5);
     door.leaf.parent.rotation.y = Math.atan2(-door.uz, door.ux) - door.inward * door.angle;
-    door.opening.visible = door.angle > 0.05 && !door.entry.interior;
+    // (A door seated in its shell's opening shows the house's own rooms through it, not a plane.)
+    door.opening.visible = door.angle > 0.05 && !door.entry.interior && !door.seated;
     // A recessed entry is open to the street whether or not its door is: its stair and landing
     // show through the facade always; a flat doorway only once its door stands open.
     door.portal.visible = !door.entry.homeShell

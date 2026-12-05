@@ -1019,19 +1019,117 @@ function distinctTint(feature, tint, palette, seed, sampled) {
   return best;
 }
 
+//: What the garage openings did, for the checks: doors seen, openings cut (with a garage behind),
+//: left on the wall (too shallow a building behind the door for a garage), and wall triangles cut.
+const garageCutStats = { doors: 0, cut: 0, shallow: 0, triangles: 0, notInWall: 0 };
+window.kerbsideGarageCuts = () => ({ ...garageCutStats });
+//: Each garage's opening cut out of the building's walls (an extruded geometry, non-indexed after,
+//: its groups kept: the caps, group 0, are never cut), wherever the garage has room behind its door
+//: for a garage. { geometry, frames: the frames cut } or null where there is none to cut.
+function cutGarageOpenings(geometry, feature) {
+  const garages = feature.garages || [];
+  if (!garages.length) return null;
+  const ring = feature.points.map(([lon, lat]) => xy(lon, lat));
+  const inside = (x, y) => GARAGE_OPENINGS.inRing(x, y, ring);
+  const frames = [];
+  for (const g of garages) {
+    const f = garageFrameFor(g);
+    if (!f) continue;
+    garageCutStats.doors += 1;
+    f.depth = GARAGE_OPENINGS.bayDepth(f, inside);
+    frames.push(f);
+  }
+  // (Two garages back to back, or at a corner: their bays kept apart.)
+  GARAGE_OPENINGS.separateBays(frames);
+  for (let k = frames.length - 1; k >= 0; k -= 1) if (!(frames[k].depth > 0)) { garageCutStats.shallow += 1; frames.splice(k, 1); }
+  if (!frames.length) return null;
+  const source = geometry.index ? geometry.toNonIndexed() : geometry;
+  const names = Object.keys(source.attributes), out = Object.fromEntries(names.map((n) => [n, []]));
+  const groups = source.groups.length ? source.groups : [{ start: 0, count: source.attributes.position.count, materialIndex: 1 }];
+  const vertex = (i) => Object.fromEntries(names.map((n) => { const a = source.attributes[n]; return [n, Array.from(a.array.slice(i * a.itemSize, (i + 1) * a.itemSize))]; }));
+  const lerp = (a, b, t) => { const m = {}; for (const n of names) m[n] = a[n].map((v, k) => v + (b[n][k] - v) * t); m.p = m.position; return m; };
+  const result = new THREE.BufferGeometry();
+  const cutFrames = new Set();
+  let offset = 0;
+  for (const group of groups) {
+    const start = offset;
+    for (let i = group.start; i + 2 < group.start + group.count; i += 3) {
+      let pieces = [[vertex(i), vertex(i + 1), vertex(i + 2)].map((v) => ({ ...v, p: v.position }))];
+      const tri = pieces[0].map((v) => v.position);
+      if (group.materialIndex !== 0) for (const f of frames) {
+        if (!GARAGE_OPENINGS.inWallPlane(f, tri)) continue;
+        const project = (q) => [GARAGE_OPENINGS.onFrame(f, q.position[0], -q.position[2]).u, q.position[1]];
+        pieces = pieces.flatMap((P) => GARAGE_OPENINGS.outsideOpening(P, project, [f.u0, f.u1, f.base, f.base + f.height], lerp));
+        cutFrames.add(f);
+        garageCutStats.triangles += 1;
+      }
+      for (const P of pieces) for (let j = 1; j + 1 < P.length; j += 1) {
+        for (const v of [P[0], P[j], P[j + 1]]) for (const n of names) out[n].push(...v[n]);
+        offset += 3;
+      }
+    }
+    if (offset > start) result.addGroup(start, offset - start, group.materialIndex);
+  }
+  for (const n of names) result.setAttribute(n, new THREE.Float32BufferAttribute(out[n], source.attributes[n].itemSize));
+  if (source !== geometry) source.dispose();
+  geometry.dispose();
+  garageCutStats.cut += cutFrames.size;
+  garageCutStats.notInWall += frames.length - cutFrames.size;
+  return { geometry: result, frames: [...cutFrames] };
+}
+//: The garage behind an opening: a bare concrete floor, painted block walls and ceiling, lit from
+//: the street through its door (GARAGE_OPENINGS.garageBay).
+const garageBayMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+const GARAGE_BAY_TONE = { floor: 0x77746e, ceiling: 0xc9c4b8, side: 0xbdb6a8, back: 0xb1aa9c };
+function garageBayMesh(f) {
+  const quads = GARAGE_OPENINGS.garageBay(f, f.base, f.depth);
+  if (!quads.length) return null;
+  const position = [], color = [], c = new THREE.Color();
+  // Darker the further in from the door, the only light it has (and so it reads as a room with
+  // depth, not a flat colour filling the opening).
+  const inFrom = ([x, , z]) => Math.max(0, Math.min(1, -((x - f.cx) * f.nx + (-z - f.cy) * f.ny) / f.depth));
+  for (const { kind, q } of quads) {
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      c.setHex(GARAGE_BAY_TONE[kind]).multiplyScalar(1 - 0.6 * inFrom(q[k]));
+      position.push(...q[k]); color.push(c.r, c.g, c.b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, garageBayMaterial);
+  mesh.userData.surface = "garage_bay";
+  return mesh;
+}
+
 //: The inside faces of a shopfront building's outside walls, STOREFRONT_INNER_M in from the
 //: facade (outside any room's own lining, 0.08 m in), cut where the designed front has glass
 //: (glassOnRing), for the city's merged walls. Every wall then has both its faces: seen through
 //: the glass, a building with no room built in it shows its own far wall, not the street beyond.
 const STOREFRONT_INNER_M = 0.03;
 const storefrontInnerMaterial = new THREE.MeshLambertMaterial({ color: 0xd9d2c6, side: THREE.DoubleSide });
-function storefrontInnerFaces(feature, plan, bottom, height) {
+function storefrontInnerFaces(feature, plan, bottom, height, garages = []) {
   const local = (feature.points || []).map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; });
   if (local.length < 4 || !(height > 0.5)) return null;
   const ring = local[0][0] === local.at(-1)[0] && local[0][1] === local.at(-1)[1] ? local : [...local, local[0]];
   let area = 0;
   for (let i = 0; i + 1 < ring.length; i += 1) area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
-  const inward = area > 0 ? 1 : -1, glass = glassOnRing(ring, plan), position = [];
+  const inward = area > 0 ? 1 : -1, glass = new Map([...glassOnRing(ring, plan)].map(([k, v]) => [k, v.slice()])), position = [];
+  // A garage's opening goes through these faces too (docs/104): its span on its wall, from its
+  // foot to its head, as a window's glass is.
+  for (const f of garages) {
+    const ends = [f.u0, f.u1].map((u) => [f.a[0] + f.ux * u, -(f.a[1] + f.uy * u)]);
+    for (let i = 0; i + 1 < ring.length; i += 1) {
+      const [ax, az] = ring[i], [bx, bz] = ring[i + 1], len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.2 || !ends.every(([x, z]) => Math.abs(((x - ax) * (bz - az) - (z - az) * (bx - ax)) / len) < 0.01)) continue;
+      const [t0, t1] = ends.map(([x, z]) => ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)).sort((m, n) => m - n);
+      if (t1 <= 0 || t0 >= 1) continue;
+      if (!glass.has(i)) glass.set(i, []);
+      glass.get(i).push([Math.max(0, t0), Math.min(1, t1), f.base - bottom, f.base + f.height - bottom]);
+      break;
+    }
+  }
   const quad = (p, q, y0, y1) => position.push(p[0], y0, p[1], q[0], y0, q[1], q[0], y1, q[1], p[0], y0, p[1], q[0], y1, q[1], p[0], y1, p[1]);
   for (let i = 0; i + 1 < ring.length; i += 1) {
     const [ax, az] = ring[i], [bx, bz] = ring[i + 1], len = Math.hypot(bx - ax, bz - az);
@@ -1148,6 +1246,11 @@ function buildingMesh(feature) {
     geom=STORE_EXTERIOR_RUNTIME.renderer.cutWallBands(original,exteriorPlan,exteriorOrigin);
     original.dispose();
   }
+  // Its garages: each one's opening cut right through its wall, and the garage built behind it
+  // (docs/104). The door stands in the opening (garagePanel), not on a solid wall in front of it.
+  // (A building drawn as its mapped parts too: its walls are group 1, as an extrusion's are.)
+  const garageCut = feature.covered ? cutGarageOpenings(geom, feature) : null;
+  if (garageCut) geom = garageCut.geometry;
   // A house: a home with no shop in it. Its walls carry no painted windows; its real windows are
   // drawn on them (homeWindowLayout), the same ones its shell opens when the walker is there.
   const isHome = kind === "building" && ["residential", "generic"].includes(feature.archetype)
@@ -1349,6 +1452,12 @@ function buildingMesh(feature) {
               new THREE.Mesh(slice, part.materialIndex === 0 ? roof : walls), "building");
   }
   geom.dispose();
+  // The garages behind their doors: floor, sides, back and ceiling (hidden with the walls when the
+  // house's shell is drawn, whose own opening shows its own rooms).
+  for (const f of garageCut?.frames || []) {
+    const bay = garageBayMesh(f);
+    if (bay) addMerged("wall", bay, "building");
+  }
   // A flat roof stands inside its walls (PARAPET). Not on a building in parts, whose roofs are
   // its own shapes, nor on an outbuilding or a shed.
   if (kind === "building" && !shaped) {
@@ -1374,7 +1483,7 @@ function buildingMesh(feature) {
       // Its walls' inside faces: the designed front's windows are holes in the facade
       // (cutExteriorWallBands) and the facade is drawn from the street only, so a shop with no
       // room built behind its glass showed straight through to the street beyond.
-      const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height);
+      const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height,garageCut?.frames || []);
       if(inner)addMerged("wall",inner,"building"); }
     addGroundFacadeDetail(group, feature, seed, height, tint);
     addSouthFacadeDetail(group, feature, seed, height);
