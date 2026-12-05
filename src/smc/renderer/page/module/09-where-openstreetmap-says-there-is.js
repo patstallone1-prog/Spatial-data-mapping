@@ -1190,7 +1190,7 @@ function addJunctionSquares() {
             (q) => uOf(en(q)), (q) => vOf(en(q)), 0xffffff, 1.0);
           if (ramp) addMerged("walk:corner-square", ramp, "walk");
         }
-        stampPaved([lonLatFromXZ(K[0], K[1]), lonLatFromXZ(C[0], C[1])], Math.max(eA, eB) * 1.2, top);
+        stampPaved([lonLatFromXZ(K[0], K[1]), lonLatFromXZ(C[0], C[1])], Math.max(eA, eB) * 1.2, top, false);
         stampPavedRing([K, A1, C, B1], top);
         junctionSquares.push({ x: +mid[0].toFixed(2), z: +mid[1].toFixed(2), streets: names,
                                basis: "inferred", top: +top.toFixed(3),
@@ -1272,7 +1272,7 @@ function addPavementCorners() {
       if (!mesh) { skipped.shape += 1; continue; }
       addMerged(`walk:walk:${(Math.round(thickness / 0.05) * 0.05).toFixed(2)}`, mesh, "walk");
       stampPaved([lonLatFromXZ(K0[0], -K0[1]), lonLatFromXZ(C[0], -C[1])],
-                 Math.hypot(A0[0] - K0[0], A0[1] - K0[1]), top);
+                 Math.hypot(A0[0] - K0[0], A0[1] - K0[1]), top, false);
       stampPavedRing([K0, A0, C, B0].map(([east, north]) => [east, -north]), top);
       laid += 1;
     }
@@ -2200,6 +2200,7 @@ const TACTILE_PAD_MAX_W_M = 1.52;
 const TACTILE_TEXTURE_TILE_M = 0.48;
 const TACTILE_CLEARANCE_M = 0.10;
 const tactileWarningPads = [];
+const tactilePadStats = { slid: 0, unplaced: 0, steppedOn: 0, offWalk: 0, offWalkAt: [], notLaid: 0 };
 
 function tactilePadsOverlap(a, b) {
   for (const polygon of [a, b]) {
@@ -2258,20 +2259,55 @@ function tactilePadCorners(endpoint, intoCrossing, crossingWidth) {
   for (const narrowed of island ? [wide, TACTILE_PAD_MIN_W_M] : [wide]) {
     width = narrowed; cx = startX; cz = startZ;
     // (Onto an island ahead of the crossing's mapped end: up to ISLAND_LANDING_AHEAD_M on.)
-    for (let step = 0; step < (island ? 16 : 8); step += 1) {
+    // (Onto the walk where the crossing is mapped to end short of it: up to PAD_STEP_IN_M in.)
+    for (let step = 0; step * 0.25 < (island ? ISLAND_LANDING_AHEAD_M - 2 : PAD_STEP_IN_M); step += 1) {
       const corners = cornersAt();
       // (On an island it is the island that decides: the island is built round its crossings' pads
       // (module 15 kbIslandEvidence), and where the map's carriageway runs over it the pad was
       // refused for standing "in the road" and never laid.)
       if (island ? corners.every(([x, z]) => onSurveyedIsland(x, z, slack))
-          : (!insideCarriageway(cx, cz, 0.10) && !corners.some(([x, z]) => insideCarriageway(x, z, -0.05)))) {
-        return { corners, width, depth };
+          : (!insideCarriageway(cx, cz, 0.10) && !corners.some(([x, z]) => insideCarriageway(x, z, -0.05))
+             && padOnLaidPavement(corners, cx, cz))) {
+        if (step) tactilePadStats.steppedOn += 1;
+        return { corners, width, depth, cx, cz, ex, ez, outX, outZ, acrossX, acrossZ, island: !!island };
       }
       cx += outX * 0.25;
       cz += outZ * 0.25;
     }
   }
+  if (island) return null;
+  // No footway laid yet within reach: a crossing onto a plaza, a park's path or a frontage laid by
+  // the ground pass after the pads. There the pad goes where it always did -- clear of the
+  // carriageway, every corner on a paved cell -- and is counted.
+  width = wide; cx = startX; cz = startZ;
+  for (let step = 0; step * 0.25 < PAD_STEP_IN_M; step += 1) {
+    const corners = cornersAt();
+    if (!insideCarriageway(cx, cz, 0.10) && !corners.some(([x, z]) => insideCarriageway(x, z, -0.05))
+        && corners.every(([x, z]) => pavementTopAt(x, z) !== undefined)) {
+      tactilePadStats.offWalk += 1;
+      if (tactilePadStats.offWalkAt.length < 40) tactilePadStats.offWalkAt.push([+ex.toFixed(1), +ez.toFixed(1)]);
+      return { corners, width, depth, cx, cz, ex, ez, outX, outZ, acrossX, acrossZ, island: false };
+    }
+    cx += outX * 0.25;
+    cz += outZ * 0.25;
+  }
+  tactilePadStats.notLaid += 1;
   return null;
+}
+//: A pad lies on the footway as laid, all of it: each corner (a hand's breadth in) on a piece of
+//: pavement that was drawn (pavementSurfaceAt: the ribbons and the corner slabs, exactly). Clear
+//: of the carriageway is not enough -- where a corner's slab is cut back on the diagonal, the
+//: ground between the two carriageways is neither road nor walk, and a pad laid to the crossing's
+//: mapped end hung over the asphalt there (Avila & Chestnut, 2026-12-04). It steps in along its
+//: crossing until it is on the walk.
+const PAD_ON_WALK_IN_M = 0.08;
+const PAD_STEP_IN_M = 4.0;
+function padOnLaidPavement(corners, cx, cz) {
+  if (typeof pavementSurfaceAt !== "function") return true;
+  return corners.every(([x, z]) => {
+    const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1;
+    return pavementSurfaceAt(x + dx / d * PAD_ON_WALK_IN_M, z + dz / d * PAD_ON_WALK_IN_M) !== null;
+  });
 }
 //: Whether a crossing's end at (x, z) lands on an island the survey has (module 15): one within
 //: 2 m of it, or ahead of it along the crossing (outX, outZ) within ISLAND_LANDING_AHEAD_M. The
@@ -2288,70 +2324,6 @@ function padOnSurveyedIsland(x, z, outX, outZ) {
 function onSurveyedIsland(x, z, slack) {
   return typeof surveyedIslandAt === "function"
     && [[0, 0], [slack, 0], [-slack, 0], [0, slack], [0, -slack]].some(([dx, dz]) => surveyedIslandAt(x + dx, z + dz));
-}
-
-function crossingLandingCorners(endpoint, intoCrossing, crossingWidth) {
-  // Derive concrete from the SAME accepted yellow rectangle. Independently
-  // walking two rectangles away from the road left asphalt between them.
-  const pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
-  if (!pad) return null;
-  const [a, b, , d] = pad.corners;
-  const ux = (d[0] - a[0]) / pad.depth, uz = (d[1] - a[1]) / pad.depth;
-  const vx = (b[0] - a[0]) / pad.width, vz = (b[1] - a[1]) / pad.width;
-  const border = 0.16, back = 0.64;
-  let front = Math.min(border, TACTILE_PAD_SETBACK_M), side = border;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const corners = [
-      [a[0] - vx * side - ux * front, a[1] - vz * side - uz * front],
-      [b[0] + vx * side - ux * front, b[1] + vz * side - uz * front],
-      [b[0] + vx * side + ux * (pad.depth + back), b[1] + vz * side + uz * (pad.depth + back)],
-      [a[0] - vx * side + ux * (pad.depth + back), a[1] - vz * side + uz * (pad.depth + back)],
-    ];
-    if (!corners.some(([x, z]) => insideCarriageway(x, z, -0.05))
-        && (typeof padOnSurveyedIsland !== "function" || !padOnSurveyedIsland(...pad.corners[0]) || corners.every(([x, z]) => onSurveyedIsland(x, z, 0.2)))) {
-      return { corners, width: pad.width + side * 2, depth: pad.depth + front + back };
-    }
-    front *= 0.5; side *= 0.5;
-  }
-  // A flare failing at a tightly curved kerb must not leave the yellow bare.
-  return { corners: pad.corners, width: pad.width, depth: pad.depth };
-}
-
-function addCrossingLandingPad(endpoint, intoCrossing, crossingWidth, y) {
-  const pad = crossingLandingCorners(endpoint, intoCrossing, crossingWidth);
-  if (!pad) return false;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute([
-    pad.corners[0][0], y, pad.corners[0][1],
-    pad.corners[1][0], y, pad.corners[1][1],
-    pad.corners[2][0], y, pad.corners[2][1],
-    pad.corners[3][0], y, pad.corners[3][1],
-  ], 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute([
-    0, 0,
-    pad.width / WALK_UV_M, 0,
-    pad.width / WALK_UV_M, pad.depth / WALK_UV_M,
-    0, pad.depth / WALK_UV_M,
-  ], 2));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    map: SIDEWALK, color: 0xffffff, roughness: 0.94, metalness: 0.0,
-    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5,
-    polygonOffsetUnits: -10,
-  }));
-  mesh.userData.surface = "walk";
-  addMerged("crossing:landing", mesh, "walk");
-  return true;
-}
-
-function addCrossingLandingPads(points, crossingWidth, y) {
-  if (!points || points.length < 2) return 0;
-  let added = 0;
-  if (addCrossingLandingPad(points[0], points[1], crossingWidth, y)) added += 1;
-  if (addCrossingLandingPad(points[points.length - 1], points[points.length - 2],
-                            crossingWidth, y)) added += 1;
-  return added;
 }
 
 function addCrossingAsphaltBackstop(points, crossingWidth, roadTop) {
@@ -2378,18 +2350,57 @@ function addCrossingAsphaltBackstop(points, crossingWidth, roadTop) {
   return true;
 }
 
+window.kerbsideTactilePadStats = () => ({ ...tactilePadStats, pads: tactileWarningPads.length });
 window.kerbsideTactilePads = (x, z, r = 30) => tactileWarningPads
   .filter((c) => Math.hypot(c[0][0] - x, c[0][1] - z) < r).map((c) => c.map(([a, b]) => [+a.toFixed(2), +b.toFixed(2)]));
+//: Every pad laid, with its frame, for the ramp it sits on (module 19 crossingRampDrops): the kerb
+//: point (ex, ez), out of the road into the walk (outX, outZ), along the kerb (acrossX, acrossZ),
+//: its width, depth and centre, and whether it is on an island.
+const tactilePadFrames = [];
+//: How far a pad may slide along its kerb, within its own crossing's band, to clear another
+//: crossing's pad (m), and the step it slides by.
+const TACTILE_SLIDE_STEP_M = 0.1;
+const TACTILE_SLIDE_IN_M = 1.5;
 function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
-  const pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
+  let pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
   if (!pad) return false;
-  // Two mapped arms can terminate on one physical corner ramp. Keep one complete rectangle
-  // there instead of stacking perpendicular pads into a yellow L/plus.
-  if (tactileWarningPads.some((corners) => tactilePadsOverlap(corners, pad.corners))) return false;
+  // Every crossing has its own pad: two crossings ending at one corner never share one, and two
+  // pads never overlap (the owner, 2026-12-04). Where this crossing's pad would lie on another's,
+  // it slides along the kerb within its own crossing's band, narrowed to the least width if it
+  // must; only where no place in the band is clear is it left out.
+  if (tactileWarningPads.some((corners) => tactilePadsOverlap(corners, pad.corners))) {
+    const shifted = (p, by, width, inBy = 0) => {
+      const cx = p.cx + p.acrossX * by + p.outX * inBy, cz = p.cz + p.acrossZ * by + p.outZ * inBy, w = width / 2, d = p.depth / 2;
+      const corners = [
+        [cx - p.acrossX * w - p.outX * d, cz - p.acrossZ * w - p.outZ * d],
+        [cx + p.acrossX * w - p.outX * d, cz + p.acrossZ * w - p.outZ * d],
+        [cx + p.acrossX * w + p.outX * d, cz + p.acrossZ * w + p.outZ * d],
+        [cx - p.acrossX * w + p.outX * d, cz - p.acrossZ * w + p.outZ * d],
+      ];
+      return { ...p, corners, width, cx, cz, ex: p.ex + p.acrossX * by, ez: p.ez + p.acrossZ * by };
+    };
+    // (And further in along its own crossing, a step at a time, where two crossings meet at the
+    // point of a corner and both their pads stepped in to the same place.)
+    let found = null;
+    for (let inBy = 0; !found && inBy <= TACTILE_SLIDE_IN_M + 1e-9; inBy += 0.25)
+    for (const width of [pad.width, TACTILE_PAD_MIN_W_M]) {
+      const room = Math.max(0, (crossingWidth - width) / 2);
+      for (let k = inBy > 0 ? 0 : 1; !found && k * TACTILE_SLIDE_STEP_M <= room + 1e-9; k += 1) {
+        for (const sign of [1, -1]) {
+          const q = shifted(pad, sign * k * TACTILE_SLIDE_STEP_M, width, inBy);
+          const onGround = q.island ? q.corners.every(([x, z]) => onSurveyedIsland(x, z, 0.2))
+            : !q.corners.some(([x, z]) => insideCarriageway(x, z, -0.05)) && padOnLaidPavement(q.corners, q.cx, q.cz);
+          if (onGround && !tactileWarningPads.some((corners) => tactilePadsOverlap(corners, q.corners))) { found = q; break; }
+        }
+      }
+      if (found) break;
+    }
+    if (!found) { tactilePadStats.unplaced += 1; return false; }
+    tactilePadStats.slid += 1;
+    pad = found;
+  }
   tactileWarningPads.push(pad.corners);
-  // Replace the separate dark-grey ramp decal with continuous sidewalk concrete.
-  // This landing includes the entire accepted pad, not just its rear edge.
-  addCrossingLandingPad(endpoint, intoCrossing, crossingWidth, y - 0.012);
+  tactilePadFrames.push(pad);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([
     pad.corners[0][0], y, pad.corners[0][1],

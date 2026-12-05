@@ -606,6 +606,30 @@ function colorCurbRecordLines(record) {
            lonLatFromXZ(kerb.x + kerb.ax * half, kerb.z + kerb.az * half)]];
 }
 
+//: The owner, 2026-12-04: "make sure the curb edges also have shadows so you can really see the
+//: height". A kerb's street face turns from the sky to the street, and the sun's shadow of a six
+//: inch step is a texel or two of the fine map: so the face carries its own shade, in its vertex
+//: colour (over the paint), darkest where it faces straight out, none on the top. The kerb also
+//: casts in the fine shadow map (docs/fine-shadows.mjs: a kerb is not ground).
+const KERB_FACE_SHADE = { face: 0.55 };
+function shadeKerbFaces() {
+  let shaded = 0;
+  groups.streets.traverse((o) => {
+    if (!o.isMesh || o.userData?.surface !== "kerb" || o.userData.faceShaded) return;
+    const col = o.geometry.getAttribute("color"), nor = o.geometry.getAttribute("normal");
+    if (!col || !nor) return;
+    for (let i = 0; i < col.count; i += 1) {
+      // (Street ribbons are wound face down and drawn both sides: the top is |y| = 1 either way.)
+      const up = Math.min(1, Math.abs(nor.getY(i)));
+      const k = KERB_FACE_SHADE.face + (1 - KERB_FACE_SHADE.face) * up * up;
+      col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
+    }
+    col.needsUpdate = true;
+    o.userData.faceShaded = true;
+    shaded += 1;
+  });
+  return shaded;
+}
 function addOfficialCurbZoneBands(records) {
   // Kerb paint, painted onto the kerb.
   //
@@ -2095,6 +2119,8 @@ async function renderStreetFurniture(furniture, transit = null, creatives = {}, 
     // The paint inventory first, then the policy zones that are paint by definition.
     curb_zone_bands: addOfficialCurbZoneBands((official.color_curbs || []).concat(official.curb_zones || [],
       municipalCurbs)),
+    // Then each kerb's face in its own shade, over its paint (docs/103).
+    kerb_faces_shaded: shadeKerbFaces(),
     bus_zone_paint: addBusZonePaint((official.curb_zones || [])
       .filter((zone) => zone.policy_category === "Transit Vehicle Loading"), paintPlan),
     stop_zone_paint: claimStopZones(paintPlan),

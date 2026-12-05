@@ -118,28 +118,37 @@ console.log(JSON.stringify({length:wayLength(span),source:span.provenance}));
     assert result["source"] == "road_width_fallback"
 
 
-def test_warning_panel_and_pavement_landing_share_location_even_at_skew_kerb():
+def test_warning_panel_stands_clear_of_the_carriageway_at_a_skew_kerb_and_keeps_its_frame():
     js = _page_js()
-    result = run("\n".join([
+    pads = lambda walk_from: run("\n".join([
         "const TACTILE_PAD_MIN_W_M=1.22,TACTILE_PAD_MAX_W_M=1.52,TACTILE_PAD_DEPTH_M=.91,TACTILE_PAD_SETBACK_M=.18;",
+        "const PAD_STEP_IN_M=4,PAD_ON_WALK_IN_M=.08,ISLAND_LANDING_AHEAD_M=6;",
+        "const tactilePadStats={steppedOn:0,offWalk:0,offWalkAt:[],notLaid:0};",
         "function xy(x,z){return [x,-z];}function insideCarriageway(x,z,slack){return z<slack;}",
-        _extract("tactilePadCorners", js), _extract("crossingLandingCorners", js),
+        # The walk as laid begins ``walk_from`` m in from the carriageway's edge (z = 0).
+        f"function pavementSurfaceAt(x,z){{return z>={walk_from}?0.15:null;}}",
+        "function pavementTopAt(x,z){return z>=0?0.15:undefined;}",
+        _extract("tactilePadCorners", js),
+        _extract("padOnLaidPavement", js),
         "console.log(JSON.stringify([0,.4,1].map(x=>{const a=[x,.1],b=[x-1,-5];",
-        "return {pad:tactilePadCorners(a,b,3.7),landing:crossingLandingCorners(a,b,3.7)};})));",
+        "return tactilePadCorners(a,b,3.7);})));",
     ]))
-    def contained(point, polygon):
-        # Convex quad: all edge crosses have a common sign (boundary included).
-        crosses = []
-        for a, b in zip(polygon, polygon[1:] + polygon[:1], strict=True):
-            crosses.append((b[0]-a[0])*(point[1]-a[1]) - (b[1]-a[1])*(point[0]-a[0]))
-        return min(crosses) >= -1e-6 or max(crosses) <= 1e-6
-    for record in result:
-        assert record["pad"] and record["landing"]
-        assert all(contained(p, record["landing"]["corners"]) for p in record["pad"]["corners"])
-        assert all(p[1] >= -.05 for p in record["landing"]["corners"])
+    result = pads(0)
+    # A crossing mapped to end short of the walk: its pad steps in along it until all of it is on
+    # the walk as laid -- never left hanging over the ground between (docs/103).
+    for pad in pads(1.5):
+        assert pad and min(p[1] for p in pad["corners"]) >= 1.5 - 0.08 - 1e-9
+        assert min(p[1] for p in pad["corners"]) < 1.5 + 0.35
+    for pad in result:
+        assert pad and all(p[1] >= -.05 for p in pad["corners"])
+        # The frame the ramp under it is built from (docs/103, module 19 crossingRampDrops).
+        assert abs(pad["outX"] ** 2 + pad["outZ"] ** 2 - 1) < 1e-9
+        assert abs(pad["outX"] * pad["acrossX"] + pad["outZ"] * pad["acrossZ"]) < 1e-9
     body = _extract("addTactileWarningPad", js)
-    assert 'addMerged("crossing:ramp"' not in body
-    assert "addCrossingLandingPad(endpoint, intoCrossing, crossingWidth, y - 0.012)" in body
+    # No concrete decal laid over the squares round the pad: the ramp under it is the walk itself.
+    assert "addCrossingLandingPad" not in body and "crossingLandingCorners" not in js
+    # A pad that would lie on another crossing's slides along its kerb; it is never shared.
+    assert "tactilePadStats.slid += 1" in body and "tactilePadFrames.push(pad)" in body
 
 
 def test_lane_offsets_outside_the_drawn_carriageway_are_not_painted():

@@ -102,7 +102,7 @@ def test_front_and_landing_both_reach_recessed_door():
 
 def test_junction_signal_anchor_can_reach_pavement_without_entering_building():
     out = run_js(["nearestGroundOffRoad", "furnitureAnchor"], """
-      const FURNITURE_SNAP_REACH_M=12,FURNITURE_KERB_SETBACK_M=0.45;
+      const FURNITURE_SNAP_REACH_M=12,FURNITURE_KERB_SETBACK_M=0.45,FURNITURE_KERB_CLEAR_M=0.3;
       const ROAD_TOP_M=0.1,KERB_FALLBACK=0.126;
       function xy(x,y){return [x,y];}
       function insideBikeLane(){return false;}

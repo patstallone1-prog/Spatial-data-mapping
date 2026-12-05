@@ -129,12 +129,12 @@ test("quoins and dentils keep clear of the openings; brackets only under a flat 
   assert.ok(!frontBands(6, cuts, { floors: [2.6], top: 8, flat: false, style: { ...style, belt: "none" } }).some((b) => b.kind === "belt"));
 });
 
-test("the shell: trim casts no shadow (no black line under a belt), no grime band at the foot", async () => {
+test("the shell: trim casts no shadow (no black line under a belt), no weathering on the walls", async () => {
   const { readFileSync } = await import("node:fs");
   const M25 = readFileSync(new URL("../src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", import.meta.url), "utf8");
   assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster\]\)\);/);
   assert.match(M25, /mesh\.castShadow = !material\.transparent && \(!casting \|\| casting\.has\(material\)\);/);
-  assert.match(M25, /if \(q\.kind === "grime"\) continue;/);
+  assert.ok(!M25.includes("D.weathering(") && !M25.includes("HOUSE_WEATHER"), "no grime band, no streaks under the sills");
   // Each house its own style; lamps, lanterns, downlights and cameras drawn.
   assert.match(M25, /const style = D\?\.houseStyle \? D\.houseStyle\(seed, spec\.material\?\.name\) : null;/);
   for (const k of ["lantern", "downlight", "camera", "doorbell_camera"]) assert.ok(M25.includes(`b.kind === "${k}"`), k);

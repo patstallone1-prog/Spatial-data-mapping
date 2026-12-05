@@ -12,7 +12,7 @@ const DROP_MAX_EDGE_M = 0.9;
 //: Where a car may not stand at the kerb, as the street is drawn: every driveway let down
 //: (filled here) and every stretch of painted kerb (addOfficialCurbZoneBands). The living city
 //: parks only where neither is (kerbParking).
-const KERB_RULES = { drops: [], paint: [], paintGrid: null, dropGrid: null };
+const KERB_RULES = { drops: [], ramps: [], paint: [], paintGrid: null, dropGrid: null };
 //: A generator: the build runs it between frames (dropKerbsAtDrivewaysSteps). The arrays of a
 //: plain attribute are read directly -- getX and getComponent a value at a time were most of its
 //: half second a window (2026-11-05); they return the same numbers.
@@ -117,6 +117,178 @@ function photoKerbDrop(g) {
   photoDropStats.noKerb += 1;
   return null;
 }
+// ---- the curb ramp under every crossing's pad (docs/103) ----
+//
+// The owner, 2026-12-04: the pad lies level with the street, on the pavement let down to it; the
+// ramp's shape is drawn in the walk in a grey a shade off the walk's, its inner line where the
+// footway first starts down, its edges cutting the squares, never laid over them. Two pads at one
+// corner may share one shape, sloping both ways; a pad is never two crossings'. The shapes are
+// docs/crossing-ramps.mjs; here they are let down with the driveways, on the walk's own vertices.
+const CROSSING_RAMPS = await import(sharedAsset("crossing-ramps.mjs"));
+const crossingRampStats = { pads: 0, ramps: 0, joined: 0, noRoom: 0, dropped: 0, cut: 0, setbacks: 0 };
+window.kerbsideCrossingRamps = (x = null, z = null, r = 30) => ({ ...crossingRampStats,
+  shapes: KERB_RULES.ramps.filter((d) => x === null || Math.hypot(d.kerb[0] - x, d.kerb[1] - z) < r).slice(0, 400)
+    .map((d) => ({ pads: d.pads.length, inner: +d.inner.toFixed(2), at: d.kerb.map((v) => +v.toFixed(1)), ...(x === null ? {} : { shape: d.shape.map((p) => p.map((v) => +v.toFixed(2))), level: d.level.map((p) => p.map((v) => +v.toFixed(2))) }) })) });
+//: The ramps, from the pads module 09 laid (tactilePadFrames): none on an island (the crossing
+//: goes over it at the street's level already).
+function crossingRampDrops() {
+  const frames = typeof tactilePadFrames !== "undefined" ? tactilePadFrames.filter((p) => !p.island) : [];
+  crossingRampStats.pads = frames.length;
+  const room = (x, z) => pavementTopAt(x, z) !== undefined && !insideCarriageway(x, z, -0.05) && !buildingAt(x, z);
+  // (The walk as laid, exactly: where it ends in front of a pad is the pad's kerb.)
+  const onWalk = (x, z) => pavementSurfaceAt(x, z) !== null;
+  const ramps = [];
+  for (const pad of frames) {
+    const r = CROSSING_RAMPS.rampOf(pad, room, CROSSING_RAMPS.RAMP, TACTILE_PAD_SETBACK_M, onWalk);
+    if (r) ramps.push(r); else crossingRampStats.noRoom += 1;
+  }
+  const joined = CROSSING_RAMPS.joinRamps(ramps);
+  crossingRampStats.ramps = joined.length;
+  crossingRampStats.joined = joined.filter((r) => r.pads.length > 1).length;
+  crossingRampStats.dropped = ramps.length - joined.reduce((n, r) => n + r.pads.length, 0);
+  return joined;
+}
+//: A walk or kerb mesh's triangles cut along every ramp's outline that crosses them: { geometry,
+//: inside (per triangle, 1 where it lies in a ramp) }, or null where no ramp touches the mesh. The
+//: cut points carry every attribute (uv, colour) across. Interleaved meshes are left whole.
+function* crossingRampCutSteps(geometry, grid, cell) {
+  const names = Object.keys(geometry.attributes);
+  const attrs = names.map((n) => geometry.getAttribute(n));
+  if (attrs.some((a) => a.isInterleavedBufferAttribute)) return null;
+  const pi = names.indexOf("position");
+  const P = attrs[pi].array, count = attrs[pi].count;
+  const index = geometry.getIndex();
+  const I = index ? index.array : null;
+  const triangles = I ? index.count / 3 : count / 3;
+  const vertexOf = (t, k) => (I ? I[t * 3 + k] : t * 3 + k);
+  const rampsAt = (minX, maxX, minZ, maxZ) => {
+    let found = null;
+    for (let ix = Math.floor(minX / cell); ix <= Math.floor(maxX / cell); ix += 1) for (let iz = Math.floor(minZ / cell); iz <= Math.floor(maxZ / cell); iz += 1) {
+      for (const d of grid.get(`${ix}:${iz}`) || []) if (d.ramp && d.maxX >= minX && d.minX <= maxX && d.maxZ >= minZ && d.minZ <= maxZ) (found ||= new Set()).add(d);
+    }
+    return found;
+  };
+  const rowOf = (v) => attrs.map((a) => { const n = a.itemSize, r = new Array(n); for (let c = 0; c < n; c += 1) r[c] = a.array[v * n + c]; return r; });
+  const lerp = (a, b, t) => { const rows = a.rows.map((r, k) => r.map((x, c) => x + (b.rows[k][c] - x) * t)); return { v: -1, rows, p: [rows[pi][0], rows[pi][2]] }; };
+  const extra = attrs.map(() => []);
+  let next = count, touched = false;
+  const outIndex = [], inside = [];
+  const emit = (poly, flag) => {
+    const ids = poly.map((q) => { if (q.v >= 0) return q.v; q.rows.forEach((r, k) => extra[k].push(...r)); return (q.v = next++); });
+    for (let k = 1; k + 1 < ids.length; k += 1) { outIndex.push(ids[0], ids[k], ids[k + 1]); inside.push(flag); }
+  };
+  for (let t = 0; t < triangles; t += 1) {
+    if ((t & 8191) === 8191) yield;
+    const a = vertexOf(t, 0), b = vertexOf(t, 1), c = vertexOf(t, 2);
+    const xs = [P[a * 3], P[b * 3], P[c * 3]], zs = [P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]];
+    const ramps = rampsAt(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
+    if (!ramps) { outIndex.push(a, b, c); inside.push(0); continue; }
+    let pieces = [[a, b, c].map((v) => ({ v, rows: rowOf(v), p: [P[v * 3], P[v * 3 + 2]] }))];
+    const kept = [];
+    for (const r of ramps) {
+      const rest = [];
+      for (const poly of pieces) {
+        if (!CROSSING_RAMPS.convexMeet(poly.map((q) => q.p), r.shape, 0)) { rest.push(poly); continue; }
+        const { inside: inn, outside } = CROSSING_RAMPS.clipByShape(poly, r.shape, lerp);
+        if (inn) kept.push(inn);
+        rest.push(...outside);
+      }
+      pieces = rest;
+    }
+    const whole = (poly) => poly.length === 3 && poly.every((q) => q.v >= 0);
+    if (!kept.length && pieces.length === 1 && whole(pieces[0])) { outIndex.push(a, b, c); inside.push(0); continue; }
+    if (kept.length === 1 && !pieces.length && whole(kept[0])) { outIndex.push(a, b, c); inside.push(1); touched = true; continue; }
+    for (const poly of kept) emit(poly, 1);
+    for (const poly of pieces) emit(poly, 0);
+    touched = true;
+  }
+  if (!touched) return null;
+  crossingRampStats.cut += 1;
+  const out = new THREE.BufferGeometry();
+  names.forEach((n, k) => {
+    const src = attrs[k], arr = new src.array.constructor(src.array.length + extra[k].length);
+    arr.set(src.array); arr.set(extra[k], src.array.length);
+    out.setAttribute(n, new THREE.BufferAttribute(arr, src.itemSize, src.normalized));
+  });
+  out.setIndex(outIndex);
+  return { geometry: out, inside: Uint8Array.from(inside) };
+}
+//: A ramp's walk in its own mesh, in the walk's material a shade greyer (the same squares, the
+//: same joints): so it reads as the ramp, and its edge is the cut.
+const rampMaterials = new Map();
+function crossingRampMaterial(m) {
+  let r = rampMaterials.get(m);
+  if (!r) { r = m.clone(); r.color.multiplyScalar(0.64); r.color.b *= 1.06; r.userData = { ...m.userData, crossingRamp: true }; rampMaterials.set(m, r); }
+  return r;
+}
+function rampsOutOf(o, inside, add = true) {
+  const g = o.geometry, index = g.getIndex();
+  if (!index || Array.isArray(o.material) || (add && !o.parent)) return null;
+  const I = index.array, keep = [], ramp = [];
+  for (let t = 0; t < inside.length; t += 1) (inside[t] ? ramp : keep).push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]);
+  if (!ramp.length) return null;
+  const slot = new Map(), order = [];
+  const local = ramp.map((v) => { let s = slot.get(v); if (s === undefined) { slot.set(v, s = order.length); order.push(v); } return s; });
+  const part = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const src = g.getAttribute(name), size = src.itemSize, out = new Float32Array(order.length * size);
+    order.forEach((v, i) => { for (let k = 0; k < size; k += 1) out[i * size + k] = src.array[v * size + k]; });
+    part.setAttribute(name, new THREE.BufferAttribute(out, size, src.normalized));
+  }
+  part.setIndex(local);
+  part.computeBoundingSphere();
+  g.setIndex(keep);
+  const mesh = new THREE.Mesh(part, crossingRampMaterial(o.material));
+  mesh.name = `${o.name || "walk"}:ramp`;
+  mesh.userData = { ...o.userData, crossingRamp: true };
+  mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
+  mesh.matrixAutoUpdate = o.matrixAutoUpdate; mesh.matrix.copy(o.matrix); mesh.matrixWorldNeedsUpdate = true;
+  mesh.renderOrder = o.renderOrder; mesh.castShadow = o.castShadow; mesh.receiveShadow = o.receiveShadow;
+  mesh.frustumCulled = o.frustumCulled; mesh.layers.mask = o.layers.mask;
+  if (add) o.parent.add(mesh);
+  return mesh;
+}
+//: The ramps let into a walk laid after the streets were (the ground pass's setback paving,
+//: module 18), while it is still flat: cut along their outlines and lowered as the street's walks
+//: were. Returns the ramp's own mesh for the caller to lay beside it, or null.
+let crossingRampGrid = null;
+function crossingRampsOnto(mesh) {
+  // (The ground pass may run before this module's own steps: then there are no ramps yet.)
+  try { if (!KERB_RULES.ramps.length) return null; } catch { return null; }
+  if (!KERB_RULES.ramps.length || !mesh?.geometry || Array.isArray(mesh.material)) return null;
+  const cell = 6.0;
+  if (!crossingRampGrid || crossingRampGrid.count !== KERB_RULES.ramps.length) {
+    crossingRampGrid = new Map(); crossingRampGrid.count = KERB_RULES.ramps.length;
+    for (const r of KERB_RULES.ramps) for (let ix = Math.floor(r.minX / cell); ix <= Math.floor(r.maxX / cell); ix += 1)
+      for (let iz = Math.floor(r.minZ / cell); iz <= Math.floor(r.maxZ / cell); iz += 1) {
+        const key = `${ix}:${iz}`; let b = crossingRampGrid.get(key); if (!b) crossingRampGrid.set(key, b = []); b.push(r);
+      }
+  }
+  const grid = crossingRampGrid;
+  const run = (gen) => { let r = gen.next(); while (!r.done) r = gen.next(); return r.value; };
+  const finer = run(subdivideNearDropsSteps(mesh.geometry, grid, cell));
+  if (finer !== mesh.geometry) { mesh.geometry.dispose(); mesh.geometry = finer; }
+  const cut = run(crossingRampCutSteps(mesh.geometry, grid, cell));
+  if (!cut) return null;
+  mesh.geometry.dispose(); mesh.geometry = cut.geometry;
+  const pos = mesh.geometry.getAttribute("position"), gutter = ROAD_TOP_M + 0.002;
+  for (let i = 0; i < pos.count; i += 1) {
+    const y = pos.getY(i);
+    if (y < ROAD_TOP_M + 0.03) continue;
+    const x = pos.getX(i), z = pos.getZ(i);
+    let lowest = y;
+    for (const r of grid.get(`${Math.floor(x / cell)}:${Math.floor(z / cell)}`) || []) {
+      const h = CROSSING_RAMPS.rampHeight(r, x, z, y, gutter);
+      if (h !== null && h < lowest) lowest = h;
+    }
+    if (lowest < y - 1e-4) pos.setY(i, lowest);
+  }
+  pos.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+  mesh.geometry.computeBoundingSphere();
+  crossingRampStats.setbacks += 1;
+  return rampsOutOf(mesh, cut.inside, false);
+}
 function* dropKerbsAtDrivewaysSteps(ways) {
   const cell = 6.0;
   const grid = new Map();
@@ -180,11 +352,26 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       openings += 1;
     }
   }
+  // The curb ramp under every crossing's pad, let down the same way (docs/103, crossingRampDrops).
+  for (const ramp of crossingRampDrops()) {
+    const xs = ramp.shape.map((p) => p[0]), zs = ramp.shape.map((p) => p[1]);
+    Object.assign(ramp, { ramp: true, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
+    KERB_RULES.ramps.push(ramp);
+    for (let ix = Math.floor(ramp.minX / cell); ix <= Math.floor(ramp.maxX / cell); ix += 1) {
+      for (let iz = Math.floor(ramp.minZ / cell); iz <= Math.floor(ramp.maxZ / cell); iz += 1) {
+        const key = `${ix}:${iz}`;
+        let bucket = grid.get(key);
+        if (!bucket) grid.set(key, bucket = []);
+        bucket.push(ramp);
+      }
+    }
+    openings += 1;
+  }
   if (!openings) return 0;
   const gutter = ROAD_TOP_M + 0.002;
   let lowered = 0;
   const dropped = [];
-  groups.streets.traverse((o) => { if (o.isMesh && ["walk", "walk_narrow", "kerb"].includes(o.userData.surface)) dropped.push(o); });
+  groups.streets.traverse((o) => { if (o.isMesh && ["walk", "walk_narrow", "kerb", "tactile_warning"].includes(o.userData.surface)) dropped.push(o); });
   for (const o of dropped) {
     // The kerb and the pavement carry a vertex every few metres along the street. Lowering only
     // the ones inside a driveway let the drop run on, as one long slope, to the next vertex
@@ -192,8 +379,12 @@ function* dropKerbsAtDrivewaysSteps(ways) {
     // are split first, so the drop is made exactly where the driveway is and nowhere else.
     const finer = yield* subdivideNearDropsSteps(o.geometry, grid, cell);
     if (finer !== o.geometry) { o.geometry.dispose(); o.geometry = finer; }
+    // And cut exactly along each ramp's outline, so its grey ends on a line through the squares
+    // rather than on the triangles' stair (crossingRampCut).
+    const cut = o.userData.surface === "tactile_warning" ? null : yield* crossingRampCutSteps(o.geometry, grid, cell);
+    if (cut) { o.geometry.dispose(); o.geometry = cut.geometry; }
     const pos = o.geometry.getAttribute("position");
-    let touched = false;
+    let touched = !!cut;
     for (let i = 0; i < pos.count; i += 1) {
       if ((i & 8191) === 8191) yield;
       const y = pos.getY(i);
@@ -204,6 +395,11 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       if (!bucket) continue;
       let lowest = y;
       for (const d of bucket) {
+        if (d.ramp) {
+          const h = CROSSING_RAMPS.rampHeight(d, x, z, y, gutter);
+          if (h !== null && h < lowest) lowest = h;
+          continue;
+        }
         const dx = x - d.x;
         const dz = z - d.z;
         const inward = dx * d.ox + dz * d.oz;
@@ -227,7 +423,8 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       pos.needsUpdate = true;
       o.geometry.computeVertexNormals();
       o.geometry.computeBoundingSphere();
-      if (o.userData.surface !== "kerb") apronsOutOf(o, grid, cell);
+      if (cut && (o.userData.surface === "walk" || o.userData.surface === "walk_narrow")) rampsOutOf(o, cut.inside);
+      if (o.userData.surface !== "kerb" && o.userData.surface !== "tactile_warning") apronsOutOf(o, grid, cell);
     }
     yield;
   }
@@ -251,6 +448,7 @@ function apronsOutOf(o, grid, cell) {
     const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     let over = false;
     for (const d of grid.get(`${Math.floor(x / cell)}:${Math.floor(z / cell)}`) || []) {
+      if (d.ramp) continue;
       const dx = x - d.x, dz = z - d.z, inward = dx * d.ox + dz * d.oz;
       if (inward >= -0.35 && inward <= d.depth && Math.abs(-dx * d.oz + dz * d.ox) <= d.half + APRON_FLARE_M / 2) { over = true; break; }
     }
@@ -284,6 +482,87 @@ function apronsOutOf(o, grid, cell) {
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.ways));
 Object.assign(garageStats, { photoKerbCuts: photoDropStats.cut, photoKerbMissing: photoDropStats.noKerb });
+//: Every kerb measured where it is laid, before the lift (docs/103: "some are drawing on the ground
+//: and others not at all"): along each walk's street edge (NEAR_SURFACE.walkGrid's lines of this
+//: page), every 2 m, whether a kerb tile stands within 0.35 m, and how high its top is; and the
+//: kerb tiles lying at the road's own height away from any driveway or ramp.
+function kerbAudit() {
+  const cell = 1.0, tops = new Map();
+  let flat = 0, flatAt = [];
+  groups.streets.traverse((o) => {
+    if (!o.isMesh || o.userData.surface !== "kerb") return;
+    const P = o.geometry.getAttribute("position"), I = o.geometry.getIndex(), n = I ? I.count : P.count;
+    for (let t = 0; t < n; t += 3) {
+      const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
+      const x = (P.getX(a) + P.getX(b) + P.getX(c)) / 3, z = (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3;
+      const y = Math.max(P.getY(a), P.getY(b), P.getY(c));
+      const key = `${Math.floor(x / cell)}:${Math.floor(z / cell)}`;
+      tops.set(key, Math.max(tops.get(key) ?? -Infinity, y));
+    }
+  });
+  const lowAt = (x, z) => {
+    for (const d of KERB_RULES.drops) if (Math.abs(x - d.x) < 6 && Math.abs(z - d.z) < 6) return true;
+    for (const r of KERB_RULES.ramps) if (CROSSING_RAMPS.inConvex(x, z, r.shape, 0.4)) return true;
+    return false;
+  };
+  for (const [key, y] of tops) {
+    if (y >= ROAD_TOP_M + 0.05) continue;
+    const [cx, cz] = key.split(":").map(Number);
+    if (lowAt((cx + 0.5) * cell, (cz + 0.5) * cell)) continue;
+    flat += 1; if (flat % 3 === 1 && flatAt.length < 30) flatAt.push([+((cx + 0.5) * cell).toFixed(1), +((cz + 0.5) * cell).toFixed(1), +(y - ROAD_TOP_M).toFixed(3)]);
+  }
+  let edge = 0, missing = 0, missingAt = [];
+  const lines = (NEAR_SURFACE.walkGrid?.lines || []).filter((l) => l.realm === KB_WALK_REALM && l.street && !l.under && l.left && l.right);
+  for (const l of lines) {
+    const E = l.street > 0 ? l.left : l.right;
+    for (let i = 1; i < E.length; i += 1) {
+      const a = E[i - 1], b = E[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let s = 1; s < L; s += 2) {
+        const x = a[0] + (b[0] - a[0]) * s / L, z = a[1] + (b[1] - a[1]) * s / L;
+        if (!insideCarriageway(x, z, -0.6) || lowAt(x, z) || onMappedCrossing(x, z, 0.5)) continue;
+        edge += 1;
+        let found = false;
+        for (let dx = -1; dx <= 1 && !found; dx += 1) for (let dz = -1; dz <= 1 && !found; dz += 1) {
+          const y = tops.get(`${Math.floor(x / cell) + dx}:${Math.floor(z / cell) + dz}`);
+          if (y !== undefined && y > ROAD_TOP_M + 0.05) found = true;
+        }
+        if (!found) { missing += 1; if (missing % 97 === 1 && missingAt.length < 40) missingAt.push([+x.toFixed(1), +z.toFixed(1)]); }
+      }
+    }
+  }
+  // Which merge each sample comes from (the walk without a kerb; the kerb lying on the road).
+  const whose = (points, surfaces, inset) => {
+    const meshes = [];
+    groups.streets.traverse((o) => { if (o.isMesh && surfaces.includes(o.userData.surface)) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); meshes.push(o); } });
+    const counts = {};
+    for (const [x, z] of points.slice(0, 24)) {
+      let key = "none";
+      for (const o of meshes) {
+        const b = o.geometry.boundingBox;
+        if (x < b.min.x - inset || x > b.max.x + inset || z < b.min.z - inset || z > b.max.z + inset) continue;
+        const P = o.geometry.getAttribute("position"), I = o.geometry.getIndex(), n = I ? I.count : P.count;
+        let hit = false;
+        for (let t = 0; t < n && !hit; t += 3) {
+          const a = I ? I.getX(t) : t, bb = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
+          const ax = P.getX(a), az = P.getZ(a), bx = P.getX(bb), bz = P.getZ(bb), cx = P.getX(c), cz = P.getZ(c);
+          for (const [dx, dz] of [[0, 0], [inset, 0], [-inset, 0], [0, inset], [0, -inset]]) {
+            const qx = x + dx, qz = z + dz;
+            const d1 = (qx - bx) * (az - bz) - (ax - bx) * (qz - bz), d2 = (qx - cx) * (bz - cz) - (bx - cx) * (qz - cz), d3 = (qx - ax) * (cz - az) - (cx - ax) * (qz - az);
+            if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) { hit = true; break; }
+          }
+        }
+        if (hit) { key = o.userData.mergeKey || o.name || o.userData.surface; break; }
+      }
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  };
+  return { kerbCells: tops.size, flatOnRoad: flat, flatAt, flatFrom: whose(flatAt, ["kerb"], 0.3), edgePoints: edge, edgeNoKerb: missing, missingAt,
+    missingFrom: whose(missingAt, ["walk", "walk_narrow"], 0.4) };
+}
+const KERB_AUDIT = kerbAudit();
+window.kerbsideKerbAudit = () => ({ ...KERB_AUDIT });
+
 // Everything at ground level stands on the ground the lidar measured (the tunnels carry their own).
 await liftOntoGroundAsync(groups.streets, "Standing the streets on the ground");
 installTunnelVoidCuts(groups.streets,true);
@@ -570,6 +849,10 @@ const FURNITURE_KERB_SETBACK_M = 0.45;
 //: And no further than this. A stop sign is digitised in the middle of the junction it
 //: controls, seven metres from any kerb of a fifteen-metre street.
 const FURNITURE_SNAP_REACH_M = 12.0;
+//: A post's foot stands at least this far behind the kerb's face: one nearer (or in the road by
+//: less than a hand, which a slack of +0.25 let stand) is carried back to the setback. 58 posts
+//: stood in the gutter or straddled the kerb in the Marina (docs/103).
+const FURNITURE_KERB_CLEAR_M = 0.3;
 
 function nearestGroundOffRoad(x, z, reach) {
   // The nearest point to (x, z) that is on neither a carriageway nor a junction box, by rings
@@ -582,7 +865,7 @@ function nearestGroundOffRoad(x, z, reach) {
       if (insideCarriageway(px, pz, 0.15) || insideJunctionBox(px, pz)) continue;
       const sx = px + Math.cos(a) * FURNITURE_KERB_SETBACK_M;
       const sz = pz + Math.sin(a) * FURNITURE_KERB_SETBACK_M;
-      if (buildingAt(sx, sz) || insideCarriageway(sx, sz, 0.15)
+      if (buildingAt(sx, sz) || insideCarriageway(sx, sz, -FURNITURE_KERB_CLEAR_M)
           || insideJunctionBox(sx, sz)) continue;
       return [sx, sz];
     }
@@ -669,9 +952,12 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
   if (!item || !item.p || item.p.length < 2) return null;
   let [x, y] = xy(item.p[0], item.p[1]);
   let z = -y;
+  // (Off a sharp island nose it stands on the nose instead, docs/103: module 15 kbOffNose.)
+  const nose = typeof kbPoleMoved === "function" ? kbPoleMoved(x, z) : null;
+  if (nose) { x = nose[0]; z = nose[1]; }
   // (On a kerb island it stands where the city put it: the island was built round it, docs/98.)
   const onIsland = typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z);
-  if (!onIsland && (insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, 0.25))) {
+  if (!onIsland && (insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M))) {
     // SFMTA's sign points are digitised against its centrelines and a good half of them land
     // on the roadway of this model, whose kerbs are a metre or two from where the city's
     // lines put them. They were dropped -- 14,000 of 24,600 signs -- when they are simply
@@ -682,7 +968,7 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
     if (kerb) {
       const kx = kerb.x + kerb.nx * FURNITURE_KERB_SETBACK_M;
       const kz = kerb.z + kerb.nz * FURNITURE_KERB_SETBACK_M;
-      if (!insideCarriageway(kx, kz, 0.1) && !insideJunctionBox(kx, kz)
+      if (!insideCarriageway(kx, kz, -FURNITURE_KERB_CLEAR_M) && !insideJunctionBox(kx, kz)
           && !buildingAt(kx, kz)) { x = kx; z = kz; moved = true; }
     }
     if (!moved) {

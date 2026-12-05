@@ -634,8 +634,8 @@ function updateShellGlass() {
 //
 // What a near house's shell adds on and in its measured walls: the reveal of each opening, the
 // glass set back in it, casings, sills, sashes and muntins, belt courses and a parapet cap on the
-// street front, its downspouts, meters, vents, number, mailbox and lamps, grime at its foot and
-// streaks under its sills, and blinds or curtains inside its windows. Nothing measured moves.
+// street front, its downspouts, meters, vents, number, mailbox and lamps, and blinds or curtains
+// inside its windows. Nothing measured moves.
 // Until the module arrives the shells are built as before, and are built again once it has.
 let HOUSE_DETAIL = null;
 if (typeof sharedAsset === "function") import(sharedAsset("house-detail.mjs")).then((m) => {
@@ -660,32 +660,6 @@ function curtainMaterial(colour) {
   if (!curtainMaterials.has(colour)) { const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }); m.userData.kbIndoor = true; curtainMaterials.set(colour, m); }
   return curtainMaterials.get(colour);
 }
-//: Grime and streaks: a dark wash over the wall, its alpha a fade (alphaMap reads green).
-function weatherTexture(kind) {
-  const c = document.createElement("canvas"); c.width = kind === "grime" ? 4 : 32; c.height = 64;
-  const x = c.getContext("2d");
-  if (kind === "grime") {
-    const g = x.createLinearGradient(0, 64, 0, 0); g.addColorStop(0, "#9a9a9a"); g.addColorStop(0.35, "#4a4a4a"); g.addColorStop(1, "#000");
-    x.fillStyle = g; x.fillRect(0, 0, 4, 64);
-  } else {
-    // A streak: strongest just under the sill, its edges soft, broken into a few runs.
-    for (let i = 0; i < 32; i += 1) {
-      const across = Math.sin((i / 31) * Math.PI), run = 0.55 + 0.45 * Math.sin(i * 1.7) * Math.sin(i * 0.61);
-      const g = x.createLinearGradient(0, 0, 0, 64);
-      g.addColorStop(0, `rgb(${Math.round(150 * across * run)},${Math.round(150 * across * run)},${Math.round(150 * across * run)})`);
-      g.addColorStop(1, "#000");
-      x.fillStyle = g; x.fillRect(i, 0, 1, 64);
-    }
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
-}
-const HOUSE_WEATHER = {
-  grime: new THREE.MeshStandardMaterial({ color: 0x2b2620, roughness: 1, metalness: 0, transparent: true, depthWrite: false, alphaMap: weatherTexture("grime"),
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
-  streak: new THREE.MeshStandardMaterial({ color: 0x24221e, roughness: 1, metalness: 0, transparent: true, depthWrite: false, alphaMap: weatherTexture("streak"),
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
-};
 //: Stucco's orange peel and the slow change in its roughness: one normal and one roughness picture
 //: for every rendered wall, tiled at about 0.6 m and 4 m (the colour is the wall's own).
 let STUCCO_NORMAL = null, WALL_ROUGHNESS = null;
@@ -1124,12 +1098,8 @@ function buildHomeShell(entry) {
         }
       }
     }
-    // (Streaks under the sills only: the grime along the foot read as a black line under every
-    // house -- 2026-12-04.)
-    if (D) for (const q of D.weathering(panels, windows, { bottom, seed: seed + edge })) {
-      if (q.kind === "grime") continue;
-      group.add(wallQuad(a, ux, uz, nx, nz, q, q.kind === "streak" ? 0.004 : 0.003, HOUSE_WEATHER[q.kind]));
-    }
+    // No weathering is drawn on the walls (2026-12-04): the grime band read as a black line under
+    // every house, and the streaks under the sills as uniform grey stripes, shinier than the wall.
     for (const d of doors.filter((d) => d.stoopPlan)) {
       const half = d.stoopPlan.width / 2, depth = d.stoopPlan.depth;
       const sides = [-1, 1].map((s) => [d.cx + ux * half * s, d.cz + uz * half * s,

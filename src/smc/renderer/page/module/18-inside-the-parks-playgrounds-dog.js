@@ -1170,7 +1170,12 @@ const groundReady = (async () => {
   const plantedRing = ringCover(inferredOf("grass").map((item) => item.p).concat(seenGrass));
   const lawnDrawnAt = (x, z) => !parkPavementAt(x, z) && ((lawnRing(x, z) && !excludeGrassAt(x, z))
     || (parkRing(x, z) && !excludeParkAt(x, z)) || plantedRing(x, z));
-  for (const mesh of addFrontageSetbacks(lawnDrawnAt)) addGround(mesh, "walk");
+  for (const mesh of addFrontageSetbacks(lawnDrawnAt)) {
+    // (Let down where a crossing's ramp reaches it, while it is still flat: module 19, docs/103.)
+    const ramp = typeof crossingRampsOnto === "function" ? crossingRampsOnto(mesh) : null;
+    addGround(mesh, "walk");
+    if (ramp) addGround(ramp, "walk");
+  }
   window.kerbsideFrontageSetbacks = frontageSetbackStats;
   // The fences, one layer to a boundary (layFence): the park areas' ways in noted first, then the
   // property lines -- schools, yards, the parks' surveyed ones, the closed car parks -- with their
@@ -1704,8 +1709,8 @@ function surveyedCurbMaterial() {
 //: linework follows every bay and bulb. Drawn as well as the walk's kerb, wherever the two
 //: parted the linework's kerb stood off by itself. So it is not drawn: WORLD_KERB_DRAWN. It is still read, and its distance from
 //: the drawn kerb reported, so the walks can be laid to it instead when the corner builder can
-//: take it (module 01: one kerb, everywhere).
-const WORLD_KERB_DRAWN = false;
+//: take it (module 01: one kerb, everywhere). (The flag lives in module 02, beside the claims it
+//: also turns off: a kerb that is not drawn claims nothing.)
 //: Where each kerb line is measured from, and how far apart the two are found to lie (m, the
 //: linework's distance to the pavement side of the drawn kerb): ``kerbSourceReport()`` measures
 //: it on the page that is open, at up to ``samples`` points of the linework.
