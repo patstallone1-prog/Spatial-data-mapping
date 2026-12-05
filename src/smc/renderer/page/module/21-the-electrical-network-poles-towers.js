@@ -20,6 +20,32 @@ const TOWER_DEFAULT_M = 32;
 //: A mapped line turning more than this at a point turns on a pole there.
 const POWER_BEND_DEG = 15;
 const MAST_DEFAULT_M = 30;
+//: A pole's steel (docs/107): the near photograph of painted and galvanised metal -- its scuffs,
+//: seams and the paint's unevenness, and a normal map for the light -- laid from the world on
+//: whichever of the three planes each face lies nearest (module 02 NEAR_SURFACE "metal"), so a
+//: round pole needs no UVs and every pole in the city shares the one picture.
+function poleMetal(material) {
+  if (material) material.userData = { ...material.userData, nearSurface: "metal" };
+  return material;
+}
+//: The concrete a street pole stands in: a round footing a hand's height proud of the pavement,
+//: the walk's own concrete (NEAR_SURFACE "concrete"). One material for every footing.
+const POLE_FOOTING = { height_m: 0.12, wider: 1.9, least_r_m: 0.2 };
+let poleFootingMaterial = null;
+function poleFootings(list, surface, source) {
+  if (!list.length) return null;
+  poleFootingMaterial ||= (() => { const m = new THREE.MeshStandardMaterial({ color: 0xa9a59b, roughness: 0.95, metalness: 0 }); m.userData.nearSurface = "concrete"; return m; })();
+  const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.06, 1, 14), poleFootingMaterial, list.length), dummy = new THREE.Object3D();
+  list.forEach((f, i) => {
+    const r = Math.max(POLE_FOOTING.least_r_m, f.r * POLE_FOOTING.wider);
+    dummy.position.set(f.x, f.y + POLE_FOOTING.height_m / 2, f.z); dummy.scale.set(r, POLE_FOOTING.height_m, r); dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  // (The foot of the pole it holds: the same thing in the catalogue, not a thing of its own.)
+  mesh.userData = { surface, source, liftedOntoGround: true };
+  return mesh;
+}
 function ringCentroid(ring) {
   let sx = 0, sy = 0;
   const n = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
@@ -227,7 +253,7 @@ function addElectricalNetwork(furniture, lightRows = []) {
   const towerRows = (inferred.power_towers || []).map((item) => ({ item, anchor: electricalAnchor(item) }))
     .filter((row) => row.anchor);
   if (towerRows.length) {
-    const steel = new THREE.MeshStandardMaterial({ color: 0x8e9496, roughness: 0.55, metalness: 0.6 });
+    const steel = poleMetal(new THREE.MeshStandardMaterial({ color: 0x8e9496, roughness: 0.55, metalness: 0.6 }));
     const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), steel, towerRows.length * 4);
     const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), steel, towerRows.length * 6);
     towerRows.forEach((row, index) => {
@@ -279,7 +305,7 @@ function addElectricalNetwork(furniture, lightRows = []) {
     .map((item) => ({ item, anchor: electricalAnchor(item) })).filter((row) => row.anchor);
   if (mastRows.length) {
     const mast = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.6, 1, 10),
-      new THREE.MeshStandardMaterial({ color: 0x9aa0a2, roughness: 0.5, metalness: 0.55 }), mastRows.length);
+      poleMetal(new THREE.MeshStandardMaterial({ color: 0x9aa0a2, roughness: 0.5, metalness: 0.55 })), mastRows.length);
     const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.35, 1.6, 0.14),
       new THREE.MeshStandardMaterial({ color: 0xe8e8e3, roughness: 0.6 }), mastRows.length * 9);
     mastRows.forEach((row, index) => {
@@ -318,7 +344,7 @@ function addElectricalNetwork(furniture, lightRows = []) {
   const cellRows = ((furniture.geometry_based || {}).small_cells || [])
     .map((item) => ({ item, anchor: furnitureAnchor(item) })).filter((row) => row.anchor);
   if (cellRows.length) {
-    const grey = new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.55, metalness: 0.4 });
+    const grey = poleMetal(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.55, metalness: 0.4 }));
     const canisters = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.17, 1.3, 12), grey, cellRows.length);
     const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.75, 0.3), grey, cellRows.length);
     const ownPoles = [];
@@ -771,7 +797,7 @@ function addParkingMeters(records) {
     (item.meter_type === "pay_station" ? kiosks : singles).push({ item, spot });
   }
   const dummy = new THREE.Object3D();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3d4247, roughness: 0.45, metalness: 0.6 });
+  const metal = poleMetal(new THREE.MeshStandardMaterial({ color: 0x3d4247, roughness: 0.45, metalness: 0.6 }));
   if (singles.length) {
     const heads = singles.reduce((n, r) => n + Math.max(1, Math.min(2, r.item.heads || 1)), 0);
     const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.045, 1, 8), metal, singles.length);
@@ -1395,7 +1421,7 @@ function addTrolleyWires(records, lightRows = [], nameBlades = []) {
   const steel = poles.filter((pole) => !pole.wood);
   for (const [list, geometry, material, height, surface] of [
     [steel, new THREE.CylinderGeometry(0.11, 0.15, 1, 10),
-      new THREE.MeshStandardMaterial({ color: 0x4a5250, roughness: 0.55, metalness: 0.5 }), TROLLEY.poleHeight, "furniture:trolley_pole"],
+      poleMetal(new THREE.MeshStandardMaterial({ color: 0x4a5250, roughness: 0.55, metalness: 0.5 })), TROLLEY.poleHeight, "furniture:trolley_pole"],
     [woodPoles, new THREE.CylinderGeometry(TROLLEY_WOOD_POLE.radius * 0.8, TROLLEY_WOOD_POLE.radius * 1.15, 1, 10),
       new THREE.MeshStandardMaterial({ color: 0x5e4a36, roughness: 0.92, metalness: 0 }), TROLLEY_WOOD_POLE.height, "furniture:utility_pole"],
   ]) {
@@ -1411,6 +1437,8 @@ function addTrolleyWires(records, lightRows = [], nameBlades = []) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.userData = { surface, source: "openstreetmap", liftedOntoGround: true };
     groups.furniture.add(mesh);
+    // A steel pole stands in a concrete footing (a wooden one is set straight in the ground).
+    if (surface === "furniture:trolley_pole") { const foot = poleFootings(list.map((pole) => ({ x: pole.x, y: pole.y, z: pole.z, r: 0.15 })), surface, "openstreetmap"); if (foot) groups.furniture.add(foot); }
   }
   return { wire_segments: segments.length / 6, span_poles: poles.length, wood_poles: woodPoles.length,
     junction_links: links, crossing_frames: frames.length, pole_blades: blades };
@@ -1958,7 +1986,7 @@ function addStreetLights(records,anchorFor=furnitureAnchor) {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     meshes.push(mesh);
   };
-  const painted = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.35 });
+  const painted = poleMetal(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.35 }));
   instanced(new THREE.CylinderGeometry(0.6, 1, 1, 10), painted, shafts, (s) => {
     dummy.position.set(s.anchor.x, s.anchor.y + s.h / 2, s.anchor.z);
     dummy.scale.set(s.r, s.h, s.r);
@@ -1993,6 +2021,9 @@ function addStreetLights(records,anchorFor=furnitureAnchor) {
     mesh.userData = { surface: "furniture:street_light", source: "sfpuc_streetlights" };
     groups.furniture.add(mesh);
   }
+  // Each light's pole in its concrete footing.
+  { const foot = poleFootings(shafts.map((sh) => ({ x: sh.anchor.x, y: sh.anchor.y, z: sh.anchor.z, r: sh.r })), "furniture:street_light", "sfpuc_streetlights");
+    if (foot) { delete foot.userData.liftedOntoGround; groups.furniture.add(foot); } }
   const forms = {};
   for (const row of rows) forms[row.form] = (forms[row.form] || 0) + 1;
   return { rows, drawn: rows.length, forms };

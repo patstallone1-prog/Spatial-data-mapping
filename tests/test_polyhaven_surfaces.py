@@ -93,7 +93,7 @@ def test_every_kind_is_laid_on_a_surface():
     marks = {"stucco": '? "stucco"', "lawn": 'return NEAR_SURFACE.mark(texture, "lawn")', "soil": 'NEAR_SURFACE.mark(texture, "soil")',
              "sand": 'NEAR_SURFACE.mark(sandTexture(), "sand")', "roof-gravel": 'NEAR_SURFACE.mark(texture, "roof-gravel")',
              "court": 'NEAR_SURFACE.mark(texture, "court")', "stone": 'flatWallTexture("stone")', "brick": 'flatWallTexture("brick")',
-             "trail": 'nearSurface:"trail"'}
+             "trail": 'nearSurface:"trail"', "metal": 'nearSurface: "metal"'}
     assert set(marks) == set(polyhaven_near.KINDS)
     for kind, mark in marks.items():
         assert mark in text, f"{kind}: nothing marks it"

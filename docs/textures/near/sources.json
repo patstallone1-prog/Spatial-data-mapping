@@ -388,6 +388,46 @@
     "spread": 0.0679,
     "raw_mean_lum": 0.518
    }
+  },
+  "metal": {
+   "source": "Poly Haven",
+   "asset": "blue_metal_plate",
+   "name": "Blue Metal Plate",
+   "page": "https://polyhaven.com/a/blue_metal_plate",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 1.2,
+   "on": "street-light, signal, trolley and sign poles (module 21 poleMetal)",
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_nor_gl_1k.jpg"
+   },
+   "tuned": {
+    "ao": 0.5,
+    "contrast": 0.7,
+    "knee": 0.85,
+    "rough_damp": 0.0,
+    "neutral": 1.0,
+    "tool": "tools/materials/polyhaven_relief.py (Pillow)"
+   },
+   "page_uniforms": {
+    "relief": 0.5,
+    "detail": 0.6,
+    "mean": [
+     0.23,
+     0.23,
+     0.23
+    ]
+   },
+   "stats": {
+    "mean_srgb": [
+     0.23,
+     0.23,
+     0.23
+    ]
+   }
   }
  }
 }

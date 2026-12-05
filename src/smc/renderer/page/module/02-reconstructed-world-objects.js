@@ -1064,6 +1064,8 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     brick: { tile_m: 1.4, mean: [0.525, 0.378, 0.295], relief: 0.8, detail: 1.0, source: "polyhaven:red_brick" },
     // A park trail's decomposed granite and loose gravel (nature-runtime.mjs).
     trail: { tile_m: 3.0, mean: [0.461, 0.456, 0.447], relief: 0.7, detail: 0.85, source: "polyhaven:gravel_ground_01" },
+    // A pole's painted or galvanised steel (module 21 poleMetal): scuffs, seams and the paint's own unevenness, laid by the world's three planes.
+    metal: { tile_m: 1.2, mean: [0.23, 0.23, 0.23], relief: 0.5, detail: 0.6, source: "polyhaven:blue_metal_plate" },
   },
   byMap: new WeakMap(),
   uniforms: new Map(),
@@ -1689,31 +1691,51 @@ const WALL_RELIEF_SHADER = (() => {
   //: picture's own, 0..4), and how it is laid on: shade (how far a piece's own colour differs),
   //: normal (how hard its facing bends the light), ao (how dark its hollows are), mortar (how
   //: grey its joints are against the wall's colour).
+  //: Scanned walls (Poly Haven, CC0; tools/materials/polyhaven_relief.py writes the pictures and
+  //: these numbers, docs/textures/relief/sources.json): the metres a repeat spans, how deep it
+  //: stands, its colour picture's mean (sRGB) and its mean height, and how it is laid on.
+  const PHOTOS = {
+    "ph-brick-red": { tile_m: [1.0, 1.0], depth_m: 0.012, mean: [0.416, 0.326, 0.293], mean_height: 0.553, shade: 1.0, ao: 0.5, source: "polyhaven:red_brick_03" },
+    "ph-brick-orange": { tile_m: [3.0, 3.0], depth_m: 0.012, mean: [0.675, 0.455, 0.325], mean_height: 0.675, shade: 1.0, ao: 0.5, source: "polyhaven:brick_wall_006" },
+    "ph-stone-ashlar": { tile_m: [3.0, 3.0], depth_m: 0.03, mean: [0.674, 0.609, 0.531], mean_height: 0.523, shade: 1.0, ao: 0.55, source: "polyhaven:sandstone_blocks_05" },
+    "ph-stone-rough": { tile_m: [2.5, 2.5], depth_m: 0.04, mean: [0.296, 0.257, 0.198], mean_height: 0.463, shade: 1.0, ao: 0.6, source: "polyhaven:stone_brick_wall_001" },
+    "ph-stucco-float": { tile_m: [2.0, 2.0], depth_m: 0.004, mean: [0.665, 0.665, 0.665], mean_height: 0.651, shade: 0.7, ao: 0.3, source: "polyhaven:plastered_wall" },
+    "ph-stucco-fine": { tile_m: [1.998, 1.998], depth_m: 0.003, mean: [0.824, 0.824, 0.824], mean_height: 0.37, shade: 0.7, ao: 0.3, source: "polyhaven:white_stucco" },
+    "ph-stucco-dash": { tile_m: [2.0, 2.0], depth_m: 0.006, mean: [0.283, 0.283, 0.283], mean_height: 0.509, shade: 0.7, ao: 0.35, source: "polyhaven:plastered_wall_05" },
+    "ph-siding-lap": { tile_m: [1.57, 1.57], depth_m: 0.016, mean: [0.247, 0.247, 0.247], mean_height: 0.552, shade: 0.55, ao: 0.45, source: "polyhaven:weathered_plank_siding" },
+    "ph-siding-planks": { tile_m: [1.0, 1.0], depth_m: 0.008, mean: [0.377, 0.377, 0.377], mean_height: 0.632, shade: 0.55, ao: 0.4, source: "polyhaven:blue_painted_planks" },
+    "ph-concrete-panel": { tile_m: [2.0, 2.0], depth_m: 0.008, mean: [0.448, 0.448, 0.448], mean_height: 0.786, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_004" },
+    "ph-concrete-cast": { tile_m: [2.16, 2.16], depth_m: 0.005, mean: [0.511, 0.511, 0.511], mean_height: 0.628, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_007" },
+  };
   const BY_CLASS = {
-    brick: [["brick-running", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],
-    painted_brick: [["brick-running", "brick-common"], { shade: 0.18, normal: 1, ao: 0.5, mortar: 0 }],
-    stone: [["stone-ashlar", "stone-ashlar", "stone-rubble"], { shade: 1, normal: 1, ao: 0.6, mortar: 0.6 }],
+    brick: [["ph-brick-red", "ph-brick-orange", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],
+    // (Painted: the paint's one colour over the courses; a quarter of the bricks' own light and dark.)
+    painted_brick: [["ph-brick-red", "brick-running"], { shade: 0.18, normal: 1, ao: 0.5, mortar: 0, photoShade: 0.25 }],
+    stone: [["ph-stone-ashlar", "ph-stone-rough", "stone-ashlar"], { shade: 1, normal: 1, ao: 0.6, mortar: 0.6 }],
     ceramic_tile: [["tile"], { shade: 1, normal: 0.8, ao: 0.4, mortar: 0.7 }],
-    stucco_render: [["stucco-sand", "stucco-sand", "stucco-dash", "stucco-smooth", "stucco-sand"], { shade: 1, normal: 1, ao: 0.35, mortar: 0 }],
-    wood_siding: [["lap-narrow", "lap-narrow", "lap-wide"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
+    stucco_render: [["ph-stucco-float", "ph-stucco-fine", "ph-stucco-dash", "ph-stucco-float", "stucco-smooth"], { shade: 1, normal: 1, ao: 0.35, mortar: 0 }],
+    wood_siding: [["ph-siding-lap", "lap-narrow", "ph-siding-planks"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
     vinyl_siding: [["lap-wide"], { shade: 0.3, normal: 1, ao: 0.4, mortar: 0 }],
     wood_shingle: [["shingle"], { shade: 1, normal: 1, ao: 0.5, mortar: 0 }],
     board_and_batten: [["board-batten"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
-    concrete: [["concrete-panel", "concrete-board", "concrete-panel"], { shade: 1, normal: 1, ao: 0.45, mortar: 0 }],
+    concrete: [["ph-concrete-panel", "ph-concrete-cast", "concrete-board"], { shade: 1, normal: 1, ao: 0.45, mortar: 0 }],
   };
   const BY_NAME = { stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
-  const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle"]);
+  const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle", "ph-brick-red", "ph-brick-orange", "ph-stone-ashlar", "ph-stone-rough"]);
   function patternFor(material, variant = 0) {
     if (!material || material.name === "glass" || material.name === "metal") return null;
     const row = BY_CLASS[material.photoLabel] || BY_CLASS[BY_NAME[material.name]];
     if (!row) return null;
     // (A wooden wall nobody photographed: one in five is shingled.)
-    const list = !BY_CLASS[material.photoLabel] && material.name === "wood" ? ["lap-narrow", "lap-wide", "lap-narrow", "shingle", "lap-narrow"] : row[0];
-    const v = Math.abs(Math.floor(Number(variant) || 0));
-    return { pattern: list[v % list.length], ...row[1] };
+    const list = !BY_CLASS[material.photoLabel] && material.name === "wood" ? ["ph-siding-lap", "lap-narrow", "ph-siding-planks", "shingle", "lap-narrow"] : row[0];
+    const v = Math.abs(Math.floor(Number(variant) || 0)), id = list[v % list.length], photo = PHOTOS[id];
+    // A scanned wall is laid with its own colour picture (its light and dark about its mean), and
+    // has its joints in that picture; a worked-out one with its shade and a grey for its joints.
+    if (photo) return { pattern: id, photo: true, shade: photo.shade * (row[1].photoShade ?? 1), normal: row[1].normal, ao: photo.ao, mortar: 0 };
+    return { pattern: id, shade: row[1].shade, normal: row[1].normal, ao: row[1].ao, mortar: row[1].mortar };
   }
   const PARS = `
-uniform sampler2D kbWrMap; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
+uniform sampler2D kbWrMap; uniform sampler2D kbWrCol; uniform vec3 kbWrCm; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
 // What the walk finds, for what is drawn after it: how far the surface seen lies from the wall's
 // plane along the wall (metres, in the world), its facing, how much of the sun reaches it.
 vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun = 1.0; float kbWrF = 0.0;`;
@@ -1749,12 +1771,12 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
       float kbWrSteps = floor(mix(16.0, 6.0, kbWrVz));
       float kbWrLayer = 1.0 / kbWrSteps;
       vec2 kbWrStep = kbWrDir * kbWrK.xy * kbWrLayer;
-      float kbWrD = 0.0, kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).a, kbWrDp = 0.0, kbWrFp = kbWrFloor;
+      float kbWrD = 0.0, kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).b, kbWrDp = 0.0, kbWrFp = kbWrFloor;
       for (int kbWrI = 0; kbWrI < 16; kbWrI++) {
         if (float(kbWrI) >= kbWrSteps || kbWrD >= kbWrFloor) break;
         kbWrDp = kbWrD; kbWrFp = kbWrFloor;
         kbWrD += kbWrLayer; kbWrUv += kbWrStep;
-        kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).a;
+        kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).b;
       }
       float kbWrA = kbWrFloor - kbWrD, kbWrBf = kbWrFp - kbWrDp;
       float kbWrHit = kbWrBf - kbWrA > 1e-5 ? kbWrDp + (kbWrD - kbWrDp) * clamp(kbWrBf / (kbWrBf - kbWrA), 0.0, 1.0) : kbWrD;
@@ -1768,7 +1790,7 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
         float kbWrOcc = 0.0;
         for (int kbWrJ = 1; kbWrJ <= 5; kbWrJ++) {
           float kbWrFr = float(kbWrJ) / 5.0;
-          float kbWrAt = 1.0 - textureGrad(kbWrMap, kbWrUv + kbWrLs * (kbWrHit * kbWrFr), kbWrGx, kbWrGy).a;
+          float kbWrAt = 1.0 - textureGrad(kbWrMap, kbWrUv + kbWrLs * (kbWrHit * kbWrFr), kbWrGx, kbWrGy).b;
           kbWrOcc = max(kbWrOcc, kbWrHit * (1.0 - kbWrFr) - kbWrAt);
         }
         kbWrSun = 1.0 - clamp(kbWrOcc * 6.0, 0.0, 1.0) * kbWrP;
@@ -1778,10 +1800,13 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
     // The piece's own colour: its shade of the wall's; a joint greyer than the pieces; the
     // hollows a little darker than the faces (held to the pattern's average, so a wall is the
     // same brightness where the relief fades out).
-    vec3 kbWrC = diffuseColor.rgb * mix(1.0, kbWrTex.b * 2.0, kbWrS.x);
-    float kbWrJoint = (1.0 - smoothstep(0.2, 0.36, kbWrTex.a)) * kbWrS.w;
+    // (The picture: red and green the facing, blue the height. A scanned wall's colour is its
+    // own picture, as light and dark about its mean; a worked-out one's shade is in the alpha.)
+    vec3 kbWrShade = kbWrM.y > 0.5 ? clamp(textureGrad(kbWrCol, kbWrUv, kbWrGx, kbWrGy).rgb / kbWrCm, 0.0, 2.5) : vec3(kbWrTex.a * 2.0);
+    vec3 kbWrC = diffuseColor.rgb * mix(vec3(1.0), kbWrShade, kbWrS.x);
+    float kbWrJoint = (1.0 - smoothstep(0.2, 0.36, kbWrTex.b)) * kbWrS.w;
     kbWrC = mix(kbWrC, vec3(dot(kbWrC, vec3(0.299, 0.587, 0.114))) * 1.12 + 0.02, kbWrJoint);
-    kbWrC *= mix(1.0, (0.62 + 0.38 * kbWrTex.a) / (0.62 + 0.38 * kbWrM.x), kbWrS.z);
+    kbWrC *= mix(1.0, (0.62 + 0.38 * kbWrTex.b) / (0.62 + 0.38 * kbWrM.x), kbWrS.z);
     diffuseColor.rgb = mix(diffuseColor.rgb, kbWrC, kbWrF);
     vec2 kbWrLean = (kbWrTex.rg * 2.0 - 1.0) * kbWrS.y;
     kbWrBent = normalize(kbWrT * kbWrLean.x + kbWrB * kbWrLean.y + kbWrN * sqrt(max(1.0 - dot(kbWrLean, kbWrLean), 0.04)));
@@ -1817,7 +1842,7 @@ kbWrW = (modelMatrix * kbWrP).xyz; kbWrNv = normalize(mat3(modelMatrix) * kbWrO)
     shader.fragmentShader = out;
     return true;
   }
-  return { patternFor, patch, coursed: (id) => COURSED.has(id), classes: BY_CLASS };
+  return { patternFor, patch, coursed: (id) => COURSED.has(id), classes: BY_CLASS, photos: PHOTOS };
 })();
 // wall-relief-shader-end
 const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
@@ -1846,10 +1871,24 @@ WALL_RELIEF.of ||= function (material) {
 WALL_RELIEF.uniformsFor ||= function (id) {
   let u = WALL_RELIEF.uniforms.get(id);
   if (u) return u;
-  u = { map: { value: null }, k: { value: new THREE.Vector4(1, 1, 0.01, 0) }, m: { value: new THREE.Vector2(0.6, 512) } };
+  WALL_RELIEF.white ||= (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
+  // k: 1 / the repeat along and up, the depth (m), ready; m: the mean height, a scanned wall (1) or not.
+  u = { map: { value: null }, col: { value: WALL_RELIEF.white }, cm: { value: new THREE.Vector3(1, 1, 1) }, k: { value: new THREE.Vector4(1, 1, 0.01, 0) }, m: { value: new THREE.Vector2(0.6, 0) } };
   WALL_RELIEF.uniforms.set(id, u);
-  WALL_RELIEF.wanted.push(id);
-  WALL_RELIEF.pump();
+  const photo = WALL_RELIEF_SHADER.photos[id];
+  if (!photo) { WALL_RELIEF.wanted.push(id); WALL_RELIEF.pump(); return u; }
+  // A scanned wall: its two pictures, loaded the first time a wall of it compiles; plain until both are in.
+  const loader = new THREE.TextureLoader();
+  let got = 0;
+  const done = () => { if ((got += 1) === 2) { u.k.value.set(1 / photo.tile_m[0], 1 / photo.tile_m[1], photo.depth_m, 1); WALL_RELIEF.baked += 1; } };
+  const load = (file, srgb, slot) => loader.load(sharedAsset(`textures/relief/${id}-${file}.jpg`), (t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    u[slot].value = t; done();
+  }, undefined, () => { if (!WALL_RELIEF.missed) { WALL_RELIEF.missed = true; console.warn("kerbside: a wall relief picture did not load"); } });
+  u.m.value.set(photo.mean_height, 1);
+  u.cm.value.set(...photo.mean.map((c) => Math.pow(c, 2.2)));
+  load("nh", false, "map"); load("color", true, "col");
   return u;
 };
 WALL_RELIEF.pump ||= function () {
@@ -1871,7 +1910,7 @@ WALL_RELIEF.pump ||= function () {
       t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
       u.map.value = t;
       u.k.value.set(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1);
-      u.m.value.set(baked.mean, baked.size);
+      u.m.value.set(baked.mean, 0);
       WALL_RELIEF.baked += 1;
     }
     WALL_RELIEF.pump();
@@ -1883,7 +1922,7 @@ WALL_RELIEF.patch ||= function (shader, material) {
   if (typeof renderer !== "undefined" && renderer.capabilities && renderer.capabilities.isWebGL2 === false) return;
   if (!WALL_RELIEF_SHADER.patch(shader)) return;
   const u = WALL_RELIEF.uniformsFor(spec.pattern);
-  shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
+  shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrCol = u.col; shader.uniforms.kbWrCm = u.cm; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
   shader.uniforms.kbWrS = WALL_RELIEF.laidOn(spec);
   shader.uniforms.kbWrOn = WALL_RELIEF.on; shader.uniforms.kbWrSunDir = WALL_RELIEF.sun;
 };
@@ -1935,7 +1974,8 @@ if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {
   const hook = function (shader) {
     globalThis.__kerbsidePlainLight?.patch(shader, this);
     globalThis.__kerbsideProxyLight.patch(shader, this);
-    const N = globalThis.__kerbsideNearSurface, kind = N?.kindOf(this);
+    // (A scanned wall has its own colour picture, laid with its relief: no near photograph over it.)
+    const N = globalThis.__kerbsideNearSurface, kind = globalThis.__kerbsideWallRelief?.of(this)?.photo ? null : N?.kindOf(this);
     if (kind) N.patch(shader, kind);
     globalThis.__kerbsideWallRelief?.patch(shader, this);
   };
@@ -1943,7 +1983,8 @@ if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {
   THREE.Material.prototype.onBeforeCompile = hook;
   const key = THREE.Material.prototype.customProgramCacheKey;
   THREE.Material.prototype.customProgramCacheKey = function () {
-    const kind = globalThis.__kerbsideNearSurface?.kindOf(this), plain = globalThis.__kerbsidePlainLight?.on(this) ? "|plain-light" : "";
+    const scanned = Boolean(globalThis.__kerbsideWallRelief?.of(this)?.photo);
+    const kind = scanned ? null : globalThis.__kerbsideNearSurface?.kindOf(this), plain = globalThis.__kerbsidePlainLight?.on(this) ? "|plain-light" : "";
     const indoor = this.userData?.kbIndoor ? "|indoor" : "";
     // (A wall with relief: one program for every pattern, the pattern a picture it is handed.)
     const relief = globalThis.__kerbsideWallRelief?.of(this) ? "|relief" : "";

@@ -3,8 +3,8 @@
 // A wall in the city is a flat sheet of triangles. What makes a brick wall brick is a centimetre
 // of depth: the mortar set back from the faces, the edge of each brick catching the sun and the
 // joint under it in shadow. This module holds that depth as a picture a pattern -- how far out the
-// surface stands at each point (alpha), which way it faces there (red, green: the slope along the
-// wall and up it) and how its own colour differs from the wall's (blue: one brick a shade off the
+// surface stands at each point (blue), which way it faces there (red, green: the slope along the
+// wall and up it) and how its own colour differs from the wall's (alpha: one brick a shade off the
 // next) -- and the page's shader (module 02, WALL_RELIEF) walks the eye's ray through it at every
 // pixel, so a brick hides the joint behind it and throws its shadow, with no triangle added.
 //
@@ -304,7 +304,8 @@ export const MAX_SLOPE = 2;
 const BAKED = new Map();
 //: A pattern as a picture: {size, data (RGBA bytes, row 0 the bottom of the wall), tile_m,
 //: depth_m, mean (its average height), mortar}. Red and green: the unit normal's lean along the
-//: wall and up it; blue: shade / 2; alpha: height.
+//: wall and up it; blue: height; alpha: shade / 2. (The same layout as a scanned wall's picture,
+//: docs/textures/relief: there the shade is a colour picture of its own.)
 export function bake(id) {
   if (BAKED.has(id)) return BAKED.get(id);
   const p = PATTERNS[id];
@@ -314,8 +315,8 @@ export function bake(id) {
   for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
     const [h, shade] = p.at((x + 0.5) / n, (y + 0.5) / n);
     heights[y * n + x] = h; sum += h;
-    data[(y * n + x) * 4 + 2] = Math.round(clamp(shade / 2) * 255);
-    data[(y * n + x) * 4 + 3] = Math.round(clamp(h) * 255);
+    data[(y * n + x) * 4 + 2] = Math.round(clamp(h) * 255);
+    data[(y * n + x) * 4 + 3] = Math.round(clamp(shade / 2) * 255);
   }
   const texel = [p.tile_m[0] / n, p.tile_m[1] / n];
   for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
@@ -336,7 +337,7 @@ export function bake(id) {
 export function heightAt(baked, u, v) {
   const n = baked.size, x = fract(u) * n - 0.5, y = fract(v) * n - 0.5;
   const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-  const at = (i, j) => baked.data[(wrap(j, n) * n + wrap(i, n)) * 4 + 3] / 255;
+  const at = (i, j) => baked.data[(wrap(j, n) * n + wrap(i, n)) * 4 + 2] / 255;
   return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
 }
 

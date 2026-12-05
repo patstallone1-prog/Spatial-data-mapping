@@ -1,0 +1,428 @@
+{
+ "schema": "kerbside.wall_relief_photos/1",
+ "reliefs": {
+  "ph-brick-red": {
+   "source": "Poly Haven",
+   "asset": "red_brick_03",
+   "name": "Red Brick 03",
+   "page": "https://polyhaven.com/a/red_brick_03",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "brick",
+    "painted_brick"
+   ],
+   "tile_m": [
+    1.0,
+    1.0
+   ],
+   "depth_m": 0.012,
+   "mean": [
+    0.416,
+    0.326,
+    0.293
+   ],
+   "mean_height": 0.553,
+   "laid": {
+    "shade": 1.0,
+    "ao": 0.5
+   },
+   "tuned": {
+    "neutral": 0.0,
+    "contrast": 0.9,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_disp_1k.jpg"
+   }
+  },
+  "ph-brick-orange": {
+   "source": "Poly Haven",
+   "asset": "brick_wall_006",
+   "name": "Brick Wall 006",
+   "page": "https://polyhaven.com/a/brick_wall_006",
+   "authors": {
+    "Jan Burghardt": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "brick"
+   ],
+   "tile_m": [
+    3.0,
+    3.0
+   ],
+   "depth_m": 0.012,
+   "mean": [
+    0.675,
+    0.455,
+    0.325
+   ],
+   "mean_height": 0.675,
+   "laid": {
+    "shade": 1.0,
+    "ao": 0.5
+   },
+   "tuned": {
+    "neutral": 0.0,
+    "contrast": 0.9,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_006/brick_wall_006_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_006/brick_wall_006_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_006/brick_wall_006_disp_1k.jpg"
+   }
+  },
+  "ph-stone-ashlar": {
+   "source": "Poly Haven",
+   "asset": "sandstone_blocks_05",
+   "name": "Sandstone Blocks 05",
+   "page": "https://polyhaven.com/a/sandstone_blocks_05",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "stone"
+   ],
+   "tile_m": [
+    3.0,
+    3.0
+   ],
+   "depth_m": 0.03,
+   "mean": [
+    0.674,
+    0.609,
+    0.531
+   ],
+   "mean_height": 0.523,
+   "laid": {
+    "shade": 1.0,
+    "ao": 0.55
+   },
+   "tuned": {
+    "neutral": 0.15,
+    "contrast": 0.9,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sandstone_blocks_05/sandstone_blocks_05_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sandstone_blocks_05/sandstone_blocks_05_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sandstone_blocks_05/sandstone_blocks_05_disp_1k.jpg"
+   }
+  },
+  "ph-stone-rough": {
+   "source": "Poly Haven",
+   "asset": "stone_brick_wall_001",
+   "name": "Stone Brick Wall 001",
+   "page": "https://polyhaven.com/a/stone_brick_wall_001",
+   "authors": {
+    "Dimitrios Savva": "Photography",
+    "Rico Cilliers": "Processing"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "stone"
+   ],
+   "tile_m": [
+    2.5,
+    2.5
+   ],
+   "depth_m": 0.04,
+   "mean": [
+    0.296,
+    0.257,
+    0.198
+   ],
+   "mean_height": 0.463,
+   "laid": {
+    "shade": 1.0,
+    "ao": 0.6
+   },
+   "tuned": {
+    "neutral": 0.15,
+    "contrast": 0.9,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_brick_wall_001/stone_brick_wall_001_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_brick_wall_001/stone_brick_wall_001_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_brick_wall_001/stone_brick_wall_001_disp_1k.jpg"
+   }
+  },
+  "ph-stucco-float": {
+   "source": "Poly Haven",
+   "asset": "plastered_wall",
+   "name": "Plastered Wall",
+   "page": "https://polyhaven.com/a/plastered_wall",
+   "authors": {
+    "Amal Kumar": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "stucco_render"
+   ],
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "depth_m": 0.004,
+   "mean": [
+    0.665,
+    0.665,
+    0.665
+   ],
+   "mean_height": 0.651,
+   "laid": {
+    "shade": 0.7,
+    "ao": 0.3
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.8,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_disp_1k.jpg"
+   }
+  },
+  "ph-stucco-fine": {
+   "source": "Poly Haven",
+   "asset": "white_stucco",
+   "name": "White Stucco",
+   "page": "https://polyhaven.com/a/white_stucco",
+   "authors": {
+    "Amal Kumar": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "stucco_render"
+   ],
+   "tile_m": [
+    1.998,
+    1.998
+   ],
+   "depth_m": 0.003,
+   "mean": [
+    0.824,
+    0.824,
+    0.824
+   ],
+   "mean_height": 0.37,
+   "laid": {
+    "shade": 0.7,
+    "ao": 0.3
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.8,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco/white_stucco_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco/white_stucco_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco/white_stucco_disp_1k.jpg"
+   }
+  },
+  "ph-stucco-dash": {
+   "source": "Poly Haven",
+   "asset": "plastered_wall_05",
+   "name": "Plastered Wall 05",
+   "page": "https://polyhaven.com/a/plastered_wall_05",
+   "authors": {
+    "Charlotte Baglioni": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "stucco_render"
+   ],
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "depth_m": 0.006,
+   "mean": [
+    0.283,
+    0.283,
+    0.283
+   ],
+   "mean_height": 0.509,
+   "laid": {
+    "shade": 0.7,
+    "ao": 0.35
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.8,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_05/plastered_wall_05_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_05/plastered_wall_05_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_05/plastered_wall_05_disp_1k.jpg"
+   }
+  },
+  "ph-siding-lap": {
+   "source": "Poly Haven",
+   "asset": "weathered_plank_siding",
+   "name": "Weathered Plank Siding",
+   "page": "https://polyhaven.com/a/weathered_plank_siding",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "wood_siding"
+   ],
+   "tile_m": [
+    1.57,
+    1.57
+   ],
+   "depth_m": 0.016,
+   "mean": [
+    0.247,
+    0.247,
+    0.247
+   ],
+   "mean_height": 0.552,
+   "laid": {
+    "shade": 0.55,
+    "ao": 0.45
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.7,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_plank_siding/weathered_plank_siding_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_plank_siding/weathered_plank_siding_disp_1k.jpg"
+   }
+  },
+  "ph-siding-planks": {
+   "source": "Poly Haven",
+   "asset": "blue_painted_planks",
+   "name": "Blue Painted Planks",
+   "page": "https://polyhaven.com/a/blue_painted_planks",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "wood_siding"
+   ],
+   "tile_m": [
+    1.0,
+    1.0
+   ],
+   "depth_m": 0.008,
+   "mean": [
+    0.377,
+    0.377,
+    0.377
+   ],
+   "mean_height": 0.632,
+   "laid": {
+    "shade": 0.55,
+    "ao": 0.4
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.7,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_painted_planks/blue_painted_planks_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_painted_planks/blue_painted_planks_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_painted_planks/blue_painted_planks_disp_1k.jpg"
+   }
+  },
+  "ph-concrete-panel": {
+   "source": "Poly Haven",
+   "asset": "concrete_wall_004",
+   "name": "Concrete Wall 004",
+   "page": "https://polyhaven.com/a/concrete_wall_004",
+   "authors": {
+    "Dario Barresi": "Processing",
+    "Charlotte Baglioni": "Photography"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "concrete"
+   ],
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "depth_m": 0.008,
+   "mean": [
+    0.448,
+    0.448,
+    0.448
+   ],
+   "mean_height": 0.786,
+   "laid": {
+    "shade": 0.8,
+    "ao": 0.4
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.8,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_004/concrete_wall_004_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_004/concrete_wall_004_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_004/concrete_wall_004_disp_1k.jpg"
+   }
+  },
+  "ph-concrete-cast": {
+   "source": "Poly Haven",
+   "asset": "concrete_wall_007",
+   "name": "Concrete Wall 007",
+   "page": "https://polyhaven.com/a/concrete_wall_007",
+   "authors": {
+    "Dario Barresi": "Processing",
+    "Rico Cilliers": "Tiling",
+    "Charlotte Baglioni": "Photography"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "concrete"
+   ],
+   "tile_m": [
+    2.16,
+    2.16
+   ],
+   "depth_m": 0.005,
+   "mean": [
+    0.511,
+    0.511,
+    0.511
+   ],
+   "mean_height": 0.628,
+   "laid": {
+    "shade": 0.8,
+    "ao": 0.4
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.8,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_disp_1k.jpg"
+   }
+  }
+ }
+}
