@@ -35,6 +35,34 @@ export const DETAIL = Object.freeze({
   grime_h: 0.3,
 });
 
+//: The house's own way with its details, from its seed: no two neighbours trimmed alike. Picked
+//: from what San Francisco's houses show -- plain, wide or beaded casings; flat heads, capped,
+//: crowned, keystoned or pedimented; a belt course single, doubled, dentilled or none; a parapet
+//: with a plain cap, a deep cornice or one on brackets; quoins on some stucco corners; trim white,
+//: cream, a dark accent or a shade of the wall; and at the door, one lamp, two, a lantern, a
+//: downlight, a gooseneck or none, and a doorbell camera or one under the eave on some.
+const PICK = (r, list) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+function weighted(r, table) { let a = 0; const sum = table.reduce((s, [, w]) => s + w, 0); for (const [k, w] of table) { a += w / sum; if (r < a) return k; } return table.at(-1)[0]; }
+export function houseStyle(seed = 1, materialName = "stucco") {
+  const r = (k) => { const x = Math.sin((seed + 7) * 91.3458 + k * 47.853) * 24634.6345; return x - Math.floor(x); };
+  const stucco = materialName === "stucco" || materialName === "concrete";
+  return {
+    casing: PICK(r(1), ["plain", "wide", "bead"]),
+    casingScale: [0.75, 1.3, 1.0][Math.floor(r(1) * 3) % 3],
+    head: stucco ? PICK(r(2), ["flat", "drip", "surround", "keystone"]) : PICK(r(2), ["flat", "cap", "crown", "keystone", "pediment"]),
+    sillScale: 0.7 + r(3) * 0.65,
+    belt: weighted(r(4), [["none", 3], ["single", 3], ["double", 2], ["dentil", 2]]),
+    beltScale: 0.7 + r(5) * 0.8,
+    cornice: weighted(r(6), [["cap", 3], ["deep", 2], ["brackets", 2]]),
+    quoins: stucco && r(7) < 0.28,
+    trimTone: weighted(r(8), [["white", 4], ["cream", 2], ["accent", 2], ["tone", 2]]),
+    accent: PICK(r(9), ["#2f3a33", "#2c3442", "#3b2f2a", "#3a3d40", "#5a3030"]),
+    downspouts: weighted(r(10), [["both", 4], ["start", 2], ["end", 2], ["none", 1]]),
+    lamp: weighted(r(11), [["none", 3], ["single", 3], ["pair", 2], ["lantern", 2], ["downlight", 2], ["gooseneck", 1]]),
+    camera: weighted(r(12), [["none", 5], ["doorbell", 3], ["eave", 2], ["both", 1]]),
+  };
+}
+
 //: The cladding's kind of trim: full casings on wood, painted siding and brick; a narrow return
 //: on stucco and concrete; none on glass and metal.
 export function trimKind(materialName = "stucco") {
@@ -62,25 +90,42 @@ export const rectOutline = (o) => [[o.u, o.v], [o.u + o.w, o.v], [o.u + o.w, o.v
 //: The trim round a window ``o`` ({u, v, w, h, design}) in a wall of ``kind`` (trimKind): casing
 //: sides and head, a head cap, the sill and its apron. ``arched``: the casing follows the arch in
 //: the page; only the sill is given here.
-export function windowTrim(o, kind = "full", { arched = false, frameLeft = true, frameRight = true } = {}) {
+export function windowTrim(o, kind = "full", { arched = false, frameLeft = true, frameRight = true, style = null } = {}) {
   const D = DETAIL, out = [];
   if (kind === "none") return out;
-  const cw = kind === "full" ? D.casing_w : D.casing_thin_w, co = kind === "full" ? D.casing_out : D.casing_thin_out;
+  const k = style?.casingScale ?? 1, head = style?.head ?? (kind === "full" ? "cap" : "flat");
+  const cw = (kind === "full" ? D.casing_w : D.casing_thin_w) * k, co = kind === "full" ? D.casing_out : D.casing_thin_out;
   if (!arched) {
-    if (frameLeft) out.push({ kind: "casing", u: o.u - cw / 2, v: o.v + o.h / 2 + cw / 2, n: -co / 2, w: cw, h: o.h + cw, d: co });
-    if (frameRight) out.push({ kind: "casing", u: o.u + o.w + cw / 2, v: o.v + o.h / 2 + cw / 2, n: -co / 2, w: cw, h: o.h + cw, d: co });
-    const headW = o.w + (frameLeft ? cw : 0) + (frameRight ? cw : 0), headU = o.u + o.w / 2 + ((frameRight ? cw : 0) - (frameLeft ? cw : 0)) / 2;
-    if (kind === "full") {
+    // A stucco surround: one wide flat band all round, the head as wide as the sides.
+    const sw = head === "surround" ? Math.max(cw, 0.11) : cw, so = head === "surround" ? 0.014 : co;
+    if (frameLeft) out.push({ kind: "casing", u: o.u - sw / 2, v: o.v + o.h / 2 + sw / 2, n: -so / 2, w: sw, h: o.h + sw, d: so });
+    if (frameRight) out.push({ kind: "casing", u: o.u + o.w + sw / 2, v: o.v + o.h / 2 + sw / 2, n: -so / 2, w: sw, h: o.h + sw, d: so });
+    // A bead: a thin round standing just inside the casing.
+    if (style?.casing === "bead" && kind === "full") for (const u of [o.u - 0.012, o.u + o.w + 0.012]) out.push({ kind: "bead", u, v: o.v + o.h / 2, n: -co - 0.006, w: 0.018, h: o.h, d: 0.012 });
+    const headW = o.w + (frameLeft ? sw : 0) + (frameRight ? sw : 0), headU = o.u + o.w / 2 + ((frameRight ? sw : 0) - (frameLeft ? sw : 0)) / 2;
+    if (kind === "full" && head !== "flat") {
       out.push({ kind: "casing", u: headU, v: o.v + o.h + D.head_h / 2, n: -co / 2, w: headW, h: D.head_h, d: co });
-      out.push({ kind: "cap", u: headU, v: o.v + o.h + D.head_h + D.head_cap_h / 2, n: -D.head_cap_out / 2, w: headW + 2 * D.head_cap_out, h: D.head_cap_h, d: D.head_cap_out });
-    } else {
+      const capV = o.v + o.h + D.head_h + D.head_cap_h / 2;
+      out.push({ kind: "cap", u: headU, v: capV, n: -D.head_cap_out / 2, w: headW + 2 * D.head_cap_out, h: D.head_cap_h, d: D.head_cap_out });
+      if (head === "crown") out.push({ kind: "cap", u: headU, v: capV + D.head_cap_h * 0.9, n: -D.head_cap_out * 0.8, w: headW + 4 * D.head_cap_out, h: D.head_cap_h * 0.8, d: D.head_cap_out * 1.6 });
+      if (head === "pediment") for (let i = 1; i <= 4; i += 1) {
+        const w = (headW + 2 * D.head_cap_out) * (1 - i * 0.21);
+        out.push({ kind: "cap", u: headU, v: capV + i * D.head_cap_h * 0.95, n: -D.head_cap_out / 2, w, h: D.head_cap_h, d: D.head_cap_out });
+      }
+      if (head === "keystone") out.push({ kind: "key", u: headU, v: o.v + o.h + (D.head_h + 0.06) / 2, n: -co - 0.008, w: 0.13, h: D.head_h + 0.06, d: 0.022 });
+    } else if (kind === "full") {
       out.push({ kind: "casing", u: headU, v: o.v + o.h + cw / 2, n: -co / 2, w: headW, h: cw, d: co });
+    } else {
+      out.push({ kind: "casing", u: headU, v: o.v + o.h + sw / 2, n: -so / 2, w: headW, h: sw, d: so });
+      if (head === "drip") out.push({ kind: "cap", u: headU, v: o.v + o.h + sw + 0.02, n: -0.02, w: headW + 0.08, h: 0.04, d: 0.04 });
+      if (head === "keystone") out.push({ kind: "key", u: headU, v: o.v + o.h + (sw + 0.1) / 2, n: -so - 0.008, w: 0.12, h: sw + 0.1, d: 0.02 });
     }
   }
   // The sill: a nose out past the wall, horns past the casing, and its apron below.
+  const ss = style?.sillScale ?? 1;
   const sillW = o.w + 2 * (kind === "full" ? cw : D.casing_thin_w) + 2 * D.sill_horn * (kind === "full" ? 1 : 0.4);
-  out.push({ kind: "sill", u: o.u + o.w / 2, v: o.v - D.sill_h / 2, n: -D.sill_out / 2, w: sillW, h: D.sill_h, d: D.sill_out });
-  if (kind === "full") out.push({ kind: "apron", u: o.u + o.w / 2, v: o.v - D.sill_h - D.apron_h / 2, n: -D.apron_out / 2, w: o.w + cw, h: D.apron_h, d: D.apron_out });
+  out.push({ kind: "sill", u: o.u + o.w / 2, v: o.v - D.sill_h * ss / 2, n: -D.sill_out * ss / 2, w: sillW, h: D.sill_h * ss, d: D.sill_out * ss });
+  if (kind === "full") out.push({ kind: "apron", u: o.u + o.w / 2, v: o.v - D.sill_h * ss - D.apron_h / 2, n: -D.apron_out / 2, w: o.w + cw, h: D.apron_h, d: D.apron_out });
   return out;
 }
 
@@ -145,12 +190,35 @@ export function clearSpans(length, cuts, lo, hi, margin = 0.03) {
 //: A street front's bands: a belt course at each floor line above the ground floor (``floors``:
 //: their heights), and the parapet's cap at the top of a flat-roofed front, each cut round the
 //: openings it would cross.
-export function frontBands(length, cuts, { floors = [], top = null, flat = true } = {}) {
-  const D = DETAIL, out = [];
-  for (const y of floors) for (const [a, b] of clearSpans(length, cuts, y - D.belt_h, y + 0.01)) {
-    out.push({ kind: "belt", u: (a + b) / 2, v: y - D.belt_h / 2, n: -D.belt_out / 2, w: b - a, h: D.belt_h, d: D.belt_out });
+export function frontBands(length, cuts, { floors = [], top = null, flat = true, style = null, bottom = 0 } = {}) {
+  const D = DETAIL, out = [], belt = style?.belt ?? "single", bk = style?.beltScale ?? 1;
+  const bh = D.belt_h * bk;
+  if (belt !== "none") for (const y of floors) for (const [a, b] of clearSpans(length, cuts, y - bh - (belt === "double" ? 0.1 : belt === "dentil" ? 0.08 : 0), y + 0.01)) {
+    out.push({ kind: "belt", u: (a + b) / 2, v: y - bh / 2, n: -D.belt_out / 2, w: b - a, h: bh, d: D.belt_out });
+    if (belt === "double") out.push({ kind: "belt", u: (a + b) / 2, v: y - bh - 0.07, n: -D.belt_out / 3, w: b - a, h: 0.035, d: D.belt_out * 0.66 });
+    // Dentils: a row of small blocks under the band.
+    if (belt === "dentil") for (let u = a + 0.09; u < b - 0.06; u += 0.16) out.push({ kind: "dentil", u, v: y - bh - 0.035, n: -0.012, w: 0.065, h: 0.07, d: 0.024 });
   }
-  if (flat && top !== null) out.push({ kind: "cap", u: length / 2, v: top - D.cap_h / 2, n: -D.cap_out / 2, w: length + 2 * D.cap_out, h: D.cap_h, d: D.cap_out });
+  if (flat && top !== null) {
+    const cornice = style?.cornice ?? "cap";
+    out.push({ kind: "cap", u: length / 2, v: top - D.cap_h / 2, n: -D.cap_out / 2, w: length + 2 * D.cap_out, h: D.cap_h, d: D.cap_out });
+    if (cornice === "deep" || cornice === "brackets") {
+      // A frieze below the cap, less proud, and a second moulding under it.
+      out.push({ kind: "cap", u: length / 2, v: top - D.cap_h - 0.13, n: -0.012, w: length, h: 0.26, d: 0.024 });
+      out.push({ kind: "cap", u: length / 2, v: top - D.cap_h - 0.29, n: -0.025, w: length + 0.04, h: 0.05, d: 0.05 });
+    }
+    if (cornice === "brackets") for (let u = 0.3; u < length - 0.2; u += Math.max(0.7, (length - 0.6) / Math.max(1, Math.round((length - 0.6) / 0.9)))) {
+      out.push({ kind: "bracket", u, v: top - D.cap_h - 0.17, n: -0.05, w: 0.09, h: 0.3, d: 0.1 });
+    }
+  }
+  // Quoins: blocks at the front's two ends, long and short in turn, up the wall.
+  if (style?.quoins && top !== null) for (const end of [0, 1]) {
+    let k = 0;
+    for (let v = bottom + 0.35; v + 0.24 < top - 0.3; v += 0.3, k += 1) {
+      const w = k % 2 ? 0.22 : 0.36, u = end ? length - w / 2 : w / 2;
+      if (!cuts.some((c) => u + w / 2 > c.u - 0.04 && u - w / 2 < c.u + c.w + 0.04 && v + 0.24 > c.v && v < c.v + c.h)) out.push({ kind: "quoin", u, v: v + 0.12, n: -0.009, w, h: 0.24, d: 0.018 });
+    }
+  }
   return out;
 }
 
@@ -158,13 +226,15 @@ export function frontBands(length, cuts, { floors = [], top = null, flat = true 
 //: as boxes (a downspout as a box of its round's width). ``front``: {length, bottom, top, doors:
 //: [{u, w, v, h}], garages: [{u, w}], windows: [...], raised (the ground floor's height over the
 //: street, m), units (how many homes), number (the street number)}; ``seed`` the house's.
-export function frontFixtures(front, seed = 1) {
+export function frontFixtures(front, seed = 1, style = null) {
   const D = DETAIL, out = [], { length, bottom, top, doors = [], garages = [], windows = [] } = front;
+  const S = style || houseStyle(seed);
   const r = (k) => { const x = Math.sin((seed + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
   const cuts = [...doors, ...garages.map((g) => ({ ...g, v: bottom, h: 2.3 })), ...windows];
   const free = (u, w, v, h) => !cuts.some((c) => u + w / 2 > c.u - 0.05 && u - w / 2 < c.u + c.w + 0.05 && v + h / 2 > c.v - 0.05 && v - h / 2 < c.v + c.h + 0.05);
   // Downspouts: down each end of the front, from the gutter to the ground, off the wall on brackets.
-  if (length > 2.5 && top - bottom > 2.5) for (const u of [0.12, length - 0.12]) {
+  const spouts = S.downspouts === "none" ? [] : S.downspouts === "start" ? [0.12] : S.downspouts === "end" ? [length - 0.12] : [0.12, length - 0.12];
+  if (length > 2.5 && top - bottom > 2.5) for (const u of spouts) {
     out.push({ kind: "downspout", u, v: (bottom + top) / 2 - 0.05, n: -D.downspout_off, w: D.downspout_r * 2, h: top - bottom - 0.1, d: D.downspout_r * 2 });
     out.push({ kind: "downspout", u, v: bottom + 0.08, n: -D.downspout_off - 0.08, w: D.downspout_r * 2, h: 0.08, d: 0.18 });   // the shoe at the foot
   }
@@ -172,8 +242,32 @@ export function frontFixtures(front, seed = 1) {
   const door = doors.slice().sort((a, b) => (b.h - a.h) || (a.u - b.u))[0] || null;
   if (door) {
     const side = door.u + door.w + 0.35 < length - 0.3 ? 1 : -1, beside = side > 0 ? door.u + door.w + 0.22 : door.u - 0.22;
-    const lampV = door.v + Math.min(door.h + 0.25, 2.25);
-    for (const u of [door.u - 0.2, door.u + door.w + 0.2]) if (u > 0.15 && u < length - 0.15 && free(u, 0.14, lampV, 0.28)) out.push({ kind: "lamp", u, v: lampV, n: -0.06, w: 0.14, h: 0.26, d: 0.12 });
+    const lampV = door.v + Math.min(door.h + 0.25, 2.25), mid = door.u + door.w / 2, overV = door.v + door.h + 0.3;
+    // The lamp the house has at its door -- or none.
+    const sconce = (u) => { if (u > 0.15 && u < length - 0.15 && free(u, 0.14, lampV, 0.28)) out.push({ kind: "lamp", u, v: lampV, n: -0.06, w: 0.14, h: 0.26, d: 0.12 }); };
+    if (S.lamp === "pair") { sconce(door.u - 0.2); sconce(door.u + door.w + 0.2); }
+    else if (S.lamp === "single") sconce(side > 0 ? door.u + door.w + 0.2 : door.u - 0.2);
+    else if (S.lamp === "lantern" && free(mid, 0.2, overV, 0.4)) {
+      out.push({ kind: "lamp_arm", u: mid, v: overV + 0.16, n: -0.13, w: 0.03, h: 0.03, d: 0.26 });
+      out.push({ kind: "lantern", u: mid, v: overV - 0.02, n: -0.24, w: 0.17, h: 0.3, d: 0.17 });
+    } else if (S.lamp === "downlight" && free(mid, 0.16, overV - 0.1, 0.1)) {
+      out.push({ kind: "downlight", u: mid, v: overV - 0.12, n: -0.05, w: 0.16, h: 0.05, d: 0.1 });
+    } else if (S.lamp === "gooseneck" && free(mid, 0.3, overV + 0.1, 0.3)) {
+      out.push({ kind: "lamp_arm", u: mid, v: overV + 0.2, n: -0.15, w: 0.025, h: 0.025, d: 0.3 });
+      out.push({ kind: "shade", u: mid, v: overV + 0.12, n: -0.3, w: 0.26, h: 0.1, d: 0.2 });
+    }
+    // A doorbell camera on the latch side; a camera under the eave at the front's far end.
+    if ((S.camera === "doorbell" || S.camera === "both")) {
+      const u = side > 0 ? door.u + door.w + 0.09 : door.u - 0.09;
+      if (u > 0.1 && u < length - 0.1 && free(u, 0.07, door.v + 1.25, 0.14)) out.push({ kind: "doorbell_camera", u, v: door.v + 1.25, n: -0.02, w: 0.065, h: 0.135, d: 0.03 });
+    }
+    if ((S.camera === "eave" || S.camera === "both") && top - bottom > 3) {
+      const u = side > 0 ? Math.min(length - 0.35, door.u + door.w + 0.9) : Math.max(0.35, door.u - 0.9), v = Math.min(top - 0.45, door.v + door.h + 0.9);
+      if (free(u, 0.2, v, 0.2)) {
+        out.push({ kind: "camera_mount", u, v: v + 0.06, n: -0.03, w: 0.1, h: 0.12, d: 0.06 });
+        out.push({ kind: "camera", u, v, n: -0.12, w: 0.09, h: 0.08, d: 0.18 });
+      }
+    }
     if (front.number && free(beside, 0.3, door.v + 1.62, 0.12)) out.push({ kind: "number", u: beside, v: door.v + 1.62, n: -0.012, w: 0.3, h: 0.12, d: 0.012, text: String(front.number) });
     const boxes = Math.max(1, Math.min(4, front.units || 1));
     for (let i = 0; i < boxes; i += 1) {

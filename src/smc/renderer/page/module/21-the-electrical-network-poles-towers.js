@@ -2341,6 +2341,10 @@ const LOOK_LIMIT = 1.55;
 //: ground kept going and swung the view round to the sky: it read as the camera bouncing off
 //: the street and spinning, and it is gone. ``state.tilt`` stays 0; a saved view's is cleared.
 const ORBIT_MIN_PITCH = 0.25;
+//: Under the plain views the view may look up from lower down (2026-12-04: "allow more range
+//: looking up"): down to just over level, the walker's eye line, where the ground still holds it.
+const PLAIN_MIN_PITCH = 0.02;
+function orbitMinPitch() { return typeof plainViewOn === "function" && plainViewOn() ? PLAIN_MIN_PITCH : ORBIT_MIN_PITCH; }
 //: How far over the ground the orbit camera stops: swung down towards a hill, or round to the
 //: uphill side of the walker, it comes to rest this high over the ground instead of under it.
 var ORBIT_GROUND_CLEAR_M = 0.8, cameraOnGround = false;
@@ -2572,7 +2576,9 @@ function constrainWorldCamera() {
 }
 //: The orbit view stands this far short of a wall it would otherwise go through; and no building is
 //: taller than ORBIT_TALLEST_M over what the view looks at (the line is not followed above it).
-var ORBIT_WALL_GAP_M = 0.45;
+//: (0.75: the near plane is 0.5 m out and its corners further; a camera 0.45 m off a wall beside
+//: it showed the wall's inside at the edge of the frame -- 2026-12-04.)
+var ORBIT_WALL_GAP_M = 0.75;
 var ORBIT_TALLEST_M = 340;
 var ORBIT_BLOCK_REACH_M = 300;
 var cameraPulledIn = false;
@@ -2619,7 +2625,7 @@ function orbitBlockedAt(target, position) {
   // Room to either side: a view along a wall at a slant would otherwise have it in its near plane.
   const crowded = (s) => {
     const [x, y, z] = side(s);
-    return [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].some(([ox, oz]) => inWall(x + ox, y, z + oz));
+    return [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6], [0.42, 0.42], [-0.42, 0.42], [0.42, -0.42], [-0.42, -0.42]].some(([ox, oz]) => inWall(x + ox, y, z + oz));
   };
   const backOff = (stop) => {
     while (stop > 0.3 && crowded(stop)) stop -= 0.25;
@@ -2665,7 +2671,8 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointermove", (e) => {
   if (!dragging || touches.size > 1) return;
   const dx = e.clientX - last[0], dy = e.clientY - last[1];
-  state.yaw -= dx * 0.006;
+  // (Toward a wall the turn slows and stops at it: module 32 wallTurnStep.)
+  state.yaw = typeof wallTurnStep === "function" && !state.firstPerson ? wallTurnStep(state.yaw, state.yaw - dx * 0.006) : state.yaw - dx * 0.006;
   if (state.firstPerson) {
     state.look = Math.max(-LOOK_LIMIT, Math.min(LOOK_LIMIT, state.look - dy * 0.004));
   } else {
@@ -2673,7 +2680,7 @@ canvas.addEventListener("pointermove", (e) => {
     // where it is rather than tilting it up (ORBIT_MIN_PITCH), and does not wind the pitch on
     // under the ground either, so dragging back up moves the view at once.
     const v = state.pitch + dy * 0.004;
-    if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(ORBIT_MIN_PITCH, Math.min(1.28, v));
+    if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(orbitMinPitch(), Math.min(1.28, v));
     state.tilt = 0;
   }
   last = [e.clientX, e.clientY];
@@ -2697,8 +2704,8 @@ function zoomSensitivity(dist) {
 }
 // Zoom by a factor on the distance (> 1 out); in the walker's eyes, by field of view, 1x to 2x.
 function zoomBy(factor) {
-  // (The plain views have no zoom: module 32.)
-  if (typeof plainViewOn === "function" && plainViewOn()) return;
+  // (The plain views keep the distance you zoom to: module 32 plainZoom.)
+  if (typeof plainViewOn === "function" && plainViewOn()) { if (!state.firstPerson) { plainZoom(factor ** (typeof zoomSensitivity === "function" ? zoomSensitivity(state.dist) : 1)); if (typeof magicViewSet === "function") magicViewSet(); } return; }
   // The headset's follow view: in as far as the walker's eyes, out no further than it starts.
   // (Guarded: the tests run this on its own.)
   if (typeof META !== "undefined" && META) {

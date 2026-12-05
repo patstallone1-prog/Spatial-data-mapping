@@ -982,7 +982,8 @@ def test_mapped_shops_use_the_city_signage_renderer():
     city = (ROOT / "docs/city/view.mjs").read_text()
     assert "buildSignage(THREE, tradeSignage(" in city
     # A designed front carries its own sign and window display: the city draws nothing over it.
-    assert "if (pl.designedFront) { storeSigns.set(id, { key, group: new THREE.Group() }); continue; }" in city
+    # A designed front draws nothing over itself but the hours on its door (docs/102).
+    assert "if (pl.designedFront) {" in city and "if (bay === 0) addDoorHours(g, pl, kind, name, door, door, 0);" in city
     assert "const g = !name ? new THREE.Group() : buildSignage(" in city
 
 

@@ -210,3 +210,129 @@ export function cutGates(run, gates) {
   if (at < total) piece(at, total);
   return { panels, openings };
 }
+
+// ---- one walk round the line (2026-12-04) --------------------------------------------------------
+//
+// The fence a property's line carries, from one walk along it: each half metre of the line is
+// what stands there --
+//   "fence"  open ground: the fence runs on;
+//   "wall"   a building on the line (or a hand either side of it), or another fence already
+//            drawn there: the building or that fence is the boundary;
+//   "road"   a roadway: a road out of the property, the fence stops either side;
+//   "way"    a mapped path or a driveway crossing the line: a way in, an opening;
+//   "front"  the ground between a street and the front of the property's own building: open to
+//            the street, never fenced (a school's planted strip, a forecourt).
+// Short changes are noise and are smoothed away (``bridge_m``, ``least_m``): a fence is continuous
+// except at its walls, roads and ways. Each end is found exactly (``bisect``), so a fence stops on
+// a building's wall, not short of it or in it; and where it meets a front it turns and runs
+// square in to the building's wall (``connector``), so it closes on the building's corner
+// instead of stopping in the open or carrying on across the front.
+//
+// ``classify(x, z, ux, uz, nx, nz)`` is the page's: the kind at a point of the line running
+// (ux, uz), its own side (nx, nz). ``frontDepth(x, z, nx, nz)`` how far in the building's wall
+// is from a point of a front (m), or null. Returns {runs: [{points, whole}], openings: [{a, b,
+// kind}], connectors}.
+export const LINE = { step_m: 0.5, bridge_m: 1.6, least_m: 1.5, bisect: 8, connector_most_m: 30 };
+
+//: The way a ring's own side lies from its edges: +1 when it is to the left of each edge.
+export function ringInside(ring) {
+  let a = 0;
+  for (let i = 0; i + 1 < ring.length; i += 1) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  return a > 0 ? 1 : -1;
+}
+
+export function planLine(line, classify, { closed = null, inside = null, frontDepth = null, rules = {} } = {}) {
+  const R = { ...LINE, ...rules };
+  const pts = line.slice();
+  const isClosed = closed ?? (pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.01);
+  if (isClosed && dist(pts[0], pts[pts.length - 1]) >= 0.01) pts.push(pts[0]);
+  const s = measure(pts), total = s[s.length - 1];
+  if (!(total > R.least_m)) return { runs: [], openings: [], connectors: 0 };
+  const side = inside ?? (isClosed ? ringInside(pts) : 1);
+  // The point d along the line, its way and its own side.
+  const at = (d) => {
+    const [x, z, ux, uz] = pointAlong(pts, s, ((d % total) + total) % total);
+    return { x, z, ux, uz, nx: -uz * side, nz: ux * side };
+  };
+  const kindAt = (d) => { const p = at(d); return classify(p.x, p.z, p.ux, p.uz, p.nx, p.nz); };
+  const n = Math.max(2, Math.ceil(total / R.step_m)), step = total / n;
+  // Stations at the middle of each step.
+  const kinds = Array.from({ length: n }, (_, k) => kindAt((k + 0.5) * step));
+  // Spans of one kind: [kind, from station, to station (exclusive)].
+  const spansOf = () => {
+    const out = [];
+    for (let k = 0; k < n; k += 1) if (!out.length || out[out.length - 1][0] !== kinds[k]) out.push([kinds[k], k, k + 1]); else out[out.length - 1][2] = k + 1;
+    if (isClosed && out.length > 1 && out[0][0] === out[out.length - 1][0]) { const last = out.pop(); out[0] = [last[0], last[1] - n, out[0][2]]; }
+    return out;
+  };
+  const len = (sp) => (sp[2] - sp[1]) * step;
+  // Smoothing: a short break in a fence (not a way in) is carried through; a short scrap of fence
+  // between two breaks is no fence. Twice, the breaks first.
+  const paint = (sp, kind) => { for (let k = sp[1]; k < sp[2]; k += 1) kinds[((k % n) + n) % n] = kind; };
+  for (const sp of spansOf()) if (sp[0] !== "fence" && sp[0] !== "way" && len(sp) < R.bridge_m) {
+    const all = spansOf(), i = all.findIndex((q) => q[1] === sp[1]);
+    const prev = all[(i - 1 + all.length) % all.length], next = all[(i + 1) % all.length];
+    if ((isClosed || (i > 0 && i < all.length - 1)) && prev[0] === "fence" && next[0] === "fence") paint(sp, "fence");
+  }
+  for (const sp of spansOf()) if (sp[0] === "fence" && len(sp) < R.least_m) {
+    const all = spansOf(), i = all.findIndex((q) => q[1] === sp[1]), prev = all[(i - 1 + all.length) % all.length];
+    paint(sp, prev && prev[0] !== "fence" ? prev[0] : "wall");
+  }
+  // An exact end: between station a (fence) and b (not), where the kind changes.
+  const edgeBetween = (da, db, kindA) => {
+    let lo = da, hi = db;
+    for (let i = 0; i < R.bisect; i += 1) { const mid = (lo + hi) / 2; if (kindAt(mid) === kindA) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  };
+  const spans = spansOf();
+  if (spans.length === 1 && spans[0][0] === "fence") {
+    return { runs: [{ points: pts.slice(), whole: isClosed }], openings: [], connectors: 0 };
+  }
+  const runs = [], openings = [];
+  let connectors = 0;
+  const stretch = (a, b) => {
+    // From a to b along the line (b may run past the end of a ring), its corners kept.
+    const out = [[at(a).x, at(a).z]];
+    for (let lap = 0; lap <= (isClosed ? 1 : 0); lap += 1)
+      for (let i = 1; i < pts.length; i += 1) { const d = s[i] + lap * total; if (d > a + 0.05 && d < b - 0.05) out.push(pts[i]); }
+    out.push([at(b).x, at(b).z]);
+    return out;
+  };
+  // Square in from the end of a fence at a front, to the building's wall.
+  // (The depth read a little into the front: right at its edge the ray only grazes the corner.)
+  const turnIn = (d, into) => {
+    if (typeof frontDepth !== "function") return null;
+    const p = at(d);
+    let depth = null;
+    for (const e of [0.15, 0.35, 0.6]) { const q = at(d + into * e); depth = frontDepth(q.x, q.z, q.nx, q.nz); if (depth !== null) break; }
+    if (!(depth > 0.3 && depth <= R.connector_most_m)) return null;
+    connectors += 1;
+    return [p.x + p.nx * depth, p.z + p.nz * depth];
+  };
+  spans.forEach((sp, i) => {
+    if (sp[0] !== "fence") return;
+    const prev = spans[i - 1] || (isClosed ? spans[spans.length - 1] : null), next = spans[i + 1] || (isClosed ? spans[0] : null);
+    let a = sp[1] * step, b = sp[2] * step;
+    // Exact ends, by bisection between the last station of one kind and the first of the next.
+    if (prev) a = edgeBetween((sp[1] + 0.5) * step, (sp[1] - 0.5) * step, "fence");
+    else a = 0;
+    if (next) b = edgeBetween((sp[2] - 0.5) * step, (sp[2] + 0.5) * step, "fence");
+    else b = total;
+    if (b - a < R.least_m * 0.5) return;
+    if (a < 0) { a += total; b += total; }
+    const points = stretch(a, b);
+    if (prev?.[0] === "front") { const q = turnIn(a, -1); if (q) points.unshift(q); }
+    if (next?.[0] === "front") { const q = turnIn(b, 1); if (q) points.push(q); }
+    runs.push({ points, whole: false, from: prev?.[0] ?? null, to: next?.[0] ?? null });
+  });
+  // The ways in and roads out between two stretches of fence: openings with a post each side.
+  spans.forEach((sp, i) => {
+    if (sp[0] !== "way" && sp[0] !== "road") return;
+    const prev = spans[i - 1] || (isClosed ? spans[spans.length - 1] : null), next = spans[i + 1] || (isClosed ? spans[0] : null);
+    if (prev?.[0] !== "fence" || next?.[0] !== "fence") return;
+    const a = edgeBetween((sp[1] - 0.5) * step, (sp[1] + 0.5) * step, "fence"), b = edgeBetween((sp[2] + 0.5) * step, (sp[2] - 0.5) * step, "fence");
+    const pa = at(a), pb = at(b);
+    openings.push({ a: [pa.x, pa.z], b: [pb.x, pb.z], w: Math.max(0, b - a), kind: sp[0] });
+  });
+  return { runs, openings, connectors };
+}

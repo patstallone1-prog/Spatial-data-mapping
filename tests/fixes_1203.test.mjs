@@ -43,35 +43,17 @@ test("a footprint of more points than the shader takes is thinned, not left uncu
   assert.match(M29, /floorCut: \(id, y\) => \(typeof kbShopFloorCut === "function" \? kbShopFloorCut\(id, y\) : false\),/);
 });
 
-test("no picture of a door is laid on a facade; a door and a garage stand in a wall made good a foot round them", () => {
+test("no picture of a door is laid on a facade; the house's own wall runs to a door's casing and a garage's edge", () => {
   const detail = cut(M10, "function addGroundFacadeDetail(", "//: How far a wall's outward side");
   assert.doesNotMatch(detail, /planePart\(group, anchor\.x[\s\S]*entryTextureFor/, "the painted entry");
   assert.match(detail, /feature\._frontDoor = \{ x: anchor\.x, z: anchor\.z/, "where the door is, is kept");
-  const pad = Number(/const OPENING_PAD_M = ([0-9.]+)/.exec(M07)[1]), feather = Number(/OPENING_FEATHER_M = ([0-9.]+)/.exec(M07)[1]);
-  assert.ok(pad >= 0.3 && pad <= 0.35, "a foot");
-  assert.ok(feather > 0.1 && feather < pad, "faded out inside the pad: no edge");
-  assert.match(M07, /alphaMap: WALL_FEATHER, transparent: true, depthWrite: false/);
-  assert.match(M15, /wallBackingGeometry\(p\.width, p\.height\), wallBackingMaterial\(/);
-  assert.ok(M15.indexOf('addMerged("garage:wall", back, "garage_wall")') < M15.indexOf('rememberGarageDoor(panel, way.osm_id); addMerged("garage", panel, "garage");'), "the wall first, then the door");
+  // (2026-12-04: the flat-coloured pad a foot round each opening read as padding round every garage.)
+  assert.doesNotMatch(M07, /function wallBackingMaterial|OPENING_PAD_M/);
+  assert.doesNotMatch(M15, /garage:wall|wallBacking/);
+  assert.match(M15, /rememberGarageDoor\(panel, way\.osm_id\); addMerged\("garage", panel, "garage"\);/);
   const show = cut(M24, "function showDoor(door) {", "const stoopMaterial");
-  assert.match(show, /wallBackingGeometry\(door\.width \+ 2 \* C, DOOR_HEIGHT_M \+ C\), wallBackingMaterial\(colour\)/);
+  assert.doesNotMatch(show, /wallBacking/);
   assert.match(show, /const doorSeed = Math\.abs\(Number\(door\.entry\.way\.osm_id\) \|\| 0\);/);
-});
-
-test("the made-good wall is a pad wider than its opening, opaque over it and clear at its edge", async () => {
-  const T = await import("../docs/vendor/three-0.160.0/three.module.min.js");
-  const src = `${cut(M07, "const OPENING_PAD_M", "let WALL_FEATHER")}\n${cut(M07, "function wallBackingGeometry(w, h) {", "const GARAGE_CACHE")}\nreturn { wallBackingGeometry, OPENING_PAD_M, OPENING_FEATHER_M };`;
-  const { wallBackingGeometry, OPENING_PAD_M, OPENING_FEATHER_M } = new Function("THREE", src)(T);
-  const g = wallBackingGeometry(2.4, 2.7), pos = g.attributes.position, uv = g.attributes.uv;
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (let i = 0; i < pos.count; i += 1) { x0 = Math.min(x0, pos.getX(i)); x1 = Math.max(x1, pos.getX(i)); y0 = Math.min(y0, pos.getY(i)); y1 = Math.max(y1, pos.getY(i)); }
-  assert.ok(Math.abs(x1 - x0 - (2.4 + 2 * OPENING_PAD_M)) < 1e-6 && Math.abs(y1 - (2.7 + OPENING_PAD_M)) < 1e-6 && Math.abs(y0) < 1e-6);
-  for (let i = 0; i < pos.count; i += 1) {
-    const edge = Math.abs(Math.abs(pos.getX(i)) - (x1 - x0) / 2) < 1e-6 || Math.abs(pos.getY(i) - y1) < 1e-6;
-    const u = uv.getX(i), v = uv.getY(i), clear = u === 0 || u === 1 || v === 1;
-    assert.equal(clear, edge, `vertex ${i}: clear only at the outer edge`);
-    if (!edge) assert.ok(Math.abs(pos.getX(i)) <= (x1 - x0) / 2 - OPENING_FEATHER_M + 1e-6);
-  }
 });
 
 test("someone held at their place is not turned to face each wander of it", () => {

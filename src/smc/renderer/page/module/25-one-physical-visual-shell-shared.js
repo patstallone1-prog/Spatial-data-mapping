@@ -322,7 +322,10 @@ function homeWallGeometry(a, ux, uz, panels, insetX = 0, insetZ = 0, trim = 0, u
   return geometry;
 }
 
-function batchHomeShell(group) {
+//: ``casting``: the materials whose meshes cast shadows (a house's walls); null, all but the
+//: see-through. A house's trim, its sills, belts, fixtures and lamps cast none: a belt course's
+//: shadow lay as a black line under it, and shimmered as the sun's map was redrawn (2026-12-04).
+function batchHomeShell(group, casting = null) {
   const buckets = new Map();
   for (const mesh of [...group.children]) {
     if (!mesh.isMesh || !mesh.geometry) continue;
@@ -336,7 +339,7 @@ function batchHomeShell(group) {
     const geometry = mergeParts(pieces);
     if (!geometry) continue;
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = !material.transparent;
+    mesh.castShadow = !material.transparent && (!casting || casting.has(material));
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -646,6 +649,8 @@ const HOUSE_FIXTURE_MATERIALS = {
   vent: new THREE.MeshStandardMaterial({ color: 0x2e2c29, roughness: 0.9, metalness: 0.2 }),
   rod: new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: 0.4, metalness: 0.7 }),
   blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
+  camera: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.45, metalness: 0.1 }),
+  lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
 HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
 const HOUSE_LAMP_GLOW = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.3, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 });
@@ -912,6 +917,17 @@ function buildHomeShell(entry) {
   const tags = spec.feature?.tags || entry.way.tags || {};
   let windowIndex = 0;
   const trimMaterials=new Map();
+  // The house's own way with its trim (house-detail.mjs houseStyle): its trim's tone where the
+  // reading gave none -- white, cream, a dark accent or a shade of the wall.
+  const style = D?.houseStyle ? D.houseStyle(seed, spec.material?.name) : null;
+  let styleTrim = shellFrame;
+  if (style && style.trimTone !== "white") {
+    styleTrim = homeFrameMaterial.clone();
+    if (style.trimTone === "cream") styleTrim.color.set("#e4d9bf");
+    else if (style.trimTone === "accent") styleTrim.color.set(style.accent);
+    else styleTrim.color.copy(new THREE.Color(spec.tint)).multiplyScalar(0.72);
+    trimMaterials.set(`style:${style.trimTone}`, styleTrim);
+  }
   // As the decal reads until updateShellGlass sets it for the camera, the next frame.
   shellGlass.opacity = shellGlassOpacity(Infinity);
   const windowRegistry = [];
@@ -980,7 +996,7 @@ function buildHomeShell(entry) {
       if(trimColour && !trimMaterials.has(trimColour)) {
         const m=homeFrameMaterial.clone();m.color.set(trimColour);trimMaterials.set(trimColour,m);
       }
-      const frameMaterial=trimColour ? trimMaterials.get(trimColour) : shellFrame;
+      const frameMaterial=trimColour ? trimMaterials.get(trimColour) : styleTrim;
       const glassPair={outer:shellGlass,inner:shellGlassInside};
       // The outer face looks out of the house (n points in), the inner one in. The glass stands
       // back in the wall's thickness (glassBack), not on its face.
@@ -1005,7 +1021,7 @@ function buildHomeShell(entry) {
         const reveal = revealMesh(a, ux, uz, nx, nz, outline, depth, surfaceUv, bandMaterials[bandAt] || material);
         if (reveal) group.add(reveal);
         // Casing, head and sill out on the face; on an arch, a casing following the arch.
-        for (const b of D.windowTrim(o, trimKind, { arched: arch, frameLeft: o.frameLeft !== false, frameRight: o.frameRight !== false }))
+        for (const b of D.windowTrim(o, trimKind, { arched: arch, frameLeft: o.frameLeft !== false, frameRight: o.frameRight !== false, style }))
           group.add(wallBox(a, ux, uz, nx, nz, b, frameMaterial));
         if (arch && trimKind !== "none") {
           const cw = trimKind === "full" ? D.DETAIL.casing_w : D.DETAIL.casing_thin_w, co = trimKind === "full" ? D.DETAIL.casing_out : D.DETAIL.casing_thin_out;
@@ -1071,10 +1087,10 @@ function buildHomeShell(entry) {
       const floorLines = [], step = homeStoreyHeight(entry, top - floor);
       for (let y = floor + step; y < top - 1.2; y += step) floorLines.push(y);
       const cutsAll = [...cuts, ...windows, ...bays];
-      for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec) }))
-        group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "cap" ? shellFrame : (trimMaterials.values().next().value || shellFrame)));
+      for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec), style, bottom }))
+        group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "quoin" ? (bandMaterials[0] || material) : styleTrim));
       const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, raised: Math.max(0, floor - bottom),
-        units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed);
+        units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed, style || undefined);
       for (const b of fixtures) {
         if (b.kind === "number") {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, d: 0.01, n: -0.005 }, HOUSE_FIXTURE_MATERIALS.dark));
@@ -1082,6 +1098,25 @@ function buildHomeShell(entry) {
         } else if (b.kind === "lamp") {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.25, v: b.v + b.h * 0.38 }, HOUSE_FIXTURE_MATERIALS.dark));
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, w: b.w * 0.8, h: b.h * 0.7, d: b.d * 0.8 }, HOUSE_LAMP_GLOW));
+        } else if (b.kind === "lantern") {
+          // A hanging lantern: a dark roof and base, and the glass lit between them.
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.18, v: b.v + b.h * 0.41, w: b.w * 1.15, d: b.d * 1.15 }, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.1, v: b.v - b.h * 0.45 }, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.7, w: b.w * 0.86, d: b.d * 0.86 }, HOUSE_LAMP_GLOW));
+        } else if (b.kind === "downlight") {
+          group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: 0.012, v: b.v - b.h / 2 - 0.004, w: b.w * 0.7, d: b.d * 0.7 }, HOUSE_LAMP_GLOW));
+        } else if (b.kind === "shade") {
+          group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: 0.012, v: b.v - b.h / 2 - 0.004, w: b.w * 0.75, d: b.d * 0.75 }, HOUSE_LAMP_GLOW));
+        } else if (b.kind === "camera" || b.kind === "camera_mount") {
+          group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.camera));
+          if (b.kind === "camera") group.add(wallBox(a, ux, uz, nx, nz, { ...b, n: b.n - b.d / 2 - 0.004, d: 0.008, w: b.w * 0.55, h: b.h * 0.55 }, HOUSE_FIXTURE_MATERIALS.lens));
+        } else if (b.kind === "doorbell_camera") {
+          group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
+          group.add(wallBox(a, ux, uz, nx, nz, { ...b, n: b.n - b.d / 2 - 0.003, d: 0.006, w: b.w * 0.5, h: b.w * 0.5, v: b.v + b.h * 0.22 }, HOUSE_FIXTURE_MATERIALS.lens));
+        } else if (b.kind === "lamp_arm") {
+          group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
         } else {
           const mat = b.kind === "mailbox" ? HOUSE_FIXTURE_MATERIALS.dark : b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
             : b.kind === "downspout" ? (trimMaterials.values().next().value || shellFrame) : HOUSE_FIXTURE_MATERIALS.metal;
@@ -1089,8 +1124,10 @@ function buildHomeShell(entry) {
         }
       }
     }
+    // (Streaks under the sills only: the grime along the foot read as a black line under every
+    // house -- 2026-12-04.)
     if (D) for (const q of D.weathering(panels, windows, { bottom, seed: seed + edge })) {
-      if (q.kind === "grime" && q.v - q.h / 2 > bottom + 0.05) continue;
+      if (q.kind === "grime") continue;
       group.add(wallQuad(a, ux, uz, nx, nz, q, q.kind === "streak" ? 0.004 : 0.003, HOUSE_WEATHER[q.kind]));
     }
     for (const d of doors.filter((d) => d.stoopPlan)) {
@@ -1116,7 +1153,7 @@ function buildHomeShell(entry) {
   }
   if (D) for (const m of garageDoorDetail(id, shellFrame)) group.add(m);
   group.userData = { grade: "visual_detail_not_measured", windows: windowRegistry };
-  batchHomeShell(group);
+  batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster]));
   // Until its rooms are built: a wooden floor and a ceiling on every storey (plainRoomsFor).
   const plain = plainRoomsFor(entry);
   if (plain) group.add(PROXY_LIGHT.indoorLight ? PROXY_LIGHT.indoorLight(plain) : plain);
@@ -1182,7 +1219,7 @@ function plainRoomsFor(entry) {
 }
 //: The plain floors shown only while the house has no rooms of its own built.
 function syncPlainRooms(entry) {
-  if (entry?.homeShell?.plain) entry.homeShell.plain.visible = !entry.interior;
+  if (entry?.homeShell?.plain) entry.homeShell.plain.visible = !entry.interior || entry.interior.group?.visible === false;
 }
 
 function removeHomeShell(entry) {
@@ -1205,23 +1242,52 @@ let homeShellTick = 0;
 //: same walls, the same windows in the same places, and glass that reads as the decal does from
 //: further than SHELL_GLASS_DECAL_M and clears only close to. Nothing about a house changes
 //: on screen when its shell is built or taken down.
-const HOME_SHELL_REACH_M = 40.0;
-const HOME_SHELL_MAX = 8;
+//: (Built from REACH out while unseen, or seen only past SWAP_SEEN_FAR_M.shell; kept to KEEP;
+//: taken down past KEEP, or unseen when more than MAX are wanted. A house never gains or loses
+//: its shell while the walker looks at it from nearer than that.)
+const HOME_SHELL_REACH_M = 60.0, HOME_SHELL_KEEP_M = 78.0;
+const HOME_SHELL_MAX = HEADSET ? 8 : 16;
+//: Where a house is seen from: its box, ground to roof.
+function entryUnseen(entry) {
+  const spec = HOME_RENDER.get(String(entry.way.osm_id)), base = spec?.base ?? 0, top = base + (spec?.height ?? 12);
+  return unseenForSwap(entry.minX, base - 1, entry.minZ, entry.maxX, top + 1, entry.maxZ);
+}
+function entryDistance(entry, x, z) {
+  return Math.hypot(Math.max(entry.minX - x, 0, x - entry.maxX), Math.max(entry.minZ - z, 0, z - entry.maxZ));
+}
+const homeShellStats = { built_unseen: 0, built_far: 0, built_inside: 0, held_seen: 0, removed: 0 };
+window.kerbsideHomeShells = () => ({ ...homeShellStats, standing: homeShells.size });
 function updateHomeShells(x, z) {
   if (!INTERIORS || ++homeShellTick % 15) return;
   const candidates = [...new Set(doorsNear(x, z, HOME_SHELL_REACH_M).map((d) => d.entry))]
     // Only on decals already drawn: a shell is never the first the street sees of a house.
     .filter((e) => HOME_RENDER.has(String(e.way.osm_id)) && e.decalLayout)
-    .sort((a, b) => Math.hypot((a.minX + a.maxX) / 2 - x, (a.minZ + a.maxZ) / 2 - z)
-      - Math.hypot((b.minX + b.maxX) / 2 - x, (b.minZ + b.maxZ) / 2 - z));
+    .sort((a, b) => entryDistance(a, x, z) - entryDistance(b, x, z));
   const inside = buildingAt(x, z);
   const occupied = inside && footprintById.get(String(inside.osm_id));
   if (occupied && !candidates.includes(occupied)) candidates.unshift(occupied);
   const wanted = new Set(candidates.slice(0, HOME_SHELL_MAX));
-  // A shell is redone when the decals are: a photographed window or a door arrived since.
-  for (const e of homeShells) if (!wanted.has(e) || e.shellNeedsRebuild
-      || (e.decalLayout && e.homeShell.layout !== e.decalLayout)) removeHomeShell(e);
-  for (const e of wanted) buildHomeShell(e);
+  if (typeof enteringDoor !== "undefined" && enteringDoor?.door?.entry) wanted.add(enteringDoor.door.entry);
+  // A shell is redone when the decals are: a photographed window or a door arrived since. Taken
+  // down only out of sight (or far), never while looked at.
+  for (const e of [...homeShells]) {
+    if (e === occupied || (typeof interiorHeld === "function" && interiorHeld(e))) continue;
+    const d = entryDistance(e, x, z), unseen = entryUnseen(e) || d > SWAP_SEEN_FAR_M.shell;
+    const stale = e.shellNeedsRebuild || (e.decalLayout && e.homeShell.layout !== e.decalLayout);
+    if (d > HOME_SHELL_KEEP_M || ((stale || !wanted.has(e)) && unseen)) { removeHomeShell(e); homeShellStats.removed += 1; }
+    else if (stale || !wanted.has(e)) homeShellStats.held_seen += 1;
+  }
+  let builds = 0;
+  for (const e of wanted) {
+    if (e.homeShell || homeShells.size >= HOME_SHELL_MAX + 4 || builds >= 2) continue;
+    builds += 1;
+    const d = entryDistance(e, x, z);
+    // Into it, it must stand; otherwise out of sight, or far enough that it is a pixel or two.
+    if (e === occupied || (typeof interiorHeld === "function" && interiorHeld(e))) { buildHomeShell(e); homeShellStats.built_inside += 1; }
+    else if (entryUnseen(e)) { buildHomeShell(e); homeShellStats.built_unseen += 1; }
+    else if (d > SWAP_SEEN_FAR_M.shell) { buildHomeShell(e); homeShellStats.built_far += 1; }
+    else builds -= 1;
+  }
   // (Rooms come from more than one builder -- fitted, generated, edited -- so asked each tick too.)
   for (const e of homeShells) syncPlainRooms(e);
   // A house's photographs stay on it while its shell stands: hiding them whenever the walker

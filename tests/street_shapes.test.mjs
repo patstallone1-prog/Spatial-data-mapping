@@ -68,7 +68,9 @@ test('paving is cut off the roadway along its edge, and a fence\'s free end is c
   assert.ok(trees.includes('|| (typeof parkPavementAt === "function" && parkPavementAt(x, z)) || (typeof onPublicPath === "function" && onPublicPath(x, z));'));
   // Only onto a wall or more of its own fence (marina_fences_courts_trees.test.mjs walks it).
   assert.ok(trees.includes('if (d > 0.5 && fenceAt(px, pz, own, 0.2, true)) return d;'));
-  assert.ok(trees.includes('if (!sink.closing && !sink.leaf && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV,'));
+  // (A property's fence, laid as planned -- its ends at a wall, a road, a way in or its building's
+  // corner -- is not carried on: sink.planned, 2026-12-04.)
+  assert.ok(trees.includes('if (!sink.closing && !sink.leaf && !sink.planned && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV,'));
 });
 
 test('one walking pace at every zoom, a quarter slower; a sprint as fast as it was', () => {

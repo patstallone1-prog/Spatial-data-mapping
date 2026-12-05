@@ -576,7 +576,7 @@ function setAppMode(mode) {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         // (Under the camera rig its anchor does the following: module 32.)
         // (Not while you hold the view turned: it is yours to look any way; magicViewKept.)
-        if (!(typeof cameraRigOn === "function" && cameraRigOn()) && !dragging && !(typeof magicViewKept === "function" && magicViewKept())) state.yaw += d * Math.min(1, dt * 3 * (typeof plainViewRound === "function" ? Math.max(1, plainViewRound() / 3) : 1));
+        if (!(typeof cameraRigOn === "function" && cameraRigOn()) && !dragging && !(typeof magicViewKept === "function" && magicViewKept())) { const next = state.yaw + d * Math.min(1, dt * 3 * (typeof plainViewRound === "function" ? Math.max(1, plainViewRound() / 3) : 1)); state.yaw = typeof wallTurnStep === "function" ? wallTurnStep(state.yaw, next) : next; }
         state.target.copy(avatar.position); placeCamera();
       },
       waterAt: (x, z) => cityWaterAt(x, z),

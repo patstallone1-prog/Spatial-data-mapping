@@ -71,7 +71,8 @@ var PLAIN_VIEW = {
   // back and higher, looking along the street, the walker low in the frame.)
   // ``aim_up_m``: the aim raised off your feet to your chest, so the view runs up the street to
   // the next corner and the cars coming instead of down onto the pavement round you.
-  walk: { dist_m: 6.2, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.9, lead_m: 2.5, aim_up_m: 1.4 },
+  // (2026-12-04: "move the camera back a bit so more of the character is visible": 6.9 m.)
+  walk: { dist_m: 6.9, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.9, lead_m: 2.5, aim_up_m: 1.4 },
   // Riding: further back and higher, looking down the diagonal and well up the road ahead.
   ride: { dist_m: 14, pitch: 0.5, shoulder_m: 0, lift_m: 1.2, lead_m: 6, lead_s: 0.45, aim_up_m: 0.8 },
   // A wall between the camera and you (your back to a building, a narrow side passage): the view
@@ -105,10 +106,22 @@ function plainViewRound() {
 }
 //: Each frame under the plain views: the distance held (there is no zoom), the height and the
 //: shoulder set, the look-down eased back while you move, and none of the camera's own turns.
+//: Zoomed by hand (the wheel, a pinch): the distance you set, held until you zoom again or
+//: change from foot to riding (2026-12-04: "allow zooming in again up to where previously
+//: allowed": in as far as CITY_MIN_ORBIT_M, out to PLAIN_ZOOM_OUT times the view's own).
+var PLAIN_ZOOM = { walk: null, ride: null }, PLAIN_ZOOM_OUT = 2.2;
+function plainZoom(factor) {
+  const riding = Boolean(typeof livingCity !== "undefined" && livingCity?.driving);
+  const V = riding ? PLAIN_VIEW.ride : PLAIN_VIEW.walk, key = riding ? "ride" : "walk";
+  const least = typeof CITY_MIN_ORBIT_M !== "undefined" ? CITY_MIN_ORBIT_M : 3;
+  PLAIN_ZOOM[key] = Math.max(least, Math.min(V.dist_m * PLAIN_ZOOM_OUT, (PLAIN_ZOOM[key] ?? state.dist) * factor));
+  return PLAIN_ZOOM[key];
+}
 function plainViewStep(dt, riding, moving, held) {
   const V = riding ? PLAIN_VIEW.ride : PLAIN_VIEW.walk, k = Math.min(1, dt * 4);
-  state.dist += (V.dist_m - state.dist) * k;
-  if (Math.abs(V.dist_m - state.dist) < 0.01) state.dist = V.dist_m;
+  const want = PLAIN_ZOOM[riding ? "ride" : "walk"] ?? V.dist_m;
+  state.dist += (want - state.dist) * k;
+  if (Math.abs(want - state.dist) < 0.01) state.dist = want;
   if (moving && !held) state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 0.9 * plainViewRound());
   MAGIC.push = MAGIC.pushGoal = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
   MAGIC.distK = 1; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
@@ -148,6 +161,42 @@ function plainClear(aim, dy, dp) {
   plainLook.set(aim.x + rx * sh * 0.5, aim.y, aim.z + rz * sh * 0.5);
   plainProbe.x += rx * sh; plainProbe.z += rz * sh; plainProbe.y += MAGIC.lift || 0;
   return orbitBlockedAt(plainLook, plainProbe) === null;
+}
+//: A turn of the view toward a wall (2026-12-04, the owner: "make camera slow way down when it gets
+//: super close to a wall and do not let it touch or go through, just block the view at that
+//: angle"): within WALL_TURN.feel_m of where it would meet a wall the turn slows, the closer the
+//: slower, and at the wall it stops -- held at that angle until you turn back the other way or
+//: move. Turning away from a wall is never slowed. Under the plain views, the drag and the view
+//: coming round behind you both.
+var WALL_TURN = { feel_m: 1.5, least: 0.04, probe_rad: 0.05 };
+var wallTurnProbe = null, wallTurnLook = null;
+//: The room (m) the plain view turned to ``yaw`` has before its line from you meets a wall; Infinity
+//: where there is none within WALL_TURN.feel_m past it; below zero where it is already pulled in.
+function plainWallRoom(yaw) {
+  if (typeof THREE === "undefined" || typeof orbitBlockedAt !== "function" || !state.target) return Infinity;
+  wallTurnProbe ||= new THREE.Vector3(); wallTurnLook ||= new THREE.Vector3();
+  const aim = magicAim(state.target), dy = yaw - state.yaw + (MAGIC.yawOff || 0);
+  magicCameraAt(aim, dy, MAGIC.pitchOff || 0, wallTurnProbe);
+  const sh = MAGIC.shoulder || 0, rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  wallTurnLook.set(aim.x + rx * sh * 0.5, aim.y, aim.z + rz * sh * 0.5);
+  wallTurnProbe.x += rx * sh; wallTurnProbe.z += rz * sh; wallTurnProbe.y += MAGIC.lift || 0;
+  const full = wallTurnProbe.distanceTo(wallTurnLook);
+  wallTurnProbe.sub(wallTurnLook).setLength(full + WALL_TURN.feel_m).add(wallTurnLook);
+  const hit = orbitBlockedAt(wallTurnLook, wallTurnProbe);
+  return hit === null ? Infinity : hit - full;
+}
+//: The yaw a turn from ``from`` to ``to`` may reach, walls allowing.
+function wallTurnStep(from, to) {
+  if (!(typeof plainViewOn === "function" && plainViewOn()) || state.firstPerson || state.indoors) return to;
+  const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  if (Math.abs(delta) < 1e-6) return to;
+  const here = plainWallRoom(from), there = plainWallRoom(to + Math.sign(delta) * WALL_TURN.probe_rad);
+  // Away from the wall (more room that way), or nothing near: free.
+  if (there >= here || there >= WALL_TURN.feel_m) return to;
+  // Into it: stopped at it.
+  if (there <= 0) return from;
+  const k = Math.max(WALL_TURN.least, (there / WALL_TURN.feel_m) ** 2);
+  return from + delta * k;
 }
 function plainViewDodge() {
   const now = performance.now();
@@ -347,7 +396,7 @@ function magicViewSet() {
   if (typeof CM !== "undefined" && cameramanOn()) CM.man.taken();
   if (MAGIC.yawOff || MAGIC.pitchOff) {
     state.yaw += MAGIC.yawOff;
-    state.pitch = Math.max(ORBIT_MIN_PITCH, Math.min(1.28, state.pitch + MAGIC.pitchOff));
+    state.pitch = Math.max(typeof orbitMinPitch === "function" ? orbitMinPitch() : ORBIT_MIN_PITCH, Math.min(1.28, state.pitch + MAGIC.pitchOff));
     MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0;
   }
   MAGIC.preset = null;
@@ -360,7 +409,7 @@ function magicCameraDragged() {
   if (typeof CM !== "undefined" && cameramanOn()) CM.man.taken();
   if (!MAGIC.yawOff && !MAGIC.pitchOff) { MAGIC.draggedAt = performance.now(); return; }
   state.yaw += MAGIC.yawOff;
-  state.pitch = Math.max(ORBIT_MIN_PITCH, Math.min(1.28, state.pitch + MAGIC.pitchOff));
+  state.pitch = Math.max(typeof orbitMinPitch === "function" ? orbitMinPitch() : ORBIT_MIN_PITCH, Math.min(1.28, state.pitch + MAGIC.pitchOff));
   MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0;
   MAGIC.draggedAt = performance.now();
 }
