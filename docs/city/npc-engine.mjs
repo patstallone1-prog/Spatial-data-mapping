@@ -470,9 +470,10 @@ export class Engine {
   //: square on): the landing people step up onto.
   landing(x, z) {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (let m = 0.5; m <= 1.5; m += 0.5) {
+      for (let m = 0.5; m <= 2; m += 0.5) {
         const k = this.map.kindAt(x + dx * m, z + dz * m);
-        if (k === K.CROSSWALK) return true;
+        // (The same in front of a door: where people come out.)
+        if ((k === K.CROSSWALK && m <= 1.5) || k === K.DOORWAY) return true;
         if (!FOOT[k]) break;
       }
     }
@@ -664,7 +665,8 @@ export class Engine {
           // Right of the way they go is (-hz, hx) turned the page's way: x east, z south.
           S.R[i] = map.free(p[0], p[1], -hz, hx, NPC.lateral_m, FOOT);
           S.L[i] = map.free(p[0], p[1], hz, -hx, NPC.lateral_m, FOOT);
-          if (S.L[i] + S.R[i] < NPC.two_abreast_m) { if (S.narrow0 < 0) S.narrow0 = m; S.narrow1 = m; }
+          // (A doorway is narrow and is not a passage: it has its own turn-taking.)
+          if (S.L[i] + S.R[i] < NPC.two_abreast_m && k !== K.DOORWAY) { if (S.narrow0 < 0) S.narrow0 = m; S.narrow1 = m; }
         } else S.L[i] = S.R[i] = 0;
       }
       prev = p;
@@ -785,6 +787,13 @@ export class Engine {
 
     // A stretch too narrow for two: one way at a time, and their turn waited for at its mouth.
     if (!inRoad && this.passage(r, S)) { this.say(r, side); return; }
+    // A vehicle standing on the pavement in the way (half up the kerb, across a drive): round
+    // it on whichever side there is pavement left; none, and it is a block like any other.
+    if (!inRoad && this.vehicles.length) {
+      const round = this.roundVehicle(r, S, side);
+      if (round === null) { if (this.stuck(r, "static", r.x + S.hx * 2, r.z + S.hz * 2, "vehicle_on_pavement")) { this.say(r, side); return; } }
+      else if (round !== undefined) { side = round; c.why = "round the van"; }
+    }
     // Everyone else: who stands in the way, who comes the other way, who goes the same way slower.
     const B = this.bodies(r, S);
     if (B.stat) {
@@ -812,7 +821,7 @@ export class Engine {
       // else at their pace.
       const o = B.lead.o, gap = B.lead.ahead - r.r - o.r;
       const want = this.sideNow(r) + B.lead.lat - (o.r + r.r + NPC.clear_m);
-      if (want > -(L - r.r - 0.05) && !B.onc && !inRoad && o.speed < 0.8 * r.pace) { side = want; c.why = "overtaking"; }
+      if (want > -(L - r.r - 0.05) && !B.onc && !inRoad && o.speed < 0.92 * r.pace * c.pace * (this.urgencyOf(r) > 0.75 ? NPC.late_pace : 1)) { side = want; c.why = "overtaking"; }
       else if (gap < 1.2) c.pace = Math.min(c.pace, clamp((o.speed / r.pace) * (gap < 0.5 ? 0.6 : 1), 0, 1));
     }
     // With their own (a household, friends walking together): abreast where there is room for it,
@@ -876,6 +885,29 @@ export class Engine {
       }
     });
     return out;
+  }
+  //: A standing vehicle over the next few metres of the pavement they walk: undefined (none),
+  //: the side (m right of their way) that clears it with pavement under it, or null (no way by).
+  roundVehicle(r, S, side) {
+    const a = r.host, still = (v) => !(v.speed > 0.5);
+    const over = (off) => {
+      for (let m = 0.5; m <= 6; m += 0.5) {
+        const p = a.ahead(m), q = a.ahead(m + 0.3);
+        if (!p || !q) return false;
+        const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, x = p[0] - (q[1] - p[1]) / d * off, z = p[1] + (q[0] - p[0]) / d * off;
+        const k = this.map.kindAt(x, z);
+        if (ROADLIKE[k]) return false;                         // (the way goes on over a crossing: the gate's business)
+        if (!FOOT[k]) return "wall";
+        if (this.vehicleOver(x, z, r.r + 0.08, still)) return "vehicle";
+      }
+      return false;
+    };
+    const now = over(side);
+    if (now !== "vehicle") { if (r.vehSide !== undefined && over(r.vehSide) === false && over(0) === "vehicle") return r.vehSide; r.vehSide = undefined; return undefined; }
+    const tries = r.vehSide !== undefined ? [r.vehSide] : [];
+    for (let o = 0.4; o <= 2.8; o += 0.4) tries.push(side + o, side - o);
+    for (const off of tries) if (over(off) === false) { r.vehSide = off; return off; }
+    return null;
   }
   //: Round someone standing in the way: the side to pass on (m right of the way), kept once
   //: chosen; null where there is no way round.
@@ -971,11 +1003,13 @@ export class Engine {
     for (let m = S.narrow0 + NPC.sample_m; m <= S.narrow0 + 150; m += NPC.sample_m) {
       const e = a.ahead(m), f = a.ahead(m + 0.3);
       if (!e || !f) break;
-      if (!FOOT[map.kindAt(e[0], e[1])]) break;
+      const ek = map.kindAt(e[0], e[1]);
+      if (!FOOT[ek] || ek === K.DOORWAY) break;
       if (this.widthOn(e, f) < NPC.two_abreast_m) { m1 = m; wide = 0; } else if ((wide += 1) >= 2) break;
     }
     const A = a.ahead(m0), B = a.ahead(m1 + 0.5) || a.ahead(m1);
-    if (!A || !B || Math.hypot(B[0] - A[0], B[1] - A[1]) < 0.4) return null;
+    // (A pinch shorter than a pace and a half is stepped through, not taken in turns.)
+    if (!A || !B || Math.hypot(B[0] - A[0], B[1] - A[1]) < 1.5) return null;
     let P = null, dir = 1;
     for (const c of this.passages) {
       if (Math.hypot(c.a[0] - A[0], c.a[1] - A[1]) < 1.6 && Math.hypot(c.b[0] - B[0], c.b[1] - B[1]) < 1.6) { P = c; dir = 1; break; }
@@ -1258,39 +1292,41 @@ export class Engine {
     const a = r.host, dest = a.dest;
     if (!dest || !(a.remaining < 9) || !dest.door) return false;
     const occ = this.occupancyOf(dest);
-    if (!occ || r.admitted === dest.id) return this.door(r, dest);
-    if (occ.open === false) { this.count("destination_shut"); return this.elsewhere(r, "shut"); }
+    if (occ && occ.open === false) { this.count("destination_shut"); return this.elsewhere(r, "shut"); }
+    if (r.admitted === dest.id) return this.door(r, dest);
     const q = this.queues.get(dest.id);
-    if (this.roomIn(dest, occ) > 0 && !(q && q.list.length)) { this.admit(r, dest); return this.door(r, dest); }
-    // Full: the queue, if there is room in it.
+    if (this.doorFree(r, dest, occ) && !(q && q.list.length)) { this.admit(r, dest); return this.door(r, dest); }
+    // Full, or someone in the doorway: the line beside the door, while there is room in it.
     const list = (q ? q.list : []), k = list.indexOf(r.key) >= 0 ? list.indexOf(r.key) : list.length;
     if (k < NPC.queue_most) {
       const spot = this.queueSpot(dest, k, r);
       if (spot) {
-        const res = this.propose(r, { kind: "queue", spot, dest: dest.id, must: true, why: "queueing", ahead: k });
-        if (res.ok) { this.joinQueue(r, dest); r.cmd.goto = spot; r.cmd.state = "queue"; r.cmd.why = "queueing"; return true; }
+        const res = this.propose(r, { kind: "queue", spot, dest: dest.id, must: true, forced: true, why: "queueing", ahead: k, slot: true });
+        if (res.ok) { this.joinQueue(r, dest); r.cmd.goto = this.toward(r, spot, 1); r.cmd.state = "queue"; r.cmd.why = "queueing"; return true; }
       }
     }
     this.count("queue_full");
     return this.elsewhere(r, "full");
   }
-  //: Through a door one at a time, those coming out first; nobody stands in it.
+  //: Whether someone may go in at a place's door now: room inside (where that is known), nobody
+  //: else in the doorway or on their way through it, nobody coming out.
+  doorFree(r, dest, occ) {
+    if (occ && this.roomIn(dest, occ) <= 0) return false;
+    const t = this.doors.get(dest.id), d = dest.door;
+    if (t && t.owner !== r.key && this.now < t.until && this.recs.has(t.owner)) return false;
+    return !this.near(d.x, d.z, 2, (o) => o !== r && o.host.leaving && o.kind === K.DOORWAY);
+  }
+  //: Let in: the doorway theirs while they go through it (a few seconds, kept while they come).
   door(r, dest) {
-    const d = dest.door, at = Math.hypot(d.x - r.x, d.z - r.z);
-    if (at > 3) return false;
     let t = this.doors.get(dest.id);
     if (!t) this.doors.set(dest.id, t = { owner: null, until: 0 });
-    if (t.owner !== r.key && this.now < t.until && this.recs.has(t.owner)) {
-      // Someone is in the doorway: wait beside it, not in it.
-      if (!NOSTOP[r.kind]) { r.cmd.pace = 0; r.cmd.why = "waiting at the door"; return true; }
-      return false;
+    if (t.owner === r.key || this.now >= t.until || !this.recs.has(t.owner)) { t.owner = r.key; t.until = this.now + NPC.door_token_s; }
+    // Their turn at the door and held up by people stood about it: those are asked to make way,
+    // and meanwhile past them close.
+    if (t.owner === r.key && r.still > 0.6) {
+      r.squeezeUntil = this.now + 3;
+      this.near(r.x, r.z, 1.3, (o) => { if (o !== r && o.act) this.askAside(r, o); });
     }
-    // Someone on their way out (in the doorway, leaving): they go first.
-    if (!r.host.leaving && this.near(d.x, d.z, 1.6, (o) => o !== r && o.host.leaving && o.kind === K.DOORWAY)) {
-      if (!NOSTOP[r.kind]) { r.cmd.pace = 0; r.cmd.why = "letting them out"; return true; }
-      return false;
-    }
-    t.owner = r.key; t.until = this.now + NPC.door_token_s;
     return false;
   }
   joinQueue(r, dest) {
@@ -1307,29 +1343,40 @@ export class Engine {
   //: The k-th place in a queue: beside the door along the wall (``dest.queueDir``, or whichever
   //: way along the wall there is room), a pace apart, never in the doorway, the way left open.
   queueSpot(dest, k, r) {
-    const d = dest.door;
-    let dir = dest.queueDir || null;
-    if (!dir) {
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        let ok = true;
-        for (let m = 1; m <= 2.5 && ok; m += 0.5) ok = STAND[this.map.kindAt(d.x + dx * m, d.z + dz * m)] === 1;
-        if (ok) { dir = [dx, dz]; break; }
+    let line = dest._line;
+    if (line === undefined) {
+      // The step outside the door (the first ground to stand on, straight out from it), and
+      // which way along the wall from there has room for a line.
+      line = null;
+      const d = dest.door, axes = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const [ox, oz] of axes) {
+        let t = null;
+        for (let m = 0; m <= 2.5 && !t; m += 0.25) { const k0 = this.map.kindAt(d.x + ox * m, d.z + oz * m); if (STAND[k0]) t = [d.x + ox * (m + 0.3), d.z + oz * (m + 0.3)]; else if (k0 !== K.DOORWAY) break; }
+        if (!t) continue;
+        const sides = dest.queueDir ? [dest.queueDir] : [[-oz, ox], [oz, -ox]];
+        for (const [dx, dz] of sides) {
+          let ok = true;
+          for (let m = 1; m <= 2.5 && ok; m += 0.5) ok = STAND[this.map.kindAt(t[0] + dx * m, t[1] + dz * m)] === 1;
+          if (ok) { line = { x: t[0], z: t[1], dx, dz }; break; }
+        }
+        if (line) break;
       }
-      if (!dir) return null;
+      dest._line = line;
     }
-    const m = 1.1 + NPC.queue_gap_m * k, x = d.x + dir[0] * m, z = d.z + dir[1] * m;
+    if (!line) return null;
+    const m = 1.1 + NPC.queue_gap_m * k, x = line.x + line.dx * m, z = line.z + line.dz * m;
     if (!STAND[this.map.kindAt(x, z)]) return null;
-    return this.validate(r, "queue", x, z).ok ? { x, z } : null;
+    return this.validate(r, "queue", x, z, { forced: true }).ok ? { x, z } : null;
   }
   //: In a queue: move up as those in front go in; at the front, in when there is room.
   queueStep(r) {
     const act = r.act, q = this.queues.get(act.p.dest), dest = q?.dest;
     if (!q || !dest) return;
     const k = q.list.indexOf(r.key), spot = this.queueSpot(dest, k, r);
-    if (spot && (spot.x !== act.spot.x || spot.z !== act.spot.z)) { this.release(act.spot.x, act.spot.z, r); act.spot = spot; act.arrived = false; this.reserve(spot.x, spot.z, r); r.cmd.goto = spot; r.cmd.hold = false; }
+    if (spot && (spot.x !== act.spot.x || spot.z !== act.spot.z) && !this.reservedBy(spot.x, spot.z, r.key)) { this.release(act.spot.x, act.spot.z, r); act.spot = spot; act.arrived = false; this.reserve(spot.x, spot.z, r); r.cmd.goto = spot; r.cmd.hold = false; }
     const occ = this.occupancyOf(dest);
-    if (k === 0 && occ && occ.open !== false && this.roomIn(dest, occ) > 0) { this.admit(r, dest); this.end(r, "complete", "room_inside"); return; }
     if (occ && occ.open === false) { this.end(r, "abort", "shut"); this.elsewhere(r, "shut"); return; }
+    if (k === 0 && this.doorFree(r, dest, occ)) { this.admit(r, dest); this.door(r, dest); this.end(r, "complete", "room_inside"); return; }
     // Waited long enough for what it is: somewhere else, if there is anywhere.
     if (this.now - act.t0 > 90 * r.trait.patience && this.host.alternatives) { this.end(r, "abort", "queue_too_slow"); this.elsewhere(r, "queue_too_slow"); }
   }
@@ -1359,13 +1406,17 @@ export class Engine {
     const lane = this.laneOf(r), bad = (lane && inWay(lane, r.x, r.z)) || this.landing(r.x, r.z);
     // (Nor where only one can walk: back out to where two can pass.)
     const tight = !bad && r.scan.n > 0 && FOOT[r.scan.kind[0]] && r.scan.L[0] + r.scan.R[0] < NPC.two_abreast_m ? this.pocket(r, 0) : null;
-    const spot = tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
+    // (Turned away at a door -- full, shut: well back from it and its line, not stood at it.)
+    const away = NOT_THE_WAY.has(why) && r.host.dest?.door && Math.hypot(r.x - r.host.dest.door.x, r.z - r.host.dest.door.z) < 7 ? r.host.ahead?.(-7) || r.host.ahead?.(-4) : null;
+    const far = away ? this.findSpot(r, "wait", away[0], away[1], NPC.spot_reach_m, null, lane) : null;
+    const spot = far ? far : tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
     if (!spot) { this.count("no_safe_place"); c.pace = NOSTOP[r.kind] ? 1 : 0; c.why = "no safe place"; c.abort = this.now - since > NPC.giveup_s; return false; }
     const giveUp = this.now - since > NPC.giveup_s * r.trait.patience;
     const res = this.propose(r, { kind: giveUp ? "abort" : "wait", spot, must: true, forced: true, why: giveUp ? "given up" : "blocked", cause: why, way: !NOT_THE_WAY.has(why), m: spot.m || 0 });
     if (!res.ok) return false;
     r.retryAt = this.now + NPC.retry_s[Math.min(r.retries, NPC.retry_s.length - 1)]; r.retries += 1;
-    c.goto = Math.hypot(spot.x - r.x, spot.z - r.z) > 0.25 ? this.toward(r, spot, spot.m || 0) : null; c.hold = !c.goto; c.state = r.act.kind; c.why = giveUp ? "given up" : "waiting for the way to clear"; c.abort = giveUp;
+    if (far) r.act.p.m = -1;
+    c.goto = Math.hypot(spot.x - r.x, spot.z - r.z) > 0.25 ? this.toward(r, spot, far ? -1 : spot.m || 0) : null; c.hold = !c.goto; c.state = r.act.kind; c.why = giveUp ? "given up" : "waiting for the way to clear"; c.abort = giveUp;
     if (giveUp) this.count(`gave_up:${why}`);
     return true;
   }
@@ -1496,10 +1547,10 @@ export class Engine {
     // Hopelessly late for it, and somewhere nearer would do: there instead.
     if (!r.act && Number.isFinite(a.due) && this.host.alternatives && this.host.setDestination) {
       const eta = (a.remaining || 0) / Math.max(0.5, r.pace * NPC.late_pace), late = now + eta - a.due;
-      if (late > 300 && !r.subbedLate) { r.subbedLate = true; for (const alt of this.host.alternatives(a) || []) {
+      if (late > 300 && !r.subbedLate) for (const alt of this.host.alternatives(a) || []) {
         const d = Math.hypot(alt.x - r.x, alt.z - r.z) * 1.3;
-        if (d < (a.remaining || 0) * 0.6 && !r.tried.has(keyOf(alt.id))) { r.tried.set(keyOf(alt.id), now); if (this.host.setDestination(a, alt)) { this.count("substituted:late"); this.lifeCount("substitute", "execute"); break; } }
-      } }
+        if (d < (a.remaining || 0) * 0.6 && !r.tried.has(keyOf(alt.id))) { r.tried.set(keyOf(alt.id), now); r.subbedLate = true; if (this.host.setDestination(a, alt)) { this.count("substituted:late"); this.lifeCount("substitute", "execute"); break; } }
+      }
     }
     // The place they are going, known full or shut before they get there: somewhere else.
     if (!r.act && a.dest && a.remaining > 12 && a.remaining < 80 && !r.checkedDest) {

@@ -162,7 +162,7 @@ export const SCENARIOS = {
       const late = i % 2 === 0;
       // Late: due two minutes ago; one in four of them hopelessly (ten), with a nearer place that would do.
       const hopeless = late && i % 8 === 0;
-      const a = sim.addAgent({ id: `${late ? "late" : "calm"}${String(i).padStart(3, "0")}`, from: [S.x0, S.lineN], to: [S.x1, S.lineN], pace: 1.3, start: r() * 30, due: late ? (hopeless ? -600 : -120) : 0, alternatives: hopeless ? [near] : null, tags: hopeless ? "hopeless" : late ? "late" : "calm" });
+      const a = sim.addAgent({ id: `${late ? "late" : "calm"}${String(i).padStart(3, "0")}`, from: [S.x0, S.lineN], to: [S.x1, S.lineN], pace: 1.3, start: r() * 30, due: late ? (hopeless ? -600 : -120) : null, alternatives: hopeless ? [near] : null, tags: hopeless ? "hopeless" : late ? "late" : "calm" });
       if (late && i + 1 < n) sim.know(a.id, `calm${String(i + 1).padStart(3, "0")}`, 0.95);
     }
     return { sim, seconds: 300, expect: (m, s) => {
