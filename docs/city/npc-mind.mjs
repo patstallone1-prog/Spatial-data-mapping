@@ -171,7 +171,7 @@ export function sees(a, bx, bz, blocked = null, R = MIND.see_m) {
 //: null; ``householdOf(p)``: their household's id; ``temperOf(p)``: temperament.mjs's; ``blocked(x,
 //: z)``: inside a building; ``onRoad(x, z)``: in the roadway (nobody stops to talk there);
 //: ``gameNow()``: the game's ms; ``minuteOf()``: the minute of its day.
-export function createMinds({ tieOf, householdOf = () => null, temperOf = () => ({}), blocked = null, onRoad = () => false, gameNow = () => Date.now(), minuteOf = () => 720 }) {
+export function createMinds({ tieOf, householdOf = () => null, temperOf = () => ({}), blocked = null, onRoad = () => false, gameNow = () => Date.now(), minuteOf = () => 720, mayMeet = null }) {
   const minds = new Map();
   const chats = new Map();   // chat id -> {id, ids, turns, t0, until, spots, walking, told}
   const pending = new Map(); // "a|b" -> {a, b, since}: two who will stop when they are close
@@ -315,8 +315,19 @@ export function createMinds({ tieOf, householdOf = () => null, temperOf = () => 
           }
           pending.set(key, p = { a: a.id, b: b.id, since: now, tie });
         }
+        if (p.retry > now) continue;
         if (d <= MIND.stop_m) {
           pending.delete(key);
+          // Whether they may stop here is not theirs to decide (npc-engine.mjs: nobody stops for
+          // a word in a roadway, a crossing or a doorway, or where it would shut the pavement).
+          // No: with a place close by, they look again in a few seconds; without, not this time.
+          const may = mayMeet ? mayMeet(a, b) : null;
+          if (may && !may.ok) {
+            stats.refused = (stats.refused || 0) + 1;
+            if (may.soon) pending.set(key, { ...p, retry: now + 2500 });
+            else { ma.again.set(b.id, now); mb.again.set(a.id, now); }
+            continue;
+          }
           startChat([a, b], now);
           remember(ma, { id: `met:${key}:${Math.floor(t / 3_600_000)}`, kind: "met", about: b.id, x: a.x, z: a.z, t });
           remember(mb, { id: `met:${key}:${Math.floor(t / 3_600_000)}`, kind: "met", about: a.id, x: b.x, z: b.z, t });

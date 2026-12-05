@@ -100,7 +100,7 @@ export const NPC = Object.freeze({
 //: that is not getting on with the day.
 export const WEIGHTS = Object.freeze({
   travel: Object.freeze({ need: 0.9, urgency: 0.8, opportunity: 0, relationship: 0, cost: -0.2, feasibility: 0.6, continuity: 0.3, risk: -0.6 }),
-  talk: Object.freeze({ need: 0.7, urgency: -0.9, opportunity: 0.35, relationship: 0.8, cost: -0.3, feasibility: 0.5, continuity: 0.3, risk: -0.6 }),
+  talk: Object.freeze({ need: 0.7, urgency: -1.2, opportunity: 0.35, relationship: 0.8, cost: -0.3, feasibility: 0.5, continuity: 0.3, risk: -0.6 }),
   sit: Object.freeze({ need: 1.0, urgency: -0.9, opportunity: 0.4, relationship: 0, cost: -0.3, feasibility: 0.5, continuity: 0.3, risk: -0.5 }),
   watch: Object.freeze({ need: 0.3, urgency: -1.0, opportunity: 0.9, relationship: 0, cost: -0.3, feasibility: 0.4, continuity: 0.3, risk: -0.6 }),
   wait: Object.freeze({ need: 1.0, urgency: -0.1, opportunity: 0, relationship: 0, cost: -0.2, feasibility: 0.6, continuity: 0.3, risk: -0.8 }),
@@ -174,6 +174,9 @@ export class GroundMap {
       if ((tx + 1) * s >= x0 && tx * s <= x1 && (tz + 1) * s >= z0 && tz * s <= z1) this.tiles.delete(key);
     }
   }
+  //: The ``n`` oldest tiles let go (the ground is built round you as you go: asked again in time,
+  //: a little at once rather than all of it in one frame).
+  age(n = 1) { for (const key of this.tiles.keys()) { if (n-- <= 0) break; this.tiles.delete(key); } }
   get bytes() { return this.tiles.size * this.tile * this.tile; }
   //: How far the ground stays ``ok`` (a flag table) from a point along a direction, up to ``most``.
   free(x, z, dx, dz, most, ok = STAND) {
@@ -437,7 +440,7 @@ export class Engine {
   }
   //: The nearest place to stand for ``kind`` from a point, that ``r`` can walk straight to: by
   //: the wall rather than the kerb, not taken, leaving the way open. {x, z} or null.
-  findSpot(r, kind, x = r.x, z = r.z, reach = NPC.spot_reach_m, from = null, lane = null) {
+  findSpot(r, kind, x = r.x, z = r.z, reach = NPC.spot_reach_m, from = null, lane = null, anyWalk = false) {
     const offs = spotOffsets(reach);
     let best = null, bestScore = Infinity;
     for (let i = 0; i < offs.length; i += 1) {
@@ -451,7 +454,7 @@ export class Engine {
       if (!this.validate(r, kind, sx, sz).ok) continue;
       if (this.near(sx, sz, 0.55, (p) => p !== r && p.speed < 0.15)) continue;
       const fx = from ? from.x : r.x, fz = from ? from.z : r.z;
-      if (!this.walkable(fx, fz, sx, sz) || this.bodyBetween(r, fx, fz, sx, sz)) continue;
+      if (!anyWalk && (!this.walkable(fx, fz, sx, sz) || this.bodyBetween(r, fx, fz, sx, sz))) continue;
       // By a wall is better than out in the way; by the kerb is worse.
       let score = o.d;
       for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
@@ -749,7 +752,7 @@ export class Engine {
       if (act.kind === "wait" && act.p.gate) this.gateAgain(r, S);
       else if (act.kind === "wait" && act.p.passage) this.passageAgain(r, S);
       else if (act.kind === "wait" && act.p.way) this.blockedAgain(r, S);
-      else if (act.kind === "wait" && now >= r.retryAt) this.end(r, "complete", "try_again");
+      else if (act.kind === "wait" && act.p.cause !== undefined && now >= r.retryAt) this.end(r, "complete", "try_again");
       if (act.kind === "queue") this.queueStep(r);
       if (r.act) { this.say(r, side); return; }
       c.hold = false; c.goto = null; c.state = "travel"; c.why = "travel";
@@ -768,11 +771,13 @@ export class Engine {
       if (c.hurry) c.pace = NPC.late_pace;
       // The way over shut in front of them (a trench dug, a car stopped across it): not stood in
       // front of, in the roadway -- another way from here, or back to the kerb they came from.
-      const shut = (S.blockAt >= 0 && S.blockAt <= 3) || this.vehicleOver(r.x + S.hx * 1.2, r.z + S.hz * 1.2, r.r + 0.1, (v) => !(v.speed > 0.5) && (v.stillFor || 0) > 3);
+      const shut = (!r.host.wayTrusted && S.blockAt >= 0 && S.blockAt <= 3) || this.vehicleOver(r.x + S.hx * 1.2, r.z + S.hz * 1.2, r.r + 0.1, (v) => !(v.speed > 0.5) && (v.stillFor || 0) > 3);
       if ((shut || r.still > NPC.stall_s * 2) && this.escape(r, S)) { this.say(r, side); return; }
     } else {
       // The way shut ahead (a block that will not move): another way.
-      if (S.blockAt >= 0 && S.blockAt <= 6 && (S.cross0 < 0 || S.blockAt < S.cross0)) {
+      // (Unless the host vouches for its ways -- ``wayTrusted``: a walk that ends at a door inside a
+      // building's outline is not a wall across the pavement.)
+      if (!r.host.wayTrusted && S.blockAt >= 0 && S.blockAt <= 6 && (S.cross0 < 0 || S.blockAt < S.cross0)) {
         if (this.stuck(r, "static", S.x[Math.min(S.n - 1, Math.round(S.blockAt))], S.z[Math.min(S.n - 1, Math.round(S.blockAt))])) { this.say(r, side); return; }
       }
       // A roadway to cross: only when it is lawful, open, clear to the far kerb, and the far kerb
@@ -1246,7 +1251,8 @@ export class Engine {
     // The traffic: nothing that will be at the crossing before they are over it, and a little.
     const need = (len + 1) / Math.max(0.6, r.pace) + NPC.gap_s;
     const mid = a.ahead((S.cross0 + S.cross1) / 2) || [r.x, r.z];
-    for (const v of this.vehicles) {
+    // (Where the host has its own lights and gaps -- ``trafficByHost`` -- that is its to say.)
+    if (!a.trafficByHost) for (const v of this.vehicles) {
       if (!(v.speed > 0.5) || v.yielding) continue;
       const dx = mid[0] - v.x, dz = mid[1] - v.z;
       if (Math.abs(dx) > 90 || Math.abs(dz) > 90) continue;
@@ -1429,13 +1435,14 @@ export class Engine {
     const means = !c.hold && !r.act;
     // (Standing because they chose to -- a wait, a word, giving way -- is not being stuck: the
     // time counts from when they last meant to walk.)
-    if (!means) r.meantSince = this.now;
+    // (Stood by the host for its own reasons -- its lights, a look at something, a word: its business.)
+    if (!means || r.host.hostStill) r.meantSince = this.now;
     if (!means || r.still < NPC.stall_s || this.now - (r.meantSince ?? -Infinity) < NPC.stall_s) { if (r.still === 0 && r.stall && this.now - r.stall.seen > 3) { r.stall = null; r.retries = 0; } return; }
     // What is in the way.
     let type = "unknown", bx = r.x + S.hx, bz = r.z + S.hz;
     const v = this.vehicleOver(r.x + S.hx * 0.8, r.z + S.hz * 0.8, r.r + 0.2);
     if (v) { type = (v.stillFor || 0) > NPC.persistent_s ? "static" : "vehicle"; bx = v.x; bz = v.z; }
-    else if (S.blockAt >= 0 && S.blockAt <= 2) { type = "static"; bx = S.x[Math.min(S.n - 1, Math.round(S.blockAt))]; bz = S.z[Math.min(S.n - 1, Math.round(S.blockAt))]; }
+    else if (!r.host.wayTrusted && S.blockAt >= 0 && S.blockAt <= 2) { type = "static"; bx = S.x[Math.min(S.n - 1, Math.round(S.blockAt))]; bz = S.z[Math.min(S.n - 1, Math.round(S.blockAt))]; }
     else {
       let who = null;
       this.near(r.x + S.hx * 0.8, r.z + S.hz * 0.8, 1.3, (o) => { if (o !== r && (!who || o.key < who.key)) who = o; });
@@ -1506,7 +1513,7 @@ export class Engine {
     const B = this.bodies(r, S), [L, R] = this.room(r, 3);
     const blockedByBody = B.stat && this.passSide(r, B.stat, L, R, false) === null;
     const g = S.cross0 >= 0 && S.cross0 <= NPC.kerb_look_m + 4 ? this.gate(r, S) : null;
-    const blockedStatic = S.blockAt >= 0 && S.blockAt <= 6 && (S.cross0 < 0 || S.blockAt < S.cross0);
+    const blockedStatic = !r.host.wayTrusted && S.blockAt >= 0 && S.blockAt <= 6 && (S.cross0 < 0 || S.blockAt < S.cross0);
     const v = this.vehicleOver(r.x + S.hx * 1.2, r.z + S.hz * 1.2, r.r + 0.2);
     if (!blockedByBody && !blockedStatic && !v && (!g || g.go)) {
       this.end(r, "complete", "way_clear"); this.count("recovered"); r.stall = null; r.retries = 0; r.waitSince = undefined;
@@ -1599,6 +1606,37 @@ export class Engine {
     if (!pb.ok) { this.end(a, "abort", "other_could_not"); return defer(pb.reason, 30); }
     this.count("met");
     return { ok: true, a: place.a, b: place.b };
+  }
+  //: Whether two the host would have stop for a word (npc-mind.mjs) may, where they are: each
+  //: on ground a word may be had on, with room left to pass -- or, failing that, with a place
+  //: for the two of them close by (then: not here, soon). Nothing is begun: the host stands
+  //: them. {ok} or {ok: false, reason, soon}.
+  canMeet(idA, idB) {
+    const a = this.rec(idA), b = this.rec(idB);
+    this.lifeCount("talk", "propose");
+    const no = (reason, soon = false) => { this.lifeCount("talk", "invalid"); this.count(`meet_refused:${reason}`); return { ok: false, reason, soon }; };
+    if (!a || !b) {
+      // (One of them is not one the engine has -- indoors, far off: only the ground is checked.)
+      for (const q of [a, b]) if (q && NOSTOP[q.kind]) return no(`no_talk_on_${KIND_NAME[q.kind]}`);
+      return { ok: true };
+    }
+    for (const q of [a, b]) {
+      const v = this.validate(q, "talk", q.x, q.z);
+      if (!v.ok) return no(v.reason, Boolean(this.meetingPlace(a, b)));
+    }
+    if (this.passageAt(a.x, a.z, this.map.widthAt(a.x, a.z), a, a.r * 2 + b.r * 2 + 0.05) < NPC.min_passage_m) return no("blocks_passage", Boolean(this.meetingPlace(a, b)));
+    this.lifeCount("talk", "validate"); this.count("meet_allowed");
+    return { ok: true };
+  }
+  //: Where ``id`` may stand for ``kind`` at or near a point: the point itself when it is a place
+  //: for it, else the nearest that is, else null (for the host's own stops: a look at something).
+  standNear(id, x, z, kind = "stop") {
+    const r = this.rec(id);
+    if (!r) return NOSTOP[this.map.kindAt(x, z)] ? null : { x, z };
+    if (this.validate(r, kind, x, z).ok) return { x, z };
+    this.count(`stand_moved:${kind}`);
+    // (From a roadway there is no walk to it that is not over roadway: the nearest, however reached.)
+    return this.findSpot(r, kind, x, z, NPC.spot_reach_m, null, null, true) || this.findSpot(r, "wait", x, z, NPC.spot_reach_m, null, null, true);
   }
   //: The same, asked by the host for two it would have stop (npc-mind.mjs): by their ids.
   mayMeet(idA, idB, bond = 0.8, len_s = 30) {

@@ -153,15 +153,16 @@ export class Sim {
   reroute(a, q) {
     const S = this.streets;
     if (!a.line) return "none";
-    // The stretch of their way nearest the point: that is what is to be gone round.
-    let bi = -1, bd = Infinity;
-    for (let i = 0; i + 1 < a.ids.length; i += 1) {
-      const p = S.nodes[a.ids[i]], n = S.nodes[a.ids[i + 1]];
-      const d = segDist(q.x, q.z, p.x, p.z, n.x, n.z);
-      if (d < bd) { bd = d; bi = i; }
+    // The stretch of the streets nearest the point: that is what is to be gone round.
+    let bi = -1, edge = null, bd = Infinity;
+    for (let i = 0; i < S.edges.length; i += 1) for (const e of S.edges[i]) {
+      if (e.to < i) continue;
+      const p = S.nodes[i], n = S.nodes[e.to], d = segDist(q.x, q.z, p.x, p.z, n.x, n.z);
+      if (d < bd - 1e-9) { bd = d; edge = [i, e.to]; }
     }
+    if (edge && bd < 3) bi = 0;
     const avoid = new Map(a.avoid);
-    if (bi >= 0) { const cost = q.hard ? Infinity : q.cost || 60; avoid.set(`${a.ids[bi]}>${a.ids[bi + 1]}`, cost); avoid.set(`${a.ids[bi + 1]}>${a.ids[bi]}`, cost); }
+    if (bi >= 0) { const cost = q.hard ? Infinity : q.cost || 60; avoid.set(`${edge[0]}>${edge[1]}`, cost); avoid.set(`${edge[1]}>${edge[0]}`, cost); }
     // From where they stand: by either end of the stretch they are on.
     let near = this.endsNear(a.x, a.z);
     // (Not out through the stretch that is shut.)
@@ -169,8 +170,11 @@ export class Sim {
     const from = near.filter((id) => bi < 0 || !q.hard || !this.through(a, id, q));
     const found = this.routeFrom(a.x, a.z, a.to, avoid, from.length ? from : near);
     if (!found) { this.m.searches_none += 1; if (q.hard) a.avoid = avoid; return "none"; }
+    // (The same way as they are on: by its points from here on, not only its nodes.)
     const sig = this.sig(found.ids), remaining = a.ids.slice(a.ids.indexOf(found.ids[0]) >= 0 ? a.ids.indexOf(found.ids[0]) : 0);
-    if (sig === this.sig(remaining) || sig === a.sig) { this.m.replans_same += q.hard ? 0 : 0; if (q.hard) a.avoid = avoid; return "same"; }
+    const next = found.line.pts[1], on = a.line.at(Math.min(a.line.length, a.d + Math.min(2, Math.hypot(next[0] - a.x, next[1] - a.z))));
+    const sameWay = Math.hypot(found.line.length - a.remaining) < 0.5 && on && segDist(on[0], on[1], a.x, a.z, next[0], next[1]) < 0.3;
+    if (sameWay || (found.ids.length > 1 && (sig === this.sig(remaining) || sig === a.sig))) { if (q.hard) a.avoid = avoid; return "same"; }
     // A soft change (a jam ahead) only where the other way is not much longer than staying.
     if (!q.hard && found.cost > a.remaining + (q.cost || 60)) return "same";
     a.avoid = avoid;
