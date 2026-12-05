@@ -2086,36 +2086,43 @@ function apronSlab(opening) {
 //: Every garage door drawn, by where it stands: its building, its middle, the way it faces and
 //: its size -- for the doors that open (module 31) to be drawn over their merged copies.
 const GARAGE_DOORS = new Map();
-function rememberGarageDoor(panel, building) {
+function rememberGarageDoor(panel, building, opening = null) {
   const p = panel.geometry.parameters || {};
   const key = `${Math.round(panel.position.x * 10)},${Math.round(panel.position.z * 10)}`;
+  const h = p.height || 2.7;
   GARAGE_DOORS.set(key, { key, building: String(building), x: panel.position.x, z: panel.position.z, yaw: panel.rotation.y,
-    w: p.width || 2.4, h: p.height || 2.7, map: panel.material.map || null, variant: panel.userData.garageVariant ?? null });
+    base: panel.position.y - h / 2,
+    w: p.width || 2.4, h, map: panel.material.map || null, variant: panel.userData.garageVariant ?? null, opening });
   if (GARAGE_DOORS.size > 60000) GARAGE_DOORS.delete(GARAGE_DOORS.keys().next().value);
+  // Its merged copy can be folded away on its own (an open door shows the garage, module 31).
+  panel.geometry.userData = { ...panel.geometry.userData, homeId: `garage:${key}` };
+  return key;
+}
+//: A garage in its wall: the door, the wall's cut and the bay behind share one frame (docs/104).
+const GARAGE_OPENINGS = await import(sharedAsset("garage-openings.mjs"));
+//: A garage's frame, once (kept on its record): the door, the opening cut in its building's wall
+//: and the garage behind it are all drawn from this, so they cannot stand apart. ``base`` is the
+//: ground at the door, its foot: the door stands level there, as the opening and the bay do.
+function garageFrameFor(opening) {
+  if (opening._frame !== undefined) return opening._frame;
+  const f = GARAGE_OPENINGS.garageFrame({ a: xy(opening.a[0], opening.a[1]), b: xy(opening.b[0], opening.b[1]),
+    t: opening.t, w: opening.w, h: opening.h, n: opening.n }, GARAGE_HEIGHT_M);
+  if (f) f.base = groundLiftAt(f.cx, -f.cy);
+  return (opening._frame = f);
 }
 function garagePanel(opening, tint) {
-  const [ax, ay] = xy(opening.a[0], opening.a[1]);
-  const [bx, by] = xy(opening.b[0], opening.b[1]);
-  const length = Math.hypot(bx - ax, by - ay);
-  if (!(length > 0.5)) return null;
-  const width = Math.min(opening.w, length * 0.9);
-  const dx = (bx - ax) / length;
-  const dy = (by - ay) / length;
-  // Where along the wall the dropped kerb points, kept far enough from either end that the
-  // opening does not run off the corner of the building.
-  const half = width / 2;
-  const t = Math.min(Math.max(opening.t * length, half), Math.max(half, length - half));
-  const cx = ax + dx * t;
-  const cy = ay + dy * t;
-
-  const bearing = (opening.n || 0) * Math.PI / 180;
-  const nx = Math.sin(bearing);
-  const nz = -Math.cos(bearing);
+  // In the wall's own plane, in the opening cut through it (buildingMesh cutGarageOpenings): it
+  // stood GARAGE_STANDOFF_M (12 cm) in front of a solid wall, and read as a door floating off the
+  // house with the wall still there behind it.
+  const f = garageFrameFor(opening);
+  if (!f) return null;
+  const width = f.width, cx = f.cx, cy = f.cy, nx = f.nx, nz = -f.ny;
+  const bearing = Math.atan2(nx, -nz);
   // Wood, every one: San Francisco's garage doors are panelled wood under their paint, and the
   // two wood designs (4 and 5) are the ones that read as that.
   const map = garageTextureFor(4 + (opening.s % 2), tint);
   // A photographed garage stands as tall as the photograph shows it.
-  const height = Number.isFinite(opening.h) ? opening.h : GARAGE_HEIGHT_M;
+  const height = f.height;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
     // Drawn in front of whatever lies on the wall behind it -- a facade photograph, a window
@@ -2123,7 +2130,8 @@ function garagePanel(opening, tint) {
     new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.78, metalness: 0.0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
   );
-  mesh.position.set(cx + nx * GARAGE_STANDOFF_M, height / 2, -cy + nz * GARAGE_STANDOFF_M);
+  // (Level, at the ground at its middle: the opening behind it is cut to the same rectangle.)
+  mesh.position.set(cx + nx * GARAGE_STANDOFF_M, f.base + height / 2, -cy + nz * GARAGE_STANDOFF_M);
   // A plane faces +z, so pi minus the bearing turns it to face the way the wall does. It was
   // atan2(nx, ny) + pi/2, which is ninety degrees out: every door stood side-on to its own
   // building, and read from the street as a grey slab planted on the pavement.
@@ -2361,6 +2369,8 @@ const tactilePadFrames = [];
 //: crossing's pad (m), and the step it slides by.
 const TACTILE_SLIDE_STEP_M = 0.1;
 const TACTILE_SLIDE_IN_M = 1.5;
+//: A pad's grid, so it can follow its ramp and the hill (m).
+const TACTILE_PAD_GRID_M = 0.3;
 function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
   let pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
   if (!pad) return false;
@@ -2401,20 +2411,25 @@ function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
   }
   tactileWarningPads.push(pad.corners);
   tactilePadFrames.push(pad);
+  // A grid, not one quad: laid on its ramp (module 19) each vertex takes the ramp's height under
+  // it and the ground's lift there, so the pad follows the surface it lies on -- tilted with a
+  // hill, or where it reaches onto the slope -- instead of a flat card cutting into it or lifting
+  // off it.
+  const cols = Math.max(1, Math.ceil(pad.width / TACTILE_PAD_GRID_M)), rows = Math.max(1, Math.ceil(pad.depth / TACTILE_PAD_GRID_M));
+  const [c0, c1, , c3] = pad.corners, position = [], uv = [], index = [];
+  for (let j = 0; j <= rows; j += 1) for (let i = 0; i <= cols; i += 1) {
+    const s = i / cols, t = j / rows;
+    position.push(c0[0] + (c1[0] - c0[0]) * s + (c3[0] - c0[0]) * t, y, c0[1] + (c1[1] - c0[1]) * s + (c3[1] - c0[1]) * t);
+    uv.push(s * pad.width / TACTILE_TEXTURE_TILE_M, t * pad.depth / TACTILE_TEXTURE_TILE_M);
+  }
+  for (let j = 0; j < rows; j += 1) for (let i = 0; i < cols; i += 1) {
+    const a = j * (cols + 1) + i, b = a + 1, d = a + cols + 1, c = d + 1;
+    index.push(a, b, c, a, c, d);
+  }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute([
-    pad.corners[0][0], y, pad.corners[0][1],
-    pad.corners[1][0], y, pad.corners[1][1],
-    pad.corners[2][0], y, pad.corners[2][1],
-    pad.corners[3][0], y, pad.corners[3][1],
-  ], 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute([
-    0, 0,
-    pad.width / TACTILE_TEXTURE_TILE_M, 0,
-    pad.width / TACTILE_TEXTURE_TILE_M, pad.depth / TACTILE_TEXTURE_TILE_M,
-    0, pad.depth / TACTILE_TEXTURE_TILE_M,
-  ], 2));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
     map: TACTILE_WARNING, color: 0xffffff, roughness: 0.86, metalness: 0.0,

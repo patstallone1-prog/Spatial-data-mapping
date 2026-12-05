@@ -18,8 +18,13 @@ def test_garages_are_fitted_to_their_wall_as_the_door_is_drawn() -> None:
     assert "garageStats.fittedToWall = fitGaragesToWalls(DATA.ways || []);" in page
     # The panel's own rule, which the fit must agree with.
     panel = _extract("garagePanel", page)
-    assert "const width = Math.min(opening.w, length * 0.9);" in panel
-    assert "const t = Math.min(Math.max(opening.t * length, half), Math.max(half, length - half));" in panel
+    # The panel stands in its frame (docs/garage-openings.mjs garageFrame, docs/104), whose rule
+    # the fit must agree with: no wider than 0.9 of its wall, kept off the wall's ends.
+    assert "garageFrameFor(opening)" in panel
+    from pathlib import Path
+    frame = (Path(__file__).resolve().parents[1] / "docs" / "garage-openings.mjs").read_text()
+    assert "const width = Math.min(g.w, length * 0.9);" in frame
+    assert "const along = Math.min(Math.max(g.t * length, half), Math.max(half, length - half));" in frame
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is needed to run the page's own code")
@@ -117,7 +122,8 @@ def test_a_shopfront_building_has_the_inside_faces_of_its_walls_cut_at_its_glass
     """Module 12 storefrontInnerFaces: seen through a designed front's glass, an empty shop shows
     its own far wall, not the street beyond (the facade is drawn from the street only)."""
     page = _page_js()
-    assert 'const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height);' in page
+    # (Cut at its garages' openings as well as its glass: docs/104.)
+    assert 'const inner=storefrontInnerFaces(feature,exteriorPlan,hillLift,height,garageCut?.frames || []);' in page
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is needed to run the page's own code")

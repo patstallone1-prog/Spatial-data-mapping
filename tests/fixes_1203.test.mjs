@@ -50,7 +50,7 @@ test("no picture of a door is laid on a facade; the house's own wall runs to a d
   // (2026-12-04: the flat-coloured pad a foot round each opening read as padding round every garage.)
   assert.doesNotMatch(M07, /function wallBackingMaterial|OPENING_PAD_M/);
   assert.doesNotMatch(M15, /garage:wall|wallBacking/);
-  assert.match(M15, /rememberGarageDoor\(panel, way\.osm_id\); addMerged\("garage", panel, "garage"\);/);
+  assert.match(M15, /rememberGarageDoor\(panel, way\.osm_id, opening\); addMerged\("garage", panel, "garage"\);/);
   const show = cut(M24, "function showDoor(door) {", "const stoopMaterial");
   assert.doesNotMatch(show, /wallBacking/);
   assert.match(show, /const doorSeed = Math\.abs\(Number\(door\.entry\.way\.osm_id\) \|\| 0\);/);

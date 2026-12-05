@@ -34,7 +34,30 @@ test("the made door is solid: no glass, no outline of strips", () => {
   const show = cut(M24, "function showDoor", "const stoopMaterial");
   assert.match(show, /const leaf = made \? woodenDoorLeaf\(/);
   assert.doesNotMatch(show, /entryFrameMaterial/);
-  assert.match(show, /door\.overWindows\?\.length/);
+  // A window the door could not be moved off is not covered by a patch hung on the wall: the
+  // shell leaves it out (below).
+  assert.doesNotMatch(show, /door:wall_made_good|BoxGeometry\(o\.w \+ 0\.16/);
+});
+
+test("a door stands in its wall: seated in the opening its shell cuts, nothing hung in front", () => {
+  const { doorDepths, DOOR_SEAT } = new Function("WOOD_DOORS", "DOOR_STANDOFF_M",
+    `${cut(M24, "const DOOR_SEAT", "//: Puts a shown door's leaf")}\nreturn { doorDepths, DOOR_SEAT };`)(WOOD_DOORS, 0.09);
+  const door = { entry: {} };
+  door.entry.homeShell = { cutDoors: new Set([door]) };
+  const { leaf, casing } = doorDepths(door);
+  // n points into the house: the leaf's outer face (and its raised panels) behind the wall's face.
+  assert.ok(leaf - WOOD_DOORS.thick_m / 2 - WOOD_DOORS.proud_m >= 0, `leaf face ${leaf}`);
+  // Its casing no further out than a window's casing (docs/house-detail.mjs casing_out 0.019).
+  assert.ok(casing - DOOR_SEAT.casing_d_m / 2 >= -0.019, `casing ${casing}`);
+  // Every shown door has its opening cut through the shell's wall -- a street-level door on a hill
+  // too -- and is seated in it as the shell is built; no window is left behind a door.
+  assert.match(M25, /\(entry\.doors \|\| \[\]\)\.filter\(\(d\) => d\.edge === edge && d\.mesh\);/);
+  assert.doesNotMatch(M25, /d\.mesh && !d\.atGrade/);
+  assert.match(M25, /for \(const d of cutDoors\) seatDoor\(d\)/);
+  assert.match(M25, /windows = windows\.filter\(\(o\) => !windowTooNear\(o, cuts/);
+  // The far stand-off is only for a door with no opening behind it.
+  const far = doorDepths({ entry: {} });
+  assert.equal(far.leaf, -0.09);
 });
 
 test("a window is held to its storey: its head cut below the floor above, its width kept", () => {

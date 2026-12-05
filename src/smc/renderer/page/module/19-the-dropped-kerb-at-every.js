@@ -125,10 +125,12 @@ function photoKerbDrop(g) {
 // corner may share one shape, sloping both ways; a pad is never two crossings'. The shapes are
 // docs/crossing-ramps.mjs; here they are let down with the driveways, on the walk's own vertices.
 const CROSSING_RAMPS = await import(sharedAsset("crossing-ramps.mjs"));
+//: How far over its ramp a pad lies.
+const CROSSING_PAD_ABOVE_M = 0.004;
 const crossingRampStats = { pads: 0, ramps: 0, joined: 0, noRoom: 0, dropped: 0, cut: 0, setbacks: 0 };
 window.kerbsideCrossingRamps = (x = null, z = null, r = 30) => ({ ...crossingRampStats,
   shapes: KERB_RULES.ramps.filter((d) => x === null || Math.hypot(d.kerb[0] - x, d.kerb[1] - z) < r).slice(0, 400)
-    .map((d) => ({ pads: d.pads.length, inner: +d.inner.toFixed(2), at: d.kerb.map((v) => +v.toFixed(1)), ...(x === null ? {} : { shape: d.shape.map((p) => p.map((v) => +v.toFixed(2))), level: d.level.map((p) => p.map((v) => +v.toFixed(2))) }) })) });
+    .map((d) => ({ pads: d.pads.length, corner: Boolean(d.corner), sides: d.rise.length, inner: +d.inner.toFixed(2), at: d.kerb.map((v) => +v.toFixed(1)), ...(x === null ? {} : { shape: d.shape.map((p) => p.map((v) => +v.toFixed(2))), level: d.level.map((p) => p.map((v) => +v.toFixed(2))) }) })) });
 //: The ramps, from the pads module 09 laid (tactilePadFrames): none on an island (the crossing
 //: goes over it at the street's level already).
 function crossingRampDrops() {
@@ -142,7 +144,7 @@ function crossingRampDrops() {
     const r = CROSSING_RAMPS.rampOf(pad, room, CROSSING_RAMPS.RAMP, TACTILE_PAD_SETBACK_M, onWalk);
     if (r) ramps.push(r); else crossingRampStats.noRoom += 1;
   }
-  const joined = CROSSING_RAMPS.joinRamps(ramps);
+  const joined = CROSSING_RAMPS.joinRamps(ramps, CROSSING_RAMPS.RAMP, room);
   crossingRampStats.ramps = joined.length;
   crossingRampStats.joined = joined.filter((r) => r.pads.length > 1).length;
   crossingRampStats.dropped = ramps.length - joined.reduce((n, r) => n + r.pads.length, 0);
@@ -218,34 +220,89 @@ function* crossingRampCutSteps(geometry, grid, cell) {
 const rampMaterials = new Map();
 function crossingRampMaterial(m) {
   let r = rampMaterials.get(m);
-  if (!r) { r = m.clone(); r.color.multiplyScalar(0.64); r.color.b *= 1.06; r.userData = { ...m.userData, crossingRamp: true }; rampMaterials.set(m, r); }
+  // One plain pour, a shade off the walk: the walk's concrete and broom finish without its squares'
+  // joints (NEAR_SURFACE "apron"), so the shape reads as itself, not as squares tinted grey.
+  if (!r) { r = m.clone(); r.color.multiplyScalar(0.64); r.color.b *= 1.06; r.userData = { ...m.userData, crossingRamp: true, nearSurface: "apron" }; r.needsUpdate = true; rampMaterials.set(m, r); }
   return r;
 }
-function rampsOutOf(o, inside, add = true) {
-  const g = o.geometry, index = g.getIndex();
-  if (!index || Array.isArray(o.material) || (add && !o.parent)) return null;
-  const I = index.array, keep = [], ramp = [];
-  for (let t = 0; t < inside.length; t += 1) (inside[t] ? ramp : keep).push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]);
-  if (!ramp.length) return null;
-  const slot = new Map(), order = [];
-  const local = ramp.map((v) => { let s = slot.get(v); if (s === undefined) { slot.set(v, s = order.length); order.push(v); } return s; });
-  const part = new THREE.BufferGeometry();
-  for (const name of Object.keys(g.attributes)) {
-    const src = g.getAttribute(name), size = src.itemSize, out = new Float32Array(order.length * size);
-    order.forEach((v, i) => { for (let k = 0; k < size; k += 1) out[i * size + k] = src.array[v * size + k]; });
-    part.setAttribute(name, new THREE.BufferAttribute(out, size, src.normalized));
+//: How far under a drop the property-line underlay is kept, where it is let down too.
+const UNDERLAY_UNDER_DROP_M = 0.03;
+//: A mesh's triangles inside a ramp's outline (``inside``, from crossingRampCutSteps), taken out of
+//: it: the walk, its kerb, the underlay and any paving laid there give way to the ramp's own surface.
+function trianglesOutOfRamps(o, inside) {
+  const index = o.geometry.getIndex();
+  if (!index) return 0;
+  const I = index.array, keep = [];
+  for (let t = 0; t < inside.length; t += 1) if (!inside[t]) keep.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]);
+  o.geometry.setIndex(keep);
+  return inside.length - keep.length / 3;
+}
+//: A ramp is its own surface (docs/104), not the walk's triangles let down: it is laid over its
+//: whole outline -- the kerb, its natural side, and its three sides -- whatever the walk had there
+//: (where two walk ribbons left a gap, the underlay used to stand up through the ramp in strips),
+//: as cells this size clipped exactly to the outline, each corner at the ramp's height.
+const RAMP_SURFACE_CELL_M = 0.25;
+function rampSurfaceMesh(r, template, gutter) {
+  const shape = r.shape;
+  const cx = shape.reduce((s, p) => s + p[0], 0) / shape.length, cz = shape.reduce((s, p) => s + p[1], 0) / shape.length;
+  // The footway's own top just beyond each rising side, which the ramp rises to.
+  let foot = -Infinity;
+  for (const [p, q] of r.rise) {
+    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, dx = mx - cx, dz = mz - cz, L = Math.hypot(dx, dz) || 1;
+    for (const k of [0.15, 0.4]) { const t = pavementTopAt(mx + dx / L * k, mz + dz / L * k); if (Number.isFinite(t) && t > foot) foot = t; }
   }
-  part.setIndex(local);
-  part.computeBoundingSphere();
-  g.setIndex(keep);
-  const mesh = new THREE.Mesh(part, crossingRampMaterial(o.material));
-  mesh.name = `${o.name || "walk"}:ramp`;
-  mesh.userData = { ...o.userData, crossingRamp: true };
-  mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
-  mesh.matrixAutoUpdate = o.matrixAutoUpdate; mesh.matrix.copy(o.matrix); mesh.matrixWorldNeedsUpdate = true;
-  mesh.renderOrder = o.renderOrder; mesh.castShadow = o.castShadow; mesh.receiveShadow = o.receiveShadow;
-  mesh.frustumCulled = o.frustumCulled; mesh.layers.mask = o.layers.mask;
-  if (add) o.parent.add(mesh);
+  if (!(foot > gutter + 0.05 && foot < gutter + 0.4)) foot = gutter - 0.002 + CROSSING_RAMPS.RAMP.lip_m;
+  const names = Object.keys(template.geometry.attributes);
+  const src = names.map((n) => template.geometry.getAttribute(n));
+  const colour = names.includes("color") ? Array.from({ length: src[names.indexOf("color")].itemSize }, (_, k) => src[names.indexOf("color")].getComponent(0, k)) : null;
+  const uvM = typeof WALK_UV_M === "number" ? WALK_UV_M : 0.9144;
+  const out = names.map(() => []);
+  const vertex = (x, y, z) => names.forEach((n, k) => {
+    const size = src[k].itemSize;
+    if (n === "position") out[k].push(x, y, z);
+    else if (n === "normal") out[k].push(0, 1, 0);
+    else if (n === "uv" || n === "uv1" || n === "uv2") out[k].push(x / uvM, z / uvM);
+    else if (n === "color" && colour) out[k].push(...colour);
+    else for (let c = 0; c < size; c += 1) out[k].push(0);
+  });
+  const heightAt = (x, z) => CROSSING_RAMPS.rampHeight(r, x, z, foot, gutter) ?? foot;
+  const tri = (a, b, c) => { for (const [x, z, y] of [a, b, c]) vertex(x, y ?? heightAt(x, z), z); };
+  // The top: the outline's cells, each clipped to it.
+  const [ux, uz] = r.out, [vx, vz] = r.across, o = shape[0];
+  const us = shape.map(([x, z]) => (x - o[0]) * ux + (z - o[1]) * uz), vs = shape.map(([x, z]) => (x - o[0]) * vx + (z - o[1]) * vz);
+  const lerp = (a, b, t) => ({ p: [a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t] });
+  const at = (u, v) => ({ p: [o[0] + ux * u + vx * v, o[1] + uz * u + vz * v] });
+  const C = RAMP_SURFACE_CELL_M;
+  for (let u = Math.min(...us); u < Math.max(...us) - 1e-9; u += C) for (let v = Math.min(...vs); v < Math.max(...vs) - 1e-9; v += C) {
+    const { inside } = CROSSING_RAMPS.clipByShape([at(u, v), at(u + C, v), at(u + C, v + C), at(u, v + C)], shape, lerp);
+    if (!inside) continue;
+    for (let k = 1; k + 1 < inside.length; k += 1) tri(inside[0].p, inside[k].p, inside[k + 1].p);
+  }
+  // The natural side (the kerb's line, out just past the kerb's face): a face from the ramp's edge
+  // down into the gutter, so the flares' let-down kerb is closed, not open to the street.
+  const onRise = (a, b) => r.rise.some(([p, q]) => [[p, q], [q, p]].some(([m, n]) => Math.hypot(m[0] - a[0], m[1] - a[1]) < 1e-6 && Math.hypot(n[0] - b[0], n[1] - b[1]) < 1e-6));
+  for (let i = 0; i < shape.length; i += 1) {
+    const a = shape[i], b = shape[(i + 1) % shape.length];
+    if (onRise(a, b)) continue;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / C));
+    for (let k = 0; k < n; k += 1) {
+      const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], q = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n];
+      const hp = heightAt(...p), hq = heightAt(...q), low = gutter - 0.02;
+      if (hp < gutter + 0.005 && hq < gutter + 0.005) continue;
+      tri([...p, hp], [...q, hq], [...q, low]); tri([...p, hp], [...q, low], [...p, low]);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  names.forEach((n, k) => geometry.setAttribute(n, new THREE.Float32BufferAttribute(out[k], src[k].itemSize, src[k].normalized)));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, crossingRampMaterial(template.material));
+  mesh.name = "walk:ramp";
+  mesh.userData = { ...template.userData, surface: template.userData.surface === "walk_narrow" ? "walk_narrow" : "walk", crossingRamp: true, footY: foot };
+  mesh.position.copy(template.position); mesh.quaternion.copy(template.quaternion); mesh.scale.copy(template.scale);
+  mesh.matrixAutoUpdate = template.matrixAutoUpdate; mesh.matrix.copy(template.matrix); mesh.matrixWorldNeedsUpdate = true;
+  mesh.renderOrder = template.renderOrder; mesh.castShadow = false; mesh.receiveShadow = template.receiveShadow;
+  mesh.frustumCulled = template.frustumCulled; mesh.layers.mask = template.layers.mask;
   return mesh;
 }
 //: The ramps let into a walk laid after the streets were (the ground pass's setback paving,
@@ -271,6 +328,8 @@ function crossingRampsOnto(mesh) {
   const cut = run(crossingRampCutSteps(mesh.geometry, grid, cell));
   if (!cut) return null;
   mesh.geometry.dispose(); mesh.geometry = cut.geometry;
+  // (The ramp's own surface is laid over its whole outline already: this paving gives way there.)
+  trianglesOutOfRamps(mesh, cut.inside);
   const pos = mesh.geometry.getAttribute("position"), gutter = ROAD_TOP_M + 0.002;
   for (let i = 0; i < pos.count; i += 1) {
     const y = pos.getY(i);
@@ -287,7 +346,7 @@ function crossingRampsOnto(mesh) {
   mesh.geometry.computeVertexNormals();
   mesh.geometry.computeBoundingSphere();
   crossingRampStats.setbacks += 1;
-  return rampsOutOf(mesh, cut.inside, false);
+  return null;
 }
 function* dropKerbsAtDrivewaysSteps(ways) {
   const cell = 6.0;
@@ -370,8 +429,11 @@ function* dropKerbsAtDrivewaysSteps(ways) {
   if (!openings) return 0;
   const gutter = ROAD_TOP_M + 0.002;
   let lowered = 0;
+  let rampTemplate = null;
   const dropped = [];
-  groups.streets.traverse((o) => { if (o.isMesh && ["walk", "walk_narrow", "kerb", "tactile_warning"].includes(o.userData.surface)) dropped.push(o); });
+  // (And the property-line underlay beneath the walk: left at its height, it stood up through a
+  // ramp let down past it, as strips of squares across the ramp -- docs/104.)
+  groups.streets.traverse((o) => { if (o.isMesh && ["walk", "walk_narrow", "walk_underlay", "kerb", "tactile_warning"].includes(o.userData.surface)) dropped.push(o); });
   for (const o of dropped) {
     // The kerb and the pavement carry a vertex every few metres along the street. Lowering only
     // the ones inside a driveway let the drop run on, as one long slope, to the next vertex
@@ -413,6 +475,10 @@ function* dropKerbsAtDrivewaysSteps(ways) {
         const target = y - (y - ramp) * flare;
         if (target < lowest) lowest = target;
       }
+      // (A warning pad lies on the ramp, a hair above it, following it: tilted where it is on a slope.)
+      if (o.userData.surface === "tactile_warning" && lowest < y - 1e-4) lowest += CROSSING_PAD_ABOVE_M;
+      // (The underlay stays under whatever was let down over it.)
+      if (o.userData.surface === "walk_underlay" && lowest < y - 1e-4) lowest -= UNDERLAY_UNDER_DROP_M;
       if (lowest < y - 1e-4) {
         pos.setY(i, lowest);
         touched = true;
@@ -423,9 +489,20 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       pos.needsUpdate = true;
       o.geometry.computeVertexNormals();
       o.geometry.computeBoundingSphere();
-      if (cut && (o.userData.surface === "walk" || o.userData.surface === "walk_narrow")) rampsOutOf(o, cut.inside);
-      if (o.userData.surface !== "kerb" && o.userData.surface !== "tactile_warning") apronsOutOf(o, grid, cell);
+      // Under a ramp there is the ramp (rampSurfaceMesh): the walk's, the kerb's and the underlay's
+      // triangles inside its outline are taken out.
+      if (cut && (o.userData.surface === "walk" || o.userData.surface === "walk_narrow") && !rampTemplate && o.parent) rampTemplate = o;
+      if (cut) crossingRampStats.removed = (crossingRampStats.removed || 0) + trianglesOutOfRamps(o, cut.inside);
+      if (!["kerb", "tactile_warning", "walk_underlay"].includes(o.userData.surface)) apronsOutOf(o, grid, cell);
     }
+    yield;
+  }
+  // Each ramp's own surface over its whole outline, in the walk's material a shade greyer.
+  if (rampTemplate?.parent) for (const r of KERB_RULES.ramps) {
+    const mesh = rampSurfaceMesh(r, rampTemplate, gutter);
+    if (!mesh.geometry.getAttribute("position").count) { mesh.geometry.dispose(); continue; }
+    rampTemplate.parent.add(mesh);
+    crossingRampStats.surfaces = (crossingRampStats.surfaces || 0) + 1;
     yield;
   }
   return lowered;
