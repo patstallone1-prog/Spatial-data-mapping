@@ -1,0 +1,198 @@
+// Wall relief (docs/105): the patterns (docs/wall-relief.mjs) and the page's shader for them
+// (module 02 WALL_RELIEF_SHADER), checked without a browser.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { MAX_SLOPE, PATTERNS, bake, heightAt, sunlit, trace } from "../docs/wall-relief.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MODULE = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/02-reconstructed-world-objects.js"), "utf8");
+const SHADER = new Function(`${MODULE.slice(MODULE.indexOf("// wall-relief-shader-begin"), MODULE.indexOf("// wall-relief-shader-end"))}\nreturn WALL_RELIEF_SHADER;`)();
+const IDS = Object.keys(PATTERNS);
+
+test("every pattern is a picture of heights, facings and shades within range", () => {
+  assert.ok(IDS.length >= 12, "a few patterns a material");
+  for (const id of IDS) {
+    const b = bake(id);
+    assert.equal(b.data.length, b.size * b.size * 4, id);
+    assert.ok(b.depth_m > 0.001 && b.depth_m <= 0.04, `${id}: a depth a wall's surface has`);
+    assert.ok(b.tile_m[0] >= 1 && b.tile_m[1] >= 0.8, `${id}: a repeat wider than the eye catches at once`);
+    let lo = 255, hi = 0;
+    for (let i = 3; i < b.data.length; i += 4) { lo = Math.min(lo, b.data[i]); hi = Math.max(hi, b.data[i]); }
+    assert.ok(hi - lo > 80, `${id}: uses the depth it claims (${lo}..${hi})`);
+    assert.ok(b.mean > 0.2 && b.mean < 0.95, `${id}: mean height ${b.mean}`);
+  }
+});
+
+test("a pattern is the same picture every time it is worked out", () => {
+  for (const id of ["brick-running", "shingle", "stone-rubble"]) {
+    const a = bake(id), again = PATTERNS[id];
+    for (const [u, v] of [[0.13, 0.71], [0.5, 0.5], [0.98, 0.02]]) {
+      assert.deepEqual(again.at(u, v), again.at(u, v), id);
+      assert.ok(Math.abs(heightAt(a, u, v) - again.at(u, v)[0]) < 0.35, `${id}: the picture is the pattern`);
+    }
+  }
+});
+
+test("patterns repeat without a seam", () => {
+  for (const id of IDS) {
+    const p = PATTERNS[id], n = 400, e = 0.2 / p.size;
+    // The mean step across a line of the pattern: the repeat's own edge against every line inside.
+    const step = (axis, at) => {
+      let sum = 0;
+      for (let i = 0; i < n; i += 1) {
+        const t = (i + 0.37) / n, lo = at - e < 0 ? at - e + 1 : at - e;
+        sum += Math.abs((axis ? p.at(t, at + e)[0] : p.at(at + e, t)[0]) - (axis ? p.at(t, lo)[0] : p.at(lo, t)[0]));
+      }
+      return sum / n;
+    };
+    for (const axis of [0, 1]) {
+      let inside = 0;
+      for (let k = 1; k < 96; k += 1) inside = Math.max(inside, step(axis, k / 96));
+      // No bigger than the steps the pattern has anywhere (a board's edge is a step wherever it falls).
+      assert.ok(step(axis, 0) <= inside + 0.03, `${id} axis ${axis}: seam ${step(axis, 0).toFixed(3)} against ${inside.toFixed(3)} inside`);
+    }
+  }
+});
+
+test("the facing recorded at each point is the slope of the heights there", () => {
+  for (const id of ["brick-running", "stucco-sand", "stone-ashlar", "lap-narrow"]) {
+    const b = bake(id), n = b.size;
+    let agree = 0, counted = 0;
+    for (let k = 0; k < 4000; k += 1) {
+      const x = (k * 7919) % n, y = (k * 104729) % n, i = (y * n + x) * 4;
+      const nx = b.data[i] / 255 * 2 - 1, ny = b.data[i + 1] / 255 * 2 - 1;
+      assert.ok(nx * nx + ny * ny <= 1.01, `${id}: a unit normal's lean`);
+      assert.ok(Math.hypot(nx, ny) <= MAX_SLOPE / Math.hypot(MAX_SLOPE, 1) * Math.SQRT2 + 0.02);
+      const hx = b.data[(y * n + (x + 1) % n) * 4 + 3] - b.data[(y * n + (x + n - 1) % n) * 4 + 3];
+      if (Math.abs(hx) < 12) continue;
+      counted += 1;
+      // Rising to the right, the surface faces left.
+      if (Math.sign(nx) === -Math.sign(hx)) agree += 1;
+    }
+    assert.ok(counted > 10 && agree / counted > 0.97, `${id}: ${agree}/${counted}`);
+  }
+});
+
+test("seen at a slant, a brick hides the joint behind it; seen square on, nothing moves", () => {
+  const b = bake("brick-running");
+  // Along a line through the middle of a course: only the upright joints between bricks cross it.
+  const course = b.tile_m[1] / 18;
+  const share = (view) => {
+    let joint = 0;
+    for (let i = 0; i < 1200; i += 1) if (trace(b, (i + 0.5) / 1200 * b.tile_m[0], course * 4.5, view, 16).depth > 0.72) joint += 1;
+    return joint / 1200;
+  };
+  const square = trace(b, 0.31, 0.47, [0, 0, 1]);
+  assert.ok(Math.abs(square.u - 0.31) < 1e-9 && Math.abs(square.v - 0.47) < 1e-9, "square on: the point itself");
+  const faceOn = share([0, 0, 1]), slant = share([0.94, 0, 0.342]), other = share([-0.94, 0, 0.342]);
+  assert.ok(faceOn > 0.03 && faceOn < 0.07, `face on the joints show, a twentieth of the line (${faceOn})`);
+  assert.ok(slant < faceOn * 0.2 && other < faceOn * 0.2, `at 70 degrees the bricks hide them: ${slant}, ${other} against ${faceOn}`);
+  // The surface found is never in front of the wall's plane nor behind the pattern's floor.
+  for (const view of [[0.5, 0.5, 0.707], [-0.9, 0.2, 0.38]]) {
+    const hit = trace(b, 0.2, 0.9, view);
+    assert.ok(hit.depth >= 0 && hit.depth <= 1.0001);
+  }
+});
+
+test("the sun reaches a brick's face and not the joint under the brick above", () => {
+  const b = bake("brick-running"), sun = [0.2, 0.8, 0.565];   // high, from the front
+  let faces = 0, facesLit = 0, joints = 0, jointsShaded = 0;
+  for (let i = 0; i < 80; i += 1) for (let j = 0; j < 80; j += 1) {
+    const u = (i + 0.5) / 80 * b.tile_m[0], v = (j + 0.5) / 80 * b.tile_m[1];
+    const depth = 1 - heightAt(b, u / b.tile_m[0], v / b.tile_m[1]), lit = sunlit(b, u, v, depth, sun);
+    if (depth < 0.25) { faces += 1; if (lit > 0.9) facesLit += 1; }
+    if (depth > 0.7) { joints += 1; if (lit < 0.5) jointsShaded += 1; }
+  }
+  assert.ok(facesLit / faces > 0.9, `faces lit ${facesLit}/${faces}`);
+  assert.ok(jointsShaded / joints > 0.12 && jointsShaded / joints < 0.6, `joints shaded ${jointsShaded}/${joints}`);
+  // A sun behind the wall shades nothing here: the wall is already unlit.
+  assert.equal(sunlit(b, 0.1, 0.1, 0.9, [0, 0.5, -0.8]), 1);
+});
+
+test("a clapboard's edge shades the board below it", () => {
+  const b = bake("lap-narrow"), sun = [0, 0.8, 0.6];
+  // Just under a board's lower edge (the top of the board below): shaded. Mid-board: lit.
+  const board = b.tile_m[1] / 8, u = 0.77;
+  const under = (row) => row * board - 0.004, mid = (row) => row * board + board * 0.45;
+  let shaded = 0, lit = 0;
+  for (let row = 1; row < 8; row += 1) {
+    const d1 = 1 - heightAt(b, u / b.tile_m[0], under(row) / b.tile_m[1]), d2 = 1 - heightAt(b, u / b.tile_m[0], mid(row) / b.tile_m[1]);
+    if (sunlit(b, u, under(row), d1, sun) < 0.6) shaded += 1;
+    if (sunlit(b, u, mid(row), d2, sun) > 0.8) lit += 1;
+  }
+  assert.ok(shaded >= 6 && lit >= 6, `shaded under ${shaded}/7, lit mid-board ${lit}/7`);
+});
+
+test("every cladding has its few patterns, and the choice is the wall picture's own variant", () => {
+  const claddings = [
+    { name: "stucco" }, { name: "painted" }, { name: "wood" }, { name: "concrete" }, { name: "brick" }, { name: "stone" },
+    ...Object.keys(SHADER.classes).map((photoLabel) => ({ name: "stucco", photoLabel })),
+  ];
+  for (const material of claddings) {
+    const seen = new Set();
+    for (let variant = 0; variant < 5; variant += 1) {
+      const spec = SHADER.patternFor(material, variant);
+      assert.ok(spec && PATTERNS[spec.pattern], `${material.photoLabel || material.name} ${variant}: ${spec?.pattern}`);
+      assert.deepEqual(spec, SHADER.patternFor(material, variant), "the same wall, the same pattern");
+      for (const k of ["shade", "normal", "ao", "mortar"]) assert.ok(spec[k] >= 0 && spec[k] <= 1.2);
+      seen.add(spec.pattern);
+    }
+    assert.ok(seen.size >= 1 && seen.size <= 4, "a few patterns, not one a wall");
+  }
+  assert.equal(SHADER.patternFor({ name: "glass" }, 0), null);
+  assert.equal(SHADER.patternFor({ name: "metal" }, 2), null);
+  assert.ok(SHADER.coursed("brick-common") && !SHADER.coursed("stucco-sand"));
+  // Every pattern is some cladding's.
+  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["lap-narrow", "lap-wide", "shingle"]));
+  for (const id of IDS) assert.ok(used.has(id), `${id} is laid on something`);
+});
+
+function fakeShader(near) {
+  const vs = "#include <common>\nvoid main() {\n#include <beginnormal_vertex>\n#include <project_vertex>\n}";
+  let fs = "#include <common>\nvoid main() {\n#include <map_fragment>\n#include <color_fragment>\n#include <normal_fragment_maps>\n getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= kbLit;\n}";
+  if (near) fs = fs.replace("#include <common>", "#include <common>\nvarying vec3 kbNsW; varying vec3 kbNsN;")
+    .replace("#include <color_fragment>", "#include <color_fragment>\nkbNsAt = kbNsUv(kbNsW, KB_NS_N, kbNsT, kbNsB) * kbNsTile.x;")
+    .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nvec3 kbNsWN = KB_NS_N;");
+  return { uniforms: {}, vertexShader: vs, fragmentShader: fs };
+}
+
+test("the shader goes into a wall's program once, with the near photograph or without", () => {
+  const plain = fakeShader(false);
+  assert.equal(SHADER.patch(plain), true);
+  assert.match(plain.vertexShader, /varying vec3 kbWrW; varying vec3 kbWrNv;/);
+  assert.match(plain.vertexShader, /kbWrW = \(modelMatrix \* kbWrP\)\.xyz/);
+  for (const token of ["textureGrad(kbWrMap", "kbWrShift", "kbWrBent", "directLight.color *= kbLit * kbWrSun;", "sampledDiffuseColor.a"]) assert.ok(plain.fragmentShader.includes(token), token);
+  // The walk runs before the facing is used, and both after three.js's own chunks.
+  assert.ok(plain.fragmentShader.indexOf("#include <color_fragment>") < plain.fragmentShader.indexOf("kbWrF = kbWrOn.x"));
+  assert.ok(plain.fragmentShader.indexOf("kbWrF = kbWrOn.x") < plain.fragmentShader.indexOf("#include <normal_fragment_maps>"));
+  // No triangles: nothing is moved in the vertex stage and depth is never written.
+  assert.ok(!plain.fragmentShader.includes("gl_FragDepth") && !/transformed\s*[+\-*]?=/.test(plain.vertexShader));
+  plain.uniforms.kbWrMap = {};
+  const before = plain.fragmentShader;
+  assert.equal(SHADER.patch(plain), false);
+  assert.equal(plain.fragmentShader, before);
+
+  const near = fakeShader(true);
+  assert.equal(SHADER.patch(near), true);
+  assert.ok(!near.vertexShader.includes("kbWrW"), "the near photograph's own varyings serve");
+  assert.match(near.fragmentShader, /#define kbWrW kbNsW/);
+  assert.ok(near.fragmentShader.includes("kbNsUv(kbNsW + kbWrShift, KB_NS_N, kbNsT, kbNsB)"), "the photograph moves with the surface");
+  assert.ok(near.fragmentShader.includes("vec3 kbNsWN = kbWrF > 0.0 ? kbWrBent : KB_NS_N;"));
+  // The walk comes before the photograph is looked up.
+  assert.ok(near.fragmentShader.indexOf("kbWrShift = kbWrT") < near.fragmentShader.indexOf("kbNsUv(kbNsW + kbWrShift"));
+  // A material three.js cannot light this way is left alone.
+  assert.equal(SHADER.patch({ uniforms: {}, vertexShader: "void main(){}", fragmentShader: "void main(){}" }), false);
+});
+
+test("the page lays relief on walls only where it may", () => {
+  assert.match(MODULE, /enabled: typeof HEADSET === "undefined" \|\| !HEADSET/, "not on the headset");
+  assert.match(MODULE, /ranges: \{ low: null, medium: \[0, 0, \d+\]/, "none at Low; no walk at Medium");
+  assert.match(MODULE, /globalThis\.__kerbsideWallRelief\?\.patch\(shader, this\)/);
+  assert.match(MODULE, /const relief = globalThis\.__kerbsideWallRelief\?\.of\(this\) \? "\|relief" : ""/, "one program family, kept apart from the plain wall's");
+  const m07 = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/07-materials.js"), "utf8");
+  assert.match(m07, /WALL_RELIEF\.mark\(texture, wallReliefFor\(material, variant\)\)/);
+  assert.match(m07, /WALL_RELIEF\.mark\(flat, flatRelief\)/);
+});

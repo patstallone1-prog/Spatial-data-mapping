@@ -697,7 +697,8 @@ function stuccoMaps() {
 function giveWallSurface(material, cladding, uScale, vScale) {
   if (!material || !cladding || cladding.name === "glass" || cladding.name === "metal") return;
   const maps = stuccoMaps();
-  if (["stucco", "concrete", "painted"].includes(cladding.name)) {
+  // (A wall drawn with relief has its surface from that, in the world's own metres: module 02 WALL_RELIEF.)
+  if (["stucco", "concrete", "painted"].includes(cladding.name) && !(typeof WALL_RELIEF !== "undefined" && WALL_RELIEF.of(material))) {
     material.normalMap = maps.normal.clone(); material.normalMap.repeat.set(uScale / 0.6, vScale / 0.6); material.normalMap.needsUpdate = true;
     material.normalScale = new THREE.Vector2(0.45, 0.45);
   }
@@ -950,7 +951,7 @@ function buildHomeShell(entry) {
     const projected=homeOutcropSurfaces(a,ux,uz,nx,nz,bays,windows);
     const uvMap = (u, v) => [(spec.clockwise ? length - u : u) / BAY_M, (v - bottom) / storeyM];
     // Each garage's opening, cut through the wall and its lining as the batched wall's is: the
-    // door stands in it, and through it, open, are the house's own rooms (docs/104).
+    // door stands in it, and through it, open, are the house's own rooms (docs/105).
     const garageCuts = garageCutsOnEdge(entry, a, ux, uz, length);
     const panels = wallPanels(length, bottom, top, [...cuts, ...garageCuts, ...windows, ...bays]);
     if (D) for (const g of [...cuts.filter((c, i) => !doors[i].stoopPlan), ...garageCuts]) {

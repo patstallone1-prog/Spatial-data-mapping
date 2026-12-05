@@ -1102,6 +1102,8 @@ NEAR_SURFACE.follow ||= function (camera, groundY) {
   // The road's ranges by the quality chosen: no fine grain at Low; the photograph further at Max.
   const q = typeof QUALITY === "function" ? QUALITY() : null;
   if (q) NEAR_SURFACE.grain.value.set(q.fineGrain === false ? 0 : 1, 90 * (q.lodScale || 1), 190 * (q.lodScale || 1));
+  // The walls' relief keeps the same frame's ranges and sun (WALL_RELIEF.follow).
+  globalThis.__kerbsideWallRelief?.follow?.(typeof SETTINGS !== "undefined" && SETTINGS.quality || "high", typeof sun !== "undefined" ? sun : null);
   return full;
 };
 //: The road in three ranges (the owner's ask, 2026-11-28). Close to, a road is drawn finer than
@@ -1665,6 +1667,239 @@ ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
     shader.fragmentShader = "#define KB_SW_ROUGH\n" + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kbSwRough;");
   }
 };
+//: Wall relief (docs/105): a building's wall drawn with the depth its material is built in. The
+//: wall stays the flat sheet of triangles it was. At every pixel of it the eye's ray is walked
+//: into a small picture of the material's heights (docs/wall-relief.mjs: a few patterns a
+//: material -- brick in two bonds, clapboard narrow and wide, shingles, board and batten, three
+//: stuccos, two concretes, two stones, tile) until it meets the surface, so a brick hides the
+//: joint behind it as the view slants (parallax occlusion); the surface's own facing there
+//: lights it (a normal a pixel); and from the point found a second, shorter walk goes toward the
+//: sun, so a board's edge and a brick's throw their shadow into the joint below.
+//: The picture is laid from the world, never from the wall's own UVs: along the wall's run and
+//: up it, in metres, on whichever plane the face lies in (the three axes of a triplanar lay, the
+//: two level ones taken together as the wall's own run so nothing is stretched on a wall that
+//: is not square to the grid). Any wall of any building takes it with no work per building; a
+//: wall against the next house is never drawn at a pixel and costs nothing.
+//: Three ranges, by distance and by how much of the depth a pixel can show: the walk close to
+//: (``on.y`` to ``on.z`` metres), the facing and shade further (to ``on.w``), then the wall as it
+//: was. Quality Low and the headset: none of it. Medium: facing and shade, no walk.
+// wall-relief-shader-begin
+const WALL_RELIEF_SHADER = (() => {
+  //: Which pattern a cladding is built in, of the few its material has (``variant``: the wall
+  //: picture's own, 0..4), and how it is laid on: shade (how far a piece's own colour differs),
+  //: normal (how hard its facing bends the light), ao (how dark its hollows are), mortar (how
+  //: grey its joints are against the wall's colour).
+  const BY_CLASS = {
+    brick: [["brick-running", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],
+    painted_brick: [["brick-running", "brick-common"], { shade: 0.18, normal: 1, ao: 0.5, mortar: 0 }],
+    stone: [["stone-ashlar", "stone-ashlar", "stone-rubble"], { shade: 1, normal: 1, ao: 0.6, mortar: 0.6 }],
+    ceramic_tile: [["tile"], { shade: 1, normal: 0.8, ao: 0.4, mortar: 0.7 }],
+    stucco_render: [["stucco-sand", "stucco-sand", "stucco-dash", "stucco-smooth", "stucco-sand"], { shade: 1, normal: 1, ao: 0.35, mortar: 0 }],
+    wood_siding: [["lap-narrow", "lap-narrow", "lap-wide"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
+    vinyl_siding: [["lap-wide"], { shade: 0.3, normal: 1, ao: 0.4, mortar: 0 }],
+    wood_shingle: [["shingle"], { shade: 1, normal: 1, ao: 0.5, mortar: 0 }],
+    board_and_batten: [["board-batten"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
+    concrete: [["concrete-panel", "concrete-board", "concrete-panel"], { shade: 1, normal: 1, ao: 0.45, mortar: 0 }],
+  };
+  const BY_NAME = { stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
+  const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle"]);
+  function patternFor(material, variant = 0) {
+    if (!material || material.name === "glass" || material.name === "metal") return null;
+    const row = BY_CLASS[material.photoLabel] || BY_CLASS[BY_NAME[material.name]];
+    if (!row) return null;
+    // (A wooden wall nobody photographed: one in five is shingled.)
+    const list = !BY_CLASS[material.photoLabel] && material.name === "wood" ? ["lap-narrow", "lap-wide", "lap-narrow", "shingle", "lap-narrow"] : row[0];
+    const v = Math.abs(Math.floor(Number(variant) || 0));
+    return { pattern: list[v % list.length], ...row[1] };
+  }
+  const PARS = `
+uniform sampler2D kbWrMap; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
+// What the walk finds, for what is drawn after it: how far the surface seen lies from the wall's
+// plane along the wall (metres, in the world), its facing, how much of the sun reaches it.
+vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun = 1.0; float kbWrF = 0.0;`;
+  const COLOR = `
+{
+  vec3 kbWrN = normalize(kbWrNv) * (gl_FrontFacing ? 1.0 : -1.0);
+  // The wall's own run (level) and rise (in its plane): the two directions the picture is laid in.
+  float kbWrHl = length(kbWrN.xz);
+  vec2 kbWrH = kbWrHl > 1e-4 ? kbWrN.xz / kbWrHl : vec2(0.0, 1.0);
+  vec3 kbWrT = vec3(kbWrH.y, 0.0, -kbWrH.x), kbWrB = cross(kbWrN, kbWrT);
+  vec2 kbWrU0 = vec2(dot(kbWrW, kbWrT), dot(kbWrW, kbWrB)) * kbWrK.xy;
+  vec2 kbWrGx = dFdx(kbWrU0), kbWrGy = dFdy(kbWrU0);
+  float kbWrDist = distance(kbWrW, cameraPosition);
+  kbWrBent = kbWrN;
+  kbWrF = kbWrOn.x * kbWrK.w * (1.0 - smoothstep(kbWrOn.w * 0.55, kbWrOn.w, kbWrDist)) * (1.0 - smoothstep(0.88, 0.97, abs(kbWrN.y)));
+#ifdef USE_MAP
+  // A window painted in the wall's picture (its glass marked in the alpha) is not the wall.
+  kbWrF *= step(0.9, sampledDiffuseColor.a);
+#endif
+  if (kbWrF > 0.0) {
+    vec2 kbWrUv = kbWrU0;
+    vec3 kbWrV = normalize(cameraPosition - kbWrW);
+    float kbWrVz = max(dot(kbWrV, kbWrN), 0.0);
+    // The metres of wall a pixel covers: once that is several times the depth, the walk would
+    // move the picture by less than the pixel, and is not made.
+    float kbWrPx = max(length(kbWrGx / kbWrK.xy), length(kbWrGy / kbWrK.xy));
+    float kbWrP = kbWrOn.z > 0.0 ? (1.0 - smoothstep(kbWrOn.y, kbWrOn.z, kbWrDist)) * (1.0 - smoothstep(kbWrK.z * 1.5, kbWrK.z * 4.0, kbWrPx)) : 0.0;
+    if (kbWrP > 0.01) {
+      // The ray into the wall, a slice of the depth at a time (more slices the more it slants),
+      // until it is under the surface; then the crossing itself, between the last two slices.
+      float kbWrDepth = kbWrK.z * kbWrP;
+      vec2 kbWrDir = -vec2(dot(kbWrV, kbWrT), dot(kbWrV, kbWrB)) / max(kbWrVz, 0.12) * kbWrDepth;
+      float kbWrSteps = floor(mix(16.0, 6.0, kbWrVz));
+      float kbWrLayer = 1.0 / kbWrSteps;
+      vec2 kbWrStep = kbWrDir * kbWrK.xy * kbWrLayer;
+      float kbWrD = 0.0, kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).a, kbWrDp = 0.0, kbWrFp = kbWrFloor;
+      for (int kbWrI = 0; kbWrI < 16; kbWrI++) {
+        if (float(kbWrI) >= kbWrSteps || kbWrD >= kbWrFloor) break;
+        kbWrDp = kbWrD; kbWrFp = kbWrFloor;
+        kbWrD += kbWrLayer; kbWrUv += kbWrStep;
+        kbWrFloor = 1.0 - textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy).a;
+      }
+      float kbWrA = kbWrFloor - kbWrD, kbWrBf = kbWrFp - kbWrDp;
+      float kbWrHit = kbWrBf - kbWrA > 1e-5 ? kbWrDp + (kbWrD - kbWrDp) * clamp(kbWrBf / (kbWrBf - kbWrA), 0.0, 1.0) : kbWrD;
+      vec2 kbWrMoved = kbWrDir * kbWrHit;
+      kbWrUv = kbWrU0 + kbWrMoved * kbWrK.xy;
+      kbWrShift = kbWrT * kbWrMoved.x + kbWrB * kbWrMoved.y;
+      // From the point found, toward the sun: whatever of the pattern stands in the way shades it.
+      vec3 kbWrL = vec3(dot(kbWrSunDir, kbWrT), dot(kbWrSunDir, kbWrB), dot(kbWrSunDir, kbWrN));
+      if (kbWrL.z > 0.03 && kbWrHit > 0.02) {
+        vec2 kbWrLs = kbWrL.xy / max(kbWrL.z, 0.15) * kbWrDepth * kbWrK.xy;
+        float kbWrOcc = 0.0;
+        for (int kbWrJ = 1; kbWrJ <= 5; kbWrJ++) {
+          float kbWrFr = float(kbWrJ) / 5.0;
+          float kbWrAt = 1.0 - textureGrad(kbWrMap, kbWrUv + kbWrLs * (kbWrHit * kbWrFr), kbWrGx, kbWrGy).a;
+          kbWrOcc = max(kbWrOcc, kbWrHit * (1.0 - kbWrFr) - kbWrAt);
+        }
+        kbWrSun = 1.0 - clamp(kbWrOcc * 6.0, 0.0, 1.0) * kbWrP;
+      }
+    }
+    vec4 kbWrTex = textureGrad(kbWrMap, kbWrUv, kbWrGx, kbWrGy);
+    // The piece's own colour: its shade of the wall's; a joint greyer than the pieces; the
+    // hollows a little darker than the faces (held to the pattern's average, so a wall is the
+    // same brightness where the relief fades out).
+    vec3 kbWrC = diffuseColor.rgb * mix(1.0, kbWrTex.b * 2.0, kbWrS.x);
+    float kbWrJoint = (1.0 - smoothstep(0.2, 0.36, kbWrTex.a)) * kbWrS.w;
+    kbWrC = mix(kbWrC, vec3(dot(kbWrC, vec3(0.299, 0.587, 0.114))) * 1.12 + 0.02, kbWrJoint);
+    kbWrC *= mix(1.0, (0.62 + 0.38 * kbWrTex.a) / (0.62 + 0.38 * kbWrM.x), kbWrS.z);
+    diffuseColor.rgb = mix(diffuseColor.rgb, kbWrC, kbWrF);
+    vec2 kbWrLean = (kbWrTex.rg * 2.0 - 1.0) * kbWrS.y;
+    kbWrBent = normalize(kbWrT * kbWrLean.x + kbWrB * kbWrLean.y + kbWrN * sqrt(max(1.0 - dot(kbWrLean, kbWrLean), 0.04)));
+  }
+}`;
+  const NORMAL = `
+if (kbWrF > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(kbWrBent, 0.0)).xyz), kbWrF));`;
+  //: Into a material's shader (as onBeforeCompile is given it). After the stand-in's light and
+  //: the near photographs are in: what it finds moves the photograph with the surface and takes
+  //: the sun off what the pattern shades. True if it went in.
+  function patch(shader) {
+    const fs = shader.fragmentShader, vs = shader.vertexShader;
+    if (shader.uniforms.kbWrMap || !fs.includes("#include <color_fragment>") || !fs.includes("#include <normal_fragment_maps>") || !vs.includes("#include <project_vertex>")) return false;
+    const near = /varying\s+vec3\s+kbNsW\s*;/.test(fs);
+    // (The near photographs carry the point of the world and the surface's normal already.)
+    const varying = near ? "#define kbWrW kbNsW\n#define kbWrNv kbNsN" : "varying vec3 kbWrW; varying vec3 kbWrNv;";
+    if (!near) {
+      shader.vertexShader = vs.replace("#include <common>", "#include <common>\nvarying vec3 kbWrW; varying vec3 kbWrNv;")
+        .replace("#include <project_vertex>", `#include <project_vertex>
+{ vec4 kbWrP = vec4(transformed, 1.0); vec3 kbWrO = objectNormal;
+#ifdef USE_INSTANCING
+kbWrP = instanceMatrix * kbWrP; kbWrO = mat3(instanceMatrix) * kbWrO;
+#endif
+kbWrW = (modelMatrix * kbWrP).xyz; kbWrNv = normalize(mat3(modelMatrix) * kbWrO); }`);
+    }
+    let out = fs.replace("#include <common>", `#include <common>\n${varying}${PARS}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>${COLOR}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${NORMAL}`)
+      // The stand-in's shadow on the sun (PROXY_LIGHT): the pattern's own with it.
+      .replace("directLight.color *= kbLit;", "directLight.color *= kbLit * kbWrSun;");
+    if (near) out = out.replace("kbNsUv(kbNsW, KB_NS_N, kbNsT, kbNsB)", "kbNsUv(kbNsW + kbWrShift, KB_NS_N, kbNsT, kbNsB)")
+      .replace("vec3 kbNsWN = KB_NS_N;", "vec3 kbNsWN = kbWrF > 0.0 ? kbWrBent : KB_NS_N;");
+    shader.fragmentShader = out;
+    return true;
+  }
+  return { patternFor, patch, coursed: (id) => COURSED.has(id), classes: BY_CLASS };
+})();
+// wall-relief-shader-end
+const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
+  // x: on; y, z: the walk full within, gone by (m; z 0: no walk); w: the facing and shade gone by.
+  on: { value: new THREE.Vector4(0, 12, 22, 140) },
+  sun: { value: new THREE.Vector3(0.3, 0.8, 0.5) },
+  //: Not on the headset (its materials are made plain as they are added), nor without WebGL 2
+  //: (the walk reads the picture at a stated size: textureGrad).
+  enabled: typeof HEADSET === "undefined" || !HEADSET,
+  // The ranges by the quality chosen: [the walk full within, gone by, facing and shade gone by].
+  ranges: { low: null, medium: [0, 0, 90], high: [12, 22, 140], max: [18, 34, 220] },
+  byMap: new WeakMap(), uniforms: new Map(), wanted: [], lib: null, baked: 0,
+};
+WALL_RELIEF.patternFor ||= (material, variant) => (WALL_RELIEF.enabled ? WALL_RELIEF_SHADER.patternFor(material, variant) : null);
+WALL_RELIEF.coursed ||= WALL_RELIEF_SHADER.coursed;
+//: A wall's picture says which pattern its wall is built in (as NEAR_SURFACE.mark says its kind).
+WALL_RELIEF.mark ||= function (texture, spec) { if (texture && spec) WALL_RELIEF.byMap.set(texture, spec); return texture; };
+WALL_RELIEF.of ||= function (material) {
+  if (!WALL_RELIEF.enabled || !material || !material.isMeshStandardMaterial) return null;
+  const own = material.userData?.wallRelief;
+  if (own !== undefined) return own || null;
+  return (material.map && WALL_RELIEF.byMap.get(material.map)) || null;
+};
+//: One picture a pattern, made the first time a wall of it compiles: worked out a pattern at a
+//: time between frames (30-70 ms each, docs/wall-relief.mjs), the wall drawn plain until then.
+WALL_RELIEF.uniformsFor ||= function (id) {
+  let u = WALL_RELIEF.uniforms.get(id);
+  if (u) return u;
+  u = { map: { value: null }, k: { value: new THREE.Vector4(1, 1, 0.01, 0) }, m: { value: new THREE.Vector2(0.6, 512) } };
+  WALL_RELIEF.uniforms.set(id, u);
+  WALL_RELIEF.wanted.push(id);
+  WALL_RELIEF.pump();
+  return u;
+};
+WALL_RELIEF.pump ||= function () {
+  if (WALL_RELIEF.pumping) return;
+  if (!WALL_RELIEF.lib) {
+    WALL_RELIEF.loading ||= import(sharedAsset("wall-relief.mjs")).then((lib) => { WALL_RELIEF.lib = lib; WALL_RELIEF.pump(); })
+      .catch((error) => console.warn("kerbside: no wall relief", error));
+    return;
+  }
+  const id = WALL_RELIEF.wanted.shift();
+  if (id === undefined) return;
+  WALL_RELIEF.pumping = true;
+  setTimeout(() => {
+    WALL_RELIEF.pumping = false;
+    const baked = WALL_RELIEF.lib.bake(id), u = WALL_RELIEF.uniforms.get(id);
+    if (baked && u) {
+      const t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+      u.map.value = t;
+      u.k.value.set(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1);
+      u.m.value.set(baked.mean, baked.size);
+      WALL_RELIEF.baked += 1;
+    }
+    WALL_RELIEF.pump();
+  }, 0);
+};
+WALL_RELIEF.patch ||= function (shader, material) {
+  const spec = WALL_RELIEF.of(material);
+  if (!spec || shader.uniforms.kbWrMap) return;
+  if (typeof renderer !== "undefined" && renderer.capabilities && renderer.capabilities.isWebGL2 === false) return;
+  if (!WALL_RELIEF_SHADER.patch(shader)) return;
+  const u = WALL_RELIEF.uniformsFor(spec.pattern);
+  shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
+  shader.uniforms.kbWrS = WALL_RELIEF.laidOn(spec);
+  shader.uniforms.kbWrOn = WALL_RELIEF.on; shader.uniforms.kbWrSunDir = WALL_RELIEF.sun;
+};
+//: How a pattern is laid on (its shade, facing, hollows and joints), one uniform a setting.
+WALL_RELIEF.laidOn ||= function (spec) {
+  const key = `${spec.shade}|${spec.normal}|${spec.ao}|${spec.mortar}`, held = WALL_RELIEF.laid ||= new Map();
+  if (!held.has(key)) held.set(key, { value: new THREE.Vector4(spec.shade, spec.normal, spec.ao, spec.mortar) });
+  return held.get(key);
+};
+//: Each frame (NEAR_SURFACE.follow): the ranges for the quality chosen, and where the sun is.
+WALL_RELIEF.follow ||= function (quality, sunLight) {
+  const r = WALL_RELIEF.enabled && WALL_RELIEF.off !== true ? WALL_RELIEF.ranges[quality] : null;
+  if (r) WALL_RELIEF.on.value.set(1, r[0], r[1], r[2]); else WALL_RELIEF.on.value.x = 0;
+  if (sunLight) WALL_RELIEF.sun.value.copy(sunLight.position).sub(sunLight.target.position).normalize();
+};
+if (typeof window !== "undefined") window.kerbsideWallRelief = () => ({ enabled: WALL_RELIEF.enabled, on: WALL_RELIEF.on.value.toArray(), patterns: [...WALL_RELIEF.uniforms.keys()], baked: WALL_RELIEF.baked, waiting: WALL_RELIEF.wanted.length });
 // Every lit material, without each being told: a material with no hook of its own uses this one,
 // and those that chain a hook (patchMaterial, the box clips) call it first. A material that sets
 // its own hook outright calls PROXY_LIGHT.patch itself. The same hook lays the near photographs
@@ -1702,6 +1937,7 @@ if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {
     globalThis.__kerbsideProxyLight.patch(shader, this);
     const N = globalThis.__kerbsideNearSurface, kind = N?.kindOf(this);
     if (kind) N.patch(shader, kind);
+    globalThis.__kerbsideWallRelief?.patch(shader, this);
   };
   hook.kbProxyLight = true;
   THREE.Material.prototype.onBeforeCompile = hook;
@@ -1709,7 +1945,9 @@ if (!ATTACH && !THREE.Material.prototype.onBeforeCompile.kbProxyLight) {
   THREE.Material.prototype.customProgramCacheKey = function () {
     const kind = globalThis.__kerbsideNearSurface?.kindOf(this), plain = globalThis.__kerbsidePlainLight?.on(this) ? "|plain-light" : "";
     const indoor = this.userData?.kbIndoor ? "|indoor" : "";
-    return kind ? `${key.call(this)}|near:${kind}${plain}${indoor}` : `${key.call(this)}${plain}${indoor}`;
+    // (A wall with relief: one program for every pattern, the pattern a picture it is handed.)
+    const relief = globalThis.__kerbsideWallRelief?.of(this) ? "|relief" : "";
+    return kind ? `${key.call(this)}|near:${kind}${plain}${indoor}${relief}` : `${key.call(this)}${plain}${indoor}${relief}`;
   };
 }
 let proxyLightController = null, fineShadowController = null;

@@ -89,6 +89,9 @@ RULES = [
     # The City's block fingerprints (docs/95): the tool writes docs/city/blocks.json from the
     # server's record; the record it writes is what the test reads.
     (["tools/build_city_blocks.mjs"], ["tests/city_blocks.test.mjs"]),
+    # The people's engine in its fifteen situations (docs/106): the runner prints the table the
+    # record quotes; the scenarios it runs are what the stress test runs.
+    (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

@@ -20,6 +20,7 @@
 import { attachBlocks, blockAt, describeBlock } from "./blocks.mjs";
 import { relationsFor, tieBetween } from "./relations.mjs";
 import { createMinds } from "./npc-mind.mjs";
+import { KIND as NPC_KIND, createEngine as createNpcEngine } from "./npc-engine.mjs";
 import { stockOn } from "./pantry.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
@@ -8507,6 +8508,91 @@ diffuseColor.rgb *= kbCloth;`);
   const CLEAR_M = 0.62;
   const strides = strideBodies();
   let stridesSwept = 0;
+  //: The one mind over the walkers near you (npc-engine.mjs, docs/106). What each does next --
+  //: whether a stop is allowed where they are, who gives way where only one can pass, which side
+  //: two take past each other, whether two may stop for a word here -- is decided there, once,
+  //: from one picture of the ground and of everyone near; the step round someone (npc-steer.mjs),
+  //: the plan of the next seconds (walk-plan.mjs), the word (npc-mind.mjs), the wait at a kerb
+  //: and the body that follows (stride.mjs) propose, and carry out what it allows. It is given
+  //: those drawn near you (not the far tier, not anyone indoors) once a frame, after they are
+  //: placed, and what it decided is read the frame after.
+  //: The ground it knows: a building (a wall), the roadway, a mapped crosswalk, the rest pavement.
+  const npcCross = { of: null, cells: new Map() };
+  function npcOnCrossing(x, z) {
+    const S = district.streets;
+    if (!S?.crosswalks?.length) return false;
+    if (npcCross.of !== S) {
+      npcCross.of = S; npcCross.cells.clear();
+      for (const pts of S.crosswalks) for (let i = 0; i + 1 < pts.length; i += 1) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+        for (let ix = Math.floor((Math.min(ax, bx) - 2.5) / 8); ix <= Math.floor((Math.max(ax, bx) + 2.5) / 8); ix += 1) for (let iz = Math.floor((Math.min(az, bz) - 2.5) / 8); iz <= Math.floor((Math.max(az, bz) + 2.5) / 8); iz += 1) {
+          const key = (ix + 1048576) * 2097152 + iz + 1048576;
+          if (!npcCross.cells.has(key)) npcCross.cells.set(key, []);
+          npcCross.cells.get(key).push(ax, az, bx, bz);
+        }
+      }
+    }
+    const list = npcCross.cells.get((Math.floor(x / 8) + 1048576) * 2097152 + Math.floor(z / 8) + 1048576);
+    if (list) for (let i = 0; i < list.length; i += 4) if (distToSegment(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) < 2.2) return true;
+    return false;
+  }
+  const npcClassify = (x, z) => (district.city?.footprintAt?.(x, z) ? NPC_KIND.BLOCKED : ctx.onRoad?.(x, z) ? (npcOnCrossing(x, z) ? NPC_KIND.CROSSWALK : NPC_KIND.ROAD) : NPC_KIND.SIDEWALK);
+  const npcEngine = createNpcEngine({ seed: "kerbside", classify: npcClassify, clock: () => performance.now() });
+  //: What the engine is told of each walker (one record a walker, kept; a few dozen numbers),
+  //: of the cars near (how long each has stood), and what the page did with what it decided.
+  const npcRecs = new Map(), npcAgents = [], npcCars = [], npcStill = new Map(), npcSides = new Map(), npcHeld = new Map();
+  const npcStat = { frames: 0, agents: 0, holds: 0, held_s: 0, sides: 0, stops_refused: 0, stands_moved: 0, meets_refused: 0, meets_ok: 0, hold_cut: 0, still_s: 0, still_road_s: 0, still_crosswalk_s: 0, road_stops: 0, crosswalk_stops: 0, step_ms: 0, step_ms_max: 0, road_why: {} };
+  const NPC_SAY = { "giving way": "letting them by", "letting them through": "waiting their turn", blocked: "waiting for the way to clear", "waiting for the way to clear": "waiting for the way to clear", far_kerb_full: "waiting for room to cross", vehicle_on_crossing: "waiting for the car to move", "in a queue": "waiting in the queue", "waiting at the door": "waiting at the door", "letting them out": "letting them out" };
+  const NPC_SIDE_WHY = new Set(["keeping right", "passing", "overtaking", "round the van", "walking together", "in file"]);
+  let npcForgot = 0;
+  //: A stop the page would make for someone (a planned halt, a look at something): allowed there?
+  const npcMayStop = (id, x, z, kind = "stop") => { const v = npcEngine.mayStop(id, x, z, kind); if (!v.ok) npcStat.stops_refused += 1; return v.ok; };
+  //: The engine's turn, once a frame, after everyone near is placed (``people``): told who is
+  //: where and on what way, and the cars; afterwards ``npcEngine.command(id)`` is what each is to do.
+  function npcStep(people, now, dt) {
+    const c = district.city, t0 = performance.now();
+    if (!c?.walkEnds) return;
+    if (now - npcForgot > 4000) { npcForgot = now; npcEngine.map.age(8); }          // (the ground is built round you as you go: asked again in time, a little at once)
+    npcAgents.length = 0;
+    for (const e of people) {
+      if (e.detail === LOW || e.indoors || e.through || e.down || e.fall || e.ride || e.lift || !e.walk?.pave) continue;
+      let a = npcRecs.get(e.id);
+      if (!a) {
+        a = { id: e.id, x: 0, z: 0, hx: 0, hz: -1, speed: 0, pace: 1.35, r: 0.28, side: 0, remaining: 0, dest: null, due: null, group: null, mayCrossRoad: true, trafficByHost: true, wayTrusted: true, hostStill: false, signalHold: false, walk: null, seen: 0, ahead: null };
+        a.ahead = (m) => { const w = a.walk, d = w.d + m; if (d < 0 || d > w.pave.length + 0.01) return null; const p = c.walkEnds(w.pave, d, 0, null, null); return [p.x, p.z]; };
+        npcRecs.set(e.id, a);
+      }
+      const pace = e.person?.pace || 1.35;
+      a.x = e.x; a.z = e.z; a.hx = -Math.sin(e.yaw || 0); a.hz = -Math.cos(e.yaw || 0); a.pace = pace; a.speed = e.moving ? e.speed || pace : 0;
+      a.walk = e.walk; a.remaining = Math.max(0, e.walk.pave.length - e.walk.d); a.side = npcSides.get(e.id) || 0; a.signalHold = Boolean(e.kerbWait); a.hostStill = !e.moving; a.seen = now;
+      npcAgents.push(a);
+      // Counted: anyone stood still out of doors, and on what ground (the page's own check on itself).
+      if (!e.moving) {
+        const k = npcEngine.rec(e.id)?.kind, was = npcStill.get(e.id) || 0, on = was + dt;
+        npcStill.set(e.id, on); npcStat.still_s += dt;
+        if (k === NPC_KIND.ROAD) { npcStat.still_road_s += dt; if (was < 1 && on >= 1) npcStat.road_stops += 1; }
+        else if (k === NPC_KIND.CROSSWALK) { npcStat.still_crosswalk_s += dt; if (was < 1 && on >= 1) npcStat.crosswalk_stops += 1; }
+        // (What each was doing, stood there: whose stop it is.)
+        if (k === NPC_KIND.ROAD || k === NPC_KIND.CROSSWALK) { const why = e.activity || "-"; npcStat.road_why[why] = (npcStat.road_why[why] || 0) + dt; }
+      } else if (npcStill.size) npcStill.delete(e.id);
+    }
+    npcCars.length = 0;
+    const you = me();
+    const addCar = (v, model) => {
+      if (Math.abs(v.x - you.x) > 70 || Math.abs(v.z - you.z) > 70) return;
+      const dims = VEHICLE_DIMS[model] || VEHICLE_DIMS.sedan, sp = Math.abs(v.speed || 0);
+      let s = npcStill.get(`car:${v.id}`);
+      if (sp > 0.3) { if (s !== undefined) npcStill.delete(`car:${v.id}`); s = 0; } else { s = (s || 0) + dt; npcStill.set(`car:${v.id}`, s); }
+      npcCars.push({ id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: sp, len: dims[2] || 4.4, wid: dims[0] || 1.9, stillFor: v.parked ? 1e6 : s, yielding: Boolean(v.braking) });
+    };
+    for (const v of lastTraffic) addCar(v, v.model);
+    if (car.active) addCar({ id: "you", x: car.x, z: car.z, yaw: car.yaw, speed: car.speed }, car.model);
+    try { npcEngine.step(now / 1000, Math.min(dt, 0.25), npcAgents, npcCars); } catch (error) { if (!npcStat.failed) { npcStat.failed = String(error?.stack || error).slice(0, 400); console.warn("npc engine", error); } }
+    const ms = performance.now() - t0;
+    npcStat.frames += 1; npcStat.agents = npcAgents.length; npcStat.step_ms += ms; if (ms > npcStat.step_ms_max) npcStat.step_ms_max = ms;
+    if (npcRecs.size > npcAgents.length + 400) for (const [id, a] of npcRecs) if (now - a.seen > 20000) { npcRecs.delete(id); npcSides.delete(id); npcHeld.delete(id); npcStill.delete(id); }
+    if (npcStill.size > 4000) npcStill.clear();
+  }
   //: (The squares and the list of who is near, kept between frames and emptied, not made again:
   //: a map and a list a square every frame were 15 MB a second of garbage, 2026-11-20.)
   const apartCells = new Map(), apartNear = [];
@@ -9064,9 +9150,19 @@ diffuseColor.rgb *= kbCloth;`);
         const was = dodge.get(entry.id) || 0, now2 = was + (want - was) * Math.min(1, dt * 4);
         if (Math.abs(now2) > 0.01) { dodge.set(entry.id, now2); entry.x += fz * now2; entry.z -= fx * now2; } else dodge.delete(entry.id);
       }
+      // What the engine decided for them last frame (npc-engine.mjs): the side two take past each
+      // other, round someone stood in the way or a van on the pavement -- settled once for both, so
+      // neither steps the way the other does. Where it has said, the look-ahead below does not.
+      const nc = tier !== LOW && !pos.indoors && !pos.through && !pos.down ? npcEngine.command(id) : null;
+      const engSide = Boolean(nc && NPC_SIDE_WHY.has(nc.why));
+      if (pos.moving && !held && !favoured && !walkedIn && (engSide || npcSides.has(id))) {
+        const want = engSide ? Math.max(-1.5, Math.min(1.5, nc.side)) : 0, was0 = npcSides.get(id) || 0, s2 = was0 + (want - was0) * Math.min(1, dt * 2.5);
+        if (engSide && !was0) npcStat.sides += 1;
+        if (Math.abs(s2) > 0.01) { npcSides.set(id, s2); entry.x += Math.cos(pos.yaw) * s2; entry.z -= Math.sin(pos.yaw) * s2; } else npcSides.delete(id);
+      }
       // Looking ahead (npc-steer.mjs): round someone standing in their way, the side chosen and the
       // step begun before they get there, not when they bump.
-      if (pos.moving && !held && !favoured && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
+      if (pos.moving && !engSide && !held && !favoured && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
         swerveFrom = entry;
         const want = swerveAhead(entry.x, entry.z, pos.yaw, aheadOf(entry), { free: swerveFree, look: 3.2 });
         const was0 = swerved.get(id) || 0, s2 = was0 + (want - was0) * Math.min(1, dt * 3);
@@ -9077,7 +9173,10 @@ diffuseColor.rgb *= kbCloth;`);
       let planned = null;
       if (pos.walk && pos.moving && !held && !favoured && !walkedIn && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
         planned = stepPlan(id, entry, pos, now, dt);
-        if (planned) {
+        // (A halt planned where nobody may stand -- a roadway, a crossing -- is not made: on, and
+        // the halt, if it is still wanted, where there is a place for it.)
+        if (planned?.stop && !npcMayStop(id, entry.x, entry.z, "stop")) planned.stop = false;
+        if (planned && !engSide) {
           const sw = swerved.get(id) || 0, ps = planned.side;
           const add = Math.abs(sw) < 0.05 || Math.sign(ps) === Math.sign(sw) ? Math.sign(ps) * Math.max(0, Math.abs(ps) - Math.abs(sw)) : 0;
           if (Math.abs(add) > 0.005) { entry.x += Math.cos(pos.yaw) * add; entry.z -= Math.sin(pos.yaw) * add; }
@@ -9123,6 +9222,12 @@ diffuseColor.rgb *= kbCloth;`);
           if (kind !== "carry_on" && (inc.did[kind] || 0) >= REACT.most[kind]) kind = kind !== "watch" && kind !== "flee" && (inc.did.watch || 0) < REACT.most.watch ? "watch" : "carry_on";
           if (kind !== "carry_on") inc.did[kind] = (inc.did[kind] || 0) + 1;
           if (kind !== "carry_on") { re = { kind, until: now + reactionFor(mind, kind) * 1000, ix: inc.x, iz: inc.z, at: { x: pos.x, z: pos.z }, off: 0, far: REACT.flee_m[0] + (REACT.flee_m[1] - REACT.flee_m[0]) * (1 - mind.nerve), inc }; reacting.set(id, re); }
+          // Stopping to watch, film or call: where they may stand for it (the engine's validator),
+          // the nearest such place if where they are is a roadway, a crossing, or would shut the way.
+          if (re && re.kind !== "flee" && re.kind !== "fight" && re.kind !== "help") {
+            const s = npcEngine.standNear(id, pos.x, pos.z, "stop");
+            if (s && (s.x !== pos.x || s.z !== pos.z)) { re.at = { x: s.x, z: s.z }; npcStat.stands_moved += 1; }
+          }
           break;
         }
         if (re) {
@@ -9207,15 +9312,29 @@ diffuseColor.rgb *= kbCloth;`);
       // At the kerb of a crosswalk: waiting for the light or a gap in the traffic, then over.
       if (pos.walk && pos.moving && !pos.down && !held && !busy) {
         const hold = waitsAtKerb(pos.walk, tsec, pos);
+        entry.kerbWait = hold;
+        // Held by the engine: giving way where only one can pass, their turn at a narrow stretch
+        // not yet come, the far kerb of a crossing full or a car across it, behind someone who
+        // cannot be passed. (Never for ever on its say alone: after forty seconds they go on.)
+        // (Not in a roadway, whatever it says: there they walk on.)
+        const onRoadNow = ctx.onRoad?.(pos.x, pos.z);
+        let engHold = Boolean(nc && !favoured && !walkedIn && !onRoadNow && (nc.hold || nc.pace === 0));
+        if (engHold) {
+          let h = npcHeld.get(id);
+          if (!h) npcHeld.set(id, h = { since: now, cut: 0 });
+          if (now < h.cut) engHold = false;
+          else if (now - h.since > 40000) { h.cut = now + 15000; h.since = now + 15000; npcStat.hold_cut += 1; engHold = false; }
+        } else if (npcHeld.size) npcHeld.delete(id);
         // (One placed only now and then is held for the time since it was last placed.)
         const span = Math.min(was?.seen ? Math.max(dt, (now - was.seen) / 1000) : dt, 0.25);
         // A stop their plan made (stepPlan) is a wait like the kerb's; up a slope their walk's clock
         // runs at the slope's pace (the share it is slower held back), not the flat's.
-        if (hold || planned?.stop) c.holdWalk(pos.walk.key, span, true);
+        if (hold || planned?.stop || engHold) c.holdWalk(pos.walk.key, span, true);
         else if (planned?.slow > 0.02) c.holdWalk(pos.walk.key, span * planned.slow, true);
         else c.holdWalk(pos.walk.key, span, false);
         if (hold) { entry.moving = false; entry.activity = "waiting to cross"; }
         else if (planned?.stop) { entry.moving = false; entry.activity = planned.kind === "car" ? "waiting for the car to pass" : "letting them by"; }
+        else if (engHold) { entry.moving = false; entry.activity = NPC_SAY[nc.why] || "waiting"; npcStat.held_s += dt; if (!npcHeld.get(id)?.counted) { npcHeld.get(id).counted = true; npcStat.holds += 1; } }
       }
       const f = flings.get(entry.id);
       if (f?.plan) {
@@ -9319,6 +9438,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (e.walk) c.holdWalk(e.walk.key, Math.min(dt, 0.25), true);
     }
     keepApart(people, you, dt);
+    npcStep(people, now, dt);
     sweepWalkPlans(now);
     spreadClumps(people, c, now, dt);
     drawnTiers.clumps = clumps;
@@ -9605,7 +9725,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: The minds of the people near you (npc-mind.mjs): their ties (relations.mjs), their
   //: temperament, the walls they cannot see through, the road they do not stop in.
   const npcMinds = createMinds({ tieOf: (p, q) => (district.roster ? tieBetween(district.roster, p, q) : null), householdOf: (p) => district.roster?.householdOf?.(p)?.id ?? null,
-    temperOf: (p) => temperamentOf(p), blocked: (x, z) => Boolean(district.city?.footprintAt?.(x, z)), onRoad: (x, z) => Boolean(ctx.onRoad?.(x, z)), gameNow: () => gameNow(), minuteOf: () => gameHour() * 60 });
+    temperOf: (p) => temperamentOf(p), blocked: (x, z) => Boolean(district.city?.footprintAt?.(x, z)), onRoad: (x, z) => Boolean(ctx.onRoad?.(x, z)), gameNow: () => gameNow(), minuteOf: () => gameHour() * 60,
+    mayMeet: (a, b) => { const v = npcEngine.canMeet(a.id, b.id); if (v.ok) npcStat.meets_ok += 1; else npcStat.meets_refused += 1; return v; } });
   const fairs = eventsRun({ THREE, group, groundAt, places: () => district.roster?.list || district.places || [], gameNow: () => gameNow() });
   //: You, when a car has hurt you badly enough to be carried (player-casualty.mjs, hospital.mjs).
   const hurt = createPlayerCasualty({ scenes, send, notify, me, groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
@@ -11078,7 +11199,7 @@ diffuseColor.rgb *= kbCloth;`);
         return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
       },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
-    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), fairs: () => ({ ...fairs.report(), goers: eventGoers() }), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
+    rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), npcEngine: () => ({ ...npcEngine.stats(), page: { ...npcStat, step_ms_mean: npcStat.frames ? npcStat.step_ms / npcStat.frames : 0 } }), fairs: () => ({ ...fairs.report(), goers: eventGoers() }), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;

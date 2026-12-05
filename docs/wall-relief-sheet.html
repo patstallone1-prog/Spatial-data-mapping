@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Wall relief sheet</title>
+<!-- Every wall relief pattern (wall-relief.mjs) on a flat panel, by eye, through the page's own
+     shader (module 02 WALL_RELIEF_SHADER, read out of the built app-model.html). Each panel is two
+     triangles. ?relief=0 (plain panels, to compare) &walk=0 (facing and shade only, no parallax)
+     &sun=azimuth,elevation (degrees) &cam=x,y,z,tx,ty,tz &only=brick-running (one pattern, large)
+     &turn=25 (the panels turned off the grid, degrees). window.__relief: what was drawn. -->
+<style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#111;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
+</head><body><div id="t"></div>
+<script type="module">
+import * as THREE from "three";
+import { PATTERNS, bake } from "./wall-relief.mjs";
+const q = new URLSearchParams(location.search);
+const page = await (await fetch("./app-model.html", { cache: "no-cache" })).text();
+const src = page.slice(page.indexOf("// wall-relief-shader-begin"), page.indexOf("// wall-relief-shader-end"));
+const SHADER = new Function(`${src}\nreturn WALL_RELIEF_SHADER;`)();
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xaeb7c0);
+scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x6a6258, 0.9));
+const [az, el] = (q.get("sun") || "215,48").split(",").map(Number);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(Math.sin(az * Math.PI / 180) * Math.cos(el * Math.PI / 180), Math.sin(el * Math.PI / 180), -Math.cos(az * Math.PI / 180) * Math.cos(el * Math.PI / 180)).multiplyScalar(50);
+scene.add(sun, sun.target);
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a8781 })));
+const on = { value: new THREE.Vector4(q.get("relief") === "0" ? 0 : 1, 12, q.get("walk") === "0" ? 0 : 22, 140) };
+const sunDir = { value: sun.position.clone().normalize() };
+// The colour a wall of each pattern is painted, and how the pattern is laid on (module 02's own table).
+const LOOK = { "brick-running": [0x9c5540, "brick"], "brick-common": [0x8a4a38, "brick"], "lap-narrow": [0x4a6b5a, "wood_siding"], "lap-wide": [0xd9d2c0, "vinyl_siding"],
+  shingle: [0x7a6a55, "wood_shingle"], "board-batten": [0x3f5670, "board_and_batten"], "stucco-sand": [0xe4d9c2, "stucco_render"], "stucco-dash": [0xcdbfa4, "stucco_render"],
+  "stucco-smooth": [0xe8dfd0, "stucco_render"], "concrete-board": [0xaab0ae, "concrete"], "concrete-panel": [0xc6cac6, "concrete"], "stone-ashlar": [0xa59d8e, "stone"],
+  "stone-rubble": [0x9a9080, "stone"], tile: [0x9fb7b0, "ceramic_tile"] };
+const only = q.get("only"), ids = Object.keys(PATTERNS).filter((id) => !only || id === only);
+const W = only ? 6 : 3, H = only ? 4 : 2.6, COLS = only ? 1 : 7, turn = (Number(q.get("turn")) || 0) * Math.PI / 180;
+const out = { patterns: [], programs: 0, errors: [] };
+ids.forEach((id, i) => {
+  const baked = bake(id), [colour, cls] = LOOK[id], laid = SHADER.classes[cls][1];
+  const t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    // (The page's stand-in light scales the sun by kbLit; the sheet has none, so one that is always lit.)
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", "float kbLit = 1.0;\n" + THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= kbLit;"));
+    if (!SHADER.patch(shader)) { out.errors.push(`${id}: not patched`); return; }
+    shader.uniforms.kbWrMap = { value: t }; shader.uniforms.kbWrK = { value: new THREE.Vector4(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1) };
+    shader.uniforms.kbWrM = { value: new THREE.Vector2(baked.mean, baked.size) }; shader.uniforms.kbWrS = { value: new THREE.Vector4(laid.shade, laid.normal, laid.ao, laid.mortar) };
+    shader.uniforms.kbWrOn = on; shader.uniforms.kbWrSunDir = sunDir;
+  };
+  material.customProgramCacheKey = () => "relief";
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), material);
+  const col = i % COLS, row = Math.floor(i / COLS);
+  mesh.position.set((col - (COLS - 1) / 2) * (W + 0.25), H / 2 + row * (H + 0.25), -row * 0.001);
+  mesh.rotation.y = turn;
+  scene.add(mesh);
+  out.patterns.push({ id, size: baked.size, tile_m: baked.tile_m, depth_mm: baked.depth_m * 1000, triangles: 2 });
+});
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.debug.onShaderError = (gl, program, vs, fs) => { out.errors.push((gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(program) || "shader error").slice(0, 600)); };
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 400);
+const cam = (q.get("cam") || (only ? "-3.2,1.7,2.6,0.4,1.9,0" : "-7,3.2,13,0,2.7,0")).split(",").map(Number);
+camera.position.set(cam[0], cam[1], cam[2]); camera.lookAt(cam[3], cam[4], cam[5]);
+renderer.render(scene, camera);
+out.programs = renderer.info.programs.length;
+out.calls = renderer.info.render.calls; out.triangles = renderer.info.render.triangles;
+document.getElementById("t").textContent = `${ids.length} pattern(s), relief ${on.value.x ? "on" : "off"}, walk ${on.value.z ? "on" : "off"}; ${out.errors.length ? "SHADER ERRORS" : "shader ok"}`;
+window.__relief = out;
+//: Frame cost, for a comparison on this machine: the panel(s) drawn ``n`` times, ms a frame.
+window.__time = async (n = 120) => {
+  const gl = renderer.getContext(); const t0 = performance.now();
+  for (let i = 0; i < n; i += 1) renderer.render(scene, camera);
+  gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  return (performance.now() - t0) / n;
+};
+window.__set = (relief, walk) => { on.value.x = relief ? 1 : 0; on.value.z = walk ? 22 : 0; renderer.render(scene, camera); };
+window.sheetReady = true;
+</script></body></html>

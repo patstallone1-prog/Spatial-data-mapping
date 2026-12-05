@@ -519,10 +519,10 @@ export class Streets {
       for (const e of this.edges[n]) {
         if (mode === "drive" ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
         let cost = gn + (car ? this.driveCost(e) : e.length);
-        if (car) {
-          cost += this.turnCost(p < 0 ? null : p, n, e.to);
-          if (avoid) cost += avoid.get(`${n}>${e.to}`) || 0;
-        }
+        if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to);
+        // (``avoid``: what a stretch costs more just now, in the search's own units -- a jam, a
+        // shut road; for a walker, a pavement blocked or crowded: npc-engine.mjs. Infinity: shut.)
+        if (avoid) cost += avoid.get(`${n}>${e.to}`) || 0;
         const nk = keyOf(n, e.to);
         if (cost < (g.get(nk) ?? Infinity)) {
           g.set(nk, cost); came.set(nk, [key, e, n]);
