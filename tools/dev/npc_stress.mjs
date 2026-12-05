@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The people's engine in its fifteen situations (tests/fixtures/npc_scenarios.mjs), run over
-// several seeds and several numbers of people, and what it did counted (docs/105 has the table).
+// several seeds and several numbers of people, and what it did counted (docs/106 has the table).
 //
 //     node tools/dev/npc_stress.mjs                       every scenario, 8 seeds, 8 / 24 / 60 people
 //     node tools/dev/npc_stress.mjs --seeds 3 --n 24      quicker

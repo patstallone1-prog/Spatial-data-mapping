@@ -1,4 +1,4 @@
-# 105. One mind over everyone on foot near you (the NPC engine, to V3)
+# 106. One mind over everyone on foot near you (the NPC engine, to V3)
 
 2026-12-05. The owner's proposal: a single deterministic decision-maker over the walkers, through V1
 (each competent alone), V2 (aware of what is going on) and V3 (settling things between them), with

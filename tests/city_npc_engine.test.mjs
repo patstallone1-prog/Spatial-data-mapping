@@ -1,4 +1,4 @@
-// The people's engine (docs/city/npc-engine.mjs, docs/105): its parts, one at a time.
+// The people's engine (docs/city/npc-engine.mjs, docs/106): its parts, one at a time.
 // (The fifteen situations it is tried in as a whole: tests/city_npc_stress.test.mjs.)
 import assert from "node:assert/strict";
 import fs from "node:fs";

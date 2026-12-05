@@ -1,7 +1,7 @@
-// The people's engine in its fifteen situations (docs/105), at two numbers of people and two
+// The people's engine in its fifteen situations (docs/106), at two numbers of people and two
 // seeds each, run twice over: what it must never do, and what it did when this was written, with
 // a little slack, so a change that makes it worse is seen. (The whole table, at three densities
-// and eight seeds: node tools/dev/npc_stress.mjs; docs/105 has it as measured.)
+// and eight seeds: node tools/dev/npc_stress.mjs; docs/106 has it as measured.)
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SCENARIOS, SCENARIO_LABELS, runScenario } from "./fixtures/npc_scenarios.mjs";

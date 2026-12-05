@@ -1,4 +1,4 @@
-# 104. Wall relief: depth on a flat wall
+# 105. Wall relief: depth on a flat wall
 
 2026-12-05. The owner's ask:
 

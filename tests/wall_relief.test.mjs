@@ -1,4 +1,4 @@
-// Wall relief (docs/104): the patterns (docs/wall-relief.mjs) and the page's shader for them
+// Wall relief (docs/105): the patterns (docs/wall-relief.mjs) and the page's shader for them
 // (module 02 WALL_RELIEF_SHADER), checked without a browser.
 import assert from "node:assert/strict";
 import fs from "node:fs";

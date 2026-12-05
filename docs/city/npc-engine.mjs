@@ -1,4 +1,4 @@
-// The one mind over everyone on foot near you (docs/105): what each does next is decided here.
+// The one mind over everyone on foot near you (docs/106): what each does next is decided here.
 //
 // What each person on foot did near you was decided in a dozen places, a frame at a time: a step
 // round whoever was in the way (npc-steer.mjs), a plan of the next six seconds (walk-plan.mjs), a

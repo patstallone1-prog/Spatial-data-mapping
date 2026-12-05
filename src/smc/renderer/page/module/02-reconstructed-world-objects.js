@@ -1667,7 +1667,7 @@ ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
     shader.fragmentShader = "#define KB_SW_ROUGH\n" + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kbSwRough;");
   }
 };
-//: Wall relief (docs/104): a building's wall drawn with the depth its material is built in. The
+//: Wall relief (docs/105): a building's wall drawn with the depth its material is built in. The
 //: wall stays the flat sheet of triangles it was. At every pixel of it the eye's ray is walked
 //: into a small picture of the material's heights (docs/wall-relief.mjs: a few patterns a
 //: material -- brick in two bonds, clapboard narrow and wide, shingles, board and batten, three

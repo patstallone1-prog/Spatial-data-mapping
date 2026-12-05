@@ -951,7 +951,7 @@ function buildHomeShell(entry) {
     const projected=homeOutcropSurfaces(a,ux,uz,nx,nz,bays,windows);
     const uvMap = (u, v) => [(spec.clockwise ? length - u : u) / BAY_M, (v - bottom) / storeyM];
     // Each garage's opening, cut through the wall and its lining as the batched wall's is: the
-    // door stands in it, and through it, open, are the house's own rooms (docs/104).
+    // door stands in it, and through it, open, are the house's own rooms (docs/105).
     const garageCuts = garageCutsOnEdge(entry, a, ux, uz, length);
     const panels = wallPanels(length, bottom, top, [...cuts, ...garageCuts, ...windows, ...bays]);
     if (D) for (const g of [...cuts.filter((c, i) => !doors[i].stoopPlan), ...garageCuts]) {

@@ -8508,7 +8508,7 @@ diffuseColor.rgb *= kbCloth;`);
   const CLEAR_M = 0.62;
   const strides = strideBodies();
   let stridesSwept = 0;
-  //: The one mind over the walkers near you (npc-engine.mjs, docs/105). What each does next --
+  //: The one mind over the walkers near you (npc-engine.mjs, docs/106). What each does next --
   //: whether a stop is allowed where they are, who gives way where only one can pass, which side
   //: two take past each other, whether two may stop for a word here -- is decided there, once,
   //: from one picture of the ground and of everyone near; the step round someone (npc-steer.mjs),

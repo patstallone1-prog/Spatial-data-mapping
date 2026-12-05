@@ -1,4 +1,4 @@
-// The fifteen situations the people's engine is tried in (docs/105), each a small world made from
+// The fifteen situations the people's engine is tried in (docs/106), each a small world made from
 // a seed and a number of people, the same every time for the same two.
 //
 // Each returns {sim, seconds, expect}: the world set going, how long to run it at most, and what
