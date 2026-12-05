@@ -23,7 +23,8 @@ test("a restaurant whose outline misses its door is planned from its front, not 
 
 test("the shops round you have their real rooms, the same buildRoom you walk into", () => {
   assert.match(view, /const SHOP_PREVIEW = \{ near_m: \d+, keep_m: \d+, most: \d+, every_ms: \d+ \}/);
-  assert.match(view, /room = buildRoom\(best, F\); room\.name = "city-shop-seen"/);
+  // (Lit as a room is, by the light inside it, not the street's maps: docs/101.)
+  assert.match(view, /room = buildRoom\(best, F\); globalThis\.__kerbsideIndoorLight\?\.\(room\); room\.name = "city-shop-seen"/);
   assert.match(view, /ctx\.showFittedShop\?\.\(best\.id\)/);
   // Built in the frame; dropped when you go in (no room twice) or drive off.
   assert.match(view, /peopleLock\.frame\(focus, now\); carsLock\.frame\(focus, now\);\n\s+previewShops\(now\);/);

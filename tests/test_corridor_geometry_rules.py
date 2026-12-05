@@ -960,7 +960,10 @@ def test_a_flat_roof_stands_inside_a_parapet_in_the_house_colours() -> None:
     assert 'if (kind === "building" && !shaped) {' in build
     assert "parapetGeometry(roofRing(feature), hillLift + height, spec, wallColour, trim)" in build
     # Merged with the roofs, so a house shell opening for the walker never hides it.
-    assert 'addMerged("roof", new THREE.Mesh(parapet, parapetMaterial()), "building");' in build
+    # A house's parapet goes with its walls when its shell is drawn (docs/101): in their plane.
+    assert "const mesh = new THREE.Mesh(parapet, parapetMaterial());" in build
+    assert "if (isHome) mesh.userData.withHomeWalls = true;" in build
+    assert 'addMerged("roof", mesh, "building");' in build
 
 
 def test_no_roof_is_drawn_green() -> None:

@@ -1357,7 +1357,9 @@ function buildingMesh(feature) {
       : wallColour.clone().lerp(new THREE.Color(0x8a8780), 0.3);
     const parapet = parapetGeometry(roofRing(feature), hillLift + height, spec, wallColour, trim);
     if (parapet) {
-      addMerged("roof", new THREE.Mesh(parapet, parapetMaterial()), "building");
+      const mesh = new THREE.Mesh(parapet, parapetMaterial());
+      if (isHome) mesh.userData.withHomeWalls = true;
+      addMerged("roof", mesh, "building");
       feature._treeClipRoof = hillLift + height + spec.rise + 0.06;
     }
   }

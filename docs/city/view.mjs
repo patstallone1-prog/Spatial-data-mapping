@@ -58,6 +58,7 @@ import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
 import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
+import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
 import { madeFrom } from "./plated.mjs";
@@ -4464,7 +4465,10 @@ diffuseColor.rgb *= kbCloth;`);
     const glass = new THREE.MeshStandardMaterial({ color: 0x9aa2a6, map: paneTexture(), transparent: true, opacity: 0.34, side: THREE.BackSide, depthWrite: false });
     globalThis.__kerbsideRealGlass?.(glass);   // real glass (module 02) where the page has it
     // Box faces: +x, -x, +y, -y, +z (the back wall), -z (the front, glass).
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(F.W, 3.2, F.D).translate(0, 1.6, F.D / 2), [sideWall, sideWall, ceiling, floor, wall, glass]);
+    // (Three centimetres in from the building's own side and back walls: at the frontage's full
+    // width its double-sided side walls lay in the building's, and on a corner shop the two
+    // fought for the street side, docs/101. The front stays on the window line.)
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.5, F.W - 0.06), 3.2, Math.max(0.5, F.D - 0.03)).translate(0, 1.6, Math.max(0.5, F.D - 0.03) / 2), [sideWall, sideWall, ceiling, floor, wall, glass]);
     g.add(shell);
     // The room fitted to its trade (store-room.mjs): the till by the door, the walls and the floor
     // as such a shop has them, the stock room behind. (Before, a counter straight across.)
@@ -4647,7 +4651,7 @@ diffuseColor.rgb *= kbCloth;`);
     dropShopPreview(String(place.id));   // (the room seen from the street: the same one, built again for you in it)
     shop.place = place; shop.frame = F; shop.staff = asStaff || isMyWorkplace(place) || view.bizAt(place.id)?.owner === self()?.account;
     if(F.restaurant) (district.placeById?.get(place.id) || place).diningFrame=F;
-    shop.room = buildRoom(place, F); group.add(shop.room);
+    shop.room = buildRoom(place, F); globalThis.__kerbsideIndoorLight?.(shop.room); group.add(shop.room);
     if (F.store && !shop.staff) floor.room(place, F, F.store, shop.room);
     ctx.setFloor?.(F.y);
     // (Its floor is level at its door: the hill and the pavement inside its walls are cut away.)
@@ -4729,7 +4733,7 @@ diffuseColor.rgb *= kbCloth;`);
     let room = null;
     try {
       const F = shopFrame(best);
-      if (F) { room = buildRoom(best, F); room.name = "city-shop-seen"; group.add(room); shopPreviews.set(id, { room, F, x: best.x, z: best.z }); return; }
+      if (F) { room = buildRoom(best, F); globalThis.__kerbsideIndoorLight?.(room); room.name = "city-shop-seen"; group.add(room); shopPreviews.set(id, { room, F, x: best.x, z: best.z }); return; }
     } catch (error) { console.warn("kerbside: a shop's room from the street", error); }
     shopPreviews.set(id, { room, x: best.x, z: best.z });
   }
@@ -5685,14 +5689,17 @@ diffuseColor.rgb *= kbCloth;`);
         }
       }
     }
-    if (d <= BODY_R + FIST_TOUCH * 0.5) {
+    // The arm's path against their parts (fistMeets): what it meets first is what is struck --
+    // a forearm raised in the way before the body reaches the old reach test.
+    const swept = s >= 0.5 * P.at_s ? fistMeets(q, P.hand) : null;
+    if (d <= BODY_R + FIST_TOUCH * 0.5 || swept?.how === "swept") {
       P.done = true;
       ctx.holdMove?.(0.25, 70);
-      strikeKey(null, { ...P.aim, q, x: q.x, z: q.z }, { exact: true });
+      strikeKey(null, { ...P.aim, q, x: q.x, z: q.z, hit: swept || fistMeets(q, P.hand) }, { exact: true });
     } else if (late || passed(d)) {
       P.done = true;
       // (At its nearest it was within a hand's breadth of the body: a glancing touch, still a blow.)
-      if ((P.best ?? Infinity) <= BODY_R + FIST_TOUCH) { ctx.holdMove?.(0.25, 70); strikeKey(null, { ...P.aim, q, x: q.x, z: q.z }, { exact: true }); }
+      if ((P.best ?? Infinity) <= BODY_R + FIST_TOUCH) { ctx.holdMove?.(0.25, 70); strikeKey(null, { ...P.aim, q, x: q.x, z: q.z, hit: fistMeets(q, P.hand) || { part: null } }, { exact: true }); }
       else notify(`The punch misses ${q.person?.name || "them"}: the fist never reached them.`);
     }
   }
@@ -5744,10 +5751,64 @@ diffuseColor.rgb *= kbCloth;`);
   function punchLands(aim, hand) {
     if (aim?.kind !== "person") return aim ? strikeKey(null, aim, { exact: true }) : null;
     const q = visible.people.find((e) => e.id === aim.q.id) || aim.q;
-    const d = fistTo(q, hand);
-    if (!(d <= BODY_R + FIST_TOUCH)) { notify(`The punch misses ${q.person?.name || "them"}: the fist never reached them.`); return; }
-    return strikeKey(null, { ...aim, q, x: q.x, z: q.z }, { exact: true });
+    const met = fistMeets(q, hand);
+    if (!met) { notify(`The punch misses ${q.person?.name || "them"}: the fist never reached them.`); return; }
+    return strikeKey(null, { ...aim, q, x: q.x, z: q.z, hit: met }, { exact: true });
   }
+  //: Where on them a fist lands (hit-volumes.mjs, docs/100 part 1): the arm's path, shoulder to
+  //: knuckles, met against their 17 parts as they stand now (their bones as drawn: npc-figures
+  //: jointsOf; else upright, restJoints). The first part along it is the one struck -- a raised
+  //: forearm before the face behind it. A fist that gets within the old reach of them and meets no
+  //: part is on the part nearest it (as it always landed there). {part, y (m above their feet),
+  //: side (1: across them, at the jaw)}, or null for a miss.
+  const hitScratch = { s: new THREE.Vector3(), h: new THREE.Vector3(), f: new THREE.Vector3() }, hitJoints = new Map();
+  let lastHit = null;
+  function fistPath(hand) {
+    const B = rigBones(), fist = hand === "left" ? B.lHand : B.rHand, arm = hand === "left" ? B.lUpper : B.rUpper, fore = hand === "left" ? B.lFore : B.rFore;
+    if (!fist?.parent || !arm?.parent) return null;
+    ctx.avatar.updateMatrixWorld(true);
+    const P = ctx.avatar.parent, { s, h, f } = hitScratch;
+    arm.getWorldPosition(s); fist.getWorldPosition(h);
+    if (P) { P.worldToLocal(s); P.worldToLocal(h); }
+    // (The knuckles: 8 cm on past the wrist, the way the forearm points.)
+    if (fore?.parent) { fore.getWorldPosition(f); if (P) P.worldToLocal(f); f.subVectors(h, f); const L = f.length(); if (L > 1e-3) h.addScaledVector(f, 0.08 / L); }
+    return [s.toArray(), h.toArray()];
+  }
+  function jointsFor(q) {
+    const J = figures.jointsOf?.(q.id, hitJoints.get(q.id) || {});
+    if (J?.head && J.hips) { hitJoints.set(q.id, J); return { J, from: "pose" }; }
+    const v = victimOf({ ...(q.person || {}), figure: q.figure || q.person?.figure });
+    return { J: restJoints(q.x, q.z, q.yaw || 0, v.height_m, groundAt(q.x, q.z)), from: "upright" };
+  }
+  function fistMeets(q, hand) {
+    const path = fistPath(hand);
+    if (!path) return fistTo(q, hand) <= BODY_R + FIST_TOUCH ? { part: null } : null;
+    const { J, from } = jointsFor(q), fig = q.figure || q.person?.figure || {};
+    const v = victimOf({ ...(q.person || {}), figure: fig });
+    const vols = personVolumes(J, { height_m: v.height_m, fat: fig.weight ?? 0.45, muscle: fig.muscle ?? 0.3, owner: q.id });
+    const swept = sweepFirst(vols, path[0], path[1], HITS.fist_r);
+    let vol = swept?.volume || null, how = "swept";
+    if (!vol && fistTo(q, hand) <= BODY_R + FIST_TOUCH) {
+      how = "reach";
+      for (const c of vols) { const d = pointDistance(c.shape, path[1]); if (!vol || d < vol.d) vol = { ...c, d }; }
+    }
+    const t = swept ? swept.t : 1, at = path[0].map((a, i) => a + (path[1][i] - a) * t);
+    let side = 0;
+    if (J.leftarm && J.rightarm) {
+      const sx = J.rightarm[0] - J.leftarm[0], sz = J.rightarm[2] - J.leftarm[2], bx = path[1][0] - path[0][0], bz = path[1][2] - path[0][2];
+      const k = Math.abs(sx * bx + sz * bz) / ((Math.hypot(sx, sz) * Math.hypot(bx, bz)) || 1);
+      side = k > 0.6 ? 1 : 0;
+    }
+    const y = at[1] - groundAt(q.x, q.z);
+    lastHit = { id: q.id, part: vol?.part || null, from, how: vol ? how : "miss", t: +t.toFixed(3), y: +y.toFixed(2), side, parts: vols.length, path: path.map((p) => p.map((x) => +x.toFixed(3))), at: Math.round(performance.now()) };
+    return vol ? { part: vol.part, y, side, how } : null;
+  }
+  //: (For looking: the last fist's path and what it met; with an id, where that person's joints
+  //: are now and whether from their drawn bones.)
+  globalThis.kerbsideHits = (id = null) => {
+    const q = id != null ? visible.people.find((e) => e.id === id) : null;
+    return { last: lastHit, posed: hitJoints.size, fist_r: HITS.fist_r, person: q ? { x: q.x, z: q.z, ground: groundAt(q.x, q.z), drawn: Boolean(figures.has?.(q.id)), ...jointsFor(q) } : null };
+  };
   //: A car standing beside you within ``reach`` of its surface (car-strike.mjs carGap, at the height
   //: a blow comes in: its side glass): {kind: "car", v, x, z (that point of it), y, d, part}. A car
   //: going by is not one you stand at and strike.
@@ -5992,7 +6053,7 @@ diffuseColor.rgb *= kbCloth;`);
     const near = aimed && Math.hypot(aimed.x - at.x, aimed.z - at.z) <= R.tools.reach_m + 0.6;
     if (exact && !energy && !near) return;
     const aim = energy ? null : near ? aimed : nearestHittable(R.tools.reach_m);
-    if (aim?.kind === "person") return strikePerson(aim.q);
+    if (aim?.kind === "person") return strikePerson(aim.q, aim.hit?.part ? aim.hit : null);
     if (aim?.kind === "car") return strikeCar(aim, null);
     const t = energy ? strikeTarget(6) : aim?.t || null;
     if (!t) { if (!energy) notify("Nothing within reach to strike. Benches, bins, lights, signs, trees and windows break."); return; }
@@ -6350,7 +6411,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: What your blow does to ``q``'s body (hit-reaction.mjs, on the mechanics engine): where it
   //: lands, and whether they flinch, stumble back or go down -- by the blow's energy and what it
   //: is struck with, and their weight, height and strength.
-  function blowReaction(q) {
+  function blowReaction(q, hit = null) {
     const M = mechanics(), p = self();
     if (!M || !p) return null;
     const sw = swingOf(R, p.hands, p.vitals.strength), [lo, hi] = R.tools.strength_scale;
@@ -6360,7 +6421,9 @@ diffuseColor.rgb *= kbCloth;`);
     // A punch is thrown at the face; a swing of a thing in the hand comes in a little lower.
     const aimY = victim.height_m * (sw.kind === "fists" ? 0.88 : 0.8);
     const held = sw.kind === "blunt" ? (R.items[p.hands]?.kg || 0.5) + 2 : undefined;
-    try { return { victim, ...blowOn(M, { joules, tool: IMPLEMENT[sw.kind] || "fist", strike_mass_kg: held, aimY, seed: `${q.id}:${Math.round(gameNow())}` }, victim) }; } catch (error) { console.warn("blow", error); return null; }
+    // (Where the fist met them, when it is known -- fistMeets -- else the height it was aimed at.)
+    const where = hit?.part ? { part: hit.part, y: hit.y, side: hit.side } : { aimY };
+    try { return { victim, ...blowOn(M, { joules, tool: IMPLEMENT[sw.kind] || "fist", strike_mass_kg: held, ...where, seed: `${q.id}:${Math.round(gameNow())}` }, victim) }; } catch (error) { console.warn("blow", error); return null; }
   }
   //: Someone struck staggers: [id] -> { t0, x, z, dx, dz, dist, dur, flinch }.
   const staggers = new Map();
@@ -6372,10 +6435,10 @@ diffuseColor.rgb *= kbCloth;`);
   //: A blow to someone: it lands somewhere (their head, chest, stomach, a raised arm), they flinch,
   //: stumble back or go down; then their own instinct takes over: they hit back, call the police,
   //: run, call to the people round for help, or freeze -- or (an officer) arrest you.
-  async function strikePerson(q) {
+  async function strikePerson(q, hit = null) {
     noteIncident("fight", q.x, q.z, true);
     const inc = incidents[incidents.length - 1];
-    const re = blowReaction(q), me0 = me();
+    const re = blowReaction(q, hit), me0 = me();
     // Away from you, along the blow.
     const ax = q.x - me0.x, az = q.z - me0.z, L = Math.hypot(ax, az) || 1, dx = ax / L, dz = az / L;
     // The body takes the blow the moment the fist meets it (punchStep calls this at the contact):
@@ -6390,7 +6453,7 @@ diffuseColor.rgb *= kbCloth;`);
     const policeNear = Boolean(patrol.phase) || visible.people.some((e) => e.id !== q.id && ["police", "patrol"].includes(e.person?.role) && Math.hypot(e.x - q.x, e.z - q.z) < 45);
     const phone = carriesPhone(q.person);
     const r = await send("strike_person", { npc: { id: q.id, name: q.person?.name, role: q.person?.role, phone: phone !== false, age: q.person?.age ?? q.person?.base?.age, strength: re?.victim.strength, x: q.x, z: q.z, yaw: q.yaw },
-      witnesses: witnessesNear(q.x, q.z, q.id), reaction: re ? { kind: re.kind, zone: re.zone, steps: re.steps, fracture: re.fracture } : null, near: { police: policeNear } });
+      witnesses: witnessesNear(q.x, q.z, q.id), reaction: re ? { kind: re.kind, zone: re.zone, part: re.part || null, steps: re.steps, fracture: re.fracture, striker_hurt: Boolean(re.striker_hurt) } : null, near: { police: policeNear } });
     if (!r.ok) { notify(r.error); return; }
     // Caught or not (law.mjs): an officer struck arrests you; otherwise it waits on who saw it.
     if (r.offence) { if (r.arrest) police.arrestNow(r.offence, { x: q.x, z: q.z }); else police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone } }); }
@@ -6415,11 +6478,12 @@ diffuseColor.rgb *= kbCloth;`);
     const coming = r.response === "hit back" && reacting.get(q.id)?.kind === "fight";
     if (coming) reacting.get(q.id).counter = { id: ++counterN, npc: q.id, at_s: ctx.moveReach?.(COUNTER.move)?.at_s || 0.29, hurt: r.hurt, giveUp: performance.now() + COUNTER.give_up_s * 1000 };
     else if (r.response === "hit back") { knockBack(dx, dz, 1.5); send("hit_back", { npc: q.id }); }
-    const landed = re ? ` to ${ZONE_WORD[re.zone] || "the body"}` : "";
+    const landed = re ? ` to ${re.blocked ? "a raised arm" : ZONE_WORD[re.zone] || "the body"}` : "";
     const body = r.down ? `${name} goes down` : re?.kind === "stumble" ? `${name} stumbles back` : re?.kind === "flinch" ? `${name} flinches` : name;
     const what = r.response === "arrest" ? `${name} is a police officer: "You're under arrest!"` : r.response === "hit back" ? (coming ? "they square up to hit you back" : `they come back at you: -${r.hurt} health`)
       : r.response === "call police" ? "they get out their phone and call 911" : r.response === "call for help" ? "they shout for help" : r.response === "freeze" ? "they freeze"
       : r.response === "down" ? "" : "they run";
+    if (re?.striker_hurt) setTimeout(() => notify("Bone on bone: your hand hurts."), 1200);
     notify(`${r.tool === "fists" ? "A punch" : "A blow"}${landed} (${r.joules} J): ${body} — ${r.injury.type}${what ? `; ${what}` : ""}.${r.fine ? ` Battery: a ${R.fmt(r.fine)} citation${r.restitution ? ` and ${R.fmt(r.restitution)} for their care` : ""}.` : ""}`);
   }
   //: Someone hitting you back (strikePerson, the reaction loop's ``fight``): a straight right,

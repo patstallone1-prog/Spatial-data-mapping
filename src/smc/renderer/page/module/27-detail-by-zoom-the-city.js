@@ -270,7 +270,9 @@ function animate(now) {
   // The shadows and the light off the street: looked at again when you have moved on or the sun has.
   proxyLightController?.update(now, state.firstPerson ? avatar.position : state.target, { dist: state.dist, indoors: Boolean(state.indoors) });
   // And the fine ones near you, drawn from the sun's side (docs/fine-shadows.mjs).
-  fineShadowController?.update(now, state.firstPerson ? avatar.position : state.target, { indoors: Boolean(state.indoors), level: PROXY_LIGHT.k.value.w });
+  // (Indoors the stand-in is off, but the fine map stays: the room's light reads it for the sun
+  // through its windows, module 02 KB_INDOOR.)
+  fineShadowController?.update(now, state.firstPerson ? avatar.position : state.target, { indoors: Boolean(state.indoors), level: state.indoors ? 1 : PROXY_LIGHT.k.value.w });
   if(frameCount%60===0 && environmentController){const clock=document.getElementById("world-clock");
     if(clock)clock.textContent=`Game time: ${environmentController.snapshot()?.localTime || ""} (a day in 72 minutes)`;}
   if(frameCount%60===0 && !ATTACH){const output=document.getElementById("stream-status");

@@ -26,8 +26,12 @@ test("a punch is landed on contact, from where the fist is, not on whoever was a
   // (Where the fist is: fistTo, the hand bone's world position against the one in reach.)
   const fist = view.slice(view.indexOf("function fistTo"), view.indexOf("function fistTo") + 600);
   assert.match(fist, /getWorldPosition\(handR\)/);
-  assert.match(lands, /fistTo\(q, hand\)/);
-  assert.match(lands, /BODY_R \+ FIST_TOUCH/);
+  // (Where on them: fistMeets sweeps the arm's path against their parts -- hit-volumes.mjs -- and a
+  // fist within the old reach that meets no part lands on the part nearest it, as it always landed.)
+  const meets = view.slice(view.indexOf("function fistMeets"), view.indexOf("function fistMeets") + 1600);
+  assert.match(lands, /fistMeets\(q, hand\)/);
+  assert.match(meets, /sweepFirst\(vols, path\[0\], path\[1\], HITS\.fist_r\)/);
+  assert.match(meets, /fistTo\(q, hand\) <= BODY_R \+ FIST_TOUCH/);
   assert.match(lands, /misses/);
   // Empty-handed blows on people go through it, captured or not.
   assert.match(view, /aim\?\.kind === "person" && !p\.hands \? punchLands\(aim, "right"\)/);

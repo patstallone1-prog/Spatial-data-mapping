@@ -57,6 +57,47 @@ export const BODY_ZONES = Object.freeze({
   leg: { h: [0, 0.53], layers: [["skin", 0.002], ["fat", 0.01], ["muscle", 0.045], ["bone_cortical", 0.012]], lever: 0.35 },
 });
 
+//: The 17 parts of the body a blow meets (hit-volumes.mjs PERSON_PARTS), each as a body: the
+//: zone whose layers and injuries it shares (BODY_ZONES, ZONE_INJURIES), its own layers where they
+//: differ, the force that breaks its bone (N; Nahum and Melvin, Accidental Injury: a metacarpal
+//: about 1.5-2 kN, a foot's small bones about 2.5 kN, a femur about 7 kN), and what being struck
+//: there does besides the push:
+//:   stun    the head snapped round (head_stun_j)
+//:   wind    the breath knocked out: doubled over, no step to catch themselves
+//:   guard   a raised forearm takes it: the share of the blow that goes on into the body
+//:   buckle  the leg struck gives: a step more, toward that side
+//:   hard    bone under thin skin: the striker's bare hand can break on it (striker_hand_n)
+//: Everyone's parts are one partition now: the push's zones, the injuries' and the crash's limbs
+//: all come from here (docs/100 section 3 item 7).
+export const BODY_PARTS = Object.freeze({
+  head: { zone: "head", fracture_n: 1800, stun: true, hard: true, take: "head" },
+  neck: { zone: "head", layers: [["skin", 0.003], ["fat", 0.006], ["muscle", 0.035]], fracture_n: Infinity, stun: true, take: "head" },
+  chest: { zone: "chest", fracture_n: 2600, take: "chest" },
+  belly: { zone: "belly", fracture_n: Infinity, wind: true, take: "belly" },
+  pelvis: { zone: "belly", layers: [["skin", 0.002], ["fat", 0.02], ["muscle", 0.04], ["bone_cortical", 0.012]], fracture_n: 6000, hard: true, take: "belly" },
+  upperarm_l: { zone: "arm", fracture_n: 4000, guard: 0.6, take: "arm" },
+  upperarm_r: { zone: "arm", fracture_n: 4000, guard: 0.6, take: "arm" },
+  forearm_l: { zone: "arm", fracture_n: 3400, guard: 0.45, hard: true, take: "guard" },
+  forearm_r: { zone: "arm", fracture_n: 3400, guard: 0.45, hard: true, take: "guard" },
+  hand_l: { zone: "arm", layers: [["skin", 0.002], ["muscle", 0.006], ["bone_cortical", 0.004]], fracture_n: 1800, guard: 0.3, take: "guard" },
+  hand_r: { zone: "arm", layers: [["skin", 0.002], ["muscle", 0.006], ["bone_cortical", 0.004]], fracture_n: 1800, guard: 0.3, take: "guard" },
+  thigh_l: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.015], ["muscle", 0.07], ["bone_cortical", 0.008]], fracture_n: 7000, buckle: true, take: "leg" },
+  thigh_r: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.015], ["muscle", 0.07], ["bone_cortical", 0.008]], fracture_n: 7000, buckle: true, take: "leg" },
+  shin_l: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.002], ["bone_cortical", 0.008]], fracture_n: 4500, buckle: true, hard: true, take: "leg" },
+  shin_r: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.002], ["bone_cortical", 0.008]], fracture_n: 4500, buckle: true, hard: true, take: "leg" },
+  foot_l: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.004], ["bone_cortical", 0.006]], fracture_n: 2500, take: "leg" },
+  foot_r: { zone: "leg", layers: [["skin", 0.002], ["fat", 0.004], ["bone_cortical", 0.006]], fracture_n: 2500, take: "leg" },
+});
+//: The force a bare fist's own metacarpals break at against something hard (N): the "boxer's
+//: fracture" of a punch thrown at a skull or a shin.
+export const STRIKER_HAND_N = 2200;
+//: A blow to the belly with this much energy (J) knocks the breath out.
+export const WIND_J = 20;
+//: A blow to a leg with this much (J) makes it give.
+export const BUCKLE_J = 25;
+//: The zone of the parts (or of an old zone name), for what is still kept by zone.
+export const zoneOfPart = (part) => BODY_PARTS[part]?.zone || (BODY_ZONES[part] ? part : "chest");
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100003) / 100002; };
 
@@ -82,40 +123,60 @@ export function victimOf(person = {}) {
 
 //: The zone's layers as a body the engine strikes (fat thicker on a heavier build).
 export function zoneBody(M, zone, victim) {
-  const z = BODY_ZONES[zone] || BODY_ZONES.chest, fatScale = 0.5 + 1.5 * clamp(victim.fat ?? 0.45, 0, 1);
-  const layers = z.layers.map(([substance, t]) => ({ substance, thickness_m: substance === "fat" ? t * fatScale : t }));
+  const P = BODY_PARTS[zone], z = BODY_ZONES[P?.zone || zone] || BODY_ZONES.chest, fatScale = 0.5 + 1.5 * clamp(victim.fat ?? 0.45, 0, 1);
+  const layers = (P?.layers || z.layers).map(([substance, t]) => ({ substance, thickness_m: substance === "fat" ? t * fatScale : t }));
   return M.body({ shape: "layers", layers, fixed: false });
 }
 
-//: What the blow does: { zone, force_n, fracture, restitution, momentum, dv_mps, capture_m,
-//: margin_m, steps, kind: "flinch" | "stumble" | "fall", stunned, dir (+1: away from the striker) }.
+//: What the blow does: { part, zone, y, force_n, fracture, restitution, momentum, dv_mps,
+//: capture_m, margin_m, steps, kind: "flinch" | "stumble" | "fall", stunned, winded, blocked,
+//: buckled, side, striker_hurt, take }.
 //: ``blow``: { joules, tool (an engine implement id: "fist", ...), strike_mass_kg (else the
-//: tool's), aimY, seed }; ``victim``: victimOf().
+//: tool's), and where it landed: ``part`` (BODY_PARTS: the part its path met, hit-volumes.mjs)
+//: with ``y`` (m above their feet, where it met), or else the old ``zone`` / ``aimY`` + ``seed``;
+//: ``side`` (-1 from their left .. 1 from their right) }. ``victim``: victimOf().
 export function blowOn(M, blow, victim) {
-  const { zone, y } = blow.zone ? { zone: blow.zone, y: (BODY_ZONES[blow.zone].h[0] + BODY_ZONES[blow.zone].h[1]) / 2 * victim.height_m } : hitZone(blow.aimY ?? victim.height_m * 0.8, victim.height_m, blow.seed);
-  const Z = BODY_ZONES[zone];
+  let part = blow.part && BODY_PARTS[blow.part] ? blow.part : null, zone, y;
+  if (part) { zone = BODY_PARTS[part].zone; y = blow.y ?? (BODY_ZONES[zone].h[0] + BODY_ZONES[zone].h[1]) / 2 * victim.height_m; }
+  else if (blow.zone) { zone = zoneOfPart(blow.zone); y = (BODY_ZONES[zone].h[0] + BODY_ZONES[zone].h[1]) / 2 * victim.height_m; }
+  else ({ zone, y } = hitZone(blow.aimY ?? victim.height_m * 0.8, victim.height_m, blow.seed));
+  const Z = BODY_ZONES[zone], P = part ? BODY_PARTS[part] : null;
   const tool = M.tool(blow.tool || "fist");
   const m = blow.strike_mass_kg ?? tool.strike_mass_kg ?? tool.mass_kg;
-  const r = M.strike(tool, zoneBody(M, zone, victim), { feature: "face", energy_j: blow.joules, mode: "swing" });
+  const r = M.strike(tool, zoneBody(M, part || zone, victim), { feature: "face", energy_j: blow.joules, mode: "swing" });
   const e = clamp(r.restitution ?? 0.3, 0, 1);
-  // The body as an inverted pendulum about the feet: its centre of mass at l, struck at h.
+  // The body as an inverted pendulum about the feet: its centre of mass at l, struck at h. A guard
+  // (a forearm raised across) takes the blow into the arm and only a share of it reaches the body.
+  const guard = P ? P.guard : Z.guard;
   const l = HIT.com_share * victim.height_m, h = Math.max(0.2, y);
-  const Meff = victim.kg * (l / h) ** 2 * (Z.guard ? 1 / Z.guard : 1);
+  // (The old zones' arm made the body heavier to the blow; a part's guard instead passes on only
+  // its share of the momentum: the rest goes into the arm, the shoulder and the brace behind it.)
+  const Meff = victim.kg * (l / h) ** 2 * (guard && !P ? 1 / guard : 1);
   const v = Math.sqrt(2 * Math.max(0, blow.joules) / m);
-  const momentum = (1 + e) * (m * Meff / (m + Meff)) * v;
+  const momentum = (1 + e) * (m * Meff / (m + Meff)) * v * (P?.guard ? P.guard : 1);
   let dv = momentum * h / (victim.kg * l);
   const capture = dv / Math.sqrt(HIT.g / l);
   const margin = HIT.heel_m + HIT.brace_m * clamp(victim.strength, 0, 100) / 100;
   let steps = capture <= margin ? 0 : Math.ceil((capture - margin) / HIT.step_m);
   // A blow to the head: the head is snapped round on the neck; enough of it stuns, and a stunned
-  // person cannot step to catch themselves. Less than that and they are dazed: a step more.
-  const neck = 0.6 + 0.8 * clamp(victim.strength, 0, 100) / 100;
-  const stunned = zone === "head" && blow.joules >= HIT.head_stun_j * neck;
-  if (zone === "head" && !stunned && blow.joules >= HIT.head_stun_j * neck * 0.5) steps += 1;
-  const fracture = r.force_n >= HIT.fracture_n[zone];
-  const kind = stunned || steps > HIT.max_steps ? "fall" : steps > 0 ? "stumble" : "flinch";
-  return { zone, y, force_n: Math.round(r.force_n), fracture, restitution: e, momentum, dv_mps: dv, capture_m: capture, margin_m: margin,
-    steps: kind === "fall" ? 0 : steps, kind, stunned, layers: r.layers_reached || [] };
+  // person cannot step to catch themselves. Less than that and they are dazed: a step more. One
+  // from the side (the jaw) turns the head further for the same energy (x 0.8 to stun).
+  const neck = (0.6 + 0.8 * clamp(victim.strength, 0, 100) / 100) * (Math.abs(blow.side || 0) > 0.5 ? 0.8 : 1);
+  const toHead = part ? Boolean(P.stun) : zone === "head";
+  const stunned = toHead && blow.joules >= HIT.head_stun_j * neck;
+  if (toHead && !stunned && blow.joules >= HIT.head_stun_j * neck * 0.5) steps += 1;
+  // The belly: the breath goes, and they fold where they stand (no step out).
+  const winded = Boolean(P?.wind) && blow.joules >= WIND_J;
+  // A leg struck hard gives: a step more, to that side.
+  const buckled = Boolean(P?.buckle) && blow.joules >= BUCKLE_J;
+  if (buckled) steps += 1;
+  const fracture = r.force_n >= (P ? P.fracture_n : HIT.fracture_n[zone]);
+  // A bare fist on bone under thin skin: the fist's own bones can go.
+  const striker_hurt = (blow.tool || "fist") === "fist" && Boolean(P?.hard) && r.force_n >= STRIKER_HAND_N;
+  const kind = stunned || steps > HIT.max_steps ? "fall" : steps > 0 && !winded ? "stumble" : "flinch";
+  return { part: part || zone, zone, y, force_n: Math.round(r.force_n), fracture, restitution: e, momentum, dv_mps: dv, capture_m: capture, margin_m: margin,
+    steps: kind === "fall" ? 0 : steps, kind, stunned, winded, blocked: Boolean(guard) && Boolean(P?.guard), buckled,
+    side: blow.side || 0, striker_hurt, take: P?.take || zone, layers: r.layers_reached || [] };
 }
 
 //: What someone just hit does next. ``t``: their temperament (temperament.mjs: nerve, temper,
