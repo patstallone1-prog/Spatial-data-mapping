@@ -120,19 +120,20 @@ console.log(JSON.stringify({length:wayLength(span),source:span.provenance}));
 
 def test_warning_panel_stands_clear_of_the_carriageway_at_a_skew_kerb_and_keeps_its_frame():
     js = _page_js()
-    pads = lambda walk_from: run("\n".join([
-        "const TACTILE_PAD_MIN_W_M=1.22,TACTILE_PAD_MAX_W_M=1.52,TACTILE_PAD_DEPTH_M=.91,TACTILE_PAD_SETBACK_M=.18;",
-        "const PAD_STEP_IN_M=4,PAD_ON_WALK_IN_M=.08,ISLAND_LANDING_AHEAD_M=6;",
-        "const tactilePadStats={steppedOn:0,offWalk:0,offWalkAt:[],notLaid:0};",
-        "function xy(x,z){return [x,-z];}function insideCarriageway(x,z,slack){return z<slack;}",
-        # The walk as laid begins ``walk_from`` m in from the carriageway's edge (z = 0).
-        f"function pavementSurfaceAt(x,z){{return z>={walk_from}?0.15:null;}}",
-        "function pavementTopAt(x,z){return z>=0?0.15:undefined;}",
-        _extract("tactilePadCorners", js),
-        _extract("padOnLaidPavement", js),
-        "console.log(JSON.stringify([0,.4,1].map(x=>{const a=[x,.1],b=[x-1,-5];",
-        "return tactilePadCorners(a,b,3.7);})));",
-    ]))
+    def pads(walk_from):
+        return run("\n".join([
+            "const TACTILE_PAD_MIN_W_M=1.22,TACTILE_PAD_MAX_W_M=1.52,TACTILE_PAD_DEPTH_M=.91,TACTILE_PAD_SETBACK_M=.18;",
+            "const PAD_STEP_IN_M=4,PAD_ON_WALK_IN_M=.08,ISLAND_LANDING_AHEAD_M=6;",
+            "const tactilePadStats={steppedOn:0,offWalk:0,offWalkAt:[],notLaid:0};",
+            "function xy(x,z){return [x,-z];}function insideCarriageway(x,z,slack){return z<slack;}",
+            # The walk as laid begins ``walk_from`` m in from the carriageway's edge (z = 0).
+            f"function pavementSurfaceAt(x,z){{return z>={walk_from}?0.15:null;}}",
+            "function pavementTopAt(x,z){return z>=0?0.15:undefined;}",
+            _extract("tactilePadCorners", js),
+            _extract("padOnLaidPavement", js),
+            "console.log(JSON.stringify([0,.4,1].map(x=>{const a=[x,.1],b=[x-1,-5];",
+            "return tactilePadCorners(a,b,3.7);})));",
+        ]))
     result = pads(0)
     # A crossing mapped to end short of the walk: its pad steps in along it until all of it is on
     # the walk as laid -- never left hanging over the ground between (docs/103).
