@@ -1320,7 +1320,7 @@ for (const way of DRAW_ORDER) {
         // of distinct doors the city actually has rather than the number of openings.
         if (panel) {
           // (No pad of "wall made good" round it: the house's own wall runs to its edge.)
-          rememberGarageDoor(panel, way.osm_id); addMerged("garage", panel, "garage");
+          rememberGarageDoor(panel, way.osm_id, opening); addMerged("garage", panel, "garage");
         }
         // The dropped kerb itself is made after the pavements are merged, in
         // dropKerbsAtDriveways: the pavement is let down, not a ramp laid on it.

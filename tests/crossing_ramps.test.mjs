@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RAMP, rampOf, joinRamps, rampHeight, clipByShape, inConvex, convexMeet } from "../docs/crossing-ramps.mjs";
+import { RAMP, rampOf, joinRamps, joinTwo, rampHeight, clipByShape, inConvex, convexMeet } from "../docs/crossing-ramps.mjs";
 
 // A pad at a kerb along x = 0, the walk on +x (out of the road), centred on z = zc.
 const padAt = (zc, { width = 1.52, depth = 0.91, setback = 0.18, out = [1, 0], across = [0, 1], at = [0, 0] } = {}) => {
@@ -92,4 +92,61 @@ test("a pad stepped in from its kerb: the ramp starts at the kerb the walk reall
   // Without the walk to go by, the default setback (the old reading) puts the kerb a metre in.
   const old = rampOf(pad, (x) => walk(6)(x), RAMP, 0.18);
   assert.ok(old.kerb[0] > 0.9);
+});
+
+test("a shape is the kerb and exactly three sides of its own -- two flares and its inner line -- or a curve round a corner", () => {
+  const room = (x, z) => x >= -0.01 && z >= -0.01 && x < 6 && z < 6;
+  // One pad: three rising sides, none of them along the kerb.
+  const r = rampOf(padAt(3), (x) => walk(4)(x));
+  assert.equal(r.rise.length, 3);
+  for (const [p, q] of r.rise) assert.ok(!(Math.abs(p[0] + RAMP.kerb_out_m) < 1e-9 && Math.abs(q[0] + RAMP.kerb_out_m) < 1e-9), "a side along the kerb");
+  // The kerb is its natural side: right at the kerb, beside the pad, it is let down; the walk is
+  // never risen to there (the slope runs to the three sides only).
+  assert.equal(rampHeight(r, 0.02, 3, 0.15, 0), 0);
+  // Two pads along one kerb: still three (one inner line behind both).
+  const two = joinTwo(rampOf(padAt(0), (x) => walk(4)(x)), rampOf(padAt(2.2), (x) => walk(4)(x)));
+  assert.ok(two && two.rise.length === 3 && two.pads.length === 2);
+  // Round a corner: still three -- a flare, one straight inner line across behind both pads, a
+  // flare -- the inner line square to the corner's bisector, the slope behind the level ground.
+  const a = rampOf(padAt(2.2), room), b = rampOf(padAt(2.2, { out: [0, 1], across: [1, 0] }), room);
+  const c = joinTwo(a, b, RAMP, room);
+  assert.ok(c && c.corner && c.rise.length === 3 && c.pads.length === 2);
+  const C = c.kerb, [p, q] = c.rise[1], mid = c.out;
+  const along = (P) => (P[0] - C[0]) * mid[0] + (P[1] - C[1]) * mid[1];
+  assert.ok(Math.abs(along(p) - along(q)) < 1e-9, "square to the bisector");
+  const levelFar = Math.max(...c.level.map(along));
+  assert.ok(Math.abs(along(p) - (levelFar + Math.min(a.slope, b.slope))) < 1e-9, "as tight as the slope allows");
+  // Its own sides only: the corner (on both kerbs) and the two kerb ends are its other corners.
+  assert.equal(c.shape.length, 5);
+  // Never the whole corner: a walk 6 m deep each way keeps footway behind the inner line, and the
+  // shape is smaller than the quarter-disc a curve round the corner would take.
+  assert.ok(room(5.5, 5.5) && !inConvex(5.5, 5.5, c.shape));
+  const area = (P) => Math.abs(P.reduce((s, [x, z], i) => { const [x2, z2] = P[(i + 1) % P.length]; return s + x * z2 - x2 * z; }, 0)) / 2;
+  const radius = Math.max(...c.level.map(([x, z]) => Math.hypot(x - C[0], z - C[1]))) + c.slope;
+  assert.ok(area(c.shape) < Math.PI * radius * radius / 4, `${area(c.shape)} vs ${Math.PI * radius * radius / 4}`);
+  // The corner between the two pads is let down; behind the inner line, the footway as it was.
+  assert.equal(rampHeight(c, 0.3, 0.3, 0.15, 0), 0);
+  assert.equal(rampHeight(c, 5.5, 5.5, 0.15, 0), null);
+  // Where the inner line would leave the walk, the two do not make one shape...
+  const tight = (x, z) => room(x, z) && x < 3.6 && z < 3.6;
+  assert.equal(joinTwo(a, b, RAMP, tight), null);
+  // ... and neither pad loses its ramp: each is made smaller, or they are one smaller shape.
+  const ta = rampOf(padAt(2.2), tight), tb = rampOf(padAt(2.2, { out: [0, 1], across: [1, 0] }), tight);
+  const kept = joinRamps([ta, tb], RAMP, tight);
+  assert.equal(kept.reduce((n, r) => n + r.pads.length, 0), 2, "both pads keep a ramp");
+  for (let i = 0; i < kept.length; i += 1) for (let j = i + 1; j < kept.length; j += 1) assert.ok(!convexMeet(kept[i].shape, kept[j].shape, 0), "apart");
+});
+
+test("a ramp is its own surface over its whole outline; the walk, kerb and underlay give way inside it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const M19 = readFileSync(new URL("../src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js", import.meta.url), "utf8");
+  // Laid from the shape itself (clipped cells), not the walk's triangles let down: a gap between two
+  // walk ribbons is no hole in the ramp, and the underlay never stands up through it.
+  assert.match(M19, /function rampSurfaceMesh\(r, template, gutter\)/);
+  assert.match(M19, /CROSSING_RAMPS\.clipByShape\(\[at\(u, v\), at\(u \+ C, v\), at\(u \+ C, v \+ C\), at\(u, v \+ C\)\], shape, lerp\)/);
+  assert.match(M19, /\["walk", "walk_narrow", "walk_underlay", "kerb", "tactile_warning"\]/);
+  assert.match(M19, /if \(cut\) crossingRampStats\.removed = \(crossingRampStats\.removed \|\| 0\) \+ trianglesOutOfRamps\(o, cut\.inside\)/);
+  assert.doesNotMatch(M19, /function rampsOutOf/);
+  // Its natural side (the kerb) is closed down into the gutter.
+  assert.match(M19, /if \(onRise\(a, b\)\) continue;/);
 });

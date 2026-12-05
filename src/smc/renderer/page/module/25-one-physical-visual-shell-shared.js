@@ -744,26 +744,49 @@ function houseNumberMaterial(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.1 });
 }
-//: The garage doors of a house drawn with depth: the jambs and head round each, the rubber seal
-//: at its foot, and its panels raised as the door's own picture draws them (garageTexture's grids).
-function garageDoorDetail(id, frame) {
-  if (typeof GARAGE_DOORS === "undefined") return [];
+//: The garage openings on one wall of a house (its footprint edge from ``a``, along ux, uz):
+//: wherever its building's wall was cut for one (garageFrameFor, cutGarageOpenings), the same
+//: rectangle -- along the wall, from the door's foot to its head.
+function garageCutsOnEdge(entry, a, ux, uz, length) {
   const out = [];
+  for (const g of entry.way.garages || []) {
+    const f = typeof garageFrameFor === "function" ? garageFrameFor(g) : null;
+    if (!f || !(f.depth > 0)) continue;
+    const cx = f.cx, cz = -f.cy;
+    const u = (cx - a[0]) * ux + (cz - a[1]) * uz, off = (cx - a[0]) * -uz + (cz - a[1]) * ux;
+    if (Math.abs(off) > 0.05 || u < 0 || u > length) continue;
+    out.push({ u: u - f.width / 2, w: f.width, v: f.base, h: f.height, kind: "garage" });
+  }
+  return out;
+}
+//: A shell's garage door leaves, by door (module 31 folds one away while the door is up).
+const SHELL_GARAGE_LEAVES = new Map();
+//: The garage doors of a house drawn with depth: the jambs and head round each and the rubber seal
+//: at its foot (``fixed``, batched with the shell), and each door's leaf -- its panels raised as the
+//: door's own picture draws them (garageTexture's grids) -- a group of its own (``leaves``).
+function garageDoorDetail(id, frame) {
+  const fixed = [], leaves = [];
+  if (typeof GARAGE_DOORS === "undefined") return { fixed, leaves };
   for (const g of GARAGE_DOORS.values()) {
     if (g.building !== id) continue;
+    const base = Number.isFinite(g.base) ? g.base : 0;
+    const leaf = new THREE.Group();
+    leaf.name = `garage-leaf:${g.key}`;
+    let out = fixed;
     // A plane faces +z turned by yaw: its face's normal, out to the street, and along it.
     const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw), ax = Math.cos(g.yaw), az = -Math.sin(g.yaw);
     const put = (along, up, out_m, w, h, d, material, uvRect = null) => {
       const geo = new THREE.BoxGeometry(w, h, d);
       if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1])); }
       const m = new THREE.Mesh(geo, material);
-      m.position.set(g.x + ax * along + fx * out_m, up, g.z + az * along + fz * out_m);
+      m.position.set(g.x + ax * along + fx * out_m, base + up, g.z + az * along + fz * out_m);
       m.rotation.y = g.yaw;
-      out.push(m);
+      if (out === fixed) fixed.push(m); else leaf.add(m);
     };
     const jw = 0.09;
     for (const s of [-1, 1]) put(s * (g.w / 2 + jw / 2), g.h / 2, 0.01, jw, g.h + jw, 0.05, frame);
     put(0, g.h + jw / 2, 0.01, g.w + 2 * jw, jw, 0.05, frame);
+    out = leaf;
     put(0, 0.012, 0.012, g.w, 0.024, 0.03, HOUSE_FIXTURE_MATERIALS.dark);
     // The raised panels: the variant's grid (4 x 6 or 2 x 4), each a shallow box carrying its part
     // of the door's own picture.
@@ -775,8 +798,9 @@ function garageDoorDetail(id, frame) {
         put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0.006, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.012, mat, [u0, v0, u1, v1]);
       }
     }
+    leaves.push({ key: g.key, leaf });
   }
-  return out;
+  return { fixed, leaves };
 }
 const garagePanelMaterials = new Map();
 function garagePanelMaterial(map) {
@@ -909,16 +933,31 @@ function buildHomeShell(entry) {
   // Each outside wall's inner face as laid -- its panels, with the doors and windows cut out --
   // for the rooms to paint (buildInterior).
   const liningFaces = [];
-  for (const { edge, a, length, ux, uz, nx, nz, windows } of layout.edges) {
-    const bays=frontageOutcropsOnEdge(entry,a,[a[0]+ux*length,a[1]+uz*length],length,bottom);
-    const projected=homeOutcropSurfaces(a,ux,uz,nx,nz,bays,windows);
-    const doors = (entry.doors || []).filter((d) => d.edge === edge && d.mesh && !d.atGrade);
+  const cutDoors = new Set();
+  for (let { edge, a, length, ux, uz, nx, nz, windows } of layout.edges) {
+    // Every door shown on this wall has its opening cut right through it, and stands in it
+    // (module 24 seatDoor): a street-level door on a hill (atGrade) as much as one at its floor.
+    const doors = (entry.doors || []).filter((d) => d.edge === edge && d.mesh);
     const cuts = doors.map((d) => ({ u: (d.t0 + d.t1) / 2 * length - (d.stoopPlan?.width || d.width) / 2,
       w: d.stoopPlan?.width || d.width,
-      v: d.stoopPlan ? d.stoopPlan.street : floor, h: DOOR_HEIGHT_M + (d.stoopPlan?.rise || 0),
+      v: d.stoopPlan ? d.stoopPlan.street : Number.isFinite(d.leafGround) ? d.leafGround : floor,
+      h: DOOR_HEIGHT_M + (d.stoopPlan?.rise || 0),
       kind: "door" }));
+    for (const d of doors) cutDoors.add(d);
+    // No window behind a door: one its door could not be moved off (doorClearOfWindows) gives way
+    // here, whatever layout it came from -- no patch of wall is hung over it.
+    if (cuts.length) windows = windows.filter((o) => !windowTooNear(o, cuts.map((c) => ({ ...c, v: Math.min(c.v, bottom), h: c.v + c.h - Math.min(c.v, bottom) }))));
+    const bays=frontageOutcropsOnEdge(entry,a,[a[0]+ux*length,a[1]+uz*length],length,bottom);
+    const projected=homeOutcropSurfaces(a,ux,uz,nx,nz,bays,windows);
     const uvMap = (u, v) => [(spec.clockwise ? length - u : u) / BAY_M, (v - bottom) / storeyM];
-    const panels = wallPanels(length, bottom, top, [...cuts, ...windows, ...bays]);
+    // Each garage's opening, cut through the wall and its lining as the batched wall's is: the
+    // door stands in it, and through it, open, are the house's own rooms (docs/104).
+    const garageCuts = garageCutsOnEdge(entry, a, ux, uz, length);
+    const panels = wallPanels(length, bottom, top, [...cuts, ...garageCuts, ...windows, ...bays]);
+    if (D) for (const g of [...cuts.filter((c, i) => !doors[i].stoopPlan), ...garageCuts]) {
+      const reveal = revealMesh(a, ux, uz, nx, nz, D.rectOutline(g), INTERIOR_WALL_INSET_M, uvMap, bandMaterials[0] || material);
+      if (reveal) group.add(reveal);
+    }
     for(let i=0;i<bands.length;i++) {
       const low=bottom+bands[i].bottom, high=bottom+bands[i].top;
       const bandPanels=panels.map(([x0,y0,x1,y1])=>[x0,Math.max(y0,low),x1,Math.min(y1,high)]).filter(p=>p[3]>p[1]);
@@ -1122,19 +1161,28 @@ function buildHomeShell(entry) {
       group.add(new THREE.Mesh(soffit, shellPlaster));
     }
   }
-  if (D) for (const m of garageDoorDetail(id, shellFrame)) group.add(m);
+  const garageDetail = D ? garageDoorDetail(id, shellFrame) : { fixed: [], leaves: [] };
+  for (const m of garageDetail.fixed) group.add(m);
   group.userData = { grade: "visual_detail_not_measured", windows: windowRegistry };
   batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster]));
+  // (After the batch: each door's leaf stays its own, to be folded away while its door is up.)
+  for (const { key, leaf } of garageDetail.leaves) {
+    group.add(leaf);
+    SHELL_GARAGE_LEAVES.set(key, leaf);
+    if (typeof garageDoors !== "undefined" && garageDoors.isOpen(key)) leaf.visible = false;
+  }
   // Until its rooms are built: a wooden floor and a ceiling on every storey (plainRoomsFor).
   const plain = plainRoomsFor(entry);
   if (plain) group.add(PROXY_LIGHT.indoorLight ? PROXY_LIGHT.indoorLight(plain) : plain);
   homeShellGroup.add(group);
   // (The layout it was laid out from, which the decal pass compares against, not the headset's copy.)
-  entry.homeShell = { group, material, glass: shellGlass, layout: laidOut, liningFaces, plain,
+  entry.homeShell = { group, material, glass: shellGlass, layout: laidOut, liningFaces, plain, cutDoors,
     glasses: [shellGlass],
     materials: [...new Set([material, shellPlaster, shellGlass, shellGlassInside, shellFrame,...bandMaterials,...trimMaterials.values()])] };
   entry.shellNeedsRebuild = false;
   homeShells.add(entry);
+  // Its doors into the openings just cut for them (built out of sight, so nothing is seen move).
+  if (typeof seatDoor === "function") for (const d of cutDoors) seatDoor(d);
   setBatchedHomeVisible(id, false);
   setCoincidentWallsHidden(entry, true);
   setHomeDecalsVisible(id, false);
@@ -1199,10 +1247,14 @@ function removeHomeShell(entry) {
   setCoincidentWallsHidden(entry, false);
   setHomeDecalsVisible(String(entry.way.osm_id), true);
   homeShellGroup.remove(entry.homeShell.group);
+  for (const [key, leaf] of SHELL_GARAGE_LEAVES) if (leaf.parent === entry.homeShell.group) SHELL_GARAGE_LEAVES.delete(key);
   entry.homeShell.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
   for (const m of entry.homeShell.materials || [entry.homeShell.material]) m.dispose();
+  const seated = entry.homeShell.cutDoors || [];
   entry.homeShell = null;
   homeShells.delete(entry);
+  // (Its doors back where the batched wall, which has no opening for them, can show them.)
+  if (typeof seatDoor === "function") for (const d of seated) seatDoor(d);
   removeInterior(entry);
 }
 

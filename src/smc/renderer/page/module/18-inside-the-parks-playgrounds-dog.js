@@ -2311,8 +2311,9 @@ try { settleStreetShapes(); } catch (error) { streetShapeStats.error = String(er
 window.kerbsideStreetShapes = () => ({ ...streetShapeStats });
 flushMerged(groups.streets, (key) => !isBuilt(key));
 flushMerged(groups.mapped3d, isBuilt);
-// A garage door is at the level of the driveway outside it, which is the street's ground there.
-for (const mesh of groups.mapped3d.children) if (mesh.userData.surface === "garage") liftOntoGround(mesh);
+// (A garage door stands at the ground at its middle already, level, in the opening cut for it
+// in its wall: garageFrameFor. Lifted a vertex at a time it leaned with the slope, out of its
+// opening.)
 
 // Reconstructed rigid objects -- a curved bench, a fitted bollard, a scanned sculpture -- each
 // with its levels of detail. A level is shown from the distance at which the detail it leaves
