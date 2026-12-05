@@ -514,7 +514,8 @@ function facadeFor(material, seed, style, variant = 0, withWindows = true) {
   const coursed = Boolean(relief && WALL_RELIEF.coursed(relief.pattern));
   if (photo && coursed) { ctx.fillStyle = photoMeanColour(photo); ctx.fillRect(0, 0, w, h); }
   else if (photo) ctx.drawImage(photo, 0, 0, w, h);
-  if (photo && !coursed && (PAINTABLE_PHOTO_CLASSES.has(materialClass) || material.neutralColourDetail)) toPaintableDetail(ctx, canvas);
+  // (A coursed wall's one colour comes through this unchanged in its shade: there is no detail in it.)
+  if (photo && (PAINTABLE_PHOTO_CLASSES.has(materialClass) || material.neutralColourDetail)) toPaintableDetail(ctx, canvas);
 
   if (!photo && material.name === "brick" && !coursed) {
     // Courses, offset every other row. Coarse at this scale, but it is the pattern the eye
