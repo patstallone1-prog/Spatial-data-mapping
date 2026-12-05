@@ -713,10 +713,14 @@ function insideBBoxPage(x, z) {
 // a school round its yard, a reservoir or a works yard, a park on the sides the parks department
 // surveyed a fence on and no others, a car park that is closed to the public or has a mapped
 // fence. An open car park, a public building (its walls are the barrier) and a park side with no
-// recorded fence get nothing. Here the line is walked against what stands there: no fence where
-// a building is on the line, none across a roadway, none where a court's or a playground's own
-// fence already is. The gates are the recorded ones, and inferred ones where people would come
-// in (docs/property-fences.mjs placeGates): each is a clear opening with a dark frame round it.
+// recorded fence get nothing. Here the line is walked once against what stands there
+// (docs/property-fences.mjs planLine, 2026-12-04): fence, unless a building or another fence is
+// the boundary there, a roadway leaves the property (a road out), a path or a driveway crosses it
+// (a way in), or it is the ground before the property's own building, open to the street (its
+// front: the fence turns in to the building's corner there). Short breaks are noise and carried
+// over, so a fence is continuous except at those. The gates are the ways and roads the walk
+// found, the recorded ones, and -- only where there is no way in at all -- one where people would
+// come in (placeGates): each a clear opening with a dark frame round it.
 const PROPERTY_FENCE_STYLE = {
   chain_link: { surface: "fence:chainlink", post: 0x1c1f21 },
   bars: { surface: "fence:picket", post: 0x22272a },
@@ -752,10 +756,6 @@ async function buildPropertyFences() {
     return false;
   };
   const streetOff = (x, z) => { const seg = nearestCarriagewaySegment(x, z); return seg ? Math.sqrt(distanceToSegmentSquared(x, z, seg[0], seg[1], seg[2], seg[3])) : Infinity; };
-  // On a property's own line: no fence where a building stands on it, or a roadway crosses it.
-  const lineBlocked = (x, z, ux, uz) => insideCarriageway(x, z, 0.15) || buildingAt(x, z) || buildingAt(x - uz * 0.9, z + ux * 0.9) || buildingAt(x + uz * 0.9, z - ux * 0.9) || alreadyFenced(x, z);
-  // A recorded fence is where it was recorded: only off the roadway and out of the buildings.
-  const recordedBlocked = (x, z) => insideCarriageway(x, z, 0.15) || buildingAt(x, z) || alreadyFenced(x, z);
   // How good a spot is for a way in: beside a footway or a park path, facing a street, with open
   // ground both sides -- never straight into a wall or out into the roadway.
   const gateScore = (x, z, ux, uz) => {
@@ -778,28 +778,77 @@ async function buildPropertyFences() {
   const sinks = new Map(), frames = [];
   const sinkOf = (style) => { if (!sinks.has(style)) sinks.set(style, { positions: [], uvs: [], indices: [], posts: [] }); return sinks.get(style); };
   const toPage = (p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; };
+  // What a point of a property's line is (property-fences.mjs planLine): one walk along it.
+  // ``own``: the property's ring (a front is only before its own building); ``frontM``: how far
+  // back its building may stand and the ground between still be its front, open to the street.
+  const otherFenceAlong = (x, z, ux, uz) => {
+    for (const [ax, az, bx, bz] of fenceLinesNear(fenceLineGrid, x, z)) {
+      const vx = bx - ax, vz = bz - az, L = Math.hypot(vx, vz);
+      if (!(L > 0) || Math.abs(ux * vx + uz * vz) / L < 0.9) continue;
+      const t = ((x - ax) * vx + (z - az) * vz) / L;
+      if (t > 0.05 && t < L - 0.05 && Math.abs((x - ax) * vz - (z - az) * vx) / L < FENCE_DOUBLE_M) return true;
+    }
+    return false;
+  };
+  const ownBuildingAt = (x, z, own) => { const b = buildingAt(x, z); return Boolean(b) && (!own || pointInRing(x, z, own)); };
+  const streetBeyond = (x, z, nx, nz) => {
+    for (let d = 1; d <= FENCE_FRONT.street_m; d += 1) { const px = x - nx * d, pz = z - nz * d; if (insideCarriageway(px, pz, 0) || pavementTopAt(px, pz) !== undefined) return true; }
+    return false;
+  };
+  const frontDepthOf = (own, frontM) => (x, z, nx, nz) => {
+    let d = 0.25;
+    for (; d <= frontM; d += 0.5) if (ownBuildingAt(x + nx * d, z + nz * d, own)) break;
+    if (d > frontM) return null;
+    let lo = Math.max(0, d - 0.5), hi = d;
+    for (let i = 0; i < 8; i += 1) { const mid = (lo + hi) / 2; if (ownBuildingAt(x + nx * mid, z + nz * mid, own)) hi = mid; else lo = mid; }
+    return hi;
+  };
+  const classifyFor = (own, frontM) => (x, z, ux, uz, nx, nz) => {
+    if (insideCarriageway(x, z, 0.15)) return "road";
+    if (pathThroughFence(x, z, ux, uz) || (typeof inDriveway === "function" && inDriveway(x, z))) return "way";
+    if (buildingAt(x, z) || buildingAt(x + nx * 0.45, z + nz * 0.45) || buildingAt(x - nx * 0.45, z - nz * 0.45)) return "wall";
+    if (alreadyFenced(x, z) || otherFenceAlong(x, z, ux, uz)) return "wall";
+    if (frontM > 0 && streetBeyond(x, z, nx, nz)) {
+      for (let d = 1.5; d <= frontM; d += 1.5) if (ownBuildingAt(x + nx * d, z + nz * d, own)) return "front";
+    }
+    return "fence";
+  };
   // Every property's runs and ways in first, and every way in noted (noteFenceGate) before any
   // panel is laid: a neighbour's fence along a shared line keeps this one's gate open.
   const cut = [];
   let k = 0;
+  stats.connectors = 0; stats.openings = 0;
   for (const prop of data.properties) {
     if (((k += 1) & 7) === 0) await new Promise((r) => setTimeout(r));
     const ring = prop.ring.map(toPage);
     if (!ring.some(([x, z]) => insideBBoxPage(x, z))) continue;
     // What carries fence: the line itself where the property is fenced, and the recorded lines.
+    // A yard's chain link stops at its building's front (a school's up to FENCE_FRONT.school_wall_m
+    // back from the line, another yard's FENCE_FRONT.wall_m) and turns in to the building.
     const sets = [];
-    // (A school's: round its yard, not across its front -- FENCE_FRONT.school_wall_m.)
-    const ownBlocked = prop.kind === "school" && typeof fenceBeforeFront === "function"
-      ? (x, z, ux, uz) => lineBlocked(x, z, ux, uz) || fenceBeforeFront(x, z, ux, uz, FENCE_FRONT.school_wall_m, (px, pz) => pointInRing(px, pz, ring)) : lineBlocked;
-    if (prop.verdict === "fenced") sets.push({ style: prop.fence.style, h: prop.fence.height_m, runs: api.fenceRuns([ring], { blocked: ownBlocked }) });
-    for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, runs: api.fenceRuns([run.p.map(toPage)], { blocked: recordedBlocked }) });
-    const runs = sets.flatMap((g) => g.runs.map((run) => ({ ...run, style: g.style, h: g.h })));
+    if (prop.verdict === "fenced") {
+      const frontM = prop.kind === "school" ? FENCE_FRONT.school_wall_m : prop.fence.style === "chain_link" ? FENCE_FRONT.wall_m : 0;
+      const plan = api.planLine(ring, classifyFor(ring, frontM), { frontDepth: frontM ? frontDepthOf(ring, frontM + 2) : null });
+      sets.push({ style: prop.fence.style, h: prop.fence.height_m, plan });
+    }
+    for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, plan: api.planLine(run.p.map(toPage), classifyFor(null, 0), { closed: false }) });
+    const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h })));
+    const ways = sets.flatMap((g) => g.plan.openings.map((o) => ({ ...o, h: g.h })));
+    for (const g of sets) stats.connectors += g.plan.connectors;
     if (!runs.length) continue;
-    // (A recorded way in is at least GATE_MIN_W_M across: a half-metre gate was drawn, and no
-    // walker fits through one.)
+    // Its ways in: the recorded ones; the ways and roads the walk found crossing its line; and,
+    // only where it has neither, one where people would come in (and no stretch longer than the
+    // most between two). (A recorded way in is at least GATE_MIN_W_M across.)
     const known = (prop.gates || []).map((g) => { const [x, z] = toPage(g.p); return { x, z, w: g.width_m ? Math.max(GATE_MIN_W_M, g.width_m) : g.width_m, src: g.src }; });
-    const gates = api.placeGates(runs, { known, score: gateScore, drive: prop.kind === "parking", rules: { max_between_m: data.rules.gate_max_between_m, min_apart_m: data.rules.gate_min_apart_m } });
+    const gates = known.length || !ways.length
+      ? api.placeGates(runs, { known, score: gateScore, drive: prop.kind === "parking", rules: { max_between_m: Math.max(120, data.rules.gate_max_between_m), min_apart_m: data.rules.gate_min_apart_m } })
+      : [];
     stats.properties += 1; stats.by_kind[prop.kind] = (stats.by_kind[prop.kind] || 0) + 1;
+    for (const o of ways) {
+      noteFenceGate(o.a[0], o.a[1], o.b[0], o.b[1]);
+      stats.openings += 1;
+      frames.push({ a: o.a, b: o.b, w: o.w, h: o.h, drive: o.kind === "road" || o.w > 3, basis: o.kind });
+    }
     runs.forEach((run, i) => {
       const { panels, openings } = api.cutGates(run, gates.filter((g) => g.run === i));
       for (const o of openings) noteFenceGate(o.a[0], o.a[1], o.b[0], o.b[1]);
@@ -810,18 +859,19 @@ async function buildPropertyFences() {
     if (((k += 1) & 15) === 0) await new Promise((r) => setTimeout(r));
     typeof fenceOwnedBy === "function" && fenceOwnedBy(owner);
     const sink = sinkOf(run.style), tile = run.style === "chain_link" ? 0.6 : run.style === "board" || run.style === "wall" || run.style === "hedge" ? 1.5 : 1;
+    // Laid as planned, whole: its ends are where the walk found them (a wall, a road, a way in,
+    // the building's corner), not carried on to something else afterwards (closeFenceEnds).
+    sink.planned = true;
     for (const panel of panels) for (let j = 0; j + 1 < panel.length; j += 1) {
-      const [sx, sz] = panel[j], [ex, ez] = panel[j + 1];
-      if (Math.hypot(ex - sx, ez - sz) < 0.2) continue;
-      // Only what no other fence or wall already carries (layFence), with its posts.
-      for (const [ax, az, bx, bz] of layFence(sink, sx, sz, ex, ez, YARD_Y, run.h, tile, run.style === "chain_link" ? 0.4 : run.h, run.style === "chain_link")) {
-        const span = Math.hypot(bx - ax, bz - az);
-        stats.fence_m += span;
-        for (let d = 0; d < span; d += 2.8) sink.posts.push([ax + (bx - ax) * d / span, az + (bz - az) * d / span, run.h + 0.08]);
-        sink.posts.push([bx, bz, run.h + 0.08]);
-        // Chain link hangs from a top rail and is laced to a wire along the foot.
-        if (run.style === "chain_link") (sink.rails ||= []).push([ax, az, bx, bz, run.h, 0.042], [ax, az, bx, bz, 0.06, 0.012]);
-      }
+      const [ax, az] = panel[j], [bx, bz] = panel[j + 1];
+      const span = Math.hypot(bx - ax, bz - az);
+      if (span < 0.05) continue;
+      groundedFencePanel(sink, ax, az, bx, bz, YARD_Y, run.h, tile, run.style === "chain_link" ? 0.4 : run.h);
+      stats.fence_m += span;
+      for (let d = 0; d < span; d += 2.8) sink.posts.push([ax + (bx - ax) * d / span, az + (bz - az) * d / span, run.h + 0.08]);
+      sink.posts.push([bx, bz, run.h + 0.08]);
+      // Chain link hangs from a top rail and is laced to a wire along the foot.
+      if (run.style === "chain_link") (sink.rails ||= []).push([ax, az, bx, bz, run.h, 0.042], [ax, az, bx, bz, 0.06, 0.012]);
     }
     for (const o of openings) {
       frames.push({ ...o, h: run.h, drive: o.w > 3 });

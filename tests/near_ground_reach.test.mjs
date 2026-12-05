@@ -29,8 +29,9 @@ function nearSurface() {
 const N = nearSurface();
 
 // The City's cameras: out of the walker's eyes, and the follow view round the walker.
-const CITY_MAX_ORBIT_M = num(M21, "CITY_MAX_ORBIT_M"), ORBIT_MIN_PITCH = num(M21, "ORBIT_MIN_PITCH");
-const ORBIT_MAX_PITCH = Number(/state\.pitch = Math\.max\(ORBIT_MIN_PITCH, Math\.min\(([0-9.]+), v\)\)/.exec(M21)[1]);
+// (The lowest pitch: the plain views' own, lower than the orbit's, since 2026-12-04.)
+const CITY_MAX_ORBIT_M = num(M21, "CITY_MAX_ORBIT_M"), ORBIT_MIN_PITCH = Math.min(num(M21, "ORBIT_MIN_PITCH"), num(M21, "PLAIN_MIN_PITCH"));
+const ORBIT_MAX_PITCH = Number(/state\.pitch = Math\.max\(orbitMinPitch\(\), Math\.min\(([0-9.]+), v\)\)/.exec(M21)[1]);
 const FOV = Number(/new THREE\.PerspectiveCamera\(([0-9.]+), innerWidth/.exec(MOD("01-settings-frame-rate-quality-and.js"))[1]);
 const EYE = 1.62, CITY_FAR_M = Number(/farM: ([0-9.]+), fogNear: ([0-9.]+)/.exec(MOD("30-the-living-city.js"))[1]);
 const CITY_FOG_NEAR_M = Number(/farM: ([0-9.]+), fogNear: ([0-9.]+)/.exec(MOD("30-the-living-city.js"))[2]);

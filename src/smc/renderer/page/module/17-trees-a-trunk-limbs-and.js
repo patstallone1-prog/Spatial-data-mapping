@@ -417,7 +417,16 @@ function walkSquarePlot(index, plot) {
 // shapeCrown: in eight wedges round the trunk, the crown's reach, its lowest branches and its
 // top). The two share their materials, so a near tree is cut at a wall (cutTreeAtWalls: it
 // is drawn in the ground's own frame) and moves in the wind as the far one does.
-var TREE_NEAR_M = 70, TREE_NEAR_MAX = 60, TREE_NEAR_BUILDS = 3, TREE_NEAR_KEEP = 140, TREE_NEAR_EVERY_MS = 200;
+var TREE_NEAR_M = 90, TREE_NEAR_MAX = 90, TREE_NEAR_BUILDS = 3, TREE_NEAR_KEEP = 180, TREE_NEAR_EVERY_MS = 200;
+//: A tree is swapped (far for near, or back) only out of sight, or past SWAP_SEEN_FAR_M.tree; a
+//: tree looked at keeps the drawing it has until it is past this (m).
+var TREE_NEAR_HOLD_M = 130;
+//: A tree's box for the swap rule: its crown's reach and height round where it stands.
+function treeUnseen(t, groundY) {
+  if (typeof unseenForSwap !== "function") return true;
+  const r = Math.max(3, (t.across || 6) / 2 + 1), y = Number.isFinite(groundY) ? groundY : (camera.position.y - 40);
+  return unseenForSwap(t.x - r, y - 1, t.z - r, t.x + r, y + Math.max(8, (t.tree?.h || 0) + 3, 60), t.z + r);
+}
 //: Seen from further up than this the near tier is let go: the far one is what shows.
 var TREE_NEAR_MAX_VIEW_M = 400;
 //: Each tree as it was instanced ({x, z, kind, tree, across, up, yaw}), and each kind's far
@@ -563,15 +572,21 @@ function treeNearStep(focus, now, viewHeight = 0) {
   }
   const want = new Set(wanted.map((w) => w[1]));
   const touched = new Set();
+  const groundY = focus.y;
   for (const [t, saved] of T.shown) {
     if (want.has(t)) continue;
+    // Looked at, and not yet far: it keeps its full drawing (given back would be a pop).
+    const d = Math.hypot(t.x - focus.x, t.z - focus.z);
+    if (d < TREE_NEAR_HOLD_M && viewHeight < TREE_NEAR_MAX_VIEW_M && d < SWAP_SEEN_FAR_M.tree * 2 && !treeUnseen(t, groundY)) continue;
     saved.group.removeFromParent();
     for (const [mesh, i, matrix] of saved.hidden) { mesh.setMatrixAt(i, matrix); touched.add(mesh); }
     T.shown.delete(t); T.keys.delete(t.key);
   }
   let builds = 0;
-  for (const [, t] of wanted) {
+  for (const [d, t] of wanted) {
     if (T.shown.has(t) || T.keys.has(t.key)) continue;
+    // Drawn in full only out of sight, or far enough off that the change is a pixel or two.
+    if (d < SWAP_SEEN_FAR_M.tree && !treeUnseen(t, groundY)) continue;
     let group = T.cache.get(t);
     if (group) T.cache.delete(t);
     else {
@@ -1523,7 +1538,8 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
   const span=Math.hypot(bx-ax,bz-az);
   if (!(span>0) || !Number.isFinite(span)) return;
   // (A gate's leaf, swung open, is not a fence with ends to close: sink.leaf.)
-  if (!sink.closing && !sink.leaf && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV,
+  // (A planned fence -- a property's, module 18 -- has its ends where it was planned: not closed on.)
+  if (!sink.closing && !sink.leaf && !sink.planned && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV,
     owner: typeof fenceOwnerNow === "undefined" ? null : fenceOwnerNow });
   noteFenceLine(ax, az, bx, bz);
   const count=Math.max(1,Math.ceil(span/FENCE_GROUND_STEP_M));

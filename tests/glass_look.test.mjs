@@ -96,7 +96,7 @@ test("every glass in the page and the city is made real glass, and casts no shad
   const shell = read("../src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js");
   assert.match(shell, /realGlass\(homeGlassMaterial, \{ paneUv: true \}\)/);
   assert.match(shell, /realGlass\(shellGlass, \{ paneUv: true \}\)/, "a shell's clone is made glass again");
-  assert.match(shell, /mesh\.castShadow = !material\.transparent;/, "the shell's glass casts no shadow");
+  assert.match(shell, /mesh\.castShadow = !material\.transparent && \(!casting \|\| casting\.has\(material\)\);/, "the shell's glass casts no shadow");
   assert.match(read("../src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js"), /realGlass\(stopMaterials\.glass, \{ paneUv: true \}\)/);
   assert.match(read("../src/smc/renderer/page/module/24-nearby-what-is-round-the.js"), /realGlass\(entryGlassMaterial/);
   assert.match(read("../src/smc/renderer/page/module/15-interchanges-every-deck-s-height.js"), /realGlass\(glass\)/);

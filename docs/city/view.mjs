@@ -23,6 +23,7 @@ import { createMinds } from "./npc-mind.mjs";
 import { stockOn } from "./pantry.mjs";
 import { attachNeighbourhoods } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
+import { PLACARD, buildHoursPlacard, hoursLines } from "./door-hours.mjs";
 import {
   LaneIndex, carriedKg, carryCapacity, cityTime, fuelPrice, gantriesCrossed, itemTax, jurisdictionAt, loadRules, propertyTax, salesRate, storesAt,
   swimMode, transferTax, walkFactor, waterProperties,
@@ -615,14 +616,24 @@ export async function startCity(ctx) {
           const kind = tenant?.t || view?.kitchenKind?.(pl) || pl.shops[0];
           const style = view?.kitchenKind?.(pl) ? restaurantService(R, kind, view.bizAt(pl.id), view.kitchens?.get(String(pl.id)))?.style : null;
           const name = view?.bizAt?.(pl.id)?.name || tenant?.n || pl.name || pl.address || "";
-          const key = `${kind}|${style}|${name}|${Math.round(door.x * 10)}:${Math.round(door.z * 10)}`;
+          const hoursKey = bay === 0 ? doorHours(pl, kind).join("/") : "";
+          const key = `${kind}|${style}|${name}|${Math.round(door.x * 10)}:${Math.round(door.z * 10)}|${hoursKey}`;
           if (storeSigns.get(id)?.key === key) continue;
           dropStoreSign(id);
           try {
             const frontage = Math.max(3, Math.min(7, Math.min(Math.sqrt(pl.area || 60) * 0.6, (pl.front?.half || 3.5) * 2 / tenants.length)));
             // A designed front (the exterior engine's) carries its own sign, awning and window
-            // display, with the business's name merged on: nothing more is drawn over it.
-            if (pl.designedFront) { storeSigns.set(id, { key, group: new THREE.Group() }); continue; }
+            // display, with the business's name merged on: nothing more is drawn over it but the
+            // hours on its door.
+            if (pl.designedFront) {
+              const g = new THREE.Group();
+              g.position.set(door.x - door.nx * .05, groundAt(door.x - door.nx * .6, door.z - door.nz * .6), door.z - door.nz * .05);
+              g.rotation.y = Math.atan2(-door.nx, -door.nz);
+              if (bay === 0) addDoorHours(g, pl, kind, name, door, door, 0);
+              group.add(g);
+              storeSigns.set(id, { key, group: g });
+              continue;
+            }
             const g = !name ? new THREE.Group() : buildSignage(THREE, tradeSignage(kind, pl.id, { style, tagline: R.stores?.kinds?.[kind]?.name && R.stores.kinds[kind].name !== name ? R.stores.kinds[kind].name : "" }), { name, frontage });
             const display = windowDisplayOf(kind, style);
             if (display && frontage >= 3.6) {
@@ -637,6 +648,7 @@ export async function startCity(ctx) {
             g.position.set(x - anchor.nx * .05, groundAt(x - anchor.nx * .6, z - anchor.nz * .6), z - anchor.nz * .05);
             g.rotation.y = Math.atan2(-anchor.nx, -anchor.nz);
             g.userData.place = pl.id;
+            if (bay === 0) addDoorHours(g, pl, kind, name, door, anchor, offset);
             group.add(g);
             storeSigns.set(id, { key, group: g });
           } catch (error) { console.warn("kerbside: a shop's front could not be drawn", pl.id, error); storeSigns.set(id, { key, group: new THREE.Group() }); }
@@ -647,6 +659,29 @@ export async function startCity(ctx) {
   }
   //: How near (m, either way) and how many shops' fronts are drawn.
   const TRADE_SIGN_M = 160, TRADE_SIGN_MAX = 30;
+  //: The hours a shop's door shows (door-hours.mjs): its owner's own where a player runs it, else
+  //: the tenant's -- the record's real hours or its kind's typical week. [] for none known.
+  //: (Kept per shop and kind until its owner's hours change: asked on every pass over the fronts.)
+  const doorHoursMemo = new Map();
+  function doorHours(pl, kind) {
+    const own = (world || view)?.bizAt?.(pl.id), k = `${pl.id}|${kind}`, m = doorHoursMemo.get(k);
+    if (m && m.own === own && m.week === own?.week) return m.lines;
+    const week = own ? (own.week || (own.hours ? everyDay(own.hours[0], own.hours[1]) : null)) : hoursOfPlace(R, pl, kind)?.week;
+    const lines = week ? hoursLines(week) : [];
+    doorHoursMemo.set(k, { own, week: own?.week, lines });
+    return lines;
+  }
+  //: The hours placard on the door's glass, latch side, at eye height, in the front group ``g``'s
+  //: frame (x along the front, +z out of it; the group stands ``offset`` along from ``anchor``).
+  function addDoorHours(g, pl, kind, name, door, anchor, offset) {
+    const lines = doorHours(pl, kind);
+    if (!lines.length || !Number.isFinite(door?.nx)) return;
+    const sign = buildHoursPlacard(THREE, String(name || "").length > 20 ? "" : String(name || ""), lines);
+    const gx = anchor.x - anchor.nz * offset - anchor.nx * 0.05, gz = anchor.z + anchor.nx * offset - anchor.nz * 0.05;
+    const along = (door.x - gx) * -anchor.nz + (door.z - gz) * anchor.nx, out = (door.x - gx) * -anchor.nx + (door.z - gz) * -anchor.nz;
+    sign.position.set(along + PLACARD.across_m, PLACARD.up_m, out + PLACARD.out_m);
+    g.add(sign);
+  }
   //: The car parks' stalls the world has drawn (ctx.parkingStalls: module 14), given to the city
   //: when they come or change, as the racks are.
   function syncLots(now) {

@@ -128,6 +128,41 @@ scene.fog = new THREE.Fog(HORIZON, 2400, FAR_M * 0.96);
 // The near plane is the other half of the depth problem: precision scales with it, and 0.1 m
 // bought nothing since the camera never comes closer than a few metres to anything.
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, FAR_M);
+
+// ---- swaps only where they are not seen --------------------------------------------------------
+//
+// A near house's shell, a tree drawn in full, a house's rooms: each replaces something simpler,
+// and the two never look quite the same. Changed in front of the walker it is a pop. So such a
+// swap is made only while the thing is out of the camera's view (``unseenForSwap``), with a
+// margin for the camera turning before the next look; or past ``SWAP_SEEN_FAR_M`` of the given
+// kind, where what changes is a pixel or two.
+var SWAP_SEEN = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3(), at: -1 };
+//: The box [minX, minY, minZ, maxX, maxY, maxZ] is wholly outside the view: true; in it, false.
+function unseenForSwap(minX, minY, minZ, maxX, maxY, maxZ) {
+  const S = SWAP_SEEN, now = performance.now();
+  if (S.off) return true;
+  if (now - S.at > 30) {
+    S.at = now;
+    camera.updateMatrixWorld();
+    S.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    S.frustum.setFromProjectionMatrix(S.m);
+  }
+  // Grown by a share of its distance: a turn of about ten degrees still finds it out of sight.
+  const cx = (minX + maxX) / 2 - camera.position.x, cz = (minZ + maxZ) / 2 - camera.position.z;
+  const pad = 1.5 + 0.18 * Math.hypot(cx, cz);
+  S.box.min.set(minX - pad, minY - pad, minZ - pad);
+  S.box.max.set(maxX + pad, maxY + pad, maxZ + pad);
+  // The camera inside the box (in a house, under a tree) is seeing it.
+  if (S.box.containsPoint(camera.position)) return false;
+  return !S.frustum.intersectsBox(S.box);
+}
+//: kerbsideSwapRule() reads the rule; kerbsideSwapRule(false) lets swaps happen in view (for a
+//: test that must see a near house's shell at once), kerbsideSwapRule(true) puts it back.
+//: (Every world on the page -- the host and each region attached -- answers to it.)
+(window.__kerbsideSwapWorlds ||= []).push(SWAP_SEEN);
+window.kerbsideSwapRule = (on) => { if (on !== undefined) for (const w of window.__kerbsideSwapWorlds) w.off = !on; return { on: !SWAP_SEEN.off, seenFar: SWAP_SEEN_FAR_M }; };
+//: Past these (m), a swap seen is a pixel or two: allowed in view.
+var SWAP_SEEN_FAR_M = { shell: 52, tree: 62, rooms: 30 };
 // The measured median kerb, in metres: 9,376 lidar slices, cross-checked against Waymo
 // ground-level lidar to within 1 mm of median. The model is built to it rather than to nominal.
 //: What a way falls back to when nothing has measured its kerb. Not a standard six inches --

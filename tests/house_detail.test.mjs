@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DETAIL, clearSpans, frontBands, frontFixtures, rectOutline, revealQuads, sashMembers, trimKind,
+  DETAIL, clearSpans, frontBands, frontFixtures, houseStyle, rectOutline, revealQuads, sashMembers, trimKind,
   weathering, windowDressing, windowTrim,
 } from "../docs/house-detail.mjs";
 
@@ -53,7 +53,7 @@ test("bands run between the openings, and only a flat roof gets a parapet cap", 
 });
 
 test("a front's fixtures: downspouts at its ends, number and mailbox by the door, meters, vents on a raised floor", () => {
-  const f = frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [{ u: 5.2, w: 1, v: 1.2, h: 2.1 }], garages: [{ u: 0.6, w: 2.6 }], windows: [{ u: 1, w: 1, v: 4, h: 1.6 }], raised: 1.2, units: 2, number: "2341" }, 7);
+  const f = frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [{ u: 5.2, w: 1, v: 1.2, h: 2.1 }], garages: [{ u: 0.6, w: 2.6 }], windows: [{ u: 1, w: 1, v: 4, h: 1.6 }], raised: 1.2, units: 2, number: "2341" }, 7, { ...houseStyle(7), lamp: "pair", downspouts: "both", camera: "none" });
   const kinds = f.map((b) => b.kind);
   assert.equal(kinds.filter((k) => k === "downspout").length, 4, "two downspouts and their shoes");
   for (const k of ["number", "mailbox", "lamp", "gas_meter", "electric_meter", "vent"]) assert.ok(kinds.includes(k), k);
@@ -78,4 +78,64 @@ test("what hangs inside a window is seeded, and stays inside the opening's width
   for (let i = 0; i < 40; i += 1) { const d = windowDressing(win, 11, i); seen.add(d?.kind || "none"); if (d?.kind === "blinds") assert.ok(d.slats.w <= win.w); }
   assert.ok(seen.has("blinds") && seen.has("curtains") && seen.has("none"));
   assert.deepEqual(windowDressing(win, 11, 3), windowDressing(win, 11, 3));
+});
+
+test("each house is trimmed its own way: heads, belts, cornices, trim tones and door lamps differ", () => {
+  const styles = Array.from({ length: 200 }, (_, i) => houseStyle(1000 + i * 37, i % 2 ? "stucco" : "wood"));
+  for (const k of ["head", "belt", "cornice", "trimTone", "lamp", "camera", "downspouts"]) {
+    const seen = new Set(styles.map((s) => s[k]));
+    assert.ok(seen.size >= 3, `${k}: ${[...seen]}`);
+  }
+  // Not every house has a lamp at its door; some have a camera.
+  const lamps = styles.filter((s) => s.lamp !== "none").length / styles.length, cams = styles.filter((s) => s.camera !== "none").length / styles.length;
+  assert.ok(lamps > 0.6 && lamps < 0.92, `lamps on ${lamps}`);
+  assert.ok(cams > 0.25 && cams < 0.7, `cameras on ${cams}`);
+  // The same house, the same style.
+  assert.deepEqual(houseStyle(4242, "stucco"), houseStyle(4242, "stucco"));
+});
+
+test("a style's trim still stands out from the wall round the opening, never over it", () => {
+  for (let i = 0; i < 60; i += 1) {
+    const style = houseStyle(i * 101 + 3, i % 3 ? "wood" : "stucco"), kind = i % 3 ? "full" : "thin";
+    for (const b of windowTrim(win, kind, { style })) {
+      assert.ok(b.n <= 0, `${b.kind} out from the wall`);
+      const over = b.u + b.w / 2 > win.u + 0.001 && b.u - b.w / 2 < win.u + win.w - 0.001 && b.v + b.h / 2 > win.v + 0.001 && b.v - b.h / 2 < win.v + win.h - 0.001;
+      assert.ok(!over, `${b.kind} (${style.head}) over the glass`);
+    }
+  }
+});
+
+test("door lamps by style: none, one, two, a lantern, a downlight; cameras where the style has them", () => {
+  const front = { length: 7.5, bottom: 0, top: 9, doors: [{ u: 3.2, w: 1, v: 1.2, h: 2.1 }], windows: [], raised: 0.2 };
+  const kinds = (style) => frontFixtures(front, 7, { ...houseStyle(7), ...style }).map((b) => b.kind);
+  assert.equal(kinds({ lamp: "none" }).filter((k) => k === "lamp" || k === "lantern" || k === "downlight").length, 0);
+  assert.equal(kinds({ lamp: "single" }).filter((k) => k === "lamp").length, 1);
+  assert.equal(kinds({ lamp: "pair" }).filter((k) => k === "lamp").length, 2);
+  assert.ok(kinds({ lamp: "lantern" }).includes("lantern"));
+  assert.ok(kinds({ lamp: "downlight" }).includes("downlight"));
+  assert.ok(kinds({ camera: "doorbell" }).includes("doorbell_camera"));
+  assert.ok(kinds({ camera: "eave" }).includes("camera"));
+  assert.ok(!kinds({ camera: "none" }).some((k) => /camera/.test(k)));
+});
+
+test("quoins and dentils keep clear of the openings; brackets only under a flat roof's cornice", () => {
+  const cuts = [{ u: 0.1, w: 1, v: 2.6, h: 1.6 }, { u: 3, w: 1.2, v: 0, h: 2.2 }];
+  const style = { ...houseStyle(5, "stucco"), quoins: true, belt: "dentil", cornice: "brackets" };
+  const bands = frontBands(6, cuts, { floors: [2.6, 5.4], top: 8, flat: true, style });
+  assert.ok(bands.some((b) => b.kind === "quoin") && bands.some((b) => b.kind === "dentil") && bands.some((b) => b.kind === "bracket"));
+  for (const b of bands) if (b.kind === "quoin" || b.kind === "dentil") for (const c of cuts)
+    assert.ok(!(b.u + b.w / 2 > c.u && b.u - b.w / 2 < c.u + c.w && b.v + b.h / 2 > c.v && b.v - b.h / 2 < c.v + c.h), `${b.kind} over an opening`);
+  assert.ok(!frontBands(6, cuts, { floors: [], top: 8, flat: false, style }).some((b) => b.kind === "bracket"));
+  assert.ok(!frontBands(6, cuts, { floors: [2.6], top: 8, flat: false, style: { ...style, belt: "none" } }).some((b) => b.kind === "belt"));
+});
+
+test("the shell: trim casts no shadow (no black line under a belt), no grime band at the foot", async () => {
+  const { readFileSync } = await import("node:fs");
+  const M25 = readFileSync(new URL("../src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", import.meta.url), "utf8");
+  assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster\]\)\);/);
+  assert.match(M25, /mesh\.castShadow = !material\.transparent && \(!casting \|\| casting\.has\(material\)\);/);
+  assert.match(M25, /if \(q\.kind === "grime"\) continue;/);
+  // Each house its own style; lamps, lanterns, downlights and cameras drawn.
+  assert.match(M25, /const style = D\?\.houseStyle \? D\.houseStyle\(seed, spec\.material\?\.name\) : null;/);
+  for (const k of ["lantern", "downlight", "camera", "doorbell_camera"]) assert.ok(M25.includes(`b.kind === "${k}"`), k);
 });

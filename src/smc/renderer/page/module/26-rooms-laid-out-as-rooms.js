@@ -1629,7 +1629,9 @@ function walkSteer(dt, speed = 1.4) {
     // (Under the plain views, the quicker the faster you go: plainViewRound, module 32.)
     const round = typeof plainViewRound === "function" ? plainViewRound() : 1;
     const most = ((eyes ? WALK_VIEW_MAX_RATE_EYES : WALK_VIEW_MAX_RATE) * round + 2.2 * urgent) * dt;
-    state.yaw += Math.max(-most, Math.min(most, gap * Math.min(1, dt * ((eyes ? WALK_VIEW_FOLLOW_EYES : WALK_VIEW_FOLLOW) * round + 2.6 * urgent))));
+    const next = state.yaw + Math.max(-most, Math.min(most, gap * Math.min(1, dt * ((eyes ? WALK_VIEW_FOLLOW_EYES : WALK_VIEW_FOLLOW) * round + 2.6 * urgent))));
+    // (Coming round into a wall it slows and stops at it, as a turn by hand does: module 32.)
+    state.yaw = typeof wallTurnStep === "function" ? wallTurnStep(state.yaw, next) : next;
   }
   return { way: new THREE.Vector3(dx, 0, dz), pace, stepTurn };
 }

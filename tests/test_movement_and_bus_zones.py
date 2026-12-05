@@ -39,7 +39,9 @@ def test_the_view_looks_straight_up_and_down() -> None:
     # Orbiting, the drag stops at the lowest pitch and at the ground: it no longer tilts the
     # view up past it, which swung a drag that met the street round to the sky.
     assert "ORBIT_MIN_PITCH - v" not in js
-    assert "if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(ORBIT_MIN_PITCH, Math.min(1.28, v));" in js
+    assert "if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(orbitMinPitch(), Math.min(1.28, v));" in js
+    # (Under the plain views a little lower: more room to look up, 2026-12-04.)
+    assert "const PLAIN_MIN_PITCH = 0.02;" in js
     assert "state.tilt = 0;" in js
     # Looked at along cos/sin rather than tan, so straight up does not fly off to infinity.
     assert "Math.cos(state.look)" in _extract("placeCamera", js)

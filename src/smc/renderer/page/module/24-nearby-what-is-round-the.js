@@ -241,16 +241,7 @@ function showDoor(door) {
     const casing = new THREE.Mesh(boxesGeometry([[-C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width + C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width / 2, DOOR_HEIGHT_M + C / 2, door.width, C]]
       .map(([x, y, w, h]) => [w, h, 0.09, x, y, 0, wood, 0.7])), woodDoorMaterial);
     casing.castShadow = true; surround.add(casing);
-    // The wall made good a foot round the door, in the wall's own colour, fading out at its edge
-    // (module 07 wallBackingGeometry): whatever the wall carried there is not seen beside the door.
-    if (typeof wallBackingGeometry === "function" && !door.stoopPlan) {
-      const colour = new THREE.Color(typeof drawnWallColour === "function" ? drawnWallColour(door.entry.way) : 0xc8c2b8).getHex();
-      const zAxis0 = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), hinge.rotation.y);
-      const back = new THREE.Mesh(wallBackingGeometry(door.width + 2 * C, DOOR_HEIGHT_M + C), wallBackingMaterial(colour));
-      back.position.set(door.width / 2, 0, (-(DOOR_STANDOFF_M - 0.02) - leafDepth) * (zAxis0.x * door.nx + zAxis0.z * door.nz > 0 ? 1 : -1));
-      back.userData.surface = "door:wall_made_good"; back.userData.shared = true;
-      surround.add(back);
-    }
+    // (No pad of "wall made good" round it: the house's own wall runs to its casing.)
     // And over each window the door could not be moved off: the whole window, in the wall's own
     // colour, behind the door and its casing.
     if (door.overWindows?.length) {
@@ -1175,7 +1166,7 @@ function kbShopFloorCut(id, y) {
 //: Walking (on foot, not driving), the nearest ``walk_most`` houses ahead of the camera within
 //: ``walk_near_m`` get their real rooms too, one every ``walk_every_ms``, so the rooms seen through
 //: the windows going by are the house's own (2026-11-26).
-const INTERIOR_ON_STOP = { still_s: 0.6, near_m: 26, most: 3, drop_m: 34, retry_ms: 5000, walk_near_m: 20, walk_most: 3, walk_every_ms: 1200 };
+const INTERIOR_ON_STOP = { still_s: 0.6, near_m: 40, most: 4, drop_m: 48, retry_ms: 5000, walk_near_m: 44, walk_most: 4, walk_every_ms: 900 };
 const interiorCameraAhead = new THREE.Vector3();
 const walkerStill = { x: NaN, z: NaN, since: 0 };
 const interiorStats = { built_on_stop: 0, dropped: 0, entered: 0 };
@@ -1201,9 +1192,11 @@ function interiorsOnStop(x, z) {
   const driving = typeof livingCity !== "undefined" && Boolean(livingCity?.driving);
   const still = !driving && nowMs - walkerStill.since > INTERIOR_ON_STOP.still_s * 1000;
   const off = (entry) => Math.hypot(Math.max(entry.minX - x, 0, x - entry.maxX), Math.max(entry.minZ - z, 0, z - entry.maxZ));
-  // Walking on: the rooms left behind are taken down.
+  // Walking on: the rooms left behind are taken down -- out of sight only (rooms vanishing behind
+  // a window being looked through is a pop), or far past the drop.
   if (!still) for (const entry of [...interiorsBuilt]) {
     if (interiorHeld(entry) || off(entry) <= INTERIOR_ON_STOP.drop_m) continue;
+    if (off(entry) < INTERIOR_ON_STOP.drop_m * 1.6 && typeof entryUnseen === "function" && !entryUnseen(entry)) continue;
     removeInterior(entry); interiorStats.dropped += 1;
   }
   // Stopped: the nearest few houses' rooms, one a frame. Walking: the nearest one or two ahead,
@@ -1214,8 +1207,11 @@ function interiorsOnStop(x, z) {
     let have = 0, best = null, bestD = near;
     for (const entry of interiorsBuilt) if (off(entry) <= near) have += 1;
     camera.getWorldDirection(interiorCameraAhead);
-    const ahead = (entry) => still || ((entry.minX + entry.maxX) / 2 - camera.position.x) * interiorCameraAhead.x
-      + ((entry.minZ + entry.maxZ) / 2 - camera.position.z) * interiorCameraAhead.z > 0;
+    // A house's rooms come in place of its plain rooms only where that is not seen: out of view,
+    // or far enough that the glass shows the sky more than the room (SWAP_SEEN_FAR_M.rooms). So
+    // they are built ahead, while still far, and round about, while looked away from.
+    const ahead = (entry) => (typeof entryUnseen === "function" && entryUnseen(entry))
+      || off(entry) > SWAP_SEEN_FAR_M.rooms || interiorHeld(entry);
     if (have < (still ? INTERIOR_ON_STOP.most : INTERIOR_ON_STOP.walk_most)) for (const entry of homeShells) {
       if (entry.interior || nowMs - (entry.interiorAskedAt || -1e9) < INTERIOR_ON_STOP.retry_ms) continue;
       const d = off(entry);
@@ -1336,11 +1332,17 @@ function updateDoors(dt) {
   // Built within INTERIOR_KEEP_M so a step inside is instant, but drawn only from a few metres
   // off: from the street the rooms are behind dark glass, and eight houses' rooms were a
   // quarter of every frame's draws.
+  // (Shown and hidden only out of sight, or far enough off: rooms coming in behind the glass as you
+  // walked up to 24 m were a pop -- 2026-12-04. Until they are shown the plain rooms stand.)
   const ex = camera.position.x, ez = camera.position.z;
   for (const entry of interiorsBuilt) {
     if (!entry.interior?.group) continue;
     const dx = Math.max(entry.minX - ex, 0, ex - entry.maxX), dz = Math.max(entry.minZ - ez, 0, ez - entry.maxZ);
-    entry.interior.group.visible = Math.hypot(dx, dz) < INTERIOR_DRAW_M;
+    const d = Math.hypot(dx, dz), shown = entry.interior.group.visible, held = interiorHeld(entry);
+    const free = held || d > SWAP_SEEN_FAR_M.rooms || (typeof entryUnseen === "function" && entryUnseen(entry));
+    if (!shown && (held || (d < INTERIOR_DRAW_M && free))) entry.interior.group.visible = true;
+    else if (shown && !held && d > INTERIOR_DRAW_M + 8 && free) entry.interior.group.visible = false;
+    if (entry.homeShell?.plain) entry.homeShell.plain.visible = !entry.interior.group.visible;
   }
 }
 

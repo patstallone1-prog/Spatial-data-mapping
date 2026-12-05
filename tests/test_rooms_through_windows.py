@@ -12,14 +12,15 @@ MODULES = ROOT / "src/smc/renderer/page/module"
 def test_houses_get_their_rooms_while_walking_not_only_when_stopped() -> None:
     src = (MODULES / "24-nearby-what-is-round-the.js").read_text()
     spec = re.search(r"const INTERIOR_ON_STOP = \{([^}]*)\}", src).group(1)
-    assert "walk_near_m: 20" in spec and "walk_most: 3" in spec and "walk_every_ms: 1200" in spec
+    # (Built further ahead since 2026-12-04, so they are there before they are seen: docs/102.)
+    assert "walk_near_m: 44" in spec and "walk_most: 4" in spec and "walk_every_ms: 900" in spec
     body = src[src.index("function interiorsOnStop("):src.index("function interiorsOnStopReport(")]
     assert "!still && !driving" in body and "ahead(entry)" in body and "built_walking" in body
 
 
 def test_rooms_are_drawn_from_the_pavement() -> None:
     src = (MODULES / "23-pins-1-2-and-3.js").read_text()
-    assert "const INTERIOR_DRAW_M = 24;" in src
+    assert "const INTERIOR_DRAW_M = 40;" in src
 
 
 def test_the_city_can_ask_for_a_shops_fitted_interior() -> None:

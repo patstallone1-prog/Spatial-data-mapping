@@ -61,10 +61,12 @@ test("it comes round behind you quicker the faster you go", () => {
   assert.match(M26, /const round = typeof plainViewRound === "function" \? plainViewRound\(\) : 1;/);
 });
 
-test("the cameraman, the rig and the zoom are off under it, and it stops at a wall at once", () => {
+test("the cameraman and the rig are off under it, the zoom is kept as set, and it stops at a wall at once", () => {
   assert.match(M32, /function cameramanOn\(\) \{ return Boolean\(CM\.man\) && CM\.strength !== "off" && !\(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW\.on\); \}/);
   assert.match(M32, /function cameraRigOn\(\) \{ return typeof RC !== "undefined" && Boolean\(RC\) && RC\.on && !\(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW\.on\)/);
-  assert.match(M21, /function zoomBy\(factor\) \{\n  \/\/ \(The plain views have no zoom: module 32\.\)\n  if \(typeof plainViewOn === "function" && plainViewOn\(\)\) return;/);
+  // (2026-12-04: the zoom is back, in as far as before: plainZoom keeps the distance set.)
+  assert.match(M21, /function zoomBy\(factor\) \{\n  \/\/ \(The plain views keep the distance you zoom to: module 32 plainZoom\.\)\n  if \(typeof plainViewOn === "function" && plainViewOn\(\)\) \{ if \(!state\.firstPerson\) \{ plainZoom\(/);
+  assert.match(M32, /const want = PLAIN_ZOOM\[riding \? "ride" : "walk"\] \?\? V\.dist_m;/);
   const step = cut(M32, "function magicCameraStep(dt) {", "//: Where the camera stands turned");
   assert.ok(step.indexOf("if (PLAIN_VIEW.on) {") < step.indexOf("cameraRigStep(dt, t, now, driving)"), "before the rig and the cameraman");
   const pull = cut(M32, "function magicPullIn(wall, full) {", "//: Whether a view set by hand");
@@ -74,7 +76,7 @@ test("the cameraman, the rig and the zoom are off under it, and it stops at a wa
   // stops the view past a doorway's recess.
   assert.match(M21, /if \(magic && typeof plainViewOn === "function" && plainViewOn\(\)\) \{\n    if \(pulledTo !== null && pulledTo < PLAIN_OVERHEAD_UNDER_M/);
   assert.match(M21, /return hit\.way !== home \|\| \(strict && Math\.hypot\(x - target\.x, z - target\.z\) > ORBIT_HOME_RECESS_M\);/);
-  assert.match(M30, /!dragging && !\(typeof magicViewKept === "function" && magicViewKept\(\)\)\) state\.yaw \+= d/);
+  assert.match(M30, /!dragging && !\(typeof magicViewKept === "function" && magicViewKept\(\)\)\) \{ const next = state\.yaw \+ d/);
   assert.match(M32, /q === "full"/, "the full camera can be had back");
 });
 
@@ -94,4 +96,26 @@ test("a wall behind you: the view swings round to your side, not into your eyes;
   for (let i = 0; i < 120; i += 1) plainViewStep(1 / 60, false, true, false);
   assert.ok(Math.abs(MAGIC.yawOff) < 0.02, "back behind you");
   assert.match(M21, /pulledTo < PLAIN_OVERHEAD_UNDER_M && !\(typeof plainDodging === "function" && plainDodging\(\)\)/);
+});
+
+test("a turn toward a wall slows as it nears it and stops at it; away from it is free (2026-12-04)", () => {
+  const src = `${cut(M32, "var WALL_TURN = {", "function plainViewDodge() {")}\nreturn { wallTurnStep, WALL_TURN };`;
+  // A wall: the room left at yaw y is 3 (1 - y) m -- it meets the camera at y = 1 rad.
+  let room = (yaw) => 3 * (1 - yaw);
+  const state = { yaw: 0, firstPerson: false, indoors: false, target: {} };
+  const api = new Function("state", "MAGIC", "plainViewOn", "magicAim", "magicCameraAt", "orbitBlockedAt", "THREE", `${src.replace("function plainWallRoom(yaw) {", "function plainWallRoom(yaw) { return room(yaw);")}`.replace("return { wallTurnStep", "var room = arguments[7]; return { wallTurnStep"))(state, {}, () => true, null, null, null, undefined, (y) => room(y));
+  const { wallTurnStep, WALL_TURN } = api;
+  // Far from it: the whole turn.
+  assert.ok(Math.abs(wallTurnStep(-3, -2.9) - -2.9) < 1e-9);
+  // Close: a fraction of it, the closer the smaller.
+  const near = wallTurnStep(0.6, 0.65) - 0.6, nearer = wallTurnStep(0.85, 0.9) - 0.85;
+  assert.ok(near > 0 && near < 0.05 && nearer > 0 && nearer < near, `${near} ${nearer}`);
+  // At it: held at that angle; turned back the other way: free.
+  assert.equal(wallTurnStep(0.99, 1.1), 0.99);
+  assert.ok(Math.abs(wallTurnStep(0.99, 0.8) - 0.8) < 1e-9);
+  assert.ok(WALL_TURN.feel_m > 1);
+  // Wired to the drag and to the view coming round behind you.
+  assert.match(M21, /state\.yaw = typeof wallTurnStep === "function" && !state\.firstPerson \? wallTurnStep\(state\.yaw, state\.yaw - dx \* 0\.006\)/);
+  assert.match(M26, /state\.yaw = typeof wallTurnStep === "function" \? wallTurnStep\(state\.yaw, next\) : next;/);
+  assert.match(M21, /var ORBIT_WALL_GAP_M = 0\.75;/);
 });
