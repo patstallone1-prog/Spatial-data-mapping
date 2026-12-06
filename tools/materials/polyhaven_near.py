@@ -53,6 +53,9 @@ KINDS: dict[str, dict] = {
               "ao": 0.8, "contrast": 0.9, "knee": 0.85, "relief": 0.8, "detail": 1.0, "neutral": 0.0},
     "trail": {"asset": "gravel_ground_01", "on": "park trails and gravel paths (decomposed granite)",
               "ao": 0.7, "contrast": 0.85, "knee": 0.8, "relief": 0.7, "detail": 0.85},
+    # (Tuned without Blender, by tools/materials/polyhaven_relief.py, which also writes its row.)
+    "metal": {"asset": "blue_metal_plate", "on": "street-light, signal, trolley and sign poles (module 21 poleMetal)",
+              "ao": 0.5, "contrast": 0.7, "knee": 0.85, "relief": 0.5, "detail": 0.6},
 }
 MAPS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 

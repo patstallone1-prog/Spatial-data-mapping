@@ -4,7 +4,7 @@
      shader (module 02 WALL_RELIEF_SHADER, read out of the built app-model.html). Each panel is two
      triangles. ?relief=0 (plain panels, to compare) &walk=0 (facing and shade only, no parallax)
      &sun=azimuth,elevation (degrees) &cam=x,y,z,tx,ty,tz &only=brick-running (one pattern, large)
-     &turn=25 (the panels turned off the grid, degrees). window.__relief: what was drawn. -->
+     &turn=25 (the panels turned off the grid, degrees) &set=scanned|worked (only the Poly Haven walls, or only the worked-out ones). window.__relief: what was drawn. -->
 <style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#111;white-space:pre}</style>
 <script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
 </head><body><div id="t"></div>
@@ -29,37 +29,56 @@ const LOOK = { "brick-running": [0x9c5540, "brick"], "brick-common": [0x8a4a38, 
   shingle: [0x7a6a55, "wood_shingle"], "board-batten": [0x3f5670, "board_and_batten"], "stucco-sand": [0xe4d9c2, "stucco_render"], "stucco-dash": [0xcdbfa4, "stucco_render"],
   "stucco-smooth": [0xe8dfd0, "stucco_render"], "concrete-board": [0xaab0ae, "concrete"], "concrete-panel": [0xc6cac6, "concrete"], "stone-ashlar": [0xa59d8e, "stone"],
   "stone-rubble": [0x9a9080, "stone"], tile: [0x9fb7b0, "ceramic_tile"] };
-const only = q.get("only"), ids = Object.keys(PATTERNS).filter((id) => !only || id === only);
-const W = only ? 6 : 3, H = only ? 4 : 2.6, COLS = only ? 1 : 7, turn = (Number(q.get("turn")) || 0) * Math.PI / 180;
+// The scanned walls (docs/textures/relief) beside the worked-out ones.
+const PHOTO_LOOK = { "ph-brick-red": 0x9c5540, "ph-brick-orange": 0xa9614a, "ph-stone-ashlar": 0xb4aa96, "ph-stone-rough": 0x878b89, "ph-stucco-float": 0xe4d9c2, "ph-stucco-fine": 0xe8dfd0,
+  "ph-stucco-dash": 0xcdbfa4, "ph-siding-lap": 0x4a6b5a, "ph-siding-planks": 0x3f5670, "ph-concrete-panel": 0xc6cac6, "ph-concrete-cast": 0xaab0ae };
+const only = q.get("only"), set = q.get("set") || "all";
+const ids = [...(set === "worked" ? [] : Object.keys(SHADER.photos)), ...(set === "scanned" ? [] : Object.keys(PATTERNS))].filter((id) => !only || id === only);
+const W = only ? 6 : 3, H = only ? 4 : 2.6, COLS = only ? 1 : Math.ceil(ids.length / 3), turn = (Number(q.get("turn")) || 0) * Math.PI / 180;
 const out = { patterns: [], programs: 0, errors: [] };
-ids.forEach((id, i) => {
-  const baked = bake(id), [colour, cls] = LOOK[id], laid = SHADER.classes[cls][1];
-  const t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+const loader = new THREE.TextureLoader(), white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
+const tex = async (file, srgb) => { const t = await loader.loadAsync(file); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+for (const [i, id] of ids.entries()) {
+  const photo = SHADER.photos[id];
+  let t, col = white, k, m, cm = new THREE.Vector3(1, 1, 1), laid, colour, info;
+  if (photo) {
+    t = await tex(`./textures/relief/${id}-nh.jpg`, false); col = await tex(`./textures/relief/${id}-color.jpg`, true);
+    k = new THREE.Vector4(1 / photo.tile_m[0], 1 / photo.tile_m[1], photo.depth_m, 1); m = new THREE.Vector2(photo.mean_height, 1);
+    cm.set(...photo.mean.map((c) => Math.pow(c, 2.2)));
+    laid = { shade: photo.shade, normal: 1, ao: photo.ao, mortar: 0 }; colour = PHOTO_LOOK[id] || 0xcccccc;
+    info = { id, scanned: true, tile_m: photo.tile_m, depth_mm: photo.depth_m * 1000, triangles: 2 };
+  } else {
+    const baked = bake(id), cls = LOOK[id][1];
+    colour = LOOK[id][0]; laid = SHADER.classes[cls][1];
+    t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    k = new THREE.Vector4(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1); m = new THREE.Vector2(baked.mean, 0);
+    info = { id, size: baked.size, tile_m: baked.tile_m, depth_mm: baked.depth_m * 1000, triangles: 2 };
+  }
   const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     // (The page's stand-in light scales the sun by kbLit; the sheet has none, so one that is always lit.)
     shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", "float kbLit = 1.0;\n" + THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= kbLit;"));
     if (!SHADER.patch(shader)) { out.errors.push(`${id}: not patched`); return; }
-    shader.uniforms.kbWrMap = { value: t }; shader.uniforms.kbWrK = { value: new THREE.Vector4(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1) };
-    shader.uniforms.kbWrM = { value: new THREE.Vector2(baked.mean, baked.size) }; shader.uniforms.kbWrS = { value: new THREE.Vector4(laid.shade, laid.normal, laid.ao, laid.mortar) };
+    shader.uniforms.kbWrMap = { value: t }; shader.uniforms.kbWrCol = { value: col }; shader.uniforms.kbWrCm = { value: cm }; shader.uniforms.kbWrK = { value: k };
+    shader.uniforms.kbWrM = { value: m }; shader.uniforms.kbWrS = { value: new THREE.Vector4(laid.shade, laid.normal, laid.ao, laid.mortar) };
     shader.uniforms.kbWrOn = on; shader.uniforms.kbWrSunDir = sunDir;
   };
   material.customProgramCacheKey = () => "relief";
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), material);
-  const col = i % COLS, row = Math.floor(i / COLS);
-  mesh.position.set((col - (COLS - 1) / 2) * (W + 0.25), H / 2 + row * (H + 0.25), -row * 0.001);
+  const colN = i % COLS, row = Math.floor(i / COLS);
+  mesh.position.set((colN - (COLS - 1) / 2) * (W + 0.25), H / 2 + row * (H + 0.25), -row * 0.001);
   mesh.rotation.y = turn;
   scene.add(mesh);
-  out.patterns.push({ id, size: baked.size, tile_m: baked.tile_m, depth_mm: baked.depth_m * 1000, triangles: 2 });
-});
+  out.patterns.push(info);
+}
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.debug.onShaderError = (gl, program, vs, fs) => { out.errors.push((gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(program) || "shader error").slice(0, 600)); };
 document.body.appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 400);
-const cam = (q.get("cam") || (only ? "-3.2,1.7,2.6,0.4,1.9,0" : "-7,3.2,13,0,2.7,0")).split(",").map(Number);
+const cam = (q.get("cam") || (only ? "-3.2,1.7,2.6,0.4,1.9,0" : "-9,4,22,0,4,0")).split(",").map(Number);
 camera.position.set(cam[0], cam[1], cam[2]); camera.lookAt(cam[3], cam[4], cam[5]);
 renderer.render(scene, camera);
 out.programs = renderer.info.programs.length;

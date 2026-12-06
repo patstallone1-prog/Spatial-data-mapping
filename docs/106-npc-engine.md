@@ -139,6 +139,22 @@ validates them); walking in formation (households are `npc-mind`'s); weather and
 `window.kerbsideCity().npcEngine()` reports what it did: counts by kind and life stage, the time it
 took, and the page's own tally of anyone stood still on a roadway or a crossing.
 
+### Nobody circles, nobody swings (second round)
+
+Three rules where the near walkers are drawn, so that what the engine (or anything else) asks for
+cannot show as circling or dithering within sight:
+
+- `stride.mjs` (the body that follows a walker's place): the turning done while walking is added
+  up since the body last faced where it is going; past 2.6 rad (about 150 degrees) it stops and
+  turns on the spot, one way, until it faces its place, and only then walks. A walked circle is
+  not possible (`tests/city_stride.test.mjs`: five target paths made to provoke one).
+- `view.mjs npcSteady`: every step to a side a near walker is given (the engine's side and the
+  look-ahead's swerve) moves at 0.9 m/s at most and is not turned back within two seconds.
+- `view.mjs`: a hold once made is kept a second, and a walker let go is not held again within a
+  second (except off a roadway, which is always at once).
+
+`kerbsideCity().npcEngine()` counts both (`side_turns_held`, `stop_go_held`).
+
 ### What was checked in the running page, and what was not
 
 Three headless runs of Kerbside City at the Marina (`tools/dev/kb_page.mjs --mode city`), each read
@@ -211,106 +227,103 @@ the fifteen situations from a seed and a number of people; `tools/dev/npc_stress
 
 | Target | 8 people | 24 people | 48 people | Met? |
 | --- | --- | --- | --- | --- |
-| Illegal roadway stopping: 0 | 1 stops (0.10 per 100 trips) | 6 stops (0.21 per 100 trips) | 349 stops (6.08 per 100 trips) | No |
-| Illegal crosswalk stopping: 0 | 6 (0.6 per 100) | 199 (6.9 per 100) | 1496 (26.0 per 100) | No |
-| Invalid stationary positions: 0 | 33 of 1371 stops (2.41%) | 275 of 13588 stops (2.02%) | 2050 of 68765 stops (2.98%) | No |
-| Unnecessary collisions: near zero | 10 (1.0 per 100 trips) | 151 (5.2 per 100 trips) | 889 (15.5 per 100 trips) | No (8 people: 1.0 per 100 trips; more with more people) |
-| Route completion, feasible trips: > 99% | 915/928 (98.6%) | 2604/2656 (98.0%) | 4463/5264 (84.8%) | No |
-| Deadlocks past the 30 s recovery threshold: < 0.1% of trips | 25 (2.5%) | 177 (6.1%) | 935 (16.3%) | No |
-| Route oscillation: < 0.1% of trips | 16 (1.59%) | 69 (2.38%) | 281 (4.89%) | No |
-| Recovery from temporary obstructions: > 99% | 64/64 (100.0%) | 192/192 (100.0%) | 348/384 (90.6%) | Yes at 8 and 24; no at 48 |
-| Unnecessary replans: < 1% of trips | 16 of 188 changes of way (1.59% of trips) | 69 of 658 changes of way (2.38% of trips) | 281 of 2386 changes of way (4.89% of trips) | No |
+| Illegal roadway stopping: 0 | 1 stops (0.10 per 100 trips) | 1 stops (0.03 per 100 trips) | 99 stops (1.72 per 100 trips) | No |
+| Illegal crosswalk stopping: 0 | 10 (1.0 per 100) | 266 (9.2 per 100) | 2077 (36.2 per 100) | No |
+| Invalid stationary positions: 0 | 15 of 2080 stops (0.72%) | 341 of 15379 stops (2.22%) | 2380 of 73310 stops (3.25%) | No |
+| Unnecessary collisions: near zero | 10 (1.0 per 100 trips) | 50 (1.7 per 100 trips) | 275 (4.8 per 100 trips) | No (8 people: 1.1 per 100 trips; more with more people) |
+| Route completion, feasible trips: > 99% | 911/928 (98.2%) | 2615/2656 (98.5%) | 4650/5264 (88.3%) | No |
+| Deadlocks past the 30 s recovery threshold: < 0.1% of trips | 29 (2.9%) | 151 (5.2%) | 981 (17.1%) | No |
+| Route oscillation: < 0.1% of trips | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | Yes |
+| Recovery from temporary obstructions: > 99% | 64/64 (100.0%) | 192/192 (100.0%) | 384/384 (100.0%) | Yes |
+| Unnecessary replans: < 1% of trips | 0 of 175 changes of way (0.00% of trips) | 0 of 645 changes of way (0.00% of trips) | 0 of 1966 changes of way (0.00% of trips) | Yes |
 | Deterministic replay: 100% | 120/120 | 120/120 | 120/120 | Yes |
-| Impossible cases settled (not a target; counted apart) | 70/80 | 195/240 | 383/480 | n/a |
-| Long waits (standing where it is right to, by choice, over 30 s; not a target) | 153 | 806 | 2648 | n/a |
-| A moving car reaching someone (not a target; the cars brake) | 22 | 26 | 46 | n/a |
+| Impossible cases settled (not a target; counted apart) | 71/80 | 198/240 | 374/480 | n/a |
+| Long waits (standing where it is right to, by choice, over 30 s; not a target) | 196 | 803 | 2531 | n/a |
+| Turned more than a full circle while walking, in the test world's own bodies (not a target; the page's bodies cannot: section 3) | 1424 | 1893 | 3517 | n/a |
+| A step to a side reversed within 2 s, as the engine said it (not a target; the page holds these: section 3) | 1778 | 14868 | 54533 | n/a |
+| A moving car reaching someone (not a target; the cars brake) | 18 | 28 | 39 | n/a |
 
-Decision time, all 3,728,611 looks and 353,879 thinks: a look p50 10 us, p95 24 us, p99 256 us; a think p50 1.8 us, p95 5.4 us, p99 12.0 us. **Budget: a look within 100 us and a think within 50 us at the 95th percentile: met.** At 3.3 looks a second each, 130 walkers cost about 10 ms of every second at the 95th-percentile rate.
-
-**Most targets are not met.** What is met: deterministic replay (every run), the decision-time
-budget, and recovery from temporary obstructions at 8 and 24 people. What is not, and where it
-comes from:
-
-- *At 8 people* eleven of the fourteen scenarios with feasible trips have every trip arrive; the
-  others: the intersection 98.4%, the shop queue 98.2%, friends in a crowd 97.9%, and a van across
-  the kerb ramp 87.5% (people coming off the crossing find the landing shut). The one roadway stop
-  and five of the six crosswalk stops are that van's; the other is at the intersection.
-- *At 24 people* 183 of the 199 crosswalk stops are at the kerb with room for three to wait
-  (scenario 12: people coming over meet those still waiting), 10 at the intersection, 5 at the van.
-  Below 98% arrived: a destination that shuts (81.9%: everyone turns to one other door, and 26 of
-  144 had not got in by the end), the one waiting place (94.8%), the van (95.8%), the
-  intersection (97.4%).
-- *Doorways*: all of the shop queue's invalid stops (22 and 67) are in the doorway itself, people
-  coming out held a second or more by those going in.
-- *At 48 people* (a crush: the whole population of a busy block face arriving at one door, one
-  crossing or one passage inside a minute) completion falls to 85% and stops on crossings rise,
-  again mostly in scenarios 7 and 12. The single-file passages (2, 3) and the blocked or shut ways
-  (1, 6) still complete 99 to 100%.
-- *Deadlocks* (2.5%, 6.1%, 16.3% of trips against a target under 0.1%) are counted strictly: anyone
-  within a metre and a half of where they were for 30 s who is not standing, by the engine's own
-  choice, somewhere it is right to stand with another try coming. Many are people in a slow file
-  behind such a wait (a queue that takes more than 30 s to move), which this count does not excuse.
-- *Oscillation and unnecessary replans* (1.6% to 4.9% of trips against under 0.1% and 1%): all 16
-  at 8 people, 65 of 69 at 24 and 155 of 281 at 48 are in scenario 15, whose trips are all
-  impossible (a way is tried, found shut, another tried, and the first again). Over feasible trips
-  alone it is 0 of 928 at 8 people (met), 4 of 2,656 (0.15%) at 24 and 126 of 5,264 (2.4%) at 48.
-- *Collisions* are walking into someone at over 0.3 m/s: 1.0 per 100 trips at 8 people, 5.2 at 24,
-  15.5 at 48, most where files merge at a door or a passage's mouth.
-
-What would close the gap (not done): a reserved landing at the far kerb before stepping onto a
-crossing (so nobody is on it when the landing fills); the door queue taking those turned away in
-order rather than their trying again on a timer; and files that merge by turn at a mouth. The
-impossible cases need a memory of what is shut that does not run out while they stand in sight of it.
+Decision time, all 3,619,227 looks and 342,214 thinks: a look p50 10 us, p95 26 us, p99 255 us; a think p50 2.0 us, p95 4.7 us, p99 9.0 us. **Budget: a look within 100 us and a think within 50 us at the 95th percentile: met.** At 3.3 looks a second each, 130 walkers cost about 11 ms of every second at the 95th-percentile rate.
 
 ### By scenario
 
 | Scenario | People | Trips | Arrived (of feasible) | Roadway stops | Crosswalk stops | Invalid stops | Collisions | Deadlocks | Long waits | Ways changed (back) | Replay |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Sidewalk fully blocked | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 24 (0) | 8/8 |
-| 1 Sidewalk fully blocked | 24 | 192 | 192/192 (100.0%) | 0 | 1 | 1 | 3 | 0 | 0 | 82 (0) | 8/8 |
-| 1 Sidewalk fully blocked | 48 | 384 | 381/384 (99.2%) | 0 | 31 | 31 | 5 | 14 | 20 | 170 (1) | 8/8 |
+| 1 Sidewalk fully blocked | 8 | 64 | 64/64 (100.0%) | 0 | 1 | 1 | 1 | 0 | 0 | 24 (0) | 8/8 |
+| 1 Sidewalk fully blocked | 24 | 192 | 190/192 (99.0%) | 0 | 4 | 4 | 5 | 0 | 2 | 88 (0) | 8/8 |
+| 1 Sidewalk fully blocked | 48 | 384 | 384/384 (100.0%) | 0 | 6 | 6 | 9 | 3 | 3 | 175 (0) | 8/8 |
 | 2 Two crowds on a narrow pavement | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 1 | 2 | 0 (0) | 8/8 |
-| 2 Two crowds on a narrow pavement | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 1 | 66 | 2 (0) | 8/8 |
-| 2 Two crowds on a narrow pavement | 48 | 384 | 384/384 (100.0%) | 0 | 0 | 0 | 2 | 0 | 236 | 18 (0) | 8/8 |
-| 3 Two NPCs, no passing room | 8 | 32 | 32/32 (100.0%) | 0 | 0 | 0 | 0 | 1 | 3 | 0 (0) | 8/8 |
-| 3 Two NPCs, no passing room | 24 | 96 | 96/96 (100.0%) | 0 | 0 | 0 | 0 | 2 | 22 | 0 (0) | 8/8 |
-| 3 Two NPCs, no passing room | 48 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 3 | 45 | 0 (0) | 8/8 |
-| 4 Friends meeting in a crowd | 8 | 96 | 94/96 (97.9%) | 0 | 0 | 0 | 1 | 11 | 13 | 0 (0) | 8/8 |
-| 4 Friends meeting in a crowd | 24 | 256 | 254/256 (99.2%) | 0 | 0 | 0 | 8 | 18 | 20 | 3 (0) | 8/8 |
-| 4 Friends meeting in a crowd | 48 | 512 | 406/512 (79.3%) | 0 | 0 | 0 | 120 | 106 | 119 | 225 (0) | 8/8 |
-| 5 Shop entrance blocked by a queue | 8 | 112 | 110/112 (98.2%) | 0 | 0 | 22 | 0 | 3 | 3 | 0 (0) | 8/8 |
-| 5 Shop entrance blocked by a queue | 24 | 240 | 239/240 (99.6%) | 0 | 0 | 67 | 12 | 16 | 57 | 1 (0) | 8/8 |
-| 5 Shop entrance blocked by a queue | 48 | 432 | 373/432 (86.3%) | 0 | 0 | 79 | 155 | 107 | 225 | 34 (0) | 8/8 |
+| 2 Two crowds on a narrow pavement | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 1 | 70 | 2 (0) | 8/8 |
+| 2 Two crowds on a narrow pavement | 48 | 384 | 384/384 (100.0%) | 1 | 0 | 1 | 3 | 16 | 258 | 15 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 8 | 32 | 32/32 (100.0%) | 0 | 0 | 0 | 0 | 2 | 3 | 0 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 24 | 96 | 96/96 (100.0%) | 0 | 0 | 0 | 0 | 0 | 24 | 0 (0) | 8/8 |
+| 3 Two NPCs, no passing room | 48 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 1 | 50 | 0 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 8 | 96 | 94/96 (97.9%) | 0 | 0 | 0 | 0 | 20 | 18 | 0 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 24 | 256 | 252/256 (98.4%) | 0 | 0 | 0 | 6 | 11 | 9 | 8 (0) | 8/8 |
+| 4 Friends meeting in a crowd | 48 | 512 | 510/512 (99.6%) | 0 | 0 | 0 | 34 | 52 | 29 | 189 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 8 | 112 | 112/112 (100.0%) | 0 | 0 | 4 | 0 | 0 | 0 | 0 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 24 | 240 | 240/240 (100.0%) | 0 | 0 | 54 | 2 | 10 | 50 | 1 (0) | 8/8 |
+| 5 Shop entrance blocked by a queue | 48 | 432 | 353/432 (81.7%) | 0 | 0 | 82 | 23 | 137 | 302 | 19 (0) | 8/8 |
 | 6 Crosswalk unavailable | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 62 (0) | 8/8 |
-| 6 Crosswalk unavailable | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 191 (0) | 8/8 |
-| 6 Crosswalk unavailable | 48 | 384 | 384/384 (100.0%) | 28 | 329 | 357 | 13 | 3 | 2 | 304 (6) | 8/8 |
-| 7 Vehicle on a curb ramp | 8 | 64 | 56/64 (87.5%) | 1 | 5 | 10 | 1 | 0 | 9 | 32 (0) | 8/8 |
-| 7 Vehicle on a curb ramp | 24 | 192 | 184/192 (95.8%) | 5 | 5 | 13 | 5 | 3 | 25 | 128 (2) | 8/8 |
-| 7 Vehicle on a curb ramp | 48 | 384 | 224/384 (58.3%) | 271 | 21 | 418 | 86 | 96 | 229 | 555 (39) | 8/8 |
-| 8 Dead end | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 2 | 2 | 0 | 32 (0) | 8/8 |
-| 8 Dead end | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 16 | 6 | 8 | 103 (2) | 8/8 |
-| 8 Dead end | 48 | 384 | 370/384 (96.4%) | 0 | 0 | 0 | 104 | 123 | 175 | 399 (40) | 8/8 |
-| 9 Destination becomes unavailable | 8 | 64 | 48/48 (100.0%) | 0 | 0 | 0 | 0 | 2 | 33 | 0 (0) | 8/8 |
-| 9 Destination becomes unavailable | 24 | 192 | 118/144 (81.9%) | 0 | 0 | 0 | 33 | 36 | 294 | 3 (0) | 8/8 |
-| 9 Destination becomes unavailable | 48 | 384 | 151/288 (52.4%) | 0 | 0 | 0 | 43 | 118 | 624 | 8 (0) | 8/8 |
+| 6 Crosswalk unavailable | 24 | 192 | 192/192 (100.0%) | 0 | 11 | 11 | 0 | 0 | 0 | 192 (0) | 8/8 |
+| 6 Crosswalk unavailable | 48 | 384 | 374/384 (97.4%) | 19 | 272 | 291 | 3 | 11 | 15 | 348 (0) | 8/8 |
+| 7 Vehicle on a curb ramp | 8 | 64 | 57/64 (89.1%) | 1 | 6 | 7 | 2 | 1 | 10 | 32 (0) | 8/8 |
+| 7 Vehicle on a curb ramp | 24 | 192 | 170/192 (88.5%) | 1 | 79 | 100 | 3 | 11 | 38 | 148 (0) | 8/8 |
+| 7 Vehicle on a curb ramp | 48 | 384 | 224/384 (58.3%) | 45 | 46 | 213 | 30 | 119 | 234 | 440 (0) | 8/8 |
+| 8 Dead end | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 1 | 0 | 2 | 32 (0) | 8/8 |
+| 8 Dead end | 24 | 192 | 189/192 (98.4%) | 0 | 0 | 0 | 8 | 3 | 5 | 98 (0) | 8/8 |
+| 8 Dead end | 48 | 384 | 345/384 (89.8%) | 0 | 0 | 0 | 16 | 59 | 108 | 367 (0) | 8/8 |
+| 9 Destination becomes unavailable | 8 | 64 | 48/48 (100.0%) | 0 | 0 | 0 | 2 | 3 | 32 | 0 (0) | 8/8 |
+| 9 Destination becomes unavailable | 24 | 192 | 144/144 (100.0%) | 0 | 0 | 0 | 3 | 31 | 256 | 0 (0) | 8/8 |
+| 9 Destination becomes unavailable | 48 | 384 | 181/288 (62.8%) | 0 | 0 | 0 | 11 | 121 | 596 | 8 (0) | 8/8 |
 | 10 Far behind schedule | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0) | 8/8 |
-| 10 Far behind schedule | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 0 (0) | 8/8 |
-| 10 Far behind schedule | 48 | 384 | 380/384 (99.0%) | 0 | 0 | 0 | 7 | 3 | 2 | 0 (0) | 8/8 |
-| 11 Obstruction disappears | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 3 (0) | 8/8 |
-| 11 Obstruction disappears | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 1 | 0 | 0 | 9 (0) | 8/8 |
-| 11 Obstruction disappears | 48 | 384 | 348/384 (90.6%) | 0 | 0 | 0 | 158 | 31 | 29 | 106 (0) | 8/8 |
-| 12 Several NPCs, one waiting place | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 1 | 1 | 0 | 0 (0) | 8/8 |
-| 12 Several NPCs, one waiting place | 24 | 192 | 182/192 (94.8%) | 1 | 183 | 184 | 17 | 49 | 40 | 5 (0) | 8/8 |
-| 12 Several NPCs, one waiting place | 48 | 384 | 117/384 (30.5%) | 50 | 967 | 1017 | 86 | 213 | 375 | 128 (33) | 8/8 |
+| 10 Far behind schedule | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 2 | 0 | 0 | 0 (0) | 8/8 |
+| 10 Far behind schedule | 48 | 384 | 384/384 (100.0%) | 0 | 0 | 0 | 28 | 0 | 2 | 0 (0) | 8/8 |
+| 11 Obstruction disappears | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 4 (0) | 8/8 |
+| 11 Obstruction disappears | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 10 (0) | 8/8 |
+| 11 Obstruction disappears | 48 | 384 | 384/384 (100.0%) | 0 | 0 | 0 | 8 | 0 | 0 | 51 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 8 | 64 | 64/64 (100.0%) | 0 | 3 | 3 | 1 | 1 | 0 | 0 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 24 | 192 | 192/192 (100.0%) | 0 | 153 | 153 | 7 | 31 | 24 | 2 (0) | 8/8 |
+| 12 Several NPCs, one waiting place | 48 | 384 | 195/384 (50.8%) | 32 | 1583 | 1615 | 40 | 267 | 313 | 73 (0) | 8/8 |
 | 13 Groups entering and leaving | 8 | 64 | 64/64 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0) | 8/8 |
-| 13 Groups entering and leaving | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 8 | 1 | 1 | 0 (0) | 8/8 |
-| 13 Groups entering and leaving | 48 | 384 | 374/384 (97.4%) | 0 | 0 | 0 | 16 | 13 | 35 | 1 (0) | 8/8 |
-| 14 Several NPCs at one intersection | 8 | 64 | 63/64 (98.4%) | 0 | 1 | 1 | 3 | 1 | 20 | 1 (0) | 8/8 |
-| 14 Several NPCs at one intersection | 24 | 192 | 187/192 (97.4%) | 0 | 10 | 10 | 45 | 13 | 69 | 11 (0) | 8/8 |
-| 14 Several NPCs at one intersection | 48 | 384 | 379/384 (98.7%) | 0 | 148 | 148 | 86 | 41 | 191 | 195 (7) | 8/8 |
-| 15 No viable route or safe place | 8 | 64 | none feasible; 54/64 settled | 0 | 0 | 0 | 1 | 3 | 70 | 34 (16) | 8/8 |
-| 15 No viable route or safe place | 24 | 192 | none feasible; 149/192 settled | 0 | 0 | 0 | 2 | 32 | 204 | 120 (65) | 8/8 |
-| 15 No viable route or safe place | 48 | 384 | none feasible; 294/384 settled | 0 | 0 | 0 | 8 | 64 | 341 | 243 (155) | 8/8 |
+| 13 Groups entering and leaving | 24 | 192 | 192/192 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0) | 8/8 |
+| 13 Groups entering and leaving | 48 | 384 | 370/384 (96.4%) | 0 | 0 | 0 | 8 | 22 | 33 | 8 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 8 | 64 | 56/64 (87.5%) | 0 | 0 | 0 | 2 | 0 | 59 | 0 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 24 | 192 | 182/192 (94.8%) | 0 | 19 | 19 | 14 | 21 | 113 | 10 (0) | 8/8 |
+| 14 Several NPCs at one intersection | 48 | 384 | 370/384 (96.4%) | 2 | 170 | 172 | 52 | 66 | 229 | 81 (0) | 8/8 |
+| 15 No viable route or safe place | 8 | 64 | none feasible; 55/64 settled | 0 | 0 | 0 | 1 | 1 | 70 | 21 (0) | 8/8 |
+| 15 No viable route or safe place | 24 | 192 | none feasible; 150/192 settled | 0 | 0 | 0 | 0 | 32 | 212 | 86 (0) | 8/8 |
+| 15 No viable route or safe place | 48 | 384 | none feasible; 285/384 settled | 0 | 0 | 0 | 10 | 107 | 359 | 192 (0) | 8/8 |
+
+### The second round (2026-12-05, docs/107)
+
+The table above is the engine after a second round of work in the engine itself; the first round's
+figures are kept here to compare (same scenarios, same seeds):
+
+| | 8 people | 24 people | 48 people |
+| --- | --- | --- | --- |
+| Arrived, first round | 915/928 (98.6%) | 2604/2656 (98.0%) | 4463/5264 (84.8%) |
+| Arrived, now | 911/928 (98.2%) | 2615/2656 (98.5%) | 4650/5264 (88.3%) |
+| Roadway stops, first / now | 1 / 1 | 6 / 1 | 349 / 99 |
+| Crosswalk stops, first / now | 6 / 10 | 199 / 266 | 1,496 / 2,077 |
+| Invalid stops, first / now | 33 / 15 | 275 / 341 | 2,050 / 2,380 |
+| Collisions, first / now | 10 / 10 | 151 / 50 | 889 / 275 |
+| Deadlocks, first / now | 25 / 29 | 177 / 151 | 935 / 981 |
+| Ways changed back, first / now | 16 / 0 | 69 / 0 | 281 / 0 |
+
+What changed: a way once left is never retaken and a way is asked for once per obstruction (route
+oscillation is nought by rule); people who must wait at a kerb wait in file behind the one ahead
+instead of beside them in the crossing's mouth; what leaves the engine passes a governor (a step
+to a side at a sidestep's pace, a hold kept at least 0.8 s). Better: arrivals in a crush, far fewer
+collisions, far fewer stops on the roadway. **Worse: stops on a crosswalk and invalid stops at 24
+and 48 people, and deadlocks at 48**: a hold that is kept a moment is sometimes kept on a crossing.
+Most targets are still not met. Tried and thrown away because they measured worse: letting late
+comers into a door's queue, a longer queue, a strict no-turning-back lock on sides inside the
+engine (arrivals at 48 fell to 76 to 85%), a memory of the last manoeuvre.
+
+Two measures were added to the test world: someone turning more than a full circle while walking,
+and a step to a side reversed within two seconds. Both are frequent in the engine's own output in
+a jam (the rows above). In the page neither can be drawn: section 3, "Nobody circles, nobody swings".
 
 
 ## 7. Files

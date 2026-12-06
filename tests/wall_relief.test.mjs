@@ -20,7 +20,7 @@ test("every pattern is a picture of heights, facings and shades within range", (
     assert.ok(b.depth_m > 0.001 && b.depth_m <= 0.04, `${id}: a depth a wall's surface has`);
     assert.ok(b.tile_m[0] >= 1 && b.tile_m[1] >= 0.8, `${id}: a repeat wider than the eye catches at once`);
     let lo = 255, hi = 0;
-    for (let i = 3; i < b.data.length; i += 4) { lo = Math.min(lo, b.data[i]); hi = Math.max(hi, b.data[i]); }
+    for (let i = 2; i < b.data.length; i += 4) { lo = Math.min(lo, b.data[i]); hi = Math.max(hi, b.data[i]); }
     assert.ok(hi - lo > 80, `${id}: uses the depth it claims (${lo}..${hi})`);
     assert.ok(b.mean > 0.2 && b.mean < 0.95, `${id}: mean height ${b.mean}`);
   }
@@ -66,7 +66,7 @@ test("the facing recorded at each point is the slope of the heights there", () =
       const nx = b.data[i] / 255 * 2 - 1, ny = b.data[i + 1] / 255 * 2 - 1;
       assert.ok(nx * nx + ny * ny <= 1.01, `${id}: a unit normal's lean`);
       assert.ok(Math.hypot(nx, ny) <= MAX_SLOPE / Math.hypot(MAX_SLOPE, 1) * Math.SQRT2 + 0.02);
-      const hx = b.data[(y * n + (x + 1) % n) * 4 + 3] - b.data[(y * n + (x + n - 1) % n) * 4 + 3];
+      const hx = b.data[(y * n + (x + 1) % n) * 4 + 2] - b.data[(y * n + (x + n - 1) % n) * 4 + 2];
       if (Math.abs(hx) < 12) continue;
       counted += 1;
       // Rising to the right, the surface faces left.
@@ -135,7 +135,8 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
     const seen = new Set();
     for (let variant = 0; variant < 5; variant += 1) {
       const spec = SHADER.patternFor(material, variant);
-      assert.ok(spec && PATTERNS[spec.pattern], `${material.photoLabel || material.name} ${variant}: ${spec?.pattern}`);
+      assert.ok(spec && (PATTERNS[spec.pattern] || SHADER.photos[spec.pattern]), `${material.photoLabel || material.name} ${variant}: ${spec?.pattern}`);
+      assert.equal(Boolean(spec.photo), Boolean(SHADER.photos[spec.pattern]));
       assert.deepEqual(spec, SHADER.patternFor(material, variant), "the same wall, the same pattern");
       for (const k of ["shade", "normal", "ao", "mortar"]) assert.ok(spec[k] >= 0 && spec[k] <= 1.2);
       seen.add(spec.pattern);
@@ -145,9 +146,45 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
   assert.equal(SHADER.patternFor({ name: "glass" }, 0), null);
   assert.equal(SHADER.patternFor({ name: "metal" }, 2), null);
   assert.ok(SHADER.coursed("brick-common") && !SHADER.coursed("stucco-sand"));
-  // Every pattern is some cladding's.
-  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["lap-narrow", "lap-wide", "shingle"]));
-  for (const id of IDS) assert.ok(used.has(id), `${id} is laid on something`);
+  // Every scanned wall is some cladding's; the worked-out patterns that are laid exist.
+  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["lap-narrow", "shingle", "ph-siding-lap", "ph-siding-planks"]));
+  for (const id of Object.keys(SHADER.photos)) assert.ok(used.has(id), `${id} is laid on something`);
+  for (const id of used) assert.ok(PATTERNS[id] || SHADER.photos[id], id);
+});
+
+test("the scanned walls are Poly Haven's, where the page reads them, with the numbers the tool wrote", () => {
+  const sources = JSON.parse(fs.readFileSync(path.join(ROOT, "docs/textures/relief/sources.json"), "utf8")).reliefs;
+  assert.deepEqual(Object.keys(sources).sort(), Object.keys(SHADER.photos).sort());
+  assert.ok(Object.keys(sources).length >= 10, "brick, stone, stucco, siding and concrete, two or three of each");
+  for (const [id, row] of Object.entries(sources)) {
+    const p = SHADER.photos[id];
+    assert.equal(row.license, "CC0-1.0"); assert.equal(row.source, "Poly Haven"); assert.ok(Object.keys(row.authors).length, id);
+    assert.equal(p.source, `polyhaven:${row.asset}`);
+    assert.deepEqual(p.tile_m, row.tile_m); assert.equal(p.depth_m, row.depth_m); assert.deepEqual(p.mean, row.mean);
+    assert.equal(p.mean_height, row.mean_height); assert.equal(p.shade, row.laid.shade); assert.equal(p.ao, row.laid.ao);
+    assert.ok(row.depth_m >= 0.003 && row.depth_m <= 0.04 && row.tile_m[0] >= 1);
+    // A painted or rendered wall's picture is grey (its colour is the building's); brick and stone keep theirs.
+    const [r, g, b] = row.mean;
+    if (row.for.includes("brick") || row.for.includes("stone")) assert.ok(r - b > 0.02, id); else assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.01, id);
+    for (const file of [`${id}-nh.jpg`, `${id}-color.jpg`]) {
+      const bytes = fs.readFileSync(path.join(ROOT, "docs/textures/relief", file));
+      assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > 50_000 && bytes.length < 1_200_000, `${file}: ${bytes.length}`);
+    }
+  }
+  // The shader reads height from blue in both kinds of picture, and a scanned wall's colour from its own.
+  assert.match(MODULE, /textureGrad\(kbWrMap, kbWrUv, kbWrGx, kbWrGy\)\.b/);
+  assert.match(MODULE, /kbWrM\.y > 0\.5 \? clamp\(textureGrad\(kbWrCol, kbWrUv, kbWrGx, kbWrGy\)\.rgb \/ kbWrCm/);
+  assert.match(MODULE, /of\(this\)\?\.photo \? null : N\?\.kindOf\(this\)/, "no near photograph over a scanned wall");
+});
+
+test("poles are steel laid by the world's three planes, in concrete footings", () => {
+  const m21 = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/21-the-electrical-network-poles-towers.js"), "utf8");
+  assert.ok((m21.match(/poleMetal\(new THREE\.MeshStandardMaterial/g) || []).length >= 6, "street lights, trolley poles, masts, towers, meters, small cells");
+  assert.match(m21, /nearSurface: "metal"/);
+  assert.match(m21, /m\.userData\.nearSurface = "concrete"/);
+  assert.match(m21, /poleFootings\(shafts\.map/);
+  assert.match(MODULE, /metal: \{ tile_m: 1\.2, mean: \[0\.23, 0\.23, 0\.23\], relief: 0\.5, detail: 0\.6, source: "polyhaven:blue_metal_plate" \},/);
+  for (const file of ["metal-color.jpg", "metal-normal.jpg"]) assert.ok(fs.existsSync(path.join(ROOT, "docs/textures/near", file)));
 });
 
 function fakeShader(near) {
@@ -164,7 +201,7 @@ test("the shader goes into a wall's program once, with the near photograph or wi
   assert.equal(SHADER.patch(plain), true);
   assert.match(plain.vertexShader, /varying vec3 kbWrW; varying vec3 kbWrNv;/);
   assert.match(plain.vertexShader, /kbWrW = \(modelMatrix \* kbWrP\)\.xyz/);
-  for (const token of ["textureGrad(kbWrMap", "kbWrShift", "kbWrBent", "directLight.color *= kbLit * kbWrSun;", "sampledDiffuseColor.a"]) assert.ok(plain.fragmentShader.includes(token), token);
+  for (const token of ["textureGrad(kbWrMap", "textureGrad(kbWrCol", "kbWrShift", "kbWrBent", "directLight.color *= kbLit * kbWrSun;", "sampledDiffuseColor.a"]) assert.ok(plain.fragmentShader.includes(token), token);
   // The walk runs before the facing is used, and both after three.js's own chunks.
   assert.ok(plain.fragmentShader.indexOf("#include <color_fragment>") < plain.fragmentShader.indexOf("kbWrF = kbWrOn.x"));
   assert.ok(plain.fragmentShader.indexOf("kbWrF = kbWrOn.x") < plain.fragmentShader.indexOf("#include <normal_fragment_maps>"));

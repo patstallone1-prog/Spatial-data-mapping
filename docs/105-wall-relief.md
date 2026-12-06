@@ -48,7 +48,7 @@ or it is not drawn at all), so it costs nothing: there is no list of "exposed wa
 
 `docs/wall-relief.mjs` holds fourteen, worked out from a seed when first needed (30 to 70 ms each,
 between frames; a wall is drawn plain until its pattern is ready). Each is one 256 or 512 pixel
-RGBA picture: red and green the facing, blue the piece's own shade, alpha the height. Nothing is
+RGBA picture: red and green the facing, blue the height, alpha the piece's own shade. Nothing is
 downloaded. Every pattern repeats without a seam, and coursed ones start each course at a place
 of its own so no joint runs up the wall at the repeat.
 
@@ -73,6 +73,28 @@ Brick, stone and tile walls of buildings were drawn from a photograph laid in th
 A relief's courses could not line up with a photograph's, so for those the wall's picture is now
 the photograph's one average colour, and the courses, each piece's own shade (one brick in eleven
 burnt dark) and the grey of the joints are the pattern's.
+
+### Scanned walls (second round, docs/107)
+
+The worked-out patterns are right in their courses and plain in their surface. Eleven scanned
+walls from Poly Haven (CC0) now stand beside them: each is the scan's own height map, normal map
+and colour, packed as two 1024 pixel pictures (`docs/textures/relief/<id>-nh.jpg`: red and green
+the facing, blue the height; `<id>-color.jpg`: the colour, laid as its light and dark about its
+own mean on the building's colour, so a house keeps its paint). `tools/materials/polyhaven_relief.py`
+fetches and packs them; `docs/textures/relief/sources.json` says what each is and whose.
+
+| Cladding | Scanned walls |
+| --- | --- |
+| Brick, painted brick | red_brick_03, brick_wall_006 |
+| Stone | sandstone_blocks_05, stone_brick_wall_001 |
+| Stucco | plastered_wall, white_stucco, plastered_wall_05 |
+| Wood siding | weathered_plank_siding, blue_painted_planks |
+| Concrete | concrete_wall_004, concrete_wall_007 |
+
+A building takes one of its cladding's patterns by its own id, scanned or worked out; shingle,
+board and batten, vinyl lap and tile have no scan yet and keep the worked-out ones. The pictures
+are downloaded when a wall first needs them (8.6 MB for all eleven) and the wall is drawn plain
+until then. A scanned wall does not also take the near photograph of its material.
 
 ### Where it is on, and what it costs
 
