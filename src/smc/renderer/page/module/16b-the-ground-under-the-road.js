@@ -80,6 +80,8 @@ function underRoadFan(sink, cx, cz, r, from, y, steps) {
   for (let k = 0; k < steps; k += 1) sink.index.push(base, base + k + 2, base + k + 1);
 }
 //: ---- under-road geometry end ----
+//: The pavement shapes the walk fill has drawn (for kerbsideGroundAt's ``shapes``).
+const underFilled = new WeakSet();
 function underRoadMesh(sink, material, surface) {
   if (!sink.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -184,6 +186,7 @@ async function layKerbsideFill() {
   const shapes = new Set();
   for (const list of pavedSegmentGrid.values()) for (const r of list) shapes.add(r);
   for (const r of shapes) {
+    underFilled.add(r);
     if (r.ring) {
       if (r.ring.length < 3) continue;
       const contour = r.ring.map(([x, z]) => new THREE.Vector2(x, z));
@@ -333,7 +336,7 @@ window.kerbsideGapAudit = async (x, z, size = 120, px = 1600, { png = false, ren
     if (cut) cut.value = cutWas;
     sc.background = bg; sc.fog = fog; for (const o of hidden) o.visible = true; rt.dispose();
   }
-  const step = size / px, counts = { road: 0, walk: 0, island: 0, kerbside: 0, building: 0, bare: 0 }, clusters = new Map(), v = new THREE.Vector3();
+  const pixels = [], step = size / px, counts = { road: 0, walk: 0, island: 0, kerbside: 0, building: 0, bare: 0 }, clusters = new Map(), v = new THREE.Vector3();
   for (let row = 0; row < px; row += 1) for (let col = 0; col < px; col += 1) {
     const s = ((px - 1 - row) * px + col) * 4;
     if (!(buf[s] > 235 && buf[s + 1] < 20 && buf[s + 2] > 235)) continue;
@@ -349,6 +352,7 @@ window.kerbsideGapAudit = async (x, z, size = 120, px = 1600, { png = false, ren
       : pavementSurfaceAt(wx, wz) !== null ? "walk" : insideCarriageway(wx, wz, -1.5) ? "kerbside" : null;
     if (!kind) continue;
     counts[kind] += 1;
+    if (pixels.length < 40) pixels.push([+wx.toFixed(3), +wz.toFixed(3), kind]);
     const key = `${Math.floor(wx)}:${Math.floor(wz)}`, cl = clusters.get(key);
     if (cl) cl.n += 1; else clusters.set(key, { x: Math.floor(wx) + 0.5, z: Math.floor(wz) + 0.5, kind, n: 1 });
   }
@@ -359,6 +363,7 @@ window.kerbsideGapAudit = async (x, z, size = 120, px = 1600, { png = false, ren
     kerbside_m2: +(counts.kerbside * px_m2).toFixed(3), building_m2: +(counts.building * px_m2).toFixed(2),
     gap_px: counts.road + counts.walk + counts.island + counts.kerbside, bare_pct: +(100 * counts.bare / (px * px)).toFixed(2),
     kept: [...kept].sort((a, b) => b[1] - a[1]).slice(0, 12),
+    pixels,
     worst: [...clusters.values()].sort((a, b) => b.n - a.n).slice(0, 25).map((q) => [q.x, q.z, q.kind, +(q.n * px_m2).toFixed(3)]),
   };
   if (png) {
@@ -379,4 +384,10 @@ window.kerbsideGroundAt = (x, z) => ({
   pavement: pavementTopAt(x, z) ?? null, laid: pavementSurfaceAt(x, z), island: surveyedIslandAt(x, z),
   band: insideCarriageway(x, z, -UNDER_ROAD.side_m),
   in_window: typeof detailClipBox === "undefined" || inBoxSet(detailClipBox.value, x, z),
+  // The laid pavement shapes over this point: a ring's vertex count and signed area, or a
+  // segment's half width; and whether the walk fill drew it.
+  shapes: (pavedSegmentGrid.get(Math.floor(x / PAVED_SEGMENT_CELL_M) * 1048576 + Math.floor(z / PAVED_SEGMENT_CELL_M)) || [])
+    .filter((r) => (r.ring ? nearRing(r.ring, x, z, 0) : onPavedSegment(r, x, z)))
+    .map((r) => (r.ring ? { ring: r.ring.length, area: +(r.ring.reduce((a, [px, pz], i) => { const [qx, qz] = r.ring[(i + 1) % r.ring.length]; return a + px * qz - qx * pz; }, 0) / 2).toFixed(2), top: r.top, filled: underFilled.has(r) }
+      : { half: r.half, top: r.top, filled: underFilled.has(r) })),
 });

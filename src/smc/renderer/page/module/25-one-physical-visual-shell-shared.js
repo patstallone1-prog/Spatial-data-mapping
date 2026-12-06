@@ -100,8 +100,10 @@ function homeStoreyHeight(entry, height) {
 //: shop's ceiling and its parapet stand four and a half to six and a half metres, and two storeys
 //: over a shop are seven at the least. Counting storeys by height alone drew a flat with windows
 //: on top of a one-storey cafe.
-const SHOP_ONE_STOREY_MAX_M = 7.0;
+//: (The limit is inside the function: buildings are built by modules that run before this one,
+//: and a constant declared here is not yet set when they call it.)
 function singleStoreyShop(way, height) {
+  const SHOP_ONE_STOREY_MAX_M = 7.0;
   if (!(height < SHOP_ONE_STOREY_MAX_M) || typeof hasStorefront !== "function" || !hasStorefront(way) || way.inferredShop) return false;
   const said = [Number(way.tags?.["building:levels"] || way.levels), Number(frontageFitFor(way)?.storey_constraint?.storeys)];
   return !said.some((n) => Number.isInteger(n) && n > 1);

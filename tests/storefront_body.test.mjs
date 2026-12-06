@@ -239,7 +239,11 @@ test("every store has a door, and every door a handle; a low shop building is on
   const renderer = read("docs/storefront-renderer.mjs");
   assert.match(renderer, /box\(X, x, o\.v \+ 1\.05, 0\.17, 0\.034, 0\.56, 0\.034, pullC\)/);
   const shell = read("src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js");
-  const a = shell.indexOf("const SHOP_ONE_STOREY_MAX_M"), b = shell.indexOf("function regularHomeWindows(");
+  const a = shell.indexOf("function singleStoreyShop("), b = shell.indexOf("function regularHomeWindows(");
+  // Buildings are built by modules that run before module 25: the rule must not lean on a
+  // constant declared at module 25's top level (it stopped the whole world at "Building the streets").
+  const fn = shell.slice(a, shell.indexOf("\n}\n", a));
+  for (const name of fn.match(/\b[A-Z][A-Z0-9_]{3,}\b/g) || []) assert.ok(fn.includes(`const ${name} =`), `${name} is declared outside singleStoreyShop`);
   const make = new Function("hasStorefront", "frontageFitFor", `const HOME_STOREY_MAX_M = 7.0;\n${shell.slice(a, b)}\nreturn { singleStoreyShop, homeStoreyCount };`);
   const shops = (w) => Boolean(w.shops?.length);
   const { singleStoreyShop, homeStoreyCount } = make(shops, (w) => w.fit || null);
