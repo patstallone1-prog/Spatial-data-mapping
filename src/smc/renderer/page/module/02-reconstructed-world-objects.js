@@ -883,7 +883,9 @@ PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
   if (material?.userData?.kbIndoor) shader.fragmentShader = `#define KB_INDOOR\n#define KB_INDOOR_SKY ${PROXY_LIGHT.indoorSky.toFixed(3)}\n` + shader.fragmentShader;
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;")
     .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 kbPLp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nkbPLp = instanceMatrix * kbPLp;\n#endif\nkbPLw = (modelMatrix * kbPLp).xyz; }");
-  shader.fragmentShader = shader.fragmentShader
+  // (KB_PROXY_LIGHT: the stand-in's maps are in this program -- the concrete's weather reads them
+  // for where a tree's crown is overhead and where a wall shuts off the sky.)
+  shader.fragmentShader = ("#define KB_PROXY_LIGHT\n" + shader.fragmentShader)
     .replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;\nuniform sampler2D kbPLMap; uniform sampler2D kbPLBounce; uniform vec4 kbPLBox; uniform vec4 kbPLK; uniform vec3 kbPLSun; uniform sampler2D kbPLLampMap; uniform vec4 kbPLLamp;\nuniform sampler2D kbFSMap; uniform sampler2D kbFSMoving; uniform mat4 kbFSMat; uniform vec4 kbFSK; uniform vec3 kbFSDir; uniform mat4 kbFSMatM; uniform vec4 kbFSW; uniform vec2 kbSOpt;\nfloat kbFSLit(sampler2D kbFSm, vec2 kbFSuv, float kbFSz) { return step(kbFSz, texture2D(kbFSm, kbFSuv).r); }\nfloat kbFSPcf(sampler2D kbFSm, vec2 kbFSuv, float kbFSz, float kbFSt) { vec2 kbFt = kbFSuv / kbFSt - 0.5, kbFf = fract(kbFt), kbFb = (floor(kbFt) + 0.5) * kbFSt; return mix(mix(kbFSLit(kbFSm, kbFb, kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt, 0.0), kbFSz), kbFf.x), mix(kbFSLit(kbFSm, kbFb + vec2(0.0, kbFSt), kbFSz), kbFSLit(kbFSm, kbFb + vec2(kbFSt), kbFSz), kbFf.x), kbFf.y); }\n\n// The fine shadow at this point: 1 lit, 0 in shadow; kbFe how much the fine map has to say here\n// (0 outside its square, with it off, or on a surface turned from the sun).\nfloat kbFine(vec3 kbN, out float kbFe) {\n  kbFe = 0.0;\n  if (kbFSK.x <= 0.0) return 1.0;\n  // How square the surface is to the sun. Lit at a slant, the depth across one texel of the map\n  // changes by the texel times the slope's tangent: a fixed bias let each texel shade itself, a\n  // checker of 5.5 cm squares that crawled as the sun moved (docs/100 4.2). The bias grows with the\n  // tangent, and a surface nearly edge-on to the sun -- which the sun hardly lights anyway -- is\n  // left to the stand-in's own shadow.\n  float kbNL = dot(kbN, kbFSDir), kbNLc = clamp(kbNL, 0.0, 1.0);\n  float kbTan = min(10.0, sqrt(max(0.0, 1.0 - kbNLc * kbNLc)) / max(kbNLc, 0.05));\n  vec4 kbFw = vec4(kbPLw + kbN * (kbFSK.z * (1.0 - 0.7 * kbNLc)), 1.0);\n  vec4 kbFp = kbFSMat * kbFw, kbFm = kbFSMatM * kbFw;\n  vec2 kbFi = min(kbFp.xy, 1.0 - kbFp.xy);\n  kbFe = smoothstep(0.0, 1.0, clamp(min(kbFi.x, kbFi.y) * 8.0, 0.0, 1.0)) * kbFSK.x * step(kbFp.z, 1.0) * step(0.0, kbFp.z) * smoothstep(0.03, 0.12, kbNL);\n  if (kbFe <= 0.0) return 1.0;\n  float kbFz = kbFp.z - kbFSK.w * (1.0 + kbTan);\n  // The still map was drawn with the sun a little back along its path: the point's line to the sun\n  // now is followed across it (fine-shadows.mjs warp). First the thing that shaded it then, so far\n  // along; else a few steps out toward the sun. The first that stands in the line is what shades\n  // it now, and the map is read there.\n  vec2 kbFuv = kbFp.xy; float kbFzs = kbFz;\n  if (kbFSW.w > 0.0) {\n    float kbFk = 1.0 / 699.0, kbFhit = -1.0;\n    float kbFt0 = max(0.0, (kbFz - texture2D(kbFSMap, kbFp.xy).r) / kbFk);\n    if (kbFt0 > 0.05 && texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFt0).r < kbFz - kbFt0 * kbFSW.z - 0.0004) kbFhit = kbFt0;\n    for (int kbFj = 0; kbFj < 4; kbFj++) {\n      if (kbFhit >= 0.0) break;\n      float kbFtj = kbFj == 0 ? 1.5 : kbFj == 1 ? 5.0 : kbFj == 2 ? 12.0 : 26.0;\n      if (texture2D(kbFSMap, kbFp.xy + kbFSW.xy * kbFtj).r < kbFz - kbFtj * kbFSW.z - 0.0004) kbFhit = kbFtj;\n    }\n    float kbFtu = kbFhit >= 0.0 ? kbFhit : kbFt0;\n    kbFuv = kbFp.xy + kbFSW.xy * kbFtu; kbFzs = kbFz - kbFtu * kbFSW.z;\n  }\n  return min(kbFSPcf(kbFSMap, kbFuv, kbFzs, kbFSK.y), kbFSPcf(kbFSMoving, kbFm.xy, kbFm.z - kbFSK.w * (1.0 + kbTan), kbFSK.y));\n}")
     .replace("#include <lights_fragment_begin>", `float kbLit = 1.0, kbSky = 1.0; vec3 kbBnc = vec3(0.0);
 #ifdef KB_INDOOR
@@ -930,9 +932,13 @@ if (kbPLK.w > 0.0) {
   }
 }
 #endif
-${begin.replace(call, `${call}\n directLight.color *= kbLit;`)}
+${begin.replace(call, `${call}\n directLight.color *= kbLit;\n#ifdef KB_CONCRETE\n directLight.color *= ${PROXY_LIGHT.concrete("sun")};\n#endif`)}
 #if defined( RE_IndirectDiffuse )
 irradiance = irradiance * kbSky + kbBnc;
+#ifdef KB_CONCRETE
+// (Concrete in the open takes the sky a little cooler than the sun; in shadow, cooler and darker.)
+irradiance *= mix(${PROXY_LIGHT.concrete("shade")}, ${PROXY_LIGHT.concrete("open")}, kbLit);
+#endif
 #endif`)
     // The sun's glint off a surface that is lit plainly (PLAIN_LIGHT: a matt wall, a road) or is
     // gloss paint on a simple material (a car: KB_GLOSS, its roughness). One microfacet lobe for
@@ -1012,6 +1018,17 @@ radiance *= mix(1.0, kbSky * (0.4 + 0.6 * kbLit), min(1.0, kbPLK.x) * kbPLK.w);
 //: surface already has (its light and dark about its own average), so a measured shade -- a
 //: road's, a house's paint -- is kept and there is no ring where the colour changes.
 //: A material says what it is by its map (``mark(texture, kind)``) or by ``userData.nearSurface``.
+//: How concrete takes the light (docs/112, the plan's "sunlight, illumination and shadows"): the
+//: city's one sun and sky are not changed -- only what the concrete family makes of them. In the
+//: sun it is a little brighter and warmer (pale concrete throws the sun back); the sky's light
+//: on it in the open is a touch cooler; in shadow, cooler again and darker, so a tree's or a
+//: building's shade on a walk reads as shade and not as a greyer sunlit walk. (Each is a colour
+//: the light is multiplied by. ``enabled`` false: all ones.)
+PROXY_LIGHT.concreteLight ||= { enabled: true, sun: [1.1, 1.04, 0.94], open: [0.96, 0.98, 1.02], shade: [0.78, 0.83, 0.92] };
+PROXY_LIGHT.concrete ||= function (which) {
+  const c = this.concreteLight.enabled ? this.concreteLight[which] : [1, 1, 1];
+  return `vec3(${c.map((v) => Number(v).toFixed(3)).join(", ")})`;
+};
 const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
   near: { value: new THREE.Vector3(32, 58, 1) },     // full within x, faded by y (m); z: on (1) or off (0)
   kinds: {
@@ -1455,6 +1472,9 @@ NEAR_SURFACE.concreteWeather ||= {
   crack: [0.01, 0.17], crack_dark: 0.5, aggregate: 0.07,
   // (A curb or an apron: one pour, a shade darker than the walk; its faces streaked.)
   lip_tone: 0.93, face_streak: 0.2,
+  // By place: under a tree's crown, by a wall, along the walk's middle where feet go (less
+  // dirt there, a touch paler and smoother).
+  tree: 0.14, wall: 0.09, moss: [0.9, 1.0, 0.86], feet: 0.45, feet_pale: 0.025, feet_smooth: 0.05,
 };
 //: The noise the weather is made of (a hash, a value noise, two octaves of it).
 NEAR_SURFACE.weatherPars ||= `
@@ -1493,6 +1513,20 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   // Spots: gum and grime, in two sizes, more of them on old concrete; none on a face.
   float kbWxSpots = kbSwUp * (${f(X.spot.dark)} * kbWxSpot(kbWxP, ${f(X.spot.cell_m)}, ${f(X.spot.r_m[0])}, ${f(X.spot.r_m[1])}, mix(${f(X.spot.share[0])}, ${f(X.spot.share[1])}, kbWxAge), kbSwPx)
     + ${f(X.speck.dark)} * kbWxSpot(kbWxP + 13.7, ${f(X.speck.cell_m)}, ${f(X.speck.r_m[0])}, ${f(X.speck.r_m[1])}, mix(${f(X.speck.share[0])}, ${f(X.speck.share[1])}, kbWxAge), kbSwPx));
+  // Where it is (docs/112): under a tree's crown, by a wall that shuts off the sky (both read
+  // from the stand-in light's own maps, metres to a texel: zones, not edges), and along the
+  // middle of the walk where feet go.
+  float kbWxTree = 0.0, kbWxWall = 0.0;
+  #ifdef KB_PROXY_LIGHT
+  if (kbPLK.w > 0.0) {
+    vec2 kbWxAt = kbPLw.xz - kbPLBox.xy, kbWxUv = vec2(kbWxAt.x, -kbWxAt.y) * kbPLBox.z + 0.5;
+    if (kbWxUv.x > 0.0 && kbWxUv.y > 0.0 && kbWxUv.x < 1.0 && kbWxUv.y < 1.0) {
+      kbWxTree = texture2D(kbPLBounce, kbWxUv).a * kbSwUp;
+      kbWxWall = clamp(1.0 - texture2D(kbPLMap, kbWxUv).g, 0.0, 1.0) * kbSwUp;
+    }
+  }
+  #endif
+  float kbWxFeet = ${walk && !median ? `smoothstep(0.7, 1.2, kbSwLipD) * (1.0 - smoothstep(2.6, 3.4, kbSwLipD)) * step(kbSwLipD, 8.0)` : "0.0"};
   // A hairline crack across an old square now and then: its own line, wandering.
   float kbWxCrack = 0.0;
   ${walk && !median ? `{
@@ -1508,14 +1542,19 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   float kbWxAgg = (kbWxH(floor(kbWxP * 230.0)) - 0.5) * (1.0 - smoothstep(0.0015, 0.006, kbSwPx));
   // A face (the curb's): streaks down it, dirt from the road.
   float kbWxFace = (1.0 - kbSwUp) * (0.4 + 0.6 * kbWxN(vec2(dot(kbWxP, vec2(7.3, 5.1)), 0.5)));
-  float kbWxDirt = clamp(${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.gutter)} * kbWxGutter + ${f(X.joint_dirt)} * kbWxJoint + ${f(X.face_streak)} * kbWxFace, 0.0, 0.5);
+  // (Under a tree: sap, leaf stain and damp, in the blotches' own shapes. By a wall: dust and
+  // grime where the rain does not wash. Where feet go: cleaner.)
+  float kbWxPlaced = ${f(X.tree)} * kbWxTree * (0.35 + 0.65 * kbWxB) + ${f(X.wall)} * kbWxWall * (0.3 + 0.7 * kbWxN(kbWxP * 1.7 + 53.0));
+  float kbWxDirt = clamp((${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.joint_dirt)} * kbWxJoint) * (1.0 - ${f(X.feet)} * kbWxFeet) + kbWxPlaced + ${f(X.gutter)} * kbWxGutter + ${f(X.face_streak)} * kbWxFace, 0.0, 0.55);
   vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${f(X.tone[0])}, ${f(X.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
   kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${f(X.grey_old)} * kbWxOld);
   kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
   kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack_dark)} * kbWxCrack) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
+  // Moss in the joints under a tree, a faint green; the walk's worn middle a touch paler.
+  kbWxC *= mix(vec3(1.0), ${v3(X.moss)}, ${walk ? "kbSwGroove" : "0.0"} * kbWxTree) * (1.0 + ${f(X.feet_pale)} * kbWxFeet);
   diffuseColor.rgb = kbWxC;
   // Dirt is rougher; gum is smoother; a crack is a shadow.
-  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0), 0.6, 0.97);
+  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet, 0.6, 0.97);
 }`;
 };
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {
@@ -1755,6 +1794,8 @@ if (kbNsNear.z * kbNsTile.z > 0.0 && kbNsTile.y > 0.0) {
   normal = normalize(mix(normal, normalize((viewMatrix * vec4(kbNsBent, 0.0)).xyz), kbNsF));
 }
 ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
+  // (Every scored kind is concrete: how it takes the sun and the shade, PROXY_LIGHT.concreteLight.)
+  if (scored) shader.fragmentShader = "#define KB_CONCRETE\n" + shader.fragmentShader;
   // A square's roughness (scoredColor's kbSwRough) is the material's from here on, the sun's glint too.
   if ((scored === "walk" || scored === "median") && shader.fragmentShader.includes("#include <roughnessmap_fragment>")) {
     shader.fragmentShader = "#define KB_SW_ROUGH\n" + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kbSwRough;");

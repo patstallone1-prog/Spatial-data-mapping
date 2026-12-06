@@ -395,6 +395,7 @@ export function buildWaterworks(THREE, tiles, {
     if (!dishCells.has(key)) dishCells.set(key, []);
     dishCells.get(key).push(seat);
   }
+  counts.gutter_dishes = [...dishCells.values()].reduce((n, list) => n + list.length, 0);
   //: A drain's dish in the gutter at a point on the kerb's line.
   const dishAt = (x, z) => {
     let dip = 0;
