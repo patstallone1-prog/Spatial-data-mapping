@@ -886,6 +886,64 @@ const KB_PAD_NEAR = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.2, 1.2], [-1.2
 //: pads, fit, sides }]. (``?islands=raw`` draws the evidence rings as given, for comparing.)
 const ISLAND_RAW = /[?&]islands=raw\b/.test(globalThis.location?.search || "");
 const kbIslandStats = { signPoles: 0, polesMoved: 0, evidence: 0, kept: 0, unconfirmedKept: 0, unconfirmedLeft: 0, islands: 0, shapes: 0, sidesMost: 0, split: 0, poles: 0, pads: 0, fitLow: 0 };
+//: A long island's outline with the parts of it that lie in a junction's box taken out
+//: (docs/110). The survey draws some medians as one outline straight across a cross street
+//: (Fillmore's, lines 9184 and 9185, across Bay Street): the photograph has two medians there,
+//: each ending in a nose at its crosswalk, and open roadway between. The outline is walked along
+//: its length; where its middle is in a junction's box for ``JUNCTION_CUT.least_m`` or more it is
+//: cut square across at the box's edges and the part in the box dropped. ``inBox(x, z)``. Returns
+//: the pieces (the outline itself where nothing is cut).
+const JUNCTION_CUT = { step_m: 0.5, least_m: 3.0, piece_m: 2.5, long: 3.0 };
+function kbRingOutOfJunctions(ring, inBox, J = JUNCTION_CUT) {
+  if (!ring || ring.length < 3 || typeof inBox !== "function") return [ring];
+  // Its length: the way between its two furthest corners.
+  let far = 0, ua = ring[0], ub = ring[1];
+  for (let i = 0; i < ring.length; i += 1) for (let j = i + 1; j < ring.length; j += 1) { const d = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]); if (d > far) { far = d; ua = ring[i]; ub = ring[j]; } }
+  if (far < J.least_m + 2 * J.piece_m) return [ring];
+  const ux = (ub[0] - ua[0]) / far, uz = (ub[1] - ua[1]) / far;
+  const ts = ring.map(([x, z]) => (x - ua[0]) * ux + (z - ua[1]) * uz), vs = ring.map(([x, z]) => -(x - ua[0]) * uz + (z - ua[1]) * ux);
+  const width = Math.max(...vs) - Math.min(...vs);
+  if (far < width * J.long) return [ring];
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  // Its middle at a length along it: half way between where a line across it enters and leaves.
+  const midAt = (t) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < ring.length; i += 1) {
+      const j = (i + 1) % ring.length, a = ts[i], b = ts[j];
+      if ((a - t) * (b - t) > 0 || a === b) continue;
+      const v = vs[i] + (vs[j] - vs[i]) * (t - a) / (b - a);
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    return lo <= hi ? (lo + hi) / 2 : null;
+  };
+  const cuts = [];
+  let from = null;
+  for (let t = t0 + J.step_m / 2; t <= t1 + J.step_m; t += J.step_m) {
+    const v = t < t1 ? midAt(t) : null;
+    const inside = v !== null && inBox(ua[0] + ux * t - uz * v, ua[1] + uz * t + ux * v);
+    if (inside && from === null) from = t - J.step_m / 2;
+    if (!inside && from !== null) { if (t - J.step_m / 2 - from >= J.least_m) cuts.push([from, t - J.step_m / 2]); from = null; }
+  }
+  if (!cuts.length) return [ring];
+  // What is left between the cuts, each clipped square across at its two ends.
+  const clip = (poly, at, keepAbove) => {
+    const out = [];
+    for (let i = 0; i < poly.length; i += 1) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const sa = ((a[0] - ua[0]) * ux + (a[1] - ua[1]) * uz - at) * (keepAbove ? 1 : -1), sb = ((b[0] - ua[0]) * ux + (b[1] - ua[1]) * uz - at) * (keepAbove ? 1 : -1);
+      if (sa >= 0) out.push(a);
+      if ((sa > 0 && sb < 0) || (sa < 0 && sb > 0)) { const k = sa / (sa - sb); out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
+    }
+    return out;
+  };
+  const pieces = [];
+  let start = t0;
+  for (const [a, b] of cuts.concat([[t1, t1]])) {
+    if (a - start >= J.piece_m) { const piece = clip(clip(ring, start, true), a, false); if (piece.length >= 3) pieces.push(piece); }
+    start = b;
+  }
+  return pieces;
+}
 async function kbBuildIslands(B = ISLAND_BUILD) {
   const cands = await kbIslandEvidence(B);
   kbIslandStats.evidence = cands.length;
@@ -897,6 +955,21 @@ async function kbBuildIslands(B = ISLAND_BUILD) {
     return ok;
   });
   kbIslandStats.kept = used.length;
+  // A survey outline drawn across a cross street: its parts in the junction's box are roadway.
+  // Each piece left keeps the lights and pads that stand on it or by it.
+  if (typeof insideJunctionBox === "function") for (let i = used.length - 1; i >= 0; i -= 1) {
+    const c = used[i];
+    if (!String(c.id).startsWith("survey:")) continue;
+    const pieces = kbRingOutOfJunctions(c.ring, insideJunctionBox);
+    if (pieces.length === 1 && pieces[0] === c.ring) continue;
+    kbIslandStats.junctionCut = (kbIslandStats.junctionCut || 0) + 1;
+    const boxOf = (r) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } return b; };
+    const parts = pieces.map((ring, k) => ({ ...c, id: `${c.id}/${k}`, ring, box: boxOf(ring), poles: [], pads: [] }));
+    const nearest = (x, z) => { let best = null, d = B.pole_reach_m; for (const part of parts) { const q = kbInRing(x, z, part.ring) ? 0 : kbRingDist(x, z, part.ring); if (q <= d) { d = q; best = part; } } return best; };
+    for (const pole of c.poles) nearest(pole[0], pole[1])?.poles.push(pole);
+    for (const pad of c.pads) nearest(pad.at[0], pad.at[1])?.pads.push(pad);
+    used.splice(i, 1, ...parts);
+  }
   // Evidence near each other is one island's (union-find on their boxes, within join_m).
   const parent = used.map((_, i) => i), find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   for (let i = 0; i < used.length; i += 1) for (let j = i + 1; j < used.length; j += 1) {
@@ -1976,6 +2049,10 @@ function addDividedMedians() {
 // The corner pieces, once every pavement that meets at one is down; then the square at every
 // corner of every junction, which completes the corners no way ends at (addJunctionSquares).
 const cornersLaid = addPavementCorners();
+// (And the corners no square piece fits: closed with their two kerb lines. docs/110.)
+const cornersClosed = addPavementCornerClosings();
+// (And round every junction, what is left bare is concrete, low: the junction's floor.)
+const junctionFloorCells = addJunctionFloors();
 const squaresLaid = addJunctionSquares();
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const frontageFilled = await runStepsSliced(addFrontageFillSteps());

@@ -1274,11 +1274,226 @@ function addPavementCorners() {
       stampPaved([lonLatFromXZ(K0[0], -K0[1]), lonLatFromXZ(C[0], -C[1])],
                  Math.hypot(A0[0] - K0[0], A0[1] - K0[1]), top, false);
       stampPavedRing([K0, A0, C, B0].map(([east, north]) => [east, -north]), top);
+      pavementCornerPieces.add(`${leg.id}:${side}`); pavementCornerPieces.add(`${corner.B.id}:${-side}`);
       laid += 1;
     }
   }
   return laid;
 }
+
+//: The corners a square piece was laid at (by leg and side, both legs of each).
+const pavementCornerPieces = new Set();
+//: A corner with no square piece (docs/110): its two kerb lines do not meet in front of the
+//: junction on both legs, or its cuts failed their checks, and both pavements were pulled back
+//: flat, leaving the ground between their ends bare -- the low underlay showing through it, in
+//: wedges against the road ("missing chunks of sidewalk at corners"). Such a corner is closed
+//: with the plainest shape that joins the two ends: each pavement's end edge, the two kerb lines
+//: carried on to where they meet (two straight lines, one corner) or, where they do not meet in
+//: front of both ends, one straight kerb from end to end; the back the same. Laid as the walk
+//: is, with its kerb faces. ``kerbsidePavementCorners()`` reports what was closed and what is
+//: still open.
+const CORNER_CLOSING = { cut_max_m: 45, area_max_m2: 420, over_m: 0.5, past_m: 0.75, turn_deg: [15, 205], paved_most: 0.45, road_most: 0.2 };
+const cornerClosingStats = { closed: 0, onRoad: 0, island: 0, shape: 0, open: [], list: [] };
+function cornerClosingRings(frame, innerA, innerB, A, B, C = CORNER_CLOSING, straight = false) {
+  const a0 = frame.alongA(A.cut, innerA), a1 = frame.alongA(A.cut, innerA + A.width);
+  const b0 = frame.alongB(B.cut, innerB), b1 = frame.alongB(B.cut, innerB + B.width);
+  const within = ([t, u]) => t > 0 && u > 0 && t <= A.cut + C.over_m && u <= B.cut + C.over_m;
+  const kAt = frame.meet(innerA, innerB), oAt = frame.meet(innerA + A.width, innerB + B.width);
+  // (``straight``: no kerb corner -- one straight kerb from end to end -- where the corner itself
+  // would stand in the roadway.)
+  const K = !straight && within(kAt) ? frame.alongA(kAt[0], innerA) : null;
+  const O = within(oAt) ? frame.alongA(oAt[0], innerA + A.width) : null;
+  // Each ring fans from its first corner (kept first whichever way round it is turned to face
+  // up); ``kerb``: its sides that are kerb.
+  const facing = ({ ring, kerb }) => {
+    const n = ring.length, area = ring.reduce((sum, q, i) => sum + q[0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * q[1], 0);
+    if (area > 0) return { ring, kerb };
+    const at = (i) => (i === 0 ? 0 : n - i);
+    return { ring: [ring[0], ...ring.slice(1).reverse()], kerb: kerb.map(([a, b]) => [at(a), at(b)]) };
+  };
+  if (K && O) return [{ ring: [K, O, a1, a0], kerb: [[3, 0]] }, { ring: [K, b0, b1, O], kerb: [[0, 1]] }].map(facing);
+  if (K) return [{ ring: [K, b0, b1, a1, a0], kerb: [[4, 0], [0, 1]] }].map(facing);
+  if (O) return [{ ring: [O, a1, a0, b0, b1], kerb: [[2, 3]] }].map(facing);
+  return [{ ring: [a0, b0, b1, a1], kerb: [[0, 1]] }].map(facing);
+}
+//: The next leg round the junction on this side whatever its name or angle (cornerNeighbour
+//: keeps to a square piece's angles): a closing is asked of every wedge between two legs.
+function cornerNeighbourAny(leg, side, C = CORNER_CLOSING) {
+  let best = null, bestTurn = Infinity;
+  for (const other of cornerLegsAt(leg)) {
+    if (other === leg || other.way._junctionInternal) continue;
+    let turn = other.bearing - leg.bearing;
+    turn = ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    if (side < 0) turn = (2 * Math.PI - turn) % (2 * Math.PI);
+    if (turn < 1e-6) continue;
+    if (turn < bestTurn) { best = other; bestTurn = turn; }
+  }
+  const degrees = (bestTurn * 180) / Math.PI;
+  return best && degrees >= C.turn_deg[0] && degrees <= C.turn_deg[1] ? best : null;
+}
+//: The underlay's triangles that lie wholly on a carriageway or in a junction's box, taken out
+//: (docs/110). The underlay is a low sheet under the walk, eleven centimetres under the road's
+//: top; its run is kept off the carriageway by its middle line, but it is metres wide, and at a
+//: junction's mouth its far side lay under the roadway. Stood on the ground its long triangles
+//: rose through the road between their corners: wedges of pale concrete and asphalt in a star.
+function underlayOffRoad(mesh) {
+  const g = mesh?.geometry, index = g?.getIndex?.(), pos = g?.getAttribute?.("position");
+  if (!index || !pos || typeof insideCarriageway !== "function") return mesh;
+  const I = index.array, keep = [];
+  const on = (x, z) => insideCarriageway(x, z, 0.25) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z));
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const ax = pos.getX(a), az = pos.getZ(a), bx = pos.getX(b), bz = pos.getZ(b), cx = pos.getX(c), cz = pos.getZ(c);
+    if (on(ax, az) && on(bx, bz) && on(cx, cz) && on((ax + bx + cx) / 3, (az + bz + cz) / 3)) { underlayOffRoad.cut += 1; continue; }
+    keep.push(a, b, c);
+  }
+  if (keep.length !== I.length) g.setIndex(keep);
+  // And its corners that stand on a roadway are sunk well under it: a triangle that runs from
+  // the pavement's side out under the road then falls away beneath the asphalt instead of
+  // riding at its height (long as these triangles are, they crossed it).
+  for (let i = 0; i < pos.count; i += 1) {
+    if (!on(pos.getX(i), pos.getZ(i))) continue;
+    pos.setY(i, pos.getY(i) - UNDERLAY_SUNK_M);
+    underlayOffRoad.sunk += 1;
+  }
+  pos.needsUpdate = true;
+  return mesh;
+}
+//: How far under the road's top an underlay's corner on the roadway is put.
+const UNDERLAY_SUNK_M = 0.6;
+underlayOffRoad.cut = 0; underlayOffRoad.sunk = 0;
+function addPavementCornerClosings() {
+  const S = cornerClosingStats, C = CORNER_CLOSING;
+  const seen = new Set();
+  const note = (at, why, shape = null) => { S[why] = (S[why] || 0) + 1; if (S.open.length < 400) S.open.push([...at, why, shape]); };
+  for (const leg of cornerLegs) {
+    if (leg.way._junctionInternal) continue;
+    for (const side of [1, -1]) {
+      const key = `${leg.id}:${side}`;
+      if (pavementCornerPieces.has(key)) continue;
+      const B = cornerNeighbourAny(leg, side);
+      if (!B) continue;
+      const pair = side > 0 ? `${leg.id}:${B.id}` : `${B.id}:${leg.id}`;
+      if (seen.has(pair)) continue;
+      seen.add(pair);
+      if (pavementCornerPieces.has(`${B.id}:${-side}`)) continue;
+      const at = [+(leg.x).toFixed(1), +(-leg.y).toFixed(1)];
+      const frame = cornerFrame(leg, B, side);
+      if (!frame) continue;
+      // Each pavement's end as it was laid; where one was not laid up to a cut here, the end it
+      // would have had: just past the kerb corner and out of the junction's box.
+      const innerA = legInner(leg, side), innerB = legInner(B, -side);
+      const [tK, uK] = frame.meet(innerA, innerB);
+      const laidA = pavementCornerLaid.get(key), laidB = pavementCornerLaid.get(`${B.id}:${-side}`);
+      const endOf = (laid, l, along) => (laid && laid.cut > 0 && laid.width > 0 ? { cut: laid.cut, width: laid.width }
+        : { cut: Math.min(C.cut_max_m, Math.max(l.boxExit || 0, along > 0 && along < C.cut_max_m ? along : 0) + C.past_m), width: Math.max(1.2, Math.min(l.walk || 2.4, 4.5)), nominal: true });
+      const mine = endOf(laidA, leg, tK), theirs = endOf(laidB, B, uK);
+      if (mine.cut > C.cut_max_m || theirs.cut > C.cut_max_m) { note(at, "shape"); continue; }
+      // On the road after all, in a building, or on a surveyed island: asked of each ring's
+      // middle and of its corners pulled a little way in; none may be. Tried first with the kerb
+      // corner, then (an acute corner's tip reaches into the junction, a wide one's lies out in
+      // the roadway) with one straight kerb. And laid only where the ground is bare: a street
+      // that carries on has its pavement there already.
+      const legs = [leg.way, B.way];
+      const onRoad = ([sx, sy]) => onAnotherCarriageway(sx, -sy, 0.15, legs) || (typeof insideJunctionBox === "function" && insideJunctionBox(sx, -sy));
+      const inBuilding = ([sx, sy]) => typeof buildingAt === "function" && Boolean(buildingAt(sx, -sy));
+      const areaOf = (r) => Math.abs(r.reduce((sum, q, i) => sum + q[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * q[1], 0)) / 2;
+      let rings = null, samples = null, area = 0, why = "shape", refused = null;
+      for (const straight of [false, true]) {
+        const tryRings = cornerClosingRings(frame, innerA, innerB, mine, theirs, C, straight);
+        const tryArea = tryRings.reduce((sum, r) => sum + areaOf(r.ring), 0);
+        if (!(tryArea > 0.2 && tryArea < C.area_max_m2)) { why = "shape"; continue; }
+        const pts = [];
+        for (const { ring } of tryRings) {
+          const mid = [ring.reduce((sum, q) => sum + q[0], 0) / ring.length, ring.reduce((sum, q) => sum + q[1], 0) / ring.length];
+          pts.push(mid);
+          for (const q of ring) for (const k of [0.08, 0.3]) pts.push([q[0] + (mid[0] - q[0]) * k, q[1] + (mid[1] - q[1]) * k]);
+          for (let i = 0; i < ring.length; i += 1) { const q = ring[i], r2 = ring[(i + 1) % ring.length]; pts.push([(q[0] + r2[0]) / 2 + (mid[0] - (q[0] + r2[0]) / 2) * 0.08, (q[1] + r2[1]) / 2 + (mid[1] - (q[1] + r2[1]) / 2) * 0.08]); }
+        }
+        refused = tryRings.map((r) => r.ring.map((q) => [+q[0].toFixed(1), +(-q[1]).toFixed(1)]));
+        // (With the straight kerb a few of its points may touch a third way's edge: its ends
+        // stand on the two kerb lines, where another street's mouth begins.)
+        const roadPts = pts.filter(onRoad).length;
+        if (straight ? roadPts > pts.length * C.road_most || onRoad(pts[0]) : roadPts > 0) { why = "onRoad"; continue; }
+        if (pts.some(inBuilding)) { why = "building"; continue; }
+        rings = tryRings; samples = pts; area = tryArea;
+        break;
+      }
+      if (!rings) { note(at, why, refused); continue; }
+      if (cornerOnSurveyedIsland(samples.map(([sx, sy]) => [sx, -sy]))) { S.island += 1; continue; }
+      const paved = samples.filter(([sx, sy]) => pavementTopAt(sx, -sy) !== undefined).length;
+      if (paved > samples.length * C.paved_most) { S.paved = (S.paved || 0) + 1; continue; }
+      const like = laidA || laidB || { y: ROAD_TOP_M + KERB_FALLBACK / 2 - KERBSIDE_BELOW_MAPPED_M, thickness: KERB_FALLBACK, color: 0xffffff, opacity: 1.0 };
+      const top = like.y + like.thickness / 2;
+      let made = false;
+      for (const { ring, kerb } of rings) {
+        const mesh = squarePavementMesh(ring, kerb, () => top, ROAD_TOP_M - 0.02, (q) => q[0] / WALK_UV_M, (q) => q[1] / WALK_UV_M, like.color, like.opacity);
+        if (!mesh) continue;
+        mesh.userData.basis = "inferred";
+        mesh.userData.from = "corner_closing";
+        addMerged(`walk:walk:${(Math.round(like.thickness / 0.05) * 0.05).toFixed(2)}`, mesh, "walk");
+        stampPavedRing(ring.map(([east, north]) => [east, -north]), top);
+        made = true;
+      }
+      if (made) { S.closed += 1; if (mine.nominal || theirs.nominal) S.nominal = (S.nominal || 0) + 1; pavementCornerPieces.add(key); pavementCornerPieces.add(`${B.id}:${-side}`); if (S.list.length < 400) S.list.push([...at, +area.toFixed(1)]); }
+      else note(at, "shape");
+    }
+  }
+  return S.closed;
+}
+//: A junction's floor (docs/110): round every junction, the ground nothing else is laid on --
+//: not roadway, not pavement, not a building, not an island -- is the walk's concrete, as the
+//: property-line underlay is along a street: a low sheet (eleven centimetres under the road's
+//: top, under every yard, plaza and park that is laid later), so that a place the corner pieces,
+//: the closings and the frontage fill all leave is concrete and not the terrain's own blue-grey.
+//: In cells a metre square, each wholly or partly off the roadway (a cell half under the road is
+//: under it: the road's own edge is the edge seen).
+const JUNCTION_FLOOR = { cell_m: 1.0, reach_m: 14, under_road_m: 0.6 };
+const junctionFloorStats = { junctions: 0, cells: 0, m2: 0 };
+function addJunctionFloors(J = JUNCTION_FLOOR) {
+  if (typeof junctionBoxHulls === "undefined" || !junctionBoxHulls.length) return 0;
+  const done = new Set();
+  const offRoad = (x, z) => !insideCarriageway(x, z, 0) && !insideJunctionBox(x, z);
+  for (const hull of junctionBoxHulls) {
+    let cx = 0, cn = 0;
+    for (const q of hull) { cx += q[0] / hull.length; cn += q[1] / hull.length; }
+    const radius = Math.max(...hull.map((q) => Math.hypot(q[0] - cx, q[1] - cn))) + J.reach_m;
+    const position = [], uv = [], index = [];
+    const x0 = Math.floor((cx - radius) / J.cell_m), x1 = Math.ceil((cx + radius) / J.cell_m);
+    const z0 = Math.floor((-cn - radius) / J.cell_m), z1 = Math.ceil((-cn + radius) / J.cell_m);
+    for (let ix = x0; ix < x1; ix += 1) for (let iz = z0; iz < z1; iz += 1) {
+      const key = ix * 1048576 + iz;
+      if (done.has(key)) continue;
+      const x = (ix + 0.5) * J.cell_m, z = (iz + 0.5) * J.cell_m;
+      if (Math.hypot(x - cx, z + cn) > radius) continue;
+      if (pavementTopAt(x, z) !== undefined || buildingAt(x, z)) continue;
+      if (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z)) continue;
+      // Off the roadway itself, or just under its edge.
+      const u = J.under_road_m;
+      if (!(offRoad(x, z) || offRoad(x + u, z) || offRoad(x - u, z) || offRoad(x, z + u) || offRoad(x, z - u))) continue;
+      done.add(key);
+      const base = position.length / 3, h = J.cell_m / 2;
+      for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) { position.push(x + dx, PROPERTY_LINE_PAVEMENT_Y, z + dz); uv.push((x + dx) / WALK_UV_M, (z + dz) / WALK_UV_M); }
+      index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      junctionFloorStats.cells += 1;
+    }
+    if (!index.length) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, surfaceMaterial("walk_underlay", 0xffffff, 1.0));
+    mesh.userData.surface = "walk_underlay";
+    mesh.userData.basis = "inferred";
+    mesh.userData.from = "junction_floor";
+    addMerged("walk:property-underlay", mesh, "walk_underlay");
+    junctionFloorStats.junctions += 1;
+  }
+  junctionFloorStats.m2 = Math.round(junctionFloorStats.cells * J.cell_m * J.cell_m);
+  return junctionFloorStats.cells;
+}
+window.kerbsidePavementCorners = () => ({ underlayCut: underlayOffRoad.cut, underlaySunk: underlayOffRoad.sunk, floor: { ...junctionFloorStats }, pieces: pavementCornerPieces.size / 2, skipped: addPavementCorners.skipped || null, closings: { ...cornerClosingStats, open: cornerClosingStats.open.slice(), list: cornerClosingStats.list.slice() } });
 
 function laneMarkingProfile(way, road = renderedRoadWidth(way)) {
   const oneway = onewaySign(way) !== 0;
@@ -1669,7 +1884,7 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
     const leg = cornerLegAt(ex, ey, nx2 - ex, ny2 - ey);
     if (leg) {
       pavementCornerLaid.set(`${leg.id}:${awaySide}`,
-                             { width: laidWidth, y: streetY, thickness: streetThickness, color, opacity });
+                             { width: laidWidth, y: streetY, thickness: streetThickness, color, opacity, cut });
     }
   };
   const spine = densifyWay(trimWayEnds(renderPoints, cutStart, cutEnd), 2.0);
@@ -1994,8 +2209,8 @@ function addPropertyLinePavementUnderlay(renderPoints, side, inner, walk, color,
            offsetWay(stretch, side * (inner + width / 2)), width)) {
       stampParkPavement(run, width);
       addMerged("walk:property-underlay",
-                ribbon(side < 0 ? run.slice().reverse() : run, width, color, opacity, PROPERTY_LINE_PAVEMENT_Y,
-                       PROPERTY_LINE_PAVEMENT_THICKNESS_M, "walk_underlay"),
+                (typeof underlayOffRoad === "function" ? underlayOffRoad : (m) => m)(ribbon(side < 0 ? run.slice().reverse() : run, width, color, opacity, PROPERTY_LINE_PAVEMENT_Y,
+                       PROPERTY_LINE_PAVEMENT_THICKNESS_M, "walk_underlay")),
                 "walk_underlay");
       laid += wayLength(run);
     }
@@ -2167,22 +2382,15 @@ function tactileWarningTexture() {
   const radius = 5.6;
   for (let y = 12; y < size; y += pitch) {
     for (let x = 12; x < size; x += pitch) {
-      const dome = ctx.createRadialGradient(x - 2.0, y - 2.4, 1.0, x, y, radius + 3.0);
-      dome.addColorStop(0.00, "rgba(255,238,108,0.95)");
-      dome.addColorStop(0.42, "rgba(225,174,36,0.98)");
-      dome.addColorStop(0.74, "rgba(142,105,22,0.78)");
-      dome.addColorStop(1.00, "rgba(84,62,18,0.18)");
-      ctx.fillStyle = dome;
+      // (Flat: the dome's light, its shaded side and its shadow are worked out a pixel at a
+      // time from the sun, tactileDomes below; a painted highlight was lit from one side always.)
+      ctx.fillStyle = "rgba(226,180,44,0.98)";
       ctx.beginPath();
       ctx.arc(x, y, radius + 2.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,226,83,0.98)";
+      ctx.fillStyle = "rgba(238,198,62,0.98)";
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,247,155,0.30)";
-      ctx.beginPath();
-      ctx.arc(x - 2.1, y - 2.3, radius * 0.42, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2195,6 +2403,58 @@ function tactileWarningTexture() {
   return texture;
 }
 
+//: The pad's truncated domes as relief (docs/110): no dome is a mesh. From the pad's own UVs
+//: (six domes a 0.48 m tile, as the canvas draws them) each pixel knows how far it is from its
+//: dome's middle: the flank's facing bends the light (lit toward the sun, shaded away from it),
+//: the dome throws a short shadow on the pad away from the sun (five millimetres high: longer
+//: with a low sun), dirt gathers round its foot and between the domes, and its top is worn
+//: paler. The yellow differs a little from pad to pad and across one. Close to only: further
+//: off than a pixel can show a dome, the pad is its flat colour.
+const TACTILE_DOMES = { across: 6, offset: 0.375, top: 0.13, foot: 0.26, steep: 0.95, shadow: 0.5, foot_dirt: 0.2, between: 0.1, worn: 0.09, vary: 0.07 };
+function tactileDomes(material) {
+  const D = TACTILE_DOMES, f = (x) => Number(x).toFixed(4);
+  return patchMaterial(material, "kbTactileDomes", (shader) => {
+    if (!shader.fragmentShader.includes("#include <normal_fragment_maps>")) return;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+#ifdef USE_MAP
+{
+  vec2 kbTdQ = vMapUv * ${f(D.across)} - ${f(D.offset)};
+  vec2 kbTdC = fract(kbTdQ + 0.5) - 0.5; float kbTdR = length(kbTdC);
+  float kbTdS = smoothstep(${f(D.top)}, ${f(D.foot)}, kbTdR), kbTdH = 1.0 - kbTdS;
+  // How much of a dome a pixel can show.
+  float kbTdNear = 1.0 - smoothstep(0.1, 0.42, max(fwidth(kbTdQ.x), fwidth(kbTdQ.y)));
+  // The pad's own two ways (its u and v) as the eye sees them.
+  vec3 kbTdQ0 = dFdx(-vViewPosition), kbTdQ1 = dFdy(-vViewPosition); vec2 kbTdS0 = dFdx(vMapUv), kbTdS1 = dFdy(vMapUv);
+  vec3 kbTdP1 = cross(kbTdQ1, normal), kbTdP0 = cross(normal, kbTdQ0);
+  vec3 kbTdT = kbTdP1 * kbTdS0.x + kbTdP0 * kbTdS1.x, kbTdB = kbTdP1 * kbTdS0.y + kbTdP0 * kbTdS1.y;
+  float kbTdDet = max(dot(kbTdT, kbTdT), dot(kbTdB, kbTdB)), kbTdSc = kbTdDet == 0.0 ? 0.0 : inversesqrt(kbTdDet);
+  kbTdT *= kbTdSc; kbTdB *= kbTdSc;
+  vec3 kbTdN0 = normal;
+  // The flank faces outward from the dome's middle.
+  vec2 kbTdG = kbTdR > 1e-4 ? kbTdC / kbTdR * (kbTdS * (1.0 - kbTdS) * 4.0) : vec2(0.0);
+  normal = normalize(normal + (kbTdT * kbTdG.x + kbTdB * kbTdG.y) * ${f(D.steep)} * kbTdNear);
+  // Its shadow on the pad, away from the sun.
+  float kbTdShadow = 0.0;
+  #if NUM_DIR_LIGHTS > 0
+  { vec3 kbTdL = directionalLights[0].direction;
+    vec2 kbTdTo = vec2(dot(kbTdL, kbTdT), dot(kbTdL, kbTdB)) / max(dot(kbTdL, kbTdN0), 0.12) * 0.0625;
+    vec2 kbTdC1 = fract(kbTdQ + kbTdTo * 0.55 + 0.5) - 0.5, kbTdC2 = fract(kbTdQ + kbTdTo * 1.1 + 0.5) - 0.5;
+    float kbTdH1 = 1.0 - smoothstep(${f(D.top)}, ${f(D.foot)}, length(kbTdC1)), kbTdH2 = 1.0 - smoothstep(${f(D.top)}, ${f(D.foot)}, length(kbTdC2));
+    kbTdShadow = clamp(max(kbTdH1 - kbTdH - 0.25, kbTdH2 - kbTdH - 0.5) * 2.2, 0.0, 1.0) * step(0.0, dot(kbTdL, kbTdN0)); }
+  #endif
+  // Dirt round the foot and between the domes; the top worn paler; the yellow a little its own.
+  float kbTdFoot = kbTdS * (1.0 - smoothstep(${f(D.foot)}, ${f(D.foot + 0.1)}, kbTdR));
+  float kbTdCell = fract(sin(dot(floor(kbTdQ / 12.0), vec2(127.1, 311.7))) * 43758.5453);
+  float kbTdWave = 0.5 + 0.5 * sin(kbTdQ.x * 0.83 + kbTdCell * 6.283) * sin(kbTdQ.y * 0.61 + kbTdCell * 4.1);
+  float kbTdGrit = fract(sin(dot(floor(kbTdQ * 9.0), vec2(12.99, 78.23))) * 43758.5453);
+  vec3 kbTdCol = diffuseColor.rgb * (1.0 + ${f(D.vary)} * (kbTdCell - 0.5) * 2.0) * (1.0 - 0.08 * kbTdWave);
+  kbTdCol *= 1.0 - kbTdNear * (${f(D.shadow)} * kbTdShadow + ${f(D.foot_dirt)} * kbTdFoot + ${f(D.between)} * kbTdS * (0.4 + 0.6 * kbTdGrit));
+  kbTdCol = mix(kbTdCol, kbTdCol * vec3(1.06, 1.05, 1.18), ${f(D.worn)} / 0.09 * 0.5 * kbTdH * kbTdNear * (0.5 + 0.5 * kbTdWave));
+  diffuseColor.rgb = kbTdCol;
+}
+#endif`);
+  });
+}
 const TACTILE_WARNING = tactileWarningTexture();
 // A 3-by-5-foot warning field reads as a full rectangular truncated-dome panel from the demo
 // camera, instead of the former yellow line spanning almost the whole crosswalk.
@@ -2432,11 +2692,11 @@ function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+  const mesh = new THREE.Mesh(geometry, tactileDomes(new THREE.MeshStandardMaterial({
     map: TACTILE_WARNING, color: 0xffffff, roughness: 0.86, metalness: 0.0,
     side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -10,
     polygonOffsetUnits: -20,
-  }));
+  })));
   mesh.userData.surface = "tactile_warning";
   addMerged("crossing:tactile", mesh, "tactile_warning");
   return true;
@@ -2523,6 +2783,15 @@ function sidewalkTexture(variant = "square") {
 //: The sidewalk's squares near you take the finisher's marks (NEAR_SURFACE "sidewalk"), a narrow
 //: walk the same at its own slab ("narrow-walk"), the curb its own troweled pour ("curb").
 const SIDEWALK = NEAR_SURFACE.mark(sidewalkTexture(), "sidewalk");
+// The coarse tile's pavement (module 04) is the same concrete (docs/110): where no walk of the
+// street's own is laid over it -- a corner nothing fitted, a wedge beside an island -- what shows
+// is the tile, and it was a flat blue-grey sheet among the squares. It takes the walk's picture
+// and its squares and weather from the world's grid, so a gap in the detail is not a gap in the
+// sidewalk's look. (Its own triangles carry no UVs: the squares are laid from the world.)
+if (typeof TILE_WALK_MATERIAL !== "undefined") {
+  TILE_WALK_MATERIAL.map = SIDEWALK; TILE_WALK_MATERIAL.color.set(0xffffff); TILE_WALK_MATERIAL.roughness = 0.94;
+  TILE_WALK_MATERIAL.userData.nearSurface = "sidewalk"; TILE_WALK_MATERIAL.needsUpdate = true;
+}
 NEAR_SURFACE.walkCanvas.value.fromArray(SIDEWALK.userData.linearMean);
 const NARROW_SIDEWALK = NEAR_SURFACE.mark(sidewalkTexture("narrow"), "narrow-walk");
 const KERB_CONCRETE = NEAR_SURFACE.mark(sidewalkTexture("curb"), "curb");

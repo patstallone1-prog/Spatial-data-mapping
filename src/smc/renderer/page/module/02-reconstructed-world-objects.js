@@ -1255,8 +1255,8 @@ NEAR_SURFACE.walkCanvas ||= { value: new THREE.Vector3(0.12, 0.12, 0.12) };
 //: cent either way. Roughness 0.65-0.90, middle-weighted too, a square's middle worn smoother
 //: than its edges (``worn``); the joints rougher (``joint_rough``).
 NEAR_SURFACE.walkSquares ||= {
-  grey: { share: 0.8, lo: 0.598, hi: 0.72, tint: [1.0, 0.996, 0.976] },
-  buff: { lo: 0.7, hi: 0.8, tint: [1.035, 1.0, 0.9] },
+  grey: { share: 0.73, lo: 0.6, hi: 0.73, tint: [1.01, 1.0, 0.97] },
+  buff: { lo: 0.72, hi: 0.82, tint: [1.04, 1.0, 0.9] },
   kin: 0.55, kin_squares: 3.2, rough: [0.65, 0.9], median_kin: 0.85, warm: 0.03, worn: 0.07, joint_rough: 0.95,
   // The weather over the walk: damp and wear in patches metres across (a value noise at two
   // scales), darkening by up to ``damp``; moss a faint green in the joints where it is damp.
@@ -1432,6 +1432,92 @@ NEAR_SURFACE.walkGrid ||= (() => {
   };
   return g;
 })();
+//: Concrete's weather (docs/110): one set of layers for every surface of the concrete family --
+//: walk, curb, apron, ramp, island -- laid in the world's own metres from fixed seeds, so it is
+//: the same from any camera, in any tile, on any visit. Each layer is its own measure and they
+//: act on one another (an old pour stains more and cracks more; a damp patch is darker and less
+//: rough), none of it a picture:
+//:   age      a pour of several squares is new, established or old: lighter and cleaner, or
+//:            darker, greyer and marked (``pour``: squares along and across one pour)
+//:   dirt     blotches a hand to a stride across, more on old concrete
+//:   staining spots: gum and grime a thumb to a palm across, irregular, in two sizes; a few
+//:            large spills metres across, a little brown
+//:   moisture the gutter side of the walk and the curb's top darker, pale mineral marks
+//:   wear     (the squares' own: walkSquares.worn) and the joints' dirt either side of them
+//:   cracking a hairline across an old square now and then
+//:   aggregate the sand and stone showing, close to
+NEAR_SURFACE.concreteWeather ||= {
+  pour: [6, 4], tone: [1.05, 0.87], grey_old: 0.3,
+  blotch: 0.11, spill: 0.1, spill_tint: [0.95, 0.9, 0.82], pale: 0.05,
+  spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.05, 0.36], dark: 0.6 },
+  speck: { cell_m: 0.17, r_m: [0.004, 0.01], share: [0.1, 0.5], dark: 0.32 },
+  gutter: 0.17, gutter_m: 0.5, joint_dirt: 0.12, joint_dirt_m: 0.04,
+  crack: [0.01, 0.17], crack_dark: 0.5, aggregate: 0.07,
+  // (A curb or an apron: one pour, a shade darker than the walk; its faces streaked.)
+  lip_tone: 0.93, face_streak: 0.2,
+};
+//: The noise the weather is made of (a hash, a value noise, two octaves of it).
+NEAR_SURFACE.weatherPars ||= `
+float kbWxH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float kbWxN(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(kbWxH(i), kbWxH(i + vec2(1.0, 0.0)), f.x), mix(kbWxH(i + vec2(0.0, 1.0)), kbWxH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float kbWxF(vec2 p) { return kbWxN(p) * 0.62 + kbWxN(p * 2.37 + 7.1) * 0.38; }
+// A mark in a cell of a grid: its middle and size the cell's own, its outline not a circle.
+float kbWxSpot(vec2 p, float cell, float r0, float r1, float share, float px) {
+  vec2 g = p / cell, i = floor(g), v = (g - i - 0.2 - 0.6 * vec2(kbWxH(i + 3.1), kbWxH(i + 9.7))) * cell;
+  float h = kbWxH(i + 21.3), r = mix(r0, r1, kbWxH(i + 5.9));
+  float d = length(v) * (1.0 + 0.22 * sin(atan(v.y, v.x) * 3.0 + h * 40.0) + 0.1 * sin(atan(v.y, v.x) * 7.0 + h * 90.0));
+  return step(1.0 - share, h) * (1.0 - smoothstep(r * 0.55, r + px, d)) * (1.0 - smoothstep(r * 0.6, r * 2.5, px));
+}`;
+//: The weather's layers for a scored kind, inside scoredColor's block (its squares, its joints
+//: and its kerb line are there to read).
+NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
+  const X = NEAR_SURFACE.concreteWeather, M = Number(slabM).toFixed(5), f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
+  const walk = mode === "walk" || mode === "median", median = mode === "median";
+  return `{
+  // (The marks are placed by the world's metres, taken round every 256 m so the hash keeps its digits.)
+  vec2 kbWxP = mod(kbNsW.xz, 256.0);
+  // Age: the pour this square is one of. New, established, old.
+  float kbWxAge = ${walk ? `clamp(mix(kbWxH(floor(kbSwId / ${median ? "vec2(3.0, 1.0)" : `vec2(${f(X.pour[0])}, ${f(X.pour[1])})`}) + 17.0), kbSwKin, 0.3) * 1.3 - 0.15, 0.0, 1.0)` : "0.55"};
+  float kbWxOld = smoothstep(0.45, 0.95, kbWxAge);
+  // Dirt in blotches, a few large spills, pale mineral marks.
+  float kbWxB = kbWxF(kbWxP * 2.9) * 0.55 + kbWxN(kbWxP * 0.93 + 31.7) * 0.45;
+  float kbWxBlotch = smoothstep(0.5, 0.78, kbWxB) * (0.35 + 0.65 * kbWxAge);
+  float kbWxSpill = smoothstep(0.66, 0.86, kbWxF(kbNsW.xz * 0.27 + 5.2)) * kbSwUp;
+  float kbWxPale = smoothstep(0.7, 0.9, kbWxN(kbWxP * 0.71 + 91.3)) * (1.0 - 0.6 * kbWxAge);
+  // The gutter side: the curb's top and the first of the walk behind it, darker and uneven.
+  float kbWxGutter = ${walk && !median ? `step(-0.4, kbSwLipD) * (1.0 - smoothstep(0.0, ${f(X.gutter_m)}, kbSwLipD)) * (0.35 + 0.65 * kbWxN(kbWxP * 2.3 + 11.0))`
+    : walk ? "0.0" : `(0.45 + 0.55 * kbWxN(kbWxP * 2.3 + 11.0))`};
+  // Dirt gathered either side of a joint.
+  float kbWxJoint = ${walk ? `kbSwJ > 8.0 ? 0.0 : (1.0 - smoothstep(0.004, ${f(X.joint_dirt_m)}, kbSwJ)) * (0.25 + 0.75 * kbWxB) * (0.4 + 0.6 * kbWxAge)` : "0.0"};
+  // Spots: gum and grime, in two sizes, more of them on old concrete; none on a face.
+  float kbWxSpots = kbSwUp * (${f(X.spot.dark)} * kbWxSpot(kbWxP, ${f(X.spot.cell_m)}, ${f(X.spot.r_m[0])}, ${f(X.spot.r_m[1])}, mix(${f(X.spot.share[0])}, ${f(X.spot.share[1])}, kbWxAge), kbSwPx)
+    + ${f(X.speck.dark)} * kbWxSpot(kbWxP + 13.7, ${f(X.speck.cell_m)}, ${f(X.speck.r_m[0])}, ${f(X.speck.r_m[1])}, mix(${f(X.speck.share[0])}, ${f(X.speck.share[1])}, kbWxAge), kbSwPx));
+  // A hairline crack across an old square now and then: its own line, wandering.
+  float kbWxCrack = 0.0;
+  ${walk && !median ? `{
+    float kbWxCh = kbWxH(kbSwId + 3.7), kbWxC1 = kbWxH(kbSwId + 41.3), kbWxC2 = kbWxH(kbSwId + 77.9);
+    vec2 kbWxQ = kbWxC2 > 0.5 ? kbSwFr : kbSwFr.yx;
+    float kbWxLine = 0.2 + 0.6 * kbWxC1 + (kbWxCh * 7.0 - floor(kbWxCh * 7.0) - 0.5) * 0.7 * (kbWxQ.x - 0.5)
+      + 0.03 * sin(kbWxQ.x * 17.0 + kbWxC1 * 30.0) + 0.012 * sin(kbWxQ.x * 53.0 + kbWxC2 * 50.0);
+    float kbWxCd = abs(kbWxQ.y - kbWxLine) * ${M};
+    kbWxCrack = step(1.0 - mix(${f(X.crack[0])}, ${f(X.crack[1])}, kbWxOld), kbWxCh) * kbSwUp * (1.0 - kbSwLip)
+      * clamp((max(0.0016, kbSwPx * 0.6) - kbWxCd) / kbSwPx + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 16.0, ${M} / 5.0, kbSwPx));
+  }` : ""}
+  // The sand and stone in it, close to.
+  float kbWxAgg = (kbWxH(floor(kbWxP * 230.0)) - 0.5) * (1.0 - smoothstep(0.0015, 0.006, kbSwPx));
+  // A face (the curb's): streaks down it, dirt from the road.
+  float kbWxFace = (1.0 - kbSwUp) * (0.4 + 0.6 * kbWxN(vec2(dot(kbWxP, vec2(7.3, 5.1)), 0.5)));
+  float kbWxDirt = clamp(${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.gutter)} * kbWxGutter + ${f(X.joint_dirt)} * kbWxJoint + ${f(X.face_streak)} * kbWxFace, 0.0, 0.5);
+  vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${f(X.tone[0])}, ${f(X.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
+  kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${f(X.grey_old)} * kbWxOld);
+  kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
+  kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack_dark)} * kbWxCrack) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
+  diffuseColor.rgb = kbWxC;
+  // Dirt is rougher; gum is smoother; a crack is a shadow.
+  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0), 0.6, 0.97);
+}`;
+};
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {
   if (!mode) return "";
   const M = Number(slabM).toFixed(5);   // metres a square
@@ -1579,6 +1665,7 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   // A square's middle worn smoother than its edges; the joints the roughest of all.
   kbSwRough -= ${walk}.0 > 0.5 ? ${f(Q.worn)} * smoothstep(0.03, ${M} * 0.35, min(kbSwD.x, kbSwD.y)) * (1.0 - kbSwPlain) : 0.0;
   kbSwRough = mix(kbSwRough - 0.12 * kbSwDamp, ${f(Q.joint_rough)}, kbSwGroove);
+  ${NEAR_SURFACE.weatherColor(mode, slabM)}
   kbSwBx = (kbSwD.x <= kbSwD.y ? sign(kbSwFr.x - 0.5) : 0.0) * kbSwSh * (1.0 - kbSwLip) + kbSwBroom * 0.3;
   kbSwBz = (kbSwD.y < kbSwD.x ? sign(kbSwFr.y - 0.5) : 0.0) * kbSwSh * (1.0 - kbSwLip);
 }
@@ -1625,6 +1712,7 @@ varying vec3 kbNsW; varying vec3 kbNsN;
 #define KB_NS_N (normalize(kbNsN) * (gl_FrontFacing ? 1.0 : -1.0))
 uniform sampler2D kbNsMap; uniform sampler2D kbNsRelief; uniform vec4 kbNsTile; uniform vec3 kbNsMean; uniform vec3 kbNsNear;
 ${scored ? "uniform highp sampler2D kbSwGrid; uniform highp sampler2D kbSwKerb; uniform vec4 kbSwGridBox; uniform vec3 kbNsWalkCanvas;" : ""}
+${scored ? NEAR_SURFACE.weatherPars : ""}
 ${NEAR_SURFACE.grainPars(kind)}
 // The photograph's place on a surface: the ground by its x and z, a wall by its run and height.
 vec2 kbNsUv(vec3 w, vec3 n, out vec3 t, out vec3 b) {
