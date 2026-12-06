@@ -96,6 +96,16 @@ function homeStoreyHeight(entry, height) {
       && measured <= HOME_STOREY_MAX_M && measured <= height) return measured;
   return height / homeStoreyCount(entry, height);
 }
+//: A building of shops this low, with nothing saying it has a floor above, is one storey: a
+//: shop's ceiling and its parapet stand four and a half to six and a half metres, and two storeys
+//: over a shop are seven at the least. Counting storeys by height alone drew a flat with windows
+//: on top of a one-storey cafe.
+const SHOP_ONE_STOREY_MAX_M = 7.0;
+function singleStoreyShop(way, height) {
+  if (!(height < SHOP_ONE_STOREY_MAX_M) || typeof hasStorefront !== "function" || !hasStorefront(way) || way.inferredShop) return false;
+  const said = [Number(way.tags?.["building:levels"] || way.levels), Number(frontageFitFor(way)?.storey_constraint?.storeys)];
+  return !said.some((n) => Number.isInteger(n) && n > 1);
+}
 function homeStoreyCount(entry, height) {
   const mapped = Number(entry.way.tags?.["building:levels"] || entry.way.levels);
   const fitted = Number(entry.fit?.[9]);
@@ -104,6 +114,7 @@ function homeStoreyCount(entry, height) {
   // The storeys counted on the house's own photograph, then the map's, then the plan's.
   if (plausible(photographed)) return photographed;
   if (plausible(mapped)) return mapped;
+  if (typeof singleStoreyShop === "function" && singleStoreyShop(entry.way, height)) return 1;
   // A default one-storey record is not evidence for a thirty-metre loft.
   if (plausible(fitted)) return fitted;
   return Math.max(1, Math.round(height / 3.2));
@@ -498,6 +509,7 @@ function homeWindowLayout(entry, spec) {
   }
   const hillside = highest - lowest > HILLSIDE_RISE_M;
   const storeys = homeStoreyCount(entry, top - floor);
+  const oneStoreyShop = typeof singleStoreyShop === "function" && singleStoreyShop(entry.way, top - floor);
   const groundStoreyM = (top - floor) / Math.max(1, storeys);
   // (As the floors divide; guarded for the tools that lift this rule out of the page alone.)
   const storeyM = typeof homeStoreyHeight === "function" ? homeStoreyHeight(entry, top - floor) : groundStoreyM;
@@ -546,7 +558,8 @@ function homeWindowLayout(entry, spec) {
     const fitted = frontageWindowsOnEdge(entry, a, b, length, bottom);
     const candidates = fitted || (observed ? observed.map(([u, v, w, h, confidence]) => ({
       u, v: bottom + v, w, h, confidence, kind: "window", grade: "image_on_prior_geometry" }))
-      : designedHomeWindows(length, floor, top, spec.seed + edge * 59, storeys, reserved));
+      // (A one-storey shop has its shop front and no made-up windows over it.)
+      : oneStoreyShop ? [] : designedHomeWindows(length, floor, top, spec.seed + edge * 59, storeys, reserved));
     const groundOut = (u) => terrainGroundAt(a[0] + ux * u - nx * 0.3, a[1] + uz * u - nz * 0.3);
     const windows = photographed ? [] : candidates.filter((o) => o.v >= floor + 0.15 && o.v + o.h <= top - 0.15
       // Never on a garage door or a door, nor strangely near one: clear of each by its own
