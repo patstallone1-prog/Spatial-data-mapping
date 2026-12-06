@@ -941,6 +941,53 @@ function fenceMaterial(style) {
   });
 }
 
+//: Fences that differ from one property to the next and catch the light (docs/108,
+//: docs/fence-looks.mjs): a look per run of fence -- how it is built and how it is finished -- one
+//: material per way of building, the finish a vertex colour, and the boards' relief in a normal
+//: map so the sun picks out their edges, gaps and rails. The pictures are neutral (light grey with
+//: grain); the finish is the colour.
+const FENCE_LOOKS_LIB = await import(sharedAsset("fence-looks.mjs")).catch(() => null);
+//: Each pattern's tile (m across, m up: up is the fence's own height unless given) and whether its
+//: picture has holes (pickets, lattice).
+const FENCE_PATTERN_TILE = { vertical: [1.5], horizontal: [1.5], shadowbox: [1.5], lattice_top: [1.5],
+  picket: [1.2], picket_spaced: [1.2], stucco: [2.0, 2.0], brick: [1.6, 1.0], block: [1.6, 1.0], hedge: [1.4, 1.4] };
+const FENCE_PATTERN_HOLES = new Set(["picket", "picket_spaced", "lattice_top"]);
+const fencePatternMaterials = new Map();
+function fencePatternMaterial(pattern) {
+  if (fencePatternMaterials.has(pattern)) return fencePatternMaterials.get(pattern);
+  const size = 128, lib = FENCE_LOOKS_LIB;
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) heights[y * size + x] = lib.patternHeight(pattern, (x + 0.5) / size, 1 - (y + 0.5) / size);
+  // The picture: light where the wood stands proud, darker in the gaps, with grain along the
+  // boards; transparent where a picket fence or a lattice is open.
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(size, size);
+  const holes = FENCE_PATTERN_HOLES.has(pattern), along = pattern === "horizontal" ? 0 : 1;
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+    const h = heights[y * size + x], i = (y * size + x) * 4;
+    const grain = 0.92 + 0.08 * random((along ? x : y) * 7 + Math.floor((along ? y : x) / 9) * 131);
+    // (A hedge's leaves: deep shade between the clumps, light on them -- no wood grain.)
+    const v = Math.round(255 * Math.min(1, pattern === "hedge" ? 0.25 + 0.85 * h * h : (0.55 + 0.4 * h) * grain));
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = holes && h <= 0.01 ? 0 : 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  const ncanvas = document.createElement("canvas"); ncanvas.width = ncanvas.height = size;
+  const nctx = ncanvas.getContext("2d"), nimg = nctx.createImageData(size, size);
+  nimg.data.set(lib.normalsFromHeights(heights, size, size, pattern === "stucco" ? 1.2 : pattern === "hedge" ? 6 : 3));
+  nctx.putImageData(nimg, 0, 0);
+  const normalMap = new THREE.CanvasTexture(ncanvas);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.anisotropy = 8;
+  const material = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, 1), color: 0xffffff,
+    vertexColors: true, roughness: pattern === "brick" || pattern === "block" || pattern === "stucco" || pattern === "hedge" ? 0.95 : 0.86, metalness: 0,
+    side: THREE.DoubleSide, alphaTest: holes ? 0.5 : 0 });
+  material.userData.fencePattern = pattern;
+  fencePatternMaterials.set(pattern, material);
+  return material;
+}
+
 //: The paved covers laid from parcels (a parcel is surveyed to the property line, not the kerb),
 //: cut off the roadway again once every roadway is known (recutGroundOffRoads).
 const ROAD_CUT_SURFACES = new Set(["plaza", "front_walk", "service_yard", "neutral_ground"]);
@@ -1539,7 +1586,7 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
   if (!(span>0) || !Number.isFinite(span)) return;
   // (A gate's leaf, swung open, is not a fence with ends to close: sink.leaf.)
   // (A planned fence -- a property's, module 18 -- has its ends where it was planned: not closed on.)
-  if (!sink.closing && !sink.leaf && !sink.planned && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV,
+  if (!sink.closing && !sink.leaf && !sink.planned && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV, colour: sink.colour || null,
     owner: typeof fenceOwnerNow === "undefined" ? null : fenceOwnerNow });
   noteFenceLine(ax, az, bx, bz);
   const count=Math.max(1,Math.ceil(span/FENCE_GROUND_STEP_M));
@@ -1551,6 +1598,8 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
     // the top remains the intended fence height above the sampled ground.
     sink.positions.push(x,ground-.035,z,x,ground+height,z);
     sink.uvs.push(span*t/tileU,0,span*t/tileU,height/tileV);
+    // (A fence with its own finish: its colour at every vertex -- docs/108.)
+    if (sink.colours) sink.colours.push(...sink.colour, ...sink.colour);
     if(k) {
       const a=base+(k-1)*2,b=a+2;
       sink.indices.push(a,b,b+1,a,b+1,a+1);
@@ -1642,7 +1691,8 @@ function closeFenceEnds() {
       }
       if (!best || best.d < FENCE_CLOSE.least_m) { fenceCloseStats.open += best ? 0 : 1; if (best) fenceCloseStats.met += 1; continue; }
       let sink = added.get(q.sink);
-      if (!sink) added.set(q.sink, sink = { positions: [], uvs: [], indices: [], closing: true, from: q });
+      if (!sink) added.set(q.sink, sink = { positions: [], uvs: [], indices: [], closing: true, from: q, ...(q.sink.colours ? { colours: [] } : {}) });
+      if (sink.colours) sink.colour = q.colour || [1, 1, 1];
       const fx = best.x ?? x, fz = best.z ?? z;
       typeof fenceOwnedBy === "function" && fenceOwnedBy(q.owner);
       groundedFencePanel(sink, fx, fz, fx + best.ux * best.d, fz + best.uz * best.d, q.baseY, q.height, q.tileU, q.tileV);
@@ -1656,6 +1706,7 @@ function closeFenceEnds() {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
     geom.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
+    if (sink.colours) geom.setAttribute("color", new THREE.Float32BufferAttribute(sink.colours, 3));
     geom.setIndex(sink.indices); geom.computeVertexNormals();
     const mesh = new THREE.Mesh(geom, material);
     mesh.userData = { ...from.mesh.userData, closes: true, liftedOntoGround: true };
@@ -1672,16 +1723,23 @@ function buildFences(ground) { return runSteps(buildFencesSteps(ground)); }
 //: the carriageway): a city's fences in one go were a fifth of a second.
 function* buildFencesSteps(ground) {
   // Segments arrive as flat metres in the same frame the world is laid out in, grouped by the
-  // kind their block was assigned. One merged mesh per kind, so five draw calls for the city.
+  // kind their block was assigned. Each run of fence (segments end to end) is one property's
+  // fence, with its own look (docs/108, fence-looks.mjs): how it is built picks its material, its
+  // finish is the colour at its vertices, and its height varies a little round the kind's. One
+  // merged mesh per way of building, so about fifteen draw calls for the city.
   const fences = ground.fences || {};
+  const lib = FENCE_LOOKS_LIB;
+  fenceLookStats.runs = 0; fenceLookStats.patterns = {};
   for (const kind of Object.keys(fences)) {
     const style = FENCE_STYLE[kind];
     const flat = fences[kind];
     if (!style || !flat || !flat.length) continue;
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    const fenceSink = { positions, uvs, indices };
+    const sinks = new Map();
+    const sinkFor = (pattern) => {
+      if (!sinks.has(pattern)) sinks.set(pattern, { positions: [], uvs: [], indices: [], ...(lib ? { colours: [], colour: [1, 1, 1] } : {}) });
+      return sinks.get(pattern);
+    };
+    let look = null, sink = sinkFor(lib ? "vertical" : "plain");
     yield;
     for (let i = 0; i + 3 < flat.length; i += 4) {
       if ((i & 255) === 252) yield;
@@ -1710,22 +1768,49 @@ function* buildFencesSteps(ground) {
       }
       if (crosses) continue;
       // One fence is the segments that run on end to end; the next that starts elsewhere is another.
-      if (!(i >= 4 && Math.hypot(ax - flat[i - 2], az + flat[i - 1]) < 0.05)) typeof fenceOwnedBy === "function" && fenceOwnedBy(`ground:${kind}:${i}`);
-      layFence(fenceSink,ax,az,bx,bz,YARD_Y,style.h,style.tile,style.tile,/chain/.test(String(kind)));
+      const newRun = !(i >= 4 && Math.hypot(ax - flat[i - 2], az + flat[i - 1]) < 0.05);
+      if (newRun) {
+        typeof fenceOwnedBy === "function" && fenceOwnedBy(`ground:${kind}:${i}`);
+        if (lib) {
+          look = lib.fenceLook(kind === "chainlink" ? "chainlink" : kind, lib.fenceRunKey(kind, ax, az));
+          sink = sinkFor(kind === "chainlink" ? "chainlink" : look.pattern);
+          const c = new THREE.Color(look.finish);
+          sink.colour = [c.r, c.g, c.b];
+          fenceLookStats ||= { runs: 0, patterns: {} };
+          fenceLookStats.runs += 1;
+          fenceLookStats.patterns[look.pattern] = (fenceLookStats.patterns[look.pattern] || 0) + 1;
+        }
+      } else if (look) {
+        sink = sinkFor(kind === "chainlink" ? "chainlink" : look.pattern);
+        const c = new THREE.Color(look.finish);
+        sink.colour = [c.r, c.g, c.b];
+      }
+      const pattern = look?.pattern, tiles = FENCE_PATTERN_TILE[pattern];
+      const h = style.h * (look ? look.heightScale : 1);
+      const tileU = tiles ? tiles[0] : style.tile, tileV = tiles ? (tiles[1] || h) : style.tile;
+      layFence(sink, ax, az, bx, bz, YARD_Y, h, kind === "chainlink" ? style.tile : tileU, kind === "chainlink" ? style.tile : tileV, /chain/.test(String(kind)));
     }
     typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
-    if (!indices.length) continue;
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geom.setIndex(indices);
-    geom.computeVertexNormals();
-    const fence=addGround(new THREE.Mesh(geom, fenceMaterial(style)), "fence:" + kind);
-    fence.userData.liftedOntoGround=true;
-    fenceSink.mesh=fence;
-    fence.userData.elevationBasis="terrain_sampled_0.75m";
+    for (const [pattern, fenceSink] of sinks) {
+      if (!fenceSink.indices.length) continue;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(fenceSink.positions, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(fenceSink.uvs, 2));
+      if (fenceSink.colours) geom.setAttribute("color", new THREE.Float32BufferAttribute(fenceSink.colours, 3));
+      geom.setIndex(fenceSink.indices);
+      geom.computeVertexNormals();
+      const material = !lib || pattern === "plain" ? fenceMaterial(style) : pattern === "chainlink" ? chainlinkMaterial(true) : fencePatternMaterial(pattern);
+      const fence = addGround(new THREE.Mesh(geom, material), "fence:" + kind);
+      fence.userData.liftedOntoGround=true;
+      fence.userData.fencePattern = pattern;
+      fenceSink.mesh = fence;
+      fence.userData.elevationBasis = "terrain_sampled_0.75m";
+    }
   }
 }
+//: How many fences got a look, and of which kinds (window.kerbsideFenceLooks).
+var fenceLookStats = fenceLookStats || { runs: 0, patterns: {} };
+window.kerbsideFenceLooks = () => ({ ...fenceLookStats, patterns: { ...fenceLookStats.patterns } });
 
 // ---- courts and fields ----
 //
@@ -1830,9 +1915,12 @@ function chainlinkTexture() {
 //: wires on a sheet vanished edge-on. Too far off for wires, it is a veil as dense as the wire is.
 //: The fabric casts no fine shadow (it would be a solid sheet's); the posts and rails do.
 let CHAINLINK_MATERIAL = null;
-function chainlinkMaterial() {
-  if (CHAINLINK_MATERIAL) return CHAINLINK_MATERIAL;
-  const material = new THREE.MeshStandardMaterial({ color: 0x1b1e20, roughness: 0.42, metalness: 0, side: THREE.DoubleSide });
+//: ``tinted``: a yard's chain link, its colour at its vertices (galvanised, black or green vinyl:
+//: fence-looks.mjs) -- the courts' and properties' keep the one dark wire.
+let CHAINLINK_TINTED = null;
+function chainlinkMaterial(tinted = false) {
+  if (tinted ? CHAINLINK_TINTED : CHAINLINK_MATERIAL) return tinted ? CHAINLINK_TINTED : CHAINLINK_MATERIAL;
+  const material = new THREE.MeshStandardMaterial({ color: tinted ? 0xffffff : 0x1b1e20, roughness: tinted ? 0.35 : 0.42, metalness: tinted ? 0.35 : 0, side: THREE.DoubleSide, vertexColors: Boolean(tinted) });
   material.userData.noShadow = true; material.userData.wire = "chainlink";
   const pageHook = THREE.Material.prototype.onBeforeCompile, pageKey = THREE.Material.prototype.customProgramCacheKey;
   material.onBeforeCompile = function (shader, renderer) {
@@ -1866,6 +1954,7 @@ float kbCLo = 0.0; vec3 kbCLd = vec3(0.0, 1.0, 0.0);
 normal = normalize(normal * sqrt(max(0.0, 1.0 - kbCLo * kbCLo)) + normalize((viewMatrix * vec4(kbCLd, 0.0)).xyz) * kbCLo);`);
   };
   material.customProgramCacheKey = function () { return `${pageKey.call(this)}|chainlink`; };
+  if (tinted) return (CHAINLINK_TINTED = material);
   return (CHAINLINK_MATERIAL = material);
 }
 

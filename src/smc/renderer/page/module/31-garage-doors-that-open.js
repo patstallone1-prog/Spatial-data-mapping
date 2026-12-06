@@ -98,7 +98,7 @@ window.kerbsideGarageDoorsNear = (x, z, r = 30) => [...GARAGE_DOORS.values()]
   .map((d) => ({ key: d.key, building: d.building, x: d.x, z: d.z, yaw: d.yaw, w: d.w, h: d.h, base: d.base }))
   .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
 //: The check of every garage door against its building (docs/104): how far the door's face stands
-//: off its building's nearest wall (``offWall``: more than 1 cm), and whether any of the building's
+//: off its building's nearest wall (``offWall``: more than 1 cm from GARAGE_RECESS_M back, docs/108), and whether any of the building's
 //: own wall is still drawn in the door's opening, behind it (``wallBehind``) -- and how many have
 //: a garage built behind them (``bay``). Fails, in the audit, where a door hangs in front of a
 //: wall rather than standing in it.
@@ -123,7 +123,8 @@ window.kerbsideGarageFit = (limit = 20) => {
       off = Math.min(off, Math.abs((d.x - px) * -tz + (d.z - pz) * tx));
     }
     out.worstOff = Math.max(out.worstOff, Number.isFinite(off) ? off : 0);
-    const offWall = !(off <= 0.01);
+    // (Its face stands GARAGE_RECESS_M back from the wall's: set in a recess, not hung on it.)
+    const offWall = !(Math.abs(off - GARAGE_RECESS_M) <= 0.01);
     // Wall behind it: a triangle of its building's drawn walls in the door's plane (within 3 cm)
     // over the middle of its opening.
     let behind = false, bay = false, behindTri = null;
@@ -135,7 +136,7 @@ window.kerbsideGarageFit = (limit = 20) => {
         const pts = [0, 1, 2].map((j) => { v.fromBufferAttribute(P, indices[k + j]).applyMatrix4(mesh.matrixWorld); return [v.x, v.y, v.z]; });
         const local = pts.map(([x, y, z]) => [(x - d.x) * ax + (z - d.z) * az, y - (d.base ?? 0), (x - d.x) * fx + (z - d.z) * fz]);
         if (local.every((p) => p[2] < -0.05 && p[2] > -8) && local.some((p) => Math.abs(p[0]) < d.w / 2)) bay = true;
-        if (!local.every((p) => Math.abs(p[2]) < 0.03)) continue;
+        if (!local.every((p) => Math.abs(p[2] - GARAGE_RECESS_M) < 0.03)) continue;
         // The opening's middle, and a hand in from each side, inside the triangle?
         for (const [u, h] of [[0, d.h / 2], [-d.w / 2 + 0.15, d.h / 2], [d.w / 2 - 0.15, d.h / 2], [0, 0.3]]) {
           const [a, b, c] = local, s1 = (b[0] - a[0]) * (h - a[1]) - (b[1] - a[1]) * (u - a[0]);

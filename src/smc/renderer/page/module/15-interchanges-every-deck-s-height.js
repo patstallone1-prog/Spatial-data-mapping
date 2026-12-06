@@ -803,6 +803,8 @@ async function kbIslandEvidence(B = ISLAND_BUILD) {
     if (!item?.p || item.p.length < 2) continue;
     const category = String((item.tags || {}).SIGN_CATEGORY || "").toUpperCase();
     if (item.sign_kind === "all_way" || category === "ALL WAY" || category === "STREET NAME") continue;
+    // (Nor a sign that is not standing: module 20 signRecordStands.)
+    if (typeof signRecordStands === "function" && !signRecordStands(item)) continue;
     const [x, z] = toXZ(item.p);
     for (const c of near(x, z, B.pole_reach_m)) {
       if (kbInRing(x, z, c.ring)) { c.poles.push([x, z]); continue; }

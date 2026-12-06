@@ -18,8 +18,10 @@ const FACADE_STANDOFF_M = 0.06;
 //: Doors, garage doors and doorway portals stand clear in front of the facade photograph, so
 //: a picture of the wall never covers the door you walk through.
 const DOOR_STANDOFF_M = 0.09;
-//: (A garage door stands in its wall, in the opening cut for it: none. docs/104.)
-const GARAGE_STANDOFF_M = 0;
+//: A garage door stands in its wall, in the opening cut for it (docs/104), set back in it by the
+//: reveal's depth (docs/108, garage-openings.mjs GARAGE.recess_m): negative, behind the face.
+const GARAGE_RECESS_M = 0.25;
+const GARAGE_STANDOFF_M = -GARAGE_RECESS_M;
 const PORTAL_STANDOFF_M = 0.11;
 
 function facadePanel(wall) {

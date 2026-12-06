@@ -893,14 +893,17 @@ PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
 // room. Never the street's stand-in, whose texels are metres: read on a room's wall it painted soft
 // squares that changed as the square was drawn again (docs/100 4.2).
 {
-  vec3 kbN = inverseTransformDirection(normal, viewMatrix);
+  vec3 kbN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
   float kbFe = 0.0, kbFl = kbFine(kbN, kbFe);
   kbLit = kbFe * kbFl;
   kbSky = KB_INDOOR_SKY;
 }
 #else
 if (kbPLK.w > 0.0) {
-  vec3 kbN = inverseTransformDirection(normal, viewMatrix);
+  // (The surface's own normal, not its normal map's: where the maps are read, and how square it
+  // stands to the sun, are the face's -- read by the relief's every board edge, leaf and brick,
+  // the shadow speckled and its edge stepped across a fence: docs/108.)
+  vec3 kbN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
   // Looked up a texel and a half out from the surface: a wall reads the street it faces, not the roof behind it.
   vec2 kbAt = kbPLw.xz + kbN.xz * kbPLK.y * 1.6 - kbPLBox.xy;
   vec2 kbUv = vec2(kbAt.x, -kbAt.y) * kbPLBox.z + 0.5;
