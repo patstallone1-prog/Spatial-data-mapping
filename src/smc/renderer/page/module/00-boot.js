@@ -1139,3 +1139,23 @@ if (!ATTACH && renderer.compileAsync) {
     });
   };
 }
+//: An instanced mesh with no instances (a fleet's taxi signs with no taxi out, an event's props
+//: between events) was still issued by three.js r160 -- program, uniforms and an empty instanced
+//: draw, in the view and again in every shadow pass: a dozen empty draws a frame each (docs/111).
+//: While the renderer draws, such a mesh reads as hidden; at every other time `visible` is what
+//: the page set, so nothing that reads it to decide its own updates is changed by this.
+if (!ATTACH && !THREE.InstancedMesh.prototype.__emptySkip) {
+  const proto = THREE.InstancedMesh.prototype;
+  let drawing = 0;
+  Object.defineProperty(proto, "__emptySkip", { value: true });
+  Object.defineProperty(proto, "visible", {
+    configurable: true,
+    get() { return this._shown !== false && !(drawing && this.count === 0); },
+    set(v) { this._shown = v; },
+  });
+  const render = renderer.render;
+  renderer.render = function renderSkippingEmpty(scene, cam) {
+    drawing++;
+    try { return render.call(this, scene, cam); } finally { drawing--; }
+  };
+}

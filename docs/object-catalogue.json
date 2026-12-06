@@ -199,12 +199,12 @@
   },
   "surfaces": {
     "exact": {
-      "road": "ground.road", "tunnel_road": "ground.road", "tunnel_floor": "ground.road", "parking_lot": "ground.road",
+      "road": "ground.road", "road_edge_underlay": "ground.road", "tunnel_road": "ground.road", "tunnel_floor": "ground.road", "parking_lot": "ground.road",
       "parking_bays": "ground.road", "parking_aisle": "ground.road", "service_yard": "ground.road", "bridge": "ground.deck",
       "marking": "ground.paint", "crossing": "ground.paint", "crossing_edges": "ground.paint", "tunnel_marking": "ground.paint",
       "court_line": "ground.paint", "bike": "ground.paint", "furniture:road_legend": "ground.paint", "furniture:curb_zone": "ground.paint",
       "furniture:bus_zone": "ground.paint",
-      "walk": "ground.sidewalk", "walk_narrow": "ground.sidewalk", "walk_underlay": "ground.sidewalk", "front_walk": "ground.sidewalk",
+      "walk": "ground.sidewalk", "walk_narrow": "ground.sidewalk", "walk_underlay": "ground.sidewalk", "walk_fill_underlay": "ground.sidewalk", "island_underlay": "ground.sidewalk", "sign_footing": "ground.sidewalk", "front_walk": "ground.sidewalk",
       "plaza": "ground.sidewalk", "tunnel_walk": "ground.sidewalk", "transit_island": "ground.sidewalk", "median": "ground.sidewalk",
       "kerb": "ground.kerb", "curb_ramp": "ground.curb_ramp", "tactile_warning": "ground.tactile", "public_stairs": "ground.stairs",
       "inferred:stairs": "ground.inferred_stairs", "inferred:railing": "barrier.railing", "door": "building.door",
@@ -227,7 +227,7 @@
       "waterworks:treatment_basin": "structure.treatment_tank",
       "building": "building.exterior", "garage": "building.exterior", "garage_wall": "building.exterior",
       "garage_bay": "building.exterior", "roof": "building.exterior", "shingle": "building.exterior", "wall": "building.exterior",
-      "plane": "building.exterior", "facade": "building.exterior", "reconstructed": "building.exterior", "inferred_storefront": "building.exterior", "structure": "building.exterior",
+      "plane": "building.exterior", "facade": "building.exterior", "reconstructed": "building.exterior", "inferred_storefront": "building.exterior", "storefront_sign": "building.exterior", "structure": "building.exterior",
       "park_facility": "building.exterior", "park_facility:roof_slab": "building.exterior", "park_facility:corrugation": "building.exterior",
       "park_facility:louvre": "building.exterior", "park_facility:detail": "building.facade_detail", "detail": "building.facade_detail",
       "window": "building.window", "house_window": "building.window",

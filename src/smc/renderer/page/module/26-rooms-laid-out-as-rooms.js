@@ -2145,7 +2145,7 @@ const DETAIL_RANGE_M = {
   "furniture:utility_pole": 900, "furniture:overhead_wire": 700, "furniture:trolley_wire": 700,
   "furniture:trolley_pole": 900, "furniture:street_light": 900, "furniture:traffic_signal": 700,
   "furniture:small_cell": 500, "furniture:bench": 400, "furniture:parking_meter": 400, "furniture:bus_stop": 500,
-  "furniture:blank_ad": 500, "furniture:billboard": 1500, "furniture:station_entrance": 900,
+  storefront_sign: 400, "furniture:blank_ad": 500, "furniture:billboard": 1500, "furniture:station_entrance": 900,
   "furniture:power_tower": 5000, "furniture:comm_tower": 5000, "furniture:floodlight": 2500, window: 900,
 };
 let detailTiles = [];
