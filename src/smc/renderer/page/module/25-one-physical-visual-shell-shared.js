@@ -954,8 +954,10 @@ function buildHomeShell(entry) {
     // door stands in it, and through it, open, are the house's own rooms (docs/105).
     const garageCuts = garageCutsOnEdge(entry, a, ux, uz, length);
     const panels = wallPanels(length, bottom, top, [...cuts, ...garageCuts, ...windows, ...bays]);
+    // (A garage's reveal runs back to its door, which stands GARAGE_RECESS_M inside the wall's face.)
     if (D) for (const g of [...cuts.filter((c, i) => !doors[i].stoopPlan), ...garageCuts]) {
-      const reveal = revealMesh(a, ux, uz, nx, nz, D.rectOutline(g), INTERIOR_WALL_INSET_M, uvMap, bandMaterials[0] || material);
+      const deep = garageCuts.includes(g) ? Math.max(INTERIOR_WALL_INSET_M, GARAGE_RECESS_M) : INTERIOR_WALL_INSET_M;
+      const reveal = revealMesh(a, ux, uz, nx, nz, D.rectOutline(g), deep, uvMap, bandMaterials[0] || material);
       if (reveal) group.add(reveal);
     }
     for(let i=0;i<bands.length;i++) {
@@ -1329,7 +1331,7 @@ const HOME_DECAL_SLICE = 300;
 const HOME_DECAL_OUT_M = 0.02;
 //: The decals are drawn in cells of this size, one instanced mesh each, so that the windows of
 //: houses beyond DETAIL_RANGE_M.house_window are not drawn at all.
-const HOME_DECAL_CELL_M = 250;
+const HOME_DECAL_CELL_M = 500;
 let homeDecalMeshes = [];
 let homeDecalIndex = new Map();
 let homeDecalVersion = null;
@@ -1378,10 +1380,13 @@ function pumpHomeDecals() {
     for (const { a, ux, uz, nx, nz, windows } of layout.edges) {
       q.setFromAxisAngle(up, Math.atan2(-nx, -nz));
       for (const o of windows) {
-        const designKey = o.design ? JSON.stringify([o.design.vertical_bars || [], o.design.horizontal_bars || [],o.design.trim?.colour || WINDOW_FRAME_DEFAULT,o.design.glass_colour || "#2a3740"]) : "default";
+        // (One mesh a cell for each design's bars and shape: its trim colour is the window's own
+        // instance colour, not a mesh of its own -- docs/108.)
+        const designKey = o.design ? JSON.stringify([o.design.vertical_bars || [], o.design.horizontal_bars || [], o.design.shape, o.design.arch_spring_fraction]) : "default";
         const key = `${cellKey}:${designKey}`;
         let cell = job.cells.get(key);
-        if (!cell) job.cells.set(key, cell = { matrices: [], owners: [], material: homeDesignMaterial(o.design) });
+        if (!cell) job.cells.set(key, cell = { matrices: [], owners: [], colours: [], material: homeDesignTintMaterial(o.design) });
+        cell.colours.push(o.design ? homeDesignTrim(o.design) : null);
         p.set(a[0] + ux * (o.u + o.w / 2) - nx * HOME_DECAL_OUT_M, o.v + o.h / 2,
           a[1] + uz * (o.u + o.w / 2) - nz * HOME_DECAL_OUT_M);
         sc.set(o.w, o.h, 1);
@@ -1399,9 +1404,11 @@ function pumpHomeDecals() {
     if (!cell.matrices.length) continue;
     const mesh = new THREE.InstancedMesh(geometry, cell.material, cell.matrices.length);
     mesh.userData = { surface: "house_window", matrices: cell.matrices, grade: "procedural_or_photographed_openings" };
+    const white = new THREE.Color(1, 1, 1);
     for (let i = 0; i < cell.matrices.length; i += 1) {
       const id = cell.owners[i];
       mesh.setMatrixAt(i, homeDecalHidden.has(id) ? HOME_DECAL_ZERO : cell.matrices[i]);
+      if (cell.colours.some(Boolean)) mesh.setColorAt(i, cell.colours[i] || white);
       let list = job.index.get(id);
       if (!list) job.index.set(id, list = []);
       list.push(mesh, i);

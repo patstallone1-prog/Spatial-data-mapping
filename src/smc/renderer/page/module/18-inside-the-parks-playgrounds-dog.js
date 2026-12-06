@@ -731,6 +731,8 @@ const PROPERTY_FENCE_STYLE = {
   wall: { surface: "fence:wall", post: null },
   hedge: { surface: "fence:wall", post: null },
 };
+//: The property fences that take a look of their own (fence-looks.mjs): chain link and iron keep theirs.
+const PROPERTY_FENCE_LOOKS = new Set(["board", "wall", "hedge"]);
 async function buildPropertyFences() {
   const b = DATA.bbox;
   if (!b) return null;
@@ -858,7 +860,15 @@ async function buildPropertyFences() {
   for (const { run, panels, openings, owner } of cut) {
     if (((k += 1) & 15) === 0) await new Promise((r) => setTimeout(r));
     typeof fenceOwnedBy === "function" && fenceOwnedBy(owner);
-    const sink = sinkOf(run.style), tile = run.style === "chain_link" ? 0.6 : run.style === "board" || run.style === "wall" || run.style === "hedge" ? 1.5 : 1;
+    // A board fence, a wall or a hedge takes its property's own look (docs/108, fence-looks.mjs):
+    // how it is built and its finish, the finish a vertex colour on one material a pattern.
+    const look = PROPERTY_FENCE_LOOKS.has(run.style) && typeof FENCE_LOOKS_LIB !== "undefined" && FENCE_LOOKS_LIB
+      ? FENCE_LOOKS_LIB.fenceLook(run.style, owner) : null;
+    const sink = sinkOf(look ? `${run.style}:${look.pattern}` : run.style);
+    if (look) { sink.colours ||= []; const c = new THREE.Color(look.finish); sink.colour = [c.r, c.g, c.b]; }
+    const ptile = look ? FENCE_PATTERN_TILE[look.pattern] : null;
+    const tile = ptile ? ptile[0] : run.style === "chain_link" ? 0.6 : run.style === "board" || run.style === "wall" || run.style === "hedge" ? 1.5 : 1;
+    const tileV = ptile ? (ptile[1] || run.h) : run.style === "chain_link" ? 0.4 : run.h;
     // Laid as planned, whole: its ends are where the walk found them (a wall, a road, a way in,
     // the building's corner), not carried on to something else afterwards (closeFenceEnds).
     sink.planned = true;
@@ -866,7 +876,7 @@ async function buildPropertyFences() {
       const [ax, az] = panel[j], [bx, bz] = panel[j + 1];
       const span = Math.hypot(bx - ax, bz - az);
       if (span < 0.05) continue;
-      groundedFencePanel(sink, ax, az, bx, bz, YARD_Y, run.h, tile, run.style === "chain_link" ? 0.4 : run.h);
+      groundedFencePanel(sink, ax, az, bx, bz, YARD_Y, run.h, tile, tileV);
       stats.fence_m += span;
       for (let d = 0; d < span; d += 2.8) sink.posts.push([ax + (bx - ax) * d / span, az + (bz - az) * d / span, run.h + 0.08]);
       sink.posts.push([bx, bz, run.h + 0.08]);
@@ -885,15 +895,18 @@ async function buildPropertyFences() {
     : style === "hedge" ? new THREE.MeshStandardMaterial({ color: 0x2f4a2a, roughness: 1, side: THREE.DoubleSide })
     : new THREE.MeshStandardMaterial({ map: barMap, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: style === "split_rail" ? 0 : 0.45, color: PROPERTY_FENCE_STYLE[style]?.post ?? 0x22272a });
   const dummy = new THREE.Object3D();
-  for (const [style, sink] of sinks) {
+  for (const [key, sink] of sinks) {
     if (!sink.indices.length) continue;
+    const [style, pattern] = key.split(":");
     const look = PROPERTY_FENCE_STYLE[style] || PROPERTY_FENCE_STYLE.chain_link;
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
     geom.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
+    if (sink.colours) geom.setAttribute("color", new THREE.Float32BufferAttribute(sink.colours, 3));
     geom.setIndex(sink.indices);
     geom.computeVertexNormals();
-    const mesh = addGround(new THREE.Mesh(geom, materialOf(style)), look.surface + "|property");
+    const mesh = addGround(new THREE.Mesh(geom, pattern ? fencePatternMaterial(pattern) : materialOf(style)), look.surface + "|property");
+    if (pattern) mesh.userData.fencePattern = pattern;
     mesh.userData.liftedOntoGround = true; mesh.userData.elevationBasis = "terrain_sampled_0.75m"; mesh.userData.basis = "property_fences";
     sink.mesh = mesh;
     if (look.post !== null && sink.posts.length) {

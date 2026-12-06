@@ -252,7 +252,24 @@ function showDoor(door) {
   }
   if (door.atGrade && ground - street > 4.0) return;
   const leafGround = door.atGrade ? street : ground;
-  if (!door.atGrade) addStoop(door, street, ground, stoopPlan);
+  // A house's door at the pavement with no stair to it, and no photograph of it, stands in a
+  // recess (docs/108): the street-level doors of the Marina's houses -- beside the garage, the
+  // stair inside -- and the flats entered at grade are set back in an entry with a landing,
+  // never flush in the face of the wall. As deep as ENTRY_RECESS asks where the footprint has
+  // the room; where it has not, flush as before.
+  // A photographed door the photograph saw no reveal beside ("flush") still stands in the wall's
+  // thickness: a shallow reveal, no landing.
+  let recess = null;
+  const flushPhoto = pe?.kind === "flush";
+  if (!stoopPlan && !frontStair && (!pe || flushPhoto) && !door.entry.way._hasDesignedFront) {
+    recess = flushPhoto
+      ? planAlcove(door, street, { width_m: door.width + 0.1, depth_m: ENTRY_RECESS.flush_m })
+      : planAlcove(door, street, { width_m: door.width + 2 * ENTRY_RECESS.side_m, depth_m: ENTRY_RECESS.depth_m });
+    if (recess && flushPhoto && recess.depth > ENTRY_RECESS.flush_m) recess = null;
+    entryRecessStats[recess ? (flushPhoto ? "reveal" : "recessed") : "noRoom"] += 1;
+  }
+  if (recess) { addStoop(door, street, street, recess); door.inferredRecess = true; }
+  else if (!door.atGrade) addStoop(door, street, ground, stoopPlan);
   if (frontStair) (frontStair.side ? addSideStair : addFrontStair)(door, frontStair);
   if (pe?.gate) addGate(door, street);
   // Independent of photo/UI flags: a raised runtime leaf must have a real flight up to it.
@@ -271,7 +288,9 @@ function showDoor(door) {
   hinge.rotation.y = Math.atan2(-door.uz, door.ux);
   // A made wooden door where nothing drew the house's own (a designed front and a photographed
   // entry show theirs): solid, in its casing, the wall made good over any window it stands on.
-  const made = !door.entry.way._hasDesignedFront && !door.photoEntry;
+  // (A photographed entry once showed its door in the facade photograph; with the photographs
+  // not hung (FACADE_PHOTOS), it is a made door like any other -- it had been left with none.)
+  const made = !door.entry.way._hasDesignedFront && (!door.photoEntry || (typeof FACADE_PHOTOS !== "undefined" && !FACADE_PHOTOS));
   const doorSeed = Math.abs(Number(door.entry.way.osm_id) || 0);
   const leaf = made ? woodenDoorLeaf(door.width, DOOR_HEIGHT_M, doorSeed) : new THREE.Mesh(new THREE.PlaneGeometry(door.width, DOOR_HEIGHT_M), entryGlassMaterial);
   leaf.position.set(door.width / 2, DOOR_HEIGHT_M / 2, 0);
@@ -323,6 +342,18 @@ function showDoor(door) {
   door.entry.shellNeedsRebuild = true;
 }
 const stoopMaterial = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.9 });
+//: An entry recess where nothing says how the door is reached (docs/108): about 3 ft deep and a
+//: foot wider than the door each side, as San Francisco's recessed entries are.
+const ENTRY_RECESS = { depth_m: 0.9, side_m: 0.3, flush_m: 0.2 };
+const entryRecessStats = { recessed: 0, reveal: 0, noRoom: 0 };
+window.kerbsideEntryRecesses = () => ({ ...entryRecessStats });
+//: An entry's landing: its floor as San Francisco's are laid -- terrazzo, hexagon tile, red quarry
+//: tile or plain concrete -- a mat at the door, and a lamp in the soffit (lit at night by the
+//: page's lamps: its emissive). Chosen by the house.
+const LANDING_FLOORS = [0xb9b3a8, 0xd8d4cc, 0x9c5b43, 0x8f8a82];
+const landingMaterials = LANDING_FLOORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+const doorMatMaterial = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 1 });
+const entryLampMaterial = new THREE.MeshStandardMaterial({ color: 0xf3e7c9, emissive: 0xffd9a0, emissiveIntensity: 0.6, roughness: 0.4 });
 function planInwardStoop(door, street, floor, photographedWidth = null, measuredDepth = null) {
   const rise = floor - street;
   if (rise < 0.08) return null;
@@ -562,10 +593,22 @@ function addStoop(door, street, floor, plan = planInwardStoop(door, street, floo
     box.receiveShadow = true;
     group.add(box);
   }
-  const landing = new THREE.Mesh(new THREE.BoxGeometry(width, 0.08, plan.landingDepth), stoopMaterial);
+  // The landing, in its own floor (by the house), a mat at the door, a lamp over it.
+  const pick = Math.abs(Number(door.entry.way.osm_id) || 0);
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(width, 0.08, plan.landingDepth), landingMaterials[pick % landingMaterials.length]);
   landing.position.set(0, floor - 0.04, depth - plan.landingDepth / 2);
   landing.receiveShadow = true;
   group.add(landing);
+  // (A mat and a lamp only where there is a landing to stand on: not in a door's shallow reveal.)
+  if (plan.landingDepth >= 0.5) {
+    const mat = new THREE.Mesh(new THREE.BoxGeometry(Math.min(door.width, width - 0.1), 0.012, Math.min(0.5, plan.landingDepth - 0.05)), doorMatMaterial);
+    mat.position.set(0, floor + 0.006, depth - Math.min(0.5, plan.landingDepth - 0.05) / 2 - 0.03);
+    mat.receiveShadow = true;
+    group.add(mat);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.22), entryLampMaterial);
+    lamp.position.set(0, floor + DOOR_HEIGHT_M - 0.03, depth / 2);
+    group.add(lamp);
+  }
   // The recess's own walls: its two returns from the facade back to the door, the back wall
   // either side of a leaf narrower than the recess, and its soffit. The doorway's portal opens
   // the facade over the recess (updateDoors), and with only the treads behind it the hole showed
