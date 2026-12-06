@@ -255,4 +255,6 @@ test("every store has a door, and every door a handle; a low shop building is on
   assert.equal(singleStoreyShop({ shops: [{ n: "x" }], fit: { storey_constraint: { storeys: 2 } } }, 6.4), false); // a photograph says two
   assert.equal(singleStoreyShop({ shops: [{ n: "x" }], inferredShop: true }, 6), false);
   assert.match(shell, /: oneStoreyShop \? \[\] : designedHomeWindows\(/);
+  // The wall's own picture has a row of painted windows a storey: a one-storey shop takes the bare wall.
+  assert.match(read("src/smc/renderer/page/module/12-what-a-roof-is-made.js"), /: oneStoreyShop \? bareFacadeTextureFor\(material, seed\)\s+: isHome \? bareFacadeTextureFor\(material, seed\) : facadeTextureFor\(material, seed\)/);
 });
