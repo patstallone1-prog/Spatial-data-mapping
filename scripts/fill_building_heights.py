@@ -276,7 +276,7 @@ def measure(name: str, args) -> dict:
     # Measured already by both programs: not again. (City3D is the slow one and runs once per
     # building; 3dfier, a cell at a time, runs again for any building it has no reading for.)
     targets = [b for b in buildings if (str(b["osm_id"]) in want_h | want_r) and (ids is None or str(b["osm_id"]) in ids)
-               and not (str(b["osm_id"]) in done["city3d"] and str(b["osm_id"]) in done["3dfier"])]
+               and not ((args.no_city3d or str(b["osm_id"]) in done["city3d"]) and str(b["osm_id"]) in done["3dfier"])]
     if args.limit:
         targets = targets[: args.limit]
     print(f"{name}: {len(want_h)} heights to fill, {len(want_r)} roofs to read; measuring {len(targets)}", flush=True)
@@ -316,7 +316,7 @@ def measure(name: str, args) -> dict:
             classes = roof_classes(cloud)
             t1 = time.time()
             for b, ring in zip(members, rings, strict=True):
-                if str(b["osm_id"]) not in done["city3d"]:
+                if not args.no_city3d and str(b["osm_id"]) not in done["city3d"]:
                     done["city3d"][str(b["osm_id"])] = run_city3d(cloud, ring, work, classes) or {"failed": "nothing"}
             t2 = time.time()
             done["3dfier"].update(run_3dfier(cloud, members, rings, work, classes))
@@ -343,15 +343,15 @@ def readings_of(done: dict) -> dict[str, dict]:
             for src in ("city3d", "3dfier")}
 
 
-def apply(name: str, done: dict, gba: GbaIndex | None, roofs: bool) -> dict:
+def apply(name: str, done: dict, gba: GbaIndex | None, roofs: bool, neighbours: bool = False) -> dict:
     readings = readings_of(done)
     summary = {}
     for path in roofs_mod.payload_paths(name):
         if not path.exists():
             continue
         payload = json.loads(path.read_text())
-        counts = fill_heights(payload["ways"], readings, gba)
-        if any(counts[k] for k in ("city3d", "3dfier", "gba")):
+        counts = fill_heights(payload["ways"], readings, gba, neighbours=neighbours)
+        if any(counts[k] for k in ("city3d", "3dfier", "gba", "neighbour")):
             path.write_text(json.dumps(payload, separators=(",", ":")) + ("\n" if path.read_text().endswith("\n") else ""))
         summary[str(path.relative_to(ROOT))] = counts
         if roofs:
@@ -399,6 +399,10 @@ def main() -> int:
     ap.add_argument("--ids", default="")
     ap.add_argument("--apply-only", action="store_true")
     ap.add_argument("--no-apply", action="store_true")
+    # 3dfier and the atlas only: City3D takes up to 90 s a building (docs/111).
+    ap.add_argument("--no-city3d", action="store_true")
+    # What no source measured takes its neighbours' LoD1 height (height_fill.neighbour_height).
+    ap.add_argument("--neighbours", action="store_true")
     args = ap.parse_args()
     if not args.apply_only:
         for tool in (CITY3D, TDF):
@@ -410,7 +414,7 @@ def main() -> int:
         c = Counter("ok" if v.get("height_m") is not None else v.get("failed", "?") for v in done["city3d"].values())
         print(f"  city3d: {dict(c)}; 3dfier: {len(done['3dfier'])} readings", flush=True)
         if not args.no_apply:
-            print(json.dumps(apply(name, done, gba, True), indent=1), flush=True)
+            print(json.dumps(apply(name, done, gba, True, neighbours=args.neighbours), indent=1), flush=True)
     return 0
 
 

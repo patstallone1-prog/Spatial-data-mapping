@@ -356,14 +356,84 @@ def fill_height(way: dict[str, Any], readings: Mapping[str, Mapping[str, Any]], 
     return None
 
 
-def fill_heights(ways: Iterable[dict[str, Any]], readings: Mapping[str, Mapping[str, Any]], gba: GbaIndex | None = None) -> dict[str, int]:
-    """Fill every fillable building; count what each source gave and what was left."""
-    counts = {"city3d": 0, "3dfier": 0, "gba": 0, "unfilled": 0}
+#: The last resort, LoD1 (docs/111): a building no source measured stands as tall as the measured
+#: buildings round it of about its size -- the median of those within NEIGHBOUR_M whose footprint is
+#: within NEIGHBOUR_AREA times its own (wider, NEIGHBOUR_WIDE_M, where too few are that close). Its
+#: own height for its own street, not the one 10.5 m every guessed building stood at.
+NEIGHBOUR_M = 60.0
+NEIGHBOUR_WIDE_M = 150.0
+NEIGHBOUR_FAR_M = 400.0
+NEIGHBOUR_AREA = 3.0
+NEIGHBOUR_MIN = 3
+SOURCE_NEIGHBOUR = "neighbour_lod1"
+
+
+def _xy(way: Mapping[str, Any], lat0: float) -> tuple[float, float] | None:
+    c = way.get("centroid")
+    if not c or len(c) < 2:
+        pts = way.get("points") or []
+        if not pts:
+            return None
+        c = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+    return (float(c[0]) * 111_320.0 * math.cos(math.radians(lat0)), float(c[1]) * 111_320.0)
+
+
+def neighbour_height(way: Mapping[str, Any], measured: list[tuple[float, float, float, float]], lat0: float) -> float | None:
+    """The median height of measured buildings near ``way`` of about its footprint, or None.
+    ``measured``: (x, y, area, height) of every building with a measured height."""
+    at = _xy(way, lat0)
+    if at is None:
+        return None
+    area = max(1.0, ring_area(local_ring(way.get("points") or [])))
+    # Of about its size near, then wider; then of any size (a pier shed among houses), wider still.
+    for reach, sized in ((NEIGHBOUR_M, True), (NEIGHBOUR_WIDE_M, True), (NEIGHBOUR_WIDE_M, False), (NEIGHBOUR_FAR_M, False)):
+        near = sorted(h for x, y, a, h in measured
+                      if (x - at[0]) ** 2 + (y - at[1]) ** 2 <= reach * reach and (not sized or area / NEIGHBOUR_AREA <= a <= area * NEIGHBOUR_AREA))
+        if len(near) >= NEIGHBOUR_MIN:
+            mid = len(near) // 2
+            h = near[mid] if len(near) % 2 else 0.5 * (near[mid - 1] + near[mid])
+            # Among towers a small footprint takes no more than it could stand (MAX_SLENDERNESS).
+            h = min(h, MAX_SLENDERNESS * math.sqrt(area))
+            return h if plausible(h, area) else None
+    return None
+
+
+def fill_heights(ways: Iterable[dict[str, Any]], readings: Mapping[str, Mapping[str, Any]], gba: GbaIndex | None = None,
+                 neighbours: bool = False) -> dict[str, int]:
+    """Fill every fillable building; count what each source gave and what was left. With
+    ``neighbours``, what no source gave takes its neighbours' LoD1 height (neighbour_height)."""
+    ways = list(ways)
+    counts = {"city3d": 0, "3dfier": 0, "gba": 0, "neighbour": 0, "unfilled": 0}
+    left = []
     for way in ways:
         if not fillable(way):
             continue
         got = fill_height(way, readings, gba)
         counts[got or "unfilled"] += 1
+        if not got:
+            left.append(way)
+    if neighbours and left:
+        lats = [float(w["centroid"][1]) for w in ways if w.get("centroid")]
+        lat0 = sum(lats) / len(lats) if lats else 37.8
+        measured = []
+        for w in ways:
+            if w.get("kind") != "building" or fillable(w) or w.get("height_source") == SOURCE_NEIGHBOUR:
+                continue
+            try:
+                h = float(w.get("height_m"))
+            except (TypeError, ValueError):
+                continue
+            at = _xy(w, lat0)
+            if at and h > 0:
+                measured.append((at[0], at[1], ring_area(local_ring(w.get("points") or [])), h))
+        for way in left:
+            h = neighbour_height(way, measured, lat0)
+            if h is None:
+                continue
+            way["height_m"] = round(h, 2)
+            way["height_source"] = SOURCE_NEIGHBOUR
+            counts["unfilled"] -= 1
+            counts["neighbour"] += 1
     return counts
 
 
