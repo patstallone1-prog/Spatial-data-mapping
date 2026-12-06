@@ -1477,7 +1477,7 @@ function buildingMesh(feature) {
     // the detail passes are what made these read as houses in the first place.
   } else {
     feature._hasDesignedFront = Boolean(exteriorPlan || feature.exteriorEdit);
-    if(exteriorPlan) { const exteriorGroup=new THREE.Group();group.add(exteriorGroup);const mounted=STORE_EXTERIOR_RUNTIME.renderer.mount(exteriorGroup,exteriorPlan,exteriorOrigin);
+    if(exteriorPlan) { const exteriorGroup=new THREE.Group();group.add(exteriorGroup);const mounted=STORE_EXTERIOR_RUNTIME.renderer.mount(exteriorGroup,exteriorPlan,exteriorOrigin,{wallColour:`#${wallColour.getHexString()}`});
       feature._showMappedSign=visible=>{const signs=mounted?.getObjectByName("mapped-store-signs"); if(signs) signs.visible=visible;};
       storeExteriorDrawn.set(feature,exteriorGroup);
       // Its walls' inside faces: the designed front's windows are holes in the facade

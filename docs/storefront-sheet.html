@@ -1,0 +1,73 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Storefront sheet</title>
+<!-- A real block's shop fronts, by eye, without loading a city: every published plan
+     (storefront-exteriors.json) within &r metres of &at=lon,lat, each on its own plain shell, drawn
+     by the page's own renderer (storefront-renderer.mjs).
+     &file=regions/x/storefront-exteriors.json  another world's plans
+     &view=x,y,nx,ny,dist,height   stand dist metres out from the point (x east, y north of &at)
+                                   along the wall's normal and look at it
+     &sun=azimuth,elevation  &night=1
+     window.sheetView(x,y,nx,ny,dist,height) moves the camera; window.__sheet says what was drawn. -->
+<style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block;width:100vw;height:100vh}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { createExteriorRenderer, boundExterior } from "./storefront-renderer.mjs";
+const q = new URLSearchParams(location.search);
+const [lon0, lat0] = (q.get("at") || "-122.4365,37.8005").split(",").map(Number), R = Number(q.get("r")) || 170;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), night = q.get("night") === "1";
+scene.background = new THREE.Color(night ? 0x152334 : 0xbcd0dc);
+scene.add(new THREE.HemisphereLight(0xe5f2fa, 0x9e8d71, night ? 0.35 : 1.5));
+const [az, el] = (q.get("sun") || "200,42").split(",").map(Number), rad = Math.PI / 180;
+const sun = new THREE.DirectionalLight(0xfff1d7, night ? 0.12 : 2.6);
+sun.position.set(Math.sin(az * rad) * Math.cos(el * rad), Math.sin(el * rad), -Math.cos(az * rad) * Math.cos(el * rad)).multiplyScalar(120);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb9b6ac, roughness: 0.95 }));
+ground.position.y = -0.02; ground.receiveShadow = true; scene.add(ground);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 900);
+
+const file = q.get("file") || "storefront-exteriors.json";
+const [collection, assets] = await Promise.all([
+  fetch(`./${file}`).then((r) => r.json()), fetch("./storefront-assets/manifest.json").then((r) => r.json())]);
+const exterior = await createExteriorRenderer(THREE, assets, new URL("./storefront-assets/", location.href).href);
+exterior.setCollections?.([collection]);
+const scale = 111320 * Math.cos(lat0 * rad);
+//: The sheet has no city to take a building's colour from: one of San Francisco's wall colours, by its id.
+const WALLS = [0xe8e0cf, 0xd9cdb4, 0xcfd6d2, 0xe6d3c0, 0xc9bfae, 0xdfe3e0, 0xb9c4c9, 0xe9dccb, 0xd2c2a8, 0xc7b8a8, 0xa9b3a6, 0xdcc9b6];
+const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+const out = { plans: 0, mounted: 0, failed: [], facades: 0 };
+for (const plan of Object.values(collection.buildings)) {
+  const [lon, lat] = plan.origin_lon_lat, x = (lon - lon0) * scale, y = (lat - lat0) * 111320;
+  if (Math.hypot(x, y) > R) continue;
+  out.plans += 1;
+  const origin = { x, y: 0, z: -y }, wallColour = new THREE.Color(WALLS[hash(plan.id) % WALLS.length]);
+  const ring = plan.footprint.coordinates[0], shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], p[1])));
+  const base = new THREE.ExtrudeGeometry(shape, { depth: plan.height_m, bevelEnabled: false }); base.rotateX(-Math.PI / 2);
+  base.translate(x, 0, -y);
+  const body = exterior.cutWallBands(base, plan, origin); base.dispose();
+  const shell = new THREE.Mesh(body, [new THREE.MeshStandardMaterial({ color: 0x8f8c84, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: wallColour, roughness: 0.9, side: THREE.DoubleSide })]);
+  shell.castShadow = shell.receiveShadow = true; scene.add(shell);
+  try {
+    const group = exterior.mount(scene, plan, origin, { wallColour: `#${wallColour.getHexString()}` });
+    if (group) { out.mounted += 1; out.facades += plan.facades.length; } else out.failed.push(plan.id);
+  } catch (error) { out.failed.push(`${plan.id}: ${error.message}`); }
+}
+window.sheetView = (x, y, nx, ny, dist = 16, h = 2.6) => {
+  camera.position.set(x + nx * dist, h, -(y + ny * dist)); camera.lookAt(x, 2.3, -y);
+  sun.target.position.set(x, 0, -y); sun.position.copy(sun.target.position).add(new THREE.Vector3(Math.sin(az * rad) * Math.cos(el * rad), Math.sin(el * rad), -Math.cos(az * rad) * Math.cos(el * rad)).multiplyScalar(120));
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.render(scene, camera); return [x, y];
+};
+const view = (q.get("view") || "-128,20,0.15,-0.99,22,2.6").split(",").map(Number);
+window.sheetView(...view);
+out.draws = renderer.info.render.calls; out.triangles = renderer.info.render.triangles; out.programs = renderer.info.programs.length;
+window.__sheet = out; window.sheetReady = true;
+</script></body></html>
