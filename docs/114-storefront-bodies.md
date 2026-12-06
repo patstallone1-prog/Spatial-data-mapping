@@ -130,6 +130,13 @@ was drawn with a house on top; every store needs a real door with a handle, glas
   a thin grey bar on grey glass. Each leaf now has a 0.56 m pull bar on a plate, standing off the
   door, bright on a dark frame and dark on a pale one.
 
+Checked in this round: the names, clamps, doors and the storey rule by test over every plan
+(`tests/storefront_body.test.mjs`: 134 names on two lines, no sign off its front or over its
+roof, a door in every store, Peet's 6.2 m counted as one storey); handles and office doors by eye
+on the sheet (Union Street); 1,199 Python and 198 Node selected tests. Not checked: Peet's itself
+in the City page after the storey rule (three tries did not load while another session's page
+runs held the machine), so that it now stands with no windows over the shop rests on the test.
+
 ## Shop buildings with no plan
 
 About a fifth of the Marina's shop buildings (119 of 608) have no plan in the bundle and were
