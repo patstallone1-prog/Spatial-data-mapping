@@ -2166,22 +2166,15 @@ function tactileWarningTexture() {
   const radius = 5.6;
   for (let y = 12; y < size; y += pitch) {
     for (let x = 12; x < size; x += pitch) {
-      const dome = ctx.createRadialGradient(x - 2.0, y - 2.4, 1.0, x, y, radius + 3.0);
-      dome.addColorStop(0.00, "rgba(255,238,108,0.95)");
-      dome.addColorStop(0.42, "rgba(225,174,36,0.98)");
-      dome.addColorStop(0.74, "rgba(142,105,22,0.78)");
-      dome.addColorStop(1.00, "rgba(84,62,18,0.18)");
-      ctx.fillStyle = dome;
+      // (Flat: the dome's light, its shaded side and its shadow are worked out a pixel at a
+      // time from the sun, tactileDomes below; a painted highlight was lit from one side always.)
+      ctx.fillStyle = "rgba(226,180,44,0.98)";
       ctx.beginPath();
       ctx.arc(x, y, radius + 2.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,226,83,0.98)";
+      ctx.fillStyle = "rgba(238,198,62,0.98)";
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,247,155,0.30)";
-      ctx.beginPath();
-      ctx.arc(x - 2.1, y - 2.3, radius * 0.42, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2194,6 +2187,58 @@ function tactileWarningTexture() {
   return texture;
 }
 
+//: The pad's truncated domes as relief (docs/108): no dome is a mesh. From the pad's own UVs
+//: (six domes a 0.48 m tile, as the canvas draws them) each pixel knows how far it is from its
+//: dome's middle: the flank's facing bends the light (lit toward the sun, shaded away from it),
+//: the dome throws a short shadow on the pad away from the sun (five millimetres high: longer
+//: with a low sun), dirt gathers round its foot and between the domes, and its top is worn
+//: paler. The yellow differs a little from pad to pad and across one. Close to only: further
+//: off than a pixel can show a dome, the pad is its flat colour.
+const TACTILE_DOMES = { across: 6, offset: 0.375, top: 0.13, foot: 0.26, steep: 0.95, shadow: 0.5, foot_dirt: 0.2, between: 0.1, worn: 0.09, vary: 0.07 };
+function tactileDomes(material) {
+  const D = TACTILE_DOMES, f = (x) => Number(x).toFixed(4);
+  return patchMaterial(material, "kbTactileDomes", (shader) => {
+    if (!shader.fragmentShader.includes("#include <normal_fragment_maps>")) return;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+#ifdef USE_MAP
+{
+  vec2 kbTdQ = vMapUv * ${f(D.across)} - ${f(D.offset)};
+  vec2 kbTdC = fract(kbTdQ + 0.5) - 0.5; float kbTdR = length(kbTdC);
+  float kbTdS = smoothstep(${f(D.top)}, ${f(D.foot)}, kbTdR), kbTdH = 1.0 - kbTdS;
+  // How much of a dome a pixel can show.
+  float kbTdNear = 1.0 - smoothstep(0.1, 0.42, max(fwidth(kbTdQ.x), fwidth(kbTdQ.y)));
+  // The pad's own two ways (its u and v) as the eye sees them.
+  vec3 kbTdQ0 = dFdx(-vViewPosition), kbTdQ1 = dFdy(-vViewPosition); vec2 kbTdS0 = dFdx(vMapUv), kbTdS1 = dFdy(vMapUv);
+  vec3 kbTdP1 = cross(kbTdQ1, normal), kbTdP0 = cross(normal, kbTdQ0);
+  vec3 kbTdT = kbTdP1 * kbTdS0.x + kbTdP0 * kbTdS1.x, kbTdB = kbTdP1 * kbTdS0.y + kbTdP0 * kbTdS1.y;
+  float kbTdDet = max(dot(kbTdT, kbTdT), dot(kbTdB, kbTdB)), kbTdSc = kbTdDet == 0.0 ? 0.0 : inversesqrt(kbTdDet);
+  kbTdT *= kbTdSc; kbTdB *= kbTdSc;
+  vec3 kbTdN0 = normal;
+  // The flank faces outward from the dome's middle.
+  vec2 kbTdG = kbTdR > 1e-4 ? kbTdC / kbTdR * (kbTdS * (1.0 - kbTdS) * 4.0) : vec2(0.0);
+  normal = normalize(normal + (kbTdT * kbTdG.x + kbTdB * kbTdG.y) * ${f(D.steep)} * kbTdNear);
+  // Its shadow on the pad, away from the sun.
+  float kbTdShadow = 0.0;
+  #if NUM_DIR_LIGHTS > 0
+  { vec3 kbTdL = directionalLights[0].direction;
+    vec2 kbTdTo = vec2(dot(kbTdL, kbTdT), dot(kbTdL, kbTdB)) / max(dot(kbTdL, kbTdN0), 0.12) * 0.0625;
+    vec2 kbTdC1 = fract(kbTdQ + kbTdTo * 0.55 + 0.5) - 0.5, kbTdC2 = fract(kbTdQ + kbTdTo * 1.1 + 0.5) - 0.5;
+    float kbTdH1 = 1.0 - smoothstep(${f(D.top)}, ${f(D.foot)}, length(kbTdC1)), kbTdH2 = 1.0 - smoothstep(${f(D.top)}, ${f(D.foot)}, length(kbTdC2));
+    kbTdShadow = clamp(max(kbTdH1 - kbTdH - 0.25, kbTdH2 - kbTdH - 0.5) * 2.2, 0.0, 1.0) * step(0.0, dot(kbTdL, kbTdN0)); }
+  #endif
+  // Dirt round the foot and between the domes; the top worn paler; the yellow a little its own.
+  float kbTdFoot = kbTdS * (1.0 - smoothstep(${f(D.foot)}, ${f(D.foot + 0.1)}, kbTdR));
+  float kbTdCell = fract(sin(dot(floor(kbTdQ / 12.0), vec2(127.1, 311.7))) * 43758.5453);
+  float kbTdWave = 0.5 + 0.5 * sin(kbTdQ.x * 0.83 + kbTdCell * 6.283) * sin(kbTdQ.y * 0.61 + kbTdCell * 4.1);
+  float kbTdGrit = fract(sin(dot(floor(kbTdQ * 9.0), vec2(12.99, 78.23))) * 43758.5453);
+  vec3 kbTdCol = diffuseColor.rgb * (1.0 + ${f(D.vary)} * (kbTdCell - 0.5) * 2.0) * (1.0 - 0.08 * kbTdWave);
+  kbTdCol *= 1.0 - kbTdNear * (${f(D.shadow)} * kbTdShadow + ${f(D.foot_dirt)} * kbTdFoot + ${f(D.between)} * kbTdS * (0.4 + 0.6 * kbTdGrit));
+  kbTdCol = mix(kbTdCol, kbTdCol * vec3(1.06, 1.05, 1.18), ${f(D.worn)} / 0.09 * 0.5 * kbTdH * kbTdNear * (0.5 + 0.5 * kbTdWave));
+  diffuseColor.rgb = kbTdCol;
+}
+#endif`);
+  });
+}
 const TACTILE_WARNING = tactileWarningTexture();
 // A 3-by-5-foot warning field reads as a full rectangular truncated-dome panel from the demo
 // camera, instead of the former yellow line spanning almost the whole crosswalk.
@@ -2431,11 +2476,11 @@ function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+  const mesh = new THREE.Mesh(geometry, tactileDomes(new THREE.MeshStandardMaterial({
     map: TACTILE_WARNING, color: 0xffffff, roughness: 0.86, metalness: 0.0,
     side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -10,
     polygonOffsetUnits: -20,
-  }));
+  })));
   mesh.userData.surface = "tactile_warning";
   addMerged("crossing:tactile", mesh, "tactile_warning");
   return true;

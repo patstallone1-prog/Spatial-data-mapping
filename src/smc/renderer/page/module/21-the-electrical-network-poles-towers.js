@@ -656,6 +656,87 @@ function shadeKerbFaces() {
   });
   return shaded;
 }
+//: Kerb paint with a hard edge (docs/108). ``segsNear(x, z)``: the painted lines near a point,
+//: each [ax, az, bx, bz, r, g, b, beginsRun, endsRun]. A kerb triangle a line's end falls across
+//: is cut square to the line there, and each piece is then painted whole (its middle within
+//: ``reach`` of a line, between that line's ends) or left whole: no vertex shares paint with
+//: bare concrete, so nothing fades. Painted pieces get vertices of their own. Returns
+//: { geometry, painted (triangles) } or null where no line passes.
+function kerbPaintHard(geometry, segsNear, reach) {
+  const names = Object.keys(geometry.attributes), attrs = names.map((n) => geometry.getAttribute(n));
+  if (attrs.some((a) => a.isInterleavedBufferAttribute)) return null;
+  const pi = names.indexOf("position"), ci = names.indexOf("color");
+  if (pi < 0 || ci < 0) return null;
+  const P = attrs[pi].array, count = attrs[pi].count, index = geometry.getIndex(), I = index ? index.array : null;
+  const triangles = I ? index.count / 3 : count / 3, vertexOf = (t, k) => (I ? I[t * 3 + k] : t * 3 + k);
+  const rowOf = (v) => attrs.map((a) => { const n = a.itemSize, r = new Array(n); for (let c = 0; c < n; c += 1) r[c] = a.array[v * n + c]; return r; });
+  const lerp = (a, b, t) => ({ rows: a.rows.map((r, k) => r.map((x, c) => x + (b.rows[k][c] - x) * t)) });
+  const xz = (q) => [q.rows[pi][0], q.rows[pi][2]];
+  // A piece's side of a line square to a painted line at one of its ends: both halves kept.
+  const split = (poly, ox, oz, dx, dz) => {
+    const side = poly.map((q) => { const [x, z] = xz(q); return (x - ox) * dx + (z - oz) * dz; });
+    if (side.every((v) => v >= -1e-6) || side.every((v) => v <= 1e-6)) return [poly];
+    const front = [], back = [];
+    for (let i = 0; i < poly.length; i += 1) {
+      const j = (i + 1) % poly.length, a = poly[i], b = poly[j], sa = side[i], sb = side[j];
+      if (sa >= 0) front.push(a); if (sa <= 0) back.push(a);
+      if ((sa > 0 && sb < 0) || (sa < 0 && sb > 0)) { const m = lerp(a, b, sa / (sa - sb)); front.push(m); back.push(m); }
+    }
+    return [front, back].filter((q) => q.length >= 3);
+  };
+  // The paint a point takes: the nearest line it lies beside (within reach of it, and between
+  // its ends -- an end that ends the paint is exact, one that joins the next line has a little
+  // over, so a bend leaves no bare wedge).
+  const paintAt = (x, z, segs) => {
+    let best = null, bestD = reach;
+    for (const s of segs) {
+      const dx = s[2] - s[0], dz = s[3] - s[1], L = Math.hypot(dx, dz);
+      if (L < 1e-6) continue;
+      const t = ((x - s[0]) * dx + (z - s[1]) * dz) / L, d = Math.abs((x - s[0]) * dz - (z - s[1]) * dx) / L;
+      if (t < (s[7] ? -1e-4 : -0.25) || t > L + (s[8] ? 1e-4 : 0.25)) continue;
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    return best;
+  };
+  const extra = attrs.map(() => []), outIndex = [];
+  let next = count, painted = 0, touched = false;
+  const emit = (poly, seg) => {
+    const ids = poly.map((q) => { const rows = seg ? q.rows.map((r, k) => (k === ci ? [seg[4], seg[5], seg[6], ...r.slice(3)] : r)) : q.rows; rows.forEach((r, k) => extra[k].push(...r)); return next++; });
+    for (let k = 1; k + 1 < ids.length; k += 1) { outIndex.push(ids[0], ids[k], ids[k + 1]); if (seg) painted += 1; }
+  };
+  for (let t = 0; t < triangles; t += 1) {
+    const a = vertexOf(t, 0), b = vertexOf(t, 1), c = vertexOf(t, 2);
+    const mx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, mz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
+    const span = Math.max(Math.hypot(P[a * 3] - mx, P[a * 3 + 2] - mz), Math.hypot(P[b * 3] - mx, P[b * 3 + 2] - mz), Math.hypot(P[c * 3] - mx, P[c * 3 + 2] - mz));
+    const segs = segsNear(mx, mz).filter((s) => distanceToSegmentSquared(mx, mz, s[0], s[1], s[2], s[3]) < (reach + span) * (reach + span));
+    if (!segs.length) { outIndex.push(a, b, c); continue; }
+    let pieces = [[a, b, c].map((v) => ({ rows: rowOf(v) }))];
+    for (const s of segs) {
+      const dx = s[2] - s[0], dz = s[3] - s[1];
+      if (s[7]) pieces = pieces.flatMap((q) => split(q, s[0], s[1], dx, dz));
+      if (s[8]) pieces = pieces.flatMap((q) => split(q, s[2], s[3], dx, dz));
+    }
+    for (const poly of pieces) {
+      const m = poly.reduce((acc, q) => { const [x, z] = xz(q); acc[0] += x / poly.length; acc[1] += z / poly.length; return acc; }, [0, 0]);
+      // (Paint is on the kerb, not on a wide piece that only touches it: every corner beside the line too.)
+      const seg = paintAt(m[0], m[1], segs), beside = seg && poly.every((q) => { const [x, z] = xz(q); return distanceToSegmentSquared(x, z, seg[0], seg[1], seg[2], seg[3]) < (reach + 0.3) * (reach + 0.3); });
+      emit(poly, beside ? seg : null);
+      touched = true;
+    }
+  }
+  if (!touched) return null;
+  const out = new THREE.BufferGeometry();
+  names.forEach((n, k) => {
+    const src = attrs[k], arr = new src.array.constructor(src.array.length + extra[k].length);
+    arr.set(src.array); arr.set(extra[k], src.array.length);
+    out.setAttribute(n, new THREE.BufferAttribute(arr, src.itemSize, src.normalized));
+  });
+  out.setIndex(outIndex);
+  out.userData = { ...geometry.userData };
+  if (geometry.boundingSphere) out.boundingSphere = geometry.boundingSphere.clone();
+  if (geometry.boundingBox) out.boundingBox = geometry.boundingBox.clone();
+  return { geometry: out, painted };
+}
 function addOfficialCurbZoneBands(records) {
   // Kerb paint, painted onto the kerb.
   //
@@ -692,7 +773,7 @@ function addOfficialCurbZoneBands(records) {
       for (let i = 1; i < run.length; i += 1) {
         const a = run[i - 1];
         const b = run[i];
-        const seg = [a.x, a.z, b.x, b.z, c.r, c.g, c.b];
+        const seg = [a.x, a.z, b.x, b.z, c.r, c.g, c.b, i === 1 ? 1 : 0, i === run.length - 1 ? 1 : 0];
         // And for the living city's parking (kerbParking): where the paint is, and its colour.
         if (typeof KERB_RULES !== "undefined") { KERB_RULES.paint.push([a.x, a.z, b.x, b.z, String(record.curb_color || "").toLowerCase()]); KERB_RULES.paintGrid = null; }
         const x0 = Math.floor(Math.min(a.x, b.x) / CELL), x1 = Math.floor(Math.max(a.x, b.x) / CELL);
@@ -709,36 +790,21 @@ function addOfficialCurbZoneBands(records) {
       }
     }
   }
-  // Then every kerb vertex asks whether a painted line runs past it.
-  const reach2 = KERB_PAINT_REACH_M * KERB_PAINT_REACH_M;
+  // Then every kerb triangle is cut where a painted line ends and takes the paint whole or not
+  // at all (kerbPaintHard): the paint's edge is a hard line, across the kerb's top from the
+  // squares' outer joint and down its face to the road.
   let painted = 0;
+  const near = (x, z) => {
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), out = [];
+    for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) { const bucket = grid.get(`${cx + dx}:${cz + dz}`); if (bucket) out.push(...bucket); }
+    return out;
+  };
   for (const kerb of kerbs) {
-    const pos = kerb.geometry.getAttribute("position");
-    const col = kerb.geometry.getAttribute("color");
-    let touched = false;
-    for (let i = 0; i < pos.count; i += 1) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const cx = Math.floor(x / CELL);
-      const cz = Math.floor(z / CELL);
-      let best = null;
-      let bestD = reach2;
-      for (let dx = -1; dx <= 1; dx += 1) {
-        for (let dz = -1; dz <= 1; dz += 1) {
-          const bucket = grid.get(`${cx + dx}:${cz + dz}`);
-          if (!bucket) continue;
-          for (const seg of bucket) {
-            const d = distanceToSegmentSquared(x, z, seg[0], seg[1], seg[2], seg[3]);
-            if (d < bestD) { bestD = d; best = seg; }
-          }
-        }
-      }
-      if (!best) continue;
-      col.setXYZ(i, best[4], best[5], best[6]);
-      painted += 1;
-      touched = true;
-    }
-    if (touched) col.needsUpdate = true;
+    const made = kerbPaintHard(kerb.geometry, near, KERB_PAINT_REACH_M);
+    if (!made) continue;
+    kerb.geometry.dispose();
+    kerb.geometry = made.geometry;
+    painted += made.painted;
   }
   return { segments, unplaced, painted, byColour };
 }

@@ -218,11 +218,16 @@ function* crossingRampCutSteps(geometry, grid, cell) {
 //: A ramp's walk in its own mesh, in the walk's material a shade greyer (the same squares, the
 //: same joints): so it reads as the ramp, and its edge is the cut.
 const rampMaterials = new Map();
+//: A ramp's concrete against the walk's.
+const CROSSING_RAMP_TONE = 0.93;
 function crossingRampMaterial(m) {
   let r = rampMaterials.get(m);
   // One plain pour, a shade off the walk: the walk's concrete and broom finish without its squares'
   // joints (NEAR_SURFACE "apron"), so the shape reads as itself, not as squares tinted grey.
-  if (!r) { r = m.clone(); r.color.multiplyScalar(0.64); r.color.b *= 1.06; r.userData = { ...m.userData, crossingRamp: true, nearSurface: "apron" }; r.needsUpdate = true; rampMaterials.set(m, r); }
+  // (docs/108: the ramp is the walk's own concrete -- the same squares carried across it from the
+  // world's grid, the same weather -- a little greyer, as a newer pour beside an older one is; it
+  // was a flat blue-grey sheet that read as a different material, metres across at a wide corner.)
+  if (!r) { r = m.clone(); r.color.multiplyScalar(CROSSING_RAMP_TONE); r.userData = { ...m.userData, crossingRamp: true }; delete r.userData.nearSurface; r.needsUpdate = true; rampMaterials.set(m, r); }
   return r;
 }
 //: How far under a drop the property-line underlay is kept, where it is let down too.
