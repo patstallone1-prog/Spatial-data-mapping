@@ -1348,9 +1348,20 @@ function underlayOffRoad(mesh) {
     keep.push(a, b, c);
   }
   if (keep.length !== I.length) g.setIndex(keep);
+  // And its corners that stand on a roadway are sunk well under it: a triangle that runs from
+  // the pavement's side out under the road then falls away beneath the asphalt instead of
+  // riding at its height (long as these triangles are, they crossed it).
+  for (let i = 0; i < pos.count; i += 1) {
+    if (!on(pos.getX(i), pos.getZ(i))) continue;
+    pos.setY(i, pos.getY(i) - UNDERLAY_SUNK_M);
+    underlayOffRoad.sunk += 1;
+  }
+  pos.needsUpdate = true;
   return mesh;
 }
-underlayOffRoad.cut = 0;
+//: How far under the road's top an underlay's corner on the roadway is put.
+const UNDERLAY_SUNK_M = 0.6;
+underlayOffRoad.cut = 0; underlayOffRoad.sunk = 0;
 function addPavementCornerClosings() {
   const S = cornerClosingStats, C = CORNER_CLOSING;
   const seen = new Set();
@@ -1482,7 +1493,7 @@ function addJunctionFloors(J = JUNCTION_FLOOR) {
   junctionFloorStats.m2 = Math.round(junctionFloorStats.cells * J.cell_m * J.cell_m);
   return junctionFloorStats.cells;
 }
-window.kerbsidePavementCorners = () => ({ underlayCut: underlayOffRoad.cut, floor: { ...junctionFloorStats }, pieces: pavementCornerPieces.size / 2, skipped: addPavementCorners.skipped || null, closings: { ...cornerClosingStats, open: cornerClosingStats.open.slice(), list: cornerClosingStats.list.slice() } });
+window.kerbsidePavementCorners = () => ({ underlayCut: underlayOffRoad.cut, underlaySunk: underlayOffRoad.sunk, floor: { ...junctionFloorStats }, pieces: pavementCornerPieces.size / 2, skipped: addPavementCorners.skipped || null, closings: { ...cornerClosingStats, open: cornerClosingStats.open.slice(), list: cornerClosingStats.list.slice() } });
 
 function laneMarkingProfile(way, road = renderedRoadWidth(way)) {
   const oneway = onewaySign(way) !== 0;

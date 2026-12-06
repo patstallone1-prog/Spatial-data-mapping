@@ -719,7 +719,8 @@ function kerbPaintHard(geometry, segsNear, reach) {
     for (const poly of pieces) {
       const m = poly.reduce((acc, q) => { const [x, z] = xz(q); acc[0] += x / poly.length; acc[1] += z / poly.length; return acc; }, [0, 0]);
       // (Paint is on the kerb, not on a wide piece that only touches it: every corner beside the line too.)
-      const seg = paintAt(m[0], m[1], segs), beside = seg && poly.every((q) => { const [x, z] = xz(q); return distanceToSegmentSquared(x, z, seg[0], seg[1], seg[2], seg[3]) < (reach + 0.3) * (reach + 0.3); });
+      // (Beside any stretch of that paint: at a bend the line is several, and a piece along one runs on beside the next.)
+      const seg = paintAt(m[0], m[1], segs), beside = seg && poly.every((q) => { const [x, z] = xz(q); return segs.some((o) => o[4] === seg[4] && o[5] === seg[5] && o[6] === seg[6] && distanceToSegmentSquared(x, z, o[0], o[1], o[2], o[3]) < (reach + 0.3) * (reach + 0.3)); });
       emit(poly, beside ? seg : null);
       touched = true;
     }
