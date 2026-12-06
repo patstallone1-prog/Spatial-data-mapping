@@ -45,3 +45,10 @@ test("an end's cap reaches the carriageway test's round end everywhere", () => {
     assert.ok(covered(s, [Math.cos(a) * r * 0.999, Math.sin(a) * r * 0.999]), `rim at ${(a * 180 / Math.PI).toFixed(0)} deg`);
   }
 });
+
+test("the sweep asks the attached region, not the page round it", () => {
+  const sweep = readFileSync(new URL("../tools/dev/gap_audit/sweep.js", import.meta.url), "utf8");
+  assert.match(sweep, /activeGuest/);
+  assert.match(sweep, /GW\.kerbsideGapAudit\(/);
+  assert.match(M, /window\.kerbsideGapAudit = async/);
+});
