@@ -73,9 +73,16 @@ another carriageway, not in a building, not on a surveyed island, not where pave
 lies. `kerbsidePavementCorners()` reports the pieces, the closings and what is still open, with
 the shape that was refused and why.
 
-The **underlay** (the low sheet under the walk) is no longer left under a roadway: its triangles
-wholly on a carriageway or in a junction's box are taken out (`underlayOffRoad`). Stood on the
-ground, those rose through the asphalt between their corners: the star-shaped wedges.
+The **underlay** (the low sheet under the walk) no longer rides up through a roadway
+(`underlayOffRoad`): its triangles wholly on a carriageway or in a junction's box are taken out,
+and its corners that stand on a roadway are sunk 0.6 m, so a long triangle that runs out under
+the road falls away beneath the asphalt. Stood on the ground at the road's height those rose
+through it between their corners: the star-shaped wedges.
+
+**A junction's floor** (`addJunctionFloors`): round every junction, ground that nothing else is
+laid on and that is off the roadway is the walk's concrete, low (the underlay's height, under
+every yard, plaza and park laid later), in metre cells. The last of this system's layers: what
+the pieces, the closings and the frontage fill all leave is concrete, not bare terrain.
 
 ## Islands
 
@@ -100,7 +107,40 @@ paler, and the yellow differs a little from pad to pad. No dome is a mesh. Close
 
 ## What was checked, and what was not
 
-CHECKS
+Checked, in the running page (Kerbside City, the Marina; headless Chrome with the real GPU,
+`tools/dev/kb_page.mjs --mode city` with `tools/dev/street_probe/probe.js`; pictures looked at):
+
+- **The concrete**: squares of differing age, blotches, spots, a crack and darker gutter sides
+  are there at a walker's eye and from above, at noon and at 17:18; they do not swim as the
+  camera moves between pictures of the same place.
+- **Ramps** are the walk's squares, a shade greyer. No blue-grey sheet.
+- **Kerb paint**: a red kerb (near page x -1097, z -821) and a yellow one (-1582, -270) end in a
+  hard line across the top and down the face. One white triangle was seen inside a red stretch
+  at a bend; the rule was widened for it (beside any stretch of the same line) and it is gone in
+  the last run's pictures.
+- **Pads**: the domes read as raised from above and at a low angle, lit and shaded by the sun.
+- **Corners**: 153 square pieces and 9 closings in the Marina; the star-shaped wedges at the
+  corner near (-1095, -821) are gone (the underlay's corners on a roadway: 1,033 sunk, 5
+  triangles removed). 117 wedges were refused as on a roadway, 16 as in a building, 13 as on an
+  island, 43 as already paved. The junction floors: 20,790 m2 round 69 junctions.
+- **Islands**: 9 survey outlines cut out of junction boxes; Fillmore's median now stops at Bay
+  Street's crosswalks on both sides.
+- The page: no exception; shader programs 750 to 910 with **none refused**, the plain light on;
+  the compile gate 481 to 492 gated, all compiled ahead, **none late**.
+- Tests: `tests/sidewalk_system.test.mjs` (9 tests) and the suites the change selects.
+
+**Not fixed, and whose it is.** The grey patch at Fillmore & Bay's south-east corner (about
+-1475, -543; 8 by 6 m) is the coarse tile's *road* showing through a hole in the detailed road:
+the page still counts it as carriageway, so neither the closings nor the junction floor lay
+anything there. It is a road gap, not a pavement gap. The fences session is building a pass that
+reads what is drawn and fills what is bare, and has taken that class (told 2026-12-06).
+
+Not checked: a closing spiking into the roadway was seen once (before the straight-kerb
+fallback) and not seen after, at the corners looked at -- the other closings were not each
+looked at. Frame rate with the weather on against off (the load was heavy from another session's
+runs; no clean measure). Overcast light and dense tree shade (plan section 9). Explore mode,
+other regions, the desktop app and the headset build. Whether a walker stands right on a closing
+(it is stamped as pavement; not walked).
 
 ## Not done (from the plan)
 

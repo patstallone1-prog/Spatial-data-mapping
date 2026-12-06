@@ -156,3 +156,14 @@ test("inferred pavement and the coarse tile's pavement are the walk's own concre
   assert.match(M09, /TILE_WALK_MATERIAL\.map = SIDEWALK; TILE_WALK_MATERIAL\.color\.set\(0xffffff\)/);
   assert.match(M09, /TILE_WALK_MATERIAL\.userData\.nearSurface = "sidewalk"/);
 });
+
+test("the underlay does not ride up through a roadway, and a junction's bare ground is concrete", () => {
+  const src = lift(M09, "function underlayOffRoad(mesh)", "function addPavementCornerClosings()");
+  assert.match(src, /pos\.setY\(i, pos\.getY\(i\) - UNDERLAY_SUNK_M\);/);
+  assert.match(M09, /\(typeof underlayOffRoad === "function" \? underlayOffRoad : \(m\) => m\)\(ribbon\(side < 0 \? run\.slice\(\)\.reverse\(\) : run, width, color, opacity, PROPERTY_LINE_PAVEMENT_Y,/);
+  const floor = lift(M09, "const JUNCTION_FLOOR", "window.kerbsidePavementCorners");
+  assert.match(floor, /if \(pavementTopAt\(x, z\) !== undefined \|\| buildingAt\(x, z\)\) continue;/, "only where nothing is laid");
+  assert.match(floor, /position\.push\(x \+ dx, PROPERTY_LINE_PAVEMENT_Y, z \+ dz\)/, "low: under every yard and plaza laid later");
+  assert.match(floor, /mesh\.userData\.from = "junction_floor";/);
+  assert.match(M15, /const junctionFloorCells = addJunctionFloors\(\);/);
+});

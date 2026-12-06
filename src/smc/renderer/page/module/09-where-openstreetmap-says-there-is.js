@@ -2209,7 +2209,7 @@ function addPropertyLinePavementUnderlay(renderPoints, side, inner, walk, color,
            offsetWay(stretch, side * (inner + width / 2)), width)) {
       stampParkPavement(run, width);
       addMerged("walk:property-underlay",
-                underlayOffRoad(ribbon(side < 0 ? run.slice().reverse() : run, width, color, opacity, PROPERTY_LINE_PAVEMENT_Y,
+                (typeof underlayOffRoad === "function" ? underlayOffRoad : (m) => m)(ribbon(side < 0 ? run.slice().reverse() : run, width, color, opacity, PROPERTY_LINE_PAVEMENT_Y,
                        PROPERTY_LINE_PAVEMENT_THICKNESS_M, "walk_underlay")),
                 "walk_underlay");
       laid += wayLength(run);
