@@ -110,6 +110,26 @@ by the reading's own code (`drawObserved`), given the body's list.
   neighbours in different colour families whatever order the plans are read in; composing is
   repeatable and does not write to its input.
 
+## Second round: names, one-storey shops, handles
+
+The owner, after the first pictures: signs must stay on the building but may run to two lines or
+lengthen to hold a full real name, never a street address; a one-storey shop (Peet's on Chestnut)
+was drawn with a house on top; every store needs a real door with a handle, glass doors too.
+
+- **Names.** `fitName` gives a name one line as long as it needs, or two lines where one will not
+  fit and two come out larger; lettering was shrunk to the plan's box before. `isRealName` leaves
+  off a sign whose text is a street address or a stand-in ("Storefront", "Vacant shop", "Shop
+  (left neighbour)"). Every sign is clamped inside its own front and under the roof, and a read
+  board that ran past the building's corner is slid back onto its wall.
+- **One-storey shops.** The page counted storeys by height alone (`homeStoreyCount`: height / 3.2,
+  rounded), so a 6.2 m cafe with no floor count became two storeys and got a row of made-up
+  windows over the shop. `singleStoreyShop` (module 25): a building of shops under 7.0 m, with no
+  map tag or photograph saying it has a floor above, is one storey and gets no made-up windows.
+  A house, a taller building, and one the map or a photograph gives two floors are as they were.
+- **Handles.** Every store already had a door (checked per tenant over all plans); its handle was
+  a thin grey bar on grey glass. Each leaf now has a 0.56 m pull bar on a plate, standing off the
+  door, bright on a dark frame and dark on a pale one.
+
 ## Shop buildings with no plan
 
 About a fifth of the Marina's shop buildings (119 of 608) have no plan in the bundle and were
@@ -151,6 +171,7 @@ upper-floor detail (the page's own shell), re-running the Python engine or the p
 - `src/smc/exteriors/renderer.mjs` = `docs/storefront-renderer.mjs` (`composePlan`, `streetIndex`,
   `frontColours`, `drawBody`, `Mesher`, `fallbackPlan`), `docs/storefront-exteriors.manifest.json` (renderer hash)
 - `src/smc/renderer/page/module/00-boot.js` (compose at bind, the street index, `storeFallbackPlan`),
-  `12-what-a-roof-is-made.js` (the building's colour to the body)
+  `12-what-a-roof-is-made.js` (the building's colour to the body),
+  `25-one-physical-visual-shell-shared.js` (`singleStoreyShop`), `11-storefronts.js`
 - `src/smc/exteriors/integration.py` (the hook it checks for), `docs/inferred-interiors/envelopes.json`
 - `docs/storefront-sheet.html`, `tests/storefront_body.test.mjs`

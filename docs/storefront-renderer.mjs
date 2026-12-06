@@ -184,6 +184,38 @@ const overlap1 = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 const rectsOverlap = (a, b, eps = 0.01) => overlap1(a.u0, a.u1, b.u0, b.u1) > eps && overlap1(a.v0, a.v1, b.v0, b.v1) > eps;
 const rectOf = o => ({u0: o.u, u1: o.u + o.w, v0: o.v, v1: o.v + o.h});
 
+//: A sign says a business's real name: never a street address, never a stand-in for a name.
+const STREET_WORD = /\b(st|street|ave|avenue|blvd|boulevard|rd|road|way|dr|drive|pl|place|ln|lane|ct|court|hwy|highway|alley|terrace|ter)\b\.?(\s*(#|suite|ste|unit)\s*\w+)?$/i;
+const STAND_IN = /^(storefront|shop|store|retail|restaurant|business|office|vacant\b.*|unknown\b.*|unnamed\b.*)(\s*\(.*\))?$/i;
+export function isRealName(text) {
+  const t = String(text || '').trim();
+  if (t.length < 2 || STAND_IN.test(t)) return false;
+  if (/^\d+[a-z]?(\s*-\s*\d+)?\s+\S/i.test(t) && STREET_WORD.test(t)) return false;
+  if (/^\d+(st|nd|rd|th)\s+(street|st|avenue|ave)\b\.?$/i.test(t)) return false;
+  return !/^\d+[a-z]?\s+\S.*,\s*[A-Za-z .]+,\s*[A-Z]{2}\b/.test(t);
+}
+/** A name's lettering in a place w wide and h high: on one line as long as the name needs, or
+ *  on two where one would not fit and the place is tall enough. Letters are about 0.56 of their
+ *  height wide. */
+export function fitName(text, w, h, wanted) {
+  const wide = (t, size) => t.length * size * 0.56, one = Math.min(wanted, h);
+  if (wide(text, one) <= w) return {w: Math.max(0.4, wide(text, one)), h: one, lines: null};
+  const words = text.split(/\s+/);
+  if (words.length > 1 && h >= 0.44) {
+    let best = null;
+    for (let i = 1; i < words.length; i += 1) {
+      const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')], longest = Math.max(pair[0].length, pair[1].length);
+      if (!best || longest < best.longest) best = {pair, longest};
+    }
+    let size = Math.min(one, (h - 0.05) / 2);
+    const need = best.longest * size * 0.56;
+    if (need > w) size *= w / need;
+    // Two lines only where they are larger than the one line shrunk to fit.
+    if (size > one * (w / wide(text, one))) return {w: Math.min(w, best.longest * size * 0.56), h: size * 2 + 0.05, lines: best.pair};
+  }
+  return {w, h: one * (w / wide(text, one)), lines: null};
+}
+
 const TIMBER = new Set(['painted_wood', 'wood_siding', 'shiplap']);
 const SLEEK = new Set(['metal_panel', 'metal_panels', 'glass', 'smooth_render', 'concrete']);
 /** How a front is fitted out: 'read' (as photographed), 'framed', 'glazed' or 'punched'. */
@@ -336,7 +368,7 @@ function composeFront(f, plan, top, street) {
   const ground = () => f.openings.filter(inBand);
   const entries = ground().filter(o => o.component_kind !== 'window');
   const readPilasters = (f.observed?.pilasters || []).flatMap(p => (p.u || []).map(u => ({u0: u - (p.w ?? 0.3) / 2, u1: u + (p.w ?? 0.3) / 2})));
-  const body = {version: BODY_VERSION, family, top, piers: [], bulkheads: [], awnings: [], signs: [], lights: [], extra_signs: [], dropped: []};
+  const body = {version: BODY_VERSION, family, top, piers: [], bulkheads: [], awnings: [], signs: [], lights: [], extra_signs: [], dropped: [], unnamed: []};
 
   // 1. The piers: the building's own wall, standing a little proud at each end of a tenant.
   const first = Math.min(f.u1, ...ground().map(o => o.u)), last = Math.max(f.u0, ...ground().map(o => o.u + o.w));
@@ -479,18 +511,22 @@ function composeFront(f, plan, top, street) {
   };
   for (const s0 of f.signs || []) {
     const s = {...s0}, uc = s.u + s.w / 2;
+    if (!s.asset && !isRealName(s.text)) {body.unnamed.push(s.id); continue;}
     if (s.source_record) {body.signs.push({...s, mount: 'as_read'}); taken.push(rectOf(s)); continue;}
     const onBand = () => {
       if (!band) return false;
       // In one clear stretch of the band: the one the sign's middle is over, else the widest.
       const run = band.runs.find(([a, b]) => uc >= a && uc <= b && b - a >= 1.1) || band.runs.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
-      const h = Math.min(s.h, band.v1 - band.v0 - 0.12), w = Math.min(s.w, run[1] - run[0] - 0.3);
-      if (h < 0.16 || w < 0.5) return false;
+      const roomH = band.v1 - band.v0 - 0.12, roomW = run[1] - run[0] - 0.3;
+      if (roomH < 0.16 || roomW < 0.5) return false;
+      // As long as the name needs, on two lines where one will not hold it; a logo keeps its box.
+      const fit = s.asset ? {w: Math.min(s.w, roomW), h: Math.min(s.h, roomH), lines: null} : fitName(s.text, roomW, roomH, Math.max(s.h, 0.3));
+      const w = fit.w, h = fit.h;
       const u = clampTo(uc - w / 2, run[0] + 0.15, run[1] - 0.15 - w), v = (band.v0 + band.v1) / 2 - h / 2;
       const rect = {u0: u, u1: u + w, v0: v, v1: v + h};
       if (taken.some(r => rectsOverlap(rect, r))) return false;
       taken.push(rect);
-      body.signs.push({...s, u: +u.toFixed(3), w: +w.toFixed(3), v: +v.toFixed(3), h: +h.toFixed(3), mount: 'band'});
+      body.signs.push({...s, u: +u.toFixed(3), w: +w.toFixed(3), v: +v.toFixed(3), h: +h.toFixed(3), lines: fit.lines, mount: 'band'});
       return true;
     };
     const onGlass = () => {
@@ -554,11 +590,27 @@ function composeFront(f, plan, top, street) {
     if (!placed) body.dropped.push(s.id);
   }
 
+  // Whatever its mount, a sign is on its own front: slid back inside its ends (a blade is a
+  // board edge-on, a tenth of a metre of wall), narrowed if the front is narrower than it.
+  for (const sign of body.signs) {
+    if (sign.mount === 'valance') continue;
+    if (sign.mount === 'blade') {const c = clampTo(sign.u + sign.w / 2, f.u0 + 0.05, f.u1 - 0.05); sign.u = +(c - 0.05).toFixed(3); sign.w = 0.1; continue;}
+    sign.w = +Math.min(sign.w, f.u1 - f.u0).toFixed(3);
+    sign.u = +clampTo(sign.u, f.u0, f.u1 - sign.w).toFixed(3);
+  }
+
   // 7. What a reading gave is kept; only a part hanging past the roof is brought down under it.
   const roof = Math.max(top, plan.height_m) - 0.08;
+  const wallLength = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
   for (const s of f.observed?.extra_signs || []) {
     const over = s.v + s.h - roof;
-    body.extra_signs.push(over > 0 ? {...s, v: +Math.max(0, s.v - over).toFixed(3), lowered_m: +over.toFixed(3)} : s);
+    let next = over > 0 ? {...s, v: +Math.max(0, s.v - over).toFixed(3), lowered_m: +over.toFixed(3)} : s;
+    // And along the wall: a board read past the building's corner is slid back onto its wall.
+    if (s.kind !== 'blade' && s.w <= wallLength) {
+      const u = clampTo(s.u, 0, wallLength - s.w);
+      if (u !== s.u) next = {...next, u: +u.toFixed(3), slid_m: +(u - s.u).toFixed(3)};
+    }
+    body.extra_signs.push(next);
   }
   for (const a of f.observed?.awnings || []) body.awnings.push(a);
   for (const l of f.observed?.lights || []) body.lights.push(l);
@@ -894,10 +946,14 @@ export function drawBody(THREE, f, plan, kit) {
     } else if (o.component_kind === 'door') {
       const leaves = o.leaf_count || (o.w > 1.6 ? 2 : 1);
       if (leaves === 2) box(fm, u, v, 0.045, t, o.h, 0.08, frameC);
+      // Every door has a handle you can see, a glass one too: a pull bar standing off each
+      // leaf at hand height on its plate, bright on a dark frame and dark on a pale one.
+      const pullC = hsl(frameC)[2] > 0.45 ? '#1e1f20' : '#dfe2e2';
       for (let i = 0; i < leaves; i += 1) {
-        const x = leaves === 2 ? u + (i ? 0.10 : -0.10) : u + o.w * 0.31;
-        box(X, x, o.v + 1.04, 0.15, 0.022, 0.40, 0.025, col.metal);
-        box(X, x, o.v + 0.88, 0.10, 0.022, 0.022, 0.11, col.metal); box(X, x, o.v + 1.20, 0.10, 0.022, 0.022, 0.11, col.metal);
+        const x = leaves === 2 ? u + (i ? 0.13 : -0.13) : u + o.w * 0.5 - Math.min(0.16, o.w * 0.18);
+        box(X, x, o.v + 1.05, 0.17, 0.034, 0.56, 0.034, pullC);
+        box(X, x, o.v + 0.84, 0.11, 0.028, 0.028, 0.12, pullC); box(X, x, o.v + 1.26, 0.11, 0.028, 0.028, 0.12, pullC);
+        box(X, x, o.v + 1.05, 0.052, 0.085, 0.66, 0.012, pullC);
       }
       // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
       box(fm, u, o.v + 0.16, 0.06, o.w - t * 2, 0.27, 0.035, frameC);
@@ -1139,6 +1195,12 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
           walls.add(new THREE.ShapeGeometry(shape, 16), materialCache.get(key), matrix);
         } : null,
         text(sign, where, u, v, n, w, h) {
+          if (sign.lines?.length > 1) {
+            // A name on two lines: each line its own lettering, one over the other.
+            const gap = 0.05, each = (h - gap * (sign.lines.length - 1)) / sign.lines.length;
+            sign.lines.forEach((line, i) => kit.text({...sign, lines: null, text: line}, where, u, v + h / 2 - each / 2 - i * (each + gap), n, w, each));
+            return;
+          }
           const m = signMaterial(f, sign), map = m.map;
           if (where === 'blade') {
             for (const side of [-1, 1]) {

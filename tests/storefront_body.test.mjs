@@ -202,3 +202,53 @@ test("a shop building with no plan gets one by rule, and the same body", () => {
   assert.deepEqual(index.neighbours(probe).map((n) => n.id), before);
   assert.match(read("src/smc/renderer/page/module/00-boot.js"), /if \(!plan && \(plan=storeFallbackPlan\(feature\)\)\) \{ storeFallbackCount\+=1;/);
 });
+
+test("a sign says a real name, as long as the name needs, on the building", () => {
+  for (const name of ["1598 Bay Street", "2300 California Street", "7th Avenue", "2080 Chestnut Street, San Francisco, CA, 94123", "Storefront", "Vacant shop", "Shop (left neighbour)", "unknown (neighbour)", ""])
+    assert.equal(S.isRealName(name), false, name);
+  for (const name of ["Peet's Coffee", "7-Eleven", "24 Hour Fitness", "76", "Five Guys", "The Shop at Union", "Bay Street Bagels", "1 Hour Photo"]) assert.equal(S.isRealName(name), true, name);
+  // One line as long as the name needs; two where one will not hold it and they come out larger.
+  const short = S.fitName("Isa", 6, 0.6, 0.5), long = S.fitName("Diamond Pain Relief & Wellness Center", 4, 0.7, 0.5);
+  assert.equal(short.lines, null); assert.ok(short.w < 1.2 && short.h === 0.5);
+  assert.equal(long.lines.length, 2); assert.equal(long.lines.join(" "), "Diamond Pain Relief & Wellness Center");
+  assert.ok(long.w <= 4 + 1e-9 && long.h <= 0.7 + 1e-9);
+  let twoLine = 0, unnamed = 0;
+  for (const { f, plan } of fronts) {
+    const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+    for (const s of f.body.signs) {
+      assert.ok(s.asset || S.isRealName(s.text), `${f.id} "${s.text}"`);
+      if (s.lines) { twoLine += 1; assert.equal(s.lines.join(" "), s.text.trim().split(/\s+/).join(" ")); }
+      if (s.mount !== "valance") {
+        assert.ok(s.u >= f.u0 - 1e-6 && s.u + s.w <= f.u1 + 1e-6, `${f.id} sign past its front`);
+        assert.ok(s.v >= 0 && s.v + s.h <= Math.max(f.body.top, plan.height_m) + 1e-6, `${f.id} sign past the roof`);
+      }
+    }
+    for (const s of f.body.extra_signs) if (s.kind !== "blade" && s.w <= L) assert.ok(s.u >= -1e-6 && s.u + s.w <= L + 1e-6, `${f.id} read board off its wall`);
+    unnamed += f.body.unnamed.length;
+  }
+  assert.ok(twoLine > 100, `${twoLine} names on two lines`);
+  assert.ok(unnamed > 0 && unnamed < 80);
+});
+
+test("every store has a door, and every door a handle; a low shop building is one storey", () => {
+  for (const plan of composed) {
+    const doors = new Map();
+    for (const f of plan.facades) doors.set(f.tenant_id, (doors.get(f.tenant_id) || 0) + f.openings.filter((o) => o.component_kind === "door" && o.v < f.band_height_m).length);
+    for (const [tenant, n] of doors) assert.ok(n >= 1, `${plan.id} tenant ${tenant} has no door`);
+  }
+  const renderer = read("docs/storefront-renderer.mjs");
+  assert.match(renderer, /box\(X, x, o\.v \+ 1\.05, 0\.17, 0\.034, 0\.56, 0\.034, pullC\)/);
+  const shell = read("src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js");
+  const a = shell.indexOf("const SHOP_ONE_STOREY_MAX_M"), b = shell.indexOf("function regularHomeWindows(");
+  const make = new Function("hasStorefront", "frontageFitFor", `const HOME_STOREY_MAX_M = 7.0;\n${shell.slice(a, b)}\nreturn { singleStoreyShop, homeStoreyCount };`);
+  const shops = (w) => Boolean(w.shops?.length);
+  const { singleStoreyShop, homeStoreyCount } = make(shops, (w) => w.fit || null);
+  const peets = { way: { shops: [{ n: "Peet's Coffee" }], tags: { building: "yes" } } };
+  assert.equal(homeStoreyCount(peets, 6.2), 1);                       // was 2: a flat drawn over a one-storey cafe
+  assert.equal(homeStoreyCount(peets, 7.4), 2);                       // tall enough for a floor above
+  assert.equal(homeStoreyCount({ way: { tags: {} } }, 6.2), 2);       // a house is as it was
+  assert.equal(homeStoreyCount({ way: { shops: [{ n: "x" }], tags: { "building:levels": "2" } } }, 6.4), 2);   // the map says two
+  assert.equal(singleStoreyShop({ shops: [{ n: "x" }], fit: { storey_constraint: { storeys: 2 } } }, 6.4), false); // a photograph says two
+  assert.equal(singleStoreyShop({ shops: [{ n: "x" }], inferredShop: true }, 6), false);
+  assert.match(shell, /: oneStoreyShop \? \[\] : designedHomeWindows\(/);
+});

@@ -659,7 +659,7 @@ function addSouthFacadeDetail(group, feature, seed, height) {
   const z = wall.z + wall.nz * 0.09;
   // A house's windows are its own (homeWindowLayout); the panel of painted windows is only for a
   // building with a shop in it.
-  if (hasStorefront(feature)) planePart(group, x, bottom, z, panelW, panelH, southWindowTextureFor(seed), wall.yaw);
+  if (hasStorefront(feature) && !(typeof singleStoreyShop === "function" && singleStoreyShop(feature, height))) planePart(group, x, bottom, z, panelW, panelH, southWindowTextureFor(seed), wall.yaw);
   if (!frontageFitFor(feature) && height > 7.5 && random(seed + 701) < 0.34) {
     balconyPart(group, wall, Math.min(height - 1.1, STOREY_M * 1.2), seed);
   }
