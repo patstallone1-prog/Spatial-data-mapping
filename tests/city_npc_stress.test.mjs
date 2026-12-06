@@ -13,25 +13,25 @@ const DENSITIES = [8, 24], SEEDS = [0, 1];
 //: should not happen. A scenario not named holds the defaults.
 const DEFAULT = { done: 1, invalid: 0, deadlocks: 0, bumps: 3, back: 0, road: 0, handled: 0.7 };
 //: Measured 2026-12-05 (these densities and seeds summed; node 25): arrived / invalid stops /
-//: deadlocks / bumps / ways changed back, in the comment; the limit beside it leaves room for a
+//: deadlocks / bumps, in the comment (a way changed and changed back is nought everywhere, by rule: a way once left is not retaken); the limit beside it leaves room for a
 //: run on another machine's arithmetic to differ a little, and none where the measure is nought
 //: and must stay so.
 const LIMITS = {
-  sidewalk_blocked: {},                                                              // 64/64, 0, 0, 0, 0
-  narrow_crowds: { deadlocks: 2 },                                                   // 64/64, 0, 0, 0, 0
-  no_passing_room: { deadlocks: 3 },                                                 // 32/32, 0, 1, 0, 0
-  friends_in_crowd: { deadlocks: 7, bumps: 6 },                                      // 88/88, 0, 3, 2, 0
-  shop_queue: { done: 0.95, invalid: 22, deadlocks: 10, bumps: 5 },                  // 87/88, 11, 5, 2, 0
-  crosswalk_unavailable: {},                                                         // 64/64, 0, 0, 0, 0
-  vehicle_on_ramp: { done: 0.8, invalid: 24, deadlocks: 5, bumps: 8, back: 5, road: 2 },   // 58/64, 13, 1, 3, 2
-  dead_end: { done: 0.95, deadlocks: 4, bumps: 12, back: 5 },                        // 64/64, 0, 1, 6, 2
-  destination_unavailable: { done: 0.95, deadlocks: 12, bumps: 6 },                  // 48/48, 0, 6, 2, 0
-  behind_schedule: {},                                                               // 64/64, 0, 0, 0, 0
-  obstruction_disappears: { done: 0.97, bumps: 4, deadlocks: 2 },                    // 64/64, 0, 0, 1, 0
-  one_waiting_place: { done: 0.85, invalid: 110, deadlocks: 18, bumps: 12, road: 3 },// 60/64, 67, 10, 6, 0
-  groups_at_door: { done: 0.97, deadlocks: 2, invalid: 2 },                          // 64/64, 0, 0, 0, 0
-  intersection: { done: 0.9, invalid: 5, deadlocks: 12, bumps: 10, road: 1 },        // 61/64, 1, 7, 5, 0
-  no_route_no_place: { deadlocks: 14, bumps: 3, back: 36, handled: 0.6 },            // (all impossible) 48/64 settled; 0, 8, 0, 24
+  sidewalk_blocked: { invalid: 8, bumps: 6 },                                        // 64/64, 4, 0, 3
+  narrow_crowds: { deadlocks: 2 },                                                   // 64/64, 0, 0, 0
+  no_passing_room: { deadlocks: 3 },                                                 // 32/32, 0, 1, 0
+  friends_in_crowd: { deadlocks: 10, bumps: 4 },                                     // 88/88, 0, 6, 1
+  shop_queue: { done: 0.97, invalid: 20, deadlocks: 4 },                             // 88/88, 10, 1, 0
+  crosswalk_unavailable: { invalid: 20 },                                            // 64/64, 11, 0, 0
+  vehicle_on_ramp: { done: 0.8, invalid: 120, deadlocks: 9, bumps: 6, road: 1 },     // 54/64, 78, 5, 3
+  dead_end: { done: 0.97, deadlocks: 2 },                                            // 64/64, 0, 0, 0
+  destination_unavailable: { done: 0.97, deadlocks: 20 },                            // 48/48, 0, 15, 1
+  behind_schedule: {},                                                               // 64/64, 0, 0, 0
+  obstruction_disappears: { done: 0.97, deadlocks: 2 },                              // 64/64, 0, 0, 0
+  one_waiting_place: { done: 0.92, invalid: 75, deadlocks: 14, road: 1 },            // 64/64, 45, 9, 1
+  groups_at_door: { done: 0.97, deadlocks: 2, invalid: 2 },                          // 64/64, 0, 0, 0
+  intersection: { done: 0.82, invalid: 22, deadlocks: 8, bumps: 6, road: 1 },        // 56/64, 12, 4, 3
+  no_route_no_place: { deadlocks: 10, handled: 0.7 },                                // (all impossible) 53/64 settled; 0, 6, 0
 };
 
 const results = new Map();

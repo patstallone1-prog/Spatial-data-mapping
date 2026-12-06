@@ -359,3 +359,13 @@ test("what leaves the engine is steady: a side at a sidestep's pace, a stand tha
   assert.equal(asked, 1, "one wall, one asking");
   assert.ok(NPC.ways_most <= 3);
 });
+
+test("in the page a near walker's sideways steps and holds cannot dither", () => {
+  const view = fs.readFileSync(path.join(ROOT, "docs/city/view.mjs"), "utf8"), stride = fs.readFileSync(path.join(ROOT, "docs/city/stride.mjs"), "utf8");
+  assert.match(view, /function npcSteady\(key, was, want, dt, now\)/);
+  assert.match(view, /npcSteady\(id, was0, want, dt, now\)/, "the engine's side goes through it");
+  assert.match(view, /npcSteady\(`sw:\$\{id\}`, was0, want, dt, now\)/, "and so does the look-ahead's swerve");
+  assert.match(view, /now - h\.since < NPC_HOLD_MIN_MS/, "a hold is kept a moment");
+  assert.match(view, /NPC_SIDE_TURN_MS = 2000/);
+  assert.match(stride, /orbit_rad: 2\.6/, "and the body turns on the spot before it would walk a circle");
+});
