@@ -153,6 +153,763 @@ export function signLettering(THREE, text, ink, weight, font, glow = null, makeC
   return map;
 }
 
+// ---- the body of a shop front ----
+//
+// A plan says where a front's doors and windows are, what it is made of and what its sign says.
+// The body is everything else, worked out the same way for every front and the same on every
+// load: the building's own piers at each end of a tenant and its cornice over all of them, a
+// bulkhead under the glass, heads and sills on shared lines, a sign band between the glass and
+// the cornice with the sign in it, an awning where the sign is on one, lamps. Nothing a reading
+// gave (an opening with a source, a read colour, material, awning, board or pilaster) is moved.
+// A front nobody read is fitted out in one of three ways (framed timber, a glazed metal system,
+// openings punched in the wall), one way a building, and in a colour its neighbours do not have.
+export const BODY_VERSION = 1;
+export const FRONT = {
+  pier_m: 0.38, shared_pier_m: 0.2, strip_m: 0.14, pier_min_m: 0.1, pier_out_m: 0.1,
+  plinth_m: 0.14, cornice_m: 0.2, cornice_out_m: 0.2, sign_min_m: 0.42, sign_max_m: 0.85,
+  head_max_m: 3.3, clear_m: 2.15, light_framed_m: 1.7, light_glazed_m: 2.4, run_gap_m: 1.3, same_top_m: 0.7,
+};
+const clampTo = (x, a, b) => Math.max(a, Math.min(b, x));
+export function hash01(text, salt = '') {
+  let h = 2166136261;
+  for (const ch of `${text}|${salt}`) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+/** A front somebody read from photographs keeps its wall, colours and parts as read. */
+export const isReadFront = f => Boolean(f.observed_by || f.source_input?.wall_colour);
+/** An opening with a source is where it was seen: never moved or resized. */
+export const isKeptOpening = o => Boolean(o.source_id || o.measured || o.source_record);
+const overlap1 = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+const rectsOverlap = (a, b, eps = 0.01) => overlap1(a.u0, a.u1, b.u0, b.u1) > eps && overlap1(a.v0, a.v1, b.v0, b.v1) > eps;
+const rectOf = o => ({u0: o.u, u1: o.u + o.w, v0: o.v, v1: o.v + o.h});
+
+const TIMBER = new Set(['painted_wood', 'wood_siding', 'shiplap']);
+const SLEEK = new Set(['metal_panel', 'metal_panels', 'glass', 'smooth_render', 'concrete']);
+/** How a front is fitted out: 'read' (as photographed), 'framed', 'glazed' or 'punched'. */
+export function frontFamily(f, plan) {
+  if (isReadFront(f)) return 'read';
+  // A door in a wall with no shop window beside it (the way up to an office over the shops) is
+  // a door in the building's wall, not a shop front of its own.
+  if (!f.openings.some(o => o.component_kind === 'window' && o.v < f.band_height_m - 0.05 && o.role !== 'transom')) return 'punched';
+  if (TIMBER.has(f.material)) return 'framed';
+  if (SLEEK.has(f.material)) return 'glazed';
+  if (f.material !== 'stucco') return 'punched';
+  // Stucco says nothing about the shop front let into it: one fit-out a building, by its id.
+  const k = hash01(plan.id, 'fit');
+  return k < 0.42 ? 'framed' : k < 0.68 ? 'glazed' : 'punched';
+}
+
+// The colours San Francisco's shop fronts are painted, in families; a trade's usual families.
+export const FRONT_COLOURS = {
+  K: ['#26282a', '#383a3e'], W: ['#ece7dc', '#d8ceb8'], R: ['#7f3029', '#9e4539'], G: ['#2a5c45', '#4f7a5f'],
+  B: ['#2a4468', '#446796'], T: ['#225a61', '#447c8a'], O: ['#8f643b', '#64462d'], P: ['#7a445f', '#97667f'], S: ['#5a5c5f', '#808281'],
+};
+const TRADE_FAMILIES = {
+  restaurant: 'RGBKO', pizza: 'RGK', fast_food: 'RKW', diner: 'RTS', cafe: 'GOKRT', bakery: 'WROT', bar: 'KRTB',
+  grocery: 'GWRB', corner_store: 'RGBW', clothing: 'KWSB', books: 'GROB', salon: 'KWPT', pharmacy: 'WBG', bank: 'SGB',
+  laundry: 'BWT', hardware: 'RSBO', florist: 'GPWT', hotel: 'WGRS', office: 'SKW', shop: 'KGBRWST',
+};
+function hsl(hex) {
+  const n = parseInt(String(hex).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+const hex2 = v => Math.round(clampTo(v, 0, 1) * 255).toString(16).padStart(2, '0');
+function fromHsl(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${hex2(r + m)}${hex2(g + m)}${hex2(b + m)}`;
+}
+/** A colour a little lighter or darker (k > 0 lighter), for trim beside the colour itself. */
+export function shade(hex, k) {
+  const [h, s, l] = hsl(hex);
+  return fromHsl(h, s, clampTo(l + k, 0.04, 0.96));
+}
+/** The family a colour reads as: what a neighbour must not repeat. */
+export function colourFamily(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return 'S';
+  const [h, s, l] = hsl(hex);
+  if (s < 0.14) return l < 0.24 ? 'K' : l > 0.7 ? 'W' : 'S';
+  if (l > 0.78) return 'W';
+  if (h < 20 || h >= 335) return 'R';
+  if (h < 50) return 'O';
+  if (h < 75) return l < 0.45 ? 'O' : 'W';
+  if (h < 165) return 'G';
+  if (h < 200) return 'T';
+  if (h < 265) return 'B';
+  return 'P';
+}
+const WORDS = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+//: Families that read alike from across a street: navy and teal, charcoal and grey, red and plum.
+const ALIKE = {B: 'T', T: 'BG', G: 'T', K: 'S', S: 'K', R: 'P', P: 'R'};
+/** The colour family a front nobody read is painted: one of its trade's, the first in its own
+ *  order that no neighbour with a smaller id (and no read neighbour) already has. */
+export function frontColourFamily(f, street, seen = new Set()) {
+  if (isReadFront(f)) return colourFamily(f.palette?.wall);
+  const all = [...(TRADE_FAMILIES[f.category] || TRADE_FAMILIES.shop)];
+  const order = all.map((k, i) => [hash01(f.id, 'colour' + i), k]).sort((a, b) => a[0] - b[0]).map(r => r[1]);
+  // Beside it: not the same family nor one that reads like it. One further along: not the same.
+  const taken = new Set(), further = new Set(), near = street?.neighbours?.(f) || [];
+  const familyOf = n => isReadFront(n) ? colourFamily(n.palette?.wall) : WORDS(n.id, f.id) < 0 && !seen.has(n.id) ? frontColourFamily(n, street, new Set(seen)) : null;
+  seen.add(f.id);
+  for (const n of near) {
+    const k = familyOf(n);
+    if (k) {taken.add(k); for (const like of ALIKE[k] || '') taken.add(like);}
+    if (isReadFront(n)) taken.add(colourFamily(n.palette?.accent));
+    for (const m of street.neighbours(n)) if (m.id !== f.id && !near.includes(m)) {const k2 = familyOf(m); if (k2) further.add(k2);}
+  }
+  return order.find(k => !taken.has(k) && !further.has(k)) || order.find(k => !taken.has(k)) || order[0];
+}
+
+/** Every front of every plan given, by where its ends are in the world: which fronts stand
+ *  side by side along a street, in one building or two. */
+export function streetIndex(collections) {
+  const SCALE_X = 111320 * Math.cos(37.8 * Math.PI / 180), CELL = 3, cells = new Map(), ends = new Map(), seen = new Set();
+  const key = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
+  for (const c of collections || []) for (const plan of Object.values(c?.buildings || {})) {
+    if (seen.has(plan.id) || !Array.isArray(plan.origin_lon_lat)) continue;
+    seen.add(plan.id);
+    const [lon, lat] = plan.origin_lon_lat, kx = 111320 * Math.cos(lat * Math.PI / 180);
+    for (const f of plan.facades || []) {
+      const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) || 1, tx = (f.b[0] - f.a[0]) / L, ty = (f.b[1] - f.a[1]) / L;
+      const at = u => [(lon + (f.a[0] + tx * u) / kx) * SCALE_X, (lat + (f.a[1] + ty * u) / 111320) * 111320];
+      const pair = [at(f.u0), at(f.u1)];
+      ends.set(f.id, pair);
+      for (const [x, y] of pair) {
+        const k = key(x, y);
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push({f, plan, x, y});
+      }
+    }
+  }
+  const beside = (f, end) => {
+    const pair = ends.get(f.id);
+    if (!pair) return null;
+    const [x, y] = pair[end];
+    let best = null, bestD = 1.6;
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
+      for (const r of cells.get(key(x + i * CELL, y + j * CELL)) || []) {
+        if (r.f.id === f.id || r.f.normal[0] * f.normal[0] + r.f.normal[1] * f.normal[1] < 0.94) continue;
+        const d = Math.hypot(r.x - x, r.y - y);
+        if (d < bestD || (d === bestD && best && WORDS(r.f.id, best.f.id) < 0)) {best = r; bestD = d;}
+      }
+    }
+    return best;
+  };
+  return {
+    size: ends.size,
+    /** The front past this one's start (end 0) or finish (end 1), or null. */
+    beside,
+    neighbours: f => [beside(f, 0), beside(f, 1)].filter(Boolean).map(r => r.f),
+  };
+}
+
+function solidRuns(f, y, openings = f.openings) {
+  let result = [[f.u0, f.u1]];
+  for (const o of openings) if (y >= o.v - 0.06 && y <= o.v + o.h + 0.06) {
+    result = result.flatMap(([a, b]) => [[a, Math.min(b, o.u - 0.08)], [Math.max(a, o.u + o.w + 0.08), b]]).filter(([a, b]) => b > a);
+  }
+  return result;
+}
+
+function composeFront(f, plan, top, street) {
+  const B = f.band_height_m, family = frontFamily(f, plan), read = family === 'read';
+  const rnd = k => hash01(f.id, k), house = k => hash01(plan.id, k);
+  const inBand = o => o.v < B - 0.05;
+  const ground = () => f.openings.filter(inBand);
+  const entries = ground().filter(o => o.component_kind !== 'window');
+  const readPilasters = (f.observed?.pilasters || []).flatMap(p => (p.u || []).map(u => ({u0: u - (p.w ?? 0.3) / 2, u1: u + (p.w ?? 0.3) / 2})));
+  const body = {version: BODY_VERSION, family, top, piers: [], bulkheads: [], awnings: [], signs: [], lights: [], extra_signs: [], dropped: []};
+
+  // 1. The piers: the building's own wall, standing a little proud at each end of a tenant.
+  const first = Math.min(f.u1, ...ground().map(o => o.u)), last = Math.max(f.u0, ...ground().map(o => o.u + o.w));
+  const pierAt = (end) => {
+    const room = (end ? f.u1 - last : first - f.u0) - 0.07;
+    const next = street?.beside?.(f, end), shared = Boolean(next && next.plan.id === plan.id);
+    const edge = end ? f.u1 : f.u0;
+    if (readPilasters.some(p => overlap1(p.u0, p.u1, edge - 0.7, edge + 0.7) > 0)) return null;
+    const want = read ? FRONT.strip_m : shared ? FRONT.shared_pier_m : FRONT.pier_m;
+    const w = Math.min(want, room);
+    if (w < (read ? 0.06 : FRONT.pier_min_m)) return null;
+    return {u0: end ? f.u1 - w : f.u0, u1: end ? f.u1 : f.u0 + w, v0: 0, v1: top, strip: read, shared};
+  };
+  for (const end of [0, 1]) {const p = pierAt(end); if (p) body.piers.push({...p, end});}
+  const innerL = body.piers.find(p => p.end === 0)?.u1 ?? f.u0, innerR = body.piers.find(p => p.end === 1)?.u0 ?? f.u1;
+  body.inner = [innerL, innerR];
+
+  // 2. The lines everything shares: the sill, the head of the glass, the sign band, the cornice.
+  const doorHead = Math.max(0, ...entries.filter(o => o.component_kind === 'door').map(o => o.v + o.h));
+  const headNow = Math.max(2.2, ...ground().map(o => Math.min(B, o.v + o.h)));
+  const corniceH = top >= 3.2 ? FRONT.cornice_m : 0.12;
+  const capInBand = top - B < 0.05 ? corniceH : 0;
+  let head = headNow, sill = null;
+  if (!read) {
+    const signH = clampTo(B * 0.19, 0.48, FRONT.sign_max_m);
+    head = Math.min(B - capInBand - signH, FRONT.head_max_m);
+    head = Math.max(head, doorHead, 2.3);
+    head = Math.min(head, B - capInBand - 0.06);
+    const low = family === 'glazed' ? [0.1, 0.3] : family === 'framed' ? [0.45, 0.7] : [0.55, 0.9];
+    sill = low[0] + (low[1] - low[0]) * house('sill');
+    if (f.category === 'bank') sill = Math.max(sill, 0.8);
+    if (f.category === 'bar' && family !== 'glazed') sill += 0.25;
+    sill = Math.round(sill * 20) / 20;
+  }
+  body.head = head; body.sill = sill;
+
+  if (!read) {
+    const protectedRects = (f.protected_rectangles || []).map(rectOf);
+    // A shop window is one that starts low and has nothing above or below it: a light the plan
+    // put over a door, or a high window, is left as the plan has it.
+    const stacked = o => f.openings.some(q => q !== o && overlap1(q.u, q.u + q.w, o.u, o.u + o.w) > 0.01 && q.v < B);
+    const fixed = o => isKeptOpening(o) || o.component_kind !== 'window' || !inBand(o) || o.v + o.h > B + 1e-6 || o.v > 1.5 || stacked(o);
+    // 3. Glass in runs: in a framed or glazed front the windows the plan gave side by side are one
+    //    run of equal lights between the things that do not move, not separate holes.
+    if (family !== 'punched') {
+      const order = ground().sort((a, b) => a.u - b.u), max = family === 'framed' ? FRONT.light_framed_m : FRONT.light_glazed_m;
+      const mull = family === 'framed' ? 0.1 : 0.05, jamb = 0.1;
+      for (let i = 0; i < order.length; i += 1) {
+        if (fixed(order[i])) continue;
+        let j = i;
+        while (j + 1 < order.length && !fixed(order[j + 1]) && order[j + 1].u - (order[j].u + order[j].w) < FRONT.run_gap_m) j += 1;
+        const run = order.slice(i, j + 1), a = run[0].u, b = run[run.length - 1].u + run[run.length - 1].w;
+        const before = order[i - 1], after = order[j + 1];
+        const lo = Math.max(innerL + 0.04, before ? before.u + before.w + jamb : -Infinity);
+        const hi = Math.min(innerR - 0.04, after ? after.u - jamb : Infinity);
+        const a2 = a - lo < 1.0 ? Math.min(a, lo) : a - 0.5, b2 = hi - b < 1.0 ? Math.max(b, hi) : b + 0.5;
+        const n = Math.max(1, Math.ceil((b2 - a2) / max)), w = (b2 - a2 - mull * (n - 1)) / n;
+        const next = [];
+        for (let k = 0; k < n; k += 1) {
+          const o = run[k] || {...run[0], id: `${run[0].id}:light:${k}`};
+          o.u = +(a2 + k * (w + mull)).toFixed(3); o.w = +w.toFixed(3);
+          next.push(o);
+        }
+        const gone = new Set(run.slice(n));
+        f.openings = f.openings.filter(o => !gone.has(o)).concat(next.filter(o => !f.openings.includes(o)));
+        i = j;
+      }
+    }
+    // 4. Every window nobody measured stands on the sill line and stops at the head line, with
+    //    its transom bar at the height of the door's head.
+    for (const o of ground()) {
+      if (fixed(o)) continue;
+      const next = {u0: o.u, u1: o.u + o.w, v0: sill, v1: head};
+      const others = f.openings.filter(q => q !== o).map(rectOf);
+      if ([...others, ...protectedRects].some(r => rectsOverlap(next, r))) continue;
+      o.v = sill; o.h = +(head - sill).toFixed(3);
+      const bar = doorHead >= 2.0 && head - doorHead >= 0.3 ? (head - doorHead) / o.h : head - sill > 2.5 && family === 'framed' ? 0.22 : 0;
+      o.transom_fraction = +Math.min(0.34, bar).toFixed(3);
+    }
+    // A light over each door, up to the same head.
+    for (const d of entries) {
+      if (d.component_kind !== 'door' || isKeptOpening(d) || head - (d.v + d.h) < 0.3) continue;
+      const light = {id: `${d.id}:transom`, kind: 'window', component_kind: 'window', role: 'transom', u: d.u, w: d.w,
+        v: +(d.v + d.h + 0.06).toFixed(3), h: +(head - d.v - d.h - 0.06).toFixed(3), transom_fraction: 0, privacy_fraction: 0, inferred: true};
+      const r = rectOf(light);
+      if (![...f.openings.map(rectOf), ...protectedRects].some(q => rectsOverlap(r, q))) f.openings.push(light);
+    }
+  }
+
+  // 5. The cornice over the whole front and the sign band under it.
+  const reads = [
+    ...(f.observed?.extra_signs || []).filter(s => s.kind !== 'window_vinyl').map(s => s.kind === 'blade'
+      ? {u0: s.u - 0.1, u1: s.u + 0.1, v0: s.v, v1: s.v + s.h} : rectOf(s)),
+    ...(f.observed?.awnings || []).map(a => ({u0: a.u0, u1: a.u1, v0: (a.v ?? B - 0.3) - (a.drop_m ?? 0.3) - (a.valance_h ?? 0.22), v1: (a.v ?? B - 0.3) + 0.05})),
+    ...(f.observed?.friezes || []).map(z => ({u0: z.u0, u1: z.u1, v0: z.v, v1: z.v + z.h})),
+  ];
+  const busy = (rect) => [...f.openings.map(rectOf), ...reads].filter(r => rectsOverlap(rect, r, 0.005));
+  const clearRuns = (rect) => {
+    let runs = [[rect.u0, rect.u1]];
+    for (const r of busy(rect)) runs = runs.flatMap(([a, b]) => [[a, Math.min(b, r.u0 - 0.04)], [Math.max(a, r.u1 + 0.04), b]]).filter(([a, b]) => b - a > 0.2);
+    return runs;
+  };
+  body.cornice = {v0: top - corniceH, v1: top, runs: clearRuns({u0: f.u0, u1: f.u1, v0: top - corniceH, v1: top}), moulded: family === 'framed'};
+  const bandTop = Math.min(top - corniceH - 0.04, head + 0.08 + FRONT.sign_max_m + 0.1), bandBottom = head + 0.08;
+  body.signband = null;
+  if (bandTop - bandBottom >= FRONT.sign_min_m - 0.12 && innerR - innerL > 1.2) {
+    const rect = {u0: innerL, u1: innerR, v0: bandBottom, v1: bandTop};
+    const runs = read ? [] : clearRuns(rect);
+    const whole = runs.length === 1 && runs[0][0] <= innerL + 0.01 && runs[0][1] >= innerR - 0.01;
+    if (whole || (!read && runs.length)) body.signband = {...rect, u0: runs[0][0], u1: runs[runs.length - 1][1], runs,
+      board: family === 'framed' || Boolean(f.identity_band), colour: f.identity_band?.colour || null};
+  }
+
+  // 6. Signs: each kept to its kind and its place along the front, fitted to the body.
+  const band = body.signband, taken = [];
+  const free = (rect) => !busy(rect).length && !taken.some(r => rectsOverlap(rect, r)) && !body.piers.some(p => rectsOverlap(rect, p));
+  const door = (uc) => entries.filter(o => o.component_kind === 'door').sort((a, b) => Math.abs(a.u + a.w / 2 - uc) - Math.abs(b.u + b.w / 2 - uc))[0];
+  const shelter = (span, text) => {
+    // An awning: under the sign band, over the glass, never lower than a head can pass under.
+    const val = 0.24, attach = Math.min(head + 0.04, B - 0.02), drop = Math.min(0.42, attach - val - FRONT.clear_m);
+    if (drop < 0.12) return null;
+    const kinds = ['shed', 'shed', 'shed', 'box', 'dome', 'retractable'];
+    const a = {kind: kinds[Math.floor(house('awning') * kinds.length)], u0: +span[0].toFixed(3), u1: +span[1].toFixed(3), v: +attach.toFixed(3),
+      depth_m: +(0.8 + 0.4 * house('awning-depth')).toFixed(2), drop_m: +drop.toFixed(2), valance_h: val, colour: null, role: 'tenant',
+      stripe: null, striped: house('awning-stripe') < 0.18, valance_text: text || null, sides: true, inferred: true, id: `${f.id}:awning:${body.awnings.length}`};
+    if (a.kind === 'box') {a.drop_m = 0; a.valance_h = 0.3;}
+    body.awnings.push(a);
+    return a;
+  };
+  const glassSpans = () => {
+    // Where an awning goes: over the whole bay if it is narrow, else over each group of openings.
+    if (innerR - innerL <= 6.5) return [[innerL + 0.02, innerR - 0.02]];
+    const spans = [];
+    for (const o of ground().sort((a, b) => a.u - b.u)) {
+      if (o.role === 'transom' || o.component_kind === 'garage') continue;
+      const s = [Math.max(innerL, o.u - 0.15), Math.min(innerR, o.u + o.w + 0.15)];
+      if (spans.length && s[0] - spans[spans.length - 1][1] < 0.5) spans[spans.length - 1][1] = s[1]; else spans.push(s);
+    }
+    return spans.filter(s => s[1] - s[0] > 0.9);
+  };
+  for (const s0 of f.signs || []) {
+    const s = {...s0}, uc = s.u + s.w / 2;
+    if (s.source_record) {body.signs.push({...s, mount: 'as_read'}); taken.push(rectOf(s)); continue;}
+    const onBand = () => {
+      if (!band) return false;
+      // In one clear stretch of the band: the one the sign's middle is over, else the widest.
+      const run = band.runs.find(([a, b]) => uc >= a && uc <= b && b - a >= 1.1) || band.runs.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
+      const h = Math.min(s.h, band.v1 - band.v0 - 0.12), w = Math.min(s.w, run[1] - run[0] - 0.3);
+      if (h < 0.16 || w < 0.5) return false;
+      const u = clampTo(uc - w / 2, run[0] + 0.15, run[1] - 0.15 - w), v = (band.v0 + band.v1) / 2 - h / 2;
+      const rect = {u0: u, u1: u + w, v0: v, v1: v + h};
+      if (taken.some(r => rectsOverlap(rect, r))) return false;
+      taken.push(rect);
+      body.signs.push({...s, u: +u.toFixed(3), w: +w.toFixed(3), v: +v.toFixed(3), h: +h.toFixed(3), mount: 'band'});
+      return true;
+    };
+    const onGlass = () => {
+      // Lettering on the glass of the door, or of the widest window: where a narrow front has its name.
+      const d = door(uc), pane = d && d.w >= 0.7 ? d : ground().filter(o => o.component_kind === 'window' && o.role !== 'transom').sort((a, b) => b.w - a.w)[0];
+      if (!pane) return false;
+      const w = Math.min(s.w, pane.w - 0.24), h = Math.min(s.h, 0.2), v = Math.min(pane.v + pane.h - h - 0.1, Math.max(pane.v + 0.2, 1.42));
+      if (w < 0.3) return false;
+      const rect = {u0: pane.u + (pane.w - w) / 2, u1: pane.u + (pane.w + w) / 2, v0: v, v1: v + h};
+      if (taken.some(r => rectsOverlap(rect, r))) return false;
+      taken.push(rect);
+      body.signs.push({...s, u: +rect.u0.toFixed(3), w: +w.toFixed(3), v: +v.toFixed(3), h: +h.toFixed(3), mount: 'glass'});
+      return true;
+    };
+    let placed = false;
+    if (s.kind === 'awning_valance') {
+      const spans = glassSpans(), span = spans.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - uc) - Math.abs((b[0] + b[1]) / 2 - uc))[0];
+      const a = span && !body.awnings.some(q => overlap1(q.u0, q.u1, span[0], span[1]) > 0) ? shelter(span, s.text) : null;
+      if (a) {body.signs.push({...s, mount: 'valance', awning: a.id}); placed = true;}
+      else placed = onBand() || onGlass();
+    } else if (s.kind === 'canopy_letters' || s.canopy) {
+      const d = door(uc), attach = Math.min(head + 0.04, B - s.h - 0.05);
+      if (d && attach >= FRONT.clear_m + 0.2) {
+        const span = [Math.max(innerL, d.u - 0.5), Math.min(innerR, d.u + d.w + 0.5)];
+        const a = {kind: 'flat_canopy', u0: +span[0].toFixed(3), u1: +span[1].toFixed(3), v: +attach.toFixed(3), depth_m: 1.0, drop_m: 0, colour: null, role: 'frame', inferred: true, id: `${f.id}:canopy`};
+        if (!body.awnings.some(q => overlap1(q.u0, q.u1, span[0], span[1]) > 0)) {
+          body.awnings.push(a);
+          const w = Math.min(s.w, span[1] - span[0] - 0.1);
+          body.signs.push({...s, canopy: null, u: +((span[0] + span[1]) / 2 - w / 2).toFixed(3), w: +w.toFixed(3), v: +(attach + 0.02).toFixed(3), mount: 'canopy', out_m: 1.0, awning: a.id});
+          placed = true;
+        }
+      }
+      if (!placed) placed = onBand() || onGlass();
+    } else if (s.kind === 'blade') {
+      const pier = body.piers.slice().sort((a, b) => Math.abs((a.u0 + a.u1) / 2 - uc) - Math.abs((b.u0 + b.u1) / 2 - uc))[0];
+      const u = pier ? (pier.u0 + pier.u1) / 2 : clampTo(uc, f.u0 + 0.2, f.u1 - 0.2), h = Math.min(s.h, 0.8);
+      const v = Math.max(FRONT.clear_m + 0.25, Math.min(head - 0.1, top - h - 0.25));
+      const near = street?.beside?.(f, pier?.end ?? 0);
+      // Two blades at one party line would hang into each other: the front with the smaller id keeps its own.
+      const yields = near && (near.f.signs || []).some(q => q.kind === 'blade') && WORDS(near.f.id, f.id) < 0;
+      if (v + h <= Math.min(top, plan.height_m) - 0.05 && !yields) {body.signs.push({...s, u: +(u - s.w / 2).toFixed(3), v: +v.toFixed(3), h, mount: 'blade'}); placed = true;}
+      else placed = onBand() || onGlass();
+    } else if (s.kind === 'door_vinyl') {
+      placed = onGlass();
+    } else if (s.kind === 'plaque' || s.kind === 'entry_letters') {
+      const rect = rectOf(s);
+      if (free(rect) && rect.v1 <= top - corniceH) {taken.push(rect); body.signs.push({...s, mount: 'wall'}); placed = true;}
+      else placed = onBand() || onGlass();
+    } else {
+      placed = onBand();
+      if (!placed) {
+        // No band to sit in: on the wall over the openings beneath it, if the wall has the room.
+        const under = f.openings.map(rectOf).filter(r => overlap1(r.u0, r.u1, s.u, s.u + s.w) > 0 && r.v0 < B);
+        const v = Math.max(...under.map(r => r.v1), 2.2) + 0.1, h = Math.min(s.h, top - corniceH - v - 0.05);
+        const w = Math.min(s.w, innerR - innerL - 0.2), u = clampTo(s.u, innerL + 0.1, innerR - 0.1 - w);
+        const rect = {u0: u, u1: u + w, v0: v, v1: v + h};
+        if (h >= 0.18 && w > 0.4 && free(rect)) {taken.push(rect); body.signs.push({...s, u: +u.toFixed(3), w: +w.toFixed(3), v: +v.toFixed(3), h: +h.toFixed(3), mount: 'wall'}); placed = true;}
+        else placed = onGlass();
+      }
+    }
+    if (!placed) body.dropped.push(s.id);
+  }
+
+  // 7. What a reading gave is kept; only a part hanging past the roof is brought down under it.
+  const roof = Math.max(top, plan.height_m) - 0.08;
+  for (const s of f.observed?.extra_signs || []) {
+    const over = s.v + s.h - roof;
+    body.extra_signs.push(over > 0 ? {...s, v: +Math.max(0, s.v - over).toFixed(3), lowered_m: +over.toFixed(3)} : s);
+  }
+  for (const a of f.observed?.awnings || []) body.awnings.push(a);
+  for (const l of f.observed?.lights || []) body.lights.push(l);
+
+  // 8. A trade's awning where the sign is not on one, the same kind all along a building;
+  //    lamps over a painted sign band.
+  if (!read && !body.awnings.length && head >= 2.6) {
+    const odds = {cafe: 0.55, restaurant: 0.5, bakery: 0.6, florist: 0.6, grocery: 0.45, corner_store: 0.4, clothing: 0.3, books: 0.3,
+      salon: 0.25, bar: 0.25, shop: 0.25, pizza: 0.5, fast_food: 0.2, diner: 0.4}[f.category] || 0;
+    // The sun is in the south and the west: a front facing it is likelier to shade its glass.
+    const sunny = f.normal[1] < -0.5 || f.normal[0] < -0.5 ? 1.3 : f.normal[1] > 0.5 ? 0.6 : 1;
+    if (rnd('awning?') < odds * sunny) for (const span of glassSpans()) shelter(span, null);
+  }
+  const main = body.signs.find(s => s.mount === 'band' && ['fascia', 'painted_letters', 'channel_letters'].includes(s.kind));
+  if (!read && family !== 'glazed' && main && !body.awnings.length && band && top - band.v1 >= 0.1 && rnd('lamps?') < 0.45) {
+    const n = clampTo(Math.round(main.w / 1.5), 1, 5);
+    for (let k = 0; k < n; k += 1) body.lights.push({kind: 'gooseneck', u: +(main.u + main.w * (k + 0.5) / n).toFixed(3), v: +(band.v1 - 0.02).toFixed(3), colour: null, role: 'frame', inferred: true});
+  }
+
+  // 9. The bulkhead under the glass.
+  if (!read) for (const o of ground()) {
+    if (o.component_kind !== 'window' || o.role === 'transom' || o.v < 0.25) continue;
+    if (family !== 'punched') body.bulkheads.push({u0: o.u, u1: o.u + o.w, v0: 0, v1: o.v, kind: family === 'framed' ? 'panel' : 'kerb'});
+  }
+  // A wall with openings punched in it has one base course along it, up to just under the sills.
+  body.course = !read && family === 'punched' && sill >= 0.45 ? {v0: FRONT.plinth_m, v1: +(sill - 0.1).toFixed(3), tiled: f.material === 'tile' || house('course') < 0.35} : null;
+  body.course_runs = body.course ? solidRuns(f, (body.course.v0 + body.course.v1) / 2).map(([a, b]) => [Math.max(a, innerL), Math.min(b, innerR)]).filter(([a, b]) => b - a > 0.05) : [];
+  body.base_runs = solidRuns(f, FRONT.plinth_m / 2);
+  return body;
+}
+
+/** A plan with its body: the same plan (same schema, same doors, same measured openings) whose
+ *  unmeasured windows stand on the body's lines and whose every front carries `body`. */
+export function composePlan(plan, street = null) {
+  if (!plan || plan.body_version === BODY_VERSION) return plan;
+  const facades = plan.facades.map(f => ({...f, openings: f.openings.map(o => ({...o}))}));
+  // Fronts side by side on one wall share one cornice line: the highest band among them, where
+  // their bands are within same_top_m of it.
+  const tops = new Map(), byEdge = new Map();
+  for (const f of facades) {if (!byEdge.has(f.edge)) byEdge.set(f.edge, []); byEdge.get(f.edge).push(f);}
+  for (const list of byEdge.values()) {
+    list.sort((a, b) => a.u0 - b.u0);
+    let run = [];
+    const close = () => {
+      const high = Math.max(...run.map(f => f.band_height_m));
+      for (const f of run) tops.set(f.id, high - f.band_height_m <= FRONT.same_top_m ? Math.min(high, plan.height_m) : f.band_height_m);
+      run = [];
+    };
+    for (const f of list) {
+      if (run.length && f.u0 - run[run.length - 1].u1 > 0.4) close();
+      run.push(f);
+    }
+    if (run.length) close();
+  }
+  for (const f of facades) f.body = composeFront(f, plan, tops.get(f.id), street);
+  return {...plan, facades, body_version: BODY_VERSION};
+}
+
+/** The colours a front's body is drawn in. `building` is the colour of the wall above it. */
+export function frontColours(f, plan, building = null, street = null) {
+  const p = f.palette, read = isReadFront(f), family = f.body?.family || frontFamily(f, plan);
+  const own = /^#[0-9a-f]{6}$/i.test(building || '') ? building : p.wall;
+  const light = hsl(own)[2] > 0.5;
+  const trim = shade(own, light ? -0.09 : 0.1);
+  if (read) return {building: own, trim, wall: p.wall, frame: p.frame, base: p.base, tenant: p.accent, band: f.identity_band?.colour || p.wall, metal: p.metal, glass: p.glass, letter: p.letter, accent: p.accent};
+  const fam = frontColourFamily(f, street), pair = FRONT_COLOURS[fam];
+  // Of the family's two, its own by its id, unless that one is too near the building's wall in lightness.
+  const pick = hash01(f.id, 'tone') < 0.5 ? 0 : 1, off = k => Math.abs(hsl(pair[k])[2] - hsl(own)[2]);
+  const tenant = off(pick) >= 0.15 || off(pick) >= off(1 - pick) ? pair[pick] : pair[1 - pick];
+  const metalFrames = ['#2b2d2e', '#3a352f', '#8d9193', '#1e1f20'];
+  const frame = family === 'framed' ? shade(tenant, hsl(tenant)[2] > 0.5 ? -0.06 : 0.05)
+    : family === 'glazed' ? metalFrames[Math.floor(hash01(plan.id, 'metal') * metalFrames.length)]
+      : hash01(plan.id, 'sash') < 0.5 ? tenant : '#2b2d2e';
+  const wall = family === 'framed' ? tenant : own;
+  return {building: own, trim, wall, frame, base: shade(family === 'framed' ? tenant : own, -0.16), tenant,
+    band: f.identity_band?.colour || (family === 'framed' ? tenant : family === 'glazed' ? shade(own, light ? -0.05 : 0.06) : own),
+    metal: p.metal, glass: p.glass, letter: p.letter, accent: tenant, family: fam};
+}
+/** Ink that reads on a background: the wanted colour if it stands off it, else cream or near-black. */
+export function inkOn(background, wanted = null) {
+  const l = hsl(background)[2];
+  if (wanted && Math.abs(hsl(wanted)[2] - l) >= 0.32) return wanted;
+  return l > 0.52 ? '#1f1d1a' : '#f6f1e7';
+}
+
+// ---- drawing the body ----
+//
+// A front's solid parts go into a few meshes a building: every part is painted on its vertices,
+// so a pier, a sill and a sign board of different colours are one draw, not one each.
+const COLOUR_CACHE = new Map();
+function linear(hex) {
+  if (!COLOUR_CACHE.has(hex)) {
+    const n = parseInt(String(hex).slice(1), 16) || 0;
+    COLOUR_CACHE.set(hex, [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }));
+  }
+  return COLOUR_CACHE.get(hex);
+}
+
+export class Mesher {
+  constructor(THREE) {this.THREE = THREE; this.sets = new Map(); this.e = null; this.flip = false;}
+  /** The front being drawn: its matrix (u along the wall, v up, n out) and its handedness. */
+  face(matrix) {this.e = matrix.elements; this.flip = matrix.determinant() < 0;}
+  tri(material, a, b, c, colour, ua, ub, uc) {
+    let set = this.sets.get(material);
+    if (!set) this.sets.set(material, set = {p: [], n: [], uv: [], c: []});
+    const e = this.e, P = [a, this.flip ? c : b, this.flip ? b : c].map(([x, y, z]) =>
+      [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]);
+    const U = [ua, this.flip ? uc : ub, this.flip ? ub : uc];
+    const ax = P[1][0] - P[0][0], ay = P[1][1] - P[0][1], az = P[1][2] - P[0][2], bx = P[2][0] - P[0][0], by = P[2][1] - P[0][1], bz = P[2][2] - P[0][2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    const rgb = linear(colour);
+    for (let i = 0; i < 3; i += 1) {set.p.push(P[i][0], P[i][1], P[i][2]); set.n.push(nx, ny, nz); set.uv.push(U[i][0], U[i][1]); set.c.push(rgb[0], rgb[1], rgb[2]);}
+  }
+  /** Four corners, counter-clockwise seen from outside (u to the right, v up, n towards you). */
+  quad(material, a, b, c, d, colour, uv = null) {
+    const t = uv || [[a[0], a[1]], [b[0], b[1]], [c[0], c[1]], [d[0], d[1]]];
+    this.tri(material, a, b, c, colour, t[0], t[1], t[2]); this.tri(material, a, c, d, colour, t[0], t[2], t[3]);
+  }
+  /** A box by its centre and size; its texture in metres, so a pattern runs on round a corner. */
+  box(material, u, v, n, w, h, d, colour, back = false) {
+    const u0 = u - w / 2, u1 = u + w / 2, v0 = v - h / 2, v1 = v + h / 2, n0 = n - d / 2, n1 = n + d / 2;
+    this.quad(material, [u0, v0, n1], [u1, v0, n1], [u1, v1, n1], [u0, v1, n1], colour);
+    this.quad(material, [u0, v0, n0], [u0, v0, n1], [u0, v1, n1], [u0, v1, n0], colour, [[n0, v0], [n1, v0], [n1, v1], [n0, v1]]);
+    this.quad(material, [u1, v0, n1], [u1, v0, n0], [u1, v1, n0], [u1, v1, n1], colour, [[n1, v0], [n0, v0], [n0, v1], [n1, v1]]);
+    this.quad(material, [u0, v1, n1], [u1, v1, n1], [u1, v1, n0], [u0, v1, n0], colour, [[u0, n1], [u1, n1], [u1, n0], [u0, n0]]);
+    this.quad(material, [u0, v0, n0], [u1, v0, n0], [u1, v0, n1], [u0, v0, n1], colour, [[u0, n0], [u1, n0], [u1, n1], [u0, n1]]);
+    if (back) this.quad(material, [u1, v0, n0], [u0, v0, n0], [u0, v1, n0], [u1, v1, n0], colour);
+  }
+  /** A flat shape in the wall's plane (THREE.Shape in u, v), n out from it. */
+  shape(material, shape, n, colour, segments = 12) {
+    const g = new this.THREE.ShapeGeometry(shape, segments), p = g.attributes.position, ix = g.index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]].map(k => [p.getX(k), p.getY(k), n]);
+      // The shape's triangles wind either way round: turn each to face out.
+      const out = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
+      const [q, r] = out ? [b, c] : [c, b];
+      this.tri(material, a, q, r, colour, [a[0], a[1]], [q[0], q[1]], [r[0], r[1]]);
+    }
+    g.dispose();
+  }
+  finish(group, userData) {
+    const T = this.THREE;
+    for (const [material, set] of this.sets) {
+      if (!set.p.length) continue;
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(set.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(set.n, 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute(set.uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(set.c, 3));
+      g.computeBoundingSphere();
+      const mesh = new T.Mesh(g, material);
+      mesh.castShadow = !material.transparent; mesh.receiveShadow = true; mesh.userData = userData;
+      group.add(mesh);
+    }
+    this.sets.clear();
+  }
+}
+
+//: A wall's joints, as a grey picture laid on in metres and multiplied by the part's own colour:
+//: [metres across, metres up, how it is drawn].
+export const WALL_PATTERNS = {
+  brick: [0.43, 0.15], painted_brick: [0.43, 0.15], tile: [0.3, 0.3], stone: [1.2, 0.6], wood_siding: [1, 0.15], shiplap: [1, 0.18],
+  metal_panel: [0.9, 1.2], metal_panels: [0.9, 1.2],
+};
+function patternCanvas(kind) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, 128, 128);
+  const joint = (x, y, w, h, tone = '#cdcdcd') => {g.fillStyle = tone; g.fillRect(x, y, w, h);};
+  const tones = ['#ffffff', '#f3f3f3', '#fafafa', '#eeeeee', '#f7f7f7'];
+  if (kind === 'brick' || kind === 'painted_brick') {
+    for (let row = 0; row < 2; row += 1) for (let k = 0; k < 2; k += 1) {
+      g.fillStyle = tones[(row * 2 + k * 3) % tones.length]; g.fillRect(((k + row * 0.5) % 2) * 64, row * 64, 64, 64);
+      if (row) {g.fillStyle = tones[(k + 1) % tones.length]; g.fillRect(-32 + k * 128, 64, 64, 64);}
+    }
+    for (let row = 0; row < 2; row += 1) {joint(0, row * 64, 128, 5); for (let k = 0; k < 2; k += 1) joint(((k + row * 0.5) % 2) * 64, row * 64, 4, 64);}
+  } else if (kind === 'tile') {
+    for (let i = 0; i < 2; i += 1) for (let j = 0; j < 2; j += 1) {g.fillStyle = tones[(i * 2 + j) % tones.length]; g.fillRect(i * 64, j * 64, 64, 64);}
+    for (let i = 0; i < 2; i += 1) {joint(i * 64, 0, 3, 128, '#d6d6d6'); joint(0, i * 64, 128, 3, '#d6d6d6');}
+  } else if (kind === 'stone') {
+    for (let row = 0; row < 2; row += 1) for (let k = 0; k < 3; k += 1) {
+      g.fillStyle = tones[(row + k * 2) % tones.length]; g.fillRect(k * 64 - row * 32, row * 64, 64, 64);
+    }
+    for (let row = 0; row < 2; row += 1) {joint(0, row * 64, 128, 3); for (let k = 0; k < 3; k += 1) joint(k * 64 - row * 32, row * 64, 3, 64);}
+  } else if (kind === 'wood_siding' || kind === 'shiplap') {
+    const grad = g.createLinearGradient(0, 0, 0, 128); grad.addColorStop(0, '#d2d2d2'); grad.addColorStop(0.12, '#f6f6f6'); grad.addColorStop(1, '#ffffff');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128); joint(0, 0, 128, 5, '#9f9f9f');
+  } else {
+    joint(0, 0, 128, 2, '#c4c4c4'); joint(0, 0, 2, 128, '#c4c4c4');
+  }
+  return c;
+}
+
+/** Draw one composed front (f.body) into `mesher`; lettering and read parts go to the caller's own. */
+export function drawBody(THREE, f, plan, kit) {
+  const {mesher, col, mat, glassFor, text, pattern} = kit;
+  const body = f.body, B = f.band_height_m, top = body.top, family = body.family, read = family === 'read';
+  const M = mat.matte, S = mat.satin, X = mat.metal;
+  const wallM = pattern(f.material) || M;
+  const box = (m, u, v, n, w, h, d, c) => {if (w > 0.001 && h > 0.001) mesher.box(m, u, v, n, w, h, d, c);};
+
+  // The wall between the piers, with a hole at every opening.
+  const wall = new THREE.Shape();
+  wall.moveTo(f.u0, 0); wall.lineTo(f.u1, 0); wall.lineTo(f.u1, B); wall.lineTo(f.u0, B); wall.closePath();
+  for (const o of f.openings) if (o.v < B && o.v + o.h > 0) wall.holes.push(holePath(THREE, o, B));
+  if (kit.bandedWall) kit.bandedWall(wall); else mesher.shape(wallM, wall, 0, col.wall, 16);
+
+  // The building's piers, its plinth and its cornice.
+  const pierM = read ? M : pattern(f.material) || M;
+  for (const p of body.piers) {
+    const out = p.strip ? 0.045 : FRONT.pier_out_m, w = p.u1 - p.u0, uc = (p.u0 + p.u1) / 2, capTop = body.cornice.v0;
+    box(pierM, uc, capTop / 2, out / 2, w, capTop, out, col.building);
+    if (!p.strip) {
+      box(M, uc, 0.2, out / 2 + 0.015, w + 0.03, 0.4, out + 0.03, col.trim);
+      if (body.cornice.moulded) box(M, uc, capTop - 0.09, out / 2 + 0.015, w + 0.03, 0.18, out + 0.03, col.trim);
+    }
+  }
+  for (const [a, b] of body.base_runs) box(M, (a + b) / 2, FRONT.plinth_m / 2, 0.022, b - a, FRONT.plinth_m, 0.045, col.base);
+  const cn = body.cornice, ch = cn.v1 - cn.v0;
+  for (const [a, b] of cn.runs) {
+    box(M, (a + b) / 2, cn.v0 + ch * 0.65, FRONT.cornice_out_m / 2, b - a, ch * 0.7, FRONT.cornice_out_m, col.trim);
+    box(M, (a + b) / 2, cn.v0 + ch * 0.15, FRONT.cornice_out_m * 0.3, b - a, ch * 0.3, FRONT.cornice_out_m * 0.6, shade(col.trim, -0.05));
+    if (cn.moulded) box(M, (a + b) / 2, cn.v0 - 0.03, 0.035, b - a, 0.06, 0.07, shade(col.trim, 0.04));
+  }
+
+  // The sign band: a board on a framed front, a shallow panel on the others' walls.
+  const band = body.signband;
+  if (band) for (const [a, b] of band.runs) {
+    if (band.board) {
+      box(S, (a + b) / 2, (band.v0 + band.v1) / 2, 0.035, b - a, band.v1 - band.v0, 0.07, col.band);
+      box(S, (a + b) / 2, band.v1 - 0.025, 0.05, b - a, 0.05, 0.1, shade(col.band, hsl(col.band)[2] > 0.5 ? -0.1 : 0.1));
+      box(S, (a + b) / 2, band.v0 + 0.02, 0.045, b - a, 0.04, 0.09, shade(col.band, hsl(col.band)[2] > 0.5 ? -0.1 : 0.1));
+    } else if (family === 'glazed') box(M, (a + b) / 2, (band.v0 + band.v1) / 2, 0.015, b - a, band.v1 - band.v0, 0.03, col.band);
+  }
+  if (f.identity_stripes && band) {
+    const main = body.signs.find(s => s.mount === 'band'), stripe = (band.v1 - band.v0) * 0.16;
+    if (main) for (let i = 0; i < 3; i += 1) for (const [a, b] of [[band.u0 + 0.06, main.u - 0.12], [main.u + main.w + 0.12, band.u1 - 0.06]])
+      if (b > a) box(S, (a + b) / 2, (band.v0 + band.v1) / 2 + (1 - i) * (stripe + 0.025), 0.085, b - a, stripe, 0.03, f.identity_stripes[i]);
+  }
+
+  // Under the glass.
+  for (const k of body.bulkheads) {
+    const w = k.u1 - k.u0, uc = (k.u0 + k.u1) / 2, h = k.v1 - FRONT.plinth_m;
+    if (h < 0.06) continue;
+    if (k.kind === 'panel') {
+      const rail = shade(col.wall, hsl(col.wall)[2] > 0.5 ? -0.07 : 0.07), n = Math.max(1, Math.round(w / 0.95)), each = w / n;
+      for (let i = 0; i < n; i += 1) {
+        const c = k.u0 + each * (i + 0.5), pw = each - 0.14, ph = h - 0.14, pv = FRONT.plinth_m + h / 2;
+        if (pw < 0.15 || ph < 0.12) continue;
+        box(S, c, pv + ph / 2, 0.016, pw, 0.04, 0.032, rail); box(S, c, pv - ph / 2, 0.016, pw, 0.04, 0.032, rail);
+        box(S, c - pw / 2, pv, 0.016, 0.04, ph, 0.032, rail); box(S, c + pw / 2, pv, 0.016, 0.04, ph, 0.032, rail);
+        box(S, c, pv, 0.008, pw - 0.1, ph - 0.1, 0.016, shade(col.wall, hsl(col.wall)[2] > 0.5 ? -0.03 : 0.03));
+      }
+    } else box(X, uc, k.v1 / 2, 0.03, w + 0.04, k.v1, 0.06, col.frame);
+  }
+  if (body.course) for (const [a, b] of body.course_runs) {
+    const c = body.course, tone = c.tiled ? col.tenant : col.trim;
+    box(c.tiled ? pattern('tile') || M : M, (a + b) / 2, (c.v0 + c.v1) / 2, 0.02, b - a, c.v1 - c.v0, 0.04, tone);
+    box(M, (a + b) / 2, c.v1 + 0.02, 0.03, b - a, 0.04, 0.06, shade(tone, -0.06));
+  }
+
+  // Every opening: glass, a frame with depth, and what its kind has.
+  for (const o of f.openings) {
+    if (o.v >= B) continue; // Upper floors remain in Kerbside's original renderer.
+    const u = o.u + o.w / 2, v = o.v + o.h / 2;
+    const t = clampTo(o.w * 0.05, 0.035, family === 'framed' ? 0.075 : family === 'glazed' ? 0.05 : 0.065);
+    const deep = family === 'framed' ? 0.13 : family === 'glazed' ? 0.09 : 0.14, fm = family === 'glazed' ? X : S;
+    const arch = o.shape === 'arched' || o.design?.shape === 'arched';
+    const rise = arch ? Math.min(o.h * 0.32, o.w / 2, o.arch_rise_m ?? o.h * 0.25) : 0;
+    const frameC = o.frame_colour && /^#[0-9a-f]{6}$/i.test(o.frame_colour) ? o.frame_colour : col.frame;
+    kit.glass(o, arch);
+    box(fm, o.u, v - rise / 2, 0.025, t, o.h - rise + t, deep, frameC); box(fm, o.u + o.w, v - rise / 2, 0.025, t, o.h - rise + t, deep, frameC);
+    box(fm, u, o.v, 0.03, o.w, t, deep + 0.02, frameC);
+    if (arch) kit.archHead(o, rise, t, frameC); else box(fm, u, o.v + o.h, 0.03, o.w, t, deep + 0.02, frameC);
+    if (o.component_kind === 'garage') {
+      mesher.quad(X, [o.u, o.v, 0.03], [o.u + o.w, o.v, 0.03], [o.u + o.w, o.v + o.h, 0.03], [o.u, o.v + o.h, 0.03], '#8e938f');
+      for (let y = o.v + 0.24; y < o.v + o.h; y += 0.24) box(X, u, y, 0.036, o.w - 0.03, 0.012, 0.012, frameC);
+    } else if (o.component_kind === 'door') {
+      const leaves = o.leaf_count || (o.w > 1.6 ? 2 : 1);
+      if (leaves === 2) box(fm, u, v, 0.045, t, o.h, 0.08, frameC);
+      for (let i = 0; i < leaves; i += 1) {
+        const x = leaves === 2 ? u + (i ? 0.10 : -0.10) : u + o.w * 0.31;
+        box(X, x, o.v + 1.04, 0.15, 0.022, 0.40, 0.025, col.metal);
+        box(X, x, o.v + 0.88, 0.10, 0.022, 0.022, 0.11, col.metal); box(X, x, o.v + 1.20, 0.10, 0.022, 0.022, 0.11, col.metal);
+      }
+      // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
+      box(fm, u, o.v + 0.16, 0.06, o.w - t * 2, 0.27, 0.035, frameC);
+      if (family === 'framed' && !f.door_style) {
+        const stile = Math.min(0.11, o.w * 0.1);
+        for (let i = 0; i < leaves; i += 1) {
+          const a = o.u + (o.w / leaves) * i, b = a + o.w / leaves;
+          box(S, a + stile / 2 + t / 2, v, 0.05, stile, o.h - t, 0.045, frameC); box(S, b - stile / 2 - t / 2, v, 0.05, stile, o.h - t, 0.045, frameC);
+          box(S, (a + b) / 2, o.v + o.h - 0.09, 0.05, b - a - t, 0.14, 0.045, frameC); box(S, (a + b) / 2, o.v + 0.55, 0.05, b - a - t, 0.5, 0.045, frameC);
+        }
+      }
+      if (f.door_style === 'timber_glazed') {
+        const timber = '#76523b';
+        box(S, o.u + t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber); box(S, o.u + o.w - t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber);
+        box(S, u, o.v + 0.38, 0.065, o.w - t, 0.4, 0.055, timber); box(S, u, o.v + o.h - 0.04, 0.065, o.w, 0.08, 0.055, timber);
+        box(S, u, o.v + o.h * 0.77, 0.06, o.w, 0.035, 0.045, timber);
+      }
+      if (f.door_style === 'secure_glazed') {
+        box(X, u, o.v + o.h - 0.18, 0.09, 0.15, 0.07, 0.08, col.metal); box(X, o.u + 0.13, o.v + 1.05, 0.09, 0.05, 0.17, 0.04, col.metal);
+      }
+      if (f.portal_colour) {
+        box(S, o.u - 0.07, v, 0.075, 0.09, o.h + 0.18, 0.17, f.portal_colour); box(S, o.u + o.w + 0.07, v, 0.075, 0.09, o.h + 0.18, 0.17, f.portal_colour);
+        box(S, u, o.v + o.h + 0.085, 0.075, o.w + 0.23, 0.09, 0.17, f.portal_colour);
+      }
+      if (o.operation === 'automatic_sliding') box(fm, u, o.v + o.h + 0.035, 0.10, o.w + 0.07, 0.11, 0.18, frameC);
+    } else {
+      // Mullions at even spacing, a transom bar, and on a framed front the small lights over it.
+      const max = family === 'framed' ? FRONT.light_framed_m : family === 'glazed' ? FRONT.light_glazed_m : 2.4;
+      const lights = read ? (o.w > 2.4 && f.category !== 'diner' ? 2 : 1) : Math.max(1, Math.ceil((o.w - 0.01) / max));
+      for (let i = 1; i < lights; i += 1) box(fm, o.u + (o.w * i) / lights, v, 0.035, t * 0.7, o.h, 0.08, frameC);
+      if (o.transom_fraction) {
+        const bar = o.v + o.h * (1 - o.transom_fraction);
+        box(fm, u, bar, 0.04, o.w, t, 0.09, frameC);
+        if (family === 'framed') {
+          const n = Math.max(2, Math.round(o.w / 0.5));
+          for (let i = 1; i < n; i += 1) box(S, o.u + (o.w * i) / n, (bar + o.v + o.h) / 2, 0.03, 0.025, o.v + o.h - bar, 0.05, frameC);
+        }
+      }
+      if (o.privacy_fraction) mesher.quad(M, [o.u + t / 2, o.v, 0.028], [o.u + o.w - t / 2, o.v, 0.028], [o.u + o.w - t / 2, o.v + o.h * o.privacy_fraction, 0.028], [o.u + t / 2, o.v + o.h * o.privacy_fraction, 0.028], '#c8d1cd');
+      if (o.role !== 'transom') box(M, u, o.v - 0.03, 0.07, o.w + 0.14, 0.07, 0.20, family === 'glazed' ? frameC : read ? col.base : shade(col.wall, hsl(col.wall)[2] > 0.5 ? -0.1 : 0.1));
+      // A head over an opening punched in a wall.
+      if (family === 'punched' && o.role !== 'transom' && !arch) box(M, u, o.v + o.h + t / 2 + 0.07, 0.015, o.w + 0.24, 0.14, 0.03, col.trim);
+    }
+  }
+  if (f.barber_pole) kit.barberPole(f.barber_pole, col.frame);
+
+  // A wall's courses where its material has them and it has no picture of them.
+  if (wallM === M && ['tile', 'brick', 'painted_wood', 'metal_panel'].includes(f.material) && read) {
+    const pitch = f.material === 'tile' ? 0.22 : f.material === 'brick' ? 0.12 : 0.32;
+    for (let y = 0.28; y < B - 0.1; y += pitch) for (const [a, b] of solidRuns(f, y)) box(M, (a + b) / 2, y, 0.006, b - a, 0.006, 0.012, col.base);
+  }
+
+  // The signs, each where the body put it.
+  const sbox = (m, u, v, n, w, h, d, c) => {if (w > 0.001 && h > 0.001) kit.signMesher.box(m, u, v, n, w, h, d, c);};
+  for (const sign of body.signs) {
+    if (sign.mount === 'valance') continue; // drawn on its awning
+    const u = sign.u + sign.w / 2, v = sign.v + sign.h / 2;
+    const boxed = ['lightbox', 'neon', 'plaque'].includes(sign.kind) || (sign.kind === 'fascia' && !(band?.board && sign.mount === 'band')) || (sign.asset && kit.hasAsset(sign.asset));
+    const ground = sign.mount === 'glass' ? '#39424a' : boxed ? (sign.asset && kit.hasAsset(sign.asset) ? '#f4f1e9' : sign.kind === 'lightbox' ? '#f4f1e9' : sign.kind === 'neon' ? '#1b1c1e' : col.tenant)
+      : sign.mount === 'band' && band ? col.band : col.wall;
+    const ink = sign.ink || (sign.kind === 'neon' ? col.tenant === '#1f2021' ? '#ff5a7a' : shade(col.tenant, 0.3) : inkOn(ground, sign.kind === 'lightbox' ? col.tenant : sign.mount === 'glass' ? '#f6f1e7' : null));
+    if (sign.mount === 'blade') {
+      sbox(S, sign.u + sign.w / 2, v, 0.2 + 0.33, 0.05, sign.h + 0.1, 0.66, col.tenant);
+      sbox(X, u, v + sign.h * 0.5 + 0.08, 0.3, 0.035, 0.035, 0.62, col.frame);
+      text({...sign, ink: sign.ink || inkOn(col.tenant)}, 'blade', u, v, 0.53, 0.6, sign.h);
+      continue;
+    }
+    const base = sign.mount === 'canopy' ? (sign.out_m || 1) - 0.03 : sign.mount === 'glass' ? 0.008 : sign.mount === 'band' && band?.board ? 0.07 : family === 'glazed' && sign.mount === 'band' ? 0.03 : 0.004;
+    let front = base;
+    if (boxed && sign.mount !== 'glass') {
+      const d = sign.kind === 'lightbox' ? 0.14 : 0.05;
+      sbox(S, u, v, base + d / 2, sign.w + 0.12, sign.h + 0.1, d, ground);
+      if (sign.kind === 'lightbox') {
+        const rim = shade(col.frame, 0);
+        sbox(X, u, v + sign.h / 2 + 0.05, base + d / 2, sign.w + 0.16, 0.03, d + 0.02, rim); sbox(X, u, v - sign.h / 2 - 0.05, base + d / 2, sign.w + 0.16, 0.03, d + 0.02, rim);
+      }
+      front = base + d;
+    }
+    text({...sign, ink}, sign.mount, u, v, front + (sign.kind === 'channel_letters' ? 0.05 : 0.012), sign.w, sign.h);
+  }
+}
+
 export async function createExteriorRenderer(THREE, assetManifest = {}, assetBase = '', options = {}) {
   const materialCache = new Map(), textures = new Map(), letteringCache = new Map(), missingAssets = [];
   const loader = new THREE.TextureLoader();
@@ -184,8 +941,22 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     if (!materialCache.has(key)) materialCache.set(key, new THREE.MeshStandardMaterial({color, roughness, metalness, side: THREE.DoubleSide}));
     return materialCache.get(key);
   };
+  // The body's own three: every solid part is painted on its vertices and drawn with one of these.
+  const painted = (roughness, metalness = 0) => new THREE.MeshStandardMaterial({vertexColors: true, roughness, metalness, side: THREE.DoubleSide});
+  const mat = {matte: painted(0.84), satin: painted(0.5), metal: painted(0.32, 0.7)};
+  for (const [k, m] of Object.entries(mat)) materialCache.set(`body|${k}`, m);
+  const pattern = kind => {
+    if (!WALL_PATTERNS[kind] || typeof document === 'undefined') return null;
+    const key = `pattern|${kind}`;
+    if (!materialCache.has(key)) {
+      const map = new THREE.CanvasTexture(patternCanvas(kind)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1 / WALL_PATTERNS[kind][0], 1 / WALL_PATTERNS[kind][1]);
+      const m = painted(0.86); m.map = map; materialCache.set(key, m);
+    }
+    return materialCache.get(key);
+  };
   const signMaterial = (face, sign) => {
-    const key = ['sign',face.name,sign.text,sign.kind,sign.asset,sign.illumination,sign.ink,face.palette.accent,face.economics.tier].join('|');
+    const key = ['sign',face.name,sign.text,sign.kind,sign.asset,sign.illumination,sign.ink,face.palette.accent,face.economics?.tier].join('|');
     if (materialCache.has(key)) return materialCache.get(key);
     let map = textures.get(sign.asset);
     if (!map) {
@@ -197,7 +968,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
       const brandFonts={trader_joes:'"Cooper Black",Georgia,serif',peets:'Georgia,serif',
         walgreens:'"Brush Script MT","Apple Chancery",cursive',philz:'Georgia,serif'};
       const weight = quiet ? 500 : 700, font = brandFonts[face.brand] || (serif ? 'Georgia, serif' : 'Arial, sans-serif');
-      const glow = sign.kind === 'neon' ? face.palette.accent : null;
+      const glow = sign.kind === 'neon' ? ink : null;
       // The same lettering on two stores is one picture: a chain's name in the same ink and type.
       const lettering = [sign.text, ink, weight, font, glow].join('|');
       map = letteringCache.get(lettering) || signLettering(THREE, sign.text, ink, weight, font, glow);
@@ -214,61 +985,24 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     if (!materialCache.has(key)) materialCache.set(key, make());
     return materialCache.get(key);
   };
-  const mount = (target, plan, origin = {x: 0, y: 0, z: 0}) => {
-    if (!plan.validation?.passed) return null;
-    const group = new THREE.Group(), walls = new Batch(THREE), signs = new Batch(THREE);
-    let batch = walls;
+  // Which fronts stand beside which: from every plan the page holds, so a front's colour and its
+  // piers are the same whichever building happens to be drawn first.
+  let street = null;
+  const setCollections = collections => {street = streetIndex(collections); return street.size;};
+  const compose = plan => composePlan(plan, street);
+  const mount = (target, source, origin = {x: 0, y: 0, z: 0}, extra = {}) => {
+    if (!source.validation?.passed) return null;
+    const plan = compose(source), tag = {surface: 'inferred_storefront', evidence: plan.evidence, canonicalGeometryModified: false};
+    const group = new THREE.Group(), mesher = new Mesher(THREE), signMesher = new Mesher(THREE), walls = new Batch(THREE), signs = new Batch(THREE);
     group.position.set(origin.x, origin.y, origin.z);
     for (const f of plan.facades) {
-      const matrix = faceMatrix(THREE, f), p = f.palette;
-      // Two openings side by side each have a jamb at the edge they share, and a door under a
-      // transom a head where the transom has its sill: the same box twice, or two boxes with faces
-      // in one plane, which fight for the same pixels and flicker. A box exactly like one already
-      // there is left out; one overlapping another stands 2 mm back on every face.
-      const placed = [];
-      const box = (u, v, n, w, h, d, m) => {
-        const same = (a, b) => Math.abs(a - b) < 1e-4;
-        for (const q of placed) {
-          if (q.batch !== batch || Math.abs(u - q.u) * 2 >= w + q.w || Math.abs(v - q.v) * 2 >= h + q.h || Math.abs(n - q.n) * 2 >= d + q.d) continue;
-          if (q.m === m && same(u, q.u) && same(v, q.v) && same(n, q.n) && same(w, q.w) && same(h, q.h) && same(d, q.d)) return;
-          w = Math.max(0.002, w - 0.004); h = Math.max(0.002, h - 0.004); d += 0.004;
-        }
-        placed.push({u, v, n, w, h, d, m, batch});
-        const at = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u, v, n));
-        batch.add(new THREE.BoxGeometry(w, h, d), m, at);
-      };
-      const plane = (u, v, n, w, h, m) => {
-        const at = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u, v, n));
-        if (m.map && matrix.determinant() < 0) at.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-        batch.add(new THREE.PlaneGeometry(w, h), m, at);
-      };
-      const wall = new THREE.Shape();
-      wall.moveTo(f.u0, 0); wall.lineTo(f.u1, 0); wall.lineTo(f.u1, f.band_height_m); wall.lineTo(f.u0, f.band_height_m); wall.closePath();
-      for (const o of f.openings) if (o.v < f.band_height_m && o.v + o.h > 0) wall.holes.push(holePath(THREE, o, f.band_height_m));
-      let wm = material(p.wall, p.roughness);
-      if (f.observed_bands?.length) {
-        const key = JSON.stringify(['bands', p.wall, f.observed_bands]);
-        if (!materialCache.has(key)) {
-          const m = material(p.wall, p.roughness).clone();
-          const bands = f.observed_bands.filter(b => /^#[0-9a-f]{6}$/i.test(b.colour || ''));
-          m.onBeforeCompile = shader => { globalThis.__kerbsideProxyLight?.patch?.(shader);
-            shader.vertexShader = 'varying float facadeY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfacadeY = position.y;');
-            shader.fragmentShader = 'varying float facadeY;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + bands.map(b => {
-              const c = new THREE.Color(b.colour); return `if(facadeY>=${Number(b.bottom_m).toFixed(6)}&&facadeY<${Number(b.top_m).toFixed(6)}) diffuseColor.rgb=vec3(${c.r},${c.g},${c.b});`;
-            }).join('\n'));
-          };
-          m.customProgramCacheKey = () => key; materialCache.set(key, m);
-        }
-        wm = materialCache.get(key);
-      }
-      batch.add(new THREE.ShapeGeometry(wall, 16), wm, matrix);
-      if(f.identity_band){const b=f.identity_band;plane(b.u+b.w/2,b.v+b.h/2,.02,b.w,b.h,material(b.colour,.62));}
-      const frame = material(p.frame, 0.48, 0.36), trim = material(p.base, 0.7);
-      for (const o of f.openings) {
-        if (o.v >= f.band_height_m) continue; // Upper floors remain in Kerbside's original renderer.
-        const u = o.u + o.w / 2, v = o.v + o.h / 2, t = Math.min(0.065, o.w * 0.05);
-        const arch = o.shape === 'arched' || o.design?.shape === 'arched';
-        const rise = arch ? Math.min(o.h * 0.32, o.w / 2, o.arch_rise_m ?? o.h * 0.25) : 0;
+      const matrix = faceMatrix(THREE, f), flip = matrix.determinant() < 0;
+      mesher.face(matrix); signMesher.face(matrix);
+      const col = frontColours(f, plan, extra.wallColour, street), p = {...f.palette, glass: col.glass};
+      const at = (u, v, n) => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u, v, n));
+      // Lettering reads left to right from the street on either winding of the canonical ring.
+      const facing = where => flip ? where.multiply(new THREE.Matrix4().makeScale(-1, 1, 1)) : where;
+      const glassFor = o => {
         const glassKey = 'glass|' + p.glass + '|' + (o.privacy_fraction || 0);
         // Plain see-through glass, never three.js's transmission: one transmissive material in
         // view has the renderer draw every opaque thing a second time each frame, into a buffer
@@ -283,150 +1017,122 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
           globalThis.__kerbsideRealGlass?.(glass, { face: 0.05 + 0.6 * (o.privacy_fraction || 0) });
           materialCache.set(glassKey, glass);
         }
-        if (arch) {
-          const path = holePath(THREE, o, o.v + o.h);
-          const at = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0,0,0.005));
-          batch.add(new THREE.ShapeGeometry(new THREE.Shape(path.getPoints(24))), materialCache.get(glassKey), at);
-        } else plane(u, v, 0.005, o.w, o.h, materialCache.get(glassKey));
-        // Real frame depth, returns, mullions, sills and transoms rather than a painted rectangle.
-        box(o.u, v-rise/2, 0.025, t, o.h-rise+t, 0.14, frame); box(o.u+o.w,v-rise/2,0.025,t,o.h-rise+t,0.14,frame);
-        box(u, o.v, 0.035, o.w, t, 0.16, frame);
-        if (arch) {
-          const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(o.u,o.v+o.h-rise,.035),
-            new THREE.Vector3(u,o.v+o.h+rise,.035),new THREE.Vector3(o.u+o.w,o.v+o.h-rise,.035));
-          batch.add(new THREE.TubeGeometry(curve,24,t/2,6,false),frame,matrix);
-        } else box(u,o.v+o.h,.035,o.w,t,.16,frame);
-        if (o.component_kind === 'garage') {
-          plane(u, v, 0.03, o.w, o.h, material('#8e938f', 0.5, 0.5));
-          for (let y = o.v + 0.24; y < o.v + o.h; y += 0.24) box(u, y, 0.06, o.w - 0.03, 0.012, 0.012, frame);
-        } else if (o.component_kind === 'door') {
-          const leaves = o.leaf_count || (o.w > 1.6 ? 2 : 1);
-          if (leaves === 2) box(u, v, 0.045, t, o.h, 0.08, frame);
-          const pull = material(p.metal, 0.24, 0.85);
-          for (let i = 0; i < leaves; i++) {
-            const x = leaves === 2 ? u + (i ? 0.10 : -0.10) : u + o.w * 0.31;
-            box(x, o.v + 1.04, 0.15, 0.022, 0.40, 0.025, pull);
-            box(x, o.v + 0.88, 0.10, 0.022, 0.022, 0.11, pull);
-            box(x, o.v + 1.20, 0.10, 0.022, 0.022, 0.11, pull);
+        return materialCache.get(glassKey);
+      };
+      // A sign's letters on a plane their own shape: the board's texture is mapped so the plane
+      // holds exactly the letters, as large as the sign's place allows.
+      const lettered = (m, w, h) => {
+        const map = m.map, board = map?.userData?.board;
+        if (!board) return [new THREE.PlaneGeometry(w, h), w, h];
+        const aspect = board.w / board.h, W = Math.min(w, h * aspect), H = W / aspect, g = new THREE.PlaneGeometry(W, H), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) - map.offset.x) / map.repeat.x, (uv.getY(i) - map.offset.y) / map.repeat.y);
+        return [g, W, H];
+      };
+      const kit = {mesher, signMesher, col, mat, pattern, hasAsset: key => textures.has(key),
+        glass(o, arch) {
+          const m = glassFor(o);
+          if (arch) walls.add(new THREE.ShapeGeometry(new THREE.Shape(holePath(THREE, o, o.v + o.h).getPoints(24))), m, at(0, 0, 0.005));
+          else walls.add(new THREE.PlaneGeometry(o.w, o.h), m, at(o.u + o.w / 2, o.v + o.h / 2, 0.005));
+        },
+        archHead(o, rise, t, colour) {
+          const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(o.u, o.v + o.h - rise, .035),
+            new THREE.Vector3(o.u + o.w / 2, o.v + o.h + rise, .035), new THREE.Vector3(o.u + o.w, o.v + o.h - rise, .035));
+          walls.add(new THREE.TubeGeometry(curve, 24, t / 2, 6, false), material(colour, 0.48, 0.36), matrix);
+        },
+        barberPole(b, colour) {
+          const u = b.u + b.w / 2, v = b.v + b.h / 2;
+          mesher.box(mat.satin, u, v, .09, .08, b.h + .12, .12, colour);
+          const pole = new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.h, 24, 24), pos = pole.attributes.position, colours = [];
+          for (let i = 0; i < pos.count; i++) {
+            const angle = Math.atan2(pos.getZ(i), pos.getX(i)), k = ((angle / (Math.PI * 2) + pos.getY(i) * 2.7) % 1 + 1) % 1;
+            const c = new THREE.Color(k < .25 ? '#b62d34' : k < .5 ? '#faf4df' : k < .75 ? '#284e91' : '#faf4df'); colours.push(c.r, c.g, c.b);
           }
-          box(u, o.v + 0.16, 0.06, o.w - t * 2, 0.27, 0.035, frame);
-          if(f.door_style==='timber_glazed'){
-            const timber=material('#76523b',.7);
-            box(o.u+t/2,v,.065,t*1.6,o.h,.055,timber);box(o.u+o.w-t/2,v,.065,t*1.6,o.h,.055,timber);
-            box(u,o.v+.38,.065,o.w-t,.4,.055,timber);box(u,o.v+o.h-.04,.065,o.w,.08,.055,timber);
-            box(u,o.v+o.h*.77,.06,o.w,.035,.045,timber);
+          pole.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+          if (!materialCache.has('barber-stripes')) materialCache.set('barber-stripes', new THREE.MeshStandardMaterial({vertexColors: true, roughness: .28}));
+          walls.add(pole, materialCache.get('barber-stripes'), at(u, v, .24));
+          for (const y of [b.v, b.v + b.h]) mesher.box(mat.satin, u, y, .24, b.w + .04, .055, b.w + .04, colour);
+        },
+        // A wall photographed in bands of colour keeps them: its own material, banded by height.
+        bandedWall: f.observed_bands?.length ? shape => {
+          const key = JSON.stringify(['bands', col.wall, f.observed_bands]);
+          if (!materialCache.has(key)) {
+            const m = material(col.wall, p.roughness).clone();
+            const bands = f.observed_bands.filter(b => /^#[0-9a-f]{6}$/i.test(b.colour || ''));
+            m.onBeforeCompile = shader => { globalThis.__kerbsideProxyLight?.patch?.(shader);
+              shader.vertexShader = 'varying float facadeY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfacadeY = position.y;');
+              shader.fragmentShader = 'varying float facadeY;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + bands.map(b => {
+                const c = new THREE.Color(b.colour); return `if(facadeY>=${Number(b.bottom_m).toFixed(6)}&&facadeY<${Number(b.top_m).toFixed(6)}) diffuseColor.rgb=vec3(${c.r},${c.g},${c.b});`;
+              }).join('\n'));
+            };
+            m.customProgramCacheKey = () => key; materialCache.set(key, m);
           }
-          if(f.door_style==='secure_glazed'){
-            box(u,o.v+o.h-.18,.09,.15,.07,.08,pull);
-            box(o.u+.13,o.v+1.05,.09,.05,.17,.04,pull);
+          walls.add(new THREE.ShapeGeometry(shape, 16), materialCache.get(key), matrix);
+        } : null,
+        text(sign, where, u, v, n, w, h) {
+          const m = signMaterial(f, sign), map = m.map;
+          if (where === 'blade') {
+            for (const side of [-1, 1]) {
+              const [g] = lettered(m, w, h);
+              signs.add(g, m, facing(at(u + side * 0.028, v, n).multiply(new THREE.Matrix4().makeRotationY(side * Math.PI / 2))));
+            }
+            return;
           }
-          if(f.portal_colour){
-            const portal=material(f.portal_colour,.5);
-            box(o.u-.07,v,.075,.09,o.h+.18,.17,portal);box(o.u+o.w+.07,v,.075,.09,o.h+.18,.17,portal);
-            box(u,o.v+o.h+.085,.075,o.w+.23,.09,.17,portal);
+          if (textures.has(sign.asset)) {
+            // Preserve the supplied logo's aspect. Asset bytes and artwork stay unchanged.
+            const aspect = map.userData.displayAspect || map.image.width / map.image.height;
+            if (sign.brand_layout === 'icon_and_wordmark') {
+              const iconH = Math.min(h, w / 3), extent = Math.min(w, iconH * 8), start = u - extent / 2, iconW = Math.min(iconH * aspect, extent * .3);
+              signs.add(new THREE.PlaneGeometry(iconW, Math.min(iconH, iconW / aspect)), m, facing(at(start + iconW / 2, v, n)));
+              const word = signMaterial(f, {...sign, asset: null, brand_layout: null, text: sign.wordmark || 'STARBUCKS'}), gap = Math.min(.18, extent * .08);
+              const [g] = lettered(word, extent - iconW - gap, iconH);
+              signs.add(g, word, facing(at(start + iconW + gap + (extent - iconW - gap) / 2, v, n)));
+              return;
+            }
+            const W = Math.min(w, h * aspect), H = Math.min(h, W / aspect);
+            signs.add(new THREE.PlaneGeometry(W, H), m, facing(at(u, v, n)));
+            return;
           }
-          if (o.operation === 'automatic_sliding') box(u, o.v + o.h + 0.035, 0.10, o.w + 0.07, 0.11, 0.18, frame);
-        } else {
-          if (o.w > 2.4 && f.category !== 'diner') box(u, v, 0.035, t * 0.7, o.h, 0.08, frame);
-          if (o.transom_fraction) box(u, o.v + o.h * (1 - o.transom_fraction), 0.04, o.w, t, 0.09, frame);
-          if (o.privacy_fraction) plane(u, o.v + o.h * o.privacy_fraction / 2, 0.028, o.w - t, o.h * o.privacy_fraction, material('#c8d1cd', 0.7));
-          box(u, o.v - 0.03, 0.07, o.w + 0.14, 0.07, 0.20, trim);
-        }
-      }
-      if(f.barber_pole){
-        const b=f.barber_pole,u=b.u+b.w/2,v=b.v+b.h/2;
-        box(u,v,.09,.08,b.h+.12,.12,frame);
-        const pole=new THREE.CylinderGeometry(b.w/2,b.w/2,b.h,24,24),pos=pole.attributes.position;
-        const colours=[];for(let i=0;i<pos.count;i++){
-          const angle=Math.atan2(pos.getZ(i),pos.getX(i));
-          const k=((angle/(Math.PI*2)+pos.getY(i)*2.7)%1+1)%1;
-          const c=new THREE.Color(k<.25?'#b62d34':k<.5?'#faf4df':k<.75?'#284e91':'#faf4df');colours.push(c.r,c.g,c.b);
-        }
-        pole.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
-        if(!materialCache.has('barber-stripes'))materialCache.set('barber-stripes',new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28}));
-        batch.add(pole,materialCache.get('barber-stripes'),matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u,v,.24)));
-        for(const y of [b.v,b.v+b.h])box(u,y,.24,b.w+.04,.055,b.w+.04,frame);
-      }
-      // Finish changes stop at the actual door/window apertures.
-      const baseHeight = 0.18;
-      for (const [a, b] of solidIntervals(f, baseHeight / 2)) box((a + b) / 2, baseHeight / 2, 0.022, b - a, baseHeight, 0.045, trim);
-      if (['tile', 'brick', 'painted_wood', 'metal_panel'].includes(f.material)) {
-        const pitch = f.material === 'tile' ? 0.22 : f.material === 'brick' ? 0.12 : 0.32;
-        for (let y = 0.28; y < f.band_height_m - 0.1; y += pitch) {
-          for (const [a, b] of solidIntervals(f, y)) box((a + b) / 2, y, 0.012, b - a, 0.006, 0.012, material(p.base, 0.9));
-        }
-      }
-      batch = signs;
-      for (const sign of f.signs) {
-        const u = sign.u + sign.w / 2, v = sign.v + sign.h / 2;
-        const panel = ['fascia', 'lightbox', 'neon', 'plaque', 'blade'].includes(sign.kind);
-        if (panel) box(u, v, 0.10, sign.w + 0.12, sign.h + 0.10, sign.kind === 'lightbox' ? 0.14 : 0.06, material(sign.asset ? '#f4f1e9' : p.accent, 0.5));
-        if (f.identity_stripes && panel && f.identity_band) {
-          const texture=textures.get(sign.asset),aspect=texture?.userData.displayAspect || 4;
-          const logoW=Math.min(sign.w,sign.h*aspect)+.24,stripe=sign.h*.19;
-          for(let i=0;i<3;i++)for(const [a,b]of [[f.u0+.06,u-logoW/2],[u+logoW/2,f.u1-.06]])
-            if(b>a)box((a+b)/2,v+(1-i)*(stripe+.025),.18,b-a,stripe,.035,material(f.identity_stripes[i],.5));
-        }
-        if (sign.canopy) {
-          const c = sign.canopy, n = c.depth_m;
-          const roof = new THREE.BufferGeometry();
-          roof.setAttribute('position', new THREE.Float32BufferAttribute([
-            sign.u - 0.06, sign.v + sign.h + c.drop_m, 0,
-            sign.u + sign.w + 0.06, sign.v + sign.h + c.drop_m, 0,
-            sign.u + sign.w + 0.06, sign.v + sign.h, n,
-            sign.u - 0.06, sign.v + sign.h, n,
-          ], 3)); roof.setIndex([0, 1, 2, 0, 2, 3]); roof.computeVertexNormals();
-          batch.add(roof, material(p.accent, 0.9), matrix);
-          box(u, v, n, sign.w + 0.12, sign.h, 0.035, material(p.accent, 0.9));
-          box(sign.u, sign.v + sign.h * 0.6, n * 0.45, 0.024, 0.024, n, frame);
-          box(sign.u + sign.w, sign.v + sign.h * 0.6, n * 0.45, 0.024, 0.024, n, frame);
-        }
-        const m = signMaterial(f, sign), map = m.map;
-        let w = sign.w, h = sign.h;
-        if (textures.has(sign.asset)) {
-          // Preserve the supplied logo's aspect. Asset bytes and artwork stay unchanged.
-          const aspect = map.userData.displayAspect || map.image.width / map.image.height;
-          w = Math.min(w, h * aspect); h = Math.min(h, w / aspect);
-        }
-        if (sign.kind === 'blade') {
-          const at = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(u, v, 0.34)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
-          batch.add(new THREE.BoxGeometry(0.65, sign.h + 0.1, 0.045), material(p.accent, 0.5), at);
-          const faceAt = at.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.027));
-          batch.add(new THREE.PlaneGeometry(0.61, sign.h), m, faceAt);
-          box(u, v + sign.h * 0.7, 0.23, 0.04, 0.04, 0.5, frame);
-        } else if(sign.brand_layout==='icon_and_wordmark' && textures.has(sign.asset)){
-          const iconH=Math.min(sign.h,sign.w/3),extent=Math.min(sign.w,iconH*8),start=u-extent/2,depth=panel?.205:.085;
-          const aspect=map.userData.displayAspect||map.image.width/map.image.height,iconW=Math.min(iconH*aspect,extent*.3);
-          plane(start+iconW/2,v,depth,iconW,Math.min(iconH,iconW/aspect),m);
-          const text=signMaterial(f,{...sign,asset:null,brand_layout:null,ink:panel?p.accent:undefined,text:sign.wordmark||'STARBUCKS'});
-          const gap=Math.min(.18,extent*.08);
-          plane(start+iconW+gap+(extent-iconW-gap)/2,v,depth,extent-iconW-gap,iconH,text);
-        } else if(sign.icon==='arches' && sign.w>sign.h*4){
-          // Parametric motif from the reference kit, not archived official logo artwork.
-          const extent=Math.min(sign.w,sign.h*12),start=u-extent/2,h=sign.h,depth=panel?.205:.09;
-          for(let i=0;i<2;i++){
-            const a=start+i*h*.7,b=a+h*.7;
-            const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(a,v-h*.5,depth),new THREE.Vector3((a+b)/2,v+h*1.5,depth),new THREE.Vector3(b,v-h*.5,depth));
-            batch.add(new THREE.TubeGeometry(curve,24,h*.045,8,false),material('#ffc72c',.4),matrix);
+          if (sign.icon === 'arches' && w > h * 4) {
+            // Parametric motif from the reference kit, not archived official logo artwork.
+            const extent = Math.min(w, h * 12), start = u - extent / 2;
+            for (let i = 0; i < 2; i++) {
+              const a = start + i * h * .7, b = a + h * .7;
+              const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a, v - h * .5, n), new THREE.Vector3((a + b) / 2, v + h * 1.5, n), new THREE.Vector3(b, v - h * .5, n));
+              signs.add(new THREE.TubeGeometry(curve, 24, h * .045, 8, false), material('#ffc72c', .4), matrix);
+            }
+            const [g] = lettered(m, extent - h * 1.6, h);
+            signs.add(g, m, facing(at(start + h * 1.6 + (extent - h * 1.6) / 2, v, n)));
+            return;
           }
-          plane(start+h*1.6+(extent-h*1.6)/2,v,depth,extent-h*1.6,h,m);
-        } else {
-          if(!textures.has(sign.asset)){const aspect=map.image.width/map.image.height;w=Math.min(w,h*aspect);h=Math.min(h,w/aspect);}
-          plane(u,v,sign.canopy?sign.canopy.depth_m+.024:panel?.185:.085,w,h,m);
-        }
-      }
-      if (f.observed) drawObserved(THREE, f, matrix, signs, material, observedMaterial);
-      batch = walls;
+          const [g] = lettered(m, w, h);
+          signs.add(g, m, facing(at(u, v, n)));
+        },
+      };
+      drawBody(THREE, f, plan, kit);
+      // Awnings, lamps, read boards and blades, read pilasters and friezes: the reading's own
+      // drawing, given the body's list (what was read, and what the body added in its colours).
+      const body = f.body;
+      const parts = {
+        awnings: body.awnings.map(a => a.inferred ? {...a, colour: a.role === 'frame' ? col.frame : col.tenant,
+          stripe: a.striped ? (hsl(col.tenant)[2] > 0.6 ? shade(col.tenant, -0.3) : '#ece7dc') : null, text_colour: inkOn(col.tenant), font: 'Arial, sans-serif'} : a),
+        extra_signs: body.extra_signs, lights: body.lights.map(l => l.inferred ? {...l, colour: col.frame === col.tenant ? '#222222' : col.frame} : l),
+        pilasters: f.observed?.pilasters || [], friezes: f.observed?.friezes || [],
+      };
+      if (Object.values(parts).some(list => list.length)) drawObserved(THREE, {...f, observed: parts, palette: {...f.palette, accent: col.accent}}, matrix, signs, material, observedMaterial);
     }
+    mesher.finish(group, tag);
     walls.finish(group, plan.evidence);
     const signGroup = new THREE.Group();
     signGroup.name = "mapped-store-signs";
+    signMesher.finish(signGroup, tag);
     signs.finish(signGroup, plan.evidence);
+    // Lettering on glass is drawn after the glass it is on.
+    for (const mesh of signGroup.children) mesh.renderOrder = 2;
     group.add(signGroup);
     group.userData = {inferredExterior: plan.id, sources: plan.references, missingAssets: [...missingAssets]};
     target.add(group); return group;
   };
-  return {mount, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
+  return {mount, compose, setCollections, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
     dispose() {for (const m of materialCache.values()) {if (m.map && ![...textures.values()].includes(m.map)) m.map.dispose(); m.dispose();} for (const t of textures.values()) t.dispose();}};
 }
 

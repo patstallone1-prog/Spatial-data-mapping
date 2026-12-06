@@ -949,6 +949,9 @@ async function loadStoreExteriorBundle() {
     if(!collections.length || !assets)return null;
     const base=new URL(sharedAsset("storefront-assets/"),location.href).href;
     const renderer=await module.createExteriorRenderer(THREE,assets,base);
+    // Which fronts stand side by side along a street, from every plan loaded: a front's colour
+    // and its piers depend on its neighbours', and must not depend on what is drawn first.
+    renderer.setCollections?.(collections);
     return {collections,renderer,bound:module.boundExterior};
   } catch(error) {
     console.warn("Storefront exteriors unavailable; retaining original renderer",error);
@@ -977,6 +980,10 @@ function storeExteriorFor(feature) {
         return {...face,name:match.n,signs:face.signs.map(s=>s.source_record || s.asset ? s : {...s,text:match.n})};
       })};
     }
+    // The plan with its body (storefront-renderer.mjs composePlan): the same doors and measured
+    // openings, its unmeasured windows on the body's sill and head lines, so the rooms behind,
+    // the inside faces and the drawing all see one front.
+    if (plan && STORE_EXTERIOR_RUNTIME.renderer.compose) plan=STORE_EXTERIOR_RUNTIME.renderer.compose(plan);
     storeExteriorBound.set(feature,plan);
   }
   return storeExteriorBound.get(feature);

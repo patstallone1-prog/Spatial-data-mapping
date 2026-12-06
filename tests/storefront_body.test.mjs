@@ -1,0 +1,169 @@
+// The body of a shop front (docs/114): composed from a plan the same way for every front, with
+// what was measured or read left where it is, nothing on top of anything else, and neighbours
+// told apart. Run over every published plan of the San Francisco corridor.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import * as S from "../docs/storefront-renderer.mjs";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const collection = JSON.parse(read("docs/storefront-exteriors.json"));
+const plans = Object.values(collection.buildings);
+const street = S.streetIndex([collection]);
+const composed = plans.map((plan) => S.composePlan(plan, street));
+const fronts = composed.flatMap((plan, i) => plan.facades.map((f, k) => ({ f, plan, source: plans[i].facades[k] })));
+const rect = (o) => ({ u0: o.u, u1: o.u + o.w, v0: o.v, v1: o.v + o.h });
+const overlap = (a, b, eps = 0.011) => Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0) > eps && Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0) > eps;
+const same = (a, b) => a.u === b.u && a.w === b.w && a.v === b.v && a.h === b.h && a.component_kind === b.component_kind;
+
+test("the source and the served renderer are one file, and the manifest names it", async () => {
+  assert.equal(read("src/smc/exteriors/renderer.mjs"), read("docs/storefront-renderer.mjs"));
+  const { createHash } = await import("node:crypto");
+  const digest = createHash("sha256").update(readFileSync(new URL("../docs/storefront-renderer.mjs", import.meta.url))).digest("hex").slice(0, 16);
+  assert.equal(JSON.parse(read("docs/storefront-exteriors.manifest.json")).renderer_sha256, digest);
+});
+
+test("every front gets a body, and a plan composed twice is the same plan", () => {
+  assert.ok(fronts.length > 5000);
+  for (const { f } of fronts) assert.equal(f.body?.version, S.BODY_VERSION, f.id);
+  assert.equal(S.composePlan(composed[0], street), composed[0], "a composed plan is returned as it is");
+  for (const i of [0, 7, 100, 999, 2500]) assert.deepEqual(S.composePlan(plans[i], street), composed[i]);
+  // The plan it was given is not written to.
+  const before = JSON.stringify(plans[3]);
+  S.composePlan(plans[3], street);
+  assert.equal(JSON.stringify(plans[3]), before);
+});
+
+test("a door, a garage and every opening with a source stay exactly where the plan has them", () => {
+  let kept = 0;
+  for (const { f, source } of fronts) {
+    for (const o of source.openings) {
+      if (o.component_kind === "window" && !S.isKeptOpening(o)) continue;
+      kept += 1;
+      assert.ok(f.openings.some((q) => same(q, o)), `${f.id} ${o.id}`);
+    }
+  }
+  assert.ok(kept > 6000);
+});
+
+test("a front somebody read keeps its openings, its colours and every read part", () => {
+  const readFronts = fronts.filter(({ f }) => S.isReadFront(f));
+  assert.ok(readFronts.length >= 200);
+  for (const { f, plan, source } of readFronts) {
+    assert.equal(f.body.family, "read");
+    assert.deepEqual(f.openings, source.openings, f.id);
+    const col = S.frontColours(f, plan, "#c0b8a8", street);
+    assert.equal(col.wall, source.palette.wall); assert.equal(col.frame, source.palette.frame); assert.equal(col.tenant, source.palette.accent);
+    const o = source.observed || {};
+    assert.equal(f.body.extra_signs.length, (o.extra_signs || []).length);
+    for (const [i, s] of (o.extra_signs || []).entries()) {
+      // A read sign keeps its place along the wall and its size; one hanging past the roof is only brought down.
+      const got = f.body.extra_signs[i];
+      assert.equal(got.u, s.u); assert.equal(got.w, s.w); assert.equal(got.h, s.h);
+      assert.ok(got.v + got.h <= Math.max(f.body.top, plan.height_m) + 1e-6 || got.v === 0, `${f.id} sign over the roof`);
+    }
+    for (const a of o.awnings || []) assert.ok(f.body.awnings.includes(a), `${f.id} read awning kept`);
+    assert.ok(!f.body.awnings.some((a) => a.inferred), `${f.id}: no awning added to a read front`);
+  }
+});
+
+test("nothing is on top of anything else", () => {
+  let signs = 0, dropped = 0, madeOverlaps = 0;
+  for (const { f, source } of fronts) {
+    const b = f.body, B = f.band_height_m, ground = f.openings.filter((o) => o.v < B - 0.05).map(rect);
+    // Openings: none the body made overlaps another (a pair that already overlapped in the plan is the plan's).
+    const src = source.openings.map(rect);
+    const wasOverlapping = (r) => src.some((a) => overlap(a, r) && src.some((c) => c !== a && overlap(a, c)));
+    for (let i = 0; i < ground.length; i += 1) for (let j = i + 1; j < ground.length; j += 1) {
+      if (overlap(ground[i], ground[j]) && !(wasOverlapping(ground[i]) || wasOverlapping(ground[j]))) madeOverlaps += 1;
+    }
+    for (const p of b.piers) {
+      assert.ok(p.u0 >= f.u0 - 1e-6 && p.u1 <= f.u1 + 1e-6, `${f.id} pier inside its front`);
+      for (const o of ground) assert.ok(!overlap(p, o), `${f.id} pier over an opening`);
+    }
+    if (b.signband) for (const [a, c] of b.signband.runs) for (const o of f.openings.map(rect)) {
+      assert.ok(!overlap({ u0: a, u1: c, v0: b.signband.v0, v1: b.signband.v1 }, o), `${f.id} sign band over an opening`);
+    }
+    const placed = [];
+    for (const s of b.signs) {
+      if (s.mount === "valance") { assert.ok(b.awnings.some((a) => a.id === s.awning && a.valance_text === s.text), `${f.id} valance sign has its awning`); continue; }
+      const r = rect(s);
+      signs += 1;
+      assert.ok(r.v1 <= Math.max(b.top, f.band_height_m) + 1e-6, `${f.id} ${s.kind} sign above its front`);
+      if (s.mount === "band") {
+        assert.ok(r.u0 >= b.signband.u0 - 1e-6 && r.u1 <= b.signband.u1 + 1e-6 && r.v0 >= b.signband.v0 - 1e-6 && r.v1 <= b.signband.v1 + 1e-6, `${f.id} band sign in its band`);
+        for (const o of ground) assert.ok(!overlap(r, o), `${f.id} band sign over an opening`);
+      }
+      if (s.mount === "glass") assert.ok(ground.some((o) => r.u0 >= o.u0 - 1e-6 && r.u1 <= o.u1 + 1e-6 && r.v0 >= o.v0 && r.v1 <= o.v1), `${f.id} glass lettering on a pane`);
+      if (s.mount === "wall") for (const o of ground) assert.ok(!overlap(r, o), `${f.id} wall sign over an opening`);
+      if (s.mount !== "blade" && s.mount !== "canopy") { for (const q of placed) assert.ok(!overlap(r, q), `${f.id} two signs in one place`); placed.push(r); }
+    }
+    dropped += b.dropped.length;
+    for (const a of b.awnings.filter((q) => q.inferred)) {
+      assert.ok(a.u0 >= f.u0 - 1e-6 && a.u1 <= f.u1 + 1e-6 && a.u1 - a.u0 > 0.8, `${f.id} awning inside its front`);
+      assert.ok(a.v - a.drop_m - (a.kind === "flat_canopy" ? 0.12 : a.valance_h) >= S.FRONT.clear_m - 0.011, `${f.id} awning leaves headroom`);
+    }
+  }
+  assert.equal(madeOverlaps, 0);
+  assert.ok(signs > 4500 && dropped <= signs * 0.002, `${dropped} of ${signs} signs found no place`);
+});
+
+test("a front nobody read stands on shared lines: one sill, one head, a cornice at the top", () => {
+  let checked = 0;
+  for (const { f, plan, source } of fronts) {
+    const b = f.body;
+    if (b.family === "read") continue;
+    assert.ok(b.cornice.v1 === b.top && b.top >= f.band_height_m && b.top <= Math.max(plan.height_m, f.band_height_m) + 1e-6, f.id);
+    assert.ok(b.head <= f.band_height_m && b.head >= 2.2, `${f.id} head ${b.head}`);
+    const moved = f.openings.filter((o) => o.component_kind === "window" && !S.isKeptOpening(o) && o.role !== "transom" && o.v < f.band_height_m - 0.05
+      && !source.openings.some((q) => same(q, o)));
+    for (const o of moved) {
+      assert.equal(o.v, b.sill, `${f.id} window on the sill line`);
+      assert.ok(Math.abs(o.v + o.h - b.head) < 2e-3, `${f.id} window to the head line`);
+      assert.ok(o.u >= b.inner[0] - 1e-6 && o.u + o.w <= b.inner[1] + 1e-6, `${f.id} window between its piers`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 15000);
+});
+
+test("fronts side by side are told apart, whatever order the plans are read in", () => {
+  let pairs = 0;
+  for (const { f } of fronts) for (const n of street.neighbours(f)) {
+    if (S.isReadFront(f) || S.isReadFront(n)) continue;
+    pairs += 1;
+    assert.notEqual(S.frontColourFamily(f, street), S.frontColourFamily(n, street), `${f.id} beside ${n.id}`);
+  }
+  assert.ok(pairs > 4000);
+  const reversed = S.streetIndex([{ buildings: Object.fromEntries(Object.entries(collection.buildings).reverse()) }]);
+  for (const { f } of fronts.filter((_, i) => i % 7 === 0)) {
+    assert.equal(S.frontColourFamily(f, reversed), S.frontColourFamily(f, street), f.id);
+    assert.deepEqual(reversed.neighbours(f).map((n) => n.id).sort(), street.neighbours(f).map((n) => n.id).sort());
+  }
+  // Fronts in one building share its fit-out and its sill: a building is one building.
+  for (const plan of composed) {
+    const unread = plan.facades.filter((f) => f.body.family !== "read" && f.body.family !== "punched" && f.material === "stucco");
+    assert.ok(new Set(unread.map((f) => f.body.family)).size <= 1, plan.id);
+  }
+});
+
+test("a body's colours: the building's own on its piers, the tenant's inside them, ink that reads", () => {
+  const { f, plan } = fronts.find((r) => r.f.body.family === "framed" && r.f.body.piers.length === 2);
+  const a = S.frontColours(f, plan, "#d8cdb8", street), b = S.frontColours(f, plan, "#3a3f45", street);
+  assert.equal(a.building, "#d8cdb8"); assert.equal(b.building, "#3a3f45");
+  assert.equal(a.wall, a.tenant); assert.notEqual(a.trim, a.building);
+  assert.equal(S.colourFamily(a.tenant), S.frontColourFamily(f, street));
+  assert.equal(S.inkOn("#1f2021"), "#f6f1e7"); assert.equal(S.inkOn("#ece7dc"), "#1f1d1a"); assert.equal(S.inkOn("#ece7dc", "#7f3029"), "#7f3029");
+  for (const hex of Object.values(S.FRONT_COLOURS).flat()) assert.match(hex, /^#[0-9a-f]{6}$/);
+  for (const [family, pair] of Object.entries(S.FRONT_COLOURS)) for (const hex of pair) assert.equal(S.colourFamily(hex), family, hex);
+});
+
+test("the page composes a plan where it binds it and gives the body the building's colour", () => {
+  const boot = read("src/smc/renderer/page/module/00-boot.js"), roof = read("src/smc/renderer/page/module/12-what-a-roof-is-made.js");
+  assert.match(boot, /renderer\.setCollections\?\.\(collections\)/);
+  assert.match(boot, /plan=STORE_EXTERIOR_RUNTIME\.renderer\.compose\(plan\);\s*storeExteriorBound\.set\(feature,plan\)/);
+  assert.match(roof, /renderer\.mount\(exteriorGroup,exteriorPlan,exteriorOrigin,\{wallColour:/);
+  const renderer = read("docs/storefront-renderer.mjs");
+  assert.match(renderer, /const plan = compose\(source\)/);
+  assert.match(read("docs/storefront-sheet.html"), /storefront-renderer\.mjs/);
+});
