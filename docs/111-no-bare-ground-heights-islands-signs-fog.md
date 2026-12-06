@@ -33,34 +33,44 @@ side, and only cells whose centre was bare. A sliver narrower than a cell, or a 
 a yard, was left.
 
 **The fix: something under everything, split between two materials.** Module 16b
-(`16b-the-ground-under-the-road.js`) lays three under-layers. Each shows only where nothing else
-is laid:
+(`16b-the-ground-under-the-road.js`) lays under-layers. Each shows only where nothing else is laid:
 
 | Layer | Where | Height | Material |
 |---|---|---|---|
 | asphalt sheet | the page's carriageway: each street's centre line at its rendered width, + 5 cm | road top − 3 cm | the road's, in the road's own merge bucket (no new draw) |
-| edge band and end caps | 0.4 m inside to 0.25 m outside each kerb line; a half disc at each way end | 8 mm, under every ground cover (lawn, yard, plaza win) | the road's |
+| edge band and end caps | 0.4 m inside to 0.25 m outside each kerb line; a half disc at each way end, drawn round the circle (not inside it) | 5 mm, under every ground cover (lawn, yard, plaza win) | the road's |
 | island band | 0.25 m either side of each island's outline (surveyed and divider islands) | road top − 1.5 cm | the island's concrete |
+| walk fill | every pavement shape laid (`pavedSegmentGrid`): each segment widened 0.2 m all round, each corner ring triangulated and each of its edges laid again as a strip 0.2 m either side | 7 mm | the walk's concrete |
+| kerbside band | the bare strip between the kerb line and whatever is laid beyond it, swept on a half-metre grid out to 3 m from each kerb and round each street's end | 7 mm (walk) or 5 mm (road) | walk where paving is nearer than the road, road otherwise |
 
-So a gap beside an island is split between the two materials: the part within a quarter metre of
-the island is its concrete, the rest is road. Every layer is cut on the same terrain grid as the
-road (`TERRAIN_REFINE_BY_SURFACE`), so it lies parallel to the road and cannot come up through it.
-Bridges, decks and tunnels are left out (they have their own undersides). On the City build: 131
-ways and 257 island outlines, laid in about 20 ms (`kerbsideUnderRoad()`).
+So a gap between two materials is split between them: within a quarter metre of an island it is
+the island's concrete, nearer a walk it is walk, the rest is road. Every layer is cut on the same
+terrain grid as the road (`TERRAIN_REFINE_BY_SURFACE`), so it lies parallel to the road and cannot
+come up through it. Bridges, decks and tunnels are left out (they have their own undersides).
+
+On the City build (`kerbsideUnderRoad()`): 301 ways, 602 end caps and 262 island outlines in about
+70 ms; 66,111 pavement shapes (30,295 ring edges) and 10,558 m² of walk and 31,098 m² of road in the
+kerbside band, in about 8 s of sliced work after the world is up.
+
+The last two specks the test found (5 cm wide, at two street corners) were neither road
+nor island: they were hairlines between two corner rings of pavement traced edge to edge. A ring
+had no overlap with its neighbour, as the straight pieces had. Its edges are now laid again as
+strips, which closed both.
 
 **The test.** `kerbsideGapAudit(x, z, size, px)` takes a picture straight down. It draws only what
 is laid on the ground: the hill and the far tiles are hidden, and everything that stands (buildings,
-cars, people, poles, trees) is hidden too. The background is magenta. Every magenta pixel is then
-asked what the page calls that spot:
-- road (`insideCarriageway`), pavement (`pavementTopAt`) or island (`surveyedIslandAt`): a gap, and
-  the test fails;
-- under a building: left out;
-- bare ground within 1.5 m of a kerb line with no walk on it: counted as "kerbside", not a failure
-  (a lot or a yard meeting the street).
+cars, people, poles, trees) is hidden too. The indoor cut (module 02, which takes the ground away
+inside the house the walker is in) is turned off while it draws. The background is magenta. Every
+magenta pixel is then asked what the page calls that spot, and any of these fails the test:
+- road (`insideCarriageway`);
+- pavement (`pavementSurfaceAt`, the exact shapes laid, not the coarse 1.5 m stamp);
+- island (`surveyedIslandAt`);
+- kerbside: bare ground within 1.5 m of a kerb line.
 
-`?underroad=off` builds the page without the fill, for the "before".
-
-On the City (Marina) build, 36 squares of 100 m at 10 cm a pixel:
+Ground under a building and pixels outside the region's detail window are left out.
+`tools/dev/gap_audit/sweep.js` runs it in the City: it reaches the Marina's own page (an attached
+region, `kerbside.activeGuest().window`), stands the walker on the road nearest each square, and
+logs each square as it lands. `?underroad=off` builds the page without the fill, for the "before".
 
 GAP_RESULTS
 
@@ -108,16 +118,26 @@ keeps a photographed one (`surveyedIslandKept`).
 
 ## Signs: none on the road, all on the walk or an island
 
-Module 20 stands every sign post on drawn paving or a drawn island. A post the inventory put in a
-gap (a planting strip, a yard's edge, the road) is moved to the nearest paving or island within 6 m
-that is clear of the carriageway, any crossing and any building. One with nothing that near is not
-drawn: it is not a street sign where the inventory says it is.
+Module 20 stands every sign post on drawn paving or a drawn island:
+1. A post the inventory put in a gap (a planting strip, a yard's edge, the road) is moved to the
+   nearest paving or island within 6 m that is clear of the carriageway, any crossing and any
+   building.
+2. A street with no sidewalk drawn at all (much of the Marina's residential grid has none mapped)
+   has nothing within 6 m. There the post keeps its own place if that is off the carriageway, or
+   the nearest such place within 3 m, and stands on a small concrete footing: 0.5 m square, 3 cm
+   proud of the road top (`sign_footing`). These are mostly STOP signs at corners; dropping them,
+   as the first pass did, took 83 real stop signs away.
+3. One with neither is not drawn: it is not a street sign where the inventory says it is.
 
-On the City build (`kerbsideSigns()`):
-- 13 posts moved onto the walk;
-- 8 dropped;
+A post sharing a pole with others (an overflow plate) is snapped back onto the walk if its sibling
+spot is not on it.
+
+On the City build (the Marina region's own `kerbsideSigns()`):
+- 68 posts moved onto the walk or an island;
+- 82 on footings;
+- 1 dropped;
 - 11 records not standing (obsolete, provisional, tow-away; docs/108);
-- **0 on the road, 0 off the walk or an island, 0 on a crossing, 0 plates clashing**.
+- **0 on the road, 0 off the walk, an island or a footing, 0 on a crossing**.
 
 ## Fog and wind
 
@@ -148,10 +168,26 @@ reachable sofa, dining set or bed. A house that did not fit keeps its earlier ru
 
 ## Far draws
 
-Measured at a walking view in the City: 716 draws in view, 279 of them past 200 m. Most of those are
-the buildings' merged tiles. The traffic is already one instanced draw per model and part
-(view.mjs `fleetOf`). It is counted at every distance because an instanced mesh is never frustum
-culled. FAR_DRAWS
+Measured in the City at a walking view (`draws` probe: every mesh's `onBeforeRender`, by distance
+band), the draws past 200 m are mostly the buildings' merged tiles, the walk's tiles and the
+storefronts. Two cuts this round, neither of which changes a pixel the walker can see:
+
+- **Empty instanced meshes are not drawn.** three.js r160 still issues an instanced mesh with no
+  instances: it binds the program and uniforms and makes an empty instanced draw, in the view and in
+  every shadow pass. The taxi signs with no taxi out, an event's props between events and the
+  living city's parts with none in use were 69 such meshes at the test spot. While the renderer
+  draws, an instanced mesh with `count` 0 now reads as hidden (module 00). At every other time `visible` is
+  what the page set, so code that reads it to decide its own updates is not changed. After: 0
+  empty draws.
+- **Storefront lettering is culled by distance.** Each sign's lettering and board is a draw of its
+  own material, and past 400 m a shop sign is under a pixel tall. They now have the street signs'
+  range (`DETAIL_RANGE_M.storefront_sign`, 400 m, scaled by zoom as every detail range is). At
+  the test spot that was 184 sign meshes past 400 m. The fronts' walls, doors and glass are not
+  culled: they fill the openings cut in the facade, and a far building would show holes.
+
+Merging the far storefront fronts and walk tiles across buildings into one mesh per material
+would save more. It is left: the fronts are mounted per building (the street sign toggle and the
+window shells reach into each one), and the walk tiles are the sidewalk system's own.
 
 ## What is left
 

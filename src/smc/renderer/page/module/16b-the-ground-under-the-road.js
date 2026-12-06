@@ -192,6 +192,17 @@ async function layKerbsideFill() {
       const base = sinks[1].position.length / 3;
       for (const [x, z] of r.ring) { sinks[1].position.push(x, U.walk_y, z); sinks[1].uv.push(x / 8, z / 8); }
       for (const [i, j, k] of tris) sinks[1].index.push(base + i, base + k, base + j);
+      // A ring meets its neighbour edge to edge, and two outlines traced apart do not quite meet:
+      // a hairline of bare ground ran between them (the last two specks of the gap test, 12-06).
+      // Each edge is laid again as a strip lap_m either side of it, as a rectangle is widened.
+      for (let i = 0; i < r.ring.length; i += 1) {
+        const [ax0, az0] = r.ring[i], [bx0, bz0] = r.ring[(i + 1) % r.ring.length], span = Math.hypot(bx0 - ax0, bz0 - az0);
+        if (!(span > 1e-3)) continue;
+        const ux = (bx0 - ax0) / span, uz = (bz0 - az0) / span, l = U.lap_m, nx = -uz * l, nz = ux * l;
+        const ax = ax0 - ux * l, az = az0 - uz * l, bx = bx0 + ux * l, bz = bz0 + uz * l;
+        underRoadQuad(sinks[1], [ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz], U.walk_y);
+        underRoadStats.ring_edges = (underRoadStats.ring_edges || 0) + 1;
+      }
     } else {
       const ex = r.bx - r.ax, ez = r.bz - r.az, span = Math.hypot(ex, ez);
       if (!(span > 1e-3)) continue;
