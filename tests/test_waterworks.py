@@ -204,8 +204,9 @@ for (let i = 0; i < p.count; i += 3) {
   topMax = Math.max(topMax, Math.abs(under(i)));
   edgeMax = Math.max(edgeMax, Math.abs(under(i + 2)));
   sinkGap = Math.max(sinkGap, Math.abs(k.getX(i + 1) - under(i + 1)), Math.abs(k.getX(i)), Math.abs(k.getX(i + 2)));
-  if (Math.abs(x - 5) < 0.6) far = under(i + 1);
-  if (Math.abs(x - 20) < 0.6) atDrain = under(i + 1);
+  // (The drain's side of the street.)
+  if (p.getZ(i) > 0 && Math.abs(x - 5) < 0.6) far = under(i + 1);
+  if (p.getZ(i) > 0 && Math.abs(x - 20) < 0.6) atDrain = under(i + 1);
 }
 const names = g.children.map(c => c.name);
 const grate = g.children.find(c => c.name === "waterworks-grates-in-gutter");
