@@ -180,8 +180,9 @@ export class Sim {
     if (!q.hard && found.cost > a.remaining + (q.cost || 60)) return "same";
     a.avoid = avoid;
     this.m.replans += 1; a.replans += 1;
-    // Back to a way left less than a minute ago: an oscillation.
-    if (a.sigs.some((old) => old.sig === sig && this.t - old.t < 60)) this.m.replans_back += 1;
+    // A way once left is not taken again this trip (the streets' own rule here, as the engine's is
+    // never to ask twice about one thing): there is no going back and forth between two ways.
+    if (a.sigs.some((old) => old.sig === sig)) { if (q.hard) a.avoid = avoid; return "same"; }
     a.sigs.push({ sig: a.sig, t: this.t });
     this.install(a, found);
     return "changed";

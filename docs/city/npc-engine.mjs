@@ -87,6 +87,12 @@ export const NPC = Object.freeze({
   reroute_min_s: 15, avoid_memory_s: 180,
   congestion_cell_m: 8, congestion_every_s: 0.5, jam_n: 6, jam_slow: 0.6, jam_look_m: [16, 24, 32, 48],
   queue_most: 6, queue_gap_m: 0.85, door_token_s: 3,
+  //: What leaves the engine is steady (the governor, ``say``): a side moves no faster than this
+  //: and does not turn back sooner than this; a stand lasts at least this long and so does a go.
+  side_ms: 0.9, side_turn_s: 2.0, hold_min_s: 0.8, go_min_s: 0,
+  //: A way is changed for a thing in the way once, never twice for the same thing, and no more
+  //: than this many times in one trip.
+  ways_most: 3,
   late_pace: 1.25, crowd_slow: 0.4,
   spot_reach_m: 6, meet_reach_m: 8,
   //: How much better a new thing must be than the one being done; the least each lasts; what a
@@ -476,11 +482,12 @@ export class Engine {
       for (let m = 0.5; m <= 2; m += 0.5) {
         const k = this.map.kindAt(x + dx * m, z + dz * m);
         // (The same in front of a door: where people come out.)
-        if ((k === K.CROSSWALK && m <= 1.5) || k === K.DOORWAY) return true;
+        if (k === K.CROSSWALK && m <= 1.5) return 1;
+        if (k === K.DOORWAY) return 2;
         if (!FOOT[k]) break;
       }
     }
-    return false;
+    return 0;
   }
   //: Someone stuck behind ``o`` (who is standing by choice) asks them to make way: they give up
   //: the place and find another out of the asker's way.
@@ -853,7 +860,29 @@ export class Engine {
   }
   //: What they mean to do, for everyone else (INTENT), and the side given to the host.
   say(r, side) {
-    const c = r.cmd, I = r.intent, S = r.scan;
+    const c = r.cmd, I = r.intent, S = r.scan, now = this.now, G = r.gov ||= { side: 0, dir: 0, turned: -Infinity, at: now, hold: false, since: -Infinity };
+    // The governor: whatever was decided above leaves here, and leaves steady. A side moves at a
+    // walking sidestep's pace and, once moving one way, does not turn back for a while -- so two
+    // rules pulling opposite ways a frame apart can never show as a body swinging side to side.
+    // A stand, once begun, lasts a moment; so does going on. (In a roadway there is no stand.)
+    {
+      const dt = Math.min(1, Math.max(0, now - G.at)); G.at = now;
+      let step = clamp(side - G.side, -NPC.side_ms * dt, NPC.side_ms * dt);
+      const dir = step > 1e-4 ? 1 : step < -1e-4 ? -1 : 0;
+      // (A turn back is a small one made while walking: stood still, or sent well over to the
+      // other side for a new reason, it is a new step, not a swing.)
+      if (dir && G.dir && dir !== G.dir && now - G.turned < NPC.side_turn_s && r.speed > 0.3 && Math.abs(side - G.side) < 0.6) { step = 0; this.count("governed:side_turn"); }
+      else if (dir && dir !== G.dir) { G.dir = dir; G.turned = now; }
+      G.side += step; side = G.side;
+      const road = ROADLIKE[r.kind] === 1;
+      let hold = c.hold && !road;
+      if (hold !== G.hold) {
+        if (now - G.since < (G.hold ? NPC.hold_min_s : NPC.go_min_s) && !road && !(hold && c.goto === null && r.act)) { hold = G.hold; this.count("governed:stop_go"); }
+        else { G.hold = hold; G.since = now; }
+      }
+      // (Kept standing by the governor a moment longer: only where they may stand.)
+      c.hold = hold && !NOSTOP[r.kind];
+    }
     if (c.hold || r.act) r.meantSince = this.now;
     c.side = side;
     I[INTENT.HX] = S.hx; I[INTENT.HZ] = S.hz; I[INTENT.SPEED] = c.hold ? 0 : r.pace * c.pace; I[INTENT.SIDE] = side;
@@ -1270,14 +1299,16 @@ export class Engine {
     if (gate.persistent && this.stuck(r, "static", gate.x ?? S.x[Math.min(S.n - 1, Math.ceil(S.cross0) + 1)], gate.z ?? S.z[Math.min(S.n - 1, Math.ceil(S.cross0) + 1)], gate.why)) return;
     const back = a.ahead(Math.max(0, S.cross0 - NPC.kerb_back_m)) || [r.x, r.z];
     let spot = STAND[this.map.kindAt(r.x, r.z)] && S.cross0 <= NPC.kerb_back_m + 0.6 && !this.landing(r.x, r.z) && this.validate(r, "wait", r.x, r.z, { forced: true }).ok && !this.near(r.x, r.z, 0.5, (o) => o !== r && o.speed < 0.15) ? { x: r.x, z: r.z } : null;
-    spot ||= this.findSpot(r, "wait", back[0], back[1], 4) || this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m);
+    void back;
+    // Else in file back along the way they came, clear of where those coming over step up.
+    spot ||= this.fileSpot(r, Math.max(0, S.cross0 - NPC.kerb_back_m)) || this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m);
     if (!spot) {
       // Nowhere to wait at this kerb that is not in the way: stop short of it, where they are,
       // if that is a place; else go on looking (the recovery loop will find another way).
       if (STAND[r.kind]) spot = { x: r.x, z: r.z }; else { c.pace = 0; c.why = gate.why; return; }
     }
-    const res = this.propose(r, { kind: "wait", spot, must: true, forced: true, why: gate.why, gate: true });
-    if (res.ok) { c.goto = Math.hypot(spot.x - r.x, spot.z - r.z) > 0.25 ? spot : null; c.hold = !c.goto; c.state = "wait"; c.why = gate.why; r.waitSince ??= this.now; }
+    const res = this.propose(r, { kind: "wait", spot, must: true, forced: true, why: gate.why, gate: true, m: spot.m === undefined ? 0 : -1, file: spot.k });
+    if (res.ok) { c.goto = Math.hypot(spot.x - r.x, spot.z - r.z) > 0.25 ? this.toward(r, spot, -1) : null; c.hold = !c.goto; c.state = "wait"; c.why = gate.why; r.waitSince ??= this.now; }
     else { c.pace = 0; c.why = gate.why; }
   }
   //: Waiting at a kerb: looked at again -- over when the gate says go.
@@ -1285,6 +1316,12 @@ export class Engine {
     const g = this.gate(r, S);
     if (!g || g.go) { if (g?.side !== undefined) r.crossSide = g.side; this.end(r, "complete", "clear"); r.waitSince = undefined; return; }
     r.act.p.why = g.why; r.cmd.why = g.why;
+    // Still waiting: up the file as those in front go.
+    if (r.act.p.file > 0 && r.act.arrived && this.now - (r.act.movedUp ?? r.act.t0) > 1.5) {
+      r.act.movedUp = this.now;
+      const up = this.fileSpot(r, Math.max(0, S.cross0 - NPC.kerb_back_m));
+      if (up && Math.hypot(up.x - r.x, up.z - r.z) > 0.6 && Math.hypot(up.x - r.x, up.z - r.z) < 4 && S.cross0 >= 0) { this.release(r.act.spot.x, r.act.spot.z, r); r.act.spot = up; r.act.arrived = false; r.act.p.file = up.k; this.reserve(up.x, up.z, r); }
+    }
     const waited = this.now - (r.waitSince ?? r.act.t0);
     // (Traffic and lights pass. A car across the crossing, a full far kerb: only so long.)
     if (g.persistent || (g.why !== "traffic" && g.why !== "signal" && waited > NPC.persistent_s * r.trait.patience)) this.stuck(r, "static", g.x ?? S.x[Math.min(S.n - 1, Math.ceil(Math.max(0, S.cross0)) + 1)], g.z ?? S.z[Math.min(S.n - 1, Math.ceil(Math.max(0, S.cross0)) + 1)], g.why);
@@ -1404,6 +1441,32 @@ export class Engine {
     }
     return this.safeWait(r, why);
   }
+  //: A place in file: back along their own way from ``headM`` metres on (a kerb, a mouth, where
+  //: they stand), a pace apart, to the side of the way where there is room for that, the first
+  //: that is ground to stand on, clear of where people come out, not taken and not stood in.
+  //: {x, z, m, k} or null. Whoever comes first stands nearest; the rest behind, in the order
+  //: they came -- a line, wherever a line has to form, without anyone being told its shape.
+  fileSpot(r, headM = 0, lane = null) {
+    const a = r.host;
+    if (!a.ahead) return null;
+    for (let k = 0; k < 40; k += 1) {
+      const m = headM - NPC.queue_gap_m * k, p = a.ahead(m), q = a.ahead(m + 0.4);
+      if (!p) { if (m < 0) break; continue; }
+      const d = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0;
+      const hx = d > 1e-6 ? (q[0] - p[0]) / d : r.scan.hx, hz = d > 1e-6 ? (q[1] - p[1]) / d : r.scan.hz;
+      if (!STAND[this.map.kindAt(p[0], p[1])]) continue;
+      // To the side with the room (the wall's rather than the kerb's), a body clear of the way itself.
+      const R = this.map.free(p[0], p[1], -hz, hx, NPC.lateral_m, STAND), L = this.map.free(p[0], p[1], hz, -hx, NPC.lateral_m, STAND);
+      const roadRight = ROADLIKE[this.map.kindAt(p[0] - hz * (R + 0.3), p[1] + hx * (R + 0.3))] === 1, roadLeft = ROADLIKE[this.map.kindAt(p[0] + hz * (L + 0.3), p[1] - hx * (L + 0.3))] === 1;
+      const right = roadRight === roadLeft ? R >= L : !roadRight, room = right ? R : L;
+      const off = Math.min(1.0, room - r.r - 0.05) * (right ? 1 : -1);
+      const x = Math.abs(off) >= 0.5 ? p[0] - hz * off : p[0], z = Math.abs(off) >= 0.5 ? p[1] + hx * off : p[1];
+      if (!STAND[this.map.kindAt(x, z)] || this.landing(x, z) || (lane && inWay(lane, x, z))) continue;
+      if (this.reservedBy(x, z, r.key) || this.near(x, z, 0.5, (o) => o !== r && (o.speed < 0.15 || o.cmd.hold))) continue;
+      return { x, z, m, k };
+    }
+    return null;
+  }
   //: Stood where people come out (a door's front, a crossing's landing, a passage's mouth) with
   //: nowhere beside to go: back along their own way to the first ground clear of it.
   backOff(r, bad) {
@@ -1426,7 +1489,7 @@ export class Engine {
     // (Turned away at a door -- full, shut: well back from it and its line, not stood at it.)
     const away = NOT_THE_WAY.has(why) && r.host.dest?.door && Math.hypot(r.x - r.host.dest.door.x, r.z - r.host.dest.door.z) < 7 ? r.host.ahead?.(-7) || r.host.ahead?.(-4) : null;
     const far = away ? this.findSpot(r, "wait", away[0], away[1], NPC.spot_reach_m, null, lane) : null;
-    const spot = far ? far : tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || this.backOff(r, bad) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
+    const spot = far ? far : tight ? tight : !bad && STAND[r.kind] && this.validate(r, "wait", r.x, r.z, { forced: true }).ok ? { x: r.x, z: r.z } : this.findSpot(r, "wait", r.x, r.z, NPC.spot_reach_m, null, lane) || (bad && this.landing(r.x, r.z) !== 2 ? this.fileSpot(r, -1.2, lane) : null) || this.backOff(r, bad) || (STAND[r.kind] ? { x: r.x, z: r.z } : null);
     if (!spot) { this.count("no_safe_place"); c.pace = NOSTOP[r.kind] ? 1 : 0; c.why = "no safe place"; c.abort = this.now - since > NPC.giveup_s; return false; }
     const giveUp = this.now - since > NPC.giveup_s * r.trait.patience;
     const res = this.propose(r, { kind: giveUp ? "abort" : "wait", spot, must: true, forced: true, why: giveUp ? "given up" : "blocked", cause: why, way: !NOT_THE_WAY.has(why), m: spot.m || 0 });
@@ -1505,9 +1568,12 @@ export class Engine {
       return this.safeWait(r, cause);
     }
     // It will not: another way, when one has not just been asked for.
-    if (this.host.reroute && now - r.lastReroute >= NPC.reroute_min_s) {
-      r.lastReroute = now;
+    const thing = this.cellKey(x, z, 2);
+    r.asked ||= new Set();
+    if (this.host.reroute && now - r.lastReroute >= NPC.reroute_min_s && !r.asked.has(thing) && (r.ways || 0) < NPC.ways_most) {
+      r.lastReroute = now; r.asked.add(thing);
       const got = this.host.reroute(r.host, { x, z, hard: true, why: cause });
+      if (got === "changed") r.ways = (r.ways || 0) + 1;
       this.count(`reroute:${got}`);
       if (got === "changed") { if (r.act) this.end(r, "replan", "another_way"); r.stall = null; r.retries = 0; r.waitSince = undefined; return false; }
       // No other way: another place.
@@ -1550,14 +1616,15 @@ export class Engine {
     }
     if (r.act && now < r.act.minUntil) return;
     // A jam ahead, known before it is reached: another way, if there is one worth it.
-    if (!r.act && a.ahead && this.host.reroute && now - r.lastReroute >= NPC.reroute_min_s * 2) {
+    if (!r.act && a.ahead && this.host.reroute && now - r.lastReroute >= NPC.reroute_min_s * 2 && !r.jamAsked && (r.ways || 0) < NPC.ways_most) {
       for (const m of NPC.jam_look_m) {
         const p = a.ahead(m);
         if (!p) break;
         const jam = this.jamAt(p[0], p[1]);
         if (!jam) continue;
-        r.lastReroute = now;
+        r.lastReroute = now; r.jamAsked = true;                     // (once a trip: a jam is gone round, not dodged back and forth)
         const got = this.host.reroute(a, { x: p[0], z: p[1], hard: false, why: "jam", cost: 40 * jam.n * jam.slow });
+        if (got === "changed") r.ways = (r.ways || 0) + 1;
         this.count(`reroute_jam:${got}`);
         break;
       }
