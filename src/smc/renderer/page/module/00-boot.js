@@ -959,6 +959,28 @@ async function loadStoreExteriorBundle() {
   }
 }
 const STORE_EXTERIOR_RUNTIME = await loadStoreExteriorBundle();
+//: A plan made by rule for a building of shops the bundle has none for: on its street wall, a bay
+//: a named business. Not where a person or a photograph has said what the front is, nor where a
+//: garage is cut into that wall.
+let storeFallbackCount=0;
+function storeFallbackPlan(feature) {
+  const renderer=STORE_EXTERIOR_RUNTIME.renderer, height=Number(feature.height_m);
+  if (!renderer.fallbackPlan || typeof hasStorefront!=="function" || feature.kind!=="building" || !hasStorefront(feature)
+      || frontageFitFor(feature) || !(height>=2.6) || !(feature.points?.length>=4) || feature.shape) return null;
+  const wall=storefrontWall(feature);
+  if (!wall || wall.span<STOREFRONT_MIN_WALL_M || garagesOnWall(feature,wall).length) return null;
+  const origin=feature.points[0], [ox,oy]=xy(origin[0],origin[1]);
+  const ring=feature.points.map(p=>{const [x,y]=xy(p[0],p[1]);return [x-ox,y-oy];});
+  if (Math.hypot(ring[0][0]-ring.at(-1)[0],ring[0][1]-ring.at(-1)[1])>.001) return null;
+  let edge=-1;
+  for (let i=0;i+1<ring.length;i+=1) {
+    const mx=(ring[i][0]+ring[i+1][0])/2+ox, my=(ring[i][1]+ring[i+1][1])/2+oy;
+    if (Math.hypot(mx-wall.x,-my-wall.z)<.05) { edge=i; break; }
+  }
+  if (edge<0) return null;
+  return renderer.fallbackPlan({id:String(feature.osm_id),ring,canonical_points:feature.points,origin_lon_lat:[origin[0],origin[1]],
+    height_m:height,edge,archetype:feature.archetype,tenants:(feature.shops || []).map(s=>({name:s?.n?.trim() || null,category:s?.t || null}))});
+}
 //: The researched exterior for this building, or null: none in the bundle, a front a person
 //: drew (theirs wins), or a shell it no longer fits (buildingMesh turns it off).
 const storeExteriorBound=new WeakMap(), storeExteriorDrawn=new WeakMap();
@@ -980,6 +1002,9 @@ function storeExteriorFor(feature) {
         return {...face,name:match.n,signs:face.signs.map(s=>s.source_record || s.asset ? s : {...s,text:match.n})};
       })};
     }
+    // A shop building the bundle has no plan for gets one made by rule (fallbackPlan): the same
+    // body as every other front, in place of the painted picture of a shop front.
+    if (!plan && (plan=storeFallbackPlan(feature))) storeFallbackCount+=1;
     // The plan with its body (storefront-renderer.mjs composePlan): the same doors and measured
     // openings, its unmeasured windows on the body's sill and head lines, so the rooms behind,
     // the inside faces and the drawing all see one front.
@@ -990,6 +1015,7 @@ function storeExteriorFor(feature) {
 }
 window.kerbsideStorefrontExteriors=()=>({enabled:Boolean(STORE_EXTERIOR_RUNTIME),
   buildings:(STORE_EXTERIOR_RUNTIME?.collections || []).reduce((n,c)=>n+Object.keys(c.buildings).length,0),
+  madeByRule:storeFallbackCount,
   missingAssets:STORE_EXTERIOR_RUNTIME?.renderer?.missingAssets || [],canonicalGeometryModified:false});
 const MUNICIPAL_CONTEXT = await (async()=>{
   const index=await fetch(sharedAsset("municipal-context.manifest.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null);

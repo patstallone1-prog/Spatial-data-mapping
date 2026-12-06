@@ -270,38 +270,51 @@ export function frontColourFamily(f, street, seen = new Set()) {
 export function streetIndex(collections) {
   const SCALE_X = 111320 * Math.cos(37.8 * Math.PI / 180), CELL = 3, cells = new Map(), ends = new Map(), seen = new Set();
   const key = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
-  for (const c of collections || []) for (const plan of Object.values(c?.buildings || {})) {
-    if (seen.has(plan.id) || !Array.isArray(plan.origin_lon_lat)) continue;
-    seen.add(plan.id);
-    const [lon, lat] = plan.origin_lon_lat, kx = 111320 * Math.cos(lat * Math.PI / 180);
+  const rows = plan => {
+    const [lon, lat] = plan.origin_lon_lat, kx = 111320 * Math.cos(lat * Math.PI / 180), out = [];
     for (const f of plan.facades || []) {
       const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) || 1, tx = (f.b[0] - f.a[0]) / L, ty = (f.b[1] - f.a[1]) / L;
       const at = u => [(lon + (f.a[0] + tx * u) / kx) * SCALE_X, (lat + (f.a[1] + ty * u) / 111320) * 111320];
       const pair = [at(f.u0), at(f.u1)];
       ends.set(f.id, pair);
-      for (const [x, y] of pair) {
-        const k = key(x, y);
-        if (!cells.has(k)) cells.set(k, []);
-        cells.get(k).push({f, plan, x, y});
-      }
+      for (const [x, y] of pair) out.push({f, plan, x, y});
+    }
+    return out;
+  };
+  for (const c of collections || []) for (const plan of Object.values(c?.buildings || {})) {
+    if (seen.has(plan.id) || !Array.isArray(plan.origin_lon_lat)) continue;
+    seen.add(plan.id);
+    for (const r of rows(plan)) {
+      const k = key(r.x, r.y);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(r);
     }
   }
+  // A plan made for a building the collections have none for: its fronts can ask who is beside
+  // them (the collections' fronts, and each other), but no other building's answer changes, so
+  // nothing depends on which building was drawn first.
+  const placed = new Map(), owner = new Map();
+  const place = plan => {
+    if (seen.has(plan.id) || placed.has(plan.id) || !Array.isArray(plan.origin_lon_lat)) return;
+    placed.set(plan.id, rows(plan));
+    for (const f of plan.facades) owner.set(f.id, plan.id);
+  };
   const beside = (f, end) => {
     const pair = ends.get(f.id);
     if (!pair) return null;
     const [x, y] = pair[end];
     let best = null, bestD = 1.6;
-    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
-      for (const r of cells.get(key(x + i * CELL, y + j * CELL)) || []) {
-        if (r.f.id === f.id || r.f.normal[0] * f.normal[0] + r.f.normal[1] * f.normal[1] < 0.94) continue;
-        const d = Math.hypot(r.x - x, r.y - y);
-        if (d < bestD || (d === bestD && best && WORDS(r.f.id, best.f.id) < 0)) {best = r; bestD = d;}
-      }
-    }
+    const consider = r => {
+      if (r.f.id === f.id || r.f.normal[0] * f.normal[0] + r.f.normal[1] * f.normal[1] < 0.94) return;
+      const d = Math.hypot(r.x - x, r.y - y);
+      if (d < bestD || (d === bestD && best && WORDS(r.f.id, best.f.id) < 0)) {best = r; bestD = d;}
+    };
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const r of cells.get(key(x + i * CELL, y + j * CELL)) || []) consider(r);
+    for (const r of placed.get(owner.get(f.id)) || []) consider(r);
     return best;
   };
   return {
-    size: ends.size,
+    size: ends.size, place,
     /** The front past this one's start (end 0) or finish (end 1), or null. */
     beside,
     neighbours: f => [beside(f, 0), beside(f, 1)].filter(Boolean).map(r => r.f),
@@ -602,6 +615,61 @@ export function composePlan(plan, street = null) {
   }
   for (const f of facades) f.body = composeFront(f, plan, tops.get(f.id), street);
   return {...plan, facades, body_version: BODY_VERSION};
+}
+
+//: The trades the map names shops by, as the plans' categories.
+const TRADE_CATEGORY = {convenience: 'corner_store', supermarket: 'grocery', deli: 'grocery', beauty: 'salon', hairdresser: 'salon', dry_cleaning: 'laundry'};
+/** A plan for a shop building that has none: one front on its street wall, a bay a business, a
+ *  door and shop windows in each, the name it is mapped with as its sign (a name is never made
+ *  up). It is laid out by rule from the building's id, then given a body like any other plan.
+ *  `ring` is the footprint in local metres (x east, y north) round `origin_lon_lat`. */
+export function fallbackPlan({id, ring, canonical_points, origin_lon_lat, height_m, edge, tenants = [], archetype = null}) {
+  const a = ring[edge], b = ring[edge + 1];
+  if (!a || !b || !(height_m >= 2.6)) return null;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(L >= 2.6)) return null;
+  let area = 0;
+  for (let i = 0; i + 1 < ring.length; i += 1) area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  const tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L, out = area > 0 ? 1 : -1;
+  const normal = [+(ty * out).toFixed(6), +(-tx * out).toFixed(6)];
+  const band = +(height_m <= 5 ? height_m : clampTo(height_m * 0.45, 3.2, 3.9)).toFixed(2);
+  const named = tenants.filter(t => t && t.name);
+  const count = named.length ? Math.max(1, Math.min(named.length, Math.floor(L / 5))) : Math.max(1, Math.min(4, Math.round(L / 7.5)));
+  const share = L / count, facades = [];
+  const general = archetype === 'restaurant' ? 'restaurant' : archetype === 'hotel' ? 'hotel' : archetype === 'office' ? 'office' : 'shop';
+  for (let i = 0; i < count; i += 1) {
+    const t = named[i] || null, fid = `${id}:facade:${i}`, rnd = k => hash01(fid, k);
+    const raw = t?.category || general, category = TRADE_CATEGORY[raw] || (TRADE_FAMILIES[raw] ? raw : 'shop');
+    const u0 = +(share * i).toFixed(3), u1 = +(share * (i + 1)).toFixed(3), W = u1 - u0;
+    const pair = W >= 6.5 || (W >= 5 && ['restaurant', 'hotel', 'bank', 'grocery', 'pharmacy', 'office', 'hardware'].includes(category));
+    const dw = Math.min(pair ? 1.8 : 0.95, W - 0.9), side = rnd('door');
+    const du = side < 0.4 ? u0 + (W - dw) / 2 : side < 0.7 ? u0 + 0.55 : u1 - 0.55 - dw;
+    const door = {id: `${fid}:door`, kind: 'door', component_kind: 'door', u: +du.toFixed(3), v: 0, w: +dw.toFixed(3), h: 2.35, operation: 'hinged', leaf_count: pair ? 2 : 1};
+    const openings = [door];
+    // Shop windows in what is left either side of the door, none wider than 2.4 m.
+    for (const [lo, hi] of [[u0 + 0.5, du - 0.2], [du + dw + 0.2, u1 - 0.5]]) {
+      if (hi - lo < 0.8) continue;
+      const n = Math.ceil((hi - lo) / 2.4), w = (hi - lo - 0.3 * (n - 1)) / n;
+      for (let k = 0; k < n; k += 1) openings.push({id: `${fid}:window:${openings.length}`, kind: 'window', component_kind: 'window',
+        u: +(lo + k * (w + 0.3)).toFixed(3), v: 0.6, w: +w.toFixed(3), h: Math.min(2.0, band - 0.9), transom_fraction: 0, privacy_fraction: 0});
+    }
+    const signs = [];
+    if (t?.name) {
+      const kinds = ['fascia', 'fascia', 'painted_letters', 'channel_letters', 'awning_valance', category === 'bar' ? 'neon' : 'lightbox'];
+      const w = Math.min(W - 0.7, Math.max(1.2, t.name.length * 0.3));
+      signs.push({id: `${fid}:identity`, kind: W < 3 ? 'door_vinyl' : kinds[Math.floor(rnd('sign') * kinds.length)], text: t.name,
+        u: +(du + dw / 2 - w / 2).toFixed(3), w: +w.toFixed(3), v: +(band - 0.8).toFixed(3), h: 0.5, asset: null, icon: null, illumination: 'external', projection_m: 0.08});
+    }
+    facades.push({id: fid, edge, a, b, normal, u0, u1, tenant_id: String(i), name: t?.name || 'Storefront', category, brand: null, role: 'public',
+      economics: {tier: 'standard'}, band_height_m: band, material: 'stucco',
+      palette: {wall: '#e5d6c3', accent: '#713c33', frame: '#34312d', base: '#8b8277', letter: '#f6f1e7', metal: '#a5aaa7', glass: '#a7c2c8', roughness: 0.82},
+      protected_rectangles: [], observed_bands: [], door_style: null, glazing_cluster_m: null, opaque_room_zones: [], paired_entries: [], paired_entry_ledger: false,
+      openings, signs, source_input: {edge, u0, u1, tenant_id: String(i), role: 'public'}});
+  }
+  return {schema: 'kerbside.inferred_exterior/1', id: String(id), fallback: true, canonical_geometry_modified: false, canonical_points, height_m, origin_lon_lat,
+    footprint: {type: 'Polygon', coordinates: [ring]}, facades,
+    evidence: {measured: false, inferred: true, observed: false, confidence: 0.2, corroboration_count: 0, references: []},
+    replica_status: 'rule_layout_without_references', not_an_as_built_survey: true, validation: {passed: true, warnings: [], metrics: {}}, references: []};
 }
 
 /** The colours a front's body is drawn in. `building` is the colour of the wall above it. */
@@ -989,7 +1057,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
   // piers are the same whichever building happens to be drawn first.
   let street = null;
   const setCollections = collections => {street = streetIndex(collections); return street.size;};
-  const compose = plan => composePlan(plan, street);
+  const compose = plan => {if (plan?.fallback) street?.place(plan); return composePlan(plan, street);};
   const mount = (target, source, origin = {x: 0, y: 0, z: 0}, extra = {}) => {
     if (!source.validation?.passed) return null;
     const plan = compose(source), tag = {surface: 'inferred_storefront', evidence: plan.evidence, canonicalGeometryModified: false};
@@ -1132,7 +1200,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     group.userData = {inferredExterior: plan.id, sources: plan.references, missingAssets: [...missingAssets]};
     target.add(group); return group;
   };
-  return {mount, compose, setCollections, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
+  return {mount, compose, setCollections, fallbackPlan, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
     dispose() {for (const m of materialCache.values()) {if (m.map && ![...textures.values()].includes(m.map)) m.map.dispose(); m.dispose();} for (const t of textures.values()) t.dispose();}};
 }
 

@@ -167,3 +167,38 @@ test("the page composes a plan where it binds it and gives the body the building
   assert.match(renderer, /const plan = compose\(source\)/);
   assert.match(read("docs/storefront-sheet.html"), /storefront-renderer\.mjs/);
 });
+
+test("a shop building with no plan gets one by rule, and the same body", () => {
+  const square = [[0, 0], [12, 0], [12, 9], [0, 9], [0, 0]];
+  for (const ring of [square, square.slice().reverse()]) {
+    // The south wall (y = 0), whichever way round the outline is wound: it faces south.
+    const edge = ring.findIndex((p, i) => ring[i + 1] && p[1] === 0 && ring[i + 1][1] === 0);
+    const plan = S.fallbackPlan({ id: "77", ring, canonical_points: ring, origin_lon_lat: [-122.43, 37.8], height_m: 8, edge,
+      tenants: [{ name: "Lucca Delicatessen", category: "deli" }, { name: null, category: "cafe" }, { name: "Books Inc", category: "books" }] });
+    assert.deepEqual(plan.facades[0].normal.map((v) => Math.round(v)), [0, -1]);
+    assert.equal(plan.fallback, true); assert.equal(plan.validation.passed, true);
+    // A bay a named business, and never a name that was not given.
+    assert.deepEqual(plan.facades.map((f) => f.name), ["Lucca Delicatessen", "Books Inc"]);
+    assert.deepEqual(plan.facades.map((f) => f.category), ["grocery", "books"]);
+    for (const f of plan.facades) for (const s of f.signs) assert.equal(s.text, f.name);
+    const made = S.composePlan(plan, null);
+    for (const f of made.facades) {
+      assert.ok(["framed", "glazed", "punched"].includes(f.body.family));
+      const rects = f.openings.map(rect);
+      for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.ok(!overlap(rects[i], rects[j]), f.id);
+      for (const o of f.openings) assert.ok(o.u >= f.u0 - 1e-6 && o.u + o.w <= f.u1 + 1e-6 && o.v + o.h <= f.band_height_m + 1e-6, f.id);
+      assert.equal(f.openings.filter((o) => o.component_kind === "door").length, 1);
+    }
+    assert.deepEqual(S.composePlan(S.fallbackPlan({ id: "77", ring, canonical_points: ring, origin_lon_lat: [-122.43, 37.8], height_m: 8, edge,
+      tenants: [{ name: "Lucca Delicatessen", category: "deli" }, { name: null, category: "cafe" }, { name: "Books Inc", category: "books" }] }), null), made);
+  }
+  const unnamed = S.fallbackPlan({ id: "78", ring: square, canonical_points: square, origin_lon_lat: [-122.43, 37.8], height_m: 4.2, edge: 0, archetype: "restaurant" });
+  assert.ok(unnamed.facades.every((f) => f.signs.length === 0 && f.category === "restaurant" && f.band_height_m === 4.2));
+  assert.equal(S.fallbackPlan({ id: "79", ring: square, canonical_points: square, origin_lon_lat: [-122.43, 37.8], height_m: 2, edge: 0 }), null);
+  // Its fronts can ask who is beside them without changing any other building's answer.
+  const index = S.streetIndex([collection]), probe = fronts.find((r) => !S.isReadFront(r.f) && street.neighbours(r.f).length === 2).f;
+  const before = index.neighbours(probe).map((n) => n.id);
+  index.place(unnamed);
+  assert.deepEqual(index.neighbours(probe).map((n) => n.id), before);
+  assert.match(read("src/smc/renderer/page/module/00-boot.js"), /if \(!plan && \(plan=storeFallbackPlan\(feature\)\)\) storeFallbackCount\+=1;/);
+});
