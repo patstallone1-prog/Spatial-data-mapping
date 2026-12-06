@@ -49,13 +49,19 @@ terrain grid as the road (`TERRAIN_REFINE_BY_SURFACE`), so it lies parallel to t
 come up through it. Bridges, decks and tunnels are left out (they have their own undersides).
 
 On the City build (`kerbsideUnderRoad()`): 301 ways, 602 end caps and 262 island outlines in about
-70 ms; 66,111 pavement shapes (30,295 ring edges) and 10,558 m² of walk and 31,098 m² of road in the
-kerbside band, in about 8 s of sliced work after the world is up.
+70–130 ms. In the walk fill: 104,891 pavement shapes, 38,780 of them laid late (see below), with
+185,415 ring edges. In the kerbside band: 10,558 m² of walk and 31,098 m² of road. All of it is
+sliced work, 8–17 s while the world loads.
 
-The last two specks the test found (5 cm wide, at two street corners) were neither road
-nor island: they were hairlines between two corner rings of pavement traced edge to edge. A ring
-had no overlap with its neighbour, as the straight pieces had. Its edges are now laid again as
-strips, which closed both.
+The last specks the test found were all pavement edges the fill had not drawn:
+- **Two 5 cm hairlines at street corners.** They lay between two corner rings of pavement traced
+  edge to edge. A ring had no overlap with its neighbour, as the straight pieces had. Each ring
+  edge is now laid again as a strip 0.2 m either side.
+- **One 10 cm pixel at the edge of a raised tree island.** Tree islands and frontage setbacks are
+  laid in module 18's ground pass, after module 16b and after the merge is flushed, so the fill
+  had never seen them. The fill now remembers each shape it has drawn (`underFilled`). It looks
+  for newer ones twice: just before the merge is flushed, and in the ground pass before the
+  ground is tiled and lifted (`layLateWalkFill`). That is 38,780 more shapes: 104,891 in all.
 
 **The test.** `kerbsideGapAudit(x, z, size, px)` takes a picture straight down. It draws only what
 is laid on the ground: the hill and the far tiles are hidden, and everything that stands (buildings,
@@ -72,7 +78,28 @@ Ground under a building and pixels outside the region's detail window are left o
 region, `kerbside.activeGuest().window`), stands the walker on the road nearest each square, and
 logs each square as it lands. `?underroad=off` builds the page without the fill, for the "before".
 
-GAP_RESULTS
+On the City (Marina) build, at 10 cm a pixel. Each figure is bare ground, in m², of the kind the
+page calls that spot.
+
+**Before and after, on the same 12 squares of 100 m** (x −1400 and −1300, z −1000 to −300).
+"Before" is the page with `?underroad=off`: module 18's enclosed-gap raster is still in it.
+
+| | road | walk | island | kerbside | pixels |
+|---|---|---|---|---|---|
+| before | 0.85 | 10.93 | 0 | 252.24 | 26,402 |
+| after | 0 | 0 | 0 | 0 | 0 |
+
+Most of the "before" is the strip at the foot of the kerb and the corner wedges. Some squares had
+none of it at all (−1400, −400) and some 89 m² (−1400, −700).
+
+**The whole region, after:** 72 squares of 100 m, x −1700 to −900 and z −1000 to −300, read 0 for
+road, walk, island and kerbside, and 0 pixels. After main was merged in (#288, #291), 14 squares
+read 0 again: x −1100 and −1000, and the two former specks.
+
+`node tools/dev/kb_page.mjs --mode city --console --js tools/dev/gap_audit/sweep.js --eval
+"await window.__sweep([[-1100,-800]], 100, 1000, 3000)"` runs one square. A failure lists its
+pixels (`pixels`, the exact page points) and `kerbsideGroundAt(x, z).shapes` names the pavement
+shape over a point and whether the fill drew it.
 
 ## A height for every building
 
