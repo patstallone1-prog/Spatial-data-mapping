@@ -71,7 +71,7 @@ From the sign inventory (`ground.signs`, module 20):
 - **Garage doors set in their walls.** A garage door stands `GARAGE.recess_m` (0.25 m) back in its
   opening (module 13 `GARAGE_STANDOFF_M`). The near shell's reveal runs back to it (module 25), the
   opening's sides catch the light, and `kerbsideGarageFit` measures the door from that recess.
-- **Doors in an entry.** Before, a street-level door with no stair stood flush in the wall's face.
+- **Doors in an entry.** 114 doors in the Marina run stood in a new recess. Before, a street-level door with no stair stood flush in the wall's face.
   Now:
   - A door with no photograph and no stair stands in a recess 0.9 m deep and a foot wider than the
     door each side, where the footprint has room (`planAlcove`). It has a landing floor chosen by
@@ -100,8 +100,16 @@ in every cell (the glass colour was in that key too, though it never changed the
 
 - the frame is drawn white and tinted per window (instance colour, frame only: the glass keeps its
   grey), so a design is its bars and shape alone;
+- the bars are snapped to sixteenths of the window (`homeDesignKey`, module 10): each window's
+  bars had come at its own fractions, so nearly every window was a design of its own;
 - the glass colour is out of the key;
 - the cells are 500 m.
+
+On the same walk, the far window decals went from 952 draws in view to fewer than 52 (no longer
+among the 14 largest). The frame's draw calls at the end of the walk went from 2,396 to 1,639.
+Fences, entries and garages added a few draws. Where a walk ends among shops, the interiors seen
+through the glass take over: rooms 497, a clothing shop's fringe model 329, doors 202. Each stock
+model is still a draw of its own per mesh (next below).
 
 The rest of the frame (CPU profile, 39 s walk):
 
@@ -115,8 +123,10 @@ The rest of the frame (CPU profile, 39 s walk):
 Long frames of 300–1,150 ms come from tile builds and arrivals; docs/93's "what is left" still
 stands.
 
-**Still to do.** Shop fronts are one mesh per material per shop (303 draws in that view): one
-merge across shops would remove most of them. The rooms behind the glass (290 draws) are the real
+**Still to do.** Shop stock GLBs (`Mesh_Fringe_`, `Mesh_Lozenge_`, `Object_`) are a draw per mesh
+per shop: instancing them by model would remove most of 400–500 draws next to shops. Shop fronts
+are one mesh per material per shop (303 draws in one view): one merge across shops would remove
+most of them. The rooms behind the glass (290 draws) are the real
 rooms the owner asked for. Merged far blocks and impostors (docs/94 B4) are the larger step.
 
 Headless numbers here are not the M4's. The probe ran beside another agent's headless Chrome, so

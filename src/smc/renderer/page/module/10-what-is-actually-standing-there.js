@@ -530,9 +530,19 @@ function homeDesignMaterial(design) {
 //: trim colour of a design -- a cell of houses was a draw for each colour its windows were
 //: painted, 952 draws of window decals in one view on 12-05 (docs/108).
 const homeTintMaterials = new Map();
+//: A window's bars snapped to sixteenths of it (8 of the far picture's 128 pixels): the layout
+//: gives each window's bars at its own fractions, and unsnapped nearly every window was a design
+//: of its own -- a draw a window, not a draw a design (docs/108).
+const homeBarSnap = (bars) => [...new Set((bars || []).map((t) => Math.round(t * 16) / 16).filter((t) => t > 0 && t < 1))].sort((a, b) => a - b);
+function homeDesignKey(design) {
+  return design ? JSON.stringify([homeBarSnap(design.vertical_bars), homeBarSnap(design.horizontal_bars), design.shape || null,
+    Number.isFinite(design.arch_spring_fraction) ? Math.round(design.arch_spring_fraction * 8) / 8 : null]) : "default";
+}
 function homeDesignTintMaterial(design) {
   if (!design) return homeDecalMaterial;
-  const key = JSON.stringify([design.vertical_bars || [], design.horizontal_bars || [], design.shape, design.arch_spring_fraction]);
+  const key = homeDesignKey(design);
+  design = { ...design, vertical_bars: homeBarSnap(design.vertical_bars), horizontal_bars: homeBarSnap(design.horizontal_bars),
+    arch_spring_fraction: Number.isFinite(design.arch_spring_fraction) ? Math.round(design.arch_spring_fraction * 8) / 8 : design.arch_spring_fraction };
   if (homeTintMaterials.has(key)) return homeTintMaterials.get(key);
   // (Its picture is the white-trimmed design's, shared; a material of its own, patched in the same
   // order as homeDesignMaterial's, for its frames' tint.)

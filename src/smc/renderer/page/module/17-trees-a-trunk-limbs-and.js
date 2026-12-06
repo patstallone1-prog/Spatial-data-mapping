@@ -1801,7 +1801,7 @@ function* buildFencesSteps(ground) {
       geom.computeVertexNormals();
       const material = !lib || pattern === "plain" ? fenceMaterial(style) : pattern === "chainlink" ? chainlinkMaterial(true) : fencePatternMaterial(pattern);
       const fence = addGround(new THREE.Mesh(geom, material), "fence:" + kind);
-      fence.userData.liftedOntoGround = true;
+      fence.userData.liftedOntoGround=true;
       fence.userData.fencePattern = pattern;
       fenceSink.mesh = fence;
       fence.userData.elevationBasis = "terrain_sampled_0.75m";

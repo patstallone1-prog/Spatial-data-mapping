@@ -1382,7 +1382,7 @@ function pumpHomeDecals() {
       for (const o of windows) {
         // (One mesh a cell for each design's bars and shape: its trim colour is the window's own
         // instance colour, not a mesh of its own -- docs/108.)
-        const designKey = o.design ? JSON.stringify([o.design.vertical_bars || [], o.design.horizontal_bars || [], o.design.shape, o.design.arch_spring_fraction]) : "default";
+        const designKey = homeDesignKey(o.design);
         const key = `${cellKey}:${designKey}`;
         let cell = job.cells.get(key);
         if (!cell) job.cells.set(key, cell = { matrices: [], owners: [], colours: [], material: homeDesignTintMaterial(o.design) });

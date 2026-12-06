@@ -73,3 +73,17 @@ test("a street-level door with no stair or photograph stands in a recess with a 
   assert.ok(doors.includes("(!door.photoEntry || (typeof FACADE_PHOTOS !== \"undefined\" && !FACADE_PHOTOS))"));
   assert.ok(doors.includes("doorMatMaterial") && doors.includes("entryLampMaterial"));
 });
+
+test("far windows are a draw per design and cell: trim colour per window, bars snapped", () => {
+  const src = read("10-what-is-actually-standing-there.js"), shell = read("25-one-physical-visual-shell-shared.js");
+  const start = src.indexOf("const homeBarSnap"), end = src.indexOf("function homeDesignTintMaterial");
+  const { homeDesignKey } = new Function(`${src.slice(start, end)}; return { homeDesignKey };`)();
+  // Windows of different widths with the same muntins, painted different colours: one design.
+  const a = { vertical_bars: [0.5013], horizontal_bars: [0.333], trim: { colour: "#ffffff" }, glass_colour: "#2a3740" };
+  const b = { vertical_bars: [0.4987], horizontal_bars: [0.3349], trim: { colour: "#3a2b20" }, glass_colour: "#101820" };
+  assert.equal(homeDesignKey(a), homeDesignKey(b));
+  assert.notEqual(homeDesignKey(a), homeDesignKey({ vertical_bars: [0.25, 0.5, 0.75] }));
+  assert.equal(homeDesignKey(null), "default");
+  assert.ok(shell.includes("const designKey = homeDesignKey(o.design);") && shell.includes("mesh.setColorAt(i,"));
+  assert.ok(shell.includes("const HOME_DECAL_CELL_M = 500;"));
+});
