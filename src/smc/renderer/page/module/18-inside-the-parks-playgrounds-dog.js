@@ -1156,7 +1156,9 @@ const groundReady = (async () => {
   }
   for (const [k, material] of [
     ["grass", { map: grassTexture("yard", 0), color: 0xffffff, roughness: 0.98 }],
-    ["paving", { map: SIDEWALK, color: 0xd2cfc6, roughness: 0.96 }],
+    // (Inferred pavement is the walk's own concrete, squares and weather: told apart by its
+    // surface name and basis, never by its look. docs/110.)
+    ["paving", { map: SIDEWALK, color: 0xffffff, roughness: 0.94 }],
     ["asphalt", { map: ROAD, color: 0xffffff, roughness: 0.92 }],
     ["service", { map: SIDEWALK, color: 0xa6a39a, roughness: 0.98 }],
   ]) {
