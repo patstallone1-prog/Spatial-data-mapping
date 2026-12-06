@@ -191,8 +191,12 @@ const PLATE_STANDOFF_M = 0.05;
 const PLATE_GAP_M = 0.06;
 //: Points closer than this are one post. The inventory digitises each plate as its own point,
 //: and two plates on one pole come back a metre or so apart; at 0.35 m they stood on two
-//: poles side by side, each refusing the other's plate.
-const PLATE_SAME_POST_M = 1.2;
+//: poles side by side, each refusing the other's plate. At 1.2 m a corner still stood three and
+//: four poles in a few metres (the owner, 2026-12-05: "like 4 different sign poles at one
+//: corner"): the inventory scatters one pole's plates by up to 3 m, and in the Marina 327 posts
+//: had two or more others within 6 m. At 3 m, 70 do, and a corner's stop, its parking plates and
+//: its street-name blades share the pole they share in the street -- never across a roadway.
+const PLATE_SAME_POST_M = 3.0;
 
 const plateAtlases = [];
 const PLATE_SLOTS = new Map();
@@ -239,6 +243,11 @@ const PLATE_STYLES = {
   muni_flag:   { bg: "#ffffff", fg: "#111111", shape: "plate", w: 0.46, h: 0.56, border: "#1f5fae", symbol: "muni" },
   // MUNI W12-1: two arrows down and out, on the nose of an island traffic passes either side of.
   keep_either: { bg: "#f2c027", fg: "#111111", shape: "diamond", w: 0.76, h: 0.76, border: "#111111", symbol: "double_arrow" },
+  // MUTCD OM-3: the yellow-and-black striped marker on a post at the end of an island or a
+  // kerb -- stripes, no words (its record's name had been printed on a yellow plate).
+  object_marker: { bg: "#f2c027", fg: "#111111", shape: "plate", w: 0.30, h: 0.91, border: "#111111", symbol: "stripes" },
+  // The tsunami routes, the city's blue parking "P": white on blue (the inventory's own note).
+  blue_guide:  { bg: "#1f4fa3", fg: "#ffffff", shape: "plate", w: 0.61, h: 0.61, border: "#ffffff" },
 };
 //: The inventory's names for the Muni stop flag itself.
 const MUNI_FLAG_LABEL = /^MUNI (LOCAL \(FLAG\)|LANDOR FLAG|SOLAR LANDOR SIGN|\([A-Z]\) )/;
@@ -266,6 +275,9 @@ function plateStyleFor(sign) {
       || category.startsWith("PARKING:NO DBL") || label.startsWith("NPRK") || label.startsWith("TANP")) {
     return "no_parking";
   }
+  if (/^OBJECT MARKER/.test(label)) return "object_marker";
+  if (/TSUNAMI/.test(label) || /^"P" \(WHITE-BLUE\)/.test(label)) return "blue_guide";
+  if (/SPEED (BUMP|HUMP)/.test(label)) return "warning";
   if (label.startsWith("DO NOT ENTER")) return "do_not_enter";
   if (/\bNO (RIGHT|LEFT|U) TURN\b/.test(label)) return "no_turn";
   if (label.includes("(H/C SYM)")) return "accessible_parking";
@@ -276,29 +288,57 @@ function plateStyleFor(sign) {
   return "regulatory";
 }
 
-//: Assets in the sign inventory that are not signs at all, and what they are instead.
+//: Assets in the sign inventory that are not signs at all, and what they are instead -- or
+//: records of signs that are not standing (``"none"``): a sign the shop lists as obsolete or
+//: provisional, and the temporary tow-away plates (TANSAT, put up for a move or a film shoot and
+//: taken down after) that the inventory keeps for good. Drawn, they were the "signs I have never
+//: seen" (the owner, 2026-12-05).
 function plateAssetKind(sign) {
   const category = String((sign.tags || {}).SIGN_CATEGORY || "").toUpperCase();
   const label = String(sign.label || "").toUpperCase();
   if (category === "BIKE RACK" || label === "BIKE RACK") return "bike_rack";
   if (category.startsWith("DELINEATOR") || label.includes("DELINEATOR")) return "delineator";
   if (label.includes("LANTERN")) return "lantern";
+  // (A literal, not a module constant: module 15 asks this before this piece has run.)
+  const notStanding = /\bOBSOLETE\b|^PROVISIONAL$|\bTANSAT\b|\(TANSAT\)/;
+  if (notStanding.test(label) || notStanding.test(category)) return "none";
   return "sign";
 }
+//: Whether a sign record is drawn at all (islands read the posts too: module 15).
+function signRecordStands(sign) { return plateAssetKind(sign) !== "none"; }
 
+//: The inventory's arrow codes inside brackets: "(RA)" right, "(LA)" left, "(VA)" ahead, "(45 LA-DN)"
+//: down to the left, and runs of them ("(RA-RA-VA)").
+const PLATE_ARROWS = { RA: "→", LA: "←", VA: "↑", "45 LA-DN": "↙", "45 RA-DN": "↘", "45 LA-UP": "↖", "45 RA-UP": "↗", "LA-DN": "↙", "RA-DN": "↘", DA: "↓" };
+function plateArrows(inner) {
+  const code = inner.trim().replace(/\s+/g, " ");
+  if (PLATE_ARROWS[code]) return PLATE_ARROWS[code];
+  const parts = code.split("-").map((p) => p.trim());
+  if (parts.length > 1 && parts.every((p) => p === "RA" || p === "LA" || p === "VA")) return parts.map((p) => PLATE_ARROWS[p]).join("");
+  return null;
+}
 function plateLegend(label) {
   // The inventory's shorthand, read out: "NPRK 2AM-6AM TUE THUR STCL" is NO PARKING 2AM-6AM
   // TUE THUR STREET CLEANING, "(RA)" is a right arrow, "(SYM)" marks a symbol the legend does
-  // not spell out and says nothing on the plate.
+  // not spell out and says nothing on the plate. Its notes to the sign shop -- the colours
+  // ("(WHITE ON BLUE)"), "ETC", a size -- are not on the plate either.
   return String(label || "")
     .toUpperCase()
-    .replace(/\(RA\)/g, "→").replace(/\(LA\)/g, "←")
+    .replace(/[¿?]+$/g, "").replace(/\bETC\.?$/g, "")
+    .replace(/\((?:BLACK|WHITE|BLUE|GREEN|RED|YELLOW|BROWN)(?:[ -]ON[ -]|[ -])(?:BLACK|WHITE|BLUE|GREEN|RED|YELLOW|BROWN)\)|\b(?:BLACK|WHITE) ON (?:BLUE|GREEN|BLACK|WHITE)\b/g, "")
+    .replace(/^"([A-Z])"/, "$1")
+    .replace(/\(([0-9A-Z -]+)\)/g, (whole, inner) => plateArrows(inner) ?? whole)
+    .replace(/\bRA\b(?=\s|$)/g, "→").replace(/\bLA\b(?=\s|$)/g, "←").replace(/\bVA\b(?=\s|$)/g, "↑")
     .replace(/\(H\/C SYM\)/g, "♿").replace(/\(SYM\)/g, "").replace(/\s+\/\s*/g, " / ")
     .replace(/\bNPRK\b/g, "NO PARKING").replace(/\bTANP\b/g, "TOW-AWAY NO PARKING")
+    .replace(/\bTANS\b/g, "TOW-AWAY NO STOPPING")
     .replace(/\bTANSAT\b/g, "TOW-AWAY NO STOPPING ANY TIME").replace(/\bSTCL\b/g, "STREET CLEANING")
     .replace(/\bPRK\b/g, "PARKING").replace(/\bEXC\b/g, "EXCEPT").replace(/\bPLO\b/g, "PASSENGER LOADING ONLY")
     .replace(/\bTA\b/g, "TOW-AWAY").replace(/\bDBL\b/g, "DOUBLE").replace(/\bPRK\b/g, "PARKING")
-    .replace(/\s{2,}/g, " ").trim();
+    .replace(/\bPASSGRS\b/g, "PASSENGERS").replace(/\bSEAT CAP\b/g, "SEATING").replace(/\bRPTD\b/g, "REPORTED")
+    .replace(/^TREE TOP 6FT /, "").replace(/^WARNING-/, "WARNING ").replace(/\s*-\s*IT SHALL\b/, " - IT SHALL")
+    .replace(/\bARROW\s+(?=[→←↑↙↘↖↗↓])/g, "").replace(/^([→←↑])\s+TSUNAMI$/, "TSUNAMI EVACUATION ROUTE $1")
+    .replace(/\s{2,}/g, " ").replace(/^[\s/]+|[\s/]+$/g, "").trim();
 }
 
 function wrapLegend(ctx, text, maxWidth, maxLines) {
@@ -401,6 +441,16 @@ function plateSlot(sign, forcedStyle = null, silhouette = false) {
     const routes = (sign.routes || []).slice(0, 4).join(" ");
     words = line ? (line[2] ? `${line[1]} ${line[2]}` : `${line[1]} LINE`) : routes || "BUS STOP";
     textTop = py + ph * 0.38; textH = ph * 0.6;
+  } else if (!silhouette && spec.symbol === "stripes") {
+    // OM-3: black stripes at 45 degrees down towards the side traffic passes, on the yellow.
+    ctx.save(); ctx.beginPath(); ctx.rect(px + 2, py + 2, pw - 4, ph - 4); ctx.clip();
+    ctx.fillStyle = "#111111";
+    const band = pw * 0.36;
+    for (let y = py - pw; y < py + ph + pw; y += band * 2) {
+      ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px + pw, y + pw); ctx.lineTo(px + pw, y + pw + band); ctx.lineTo(px, y + band); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    words = "";
   } else if (!silhouette && spec.symbol === "double_arrow") {
     // Two arrows from the middle, down to the left and down to the right.
     const cx = px + pw / 2, cy = py + ph / 2, r = pw * 0.2;
@@ -1470,6 +1520,18 @@ function dropDuplicatePlates(posts) {
 }
 window.kerbsideSignDuplicates = () => ({ ...signDuplicateStats });
 
+//: Whether two plates' spots can be one pole: nothing but pavement between them -- no roadway,
+//: no building, no junction's box along the line from one to the other.
+function samePostGround(a, b) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  if (d < 0.6) return true;
+  for (const t of [0.25, 0.5, 0.75]) {
+    const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+    if (insideCarriageway(x, z, 0) || (typeof buildingAt === "function" && buildingAt(x, z))
+      || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z))) return false;
+  }
+  return true;
+}
 function addOfficialSignPlates(records, signalHeads = []) {
   // Every sign on its post, the plates stacked where several share one.
   signPlateGrid = new Map();
@@ -1478,14 +1540,18 @@ function addOfficialSignPlates(records, signalHeads = []) {
   const anchors = records.map((item, index) => ({ item, index, anchor: furnitureAnchor(item) }))
     .filter((row) => {
       if (!row.anchor) return false;
+      if (!signRecordStands(row.item)) { signStats.notStanding = (signStats.notStanding || 0) + 1; return false; }
       const key = `${itemFaceKey(row.item)}:${row.item.p.join(",")}`;
       if (seenFaces.has(key)) return false;
       seenFaces.add(key);
       return true;
     });
   // One post per point: rows within PLATE_SAME_POST_M of an earlier one join it. A signal
-  // pole is a post already standing, and a sign beside one is fixed to it.
-  const cell = 2.0;
+  // pole is a post already standing, and a sign beside one is fixed to it. The stop signs are
+  // filed first, so a corner's pole stands where its stop sign was surveyed (the inventory of
+  // stop signs is the more exact of the two), and the plates round it join that pole.
+  anchors.sort((a, b) => (a.item.sign_kind === "stop" ? 0 : 1) - (b.item.sign_kind === "stop" ? 0 : 1) || a.index - b.index);
+  const cell = 3.0;
   const grid = new Map();
   const posts = [];
   const file = (post) => {
@@ -1518,7 +1584,7 @@ function addOfficialSignPlates(records, signalHeads = []) {
             if (other.kind !== "sign") continue;
             const near = Math.hypot(other.anchor.x - row.anchor.x, other.anchor.z - row.anchor.z) <= PLATE_SAME_POST_M
               || Math.hypot(other.raw.x - row.raw.x, other.raw.z - row.raw.z) <= PLATE_SAME_POST_M;
-            if (near) { post = other; break; }
+            if (near && samePostGround(other.anchor, row.anchor)) { post = other; break; }
           }
         }
       }
@@ -1697,6 +1763,18 @@ function addOfficialSignPlates(records, signalHeads = []) {
   // The posts, at the points, with the plates in front of them.
   let postCount = 0;
   for (const [height, list] of postsByHeight) postCount += addFurniturePostsAt(list, height, 0.026, 0x9aa1a3);
+  // (For the check: posts standing with two or more others within 6 m -- a corner of poles.)
+  {
+    const all = [...postsByHeight.values()].flat(), grid = new Map(), key = (i, j) => i * 100003 + j;
+    for (const p of all) { const k = key(Math.floor(p.x / 6), Math.floor(p.z / 6)); (grid.get(k) || grid.set(k, []).get(k)).push(p); }
+    signStats.posts = all.length;
+    signStats.crowded = all.filter((p) => {
+      const i = Math.floor(p.x / 6), j = Math.floor(p.z / 6); let near = 0;
+      for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1)
+        for (const q of grid.get(key(i + a, j + b)) || []) if (q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 6) near += 1;
+      return near >= 2;
+    }).length;
+  }
   // (The inventory's racks are drawn with the city's own list of them: renderStreetFurniture.)
   inventoryRackAnchors = racks.map((p) => p.anchor);
   addFurniturePostsAt(delineators.map((p) => p.anchor), 1.1, 0.04, 0xf4f4f0);

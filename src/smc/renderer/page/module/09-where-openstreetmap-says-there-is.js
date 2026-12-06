@@ -2112,8 +2112,9 @@ function garageFrameFor(opening) {
 }
 function garagePanel(opening, tint) {
   // In the wall's own plane, in the opening cut through it (buildingMesh cutGarageOpenings): it
-  // stood GARAGE_STANDOFF_M (12 cm) in front of a solid wall, and read as a door floating off the
-  // house with the wall still there behind it.
+  // stood 12 cm in front of a solid wall, and read as a door floating off the house with the wall
+  // still there behind it. It stands GARAGE_RECESS_M back in the opening (docs/108), as the
+  // city's garage doors are set in their walls: the opening's sides catch the light.
   const f = garageFrameFor(opening);
   if (!f) return null;
   const width = f.width, cx = f.cx, cy = f.cy, nx = f.nx, nz = -f.ny;

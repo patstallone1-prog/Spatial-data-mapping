@@ -525,6 +525,45 @@ function homeDesignMaterial(design) {
   if (typeof facadeGlass === "function") facadeGlass(material);
   homeDesignMaterials.set(key,material); return material;
 }
+//: The far windows' picture for a design's bars and shape, its frame drawn white and coloured per
+//: window (the instance's colour, frame only: the glass keeps its grey). One material for every
+//: trim colour of a design -- a cell of houses was a draw for each colour its windows were
+//: painted, 952 draws of window decals in one view on 12-05 (docs/108).
+const homeTintMaterials = new Map();
+//: A window's bars snapped to sixteenths of it (8 of the far picture's 128 pixels): the layout
+//: gives each window's bars at its own fractions, and unsnapped nearly every window was a design
+//: of its own -- a draw a window, not a draw a design (docs/108).
+const homeBarSnap = (bars) => [...new Set((bars || []).map((t) => Math.round(t * 16) / 16).filter((t) => t > 0 && t < 1))].sort((a, b) => a - b);
+function homeDesignKey(design) {
+  return design ? JSON.stringify([homeBarSnap(design.vertical_bars), homeBarSnap(design.horizontal_bars), design.shape || null,
+    Number.isFinite(design.arch_spring_fraction) ? Math.round(design.arch_spring_fraction * 8) / 8 : null]) : "default";
+}
+function homeDesignTintMaterial(design) {
+  if (!design) return homeDecalMaterial;
+  const key = homeDesignKey(design);
+  design = { ...design, vertical_bars: homeBarSnap(design.vertical_bars), horizontal_bars: homeBarSnap(design.horizontal_bars),
+    arch_spring_fraction: Number.isFinite(design.arch_spring_fraction) ? Math.round(design.arch_spring_fraction * 8) / 8 : design.arch_spring_fraction };
+  if (homeTintMaterials.has(key)) return homeTintMaterials.get(key);
+  // (Its picture is the white-trimmed design's, shared; a material of its own, patched in the same
+  // order as homeDesignMaterial's, for its frames' tint.)
+  const white = homeDesignMaterial({ ...design, trim: { ...(design.trim || {}), colour: "#ffffff" } });
+  const material = new THREE.MeshStandardMaterial({ map: white.map, roughness: .08, metalness: 0, envMapIntensity: .4, transparent: true, depthWrite: false, alphaTest: .05 });
+  (material.userData ||= {}).glassCoded = false;
+  if (typeof patchMaterial === "function") patchMaterial(material, "kbTrimTint", (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#if defined( USE_COLOR ) && !defined( USE_COLOR_ALPHA )
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vColor, step(0.9, diffuseColor.a));
+#endif`);
+  });
+  if (typeof nightWindows === "function") nightWindows(material);
+  if (typeof facadeGlass === "function") facadeGlass(material);
+  homeTintMaterials.set(key, material);
+  return material;
+}
+//: A window design's trim colour (linear), for its instance.
+function homeDesignTrim(design) {
+  const hex = /^#[0-9a-f]{6}$/i.test(design?.trim?.colour || "") ? design.trim.colour : WINDOW_FRAME_DEFAULT;
+  return new THREE.Color(hex);
+}
 function photoOpeningParts(group,feature,includeWindows=false) {
   const fit=frontageFitFor(feature);
   if(!fit?.a || !fit?.b)return;

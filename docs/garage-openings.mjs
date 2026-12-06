@@ -12,6 +12,11 @@ export const GARAGE = {
   bay_side_m: 0.15,    // the bay's walls stand this far inside the opening's sides from the building's other walls
   bay_back_m: 0.25,    // and its back stops this short of the building's far wall (a wall's thickness)
   plane_m: 0.015,      // a wall triangle within this of the door's line is the wall the door is in (a building drawn as its parts can be a centimetre off its outline; the shopfront inside faces are 3 cm in)
+  // The door is set back in its opening this far behind the wall's face, with the wall's own
+  // finish returned into the reveal (docs/108): a San Francisco garage door hangs on its jambs
+  // inside the wall, about 10 in back on a stucco front -- never flush with the face. Flush, no
+  // garage in the Marina read as recessed (the owner, 2026-12-05).
+  recess_m: 0.25,
 };
 
 //: A garage's frame on its wall, from the city's record ({a, b} the wall's ends in plan x/y, t

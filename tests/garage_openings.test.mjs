@@ -89,7 +89,10 @@ test("the page draws every garage door from this frame, in the wall, and cuts it
   const streets = read("09-where-openstreetmap-says-there-is.js"), roofs = read("12-what-a-roof-is-made.js");
   const facades = read("13-photographed-facades.js"), shell = read("25-one-physical-visual-shell-shared.js");
   const opens = read("31-garage-doors-that-open.js");
-  assert.ok(facades.includes("const GARAGE_STANDOFF_M = 0;"));
+  // Set back in its opening (docs/108), as far as the shared frame says; the shell's reveal and the
+  // fit check measure from the same recess.
+  assert.ok(facades.includes("const GARAGE_RECESS_M = 0.25;") && facades.includes("const GARAGE_STANDOFF_M = -GARAGE_RECESS_M;"));
+  assert.ok(shell.includes("GARAGE_RECESS_M") && opens.includes("Math.abs(off - GARAGE_RECESS_M) <= 0.01"));
   assert.ok(streets.includes("GARAGE_OPENINGS.garageFrame("));
   assert.ok(roofs.includes("cutGarageOpenings(") && roofs.includes("GARAGE_OPENINGS.garageBay("));
   assert.ok(shell.includes('kind: "garage"') && shell.includes("garageCutsOnEdge("));
