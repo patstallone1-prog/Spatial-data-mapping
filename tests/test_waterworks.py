@@ -181,28 +181,56 @@ def test_the_build_files_each_thing_by_its_tile_to_a_tenth_of_a_metre():
     assert build.city_of("san-francisco:catch_basin:N-1") == "san-francisco" and build.city_of("osm:n1") is None
 
 
-def test_the_gutter_pan_lies_clear_of_the_road_and_its_drain_on_the_pan():
-    # On a hill the road (cut on the terrain grid) and a pan a few millimetres over the ground
-    # crossed between their vertices, and the asphalt broke the grey pan into jagged pieces along
-    # the kerb. It is laid GUTTER_LIFT_M over the road, a vertex a metre, with the drain on it.
+def test_the_gutter_is_a_channel_that_falls_to_the_kerb_and_is_dished_at_its_drain():
+    # docs/112. The pan was a flat ribbon laid three centimetres OVER the road (to clear the
+    # road's chords on a hill). It is the channel itself now: an inch and a half down from the
+    # asphalt's edge to the flow line at the kerb's face, a further inch and a half at a catch
+    # basin, a vertex a metre -- real geometry under the road's top, each vertex carrying how far
+    # under it is (kbSink) for the material that shows it through the asphalt drawn over it.
     r = _node("""
-const tile = {schema: "kerbside.waterworks/1", drains: [{id: "d1", p: [0.0001, 0], f: "curb_grate", s: "storm"}]};
+const tile = {schema: "kerbside.waterworks/1", drains: [{id: "d1", p: [20 / 88000, -4 / 111000], f: "curb_grate", s: "storm"}]};
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
 const kerb = (x, z) => ({x: x, z: 5, nx: 0, nz: 1, ax: 1, az: 0});
 const ground = (x, z) => 0.08 * x;
 const g = W.buildWaterworks(THREE, [tile], {place, ground, kerb, document: null, roadTop: 0.06,
   kerbSegments: () => [[0, 0, 40, 0, 5]]});
 const pan = g.children.find(c => c.name === "waterworks-gutters");
-const p = pan.geometry.getAttribute("position");
-let low = Infinity, xs = new Set();
-for (let i = 0; i < p.count; i += 1) { low = Math.min(low, p.getY(i) - ground(p.getX(i), p.getZ(i)) - 0.06); xs.add(Math.round(p.getX(i))); }
-process.stdout.write(JSON.stringify({low, lift: W.GUTTER_LIFT_M, vertices: xs.size}));
+const p = pan.geometry.getAttribute("position"), k = pan.geometry.getAttribute("kbSink");
+const under = (i) => ground(p.getX(i), p.getZ(i)) + 0.06 - p.getY(i);
+let far = null, atDrain = null, edgeMax = 0, topMax = 0, sinkGap = 0, xs = new Set();
+for (let i = 0; i < p.count; i += 3) {
+  const x = p.getX(i);
+  xs.add(Math.round(x));
+  topMax = Math.max(topMax, Math.abs(under(i)));
+  edgeMax = Math.max(edgeMax, Math.abs(under(i + 2)));
+  sinkGap = Math.max(sinkGap, Math.abs(k.getX(i + 1) - under(i + 1)), Math.abs(k.getX(i)), Math.abs(k.getX(i + 2)));
+  if (Math.abs(x - 5) < 0.6) far = under(i + 1);
+  if (Math.abs(x - 20) < 0.6) atDrain = under(i + 1);
+}
+const names = g.children.map(c => c.name);
+const grate = g.children.find(c => c.name === "waterworks-grates-in-gutter");
+const m = new THREE.Matrix4(); grate.getMatrixAt(0, m);
+process.stdout.write(JSON.stringify({far, atDrain, edgeMax, topMax, sinkGap, vertices: xs.size, G: W.GUTTER,
+  sunken: !!pan.material.userData.sunken, apron: names.includes("waterworks-drain-aprons"), flatGrate: names.includes("waterworks-grates"),
+  grateUnder: ground(m.elements[12], m.elements[14]) + 0.06 - m.elements[13], dish: [W.drainDip(0), W.drainDip(1.0), W.drainDip(3)],
+  depth: [W.gutterDepth(0), W.gutterDepth(0.5), W.gutterDepth(1)]}));
 """)
-    assert r["lift"] == 0.03
-    assert r["low"] >= 0.03 - 1e-6, "every vertex of the pan over the road by the lift"
+    G = r["G"]
+    assert G["fall_m"] == 0.038 and G["dip_m"] == 0.04
+    assert abs(r["far"] - G["fall_m"]) < 1e-6, "the flow line an inch and a half under the asphalt's edge"
+    assert abs(r["atDrain"] - (G["fall_m"] + G["dip_m"])) < 1e-6, "and dished to its drain"
+    assert r["edgeMax"] < 0.003 and r["topMax"] < 1e-6, "flush with the road at the asphalt; the kerb's face from the road's top"
+    assert r["sinkGap"] < 1e-6, "each vertex says how far under the road's top it is"
     assert r["vertices"] >= 40, "a vertex a metre along the kerb"
+    assert r["sunken"], "seen through the road's top by its depth, not lifted over it"
+    assert r["dish"][0] == G["dip_m"] and 0 < r["dish"][1] < G["dip_m"] and r["dish"][2] == 0
+    assert r["depth"] == [G["fall_m"], G["fall_m"] / 2, 0]
+    # The drain is in the channel: its grate down in the dish, and no flat apron over the pan.
+    assert not r["apron"] and not r["flatGrate"]
+    assert 0.02 < r["grateUnder"] < G["fall_m"] + G["dip_m"]
     source = RENDERER.read_text()
-    assert "road + GUTTER_LIFT_M + 0.017" in source and "road + GUTTER_LIFT_M + 0.006" in source
+    assert "vFragDepth = max(1.0 + gl_Position.w - kbPull * max(-kbV.z, 0.0), 1.0001);" in source
+    assert "if (!onPan) placed.apron.push(" in source
 
 
 def test_the_gutter_pan_lies_against_the_kerb_as_drawn_and_only_where_the_photograph_shows_one():
@@ -224,7 +252,8 @@ const build = (gutterSeen) => W.buildWaterworks(THREE, [{schema: "kerbside.water
   ground: () => 0, kerb, onRoad, document: null, kerbSegments: () => [[0, 0, 40, 0, 6]], gutterSeen});
 const panOf = (g) => g.children.find(c => c.name === "waterworks-gutters");
 const at = (pan) => { const p = pan.geometry.getAttribute("position"), out = [];
-  for (let i = 0; i < p.count; i += 2) out.push([p.getX(i), p.getZ(i), p.getZ(i + 1)]); return out; };
+  // (Three corners a sample: the kerb's face at the road's top, the flow line, the asphalt's edge.)
+  for (let i = 0; i < p.count; i += 3) out.push([p.getX(i), p.getZ(i + 1), p.getZ(i + 2)]); return out; };
 const all = at(panOf(build()));
 const kerbGap = Math.max(...all.map(([x, outer]) => Math.abs(Math.abs(outer) - (edge(x) - 0.01))));
 const inBulb = all.filter(([x]) => x > 16 && x < 24).map(([, outer]) => Math.abs(outer));

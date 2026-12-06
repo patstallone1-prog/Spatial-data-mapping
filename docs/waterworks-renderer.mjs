@@ -143,6 +143,60 @@ function lidTexture(THREE, doc, word) {
 //: How far over the road the gutter pan is laid: clear of where the road's chords and its own
 //: part on a hill (see the gutters, below).
 export const GUTTER_LIFT_M = 0.03;
+//: The gutter as a channel (docs/112). San Francisco's curb and gutter: an 18 inch pan that falls
+//: an inch and a half from the asphalt's edge to the flow line at the kerb's face (``fall_m``); at
+//: a catch basin the pan is dished a further inch and a half over about a metre and a half either
+//: side (``dip_m`` within ``dip_reach_m``, full within ``dip_flat_m``), so water runs along the
+//: flow line and down into the inlet. The pan is real geometry at those heights, under the
+//: road's top. It is seen through the asphalt drawn over it by its depth, not by cutting the
+//: road: each vertex is given the depth of the road's surface along the eye's own ray
+//: (``sunkenMaterial``), so it lies in the picture where a dip would and still goes behind a
+//: wheel, a kerb or a wall exactly as paint on the road does. ``margin_m``: taken as that much
+//: deeper again, to clear the road's own chords between its nodes (what the old lift was for).
+export const GUTTER = { fall_m: 0.038, dip_m: 0.04, dip_reach_m: 1.6, dip_flat_m: 0.45, margin_m: 0.035 };
+//: How far under the road's top the pan is, ``across`` of the way from the kerb (0) to the
+//: asphalt (1), where a drain's dish adds ``dip``.
+export function gutterDepth(across, dip = 0, G = GUTTER) {
+  const t = Math.min(1, Math.max(0, across));
+  return (G.fall_m + dip) * (1 - t);
+}
+//: A drain's dish at ``dist`` metres from it along the gutter.
+export function drainDip(dist, G = GUTTER) {
+  if (dist <= G.dip_flat_m) return G.dip_m;
+  if (dist >= G.dip_reach_m) return 0;
+  const t = (dist - G.dip_flat_m) / (G.dip_reach_m - G.dip_flat_m);
+  return G.dip_m * (1 - t * t * (3 - 2 * t));
+}
+//: A material whose surface lies under the road's top and is seen through it: a vertex
+//: ``kbSink`` metres down (an attribute, with ``sink`` more for every vertex) is drawn where it
+//: is and given the depth it would have on the road's surface along the same ray.
+export function sunkenMaterial(material, sink = 0, G = GUTTER) {
+  const u = { value: sink + G.margin_m };
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    if (prev) prev.call(this, shader, renderer);
+    if (!shader.vertexShader.includes("#include <project_vertex>") || !shader.vertexShader.includes("#include <logdepthbuf_vertex>")) return;
+    shader.uniforms.kbSinkU = u;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float kbSink; uniform float kbSinkU;")
+      .replace("#include <logdepthbuf_vertex>", `#include <logdepthbuf_vertex>
+{
+  vec3 kbV = normalize(mvPosition.xyz);
+  vec3 kbUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float kbPull = min((kbSink + kbSinkU) / max(abs(dot(kbV, kbUp)), 0.03), 3.0);
+  #ifdef USE_LOGDEPTHBUF
+    #ifdef USE_LOGDEPTHBUF_EXT
+      vFragDepth = max(1.0 + gl_Position.w - kbPull * max(-kbV.z, 0.0), 1.0001);
+    #endif
+  #else
+    vec4 kbNear = projectionMatrix * vec4(mvPosition.xyz - kbV * kbPull, 1.0);
+    gl_Position.z = kbNear.z / kbNear.w * gl_Position.w;
+  #endif
+}`);
+  };
+  material.customProgramCacheKey = () => "kbSunken";
+  material.userData = { ...material.userData, sunken: true };
+  return material;
+}
 //: How far a gutter sample may be moved to reach the kerb the page drew (m).
 export const GUTTER_SNAP_M = 1.2;
 //: How far past a kerb the roadway may come back for that kerb to be an island's (m): a median
@@ -225,7 +279,7 @@ export function buildWaterworks(THREE, tiles, {
   const group = new THREE.Group();
   group.name = "waterworks";
   const routesOf = new Map();
-  const counts = { streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
+  const counts = { gutter_dishes: 0, drains_in_gutter: 0, streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
     clarifiers: 0, digesters: 0, basins: 0, plants: 0, underground: 0 };
   const forms = {};
   const near = [];
@@ -312,9 +366,50 @@ export function buildWaterworks(THREE, tiles, {
     group.add(mesh);
   }
 
+  // ---- where each drain stands (first: a gutter is dished to its drain) -----------------------------------
+  const seats = [];
+  for (const [d, tile] of all("drains")) {
+    const p = place(d.p[0], d.p[1]);
+    if (!inArea(p.x, p.z)) continue;
+    const k = kerb(p.x, p.z, 8);
+    let seat = seatDrain(d.f, p.x, p.z, k);
+    // A sign post standing on the kerb over it (the drain is mapped to a metre or so, the post
+    // where the city's sign inventory puts it): the opening a step along the kerb, clear of it.
+    if (seat.atKerb && postNear(seat.kx, seat.kz, POST_CLEAR_M)) {
+      for (const d0 of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
+        const kx = seat.kx + seat.ax * d0, kz = seat.kz + seat.az * d0;
+        if (postNear(kx, kz, POST_CLEAR_M)) continue;
+        const k2 = kerb(kx, kz, 2);
+        if (!k2) continue;
+        seat = seatDrain(d.f, kx, kz, k2);
+        counts.moved_off_posts = (counts.moved_off_posts || 0) + 1;
+        break;
+      }
+    }
+    seats.push({ d, tile, seat });
+  }
+  const dishCells = new Map();
+  for (const { d, seat } of seats) {
+    if (!seat.atKerb || d.f === "round_grate" || d.f === "trench") continue;
+    const key = `${Math.floor(seat.kx / 4)}:${Math.floor(seat.kz / 4)}`;
+    if (!dishCells.has(key)) dishCells.set(key, []);
+    dishCells.get(key).push(seat);
+  }
+  //: A drain's dish in the gutter at a point on the kerb's line.
+  const dishAt = (x, z) => {
+    let dip = 0;
+    const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+    for (let ix = cx - 1; ix <= cx + 1; ix += 1) for (let iz = cz - 1; iz <= cz + 1; iz += 1) {
+      for (const seat of dishCells.get(`${ix}:${iz}`) || []) dip = Math.max(dip, drainDip(Math.hypot(seat.kx - x, seat.kz - z)));
+    }
+    return dip;
+  };
+  //: Where a pan was laid (its samples, by 2 m cell): a drain on one has the pan for its apron.
+  const panCells = new Set();
+
   // ---- gutters: a concrete pan along every kerb, falling to the kerb ---------------------------------------
   if (!headset) {
-    const pos = [], idx = [], uv = [];
+    const pos = [], idx = [], uv = [], sink = [];
     // A metre a vertex, half the terrain grid's step, and a hand's width over the ground. The
     // road under it is cut on the terrain grid and runs straight between its nodes; the pan,
     // sampled every two metres at a few millimetres over the ground, ran straight between points
@@ -399,10 +494,17 @@ export function buildWaterworks(THREE, tiles, {
           const y = level(s.ex, s.ez) + roadTop;
           const base = pos.length / 3;
           along = open ? along + Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) : 0;
-          pos.push(s.ex - s.nx * 0.01, y + GUTTER_LIFT_M, s.ez - s.nz * 0.01,
-            s.ex - s.nx * SIZE.gutter, y + GUTTER_LIFT_M + 0.004, s.ez - s.nz * SIZE.gutter);
-          uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 1);
-          if (open) idx.push(base - 2, base - 1, base, base - 1, base + 1, base);
+          // Three corners a sample: the kerb's face at the road's top, the flow line at its
+          // foot (the pan's fall under the road's top, and a drain's dish), the asphalt's edge.
+          const deep = gutterDepth(0, dishAt(s.ex, s.ez));
+          pos.push(s.ex, y, s.ez,
+            s.ex - s.nx * 0.01, y - deep, s.ez - s.nz * 0.01,
+            s.ex - s.nx * SIZE.gutter, y + 0.002, s.ez - s.nz * SIZE.gutter);
+          sink.push(0, deep, 0);
+          uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 0.06, along / GUTTER_JOINT_M, 1);
+          // (The face below the kerb, then the pan.)
+          if (open) idx.push(base - 3, base - 2, base, base - 2, base + 1, base, base - 2, base - 1, base + 1, base - 1, base + 2, base + 1);
+          panCells.add(`${Math.floor(s.ex / 2)}:${Math.floor(s.ez / 2)}`);
           counts.gutters_m += open ? step : 0;
           open = true;
         }
@@ -412,13 +514,14 @@ export function buildWaterworks(THREE, tiles, {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute("kbSink", new THREE.Float32BufferAttribute(sink, 1));
       g.setIndex(idx);
       g.computeVertexNormals();
-      // Painted onto the road without writing depth, before the drains: a grate or a lid always
+      // Drawn over the road without writing depth, before the drains: a grate or a lid always
       // lies on the pan, never under it, whatever a few millimetres of interpolation say.
       const panMap = keep(gutterTexture(THREE, doc));
-      const mesh = new THREE.Mesh(g, std(panMap ? 0xffffff : COLOUR.gutter,
-        { map: panMap, polygonOffset: true, polygonOffsetFactor: -1, depthWrite: false }));
+      const mesh = new THREE.Mesh(g, sunkenMaterial(std(panMap ? 0xffffff : COLOUR.gutter,
+        { map: panMap, polygonOffset: true, polygonOffsetFactor: -1, depthWrite: false, side: THREE.DoubleSide })));
       mesh.renderOrder = 1;
       mesh.name = "waterworks-gutters";
       mesh.userData = { surface: "waterworks:gutter" };
@@ -428,8 +531,8 @@ export function buildWaterworks(THREE, tiles, {
   }
 
   // ---- drains and lids --------------------------------------------------------------------------------------
-  const placed = { grate: [], round: [], trench: [], slot: [], lip: [], apron: [], lid: {} };
-  const wetPos = [], wetIdx = [];
+  const placed = { grate: [], sunkGrate: [], round: [], trench: [], slot: [], lip: [], apron: [], lid: {} };
+  const wetPos = [], wetIdx = [], wetSink = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const pose = (x, y, z, yaw, sx, sy, sz) => {
     e.set(0, yaw, 0); q.setFromEuler(e);
@@ -443,26 +546,12 @@ export function buildWaterworks(THREE, tiles, {
   const basisText = (row, route) => [row.inferred ? "inferred (a lid at the junction; not published)" : "mapped",
     route?.to && `drains to ${route.to}`].filter(Boolean).join(" · ");
   const tag = (matrix, text) => Object.assign(matrix, { basis: text });
-  for (const [d, tile] of all("drains")) {
-    const p = place(d.p[0], d.p[1]);
-    if (!inArea(p.x, p.z)) continue;
-    const k = kerb(p.x, p.z, 8);
-    let seat = seatDrain(d.f, p.x, p.z, k);
-    // A sign post standing on the kerb over it (the drain is mapped to a metre or so, the post
-    // where the city's sign inventory puts it): the opening a step along the kerb, clear of it.
-    if (seat.atKerb && postNear(seat.kx, seat.kz, POST_CLEAR_M)) {
-      for (const d0 of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
-        const kx = seat.kx + seat.ax * d0, kz = seat.kz + seat.az * d0;
-        if (postNear(kx, kz, POST_CLEAR_M)) continue;
-        const k2 = kerb(kx, kz, 2);
-        if (!k2) continue;
-        seat = seatDrain(d.f, kx, kz, k2);
-        counts.moved_off_posts = (counts.moved_off_posts || 0) + 1;
-        break;
-      }
-    }
+  for (const { d, tile, seat } of seats) {
     const yaw = Math.atan2(-seat.az, seat.ax);
     const road = level(seat.x, seat.z) + roadTop;
+    // On a gutter that was laid, the drain is in the channel: its flow line dished to it.
+    const onPan = seat.atKerb && panCells.has(`${Math.floor(seat.kx / 2)}:${Math.floor(seat.kz / 2)}`);
+    const flowLine = gutterDepth(0, GUTTER.dip_m);
     forms[d.f] = (forms[d.f] || 0) + 1;
     counts.drains += 1;
     const route = routeText(d, tile), basis = basisText(d, route);
@@ -472,14 +561,16 @@ export function buildWaterworks(THREE, tiles, {
       // The kerb the page drew may stand a little either side of its kerb line, so the dark
       // opening runs from behind the face to just in front of it: it reads as the mouth in
       // the kerb face whichever way the face sits.
-      const deep = SIZE.openingDeep + 0.14;
+      // (On a pan the mouth reaches down to the dished flow line under the road's top.)
+      const deep = SIZE.openingDeep + 0.14, low = onPan ? flowLine : 0;
       const fx = seat.kx + seat.nx * (SIZE.openingDeep - deep / 2), fz = seat.kz + seat.nz * (SIZE.openingDeep - deep / 2);
-      placed.slot.push(tag(pose(fx, road + SIZE.openingH / 2 + 0.004, fz, yaw, SIZE.curbOpening, SIZE.openingH, deep), basis));
+      placed.slot.push(tag(pose(fx, road + (SIZE.openingH - low) / 2 + 0.004, fz, yaw, SIZE.curbOpening, SIZE.openingH + low, deep), basis));
       placed.lip.push(pose(seat.kx - seat.nx * 0.14, road + SIZE.openingH + 0.012, seat.kz - seat.nz * 0.14, yaw,
         SIZE.curbOpening + 0.06, 0.02, 0.025));
       // The dished apron the gutter falls into, round the inlet.
       const ax = seat.kx - seat.nx * SIZE.apronAcross / 2, az = seat.kz - seat.nz * SIZE.apronAcross / 2;
-      placed.apron.push(pose(ax, road + GUTTER_LIFT_M + 0.006, az, yaw, SIZE.apronAlong, 1, SIZE.apronAcross));
+      // (Where the pan is laid it is the apron itself, dished: no flat sheet over it.)
+      if (!onPan) placed.apron.push(pose(ax, road + GUTTER_LIFT_M + 0.006, az, yaw, SIZE.apronAlong, 1, SIZE.apronAcross));
       // The gutter's wet line leading down to it from the side (or sides) it drains.
       // It follows the kerb as drawn, and ends where the kerb turns away: laid straight on from
       // a drain near a corner it ran out across the road, or over the walk round the curve, a
@@ -493,15 +584,23 @@ export function buildWaterworks(THREE, tiles, {
             && Math.hypot(k.x - lx, k.z - lz) <= WET_KERB_M;
           if (!along) break;
           const cx = k.x - k.nx * 0.1, cz = k.z - k.nz * 0.1;
-          const y = level(cx, cz) + roadTop + GUTTER_LIFT_M + 0.008;   // on the pan, not under it
+          // On the pan, not under it: down in the channel where the pan is laid, its flow line.
+          const wetDeep = onPan ? gutterDepth(0.1 / SIZE.gutter, dishAt(k.x, k.z)) : 0, wetOut = onPan ? gutterDepth((0.1 + w) / SIZE.gutter, dishAt(k.x, k.z)) : 0;
+          const y = level(cx, cz) + roadTop + (onPan ? 0.004 : GUTTER_LIFT_M + 0.008);
           const base = wetPos.length / 3;
-          wetPos.push(cx, y, cz, cx - k.nx * w, y, cz - k.nz * w);
+          wetPos.push(cx, y - wetDeep, cz, cx - k.nx * w, y - wetOut, cz - k.nz * w);
+          wetSink.push(wetDeep, wetOut);
           if (i) wetIdx.push(base - 2, base - 1, base, base - 1, base + 1, base);
         }
       }
     }
     if (d.f === "curb_opening") continue;
-    const y = seat.atKerb ? road + GUTTER_LIFT_M + 0.017 : surfaceAt(seat.x, seat.z) + 0.02;
+    // A grate in a laid gutter lies in the dish, at the pan's depth under its middle.
+    const grateDeep = gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m);
+    const sunk = onPan && d.f !== "round_grate" && d.f !== "trench";
+    const y = sunk ? road - grateDeep + 0.006 : seat.atKerb ? road + GUTTER_LIFT_M + 0.017 : surfaceAt(seat.x, seat.z) + 0.02;
+    if (onPan) counts.drains_in_gutter += 1;
+    if (sunk) { placed.sunkGrate.push(tag(pose(seat.x, y, seat.z, yaw, SIZE.grateAlong, 1, SIZE.grateAcross), basis)); continue; }
     if (d.f === "round_grate") placed.round.push(tag(pose(seat.x, y, seat.z, hash(d.id) * Math.PI, SIZE.roundGrate, 1, SIZE.roundGrate), basis));
     else if (d.f === "trench") placed.trench.push(tag(pose(seat.x, y, seat.z, yaw, SIZE.trenchAlong, 1, SIZE.trenchAcross), basis));
     else placed.grate.push(tag(pose(seat.x, y, seat.z, yaw, SIZE.grateAlong, 1, SIZE.grateAcross), basis));
@@ -535,6 +634,8 @@ export function buildWaterworks(THREE, tiles, {
   const box = new THREE.BoxGeometry(1, 1, 1);
   instanced(flat, apronMat, placed.apron, "waterworks-drain-aprons", "waterworks:gutter", false, 2);
   instanced(flat, grateMat, placed.grate, "waterworks-grates", "waterworks:storm_drain");
+  // (Grates down in a dished gutter: seen through the road's top as the pan is.)
+  if (placed.sunkGrate.length) instanced(flat, sunkenMaterial(grateMat.clone(), gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m)), placed.sunkGrate, "waterworks-grates-in-gutter", "waterworks:storm_drain");
   instanced(flat, grateMat, placed.trench, "waterworks-trench-drains", "waterworks:storm_drain");
   instanced(disc, grateMat, placed.round, "waterworks-round-grates", "waterworks:storm_drain");
   instanced(box, slotMat, placed.slot, "waterworks-curb-openings", "waterworks:storm_drain");
@@ -547,12 +648,13 @@ export function buildWaterworks(THREE, tiles, {
   if (wetIdx.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(wetPos, 3));
+    g.setAttribute("kbSink", new THREE.Float32BufferAttribute(wetSink, 1));
     g.setIndex(wetIdx);
     g.computeVertexNormals();
     // Damp concrete darkens; it does not shine: at a roughness of 0.3 the line mirrored the sky,
     // a blue stripe along the kerb.
-    const mesh = new THREE.Mesh(g, std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.45,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    const mesh = new THREE.Mesh(g, sunkenMaterial(std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.45,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 0.004));
     mesh.renderOrder = 3;
     mesh.name = "waterworks-gutter-flow";
     mesh.userData = { surface: "waterworks:gutter" };
