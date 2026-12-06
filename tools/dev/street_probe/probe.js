@@ -70,4 +70,9 @@ window.__paint = () => { const found = {}, v = new THREE.Vector3();
   // (Spread out: every 60th.)
   for (const k of Object.keys(found)) found[k] = found[k].filter((_, i) => i % 60 === 0);
   return found; };
+// Where an instanced mesh's first instances stand (by its name), in page coordinates.
+window.__named = (name, n = 8) => { const out = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  K.scene.traverse((m) => { if (m.name !== name || !m.isInstancedMesh) return; m.updateMatrixWorld();
+    for (let i = 0; i < m.count && out.length < n; i += Math.max(1, Math.floor(m.count / n))) { m.getMatrixAt(i, m4); v.setFromMatrixPosition(m4).applyMatrix4(m.matrixWorld); out.push(toPage(v).map((x) => +x.toFixed(1))); } });
+  return out; };
 return window.__here0;
