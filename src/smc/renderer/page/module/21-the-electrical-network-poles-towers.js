@@ -656,7 +656,7 @@ function shadeKerbFaces() {
   });
   return shaded;
 }
-//: Kerb paint with a hard edge (docs/108). ``segsNear(x, z)``: the painted lines near a point,
+//: Kerb paint with a hard edge (docs/110). ``segsNear(x, z)``: the painted lines near a point,
 //: each [ax, az, bx, bz, r, g, b, beginsRun, endsRun]. A kerb triangle a line's end falls across
 //: is cut square to the line there, and each piece is then painted whole (its middle within
 //: ``reach`` of a line, between that line's ends) or left whole: no vertex shares paint with

@@ -1,4 +1,4 @@
-// The concrete family as one system (docs/108): the weather every surface of it takes, kerb paint
+// The concrete family as one system (docs/110): the weather every surface of it takes, kerb paint
 // with a hard edge, a survey island cut out of a junction's box, the pads' domes as relief.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -117,4 +117,42 @@ test("the pads' domes are relief worked out a pixel at a time, lit and shadowed 
   assert.match(M09, /new THREE\.Mesh\(geometry, tactileDomes\(new THREE\.MeshStandardMaterial\(\{\n    map: TACTILE_WARNING/);
   // The canvas no longer paints a highlight on one side of every dome.
   assert.doesNotMatch(lift(M09, "function tactileWarningTexture()", "const TACTILE_DOMES"), /createRadialGradient/);
+});
+
+// ---- corners ----
+test("a corner with no square piece is closed by its two kerb lines meeting, or one straight kerb", () => {
+  const { cornerClosingRings } = new Function(`${lift(M09, "const CORNER_CLOSING", "function addPavementCornerClosings()")}\nreturn { cornerClosingRings };`)();
+  // Two streets at right angles through the origin: A runs east, B runs north; the corner is the
+  // north-east one. Kerbs 5 m from each centreline, walks 3 m wide, each pulled back 9 m.
+  const frame = {
+    alongA: (t, off) => [t, off], alongB: (u, off) => [off, u],
+    meet: (offA, offB) => [offB, offA],
+  };
+  const A = { cut: 9, width: 3 }, B = { cut: 9, width: 3 };
+  const rings = cornerClosingRings(frame, 5, 5, A, B);
+  assert.equal(rings.length, 2, "an L of two pieces round the kerb corner");
+  const area = (r) => Math.abs(r.reduce((s, q, i) => s + q[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * q[1], 0)) / 2;
+  // The L between the ends: 8 x 8 less 1 x 1... the square from the kerb corner (5,5) to the ends (9,9), less the block behind the walks' backs (8..9).
+  const total = rings.reduce((s, r) => s + area(r.ring), 0);
+  assert.ok(Math.abs(total - (4 * 4 - 1 * 1)) < 1e-9, `area ${total}`);
+  for (const { ring, kerb } of rings) {
+    assert.deepEqual(ring[0], [5, 5], "each piece fans from the kerb corner");
+    assert.ok(ring.reduce((s, q, i) => s + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1], 0) > 0, "facing up");
+    // Its kerb side runs along a kerb line (x = 5 or y = 5): a straight line to the corner.
+    for (const [a, b] of kerb) assert.ok((ring[a][0] === 5 && ring[b][0] === 5) || (ring[a][1] === 5 && ring[b][1] === 5), JSON.stringify([ring[a], ring[b]]));
+  }
+  // Kerb lines that do not meet in front of both ends (an obtuse corner): one straight kerb, end to end.
+  const wide = { ...frame, meet: () => [-3, -3] };
+  const one = cornerClosingRings(wide, 5, 5, A, B);
+  assert.equal(one.length, 1);
+  assert.equal(one[0].ring.length, 4);
+  assert.match(M15, /const cornersClosed = addPavementCornerClosings\(\);/);
+  assert.match(M09, /mesh\.userData\.basis = "inferred";\n        mesh\.userData\.from = "corner_closing";/, "tagged, and laid as the walk is");
+});
+
+test("inferred pavement and the coarse tile's pavement are the walk's own concrete", () => {
+  const M18 = mod("18-inside-the-parks-playgrounds-dog.js");
+  assert.match(M18, /\["paving", \{ map: SIDEWALK, color: 0xffffff, roughness: 0\.94 \}\]/);
+  assert.match(M09, /TILE_WALK_MATERIAL\.map = SIDEWALK; TILE_WALK_MATERIAL\.color\.set\(0xffffff\)/);
+  assert.match(M09, /TILE_WALK_MATERIAL\.userData\.nearSurface = "sidewalk"/);
 });

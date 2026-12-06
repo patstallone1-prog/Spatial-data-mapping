@@ -224,7 +224,7 @@ function crossingRampMaterial(m) {
   let r = rampMaterials.get(m);
   // One plain pour, a shade off the walk: the walk's concrete and broom finish without its squares'
   // joints (NEAR_SURFACE "apron"), so the shape reads as itself, not as squares tinted grey.
-  // (docs/108: the ramp is the walk's own concrete -- the same squares carried across it from the
+  // (docs/110: the ramp is the walk's own concrete -- the same squares carried across it from the
   // world's grid, the same weather -- a little greyer, as a newer pour beside an older one is; it
   // was a flat blue-grey sheet that read as a different material, metres across at a wide corner.)
   if (!r) { r = m.clone(); r.color.multiplyScalar(CROSSING_RAMP_TONE); r.userData = { ...m.userData, crossingRamp: true }; delete r.userData.nearSurface; r.needsUpdate = true; rampMaterials.set(m, r); }

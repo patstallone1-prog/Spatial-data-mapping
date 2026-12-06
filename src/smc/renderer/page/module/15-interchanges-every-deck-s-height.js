@@ -883,7 +883,7 @@ const KB_PAD_NEAR = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.2, 1.2], [-1.2
 const ISLAND_RAW = /[?&]islands=raw\b/.test(globalThis.location?.search || "");
 const kbIslandStats = { signPoles: 0, polesMoved: 0, evidence: 0, kept: 0, unconfirmedKept: 0, unconfirmedLeft: 0, islands: 0, shapes: 0, sidesMost: 0, split: 0, poles: 0, pads: 0, fitLow: 0 };
 //: A long island's outline with the parts of it that lie in a junction's box taken out
-//: (docs/108). The survey draws some medians as one outline straight across a cross street
+//: (docs/110). The survey draws some medians as one outline straight across a cross street
 //: (Fillmore's, lines 9184 and 9185, across Bay Street): the photograph has two medians there,
 //: each ending in a nose at its crosswalk, and open roadway between. The outline is walked along
 //: its length; where its middle is in a junction's box for ``JUNCTION_CUT.least_m`` or more it is
@@ -2045,6 +2045,10 @@ function addDividedMedians() {
 // The corner pieces, once every pavement that meets at one is down; then the square at every
 // corner of every junction, which completes the corners no way ends at (addJunctionSquares).
 const cornersLaid = addPavementCorners();
+// (And the corners no square piece fits: closed with their two kerb lines. docs/110.)
+const cornersClosed = addPavementCornerClosings();
+// (And round every junction, what is left bare is concrete, low: the junction's floor.)
+const junctionFloorCells = addJunctionFloors();
 const squaresLaid = addJunctionSquares();
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const frontageFilled = await runStepsSliced(addFrontageFillSteps());
