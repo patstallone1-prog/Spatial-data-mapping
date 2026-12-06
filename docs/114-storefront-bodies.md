@@ -110,12 +110,47 @@ by the reading's own code (`drawObserved`), given the body's list.
   neighbours in different colour families whatever order the plans are read in; composing is
   repeatable and does not write to its input.
 
-RESULTS_PLACEHOLDER
+## Shop buildings with no plan
+
+About a fifth of the Marina's shop buildings (119 of 608) have no plan in the bundle and were
+still drawn as a painted picture of a shop front (module 11 `addStorefronts`). `fallbackPlan`
+makes one by rule for these, where the building binds: one front on its street wall, a bay a
+named business, a door and shop windows in each, the mapped name as its sign (a name is never
+made up), then the same body as every other front. Not where a person or a photograph has said
+what the front is, where a garage is cut into that wall, or on a shaped roof; those keep what
+they had. Such a front asks the street index who is beside it without entering it, so no other
+building's answer changes.
+
+## Results
+
+- The real page, Kerbside City at the Marina, three headless runs: no exception, the compile gate
+  1,660 gated and none late, 344 exteriors mounted, 73 plans made by rule. Pictures looked at:
+  Pacific Catch / United Dumplings / Arlene's Cleaners (three inferred tenants in one building:
+  shared piers and cornice, awnings, sign bands, the rooms behind the glass), Marina Sushi Bar
+  (a framed front with its sign in its band), Peet's / American Giant / The Woodbridge and Paper
+  Source (read fronts, as read).
+- Tests: 1,199 Python and 163 Node selected tests pass; ruff clean.
+- `docs/inferred-interiors/envelopes.json` regenerated.
+
+Not checked:
+
+- A rule-made front by eye: the twelve the page listed first stand on Union Street, outside the
+  near detail of the run. The plans are made and tested; their drawing is the same code.
+- Regions other than the San Francisco corridor (the composer is the same; their plans were not
+  run through the tests), night, the headset build, frame rate before and after (one run: 14 to
+  22 frames a second on a loaded machine, as before).
+- North-facing fronts in dark buildings read dark; the colours were not tuned against the page's
+  light beyond keeping a front 0.15 off its wall in lightness.
+
+Not done: recessed entries, shop windows dressed with goods (the rooms behind show instead),
+upper-floor detail (the page's own shell), re-running the Python engine or the published plans
+(nothing in `storefront-exteriors.json` changed).
 
 ## Files
 
 - `src/smc/exteriors/renderer.mjs` = `docs/storefront-renderer.mjs` (`composePlan`, `streetIndex`,
-  `frontColours`, `drawBody`, `Mesher`), `docs/storefront-exteriors.manifest.json` (renderer hash)
-- `src/smc/renderer/page/module/00-boot.js` (compose at bind, the street index),
+  `frontColours`, `drawBody`, `Mesher`, `fallbackPlan`), `docs/storefront-exteriors.manifest.json` (renderer hash)
+- `src/smc/renderer/page/module/00-boot.js` (compose at bind, the street index, `storeFallbackPlan`),
   `12-what-a-roof-is-made.js` (the building's colour to the body)
+- `src/smc/exteriors/integration.py` (the hook it checks for), `docs/inferred-interiors/envelopes.json`
 - `docs/storefront-sheet.html`, `tests/storefront_body.test.mjs`

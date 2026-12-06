@@ -963,6 +963,7 @@ const STORE_EXTERIOR_RUNTIME = await loadStoreExteriorBundle();
 //: a named business. Not where a person or a photograph has said what the front is, nor where a
 //: garage is cut into that wall.
 let storeFallbackCount=0;
+const storeFallbackSample=[];
 function storeFallbackPlan(feature) {
   const renderer=STORE_EXTERIOR_RUNTIME.renderer, height=Number(feature.height_m);
   if (!renderer.fallbackPlan || typeof hasStorefront!=="function" || feature.kind!=="building" || !hasStorefront(feature)
@@ -1004,7 +1005,7 @@ function storeExteriorFor(feature) {
     }
     // A shop building the bundle has no plan for gets one made by rule (fallbackPlan): the same
     // body as every other front, in place of the painted picture of a shop front.
-    if (!plan && (plan=storeFallbackPlan(feature))) storeFallbackCount+=1;
+    if (!plan && (plan=storeFallbackPlan(feature))) { storeFallbackCount+=1; if (storeFallbackSample.length<12) storeFallbackSample.push({id:plan.id,at:feature.centroid || feature.points[0],normal:plan.facades[0].normal,names:plan.facades.map(f=>f.name)}); }
     // The plan with its body (storefront-renderer.mjs composePlan): the same doors and measured
     // openings, its unmeasured windows on the body's sill and head lines, so the rooms behind,
     // the inside faces and the drawing all see one front.
@@ -1015,7 +1016,7 @@ function storeExteriorFor(feature) {
 }
 window.kerbsideStorefrontExteriors=()=>({enabled:Boolean(STORE_EXTERIOR_RUNTIME),
   buildings:(STORE_EXTERIOR_RUNTIME?.collections || []).reduce((n,c)=>n+Object.keys(c.buildings).length,0),
-  madeByRule:storeFallbackCount,
+  madeByRule:storeFallbackCount,madeByRuleSample:storeFallbackSample,
   missingAssets:STORE_EXTERIOR_RUNTIME?.renderer?.missingAssets || [],canonicalGeometryModified:false});
 const MUNICIPAL_CONTEXT = await (async()=>{
   const index=await fetch(sharedAsset("municipal-context.manifest.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null);

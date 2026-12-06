@@ -200,5 +200,5 @@ test("a shop building with no plan gets one by rule, and the same body", () => {
   const before = index.neighbours(probe).map((n) => n.id);
   index.place(unnamed);
   assert.deepEqual(index.neighbours(probe).map((n) => n.id), before);
-  assert.match(read("src/smc/renderer/page/module/00-boot.js"), /if \(!plan && \(plan=storeFallbackPlan\(feature\)\)\) storeFallbackCount\+=1;/);
+  assert.match(read("src/smc/renderer/page/module/00-boot.js"), /if \(!plan && \(plan=storeFallbackPlan\(feature\)\)\) \{ storeFallbackCount\+=1;/);
 });

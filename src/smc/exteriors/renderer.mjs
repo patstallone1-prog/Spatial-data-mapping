@@ -179,7 +179,7 @@ export function hash01(text, salt = '') {
 /** A front somebody read from photographs keeps its wall, colours and parts as read. */
 export const isReadFront = f => Boolean(f.observed_by || f.source_input?.wall_colour);
 /** An opening with a source is where it was seen: never moved or resized. */
-export const isKeptOpening = o => Boolean(o.source_id || o.measured || o.source_record);
+export const isKeptOpening = o => Boolean(o.source_id || o.measured || o.source_record || o.kerbside_source_record);
 const overlap1 = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 const rectsOverlap = (a, b, eps = 0.01) => overlap1(a.u0, a.u1, b.u0, b.u1) > eps && overlap1(a.v0, a.v1, b.v0, b.v1) > eps;
 const rectOf = o => ({u0: o.u, u1: o.u + o.w, v0: o.v, v1: o.v + o.h});
@@ -682,7 +682,9 @@ export function frontColours(f, plan, building = null, street = null) {
   const fam = frontColourFamily(f, street), pair = FRONT_COLOURS[fam];
   // Of the family's two, its own by its id, unless that one is too near the building's wall in lightness.
   const pick = hash01(f.id, 'tone') < 0.5 ? 0 : 1, off = k => Math.abs(hsl(pair[k])[2] - hsl(own)[2]);
-  const tenant = off(pick) >= 0.15 || off(pick) >= off(1 - pick) ? pair[pick] : pair[1 - pick];
+  let tenant = off(pick) >= 0.15 || off(pick) >= off(1 - pick) ? pair[pick] : pair[1 - pick];
+  // A front as dark as the dark wall it is in (or as pale as a pale one) is taken away from it.
+  if (Math.abs(hsl(tenant)[2] - hsl(own)[2]) < 0.15) tenant = shade(tenant, hsl(own)[2] < 0.5 ? 0.2 : -0.2);
   const metalFrames = ['#2b2d2e', '#3a352f', '#8d9193', '#1e1f20'];
   const frame = family === 'framed' ? shade(tenant, hsl(tenant)[2] > 0.5 ? -0.06 : 0.05)
     : family === 'glazed' ? metalFrames[Math.floor(hash01(plan.id, 'metal') * metalFrames.length)]
