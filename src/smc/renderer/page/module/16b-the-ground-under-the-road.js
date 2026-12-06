@@ -175,16 +175,14 @@ function layUnderRoad() {
 //: road -- drawn under every cover, so it shows only where nothing else is laid: a gap split
 //: between the two materials beside it.
 const SIDE_DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
-async function layKerbsideFill() {
-  if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF) return null;
-  const U = UNDER_ROAD, c = U.cell_m, t0 = performance.now(), cells = new Map();
-  TERRAIN_REFINE_BY_SURFACE.walk_fill_underlay = TERRAIN_REFINE_BY_SURFACE.walk || [2.0, 0, 2.0, true];
-  const paved = (x, z) => pavementSurfaceAt(x, z) !== null;
-  const sinks = { 1: underRoadSink(), 2: underRoadSink() };
-  // Under every pavement laid (pavedSegmentGrid: each ribbon's segments, each corner's ring), its
-  // own outline in concrete: a hole in a walk is walk, however far it is from the kerb.
-  const shapes = new Set();
-  for (const list of pavedSegmentGrid.values()) for (const r of list) shapes.add(r);
+//: Under every pavement laid (pavedSegmentGrid: each ribbon's segments, each corner's ring), its
+//: own outline in concrete: a hole in a walk is walk, however far it is from the kerb. Each shape
+//: is drawn once (underFilled); called again before the merge is flushed (module 18) for the
+//: shapes laid after this module -- tree islands, frontage setbacks: the last bare pixel of the
+//: gap test was the edge of a tree island laid after the fill (12-06).
+function fillPavedShapes(sink) {
+  const U = UNDER_ROAD, shapes = new Set();
+  for (const list of pavedSegmentGrid.values()) for (const r of list) if (!underFilled.has(r)) shapes.add(r);
   for (const r of shapes) {
     underFilled.add(r);
     if (r.ring) {
@@ -192,9 +190,9 @@ async function layKerbsideFill() {
       const contour = r.ring.map(([x, z]) => new THREE.Vector2(x, z));
       let tris;
       try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch { continue; }
-      const base = sinks[1].position.length / 3;
-      for (const [x, z] of r.ring) { sinks[1].position.push(x, U.walk_y, z); sinks[1].uv.push(x / 8, z / 8); }
-      for (const [i, j, k] of tris) sinks[1].index.push(base + i, base + k, base + j);
+      const base = sink.position.length / 3;
+      for (const [x, z] of r.ring) { sink.position.push(x, U.walk_y, z); sink.uv.push(x / 8, z / 8); }
+      for (const [i, j, k] of tris) sink.index.push(base + i, base + k, base + j);
       // A ring meets its neighbour edge to edge, and two outlines traced apart do not quite meet:
       // a hairline of bare ground ran between them (the last two specks of the gap test, 12-06).
       // Each edge is laid again as a strip lap_m either side of it, as a rectangle is widened.
@@ -203,7 +201,7 @@ async function layKerbsideFill() {
         if (!(span > 1e-3)) continue;
         const ux = (bx0 - ax0) / span, uz = (bz0 - az0) / span, l = U.lap_m, nx = -uz * l, nz = ux * l;
         const ax = ax0 - ux * l, az = az0 - uz * l, bx = bx0 + ux * l, bz = bz0 + uz * l;
-        underRoadQuad(sinks[1], [ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz], U.walk_y);
+        underRoadQuad(sink, [ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz], U.walk_y);
         underRoadStats.ring_edges = (underRoadStats.ring_edges || 0) + 1;
       }
     } else {
@@ -211,10 +209,19 @@ async function layKerbsideFill() {
       if (!(span > 1e-3)) continue;
       const ux = ex / span, uz = ez / span, h = r.half + U.lap_m, e = PAVED_SEGMENT_SEAM_M + U.lap_m;
       const nx = -uz * h, nz = ux * h, ax = r.ax - ux * e, az = r.az - uz * e, bx = r.bx + ux * e, bz = r.bz + uz * e;
-      underRoadQuad(sinks[1], [ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz], U.walk_y);
+      underRoadQuad(sink, [ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz], U.walk_y);
     }
     underRoadStats.paved_shapes = (underRoadStats.paved_shapes || 0) + 1;
   }
+  return shapes.size;
+}
+async function layKerbsideFill() {
+  if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF) return null;
+  const U = UNDER_ROAD, c = U.cell_m, t0 = performance.now(), cells = new Map();
+  TERRAIN_REFINE_BY_SURFACE.walk_fill_underlay = TERRAIN_REFINE_BY_SURFACE.walk || [2.0, 0, 2.0, true];
+  const paved = (x, z) => pavementSurfaceAt(x, z) !== null;
+  const sinks = { 1: underRoadSink(), 2: underRoadSink() };
+  fillPavedShapes(sinks[1]);
   // The band beside each kerb line that no pavement covers: swept along each street's segments,
   // out from its kerb line on both sides (and round its ends), a half-metre cell at a time.
   // (A cell is asked at its middle and near each corner: one whose middle is road, walk or a
@@ -291,6 +298,18 @@ async function layKerbsideFill() {
 }
 try { layUnderRoad(); } catch (error) { underRoadStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the ground under the road was left", error); }
 try { await layKerbsideFill(); } catch (error) { underRoadStats.side_error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the ground beside the kerb was left", error); }
+//: The pavement laid after this module, drawn under it: before the merge is flushed (module 18),
+//: and again in module 18's ground pass (``ground``: tree islands and frontage setbacks are laid
+//: there, after the flush, and go straight into the ground group as they do).
+function layLateWalkFill(ground = false) {
+  if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF) return 0;
+  const sink = underRoadSink(), n = fillPavedShapes(sink);
+  const w = underRoadMesh(sink, surfaceMaterial("walk", 0xffffff, 1.0), "walk_fill_underlay");
+  if (w && ground) addGround(w, "walk_fill_underlay");
+  else if (w) addMerged("walk:fill-underlay", w, "walk_fill_underlay");
+  underRoadStats.late_shapes = (underRoadStats.late_shapes || 0) + n;
+  return n;
+}
 window.kerbsideUnderRoad = () => ({ ...underRoadStats });
 
 //: The test: a picture straight down at (x, z) (this page's metres, ``size`` across at ``px``

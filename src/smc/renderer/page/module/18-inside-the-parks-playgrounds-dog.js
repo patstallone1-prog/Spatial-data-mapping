@@ -1642,6 +1642,8 @@ const groundReady = (async () => {
   // And the paving off the far side of every fence (module 17).
   try { window.kerbsideFenceBites = cutPavingAtFences((x, z) => lawnDrawnAt(x, z) && pavementSurfaceAt(x, z) === null && !buildingAt(x, z)); } catch (error) { console.warn("kerbside: the paving was left under the fences", error); }
   window.kerbsideFenceLayers = fenceLayStats;
+  // (Concrete under the tree islands and setbacks laid above: module 16b, docs/111.)
+  try { if (typeof layLateWalkFill === "function") layLateWalkFill(true); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
   tileGroup(groups.ground);
   await liftOntoGroundAsync(groups.ground, "Standing the ground cover on the hill");
   // The near tier: which instance each tree is, now that they stand where they will be drawn.
@@ -2324,6 +2326,8 @@ window.kerbsideRoadGaps = roadGapStats;   // (for checks)
 try { fillRoadwayGaps(); } catch (error) { roadGapStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the roadway's gaps were left", error); }
 try { settleStreetShapes(); } catch (error) { streetShapeStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street shapes were left as laid", error); }
 window.kerbsideStreetShapes = () => ({ ...streetShapeStats });
+// (Concrete under the pavement laid since module 16b: tree islands, setbacks. docs/111.)
+try { if (typeof layLateWalkFill === "function") layLateWalkFill(); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
 flushMerged(groups.streets, (key) => !isBuilt(key));
 flushMerged(groups.mapped3d, isBuilt);
 // (A garage door stands at the ground at its middle already, level, in the opening cut for it
