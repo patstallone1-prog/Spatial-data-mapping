@@ -81,7 +81,7 @@ export class Sim {
       ...engine,
     });
     this.m = { stops: 0, stop_road: 0, stop_crosswalk: 0, stop_invalid: 0, stop_kinds: {}, bumps: 0, wall_hits: 0, vehicle_hits: 0, replans: 0, replans_same: 0, replans_back: 0, searches_none: 0,
-      deadlock_episodes: 0, long_waits: 0, agent_s: 0, moving_s: 0, substituted: 0 };
+      deadlock_episodes: 0, long_waits: 0, agent_s: 0, moving_s: 0, substituted: 0, orbits: 0, side_swings: 0 };
     this.trace = 2166136261 >>> 0;
     this.worldVersion = world.version;
   }
@@ -326,6 +326,20 @@ export class Sim {
         const ux = nx2[0] - pv[0], uz = nx2[1] - pv[1], ul = Math.hypot(ux, uz) || 1;
         a.side = ((a.x - on[0]) * -uz + (a.z - on[1]) * ux) / ul;
       }
+      // Going round in a circle: a full turn of heading made while walking, without having got
+      // two metres from where the turn began. Swinging: the side asked of them turned back within
+      // two seconds while they walked (a small turn back: a new step well over is not a swing).
+      {
+        const T = a.turn ||= { x: a.x, z: a.z, sum: 0, hx: a.hx, hz: a.hz, side: c.side, dir: 0, at: -Infinity };
+        if (Math.hypot(a.x - T.x, a.z - T.z) > 2) { T.x = a.x; T.z = a.z; T.sum = 0; }
+        // (At a walk: a shuffle of a few centimetres in a crowd is not a walk round anything.)
+        if (moved > 1e-4 && a.speed > 0.4) { T.sum += Math.abs(Math.atan2(T.hx * a.hz - T.hz * a.hx, T.hx * a.hx + T.hz * a.hz)); T.hx = a.hx; T.hz = a.hz; }
+        else if (a.speed <= 0.4) { T.hx = a.hx; T.hz = a.hz; }
+        if (T.sum > 2 * Math.PI) { M.orbits += 1; (M.orbit_log ||= []).push({ id: a.id, t: this.t, why: c.why, state: c.state, x: +a.x.toFixed(1), z: +a.z.toFixed(1) }); T.sum = 0; T.x = a.x; T.z = a.z; }
+        const ds = c.side - T.side, dir = ds > 1e-3 ? 1 : ds < -1e-3 ? -1 : 0;
+        if (dir) { if (T.dir && dir !== T.dir) { if (this.t - T.at < 2 && a.speed > 0.3) M.side_swings += 1; T.at = this.t; } T.dir = dir; if (T.at === -Infinity) T.at = this.t; }
+        T.side = c.side;
+      }
       // Counting.
       M.agent_s += dt; if (a.speed > 0.3) M.moving_s += dt;
       const kind = W.kindAt(a.x, a.z);
@@ -384,7 +398,7 @@ export class Sim {
       stops: M.stops, stop_road: M.stop_road, stop_crosswalk: M.stop_crosswalk, stop_invalid: M.stop_invalid, stop_kinds: M.stop_kinds,
       bumps: M.bumps, wall_hits: M.wall_hits, vehicle_hits: M.vehicle_hits,
       replans: M.replans, replans_back: M.replans_back, searches_none: M.searches_none, substituted: M.substituted,
-      deadlocks: M.deadlock_episodes, long_waits: M.long_waits,
+      deadlocks: M.deadlock_episodes, long_waits: M.long_waits, orbits: M.orbits, side_swings: M.side_swings, orbit_log: (M.orbit_log || []).slice(0, 5),
       agent_minutes: M.agent_s / 60, moving_minutes: M.moving_s / 60, seconds: this.t, trace: this.trace,
       unfinished: feasible.filter((a) => a.arrived === null).map((a) => ({ id: a.id, x: +a.x.toFixed(1), z: +a.z.toFixed(1), state: this.engine.command(a.id)?.state, why: this.engine.command(a.id)?.why, failed: a.failWhy || null })).slice(0, 6),
       wall_log: (M.wall_log || []).slice(0, 6), invalid_log: (M.invalid_log || []).slice(0, 6), deadlock_log: (M.deadlock_log || []).slice(0, 6),

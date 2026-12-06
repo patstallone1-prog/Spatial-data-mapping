@@ -38,6 +38,11 @@ export const STRIDE = {
   face_rad_s: 3.2,        // standing, turning to a facing asked for
   bounce_m: 0.06,         // walked into a wall or a car: back by this, and stopped
   blocked_wait_s: 0.8,    // ... for this long before the way is tried again
+  // (2026-12-05: no circling, by rule.) A body that has turned this much while walking without
+  // once facing its place stops and turns on the spot until it does, then goes: so the most it
+  // can ever walk of a circle round a place is this arc.
+  orbit_rad: 2.6,         // five sixths of a half turn
+  orbit_face_rad: 0.25,   // "faces it": within this
 };
 
 const wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -68,8 +73,22 @@ export function strideStep(st, e, dt, pace = 1.35, P = STRIDE, open = null) {
   if (!going && Math.abs(wrap(want - st.yaw)) < P.face_dead_rad) want = st.yaw;
   // The turn: on the spot when nearly stopped, else round a radius that widens with speed.
   const turn = !going ? P.face_rad_s : st.v < P.pivot_below_ms ? P.pivot_rad_s : Math.max(P.min_turn_rad_s, st.v / (P.radius_m + P.radius_per_ms * st.v));
-  const diff = wrap(want - st.yaw), step = turn * dt;
-  st.yaw = wrap(st.yaw + Math.max(-step, Math.min(step, diff)));
+  let diff = wrap(want - st.yaw);
+  // No circling: the turning done while walking is counted until the place is nearer; past the
+  // arc allowed, the body stops and turns where it stands (one way, until it faces the place).
+  // (Counted from when it last faced its place: a body turning toward a place faces it within
+  // half a turn; one going round a place never does.)
+  if (!going || shuffle) { st.arc = 0; st.pivot = false; }
+  else if (Math.abs(diff) < P.orbit_face_rad) st.arc = 0;
+  if (going && !shuffle && !st.pivot && (st.arc || 0) > P.orbit_rad) { st.pivot = true; st.pivotDir = diff >= 0 ? 1 : -1; }
+  if (st.pivot) {
+    if (Math.abs(diff) < P.orbit_face_rad) { st.pivot = false; st.arc = 0; }
+    // (The same way round all the way: a place dead behind does not have them swing left, then right.)
+    else if (Math.sign(diff) !== st.pivotDir && Math.abs(diff) > 2.6) diff = st.pivotDir * (2 * Math.PI - Math.abs(diff));
+  }
+  const step = (st.pivot ? P.pivot_rad_s : turn) * dt, turned = Math.max(-step, Math.min(step, diff));
+  st.yaw = wrap(st.yaw + turned);
+  if (going && !shuffle && !st.pivot && st.v > 0.1) st.arc = (st.arc || 0) + Math.abs(turned);
   // Speed: their pace (a little more while behind), less the more they still have to turn --
   // nothing at all while what they want is behind them.
   const left = wrap(want - st.yaw), facing = Math.max(0, Math.cos(left));
@@ -81,6 +100,7 @@ export function strideStep(st, e, dt, pace = 1.35, P = STRIDE, open = null) {
   const near = d < reach && Math.abs(left) > 0.5 ? Math.max(0.15, d / reach) : 1;
   let wantV = going ? Math.min(P.top_ms, own * (1 + P.catch_up * Math.min(1, d / P.catch_up_m))) * facing * facing * near : 0;
   if (shuffle) wantV = Math.min(P.shuffle_ms, d / Math.max(dt, 1e-3));
+  if (st.pivot) { wantV = 0; st.v = 0; }
   // (Stopped at a wall or a car: stood a moment before trying the way again.)
   if (st.wait > 0) { st.wait -= dt; wantV = 0; st.v = 0; }
   st.v += (wantV - st.v) * Math.min(1, dt * P.accel);

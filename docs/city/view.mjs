@@ -8540,11 +8540,25 @@ diffuseColor.rgb *= kbCloth;`);
   const npcEngine = createNpcEngine({ seed: "kerbside", classify: npcClassify, clock: () => performance.now() });
   //: What the engine is told of each walker (one record a walker, kept; a few dozen numbers),
   //: of the cars near (how long each has stood), and what the page did with what it decided.
-  const npcRecs = new Map(), npcAgents = [], npcCars = [], npcStill = new Map(), npcSides = new Map(), npcHeld = new Map();
-  const npcStat = { frames: 0, agents: 0, holds: 0, held_s: 0, sides: 0, stops_refused: 0, stands_moved: 0, meets_refused: 0, meets_ok: 0, hold_cut: 0, still_s: 0, still_road_s: 0, still_crosswalk_s: 0, road_stops: 0, crosswalk_stops: 0, step_ms: 0, step_ms_max: 0, road_why: {} };
+  const npcRecs = new Map(), npcAgents = [], npcCars = [], npcStill = new Map(), npcSides = new Map(), npcHeld = new Map(), npcTurns = new Map();
+  const npcWent = new Map();
+  const NPC_SIDE_MS = 0.9, NPC_SIDE_TURN_MS = 2000, NPC_HOLD_MIN_MS = 1000, NPC_GO_MIN_MS = 1000;
+  const npcStat = { frames: 0, agents: 0, holds: 0, held_s: 0, sides: 0, stops_refused: 0, stands_moved: 0, meets_refused: 0, meets_ok: 0, hold_cut: 0, side_turns_held: 0, stop_go_held: 0, still_s: 0, still_road_s: 0, still_crosswalk_s: 0, road_stops: 0, crosswalk_stops: 0, step_ms: 0, step_ms_max: 0, road_why: {} };
   const NPC_SAY = { "giving way": "letting them by", "letting them through": "waiting their turn", blocked: "waiting for the way to clear", "waiting for the way to clear": "waiting for the way to clear", far_kerb_full: "waiting for room to cross", vehicle_on_crossing: "waiting for the car to move", "in a queue": "waiting in the queue", "waiting at the door": "waiting at the door", "letting them out": "letting them out" };
   const NPC_SIDE_WHY = new Set(["keeping right", "passing", "overtaking", "round the van", "walking together", "in file"]);
   let npcForgot = 0;
+  //: A step to a side made steady: toward ``want`` from ``was`` at a sidestep's pace, and once
+  //: going one way not turned back for two seconds. One rule for every sideways step a walker
+  //: near you is given -- the engine's, and the look-ahead's round someone standing.
+  function npcSteady(key, was, want, dt, now) {
+    let turn = npcTurns.get(key);
+    if (!turn) npcTurns.set(key, turn = { dir: 0, at: -Infinity });
+    let step = Math.max(-NPC_SIDE_MS * dt, Math.min(NPC_SIDE_MS * dt, want - was));
+    const dir = step > 1e-4 ? 1 : step < -1e-4 ? -1 : 0;
+    if (dir && turn.dir && dir !== turn.dir && now - turn.at < NPC_SIDE_TURN_MS) { step = 0; npcStat.side_turns_held += 1; }
+    else if (dir && dir !== turn.dir) { turn.dir = dir; turn.at = now; }
+    return was + step;
+  }
   //: A stop the page would make for someone (a planned halt, a look at something): allowed there?
   const npcMayStop = (id, x, z, kind = "stop") => { const v = npcEngine.mayStop(id, x, z, kind); if (!v.ok) npcStat.stops_refused += 1; return v.ok; };
   //: The engine's turn, once a frame, after everyone near is placed (``people``): told who is
@@ -8590,7 +8604,7 @@ diffuseColor.rgb *= kbCloth;`);
     try { npcEngine.step(now / 1000, Math.min(dt, 0.25), npcAgents, npcCars); } catch (error) { if (!npcStat.failed) { npcStat.failed = String(error?.stack || error).slice(0, 400); console.warn("npc engine", error); } }
     const ms = performance.now() - t0;
     npcStat.frames += 1; npcStat.agents = npcAgents.length; npcStat.step_ms += ms; if (ms > npcStat.step_ms_max) npcStat.step_ms_max = ms;
-    if (npcRecs.size > npcAgents.length + 400) for (const [id, a] of npcRecs) if (now - a.seen > 20000) { npcRecs.delete(id); npcSides.delete(id); npcHeld.delete(id); npcStill.delete(id); }
+    if (npcRecs.size > npcAgents.length + 400) for (const [id, a] of npcRecs) if (now - a.seen > 20000) { npcRecs.delete(id); npcSides.delete(id); npcHeld.delete(id); npcStill.delete(id); npcTurns.delete(id); npcTurns.delete(`sw:${id}`); npcWent.delete(id); }
     if (npcStill.size > 4000) npcStill.clear();
   }
   //: (The squares and the list of who is near, kept between frames and emptied, not made again:
@@ -9156,17 +9170,23 @@ diffuseColor.rgb *= kbCloth;`);
       const nc = tier !== LOW && !pos.indoors && !pos.through && !pos.down ? npcEngine.command(id) : null;
       const engSide = Boolean(nc && NPC_SIDE_WHY.has(nc.why));
       if (pos.moving && !held && !favoured && !walkedIn && (engSide || npcSides.has(id))) {
-        const want = engSide ? Math.max(-1.5, Math.min(1.5, nc.side)) : 0, was0 = npcSides.get(id) || 0, s2 = was0 + (want - was0) * Math.min(1, dt * 2.5);
+        // Near you nobody swings from side to side: the step to a side is made at a sidestep's
+        // pace and, once it is going one way, is not turned back for two seconds whatever is
+        // decided meanwhile (here nothing is in anyone's way for want of it: they are placed by
+        // their walk, and step apart as they always did).
+        const want = engSide ? Math.max(-1.5, Math.min(1.5, nc.side)) : 0, was0 = npcSides.get(id) || 0;
+        const s2 = npcSteady(id, was0, want, dt, now);
         if (engSide && !was0) npcStat.sides += 1;
-        if (Math.abs(s2) > 0.01) { npcSides.set(id, s2); entry.x += Math.cos(pos.yaw) * s2; entry.z -= Math.sin(pos.yaw) * s2; } else npcSides.delete(id);
+        if (Math.abs(s2) > 0.01 || engSide) { npcSides.set(id, s2); entry.x += Math.cos(pos.yaw) * s2; entry.z -= Math.sin(pos.yaw) * s2; } else { npcSides.delete(id); npcTurns.delete(id); }
       }
       // Looking ahead (npc-steer.mjs): round someone standing in their way, the side chosen and the
       // step begun before they get there, not when they bump.
       if (pos.moving && !engSide && !held && !favoured && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
         swerveFrom = entry;
         const want = swerveAhead(entry.x, entry.z, pos.yaw, aheadOf(entry), { free: swerveFree, look: 3.2 });
-        const was0 = swerved.get(id) || 0, s2 = was0 + (want - was0) * Math.min(1, dt * 3);
-        if (Math.abs(s2) > 0.01) { swerved.set(id, s2); entry.x += Math.cos(pos.yaw) * s2; entry.z -= Math.sin(pos.yaw) * s2; } else if (was0) swerved.delete(id);
+        // (Made steady as the engine's sides are: no step out and straight back.)
+        const was0 = swerved.get(id) || 0, s2 = npcSteady(`sw:${id}`, was0, want, dt, now);
+        if (Math.abs(s2) > 0.01) { swerved.set(id, s2); entry.x += Math.cos(pos.yaw) * s2; entry.z -= Math.sin(pos.yaw) * s2; } else if (was0) { swerved.delete(id); npcTurns.delete(`sw:${id}`); }
       }
       // Their next few seconds planned (stepPlan): the line taken, eased in on top of any step round
       // someone (the larger of the two, not both), a stop planned, the slope's pace, the kerb's step.
@@ -9319,12 +9339,17 @@ diffuseColor.rgb *= kbCloth;`);
         // (Not in a roadway, whatever it says: there they walk on.)
         const onRoadNow = ctx.onRoad?.(pos.x, pos.z);
         let engHold = Boolean(nc && !favoured && !walkedIn && !onRoadNow && (nc.hold || nc.pace === 0));
-        if (engHold) {
-          let h = npcHeld.get(id);
-          if (!h) npcHeld.set(id, h = { since: now, cut: 0 });
-          if (now < h.cut) engHold = false;
-          else if (now - h.since > 40000) { h.cut = now + 15000; h.since = now + 15000; npcStat.hold_cut += 1; engHold = false; }
-        } else if (npcHeld.size) npcHeld.delete(id);
+        // (Nor stop-go-stop: a stand the engine asks for lasts at least a second, and so does going on.)
+        { let h = npcHeld.get(id);
+          if (engHold && !h) {
+            const went = npcWent.get(id);
+            if (went !== undefined && now - went < NPC_GO_MIN_MS) { engHold = false; npcStat.stop_go_held += 1; }
+            else npcHeld.set(id, h = { since: now, cut: 0 });
+          } else if (!engHold && h && !onRoadNow && now - h.since < NPC_HOLD_MIN_MS && now >= h.cut) { engHold = true; npcStat.stop_go_held += 1; }
+          if (engHold && h) {
+            if (now < h.cut) engHold = false;
+            else if (now - h.since > 40000) { h.cut = now + 15000; h.since = now + 15000; npcStat.hold_cut += 1; engHold = false; }
+          } else if (h) { npcHeld.delete(id); npcWent.set(id, now); } }
         // (One placed only now and then is held for the time since it was last placed.)
         const span = Math.min(was?.seen ? Math.max(dt, (now - was.seen) / 1000) : dt, 0.25);
         // A stop their plan made (stepPlan) is a wait like the kerb's; up a slope their walk's clock
@@ -9334,7 +9359,7 @@ diffuseColor.rgb *= kbCloth;`);
         else c.holdWalk(pos.walk.key, span, false);
         if (hold) { entry.moving = false; entry.activity = "waiting to cross"; }
         else if (planned?.stop) { entry.moving = false; entry.activity = planned.kind === "car" ? "waiting for the car to pass" : "letting them by"; }
-        else if (engHold) { entry.moving = false; entry.activity = NPC_SAY[nc.why] || "waiting"; npcStat.held_s += dt; if (!npcHeld.get(id)?.counted) { npcHeld.get(id).counted = true; npcStat.holds += 1; } }
+        else if (engHold) { entry.moving = false; entry.activity = NPC_SAY[nc?.why] || "waiting"; npcStat.held_s += dt; const hh = npcHeld.get(id); if (hh && !hh.counted) { hh.counted = true; npcStat.holds += 1; } }
       }
       const f = flings.get(entry.id);
       if (f?.plan) {

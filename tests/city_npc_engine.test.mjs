@@ -199,7 +199,8 @@ test("every action has one life: propose, validate, score, plan, execute, monito
 test("two meeting where two can pass each keep to their right, and that is settled once", () => {
   const W = town(), E = createEngine({ classify: (x, z) => W.kindAt(x, z) });
   const a = agent("a", -22, -5.5, { speed: 1.3 }), b = agent("b", -16, -5.5, { speed: 1.3, hx: -1, ahead: (m) => [-16 - m, -5.5] });
-  for (let t = 0; t < 1; t += 0.1) E.step(+t.toFixed(1), 0.1, [a, b]);
+  // (Held where they are for the test: the side is brought over at a sidestep's pace, not at once.)
+  for (let t = 0; t < 2.4; t += 0.1) E.step(+t.toFixed(1), 0.1, [a, b]);
   const ca = E.command("a"), cb = E.command("b");
   assert.equal(ca.why, "keeping right");
   assert.equal(cb.why, "keeping right");
@@ -340,4 +341,21 @@ test("the page hands every near walker's stops, sides and words to the engine", 
   const engine = fs.readFileSync(path.join(ROOT, "docs/city/npc-engine.mjs"), "utf8");
   assert.deepEqual([...engine.matchAll(/^import .*$/gm)].map((m) => m[0]), ['import { hash32 } from "./people.mjs";']);
   assert.ok(!/Math\.random|Date\.now|performance\.now|fetch\(/.test(engine), "no chance, no clock of its own, no calls out");
+});
+
+test("what leaves the engine is steady: a side at a sidestep's pace, a stand that lasts, a way changed once", () => {
+  const W = town(), E = createEngine({ classify: (x, z) => W.kindAt(x, z) });
+  const a = agent("a", -22, -5.5, { speed: 1.3 }), b = agent("b", -16, -5.5, { speed: 1.3, hx: -1, ahead: (m) => [-16 - m, -5.5] });
+  let last = 0, worst = 0;
+  for (let t = 0; t < 3; t += 0.1) { E.step(+t.toFixed(1), 0.1, [a, b]); const s = E.command("a").side; worst = Math.max(worst, Math.abs(s - last)); last = s; }
+  assert.ok(worst <= NPC.side_ms * NPC.aware_s + 1e-6, `no jump of side: ${worst}`);
+  assert.ok(NPC.side_turn_s >= 2 && NPC.hold_min_s > 0);
+  // The same thing in the way is asked about once; a trip changes its way a few times at most.
+  let asked = 0;
+  const B = new SimWorld({ x0: -30, z0: -10, x1: 30, z1: 10 }).rect(K.SIDEWALK, -30, -2.5, 30, 0).rect(K.BLOCKED, -1, -2.5, 1, 0);
+  const E2 = createEngine({ classify: (x, z) => B.kindAt(x, z), reroute: () => { asked += 1; return "none"; } });
+  const c = agent("c", -4, -1, { ahead: (m) => [-4 + m, -1] });
+  for (let t = 0; t < 120; t += 0.1) E2.step(+t.toFixed(1), 0.1, [c]);
+  assert.equal(asked, 1, "one wall, one asking");
+  assert.ok(NPC.ways_most <= 3);
 });

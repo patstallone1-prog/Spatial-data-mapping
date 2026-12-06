@@ -122,3 +122,36 @@ test("someone far from their body (a teleport, just come into view) is put there
     assert.ok(st.z > -2 && st.x > 2, `along the wall: ${st.x.toFixed(1)}, ${st.z.toFixed(1)}`);
   });
 }
+
+test("nobody circles: whatever their place does, a body never walks more than a part-turn round it", () => {
+  // The worst places a body can be given: beside it inside its turning circle at a run; going
+  // round it; jumping from side to side; dead behind. Seeded, so the same every time.
+  let seed = 12345;
+  const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
+  const cases = [
+    ["beside it at a run", () => ({ x: 0.9, z: 0.2, yaw: 0, moving: true, speed: 3.5 }), 3.5],
+    ["circling the body", (t) => ({ x: Math.cos(t * 2.2) * 0.8, z: Math.sin(t * 2.2) * 0.8, yaw: 0, moving: true, speed: 1.4 }), 1.4],
+    ["side to side", (t) => ({ x: (Math.floor(t * 3) % 2 ? 0.7 : -0.7), z: -0.3, yaw: 0, moving: true, speed: 1.4 }), 1.4],
+    ["dead behind", () => ({ x: 0, z: 1.2, yaw: 0, moving: true, speed: 1.4 }), 1.4],
+    ["anywhere near, changing", (t) => { const k = Math.floor(t * 1.5); seed = 777 + k; return { x: (rnd() - 0.5) * 2.4, z: (rnd() - 0.5) * 2.4, yaw: 0, moving: true, speed: 2.2 }; }, 2.2],
+  ];
+  for (const [name, path, speed] of cases) {
+    const frames = run(path, 20, { speed, start: { x: 0, z: 0, yaw: 0, v: speed, going: true, moving: true, since: 0 } });
+    // Turning done while walking, between one gain on the place and the next: never a lap.
+    let arc = 0, worst = 0, flips = 0, lastSign = 0, lastFlip = -1;
+    for (let i = 1; i < frames.length; i += 1) {
+      const a = frames[i - 1].st, b = frames[i].st;
+      let d = b.yaw - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const walked = Math.hypot(b.x - a.x, b.z - a.z);
+      if (walked > 1e-4) arc += Math.abs(d); else arc = 0;
+      worst = Math.max(worst, arc);
+      // Standing and turning, the turn does not swing left then right.
+      const sign = walked <= 1e-4 && Math.abs(d) > 1e-4 ? Math.sign(d) : 0;
+      if (sign && lastSign && sign !== lastSign && i - lastFlip < 12) flips += 1;
+      if (sign) { if (sign !== lastSign) lastFlip = i; lastSign = sign; }
+    }
+    assert.ok(worst < Math.PI * 1.9, `${name}: ${worst.toFixed(2)} rad walked round without stopping`);
+    assert.ok(flips <= 2, `${name}: ${flips} quick swings while turning on the spot`);
+  }
+  assert.ok(STRIDE.orbit_rad < Math.PI);
+});
