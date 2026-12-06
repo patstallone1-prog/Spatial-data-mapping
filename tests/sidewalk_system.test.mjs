@@ -167,3 +167,11 @@ test("the underlay does not ride up through a roadway, and a junction's bare gro
   assert.match(floor, /mesh\.userData\.from = "junction_floor";/);
   assert.match(M15, /const junctionFloorCells = addJunctionFloors\(\);/);
 });
+
+test("the street probes are the page-side helpers the record's checks were made with", () => {
+  const probe = readFileSync(new URL("../tools/dev/street_probe/probe.js", import.meta.url), "utf8");
+  for (const name of ["__top", "__obl", "__sum", "__dump", "__paint", "__hour"]) assert.ok(probe.includes(`window.${name} = `), name);
+  // (Evaluated by kb_page as the body of an async function: it must parse as one.)
+  assert.doesNotThrow(() => new (Object.getPrototypeOf(async () => {}).constructor)(probe));
+  for (const tool of ["plot.py", "sheet.py"]) assert.ok(readFileSync(new URL(`../tools/dev/street_probe/${tool}`, import.meta.url), "utf8").startsWith('"""'));
+});
