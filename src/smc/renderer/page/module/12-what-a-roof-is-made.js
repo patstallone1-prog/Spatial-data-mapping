@@ -1324,8 +1324,13 @@ function buildingMesh(feature) {
     metalness: surfaceFinish ? surfaceFinish.metalness : material.name === "metal" ? 0.5 : 0.03,
   });
   if (finish) roof.userData.roofSurface = finish.surface;
+  const oneStoreyShop = kind === "building" && typeof singleStoreyShop === "function" && singleStoreyShop(feature, boundHeight);
   const walls = new THREE.MeshStandardMaterial({
     map: kind === "outbuilding" ? outbuildingTexture(seed)
+      // (A wall's picture has windows painted in it, a row a storey. A house has its own real
+      // windows and takes the bare wall; so does a one-storey shop, which has no floor above
+      // its shop front for a row of painted windows to be on.)
+      : oneStoreyShop ? bareFacadeTextureFor(material, seed)
       : isHome ? bareFacadeTextureFor(material, seed) : facadeTextureFor(material, seed),
     color: tint,
     transparent: opacity < 1,
