@@ -127,7 +127,7 @@ def test_a_house_set_back_behind_the_footway_is_paved_to_not_left_a_ledge_below_
         "const THREE = { BufferGeometry: class { setAttribute(k, v) { this[k] = v; } setIndex(i) { this.index = i; } computeVertexNormals() {} },\n"
         "  Float32BufferAttribute: class { constructor(a) { this.array = a; } }, Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; this.userData = {}; } } };\n"
         "function surfaceMaterial(kind, color, opacity) { return { kind, color, opacity }; }\n"
-        + _extract("addFrontageSetbacks", js)
+        + _extract("frontageStrips", js) + _extract("frontageEdge", js) + _extract("addFrontageSetbacks", js)
         + """
 const station = (x) => ({ point: (d) => [x, d], from: 3.0, top: 0.177, ux: 1, uz: 0, color: 0xffffff, opacity: 1 });
 frontageSetbacks.push(station(5), station(25), station(45));

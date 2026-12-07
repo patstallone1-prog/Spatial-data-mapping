@@ -227,7 +227,7 @@
       "waterworks:treatment_basin": "structure.treatment_tank",
       "building": "building.exterior", "garage": "building.exterior", "garage_wall": "building.exterior",
       "garage_bay": "building.exterior", "roof": "building.exterior", "shingle": "building.exterior", "wall": "building.exterior",
-      "plane": "building.exterior", "facade": "building.exterior", "reconstructed": "building.exterior", "inferred_storefront": "building.exterior", "storefront_sign": "building.exterior", "structure": "building.exterior",
+      "plane": "building.exterior", "facade": "building.exterior", "reconstructed": "building.exterior", "inferred_storefront": "building.exterior", "storefront_backdrop": "building.exterior", "storefront_sign": "building.exterior", "structure": "building.exterior",
       "park_facility": "building.exterior", "park_facility:roof_slab": "building.exterior", "park_facility:corrugation": "building.exterior",
       "park_facility:louvre": "building.exterior", "park_facility:detail": "building.facade_detail", "detail": "building.facade_detail",
       "window": "building.window", "house_window": "building.window",

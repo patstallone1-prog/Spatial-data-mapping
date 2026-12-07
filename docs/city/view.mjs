@@ -4777,7 +4777,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: the room you then walked into, nor anyone in it.)
   //: (Was 26 m, four rooms, one every 400 ms: walking down a street of shops outran them, and each
   //: window showed the bare inside of its building until its room arrived.)
-  const SHOP_PREVIEW = { near_m: 46, keep_m: 62, most: 9, every_ms: 160, ahead_m: 16 };
+  const SHOP_PREVIEW = { near_m: 46, keep_m: 62, most: 9, every_ms: 160 };
+  const SHOP_PREVIEW_AHEAD_M = 16;
   let shopPreviewFrom = null;
   const shopPreviews = new Map();   // place id -> {room, x, z} (room null: the page's interior, or none)
   let shopPreviewAt = 0;
@@ -4809,7 +4810,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!pl.shops?.length || !(pl.front || pl.inside) || shopPreviews.has(String(pl.id)) || String(shop.place?.id) === String(pl.id)) continue;
       const dx = pl.x - you.x, dz = pl.z - you.z, d = Math.hypot(dx, dz);
       if (d > SHOP_PREVIEW.near_m) continue;
-      const score = d - SHOP_PREVIEW.ahead_m * (d > 0.5 ? (dx * hx + dz * hz) / d : 0);
+      const score = d - SHOP_PREVIEW_AHEAD_M * (d > 0.5 ? (dx * hx + dz * hz) / d : 0);
       if (score < bestD && storesAt(R, pl.keys).length) { bestD = score; best = pl; }
     }
     if (!best) return;

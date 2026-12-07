@@ -98,7 +98,7 @@ def _run_fill(body: str) -> dict:
         _index_block(js),
         "const WALK_UV_M = 6;",
         _extract("filePavedShape", js), _extract("stampPavedRing", js), _extract("pavementSurfaceAt", js),
-        _extract("onPavedSegment", js), _extract("nearRing", js), _extract("runSteps", js), _extract("addFrontageFill", js), _extract("addFrontageFillSteps", js),
+        _extract("onPavedSegment", js), _extract("nearRing", js), _extract("runSteps", js), _extract("frontageStrips", js), _extract("frontageEdge", js), _extract("addFrontageFill", js), _extract("addFrontageFillSteps", js),
         # A street along x, its lon/lat in metres; the page's z is minus north.
         "const xy = (lon, lat) => [lon, lat];",
         "function densifyWay(points, step) { const out = []; const [a, b] = points;"

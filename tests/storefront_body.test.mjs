@@ -267,7 +267,7 @@ test("a room stands behind the glass before the real one, and real rooms come so
   assert.ok(rec.out < 0, "all of it is behind the wall");
   const renderer = read("docs/storefront-renderer.mjs"), view = read("docs/city/view.mjs");
   assert.match(renderer, /backdrop\.name = "store-backdrop"/);
-  assert.match(view, /const SHOP_PREVIEW = \{ near_m: 46, keep_m: 62, most: 9, every_ms: 160, ahead_m: 16 \};/);
+  assert.match(view, /const SHOP_PREVIEW = \{ near_m: 46, keep_m: 62, most: 9, every_ms: 160 \};\s+const SHOP_PREVIEW_AHEAD_M = 16;/);
   assert.match(view, /ctx\.shopBackdrop\?\.\(id, false\)/);
   assert.match(read("src/smc/renderer/page/module/30-the-living-city.js"), /shopBackdrop: \(id, on\) => \{ if \(!cityShopGuest\(id\)\) kbShopBackdrop\(id, on\); \}/);
 });
