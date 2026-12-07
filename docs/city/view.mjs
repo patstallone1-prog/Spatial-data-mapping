@@ -7123,19 +7123,35 @@ diffuseColor.rgb *= kbCloth;`);
     return out;
   }
   //: The jobs open to you at the places round you: for each role, its nearest few workplaces.
+  //: (They are the seats nobody holds today in the district's own ledger of jobs -- staffing.mjs:
+  //: a vacancy, or a job no one could be found for -- so the list changes from day to day and a
+  //: job somebody took is gone from it. It was every workplace of a role, always, hiring or not.)
+  let staffKey = "";
+  function cityStaffing() {
+    const roster = district.roster;
+    if (!roster?.staffing || !district.places?.length) return null;
+    const j = self()?.job, key = j ? `${j.place?.id}|${j.role}` : "";
+    const players = j?.place ? [{ id: "you", name: "You", place: j.place.id, role: j.role, pay: j.pay }] : [];
+    const day = roster.staffedOn ?? undefined;
+    if (key !== staffKey) { staffKey = key; return roster.staffing(day, players); }
+    return roster.staffing(day);
+  }
   function onlineJobs() {
-    const here = me(), S = R.online_store, out = [];
-    const near = district.places.map((pl) => ({ pl, d: Math.hypot(pl.x - here.x, pl.z - here.z) })).filter((x) => x.d < (S.jobs_within_m || 2500)).sort((a, b) => a.d - b.d);
-    for (const role of R.jobs.player_jobs) {
-      const spec = R.jobs.roles[role];
-      let n = 0;
-      for (const { pl, d } of near) {
-        if (!spec.at.some((k) => pl.keys.has(k))) continue;
-        out.push({ role, spec, pl, d, label: placeName(pl) });
-        if (++n >= 3) break;
-      }
+    const here = me(), S = R.online_store, out = [], staff = cityStaffing();
+    if (!staff) return out;
+    const within = S.jobs_within_m || 2500, mine = new Set(R.jobs.player_jobs);
+    for (const o of staff.openings()) {
+      if (!mine.has(o.role)) continue;
+      const pl = district.placeById?.get(o.place), d = Math.hypot(o.x - here.x, o.z - here.z);
+      if (!pl || d > within) continue;
+      out.push({ role: o.role, spec: R.jobs.roles[o.role], pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay });
     }
     return out.sort((a, b) => a.d - b.d).slice(0, S.jobs_listed || 40);
+  }
+  //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
+  function jobsLedger() {
+    const staff = cityStaffing();
+    return staff ? { day: district.roster.staffedOn ?? null, dealt_ms: district.roster.staffMs ?? null, summary: staff.summary(), rows: staff.rows(), openings: staff.openings() } : null;
   }
   // ---- what can be done here -------------------------------------------------------------------
   //: The actions open to you where you stand, each with its key: what the action bar shows.
@@ -10893,8 +10909,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
           ...(mine.length ? [h("h4", { textContent: "Your bookings" }), ...mine] : []));
       }
       if (side.cat === "jobs" || (side.cat === "all" && query)) {
-        const list = jobs.filter((x) => match(x.spec.title, x.label)).sort((a, b) => side.sort === "hi" ? b.spec.pay - a.spec.pay : side.sort === "lo" ? a.spec.pay - b.spec.pay : a.d - b.d);
-        const rows = list.map(({ role, spec, pl, d, label }) => h("tr", {}, h("td", {}, h("b", { textContent: spec.title }), h("div", { className: "note", textContent: `${label} · ${shiftText(spec)} · ${Math.round(d)} m` })),
+        const list = jobs.filter((x) => match(x.title || x.spec.title, x.label)).sort((a, b) => side.sort === "hi" ? b.spec.pay - a.spec.pay : side.sort === "lo" ? a.spec.pay - b.spec.pay : a.d - b.d);
+        const rows = list.map(({ role, spec, pl, d, label, title, open }) => h("tr", {}, h("td", {}, h("b", { textContent: title || spec.title }), h("div", { className: "note", textContent: `${label} · ${shiftText(spec)} · ${Math.round(d)} m${open > 1 ? ` · ${open} open` : ""}` })),
           h("td", { textContent: `${R.fmt(spec.pay)}/h` }),
           h("td", {}, p.job?.place?.id === pl.id && p.job.role === role ? h("span", { className: "note", textContent: "Your job" })
             : h("button", { className: "primary", textContent: p.job ? "Switch" : "Apply", onclick: () => send("apply_job", { role, place: placeArg(pl) }).then((r) => { notify(r.ok ? `Applied: the interviewer at ${label} has written to you in Messages.` : r.error); if (r.ok) messages().open("npc", r.thread); drawSide(); }) }))));
@@ -11410,7 +11426,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     syncSlots: () => syncSlots(true),
     // Assets.
-    openings: () => onlineJobs(), placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    openings: () => onlineJobs(), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
     hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
@@ -11561,6 +11577,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       return { ready: gaveUp || now - aliveSeen.since >= ALIVE_FOR_MS, waiting: "the city's people and traffic", people: visible.people.length, vehicles: visible.vehicles.length };
     },
     //: For checks from outside (tests in a browser): who is drawn near you, as placed this frame.
+    //: (For checks: the ledger of jobs and the district's head count.)
+    jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
     peopleNow: (doors = false) => visible.people.map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), activity: e.activity || null, indoors: Boolean(e.indoors), dir: e.walk?.dir ?? null, d: e.walk?.d ?? null, pace: e.walk?.pace ?? null,
       lag: e.walk ? district.city?.walkLags.get(e.walk.key)?.lag || 0 : null, tier: e.detail ?? null, ghost: Boolean(e.ghost), behind: e.lagM || 0, door: doors ? personPortal(e.x, e.z, e) : null })), selectSlot, slots: () => ({ slots: slots.slice(), chosen }), pose: () => ({ kind: pose.kind, air: air.y }), prompt: () => promptShown, side: () => side?.kind || null, shopPanel: () => shop.room?.userData.panel || null, counterPoint, seated: () => seated.on, clerkLine: () => clerk.el?.innerText || null,
     carState() {

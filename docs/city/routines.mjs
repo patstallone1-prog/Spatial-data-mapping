@@ -47,17 +47,19 @@ export function drawWeights(list) {
   }
   return cum;
 }
+//: The kinds of stop that are someone's own time, and how far they will go for one (choose).
+const LEISURE_KINDS = new Set(["meal", "evening", "sport"]), LEISURE_REACH_M = 1800;
 export const TASKS = {
-  groceries: { id: "groceries", label: "Buying groceries", kind: "errand", keys: ["shop:grocery", "shop:convenience", "shop:deli"], minutes: [15, 35], hours: [7, 22] },
-  pharmacy: { id: "pharmacy", label: "At the pharmacy", kind: "errand", keys: ["shop:pharmacy"], minutes: [8, 20], hours: [8, 21] },
-  coffee: { id: "coffee", label: "Getting a coffee", kind: "meal", keys: ["shop:cafe", "shop:bakery"], minutes: [10, 25], hours: [6, 18] },
-  bank: { id: "bank", label: "At the bank", kind: "errand", keys: ["shop:bank"], minutes: [10, 20], hours: [9, 17] },
+  groceries: { id: "groceries", label: "Buying groceries", kind: "errand", keys: ["shop:grocery", "shop:convenience", "shop:deli"], minutes: [12, 28], hours: [7, 22] },
+  pharmacy: { id: "pharmacy", label: "At the pharmacy", kind: "errand", keys: ["shop:pharmacy"], minutes: [6, 14], hours: [8, 21] },
+  coffee: { id: "coffee", label: "Getting a coffee", kind: "meal", keys: ["shop:cafe", "shop:bakery"], minutes: [8, 18], hours: [6, 18] },
+  bank: { id: "bank", label: "At the bank", kind: "errand", keys: ["shop:bank"], minutes: [8, 16], hours: [9, 17] },
   laundry: { id: "laundry", label: "Doing the laundry", kind: "errand", keys: ["shop:laundry", "shop:dry_cleaner"], minutes: [20, 60], hours: [7, 21] },
   haircut: { id: "haircut", label: "Getting a haircut", kind: "errand", keys: ["shop:barber", "shop:salon"], minutes: [30, 60], hours: [10, 19] },
   gym: { id: "gym", label: "At the gym", kind: "sport", keys: ["shop:gym"], minutes: [45, 90], hours: [6, 21] },
   sport: { id: "sport", label: "Playing a game", kind: "sport", keys: ["use:park"], court: true, minutes: [40, 90], hours: [8, 20] },
-  post: { id: "post", label: "Sending a parcel", kind: "errand", keys: ["shop:print_ship", "use:civic"], minutes: [10, 20], hours: [9, 18] },
-  hardware: { id: "hardware", label: "At the hardware store", kind: "errand", keys: ["shop:hardware"], minutes: [15, 30], hours: [8, 19] },
+  post: { id: "post", label: "Sending a parcel", kind: "errand", keys: ["shop:print_ship", "use:civic"], minutes: [6, 14], hours: [9, 18] },
+  hardware: { id: "hardware", label: "At the hardware store", kind: "errand", keys: ["shop:hardware"], minutes: [10, 22], hours: [8, 19] },
   lunch: { id: "lunch", label: "Lunch out", kind: "meal", keys: [...FOOD, "shop:deli", "shop:cafe"], minutes: [30, 60], hours: [11, 15] },
   dinner: { id: "dinner", label: "Dinner out", kind: "meal", keys: FOOD, minutes: [50, 90], hours: [17, 22] },
   drink: { id: "drink", label: "Out for a drink", kind: "evening", keys: ["shop:bar", "shop:restaurant"], minutes: [60, 150], hours: [17, 24] },
@@ -66,7 +68,7 @@ export const TASKS = {
   job_hunt: { id: "job_hunt", label: "At a staffing agency", kind: "errand", keys: ["shop:staffing"], anyShop: "Asking about work", minutes: [20, 45], hours: [9, 17] },
   cafe_work: { id: "cafe_work", label: "Working from a café", kind: "work", keys: ["shop:cafe", "shop:bakery"], minutes: [60, 120], hours: [7, 18] },
   study: { id: "study", label: "Studying", kind: "errand", keys: ["shop:cafe", "use:civic"], minutes: [60, 150], hours: [7, 21] },
-  walk: { id: "walk", label: "Out for a walk", kind: "stroll", keys: [], home: true, minutes: [25, 60], hours: [6, 21] },
+  walk: { id: "walk", label: "Out for a walk", kind: "stroll", keys: [], home: true, minutes: [25, 60], hours: [6, 21.5] },
 };
 
 //: The times on ``weekday`` (minutes from midnight, past 1440 after it) a place is open for a
@@ -286,8 +288,23 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
     const O = ix.byId.get(origin);
     const dist = (p) => (O ? Math.hypot(p.x - O.x, p.z - O.z) : 0);
     let best = null, bd = Infinity;
+    // A meal, a drink, a game, the gym, a haircut: time of their own, and not always the nearest
+    // place for it. Of the three looked at the middle one for distance is taken (never over
+    // LEISURE_REACH_M where a nearer one was drawn), so the way there is a real walk, ride or
+    // drive; an errand still takes the nearest of its three.
+    const leisure = !t.nearest && LEISURE_KINDS.has(t.kind) && !["coffee", "cafe_work"].includes(t.id);
     if (t.nearest) { for (const p of list) if (dist(p) < bd) { bd = dist(p); best = p; } }
-    else {
+    else if (leisure) {
+      const cum = drawWeights(list), total = cum[cum.length - 1], seen = [];
+      for (let k = 0; k < 3; k += 1) {
+        const v = r() * total;
+        let lo = 0, hi = cum.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] > v) hi = mid; else lo = mid + 1; }
+        seen.push(list[lo]);
+      }
+      seen.sort((a, b) => dist(a) - dist(b));
+      best = dist(seen[1]) <= LEISURE_REACH_M ? seen[1] : seen[0];
+    } else {
       // Three looked at, the nearest of them taken -- each looked at as often as it has room for
       // people (a supermarket more than a kiosk): drawn evenly, the Marina's six groceries were
       // sent the custom of sixty and a fifth of the shops nobody at all.
@@ -336,7 +353,11 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
     for (let i = 0; i < out.length; i += 1) {
       const a = out[i], b = out[i + 1];
       const g1 = b ? b.start : dayTo;
-      let e0 = Math.max(a.end + travel(a.place, P), lo2), e1 = Math.min(g1 - travel(P, b ? b.place : home) - len, hi2);
+      // (A walk from home is back indoors a few minutes before the next thing and after the last:
+      // someone whose work is out of doors by their own home was walking their loop one moment and
+      // on their round a few hundred metres off the next.)
+      const rest = t.kind === "stroll" ? 8 : 0;
+      let e0 = Math.max(a.end + travel(a.place, P) + rest, lo2), e1 = Math.min(g1 - travel(P, b ? b.place : home) - len - rest, hi2);
       if (e1 < e0) continue;
       if (open) {
         // The first of its open spells that holds the whole visit within this stretch.
@@ -585,7 +606,6 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
     if (chance(routine.meal_out_chance)) fit("dinner", 1050, 1260);
     if (chance(routine.evening_out_chance * 1.3)) fit("drink", 1170, 1350);
   }
-
   }
 
   // ---- home and to bed (none after a shift that runs past midnight)
@@ -651,7 +671,9 @@ export function settleGaps(plan, home, travel, seed = "") {
         else if (a.start - h0 >= 15) out.push({ kind: "home", start: h0, end: a.start, place: home, label: KIND_LABEL.home, by: h0 });
       } else if (a.place !== b.place) {
         const s0 = b.end + travel(b.place, a.place);
-        if (a.start - s0 >= 20) out.push({ kind: "stroll", start: s0, end: a.start, place: a.place, label: "Looking round the shops", outdoor: "stroll", seed: hash32(seed, Math.round(s0), "browse"), by: s0 });
+        // (Not before work that is itself out of doors, on a site or a round: its place is not where
+        // the round is walked, and they went from the shop windows to the site in one step.)
+        if (a.start - s0 >= 20 && !(a.kind === "work" && a.outdoor)) out.push({ kind: "stroll", start: s0, end: a.start, place: a.place, label: "Looking round the shops", outdoor: "stroll", seed: hash32(seed, Math.round(s0), "browse"), by: s0 });
       }
     }
     out.push(a);
