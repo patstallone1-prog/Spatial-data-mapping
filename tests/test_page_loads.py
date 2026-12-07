@@ -38,6 +38,12 @@ def page_module(out: Path, page: Path = PAGE) -> Path:
                 f'import({json.dumps((ROOT / "docs/world-streaming.mjs").as_uri())})', js)
     js = re.sub(r'import\(sharedAsset\("grass-strands\.mjs(?:\?rev=[^"\s]+)?"\)\)',
                 f'import({json.dumps((ROOT / "docs/grass-strands.mjs").as_uri())})', js)
+    # Any other checked-in module the page imports by its shared-asset URL, the same way: the
+    # page's own source, resolved locally (a module imported while the page loads -- the sky,
+    # the reflectance table -- was an http: URL Node refuses, and the load failed on it).
+    js = re.sub(r'import\(sharedAsset\("([\w./-]+\.mjs)(?:\?rev=[^"\s]+)?"\)\)',
+                lambda m: f'import({json.dumps((ROOT / "docs" / m.group(1)).as_uri())})'
+                if (ROOT / "docs" / m.group(1)).exists() else m.group(0), js)
     out.write_text(js, encoding="utf-8")
     return out
 
