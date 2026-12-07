@@ -47,7 +47,23 @@ export function restaurantLook(name, kind = "", tier = "casual", seed = 0) {
   const text = `${name || ""} ${kind || ""}`.toLowerCase();
   let key = (LOOK_WORDS.find(([, re]) => re.test(text)) || [])[0] || (tier === "dining" ? "fine" : "plain");
   const list = RESTAURANT_LOOKS[key];
-  return { ...list[Math.abs(Math.trunc(seed)) % list.length], look: key };
+  const n = Math.abs(Math.trunc(seed)) || 0;
+  return { ...list[n % list.length], look: key, seed: n, furniture: furnitureSet(n, tier) };
+}
+//: The furniture a place is fitted out with: one kind of chair, one kind of table and one kind of
+//: booth through the whole room (the owner, 12-06: "restaurants should stay consistent with only
+//: one type of chair and one type of table ... one type of booth"), picked by the place's own
+//: number, so the next place along the street is likely fitted out differently. Every frame is
+//: grained wood and every seat padded.
+export const FURNITURE_KINDS = {
+  chair: { counter: ["bistro", "ladder", "spindle"], casual: ["ladder", "bentwood", "spindle", "bistro"], dining: ["parsons", "ladder", "bentwood"] },
+  table: { counter: ["pedestal", "fourleg"], casual: ["pedestal", "fourleg", "trestle"], dining: ["fourleg", "pedestal", "trestle"] },
+  booth: { counter: ["plain", "channel"], casual: ["channel", "plain", "button"], dining: ["button", "channel"] },
+};
+export function furnitureSet(seed = 0, tier = "casual") {
+  const t = tier === "dining" ? "dining" : tier === "counter" ? "counter" : "casual", n = Math.abs(Math.trunc(seed)) >>> 0;
+  const pick = (list, salt) => list[(Math.imul(n ^ salt, 2654435761) >>> 0) % list.length];
+  return { chair: pick(FURNITURE_KINDS.chair[t], 0x51), table: pick(FURNITURE_KINDS.table[t], 0x7d3), booth: pick(FURNITURE_KINDS.booth[t], 0xb1e) };
 }
 //: Where pictures hang on a wall ``len`` long with ``openings`` ([from, to, sill, head]) and
 //: things standing against it (``against``: [from, to] along it): the middles of the clear
@@ -82,6 +98,30 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
   const metalTop=material(0xc9d0d2), chrome=material(0xdfe4e6), plastic=material(finish.seat||0xc8452f),
     vinyl=material(finish.vinyl||0x7e2b27), darkWood=material(finish.darkWood||0x5b3a24), linen=material(0xf4f1e8),
     velvet=material(finish.fabric||0x3d4f5c), screen=material(0x1d3b4a), lamp=material(0xffd27a), boxes=material(0xb08d5e);
+  // The place's furniture (restaurantLook's ``furniture``; a room drawn without one takes its
+  // name's number).
+  const kit=finish.furniture||furnitureSet([...String(name||"")].reduce((h,ch)=>Math.imul(h^ch.charCodeAt(0),16777619)>>>0,2166136261),plan.service?.style);
+  // Wood with a grain (a canvas, tinted by each wood's colour), for every frame, leg and top that
+  // is wood; and the padding: a soft-edged block for every seat and back.
+  let grain=null;
+  if(doc?.createElement){
+    const c=doc.createElement("canvas");c.width=64;c.height=256;const g=c.getContext("2d");
+    if(g){g.fillStyle="#ffffff";g.fillRect(0,0,64,256);
+      for(let i=0;i<48;i++){g.fillStyle=`rgba(60,32,12,${(.12+((i*13)%9)/45).toFixed(3)})`;g.fillRect((i*37)%64,0,1+(i%3),256);}
+      for(let k=0;k<5;k++){g.fillStyle="rgba(50,26,10,.14)";g.beginPath?.();g.ellipse?.(10+(k*23)%44,(k*61)%256,2.5,12,0,0,Math.PI*2);g.fill?.();}
+      grain=new T.CanvasTexture(c);grain.colorSpace=T.SRGBColorSpace;grain.wrapS=grain.wrapT=T.RepeatWrapping;}
+  }
+  const grained=(c)=>{const k="grain"+c;if(!surfaces.has(k))surfaces.set(k,new T.MeshLambertMaterial({color:c,map:grain,emissive:new T.Color(c).multiplyScalar(.22)}));return surfaces.get(k);};
+  const frameWood=grained(finish.darkWood||0x5b3a24), seatWood=grained(finish.wood||0x9a6742);
+  const padding=material(finish.vinyl||finish.fabric||0x7e2b27), pad2=material(finish.fabric||finish.vinyl||0x705749);
+  function cushionGeometry(){
+    // A unit block with its edges rounded over and its faces crowned: one padded seat.
+    const S=new T.Shape(),h=.5,r=.2;
+    S.moveTo(-h+r,-h);S.lineTo(h-r,-h);S.quadraticCurveTo(h,-h,h,-h+r);S.lineTo(h,h-r);S.quadraticCurveTo(h,h,h-r,h);
+    S.lineTo(-h+r,h);S.quadraticCurveTo(-h,h,-h,h-r);S.lineTo(-h,-h+r);S.quadraticCurveTo(-h,-h,-h+r,-h);
+    const g=new T.ExtrudeGeometry(S,{depth:.7,bevelEnabled:true,bevelThickness:.15,bevelSize:.14,bevelSegments:3,curveSegments:4});
+    g.center();g.scale(1/1.28,1/1.28,1);g.computeVertexNormals();return g;
+  }
   const matrix=new T.Matrix4(),rot=new T.Quaternion(),pos=new T.Vector3(),scale=new T.Vector3();
   const identity=new T.Matrix4();let frame=identity;
   // Every place to sit, in the room's own metres: where the seat is and the way a sitter faces
@@ -92,12 +132,12 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
     seats.push({x:at.x,y:at.y,z:at.z,yaw:Math.atan2(-(ahead.x-at.x),-(ahead.z-at.z))});
   }
   function primitive(kind,x,y,z,w,h,d,m){
-    if(!geo.has(kind))geo.set(kind,kind==="box"?new T.BoxGeometry():new T.CylinderGeometry(.5,.5,1,20));
+    if(!geo.has(kind))geo.set(kind,kind==="box"?new T.BoxGeometry():kind==="cushion"?cushionGeometry():new T.CylinderGeometry(.5,.5,1,20));
     const key=kind+m.uuid;if(!batches.has(key))batches.set(key,{geometry:geo.get(kind),m,instances:[]});
     matrix.compose(pos.set(x,y,z),rot,scale.set(w,h,d)).premultiply(frame);
     batches.get(key).instances.push(matrix.clone());
   }
-  const box=(...a)=>primitive("box",...a),round=(...a)=>primitive("round",...a);
+  const box=(...a)=>primitive("box",...a),round=(...a)=>primitive("round",...a),pad=(...a)=>primitive("cushion",...a);
   //: A whole geometry (a place laid: tableware.mjs) at (x, y, z) turned ``yaw``, instanced with the
   //: rest of its kind.
   const turn=new T.Quaternion(),UP=new T.Vector3(0,1,0);
@@ -202,8 +242,17 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
       if(four){box(0,.792,0,w+.12,.012,.88,linen);for(const s of [-1,1]){box(0,.7,s*.44,w+.12,.17,.012,linen);box(s*(w/2+.06),.7,0,.012,.17,.88,linen);}}
       else{round(0,.792,0,w+.12,.012,w+.12,linen);round(0,.7,0,w+.1,.17,w+.1,linen);}
     }
-    // Legs: a chrome pedestal at a counter place, turned wood at a diner (hidden under the cloth in fine dining).
-    for(const x of four?[-.42,.42]:[0]){round(x,.36,0,.08,.72,.08,tier==="counter"?chrome:darkWood);round(x,.04,0,.38,.045,.38,tier==="counter"?chrome:edge);}
+    // Legs, the place's one kind of table (kit.table): a pedestal and its foot, four square legs
+    // under an apron, or a trestle's two ends on a stretcher. Grained wood; a counter place's
+    // pedestal stays chrome under its metal top.
+    const legWood=tier==="counter"&&kit.table==="pedestal"?chrome:frameWood, reach=four?w/2-.07:w*.33;
+    if(kit.table==="fourleg"){
+      for(const x of [-reach,reach])for(const z of four?[-.31,.31]:[-reach,reach])box(x,.37,z,.055,.74,.055,legWood);
+      box(0,.69,0,reach*2,.07,four?.62:reach*2,legWood);
+    }else if(kit.table==="trestle"){
+      for(const x of [-reach,reach]){box(x,.37,0,.06,.7,four?.5:.42,legWood);box(x,.03,0,.09,.06,four?.62:.52,legWood);}
+      box(0,.2,0,reach*2,.06,.06,legWood);
+    }else for(const x of four?[-.42,.42]:[0]){round(x,.36,0,.08,.72,.08,legWood);round(x,.04,0,.38,.045,.38,tier==="counter"?chrome:legWood);}
     // The chairs where the plan has them (restaurant-room.mjs tableParts), each turned to face
     // the table; at a booth its benches. Corner tables have a chair on each open side.
     const parts=tableParts(f).local;
@@ -229,26 +278,36 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
     else{box(0,.84,0,.14,.12,.08,dark);box(0,.91,0,.11,.02,.06,white);}
     if(tier!=="counter"){round(0,2.86,0,.02,.56,.02,dark);round(0,2.54,0,.33,.15,.33,tier==="dining"?brass:dark);round(0,2.455,0,.28,.02,.28,cream);}
   }
-  //: A chair at a table's side ``s`` (+z or -z): a moulded seat on a chrome frame at a counter
-  //: place, a wooden one at a diner, an upholstered one in fine dining.
+  //: A chair at a table's side ``s`` (+z or -z): the place's one kind (kit.chair), its frame grained
+  //: wood (a bistro chair's, black metal) and its seat padded: a ladder-back's rails, a bentwood's
+  //: hoop, a spindle-back's spindles, a parsons chair upholstered whole.
   function chair(tier,x,z,s){
     seat(x,z,s);
-    const legs=tier==="counter"?chrome:tier==="dining"?darkWood:wood;
+    const kind=kit.chair, cover=tier==="dining"?velvet:padding, legs=kind==="bistro"?dark:frameWood, back=z+s*.19;
     for(const dx of [-.17,.17])for(const dz of [-.15,.15])box(x+dx,.23,z+dz,.035,.46,.035,legs);
-    if(tier==="counter"){box(x,.46,z,.44,.05,.42,plastic);box(x,.7,z+s*.19,.42,.36,.04,plastic);}
-    else if(tier==="dining"){box(x,.47,z,.47,.09,.45,velvet);box(x,.76,z+s*.2,.45,.52,.07,velvet);box(x,.42,z,.47,.03,.45,darkWood);}
-    else{box(x,.46,z,.44,.05,.41,wood);box(x,.7,z+s*.18,.42,.36,.04,wood);box(x,.62,z+s*.18,.36,.04,.03,darkWood);}
+    box(x,.445,z,.44,.03,.41,legs);
+    if(kind==="parsons"){pad(x,.5,z,.47,.1,.45,cover);pad(x,.8,back,.45,.56,.08,cover);return;}
+    pad(x,.49,z,.42,.07,.39,cover);
+    for(const dx of [-.19,.19])box(x+dx,.72,back,.035,.52,.035,legs);
+    if(kind==="ladder"){for(const y of [.66,.79,.92])box(x,y,back,.38,.05,.025,seatWood);}
+    else if(kind==="bentwood"){box(x,.95,back,.42,.05,.04,seatWood);round(x,.74,back,.3,.03,.03,seatWood);pad(x,.84,back+s*.01,.32,.16,.05,cover);}
+    else if(kind==="spindle"){box(x,.96,back,.42,.06,.045,seatWood);for(const dx of [-.11,-.04,.04,.11])box(x+dx,.75,back,.02,.36,.02,seatWood);}
+    else{box(x,.94,back,.4,.04,.03,legs);pad(x,.8,back+s*.01,.38,.2,.05,cover);}
   }
-  //: One side of a booth: its frame and seat cushion, and a back to the shoulders (a banquette's
-  //: is tall and buttoned).
+  //: One side of a booth: a grained wood frame, a padded seat, and a padded back to the shoulders
+  //: (a banquette's tall): the place's one kind (kit.booth): channel-tufted (upright rolls),
+  //: button-tufted, or one plain cushion. Never the red moulded bench with a chrome frame the
+  //: counter places had (the owner, 12-06).
   function boothSide(tier,banquette,s){
     for(const dx of [-.4,.4])seat(dx,s*.76,s,.5);
-    const cushion=tier==="counter"?plastic:banquette?velvet:vinyl, body=tier==="counter"?chrome:darkWood;
-    box(0,.22,s*.76,1.56,.42,.5,body);box(0,.47,s*.76,1.53,.11,.48,cushion);
-    const back=banquette?.86:.62;
-    box(0,.5+back/2,s*.98,1.57,back,.13,cushion);
-    box(0,.52+back,s*1.0,1.6,.04,.17,body);
-    if(banquette)for(const dx of [-.5,0,.5])for(const dy of [.25,.55])round(dx,.5+dy,s*.915,.03,.012,.03,dark);
+    const cover=banquette?velvet:padding, back=banquette?.86:.62, kind=kit.booth;
+    box(0,.22,s*.76,1.56,.42,.5,frameWood);box(0,.43,s*.76,1.6,.03,.54,frameWood);
+    pad(0,.5,s*.74,1.5,.13,.48,cover);
+    box(0,.52+back/2,s*1.02,1.6,back+.06,.06,frameWood);
+    if(kind==="channel"){const n=5;for(let k=0;k<n;k++)pad((k-(n-1)/2)*1.5/n,.53+back/2,s*.96,1.5/n-.01,back,.12,cover);}
+    else{pad(0,.53+back/2,s*.96,1.5,back,.12,cover);
+      if(kind==="button")for(const dx of [-.5,-.17,.17,.5])for(const dy of [.25,.55])if(.5+dy<.5+back)round(dx,.5+dy,s*.895,.03,.012,.03,dark);}
+    box(0,.56+back,s*1.0,1.64,.045,.18,frameWood);
   }
   function appliance(id,x,w){
     const y=.94, z=.02;

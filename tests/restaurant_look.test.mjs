@@ -50,3 +50,22 @@ test("the room is built with its look: wall, wainscot and pictures drawn", async
   assert.ok(look.art.some((c) => colours.includes(c)), "a picture");
   assert.ok(!colours.includes(0xe4dccc), "no cream default wall");
 });
+
+test("each place has one chair, one table and one booth, and places differ (owner, 12-06)", async () => {
+  const { furnitureSet, FURNITURE_KINDS } = await import("../docs/city/restaurant-scene.mjs");
+  for (const tier of ["counter", "casual", "dining"]) {
+    const sets = new Set();
+    for (let n = 0; n < 40; n += 1) {
+      const f = furnitureSet(n, tier);
+      assert.deepEqual(furnitureSet(n, tier), f, "the same place is always fitted out the same");
+      assert.ok(FURNITURE_KINDS.chair[tier].includes(f.chair) && FURNITURE_KINDS.table[tier].includes(f.table) && FURNITURE_KINDS.booth[tier].includes(f.booth));
+      sets.add(JSON.stringify(f));
+    }
+    assert.ok(sets.size >= 4, `${tier}: ${sets.size} fit-outs over 40 places`);
+  }
+  assert.deepEqual(restaurantLook("A Pizza", "", "casual", 5).furniture, furnitureSet(5, "casual"));
+  // The counter places' red moulded bench on a chrome frame is gone: booths are grained wood, padded.
+  const src = (await import("node:fs")).readFileSync(new URL("../docs/city/restaurant-scene.mjs", import.meta.url), "utf8");
+  const booth = src.slice(src.indexOf("function boothSide("), src.indexOf("function appliance("));
+  assert.ok(!/plastic|chrome/.test(booth) && /frameWood/.test(booth) && /pad\(/.test(booth));
+});

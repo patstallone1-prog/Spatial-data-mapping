@@ -48,6 +48,8 @@ export function loadRules(json) {
   for (const key of ["start", "tolls", "managed_lanes", "enforcement", "items", "transit", "delivery", "business", "damage", "errands", "harm", "tasks"]) if (R[key]) walk(R[key]);
   R.damage.repair_cost = Object.fromEntries(Object.entries(json.damage.repair_cost).map(([k, v]) => [k, cur.money(v)]));
   R.vitals.health.hospital_bill = cur.money(json.vitals.health.hospital_bill);
+  if (json.vitals.health.revive_bill !== undefined) R.vitals.health.revive_bill = cur.money(json.vitals.health.revive_bill);
+  if (json.vitals.health.treatment) R.vitals.health.treatment = Object.fromEntries(Object.entries(json.vitals.health.treatment).map(([k, v]) => [k, cur.money(v)]));
   walk(R.vehicles.models); walk(R.jobs); walk(R.taxes.income); walk(R.taxes.payroll);
   walk(R.taxes.vehicle); walk(R.taxes.fuel);
   for (const key of ["violation_penalties"]) R.tolls[key] = R.tolls[key].map(cur.money);
@@ -566,7 +568,7 @@ export function newVitals(R, now) {
 //: work), back at night -- faster asleep at home or resting; health wearing slowly, quickly with
 //: no stamina left, mending in sleep; strength fading. In steps of at most a quarter hour, by the
 //: city's own clock. Time away (``away``) is lived as a day is: awake by day, at home by night.
-export function vitalsStep(R, v, to, { home = false, resting = false, working = false, away = false, comfort = 0 } = {}) {
+export function vitalsStep(R, v, to, { home = false, resting = false, working = false, away = false, comfort = 0, injury_cap = null } = {}) {
   const V = R.vitals;
   let t = Math.max(v.at ?? to, to - V.offline_catch_up_days * 86_400_000);
   const out = { ...v };
@@ -583,6 +585,10 @@ export function vitalsStep(R, v, to, { home = false, resting = false, working = 
     } else {
       out.stamina -= (V.stamina.awake_decay_per_hour + (working ? V.stamina.work_per_hour : 0)) * h;
     }
+    // Health mends by itself (the owner, 12-06), slowly up and about and faster resting, up to what
+    // the injuries still mending leave you (injury.mjs injuryCap); not while worn out.
+    const cap = Number.isFinite(injury_cap) ? injury_cap : R.vitals.max;
+    if (out.stamina > 0 && out.health < cap) out.health = Math.min(cap, out.health + (resting ? V.health.rest_heal_per_hour ?? 0 : V.health.heal_per_hour ?? 0) * h);
     out.health -= V.health.decay_per_day / 24 * h;
     if (out.stamina <= 0) out.health -= V.health.exhausted_loss_per_hour * h;
     out.strength = Math.max(V.strength.minimum, out.strength - V.strength.decay_per_day / 24 * h);

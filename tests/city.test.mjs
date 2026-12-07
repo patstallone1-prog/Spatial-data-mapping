@@ -357,7 +357,7 @@ test("stamina runs down by day and comes back at night; health and strength wear
   assert.ok(Math.abs(evening.stamina - (90 - 12 * 4.5)) < 1e-6, `stamina ${evening.stamina}`);
   const morning = vitalsStep(R, evening, WED_8 + 23 * 3_600_000, { home: true });   // the night at home
   assert.ok(morning.stamina > 95, `slept it back: ${morning.stamina}`);
-  assert.ok(evening.health < 100 && evening.health > 98, "health wears a little by day");
+  assert.equal(evening.health, 100, "health holds by day (the owner, 12-06: only injuries take it)");
   assert.ok(vitalsStep(R, { ...evening, health: 70 }, WED_8 + 23 * 3_600_000, { home: true }).health > 72, "and mends asleep");
   assert.ok(morning.strength < 20 && morning.strength > 18.5, "strength fades a little");
   // Two days without rest or food: stamina gone, then health with it.
@@ -456,14 +456,14 @@ test("put down, picked up, handed over; a faint and its bill", () => {
   assert.equal(wf.submit("ben", "pick_up", { found, at: { x: 1, z: 0 } }).ok, false, "a found thing is picked up once");
   assert.equal(w.submit("ben", "give_item", { to: "ana", item: "umbrella" }).ok, true);
   assert.equal(w.players.get("ana").inventory.umbrella, 1);
-  // A crash bad enough: out cold, woken at home, billed for the ambulance.
+  // A crash bad enough: dead, revived at the hospital (injury.mjs), billed for it.
   const hurt = w.submit("ana", "hurt", { amount: 40, cause: "crash", at: { x: 200, z: 0 } });
   assert.ok(hurt.vitals.health === 60);
   w.players.get("ana").vitals.health = 10;
   const out = w.submit("ana", "hurt", { amount: 30, cause: "crash" });
-  assert.equal(out.fainted.place, "home");
-  assert.equal(out.vitals.health, R.vitals.health.wake_health);
-  assert.ok(w.billing.open("player:ana").some((b) => b.kind === "medical" && b.amount === R.vitals.health.hospital_bill));
+  assert.ok(out.died, "health at nothing is death");
+  assert.equal(out.vitals.health, 50, "revived");
+  assert.ok(w.billing.open("player:ana").some((b) => b.kind === "medical" && b.amount === R.vitals.health.revive_bill));
 });
 
 test("a bus fare, a taxi meter and a delivery gig", () => {

@@ -196,7 +196,10 @@ export function installLaw(CityWorld, CityError) {
       if (p.driving) p.driving = null;
       this.log("arrest", { player: pid, offences: list.map((o) => o.crime) });
     }
-    return { outcome: want, fines: bills.map((b) => ({ bill: b.id, kind: b.kind, amount: b.amount })), total: bills.reduce((s, b) => s + b.amount, 0), court, home: p.home ? { building: p.home.building ?? null, x: p.home.x ?? null, z: p.home.z ?? null } : null };
+    const fines = bills.map((b) => ({ bill: b.id, kind: b.kind, amount: b.amount, memo: b.memo || null })), total = bills.reduce((s, b) => s + b.amount, 0);
+    // Arrested: held until arraignment, told as what happened inside (injury.mjs W.custody).
+    const custody = (want === "arrest" || outcome === "arrest") && this.custody ? this.custody(p, list.map((o) => o.crime), { fines, total, court }) : null;
+    return { outcome: want, fines, total, court, custody, home: p.home ? { building: p.home.building ?? null, x: p.home.x ?? null, z: p.home.z ?? null } : null };
   };
   //: You drove off, and an officer read the plate: each offence by post to the plate's owner, and
   //: evading on top -- a summons to court.

@@ -463,7 +463,11 @@ export function createPolice(api) {
       pose = { kind: "cuffed", f: Math.min(1, S.t / 0.9) };
       if (S.t > 0.9) { cuffsOn(true); S.cuffed = true; pose.mocap = hold("Cuffed"); }
       else if (S.held) hold(null);
-      if (S.t > 2.8) {
+      // The cuffs on: the rest is cut (the owner, 12-06) -- the frame held blue, ARRESTED, and you
+      // are let out where you came in (cutAway). The escort and the ride stay for the page that
+      // has no one to tell it (no ``arrestCut``). Held for the booking, 6 s at most.
+      if (api.arrestCut && S.t > 1.5 && (u.booked || S.t > 6)) { cutAway(u); return; }
+      if (S.t > 2.8 && !api.arrestCut) {
         S.step = "escort"; S.t = 0; S.door = carAt(u, WAIT_DOOR.side, WAIT_DOOR.ahead);
         // Round the car, not through it: by its corners where you stand on its other side.
         const l = carSide(u), a = carAhead(u), side = (you.x - u.x) * l.x + (you.z - u.z) * l.z, ahead = (you.x - u.x) * a.x + (you.z - u.z) * a.z;
@@ -609,6 +613,23 @@ export function createPolice(api) {
     send("police_stop", { offences: [...u.offences], outcome: "arrest", resisting: u.plateRead || u.resisting, officer: { name: u.name } }).then((r) => {
       u.booked = r.ok ? r : { fines: [], total: 0, court: null, error: r.error };
     });
+  }
+  //: Cut at the cuffs: the page holds the frame on them (api.arrestCut) and, when it is ready,
+  //: has you put back where you came in -- out of the cuffs, the officer and the car gone.
+  function cutAway(u) {
+    const S = u.stop;
+    S.step = "cut";
+    const home = homeAt();
+    const finish = () => {
+      pose = null; arrest = null; cuffsOn(false);
+      if (S.held) { api.stopMove?.(S.held); S.held = null; }
+      if (S.walking) { api.stopMove?.(S.walking); S.walking = false; }
+      api.stopMove?.();
+      placeAvatar(home.x, groundAt(home.x, home.z), home.z, home.yaw || 0);
+      avatarVisible(true);
+      done(u);
+    };
+    api.arrestCut(u.booked || { fines: [], total: 0, court: null }, home, finish);
   }
   function respawn(u) {
     const r = u.booked || {};

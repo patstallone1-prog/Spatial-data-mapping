@@ -21,31 +21,16 @@ test("a stay is told by how bad the injury is, never lower than you came in", ()
   for (const c of HOSPITAL_COMMANDS) assert.ok(PLAYER_COMMANDS.includes(c), c);
 });
 
-test("hit hard by a car: admitted, then the stay -- health, story, the insurer pays, let out at the door", () => {
+test("hit hard by a car: no ambulance any more -- you keep going, hurt, the injury kept (owner, 12-06)", () => {
   const w = new CityWorld(R, { now: NOON, seed: "h" });
   w.submit("me", "join", { name: "Pat", at: { x: 0, z: 0, lon: -122.437, lat: 37.80 } });
   const hit = w.submit("me", "collision", { kind: "hit_by_car", speed: 9, vehicle: { id: "veh:h", plate: "1HHH111", x: 0, z: 0, yaw: 0 } });
   assert.ok(hit.ok, hit.error);
-  assert.ok(hit.injury.hospital_h > 0);
-  assert.ok(hit.admitted && hit.admitted.hospital_h >= hit.injury.hospital_h);
-  assert.ok(w.players.get("me").vitals.health > 0, "down, not dead");
-  const bills = [...w.billing.bills.values()].length;
-  const r = w.submit("me", "hospital_stay", { at: { x: 40, z: -12 } });
-  assert.ok(r.ok, r.error);
-  const d = r.discharged, p = w.players.get("me");
-  assert.equal(d.injury, hit.injury.type);
-  assert.ok(d.story.length >= 4 && d.hours >= hit.injury.hospital_h);
-  assert.equal(d.paid_by, "the driver's insurer");
-  assert.equal([...w.billing.bills.values()].length, bills, "no bill of yours: the insurer pays");
-  assert.ok(p.vitals.health >= STAY[d.severity].health);
-  assert.deepEqual([p.x, p.z], [40, -12]);
-  assert.ok(p.mending && p.mending.until > w.now);
-  assert.equal(w.submit("me", "hospital_stay", {}).ok, false, "only once");
-  assert.ok(w.submit("me", "acknowledge_hospital", {}).ok);
-  assert.equal(w.players.get("me").discharged, null);
-  // A light knock is no stay.
-  const bump = w.submit("me", "collision", { kind: "hit_by_car", speed: 2, vehicle: { id: "veh:h2", x: 0, z: 0, yaw: 0 } });
-  assert.ok(bump.ok && !bump.admitted);
+  assert.ok(!hit.admitted, "not carried off");
+  const p = w.players.get("me");
+  assert.ok(p.vitals.health > 0 && p.vitals.health < 100);
+  assert.equal(p.injuries.at(-1).type, hit.injury.type);
+  assert.equal(w.submit("me", "hospital_stay", {}).ok, false, "no stay to tell");
 });
 
 test("the nearest clinic door in reach is where you are let out", () => {

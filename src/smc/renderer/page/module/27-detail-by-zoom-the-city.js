@@ -260,11 +260,22 @@ function requestFrame() {
 //: How far ahead of you the streaming looks: so many seconds on at your speed, and no further than this.
 const STREAM_LEAD_S = 4, STREAM_LEAD_M = 120;
 const streamLead = { x: 0, z: 0, t: 0, at: new THREE.Vector3() };
+//: The frame held as it is (the City's FATAL and ARRESTED screens, the owner 12-06): nothing is
+//: drawn or moved until it is let go. The frame is drawn once more and taken as a picture in the
+//: same turn (the canvas keeps no buffer, so a later read is blank), returned for the page to
+//: show under its tint -- the screen stays on that frame whatever the canvas does meanwhile.
+let frameHeld = false;
+window.kerbsideHoldFrame = (on) => {
+  frameHeld = Boolean(on) && !(META && renderer.xr.isPresenting);
+  if (!frameHeld) return null;
+  try { renderer.render(scene, camera); return renderer.domElement.toDataURL("image/jpeg", 0.86); } catch { return true; }
+};
 function animate(now) {
   // In the headset the session hands out the frames (renderer.setAnimationLoop), and every one
   // is drawn: a frame withheld there is a frame of nothing in front of your eyes.
   const xrFrame = META && renderer.xr.isPresenting;
   if (!xrFrame) requestFrame();
+  if (frameHeld && !xrFrame) return;
   now = now || performance.now();
   environmentController?.update(now,{indoors:Boolean(state.indoors)});
   // The shadows and the light off the street: looked at again when you have moved on or the sun has.
