@@ -258,3 +258,16 @@ test("every store has a door, and every door a handle; a low shop building is on
   // The wall's own picture has a row of painted windows a storey: a one-storey shop takes the bare wall.
   assert.match(read("src/smc/renderer/page/module/12-what-a-roof-is-made.js"), /: oneStoreyShop \? bareFacadeTextureFor\(material, seed\)\s+: isHome \? bareFacadeTextureFor\(material, seed\) : facadeTextureFor\(material, seed\)/);
 });
+
+test("a room stands behind the glass before the real one, and real rooms come sooner", () => {
+  class Recorder { constructor() { this.n = 0; this.out = -Infinity; } face() {} quad(m, a, b, c, d) { this.n += 1; for (const p of [a, b, c, d]) this.out = Math.max(this.out, p[2]); } box() { this.n += 6; } }
+  const { f, plan } = fronts.find((r) => r.f.category === "restaurant" && r.f.u1 - r.f.u0 > 5 && r.f.role === "public");
+  const rec = new Recorder(), depth = S.drawBackdrop(f, plan, rec, null, S.frontColours(f, plan, "#d8cdb8", street));
+  assert.ok(depth >= 1.4 && depth <= 6 && rec.n > 20, `depth ${depth}, ${rec.n} faces`);
+  assert.ok(rec.out < 0, "all of it is behind the wall");
+  const renderer = read("docs/storefront-renderer.mjs"), view = read("docs/city/view.mjs");
+  assert.match(renderer, /backdrop\.name = "store-backdrop"/);
+  assert.match(view, /const SHOP_PREVIEW = \{ near_m: 46, keep_m: 62, most: 9, every_ms: 160 \};\s+const SHOP_PREVIEW_AHEAD_M = 16;/);
+  assert.match(view, /ctx\.shopBackdrop\?\.\(id, false\)/);
+  assert.match(read("src/smc/renderer/page/module/30-the-living-city.js"), /shopBackdrop: \(id, on\) => \{ if \(!cityShopGuest\(id\)\) kbShopBackdrop\(id, on\); \}/);
+});

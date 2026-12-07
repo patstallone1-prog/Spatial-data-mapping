@@ -4775,13 +4775,19 @@ diffuseColor.rgb *= kbCloth;`);
   //: built every ``every_ms``, on foot; taken down past ``keep_m``, or once you drive (2026-11-26).
   //: (A drawn room behind the glass -- interior mapping -- was tried first: what it showed was not
   //: the room you then walked into, nor anyone in it.)
-  const SHOP_PREVIEW = { near_m: 26, keep_m: 36, most: 4, every_ms: 400 };
+  //: (Was 26 m, four rooms, one every 400 ms: walking down a street of shops outran them, and each
+  //: window showed the bare inside of its building until its room arrived.)
+  const SHOP_PREVIEW = { near_m: 46, keep_m: 62, most: 9, every_ms: 160 };
+  const SHOP_PREVIEW_AHEAD_M = 16;
+  let shopPreviewFrom = null;
   const shopPreviews = new Map();   // place id -> {room, x, z} (room null: the page's interior, or none)
   let shopPreviewAt = 0;
   function dropShopPreview(id) {
     const pv = shopPreviews.get(id);
     if (pv?.room) disposeRoom(pv.room);
     shopPreviews.delete(id);
+    // (Not while you are inside it: its own room is round you then.)
+    ctx.shopBackdrop?.(id, String(shop.place?.id) !== String(id));
   }
   function previewShops(now) {
     if (now - shopPreviewAt < SHOP_PREVIEW.every_ms) return;
@@ -4795,20 +4801,26 @@ diffuseColor.rgb *= kbCloth;`);
     let built = 0;
     for (const pv of shopPreviews.values()) if (Math.hypot(pv.x - you.x, pv.z - you.z) <= SHOP_PREVIEW.near_m) built += 1;
     if (built >= SHOP_PREVIEW.most) return;
-    let best = null, bestD = SHOP_PREVIEW.near_m;
+    // The shops ahead of the way you are walking first: one ahead counts as up to ahead_m nearer.
+    let hx = 0, hz = 0;
+    if (shopPreviewFrom) { const mx = you.x - shopPreviewFrom.x, mz = you.z - shopPreviewFrom.z, m = Math.hypot(mx, mz); if (m > 0.05) { hx = mx / m; hz = mz / m; } }
+    shopPreviewFrom = { x: you.x, z: you.z };
+    let best = null, bestD = Infinity;
     for (const pl of district.places || []) {
       if (!pl.shops?.length || !(pl.front || pl.inside) || shopPreviews.has(String(pl.id)) || String(shop.place?.id) === String(pl.id)) continue;
-      const d = Math.hypot(pl.x - you.x, pl.z - you.z);
-      if (d < bestD && storesAt(R, pl.keys).length) { bestD = d; best = pl; }
+      const dx = pl.x - you.x, dz = pl.z - you.z, d = Math.hypot(dx, dz);
+      if (d > SHOP_PREVIEW.near_m) continue;
+      const score = d - SHOP_PREVIEW_AHEAD_M * (d > 0.5 ? (dx * hx + dz * hz) / d : 0);
+      if (score < bestD && storesAt(R, pl.keys).length) { bestD = score; best = pl; }
     }
     if (!best) return;
     const id = String(best.id);
     // A building with its interior fitted shows that one (the page builds it, as it does a house's).
-    if (ctx.showFittedShop?.(best.id)) { shopPreviews.set(id, { room: null, x: best.x, z: best.z }); return; }
+    if (ctx.showFittedShop?.(best.id)) { shopPreviews.set(id, { room: null, x: best.x, z: best.z }); ctx.shopBackdrop?.(id, false); return; }
     let room = null;
     try {
       const F = shopFrame(best);
-      if (F) { room = buildRoom(best, F); globalThis.__kerbsideIndoorLight?.(room); room.name = "city-shop-seen"; group.add(room); shopPreviews.set(id, { room, F, x: best.x, z: best.z }); return; }
+      if (F) { room = buildRoom(best, F); globalThis.__kerbsideIndoorLight?.(room); room.name = "city-shop-seen"; group.add(room); shopPreviews.set(id, { room, F, x: best.x, z: best.z }); ctx.shopBackdrop?.(id, false); return; }
     } catch (error) { console.warn("kerbside: a shop's room from the street", error); }
     shopPreviews.set(id, { room, x: best.x, z: best.z });
   }

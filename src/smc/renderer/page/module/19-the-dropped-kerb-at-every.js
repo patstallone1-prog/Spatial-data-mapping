@@ -381,6 +381,15 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       drop.z = kerb.z;
       drop.ox = kerb.nx;
       drop.oz = kerb.nz;
+      // And at the edge the pavement is actually drawn to: where the walk is laid a little past
+      // the roadway's own edge (a corner piece, a wide walk by a junction), a drop begun at the
+      // roadway's edge left the walk standing between it and the street, and showed as a
+      // stepped trench set in from the kerb. Out to the walk's edge, to a metre and a half.
+      if (typeof pavementTopAt === "function") {
+        let out = 0;
+        while (out < 1.5 && pavementTopAt(drop.x - drop.ox * (out + 0.1), drop.z - drop.oz * (out + 0.1)) !== undefined) out += 0.1;
+        if (out > 0.05 && out < 1.5) { drop.x -= drop.ox * out; drop.z -= drop.oz * out; drop.depth += out; KERB_RULES.movedOut = (KERB_RULES.movedOut || 0) + 1; }
+      }
       const reach = drop.half + APRON_FLARE_M + drop.depth;
       drop.minX = drop.x - reach; drop.maxX = drop.x + reach;
       drop.minZ = drop.z - reach; drop.maxZ = drop.z + reach;

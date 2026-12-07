@@ -859,6 +859,68 @@ function patternCanvas(kind) {
   return c;
 }
 
+function inRing(x, y, ring) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if ((ring[i][1] > y) !== (ring[j][1] > y) && x < (ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) hit = !hit;
+  }
+  return hit;
+}
+/** What stands behind a front's glass until its real room is there: a plain shop a few metres
+ *  deep -- a floor, a back wall with a dado, side walls, a ceiling, a counter and shelves or
+ *  tables by its trade -- so that looking through a window gives a room to look into and not
+ *  the flat inside face of the building's far wall, which read as a board across half the glass.
+ *  It is drawn unlit in indoor tones, laid out by the front's id, and kept inside the footprint. */
+export function drawBackdrop(f, plan, mesher, material, col) {
+  if (f.role !== 'public' && f.role !== 'secondary') return 0;
+  const ring = plan.footprint?.coordinates?.[0], L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+  if (!ring || !(L > 0)) return 0;
+  const tx = (f.b[0] - f.a[0]) / L, ty = (f.b[1] - f.a[1]) / L;
+  const world = (u, n) => [f.a[0] + tx * u + f.normal[0] * n, f.a[1] + ty * u + f.normal[1] * n];
+  const u0 = f.u0 + 0.12, u1 = f.u1 - 0.12, B = Math.min(f.band_height_m, 4.2);
+  if (u1 - u0 < 1.2) return 0;
+  // As deep as stays inside the building: tried at 6 m, then shallower.
+  let D = 0;
+  for (const d of [6, 4.5, 3.2, 2.2, 1.4]) {
+    if ([[u0, d], [u1, d], [(u0 + u1) / 2, d], [u0, d / 2], [u1, d / 2]].every(([u, n]) => inRing(...world(u, -n - 0.1), ring))) { D = d; break; }
+  }
+  if (!D) return 0;
+  const rnd = k => hash01(f.id, k), q = (a, b, c, d, colour) => mesher.quad(material, a, b, c, d, colour);
+  const box = (u, v, n, w, h, d, colour) => mesher.box(material, u, v, n, w, h, d, colour, true);
+  const floors = ['#8d8478', '#9a8f7c', '#7f7a72', '#a39a8a'], walls = ['#b9b1a2', '#c2b8a4', '#aeb3ad', '#bdb0a0'];
+  const floor = floors[Math.floor(rnd('floor') * floors.length)], wall = walls[Math.floor(rnd('wall') * walls.length)];
+  q([u0, 0.02, -0.06], [u1, 0.02, -0.06], [u1, 0.02, -D], [u0, 0.02, -D], floor);
+  q([u0, B - 0.04, -D], [u1, B - 0.04, -D], [u1, B - 0.04, -0.06], [u0, B - 0.04, -0.06], shade(wall, 0.08));
+  q([u0, 1.0, -D], [u1, 1.0, -D], [u1, B - 0.04, -D], [u0, B - 0.04, -D], shade(wall, -0.1));
+  q([u0, 0.02, -D], [u1, 0.02, -D], [u1, 1.0, -D], [u0, 1.0, -D], shade(col.tenant, hsl(col.tenant)[2] > 0.5 ? -0.25 : 0.12));
+  q([u0, 0.02, -0.06], [u0, 0.02, -D], [u0, B - 0.04, -D], [u0, B - 0.04, -0.06], shade(wall, -0.04));
+  q([u1, 0.02, -D], [u1, 0.02, -0.06], [u1, B - 0.04, -0.06], [u1, B - 0.04, -D], shade(wall, -0.16));
+  const W = u1 - u0, wood = ['#6e5540', '#57493c', '#806a52'][Math.floor(rnd('wood') * 3)];
+  const eats = ['restaurant', 'cafe', 'bar', 'pizza', 'bakery', 'diner', 'fast_food'].includes(f.category);
+  if (D >= 3 && W >= 2.4) {
+    // A counter across part of the back, and what the trade has in front of it.
+    const cw = Math.min(W * 0.55, 4.5), cu = rnd('counter') < 0.5 ? u0 + 0.5 + cw / 2 : u1 - 0.5 - cw / 2;
+    box(cu, 0.52, -D + 1.0, cw, 1.0, 0.6, wood); box(cu, 1.05, -D + 1.0, cw + 0.06, 0.05, 0.68, shade(wood, 0.25));
+    for (let k = 0; k < 3; k += 1) box(cu, 1.5 + k * 0.45, -D + 0.16, cw, 0.04, 0.28, shade(wood, 0.1));
+    if (eats) {
+      const n = Math.max(1, Math.min(4, Math.floor(W / 1.9)));
+      for (let k = 0; k < n; k += 1) {
+        const tu = u0 + (W * (k + 0.5)) / n, tn = -1.2 - (k % 2) * 0.9;
+        box(tu, 0.74, tn, 0.8, 0.04, 0.8, shade(wood, 0.3)); box(tu, 0.37, tn, 0.08, 0.72, 0.08, '#3d3a37');
+        for (const side of [-1, 1]) { box(tu + side * 0.62, 0.45, tn, 0.4, 0.05, 0.4, '#4a4642'); box(tu + side * 0.8, 0.68, tn, 0.04, 0.5, 0.4, '#4a4642'); }
+      }
+    } else {
+      const n = Math.max(1, Math.min(3, Math.floor(W / 2.6)));
+      for (let k = 0; k < n; k += 1) {
+        const tu = u0 + (W * (k + 0.5)) / n, tn = -1.5 - (k % 2) * 0.8;
+        box(tu, 0.45, tn, 1.3, 0.9, 0.55, shade(wall, 0.12));
+        for (let j = 0; j < 4; j += 1) box(tu - 0.45 + j * 0.3, 1.02, tn, 0.2, 0.22, 0.3, FRONT_COLOURS[['R', 'B', 'G', 'O'][(k + j) % 4]][1]);
+      }
+    }
+  }
+  return D;
+}
+
 /** Draw one composed front (f.body) into `mesher`; lettering and read parts go to the caller's own. */
 export function drawBody(THREE, f, plan, kit) {
   const {mesher, col, mat, glassFor, text, pattern} = kit;
@@ -1070,6 +1132,9 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
   // The body's own three: every solid part is painted on its vertices and drawn with one of these.
   const painted = (roughness, metalness = 0) => new THREE.MeshStandardMaterial({vertexColors: true, roughness, metalness, side: THREE.DoubleSide});
   const mat = {matte: painted(0.84), satin: painted(0.5), metal: painted(0.32, 0.7)};
+  // (A room behind the glass before the real one is there: unlit, in its own indoor tones.)
+  const backdropMaterial = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide});
+  materialCache.set('body|backdrop', backdropMaterial);
   for (const [k, m] of Object.entries(mat)) materialCache.set(`body|${k}`, m);
   const pattern = kind => {
     if (!WALL_PATTERNS[kind] || typeof document === 'undefined') return null;
@@ -1120,6 +1185,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     if (!source.validation?.passed) return null;
     const plan = compose(source), tag = {surface: 'inferred_storefront', evidence: plan.evidence, canonicalGeometryModified: false};
     const group = new THREE.Group(), mesher = new Mesher(THREE), signMesher = new Mesher(THREE), walls = new Batch(THREE), signs = new Batch(THREE);
+    const backMesher = new Mesher(THREE);
     group.position.set(origin.x, origin.y, origin.z);
     for (const f of plan.facades) {
       const matrix = faceMatrix(THREE, f), flip = matrix.determinant() < 0;
@@ -1241,6 +1307,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
         },
       };
       drawBody(THREE, f, plan, kit);
+      if (extra.backdrop !== false) { backMesher.face(matrix); drawBackdrop(f, plan, backMesher, backdropMaterial, col); }
       // Awnings, lamps, read boards and blades, read pilasters and friezes: the reading's own
       // drawing, given the body's list (what was read, and what the body added in its colours).
       const body = f.body;
@@ -1253,6 +1320,12 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
       if (Object.values(parts).some(list => list.length)) drawObserved(THREE, {...f, observed: parts, palette: {...f.palette, accent: col.accent}}, matrix, signs, material, observedMaterial);
     }
     mesher.finish(group, tag);
+    // The stand-in rooms, as one mesh the page hides when a front's real room is shown.
+    const backdrop = new THREE.Group();
+    backdrop.name = "store-backdrop";
+    backMesher.finish(backdrop, {surface: 'storefront_backdrop', canonicalGeometryModified: false});
+    for (const mesh of backdrop.children) mesh.castShadow = mesh.receiveShadow = false;
+    group.add(backdrop);
     walls.finish(group, plan.evidence);
     const signGroup = new THREE.Group();
     signGroup.name = "mapped-store-signs";

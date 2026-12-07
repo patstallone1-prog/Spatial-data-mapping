@@ -191,3 +191,36 @@ test("concrete takes the sun warmer and brighter and the shade cooler and darker
   assert.match(M02, /irradiance \*= mix\(\$\{PROXY_LIGHT\.concrete\("shade"\)\}, \$\{PROXY_LIGHT\.concrete\("open"\)\}, kbLit\);/);
   assert.match(M02, /if \(scored\) shader\.fragmentShader = "#define KB_CONCRETE\\n" \+ shader\.fragmentShader;/);
 });
+
+// ---- docs/115: fill edges that follow what they lie between, squares that do not curl ----
+test("a strip of fill follows a slanted front in one piece and steps only at a real jump", () => {
+  const M16 = mod("16-the-rest-of-the-roadway.js");
+  const frontageStrips = new Function("FRONTAGE_MIN_M", `${lift(M16, "function frontageStrips(", "//: Where ``blocked(d)``")}\nreturn frontageStrips;`)(0.15);
+  // A front at a slant: the far edge runs 2.0 -> 3.0 m out over one metre along.
+  const slant = [];
+  frontageStrips((s) => [0.5, 2.5 + s], -0.5, 0.5, (s0, e0, s1, e1) => slant.push([s0, e0, s1, e1]));
+  assert.equal(slant.length, 1, "one four-sided piece");
+  assert.deepEqual(slant[0], [-0.5, [0.5, 2.0], 0.5, [0.5, 3.0]]);
+  // One house set back from the next at s = 0.1: square-ended pieces either side, no slant across.
+  const step = [];
+  frontageStrips((s) => [0.5, s < 0.1 ? 2.0 : 4.0], -0.5, 0.5, (s0, e0, s1, e1) => step.push([s0, e0[1], s1, e1[1]]));
+  assert.ok(step.length >= 2);
+  for (const [, f0, , f1] of step) assert.equal(f0, f1, "every piece square-ended");
+  const jump = step.find(([, f]) => f === 4.0)[0];
+  assert.ok(Math.abs(jump - 0.1) <= 0.07, `cut within a hand of the jump (${jump})`);
+  // Nothing to lay (pavement right up to the front): nothing laid.
+  const none = [];
+  frontageStrips(() => [1.0, 1.05], -0.5, 0.5, (...a) => none.push(a));
+  frontageStrips(() => null, -0.5, 0.5, (...a) => none.push(a));
+  assert.equal(none.length, 0);
+  // A strip is marked as paved only once its whole side is laid.
+  assert.match(M16, /stamps\.push\(\[ring, fill\.top \+ FRONTAGE_BELOW_M\]\)/);
+  assert.match(M16, /for \(const \[ring, top\] of stamps\) stampPavedRing\(ring, top\);/);
+});
+
+test("a walk off the street grid takes one frame for its whole length: squares are cut, not curled", () => {
+  assert.match(M02, /else if \(fixed\) \{ way = fixed\.way; ox = fixed\.ox; oz = fixed\.oz; s = 0; \}/);
+  assert.match(M02, /if \(best !== null && bestOff <= 20\) fixed = \{ way: best \* Math\.PI \/ 180, ox: 0, oz: 0 \};/);
+  // A driveway's drop begins at the edge the walk is drawn to.
+  assert.match(M19, /while \(out < 1\.5 && pavementTopAt\(drop\.x - drop\.ox \* \(out \+ 0\.1\), drop\.z - drop\.oz \* \(out \+ 0\.1\)\) !== undefined\) out \+= 0\.1;/);
+});

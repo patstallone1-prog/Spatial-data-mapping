@@ -1364,6 +1364,24 @@ NEAR_SURFACE.walkGrid ||= (() => {
       for (const p of grids) {
         if (seg.every((q) => { if (!q) return true; let d = ((Math.atan2(q[1], q[0]) * 180 / Math.PI) % 90 + 90) % 90 - p; d -= 90 * Math.round(d / 90); return Math.abs(d) <= 2.5; })) { grid = p * Math.PI / 180; break; }
       }
+      // Not on a grid the whole way (a walk round a bend, a kerb's return at a corner, a street at
+      // its own angle): still one frame for the whole walk, never one a segment. A frame a
+      // segment turned the squares with every segment, and round a bend they all curled in to
+      // one point. Squares laid straight are cut by the walk's edge instead, into the smaller
+      // rectangles and triangles a paver cuts there. The frame is the street grid most of the
+      // walk's length runs nearest to, or with none within 20 degrees its longest segment's own.
+      let fixed = null;
+      if (grid === null) {
+        let best = null, bestOff = Infinity, total = 0, longest = null;
+        for (const q of seg) { if (q) { total += q[2]; if (!longest || q[2] > longest[2]) longest = q; } }
+        for (const p of grids) {
+          let off = 0;
+          for (const q of seg) { if (!q) continue; let d = ((Math.atan2(q[1], q[0]) * 180 / Math.PI) % 90 + 90) % 90 - p; d -= 90 * Math.round(d / 90); off += Math.abs(d) * q[2]; }
+          if (total > 0 && off / total < bestOff) { bestOff = off / total; best = p; }
+        }
+        if (best !== null && bestOff <= 20) fixed = { way: best * Math.PI / 180, ox: 0, oz: 0 };
+        else if (longest) fixed = { way: Math.atan2(longest[1], longest[0]), ox: c[0][0], oz: c[0][1] };
+      }
       let s0 = 0;
       for (let i = 0; i + 1 < n; i += 1) {
         const q = seg[i];
@@ -1375,6 +1393,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
         if (E) { const into = (cx - E[0]) * nx + (cz - E[1]) * nz; if (into < 0) { nx = -nx; nz = -nz; } h = Math.abs(into); }
         let way, ox, oz, s;
         if (grid !== null) { way = grid; ox = 0; oz = 0; s = 0; }
+        else if (fixed) { way = fixed.way; ox = fixed.ox; oz = fixed.oz; s = 0; }
         else {
           // (The flip is carried on the way: +10 when "across" is the other side of the walk's left.)
           way = Math.atan2(uz, ux) + ((nx * -uz + nz * ux) < 0 ? 10 : 0);
