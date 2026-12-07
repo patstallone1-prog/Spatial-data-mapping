@@ -522,6 +522,38 @@ window.kerbsideMedianAt = (x, z, ux, uz) => medianStripAt(x, z, ux, uz);   // (f
 //: surveyed width, stopping at a house front or another carriageway, the same paving is laid at
 //: the same height (marked inferred: the survey says it is pavement, not what it looks like).
 //: A side whose width was never surveyed is left as it is.
+//: A strip of fill along a street side between two places (s0, s1: metres along from a station),
+//: its near and far edges where ``edgesAt(s)`` finds them ([near, far] out from the kerb, or null
+//: where there is nothing to lay). Where the edges run straight between the two -- a house front
+//: at a slant to the street, the back of a pavement that widens -- the strip is one four-sided
+//: piece with slanted edges; where they jump -- one house set back from the next -- it is cut at
+//: the jump into square-ended pieces. It was one square-ended slab a station, each as deep as
+//: its own station found: along a slanted front the slabs' ends stood out as a row of teeth, the
+//: same shape every metre, and each slab's overhang lay on the pavement beside it (2026-12-07).
+function frontageStrips(edgesAt, s0, s1, emit) {
+  const lays = (e) => e && e[1] - e[0] >= FRONTAGE_MIN_M;
+  const strip = (a, ea, b, eb, level) => {
+    const m = (a + b) / 2, em = edgesAt(m);
+    if (!lays(ea) && !lays(eb) && !lays(em)) return;
+    const straight = lays(ea) && lays(eb) && lays(em)
+      && Math.abs(em[0] - (ea[0] + eb[0]) / 2) < 0.06 && Math.abs(em[1] - (ea[1] + eb[1]) / 2) < 0.06;
+    if (straight) { emit(a, ea, b, eb); return; }
+    if (b - a <= 0.13 || level >= 4) {
+      if (lays(ea)) emit(a, ea, m, ea);
+      if (lays(eb)) emit(m, eb, b, eb);
+      return;
+    }
+    strip(a, ea, m, em, level + 1);
+    strip(m, em, b, eb, level + 1);
+  };
+  strip(s0, edgesAt(s0), s1, edgesAt(s1), 0);
+}
+//: Where ``blocked(d)`` first turns true between ``open`` (not blocked) and ``shut`` (blocked), to
+//: a centimetre or two: a probe every ten centimetres left an edge on a slant in ten-centimetre steps.
+function frontageEdge(blocked, open, shut) {
+  for (let k = 0; k < 3; k += 1) { const m = (open + shut) / 2; if (blocked(m)) shut = m; else open = m; }
+  return open;
+}
 function addFrontageFill() { return runSteps(addFrontageFillSteps()); }
 //: A side of a street at a time (a city's frontage, filled in one go, was a fifth of a second).
 function* addFrontageFillSteps() {
@@ -543,10 +575,13 @@ function* addFrontageFillSteps() {
     // reach of the footway.
     const outTo = (point, start) => {
       let to = start;
+      const blocked = (d) => {
+        const [px, pz] = point(d);
+        if (buildingAt(px, pz) || insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)) return true;
+        return pavementSurfaceAt(px, pz) !== null && d > start + 2 * FRONTAGE_PROBE_M;   // a footway beyond
+      };
       while (to + FRONTAGE_PROBE_M <= reach) {
-        const [px, pz] = point(to + FRONTAGE_PROBE_M);
-        if (buildingAt(px, pz) || insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)) break;
-        if (pavementSurfaceAt(px, pz) !== null && to > start + FRONTAGE_PROBE_M) break;   // a footway beyond
+        if (blocked(to + FRONTAGE_PROBE_M)) return frontageEdge(blocked, to, to + FRONTAGE_PROBE_M);
         to += FRONTAGE_PROBE_M;
       }
       return to;
@@ -635,21 +670,42 @@ function* addFrontageFillSteps() {
     // stations the slab still reaches it, and where neighbours overlap they are one plane and
     // one texture, so the join cannot be seen. (What overhangs a shorter neighbour is inside the
     // building that made it shorter.) Toward a station with nothing laid, only to the middle.
-    const reachAlong = (other) => FRONTAGE_STEP_M * (other && other.fill ? 0.75 : 0.52);
+    // (Now each station's strip follows the edges it lies between -- frontageStrips -- from half
+    // a step behind it to half a step ahead, a hair over its neighbours' so no line shows.)
+    const edge = inner + walk, lap = 0.02, stamps = [];
     for (let i = 0; i < stations.length; i += 1) {
-      const { fill } = stations[i];
+      const { fill } = stations[i], bridged = stations[i].kind === "bridged";
       if (!fill) continue;
-      const [nearX, nearZ] = fill.point(fill.from), [farX, farZ] = fill.point(fill.to);
-      const a = spine[Math.max(0, i - 1)], b = spine[Math.min(spine.length - 1, i + 1)];
+      const here = spine[i], a = spine[Math.max(0, i - 1)], b = spine[Math.min(spine.length - 1, i + 1)];
       const run = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const ux = (b[0] - a[0]) / run, uz = (b[1] - a[1]) / run;
-      const back = reachAlong(stations[i - 1]), ahead = reachAlong(stations[i + 1]);
-      const ring = [[nearX - ux * back, nearZ - uz * back], [farX - ux * back, farZ - uz * back],
-                    [farX + ux * ahead, farZ + uz * ahead], [nearX + ux * ahead, nearZ + uz * ahead]];
-      quad(ring, [fill.top, fill.top, fill.top, fill.top], ux, uz);
-      stampPavedRing(ring, fill.top + FRONTAGE_BELOW_M);
-      filledHere += FRONTAGE_STEP_M * (fill.to - fill.from);   // (each step counted once)
+      const nx = side * uz, nz = -side * ux;
+      const at = (s, d) => [here[0] + ux * s + nx * d, here[1] + uz * s + nz * d];
+      // The pavement's own outer edge and the frontage beside this place along the strip.
+      const edgesAt = (s) => {
+        const point = (d) => at(s, d);
+        let from = inner;
+        if (!bridged) {
+          from = inner + 0.05;
+          if (pavementSurfaceAt(...point(from)) === null) return null;
+          while (from < reach && pavementSurfaceAt(...point(from + FRONTAGE_PROBE_M)) !== null) from += FRONTAGE_PROBE_M;
+          if (from < reach) from = frontageEdge((d) => pavementSurfaceAt(...point(d)) === null, from, from + FRONTAGE_PROBE_M);
+          from = Math.abs(from - edge) <= 0.15 ? edge : from - lap;
+        }
+        const to = outTo(point, Math.max(from, inner + 0.05));
+        return [from, to];
+      };
+      const half = FRONTAGE_STEP_M / 2 + lap;
+      frontageStrips(edgesAt, i === 0 ? 0 : -half, i === stations.length - 1 ? 0 : half, (s0, e0, s1, e1) => {
+        const ring = [at(s0, e0[0]), at(s0, e0[1]), at(s1, e1[1]), at(s1, e1[0])];
+        quad(ring, [fill.top, fill.top, fill.top, fill.top], ux, uz);
+        // (Marked as paved once the whole side is laid: a strip marked at once was "pavement" to
+        // the next strip's own edge-finding, which then laid nothing where the two meet.)
+        stamps.push([ring, fill.top + FRONTAGE_BELOW_M]);
+        filledHere += (s1 - s0) * ((e0[1] - e0[0]) + (e1[1] - e1[0])) / 2;
+      });
     }
+    for (const [ring, top] of stamps) stampPavedRing(ring, top);
     // Where the footway was carried to the kerb, the kerb's face down to the road, to the kerb
     // of the pavement it was carried from.
     for (let i = 1; i < stations.length; i += 1) {
@@ -711,7 +767,7 @@ function ringCover(rings) {
 //: true on a lawn, park or planted lot, which is never paved over. Returns the meshes, by
 //: material, for the ground group.
 function addFrontageSetbacks(coveredAt) {
-  const sinks = new Map();
+  const sinks = new Map(), setbackStamps = [];
   for (const s of frontageSetbacks.splice(0)) {
     frontageSetbackStats.stations += 1;
     // From the footway's drawn outer edge, which can lie a little past the survey's reach.
@@ -737,23 +793,50 @@ function addFrontageSetbacks(coveredAt) {
     const key = `${s.color}|${s.opacity}`;
     if (!sinks.has(key)) sinks.set(key, { color: s.color, opacity: s.opacity, position: [], uv: [], index: [] });
     const sink = sinks.get(key);
-    const [nearX, nearZ] = s.point(s.from - 0.05), [farX, farZ] = s.point(d);
-    const half = FRONTAGE_STEP_M * 0.6, { ux, uz } = s;
-    const ring = [[nearX - ux * half, nearZ - uz * half], [farX - ux * half, farZ - uz * half],
-                  [farX + ux * half, farZ + uz * half], [nearX + ux * half, nearZ + uz * half]];
-    const base = sink.position.length / 3;
-    for (const [x, z] of ring) {
-      sink.position.push(x, s.top, z);
-      sink.uv.push((x * ux + z * uz) / WALK_UV_M, (z * ux - x * uz) / WALK_UV_M);
-    }
-    const ex = ring[1][0] - ring[0][0], ez = ring[1][1] - ring[0][1];
-    const fx = ring[3][0] - ring[0][0], fz = ring[3][1] - ring[0][1];
-    if (ez * fx - ex * fz > 0) sink.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    else sink.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
-    stampPavedRing(ring, s.top + FRONTAGE_BELOW_M);
-    frontageSetbackStats.paved += 1;
-    frontageSetbackStats.paved_m2 += FRONTAGE_STEP_M * (d - s.from);
+    const { ux, uz } = s, far0 = s.from + FRONTAGE_SETBACK_M;
+    // The strip's edges beside this place along it (frontageStrips): from the footway's back to
+    // the house front, the lawn, the car park or the underlay's end found there.
+    const edgesAt = (off) => {
+      const point = (q) => { const [x, z] = s.point(q); return [x + ux * off, z + uz * off]; };
+      let start = s.from;
+      if (pavementSurfaceAt(...point(start + FRONTAGE_PROBE_M)) !== null) {
+        while (start < s.from + FRONTAGE_SETBACK_M / 2 && pavementSurfaceAt(...point(start + FRONTAGE_PROBE_M)) !== null) start += FRONTAGE_PROBE_M;
+        start = frontageEdge((q) => pavementSurfaceAt(...point(q)) === null, start, start + FRONTAGE_PROBE_M);
+      }
+      if (!parkPavementAt(...point(start + 2 * FRONTAGE_PROBE_M))) return null;
+      const wall = (q) => Boolean(buildingAt(...point(q)));
+      const stop = (q) => { const [px, pz] = point(q); return coveredAt(px, pz) || insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)
+        || (q > start + 3 * FRONTAGE_SETBACK_PROBE_M && pavementSurfaceAt(px, pz) !== null) || !parkPavementAt(px, pz); };
+      let q = start;
+      while (q + FRONTAGE_SETBACK_PROBE_M <= far0) {
+        const next = q + FRONTAGE_SETBACK_PROBE_M;
+        // (To just past where the wall is found, so no strip of the underlay shows at its foot.)
+        if (wall(next)) { q = frontageEdge(wall, q, next) + 0.04; break; }
+        if (stop(next)) { q = frontageEdge(stop, q, next); break; }
+        q = next;
+      }
+      return [start - 0.03, q];
+    };
+    const half = FRONTAGE_STEP_M / 2 + 0.02;
+    let laid = 0;
+    frontageStrips(edgesAt, -half, half, (s0, e0, s1, e1) => {
+      const P = (off, q) => { const [x, z] = s.point(q); return [x + ux * off, z + uz * off]; };
+      const ring = [P(s0, e0[0]), P(s0, e0[1]), P(s1, e1[1]), P(s1, e1[0])];
+      const base = sink.position.length / 3;
+      for (const [x, z] of ring) {
+        sink.position.push(x, s.top, z);
+        sink.uv.push((x * ux + z * uz) / WALK_UV_M, (z * ux - x * uz) / WALK_UV_M);
+      }
+      const ex = ring[1][0] - ring[0][0], ez = ring[1][1] - ring[0][1];
+      const fx = ring[3][0] - ring[0][0], fz = ring[3][1] - ring[0][1];
+      if (ez * fx - ex * fz > 0) sink.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else sink.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      setbackStamps.push([ring, s.top + FRONTAGE_BELOW_M]);
+      laid += (s1 - s0) * ((e0[1] - e0[0]) + (e1[1] - e1[0])) / 2;
+    });
+    if (laid > 0) { frontageSetbackStats.paved += 1; frontageSetbackStats.paved_m2 += laid; }
   }
+  for (const [ring, top] of setbackStamps) stampPavedRing(ring, top);
   frontageSetbackStats.paved_m2 = Math.round(frontageSetbackStats.paved_m2);
   const meshes = [];
   for (const sink of sinks.values()) {

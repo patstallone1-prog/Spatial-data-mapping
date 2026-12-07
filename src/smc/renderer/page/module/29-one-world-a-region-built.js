@@ -677,6 +677,13 @@ function kbShopDoors(id) {
   const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
   return (entry?.doors || []).filter((d) => !d.atGrade).map((d) => ({ x: d.cx, z: d.cz, nx: d.nx, nz: d.nz }));
 }
+//: The stand-in room behind a shop's glass (storefront-renderer.mjs drawBackdrop), shown or hidden.
+function kbShopBackdrop(id, on) {
+  const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
+  const drawn = entry ? storeExteriorDrawn.get(entry.way) : null, back = drawn?.getObjectByName("store-backdrop");
+  if (back) back.visible = Boolean(on);
+  return Boolean(back);
+}
 //: The windows of its storefront, as { windows: [{x, z, width, sill, height}] }, or null.
 function kbShopWindows(id) {
   const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
