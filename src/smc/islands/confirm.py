@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
@@ -125,7 +126,7 @@ def centre_line_through(lines: Sequence[Sequence[tuple[float, float]]], ring: Se
     is at least a car's (4 m)."""
     for line in lines:
         pts = []
-        for (ax, ay), (bx, by) in zip(line, line[1:], strict=False):
+        for (ax, ay), (bx, by) in pairwise(line):
             L = float(np.hypot(bx - ax, by - ay))
             k = max(1, int(L / step_m))
             pts.extend((ax + (bx - ax) * i / k, ay + (by - ay) * i / k) for i in range(k))
