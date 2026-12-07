@@ -269,6 +269,7 @@ export class Roster {
   //: work from home) keep the work they were given.
   restaff(day, players = this.players || []) {
     this.staffedOn = day; this.players = players;
+    const began = typeof performance !== "undefined" ? performance.now() : 0;
     const workers = [];
     for (const p of this.people.values()) {
       if (p.visitor || p.infant || !p.role || ROLE_VEHICLE[p.role] || this.R.jobs.roles[p.role]?.outdoor) continue;
@@ -278,14 +279,11 @@ export class Roster {
     for (const p of workers) {
       const w = S.workOf(p.id);
       if (!w) continue;
-      const changed = p.work !== w.place || p.role !== w.role;
-      if (p.role !== w.role) {
-        const spec = this.R.jobs.roles[w.role];
-        p.role = w.role; p.uniform = spec.uniform || p.uniform; p.shift = hash32(p.id, w.role) % Math.max(1, spec.shifts.length);
-      }
+      const changed = p.work !== w.place;
       p.work = w.place; p.needsWork = false; p.position = w.position; p.title = w.title; p.pay = w.pay; p.jobSince = w.since;
       if (changed) { p._days = null; p._plans = null; }
     }
+    this.staffMs = typeof performance !== "undefined" ? Math.round(performance.now() - began) : 0;
     return S;
   }
   //: The jobs as dealt for ``day`` (dealt again when the day or the district has changed).

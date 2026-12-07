@@ -50,7 +50,8 @@ function msAt(hour) {
 
 test("the rules carry the calibration and say what it is for", () => {
   const D = R.density;
-  assert.ok(D.walks_seen > 0.05 && D.walks_seen < 0.5, `a share of walks seen: ${D.walks_seen}`);
+  // (Raised from 0.28 to 0.6 on 2026-12-07: the owner, walking the Marina, saw "barely a walker or a vehicle".)
+  assert.ok(D.walks_seen > 0.05 && D.walks_seen < 0.75, `a share of walks seen: ${D.walks_seen}`);
   assert.ok(D.walk_early_max >= 60 && D.walk_early_max <= 360);
   assert.ok(D.resident_outgoing_max >= 1 && D.resident_outgoing_max < 2);
   assert.ok(D.trim.share > 0 && D.trim.share <= 1 && D.trim.roles.includes("office_worker"));

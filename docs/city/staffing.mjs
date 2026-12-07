@@ -14,11 +14,11 @@
 // next). About one job in seventeen is vacant at any time (BLS JOLTS 2024: a job openings rate of
 // about 5 to 6%), each vacancy for a month on its own calendar: those, and the jobs nobody could
 // be found for, are the openings listed. Every half year, on a day of their own, a worker has an
-// even chance of looking for another job: one in the same line of work, within reach of the one
+// even chance of looking for another job: one in their own trade (a change of trade is their
+// career's, npc-economy.mjs, and is followed here the day it happens), within reach of the one
 // they have, paying about the same; with none such open they stay.
 
 import { hash32 } from "./people.mjs";
-import { ROLE_FAMILY } from "./npc-economy.mjs";
 
 export const STAFFING = {
   reach_home_m: 1500, reach_move_m: 1200, pay_band: 0.15, switch_days: 182, switch_chance: 0.5, replay_periods: 3,
@@ -158,7 +158,7 @@ export class Staffing {
     this.slots = []; this.byRole = new Map();
     // (And by line of work in 600 m cells, so a look for a job asks only the businesses near.)
     const CELL = 600, cellOf = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
-    this.byFamily = new Map(); this.byRoleCell = new Map();
+    this.byRoleCell = new Map();
     const file = (map, key, slot) => { let list = map.get(key); if (!list) map.set(key, list = []); list.push(slot); };
     const nearIn = (map, key, x, z, reach) => {
       const out = [], n = Math.ceil(reach / CELL), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
@@ -179,7 +179,6 @@ export class Staffing {
         if (!this.byRole.has(p.role)) this.byRole.set(p.role, []);
         this.byRole.get(p.role).push(slot);
         file(this.byRoleCell, `${p.role}|${cellOf(place.x, place.z)}`, slot);
-        file(this.byFamily, `${ROLE_FAMILY[p.role] || p.role}|${cellOf(place.x, place.z)}`, slot);
       }
     }
     // The workers dealt over the seats of their role: each to the business least staffed for its
@@ -218,9 +217,9 @@ export class Staffing {
       const job = this.jobs.get(id);
       if (hash32(id, "look", k) % 1000 >= S.switch_chance * 1000) continue;
       this.looked += 1;
-      const cur = job.slot, family = ROLE_FAMILY[cur.role] || cur.role;
+      const cur = job.slot;
       let best = null, bestD = Infinity;
-      for (const s of nearIn(this.byFamily, family, cur.x, cur.z, S.reach_move_m)) {
+      for (const s of nearIn(this.byRoleCell, cur.role, cur.x, cur.z, S.reach_move_m)) {
         if (s.place === cur.place || s.held.length >= s.need) continue;
         const d = Math.hypot(s.x - cur.x, s.z - cur.z);
         if (Math.abs(s.pay - cur.pay) > cur.pay * S.pay_band || d > S.reach_move_m) continue;

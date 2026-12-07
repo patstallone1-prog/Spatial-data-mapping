@@ -56,8 +56,7 @@ test("workers are spread so each business is about as well staffed as the next",
   for (const p of people.slice(0, 200)) assert.deepEqual(again.workOf(p.id), S.workOf(p.id));
   assert.equal(S.workOf("npc:5"), null);
   const w = S.workOf("npc:0");
-  // (A barista, or by now in another job of the same line of work.)
-  assert.ok(places.some((q) => q.id === w.place) && ["barista", "cook", "server"].includes(w.role) && w.pay > 0 && w.title);
+  assert.ok(w.place.startsWith("cafe") && w.role === "barista" && w.pay > 0 && w.title, "a barista stays a barista: a change of trade is their career's");
 });
 
 test("the ledger has every job, and the openings are the seats nobody holds", () => {
@@ -90,4 +89,21 @@ test("every half year, on a day of their own, half look for another job; they mo
   const phases = new Set(moved.map((r) => r.since % STAFFING.switch_days));
   assert.ok(phases.size > Math.min(40, moved.length / 3), `${phases.size} different days`);
   assert.deepEqual(base.summary(), sum);
+});
+
+test("the roster deals the jobs, the listings are the open seats, and the rules put more people out of doors", async () => {
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const fleet = read("docs/city/fleet.mjs"), view = read("docs/city/view.mjs"), routines = read("docs/city/routines.mjs");
+  assert.match(fleet, /if \(this\.staffedOn !== day && !p\.visitor && this\.list\.length\) this\.restaff\(day\);/);
+  assert.match(fleet, /p\.work = w\.place; p\.needsWork = false; p\.position = w\.position; p\.title = w\.title; p\.pay = w\.pay;/);
+  assert.match(view, /for \(const o of staff\.openings\(\)\) \{\s+if \(!mine\.has\(o\.role\)\) continue;/);
+  assert.match(view, /jobsLedger: \(\) => jobsLedger\(\), population:/);
+  // A day's plan: leisure goes to the middle of three for distance, and no window-shopping before outdoor work.
+  assert.match(routines, /best = dist\(seen\[1\]\) <= LEISURE_REACH_M \? seen\[1\] : seen\[0\];/);
+  assert.match(routines, /if \(a\.start - s0 >= 20 && !\(a\.kind === "work" && a\.outdoor\)\) out\.push/);
+  const D = R.density, T = R.routine;
+  assert.ok(T.stroll_chance >= 0.6 && T.homebody_share <= 0.15 && D.walks_seen >= 0.5 && R.households.cap >= 12 && D.trim.share <= 0.2);
+  assert.ok(D.represent.hi * D.represent.scale * D.walks_seen <= 1, "nobody's walks are seen more than once each");
+  const { TASKS } = await import("../docs/city/routines.mjs");
+  assert.ok(TASKS.groceries.minutes[1] <= 30 && TASKS.pharmacy.minutes[1] <= 15 && TASKS.hardware.minutes[1] <= 25, "a shop is in and out");
 });

@@ -7151,7 +7151,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
   function jobsLedger() {
     const staff = cityStaffing();
-    return staff ? { day: district.roster.staffedOn ?? null, summary: staff.summary(), rows: staff.rows(), openings: staff.openings() } : null;
+    return staff ? { day: district.roster.staffedOn ?? null, dealt_ms: district.roster.staffMs ?? null, summary: staff.summary(), rows: staff.rows(), openings: staff.openings() } : null;
   }
   // ---- what can be done here -------------------------------------------------------------------
   //: The actions open to you where you stand, each with its key: what the action bar shows.
