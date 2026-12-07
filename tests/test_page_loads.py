@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The app's own viewer (the browser map page it was cut from is no longer published).
 PAGE = ROOT / "docs" / "app-model.html"
 NODE = shutil.which("node")
+# The whole page built in Node (the ground under the road, every kerb and fence): about three
+# minutes on a laptop, longer on a CI runner shared with the other test workers.
+PAGE_TIMEOUT_S = 900
 
 
 def page_module(out: Path, page: Path = PAGE) -> Path:
@@ -54,7 +57,7 @@ def test_the_shipped_page_loads_without_an_error(tmp_path: Path) -> None:
         pytest.skip("no built page to load")
     module = page_module(tmp_path / "page.mjs")
     out = subprocess.run([NODE, str(ROOT / "tests" / "page_smoke" / "run.mjs"), str(ROOT), str(module)],
-                         capture_output=True, text=True, timeout=300)
+                         capture_output=True, text=True, timeout=PAGE_TIMEOUT_S)
     assert out.returncode == 0 and out.stdout.strip(), out.stdout[-2000:] + out.stderr[-2000:]
     result = json.loads(out.stdout.strip().splitlines()[-1])
     assert result["ok"], result
@@ -80,7 +83,7 @@ def test_bounded_installed_app_boots_with_real_cell_loading(tmp_path: Path) -> N
     result = subprocess.run(
         [NODE, str(ROOT / "tests/page_smoke/run.mjs"), str(ROOT), str(module),
          str(ROOT / "docs"), "?light=3&at=-122.429,37.798"],
-        capture_output=True, text=True, timeout=180,
+        capture_output=True, text=True, timeout=PAGE_TIMEOUT_S,
     )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
     state = json.loads(result.stdout.strip().splitlines()[-1])
@@ -99,7 +102,7 @@ def test_bay_area_full_detail_pages_load_mapped_ramps(tmp_path: Path, region: st
     module = page_module(tmp_path / "region.mjs", page)
     out = subprocess.run([NODE, str(ROOT / "tests" / "page_smoke" / "run.mjs"),
                           str(ROOT), str(module), str(assets)],
-                         capture_output=True, text=True, timeout=300)
+                         capture_output=True, text=True, timeout=PAGE_TIMEOUT_S)
     assert out.returncode == 0 and out.stdout.strip(), out.stdout[-2000:] + out.stderr[-2000:]
     result = json.loads(out.stdout.strip().splitlines()[-1])
     assert result["ok"] and result["ways"] > 1000, result
