@@ -40,6 +40,7 @@ import { REFUSE_COMMANDS, installRefuse } from "./refuse.mjs";
 import { Things } from "./things.mjs";
 import { SHOPPING_COMMANDS, installShopping } from "./shopping.mjs";
 import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
+import { INJURY_COMMANDS, deltaVWith, injuryCap, installInjury, mendingInjuries, pedestrianFatalChance, vehicleKg } from "./injury.mjs";
 import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
@@ -199,6 +200,7 @@ export class CityWorld {
       properties: this.registry.owned(p.account, "building").map(slim), bills: this.billing.open(p.account),
       sales_rate: salesRate(this.R, here.chain, this.laws), resident_days: (this.now - p.resident_since) / DAY,
       vitals: p.vitals, inventory: p.inventory, worn: p.worn, carry: this.carry(p), resting: p.resting, delivery: p.delivery, ride: p.ride, fainted: p.fainted,
+      injuries: mendingInjuries(p.injuries, this.now).map((j) => ({ type: j.type, severity: j.severity, cause: j.cause || null, at: j.at })), died: p.died || null, custody: p.custody || null, injury_cap: injuryCap(p.injuries, this.now),
       hands: p.hands, errand: p.errand, bookings: p.bookings || [], mortgages: p.mortgages || [], lease: p.lease, homes: this.registry.owned(p.account, "home").map(slim),
       ...this.enterpriseStatus(p),
     };
@@ -569,9 +571,12 @@ export class CityWorld {
     const p = this.player(pid);
     const loss = Math.max(0, Math.min(40, Number(amount) || 0));
     p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - loss) };
+    // Kept as an injury (injury.mjs): how bad by how much it took.
+    // (How bad by the health it took, as the injury bands have it: under 6 minor .. 55 and over critical.)
+    if (loss >= 3) (p.injuries ||= []).push({ type: String(cause || "injury"), severity: loss < 6 ? 1 : loss < 14 ? 2 : loss < 30 ? 3 : loss < 55 ? 4 : 5, at: this.now, cause: String(cause || "an accident") });
     this.log("hurt", { player: pid, loss, cause });
     if (p.vitals.health <= 0) this.faint(p, cause);
-    return { vitals: p.vitals, fainted: p.fainted };
+    return { vitals: p.vitals, fainted: p.fainted, died: p.died || null };
   }
   //: Resting where you are, or in bed at home: stamina comes back faster until you move on.
   cmd_rest(pid, { on = true, bed = null } = {}) {
@@ -585,29 +590,13 @@ export class CityWorld {
   atHome(p) { return Boolean(p.home && p.x !== undefined && Math.hypot(p.x - p.home.x, p.z - p.home.z) <= this.R.vitals.home_reach_m); }
   vitalsContext(p) {
     const away = this.now - (p.seen ?? this.now) > 90_000;
-    return { home: this.atHome(p), resting: Boolean(p.resting) && !away, working: Boolean(p.clocked), away };
+    // (Only the injuries that matter kept: those mending, and the last few.)
+    if ((p.injuries || []).length > 12) p.injuries = p.injuries.filter((j, i, all) => i >= all.length - 6 || mendingInjuries([j], this.now).length);
+    return { home: this.atHome(p), resting: Boolean(p.resting) && !away, working: Boolean(p.clocked), away, injury_cap: injuryCap(p.injuries, this.now) };
   }
-  //: Out cold: taken home (or to the clinic, without one) by ambulance, woken weak, and billed.
-  faint(p, cause) {
-    const V = this.R.vitals.health;
-    p.vitals = { ...p.vitals, health: V.wake_health, stamina: Math.max(p.vitals.stamina, V.wake_stamina) };
-    if (p.clocked) this.payWork(p, true);
-    p.resting = false; p.ride = null;
-    if (p.driving) {
-      // The car is left where it stopped.
-      const a = this.registry.get(p.driving.vehicle);
-      a.attrs.x = p.x; a.attrs.z = p.z;
-      p.parked[a.id] = { since: this.now, metered: false, offstreet: false, paid_until: this.now, tickets: 0, x: p.x, z: p.z };
-      p.driving = null;
-    }
-    const where = p.home ? { x: p.home.x, z: p.home.z, place: "home" } : { x: p.x, z: p.z, place: "the clinic" };
-    p.fainted = { at: this.now, cause, ...where };
-    if (where.x !== undefined) { p.x = where.x; p.z = where.z; }
-    const bill = this.billing.issue({ payer: p.account, payee: "business:hospital", kind: "medical", amount: V.hospital_bill,
-      memo: `Ambulance and care (${cause})`, at: this.now, due_days: 30, penalties: [Math.round(V.hospital_bill * 0.1)] });
-    this.log("fainted", { player: p.id, cause, bill: bill.id });
-    return bill;
-  }
+  //: Health at nothing: dead, and revived at the hospital (injury.mjs W.die). (Named as it was
+  //: when health at nothing was a faint, for the many places that call it.)
+  faint(p, cause) { return this.die(p, cause); }
 
   // ---- getting about ----------------------------------------------------------------------------
   //: Boarding a bus (the fare paid at the door) or getting into a taxi (the meter starts).
@@ -1049,7 +1038,7 @@ export class CityWorld {
     this.damage.set(target.key, d);
     // Bare hands on glass or steel hurt.
     const hurt = tool === "fists" ? this.R.tools.kinds.fists.hurts?.[spec.material] || 0 : 0;
-    if (hurt) p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - hurt) };
+    if (hurt) { p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - hurt) }; (p.injuries ||= []).push({ type: spec.material === "glass" ? "cut hand" : "bruised knuckles", severity: 1, at: this.now, cause: `punching ${spec.name.toLowerCase()}` }); }
     const out = { tool, joules: Math.round(joules), wear: Math.round(d.wear), break_j: spec.break_j, share: d.wear / spec.break_j, broken: false, hurt };
     if (d.wear >= spec.break_j) {
       d.broken = this.now; d.by = pid;
@@ -1398,7 +1387,7 @@ export class CityWorld {
     if (tool === "fists") {
       const hurts = this.R.tools.kinds.fists.hurts || {};
       out.hurt = pane ? (out.broke ? (hurts.glass || 0) : Math.round((hurts.glass || 0) / 2)) : hurts.steel || 0;
-      if (out.hurt) p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - out.hurt) };
+      if (out.hurt) { p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - out.hurt) }; (p.injuries ||= []).push({ type: pane ? "cut hand" : "bruised knuckles", severity: 1, at: this.now, cause: "punching a car" }); }
     }
     if (out.broke) {
       const owner = vehicle.owner || null;
@@ -1477,13 +1466,19 @@ export class CityWorld {
     };
     if (kind === "hit_by_car") {
       const injury = injuryFor(this.R, { speed, seed: `${pid}:${this.now}` });
-      p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - Math.min(95, injury.health)) };
+      // Killed outright by the seeded draw against the pedestrian fatality curve (injury.mjs:
+      // tougher than the average pedestrian); short of that, the band's health.
+      injury.risk = pedestrianFatalChance(speed);
+      injury.fatal = rng("pedestrian-fatal", pid, this.now)() < injury.risk;
+      const lost = injury.fatal ? p.vitals.health : Math.min(p.vitals.health, injury.health);
+      p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - lost) };
+      injury.health = Math.round(lost);
       p.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause: `hit by a car at ${Math.round(speed * 2.237)} mph` });
       if (vehicle?.id) { const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null); out.vehicle = this.damageVehicle(h, speed * 0.35, place, `hit ${p.name}`, { zone: "front" }); }
       out.injury = injury; out.paid_by = "the driver's insurer";
-      // Hurt badly enough to be carried: down until the ambulance has you, then the stay
-      // (hospital.mjs); the insurer pays.
-      if (injury.hospital_h > 0 || p.vitals.health <= 0) out.admitted = this.admit(p, injury, `hit by a car at ${Math.round(speed * 2.237)} mph`, out.paid_by);
+      // You keep going, hurt (injury.mjs: the injury holds your health down while it mends); at
+      // nothing it is death, and the hospital revives you.
+      if (p.vitals.health <= 0) out.died = this.die(p, `${injury.fatal ? `${injury.type}: ` : ""}hit by a car at ${Math.round(speed * 2.237)} mph`);
     } else if (kind === "hit_person") {
       if (!npc?.id) throw new CityError("nobody hit");
       const h = this.harmed(npc.id, "person", npc.name || null);
@@ -1502,16 +1497,16 @@ export class CityWorld {
       if (speed >= CRASH.dent_ms && !vehicle.parked) this.standWrecked(h, place);
       out.mine = damageMine(speed);
       const H = this.R.harm;
-      const loss = Math.round(Math.max(0, speed - this.R.vitals.health.crash_over_ms) * H.driver_crash_health_per_ms);
-      if (loss) {
-        p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - loss) };
-        const injury = injuryFor(this.R, { speed: speed * 0.5, seed: `${pid}:${this.now}` });
-        if (injury.severity >= 2) p.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause: "a car crash" });
-        out.hurt = loss;
-      }
-      if (vehicle.driver && speed * 0.5 >= 2.5) {
+      // Each car's change of speed by the other's share of the two masses (a bus hardly slows,
+      // the car it meets takes nearly all of it); you hurt by yours (injury.mjs occupantInjury).
+      const mineKg = vehicleKg(this.R, mine?.attrs?.model || mine?.model), otherKg = vehicleKg(this.R, vehicle.model);
+      const dvMine = deltaVWith(speed, mineKg, otherKg), dvOther = deltaVWith(speed, otherKg, mineKg);
+      const harm = this.occupantHurt(p, dvMine, `a crash into ${vehicle.plate || "a car"} at ${Math.round(speed * 2.237)} mph`);
+      if (harm.hurt) { out.hurt = harm.hurt; out.injury = harm.injury; }
+      if (harm.died) out.died = harm.died;
+      if (vehicle.driver && dvOther >= 2.5) {
         const dh = this.harmed(vehicle.driver, "person", vehicle.driverName || null);
-        const di = injuryFor(this.R, { speed: speed * 0.5, seed: `${vehicle.driver}:${this.now}` });
+        const di = injuryFor(this.R, { speed: dvOther, seed: `${vehicle.driver}:${this.now}` });
         dh.injuries.push({ type: di.type, severity: di.severity, at: this.now, cause: "a car crash" }); this.note(dh, `in a crash: ${di.type}`);
         out.driverInjury = di;
       }
@@ -2037,7 +2032,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...PHONE_COMMANDS]);
+  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
@@ -2057,6 +2052,8 @@ installWorkshop(CityWorld, CityError);
 installShopping(CityWorld, CityError);
 //: Your own stay in hospital when you are carried there (hospital.mjs).
 installHospital(CityWorld, CityError);
+//: Hurt and healing, dying and revived, treated at a clinic, held in custody (injury.mjs).
+installInjury(CityWorld, CityError);
 //: The carts, the litter cans and what is in them, emptied on the streets' runs (refuse.mjs).
 installRefuse(CityWorld, CityError, { things: (w) => (w._things ||= new Things(w.R, { seed: w.seed })) });
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).

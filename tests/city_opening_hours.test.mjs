@@ -10,6 +10,9 @@ import { bizOpen, openingEdges, startingHours } from "../docs/city/enterprise.mj
 import { attachRealHours, daySpan, formatWeek, hoursNote, hoursOfPlace, openAt, parseHours, realHoursOf, typicalWeek, weekSpan, TYPICAL_HOURS } from "../docs/city/opening-hours.mjs";
 import { dayPlan, openSpells, TASKS } from "../docs/city/routines.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
+import { HOURS as KEPT_HOURS } from "../docs/city/opening-hours.mjs";
+// These are the hours as kept; the game itself leaves every shop open round the clock (HOURS).
+KEPT_HOURS.roundTheClock = false;
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const RECORD = json("../docs/city/opening-hours.json");
@@ -148,4 +151,19 @@ test("the city's people run errands and eat out only where it is open then", () 
     }
   }
   assert.ok(checked > 200, `${checked} visits checked`);
+});
+
+test("every shop is open round the clock, and its own hours are kept (owner, 12-06)", async () => {
+  KEPT_HOURS.roundTheClock = true;
+  try {
+    const week = parseHours("Mo-Fr 09:00-17:00");
+    assert.equal(openAt(week, 1, 3), false, "the hours as kept: shut at three in the morning");
+    const note = hoursNote(week, 1, 3);
+    assert.equal(note.open, true); assert.equal(note.text, "open 24 hours");
+    assert.equal(note.kept.open, false, "and what the hours say is kept with it");
+    assert.equal(bizOpen({ week, hours: [9, 17] }, { weekday: 0, hour: 3, minute: 0 }), true);
+    assert.deepEqual(openingEdges({ week, hours: [9, 17] }, { weekday: 1, hour: 9, minute: 0 }), { first: false, last: false });
+    const { placeOpenAt } = await import("../docs/city/opening-hours.mjs");
+    assert.equal(placeOpenAt({}, { id: 1 }, ["bakery"], 0, 3), true);
+  } finally { KEPT_HOURS.roundTheClock = false; }
 });

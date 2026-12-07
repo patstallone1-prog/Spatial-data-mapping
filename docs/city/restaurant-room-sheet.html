@@ -4,6 +4,8 @@
      restaurant-scene.mjs), seen from above, for checking its seating by eye: chairs at their
      tables, nothing in the kitchen, ways through (docs/84-buildings.md).
      ?kind=american&w=12&d=14  (?room=./x.mjs&scene=./y.mjs draw other copies, for a before picture).
+     &seed=7 fits it out as place number 7 would be (its look and furniture); &eye=low looks across
+     the room from standing height instead of from above.
      window.sheetReady when drawn. -->
 <style>html,body{margin:0;height:100%;background:#222}canvas{display:block}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
@@ -14,22 +16,25 @@ import { loadRules } from "./core.mjs";
 const q = new URLSearchParams(location.search);
 const own = (name, fallback) => (/^\.\/[a-z0-9.-]+\.mjs$/.test(q.get(name) || "") ? q.get(name) : fallback);
 const { planRestaurant, restaurantService } = await import(own("room", "./restaurant-room.mjs"));
-const { restaurantScene } = await import(own("scene", "./restaurant-scene.mjs"));
+const { restaurantScene, restaurantLook } = await import(own("scene", "./restaurant-scene.mjs"));
 const R = loadRules(await (await fetch("rules.json")).json());
 const W = Number(q.get("w") || 12), D = Number(q.get("d") || 14);
 const plan = planRestaurant({ width: W, depth: D, doorX: Number(q.get("door") || 0) }, restaurantService(R, q.get("kind") || "american"));
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2b2b2b);
 scene.add(new THREE.HemisphereLight(0xf4f6f8, 0x6b6157, 1.8));
-const room = restaurantScene(THREE, plan, { doc: document, name: "Sheet" });
+const seed = q.get("seed"), low = q.get("eye") === "low";
+const finish = seed !== null && restaurantLook ? restaurantLook("Sheet", q.get("kind") || "", plan.service.tier || plan.service.style, Number(seed)) : {};
+const room = restaurantScene(THREE, plan, { doc: document, name: "Sheet", finish });
 // Seen from above: the ceiling hidden.
-room.traverse((o) => { if (o.isMesh && o.position.y > 3) o.visible = false; });
+if (!low) room.traverse((o) => { if (o.isMesh && o.position.y > 3) o.visible = false; });
 scene.add(room);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1); document.body.appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
-camera.position.set(0, Math.max(W, D) * 1.25, D / 2 + 0.01); camera.lookAt(0, 0, D / 2);
+if (low) { camera.position.set(W * 0.32, 1.6, 0.6); camera.lookAt(-W * 0.1, 0.6, D * 0.5); }
+else { camera.position.set(0, Math.max(W, D) * 1.25, D / 2 + 0.01); camera.lookAt(0, 0, D / 2); }
 renderer.render(scene, camera);
-document.title = `${plan.fixtures.length} fixtures, ${plan.seats.length} seats`;
+document.title = `${plan.fixtures.length} fixtures, ${plan.seats.length} seats ${JSON.stringify(finish.furniture || {})}`;
 window.sheetReady = true;
 </script>
 </body></html>

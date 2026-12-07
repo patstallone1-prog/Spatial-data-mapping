@@ -36,7 +36,7 @@ import { sweeperRun } from "./sweeper-run.mjs";
 import { createPlayerCasualty, nearestClinicDoor } from "./player-casualty.mjs";
 import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, damagePace, glassBroken, glassOf, impactOn, impactZone, personPose, struckBy, struckPose } from "./crash.mjs";
 import { createBodies } from "./bodies.mjs";
-import { carMeets, crashHarm, createShards } from "./crash-effects.mjs";
+import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
@@ -1259,6 +1259,36 @@ diffuseColor.rgb *= kbCloth;`);
   //: The form each person was last drawn in (0 a character, 1 jointed, 2 simple, 3 basic), and when.
   const formWas = new Map(), FORM_OF = new Map(), FORM_MEMORY_MS = 450, lockStats = { changes: 0, changesNear: 0, held: 0, near: 0, nearLow: 0, nearSum: 0, nearLowSum: 0, heldLowSum: 0, carChanges: 0, carChangesNear: 0, carHeld: 0 };
   let figuresWere = false, peopleDrawNo = 0;
+  //: Nobody is drawn in a wall or a doorway (the owner, 12-06: "stop characters rendering inside
+  //: of doorways or walls"). One going in or out of a door (``through``) or whose middle is in a
+  //: building is not drawn: they are in it. Those indoors are drawn where they are meant to be
+  //: (the shop you are in, a room seen through its window) as before. One stood against a wall is stepped off it until a body's width (BODY_CLEAR_M)
+  //: round them is clear of every building.
+  const BODY_CLEAR_M = 0.3, AROUND8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+  const wallStats = { hidden: 0, stepped: 0 };
+  function outOfWalls(list) {
+    const at = district?.city?.footprintAt?.bind(district.city);
+    if (!at) return list;
+    const out = [];
+    for (const p of list) {
+      if (p.ride === "bus" || p.ride === "taxi" || p.lift || Number.isFinite(p.at_y)) { out.push(p); continue; }
+      // (Indoors is meant: on the floor of the shop you are in, or placed in a room you see
+      // through its window, placeInShop.)
+      if (p.indoors && !p.through) { out.push(p); continue; }
+      if (p.through || at(p.x, p.z)) { wallStats.hidden += 1; continue; }
+      for (let k = 0; k < 4; k += 1) {
+        let vx = 0, vz = 0;
+        for (const [dx, dz] of AROUND8) if (at(p.x + dx * BODY_CLEAR_M, p.z + dz * BODY_CLEAR_M)) { vx -= dx; vz -= dz; }
+        if (!vx && !vz) break;
+        const L = Math.hypot(vx, vz) || 1;
+        p.x += (vx / L) * 0.08; p.z += (vz / L) * 0.08;
+        if (k === 0) wallStats.stepped += 1;
+      }
+      if (at(p.x, p.z)) { wallStats.hidden += 1; continue; }
+      out.push(p);
+    }
+    return out;
+  }
   function drawPeople(list, now, focus = null) {
     if (now - blendSweep > 2500) { blendSweep = now; for (const [id, st] of blends) if (now - st.lastNow > 3000) blends.delete(id); }
     const seen = peopleInView(list);
@@ -3405,9 +3435,13 @@ diffuseColor.rgb *= kbCloth;`);
         const dv = out ? out.dv_mps : impact;
         if (out) after = lead * Math.max(-0.4, out.after_mps);
         if (!out || out.lead !== "holds" || where.glass?.length) send("collision", { kind: "hit_object", speed: dv, where: { mine: where } }).then((r) => { if (r.ok) carMarks(); });
-        const amount = crashHarm(dv, H.crash_over_ms, H.crash_per_ms);
-        if (out?.text && impact > 1.5) notify(`${out.text}${amount ? ` -${amount} health.` : ""}`);
-        if (amount) send("hurt", { amount, cause: "crash" }).then((r) => r.ok && !out?.text && notify(r.fainted && gameNow() - r.fainted.at < 5000 * CLOCK.rate(clockTime()) ? "" : `Crashed at ${Math.round(impact * MPH)} mph: -${amount} health.`));
+        // You hurt by the change of speed you went through (injury.mjs occupantInjury: the crash
+        // studies' bands, and a hard enough one can kill).
+        if (dv * MPH >= 5) send("occupant_hurt", { dv, cause: `a crash at ${Math.round(impact * MPH)} mph` }).then((r) => {
+          if (!r.ok || r.died) return;
+          notify(`${out?.text && impact > 1.5 ? `${out.text} ` : `Crashed at ${Math.round(impact * MPH)} mph. `}${r.injury ? `${r.injury.type[0].toUpperCase()}${r.injury.type.slice(1)}, −${r.hurt} health` : ""}`.trim());
+        });
+        else if (out?.text && impact > 1.5) notify(out.text);
       }
       ctl.v = after; ctl.throttle *= 0.3; car.speed = ctl.v;
       if (ctl.park || ctl.lane) { ctl.park = null; ctl.lane = null; notify("Something is in the way: the wheel is yours."); }
@@ -3649,13 +3683,14 @@ diffuseColor.rgb *= kbCloth;`);
       // (Hit hard enough to stand where it is left: slid there before your eyes.)
       let restAt = { x: v.x, z: v.z, yaw: v.yaw };
       if (rel >= CRASH.dent_ms && !v.parked && meet.b.moved > 0.05) { slides.set(v.id, { t0: now, path: meet.b }); restAt = { x: meet.b.end.x, z: meet.b.end.z, yaw: meet.b.end.yaw }; }
-      send("collision", { kind: "hit_vehicle", speed: rel, other, where, vehicle: { id: v.id, plate: v.plate, ...restAt, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: district.roster?.people.get(owner)?.name } })
+      send("collision", { kind: "hit_vehicle", speed: rel, other, where, vehicle: { id: v.id, plate: v.plate, model: v.model || null, ...restAt, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: district.roster?.people.get(owner)?.name } })
         .then((r) => {
           if (!r.ok) { notify(r.error); return; }
           carMarks();
           if (r.offence) police.crime(r.offence, { x: v.x, z: v.z }, { victim: owner ? { id: owner, name: district.roster?.people.get(owner)?.name } : null, unseenVictim: Boolean(owner), plate: car.plate });
           if (owner) district.city?.forget(owner);
-          notify(`Crash at ${Math.round(rel * MPH)} mph into ${v.plate || "a car"}: it is ${r.vehicle.state}${r.mine ? `, yours ${r.mine.state}` : ""}.${r.hurt ? ` -${r.hurt} health.` : ""}${r.bill ? ` Its repair is billed to you: ${R.fmt(r.bill)}.` : ""}`);
+          if (r.died) { refresh(); return; }
+          notify(`Crash at ${Math.round(rel * MPH)} mph into ${v.plate || "a car"}: it is ${r.vehicle.state}${r.mine ? `, yours ${r.mine.state}` : ""}.${r.hurt ? ` ${r.injury?.type ? `${r.injury.type[0].toUpperCase()}${r.injury.type.slice(1)}, ` : ""}−${r.hurt} health.` : ""}`);
         });
       return;
     }
@@ -3737,6 +3772,8 @@ diffuseColor.rgb *= kbCloth;`);
   }
 
   // ---- your body: the bars, walking and sprinting ------------------------------------------------
+  //: The FATAL / ARRESTED moment or a card up (deathMoment, arrestMoment): one at a time.
+  const moments = { busy: false, shown: [] };
   const body = { walked: 0, sprint: 0, swim: 0, swimSprint: 0, tread: 0, since: performance.now(), sprintHeld: false, sprinting: false, faintSeen: 0, reporting: false };
   const self = () => view?.players.get(myId) || null;
   //: Everyone in the city's one world is in the city's one room, so players see each other walk
@@ -3844,18 +3881,20 @@ diffuseColor.rgb *= kbCloth;`);
     o.mode = m.mode; o.speed = m.speed; o.phase = swimming.phase; o.treading = m.treading; o.stamina = swimming.stamina;
     return o;
   }
-  //: Out cold (the books say so): your car left where it stopped, and you wake where you were taken.
-  function checkFainted() {
-    const p = self();
-    if (!p?.fainted || p.fainted.at <= body.faintSeen) return;
-    const first = body.faintSeen === 0 && gameNow() - p.fainted.at > 60_000 * CLOCK.rate(clockTime());
-    body.faintSeen = p.fainted.at;
-    if (first) return;   // an old faint, from before this page
+  //: Dead (the books say so, injury.mjs W.die): out of the car, the ride or the shop, and the
+  //: FATAL moment (deathMoment); once, the newest death, and none from before this page.
+  function exitAll() {
+    if (shop.place) leaveShop(true);
     if (car.active) { car.mesh?.removeFromParent(); car.mesh = null; car.active = false; }
     car.riding = null; transit.ride = null;
-    ctx.avatarVisible(true);
-    if (p.fainted.x !== undefined) ctx.moveAvatarTo(p.fainted.x, p.fainted.z);
-    notify(`You fainted (${p.fainted.cause}) and woke at ${p.fainted.place}. The ambulance bill is in Bills.`);
+  }
+  function checkFainted() {
+    const p = self();
+    if (!p?.died || p.died.at <= body.faintSeen || moments.busy) return;
+    const first = body.faintSeen === 0 && gameNow() - p.died.at > 60_000 * CLOCK.rate(clockTime());
+    body.faintSeen = p.died.at;
+    if (first) { send("acknowledge_death", {}); return; }   // an old death, from before this page
+    deathMoment(p.died);
   }
 
   // ---- things on the ground: found on the pavement, or put down ---------------------------------
@@ -8258,7 +8297,7 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : [...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people(), ...refuse.people()], now, focus);
+      drawPeople(court.active ? court.people() : outOfWalls([...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people(), ...refuse.people()]), now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -8344,6 +8383,7 @@ diffuseColor.rgb *= kbCloth;`);
     speedLimitAt, streets: () => district.streets, alongRoute, lane: (...a) => DRIVE_LANE(...a),
     patrolCars: () => { const out = new Map(); for (const v of [...visible.vehicles, ...(scan.vehicles || [])]) if (v && v.model === "patrol" && !v.parked && Number.isFinite(v.x) && !out.has(v.id)) out.set(v.id, { id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0 }); return [...out.values()]; },
     stationAt: () => { const st = R.law.dispatch.station, [sx, sz] = ctx.fromLonLat(st.lon, st.lat), at = me(), d = Math.hypot(sx - at.x, sz - at.z); return d < 450 ? { x: sx, z: sz } : { x: at.x + (sx - at.x) / d * 450, z: at.z + (sz - at.z) / d * 450 }; },
+    arrestCut: (booked, home, finish) => { arrestMoment(booked, home, finish); },
     exitCar: () => exitCar(), entering: () => Boolean(entry), placeAvatar: (...a) => ctx.placeAvatar(...a), avatarVisible: (on) => ctx.avatarVisible(on),
     animateWalk: (...a) => ctx.animateWalk?.(...a), faceYaw: (y) => { ctx.avatar.rotation.y = y; },
     playMove: (name, o) => ctx.playMove?.(name, o) || null, stopMove: (name) => ctx.stopMove?.(name),
@@ -9833,8 +9873,9 @@ diffuseColor.rgb *= kbCloth;`);
       noteIncident("crash", hit.x, hit.z, false);
       knockBack(dx, dz, hit.speed);
       const r = await send("collision", { kind: "hit_by_car", speed: hit.speed, vehicle: { id: hit.car, plate: v?.plate, x: hit.x, z: hit.z, yaw: hit.yaw } });
-      if (r.ok) notify(`Hit by a car (${v?.plate || "?"}) at ${Math.round(hit.speed * MPH)} mph: ${r.injury.type}, -${r.injury.health} health. ${r.paid_by ? `${r.paid_by[0].toUpperCase()}${r.paid_by.slice(1)} pays the hospital.` : ""}`);
-      if (r.ok && r.admitted) hurt.down(r, { x: me().x, z: me().z, yaw: hit.yaw });
+      // (No ambulance: you keep going, the injury kept; at nothing it is death -- refresh's check.)
+      if (r.ok && !r.died) notify(`Hit by a car at ${Math.round(hit.speed * MPH)} mph — ${String(r.injury.type).replace(/_/g, " ")}, −${r.injury.health} health`);
+      if (r.ok && r.died) refresh();
       return;
     }
     // Between the city's own people a crash with casualties is an event, not the traffic's
@@ -10075,9 +10116,63 @@ diffuseColor.rgb *= kbCloth;`);
 #city table{width:100%;border-collapse:collapse;font-size:12px}#city td{padding:2px 0;vertical-align:top}#city td:last-child{text-align:right;white-space:nowrap}
 #city .tabs{display:flex;gap:2px;flex-wrap:wrap;margin:4px 0 6px}#city .tabs button[aria-pressed=true]{background:#1f6feb;color:#fff}
 #city select,#city input{font:inherit;border:1px solid rgba(0,0,0,.2);border-radius:6px;padding:3px 5px;background:inherit;color:inherit}
-#city-hud{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:34;background:rgba(17,24,39,.86);color:#fff;border-radius:999px;
+#city-hud{position:fixed;left:16px;bottom:16px;z-index:34;background:rgba(17,24,39,.86);color:#fff;border-radius:999px;
  padding:5px 14px;font:12px/1.4 system-ui,sans-serif;white-space:nowrap;pointer-events:auto;cursor:pointer;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
 #city-hud b{font-weight:700}#city-hud .warn{color:#ffb4a8}
+#city-pops{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:36;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#city-pops .pop{min-width:140px;max-width:min(360px,80vw);padding:8px 18px 8px;border-radius:14px;background:rgba(12,16,24,.84);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+ box-shadow:0 8px 26px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,255,255,.06);color:#fff;text-align:center;font:600 13px/1.3 system-ui,sans-serif;animation:city-pop var(--life,3.8s) cubic-bezier(.2,.8,.2,1) forwards}
+#city-pops .amt{display:block;font:800 23px/1.1 system-ui,sans-serif;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+#city-pops .amt.neg{color:#ff5b5b}#city-pops .amt.pos{color:#46e08a}
+#city-pops .why{display:block;margin-top:3px;font:500 11.5px/1.3 system-ui,sans-serif;color:rgba(255,255,255,.72)}
+#city-pops .pop.note .why{margin:0;font:600 12.5px/1.35 system-ui,sans-serif;color:#fff}
+#city-moment[hidden],#city-story[hidden]{display:none!important}
+body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden])) #city-pops{opacity:0;transition:opacity .2s}
+#city-moment{position:fixed;inset:0;z-index:60;display:grid;background-size:cover!important;background-position:center!important;place-items:center;pointer-events:auto;-webkit-backdrop-filter:saturate(.4) contrast(1.06);backdrop-filter:saturate(.4) contrast(1.06);animation:city-moment-in .5s ease-out both}
+#city-moment::before{content:"";position:absolute;inset:0;pointer-events:none}
+#city-moment.fatal::before{background:radial-gradient(ellipse at center,rgba(170,0,10,.34) 0%,rgba(120,0,8,.56) 62%,rgba(40,0,2,.82) 100%);mix-blend-mode:multiply}
+#city-moment.fatal{box-shadow:inset 0 0 0 100vmax rgba(200,0,20,.16)}
+#city-moment.arrested::before{background:radial-gradient(ellipse at center,rgba(20,70,200,.32) 0%,rgba(10,40,140,.54) 62%,rgba(2,10,40,.82) 100%);mix-blend-mode:multiply}
+#city-moment.arrested{box-shadow:inset 0 0 0 100vmax rgba(30,80,220,.16)}
+#city-moment .word{position:relative}
+#city-moment .word{font:900 clamp(56px,11vw,148px)/1 system-ui,-apple-system,"Helvetica Neue",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#fff;
+ text-shadow:0 4px 40px rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.6);animation:city-word-in .9s cubic-bezier(.16,1,.3,1) both}
+#city-moment.fatal .word{color:#fff4f3}#city-moment.arrested .word{color:#f2f6ff}
+#city-moment.out{animation:city-moment-out .45s ease-in both}
+@keyframes city-moment-in{from{opacity:0}to{opacity:1}}@keyframes city-moment-out{to{opacity:0}}
+@keyframes city-word-in{0%{opacity:0;transform:scale(1.18);filter:blur(10px)}100%{opacity:1;transform:none;filter:none}}
+#city-story{position:fixed;inset:0;z-index:59;display:grid;place-items:center;background:rgba(4,8,14,.42);pointer-events:auto;animation:city-moment-in .35s ease-out both}
+#city-story .card{width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;padding:26px 26px 20px;border-radius:20px;color:#fff;
+ background:rgba(14,18,26,.93);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 24px 70px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.07);
+ font:14px/1.45 system-ui,-apple-system,"Helvetica Neue",sans-serif;text-align:center;animation:city-card-in .5s cubic-bezier(.16,1,.3,1) both}
+@keyframes city-card-in{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+#city-story .kick{font:700 11px/1 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+#city-story .card.fatal .kick{color:#ff8a8a}#city-story .card.arrested .kick{color:#8fb4ff}#city-story .card.treated .kick{color:#7fe0a8}
+#city-story h2{margin:8px 0 6px;font:800 21px/1.25 system-ui,sans-serif;letter-spacing:-.01em}
+#city-story .sub{margin:0 0 14px;color:rgba(255,255,255,.66);font-size:13px}
+#city-story .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 14px}
+#city-story .chip{padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.08);font-size:12px;color:rgba(255,255,255,.82)}
+#city-story ol{list-style:none;margin:4px 0 16px;padding:0;text-align:left;border-left:2px solid rgba(143,180,255,.35)}
+#city-story li{position:relative;margin:0 0 11px;padding-left:16px}
+#city-story li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:#8fb4ff;box-shadow:0 0 0 3px rgba(14,18,26,.93)}
+#city-story li .day{display:block;font:700 10.5px/1.3 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.45)}
+#city-story li .fx{display:block;font-size:11.5px;color:rgba(255,255,255,.5);margin-top:1px}
+#city-story .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+#city-story .stat{padding:9px 4px;border-radius:12px;background:rgba(255,255,255,.06)}
+#city-story .stat b{display:block;font:800 16px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#city-story .stat span{display:block;margin-top:3px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+#city-story .stat .dn{color:#ff8a8a}#city-story .stat .up{color:#7fe0a8}
+#city-story .money{margin:2px 0 14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);text-align:left}
+#city-story .row{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:13px;color:rgba(255,255,255,.8)}
+#city-story .row b{font-variant-numeric:tabular-nums;color:#fff}#city-story .row.total{margin-top:4px;padding-top:7px;border-top:1px solid rgba(255,255,255,.08);font-weight:700}
+#city-story .big{display:block;margin:6px 0 2px;font:800 34px/1.1 system-ui,sans-serif;color:#ff5b5b;font-variant-numeric:tabular-nums}
+#city-story .big.pos{color:#46e08a}
+#city-story .debt{display:block;font-size:12.5px;color:rgba(255,255,255,.62);margin-bottom:16px}
+#city-story .acts{display:flex;gap:8px;justify-content:center;margin-top:4px}
+#city-story button{min-width:120px;padding:10px 18px;border:0;border-radius:12px;background:#fff;color:#0c1118;font:700 14px/1 system-ui,sans-serif;cursor:pointer;transition:transform .12s,opacity .12s}
+#city-story button:hover{transform:translateY(-1px)}#city-story button:active{transform:none;opacity:.85}
+#city-story button.ghost{background:rgba(255,255,255,.1);color:#fff}
+@keyframes city-pop{0%{opacity:0;transform:translateY(10px) scale(.96)}7%{opacity:1;transform:none}82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
 #city-side{position:fixed;right:12px;top:var(--city-under,72px);z-index:37;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - var(--city-under,72px) - 130px);min-height:160px;overflow:auto;background:var(--cp,#fff);color:var(--ci,#16202a);
  border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.24);font:13px/1.4 system-ui,sans-serif;padding:12px}
 #city-side select{font:inherit;border:1px solid rgba(0,0,0,.2);border-radius:6px;padding:2px 4px;background:inherit;color:inherit}
@@ -10090,7 +10185,7 @@ diffuseColor.rgb *= kbCloth;`);
 #city-side table{width:100%;border-collapse:collapse;font-size:12px}#city-side td{padding:4px 4px 4px 0;vertical-align:top;border-top:1px solid rgba(128,128,128,.18)}
 #city-side table.wares td:nth-child(2){white-space:nowrap;text-align:right}#city-side table.wares td:last-child{text-align:right;white-space:nowrap}
 #city-side kbd{font:600 10px/1 ui-monospace,monospace;border:1px solid rgba(128,128,128,.55);border-radius:4px;padding:2px 4px;margin-left:2px;opacity:.85}
-#city-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:42px;z-index:35;display:flex;gap:3px;align-items:flex-end;padding:3px;background:rgba(17,24,39,.72);border-radius:10px}
+#city-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:35;display:flex;gap:3px;align-items:flex-end;padding:3px;background:rgba(17,24,39,.72);border-radius:10px}
 #city-bar .slot{position:relative;width:54px;height:54px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:7px;padding:3px;color:#fff;cursor:pointer;font:9px/1.05 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}
 #city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}
 #city-bar .slot em{position:absolute;left:3px;top:2px;font:600 9px/1 ui-monospace,monospace;opacity:.8;font-style:normal}
@@ -10140,7 +10235,7 @@ diffuseColor.rgb *= kbCloth;`);
 #city-profile .bar i{display:block;height:7px;border-radius:4px;background:linear-gradient(90deg,var(--c) var(--v),rgba(255,255,255,.14) var(--v))}
 #city-profile .bar b{text-align:right;font-weight:600}#city-profile .carry{opacity:.8;margin-top:4px;font-size:11px}#city-profile .gig{margin-top:3px;color:#7ee2a0;font-size:11px}
 #city-top[hidden],.city-card[hidden],#city-prompt[hidden],#city-hints[hidden]{display:none!important}
-#city-hints{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;z-index:34;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100vw - 32px);pointer-events:none}
+#city-hints{position:fixed;left:50%;transform:translateX(-50%);bottom:78px;z-index:34;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100vw - 32px);pointer-events:none}
 #city-hints button{pointer-events:auto;display:flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:4px 11px 4px 5px;background:rgba(17,24,39,.78);color:#fff;font:12.5px/1.3 system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25)}
 #city-hints button.off{color:#c9ced6;background:rgba(55,60,70,.7)}
 #city-hints kbd{min-width:20px;padding:2px 6px;border-radius:6px;background:#f3f4f6;color:#111;font:600 11.5px/1.2 system-ui,sans-serif;text-align:center}
@@ -10160,19 +10255,185 @@ diffuseColor.rgb *= kbCloth;`);
 @media (max-width:760px){.city-card{padding:7px 9px;font-size:11px}#city-profile .face{width:42px;height:42px}#city-profile .money{font-size:14px}#city-profile .bar{grid-template-columns:44px 1fr 20px}#city-top button{padding:5px 8px}}
 @media (prefers-color-scheme:dark){#city,#city-side{--cp:#1d2329;--ci:#e6edf3;--cm:#9aa6b1;--cb:#2a3138}}${THEME_CSS}${PROFILE_CSS}${ANIMALS_CSS}`;
   doc.head.append(Object.assign(doc.createElement("style"), { textContent: css }));
+  //: The bar under your items is gone (the owner, 12-06): your money and the time are in the top
+  //: bar. What is left of it -- a car's speed and lane, a bus's next stop, the water you are in --
+  //: is a small readout in the corner, only while there is something to read.
   const hudBox = Object.assign(doc.createElement("div"), { id: "city-hud", title: "The living city: open the City panel" });
   hudBox.onclick = () => openPanel();
   doc.body.append(hudBox);
+  //: What happens to your money, and what the city tells you, comes up over the middle of the
+  //: screen and goes (the owner, 12-06: "info pop ups like a red -$X then a line below in smaller
+  //: type for ______"): the amount, red out or green in, and under it what it was for.
+  const popBox = Object.assign(doc.createElement("div"), { id: "city-pops", role: "status" });
+  popBox.setAttribute("aria-live", "polite");
+  doc.body.append(popBox);
+  const POPS_MAX = 3;
+  function popUp(amount, why, life = 3.8) {
+    if (!ctx.enabled?.()) return;
+    const el = doc.createElement("div");
+    el.className = amount === null ? "pop note" : "pop";
+    el.style.setProperty("--life", `${life}s`);
+    if (amount !== null) el.append(Object.assign(doc.createElement("span"), { className: `amt ${amount < 0 ? "neg" : "pos"}`, textContent: `${amount < 0 ? "−" : "+"}${R.fmt(Math.abs(amount))}` }));
+    if (why) el.append(Object.assign(doc.createElement("span"), { className: "why", textContent: amount === null ? why : `for ${why.charAt(0).toLowerCase()}${why.slice(1)}` }));
+    popBox.append(el);
+    while (popBox.children.length > POPS_MAX) popBox.firstChild.remove();
+    setTimeout(() => el.remove(), life * 1000 + 100);
+  }
+  //: Your money's entries since last looked (the ledger's journal, by its numbers): each one that
+  //: moved your balance comes up. The first look, and a world swapped for another, only takes note.
+  let popSeq = null, popWorld = null;
+  function moneyPops(w, p) {
+    if (!w?.ledger || !p) return;
+    const j = w.ledger.journal, last = j.length ? j[j.length - 1].seq : 0;
+    if (popSeq === null || popWorld !== w.ledger && last < popSeq) { popSeq = last; popWorld = w.ledger; return; }
+    popWorld = w.ledger;
+    if (last <= popSeq) return;
+    const fresh = [];
+    for (let i = j.length - 1; i >= 0 && j[i].seq > popSeq; i -= 1) fresh.push(j[i]);
+    popSeq = last;
+    for (const e of fresh.reverse().slice(-POPS_MAX)) {
+      let mine = 0;
+      for (const [a, v] of e.lines) if (a === p.account) mine += v;
+      if (mine) popUp(mine, String(e.memo || e.kind || "").replace(/_/g, " ").trim() || null);
+    }
+  }
+  //: The moments that stop the game (the owner, 12-06). Dead: the frame held where it is, tinted
+  //: red, FATAL in the middle. Arrested, as the cuffs go on: held blue, ARRESTED. Then you are
+  //: back where you came in, and a card in the middle of the screen tells you what happened and
+  //: what it cost. (Module 27's kerbsideHoldFrame keeps the last frame up; not in a headset.)
+  const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; };
+  const momentBox = Object.assign(el("div"), { id: "city-moment" }); momentBox.hidden = true;
+  const storyBox = Object.assign(el("div"), { id: "city-story" }); storyBox.hidden = true;
+  storyBox.setAttribute("role", "dialog"); storyBox.setAttribute("aria-modal", "true");
+  doc.body.append(momentBox, storyBox);
+  const freezeFrame = (on) => { try { return globalThis.kerbsideHoldFrame?.(on) || false; } catch { return false; } };
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  //: The frame held and the word over it, for ``ms``; ``then`` (you put back) while it is still up.
+  async function heldMoment(kind, word, ms, then) {
+    moments.busy = true; moments.shown.push(kind);
+    const still = freezeFrame(true);
+    momentBox.style.background = typeof still === "string" ? `url(${still})` : "";
+    momentBox.className = kind; momentBox.hidden = false;
+    momentBox.replaceChildren(el("div", "word", word));
+    await pause(ms);
+    try { then?.(); } catch (e) { console.warn("[city] moment", e); }
+    freezeFrame(false);
+    await pause(260);
+    momentBox.classList.add("out");
+    await pause(440);
+    momentBox.hidden = true; momentBox.className = ""; momentBox.style.background = "";
+  }
+  //: A card in the middle: ``parts`` built into it, one button (or two) to go on.
+  function storyCard(kind, parts, actions = [{ label: "Continue" }]) {
+    return new Promise((ok) => {
+      const card = el("div", `card ${kind}`);
+      for (const p of parts) if (p) card.append(p);
+      const acts = el("div", "acts");
+      const close = (v) => { storyBox.hidden = true; storyBox.replaceChildren(); doc.removeEventListener("keydown", key, true); moments.busy = false; ok(v); };
+      const key = (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(e.key === "Enter" ? actions[actions.length - 1].value ?? true : actions[0].value ?? false); } };
+      for (const a of actions) { const b = el("button", a.ghost ? "ghost" : "", a.label); b.onclick = () => close(a.value ?? true); acts.append(b); }
+      card.append(acts);
+      storyBox.replaceChildren(card); storyBox.hidden = false;
+      moments.busy = true;
+      doc.addEventListener("keydown", key, true);
+      setTimeout(() => acts.lastChild?.focus?.(), 60);
+    });
+  }
+  const injuryWord = (j) => `${String(j.type || "injury").replace(/_/g, " ")}${j.severity ? ` · ${["", "minor", "moderate", "serious", "severe", "critical"][Math.max(1, Math.min(5, Math.round(j.severity)))]}` : ""}`;
+  const chips = (list) => { if (!list?.length) return null; const c = el("div", "chips"); for (const j of list.slice(0, 6)) c.append(el("span", "chip", injuryWord(j))); return c; };
+  const moneyRow = (label, value, cls = "") => { const r = el("div", `row ${cls}`); r.append(el("span", "", label), el("b", "", value)); return r; };
+  //: Dead: FATAL, then revived at the hospital, put back where you came in, the fee owed.
+  async function deathMoment(d) {
+    await heldMoment("fatal", "Fatal", 2800, () => {
+      exitAll();
+      const at = cityStart || { x: me().x, z: me().z };
+      ctx.moveAvatarTo(at.x, at.z, true);
+      ctx.avatarVisible(true);
+    });
+    const big = el("span", "big", `−${R.fmt(d.fee || 0)}`);
+    await storyCard("fatal", [
+      el("div", "kick", "Revived"),
+      el("h2", "", "You were rushed to the hospital and revived"),
+      el("p", "sub", `${String(d.cause || "your injuries").replace(/_/g, " ")} · back on your feet at ${Math.round(d.after?.health ?? 50)} health`),
+      chips(d.injuries),
+      big,
+      el("span", "debt", "Owed to the hospital — in Bills, due in 30 days"),
+    ]);
+    send("acknowledge_death", {});
+  }
+  //: Arrested: the police cut it at the cuffs (police.mjs cutAway); ARRESTED, out where you came
+  //: in, and the story of the days inside with what they did to you and your money.
+  async function arrestMoment(booked, home, finish) {
+    await heldMoment("arrested", "Arrested", 2600, finish);
+    const c = booked.custody || null;
+    const zone = R.clock?.zone || "America/Los_Angeles";
+    const court = booked.court ? new Date(booked.court).toLocaleString("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+    const parts = [el("div", "kick", c ? `${c.days} day${c.days === 1 ? "" : "s"} in custody` : "Booked and released")];
+    const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
+    parts.push(el("h2", "", "Released from Northern Station"));
+    parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    if (c?.events?.length) {
+      const ol = el("ol");
+      for (const e of c.events) {
+        const li = el("li");
+        const fx = ["health", "stamina", "strength"].filter((k) => e[k]).map((k) => `${e[k] > 0 ? "+" : "−"}${Math.abs(e[k])} ${k}`).join(" · ");
+        li.append(el("span", "day", `Day ${e.day}`), el("span", "", String(e.text || "").replace(/^Day \d+:\s*/, "").replace(/^./, (m) => m.toUpperCase())), fx ? el("span", "fx", fx) : "");
+        ol.append(li);
+      }
+      parts.push(ol);
+    }
+    if (c) {
+      const stats = el("div", "stats");
+      const stat = (label, a, b) => { const s = el("div", "stat"), v = el("b", "", Math.round(b)); if (Math.round(b) < Math.round(a)) v.className = "dn"; else if (Math.round(b) > Math.round(a)) v.className = "up"; s.append(v, el("span", "", label)); s.title = `${Math.round(a)} → ${Math.round(b)}`; return s; };
+      stats.append(stat("Health", c.before.health, c.after.health), stat("Stamina", c.before.stamina, c.after.stamina), stat("Strength", c.before.strength, c.after.strength));
+      const rec = el("div", "stat"); rec.append(el("b", "dn", c.record), el("span", "", c.record === 1 ? "Arrest" : "Arrests")); stats.append(rec);
+      parts.push(stats);
+    }
+    const money = el("div", "money");
+    for (const f of booked.fines || []) money.append(moneyRow(String(f.memo || f.kind || "Fine").replace(/_/g, " "), `−${R.fmt(f.amount || 0)}`));
+    money.append(moneyRow("Fines owed", `−${R.fmt(booked.total || 0)}`, "total"));
+    if (court) money.append(moneyRow("Court date", court));
+    if (c) money.append(moneyRow("Balance", R.fmt(c.after.balance)), moneyRow("Owed in bills", R.fmt(c.after.owed)));
+    parts.push(money);
+    await storyCard("arrested", parts);
+    send("acknowledge_custody", {});
+  }
+  //: Treatment at a clinic: the estimate first, in the middle; if you take it, healed whole and
+  //: walked out of the door with the fee shown.
+  async function treatmentMoment(place) {
+    if (moments.busy) return;
+    const q = await send("treatment_quote", {});
+    if (!q.ok) { notify(q.error || "The clinic can't see you now."); return; }
+    const quote = q.quote;
+    if (quote.missing < 1 && !quote.injuries.length) {
+      await storyCard("treated", [el("div", "kick", place?.name || "Clinic"), el("h2", "", "Nothing to treat"), el("p", "sub", "You're at full health with no injuries mending.")], [{ label: "OK" }]);
+      return;
+    }
+    const short = q.balance < quote.fee;
+    const yes = await storyCard("treated", [
+      el("div", "kick", place?.name || "Clinic"),
+      el("h2", "", "Treatment estimate"),
+      el("p", "sub", `Back to full health from ${100 - quote.missing}${quote.injuries.length ? `, ${quote.injuries.length} injur${quote.injuries.length === 1 ? "y" : "ies"} treated` : ""}`),
+      chips(quote.injuries),
+      el("span", "big", R.fmt(quote.fee)),
+      el("span", "debt", short ? `More than you have (${R.fmt(q.balance)}): the rest is billed to you` : `Paid from your balance (${R.fmt(q.balance)})`),
+    ], [{ label: "Not now", ghost: true, value: false }, { label: "Get treated", value: true }]);
+    if (!yes) return;
+    const r = await send("treatment", { fee: quote.fee });
+    if (!r.ok) { notify(r.error || "The clinic couldn't treat you."); return; }
+    leaveShop();
+    if (r.billed) popUp(-r.billed, "hospital treatment (billed)");
+    popUp(null, "Treated: back to full health", 3.6);
+  }
   let panel = null, tab = "you", notice = "", noticeAt = 0;
   //: The last few notices (for the headless harness: blowsNow).
   const noticeLog = [];
-  function notify(text) { if (!text) return; notice = text; noticeAt = Date.now(); noticeLog.push(text); if (noticeLog.length > 12) noticeLog.shift(); hud(); ctx.notify?.(text); }
+  function notify(text) { if (!text) return; notice = text; noticeAt = Date.now(); noticeLog.push(text); if (noticeLog.length > 12) noticeLog.shift(); popUp(null, String(text), 4.6); hud(); ctx.notify?.(text); }
   function hud() {
     const w = view, p = w?.players.get(myId);
-    const t = timeAt(gameNow());
-    const [lon, lat] = ctx.toLonLat(me().x, me().z);
-    const here = jurisdictionAt(R, lon, lat, district.county);
-    const bits = [`<b>${p ? R.fmt(w.ledger.balance(p.account)) : "Arriving…"}</b>`, clockHeld() ? `${t.label} (time held)` : t.label, here.name];
+    moneyPops(w, p);
+    // (Money, the time and the place are in the top bar; this is only what driving and riding say.)
+    const bits = [];
     timeButton.hidden = !world; timeButton.classList.toggle("on", clockHeld());
     if (car.active) {
       const limit = speedLimitAt(car.x, car.z) * MPH, mph = Math.abs(car.speed) * MPH;
@@ -10186,11 +10447,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (transit.ride?.route) { const v = routeBuses.find((x) => x.id === transit.ride.vehicle); if (v) bits.push(`${transit.ride.route} · next ${v.nextName || "—"}${transit.ride.stop ? " (stopping)" : ""}`); }
     const water = ctx.waterAt?.(me().x, me().z);
     if (water) bits.push(`${water.name} · salt ${water.salinity.toFixed(1)} · ${water.density.toFixed(0)} kg/m³`);
-    const owed = p ? w.billing.owed(p.account) : 0;
-    if (owed) bits.push(`<span class="warn">owed ${R.fmt(owed)}</span>`);
-    if (Date.now() - noticeAt < 7000) bits.push(notice.replace(/[<>&]/g, ""));
     hudBox.innerHTML = bits.join(" · ");
-    hudBox.hidden = !ctx.enabled();
+    hudBox.hidden = !ctx.enabled() || !bits.length;
     drawBars();
   }
   const h = (tag, props = {}, ...kids) => {
@@ -10434,6 +10692,10 @@ diffuseColor.rgb *= kbCloth;`);
       // A service booked for here is had here.
       const mine = (p.bookings || []).filter((b) => b.place.id === place.id);
       if (mine.length) extra.push(h("h4", { textContent: "Booked here" }), h("div", {}, ...mine.map((b) => act(`Have your ${R.items[b.item].name.toLowerCase()}`, () => useBooking(b), true))));
+      // A clinic's staff treat you whole (injury.mjs treatment): the estimate first, in the middle.
+      if (stores.some((k) => k.kind === "clinic")) extra.push(h("h4", { textContent: "Treatment" }),
+        h("p", { className: "note", textContent: `Ask the staff to treat you: back to full health${(p.injuries || []).some((j) => !j.treated) ? ", your injuries seen to" : ""}. You see the estimate first.` }),
+        act("Ask to be treated", () => treatmentMoment(place), true));
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
@@ -10697,7 +10959,7 @@ diffuseColor.rgb *= kbCloth;`);
       ["Top bar", "Inventory, the Task board (work to take), the Shop (everything, from anywhere, at twice the shop price; real estate at its price), Taxi (call one to where you stand) and these Controls; your money, health, stamina and strength at the top right (a click opens your profile)"],
       ["? or /", "these controls"], ["F", "first person"], ["V / Shift+V", "next / previous camera view (on foot: over the shoulder, follow, wide, high, low; at the wheel: chase, chase far, high, hood, bumper)"], ["S", "what is under the pointer"], ["Esc", "close the window over the screen"]];
     const asked = "Asked as a Yes / No where it applies: clocking in at your workplace (and out when you leave), handing over a parcel at its address, and an errand's shopping at the neighbour's door. Answer No and it stays on the buttons along the bottom while it applies. A window closes with its × or its key again.";
-    const bars = [["Health", "wears slowly; quickly with no stamina left. Medicine (pharmacy), a doctor's visit (clinic), a night's sleep. At 0 you faint, wake at home, and pay the ambulance."],
+    const bars = [["Health", "comes back slowly by itself, faster resting, but each injury still mending holds it down. A clinic treats you whole for a fee. At 0 it is fatal: you are revived at the hospital and owe the bill."],
       ["Stamina", "runs down through the day, faster at work and sprinting; comes back at night, fastest asleep at home. Food and drink at cafés, restaurants, bars and grocers give it back. Low, you are slowed."],
       ["Strength", "fades a little each day. Workouts at a gym build it; walking, a little. It sets what you can carry."]];
     side.el.replaceChildren(h("h3", {}, h("span", { textContent: "Controls" }), close), h("table", {}, ...keys.map(([k, v]) => h("tr", {}, h("td", {}, h("kbd", { textContent: k })), h("td", { textContent: v })))),
@@ -10799,9 +11061,11 @@ diffuseColor.rgb *= kbCloth;`);
       if (st.job) out.push(h("div", {}, st.clocked ? act("Clock out", () => send("clock_out")) : act("Clock in", () => send("clock_in"), true), act("Quit the job", () => send("quit_job"))));
       out.push(h("h4", { textContent: "Your body" }), h("table", {}, row("Health", `${Math.round(st.vitals.health)} of 100`), row("Stamina", `${Math.round(st.vitals.stamina)} of 100`), row("Strength", `${Math.round(st.vitals.strength)} of 100`),
         row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`)));
-      const hurt = (p.injuries || []).slice(-6).reverse();
-      out.push(h("h4", { textContent: "Injuries" }), hurt.length ? h("table", {}, ...hurt.map((x) => row(x.type, `${x.cause}, ${new Date(x.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`)))
-        : h("p", { className: "note", textContent: "None. (What injuries do to you comes in a later round: for now they are recorded.)" }));
+      const hurt = (st.injuries || []).slice(-6).reverse();
+      const SEV = ["", "minor", "moderate", "serious", "severe", "critical"];
+      out.push(h("h4", { textContent: "Injuries mending" }), hurt.length ? h("table", {}, ...hurt.map((x) => row(`${String(x.type).replace(/_/g, " ")} (${SEV[Math.max(1, Math.min(5, Math.round(x.severity || 1)))]})`, `${x.cause || ""}${x.at ? `, ${new Date(x.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}`)))
+        : h("p", { className: "note", textContent: "None. Injuries hold your health down while they mend; a clinic can treat them." }));
+      if ((p.injuries || []).length) out.push(h("p", { className: "note", textContent: `Health can come back to ${Math.round(st.injury_cap ?? 100)} while they mend.` }));
       const goods = Object.entries(st.inventory || {});
       if (goods.length) out.push(h("p", { className: "note", textContent: goods.map(([k, v]) => `${v} ${R.items[k]?.name.toLowerCase() || k}`).join(", ") }), h("button", { textContent: "Open your bag (I)", onclick: () => openSide("bag") }));
       const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-8).reverse();
@@ -11147,7 +11411,7 @@ diffuseColor.rgb *= kbCloth;`);
     //: low), so many only tracked, and the detail field's stretch ahead.
     //: The district's fleet (for the crowd checks from outside: the headless harness).
     fleetNow: () => district.city,
-    detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
+    walls: () => ({ ...wallStats }), detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
     //: walking into one, a thing dropped; what the ground is at a place and what a hand takes from it.
@@ -11243,7 +11507,20 @@ diffuseColor.rgb *= kbCloth;`);
     arrestDrill: () => police.arrestNow({ id: `drill:${Date.now()}`, crime: "battery", severity: 4 }, { x: me().x + 1.6, z: me().z + 0.8 }),
     //: Someone down in the street a few metres ahead, kept down for ``s`` seconds, for checks of the
     //: ambulance that comes (crash-scene.mjs).
-    hurtDrill: async (speed = 8) => { const at = me(), r = await send("collision", { kind: "hit_by_car", speed, vehicle: { id: `drill:car:${Date.now()}`, x: at.x, z: at.z, yaw: 0 } }); if (r.ok && r.admitted) hurt.down(r, { x: at.x, z: at.z, yaw: 0 }); return r; },
+    //: The stopping moments, for the headless harness: dead (a hurt past your health), arrested
+    //: by an officer beside you (the cut at the cuffs), and what has been shown.
+    fatalDrill: async () => { let r = null; for (let i = 0; i < 6 && !r?.died; i += 1) r = await send("hurt", { amount: 40, cause: "drill" }); refresh(); return r; },
+    arrestDrill: () => {
+      // (Offline practice only: an offence of yours put in the local books, then an officer beside you.)
+      const p = view?.players.get(myId), at = me(), o = p && view.offence ? view.offence(p, "battery", { memo: "battery on a resident (drill)" }) : null;
+      if (!o) return false;
+      police.arrestNow({ id: o.id, crime: "battery", severity: o.severity }, { x: at.x + 1.2, z: at.z });
+      return true;
+    },
+    moments: () => ({ busy: moments.busy, shown: [...moments.shown], card: storyBox.hidden ? null : storyBox.textContent.slice(0, 400), word: momentBox.hidden ? null : momentBox.textContent }),
+    closeCard: () => { storyBox.querySelector(".acts button:last-child")?.click(); return true; },
+    treatDrill: () => treatmentMoment({ name: "Drill clinic" }),
+    hurtDrill: async (speed = 8) => { const at = me(), r = await send("collision", { kind: "hit_by_car", speed, vehicle: { id: `drill:car:${Date.now()}`, x: at.x, z: at.z, yaw: 0 } }); if (r.ok && r.died) refresh(); return r; },
     hurt: () => hurt.state(),
     casualtyDrill: (s = 120) => { const at = me(), q = { id: `drill:${Date.now()}`, x: at.x + 4, z: at.z + 1, yaw: 0 }; const t0 = performance.now(); const i = setInterval(() => { if (performance.now() - t0 > s * 1000) clearInterval(i); else scenes.casualty(q, performance.now()); }, 500); return q.id; },
     hittable: () => { const a = nearestHittable(R.tools.reach_m); return a && { kind: a.kind, d: a.d, id: a.q?.id || null }; },

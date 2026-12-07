@@ -14,6 +14,12 @@
 import { hash32 } from "./people.mjs";
 
 export const DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+//: Every business open round the clock (the owner, 12-06: "just leave them open 24 / 7 (keep the
+//: info on each store's hours it may be useful later)"). The hours are still read, kept and
+//: shown (formatWeek, the door's hours sign, ``kept`` in hoursNote); only the decisions -- may
+//: you go in, does a shop sell this hour, does a person go there now -- ignore them while
+//: ``roundTheClock`` is true. Set it false to have the real hours back (the tests do).
+export const HOURS = { roundTheClock: true };
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_RE = /^(Su|Mo|Tu|We|Th|Fr|Sa)(?:\s*-\s*(Su|Mo|Tu|We|Th|Fr|Sa))?$/;
 const TIME_RE = /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g;
@@ -233,6 +239,7 @@ export function hoursOfPlace(R, place, kind, { name = null } = {}) {
 //: Whether a place is open for ``task``-like visits at a city time: open for any of its kinds
 //: (``kinds``, the shop kinds it has). A place with no hours for any of them is taken as open.
 export function placeOpenAt(R, place, kinds, weekday, hour) {
+  if (HOURS.roundTheClock) return true;
   let known = false;
   for (const kind of kinds) {
     const h = hoursOfPlace(R, place, kind);
@@ -247,6 +254,11 @@ export function placeOpenAt(R, place, kinds, weekday, hour) {
 //: tenants is open while either is): {open, text} -- "open till 21:00", "open 24 hours",
 //: "opens 07:00", "opens Tue 11:00". Null with no week at all.
 export function hoursNote(weeks, weekday, hour) {
+  const kept = keptHoursNote(weeks, weekday, hour);
+  // (Round the clock: open, and the hours it keeps as ``kept``, for later.)
+  return kept && HOURS.roundTheClock ? { open: true, text: "open 24 hours", kept } : kept;
+}
+function keptHoursNote(weeks, weekday, hour) {
   const isWeek = (x) => Array.isArray(x) && x.length === 7 && x.every((d) => Array.isArray(d) && d.every((sp) => typeof sp?.[0] === "number"));
   const list = (isWeek(weeks) ? [weeks] : weeks || []).filter(isWeek);
   if (!list.length) return null;

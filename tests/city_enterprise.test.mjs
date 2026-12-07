@@ -11,6 +11,9 @@ import { test } from "node:test";
 import { cityTime, loadRules } from "../docs/city/core.mjs";
 import { hourOf, lawyersAt, leastWage, nameKey, oddsLabel, rolesFor, verdictWeights } from "../docs/city/enterprise.mjs";
 import { CityWorld, PLAYER_COMMANDS } from "../docs/city/world.mjs";
+import { HOURS as KEPT_HOURS } from "../docs/city/opening-hours.mjs";
+// These are the hours as kept; the game itself leaves every shop open round the clock (HOURS).
+KEPT_HOURS.roundTheClock = false;
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const m = R.money;

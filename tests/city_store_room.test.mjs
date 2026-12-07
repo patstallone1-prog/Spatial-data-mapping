@@ -83,7 +83,9 @@ test("corner tables, booths along the walls and each tier's own furniture", () =
   assert.equal(SERVICE_TIERS.casual.finish, "wood");
   const scene = readFileSync(new URL("../docs/city/restaurant-scene.mjs", import.meta.url), "utf8");
   assert.match(scene, /const top=tier==="counter"\?metalTop:tier==="dining"\?darkWood:wood;/, "metal tops at a counter place, wood at a diner");
-  assert.match(scene, /const cushion=tier==="counter"\?plastic:banquette\?velvet:vinyl/, "booths in vinyl, banquettes upholstered");
+  // (The owner, 12-06: every seat padded on a wood frame -- no moulded plastic or chrome booths.)
+  assert.match(scene, /function boothSide\(/, "booths built by one function");
+  assert.doesNotMatch(scene.slice(scene.indexOf("function boothSide("), scene.indexOf("function boothSide(") + 1600), /plastic|chrome/, "no plastic or chrome booth");
 });
 
 test("a shop's room stands wholly inside its building, whatever the front's middle (Noah's on the pavement)", async () => {

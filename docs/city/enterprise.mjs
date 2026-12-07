@@ -20,7 +20,7 @@ import { LedgerError, cityTime, inHours, itemTax, loanPayment, storesAt, withhol
 import { analyse, foldDay, noteTx } from "./books.mjs";
 import { FIRST, LAST, hash32 as hash, rng } from "./people.mjs";
 import { chargeSeverity } from "./law.mjs";
-import { everyDay, hoursOfPlace, openAt, realHoursOf, weekSpan } from "./opening-hours.mjs";
+import { HOURS, everyDay, hoursOfPlace, openAt, realHoursOf, weekSpan } from "./opening-hours.mjs";
 import { sentenceFor, termShare } from "./trial.mjs";
 
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -153,11 +153,13 @@ export function isOpen(hours, t) {
 //: Whether business ``b`` is open at ``t``: by its week (``b.week``, opening-hours.mjs: the real
 //: hours, or the owner's own) where it keeps one, else by its one ``hours`` every day.
 export function bizOpen(b, t) {
+  if (HOURS.roundTheClock) return true;
   return b.week ? openAt(b.week, t.weekday, t.hour + (t.minute % 60) / 60) : isOpen(b.hours, t);
 }
 //: Whether the hour at ``t`` is the business's first of a spell open (it opens up) or its last
 //: (it closes up): open now, and shut the hour before or after.
 export function openingEdges(b, t) {
+  if (HOURS.roundTheClock) return { first: false, last: false };
   if (!b.week) return { first: t.hour === b.hours[0] % 24, last: (t.hour + 1) % 24 === b.hours[1] % 24 };
   const h = t.hour + 0.5, wd = t.weekday;
   if (!openAt(b.week, wd, h)) return { first: false, last: false };
