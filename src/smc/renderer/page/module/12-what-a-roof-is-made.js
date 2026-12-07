@@ -1484,6 +1484,12 @@ function buildingMesh(feature) {
     feature._hasDesignedFront = Boolean(exteriorPlan || feature.exteriorEdit);
     if(exteriorPlan) { const exteriorGroup=new THREE.Group();group.add(exteriorGroup);const mounted=STORE_EXTERIOR_RUNTIME.renderer.mount(exteriorGroup,exteriorPlan,exteriorOrigin,{wallColour:`#${wallColour.getHexString()}`});
       feature._showMappedSign=visible=>{const signs=mounted?.getObjectByName("mapped-store-signs"); if(signs) signs.visible=visible;};
+      // The lettering and boards are one draw per sign's own material, and past 400 m a shop sign
+      // is under a pixel tall: they are culled by distance as the street's signs are
+      // (DETAIL_RANGE_M.storefront_sign). The fronts' walls, doors and glass stay drawn to the fog
+      // -- they fill the openings cut in the facade (docs/111).
+      // (A copy of its tag: the renderer hands one tag object to every mesh of a front, walls too.)
+      mounted?.getObjectByName("mapped-store-signs")?.traverse(o=>{ if(o.isMesh && o.userData.surface==="inferred_storefront") o.userData={...o.userData,surface:"storefront_sign"}; });
       storeExteriorDrawn.set(feature,exteriorGroup);
       // Its walls' inside faces: the designed front's windows are holes in the facade
       // (cutExteriorWallBands) and the facade is drawn from the street only, so a shop with no

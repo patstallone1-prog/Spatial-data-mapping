@@ -39,7 +39,7 @@ def test_the_sources_are_tried_in_order_city3d_then_3dfier_then_the_atlas():
     counts = fill_heights(ways, readings, gba)
     assert [w["height_source"] for w in ways] == ["city3d_lod2", "3dfier_lod12", "gba_lod1", "inferred_default"]
     assert [w["height_m"] for w in ways] == [7.2, 12.4, 6.1, 10.5]
-    assert counts == {"city3d": 1, "3dfier": 1, "gba": 1, "unfilled": 1}
+    assert counts == {"city3d": 1, "3dfier": 1, "gba": 1, "neighbour": 0, "unfilled": 1}
     # The atlas's heights are non-commercial, and a building filled from it says so.
     assert "NC" in ways[2]["height_licence"] and "height_licence" not in ways[0]
 
@@ -170,3 +170,34 @@ def test_the_atlas_fetch_projects_web_mercator_and_keeps_only_the_regions():
     assert abs(lon + 122.208) < 0.01 and abs(lat - 37.8) < 0.05
     boxes = gba.Boxes([(-122.45, 37.78, -122.39, 37.81)])
     assert boxes.has(-122.42, 37.80) and not boxes.has(-122.30, 37.80)
+
+
+def test_a_building_no_source_measured_takes_its_neighbours_lod1_height():
+    # Three measured houses of its size round it; one tower far off is not a neighbour.
+    ways = [building(1, "datasf_lidar_median_height", 9.0, dx=15), building(2, "osm_height", 11.0, dx=-15),
+            building(3, "datasf_lidar_median_height", 10.0, dx=30), building(4, "osm_height", 60.0, dx=2000),
+            building(5)]
+    for w in ways:
+        w["centroid"] = [sum(p[0] for p in w["points"]) / 5, sum(p[1] for p in w["points"]) / 5]
+    counts = fill_heights(ways, {}, None, neighbours=True)
+    assert ways[4]["height_source"] == "neighbour_lod1" and ways[4]["height_m"] == 10.0
+    assert counts["neighbour"] == 1 and counts["unfilled"] == 0
+    # Without the flag the guess stays a guess.
+    again = [dict(w) for w in ways[:4]] + [building(5)]
+    assert fill_heights(again, {}, None)["unfilled"] == 1 and again[4]["height_source"] == "inferred_default"
+
+
+def test_a_neighbour_height_is_held_to_what_its_footprint_can_stand():
+    from smc.buildings.height_fill import MAX_SLENDERNESS, neighbour_height
+
+    lat0 = LAT
+    small = building(9)
+    # Towers all round a 10 x 8 m footprint: it takes no more than its slenderness allows.
+    measured = [(dx, 0.0, 80.0, 120.0) for dx in (-20.0, 20.0, 35.0)]
+    at_x = sum(p[0] for p in small["points"][:4]) / 4 * 111_320.0 * math.cos(math.radians(lat0))
+    at_y = sum(p[1] for p in small["points"][:4]) / 4 * 111_320.0
+    measured = [(at_x + dx, at_y, a, h) for dx, _, a, h in measured]
+    h = neighbour_height(small, measured, lat0)
+    assert h is not None and h <= MAX_SLENDERNESS * math.sqrt(80.0) + 1e-6
+    # And none near at all: no height.
+    assert neighbour_height(small, [(at_x + 5000, at_y, 80.0, 9.0)] * 3, lat0) is None

@@ -3,6 +3,7 @@ import {Sky} from './vendor/three-sky-r160.mjs';
 import {makeClock,CLOCK_SPEC,clockTime} from './city/clock.mjs';
 import {createClouds} from './sky-clouds.mjs';
 import {createSunPath} from './sun-path.mjs';
+import {fogAt,seaBreeze} from './sf-fog.mjs';
 
 // The sky, the sun and the weather, on the game's clock (city/clock.mjs: a day in 72 real
 // minutes, 48 of daylight and 24 of night). The night is meant to be played (2026-11-14): cool
@@ -167,9 +168,10 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     const weather=observed?{...WEATHER[observed.preset],wind:observed.wind,windFrom:observed.windFrom}:WEATHER[preset];
     rain.visible=Boolean(weather.rain && !indoors);
     // The wind the plants sway in (foliage-motion.mjs), and the rain slanting with it.
-    globalThis.kerbsideWind={speed:weather.wind,from:weather.windFrom};
+    // (Until the clock's pass below sets them with the sea breeze and the fog.)
+    globalThis.kerbsideWind??={speed:weather.wind,from:weather.windFrom};
     // (What the city's people and drivers go by: city/view.mjs.)
-    globalThis.kerbsideWeather={rain:Boolean(weather.rain),cloud:weather.cloud};
+    globalThis.kerbsideWeather??={rain:Boolean(weather.rain),cloud:weather.cloud};
     deck.update(now,{weather});
     // Each frame: the light where the sun's curve has it now (the moon's by night, as below).
     if(lightMix.ready){
@@ -185,11 +187,19 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     // sets its own noon.
     const date=override || clockNow(), s=pathState(date);
     const day=smooth(s.altitude,-.12,.15),dark=1-day;
+    // San Francisco's fog and sea breeze on the game's date (sf-fog.mjs, docs/111): the haze
+    // closes in to the fog's visibility (module 21 fitViewToAltitude), the sun dims through it, the
+    // sky greys, and the afternoon breeze freshens from the west-north-west.
+    const fog=fogAt(date,{rain:Boolean(weather.rain)});
+    globalThis.kerbsideFog=fog;
+    const breeze=seaBreeze(date,weather);
+    globalThis.kerbsideWind={speed:breeze.wind,from:breeze.windFrom};
+    globalThis.kerbsideWeather={rain:Boolean(weather.rain),cloud:Math.max(weather.cloud,fog.density*.8),fog:fog.density};
     // How far into the night: 0 as the sun sets, 1 with it a third of the way down.
     const depth=smooth(-s.altitude,.03,.55);
     for(const domeSky of [sky,captureSky]){
       const u=domeSky.material.uniforms;u.sunPosition.value.fromArray(s.direction).multiplyScalar(450000);
-      u.turbidity.value=weather.turbidity;u.rayleigh.value=2;u.mieCoefficient.value=.005;
+      u.turbidity.value=weather.turbidity+14*fog.density;u.rayleigh.value=2*(1-.7*fog.density);u.mieCoefficient.value=.005+.03*fog.density;
     }
     // The moon: across the sky from the sun, rising as it sinks.
     sunDir.fromArray(s.direction);
@@ -198,7 +208,7 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     moonShow=depth*(1-weather.cloud*.75);
     moon.material.opacity=moonShow;halo.material.opacity=moonShow*.6;moon.visible=halo.visible=moonShow>.01&&!space;
     // The light: the sun's by day; by night the moon's, a fifth as strong and slate-blue.
-    const sunI=2*day*weather.sun,moonI=2*NIGHT_LOOK.moon_share*depth*(1-.5*weather.cloud);
+    const sunI=2*day*weather.sun*(1-.65*fog.density),moonI=2*NIGHT_LOOK.moon_share*depth*(1-.5*weather.cloud)*(1-.6*fog.density);
     const toSun=smooth(day,.04,.3);
     lightDir.copy(moonDir).lerp(sunDir,toSun).normalize();lightMix.toSun=toSun;lightMix.ready=true;
     sun.position.copy(lightDir).multiplyScalar(900);sun.intensity=sunI+moonI*(1-toSun);
@@ -210,13 +220,13 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     domeMaterial.uniforms.night.value=smooth(-s.altitude,-.02,.22)*.97;
     starMaterial.uniforms.show.value=smooth(-s.altitude,.1,.3)*(1-weather.cloud*.92);
     if(stars.visible)placeStars(date);
-    if(scene.fog){fogDay.setHSL(.58,.12,.035+.69-weather.cloud*.12);scene.fog.color.copy(fogNight).lerp(fogDay,day);}
+    if(scene.fog){fogDay.setHSL(.58,.12-.08*fog.density,.035+.69-weather.cloud*.12+.06*fog.density);scene.fog.color.copy(fogNight).lerp(fogDay,day);}
     // The page's night: windows lit by the hour.
     const hour=+new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',hourCycle:'h23'}).format(date);
     if(night){night.night.value=smooth(-s.altitude,-.03,.12);night.lit.value=litShare(hour);}
     latest={...s,preset:observed?.preset||preset,weatherBasis:observed?'nws_station_observation':'user_selected_visual_preset_not_live_observation',
       observed:observed&&{station:observed.station,at:observed.observed,standsIn:observed.standsIn,text:observed.text},date:date.toISOString(),live:!override,
-      game:!override,day,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value}};
+      game:!override,day,fog:{density:+fog.density.toFixed(2),visibility_m:Number.isFinite(fog.visibility_m)?Math.round(fog.visibility_m):null,kind:fog.kind},wind:breeze,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value}};
     // The reflections taken again as the light changes (the day is short now), never per frame.
     if(now-lastCapture>=300000 || (Math.abs(day-capturedDay)>.06 && now-lastCapture>=4000)){lastCapture=now;capturedDay=day;
       const next=pmrem.fromScene(skyScene,0,.1,100000);scene.environment=next.texture;environment?.dispose();environment=next;}

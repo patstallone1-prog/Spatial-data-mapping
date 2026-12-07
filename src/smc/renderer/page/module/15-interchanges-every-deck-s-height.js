@@ -380,7 +380,9 @@ const CROSSING_SCHOOL_YELLOW = 0xe9bd2f;
 function surveyedIslandKept(island) {
   // (A photograph-only outline the aerial review found cars driving over: module 00.)
   if (island.rejected_by) return false;
-  return island.basis !== "survey_unconfirmed"
+  // (Or the lidar found it a kerb above the road, or the city's median trees stand on it:
+  // scripts/confirm_survey_islands.py, docs/111.)
+  return island.basis !== "survey_unconfirmed" || Boolean(island.confirmed_by)
     || (island.lines || []).some((id) => CONFIRMED_SURVEY_ISLAND_LINES.has(id));
 }
 

@@ -1626,6 +1626,38 @@ function addOfficialSignPlates(records, signalHeads = []) {
     }
   }
   dropDuplicatePlates(posts);
+  // Every sign post stands on drawn paving or a drawn island (docs/111): one the inventory put
+  // in a gap between them -- a planting strip the walk does not cover, the edge of a yard, a
+  // hand's breadth into the road -- is stood on the nearest paving or island within 6 m, off the
+  // carriageway, a crossing and any building. One with no paving or island that near is not a
+  // street sign where the inventory says (a record placed in a yard, a lot, a park's lawn, or
+  // its kerb not drawn): it is not drawn (signStats.droppedOffWalk). (A signal draws its own
+  // pole where it stands.)
+  for (const post of posts.slice()) {
+    if (post.signal || post.kind === "bike_rack" || post.kind === "delineator" || post.kind === "lantern" || !post.anchor) continue;
+    const { x, z } = post.anchor;
+    if (signGroundHolds(x, z)) continue;
+    const best = signWalkNear(x, z, 6.0);
+    if (!best) {
+      // A street with no pavement drawn (a park's edge, a lot): the post stands off the road where
+      // it is, or within 3 m, on a concrete footing of its own (signFootings) -- not in the road.
+      const foot = signWalkNear(x, z, 3.0, (px, pz) => !insideCarriageway(px, pz, -0.3) && !buildingAt(px, pz) && !onCrossingGround(px, pz));
+      if (foot) {
+        signFootings.push(foot);
+        post.anchor = { ...post.anchor, x: foot[0], z: foot[1], y: ROAD_TOP_M + SIGN_FOOTING_M + groundLiftAt(foot[0], foot[1]) };
+        signStats.onFooting = (signStats.onFooting || 0) + 1;
+        continue;
+      }
+      posts.splice(posts.indexOf(post), 1);
+      signStats.droppedOffWalk = (signStats.droppedOffWalk || 0) + 1;
+      (signStats.droppedOffWalkAt ||= []).length < 40 && signStats.droppedOffWalkAt.push([+x.toFixed(1), +z.toFixed(1), (post.rows || []).map((r) => r.item?.label || r.item?.kind || "").slice(0, 2).join(" / ")]);
+      continue;
+    }
+    const top = pavementTopAt(best[0], best[1]);
+    post.anchor = { ...post.anchor, x: best[0], z: best[1], y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + groundLiftAt(best[0], best[1]) };
+    signStats.movedOntoWalk = (signStats.movedOntoWalk || 0) + 1;
+  }
+  signStats.footings = drawSignFootings();
   // The backs read the same atlas for their outline and are painted over it in grey, so
   // they are sunk by atlas as the faces are.
   const backSinks = new Map();
@@ -1700,7 +1732,14 @@ function addOfficialSignPlates(records, signalHeads = []) {
       signStats.plates += 1;
     }
     if (overflow.length) {
-      const spot = (post.depth || 0) < 3 ? overflowSpot(post, overflowYaw) : null;
+      let spot = (post.depth || 0) < 3 ? overflowSpot(post, overflowYaw) : null;
+      // (On the walk or an island too, as every post is: stood on the nearest within 1.5 m, or
+      // its plates are not drawn.)
+      if (spot && !signGroundHolds(spot.x, spot.z)) {
+        const near = signWalkNear(spot.x, spot.z, 1.5);
+        const top = near ? pavementTopAt(near[0], near[1]) : undefined;
+        spot = near ? { ...spot, x: near[0], z: near[1], y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + groundLiftAt(near[0], near[1]) } : null;
+      }
       if (spot) {
         const sibling = { anchor: spot, raw: { x: spot.x, z: spot.z }, rows: overflow, kind: "sign",
           depth: (post.depth || 0) + 1 };
@@ -1837,6 +1876,50 @@ function addStopFlags(records) {
 }
 window.kerbsideStopFlags = () => drawnStopFlags.map((f) => ({ ...f }));
 
+//: The nearest spot within ``most`` m of (x, z) where a post holds (signGroundHolds), off the
+//: carriageway, any crossing and any building: [x, z], or null.
+function signWalkNear(x, z, most, holds = (px, pz) => signGroundHolds(px, pz) && !insideCarriageway(px, pz, 0.1) && !buildingAt(px, pz) && !onCrossingGround(px, pz)) {
+  if (most >= 3.0 && holds(x, z)) return [x, z];
+  for (const r of [0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0]) {
+    if (r > most + 1e-6) break;
+    for (let a = 0; a < 16; a += 1) {
+      const px = x + Math.cos(a * Math.PI / 8) * r, pz = z + Math.sin(a * Math.PI / 8) * r;
+      if (holds(px, pz)) return [px, pz];
+    }
+  }
+  return null;
+}
+//: Posts on a street with no pavement drawn stand on a footing of their own: a 0.5 m square of
+//: concrete, this high over the road's top (a kerb's footing poured flush with the verge).
+const SIGN_FOOTING_M = 0.03, SIGN_FOOTING_HALF_M = 0.25;
+const signFootings = [];
+//: The footings as one mesh (each corner on the ground), once the posts are placed.
+function drawSignFootings() {
+  if (!signFootings.length) return 0;
+  const position = [], uv = [], index = [], h = SIGN_FOOTING_HALF_M;
+  for (const [x, z] of signFootings) {
+    const base = position.length / 3;
+    for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) {
+      position.push(x + dx, ROAD_TOP_M + SIGN_FOOTING_M + groundLiftAt(x + dx, z + dz), z + dz); uv.push((x + dx) / 1.5, (z + dz) / 1.5);
+    }
+    index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, surfaceMaterial("walk", 0xffffff, 1.0));
+  mesh.userData.surface = "sign_footing";
+  mesh.userData.liftedOntoGround = true;
+  groups.streets.add(mesh);
+  return signFootings.length;
+}
+//: Whether a sign post at (x, z) stands on something drawn to hold it: paving, or an island.
+function signGroundHolds(x, z) {
+  return pavementTopAt(x, z) !== undefined || (typeof surveyedIslandAt === "function" && Boolean(surveyedIslandAt(x, z)))
+    || signFootings.some(([fx, fz]) => Math.abs(fx - x) <= SIGN_FOOTING_HALF_M && Math.abs(fz - z) <= SIGN_FOOTING_HALF_M);
+}
 //: The audit of what was drawn: any two plates that meet, and any post on a crossing. Both
 //: must be zero; window.kerbsideSigns() reports them.
 function auditSignPlates(postSpots) {
@@ -1859,6 +1942,10 @@ function auditSignPlates(postSpots) {
   const inRoad = postSpots.filter((p) => insideCarriageway(p.x, p.z, 0) && !(typeof surveyedIslandAt === "function" && surveyedIslandAt(p.x, p.z))
     && pavementTopAt(p.x, p.z) === undefined);
   signStats.onRoad = inRoad.length;
+  // And anywhere, road or not: a post on neither paving nor an island (must be zero, docs/111).
+  const offWalk = postSpots.filter((p) => !signGroundHolds(p.x, p.z));
+  signStats.offWalk = offWalk.length;
+  signStats.offWalkAt = offWalk.slice(0, 40).map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]);
   signStats.onRoadAt = inRoad.slice(0, 40).map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]);
   return signStats;
 }
