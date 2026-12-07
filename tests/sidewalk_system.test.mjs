@@ -95,7 +95,12 @@ test("every scored concrete takes the one weather, laid from the world, its laye
   assert.ok(X.blotch + X.spill + X.gutter + X.joint_dirt < 0.6);
   // In the world's metres from fixed seeds (the same in every tile and from every camera), never a picture.
   assert.match(src, /vec2 kbWxP = mod\(kbNsW\.xz, 256\.0\);/);
-  assert.doesNotMatch(src.slice(src.indexOf("NEAR_SURFACE.weatherColor"), src.indexOf("NEAR_SURFACE.scoredColor ||=")), /texture2D\(|cameraPosition|Math\.random/);
+  const weather = src.slice(src.indexOf("NEAR_SURFACE.weatherColor"), src.indexOf("NEAR_SURFACE.scoredColor ||="));
+  assert.doesNotMatch(weather, /cameraPosition|Math\.random/);
+  // (The only maps it reads are the stand-in light's, for where a tree's crown and a wall are: docs/112.)
+  assert.deepEqual([...weather.matchAll(/texture2D\((\w+)/g)].map((m) => m[1]).sort(), ["kbPLBounce", "kbPLMap"]);
+  assert.match(weather, /float kbWxFeet = /);
+  for (const k of ["tree", "wall", "feet"]) assert.ok(X[k] > 0 && X[k] < 0.5, k);
   // Walk, curb, apron and island all go through it.
   assert.match(M02, /kbSwRough = mix\(kbSwRough - 0\.12 \* kbSwDamp, \$\{f\(Q\.joint_rough\)\}, kbSwGroove\);\n  \$\{NEAR_SURFACE\.weatherColor\(mode, slabM\)\}/);
   assert.match(M02, /\$\{scored \? NEAR_SURFACE\.weatherPars : ""\}/);
@@ -174,4 +179,15 @@ test("the street probes are the page-side helpers the record's checks were made 
   // (Evaluated by kb_page as the body of an async function: it must parse as one.)
   assert.doesNotThrow(() => new (Object.getPrototypeOf(async () => {}).constructor)(probe));
   for (const tool of ["plot.py", "sheet.py"]) assert.ok(readFileSync(new URL(`../tools/dev/street_probe/${tool}`, import.meta.url), "utf8").startsWith('"""'));
+});
+
+test("concrete takes the sun warmer and brighter and the shade cooler and darker; the city's light is not changed", () => {
+  const src = lift(M02, "PROXY_LIGHT.concreteLight ||=", "const NEAR_SURFACE = globalThis.__kerbsideNearSurface");
+  const L = Function(`return ${src.slice(src.indexOf("{"), src.indexOf("};") + 1)}`)();
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(L.sun) > 1 && L.sun[0] > L.sun[2], "the sun: brighter, warm");
+  assert.ok(lum(L.shade) < lum(L.open) && lum(L.open) <= 1 && L.shade[2] > L.shade[0], "shade: darker, cool");
+  assert.match(M02, /#ifdef KB_CONCRETE\\n directLight\.color \*= \$\{PROXY_LIGHT\.concrete\("sun"\)\};/);
+  assert.match(M02, /irradiance \*= mix\(\$\{PROXY_LIGHT\.concrete\("shade"\)\}, \$\{PROXY_LIGHT\.concrete\("open"\)\}, kbLit\);/);
+  assert.match(M02, /if \(scored\) shader\.fragmentShader = "#define KB_CONCRETE\\n" \+ shader\.fragmentShader;/);
 });

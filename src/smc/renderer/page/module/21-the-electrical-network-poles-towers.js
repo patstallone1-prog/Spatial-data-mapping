@@ -2660,6 +2660,14 @@ function fitViewToAltitude() {
   if (scene.fog) {
     if (city) { scene.fog.near = city.fogNear; scene.fog.far = city.fogFar; }
     else { scene.fog.near = 2400 + h * 4; scene.fog.far = FAR_M * 0.96 + h * 12; }
+    // A fog on the city (sf-fog.mjs, docs/111): in it, one sees as far as it lets one. It lies
+    // low -- the marine layer's top is a few hundred metres up -- so from higher the haze is the
+    // sky's own again.
+    const wf = globalThis.kerbsideFog;
+    if (wf && Number.isFinite(wf.visibility_m) && h < 450) {
+      const k = h < 250 ? 1 : 1 - (h - 250) / 200, far = wf.visibility_m + (scene.fog.far - wf.visibility_m) * (1 - k);
+      scene.fog.far = Math.min(scene.fog.far, far); scene.fog.near = Math.min(scene.fog.near, far * 0.06);
+    }
   }
 }
 
