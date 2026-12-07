@@ -28,6 +28,7 @@ import { freeAtHome, meetingOf, meetingPlace, relationsFor, withMeeting } from "
 import { isRunner } from "./wardrobe.mjs";
 import { booksOf, careerOf, weekdayOfDay } from "./npc-economy.mjs";
 import { TASKS, dayPlan, isHomebody, milestonesOf, routineType, settleGaps } from "./routines.mjs";
+import { Staffing } from "./staffing.mjs";
 import { alongWay, eventVenues, spotAt, wayIn, wayLength } from "./events.mjs";
 import { homePrices, neighbourhoodAt, unitsOf } from "./market.mjs";
 import { NpcContextIndex } from "./npc-context.mjs";
@@ -256,8 +257,41 @@ export class Roster {
     if (openNow.join() !== this.open.join()) { this.open = openNow; for (const p of this.people.values()) p.careerDay = null; }
     for (const pl of places) if (pl.use === "residential" && !this.homesDone.has(pl.id)) { this.homesDone.add(pl.id); this.house(pl); }
     for (const p of this.people.values()) if (p.needsWork) this.employ(p);
+    // (More places or people: the jobs are dealt again the next time a day is asked for.)
+    this.staffedOn = null;
     this.version += 1;
     return added;
+  }
+  //: The district's jobs on ``day`` (staffing.mjs): each business's positions by what it is and
+  //: how big, its workers spread over the businesses to match, the half-yearly changes of job,
+  //: the openings. Everyone it places works where it says, in the position and at the pay it
+  //: says; the rest (the drivers of the district's own vehicles, those out on rounds, those who
+  //: work from home) keep the work they were given.
+  restaff(day, players = this.players || []) {
+    this.staffedOn = day; this.players = players;
+    const workers = [];
+    for (const p of this.people.values()) {
+      if (p.visitor || p.infant || !p.role || ROLE_VEHICLE[p.role] || this.R.jobs.roles[p.role]?.outdoor) continue;
+      workers.push(p);
+    }
+    const S = this.staff = new Staffing(this.R, this.list, workers, day, { players });
+    for (const p of workers) {
+      const w = S.workOf(p.id);
+      if (!w) continue;
+      const changed = p.work !== w.place || p.role !== w.role;
+      if (p.role !== w.role) {
+        const spec = this.R.jobs.roles[w.role];
+        p.role = w.role; p.uniform = spec.uniform || p.uniform; p.shift = hash32(p.id, w.role) % Math.max(1, spec.shifts.length);
+      }
+      p.work = w.place; p.needsWork = false; p.position = w.position; p.title = w.title; p.pay = w.pay; p.jobSince = w.since;
+      if (changed) { p._days = null; p._plans = null; }
+    }
+    return S;
+  }
+  //: The jobs as dealt for ``day`` (dealt again when the day or the district has changed).
+  staffing(day = this.staffedOn ?? Math.floor(Date.now() / 86_400_000), players = null) {
+    if (!this.staff || this.staffedOn !== day || players) this.restaff(day, players || this.players || []);
+    return this.staff;
   }
   //: A home's people: its households (households.mjs: sized as the city's are and to the flat
   //: each has), each member a person with their own trade, pace and way of getting about --
@@ -345,6 +379,7 @@ export class Roster {
   //: their trade, title and workplace are the day's -- set here before the day is planned. (Those
   //: whose job comes with one of the district's vehicles, and the young, keep theirs.)
   today(p, day) {
+    if (this.staffedOn !== day && !p.visitor && this.list.length) this.restaff(day);
     if (p.visitor || p.careerDay === day) return p.career || null;
     p.careerDay = day;
     if (!p.base || p.infant || ROLE_VEHICLE[p.base.role] || this.R.jobs.roles[p.base.role]?.outdoor) return (p.career = null);
