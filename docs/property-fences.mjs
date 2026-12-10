@@ -336,3 +336,66 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
   });
   return { runs, openings, connectors };
 }
+
+//: No closed boxes of inferred fence (the owner, 12-09: "a rule preventing inferred fences on all
+//: 4 sides touching so no random squares can be created from fence" -- seen outside Marina Middle
+//: School). The pieces of fence are split into their sides (straight stretches between turns of
+//: more than ``turn`` rad); then, longest first, each side is kept unless it would join two ends
+//: of fence that are already joined -- that side would close a loop, so it is left open. What is
+//: left is a forest: fence can run on three sides of anything, never four, wherever the pieces
+//: came from (one property's ring, or two neighbours' fences meeting). ``fixed`` pieces (fence
+//: that was surveyed or mapped) are always kept and go in first, so it is the inferred side that
+//: gives way. Ends within ``snap`` m are one end. Returns { pieces, from, dropped, dropped_m }.
+export const LOOPS = { snap_m: 0.75, turn: 0.6, least_side_m: 0.3 };
+export function openLoops(pieces, { fixed = [], rules = LOOPS } = {}) {
+  const sidesOf = (pts) => {
+    const out = []; let cur = [pts[0]];
+    for (let i = 1; i < pts.length; i += 1) {
+      cur.push(pts[i]);
+      if (i < pts.length - 1) {
+        const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+        const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+        if (Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) > rules.turn) { out.push(cur); cur = [pts[i]]; }
+      }
+    }
+    if (cur.length > 1) out.push(cur);
+    return out;
+  };
+  // Ends: snapped through a grid of cells ``snap`` wide (an end looks in its cell and the 8 round it).
+  const nodes = [], grid = new Map(), parent = [];
+  const cellKey = (x, z) => `${Math.floor(x / rules.snap_m)},${Math.floor(z / rules.snap_m)}`;
+  const nodeAt = ([x, z]) => {
+    const cx = Math.floor(x / rules.snap_m), cz = Math.floor(z / rules.snap_m);
+    for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1)
+      for (const i of grid.get(`${cx + dx},${cz + dz}`) || []) if (Math.hypot(nodes[i][0] - x, nodes[i][1] - z) <= rules.snap_m) return i;
+    const i = nodes.length; nodes.push([x, z]); parent.push(i);
+    const k = cellKey(x, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+    return i;
+  };
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const len = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+  // (A side's points between its ends join nothing: only its two ends are nodes, so a side
+  // crossing another's middle does not make a loop -- fences meet at their ends.)
+  for (const p of fixed) for (const s of sidesOf(p)) { const a = find(nodeAt(s[0])), b = find(nodeAt(s[s.length - 1])); if (a !== b) parent[a] = b; }
+  const sides = [];
+  pieces.forEach((p, piece) => sidesOf(p).forEach((s, k) => sides.push({ s, piece, k, m: len(s) })));
+  sides.sort((a, b) => b.m - a.m || a.piece - b.piece || a.k - b.k);
+  const keep = new Set();
+  let dropped = 0, dropped_m = 0;
+  for (const side of sides) {
+    if (side.m < rules.least_side_m) { keep.add(side); continue; }
+    const a = find(nodeAt(side.s[0])), b = find(nodeAt(side.s[side.s.length - 1]));
+    if (a === b) { dropped += 1; dropped_m += side.m; continue; }
+    parent[a] = b; keep.add(side);
+  }
+  // Back in their own order, consecutive kept sides of one piece joined again.
+  // (``from``: which of ``pieces`` each kept one came from.)
+  const out = [], from = [];
+  let open = null, last = null;
+  for (const side of [...keep].sort((a, b) => a.piece - b.piece || a.k - b.k)) {
+    if (open && last.piece === side.piece && last.k + 1 === side.k) open.push(...side.s.slice(1));
+    else { open = side.s.slice(); out.push(open); from.push(side.piece); }
+    last = side;
+  }
+  return { pieces: out, from, dropped, dropped_m };
+}

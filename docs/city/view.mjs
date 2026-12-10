@@ -11531,8 +11531,6 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,
     //: alternative, steps and stop.
     walkPlans: () => [...walkPlans].map(([id, P]) => ({ id, side: +P.side.toFixed(2), want: P.want, alt: P.plan.alt, steps: P.plan.steps.length, stop: P.plan.stop, pts: P.plan.pts.length, age: Math.round(performance.now() - P.at) })),
-    //: An arrest on the spot, for checks (as when you strike an officer at arm's length).
-    arrestDrill: () => police.arrestNow({ id: `drill:${Date.now()}`, crime: "battery", severity: 4 }, { x: me().x + 1.6, z: me().z + 0.8 }),
     //: Someone down in the street a few metres ahead, kept down for ``s`` seconds, for checks of the
     //: ambulance that comes (crash-scene.mjs).
     //: The stopping moments, for the headless harness: dead (a hurt past your health), arrested

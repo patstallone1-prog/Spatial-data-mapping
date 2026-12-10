@@ -611,9 +611,12 @@ function curbZoneColor(record) {
 }
 
 //: How far from a snapped policy line a kerb vertex may sit and still take its paint. The lip
-//: is four inches wide and the snap lands on its street edge, so this only needs to reach across
-//: the lip and absorb the snap's own error.
-const KERB_PAINT_REACH_M = 0.45;
+//: is four inches wide, but the line is snapped to the model's kerb line and the kerb tile is laid
+//: where the walk settles (one kerb, setbacks), up to half a metre or more off it: at 0.45 m the
+//: top passed and the face, a hand's breadth further out, did not -- painted tops over bare
+//: faces, a colour that came and went along an angled line, metres with none (12-09 audit). A
+//: kerb is the only thing painted, and the next kerb is a lane away.
+const KERB_PAINT_REACH_M = 0.9;
 
 //: A Color Curb Program asset is a point and a length in feet: the middle of a painted zone
 //: and how much of it there is. It becomes a line along the kerb the point is nearest, half
@@ -809,6 +812,21 @@ function addOfficialCurbZoneBands(records) {
   }
   return { segments, unplaced, painted, byColour };
 }
+
+//: The painted lines as laid ([ax, az, bx, bz, colour] in this page's metres), for audits.
+window.kerbsideKerbPaint = () => KERB_RULES.paint.slice();
+//: What stands at a point of the kerb line where no kerb is drawn: a driveway's drop, a crossing's
+//: ramp, a mapped crossing -- or nothing that explains it.
+window.kerbsideKerbLowAt = (x, z) => {
+  for (const d of KERB_RULES.drops) {
+    if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) continue;
+    const along = Math.abs((x - d.x) * -d.oz + (z - d.z) * d.ox), across = Math.abs((x - d.x) * d.ox + (z - d.z) * d.oz);
+    if (along <= d.half + APRON_FLARE_M + 0.3 && across < 2.5) return "driveway";
+  }
+  for (const r of KERB_RULES.ramps) if (CROSSING_RAMPS.inConvex(x, z, r.shape, 0.6)) return "ramp";
+  if (typeof onMappedCrossing === "function" && onMappedCrossing(x, z, 0.8)) return "crossing";
+  return null;
+};
 
 //: The curb lane a bus pulls into. Three metres is the lane, and the paint covers it.
 const BUS_ZONE_WIDTH_M = 3.0;

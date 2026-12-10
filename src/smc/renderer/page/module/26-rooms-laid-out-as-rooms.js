@@ -1387,10 +1387,19 @@ function removeInterior(entry) {
   if (typeof noteDoor === "function" && typeof enteredEntry !== "undefined" && entry === enteredEntry) noteDoor("rooms taken down under the walker: " + String(new Error().stack).split("\n").slice(2, 5).map((l) => l.trim().split(" ")[1]).join(" < "));
   interiorGroup.remove(entry.interior.group);
   standingSurfaces.delete(entry.interior.floorSurface);
-  entry.interior.group.traverse((o) => { if (o.geometry && !o.userData.sharedInteriorAsset) o.geometry.dispose(); });
+  // Its own geometry, and the textures drawn for it alone (a shop's shelf labels, a menu board:
+  // canvases, one per label) -- the shared furniture files and shared finishes stay.
+  entry.interior.group.traverse((o) => {
+    if (o.userData.sharedInteriorAsset) return;
+    if (o.geometry) o.geometry.dispose();
+    for (const m of o.material ? [].concat(o.material) : []) if (m?.map?.isCanvasTexture) m.map.dispose();
+  });
   entry.interior = null;
   interiorsBuilt.delete(entry);
   if (typeof syncPlainRooms === "function") syncPlainRooms(entry);
+  // The furniture files no house draws now are let go a little later (module 23).
+  if (typeof sweepGeneratedInteriorAssets === "function" && !removeInterior.sweep)
+    removeInterior.sweep = setTimeout(() => { removeInterior.sweep = null; sweepGeneratedInteriorAssets(); }, 20000);
 }
 window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...interiorsBuilt].map((e) => e.way.osm_id),
   summary: INTERIORS && INTERIORS.summary, shells: [...homeShells].map((e) => ({

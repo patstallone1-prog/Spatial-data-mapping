@@ -831,10 +831,10 @@ async function buildPropertyFences() {
     if (prop.verdict === "fenced") {
       const frontM = prop.kind === "school" ? FENCE_FRONT.school_wall_m : prop.fence.style === "chain_link" ? FENCE_FRONT.wall_m : 0;
       const plan = api.planLine(ring, classifyFor(ring, frontM), { frontDepth: frontM ? frontDepthOf(ring, frontM + 2) : null });
-      sets.push({ style: prop.fence.style, h: prop.fence.height_m, plan });
+      sets.push({ style: prop.fence.style, h: prop.fence.height_m, plan, inferred: true });
     }
     for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, plan: api.planLine(run.p.map(toPage), classifyFor(null, 0), { closed: false }) });
-    const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h })));
+    const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h, inferred: Boolean(g.inferred) })));
     const ways = sets.flatMap((g) => g.plan.openings.map((o) => ({ ...o, h: g.h })));
     for (const g of sets) stats.connectors += g.plan.connectors;
     if (!runs.length) continue;
@@ -856,6 +856,22 @@ async function buildPropertyFences() {
       for (const o of openings) noteFenceGate(o.a[0], o.a[1], o.b[0], o.b[1]);
       cut.push({ run, panels, openings, owner: `property:${prop.id ?? stats.properties}` });
     });
+  }
+  // No closed box of inferred fence (property-fences.mjs openLoops, the owner 12-09): over all the
+  // properties at once, so two neighbours' fences meeting cannot close one either; surveyed and
+  // mapped fence stays whole and the inferred side that would close a loop with it is left open.
+  {
+    const pieces = [], owners = [], fixed = [];
+    for (const c of cut) for (const p of c.panels) { if (c.run.inferred) { pieces.push(p); owners.push(c); } else fixed.push(p); }
+    // (A gate or a way through is not an opening in the box: its two posts join the fence.)
+    for (const c of cut) for (const o of c.openings) fixed.push([o.a, o.b]);
+    for (const f of frames) if (f.a && f.b) fixed.push([f.a, f.b]);
+    const open = api.openLoops ? api.openLoops(pieces, { fixed }) : null;
+    if (open) {
+      for (const c of cut) if (c.run.inferred) c.panels = [];
+      open.pieces.forEach((p, i) => owners[open.from[i]].panels.push(p));
+      stats.loops_opened = open.dropped; stats.loops_opened_m = Math.round(open.dropped_m);
+    }
   }
   for (const { run, panels, openings, owner } of cut) {
     if (((k += 1) & 15) === 0) await new Promise((r) => setTimeout(r));

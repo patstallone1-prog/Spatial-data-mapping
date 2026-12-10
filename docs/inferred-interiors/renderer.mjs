@@ -392,7 +392,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       const [w,h,d]=o.size_m;const scale=new THREE.Vector3(w/size.x,h/size.y,d/size.z);
       model.scale.copy(scale);model.position.set(-centre.x*scale.x,-bounds.min.y*scale.y,-centre.z*scale.z);
       model.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;n.userData.sharedInteriorAsset=true;}});
-      holder.remove(placeholder);holder.add(model);
+      holder.remove(placeholder);placeholder.traverse(n=>n.geometry?.dispose());holder.add(model);
       // Kerbside's bed-frame assets need bedding to represent a usable bed.
       if(o.role==='bed'&&o.asset.id==='old_bed_frame') {
         box(holder,w*.92,.16,d*.89,0,h*.53,0,cream);
