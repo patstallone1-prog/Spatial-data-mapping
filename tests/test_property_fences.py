@@ -76,3 +76,19 @@ def test_the_tool_builds_the_record_from_its_snapshots():
     assert verdicts["parking:open"] > verdicts["parking:fenced"] > 0
     manifest = json.loads((ROOT / "data" / "sf_fences" / "manifest.json").read_text())
     assert {s["name"] for s in manifest["sources"]} == {*tool.SOURCES, "osm"}
+
+
+def test_a_small_private_lot_is_not_a_cage_of_fence():
+    # (The owner, 12-10: "a random fence square near marina" -- a 12 x 15 m private lot.)
+    private = F.classify("osm", tags={"amenity": "parking", "access": "private"})
+    small = Polygon([(0, 0), (12, 0), (12, 15), (0, 15)])
+    large = Polygon([(100, 0), (140, 0), (140, 30), (100, 30)])
+    out = {r["id"]: r for r in F.assemble(
+        [{"id": "small", "name": "", "verdict": private, "polygon": small, "source": "osm"},
+         {"id": "large", "name": "", "verdict": private, "polygon": large, "source": "osm"}], [], [])}
+    assert out["small"]["verdict"] == F.OPEN and "fence" not in out["small"]
+    assert out["large"]["verdict"] == F.FENCED
+    # A fence mapped on the small lot's line still fences it.
+    mapped = [{"line": LineString([(0, 0), (12, 0)]), "style": "chain_link", "height_m": 1.83, "src": "osm:way/1"}]
+    again = F.assemble([{"id": "small", "name": "", "verdict": private, "polygon": small, "source": "osm"}], mapped, [])
+    assert again[0]["verdict"] == F.FENCED

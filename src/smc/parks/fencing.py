@@ -176,6 +176,11 @@ GATE_NEAR_M = 4.0
 LOT_EVIDENCE_SHARE = 0.25
 
 
+#: A private car park smaller than this (about 24 spaces' ground) is left unfenced unless a fence
+#: is mapped on its line.
+SMALL_LOT_UNFENCED_M2 = 600.0
+
+
 def assemble(properties: list[dict], fences: list[dict], gates: list[dict]) -> list[dict]:
     """Join evidence to properties.
 
@@ -215,6 +220,12 @@ def assemble(properties: list[dict], fences: list[dict], gates: list[dict]) -> l
                 style, height = best["style"], best.get("height_m") or height
                 basis += "+recorded_fence_type"
             runs = inside
+            # A small lot whose only claim to a fence is its access tag is a few spaces behind a
+            # building, not a fenced yard: fenced on every side it was a cage of chain link on the
+            # block (the owner, 12-10: "a random fence square near marina", a 12 x 15 m private lot
+            # at Chestnut and Fillmore). Left open unless a fence is mapped on it.
+            if v.kind == "parking" and not typed and poly.area < SMALL_LOT_UNFENCED_M2:
+                verdict, basis, style, height, runs = OPEN, basis + "+small_lot_unfenced", None, None, []
         if verdict == EVIDENCE and not runs:
             verdict = OPEN
         record = {

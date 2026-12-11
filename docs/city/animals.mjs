@@ -263,7 +263,10 @@ export function stepPet(a, pet, w, dt, M = MOVE, P = PET) {
 
 // ---- the neighbourhood's own: walked dogs and stoop cats -------------------------------------
 
-export const RESIDENT = { dog_walkers: 6, stoop_cats: 9, cat_flee_m: 5 };   // one in so many strollers has a dog; one in so many homes a cat out front
+//: One in so many strollers has a dog (one in three: San Francisco has about as many dogs as
+//: children, most walked twice a day; the owner, 12-10: dogs were "very rare"); one in so many homes
+//: a cat out front.
+export const RESIDENT = { dog_walkers: 3, stoop_cats: 9, cat_flee_m: 5 };
 
 //: The dog ``person`` (a resident out for a walk: {id}) has with them, or null. The same every day.
 export function walkedDog(personId, activity, Rs = RESIDENT) {
@@ -271,6 +274,50 @@ export function walkedDog(personId, activity, Rs = RESIDENT) {
   if (hash32(personId, "dog") % Rs.dog_walkers !== 0) return null;
   const breeds = Object.keys(SPECIES.dog.breeds);
   return { id: `dog:${personId}`, species: "dog", breed: breeds[hash32(personId, "dog-breed") % breeds.length], side: hash32(personId, "dog-side") % 2 ? 1 : -1 };
+}
+
+//: A walked dog's own step (the owner, 12-10: the dogs were "dragged"): it is not fixed beside its
+//: walker but goes to its place at heel -- beside them and a little ahead, on the side that is
+//: clear -- at its own pace, catching up at a trot when left behind, turning the way it goes, and
+//: while they stand it noses about within the lead's reach. ``d`` is its state ({} the first
+//: time: put at heel), ``o`` the walker {x, z, yaw, v}; ``dog`` walkedDog's; ``clear(x, z)`` whether
+//: a place is open ground. Returns d: {x, z, yaw, v, state} (state walk | run | sniff | idle).
+export const HEEL = { lead_m: 1.7, catch_k: 1.8, top_ms: 5.5, turn_rad_s: 5, sniff_s: [3, 7], snap_m: 7 };
+export function heelStep(d, o, dog, shoulder, dt, t, clear = null, H = HEEL) {
+  const fx = -Math.sin(o.yaw || 0), fz = -Math.cos(o.yaw || 0), off = 0.5 + shoulder * 0.5;
+  let side = d.side ?? dog.side;
+  const spot = (sd) => ({ x: o.x - fz * off * sd + fx * 0.45, z: o.z + fx * off * sd + fz * 0.45 });
+  let at = spot(side);
+  // (Into a wall, a fence or the road on its side: on the other, else close behind.)
+  if (clear && !clear(at.x, at.z)) { const other = spot(-side); if (clear(other.x, other.z)) { side = -side; at = other; } else at = { x: o.x - fx * 0.7, z: o.z - fz * 0.7 }; }
+  d.side = side;
+  const still = !(o.v > 0.2);
+  if (still) {
+    // Nosing about: a spot within the lead, a new one every few seconds.
+    const k = Math.floor(t / (H.sniff_s[0] + unit(dog.id, "sniff") * (H.sniff_s[1] - H.sniff_s[0])));
+    if (d.k !== k) { d.k = k; const a = unit(dog.id, `a${k}`) * Math.PI * 2, r = 0.5 + unit(dog.id, `r${k}`) * (H.lead_m - 0.7); d.sx = o.x + Math.cos(a) * r; d.sz = o.z + Math.sin(a) * r; if (clear && !clear(d.sx, d.sz)) { d.sx = at.x; d.sz = at.z; } }
+    at = { x: d.sx, z: d.sz };
+  }
+  if (d.x === undefined || Math.hypot(at.x - d.x, at.z - d.z) > H.snap_m) { d.x = at.x; d.z = at.z; d.yaw = o.yaw || 0; d.v = o.v || 0; d.state = still ? "idle" : "walk"; return d; }
+  const dx = at.x - d.x, dz = at.z - d.z, dist = Math.hypot(dx, dz);
+  // Its pace: its walker's, more the further it has to go (a trot to catch up), easing in.
+  let want = still ? (dist > 0.15 ? Math.min(1.2, 0.4 + dist) : 0) : Math.max(0, (o.v || 0) + H.catch_k * (dist - 0.1));
+  want = Math.min(H.top_ms, want);
+  d.v += (want - d.v) * Math.min(1, dt * 4);
+  if (dist < 0.03 && still) d.v = 0;
+  // The way it faces: where it goes; arrived beside a walker going on, theirs.
+  const head = dist > 0.12 ? Math.atan2(-dx, -dz) : still ? d.yaw : o.yaw || 0;
+  let turn = head - d.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const most = H.turn_rad_s * dt;
+  d.yaw += Math.max(-most, Math.min(most, turn));
+  // Along the way it means to go (not slid sideways): the step no longer than what is left.
+  const step = Math.min(dist, d.v * dt);
+  if (dist > 1e-6) { d.x += (dx / dist) * step; d.z += (dz / dist) * step; }
+  // The lead holds it to its walker.
+  const lx = d.x - o.x, lz = d.z - o.z, L = Math.hypot(lx, lz);
+  if (L > H.lead_m) { d.x = o.x + (lx / L) * H.lead_m; d.z = o.z + (lz / L) * H.lead_m; }
+  d.state = d.v > 2.4 ? "run" : d.v > 0.15 ? "walk" : still && dist < 0.2 ? "sniff" : "idle";
+  return d;
 }
 
 //: The cat that sits out in front of home ``place`` ({id, x, z, door?}) at ``hour`` (0..24), or null.

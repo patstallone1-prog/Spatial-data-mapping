@@ -143,6 +143,10 @@ def test_the_home_screen_is_a_still_of_the_world_not_the_world_loading():
       const seen = Array.from({{ length: HOME_SHOTS.length + 2 }}, () => nextShot(storage));
       console.log(JSON.stringify(seen));"""], capture_output=True, text=True, check=True)
     assert json.loads(out.stdout) == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]
+    # The tool that retakes them (tools/dev/home_shots) takes the same ten.
+    capture = (ROOT / "tools/dev/home_shots/capture.mjs").read_text()
+    assert sorted(re.findall(r'name: "([a-z-]+)"', capture)) == sorted(names)
+    assert (ROOT / "tools/dev/home_shots/shot.js").is_file()
 
 
 def test_everyone_has_a_name_from_the_start_and_can_change_it():

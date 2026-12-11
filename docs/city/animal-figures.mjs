@@ -16,6 +16,7 @@
 // fetched the first time a species is drawn, the lofted bird standing in until it has come.
 // THREE is passed in; nothing here touches the page.
 import { FLIGHT, SPECIES } from "./animals.mjs";
+import { dogModels } from "./dog-models.mjs";
 
 export const ANIMAL_CAPS = { full: 24, mid: 120, low: 260, birds: 300, birdsLow: 320, rats: 24, leads: 60 };
 
@@ -202,7 +203,8 @@ export function animalFigures({ THREE, add, loadModel = null, asset = (path) => 
   //: M = a joint's frame, scaled: what is drawn there.
   const scaled = (f, sx, sy, sz) => { S.makeScale(sx, sy, sz); M.multiplyMatrices(f, S); };
   const n = new Map(all.map((m) => [m, 0]));
-  const stats = { full: 0, mid: 0, low: 0, birds: 0, rats: 0, triangles: 0 };
+  const dogs = dogModels({ THREE, add, loadModel, asset, breeds: SPECIES.dog.breeds });
+  const stats = { full: 0, mid: 0, low: 0, birds: 0, rats: 0, triangles: 0, dogModels: 0 };
   const put = (mesh, colour) => { const i = n.get(mesh); if (i >= mesh.instanceMatrix.count) return false; mesh.setMatrixAt(i, M); if (colour) mesh.setColorAt(i, colour); n.set(mesh, i + 1); return true; };
   //: ROOT x translate(x, y, z) x rotate(rx, ry, rz) x scale(sx, sy, sz) into M.
   const part = (x, y, z, rx, ry, rz, sx, sy, sz) => { T.makeTranslation(x, y, z); R.makeRotationFromEuler(E.set(rx, ry, rz, "YXZ")); S.makeScale(sx, sy, sz); M.multiplyMatrices(ROOT, T).multiply(R).multiply(S); };
@@ -234,6 +236,8 @@ export function animalFigures({ THREE, add, loadModel = null, asset = (path) => 
   function quadruped(a) {
     const Sp = SPECIES[a.species], B = Sp?.breeds?.[a.breed];
     if (!B) return;
+    // A dog near you: the rigged model, walking on its own clips (dog-models.mjs), once it has come.
+    if (a.species === "dog" && a.tier < 2 && dogs.draw(a)) { if (a.tier) stats.mid += 1; else stats.full += 1; stats.triangles += 11600; stats.dogModels += 1; return; }
     const K = BUILD[a.species] || BUILD.dog, s = B.shoulder / H0, kz = (B.length / B.shoulder) / (L0 / H0) * K.body, id = (a.seed || 0) % 97;
     C1.setHex(B.coat[0]); C2.setHex(B.coat[1]);
     const legK = K.leg, legLen = 0.37 * legK, lift = (1 - legK) * 0.37;   // a shorter-legged animal's body rides lower
@@ -388,12 +392,13 @@ export function animalFigures({ THREE, add, loadModel = null, asset = (path) => 
     Q.setFromUnitVectors(FWD, B3.multiplyScalar(1 / L)); M.compose(A3, Q, ONE.set(1, 1, L));
     put(leads, null);
   }
-  function begin(t) { clock = t; for (const m of all) n.set(m, 0); stats.full = stats.mid = stats.low = stats.birds = stats.rats = stats.triangles = 0; }
+  function begin(t) { clock = t; dogs.begin(t); for (const m of all) n.set(m, 0); stats.full = stats.mid = stats.low = stats.birds = stats.rats = stats.triangles = stats.dogModels = 0; }
   function end() {
+    dogs.end();
     for (const m of all) { const k = n.get(m); if (m.count !== k || k) { m.count = k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
     // (A species' parts with none drawn this frame are left out of the draw altogether.)
     for (const m of imported) m.visible = n.get(m) > 0;
   }
   return { begin, end, quadruped, bird, rat, lead, stats: () => ({ ...stats }), meshes: all,
-    triangles: TRI, birdModels: () => Object.fromEntries([...models].map(([sp, m]) => [sp, m ? "loaded" : m === null ? "loading" : "failed"])) };
+    triangles: TRI, dogModels: () => dogs.stats(), birdModels: () => Object.fromEntries([...models].map(([sp, m]) => [sp, m ? "loaded" : m === null ? "loading" : "failed"])) };
 }

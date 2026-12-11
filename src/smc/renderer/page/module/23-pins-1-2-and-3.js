@@ -900,6 +900,55 @@ async function openHomeInteriorLab(homeId) {
   const bridge = await ensureHomeEditorBridge(); return bridge.open(homeId);
 }
 
+//: One load per furniture file for the whole page, shared by every house that has it: the engine
+//: clones each model (sharing its geometry and textures) and marks it sharedInteriorAsset so a
+//: house taken down leaves it. Loaded afresh per house it was never let go -- a dining room's
+//: twelve chairs were twelve copies of three 1k textures, and a walk past a row of restaurants
+//: piled up 1,900 textures (4 GB) nothing drew any more: the lag that grew on a long walk (12-09).
+//: And the cache is swept (sweepGeneratedInteriorAssets, after a house is taken down): a file no
+//: built house draws any more, not asked for in the last minute, is let go -- its geometry and
+//: textures with it -- so walking on into new streets does not keep every chair ever seen.
+const INTERIOR_ASSET_IDLE_MS = 60000;
+function generatedInteriorAsset(url) {
+  const cache = (generatedInteriorAsset.cache ||= new Map());
+  let held = cache.get(url);
+  if (!held) {
+    held = { scene: null, asked: 0 };
+    held.promise = new GLTFLoader().loadAsync(url).then((g) => {
+      const scene = plainGlass(g.scene);
+      scene.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
+      held.scene = scene;
+      return scene;
+    }).catch((error) => { cache.delete(url); throw error; });
+    cache.set(url, held);
+  }
+  held.asked = performance.now();
+  return held.promise;
+}
+function sweepGeneratedInteriorAssets() {
+  const cache = generatedInteriorAsset.cache;
+  if (!cache?.size || typeof interiorGroup === "undefined") return 0;
+  const drawn = new Set(), now = performance.now();
+  interiorGroup.traverse((o) => { if (o.geometry) drawn.add(o.geometry); });
+  let freed = 0;
+  for (const [url, held] of cache) {
+    if (!held.scene || now - held.asked < INTERIOR_ASSET_IDLE_MS) continue;
+    let used = false;
+    held.scene.traverse((o) => { if (!used && o.geometry && drawn.has(o.geometry)) used = true; });
+    if (used) continue;
+    held.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry?.dispose();
+      for (const m of [].concat(o.material || [])) {
+        if (!m || m === modelGlass) continue;
+        for (const k in m) if (m[k]?.isTexture && !m[k].userData?.shared) m[k].dispose();
+        m.dispose();
+      }
+    });
+    cache.delete(url); freed += 1;
+  }
+  return freed;
+}
 function requestGeneratedInterior(entry) {
   if (entry.generatedInteriorPending) return;
   entry.generatedInteriorPending = true;
@@ -940,7 +989,7 @@ function requestGeneratedInterior(entry) {
     const interior = adapter.mountGeneratedInterior(THREE, house, entry, {
       foodService,
       origin, floorY, exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
-      loadAsset: url => new GLTFLoader().loadAsync(url).then(g => plainGlass(g.scene)),
+      loadAsset: generatedInteriorAsset,
       feetY: walkerFeetY, pointInRing, kind: ref.kind, customized
     }, rendererModule.buildInferredHouse);
     // The engine draws no outside walls here (exterior: false): the house's shell is them. A

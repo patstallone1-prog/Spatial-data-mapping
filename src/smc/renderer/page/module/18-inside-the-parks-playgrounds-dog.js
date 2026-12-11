@@ -831,10 +831,10 @@ async function buildPropertyFences() {
     if (prop.verdict === "fenced") {
       const frontM = prop.kind === "school" ? FENCE_FRONT.school_wall_m : prop.fence.style === "chain_link" ? FENCE_FRONT.wall_m : 0;
       const plan = api.planLine(ring, classifyFor(ring, frontM), { frontDepth: frontM ? frontDepthOf(ring, frontM + 2) : null });
-      sets.push({ style: prop.fence.style, h: prop.fence.height_m, plan });
+      sets.push({ style: prop.fence.style, h: prop.fence.height_m, plan, inferred: true });
     }
     for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, plan: api.planLine(run.p.map(toPage), classifyFor(null, 0), { closed: false }) });
-    const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h })));
+    const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h, inferred: Boolean(g.inferred) })));
     const ways = sets.flatMap((g) => g.plan.openings.map((o) => ({ ...o, h: g.h })));
     for (const g of sets) stats.connectors += g.plan.connectors;
     if (!runs.length) continue;
@@ -856,6 +856,17 @@ async function buildPropertyFences() {
       for (const o of openings) noteFenceGate(o.a[0], o.a[1], o.b[0], o.b[1]);
       cut.push({ run, panels, openings, owner: `property:${prop.id ?? stats.properties}` });
     });
+  }
+  // How many closed boxes of inferred fence stand (property-fences.mjs openLoops, counted only:
+  // a court, a schoolyard or a utility site is rightly fenced on every side, and the owner asked
+  // on 12-10 for the 12-09 rule that opened every box to go; the random squares were small
+  // private car parks, now left unfenced in the data -- src/smc/parks/fencing.py).
+  if (api.openLoops) {
+    const pieces = [], fixed = [];
+    for (const c of cut) for (const p of c.panels) (c.run.inferred ? pieces : fixed).push(p);
+    for (const c of cut) for (const o of c.openings) fixed.push([o.a, o.b]);
+    for (const f of frames) if (f.a && f.b) fixed.push([f.a, f.b]);
+    stats.closed_boxes = api.openLoops(pieces, { fixed }).dropped;
   }
   for (const { run, panels, openings, owner } of cut) {
     if (((k += 1) & 15) === 0) await new Promise((r) => setTimeout(r));

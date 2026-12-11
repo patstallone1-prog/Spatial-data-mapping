@@ -2,7 +2,7 @@
 // the rats -- where animals.mjs has them, drawn by animal-figures.mjs -- and what you do with a
 // pet: the Pets panel (K), tying it up or leaving it in the car (L), feeding it, the vet.
 // Kept out of view.mjs, which hands over what this needs.
-import { AMBIENT, MOVE, PET, PET_SPECIES, RESIDENT, SPECIES, ambientCell, animalTier, birdAt, impactHarm, petLonely, petMood, ratAt, stepPet, stoopCat, vetQuote, walkedDog } from "./animals.mjs";
+import { AMBIENT, MOVE, PET, PET_SPECIES, RESIDENT, SPECIES, ambientCell, animalTier, birdAt, heelStep, impactHarm, petLonely, petMood, ratAt, stepPet, stoopCat, vetQuote, walkedDog } from "./animals.mjs";
 import { animalFigures } from "./animal-figures.mjs";
 
 export const ANIMALS_CSS = `
@@ -20,6 +20,7 @@ export function animalsView(env) {
   // (The birds' models come through the page's loader; without one, the modelled birds.)
   const F = animalFigures({ THREE, add, loadModel: env.loadModel || null, asset: env.asset || ((path) => path) });
   const actors = new Map();          // pet id -> {x, z, yaw, v, state, gait, growl, ...}
+  const heeled = new Map();          // walked dog id -> its own step (heelStep)
   const flocks = new Map();          // ambient flock id -> flock (with ``up``: flushed at)
   let cellsAt = "", cellList = [], lastTick = 0, lastHurt = new Map(), lastSay = 0, boardAt = 0, leaveInCar = false, wasInCar = false, clock = 0, counts = { pets: 0, dogs: 0, cats: 0, birds: 0, rats: 0 };
   const BIRD = {}, RAT = {};
@@ -118,7 +119,7 @@ export function animalsView(env) {
       const dist = Math.hypot(a.x - cam.x, a.z - cam.z), tier = animalTier(pet.species, dist);
       if (tier < 0) continue;
       const y = groundAt(a.x, a.z);
-      F.quadruped({ x: a.x, y, z: a.z, yaw: a.yaw, species: pet.species, breed: pet.breed, tier, state: a.state, gait: a.gait, v: a.v, seed: pet.born });
+      F.quadruped({ id: pet.id, x: a.x, y, z: a.z, yaw: a.yaw, species: pet.species, breed: pet.breed, tier, state: a.state, gait: a.gait, v: a.v, seed: pet.born });
       if (pet.mode === "tied" && pet.at && tier < 2) { const sh = SPECIES[pet.species].breeds[pet.breed].shoulder; F.lead(pet.at.x, groundAt(pet.at.x, pet.at.z) + 0.9, pet.at.z, a.x - Math.sin(a.yaw) * sh * 0.4, y + sh * 0.95, a.z - Math.cos(a.yaw) * sh * 0.4); }
       counts.pets += 1;
     }
@@ -133,13 +134,21 @@ export function animalsView(env) {
       const dog = walkedDog(p.id ?? p.person?.id, p.activity);
       if (!dog) continue;
       const tier = animalTier("dog", dist); if (tier < 0) continue;
-      const fx = -Math.sin(p.yaw || 0), fz = -Math.cos(p.yaw || 0), sh = SPECIES.dog.breeds[dog.breed].shoulder, off = 0.55 + sh * 0.5;
-      const x = p.x + -fz * off * dog.side + fx * 0.5, z = p.z + fx * off * dog.side + fz * 0.5, y = groundAt(x, z), v = p.moving === false ? 0 : p.speed ?? p.pace ?? 1.3;
-      F.quadruped({ x, y, z, yaw: p.yaw || 0, species: "dog", breed: dog.breed, tier, state: v > 0.2 ? "walk" : "sit", gait: clock * v * 2.6 + (dog.side > 0 ? 0 : 1.7), v, seed: x | 0 });
-      if (tier < 2) F.lead(p.x + -fz * 0.25 * dog.side, y + 0.85, p.z + fx * 0.25 * dog.side, x + fx * sh * 0.4, y + sh * 0.95, z + fz * sh * 0.4);
+      const fx = -Math.sin(p.yaw || 0), fz = -Math.cos(p.yaw || 0), sh = SPECIES.dog.breeds[dog.breed].shoulder;
+      // Its own step at heel (animals.mjs heelStep): its pace, its turns, nosing about while they stand.
+      const ov = p.moving === false ? 0 : p.speed ?? p.pace ?? 1.3;
+      let hd = heeled.get(dog.id);
+      if (!hd) { hd = {}; heeled.set(dog.id, hd); }
+      hd.seen = clock;
+      heelStep(hd, { x: p.x, z: p.z, yaw: p.yaw || 0, v: ov }, dog, sh, Math.min(dt, 0.1), clock, (x, z) => !blocked(x, z, 0.2) && !onRoad?.(x, z));
+      const x = hd.x, z = hd.z, y = groundAt(x, z), v = hd.v;
+      F.quadruped({ id: dog.id, x, y, z, yaw: hd.yaw, species: "dog", breed: dog.breed, tier, state: hd.state, gait: (hd.gait = (hd.gait || 0) + v * Math.min(dt, 0.1) * 2.6 / Math.max(0.3, sh * 2)), v, seed: dog.id.length * 7 });
+      const dfx = -Math.sin(hd.yaw), dfz = -Math.cos(hd.yaw), hs = hd.side ?? dog.side;
+      if (tier < 2) F.lead(p.x + -fz * 0.25 * hs, y + 0.85, p.z + fx * 0.25 * hs, x + dfx * sh * 0.4, y + sh * 0.95, z + dfz * sh * 0.4);
       flee.push({ x, z, fast: true });
       counts.dogs += 1;
     }
+    if (heeled.size > 64) for (const [id, q] of heeled) if (clock - q.seen > 10) heeled.delete(id);
     const rainy = wet();
     for (const place of places()) {
       if (place.use !== "residential" || Math.abs(place.x - cam.x) > SPECIES.cat.rings[2] || Math.abs(place.z - cam.z) > SPECIES.cat.rings[2]) continue;

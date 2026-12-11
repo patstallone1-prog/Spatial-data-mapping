@@ -93,6 +93,10 @@ RULES = [
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
+    # The home stills (docs/home-shots) and the tool that retakes them.
+    (["tools/dev/home_shots/*"], ["tests/test_home_lobby.py"]),
+    # The traffic audit (docs/117): the record it wrote, docs/traffic-audits, read back.
+    (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

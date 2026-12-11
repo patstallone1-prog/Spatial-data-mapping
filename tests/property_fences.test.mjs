@@ -156,3 +156,26 @@ test("plain light declares the view position once (a second declaration stopped 
   const PAGE = readFileSync(new URL("../src/smc/renderer/page/module/02-reconstructed-world-objects.js", import.meta.url), "utf8");
   assert.match(PAGE, /THREE\.ShaderChunk\.lights_lambert_pars_fragment\.replace\(\/varying\\s\+vec3\\s\+vViewPosition\\s\*;\/, ""\)/);
 });
+
+test("inferred fence never closes a box: the shortest side that would close it is left open", async () => {
+  const { openLoops } = await import("../docs/property-fences.mjs");
+  // One property's whole ring, 20 x 12: three sides kept, one short side open.
+  const r = openLoops([square(20, 12)]);
+  assert.equal(r.dropped, 1);
+  assert.equal(r.dropped_m, 12);
+  assert.ok(Math.abs(r.pieces.reduce((s, p) => s + length(p), 0) - 52) < 1e-6);
+  // Two neighbours' L-shaped fences meeting at both ends make a box: one side goes.
+  const two = openLoops([[[0, 0], [10, 0], [10, 10]], [[10, 10.3], [0, 10], [0, 0.2]]]);
+  assert.equal(two.dropped, 1);
+  // An open run (three sides) is left alone.
+  const three = openLoops([[[0, 0], [10, 0], [10, 10], [0, 10]]]);
+  assert.equal(three.dropped, 0);
+  assert.ok(Math.abs(length(three.pieces[0]) - 30) < 1e-6);
+  // Surveyed fence on three sides: the inferred fourth side that would close it is not laid.
+  const fixedClose = openLoops([[[0, 10], [0, 0]]], { fixed: [[[0, 0], [10, 0], [10, 10], [0, 10]]] });
+  assert.equal(fixedClose.dropped, 1);
+  assert.equal(fixedClose.pieces.length, 0);
+  // Two boxes side by side sharing nothing: each opened once.
+  const pair = openLoops([square(8, 8), square(8, 8).map(([x, z]) => [x + 30, z])]);
+  assert.equal(pair.dropped, 2);
+});
