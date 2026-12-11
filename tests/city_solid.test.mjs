@@ -121,3 +121,17 @@ test("a car held back on a bend is held back round the bend, not straight off it
   assert.ok(!boxesMeet(boxOf(front, DIMS, 0.08), boxOf(back, DIMS, 0.08)));
   assert.ok(Math.abs(Math.hypot(back.x, back.z) - R) < 1e-6, `on the bend (${Math.hypot(back.x, back.z).toFixed(2)} from its middle)`);
 });
+
+test("the traffic record (docs/117): no overlaps after, bicycles counted, as the audit compares it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const dir = new URL("../docs/traffic-audits/", import.meta.url);
+  const result = (f) => JSON.parse(readFileSync(new URL(f, dir))).steps.filter((s) => s.value && typeof s.value === "object").at(-1).value;
+  const before = result("2026-12-10-before.json"), after = result("2026-12-10-after.json");
+  assert.equal(before.fixes1210, false); assert.equal(after.fixes1210, true);
+  assert.ok(after.peopleAsDrawn && after.maxIn.bikes > 0, "bicycles were in the test");
+  for (const k of ["car_car", "car_ped", "bike_bike", "bike_ped", "ped_ped"]) assert.ok(!after.episodes[k], `${k} after`);
+  const table = execFileSync("python3", [new URL("../tools/dev/traffic/compare.py", import.meta.url).pathname,
+    new URL("2026-12-10-before.json", dir).pathname, new URL("2026-12-10-after.json", dir).pathname], { encoding: "utf8" });
+  assert.match(table, /ped_ped\s+79 \/ 92 \/ 460\s+0 \/ 0 \/ 0/);
+});
