@@ -337,9 +337,10 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
   return { runs, openings, connectors };
 }
 
-//: No closed boxes of inferred fence (the owner, 12-09: "a rule preventing inferred fences on all
-//: 4 sides touching so no random squares can be created from fence" -- seen outside Marina Middle
-//: School). The pieces of fence are split into their sides (straight stretches between turns of
+//: Closed boxes of inferred fence, found (and how they would be opened). Used by the page only to
+//: count them (stats.closed_boxes): the owner asked on 12-09 for every box to be opened, and on
+//: 12-10 for that rule to go -- courts and yards are fenced on every side -- and the one square
+//: seen was fixed where it came from (small private car parks, src/smc/parks/fencing.py). The pieces of fence are split into their sides (straight stretches between turns of
 //: more than ``turn`` rad); then, longest first, each side is kept unless it would join two ends
 //: of fence that are already joined -- that side would close a loop, so it is left open. What is
 //: left is a forest: fence can run on three sides of anything, never four, wherever the pieces

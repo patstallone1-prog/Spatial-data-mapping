@@ -152,7 +152,7 @@ test("a pet follows at heel, goes round a wall, keeps out of the road, growls at
 test("the neighbourhood's dogs and cats are the same every day; the birds' field is seeded, capped and by the hour", () => {
   let dogs = 0;
   for (let i = 0; i < 600; i += 1) { const d = walkedDog(`npc:${i}`, "out for a walk"); if (d) { dogs += 1; assert.deepEqual(d, walkedDog(`npc:${i}`, "out for a walk")); assert.ok(SPECIES.dog.breeds[d.breed]); } }
-  assert.ok(dogs > 60 && dogs < 160, `${dogs} of 600 strollers with a dog`);
+  assert.ok(dogs > 150 && dogs < 260, `${dogs} of 600 strollers with a dog`);
   assert.equal(walkedDog("npc:0", "to work"), null);
   let cats = 0;
   for (let i = 0; i < 900; i += 1) { const place = { id: `home:${i}`, x: i, z: 0 }; if (stoopCat(place, 13)) cats += 1; assert.equal(stoopCat(place, 2), null, "in at night"); assert.equal(stoopCat(place, 13, true), null, "in from the rain"); }
@@ -384,4 +384,65 @@ test("a pet left on its own grows lonely, a dog sooner than a cat; with you it i
   assert.equal(petLonely({ species: "dog", mode: "home", alone_since: now - 4 * H }, now).word, "lonely");
   assert.equal(petLonely({ species: "cat", mode: "home", alone_since: now - 4 * H }, now).word, "missing you");
   assert.equal(petLonely({ species: "dog", mode: "tied", alone_since: now - 9 * H }, now).word, "very lonely");
+});
+
+test("a walked dog steps at heel on its own, not dragged: it catches up, turns, noses about, and is held by the lead", async () => {
+  const { heelStep, HEEL } = await import("../docs/city/animals.mjs");
+  const dog = { id: "dog:npc:7", side: 1 }, d = {};
+  const o = { x: 0, z: 0, yaw: 0, v: 1.4 };
+  heelStep(d, o, dog, 0.5, 0.05, 0);
+  assert.ok(Math.hypot(d.x, d.z) < 1.2, "put at heel the first time");
+  // The walker goes on up the street (-z): the dog keeps up at its own pace, facing the way.
+  let most = 0;
+  for (let i = 1; i <= 200; i += 1) { o.z -= 1.4 * 0.05; heelStep(d, o, dog, 0.5, 0.05, i * 0.05); most = Math.max(most, Math.hypot(d.x - o.x, d.z - o.z)); }
+  assert.ok(most <= HEEL.lead_m + 1e-6, `held by the lead (${most.toFixed(2)} m)`);
+  assert.ok(Math.abs(d.yaw) < 0.2, `facing the way it goes (${d.yaw.toFixed(2)})`);
+  assert.equal(d.state, "walk");
+  // Left behind (its walker suddenly far ahead, within the snap): it trots to catch up.
+  o.z -= 3; heelStep(d, o, dog, 0.5, 0.05, 10.1);
+  for (let i = 0; i < 6; i += 1) heelStep(d, o, dog, 0.5, 0.05, 10.2 + i * 0.05);
+  assert.ok(d.v > 1.9, `catching up (${d.v.toFixed(2)} m/s)`);
+  // Its walker stands: it noses about within reach, and goes still there.
+  o.v = 0; const seen = new Set();
+  for (let i = 0; i < 400; i += 1) { heelStep(d, o, dog, 0.5, 0.05, 12 + i * 0.05); seen.add(d.state); assert.ok(Math.hypot(d.x - o.x, d.z - o.z) <= HEEL.lead_m + 1e-6); }
+  assert.ok(seen.has("sniff"), [...seen].join(","));
+  // Not into what is not clear: the other side.
+  const e = {}; heelStep(e, { x: 0, z: 0, yaw: 0, v: 1.4 }, dog, 0.5, 0.05, 0, (x) => x < 0);
+  assert.ok(e.x < 0 && e.side === -1);
+});
+
+test("the modelled dogs' clips follow what they do and how fast, at a pace that does not skate", async () => {
+  const { dogClip, BREED_MODEL } = await import("../docs/city/dog-models.mjs");
+  assert.equal(dogClip("walk", 0.9, 0.5).clip, "Walk");
+  assert.equal(dogClip("walk", 0.0, 0.5).clip, "Idle");
+  assert.equal(dogClip("run", 5, 0.5).clip, "Gallop");
+  assert.equal(dogClip("walk", 3.5, 0.5).clip, "Gallop", "a walk that fast is a run");
+  assert.equal(dogClip("sniff", 0, 0.5).clip, "Idle_2_HeadLow");
+  assert.deepEqual(dogClip("dead", 0).once, true);
+  const a = dogClip("walk", 0.6, 0.3).rate, b = dogClip("walk", 0.6, 0.6).rate;
+  assert.ok(a > b, "a small dog's legs go faster for the same speed");
+  for (const r of [dogClip("walk", 0.2, 0.6).rate, dogClip("walk", 2.5, 0.3).rate]) assert.ok(r >= 0.55 && r <= 2.2);
+  for (const breed of Object.keys(SPECIES.dog.breeds)) assert.ok(BREED_MODEL[breed], `${breed} has a model`);
+});
+
+// ---- the modelled dogs (docs/city/models/dogs, tools/blender/build_city_dogs.py) -----------------
+test("the dogs are the rigged CC0 models as built, credited, with the clips the page plays", async () => {
+  const { createHash } = await import("node:crypto");
+  const DIR = new URL("../docs/city/models/dogs/", import.meta.url);
+  const credits = JSON.parse(readFileSync(new URL("dogs.json", DIR))), built = JSON.parse(readFileSync(new URL("dogs.build.json", DIR)));
+  const build = readFileSync(new URL("../tools/blender/build_city_dogs.py", import.meta.url), "utf8");
+  const { DOG_MODELS, BREED_MODEL, dogClip } = await import("../docs/city/dog-models.mjs");
+  assert.match(credits.license, /CC0/);
+  for (const [name, spec] of Object.entries(DOG_MODELS)) {
+    const bytes = readFileSync(new URL(`${name}.glb`, DIR));
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), built[name].sha256, `${name}.glb is the one built`);
+    assert.ok(bytes.length < 1.5e6, `${name}.glb small enough to fetch near you (${bytes.length})`);
+    assert.ok(Math.abs(spec.withers - built[name].withers) < 0.01, `${name}'s withers as measured`);
+    assert.ok(build.includes(credits.models[name].file), `${name} credited where the build says it came from`);
+    for (const state of ["walk", "run", "sniff", "idle", "sit", "dead", "eat"]) {
+      const clip = dogClip(state, state === "walk" ? 1 : state === "run" ? 5 : 0).clip;
+      assert.ok(built[name].clips.includes(clip), `${name} has ${clip}`);
+    }
+  }
+  for (const [breed, model] of Object.entries(BREED_MODEL)) assert.ok(credits.models[model].breeds.includes(breed), `${breed} on ${model}`);
 });

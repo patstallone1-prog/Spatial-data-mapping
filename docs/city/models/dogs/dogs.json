@@ -1,0 +1,10 @@
+{
+ "about": "The city's dogs (docs/city/dog-models.mjs), built by tools/blender/build_city_dogs.py: one level of subdivision applied under the armature and smooth shading, the material pieces welded and painted into one colour per face corner (main coat marked red, second coat green, painted per breed at load), the pack's duplicate clips dropped. Public domain (CC0): credited by courtesy.",
+ "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+ "author": "Quaternius (https://quaternius.com/), Ultimate Animated Animals",
+ "models": {
+  "husky": { "title": "Husky", "source": "https://poly.pizza/m/wcWiuEqwzq", "file": "https://static.poly.pizza/611d25c7-430f-4bb5-ab2c-d8f5f3cb9712.glb", "breeds": ["husky", "shepherd"] },
+  "shiba": { "title": "Shiba Inu", "source": "https://poly.pizza/bundle/Animated-Animal-Pack-ILAPXeUYiS", "file": "https://static.poly.pizza/ba6d0ee3-bcc0-4ef0-9d3c-a3e245b41c77.glb", "breeds": ["terrier", "spaniel", "retriever", "bulldog"] }
+ },
+ "clips": ["Walk", "Gallop", "Idle", "Idle_2", "Idle_2_HeadLow", "Eating", "Attack", "Death", "Idle_HitReact_Left", "Idle_HitReact_Right", "Gallop_Jump", "Jump_ToIdle"]
+}

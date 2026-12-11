@@ -1,0 +1,50 @@
+{
+ "husky": {
+  "withers": 1.71,
+  "ground": 0.0052,
+  "length": 3.8606,
+  "head_y": -1.754,
+  "triangles": 11520,
+  "clips": [
+   "Attack",
+   "Death",
+   "Eating",
+   "Gallop",
+   "Gallop_Jump",
+   "Idle",
+   "Idle_2",
+   "Idle_2_HeadLow",
+   "Idle_HitReact_Left",
+   "Idle_HitReact_Right",
+   "Jump_ToIdle",
+   "Walk"
+  ],
+  "sha256": "eb5b990394d667b6bb513d257cdf79215d711686b7c591eba3aa804b099a9e4e",
+  "bytes": 982080,
+  "source": "Husky.glb"
+ },
+ "shiba": {
+  "withers": 1.709,
+  "ground": 0.0061,
+  "length": 3.8933,
+  "head_y": -1.754,
+  "triangles": 11700,
+  "clips": [
+   "Attack",
+   "Death",
+   "Eating",
+   "Gallop",
+   "Gallop_Jump",
+   "Idle",
+   "Idle_2",
+   "Idle_2_HeadLow",
+   "Idle_HitReact_Left",
+   "Idle_HitReact_Right",
+   "Jump_ToIdle",
+   "Walk"
+  ],
+  "sha256": "9df9a68ccbbd6caf95618b5dc5040b1d2838bc072e9f4fdd3683e9859edf7c82",
+  "bytes": 951628,
+  "source": "ShibaInu.glb"
+ }
+}

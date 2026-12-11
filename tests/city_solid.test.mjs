@@ -1,0 +1,123 @@
+// The last pass over what is drawn: nothing passes through anything (docs/city/solid.mjs).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { SOLID, boxOf, boxesMeet, createSolid, nearestOpen } from "../docs/city/solid.mjs";
+
+const DIMS = { sedan: [1.85, 1.5, 4.6], bus: [2.55, 3.2, 12] };
+// A street along x at z in [-4, 4] (the roadway), pavements either side, a building beyond z > 8.
+const roadAt = (x, z) => Math.abs(z) < 4;
+const wallAt = (x, z) => z > 8;
+const far = (list) => { let worst = Infinity; for (let i = 0; i < list.length; i += 1) for (let j = i + 1; j < list.length; j += 1) worst = Math.min(worst, Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z)); return worst; };
+
+test("two cars in one space: the one behind is held back, and let go at a car's pace", () => {
+  const S = createSolid();
+  const cars = () => [{ id: "a", model: "sedan", x: 0, z: 0, yaw: Math.PI / 2, moving: true }, { id: "b", model: "sedan", x: 3, z: 0, yaw: Math.PI / 2, moving: true }];
+  // (yaw pi/2 faces -x: "a" is ahead of "b".)
+  let v = cars();
+  S.settle({ people: [], vehicles: v, dims: DIMS, roadAt, wallAt });
+  assert.ok(!boxesMeet(boxOf(v[0], DIMS), boxOf(v[1], DIMS)));
+  assert.equal(v[0].x, 0, "the one ahead is not moved");
+  assert.ok(v[1].x > 3, "the one behind is held back");
+  // The front car drives off: the held one closes up no faster than release_ms.
+  const held = v[1].x - 3;
+  v = [{ id: "a", model: "sedan", x: -40, z: 0, yaw: Math.PI / 2, moving: true }, { id: "b", model: "sedan", x: 3, z: 0, yaw: Math.PI / 2, moving: true }];
+  S.settle({ people: [], vehicles: v, dims: DIMS, roadAt, wallAt, dt: 0.1 });
+  assert.ok(Math.abs((v[1].x - 3) - (held - SOLID.release_ms * 0.1)) < 1e-6, `${v[1].x} from ${3 + held}`);
+});
+
+test("two cars parked in one spot: the later is set along the kerb, not on top", () => {
+  const S = createSolid();
+  const v = [{ id: "veh:1", model: "sedan", x: 10, z: 5, yaw: Math.PI / 2, parked: true }, { id: "veh:2", model: "sedan", x: 10, z: 5, yaw: Math.PI / 2, parked: true }, { id: "veh:3", model: "sedan", x: 10.1, z: 5, yaw: Math.PI / 2, parked: true }];
+  S.settle({ people: [], vehicles: v, dims: DIMS, roadAt, wallAt });
+  assert.ok(v.every((c) => !c.hidden), "never hidden");
+  for (let i = 0; i < 3; i += 1) for (let j = i + 1; j < 3; j += 1) assert.ok(!boxesMeet(boxOf(v[i], DIMS), boxOf(v[j], DIMS)), `${i}~${j}`);
+  assert.ok(v.every((c) => Math.abs(c.z - 5) < 1e-9), "along the kerb only");
+});
+
+test("nobody inside a car's body, a building, or another person", () => {
+  const S = createSolid();
+  const v = [{ id: "c", model: "sedan", x: 0, z: 6, yaw: Math.PI / 2, parked: true }];
+  const people = [
+    { id: "in-car", x: 0.3, z: 6.2, yaw: 0, moving: true },
+    { id: "in-wall", x: 3, z: 9.5, yaw: 0, moving: true },
+    ...Array.from({ length: 8 }, (_, i) => ({ id: `crowd${i}`, x: 20 + (i % 3) * 0.1, z: 6 + Math.floor(i / 3) * 0.1, yaw: 0, moving: false })),
+  ];
+  S.settle({ people, vehicles: v, dims: DIMS, roadAt, wallAt });
+  const B = boxOf(v[0], DIMS, 0);
+  for (const p of people) {
+    const dx = p.x - B.x, dz = p.z - B.z, u = dx * B.fx + dz * B.fz, w = dx * B.fz - dz * B.fx;
+    assert.ok(!(Math.abs(u) < B.hl && Math.abs(w) < B.hw), `${p.id} in the car`);
+    assert.ok(!wallAt(p.x, p.z), `${p.id} in the wall`);
+  }
+  assert.ok(far(people.filter((p) => p.id.startsWith("crowd"))) >= SOLID.gap_m - 0.02, `crowd ${far(people)}`);
+});
+
+test("someone stood in the road walks to the pavement at a walk, and back onto their way when they go on", () => {
+  const S = createSolid();
+  const p = { id: "s", x: 5, z: 1, yaw: 0, moving: false };
+  let steps = 0, most = 0, prev = { x: 5, z: 1 };
+  for (let i = 0; i < 200; i += 1) {
+    const e = { ...p };
+    S.settle({ people: [e], vehicles: [], dims: DIMS, roadAt, wallAt, dt: 0.05 });
+    most = Math.max(most, Math.hypot(e.x - prev.x, e.z - prev.z)); prev = { x: e.x, z: e.z };
+    if (!roadAt(e.x, e.z)) { steps = i; break; }
+  }
+  assert.ok(steps > 0, "off the road");
+  assert.ok(most <= SOLID.walk_off_ms * 0.05 + 1e-6, `no jump (${most})`);
+});
+
+test("a kept entry (the far tier, placed now and then) is not pushed twice", () => {
+  const S = createSolid();
+  const a = { id: "a", x: 0, z: 6, yaw: 0, moving: false }, b = { id: "b", x: 0.1, z: 6, yaw: 0, moving: false };
+  S.settle({ people: [a, b], vehicles: [], dims: DIMS, roadAt, wallAt });
+  const once = { a: a.x, b: b.x };
+  S.settle({ people: [a, b], vehicles: [], dims: DIMS, roadAt, wallAt });
+  assert.ok(Math.abs(a.x - once.a) < 1e-9 && Math.abs(b.x - once.b) < 1e-9);
+});
+
+test("the look-ahead has the later of two walkers about to meet wait, never in the road", () => {
+  const S = createSolid(), waited = [];
+  const a = { id: "a", x: 0, z: 6, yaw: Math.PI / 2, moving: true, speed: 1.3, walk: { key: "a" } };    // going -x
+  const b = { id: "b", x: -2.2, z: 6, yaw: -Math.PI / 2, moving: true, speed: 1.3, walk: { key: "b" } }; // coming +x
+  S.settle({ people: [a, b], vehicles: [], dims: DIMS, roadAt, wallAt, hold: (p) => waited.push(p.id) });
+  assert.equal(waited.length, 1);
+  const c = { id: "c", x: 0, z: 1, yaw: Math.PI / 2, moving: true, speed: 1.3, walk: { key: "c" } }, d = { id: "d", x: -2.2, z: 1, yaw: -Math.PI / 2, moving: true, speed: 1.3, walk: { key: "d" } };
+  waited.length = 0;
+  S.settle({ people: [c, d], vehicles: [], dims: DIMS, roadAt, wallAt, hold: (p) => waited.push(p.id) });
+  assert.equal(waited.length, 0, "nobody waits in the road");
+});
+
+test("open ground is found nearest first", () => {
+  const s = nearestOpen(0, 9, (x, z) => z <= 8);
+  assert.ok(s && s.z <= 8 && Math.hypot(s.x, s.z - 9) <= 1.21);
+});
+
+test("your own car and you are never the ones moved", () => {
+  const S = createSolid();
+  const mine = { id: "zz-mine", model: "sedan", x: 0, z: 0, yaw: Math.PI / 2, moving: true, fixed: true };
+  const theirs = { id: "aa", model: "sedan", x: 1, z: 0, yaw: Math.PI / 2, moving: false };
+  const me = { id: "me", x: 30, z: 6, yaw: 0, moving: false, fixed: true }, them = { id: "p", x: 30.1, z: 6, yaw: 0, moving: false };
+  S.settle({ people: [me, them], vehicles: [mine, theirs], dims: DIMS, roadAt, wallAt });
+  assert.deepEqual([mine.x, mine.z, me.x, me.z], [0, 0, 30, 6]);
+  assert.ok(!boxesMeet(boxOf(mine, DIMS), boxOf(theirs, DIMS)));
+  assert.ok(Math.hypot(them.x - 30, them.z - 6) >= SOLID.gap_m - 1e-9);
+});
+
+test("a queue of cars stopped on one spot is laid out one behind another, none touching", () => {
+  const S = createSolid();
+  const v = Array.from({ length: 5 }, (_, i) => ({ id: `veh:visitor:${[12901, 13683, 3515, 77, 9][i]}`, model: "sedan", x: -1521.48, z: -265.59, yaw: 1.73, moving: false }));
+  S.settle({ people: [], vehicles: v, dims: DIMS });
+  for (let i = 0; i < v.length; i += 1) for (let j = i + 1; j < v.length; j += 1) assert.ok(!boxesMeet(boxOf(v[i], DIMS, 0.08), boxOf(v[j], DIMS, 0.08)), `${i}~${j}`);
+});
+
+test("a car held back on a bend is held back round the bend, not straight off it", () => {
+  const S = createSolid(), R = 20;
+  // A quarter circle of radius R about (0, 0): d metres along it from (R, 0).
+  const at = (d) => { const a = d / R; return { x: R * Math.cos(a), z: -R * Math.sin(a), yaw: Math.atan2(Math.sin(a), Math.cos(a)) + Math.PI }; };
+  const behind = (v, m) => at(Math.max(0, v.routeD - m));
+  const front = { id: "a", model: "sedan", ...at(20), moving: false, routeD: 20 };
+  const back = { id: "b", model: "sedan", ...at(18), moving: true, routeD: 18 };
+  S.settle({ people: [], vehicles: [front, back], dims: DIMS, behind });
+  assert.ok(!boxesMeet(boxOf(front, DIMS, 0.08), boxOf(back, DIMS, 0.08)));
+  assert.ok(Math.abs(Math.hypot(back.x, back.z) - R) < 1e-6, `on the bend (${Math.hypot(back.x, back.z).toFixed(2)} from its middle)`);
+});

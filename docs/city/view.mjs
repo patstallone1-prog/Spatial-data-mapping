@@ -78,6 +78,8 @@ import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
 import { THEME_CSS } from "./theme.mjs";
 import { PROFILE_CSS, profilePanel } from "./profile-panel.mjs";
 import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
+import { createSolid } from "./solid.mjs";
+import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
@@ -115,6 +117,12 @@ import { carsMeet } from "./impact-motion.mjs";
 const PLAN_MS_A_FRAME = 4;
 //: Where each car was last drawn (frameCity), for a car whose route waits on budgetPlans.
 const lastCarAt = new Map();
+//: Since when (ms) each car has waited for its route to be worked out (frameCity), and the most
+//: it may: past it, worked out whatever the frame's allowance.
+const carPlanWait = new Map(), CAR_PLAN_WAIT_MS = 1500, CAR_PLAN_FORCED_MOST = 2;   // (at most so many a frame)
+//: How far round you the last pass (solid.mjs) keeps things out of one another (m): all that is
+//: drawn moving -- the traffic is driven to 2 x SIM_M and placed by its day to the scan's edge.
+const SOLID_REACH_M = 320;
 //: The phone (docs/79-phone.md) in place of the top bar's buttons and cards: ``?phone=0`` brings
 //: the old bar back (for comparing, and for the checks written against it).
 const PHONE_UI = (() => { try { return new URLSearchParams(globalThis.location?.search || "").get("phone") !== "0"; } catch { return true; } })();
@@ -8175,6 +8183,15 @@ diffuseColor.rgb *= kbCloth;`);
 
   // ---- the frame -------------------------------------------------------------------------------
   let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
+  //: The last pass over what is drawn (solid.mjs): nothing passes through anything; and the grid
+  //: that shows it, and the look-ahead, round you (lookahead-grid.mjs: ?lookahead=1).
+  const solid = createSolid();
+  let solidFailed = false, lookGrid = null, lastDrawnFolk = [];
+  //: Where a city frame's time goes (ms, summed since the page opened): planning everyone from
+  //: their day, the rules' traffic step, and this pass -- for docs/117's sums.
+  const frameCost = { frames: 0, total: 0, plan: 0, drive: 0, solid: 0 };
+  const showLookahead = (on = true) => (lookGrid ||= lookaheadGrid({ document, getYou: () => me(), getYaw: () => ctx.getYaw?.() || 0 })).show(on);
+  try { if (new URLSearchParams(globalThis.location?.search || "").get("lookahead") === "1") showLookahead(true); } catch { /* no page */ }
   let visible = { people: [], vehicles: [] }, frameFailed = false, animalsFailed = false, refuseFailed = new Set(), mindsFailed = false;
   const streetWorkFailed = (name, error) => { if (!refuseFailed.has(name)) { refuseFailed.add(name); console.warn(name, error); } };
   //: The nearest people's feet, for the grass to bend under them as it does under the walker's
@@ -8305,7 +8322,7 @@ diffuseColor.rgb *= kbCloth;`);
       // is left out of this frame (said once), and the world goes on being drawn.
       // (Ways on foot worked out for the first time: a few milliseconds of it a frame -- fleet.mjs budgetPlans.)
       district.city?.budgetPlans?.(PLAN_MS_A_FRAME);
-      try { visible = frameCity(t, dt, now, focus); } catch (error) { if (!frameFailed) { frameFailed = true; console.warn("kerbside: the living city skipped a frame", error); } }
+      try { const fc0 = performance.now(); visible = frameCity(t, dt, now, focus); frameCost.frames += 1; frameCost.total += performance.now() - fc0; } catch (error) { if (!frameFailed) { frameFailed = true; console.warn("kerbside: the living city skipped a frame", error); } }
       // (Where each car was drawn, for one whose next route waits a frame or two: frameCity.)
       for (const v of visible?.vehicles || []) if (Number.isFinite(v.x)) { const q = lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.at = now; } else lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, at: now }); }
       if (lastCarAt.size > 2000) for (const [id, q] of lastCarAt) if (now - q.at > 5000) lastCarAt.delete(id);
@@ -8325,7 +8342,16 @@ diffuseColor.rgb *= kbCloth;`);
       lightSignals(t / 1000, now);
       // In court (court-session.mjs) the courthouse's people; on the street the crowd, and any
       // officer out of their car (police.mjs).
-      drawPeople(court.active ? court.people() : outOfWalls([...visible.people, ...(bikes.length ? bikeRiders() : []), ...police.people(), ...scenes.people(), ...refuse.people()]), now, focus);
+      // (Settled last, as they will be drawn: solid.mjs. The riders are drawn on their bicycles.)
+      let drawnFolk;
+      if (court.active) drawnFolk = court.people();
+      else {
+        drawnFolk = outOfWalls([...visible.people, ...police.people(), ...scenes.people(), ...refuse.people()]);
+        settleSolid(drawnFolk, dt, focus);
+        if (bikes.length) drawnFolk = drawnFolk.concat(outOfWalls(bikeRiders()));
+      }
+      lastDrawnFolk = drawnFolk;
+      drawPeople(drawnFolk, now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -9137,6 +9163,33 @@ diffuseColor.rgb *= kbCloth;`);
     }
     return out;
   }
+  // Nothing passes through anything (solid.mjs; the owner, 12-10: overlap "should not even be
+  // able to happen"): after every rule has placed them -- the crowd, the officers out of their
+  // cars, a scene's crew, the refuse round -- and just before they are drawn, the last word on
+  // where each is: no two vehicles (bicycles too) in one space, nobody in a car's body or a
+  // building, nobody stood in the road, no two people in one another; and the look-ahead: of
+  // two walkers about to meet, the later waits a moment (their walk held: their day goes on).
+  // (``globalThis.__kerbsideFixes1210 = false`` leaves this pass and the cars' own route
+  // allowance out: the same page as before them, for the before-and-after audit, docs/117;
+  // ``__kerbsideSolid1210`` / ``__kerbsideCarPlan1210 = false`` one of them.)
+  function settleSolid(folk, dt, focus) {
+    if (globalThis.__kerbsideFixes1210 === false || globalThis.__kerbsideSolid1210 === false) return;
+    const solidT0 = performance.now(), c = district.city;
+    try {
+      const you0 = me(), vehicles = visible.vehicles;
+      // (A bicycle with nobody on it is a parked one: locked to a rack, or stood by a door.)
+      for (const b of bikes) { b.bike = true; b.moving = (b.v || 0) > 0.2; b.parked = Boolean(b.lock) || !b.person; }
+      const solidCars = bikes.length ? [...vehicles, ...bikes] : vehicles.slice();
+      if (car.active) solidCars.push({ id: "!you", model: car.model, x: car.x, z: car.z, yaw: car.yaw, moving: Math.abs(car.speed) > 0.2, fixed: true });
+      const solidFolk = car.active || car.riding || transit.ride || shop.place ? folk : [...folk, { id: "!you", x: you0.x, z: you0.z, fixed: true, moving: false }];
+      solid.settle({ people: solidFolk, vehicles: solidCars, dims: VEHICLE_DIMS, wallAt, roadAt: (x, z) => Boolean(ctx.roadAt?.(x, z)),
+        hold: (p, dt0) => { if (p.walk && c) c.holdWalk(p.walk.key, Math.min(dt0, 0.25), true); }, dt: Math.min(dt, 0.1), focus, reach: SOLID_REACH_M,
+        // (A car is held back along its own way -- round the bend it is on -- not straight back.)
+        behind: (v, m) => { if (!v.routeRef) return null; const d = Math.max(0, v.routeD - m); return easeToSpots(v.routeRef, d, alongRoute(v.routeRef, d, v.routeSide)); } });
+      if (lookGrid?.on()) lookGrid.frame({ people: folk, vehicles: solidCars, solid });
+    } catch (error) { if (!solidFailed) { solidFailed = true; console.warn("kerbside: the solid pass skipped a frame", error); } }
+    frameCost.solid += performance.now() - solidT0;
+  }
   function frameCity(ms, dt, now, focus) {
     const c = district.city, D = district.drivers, tt = fleetAt(ms), gms = tt.gameMs;
     eyeNow();
@@ -9189,7 +9242,9 @@ diffuseColor.rgb *= kbCloth;`);
       }
       const tp = timeFor(id, tt);
       const seg = e.seg && tp.minute < e.seg.t1 && tp.minute >= e.seg.t0 ? e.seg : undefined;
+      const pT0 = performance.now();
       const pos = c.personAt(e.p, tp, seg, focus);
+      frameCost.plan += performance.now() - pT0;
       if (!pos || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) { personTiers.delete(id); continue; }
       // In a shop whose room is seen from the street: where the room has them (placeInShop).
       if (pos.indoors && String(pos.indoors) !== String(shop.place?.id)) { const seen = shopPreviews.get(String(pos.indoors)); if (seen?.F) placeInShop(pos, e.p, id, seen.F); }
@@ -9565,6 +9620,10 @@ diffuseColor.rgb *= kbCloth;`);
       return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top;
     };
     let trackedCars = 0;
+    // (The cars' routes have an allowance of their own, after the walkers'.)
+    if (globalThis.__kerbsideFixes1210 !== false && globalThis.__kerbsideCarPlan1210 !== false) c.budgetPlans?.(PLAN_MS_A_FRAME);
+    let carPlanForced = 0;
+    if (carPlanWait.size > 2000) carPlanWait.clear();
     for (const e of scan.vehicles) {
       // Far off and not being driven by the rules: left until its next look (it is only tracked).
       const wasCar = carTiers.get(e.v.id);
@@ -9602,7 +9661,20 @@ diffuseColor.rgb *= kbCloth;`);
           continue;
         }
         leg = round; route = round.route; key = `${v.id}:${round.key}`;
-      } else { c._planDeferred = false; route = c.legRoute(leg); key = City.legKey(v, leg, tv.day); }
+      } else {
+        c._planDeferred = false; route = c.legRoute(leg);
+        // (Its route put off for the frame's allowance: no car waits on the road for it more than a
+        // moment -- the walkers planned first could use every frame's allowance, and a car stood
+        // "where it was a moment ago" for minutes, that moment renewed each frame: 281 s, 12-10.)
+        if (!route && c._planDeferred && globalThis.__kerbsideFixes1210 !== false && globalThis.__kerbsideCarPlan1210 !== false) {
+          const since = carPlanWait.get(v.id) ?? now;
+          carPlanWait.set(v.id, since);
+          if (now - since > CAR_PLAN_WAIT_MS && carPlanForced < CAR_PLAN_FORCED_MOST) {
+            carPlanForced += 1; const until = c._planUntil; c._planUntil = undefined; c._planDeferred = false; route = c.legRoute(leg); c._planUntil = until; }
+        }
+        if (route) carPlanWait.delete(v.id);
+        key = City.legKey(v, leg, tv.day);
+      }
       if (!route || route.length < 1) {
         // Its route not worked out this frame (budgetPlans): where it was drawn a moment ago.
         const was = !route && c._planDeferred && lastCarAt.get(v.id);
@@ -9630,7 +9702,7 @@ diffuseColor.rgb *= kbCloth;`);
         // Not off yet (its leg starts later than the scan saw it): parked where it starts.
         if (lagged <= 0.05) { vehicles.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE))); continue; }
         const pos = easeToSpots(route, lagged, alongRoute(route, lagged, v.bike ? BIKE_LANE : DRIVE_LANE));
-        Object.assign(base, pos); base.moving = true; base.speed = route.length / durS; vehicles.push(base);
+        Object.assign(base, pos); base.moving = true; base.speed = route.length / durS; base.ends = Math.min(lagged, route.length - lagged); base.routeRef = route; base.routeD = lagged; base.routeSide = v.bike ? BIKE_LANE : DRIVE_LANE; vehicles.push(base);
       }
     }
     // Driven by the rules: you and everyone near on foot are in the way to be braked for.
@@ -9671,7 +9743,9 @@ diffuseColor.rgb *= kbCloth;`);
     // (The residents' own are driven by the rules with the cars, each seen by the other there.)
     for (const b of bikes) if (!b.resident && b.x !== undefined && Math.abs(b.x - focus.x) < SIM_M && Math.abs(b.z - focus.z) < SIM_M) blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.v, length: 1.8, width: 0.65 });
     if (sim.length) {
+      const dT0 = performance.now();
       const step = D.step(Math.min(dt, 0.1), tsec, sim, obstacles, blockers);
+      frameCost.drive += performance.now() - dT0;
       for (const r0 of step.cars) {
         // (On its own way round a jam it is drawn along that; put somewhere else -- back on its
         // day, or past what shut the street -- it is there at once, not slid across the map.)
@@ -9681,6 +9755,11 @@ diffuseColor.rgb *= kbCloth;`);
         // In its own lane (Drivers: the lane it chose, or on its way across to the next).
         const pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE));
         Object.assign(base, pos);
+        // (How far it is from either end of its trip: pulling out of or into its spot -- a garage,
+        // a drive, a lot -- it is off the carriageway by right. For the audit, docs/117.)
+        base.ends = Math.min(r0.d, route.length - r0.d);
+        // (Where it is along its route, for the last pass to hold it back along its way: solid.mjs.)
+        base.routeRef = route; base.routeD = r0.d; base.routeSide = D.stateOf(r0.id)?.side || DRIVE_LANE;
         // Its body turned the way it is really going (a swing out, a lane change, backing): the
         // route's heading alone had it slide sideways square to the street.
         if (!base.vehicle?.bike) base.yaw = pos.yaw + bodyTurn(r0.id, pos, Boolean(r0.reversing), Boolean(r0.jump), dt, now);
@@ -11439,6 +11518,13 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: low), so many only tracked, and the detail field's stretch ahead.
     //: The district's fleet (for the crowd checks from outside: the headless harness).
     fleetNow: () => district.city,
+    //: The bicycles drawn last frame (residents' and the through riders), apart from the cars.
+    bikesNow: () => bikes,
+    //: Everyone drawn last frame on foot (the crowd as drawn, officers, crews, riders), as drawn.
+    drawnPeople: () => lastDrawnFolk,
+    //: What the last pass had to set right (solid.mjs), counted since the page opened; and the
+    //: look-ahead grid round you, shown or hidden.
+    solid: () => ({ ...solid.stats(), cost: { ...frameCost } }), lookahead: (on = true) => showLookahead(on),
     walls: () => ({ ...wallStats }), detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone

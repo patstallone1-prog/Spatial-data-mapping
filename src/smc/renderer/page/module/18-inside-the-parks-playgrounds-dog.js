@@ -857,21 +857,16 @@ async function buildPropertyFences() {
       cut.push({ run, panels, openings, owner: `property:${prop.id ?? stats.properties}` });
     });
   }
-  // No closed box of inferred fence (property-fences.mjs openLoops, the owner 12-09): over all the
-  // properties at once, so two neighbours' fences meeting cannot close one either; surveyed and
-  // mapped fence stays whole and the inferred side that would close a loop with it is left open.
-  {
-    const pieces = [], owners = [], fixed = [];
-    for (const c of cut) for (const p of c.panels) { if (c.run.inferred) { pieces.push(p); owners.push(c); } else fixed.push(p); }
-    // (A gate or a way through is not an opening in the box: its two posts join the fence.)
+  // How many closed boxes of inferred fence stand (property-fences.mjs openLoops, counted only:
+  // a court, a schoolyard or a utility site is rightly fenced on every side, and the owner asked
+  // on 12-10 for the 12-09 rule that opened every box to go; the random squares were small
+  // private car parks, now left unfenced in the data -- src/smc/parks/fencing.py).
+  if (api.openLoops) {
+    const pieces = [], fixed = [];
+    for (const c of cut) for (const p of c.panels) (c.run.inferred ? pieces : fixed).push(p);
     for (const c of cut) for (const o of c.openings) fixed.push([o.a, o.b]);
     for (const f of frames) if (f.a && f.b) fixed.push([f.a, f.b]);
-    const open = api.openLoops ? api.openLoops(pieces, { fixed }) : null;
-    if (open) {
-      for (const c of cut) if (c.run.inferred) c.panels = [];
-      open.pieces.forEach((p, i) => owners[open.from[i]].panels.push(p));
-      stats.loops_opened = open.dropped; stats.loops_opened_m = Math.round(open.dropped_m);
-    }
+    stats.closed_boxes = api.openLoops(pieces, { fixed }).dropped;
   }
   for (const { run, panels, openings, owner } of cut) {
     if (((k += 1) & 15) === 0) await new Promise((r) => setTimeout(r));
