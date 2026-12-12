@@ -160,3 +160,15 @@ test("a car pulling out of its own spot is left to it, and none is set sideways 
   S.settle({ people: [], vehicles: [over, beside], dims: DIMS, roadAt });
   assert.ok(!boxesMeet(boxOf(over, DIMS), boxOf(beside, DIMS)), "not into the car beside it");
 });
+
+test("a car's sideways shift onto the road is not kept into a car that has come up beside it", () => {
+  const S = createSolid(), roadAt = (x) => Math.abs(x) < 4;
+  const over = () => ({ id: "o", model: "sedan", x: 3.5, z: 0, yaw: 0, moving: true });
+  const a = over();
+  S.settle({ people: [], vehicles: [a], dims: DIMS, roadAt });
+  assert.ok(a.x < 3.5);
+  // Next frame a car stands where the shift would put it again.
+  const b = over(), beside = { id: "b", model: "sedan", x: 1.1, z: 0, yaw: 0, moving: false };
+  S.settle({ people: [], vehicles: [b, beside], dims: DIMS, roadAt });
+  assert.ok(!boxesMeet(boxOf(b, DIMS), boxOf(beside, DIMS)), `apart (${b.x.toFixed(2)} and ${beside.x.toFixed(2)})`);
+});

@@ -37,7 +37,7 @@ export const SOLID = {
   rounds: 8,
   road_keep: true,        // vehicles under way kept on the carriageway as drawn
   road_inset_m: 0.25,     // the body's corners tested this far in from its edges
-  road_step_m: 0.1, road_most_m: 2.2, road_release_ms: 0.8, road_ends_m: 12,
+  road_step_m: 0.1, road_most_m: 3.5, road_release_ms: 0.8, road_ends_m: 12,
 };
 
 //: Rings searched for the pavement from someone stood in a roadway (a wide street's middle is 6 m
@@ -235,25 +235,34 @@ export function createSolid(opts = {}) {
         for (const o of cars) if (o !== v && boxesMeet(TB, boxes.get(o.id))) return false;
         return true;
       };
-      for (const v of cars) {
-        if (v.fixed || v.parked || (v.ends ?? 99) < S.road_ends_m) { roadShift.delete(v.id); continue; }
-        const B = boxes.get(v.id), rx = -B.fz, rz = B.fx;
-        const had = roadShift.get(v.id) || 0;
-        // Letting go of last frame's shift, if the road allows; else the least that does.
-        const easing = Math.sign(had) * Math.max(0, Math.abs(had) - S.road_release_ms * dt);
-        let off = null;
-        if (onRoadAt(v, B, easing, rx, rz)) off = easing;
-        else if (onRoadAt(v, B, had, rx, rz)) off = had;
-        else {
-          for (let k = 1; k * S.road_step_m <= S.road_most_m && off === null; k += 1) for (const sg of [1, -1]) {
-            const o = sg * k * S.road_step_m;
-            if (onRoadAt(v, B, o, rx, rz) && clearOf(v, B, o, rx, rz)) { off = o; break; }
+      // (Twice: a car in a queue that could not be moved for the one beside or behind it is
+      // tried again once those have been -- at a skewed junction the whole queue goes over.)
+      let pending = cars;
+      for (let round = 0; round < 2 && pending.length; round += 1) {
+        const again = [];
+        for (const v of pending) {
+          if (v.fixed || v.parked || (v.ends ?? 99) < S.road_ends_m) { roadShift.delete(v.id); continue; }
+          const B = boxes.get(v.id), rx = -B.fz, rz = B.fx;
+          const had = roadShift.get(v.id) || 0;
+          // Letting go of last frame's shift, if the road allows; else the least that does.
+          const easing = Math.sign(had) * Math.max(0, Math.abs(had) - S.road_release_ms * dt);
+          let off = null;
+          // (Last frame's shift kept only where it is still clear of every other vehicle: a car
+          // come up beside since was driven into, at a skewed junction, 2026-12-11.)
+          if (onRoadAt(v, B, easing, rx, rz) && (easing === 0 || clearOf(v, B, easing, rx, rz))) off = easing;
+          else if (had !== 0 && onRoadAt(v, B, had, rx, rz) && clearOf(v, B, had, rx, rz)) off = had;
+          else {
+            for (let k = 1; k * S.road_step_m <= S.road_most_m && off === null; k += 1) for (const sg of [1, -1]) {
+              const o = sg * k * S.road_step_m;
+              if (onRoadAt(v, B, o, rx, rz) && clearOf(v, B, o, rx, rz)) { off = o; break; }
+            }
           }
+          if (off === null) { if (round === 0) again.push(v); else { if (roadAt(v.x, v.z) !== true) stats.road_unresolved += 1; roadShift.delete(v.id); } continue; }
+          if (off === 0) { roadShift.delete(v.id); continue; }
+          v.x += rx * off; v.z += rz * off; B.x = v.x; B.z = v.z; roadShift.set(v.id, off);
+          if (Math.abs(off) > Math.abs(easing) + 1e-6) { stats.car_road += 1; fix("car_road", v); }
         }
-        if (off === null) { if (roadAt(v.x, v.z) !== true) stats.road_unresolved += 1; roadShift.delete(v.id); continue; }
-        if (off === 0) { roadShift.delete(v.id); continue; }
-        v.x += rx * off; v.z += rz * off; B.x = v.x; B.z = v.z; roadShift.set(v.id, off);
-        if (Math.abs(off) > Math.abs(easing) + 1e-6) { stats.car_road += 1; fix("car_road", v); }
+        pending = again;
       }
     }
     // A bicycle stood by a door (no rider) is stood out of the wall, not in it.

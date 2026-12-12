@@ -8185,6 +8185,9 @@ diffuseColor.rgb *= kbCloth;`);
   let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
   //: The last pass over what is drawn (solid.mjs): nothing passes through anything; and the grid
   //: that shows it, and the look-ahead, round you (lookahead-grid.mjs: ?lookahead=1).
+  // (``?fixes1211=0`` in the address: today's turn boxes, driveways and road keeping off from the
+  // start -- the survey runs once, before anything set after the load can turn it off. docs/118.)
+  if (typeof location !== "undefined" && /[?&]fixes1211=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1211 = false;
   const solid = createSolid();
   let solidFailed = false, lookGrid = null, lastDrawnFolk = [];
   //: Where a city frame's time goes (ms, summed since the page opened): planning everyone from

@@ -83,19 +83,43 @@ off the road by right.
 
 ## Before and after
 
-Not measured yet. The live before-and-after (`tools/dev/traffic/audit.js`, today's fixes off then
-on, back to back) could not be run on 2026-12-11: the headless city page stalled while loading on
-the test machine -- with the unchanged code from main as well -- so no figure here is from the
-city. One run that did finish was read before the page had loaded the streets; it showed the
-survey starting before the road was drawn and banning half of all turns, which is why the survey
-now waits until three quarters of the street points round you are drawn, follows each way out
-40 m, and refuses to ban more than 15% of turns. To run once the machine is free:
+Before = `?fixes1211=0` in the address (turn boxes, driveways, road keeping and missed turns off
+from the page's start; docs/117's pass on in both), after = on; one run straight after the other,
+300 s each, the same box round Chestnut and Fillmore. Raw output:
+`docs/traffic-audits/2026-12-11-{before,after}.json`. Cells are episodes / agents / seconds.
 
-    node tools/dev/kb_page.mjs --mode city --timeout 1500 --settle 20 \
-      --eval "(window.__auditSeconds=300, globalThis.__kerbsideFixes1211=false)" --js tools/dev/traffic/audit.js > before.json
-    node tools/dev/kb_page.mjs --mode city --timeout 1500 --settle 20 \
-      --eval "(window.__auditSeconds=300, globalThis.__kerbsideFixes1211=true)" --js tools/dev/traffic/audit.js > after.json
-    python3 tools/dev/traffic/compare.py before.json after.json
+| row | before | after |
+|---|---|---|
+| car corner over the kerb | 75 / 36 / 42 | **32 / 10 / 9** |
+| car centre off the road | 43 / 24 / 48 | **42 / 11 / 27** |
+| car inside a building | 8 / 4 / 133 | **5 / 5 / 57** |
+| car at its own spot (garage, drive, lot) | 300 / 18 / 122 | 8 / 7 / 5 |
+| bicycle corner over the kerb | 11 / 6 / 3 | **0 / 0 / 0** |
+| bicycle off the road | 21 / 7 / 41 | **2 / 2 / 2** |
+| bicycle inside a building | 7 / 5 / 49 | **1 / 1 / 4** |
+| car into car / bicycle / person | 1 / 0 / 0 | 0 / 0 / 0 |
+| person into person | 0 | 1 / 2 / 1 |
+| person stood in a roadway | 170 / 71 / 58 | 144 / 33 / 46 |
+| most cars in the box | 129 | 85 |
+| city code per frame (follows the traffic) | 11.2 ms | 6.5 ms |
+
+It was late evening and the traffic fell between the two runs (129 cars to 85). Two earlier pairs
+the same night, at like traffic, went the same way: corners over the kerb 45/25/22 to 22/17/6 and
+39/18/19 to 19/12/5; cars in buildings 8/5/95 to 2/2/59 and 13/6/129 to 2/2/11. The city's own
+cost per frame was the same on and off at like traffic (10.9 and 10.8 ms).
+
+The survey: 422 junctions, 2,094 turns; 1,296 clear inside the kerbs as drawn, 798 not quite,
+**245 banned** (12% -- under the 15% the survey will ban). 252 turns have less straight before
+them than their lane change needs (`short`).
+
+**What is left.** Most of the cars still off the road stand at two skewed junctions in the west of
+the box (near -1608, -310 and -1570, -197), where the drawn carriageway's edge cuts 1-3 m inside
+the street line the routes follow; a queue waiting there is set across sideways only where the
+whole queue can go together. The cars still found in buildings are a handful a run, drawn 24-98 m from
+their day's route line -- most likely the cars-near-you engine driving a way of its own (a jam
+detour); not yet confirmed. Both are the next
+pieces: the routes' street lines taken from the drawn carriageway at skewed junctions, and the
+engine's detours checked against the buildings.
 
 ## Switches
 
