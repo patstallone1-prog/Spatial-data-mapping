@@ -19,8 +19,7 @@ import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M,
-} from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX } from "./people.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
@@ -37,6 +36,9 @@ import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf 
 //: Someone standing still in the roadway, not hurt (City.offStreet): after ``wait_ms`` there,
 //: walked at ``pace_mps`` to the nearest pavement; ``moved_m``: their day has moved them this far
 //: from where they stood and they go on; ``rejoin_ms``: eased back on to their way over this.
+//: How far from a garage's, a rack's or a stall's door the street it is driven out to may be (m):
+//: past that, out to the corner node as before (Fleet.driveOut).
+export const DRIVE_OUT_M = 45;
 export const STREET_STILL = { wait_ms: 3000, pace_mps: 1.3, moved_m: 1.5, rejoin_ms: 1200 };
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 const FIRST = ["Alex", "Sam", "Maria", "Wei", "Priya", "Jordan", "Luis", "Mei", "Ana", "Omar", "Grace", "Diego", "Hana", "Noah",
@@ -1058,6 +1060,34 @@ export class City {
     }
     return this.homeSlots.get(vehicle.id) ?? 0;
   }
+  //: Where a spot with no kerb of its own (a garage, a drive, a rack, a stall) meets the street:
+  //: the nearest point of a drivable street to its door (Streets.nearestDriveEdge), with the end
+  //: of that street the car goes on to (``dir`` "out") or comes in from ("in") -- the end it may
+  //: lawfully drive that way, the one nearer the far end of the trip (``other``) where both are.
+  //: null where no street is near (the corner node is used, as before).
+  driveOut(spot, other, dir = "out") {
+    const key = `_drive_${dir}`;
+    if (spot[key] === undefined) {
+      const D = spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M);
+      spot[key] = f ? { x: f.x, z: f.z, t: f.t, a: f.a, b: f.b, ab: f.ab, ba: f.ba } : null;
+    }
+    const f = spot[key];
+    if (!f) return null;
+    const N = this.streets.nodes, O = other?.door || other || null;
+    // Out: along a to b ends at b (ab driven); along b to a ends at a. In: from a towards b
+    // comes in along ab; from b along ba.
+    const ways = dir === "out" ? [[f.b, f.ab, f.t], [f.a, f.ba, 1 - f.t]] : [[f.a, f.ab, f.t], [f.b, f.ba, 1 - f.t]];
+    let best = null, bestD = Infinity;
+    for (const [node, e] of ways) {
+      if (!e) continue;
+      const n = N[node], d = O ? Math.hypot(n.x - O.x, n.z - O.z) : 0;
+      if (d < bestD) { bestD = d; best = { node, e }; }
+    }
+    if (!best) return null;
+    // (At the street's very end the foot is the node itself: nothing to add.)
+    const n = N[best.node], near = Math.hypot(n.x - f.x, n.z - f.z) < 1.5;
+    return { x: f.x, z: f.z, node: best.node, e: best.e, atNode: near, oneway: !(f.ab && f.ba) };
+  }
   //: A car's way from one spot to another: out of the spot along the street it stands on, on
   //: by the streets, and into the other -- so it leaves from where it was parked and parks
   //: where it is next seen standing.
@@ -1078,17 +1108,31 @@ export class City {
     if (this.netOf(a.node) !== this.netOf(b.node)) { leg.route = null; return null; }
     // A spot with no street way beside it (a garage, the district's edge, or a place whose
     // nearest kerb has no drivable way once the streets were seen again): from its own point.
-    if (a.garage || a.gateway || !a.edge) push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
+    // (Out of a garage, a drive, a rack or a stall: straight out to the nearest street and on
+    // along it -- driveOut -- not straight to the corner node.)
+    let outOf = null;
+    if (a.garage || a.gateway || !a.edge) {
+      push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
+      outOf = globalThis.__kerbsideFixes1211 === false ? null : this.driveOut(a, b, "out");
+      if (outOf) { if (!outOf.atNode) push(outOf.x, outOf.z, outOf.e.half, outOf.e.cls, -1, outOf.e.park ?? null, outOf.e.lanes ?? 2, outOf.oneway, outOf.e.bike ?? null); start = outOf.node; }
+    }
     else { push(a.cx, a.cz, a.edge.half, a.edge.cls, -1, a.edge.park ?? null); start = a.edge.to; }
-    const mid = s.route(start, b.node, "drive");
+    // (Into one the same way: along the street to the point nearest it, then straight in.)
+    const intoOf = (b.garage || b.gateway || !b.edge) && globalThis.__kerbsideFixes1211 !== false ? this.driveOut(b, a, "in") : null;
+    const goal = intoOf ? intoOf.node : b.node;
+    if (this.netOf(start) !== this.netOf(goal)) { leg.route = null; return null; }
+    const mid = start === goal ? null : s.route(start, goal, "drive");
     if (mid) for (let i = 0; i < mid.pts.length; i += 1) push(mid.pts[i][0], mid.pts[i][1], mid.halves[i] ?? mid.halves[i - 1] ?? 3, mid.classes[i] ?? mid.classes[i - 1] ?? "residential", mid.ids?.[i] ?? -1, mid.parks?.[i] ?? mid.parks?.[i - 1] ?? null,
       mid.lanes?.[i] ?? mid.lanes?.[i - 1] ?? 2, mid.oneways?.[i] ?? mid.oneways?.[i - 1] ?? false, mid.bikes?.[i] ?? mid.bikes?.[i - 1] ?? null, mid.twins?.[i] ?? mid.twins?.[i - 1] ?? null);
     // No lawful way by the streets (one-way streets between, or a kerb cut off from the rest): no
     // way that is seen, as for two pieces of the district. (It was drawn as one straight line
     // from end to end -- through every building on it, and cab after cab on the same line to the
     // same stand: 2026-11-29.) A start and an end at one node need no way between.
-    else if (start !== b.node) { leg.route = null; return null; }
-    if (b.garage || b.gateway || !b.edge) push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
+    else if (start !== goal) { leg.route = null; return null; }
+    if (b.garage || b.gateway || !b.edge) {
+      if (intoOf && !intoOf.atNode) push(intoOf.x, intoOf.z, intoOf.e.half, intoOf.e.cls, -1, intoOf.e.park ?? null, intoOf.e.lanes ?? 2, intoOf.oneway, intoOf.e.bike ?? null);
+      push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
+    }
     else push(b.cx, b.cz, b.edge.half, b.edge.cls, -1, b.edge.park ?? null);
     const S = [0];
     for (let i = 1; i < pts.length; i += 1) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -2882,7 +2926,7 @@ export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6
   // is put on beyond what blocks it -- never driven through it.
   late_s: 8, hopeless_s: 150, teleport_s: 28, box_jump_s: 10, teleport_reach_m: 60,
   // A cyclist ahead is passed at ``pass_over`` m/s more than they go, with room for the whole pass.
-  pass_over: 3.5, turn_speed: 4.5, turn_long: 0.7,
+  pass_over: 3.5, turn_speed: 4.5, turn_long: 0.7, miss_turn_m: 14,
   // Two cars that have hit stand ``wreck_s`` (a bump) or ``wreck_hard_s`` (20 mph and over), then drive on.
   wreck_s: 30, wreck_hard_s: 120 };
 //: Which segment of ``route`` distance ``d`` is on.
@@ -3423,12 +3467,14 @@ export class Drivers {
         const plan = lanePlan(c.route), sR = c.route.s;
         if (plan) for (let v = segOf(c.route, st.d) + 1; v < sR.length - 1 && sR[v] - st.d < T.look_m; v += 1) {
           if (!plan.turn[v]) continue;
-          const cap = Math.sqrt(T.turn_speed * T.turn_speed + 2 * T.brake * Math.max(0, sR[v] - st.d - 4));
+          // (The turn's own speed where its box is surveyed: round its radius at a_lat -- turnBox.)
+          const tv = Math.min(T.turn_speed, routeTurnBox(this.streets, c.route, v)?.speed ?? T.turn_speed);
+          const cap = Math.sqrt(tv * tv + 2 * T.brake * Math.max(0, sR[v] - st.d - 4));
           if (cap < target) target = cap;
           break;
         }
         const at = segOf(c.route, st.d);
-        if (plan && at > 0 && plan.turn[at] && st.d - sR[at] < 5 && T.turn_speed < target) target = T.turn_speed;
+        if (plan && at > 0 && plan.turn[at] && st.d - sR[at] < 5) { const tv = Math.min(T.turn_speed, routeTurnBox(this.streets, c.route, at)?.speed ?? T.turn_speed); if (tv < target) target = tv; }
       }
       // Right of way in the junction ahead (or the one it is in): first come, first through.
       if (J) {
@@ -4097,8 +4143,11 @@ export class Drivers {
     // Signalled first: the lanes are counted from the kerb, so a higher one is to the left.
     const dir = next > cur ? -1 : 1;
     if (st.signal !== dir || st.signalFor !== "lane" || st.signalTo !== next) { st.signal = dir; st.signalFor = "lane"; st.signalTo = next; st.signalSince = tsec; }
+    // (Still not in the lane for the turn at the end of its box: it will go on straight -- lookAhead.)
+    const missed = () => { if (turn && turn.blocks === 0 && toTurn < T.miss_turn_m && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
     if (tsec - (st.signalSince ?? tsec) < T.signal_lead_s) {
       st.waiting = merging || Boolean(turn && (turn.blocks === 0 || turn.dist < 90));
+      missed();
       return;
     }
     // (Waited long at the end of its lane: a tighter gap is taken, as the queue beside lets it in.)
@@ -4112,6 +4161,7 @@ export class Drivers {
       const behindRoom = tight ? (c.length + o.length) / 2 + 1 + o.v * 0.5 : (c.length + o.length) / 2 + 2 + o.v + closing;
       if (gap > -behindRoom && gap < (c.length + o.length) / 2 + (tight ? 1 : 3)) {
         st.waiting = merging || Boolean(turn && (turn.blocks === 0 || turn.dist < 90));
+        missed();
         return;
       }
     }
@@ -4186,11 +4236,40 @@ export class Drivers {
     }
     return null;
   }
+  //: The trip so far up to its point ``j``, the new way ``alt`` from there, and its last steps
+  //: (after ``L``) to the kerb as before: the car's route from now (lookAhead).
+  spliceRoute(c, st, j, L, alt) {
+    const route = c.route, { ids, pts } = route;
+    // The trip so far, the new way from the junction, and its last steps to the kerb as before.
+    const next = { pts: [], halves: [], classes: [], parks: [], ids: [], lanes: [], oneways: [], bikes: [], twins: [] };
+    const put = (x, z, half, cls, park, id, lane, oneway, bike, twin) => { next.pts.push([x, z]); next.halves.push(half); next.classes.push(cls); next.parks.push(park); next.ids.push(id); next.lanes.push(lane); next.oneways.push(oneway); next.bikes.push(bike); next.twins.push(twin ?? null); };
+    const old = (k) => put(pts[k][0], pts[k][1], route.halves?.[k] ?? 3, route.classes?.[k] ?? "residential", route.parks?.[k] ?? null, ids[k], route.lanes?.[k] ?? 2, route.oneways?.[k] ?? false, route.bikes?.[k] ?? null, route.twins?.[k] ?? null);
+    for (let k = 0; k < j; k += 1) old(k);
+    const m = alt.ids.length;
+    for (let k = 0; k < m; k += 1) { const e = Math.min(k, m - 2); put(alt.pts[k][0], alt.pts[k][1], alt.halves[e] ?? 3, alt.classes[e] ?? "residential", alt.parks[e] ?? null, alt.ids[k], alt.lanes[e] ?? 2, alt.oneways[e] ?? false, alt.bikes[e] ?? null, alt.twins?.[e] ?? null); }
+    for (let k = L + 1; k < pts.length; k += 1) old(k);
+    const S = [0];
+    for (let k = 1; k < next.pts.length; k += 1) S.push(S[k - 1] + Math.hypot(next.pts[k][0] - next.pts[k - 1][0], next.pts[k][1] - next.pts[k - 1][1]));
+    const first = st.first || (st.first = { length: route.length / (st.scale || 1) });
+    st.route = { ...next, s: S, length: S[S.length - 1], mode: "drive", startSpot: route.startSpot || null, endSpot: route.endSpot || null, detour: true };
+    st.scale = st.route.length / first.length;
+  }
   //: The block after the next junction, looked at before it is turned into: stood full back to
   //: its start (a jam), the rest of the trip is planned again round it -- the same trip, by other
   //: streets, from that junction on; nobody piles in behind a jam they could see.
   lookAhead(c, st, lanesOn, tsec) {
     const T = this.T, route = c.route, { s, ids, pts } = route;
+    // A turn missed (turn boxes, docs/118): not in the lane for it by the end of its box -- still
+    // waiting for a gap to move over as it reaches the junction -- the car goes on straight, and
+    // the rest of the trip is planned from that junction without that turn.
+    if (st.missTurn !== undefined && ids) {
+      const v = st.missTurn; st.missTurn = undefined;
+      let L0 = ids.length - 1; while (L0 > 0 && !(ids[L0] >= 0)) L0 -= 1;
+      if (v > 0 && v < L0 && ids[v] >= 0 && ids[v + 1] >= 0 && ids[v - 1] >= 0) {
+        const alt = this.streets.detour(ids[v], ids[L0], { from: ids[v - 1], avoid: new Map([[`${ids[v]}>${ids[v + 1]}`, TURN_BOX.ban_s]]) });
+        if (alt && alt.ids.length >= 2 && alt.ids[1] !== ids[v + 1]) { this.spliceRoute(c, st, v, L0, alt); this.tally.missedTurns = (this.tally.missedTurns || 0) + 1; return; }
+      }
+    }
     if (!ids || tsec < (st.nextRoute || 0)) return;
     const i = segOf(route, st.d);
     let L = ids.length - 1;
@@ -4216,19 +4295,7 @@ export class Drivers {
       st.avoidNext = false;
       if (!alt || alt.ids.length < 2 || alt.ids[1] === ids[j + 1]) return;          // no other way: it waits its turn
       if (alt.length > (s[L] - s[j]) * 2.2 + 300) return;                             // too far round: the jam is quicker
-      // The trip so far, the new way from the junction, and its last steps to the kerb as before.
-      const next = { pts: [], halves: [], classes: [], parks: [], ids: [], lanes: [], oneways: [], bikes: [], twins: [] };
-      const put = (x, z, half, cls, park, id, lane, oneway, bike, twin) => { next.pts.push([x, z]); next.halves.push(half); next.classes.push(cls); next.parks.push(park); next.ids.push(id); next.lanes.push(lane); next.oneways.push(oneway); next.bikes.push(bike); next.twins.push(twin ?? null); };
-      const old = (k) => put(pts[k][0], pts[k][1], route.halves?.[k] ?? 3, route.classes?.[k] ?? "residential", route.parks?.[k] ?? null, ids[k], route.lanes?.[k] ?? 2, route.oneways?.[k] ?? false, route.bikes?.[k] ?? null, route.twins?.[k] ?? null);
-      for (let k = 0; k < j; k += 1) old(k);
-      const m = alt.ids.length;
-      for (let k = 0; k < m; k += 1) { const e = Math.min(k, m - 2); put(alt.pts[k][0], alt.pts[k][1], alt.halves[e] ?? 3, alt.classes[e] ?? "residential", alt.parks[e] ?? null, alt.ids[k], alt.lanes[e] ?? 2, alt.oneways[e] ?? false, alt.bikes[e] ?? null, alt.twins?.[e] ?? null); }
-      for (let k = L + 1; k < pts.length; k += 1) old(k);
-      const S = [0];
-      for (let k = 1; k < next.pts.length; k += 1) S.push(S[k - 1] + Math.hypot(next.pts[k][0] - next.pts[k - 1][0], next.pts[k][1] - next.pts[k - 1][1]));
-      const first = st.first || (st.first = { length: route.length / (st.scale || 1) });
-      st.route = { ...next, s: S, length: S[S.length - 1], mode: "drive", startSpot: route.startSpot || null, endSpot: route.endSpot || null, detour: true };
-      st.scale = st.route.length / first.length;
+      this.spliceRoute(c, st, j, L, alt);
       this.tally.reroutes += 1;
       return;
     }

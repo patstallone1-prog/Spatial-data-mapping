@@ -35,11 +35,15 @@ export const SOLID = {
   out_r: [0.25, 0.5, 0.8, 1.2, 1.7, 2.3, 3, 4, 5.5],   // rings searched for open ground (m)
   ahead_s: 1.5, ahead_step_s: 0.25, ahead_gap_m: 0.55,  // the look-ahead
   rounds: 8,
+  road_keep: true,        // vehicles under way kept on the carriageway as drawn
+  road_inset_m: 0.25,     // the body's corners tested this far in from its edges
+  road_step_m: 0.1, road_most_m: 2.2, road_release_ms: 0.8, road_ends_m: 12,
 };
 
 //: Rings searched for the pavement from someone stood in a roadway (a wide street's middle is 6 m
 //: and more from either kerb).
 const ROAD_OUT_R = [0.5, 1, 1.6, 2.4, 3.3, 4.4, 5.6, 7, 8.6, 10.4, 12.4];
+const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const hashOf = (s) => { let h = 2166136261; const t = String(s); for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 //: A vehicle's box: {x, z, fx, fz (its forward), hl, hw}.
@@ -97,7 +101,8 @@ export function createSolid(opts = {}) {
   const held = new Map();      // vehicle id -> how far it is held back along its way (m)
   const walkOff = new Map();   // person id -> {dx, dz, still (s on the road), tx, tz}
   const lastAt = new Map();    // person id -> {x, z} last frame (to tell who is standing)
-  const stats = { frames: 0, agents: 0, car_car: 0, car_parked: 0, ped_car: 0, ped_wall: 0, ped_road: 0, ped_ped: 0, ahead_pairs: 0, ahead_yields: 0, unresolved: 0 };
+  const roadShift = new Map();  // vehicle id -> metres set sideways onto the road last frame
+  const stats = { car_road: 0, road_unresolved: 0, frames: 0, agents: 0, car_car: 0, car_parked: 0, ped_car: 0, ped_wall: 0, ped_road: 0, ped_ped: 0, ahead_pairs: 0, ahead_yields: 0, unresolved: 0 };
   const tmp = [], tmp2 = [], tmp3 = [];
   const boxMap = new Map(), padMap = new Map();
   const parkedAt = new Map();  // parked car id -> {bx, bz (where its day put it), dx, dz (where it was set), none (no room found)}
@@ -213,6 +218,43 @@ export function createSolid(opts = {}) {
     }
     if (!changed) break;
     moved.clear(); for (const m of movedNow) moved.add(m);
+    }
+    // On the carriageway as drawn (2026-12-11): a car or a bicycle under way -- not pulling out of
+    // or into its own spot (``ends`` within road_ends_m) -- whose body has gone over a kerb is
+    // set back on the road sideways (never along its way), the least it takes, into no other
+    // vehicle; the shift is let go at road_release_ms as soon as it is not needed.
+    if (S.road_keep && roadAt && globalThis.__kerbsideFixes1211 !== false) {
+      const onRoadAt = (v, B, off, rx, rz) => {
+        const cx = v.x + rx * off, cz = v.z + rz * off, hl = B.hl - S.road_inset_m, hw = B.hw - S.road_inset_m;
+        if (roadAt(cx, cz) !== true) return false;
+        for (const [a, b] of CORNERS) if (roadAt(cx + B.fx * hl * a + rx * hw * b, cz + B.fz * hl * a + rz * hw * b) !== true) return false;
+        return true;
+      };
+      const clearOf = (v, B, off, rx, rz) => {
+        TB.x = v.x + rx * off; TB.z = v.z + rz * off; TB.fx = B.fx; TB.fz = B.fz; TB.hl = B.hl; TB.hw = B.hw;
+        for (const o of cars) if (o !== v && boxesMeet(TB, boxes.get(o.id))) return false;
+        return true;
+      };
+      for (const v of cars) {
+        if (v.fixed || v.parked || (v.ends ?? 99) < S.road_ends_m) { roadShift.delete(v.id); continue; }
+        const B = boxes.get(v.id), rx = -B.fz, rz = B.fx;
+        const had = roadShift.get(v.id) || 0;
+        // Letting go of last frame's shift, if the road allows; else the least that does.
+        const easing = Math.sign(had) * Math.max(0, Math.abs(had) - S.road_release_ms * dt);
+        let off = null;
+        if (onRoadAt(v, B, easing, rx, rz)) off = easing;
+        else if (onRoadAt(v, B, had, rx, rz)) off = had;
+        else {
+          for (let k = 1; k * S.road_step_m <= S.road_most_m && off === null; k += 1) for (const sg of [1, -1]) {
+            const o = sg * k * S.road_step_m;
+            if (onRoadAt(v, B, o, rx, rz) && clearOf(v, B, o, rx, rz)) { off = o; break; }
+          }
+        }
+        if (off === null) { if (roadAt(v.x, v.z) !== true) stats.road_unresolved += 1; roadShift.delete(v.id); continue; }
+        if (off === 0) { roadShift.delete(v.id); continue; }
+        v.x += rx * off; v.z += rz * off; B.x = v.x; B.z = v.z; roadShift.set(v.id, off);
+        if (Math.abs(off) > Math.abs(easing) + 1e-6) { stats.car_road += 1; fix("car_road", v); }
+      }
     }
     // A bicycle stood by a door (no rider) is stood out of the wall, not in it.
     for (const v of cars) {

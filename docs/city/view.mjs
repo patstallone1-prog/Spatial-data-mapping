@@ -38,7 +38,7 @@ import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, da
 import { createBodies } from "./bodies.mjs";
 import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
-import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
+import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
@@ -8334,6 +8334,7 @@ diffuseColor.rgb *= kbCloth;`);
       treatUnseen(now, focus);
       syncRacks(now); syncLots(now); syncStoreSigns(now);
       stepBikes(dt, t / 1000, focus, now);
+      surveyCorners(focus);
       // The residents' bicycles: ridden (their riders on them) and stood by their doors -- the
       // nearest first, as many as are drawn.
       if (residentBikes.length > MAX_BIKES - bikes.length) residentBikes.sort((a, b) => ((a.x - focus.x) ** 2 + (a.z - focus.z) ** 2) - ((b.x - focus.x) ** 2 + (b.z - focus.z) ** 2));
@@ -9172,6 +9173,30 @@ diffuseColor.rgb *= kbCloth;`);
   // (``globalThis.__kerbsideFixes1210 = false`` leaves this pass and the cars' own route
   // allowance out: the same page as before them, for the before-and-after audit, docs/117;
   // ``__kerbsideSolid1210`` / ``__kerbsideCarPlan1210 = false`` one of them.)
+  //: Turn boxes (people.mjs surveyTurns, docs/118): once the road is drawn round you the turn
+  //: plans are told the kerbs as drawn (setCarriageway), then every corner of the district is
+  //: surveyed a few milliseconds a frame; the turns no car can make are planned round.
+  //: (Off with globalThis.__kerbsideFixes1211 = false, for the before-and-after.)
+  function surveyCorners(focus) {
+    const S = district.streets;
+    if (!S || !ctx.roadAt || globalThis.__kerbsideFixes1211 === false) return;
+    if (!carriagewayKnown()) {
+      // (Only once the road is drawn out round you, not the first street of it: a survey made
+      // while the drawing was coming in found nine turns in ten over kerbs not yet drawn.)
+      const now = performance.now();
+      if (now < (surveyCorners.next || 0)) return;
+      surveyCorners.next = now + 2000;
+      let seen = 0, drawn = 0;
+      for (let k = 0; k < S.nodes.length && seen < 60; k += 7) {
+        const q = S.nodes[(k * 7919) % S.nodes.length];
+        if (!q.drive || Math.hypot(q.x - focus.x, q.z - focus.z) > 300) continue;
+        seen += 1; if (ctx.roadAt(q.x, q.z) === true) drawn += 1;
+      }
+      if (seen < 20 || drawn < seen * 0.75) return;
+      setCarriageway((x, z) => ctx.roadAt(x, z));
+    }
+    if (!S._survey?.done) surveyTurns(S, { inside: (x, z) => ctx.roadAt(x, z) === true });
+  }
   function settleSolid(folk, dt, focus) {
     if (globalThis.__kerbsideFixes1210 === false || globalThis.__kerbsideSolid1210 === false) return;
     const solidT0 = performance.now(), c = district.city;
@@ -9797,7 +9822,7 @@ diffuseColor.rgb *= kbCloth;`);
       const odo = (bikeOdo.get(b.id) || 0) + (b.moving ? (b.speed || 0) * dt : 0);
       bikeOdo.set(b.id, odo);
       const owner = b.moving ? c.roster.people.get(b.vehicle.owner) : null;
-      residentBikes.push({ id: b.id, resident: true, x: b.x, z: b.z, yaw: b.yaw, v: b.moving ? b.speed || 0 : 0, shade: b.shade, odo, person: owner || null, reason: b.reason, lock: b.moving ? null : b.lock || null });
+      residentBikes.push({ id: b.id, resident: true, x: b.x, z: b.z, yaw: b.yaw, v: b.moving ? b.speed || 0 : 0, shade: b.shade, odo, person: owner || null, reason: b.reason, lock: b.moving ? null : b.lock || null, routeRef: b.routeRef, routeD: b.routeD, routeSide: b.routeSide, ends: b.ends });
     }
     if (bikeOdo.size > 5000) bikeOdo.clear();
     // (A bump's marks last while the car is about: gone from sight a while, it is as new.)
@@ -11520,6 +11545,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     fleetNow: () => district.city,
     //: The bicycles drawn last frame (residents' and the through riders), apart from the cars.
     bikesNow: () => bikes,
+    //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.
+    turnBoxes: (all = false) => { const S = district.streets?._survey; return S ? { done: S.done, stats: S.stats, banned: [...(district.streets.turnBan || [])], boxes: all ? [...S.boxes.values()] : [...S.boxes.values()].filter((b) => !b.clear).slice(0, 60) } : null; },
     //: Everyone drawn last frame on foot (the crowd as drawn, officers, crews, riders), as drawn.
     drawnPeople: () => lastDrawnFolk,
     //: What the last pass had to set right (solid.mjs), counted since the page opened; and the

@@ -135,3 +135,28 @@ test("the traffic record (docs/117): no overlaps after, bicycles counted, as the
     new URL("2026-12-10-before.json", dir).pathname, new URL("2026-12-10-after.json", dir).pathname], { encoding: "utf8" });
   assert.match(table, /ped_ped\s+79 \/ 92 \/ 460\s+0 \/ 0 \/ 0/);
 });
+
+test("a car under way over the kerb is set back on the road sideways, the least it takes, and let go after", () => {
+  const S = createSolid();
+  // A road 8 m wide along z (|x| < 4); a car facing -z with its middle at x = 3.5 is 0.5 m over.
+  const roadAt = (x) => Math.abs(x) < 4;
+  const car = { id: "c", model: "sedan", x: 3.5, z: 0, yaw: 0, moving: true };
+  S.settle({ people: [], vehicles: [car], dims: DIMS, roadAt });
+  const hw = boxOf(car, DIMS).hw - SOLID.road_inset_m;
+  assert.ok(car.x + hw < 4 && car.x + hw > 3.5, `on the road by the least (${car.x.toFixed(2)})`);
+  assert.ok(Math.abs(car.z) < 1e-9, "never moved along its way");
+  // Next frame its day has it back in the middle: the shift goes.
+  const back = { id: "c", model: "sedan", x: 0, z: 0, yaw: 0, moving: true };
+  S.settle({ people: [], vehicles: [back], dims: DIMS, roadAt, dt: 5 });
+  assert.equal(back.x, 0);
+});
+
+test("a car pulling out of its own spot is left to it, and none is set sideways into another", () => {
+  const S = createSolid(), roadAt = (x) => Math.abs(x) < 4;
+  const leaving = { id: "g", model: "sedan", x: 5, z: 0, yaw: 0, moving: true, ends: 3 };
+  S.settle({ people: [], vehicles: [leaving], dims: DIMS, roadAt });
+  assert.equal(leaving.x, 5);
+  const over = { id: "o", model: "sedan", x: 3.5, z: 0, yaw: 0, moving: true }, beside = { id: "b", model: "sedan", x: 1.2, z: 0, yaw: 0, moving: true };
+  S.settle({ people: [], vehicles: [over, beside], dims: DIMS, roadAt });
+  assert.ok(!boxesMeet(boxOf(over, DIMS), boxOf(beside, DIMS)), "not into the car beside it");
+});

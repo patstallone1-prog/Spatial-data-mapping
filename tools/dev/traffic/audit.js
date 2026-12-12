@@ -39,10 +39,23 @@ const inside = (B, x, z) => { const dx = x - B.c[0], dz = z - B.c[1]; return Mat
 const overlap = (A, B) => { for (const ax of [A.f, A.s, B.f, B.s]) { const pr = (P) => P.corners.map(([x, z]) => x * ax[0] + z * ax[1]); const a = pr(A), b = pr(B); if (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)) return false; } return true; };
 // Episode counters.
 const live = new Map(), counts = {}, ids = {}, dur = {};
-const examples = {}, describe = (o) => o && { id: o.id, model: o.model, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, moving: o.moving, braking: o.braking, parked: o.parked, activity: o.activity, mode: o.mode, indoors: o.indoors, kerbWait: o.kerbWait, speed: o.speed };
+// Where a vehicle is on its own route (for the off-road rows): the piece it is on, how near the
+// corner at either end and how sharp that corner is, the street's class and half width, and how
+// far the vehicle stands from the piece's centre line (+ right of travel).
+const whereOn = (o) => {
+  const R = o?.routeRef, d = o?.routeD;
+  if (!R || !Number.isFinite(d)) return o?.routeRef === undefined ? "no route" : null;
+  let i = 0; while (i < R.s.length - 2 && R.s[i + 1] <= d) i += 1;
+  const P = R.pts, a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+  const lat = -(o.x - a[0]) * uz + (o.z - a[1]) * ux;
+  const angAt = (v) => { if (v <= 0 || v >= P.length - 1) return null; const ax = P[v][0] - P[v - 1][0], az = P[v][1] - P[v - 1][1], bx = P[v + 1][0] - P[v][0], bz = P[v + 1][1] - P[v][1]; return Math.round(Math.atan2(ax * bz - az * bx, ax * bx + az * bz) * 57.3); };
+  return { seg: i, of: P.length - 1, cls: R.classes?.[i], half: R.halves?.[i], lanes: R.lanes?.[i], lat: Math.round(-lat * 10) / 10,
+    fromV: Math.round((d - R.s[i]) * 10) / 10, toV: Math.round((R.s[i + 1] - d) * 10) / 10, angIn: angAt(i), angOut: angAt(i + 1), len: Math.round(R.length), ends: Math.round(o.ends ?? -1) };
+};
+const examples = {}, describe = (o) => o && { where: o.model ? whereOn(o) : undefined, yaw: o.yaw === undefined ? undefined : Math.round(o.yaw * 100) / 100, id: o.id, model: o.model, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, moving: o.moving, braking: o.braking, parked: o.parked, activity: o.activity, mode: o.mode, indoors: o.indoors, kerbWait: o.kerbWait, speed: o.speed };
 const mark = (kind, key, on, who = [], objs = []) => {
   const k = `${kind}|${key}`, was = live.get(k);
-  if (on && !was && (examples[kind] ||= []).length < 12) examples[kind].push({ t: Math.round((performance.now() - t0) / 1000), at: objs.map(describe) });
+  if (on && !was && (examples[kind] ||= []).length < (window.__auditExamples || 12)) examples[kind].push({ t: Math.round((performance.now() - t0) / 1000), at: objs.map(describe) });
   if (on && !was) { live.set(k, 1); counts[kind] = (counts[kind] || 0) + 1; (ids[kind] ||= new Set()); for (const w of who) ids[kind].add(w); }
   else if (on) live.set(k, was + 1);
   else if (was) live.delete(k);
@@ -67,7 +80,7 @@ while (performance.now() - t0 < DURATION_S * 1000) {
   // (The people as drawn -- the crowd, officers, crews -- when the page says: kerbsideCity().drawnPeople();
   // those on a bicycle are counted as the bicycle.)
   const drawnP = c.drawnPeople?.();
-  const V = { people: (drawnP || V0.people).filter((p) => !p.ride), vehicles: [...V0.vehicles, ...(c.bikesNow?.() || []).filter((b) => Number.isFinite(b.x)).map((b) => ({ id: b.id, model: "bike", x: b.x, z: b.z, yaw: b.yaw, moving: (b.v || 0) > 0.2, speed: b.v || 0, parked: Boolean(b.lock) || !b.person, resident: b.resident }))] };
+  const V = { people: (drawnP || V0.people).filter((p) => !p.ride), vehicles: [...V0.vehicles, ...(c.bikesNow?.() || []).filter((b) => Number.isFinite(b.x)).map((b) => ({ id: b.id, model: "bike", x: b.x, z: b.z, yaw: b.yaw, moving: (b.v || 0) > 0.2, speed: b.v || 0, parked: Boolean(b.lock) || !b.person, resident: b.resident, routeRef: b.routeRef, routeD: b.routeD, ends: b.ends }))] };
   const cars = V.vehicles.filter((v) => !v.parked && Number.isFinite(v.x) && inBox(v) && v.model !== "bike");
   const bikes = V.vehicles.filter((v) => !v.parked && Number.isFinite(v.x) && inBox(v) && v.model === "bike");
   const people = V.people.filter((p) => Number.isFinite(p.x) && inBox(p) && !p.indoors && !p.ghost);
@@ -144,7 +157,8 @@ return {
   maxIn, distinct: { cars: seen.cars.size, bikes: seen.bikes.size, people: seen.people.size },
   episodes: counts, agents: Object.fromEntries(Object.entries(ids).map(([k, s]) => [k, s.size])), seconds_in_state: Object.fromEntries(Object.entries(dur).map(([k, v]) => [k, Math.round(v)])),
   stalls: { cars: hist(stops.filter((s) => s.model !== "person" && s.model !== "bike")), bikes: hist(stops.filter((s) => s.model === "bike")), people: hist(stops.filter((s) => s.model === "person")) },
-  hour: window.__auditHour ?? null, peopleAsDrawn: Boolean(c.drawnPeople), fixes1210: globalThis.__kerbsideFixes1210 !== false,
+  hour: window.__auditHour ?? null, peopleAsDrawn: Boolean(c.drawnPeople), fixes1211: globalThis.__kerbsideFixes1211 !== false,
+  turnBoxes: (() => { const t = c.turnBoxes?.(); return t ? { done: t.done, stats: t.stats, banned: t.banned.length } : null; })(), fixes1210: globalThis.__kerbsideFixes1210 !== false,
   examples, fleetBikes, bikesSeenAnywhere: bikesAnywhere.size,
   // (What the last pass set right, and where a city frame's time went: solid.mjs, docs/117.)
   solid: c.solid?.() ?? null,
