@@ -97,11 +97,18 @@ export function blockAt(blocks, along) {
 }
 //: The narrowest half-width a drawn piece of street is taken at (m): a lane and a car's width.
 export const DRAWN_HALF_MIN_M = 2.2;
+//: An end's join off the road as drawn is left out where the streets already reach that point
+//: within this (m): round by the junction, not over its corner.
+export const JOIN_ROUND_M = 60;
 export class Streets {
-  constructor(ways, { snap = 0.8, cell = 60 } = {}) {
+  constructor(ways, { snap = 0.8, cell = 60, onRoad = null } = {}) {
     this.nodes = []; this.edges = []; this.cell = cell; this.grid = new Map(); this.index = new Map();
     this.snap = snap;
     this.ends = []; this.crosswalks = [];
+    //: The road as the page draws it, where it is known (view.mjs: ctx.roadAt): (x, z) => true on
+    //: the carriageway. The streets' own joins are made only along it (joinEnds).
+    this.onRoad = onRoad;
+    this.joins = { made: 0, met: 0, offRoad: 0 };
     for (const way of ways) this.addWay(way);
     this.joinEnds();
     this.reach = this.largestDriveNetwork();
@@ -110,7 +117,26 @@ export class Streets {
   //: The map draws a street to the kerb of the one it meets, not always to a shared point: each
   //: street's end is joined to the nearest drivable point of another street within a few metres
   //: (Python's smc.city.streets does the same).
+  //: Only an end that meets no other street is joined (docs/119): a street that ends at a junction
+  //: it shares a corner with was joined again to whatever corner of the next street lay within
+  //: reach -- across the skewed corners (Steiner at Chestnut, at Lombard), a way the drawn city
+  //: has no road for, and the cars took it, over the kerb. And where the road as drawn is known,
+  //: a join is made only along it.
   joinEnds(reach = 9) {
+    const strict = globalThis.__kerbsideFixes1212 !== false;
+    // (The drawn road trusted only where it covers the streets: most of their points on it. Asked
+    // before the road is drawn, it is nowhere, and every join would be refused.)
+    if (strict && this.onRoad) {
+      let on = 0, n = 0;
+      for (let i = 0; i < this.nodes.length && n < 60; i += Math.max(1, Math.floor(this.nodes.length / 60))) {
+        const o = this.nodes[i];
+        if (!o.drive) continue;
+        n += 1; if (this.onRoad(o.x, o.z) === true) on += 1;
+      }
+      if (n < 3 || on < n * 0.6) { this.onRoad = null; this.joins.roadUnknown = true; }
+    }
+    // Each end's nearest drivable point of another street, within reach: the joins asked for.
+    const asked = [];
     for (const [id, way] of this.ends) {
       const n = this.nodes[id];
       let best = null, bestD = reach;
@@ -123,11 +149,92 @@ export class Streets {
           if (d < bestD && !this.edges[id].some((e) => e.to === m)) { bestD = d; best = m; }
         }
       }
-      if (best === null) continue;
+      if (best !== null) asked.push([id, best, bestD]);
+    }
+    // The shortest first; and with ``strict``, none that only cuts a corner the streets already
+    // meet at (reachable by them within twice its length and a few metres more), nor one off the
+    // road as drawn that the streets can do without (reachable within JOIN_ROUND_M).
+    if (strict) asked.sort((p, q) => p[2] - q[2]);
+    for (const [id, best, bestD] of asked) {
+      if (this.edges[id].some((e) => e.to === best)) continue;
+      if (strict) {
+        if (this.reachWithin(id, best, bestD * 2 + 8)) { this.joins.met += 1; continue; }
+        if (this.onRoad) {
+          const n = this.nodes[id], o = this.nodes[best];
+          const off = [0.25, 0.5, 0.75].some((t) => this.onRoad(n.x + (o.x - n.x) * t, n.z + (o.z - n.z) * t) === false);
+          if (off && this.reachWithin(id, best, JOIN_ROUND_M)) { this.joins.offRoad += 1; continue; }
+        }
+      }
+      this.joins.made += 1;
       const e = { length: bestD, cls: "residential", drive: true, walk: true, half: 3, lanes: 2, name: null };
       this.edges[id].push({ ...e, to: best });
       this.edges[best].push({ ...e, to: id });
     }
+  }
+  //: No car is routed through a building (docs/119): a piece of street whose line runs through
+  //: one -- a way mapped with few points, its straight line across the block the page has drawn
+  //: with houses on it (Toledo Way's 138 m chord; 66 of 1,091 routes at five in the afternoon,
+  //: 12-12) -- is not driven. ``inside(x, z)``: in a building's footprint. Its first and last
+  //: ``ends_m`` are not looked at (a drive into a garage ends in one), nor a service way, nor a
+  //: piece shorter than ``min_m``. The streets that hang together are worked out again after.
+  //: And, where the road as drawn is known (``this.onRoad``), none whose line is mostly off it among
+  //: the buildings (``off_share`` of it off the road, ``near_m`` or less from a building at
+  //: ``near_most`` points or more): a chord across back yards, between the houses, its cars' corners in
+  //: their walls (the Marina's west edge, 12-12). Out where nothing is drawn, a street is left as it is.
+  closeThroughBuildings(inside, { ends_m = 4, step_m = 2, min_m = 12, most = 2, off_min_m = 25, off_share = 0.5, near_m = 4, near_most = 2 } = {}) {
+    if (globalThis.__kerbsideFixes1212 === false || typeof inside !== "function") return 0;
+    let closed = 0, offDrawn = 0;
+    const touched = new Set(), road = this.onRoad;
+    for (let a = 0; a < this.edges.length; a += 1) {
+      for (const e of this.edges[a]) {
+        if (!e.drive || e.to < a || e.cls === "service" || !(e.length >= min_m)) continue;
+        const A = this.nodes[a], B = this.nodes[e.to], L = e.length, ux = (B.x - A.x) / L, uz = (B.z - A.z) / L;
+        let hits = 0, n = 0, off = 0, near = 0;
+        for (let d = ends_m; d <= L - ends_m && hits < most; d += step_m) {
+          const x = A.x + ux * d, z = A.z + uz * d;
+          if (inside(x, z)) hits += 1;
+          if (road && L >= off_min_m) {
+            n += 1;
+            if (road(x, z) === false) {
+              off += 1;
+              if (inside(x - uz * near_m, z + ux * near_m) || inside(x + uz * near_m, z - ux * near_m)) near += 1;
+            }
+          }
+        }
+        const chord = n > 0 && off / n > off_share && near >= near_most;
+        if (hits < most && !chord) continue;
+        if (hits < most) offDrawn += 1;
+        e.drive = false;
+        for (const r of this.edges[e.to]) if (r.to === a) r.drive = false;
+        touched.add(a); touched.add(e.to); closed += 1;
+      }
+    }
+    if (closed) {
+      for (const n of touched) this.nodes[n].drive = this.edges[n].some((e) => e.drive);
+      this.reach = this.largestDriveNetwork();
+      this.routes = new Map();
+    }
+    this.joins.closedInBuildings = closed; this.joins.closedOffDrawn = offDrawn;
+    return closed;
+  }
+  //: Whether node ``b`` is reached from ``a`` by the drivable streets (either way along them)
+  //: within ``max`` metres.
+  reachWithin(a, b, max) {
+    const dist = new Map([[a, 0]]), open = [[0, a]];
+    while (open.length) {
+      let k = 0;
+      for (let i = 1; i < open.length; i += 1) if (open[i][0] < open[k][0]) k = i;
+      const [d, u] = open[k]; open.splice(k, 1);
+      if (u === b) return true;
+      if (d > (dist.get(u) ?? Infinity)) continue;
+      for (const e of this.edges[u]) {
+        if (!e.drive && !(this.edges[e.to] || []).some((r) => r.to === u && r.drive)) continue;
+        const nd = d + e.length;
+        if (nd > max || nd >= (dist.get(e.to) ?? Infinity)) continue;
+        dist.set(e.to, nd); open.push([nd, e.to]);
+      }
+    }
+    return false;
   }
   //: The drivable streets that hang together (either way along one-way streets): cars start and
   //: end only on the largest such network.
@@ -175,7 +282,7 @@ export class Streets {
     const tag = way.id ?? (this._ways = (this._ways || 0) + 1);
     way.pts.forEach(([x, z], k) => {
       const id = this.node(x, z);
-      if (street) { this.nodes[id].way ??= tag; if (k === 0 || k === way.pts.length - 1) this.ends.push([id, tag]); }
+      if (street) { this.nodes[id].way ??= tag; (this.nodes[id].ways ||= new Set()).add(tag); if (k === 0 || k === way.pts.length - 1) this.ends.push([id, tag]); }
       if (prev !== null && prev !== id) {
         const a = this.nodes[prev], b = this.nodes[id], length = Math.hypot(b.x - a.x, b.z - a.z);
         const fwd = street && way.oneway !== -1, back = street && way.oneway !== 1;
@@ -602,7 +709,13 @@ export class Streets {
         for (let i = 1; i + 1 < ids.length;) {
           const p = this.nodes[ids[i - 1]], q = this.nodes[ids[i]], r = this.nodes[ids[i + 1]];
           const ax = q.x - p.x, az = q.z - p.z, bx = r.x - q.x, bz = r.z - q.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-          if (Math.min(la, lb) >= ROUTE_JOG_M || ax * bx + az * bz > -Math.cos(ROUTE_JOG_RAD) * la * lb) { i += 1; continue; }
+          // (Only where it turns back by more than ROUTE_JOG_RAD: the sign was the wrong way round, so
+          // any turn of more than 31 degrees beside a piece under ROUTE_JOG_M lost its node -- and
+          // along a curve drawn every 3.5 m (Toledo Way, the fillets) node after node went, till the
+          // route was one straight chord of up to 400 m over the back yards: the cars "in buildings"
+          // in their lane, 12-12. docs/119.)
+          const jogCos = globalThis.__kerbsideFixes1212 === false ? -Math.cos(ROUTE_JOG_RAD) : Math.cos(ROUTE_JOG_RAD);
+          if (Math.min(la, lb) >= ROUTE_JOG_M || ax * bx + az * bz > jogCos * la * lb) { i += 1; continue; }
           // The node where it turns back goes -- unless it is a junction's (its stop line, its
           // lights and its box are the drivers'): then the short piece's other end, if that is
           // no junction's either; else the jog stays.

@@ -82,6 +82,9 @@ const THROUGH_MIN_M = 600;
 const overlaps = (a, b) => !a || !b || (a.day === b.day && a.t0 < b.t1 && b.t0 < a.t1);
 //: Either side of a visit's while: the car pulling in and out (and a lagging driver).
 const PARK_MARGIN_MIN = 3;
+//: A car parked closer to the door than this (m) is got out of at the door; the walk from it
+//: takes its distance at the walker's pace and this much more (min: out of the seat, locking up).
+export const CAR_WALK_MIN_M = 4, CAR_WALK_EXTRA_MIN = 0.4;
 export const PARKING = { junction_clear_m: 6.1, step_m: 1.5, search_nodes: 9, max_tries: 160, visitor_choice: 10,
   kerb_gap_m: 0.15, kerb_reach_m: 2.5, gap_m: 0.8, need_kerb: true, max_walk_m: 160 };
 //: Where a car stands without the drawn kerb: the street's half-width less half the car and a
@@ -1408,6 +1411,11 @@ export class City {
       for (const s of drives) { hold(at, since, s.t0); at = s.to; since = s.t1; }
       hold(at, since, 1440);
     }
+    // Parked and walked (docs/119): a car is left where it may legally stand -- at the kerb, in a
+    // car park, in its own garage -- and its driver gets out and walks to the door; going, walks
+    // back to it. (The drive ended at the door itself: the driver went in from the middle of the
+    // street, and set out from there.)
+    if (v && !v.bike && globalThis.__kerbsideFixes1212 !== false && globalThis.__kerbsideParkWalk1212 !== false) this.walkToAndFromCar(p, v, segs);
     return { segs, drives: segs.filter((s) => s.mode === "drive" || (s.kind === "roam" && s.drive)), start: startAt };
   }
   // -- the shops' doors ---------------------------------------------------------------------------
@@ -1443,6 +1451,82 @@ export class City {
     for (let k = 0; k < cap; k += 1) if (!used.has(k)) (k < seen ? front : back).push(k);
     const free = front.length ? front : back;
     return free.length ? free[hash32(who, place.id, Math.round(t0)) % free.length] : -1;
+  }
+  //: Between a parked car and the door, on foot, each way: the walk out of the car to the place
+  //: (``fromCar``) taken from the stay it comes before, the walk to the car (``toCar``) from the
+  //: stay before it. Where there is no stay long enough to take it from, the drive is left as it
+  //: was. A car kept in its garage, indoors, or a step from the door has no walk.
+  walkToAndFromCar(p, v, segs) {
+    const places = this.roster.places;
+    // The walk between the car and the door at ``placeId``: {at, w} -- ``at`` the spot where it is
+    // known already (a place held for the visit), else null: found when the walker is first placed
+    // (carWalkEnds). (Found here for everyone, the home spots -- held all day -- were taken for every
+    // resident's car at once, and the visitors had none left: half the traffic, 12-12.)
+    const walkOf = (placeId) => {
+      const P = places.get(placeId);
+      if (!P) return null;
+      const D = P.door || P.front || P, key = `${v.id}:${placeId}`;
+      if (this.spots.has(key)) {
+        const spot = this.spots.get(key);
+        if (!spot || spot.garage || spot.indoors || spot.rack) return null;
+        const m = Math.hypot(spot.x - D.x, spot.z - D.z);
+        if (m < CAR_WALK_MIN_M || m > PARKING.max_walk_m * 1.5) return null;
+        return { at: [spot.x, spot.z], w: tripMinutes(m, p.pace || 1.3) + CAR_WALK_EXTRA_MIN };
+      }
+      if (placeId === v.home && v.garage) return null;
+      // (How far, before the spot is found: to the kerb by the door's nearest corner, and on.)
+      const k = this.streets.nearest?.(D.x, D.z, "kerb", 200), K = k === null || k === undefined ? null : this.streets.nodes[k];
+      const m = Math.min(PARKING.max_walk_m, Math.max(CAR_WALK_MIN_M, (K ? Math.hypot(K.x - D.x, K.z - D.z) : 20) + 8));
+      return { at: null, w: tripMinutes(m, p.pace || 1.3) + CAR_WALK_EXTRA_MIN };
+    };
+    for (let i = 0; i < segs.length; i += 1) {
+      const s = segs[i];
+      if (s.kind !== "go" || s.mode !== "drive" || s.vehicle !== v.id || s.cab) continue;
+      // Out of the car at the other end, and on to the door.
+      const next = segs[i + 1];
+      const out = walkOf(s.to);
+      if (out && next && next.kind === "stay" && next.place === s.to && next.t1 - next.t0 > out.w + 1) {
+        next.t0 = s.t1 + out.w;
+        if (next.act && next.act.start < next.t0) next.act = { ...next.act, start: next.t0 };
+        segs.splice(i + 1, 0, { kind: "go", mode: "walk", t0: s.t1, t1: s.t1 + out.w, ...(out.at ? { fromXZ: out.at } : { from: s.to, carPlace: s.to }), to: s.to, fromCar: v.id });
+      }
+      // From the door to the car beforehand.
+      const prev = segs[i - 1];
+      const back = walkOf(s.from);
+      if (!back || !prev) continue;
+      const ends = back.at ? { toXZ: back.at } : { to: s.from, carPlace: s.from };
+      // (A stop they went out for -- the shopping, a meal, an evening -- is stayed at to its end,
+      // KEPT_STOPS: the walk comes out of the drive's start instead, where the drive has the time.)
+      const kept = prev.kind === "stay" && KEPT_STOPS.has(prev.act?.kind);
+      if (prev.kind === "stay" && prev.place === s.from && kept && s.t1 - s.t0 > 2 * back.w + 1) {
+        segs.splice(i, 0, { kind: "go", mode: "walk", t0: s.t0, t1: s.t0 + back.w, from: s.from, ...ends, toCar: v.id });
+        s.t0 += back.w;
+        i += 1;
+      } else if (prev.kind === "stay" && prev.place === s.from && !kept && prev.t1 - prev.t0 > back.w + 1) {
+        prev.t1 = s.t0 - back.w;
+        segs.splice(i, 0, { kind: "go", mode: "walk", t0: s.t0 - back.w, t1: s.t0, from: s.from, ...ends, toCar: v.id });
+        i += 1;
+      } else if (prev.kind === "go" && prev.mode === "walk" && prev.to === s.from && !prev.toXZ) {
+        // (Walked back to where the car was left: to the car itself.)
+        Object.assign(prev, ends); prev.toCar = v.id;
+      }
+      if (segs[i + 1]?.fromCar) i += 1;
+    }
+  }
+  //: A walk to or from a parked car whose spot was not known when the day was planned
+  //: (walkToAndFromCar: ``carPlace``): its car's spot there, found now -- when the walker is first
+  //: placed, as the car's own is when it is first driven. In a garage after all: from the door.
+  carWalkEnds(seg) {
+    if (!seg || !seg.carPlace || seg.fromXZ || seg.toXZ) return;
+    const v = this.roster.vehicles.get(seg.fromCar || seg.toCar), P = this.roster.places.get(seg.carPlace);
+    const spot = v && P ? this.spotOf(v, seg.carPlace) : null;
+    const D = P ? (P.door || P.front || P) : null;
+    const ok = spot && !spot.garage && !spot.indoors && !spot.rack && (!D || Math.hypot(spot.x - D.x, spot.z - D.z) >= CAR_WALK_MIN_M);
+    const at = ok ? [spot.x, spot.z] : D ? [D.x, D.z] : null;
+    const out = Boolean(seg.fromCar);
+    if (!ok) { seg.fromCar = null; seg.toCar = null; }
+    if (at) { if (out) seg.fromXZ = at; else seg.toXZ = at; }
+    seg.carPlace = null;
   }
   //: A place in the line at the door over [t0, t1), or -1.
   queueIn(place, day, t0, t1) {
@@ -1863,7 +1947,7 @@ export class City {
         if (!P || !spot) continue;
         segs.push({ kind: "go", mode: "drive", t0: depart, t1: depart + d1, from: trip.g1, to: trip.visit, vehicle: v.id, visitor: true });
         const w = tripMinutes(Math.hypot(spot.x - P.x, spot.z - P.z), p.pace) + 0.5;
-        segs.push({ kind: "go", mode: "walk", t0: depart + d1, t1: depart + d1 + w, fromXZ: [spot.x, spot.z], to: trip.visit, visitor: true });
+        segs.push({ kind: "go", mode: "walk", t0: depart + d1, t1: depart + d1 + w, fromXZ: [spot.x, spot.z], to: trip.visit, visitor: true, fromCar: globalThis.__kerbsideFixes1212 === false ? undefined : v.id });
         const start = depart + d1 + w;
         segs.push({ kind: trip.service || trip.call ? "stay" : "roam", t0: start, t1: start + trip.dwell, place: trip.visit,
           act: trip.service ? { kind: "errand", start, end: start + trip.dwell, place: trip.visit, label: "At the auto service counter" }
@@ -2296,6 +2380,7 @@ export class City {
     if (seg.kind === "go") {
       if (seg.mode === "drive" || seg.mode === "bus") return null;
       if (seg.mode === "wait") return { x: seg.at[0], z: seg.at[1], yaw: seg.yaw || 0, moving: false, mode: "walk", activity: seg.label || "waiting" };
+      if (seg.carPlace) this.carWalkEnds(seg);
       const route = this.walkRoute(seg);
       if (!route) return null;
       const f = (t.minute - seg.t0) / (seg.t1 - seg.t0);
@@ -2317,7 +2402,10 @@ export class City {
       const reach = Math.max(2, 1.6 * Math.max(off(a0, pave.pts[0]), off(pave.blocked ? null : a1, pave.pts[pave.pts.length - 1])));
       const pos = this.walkEnds(pave, d, 0, a0, pave.blocked ? null : a1, reach, f);
       return { ...pos, moving: true, mode: "walk", walk: { key, pave, d, pace, dir: 1 },
-        activity: pave.blocked && d >= L ? "waiting for a legal crossing" : seg.visitor ? (seg.toXZ ? "back to the car" : "from the car") : `to ${this.nextKind(p, t, seg)}` };
+        // (Out of a parked car, or back to it: which car, and where it stands -- the view has them
+        // get out of it once it is there, docs/119.)
+        fromCar: seg.fromCar || null, toCar: seg.toCar || null, carAt: seg.fromCar ? seg.fromXZ : seg.toCar ? seg.toXZ : null,
+        activity: pave.blocked && d >= L ? "waiting for a legal crossing" : seg.visitor || seg.fromCar || seg.toCar ? (seg.toXZ ? "back to the car" : "from the car") : `to ${this.nextKind(p, t, seg)}` };
     }
     const place = places.get(seg.place);
     if (!place) return null;

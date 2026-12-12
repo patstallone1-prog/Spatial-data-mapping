@@ -126,7 +126,7 @@ export const CROWD_MOVES = ["HitChest", "HitHead", "Knockback", "Fall", "Talk", 
 //: the watch, a stretch), and of the moves only the variations have (CPR at a casualty, a radio).
 //: Each ask of a move takes one of its takes at random (the person's own draw).
 export const CROWD_TAKES = 3;
-export const CROWD_VARIANT_MOVES = ["Idle", ...CROWD_MOVES, ...FIDGETS.moves, "CPR", "Cuffing", "Radio", "Halt", "Point", "HandsUp", "Cuffed", "LieHurt", "Browse", "SitTalk", "StretcherLift", "StretcherCarry"];
+export const CROWD_VARIANT_MOVES = ["Idle", ...CROWD_MOVES, ...FIDGETS.moves, "CPR", "Cuffing", "Radio", "Halt", "Point", "HandsUp", "Cuffed", "LieHurt", "Browse", "SitTalk", "StretcherLift", "StretcherCarry", "CarExit", "CarEnter"];
 //: Where a move has no take baked, the one played in its place.
 export const MOVE_STAND_IN = { CPR: "Crouch", Cuffing: "Interact", Radio: "Phone", Halt: "Call", Point: "Call", Browse: "Interact", LieHurt: "Fall", StretcherLift: "Crouch" };
 //: (The most rows a body's bake gives the variations: the texture is a row a frame.)

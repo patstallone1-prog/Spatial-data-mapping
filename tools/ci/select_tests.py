@@ -79,7 +79,7 @@ RULES = [
     (["tools/avatars/build_moves.py", "tools/avatars/thin_moves.py", "docs/city/models/moves/**", "docs/city/moves-sheet.html"], ["tests/test_moves_library.py"]),
     # Kimodo's variations (docs/85): the batch talks to a web demo and the build runs in Blender;
     # the spec, the prep's maths and the published takes are what the test reads
-    (["tools/avatars/kimodo_*.py", "tools/avatars/build_kimodo_moves.py", "tools/avatars/soma77_tpose.json", "docs/city/models/moves/variants/**"], ["tests/test_kimodo_variants.py"]),
+    (["tools/avatars/kimodo_*.py", "tools/avatars/build_kimodo_moves.py", "tools/avatars/add_crowd_takes.py", "tools/avatars/soma77_tpose.json", "docs/city/models/moves/variants/**"], ["tests/test_kimodo_variants.py"]),
     # Poly Haven's near photographs and park models (docs/86): the Blender scripts cannot be imported
     # by a test (bpy); what they write is checked.
     (["tools/materials/*.py", "docs/textures/near/**", "docs/city/models/street/**"], ["tests/test_polyhaven_surfaces.py"]),
