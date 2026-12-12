@@ -95,6 +95,8 @@ export function blockAt(blocks, along) {
   for (const b of blocks) if (along >= b.from && along <= b.to) return b;
   return null;
 }
+//: The narrowest half-width a drawn piece of street is taken at (m): a lane and a car's width.
+export const DRAWN_HALF_MIN_M = 2.2;
 export class Streets {
   constructor(ways, { snap = 0.8, cell = 60 } = {}) {
     this.nodes = []; this.edges = []; this.cell = cell; this.grid = new Map(); this.index = new Map();
@@ -186,8 +188,12 @@ export class Streets {
         const sides = block ? block.sides : Array.isArray(way.parking_sides) ? way.parking_sides : null, lanes = block ? block.lanes : way.lanes || 2;
         // A bike lane on the right of each way of travel (way.bike: the drawn way's right and left).
         const bike = way.bike || null;
-        this.edges[prev].push({ to: id, length, cls, drive: fwd, walk: true, half, lanes, name: way.name || null, park: sides ? sides.includes(-1) : null, bike: bike ? bike.right || null : null });
-        this.edges[id].push({ to: prev, length, cls, drive: back, walk: true, half, lanes, name: way.name || null, park: sides ? sides.includes(1) : null, bike: bike ? bike.left || null : null });
+        // (Where the page says how wide it draws this piece -- way.halves, point by point -- that
+        // is its width: the lanes are laid on the road as drawn. docs/119.)
+        const drawn = street && way.halves ? (way.halves[k - 1] + way.halves[k]) / 2 : null;
+        const w = drawn > 0 ? Math.max(DRAWN_HALF_MIN_M, drawn) : half;
+        this.edges[prev].push({ to: id, length, cls, drive: fwd, walk: true, half: w, drawn: drawn > 0, lanes, name: way.name || null, park: sides ? sides.includes(-1) : null, bike: bike ? bike.right || null : null });
+        this.edges[id].push({ to: prev, length, cls, drive: back, walk: true, half: w, drawn: drawn > 0, lanes, name: way.name || null, park: sides ? sides.includes(1) : null, bike: bike ? bike.left || null : null });
         along += length;
       }
       prev = id;
@@ -232,7 +238,8 @@ export class Streets {
     let changed = 0;
     for (let a = 0; a < this.nodes.length; a += 1) {
       for (const e of this.edges[a]) {
-        if (!(e.half > 0) || e.to < a) continue;
+        // (A piece whose drawn width the page gave is already as wide as it is drawn.)
+        if (!(e.half > 0) || e.to < a || e.drawn) continue;
         const A = this.nodes[a], B = this.nodes[e.to], L = Math.hypot(B.x - A.x, B.z - A.z);
         if (L < 4) continue;
         const ux = (B.x - A.x) / L, uz = (B.z - A.z) / L, nx = -uz, nz = ux, mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2;

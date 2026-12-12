@@ -771,7 +771,7 @@ window.kerbsideGuestApi = {
   cityParkingStalls: () => cityParkingStalls(),
   // (The parks' outlines and names too: the phone's Maps app draws them, city/phone/map-layers.mjs.)
   cityParks: () => (typeof GROUND !== "undefined" && GROUND?.parks) || [],
-  cityWays: () => DATA.ways, cityCourts: () => PARK_EVIDENCE?.court_layout?.courts || [], insideCarriageway, mappedWaterAt, cityInlandAt,
+  cityWays: () => DATA.ways, cityDrawnHalves: (way) => drawnHalvesOf(way), cityCourts: () => PARK_EVIDENCE?.court_layout?.courts || [], insideCarriageway, mappedWaterAt, cityInlandAt,
   signalHeads: () => signalLamps?.heads || [], setSignalLights,
   perchesNear: (x, z, reach) => (typeof streetPerchesNear === "function" ? streetPerchesNear(x, z, reach) : []),
   // The kerb as it is drawn, and whether a car may stand at it (the living city's parking).

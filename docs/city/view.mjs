@@ -432,6 +432,7 @@ export async function startCity(ctx) {
   const district = { key: null, region: null, city: null, roster: null, drivers: null, places: [], streets: null, cameras: [], people: [], county: null };
   const MIN_PLACE_M2 = 8;
   let scan = { people: [], vehicles: [] }, scanAt = { x: Infinity, z: Infinity }, scanning = false, scanReach = 0;
+  const drawnHalves = (data, way) => { try { const h = data.halves?.(way); return Array.isArray(h) && h.length === way.points.length && h.every((v) => v > 0) ? h : null; } catch { return null; } };
   function buildDistrict(data) {
     const ways = [], buildings = [];
     for (const way of data.ways || []) {
@@ -457,7 +458,10 @@ export async function startCity(ctx) {
       if (way.kind === "street" && way.tunnel_kind !== "underground") {
         ways.push({ kind: "street", pts: pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat)), lanes: way.lanes_fit || way.lanes || 2, name: way.name || null,
           oneway: way.osm_oneway === "yes" ? 1 : way.osm_oneway === "-1" ? -1 : 0, road_m: way.road_m, service: way.service, busway: way.busway, id: way.osm_id,
-          parking_sides: way.parking_sides, bike: bikeSides(way), lane_blocks: way._laneBlocks || null });
+          parking_sides: way.parking_sides, bike: bikeSides(way), lane_blocks: way._laneBlocks || null,
+          // (The width the page draws it at, point by point: the cars' routes are the drawn
+          // road's, not the street's width as mapped -- docs/119.)
+          halves: globalThis.__kerbsideFixes1212 === false ? null : drawnHalves(data, way) });
       } else if (["sidewalk", "path", "crossing", "footway"].includes(way.kind)) {
         ways.push({ kind: "path", pts: pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat)) });
       }
@@ -8188,6 +8192,7 @@ diffuseColor.rgb *= kbCloth;`);
   // (``?fixes1211=0`` in the address: today's turn boxes, driveways and road keeping off from the
   // start -- the survey runs once, before anything set after the load can turn it off. docs/118.)
   if (typeof location !== "undefined" && /[?&]fixes1211=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1211 = false;
+  if (typeof location !== "undefined" && /[?&]fixes1212=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1212 = false;
   const solid = createSolid();
   let solidFailed = false, lookGrid = null, lastDrawnFolk = [];
   //: Where a city frame's time goes (ms, summed since the page opened): planning everyone from
@@ -8562,7 +8567,12 @@ diffuseColor.rgb *= kbCloth;`);
     // No car close by is brought to its place through a building (one bound into a garage goes
     // in): the lock drew a car whose place had moved straight to it at its pace, across the
     // block (2026-11-29: a visitor's car 100 m from its place, inside a house).
-    open: (x, z, v) => !wallAt(x, z) || Boolean(wallAt(v.x, v.z)),
+    // And never across what is not road (docs/119): a car whose place jumped -- a jam's detour, a
+    // new trip, put back on its day -- was drawn going straight to it at its pace over kerbs,
+    // yards and the corners of houses. It steps only onto the road as drawn (or within
+    // LOCK_SPOT_M of where it is going: into its garage, its drive, its stall); else it stands,
+    // and is there once it is out of sight (glideCar).
+    open: (x, z, v) => (!wallAt(x, z) || Boolean(wallAt(v.x, v.z))) && (globalThis.__kerbsideFixes1212 === false || v.model === "bike" || Math.hypot(x - v.x, z - v.z) < LOCK_SPOT_M || ctx.onRoad?.(x, z) !== false),
     // One whose place has gone far off and that is not seen (glideCar: lostJump) is there at once.
     free: (v) => Boolean(v.lostJump),
   });
@@ -8988,7 +8998,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: behind it, or to one side, it stands (or rolls on) and is met there; it is never drawn hopping
   //: back, or square across, to it. Standing, it stays where it was drawn. Far off its place
   //: (CAR_SNAP_M: a jump of the day, a street shut), it is there at once.
-  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5, CAR_LOST_M = 40;
+  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5, CAR_LOST_M = 40, LOCK_SPOT_M = 12;
   function glideCar(v, now, dt) {
     const g = glided.get(v.id);
     // (Close by, a car is never put where the traffic has it: it gets there on its wheels, or
@@ -9017,6 +9027,9 @@ diffuseColor.rgb *= kbCloth;`);
     }
     const to = v.moving ? wheelStep(g.x, g.z, v.x, v.z, v.yaw, (Math.max(4, v.speed || 0) * 1.6 + 2) * span + 0.02, Boolean(v.reversing)) : [g.x, g.z];
     if (v.moving && wallAt(to[0], to[1]) && !wallAt(g.x, g.z) && !wallAt(v.x, v.z)) { v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0; return; }
+    // (Nor off the road onto the pavement and the yards, on the way to a place that is on the road
+    // or far from here: it stands until its place comes back to it. docs/119.)
+    if (v.moving && globalThis.__kerbsideFixes1212 !== false && d > 1 && Math.hypot(to[0] - v.x, to[1] - v.z) >= LOCK_SPOT_M && ctx.onRoad?.(to[0], to[1]) === false && ctx.onRoad?.(g.x, g.z) !== false) { v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0; return; }
     v.x = g.x = to[0]; v.z = g.z = to[1]; g.yaw = v.yaw;
   }
   //: The first and last few metres of a leg: out of its spot at the kerb into the lane, and
@@ -11548,6 +11561,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     fleetNow: () => district.city,
     //: The bicycles drawn last frame (residents' and the through riders), apart from the cars.
     bikesNow: () => bikes,
+    //: The district's street network and what it was built from, for the route checks (docs/119).
+    routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null }),
     //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.
     turnBoxes: (all = false) => { const S = district.streets?._survey; return S ? { done: S.done, stats: S.stats, banned: [...(district.streets.turnBan || [])], boxes: all ? [...S.boxes.values()] : [...S.boxes.values()].filter((b) => !b.clear).slice(0, 60) } : null; },
     //: Everyone drawn last frame on foot (the crowd as drawn, officers, crews, riders), as drawn.

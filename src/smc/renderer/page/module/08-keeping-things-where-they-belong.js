@@ -1113,6 +1113,18 @@ for (const way of DATA.ways) {
 }
 STREETS_GRIDDED = carriagewayGrid.size > 0;
 
+//: The half-width the carriageway is drawn at, at each point of a street (the loop above: its
+//: width as drawn, along its kerb where it follows one) -- for the living city's routes, so its
+//: cars drive the road that is drawn, not the street's width as mapped (docs/119). null for a way
+//: not drawn as one carriageway (not a street, under the ground, a tunnel's stubs).
+function drawnHalvesOf(way) {
+  if (!way || way.kind !== "street" || !way.points || way.points.length < 2) return null;
+  if (isUndergroundWay(way) || isRoadTunnel(way)) return null;
+  const half = renderedRoadWidth(way) / 2;
+  const along = way._spans ? alongDistances(way.points) : null;
+  return way.points.map((_, i) => (along ? halfWidthAt(way, along[i]) : half));
+}
+
 function distanceToSegmentSquared(px, pz, ax, az, bx, bz) {
   const dx = bx - ax;
   const dz = bz - az;
