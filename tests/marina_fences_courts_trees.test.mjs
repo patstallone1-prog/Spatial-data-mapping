@@ -179,3 +179,76 @@ test("a basketball court's filler is one pour in the court's own colour, in a pa
   assert.match(pour, /map: courtSurface\(Number\(variant\.slice\(5\)\)\)/);
   assert.doesNotMatch(pour, /SIDEWALK/);
 });
+
+// ---- squares of fence that should not exist (2026-12-12) -----------------------------------------
+// Bay and Webster: a garden fence squared off onto itself into a free-standing box, and a cage
+// round the painted courts in Marina Middle School's yard. Courts and playgrounds keep four sides.
+
+//: Three sides of a 7 m yard, open on the x = 0 side, laid by ``owner``.
+function threeSides(W, owner) {
+  W.fenceOwnedBy(owner);
+  W.layFence(sink(), 0, 0, 7, 0, 0, 1.5, 1);
+  W.layFence(sink(), 7, 0, 7, 7, 0, 1.5, 1);
+  W.layFence(sink(), 7, 7, 0, 7, 0, 1.5, 1);
+  W.fenceOwnedBy(null);
+}
+//: The panels closeFenceEnds added, as [ax, az, bx, bz].
+function closings(W) {
+  const before = new Set([...W.fenceLineGrid.values()].flat());
+  W.closeFenceEnds();
+  return [...new Set([...W.fenceLineGrid.values()].flat())].filter((l) => !before.has(l));
+}
+
+test("a garden fence's open side is not squared off onto its own other end: no free-standing box", () => {
+  // No house within reach: the three sides stay three.
+  const W = fenceWorld();
+  threeSides(W, "ground:chainlink:0");
+  const added = closings(W);
+  assert.deepEqual(added.map((l) => [...l]), [], "no fourth side across the open end");
+  assert.ok(W.stats.boxes >= 1, "the box that was not made is counted");
+  // The house a metre and a half off its open side: each end is carried on to the wall, and the
+  // house is the fourth side.
+  const H = fenceWorld({ buildings: [[-12, -3, -1.5, 10]] });
+  threeSides(H, "ground:board:0");
+  const toWall = closings(H);
+  assert.equal(toWall.length, 2, `each end to the wall: ${JSON.stringify(toWall.map((l) => [...l]))}`);
+  for (const [ax, az, bx, bz] of toWall) assert.ok(Math.abs(az - bz) < 1e-6 && Math.min(ax, bx) < -1 && Math.max(ax, bx) < 0.01, "straight on along its own line, to the wall");
+});
+
+test("a court's or a playground's fence still closes on itself: four sides", () => {
+  for (const owner of ["court:3", "area:playground-1", "property:9"]) {
+    const W = fenceWorld();
+    threeSides(W, owner);
+    const added = closings(W);
+    assert.ok(added.length >= 1, `${owner}: the open side is closed`);
+    assert.ok(added.some(([ax, az, bx, bz]) => Math.abs(ax - bx) < 1e-6 && Math.abs(Math.abs(az - bz) - 7) < 0.6), `${owner}: a side across the open end: ${JSON.stringify(added.map((l) => [...l]))}`);
+  }
+});
+
+test("a court inside a school's fenced yard has no fence of its own; a park's court keeps its fence", () => {
+  const pointInRing = (x, y, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const ringCentroid = (ring) => { const n = ring.length - 1; return [ring.slice(0, n).reduce((s, p) => s + p[0], 0) / n, ring.slice(0, n).reduce((s, p) => s + p[1], 0) / n]; };
+  // The page's own rule, on the published data, in a flat frame about the Marina.
+  const KX = 111320 * Math.cos(37.8 * Math.PI / 180), KY = 111320;
+  const xy = (lon, lat) => [(lon + 122.44) * KX, (lat - 37.8) * KY];
+  const make = new Function("xy", "ringCentroid", "pointInRing", `${line(trees, "const FENCED_YARDS")}\n${fn(trees, "courtInFencedYard")}\nreturn { FENCED_YARDS, courtInFencedYard };`);
+  const page = make(xy, ringCentroid, pointInRing);
+  const json = (name) => JSON.parse(readFileSync(new URL(`../docs/${name}`, import.meta.url), "utf8"));
+  const layout = json("sf-corridor-parks.json").court_layout, fences = json("property-fences.json");
+  const marinaMiddle = layout.court_complexes.find((c) => c.id === "c11");
+  const mosconePads = layout.pads.filter((p) => /^rpd:facility:132:/.test(p.id));
+  assert.ok(marinaMiddle && mosconePads.length >= 4, "Marina Middle School's half courts and Moscone's four court slabs are in the record");
+  assert.equal(page.courtInFencedYard(marinaMiddle.p), false, "with no yard noted, every court is fenced as before");
+  // Module 18 notes the schools and nurseries that are fenced on their line, as it plans them.
+  for (const prop of fences.properties) if (prop.verdict === "fenced" && (prop.kind === "school" || prop.kind === "nursery"))
+    page.FENCED_YARDS.push(prop.ring.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; }));
+  assert.ok(page.FENCED_YARDS.length > 50);
+  assert.equal(page.courtInFencedYard(marinaMiddle.p), true, "the half courts in Marina Middle School's yard: fenced by the yard");
+  for (const pad of mosconePads) assert.equal(page.courtInFencedYard(pad.p), false, `Moscone's ${pad.s} courts keep their own fence (${pad.id})`);
+  // A park's tennis block elsewhere, and every court slab the parks department records.
+  for (const pad of layout.pads) assert.equal(page.courtInFencedYard(pad.p), false, `a park's court slab keeps its fence: ${pad.id}`);
+  // The page asks before it lays a court's fence, and the property fences note the yards.
+  const courts = fn(trees, "buildCourts");
+  assert.ok(courts.indexOf("if (courtInFencedYard(pitch.p))") > 0 && courts.indexOf("if (courtInFencedYard(pitch.p))") < courts.indexOf("layFence(courtFenceSink"));
+  assert.match(parks, /prop\.verdict === "fenced" && \(prop\.kind === "school" \|\| prop\.kind === "nursery"\)[^\n]*FENCED_YARDS\.push\(ring\)/);
+});

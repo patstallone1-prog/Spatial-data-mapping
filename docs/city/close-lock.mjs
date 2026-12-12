@@ -122,7 +122,7 @@ function wayOf(w, left) {
   const L = w.pave?.length || 0, dir = w.dir || 1;
   if (!(L > 0)) return null;
   const d = Math.max(0, Math.min(L, (w.d ?? 0) - dir * left));
-  return { key: w.key, pave: w.pave, d, end: w.round ? 0 : dir > 0 ? L : 0 };
+  return { key: w.key, pave: w.pave, d, end: w.round ? 0 : dir > 0 ? L : 0, a0: w.a0, a1: w.a1, reach: w.reach };
 }
 
 // Straight toward (x, z) by up to ``max``; with ``open(x, z)`` (false inside a wall), never into

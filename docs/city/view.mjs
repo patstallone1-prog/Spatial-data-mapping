@@ -79,6 +79,7 @@ import { THEME_CSS } from "./theme.mjs";
 import { PROFILE_CSS, profilePanel } from "./profile-panel.mjs";
 import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
 import { createSolid } from "./solid.mjs";
+import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
@@ -8224,6 +8225,8 @@ diffuseColor.rgb *= kbCloth;`);
   if (typeof location !== "undefined" && /[?&]fixes1211=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1211 = false;
   if (typeof location !== "undefined" && /[?&]fixes1212=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1212 = false;
   if (typeof location !== "undefined" && /[?&]parkwalk1212=0(&|$)/.test(location.search)) globalThis.__kerbsideParkWalk1212 = false;
+  // (``?rails1212=0``: the walkers and the queues as before 12-12's second round, for the before-and-after.)
+  if (typeof location !== "undefined" && /[?&]rails1212=0(&|$)/.test(location.search)) globalThis.__kerbsideRails1212 = false;
   const solid = createSolid();
   let solidFailed = false, lookGrid = null, lastDrawnFolk = [];
   //: Where a city frame's time goes (ms, summed since the page opened): planning everyone from
@@ -8576,10 +8579,12 @@ diffuseColor.rgb *= kbCloth;`);
     inClose: closeIn("people"),
     portal: personPortal,
     // Thrown, falling, carried or lying: moved by their own physics already, only followed.
-    free: (e) => Boolean(e.down || e.fall || e.lift),
+    // (And one on their own way -- walk-rails.mjs -- who goes only as a body can already: where the
+    // lock moved them as well, it slid them while they stood.)
+    free: (e) => Boolean(e.down || e.fall || e.lift || e.rail),
     // Nobody close by is walked into a building (one indoors, or in its doorway, is in it already).
     open: (x, z, e) => Boolean(e?.indoors || e?.through) || !wallAt(x, z),
-    along: (w, d) => district.city?.walkEnds(w.pave, d, 0, null, null),
+    along: (w, d) => district.city?.walkEnds(w.pave, d, 0, w.a0 || null, w.a1 || null, w.reach ?? 8, null),
     // Out past the ring: their day has them again, as far along as it says (no time owed).
     release: (e) => { if (e?.walk?.key) district.city?.walkLags.delete(e.walk.key); },
     // Well behind their day: out of view and away from you, they leave and come back in from
@@ -8649,6 +8654,19 @@ diffuseColor.rgb *= kbCloth;`);
   const CLEAR_M = 0.62;
   const strides = strideBodies();
   let stridesSwept = 0;
+  //: Walkers on rails (walk-rails.mjs, 2026-12-12): everyone drawn near you who is on their way
+  //: along a pavement is one body on that way -- forward only, at a pace, one step to a side and
+  //: back, facing the way it moves -- instead of a point with a dozen offsets and a body chasing
+  //: it. (``globalThis.__kerbsideRails1212 = false`` or ``?rails1212=0``: as before, for the
+  //: before-and-after.) ``ground``: 0 pavement, 1 the roadway as drawn, 2 a wall or a car's body.
+  const railsOn = () => globalThis.__kerbsideRails1212 !== false;
+  const rails = createRails({
+    at: (w, d) => district.city.walkEnds(w.pave, d, 0, w.a0 || null, w.a1 || null, w.reach ?? 8, null),
+    ground: (x, z) => (wallAt(x, z) || carBoxes.at(x, z) ? 2 : ctx.roadAt?.(x, z) ? 1 : 0),
+  });
+  const RAIL_AT = { id: null, x: 0, z: 0 }, RAIL_YOU = { id: "!you", x: 0, z: 0, yaw: 0, moving: false, speed: 0 }, RAIL_OPTS = { pace: 1.35, slow: 0, others: null, wait: false, fresh: true };
+  const youWas = { x: 0, z: 0, t: 0, v: 0 };
+  let railsSwept = 0;
   //: The one mind over the walkers near you (npc-engine.mjs, docs/106). What each does next --
   //: whether a stop is allowed where they are, who gives way where only one can pass, which side
   //: two take past each other, whether two may stop for a word here -- is decided there, once,
@@ -8860,9 +8878,10 @@ diffuseColor.rgb *= kbCloth;`);
       if (e._ax) { e.x -= e._ax; e.z -= e._az; e._ax = e._az = 0; }
       if (e.down || e.indoors || e.through || e.ride) continue;
       // Stood where their step aside so far has them, so the push is for what is still too close.
-      const stepped = aside.get(e.id);
+      const stepped = e.rail ? null : aside.get(e.id);
       if (stepped) { e.x += stepped[0]; e.z += stepped[1]; e._ax = stepped[0]; e._az = stepped[1]; }
-      near.push(e);
+      // (On rails: seen by the others, in the squares, and never pushed -- their own look ahead keeps them apart.)
+      if (!e.rail) near.push(e);
       // (A cell's key is a number: a string made for every person and every cell looked in was
       // ten thousand strings a frame.)
       const key = (Math.floor(e.x) + 1048576) * 2097152 + Math.floor(e.z) + 1048576;
@@ -8955,6 +8974,7 @@ diffuseColor.rgb *= kbCloth;`);
       const extra = since !== undefined && now - since > CLUMP_S * 1000 && below >= CLUMP_MOST;
       if (extra) clumps.over += 1;
       // A walker who is one too many slows and lets the group get ahead.
+      if (e.rail) continue;
       if (extra && e.moving && e.walk) { c.holdWalk(e.walk.key, Math.min(dt, 0.25) * CLUMP_SLOW, true); clumps.slowed += 1; }
       // One stood (waiting, at the kerb or anywhere) stands back from it; low-tier entries are
       // kept from frame to frame, so the step back is undone first, as keepApart's is.
@@ -9198,7 +9218,11 @@ diffuseColor.rgb *= kbCloth;`);
   //: How far past a crossing a walker must be before they may stand and wait for the next (m).
   const KERB_CLEAR_M = 0.8;
   const kerbBack = (walk) => KERB_BACK_M[0] + KERB_BACK_M[1] * (hash32(walk.key) % KERB_BACK_M[2]);
-  function waitsAtKerb(walk, tsec, pos = null) {
+  //: ``hesitated`` (walk-rails.mjs: how long this body has stood at this kerb, s; -1 unknown): at a
+  //: crossing no light controls, a walker hesitates for a car in or coming into it no more than a
+  //: few seconds (RAILS.hesitate_s) -- then goes, unless one is on the crossing itself or too near
+  //: to stop (the drivers brake for someone crossing: fleet.mjs).
+  function waitsAtKerb(walk, tsec, pos = null, hesitated = -1) {
     const list = walk.pave?.crossings;
     if (!list?.length) return false;
     const waited = district.city?.walkLags.get(walk.key)?.lag || 0;
@@ -9254,9 +9278,10 @@ diffuseColor.rgb *= kbCloth;`);
         // on the crossing itself is in the way.)
         const near = distToSegment(v.x, v.z, a.x, a.z, b.x, b.z);
         if (near < (sp < 0.3 ? vl / 2 - 0.6 : vl / 2 + 1.2)) return true;
+        const gone = hesitated >= RAILS.hesitate_s && !cr.signal;
         // Turn and turn about: a driver held up by people on foot for a while has the next gap
         // -- those not yet on the crossing let it go -- unless they have waited long themselves.
-        if (sp < 0.3 && v.held > CAR_TURN_S && waited < WALKER_PATIENCE_S && near < vl / 2 + 8) return true;
+        if (!gone && sp < 0.3 && v.held > CAR_TURN_S && waited < WALKER_PATIENCE_S && near < vl / 2 + 8) return true;
         if (sp < 0.5 || v.dwelling) continue;
         // Where its way meets the crossing's line (``k`` metres along it from the kerb), how far
         // ahead of it (``t``), and so how soon.
@@ -9266,7 +9291,7 @@ diffuseColor.rgb *= kbCloth;`);
         // (Safe to cross: it will not be at their line across until they are past where it runs
         // -- the walk out to its lane, and a margin -- not a fixed few seconds whatever the
         // street's width. One who has waited long takes the old short gap: drivers stop for them.)
-        const need = waited > WALKER_PATIENCE_S ? CROSS_GAP_S : Math.max(CROSS_GAP_S, Math.max(0, Math.min(len, walk.dir > 0 ? k : len - k)) / WALK_OVER_MS + CROSS_MARGIN_S);
+        const need = gone ? 1.6 : waited > WALKER_PATIENCE_S ? CROSS_GAP_S : Math.max(CROSS_GAP_S, Math.max(0, Math.min(len, walk.dir > 0 ? k : len - k)) / WALK_OVER_MS + CROSS_MARGIN_S);
         if (t > 0 && k > -2 && k < len + 2 && (t - vl / 2) / sp < need) return true;
       }
     }
@@ -9351,6 +9376,41 @@ diffuseColor.rgb *= kbCloth;`);
     }
     if (!S._survey?.done) surveyTurns(S, { inside: (x, z) => ctx.roadAt(x, z) === true });
   }
+  //: The traffic's rules are told where each driven car is DRAWN (fleet.mjs Drivers.syncTo): one
+  //: the page holds back -- behind another by the last pass, by the close lock, by its wheels --
+  //: is there to the rules too, so the cars behind it queue behind what is seen, with a queue's
+  //: room, by the rules -- not nose to tail by the last pass, shaking. And what stood in a car's
+  //: way that the rules do not drive is kept a few seconds for them to see (stoodInWay).
+  //: (Off with ``__kerbsideRails1212 = false``, for the before-and-after.)
+  const stoodInWay = new Map(), syncStat = { synced: 0, in_way: 0, offRails: {} };
+  function syncDrawn(cars) {
+    const D = district.drivers;
+    if (!D || !railsOn()) return;
+    const now = performance.now();
+    for (const v of cars) {
+      // Where the last pass set a car is where it was drawn: the page's own records of that (its
+      // wheels' -- glideCar -- and the close lock's) are told, or next frame it was drawn on from
+      // where it had been BEFORE the pass, forward into the same car again, and set back again:
+      // a car stepping its own length back and forth every frame (measured 12-12: 239 such hops
+      // in three minutes, one car a 3.7 m hop each way, frame after frame).
+      if (v._solid && (Math.abs(v._solid.ox) > 0.005 || Math.abs(v._solid.oz) > 0.005) && Number.isFinite(v.x)) {
+        const g = glided.get(v.id); if (g) { g.x = v.x; g.z = v.z; }
+        const r = carsLock.records.get(v.id); if (r && r.drawn) { r.x = v.x; r.z = v.z; }
+      }
+      if (!v.routeRef || v.fixed || v.parked || v.lostJump || v.reversing || !Number.isFinite(v.x)) continue;
+      const held = v._held > 0.3, off = v.sim ? Math.hypot(v.x - v.simX, v.z - v.simZ) : 0;
+      // (Within a few metres of either end of its trip it is drawn in to its spot, off its way by right.)
+      if (!held && (!(off > 1.5) || (v.ends ?? 99) < 14)) continue;
+      if (D.syncTo(v.id, v.x, v.z, v.routeRef, held ? 0.3 : 1) > 0) { syncStat.synced += 1; if (held) solid.letGo(v.id); }
+    }
+    for (const o of solid.log.inWay) {
+      if (D.stateOf(o.id) || !Number.isFinite(o.x)) continue;
+      const dims = o.bike || o.model === "bike" ? BIKE_DIMS : VEHICLE_DIMS[o.model] || VEHICLE_DIMS.sedan;
+      if (!stoodInWay.has(o.id)) syncStat.in_way += 1;
+      stoodInWay.set(o.id, { x: o.x, z: o.z, yaw: o.yaw || 0, length: dims[2], width: dims[0], until: now + 4000 });
+    }
+    if (stoodInWay.size > 300) stoodInWay.clear();
+  }
   function settleSolid(folk, dt, focus) {
     if (globalThis.__kerbsideFixes1210 === false || globalThis.__kerbsideSolid1210 === false) return;
     const solidT0 = performance.now(), c = district.city;
@@ -9366,6 +9426,7 @@ diffuseColor.rgb *= kbCloth;`);
         // (A car is held back along its own way -- round the bend it is on -- not straight back.)
         behind: (v, m) => { if (!v.routeRef) return null; const d = Math.max(0, v.routeD - m); return easeToSpots(v.routeRef, d, alongRoute(v.routeRef, d, v.routeSide)); } });
       if (lookGrid?.on()) lookGrid.frame({ people: folk, vehicles: solidCars, solid });
+      syncDrawn(solidCars);
     } catch (error) { if (!solidFailed) { solidFailed = true; console.warn("kerbside: the solid pass skipped a frame", error); } }
     frameCost.solid += performance.now() - solidT0;
   }
@@ -9436,10 +9497,11 @@ diffuseColor.rgb *= kbCloth;`);
       if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId()) && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
       if (tier === TRACKED) { personTiers.set(id, { tier, next: nextAt(id, now, TRACK_EVERY_MS), seen: now }); trackedPeople += 1; continue; }
       // Out of a parked car (docs/119): in it until it has pulled in, then out of the door.
+      let alightingNow = false;
       if (pos.fromCar) {
         const out = alightFrom(pos, e.p, id, tier, now, dt, c);
         if (out === "in") { personTiers.set(id, { tier, next: 0, entry: null, seen: now }); continue; }
-        if (out) Object.assign(pos, out);
+        if (out) { Object.assign(pos, out); alightingNow = true; }
       }
       // (In sight -- or drawn close by, seen or not: their day is not started again under them.)
       if (!unseenAt(pos.x, pos.z) || lockedClose(peopleLock, "people", id)) holdInSight(id, now);
@@ -9467,8 +9529,11 @@ diffuseColor.rgb *= kbCloth;`);
         if (pos.walk) c.holdWalk(pos.walk.key, Math.min(dt, 0.25), true);   // their walk waits: they go on from here
       } else if (talking.id === id && (now >= talking.until || Math.hypot(pos.x - you.x, pos.z - you.z) >= 14)) { talking.id = null; talking.at = null; }
       if (pos.through && Math.abs(pos.x - you.x) < 60 && Math.abs(pos.z - you.z) < 60 && !(nudged.get(entry.id) > now - 2500)) { nudged.set(entry.id, now); ctx.nudgeDoor?.(pos.x, pos.z); }
+      // On their way along a pavement: one body on that way (walk-rails.mjs) -- none of the steps to
+      // a side below, which each moved the point the body then chased.
+      const railable = railsOn() && tier !== LOW && Boolean(pos.walk?.pave) && pos.walk.pave.length >= 1 && pos.moving && !pos.down && !pos.indoors && !walkedIn && !favoured && !held && !alightingNow;
       // Stepping round you: a walker who would walk into you goes by a pace to the side.
-      if (pos.moving && !car.active && !held && !favoured && !walkedIn) {
+      if (pos.moving && !car.active && !held && !favoured && !walkedIn && !railable) {
         const fx = -Math.sin(pos.yaw), fz = -Math.cos(pos.yaw), dx = you.x - pos.x, dz = you.z - pos.z;
         const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
         let want = 0;
@@ -9481,7 +9546,7 @@ diffuseColor.rgb *= kbCloth;`);
       // neither steps the way the other does. Where it has said, the look-ahead below does not.
       const nc = tier !== LOW && !pos.indoors && !pos.through && !pos.down ? npcEngine.command(id) : null;
       const engSide = Boolean(nc && NPC_SIDE_WHY.has(nc.why));
-      if (pos.moving && !held && !favoured && !walkedIn && (engSide || npcSides.has(id))) {
+      if (pos.moving && !held && !favoured && !walkedIn && !railable && (engSide || npcSides.has(id))) {
         // Near you nobody swings from side to side: the step to a side is made at a sidestep's
         // pace and, once it is going one way, is not turned back for two seconds whatever is
         // decided meanwhile (here nothing is in anyone's way for want of it: they are placed by
@@ -9493,7 +9558,7 @@ diffuseColor.rgb *= kbCloth;`);
       }
       // Looking ahead (npc-steer.mjs): round someone standing in their way, the side chosen and the
       // step begun before they get there, not when they bump.
-      if (pos.moving && !engSide && !held && !favoured && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
+      if (pos.moving && !engSide && !held && !favoured && !railable && !pos.indoors && !pos.through && !pos.down && tier !== LOW) {
         swerveFrom = entry;
         const want = swerveAhead(entry.x, entry.z, pos.yaw, aheadOf(entry), { free: swerveFree, look: 3.2 });
         // (Made steady as the engine's sides are: no step out and straight back.)
@@ -9507,8 +9572,8 @@ diffuseColor.rgb *= kbCloth;`);
         planned = stepPlan(id, entry, pos, now, dt);
         // (A halt planned where nobody may stand -- a roadway, a crossing -- is not made: on, and
         // the halt, if it is still wanted, where there is a place for it.)
-        if (planned?.stop && !npcMayStop(id, entry.x, entry.z, "stop")) planned.stop = false;
-        if (planned && !engSide) {
+        if (planned?.stop && (railable || !npcMayStop(id, entry.x, entry.z, "stop"))) planned.stop = false;
+        if (planned && !engSide && !railable) {
           const sw = swerved.get(id) || 0, ps = planned.side;
           const add = Math.abs(sw) < 0.05 || Math.sign(ps) === Math.sign(sw) ? Math.sign(ps) * Math.max(0, Math.abs(ps) - Math.abs(sw)) : 0;
           if (Math.abs(add) > 0.005) { entry.x += Math.cos(pos.yaw) * add; entry.z -= Math.sin(pos.yaw) * add; }
@@ -9642,7 +9707,31 @@ diffuseColor.rgb *= kbCloth;`);
         if (r?.hold) { busy = true; if (pos.walk) c.holdWalk(pos.walk.key, Math.min(dt, 0.25), true); }
       }
       // At the kerb of a crosswalk: waiting for the light or a gap in the traffic, then over.
-      if (pos.walk && pos.moving && !pos.down && !held && !busy) {
+      // On rails: the body's own place on its way is what waits at a kerb, looks ahead and walks.
+      const onRails = railable && !busy && !flings.has(id) && !staggers.has(id);
+      let railed = null;
+      if (onRails) {
+        const body = rails.peek(id, pos.walk);
+        const hold = waitsAtKerb(body ? body.w : pos.walk, tsec, body || pos, body ? body.waited : -1);
+        RAIL_AT.id = id; RAIL_AT.x = body ? body.x : pos.x; RAIL_AT.z = body ? body.z : pos.z;
+        const others = aheadOf(RAIL_AT);
+        // (You, on foot, are someone on the pavement like anyone else: gone round.)
+        if (!car.active && !car.riding && !transit.ride && !shop.place && Math.abs(you.x - RAIL_AT.x) < 5 && Math.abs(you.z - RAIL_AT.z) < 5) { RAIL_YOU.x = you.x; RAIL_YOU.z = you.z; RAIL_YOU.yaw = youWas.yaw ?? 0; RAIL_YOU.moving = youWas.v > 0.3; RAIL_YOU.speed = youWas.v; others.push(RAIL_YOU); }
+        RAIL_OPTS.pace = Math.max(e.p.pace || 1.35, Math.min(2.6, pos.walk.pace || 0)); RAIL_OPTS.slow = Math.min(0.5, planned?.slow || 0); RAIL_OPTS.others = others; RAIL_OPTS.wait = hold;
+        railed = rails.step(id, pos.walk, RAIL_OPTS, Math.min(dt, 0.1), now);
+        if (!railed) { const why = pos.activity || "-"; syncStat.offRails[why] = (syncStat.offRails[why] || 0) + 1; }
+        if (railed) {
+          entry.x = railed.x; entry.z = railed.z; entry.yaw = railed.yaw; entry.moving = railed.moving; entry.speed = railed.speed; entry.through = railed.through; entry.rail = true;
+          entry.walk = railed.w; entry.kerbWait = hold && railed.mode === RAIL_STAND;
+          if (railed.mode === RAIL_STAND && railed.why) entry.activity = railed.why;
+          // Their day waits for them while they are behind it (a kerb, someone in the way, a
+          // slope): it goes on from where they are -- nobody is put on to where it says.
+          const span = Math.min(was?.seen ? Math.max(dt, (now - was.seen) / 1000) : dt, 0.25);
+          if (railed.behind > RAILS.hold_m || (hold && railed.behind > 0.2)) c.holdWalk(pos.walk.key, span, true, CLOSE.walk_lag_s);
+          else if (railed.behind < RAILS.hold_m * 0.5) c.holdWalk(pos.walk.key, span, false);
+        }
+      }
+      if (!railed && pos.walk && pos.moving && !pos.down && !held && !busy) {
         const hold = waitsAtKerb(pos.walk, tsec, pos);
         entry.kerbWait = hold;
         // Held by the engine: giving way where only one can pass, their turn at a narrow stretch
@@ -9740,10 +9829,14 @@ diffuseColor.rgb *= kbCloth;`);
       }
       else {
         downSince.delete(id);
+        // (On rails they are where their own body is: never brought anywhere by a glide.)
+        if (entry.rail) { const g = glided.get(entry.id); if (g) { g.x = entry.x; g.z = entry.z; g.t = now; } else glided.set(entry.id, { x: entry.x, z: entry.z, t: now }); }
+        else {
         glide(entry, now, dt, 3.2, 60, tier === LOW, true);
         // (Nobody walks backwards: see strides below, once everyone has stepped apart.)
         // (A glide or a step round you is a straight line: kept out of the walls as the way is.)
         if (!entry.indoors && !entry.through && c.keepOutside(entry, "view")) { const g = glided.get(entry.id); if (g) { g.x = entry.x; g.z = entry.z; } }
+        }
       }
       const low = tier === LOW && !f;
       personTiers.set(id, { tier, next: low ? nextAt(id, now, LOW_EVERY_MS) : 0, entry: low ? entry : null, seen: now });
@@ -9790,12 +9883,20 @@ diffuseColor.rgb *= kbCloth;`);
     carBoxes.fill(lastTraffic, car.active ? car : null);
     const bodyOpen = (x, z) => !wallAt(x, z) && !carBoxes.at(x, z);
     for (const e of people) {
+      // (On rails the body is the walker's own: nothing follows anything.)
+      if (e.rail) { strides.forget(e.id); continue; }
       if (e.detail === LOW || e.down || e.ride || e.fall || e.gesture || e.lift) { strides.forget(e.id); continue; }
       strides.follow(e, now, dt, e.person?.pace ?? 1.35, e.indoors || e.through || shop.place ? null : bodyOpen);
     }
     if (now - stridesSwept > 2000) { stridesSwept = now; strides.sweep(now); }
+    if (now - railsSwept > 3000) { railsSwept = now; rails.sweep(now); }
+    { const span = Math.max(1e-3, (now - youWas.t) / 1000), m = Math.hypot(you.x - youWas.x, you.z - youWas.z);
+      if (span > 0.08) { youWas.v = span < 1 ? m / span : 0; if (m > 0.05) youWas.yaw = Math.atan2(-(you.x - youWas.x), -(you.z - youWas.z)); youWas.x = you.x; youWas.z = you.z; youWas.t = now; } }
     // (Close by, nothing after the lock moves anyone further than they could go: close-lock.mjs.)
     peopleLock.settle(people, now);
+    // (Where each is drawn off their way -- stood for a word, at a door, knocked back -- so they
+    // come back onto it from there: walk-rails.mjs.)
+    for (const e of people) if (!e.rail && e.detail !== LOW && !e.indoors && !e.ride) rails.note(e.id, e.x, e.z, e.yaw, now);
     drawnTiers.tracked.people = trackedPeople;
     if (personTiers.size > 30000) for (const [id, q] of personTiers) if (now - q.seen > 5000) personTiers.delete(id);
     if (scares.size > 400) scares.clear();
@@ -9934,6 +10035,13 @@ diffuseColor.rgb *= kbCloth;`);
       if (!st.pos || (st.phase !== "exit" && st.phase !== "round") || now - st.seen > 500) continue;
       blockers.push({ x: st.pos.x, z: st.pos.z, yaw: 0, v: 0, length: 1.0, width: 1.0 });
     }
+    // What stood in a driven car's way as drawn last frame and is not driven itself (solid.mjs
+    // inWay: a parked car out in the lane, one left standing): stopped short of, and gone round.
+    if (railsOn()) for (const [id, w] of stoodInWay) {
+      if (now > w.until) { stoodInWay.delete(id); continue; }
+      if (D.stateOf(id) || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
+      blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: w.length, width: w.width });
+    }
     // Cyclists are traffic too: a car behind one in a shared lane slows for it.
     // (The residents' own are driven by the rules with the cars, each seen by the other there.)
     for (const b of bikes) if (!b.resident && b.x !== undefined && Math.abs(b.x - focus.x) < SIM_M && Math.abs(b.z - focus.z) < SIM_M) blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.v, length: 1.8, width: 0.65 });
@@ -9950,6 +10058,8 @@ diffuseColor.rgb *= kbCloth;`);
         // In its own lane (Drivers: the lane it chose, or on its way across to the next).
         const pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE));
         Object.assign(base, pos);
+        // (Where the rules have it, before the page draws it on from where it was: syncDrawn.)
+        base.simX = pos.x; base.simZ = pos.z; base.sim = !r0.jump;
         // (How far it is from either end of its trip: pulling out of or into its spot -- a garage,
         // a drive, a lot -- it is off the carriageway by right. For the audit, docs/117.)
         base.ends = Math.min(r0.d, route.length - r0.d);
@@ -9992,7 +10102,7 @@ diffuseColor.rgb *= kbCloth;`);
       const odo = (bikeOdo.get(b.id) || 0) + (b.moving ? (b.speed || 0) * dt : 0);
       bikeOdo.set(b.id, odo);
       const owner = b.moving ? c.roster.people.get(b.vehicle.owner) : null;
-      residentBikes.push({ id: b.id, resident: true, x: b.x, z: b.z, yaw: b.yaw, v: b.moving ? b.speed || 0 : 0, shade: b.shade, odo, person: owner || null, reason: b.reason, lock: b.moving ? null : b.lock || null, routeRef: b.routeRef, routeD: b.routeD, routeSide: b.routeSide, ends: b.ends });
+      residentBikes.push({ id: b.id, resident: true, x: b.x, z: b.z, yaw: b.yaw, v: b.moving ? b.speed || 0 : 0, shade: b.shade, odo, person: owner || null, reason: b.reason, lock: b.moving ? null : b.lock || null, routeRef: b.routeRef, routeD: b.routeD, routeSide: b.routeSide, ends: b.ends, sim: b.sim, simX: b.simX, simZ: b.simZ });
     }
     if (bikeOdo.size > 5000) bikeOdo.clear();
     // (A bump's marks last while the car is about: gone from sight a while, it is as new.)
@@ -11726,7 +11836,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     drawnPeople: () => lastDrawnFolk,
     //: What the last pass had to set right (solid.mjs), counted since the page opened; and the
     //: look-ahead grid round you, shown or hidden.
-    solid: () => ({ ...solid.stats(), cost: { ...frameCost } }), lookahead: (on = true) => showLookahead(on),
+    solid: () => ({ ...solid.stats(), cost: { ...frameCost }, sync: { ...syncStat, offRails: { ...syncStat.offRails } }, rails: { ...rails.stats, bodies: rails.size } }), lookahead: (on = true) => showLookahead(on),
     walls: () => ({ ...wallStats }), detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
