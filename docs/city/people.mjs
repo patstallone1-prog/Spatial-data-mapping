@@ -392,6 +392,29 @@ export class Streets {
     }
     return best ? { name: best.name || null, cls: best.cls, park: best.park ?? null, half: best.half, off: bestD } : null;
   }
+  //: The nearest point (x, z) of a drivable street a car can be driven along (in the district's
+  //: main network): its way's ends ``a`` and ``b``, the foot of the perpendicular ({x, z}, ``t``
+  //: along a to b) and how far off (``off``), and each way's edge -- ``ab`` (a to b) and ``ba``,
+  //: null where that way is not driven. Where a car leaves a garage, a rack or a stall it is
+  //: driven straight out to this point and on along the street: it was driven straight from its
+  //: door to the nearest corner node, up to fifty metres through the houses between (2026-12-11).
+  nearestDriveEdge(x, z, reach = 60) {
+    let best = null, bestD = reach;
+    const r = Math.ceil((reach + 120) / this.cell), cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
+    for (let i = -r; i <= r; i += 1) for (let j = -r; j <= r; j += 1) for (const a of this.grid.get(`${cx + i},${cz + j}`) || []) {
+      if (this.reach && !this.reach.has(a)) continue;
+      const A = this.nodes[a];
+      for (const e of this.edges[a]) {
+        if (e.to < a || !(e.cls && e.half > 0)) continue;
+        const back = this.edges[e.to].find((q) => q.to === a) || null;
+        if (!e.drive && !back?.drive) continue;
+        const B = this.nodes[e.to], dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / L2)), fx = A.x + dx * t, fz = A.z + dz * t, d = Math.hypot(x - fx, z - fz);
+        if (d < bestD) { bestD = d; best = { a, b: e.to, t, x: fx, z: fz, off: d, ab: e.drive ? e : null, ba: back?.drive ? back : null }; }
+      }
+    }
+    return best;
+  }
   //: Whether someone living at (x, z) can keep a car at the kerb: on a side street, yes; on a
   //: main one -- an arterial, or a corridor of the rules' weight ``busy`` or more (Lombard,
   //: Van Ness, Chestnut...) -- no: too busy, and its kerb is not for the night. null: no street.
@@ -477,7 +500,11 @@ export class Streets {
   //: along one street is no turn; only where streets meet.
   turnCost(p, n, to) {
     const M = this.maneuver;
-    if (!M || p === undefined || p === null) return 0;
+    if (p === undefined || p === null) return 0;
+    // (A turn no car can make inside the kerbs as drawn -- turn boxes, surveyTurns -- is not
+    // planned: the way goes on and turns at the next block.)
+    if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
+    if (!M) return 0;
     if (to === p) return M.uturn_s;
     if (this.edges[n].length < 3) return 0;
     // (Within one junction's own short links the turn is counted where it leaves it.)
@@ -917,6 +944,8 @@ export function planTurn(route, v, oa, ob, length = 4.5, width = TURN_PLAN.width
   const pts = route.pts, s = route.s, halves = route.halves;
   if (!halves || !(v > 0 && v < pts.length - 1)) return 0;
   const key = v * 1e6 + Math.round(oa * 4 + 400) * 1000 + Math.round(ob * 4 + 400) + (length > LONG_VEHICLE_M ? 0.5 : 0);
+  // (Plans made before the kerbs as drawn were known are made again: setCarriageway.)
+  if (route.turnPlansGen !== CARRIAGEWAY_GEN) { route.turnPlans = new Map(); route.turnPlansGen = CARRIAGEWAY_GEN; }
   const cache = route.turnPlans || (route.turnPlans = new Map());
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
@@ -944,11 +973,14 @@ function turnLegs(route, v, oa, ob, length, width) {
   // (Where the lane moves across at the corner -- streets of different widths meeting at a
   // bend -- the curve needs room to make the move as well: shift_per_m metres of it per metre.)
   const shift = Math.abs(oa - ob) * TURN_PLAN.shift_per_m;
-  const ideal = Math.min(most, Math.max(TURN_PLAN.min_leg, turnIndexLegs(ang, gap), shift));
+  // (No tighter than a car can steer: its middle round min_radius_m -- legs of 2 m round a right
+  // angle are a 1.8 m radius, a turn on the spot: 2026-12-11.)
+  const minLeg = Math.min(most, Math.max(TURN_PLAN.min_leg, turnIndexLegs(ang, TURN_BOX.min_radius_m - TURN_PLAN.kerb_r)));
+  const ideal = Math.min(most, Math.max(minLeg, turnIndexLegs(ang, gap), shift));
   turnPlanStats.planned += 1;
   let best = ideal, bestOver = Infinity;
   const tryLegs = (r) => {
-    if (r < TURN_PLAN.min_leg - 1e-6 || r > most + 1e-6) return false;
+    if (r < minLeg - 1e-6 || r > most + 1e-6) return false;
     const over = turnOverKerb(route, v, oa, ob, r, length, width);
     if (over < bestOver - 1e-6) { bestOver = over; best = r; }
     return over === 0;
@@ -958,7 +990,7 @@ function turnLegs(route, v, oa, ob, length, width) {
   // Nothing near the index clears: every leg the corner has room for, nearest the index first.
   for (let k = 1; !done && k * TURN_PLAN.step <= most; k += 1) {
     const a = ideal + 4 + k * TURN_PLAN.step, b = ideal - 4 - k * TURN_PLAN.step;
-    if (a > most && b < TURN_PLAN.min_leg) break;
+    if (a > most && b < minLeg) break;
     done = tryLegs(a) || tryLegs(b);
   }
   if (bestOver === 0) { turnPlanStats[best === ideal ? "clear" : "replanned"] += 1; }
@@ -981,7 +1013,9 @@ export function turnOverKerb(route, v, oa, ob, r, length = 4.5, width = TURN_PLA
   const ext = Math.max(halves[v - 1] || 0, halves[v] || 0) + 1;
   // Only what the turn adds: a body corner already outside on the straight lane line (a lane
   // drawn too near the kerb) is not counted against the curve.
-  const outside = (x, z) => { let best = Infinity; for (const i of segs) best = Math.min(best, outsideRibbon(pts, halves, i, x, z, ext)); return Math.max(0, best); };
+  // (And off the carriageway as the page draws it, where it is known: the map's street lines and
+  // the measured kerbs the page draws can be a metre or two apart -- setCarriageway.)
+  const outside = (x, z) => { let best = Infinity; for (const i of segs) best = Math.min(best, outsideRibbon(pts, halves, i, x, z, ext)); best = Math.max(0, best); return CARRIAGEWAY && CARRIAGEWAY(x, z) === false ? Math.max(best, TURN_BOX.off_m) : best; };
   const fl = length / 2, fw = width / 2, at = { x: 0, z: 0, yaw: 0 };
   let over = 0;
   for (let d = s[v] - r; d <= s[v] + r + 1e-6; d += TURN_PLAN.step) {
@@ -999,6 +1033,133 @@ export function turnOverKerb(route, v, oa, ob, r, length = 4.5, width = TURN_PLA
     }
   }
   return +over.toFixed(3);
+}
+
+// ---- turn boxes: every corner surveyed against the kerbs as drawn ---------------------------------
+//: The owner's plan (2026-12-11): survey every corner of the district and, by how many lanes each
+//: street has and how sharp the turn is, give each turn its box -- the lane a car must be in, how
+//: far before the corner it must be in it (``entry_m``), where the turn begins (``legs`` before
+//: the corner's point), how sharp it is (``radius``, ``deg``) and how fast it is taken
+//: (``speed``: a_lat round that radius) -- then straighten out into the new street's lane. A turn
+//: that no car can make inside the kerbs as drawn (its best plan still over a kerb by more than
+//: ``ban_over_m``) where the street goes on straight is *banned*: the way is planned straight on,
+//: to turn at the next block (Streets.turnBan, turnCost). ``off_m``: what a body corner off the
+//: drawn carriageway counts in turnOverKerb. ``lane_change_m``: the road a lane change takes.
+export const TURN_BOX = { min_radius_m: 4.2, leg_m: 40, ban_share_most: 0.15, off_m: 0.3, ban_over_m: 0.6, ban_s: 900, a_lat: 2.2, speed_min: 2.2, speed_max: 4.5, lane_change_m: 30, entry_min_m: 20, straight_deg: 30, slice_ms: 4 };
+let CARRIAGEWAY = null, CARRIAGEWAY_GEN = 0;
+//: The page's carriageway test ((x, z) -> true on the road as drawn, false off it, null unknown),
+//: for the turn plans; plans made before it are dropped with it.
+export function setCarriageway(fn) { CARRIAGEWAY = typeof fn === "function" ? fn : null; CARRIAGEWAY_GEN += 1; }
+export const carriagewayKnown = () => Boolean(CARRIAGEWAY);
+//: The box for the turn p -> n -> to of ``streets`` (node ids), or null where it is not a turn a car
+//: may drive (no such ways, or straight on).
+export function turnBox(streets, p, n, to) {
+  const E = streets.edges, N = streets.nodes;
+  const eIn = E[p]?.find((e) => e.to === n), eOut = E[n]?.find((e) => e.to === to);
+  if (!eIn?.drive || !eOut?.drive || to === p) return null;
+  // Each way followed out from the corner to leg_m (over the map's shape points and the short
+  // links a junction is drawn with), so the turn has the room the street has -- not just the
+  // few metres to the next point of the map, which made nearly every turn look impossible.
+  const P = wayOut(streets, n, p, TURN_BOX.leg_m), M = N[n], T = wayOut(streets, n, to, TURN_BOX.leg_m);
+  const ax = M.x - P.x, az = M.z - P.z, bx = T.x - M.x, bz = T.z - M.z;
+  const deg = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) * 180 / Math.PI;
+  if (Math.abs(deg) < TURN_BOX.straight_deg) return null;
+  const back = (a, b) => !E[b]?.find((e) => e.to === a)?.drive;
+  const route = { pts: [[P.x, P.z], [M.x, M.z], [T.x, T.z]], s: [0, P.len, P.len + T.len], length: P.len + T.len,
+    halves: [eIn.half, eOut.half, eOut.half], classes: [eIn.cls, eOut.cls, eOut.cls], parks: [eIn.park ?? null, eOut.park ?? null, eOut.park ?? null],
+    lanes: [eIn.lanes ?? 2, eOut.lanes ?? 2, eOut.lanes ?? 2], oneways: [back(p, n), back(n, to), back(n, to)], ids: [p, n, to], twins: [null, null, null], bikes: [eIn.bike ?? null, eOut.bike ?? null, eOut.bike ?? null] };
+  const plan = lanePlan(route);
+  const side = deg > 0 ? 1 : -1, nIn = plan ? plan.n[0] : 1, nOut = plan ? plan.n[1] : 1;
+  // A right turn from the kerb lane into the kerb lane; a left from the leftmost into the leftmost.
+  const jIn = side < 0 ? nIn - 1 : 0, jOut = side < 0 ? nOut - 1 : 0;
+  const oa = laneOffset(eIn.half, eIn.cls, eIn.park ?? null, 0, route, jIn), ob = laneOffset(eOut.half, eOut.cls, eOut.park ?? null, 1, route, jOut);
+  const legs = planTurn(route, 1, oa, ob), over = legs > 0 ? turnOverKerb(route, 1, oa, ob, legs) : 0;
+  // The radius those legs make round the angle (turnIndexLegs, the other way about).
+  const h = Math.max(0.05, Math.min(Math.PI - 0.05, Math.abs(deg) * Math.PI / 180)) / 2;
+  const radius = legs > 0 ? (legs * Math.sin(h)) / (2 * (1 / Math.cos(h) - 1)) : 0;
+  const speed = Math.max(TURN_BOX.speed_min, Math.min(TURN_BOX.speed_max, Math.sqrt(TURN_BOX.a_lat * Math.max(0, radius))));
+  // In its lane this far before the corner: room to cross to it from the far lane.
+  const cross = Math.max(jIn, nIn - 1 - jIn);
+  const entry = TURN_BOX.entry_min_m + TURN_BOX.lane_change_m * cross;
+  return { p, n, to, deg: Math.round(deg), side, lanesIn: nIn, lanesOut: nOut, laneIn: jIn, laneOut: jOut, oa: +oa.toFixed(2), ob: +ob.toFixed(2),
+    legs: +legs.toFixed(2), radius: +radius.toFixed(1), speed: +speed.toFixed(2), entry_m: Math.round(entry), short: wayOut(streets, n, p, entry + 5).len < entry, over, clear: over === 0 && radius >= TURN_BOX.min_radius_m - 0.3 };
+}
+//: The point ``want`` metres out from node n along the way that starts n -> m, carried on over
+//: nodes where the way only goes on (two ways meet there, or it is within a junction's own short
+//: links): {x, z, len} (len short of ``want`` where the way ends or meets a street first).
+function wayOut(streets, n, m, want) {
+  const N = streets.nodes, E = streets.edges;
+  let prev = n, cur = m, len = Math.hypot(N[m].x - N[n].x, N[m].z - N[n].z);
+  const J = streets.junctionOf?.(n) || null;
+  for (let k = 0; k < 40 && len < want; k += 1) {
+    const ways = E[cur].filter((e) => e.to !== prev && (e.drive || E[e.to].some((q) => q.to === cur && q.drive)));
+    const inJunction = J && streets.junctionOf?.(cur) === J;
+    if (ways.length !== 1 && !(inJunction && ways.length)) break;
+    // (Within the junction, on along the way that bends least.)
+    let next = ways[0];
+    if (ways.length > 1) { const ax = N[cur].x - N[prev].x, az = N[cur].z - N[prev].z; let best = -2; for (const e of ways) { const bx = N[e.to].x - N[cur].x, bz = N[e.to].z - N[cur].z, c = (ax * bx + az * bz) / ((Math.hypot(ax, az) * Math.hypot(bx, bz)) || 1); if (c > best) { best = c; next = e; } } }
+    const step = Math.hypot(N[next.to].x - N[cur].x, N[next.to].z - N[cur].z);
+    prev = cur; cur = next.to; len += step;
+  }
+  if (len <= want) return { x: N[cur].x, z: N[cur].z, len };
+  // Back along the last piece to exactly ``want``.
+  const back = len - want, d = Math.hypot(N[cur].x - N[prev].x, N[cur].z - N[prev].z) || 1, t = back / d;
+  return { x: N[cur].x + (N[prev].x - N[cur].x) * t, z: N[cur].z + (N[prev].z - N[cur].z) * t, len: want };
+}
+//: Whether at node n, come from p, the street goes on straight (within straight_deg): somewhere
+//: for a car to go when the turn is banned.
+function straightOn(streets, p, n) {
+  const N = streets.nodes, P = N[p], M = N[n], ax = M.x - P.x, az = M.z - P.z;
+  return streets.edges[n].some((e) => {
+    if (!e.drive || e.to === p) return false;
+    const T = N[e.to], bx = T.x - M.x, bz = T.z - M.z;
+    return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) < (TURN_BOX.straight_deg * Math.PI) / 180;
+  });
+}
+//: Survey every turn at every junction of ``streets`` (within ``inside(x, z)``, where given), a
+//: slice at a time: each call works for up to ``ms`` and returns {done, boxes, stats}. On the last
+//: call the turns no car can make are put in streets.turnBan and its routes are planned again.
+export function surveyTurns(streets, { inside = null, ms = TURN_BOX.slice_ms } = {}) {
+  const S = streets._survey ||= { i: 0, boxes: new Map(), stats: { corners: 0, turns: 0, clear: 0, over: 0, banned: 0, short: 0, ms: 0 }, done: false };
+  if (S.done) return S;
+  const t0 = performance.now(), N = streets.nodes, E = streets.edges;
+  while (S.i < N.length && performance.now() - t0 < ms) {
+    const n = S.i; S.i += 1;
+    const M = N[n];
+    if (!M.drive || (streets.reach && !streets.reach.has(n)) || (inside && !inside(M.x, M.z))) continue;
+    if (E[n].filter((e) => e.drive || E[e.to].some((q) => q.to === n && q.drive)).length < 3) continue;
+    S.stats.corners += 1;
+    for (const ein of E[n]) {
+      const p = ein.to;
+      if (!E[p].some((e) => e.to === n && e.drive)) continue;
+      for (const eout of E[n]) {
+        const box = turnBox(streets, p, n, eout.to);
+        if (!box) continue;
+        S.stats.turns += 1; S.stats[box.clear ? "clear" : "over"] += 1; if (box.short) S.stats.short += 1;
+        box.banned = box.over > TURN_BOX.ban_over_m && straightOn(streets, p, n);
+        if (box.banned) S.stats.banned += 1;
+        S.boxes.set(`${p}>${n}>${eout.to}`, box);
+      }
+    }
+  }
+  S.stats.ms += performance.now() - t0;
+  if (S.i >= N.length) {
+    S.done = true;
+    const ban = new Set();
+    for (const [k, b] of S.boxes) if (b.banned) ban.add(k);
+    // (More than ban_share_most of all turns banned is not the streets: it is the drawing not
+    // being there yet, or this survey wrong -- nothing is banned, and it is said.)
+    if (ban.size > TURN_BOX.ban_share_most * Math.max(1, S.stats.turns)) { S.stats.refused = ban.size; ban.clear(); for (const b of S.boxes.values()) b.banned = false; S.stats.banned = 0; }
+    streets.turnBan = ban;
+    if (ban.size) streets.routes = new Map();
+  }
+  return S;
+}
+//: The box of the turn at route vertex v (by the route's node ids), where surveyed.
+export function routeTurnBox(streets, route, v) {
+  const B = streets?._survey?.boxes, ids = route?.ids;
+  if (!B || !ids || !(v > 0 && v < ids.length - 1)) return null;
+  return B.get(`${ids[v - 1]}>${ids[v]}>${ids[v + 1]}`) || null;
 }
 
 // ---- on foot: the pavements and the crosswalks ------------------------------------------------------

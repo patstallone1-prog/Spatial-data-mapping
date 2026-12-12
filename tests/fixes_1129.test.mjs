@@ -12,7 +12,9 @@ const cut = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to
 
 test("a trip with no lawful way by the streets has no route: never a straight line end to end", () => {
   const leg = cut(FLEET, "  legRoute(leg) {", "  // -- days ---");
-  assert.match(leg, /else if \(start !== b\.node\) \{ leg\.route = null; return null; \}/);
+  // (``goal``: the far spot's node, or the street end it is driven in from -- docs/118 driveOut.)
+  assert.match(leg, /else if \(start !== goal\) \{ leg\.route = null; return null; \}/);
+  assert.match(leg, /const goal = intoOf \? intoOf\.node : b\.node;/);
   assert.doesNotMatch(leg, /push\(n\.x, n\.z, 3, "residential", b\.node\)/, "the straight line to the far node");
   // What reads a route already takes "none" (two pieces of the district were always that).
   assert.match(VIEW, /if \(!route \|\| route\.length < 1\) (continue;|\{[^}]*budgetPlans[\s\S]{0,400}?\n\s*continue;)/);
