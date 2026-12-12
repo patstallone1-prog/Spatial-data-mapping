@@ -74,9 +74,10 @@ test("most walks are out of sight on the game's clock, and none sets out in the 
       seen += 1;
       // A seen walk leaves no more than walk_early_max game minutes before what it is for.
       const next = city.planOf(p, t).segs.find((x) => x.t0 >= s.t1 && x.kind !== "go");
-      if (next?.act?.gameStart !== undefined) assert.ok(next.act.gameStart - t.toGame(s.t0) <= R.density.walk_early_max + 1e-6, `${p.id} out ${Math.round(next.act.gameStart - t.toGame(s.t0))} game minutes early`);
+      // (A walk to the parked car is for the drive it comes before, not for the stop at its end.)
+      if (!s.toCar && next?.act?.gameStart !== undefined) assert.ok(next.act.gameStart - t.toGame(s.t0) <= R.density.walk_early_max + 1e-6, `${p.id} out ${Math.round(next.act.gameStart - t.toGame(s.t0))} game minutes early`);
       const g = t.toGame(s.t0);
-      assert.ok(!(g >= 60 && g < 240 && (next?.act?.gameStart ?? 0) >= 360), `${p.id} walking at ${Math.round(g)} for a morning start`);
+      assert.ok(s.toCar || !(g >= 60 && g < 240 && (next?.act?.gameStart ?? 0) >= 360), `${p.id} walking at ${Math.round(g)} for a morning start`);
     }
   }
   assert.ok(walks > 200, `${walks} walks`);

@@ -240,3 +240,33 @@ def test_every_new_move_is_played_somewhere_or_said_not_to_be():
     for name, spec in kimodo_moves.MOVES.items():
         if spec.get("new"):
             assert f'"{name}"' in sources or f"| {name} |" in unplayed, f"{name}: no call site and not listed as unplayed"
+
+
+def test_crowd_files_carry_the_car_takes_aimed_at_their_own_bones():
+    """Getting out of a parked car and into one (docs/119): copied from the full files into the
+    crowd's (tools/avatars/add_crowd_takes.py), every channel on a bone of the crowd file's own."""
+    import add_crowd_takes
+    from thin_moves import read_glb
+
+    src = (ROOT / "docs/city/npc-figures.mjs").read_text()
+    assert '"CarExit", "CarEnter"' in src
+    for sex in ("male", "female"):
+        gltf, binary = read_glb(VARIANTS / f"crowd-{sex}.glb")
+        names = {a["name"] for a in gltf["animations"]}
+        assert {"CarExit~1", "CarEnter~1"} <= names
+        full, _ = read_glb(VARIANTS / f"{sex}.glb")
+        for name in ("CarExit~1", "CarEnter~1"):
+            anim = next(a for a in gltf["animations"] if a["name"] == name)
+            twin = next(a for a in full["animations"] if a["name"] == name)
+            assert len(anim["channels"]) == len(twin["channels"])
+            for ch in anim["channels"]:
+                assert 0 <= ch["target"]["node"] < len(gltf["nodes"])
+            # The keys as published: the same count and times as in the full file.
+            s0, t0 = anim["samplers"][0], twin["samplers"][0]
+            assert gltf["accessors"][s0["input"]]["count"] == full["accessors"][t0["input"]]["count"]
+            assert gltf["accessors"][s0["input"]]["max"] == full["accessors"][t0["input"]]["max"]
+        assert len(binary) % 4 == 0
+        # Run again: nothing to add, the file untouched.
+        before = (VARIANTS / f"crowd-{sex}.glb").read_bytes()
+        assert add_crowd_takes.copy_takes(sex, ["CarExit~1", "CarEnter~1"]) == []
+        assert (VARIANTS / f"crowd-{sex}.glb").read_bytes() == before

@@ -67,7 +67,7 @@ import { madeFrom } from "./plated.mjs";
 import { JUMP, PUNCH, REACH, SWING, gatherPose, jumpAir, jumpCrouch, jumpLand, punchPose, reachPose, setDownPose, swingPose } from "./body-moves.mjs";
 import { activeFigure, createLimbIK } from "./climb-pose.mjs";
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
-import { ENTRY, EXIT, carPoints, entryPose, entrySpot } from "./car-entry.mjs";
+import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
 import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
@@ -432,6 +432,7 @@ export async function startCity(ctx) {
   const district = { key: null, region: null, city: null, roster: null, drivers: null, places: [], streets: null, cameras: [], people: [], county: null };
   const MIN_PLACE_M2 = 8;
   let scan = { people: [], vehicles: [] }, scanAt = { x: Infinity, z: Infinity }, scanning = false, scanReach = 0;
+  const drawnHalves = (data, way) => { try { const h = data.halves?.(way); return Array.isArray(h) && h.length === way.points.length && h.every((v) => v > 0) ? h : null; } catch { return null; } };
   function buildDistrict(data) {
     const ways = [], buildings = [];
     for (const way of data.ways || []) {
@@ -457,7 +458,10 @@ export async function startCity(ctx) {
       if (way.kind === "street" && way.tunnel_kind !== "underground") {
         ways.push({ kind: "street", pts: pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat)), lanes: way.lanes_fit || way.lanes || 2, name: way.name || null,
           oneway: way.osm_oneway === "yes" ? 1 : way.osm_oneway === "-1" ? -1 : 0, road_m: way.road_m, service: way.service, busway: way.busway, id: way.osm_id,
-          parking_sides: way.parking_sides, bike: bikeSides(way), lane_blocks: way._laneBlocks || null });
+          parking_sides: way.parking_sides, bike: bikeSides(way), lane_blocks: way._laneBlocks || null,
+          // (The width the page draws it at, point by point: the cars' routes are the drawn
+          // road's, not the street's width as mapped -- docs/119.)
+          halves: globalThis.__kerbsideFixes1212 === false ? null : drawnHalves(data, way) });
       } else if (["sidewalk", "path", "crossing", "footway"].includes(way.kind)) {
         ways.push({ kind: "path", pts: pts.map(([lon, lat]) => ctx.fromLonLat(lon, lat)) });
       }
@@ -481,7 +485,7 @@ export async function startCity(ctx) {
     for (const b of fresh) district.allBuildings.set(b.id, b);
     district.key = data.key;
     if (!added && !fresh.length && district.city) return;
-    const streets = new Streets([...district.allWays.values()]);
+    const streets = new Streets([...district.allWays.values()], { onRoad: ctx.roadAt || null });
     // The kerb islands as the page drew them (docs/98): the lanes keep clear of them (people.mjs leftOf).
     try { setLaneIslands(ctx.islands?.() || []); } catch { setLaneIslands(null); }
     // Each building's front: the wall facing the pavement it is reached from, its middle, the way
@@ -530,6 +534,10 @@ export async function startCity(ctx) {
     }
     if (!district.city) district.city = new City(R, roster, streets, { seed: region, timeAt: fleetAt, harm, delay });
     else district.city.setStreets(streets);
+    // (No car routed through a building: a street mapped with few points runs its straight line
+    // across the houses the page has drawn. docs/119.)
+    { const t0 = performance.now(), n = streets.closeThroughBuildings((x, z) => Boolean(district.city.footprintAt(x, z)));
+      if (n) ctx.log?.(`kerbside: ${n} pieces of street through buildings not driven (${Math.round(performance.now() - t0)} ms)`); }
     district.city.timeFor = clockHeld() ? timeFor : null;
     district.city.setLines(district.lines || []);
     // Parking at the kerb as the world draws it: its driveways and its painted kerb.
@@ -1299,7 +1307,9 @@ diffuseColor.rgb *= kbCloth;`);
   }
   function drawPeople(list, now, focus = null) {
     if (now - blendSweep > 2500) { blendSweep = now; for (const [id, st] of blends) if (now - st.lastNow > 3000) blends.delete(id); }
-    const seen = peopleInView(list);
+    // (Those still sat in a car -- alightFrom -- are not drawn: only readied, below, so they are
+    // drawn as they should be at their distance from the moment they get out.)
+    const seen = peopleInView(list).filter((q) => !q.p.inCar);
     // Each at the tier the frame gave it (frameCity), or -- a cyclist, a passenger -- by where it is.
     for (const q of seen) q.detail = q.p.detail ?? (detailNow ? detailNow.tier("people", q.p.x, q.p.z) : FULL);
     let [full, mid, low] = byTier(seen, PEOPLE_CAPS);
@@ -1766,6 +1776,30 @@ diffuseColor.rgb *= kbCloth;`);
     EYE.half = (Math.atan(Math.tan(((cam.fov || 50) * Math.PI) / 360) * (cam.aspect || 1.6)) * 180) / Math.PI; EYE.ok = true;
     return EYE;
   }
+  //: Whether a car of half-length ``r`` at (x, z) is out of sight with room to spare (docs/119):
+  //: past the cars' view margin by the angle its body and JUMP_PAD_M more take up from the eye,
+  //: never within that of the eye, and nowhere the eye is not known. A car put somewhere else is
+  //: put there only when this holds both where it was and where it goes, so nobody sees it go.
+  const JUMP_PAD_M = 6, JUMP_LAG_M = 2;
+  function hiddenCar(x, z, r = 2.5) {
+    if (!EYE.ok) return false;
+    const d = Math.hypot(x - EYE.x, z - EYE.z);
+    if (d > 220 + r + JUMP_PAD_M) return true;
+    if (d < r + JUMP_PAD_M) return false;
+    const pad = (Math.atan2(r + JUMP_PAD_M, d) * 180) / Math.PI;
+    return !withinView(EYE, EYE.fx, EYE.fz, x, z, EYE.half, LOCK.cars.margin_deg + pad);
+  }
+  //: A car the lock holds short of its place (JUMP_LAG_M or more), both ends hidden: let go to it.
+  function jumpHidden(v) {
+    if (globalThis.__kerbsideFixes1212 === false || v.model === "bike") return false;
+    const r = carsLock.records.get(v.id);
+    if (!r?.drawn || Math.hypot(r.x - v.x, r.z - v.z) < JUMP_LAG_M) return false;
+    const half = ((VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] || 4.6) / 2;
+    if (!hiddenCar(r.x, r.z, half) || !hiddenCar(v.x, v.z, half)) return false;
+    jumpStats.lock += 1;
+    return true;
+  }
+  const jumpStats = { lock: 0, glide: 0 };
   function unseenAt(x, z) {
     if (!EYE.ok) return false;
     if ((x - EYE.x) ** 2 + (z - EYE.z) ** 2 > 220 * 220) return true;
@@ -8188,6 +8222,8 @@ diffuseColor.rgb *= kbCloth;`);
   // (``?fixes1211=0`` in the address: today's turn boxes, driveways and road keeping off from the
   // start -- the survey runs once, before anything set after the load can turn it off. docs/118.)
   if (typeof location !== "undefined" && /[?&]fixes1211=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1211 = false;
+  if (typeof location !== "undefined" && /[?&]fixes1212=0(&|$)/.test(location.search)) globalThis.__kerbsideFixes1212 = false;
+  if (typeof location !== "undefined" && /[?&]parkwalk1212=0(&|$)/.test(location.search)) globalThis.__kerbsideParkWalk1212 = false;
   const solid = createSolid();
   let solidFailed = false, lookGrid = null, lastDrawnFolk = [];
   //: Where a city frame's time goes (ms, summed since the page opened): planning everyone from
@@ -8355,7 +8391,7 @@ diffuseColor.rgb *= kbCloth;`);
         if (bikes.length) drawnFolk = drawnFolk.concat(outOfWalls(bikeRiders()));
       }
       lastDrawnFolk = drawnFolk;
-      drawPeople(drawnFolk, now, focus);
+      drawPeople(seatedInCars.length ? drawnFolk.concat(seatedInCars) : drawnFolk, now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
       drawCars(wheelsNow, lastNight);
@@ -8562,9 +8598,16 @@ diffuseColor.rgb *= kbCloth;`);
     // No car close by is brought to its place through a building (one bound into a garage goes
     // in): the lock drew a car whose place had moved straight to it at its pace, across the
     // block (2026-11-29: a visitor's car 100 m from its place, inside a house).
-    open: (x, z, v) => !wallAt(x, z) || Boolean(wallAt(v.x, v.z)),
-    // One whose place has gone far off and that is not seen (glideCar: lostJump) is there at once.
-    free: (v) => Boolean(v.lostJump),
+    // And never across what is not road (docs/119): a car whose place jumped -- a jam's detour, a
+    // new trip, put back on its day -- was drawn going straight to it at its pace over kerbs,
+    // yards and the corners of houses. It steps only onto the road as drawn (or within
+    // LOCK_SPOT_M of where it is going: into its garage, its drive, its stall); else it stands,
+    // and is there once it is out of sight (glideCar).
+    open: (x, z, v) => (!wallAt(x, z) || Boolean(wallAt(v.x, v.z))) && (globalThis.__kerbsideFixes1212 === false || v.model === "bike" || Math.hypot(x - v.x, z - v.z) < LOCK_SPOT_M || ctx.onRoad?.(x, z) !== false),
+    // One whose place has gone far off and that is not seen (glideCar: lostJump) is there at once;
+    // and one held back from its place (by the road rule above, a wall) is there at once when
+    // neither where it stands nor where it goes can be seen, with room to spare (hiddenCar).
+    free: (v) => Boolean(v.lostJump) || jumpHidden(v),
   });
   //: Who you are talking with (talkTo): they stand and face you while it lasts.
   const talking = { id: null, until: 0, at: null, met: new Map(), come: null };
@@ -8988,7 +9031,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: behind it, or to one side, it stands (or rolls on) and is met there; it is never drawn hopping
   //: back, or square across, to it. Standing, it stays where it was drawn. Far off its place
   //: (CAR_SNAP_M: a jump of the day, a street shut), it is there at once.
-  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5, CAR_LOST_M = 40;
+  const CAR_SNAP_M = 14, CAR_STAND_M = 2.5, CAR_LOST_M = 40, LOCK_SPOT_M = 12;
   function glideCar(v, now, dt) {
     const g = glided.get(v.id);
     // (Close by, a car is never put where the traffic has it: it gets there on its wheels, or
@@ -9017,7 +9060,115 @@ diffuseColor.rgb *= kbCloth;`);
     }
     const to = v.moving ? wheelStep(g.x, g.z, v.x, v.z, v.yaw, (Math.max(4, v.speed || 0) * 1.6 + 2) * span + 0.02, Boolean(v.reversing)) : [g.x, g.z];
     if (v.moving && wallAt(to[0], to[1]) && !wallAt(g.x, g.z) && !wallAt(v.x, v.z)) { v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0; return; }
+    // (Nor off the road onto the pavement and the yards, on the way to a place that is on the road
+    // or far from here: it stands until its place comes back to it. docs/119.)
+    if (v.moving && globalThis.__kerbsideFixes1212 !== false && d > 1 && Math.hypot(to[0] - v.x, to[1] - v.z) >= LOCK_SPOT_M && ctx.onRoad?.(to[0], to[1]) === false && ctx.onRoad?.(g.x, g.z) !== false) {
+      // (Where neither it nor its place can be seen, with room to spare, it is there at once.)
+      const half = ((VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] || 4.6) / 2;
+      if (hiddenCar(g.x, g.z, half) && hiddenCar(v.x, v.z, half)) { g.x = v.x; g.z = v.z; g.yaw = v.yaw; v.lostJump = true; jumpStats.glide += 1; return; }
+      v.x = g.x; v.z = g.z; v.yaw = g.yaw ?? v.yaw; v.moving = false; v.speed = 0; return;
+    }
     v.x = g.x = to[0]; v.z = g.z = to[1]; g.yaw = v.yaw;
+  }
+  //: Getting out of a parked car (docs/119), as it is done: the driver stays in it until it has
+  //: pulled in to its spot (however late the traffic has it there); sits ``prep_s`` while the car
+  //: settles -- readied meanwhile at the detail their distance calls for (seatedInCars: in the
+  //: figures' plan, not drawn), so they come out as they will be seen; opens the door only with
+  //: nothing coming in the lane beside it within ``gap_m`` (California Vehicle Code 22517: no door
+  //: opened on the side of moving traffic unless it is safe to), waiting up to ``wait_most_s``;
+  //: gets out (Kimodo's CarExit, the page placing and turning them: car-entry.mjs entryPose); and,
+  //: out on the road side, walks round behind the car to the pavement. All the while their walk
+  //: to the door waits for them (holdWalk), so they walk it from its start.
+  const ALIGHT = { prep_s: 2.5, exit_s: 3.0, gap_m: 24, lane_m: 3.6, wait_most_s: 12, ride_most_s: 120, round_ms: 1.25, forget_ms: 300_000 };
+  const alighting = new Map(), carsById = new Map(), seatedInCars = [];
+  const alightStats = { riding: 0, exits: 0, waitedForTraffic: 0, rounds: 0 };
+  function trafficAtDoor(P, car) {
+    for (const v of carsById.values()) {
+      if (v.id === car.id || !v.moving || !((v.speed || 0) > 0.8)) continue;
+      const dx = P.door.x - v.x, dz = P.door.z - v.z, d = Math.hypot(dx, dz);
+      if (d > ALIGHT.gap_m) continue;
+      const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), ahead = dx * fx + dz * fz, across = Math.abs(dx * fz - dz * fx);
+      if (ahead > -1 && across < ALIGHT.lane_m) return true;
+    }
+    return false;
+  }
+  //: Round behind the car from its door (on the road side) to the pavement: [] if the door opens
+  //: onto the pavement already.
+  function roundTheCar(P, car) {
+    const [w, , l] = VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan;
+    const step = { x: P.door.x + P.out.x * 0.5, z: P.door.z + P.out.z * 0.5 };
+    if (ctx.onRoad?.(step.x, step.z) !== true) return [];
+    const bx = car.x - P.forward.x * (l / 2 + 0.6), bz = car.z - P.forward.z * (l / 2 + 0.6), side = w / 2 + 0.55;
+    return [{ x: bx + P.out.x * side, z: bz + P.out.z * side }, { x: bx - P.out.x * side, z: bz - P.out.z * side },
+      { x: car.x - P.out.x * (side + 1.1), z: car.z - P.out.z * (side + 1.1) }];
+  }
+  //: ``pos`` (personAt, on a walk from a car) as it is just now: "in" (in the car, not drawn), a
+  //: position to draw them at instead, or null (as their day has them).
+  function alightFrom(pos, person, id, tier, now, dt, c) {
+    if (globalThis.__kerbsideFixes1212 === false || !pos.walk?.key || !pos.carAt) return null;
+    const key = pos.walk.key, car = carsById.get(pos.fromCar);
+    let st = alighting.get(key);
+    if (alighting.size > 400) for (const [k, s0] of alighting) if (now - s0.seen > ALIGHT.forget_ms) alighting.delete(k);
+    if (!st) {
+      // (Their car not drawn -- far off, or put away before you came -- they walk as the day has it.)
+      if (!car) return null;
+      st = { phase: "riding", t0: now, seen: now }; alighting.set(key, st); alightStats.riding += 1;
+    }
+    st.seen = now;
+    const held = () => c.holdWalk(key, Math.min(dt, 0.25), true, ALIGHT.ride_most_s);
+    if (st.phase === "riding") {
+      const parked = car && !car.moving && Math.hypot(car.x - pos.carAt[0], car.z - pos.carAt[1]) < 3;
+      if (!car || now - st.t0 > ALIGHT.ride_most_s * 1000) st.phase = "done";
+      else if (parked) { st.phase = "prep"; st.t0 = now; st.car = { id: car.id, x: car.x, z: car.z, yaw: car.yaw, model: car.model }; }
+      else { held(); return "in"; }
+    }
+    if (st.phase === "prep") {
+      held();
+      const P = st.P ||= carPoints(st.car, VEHICLE_DIMS[st.car.model] || VEHICLE_DIMS.sedan);
+      const sat = (now - st.t0) / 1000;
+      const blocked = sat >= ALIGHT.prep_s && trafficAtDoor(P, st.car);
+      if (blocked && !st.waited) { st.waited = true; alightStats.waitedForTraffic += 1; }
+      if (sat >= ALIGHT.prep_s && (!blocked || sat > ALIGHT.prep_s + ALIGHT.wait_most_s)) { st.phase = "exit"; st.t0 = now; alightStats.exits += 1; }
+      else {
+        seatedInCars.push({ ...pos, id, person, x: P.seat.x, z: P.seat.z, yaw: st.car.yaw, moving: false, inCar: true, walk: null, detail: tier });
+        return "in";
+      }
+    }
+    if (st.phase === "exit") {
+      held();
+      const t = (now - st.t0) / 1000;
+      if (t < ALIGHT.exit_s) {
+        const pose = entryPose(t * (entryTime(false) / ALIGHT.exit_s), false), at = entrySpot(st.P, pose);
+        st.pos = { x: at.x, z: at.z };
+        return { x: at.x, z: at.z, yaw: at.yaw, moving: Boolean(pose.stepping), speed: pose.stepping ? 0.8 : 0, move: "CarExit", moveKey: key, moveWalks: true,
+          through: true, walk: null, activity: "getting out of the car" };
+      }
+      st.phase = "round"; st.t0 = now; st.path = roundTheCar(st.P, st.car);
+      const last = entrySpot(st.P, entryPose(entryTime(false), false));
+      st.at = { x: last.x, z: last.z };
+      if (st.path.length) alightStats.rounds += 1;
+    }
+    if (st.phase === "round") {
+      if (!st.path.length) { st.phase = "done"; st.pos = null; return null; }
+      held();
+      st.pos = { x: st.at.x, z: st.at.z };
+      // (Into the lane behind the car only with nothing coming: they stand by the door till then.)
+      if (!st.started) {
+        st.waitFrom ??= now;
+        if (trafficAtDoor(st.P, st.car) && now - st.waitFrom < ALIGHT.wait_most_s * 1000) {
+          return { x: st.at.x, z: st.at.z, yaw: st.yaw ?? st.car.yaw, moving: false, speed: 0, walk: null, through: true, activity: "waiting for the traffic to pass" };
+        }
+        st.started = true;
+      }
+      let go = ALIGHT.round_ms * Math.min(dt, 0.1);
+      while (go > 0 && st.path.length) {
+        const g = st.path[0], dx = g.x - st.at.x, dz = g.z - st.at.z, d = Math.hypot(dx, dz);
+        if (d <= go) { st.at = { x: g.x, z: g.z }; st.path.shift(); go -= d; st.yaw = Math.atan2(-dx, -dz); }
+        else { st.at = { x: st.at.x + dx / d * go, z: st.at.z + dz / d * go }; st.yaw = Math.atan2(-dx, -dz); go = 0; }
+      }
+      return { x: st.at.x, z: st.at.z, yaw: st.yaw ?? 0, moving: true, speed: ALIGHT.round_ms, walk: null, through: true, activity: "round the car to the pavement" };
+    }
+    return null;
   }
   //: The first and last few metres of a leg: out of its spot at the kerb into the lane, and
   //: back in to the kerb at the end (the lane's line is a metre or two out from it).
@@ -9231,6 +9382,10 @@ diffuseColor.rgb *= kbCloth;`);
     const people = [];
     const you = me();
     let trackedPeople = 0;
+    // (The cars as last drawn, by id, for those getting out of them -- alightFrom; and those still
+    // sat in one, readied to be drawn but not drawn.)
+    carsById.clear(); for (const v of visible.vehicles) carsById.set(v.id, v);
+    seatedInCars.length = 0;
     // The cars a walker may have to get clear of: yours, and any of the city's that is moving
     // fast and not braking (one that is braking has seen them).
     threats.length = 0;
@@ -9280,6 +9435,12 @@ diffuseColor.rgb *= kbCloth;`);
       let tier = detailNow ? detailNow.tier("people", pos.x, pos.z, was?.tier) : FULL;
       if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId()) && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
       if (tier === TRACKED) { personTiers.set(id, { tier, next: nextAt(id, now, TRACK_EVERY_MS), seen: now }); trackedPeople += 1; continue; }
+      // Out of a parked car (docs/119): in it until it has pulled in, then out of the door.
+      if (pos.fromCar) {
+        const out = alightFrom(pos, e.p, id, tier, now, dt, c);
+        if (out === "in") { personTiers.set(id, { tier, next: 0, entry: null, seen: now }); continue; }
+        if (out) Object.assign(pos, out);
+      }
       // (In sight -- or drawn close by, seen or not: their day is not started again under them.)
       if (!unseenAt(pos.x, pos.z) || lockedClose(peopleLock, "people", id)) holdInSight(id, now);
       const entry = { id, person: e.p, ...pos, detail: tier };
@@ -9767,6 +9928,12 @@ diffuseColor.rgb *= kbCloth;`);
     // it has gone; someone lying hurt in the road is solid, passed slowly and wide or waited for.
     D.holds = scenes.holds().filter((h) => h.kind !== "hurt" || ctx.onRoad?.(h.x, h.z));
     for (const h of D.holds) if (h.kind === "hurt" && Math.abs(h.x - focus.x) < SIM_M && Math.abs(h.z - focus.z) < SIM_M) blockers.push({ x: h.x, z: h.z, yaw: 0, v: 0, length: 1.8, width: 1.8 });
+    // Someone getting out of a parked car, or walking round it in the road (alightFrom): solid to
+    // the traffic, which slows and stops for them as for anyone in its way.
+    if (globalThis.__kerbsideFixes1212 !== false) for (const st of alighting.values()) {
+      if (!st.pos || (st.phase !== "exit" && st.phase !== "round") || now - st.seen > 500) continue;
+      blockers.push({ x: st.pos.x, z: st.pos.z, yaw: 0, v: 0, length: 1.0, width: 1.0 });
+    }
     // Cyclists are traffic too: a car behind one in a shared lane slows for it.
     // (The residents' own are driven by the rules with the cars, each seen by the other there.)
     for (const b of bikes) if (!b.resident && b.x !== undefined && Math.abs(b.x - focus.x) < SIM_M && Math.abs(b.z - focus.z) < SIM_M) blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.v, length: 1.8, width: 0.65 });
@@ -11548,6 +11715,11 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     fleetNow: () => district.city,
     //: The bicycles drawn last frame (residents' and the through riders), apart from the cars.
     bikesNow: () => bikes,
+    //: The district's street network and what it was built from, for the route checks (docs/119).
+    //: docs/119's counters: drivers out of their parked cars, cars let go to their place unseen,
+    //: and where the district's cars were given to stand (fleet spotOf).
+    parkWalk: () => ({ alight: { ...alightStats }, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
+    routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null }),
     //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.
     turnBoxes: (all = false) => { const S = district.streets?._survey; return S ? { done: S.done, stats: S.stats, banned: [...(district.streets.turnBan || [])], boxes: all ? [...S.boxes.values()] : [...S.boxes.values()].filter((b) => !b.clear).slice(0, 60) } : null; },
     //: Everyone drawn last frame on foot (the crowd as drawn, officers, crews, riders), as drawn.

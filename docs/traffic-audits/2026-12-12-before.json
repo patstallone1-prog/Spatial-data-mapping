@@ -1,0 +1,3465 @@
+{
+ "ready": true,
+ "loadS": 174,
+ "steps": [
+  {
+   "eval": "(window.__auditSeconds=300, window.__auditExamples=40, window.__auditHour=17.5)",
+   "value": 17.5
+  },
+  {
+   "js": "tools/dev/traffic/audit.js",
+   "value": {
+    "parked": {
+     "street": 224,
+     "off": 79,
+     "streetSamples": 81255,
+     "offSamples": 39173
+    },
+    "centre": {
+     "x": -1442,
+     "z": -333,
+     "found": true
+    },
+    "box_m": 400,
+    "seconds": 300,
+    "samples": 939,
+    "apiHas": {
+     "insideCarriageway": true,
+     "footprintAt": true
+    },
+    "maxIn": {
+     "cars": 143,
+     "bikes": 10,
+     "people": 160,
+     "buses": 0
+    },
+    "distinct": {
+     "cars": 348,
+     "bikes": 21,
+     "people": 368
+    },
+    "episodes": {
+     "bike_in_building": 2,
+     "ped_standing_in_roadway": 171,
+     "bike_centre_off_road": 3,
+     "bike_corner_over_kerb": 2,
+     "bike_at_its_spot": 3,
+     "car_corner_over_kerb": 19,
+     "car_at_its_spot": 6,
+     "car_centre_off_road": 28,
+     "car_car": 2,
+     "car_in_building": 6,
+     "ped_in_building": 1
+    },
+    "agents": {
+     "bike_in_building": 1,
+     "ped_standing_in_roadway": 78,
+     "bike_centre_off_road": 2,
+     "bike_corner_over_kerb": 2,
+     "bike_at_its_spot": 3,
+     "car_corner_over_kerb": 14,
+     "car_at_its_spot": 6,
+     "car_centre_off_road": 12,
+     "car_car": 4,
+     "car_in_building": 4,
+     "ped_in_building": 1
+    },
+    "seconds_in_state": {
+     "bike_in_building": 9,
+     "ped_standing_in_roadway": 55,
+     "bike_centre_off_road": 1,
+     "bike_corner_over_kerb": 1,
+     "bike_at_its_spot": 2,
+     "car_corner_over_kerb": 6,
+     "car_at_its_spot": 10,
+     "car_centre_off_road": 26,
+     "car_car": 106,
+     "car_in_building": 31,
+     "ped_in_building": 6
+    },
+    "stalls": {
+     "cars": {
+      "n": 8185,
+      "over30": 113,
+      "over60": 61,
+      "over120": 33,
+      "max": 297
+     },
+     "bikes": {
+      "n": 326,
+      "over30": 3,
+      "over60": 1,
+      "over120": 1,
+      "max": 151
+     },
+     "people": {
+      "n": 1596,
+      "over30": 221,
+      "over60": 127,
+      "over120": 67,
+      "max": 300
+     }
+    },
+    "hour": 17.5,
+    "peopleAsDrawn": true,
+    "fixes1211": true,
+    "fixes1212": false,
+    "parkWalk": {
+     "alight": {
+      "riding": 0,
+      "exits": 0,
+      "waitedForTraffic": 0,
+      "rounds": 0
+     },
+     "jumps": {
+      "lock": 0,
+      "glide": 0
+     },
+     "spots": {
+      "kerb": 21553,
+      "garage": 5955,
+      "none": 82497,
+      "legacy": 0,
+      "lot": 5092
+     }
+    },
+    "turnBoxes": {
+     "done": true,
+     "stats": {
+      "corners": 259,
+      "turns": 939,
+      "clear": 715,
+      "over": 224,
+      "banned": 72,
+      "short": 129,
+      "ms": 227.00000002980232
+     },
+     "banned": 72,
+     "overHist": {
+      "0-0.3": 84,
+      "0.3-0.6": 24,
+      "0.6-1.5": 29,
+      "1.5-3": 31,
+      "3+": 56
+     },
+     "unbannedOver": 39,
+     "joins": {
+      "made": 329,
+      "met": 0,
+      "offRoad": 0
+     }
+    },
+    "fixes1210": true,
+    "examples": {
+     "bike_in_building": [
+      {
+       "t": 0,
+       "at": [
+        {
+         "where": {
+          "seg": 162,
+          "of": 165,
+          "cls": "residential",
+          "half": 6.072,
+          "lanes": 2,
+          "lat": -494.9,
+          "fromV": 16.9,
+          "toV": 2.9,
+          "angIn": 0,
+          "angOut": -180,
+          "len": 984,
+          "ends": 15
+         },
+         "yaw": 0.81,
+         "id": "bike:npc:272941281:11",
+         "model": "bike",
+         "x": -1453.8,
+         "z": -245.7,
+         "moving": true,
+         "parked": false,
+         "speed": 5.069633471285981
+        }
+       ]
+      },
+      {
+       "t": 19,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": 0.82,
+         "id": "bike:npc:272941281:11",
+         "model": "bike",
+         "x": -1453.8,
+         "z": -245.7,
+         "moving": false,
+         "parked": false,
+         "speed": 0
+        }
+       ]
+      }
+     ],
+     "ped_standing_in_roadway": [
+      {
+       "t": 1,
+       "at": [
+        {
+         "yaw": -0.83,
+         "id": "npc:272578349:2",
+         "x": -1571.6,
+         "z": -213.4,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.24478117826127033
+        }
+       ]
+      },
+      {
+       "t": 3,
+       "at": [
+        {
+         "yaw": -0.3,
+         "id": "npc:261552606:1",
+         "x": -1409.9,
+         "z": -248,
+         "moving": false,
+         "activity": "to evening",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.033692773769805125
+        }
+       ]
+      },
+      {
+       "t": 9,
+       "at": [
+        {
+         "yaw": 1.75,
+         "id": "npc:263639602:1",
+         "x": -1339.9,
+         "z": -260.3,
+         "moving": false,
+         "activity": "out for a walk",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 10,
+       "at": [
+        {
+         "yaw": -1.03,
+         "id": "npc:85562525:7",
+         "x": -1429.4,
+         "z": -210.1,
+         "moving": true,
+         "activity": "to meal",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.28183865424889154
+        }
+       ]
+      },
+      {
+       "t": 10,
+       "at": [
+        {
+         "yaw": 1.75,
+         "id": "npc:263639602:1",
+         "x": -1340,
+         "z": -260.9,
+         "moving": false,
+         "activity": "out for a walk",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 17,
+       "at": [
+        {
+         "yaw": -3.03,
+         "id": "npc:261541826:2",
+         "x": -1440.1,
+         "z": -225,
+         "moving": false,
+         "activity": "to stroll",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 20,
+       "at": [
+        {
+         "yaw": 1.69,
+         "id": "npc:263385387:4",
+         "x": -1441,
+         "z": -226.5,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.0854660617605446
+        }
+       ]
+      },
+      {
+       "t": 21,
+       "at": [
+        {
+         "yaw": -2.02,
+         "id": "npc:263385387:4",
+         "x": -1441.9,
+         "z": -231.6,
+         "moving": true,
+         "activity": "waiting to cross",
+         "mode": "walk",
+         "kerbWait": true,
+         "speed": 0.17474703959014237
+        }
+       ]
+      },
+      {
+       "t": 21,
+       "at": [
+        {
+         "yaw": 1.52,
+         "id": "npc:272604445:3",
+         "x": -1598.4,
+         "z": -310.7,
+         "moving": false,
+         "activity": "to stroll",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 22,
+       "at": [
+        {
+         "yaw": 0.09,
+         "id": "npc:272936392:6",
+         "x": -1340.4,
+         "z": -243.6,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 22,
+       "at": [
+        {
+         "yaw": 1.68,
+         "id": "npc:272604445:3",
+         "x": -1598.5,
+         "z": -310.5,
+         "moving": false,
+         "activity": "to stroll",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 29,
+       "at": [
+        {
+         "yaw": -0.88,
+         "id": "npc:263347479:2",
+         "x": -1591.1,
+         "z": -310.2,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 29,
+       "at": [
+        {
+         "yaw": -1.56,
+         "id": "npc:263385387:4",
+         "x": -1443.5,
+         "z": -243,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.07189381577022422
+        }
+       ]
+      },
+      {
+       "t": 30,
+       "at": [
+        {
+         "yaw": -1.02,
+         "id": "npc:263347479:2",
+         "x": -1590.6,
+         "z": -310.5,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 30,
+       "at": [
+        {
+         "yaw": -1.42,
+         "id": "npc:273065067:6",
+         "x": -1533.2,
+         "z": -321.1,
+         "moving": true,
+         "activity": "out for a walk",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.6389594878108023
+        }
+       ]
+      },
+      {
+       "t": 30,
+       "at": [
+        {
+         "yaw": -0.08,
+         "id": "npc:273077690:5",
+         "x": -1443,
+         "z": -239,
+         "moving": false,
+         "activity": "to meal",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.04390140645614787
+        }
+       ]
+      },
+      {
+       "t": 31,
+       "at": [
+        {
+         "yaw": -1.11,
+         "id": "npc:263347479:2",
+         "x": -1590.5,
+         "z": -310.6,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 34,
+       "at": [
+        {
+         "yaw": -1.75,
+         "id": "npc:261546077:6",
+         "x": -1566.8,
+         "z": -424.3,
+         "moving": false,
+         "activity": "muni operator at work",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.10389745880515831
+        }
+       ]
+      },
+      {
+       "t": 34,
+       "at": [
+        {
+         "yaw": -1.39,
+         "id": "npc:272936392:6",
+         "x": -1346.7,
+         "z": -259,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 35,
+       "at": [
+        {
+         "yaw": -1.39,
+         "id": "npc:272936392:6",
+         "x": -1347.2,
+         "z": -259.2,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 35,
+       "at": [
+        {
+         "yaw": 0.12,
+         "id": "npc:273077690:5",
+         "x": -1442.1,
+         "z": -224.8,
+         "moving": true,
+         "activity": "to meal",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.8344158927064669
+        }
+       ]
+      },
+      {
+       "t": 36,
+       "at": [
+        {
+         "yaw": 0.13,
+         "id": "npc:273077690:5",
+         "x": -1442.4,
+         "z": -227,
+         "moving": true,
+         "activity": "to meal",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.9755305376859074
+        }
+       ]
+      },
+      {
+       "t": 37,
+       "at": [
+        {
+         "yaw": -1.42,
+         "id": "npc:259213031:1",
+         "x": -1288.6,
+         "z": -362,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 37,
+       "at": [
+        {
+         "yaw": 0.1,
+         "id": "npc:263404700:4",
+         "x": -1440.8,
+         "z": -224.8,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 38,
+       "at": [
+        {
+         "yaw": 0.19,
+         "id": "npc:263639602:1",
+         "x": -1368.2,
+         "z": -256.6,
+         "moving": true,
+         "activity": "out for a walk",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.8472116858742027
+        }
+       ]
+      },
+      {
+       "t": 38,
+       "at": [
+        {
+         "yaw": -1.39,
+         "id": "npc:272936392:6",
+         "x": -1340,
+         "z": -260.7,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.9497383626065512
+        }
+       ]
+      },
+      {
+       "t": 38,
+       "at": [
+        {
+         "yaw": 0.12,
+         "id": "npc:263404700:4",
+         "x": -1440.7,
+         "z": -225,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 38,
+       "at": [
+        {
+         "yaw": 2.32,
+         "id": "npc:272930996:0",
+         "x": -1502.7,
+         "z": -313.2,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.29662823494986845
+        }
+       ]
+      },
+      {
+       "t": 39,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1441.1,
+         "z": -227.2,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.3787481167540345
+        }
+       ]
+      },
+      {
+       "t": 47,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.8,
+         "z": -224.8,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 48,
+       "at": [
+        {
+         "yaw": -1.39,
+         "id": "npc:272936392:6",
+         "x": -1317,
+         "z": -264.3,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 48,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.6,
+         "z": -225.1,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.3583309938216546
+        }
+       ]
+      },
+      {
+       "t": 49,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.9,
+         "z": -227.2,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 1.4097404638377071
+        }
+       ]
+      },
+      {
+       "t": 51,
+       "at": [
+        {
+         "yaw": -1.44,
+         "id": "npc:272936392:6",
+         "x": -1312,
+         "z": -265.6,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 51,
+       "at": [
+        {
+         "yaw": -1.37,
+         "id": "npc:263363878:10",
+         "x": -1542.9,
+         "z": -336.2,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 52,
+       "at": [
+        {
+         "yaw": -1.41,
+         "id": "npc:272936392:6",
+         "x": -1312,
+         "z": -265.8,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 52,
+       "at": [
+        {
+         "yaw": -1.39,
+         "id": "npc:263363878:10",
+         "x": -1542.7,
+         "z": -336,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 54,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.5,
+         "z": -222.5,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 55,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.8,
+         "z": -224.8,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 56,
+       "at": [
+        {
+         "yaw": 0.16,
+         "id": "npc:263404700:4",
+         "x": -1440.7,
+         "z": -225,
+         "moving": false,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0
+        }
+       ]
+      }
+     ],
+     "bike_centre_off_road": [
+      {
+       "t": 4,
+       "at": [
+        {
+         "where": {
+          "seg": 5,
+          "of": 118,
+          "cls": "arterial",
+          "half": 5.8135,
+          "lanes": 3,
+          "lat": -8.4,
+          "fromV": 1,
+          "toV": 18.3,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 886,
+          "ends": 94
+         },
+         "yaw": -2.98,
+         "id": "bike:npc:272807642:6",
+         "model": "bike",
+         "x": -1329.3,
+         "z": -265.6,
+         "moving": true,
+         "parked": false,
+         "speed": 5.6
+        }
+       ]
+      },
+      {
+       "t": 9,
+       "at": [
+        {
+         "where": {
+          "seg": 6,
+          "of": 118,
+          "cls": "arterial",
+          "half": 5.8135,
+          "lanes": 3,
+          "lat": -8.7,
+          "fromV": 6,
+          "toV": 1.6,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 886,
+          "ends": 119
+         },
+         "yaw": -2.98,
+         "id": "bike:npc:272807642:6",
+         "model": "bike",
+         "x": -1329.3,
+         "z": -265.8,
+         "moving": true,
+         "parked": false,
+         "speed": 0.7607838177786033
+        }
+       ]
+      },
+      {
+       "t": 16,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": 0.82,
+         "id": "bike:npc:272941281:11",
+         "model": "bike",
+         "x": -1453.3,
+         "z": -245.2,
+         "moving": false,
+         "parked": false,
+         "speed": 0
+        }
+       ]
+      }
+     ],
+     "bike_corner_over_kerb": [
+      {
+       "t": 5,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 237,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -1.9,
+          "fromV": 4.2,
+          "toV": 5.8,
+          "angIn": null,
+          "angOut": -90,
+          "len": 980,
+          "ends": 4
+         },
+         "yaw": 0.16,
+         "id": "bike:npc:259217891:2",
+         "model": "bike",
+         "x": -1300.9,
+         "z": -147.6,
+         "moving": true,
+         "parked": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 169,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 97,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -0.7,
+          "fromV": 2.9,
+          "toV": 4.8,
+          "angIn": null,
+          "angOut": -90,
+          "len": 1005,
+          "ends": 3
+         },
+         "yaw": 0.16,
+         "id": "bike:npc:262403175:1",
+         "model": "bike",
+         "x": -1566.4,
+         "z": -317,
+         "moving": true,
+         "parked": false,
+         "speed": 1.2
+        }
+       ]
+      }
+     ],
+     "bike_at_its_spot": [
+      {
+       "t": 5,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 237,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -1.9,
+          "fromV": 7.1,
+          "toV": 3,
+          "angIn": null,
+          "angOut": -90,
+          "len": 980,
+          "ends": 7
+         },
+         "yaw": 0.16,
+         "id": "bike:npc:259217891:2",
+         "model": "bike",
+         "x": -1300.8,
+         "z": -146.9,
+         "moving": true,
+         "parked": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 160,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 118,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -1.9,
+          "fromV": 0.9,
+          "toV": 16,
+          "angIn": null,
+          "angOut": 90,
+          "len": 886,
+          "ends": 1
+         },
+         "yaw": -2.98,
+         "id": "bike:npc:272807642:6",
+         "model": "bike",
+         "x": -1330.7,
+         "z": -274,
+         "moving": true,
+         "parked": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 170,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 97,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -0.5,
+          "fromV": 2.4,
+          "toV": 5.2,
+          "angIn": null,
+          "angOut": -90,
+          "len": 1005,
+          "ends": 2
+         },
+         "yaw": 0.16,
+         "id": "bike:npc:262403175:1",
+         "model": "bike",
+         "x": -1566.5,
+         "z": -316.6,
+         "moving": true,
+         "parked": false,
+         "speed": 1.2
+        }
+       ]
+      }
+     ],
+     "car_corner_over_kerb": [
+      {
+       "t": 24,
+       "at": [
+        {
+         "where": {
+          "seg": 125,
+          "of": 126,
+          "cls": "residential",
+          "half": 5.1175,
+          "lanes": 2,
+          "lat": -4.1,
+          "fromV": 1.4,
+          "toV": 0.1,
+          "angIn": 5,
+          "angOut": null,
+          "len": 1186,
+          "ends": 0
+         },
+         "yaw": -1.53,
+         "id": "veh:visitor:1302",
+         "model": "compact_ev",
+         "x": -1623.8,
+         "z": -405.8,
+         "moving": true,
+         "braking": false,
+         "speed": 10.639999999999999
+        }
+       ]
+      },
+      {
+       "t": 51,
+       "at": [
+        {
+         "where": {
+          "seg": 87,
+          "of": 212,
+          "cls": "residential",
+          "half": 6.9135,
+          "lanes": 2,
+          "lat": -0.2,
+          "fromV": 11.3,
+          "toV": 8.8,
+          "angIn": 30,
+          "angOut": 59,
+          "len": 1146,
+          "ends": 433
+         },
+         "yaw": 1.21,
+         "id": "veh:visitor:6802",
+         "model": "economy",
+         "x": -1445.7,
+         "z": -349.1,
+         "moving": true,
+         "braking": false,
+         "speed": 3.169624327825203
+        }
+       ]
+      },
+      {
+       "t": 72,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": 0.12,
+         "id": "veh:visitor:4661",
+         "model": "pickup",
+         "x": -1432.1,
+         "z": -137.6,
+         "moving": false
+        }
+       ]
+      },
+      {
+       "t": 119,
+       "at": [
+        {
+         "where": {
+          "seg": 36,
+          "of": 204,
+          "cls": "arterial",
+          "half": 7.4365,
+          "lanes": 2,
+          "lat": 217.8,
+          "fromV": 11.9,
+          "toV": 5.5,
+          "angIn": 8,
+          "angOut": 6,
+          "len": 1147,
+          "ends": 291
+         },
+         "yaw": -1.55,
+         "id": "veh:visitor:167",
+         "model": "suv",
+         "x": -1541.5,
+         "z": -334.9,
+         "moving": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 121,
+       "at": [
+        {
+         "where": {
+          "seg": 37,
+          "of": 204,
+          "cls": "arterial",
+          "half": 7.4365,
+          "lanes": 2,
+          "lat": 287.2,
+          "fromV": 4,
+          "toV": 2.8,
+          "angIn": 6,
+          "angOut": 3,
+          "len": 1147,
+          "ends": 300
+         },
+         "yaw": -1.65,
+         "id": "veh:visitor:167",
+         "model": "suv",
+         "x": -1541.5,
+         "z": -334.9,
+         "moving": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 124,
+       "at": [
+        {
+         "where": {
+          "seg": 46,
+          "of": 204,
+          "cls": "arterial",
+          "half": 7.4365,
+          "lanes": 2,
+          "lat": 107.1,
+          "fromV": 3.2,
+          "toV": 6.1,
+          "angIn": -1,
+          "angOut": 2,
+          "len": 1147,
+          "ends": 325
+         },
+         "yaw": -1.4,
+         "id": "veh:visitor:167",
+         "model": "suv",
+         "x": -1541.5,
+         "z": -334.9,
+         "moving": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 191,
+       "at": [
+        {
+         "where": {
+          "seg": 86,
+          "of": 117,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 2.6,
+          "fromV": 1.2,
+          "toV": 7,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1106,
+          "ends": 359
+         },
+         "yaw": -3.11,
+         "id": "veh:visitor:5160",
+         "model": "sedan",
+         "x": -1472.1,
+         "z": -368.4,
+         "moving": false,
+         "braking": false,
+         "speed": 0.008970652114905003
+        }
+       ]
+      },
+      {
+       "t": 196,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 171,
+          "cls": "arterial",
+          "half": 5.811,
+          "lanes": 2,
+          "lat": -3.9,
+          "fromV": 2.9,
+          "toV": 16.4,
+          "angIn": null,
+          "angOut": 0,
+          "len": 1248,
+          "ends": 3
+         },
+         "yaw": 2.23,
+         "id": "veh:npc:273119810:7",
+         "model": "delivery_van",
+         "x": -1610.4,
+         "z": -215.7,
+         "moving": true,
+         "braking": false,
+         "speed": 2.488684820926298
+        }
+       ]
+      },
+      {
+       "t": 198,
+       "at": [
+        {
+         "where": {
+          "seg": 91,
+          "of": 101,
+          "cls": "residential",
+          "half": 5.8945,
+          "lanes": 2,
+          "lat": -0.4,
+          "fromV": 8.3,
+          "toV": 10.5,
+          "angIn": 61,
+          "angOut": 29,
+          "len": 458,
+          "ends": 40
+         },
+         "yaw": -0.91,
+         "id": "veh:npc:263393522:0",
+         "model": "sedan",
+         "x": -1298.4,
+         "z": -360.3,
+         "moving": true,
+         "braking": true,
+         "speed": 5.893479999999925
+        }
+       ]
+      },
+      {
+       "t": 205,
+       "at": [
+        {
+         "where": {
+          "seg": 71,
+          "of": 126,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -11.4,
+          "fromV": 4.6,
+          "toV": 5.6,
+          "angIn": 0,
+          "angOut": -86,
+          "len": 1084,
+          "ends": 188
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1607.5,
+         "z": -323,
+         "moving": true,
+         "braking": true,
+         "speed": 3.690140000000177
+        }
+       ]
+      },
+      {
+       "t": 214,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 98,
+          "cls": "arterial",
+          "half": 6.823,
+          "lanes": 2,
+          "lat": -5.3,
+          "fromV": 2.9,
+          "toV": 2.7,
+          "angIn": null,
+          "angOut": -180,
+          "len": 1341,
+          "ends": 3
+         },
+         "yaw": 0.6,
+         "id": "veh:npc:273082789:7",
+         "model": "economy",
+         "x": -1573.9,
+         "z": -317.1,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 234,
+       "at": [
+        {
+         "where": {
+          "seg": 47,
+          "of": 119,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 400,
+          "toV": 8.7,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1034,
+          "ends": 400
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062267:0",
+         "model": "suv",
+         "x": -1608.1,
+         "z": -323.7,
+         "moving": true,
+         "braking": true,
+         "speed": 3.7032599999999753
+        }
+       ]
+      },
+      {
+       "t": 235,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 73,
+          "cls": "residential",
+          "half": 5.9265,
+          "lanes": 2,
+          "lat": -4.3,
+          "fromV": 3,
+          "toV": 7.7,
+          "angIn": null,
+          "angOut": 180,
+          "len": 704,
+          "ends": 3
+         },
+         "yaw": -2.56,
+         "id": "veh:npc:263276302:2",
+         "model": "delivery_van",
+         "x": -1425.8,
+         "z": -153.7,
+         "moving": true,
+         "braking": false,
+         "speed": 3
+        }
+       ]
+      },
+      {
+       "t": 246,
+       "at": [
+        {
+         "where": {
+          "seg": 123,
+          "of": 127,
+          "cls": "arterial",
+          "half": 5.7675,
+          "lanes": 3,
+          "lat": 7.2,
+          "fromV": 6.3,
+          "toV": 11,
+          "angIn": 0,
+          "angOut": -3,
+          "len": 1757,
+          "ends": 58
+         },
+         "yaw": 1.43,
+         "id": "veh:visitor:1591",
+         "model": "sedan",
+         "x": -1468.4,
+         "z": -227.3,
+         "moving": true,
+         "braking": true,
+         "speed": 4.215826209471855
+        }
+       ]
+      },
+      {
+       "t": 248,
+       "at": [
+        {
+         "where": {
+          "seg": 44,
+          "of": 162,
+          "cls": "residential",
+          "half": 5.8945,
+          "lanes": 2,
+          "lat": -0.4,
+          "fromV": 7.7,
+          "toV": 11.2,
+          "angIn": 61,
+          "angOut": 29,
+          "len": 1123,
+          "ends": 257
+         },
+         "yaw": -0.91,
+         "id": "veh:visitor:1474",
+         "model": "economy",
+         "x": -1298.9,
+         "z": -359.9,
+         "moving": true,
+         "braking": true,
+         "speed": 2.64
+        }
+       ]
+      },
+      {
+       "t": 251,
+       "at": [
+        {
+         "where": {
+          "seg": 76,
+          "of": 94,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 2.4,
+          "fromV": 0.5,
+          "toV": 0.8,
+          "angIn": -3,
+          "angOut": -3,
+          "len": 907,
+          "ends": 186
+         },
+         "yaw": -3.11,
+         "id": "veh:visitor:1779",
+         "model": "suv",
+         "x": -1472,
+         "z": -368,
+         "moving": true,
+         "braking": false,
+         "speed": 0.5775735836875512
+        }
+       ]
+      },
+      {
+       "t": 252,
+       "at": [
+        {
+         "where": {
+          "seg": 86,
+          "of": 117,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.2,
+          "fromV": 4.9,
+          "toV": 3.2,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1106,
+          "ends": 356
+         },
+         "yaw": -3.45,
+         "id": "veh:visitor:5160",
+         "model": "sedan",
+         "x": -1472,
+         "z": -359.3,
+         "moving": true,
+         "braking": false,
+         "speed": 0.4738896324757026
+        }
+       ]
+      },
+      {
+       "t": 268,
+       "at": [
+        {
+         "where": {
+          "seg": 126,
+          "of": 127,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -3.4,
+          "fromV": 3.9,
+          "toV": 10.6,
+          "angIn": 15,
+          "angOut": null,
+          "len": 1757,
+          "ends": 11
+         },
+         "yaw": 0.16,
+         "id": "veh:visitor:1591",
+         "model": "sedan",
+         "x": -1494.7,
+         "z": -241,
+         "moving": true,
+         "braking": false,
+         "speed": 5.603440000000044
+        }
+       ]
+      },
+      {
+       "t": 269,
+       "at": [
+        {
+         "where": {
+          "seg": 86,
+          "of": 117,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": -1.2,
+          "fromV": 8,
+          "toV": 0.1,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1106,
+          "ends": 352
+         },
+         "yaw": -3.07,
+         "id": "veh:visitor:5160",
+         "model": "sedan",
+         "x": -1475.7,
+         "z": -366.9,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      }
+     ],
+     "car_at_its_spot": [
+      {
+       "t": 31,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": 1.73,
+         "id": "veh:visitor:12901",
+         "model": "suv",
+         "x": -1516.8,
+         "z": -266.3,
+         "moving": false
+        }
+       ]
+      },
+      {
+       "t": 34,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 123,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": 0,
+          "fromV": 6.7,
+          "toV": 7.5,
+          "angIn": null,
+          "angOut": -64,
+          "len": 1362,
+          "ends": 7
+         },
+         "yaw": -0.1,
+         "id": "veh:npc:272826849:0",
+         "model": "suv",
+         "x": -1521.1,
+         "z": -262.9,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 100,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 108,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": 0,
+          "fromV": 0.3,
+          "toV": 33.1,
+          "angIn": null,
+          "angOut": -49,
+          "len": 1368,
+          "ends": 0
+         },
+         "yaw": -3.04,
+         "id": "veh:visitor:9061",
+         "model": "sedan",
+         "x": -1319.6,
+         "z": -396.3,
+         "moving": true,
+         "braking": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 269,
+       "at": [
+        {
+         "where": {
+          "seg": 126,
+          "of": 127,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -1.9,
+          "fromV": 6.9,
+          "toV": 7.6,
+          "angIn": 15,
+          "angOut": null,
+          "len": 1757,
+          "ends": 8
+         },
+         "yaw": 0.13,
+         "id": "veh:visitor:1591",
+         "model": "sedan",
+         "x": -1495.6,
+         "z": -246.7,
+         "moving": true,
+         "braking": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 285,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 132,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 8.7,
+          "toV": 36.6,
+          "angIn": null,
+          "angOut": -80,
+          "len": 1116,
+          "ends": 9
+         },
+         "yaw": 0.31,
+         "id": "veh:npc:272916128:3",
+         "model": "suv",
+         "x": -1318.5,
+         "z": -480,
+         "moving": true,
+         "braking": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      },
+      {
+       "t": 298,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 154,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": 0,
+          "fromV": 0.1,
+          "toV": 11.4,
+          "angIn": null,
+          "angOut": -34,
+          "len": 1050,
+          "ends": 0
+         },
+         "yaw": -0.48,
+         "id": "veh:npc:261539316:3",
+         "model": "compact_ev",
+         "x": -1246,
+         "z": -240.1,
+         "moving": true,
+         "braking": false,
+         "speed": 4.2749999999999995
+        }
+       ]
+      }
+     ],
+     "car_centre_off_road": [
+      {
+       "t": 52,
+       "at": [
+        {
+         "where": {
+          "seg": 87,
+          "of": 212,
+          "cls": "residential",
+          "half": 6.9135,
+          "lanes": 2,
+          "lat": -3.6,
+          "fromV": 13.7,
+          "toV": 6.3,
+          "angIn": 30,
+          "angOut": 59,
+          "len": 1146,
+          "ends": 435
+         },
+         "yaw": 1.21,
+         "id": "veh:visitor:6802",
+         "model": "economy",
+         "x": -1446.8,
+         "z": -353.1,
+         "moving": true,
+         "braking": true,
+         "speed": 4.393280268603091
+        }
+       ]
+      },
+      {
+       "t": 91,
+       "at": [
+        {
+         "where": {
+          "seg": 51,
+          "of": 170,
+          "cls": "residential",
+          "half": 6.9135,
+          "lanes": 2,
+          "lat": -3.6,
+          "fromV": 10.4,
+          "toV": 9.6,
+          "angIn": 30,
+          "angOut": 59,
+          "len": 958,
+          "ends": 358
+         },
+         "yaw": 1.21,
+         "id": "veh:visitor:4910",
+         "model": "compact_ev",
+         "x": -1443.7,
+         "z": -352,
+         "moving": true,
+         "braking": true,
+         "speed": 2.786739999999898
+        }
+       ]
+      },
+      {
+       "t": 91,
+       "at": [
+        {
+         "where": {
+          "seg": 2,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -8.3,
+          "fromV": 4.3,
+          "toV": 11.3,
+          "angIn": 0,
+          "angOut": 1,
+          "len": 1167,
+          "ends": 27
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1558.8,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 92,
+       "at": [
+        {
+         "where": {
+          "seg": 51,
+          "of": 170,
+          "cls": "residential",
+          "half": 6.9135,
+          "lanes": 2,
+          "lat": -3.6,
+          "fromV": 14,
+          "toV": 6.1,
+          "angIn": 30,
+          "angOut": 59,
+          "len": 958,
+          "ends": 362
+         },
+         "yaw": 1.21,
+         "id": "veh:visitor:4910",
+         "model": "compact_ev",
+         "x": -1447,
+         "z": -353.2,
+         "moving": true,
+         "braking": false,
+         "speed": 3.7063399999998867
+        }
+       ]
+      },
+      {
+       "t": 92,
+       "at": [
+        {
+         "where": {
+          "seg": 2,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -8.1,
+          "fromV": 4.5,
+          "toV": 11.1,
+          "angIn": 0,
+          "angOut": 1,
+          "len": 1167,
+          "ends": 28
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559.1,
+         "z": -137.6,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 93,
+       "at": [
+        {
+         "where": {
+          "seg": 2,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -8.3,
+          "fromV": 4.5,
+          "toV": 11,
+          "angIn": 0,
+          "angOut": 1,
+          "len": 1167,
+          "ends": 28
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1558.8,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 99,
+       "at": [
+        {
+         "where": {
+          "seg": 4,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -7.8,
+          "fromV": 10.9,
+          "toV": 1.9,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 59
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 101,
+       "at": [
+        {
+         "where": {
+          "seg": 5,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -7.9,
+          "fromV": 1.9,
+          "toV": 11,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 63
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559.1,
+         "z": -137.6,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 102,
+       "at": [
+        {
+         "where": {
+          "seg": 5,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -8.1,
+          "fromV": 2.1,
+          "toV": 10.7,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 63
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1558.8,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 103,
+       "at": [
+        {
+         "where": {
+          "seg": 5,
+          "of": 198,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -8.1,
+          "fromV": 4,
+          "toV": 8.8,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 65
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1558.9,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 118,
+       "at": [
+        {
+         "where": {
+          "seg": 12,
+          "of": 198,
+          "cls": "arterial",
+          "half": 5.811,
+          "lanes": 3,
+          "lat": 81.4,
+          "fromV": 11,
+          "toV": 3.4,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 161
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559.1,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 123,
+       "at": [
+        {
+         "where": {
+          "seg": 16,
+          "of": 198,
+          "cls": "arterial",
+          "half": 5.795,
+          "lanes": 3,
+          "lat": 81.4,
+          "fromV": 11.2,
+          "toV": 7.1,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 227
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559.1,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 127,
+       "at": [
+        {
+         "where": {
+          "seg": 20,
+          "of": 198,
+          "cls": "arterial",
+          "half": 5.828,
+          "lanes": 3,
+          "lat": 81.4,
+          "fromV": 17.3,
+          "toV": 1.6,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1167,
+          "ends": 275
+         },
+         "yaw": 1.73,
+         "id": "veh:npc:263388615:10",
+         "model": "suv",
+         "x": -1559.1,
+         "z": -137.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 143,
+       "at": [
+        {
+         "where": {
+          "seg": 52,
+          "of": 126,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 353.6,
+          "toV": 55.1,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1084,
+          "ends": 452
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1637.9,
+         "z": -359.2,
+         "moving": true,
+         "braking": false,
+         "speed": 9.312556294439872
+        }
+       ]
+      },
+      {
+       "t": 151,
+       "at": [
+        {
+         "where": {
+          "seg": 52,
+          "of": 126,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 397.5,
+          "toV": 11.2,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1084,
+          "ends": 408
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1609.7,
+         "z": -325.6,
+         "moving": true,
+         "braking": true,
+         "speed": 0.976519999999949
+        }
+       ]
+      },
+      {
+       "t": 156,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": -1.41,
+         "id": "veh:npc:273119820:4",
+         "model": "suv",
+         "x": -1637.6,
+         "z": -168.4,
+         "moving": false
+        }
+       ]
+      },
+      {
+       "t": 204,
+       "at": [
+        {
+         "where": {
+          "seg": 71,
+          "of": 126,
+          "cls": "residential",
+          "half": 5.9165,
+          "lanes": 2,
+          "lat": -12.1,
+          "fromV": 1.4,
+          "toV": 8.8,
+          "angIn": 0,
+          "angOut": -86,
+          "len": 1084,
+          "ends": 191
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1608.3,
+         "z": -323.9,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 204,
+       "at": [
+        {
+         "where": {
+          "seg": 47,
+          "of": 119,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 352.5,
+          "toV": 56.3,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1034,
+          "ends": 447
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062267:0",
+         "model": "suv",
+         "x": -1638.7,
+         "z": -360.1,
+         "moving": true,
+         "braking": false,
+         "speed": 9.499848534183139
+        }
+       ]
+      },
+      {
+       "t": 218,
+       "at": [
+        {
+         "where": {
+          "seg": 86,
+          "of": 117,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 3.6,
+          "toV": 4.5,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1106,
+          "ends": 357
+         },
+         "yaw": -2.98,
+         "id": "veh:visitor:5160",
+         "model": "sedan",
+         "x": -1471.8,
+         "z": -361,
+         "moving": false,
+         "braking": false,
+         "speed": 3.1883899707225655e-9
+        }
+       ]
+      },
+      {
+       "t": 225,
+       "at": [
+        {
+         "where": {
+          "seg": 14,
+          "of": 206,
+          "cls": "residential",
+          "half": 5.1175,
+          "lanes": 2,
+          "lat": -1.8,
+          "fromV": 117.7,
+          "toV": 20.4,
+          "angIn": -77,
+          "angOut": -30,
+          "len": 1563,
+          "ends": 314
+         },
+         "yaw": -1.64,
+         "id": "veh:visitor:41",
+         "model": "economy",
+         "x": -1638.4,
+         "z": -413.5,
+         "moving": true,
+         "braking": false,
+         "speed": 9.881728160789919
+        }
+       ]
+      },
+      {
+       "t": 233,
+       "at": [
+        {
+         "where": {
+          "seg": 47,
+          "of": 119,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 397,
+          "toV": 11.7,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1034,
+          "ends": 403
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062267:0",
+         "model": "suv",
+         "x": -1610,
+         "z": -326,
+         "moving": true,
+         "braking": true,
+         "speed": 0.9532599999999745
+        }
+       ]
+      },
+      {
+       "t": 268,
+       "at": [
+        {
+         "where": {
+          "seg": 93,
+          "of": 136,
+          "cls": "arterial",
+          "half": 6.823,
+          "lanes": 4,
+          "lat": -16,
+          "fromV": 3.8,
+          "toV": 0.1,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1072,
+          "ends": 166
+         },
+         "yaw": -2.98,
+         "id": "veh:npc:263355914:2",
+         "model": "economy",
+         "x": -1470.8,
+         "z": -355.2,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 268,
+       "at": [
+        {
+         "where": {
+          "seg": 50,
+          "of": 214,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 5.4,
+          "toV": 1.7,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1606,
+          "ends": 623
+         },
+         "yaw": -2.98,
+         "id": "veh:commuter:782",
+         "model": "sedan",
+         "x": -1471.4,
+         "z": -358.9,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 269,
+       "at": [
+        {
+         "where": {
+          "seg": 79,
+          "of": 94,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 1.9,
+          "toV": 6.3,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 907,
+          "ends": 180
+         },
+         "yaw": -2.99,
+         "id": "veh:visitor:1779",
+         "model": "suv",
+         "x": -1472.4,
+         "z": -364.9,
+         "moving": true,
+         "braking": true,
+         "speed": 3.305814292664259
+        }
+       ]
+      },
+      {
+       "t": 272,
+       "at": [
+        {
+         "where": {
+          "seg": 87,
+          "of": 117,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 1.2,
+          "toV": 5.9,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1106,
+          "ends": 351
+         },
+         "yaw": -2.98,
+         "id": "veh:visitor:5160",
+         "model": "sedan",
+         "x": -1475.4,
+         "z": -361.7,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 274,
+       "at": [
+        {
+         "where": {
+          "seg": 51,
+          "of": 214,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 0.7,
+          "toV": 9.3,
+          "angIn": 0,
+          "angOut": -90,
+          "len": 1606,
+          "ends": 625
+         },
+         "yaw": -2.98,
+         "id": "veh:commuter:782",
+         "model": "sedan",
+         "x": -1469.7,
+         "z": -348.7,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 275,
+       "at": [
+        {
+         "where": {
+          "seg": 51,
+          "of": 214,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 1,
+          "toV": 8.9,
+          "angIn": 0,
+          "angOut": -90,
+          "len": 1606,
+          "ends": 626
+         },
+         "yaw": -2.98,
+         "id": "veh:commuter:782",
+         "model": "sedan",
+         "x": -1469.7,
+         "z": -348.3,
+         "moving": true,
+         "braking": false,
+         "speed": 0.9415921871729256
+        }
+       ]
+      },
+      {
+       "t": 280,
+       "at": [
+        {
+         "where": {
+          "seg": 52,
+          "of": 218,
+          "cls": "residential",
+          "half": 4.314,
+          "lanes": 2,
+          "lat": 1.7,
+          "fromV": 6.4,
+          "toV": 1.7,
+          "angIn": -1,
+          "angOut": 0,
+          "len": 1691,
+          "ends": 679
+         },
+         "yaw": -2.99,
+         "id": "veh:visitor:11814",
+         "model": "compact_ev",
+         "x": -1472.3,
+         "z": -364,
+         "moving": false,
+         "braking": false,
+         "speed": 0.14917920830002135
+        }
+       ]
+      }
+     ],
+     "car_car": [
+      {
+       "t": 56,
+       "at": [
+        {
+         "where": {
+          "seg": 0,
+          "of": 263,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": 0,
+          "fromV": 4.9,
+          "toV": 6.7,
+          "angIn": null,
+          "angOut": -68,
+          "len": 1454,
+          "ends": 5
+         },
+         "yaw": -0.16,
+         "id": "veh:npc:263645807:4",
+         "model": "economy",
+         "x": -1521.5,
+         "z": -265.6,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        },
+        {
+         "where": {
+          "seg": 5,
+          "of": 123,
+          "cls": "service",
+          "half": 3,
+          "lanes": 2,
+          "lat": 25.3,
+          "fromV": 14.2,
+          "toV": 21.1,
+          "angIn": -45,
+          "angOut": 0,
+          "len": 1362,
+          "ends": 63
+         },
+         "yaw": -0.1,
+         "id": "veh:npc:272826849:0",
+         "model": "suv",
+         "x": -1521.1,
+         "z": -262.9,
+         "moving": false,
+         "braking": false,
+         "speed": 0
+        }
+       ]
+      },
+      {
+       "t": 295,
+       "at": [
+        {
+         "where": {
+          "seg": 81,
+          "of": 96,
+          "cls": "arterial",
+          "half": 5.776,
+          "lanes": 3,
+          "lat": 0,
+          "fromV": 11.1,
+          "toV": 10.5,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1223,
+          "ends": 238
+         },
+         "yaw": -1.41,
+         "id": "veh:npc:262403182:10",
+         "model": "delivery_van",
+         "x": -1487,
+         "z": -218.7,
+         "moving": false,
+         "braking": true,
+         "speed": 0
+        },
+        {
+         "where": {
+          "seg": 92,
+          "of": 118,
+          "cls": "arterial",
+          "half": 5.776,
+          "lanes": 3,
+          "lat": 0,
+          "fromV": 19.5,
+          "toV": 2.1,
+          "angIn": 0,
+          "angOut": 0,
+          "len": 1147,
+          "ends": 429
+         },
+         "yaw": -1.41,
+         "id": "veh:npc:272814706:0",
+         "model": "delivery_van",
+         "x": -1493.1,
+         "z": -217.7,
+         "moving": true,
+         "braking": true,
+         "speed": 0.8964508256742322
+        }
+       ]
+      }
+     ],
+     "car_in_building": [
+      {
+       "t": 142,
+       "at": [
+        {
+         "where": {
+          "seg": 52,
+          "of": 126,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 350.7,
+          "toV": 58,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1084,
+          "ends": 455
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1639.8,
+         "z": -361.4,
+         "moving": true,
+         "braking": false,
+         "speed": 9.312556294439872
+        }
+       ]
+      },
+      {
+       "t": 143,
+       "at": [
+        {
+         "where": {
+          "seg": 52,
+          "of": 126,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 360,
+          "toV": 48.7,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1084,
+          "ends": 445
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062268:13",
+         "model": "economy",
+         "x": -1633.8,
+         "z": -354.3,
+         "moving": true,
+         "braking": false,
+         "speed": 9.312556294439872
+        }
+       ]
+      },
+      {
+       "t": 156,
+       "at": [
+        {
+         "where": "no route",
+         "yaw": -1.41,
+         "id": "veh:npc:273119820:4",
+         "model": "suv",
+         "x": -1637.6,
+         "z": -168.4,
+         "moving": false
+        }
+       ]
+      },
+      {
+       "t": 204,
+       "at": [
+        {
+         "where": {
+          "seg": 47,
+          "of": 119,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 349.4,
+          "toV": 59.3,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1034,
+          "ends": 450
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062267:0",
+         "model": "suv",
+         "x": -1640.6,
+         "z": -362.4,
+         "moving": true,
+         "braking": false,
+         "speed": 9.499848534183139
+        }
+       ]
+      },
+      {
+       "t": 204,
+       "at": [
+        {
+         "where": {
+          "seg": 47,
+          "of": 119,
+          "cls": "residential",
+          "half": 4.5455,
+          "lanes": 2,
+          "lat": -1.7,
+          "fromV": 358.5,
+          "toV": 50.2,
+          "angIn": -31,
+          "angOut": -56,
+          "len": 1034,
+          "ends": 441
+         },
+         "yaw": -2.44,
+         "id": "veh:npc:273062267:0",
+         "model": "suv",
+         "x": -1634.8,
+         "z": -355.5,
+         "moving": true,
+         "braking": false,
+         "speed": 9.499848534183139
+        }
+       ]
+      },
+      {
+       "t": 224,
+       "at": [
+        {
+         "where": {
+          "seg": 14,
+          "of": 206,
+          "cls": "residential",
+          "half": 5.1175,
+          "lanes": 2,
+          "lat": -1.8,
+          "fromV": 114.4,
+          "toV": 23.7,
+          "angIn": -77,
+          "angOut": -30,
+          "len": 1563,
+          "ends": 310
+         },
+         "yaw": -1.64,
+         "id": "veh:visitor:41",
+         "model": "economy",
+         "x": -1641.7,
+         "z": -413.7,
+         "moving": true,
+         "braking": false,
+         "speed": 9.881728160789919
+        }
+       ]
+      }
+     ],
+     "ped_in_building": [
+      {
+       "t": 238,
+       "at": [
+        {
+         "yaw": 1.73,
+         "id": "npc:85562525:7",
+         "x": -1327.8,
+         "z": -223.1,
+         "moving": true,
+         "activity": "to home",
+         "mode": "walk",
+         "kerbWait": false,
+         "speed": 0.44258735795117254
+        }
+       ]
+      }
+     ]
+    },
+    "fleetBikes": 1069,
+    "bikesSeenAnywhere": 76,
+    "solid": {
+     "car_road": 18011,
+     "road_unresolved": 21910,
+     "frames": 11972,
+     "agents": 3979330,
+     "car_car": 373323,
+     "car_parked": 77978,
+     "ped_car": 8185,
+     "ped_wall": 549,
+     "ped_road": 627,
+     "ped_ped": 14691,
+     "ahead_pairs": 4371,
+     "ahead_yields": 4188,
+     "unresolved": 47070,
+     "cost": {
+      "frames": 11972,
+      "total": 139477.49999850988,
+      "plan": 26621.20000040531,
+      "drive": 34830.699999541044,
+      "solid": 26517.999999016523
+     }
+    },
+    "frameFps": 22.9,
+    "models": {
+     "suv": 13452,
+     "economy": 33324,
+     "sedan": 24858,
+     "delivery_van": 8895,
+     "compact_ev": 14627,
+     "pickup": 6046,
+     "sports": 2410,
+     "taxi": 4493,
+     "patrol": 2112,
+     "bike": 11898,
+     "box_truck": 71
+    },
+    "keysOf": {
+     "v": [
+      "id",
+      "vehicle",
+      "model",
+      "shade",
+      "condition",
+      "plate",
+      "damage",
+      "x",
+      "z",
+      "yaw",
+      "moving",
+      "parked",
+      "lock",
+      "detail",
+      "_bx",
+      "_bz",
+      "_byaw",
+      "_held",
+      "_cached",
+      "_solid"
+     ],
+     "p": [
+      "id",
+      "person",
+      "x",
+      "z",
+      "yaw",
+      "half",
+      "cls",
+      "moving",
+      "mode",
+      "walk",
+      "fromCar",
+      "toCar",
+      "carAt",
+      "activity",
+      "detail",
+      "stepLift",
+      "kerbWait",
+      "speed",
+      "_bx",
+      "_bz",
+      "_byaw",
+      "_solid"
+     ]
+    },
+    "longestStalls": [
+     {
+      "s": 297,
+      "open": true,
+      "model": "sedan",
+      "x": -1309,
+      "z": -265,
+      "road": true,
+      "shade": 0.8265367459971458,
+      "condition": 100,
+      "plate": "3HFS527",
+      "damage": null,
+      "half": 5.7285,
+      "cls": "arterial",
+      "ends": 0.6102096502720542,
+      "routeD": 1323.280833808838,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.92,
+       "bodyWidth": 1.84
+      },
+      "moving": true,
+      "speed": 10.064720067226071,
+      "braking": false,
+      "signal": 0,
+      "reason": "the car ahead",
+      "behind": -0.06644368171691895,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1308.5712884280692,
+      "_bz": -265.29233469436076,
+      "_byaw": 1.731212345446225,
+      "_held": 0
+     },
+     {
+      "s": 281,
+      "open": true,
+      "model": "compact_ev",
+      "x": -1541,
+      "z": -331,
+      "road": true,
+      "shade": 0.5591826245654374,
+      "condition": 100,
+      "plate": "5KUR963",
+      "damage": null,
+      "half": 5.189,
+      "cls": "residential",
+      "ends": 150.58056223659378,
+      "routeD": 1223.932243912882,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.15,
+       "bodyWidth": 1.77
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": 10.435818672180176,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1571.4364516677697,
+      "_bz": -502.15423740482515,
+      "_byaw": 0.30366547480853395,
+      "_held": 178.00289999999973
+     },
+     {
+      "s": 266,
+      "open": true,
+      "model": "suv",
+      "x": -1521,
+      "z": -263,
+      "road": false,
+      "shade": 0.9958263128064573,
+      "condition": 100,
+      "plate": "3ALT188",
+      "damage": null,
+      "half": 5.8635,
+      "cls": "residential",
+      "ends": 303.333155954573,
+      "routeD": 303.333155954573,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.23,
+       "bodyWidth": 1.94
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": -229.64966487884521,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1591.747098168505,
+      "_bz": -274.5465542439351,
+      "_byaw": -2.985582182307106,
+      "_held": 1288448.2689000082
+     },
+     {
+      "s": 261,
+      "open": true,
+      "model": "sedan",
+      "x": -1603,
+      "z": -215,
+      "road": true,
+      "shade": 0.8459874289110303,
+      "condition": 100,
+      "plate": "6ALT189",
+      "damage": null,
+      "half": 5.828,
+      "cls": "arterial",
+      "ends": 208.1252042367652,
+      "routeD": 208.1252042367652,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.92,
+       "bodyWidth": 1.84
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": 11.934826135635376,
+      "held": 0,
+      "detail": 2,
+      "_bx": -1756.0789257377141,
+      "_bz": -190.82571133800766,
+      "_byaw": 1.7304085198287664,
+      "_held": 154.80279999999993
+     },
+     {
+      "s": 249,
+      "open": true,
+      "model": "sedan",
+      "x": -1603,
+      "z": -202,
+      "road": true,
+      "shade": 0.3818889674730599,
+      "condition": 100,
+      "plate": "5XCK772",
+      "damage": null,
+      "half": 5.792,
+      "cls": "arterial",
+      "ends": 975.7796526999696,
+      "routeD": 975.7796526999696,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.92,
+       "bodyWidth": 1.84
+      },
+      "moving": false,
+      "speed": 1.4759281526412749e-7,
+      "braking": false,
+      "signal": 1,
+      "reason": "the car ahead",
+      "behind": 30.61593008041382,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1603.3993185327222,
+      "_bz": -202.44226999263995,
+      "_byaw": -1.4111169370657255,
+      "_held": 0
+     },
+     {
+      "s": 244,
+      "open": true,
+      "model": "suv",
+      "x": -1344,
+      "z": -256,
+      "road": true,
+      "shade": 0.3273445777595043,
+      "condition": 100,
+      "plate": "2EDC535",
+      "damage": null,
+      "half": 3,
+      "cls": "service",
+      "ends": 0.5377248374636565,
+      "routeD": 916.2326789549495,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.23,
+       "bodyWidth": 1.94
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": 23.34332585334778,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1337.1048912966673,
+      "_bz": -270.7355890780124,
+      "_byaw": -1.4285116825342932,
+      "_held": 100.0026999999997
+     },
+     {
+      "s": 244,
+      "open": true,
+      "model": "economy",
+      "x": -1521,
+      "z": -266,
+      "road": false,
+      "shade": 0.07319192821159959,
+      "condition": 100,
+      "plate": "5YJM484",
+      "damage": null,
+      "half": 6.7205,
+      "cls": "arterial",
+      "ends": 110.9649350906431,
+      "routeD": 110.9649350906431,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 3.64,
+       "bodyWidth": 1.854
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": false,
+      "signal": -1,
+      "reason": "the car ahead",
+      "behind": 234.57295656204224,
+      "held": 4.2663999999999636,
+      "detail": 0,
+      "_bx": -1485.5148369563576,
+      "_bz": -334.82581509454616,
+      "_byaw": -1.0098729550102126,
+      "_held": 2030184.779500031
+     },
+     {
+      "s": 222,
+      "open": true,
+      "model": "economy",
+      "x": -1604,
+      "z": -215,
+      "road": true,
+      "shade": 0.5089368920307606,
+      "condition": 100,
+      "plate": "6WAC190",
+      "damage": null,
+      "half": 5.828,
+      "cls": "arterial",
+      "ends": 277.3888323169212,
+      "routeD": 277.3888323169212,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 3.64,
+       "bodyWidth": 1.854
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": 31.38106369972229,
+      "held": 0,
+      "detail": 2,
+      "_bx": -1757.7526438549323,
+      "_bz": -190.55631740576067,
+      "_byaw": 1.7303795653130474,
+      "_held": 156.00269999999992
+     },
+     {
+      "s": 219,
+      "open": true,
+      "model": "economy",
+      "x": -1445,
+      "z": -223,
+      "road": true,
+      "shade": 0.14626254350878298,
+      "condition": 100,
+      "plate": "2TEE351",
+      "damage": null,
+      "half": 5.753,
+      "cls": "arterial",
+      "ends": 352.14566201653975,
+      "routeD": 1458.9321544311097,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 3.64,
+       "bodyWidth": 1.854
+      },
+      "moving": false,
+      "speed": 0,
+      "braking": true,
+      "signal": 0,
+      "reason": null,
+      "behind": 37.624419927597046,
+      "held": 0,
+      "detail": 3,
+      "_bx": -1119.9682551556189,
+      "_bz": -275.31565098831453,
+      "_byaw": -1.4109870384247685,
+      "_held": 328.7559
+     },
+     {
+      "s": 212,
+      "open": true,
+      "model": "suv",
+      "x": -1585,
+      "z": -233,
+      "road": true,
+      "shade": 0.6257770261727273,
+      "condition": 100,
+      "plate": "7GNJ947",
+      "damage": null,
+      "half": 5.8635,
+      "cls": "residential",
+      "ends": 80.18296298181518,
+      "routeD": 80.18296298181518,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.23,
+       "bodyWidth": 1.94
+      },
+      "moving": false,
+      "speed": 6.660690598596886e-12,
+      "braking": false,
+      "signal": 1,
+      "reason": "the car ahead",
+      "behind": -282.9749319553375,
+      "held": 11.999400000000035,
+      "detail": 1,
+      "_bx": -1585.112804319536,
+      "_bz": -233.14695801120592,
+      "_byaw": -2.9730068235077827,
+      "_held": 0
+     },
+     {
+      "s": 207,
+      "open": true,
+      "model": "sports",
+      "x": -1598,
+      "z": -321,
+      "road": true,
+      "shade": 0.4495764288585633,
+      "condition": 100,
+      "plate": "2VWL847",
+      "damage": null,
+      "half": 5.8635,
+      "cls": "residential",
+      "ends": 95.34440796379693,
+      "routeD": 95.34440796379693,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.52,
+       "bodyWidth": 1.901
+      },
+      "moving": false,
+      "speed": 0.002927944605006316,
+      "braking": false,
+      "signal": 1,
+      "reason": "the car ahead",
+      "behind": -319.7779264450073,
+      "held": 0,
+      "detail": 1,
+      "_bx": -1586.2551328096342,
+      "_bz": -239.92000817710147,
+      "_byaw": -2.9789802294254795,
+      "_held": 81.05549999999918
+     },
+     {
+      "s": 200,
+      "open": true,
+      "model": "sedan",
+      "x": -1302,
+      "z": -148,
+      "road": true,
+      "shade": 0.691645200829953,
+      "condition": 100,
+      "plate": "7BLK333",
+      "damage": null,
+      "half": 5.9245,
+      "cls": "residential",
+      "ends": 3.970694144000319,
+      "routeD": 3.970694144000319,
+      "routeSide": {
+       "lead": 4.5,
+       "bodyLength": 4.92,
+       "bodyWidth": 1.84
+      },
+      "moving": true,
+      "speed": 9.359679999999885,
+      "braking": false,
+      "signal": 0,
+      "reason": null,
+      "behind": -289.2077889442444,
+      "held": 0,
+      "detail": 2,
+      "_bx": -1301.808986317695,
+      "_bz": -151.79371711860804,
+      "_byaw": -0.021058195608501862,
+      "_held": 342.5058999999997
+     }
+    ],
+    "roadStanders": [
+     {
+      "id": "npc:263385387:4",
+      "seconds": 4,
+      "x": -1441,
+      "z": -226,
+      "act": {
+       "to home": 8,
+       "waiting to cross": 8
+      }
+     },
+     {
+      "id": "npc:263404700:4",
+      "seconds": 4,
+      "x": -1441,
+      "z": -225,
+      "act": {
+       "to home": 14
+      }
+     },
+     {
+      "id": "npc:263404710:5",
+      "seconds": 3,
+      "x": -1440,
+      "z": -223,
+      "act": {
+       "to work": 12
+      }
+     },
+     {
+      "id": "npc:272936392:6",
+      "seconds": 3,
+      "x": -1340,
+      "z": -244,
+      "act": {
+       "to home": 11
+      }
+     },
+     {
+      "id": "npc:272826848:6",
+      "seconds": 2,
+      "x": -1588,
+      "z": -322,
+      "act": {
+       "out for a walk": 8
+      }
+     },
+     {
+      "id": "npc:263347477:7",
+      "seconds": 2,
+      "x": -1539,
+      "z": -332,
+      "act": {
+       "to home": 7,
+       "letting them by": 1
+      }
+     },
+     {
+      "id": "npc:263639602:1",
+      "seconds": 2,
+      "x": -1340,
+      "z": -260,
+      "act": {
+       "out for a walk": 6
+      }
+     },
+     {
+      "id": "npc:272632260:1",
+      "seconds": 2,
+      "x": -1585,
+      "z": -232,
+      "act": {
+       "out for a walk": 6
+      }
+     },
+     {
+      "id": "npc:258906930:0",
+      "seconds": 1,
+      "x": -1440,
+      "z": -222,
+      "act": {
+       "to work": 5
+      }
+     },
+     {
+      "id": "npc:263347504:2",
+      "seconds": 1,
+      "x": -1351,
+      "z": -255,
+      "act": {
+       "out for a walk": 5
+      }
+     },
+     {
+      "id": "npc:272936376:0",
+      "seconds": 1,
+      "x": -1588,
+      "z": -316,
+      "act": {
+       "to home": 5
+      }
+     },
+     {
+      "id": "npc:272832740:0",
+      "seconds": 1,
+      "x": -1288,
+      "z": -361,
+      "act": {
+       "to home": 5
+      }
+     }
+    ],
+    "sampleRate": 3.1
+   }
+  }
+ ],
+ "failedRequests": [
+  "404 /favicon.ico"
+ ],
+ "exceptions": [],
+ "state": {
+  "loaded": true,
+  "waiting": [],
+  "city": true,
+  "guest": {
+   "ready": true,
+   "strip": "city"
+  },
+  "step": "Setting the tree pits in the pavement"
+ }
+}

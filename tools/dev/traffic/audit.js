@@ -63,6 +63,7 @@ const mark = (kind, key, on, who = [], objs = []) => {
 };
 const last = new Map(), stillSince = new Map(), maxIn = { cars: 0, bikes: 0, people: 0, buses: 0 }, seen = { cars: new Set(), bikes: new Set(), people: new Set() };
 const stops = []; let samples = 0, frames0 = performance.now();
+const parkedSeen = { street: new Set(), off: new Set() }, parkedSamples = { street: 0, off: 0 };
 // The same hour for every run (the fleet keeps real time otherwise: two runs an hour apart are
 // two different cities): window.__auditHour, held (kerbsideCity().time.hold), then 20 s to settle.
 if (window.__auditHour != null && c.time?.hold) { c.time.hold(Number(window.__auditHour)); await kb.sleep(20000); }
@@ -121,6 +122,12 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     if (Math.abs(a.x - b.x) > 0.45 || Math.abs(a.z - b.z) > 0.45) continue;
     mark("ped_ped", [a.id, b.id].sort().join("~"), Math.hypot(a.x - b.x, a.z - b.z) < 0.35, [a.id, b.id], [a, b]);
   }
+  // Parked cars in the box: at the kerb (on the street as drawn) or off it (a lot, a drive, a garage).
+  for (const v of V.vehicles) {
+    if (!v.parked || v.moving || v.model === "bike" || !Number.isFinite(v.x) || !inBox(v)) continue;
+    const k = roadAt(v.x, v.z) === true ? "street" : "off";
+    parkedSeen[k].add(v.id); parkedSamples[k] += 1;
+  }
   // vehicles off the road / through buildings / early turns over the kerb; stalls
   for (const v of movers) {
     const B = boxes.get(v.id), sp = speed.get(v.id);
@@ -152,13 +159,21 @@ const fleetBikes = (() => { try { let n = 0; for (const v of (city?.roster?.vehi
 for (const [k, t] of stillSince) stops.push({ id: k, model: k.startsWith("p:") ? "person" : "vehicle", s: (end - t) / 1000, open: true });
 const hist = (list) => ({ n: list.length, over30: list.filter((s) => s.s > 30).length, over60: list.filter((s) => s.s > 60).length, over120: list.filter((s) => s.s > 120).length, max: Math.round(Math.max(0, ...list.map((s) => s.s))) });
 return {
+  parked: { street: parkedSeen.street.size, off: parkedSeen.off.size, streetSamples: parkedSamples.street, offSamples: parkedSamples.off },
   centre: { x: Math.round(centre.x), z: Math.round(centre.z), found: centre.d >= 0 }, box_m: HALF * 2, seconds: Math.round((end - t0) / 1000), samples,
   apiHas: { insideCarriageway: Boolean(api.insideCarriageway), footprintAt: Boolean(city?.footprintAt) },
   maxIn, distinct: { cars: seen.cars.size, bikes: seen.bikes.size, people: seen.people.size },
   episodes: counts, agents: Object.fromEntries(Object.entries(ids).map(([k, s]) => [k, s.size])), seconds_in_state: Object.fromEntries(Object.entries(dur).map(([k, v]) => [k, Math.round(v)])),
   stalls: { cars: hist(stops.filter((s) => s.model !== "person" && s.model !== "bike")), bikes: hist(stops.filter((s) => s.model === "bike")), people: hist(stops.filter((s) => s.model === "person")) },
-  hour: window.__auditHour ?? null, peopleAsDrawn: Boolean(c.drawnPeople), fixes1211: globalThis.__kerbsideFixes1211 !== false,
-  turnBoxes: (() => { const t = c.turnBoxes?.(); return t ? { done: t.done, stats: t.stats, banned: t.banned.length } : null; })(), fixes1210: globalThis.__kerbsideFixes1210 !== false,
+  hour: window.__auditHour ?? null, peopleAsDrawn: Boolean(c.drawnPeople), fixes1211: globalThis.__kerbsideFixes1211 !== false, fixes1212: globalThis.__kerbsideFixes1212 !== false, parkWalk: c.parkWalk?.() || null,
+  turnBoxes: (() => {
+    const t = c.turnBoxes?.(true);
+    if (!t) return null;
+    const hist = { "0-0.3": 0, "0.3-0.6": 0, "0.6-1.5": 0, "1.5-3": 0, "3+": 0 };
+    let unbannedOver = 0;
+    for (const b of t.boxes) { if (b.clear) continue; const o = b.over || 0; hist[o < 0.3 ? "0-0.3" : o < 0.6 ? "0.3-0.6" : o < 1.5 ? "0.6-1.5" : o < 3 ? "1.5-3" : "3+"] += 1; if (!b.banned && o > 0.6) unbannedOver += 1; }
+    return { done: t.done, stats: t.stats, banned: t.banned.length, overHist: hist, unbannedOver, joins: c.routeNet?.().streets?.joins || null };
+  })(), fixes1210: globalThis.__kerbsideFixes1210 !== false,
   examples, fleetBikes, bikesSeenAnywhere: bikesAnywhere.size,
   // (What the last pass set right, and where a city frame's time went: solid.mjs, docs/117.)
   solid: c.solid?.() ?? null,

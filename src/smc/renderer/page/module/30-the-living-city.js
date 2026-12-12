@@ -361,11 +361,11 @@ function setAppMode(mode) {
       if (guest?.ready && guest.api.cityWays) {
         const ways = guest.api.cityWays() || [];
         return { key: streetsKey(guest.region?.name || "guest", ways), region: guest.region?.name || "guest", ways, county: guest.region?.city || null,
-          courts: guest.api.cityCourts?.() || [] };
+          courts: guest.api.cityCourts?.() || [], halves: guest.api.cityDrawnHalves || null };
       }
       if (!hostWorldActive || !(DATA.ways || []).length) return null;
       return { key: streetsKey(REGION_INDEX.host?.name || "host", DATA.ways), region: REGION_INDEX.host?.name || "host", ways: DATA.ways, county: REGION_INDEX.host?.city || null,
-        courts: PARK_EVIDENCE?.court_layout?.courts || [] };
+        courts: PARK_EVIDENCE?.court_layout?.courts || [], halves: typeof drawnHalvesOf === "function" ? drawnHalvesOf : null };
     };
     const onRoad = (x, z) => {
       const guest = guestUnder(x, z);
