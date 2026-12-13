@@ -34,6 +34,7 @@ export const SOLID = {
   brush_s: 1.5,           // ... unless the two are still in one another after this long
   hop_clear_m: 1.6,       // ... and never further than this in a frame at all: past it, it stays and is held (a brush, not a hop)
   probe_m: 1.0,           // one held behind something stays held while that is within this of its nose
+  in_way_s: 0.6,          // ... for this long
   in_way_m: 0.45,         // a parked car is "in the way" of the traffic only where it is this far into a moving car's space
   queue_m: 1.8,           // a car held back behind one going its way is left this much room (m), not its bumper
   parked_skin_m: 0.18,    // a parked car's box is this much smaller to a car under way: a mirror's width is not "in its space"
@@ -123,7 +124,7 @@ export function createSolid(opts = {}) {
   //: step ahead of it). The rules hold those where they are (fleet.mjs Drivers.holdDrawn): held
   //: back and then driven forward into the same thing next frame, a car shook where it stood.
   const log = { fixes: [], pairs: [], inWay: [], blocked: [] };
-  const limits = new Map(), byId = new Map(), brushed = new Map();
+  const limits = new Map(), byId = new Map(), brushed = new Map(), touching = new Map();
   let clock = 0;
   const fix = (kind, o) => { if (log.fixes.length < 400) log.fixes.push({ kind, x: o.x, z: o.z }); };
 
@@ -141,6 +142,7 @@ export function createSolid(opts = {}) {
     const HB = { x: 0, z: 0, yaw: 0 };
     stats.frames += 1; clock += dt;
     if (brushed.size > 400) brushed.clear();
+    if (touching.size > 600) touching.clear();
     log.fixes.length = 0; log.pairs.length = 0; log.inWay.length = 0; log.blocked.length = 0;
     const near = (o) => !focus || (Math.abs(o.x - focus.x) < reach && Math.abs(o.z - focus.z) < reach);
     const cars = vehicles.filter((v) => Number.isFinite(v.x) && near(v) && !v.towed);
@@ -169,7 +171,7 @@ export function createSolid(opts = {}) {
       byId.clear(); for (const v of cars) byId.set(v.id, v);
       for (const [id, oid] of limits) {
         const a = byId.get(id), A = a && boxes.get(id), O = boxes.get(oid);
-        if (!A || !O || a.parked) { limits.delete(id); continue; }
+        if (!A || !O || a.parked || byId.get(oid)?.parked || limits.get(oid) === id) { limits.delete(id); continue; }
         const inline = A.fx * O.fx + A.fz * O.fz > 0.7 && Math.abs((O.x - A.x) * A.fz - (O.z - A.z) * A.fx) < 1.0;
         const on = S.probe_m + (inline && !a.bike ? S.queue_m : 0);
         TB.fx = A.fx; TB.fz = A.fz; TB.hw = A.hw; TB.hl = A.hl + on / 2; TB.x = A.x + A.fx * on / 2; TB.z = A.z + A.fz * on / 2;
@@ -194,11 +196,28 @@ export function createSolid(opts = {}) {
           // (One driven by the rules -- ``sim`` -- keeps its lane by them: it is held for a parked car
           // only where that is well out in its lane, not for a corner its body swings over as it
           // turns. Held for every brush, the traffic stood behind parked cars: 12-12.)
-          const skin = (a.parked ? b : a).sim ? S.in_way_m : S.parked_skin_m;
+          const mv = a.parked ? b : a, skin = mv.sim ? S.in_way_m : S.parked_skin_m;
           pk.hl -= skin; pk.hw -= skin;
           const meets = boxesMeet(A, B);
           pk.hl += skin; pk.hw += skin;
           if (!meets) continue;
+          // (2026-12-13: and not held for it even then. The rules are told it is in the way --
+          // ``inWay`` -- and their driver stops short of it and goes round, over the middle line
+          // where nothing comes. Held here it never did: the driver saw its own way clear, was
+          // held all the same, and the street stood behind it -- most of all a car pulling in to
+          // its own spot between two parked ones, stood half on the pavement for good.)
+          if (mv.sim) {
+            const pkCar = a.parked ? a : b;
+            // (Only one that STAYS in its way: a corner swung over as it turns, a mirror passed, is
+            // nothing to stop for -- told of every touch, the drivers backed up and went round
+            // parked cars that were never in their lane, 176 times in two and a half minutes.)
+            const key = `${mv.id}|${pkCar.id}`, since = touching.get(key);
+            if (since === undefined || clock - since.last > 0.5) touching.set(key, { at: clock, last: clock }); else since.last = clock;
+            const lasted = clock - touching.get(key).at;
+            if (lasted >= S.in_way_s && (mv.ends ?? 99) >= S.road_ends_m && log.inWay.length < 40 && !log.inWay.includes(pkCar)) log.inWay.push(pkCar);
+            stats.hold_by.parked_told = (stats.hold_by.parked_told || 0) + 1;
+            continue;
+          }
         }
         // Which gives way: a parked one shares a moving one's space -- the moving one waits;
         // both parked -- the later id is set along its kerb; both on the move or stopped in
@@ -264,7 +283,8 @@ export function createSolid(opts = {}) {
         // Held from here on, by the rules, until what it met has gone on (``limits``).
         // (``sim``: driven by the rules this frame, on from where it was -- not one put down here.)
         { const k = other.parked ? "parked" : other.moving ? "moving" : "still"; stats.hold_by[k] = (stats.hold_by[k] || 0) + 1; }
-        if (mover.sim && !mover.fixed) { if (limits.get(mover.id) !== other.id || !log.blocked.includes(mover.id)) log.blocked.push(mover.id, other.id); limits.set(mover.id, other.id); }
+        // (Never each held for the other: of two, the one held first stays held, the other goes.)
+        if (mover.sim && !mover.fixed && limits.get(other.id) !== mover.id) { if (limits.get(mover.id) !== other.id || !log.blocked.includes(mover.id)) log.blocked.push(mover.id, other.id); limits.set(mover.id, other.id); }
         // (Never a hop: to be clear of what it has come to overlap -- one alongside it or across
         // it, a lane changed into, a corner cut, a bus's length -- this one would be set back a
         // car's length and more in one frame, in plain sight: a car that vanished from where it

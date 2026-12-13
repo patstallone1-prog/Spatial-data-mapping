@@ -30,7 +30,8 @@ test("the shops round you have their real rooms, the same buildRoom you walk int
   assert.match(view, /peopleLock\.frame\(focus, now\); carsLock\.frame\(focus, now\);\n\s+previewShops\(now\);/);
   assert.match(view, /dropShopPreview\(String\(place\.id\)\);/);
   // Its people stand where its room has them.
-  assert.match(view, /if \(seen\?\.F\) placeInShop\(pos, e\.p, id, seen\.F\);/);
+  // (Someone sat at a table keeps their seat: docs/121.)
+  assert.match(view, /if \(seen\?\.F\) \{ if \(pos\.gesture\?\.kind === "sit"\) pos\.at_y = seen\.F\.y; else placeInShop\(pos, e\.p, id, seen\.F\); \}/);
   // No drawn-in room behind the glass any more: the page's glass is plain glass.
   const page = readFileSync(new URL("../src/smc/renderer/page/module/02-reconstructed-world-objects.js", import.meta.url), "utf8");
   assert.doesNotMatch(page, /GLASS_ROOM|kbRoomAt/);

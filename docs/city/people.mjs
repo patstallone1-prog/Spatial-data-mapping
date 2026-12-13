@@ -627,7 +627,10 @@ export class Streets {
     // planned: the way goes on and turns at the next block.)
     if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     if (!M) return 0;
-    if (to === p) return M.uturn_s;
+    // (Back the way it came in the middle of a street is not driven at all -- a car that tried
+    // turned and turned in the road: it goes on and comes round by the block. Only at a street's
+    // dead end, where there is no going on. 2026-12-13.)
+    if (to === p) return this.edges[n].length > 1 ? TURN_BOX.ban_s : M.uturn_s;
     if (this.edges[n].length < 3) return 0;
     // (Within one junction's own short links the turn is counted where it leaves it.)
     const J = this.junctionOf(n);
@@ -636,7 +639,9 @@ export class Streets {
     const ax = N.x - P.x, az = N.z - P.z, bx = T.x - N.x, bz = T.z - N.z, la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
     const on = (ax * bx + az * bz) / (la * lb), right = (bx * -az + bz * ax) / (la * lb);
     if (on > 0.82) return M.straight_s;
-    if (on < -0.82) return M.uturn_s;
+    // (Doubling back onto another street at one point -- 145 degrees and more -- is a U-turn in
+    // all but name: not planned either, where there is any other way.)
+    if (on < -0.82) return this.edges[n].length > 2 ? TURN_BOX.ban_s : M.uturn_s;
     return right >= 0 ? M.right_s : M.left_s;
   }
   //: Another way from ``a`` to ``b`` for a driver come from ``from``: the blocks in ``avoid``
@@ -669,6 +674,18 @@ export class Streets {
         if (mode === "drive" || bike ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
         let cost = gn + (bike ? this.bikeCost(e) : car ? this.driveCost(e) : e.length);
         if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to);
+        // Nor back the way it came by two turns a few metres apart (over a junction's own short
+        // link, where neither turn alone is one: the cars that circled at such a corner, 12-13).
+        if (car && p >= 0 && this.maneuver) {
+          const P = this.nodes[p], N = this.nodes[n], lp = Math.hypot(N.x - P.x, N.z - P.z);
+          if (lp < U_PIECE_M) {
+            const pk = came.get(key)?.[0], pp = pk === undefined ? -1 : pk === k0 ? (from ?? -1) : came.get(pk)?.[2] ?? -1;
+            if (pp >= 0 && pp !== e.to) {
+              const Q = this.nodes[pp], T = this.nodes[e.to], ax = P.x - Q.x, az = P.z - Q.z, bx = T.x - N.x, bz = T.z - N.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+              if (la > 0.5 && lb > 0.5 && (ax * bx + az * bz) / (la * lb) < -0.6) cost += TURN_BOX.ban_s;
+            }
+          }
+        }
         // (``avoid``: what a stretch costs more just now, in the search's own units -- a jam, a
         // shut road; for a walker, a pavement blocked or crowded: npc-engine.mjs. Infinity: shut.)
         if (avoid) cost += avoid.get(`${n}>${e.to}`) || 0;
@@ -995,6 +1012,8 @@ export const TURN_LEAD = { car: 4.5, long: 6.5 }, LONG_VEHICLE_M = 7;
 //: A drive's path doubling back (more than ROUTE_JOG_RAD) onto a piece shorter than ROUTE_JOG_M
 //: is a jog in the map's nodes, not a turn: Streets.route leaves it out.
 export const ROUTE_JOG_M = 4, ROUTE_JOG_RAD = 2.6;
+//: Two turns with a piece shorter than this between them are judged as one (a U-turn made of two).
+export const U_PIECE_M = 9;
 //: A cyclist's way (Streets.search "bike"): lawful as a car's (one-ways one way, a car's turns),
 //: but weighed for a rider -- each block its length at ``speed_ms`` times: ``track`` on a
 //: separated track, ``lane`` in a painted lane, ``quiet`` on a street with neither, ``wide`` on
@@ -2092,6 +2111,8 @@ export const COUNTER_ROLES = new Set(["barista", "baker", "cook", "server", "bar
 //: normal, half its width and its depth).
 //: How much of a shopper's time inside goes on looking round the shelves, not at the counter.
 export const BROWSE_SHARE = 0.6;
+//: The pace someone walks about a shop's floor at (m/s).
+export const INDOOR_WALK_MS = 1.0;
 export function counterLine(inside) {
   const counter = Math.min(Math.max(1.6, inside.depth * 0.42), 3.4);
   return { counter, staff: counter + 0.85, back: Math.min(inside.depth - 0.7, counter + 2.6), front: Math.max(0.8, counter - 1.1), width: Math.max(0.5, inside.half - 0.7) };
@@ -2189,7 +2210,9 @@ export function indoorSpot(p, a, place, t, lane = null) {
   };
   const [a0, e0] = spot(slot - 1), [a1, e1] = spot(slot);
   const d0 = staff ? e0 : inRow(e0), d1 = staff ? e1 : inRow(e1);
-  const f = Math.min(1, (sec - slot * 18) / 3.5);
+  // (From one spot to the next at a walk, however far: every move took 3.5 s, so a customer
+  // crossed a deep shop at a run, sliding. A walk across the floor takes as long as it is.)
+  const f = Math.min(1, (sec - slot * 18) / Math.max(1.5, Math.min(16, Math.hypot(a1 - a0, d1 - d0) / INDOOR_WALK_MS)));
   const along = a0 + (a1 - a0) * f, deep = d0 + (d1 - d0) * f;
   const moving = f < 1 && Math.hypot(a1 - a0, d1 - d0) > 0.2;
   // Facing out over the counter (staff), or in toward it (customers).

@@ -79,23 +79,31 @@ test("the rules take a car to be where it is drawn: one drawn back along its way
   D.step(0.05, 0, [c], []);
   const st = D.stateOf("c");
   assert.ok(Math.abs(st.d - 300) < 1);
-  // Drawn 40 m back (held behind something the rules did not see), in its lane.
-  const drawn = alongRoute(route, st.d - 40, st.side);
-  const back = D.syncTo("c", drawn.x, drawn.z, route);
-  assert.ok(Math.abs(back - 40) < 0.5 && Math.abs(st.d - 260) < 1, `put back ${back.toFixed(1)} m`);
+  // Held 40 m back by the last pass (behind something the rules did not see): by exactly that.
+  const d0 = st.d;
+  const back = D.syncBack("c", 40);
+  assert.ok(Math.abs(back - 40) < 1e-9 && Math.abs(st.d - (d0 - 40)) < 1e-9, `put back ${back.toFixed(1)} m`);
   assert.ok(st.v <= 0.5, "and all but stopped, as drawn");
+  // Drawn 8 m short of its place some other way (its wheels, the close lock): found on its way.
+  const short = alongRoute(route, st.d - 8, st.side);
+  assert.ok(Math.abs(D.syncTo("c", short.x, short.z, route, 1, short.yaw) - 8) < 0.5);
   // A step's difference is nothing (a wheel's lag, a lane change under way) ...
   const near = alongRoute(route, st.d - 0.4, st.side);
-  assert.equal(D.syncTo("c", near.x, near.z, route), 0);
-  // ... nor is it ever put AHEAD, nor taken to be somewhere off its way altogether.
+  assert.equal(D.syncTo("c", near.x, near.z, route, 1, near.yaw), 0);
+  // ... nor is it ever put AHEAD, nor taken to be somewhere off its way altogether,
   const ahead = alongRoute(route, st.d + 30, st.side);
-  assert.equal(D.syncTo("c", ahead.x, ahead.z, route), 0);
-  assert.equal(D.syncTo("c", drawn.x + 60, drawn.z + 60, route), 0);
-  assert.ok(Math.abs(st.d - 260) < 1);
+  assert.equal(D.syncTo("c", ahead.x, ahead.z, route, 1, ahead.yaw), 0);
+  assert.equal(D.syncTo("c", short.x + 60, short.z + 60, route, 1, short.yaw), 0);
+  // ... nor found on a piece of its way that runs another way than it faces: part way round a
+  // tight turn it was "found" on the leg it came in by and put back there, frame after frame --
+  // a car turning on the spot at the corner (12-13).
+  const was = st.d;
+  assert.equal(D.syncTo("c", short.x, short.z - 3, route, 1, short.yaw + Math.PI), 0, "not onto a piece running the other way");
+  assert.equal(st.d, was);
   // The page tells them after everything that draws a car has had its say.
   const view = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
   assert.match(view, /solid\.settle\(\{[\s\S]{0,900}syncDrawn\(solidCars\)/);
-  assert.match(view, /D\.syncTo\(v\.id, v\.x, v\.z, v\.routeRef/);
+  assert.match(view, /held \? D\.syncBack\(v\.id, v\._held\) : D\.syncTo\(v\.id, v\.x, v\.z, v\.routeRef, 1, v\.yaw\)/);
 });
 
 test("the last pass leaves a queue's room when it holds a car back, and says what stood in its way", () => {
