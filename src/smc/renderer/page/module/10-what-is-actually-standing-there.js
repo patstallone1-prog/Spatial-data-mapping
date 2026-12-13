@@ -571,12 +571,21 @@ function photoOpeningParts(group,feature,includeWindows=false) {
   if(L<.2)return;
   const out=frontageNormalFor(fit);if(!out)return;
   const tx=dx/L,tz=dz/L,[nx,nz]=out,yaw=-Math.atan2(tz,tx);
+  // A front that is composed (its glass, doors and frames built as things: storeExteriorFor) is
+  // the whole of its ground storey. A photographed opening that starts inside that band is not
+  // drawn again as a flat panel, whether or not the composer kept it where the photograph had it:
+  // a white-framed outline stood beside the real window and door, a little off them (the owner,
+  // 2026-12-13: "white lines ... slightly misaligned ... also seen at store windows").
+  // (Only where the composer has an opening of its own: the one it made from this record, or one
+  // standing where this would -- within a hand of touching it along the wall. A stretch of the
+  // band the composer left as wall keeps the photograph's window.)
+  const composed=typeof storeExteriorFor==="function" ? storeExteriorFor(feature) : null;
+  const made=[];
+  for(const f of composed?.facades || []) for(const p of f.openings || []) if(p.v<f.band_height_m) made.push({p,top:f.band_height_m});
   for(const o of fit.openings || []) {
-    if(typeof storeExteriorFor==="function") {
-      const exterior=storeExteriorFor(feature);
-      if(exterior?.facades.some(f=>f.openings.some(p=>p.v<f.band_height_m
-        && p.kerbside_source_record && JSON.stringify(p.kerbside_source_record)===JSON.stringify(o))))continue;
-    }
+    if(made.some(({p,top})=>(p.kerbside_source_record && JSON.stringify(p.kerbside_source_record)===JSON.stringify(o))
+      || (Number.isFinite(o.v) && o.v<top && [o.u,o.w,p.u,p.w].every(Number.isFinite)
+        && Math.abs((o.u+o.w/2)-(p.u+p.w/2))<(o.w+p.w)/2+.15)))continue;
     // By role (coarse_openings.py): a window outline above the ground storey, a door at any other
     // way in on foot. The garages are drawn as garage doors with their kerb (addPhotoGarages),
     // the entry by the door system with its stair or alcove and gate, a gate as part of its entry.

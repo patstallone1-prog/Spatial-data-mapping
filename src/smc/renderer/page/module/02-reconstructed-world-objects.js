@@ -1865,10 +1865,12 @@ const WALL_RELIEF_SHADER = (() => {
     stone: [["ph-stone-ashlar", "ph-stone-rough", "stone-ashlar"], { shade: 1, normal: 1, ao: 0.6, mortar: 0.6 }],
     ceramic_tile: [["tile"], { shade: 1, normal: 0.8, ao: 0.4, mortar: 0.7 }],
     stucco_render: [["ph-stucco-float", "ph-stucco-fine", "ph-stucco-dash", "ph-stucco-float", "stucco-smooth"], { shade: 1, normal: 1, ao: 0.35, mortar: 0 }],
-    wood_siding: [["ph-siding-lap", "lap-narrow", "ph-siding-planks"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
+    // (grain: how much of the wood's grain shows -- bare and stained wood 1, paint fills most of
+    // it; up: the boards stand, the grain runs up the wall. docs/122 section 2.1.)
+    wood_siding: [["ph-siding-lap", "lap-narrow", "ph-siding-planks"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0, grain: 0.35 }],
     vinyl_siding: [["lap-wide"], { shade: 0.3, normal: 1, ao: 0.4, mortar: 0 }],
-    wood_shingle: [["shingle"], { shade: 1, normal: 1, ao: 0.5, mortar: 0 }],
-    board_and_batten: [["board-batten"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0 }],
+    wood_shingle: [["shingle"], { shade: 1, normal: 1, ao: 0.5, mortar: 0, grain: 1, up: 1 }],
+    board_and_batten: [["board-batten"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0, grain: 0.6, up: 1 }],
     concrete: [["ph-concrete-panel", "ph-concrete-cast", "concrete-board"], { shade: 1, normal: 1, ao: 0.45, mortar: 0 }],
   };
   const BY_NAME = { stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
@@ -1882,11 +1884,22 @@ const WALL_RELIEF_SHADER = (() => {
     const v = Math.abs(Math.floor(Number(variant) || 0)), id = list[v % list.length], photo = PHOTOS[id];
     // A scanned wall is laid with its own colour picture (its light and dark about its mean), and
     // has its joints in that picture; a worked-out one with its shade and a grey for its joints.
-    if (photo) return { pattern: id, photo: true, shade: photo.shade * (row[1].photoShade ?? 1), normal: row[1].normal, ao: photo.ao, mortar: 0 };
-    return { pattern: id, shade: row[1].shade, normal: row[1].normal, ao: row[1].ao, mortar: row[1].mortar };
+    // (breakup: the slow unevenness of a painted or rendered wall about its measured colour;
+    // less where the pieces already differ, brick and stone. A scan has its own fine grain.)
+    const breakup = row[1].mortar > 0 ? 0.5 : 1;
+    if (photo) return { pattern: id, photo: true, shade: photo.shade * (row[1].photoShade ?? 1), normal: row[1].normal, ao: photo.ao, mortar: 0, grain: (row[1].grain || 0) * 0.5, up: 0, breakup };
+    return { pattern: id, shade: row[1].shade, normal: row[1].normal, ao: row[1].ao, mortar: row[1].mortar, grain: row[1].grain || 0, up: id === "shingle" || id === "board-batten" ? 1 : 0, breakup };
   }
   const PARS = `
-uniform sampler2D kbWrMap; uniform sampler2D kbWrCol; uniform vec3 kbWrCm; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
+uniform sampler2D kbWrMap; uniform sampler2D kbWrCol; uniform vec3 kbWrCm; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec4 kbWrG; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
+// Value noise that repeats every per cells, so the wall's metres can be wrapped before they are
+// scaled (a float holds a wall's place in the city to a tenth of a millimetre, no finer).
+float kbWrHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+float kbWrVn(vec2 p, vec2 per) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec2 a = mod(i, per), b = mod(i + 1.0, per);
+  return mix(mix(kbWrHash(a), kbWrHash(vec2(b.x, a.y)), f.x), mix(kbWrHash(vec2(a.x, b.y)), kbWrHash(b), f.x), f.y);
+}
 // What the walk finds, for what is drawn after it: how far the surface seen lies from the wall's
 // plane along the wall (metres, in the world), its facing, how much of the sun reaches it.
 vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun = 1.0; float kbWrF = 0.0;`;
@@ -1958,8 +1971,25 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
     float kbWrJoint = (1.0 - smoothstep(0.2, 0.36, kbWrTex.b)) * kbWrS.w;
     kbWrC = mix(kbWrC, vec3(dot(kbWrC, vec3(0.299, 0.587, 0.114))) * 1.12 + 0.02, kbWrJoint);
     kbWrC *= mix(1.0, (0.62 + 0.38 * kbWrTex.b) / (0.62 + 0.38 * kbWrM.x), kbWrS.z);
+    // The wall's own metres, along and up, wrapped every 48 m (docs/122 section 2.2, 2.1).
+    vec2 kbWrMt = mod(kbWrUv / kbWrK.xy, 48.0);
+    // A painted wall is never one value: a slow unevenness of a few per cent about the measured
+    // colour (cells of 3 m and of 0.8 m), its mean over a wall the colour itself.
+    kbWrC *= 1.0 + (kbWrVn(kbWrMt / 3.0, vec2(16.0)) * 0.62 + kbWrVn(kbWrMt / 0.8, vec2(60.0)) * 0.38 - 0.5) * 0.06 * kbWrG.z;
+    // Wood's grain, near: long along the board, fine across it; gone where a pixel is wider
+    // than the grain or the wall is past the walk's reach.
+    float kbWrGr = 0.0;
+    float kbWrGf = kbWrG.x * (1.0 - smoothstep(9.0, 20.0, kbWrDist)) * (1.0 - smoothstep(0.003, 0.011, kbWrPx));
+    if (kbWrGf > 0.01) {
+      vec2 kbWrGm = kbWrG.y > 0.5 ? kbWrMt.yx : kbWrMt;
+      kbWrGr = kbWrVn(kbWrGm * vec2(2.0, 240.0), vec2(96.0, 11520.0)) * 0.6 + kbWrVn(kbWrGm * vec2(5.0, 85.0), vec2(240.0, 4080.0)) * 0.4 - 0.5;
+      kbWrC *= 1.0 + kbWrGr * 0.14 * kbWrGf;
+      kbWrGr *= kbWrGf;
+    }
     diffuseColor.rgb = mix(diffuseColor.rgb, kbWrC, kbWrF);
     vec2 kbWrLean = (kbWrTex.rg * 2.0 - 1.0) * kbWrS.y;
+    // (The grain's ridges catch the light across the board.)
+    kbWrLean += (kbWrG.y > 0.5 ? vec2(kbWrGr, 0.0) : vec2(0.0, kbWrGr)) * 0.22;
     kbWrBent = normalize(kbWrT * kbWrLean.x + kbWrB * kbWrLean.y + kbWrN * sqrt(max(1.0 - dot(kbWrLean, kbWrLean), 0.04)));
   }
 }`;
@@ -2075,12 +2105,21 @@ WALL_RELIEF.patch ||= function (shader, material) {
   const u = WALL_RELIEF.uniformsFor(spec.pattern);
   shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrCol = u.col; shader.uniforms.kbWrCm = u.cm; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
   shader.uniforms.kbWrS = WALL_RELIEF.laidOn(spec);
+  shader.uniforms.kbWrG = WALL_RELIEF.grainOn(spec);
   shader.uniforms.kbWrOn = WALL_RELIEF.on; shader.uniforms.kbWrSunDir = WALL_RELIEF.sun;
 };
 //: How a pattern is laid on (its shade, facing, hollows and joints), one uniform a setting.
 WALL_RELIEF.laidOn ||= function (spec) {
   const key = `${spec.shade}|${spec.normal}|${spec.ao}|${spec.mortar}`, held = WALL_RELIEF.laid ||= new Map();
   if (!held.has(key)) held.set(key, { value: new THREE.Vector4(spec.shade, spec.normal, spec.ao, spec.mortar) });
+  return held.get(key);
+};
+//: The grain and the slow breakup a pattern is laid with (x: grain, y: the boards stand, z: the
+//: breakup): one uniform a setting, never a program (docs/122 section 2.1, 2.2).
+WALL_RELIEF.grainOn ||= function (spec) {
+  const g = WALL_RELIEF.surface === false ? 0 : spec.grain || 0, b = WALL_RELIEF.surface === false ? 0 : spec.breakup ?? 1;
+  const key = `${g}|${spec.up || 0}|${b}`, held = WALL_RELIEF.grained ||= new Map();
+  if (!held.has(key)) held.set(key, { value: new THREE.Vector4(g, spec.up || 0, b, 0) });
   return held.get(key);
 };
 //: Each frame (NEAR_SURFACE.follow): the ranges for the quality chosen, and where the sun is.

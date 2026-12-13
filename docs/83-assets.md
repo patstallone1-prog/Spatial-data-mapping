@@ -217,3 +217,55 @@ How they were made: gnarled and slender `--near 900 --far 300 --cells 9 --bake 2
 `--near 1800 --far 300 --prune 0.09 --slack 1.6 --bake 256`; then
 `build_city_trees.mjs --bark 256 --normal 256`. Pictures:
 `build/checks/trees/after-all.png` (tree sheet: near tier in front, far behind).
+
+## Shop shelving and what stands on it (2026-12-13)
+
+The shelving in a shop's room was boxes: white uprights and boards, and a coloured box for every
+product (eight colours). It is now three Poly Haven models (CC0), and the products are the shop's
+own, from the object lab's models.
+
+| id | Poly Haven model | author | stands for | triangles | file |
+|---|---|---|---|---|---|
+| gondola | [worn_metal_rack](https://polyhaven.com/a/worn_metal_rack) | Luca B | the aisle units, open to both sides | 752 (of 6,372) | 41.5 KB |
+| wall-shelf | [steel_frame_shelves_01](https://polyhaven.com/a/steel_frame_shelves_01) | James Ray Cock | units down the walls, across the back, in the stock room, a chemist's dispensary | 620 (of 4,348) | 28.2 KB |
+| bookcase | [wooden_bookshelf_worn](https://polyhaven.com/a/wooden_bookshelf_worn) | Ulan Cabanilla | a bookshop's, gift shop's and gallery's shelves | 700 (of 10,106) | 54.8 KB |
+
+All CC0-1.0; the record is `docs/city/models/store/models.json`. Each has one material and one
+512 px WebP colour picture (no normal or roughness maps), no normals (drawn flat-shaded), and is
+meshopt-compressed. The rack is a rusted one from a lighthouse store: its picture is lightened and
+greyed, so a shop's is the same rack kept clean. `tools/dev/build_store_shelves.mjs` makes them
+(gltf-transform and meshoptimizer; no Blender) and measures where each model's boards are.
+
+How they are drawn (`docs/city/shelf-kit.mjs`, `store-room.mjs`): one instanced mesh a model a
+room. A fixture is cut into units near the model's own width (a 2.4 m aisle unit is two racks)
+and each unit is stretched to its place. A room is built with the models or, until they have
+loaded, with box shelving, and stays as built; the rooms seen through shop windows wait for the
+three files (once).
+
+What stands on them (`shelf-stock.mjs`): every trade's shelving now has shelf slots on the
+models' boards, as a grocer's had. A grocer's and a corner store's are faced in full as before.
+Any other trade shows a short range (`STORE_STOCK`): at most 8 products, 300 in the room, 6 of
+one on one board, none whose lowest model is over 260 triangles. The first three are the trade's
+first wares, the rest those that fill a shelf for the fewest triangles. The three boards across
+the back with a run of every modelled ware at its near tier are gone from fitted rooms. A shop
+with nothing modelled to show (a bank, a shoe shop) keeps the coloured stand-ins, on the models'
+boards. The supermarket's own gondolas (`grocery-room.mjs`) are unchanged.
+
+### What it costs
+
+`node tools/dev/store_room_budget.mjs` counts a room's draw calls and triangles from its plan
+(fixtures and stock; not the shell, sign and lamps). Rooms 8 x 12 m:
+
+| room | | draw calls | triangles | of which stock |
+|---|---|---|---|---|
+| pharmacy | before | 19 | 7,188 | none (coloured boxes) |
+| pharmacy | after | 19 | 60,200 | 252 products, 49,392 |
+| hardware | before | 52 | 93,245 | 56 at the near tier, 86,969 |
+| hardware | after | 21 | 49,970 | 292 products, 37,446 |
+
+Draw calls do not rise. Triangles fall where a shop had the near-tier back wall (hardware,
+books, general, electronics, corner stores) and rise where it had no real stock at all: a
+product's lowest model is about 200 triangles and a coloured box was 12. The shelf units
+themselves are 10,808 triangles in that pharmacy (16 units) against 7,152 for its box shelving
+with stand-ins. `STORE_STOCK.cap` and `.per` are the levers; a 60-triangle shelf tier for the
+products would be the real saving.

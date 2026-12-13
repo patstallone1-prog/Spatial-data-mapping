@@ -1,0 +1,91 @@
+{
+ "schema": "kerbside.store_models/1",
+ "note": "Shop shelf units (docs/city/shelf-kit.mjs), from Poly Haven's CC0 models: tools/dev/build_store_shelves.mjs.",
+ "models": {
+  "wall-shelf": {
+   "file": "wall-shelf.glb",
+   "asset": "steel_frame_shelves_01",
+   "name": "Steel Frame Shelves 01",
+   "page": "https://polyhaven.com/a/steel_frame_shelves_01",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "store-room.mjs shelving boxes: the shelf units down a shop's walls, across its back and in its stock room",
+   "triangles": 620,
+   "triangles_source": 4348,
+   "size_m": [
+    1.094,
+    2.133,
+    0.501
+   ],
+   "levels_m": [
+    0.13,
+    0.64,
+    1.15,
+    1.65,
+    2.13
+   ],
+   "texture_px": 512,
+   "bytes": 28160,
+   "tool": "tools/dev/build_store_shelves.mjs (gltf-transform, meshoptimizer)"
+  },
+  "gondola": {
+   "file": "gondola.glb",
+   "asset": "worn_metal_rack",
+   "name": "Worn Metal Rack",
+   "page": "https://polyhaven.com/a/worn_metal_rack",
+   "authors": {
+    "Luca B": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "store-room.mjs shelving boxes: the aisle units, open to both sides",
+   "triangles": 752,
+   "triangles_source": 6372,
+   "size_m": [
+    0.915,
+    1.9,
+    0.6
+   ],
+   "levels_m": [
+    0.43,
+    0.92,
+    1.41,
+    1.9
+   ],
+   "texture_px": 512,
+   "bytes": 41532,
+   "tool": "tools/dev/build_store_shelves.mjs (gltf-transform, meshoptimizer)"
+  },
+  "bookcase": {
+   "file": "bookcase.glb",
+   "asset": "wooden_bookshelf_worn",
+   "name": "Wooden Bookshelf Worn",
+   "page": "https://polyhaven.com/a/wooden_bookshelf_worn",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "license": "CC0-1.0",
+   "replaces": "store-room.mjs shelving boxes: a bookshop's, a gift shop's and a gallery's shelves",
+   "triangles": 700,
+   "triangles_source": 10106,
+   "size_m": [
+    1.374,
+    2.063,
+    0.581
+   ],
+   "levels_m": [
+    0.06,
+    0.39,
+    0.67,
+    0.96,
+    1.28,
+    1.66,
+    2.06
+   ],
+   "texture_px": 512,
+   "bytes": 54824,
+   "tool": "tools/dev/build_store_shelves.mjs (gltf-transform, meshoptimizer)"
+  }
+ }
+}

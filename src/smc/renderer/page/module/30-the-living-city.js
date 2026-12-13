@@ -190,7 +190,10 @@ cityLoading.id = "city-loading";
 cityLoading.hidden = true;
 cityLoading.setAttribute("role", "status");
 cityLoading.style.cssText = "position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;"
-  + "background:rgba(17,24,39,.82);color:#fff;font:600 18px/1.4 system-ui,sans-serif;text-align:center;padding:24px";
+  // (Nothing shows through it: behind it the area stands as plain grey forms until its houses,
+  // doors and windows are in -- the owner, 2026-12-13: "a grey geometric shot which should not
+  // be user visible".)
+  + "background:rgb(17,24,39);color:#fff;font:600 18px/1.4 system-ui,sans-serif;text-align:center;padding:24px";
 cityLoading.innerHTML = `<div id="city-loading-title">Loading the city…</div><div id="city-loading-step" style="font-weight:400;font-size:13px;opacity:.8"></div>`;
 document.body.appendChild(cityLoading);
 const cityLoadingCss = document.createElement("style");

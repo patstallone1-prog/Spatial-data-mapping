@@ -94,7 +94,7 @@ test("the view draws by tier, culls the traffic to the view, and tracks the area
   assert.match(VIEW, /lowBody = mk\(lowBodyGeo/);
   // Cars: in view only, each its own body's npc file / its mid file (the low ring too: no boxes).
   assert.match(VIEW, /CAR_FRUSTUM\.intersectsSphere/);
-  assert.match(VIEW, /fleetOf\(v\.model, v\.shade, tier, v\.id === transit\.ride\?\.vehicle \|\| v\.mine === true\)/);
+  assert.match(VIEW, /fleetOf\(v\.model, v\.shade, tier, v\.id === transit\.ride\?\.vehicle \|\| v\.mine === true, v\.passes === true\)/);
   assert.match(VIEW, /LEVELS\[hero \? "full" : tier === FULL \? "npc" : "mid"\]/);
   assert.doesNotMatch(VIEW, /lowCars|city-traffic-low/);
   // Tracked only: not placed every frame, and not drawn; nor someone in a shop out of sight.

@@ -1112,6 +1112,9 @@ function stageWorld() {
 const SETTLED_FOR_MS = 2000;
 let catalogueSettled = false;
 objectCatalogueReady.finally(() => { catalogueSettled = true; });
+//: The near houses' shells are waited for behind the loading screen this long at most (ms).
+const FIRST_VIEW_MAX_MS = 20000;
+let firstViewHeld = 0;
 function worldLoadWaiting() {
   const waiting = [];
   if (!worldReadyNow) return ["drawing the world"];
@@ -1137,6 +1140,18 @@ function worldLoadWaiting() {
     const life = typeof livingCity !== "undefined" && livingCity?.alive ? livingCity.alive() : null;
     if (!life) waiting.push("the city's people and traffic");
     else if (!life.ready) waiting.push(life.waiting);
+  }
+  // The houses round you as they will be seen: while the screen covers the world nothing is
+  // looked at, so the rule that a house changes form only out of sight (unseenForSwap, module 01)
+  // is lifted and the near shells, their doors and windows are built; the first view is not of
+  // plain grey forms that fill in as you turn away. So long and no longer.
+  if (cityUp && cityLock.ready && !waiting.length && !META) {
+    const worlds = [window]; try { if (activeGuest?.window && activeGuest.window !== window) worlds.push(activeGuest.window); } catch {}
+    if (!firstViewHeld) { firstViewHeld = performance.now(); for (const w of worlds) try { w.kerbsideSwapRule?.(false); } catch {} }
+    // (Whichever world builds the houses here: the region attached, in City mode.)
+    let pending = 0, passes = 0, asked = 0;
+    for (const w of worlds) try { const s = w.kerbsideHomeShells?.(); if (s) { asked += 1; pending += s.pending || 0; passes = Math.max(passes, s.passes || 0); } } catch {}
+    if (asked && (pending > 0 || passes < 2) && performance.now() - firstViewHeld < FIRST_VIEW_MAX_MS) { waiting.push("the houses round you"); requestFrame(); }
   }
   // Last, behind the screen still: everything drawn once (warmDraw), so the first steps and the
   // first turn of the head are not where each shader is first used.
@@ -1179,7 +1194,11 @@ WORLD_READY.then(() => {
     if (sign !== same) { same = sign; sameSince = now; }
     const stalled = waiting.length && now - sameSince >= STALLED_FOR_MS;
     if (stalled) console.warn(`kerbside: entering with the load stalled on ${waiting.join(", ")}`);
-    if (stalled || (settledSince && now - settledSince >= SETTLED_FOR_MS)) { worldLoadedNow = true; worldLoaded(); return; }
+    if (stalled || (settledSince && now - settledSince >= SETTLED_FOR_MS)) {
+      // (Looked at from here on: nothing changes form in view again.)
+      if (firstViewHeld) { try { window.kerbsideSwapRule?.(true); activeGuest?.window?.kerbsideSwapRule?.(true); } catch {} }
+      worldLoadedNow = true; worldLoaded(); return;
+    }
     setTimeout(check, 250);
   };
   check();

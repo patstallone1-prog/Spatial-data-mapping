@@ -644,6 +644,11 @@ function addStoop(door, street, floor, plan = planInwardStoop(door, street, floo
 //: inner face is the recess's side and nothing of it stands in the stairwell the walker climbs.
 //: Up to the door's head, as the home shell's are, and down past the street to meet the ground.
 const RECESS_WALL_T_M = 0.04;
+//: ... and begun this far behind the facade's face, not in it: their front edges lay in the wall's
+//: own plane, wider than the doorway cut in it, and showed through it as a pale outline round
+//: the door -- two uprights and a head, a little off the opening (the owner, 2026-12-13: "white
+//: lines seemingly as a door draw point but slightly misaligned to it").
+const RECESS_WALL_INSET_M = 0.015;
 const recessWallMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d3c7, roughness: 0.92, metalness: 0 });
 function recessRevealWalls(door, plan) {
   const group = new THREE.Group();
@@ -660,7 +665,7 @@ function recessRevealWalls(door, plan) {
   };
   // The two returns, from the face of the facade to the back of the recess.
   for (const side of [-1, 1]) {
-    slab(t, top - bottom, depth + t, side * (half + t / 2), (top + bottom) / 2, (depth + t) / 2, "return");
+    slab(t, top - bottom, depth + t - RECESS_WALL_INSET_M, side * (half + t / 2), (top + bottom) / 2, (depth + t + RECESS_WALL_INSET_M) / 2, "return");
   }
   // The back wall either side of the leaf, where the recess is wider than its door.
   const beside = half - door.width / 2;
@@ -670,7 +675,7 @@ function recessRevealWalls(door, plan) {
     }
   }
   // And its ceiling, at the door's head.
-  slab(plan.width + 2 * t, t, depth + t, 0, top + t / 2, (depth + t) / 2, "soffit");
+  slab(plan.width + 2 * t, t, depth + t - RECESS_WALL_INSET_M, 0, top + t / 2, (depth + t + RECESS_WALL_INSET_M) / 2, "soffit");
   return group;
 }
 
@@ -714,7 +719,8 @@ function fencePanel(width, height, style, material) {
   if (style === "bars") {
     const n = Math.max(2, Math.round(width / 0.12));
     for (let i = 1; i < n; i += 1) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, height - 0.04, 6), material);
+      // (12 mm: at 9 mm a pale gate's bars were under a pixel from the pavement and only its frame showed.)
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, height - 0.04, 6), material);
       bar.position.set(width * i / n, height / 2, 0);
       group.add(bar);
     }
@@ -790,8 +796,12 @@ function addGate(door, street) {
   // How far the front is set back: walked out from the door until the road, less the pavement.
   const setback = frontSetback(door);
   const recessed = Boolean(door.stoopPlan) && setback < 1.0;
-  const width = recessed ? door.stoopPlan.width : Math.min(1.8, Math.max(0.9, gate.w || 1.2));
-  const height = Math.min(2.4, Math.max(1.0, gate.h || 1.6));
+  // (Across a recess it stands IN the opening cut in the facade -- the door's own width, under
+  // its head -- not the width of the recess behind: wider than the hole, its frame lay on the
+  // wall round the doorway, a pale outline a little off the door. The owner, 2026-12-13: "white
+  // lines seemingly as a door draw point but slightly misaligned to it".)
+  const width = recessed ? Math.max(0.6, Math.min(door.stoopPlan.width, door.width - 0.04)) : Math.min(1.8, Math.max(0.9, gate.w || 1.2));
+  const height = Math.min(recessed ? Math.max(1.0, entryFloorY(door.entry) + DOOR_HEIGHT_M - street - 0.06) : 2.4, 2.4, Math.max(1.0, gate.h || 1.6));
   // At the property line -- beyond the foot of a stair that runs out to it.
   const out = recessed ? 0.03 : door.frontStair ? Math.max(door.frontStair.run + 0.05, setback - 0.1)
     : Math.max(0.6, setback - 0.1);
@@ -1353,7 +1363,11 @@ function updateDoors(dt) {
       && (Boolean(door.stoopPlan) || (door.angle > 0.05 && Boolean(door.entry.interior)))
       && !insideFootprint(door.entry, camera.position.x, camera.position.z);
     // The recess's walls, unless the house's shell stands them in its own plaster.
-    if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell;
+    // (Nor behind a designed shop front: its door stands in the facade, where the front's plan has
+    // it, and these pale returns stood behind its glass at the door system's own point, a little
+    // off it -- the owner, 2026-12-13: "white lines seemingly as a door draw point but slightly
+    // misaligned to it ... only the actual rendered door".)
+    if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell && !door.entry.way?._hasDesignedFront;
   }
   const door = nearestDoor();
   // At a door whose rooms are a file: the file is asked for now (not the rooms).
