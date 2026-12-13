@@ -3358,7 +3358,7 @@ export class Drivers {
         // (Moving off behind one that is itself moving off as fast: they go together. It is where
         // the one ahead WAS that this step is tried against -- a queue stood close was held car
         // by car until each had drawn clear of the next.)
-        if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.25) <= 0) return; }
+        if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.05) <= 0) return; }
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
         if (later <= 0) return;
@@ -3774,7 +3774,11 @@ export class Drivers {
         // crawling line. With a queue's room to its bumper it goes as the one ahead goes, a
         // little slower once they are rolling (the room comes back), from the moment that one moves.
         const bumper = gap + T.gap_m;
-        const close = gap >= 0 ? lead + gap / headway : bumper >= T.queue_gap_m * 0.5 ? lead - (lead < T.queue_pace_ms ? 0 : Math.min(T.reopen_ms, -gap / headway)) : 0;
+        // (Nearer than half a queue's room -- squeezed there by the last pass, the drawn car set back
+        // from where the rules had it -- it still goes when the one ahead goes, a little slower so
+        // the room opens: stood until that one had drawn the whole room clear, each car of a queue
+        // moved off seconds after the one before. 12-13.)
+        const close = gap >= 0 ? lead + gap / headway : Math.max(0, lead - (bumper < T.queue_gap_m * 0.5 ? T.reopen_ms : lead < T.queue_pace_ms ? 0 : Math.min(T.reopen_ms, -gap / headway)));
         const v = Math.max(0, Math.min(lead < 1.5 ? Infinity : Math.max(lead - 2, lead + (gap - st.v * headway * T.follow_share) / T.follow_s), close, Math.sqrt(2 * T.brake * Math.max(0, gap)) + lead));
         if (v < target) { target = v; reason = "the car ahead"; st.leader = o.id; }
         // (The one ahead stopped dead -- hit, or shut in: as hard as it takes, not the usual braking.)
