@@ -4882,7 +4882,10 @@ diffuseColor.rgb *= kbCloth;`);
       else { u = Math.max(0.6, P.counterZ - 0.75); v = -half + h(2) * 2 * half; }
     } else if (S) {
       const till = S.fixtures?.find((f) => f.role === "till" || f.role === "bar");
-      if (staff && till) { u = till.z + till.d / 2 + 0.35; v = till.x; }
+      // (Each of the staff their own place along the till: all at its middle, two and three stood
+      // in one another, and the pass that lets nobody overlap pushed them apart every frame while
+      // this put them back -- people behind the glass jittering where they stood. 2026-12-13.)
+      if (staff && till) { u = till.z + till.d / 2 + 0.35 + h(4) * 0.5; v = till.x + (h(3) - 0.5) * Math.max(0.9, Math.min(2.4, (till.w || 1.4) - 0.3)); }
       else {
         for (let k = 0; k < 8 && u === undefined; k += 1) {
           const tv = (h(10 + k) - 0.5) * (F.W - 1), tu = 0.8 + h(20 + k) * Math.max(0.5, (S.floorEnd || F.D) - 1.4);

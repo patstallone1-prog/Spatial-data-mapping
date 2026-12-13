@@ -1,0 +1,3190 @@
+{
+ "tracker": {
+  "seconds": 240,
+  "fps": 22.9,
+  "centre": {
+   "x": -1442,
+   "z": -333
+  },
+  "held_clock": 17.5,
+  "queue_starts": {
+   "n": 52,
+   "sum": 164.0633999999985,
+   "under 0.6 s": 16,
+   "0.6-1.5 s": 9,
+   "1.5-3 s": 10,
+   "over 3 s": 17,
+   "why": {
+    "the car ahead": 19,
+    "someone in the road": 3,
+    "red light": 3,
+    "a car in the lane": 1,
+    "stop sign": 1
+   },
+   "examples": [
+    {
+     "id": "veh:visitor:5708",
+     "lag": 4.3,
+     "gap": 2.4,
+     "why": {
+      "the car ahead": 46,
+      "backing up": 12
+     },
+     "from_you": 244
+    },
+    {
+     "id": "veh:visitor:9565",
+     "lag": 1.6,
+     "gap": 2.7,
+     "why": {
+      "the car ahead": 17,
+      "blocked": 4
+     },
+     "from_you": 250
+    },
+    {
+     "id": "veh:npc:263351274:5",
+     "lag": 25.3,
+     "gap": 2.5,
+     "why": {
+      "the car ahead": 333
+     },
+     "from_you": 167
+    },
+    {
+     "id": "veh:npc:273105146:2",
+     "lag": 3.4,
+     "gap": 3,
+     "why": {
+      "the car ahead": 33,
+      "backing up": 10
+     },
+     "from_you": 244
+    },
+    {
+     "id": "veh:npc:273054590:3",
+     "lag": 2.6,
+     "gap": 2.8,
+     "why": {
+      "someone in the road": 33
+     },
+     "from_you": 136
+    },
+    {
+     "id": "veh:npc:272564297:10",
+     "lag": 6.6,
+     "gap": 1.2,
+     "why": {
+      "the car ahead": 80
+     },
+     "from_you": 258
+    },
+    {
+     "id": "veh:commuter:929",
+     "lag": 23,
+     "gap": 3.1,
+     "why": {
+      "the way out is blocked": 38,
+      "amber light": 35,
+      "red light": 204,
+      "the car ahead": 1
+     },
+     "from_you": 43
+    },
+    {
+     "id": "veh:npc:263283585:1",
+     "lag": 3.7,
+     "gap": 1.2,
+     "why": {
+      "stop sign": 13,
+      "a car in the lane": 29,
+      "-": 1
+     },
+     "from_you": 263
+    },
+    {
+     "id": "veh:visitor:4822",
+     "lag": 2.8,
+     "gap": 2.6,
+     "why": {
+      "the car ahead": 33
+     },
+     "from_you": 250
+    },
+    {
+     "id": "veh:visitor:9308",
+     "lag": 2.7,
+     "gap": 0.9,
+     "why": {
+      "stop sign": 30,
+      "-": 1
+     },
+     "from_you": 227
+    }
+   ]
+  },
+  "car_s": 38100,
+  "stalls": [
+   {
+    "id": "veh:visitor:2167",
+    "s": 60,
+    "from_you": 109,
+    "x": -1548,
+    "z": -338,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:2167",
+      "reason": "the way out is blocked",
+      "v": 0,
+      "stood": 60,
+      "ends": 793,
+      "onRoad": true,
+      "model": "pickup"
+     },
+     {
+      "id": ":commuter:1292",
+      "reason": "red light",
+      "v": 0,
+      "stood": 4,
+      "ends": 974,
+      "onRoad": true,
+      "model": "economy"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:3195",
+    "s": 60,
+    "from_you": 112,
+    "x": -1549,
+    "z": -346,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:3195",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 1111,
+      "onRoad": true,
+      "model": "delivery_van"
+     },
+     {
+      "id": "h:visitor:2167",
+      "reason": "the way out is blocked",
+      "v": 0,
+      "stood": 63,
+      "ends": 793,
+      "onRoad": true,
+      "model": "pickup"
+     },
+     {
+      "id": ":commuter:1292",
+      "reason": "the car ahead",
+      "v": 0.3,
+      "stood": 8,
+      "ends": 974,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": ":visitor:13659",
+      "reason": "the car ahead",
+      "v": 0.4,
+      "stood": 0
+     },
+     {
+      "id": "h:commuter:929",
+      "reason": "the way out is blocked",
+      "v": 0,
+      "stood": 1,
+      "ends": 750,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "pc:263350119:8",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 5
+     },
+     {
+      "id": "h:visitor:5463",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 5
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:4698",
+    "s": 60,
+    "from_you": 114,
+    "x": -1550,
+    "z": -354,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:4698",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 60,
+      "ends": 1129,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:3195",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 1111,
+      "onRoad": true,
+      "model": "delivery_van"
+     },
+     {
+      "id": "h:visitor:2167",
+      "reason": "the way out is blocked",
+      "v": 0,
+      "stood": 63,
+      "ends": 793,
+      "onRoad": true,
+      "model": "pickup"
+     },
+     {
+      "id": ":commuter:1292",
+      "reason": "the car ahead",
+      "v": 0.3,
+      "stood": 8,
+      "ends": 974,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": ":visitor:13659",
+      "reason": "the car ahead",
+      "v": 0.4,
+      "stood": 0
+     },
+     {
+      "id": "h:commuter:929",
+      "reason": "the way out is blocked",
+      "v": 0,
+      "stood": 1,
+      "ends": 750,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "pc:263350119:8",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 5
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:273105157:7",
+    "s": 60,
+    "from_you": 117,
+    "x": -1551,
+    "z": -359,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:273105157:7",
+      "reason": "the car ahead [a bus, cab or patrol]",
+      "v": 0,
+      "stood": 60,
+      "ends": 722,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:272691786:0",
+    "s": 60,
+    "from_you": 122,
+    "x": -1553,
+    "z": -371,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:272691786:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 484,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:272917442:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 62,
+      "model": "bicycle"
+     },
+     {
+      "id": "pc:273105157:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 722,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:4698",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 1129,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:3195",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 1111,
+      "onRoad": true,
+      "model": "delivery_van"
+     },
+     {
+      "id": "h:visitor:2167",
+      "reason": "giving way",
+      "v": 0,
+      "stood": 66,
+      "ends": 793,
+      "onRoad": true,
+      "model": "pickup"
+     },
+     {
+      "id": "pc:263385405:2",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 49,
+      "model": "bicycle"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:273074794:0",
+    "s": 60,
+    "from_you": 105,
+    "x": -1544,
+    "z": -339,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:273074794:0",
+      "reason": "a car in the lane",
+      "v": 0,
+      "stood": 60,
+      "ends": 695,
+      "onRoad": true,
+      "model": "compact_ev"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:7820",
+    "s": 60,
+    "from_you": 170,
+    "x": -1474,
+    "z": -493,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:7820",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 62,
+      "ends": 631,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 65,
+      "held": ":visitor:13278",
+      "ends": 571,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 66,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:2549",
+    "s": 60,
+    "from_you": 163,
+    "x": -1473,
+    "z": -486,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:2549",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 421,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:7820",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 631,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 66,
+      "held": ":visitor:13278",
+      "ends": 571,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 67,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:9680",
+    "s": 60,
+    "from_you": 127,
+    "x": -1555,
+    "z": -380,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:9680",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 838,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "pc:272691786:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 74,
+      "ends": 484,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:272917442:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 75,
+      "model": "bicycle"
+     },
+     {
+      "id": "pc:273105157:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 76,
+      "ends": 722,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:4698",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 76,
+      "ends": 1129,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:3195",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 77,
+      "ends": 1111,
+      "onRoad": true,
+      "model": "delivery_van"
+     },
+     {
+      "id": "h:visitor:2167",
+      "reason": "red light",
+      "v": 0,
+      "stood": 79,
+      "ends": 793,
+      "onRoad": true,
+      "model": "pickup"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:11229",
+    "s": 60,
+    "from_you": 155,
+    "x": -1471,
+    "z": -478,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": ":visitor:11229",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 531,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:2549",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 421,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:7820",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 65,
+      "ends": 631,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 68,
+      "held": ":visitor:13278",
+      "ends": 571,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 69,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:273072757:11",
+    "s": 60,
+    "from_you": 34,
+    "x": -1460,
+    "z": -353,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "c:273072757:11",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 34,
+      "onRoad": true,
+      "model": "delivery_van"
+     },
+     {
+      "id": "h:visitor:2665",
+      "reason": "a car in the lane",
+      "v": 0,
+      "stood": 61
+     },
+     {
+      "id": "h:visitor:5463",
+      "reason": "the car ahead",
+      "v": 10.6,
+      "stood": 0,
+      "ends": 629,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "h:visitor:3895",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 16,
+      "ends": 643,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:7405",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 20,
+      "ends": 476,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "pc:225193463:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 32,
+      "ends": 35,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "h:visitor:7098",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 56,
+      "ends": 312,
+      "onRoad": true,
+      "model": "economy"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:64",
+    "s": 60,
+    "from_you": 65,
+    "x": -1382,
+    "z": -357,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "eh:visitor:978",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 62
+     },
+     {
+      "id": "h:visitor:2814",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 42
+     },
+     {
+      "id": "h:visitor:2258",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 22,
+      "ends": 953,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:6899",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 672,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "eh:visitor:394",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 66
+     },
+     {
+      "id": "h:commuter:983",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 63,
+      "ends": 862,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:14865",
+    "s": 60,
+    "from_you": 148,
+    "x": -1470,
+    "z": -471,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": ":visitor:14865",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 490,
+      "onRoad": true,
+      "model": "compact_ev"
+     },
+     {
+      "id": ":visitor:11229",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 531,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:2549",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 66,
+      "ends": 421,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:7820",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 68,
+      "ends": 631,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 71,
+      "held": ":visitor:13278",
+      "ends": 571,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 72,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:273072752:1",
+    "s": 60,
+    "from_you": 111,
+    "x": -1546,
+    "z": -361,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:273072752:1",
+      "reason": "null",
+      "v": 7.5,
+      "stood": 0,
+      "ends": 513,
+      "onRoad": true,
+      "model": "economy"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:800",
+    "s": 60,
+    "from_you": 72,
+    "x": -1375,
+    "z": -358,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 898,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "eh:visitor:978",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 65
+     },
+     {
+      "id": "h:visitor:2814",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 45
+     },
+     {
+      "id": "h:visitor:2258",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 25,
+      "ends": 953,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:6899",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 66,
+      "ends": 672,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "eh:visitor:394",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 69
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:272837648:1",
+    "s": 60,
+    "from_you": 157,
+    "x": -1301,
+    "z": -251,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:272837648:1",
+      "reason": "red light",
+      "v": 0,
+      "stood": 66,
+      "ends": 665,
+      "onRoad": true,
+      "model": "patrol"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:294",
+    "s": 60,
+    "from_you": 151,
+    "x": -1309,
+    "z": -250,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "eh:visitor:294",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 65,
+      "ends": 160,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "pc:272837648:1",
+      "reason": "someone in the road",
+      "v": 0,
+      "stood": 66,
+      "ends": 665,
+      "onRoad": true,
+      "model": "patrol"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:272917444:0",
+    "s": 60,
+    "from_you": 146,
+    "x": -1316,
+    "z": -249,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:272917444:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 234,
+      "onRoad": true,
+      "model": "sports"
+     },
+     {
+      "id": "eh:visitor:294",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 65,
+      "ends": 160,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "pc:272837648:1",
+      "reason": "someone in the road",
+      "v": 0,
+      "stood": 66,
+      "ends": 665,
+      "onRoad": true,
+      "model": "patrol"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:4185",
+    "s": 60,
+    "from_you": 141,
+    "x": -1322,
+    "z": -248,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:4185",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 62,
+      "ends": 947,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "pc:272917444:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 234,
+      "onRoad": true,
+      "model": "sports"
+     },
+     {
+      "id": "eh:visitor:294",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 65,
+      "ends": 160,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "pc:272837648:1",
+      "reason": "someone in the road",
+      "v": 0,
+      "stood": 66,
+      "ends": 665,
+      "onRoad": true,
+      "model": "patrol"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:7098",
+    "s": 60,
+    "from_you": 142,
+    "x": -1469,
+    "z": -465,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "h:visitor:7098",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 312,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": ":visitor:14865",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 490,
+      "onRoad": true,
+      "model": "compact_ev"
+     },
+     {
+      "id": ":visitor:11229",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 67,
+      "ends": 531,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:2549",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 69,
+      "ends": 421,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:7820",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 71,
+      "ends": 631,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 74,
+      "held": ":visitor:13278",
+      "ends": 571,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 75,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:273054590:3",
+    "s": 60,
+    "from_you": 136,
+    "x": -1329,
+    "z": -247,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": "pc:273054590:3",
+      "reason": "someone in the road",
+      "v": 0,
+      "stood": 61,
+      "ends": 177,
+      "onRoad": true,
+      "model": "compact_ev"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:12728",
+    "s": 60,
+    "from_you": 133,
+    "x": -1556,
+    "z": -390,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": ":visitor:12728",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 337,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "h:visitor:9680",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 67,
+      "ends": 838,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "pc:272691786:0",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 80,
+      "ends": 484,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:272917442:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 81,
+      "model": "bicycle"
+     },
+     {
+      "id": "pc:273105157:7",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 82,
+      "ends": 722,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:4698",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 82,
+      "ends": 1129,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "h:visitor:3195",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 83,
+      "ends": 1111,
+      "onRoad": true,
+      "model": "delivery_van"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:11948",
+    "s": 60,
+    "from_you": 78,
+    "x": -1368,
+    "z": -358,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": ":visitor:11948",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 881,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 4
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 64,
+      "ends": 898,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 66,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "eh:visitor:978",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 68
+     },
+     {
+      "id": "h:visitor:2814",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 48
+     },
+     {
+      "id": "h:visitor:2258",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 27,
+      "ends": 953,
+      "onRoad": true,
+      "model": "economy"
+     }
+    ]
+   },
+   {
+    "id": "veh:commuter:1053",
+    "s": 60,
+    "from_you": 132,
+    "x": -1335,
+    "z": -246,
+    "onRoad": true,
+    "chain": [
+     {
+      "id": ":commuter:1053",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 61,
+      "ends": 1057,
+      "onRoad": true,
+      "model": "economy"
+     },
+     {
+      "id": "pc:273054590:3",
+      "reason": "someone in the road",
+      "v": 0,
+      "stood": 63,
+      "ends": 177,
+      "onRoad": true,
+      "model": "compact_ev"
+     }
+    ]
+   }
+  ],
+  "spins": [
+   {
+    "id": "veh:visitor:1551",
+    "turned_deg": 511,
+    "from_you": 176,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 672,
+    "onRoad": true,
+    "x": -1480,
+    "z": -498,
+    "sim": true,
+    "way": {
+     "seg": 159,
+     "of": 331,
+     "bends": [
+      0,
+      0,
+      90,
+      -90
+     ],
+     "lens": [
+      20.8,
+      20.8,
+      0.6
+     ],
+     "ids": [
+      3318,
+      3319
+     ],
+     "cls": "residential",
+     "into": 20.5
+    },
+    "chain": [
+     {
+      "id": "h:visitor:1551",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 6,
+      "held": ":visitor:13278",
+      "ends": 672,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": ":visitor:13278",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 6,
+      "ends": 490,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": "h:visitor:7557",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 4,
+      "held": ":visitor:13278",
+      "ends": 570,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:5034",
+    "turned_deg": 481,
+    "from_you": 209,
+    "reason": null,
+    "parked": false,
+    "ends": 21,
+    "onRoad": true,
+    "x": -1241,
+    "z": -259,
+    "sim": true,
+    "way": {
+     "seg": 1,
+     "of": 119,
+     "bends": [
+      null,
+      -34,
+      178,
+      -90
+     ],
+     "lens": [
+      11.5,
+      9.3,
+      1.3
+     ],
+     "ids": [
+      -1,
+      6438
+     ],
+     "cls": "service",
+     "into": 9.1
+    },
+    "chain": [
+     {
+      "id": "h:visitor:5034",
+      "reason": "null",
+      "v": 3.4,
+      "stood": 0,
+      "ends": 21,
+      "onRoad": true,
+      "model": "sedan"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:13199",
+    "turned_deg": 390,
+    "from_you": 231,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 508,
+    "onRoad": false,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "way": {
+     "seg": 116,
+     "of": 195,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      3.8,
+      3.8,
+      3.8
+     ],
+     "ids": [
+      8124,
+      8125
+     ],
+     "cls": "residential",
+     "into": 0.2
+    },
+    "chain": [
+     {
+      "id": ":visitor:13199",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 8,
+      "ends": 508,
+      "onRoad": false,
+      "model": "compact_ev"
+     },
+     {
+      "id": "6:11:21350:547",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 71,
+      "ends": 512,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:263370453:5",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 80
+     },
+     {
+      "id": ":visitor:11948",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 80,
+      "ends": 881,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 23
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 83,
+      "ends": 898,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 85,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:13199",
+    "turned_deg": 450,
+    "from_you": 231,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 508,
+    "onRoad": false,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "way": {
+     "seg": 116,
+     "of": 195,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      3.8,
+      3.8,
+      3.8
+     ],
+     "ids": [
+      8124,
+      8125
+     ],
+     "cls": "residential",
+     "into": 0.2
+    },
+    "chain": [
+     {
+      "id": ":visitor:13199",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 20,
+      "ends": 508,
+      "onRoad": false,
+      "model": "compact_ev"
+     },
+     {
+      "id": "6:11:21350:547",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 83,
+      "ends": 512,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:263370453:5",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 92
+     },
+     {
+      "id": ":visitor:11948",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 92,
+      "ends": 881,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 35
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 95,
+      "ends": 898,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 97,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:13199",
+    "turned_deg": 525,
+    "from_you": 231,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 508,
+    "onRoad": false,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "way": {
+     "seg": 116,
+     "of": 195,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      3.8,
+      3.8,
+      3.8
+     ],
+     "ids": [
+      8124,
+      8125
+     ],
+     "cls": "residential",
+     "into": 0.2
+    },
+    "chain": [
+     {
+      "id": ":visitor:13199",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 32,
+      "ends": 508,
+      "onRoad": false,
+      "model": "compact_ev"
+     },
+     {
+      "id": "6:11:21350:547",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 95,
+      "ends": 512,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:263370453:5",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 104
+     },
+     {
+      "id": ":visitor:11948",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 104,
+      "ends": 881,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 47
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 107,
+      "ends": 898,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 109,
+      "ends": 383,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:npc:261546077:0",
+    "turned_deg": 398,
+    "from_you": 164,
+    "reason": "blocked",
+    "parked": false,
+    "ends": 363,
+    "onRoad": true,
+    "x": -1565,
+    "z": -220,
+    "sim": true,
+    "way": {
+     "seg": 25,
+     "of": 223,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      20.5,
+      20.5,
+      8.6
+     ],
+     "ids": [
+      4744,
+      4745
+     ],
+     "cls": "arterial",
+     "into": 12.7
+    },
+    "chain": [
+     {
+      "id": "pc:261546077:0",
+      "reason": "blocked",
+      "v": 0,
+      "stood": 2,
+      "held": "pc:262401316:6",
+      "ends": 363,
+      "onRoad": true,
+      "model": "compact_ev"
+     },
+     {
+      "id": "pc:262401316:6",
+      "reason": "the car ahead",
+      "v": 0.4,
+      "stood": 1,
+      "held": "pc:261546077:0",
+      "ends": 457,
+      "onRoad": true,
+      "model": "delivery_van"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:13199",
+    "turned_deg": 450,
+    "from_you": 231,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 508,
+    "onRoad": false,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "way": {
+     "seg": 116,
+     "of": 195,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      3.8,
+      3.8,
+      3.8
+     ],
+     "ids": [
+      8124,
+      8125
+     ],
+     "cls": "residential",
+     "into": 0.2
+    },
+    "chain": [
+     {
+      "id": ":visitor:13199",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 44,
+      "ends": 508,
+      "onRoad": false,
+      "model": "compact_ev"
+     },
+     {
+      "id": "6:11:21350:547",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 107,
+      "ends": 512,
+      "onRoad": true,
+      "model": "taxi"
+     },
+     {
+      "id": "pc:263370453:5",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 116
+     },
+     {
+      "id": ":visitor:11948",
+      "reason": "making room",
+      "v": 0.3,
+      "stood": 116,
+      "ends": 881,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0.8,
+      "stood": 56
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 1.3,
+      "stood": 0,
+      "ends": 904,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 1.3,
+      "stood": 1,
+      "ends": 377,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:13199",
+    "turned_deg": 399,
+    "from_you": 231,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 480,
+    "onRoad": false,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "way": {
+     "seg": 123,
+     "of": 195,
+     "bends": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      3.8,
+      3.5,
+      3.5
+     ],
+     "ids": [
+      8131,
+      8132
+     ],
+     "cls": "residential",
+     "into": 2.3
+    },
+    "chain": [
+     {
+      "id": ":visitor:13199",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 8,
+      "ends": 480,
+      "onRoad": false,
+      "model": "compact_ev"
+     },
+     {
+      "id": "pc:263370453:5",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 129
+     },
+     {
+      "id": ":commuter:1658",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 77
+     },
+     {
+      "id": ":visitor:11948",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 8,
+      "ends": 850,
+      "onRoad": true,
+      "model": "sedan"
+     },
+     {
+      "id": ":visitor:12828",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 9
+     },
+     {
+      "id": "eh:visitor:800",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 10,
+      "ends": 938,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "veh:visitor:64",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 11,
+      "ends": 343,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:1194",
+    "turned_deg": 382,
+    "from_you": 266,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 563,
+    "onRoad": true,
+    "x": -1605,
+    "z": -534,
+    "sim": true,
+    "way": {
+     "seg": 55,
+     "of": 250,
+     "bends": [
+      -92,
+      92,
+      -2,
+      -1
+     ],
+     "lens": [
+      0.6,
+      6.5,
+      2.1
+     ],
+     "ids": [
+      5913,
+      5912
+     ],
+     "cls": "residential",
+     "into": 0.3
+    },
+    "chain": [
+     {
+      "id": "h:visitor:1194",
+      "reason": "the car ahead",
+      "v": 0,
+      "stood": 49,
+      "held": "h:visitor:4871",
+      "ends": 563,
+      "onRoad": true,
+      "model": "compact_ev"
+     },
+     {
+      "id": "h:visitor:4871",
+      "reason": "not driven",
+      "v": null,
+      "stood": null,
+      "ends": 122,
+      "onRoad": true,
+      "model": "economy"
+     }
+    ]
+   },
+   {
+    "id": "veh:visitor:5463",
+    "turned_deg": 383,
+    "from_you": 181,
+    "reason": "stop sign",
+    "parked": false,
+    "ends": 547,
+    "onRoad": true,
+    "x": -1479,
+    "z": -502,
+    "sim": true,
+    "way": {
+     "seg": 122,
+     "of": 244,
+     "bends": [
+      0,
+      90,
+      -90,
+      25
+     ],
+     "lens": [
+      20.8,
+      0.6,
+      17.7
+     ],
+     "ids": [
+      3319,
+      7079
+     ],
+     "cls": "residential",
+     "into": 0.2
+    },
+    "chain": [
+     {
+      "id": "h:visitor:5463",
+      "reason": "stop sign",
+      "v": 3.1,
+      "stood": 0,
+      "held": "pc:225193463:0",
+      "ends": 547,
+      "onRoad": true,
+      "model": "suv"
+     },
+     {
+      "id": "pc:225193463:0",
+      "reason": "null",
+      "v": 2.5,
+      "stood": 0,
+      "ends": 76,
+      "onRoad": true,
+      "model": "suv"
+     }
+    ]
+   }
+  ],
+  "snaps": [
+   {
+    "id": "veh:npc:263282485:7",
+    "deg": 134,
+    "moved": 0.24,
+    "from_you": 227,
+    "reason": "stop sign",
+    "parked": false,
+    "ends": 378,
+    "sim": true,
+    "lost": false,
+    "speed": 4.5,
+    "way": {
+     "seg": 87,
+     "of": 296,
+     "bends": [
+      0,
+      94,
+      -89,
+      1
+     ],
+     "lens": [
+      17.9,
+      4.7,
+      5.3
+     ],
+     "ids": [
+      5252,
+      6352
+     ],
+     "cls": "arterial",
+     "into": 2.4
+    }
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "deg": 90,
+    "moved": 0.48,
+    "from_you": 109,
+    "reason": "red light",
+    "parked": false,
+    "ends": 16,
+    "sim": true,
+    "lost": false,
+    "speed": 3.6,
+    "way": {
+     "seg": 1,
+     "of": 252,
+     "bends": [
+      null,
+      16,
+      -180,
+      -90
+     ],
+     "lens": [
+      12.6,
+      14.4,
+      0.9
+     ],
+     "ids": [
+      -1,
+      6567
+     ],
+     "cls": "service",
+     "into": 3.8
+    }
+   },
+   {
+    "id": "veh:visitor:3053",
+    "deg": -93,
+    "moved": 3.14,
+    "from_you": 269,
+    "parked": false,
+    "ends": 37,
+    "sim": false,
+    "lost": false,
+    "speed": 8.3,
+    "way": {
+     "seg": 221,
+     "of": 233,
+     "bends": [
+      1,
+      91,
+      6,
+      2
+     ],
+     "lens": [
+      9.6,
+      3.8,
+      3.5
+     ],
+     "ids": [
+      9173,
+      3342
+     ],
+     "cls": "residential",
+     "into": 2.4
+    }
+   },
+   {
+    "id": "veh:npc:273093563:5",
+    "deg": -18,
+    "moved": 0.05,
+    "from_you": 101,
+    "reason": null,
+    "parked": false,
+    "ends": 72,
+    "sim": true,
+    "lost": false,
+    "speed": 4.5,
+    "way": {
+     "seg": 196,
+     "of": 202,
+     "bends": [
+      -8,
+      98,
+      0,
+      0
+     ],
+     "lens": [
+      9.3,
+      8.5,
+      2.3
+     ],
+     "ids": [
+      4512,
+      6326
+     ],
+     "cls": "arterial",
+     "into": 1
+    }
+   },
+   {
+    "id": "veh:npc:273093563:5",
+    "deg": -17,
+    "moved": 0.05,
+    "from_you": 102,
+    "reason": null,
+    "parked": false,
+    "ends": 68,
+    "sim": true,
+    "lost": false,
+    "speed": 4.5,
+    "way": {
+     "seg": 196,
+     "of": 202,
+     "bends": [
+      -8,
+      98,
+      0,
+      0
+     ],
+     "lens": [
+      9.3,
+      8.5,
+      2.3
+     ],
+     "ids": [
+      4512,
+      6326
+     ],
+     "cls": "arterial",
+     "into": 4.1
+    }
+   },
+   {
+    "id": "veh:npc:273054590:3",
+    "deg": 23,
+    "moved": 0.46,
+    "from_you": 82,
+    "parked": true,
+    "ends": -1,
+    "sim": false,
+    "lost": false,
+    "speed": 0,
+    "way": null
+   },
+   {
+    "id": "veh:npc:273083877:0",
+    "deg": 71,
+    "moved": 0.11,
+    "from_you": 93,
+    "parked": true,
+    "ends": -1,
+    "sim": false,
+    "lost": false,
+    "speed": 0,
+    "way": null
+   },
+   {
+    "id": "veh:commuter:1007",
+    "deg": -18,
+    "moved": 0,
+    "from_you": 98,
+    "reason": "the car ahead",
+    "parked": false,
+    "ends": 1046,
+    "sim": true,
+    "lost": false,
+    "speed": 0,
+    "way": {
+     "seg": 106,
+     "of": 297,
+     "bends": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "lens": [
+      8.2,
+      21.6,
+      21.6
+     ],
+     "ids": [
+      4387,
+      4388
+     ],
+     "cls": "arterial",
+     "into": 17.1
+    }
+   }
+  ],
+  "kerbs": [
+   {
+    "id": "veh:npc:273105132:7",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 6,
+    "from_you": 112,
+    "x": -1519,
+    "z": -247,
+    "sim": true,
+    "speed": 3.8
+   },
+   {
+    "id": "veh:visitor:5034",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 6,
+    "from_you": 211,
+    "x": -1245,
+    "z": -246,
+    "sim": true,
+    "speed": 3
+   },
+   {
+    "id": "veh:npc:263388619:6",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 11,
+    "from_you": 150,
+    "x": -1313,
+    "z": -406,
+    "sim": true,
+    "speed": 4.3
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "why": "on its way",
+    "corners_off": 4,
+    "ends": -1,
+    "from_you": 105,
+    "x": -1540,
+    "z": -297,
+    "sim": false,
+    "speed": 0
+   },
+   {
+    "id": "veh:npc:263282487:13",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 5,
+    "from_you": 235,
+    "x": -1586,
+    "z": -142,
+    "sim": true,
+    "speed": 3.1
+   },
+   {
+    "id": "veh:visitor:12726",
+    "why": "at its trip's end",
+    "corners_off": 2,
+    "reason": null,
+    "ends": 12,
+    "from_you": 230,
+    "x": -1346,
+    "z": -537,
+    "sim": true,
+    "speed": 4.3
+   },
+   {
+    "id": "veh:npc:273063651:1",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 9,
+    "from_you": 186,
+    "x": -1316,
+    "z": -465,
+    "sim": true,
+    "speed": 4.3
+   },
+   {
+    "id": "veh:visitor:13199",
+    "why": "on its way",
+    "corners_off": 4,
+    "reason": "the car ahead",
+    "ends": 499,
+    "from_you": 231,
+    "x": -1333,
+    "z": -531,
+    "sim": true,
+    "speed": 1.3
+   },
+   {
+    "id": "veh:npc:272700941:10",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 3,
+    "from_you": 193,
+    "x": -1318,
+    "z": -476,
+    "sim": true,
+    "speed": 3.6
+   },
+   {
+    "id": "veh:visitor:2835",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 10,
+    "from_you": 230,
+    "x": -1341,
+    "z": -534,
+    "sim": true,
+    "speed": 4.3
+   },
+   {
+    "id": "veh:npc:272819768:7",
+    "why": "at its trip's end",
+    "corners_off": 4,
+    "reason": null,
+    "ends": 10,
+    "from_you": 202,
+    "x": -1321,
+    "z": -490,
+    "sim": true,
+    "speed": 3.4
+   },
+   {
+    "id": "veh:npc:273093533:1",
+    "why": "on its way",
+    "corners_off": 2,
+    "reason": "the car ahead",
+    "ends": 102,
+    "from_you": 238,
+    "x": -1586,
+    "z": -514,
+    "sim": true,
+    "speed": 0
+   }
+  ],
+  "hops": [
+   {
+    "id": "veh:visitor:7098",
+    "m": 2.8,
+    "from_you": 97,
+    "reason": "blocked",
+    "sim": true,
+    "held": 3,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     0.5,
+     2.7
+    ],
+    "base": [
+     -1464.8,
+     -423.2
+    ],
+    "at": [
+     -1464.2,
+     -420.5
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:272826861:2",
+    "m": 2.5,
+    "from_you": 105,
+    "reason": "making room",
+    "sim": true,
+    "held": 2.5,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -2.5,
+     0.4
+    ],
+    "base": [
+     -1456.6,
+     -223.6
+    ],
+    "at": [
+     -1459.1,
+     -223.2
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 4,
+    "from_you": 108,
+    "sim": false,
+    "held": 4,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.7,
+     -3.6
+    ],
+    "base": [
+     -1519.3,
+     -251.9
+    ],
+    "at": [
+     -1521,
+     -255.6
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.8,
+    "from_you": 107,
+    "sim": false,
+    "held": 3.85,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.6,
+     -3.5
+    ],
+    "base": [
+     -1521,
+     -255.6
+    ],
+    "at": [
+     -1522.7,
+     -259
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.6,
+    "from_you": 106,
+    "sim": false,
+    "held": 3.65,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.5,
+     -3.3
+    ],
+    "base": [
+     -1522.7,
+     -259
+    ],
+    "at": [
+     -1524.2,
+     -262.4
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.6,
+    "from_you": 105,
+    "sim": false,
+    "held": 3.55,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.5,
+     -3.2
+    ],
+    "base": [
+     -1524.2,
+     -262.4
+    ],
+    "at": [
+     -1525.7,
+     -265.6
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.4,
+    "from_you": 105,
+    "sim": false,
+    "held": 3.4,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.4,
+     -3.1
+    ],
+    "base": [
+     -1525.7,
+     -265.6
+    ],
+    "at": [
+     -1527.2,
+     -268.6
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.3,
+    "from_you": 104,
+    "sim": false,
+    "held": 3.25,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.4,
+     -2.9
+    ],
+    "base": [
+     -1527.2,
+     -268.6
+    ],
+    "at": [
+     -1528.6,
+     -271.6
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273105132:7",
+    "m": 3.1,
+    "from_you": 104,
+    "sim": false,
+    "held": 3.1,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     -1.3,
+     -2.8
+    ],
+    "base": [
+     -1528.6,
+     -271.6
+    ],
+    "at": [
+     -1529.9,
+     -274.4
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:visitor:2501",
+    "m": 4.5,
+    "from_you": 108,
+    "sim": false,
+    "held": 4.5,
+    "lost": false,
+    "parked": true,
+    "ghost": true,
+    "cached": true,
+    "solid": [
+     4.4,
+     -0.7
+    ],
+    "base": [
+     -1518.5,
+     -246.9
+    ],
+    "at": [
+     -1514,
+     -247.6
+    ],
+    "lock": 0
+   },
+   {
+    "id": "veh:visitor:2501",
+    "m": 5.3,
+    "from_you": 104,
+    "sim": false,
+    "held": 4.35,
+    "lost": false,
+    "parked": true,
+    "ghost": true,
+    "cached": true,
+    "solid": [
+     9.7,
+     -1.6
+    ],
+    "base": [
+     -1518.5,
+     -246.9
+    ],
+    "at": [
+     -1508.8,
+     -248.5
+    ],
+    "lock": 0,
+    "wasParked": true
+   },
+   {
+    "id": "veh:npc:273093533:1",
+    "m": 5.2,
+    "from_you": 111,
+    "sim": false,
+    "held": 0,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     0,
+     0
+    ],
+    "base": [
+     -1545.4,
+     -360.9
+    ],
+    "at": [
+     -1545.4,
+     -360.9
+    ],
+    "lock": 0
+   },
+   {
+    "id": "veh:npc:272675364:0",
+    "m": 41,
+    "from_you": 108,
+    "reason": "put on past a knot",
+    "sim": false,
+    "held": 0,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     0,
+     0
+    ],
+    "base": [
+     -1545.5,
+     -346.9
+    ],
+    "at": [
+     -1545.5,
+     -346.9
+    ],
+    "lock": 0,
+    "wasParked": false
+   },
+   {
+    "id": "veh:npc:273093533:1",
+    "m": 230.7,
+    "from_you": 41,
+    "reason": "the car ahead",
+    "sim": true,
+    "held": 0.25,
+    "lost": false,
+    "parked": false,
+    "ghost": false,
+    "solid": [
+     124.3,
+     193.7
+    ],
+    "base": [
+     -1601.6,
+     -535.3
+    ],
+    "at": [
+     -1477.3,
+     -341.5
+    ],
+    "lock": 0,
+    "wasParked": false
+   }
+  ],
+  "parking": [],
+  "indoors": {
+   "seen": 0,
+   "appear": 0,
+   "vanish": 0,
+   "flicker": 0,
+   "jumps": 0,
+   "examples": []
+  },
+  "counts": {
+   "stall_30": 228,
+   "stall_60": 126,
+   "stall_120": 55,
+   "spin": 10,
+   "snap": 265,
+   "snap_close": 6,
+   "kerb": 12,
+   "kerb_s": 96.3,
+   "hop_close": 22,
+   "reversing_s": 134.3,
+   "wrong_side_s": 0
+  },
+  "why_stalled": {
+   "amber light": 5,
+   "red light": 33,
+   "a car in the lane": 12,
+   "null": 11,
+   "the car ahead": 87,
+   "blocked": 21,
+   "someone crossing": 4,
+   "backing up": 2,
+   "giving way": 3,
+   "the car ahead [a bus, cab or patrol]": 1,
+   "blocked (held as drawn)": 13,
+   "the way out is blocked": 6,
+   "[a bus, cab or patrol]": 9,
+   "clearing the junction": 1,
+   "someone in the road": 4,
+   "[parked (told)]": 15,
+   "stop sign": 1
+  },
+  "kerb_why": {
+   "at its trip's end": 8.3,
+   "on its way": 20.7,
+   "going round something": 0.7
+  },
+  "drivers": {
+   "dodges": 140,
+   "backs": 129,
+   "reroutes": 22,
+   "jumps": 35,
+   "catchups": 552,
+   "yields": 150,
+   "no_way_round_same_way_car": 2312,
+   "came_as_drawn": 34,
+   "synced": 1742,
+   "synced_m": 2980,
+   "no_way_round_room": 513,
+   "round_blocker": 79,
+   "round_veh": 59,
+   "passes": 6,
+   "gave_up_backing": 20,
+   "no_way_round_not_in_way": 142,
+   "jumps_knot_car_by_blocker": 4,
+   "jumps_veh_box": 4,
+   "jumps_blocker_box": 1,
+   "no_way_round_oncoming": 398,
+   "jumps_veh": 6,
+   "passed_told": 115,
+   "jumps_knot_car_by_car": 12,
+   "jumps_knot_bike_by_blocker": 1,
+   "jumps_knot_car_by_bike": 1,
+   "jumps_stuck": 1,
+   "jumps_unseen": 4,
+   "round_bike": 2,
+   "jumps_bike": 1
+  },
+  "knots": [
+   {
+    "t": 1797145368,
+    "x": -1452,
+    "z": -560,
+    "a": "veh:npc:263393526:9",
+    "b": "veh:visitor:68",
+    "inBox": true,
+    "turn": "R",
+    "yaw": 0.55,
+    "fwd": 4.5,
+    "lat": -1.3,
+    "lane": 0,
+    "olane": 0,
+    "oreason": "clearing the junction",
+    "oblockedBy": null,
+    "oarrived": false,
+    "unseen": true,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 12,
+     "lanes": 3,
+     "n": 1,
+     "cls": "arterial",
+     "off": 8.7,
+     "ids": [
+      5252,
+      6352
+     ]
+    },
+    "theirs": {
+     "oneway": false,
+     "twin": null,
+     "half": 12,
+     "lanes": 3,
+     "n": 1,
+     "cls": "arterial",
+     "off": 8.7,
+     "ids": [
+      6352,
+      6353
+     ]
+    }
+   },
+   {
+    "t": 1797145369,
+    "x": -1468,
+    "z": -336,
+    "a": "veh:visitor:11973",
+    "b": "veh:npc:263355943:3",
+    "inBox": true,
+    "turn": "S",
+    "yaw": 1.38,
+    "fwd": 0.3,
+    "lat": 2.1,
+    "lane": 0,
+    "olane": 1,
+    "oreason": "a car in the lane",
+    "oblockedBy": "veh:visitor:11973",
+    "oarrived": false,
+    "unseen": false,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 6.7,
+     "lanes": 4,
+     "n": 2,
+     "cls": "arterial",
+     "off": 3.4,
+     "ids": [
+      5479,
+      5478
+     ]
+    },
+    "theirs": {
+     "oneway": false,
+     "twin": null,
+     "half": 6.7,
+     "lanes": 2,
+     "n": 1,
+     "cls": "arterial",
+     "off": 5.7,
+     "ids": [
+      -1,
+      5478
+     ]
+    }
+   },
+   {
+    "t": 1797145379,
+    "x": -1474,
+    "z": -358,
+    "a": "veh:npc:263365837:7",
+    "b": "veh:visitor:5784",
+    "inBox": false,
+    "turn": "R",
+    "yaw": 0,
+    "fwd": 7.3,
+    "lat": -2.3,
+    "lane": 0,
+    "olane": 1,
+    "oreason": "giving way",
+    "oblockedBy": null,
+    "oarrived": false,
+    "unseen": false,
+    "mine": {
+     "oneway": true,
+     "twin": null,
+     "half": 4.3,
+     "lanes": 2,
+     "n": 2,
+     "cls": "residential",
+     "off": 1.1,
+     "ids": [
+      7124,
+      7125
+     ]
+    },
+    "theirs": {
+     "oneway": true,
+     "twin": null,
+     "half": 4.3,
+     "lanes": 2,
+     "n": 2,
+     "cls": "residential",
+     "off": -1.1,
+     "ids": [
+      7125,
+      7126
+     ]
+    }
+   },
+   {
+    "t": 1797145382,
+    "x": -1478,
+    "z": -502,
+    "a": "veh:visitor:11229",
+    "b": "veh:npc:263276297:7",
+    "inBox": false,
+    "turn": "S",
+    "yaw": -2.36,
+    "fwd": 2.5,
+    "lat": 1.8,
+    "lane": 0,
+    "olane": 1,
+    "oreason": "blocked",
+    "oblockedBy": "veh:visitor:11229",
+    "oarrived": false,
+    "unseen": false,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 6.9,
+     "lanes": 2,
+     "n": 1,
+     "cls": "residential",
+     "off": 3.6,
+     "ids": [
+      3319,
+      7079
+     ]
+    },
+    "theirs": {
+     "oneway": true,
+     "twin": null,
+     "half": 6.9,
+     "lanes": 2,
+     "n": 2,
+     "cls": "residential",
+     "off": -1.8,
+     "ids": [
+      3318,
+      3319
+     ]
+    }
+   },
+   {
+    "t": 1797145387,
+    "x": -1452,
+    "z": -559,
+    "a": "veh:commuter:1048",
+    "b": "veh:visitor:68",
+    "inBox": true,
+    "turn": "R",
+    "yaw": -0.81,
+    "fwd": 0.5,
+    "lat": 1.8,
+    "lane": 0,
+    "olane": 0,
+    "oreason": "clearing the junction",
+    "oblockedBy": null,
+    "oarrived": false,
+    "unseen": true,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 12,
+     "lanes": 3,
+     "n": 1,
+     "cls": "arterial",
+     "off": 8.7,
+     "ids": [
+      5251,
+      5252
+     ]
+    },
+    "theirs": {
+     "oneway": false,
+     "twin": null,
+     "half": 12,
+     "lanes": 3,
+     "n": 1,
+     "cls": "arterial",
+     "off": 8.7,
+     "ids": [
+      6352,
+      6353
+     ]
+    }
+   },
+   {
+    "t": 1797145389,
+    "x": -1504,
+    "z": -581,
+    "a": "veh:visitor:1169",
+    "b": "veh:visitor:1738",
+    "inBox": false,
+    "turn": "S",
+    "yaw": null,
+    "fwd": null,
+    "lat": null,
+    "lane": 0,
+    "oarrived": null,
+    "unseen": true,
+    "mine": {
+     "oneway": true,
+     "twin": null,
+     "half": 4.3,
+     "lanes": 2,
+     "n": 2,
+     "cls": "residential",
+     "off": -0.5,
+     "ids": [
+      3560,
+      3561
+     ]
+    },
+    "theirs": null
+   },
+   {
+    "t": 1797145396,
+    "x": -1608,
+    "z": -314,
+    "a": "veh:visitor:464",
+    "b": "veh:visitor:12471",
+    "inBox": true,
+    "turn": "R",
+    "yaw": 0,
+    "fwd": -4.9,
+    "lat": 0.1,
+    "lane": 0,
+    "olane": 0,
+    "oreason": "the way out is blocked",
+    "oblockedBy": null,
+    "oarrived": false,
+    "unseen": false,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 6.8,
+     "lanes": 2,
+     "n": 1,
+     "cls": "residential",
+     "off": 3.5,
+     "ids": [
+      -1,
+      5354
+     ]
+    },
+    "theirs": {
+     "oneway": false,
+     "twin": null,
+     "half": 6.9,
+     "lanes": 2,
+     "n": 1,
+     "cls": "residential",
+     "off": 3.6,
+     "ids": [
+      5357,
+      5356
+     ]
+    }
+   },
+   {
+    "t": 1797145399,
+    "x": -1608,
+    "z": -530,
+    "a": "veh:visitor:1719",
+    "b": "veh:visitor:1194",
+    "inBox": true,
+    "turn": "S",
+    "yaw": -1.47,
+    "fwd": 4.1,
+    "lat": -2.4,
+    "lane": 0,
+    "olane": 0,
+    "oreason": "the car ahead",
+    "oblockedBy": "veh:npc:272814728:2",
+    "oarrived": false,
+    "unseen": true,
+    "mine": {
+     "oneway": false,
+     "twin": null,
+     "half": 5.9,
+     "lanes": 2,
+     "n": 1,
+     "cls": "residential",
+     "off": 2.6,
+     "ids": [
+      3343,
+      3342
+     ]
+    },
+    "theirs": {
+     "oneway": false,
+     "twin": null,
+     "half": 4.3,
+     "lanes": 2,
+     "n": 1,
+     "cls": "residential",
+     "off": 2.5,
+     "ids": [
+      5913,
+      5912
+     ]
+    }
+   }
+  ],
+  "solid": {
+   "hold_by": {
+    "parked": 485,
+    "still": 31618,
+    "parked_told": 21935,
+    "moving": 3699
+   },
+   "car_brush": 20346,
+   "car_road": 3733,
+   "road_unresolved": 9189,
+   "frames": 10136,
+   "agents": 3420923,
+   "car_car": 15153,
+   "car_parked": 107,
+   "ped_car": 3,
+   "ped_wall": 0,
+   "ped_road": 2,
+   "ped_ped": 10028,
+   "ahead_pairs": 0,
+   "ahead_yields": 0,
+   "unresolved": 15,
+   "cost": {
+    "frames": 10136,
+    "total": 120177.40000004508,
+    "plan": 27964.69999998808,
+    "drive": 33481.39999999851,
+    "solid": 11287.499999988824
+   },
+   "sync": {
+    "synced": 1742,
+    "in_way": 293,
+    "held": 46218,
+    "yaw_held": 22716,
+    "yaw_held_close": 3281,
+    "step_turns": 3281,
+    "offRails": {
+     "to home": 46,
+     "out for a walk": 2141,
+     "police officer at work": 195,
+     "to sleep": 1,
+     "back to the car": 25,
+     "to stroll": 178,
+     "to errand": 625
+    }
+   },
+   "rails": {
+    "on": 729233,
+    "joined": 447,
+    "refused": 3211,
+    "turns": 288,
+    "sides": 2429,
+    "yields": 156.75960000000137,
+    "kerb_waits": 316,
+    "road_fixes": 69,
+    "squeezes": 892,
+    "bodies": 178
+   }
+  }
+ }
+}

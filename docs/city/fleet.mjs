@@ -3366,7 +3366,9 @@ export class Drivers {
         if (later > into(a.body, ob, room) + 1e-4) who = oid;
       };
       near(b.x, b.z, reach + T.queue_gap_m, (oid) => { const o = pos.get(oid); test(oid, o.body, o.yaw); });
-      for (let k = 0; k < others.length; k += 1) if (!(passTold && blockers[k].told)) test(others[k].id, others[k].body, blockers[k].yaw);
+      // (A parked car the page told of never stops a car dead: it is seen ahead and gone round, or
+      // passed as it is -- ``passTold``; stopped at by this last check it headed 15 stalls a run.)
+      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
       return who;
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
@@ -4628,7 +4630,13 @@ export class Drivers {
   //: as drawn it is up against ``by`` -- a body turned as it swings, a car set over onto the road,
   //: a parked car's corner -- though the rules' own picture has the two apart. Blocked, as by
   //: anything it would drive into: it waits, backs off a knot, and is put on past one that lasts.
-  holdDrawn(id, by) { const st = this.cars.get(id); if (st) { st.heldDrawn = (this.nowS || 0) + 0.12; st.heldBy = by; } }
+  holdDrawn(id, by) {
+    const st = this.cars.get(id), o = this.cars.get(by), now = this.nowS || 0;
+    // (Never held for one that is itself waiting on this car -- blocked by it, or held for it:
+    // the two stood a minute and more each for the other, the street behind them. 12-13.)
+    if (!st || (o && (o.blockedBy === id || (o.heldDrawn > now && o.heldBy === id)))) return;
+    st.heldDrawn = now + 0.12; st.heldBy = by;
+  }
   //: A car is where it is DRAWN (2026-12-12). The page draws each car on from where it drew it
   //: last -- no faster than its wheels go, never through a wall, off the road or into another
   //: (view.mjs glideCar, the close lock, solid.mjs) -- so a car can be drawn short of where the
