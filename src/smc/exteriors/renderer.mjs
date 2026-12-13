@@ -164,6 +164,14 @@ export function signLettering(THREE, text, ink, weight, font, glow = null, makeC
 // A front nobody read is fitted out in one of three ways (framed timber, a glazed metal system,
 // openings punched in the wall), one way a building, and in a colour its neighbours do not have.
 export const BODY_VERSION = 1;
+//: The lowest a shop window's glass comes (m): under it, a timber base to the ground.
+export const GLASS_BASE_M = 0.6;
+//: The timber runs this far below the facade's ground: the walk in front is laid up to a kerb's
+//: height above a shop's floor line, and a base that stopped at the floor was buried under it
+//: (Walgreens on Chestnut, whose plan already started its glass 0.3 m up, 2026-12-12).
+export const GLASS_BASE_SINK_M = 0.3;
+//: The timbers a base under the glass is painted or stained, one a building.
+export const TIMBER_TONES = ['#6b4a33', '#7a5a3c', '#5a3f2c', '#86674a', '#4e3b2c'];
 export const FRONT = {
   pier_m: 0.38, shared_pier_m: 0.2, strip_m: 0.14, pier_min_m: 0.1, pier_out_m: 0.1,
   plinth_m: 0.14, cornice_m: 0.2, cornice_out_m: 0.2, sign_min_m: 0.42, sign_max_m: 0.85,
@@ -671,6 +679,38 @@ export function composePlan(plan, street = null) {
 
 //: The trades the map names shops by, as the plans' categories.
 const TRADE_CATEGORY = {convenience: 'corner_store', supermarket: 'grocery', deli: 'grocery', beauty: 'salon', hairdresser: 'salon', dry_cleaning: 'laundry'};
+//: One front laid out by rule: a door and shop windows in the bay from u0 to u1 of the wall a-b,
+//: the tenant's mapped name as its sign (none made up). (fallbackPlan, openFronts.)
+function ruleFacade({fid, edge, a, b, normal, u0, u1, tenant = null, tenantId = '0', general = 'shop', band}) {
+  const t = tenant, rnd = k => hash01(fid, k);
+  const raw = t?.category || general, category = TRADE_CATEGORY[raw] || (TRADE_FAMILIES[raw] ? raw : 'shop');
+  const W = u1 - u0;
+  const pair = W >= 6.5 || (W >= 5 && ['restaurant', 'hotel', 'bank', 'grocery', 'pharmacy', 'office', 'hardware'].includes(category));
+  const dw = Math.min(pair ? 1.8 : 0.95, W - 0.9), side = rnd('door');
+  const du = side < 0.4 ? u0 + (W - dw) / 2 : side < 0.7 ? u0 + 0.55 : u1 - 0.55 - dw;
+  const door = {id: `${fid}:door`, kind: 'door', component_kind: 'door', u: +du.toFixed(3), v: 0, w: +dw.toFixed(3), h: 2.35, operation: 'hinged', leaf_count: pair ? 2 : 1};
+  const openings = [door];
+  // Shop windows in what is left either side of the door, none wider than 2.4 m.
+  for (const [lo, hi] of [[u0 + 0.5, du - 0.2], [du + dw + 0.2, u1 - 0.5]]) {
+    if (hi - lo < 0.8) continue;
+    const n = Math.ceil((hi - lo) / 2.4), w = (hi - lo - 0.3 * (n - 1)) / n;
+    for (let k = 0; k < n; k += 1) openings.push({id: `${fid}:window:${openings.length}`, kind: 'window', component_kind: 'window',
+      u: +(lo + k * (w + 0.3)).toFixed(3), v: 0.6, w: +w.toFixed(3), h: Math.min(2.0, band - 0.9), transom_fraction: 0, privacy_fraction: 0});
+  }
+  const signs = [];
+  if (t?.name) {
+    const kinds = ['fascia', 'fascia', 'painted_letters', 'channel_letters', 'awning_valance', category === 'bar' ? 'neon' : 'lightbox'];
+    const w = Math.min(W - 0.7, Math.max(1.2, t.name.length * 0.3));
+    signs.push({id: `${fid}:identity`, kind: W < 3 ? 'door_vinyl' : kinds[Math.floor(rnd('sign') * kinds.length)], text: t.name,
+      u: +(du + dw / 2 - w / 2).toFixed(3), w: +w.toFixed(3), v: +(band - 0.8).toFixed(3), h: 0.5, asset: null, icon: null, illumination: 'external', projection_m: 0.08});
+  }
+  return {id: fid, edge, a, b, normal, u0, u1, tenant_id: tenantId, name: t?.name || 'Storefront', category, brand: null, role: 'public',
+    economics: {tier: 'standard'}, band_height_m: band, material: 'stucco',
+    palette: {wall: '#e5d6c3', accent: '#713c33', frame: '#34312d', base: '#8b8277', letter: '#f6f1e7', metal: '#a5aaa7', glass: '#a7c2c8', roughness: 0.82},
+    protected_rectangles: [], observed_bands: [], door_style: null, glazing_cluster_m: null, opaque_room_zones: [], paired_entries: [], paired_entry_ledger: false,
+    openings, signs, source_input: {edge, u0, u1, tenant_id: tenantId, role: 'public'}};
+}
+
 /** A plan for a shop building that has none: one front on its street wall, a bay a business, a
  *  door and shop windows in each, the name it is mapped with as its sign (a name is never made
  *  up). It is laid out by rule from the building's id, then given a body like any other plan.
@@ -690,38 +730,72 @@ export function fallbackPlan({id, ring, canonical_points, origin_lon_lat, height
   const share = L / count, facades = [];
   const general = archetype === 'restaurant' ? 'restaurant' : archetype === 'hotel' ? 'hotel' : archetype === 'office' ? 'office' : 'shop';
   for (let i = 0; i < count; i += 1) {
-    const t = named[i] || null, fid = `${id}:facade:${i}`, rnd = k => hash01(fid, k);
-    const raw = t?.category || general, category = TRADE_CATEGORY[raw] || (TRADE_FAMILIES[raw] ? raw : 'shop');
-    const u0 = +(share * i).toFixed(3), u1 = +(share * (i + 1)).toFixed(3), W = u1 - u0;
-    const pair = W >= 6.5 || (W >= 5 && ['restaurant', 'hotel', 'bank', 'grocery', 'pharmacy', 'office', 'hardware'].includes(category));
-    const dw = Math.min(pair ? 1.8 : 0.95, W - 0.9), side = rnd('door');
-    const du = side < 0.4 ? u0 + (W - dw) / 2 : side < 0.7 ? u0 + 0.55 : u1 - 0.55 - dw;
-    const door = {id: `${fid}:door`, kind: 'door', component_kind: 'door', u: +du.toFixed(3), v: 0, w: +dw.toFixed(3), h: 2.35, operation: 'hinged', leaf_count: pair ? 2 : 1};
-    const openings = [door];
-    // Shop windows in what is left either side of the door, none wider than 2.4 m.
-    for (const [lo, hi] of [[u0 + 0.5, du - 0.2], [du + dw + 0.2, u1 - 0.5]]) {
-      if (hi - lo < 0.8) continue;
-      const n = Math.ceil((hi - lo) / 2.4), w = (hi - lo - 0.3 * (n - 1)) / n;
-      for (let k = 0; k < n; k += 1) openings.push({id: `${fid}:window:${openings.length}`, kind: 'window', component_kind: 'window',
-        u: +(lo + k * (w + 0.3)).toFixed(3), v: 0.6, w: +w.toFixed(3), h: Math.min(2.0, band - 0.9), transom_fraction: 0, privacy_fraction: 0});
-    }
-    const signs = [];
-    if (t?.name) {
-      const kinds = ['fascia', 'fascia', 'painted_letters', 'channel_letters', 'awning_valance', category === 'bar' ? 'neon' : 'lightbox'];
-      const w = Math.min(W - 0.7, Math.max(1.2, t.name.length * 0.3));
-      signs.push({id: `${fid}:identity`, kind: W < 3 ? 'door_vinyl' : kinds[Math.floor(rnd('sign') * kinds.length)], text: t.name,
-        u: +(du + dw / 2 - w / 2).toFixed(3), w: +w.toFixed(3), v: +(band - 0.8).toFixed(3), h: 0.5, asset: null, icon: null, illumination: 'external', projection_m: 0.08});
-    }
-    facades.push({id: fid, edge, a, b, normal, u0, u1, tenant_id: String(i), name: t?.name || 'Storefront', category, brand: null, role: 'public',
-      economics: {tier: 'standard'}, band_height_m: band, material: 'stucco',
-      palette: {wall: '#e5d6c3', accent: '#713c33', frame: '#34312d', base: '#8b8277', letter: '#f6f1e7', metal: '#a5aaa7', glass: '#a7c2c8', roughness: 0.82},
-      protected_rectangles: [], observed_bands: [], door_style: null, glazing_cluster_m: null, opaque_room_zones: [], paired_entries: [], paired_entry_ledger: false,
-      openings, signs, source_input: {edge, u0, u1, tenant_id: String(i), role: 'public'}});
+    facades.push(ruleFacade({fid: `${id}:facade:${i}`, edge, a, b, normal, u0: +(share * i).toFixed(3), u1: +(share * (i + 1)).toFixed(3),
+      tenant: named[i] || null, tenantId: String(i), general, band}));
   }
   return {schema: 'kerbside.inferred_exterior/1', id: String(id), fallback: true, canonical_geometry_modified: false, canonical_points, height_m, origin_lon_lat,
     footprint: {type: 'Polygon', coordinates: [ring]}, facades,
     evidence: {measured: false, inferred: true, observed: false, confidence: 0.2, corroboration_count: 0, references: []},
     replica_status: 'rule_layout_without_references', not_an_as_built_survey: true, validation: {passed: true, warnings: [], metrics: {}}, references: []};
+}
+
+/** A plan's businesses the map names that have no front in it: each given one by rule (ruleFacade)
+ *  on the longest wall still open on the building's street side -- a wall that carries a front, or
+ *  one running on from it the same way. The Apple Store on Chestnut Street was one of four shops
+ *  mapped in its building and the researched plan had fronts for two; its 11 m of wall on the
+ *  street stood bare (2026-12-12). Not where the front was seen (observed) and nothing is opened
+ *  narrower than OPEN_FRONT_MIN_M. `tenants`: [{name, category}] as the map has them. */
+export const OPEN_FRONT_MIN_M = 4;
+export function openFronts(plan, tenants = [], archetype = null) {
+  if (!plan?.facades?.length || plan.evidence?.observed === true) return plan;
+  const ring = plan.footprint?.coordinates?.[0];
+  if (!Array.isArray(ring) || ring.length < 4) return plan;
+  const key = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const have = new Set(plan.facades.map(f => key(f.name)));
+  const missing = [];
+  for (const t of tenants) if (t?.name && isRealName(t.name) && !have.has(key(t.name)) && !missing.some(m => key(m.name) === key(t.name))) missing.push(t);
+  if (!missing.length) return plan;
+  const n = ring.length - 1, edgeOf = i => {
+    const a = ring[i], b = ring[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return {i, a, b, L, tx: (b[0] - a[0]) / (L || 1), ty: (b[1] - a[1]) / (L || 1)};
+  };
+  let area = 0;
+  for (let i = 0; i < n; i += 1) area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  const out = area > 0 ? 1 : -1;
+  const faced = new Map();
+  for (const f of plan.facades) { if (!faced.has(f.edge)) faced.set(f.edge, {normal: f.normal, spans: []}); faced.get(f.edge).spans.push([f.u0, f.u1]); }
+  // The walls on the street side: those with a front, and their neighbours that run on the same way.
+  const walls = new Map();
+  for (const [e, info] of faced) {
+    walls.set(e, info);
+    for (const step of [-1, 1]) {
+      for (let j = (e + step + n) % n, k = 0; k < 2 && !faced.has(j); j = (j + step + n) % n, k += 1) {
+        const A = edgeOf(e), B = edgeOf(j);
+        if (A.tx * B.tx + A.ty * B.ty < Math.cos(Math.PI * 12 / 180) || B.L < 0.5) break;
+        // (Its own outward normal: the footprint's winding, as fallbackPlan has it.)
+        if (!walls.has(j)) walls.set(j, {normal: [+(B.ty * out).toFixed(6), +(-B.tx * out).toFixed(6)], spans: []});
+      }
+    }
+  }
+  const gaps = [];
+  for (const [e, info] of walls) {
+    const {a, b, L} = edgeOf(e);
+    if (!(L > 0)) continue;
+    const spans = info.spans.slice().sort((x, y) => x[0] - y[0]);
+    let at = 0;
+    for (const [u0, u1] of [...spans, [L, L]]) {
+      const lo = at + (at > 0 ? 0.3 : 0), hi = u0 - (u0 < L ? 0.3 : 0);
+      if (hi - lo >= OPEN_FRONT_MIN_M) gaps.push({edge: e, a, b, normal: info.normal, u0: +lo.toFixed(3), u1: +hi.toFixed(3)});
+      at = Math.max(at, u1);
+    }
+  }
+  if (!gaps.length) return plan;
+  gaps.sort((x, y) => (y.u1 - y.u0) - (x.u1 - x.u0) || x.edge - y.edge || x.u0 - y.u0);
+  const general = archetype === 'restaurant' ? 'restaurant' : archetype === 'hotel' ? 'hotel' : archetype === 'office' ? 'office' : 'shop';
+  const H = Number(plan.height_m) || 0, band = +(H <= 5 ? Math.max(2.6, H) : clampTo(H * 0.45, 3.2, 3.9)).toFixed(2);
+  const added = missing.slice(0, gaps.length).map((t, k) => ruleFacade({fid: `${plan.id}:open:${k}`, ...gaps[k], tenant: t,
+    tenantId: `open:${k}`, general, band}));
+  return {...plan, facades: [...plan.facades, ...added], opened_fronts: added.length};
 }
 
 /** The colours a front's body is drawn in. `building` is the colour of the wall above it. */
@@ -990,8 +1064,17 @@ export function drawBody(THREE, f, plan, kit) {
   }
 
   // Every opening: glass, a frame with depth, and what its kind has.
-  for (const o of f.openings) {
-    if (o.v >= B) continue; // Upper floors remain in Kerbside's original renderer.
+  // No shop glass stands on the pavement (the user, 2026-12-12): under a window whose glass comes
+  // lower than GLASS_BASE_M a timber base runs to the ground and the glass starts on it; a door's
+  // bottom rail is that timber too. (Only as drawn: the plan's openings, and the rooms and the
+  // wall cut behind them, are as they were.)
+  const wood = TIMBER_TONES[Math.floor(hash01(plan.id, 'timber') * TIMBER_TONES.length)];
+  for (const raw of f.openings) {
+    if (raw.v >= B) continue; // Upper floors remain in Kerbside's original renderer.
+    const lowGlass = raw.component_kind !== 'door' && raw.component_kind !== 'garage' && raw.v < GLASS_BASE_M + 0.1 && raw.v + raw.h > GLASS_BASE_M + 0.4;
+    const glassFrom = Math.max(raw.v, GLASS_BASE_M), baseFrom = Math.min(raw.v, 0) - GLASS_BASE_SINK_M;
+    const o = lowGlass ? {...raw, v: glassFrom, h: raw.h - (glassFrom - raw.v)} : raw;
+    if (lowGlass) box(S, o.u + o.w / 2, (baseFrom + glassFrom) / 2, 0.045, o.w + 0.02, glassFrom - baseFrom, 0.09, wood);
     const u = o.u + o.w / 2, v = o.v + o.h / 2;
     const t = clampTo(o.w * 0.05, 0.035, family === 'framed' ? 0.075 : family === 'glazed' ? 0.05 : 0.065);
     const deep = family === 'framed' ? 0.13 : family === 'glazed' ? 0.09 : 0.14, fm = family === 'glazed' ? X : S;
@@ -1018,7 +1101,7 @@ export function drawBody(THREE, f, plan, kit) {
         box(X, x, o.v + 1.05, 0.052, 0.085, 0.66, 0.012, pullC);
       }
       // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
-      box(fm, u, o.v + 0.16, 0.06, o.w - t * 2, 0.27, 0.035, frameC);
+      box(fm === X ? S : fm, u, o.v + 0.1, 0.06, o.w - t * 2, 0.6, 0.035, f.door_style === 'timber_glazed' ? '#76523b' : wood);
       if (family === 'framed' && !f.door_style) {
         const stile = Math.min(0.11, o.w * 0.1);
         for (let i = 0; i < leaves; i += 1) {
@@ -1337,7 +1420,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     group.userData = {inferredExterior: plan.id, sources: plan.references, missingAssets: [...missingAssets]};
     target.add(group); return group;
   };
-  return {mount, compose, setCollections, fallbackPlan, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
+  return {mount, compose, setCollections, fallbackPlan, openFronts, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),
     dispose() {for (const m of materialCache.values()) {if (m.map && ![...textures.values()].includes(m.map)) m.map.dispose(); m.dispose();} for (const t of textures.values()) t.dispose();}};
 }
 
@@ -1419,6 +1502,29 @@ function quad(THREE, pts, uvs) {
   return g;
 }
 
+/** Where a sign read on the wall goes when an awning hangs in front of it, or null (it is seen
+ *  where it is): the awning over most of its width whose cover or valance hides most of its
+ *  height, as drawObserved draws them. On the valance (`on: 'valance'`, {u0, u1, v, h, n}) where
+ *  that is blank and tall enough to carry it; else on the slope of a shed or dome (`on: 'slope'`,
+ *  {u0, u1, top, front, D}); else null. */
+export const SIGN_VALANCE_MIN_M = 0.25;
+export function awningFront(awnings, s, band) {
+  for (const a of awnings || []) {
+    if (a.kind === 'flat_canopy') continue;                  // a slab over the door: nothing hangs
+    const over = Math.min(a.u1, s.u + s.w) - Math.max(a.u0, s.u);
+    if (!(over > 0.5 * s.w)) continue;
+    const D = a.depth_m ?? 0.9, drop = a.drop_m ?? 0.3, val = a.valance_h ?? (a.kind === 'box' ? 0.35 : 0.22);
+    const top = Math.min(a.v ?? band - 0.3, band + 0.4), frontY = a.kind === 'box' ? top : top - drop;
+    if (D < 0.3) continue;
+    const hidden = Math.min(s.v + s.h, top) - Math.max(s.v, frontY - val);
+    if (!(hidden > 0.5 * s.h)) continue;
+    if (!a.valance_text && val >= SIGN_VALANCE_MIN_M)
+      return {on: 'valance', u0: a.u0, u1: a.u1, v: frontY - val, h: val, n: D + (a.kind === 'dome' || a.kind === 'quarter_round' ? 0.005 : 0.002)};
+    if (a.kind !== 'box' && drop >= 0.3 && !a.text_on_slope) return {on: 'slope', u0: a.u0, u1: a.u1, top, front: frontY, D};
+    return null;
+  }
+  return null;
+}
 /** Draw a facade's read parts (smc.exteriors.observed): awnings, boards and blades, lights, and
  *  the shop band's pilasters and friezes -- the kerbfront lab's drawing, on the canonical edge. */
 export function drawObserved(THREE, f, matrix, batch, material, cached) {
@@ -1495,6 +1601,22 @@ export function drawObserved(THREE, f, matrix, batch, material, cached) {
       }
       if (s.bracket !== false) box(s.u, s.v + s.h + 0.06, (s.w + out) / 2, 0.04, 0.04, s.w + out, material('#2b2b2b', 0.5, 0.6));
     } else {
+      // A name read on the wall where an awning hangs in front of it is the name on the awning's
+      // face: drawn on the wall it was hidden behind the valance (Walgreens on Chestnut Street,
+      // its script under a 1.6 m box canopy, 2026-12-12). awningFront.
+      const front = s.kind === 'window_vinyl' ? null : awningFront(o.awnings, s, band);
+      if (front) {
+        const room = front.on === 'valance' ? front.h : Math.hypot(front.D, front.top - front.front);
+        const k = Math.min(1, (room * 0.85) / s.h, (front.u1 - front.u0) * 0.95 / s.w), w = s.w * k, h = s.h * k;
+        const uc = Math.min(front.u1 - w / 2, Math.max(front.u0 + w / 2, s.u + s.w / 2));
+        if (front.on === 'valance') add(new THREE.PlaneGeometry(w, h), art, face(at(uc, front.v + front.h / 2, front.n + 0.012)));
+        else {
+          // Laid on the slope as text_on_slope is: tilted back to the wall by the cover's angle.
+          const ang = Math.atan2(front.top - front.front, front.D);
+          add(new THREE.PlaneGeometry(w, h), art, face(at(uc, (front.top + front.front) / 2 + 0.02, front.D / 2 + 0.02)).multiply(new THREE.Matrix4().makeRotationX(-(Math.PI / 2 - ang))));
+        }
+        continue;
+      }
       const depth = s.kind === 'window_vinyl' ? -0.13 : s.kind === 'board' ? 0.06 : 0.04;
       if (s.kind === 'board') box(s.u + s.w / 2, s.v + s.h / 2, 0.025, s.w + 0.06, s.h + 0.06, 0.05, material(s.board || s.bg || '#1f2a26', 0.6));
       add(new THREE.PlaneGeometry(s.w, s.h), art, face(at(s.u + s.w / 2, s.v + s.h / 2, depth + 0.005)));

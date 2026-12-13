@@ -119,6 +119,8 @@ function mappedWalkBeyondKerb(x, z, nx, nz, inner) {
 //: the walk there a strip of kerb with road-level ground behind it -- Chestnut at Pierce,
 //: 2026-11-26, where OpenStreetMap's own footway runs on unbroken at full width. The slab
 //: under a wall that really does stand there is inside the building and not seen.
+//: The most a walk laid to the lot line may run past its recorded width (m).
+const LOT_WALK_MORE_M = 2.0;
 const WALK_EVEN_SHARE = 0.7;
 const WALK_EVEN_MOST = 0.35;
 function evenWalkAlongBlock(walkAt, walk) {
@@ -1939,11 +1941,25 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
     // positive, so the way out of the road on this side is -side times it.
     const facade = rayFootprintDistance(sx, -sy, -side * nx, -side * nz,
                                         kerbAt[i] + WALK_TO_FACADE_MAX_M + 1.0);
-    let target = walk;
+    let target = walk, toLot = false;
+    // To the lot line where the city's parcels say where it is: from the kerb as drawn to the
+    // property line is the sidewalk (module 08 lotLineDistance). Not where that is under a narrow
+    // walk's own width, nor more than LOT_WALK_MORE_M past the recorded width (something else
+    // stands between -- a planted strip, a park's edge -- and the recorded width is kept).
+    if (typeof lotLineDistance === "function" && typeof lotLineStats !== "undefined") {
+      const lot = lotLineDistance(sx, -sy, -side * nx, -side * nz, kerbAt[i] + walk + LOT_WALK_MORE_M + 1);
+      lotLineStats.asked += 1;
+      if (lot !== null) {
+        const room = lot - kerbAt[i];
+        if (room < MIN_RENDER_WALK_M) lotLineStats.too_near += 1;
+        else if (room > walk + LOT_WALK_MORE_M) lotLineStats.too_far += 1;
+        else { target = Math.min(room, MAX_RENDER_WALK_M + LOT_WALK_MORE_M); toLot = true; lotLineStats.used += 1; }
+      }
+    }
     if (facade !== null) {
       const room = facade - kerbAt[i] - FACADE_GAP_M;
-      if (room < walk - 0.6) target = Math.max(MIN_RENDER_WALK_M * 0.55, room);
-      else if (!surveyed && facade - kerbAt[i] > walk + 1.0) {
+      if (room < target - 0.6) target = Math.max(MIN_RENDER_WALK_M * 0.55, room);
+      else if (!toLot && !surveyed && facade - kerbAt[i] > walk + 1.0) {
         target = Math.min(facade - kerbAt[i] - FACADE_GAP_M, WALK_TO_FACADE_MAX_M);
       }
     }

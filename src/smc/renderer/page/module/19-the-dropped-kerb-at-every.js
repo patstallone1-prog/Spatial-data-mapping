@@ -809,7 +809,23 @@ function kerbParking(x, z, ax, az, halfLen = 2.4, kind = null) {
 //: How much nearer a piece's round end has to be than any straight edge to be the kerb (m).
 //: (A var: the kerb is asked for by modules that run before this line is reached.)
 var KERB_END_NEARER_M = 0.75;
-function nearestKerbAt(x, z, reach = CURB_SNAP_REACH_M, alongX = null, alongZ = null) {
+//: A street's name as a key the transit agencies' and the map's spellings share: "Laguna St",
+//: "Laguna Street" and "LAGUNA ST" are one street.
+const STREET_SUFFIXES = new Set(["st", "street", "ave", "av", "avenue", "blvd", "boulevard", "rd", "road", "dr", "drive",
+  "way", "ter", "terrace", "pl", "place", "ln", "lane", "ct", "court", "hwy", "highway"]);
+function kerbStreetKey(name) {
+  if (!name) return null;
+  const words = String(name).toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  while (words.length > 1 && STREET_SUFFIXES.has(words[words.length - 1])) words.pop();
+  return words.join(" ") || null;
+}
+//: The street a stop stands on: the first of the two in its name ("Laguna St & Chestnut St" is on
+//: Laguna, at Chestnut).
+function stopStreetKey(stopName) {
+  const first = String(stopName || "").split(/\s*(?:&|\bat\b|\/)\s*/i)[0];
+  return kerbStreetKey(first);
+}
+function nearestKerbAt(x, z, reach = CURB_SNAP_REACH_M, alongX = null, alongZ = null, street = null) {
   // The closest point on a carriageway edge, and the way out of the road from there.
   //
   // SFMTA digitises its curb policy against its own centrelines. This model derives its kerbs
@@ -835,7 +851,9 @@ function nearestKerbAt(x, z, reach = CURB_SNAP_REACH_M, alongX = null, alongZ = 
     for (let dz = -span; dz <= span; dz += 1) {
       const bucket = carriagewayGrid.get((cx + dx) * 1048576 + (cz + dz));
       if (!bucket) continue;
-      for (const [ax, az, bx, bz, mean, , , halfA, halfB] of bucket) {
+      for (const [ax, az, bx, bz, mean, , way, halfA, halfB] of bucket) {
+        // (``street``: only a kerb of the street of that name -- a bus stop named for it.)
+        if (street && kerbStreetKey(way?.name) !== street) continue;
         const ux = bx - ax;
         const uz = bz - az;
         const lengthSquared = ux * ux + uz * uz;
@@ -1626,7 +1644,7 @@ function furnitureMisplaced(x, z) {
   }
   return null;
 }
-window.kerbsideFurnitureGuard = () => ({ ...furnitureGuardStats });
+window.kerbsideFurnitureGuard = () => ({ ...furnitureGuardStats, stopKerbs: typeof stopKerbStats === "undefined" ? null : { ...stopKerbStats } });
 
 function addBenches(records) {
   // One geometry, one placement each: there are a few hundred to a region and they are
@@ -1830,6 +1848,8 @@ function streetSquareKerb(kerb) {
   const fx = kerb.x - kerb.nx * kerb.half, fz = kerb.z - kerb.nz * kerb.half;
   return { ...kerb, nx, nz, x: fx + nx * kerb.half, z: fz + nz * kerb.half };
 }
+//: How the stops found their kerbs: the street of their name, or (none of that name in reach) the nearest.
+const stopKerbStats = { named: 0, nearest: 0 };
 function addTransitStops(transit, creatives = {}) {
   const stops = (transit.stops || []).filter((stop) => Number.isFinite(stop.lon) && Number.isFinite(stop.lat));
   const shelters = [], benches = [], poles = [], islands = [];
@@ -1872,8 +1892,22 @@ function addTransitStops(transit, creatives = {}) {
       continue;
     }
     const onIsland = stop.type === "SI" && insideCarriageway(x, z, 0.0);
-    const kerb = streetSquareKerb(nearestKerbAt(x, z, 25));
+    // The kerb of the street the stop is named for: at a corner the nearest kerb is as often the
+    // cross street's, and the 43's shelter on Laguna stood on Chestnut beside the 30's, the two
+    // side by side facing one way (Moscone, 2026-12-12). Where the street of that name has no
+    // kerb in reach, the nearest kerb, as before.
+    const street = stopStreetKey(stop.name);
+    const named = street ? nearestKerbAt(x, z, 25, null, null, street) : null;
+    const kerb = streetSquareKerb(named || nearestKerbAt(x, z, 25));
     if (!kerb) continue;
+    if (named) {
+      // The pole too, on that kerb, set back from it (furnitureAnchor would take it to the nearest).
+      const kx = kerb.x + kerb.nx * FURNITURE_KERB_SETBACK_M, kz = kerb.z + kerb.nz * FURNITURE_KERB_SETBACK_M;
+      if (!buildingAt(kx, kz) && !insideCarriageway(kx, kz, -FURNITURE_KERB_CLEAR_M)) {
+        item.p = [lonOf(kx), latOf(kz)];
+        stopKerbStats.named += 1;
+      }
+    } else stopKerbStats.nearest += 1;
     // Along the kerb, and out of the road (n): the bus travels with the kerb on its right.
     const nx = kerb.nx, nz = kerb.nz;
     const dx = nz, dz = -nx;
@@ -1914,7 +1948,8 @@ function addTransitStops(transit, creatives = {}) {
       search: for (const back of [STOP_SHELTER.depth / 2 + 0.25, STOP_SHELTER.depth / 2 + 0.1])
         for (const along of [3.0, 4.5, 1.5, 6.0, 0, -1.5, 7.5]) {
           const sx = anchor.x + nx * back - dx * along, sz = anchor.z + nz * back - dz * along;
-          if (fits(sx, sz)) { shelterAt = { x: sx, y: anchor.y, z: sz, yaw }; break search; }
+          // (Nor on top of another stop's shelter: two agencies, or two lines, at one pole.)
+          if (fits(sx, sz) && !shelters.some((o) => Math.hypot(o.x - sx, o.z - sz) < STOP_SHELTER.length + 1)) { shelterAt = { x: sx, y: anchor.y, z: sz, yaw }; break search; }
         }
       if (shelterAt) shelters.push(shelterAt);
     }

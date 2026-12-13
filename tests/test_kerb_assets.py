@@ -33,7 +33,8 @@ def test_a_bus_zone_near_a_corner_runs_parallel_to_its_street_not_on_the_diagona
     assert (r["x"], r["z"]) == (10, 5), "the kerb square off the centreline"
     assert r["passthrough"] is None
     page = renderer_source()
-    assert "const kerb = streetSquareKerb(nearestKerbAt(x, z, 25));" in page
+    # (The kerb of the street the stop is named for first, docs/122 era: 2026-12-12.)
+    assert "const kerb = streetSquareKerb(named || nearestKerbAt(x, z, 25));" in page
     assert ".map((run) => run.map(streetSquareKerb))" in page
 
 

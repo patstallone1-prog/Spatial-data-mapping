@@ -969,6 +969,63 @@ const FACADE_GAP_M = 0.3;
 //: A pavement whose width was never surveyed may reach this far to meet the building line.
 const WALK_TO_FACADE_MAX_M = 7.0;
 
+//: The property line along the streets (docs/lot-lines.json, tools/build_lot_lines.py: the city's
+//: parcels merged into blocks). A San Francisco sidewalk runs from the kerb to it, so the walk is
+//: laid to it (module 09) -- the recorded width laid from a kerb a metre off the right of way's
+//: middle ran a metre into the lots on one side and stopped a metre short on the other (docs/123).
+//: ``?lotlines=0`` leaves it out: the "before".
+const LOT_LINES_OFF = /[?&]lotlines=0\b/.test(globalThis.location?.search || "");
+const LOT_LINE_CELL_M = 16;
+const lotLineGrid = new Map();
+const lotLineStats = { rings: 0, segments: 0, asked: 0, used: 0, too_far: 0, too_near: 0 };
+await (async () => {
+  if (LOT_LINES_OFF || typeof sharedAsset !== "function") return;
+  const data = await fetch(sharedAsset("lot-lines.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (data?.schema !== "kerbside.lot_lines/1" || !Array.isArray(data.rings)) return;
+  const b = DATA.bbox, pad = 0.003;
+  for (const flat of data.rings) {
+    let inside = false;
+    for (let i = 0; i < flat.length && !inside; i += 2) inside = flat[i] > b.west - pad && flat[i] < b.east + pad && flat[i + 1] > b.south - pad && flat[i + 1] < b.north + pad;
+    if (!inside) continue;
+    lotLineStats.rings += 1;
+    let [px, py] = xy(flat[0], flat[1]);
+    for (let i = 2; i < flat.length; i += 2) {
+      const [qx, qy] = xy(flat[i], flat[i + 1]);
+      const seg = [px, -py, qx, -qy], L = Math.hypot(qx - px, qy - py), steps = Math.max(1, Math.ceil(L / (LOT_LINE_CELL_M / 2)));
+      const cells = new Set();
+      for (let k = 0; k <= steps; k += 1) {
+        const x = px + (qx - px) * k / steps, z = -(py + (qy - py) * k / steps);
+        cells.add(Math.floor(x / LOT_LINE_CELL_M) * 1048576 + Math.floor(z / LOT_LINE_CELL_M));
+      }
+      for (const key of cells) { let list = lotLineGrid.get(key); if (!list) lotLineGrid.set(key, list = []); list.push(seg); }
+      lotLineStats.segments += 1;
+      px = qx; py = qy;
+    }
+  }
+})();
+//: The distance along the ray from (x, z) to the first lot line it crosses, or null.
+function lotLineDistance(x, z, dx, dz, reach) {
+  if (!lotLineGrid.size) return null;
+  let best = null;
+  const seen = new Set();
+  for (let t = 0; t <= reach + LOT_LINE_CELL_M / 2; t += LOT_LINE_CELL_M / 2) {
+    const list = lotLineGrid.get(Math.floor((x + dx * t) / LOT_LINE_CELL_M) * 1048576 + Math.floor((z + dz * t) / LOT_LINE_CELL_M));
+    if (!list) continue;
+    for (const seg of list) {
+      if (seen.has(seg)) continue;
+      seen.add(seg);
+      const [ax, az, bx, bz] = seg, sx = bx - ax, sz = bz - az, den = dx * sz - dz * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const qx = ax - x, qz = az - z, along = (qx * sz - qz * sx) / den, onEdge = (qx * dz - qz * dx) / den;
+      if (onEdge < 0 || onEdge > 1 || along < 0.05 || along > reach) continue;
+      if (best === null || along < best) best = along;
+    }
+    if (best !== null && best < t - LOT_LINE_CELL_M / 2) break;
+  }
+  return best;
+}
+window.kerbsideLotLines = () => ({ off: LOT_LINES_OFF, ...lotLineStats });
+
 function rayFootprintDistance(x, z, dx, dz, reach) {
   // The distance along the ray from (x, z) to the first building edge, or null. The ray is
   // walked cell by cell through the footprint grid and each footprint's edges are tested

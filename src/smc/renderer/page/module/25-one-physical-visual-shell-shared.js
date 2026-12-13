@@ -721,9 +721,16 @@ function giveWallSurface(material, cladding, uScale, vScale) {
   material.needsUpdate = true;
 }
 //: A box in a wall's frame (house-detail.mjs: centre u, v, n; size w, h, d) as a mesh.
+//: A box whose back face would lie on the wall's face (a belt course, a quoin, a fixture's plate:
+//: centred half its depth out) is sunk this far into the wall instead, its front where it was. The
+//: two faces in one plane fought for the depth buffer -- the flickering horizontal lines across
+//: houses at their floor lines, 2026-12-12.
+const WALL_BOX_SINK_M = 0.015;
 function wallBox(a, ux, uz, nx, nz, b, material) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.004, b.w), Math.max(0.004, b.h), Math.max(0.004, b.d)), material);
-  mesh.position.set(a[0] + ux * b.u + nx * b.n, b.v, a[1] + uz * b.u + nz * b.n);
+  let d = Math.max(0.004, b.d), n = b.n;
+  if (Math.abs(n + d / 2) < 0.006) { d += WALL_BOX_SINK_M; n += WALL_BOX_SINK_M / 2; }
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.004, b.w), Math.max(0.004, b.h), d), material);
+  mesh.position.set(a[0] + ux * b.u + nx * n, b.v, a[1] + uz * b.u + nz * n);
   mesh.rotation.y = Math.atan2(-nx, -nz);
   return mesh;
 }
