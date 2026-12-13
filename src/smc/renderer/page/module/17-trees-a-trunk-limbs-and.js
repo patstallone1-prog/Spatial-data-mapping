@@ -1621,7 +1621,8 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
 // mapped path, a noted gate or the way from a dropped kerb to its garage; and an end at a gate
 // or a path (where the fence was parted on purpose) is left as it is.
 const FENCE_CLOSE = { meet_m: 0.45, ahead_m: 25, aside_m: 10, back_m: 0.35, step_m: 0.25, least_m: 0.5 };
-const fenceCloseStats = { ends: 0, met: 0, gates: 0, closed: 0, closed_m: 0, open: 0, other: 0 };
+//: (``boxes``: garden fences' ends not squared off onto their own fence -- a box that was not made.)
+const fenceCloseStats = { ends: 0, met: 0, gates: 0, closed: 0, closed_m: 0, open: 0, other: 0, boxes: 0 };
 function closeFenceEnds() {
   const panels = fencePanelsLaid;
   if (!panels.length || typeof buildingAt !== "function") return fenceCloseStats;
@@ -1655,10 +1656,12 @@ function closeFenceEnds() {
   // (The closing panel runs along the ray, (ux, uz): a path crossing the ray crosses it. The
   // test once took the ray's square for the panel's run, and let a closing cross the paths it
   // was meant to keep clear of.)
-  const reachTo = (x, z, ux, uz, reach, own) => {
+  // ``wallOnly``: only a wall ends the ray; its own fence across the way leaves the end as it is.
+  const reachTo = (x, z, ux, uz, reach, own, wallOnly = false) => {
     for (let d = FENCE_CLOSE.step_m; d <= reach; d += FENCE_CLOSE.step_m) {
       const px = x + ux * d, pz = z + uz * d;
       if (buildingAt(px, pz)) return d - FENCE_CLOSE.step_m * 0.5;
+      if (wallOnly && d > 0.5 && fenceAt(px, pz, own, 0.2, true)) { fenceCloseStats.boxes += 1; return null; }
       if (d > 0.5 && fenceAt(px, pz, own, 0.2, true)) return d;
       if (d > 0.5 && fenceAt(px, pz, own)) { fenceCloseStats.other += 1; return null; }
       if (publicWay(px, pz) || inFenceGate(px, pz) || pathThroughFence(px, pz, ux, uz)) return null;
@@ -1684,9 +1687,15 @@ function closeFenceEnds() {
       if (ahead !== null) best = { d: ahead, ux: sx, uz: sz };
       // (To the side from a step back along the fence: an end that stops at a pavement's edge
       // is closed along the line behind it, not along the pavement.)
+      // (A garden fence -- the ground's, laid on the lot lines behind the houses -- goes to the
+      // side only to a wall. Its line is three sides of a back garden and the house is the
+      // fourth; squared off to its own other end, across the open side, it was a box of fence
+      // standing free in the block, its fourth side on no lot line -- a 7 m square of chain link
+      // behind Webster Street north of Bay, 2026-12-12. A court's, a playground's or a property's
+      // fence still closes on itself: those are fenced on every side.)
       else for (const [nx, nz] of [[-sz, sx], [sz, -sx]]) {
         const bx = x - sx * FENCE_CLOSE.back_m, bz = z - sz * FENCE_CLOSE.back_m;
-        const d = reachTo(bx, bz, nx, nz, FENCE_CLOSE.aside_m, q);
+        const d = reachTo(bx, bz, nx, nz, FENCE_CLOSE.aside_m, q, /^ground:/.test(q.owner || ""));
         if (d !== null && (!best || d < best.d)) best = { d, ux: nx, uz: nz, x: bx, z: bz };
       }
       if (!best || best.d < FENCE_CLOSE.least_m) { fenceCloseStats.open += best ? 0 : 1; if (best) fenceCloseStats.met += 1; continue; }
@@ -2165,6 +2174,18 @@ function applyCourtLayout(ground,evidence,headset) {
     pitches:[...(layout.pitches || []).filter(near),...layout.pads.filter(near).map(p=>({...p,physicalPad:true}))],
     court_complexes:(layout.court_complexes || []).filter(near)};
 }
+//: The yards fenced on their own line, for the courts inside them (page metres, [x, z] rings):
+//: the schools and nurseries of docs/property-fences.json in the built area, noted by module 18's
+//: buildPropertyFences as it plans their fences -- a handful of rings, not one per fence.
+const FENCED_YARDS = [];
+//: How many courts' blocks got a fence of their own, and how many stand in a fenced yard without.
+const courtFenceStats = { fenced: 0, in_yards: 0 };
+//: Whether a court (its ring, lon/lat) stands in one of them: its middle inside the yard's line.
+function courtInFencedYard(ring) {
+  if (!FENCED_YARDS.length || !ring || ring.length < 3) return false;
+  const [lon, lat] = ringCentroid(ring), [x, y] = xy(lon, lat);
+  return FENCED_YARDS.some((yard) => pointInRing(x, -y, yard));
+}
 function buildCourts(ground) {
   const courts = ground.courts || [];
   // A block of adjoining courts is one pad with one fence round it, not a fenced island per
@@ -2425,9 +2446,17 @@ function buildCourts(ground) {
   const courtFenceSink = { positions: fencePositions, uvs: fenceUvs, indices: fenceIndices };
   const fencePosts = [];
   const fenceRails = [], fenceJoints = new Map();
+  courtFenceStats.fenced = courtFenceStats.in_yards = 0;
   for (const [pitchIndex, pitch] of pitches.entries()) {
     const style = COURT_STYLE[pitch.s];
     if (!style || !style.fence) continue;
+    // A court in a school's yard is fenced by the yard: the school's own fence stands on its line
+    // (module 18), and the hoops and painted keys inside it have none of their own. Each block
+    // of them was drawn in a three-metre cage in the middle of the open yard -- Marina Middle
+    // School's half courts, in the yard by Bay and Webster (2026-12-12). A park's courts, and a
+    // block's own, are fenced as before.
+    if (courtInFencedYard(pitch.p)) { courtFenceStats.in_yards += 1; continue; }
+    courtFenceStats.fenced += 1;
     typeof fenceOwnedBy === "function" && fenceOwnedBy(`court:${pitch.k ?? pitchIndex}`);
     // Within a block, the fence between one sport's courts and another's (court_complexes'
     // dividers), as tall as the taller of the two; courts of one sport share open run-off.

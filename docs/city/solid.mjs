@@ -30,6 +30,13 @@ export const SOLID = {
   car_gap_m: 0.2,         // between two vehicles' bodies, at the least
   bike: [0.65, 1.8],      // a bicycle's width and length (m)
   release_ms: 3,          // a car held back is let go at this pace (m/s)
+  hop_most_m: 2.6,        // a car is set back a queue's room behind another only where that is no further than this
+  brush_s: 1.5,           // ... unless the two are still in one another after this long
+  hop_clear_m: 1.6,       // ... and never further than this in a frame at all: past it, it stays and is held (a brush, not a hop)
+  probe_m: 1.0,           // one held behind something stays held while that is within this of its nose
+  in_way_m: 0.45,         // a parked car is "in the way" of the traffic only where it is this far into a moving car's space
+  queue_m: 1.8,           // a car held back behind one going its way is left this much room (m), not its bumper
+  parked_skin_m: 0.18,    // a parked car's box is this much smaller to a car under way: a mirror's width is not "in its space"
   walk_off_ms: 1.3,       // someone stood in the road walks to the pavement at this pace
   still_s: 0.5,           // stood this long on a roadway before they are walked off it
   out_r: [0.25, 0.5, 0.8, 1.2, 1.7, 2.3, 3, 4, 5.5],   // rings searched for open ground (m)
@@ -102,13 +109,22 @@ export function createSolid(opts = {}) {
   const walkOff = new Map();   // person id -> {dx, dz, still (s on the road), tx, tz}
   const lastAt = new Map();    // person id -> {x, z} last frame (to tell who is standing)
   const roadShift = new Map();  // vehicle id -> metres set sideways onto the road last frame
-  const stats = { car_road: 0, road_unresolved: 0, frames: 0, agents: 0, car_car: 0, car_parked: 0, ped_car: 0, ped_wall: 0, ped_road: 0, ped_ped: 0, ahead_pairs: 0, ahead_yields: 0, unresolved: 0 };
+  const stats = { hold_by: {}, car_brush: 0, car_road: 0, road_unresolved: 0, frames: 0, agents: 0, car_car: 0, car_parked: 0, ped_car: 0, ped_wall: 0, ped_road: 0, ped_ped: 0, ahead_pairs: 0, ahead_yields: 0, unresolved: 0 };
   const tmp = [], tmp2 = [], tmp3 = [];
   const boxMap = new Map(), padMap = new Map();
   const parkedAt = new Map();  // parked car id -> {bx, bz (where its day put it), dx, dz (where it was set), none (no room found)}
   //: What the last frame set right and saw coming, for the look-ahead grid (lookahead-grid.mjs):
   //: fixes [{kind, x, z}], pairs [{a: {x, z}, b: {x, z}, t, waiter}].
-  const log = { fixes: [], pairs: [] };
+  //: ``inWay``: what stood in a car's way this frame that was not itself under way (a parked car
+  //: out in the lane, one left standing): the traffic's rules are told of it (view.mjs), so a
+  //: driver stops short of it and goes round, not into it frame after frame.
+  //: ``blocked``: [id, by, id, by, ...] -- each car this pass held back this frame, or would have
+  //: to again if it rolled on (``limits``: who each was held behind, looked at again each frame a
+  //: step ahead of it). The rules hold those where they are (fleet.mjs Drivers.holdDrawn): held
+  //: back and then driven forward into the same thing next frame, a car shook where it stood.
+  const log = { fixes: [], pairs: [], inWay: [], blocked: [] };
+  const limits = new Map(), byId = new Map(), brushed = new Map();
+  let clock = 0;
   const fix = (kind, o) => { if (log.fixes.length < 400) log.fixes.push({ kind, x: o.x, z: o.z }); };
 
   //: ``people`` [{id, x, z, yaw, moving, indoors, through, down, ride, kerbWait, walk}], ``vehicles``
@@ -123,8 +139,9 @@ export function createSolid(opts = {}) {
       return out;
     };
     const HB = { x: 0, z: 0, yaw: 0 };
-    stats.frames += 1;
-    log.fixes.length = 0; log.pairs.length = 0;
+    stats.frames += 1; clock += dt;
+    if (brushed.size > 400) brushed.clear();
+    log.fixes.length = 0; log.pairs.length = 0; log.inWay.length = 0; log.blocked.length = 0;
     const near = (o) => !focus || (Math.abs(o.x - focus.x) < reach && Math.abs(o.z - focus.z) < reach);
     const cars = vehicles.filter((v) => Number.isFinite(v.x) && near(v) && !v.towed);
     const folk = people.filter((p) => Number.isFinite(p.x) && near(p) && !p.indoors && !p.through && !p.down && !p.ride && !p.carried && !p.inCar);
@@ -147,6 +164,19 @@ export function createSolid(opts = {}) {
     // (Round after round: a car set back behind another may now be in the way of a third.)
     let vg = null;
     const TB = { x: 0, z: 0, fx: 0, fz: 0, hl: 0, hw: 0 };
+    // Those held behind something before: still in their way a step on? (Then they stay held.)
+    if (limits.size) {
+      byId.clear(); for (const v of cars) byId.set(v.id, v);
+      for (const [id, oid] of limits) {
+        const a = byId.get(id), A = a && boxes.get(id), O = boxes.get(oid);
+        if (!A || !O || a.parked) { limits.delete(id); continue; }
+        const inline = A.fx * O.fx + A.fz * O.fz > 0.7 && Math.abs((O.x - A.x) * A.fz - (O.z - A.z) * A.fx) < 1.0;
+        const on = S.probe_m + (inline && !a.bike ? S.queue_m : 0);
+        TB.fx = A.fx; TB.fz = A.fz; TB.hw = A.hw; TB.hl = A.hl + on / 2; TB.x = A.x + A.fx * on / 2; TB.z = A.z + A.fz * on / 2;
+        if (boxesMeet(TB, O)) log.blocked.push(id, oid); else limits.delete(id);
+      }
+      if (limits.size > 600) limits.clear();
+    }
     const moved = new Set(), movedNow = new Set();
     for (let round = 0; round < 8; round += 1) {
     let changed = 0;
@@ -158,6 +188,18 @@ export function createSolid(opts = {}) {
         if (b === a || (round === 0 || moved.has(b)) && String(a.id) > String(b.id)) continue;
         const A = boxes.get(a.id), B = boxes.get(b.id);
         if (!boxesMeet(A, B)) continue;
+        // (A car under way against a parked one: only where it is really in its space.)
+        if (a.parked !== b.parked && !a.fixed && !b.fixed) {
+          const pk = a.parked ? A : B;
+          // (One driven by the rules -- ``sim`` -- keeps its lane by them: it is held for a parked car
+          // only where that is well out in its lane, not for a corner its body swings over as it
+          // turns. Held for every brush, the traffic stood behind parked cars: 12-12.)
+          const skin = (a.parked ? b : a).sim ? S.in_way_m : S.parked_skin_m;
+          pk.hl -= skin; pk.hw -= skin;
+          const meets = boxesMeet(A, B);
+          pk.hl += skin; pk.hw += skin;
+          if (!meets) continue;
+        }
         // Which gives way: a parked one shares a moving one's space -- the moving one waits;
         // both parked -- the later id is set along its kerb; both on the move or stopped in
         // traffic -- the one behind is held back.
@@ -204,10 +246,40 @@ export function createSolid(opts = {}) {
         let back = 0;
         Object.assign(TB, M);
         const was = mover._held || 0;
-        for (let k = 1; k <= 40; k += 1) {
-          back = k * 0.25; holdBack(mover, was + back, HB);
-          TB.x = HB.x; TB.z = HB.z; TB.fx = -Math.sin(HB.yaw || 0); TB.fz = -Math.cos(HB.yaw || 0);
-          if (!boxesMeet(TB, O)) break;
+        // (Behind one going its own way, in its own lane, it is left a queue's room, not set at
+        // its bumper -- where that is not a hop back of a car's length: 12-12.)
+        const inline = M.fx * O.fx + M.fz * O.fz > 0.7 && Math.abs((O.x - M.x) * M.fz - (O.z - M.z) * M.fx) < 1.0;
+        const clearAt = (queue) => {
+          TB.hl = M.hl + queue / 2;
+          for (let k = 1; k <= 48; k += 1) {
+            back = k * 0.25; holdBack(mover, was + back, HB);
+            TB.fx = -Math.sin(HB.yaw || 0); TB.fz = -Math.cos(HB.yaw || 0);
+            TB.x = HB.x + TB.fx * queue / 2; TB.z = HB.z + TB.fz * queue / 2;
+            if (!boxesMeet(TB, O)) break;
+          }
+          TB.x = HB.x; TB.z = HB.z; TB.hl = M.hl;
+        };
+        clearAt(inline && !mover.bike && !other.bike ? S.queue_m : 0);
+        if (inline && back > S.hop_most_m) clearAt(0);
+        // Held from here on, by the rules, until what it met has gone on (``limits``).
+        // (``sim``: driven by the rules this frame, on from where it was -- not one put down here.)
+        { const k = other.parked ? "parked" : other.moving ? "moving" : "still"; stats.hold_by[k] = (stats.hold_by[k] || 0) + 1; }
+        if (mover.sim && !mover.fixed) { if (limits.get(mover.id) !== other.id || !log.blocked.includes(mover.id)) log.blocked.push(mover.id, other.id); limits.set(mover.id, other.id); }
+        // (Never a hop: to be clear of what it has come to overlap -- one alongside it or across
+        // it, a lane changed into, a corner cut, a bus's length -- this one would be set back a
+        // car's length and more in one frame, in plain sight: a car that vanished from where it
+        // was. It stays, held, and the two draw apart as they go; a hop is seen, a brush is not.)
+        // (Unless they do not: two still in one another after ``brush_s`` are set apart after all.)
+        if (mover.sim && back > S.hop_clear_m) {
+          const since = brushed.get(mover.id);
+          if (since === undefined || since.by !== other.id || clock - since.at > S.brush_s + 4) brushed.set(mover.id, { by: other.id, at: clock });
+        }
+        if (mover.sim && back > S.hop_clear_m && clock - brushed.get(mover.id).at < S.brush_s) { holdBack(mover, was, HB); mover.x = HB.x; mover.z = HB.z; mover.yaw = HB.yaw; stats.car_brush += 1; continue; }
+        // (What stood in its way: a parked car only where it is well out in the lane.)
+        if (!other.moving && !other.fixed && log.inWay.length < 40 && !log.inWay.includes(other)) {
+          let deep = !other.parked;
+          if (!deep) { O.hl -= S.in_way_m; O.hw -= S.in_way_m; deep = boxesMeet(M, O); O.hl += S.in_way_m; O.hw += S.in_way_m; }
+          if (deep) log.inWay.push(other);
         }
         mover.x = HB.x; mover.z = HB.z; mover.yaw = HB.yaw; Object.assign(M, TB);
         mover._held = was + back; held.set(mover.id, mover._held);
@@ -289,12 +361,12 @@ export function createSolid(opts = {}) {
             if (b === a || String(a.id) > String(b.id)) continue;
             let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
             if (d >= S.gap_m) continue;
-            if (a.fixed && b.fixed) continue;
+            if ((a.fixed || a.rail) && (b.fixed || b.rail)) continue;
             if (d < 1e-4) { const ang = (hashOf(`${a.id}~${b.id}`) % 6283) / 1000; dx = Math.cos(ang); dz = Math.sin(ang); d = 1; } else { dx /= d; dz /= d; }
             const need = S.gap_m - Math.min(d, S.gap_m);
             // Each half the way, unless that puts one in a wall, a car or a road it was not on;
             // failing that, the two step past each other sideways.
-            const aOk = (x, z) => !a.fixed && open(x, z) && (roadAt(a.x, a.z) || !roadAt(x, z)), bOk = (x, z) => !b.fixed && open(x, z) && (roadAt(b.x, b.z) || !roadAt(x, z));
+            const aOk = (x, z) => !a.fixed && !a.rail && open(x, z) && (roadAt(a.x, a.z) || !roadAt(x, z)), bOk = (x, z) => !b.fixed && !b.rail && open(x, z) && (roadAt(b.x, b.z) || !roadAt(x, z));
             let done = false;
             for (const [ux, uz] of [[dx, dz], [-dz, dx], [dz, -dx]]) {
               const h = need / 2;
@@ -312,7 +384,9 @@ export function createSolid(opts = {}) {
 
     // 2-4. Each person: out of any car, out of any building, off the roadway if stood there.
     for (const p of folk) {
-      if (p.fixed) continue;
+      // (``rail``: on their own way -- walk-rails.mjs -- which keeps them off the road, out of walls
+      // and cars and apart from others by itself: seen here by everyone else, never moved.)
+      if (p.fixed || p.rail) continue;
       const was = lastAt.get(p.id);
       const standing = p.moving === false || (was && Math.hypot(p.x - was.x, p.z - was.z) < 0.02 * Math.max(1, dt * 30));
       // (A walk-off already going: on from where they have got to.)
@@ -366,7 +440,7 @@ export function createSolid(opts = {}) {
     // The look-ahead: where two walkers would meet within ahead_s at their pace and heading, the
     // one that would get there later waits a moment.
     if (hold) {
-      const movers = folk.filter((p) => p.moving && p.walk && !p.walkingOff);
+      const movers = folk.filter((p) => p.moving && p.walk && !p.walkingOff && !p.rail);
       const g = grid(movers, 4);
       for (const a of movers) {
         const va = a.speed || 1.3, ax = -Math.sin(a.yaw || 0) * va, az = -Math.cos(a.yaw || 0) * va;
@@ -398,5 +472,7 @@ export function createSolid(opts = {}) {
     if (parkedAt.size > 6000) parkedAt.clear();
     return stats;
   }
-  return { settle, log, stats: () => ({ ...stats }), reset: () => { for (const k of Object.keys(stats)) stats[k] = 0; } };
+  //: ``id`` is no longer held back here (the traffic's rules have taken it as where it is: view.mjs).
+  const letGo = (id) => held.delete(id);
+  return { settle, log, letGo, stats: () => ({ ...stats, hold_by: { ...stats.hold_by } }), reset: () => { for (const k of Object.keys(stats)) stats[k] = typeof stats[k] === "number" ? 0 : {}; } };
 }

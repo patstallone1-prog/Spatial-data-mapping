@@ -231,8 +231,15 @@ export function cutGates(run, gates) {
 // ``classify(x, z, ux, uz, nx, nz)`` is the page's: the kind at a point of the line running
 // (ux, uz), its own side (nx, nz). ``frontDepth(x, z, nx, nz)`` how far in the building's wall
 // is from a point of a front (m), or null. Returns {runs: [{points, whole}], openings: [{a, b,
-// kind}], connectors}.
-export const LINE = { step_m: 0.5, bridge_m: 1.6, least_m: 1.5, bisect: 8, connector_most_m: 30 };
+// kind}], connectors, corners} (``corners``: stretches left open as the corner between two fronts).
+export const LINE = { step_m: 0.5, bridge_m: 1.6, least_m: 1.5, bisect: 8, connector_most_m: 30,
+  //: Two turn-ins ending this near each other end on one corner of the building (m).
+  corner_m: 3 };
+//: Whether the segments a-b and c-d cross.
+function crosses(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
 
 //: The way a ring's own side lies from its edges: +1 when it is to the left of each edge.
 export function ringInside(ring) {
@@ -250,8 +257,13 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
   if (!(total > R.least_m)) return { runs: [], openings: [], connectors: 0 };
   const side = inside ?? (isClosed ? ringInside(pts) : 1);
   // The point d along the line, its way and its own side.
+  // (Round a ring a distance wraps; along an open line it does not. It wrapped for both once, so
+  // an open line broken anywhere along it -- a path through, a wall -- had the end of its last
+  // stretch put back at its start: a surveyed fence on three sides of a yard was drawn with a
+  // phantom side from its last corner straight across to its first post, and the real last side
+  // not at all -- a closed figure of fence nobody surveyed (Moscone's dog play area, 2026-12-12).)
   const at = (d) => {
-    const [x, z, ux, uz] = pointAlong(pts, s, ((d % total) + total) % total);
+    const [x, z, ux, uz] = pointAlong(pts, s, isClosed ? ((d % total) + total) % total : d);
     return { x, z, ux, uz, nx: -uz * side, nz: ux * side };
   };
   const kindAt = (d) => { const p = at(d); return classify(p.x, p.z, p.ux, p.uz, p.nx, p.nz); };
@@ -289,7 +301,7 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
     return { runs: [{ points: pts.slice(), whole: isClosed }], openings: [], connectors: 0 };
   }
   const runs = [], openings = [];
-  let connectors = 0;
+  let connectors = 0, corners = 0;
   const stretch = (a, b) => {
     // From a to b along the line (b may run past the end of a ring), its corners kept.
     const out = [[at(a).x, at(a).z]];
@@ -321,8 +333,16 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
     if (b - a < R.least_m * 0.5) return;
     if (a < 0) { a += total; b += total; }
     const points = stretch(a, b);
-    if (prev?.[0] === "front") { const q = turnIn(a, -1); if (q) points.unshift(q); }
-    if (next?.[0] === "front") { const q = turnIn(b, 1); if (q) points.push(q); }
+    const qa = prev?.[0] === "front" ? turnIn(a, -1) : null, qb = next?.[0] === "front" ? turnIn(b, 1) : null;
+    // A stretch between two fronts whose turn-ins come to one corner of the building (or cross
+    // on the way to it) fences no yard: it is where the line cuts the corner between the two
+    // fronts, looking at neither wall, and with its turn-ins it was a closed box of fence on the
+    // forecourt at the street corner (Marina Middle School at Bay and Fillmore, 2026-12-12).
+    // The corner is open like the fronts either side of it. A yard between two wings of a
+    // building keeps its fence: its turn-ins run side by side to two walls.
+    if (qa && qb && (dist(qa, qb) < R.corner_m || crosses(points[0], qa, points[points.length - 1], qb))) { connectors -= 2; corners += 1; return; }
+    if (qa) points.unshift(qa);
+    if (qb) points.push(qb);
     runs.push({ points, whole: false, from: prev?.[0] ?? null, to: next?.[0] ?? null });
   });
   // The ways in and roads out between two stretches of fence: openings with a post each side.
@@ -334,7 +354,7 @@ export function planLine(line, classify, { closed = null, inside = null, frontDe
     const pa = at(a), pb = at(b);
     openings.push({ a: [pa.x, pa.z], b: [pb.x, pb.z], w: Math.max(0, b - a), kind: sp[0] });
   });
-  return { runs, openings, connectors };
+  return { runs, openings, connectors, corners };
 }
 
 //: Closed boxes of inferred fence, found (and how they would be opened). Used by the page only to

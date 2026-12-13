@@ -819,11 +819,14 @@ async function buildPropertyFences() {
   // panel is laid: a neighbour's fence along a shared line keeps this one's gate open.
   const cut = [];
   let k = 0;
-  stats.connectors = 0; stats.openings = 0;
+  stats.connectors = 0; stats.openings = 0; stats.corners_open = 0;
+  // (The schools' and nurseries' yards, for the courts in them: module 17 courtInFencedYard.)
+  if (typeof FENCED_YARDS !== "undefined") FENCED_YARDS.length = 0;
   for (const prop of data.properties) {
     if (((k += 1) & 7) === 0) await new Promise((r) => setTimeout(r));
     const ring = prop.ring.map(toPage);
     if (!ring.some(([x, z]) => insideBBoxPage(x, z))) continue;
+    if (prop.verdict === "fenced" && (prop.kind === "school" || prop.kind === "nursery") && typeof FENCED_YARDS !== "undefined") FENCED_YARDS.push(ring);
     // What carries fence: the line itself where the property is fenced, and the recorded lines.
     // A yard's chain link stops at its building's front (a school's up to FENCE_FRONT.school_wall_m
     // back from the line, another yard's FENCE_FRONT.wall_m) and turns in to the building.
@@ -836,7 +839,7 @@ async function buildPropertyFences() {
     for (const run of prop.runs || []) sets.push({ style: run.style, h: run.height_m, plan: api.planLine(run.p.map(toPage), classifyFor(null, 0), { closed: false }) });
     const runs = sets.flatMap((g) => g.plan.runs.map((run) => ({ ...run, style: g.style, h: g.h, inferred: Boolean(g.inferred) })));
     const ways = sets.flatMap((g) => g.plan.openings.map((o) => ({ ...o, h: g.h })));
-    for (const g of sets) stats.connectors += g.plan.connectors;
+    for (const g of sets) { stats.connectors += g.plan.connectors; stats.corners_open += g.plan.corners || 0; }
     if (!runs.length) continue;
     // Its ways in: the recorded ones; the ways and roads the walk found crossing its line; and,
     // only where it has neither, one where people would come in (and no stretch longer than the
@@ -1646,6 +1649,7 @@ const groundReady = (async () => {
   understoreyReady=()=>buildParkUnderstorey(trees);
 
   buildCourts(ground);
+  window.kerbsideCourtFences = courtFenceStats;
   // What is inside the parks: playgrounds and the other recreation areas (RPD / OpenStreetMap).
   window.kerbsideParkAreas = await runStepsSliced(buildParkAreasSteps(PARK_EVIDENCE?.areas || []));
   // Every fence is laid: each end that meets nothing is carried on to a wall or a fence (module 17).

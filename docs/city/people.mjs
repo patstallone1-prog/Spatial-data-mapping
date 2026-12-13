@@ -372,7 +372,7 @@ export class Streets {
   route(a, b, mode = "walk") {
     if (a === null || b === null || a === undefined || b === undefined) return null;
     const found = this.search(a, b, mode);
-    if (found || mode !== "drive") return found;
+    if (found || (mode !== "drive" && mode !== "bike")) return found;
     // No lawful way there: against a one-way street only for a last few metres (a kerb at the
     // wrong end of one) -- never a block of it. (Cars with no lawful way from where they came
     // in drove the length of Lombard against its traffic: 2026-11-13.)
@@ -604,6 +604,14 @@ export class Streets {
     this.leastCost = least;
     this.routes = new Map();
   }
+  //: What a block costs a cyclist, in seconds at a rider's pace (2026-12-12): a bike lane or a
+  //: track is the cheap way, a quiet street as it is, and a busy street with no lane of its own
+  //: (an arterial, four lanes and more) dear -- ridden only where going round is much longer.
+  bikeCost(e) {
+    const B = BIKE_ROUTE;
+    const k = e.bike === "track" ? B.track : e.bike ? B.lane : e.cls === "freeway" ? B.freeway : e.cls === "arterial" ? B.busy : (e.lanes || 2) >= 4 ? B.wide : B.quiet;
+    return (e.length / B.speed_ms) * k;
+  }
   driveCost(e) {
     const w = (e.name && this.corridor?.get(e.name)) || 0;
     return (e.length / SPEED_MS[e.cls]) * (this.prefer?.[e.cls] ?? 1) / (1 + 0.06 * w);
@@ -642,8 +650,8 @@ export class Streets {
   search(a, b, mode, { from = null, avoid = null } = {}) {
     const key = `${mode}:${a}:${b}`, keep = from === null && !avoid;
     if (keep && this.routes.has(key)) return this.routes.get(key);
-    const car = mode !== "walk";
-    const goal = this.nodes[b], speed = car ? SPEED_MS.freeway / (this.leastCost || 1) : 1;
+    const car = mode !== "walk", bike = mode === "bike";
+    const goal = this.nodes[b], speed = bike ? BIKE_ROUTE.speed_ms / BIKE_ROUTE.track : car ? SPEED_MS.freeway / (this.leastCost || 1) : 1;
     // A driver's cost depends on the way it comes into a junction (a turn's cost), so a car's
     // search is over (the node it came from, the node it is at); a walker's over nodes alone.
     const keyOf = car ? (p, n) => (p + 1) * 4194304 + n : (p, n) => n;
@@ -658,8 +666,8 @@ export class Streets {
       if (++visited > (car ? 160000 : 40000)) break;
       if (f > gn + Math.hypot(this.nodes[n].x - goal.x, this.nodes[n].z - goal.z) / speed + 1e-6) continue;   // a staler label
       for (const e of this.edges[n]) {
-        if (mode === "drive" ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
-        let cost = gn + (car ? this.driveCost(e) : e.length);
+        if (mode === "drive" || bike ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
+        let cost = gn + (bike ? this.bikeCost(e) : car ? this.driveCost(e) : e.length);
         if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to);
         // (``avoid``: what a stretch costs more just now, in the search's own units -- a jam, a
         // shut road; for a walker, a pavement blocked or crowded: npc-engine.mjs. Infinity: shut.)
@@ -747,7 +755,7 @@ export class Streets {
           for (const arr of [halves, classes, parks, lanes]) arr[i] = arr[from];
         }
       }
-      route = { pts, s, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: s[s.length - 1], mode: mode === "drive_any" ? "drive" : mode };
+      route = { pts, s, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: s[s.length - 1], mode: mode === "drive_any" || bike ? "drive" : mode };
     }
     if (!keep) return route;
     if (this.routes.size > 6000) this.routes.delete(this.routes.keys().next().value);
@@ -760,9 +768,14 @@ export class Streets {
 //: null for not known -- parked on where a residential street is not known not to be): clear of
 //: the cars parked there, which stand a hand's width off the kerb.
 export const LANE_PARKED_M = 3.3;
+//: (Beside parked cars on a street under ten metres wide the lane is nearer the middle line, as
+//: it is driven: held 1.7 m out it ran through the parked cars' doors -- on a street 8.6 m wide
+//: by 0.4 m -- and every car that passed one was held back off it by the last pass, a stutter
+//: the length of the block. Still a body's half width and a hand right of the line: 2026-12-12.)
+export const LANE_MIN_M = 1.7, LANE_MIN_PARKED_M = 1.15;
 export function LANE(half, cls = null, park = null) {
   const parked = park === true || (park === null && cls === "residential");
-  return Math.max(1.7, half - (parked ? LANE_PARKED_M : 1.8));
+  return parked ? Math.max(LANE_MIN_PARKED_M, half - LANE_PARKED_M) : Math.max(LANE_MIN_M, half - 1.8);
 }
 //: The lane a car keeps for the turn ahead (rules of the road: a left turn is made from the
 //: leftmost lane, a right from the kerb lane). A street's lanes each way are its lanes (one-way)
@@ -982,6 +995,12 @@ export const TURN_LEAD = { car: 4.5, long: 6.5 }, LONG_VEHICLE_M = 7;
 //: A drive's path doubling back (more than ROUTE_JOG_RAD) onto a piece shorter than ROUTE_JOG_M
 //: is a jog in the map's nodes, not a turn: Streets.route leaves it out.
 export const ROUTE_JOG_M = 4, ROUTE_JOG_RAD = 2.6;
+//: A cyclist's way (Streets.search "bike"): lawful as a car's (one-ways one way, a car's turns),
+//: but weighed for a rider -- each block its length at ``speed_ms`` times: ``track`` on a
+//: separated track, ``lane`` in a painted lane, ``quiet`` on a street with neither, ``wide`` on
+//: one of four lanes and more, ``busy`` on an arterial with no lane of its own (2.4: a way round
+//: by a lane up to twice as long is taken instead), ``freeway`` never unless nothing else goes.
+export const BIKE_ROUTE = { speed_ms: 4.8, track: 0.6, lane: 0.7, quiet: 1, wide: 1.7, busy: 2.4, freeway: 12 };
 export const turnLead = (length) => (length > LONG_VEHICLE_M ? TURN_LEAD.long : TURN_LEAD.car);
 export function alongRoute(route, d, side = 0) {
   const pts = route.pts, s = route.s;

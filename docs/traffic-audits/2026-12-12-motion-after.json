@@ -1,0 +1,1352 @@
+{
+ "sampler": {
+  "seconds": 180,
+  "fps": 26.7,
+  "centre": {
+   "x": -1442,
+   "z": -333
+  },
+  "hour": 17.5,
+  "cars": {
+   "car_s": 8034.5,
+   "queue_pairs": 105,
+   "queue_gap_hist": {
+    "under 0.5": 3,
+    "0.5-1.5": 2,
+    "1.5-2.2": 2,
+    "2.2-4": 77,
+    "over 4": 21
+   },
+   "queue_gap_min": -0.1,
+   "parked_room": {
+    "overlap": 0,
+    "under 0.2": 37,
+    "0.2-0.5": 84,
+    "over 0.5": 116
+   },
+   "shake_s": 19.8,
+   "shake_cars": 11,
+   "reversals": 271,
+   "yaw_flips": 562,
+   "vanish_near": 1,
+   "jumps": 31,
+   "by_reason": {
+    "the car ahead": 4,
+    "blocked": 4,
+    "stop sign": 1,
+    "making room": 2
+   },
+   "jumps_close": 4,
+   "wobble_s": 74.9
+  },
+  "bikes": {
+   "bike_s": 697.6,
+   "shake_s": 1,
+   "reversals": 8,
+   "off_road_s": 4,
+   "vanish_near": 0
+  },
+  "people": {
+   "mid": {
+    "person_s": 14800.6,
+    "moving_s": 8210,
+    "backward_s": 32.9,
+    "sideways_s": 43.1,
+    "glide_s": 38.6,
+    "pivots": 592,
+    "turned_rad": 2116,
+    "walked_m": 11867.5,
+    "road_off_crossing_s": 1338.1,
+    "road_walkers": 129,
+    "still_road_s": 82.8,
+    "road_s": 1338.1,
+    "road_astray_s": 362.1,
+    "rail_s": 8123.4,
+    "astray": {
+     "no_pavement": 253.39,
+     "avoidable": 61.13,
+     "crossing_mouth": 47.68
+    },
+    "by": {
+     "pivot|rail|to home": 248,
+     "pivot|rail|out for a walk": 164,
+     "pivot|rail|to meal": 48,
+     "pivot|rail|to evening": 39,
+     "glide|free|waiting for the 43": 37.49,
+     "still_road|rail|waiting for the way to clear": 34.8,
+     "pivot|rail|to stroll": 32,
+     "still_road|rail|back to the car": 26.91,
+     "pivot|rail|muni operator at work": 21,
+     "backward|free|waiting for the 43": 18.63,
+     "pivot|rail|to work": 11,
+     "pivot|free|from the car": 10,
+     "still_road|rail|to home": 9.07,
+     "backward|rail|to home": 5.04,
+     "pivot|free|back to the car": 5,
+     "still_road|rail|out for a walk": 4.42,
+     "backward|rail|out for a walk": 4.19,
+     "pivot|rail|to sleep": 4,
+     "pivot|rail|from the car": 3,
+     "still_road|free|back to the car": 2.79,
+     "pivot|free|waiting for the 30": 2,
+     "pivot|free|out for a walk": 2
+    },
+    "rad_per_m": 0.2
+   },
+   "full": {
+    "person_s": 3735.2,
+    "moving_s": 2170,
+    "backward_s": 3.3,
+    "sideways_s": 4.7,
+    "glide_s": 4.3,
+    "pivots": 174,
+    "turned_rad": 682.6,
+    "walked_m": 3061.1,
+    "road_off_crossing_s": 282.4,
+    "road_walkers": 26,
+    "still_road_s": 6.4,
+    "road_s": 282.4,
+    "road_astray_s": 29.4,
+    "rail_s": 2142.1,
+    "astray": {
+     "no_pavement": 18,
+     "avoidable": 11.43
+    },
+    "by": {
+     "pivot|rail|to home": 60,
+     "pivot|rail|to meal": 38,
+     "pivot|rail|out for a walk": 21,
+     "pivot|free|from the car": 20,
+     "pivot|rail|to stroll": 14,
+     "pivot|rail|muni operator at work": 9,
+     "pivot|free|waiting for the way to clear": 5,
+     "still_road|rail|waiting for the way to clear": 3.25,
+     "glide|free|from the car": 2.02,
+     "pivot|rail|to evening": 2,
+     "pivot|free|out for a walk": 2,
+     "pivot|rail|police officer at work": 2,
+     "still_road|rail|out for a walk": 1.23,
+     "glide|free|out for a walk": 1.17,
+     "backward|free|from the car": 1.01,
+     "pivot|rail|to work": 1,
+     "still_road|rail|behind someone": 0.9,
+     "backward|rail|out for a walk": 0.77,
+     "glide|free|waiting for the 43": 0.67,
+     "still_road|free|out for a walk": 0.62,
+     "glide|free|waiting for the way to clear": 0.46,
+     "backward|free|out for a walk": 0.41
+    },
+    "rad_per_m": 0.2
+   },
+   "court": {
+    "person_s": 115.6,
+    "moving_s": 44.1,
+    "backward_s": 9.3,
+    "sideways_s": 5.1,
+    "glide_s": 1.4,
+    "pivots": 59,
+    "turned_rad": 240.3,
+    "walked_m": 48.7,
+    "road_off_crossing_s": 1.3,
+    "road_walkers": 0,
+    "still_road_s": 0,
+    "road_s": 1.3,
+    "road_astray_s": 1.3,
+    "rail_s": 0,
+    "astray": {
+     "no_way": 1.31
+    },
+    "by": {
+     "pivot|free|playing basketball": 59,
+     "backward|free|playing basketball": 9.34,
+     "glide|free|playing basketball": 1.43
+    },
+    "rad_per_m": 4.9
+   }
+  },
+  "examples": {
+   "astray": [
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1577.8,
+     "z": -326.3,
+     "d": 241.6,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1577.9,
+     "z": -326.3,
+     "d": 241.7,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578,
+     "z": -326.4,
+     "d": 241.7,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578,
+     "z": -326.4,
+     "d": 241.8,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.1,
+     "z": -326.4,
+     "d": 241.9,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.1,
+     "z": -326.4,
+     "d": 241.9,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.2,
+     "z": -326.4,
+     "d": 242,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.2,
+     "z": -326.4,
+     "d": 242,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.3,
+     "z": -326.5,
+     "d": 242.1,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    },
+    {
+     "id": "npc:253652101:4",
+     "rail": true,
+     "activity": "to home",
+     "x": -1578.3,
+     "z": -326.5,
+     "d": 242.1,
+     "cross": [
+      [
+       18,
+       22
+      ],
+      [
+       45,
+       49
+      ],
+      [
+       160,
+       164
+      ],
+      [
+       255,
+       269
+      ]
+     ]
+    }
+   ],
+   "brush": [
+    {
+     "room": 0.19,
+     "half": 6.8435,
+     "cls": "residential",
+     "id": "veh:visitor:12981",
+     "parked": "veh:npc:263347480:0",
+     "x": -1342,
+     "z": -364
+    },
+    {
+     "room": 0.19,
+     "half": 4.314,
+     "cls": "residential",
+     "id": "veh:visitor:1345",
+     "parked": "veh:npc:263404632:6",
+     "x": -1486,
+     "z": -458
+    },
+    {
+     "room": 0.15,
+     "half": 6.9135,
+     "cls": "residential",
+     "id": "veh:visitor:14832",
+     "parked": "veh:npc:272837647:5",
+     "x": -1463,
+     "z": -425
+    },
+    {
+     "room": 0.19,
+     "half": 6.8435,
+     "cls": "residential",
+     "id": "veh:visitor:2931",
+     "parked": "veh:npc:263347480:0",
+     "x": -1340,
+     "z": -364
+    },
+    {
+     "room": 0.19,
+     "half": 6.8435,
+     "cls": "residential",
+     "id": "veh:visitor:587",
+     "parked": "veh:npc:263347480:0",
+     "x": -1341,
+     "z": -364
+    },
+    {
+     "room": 0.16,
+     "half": 6.8435,
+     "cls": "residential",
+     "id": "veh:visitor:8364",
+     "parked": "veh:npc:263347494:0",
+     "x": -1301,
+     "z": -369
+    },
+    {
+     "room": 0.1,
+     "half": 6.8435,
+     "cls": "residential",
+     "id": "veh:visitor:8364",
+     "parked": "veh:npc:263347480:0",
+     "x": -1342,
+     "z": -364
+    },
+    {
+     "room": 0.15,
+     "half": 4.314,
+     "cls": "residential",
+     "id": "veh:visitor:12376",
+     "parked": "veh:npc:263404632:1",
+     "x": -1488,
+     "z": -470
+    }
+   ],
+   "shake": [
+    {
+     "id": "veh:visitor:6203",
+     "bike": false,
+     "reason": "the car ahead",
+     "speed": 0,
+     "from_you_m": 96,
+     "x": -1469,
+     "z": -418,
+     "held": 0,
+     "tier": 0,
+     "along_flips": 6,
+     "yaw_flips": 0,
+     "back_most_m": 2.5,
+     "sim": true,
+     "off_sim": 1.13,
+     "half": 6.9135,
+     "cls": "residential"
+    },
+    {
+     "id": "bike:npc:273062268:8",
+     "bike": true,
+     "reason": null,
+     "speed": 4.3,
+     "from_you_m": 56,
+     "x": -1432,
+     "z": -271,
+     "held": 0,
+     "along_flips": 3,
+     "yaw_flips": 0,
+     "back_most_m": 4.72,
+     "sim": true,
+     "off_sim": 5.82
+    },
+    {
+     "id": "veh:visitor:14832",
+     "bike": false,
+     "reason": "blocked",
+     "speed": 0,
+     "from_you_m": 132,
+     "x": -1471,
+     "z": -455,
+     "held": 0.25,
+     "tier": 0,
+     "along_flips": 3,
+     "yaw_flips": 1,
+     "back_most_m": 0.38,
+     "sim": true,
+     "off_sim": 0.25,
+     "half": 6.9135,
+     "cls": "residential"
+    },
+    {
+     "id": "veh:visitor:885",
+     "bike": false,
+     "reason": "blocked",
+     "speed": 0,
+     "from_you_m": 46,
+     "x": -1474,
+     "z": -358,
+     "held": 0.3,
+     "tier": 0,
+     "along_flips": 3,
+     "yaw_flips": 3,
+     "back_most_m": 0.15,
+     "sim": true,
+     "off_sim": 0.46,
+     "half": 4.314,
+     "cls": "residential"
+    },
+    {
+     "id": "veh:npc:273054590:11",
+     "bike": false,
+     "reason": "blocked",
+     "speed": 0,
+     "from_you_m": 153,
+     "x": -1319,
+     "z": -420,
+     "held": 0.15,
+     "tier": 0,
+     "along_flips": 10,
+     "yaw_flips": 12,
+     "back_most_m": 0.4,
+     "sim": true,
+     "off_sim": 0.17,
+     "half": 3,
+     "cls": "service"
+    },
+    {
+     "id": "veh:visitor:2007",
+     "bike": false,
+     "reason": "the car ahead",
+     "speed": 0,
+     "from_you_m": 21,
+     "x": -1453,
+     "z": -341,
+     "held": 0,
+     "tier": 0,
+     "along_flips": 3,
+     "yaw_flips": 5,
+     "back_most_m": 1.33,
+     "sim": true,
+     "off_sim": 0.12,
+     "half": 6.7205,
+     "cls": "arterial"
+    },
+    {
+     "id": "veh:visitor:571",
+     "bike": false,
+     "reason": "the car ahead",
+     "speed": 0,
+     "from_you_m": 102,
+     "x": -1451,
+     "z": -224,
+     "held": 0.25,
+     "tier": 0,
+     "along_flips": 3,
+     "yaw_flips": 5,
+     "back_most_m": 0.18,
+     "sim": true,
+     "off_sim": 0.25,
+     "half": 5.776,
+     "cls": "arterial"
+    },
+    {
+     "id": "veh:visitor:882",
+     "bike": false,
+     "reason": "blocked",
+     "speed": 0,
+     "from_you_m": 159,
+     "x": -1549,
+     "z": -211,
+     "held": 0.3,
+     "tier": 1,
+     "along_flips": 3,
+     "yaw_flips": 0,
+     "back_most_m": 0.15,
+     "sim": true,
+     "off_sim": 0.3,
+     "half": 5.776,
+     "cls": "arterial"
+    },
+    {
+     "id": "veh:visitor:3741",
+     "bike": false,
+     "reason": "the car ahead",
+     "speed": 0,
+     "from_you_m": 134,
+     "x": -1475,
+     "z": -455,
+     "held": 0.25,
+     "tier": 0,
+     "along_flips": 3,
+     "yaw_flips": 3,
+     "back_most_m": 0.35,
+     "sim": true,
+     "off_sim": 0.25,
+     "half": 6.9135,
+     "cls": "residential"
+    },
+    {
+     "id": "veh:npc:272826861:2",
+     "bike": false,
+     "reason": "stop sign",
+     "speed": 0,
+     "from_you_m": 185,
+     "x": -1580,
+     "z": -206,
+     "held": 0.25,
+     "tier": 1,
+     "along_flips": 3,
+     "yaw_flips": 1,
+     "back_most_m": 0.2,
+     "sim": true,
+     "off_sim": 0.22,
+     "half": 5.792,
+     "cls": "arterial"
+    }
+   ],
+   "queue": [
+    {
+     "gap": 0.4,
+     "behind": "veh:visitor:885",
+     "reason": "blocked",
+     "ahead": "veh:visitor:14805",
+     "ahead_reason": "red light",
+     "ahead_model": "delivery_van",
+     "held": 0,
+     "x": -1472,
+     "z": -358
+    },
+    {
+     "gap": -0.08,
+     "behind": "veh:visitor:14855",
+     "reason": "the car ahead",
+     "ahead": "veh:visitor:7701",
+     "ahead_reason": "blocked",
+     "ahead_model": "suv",
+     "held": 0,
+     "x": -1459,
+     "z": -226
+    },
+    {
+     "gap": 0.35,
+     "behind": "veh:visitor:14954",
+     "reason": "blocked",
+     "ahead": "veh:visitor:9805",
+     "ahead_reason": "the car ahead",
+     "ahead_model": "box_truck",
+     "held": 0,
+     "x": -1474,
+     "z": -367
+    },
+    {
+     "gap": 1.36,
+     "behind": "veh:visitor:3741",
+     "reason": "the car ahead",
+     "ahead": "veh:visitor:14832",
+     "ahead_reason": "the car ahead",
+     "ahead_model": "box_truck",
+     "held": 0,
+     "x": -1475,
+     "z": -471
+    },
+    {
+     "gap": 1.13,
+     "behind": "veh:visitor:3741",
+     "reason": "the car ahead",
+     "ahead": "veh:visitor:14832",
+     "ahead_reason": "the car ahead",
+     "ahead_model": "box_truck",
+     "held": 0,
+     "x": -1475,
+     "z": -471
+    }
+   ],
+   "vanish": [
+    {
+     "id": "veh:visitor:12737",
+     "bike": false,
+     "gone_s": 0.53,
+     "moved_m": 0,
+     "from_you_m": 93,
+     "reason": null,
+     "tier": 0
+    }
+   ],
+   "jump": [
+    {
+     "id": "veh:visitor:6203",
+     "m": 3.5,
+     "along": -3.5,
+     "from_you_m": 97,
+     "reason": "blocked",
+     "held": 3.5,
+     "sim": true,
+     "lost": false,
+     "dt": 0.05
+    },
+    {
+     "id": "veh:visitor:6203",
+     "m": 2.5,
+     "along": -2.5,
+     "from_you_m": 95,
+     "reason": "blocked",
+     "held": 2.5,
+     "sim": true,
+     "lost": false,
+     "dt": 0.03
+    },
+    {
+     "id": "veh:npc:273054590:11",
+     "m": 7.6,
+     "along": 7.6,
+     "from_you_m": 149,
+     "reason": null,
+     "held": 0.25,
+     "sim": true,
+     "lost": false,
+     "dt": 0.03
+    },
+    {
+     "id": "veh:visitor:14832",
+     "m": 2.4,
+     "along": -2.4,
+     "from_you_m": 131,
+     "reason": "blocked",
+     "held": 2.25,
+     "sim": true,
+     "lost": false,
+     "dt": 0.03
+    },
+    {
+     "id": "veh:npc:273054590:11",
+     "m": 3.2,
+     "along": -3.1,
+     "from_you_m": 154,
+     "reason": "backing up",
+     "held": 1.25,
+     "sim": true,
+     "lost": false,
+     "dt": 0.03
+    },
+    {
+     "id": "veh:visitor:2129",
+     "m": 2.7,
+     "along": 2.3,
+     "from_you_m": 136,
+     "reason": null,
+     "held": 0,
+     "sim": true,
+     "lost": false,
+     "dt": 0.04
+    },
+    {
+     "id": "veh:commuter:920",
+     "m": 6,
+     "along": 6,
+     "from_you_m": 137,
+     "reason": null,
+     "held": 0.25,
+     "sim": true,
+     "lost": false,
+     "dt": 0.04
+    },
+    {
+     "id": "veh:commuter:920",
+     "m": 3.4,
+     "along": 0.2,
+     "from_you_m": 133,
+     "reason": null,
+     "held": 0,
+     "sim": true,
+     "lost": false,
+     "dt": 0.04
+    },
+    {
+     "id": "veh:commuter:920",
+     "m": 3.3,
+     "along": 0.1,
+     "from_you_m": 130,
+     "reason": null,
+     "held": 0,
+     "sim": true,
+     "lost": false,
+     "dt": 0.04
+    },
+    {
+     "id": "veh:commuter:920",
+     "m": 3.3,
+     "along": 0.1,
+     "from_you_m": 127,
+     "reason": null,
+     "held": 0,
+     "sim": true,
+     "lost": false,
+     "dt": 0.04
+    }
+   ],
+   "backward": [
+    {
+     "id": "npc:263282481:4",
+     "rail": true,
+     "tier": 1,
+     "activity": "to sleep",
+     "speed": 0.87,
+     "cos": -0.73,
+     "moving": true
+    },
+    {
+     "id": "npc:263282481:4",
+     "rail": true,
+     "tier": 1,
+     "activity": "to sleep",
+     "speed": 0.65,
+     "cos": -0.4,
+     "moving": true
+    },
+    {
+     "id": "npc:263347501:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 30",
+     "speed": 4.65,
+     "cos": -0.55,
+     "moving": false
+    },
+    {
+     "id": "npc:225193476:10",
+     "rail": true,
+     "tier": 1,
+     "activity": "to meal",
+     "speed": 0.85,
+     "cos": -0.9,
+     "moving": true
+    },
+    {
+     "id": "npc:259209842:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 0.38,
+     "cos": -1,
+     "moving": false
+    },
+    {
+     "id": "npc:259209842:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 1.34,
+     "cos": -0.99,
+     "moving": true
+    },
+    {
+     "id": "npc:259209842:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 0.36,
+     "cos": -1,
+     "moving": true
+    },
+    {
+     "id": "npc:206679804:0",
+     "rail": true,
+     "tier": 0,
+     "activity": "out for a walk",
+     "speed": 1.51,
+     "cos": -0.89,
+     "moving": true
+    },
+    {
+     "id": "npc:206679804:0",
+     "rail": true,
+     "tier": 0,
+     "activity": "out for a walk",
+     "speed": 2.17,
+     "cos": -0.99,
+     "moving": true
+    },
+    {
+     "id": "npc:206679804:0",
+     "rail": true,
+     "tier": 0,
+     "activity": "out for a walk",
+     "speed": 1.45,
+     "cos": -0.9,
+     "moving": true
+    }
+   ],
+   "glide": [
+    {
+     "id": "npc:-3826284:1",
+     "rail": false,
+     "tier": 0,
+     "activity": "playing basketball",
+     "speed": 0.76,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:-3826284:1",
+     "rail": false,
+     "tier": 0,
+     "activity": "playing basketball",
+     "speed": 1.1,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:-3826284:1",
+     "rail": false,
+     "tier": 0,
+     "activity": "playing basketball",
+     "speed": 0.36,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:-3826284:1",
+     "rail": false,
+     "tier": 0,
+     "activity": "playing basketball",
+     "speed": 0.7,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:-3826284:1",
+     "rail": false,
+     "tier": 0,
+     "activity": "playing basketball",
+     "speed": 1.42,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:272770794:0",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 30",
+     "speed": 1.29,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:263347501:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 30",
+     "speed": 4.65,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:259209842:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 0.38,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:259220276:0",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 0.27,
+     "walkingOff": false,
+     "kerbWait": false
+    },
+    {
+     "id": "npc:259209842:1",
+     "rail": false,
+     "tier": 1,
+     "activity": "waiting for the 43",
+     "speed": 1.34,
+     "walkingOff": false,
+     "kerbWait": false
+    }
+   ],
+   "pivot": [
+    {
+     "id": "npc:259217886:1",
+     "rail": true,
+     "moving": true,
+     "speed": 0.5,
+     "tier": 1,
+     "activity": "to sleep",
+     "rad": 0.97
+    },
+    {
+     "id": "npc:197423601:7",
+     "rail": true,
+     "moving": true,
+     "speed": 1.43,
+     "tier": 1,
+     "activity": "to home",
+     "rad": -0.52
+    },
+    {
+     "id": "npc:259217886:1",
+     "rail": true,
+     "moving": true,
+     "speed": 0.5,
+     "tier": 1,
+     "activity": "to sleep",
+     "rad": -0.78
+    },
+    {
+     "id": "npc:243782336:7",
+     "rail": true,
+     "moving": true,
+     "speed": 1.6,
+     "tier": 1,
+     "activity": "out for a walk",
+     "rad": -1.13
+    },
+    {
+     "id": "npc:260987787:2",
+     "rail": false,
+     "moving": true,
+     "speed": 0,
+     "tier": 1,
+     "activity": "back to the car",
+     "rad": 2.39
+    },
+    {
+     "id": "npc:260987787:2",
+     "rail": false,
+     "moving": true,
+     "speed": 0.49,
+     "tier": 1,
+     "activity": "back to the car",
+     "rad": -2.39
+    },
+    {
+     "id": "npc:206673337:2",
+     "rail": true,
+     "moving": true,
+     "speed": 0.5,
+     "tier": 1,
+     "activity": "out for a walk",
+     "rad": 2.34
+    },
+    {
+     "id": "npc:260987787:2",
+     "rail": false,
+     "moving": true,
+     "speed": 0,
+     "tier": 1,
+     "activity": "back to the car",
+     "rad": 2.39
+    },
+    {
+     "id": "npc:261541821:1",
+     "rail": true,
+     "moving": true,
+     "speed": 2.01,
+     "tier": 1,
+     "activity": "to home",
+     "rad": 0.57
+    },
+    {
+     "id": "npc:260987787:2",
+     "rail": false,
+     "moving": true,
+     "speed": 1.2,
+     "tier": 1,
+     "activity": "back to the car",
+     "rad": -2.39
+    }
+   ],
+   "road": [
+    {
+     "id": "npc:253652101:4",
+     "tier": 1,
+     "activity": "to home",
+     "x": -1563,
+     "z": -321
+    },
+    {
+     "id": "npc:206679804:11",
+     "tier": 0,
+     "activity": "from the car",
+     "x": -1531,
+     "z": -322
+    },
+    {
+     "id": "npc:259063982:4",
+     "tier": 1,
+     "activity": "to home",
+     "x": -1367,
+     "z": -259
+    },
+    {
+     "id": "npc:262716134:2",
+     "tier": 1,
+     "activity": "out for a walk",
+     "x": -1533,
+     "z": -204
+    },
+    {
+     "id": "npc:258683278:10",
+     "tier": 1,
+     "activity": "out for a walk",
+     "x": -1416,
+     "z": -238
+    },
+    {
+     "id": "npc:263347481:1",
+     "tier": 1,
+     "activity": "to evening",
+     "x": -1305,
+     "z": -356
+    },
+    {
+     "id": "npc:259217886:1",
+     "tier": 1,
+     "activity": "to sleep",
+     "x": -1531,
+     "z": -322
+    },
+    {
+     "id": "npc:261539327:0",
+     "tier": 1,
+     "activity": "to sleep",
+     "x": -1548,
+     "z": -215
+    },
+    {
+     "id": "npc:197423601:7",
+     "tier": 1,
+     "activity": "to home",
+     "x": -1554,
+     "z": -227
+    },
+    {
+     "id": "npc:260987787:2",
+     "tier": 1,
+     "activity": "back to the car",
+     "x": -1591,
+     "z": -263
+    }
+   ]
+  },
+  "solid": {
+   "hold_by": {
+    "moving": 1425,
+    "parked": 1250,
+    "still": 3357
+   },
+   "car_brush": 1012,
+   "car_road": 1747,
+   "road_unresolved": 8043,
+   "frames": 9534,
+   "agents": 1853966,
+   "car_car": 3623,
+   "car_parked": 4859,
+   "ped_car": 16,
+   "ped_wall": 0,
+   "ped_road": 47,
+   "ped_ped": 11344,
+   "ahead_pairs": 0,
+   "ahead_yields": 0,
+   "unresolved": 176,
+   "cost": {
+    "frames": 9534,
+    "total": 69537.40000000596,
+    "plan": 17638.500001072884,
+    "drive": 11343.799999028444,
+    "solid": 6433.6000000834465
+   },
+   "sync": {
+    "synced": 503,
+    "in_way": 126,
+    "held": 26512,
+    "offRails": {
+     "to home": 45,
+     "out for a walk": 3082,
+     "to stroll": 20,
+     "to sleep": 21,
+     "police officer at work": 1,
+     "to errand": 44
+    }
+   },
+   "rails": {
+    "on": 601763,
+    "joined": 399,
+    "refused": 3213,
+    "turns": 144,
+    "sides": 2845,
+    "yields": 127.6452999999975,
+    "kerb_waits": 239,
+    "road_fixes": 99,
+    "squeezes": 598,
+    "bodies": 224
+   }
+  },
+  "drivers": {
+   "dodges": 27,
+   "backs": 29,
+   "reroutes": 1,
+   "jumps": 43,
+   "catchups": 240,
+   "synced": 503,
+   "synced_m": 3467,
+   "yields": 61,
+   "jumps_knot_car_by_car": 29,
+   "jumps_veh_box": 6,
+   "jumps_knot_bike_by_car": 3,
+   "crashes": 1,
+   "crashReroutes": 1,
+   "shut": 6,
+   "passes": 7,
+   "jumps_knot_car_by_blocker": 1,
+   "jumps_blocker_box": 1,
+   "jumps_veh": 2,
+   "jumps_knot_bike_by_blocker": 1
+  },
+  "npc": {
+   "frames": 9534,
+   "agents": 178,
+   "holds": 8,
+   "held_s": 32.298700000000295,
+   "sides": 1,
+   "stops_refused": 0,
+   "stands_moved": 0,
+   "meets_refused": 0,
+   "meets_ok": 0,
+   "hold_cut": 0,
+   "side_turns_held": 14,
+   "stop_go_held": 87,
+   "still_s": 6585.742300008479,
+   "still_road_s": 309.78750000003697,
+   "still_crosswalk_s": 0,
+   "road_stops": 66,
+   "crosswalk_stops": 0,
+   "step_ms": 2897.1999997496605,
+   "step_ms_max": 7.9000000059604645,
+   "road_why": {
+    "from the car": 93.06309999999888,
+    "out for a walk": 97.56249999999848,
+    "waiting for the way to clear": 60.09739999999981,
+    "police officer at work": 12.866199999999994,
+    "to home": 12.332999999999943,
+    "letting them by": 0.916600000000035,
+    "to stroll": 0.06659999999997672,
+    "behind someone": 0.9501999999999534,
+    "to work": 0.06679999999993015,
+    "back to the car": 26.765300000000103,
+    "waiting": 1.6666000000000347,
+    "waiting to cross": 3.4332000000000136
+   },
+   "step_ms_mean": 0.30388084746692473
+  }
+ },
+ "measure": {
+  "heapMB": 2188,
+  "gpu": {
+   "geometries": 9375,
+   "textures": 2308,
+   "programs": 856
+  },
+  "scene": {
+   "visibleMeshes": 8560,
+   "visibleTriangles": 23523958,
+   "instances": 141615
+  },
+  "frames": {
+   "n": 129,
+   "fps": 21.3,
+   "p95ms": 66.8,
+   "worstMs": 116.6,
+   "over250ms": 0
+  },
+  "governor": {
+   "live": 2235618772,
+   "heap": 2294120989
+  },
+  "city": {
+   "people": 186
+  },
+  "v8HeapMB": 1068
+ },
+ "loadS": 171
+}
