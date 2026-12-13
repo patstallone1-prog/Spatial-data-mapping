@@ -4146,6 +4146,11 @@ export class Drivers {
           out.push({ id: c.id, d: st.d, v: -st.rv, reason: "backing up", reversing: true, route: st.route });
           continue;
         }
+        // (No room to back either, time after time: the way round is given up for a while -- a
+        // car tried to back out of a queue for 55 s, stood across a junction's way out, 12-13 --
+        // and a parked car it was going round is passed as it is.)
+        st.backFails = (st.backFails || 0) + 1;
+        if (st.backFails >= 3) { st.backFails = 0; st.dodgeTo = 0; st.hold = null; st.nextDodge = tsec + T.pass_told_s; st.passTold = tsec + T.pass_told_s; this.tally.gave_up_backing = (this.tally.gave_up_backing || 0) + 1; }
         st.dodge = was; st.backUp = 0; st.noBack = tsec + 1; st.rv = 0; st.gearT = 0; st.forwardAt = tsec + T.gear_s;
       }
       if (st.forwardAt > tsec && st.v < 0.15) target = 0;   // (into forward gear)
@@ -4198,6 +4203,7 @@ export class Drivers {
           }
           st.dodge = was;
           st.v = 0; reason = "blocked"; st.blocked = (st.blocked || 0) + dt; st.blockedBy = who;
+          if (typeof who === "string" && who.startsWith("blocker:")) st.blockerKind = blockers[Number(who.slice(8))]?.kind || (blockers[Number(who.slice(8))]?.told ? "parked (told)" : "?");
           st.reason = reason; st.leader = who;
           const other = this.cars.get(who);
           // Two in each other's way (it should not come to that): the one with the lower id backs
