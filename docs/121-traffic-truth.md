@@ -77,6 +77,25 @@ round was longer. It is not planned at all now (`turnCost`: a banned turn) excep
 dead end; with a block shut ahead a driver goes on and is routed again from the next junction
 (`detour`, as before).
 
+**U-turns made of two turns, and trips that began with one.** The cars still circling in the
+second run were on ways that double back by two turns a couple of metres apart (126 and 146
+degrees with a 1.7 m piece between: a junction's own short link, where the turn's cost is counted
+only "where it leaves the junction" and neither turn alone is back the way it came), or that
+began with one: a car set off from the kerb to the end of its block and straight back, because
+its way was found from that corner with no memory of where it had come from. Now two turns with
+less than 9 m between them that together head back are a banned turn (`Streets.search`), so is a
+turn of 145 degrees and more onto another street, and a trip from the kerb is found as from the
+node behind the car (`legRoute`).
+
+**Stood at its journey's end.** A car held or blocked within a car's length of the end of its
+trip never "arrived": it stood in the lane at its destination with the street behind it (two
+such for a minute and more in one run). Within 6 m of its end, stood and blocked, it is there.
+
+**Parked cars hopping.** A parked car the close lock goes on drawing after its day has moved on
+(a ghost) was drawn 9.5 m to one side and back every frame: the lock puts it at its place each
+frame, and the last pass took off again what it had added the frame before (`_solid`), which was
+no longer on it. (Since docs/117.) 18,254 such hops in four minutes, two cars.
+
 **Parking.** Every car is routed to a spot of its own from the city's lists -- the kerb as SFMTA
 paints it by block (`kerbSpot`, taken for the time it is used so no two share one), a car park's
 stall, its garage or drive (`City.spotOf`) -- and that was so before. What looked like cars with
@@ -102,7 +121,37 @@ spot by the sync.
 
 ## After
 
-RESULTS
+The same tracker on this branch, four minutes, the real clock (`docs/traffic-audits/2026-12-13-track-after.json`;
+the before run's file was lost with a scratch folder, its counts are the table above):
+
+| | before (docs/120 as deployed) | after |
+|---|---|---|
+| car-seconds followed (the traffic's size) | 18,953 | 24,609 |
+| cars spinning where they stood | 59 | 10 |
+| turns of more than wheels allow in one frame | 1,855 | 198 |
+| ... within 112 m of you | 893 | 58 |
+| hops within 112 m of you | 3,675 | 24 |
+| car-seconds under way over the kerb | 57.7 | 20.7 |
+| backing up (car-seconds) | 199 | 170.7 |
+| cars stood a minute and more | 42 | 71 |
+| ... two minutes and more | 8 | 10 |
+| page memory after the run (MB) | 2,096 (an earlier run of this branch) | 2149 |
+
+Read with these:
+
+- **The jams are not fixed.** Per car-second there are as many minute-long stalls as before
+  (2.2 a thousand before, 2.9 after, in heavier traffic; a lighter run of this branch had 0.6).
+  What heads the queues has changed: no longer a parked car, a car driven by nobody or someone on
+  the pavement, but the junctions themselves -- "giving way" for more than a light's cycle, and
+  "the way out is blocked". Those were not untangled here. (One change made after this run and
+  not measured: a parked car told to the rules no longer counts as the junction's way out being
+  blocked.)
+- The spins left are on ways with a kink through a junction's own nodes (a 52 degree turn and a
+  143 degree turn 1.5 m apart, at Lombard): with `steadyYaw` a car there no longer turns on the
+  spot, but its way is still crooked.
+- The turns "more than wheels allow" that remain within 112 m are, by the tracker's reckoning,
+  mostly cars out of sight (the page lets one that cannot be seen face as given); the tracker
+  cannot tell what you can see.
 
 ## Files
 
@@ -115,4 +164,15 @@ RESULTS
 
 ## Not done, and not checked
 
-NOT_DONE
+- **Junction jams** (above): the largest thing left. The next round should start from
+  `why_stalled` and the stall chains in the tracker's output.
+- **Nobody has watched it.** All of this is counted in a headless page. In particular the people
+  behind glass: the probe that stood outside six restaurants for 22 s each saw few events at the
+  level of who is where (3 put somewhere, 4 appearing, in two minutes), so what you saw may be
+  something the lists do not show (how the figures are drawn through the glass, rooms built and
+  taken down as you walk). The three causes fixed are the ones found in the code and the probe.
+- Going round by the other lane was not seen happen; it is counted (`dodges`, `round_blocker`,
+  and why not: `no_way_round_*`). 244 to 925 refusals a run are "no room": what stands is at the
+  middle line of a street with parked cars both sides.
+- A kinked way through a junction's own nodes is still driven as laid.
+- The before-and-after are single runs at different hours of the game's day; traffic differed.

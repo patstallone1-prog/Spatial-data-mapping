@@ -10110,7 +10110,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (railsOn()) for (const [id, w] of stoodInWay) {
       if (now > w.until) { stoodInWay.delete(id); continue; }
       if (D.stateOf(id) || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
-      blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: w.length, width: w.width });
+      blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: w.length, width: w.width, told: true });
     }
     // Cyclists are traffic too: a car behind one in a shared lane slows for it.
     // (The residents' own are driven by the rules with the cars, each seen by the other there.)

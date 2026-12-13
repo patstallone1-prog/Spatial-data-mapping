@@ -3633,7 +3633,9 @@ export class Drivers {
               const op = pos.get(oid), ost = this.cars.get(oid);
               if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) jammed = true;
             });
-            for (const o of blockers) if (!jammed && (o.v || 0) < 1 && inTheWay(o.x, o.z, o.yaw || 0, o.length || 4.5)) jammed = true;
+            // (Not a parked car the page has told of -- ``told``: that is gone round on the far
+            // side of the junction, not a street stood full; held for it, nobody entered at all.)
+            for (const o of blockers) if (!jammed && !o.told && (o.v || 0) < 1 && inTheWay(o.x, o.z, o.yaw || 0, o.length || 4.5)) jammed = true;
             if (jammed) {
               free = false;
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
