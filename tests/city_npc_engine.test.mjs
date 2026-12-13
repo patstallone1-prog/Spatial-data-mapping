@@ -330,7 +330,8 @@ test("the page hands every near walker's stops, sides and words to the engine", 
   const view = fs.readFileSync(path.join(ROOT, "docs/city/view.mjs"), "utf8"), mind = fs.readFileSync(path.join(ROOT, "docs/city/npc-mind.mjs"), "utf8");
   assert.match(view, /const npcEngine = createNpcEngine\(/);
   assert.match(view, /npcStep\(people, now, dt\);/, "told who is where, once a frame");
-  assert.match(view, /if \(planned\?\.stop && !npcMayStop\(id, entry\.x, entry\.z, "stop"\)\) planned\.stop = false;/, "a planned halt is the engine's to allow");
+  // (One on rails -- walk-rails.mjs, docs/120 -- makes no planned halt at all: its own look ahead does.)
+  assert.match(view, /if \(planned\?\.stop && \(railable \|\| !npcMayStop\(id, entry\.x, entry\.z, "stop"\)\)\) planned\.stop = false;/, "a planned halt is the engine's to allow");
   assert.match(view, /npcEngine\.standNear\(id, pos\.x, pos\.z, "stop"\)/, "a look at something is had where one may stand");
   assert.match(view, /mayMeet: \(a, b\) => \{ const v = npcEngine\.canMeet\(a\.id, b\.id\)/, "a word is the engine's to allow");
   assert.match(view, /if \(pos\.moving && !engSide && !held/, "where the engine has said which side, the look-ahead does not");

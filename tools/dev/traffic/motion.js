@@ -78,13 +78,16 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     if (!bike && m > 25 * dt + 1.5) { T.jumps += 1; if (Math.hypot(v.x - me.x, v.z - me.z) < 112) T.jumps_close = (T.jumps_close || 0) + 1; ex("jump", { id: v.id, m: r1(m), along: r1(along), from_you_m: Math.round(Math.hypot(v.x - me.x, v.z - me.z)), reason: v.reason, held: r2(v._held || 0), sim: Boolean(v.sim), lost: Boolean(v.lostJump), dt: r2(dt) }); }
     // Shaking: stepped forward and back (or side to side) by more than a centimetre, turn about.
     const dir = Math.abs(along) > 0.012 ? Math.sign(along) : 0;
-    if (dir && s.dir && dir !== s.dir && !v.reversing) { s.flips.push(now); T.reversals += 1; s.alongFlips = (s.alongFlips || 0) + 1; if (along < 0) s.backMost = Math.max(s.backMost || 0, -along); }
+    if (dir && s.dir && dir !== s.dir && !v.reversing) { s.flips.push(now); (s.along ||= []).push(now); T.reversals += 1; s.alongFlips = (s.alongFlips || 0) + 1; if (along < 0) s.backMost = Math.max(s.backMost || 0, -along); }
     if (dir) s.dir = dir;
     const dyaw = wrap(v.yaw - s.yaw), yd = Math.abs(dyaw) > 0.012 ? Math.sign(dyaw) : 0;
     if (yd && s.yawDir && yd !== s.yawDir) { s.flips.push(now); if (!bike) T.yaw_flips += 1; s.yawFlips = (s.yawFlips || 0) + 1; }
     if (yd) s.yawDir = yd;
     while (s.flips.length && now - s.flips[0] > 1000) s.flips.shift();
-    if (s.flips.length >= 3) {
+    while (s.along?.length && now - s.along[0] > 1000) s.along.shift();
+    // (Shaking: stepped back and forth three times and more in a second. A wobble: only its facing.)
+    if ((s.along?.length || 0) < 3 && s.flips.length >= 3 && !bike) T.wobble_s = (T.wobble_s || 0) + dt;
+    if ((s.along?.length || 0) >= 3) {
       T.shake_s += dt;
       if (!s.counted) { s.counted = true; if (!bike) { T.shake_cars += 1; T.by_reason[v.reason || "-"] = (T.by_reason[v.reason || "-"] || 0) + 1; } ex("shake", { id: v.id, bike, reason: v.reason, speed: r1(sp), from_you_m: Math.round(Math.hypot(v.x - me.x, v.z - me.z)), x: Math.round(v.x), z: Math.round(v.z), held: r2(v._held || 0), tier: v.detail, along_flips: s.alongFlips || 0, yaw_flips: s.yawFlips || 0, back_most_m: r2(s.backMost || 0), sim: Boolean(v.sim), off_sim: v.sim ? r2(Math.hypot(v.x - v.simX, v.z - v.simZ)) : null, half: v.half, cls: v.cls }); }
     }
@@ -169,7 +172,7 @@ while (performance.now() - t0 < DURATION_S * 1000) {
       }
       if (e.rail) T.rail_s += span;
       if (road && !onCrossing(e.x, e.z)) { T.road_off_crossing_s += span; if (!s.roadCounted) { s.roadCounted = true; T.road_walkers += 1; ex("road", { id: e.id, tier: e.detail, activity: e.activity, x: Math.round(e.x), z: Math.round(e.z) }); } }
-    } else if (sp <= 0.25 && roadAt(e.x, e.z)) T.still_road_s += span;
+    } else if (sp <= 0.25 && roadAt(e.x, e.z)) { T.still_road_s += span; const k = `still_road|${e.rail ? "rail" : "free"}|${e.activity}`; T.by[k] = r2((T.by[k] || 0) + span); }
     // Pivots: turned more than 25 degrees one way, then more than 25 back, within two seconds.
     const dyaw = wrap((e.yaw || 0) - s.yaw);
     T.turned_rad += Math.abs(dyaw);
@@ -186,5 +189,5 @@ while (performance.now() - t0 < DURATION_S * 1000) {
 }
 const secs = (performance.now() - t0) / 1000;
 for (const T of [out.cars, out.bikes]) for (const k of Object.keys(T)) if (typeof T[k] === "number") T[k] = r1(T[k]);
-for (const T of Object.values(out.people)) { T.by = Object.fromEntries(Object.entries(T.by).sort((a, b) => b[1] - a[1]).slice(0, 14)); T.rad_per_m = T.walked_m ? r2(T.turned_rad / T.walked_m) : null; for (const k of Object.keys(T)) if (typeof T[k] === "number") T[k] = r1(T[k]); }
+for (const T of Object.values(out.people)) { T.by = Object.fromEntries(Object.entries(T.by).sort((a, b) => b[1] - a[1]).slice(0, 22)); T.rad_per_m = T.walked_m ? r2(T.turned_rad / T.walked_m) : null; for (const k of Object.keys(T)) if (typeof T[k] === "number") T[k] = r1(T[k]); }
 return { seconds: Math.round(secs), fps: r1(frames / secs), centre: { x: Math.round(centre.x), z: Math.round(centre.z) }, hour: window.__auditHour ?? null, ...out, solid: c.solid?.() ?? null, drivers: c.district.drivers?.tally || null, npc: c.npcEngine?.()?.page || null };

@@ -50,3 +50,10 @@ test("the residents' bicycles are routed as riders, the cars as drivers", () => 
   const fleet = readFileSync(new URL("../docs/city/fleet.mjs", import.meta.url), "utf8");
   assert.match(fleet, /s\.route\(start, goal, v\?\.bike \? "bike" : "drive"\)/);
 });
+
+test("a rider stays on a bicycle that has stopped at a light or in a queue", () => {
+  // (They were on it only while it moved: at every stop the rider vanished and the bicycle stood
+  // alone in the lane -- a parked one to the cars behind it. docs/120.)
+  const view = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  assert.match(view, /const owner = b\.moving \|\| \(!b\.parked && b\.routeRef\) \? c\.roster\.people\.get\(b\.vehicle\.owner\) : null;/);
+});

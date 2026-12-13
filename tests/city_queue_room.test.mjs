@@ -113,11 +113,22 @@ test("the last pass leaves a queue's room when it holds a car back, and says wha
   S.settle({ people: [], vehicles: w, dims: DIMS, roadAt: () => true, wallAt: () => false });
   assert.equal(w[1].x, v[1].x, "steady: not stepped back and forth");
   // One under way alongside another under way is never hopped back a car's length to be clear of it.
-  const side = [{ id: "l", model: "sedan", x: 0, z: 0, yaw: Math.PI / 2, moving: true }, { id: "r", model: "sedan", x: 1.5, z: 1.7, yaw: Math.PI / 2, moving: true }];
+  // (``sim``: driven by the rules, on from where it was drawn; one put down on another is set clear.)
+  const side = () => [{ id: "l", model: "sedan", x: 0, z: 0, yaw: Math.PI / 2, moving: true, sim: true }, { id: "r", model: "sedan", x: 1.5, z: 1.7, yaw: Math.PI / 2, moving: true, sim: true }];
   const T = createSolid();
-  T.settle({ people: [], vehicles: side, dims: DIMS, roadAt: () => true, wallAt: () => false });
-  assert.ok(side[1].x === 1.5 && side[0].x === 0, "a brush is left to the drivers");
+  let cars = side();
+  T.settle({ people: [], vehicles: cars, dims: DIMS, roadAt: () => true, wallAt: () => false });
+  assert.ok(cars[1].x === 1.5 && cars[0].x === 0, "a brush is no hop back");
   assert.equal(T.stats().car_brush, 1);
+  // ... it is held where it is by the rules instead, for as long as the other is at its nose,
+  assert.deepEqual(T.log.blocked, ["r", "l"]);
+  cars = side(); cars[0].x = -1;
+  T.settle({ people: [], vehicles: cars, dims: DIMS, roadAt: () => true, wallAt: () => false });
+  assert.deepEqual(T.log.blocked, ["r", "l"], "still held: the other is within a step of its nose");
+  // ... and let go once that has gone on.
+  cars = side(); cars[0].x = -12;
+  T.settle({ people: [], vehicles: cars, dims: DIMS, roadAt: () => true, wallAt: () => false });
+  assert.deepEqual(T.log.blocked, []);
   // A car under way is not "in the space" of a parked one whose mirror it passes.
   const p = [{ id: "p", model: "sedan", x: 0, z: 2.0, yaw: Math.PI / 2, parked: true }, { id: "m", model: "sedan", x: 0, z: 0, yaw: Math.PI / 2, moving: true }];
   assert.ok(boxesMeet(boxOf(p[0], DIMS, SOLID.car_gap_m / 2), boxOf(p[1], DIMS, SOLID.car_gap_m / 2)), "(their padded boxes do touch)");

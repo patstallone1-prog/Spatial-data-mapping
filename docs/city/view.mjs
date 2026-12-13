@@ -8658,11 +8658,11 @@ diffuseColor.rgb *= kbCloth;`);
   //: along a pavement is one body on that way -- forward only, at a pace, one step to a side and
   //: back, facing the way it moves -- instead of a point with a dozen offsets and a body chasing
   //: it. (``globalThis.__kerbsideRails1212 = false`` or ``?rails1212=0``: as before, for the
-  //: before-and-after.) ``ground``: 0 pavement, 1 the roadway as drawn, 2 a wall or a car's body.
+  //: before-and-after.) ``ground``: 0 pavement, 1 the roadway as drawn, 2 a wall, 3 a car's body.
   const railsOn = () => globalThis.__kerbsideRails1212 !== false;
   const rails = createRails({
     at: (w, d) => district.city.walkEnds(w.pave, d, 0, w.a0 || null, w.a1 || null, w.reach ?? 8, null),
-    ground: (x, z) => (wallAt(x, z) || carBoxes.at(x, z) ? 2 : ctx.roadAt?.(x, z) ? 1 : 0),
+    ground: (x, z) => (wallAt(x, z) ? 2 : carBoxes.at(x, z) ? 3 : ctx.roadAt?.(x, z) ? 1 : 0),
   });
   const RAIL_AT = { id: null, x: 0, z: 0 }, RAIL_YOU = { id: "!you", x: 0, z: 0, yaw: 0, moving: false, speed: 0 }, RAIL_OPTS = { pace: 1.35, slow: 0, others: null, wait: false, fresh: true };
   const youWas = { x: 0, z: 0, t: 0, v: 0 };
@@ -9382,7 +9382,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: room, by the rules -- not nose to tail by the last pass, shaking. And what stood in a car's
   //: way that the rules do not drive is kept a few seconds for them to see (stoodInWay).
   //: (Off with ``__kerbsideRails1212 = false``, for the before-and-after.)
-  const stoodInWay = new Map(), syncStat = { synced: 0, in_way: 0, offRails: {} };
+  const stoodInWay = new Map(), syncStat = { synced: 0, in_way: 0, held: 0, offRails: {} };
   function syncDrawn(cars) {
     const D = district.drivers;
     if (!D || !railsOn()) return;
@@ -9403,6 +9403,8 @@ diffuseColor.rgb *= kbCloth;`);
       if (!held && (!(off > 1.5) || (v.ends ?? 99) < 14)) continue;
       if (D.syncTo(v.id, v.x, v.z, v.routeRef, held ? 0.3 : 1) > 0) { syncStat.synced += 1; if (held) solid.letGo(v.id); }
     }
+    // (And those it holds behind something as drawn are held by the rules, not driven on into it.)
+    { const B = solid.log.blocked; for (let i = 0; i + 1 < B.length; i += 2) D.holdDrawn(B[i], B[i + 1]); syncStat.held += B.length / 2; }
     for (const o of solid.log.inWay) {
       if (D.stateOf(o.id) || !Number.isFinite(o.x)) continue;
       const dims = o.bike || o.model === "bike" ? BIKE_DIMS : VEHICLE_DIMS[o.model] || VEHICLE_DIMS.sedan;
@@ -9717,7 +9719,10 @@ diffuseColor.rgb *= kbCloth;`);
         const others = aheadOf(RAIL_AT);
         // (You, on foot, are someone on the pavement like anyone else: gone round.)
         if (!car.active && !car.riding && !transit.ride && !shop.place && Math.abs(you.x - RAIL_AT.x) < 5 && Math.abs(you.z - RAIL_AT.z) < 5) { RAIL_YOU.x = you.x; RAIL_YOU.z = you.z; RAIL_YOU.yaw = youWas.yaw ?? 0; RAIL_YOU.moving = youWas.v > 0.3; RAIL_YOU.speed = youWas.v; others.push(RAIL_YOU); }
-        RAIL_OPTS.pace = Math.max(e.p.pace || 1.35, Math.min(2.6, pos.walk.pace || 0)); RAIL_OPTS.slow = Math.min(0.5, planned?.slow || 0); RAIL_OPTS.others = others; RAIL_OPTS.wait = hold;
+        // (Their own pace, a little brisker where their day is ahead of that -- not a run to keep
+        // an appointment: their day waits. A round at a run -- fleet.mjs roaming -- is run.)
+        const own = e.p.pace || 1.35;
+        RAIL_OPTS.pace = pos.walk.round ? Math.max(own, Math.min(3, pos.walk.pace || 0)) : Math.min(own * 1.3, Math.max(own, pos.walk.pace || 0)); RAIL_OPTS.slow = Math.min(0.5, planned?.slow || 0); RAIL_OPTS.others = others; RAIL_OPTS.wait = hold;
         railed = rails.step(id, pos.walk, RAIL_OPTS, Math.min(dt, 0.1), now);
         if (!railed) { const why = pos.activity || "-"; syncStat.offRails[why] = (syncStat.offRails[why] || 0) + 1; }
         if (railed) {
@@ -10101,7 +10106,10 @@ diffuseColor.rgb *= kbCloth;`);
       vehicles.splice(k, 1);
       const odo = (bikeOdo.get(b.id) || 0) + (b.moving ? (b.speed || 0) * dt : 0);
       bikeOdo.set(b.id, odo);
-      const owner = b.moving ? c.roster.people.get(b.vehicle.owner) : null;
+      // (Its rider is on it while it is ridden -- stopped at a light or in a queue too. They were
+      // on it only while it moved: at every stop the rider vanished and the bicycle stood alone
+      // in the lane, a parked one to everything else. 2026-12-12.)
+      const owner = b.moving || (!b.parked && b.routeRef) ? c.roster.people.get(b.vehicle.owner) : null;
       residentBikes.push({ id: b.id, resident: true, x: b.x, z: b.z, yaw: b.yaw, v: b.moving ? b.speed || 0 : 0, shade: b.shade, odo, person: owner || null, reason: b.reason, lock: b.moving ? null : b.lock || null, routeRef: b.routeRef, routeD: b.routeD, routeSide: b.routeSide, ends: b.ends, sim: b.sim, simX: b.simX, simZ: b.simZ });
     }
     if (bikeOdo.size > 5000) bikeOdo.clear();

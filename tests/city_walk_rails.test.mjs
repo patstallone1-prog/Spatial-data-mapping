@@ -168,3 +168,40 @@ test("a body is not taken onto a way from far off it, and a wall stops it short"
   run(rails, [b], 30 * 14);
   assert.ok(b.body.z > -10.2 && b.body.mode === STAND, "stood short of the wall, not through it");
 });
+
+test("a car stood over the crossing is walked round, not stood at in the road while it waits for them", () => {
+  // The crossing is d 10..20 (z -10..-20, the roadway); a car's body lies across the line at z -15.
+  const ground = (x, z) => (Math.abs(x) < 1.1 && z < -14.5 && z > -15.5 ? 3 : z < -10 && z > -20 ? 1 : 0);
+  const rails = createRails({ at, ground });
+  const a = walker("a", way([[0, 0], [0, -40]], { crossings: [{ s0: 10, s1: 20 }] }), { d: 2 });
+  a.alone = true;
+  const log = run(rails, [a], 30 * 30);
+  lawful(log[0], "round a car");
+  const stoodInRoad = log[0].filter((s) => !s.moving && s.z < -10 && s.z > -20).length * DT;
+  assert.ok(stoodInRoad < 2.5, `stood ${stoodInRoad.toFixed(1)} s in the roadway`);
+  assert.ok(a.body.d > 25, "and over");
+  assert.ok(log[0].some((s) => Math.abs(s.x) > 1.1 && s.z < -14 && s.z > -16), "round its end, not through it");
+  assert.ok(Math.abs(a.body.x) < 0.1, "back on the line after");
+});
+
+test("their day put back behind them on a crossing: they walk on off it, and wait on the pavement", () => {
+  const rails = createRails({ at, ground: (x, z) => (z < -10 && z > -20 ? 1 : 0) });
+  const a = walker("a", way([[0, 0], [0, -40]], { crossings: [{ s0: 10, s1: 20 }] }), { d: 13 });
+  a.alone = true;
+  run(rails, [a], 30 * 2);
+  // (Half way over, their day goes back to the kerb they left -- a held clock, a round turned.)
+  a.walk.d = 9; a.pace = 0;
+  const log = run(rails, [a], 30 * 12);
+  lawful(log[0], "off the crossing");
+  assert.ok(a.body.d >= 20.1 && a.body.mode === STAND, `stood on the far pavement (d ${a.body.d.toFixed(1)})`);
+});
+
+test("a line that doubles back on itself is never walked backwards: they stop, turn, and go", () => {
+  // Out to a kerb and a metre back along itself, then off to the side (as some corners are laid).
+  const rails = createRails({ at, ground: () => 0 });
+  const a = walker("a", way([[0, 0], [0, -10], [0, -8.6], [6, -8.6], [6, -20]]), { d: 2 });
+  a.alone = true;
+  const log = run(rails, [a], 30 * 30);
+  lawful(log[0], "kink");
+  assert.ok(a.body.d > 24, `and got on (d ${a.body.d.toFixed(1)})`);
+});
