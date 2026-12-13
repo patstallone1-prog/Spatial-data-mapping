@@ -56,10 +56,16 @@ function tileFillDepth(tile) {
 //: the tree is not refined under the area (it is hidden there) and the region round it is not
 //: filled out block by block -- that fill, standing still in the Marina, was building and
 //: throwing away lawns at 300 MB a minute and pushed the heap over the tab's limit.
+//: (Under the window built round you: City mode's area is four neighbourhoods now, and only a
+//: window of it is built at once -- past the window the simple city is what there is to see.)
+let tileCityBoxes = { guest: null, boxes: [] };
 function tileHeldByCity(tile) {
   if (typeof cityLock === "undefined" || !cityLock) return false;
-  const [x0, z0, x1, z1] = tileRect(tile), b = cityLock.box;
-  return x0 >= b[0] && x1 <= b[2] && z0 >= b[1] && z1 <= b[3];
+  const g = typeof activeGuest !== "undefined" && activeGuest?.ready && activeGuest.stripKey === "city" ? activeGuest : null;
+  if (!g) return false;
+  if (tileCityBoxes.guest !== g) tileCityBoxes = { guest: g, boxes: (g.windowBoxes || [g.windowBox]).filter(Boolean).map(cityBoxXZ) };
+  const [x0, z0, x1, z1] = tileRect(tile);
+  return tileCityBoxes.boxes.some((b) => x0 >= b[0] && x1 <= b[2] && z0 >= b[1] && z1 <= b[3]);
 }
 function growTileFill(now) {
   if (META) { tileFill.rect = null; return; }   // the headset holds only the blocks round you

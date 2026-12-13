@@ -1,20 +1,733 @@
 {
  "schema": "kerbside.opening_hours/1",
- "basis": "Real opening hours for the Marina's businesses: OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within 120 m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
- "built": "2026-12-02",
+ "basis": "Real opening hours for the businesses of City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill): OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within 120 m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
+ "built": "2026-12-13",
  "counts": {
-  "tenants": 427,
-  "matched": 72,
-  "sources": 104
+  "tenants": 2942,
+  "matched": 503,
+  "sources": 701
  },
  "places": {
+  "103339434": [
+   {
+    "n": "In-N-Out Burger",
+    "t": "restaurant",
+    "oh": "10:30-01:00; Fr,Sa 10:30-01:30",
+    "src": "n434874627",
+    "m": 29
+   },
+   {
+    "n": "Quickly",
+    "t": "cafe",
+    "oh": "Mo-Th,Su 11:30-18:30; Fr-Sa 11:30-19:00",
+    "src": "n9644830241",
+    "m": 22
+   },
+   {
+    "n": "Pepper Palace",
+    "t": "shop",
+    "oh": "Mo-Th 10:00-19:00; Fr 10:00-20:00; Sa 10:00-21:00; Su 10:00-19:00",
+    "src": "n11423890623",
+    "m": 23
+   },
+   {
+    "n": "Lola",
+    "t": "books",
+    "oh": "Mo-Th 10:00-18:00; Fr-Sa 10:00-19:30; Su 10:00-19:00",
+    "src": "n11423890653",
+    "m": 19
+   }
+  ],
+  "103339436": [
+   {
+    "n": "Nick's Lighthouse",
+    "t": "restaurant",
+    "oh": "Su-Th 10:30-22:30, Fr-Sa 10:30-23:00",
+    "src": "n8839408801",
+    "m": 16
+   }
+  ],
+  "103339440": [
+   {
+    "n": "Anchorage Liquor",
+    "t": "convenience",
+    "oh": "Mo-Su 10:00-23:00",
+    "src": "n3931507109",
+    "m": 54
+   },
+   {
+    "n": "Fisherman's Pizza",
+    "t": "restaurant",
+    "oh": "Mo-Su 10:00-22:00",
+    "src": "n3931507136",
+    "m": 59
+   }
+  ],
+  "103339449": [
+   {
+    "n": "Alioto's Restaurant",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-23:00",
+    "src": "n4172591095",
+    "m": 35
+   }
+  ],
+  "1073747194": [
+   {
+    "n": "Suavecito Birria & Tacos",
+    "t": "restaurant",
+    "oh": "Su, Tu-Th 11:00-23:00; Fr-Sa 11:00-01:00",
+    "src": "n5836829985",
+    "m": 8
+   }
+  ],
+  "1162388528": [
+   {
+    "n": "$10 Hoodie Store",
+    "t": "shop",
+    "oh": "Mo-Su 11:00-20:00",
+    "src": "n4625209001",
+    "m": 3
+   }
+  ],
+  "1245637506": [
+   {
+    "n": "XOX Truffles",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+    "src": "n3148249595",
+    "m": 3
+   },
+   {
+    "n": "Le Sandwich",
+    "t": "restaurant",
+    "oh": "Mo-Sa 09:00-15:00",
+    "src": "n3148258801",
+    "m": 5
+   }
+  ],
+  "1261920374": [
+   {
+    "n": "Barcelino Per Donna",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-18:00; Su off",
+    "src": "n6488820634",
+    "m": 29
+   }
+  ],
+  "1261984860": [
+   {
+    "n": "Alcatraz Bikes & Tours",
+    "t": "shop",
+    "oh": "Su-Sa 08:00-18:00",
+    "src": "n11053463105",
+    "m": 25
+   }
+  ],
+  "1261984861": [
+   {
+    "n": "Honey Honey Cafe & Crepery",
+    "t": "restaurant",
+    "oh": "Mo-Su 08:00-15:00",
+    "src": "n621818430",
+    "m": 17
+   },
+   {
+    "n": "CoCo Bang",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 17:00-02:00; Fr-Sa 17:00-04:00",
+    "src": "n9536222651",
+    "m": 15
+   }
+  ],
+  "1262341937": [
+   {
+    "n": "Pine & Jones Market",
+    "t": "convenience",
+    "oh": "Mo-Su 09:00-22:00",
+    "src": "n9446437511",
+    "m": 9
+   }
+  ],
+  "1262642420": [
+   {
+    "n": "Whole Foods Market",
+    "t": "grocery",
+    "oh": "Mo-Su 08:00-21:00",
+    "src": "atp:whole_foods:10044",
+    "m": 19
+   }
+  ],
+  "135620195": [
+   {
+    "n": "The Summer Place",
+    "t": "bar",
+    "oh": "Mo-Fr 17:00-26:00; Sa,Su 12:00-26:00",
+    "src": "n2249505473",
+    "m": 11
+   }
+  ],
+  "135620197": [
+   {
+    "n": "Del Popolo",
+    "t": "restaurant",
+    "oh": "Tu-Th 17:00-21:00; Fr-Sa 17:00-21:30; Su,Mo off",
+    "src": "w135620197",
+    "m": 0
+   }
+  ],
+  "135620219": [
+   {
+    "n": "City Chopsticks",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:00-22:00; Sa 11:00-22:30; Su 12:00-22:00",
+    "src": "n4259746991",
+    "m": 6
+   },
+   {
+    "n": "Stookey's Club Moderne",
+    "t": "bar",
+    "oh": "Mo 18:00-24:30; Tu-We,Su 16:30-26:00; Th-Sa 17:00-26:00",
+    "src": "n9181748926",
+    "m": 18
+   }
+  ],
+  "135620232": [
+   {
+    "n": "Parrot Pizzeria & Rotisserie",
+    "t": "restaurant",
+    "oh": "Su-Th 11:00-22:30; Fr,Sa 11:00-23:00",
+    "src": "n4259754690",
+    "m": 7
+   }
+  ],
+  "1361492525": [
+   {
+    "n": "Top of the Mark",
+    "t": "bar",
+    "oh": "We-Sa 17:00-21:30 open \"appetizers available\" || We-Sa 16:30-23:30 open; Su,Mo-Tu off",
+    "src": "n1417639584",
+    "m": 7
+   }
+  ],
+  "147808257": [
+   {
+    "n": "Chutney",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-24:00",
+    "src": "n1609669940",
+    "m": 10
+   }
+  ],
+  "147808265": [
+   {
+    "n": "Shalimar",
+    "t": "restaurant",
+    "oh": "12:00-24:00",
+    "src": "n927572195",
+    "m": 16
+   }
+  ],
+  "148427242": [
+   {
+    "n": "Ciccino",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:00-21:00; Su,Mo off",
+    "src": "n1615157213",
+    "m": 16
+   }
+  ],
+  "148427243": [
+   {
+    "n": "Wreck Room",
+    "t": "bar",
+    "oh": "Mo-Sa 16:00-02:00; Su 10:00-02:00",
+    "src": "n1615157230",
+    "m": 17
+   },
+   {
+    "n": "California Street Cannabis Co.",
+    "t": "shop",
+    "oh": "Mo-Su 09:30-22:00",
+    "src": "n9401048619",
+    "m": 21
+   }
+  ],
+  "148428437": [
+   {
+    "n": "24 Hour Fitness",
+    "t": "shop",
+    "oh": "Mo-Su 05:00-23:00",
+    "src": "n417957202",
+    "m": 32
+   }
+  ],
+  "148428438": [
+   {
+    "n": "New India Bazar",
+    "t": "convenience",
+    "oh": "Mo-Su 10:00-20:00",
+    "src": "n5408971979",
+    "m": 22
+   }
+  ],
+  "149705534": [
+   {
+    "n": "Rise & Set",
+    "t": "restaurant",
+    "oh": "Mo-Fr 09:00-14:00; Sa-Su 09:00-15:00",
+    "src": "n819444963",
+    "m": 7
+   }
+  ],
+  "149705539": [
+   {
+    "n": "Sliders",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-20:00; Su off",
+    "src": "n819445010",
+    "m": 7
+   }
+  ],
+  "149705552": [
+   {
+    "n": "La Fina Estampa",
+    "t": "restaurant",
+    "oh": "Mo,Su off; Tu-Fr 11:00-15:00,17:00-20:00; Sa 12:00-20:00",
+    "src": "n4004802372",
+    "m": 6
+   }
+  ],
+  "149882093": [
+   {
+    "n": "Glass Key Photo",
+    "t": "shop",
+    "oh": "Mo-Su 09:00-21:00",
+    "src": "n5312654321",
+    "m": 7
+   }
+  ],
+  "149930912": [
+   {
+    "n": "Sofiya",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "n5468101321",
+    "m": 12
+   }
+  ],
+  "149930918": [
+   {
+    "n": "Crostini & Java",
+    "t": "cafe",
+    "oh": "Mo-Fr 06:30-15:00; Sa-Su 07:30-15:00",
+    "src": "n819447654",
+    "m": 9
+   }
+  ],
+  "151184974": [
+   {
+    "n": "Gong Cha",
+    "t": "cafe",
+    "oh": "Mo-Th,Su 11:00-19:00; Fr,Sa 11:00-20:00",
+    "src": "n9427236840",
+    "m": 8
+   }
+  ],
+  "160833249": [
+   {
+    "n": "Presidio Branch Library",
+    "t": "shop",
+    "oh": "Tu-We 10:00-20:00; Mo, Fr 13:00-18:00; Th, Sa 10:00-18:00; Su 13:00-17:00",
+    "src": "w160833249",
+    "m": 5
+   }
+  ],
+  "162056246": [
+   {
+    "n": "Chinatown / Him Mark Lai Branch Library",
+    "t": "shop",
+    "oh": "Su 13:00-17:00; Mo,Fr 13:00-18:00; Tu-Th 10:00-20:00; Sa 10:00-18:00; PH off",
+    "src": "w162056246",
+    "m": 3
+   }
+  ],
+  "171178120": [
+   {
+    "n": "What the Cluck",
+    "t": "restaurant",
+    "oh": "Mo-Fr 10:00-23:00; Sa,Su 12:00-23:00",
+    "src": "n4628460555",
+    "m": 9
+   }
+  ],
+  "173897595": [
+   {
+    "n": "Bi-Rite Market",
+    "t": "grocery",
+    "oh": "Mo-Su 08:00-21:00",
+    "src": "n1478520948",
+    "m": 14
+   }
+  ],
+  "173897600": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "Mo-Su 07:00-22:00",
+    "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-2120+polk+st-san+francisco-ca-94109/id=5599",
+    "m": 16
+   }
+  ],
+  "173897601": [
+   {
+    "n": "Peet's Coffee",
+    "t": "cafe",
+    "oh": "Sa-Su 06:00-20:00;Mo-Fr 05:30-20:00",
+    "src": "n2167562321",
+    "m": 6
+   },
+   {
+    "n": "The Bagelry",
+    "t": "bakery",
+    "oh": "Mo-Fr 06:30-15:00; Sa-Su 07:00-15:00",
+    "src": "n2167562337",
+    "m": 11
+   }
+  ],
+  "179746883": [
+   {
+    "n": "Hotel Julian",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "w179746883",
+    "m": 1
+   }
+  ],
+  "179746895": [
+   {
+    "n": "Aces",
+    "t": "bar",
+    "oh": "Mo-Fr 12:00-02:00, Sa,Su 10:00-02:00",
+    "src": "n381972334",
+    "m": 9
+   }
+  ],
+  "179746914": [
+   {
+    "n": "Sutter Fine Foods",
+    "t": "grocery",
+    "oh": "Mo-Su 08:00-20:00",
+    "src": "n3376135508",
+    "m": 2
+   }
+  ],
+  "182919854": [
+   {
+    "n": "Ristorante Fior d'Italia",
+    "t": "restaurant",
+    "oh": "11:30-21:30",
+    "src": "n7196475920",
+    "m": 18
+   }
+  ],
+  "194908393": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "Mo-Su 07:00-22:00",
+    "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-1524+polk+st-san+francisco-ca-94109/id=887",
+    "m": 15
+   }
+  ],
+  "196872430": [
+   {
+    "n": "Gorin Bros. Hat Shop",
+    "t": "clothing",
+    "oh": "Su-Th 11:00-20:00; Fr-Sa 11:00-21:00",
+    "src": "n5016815921",
+    "m": 16
+   }
+  ],
   "197423592": [
    {
     "n": "Walgreens",
     "t": "pharmacy",
     "oh": "24/7",
-    "src": "a394847184",
-    "m": 2
+    "src": "w197423592",
+    "m": 4
+   }
+  ],
+  "197423597": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "Mo-Su 07:00-22:00",
+    "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-2141+chestnut+st-san+francisco-ca-94123/id=6625",
+    "m": 18
+   }
+  ],
+  "197462678": [
+   {
+    "n": "Bank of America",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su closed",
+    "src": "atp:bank_of_america:https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-9539.html",
+    "m": 10
+   }
+  ],
+  "197462680": [
+   {
+    "n": "Mattress Firm",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-20:00; Su 10:00-18:00",
+    "src": "n8989158482",
+    "m": 18
+   }
+  ],
+  "197463138": [
+   {
+    "n": "Wells Fargo",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:wells_fargo_us:https://locations.wellsfargo.com/ca/san-francisco/1560-van-ness-ave",
+    "m": 21
+   }
+  ],
+  "197463219": [
+   {
+    "n": "Victor's Pizzeria & Restaurant",
+    "t": "restaurant",
+    "oh": "Su-Th 11:00-22:30; Fr,Sa 11:00-23:30",
+    "src": "n825967049",
+    "m": 14
+   },
+   {
+    "n": "The Little Chihuahua",
+    "t": "restaurant",
+    "oh": "Mo-We 11:00-21:00; Fr 11:00-22:00; Sa 10:00-22:00; Su 10:00-21:00",
+    "src": "n10128467026",
+    "m": 15
+   }
+  ],
+  "197613557": [
+   {
+    "n": "Bamboo",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-22:45; Su 12:00-21:45",
+    "src": "n825967069",
+    "m": 9
+   }
+  ],
+  "197613558": [
+   {
+    "n": "Karahi House",
+    "t": "restaurant",
+    "oh": "Mo-Su 10:30-23:30",
+    "src": "n825967158",
+    "m": 10
+   },
+   {
+    "n": "Juniper",
+    "t": "cafe",
+    "oh": "Mo-Tu off; We-Su 08:00-16:00",
+    "src": "n3489808695",
+    "m": 7
+   }
+  ],
+  "197614089": [
+   {
+    "n": "Brownie's Hardware",
+    "t": "hardware",
+    "oh": "Mo-Fr 08:00-19:00; Sa 09:00-18:00; Su 10:00-18:00",
+    "src": "n412111064",
+    "m": 17
+   }
+  ],
+  "197614709": [
+   {
+    "n": "Lan's Formal Wear",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-18:00; Su off",
+    "src": "n10553806547",
+    "m": 11
+   }
+  ],
+  "197614710": [
+   {
+    "n": "Kozy Kar",
+    "t": "bar",
+    "oh": "Th-Sa 19:00-26:00",
+    "src": "n6210959985",
+    "m": 13
+   },
+   {
+    "n": "Zee Continental Jewelry",
+    "t": "clothing",
+    "oh": "Mo,Su off; Tu-Sa 10:00-16:00",
+    "src": "n9859736341",
+    "m": 14
+   }
+  ],
+  "206652621": [
+   {
+    "n": "Chinatown Public Health Center",
+    "t": "pharmacy",
+    "oh": "Mo,Tu,Th,Fr 08:00-12:00,13:00-17:00; We 08:00-12:00,14:00-17:00",
+    "src": "w206652621",
+    "m": 7
+   }
+  ],
+  "206662286": [
+   {
+    "n": "Split",
+    "t": "restaurant",
+    "oh": "08:00-21:00",
+    "src": "w206662286",
+    "m": 0
+   }
+  ],
+  "206662287": [
+   {
+    "n": "Lemongrass",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:00-22:00; Fr-Su 11:00-22:30; Su 11:00-22:00",
+    "src": "n2167144979",
+    "m": 3
+   }
+  ],
+  "206662289": [
+   {
+    "n": "Saint Frank",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-18:00",
+    "src": "w206662289",
+    "m": 1
+   }
+  ],
+  "206662291": [
+   {
+    "n": "Tonic",
+    "t": "bar",
+    "oh": "17:00-02:00",
+    "src": "n412087372",
+    "m": 10
+   },
+   {
+    "n": "Loving Cup",
+    "t": "cafe",
+    "oh": "Mo-Th 12:00-21:30; Fr-Su 11:00-22:30",
+    "src": "n2167144980",
+    "m": 8
+   }
+  ],
+  "206679813": [
+   {
+    "n": "Saru Handroll Bar",
+    "t": "restaurant",
+    "oh": "Tu-Th 12:00-21:30; Fr-Sa 12:00-22:00; Su 12:00-21:30",
+    "src": "n13960227121",
+    "m": 15
+   }
+  ],
+  "206679814": [
+   {
+    "n": "Polk Street Market",
+    "t": "convenience",
+    "oh": "Mo-Th 07:30-22:00; Fr-Sa 07:30-23:00; Su 07:30-21:00",
+    "src": "w206679814",
+    "m": 3
+   }
+  ],
+  "206679815": [
+   {
+    "n": "Cole Hardware",
+    "t": "hardware",
+    "oh": "Mo-Sa 08:00-19:00; Su 10:00-19:00",
+    "src": "n412087661",
+    "m": 17
+   },
+   {
+    "n": "SSAL",
+    "t": "restaurant",
+    "oh": "We-Su 17:15-21:00",
+    "src": "n4085672797",
+    "m": 26
+   },
+   {
+    "n": "Philz Coffee",
+    "t": "cafe",
+    "oh": "Mo-Fr 05:30-17:00; Sa-Su 06:00-17:30",
+    "src": "n4085672798",
+    "m": 16
+   },
+   {
+    "n": "Fiorella Polk Street",
+    "t": "restaurant",
+    "oh": "Mo-Th 17:30-21:00; Fr 17:00-22:00; Sa 16:30-22:00; Su 16:30-21:30",
+    "src": "n4085672799",
+    "m": 5
+   }
+  ],
+  "206705934": [
+   {
+    "n": "Bullitt",
+    "t": "bar",
+    "oh": "Mo-Th 15:00-02:00; Fr-Su 11:00-02:00",
+    "src": "n2167447455",
+    "m": 9
+   }
+  ],
+  "206705949": [
+   {
+    "n": "Woods Polk Station",
+    "t": "bar",
+    "oh": "Mo-We 17:00-22:00;Th 17:00-24:00;Fr-Sa 12:00-01:00;Su 12:00-22:00",
+    "src": "n3455071284",
+    "m": 12
+   }
+  ],
+  "206716618": [
+   {
+    "n": "Russian Hill Bookstore",
+    "t": "books",
+    "oh": "Mo-Su 10:00-20:00",
+    "src": "n9696861040",
+    "m": 17
+   }
+  ],
+  "206716619": [
+   {
+    "n": "Rouge Night Club",
+    "t": "bar",
+    "oh": "Mo, We, Th 11:30-23:30; Tu 11:30-00:00; Fr 11:30-02:00; Sa 10:30-02:00; Su 10:30-22:00",
+    "src": "n2167562335",
+    "m": 10
+   }
+  ],
+  "206716620": [
+   {
+    "n": "Mac'd",
+    "t": "restaurant",
+    "oh": "Su,Mo-Th 11:30-21:00; Fr,Sa 11:30-24:00",
+    "src": "n2167562336",
+    "m": 10
+   },
+   {
+    "n": "Teaspoon",
+    "t": "cafe",
+    "oh": "Su-Th 11:00-21:00; Fr,Sa 11:00-23:00",
+    "src": "n4833840812",
+    "m": 12
+   }
+  ],
+  "206716624": [
+   {
+    "n": "Starbucks",
+    "t": "cafe",
+    "oh": "Mo-Su 04:30-20:00",
+    "src": "atp:starbucks_us:9037",
+    "m": 13
    }
   ],
   "224143252": [
@@ -23,6 +736,15 @@
     "t": "restaurant",
     "oh": "Mo-Fr 11:30-14:30,17:30-21:30; Sa 09:30-14:30,17:30-21:30; Su 09:30-14:30",
     "src": "n2071647990",
+    "m": 5
+   }
+  ],
+  "224771150": [
+   {
+    "n": "San Francisco Animal Medical Center",
+    "t": "pharmacy",
+    "oh": "24/7",
+    "src": "n11523359210",
     "m": 5
    }
   ],
@@ -35,6 +757,639 @@
     "m": 4
    }
   ],
+  "225312186": [
+   {
+    "n": "Cafe Réveille",
+    "t": "cafe",
+    "oh": "Mo-Su 07:30-19:30",
+    "src": "n3565166179",
+    "m": 29
+   }
+  ],
+  "229326455": [
+   {
+    "n": "Cioppino's",
+    "t": "restaurant",
+    "oh": "Su-Th 11:00-21:30; Fr-Sa 11:00-22:00",
+    "src": "w229326455",
+    "m": 0
+   }
+  ],
+  "229326457": [
+   {
+    "n": "Eden Fine Art",
+    "t": "shop",
+    "oh": "Mo-Su 10:00-19:00",
+    "src": "n12550746946",
+    "m": 22
+   }
+  ],
+  "229326475": [
+   {
+    "n": "Alioto Lazio Fish Co",
+    "t": "grocery",
+    "oh": "Mo-Fr 06:00-14:00, Sa 06:00-12:00",
+    "src": "n12550746950",
+    "m": 12
+   }
+  ],
+  "243560510": [
+   {
+    "n": "Torraku Ramen",
+    "t": "restaurant",
+    "oh": "Tu-Th,Su 11:00-15:00,17:00-20:00; Fr,Sa 11:00-15:00,17:00-21:00",
+    "src": "n9852445285",
+    "m": 9
+   }
+  ],
+  "243560511": [
+   {
+    "n": "Kopiku",
+    "t": "cafe",
+    "oh": "Tu-Fr 06:30-14:30; Sa, Su 07:00-15:00",
+    "src": "n4613888430",
+    "m": 7
+   }
+  ],
+  "243595701": [
+   {
+    "n": "Kui Shin Bo 2",
+    "t": "restaurant",
+    "oh": "Mo-Fr 11:30-14:00",
+    "src": "n4613888434",
+    "m": 12
+   }
+  ],
+  "243595702": [
+   {
+    "n": "Lombard deli",
+    "t": "restaurant",
+    "oh": "Mo-Sa 07:00-18:00",
+    "src": "n4613888432",
+    "m": 9
+   }
+  ],
+  "247757127": [
+   {
+    "n": "707 Sutter",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:30-02:00, Su 17:00-24:00",
+    "src": "w247757127",
+    "m": 0
+   }
+  ],
+  "252378681": [
+   {
+    "n": "High Trails Cyclery",
+    "t": "hardware",
+    "oh": "Mo-Fr 11:00-19:00; Sa 10:00-18:00; Su 11:00-18:00",
+    "src": "n2588127357",
+    "m": 25
+   }
+  ],
+  "252552521": [
+   {
+    "n": "The UPS Store",
+    "t": "bank",
+    "oh": "Sa 09:00-17:00; Su 11:00-16:00; Mo-Fr 09:00-19:00",
+    "src": "n2880721207",
+    "m": 12
+   }
+  ],
+  "252792894": [
+   {
+    "n": "Gallery-O-Rama",
+    "t": "shop",
+    "oh": "Fr-Su 03:00-19:00",
+    "src": "n11511552469",
+    "m": 7
+   }
+  ],
+  "252806044": [
+   {
+    "n": "Fueling Station",
+    "t": "cafe",
+    "oh": "07:00-18:00",
+    "src": "n2133892604",
+    "m": 8
+   }
+  ],
+  "253359025": [
+   {
+    "n": "DecoDance Bar",
+    "t": "bar",
+    "oh": "Tu-We 17:00-23:00; Th 17:00-24:00; Fr-Sa 17:00-25:30; Su 21:00-25:30; Mo off",
+    "src": "n819444992",
+    "m": 20
+   },
+   {
+    "n": "upcider",
+    "t": "bar",
+    "oh": "Tu-Th 17:00-24:00; Fr-Sa 17:00-25:00; Su 15:00-22:00; Mo off",
+    "src": "n9354806822",
+    "m": 25
+   }
+  ],
+  "25372348": [
+   {
+    "n": "San Francisco Maritime Visitor Center",
+    "t": "shop",
+    "oh": "Fr-Su 10:00-17:00",
+    "src": "n7045575485",
+    "m": 35
+   },
+   {
+    "n": "Winery Collective",
+    "t": "bar",
+    "oh": "Sa 12:00-21:00; Su,Mo-Fr 13:00-20:00",
+    "src": "n9877596391",
+    "m": 30
+   }
+  ],
+  "25372350": [
+   {
+    "n": "Musée Mécanique",
+    "t": "shop",
+    "oh": "Mo-Su,PH 10:00-20:00",
+    "src": "n368166365",
+    "m": 68
+   }
+  ],
+  "254913255": [
+   {
+    "n": "Piccadilly Fish & Chips",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-20:00; Su 12:00-18:00",
+    "src": "n825914922",
+    "m": 8
+   },
+   {
+    "n": "Fresh Blades Barbershop",
+    "t": "salon",
+    "oh": "Tu-Sa 10:00-20:00; Su-Mo 10:00-19:00",
+    "src": "n9996415912",
+    "m": 9
+   }
+  ],
+  "256056710": [
+   {
+    "n": "Propagation",
+    "t": "bar",
+    "oh": "Tu-Th 16:00-24:00; Fr 00:00-02:00,16:00-24:00; Sa 00:00-02:00,14:30-24:00; Su 00:00-02:00",
+    "src": "n9181815639",
+    "m": 16
+   },
+   {
+    "n": "Sammie Cafe",
+    "t": "cafe",
+    "oh": "08:00-14:00",
+    "src": "n9434341039",
+    "m": 15
+   }
+  ],
+  "256056723": [
+   {
+    "n": "Angel Cafe & Deli",
+    "t": "cafe",
+    "oh": "Mo,We-Sa 06:00-14:00; Su 07:00-14:00; Tu 06:00-14:00",
+    "src": "n351963628",
+    "m": 12
+   }
+  ],
+  "256060049": [
+   {
+    "n": "Jane On Larkin",
+    "t": "cafe",
+    "oh": "Mo-Fr 07:00-16:00; Sa,Su 08:00-16:00",
+    "src": "n2698381301",
+    "m": 10
+   }
+  ],
+  "256060051": [
+   {
+    "n": "Let it Bleed",
+    "t": "shop",
+    "oh": "Mo-Su 13:00-21:00",
+    "src": "n4022689969",
+    "m": 12
+   }
+  ],
+  "256060071": [
+   {
+    "n": "Napoli Pizza",
+    "t": "restaurant",
+    "oh": "Mo-Su 15:00-27:00",
+    "src": "n818671268",
+    "m": 9
+   }
+  ],
+  "256060089": [
+   {
+    "n": "Napoli Pizza",
+    "t": "pizza",
+    "oh": "Mo-Su 15:00-27:00",
+    "src": "n818671268",
+    "m": 13
+   }
+  ],
+  "256060095": [
+   {
+    "n": "The French Spot",
+    "t": "bakery",
+    "oh": "Th-Su 08:30-14:00",
+    "src": "n4226101500",
+    "m": 12
+   }
+  ],
+  "256061181": [
+   {
+    "n": "Cozy Cafe",
+    "t": "cafe",
+    "oh": "Su off,Mo-Fr 07:00-14:00,Sa 06:30-14:00",
+    "src": "n10682058859",
+    "m": 18
+   }
+  ],
+  "256061644": [
+   {
+    "n": "Pearl's Deluxe Burgers",
+    "t": "restaurant",
+    "oh": "Su 12:00-21:00; Mo-Sa 11:00-22:00",
+    "src": "n3190942919",
+    "m": 8
+   },
+   {
+    "n": "Chuy's Fiestas Taqueria II",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:00-22:00; Fr-Sa 11:00-23:00; Su off",
+    "src": "n5686605778",
+    "m": 7
+   },
+   {
+    "n": "iThai",
+    "t": "restaurant",
+    "oh": "Mo,Tu,We,Th 11:00-14:30,16:30-24:00; Fr 11:00-14:30,16:30-25:00; Sa 11:30-14:30,16:30-25:00; Su 11:30-14:30,16:30-24:00",
+    "src": "n9203665041",
+    "m": 13
+   },
+   {
+    "n": "EM Deli",
+    "t": "convenience",
+    "oh": "Tu,We,Fr-Su 12:00-20:00; Th 12:00-24:00; Mo off",
+    "src": "n9203665042",
+    "m": 8
+   }
+  ],
+  "256479444": [
+   {
+    "n": "FedEx Office",
+    "t": "shop",
+    "oh": "Mo-Fr 09:00-18:00; Sa 10:00-18:00; Su 12:00-18:00",
+    "src": "n4004801646",
+    "m": 50
+   },
+   {
+    "n": "Verizon",
+    "t": "shop",
+    "oh": "Mo-Su 10:00-18:00",
+    "src": "atp:verizon_us:A00000365390",
+    "m": 15
+   }
+  ],
+  "256479448": [
+   {
+    "n": "Cool Bar",
+    "t": "cafe",
+    "oh": "Mo-Fr 09:00-18:00; Sa-Su 09:00-15:00",
+    "src": "n10907092559",
+    "m": 17
+   }
+  ],
+  "256479456": [
+   {
+    "n": "Taisho",
+    "t": "shop",
+    "oh": "Mo off; Tu-We,Su 11:30-14:30,17:00-24:00; Th-Sa 11:30-14:30,17:00-02:00",
+    "src": "w256479456",
+    "m": 0
+   }
+  ],
+  "256479458": [
+   {
+    "n": "BevMo!",
+    "t": "convenience",
+    "oh": "Mo-We 09:00-21:00; Th-Sa 09:00-22:00; Su 10:00-19:00",
+    "src": "n1002186184",
+    "m": 39
+   }
+  ],
+  "256479464": [
+   {
+    "n": "Wok Shop Cafe",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-21:00; Su 16:00-21:00",
+    "src": "n1661680425",
+    "m": 19
+   }
+  ],
+  "256479473": [
+   {
+    "n": "Village Pizzeria",
+    "t": "restaurant",
+    "oh": "Mo-We 11:00-22:00; Th 11:00-22:30; Fr,Sa 11:00-23:00; Su 13:00-21:00",
+    "src": "n1333130429",
+    "m": 15
+   },
+   {
+    "n": "Fingertips",
+    "t": "salon",
+    "oh": "Mo-Sa 10:00-18:00; Su off",
+    "src": "n1376212306",
+    "m": 6
+   }
+  ],
+  "256479502": [
+   {
+    "n": "Wonder Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 08:00-18:00; Sa 09:00-15:00; Su off",
+    "src": "n10907092560",
+    "m": 20
+   }
+  ],
+  "256479507": [
+   {
+    "n": "The UPS Store",
+    "t": "bank",
+    "oh": "Mo-Fr 09:30-19:30; Sa 10:00-18:00; Su 12:00-17:00",
+    "src": "n9996189858",
+    "m": 14
+   }
+  ],
+  "256487870": [
+   {
+    "n": "Citibank",
+    "t": "bank",
+    "oh": "Mo-Fr 10:00-17:00",
+    "src": "atp:citi:735",
+    "m": 19
+   }
+  ],
+  "256733816": [
+   {
+    "n": "Kabuki hair",
+    "t": "salon",
+    "oh": "Mo-Sa 12:00-19:00",
+    "src": "n3507541005",
+    "m": 11
+   }
+  ],
+  "256733832": [
+   {
+    "n": "Obscenity Bar & Lounge",
+    "t": "bar",
+    "oh": "Mo-Su 16:30-22:00",
+    "src": "n4628492031",
+    "m": 23
+   },
+   {
+    "n": "Bluestone Lane",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-15:00",
+    "src": "n9339973638",
+    "m": 23
+   }
+  ],
+  "256733833": [
+   {
+    "n": "Pacific Cocktail Haven",
+    "t": "bar",
+    "oh": "Tu-Sa 15:00-24:00 open \"Holiday Pop-up hours\"",
+    "src": "n4533347390",
+    "m": 6
+   }
+  ],
+  "256764321": [
+   {
+    "n": "Yan Yang Beauty Salon",
+    "t": "salon",
+    "oh": "Mo-Su 09:00-18:00",
+    "src": "n4055391821",
+    "m": 9
+   }
+  ],
+  "256985511": [
+   {
+    "n": "Relax the Back",
+    "t": "shop",
+    "oh": "Mo-Sa 11:00-17:00; Su 12:00-17:00",
+    "src": "n10542243252",
+    "m": 16
+   }
+  ],
+  "257138838": [
+   {
+    "n": "Nob Hill Cat Clinic",
+    "t": "pharmacy",
+    "oh": "Mo 09:00-18:00; Tu-Fr 08:30-18:00; Sa 09:00-15:00",
+    "src": "n3808454919",
+    "m": 12
+   }
+  ],
+  "257138843": [
+   {
+    "n": "Marine Layer",
+    "t": "clothing",
+    "oh": "Mo-Su 11:00-23:00",
+    "src": "n3635557576",
+    "m": 20
+   }
+  ],
+  "257765847": [
+   {
+    "n": "Elephant Sushi",
+    "t": "restaurant",
+    "oh": "Mo off; Tu-Su 17:00-21:00",
+    "src": "n3609369894",
+    "m": 6
+   }
+  ],
+  "257802448": [
+   {
+    "n": "Blick Art Materials",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+    "src": "w257802448",
+    "m": 3
+   }
+  ],
+  "257802450": [
+   {
+    "n": "House of Prime Rib",
+    "t": "restaurant",
+    "oh": "Mo-Fr 17:00-22:00; Sa,Su 16:00-22:00",
+    "src": "w257802450",
+    "m": 0
+   }
+  ],
+  "257812955": [
+   {
+    "n": "Akira",
+    "t": "restaurant",
+    "oh": "We-Mo 12:00-15:00; We-Mo 17:00-22:00",
+    "src": "n4927794705",
+    "m": 5
+   }
+  ],
+  "257817014": [
+   {
+    "n": "Gourmet Carousel",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-20:00",
+    "src": "n9673469126",
+    "m": 9
+   }
+  ],
+  "257825351": [
+   {
+    "n": "Octavia",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:00-21:00; Su,Mo off",
+    "src": "n9656743737",
+    "m": 7
+   }
+  ],
+  "257931709": [
+   {
+    "n": "Yasukochi's Sweet Stop",
+    "t": "bakery",
+    "oh": "We-Sa 10:00-16:00; Su,Mo-Tu off",
+    "src": "n10966345074",
+    "m": 4
+   }
+  ],
+  "257931719": [
+   {
+    "n": "BANGKOK STREET Thai Street Food",
+    "t": "restaurant",
+    "oh": "Tu-Su 11:30-21:00",
+    "src": "n6693680673",
+    "m": 7
+   },
+   {
+    "n": "Trio Nails",
+    "t": "salon",
+    "oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+    "src": "n11103972675",
+    "m": 4
+   }
+  ],
+  "257933856": [
+   {
+    "n": "Aoba",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:00-21:30",
+    "src": "n9673465967",
+    "m": 7
+   }
+  ],
+  "257936751": [
+   {
+    "n": "Limoncello",
+    "t": "restaurant",
+    "oh": "Mo-Th 09:00-20:00; Fr-Sa 09:00-21:00; Su 09:00-20:00",
+    "src": "n10036505958",
+    "m": 14
+   }
+  ],
+  "257946618": [
+   {
+    "n": "Chase",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00; Sa-Su off",
+    "src": "n9465192362",
+    "m": 17
+   }
+  ],
+  "257946622": [
+   {
+    "n": "Laurel Fertility Care",
+    "t": "pharmacy",
+    "oh": "Mo-Fr 08:00-17:00",
+    "src": "n7548614321",
+    "m": 24
+   }
+  ],
+  "257960517": [
+   {
+    "n": "Forest Books",
+    "t": "books",
+    "oh": "Mo-Su 12:00-20:00",
+    "src": "n8957596837",
+    "m": 9
+   },
+   {
+    "n": "Ganji",
+    "t": "restaurant",
+    "oh": "Fr-Sa 12:00-22:00; Su-Th 12:00-20:00",
+    "src": "n9210988964",
+    "m": 6
+   }
+  ],
+  "257960523": [
+   {
+    "n": "SF76",
+    "t": "shop",
+    "oh": "Mo-Su 12:00-18:00",
+    "src": "n8957598452",
+    "m": 5
+   }
+  ],
+  "257960527": [
+   {
+    "n": "Ramen Yamadaya",
+    "t": "restaurant",
+    "oh": "Mo,We-Fr 11:00-14:30,17:00-21:00; Sa,Su 11:00-21:00",
+    "src": "n8957614281",
+    "m": 3
+   }
+  ],
+  "257976191": [
+   {
+    "n": "Soba Dining Sora",
+    "t": "restaurant",
+    "oh": "Mo-Su 04:00-14:30,17:30-21:00",
+    "src": "n9411966340",
+    "m": 10
+   }
+  ],
+  "257976199": [
+   {
+    "n": "Paper Tree",
+    "t": "books",
+    "oh": "Mo-Th 11:00-17:00; Fr-Su 11:00-18:00",
+    "src": "n8927746033",
+    "m": 9
+   }
+  ],
+  "258698166": [
+   {
+    "n": "Ly's",
+    "t": "restaurant",
+    "oh": "Mo-Fr 11:00-15:00, 16:30-21:00; Tu off; Sa-Su 11:00-21:00",
+    "src": "w258698166",
+    "m": 1
+   }
+  ],
+  "258926274": [
+   {
+    "n": "Wells Fargo",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:wells_fargo_us:https://locations.wellsfargo.com/ca/san-francisco/1900-union-st",
+    "m": 21
+   }
+  ],
   "258926286": [
    {
     "n": "GIO Gelati",
@@ -42,6 +1397,60 @@
     "oh": "Mo-Su 11:00-22:00",
     "src": "n9341258835",
     "m": 6
+   }
+  ],
+  "258943957": [
+   {
+    "n": "Lululemon",
+    "t": "clothing",
+    "oh": "Mo-Su 10:00-19:00",
+    "src": "atp:lululemon_ca_us:10130",
+    "m": 15
+   }
+  ],
+  "258977225": [
+   {
+    "n": "The Epicurean Trader",
+    "t": "grocery",
+    "oh": "Fr-Sa 07:30-22:00; Su-Th 07:30-21:00",
+    "src": "n7949061197",
+    "m": 8
+   }
+  ],
+  "258977242": [
+   {
+    "n": "Starbucks",
+    "t": "cafe",
+    "oh": "Mo-Fr 04:30-19:00; Sa-Su 05:00-19:00",
+    "src": "atp:starbucks_us:11720",
+    "m": 10
+   }
+  ],
+  "258977281": [
+   {
+    "n": "Left Door",
+    "t": "bar",
+    "oh": "Mo,Su off; Tu-We 17:00-24:00; Th-Sa 17:00-02:00",
+    "src": "n11436034122",
+    "m": 6
+   }
+  ],
+  "259115268": [
+   {
+    "n": "Polk Alterations",
+    "t": "clothing",
+    "oh": "Mo-Fr 11:00-18:00; Sa 12:00-17:00; Su off",
+    "src": "n10553806554",
+    "m": 11
+   }
+  ],
+  "259115269": [
+   {
+    "n": "Warman Security",
+    "t": "hardware",
+    "oh": "Mo-Fr 08:30-17:00; Sa-Su off",
+    "src": "n11038483848",
+    "m": 10
    }
   ],
   "259126359": [
@@ -53,6 +1462,33 @@
     "m": 11
    }
   ],
+  "259211837": [
+   {
+    "n": "Sushi Rapture",
+    "t": "restaurant",
+    "oh": "Mo-Su 00:00-22:00",
+    "src": "n4270535094",
+    "m": 10
+   }
+  ],
+  "259211857": [
+   {
+    "n": "Jackson Market",
+    "t": "grocery",
+    "oh": "Mo-Sa 14:00-19:00",
+    "src": "n4625108173",
+    "m": 12
+   }
+  ],
+  "259218971": [
+   {
+    "n": "Hot Sauce and Panko",
+    "t": "restaurant",
+    "oh": "We-Sa 11:30-19:00; Su 11:30-17:00; Mo,Tu off",
+    "src": "n4637210182",
+    "m": 10
+   }
+  ],
   "259220272": [
    {
     "n": "Fawn",
@@ -60,6 +1496,587 @@
     "oh": "Sa-Su 11:00-19:00",
     "src": "n2340020972",
     "m": 4
+   }
+  ],
+  "259229865": [
+   {
+    "n": "Luke's Local",
+    "t": "grocery",
+    "oh": "Mo-Su 08:00-21:00",
+    "src": "n8140177640",
+    "m": 2
+   }
+  ],
+  "259256031": [
+   {
+    "n": "Jenny Hair Salon",
+    "t": "salon",
+    "oh": "Mo,Tu,Th-Su 09:00-17:00; We off",
+    "src": "n9443620964",
+    "m": 9
+   }
+  ],
+  "259256038": [
+   {
+    "n": "The Coffee Movement",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-16:00",
+    "src": "n9046808515",
+    "m": 12
+   }
+  ],
+  "259262597": [
+   {
+    "n": "Rural Ramen Bar",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-14:30,17:00-21:00",
+    "src": "n9332776110",
+    "m": 10
+   }
+  ],
+  "259266713": [
+   {
+    "n": "Nob Hill Cafe",
+    "t": "restaurant",
+    "oh": "Tu-Th,Su 17:00-21:00; Fr-Sa 17:00-22:00; Mo off",
+    "src": "n4580505989",
+    "m": 2
+   }
+  ],
+  "259764323": [
+   {
+    "n": "Cafe Isabella",
+    "t": "cafe",
+    "oh": "Mo-Tu off; We-Su 08:30-15:00",
+    "src": "n9434351225",
+    "m": 6
+   }
+  ],
+  "259802905": [
+   {
+    "n": "Lily Nails Spa",
+    "t": "salon",
+    "oh": "Mo-Sa 10:00-19:30; Su 10:00-19:00",
+    "src": "n10128462824",
+    "m": 15
+   }
+  ],
+  "259802913": [
+   {
+    "n": "Lily Nails Spa",
+    "t": "salon",
+    "oh": "Mo-Sa 10:00-19:30; Su 10:00-19:00",
+    "src": "n10128462824",
+    "m": 12
+   }
+  ],
+  "259922735": [
+   {
+    "n": "Liquid Gold",
+    "t": "bar",
+    "oh": "Mo-Th 15:00-21:00; Fr 15:00-22:00; Sa 14:00-22:00; Su 14:00-20:00",
+    "src": "n6450218486",
+    "m": 5
+   },
+   {
+    "n": "Village Pets",
+    "t": "shop",
+    "oh": "10:00-18:30",
+    "src": "n9211072802",
+    "m": 5
+   }
+  ],
+  "259922756": [
+   {
+    "n": "Golden Horse Restaurant",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-20:00",
+    "src": "n9401048617",
+    "m": 5
+   }
+  ],
+  "259922757": [
+   {
+    "n": "Zeki's Bar",
+    "t": "bar",
+    "oh": "Mo-Su 16:00-26:00",
+    "src": "n9401048618",
+    "m": 7
+   }
+  ],
+  "259922759": [
+   {
+    "n": "Bay Breeze Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Sa 09:00-17:00",
+    "src": "n10431237161",
+    "m": 6
+   }
+  ],
+  "259925717": [
+   {
+    "n": "Izakaya Yoki",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 17:00-22:00; Fr-Sa 17:00-23:00",
+    "src": "n3931497664",
+    "m": 11
+   }
+  ],
+  "259928411": [
+   {
+    "n": "Fresh Brew Coffee",
+    "t": "cafe",
+    "oh": "Mo-Fr 07:00-15:00; Sa-Su 08:00-16:00",
+    "src": "n4259754689",
+    "m": 12
+   }
+  ],
+  "259928415": [
+   {
+    "n": "Key Klub",
+    "t": "bar",
+    "oh": "Tu-We 17:00-23:00; Th-Sa 17:00-24:00; Su,Mo off",
+    "src": "n3931497663",
+    "m": 14
+   }
+  ],
+  "259939099": [
+   {
+    "n": "Morning Fix Cafe",
+    "t": "cafe",
+    "oh": "Mo-Sa 07:00-14:00; Su off",
+    "src": "n9426889457",
+    "m": 18
+   },
+   {
+    "n": "Gusto",
+    "t": "restaurant",
+    "oh": "Su,Tu-Th 16:00-21:30; Fr 16:00-22:30; Mo off",
+    "src": "n9426889458",
+    "m": 22
+   }
+  ],
+  "259939101": [
+   {
+    "n": "Another Cafe",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-20:00",
+    "src": "n410845445",
+    "m": 14
+   }
+  ],
+  "259939123": [
+   {
+    "n": "Metropolitan",
+    "t": "salon",
+    "oh": "Mo,Su off; Tu-Fr 10:00-19:00; Sa 10:00-17:00",
+    "src": "n9962201869",
+    "m": 14
+   }
+  ],
+  "259941222": [
+   {
+    "n": "Habitat",
+    "t": "salon",
+    "oh": "Tu, Th-Fr 12:00-18:00; Sa 09:00-13:00",
+    "src": "n9849528032",
+    "m": 14
+   }
+  ],
+  "259941231": [
+   {
+    "n": "Shoe Repair",
+    "t": "shop",
+    "oh": "Mo,Sa-Su off; Tu 06:00-17:00; We 06:00-18:00; Th-Fr 07:00-19:00",
+    "src": "n9426889454",
+    "m": 14
+   },
+   {
+    "n": "J&M's Dry Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su off",
+    "src": "n9426897495",
+    "m": 15
+   }
+  ],
+  "259941232": [
+   {
+    "n": "Round The Clock Market",
+    "t": "convenience",
+    "oh": "Su,Mo-Th 10:00-21:30; Fr-Sa 10:00-22:00",
+    "src": "n9426889459",
+    "m": 18
+   }
+  ],
+  "259941246": [
+   {
+    "n": "Cup of Joy",
+    "t": "cafe",
+    "oh": "Mo-Sa 07:00-19:00; Su 07:00-17:00",
+    "src": "n2689861324",
+    "m": 13
+   },
+   {
+    "n": "Psychic Wellness Center",
+    "t": "shop",
+    "oh": "Mo-Su 10:00-22:00",
+    "src": "n9849528045",
+    "m": 12
+   }
+  ],
+  "259942661": [
+   {
+    "n": "Farm:Table",
+    "t": "cafe",
+    "oh": "Mo 10:00-14:00; Fr-Su 10:00-15:00; Th 11:30-15:30",
+    "src": "n6188160959",
+    "m": 14
+   }
+  ],
+  "259944360": [
+   {
+    "n": "Papa John's",
+    "t": "restaurant",
+    "oh": "Mo-Th 10:00-01:00; Fr-Sa 10:00-02:30; Su 10:00-01:00",
+    "src": "n9603796975",
+    "m": 10
+   }
+  ],
+  "259944366": [
+   {
+    "n": "The Royale",
+    "t": "bar",
+    "oh": "Mo-We, Su 17:00-00:00; Th-Sa 17:00-02:00",
+    "src": "n4299448689",
+    "m": 12
+   }
+  ],
+  "259944368": [
+   {
+    "n": "Vanitas Contemporary",
+    "t": "shop",
+    "oh": "Fr-Sa 12:00-17:00; Tu-Th \"by appointment\"",
+    "src": "n9408415650",
+    "m": 11
+   },
+   {
+    "n": "Soft Times",
+    "t": "shop",
+    "oh": "We-Fr 12:00-17:00; Sa 11:00-16:00",
+    "src": "n9408415651",
+    "m": 11
+   }
+  ],
+  "259965504": [
+   {
+    "n": "Aria Korean Tapas",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:30-22:00",
+    "src": "n6699744287",
+    "m": 8
+   }
+  ],
+  "259965514": [
+   {
+    "n": "Quack House",
+    "t": "bar",
+    "oh": "Mo-Tu,Th 11:00-15:00,16:00-19:30; Fr-Su 11:00-15:00,16:00-22:00",
+    "src": "n14420197652",
+    "m": 5
+   }
+  ],
+  "259965516": [
+   {
+    "n": "Coin-Op Laundromat",
+    "t": "laundry",
+    "oh": "Mo-Fr 18:00-23:00; Sa 08:00-23:00; Su 08:30-23:00",
+    "src": "n4622466803",
+    "m": 3
+   }
+  ],
+  "259965520": [
+   {
+    "n": "Los Hermanos Taqueria",
+    "t": "restaurant",
+    "oh": "Mo-Su 10:30-23:45",
+    "src": "n9956026787",
+    "m": 11
+   }
+  ],
+  "259965526": [
+   {
+    "n": "Moth Belly Gallery",
+    "t": "shop",
+    "oh": "Fr-Sa 13:00-18:00",
+    "src": "n13058206962",
+    "m": 9
+   }
+  ],
+  "260026196": [
+   {
+    "n": "Kuma Sushi + Sake",
+    "t": "restaurant",
+    "oh": "Mo-Su 12:00-14:00,17:30-22:00",
+    "src": "n9771155020",
+    "m": 17
+   }
+  ],
+  "260026207": [
+   {
+    "n": "Grass Roots",
+    "t": "shop",
+    "oh": "Mo-Su 08:00-22:00",
+    "src": "n5427061023",
+    "m": 17
+   }
+  ],
+  "260117731": [
+   {
+    "n": "Matterhorn",
+    "t": "restaurant",
+    "oh": "Tu-Su 17:00-22:00",
+    "src": "n642814585",
+    "m": 6
+   }
+  ],
+  "260130978": [
+   {
+    "n": "Blue Fog Market",
+    "t": "convenience",
+    "oh": "Su-Th 07:00-21:00; Fr-Sa 08:00-21:00",
+    "src": "n2704703748",
+    "m": 5
+   }
+  ],
+  "260197370": [
+   {
+    "n": "San Francisco Van Ness",
+    "t": "bank",
+    "oh": "Mo-Fr 10:00-17:00",
+    "src": "atp:citi:395",
+    "m": 19
+   }
+  ],
+  "260197371": [
+   {
+    "n": "Sterling Bank",
+    "t": "bank",
+    "oh": "Mo-Th 09:00-05:00, Fr 09:00-06:00",
+    "src": "n2699012383",
+    "m": 6
+   }
+  ],
+  "260967540": [
+   {
+    "n": "Lai Hong Lounge",
+    "t": "restaurant",
+    "oh": "10:00-14:30; 17:30-20:30; PH unknown",
+    "src": "n13062823858",
+    "m": 8
+   }
+  ],
+  "260979228": [
+   {
+    "n": "Metropolitan Bank",
+    "t": "bank",
+    "oh": "Mo-Th 09:00-16:30; Fr 09:00-17:00; Sa 10:00-14:00",
+    "src": "n4024227024",
+    "m": 15
+   }
+  ],
+  "260979235": [
+   {
+    "n": "Western City Supply Hardware Store",
+    "t": "hardware",
+    "oh": "Mo-Sa 08:00-17:00",
+    "src": "n4024227019",
+    "m": 5
+   }
+  ],
+  "260987791": [
+   {
+    "n": "Frascati",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:00-20:30",
+    "src": "n3609388693",
+    "m": 7
+   }
+  ],
+  "260988961": [
+   {
+    "n": "Swensen's Ice Cream",
+    "t": "cafe",
+    "oh": "Mo off; Tu-Su 12:00-22:00",
+    "src": "n1478520961",
+    "m": 5
+   }
+  ],
+  "261094922": [
+   {
+    "n": "SoHair Studio",
+    "t": "salon",
+    "oh": "Mo-Su 09:00-18:00",
+    "src": "n8819188923",
+    "m": 8
+   }
+  ],
+  "261107121": [
+   {
+    "n": "Korean Soul Chicken",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:30-21:00; Fr 11:30-22:00; Sa 13:00-22:00; Su 14:00-21:30",
+    "src": "n4022663819",
+    "m": 3
+   }
+  ],
+  "261107131": [
+   {
+    "n": "Bob's Donuts",
+    "t": "restaurant",
+    "oh": "24/7",
+    "src": "n13551029435",
+    "m": 12
+   }
+  ],
+  "261108902": [
+   {
+    "n": "Photo Plus",
+    "t": "shop",
+    "oh": "Mo-Fr 09:30-17:00",
+    "src": "n4024246506",
+    "m": 8
+   }
+  ],
+  "261114971": [
+   {
+    "n": "Nara Sushi",
+    "t": "restaurant",
+    "oh": "Su-Th 17:00-23:00; Fr,Sa 17:00-24:00",
+    "src": "n825966994",
+    "m": 10
+   },
+   {
+    "n": "Swan Oyster Depot",
+    "t": "restaurant",
+    "oh": "Mo-Sa 08:00-14:30",
+    "src": "n825967002",
+    "m": 15
+   }
+  ],
+  "261125151": [
+   {
+    "n": "Marvel Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 09:00-17:00; Sa 10:00-16:00; Su off",
+    "src": "n10271758624",
+    "m": 8
+   }
+  ],
+  "261125159": [
+   {
+    "n": "Souvenir Coffee",
+    "t": "cafe",
+    "oh": "Mo-Su 08:00-17:00",
+    "src": "n1581862146",
+    "m": 9
+   },
+   {
+    "n": "Mymy",
+    "t": "restaurant",
+    "oh": "09:00-14:00",
+    "src": "n3375035635",
+    "m": 5
+   }
+  ],
+  "261127833": [
+   {
+    "n": "Good Vibrations",
+    "t": "shop",
+    "oh": "Mo-Th,Su 11:00-19:00; Fr-Sa 11:00-19:30",
+    "src": "n431425980",
+    "m": 10
+   },
+   {
+    "n": "Precision Hair Design",
+    "t": "salon",
+    "oh": "Mo-Sa 10:00-18:30; Su 10:00-18:00",
+    "src": "n10553806548",
+    "m": 11
+   }
+  ],
+  "261127835": [
+   {
+    "n": "Hoi.An",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-21:30; Su 11:00-21:00",
+    "src": "n826961082",
+    "m": 8
+   },
+   {
+    "n": "House of Nails",
+    "t": "salon",
+    "oh": "Mo-Su 10:00-19:00",
+    "src": "n9696861035",
+    "m": 13
+   }
+  ],
+  "261128336": [
+   {
+    "n": "Nice N' Clean",
+    "t": "laundry",
+    "oh": "Mo-Sa 08:00-18:00; Su off",
+    "src": "n11038483843",
+    "m": 18
+   }
+  ],
+  "261142893": [
+   {
+    "n": "Pine Street Station",
+    "t": "bank",
+    "oh": "Mo-Fr 08:00-18:00; Sa 08:00-15:00; PH off",
+    "src": "n358855380",
+    "m": 20
+   }
+  ],
+  "261142900": [
+   {
+    "n": "Marvel Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 09:00-17:00; Sa 10:00-16:00; Su off",
+    "src": "n10271758624",
+    "m": 37
+   }
+  ],
+  "261142903": [
+   {
+    "n": "Flipper's Gourmet Burgers",
+    "t": "restaurant",
+    "oh": "11:00-02:00",
+    "src": "n10288740172",
+    "m": 8
+   }
+  ],
+  "261142904": [
+   {
+    "n": "Out Of The Closet Thrift Store",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+    "src": "n2698407656",
+    "m": 26
+   },
+   {
+    "n": "Fashion Exchange",
+    "t": "clothing",
+    "oh": "Mo-Sa 11:00-18:00; Su off",
+    "src": "n9696861033",
+    "m": 17
+   },
+   {
+    "n": "Jeet Big Times",
+    "t": "convenience",
+    "oh": "Mo-Th 09:00-23:00; Fr-Sa 09:00-01:00; Su 10:00-22:00",
+    "src": "n10276095321",
+    "m": 15
    }
   ],
   "26135377": [
@@ -89,6 +2106,78 @@
     "m": 12
    }
   ],
+  "261588504": [
+   {
+    "n": "Trek",
+    "t": "hardware",
+    "oh": "Mo-Fr 11:00-19:00; Sa 11:00-18:00; Su 11:00-17:00",
+    "src": "n1277684421",
+    "m": 5
+   }
+  ],
+  "262102561": [
+   {
+    "n": "North Beach Station",
+    "t": "bank",
+    "oh": "Mo-Fr 09:30-17:00; Sa 09:30-13:00; PH off",
+    "src": "n358855370",
+    "m": 15
+   }
+  ],
+  "262121241": [
+   {
+    "n": "The Italian Homemade Company",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-21:00",
+    "src": "n4129593950",
+    "m": 9
+   }
+  ],
+  "262121248": [
+   {
+    "n": "The Darkside Initiative",
+    "t": "clothing",
+    "oh": "Su-Mo 12:00-18:00; Tu-Fr 12:00-19:00; Sa 11:00-19:00",
+    "src": "n4129595871",
+    "m": 6
+   }
+  ],
+  "262128576": [
+   {
+    "n": "Lombard Heights Market",
+    "t": "convenience",
+    "oh": "Mo-Sa 07:30-21:30; Su 08:00-21:00",
+    "src": "n3067864533",
+    "m": 9
+   }
+  ],
+  "262142345": [
+   {
+    "n": "Blue Bottle",
+    "t": "cafe",
+    "oh": "05:30-19:00",
+    "src": "n293573361",
+    "m": 9
+   }
+  ],
+  "262262886": [
+   {
+    "n": "Pat's Cafe",
+    "t": "cafe",
+    "oh": "Mo-Su 07:30-14:00",
+    "src": "n11069681605",
+    "m": 9
+   }
+  ],
+  "262263388": [
+   {
+    "n": "Cilantro SF Taqueria",
+    "t": "restaurant",
+    "oh": "Mo-Su 10:00-20:45",
+    "src": "n7198344958",
+    "m": 5
+   }
+  ],
   "262263715": [
    {
     "n": "Fuel 24:7",
@@ -96,6 +2185,468 @@
     "oh": "24/7",
     "src": "n992609557",
     "m": 4
+   }
+  ],
+  "262265280": [
+   {
+    "n": "Cafe Francisco",
+    "t": "cafe",
+    "oh": "Mo off; Tu-Su 09:00-15:00",
+    "src": "n3199949652",
+    "m": 9
+   }
+  ],
+  "262273474": [
+   {
+    "n": "Butter & Crumble",
+    "t": "bakery",
+    "oh": "Th-Su 09:00-14:00",
+    "src": "n12641813402",
+    "m": 17
+   }
+  ],
+  "262284464": [
+   {
+    "n": "Freddie's Sandwiches",
+    "t": "restaurant",
+    "oh": "Mo-Fr 07:30-16:00; Sa 08:30-16:00",
+    "src": "n371250864",
+    "m": 2
+   }
+  ],
+  "262286620": [
+   {
+    "n": "New Thai Elephant",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-15:00, Mo-Su 16:30-21:30",
+    "src": "n10088009556",
+    "m": 15
+   }
+  ],
+  "262418251": [
+   {
+    "n": "SIGNAL Coffee Roasters",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-18:00",
+    "src": "n4628232421",
+    "m": 1
+   }
+  ],
+  "262418253": [
+   {
+    "n": "Eight Am",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-14:00",
+    "src": "n4517457491",
+    "m": 8
+   }
+  ],
+  "262418261": [
+   {
+    "n": "Sixt",
+    "t": "shop",
+    "oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-15:00",
+    "src": "n11423890625",
+    "m": 7
+   }
+  ],
+  "262418263": [
+   {
+    "n": "Truhlsen-Marmor Museum of the Eye",
+    "t": "shop",
+    "oh": "We-Su 11:00-16:30",
+    "src": "n368173972",
+    "m": 13
+   }
+  ],
+  "262418274": [
+   {
+    "n": "Patagonia",
+    "t": "clothing",
+    "oh": "Mo-Fr 10:00-19:00; Sa-Su 11:00-18:00",
+    "src": "n4568848189",
+    "m": 13
+   }
+  ],
+  "262431000": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "Mo-Su 07:00-22:00",
+    "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-1175+columbus+ave-san+francisco-ca-94133/id=15127",
+    "m": 14
+   }
+  ],
+  "262561447": [
+   {
+    "n": "North Beach Barbershop",
+    "t": "salon",
+    "oh": "Tu-Sa 10:00-18:30; Su 10:00-16:00",
+    "src": "n14472496126",
+    "m": 14
+   }
+  ],
+  "262579865": [
+   {
+    "n": "North Beach Laundry",
+    "t": "laundry",
+    "oh": "Mo-Fr 07:30-22:00",
+    "src": "n3148249591",
+    "m": 3
+   }
+  ],
+  "262586269": [
+   {
+    "n": "Bespoke",
+    "t": "hardware",
+    "oh": "Tu 10:00-19:00; We 12:00-19:00; Th-Fr 10:00-19:00; Sa 10:00-17:00",
+    "src": "w262586269",
+    "m": 1
+   }
+  ],
+  "262685625": [
+   {
+    "n": "Abrazo",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:30-22:00; Su 17:00-21:00",
+    "src": "n1478520956",
+    "m": 4
+   }
+  ],
+  "262714329": [
+   {
+    "n": "Aesop",
+    "t": "salon",
+    "oh": "11:00-19:00",
+    "src": "n14439346965",
+    "m": 12
+   }
+  ],
+  "262722489": [
+   {
+    "n": "Ales Unlimited",
+    "t": "convenience",
+    "oh": "Mo-Su 10:00-20:00",
+    "src": "n9882394960",
+    "m": 5
+   }
+  ],
+  "262729062": [
+   {
+    "n": "Citi Cleaners",
+    "t": "laundry",
+    "oh": "Tu-Fr 09:00-16:00",
+    "src": "n4613888428",
+    "m": 8
+   }
+  ],
+  "262749428": [
+   {
+    "n": "Real Old Paper",
+    "t": "shop",
+    "oh": "Tu-Su 11:00-17:00; Mo 12:00-17:00",
+    "src": "n13666699035",
+    "m": 18
+   }
+  ],
+  "262749431": [
+   {
+    "n": "CVS Pharmacy",
+    "t": "pharmacy",
+    "oh": "09:00-20:00",
+    "src": "n11254215597",
+    "m": 26
+   }
+  ],
+  "262749432": [
+   {
+    "n": "Buena Vista",
+    "t": "bar",
+    "oh": "Mo-Fr 09:00-02:00; Sa-Su 08:00-02:00",
+    "src": "n388205890",
+    "m": 4
+   }
+  ],
+  "262751807": [
+   {
+    "n": "Supercuts",
+    "t": "salon",
+    "oh": "Mo-Sa 09:00-19:00; Su 09:00-18:00",
+    "src": "n9877764585",
+    "m": 5
+   },
+   {
+    "n": "Citibank",
+    "t": "bank",
+    "oh": "Mo-Fr 10:00-17:00; Sa 10:00-14:00",
+    "src": "atp:citi:23990",
+    "m": 15
+   }
+  ],
+  "262754636": [
+   {
+    "n": "D&M Wine and Liquor",
+    "t": "convenience",
+    "oh": "Mo-Th,Su 11:00-19:00; Fr-Sa 11:00-20:00",
+    "src": "n6269161786",
+    "m": 10
+   }
+  ],
+  "262754638": [
+   {
+    "n": "Le Labo",
+    "t": "shop",
+    "oh": "Mo-Sa 11:00-19:00",
+    "src": "n12745951701",
+    "m": 9
+   }
+  ],
+  "262754641": [
+   {
+    "n": "California Pacific Medical Center",
+    "t": "shop",
+    "oh": "24/7",
+    "src": "w160705973",
+    "m": 49
+   }
+  ],
+  "262754643": [
+   {
+    "n": "Athleta",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+    "src": "atp:athleta:4781",
+    "m": 5
+   }
+  ],
+  "262761644": [
+   {
+    "n": "George",
+    "t": "shop",
+    "oh": "Mo-Fr,Su 11:00-18:00; Sa 10:00-18:00",
+    "src": "n14439874202",
+    "m": 6
+   }
+  ],
+  "262761657": [
+   {
+    "n": "Salt & Straw",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-23:00",
+    "src": "n4911579321",
+    "m": 7
+   }
+  ],
+  "263216547": [
+   {
+    "n": "lululemon",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+    "src": "atp:lululemon_ca_us:10527",
+    "m": 4
+   }
+  ],
+  "263216548": [
+   {
+    "n": "Harry's Bar",
+    "t": "bar",
+    "oh": "Mo,Tu 16:00-23:00; We,Th 16:00-24:00; Fr 14:00-26:00; Sa 10:00-26:00; Su 10:00-23:00",
+    "src": "n9254580053",
+    "m": 9
+   }
+  ],
+  "263219742": [
+   {
+    "n": "Catbird",
+    "t": "clothing",
+    "oh": "Mo-Sa 11:00-19:00; Su 11:00-18:00",
+    "src": "n13365517563",
+    "m": 11
+   }
+  ],
+  "263219744": [
+   {
+    "n": "Wells Fargo",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:wells_fargo_us:https://locations.wellsfargo.com/ca/san-francisco/2100-fillmore-st",
+    "m": 2
+   }
+  ],
+  "263222126": [
+   {
+    "n": "Browser Books",
+    "t": "books",
+    "oh": "Mo-Su 10:00-20:00",
+    "src": "n6598019730",
+    "m": 10
+   },
+   {
+    "n": "Peet's Coffee",
+    "t": "cafe",
+    "oh": "Mo-Su 05:00-19:30",
+    "src": "atp:peets_coffee_us:92214116",
+    "m": 4
+   }
+  ],
+  "263222137": [
+   {
+    "n": "Jane",
+    "t": "cafe",
+    "oh": "Mo-Fr 07:00-17:00; Sa,Su 08:00-17:00",
+    "src": "n9723831880",
+    "m": 16
+   },
+   {
+    "n": "Troya Mediterranean Kitchen",
+    "t": "restaurant",
+    "oh": "Mo-Fr 11:00-15:00,17:00-21:00; Sa-Su 10:00-21:00",
+    "src": "n13131830639",
+    "m": 19
+   }
+  ],
+  "263222141": [
+   {
+    "n": "Johnny Doughnuts",
+    "t": "restaurant",
+    "oh": "07:00-18:00",
+    "src": "n9723812951",
+    "m": 22
+   }
+  ],
+  "263222158": [
+   {
+    "n": "Pizzaria Delfina",
+    "t": "restaurant",
+    "oh": "Mo 17:00-20:00; Tu 17:00-21:00; We-Su 12:00-21:00",
+    "src": "n13365517562",
+    "m": 6
+   }
+  ],
+  "263222161": [
+   {
+    "n": "Just For Fun",
+    "t": "shop",
+    "oh": "Mo-We 11:00-19:00; Th-Su 10:00-19:00",
+    "src": "n13131830637",
+    "m": 9
+   }
+  ],
+  "263224852": [
+   {
+    "n": "Tacobar",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-20:30",
+    "src": "n5596167495",
+    "m": 11
+   }
+  ],
+  "263224854": [
+   {
+    "n": "Third Love",
+    "t": "clothing",
+    "oh": "Mo-Sa 11:00-19:00; Su 12:00-18:00",
+    "src": "n9723791899",
+    "m": 19
+   }
+  ],
+  "263224862": [
+   {
+    "n": "Kasey Bruce Media",
+    "t": "shop",
+    "oh": "Mo-Sa 09:00-17:00; Su off",
+    "src": "n13369905778",
+    "m": 4
+   }
+  ],
+  "263224873": [
+   {
+    "n": "Chase",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:chase_us:Branch-5335",
+    "m": 9
+   }
+  ],
+  "263226201": [
+   {
+    "n": "Florio Bar & Café",
+    "t": "restaurant",
+    "oh": "Su-Th 17:30-21:30; Fr-Sa 17:30-22:30",
+    "src": "n6734171686",
+    "m": 3
+   }
+  ],
+  "263226202": [
+   {
+    "n": "Paper Source",
+    "t": "books",
+    "oh": "Mo-Tu,Sa 10:00-19:00; We-Fr 10:00-20:00; Su 11:00-18:00",
+    "src": "atp:paper_source_us:4060",
+    "m": 16
+   }
+  ],
+  "263226205": [
+   {
+    "n": "Minted",
+    "t": "books",
+    "oh": "Mo-Sa 10:00-18:00; Su 11:00-17:00",
+    "src": "n6734171088",
+    "m": 8
+   }
+  ],
+  "263242677": [
+   {
+    "n": "Yuzu",
+    "t": "convenience",
+    "oh": "Tu-Su 11:30-20:30",
+    "src": "n14156350917",
+    "m": 6
+   }
+  ],
+  "263260950": [
+   {
+    "n": "Union Street Apothecary",
+    "t": "salon",
+    "oh": "Fr 11:00-19:00; Sa,Su 09:00-17:00",
+    "src": "n3311578661",
+    "m": 15
+   }
+  ],
+  "263264438": [
+   {
+    "n": "Roam Artisan Burgers",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:30-22:00",
+    "src": "n5120918721",
+    "m": 5
+   }
+  ],
+  "263268100": [
+   {
+    "n": "Walgreens",
+    "t": "pharmacy",
+    "oh": "Mo-Sa 07:00-22:00; Su 08:00-22:00",
+    "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-1899+fillmore+st-san+francisco-ca-94115/id=2152",
+    "m": 9
+   }
+  ],
+  "263278578": [
+   {
+    "n": "45r",
+    "t": "clothing",
+    "oh": "11:00-18:00",
+    "src": "n14127402710",
+    "m": 15
+   }
+  ],
+  "263287922": [
+   {
+    "n": "California Tennis Club",
+    "t": "shop",
+    "oh": "Mo-Fr 07:00-21:00; Sa-Su 07:00- 19:00",
+    "src": "w263287922",
+    "m": 10
    }
   ],
   "263343086": [
@@ -121,8 +2672,8 @@
     "n": "Law Offices of Matthew J. Quinlan",
     "t": "shop",
     "oh": "Mo-Su 08:00-20:00",
-    "src": "a526694972",
-    "m": 1
+    "src": "w263347486",
+    "m": 2
    }
   ],
   "263347510": [
@@ -163,17 +2714,35 @@
    {
     "n": "Starbucks",
     "t": "cafe",
-    "oh": "Mo-We,Fr-Su 05:00-18:30; Th 05:30-18:30",
+    "oh": "Mo-Su 05:00-18:30",
     "src": "atp:starbucks_us:8097",
     "m": 16
    }
   ],
-  "263404722": [
+  "263352720": [
    {
-    "n": "T-Mobile",
+    "n": "Loop",
+    "t": "convenience",
+    "oh": "06:00-02:00",
+    "src": "n13365357095",
+    "m": 7
+   }
+  ],
+  "263389538": [
+   {
+    "n": "Godzila Sushi",
+    "t": "restaurant",
+    "oh": "Mo-Fr 11:30-14:30, Mo-Sa 17:00-20:30",
+    "src": "n4637090531",
+    "m": 9
+   }
+  ],
+  "263389540": [
+   {
+    "n": "Atelier Yarns",
     "t": "shop",
-    "oh": "Mo-Th,Sa 10:00-19:00; Fr 08:00-19:00; Su 11:00-18:00",
-    "src": "atp:tmobile_us:9803",
+    "oh": "Mo-Sa 11:00-17:00",
+    "src": "n14111610595",
     "m": 12
    }
   ],
@@ -181,9 +2750,61 @@
    {
     "n": "Sweetgreen",
     "t": "bar",
-    "oh": "Mo-Th 10:00-22:00; Fr 10:30-15:00; Sa-Su 10:30-20:00",
+    "oh": "Mo-Th 10:00-22:00; Fr-Su 10:30-22:00",
     "src": "atp:sweetgreen_us:marina",
     "m": 4
+   }
+  ],
+  "263404845": [
+   {
+    "n": "b Patisserie",
+    "t": "cafe",
+    "oh": "We-Fr 08:00-16:00; Sa-Su 08:00-17:00",
+    "src": "n10674834861",
+    "m": 12
+   },
+   {
+    "n": "Tea Hut",
+    "t": "cafe",
+    "oh": "11:00-21:00",
+    "src": "n10674834862",
+    "m": 12
+   }
+  ],
+  "263418358": [
+   {
+    "n": "Yury's Lights and Beyond",
+    "t": "shop",
+    "oh": "Mo-Sa 10:00-18:00",
+    "src": "n4636929851",
+    "m": 8
+   }
+  ],
+  "263646711": [
+   {
+    "n": "Sorrel",
+    "t": "restaurant",
+    "oh": "We-Su 17:00-22:00",
+    "src": "n8999232929",
+    "m": 12
+   }
+  ],
+  "263712432": [
+   {
+    "n": "Maria Isabel",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:00-21:30",
+    "src": "n13846823718",
+    "m": 8
+   }
+  ],
+  "263718194": [
+   {
+    "n": "Audiological Services of San Francisco",
+    "t": "pharmacy",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "n5814214073",
+    "m": 5
    }
   ],
   "272578377": [
@@ -263,7 +2884,7 @@
     "n": "Viva Goa",
     "t": "restaurant",
     "oh": "Mo off; Tu-Su 11:00-15:00,17:00-22:00",
-    "src": "a545196900",
+    "src": "w272598450",
     "m": 1
    }
   ],
@@ -530,8 +3151,8 @@
     "n": "Lucca Delicatessen",
     "t": "grocery",
     "oh": "Mo-Su 09:00-18:00",
-    "src": "a545294358",
-    "m": 1
+    "src": "w272647179",
+    "m": 4
    }
   ],
   "272647183": [
@@ -588,6 +3209,15 @@
     "m": 13
    }
   ],
+  "274592034": [
+   {
+    "n": "Mastro's Steakhouse",
+    "t": "restaurant",
+    "oh": "Su-Th 17:00-21:00; Fr-Sa 17:00-22:00",
+    "src": "n8758527004",
+    "m": 22
+   }
+  ],
   "288387755": [
    {
     "n": "Greens Restaurant",
@@ -611,6 +3241,463 @@
     "m": 11
    }
   ],
+  "288388853": [
+   {
+    "n": "San Francisco Brewing Co.",
+    "t": "bar",
+    "oh": "Mo-Th 11:30-20:00; Fr 11:30-22:00; Sa 11:00-22:00; Su 11:00-20:00",
+    "src": "n9507011270",
+    "m": 6
+   }
+  ],
+  "288388855": [
+   {
+    "n": "McCormick & Schmick's",
+    "t": "restaurant",
+    "oh": "Su 11:30-21:00; Mo-Th 15:30-21:00; Fr-Sa 11:30-22:00",
+    "src": "n477129154",
+    "m": 21
+   },
+   {
+    "n": "Mashka",
+    "t": "clothing",
+    "oh": "Mo-Fr 11:00-19:00; Sa-Su 11:00-19:30",
+    "src": "n1193380763",
+    "m": 6
+   },
+   {
+    "n": "Square Pie Guys",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 11:30-21:30; Fr-Sa 11:30-22:30",
+    "src": "n9875708656",
+    "m": 4
+   }
+  ],
+  "288388877": [
+   {
+    "n": "vomFASS",
+    "t": "grocery",
+    "oh": "Su,Mo-Th 11:00-19:00; Fr,Sa 11:00-20:00",
+    "src": "n9644842104",
+    "m": 6
+   },
+   {
+    "n": "Jackson + Polk",
+    "t": "clothing",
+    "oh": "11:00-19:00",
+    "src": "n10762941381",
+    "m": 6
+   }
+  ],
+  "288391069": [
+   {
+    "n": "Flying Ninja",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 11:00-21:00; Fr-Sa 11:00-22:00",
+    "src": "n9877596415",
+    "m": 29
+   }
+  ],
+  "288391070": [
+   {
+    "n": "Pomegranate",
+    "t": "cafe",
+    "oh": "Mo-Fr 07:30-13:00; Sa-Su 07:30-14:00",
+    "src": "n11423890658",
+    "m": 25
+   }
+  ],
+  "288391506": [
+   {
+    "n": "Scoma's",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 11:30-21:00; Fr-Sa 11:30-21:30",
+    "src": "w288391506",
+    "m": 1
+   }
+  ],
+  "288391839": [
+   {
+    "n": "Capurro's",
+    "t": "restaurant",
+    "oh": "Mo-Su 08:00-22:00",
+    "src": "w288391839",
+    "m": 0
+   }
+  ],
+  "288393256": [
+   {
+    "n": "Surisan",
+    "t": "restaurant",
+    "oh": "Sa-Su 09:00-14:45,17:00-20:45;Mo-Fr 09:00-13:45,17:00-20:45",
+    "src": "n5023374624",
+    "m": 10
+   }
+  ],
+  "288396169": [
+   {
+    "n": "Aquarium of the Bay",
+    "t": "shop",
+    "oh": "Mo-Su 09:00-20:00",
+    "src": "w288396169",
+    "m": 4
+   }
+  ],
+  "288396171": [
+   {
+    "n": "Hard Rock Cafe",
+    "t": "restaurant",
+    "oh": "11:00-21:00",
+    "src": "n643445596",
+    "m": 36
+   },
+   {
+    "n": "Rock Shop",
+    "t": "shop",
+    "oh": "10:00-21:00",
+    "src": "n9727962575",
+    "m": 40
+   }
+  ],
+  "288472567": [
+   {
+    "n": "ess eff",
+    "t": "shop",
+    "oh": "Mo-Su 11:00-18:00",
+    "src": "n11423890635",
+    "m": 15
+   },
+   {
+    "n": "Frankie's Crab Stand",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:30-15:00",
+    "src": "n11423890636",
+    "m": 15
+   }
+  ],
+  "288473106": [
+   {
+    "n": "Pollo Campero",
+    "t": "restaurant",
+    "oh": "Mo-Fr 08:00-21:00",
+    "src": "n12054338456",
+    "m": 7
+   }
+  ],
+  "288473107": [
+   {
+    "n": "San Francisco Chocolate Store",
+    "t": "shop",
+    "oh": "Mo,Th 10:00-21:00; Tu-We 10:00-20:30; Fr-Su 10:00-21:30",
+    "src": "n5296472720",
+    "m": 4
+   },
+   {
+    "n": "It’sugar",
+    "t": "bakery",
+    "oh": "Mo-Th,Su 09:00-23:00; Fr-Sa 09:00-24:00",
+    "src": "n11423890577",
+    "m": 5
+   }
+  ],
+  "288480333": [
+   {
+    "n": "Wells Fargo",
+    "t": "bank",
+    "oh": "Mo-Su 00:00-24:00",
+    "src": "atp:wells_fargo_us:https://locations.wellsfargo.com/ca/san-francisco/501-bay-st-ab33489",
+    "m": 37
+   }
+  ],
+  "288480967": [
+   {
+    "n": "La Rocca's Corner",
+    "t": "bar",
+    "oh": "Mo-Su 11:00-02:00",
+    "src": "n9046364948",
+    "m": 1
+   }
+  ],
+  "288487232": [
+   {
+    "n": "Flour + Water Pizzeria",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:30-22:00",
+    "src": "n3668963808",
+    "m": 17
+   }
+  ],
+  "288487235": [
+   {
+    "n": "Original Joe's",
+    "t": "restaurant",
+    "oh": "Mo-Th 15:00-22:00; Fr 12:00-22:00; Sa,Su 10:00-22:00",
+    "src": "n366701342",
+    "m": 5
+   }
+  ],
+  "288487236": [
+   {
+    "n": "HolyCraft Brewery",
+    "t": "bar",
+    "oh": "Tu-Th 15:00-24:00; Fr-Su 12:00-24:00",
+    "src": "n3975094188",
+    "m": 8
+   }
+  ],
+  "288487238": [
+   {
+    "n": "Red Window",
+    "t": "restaurant",
+    "oh": "Tu-Th 17:00-22:00; Fr,Sa 10:00-23:00; Su 10:00-20:00; Mo off",
+    "src": "n3668995567",
+    "m": 8
+   }
+  ],
+  "288487242": [
+   {
+    "n": "Kim's Precision Cuts",
+    "t": "salon",
+    "oh": "Mo-Fr 09:30-19:00",
+    "src": "n655381725",
+    "m": 4
+   },
+   {
+    "n": "Mario's Bohemian Cigar Store Cafe",
+    "t": "cafe",
+    "oh": "Mo-Su 11:00-21:00",
+    "src": "n3663863508",
+    "m": 3
+   }
+  ],
+  "288487243": [
+   {
+    "n": "Taishan Cuisine",
+    "t": "restaurant",
+    "oh": "Mo-We,Fr-Su 11:00-15:00,17:00-27:00; Th 17:00-27:00",
+    "src": "n3975091224",
+    "m": 9
+   }
+  ],
+  "288495330": [
+   {
+    "n": "Elixir Design",
+    "t": "shop",
+    "oh": "Mo-Fr 10:00-18:00",
+    "src": "w288495330",
+    "m": 3
+   }
+  ],
+  "288495346": [
+   {
+    "n": "Cheese Plus",
+    "t": "grocery",
+    "oh": "Mo-Fr 10:00-19:30; Sa 09:00-19:30; Su 10:00-19:00",
+    "src": "n2167584954",
+    "m": 3
+   },
+   {
+    "n": "Sidewalk Café",
+    "t": "cafe",
+    "oh": "Mo-Fr 09:00-19:30; Sa 09:00-19:30; Su 09:00-19:00",
+    "src": "n10087831711",
+    "m": 7
+   }
+  ],
+  "288498280": [
+   {
+    "n": "Chase",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "atp:chase_us:Branch-11513",
+    "m": 9
+   }
+  ],
+  "288500661": [
+   {
+    "n": "Uncle Vito's Pizzeria",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:00-23:00, Su 16:00-23:00",
+    "src": "n3393400211",
+    "m": 16
+   },
+   {
+    "n": "Sons & Daughters",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:30-20:30",
+    "src": "n9735934439",
+    "m": 11
+   }
+  ],
+  "288500667": [
+   {
+    "n": "Aliment",
+    "t": "restaurant",
+    "oh": "Mo-Sa 12:00-21:00",
+    "src": "n9397923182",
+    "m": 8
+   }
+  ],
+  "288502289": [
+   {
+    "n": "Beanstalk Cafe",
+    "t": "cafe",
+    "oh": "Mo-Su 07:30-15:00",
+    "src": "n5468101421",
+    "m": 12
+   }
+  ],
+  "288511716": [
+   {
+    "n": "Enoteca Vino Nostro",
+    "t": "convenience",
+    "oh": "Mo-Sa 13:00-17:30; Su off",
+    "src": "n4004802466",
+    "m": 51
+   }
+  ],
+  "288521440": [
+   {
+    "n": "Flipp",
+    "t": "shop",
+    "oh": "We-Su 11:00-18:00",
+    "src": "n2167144977",
+    "m": 5
+   }
+  ],
+  "288531120": [
+   {
+    "n": "Batter Bakery",
+    "t": "bakery",
+    "oh": "Th,Fr 08:30-14:30",
+    "src": "n10055217147",
+    "m": 4
+   }
+  ],
+  "288531125": [
+   {
+    "n": "Ben Thai Cafe",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:30-15:00,17:00-21:30; Fr 11:30-15:00,17:00-22:00; Sa 11:30-22:00; Su 11:30-21:30",
+    "src": "n825914906",
+    "m": 10
+   }
+  ],
+  "288531127": [
+   {
+    "n": "Providence",
+    "t": "bar",
+    "oh": "Mo-Fr 17:00-26:00; Sa,Su 14:00-26:00",
+    "src": "n825914928",
+    "m": 8
+   }
+  ],
+  "288531129": [
+   {
+    "n": "Grubstake",
+    "t": "restaurant",
+    "oh": "Su,Mo-We 18:30-27:00; Th-Sa 18:30-28:00",
+    "src": "w288531129",
+    "m": 3
+   }
+  ],
+  "288561776": [
+   {
+    "n": "San Francisco Fire Credit Union",
+    "t": "bank",
+    "oh": "Mo-Fr 08:30-18:00; Sa 08:30-15:00; Su,PH off",
+    "src": "n11071758780",
+    "m": 14
+   }
+  ],
+  "30029681": [
+   {
+    "n": "Cable Car Powerhouse and Barn",
+    "t": "shop",
+    "oh": "Tu-Th 10:00-16:00; Fr-Su 10:00-17:00; Mo 00:00-24:00",
+    "src": "w30029681",
+    "m": 10
+   }
+  ],
+  "30105983": [
+   {
+    "n": "Compton's Coffe House",
+    "t": "cafe",
+    "oh": "Mo-Su 07:00-17:00",
+    "src": "n613270075",
+    "m": 23
+   }
+  ],
+  "307077936": [
+   {
+    "n": "Piazza Pellegrini",
+    "t": "restaurant",
+    "oh": "Fr-Sa 11:30-23:00; Su-Th 11:30-22:00",
+    "src": "w307077936",
+    "m": 2
+   }
+  ],
+  "32609888": [
+   {
+    "n": "Bank of America",
+    "t": "bank",
+    "oh": "Mo-Fr 09:00-17:00; Sa-Su closed",
+    "src": "atp:bank_of_america:https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-7842.html",
+    "m": 23
+   }
+  ],
+  "32611515": [
+   {
+    "n": "Victoria Pastry Company",
+    "t": "bakery",
+    "oh": "Mo-Su 07:00-20:00",
+    "src": "n3123266787",
+    "m": 14
+   },
+   {
+    "n": "Bodega Wine Bar",
+    "t": "bar",
+    "oh": "Tu-Fr 17:00-23:00; Sa 09:00-23:00",
+    "src": "n9039255113",
+    "m": 9
+   }
+  ],
+  "32611649": [
+   {
+    "n": "Il Pollaio",
+    "t": "restaurant",
+    "oh": "Mo-Sa 11:30-14:30, 16:00-21:00",
+    "src": "n371250730",
+    "m": 1
+   }
+  ],
+  "32611696": [
+   {
+    "n": "Tony's Pizza Napoletana",
+    "t": "restaurant",
+    "oh": "Mo 12:00-22:00; We-Su 12:00-23:00",
+    "src": "n3702219083",
+    "m": 2
+   }
+  ],
+  "32857648": [
+   {
+    "n": "Tony's Coal Fired Pizza & Slice House",
+    "t": "restaurant",
+    "oh": "Mo-Tu 12:00-20:00; We-Sa 11:30-23:30",
+    "src": "n331675911",
+    "m": 7
+   }
+  ],
+  "32966576": [
+   {
+    "n": "Noren Izakaya",
+    "t": "bar",
+    "oh": "Tu-Su 12:00-14:30,17:00-21:00; Mo off",
+    "src": "n4625320600",
+    "m": 10
+   }
+  ],
   "330895630": [
    {
     "n": "Mathnasium",
@@ -618,6 +3705,228 @@
     "oh": "Su 10:00-15:00; Mo-Th 15:00-21:00",
     "src": "n2340008725",
     "m": 6
+   }
+  ],
+  "332229903": [
+   {
+    "n": "Maru Sushi",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "w332229903",
+    "m": 2
+   }
+  ],
+  "332232592": [
+   {
+    "n": "Union Square Wine & Spirts",
+    "t": "convenience",
+    "oh": "Mo,Tu 08:30-19:00; We 08:30-20:00; Th-Sa 08:30-21:00; Su 08:30-20:00",
+    "src": "n3393447848",
+    "m": 21
+   }
+  ],
+  "33571523": [
+   {
+    "n": "National",
+    "t": "shop",
+    "oh": "Mo-Fr 07:30-18:00; Sa,Su 07:30-17:00",
+    "src": "n427897275",
+    "m": 20
+   },
+   {
+    "n": "Alamo",
+    "t": "shop",
+    "oh": "Mo-Su 07:00-19:00",
+    "src": "n1901920438",
+    "m": 48
+   }
+  ],
+  "33808712": [
+   {
+    "n": "Da Vinci Hotel",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "n4406141192",
+    "m": 14
+   }
+  ],
+  "35024301": [
+   {
+    "n": "Mensho Ramen",
+    "t": "restaurant",
+    "oh": "Mo off; Tu-Th,Su 17:00-22:00; Fr,Sa 17:00-23:00",
+    "src": "n5105748115",
+    "m": 14
+   },
+   {
+    "n": "Resolute",
+    "t": "bar",
+    "oh": "Tu-Th 16:00-22:00; Fr 16:00-24:00; Sa 14:00-24:00; Su 14:00-22:00; Mo off",
+    "src": "n9659806929",
+    "m": 14
+   }
+  ],
+  "35024321": [
+   {
+    "n": "The Mortimer",
+    "t": "bar",
+    "oh": "Mo-Su 16:00-22:00",
+    "src": "n725096449",
+    "m": 20
+   }
+  ],
+  "35024332": [
+   {
+    "n": "Zzan",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:00-14:00,16:00-23:30; Fr-Su 11:00-14:00,16:00-25:30",
+    "src": "n621793599",
+    "m": 16
+   }
+  ],
+  "35024333": [
+   {
+    "n": "La Post Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 08:00-16:30; Sa 08:00-14:30; Su off",
+    "src": "n10603076310",
+    "m": 11
+   }
+  ],
+  "35024335": [
+   {
+    "n": "Joy's Place",
+    "t": "cafe",
+    "oh": "Mo-Fr 08:00-20:00; Sa-Su 08:00-18:00",
+    "src": "n9339818287",
+    "m": 8
+   }
+  ],
+  "35024337": [
+   {
+    "n": "Sakana",
+    "t": "restaurant",
+    "oh": "Tu-Sa 17:30-22:00; Su,Mo off",
+    "src": "n621793525",
+    "m": 10
+   },
+   {
+    "n": "Vic's Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Sa 09:30-15:00; Su off",
+    "src": "n9659739773",
+    "m": 9
+   }
+  ],
+  "35024361": [
+   {
+    "n": "Siam Orchid",
+    "t": "salon",
+    "oh": "Mo-Su 10:00-21:00",
+    "src": "n9659739774",
+    "m": 11
+   }
+  ],
+  "35024363": [
+   {
+    "n": "PLS on Post",
+    "t": "restaurant",
+    "oh": "Mo-Su 07:00-11:00, Mo-Su 16:00-22:00",
+    "src": "n13573915819",
+    "m": 20
+   }
+  ],
+  "35024370": [
+   {
+    "n": "Zingari",
+    "t": "restaurant",
+    "oh": "Mo-Su 12:00-23:30",
+    "src": "n621818396",
+    "m": 16
+   }
+  ],
+  "35024377": [
+   {
+    "n": "The Thonglor",
+    "t": "restaurant",
+    "oh": "11:00-15:00,16:00-23:00",
+    "src": "n725096408",
+    "m": 10
+   },
+   {
+    "n": "Ton Ton Japanese Ramen House",
+    "t": "restaurant",
+    "oh": "11:45-24:00",
+    "src": "n9203654733",
+    "m": 8
+   }
+  ],
+  "35024380": [
+   {
+    "n": "Jack in the Box",
+    "t": "restaurant",
+    "oh": "24/7",
+    "src": "n383509298",
+    "m": 11
+   },
+   {
+    "n": "Biscuits & Blues",
+    "t": "restaurant",
+    "oh": "Tu-Th 17:30-21:00; Fr-Su 17:30-21:30; Mo off",
+    "src": "n725100831",
+    "m": 8
+   }
+  ],
+  "35024388": [
+   {
+    "n": "Cafe Mason",
+    "t": "restaurant",
+    "oh": "06:00-14:30",
+    "src": "n383502127",
+    "m": 12
+   }
+  ],
+  "35537015": [
+   {
+    "n": "Cafe La Tazita",
+    "t": "cafe",
+    "oh": "Su 08:30-14:30; Mo-Sa 07:30-14:30",
+    "src": "n6488820630",
+    "m": 28
+   },
+   {
+    "n": "Barcelino per Donna",
+    "t": "clothing",
+    "oh": "Mo-Sa 10:00-18:00; Su off",
+    "src": "n6488820634",
+    "m": 22
+   }
+  ],
+  "37312428": [
+   {
+    "n": "Boudin Bakery & Museum",
+    "t": "bakery",
+    "oh": "Mo-Su 12:00-21:00",
+    "src": "w37312428",
+    "m": 5
+   }
+  ],
+  "374516595": [
+   {
+    "n": "Pacific Auto Repair",
+    "t": "hardware",
+    "oh": "Mo-Fr 08:30-18:00; Sa 09:00-15:00",
+    "src": "n4024208405",
+    "m": 6
+   }
+  ],
+  "397704655": [
+   {
+    "n": "Benchmark Climbing",
+    "t": "shop",
+    "oh": "Mo-Fr 11:00-22:00; Sa,Su 10:00-19:00",
+    "src": "n4004802465",
+    "m": 25
    }
   ],
   "398609305": [
@@ -629,13 +3938,441 @@
     "m": 24
    }
   ],
+  "398613751": [
+   {
+    "n": "Flax Art & Design",
+    "t": "shop",
+    "oh": "Mo-Sa 09:30-18:00; Su 10:00-18:00",
+    "src": "n4022613413",
+    "m": 20
+   }
+  ],
+  "398613752": [
+   {
+    "n": "Maritime Research Center",
+    "t": "shop",
+    "oh": "\"by appointment\", 13:00-16:30",
+    "src": "n5902652921",
+    "m": 5
+   }
+  ],
+  "436474723": [
+   {
+    "n": "Saint Francis Memorial Hospital",
+    "t": "shop",
+    "oh": "24/7",
+    "src": "w160710807",
+    "m": 25
+   }
+  ],
+  "48995278": [
+   {
+    "n": "Cesario's",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 11:30-22:00; Fr-Sa 11:30-22:30",
+    "src": "n621851563",
+    "m": 28
+   }
+  ],
+  "48995285": [
+   {
+    "n": "Matador",
+    "t": "restaurant",
+    "oh": "Su,Mo-Th 12:00-22:00; Fr,Sa 12:00-23:00",
+    "src": "n621851561",
+    "m": 10
+   },
+   {
+    "n": "Persona",
+    "t": "bar",
+    "oh": "Tu-Sa 16:00-26:00; Mo,Su off",
+    "src": "n9328656115",
+    "m": 9
+   }
+  ],
+  "49429843": [
+   {
+    "n": "Ryoko's",
+    "t": "restaurant",
+    "oh": "Mo-Sa 18:00-23:30; Su 18:00-22:30",
+    "src": "n1406188020",
+    "m": 12
+   }
+  ],
   "58524120": [
    {
     "n": "Equator",
     "t": "cafe",
     "oh": "Mo-Fr 06:30-16:00; Sa,Su 07:00-16:00",
-    "src": "a117048240",
-    "m": 1
+    "src": "w58524120",
+    "m": 0
+   }
+  ],
+  "585637550": [
+   {
+    "n": "Fillmore Bakeshop",
+    "t": "bakery",
+    "oh": "Tu-Sa 08:00-16:00; Su-Mo off",
+    "src": "n1897361436",
+    "m": 60
+   }
+  ],
+  "59054522": [
+   {
+    "n": "Trader Joe's",
+    "t": "grocery",
+    "oh": "Mo-Su 09:00-21:00",
+    "src": "atp:trader_joes_us:200",
+    "m": 4
+   }
+  ],
+  "702120130": [
+   {
+    "n": "Starbucks",
+    "t": "cafe",
+    "oh": "Mo-Th 04:30-20:30; Fr 04:30-21:30; Sa-Su 04:30-21:00",
+    "src": "atp:starbucks_us:8644",
+    "m": 36
+   }
+  ],
+  "71200959": [
+   {
+    "n": "620 Jones",
+    "t": "bar",
+    "oh": "Su 11:00-16:00; Mo off; Tu,We 16:00-22:00; Th 16:00-23:00; Fr 16:00-24:00; Sa 11:00-24:00",
+    "src": "n1626468365",
+    "m": 10
+   }
+  ],
+  "71209426": [
+   {
+    "n": "Bandit",
+    "t": "restaurant",
+    "oh": "Mo-Su 08:00-13:00, 17:00-21:30",
+    "src": "n5115916022",
+    "m": 8
+   },
+   {
+    "n": "Low Key Skate Shop",
+    "t": "shop",
+    "oh": "Mo off; Tu-Su 13:00-18:00",
+    "src": "n9322575921",
+    "m": 14
+   }
+  ],
+  "71359571": [
+   {
+    "n": "Marcela's Taqueria",
+    "t": "restaurant",
+    "oh": "Tu-Su 09:00-22:00",
+    "src": "n725082462",
+    "m": 11
+   }
+  ],
+  "71359574": [
+   {
+    "n": "Swig",
+    "t": "bar",
+    "oh": "Th 16:30-24:00; Fr 16:30-26:00; Sa 18:00-26:00; Su 16:30-24:00",
+    "src": "n418540495",
+    "m": 9
+   },
+   {
+    "n": "Bottle Club Pub",
+    "t": "bar",
+    "oh": "We,Th 17:00-24:00; Fr,Sa 17:00-26:00; Su 18:00-26:00",
+    "src": "n725096448",
+    "m": 12
+   }
+  ],
+  "71504435": [
+   {
+    "n": "Avis",
+    "t": "shop",
+    "oh": "07:00-17:00",
+    "src": "n381945902",
+    "m": 23
+   }
+  ],
+  "71504441": [
+   {
+    "n": "Napa Wines",
+    "t": "convenience",
+    "oh": "Mo-Sa 10:00-18:00",
+    "src": "n4637773276",
+    "m": 29
+   }
+  ],
+  "71504453": [
+   {
+    "n": "Tratto",
+    "t": "restaurant",
+    "oh": "Mo-Th 07:00-10:00, 11:30-14:00, 16:00-21:00; Fr 07:00-10:00, 11:30-14:00, 16:00-22:00; Sa 07:00-10:45, 11:00-14:00, 16:00-22:00; Su 07:00-10:45, 11:00-14:00, 16:00-21:00",
+    "src": "n725096451",
+    "m": 29
+   }
+  ],
+  "71515231": [
+   {
+    "n": "Sanraku",
+    "t": "restaurant",
+    "oh": "Su-Th 11:30-21:00; Fr,Sa 11:30-22:00",
+    "src": "n5595106442",
+    "m": 15
+   },
+   {
+    "n": "Sutter Pub & Restaurant",
+    "t": "bar",
+    "oh": "Su-Th 08:00-22:00; Fr,Sa 08:00-22:30",
+    "src": "n9194418323",
+    "m": 21
+   }
+  ],
+  "71515264": [
+   {
+    "n": "San Francisco Rinse Laundromat",
+    "t": "laundry",
+    "oh": "Mo-Su 06:00-23:00",
+    "src": "n5761051321",
+    "m": 7
+   },
+   {
+    "n": "Hideaway Cafe",
+    "t": "cafe",
+    "oh": "Mo-Su 08:00-14:00",
+    "src": "n10039959914",
+    "m": 5
+   }
+  ],
+  "71739083": [
+   {
+    "n": "Lapisara",
+    "t": "restaurant",
+    "oh": "08:00-14:00,17:00-21:00",
+    "src": "n9203665039",
+    "m": 9
+   }
+  ],
+  "71739098": [
+   {
+    "n": "Fino Bar & Restaurant",
+    "t": "restaurant",
+    "oh": "Su,Mo 17:00-21:30; Tu-Sa 17:00-22:00",
+    "src": "n4727049789",
+    "m": 4
+   }
+  ],
+  "79375208": [
+   {
+    "n": "Mason Liquor & Deli",
+    "t": "convenience",
+    "oh": "Fr 10:00-24:00; Mo-Th 10:00-22:00; Sa 15:00-24:00; Su off",
+    "src": "n621818319",
+    "m": 10
+   }
+  ],
+  "79375236": [
+   {
+    "n": "Akiko's Sushi Bar",
+    "t": "restaurant",
+    "oh": "11:00-14:45,16:15-22:00",
+    "src": "n621818322",
+    "m": 9
+   },
+   {
+    "n": "Love These Flowers",
+    "t": "florist",
+    "oh": "Mo-We 09:00-18:00; Th-Sa 09:00-20:00; Su 10:00-16:00",
+    "src": "n9659789535",
+    "m": 9
+   }
+  ],
+  "79375240": [
+   {
+    "n": "Blend Nails",
+    "t": "salon",
+    "oh": "Mo-Su 09:30-19:00",
+    "src": "n9536447499",
+    "m": 30
+   }
+  ],
+  "79375256": [
+   {
+    "n": "Peking Arts Antique",
+    "t": "shop",
+    "oh": "Mo-Fr 11:00-17:30; Sa 12:00-17:00; Su off",
+    "src": "n9536447501",
+    "m": 16
+   }
+  ],
+  "93420037": [
+   {
+    "n": "Subway",
+    "t": "restaurant",
+    "oh": "Mo-Fr 07:00-21:30; Sa-Su 08:00-21:30",
+    "src": "n10809666624",
+    "m": 27
+   }
+  ],
+  "93422615": [
+   {
+    "n": "Hotel Riu Plaza Fisherman´s Wharf",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "w93422615",
+    "m": 8
+   }
+  ],
+  "93422616": [
+   {
+    "n": "California City Wear",
+    "t": "clothing",
+    "oh": "Mo-Th 11:00-18:00; Fr-Su 11:00-21:00",
+    "src": "n2340999176",
+    "m": 38
+   },
+   {
+    "n": "Avis",
+    "t": "shop",
+    "oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-13:00",
+    "src": "n4746193121",
+    "m": 53
+   },
+   {
+    "n": "Hertz",
+    "t": "shop",
+    "oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-12:00",
+    "src": "n4746193122",
+    "m": 49
+   },
+   {
+    "n": "Little Sweet",
+    "t": "cafe",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "n14125283496",
+    "m": 58
+   }
+  ],
+  "93422650": [
+   {
+    "n": "Trader Joe's",
+    "t": "grocery",
+    "oh": "Mo-Su 08:00-21:00",
+    "src": "atp:trader_joes_us:19",
+    "m": 24
+   }
+  ],
+  "93703727": [
+   {
+    "n": "Nautical Antiques",
+    "t": "shop",
+    "oh": "Mo-Sa 11:00-17:00",
+    "src": "n12550746949",
+    "m": 24
+   }
+  ],
+  "939467973": [
+   {
+    "n": "Gallery 444",
+    "t": "shop",
+    "oh": "10:00-17:00",
+    "src": "n4628571737",
+    "m": 17
+   }
+  ],
+  "939539784": [
+   {
+    "n": "Palette Tea House",
+    "t": "cafe",
+    "oh": "Mo-Th 11:30-19:30; Fr 11:30-20:00; Sa 11:00-20:00; Su 11:00-19:30",
+    "src": "n9507011271",
+    "m": 11
+   }
+  ],
+  "939539785": [
+   {
+    "n": "Original Ghirardelli Ice Cream & Chocolate Shop",
+    "t": "restaurant",
+    "oh": "Su-Th 09:00-23:00; Fr,Sa 09:00-24:00",
+    "src": "n1193380551",
+    "m": 10
+   }
+  ],
+  "939539787": [
+   {
+    "n": "Broad Street Oyster Co.",
+    "t": "restaurant",
+    "oh": "11:00-20:00",
+    "src": "n12077456214",
+    "m": 6
+   }
+  ],
+  "939539788": [
+   {
+    "n": "Barrio",
+    "t": "restaurant",
+    "oh": "Su,Mo-Th 11:00-21:00; Fr,Sa 11:00-22:00",
+    "src": "n9875708649",
+    "m": 6
+   }
+  ],
+  "939539791": [
+   {
+    "n": "Yap",
+    "t": "shop",
+    "oh": "Mo-Th 10:00-19:00; Fr-Su 10:00-21:00",
+    "src": "n9875708652",
+    "m": 13
+   },
+   {
+    "n": "Gigi + Rose",
+    "t": "shop",
+    "oh": "10:00-19:00",
+    "src": "n9875708654",
+    "m": 6
+   }
+  ],
+  "939539792": [
+   {
+    "n": "Hardware Coffee Co.",
+    "t": "cafe",
+    "oh": "Mo-Su 08:00-18:00",
+    "src": "n9875708655",
+    "m": 3
+   },
+   {
+    "n": "Ghirardelli Square",
+    "t": "shop",
+    "oh": "11:00-21:00",
+    "src": "w27104863",
+    "m": 3
+   }
+  ],
+  "939539795": [
+   {
+    "n": "Ghirardelli Chocolate Experience",
+    "t": "restaurant",
+    "oh": "Mo-Th,Su 09:00-22:00; Fr-Sa 09:00-23:00",
+    "src": "n9341538483",
+    "m": 5
+   }
+  ],
+  "939539812": [
+   {
+    "n": "Ghirardelli Ice Cream & Chocolate Shop",
+    "t": "bakery",
+    "oh": "Mo-Su 11:00-22:00",
+    "src": "n8703162082",
+    "m": 0
+   }
+  ],
+  "939557412": [
+   {
+    "n": "Route 101",
+    "t": "bar",
+    "oh": "Mo-Fr 18:00-02:00; Sa,Su 13:00-02:00",
+    "src": "n3611822692",
+    "m": 12
    }
   ]
  }

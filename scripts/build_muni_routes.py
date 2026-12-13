@@ -30,8 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / "data" / "transit" / "transit.sqlite"
 OUT = ROOT / "docs" / "city" / "muni-routes.json"
 
-#: The Marina, the living city's district (docs/city/rules.json cityLock): south, west, north, east.
-BBOX = (37.7983, -122.4478, 37.8082, -122.4310)
+#: City mode's area (docs/city-neighbourhoods.json: the Marina, Cow Hollow, Pacific Heights and
+#: Russian Hill): south, west, north, east.
+BBOX = tuple(json.loads((ROOT / "docs" / "city-neighbourhoods.json").read_text())["city_area_bbox"])
 #: Stops kept either side of the box.
 SPILL = 2
 #: A pattern run by fewer trips a week than this is a one-off (a pull-in, a detour): left out.

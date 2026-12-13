@@ -1,0 +1,1052 @@
+[
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Sa 07:00-22:00; Su 08:00-22:00",
+"lat": 37.78681943,
+"lon": -122.43366362,
+"addr": "1899 FILLMORE ST",
+"ref": "https://www.walgreens.com/locator/walgreens-1899+fillmore+st-san+francisco-ca-94115/id=2152"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.79634857,
+"lon": -122.42165539,
+"addr": "2120 POLK ST",
+"ref": "https://www.walgreens.com/locator/walgreens-2120+polk+st-san+francisco-ca-94109/id=5599"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens Specialty Pharmacy",
+"brand": "Walgreens",
+"oh": "Mo-Fr 08:30-17:00",
+"lat": 37.78599502,
+"lon": -122.42115781,
+"addr": "1100 VAN NESS AVE",
+"ref": "https://www.walgreens.com/locator/walgreens+specialty+pharmacy-1100+van+ness+ave-san+francisco-ca-94109/id=16533"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.791119,
+"lon": -122.420659,
+"addr": "1524 POLK ST",
+"ref": "https://www.walgreens.com/locator/walgreens-1524+polk+st-san+francisco-ca-94109/id=887"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Fr 08:30-18:00",
+"lat": 37.790215,
+"lon": -122.43209,
+"addr": "2100 WEBSTER ST",
+"ref": "https://www.walgreens.com/locator/walgreens-2100+webster+st-san+francisco-ca-94115/id=3707"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.80037858,
+"lon": -122.43860035,
+"addr": "2141 CHESTNUT ST",
+"ref": "https://www.walgreens.com/locator/walgreens-2141+chestnut+st-san+francisco-ca-94123/id=6625"
+},
+{
+"spider": "walgreens",
+"name": "Walgreens",
+"brand": "Walgreens",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.80475744,
+"lon": -122.41707823,
+"addr": "1175 COLUMBUS AVE",
+"ref": "https://www.walgreens.com/locator/walgreens-1175+columbus+ave-san+francisco-ca-94133/id=15127"
+},
+{
+"spider": "chase_us",
+"name": "Chase",
+"brand": "Chase",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.78866,
+"lon": -122.434353,
+"addr": "2429 California St",
+"ref": "Branch-5335"
+},
+{
+"spider": "chase_us",
+"name": "Chase",
+"brand": "Chase",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.801161,
+"lon": -122.4242449,
+"addr": "2750 Van Ness Ave",
+"ref": "Branch-11513"
+},
+{
+"spider": "chase_us",
+"name": "Chase",
+"brand": "Chase",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.800595,
+"lon": -122.439078,
+"addr": "2166 Chestnut St",
+"ref": "Branch-11473"
+},
+{
+"spider": "safeway",
+"name": "Safeway Pharmacy",
+"brand": "Safeway",
+"oh": "Mo-Fr 09:00-13:00,13:45-20:00; Sa 09:00-13:00,13:45-17:00; Su 10:00-13:00,13:45-17:00",
+"lat": 37.804475466449745,
+"lon": -122.43280202150345,
+"addr": "15 Marina Blvd",
+"ref": "1711-P"
+},
+{
+"spider": "safeway",
+"name": "Safeway",
+"brand": "Safeway",
+"oh": "Mo-Su 05:00-24:00",
+"lat": 37.80446714603007,
+"lon": -122.43286506094591,
+"addr": "15 Marina Blvd",
+"ref": "1711"
+},
+{
+"spider": "ihop",
+"name": "IHOP",
+"brand": "IHOP",
+"oh": "Mo-Th,Su 06:00-22:00; Fr-Sa 06:00-24:00",
+"lat": 37.8077635,
+"lon": -122.4127034,
+"addr": "200 Beach St",
+"ref": "1762"
+},
+{
+"spider": "bank_of_america",
+"name": "Bank of America Financial Center & Drive-Thru ATM | Columbus",
+"brand": "Bank of America",
+"oh": "Mo-Fr 09:00-17:00; Sa-Su closed",
+"lat": 37.799341859,
+"lon": -122.40907116699,
+"addr": "1455 Stockton St",
+"ref": "https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-7842.html"
+},
+{
+"spider": "bank_of_america",
+"name": "Bank of America Financial Center & Walk-Up ATM | Chestnut Street",
+"brand": "Bank of America",
+"oh": "Mo-Fr 09:00-16:00; Sa-Su closed",
+"lat": 37.8005255019999,
+"lon": -122.439605349,
+"addr": "2200 Chestnut St",
+"ref": "https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-7792.html"
+},
+{
+"spider": "bank_of_america",
+"name": "Bank of America Financial Center & Walk-Up ATM | Van Ness Financial Ctr",
+"brand": "Bank of America",
+"oh": "Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su closed",
+"lat": 37.7910027120001,
+"lon": -122.422118775,
+"addr": "1640 Van Ness Ave",
+"ref": "https://locators.bankofamerica.com/ca/sanfrancisco/financial-centers-san-francisco-9539.html"
+},
+{
+"spider": "bank_of_america",
+"name": "Bank of America Walk-Up ATM | Polk-Green",
+"brand": "Bank of America",
+"oh": null,
+"lat": 37.7982284720001,
+"lon": -122.422375957,
+"addr": "2325 Polk St",
+"ref": "https://locators.bankofamerica.com/ca/sanfrancisco/atm-san-francisco-104295.html"
+},
+{
+"spider": "citi",
+"name": "San Francisco-Marina",
+"brand": "Citibank",
+"oh": "Mo-Fr 10:00-17:00; Sa 10:00-14:00",
+"lat": 37.80048370361328,
+"lon": -122.43939208984375,
+"addr": "2198 Chestnut St",
+"ref": "412"
+},
+{
+"spider": "citi",
+"name": "ATM Walgreens",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.80030059814453,
+"lon": -122.43846130371094,
+"addr": "2141 Chestnut St",
+"ref": "93499"
+},
+{
+"spider": "citi",
+"name": "ATM Walgreens",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.78681564331055,
+"lon": -122.4336929321289,
+"addr": "1899 Fillmore St",
+"ref": "93010"
+},
+{
+"spider": "citi",
+"name": "Pacific Heights",
+"brand": "Citibank",
+"oh": "Mo-Fr 10:00-17:00; Sa 10:00-14:00",
+"lat": 37.7910246,
+"lon": -122.4340058,
+"addr": "2310 Fillmore St",
+"ref": "23990"
+},
+{
+"spider": "citi",
+"name": "ATM Chevron",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.8007698059082,
+"lon": -122.43096923828125,
+"addr": "1790 Lombard St",
+"ref": "43598"
+},
+{
+"spider": "citi",
+"name": "Cathedral Hill",
+"brand": "Citibank",
+"oh": "Mo-Fr 10:00-17:00",
+"lat": 37.78589630126953,
+"lon": -122.42444610595703,
+"addr": "1399 Post St",
+"ref": "735"
+},
+{
+"spider": "citi",
+"name": "San Francisco Van Ness",
+"brand": "Citibank",
+"oh": "Mo-Fr 10:00-17:00",
+"lat": 37.7942572,
+"lon": -122.4234988,
+"addr": "2025 Van Ness Ave",
+"ref": "395"
+},
+{
+"spider": "citi",
+"name": "ATM Chevron",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.78959274291992,
+"lon": -122.42261505126953,
+"addr": "1501 Van Ness Ave",
+"ref": "43575"
+},
+{
+"spider": "citi",
+"name": "ATM Tommys Joynt",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.78548812866211,
+"lon": -122.42179870605469,
+"addr": "1101 Geary Blvd",
+"ref": "88908"
+},
+{
+"spider": "citi",
+"name": "ATM Walgreens",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.7963752746582,
+"lon": -122.42156219482422,
+"addr": "2120 Polk St",
+"ref": "93466"
+},
+{
+"spider": "citi",
+"name": "ATM Walgreens",
+"brand": "Citibank",
+"oh": null,
+"lat": 37.80472946166992,
+"lon": -122.41703796386719,
+"addr": "1175 Columbus Ave",
+"ref": "91554"
+},
+{
+"spider": "citi",
+"name": "ATM 7ELEVEN-FCTI",
+"brand": null,
+"oh": null,
+"lat": 37.807987213134766,
+"lon": -122.41357421875,
+"addr": "2650 MASON ST",
+"ref": "34418"
+},
+{
+"spider": "citi",
+"name": "ATM 7ELEVEN-FCTI",
+"brand": null,
+"oh": null,
+"lat": 37.789031982421875,
+"lon": -122.40908813476562,
+"addr": "527 SUTTER ST",
+"ref": "35968"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7901782,
+"lon": -122.4219092,
+"addr": "1560 Van Ness Ave",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/1560-van-ness-ave"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": null,
+"lat": 37.786091499854294,
+"lon": -122.43974076980679,
+"addr": "1750 Divisadero St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/1750-divisadero-st-ad81103"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Su 00:00-24:00",
+"lat": 37.80527231130943,
+"lon": -122.4155270699406,
+"addr": "501 Bay St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/501-bay-st-ab33489"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7866034,
+"lon": -122.4506391,
+"addr": "3431 California St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/3431-california-st"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.78914122793181,
+"lon": -122.43367776274681,
+"addr": "2100 Fillmore St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/2100-fillmore-st"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.80082906948381,
+"lon": -122.43811548527022,
+"addr": "2100 Chestnut St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/2100-chestnut-st"
+},
+{
+"spider": "wells_fargo_us",
+"name": "Wells Fargo",
+"brand": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7978087,
+"lon": -122.4307877,
+"addr": "1900 Union St",
+"ref": "https://locations.wellsfargo.com/ca/san-francisco/1900-union-st"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Su 05:00-18:30",
+"lat": 37.79925,
+"lon": -122.44935,
+"addr": "1 Letterman Drive, Building C, Letterman Digital Arts Center",
+"ref": "6663"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Th 05:00-19:00; Fr-Su 05:00-19:30",
+"lat": 37.80064,
+"lon": -122.43854,
+"addr": "2132 Chestnut St",
+"ref": "15803"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Su 05:00-18:30",
+"lat": 37.80449,
+"lon": -122.43375,
+"addr": "3735 Buchanan",
+"ref": "8097"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Fr 05:00-19:00; Sa-Su 05:00-18:00",
+"lat": 37.78598,
+"lon": -122.43982,
+"addr": "1750 Divisadero St",
+"ref": "15893"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Fr 04:30-19:00; Sa-Su 05:00-19:00",
+"lat": 37.79764,
+"lon": -122.4304,
+"addr": "1899 Union Street",
+"ref": "11720"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Su 06:00-18:00",
+"lat": 37.78844,
+"lon": -122.43464,
+"addr": "2435 California Street",
+"ref": "11894"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Su 04:30-20:00",
+"lat": 37.79676,
+"lon": -122.42209,
+"addr": "2165 Polk St",
+"ref": "9037"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Th 04:30-20:30; Fr 04:30-21:30; Sa-Su 04:30-21:00",
+"lat": 37.80534,
+"lon": -122.41511,
+"addr": "499 Bay St",
+"ref": "8644"
+},
+{
+"spider": "starbucks_us",
+"name": "Starbucks",
+"brand": "Starbucks",
+"oh": "Mo-Fr 04:30-21:00; Sa-Su 05:00-21:00",
+"lat": 37.78589,
+"lon": -122.4211,
+"addr": "1100 Van Ness Ave, 2B",
+"ref": "1036765"
+},
+{
+"spider": "peets_coffee_us",
+"name": "Peet's Coffee",
+"brand": "Peet's Coffee",
+"oh": null,
+"lat": 37.80856195,
+"lon": -122.41482006,
+"addr": "160 Jefferson St",
+"ref": "92214123"
+},
+{
+"spider": "peets_coffee_us",
+"name": "Peet's Coffee",
+"brand": "Peet's Coffee",
+"oh": "Mo-Fr 05:00-19:30; Sa-Su 05:30-19:30",
+"lat": 37.80086193,
+"lon": -122.43782006,
+"addr": "2080 Chestnut St",
+"ref": "92214115"
+},
+{
+"spider": "peets_coffee_us",
+"name": "Peet's Coffee",
+"brand": "Peet's Coffee",
+"oh": "Mo-Su 05:00-19:30",
+"lat": 37.78966191,
+"lon": -122.43422006,
+"addr": "2197 Fillmore St",
+"ref": "92214116"
+},
+{
+"spider": "peets_coffee_us",
+"name": "Peet's Coffee",
+"brand": "Peet's Coffee",
+"oh": "Mo-Fr 05:30-19:30; Sa 06:00-19:30; Su 06:00-18:30",
+"lat": 37.78656191,
+"lon": -122.45042006,
+"addr": "3419 California St",
+"ref": "92214112"
+},
+{
+"spider": "sweetgreen_us",
+"name": "Sweetgreen",
+"brand": "Sweetgreen",
+"oh": "Mo-Th 10:00-22:00; Fr-Su 10:30-22:00",
+"lat": 37.800897,
+"lon": -122.437175,
+"addr": "2040 Chestnut St.",
+"ref": "marina"
+},
+{
+"spider": "noahs_bagels_us",
+"name": "Noah's Bagels",
+"brand": "Noah's Bagels",
+"oh": "Mo-Fr 05:30-14:00; Sa-Su 06:00-14:00",
+"lat": 37.800495440616324,
+"lon": -122.43736177682877,
+"addr": "2075 Chestnut St",
+"ref": "https://locations.noahs.com/us/ca/san-francisco/2075-chestnut-st"
+},
+{
+"spider": "round_table_pizza",
+"name": "Round Table Pizza N Point St",
+"brand": "Round Table Pizza",
+"oh": null,
+"lat": 37.80419547,
+"lon": -122.4319468,
+"addr": "1503 North Point St",
+"ref": "2430"
+},
+{
+"spider": "gnc",
+"name": "GNC Chestnut Street",
+"brand": "GNC",
+"oh": "Mo-Fr 09:00-20:00; Sa 09:00-19:00; Su 10:00-18:30",
+"lat": 37.80064766377388,
+"lon": -122.43918346164722,
+"addr": "2172 Chestnut Street",
+"ref": "https://stores.gnc.com/#24059733"
+},
+{
+"spider": "gap_ca_pr_us",
+"name": "Gap",
+"brand": "Gap",
+"oh": "Mo-Sa 10:00-20:00; Su 11:00-19:00",
+"lat": 37.8002636,
+"lon": -122.4388059,
+"addr": "2159 Chestnut Street",
+"ref": "139"
+},
+{
+"spider": "verizon_us",
+"name": "Verizon",
+"brand": "Verizon",
+"oh": "Mo-Su 10:00-18:00",
+"lat": 37.786875,
+"lon": -122.422535,
+"addr": "1 Daniel Burnham Ct",
+"ref": "A00000365390"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.78589789999999,
+"lon": -122.4361818,
+"addr": "2174 Sutter St",
+"ref": "00F74"
+},
+{
+"spider": "fedex",
+"name": "FedEx OnSite",
+"brand": null,
+"oh": "Mo-Fr 09:00-21:00; Sa 09:00-17:00; Su 10:00-18:00",
+"lat": 37.786746,
+"lon": -122.433627,
+"addr": "1899 Fillmore St",
+"ref": "HJXYR"
+},
+{
+"spider": "fedex",
+"name": "FedEx Office Print & Ship Center",
+"brand": "FedEx",
+"oh": "Mo-Fr 09:00-18:00; Sa 10:00-18:00; Su 12:00-18:00",
+"lat": 37.786783,
+"lon": -122.4219061,
+"addr": "1 Daniel Burnham Court, Suite 10c",
+"ref": "SFOKO"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.7875693,
+"lon": -122.4231006,
+"addr": "1388 Sutter St",
+"ref": "08811"
+},
+{
+"spider": "fedex",
+"name": "FedEx Office Print & Ship Center",
+"brand": "FedEx",
+"oh": "Mo-Fr 09:00-17:00; Sa-Su closed",
+"lat": 37.7859009,
+"lon": -122.4111271,
+"addr": "333 O'farrell",
+"ref": "SFOKS"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.789371,
+"lon": -122.4172554,
+"addr": "909 Hyde St",
+"ref": "40030"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.789624,
+"lon": -122.416576,
+"addr": "900 Hyde St",
+"ref": "84373"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.788511,
+"lon": -122.4099416,
+"addr": "520 Mason St",
+"ref": "22657"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.790513,
+"lon": -122.423013,
+"addr": "1700 California St",
+"ref": "60482"
+},
+{
+"spider": "fedex",
+"name": "FedEx OnSite",
+"brand": null,
+"oh": "Mo-Sa 08:00-24:00; Su 08:00-23:00",
+"lat": 37.791045,
+"lon": -122.420498,
+"addr": "1524 Polk St",
+"ref": "FYYU1"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.7908056,
+"lon": -122.4317049,
+"addr": "2333 Buchanan St",
+"ref": "47674"
+},
+{
+"spider": "fedex",
+"name": "FedEx Authorized ShipCenter",
+"brand": null,
+"oh": "Mo-Fr 10:00-18:00; Sa 10:00-15:30; Su closed",
+"lat": 37.7880523,
+"lon": -122.4495079,
+"addr": "3450 Sacramento St",
+"ref": "95114"
+},
+{
+"spider": "fedex",
+"name": "FedEx OnSite",
+"brand": null,
+"oh": "Mo-Sa 08:00-22:00; Su 09:00-22:00",
+"lat": 37.7993275,
+"lon": -122.4361091,
+"addr": "2141 Chestnut St",
+"ref": "H9TYI"
+},
+{
+"spider": "fedex",
+"name": "FedEx Office Print & Ship Center",
+"brand": "FedEx",
+"oh": "Mo-Fr 08:00-20:00; Sa 09:00-18:00; Su 12:00-18:00",
+"lat": 37.799314,
+"lon": -122.4361276,
+"addr": "3225 Fillmore St",
+"ref": "SFOKK"
+},
+{
+"spider": "fedex",
+"name": "FedEx Authorized ShipCenter",
+"brand": null,
+"oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00; Su closed",
+"lat": 37.797739,
+"lon": -122.435904,
+"addr": "3053 Fillmore St",
+"ref": "78154"
+},
+{
+"spider": "fedex",
+"name": "FedEx Authorized ShipCenter",
+"brand": null,
+"oh": "Mo-Fr 09:30-18:30; Sa 10:00-17:00; Su closed",
+"lat": 37.8039902,
+"lon": -122.4325035,
+"addr": "1517 N Point St",
+"ref": "54482"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.7972,
+"lon": -122.4325,
+"addr": "2001 Union St",
+"ref": "66666"
+},
+{
+"spider": "fedex",
+"name": "FedEx Authorized ShipCenter",
+"brand": null,
+"oh": "Mo-Fr 08:30-19:30; Sa 10:00-16:00; Su 10:00-14:00",
+"lat": 37.798618,
+"lon": -122.425431,
+"addr": "1592 Union St",
+"ref": "00G47"
+},
+{
+"spider": "fedex",
+"name": "FedEx OnSite",
+"brand": null,
+"oh": "Mo-Su 08:00-24:00",
+"lat": 37.796362,
+"lon": -122.421521,
+"addr": "2120 Polk St",
+"ref": "H7M5W"
+},
+{
+"spider": "fedex",
+"name": "FedEx Drop Box",
+"brand": "FedEx",
+"oh": null,
+"lat": 37.806571,
+"lon": -122.418027,
+"addr": "1300 Columbus Ave",
+"ref": "11478"
+},
+{
+"spider": "fedex",
+"name": "FedEx OnSite",
+"brand": null,
+"oh": "Mo-Fr 09:00-19:00; Sa 09:00-17:00; Su 10:00-18:00",
+"lat": 37.804709,
+"lon": -122.417082,
+"addr": "1175 Columbus Ave",
+"ref": "ITI6F"
+},
+{
+"spider": "fedex",
+"name": "FedEx Authorized ShipCenter",
+"brand": null,
+"oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00; Su closed",
+"lat": 37.805816,
+"lon": -122.4129787,
+"addr": "350 Bay St",
+"ref": "95149"
+},
+{
+"spider": "usps",
+"name": null,
+"brand": null,
+"oh": "Mo-Fr 09:30-17:00; Sa 10:00-15:00",
+"lat": 37.804755,
+"lon": -122.433872,
+"addr": "3749 BUCHANAN ST",
+"ref": "1371852"
+},
+{
+"spider": "usps",
+"name": null,
+"brand": null,
+"oh": "Mo-Fr 08:30-17:00; Sa 09:00-16:30",
+"lat": 37.799699,
+"lon": -122.435152,
+"addr": "2055 LOMBARD ST",
+"ref": "1371854"
+},
+{
+"spider": "usps",
+"name": null,
+"brand": null,
+"oh": null,
+"lat": 37.805163,
+"lon": -122.411614,
+"addr": "2200 POWELL ST",
+"ref": "1440884"
+},
+{
+"spider": "usps",
+"name": null,
+"brand": null,
+"oh": "Mo-Fr 09:30-17:00; Sa 09:30-13:00",
+"lat": 37.801004,
+"lon": -122.409063,
+"addr": "1640 STOCKTON ST",
+"ref": "1375250"
+},
+{
+"spider": "usps",
+"name": null,
+"brand": null,
+"oh": "Mo-Fr 08:00-18:00; Sa 08:00-15:00",
+"lat": 37.789972,
+"lon": -122.419187,
+"addr": "1400 PINE ST",
+"ref": "1377557"
+},
+{
+"spider": "apple",
+"name": "Apple Store",
+"brand": "Apple Store",
+"oh": "Mo-Sa 10:00-20:00; Su 11:00-19:00",
+"lat": 37.800415,
+"lon": -122.438363,
+"addr": "2125 Chestnut Street",
+"ref": "R217"
+},
+{
+"spider": "crunch_fitness",
+"name": "Crunch Fitness",
+"brand": "Crunch Fitness",
+"oh": null,
+"lat": 37.79827,
+"lon": -122.42213,
+"addr": "2330 Polk St",
+"ref": "107"
+},
+{
+"spider": "crunch_fitness",
+"name": "Crunch Fitness",
+"brand": "Crunch Fitness",
+"oh": null,
+"lat": 37.797857,
+"lon": -122.432632,
+"addr": "1725 Union St",
+"ref": "145"
+},
+{
+"spider": "crunch_fitness",
+"name": "Crunch Fitness",
+"brand": "Crunch Fitness",
+"oh": null,
+"lat": 37.800406,
+"lon": -122.4443,
+"addr": "2324 Chestnut St",
+"ref": "27"
+},
+{
+"spider": "barrys",
+"name": "Barry's",
+"brand": "Barry's",
+"oh": null,
+"lat": 37.7998277,
+"lon": -122.43878089999998,
+"addr": "2246 Lombard Street, San Francisco, CA, USA",
+"ref": "11819620"
+},
+{
+"spider": "paper_source_us",
+"name": "Paper Source",
+"brand": "Paper Source",
+"oh": "Mo-Tu,Sa 10:00-19:00; We-Fr 10:00-20:00; Su 11:00-18:00",
+"lat": 37.787682,
+"lon": -122.433856,
+"addr": "1925 Fillmore Street",
+"ref": "4060"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.799262,
+"lon": -122.441847,
+"addr": "2446 Lombard St.",
+"ref": "kristopher-mcardle-drkm07sbmak"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.799412,
+"lon": -122.44205,
+"addr": "2444 Lombard St.",
+"ref": "deborah-mc-ardle-bc0f97z5vak"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.788315,
+"lon": -122.409833,
+"addr": "490 Post Street Suite 1606",
+"ref": "jake-stewart-qmns13z4000"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.785936,
+"lon": -122.43633,
+"addr": "2184 Sutter Street",
+"ref": "lilly-wong-1kc791ys000"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.792532,
+"lon": -122.422502,
+"addr": "1820 Van Ness Avenue",
+"ref": "alan-chan-6rhjv1ys000"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.799353,
+"lon": -122.437378,
+"addr": "3288 Steiner Street Suite 200A",
+"ref": "victor-bull-35g6z5h9hal"
+},
+{
+"spider": "state_farm_us",
+"name": "State Farm",
+"brand": "State Farm",
+"oh": null,
+"lat": 37.785777,
+"lon": -122.439803,
+"addr": "1732 Divisadero St",
+"ref": "joe-freund-0040n3vl000"
+},
+{
+"spider": "phillips_66_conoco_76",
+"name": "FISHERMANS WHARF GAS AND SERVICES",
+"brand": "76",
+"oh": null,
+"lat": 37.805686,
+"lon": -122.414992,
+"addr": "490 BAY ST",
+"ref": "0000903181"
+},
+{
+"spider": "phillips_66_conoco_76",
+"name": "GAWFCO ENTERPRISES INC",
+"brand": "76",
+"oh": "24/7",
+"lat": 37.799297,
+"lon": -122.442413,
+"addr": "2498 LOMBARD ST",
+"ref": "0000848713"
+},
+{
+"spider": "lululemon_ca_us",
+"name": "Lululemon",
+"brand": "Lululemon",
+"oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+"lat": 37.7885508,
+"lon": -122.4335194,
+"addr": "2040 Fillmore Street",
+"ref": "10527"
+},
+{
+"spider": "lululemon_ca_us",
+"name": "Lululemon",
+"brand": "Lululemon",
+"oh": "Mo-Su 10:00-19:00",
+"lat": 37.7974116,
+"lon": -122.4318485,
+"addr": "1981 Union Street",
+"ref": "10130"
+},
+{
+"spider": "trader_joes_us",
+"name": "Trader Joe's",
+"brand": "Trader Joe's",
+"oh": "Mo-Su 08:00-21:00",
+"lat": 37.80552,
+"lon": -122.41374,
+"addr": "401 Bay St",
+"ref": "19"
+},
+{
+"spider": "trader_joes_us",
+"name": "Trader Joe's",
+"brand": "Trader Joe's",
+"oh": "Mo-Su 09:00-21:00",
+"lat": 37.79065,
+"lon": -122.41799,
+"addr": "1095 Hyde St",
+"ref": "200"
+},
+{
+"spider": "whole_foods",
+"name": "Whole Foods Market",
+"brand": "Whole Foods Market",
+"oh": "Mo-Su 08:00-21:00",
+"lat": 37.790119,
+"lon": -122.423249,
+"addr": "1765 California St",
+"ref": "10044"
+},
+{
+"spider": "blue_bottle_coffee",
+"name": "Blue Bottle Coffee",
+"brand": "Blue Bottle Coffee",
+"oh": null,
+"lat": 37.792362,
+"lon": -122.435477,
+"addr": "2453 Fillmore Street",
+"ref": "pacific-heights"
+},
+{
+"spider": "athleta",
+"name": "Athleta",
+"brand": "Athleta",
+"oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+"lat": 37.7903525,
+"lon": -122.4338622,
+"addr": "2226 Fillmore Street",
+"ref": "4781"
+}
+]

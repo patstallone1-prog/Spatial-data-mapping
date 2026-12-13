@@ -291,6 +291,12 @@ const bootLoad = { shown: 0, stage: 0, since: performance.now(), figure: 0, peak
 //: the bar of its own -- [from, to, seconds expected] -- and the page's first build is the first
 //: two fifths. (The bar ran to 99% at the first frame once and sat there for the rest.)
 const CITY_LOAD_STAGES = [[0.40, 0.74, 44], [0.74, 0.80, 5], [0.80, 1, 20]];
+//: City mode's area [south, west, north, east]: the Marina, Cow Hollow, Pacific Heights and
+//: Russian Hill (docs/city-neighbourhoods.json city_area_bbox, held to the corridor region's own
+//: west and north edges). Here, ahead of every part that asks (module 30 CITY_AREA, module 23).
+const KB_CITY_AREA_BBOX = [37.7869, -122.4475, 37.8095, -122.4104];
+//: The Marina's own box, City mode's first area (Greenwich to the water, Lyon to Laguna).
+const KB_MARINA_BBOX = [37.7983, -122.4478, 37.8082, -122.4310];
 const CITY_BOOT_SHARE = 0.40 / 0.80;
 function cityLoadWanted() {
   if (typeof META !== "undefined" && (META || ATTACH)) return false;

@@ -1,0 +1,342 @@
+{
+ "schema": "kerbside.neighbourhood_parity/1",
+ "about": "The four City-mode neighbourhoods side by side: how much of each is drawn from what (docs/124).",
+ "neighbourhoods": [
+  "Marina",
+  "Cow Hollow",
+  "Pacific Heights",
+  "Russian Hill"
+ ],
+ "coverage_measures": {
+  "buildings_measured_height": {
+   "of": "buildings whose height is read from the lidar",
+   "least_share_of_marina": 0.95
+  },
+  "buildings_coloured": {
+   "of": "buildings with a wall colour",
+   "least_share_of_marina": 0.85
+  },
+  "buildings_facade": {
+   "of": "buildings with a facade reading",
+   "least_share_of_marina": 0.85
+  },
+  "buildings_addressed": {
+   "of": "buildings with an address",
+   "least_share_of_marina": 0.9
+  },
+  "buildings_room_plan": {
+   "of": "buildings with an inferred room plan (sf-corridor-interiors)",
+   "least_share_of_marina": 0.9
+  },
+  "homes_window_openings": {
+   "of": "homes with window openings read from photographs",
+   "least_share_of_marina": 0.55
+  },
+  "shops_storefront_plan": {
+   "of": "buildings with shops that have a storefront exterior plan",
+   "least_share_of_marina": 0.85
+  },
+  "shops_tenant_names": {
+   "of": "buildings with shops whose tenants are named (OSM and Overture everywhere)",
+   "least_share_of_marina": 0.8
+  },
+  "shops_opening_hours": {
+   "of": "buildings with shops whose real opening hours are known",
+   "least_share_of_marina": 0.6
+  },
+  "shops_observed_front": {
+   "of": "buildings with shops whose storefront was read from photographs",
+   "least_share_of_marina": 0.6
+  },
+  "streets_kerb_lines": {
+   "of": "street length with the city's kerb lines both sides",
+   "least_share_of_marina": 0.85
+  },
+  "streets_parking_census": {
+   "of": "street length counted by the SFMTA parking census",
+   "least_share_of_marina": 0.8
+  },
+  "streets_lot_lines": {
+   "of": "street length with a lot line beside it",
+   "least_share_of_marina": 0.85
+  },
+  "junctions_ramps": {
+   "of": "junctions with the city's curb-ramp records",
+   "least_share_of_marina": 0.85
+  },
+  "junctions_high_confidence": {
+   "of": "junctions drawn with high confidence (docs/74)",
+   "least_share_of_marina": 0.85
+  },
+  "trees_measured_crown": {
+   "of": "surveyed street trees whose crown is read from the lidar",
+   "least_share_of_marina": 0.55
+  },
+  "homes_census_tract": {
+   "of": "homes in a census tract with its own household profile",
+   "least_share_of_marina": 0.95
+  },
+  "stops_served": {
+   "of": "the city's bus stops with a Muni line running to them in the game",
+   "least_share_of_marina": 0.85
+  }
+ },
+ "pending": {
+  "shops_opening_hours": "OpenStreetMap and All the Places were read for the whole area (scripts/build_opening_hours.py --overpass --atp): Russian Hill matches the Marina, but Union Street's boutiques carry few hours tags (Cow Hollow 6%); Google Places hours (paid, the owner's call) or a walk-past survey closes it",
+  "shops_observed_front": "observed storefronts are the kerbfront lab's hand-picked Marina fronts (docs/69); an Opus reading of Cow Hollow's, Pacific Heights' and Russian Hill's fronts is a paid run (about $0.20 a wall)"
+ },
+ "by_neighbourhood": {
+  "Marina": {
+   "area_km2": 1.984,
+   "counts": {
+    "bike_racks": 76.0,
+    "buildings": 2234.0,
+    "buildings_addressed": 2184.0,
+    "buildings_coloured": 1850.0,
+    "buildings_facade": 1761.0,
+    "buildings_measured_height": 2207.0,
+    "buildings_room_plan": 2198.0,
+    "bus_stops": 45.0,
+    "homes": 2003.0,
+    "homes_census_tract": 2003.0,
+    "homes_window_openings": 518.0,
+    "islands": 90.0,
+    "junctions": 121.0,
+    "junctions_high_confidence": 79.0,
+    "junctions_ramps": 105.0,
+    "shops": 230.0,
+    "shops_observed_front": 72.0,
+    "shops_opening_hours": 59.0,
+    "shops_storefront_plan": 219.0,
+    "shops_tenant_names": 82.0,
+    "stops_served": 45.0,
+    "street_lights": 501.0,
+    "street_m": 25784.5,
+    "streets_kerb_lines": 25727.4,
+    "streets_lot_lines": 23614.9,
+    "streets_parking_census": 24814.0,
+    "trees": 1933.0,
+    "trees_measured_crown": 403.0
+   },
+   "coverage": {
+    "buildings_measured_height": 0.988,
+    "buildings_coloured": 0.828,
+    "buildings_facade": 0.788,
+    "buildings_addressed": 0.978,
+    "buildings_room_plan": 0.984,
+    "homes_window_openings": 0.259,
+    "shops_storefront_plan": 0.952,
+    "shops_tenant_names": 0.357,
+    "shops_opening_hours": 0.257,
+    "shops_observed_front": 0.313,
+    "streets_kerb_lines": 0.998,
+    "streets_parking_census": 0.962,
+    "streets_lot_lines": 0.916,
+    "junctions_ramps": 0.868,
+    "junctions_high_confidence": 0.653,
+    "trees_measured_crown": 0.208,
+    "homes_census_tract": 1.0,
+    "stops_served": 1.0
+   },
+   "density": {
+    "buildings_per_km2": 1126.0,
+    "shops_share": 0.103,
+    "street_km": 25.78,
+    "trees_per_street_km": 75.0,
+    "street_lights_per_street_km": 19.4,
+    "bike_racks_per_street_km": 2.9,
+    "bus_stops_per_street_km": 1.7,
+    "islands_per_junction": 0.74
+   }
+  },
+  "Cow Hollow": {
+   "area_km2": 0.75,
+   "counts": {
+    "bike_racks": 58.0,
+    "buildings": 1714.0,
+    "buildings_addressed": 1661.0,
+    "buildings_coloured": 1438.0,
+    "buildings_facade": 1387.0,
+    "buildings_measured_height": 1613.0,
+    "buildings_room_plan": 1680.0,
+    "bus_stops": 27.0,
+    "homes": 1431.0,
+    "homes_census_tract": 1431.0,
+    "homes_window_openings": 229.0,
+    "islands": 27.0,
+    "junctions": 59.0,
+    "junctions_high_confidence": 51.0,
+    "junctions_ramps": 59.0,
+    "shops": 283.0,
+    "shops_observed_front": 37.0,
+    "shops_opening_hours": 18.0,
+    "shops_storefront_plan": 258.0,
+    "shops_tenant_names": 87.0,
+    "stops_served": 27.0,
+    "street_lights": 144.0,
+    "street_m": 14530.6,
+    "streets_kerb_lines": 14507.1,
+    "streets_lot_lines": 14506.2,
+    "streets_parking_census": 14248.9,
+    "trees": 1413.0,
+    "trees_measured_crown": 246.0
+   },
+   "coverage": {
+    "buildings_measured_height": 0.941,
+    "buildings_coloured": 0.839,
+    "buildings_facade": 0.809,
+    "buildings_addressed": 0.969,
+    "buildings_room_plan": 0.98,
+    "homes_window_openings": 0.16,
+    "shops_storefront_plan": 0.912,
+    "shops_tenant_names": 0.307,
+    "shops_opening_hours": 0.064,
+    "shops_observed_front": 0.131,
+    "streets_kerb_lines": 0.998,
+    "streets_parking_census": 0.981,
+    "streets_lot_lines": 0.998,
+    "junctions_ramps": 1.0,
+    "junctions_high_confidence": 0.864,
+    "trees_measured_crown": 0.174,
+    "homes_census_tract": 1.0,
+    "stops_served": 1.0
+   },
+   "density": {
+    "buildings_per_km2": 2285.3,
+    "shops_share": 0.165,
+    "street_km": 14.53,
+    "trees_per_street_km": 97.2,
+    "street_lights_per_street_km": 9.9,
+    "bike_racks_per_street_km": 4.0,
+    "bus_stops_per_street_km": 1.9,
+    "islands_per_junction": 0.46
+   }
+  },
+  "Pacific Heights": {
+   "area_km2": 1.999,
+   "counts": {
+    "bike_racks": 88.0,
+    "buildings": 3169.0,
+    "buildings_addressed": 3098.0,
+    "buildings_coloured": 2414.0,
+    "buildings_facade": 2477.0,
+    "buildings_measured_height": 3068.0,
+    "buildings_room_plan": 3117.0,
+    "bus_stops": 65.0,
+    "homes": 2935.0,
+    "homes_census_tract": 2935.0,
+    "homes_window_openings": 451.0,
+    "islands": 12.0,
+    "junctions": 139.0,
+    "junctions_high_confidence": 126.0,
+    "junctions_ramps": 138.0,
+    "shops": 233.0,
+    "shops_observed_front": 1.0,
+    "shops_opening_hours": 34.0,
+    "shops_storefront_plan": 217.0,
+    "shops_tenant_names": 69.0,
+    "stops_served": 65.0,
+    "street_lights": 822.0,
+    "street_m": 33643.0,
+    "streets_kerb_lines": 33436.2,
+    "streets_lot_lines": 33598.1,
+    "streets_parking_census": 32639.5,
+    "trees": 4799.0,
+    "trees_measured_crown": 585.0
+   },
+   "coverage": {
+    "buildings_measured_height": 0.968,
+    "buildings_coloured": 0.762,
+    "buildings_facade": 0.782,
+    "buildings_addressed": 0.978,
+    "buildings_room_plan": 0.984,
+    "homes_window_openings": 0.154,
+    "shops_storefront_plan": 0.931,
+    "shops_tenant_names": 0.296,
+    "shops_opening_hours": 0.146,
+    "shops_observed_front": 0.004,
+    "streets_kerb_lines": 0.994,
+    "streets_parking_census": 0.97,
+    "streets_lot_lines": 0.999,
+    "junctions_ramps": 0.993,
+    "junctions_high_confidence": 0.906,
+    "trees_measured_crown": 0.122,
+    "homes_census_tract": 1.0,
+    "stops_served": 1.0
+   },
+   "density": {
+    "buildings_per_km2": 1585.3,
+    "shops_share": 0.074,
+    "street_km": 33.64,
+    "trees_per_street_km": 142.6,
+    "street_lights_per_street_km": 24.4,
+    "bike_racks_per_street_km": 2.6,
+    "bus_stops_per_street_km": 1.9,
+    "islands_per_junction": 0.09
+   }
+  },
+  "Russian Hill": {
+   "area_km2": 1.062,
+   "counts": {
+    "bike_racks": 52.0,
+    "buildings": 2055.0,
+    "buildings_addressed": 1981.0,
+    "buildings_coloured": 1769.0,
+    "buildings_facade": 1740.0,
+    "buildings_measured_height": 1975.0,
+    "buildings_room_plan": 2036.0,
+    "bus_stops": 33.0,
+    "homes": 1888.0,
+    "homes_census_tract": 1887.0,
+    "homes_window_openings": 534.0,
+    "islands": 17.0,
+    "junctions": 104.0,
+    "junctions_high_confidence": 85.0,
+    "junctions_ramps": 101.0,
+    "shops": 167.0,
+    "shops_observed_front": 2.0,
+    "shops_opening_hours": 43.0,
+    "shops_storefront_plan": 164.0,
+    "shops_tenant_names": 59.0,
+    "stops_served": 32.0,
+    "street_lights": 253.0,
+    "street_m": 19738.3,
+    "streets_kerb_lines": 19546.0,
+    "streets_lot_lines": 19581.7,
+    "streets_parking_census": 19397.8,
+    "trees": 2195.0,
+    "trees_measured_crown": 273.0
+   },
+   "coverage": {
+    "buildings_measured_height": 0.961,
+    "buildings_coloured": 0.861,
+    "buildings_facade": 0.847,
+    "buildings_addressed": 0.964,
+    "buildings_room_plan": 0.991,
+    "homes_window_openings": 0.283,
+    "shops_storefront_plan": 0.982,
+    "shops_tenant_names": 0.353,
+    "shops_opening_hours": 0.257,
+    "shops_observed_front": 0.012,
+    "streets_kerb_lines": 0.99,
+    "streets_parking_census": 0.983,
+    "streets_lot_lines": 0.992,
+    "junctions_ramps": 0.971,
+    "junctions_high_confidence": 0.817,
+    "trees_measured_crown": 0.124,
+    "homes_census_tract": 0.999,
+    "stops_served": 0.97
+   },
+   "density": {
+    "buildings_per_km2": 1935.0,
+    "shops_share": 0.081,
+    "street_km": 19.74,
+    "trees_per_street_km": 111.2,
+    "street_lights_per_street_km": 12.8,
+    "bike_racks_per_street_km": 2.6,
+    "bus_stops_per_street_km": 1.7,
+    "islands_per_junction": 0.16
+   }
+  }
+ }
+}
