@@ -221,6 +221,7 @@ def test_an_indented_entrance_has_its_two_return_walls_back_and_soffit() -> None
         f"import * as THREE from {json.dumps(THREE.as_uri())};",
         "const DOOR_HEIGHT_M = 2.1;",
         _consts(js, "RECESS_WALL_T_M"),
+        _consts(js, "RECESS_WALL_INSET_M"),
         "const recessWallMaterial = new THREE.MeshBasicMaterial();",
         _extract("recessRevealWalls", js),
         """
@@ -239,11 +240,12 @@ console.log(JSON.stringify(parts));
         # Outside the recess, its inner face on the recess's side; the whole depth; street to head.
         inner = p["x1"] if side < 0 else p["x0"]
         assert inner == pytest.approx(side * 0.65, abs=1e-6)
-        assert p["z0"] == pytest.approx(0, abs=1e-6) and p["z1"] >= 1.6
+        # (Begun just behind the facade's face: in its plane their edges showed through the wall.)
+        assert 0.005 < p["z0"] < 0.03 and p["z1"] >= 1.6
         assert p["y0"] <= 10 and p["y1"] == pytest.approx(10.5 + 2.1, abs=1e-6)
     assert len([p for p in parts if p["part"] == "back"]) == 2
     soffit = [p for p in parts if p["part"] == "soffit"]
-    assert len(soffit) == 1 and soffit[0]["y0"] == pytest.approx(12.6, abs=1e-6)
+    assert len(soffit) == 1 and soffit[0]["y0"] == pytest.approx(12.6, abs=1e-6) and soffit[0]["z0"] > 0.005
 
 
 def test_the_recess_walls_are_drawn_with_the_stoop_and_stand_down_for_a_home_shell() -> None:
@@ -252,7 +254,7 @@ def test_the_recess_walls_are_drawn_with_the_stoop_and_stand_down_for_a_home_she
     assert "door.recessWalls = recessRevealWalls(door, plan);" in stoop
     assert stoop.index("group.add(door.recessWalls);") < stoop.index("group.traverse(")
     doors = _extract("updateDoors", js)
-    assert "if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell;" in doors
+    assert "if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell && !door.entry.way?._hasDesignedFront;" in doors
     assert "door.recessWalls = null;" in _extract("hideDoor", js)
 
 
