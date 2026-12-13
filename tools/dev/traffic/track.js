@@ -130,7 +130,10 @@ while (performance.now() - t0 < DURATION_S * 1000) {
           s.q = best ? { lead: best, since: now, gap: bg, went: 0, gone: false, why: {} } : null;
         } else {
           const lead = byId.get(s.q.lead);
-          if (!s.q.went && lead && (lead.speed || 0) > 0.6) s.q.went = now;
+          if (!s.q.went && lead && (lead.speed || 0) > 0.6 && D.cars.get(s.q.lead)?.reason !== "backing up") s.q.went = now;   // (one backing up is not one moving off)
+          // What the rules have, a second after the one ahead is seen to move: who this driver is
+          // following and how fast the rules have each of them.
+          if (s.q.went && !s.q.sim && now - s.q.went > 1000) { const a = D.cars.get(v.id), b = D.cars.get(s.q.lead); s.q.sim = { follows: a?.leader === s.q.lead ? "same" : a?.leader === null || a?.leader === undefined ? `none [${a?.blockerKind || "-"}]` : (byId.get(a.leader)?.model || String(a.leader).slice(0, 12)), v: r1(a?.v ?? -1), lead_v: r1(b?.v ?? -1), lead_drawn: r1(lead.speed || 0), lead_why: b?.reason, held: (a?.heldDrawn || 0) > (D.nowS || 0) }; }
           if (s.q.went) { const k = v.reason || "-"; s.q.why[k] = (s.q.why[k] || 0) + 1; }
           if (!lead) s.q = null;
         }
@@ -139,7 +142,7 @@ while (performance.now() - t0 < DURATION_S * 1000) {
           const lag = (now - s.q.went) / 1000, Q = out.queue_starts;
           Q.n += 1; Q.sum += lag; Q[lag < 0.6 ? "under 0.6 s" : lag < 1.5 ? "0.6-1.5 s" : lag < 3 ? "1.5-3 s" : "over 3 s"] += 1;
           const top = Object.entries(s.q.why).sort((a, b) => b[1] - a[1])[0]?.[0] || "-";
-          if (lag >= 1.5) { Q.why[top] = (Q.why[top] || 0) + 1; if (Q.examples.length < 10) Q.examples.push({ id: v.id, lag: r1(lag), gap: r1(s.q.gap), why: s.q.why, from_you: Math.round(Math.hypot(v.x - me.x, v.z - me.z)) }); }
+          if (lag >= 1.5) { Q.why[top] = (Q.why[top] || 0) + 1; if (Q.examples.length < 24) Q.examples.push({ id: v.id, lag: r1(lag), gap: r1(s.q.gap), why: s.q.why, sim: s.q.sim, from_you: Math.round(Math.hypot(v.x - me.x, v.z - me.z)) }); }
         }
         s.q.gone = true;
       }

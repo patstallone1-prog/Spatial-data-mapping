@@ -48,17 +48,32 @@ same point to the centimetre: everyone behind a store's till was put at the till
 (`placeInShop`), two and three figures in one another, shimmering. Each has their own place along
 it now.
 
+## In the page
+
+Four rush-hour runs of the tracker (clock held at 17:30, four minutes each) on this work. Runs
+differ a great deal with where the load falls, so one run is not a measure:
+
+| run | cars stood 60 s+ | 120 s+ |
+|---|---|---|
+| before the changes in the table above (two runs) | 83, 79 | 4, 8 |
+| with them, part way (two runs) | 126, 157 | 55, 48 |
+| the finished code (`docs/traffic-audits/2026-12-13-track-rush.json`) | 15 | 0 |
+
+`queue_starts` in the last run: 17 cars stood behind another that moved off; 8 followed inside
+0.6 s. Of the 9 slower, a probe of what the rules had at that moment (`sim` in each example)
+showed 4 were behind a car *backing up* (drawn moving, not moving off: the tracker no longer
+counts those), 3 were not following that car at all (giving way at a junction, a parked car, a
+cab), and 1 was a real 5 s lag after backing up itself.
+
 ## Not fixed
 
-- **Rush-hour gridlock.** At 17:30 held, the tracker still counts 126 cars stood a minute and
-  more in four minutes (`docs/traffic-audits/2026-12-13-track-rush.json`; that run was before the
-  last three changes above: told parked cars at the last check, mutual holds, the till). The
-  heads are now mostly a light (a queue from the next junction reaching back: "the way out is
-  blocked", then red again), a bus or cab stood in the lane, and someone stood in the road. The
-  held clock replays one six-minute window, so the load only grows: the real clock was 1 stall in
-  four minutes at a quiet hour and 71 at a busy one (docs/121).
-- **Who stands in the road for a minute** (a patrol car waited 66 s for one) was not found.
-- Passing a bus at its stop, or a queue, by the other lane is refused by design (2,312 refusals
-  for a same-way car in the passing corridor, 398 for one coming).
-- The last three changes were tested in node and not run in the page. Nobody has watched any of
-  it; the glass fix rests on one picture and one list.
+- **Rush-hour jams are not shown to be fixed.** One good run (15) after two bad ones (126, 157)
+  on nearly the same code is not proof; the heads left are a light with the next junction's
+  queue reaching back, a bus or cab stood in the lane, and someone stood in the road.
+- **Who stands in the road for a minute** (a patrol car waited 66 s for one; a driver "giving
+  way" 27 s to someone crossing) was not found.
+- Passing a bus at its stop, or a queue, by the other lane is refused by design.
+- A change tried and taken out: letting a car squeezed under half a queue's room go with the one
+  ahead. No gain in the page, and three times the close snaps in its one run.
+- Nobody has watched any of it. The glass fix rests on one picture and one list, and was not
+  pictured again after the change.
