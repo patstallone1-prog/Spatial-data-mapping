@@ -3358,7 +3358,7 @@ export class Drivers {
         // (Moving off behind one that is itself moving off as fast: they go together. It is where
         // the one ahead WAS that this step is tried against -- a queue stood close was held car
         // by car until each had drawn clear of the next.)
-        if (queued && vNow > 0 && (this.cars.get(oid)?.v ?? -1) >= vNow - 0.15 && into(b.body, ob, 0.25) <= 0) return;
+        if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.25) <= 0) return; }
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
         if (later <= 0) return;
