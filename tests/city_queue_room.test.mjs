@@ -173,3 +173,28 @@ test("the motion record (docs/120): what the sampler counted before and after, a
   assert.ok(a.pivots / a.moving_s < (b.pivots / b.moving_s) / 3, "pivots");
   assert.ok(share(a, "backward_s", "moving_s") < 0.005 && share(a, "glide_s", "moving_s") < 0.005);
 });
+
+test("a queue moves off together: stood close, nobody waits for the car ahead to draw clear", () => {
+  const S = avenues(), D = new Drivers(S);
+  const route = S.route(at(S, 360, 0), at(S, 360, 720), "drive");
+  const P = D.passages(route)[0], node = route.ids[P.i0], bearing = Math.atan2(route.pts[P.i0][0] - route.pts[P.i0 - 1][0], route.pts[P.i0][1] - route.pts[P.i0 - 1][1]);
+  let t0 = 0;
+  for (let t = 0; t < TRAFFIC.signal_cycle_s; t += 0.25) if (signalAt(S, node, bearing, t) !== "red" && signalAt(S, node, bearing, t + 0.25) === "red") { t0 = t + 0.25; break; }
+  const ids = ["a", "b", "c", "d", "e", "f"], cars = ids.map((id, k) => car(id, route, 70 - k * 14));
+  for (const c of cars) { const d0 = c.sched(0); c.sched = (ts) => Math.min(route.length, d0 + Math.max(0, ts - t0) * 11); c.unsched = (d) => t0 + (d - d0) / 11; }
+  let squeezed = false, least = Infinity; const went = {};
+  for (let t = t0; t < t0 + 40; t += 0.05) {
+    const res = D.step(0.05, t, cars, []);
+    oneLane(D, ids);
+    // Once stood at the red, set 1.3 m apart (as a queue is where one crept up, or was set back).
+    if (!squeezed && t > t0 + 8 && ids.every((id) => D.stateOf(id).v < 0.01)) { squeezed = true; const lead = D.stateOf("a").d; ids.forEach((id, k) => { D.stateOf(id).d = lead - k * (LEN + 1.3); }); continue; }
+    if (squeezed) {
+      for (const c of res.cars) if (went[c.id] === undefined && c.v > 0.5) went[c.id] = t;
+      const ds = ids.map((id) => D.stateOf(id).d);
+      for (let k = 1; k < ds.length; k += 1) least = Math.min(least, ds[k - 1] - ds[k] - LEN);
+    }
+  }
+  assert.ok(squeezed && went.a !== undefined && went.f !== undefined, "they stood, and went");
+  assert.ok(went.f - went.a < 0.4, `the last moved off ${(went.f - went.a).toFixed(2)} s after the first`);
+  assert.ok(least >= 1.2, `and none closed up as they went (${least.toFixed(2)} m)`);
+});

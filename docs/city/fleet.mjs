@@ -2978,7 +2978,7 @@ export class City {
 // what is in its way: ``step`` says so, at what speed. How far behind its day a car falls by all
 // that (``delay``) it keeps when it goes out of sight, so it does not jump.
 
-export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
+export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, reopen_ms: 0.35, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
   stop_line_m: 5, stop_sign_s: 1.4, signal_cycle_s: 42, green_s: 18, amber_s: 3, person_half_m: 0.35,
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
@@ -3631,7 +3631,7 @@ export class Drivers {
             near(out.x, out.z, 8, (oid) => {
               if (jammed || oid === c.id) return;
               const op = pos.get(oid), ost = this.cars.get(oid);
-              if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) jammed = true;
+              if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) { jammed = true; st.waitsOn = oid; }
             });
             // (Not a parked car the page has told of -- ``told``: that is gone round on the far
             // side of the junction, not a street stood full; held for it, nobody entered at all.)
@@ -3710,7 +3710,7 @@ export class Drivers {
               if (!o.entered && this.cars.get(o.id)?.reason === "the car ahead") continue;
               if (!crosses(claim, o)) continue;
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
-              if (v < target) { target = v; reason = "giving way"; }
+              if (v < target) { target = v; reason = "giving way"; st.waitsOn = o.id; }
               break;
             }
           }
@@ -3761,7 +3761,15 @@ export class Drivers {
         // off its bumper at 28 mph for as long as that lasted, and drove into it the moment it
         // stopped short -- three of seven crashes in three minutes of a weekday morning, 2026-11-21.
         // Short of its room it is slower than the one ahead until it has it.)
-        const v = Math.max(0, Math.min(lead < 1.5 ? Infinity : Math.max(lead - 2, lead + (gap - st.v * headway * T.follow_share) / T.follow_s), lead + gap / headway, Math.sqrt(2 * T.brake * Math.max(0, gap)) + lead));
+        // A queue moves off TOGETHER (the owner, 12-13: "all cars in a queue ... starting movement
+        // at the same time and just keeping space between rather than each waiting for the one
+        // ahead"). Stood nearer than its standing room (``gap`` < 0: set there, or crept up), a
+        // car was held until the one ahead had drawn the whole room clear -- 6 and 7 s behind a
+        // crawling line. With a queue's room to its bumper it goes as the one ahead goes, a
+        // little slower once they are rolling (the room comes back), from the moment that one moves.
+        const bumper = gap + T.gap_m;
+        const close = gap >= 0 ? lead + gap / headway : bumper >= T.queue_gap_m * 0.5 ? lead - (lead < T.queue_pace_ms ? 0 : Math.min(T.reopen_ms, -gap / headway)) : 0;
+        const v = Math.max(0, Math.min(lead < 1.5 ? Infinity : Math.max(lead - 2, lead + (gap - st.v * headway * T.follow_share) / T.follow_s), close, Math.sqrt(2 * T.brake * Math.max(0, gap)) + lead));
         if (v < target) { target = v; reason = "the car ahead"; st.leader = o.id; }
         // (The one ahead stopped dead -- hit, or shut in: as hard as it takes, not the usual braking.)
         if (st.v > lead + 0.5 && gap < 30) hard = Math.max(hard, (st.v * st.v - lead * lead) / (2 * Math.max(0.4, gap - 0.5)));
@@ -4599,11 +4607,11 @@ export class Drivers {
   stop(id, hit) { const st = this.cars.get(id); if (st) { st.hit = hit; st.v = 0; } }
   //: A car's distance along its leg and its speed, while it is driven here.
   stateOf(id) { return this.cars.get(id) || null; }
-  //: ``id`` is held where it stands a moment (0.3 s, renewed by the page each frame it still holds):
+  //: ``id`` is held where it stands a moment (0.12 s, renewed by the page each frame it still holds):
   //: as drawn it is up against ``by`` -- a body turned as it swings, a car set over onto the road,
   //: a parked car's corner -- though the rules' own picture has the two apart. Blocked, as by
   //: anything it would drive into: it waits, backs off a knot, and is put on past one that lasts.
-  holdDrawn(id, by) { const st = this.cars.get(id); if (st) { st.heldDrawn = (this.nowS || 0) + 0.3; st.heldBy = by; } }
+  holdDrawn(id, by) { const st = this.cars.get(id); if (st) { st.heldDrawn = (this.nowS || 0) + 0.12; st.heldBy = by; } }
   //: A car is where it is DRAWN (2026-12-12). The page draws each car on from where it drew it
   //: last -- no faster than its wheels go, never through a wall, off the road or into another
   //: (view.mjs glideCar, the close lock, solid.mjs) -- so a car can be drawn short of where the
