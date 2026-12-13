@@ -641,6 +641,8 @@ function guestTick({ eye, dist, firstPerson, at, dt }) {
   foliageMotion?.update(performance.now(),at);
   treeNearStep(at, performance.now(), camera.position.y - at.y);
   leafLitterStep(at, performance.now(), camera.position.y - at.y);
+  // (Its leaves seen through as the host's are, in its own frame: module 17.)
+  leafSeeThroughStep(camera.position, at, performance.now(), ROOT_INVERSE);
   if (cullDetailByDistance(frameCount) || frameCount % DETAIL_REINDEX_FRAMES === 0) cullLabelsByDistance(frameCount);
   frameCount += 1;
   updateDoors(dt);

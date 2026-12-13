@@ -124,6 +124,87 @@ if (vegetationLibrary?.barkGrain && !HEADSET) vegetationLibrary.barkGrain(shared
 //: Metres to the unit tree, about: a street tree is drawn a few times its unit size.
 const TREE_UNIT_M = 5;
 
+// ---- leaves you see through ----
+//
+// Leaves between the eye and the walker, or round the eye itself as the camera goes through a
+// crown, thin to a faint stipple and the outlines of their cards (the user, 2026-12-12), quickly as
+// a crown comes into the way and back as it clears. One set of uniforms for every leaf material
+// (LEAF_SEE): the eye and the walker's chest in the page's own frame, and how far it is faded
+// now (``fade``, 0 to 1: the frame's test, leafSeeThroughStep, eased). The cards keep their
+// alpha test and their shadows; a leaf faded is a leaf discarded at most pixels, so nothing is
+// sorted and no program changes as it fades.
+//: How fast the leaves thin as a crown comes into the way, and fill again as it clears (per second).
+const LEAF_SEE_IN_PER_S = 7, LEAF_SEE_OUT_PER_S = 2.2;
+//: The tube from the eye to the walker that is cleared: its radius at the eye and at the walker
+//: (m), and the ball round the eye cleared as the camera goes through a crown (m).
+const LEAF_SEE_EYE_R = 2.4, LEAF_SEE_FOCUS_R = 1.5, LEAF_SEE_BALL_R = 3.2;
+//: The share of a faded leaf's pixels still drawn (with its cards' edges): the faint veil.
+const LEAF_SEE_KEEP = 0.1;
+const LEAF_SEE = { eye: { value: new THREE.Vector3() }, focus: { value: new THREE.Vector3() }, fade: { value: 0 },
+  rootInv: { value: new THREE.Matrix4() }, at: 0, want: 0, stats: { frames: 0, faded: 0, crowns: 0 } };
+function leafSeeThrough(material) {
+  if (!material || material.userData.leafSee) return material;
+  material.userData.leafSee = true;
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.uniforms.kbLeafEye = LEAF_SEE.eye; shader.uniforms.kbLeafFocus = LEAF_SEE.focus;
+    shader.uniforms.kbLeafFade = LEAF_SEE.fade; shader.uniforms.kbLeafRootInv = LEAF_SEE.rootInv;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vKbLeaf;\nuniform mat4 kbLeafRootInv;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n  {\n    vec4 kbLeafP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n    kbLeafP = instanceMatrix * kbLeafP;\n#endif\n    vKbLeaf = (kbLeafRootInv * modelMatrix * kbLeafP).xyz;\n  }");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
+      "#include <common>\nvarying vec3 vKbLeaf;\nuniform vec3 kbLeafEye;\nuniform vec3 kbLeafFocus;\nuniform float kbLeafFade;")
+      .replace("#include <alphatest_fragment>", `#include <alphatest_fragment>
+  if (kbLeafFade > 0.001) {
+    vec3 kbAB = kbLeafFocus - kbLeafEye, kbP = vKbLeaf - kbLeafEye;
+    float kbL = max(length(kbAB), 0.001), kbT = clamp(dot(kbP, kbAB) / kbL, 0.0, kbL);
+    float kbR = mix(${LEAF_SEE_EYE_R.toFixed(2)}, ${LEAF_SEE_FOCUS_R.toFixed(2)}, kbT / kbL);
+    float kbOff = length(kbP - kbAB * (kbT / kbL));
+    float kbIn = max(1.0 - smoothstep(kbR * 0.6, kbR, kbOff), 1.0 - smoothstep(${(LEAF_SEE_BALL_R * 0.6).toFixed(2)}, ${LEAF_SEE_BALL_R.toFixed(2)}, length(kbP)));
+    // (Not past the walker: the leaves beyond them are the view.)
+    kbIn *= 1.0 - smoothstep(kbL + 0.5, kbL + 1.5, dot(kbP, kbAB) / kbL);
+    float kbGone = kbIn * kbLeafFade * ${(1 - LEAF_SEE_KEEP).toFixed(2)};
+    float kbNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // A card's edge (its alpha near the cut) is kept: the leaves' outlines.
+    if (kbNoise < kbGone && diffuseColor.a > 0.62) discard;
+  }`);
+  };
+  material.customProgramCacheKey = () => `${key}:leaf-see`;
+  material.needsUpdate = true;
+  return material;
+}
+//: Each frame, before the frame is drawn: is a crown in the way of the eye to ``focus`` (the
+//: walker's feet, or the car followed), or round the eye? ``eye`` and ``focus`` in the page's own
+//: frame (an attached region's: its root's inverse, ``rootInv``).
+function leafSeeThroughStep(eye, focus, now, rootInv = null) {
+  const dt = Math.min(0.1, Math.max(0, (now - (LEAF_SEE.at || now)) / 1000));
+  LEAF_SEE.at = now;
+  if (rootInv) LEAF_SEE.rootInv.value.copy(rootInv);
+  const F = LEAF_SEE.focus.value.set(focus.x, focus.y + 1.1, focus.z), E = LEAF_SEE.eye.value.copy(eye);
+  const T = typeof treeNear === "undefined" ? null : treeNear;
+  let want = 0, crowns = 0;
+  if (T && E.distanceTo(F) < 160) {
+    // The crowns near the line: each as an upright ellipsoid round the top of its tree.
+    const mx = (E.x + F.x) / 2, mz = (E.z + F.z) / 2, reach = Math.hypot(E.x - F.x, E.z - F.z) / 2 + 9, c = T.CELL;
+    const abx = F.x - E.x, aby = F.y - E.y, abz = F.z - E.z, L2 = abx * abx + aby * aby + abz * abz || 1;
+    for (let i = Math.floor((mx - reach) / c); i <= Math.floor((mx + reach) / c) && !want; i += 1)
+      for (let j = Math.floor((mz - reach) / c); j <= Math.floor((mz + reach) / c) && !want; j += 1)
+        for (const t of T.grid.get(`${i}:${j}`) || []) {
+          const h = Math.max(4, t.tree?.h || t.up || 8), r = Math.max(1.6, Math.min(8, (t.across || 5) / 2)) + 0.6;
+          const hv = Math.max(1.5, h * 0.3), cy = (t.y ?? focus.y) + h - hv;
+          // The nearest point of the eye's line to the crown's middle, the line's ends included.
+          const k = Math.max(0, Math.min(1, ((t.x - E.x) * abx + (cy - E.y) * aby + (t.z - E.z) * abz) / L2));
+          const px = E.x + abx * k - t.x, py = (E.y + aby * k - cy) * (r / hv), pz = E.z + abz * k - t.z;
+          if (Math.hypot(px, py, pz) < r + LEAF_SEE_FOCUS_R) { want = 1; crowns += 1; break; }
+        }
+  }
+  LEAF_SEE.want = want;
+  const f = LEAF_SEE.fade.value;
+  LEAF_SEE.fade.value = want ? Math.min(1, f + dt * LEAF_SEE_IN_PER_S) : Math.max(0, f - dt * LEAF_SEE_OUT_PER_S);
+  LEAF_SEE.stats.frames += 1; if (LEAF_SEE.fade.value > 0) LEAF_SEE.stats.faded += 1; LEAF_SEE.stats.crowns = crowns;
+}
+window.kerbsideLeafSee = () => ({ fade: LEAF_SEE.fade.value, want: LEAF_SEE.want, ...LEAF_SEE.stats });
+
 //: The three imported street trees (docs/street-trees.mjs, docs/nature/trees: Poly Haven CC0),
 //: drawn in place of the code-built street, broad and columnar kinds: loaded beside the survey,
 //: awaited by the ground build before it sorts the trees into kinds (module 18). Their leaves
@@ -138,6 +219,7 @@ function streetTreeLeafMaterial() {
     roughness: leafNormal ? 0.72 : 0.85, metalness: 0, ...(leafNormal ? { normalMap: leafNormal, normalScale: new THREE.Vector2(0.9, 0.9) } : {}) });
   vegetationLibrary?.keepLeavesAtDistance?.(streetTreeLeaves, leafMap.image?.width || 128);
   foliageMotion?.apply(streetTreeLeaves, "leaves");
+  leafSeeThrough(streetTreeLeaves);
   return streetTreeLeaves;
 }
 var streetTreesReady = HEADSET || !vegetationLibrary ? Promise.resolve(null) : (async () => {
@@ -288,6 +370,7 @@ function treeVariant(kind, detail = "far") {
   group.add(leafMesh);
   foliageMotion?.apply(barkMesh.material, "bark");
   foliageMotion?.apply(leafMesh.material, "leaves");
+  leafSeeThrough(leafMesh.material);
   return group;
 }
 //: A tree's size. Only the height the lidar measured to the tree's top point is used (the user,

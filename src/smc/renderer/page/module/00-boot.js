@@ -962,7 +962,7 @@ const STORE_EXTERIOR_RUNTIME = await loadStoreExteriorBundle();
 //: A plan made by rule for a building of shops the bundle has none for: on its street wall, a bay
 //: a named business. Not where a person or a photograph has said what the front is, nor where a
 //: garage is cut into that wall.
-let storeFallbackCount=0;
+let storeFallbackCount=0, storeOpenedCount=0;
 const storeFallbackSample=[];
 function storeFallbackPlan(feature) {
   const renderer=STORE_EXTERIOR_RUNTIME.renderer, height=Number(feature.height_m);
@@ -1002,6 +1002,14 @@ function storeExteriorFor(feature) {
         if (!match || face.brand || (face.name && face.name!==address && !/^\d+\s/.test(face.name))) return face;
         return {...face,name:match.n,signs:face.signs.map(s=>s.source_record || s.asset ? s : {...s,text:match.n})};
       })};
+      // A business the map names here that the plan has no front for: one by rule on the street
+      // wall still open (storefront-renderer.mjs openFronts) -- the Apple Store on Chestnut stood
+      // behind bare wall.
+      const renderer=STORE_EXTERIOR_RUNTIME.renderer;
+      if (renderer.openFronts) {
+        const opened=renderer.openFronts(plan,shops.map(s=>({name:s.n.trim(),category:s.t || null})),feature.archetype);
+        if (opened!==plan) { storeOpenedCount+=opened.opened_fronts || 0; plan=opened; }
+      }
     }
     // A shop building the bundle has no plan for gets one made by rule (fallbackPlan): the same
     // body as every other front, in place of the painted picture of a shop front.
@@ -1016,7 +1024,7 @@ function storeExteriorFor(feature) {
 }
 window.kerbsideStorefrontExteriors=()=>({enabled:Boolean(STORE_EXTERIOR_RUNTIME),
   buildings:(STORE_EXTERIOR_RUNTIME?.collections || []).reduce((n,c)=>n+Object.keys(c.buildings).length,0),
-  madeByRule:storeFallbackCount,madeByRuleSample:storeFallbackSample,
+  madeByRule:storeFallbackCount,madeByRuleSample:storeFallbackSample,openedFronts:storeOpenedCount,
   missingAssets:STORE_EXTERIOR_RUNTIME?.renderer?.missingAssets || [],canonicalGeometryModified:false});
 const MUNICIPAL_CONTEXT = await (async()=>{
   const index=await fetch(sharedAsset("municipal-context.manifest.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null);

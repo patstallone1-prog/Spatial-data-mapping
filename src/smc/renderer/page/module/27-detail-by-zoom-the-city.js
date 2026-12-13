@@ -323,6 +323,11 @@ function animate(now) {
   stepAvatar(now);
   // The trees round you in full (module 17). (An attached region's, from guestTick.)
   if (!ATTACH) { const focus = state.firstPerson ? avatar.position : state.target; treeNearStep(focus, now, camera.position.y - focus.y); leafLitterStep(avatar.position, now, camera.position.y - avatar.position.y); }
+  // The leaves between the eye and the walker (or the car followed) thinned (module 17).
+  if (!ATTACH && typeof leafSeeThroughStep === "function") {
+    const lc = typeof livingCity !== "undefined" ? livingCity : null;
+    leafSeeThroughStep(camera.position, (lc?.driving || lc?.riding || state.explore) && !state.firstPerson ? state.target : avatar.position, now);
+  }
   if (multiplayer?.session?.tick(now)) lastMovedAt = now;
   if (typeof livingCity !== "undefined" && livingCity?.tick(now) && (livingCity.driving || state.dist < 600)) lastMovedAt = now;
   if (typeof livingCity !== "undefined" && livingCity && (livingCity.driving || livingCity.riding)) avatar.visible = false;
