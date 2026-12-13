@@ -165,7 +165,11 @@ export function signLettering(THREE, text, ink, weight, font, glow = null, makeC
 // openings punched in the wall), one way a building, and in a colour its neighbours do not have.
 export const BODY_VERSION = 1;
 //: The lowest a shop window's glass comes (m): under it, a timber base to the ground.
-export const GLASS_BASE_M = 0.3;
+export const GLASS_BASE_M = 0.6;
+//: The timber runs this far below the facade's ground: the walk in front is laid up to a kerb's
+//: height above a shop's floor line, and a base that stopped at the floor was buried under it
+//: (Walgreens on Chestnut, whose plan already started its glass 0.3 m up, 2026-12-12).
+export const GLASS_BASE_SINK_M = 0.3;
 //: The timbers a base under the glass is painted or stained, one a building.
 export const TIMBER_TONES = ['#6b4a33', '#7a5a3c', '#5a3f2c', '#86674a', '#4e3b2c'];
 export const FRONT = {
@@ -1067,9 +1071,10 @@ export function drawBody(THREE, f, plan, kit) {
   const wood = TIMBER_TONES[Math.floor(hash01(plan.id, 'timber') * TIMBER_TONES.length)];
   for (const raw of f.openings) {
     if (raw.v >= B) continue; // Upper floors remain in Kerbside's original renderer.
-    const lowGlass = raw.component_kind !== 'door' && raw.component_kind !== 'garage' && raw.v < GLASS_BASE_M - 0.02 && raw.v + raw.h > GLASS_BASE_M + 0.4;
-    const o = lowGlass ? {...raw, v: GLASS_BASE_M, h: raw.h - (GLASS_BASE_M - raw.v)} : raw;
-    if (lowGlass) box(S, o.u + o.w / 2, (raw.v + GLASS_BASE_M) / 2, 0.045, o.w + 0.02, GLASS_BASE_M - raw.v, 0.09, wood);
+    const lowGlass = raw.component_kind !== 'door' && raw.component_kind !== 'garage' && raw.v < GLASS_BASE_M + 0.1 && raw.v + raw.h > GLASS_BASE_M + 0.4;
+    const glassFrom = Math.max(raw.v, GLASS_BASE_M), baseFrom = Math.min(raw.v, 0) - GLASS_BASE_SINK_M;
+    const o = lowGlass ? {...raw, v: glassFrom, h: raw.h - (glassFrom - raw.v)} : raw;
+    if (lowGlass) box(S, o.u + o.w / 2, (baseFrom + glassFrom) / 2, 0.045, o.w + 0.02, glassFrom - baseFrom, 0.09, wood);
     const u = o.u + o.w / 2, v = o.v + o.h / 2;
     const t = clampTo(o.w * 0.05, 0.035, family === 'framed' ? 0.075 : family === 'glazed' ? 0.05 : 0.065);
     const deep = family === 'framed' ? 0.13 : family === 'glazed' ? 0.09 : 0.14, fm = family === 'glazed' ? X : S;
@@ -1096,7 +1101,7 @@ export function drawBody(THREE, f, plan, kit) {
         box(X, x, o.v + 1.05, 0.052, 0.085, 0.66, 0.012, pullC);
       }
       // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
-      box(fm === X ? S : fm, u, o.v + 0.16, 0.06, o.w - t * 2, 0.27, 0.035, f.door_style === 'timber_glazed' ? '#76523b' : wood);
+      box(fm === X ? S : fm, u, o.v + 0.1, 0.06, o.w - t * 2, 0.6, 0.035, f.door_style === 'timber_glazed' ? '#76523b' : wood);
       if (family === 'framed' && !f.door_style) {
         const stile = Math.min(0.11, o.w * 0.1);
         for (let i = 0; i < leaves; i += 1) {

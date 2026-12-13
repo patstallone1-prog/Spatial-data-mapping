@@ -397,6 +397,21 @@ window.kerbsideGapAudit = async (x, z, size = 120, px = 1600, { png = false, ren
   return out;
 };
 //: What the page holds at (x, z): for reading a bare patch the audit found.
+//: What is drawn along a line square off a street (for measuring the sidewalk against the lot
+//: lines, docs/123): from (lon, lat) toward (east, north), every ``step`` m out to ``reach``: where
+//: the roadway stops (the drawn kerb), where the laid walk beyond it stops, and the first building.
+window.kerbsideWalkProfile = (lon, lat, east, north, reach = 25, step = 0.1) => {
+  const [x0, y0] = xy(lon, lat), z0 = -y0, L = Math.hypot(east, north) || 1, dx = east / L, dz = -north / L;
+  let kerb = null, walkEnd = null, building = null, road0 = insideCarriageway(x0, z0, 0);
+  for (let t = 0; t <= reach; t += step) {
+    const x = x0 + dx * t, z = z0 + dz * t;
+    if (kerb === null) { if (!insideCarriageway(x, z, 0)) kerb = t; else continue; }
+    if (building === null && buildingAt(x, z)) building = t;
+    if (walkEnd === null && pavementSurfaceAt(x, z) === null) walkEnd = t;
+    if (walkEnd !== null && building !== null) break;
+  }
+  return { road0, kerb, walkEnd, building };
+};
 window.kerbsideGroundAt = (x, z) => ({
   building: Boolean(buildingAt(x, z)), carriageway: insideCarriageway(x, z, 0), street: insideStreetCarriageway(x, z, 0),
   near_road_m: [0.5, 1, 2, 4, 8].find((r) => insideCarriageway(x, z, -r)) ?? null,

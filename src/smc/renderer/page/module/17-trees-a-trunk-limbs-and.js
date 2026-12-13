@@ -1275,13 +1275,25 @@ function cutCoverBy(mesh, inside, fine, only = null, exact = null) {
 //: is cut off along the fence line (cutCoverBy's halving, to FENCE_BITE.fine_m); a cover that
 //: truly runs on through a gap in the fence, further than that, is left alone.
 const FENCE_BITE = { most_m: 1.5, fine_m: 0.12, slack_m: 0.03 };
-const FENCE_PAVED_SURFACES = /^(plaza|front_walk|neutral_ground|walk|inferred:paving|inferred:service|inferred:asphalt|service_yard|court|park:play_surface|park:skatepark_surface)$/;
-const fenceBiteStats = { bites: 0, meshes: 0, triangles: 0, left: 0 };
+//: The public walk and what is laid under it (fenceLinesAcross ``walk``).
+const FENCE_WALK_SURFACES = /^(walk|walk_underlay|walk_fill_underlay)$/;
+const FENCE_PAVED_SURFACES = /^(plaza|front_walk|neutral_ground|walk|walk_underlay|walk_fill_underlay|inferred:paving|inferred:service|inferred:asphalt|service_yard|court|park:play_surface|park:skatepark_surface)$/;
+const fenceBiteStats = { bites: 0, meshes: 0, triangles: 0, left: 0, walk_bites: 0 };
+//: The public walk at a fence: how far past it a walk may run and still be cut (m); the road must be
+//: within ``road_m`` of the fence on the walk's side (found at the ``near_m`` steps, ``probe_m`` off it).
+//: (``?fencewalk=0``: the walk is cut at fences only as other paving is: the "before".)
+const FENCE_WALK_OFF = /[?&]fencewalk=0\b/.test(globalThis.location?.search || "");
+const FENCE_WALK = { most_m: 6.5, road_m: 8, probe_m: 0.6, near_m: [0.5, 1, 2, 3, 4, 5, 6, 8] };
 //: The fence lines a triangle (page x / z corners) lies across, each with the side its bit is on:
 //: [{ax, az, ux, uz, L, side}] -- side the sign of the bit's offset from the line.
 //: ``lawnAt(x, z)``: whether the far side is lawn. Only a bite into a lawn is cut: paving that
 //: carries on beyond a fence (a yard paved both sides of it) keeps the triangle that lays it.
-function fenceLinesAcross(V, lawnAt = () => true) {
+//: ``walk``: the public pavement (surface "walk"): a fence along a street is where it stops, whatever
+//: is beyond -- a playground's surface, a court, a yard -- and however far it ran on (the street's
+//: line sat a metre or more off the right of way's middle, and the walk with it: Moscone's
+//: playground on Laguna had 1.3 m of sidewalk inside its fence, 2026-12-12). The side cut is the
+//: one away from the road; the fence must have the road on its other side, within FENCE_WALK.road_m.
+function fenceLinesAcross(V, lawnAt = () => true, walk = false) {
   const out = [];
   // Every fence in the cells the triangle covers (a plaza's triangle can be tens of metres long).
   const xs = V.map((p) => p[0]), zs = V.map((p) => p[1]), C = FENCE_LINE_CELL_M, seen = new Set(), lines = [];
@@ -1298,6 +1310,22 @@ function fenceLinesAcross(V, lawnAt = () => true) {
     if (!(hi > FENCE_BITE.slack_m && lo < -FENCE_BITE.slack_m)) continue;
     // The bit is the smaller side; a cover reaching well past on both sides runs on through.
     const side = hi < -lo ? 1 : -1, bite = Math.min(hi, -lo);
+    if (walk) {
+      // The side away from the road: a step off the fence's middle (of what the triangle spans) each way.
+      const tm = Math.min(L, Math.max(0, (Math.min(...along) + Math.max(...along)) / 2));
+      const mx = ax + ux * tm, mz = az + uz * tm, step = FENCE_WALK.probe_m;
+      const roadOn = (sgn) => FENCE_WALK.near_m.find((r) => insideCarriageway(mx - uz * sgn * step, mz + ux * sgn * step, -r)) ?? Infinity;
+      const left = roadOn(1), right = roadOn(-1);
+      // No street beside it: the walk is cut as other paving is, below.
+      if (left !== right && Math.min(left, right) <= FENCE_WALK.road_m) {
+        const away = left > right ? 1 : -1, reach = away > 0 ? hi : -lo;
+        if (!(reach > FENCE_BITE.slack_m) || reach > FENCE_WALK.most_m) continue;
+        // Not the road beyond (a fence across a corner's apron is not a boundary of the walk).
+        if (insideCarriageway(mx - uz * away * 0.6, mz + ux * away * 0.6, 0)) continue;
+        out.push({ ax, az, ux, uz, L, side: away, sd, along, alongside: Math.min(...along) >= -0.1 && Math.max(...along) <= L + 0.1 });
+        continue;
+      }
+    }
     if (bite > FENCE_BITE.most_m) continue;
     // What is beyond, at the bite: a step off the line, square from the middle of its corners there.
     const tips = V.filter((_, k) => side * sd[k] > FENCE_BITE.slack_m);
@@ -1326,15 +1354,17 @@ function cutPavingAtFences(lawnAt = () => true) {
     mesh.updateMatrixWorld();
     const geom = mesh.geometry, pos = geom.attributes.position, index = geom.getIndex();
     const e = mesh.matrixWorld.elements, ox = e[12], oz = e[14];
+    const walk = FENCE_WALK_SURFACES.test(mesh.userData?.surface || "") && !FENCE_WALK_OFF;
     // The fences each triangle lies across, by its first index: cutCoverBy asks of a point, and
     // the point is beyond a fence only for the triangles across that fence.
     const across = new Map();
     for (let t = 0; t < index.count; t += 3) {
       const V = [0, 1, 2].map((k) => { const i = index.getX(t + k); return [pos.getX(i) + ox, pos.getZ(i) + oz]; });
-      const lines = fenceLinesAcross(V, lawnAt);
+      const lines = fenceLinesAcross(V, lawnAt, walk);
       if (lines.length) across.set(t, lines);
     }
     fenceBiteStats.bites += across.size;
+    if (walk) fenceBiteStats.walk_bites += across.size;
     if (!across.size) continue;
     // Each fence's bite out of the triangle, exactly: the part beyond its line and beside it --
     // between its ends; past an end (a gap, a gate) the paving carries on.
@@ -1361,7 +1391,7 @@ function cutPavingAtFences(lawnAt = () => true) {
     const after = geom.attributes.position;
     for (let t = 0; t < geom.index.count; t += 3) {
       const V = [0, 1, 2].map((k) => { const i = geom.index.getX(t + k); return [after.getX(i) + ox, after.getZ(i) + oz]; });
-      if (fenceLinesAcross(V, lawnAt).some((f) => f.sd.some((d, k) => d * f.side > 0.15 && f.along[k] > 0.05 && f.along[k] < f.L - 0.05))) fenceBiteStats.left += 1;
+      if (fenceLinesAcross(V, lawnAt, walk).some((f) => f.sd.some((d, k) => d * f.side > 0.15 && f.along[k] > 0.05 && f.along[k] < f.L - 0.05))) fenceBiteStats.left += 1;
     }
   }
   return fenceBiteStats;

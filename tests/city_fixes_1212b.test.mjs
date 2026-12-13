@@ -80,12 +80,13 @@ test("a name read on a wall behind an awning is drawn on the awning", () => {
 });
 
 test("no shop glass stands on the pavement: a timber base under it, a timber rail on a door", () => {
-  assert.equal(S.GLASS_BASE_M, 0.3);
+  assert.equal(S.GLASS_BASE_M, 0.6);
+  assert.equal(S.GLASS_BASE_SINK_M, 0.3);
   assert.ok(S.TIMBER_TONES.length >= 3);
   const body = cut(read("docs/storefront-renderer.mjs"), "export function drawBody", "export function drawObserved");
-  assert.match(body, /raw\.v < GLASS_BASE_M - 0\.02/);
-  assert.match(body, /if \(lowGlass\) box\(S, o\.u \+ o\.w \/ 2, \(raw\.v \+ GLASS_BASE_M\) \/ 2/);
-  assert.match(body, /box\(fm === X \? S : fm, u, o\.v \+ 0\.16, 0\.06, o\.w - t \* 2, 0\.27, 0\.035, f\.door_style === 'timber_glazed' \? '#76523b' : wood\)/);
+  assert.match(body, /raw\.v < GLASS_BASE_M \+ 0\.1/);
+  assert.match(body, /if \(lowGlass\) box\(S, o\.u \+ o\.w \/ 2, \(baseFrom \+ glassFrom\) \/ 2/);
+  assert.match(body, /box\(fm === X \? S : fm, u, o\.v \+ 0\.1, 0\.06, o\.w - t \* 2, 0\.6, 0\.035, f\.door_style === 'timber_glazed' \? '#76523b' : wood\)/);
   // Read fronts with windows to the ground exist: they are what this is for.
   const low = Object.values(collection.buildings).flatMap((b) => b.facades).filter((f) => f.openings.some((o) => o.component_kind === "window" && o.v < 0.28 && o.h > 0.7));
   assert.ok(low.length > 20, `fronts with glass to the ground (${low.length})`);
@@ -114,4 +115,57 @@ test("leaves thin between the eye and the walker: one set of uniforms, no progra
   assert.ok(LEAF_SEE.fade.value > 0.85 && LEAF_SEE.fade.value < 1);
   for (let i = 0; i < 20; i += 1) step({ x: -12, y: 6, z: 0 }, { x: 0, y: 0, z: 0 }, (now += 33));
   assert.equal(LEAF_SEE.fade.value, 0);
+});
+
+test("the walk is laid from the kerb to the city's lot line, where the parcels say where it is", () => {
+  const M08 = read("src/smc/renderer/page/module/08-keeping-things-where-they-belong.js");
+  const M09 = read("src/smc/renderer/page/module/09-where-openstreetmap-says-there-is.js");
+  const fn = cut(M08, "function lotLineDistance", "window.kerbsideLotLines");
+  // One lot line, x = 5, from z = -20 to z = 20, in one 16 m cell column.
+  const grid = new Map();
+  const seg = [5, -20, 5, 20];
+  for (const cz of [-2, -1, 0, 1]) grid.set(0 * 1048576 + cz, [seg]);
+  const lotLineDistance = new Function("lotLineGrid", "LOT_LINE_CELL_M", `${fn}\nreturn lotLineDistance;`)(grid, 16);
+  assert.ok(Math.abs(lotLineDistance(0, 0, 1, 0, 12) - 5) < 1e-9, "straight across");
+  assert.equal(lotLineDistance(0, 0, -1, 0, 12), null, "away from it");
+  assert.equal(lotLineDistance(0, 0, 1, 0, 4), null, "past the reach");
+  assert.ok(Math.abs(lotLineDistance(0, 0, Math.SQRT1_2, Math.SQRT1_2, 12) - 5 * Math.SQRT2) < 1e-9, "slanting");
+  // The walk takes it, within LOT_WALK_MORE_M of its recorded width, and a facade still clips it.
+  const lay = cut(M09, "let target = walk, toLot = false;", "walkAt.push(target);");
+  assert.match(lay, /lotLineDistance\(sx, -sy, -side \* nx, -side \* nz/);
+  assert.match(lay, /room > walk \+ LOT_WALK_MORE_M/);
+  assert.match(lay, /if \(room < target - 0\.6\) target = /);
+  assert.match(M08, /const LOT_LINES_OFF = \/\[\?&\]lotlines=0\\b\//);
+  const lots = JSON.parse(read("docs/lot-lines.json"));
+  assert.equal(lots.schema, "kerbside.lot_lines/1");
+  assert.ok(lots.rings.length > 500 && lots.rings.every((r) => r.length >= 8 && r.length % 2 === 0));
+});
+
+test("a fence along a street is where the public walk stops, whatever is beyond it", () => {
+  const fences = cut(M17, "const FENCE_WALK_OFF", "function cutPavingAtFences");
+  assert.match(fences, /most_m: 6\.5/);
+  const across = cut(M17, "function fenceLinesAcross", "function cutPavingAtFences");
+  // The side cut is the one away from the road, not the smaller one; not the road itself.
+  assert.match(across, /const away = left > right \? 1 : -1/);
+  assert.match(across, /if \(insideCarriageway\(mx - uz \* away \* 0\.6, mz \+ ux \* away \* 0\.6, 0\)\) continue;/);
+  assert.match(M17, /const FENCE_WALK_SURFACES = \/\^\(walk\|walk_underlay\|walk_fill_underlay\)\$\//);
+  assert.match(M17, /fenceLinesAcross\(V, lawnAt, walk\)/);
+});
+
+test("a box on a house wall never shares the wall's plane: flush backs sink into it, fronts stay", () => {
+  const M25 = read("src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js");
+  const src = cut(M25, "const WALL_BOX_SINK_M", "//: A flat quad on a wall");
+  const made = [];
+  const THREE = { Mesh: class { constructor(g) { this.g = g; this.position = { set: (x, y, z) => { this.p = [x, y, z]; } }; this.rotation = {}; } },
+    BoxGeometry: class { constructor(w, h, d) { this.d = d; } } };
+  const wallBox = new Function("THREE", `${src}\nreturn wallBox;`)(THREE);
+  // A belt: 0.035 deep, centred half its depth out (n is inward): its back lay on the wall at 0.
+  const belt = wallBox([0, 0], 1, 0, 0, 1, { u: 0, v: 3, w: 4, h: 0.09, d: 0.035, n: -0.0175 }, null);
+  const back = belt.p[2] + belt.g.d / 2, front = belt.p[2] - belt.g.d / 2;
+  assert.ok(back > 0.01, `back face inside the wall (${back})`);
+  assert.ok(Math.abs(front + 0.035) < 1e-9, "front where it was");
+  // A box standing off the wall is left as it was.
+  const lamp = wallBox([0, 0], 1, 0, 0, 1, { u: 0, v: 2, w: 0.1, h: 0.2, d: 0.08, n: -0.1 }, null);
+  assert.equal(lamp.g.d, 0.08); assert.equal(lamp.p[2], -0.1);
+  made.push(belt, lamp);
 });

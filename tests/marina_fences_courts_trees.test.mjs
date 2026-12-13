@@ -24,7 +24,7 @@ function fenceWorld({ buildings = [], paths = [] } = {}) {
   const names = ["fenceOwnedBy", "noteFenceLine", "noteFenceGate", "fenceLinesNear", "fenceAlreadyThere", "inFenceGate", "fencePaths",
     "pathThroughFence", "pathTreadAt", "onPublicPath", "fencePieces", "layFence", "groundedFencePanel", "closeFenceEnds", "fenceLinesAcross", "cutCoverBy",
     "treeOntoGrass", "clipBarycentric", "cutPavingAtFences"];
-  const consts = ["const FENCE_LINE_CELL_M", "const FENCE_DOUBLE_M", "const FENCE_PIECE_STEP_M", "const FENCE_GATE_REACH_M", "const FENCE_CLOSE",
+  const consts = ["const FENCE_WALK_SURFACES", "const FENCE_WALK_OFF", "const FENCE_WALK =", "const FENCE_LINE_CELL_M", "const FENCE_DOUBLE_M", "const FENCE_PIECE_STEP_M", "const FENCE_GATE_REACH_M", "const FENCE_CLOSE",
     "const fenceCloseStats", "const fenceLayStats", "const FENCE_BITE", "const TREE_ON_GRASS", "const FENCE_GROUND_STEP_M",
     "const FENCE_PAVED_SURFACES", "const fenceBiteStats"];
   const body = `
