@@ -627,7 +627,10 @@ export class Streets {
     // planned: the way goes on and turns at the next block.)
     if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     if (!M) return 0;
-    if (to === p) return M.uturn_s;
+    // (Back the way it came in the middle of a street is not driven at all -- a car that tried
+    // turned and turned in the road: it goes on and comes round by the block. Only at a street's
+    // dead end, where there is no going on. 2026-12-13.)
+    if (to === p) return this.edges[n].length > 1 ? TURN_BOX.ban_s : M.uturn_s;
     if (this.edges[n].length < 3) return 0;
     // (Within one junction's own short links the turn is counted where it leaves it.)
     const J = this.junctionOf(n);
@@ -2092,6 +2095,8 @@ export const COUNTER_ROLES = new Set(["barista", "baker", "cook", "server", "bar
 //: normal, half its width and its depth).
 //: How much of a shopper's time inside goes on looking round the shelves, not at the counter.
 export const BROWSE_SHARE = 0.6;
+//: The pace someone walks about a shop's floor at (m/s).
+export const INDOOR_WALK_MS = 1.0;
 export function counterLine(inside) {
   const counter = Math.min(Math.max(1.6, inside.depth * 0.42), 3.4);
   return { counter, staff: counter + 0.85, back: Math.min(inside.depth - 0.7, counter + 2.6), front: Math.max(0.8, counter - 1.1), width: Math.max(0.5, inside.half - 0.7) };
@@ -2189,7 +2194,9 @@ export function indoorSpot(p, a, place, t, lane = null) {
   };
   const [a0, e0] = spot(slot - 1), [a1, e1] = spot(slot);
   const d0 = staff ? e0 : inRow(e0), d1 = staff ? e1 : inRow(e1);
-  const f = Math.min(1, (sec - slot * 18) / 3.5);
+  // (From one spot to the next at a walk, however far: every move took 3.5 s, so a customer
+  // crossed a deep shop at a run, sliding. A walk across the floor takes as long as it is.)
+  const f = Math.min(1, (sec - slot * 18) / Math.max(1.5, Math.min(16, Math.hypot(a1 - a0, d1 - d0) / INDOOR_WALK_MS)));
   const along = a0 + (a1 - a0) * f, deep = d0 + (d1 - d0) * f;
   const moving = f < 1 && Math.hypot(a1 - a0, d1 - d0) > 0.2;
   // Facing out over the counter (staff), or in toward it (customers).

@@ -3021,6 +3021,21 @@ export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6
   // Two cars that have hit stand ``wreck_s`` (a bump) or ``wreck_hard_s`` (20 mph and over), then drive on.
   wreck_s: 30, wreck_hard_s: 120 };
 //: Which segment of ``route`` distance ``d`` is on.
+//: How far back along its way a car drawn short of where the rules have it is looked for (m).
+export const SYNC_BACK_M = 14;
+//: Where on ``R`` the point (x, z) is, on a piece that runs the way ``yaw`` faces, between
+//: ``d0`` and ``d1`` along it: {d, m (how far off the way)} or null.
+export function placeOnRoute(R, x, z, yaw, d0, d1) {
+  const S = R.s, P = R.pts, fx = -Math.sin(yaw || 0), fz = -Math.cos(yaw || 0);
+  let best = null;
+  for (let i = Math.max(0, segOf(R, Math.max(0, d0))); i < P.length - 1 && S[i] <= d1; i += 1) {
+    const ax = P[i][0], az = P[i][1], ux = P[i + 1][0] - ax, uz = P[i + 1][1] - az, L2 = ux * ux + uz * uz;
+    if (!(L2 > 0) || (yaw !== null && yaw !== undefined && ux * fx + uz * fz < 0.3 * Math.sqrt(L2))) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / L2)), m = Math.hypot(x - ax - ux * t, z - az - uz * t);
+    if (!best || m < best.m) best = { d: S[i] + t * (S[i + 1] - S[i]), m };
+  }
+  return best;
+}
 export function segOf(route, d) {
   const s = route.s;
   let lo = 0, hi = s.length - 1;
@@ -3238,9 +3253,22 @@ export class Drivers {
       const c = st && st.key === c0.key && st.route ? { ...c0, route: st.route, sched: (ts) => c0.sched(ts) * st.scale, unsched: (d) => c0.unsched(d / st.scale) } : c0;
       if (!st || st.key !== c.key) {
         const delay = this.delays.get(c.key) ?? 0;
-        const d = Math.max(0, Math.min(c.route.length, c.sched(tsec - delay)));
+        let d = Math.max(0, Math.min(c.route.length, c.sched(tsec - delay)));
+        // It comes into the rules WHERE IT IS DRAWN (``c.drawn``: the page's own record of it), if
+        // that is on its way: a car whose day had gone on without it -- held up, then let go of by
+        // the rules when its place by the clock passed out of their reach -- stood where it had
+        // been drawn, driven by nobody, for as long as it was looked at ("not driven": two minutes
+        // in the lane, the street queued behind it: 2026-12-13). It drives on from there, late.
+        let cameAsDrawn = false;
+        if (c.drawn && Number.isFinite(c.drawn.x)) {
+          const p0 = alongRoute(c.route, d);
+          if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > 10) {
+            const at = placeOnRoute(c.route, c.drawn.x, c.drawn.z, c.drawn.yaw ?? null, d - 900, d + 60);
+            if (at && at.m < 9) { d = Math.max(0, Math.min(c.route.length, at.d)); cameAsDrawn = true; this.delays.set(c.key, tsec - c.unsched(d)); this.tally.came_as_drawn = (this.tally.came_as_drawn || 0) + 1; }
+          }
+        }
         const lim = c.limitAt ? c.limitAt(alongRoute(c.route, d).cls) : c.limit;
-        st = { key: c.key, d, v: Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: true };
+        st = { key: c.key, d, v: cameAsDrawn ? 0 : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
         st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, (plan.n[i0] || 1) - 1)) : 0;
@@ -3885,7 +3913,10 @@ export class Drivers {
           if (fwd < c.length / 2 - 0.5 || lat > c.width / 2 + T.person_half_m + 0.25) continue;
           const gap = fwd - c.length / 2 - T.person_half_m;
           // (Two seconds on, only if the car would be there by then.)
-          if (gap > reach || (tau === 2 && gap > st.v * 2.4 + 2) || !inRoad(qx, qz)) continue;
+          // (``q.road`` false: stood on the pavement AS DRAWN -- at a kerb waiting to cross, at a bus
+          // stop. The street as routed is wider than the kerbs in places, and a driver stood for
+          // them for good while they waited for it: 14 of 47 minute-long stalls, 12-13.)
+          if (gap > reach || (tau === 2 && gap > st.v * 2.4 + 2) || (tau === 0 && q.road === false) || !inRoad(qx, qz)) continue;
           if (!danger || gap < danger.gap) danger = { q, gap, soon: tau > 0 };
           // Stood there (not walking through): to be gone round, whoever else walks by meanwhile.
           if (tau === 0 && q.still >= T.person_still_s && gap < 12) holdIf({ x: q.x, z: q.z, hw: T.person_half_m, hl: T.person_half_m, id: `person:${q.id}` }, gap);
@@ -3987,7 +4018,7 @@ export class Drivers {
           const plan = this.planDodge(c, st, here, hold, { near, pos, people, blockers });
           if (plan) {
             st.dodgeTo = plan.to; st.hold = { ...hold }; st.holdT = 0;
-            if (hold.slow >= 0) this.tally.passes = (this.tally.passes || 0) + 1; else this.tally.dodges += 1;
+            if (hold.slow >= 0) this.tally.passes = (this.tally.passes || 0) + 1; else { this.tally.dodges += 1; const k = `round_${String(hold.id).split(":")[0]}`; this.tally[k] = (this.tally[k] || 0) + 1; }
             if (plan.back > 0 && !(hold.slow >= 0)) { st.backUp = plan.back; this.tally.backs += 1; }
           }
         }
@@ -4289,18 +4320,23 @@ export class Drivers {
     const fx = -Math.sin(here.yaw), fz = -Math.cos(here.yaw), rx = -fz, rz = fx;
     const dx = hold.x - here.x, dz = hold.z - here.z, fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
     const need = c.width / 2 + hold.hw + T.dodge_clear_m;
-    if (Math.abs(lat) >= need) return null;   // not in the way after all
+    const no = (why) => { this.tally[`no_way_round_${why}`] = (this.tally[`no_way_round_${why}`] || 0) + 1; return null; };
+    if (Math.abs(lat) >= need) return no("not_in_way");   // not in the way after all
     const off0 = st.side(half, cls, park, i, route);
     // As far right as the kerb where nothing parks, else the edge of the parked cars; as far
     // left as the far lane (the far kerb's parked cars, on a one-way street the same).
     const kerb = Math.max(1.2, half - c.width / 2 - 0.3), lane = LANE(half, cls, park) + 0.5;
-    const maxR = park === false || cls === "service" ? kerb : Math.min(kerb, lane), minL = -Math.min(kerb, lane);
+    // (To the left as far as the far kerb's lane runs, whatever this side's is: on a street with
+    // parking this side only the way round stopped half a metre over the middle line.)
+    const farLane = Math.max(lane, Math.min(kerb, 1.6));
+    const maxR = park === false || cls === "service" ? kerb : Math.min(kerb, lane), minL = -Math.min(kerb, farLane);
     // (Past a cyclist the way round is as long as the pass takes, at the little it gains on them.)
     const moving = hold.slow >= 0, gain = T.pass_over;
     const passLen = moving ? ((Math.max(0, fwd) + hold.hl + c.length + 6) / gain) * (hold.slow + gain) : Math.max(0, fwd) + hold.hl + c.length + 4;
+    let why = "room";
     const free = (shift) => {
       const off = off0 + shift;
-      if (off > maxR + 1e-6 || off < minL - 1e-6) return false;
+      if (off > maxR + 1e-6 || off < minL - 1e-6) { why = "room"; return false; }
       let ok = true;
       near(here.x + fx * passLen / 2, here.z + fz * passLen / 2, passLen + 60, (oid) => {
         if (!ok || oid === c.id || oid === hold.id) return;
@@ -4312,7 +4348,11 @@ export class Drivers {
         // (The queue behind it in its own lane is not in the way round.)
         if (same && ofwd < 0 && Math.abs(olat + shift) < 1.2) return;
         if (same && moving && op.c.bike) return;   // (other cyclists along the edge are passed with it)
-        if (same ? ofwd > -(c.length + 2 + o.v * 2) && ofwd < passLen + 2 : ofwd > -2 && ofwd < passLen * (1 + o.v / Math.max(1, hold.slow + gain || T.dodge_speed)) + (moving ? 12 : (o.v + T.dodge_speed) * T.oncoming_s + 8)) ok = false;
+        // (One coming the other way that STANDS -- at its light, in its own queue -- is not coming:
+        // only the road it stands on is not free. It was waited for as if it were at speed, and
+        // a street with a queue at its far end was never gone round on.)
+        const coming = same ? 0 : o.v < 0.3 && (o.stood || 0) > 1.5 ? c.length + 2 : passLen * (1 + o.v / Math.max(1, hold.slow + gain || T.dodge_speed)) + (moving ? 12 : (o.v + T.dodge_speed) * T.oncoming_s + 8);
+        if (same ? ofwd > -(c.length + 2 + o.v * 2) && ofwd < passLen + 2 : ofwd > -2 && ofwd < (o.v < 0.3 && (o.stood || 0) > 1.5 ? passLen + coming : coming)) { ok = false; why = same ? "same_way_car" : "oncoming"; }
       });
       if (!ok) return false;
       for (let k = 0; k < blockers.length; k += 1) {
@@ -4320,12 +4360,12 @@ export class Drivers {
         const o = blockers[k], ex = o.x - here.x, ez = o.z - here.z, ofwd = ex * fx + ez * fz, olat = ex * rx + ez * rz - shift;
         if (Math.abs(olat) > (c.width + (o.width || 1.9)) / 2 + 0.5) continue;
         const same = Math.cos((o.yaw || 0) - here.yaw) > 0, ov = Math.abs(o.v || 0);
-        if (same ? ofwd > -(c.length + 2) && ofwd < passLen + 2 : ofwd > -2 && ofwd < passLen + (ov + T.dodge_speed) * T.oncoming_s + 8) return false;
+        if (same ? ofwd > -(c.length + 2) && ofwd < passLen + 2 : ofwd > -2 && ofwd < passLen + (ov < 0.3 ? c.length + 2 : (ov + T.dodge_speed) * T.oncoming_s + 8)) { why = "another_standing"; return false; }
       }
       for (const q of people) {
         if (`person:${q.id}` === hold.id) continue;
         const ex = q.x - here.x, ez = q.z - here.z, ofwd = ex * fx + ez * fz, olat = ex * rx + ez * rz - shift;
-        if (ofwd > -1 && ofwd < passLen && Math.abs(olat) < c.width / 2 + T.person_half_m + 0.6) return false;
+        if (ofwd > -1 && ofwd < passLen && Math.abs(olat) < c.width / 2 + T.person_half_m + 0.6) { why = "someone"; return false; }
       }
       return true;
     };
@@ -4337,7 +4377,7 @@ export class Drivers {
       const room = fwd - c.length / 2 - hold.hl - 0.4, travel = Math.abs(shift) / T.dodge_rate + T.dodge_rate / T.steer_per_m;
       return { to: st.dodge + shift, back: Math.max(0, Math.min(T.back_max_m, travel - room)) };
     }
-    return null;
+    return no(why);
   }
   //: The trip so far up to its point ``j``, the new way ``alt`` from there, and its last steps
   //: (after ``L``) to the kerb as before: the car's route from now (lookAhead).
@@ -4563,23 +4603,38 @@ export class Drivers {
   //: standing cars, 20 to 106 m back). So the rules are told: ``id`` is drawn at (x, z); if that
   //: is more than ``least`` m back along its way from where they have it, that is where it is
   //: now (and nearly stopped, as drawn). Returns how far back it was put, 0 if not.
-  syncTo(id, x, z, route, least = 1) {
+  //: (2026-12-13: only a short way back, and only onto a piece of its way that runs the way the
+  //: car faces. Looked for 160 m back on any piece, a car part way round a tight turn was "found"
+  //: on the leg it had come in by -- a few metres to its side -- put back there, drove the turn
+  //: again, and was put back again: it turned on the spot at the corner for as long as it was
+  //: watched, its facing thrown 150 degrees each way frame after frame.)
+  syncTo(id, x, z, route, least = 1, yaw = null) {
     const st = this.cars.get(id);
     if (!st || st.hit || !route?.pts || !(st.d > 0)) return 0;
     const R = st.route || route, S = R.s, P = R.pts;
+    const fx = yaw === null ? 0 : -Math.sin(yaw), fz = yaw === null ? 0 : -Math.cos(yaw);
     let best = Infinity, at = st.d;
-    for (let i = Math.min(segOf(R, st.d), P.length - 2); i >= 0 && S[i + 1] > st.d - 160; i -= 1) {
+    for (let i = Math.min(segOf(R, st.d), P.length - 2); i >= 0 && S[i + 1] > st.d - SYNC_BACK_M; i -= 1) {
       const ax = P[i][0], az = P[i][1], ux = P[i + 1][0] - ax, uz = P[i + 1][1] - az, L2 = ux * ux + uz * uz;
+      if (yaw !== null && L2 > 0 && (ux * fx + uz * fz) < 0.5 * Math.sqrt(L2)) continue;
       const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / L2)) : 0;
-      const d = Math.min(st.d, S[i] + t * (S[i + 1] - S[i])), k = S[i + 1] > S[i] ? (d - S[i]) / (S[i + 1] - S[i]) : 0;
+      const d = Math.max(st.d - SYNC_BACK_M, Math.min(st.d, S[i] + t * (S[i + 1] - S[i]))), k = S[i + 1] > S[i] ? (d - S[i]) / (S[i + 1] - S[i]) : 0;
       const m = Math.hypot(x - ax - ux * k, z - az - uz * k);
       if (m < best - 0.05) { best = m; at = d; }
     }
     // (Drawn nowhere near its way -- pulling out of a drive, put somewhere by a scene: left be.)
     const back = st.d - at;
     if (!(best < 9) || back < least) return 0;
+    return this.syncBack(id, back);
+  }
+  //: ``id`` is drawn ``m`` metres back along its way from where the rules have it (the last pass
+  //: held it back that far, along its own way: exact): that is where it is.
+  syncBack(id, m) {
+    const st = this.cars.get(id);
+    if (!st || st.hit || !(m > 0) || !(st.d > 0)) return 0;
+    const back = Math.min(m, st.d);
     // (A step back of a metre or so costs it no pace: it is where it was drawn, going as it was.)
-    st.d = at; if (back > 1.5) st.v = Math.min(st.v, back > 3 ? 0.5 : 2);
+    st.d -= back; if (back > 1.5) st.v = Math.min(st.v, back > 3 ? 0.5 : 2);
     st.blocked = 0; st.blockedBy = null;
     this.tally.synced = (this.tally.synced || 0) + 1; this.tally.synced_m = Math.round((this.tally.synced_m || 0) + back);
     return back;

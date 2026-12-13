@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { loadRules } from "../docs/city/core.mjs";
 import { Drivers, TRAFFIC } from "../docs/city/fleet.mjs";
-import { LANE, Streets, alongRoute, laneCount, rng } from "../docs/city/people.mjs";
+import { LANE, Streets, alongRoute, laneCount, rng, TURN_BOX } from "../docs/city/people.mjs";
 
 const FLEET = readFileSync(new URL("../docs/city/fleet.mjs", import.meta.url), "utf8");
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
@@ -162,7 +162,9 @@ test("drivers prefer right turns: a way with the turn across traffic costs more,
   assert.equal(S.turnCost(w, n, S.nearest(360, 240, "drive")), M.straight_s);
   assert.equal(S.turnCost(w, n, S.nearest(240, 360, "drive")), M.right_s, "east to south is a right turn (z runs south)");
   assert.equal(S.turnCost(w, n, S.nearest(240, 120, "drive")), M.left_s);
-  assert.equal(S.turnCost(w, n, w), M.uturn_s);
+  // (Back the way it came at a crossroads is not driven at all -- round the block instead: 12-13,
+  // docs/121. Only at a dead end is it the U-turn's cost.)
+  assert.equal(S.turnCost(w, n, w), TURN_BOX.ban_s);
 });
 
 test("another way round a block: a detour does not use it, nor go back the way it came", () => {

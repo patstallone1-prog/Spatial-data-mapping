@@ -8269,7 +8269,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: Someone drawn low is placed again five times a second, not every frame.
   const LOW_EVERY_MS = [160, 260];
   //: Someone in a shop is seen through its window from this near, and not from further.
-  const INDOOR_SEEN_M = 22;
+  const INDOOR_SEEN_M = 24, INDOOR_KEEP_M = 36, indoorShown = new Set();
   const nextAt = (id, now, [a, b]) => now + a + (hash32(id) % Math.max(1, b - a));
   //: The way ahead when riding: the cab's route from where it is, or the bus's stops to come.
   function routeAheadNow() {
@@ -8667,6 +8667,8 @@ diffuseColor.rgb *= kbCloth;`);
   const RAIL_AT = { id: null, x: 0, z: 0 }, RAIL_YOU = { id: "!you", x: 0, z: 0, yaw: 0, moving: false, speed: 0 }, RAIL_OPTS = { pace: 1.35, slow: 0, others: null, wait: false, fresh: true };
   const youWas = { x: 0, z: 0, t: 0, v: 0 };
   let railsSwept = 0;
+  //: Whoever is not on rails turns no quicker than this, and from this rate up their legs step.
+  const PERSON_TURN_RAD_S = 3.4, PERSON_STEP_TURN_RAD_S = 0.9, turnWas = new Map();
   //: The one mind over the walkers near you (npc-engine.mjs, docs/106). What each does next --
   //: whether a stop is allowed where they are, who gives way where only one can pass, which side
   //: two take past each other, whether two may stop for a word here -- is decided there, once,
@@ -9382,7 +9384,35 @@ diffuseColor.rgb *= kbCloth;`);
   //: room, by the rules -- not nose to tail by the last pass, shaking. And what stood in a car's
   //: way that the rules do not drive is kept a few seconds for them to see (stoodInWay).
   //: (Off with ``__kerbsideRails1212 = false``, for the before-and-after.)
-  const stoodInWay = new Map(), syncStat = { synced: 0, in_way: 0, held: 0, offRails: {} };
+  const stoodInWay = new Map(), syncStat = { synced: 0, in_way: 0, held: 0, yaw_held: 0, yaw_held_close: 0, step_turns: 0, offRails: {} };
+  //: No car turns where it stands (2026-12-13, the owner: "banning instant rotation since all in
+  //: sight rotation should be done through the turn animation"). Whatever placed it, a car is
+  //: drawn facing no further round from how it was drawn last than the ground it has covered
+  //: since turns it (``CAR_TURN_M``: the tightest corner the routes have it turn; a bicycle's is tighter): stood
+  //: still it does not turn at all, and a facing it is given all at once -- its trip's next leg,
+  //: its spot's line, a way joined the other way round -- it comes to as it rolls. Only where it
+  //: is put somewhere else altogether (a jump out of sight), or cannot be seen, is it as given.
+  const CAR_TURN_M = 2.6, BIKE_TURN_M = 1.2, yawWas = new Map();
+  function steadyYaw(cars) {
+    if (!railsOn()) return;
+    const now = performance.now();
+    for (const v of cars) {
+      if (v.fixed || !Number.isFinite(v.x) || !Number.isFinite(v.yaw)) continue;
+      const was = yawWas.get(v.id);
+      if (!was) { yawWas.set(v.id, { x: v.x, z: v.z, yaw: v.yaw, t: now }); continue; }
+      const m = Math.hypot(v.x - was.x, v.z - was.z);
+      let d = v.yaw - was.yaw; d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      if (now - was.t < 600 && m < 12 && !v.lostJump && !v.towed && !v.wrecked) {
+        const most = m / (v.bike || v.model === "bike" ? BIKE_TURN_M : CAR_TURN_M) + 0.004;
+        if (Math.abs(d) > most && !(Math.abs(d) > 0.3 && hiddenCar(v.x, v.z, 2.5))) {
+          v.yaw = was.yaw + Math.sign(d) * most;
+          syncStat.yaw_held += 1; if (closeIn("cars")(v.x, v.z, 1)) syncStat.yaw_held_close += 1;
+        }
+      }
+      was.x = v.x; was.z = v.z; was.yaw = v.yaw; was.t = now;
+    }
+    if (yawWas.size > 4000) for (const [id, w] of yawWas) if (now - w.t > 5000) yawWas.delete(id);
+  }
   function syncDrawn(cars) {
     const D = district.drivers;
     if (!D || !railsOn()) return;
@@ -9393,7 +9423,9 @@ diffuseColor.rgb *= kbCloth;`);
       // where it had been BEFORE the pass, forward into the same car again, and set back again:
       // a car stepping its own length back and forth every frame (measured 12-12: 239 such hops
       // in three minutes, one car a 3.7 m hop each way, frame after frame).
-      if (v._solid && (Math.abs(v._solid.ox) > 0.005 || Math.abs(v._solid.oz) > 0.005) && Number.isFinite(v.x)) {
+      // (Not a parked car's: the last pass keeps its own record of where it set each -- told here
+      // as well, a parked car was drawn at its spot and at where it had been set turn about.)
+      if (!v.parked && v._solid && (Math.abs(v._solid.ox) > 0.005 || Math.abs(v._solid.oz) > 0.005) && Number.isFinite(v.x)) {
         const g = glided.get(v.id); if (g) { g.x = v.x; g.z = v.z; }
         const r = carsLock.records.get(v.id); if (r && r.drawn) { r.x = v.x; r.z = v.z; }
       }
@@ -9401,7 +9433,10 @@ diffuseColor.rgb *= kbCloth;`);
       const held = v._held > 0.3, off = v.sim ? Math.hypot(v.x - v.simX, v.z - v.simZ) : 0;
       // (Within a few metres of either end of its trip it is drawn in to its spot, off its way by right.)
       if (!held && (!(off > 1.5) || (v.ends ?? 99) < 14)) continue;
-      if (D.syncTo(v.id, v.x, v.z, v.routeRef, held ? 0.3 : 1) > 0) { syncStat.synced += 1; if (held) solid.letGo(v.id); }
+      // (Held back by the last pass: by exactly that much, along its way. Short of its place
+      // some other way -- its wheels, the close lock: found on its way a little back, the way it faces.)
+      if ((held ? D.syncBack(v.id, v._held) : D.syncTo(v.id, v.x, v.z, v.routeRef, 1, v.yaw)) > 0) syncStat.synced += 1;
+      if (held) solid.letGo(v.id);
     }
     // (And those it holds behind something as drawn are held by the rules, not driven on into it.)
     { const B = solid.log.blocked; for (let i = 0; i + 1 < B.length; i += 2) D.holdDrawn(B[i], B[i + 1]); syncStat.held += B.length / 2; }
@@ -9429,6 +9464,7 @@ diffuseColor.rgb *= kbCloth;`);
         behind: (v, m) => { if (!v.routeRef) return null; const d = Math.max(0, v.routeD - m); return easeToSpots(v.routeRef, d, alongRoute(v.routeRef, d, v.routeSide)); } });
       if (lookGrid?.on()) lookGrid.frame({ people: folk, vehicles: solidCars, solid });
       syncDrawn(solidCars);
+      steadyYaw(solidCars);
     } catch (error) { if (!solidFailed) { solidFailed = true; console.warn("kerbside: the solid pass skipped a frame", error); } }
     frameCost.solid += performance.now() - solidT0;
   }
@@ -9493,10 +9529,19 @@ diffuseColor.rgb *= kbCloth;`);
       frameCost.plan += performance.now() - pT0;
       if (!pos || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) { personTiers.delete(id); continue; }
       // In a shop whose room is seen from the street: where the room has them (placeInShop).
-      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id)) { const seen = shopPreviews.get(String(pos.indoors)); if (seen?.F) placeInShop(pos, e.p, id, seen.F); }
+      // (Someone sat at a table has their seat already -- people.mjs indoorSpot, the dining room's
+      // own: put in front of the counter as well when the room behind the glass was built, they
+      // were moved there still sitting, and back when it was taken down.)
+      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id)) { const seen = shopPreviews.get(String(pos.indoors)); if (seen?.F) { if (pos.gesture?.kind === "sit") pos.at_y = seen.F.y; else placeInShop(pos, e.p, id, seen.F); } }
       // In a shop and not the one you are in: seen through its window from close by, or not at all.
       let tier = detailNow ? detailNow.tier("people", pos.x, pos.z, was?.tier) : FULL;
-      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId()) && Math.hypot(pos.x - you.x, pos.z - you.z) > INDOOR_SEEN_M) tier = TRACKED;
+      // (Seen from INDOOR_SEEN_M, and then until INDOOR_KEEP_M: with one distance for both, whoever
+      // was in a shop about that far off -- across the street -- came and went with every step you took.)
+      if (pos.indoors && String(pos.indoors) !== String(shop.place?.id ?? floor.placeId())) {
+        const far = Math.hypot(pos.x - you.x, pos.z - you.z);
+        if (far > (indoorShown.has(id) ? INDOOR_KEEP_M : INDOOR_SEEN_M)) { tier = TRACKED; indoorShown.delete(id); }
+        else { if (indoorShown.size > 600) indoorShown.clear(); indoorShown.add(id); }
+      }
       if (tier === TRACKED) { personTiers.set(id, { tier, next: nextAt(id, now, TRACK_EVERY_MS), seen: now }); trackedPeople += 1; continue; }
       // Out of a parked car (docs/119): in it until it has pulled in, then out of the door.
       let alightingNow = false;
@@ -9892,7 +9937,21 @@ diffuseColor.rgb *= kbCloth;`);
       if (e.rail) { strides.forget(e.id); continue; }
       if (e.detail === LOW || e.down || e.ride || e.fall || e.gesture || e.lift) { strides.forget(e.id); continue; }
       strides.follow(e, now, dt, e.person?.pace ?? 1.35, e.indoors || e.through || shop.place ? null : bodyOpen);
+      // No turn all at once, and none without a step (the owner, 12-13): whoever turns where they
+      // stand turns at a body's pace, their legs stepping round -- the walk stepped on the spot,
+      // as the player's step turn and the rails' -- not swivelled like a figure on a stand.
+      if (railsOn()) {
+        const tw = turnWas.get(e.id);
+        if (tw && now - tw.t < 500) {
+          let d = e.yaw - tw.yaw; d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const most = PERSON_TURN_RAD_S * Math.min(dt, 0.1);
+          if (Math.abs(d) > most) { e.yaw = tw.yaw + Math.sign(d) * most; d = Math.sign(d) * most; }
+          if (!e.moving && Math.abs(d) > PERSON_STEP_TURN_RAD_S * Math.min(dt, 0.1)) { e.moving = true; e.speed = 0.6; e.turning = true; syncStat.step_turns += 1; }
+          tw.yaw = e.yaw; tw.t = now;
+        } else turnWas.set(e.id, { yaw: e.yaw, t: now });
+      }
     }
+    if (turnWas.size > 3000) for (const [id, w] of turnWas) if (now - w.t > 3000) turnWas.delete(id);
     if (now - stridesSwept > 2000) { stridesSwept = now; strides.sweep(now); }
     if (now - railsSwept > 3000) { railsSwept = now; rails.sweep(now); }
     { const span = Math.max(1e-3, (now - youWas.t) / 1000), m = Math.hypot(you.x - youWas.x, you.z - youWas.z);
@@ -9987,8 +10046,13 @@ diffuseColor.rgb *= kbCloth;`);
       // far behind as the traffic left it -- so the cars driven do not only ever grow in number.)
       const off = Math.hypot(probe.x - focus.x, probe.z - focus.z);
       if ((off < SIM_M && !unseenAt(probe.x, probe.z)) || lockedClose(carsLock, "cars", v.id)) holdInSight(e.who ?? v.owner, now);
-      if (off < SIM_M || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
-        sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: unseenAt(probe.x, probe.z), bike: Boolean(v.bike) });
+      // (Where it is DRAWN counts as much as where its day has it: a car drawn near you is driven
+      // by the rules whatever its day says -- it was let go of when its place by the clock passed
+      // out of reach, and stood where it was drawn, driven by nobody. It comes into the rules
+      // there -- Drivers ``drawn`` -- and is put on to its day only where it cannot be seen.)
+      const gd = railsOn() && !v.bike ? glided.get(v.id) : null, drawn = gd && now - gd.t < 600 && Math.abs(gd.x - focus.x) < SIM_M && Math.abs(gd.z - focus.z) < SIM_M ? gd : null;
+      if (off < SIM_M || drawn || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
+        sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: drawn ? unseenAt(probe.x, probe.z) && hiddenCar(drawn.x, drawn.z, l / 2) : unseenAt(probe.x, probe.z), bike: Boolean(v.bike), drawn });
         legOf.set(v.id, { base, route });
       } else {
         // At the end of its leg it is parked there, in the parking lane (and from the next pass,
@@ -10003,7 +10067,8 @@ diffuseColor.rgb *= kbCloth;`);
     // Driven by the rules: you and everyone near on foot are in the way to be braked for.
     const obstacles = [];
     if (!car.active && !car.riding && !transit.ride && !shop.place) obstacles.push({ id: "me", x: you.x, z: you.z, player: true });
-    for (const q of people) if (!q.indoors && !q.down && Math.abs(q.x - focus.x) < SIM_M && Math.abs(q.z - focus.z) < SIM_M) obstacles.push({ id: q.id, x: q.x, z: q.z });
+    // (Someone stood still: whether that is on the roadway as drawn -- a driver does not wait for one stood on the pavement.)
+    for (const q of people) if (!q.indoors && !q.down && Math.abs(q.x - focus.x) < SIM_M && Math.abs(q.z - focus.z) < SIM_M) obstacles.push(q.moving === false && ctx.roadAt && railsOn() ? { id: q.id, x: q.x, z: q.z, road: Boolean(ctx.roadAt(q.x, q.z)) } : { id: q.id, x: q.x, z: q.z });
     // (Your pets out of doors: stopped for as someone in the road is.)
     for (const o of animalsUI?.obstacles() || []) obstacles.push(o);
     // In the way of the city's cars, and solid to them: your car, the route buses, your cab.
