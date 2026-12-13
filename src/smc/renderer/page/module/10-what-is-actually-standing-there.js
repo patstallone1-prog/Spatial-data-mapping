@@ -571,12 +571,15 @@ function photoOpeningParts(group,feature,includeWindows=false) {
   if(L<.2)return;
   const out=frontageNormalFor(fit);if(!out)return;
   const tx=dx/L,tz=dz/L,[nx,nz]=out,yaw=-Math.atan2(tz,tx);
+  // A front that is composed (its glass, doors and frames built as things: storeExteriorFor) is
+  // the whole of its ground storey. A photographed opening that starts inside that band is not
+  // drawn again as a flat panel, whether or not the composer kept it where the photograph had it:
+  // a white-framed outline stood beside the real window and door, a little off them (the owner,
+  // 2026-12-13: "white lines ... slightly misaligned ... also seen at store windows").
+  const composed=typeof storeExteriorFor==="function" ? storeExteriorFor(feature) : null;
+  const bandTop=composed?.facades?.length ? Math.max(...composed.facades.map(f=>Number(f.band_height_m) || 0)) : 0;
   for(const o of fit.openings || []) {
-    if(typeof storeExteriorFor==="function") {
-      const exterior=storeExteriorFor(feature);
-      if(exterior?.facades.some(f=>f.openings.some(p=>p.v<f.band_height_m
-        && p.kerbside_source_record && JSON.stringify(p.kerbside_source_record)===JSON.stringify(o))))continue;
-    }
+    if(bandTop>0 && Number.isFinite(o.v) && o.v<bandTop)continue;
     // By role (coarse_openings.py): a window outline above the ground storey, a door at any other
     // way in on foot. The garages are drawn as garage doors with their kerb (addPhotoGarages),
     // the entry by the door system with its stair or alcove and gate, a gate as part of its entry.

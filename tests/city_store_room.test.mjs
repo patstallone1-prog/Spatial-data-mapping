@@ -25,6 +25,10 @@ test("every trade's room: its fixtures, a till, a clear way in from the door to 
     }
     const rear = Math.max(0, ...p.fixtures.filter((f) => f.back).map((f) => f.d));
     for (let z = 0.3; z < p.floorEnd - 1.3 - rear; z += 0.2) assert.ok(canWalkStore(p, doorX, z), `${kind} ${JSON.stringify(size)} door ${doorX}: blocked at ${z.toFixed(1)}`);
+    // Shelving has shelf slots for the shop's real products (shelf-stock.mjs; tests/city_shelf_kit.test.mjs),
+    // each on a fixture of the plan -- never the stock room's.
+    if (p.fixtures.some((f) => ["gondola", "shelf", "bookshelf", "pegboard", "stocked", "dispensary"].includes(f.role))) assert.ok(p.shelves?.length, `${kind}: its shelving has slots`);
+    for (const sh of p.shelves || []) assert.ok(p.fixtures[sh.fixture] && p.fixtures[sh.fixture].role !== "stock_shelf" && sh.len > 0 && sh.h > 0, `${kind}: a slot on a fixture`);
     const part = p.fixtures.find((f) => f.role === "partition");
     if (size.depth >= 8.5) {
       assert.ok(part, "a deep shop keeps a stock room");

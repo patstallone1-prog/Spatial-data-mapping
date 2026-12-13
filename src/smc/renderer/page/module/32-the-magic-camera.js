@@ -75,6 +75,12 @@ var PLAIN_VIEW = {
   walk: { dist_m: 6.9, pitch: 0.27, shoulder_m: 0.55, lift_m: 1.9, lead_m: 2.5, aim_up_m: 1.4 },
   // Riding: further back and higher, looking down the diagonal and well up the road ahead.
   ride: { dist_m: 14, pitch: 0.5, shoulder_m: 0, lift_m: 1.2, lead_m: 6, lead_s: 0.45, aim_up_m: 0.8 },
+  // At the wheel of a car (the owner, 2026-12-13: "place the car on the bottom of the screen, see
+  // out to the road ahead from a relatively flat just-above-the-car angle"): close behind and
+  // barely over the roof, nearly level, aimed over the car and up the road so the car sits low in
+  // the frame. Turned by hand it is yours for hold_ms, then comes round behind the car the
+  // quicker the faster you go, as every view does (plainViewRound; followYaw, module 30).
+  drive: { dist_m: 8.2, pitch: 0.16, shoulder_m: 0, lift_m: 0.6, lead_m: 5, lead_s: 0.5, aim_up_m: 2.5 },
   // A wall between the camera and you (your back to a building, a narrow side passage): the view
   // swings round to your side -- the smallest turn that sees you whole -- and only failing that
   // rises; it does not zoom in onto you or go to your eyes. Looked for so often (ms); how quickly
@@ -93,7 +99,7 @@ if (typeof window !== "undefined") window.kerbsidePlainView = (on) => {
   if (on !== undefined) { PLAIN_VIEW.on = Boolean(on); try { localStorage.setItem("kerbside.view", PLAIN_VIEW.on ? "plain" : "full"); } catch {} }
   // (And the turn it has taken round a wall, with what each of the first turns would see: for checks.)
   const aim = typeof magicAim === "function" && state.target ? magicAim(state.target) : null;
-  return { on: PLAIN_VIEW.on, walk: { ...PLAIN_VIEW.walk }, ride: { ...PLAIN_VIEW.ride }, dist: state.dist, pitch: state.pitch, shoulder: MAGIC.shoulder, lift: MAGIC.lift,
+  return { on: PLAIN_VIEW.on, walk: { ...PLAIN_VIEW.walk }, ride: { ...PLAIN_VIEW.ride }, drive: { ...PLAIN_VIEW.drive }, mode: plainViewMode(), dist: state.dist, pitch: state.pitch, shoulder: MAGIC.shoulder, lift: MAGIC.lift,
     placed: MAGIC.placed || null, indoors: Boolean(state.indoors), dodge: { yawOff: MAGIC.yawOff, goalYaw: MAGIC.goalYaw, pitchOff: MAGIC.pitchOff, goalPitch: MAGIC.goalPitch, near: MAGIC.near,
       tries: aim && typeof PLAIN_TRIES !== "undefined" ? PLAIN_TRIES.slice(0, 14).map(([dy, dp]) => [dy, dp, plainClear(aim, dy, dp)]).concat([[0, 0, plainClear(aim, 0, 0)]]) : null } };
 };
@@ -109,20 +115,36 @@ function plainViewRound() {
 //: Zoomed by hand (the wheel, a pinch): the distance you set, held until you zoom again or
 //: change from foot to riding (2026-12-04: "allow zooming in again up to where previously
 //: allowed": in as far as CITY_MIN_ORBIT_M, out to PLAIN_ZOOM_OUT times the view's own).
-var PLAIN_ZOOM = { walk: null, ride: null }, PLAIN_ZOOM_OUT = 2.2;
+var PLAIN_ZOOM = { walk: null, ride: null, drive: null }, PLAIN_ZOOM_OUT = 2.2;
+//: Which of the plain views it is now: at the wheel of your own car, riding (a bicycle, a bus, a
+//: cab), or on foot.
+function plainViewMode() {
+  const city = typeof livingCity !== "undefined" ? livingCity : null;
+  if (!city) return "walk";
+  if (typeof city.car === "function" && city.car()?.active) return "drive";
+  return city.driving || city.riding ? "ride" : "walk";
+}
 function plainZoom(factor) {
-  const riding = Boolean(typeof livingCity !== "undefined" && livingCity?.driving);
-  const V = riding ? PLAIN_VIEW.ride : PLAIN_VIEW.walk, key = riding ? "ride" : "walk";
+  const key = plainViewMode(), V = PLAIN_VIEW[key];
   const least = typeof CITY_MIN_ORBIT_M !== "undefined" ? CITY_MIN_ORBIT_M : 3;
   PLAIN_ZOOM[key] = Math.max(least, Math.min(V.dist_m * PLAIN_ZOOM_OUT, (PLAIN_ZOOM[key] ?? state.dist) * factor));
   return PLAIN_ZOOM[key];
 }
 function plainViewStep(dt, riding, moving, held) {
-  const V = riding ? PLAIN_VIEW.ride : PLAIN_VIEW.walk, k = Math.min(1, dt * 4);
-  const want = PLAIN_ZOOM[riding ? "ride" : "walk"] ?? V.dist_m;
+  const key = riding === "drive" ? "drive" : riding ? "ride" : "walk", V = PLAIN_VIEW[key], k = Math.min(1, dt * 4);
+  const want = PLAIN_ZOOM[key] ?? V.dist_m;
+  // The first view of a session is the view itself, not the map's steep look-down eased from
+  // once you first move: the city opened on a shot from over the roofs, down onto the grey
+  // insides of the building behind you (the owner, 2026-12-13). And getting in or out of a car
+  // the look-down comes to the new view's own without waiting for you to move.
+  if (MAGIC.plainKey !== key) {
+    if (MAGIC.plainKey === undefined) { state.pitch = V.pitch; state.dist = want; MAGIC.shoulder = V.shoulder_m; MAGIC.lift = V.lift_m; MAGIC.aimUp = V.aim_up_m || 0; }
+    MAGIC.plainKey = key; MAGIC.plainSettle = 1.6;
+  }
   state.dist += (want - state.dist) * k;
   if (Math.abs(want - state.dist) < 0.01) state.dist = want;
-  if (moving && !held) state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 0.9 * plainViewRound());
+  if (MAGIC.plainSettle > 0 && !held) { MAGIC.plainSettle -= dt; state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 3.5); }
+  else if (moving && !held) state.pitch += (V.pitch - state.pitch) * Math.min(1, dt * 0.9 * plainViewRound());
   MAGIC.push = MAGIC.pushGoal = 0; MAGIC.back = 0; MAGIC.ahead = null; MAGIC.preset = null;
   MAGIC.distK = 1; MAGIC.focusMix = 0; MAGIC.focus = null; MAGIC.cmGhost = false;
   MAGIC.shoulder += (V.shoulder_m - MAGIC.shoulder) * k; MAGIC.lift += (V.lift_m - MAGIC.lift) * k;
@@ -263,7 +285,7 @@ function magicCameraStep(dt) {
   const now = performance.now(), held = dragging || now - MAGIC.draggedAt < MAGIC.dragHoldMs;
   // The plain views: nothing below (the given views' easing, the dodging, the rig, the cameraman).
   if (PLAIN_VIEW.on) {
-    const riding = driving || (typeof livingCity !== "undefined" && Boolean(livingCity?.riding));
+    const mode = plainViewMode(), riding = mode === "drive" ? "drive" : driving || mode === "ride";
     plainViewStep(dt, riding, moving, dragging || now - MAGIC.draggedAt < PLAIN_VIEW.hold_ms);
     return;
   }

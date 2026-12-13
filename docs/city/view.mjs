@@ -41,6 +41,7 @@ import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, cloc
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
+import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
 import { cityClient, cityServerUrl } from "./server-client.mjs";
 import { cityLive, syncPlan } from "./live.mjs";
@@ -1115,19 +1116,23 @@ diffuseColor.rgb *= kbCloth;`);
   //: ``tint`` takes the car's colour): its body (vehicles.mjs bodyOf, by its number ``shade``)
   //: at the level its ring wants (detail.mjs: FULL the npc file, MODERATE the mid one; ``hero``,
   //: the bus or the cab you ride in, the full one). Null until one of its files has loaded.
-  const fleetOf = (model, shade = 0, tier = FULL, hero = false) => {
+  const fleetOf = (model, shade = 0, tier = FULL, hero = false, ghost = false) => {
     const body = bodyOf(model, shade), kind = body.kind, livery = liveryOf(kind);
     // (The low ring, the farthest drawn, takes the mid file too: the bought-in model's own coarse
     // cut, not a box.)
     for (const level of LEVELS[hero ? "full" : tier === FULL ? "npc" : "mid"]) {
       const file = bodyFile(body, level), parts = modelAt(file);
       if (!parts) continue;
-      const full = level === "full", key = `body:${file}${livery ? `:${livery.key}` : ""}`;
+      // (``ghost``: the cab you ride, which goes through the traffic: its own see-through
+      // materials, one cab's worth, made the first time you ride one.)
+      const full = level === "full", key = `body:${file}${livery ? `:${livery.key}` : ""}${ghost ? ":ghost" : ""}`;
       if (!fleet.has(key)) {
-        const cap = full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : kind === "ambulance" ? 8 : MAX_CARS;
+        const cap = ghost ? 1 : full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : kind === "ambulance" ? 8 : MAX_CARS;
         const meshes = parts.map((part) => {
-          const mesh = instanced(part.geometry, fleetMaterial(THREE, part, { standard: full, livery }), cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}`);
-          mesh.castShadow = !part.glass; if (part.glass) mesh.renderOrder = 2;
+          let material = fleetMaterial(THREE, part, { standard: full, livery });
+          if (ghost) { material = material.clone(); material.transparent = true; material.opacity = part.glass ? 0.18 : 0.42; material.depthWrite = false; }
+          const mesh = instanced(part.geometry, material, cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}${ghost ? "-ghost" : ""}`);
+          mesh.castShadow = !part.glass && !ghost; if (part.glass || ghost) mesh.renderOrder = 2;
           mesh.userData.surface = carSurface(part.name);
           return { mesh, tint: part.tint, glass: part.glass };
         });
@@ -1900,7 +1905,7 @@ diffuseColor.rgb *= kbCloth;`);
       const [w, hgt, l] = CAR_DIMS[v.model] || CAR_DIMS.sedan;
       // Every car at every distance is an imported model: one whose files have not loaded is not
       // drawn rather than drawn as a box.
-      const f = fleetOf(v.model, v.shade, tier, v.id === transit.ride?.vehicle || v.mine === true);
+      const f = fleetOf(v.model, v.shade, tier, v.id === transit.ride?.vehicle || v.mine === true, v.passes === true);
       if (!f || f.n >= f.cap) continue;
       const y = tier === FULL ? feetNear.at(v, performance.now(), true) : groundAt(v.x, v.z);
       // A car in a crash rocks on its springs; a wreck sits a little down on one side; one on a
@@ -4307,14 +4312,28 @@ diffuseColor.rgb *= kbCloth;`);
   function stepTaxi(dt) {
     if (!taxi.phase || !taxi.route) { taxi.at = null; return; }
     const R0 = taxi.route;
+    // With you in it, it goes through the traffic as it always did, and is drawn see-through
+    // (the owner, 2026-12-13: "make the taxi kind of transparent, display Ghost mode activated
+    // or something so it feels like a feature"). On its way to you it is one of the cars: behind
+    // whatever is in its lane, stopped at a red light (service-traffic.mjs).
+    const ghost = taxi.phase === "riding" && transit.ride?.vehicle === taxi.id;
+    if (ghost && !taxi.ghostTold) { taxi.ghostTold = true; notify("Ghost mode: your cab passes through the traffic."); }
+    if (!ghost) taxi.ghostTold = false;
     if (taxi.phase !== "waiting") {
       // Slowing into the kerb at the end of the trip.
       const left = R0.length - taxi.d;
-      taxi.d = Math.min(R0.length, taxi.d + Math.max(1.2, Math.min(TL.taxi_speed_ms, left / 2.5)) * dt);
+      let want = Math.max(1.2, Math.min(TL.taxi_speed_ms, left / 2.5));
+      if (!ghost && taxi.at) {
+        const way = wayAhead(taxi.at, CAR_DIMS.taxi?.[2] || 4.6, serviceOthers(), serviceSignals(taxi.at), taxi.id);
+        const pace = paceFor(way.gap, want);
+        if (!letOn(taxi.mem ||= {}, pace < 0.3, dt, /light/.test(way.why || ""))) want = pace;
+      }
+      taxi.v = ghost ? want : Math.max(0, (taxi.v ?? want) + Math.max(-9 * dt, Math.min(3 * dt, want - (taxi.v ?? want))));
+      taxi.d = Math.min(R0.length, taxi.d + taxi.v * dt);
     }
     const done = taxi.d >= R0.length - 0.05;
     const pos = alongRoute(R0, taxi.d, KERB);
-    taxi.at = { id: taxi.id, model: "taxi", x: pos.x, z: pos.z, yaw: pos.yaw, speed: done ? 0 : TL.taxi_speed_ms, moving: !done, shade: 0 };
+    taxi.at = { id: taxi.id, model: "taxi", x: pos.x, z: pos.z, yaw: pos.yaw, speed: done || taxi.phase === "waiting" ? 0 : taxi.v ?? TL.taxi_speed_ms, moving: !done && (taxi.v ?? 1) > 0.2, shade: 0, passes: ghost };
     if (done && taxi.phase === "coming") { taxi.phase = "waiting"; taxi.waitSince = performance.now(); notify(`Your taxi has pulled up: Enter to get in. It waits ${TL.taxi_max_wait_s} s.`); send("ride_note", { note: "here", seconds: TL.taxi_max_wait_s }); }
     // It waits so long and no longer: a fare that does not come out does not keep it all day. The
     // driver says so before going, and hangs on a minute more if asked in the messages.
@@ -4328,12 +4347,48 @@ diffuseColor.rgb *= kbCloth;`);
   //: A bus at the stop you stand at waits for you to get on -- so long and no longer
   //: (transit_lines.bus_hold_s): held past its time, it runs that much behind (``busLag``) and
   //: makes it up on the road. Someone who does not get on does not keep it there for ever.
-  const busLag = new Map(), busHeld = new Map();
+  const busLag = new Map(), busHeld = new Map(), busMem = new Map();
+  //: What a bus or a cab looks at ahead of it (service-traffic.mjs): the cars as last placed,
+  //: your own, the other buses and the cab; and the lights near it, each with its stop line.
+  let serviceList = null, serviceListAt = -1, signalNodes = null;
+  function serviceOthers() {
+    // (Once a frame: several buses and the cab ask in the same one.)
+    const now = performance.now();
+    if (serviceList && now - serviceListAt < 12) return serviceList;
+    serviceListAt = now; serviceList = [];
+    for (const v of lastTraffic) if (!v.parked && v.model !== "bike") serviceList.push({ id: v.id, x: v.x, z: v.z, length: (CAR_DIMS[v.model] || CAR_DIMS.sedan)[2] });
+    if (car.active) serviceList.push({ id: "!you", x: car.x, z: car.z, length: (CAR_DIMS[car.model] || CAR_DIMS.sedan)[2] });
+    for (const b of routeBuses) serviceList.push({ id: b.id, x: b.x, z: b.z, length: CAR_DIMS.bus[2] });
+    if (taxi.at && !taxi.at.passes) serviceList.push({ id: taxi.id, x: taxi.at.x, z: taxi.at.z, length: (CAR_DIMS.taxi || CAR_DIMS.sedan)[2] });
+    return serviceList;
+  }
+  function serviceSignals(at) {
+    const s = district.streets;
+    if (!s) return [];
+    if (!signalNodes) { signalNodes = []; for (let i = 0; i < s.nodes.length; i += 1) if (junctionAt(s, i) === "signal") signalNodes.push(i); }
+    const out = [], tsec = Date.now() / 1000;
+    for (const i of signalNodes) {
+      const n = s.nodes[i];
+      if (Math.abs(n.x - at.x) > SERVICE.look_m + 20 || Math.abs(n.z - at.z) > SERVICE.look_m + 20) continue;
+      out.push({ x: n.x, z: n.z, line: TRAFFIC.stop_line_m, light: (bearing) => signalAt(s, i, bearing, tsec) });
+    }
+    return out;
+  }
   function holdBuses(dt) {
     const you = me(), aboard = transit.ride?.vehicle;
     for (const b of routeBuses) {
       if (!b.dwelling) {
         busHeld.delete(b.id);
+        // One of the traffic: behind whatever is in its lane, stopped at a red light. Its
+        // timetable cannot slow it, so it runs that much late (``busLag``), and makes the time
+        // up at a quarter again its speed only with the road clear.
+        const way = wayAhead(b, CAR_DIMS.bus[2], serviceOthers(), serviceSignals(b), b.id);
+        const pace = paceFor(way.gap, b.speed || 0), mem = busMem.get(b.id) || busMem.set(b.id, {}).get(b.id);
+        if (pace < (b.speed || 0) - 0.05 && !letOn(mem, pace < 0.3, dt, /light/.test(way.why || ""))) {
+          busLag.set(b.id, (busLag.get(b.id) || 0) + lagFor(pace, b.speed, dt));
+          b.heldBy = way.why;
+          continue;
+        }
         const lag = busLag.get(b.id);
         if (lag) { const left = lag - dt * 0.25; if (left > 0) busLag.set(b.id, left); else busLag.delete(b.id); }
         continue;
@@ -4590,15 +4645,20 @@ diffuseColor.rgb *= kbCloth;`);
     g.add(shell);
     // The room fitted to its trade (store-room.mjs): the till by the door, the walls and the floor
     // as such a shop has them, the stock room behind. (Before, a counter straight across.)
+    // What goes on its shelves (shelf-stock.mjs), worked out first: where real products go the
+    // fixtures are drawn without their coloured stand-in boxes. Its shelf units are Poly Haven's
+    // (shelf-kit.mjs), one instanced mesh a model.
+    const placed = F.store?.shelves?.length ? stockPlaced(place, F.store) : null;
     if (F.store) {
-      const fx = storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint, deskModels: Boolean(desks) });
+      const fx = storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint, deskModels: Boolean(desks), shelfModels: ctx.loadModel ? ctx : null, stock: Boolean(placed?.size) });
       g.add(fx);
       // Its desks: Poly Haven's, and what is on them (desk-kit.mjs).
       for (const spot of fx.userData.desks) desks.dress(fx, spot);
     }
     // A supermarket's shelves stocked with what it sells, each product where its aisle is and
-    // faced the way a store faces it (shelf-stock.mjs), its strip lights over the aisles.
-    if (F.store?.shelves?.length) stockRoom(g, place, F.store);
+    // faced the way a store faces it (shelf-stock.mjs), its strip lights over the aisles; any other
+    // trade's shelving with a short range of its own wares (store-room.mjs STORE_STOCK).
+    if (F.store?.shelves?.length) stockRoom(g, place, F.store, placed);
     else {
       const counter = new THREE.Mesh(box(F.L.width * 2, 1.0, 0.62, 0.5), lambert({ color: tint }));
       counter.position.z = F.L.counter; counter.rotation.y = 0; g.add(counter);
@@ -4612,7 +4672,8 @@ diffuseColor.rgb *= kbCloth;`);
     const sells = storesAt(R, place.keys).flatMap((st) => st.items).filter((id, i, all) => all.indexOf(id) === i && R.items[id] && !R.items[id].service && !R.items[id].parcel);
     const biz = view?.bizAt?.(place.id);
     const modelled = kit ? sells.filter((id) => bindingOf(OBJ, id) && (R.items[id].length_m || 0) <= 0.6) : [];
-    if (!F.store || F.store.rearShelves) [0.45, 1.05, 1.65].forEach((h0, row) => {
+    // (A fitted room's are its plan's: the units across its back, storeFixtures', stocked by stockRoom.)
+    if (!F.store || (F.store.rearShelves && !F.store.shelves?.length)) [0.45, 1.05, 1.65].forEach((h0, row) => {
       const shelf = new THREE.Mesh(box(F.W - 0.6, 0.04, 0.4, h0), lambert({ color: 0x6b5440 })); shelf.position.z = shelfZ; g.add(shelf);
       const n = Math.max(4, Math.floor((F.W - 0.8) / 0.32));
       const r = rng(place.id, "goods", h0);
@@ -4688,17 +4749,22 @@ diffuseColor.rgb *= kbCloth;`);
     mesh.name = "shelf-hooks"; mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
     parent.add(mesh);
   }
-  function stockRoom(g, place, plan) {
-    if (!kit) return;
+  //: Where each product stands in the room (shelf-stock.mjs): null without the kit. A trade with a
+  //: short range (plan.stock) gets a few of its wares with lean models, the same few for the shop.
+  function stockPlaced(place, plan) {
+    if (!kit) return null;
     aisles ||= aisleMap(R);
     const sells = storesAt(R, place.keys).flatMap((st) => st.items).filter((id, i, all) => all.indexOf(id) === i && R.items[id] && !R.items[id].service && !R.items[id].parcel);
     const sizeOf = (id) => itemSize(OBJ, R, id);
-    const placed = stockShelves(plan, sectionsFor(plan, sells, aisles.aisleOf, (id) => Boolean(sizeOf(id))), sizeOf, (id) => aisles.displayOf[id]);
-    const biz = view?.bizAt?.(place.id);
+    return stockShelves(plan, sectionsFor(plan, sells, aisles.aisleOf, (id) => Boolean(sizeOf(id)), { objects: OBJ, sizeOf, seed: hash32(String(place.id), "range") }), sizeOf, (id) => aisles.displayOf[id]);
+  }
+  function stockRoom(g, place, plan, placed = stockPlaced(place, plan)) {
+    if (!placed) return;
+    const biz = view?.bizAt?.(place.id), pegs = [];
     for (const [id, list] of placed) {
       const have = biz ? Math.min(list.length, biz.stock?.[id] || 0) : list.length;
       if (have <= 0) continue;
-      drawHooks(g, list);
+      for (let k = 0; k < have; k += 1) if (list[k].hook) pegs.push(list[k]);
       kit.instanced(id, have, "low").then((stock) => {
         if (!stock || !g.parent) return;
         for (let k = 0; k < have; k += 1) {
@@ -4712,6 +4778,8 @@ diffuseColor.rgb *= kbCloth;`);
         if (shop.room === g) floor.stocked(id, stock, list, have, g);
       }).catch(() => {});
     }
+    // (Every pegged card's hook in one mesh for the room, not one a product.)
+    drawHooks(g, pegs);
     // Strip lights down each aisle and the hanging signs: drawn by storeFixtures (signs).
   }
   //: The same for a fitted store (Codex's retail engine, inferred-interiors/retail-fixtures.mjs):
@@ -4841,6 +4909,9 @@ diffuseColor.rgb *= kbCloth;`);
     // one shop, the drawn one over the other (docs/84-buildings.md).
     for (const [id, pv] of shopPreviews) if (pv.room && ctx.showFittedShop?.(id)) { disposeRoom(pv.room); pv.room = null; pv.F = null; }
     if (away) return;
+    // (The shelf models first -- three small files, once: a room is built with them or with box
+    // shelving and stays so, so none is built in sight until they are in or have failed.)
+    if (!storeFixtures.shelvesSettled(THREE, ctx)) return;
     let built = 0;
     for (const pv of shopPreviews.values()) if (Math.hypot(pv.x - you.x, pv.z - you.z) <= SHOP_PREVIEW.near_m) built += 1;
     if (built >= SHOP_PREVIEW.most) return;
@@ -9460,6 +9531,9 @@ diffuseColor.rgb *= kbCloth;`);
       for (const b of bikes) { b.bike = true; b.moving = (b.v || 0) > 0.2; b.parked = Boolean(b.lock) || !b.person; }
       const solidCars = bikes.length ? [...vehicles, ...bikes] : vehicles.slice();
       if (car.active) solidCars.push({ id: "!you", model: car.model, x: car.x, z: car.z, yaw: car.yaw, moving: Math.abs(car.speed) > 0.2, fixed: true });
+      // The buses and the cab on its way: solid to every car (the cab you ride goes through).
+      for (const b of routeBuses) solidCars.push({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, moving: !b.dwelling && (b.speed || 0) > 0.2, fixed: true });
+      if (taxi.at && !taxi.at.passes) solidCars.push({ id: taxi.id, model: "taxi", x: taxi.at.x, z: taxi.at.z, yaw: taxi.at.yaw, moving: Boolean(taxi.at.moving), fixed: true });
       const solidFolk = car.active || car.riding || transit.ride || shop.place ? folk : [...folk, { id: "!you", x: you0.x, z: you0.z, fixed: true, moving: false }];
       solid.settle({ people: solidFolk, vehicles: solidCars, dims: VEHICLE_DIMS, wallAt, roadAt: (x, z) => Boolean(ctx.roadAt?.(x, z)),
         hold: (p, dt0) => { if (p.walk && c) c.holdWalk(p.walk.key, Math.min(dt0, 0.25), true); }, dt: Math.min(dt, 0.1), focus, reach: SOLID_REACH_M,
@@ -10935,6 +11009,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       if (car.lane) bits.push(car.lane.managed ? `<span class="${car.lane.active && occupants() < car.lane.minimum && car.lane.kind === "hov" ? "warn" : ""}">${car.lane.kind === "express" ? "Express lane" : "Carpool lane"} ${car.lane.minimum}+ ${car.lane.active ? "" : "(open to all now)"} · ${occupants()} aboard</span>` : `lane ${car.lane.lane + 1} of ${car.lane.of}`);
     }
     if (car.riding) bits.push("riding");
+    if (taxi.at?.passes) bits.push('<span class="ghost">Ghost mode · your cab passes through traffic</span>');
     if (transit.ride?.route) { const v = routeBuses.find((x) => x.id === transit.ride.vehicle); if (v) bits.push(`${transit.ride.route} · next ${v.nextName || "—"}${transit.ride.stop ? " (stopping)" : ""}`); }
     const water = ctx.waterAt?.(me().x, me().z);
     if (water) bits.push(`${water.name} · salt ${water.salinity.toFixed(1)} · ${water.density.toFixed(0)} kg/m³`);

@@ -38,6 +38,22 @@ test("on foot the view is over the shoulder, well above the head, far enough bac
   assert.equal(MAGIC.distK, 1); assert.equal(MAGIC.ahead, null); assert.equal(MAGIC.cmGhost, false);
 });
 
+test("at the wheel of a car: close behind and nearly level, aimed over the car so it sits low in the frame", () => {
+  const { state, MAGIC, PLAIN_VIEW, plainViewStep } = rig();
+  for (let i = 0; i < 600; i += 1) plainViewStep(1 / 60, "drive", true, false);
+  const D = PLAIN_VIEW.drive;
+  assert.equal(state.dist, D.dist_m);
+  assert.ok(Math.abs(state.pitch - D.pitch) < 0.01, "the look-down eased to the driving view's");
+  assert.ok(D.pitch < 0.25 && D.pitch < PLAIN_VIEW.walk.pitch, "flatter than the view on foot");
+  assert.ok(D.dist_m < PLAIN_VIEW.ride.dist_m && D.dist_m > 6, "nearer than the riding view, the whole car in frame");
+  // The aim is above the roof: the car is below the middle of the frame.
+  assert.ok(Math.abs(MAGIC.aimUp - D.aim_up_m) < 0.01 && D.aim_up_m >= 2);
+  // Held turned by hand, the look-down is left as set.
+  state.pitch = 0.6; plainViewStep(1 / 60, "drive", true, true);
+  assert.equal(state.pitch, 0.6);
+  assert.match(M32, /if \(typeof city\.car === "function" && city\.car\(\)\?\.active\) return "drive";/);
+});
+
 test("riding, it is further back and higher, down the diagonal; a held view keeps its look-down", () => {
   const { state, MAGIC, PLAIN_VIEW, plainViewStep } = rig();
   for (let i = 0; i < 400; i += 1) plainViewStep(1 / 60, true, true, false);
@@ -66,7 +82,7 @@ test("the cameraman and the rig are off under it, the zoom is kept as set, and i
   assert.match(M32, /function cameraRigOn\(\) \{ return typeof RC !== "undefined" && Boolean\(RC\) && RC\.on && !\(typeof PLAIN_VIEW !== "undefined" && PLAIN_VIEW\.on\)/);
   // (2026-12-04: the zoom is back, in as far as before: plainZoom keeps the distance set.)
   assert.match(M21, /function zoomBy\(factor\) \{\n  \/\/ \(The plain views keep the distance you zoom to: module 32 plainZoom\.\)\n  if \(typeof plainViewOn === "function" && plainViewOn\(\)\) \{ if \(!state\.firstPerson\) \{ plainZoom\(/);
-  assert.match(M32, /const want = PLAIN_ZOOM\[riding \? "ride" : "walk"\] \?\? V\.dist_m;/);
+  assert.match(M32, /const want = PLAIN_ZOOM\[key\] \?\? V\.dist_m;/);
   const step = cut(M32, "function magicCameraStep(dt) {", "//: Where the camera stands turned");
   assert.ok(step.indexOf("if (PLAIN_VIEW.on) {") < step.indexOf("cameraRigStep(dt, t, now, driving)"), "before the rig and the cameraman");
   const pull = cut(M32, "function magicPullIn(wall, full) {", "//: Whether a view set by hand");

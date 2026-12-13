@@ -16,6 +16,7 @@
 //: (``island``), anything by the window (``front``), what is at the back (``rear``), and the
 //: counter (``till``: "side" by the door, "back" across the back, "bar" down one side).
 import { SUPERMARKET_KINDS, drawGrocery, inPocket, planGrocery, signCanvas } from "./grocery-room.mjs";
+import { shelfKit, shelfLevels, shelfModelFor, shelfUnits } from "./shelf-kit.mjs";
 
 export const STORE_PROGRAMS = {
   //: A corner store: drinks behind glass doors down the walls, the till by the door.
@@ -178,18 +179,49 @@ export function planStore({ width, depth, doorX = 0, name = "" }, kind) {
     }
   }
   if (P.seat) add(P.seat, -tillSide * (half - 0.6), floorEnd * 0.55, 0.8, 0.8, { side: -tillSide });
-  const program = storeProgramOf(kind);
-  return { kind, program, fixtures, width, depth, doorX, floorEnd, rearShelves, ...(program === "grocery" || program === "corner" ? { shelves: smallShopShelves(fixtures) } : {}) };
+  const program = storeProgramOf(kind), shelves = storeShelves(fixtures, program);
+  // (A grocer's and a corner store's shelves are faced in full with all it sells, as before; any
+  // other trade's carry a short range, STORE_STOCK.)
+  return { kind, program, fixtures, width, depth, doorX, floorEnd, rearShelves, ...(shelves.length ? { shelves, ...(FULL_RANGE.has(program) ? {} : { stock: STORE_STOCK }) } : {}) };
 }
 
-//: A small grocery's or corner store's shelves (the shelf slots shelf-stock.mjs faces its
-//: products on), from its fixtures as storeFixtures draws them: drinks and dairy behind the
-//: coolers' doors, the gondolas' two faces by turns of the corner-store range, fruit on the
-//: front table.
+//: What a shop other than a grocer's shows on its shelves (shelf-stock.mjs sectionsFor and
+//: stockShelves): at most ``skus`` different products (each is a draw call -- as many as the
+//: coloured stand-in boxes took), ``cap`` of them in the room and ``per`` of one on one board of a
+//: unit, none whose shelf model is over ``triangles``; the first ``lead`` are the trade's own
+//: first wares, the rest those that fill a shelf for the fewest triangles.
+export const STORE_STOCK = { skus: 8, cap: 160, per: 4, triangles: 260, lead: 3 };
+const FULL_RANGE = new Set(["grocery", "corner"]);
+
+//: How a fixture stands: the turn of its frame (x along it, its front to -z), its length along
+//: that x and its depth. A wall fixture faces in from its wall, an island runs front to back, a
+//: stock room's shelves stand along its side walls.
+function fixtureFrame(f) {
+  const sideways = f.wall || f.island || f.role === "stock_shelf" || (f.side && (f.role === "till" || f.role === "bar"));
+  const yaw = f.wall || f.role === "stock_shelf" ? f.side * Math.PI / 2 : f.island ? Math.PI / 2 : f.role === "till" || f.role === "bar" ? (f.side ? f.side * Math.PI / 2 : 0) : f.back ? Math.PI : 0;
+  return { yaw, along: sideways ? f.d : f.w, deep: sideways ? f.w : f.d };
+}
+//: How high a shelving fixture stands (m): the aisle units low enough to see over.
+const shelfHeight = (role) => (role === "gondola" ? 1.5 : role === "dispensary" ? 2.2 : 2.0);
+
+//: A shop's shelves (the shelf slots shelf-stock.mjs faces its products on), from its fixtures as
+//: storeFixtures draws them. Every trade's shelving -- the aisle units' two faces, the units down
+//: the walls and across the back, a bookshop's cases, a chemist's dispensary -- has a slot on each
+//: board of each unit (shelf-kit.mjs: the boards are the model's), and a display table one along
+//: each of its long sides. A grocer's or a corner store's go by the corner-store range's sections
+//: in turn, with its drinks and dairy behind the coolers' doors and fruit on the front table;
+//: any other trade's by where they are ("aisle", "wall", "back", "table"). The stock room's
+//: shelves are left bare: no customer reaches them.
 const CORNER_SECTIONS = ["snacks", "pantry", "household", "breakfast", "personal_care", "condiments", "checkout", "alcohol"];
-function smallShopShelves(fixtures) {
-  const out = [];
+function storeShelves(fixtures, program) {
+  const out = [], full = FULL_RANGE.has(program);
   let g = 0, coolers = 0;
+  // A slot at (lx, lz) in fixture ``f``'s own frame, its goods facing the way the fixture does
+  // turned by ``face``.
+  const slot = (f, i, section, lx, lz, y, len, deep, h, face = 0) => {
+    const { yaw } = fixtureFrame(f), c = Math.cos(yaw), sn = Math.sin(yaw);
+    out.push({ fixture: i, section, x: f.x + lx * c + lz * sn, z: f.z - lx * sn + lz * c, y, yaw: yaw + face, len, deep, h });
+  };
   const push = (f, i, section, levels, lz, deep, h, yawAdd = 0, display) => {
     const yaw = (f.wall ? f.side * Math.PI / 2 : f.island ? Math.PI / 2 : f.back ? Math.PI : 0) + yawAdd;
     const along = f.wall || f.island ? f.d : f.w, c = Math.cos(yaw), sn = Math.sin(yaw);
@@ -199,8 +231,23 @@ function smallShopShelves(fixtures) {
     const deep = f.wall || f.island ? f.w : f.d;
     if (f.role === "cooler_doors") push(f, i, coolers++ % 3 === 2 ? "dairy" : "drinks", [0.22, 0.58, 0.94, 1.3, 1.64], -deep / 2 + 0.12 + 0.28, 0.5, 0.32);
     else if (f.role === "chiller") push(f, i, "dairy", [0.15, 0.59, 1.03, 1.46], 0, deep * 0.7, 0.4);
-    else if (f.role === "gondola") for (const face of [0, Math.PI]) push(f, i, CORNER_SECTIONS[g++ % CORNER_SECTIONS.length], [0.15, 0.567, 0.983, 1.4], -deep * 0.24, deep * 0.4, 0.38, face);
     else if (f.role === "produce") push(f, i, "produce", [0.83], 0, deep - 0.12, 0.25, 0, "bin");
+    const model = f.role === "stock_shelf" ? null : shelfModelFor(f.role, program);
+    if (model) {
+      const F = fixtureFrame(f), H = shelfHeight(f.role), aisle = model === "gondola";
+      // (The floor board of a wall unit is left bare where the range is short: stock at the eye.)
+      const levels = shelfLevels(model, H, { top: aisle && full }).slice(aisle || full ? 0 : 1);
+      // (A fixture across the back is turned to the wall -- store-room's rear frame: its goods face the room.)
+      const faces = aisle ? [0, Math.PI] : [f.back ? Math.PI : 0];
+      for (const u of shelfUnits(model, F.along, F.deep, H)) for (const face of faces) {
+        const section = full ? CORNER_SECTIONS[g++ % CORNER_SECTIONS.length] : aisle ? "aisle" : f.wall ? "wall" : "back";
+        const lz = aisle ? u.z + (face ? 1 : -1) * u.d * 0.24 : u.z, deepOf = aisle ? u.d * 0.4 : u.d - 0.08;
+        for (const L of levels) slot(f, i, section, u.x, lz, L.y, u.w - 0.1, deepOf, L.clear, face);
+      }
+    } else if (f.role === "display_table" && !full) {
+      const F = fixtureFrame(f);
+      for (const face of [0, Math.PI]) slot(f, i, "table", 0, (face ? 1 : -1) * F.deep * 0.25, 0.808, F.along - 0.16, F.deep * 0.5 - 0.06, 0.45, face);
+    }
   });
   return out;
 }
@@ -227,8 +274,17 @@ export function canWalkStore(plan, x, z, staff = false) {
 //: the plan's frame. ``seed`` varies the goods' colours; ``tint`` is the shop's own colour.
 //: ``deskModels``: a desk is left to desk-kit.mjs (Poly Haven's desks and what is on them): its spot
 //: is put in ``g.userData.desks`` ({m, w, d, seed, desk, user}) and no box is drawn for it.
-export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskModels = false } = {}) {
+//: ``shelfModels`` ({loadModel, asset}): the shelving is shelf-kit.mjs's models (Poly Haven's steel
+//: rack, steel-and-board unit and bookcase), one instanced mesh a model, each unit stretched to its
+//: fixture -- where the kit has them in (storeFixtures.shelvesSettled; ``g.userData.shelfModels``
+//: says so); until then, and without it, the shelving is boxes with boards at the same heights. A
+//: room is built one way or the other and stays so. ``stock``: the room's shelves get real
+//: products (view.mjs stockRoom), so no coloured stand-in boxes are drawn on them; by default
+//: where the plan has shelf slots.
+export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskModels = false, shelfModels = null, stock = Boolean(plan.shelves?.length) } = {}) {
   const g = new THREE.Group(); g.name = "store-fixtures"; g.userData.desks = [];
+  const SM = shelfModels?.loadModel ? shelfKit(THREE, shelfModels).models() : null, units = new Map();
+  g.userData.shelfModels = Boolean(SM);
   const mats = new Map();
   const mat = (c, extra) => { const k = `${c}|${extra ? JSON.stringify(extra) : ""}`; if (!mats.has(k)) mats.set(k, new THREE.MeshBasicMaterial({ color: c, ...(extra || {}) })); return mats.get(k); };
   const geos = new Map(), batches = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3();
@@ -247,15 +303,21 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
   const goodsColour = () => [0xd9822b, 0x2e86c1, 0xf2f1ec, 0xc0392b, 0x27ae60, 0xe3c45c, 0x6b4f8a, 0x2b2d31][Math.floor(r() * 8)];
   const steel = 0xb8c0c4, dark = 0x2a2d30, wood = 0x8a6440, light = 0xf4f2ee;
   // Shelving: uprights, ``rows`` shelves, goods on each. Its length runs along local x.
-  // (A room with shelf slots has its real products faced on them, not the coloured stand-ins.)
-  const shelving = (len, deep, rows, h, colour = steel, goods = !plan.shelves?.length) => {
-    for (const s of [-1, 1]) box(s * (len / 2 - 0.02), h / 2, 0, 0.04, h, deep, colour);
-    box(0, h / 2, deep / 2 - 0.02, len, h, 0.03, 0xe8e4dc);
-    for (let i = 0; i < rows; i += 1) {
-      const y = 0.15 + i * (h - 0.25) / Math.max(1, rows - 1);
-      box(0, y, 0, len, 0.03, deep, colour);
-      if (goods) for (let k = 0; k < Math.floor(len / 0.18); k += 1) box(-len / 2 + 0.1 + k * 0.18, y + 0.11, -0.02, 0.14, 0.18 + r() * 0.08, deep * 0.7, goodsColour());
+  // (A room whose shelves get real products faced on them has none of the coloured stand-ins.)
+  // ``model``: the shelf-kit model it is -- its units put in that model's instanced mesh, each
+  // stretched to its place; drawn from boxes only until the kit has the models, its boards then
+  // at the model's heights (the products stand on them either way).
+  const shelving = (len, deep, rows, h, colour = steel, goods = !stock, model = null) => {
+    const ys = model ? shelfLevels(model, h, { top: true }).map((L) => L.y - 0.019) : Array.from({ length: rows }, (_, i) => 0.15 + i * (h - 0.25) / Math.max(1, rows - 1));
+    if (model && SM?.[model]) {
+      for (const u of shelfUnits(model, len, deep, h)) (units.get(model) || units.set(model, []).get(model)).push(M.compose(V.set(u.x, 0, u.z), Q, S.set(u.sx, u.sy, u.sz)).clone().premultiply(frame));
+    } else {
+      for (const s of [-1, 1]) box(s * (len / 2 - 0.02), h / 2, 0, 0.04, h, deep, colour);
+      if (!model) box(0, h / 2, deep / 2 - 0.02, len, h, 0.03, 0xe8e4dc);
+      for (const y of ys) box(0, y, 0, len, 0.03, deep, colour);
     }
+    // (The top board of a model is left bare of stand-ins, as it is of stock.)
+    if (goods) for (const y of model ? ys.slice(0, -1) : ys) for (let k = 0; k < Math.floor(len / 0.18); k += 1) box(-len / 2 + 0.1 + k * 0.18, y + 0.11, -0.02, 0.14, 0.18 + r() * 0.08, deep * 0.7, goodsColour());
   };
   for (const f of plan.fixtures) {
     // Each fixture in its own frame: x along it, its front to -z (toward the room). A wall
@@ -267,9 +329,8 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
       frame = new THREE.Matrix4().makeRotationY(f.yaw).setPosition(f.x, 0, f.z);
       if (drawGrocery(f, { box, can, ball }, { tint: plan.accent ? parseInt(plan.accent.slice(1), 16) : tint, r })) continue;
     }
-    const yaw = f.wall ? f.side * Math.PI / 2 : f.island ? Math.PI / 2 : f.role === "till" || f.role === "bar" ? (f.side ? f.side * Math.PI / 2 : 0) : f.back ? Math.PI : 0;
+    const { yaw, along, deep } = fixtureFrame(f);
     frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(f.x, 0, f.z);
-    const along = f.wall || f.island || (f.side && (f.role === "till" || f.role === "bar")) ? f.d : f.w, deep = f.wall || f.island || (f.side && (f.role === "till" || f.role === "bar")) ? f.w : f.d;
     if (f.role === "cooler_doors" && drawGrocery({ ...f, len: along, deep }, { box, can, ball }, { tint, r })) continue;
     switch (f.role) {
       case "partition": {
@@ -280,13 +341,20 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
         box(f.door, 2.6, 0, gap, 1.2, 0.1, 0xd8d0c2); box(f.door, 1.05, 0.02, gap - 0.06, 2.1, 0.04, 0x7a6248);
         break;
       }
-      case "stocked": break;
+      // The shelves across the back of the shop floor: the trade's units, the shop's wares on them.
+      case "stocked": shelving(along, deep, 4, shelfHeight(f.role), shelfModelFor(f.role, plan.program) === "bookcase" ? wood : steel, !stock, shelfModelFor(f.role, plan.program)); break;
       case "chiller": shelving(along, deep, 5, 2.0, 0xdfe4e6); box(0, 1.0, -deep / 2, along, 2.0, 0.02, 0xbfe3f0, { transparent: true, opacity: 0.35 }); box(0, 2.05, -deep / 2 + 0.05, along, 0.12, 0.1, 0xf4fbff); break;
       case "shelf": case "stock_shelf": case "pegboard": case "bookshelf": case "dispensary":
-        shelving(along, deep, f.role === "pegboard" ? 6 : 5, f.role === "dispensary" ? 2.2 : 2.0, f.role === "bookshelf" ? wood : f.role === "pegboard" ? 0xc9a36a : steel);
+        // (The stock room's shelves are never stocked: bare boards, no stand-ins.)
+        shelving(along, deep, f.role === "pegboard" ? 6 : 5, shelfHeight(f.role), f.role === "bookshelf" ? wood : f.role === "pegboard" ? 0xc9a36a : steel, !stock && f.role !== "stock_shelf", shelfModelFor(f.role, plan.program));
         if (f.role === "dispensary") { box(0, 0.5, -deep / 2 - 0.35, along, 1.0, 0.55, light); box(0, 1.02, -deep / 2 - 0.35, along + 0.05, 0.04, 0.62, 0x9ab0a8); }
         break;
-      case "gondola": shelving(along, deep * 0.48, 4, 1.5, steel); frame.multiply(new THREE.Matrix4().makeRotationY(Math.PI)); shelving(along, deep * 0.48, 4, 1.5, steel); break;
+      // An aisle unit: racks open to both sides (one model across the whole depth); from boxes, two
+      // runs back to back.
+      case "gondola":
+        if (SM?.gondola) { shelving(along, deep, 4, shelfHeight(f.role), steel, false, "gondola"); break; }
+        for (const turn of [0, Math.PI]) { if (turn) frame.multiply(new THREE.Matrix4().makeRotationY(turn)); shelving(along, deep * 0.48, 4, shelfHeight(f.role), steel, !stock, "gondola"); }
+        break;
       case "rail": {
         box(0, 1.55, 0, along, 0.03, 0.03, steel); for (const s of [-1, 1]) box(s * along / 2, 0.78, 0, 0.03, 1.56, 0.03, steel);
         for (let k = 0; k < Math.floor(along / 0.07); k += 1) { const c = [0x1d2230, 0xf4f4f2, 0x8e2b25, 0x3f5a80, 0xcfc4ae, 0x2f4a3a][Math.floor(r() * 6)]; box(-along / 2 + 0.05 + k * 0.07, 1.15, 0, 0.03, 0.7 + r() * 0.2, deep * 0.7, c); }
@@ -299,7 +367,8 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
         if (f.role === "flower_table") for (let k = 0; k < 6; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 5; can(x, h + 0.15, 0, 0.18, 0.3, 0.18, 0x5d6f7a); for (let j = 0; j < 4; j += 1) ball(x + (r() - 0.5) * 0.15, h + 0.38 + r() * 0.15, (r() - 0.5) * 0.12, 0.11, 0.11, 0.11, [0xd64570, 0xf2c14e, 0xf5f0e6, 0xe76f51][Math.floor(r() * 4)]); }
         else if (f.role === "produce" && !plan.shelves?.length) for (let k = 0; k < 4; k += 1) { const c = [0xd64045, 0xf2a03d, 0x7cb342, 0xffd23f][k]; box(-along / 2 + (k + 0.5) * along / 4, h + 0.08, 0, along / 4 - 0.05, 0.12, deep - 0.1, 0x8a6a45); for (let j = 0; j < 8; j += 1) ball(-along / 2 + (k + 0.5) * along / 4 + (r() - 0.5) * 0.25, h + 0.17, (r() - 0.5) * (deep - 0.2), 0.09, 0.09, 0.09, c); }
         else if (f.role === "high_table") { for (const s of [-1, 1]) { can(s * 0.5, 0.38, 0, 0.32, 0.04, 0.32, dark); can(s * 0.5, 0.2, 0, 0.04, 0.4, 0.04, steel); } }
-        else for (let k = 0; k < Math.floor(along / 0.3); k += 1) box(-along / 2 + 0.18 + k * 0.3, h + 0.06, (r() - 0.5) * 0.3, 0.24, 0.08 + r() * 0.06, 0.18, goodsColour());
+        // (A display table's goods are the shop's real ones where its shelves get them.)
+        else if (!(stock && f.role === "display_table" && plan.stock)) for (let k = 0; k < Math.floor(along / 0.3); k += 1) box(-along / 2 + 0.18 + k * 0.3, h + 0.06, (r() - 0.5) * 0.3, 0.24, 0.08 + r() * 0.06, 0.18, goodsColour());
         break;
       }
       case "plant_tiers": for (let i = 0; i < 3; i += 1) { box(0, 0.3 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, along, 0.04, 0.25, wood); for (let k = 0; k < 4; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 3; can(x, 0.4 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, 0.14, 0.16, 0.14, 0xb5653a); ball(x, 0.58 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, 0.24, 0.24, 0.24, 0x3f7a4a); } } break;
@@ -358,6 +427,15 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
     mesh.frustumCulled = false;
     g.add(mesh);
   }
+  // The shelf units: one instanced mesh a model. (The model's geometry, material and picture are
+  // every room's -- ``shared``: the room's disposal lets go of the instances only.)
+  for (const [name, list] of units) {
+    const mesh = new THREE.InstancedMesh(SM[name].geometry, SM[name].material, list.length);
+    list.forEach((x, i) => mesh.setMatrixAt(i, x));
+    mesh.name = `store-shelves:${name}`; mesh.frustumCulled = false; mesh.receiveShadow = true;
+    mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
+    g.add(mesh);
+  }
   // Each fixture also stands in the page's collider index (object-catalogue.mjs holders; docs/89
   // P-7): a box its size, named for what it is, so a thing pushed or a car driven into the shop
   // meets it. Drawn together above, it is held where it stands (``fixed``): it rocks and sheds,
@@ -373,3 +451,10 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
   }
   return g;
 }
+
+//: Whether the shelf models are settled for ``ctx`` ({loadModel, asset}) -- in, or failed for good
+//: -- so a room built now is built as it will stay; asking starts the loading. The page's view
+//: holds a shop's room back from the street's windows until then (a few hundred ms, once).
+//: ``shelvesLoaded``: the promise of the same (true: the models are in).
+storeFixtures.shelvesSettled = (THREE, ctx) => !ctx?.loadModel || shelfKit(THREE, ctx).settled();
+storeFixtures.shelvesLoaded = (THREE, ctx) => (ctx?.loadModel ? shelfKit(THREE, ctx).ready : Promise.resolve(false));

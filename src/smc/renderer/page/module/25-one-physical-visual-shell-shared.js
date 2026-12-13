@@ -1302,7 +1302,7 @@ function entryUnseen(entry) {
 function entryDistance(entry, x, z) {
   return Math.hypot(Math.max(entry.minX - x, 0, x - entry.maxX), Math.max(entry.minZ - z, 0, z - entry.maxZ));
 }
-const homeShellStats = { built_unseen: 0, built_far: 0, built_inside: 0, held_seen: 0, removed: 0 };
+const homeShellStats = { built_unseen: 0, built_far: 0, built_inside: 0, held_seen: 0, removed: 0, pending: 0, passes: 0 };
 window.kerbsideHomeShells = () => ({ ...homeShellStats, standing: homeShells.size });
 function updateHomeShells(x, z) {
   if (!INTERIORS || ++homeShellTick % 15) return;
@@ -1335,6 +1335,11 @@ function updateHomeShells(x, z) {
     else if (d > SWAP_SEEN_FAR_M.shell) { buildHomeShell(e); homeShellStats.built_far += 1; }
     else builds -= 1;
   }
+  // (How many of the houses wanted near are still plain forms: the first view waits for none,
+  // module 28 worldLoadWaiting.)
+  let pending = 0;
+  for (const e of wanted) if (!e.homeShell) pending += 1;
+  homeShellStats.pending = pending; homeShellStats.passes += 1;
   // (Rooms come from more than one builder -- fitted, generated, edited -- so asked each tick too.)
   for (const e of homeShells) syncPlainRooms(e);
   // A house's photographs stay on it while its shell stands: hiding them whenever the walker
