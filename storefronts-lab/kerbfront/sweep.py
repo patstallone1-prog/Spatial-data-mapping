@@ -20,7 +20,7 @@ from shapely.strtree import STRtree
 from shapely import wkt as shapely_wkt
 
 from . import faces as facemod
-from .config import AREAS, OUT, BBox, corridor_of
+from .config import DEFAULT_AREA, AREAS, OUT, BBox, corridor_of
 from .geo import Frame, point_seg_dist
 from .merge import merge
 from .normalize import osm_address, parse_address, same_address, street_key
@@ -231,7 +231,7 @@ def refine_storefronts(businesses: list[dict], bfacts: dict) -> None:
             g["storefront_evidence"].append("lost_address_contest")
 
 
-def run(area: str = "marina-union") -> dict:
+def run(area: str = DEFAULT_AREA) -> dict:
     b = AREAS[area]
     out = OUT / area
     out.mkdir(parents=True, exist_ok=True)

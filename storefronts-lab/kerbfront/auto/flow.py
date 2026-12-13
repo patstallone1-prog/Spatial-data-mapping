@@ -25,7 +25,7 @@ import traceback
 
 import numpy as np
 
-from ..config import LAB, OUT
+from ..config import DEFAULT_AREA, LAB, OUT
 from ..sources.kerbside import business_type
 from . import qwen as Q
 from .read import Wall, hexc
@@ -61,7 +61,7 @@ def wanted(z: dict, kinds: str = "restaurant") -> bool:
     return t["tag"] != "shop" or bool(set(z["fields"]) - _REGISTRY_ONLY)
 
 
-def candidates(area: str = "marina-union", corridor: str | None = None, kinds: str = "restaurant") -> set[str]:
+def candidates(area: str = DEFAULT_AREA, corridor: str | None = None, kinds: str = "restaurant") -> set[str]:
     """Businesses the flow could take, before photos are known: the pixel stage checks only
     these. ``corridor`` None is the businesses on no corridor (``photos_all``)."""
     biz = json.loads((OUT / area / "businesses.json").read_text())
@@ -71,7 +71,7 @@ def candidates(area: str = "marina-union", corridor: str | None = None, kinds: s
             and z.get("corridor") == corridor}
 
 
-def eligible(area: str = "marina-union", kinds: str = "restaurant") -> tuple[list[dict], dict]:
+def eligible(area: str = DEFAULT_AREA, kinds: str = "restaurant") -> tuple[list[dict], dict]:
     out = OUT / area
     biz = json.loads((out / "businesses.json").read_text())
     picks: dict[str, int] = {}
@@ -343,7 +343,7 @@ def _same_name(a: str, b: str) -> bool:
     return bool(x and y) and (x in y or y in x or SequenceMatcher(None, x, y).ratio() >= 0.6)
 
 
-def _since(bid: str, area: str = "marina-union") -> str | None:
+def _since(bid: str, area: str = DEFAULT_AREA) -> str | None:
     global _SINCE
     if "_SINCE" not in globals():
         _SINCE = {z["id"]: (z["fields"].get("location_start_date") or {}).get("value")
@@ -360,7 +360,7 @@ def _dark(h) -> bool:
 
 # ---- one restaurant ----------------------------------------------------------------------
 
-def _oblique(bid: str, photos: list[dict], area: str = "marina-union"):
+def _oblique(bid: str, photos: list[dict], area: str = DEFAULT_AREA):
     """The pixel stage's perspective crop of this front from an angled frame (depth shows), or None."""
     import cv2
     d = OUT / area / "crops" / bid
@@ -443,7 +443,7 @@ def one(biz: dict, budget: float, deep: bool = False, effort: str | None = None)
     return {"model": mid, "walls": sorted(reads), "observations": len(obs), "cost": round(Q.spent() - spent0, 4)}
 
 
-def run(budget: float = 3.0, limit: int | None = None, area: str = "marina-union",
+def run(budget: float = 3.0, limit: int | None = None, area: str = DEFAULT_AREA,
         shard: tuple[int, int] | None = None, ids: list[str] | None = None,
         deep: bool = False, effort: str | None = None) -> dict:
     """The queue, one business after another. ``shard`` (i, n) takes every n-th business from

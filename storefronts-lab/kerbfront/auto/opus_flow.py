@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import time
 import traceback
 
 import cv2
 import numpy as np
 
-from ..config import AREAS, LAB, OUT
+from ..config import AREAS, DEFAULT_AREA, LAB, OUT, neighbourhood_of
 from . import opus as O
 from . import qwen as Q
 from .flow import _since, eligible
@@ -40,18 +41,37 @@ def _log(msg: str) -> None:
 
 
 def marina_queue(include_reviewed: bool = False, kinds: str = "restaurant") -> list[dict]:
-    todo, _ = eligible("marina-union", kinds)
-    box = AREAS["marina"]
-    biz = {z["id"]: z for z in json.loads((OUT / "marina-union" / "businesses.json").read_text())}
+    """The walls to read. In the Marina's area (the lab's first): the Marina box, Union Street
+    left out. With ``KERBFRONT_AREA=city``: City mode's neighbourhoods named in
+    ``KERBFRONT_NEIGHBOURHOODS`` (comma separated; default the three beyond the Marina, whose
+    fronts the first runs read), each business placed by docs/city-neighbourhoods.json."""
+    area = DEFAULT_AREA
+    todo, _ = eligible(area, kinds)
+    biz = {z["id"]: z for z in json.loads((OUT / area / "businesses.json").read_text())}
     reviewed = {json.loads(p.read_text())["business_id"] for p in (LAB / "models").glob("*.json") if p.stem in REVIEWED}
+    if area == "city":
+        wanted_names = {n.strip() for n in os.environ.get("KERBFRONT_NEIGHBOURHOODS", "Cow Hollow,Pacific Heights,Russian Hill").split(",")}
+        inside = lambda pos: neighbourhood_of(pos["lat"], pos["lon"]) in wanted_names  # noqa: E731
+    else:
+        box = AREAS["marina"]
+        inside = lambda pos: box.contains(pos["lat"], pos["lon"])  # noqa: E731
+    already = set()
+    if area == "city":
+        for p in (LAB / "models" / "auto-opus").glob("*.json"):
+            try:
+                already.add(json.loads(p.read_text()).get("business_id"))
+            except ValueError:
+                pass
     out = []
     for b in todo:
         z = biz.get(b["id"]) or {}
         pos = z.get("position") or {}
-        if b["corridor"] == "union" or not pos or not box.contains(pos["lat"], pos["lon"]):
+        if not pos or not inside(pos) or (area != "city" and b["corridor"] == "union"):
             continue
         if b["id"] in reviewed and not include_reviewed:
             continue
+        if area == "city" and b["id"] in already:
+            continue                    # read by the Marina's runs (its box reached Cow Hollow)
         out.append(b)
     return out
 
@@ -221,7 +241,7 @@ def run(budget: float = 60.0, limit: int | None = None, shard: tuple[int, int] |
     p = _state_path(shard, ("-retail" if retail else "") + ("-corners" if corners else ""))
     st = json.loads(p.read_text()) if p.exists() and not ids else {"done": {}, "skipped": {}}
     tag = f"[{shard[0]}/{shard[1]}] " if shard else ""
-    _log(f"{tag}Marina queue {len(todo)} restaurant walls; Opus spend so far ${O.spent():.2f}, cap ${budget:.2f}")
+    _log(f"{tag}{DEFAULT_AREA} queue {len(todo)} restaurant walls; Opus spend so far ${O.spent():.2f}, cap ${budget:.2f}")
     n = 0
     for biz in todo:
         if biz["id"] in st["done"] or biz["id"] in st["skipped"]:

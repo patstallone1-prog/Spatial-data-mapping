@@ -13,11 +13,12 @@ tiles. Imagery is CC BY-SA 4.0, (c) Mapillary contributors. Pixels stay in the c
 from __future__ import annotations
 
 import math
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ..config import CACHE, BBox, kerbside_root, secret
-from .http import get_bytes, get_json
+from .http import cache_path, get_bytes, get_json
 
 API = "https://graph.mapillary.com"
 FIELDS = ("id,captured_at,compass_angle,computed_compass_angle,geometry,computed_geometry,"
@@ -27,6 +28,7 @@ FIELDS = ("id,captured_at,compass_angle,computed_compass_angle,geometry,computed
 #: and sixteen 0.000625 tiles 2,294 (64 smaller tiles found no more). Tiles are ~70 m.
 TILE_DEG = 0.000625
 PAGE = 2000
+SMALL_PAGE = 200
 
 
 def _token() -> str:
@@ -82,28 +84,84 @@ def _tiles(b: BBox, step: float):
         lat += step
 
 
+_LISTED: dict[tuple, tuple[list[dict], dict]] = {}
+
+
 def frames_live(b: BBox, refresh: bool = False, step: float = TILE_DEG,
                 depth: int = 0, workers: int = 6) -> tuple[list[dict], dict]:
+    # a run's later asks for the same area (the readers ask per business) reuse its listing
+    key = (b.south, b.west, b.north, b.east, step)
+    if depth == 0 and not refresh and key in _LISTED:
+        return _LISTED[key]
+    if depth == 0:
+        _LISTED[key] = _frames_live(b, refresh, step, depth, workers)
+        return _LISTED[key]
+    return _frames_live(b, refresh, step, depth, workers)
+
+
+def _frames_live(b: BBox, refresh: bool, step: float, depth: int,
+                 workers: int) -> tuple[list[dict], dict]:
     from concurrent.futures import ThreadPoolExecutor
 
     tok = _token()
 
-    def one(t: BBox) -> dict:
-        return get_json("mapillary", f"{API}/images",
-                        {"access_token": tok, "fields": FIELDS, "limit": PAGE,
-                         "bbox": f"{t.west},{t.south},{t.east},{t.north}"}, refresh=refresh)
+    def ask(t: BBox, limit: int) -> dict:
+        params = {"access_token": tok, "fields": FIELDS, "limit": limit,
+                  "bbox": f"{t.west},{t.south},{t.east},{t.north}"}
+        # a refusal is remembered for a day, so the next stage's listing does not wait on it
+        failed = cache_path("mapillary", f"{API}/images", params).with_suffix(".failed")
+        if not refresh and failed.exists() and time.time() - failed.stat().st_mtime < 86400:
+            raise RuntimeError(f"mapillary: refused earlier ({failed.name})")
+        try:
+            return get_json("mapillary", f"{API}/images", params, refresh=refresh,
+                            attempts=1 if limit == SMALL_PAGE else 2, timeout=60)
+        except RuntimeError:
+            failed.parent.mkdir(parents=True, exist_ok=True)
+            failed.touch()
+            raise
+
+    def one(t: BBox) -> dict | None:
+        # The graph answers 500 ("Checked 15000 images without finding 2000 inside the bbox"),
+        # often after minutes, when a busy tile holds fewer frames than the limit (the City-area
+        # sweep, 2026-12-13; even a 4 m tile). A low limit answers; a full low-limit page means
+        # more are there, so the tile is quartered. Quarters go straight to the low limit.
+        if depth == 0:
+            try:
+                return ask(t, PAGE)
+            except RuntimeError:
+                pass
+        try:
+            rec = ask(t, SMALL_PAGE)
+            if len(rec["body"].get("data", [])) >= SMALL_PAGE:
+                rec = dict(rec, saturated=True)
+            return rec
+        except RuntimeError:
+            if depth < 3:
+                return None
+            return {"skipped": True}
 
     tiles = list(_tiles(b, step))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         recs = list(pool.map(one, tiles))
     seen: dict[str, dict] = {}
     retrieved = None
+    skipped: list[list[float]] = []
     for t, rec in zip(tiles, recs):
+        if rec is None:                               # failed tile: its quarters
+            sub, prov = frames_live(t, refresh, step / 2, depth + 1, workers)
+            seen.update({f["id"]: f for f in sub})
+            skipped += prov.get("skipped_tiles", [])
+            continue
+        if rec.get("skipped"):
+            skipped.append([t.west, t.south, t.east, t.north])
+            continue
         retrieved = retrieved or rec["retrieved_at"]
         data = rec["body"].get("data", [])
-        if len(data) >= PAGE and depth < 3:          # saturated tile: split it
-            sub, _ = frames_live(t, refresh, step / 2, depth + 1, workers)
+        # saturated: split it, down to ~7 m (a spot with thousands of frames keeps its page)
+        if (len(data) >= PAGE or rec.get("saturated")) and depth < 3:
+            sub, prov = frames_live(t, refresh, step / 2, depth + 1, workers)
             seen.update({f["id"]: f for f in sub})
+            skipped += prov.get("skipped_tiles", [])
             continue
         for row in data:
             f = normalize(row)
@@ -111,7 +169,7 @@ def frames_live(b: BBox, refresh: bool = False, step: float = TILE_DEG,
                 seen[f["id"]] = f
     return list(seen.values()), {"dataset": "mapillary-graph-v4", "url": f"{API}/images",
                                  "retrieved_at": retrieved, "licence": "CC BY-SA 4.0",
-                                 "tiles": len(tiles), "tile_deg": step}
+                                 "tiles": len(tiles), "tile_deg": step, "skipped_tiles": skipped}
 
 
 def frames_catalogue(b: BBox) -> tuple[list[dict], dict]:
