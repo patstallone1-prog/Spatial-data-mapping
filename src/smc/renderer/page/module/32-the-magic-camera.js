@@ -80,7 +80,9 @@ var PLAIN_VIEW = {
   // barely over the roof, nearly level, aimed over the car and up the road so the car sits low in
   // the frame. Turned by hand it is yours for hold_ms, then comes round behind the car the
   // quicker the faster you go, as every view does (plainViewRound; followYaw, module 30).
-  drive: { dist_m: 8.2, pitch: 0.16, shoulder_m: 0, lift_m: 0.6, lead_m: 5, lead_s: 0.5, aim_up_m: 2.5 },
+  // (The aim leads the car by little: the camera stands ``dist_m`` behind the AIM, so a long lead
+  // brought it up over the boot and the car out of the bottom of the frame.)
+  drive: { dist_m: 9.4, pitch: 0.17, shoulder_m: 0, lift_m: 0.5, lead_m: 1.6, lead_s: 0.12, aim_up_m: 2.0 },
   // A wall between the camera and you (your back to a building, a narrow side passage): the view
   // swings round to your side -- the smallest turn that sees you whole -- and only failing that
   // rises; it does not zoom in onto you or go to your eyes. Looked for so often (ms); how quickly

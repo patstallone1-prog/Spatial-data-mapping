@@ -31,7 +31,7 @@ test("the view gives what is yours the full tier and the full model", () => {
   assert.match(VIEW, /const detail = yours \? FULL :/);
   assert.match(VIEW, /out\.push\(\{ v, detail, d: yours \? -1 :/);
   // The ridden bus or cab takes the fleet's full file (hero), once loaded.
-  assert.match(VIEW, /fleetOf\(v\.model, v\.shade, tier, v\.id === transit\.ride\?\.vehicle \|\| v\.mine === true\)/);
+  assert.match(VIEW, /fleetOf\(v\.model, v\.shade, tier, v\.id === transit\.ride\?\.vehicle \|\| v\.mine === true, v\.passes === true\)/);
   assert.match(VIEW, /const LEVELS = \{ full: \["full", "npc", "mid"\], npc: \["npc", "mid"\], mid: \["mid"\] \};/);
   // Your car, your party's and your parked ones: its body's full model always (makeCar ->
   // dressFull), its traffic file if the full one failed. Nothing code-built, no kit car.

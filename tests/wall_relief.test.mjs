@@ -233,3 +233,30 @@ test("the page lays relief on walls only where it may", () => {
   assert.match(m07, /WALL_RELIEF\.mark\(texture, wallReliefFor\(material, variant\)\)/);
   assert.match(m07, /WALL_RELIEF\.mark\(flat, flatRelief\)/);
 });
+
+test("grain and slow breakup (docs/122 section 2.1, 2.2): numbers on a pattern's uniform, never a program", () => {
+  const wood = (label, v = 0) => SHADER.patternFor({ name: "wood", photoLabel: label }, v);
+  // Bare wood shows its grain, paint fills most of it, a scan has its own; stucco and brick none.
+  assert.equal(wood("wood_shingle").grain, 1); assert.equal(wood("wood_shingle").up, 1);
+  assert.equal(wood("board_and_batten").up, 1);
+  assert.ok(wood("wood_siding", 1).grain > 0 && wood("wood_siding", 1).grain < 0.5 && wood("wood_siding", 1).up === 0, "painted lap: faint, along the boards");
+  assert.ok(wood("wood_siding", 0).grain < wood("wood_siding", 1).grain, "a scanned wall has its own fine grain");
+  assert.equal(wood("vinyl_siding").grain, 0);
+  assert.equal(SHADER.patternFor({ name: "stucco" }, 0).grain, 0);
+  // Brick and stone already differ piece by piece: half the breakup of a painted wall.
+  assert.equal(SHADER.patternFor({ name: "stucco" }, 4).breakup, 1);
+  assert.equal(SHADER.patternFor({ name: "brick" }, 2).breakup, 0.5);
+  // In the shader: read from one uniform; the breakup at most 3 % either way about the colour
+  // (its noise is centred: "- 0.5"); the grain gone past the walk's reach and where a pixel is
+  // wider than the grain.
+  const shader = { uniforms: {}, vertexShader: "#include <common>\n#include <project_vertex>", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>" };
+  assert.equal(SHADER.patch(shader), true);
+  const fs = shader.fragmentShader;
+  assert.match(fs, /uniform vec4 kbWrG;/);
+  assert.match(fs, /- 0\.5\) \* 0\.06 \* kbWrG\.z;/);
+  assert.match(fs, /kbWrG\.x \* \(1\.0 - smoothstep\(9\.0, 20\.0, kbWrDist\)\) \* \(1\.0 - smoothstep\(0\.003, 0\.011, kbWrPx\)\)/);
+  assert.doesNotMatch(fs, /sampler2D kbWrGrain/, "no picture is added");
+  // One uniform a setting (WALL_RELIEF.grainOn), and nothing in the program's key.
+  assert.match(MODULE, /shader\.uniforms\.kbWrG = WALL_RELIEF\.grainOn\(spec\);/);
+  assert.match(MODULE, /const key = `\$\{g\}\|\$\{spec\.up \|\| 0\}\|\$\{b\}`, held = WALL_RELIEF\.grained \|\|= new Map\(\);/);
+});

@@ -184,3 +184,11 @@ test("the budget: a pharmacy's and a hardware store's room within the draw calls
   assert.ok(hardware.total.triangles <= 93_245 * 0.6, `hardware: ${hardware.total.triangles} triangles`);
   assert.ok(!pharmacy.back_rows && !hardware.back_rows, "no second, near-tier stock across the back");
 });
+
+test("the tool that made the models names its sources and writes each of the kit's files (tools/dev/build_store_shelves.mjs)", () => {
+  const tool = readFileSync(new URL("../tools/dev/build_store_shelves.mjs", import.meta.url), "utf8");
+  const made = JSON.parse(readFileSync(new URL("../docs/city/models/store/models.json", import.meta.url), "utf8"));
+  assert.match(tool, /docs\/city\/models\/store/);
+  for (const name of ["gondola", "wall-shelf", "bookcase"]) assert.ok(tool.includes(name), `the tool writes ${name}`);
+  assert.match(JSON.stringify(made), /CC0/);
+});
