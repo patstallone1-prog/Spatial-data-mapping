@@ -1,19 +1,20 @@
-"""The Marina's real opening hours, matched to the businesses the city draws.
+"""Real opening hours for City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights and
+Russian Hill), matched to the businesses the city draws.
 
 Two open sources, each kept as an extract in data/opening-hours/:
 
 * OpenStreetMap's ``opening_hours`` tags (ODbL): every named node or area in the box that has one
-  (``--pbf <norcal-latest.osm.pbf>`` reads them again; needs ``osmium``).
+  (``--pbf <norcal-latest.osm.pbf>`` reads them again, needs ``osmium``; or ``--overpass`` asks
+  the Overpass API for the box).
 * All the Places (CC0): the chains' own store finders -- Starbucks, Safeway, the banks, FedEx --
   as scraped in its weekly run (``--atp <run id>`` fetches them again).
 
-Each named tenant of a Marina building (docs/sf-corridor-3d.json ``shops``, the buildings the
-server's canon holds) is matched to an entry of the same name within ``MATCH_M`` of the building;
+Each named tenant of a building in the area (docs/sf-corridor-3d.json ``shops``) is matched to an entry of the same name within ``MATCH_M`` of the building;
 the nearest wins. What is not matched keeps its kind's typical week (docs/city/opening-hours.mjs).
 Writes docs/city/opening-hours.json: the canonical hours, which nothing in the game edits (a
 player who buys a business changes their own copy).
 
-    python3 scripts/build_opening_hours.py [--pbf PBF] [--atp RUN]
+    python3 scripts/build_opening_hours.py [--pbf PBF | --overpass] [--atp RUN]
 """
 
 from __future__ import annotations
@@ -30,12 +31,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "opening-hours"
 OUT = ROOT / "docs" / "city" / "opening-hours.json"
-#: The box the extracts cover (a little more than the City's Marina).
-BOX = (37.7960, -122.4500, 37.8100, -122.4290)
+#: The box the extracts cover: City mode's area (docs/city-neighbourhoods.json) and a little more.
+BOX = tuple(v + d for v, d in zip(json.loads((ROOT / "docs" / "city-neighbourhoods.json").read_text())["city_area_bbox"],
+                                  (-0.0015, -0.0015, 0.0015, 0.0015)))
 #: The farthest a source's point may be from the building it is matched to (m): a mapped point is
 #: at the door or the middle of the shop, and a big building's middle can be 60 m from either.
 MATCH_M = 120
-ATP_SPIDERS = ["walgreens", "chase_us", "safeway", "ihop", "bank_of_america", "citi", "wells_fargo_us", "starbucks_us", "peets_coffee_us", "sweetgreen_us", "noahs_bagels_us", "round_table_pizza", "gnc", "gap_ca_pr_us", "tmobile_us", "verizon_us", "fedex", "ups_store", "usps", "apple", "crunch_fitness", "barrys", "fleet_feet_us", "paper_source_us", "brandy_melville", "g_star_raw", "state_farm_us", "phillips_66_conoco_76", "the_bar_method_ca_us", "lululemon_ca_us", "equinox", "orangetheory_fitness"]
+ATP_SPIDERS = ["walgreens", "chase_us", "safeway", "ihop", "bank_of_america", "citi", "wells_fargo_us", "starbucks_us", "peets_coffee_us", "sweetgreen_us", "noahs_bagels_us", "round_table_pizza", "gnc", "gap_ca_pr_us", "tmobile_us", "verizon_us", "fedex", "ups_store", "usps", "apple", "crunch_fitness", "barrys", "fleet_feet_us", "paper_source_us", "brandy_melville", "g_star_raw", "state_farm_us", "phillips_66_conoco_76", "the_bar_method_ca_us", "lululemon_ca_us", "equinox", "orangetheory_fitness",
+               # Cow Hollow, Pacific Heights and Russian Hill's chains (Union, Fillmore, Polk, Van Ness).
+               "trader_joes_us", "whole_foods", "cvs_us", "mcdonalds", "chipotle", "subway", "sephora_us", "seven_eleven",
+               "lucky_us", "le_pain_quotidien", "blue_bottle_coffee", "philz_coffee", "jamba", "the_container_store", "rei",
+               "williams_sonoma", "pottery_barn", "jcrew", "athleta", "warby_parker", "allbirds", "sur_la_table"]
 
 
 def norm(name: str) -> str:
@@ -65,6 +71,9 @@ def same(tenant: str, source: dict) -> bool:
 POST_OFFICE = {"uspostoffice", "postoffice", "unitedstatespostoffice", "unitedstatespostalservice"}
 #: What a usable ``opening_hours`` has: a time, or round the clock ("Tu" alone is not one).
 USABLE = re.compile(r"\d{1,2}:\d{2}|24/7")
+#: What the page's reader (docs/city/opening-hours.mjs parseHours) cannot read: an open end
+#: ("16:00+", until whenever) or round the clock switched off ("24/7 off").
+UNREAD = re.compile(r"\d\+|24/7\s*off")
 
 
 def read_pbf(pbf: str) -> list[dict]:
@@ -93,6 +102,37 @@ def read_pbf(pbf: str) -> list[dict]:
     return out
 
 
+def read_overpass() -> list[dict]:
+    """The same tags as read_pbf, from the Overpass API: named nodes and ways in BOX with opening_hours."""
+    import urllib.parse
+
+    s, w, n, e = BOX
+    query = (f'[out:json][timeout:120];(node["name"]["opening_hours"]({s},{w},{n},{e});'
+             f'way["name"]["opening_hours"]({s},{w},{n},{e}););out center tags;')
+    data, error = None, None
+    for mirror in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                   "https://overpass.private.coffee/api/interpreter"):
+        request = urllib.request.Request(mirror, data=urllib.parse.urlencode({"data": query}).encode(),
+                                         headers={"User-Agent": "kerbside-city-build/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=180) as r:
+                data = json.load(r)
+            break
+        except OSError as e:   # a busy mirror: the next
+            error = e
+    if data is None:
+        raise RuntimeError(f"no Overpass mirror answered: {error}")
+    out = []
+    for el in data.get("elements", []):
+        tags = el.get("tags") or {}
+        lat, lon = (el["lat"], el["lon"]) if el["type"] == "node" else (el.get("center", {}).get("lat"), el.get("center", {}).get("lon"))
+        if lat is None:
+            continue
+        out.append({"osm": f"{el['type'][0]}{el['id']}", "name": tags["name"], "oh": tags["opening_hours"], "lat": lat, "lon": lon,
+                    "kind": tags.get("amenity") or tags.get("shop") or tags.get("leisure") or tags.get("office") or tags.get("tourism")})
+    return out
+
+
 def read_atp(run: str) -> list[dict]:
     s, w, n, e = BOX
     out: list[dict] = []
@@ -114,20 +154,25 @@ def read_atp(run: str) -> list[dict]:
     return out
 
 
-def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str]) -> dict:
+def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str] | None = None) -> dict:
     sources = [{"src": x["osm"], "names": {norm(x["name"])}, "oh": x["oh"], "lat": x["lat"], "lon": x["lon"]}
-               for x in osm if USABLE.search(x.get("oh") or "")]
+               for x in osm if USABLE.search(x.get("oh") or "") and not UNREAD.search(x["oh"])]
     # (A chain's store finder is fresher than a tag someone added years ago: preferred where both
     # are near enough. The post office's finder names none of its offices.)
     sources += [{"src": f"atp:{x['spider']}:{x.get('ref') or ''}", "atp": True, "brand": norm(x.get("brand") or ""),
                  "names": ({norm(x.get("name") or ""), norm(x.get("brand") or "")} | (POST_OFFICE if x["spider"] == "usps" else set())) - {""},
-                 "oh": x["oh"], "lat": x["lat"], "lon": x["lon"]} for x in atp if USABLE.search(x.get("oh") or "")]
+                 "oh": x["oh"], "lat": x["lat"], "lon": x["lon"]} for x in atp if USABLE.search(x.get("oh") or "") and not UNREAD.search(x["oh"])]
     places: dict[str, list] = {}
     tenants = matched = 0
     for w in ways:
-        if w.get("kind") != "building" or str(w.get("osm_id")) not in canon_ids or not w.get("centroid"):
+        if w.get("kind") != "building" or not w.get("centroid"):
             continue
         lon, lat = w["centroid"][:2]
+        # The area's buildings (every one a player can walk to), or only those given.
+        if canon_ids is not None and str(w.get("osm_id")) not in canon_ids:
+            continue
+        if canon_ids is None and not (BOX[0] <= lat <= BOX[2] and BOX[1] <= lon <= BOX[3]):
+            continue
         for shop in w.get("shops") or []:
             name = (shop.get("n") or "").strip()
             if not name:
@@ -150,7 +195,7 @@ def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str
                 places.setdefault(str(w["osm_id"]), []).append({"n": name, "t": shop.get("t"), "oh": best[2]["oh"], "src": best[2]["src"], "m": round(best[0])})
     return {
         "schema": "kerbside.opening_hours/1",
-        "basis": "Real opening hours for the Marina's businesses: OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) "
+        "basis": "Real opening hours for the businesses of City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill): OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) "
                  "and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within "
                  f"{MATCH_M} m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
         "built": date.today().isoformat(),
@@ -162,18 +207,20 @@ def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pbf", help="re-read OpenStreetMap from this extract (needs osmium)")
+    ap.add_argument("--overpass", action="store_true", help="re-read OpenStreetMap's tags from the Overpass API")
     ap.add_argument("--atp", help="re-fetch All the Places from this run id (e.g. 2026-11-21-13-32-33)")
     a = ap.parse_args()
     DATA.mkdir(parents=True, exist_ok=True)
     if a.pbf:
-        (DATA / "marina-osm.json").write_text(json.dumps(read_pbf(a.pbf), indent=0))
+        (DATA / "city-osm.json").write_text(json.dumps(read_pbf(a.pbf), indent=0))
+    elif a.overpass:
+        (DATA / "city-osm.json").write_text(json.dumps(read_overpass(), indent=0))
     if a.atp:
-        (DATA / "marina-alltheplaces.json").write_text(json.dumps(read_atp(a.atp), indent=0))
-    osm = json.loads((DATA / "marina-osm.json").read_text())
-    atp = json.loads((DATA / "marina-alltheplaces.json").read_text())
+        (DATA / "city-alltheplaces.json").write_text(json.dumps(read_atp(a.atp), indent=0))
+    osm = json.loads((DATA / "city-osm.json").read_text())
+    atp = json.loads((DATA / "city-alltheplaces.json").read_text())
     ways = json.loads((ROOT / "docs" / "sf-corridor-3d.json").read_text())["ways"]
-    canon_ids = {str(p["id"]) for p in json.loads((ROOT / "server" / "city" / "canon" / "marina.json").read_text())["places"]}
-    out = build(osm, atp, ways, canon_ids)
+    out = build(osm, atp, ways)
     OUT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     c = out["counts"]
     print(f"{c['matched']} of {c['tenants']} tenants matched to real hours ({c['sources']} sources) -> {OUT.relative_to(ROOT)}")

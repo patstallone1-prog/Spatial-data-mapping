@@ -1,0 +1,5234 @@
+[
+{
+"osm": "n286132370",
+"name": "Mel's Drive-in",
+"oh": "Su-Th 06:30-00:00; Fr-Sa 06:30-03:00",
+"lat": 37.7995505,
+"lon": -122.4370481,
+"kind": "restaurant"
+},
+{
+"osm": "n293573361",
+"name": "Blue Bottle",
+"oh": "05:30-19:00",
+"lat": 37.7923271,
+"lon": -122.4346848,
+"kind": "cafe"
+},
+{
+"osm": "n331675911",
+"name": "Tony's Coal Fired Pizza & Slice House",
+"oh": "Mo-Tu 12:00-20:00; We-Sa 11:30-23:30",
+"lat": 37.8002363,
+"lon": -122.4090363,
+"kind": "fast_food"
+},
+{
+"osm": "n332730993",
+"name": "Peet's Coffee",
+"oh": "Mo-Su 06:00-19:00",
+"lat": 37.7866119,
+"lon": -122.4504574,
+"kind": "cafe"
+},
+{
+"osm": "n351963628",
+"name": "Angel Cafe & Deli",
+"oh": "Mo,We-Sa 06:00-14:00; Su 07:00-14:00; Tu 06:00-14:00",
+"lat": 37.7866169,
+"lon": -122.414982,
+"kind": "cafe"
+},
+{
+"osm": "n358855370",
+"name": "North Beach Station",
+"oh": "Mo-Fr 09:30-17:00; Sa 09:30-13:00; PH off",
+"lat": 37.8009696,
+"lon": -122.409179,
+"kind": "post_office"
+},
+{
+"osm": "n358855380",
+"name": "Pine Street Station",
+"oh": "Mo-Fr 08:00-18:00; Sa 08:00-15:00; PH off",
+"lat": 37.7899024,
+"lon": -122.4192607,
+"kind": "post_office"
+},
+{
+"osm": "n366701342",
+"name": "Original Joe's",
+"oh": "Mo-Th 15:00-22:00; Fr 12:00-22:00; Sa,Su 10:00-22:00",
+"lat": 37.800326,
+"lon": -122.409326,
+"kind": "restaurant"
+},
+{
+"osm": "n368166365",
+"name": "Mus\u00e9e M\u00e9canique",
+"oh": "Mo-Su,PH 10:00-20:00",
+"lat": 37.8092456,
+"lon": -122.415794,
+"kind": "amusement_arcade"
+},
+{
+"osm": "n368173972",
+"name": "Truhlsen-Marmor Museum of the Eye",
+"oh": "We-Su 11:00-16:30",
+"lat": 37.8065952,
+"lon": -122.4202491,
+"kind": "museum"
+},
+{
+"osm": "n371250730",
+"name": "Il Pollaio",
+"oh": "Mo-Sa 11:30-14:30, 16:00-21:00",
+"lat": 37.7999591,
+"lon": -122.4100117,
+"kind": "restaurant"
+},
+{
+"osm": "n371250864",
+"name": "Freddie's Sandwiches",
+"oh": "Mo-Fr 07:30-16:00; Sa 08:30-16:00",
+"lat": 37.8052102,
+"lon": -122.4103219,
+"kind": "restaurant"
+},
+{
+"osm": "n376235927",
+"name": "Starbucks",
+"oh": "Mo-Fr 05:00-21:30;Sa-Su 05:00-22:00",
+"lat": 37.8065557,
+"lon": -122.4203768,
+"kind": null
+},
+{
+"osm": "n381945902",
+"name": "Avis",
+"oh": "07:00-17:00",
+"lat": 37.7876488,
+"lon": -122.412753,
+"kind": "car_rental"
+},
+{
+"osm": "n381972334",
+"name": "Aces",
+"oh": "Mo-Fr 12:00-02:00, Sa,Su 10:00-02:00",
+"lat": 37.7883091,
+"lon": -122.416671,
+"kind": "pub"
+},
+{
+"osm": "n383502127",
+"name": "Cafe Mason",
+"oh": "06:00-14:30",
+"lat": 37.7866072,
+"lon": -122.409593,
+"kind": "restaurant"
+},
+{
+"osm": "n383507544",
+"name": "Pinecrest Diner",
+"oh": "Mo-Su,PH 00:00+",
+"lat": 37.7870044,
+"lon": -122.4099933,
+"kind": "restaurant"
+},
+{
+"osm": "n383509298",
+"name": "Jack in the Box",
+"oh": "24/7",
+"lat": 37.7872534,
+"lon": -122.4100648,
+"kind": "fast_food"
+},
+{
+"osm": "n387673951",
+"name": "Bank of America",
+"oh": "Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su off",
+"lat": 37.7909499,
+"lon": -122.4221885,
+"kind": "bank"
+},
+{
+"osm": "n388205890",
+"name": "Buena Vista",
+"oh": "Mo-Fr 09:00-02:00; Sa-Su 08:00-02:00",
+"lat": 37.8065169,
+"lon": -122.4207744,
+"kind": "pub"
+},
+{
+"osm": "n393134624",
+"name": "Tommy's Joynt",
+"oh": "Su-We 12:00-19:00; Th,Fr 12:00-24:00; Sa 13:00-24:00",
+"lat": 37.7855464,
+"lon": -122.4216191,
+"kind": "restaurant"
+},
+{
+"osm": "n410845445",
+"name": "Another Cafe",
+"oh": "Mo-Su 07:00-20:00",
+"lat": 37.7901681,
+"lon": -122.4154112,
+"kind": "cafe"
+},
+{
+"osm": "n411271787",
+"name": "Taxi Stand at Pier 39",
+"oh": "24/7",
+"lat": 37.808408,
+"lon": -122.409941,
+"kind": "taxi"
+},
+{
+"osm": "n412087372",
+"name": "Tonic",
+"oh": "17:00-02:00",
+"lat": 37.7986951,
+"lon": -122.4221753,
+"kind": "pub"
+},
+{
+"osm": "n412087661",
+"name": "Cole Hardware",
+"oh": "Mo-Sa 08:00-19:00; Su 10:00-19:00",
+"lat": 37.7977072,
+"lon": -122.4219302,
+"kind": "hardware"
+},
+{
+"osm": "n412109978",
+"name": "Live Fit Gym",
+"oh": "05:00-23:00",
+"lat": 37.7920227,
+"lon": -122.42085,
+"kind": "fitness_centre"
+},
+{
+"osm": "n412111064",
+"name": "Brownie's Hardware",
+"oh": "Mo-Fr 08:00-19:00; Sa 09:00-18:00; Su 10:00-18:00",
+"lat": 37.7913539,
+"lon": -122.4210243,
+"kind": "doityourself"
+},
+{
+"osm": "n416683850",
+"name": "Asa Sushi",
+"oh": "Mo-Th 11:30-14:30,17:30-22:00;Fr 11:30-14:30,17:30-23:00;Sa 14:30-15:00,17:30-23:00",
+"lat": 37.799938,
+"lon": -122.4422747,
+"kind": "restaurant"
+},
+{
+"osm": "n416779712",
+"name": "Lucky Brand",
+"oh": "Mo-Sa 10:00-21:00;Su 11:00-18:00",
+"lat": 37.8000556,
+"lon": -122.4413508,
+"kind": "clothes"
+},
+{
+"osm": "n416779859",
+"name": "Fichu Bridal Gowns",
+"oh": "Tu-Fr 10:00-18:00;Sa 11:00-17:00",
+"lat": 37.799821,
+"lon": -122.443194,
+"kind": "clothes"
+},
+{
+"osm": "n416783841",
+"name": "Studio on Chestnut",
+"oh": "Mo-Fr 10:30-18:00;Sa 10:00-18:00",
+"lat": 37.8002244,
+"lon": -122.440145,
+"kind": "clothes"
+},
+{
+"osm": "n416783877",
+"name": "Partita Jewelry",
+"oh": "Tu-Th 11:00-18:00;Fr 11:00-19:00;Sa 11:00-18:00;Su 12:00-18:00",
+"lat": 37.800219,
+"lon": -122.4401878,
+"kind": "jewelry"
+},
+{
+"osm": "n416783945",
+"name": "Squat & Gobble",
+"oh": "08:00-22:00",
+"lat": 37.8001729,
+"lon": -122.4405522,
+"kind": "restaurant"
+},
+{
+"osm": "n416783967",
+"name": "dress San Francisco",
+"oh": "Mo-Sa 10:30-18:30;Su 11:00-18:00",
+"lat": 37.8001591,
+"lon": -122.440661,
+"kind": "clothes"
+},
+{
+"osm": "n416783971",
+"name": "Jack's San Francisco",
+"oh": "Mo-Su 10:00-17:00",
+"lat": 37.8001511,
+"lon": -122.4407244,
+"kind": "clothes"
+},
+{
+"osm": "n417957202",
+"name": "24 Hour Fitness",
+"oh": "Mo-Su 05:00-23:00",
+"lat": 37.7867992,
+"lon": -122.4212723,
+"kind": "fitness_centre"
+},
+{
+"osm": "n418540495",
+"name": "Swig",
+"oh": "Th 16:30-24:00; Fr 16:30-26:00; Sa 18:00-26:00; Su 16:30-24:00",
+"lat": 37.7867153,
+"lon": -122.4125033,
+"kind": "bar"
+},
+{
+"osm": "n427897275",
+"name": "National",
+"oh": "Mo-Fr 07:30-18:00; Sa,Su 07:30-17:00",
+"lat": 37.7862742,
+"lon": -122.410172,
+"kind": "car_rental"
+},
+{
+"osm": "n429631343",
+"name": "Kayo Books",
+"oh": "\"by appointment or happenstance\"",
+"lat": 37.7875285,
+"lon": -122.4153479,
+"kind": "books"
+},
+{
+"osm": "n429640022",
+"name": "SOKO Hardware",
+"oh": "Su 10:00-17:30; Tu-Sa 09:00-17:30",
+"lat": 37.7857079,
+"lon": -122.4296866,
+"kind": "hardware"
+},
+{
+"osm": "n429640565",
+"name": "U.S. Bank",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7854908,
+"lon": -122.42948,
+"kind": "bank"
+},
+{
+"osm": "n429656385",
+"name": "Walgreens",
+"oh": "Mo-Fr 08:00-21:00; Sa 09:00-17:00; Su 10:00-18:00",
+"lat": 37.7868949,
+"lon": -122.4336005,
+"kind": "pharmacy"
+},
+{
+"osm": "n431425980",
+"name": "Good Vibrations",
+"oh": "Mo-Th,Su 11:00-19:00; Fr-Sa 11:00-19:30",
+"lat": 37.7918721,
+"lon": -122.4207988,
+"kind": "erotic"
+},
+{
+"osm": "n434874627",
+"name": "In-N-Out Burger",
+"oh": "10:30-01:00; Fr,Sa 10:30-01:30",
+"lat": 37.8077668,
+"lon": -122.4184666,
+"kind": "fast_food"
+},
+{
+"osm": "n448038882",
+"name": "Cumaica Coffee",
+"oh": "Mo-Fr 06:00-16:00; Sa-Su 06:00-14:00",
+"lat": 37.7881766,
+"lon": -122.4406187,
+"kind": "cafe"
+},
+{
+"osm": "n477129154",
+"name": "McCormick & Schmick's",
+"oh": "Su 11:30-21:00; Mo-Th 15:30-21:00; Fr-Sa 11:30-22:00",
+"lat": 37.8061593,
+"lon": -122.4225336,
+"kind": "restaurant"
+},
+{
+"osm": "n529777817",
+"name": "Bourbon and Branch",
+"oh": "Su,Mo-We 18:00-24:00; Th-Sa 18:00-26:00",
+"lat": 37.785912,
+"lon": -122.4131628,
+"kind": "bar"
+},
+{
+"osm": "n613270075",
+"name": "Compton's Coffe House",
+"oh": "Mo-Su 07:00-17:00",
+"lat": 37.7998684,
+"lon": -122.4098389,
+"kind": "cafe"
+},
+{
+"osm": "n621793525",
+"name": "Sakana",
+"oh": "Tu-Sa 17:30-22:00; Su,Mo off",
+"lat": 37.7877422,
+"lon": -122.4119192,
+"kind": "restaurant"
+},
+{
+"osm": "n621793529",
+"name": "Owl Tree",
+"oh": "Tu-Th 16:00+; Fr 15:00+; Su 18:00+",
+"lat": 37.7877507,
+"lon": -122.4118412,
+"kind": "bar"
+},
+{
+"osm": "n621793599",
+"name": "Zzan",
+"oh": "Mo-Th 11:00-14:00,16:00-23:30; Fr-Su 11:00-14:00,16:00-25:30",
+"lat": 37.7876806,
+"lon": -122.4124552,
+"kind": "restaurant"
+},
+{
+"osm": "n621818319",
+"name": "Mason Liquor & Deli",
+"oh": "Fr 10:00-24:00; Mo-Th 10:00-22:00; Sa 15:00-24:00; Su off",
+"lat": 37.7886224,
+"lon": -122.4100569,
+"kind": "convenience"
+},
+{
+"osm": "n621818322",
+"name": "Akiko's Sushi Bar",
+"oh": "11:00-14:45,16:15-22:00",
+"lat": 37.7887156,
+"lon": -122.410067,
+"kind": "restaurant"
+},
+{
+"osm": "n621818396",
+"name": "Zingari",
+"oh": "Mo-Su 12:00-23:30",
+"lat": 37.787943,
+"lon": -122.4103385,
+"kind": "restaurant"
+},
+{
+"osm": "n621818430",
+"name": "Honey Honey Cafe & Crepery",
+"oh": "Mo-Su 08:00-15:00",
+"lat": 37.7877886,
+"lon": -122.41155,
+"kind": "restaurant"
+},
+{
+"osm": "n621851561",
+"name": "Matador",
+"oh": "Su,Mo-Th 12:00-22:00; Fr,Sa 12:00-23:00",
+"lat": 37.7887552,
+"lon": -122.4115279,
+"kind": "restaurant"
+},
+{
+"osm": "n621851563",
+"name": "Cesario's",
+"oh": "Mo-Th,Su 11:30-22:00; Fr-Sa 11:30-22:30",
+"lat": 37.7889047,
+"lon": -122.4103786,
+"kind": "restaurant"
+},
+{
+"osm": "n635275099",
+"name": "Headquarters of San Francisco Maritime National Historical Park",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.806643,
+"lon": -122.430359,
+"kind": "government"
+},
+{
+"osm": "n642814585",
+"name": "Matterhorn",
+"oh": "Tu-Su 17:00-22:00",
+"lat": 37.7972321,
+"lon": -122.424077,
+"kind": "restaurant"
+},
+{
+"osm": "n643445596",
+"name": "Hard Rock Cafe",
+"oh": "11:00-21:00",
+"lat": 37.8086628,
+"lon": -122.409827,
+"kind": "restaurant"
+},
+{
+"osm": "n655381725",
+"name": "Kim's Precision Cuts",
+"oh": "Mo-Fr 09:30-19:00",
+"lat": 37.8002015,
+"lon": -122.4098183,
+"kind": "hairdresser"
+},
+{
+"osm": "n725082425",
+"name": "Kinara Fusion Kitchen",
+"oh": "Mo-Sa 17:30-22:00; Su off",
+"lat": 37.7866045,
+"lon": -122.4134239,
+"kind": null
+},
+{
+"osm": "n725082462",
+"name": "Marcela's Taqueria",
+"oh": "Tu-Su 09:00-22:00",
+"lat": 37.7866661,
+"lon": -122.4129649,
+"kind": "fast_food"
+},
+{
+"osm": "n725096408",
+"name": "The Thonglor",
+"oh": "11:00-15:00,16:00-23:00",
+"lat": 37.7872157,
+"lon": -122.4103202,
+"kind": "restaurant"
+},
+{
+"osm": "n725096448",
+"name": "Bottle Club Pub",
+"oh": "We,Th 17:00-24:00; Fr,Sa 17:00-26:00; Su 18:00-26:00",
+"lat": 37.7867295,
+"lon": -122.4124048,
+"kind": "pub"
+},
+{
+"osm": "n725096449",
+"name": "The Mortimer",
+"oh": "Mo-Su 16:00-22:00",
+"lat": 37.7869597,
+"lon": -122.4124456,
+"kind": "bar"
+},
+{
+"osm": "n725096451",
+"name": "Tratto",
+"oh": "Mo-Th 07:00-10:00, 11:30-14:00, 16:00-21:00; Fr 07:00-10:00, 11:30-14:00, 16:00-22:00; Sa 07:00-10:45, 11:00-14:00, 16:00-22:00; Su 07:00-10:45, 11:00-14:00, 16:00-21:00",
+"lat": 37.7868056,
+"lon": -122.4116645,
+"kind": "restaurant"
+},
+{
+"osm": "n725100831",
+"name": "Biscuits & Blues",
+"oh": "Tu-Th 17:30-21:00; Fr-Su 17:30-21:30; Mo off",
+"lat": 37.7873155,
+"lon": -122.4100569,
+"kind": "restaurant"
+},
+{
+"osm": "n732009035",
+"name": "Mel's Kitchen",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.7856068,
+"lon": -122.4211337,
+"kind": "restaurant"
+},
+{
+"osm": "n808884850",
+"name": "Miyabiya Sushi and Grill",
+"oh": "Mo-Su 11:00-23:00",
+"lat": 37.7857169,
+"lon": -122.4089486,
+"kind": "restaurant"
+},
+{
+"osm": "n808930689",
+"name": "Khun Mae Thai Noodles",
+"oh": "Mo off; Tu-Su 12:00-15:00,17:00-22:00",
+"lat": 37.7856557,
+"lon": -122.4114124,
+"kind": "restaurant"
+},
+{
+"osm": "n818060761",
+"name": "Pakwan",
+"oh": "Mo-Su 11:00-23:00",
+"lat": 37.7856875,
+"lon": -122.4131188,
+"kind": "restaurant"
+},
+{
+"osm": "n818060781",
+"name": "Marrakech",
+"oh": "Su,Mo-Th 17:00-24:00; Fr-Sa 17:00-02:00",
+"lat": 37.7858554,
+"lon": -122.4117764,
+"kind": "restaurant"
+},
+{
+"osm": "n818671268",
+"name": "Napoli Pizza",
+"oh": "Mo-Su 15:00-27:00",
+"lat": 37.7865372,
+"lon": -122.4200101,
+"kind": "restaurant"
+},
+{
+"osm": "n819444963",
+"name": "Rise & Set",
+"oh": "Mo-Fr 09:00-14:00; Sa-Su 09:00-15:00",
+"lat": 37.788461,
+"lon": -122.4204131,
+"kind": "restaurant"
+},
+{
+"osm": "n819444992",
+"name": "DecoDance Bar",
+"oh": "Tu-We 17:00-23:00; Th 17:00-24:00; Fr-Sa 17:00-25:30; Su 21:00-25:30; Mo off",
+"lat": 37.7875516,
+"lon": -122.4199558,
+"kind": "nightclub"
+},
+{
+"osm": "n819445003",
+"name": "El Super Burrito",
+"oh": "Mo-Su 09:00-23:00",
+"lat": 37.7878865,
+"lon": -122.4200201,
+"kind": "restaurant"
+},
+{
+"osm": "n819445010",
+"name": "Sliders",
+"oh": "Mo-Sa 11:00-20:00; Su off",
+"lat": 37.7878494,
+"lon": -122.4203205,
+"kind": "restaurant"
+},
+{
+"osm": "n819445015",
+"name": "Crepes Ooh La La",
+"oh": "Mo-Sa 08:00-22:00; Su 08:00-21:00",
+"lat": 37.7881282,
+"lon": -122.4200791,
+"kind": "cafe"
+},
+{
+"osm": "n819447654",
+"name": "Crostini & Java",
+"oh": "Mo-Fr 06:30-15:00; Sa-Su 07:30-15:00",
+"lat": 37.7889803,
+"lon": -122.4171394,
+"kind": "cafe"
+},
+{
+"osm": "n825914906",
+"name": "Ben Thai Cafe",
+"oh": "Mo-Th 11:30-15:00,17:00-21:30; Fr 11:30-15:00,17:00-22:00; Sa 11:30-22:00; Su 11:30-21:30",
+"lat": 37.7892432,
+"lon": -122.420564,
+"kind": "restaurant"
+},
+{
+"osm": "n825914922",
+"name": "Piccadilly Fish & Chips",
+"oh": "Mo-Sa 11:00-20:00; Su 12:00-18:00",
+"lat": 37.7894572,
+"lon": -122.4203355,
+"kind": "restaurant"
+},
+{
+"osm": "n825914928",
+"name": "Providence",
+"oh": "Mo-Fr 17:00-26:00; Sa,Su 14:00-26:00",
+"lat": 37.7895078,
+"lon": -122.4206167,
+"kind": "nightclub"
+},
+{
+"osm": "n825915002",
+"name": "Aicha",
+"oh": "Tu-Su 12:00-21:00; Mo off",
+"lat": 37.7888701,
+"lon": -122.4204876,
+"kind": "restaurant"
+},
+{
+"osm": "n825915019",
+"name": "El Lopo",
+"oh": "Mo-Tu 16:00-23:00; We-Th 16:00-23:00; Fr 16:00-24:00; Sa 12:00-24:00; Su 12:00-23:00",
+"lat": 37.7890756,
+"lon": -122.4205448,
+"kind": "bar"
+},
+{
+"osm": "n825966994",
+"name": "Nara Sushi",
+"oh": "Su-Th 17:00-23:00; Fr,Sa 17:00-24:00",
+"lat": 37.7908756,
+"lon": -122.4209036,
+"kind": "restaurant"
+},
+{
+"osm": "n825967002",
+"name": "Swan Oyster Depot",
+"oh": "Mo-Sa 08:00-14:30",
+"lat": 37.7909693,
+"lon": -122.4209185,
+"kind": "restaurant"
+},
+{
+"osm": "n825967049",
+"name": "Victor's Pizzeria & Restaurant",
+"oh": "Su-Th 11:00-22:30; Fr,Sa 11:00-23:30",
+"lat": 37.7898626,
+"lon": -122.4206981,
+"kind": "restaurant"
+},
+{
+"osm": "n825967069",
+"name": "Bamboo",
+"oh": "Mo-Sa 11:00-22:45; Su 12:00-21:45",
+"lat": 37.7901339,
+"lon": -122.4207176,
+"kind": "restaurant"
+},
+{
+"osm": "n825967158",
+"name": "Karahi House",
+"oh": "Mo-Su 10:30-23:30",
+"lat": 37.7897985,
+"lon": -122.4207014,
+"kind": "restaurant"
+},
+{
+"osm": "n826961062",
+"name": "Bob's Donuts",
+"oh": "24/7",
+"lat": 37.791885,
+"lon": -122.4211078,
+"kind": null
+},
+{
+"osm": "n826961082",
+"name": "Hoi.An",
+"oh": "Mo-Sa 11:00-21:30; Su 11:00-21:00",
+"lat": 37.7916997,
+"lon": -122.4207897,
+"kind": "restaurant"
+},
+{
+"osm": "n927572195",
+"name": "Shalimar",
+"oh": "12:00-24:00",
+"lat": 37.7862553,
+"lon": -122.4129259,
+"kind": "restaurant"
+},
+{
+"osm": "n992609533",
+"name": "Zipcar",
+"oh": "24/7",
+"lat": 37.799186,
+"lon": -122.439942,
+"kind": "car_sharing"
+},
+{
+"osm": "n992609557",
+"name": "Fuel 24:7",
+"oh": "24/7",
+"lat": 37.798587,
+"lon": -122.44452,
+"kind": "fuel"
+},
+{
+"osm": "n1002186184",
+"name": "BevMo!",
+"oh": "Mo-We 09:00-21:00; Th-Sa 09:00-22:00; Su 10:00-19:00",
+"lat": 37.7876786,
+"lon": -122.4220492,
+"kind": "alcohol"
+},
+{
+"osm": "n1002186270",
+"name": "Whole Foods Market",
+"oh": "Mo-Su 08:00-22:00",
+"lat": 37.7900899,
+"lon": -122.4234142,
+"kind": "supermarket"
+},
+{
+"osm": "n1083221456",
+"name": "IHOP",
+"oh": "Mo-Th,Su 06:00-22:00; Fr-Sa 06:00-24:00",
+"lat": 37.8078523,
+"lon": -122.4125889,
+"kind": "restaurant"
+},
+{
+"osm": "n1193380551",
+"name": "Original Ghirardelli Ice Cream & Chocolate Shop",
+"oh": "Su-Th 09:00-23:00; Fr,Sa 09:00-24:00",
+"lat": 37.8057631,
+"lon": -122.422294,
+"kind": "ice_cream"
+},
+{
+"osm": "n1193380763",
+"name": "Mashka",
+"oh": "Mo-Fr 11:00-19:00; Sa-Su 11:00-19:30",
+"lat": 37.8061648,
+"lon": -122.4227346,
+"kind": "jewelry"
+},
+{
+"osm": "n1277684421",
+"name": "Trek",
+"oh": "Mo-Fr 11:00-19:00; Sa 11:00-18:00; Su 11:00-17:00",
+"lat": 37.7969906,
+"lon": -122.4373328,
+"kind": "bicycle"
+},
+{
+"osm": "n1333130429",
+"name": "Village Pizzeria",
+"oh": "Mo-We 11:00-22:00; Th 11:00-22:30; Fr,Sa 11:00-23:00; Su 13:00-21:00",
+"lat": 37.7873136,
+"lon": -122.4219579,
+"kind": "restaurant"
+},
+{
+"osm": "n1376212306",
+"name": "Fingertips",
+"oh": "Mo-Sa 10:00-18:00; Su off",
+"lat": 37.7873951,
+"lon": -122.4221744,
+"kind": "beauty"
+},
+{
+"osm": "n1406188020",
+"name": "Ryoko's",
+"oh": "Mo-Sa 18:00-23:30; Su 18:00-22:30",
+"lat": 37.7882028,
+"lon": -122.4118908,
+"kind": "restaurant"
+},
+{
+"osm": "n1417639584",
+"name": "Top of the Mark",
+"oh": "We-Sa 17:00-21:30 open \"appetizers available\" || We-Sa 16:30-23:30 open; Su,Mo-Tu off",
+"lat": 37.7916237,
+"lon": -122.4104078,
+"kind": "bar"
+},
+{
+"osm": "n1419473685",
+"name": "Isa",
+"oh": "Mo-Fr 17:30-22:00;Sa 17:00-22:00;Su 17:00-21:00",
+"lat": 37.8001044,
+"lon": -122.4376422,
+"kind": "restaurant"
+},
+{
+"osm": "n1478520948",
+"name": "Bi-Rite Market",
+"oh": "Mo-Su 08:00-21:00",
+"lat": 37.7965466,
+"lon": -122.4217072,
+"kind": "supermarket"
+},
+{
+"osm": "n1478520956",
+"name": "Abrazo",
+"oh": "Tu-Sa 17:30-22:00; Su 17:00-21:00",
+"lat": 37.7993326,
+"lon": -122.4189485,
+"kind": "restaurant"
+},
+{
+"osm": "n1478520961",
+"name": "Swensen's Ice Cream",
+"oh": "Mo off; Tu-Su 12:00-22:00",
+"lat": 37.7990751,
+"lon": -122.4191779,
+"kind": "cafe"
+},
+{
+"osm": "n1486057725",
+"name": "7-Eleven",
+"oh": "Mo-Su,PH 00:00+",
+"lat": 37.7890489,
+"lon": -122.4090986,
+"kind": "convenience"
+},
+{
+"osm": "n1581862146",
+"name": "Souvenir Coffee",
+"oh": "Mo-Su 08:00-17:00",
+"lat": 37.7910697,
+"lon": -122.4192372,
+"kind": "cafe"
+},
+{
+"osm": "n1609669940",
+"name": "Chutney",
+"oh": "Mo-Su 11:00-24:00",
+"lat": 37.7860341,
+"lon": -122.413173,
+"kind": "restaurant"
+},
+{
+"osm": "n1609669970",
+"name": "Golden Gate Cannabis Co.",
+"oh": "09:00-22:00",
+"lat": 37.7859435,
+"lon": -122.412861,
+"kind": "cannabis"
+},
+{
+"osm": "n1615157213",
+"name": "Ciccino",
+"oh": "Tu-Sa 17:00-21:00; Su,Mo off",
+"lat": 37.7911209,
+"lon": -122.4176119,
+"kind": "restaurant"
+},
+{
+"osm": "n1615157230",
+"name": "Wreck Room",
+"oh": "Mo-Sa 16:00-02:00; Su 10:00-02:00",
+"lat": 37.7911616,
+"lon": -122.4171865,
+"kind": "bar"
+},
+{
+"osm": "n1626468365",
+"name": "620 Jones",
+"oh": "Su 11:00-16:00; Mo off; Tu,We 16:00-22:00; Th 16:00-23:00; Fr 16:00-24:00; Sa 11:00-24:00",
+"lat": 37.7870952,
+"lon": -122.4128807,
+"kind": "bar"
+},
+{
+"osm": "n1661680425",
+"name": "Wok Shop Cafe",
+"oh": "Mo-Sa 11:00-21:00; Su 16:00-21:00",
+"lat": 37.7871652,
+"lon": -122.4219217,
+"kind": "restaurant"
+},
+{
+"osm": "n1840697754",
+"name": "Kimochi",
+"oh": "Mo-Fr 09:00-17:00; Sa,Su off",
+"lat": 37.7859573,
+"lon": -122.4300248,
+"kind": "community_centre"
+},
+{
+"osm": "n1840697756",
+"name": "Kippu",
+"oh": "Mo,We-Fr 11:00-21:00; Sa,Su 11:00-21:00; Tu off",
+"lat": 37.7858521,
+"lon": -122.4299995,
+"kind": "restaurant"
+},
+{
+"osm": "n1844653896",
+"name": "Zombie Village",
+"oh": "Su,Mo-Tu off; We 17:00-24:00; Th-Sa 17:00-26:00",
+"lat": 37.785513,
+"lon": -122.413076,
+"kind": "bar"
+},
+{
+"osm": "n1846461309",
+"name": "Starbucks",
+"oh": "Mo-Fr 05:00-20:00; Sa-Su 05:30-20:00",
+"lat": 37.7967569,
+"lon": -122.4221183,
+"kind": "cafe"
+},
+{
+"osm": "n1857231112",
+"name": "Starbucks",
+"oh": "Mo-Su 06:00-17:00",
+"lat": 37.8053319,
+"lon": -122.4150836,
+"kind": "cafe"
+},
+{
+"osm": "n1897361436",
+"name": "Fillmore Bakeshop",
+"oh": "Tu-Sa 08:00-16:00; Su-Mo off",
+"lat": 37.786923,
+"lon": -122.433299,
+"kind": "bakery"
+},
+{
+"osm": "n1901920438",
+"name": "Alamo",
+"oh": "Mo-Su 07:00-19:00",
+"lat": 37.7862223,
+"lon": -122.4106257,
+"kind": "car_rental"
+},
+{
+"osm": "n2071647990",
+"name": "C\u00f4te Ouest Bistro",
+"oh": "Mo-Fr 11:30-14:30,17:30-21:30; Sa 09:30-14:30,17:30-21:30; Su 09:30-14:30",
+"lat": 37.7983428,
+"lon": -122.4460787,
+"kind": "restaurant"
+},
+{
+"osm": "n2071647991",
+"name": "Tonga Room & Hurricane Bar",
+"oh": "Th 17:00-22:00; Fr-Sa 17:00-23:00",
+"lat": 37.792141,
+"lon": -122.410008,
+"kind": "bar"
+},
+{
+"osm": "n2130264969",
+"name": "Trader Joe's",
+"oh": "Mo-Su 08:00-21:00",
+"lat": 37.8054807,
+"lon": -122.4137896,
+"kind": "supermarket"
+},
+{
+"osm": "n2133892604",
+"name": "Fueling Station",
+"oh": "07:00-18:00",
+"lat": 37.799314,
+"lon": -122.4223108,
+"kind": "cafe"
+},
+{
+"osm": "n2167144976",
+"name": "Crunch Fitness",
+"oh": "Sa, Su 07:00-20:00; Mo-Th 05:00-22:00; Fr 05:00-21:00",
+"lat": 37.7983396,
+"lon": -122.422077,
+"kind": "fitness_centre"
+},
+{
+"osm": "n2167144977",
+"name": "Flipp",
+"oh": "We-Su 11:00-18:00",
+"lat": 37.7979305,
+"lon": -122.4224468,
+"kind": "furniture"
+},
+{
+"osm": "n2167144979",
+"name": "Lemongrass",
+"oh": "Mo-Th 11:00-22:00; Fr-Su 11:00-22:30; Su 11:00-22:00",
+"lat": 37.7985445,
+"lon": -122.4221387,
+"kind": "restaurant"
+},
+{
+"osm": "n2167144980",
+"name": "Loving Cup",
+"oh": "Mo-Th 12:00-21:30; Fr-Su 11:00-22:30",
+"lat": 37.7986234,
+"lon": -122.4221616,
+"kind": "cafe"
+},
+{
+"osm": "n2167447455",
+"name": "Bullitt",
+"oh": "Mo-Th 15:00-02:00; Fr-Su 11:00-02:00",
+"lat": 37.7970951,
+"lon": -122.4221642,
+"kind": "bar"
+},
+{
+"osm": "n2167562321",
+"name": "Peet's Coffee",
+"oh": "Sa-Su 06:00-20:00;Mo-Fr 05:30-20:00",
+"lat": 37.7965391,
+"lon": -122.4221243,
+"kind": "cafe"
+},
+{
+"osm": "n2167562335",
+"name": "Rouge Night Club",
+"oh": "Mo, We, Th 11:30-23:30; Tu 11:30-00:00; Fr 11:30-02:00; Sa 10:30-02:00; Su 10:30-22:00",
+"lat": 37.796061,
+"lon": -122.422028,
+"kind": "nightclub"
+},
+{
+"osm": "n2167562336",
+"name": "Mac'd",
+"oh": "Su,Mo-Th 11:30-21:00; Fr,Sa 11:30-24:00",
+"lat": 37.7963702,
+"lon": -122.4220433,
+"kind": "restaurant"
+},
+{
+"osm": "n2167562337",
+"name": "The Bagelry",
+"oh": "Mo-Fr 06:30-15:00; Sa-Su 07:00-15:00",
+"lat": 37.7964485,
+"lon": -122.4221061,
+"kind": "bakery"
+},
+{
+"osm": "n2167584954",
+"name": "Cheese Plus",
+"oh": "Mo-Fr 10:00-19:30; Sa 09:00-19:30; Su 10:00-19:00",
+"lat": 37.7951262,
+"lon": -122.4217563,
+"kind": "deli"
+},
+{
+"osm": "n2184790554",
+"name": "Trader Joe's",
+"oh": "Mo-Su 09:00-21:00",
+"lat": 37.7907686,
+"lon": -122.4179305,
+"kind": "supermarket"
+},
+{
+"osm": "n2249505473",
+"name": "The Summer Place",
+"oh": "Mo-Fr 17:00-26:00; Sa,Su 12:00-26:00",
+"lat": 37.7898391,
+"lon": -122.4105921,
+"kind": "bar"
+},
+{
+"osm": "n2328579239",
+"name": "Home Plate",
+"oh": "07:00-15:00",
+"lat": 37.7996575,
+"lon": -122.4388599,
+"kind": "restaurant"
+},
+{
+"osm": "n2336201638",
+"name": "It's Sugar",
+"oh": "Mo-Su 11:00-19:00",
+"lat": 37.8078177,
+"lon": -122.418076,
+"kind": null
+},
+{
+"osm": "n2340005264",
+"name": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.800811,
+"lon": -122.438085,
+"kind": "bank"
+},
+{
+"osm": "n2340006084",
+"name": "Ristorante Parma",
+"oh": "Mo-Sa 17:00-22:30",
+"lat": 37.8000152,
+"lon": -122.4376243,
+"kind": "restaurant"
+},
+{
+"osm": "n2340007153",
+"name": "Morella",
+"oh": "Tu-Th 16:30-22:00; Fr 16:00-23:00; Sa 10:00-15:00,16:30-23:00; Su 10:00-15:00; 16:30-22:00",
+"lat": 37.8006714,
+"lon": -122.4364807,
+"kind": "restaurant"
+},
+{
+"osm": "n2340007195",
+"name": "Nippon Curry",
+"oh": "Tu 17:00-21:00; We-Fr 11:00-15:00,17:00-21:00; Sa 11:00-21:00; Su 11:00-15:00",
+"lat": 37.8005116,
+"lon": -122.4363461,
+"kind": "restaurant"
+},
+{
+"osm": "n2340007197",
+"name": "Pacific Catch",
+"oh": "11:00 -22:00",
+"lat": 37.8006438,
+"lon": -122.4367038,
+"kind": "restaurant"
+},
+{
+"osm": "n2340008725",
+"name": "Mathnasium",
+"oh": "Su 10:00-15:00; Mo-Th 15:00-21:00",
+"lat": 37.7999863,
+"lon": -122.4362359,
+"kind": "prep_school"
+},
+{
+"osm": "n2340008822",
+"name": "Patxi's Pizza",
+"oh": "Su-We 11:00-22:00;Th 11:00-22:30;Fr-Sa 11:00-23:00",
+"lat": 37.8002057,
+"lon": -122.4359945,
+"kind": null
+},
+{
+"osm": "n2340009917",
+"name": "San Francisco Honda",
+"oh": "Mo-Fr 07:00-18:00; Sa 08:00-17:00",
+"lat": 37.8001037,
+"lon": -122.4359337,
+"kind": "car_repair"
+},
+{
+"osm": "n2340020972",
+"name": "Fawn",
+"oh": "Sa-Su 11:00-19:00",
+"lat": 37.798442,
+"lon": -122.435629,
+"kind": "boutique"
+},
+{
+"osm": "n2340047391",
+"name": "Consulate General of the Russian Federation",
+"oh": "off",
+"lat": 37.7950605,
+"lon": -122.444981,
+"kind": null
+},
+{
+"osm": "n2340083268",
+"name": "Bistro Aix",
+"oh": "Mo-Th 17:30-22:00;Fr-Sa 17:30-23:00",
+"lat": 37.8002385,
+"lon": -122.4376693,
+"kind": "restaurant"
+},
+{
+"osm": "n2340083601",
+"name": "Indigo",
+"oh": "Tu-We 17:00-22:00; Th 17:00-23:00; Fr-Sa 17:00-24:00; Su 15:00-22:00, Sa-Su 11:00-15:00",
+"lat": 37.800047,
+"lon": -122.437922,
+"kind": "restaurant"
+},
+{
+"osm": "n2340999176",
+"name": "California City Wear",
+"oh": "Mo-Th 11:00-18:00; Fr-Su 11:00-21:00",
+"lat": 37.807849,
+"lon": -122.417749,
+"kind": "clothes"
+},
+{
+"osm": "n2501316103",
+"name": "Waraku",
+"oh": "Tu-Th 11:30-14:30,17:00-21:00; Fr 11:30-14:30,17:00-22:00; Sa 11:30-22:00; Su 11:30-21:00; Mo off",
+"lat": 37.7858321,
+"lon": -122.4287697,
+"kind": "restaurant"
+},
+{
+"osm": "n2588127357",
+"name": "High Trails Cyclery",
+"oh": "Mo-Fr 11:00-19:00; Sa 10:00-18:00; Su 11:00-18:00",
+"lat": 37.7937221,
+"lon": -122.4214909,
+"kind": "bicycle"
+},
+{
+"osm": "n2653235898",
+"name": "Greens Restaurant",
+"oh": "Tu-Th 11:30-14:30, 17:00-21:00; Fr 11:30-14:30, 17:00-21:00; Sa, Su 10:30-14:30, 17:00-21:00; Mo off",
+"lat": 37.806886,
+"lon": -122.4322073,
+"kind": "restaurant"
+},
+{
+"osm": "n2689861324",
+"name": "Cup of Joy",
+"oh": "Mo-Sa 07:00-19:00; Su 07:00-17:00",
+"lat": 37.7885138,
+"lon": -122.4150968,
+"kind": "cafe"
+},
+{
+"osm": "n2698381301",
+"name": "Jane On Larkin",
+"oh": "Mo-Fr 07:00-16:00; Sa,Su 08:00-16:00",
+"lat": 37.7864812,
+"lon": -122.4183401,
+"kind": "cafe"
+},
+{
+"osm": "n2698395558",
+"name": "Hi-Lo Club",
+"oh": "Tu-Su 16:00-24:00",
+"lat": 37.7899499,
+"lon": -122.4206855,
+"kind": "bar"
+},
+{
+"osm": "n2698407656",
+"name": "Out Of The Closet Thrift Store",
+"oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+"lat": 37.7904165,
+"lon": -122.4205455,
+"kind": "second_hand"
+},
+{
+"osm": "n2699012383",
+"name": "Sterling Bank",
+"oh": "Mo-Th 09:00-05:00, Fr 09:00-06:00",
+"lat": 37.794494,
+"lon": -122.4237368,
+"kind": "bank"
+},
+{
+"osm": "n2704703748",
+"name": "Blue Fog Market",
+"oh": "Su-Th 07:00-21:00; Fr-Sa 08:00-21:00",
+"lat": 37.7970779,
+"lon": -122.4272116,
+"kind": "convenience"
+},
+{
+"osm": "n2880721207",
+"name": "The UPS Store",
+"oh": "Sa 09:00-17:00; Su 11:00-16:00; Mo-Fr 09:00-19:00",
+"lat": 37.7936802,
+"lon": -122.42149,
+"kind": "post_office"
+},
+{
+"osm": "n2957504173",
+"name": "Laurel Court",
+"oh": "Su-Th 07:00-21:00; Fr,Sa 07:00-22:00",
+"lat": 37.7923536,
+"lon": -122.4104447,
+"kind": "restaurant"
+},
+{
+"osm": "n3067864533",
+"name": "Lombard Heights Market",
+"oh": "Mo-Sa 07:30-21:30; Su 08:00-21:00",
+"lat": 37.803113,
+"lon": -122.4098541,
+"kind": "convenience"
+},
+{
+"osm": "n3123266787",
+"name": "Victoria Pastry Company",
+"oh": "Mo-Su 07:00-20:00",
+"lat": 37.8012592,
+"lon": -122.4112203,
+"kind": "bakery"
+},
+{
+"osm": "n3148249591",
+"name": "North Beach Laundry",
+"oh": "Mo-Fr 07:30-22:00",
+"lat": 37.8008437,
+"lon": -122.4127834,
+"kind": "laundry"
+},
+{
+"osm": "n3148249595",
+"name": "XOX Truffles",
+"oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+"lat": 37.8017631,
+"lon": -122.4120752,
+"kind": "chocolate"
+},
+{
+"osm": "n3148258801",
+"name": "Le Sandwich",
+"oh": "Mo-Sa 09:00-15:00",
+"lat": 37.8017264,
+"lon": -122.4120228,
+"kind": "fast_food"
+},
+{
+"osm": "n3190922045",
+"name": "Taylor Street Coffee Shop",
+"oh": "Mo-Su 08:00-13:00",
+"lat": 37.7856872,
+"lon": -122.4114223,
+"kind": "restaurant"
+},
+{
+"osm": "n3190942919",
+"name": "Pearl's Deluxe Burgers",
+"oh": "Su 12:00-21:00; Mo-Sa 11:00-22:00",
+"lat": 37.7877453,
+"lon": -122.4136374,
+"kind": "fast_food"
+},
+{
+"osm": "n3199949652",
+"name": "Cafe Francisco",
+"oh": "Mo off; Tu-Su 09:00-15:00",
+"lat": 37.8047249,
+"lon": -122.4119446,
+"kind": "cafe"
+},
+{
+"osm": "n3238951568",
+"name": "Japanese Community Youth Council",
+"oh": "Mo-Fr 09:00-17:30",
+"lat": 37.7886419,
+"lon": -122.4292622,
+"kind": "ngo"
+},
+{
+"osm": "n3284223894",
+"name": "Gazebo Smoke Shop",
+"oh": "Mo-Su 08:30-23:30",
+"lat": 37.7857207,
+"lon": -122.412838,
+"kind": "tobacco"
+},
+{
+"osm": "n3311578661",
+"name": "Union Street Apothecary",
+"oh": "Fr 11:00-19:00; Sa,Su 09:00-17:00",
+"lat": 37.7983928,
+"lon": -122.4262035,
+"kind": "beauty"
+},
+{
+"osm": "n3375035635",
+"name": "Mymy",
+"oh": "09:00-14:00",
+"lat": 37.7909421,
+"lon": -122.4192204,
+"kind": "fast_food"
+},
+{
+"osm": "n3376135508",
+"name": "Sutter Fine Foods",
+"oh": "Mo-Su 08:00-20:00",
+"lat": 37.7884234,
+"lon": -122.4165679,
+"kind": "supermarket"
+},
+{
+"osm": "n3379321521",
+"name": "Bay Watch",
+"oh": "07:00-14:30",
+"lat": 37.7998895,
+"lon": -122.4371598,
+"kind": "restaurant"
+},
+{
+"osm": "n3379321525",
+"name": "Nectar Wine Lounge",
+"oh": "Mo-Th 17:00-22:30;Fr-Sa 17:00-00:00;Su 17:00-22:00",
+"lat": 37.8001664,
+"lon": -122.437654,
+"kind": "bar"
+},
+{
+"osm": "n3379321535",
+"name": "Saiwalks",
+"oh": "11:30-21:00",
+"lat": 37.8003743,
+"lon": -122.4376967,
+"kind": "fast_food"
+},
+{
+"osm": "n3379321536",
+"name": "Toma Mexican Restaurant",
+"oh": "Mo-Th 11:00-22:00;Fr 11:00-23:00;Sa 10:30-23:00;Su 10:30-21:30",
+"lat": 37.8000449,
+"lon": -122.4376302,
+"kind": "restaurant"
+},
+{
+"osm": "n3379996809",
+"name": "Bonita Taqueria Y Rotisserie",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.8001841,
+"lon": -122.4404639,
+"kind": "restaurant"
+},
+{
+"osm": "n3379996810",
+"name": "Books Inc.",
+"oh": "Mo-Sa 09:00-22:00; Su 09:00-21:00",
+"lat": 37.8001974,
+"lon": -122.4403588,
+"kind": "books"
+},
+{
+"osm": "n3379996811",
+"name": "Campus - San Francisco",
+"oh": "Mo-Fr 16:00-01:00; Sa 11:00-01:00; Su 10:00-01:00",
+"lat": 37.8002095,
+"lon": -122.4402624,
+"kind": "bar"
+},
+{
+"osm": "n3380023322",
+"name": "Marine Layer",
+"oh": "10:00-19:00",
+"lat": 37.8002601,
+"lon": -122.4398628,
+"kind": "clothes"
+},
+{
+"osm": "n3380825006",
+"name": "A16",
+"oh": "Mo-Th 17:00-21:00; Sa 12:00-21:30; Su 12:00-21:00",
+"lat": 37.7999597,
+"lon": -122.442104,
+"kind": "restaurant"
+},
+{
+"osm": "n3380825010",
+"name": "Mezes Kitchen & Wine Bar",
+"oh": "Mo-Th 17:00-21:00;Fr-Sa 17:00-22:00;Su 17:00-21:00",
+"lat": 37.7999251,
+"lon": -122.4423765,
+"kind": "restaurant"
+},
+{
+"osm": "n3380825015",
+"name": "The Chestnut Bakery",
+"oh": "Mo-Sa 07:00-17:00; Su 08:00-15:00",
+"lat": 37.7999485,
+"lon": -122.4421926,
+"kind": "bakery"
+},
+{
+"osm": "n3380825016",
+"name": "We Olive",
+"oh": "Mo-Th 10:00-19:00;Fr-Sa 10:00-20:00;Su 11:00-18:00",
+"lat": 37.7999162,
+"lon": -122.4424459,
+"kind": "deli"
+},
+{
+"osm": "n3393400211",
+"name": "Uncle Vito's Pizzeria",
+"oh": "Mo-Sa 11:00-23:00, Su 16:00-23:00",
+"lat": 37.7902511,
+"lon": -122.4089687,
+"kind": "restaurant"
+},
+{
+"osm": "n3393447848",
+"name": "Union Square Wine & Spirts",
+"oh": "Mo,Tu 08:30-19:00; We 08:30-20:00; Th-Sa 08:30-21:00; Su 08:30-20:00",
+"lat": 37.7892862,
+"lon": -122.409065,
+"kind": "alcohol"
+},
+{
+"osm": "n3455071284",
+"name": "Woods Polk Station",
+"oh": "Mo-We 17:00-22:00;Th 17:00-24:00;Fr-Sa 12:00-01:00;Su 12:00-22:00",
+"lat": 37.7976947,
+"lon": -122.4222726,
+"kind": "pub"
+},
+{
+"osm": "n3489808695",
+"name": "Juniper",
+"oh": "Mo-Tu off; We-Su 08:00-16:00",
+"lat": 37.7897377,
+"lon": -122.420689,
+"kind": "cafe"
+},
+{
+"osm": "n3507541005",
+"name": "Kabuki hair",
+"oh": "Mo-Sa 12:00-19:00",
+"lat": 37.7899237,
+"lon": -122.4099095,
+"kind": "hairdresser"
+},
+{
+"osm": "n3565166179",
+"name": "Cafe R\u00e9veille",
+"oh": "Mo-Su 07:30-19:30",
+"lat": 37.7949053,
+"lon": -122.4214053,
+"kind": "cafe"
+},
+{
+"osm": "n3609369894",
+"name": "Elephant Sushi",
+"oh": "Mo off; Tu-Su 17:00-21:00",
+"lat": 37.798649,
+"lon": -122.4188101,
+"kind": "restaurant"
+},
+{
+"osm": "n3609388693",
+"name": "Frascati",
+"oh": "Tu-Sa 17:00-20:30",
+"lat": 37.7983747,
+"lon": -122.419032,
+"kind": "restaurant"
+},
+{
+"osm": "n3611822692",
+"name": "Route 101",
+"oh": "Mo-Fr 18:00-02:00; Sa,Su 13:00-02:00",
+"lat": 37.7881229,
+"lon": -122.421632,
+"kind": "bar"
+},
+{
+"osm": "n3635557576",
+"name": "Marine Layer",
+"oh": "Mo-Su 11:00-23:00",
+"lat": 37.7907867,
+"lon": -122.4201897,
+"kind": "clothes"
+},
+{
+"osm": "n3656116792",
+"name": "Utsuwa Floral Design",
+"oh": "Mo,We-Sa 11:00-18:00; Su 11:00-17:00; Tu off",
+"lat": 37.7886083,
+"lon": -122.4201533,
+"kind": null
+},
+{
+"osm": "n3663863508",
+"name": "Mario's Bohemian Cigar Store Cafe",
+"oh": "Mo-Su 11:00-21:00",
+"lat": 37.8002496,
+"lon": -122.4098721,
+"kind": "cafe"
+},
+{
+"osm": "n3668963808",
+"name": "Flour + Water Pizzeria",
+"oh": "Mo-Su 11:30-22:00",
+"lat": 37.8000523,
+"lon": -122.4095795,
+"kind": "restaurant"
+},
+{
+"osm": "n3668995567",
+"name": "Red Window",
+"oh": "Tu-Th 17:00-22:00; Fr,Sa 10:00-23:00; Su 10:00-20:00; Mo off",
+"lat": 37.7997904,
+"lon": -122.4092302,
+"kind": "restaurant"
+},
+{
+"osm": "n3690164348",
+"name": "Musical Stairs",
+"oh": "24/7",
+"lat": 37.8100175,
+"lon": -122.410352,
+"kind": "attraction"
+},
+{
+"osm": "n3702219079",
+"name": "Tony Nik's Cafe",
+"oh": "Mo-Fr 16:00-02:00; Sa-Su 14:00-02:00",
+"lat": 37.8000247,
+"lon": -122.408984,
+"kind": "bar"
+},
+{
+"osm": "n3702219081",
+"name": "Tacolicious",
+"oh": "Su-We 11:30-23:00; Th-Sa 11:30-24:00",
+"lat": 37.8001284,
+"lon": -122.4090107,
+"kind": "restaurant"
+},
+{
+"osm": "n3702219082",
+"name": "Angel's Flowers by Amy",
+"oh": "Mo-Sa 10:00-19:00",
+"lat": 37.8001891,
+"lon": -122.4090225,
+"kind": "florist"
+},
+{
+"osm": "n3702219083",
+"name": "Tony's Pizza Napoletana",
+"oh": "Mo 12:00-22:00; We-Su 12:00-23:00",
+"lat": 37.8003332,
+"lon": -122.4090513,
+"kind": "restaurant"
+},
+{
+"osm": "n3808454919",
+"name": "Nob Hill Cat Clinic",
+"oh": "Mo 09:00-18:00; Tu-Fr 08:30-18:00; Sa 09:00-15:00",
+"lat": 37.7908263,
+"lon": -122.4198021,
+"kind": "veterinary"
+},
+{
+"osm": "n3931497663",
+"name": "Key Klub",
+"oh": "Tu-We 17:00-23:00; Th-Sa 17:00-24:00; Su,Mo off",
+"lat": 37.7899577,
+"lon": -122.4113323,
+"kind": "bar"
+},
+{
+"osm": "n3931497664",
+"name": "Izakaya Yoki",
+"oh": "Mo-Th,Su 17:00-22:00; Fr-Sa 17:00-23:00",
+"lat": 37.7898574,
+"lon": -122.4123769,
+"kind": "restaurant"
+},
+{
+"osm": "n3931507109",
+"name": "Anchorage Liquor",
+"oh": "Mo-Su 10:00-23:00",
+"lat": 37.807035,
+"lon": -122.418692,
+"kind": "alcohol"
+},
+{
+"osm": "n3931507136",
+"name": "Fisherman's Pizza",
+"oh": "Mo-Su 10:00-22:00",
+"lat": 37.807025,
+"lon": -122.418785,
+"kind": "fast_food"
+},
+{
+"osm": "n3941004070",
+"name": "United Studios Of Self Defense",
+"oh": "Mo-Fr 13:00-21:00; Sa 09:00-14:00; Su off",
+"lat": 37.7995777,
+"lon": -122.442434,
+"kind": "dojo"
+},
+{
+"osm": "n3960697185",
+"name": "Stock in Trade",
+"oh": "14:00-02:00",
+"lat": 37.8000847,
+"lon": -122.4356751,
+"kind": "bar"
+},
+{
+"osm": "n3975091224",
+"name": "Taishan Cuisine",
+"oh": "Mo-We,Fr-Su 11:00-15:00,17:00-27:00; Th 17:00-27:00",
+"lat": 37.797336,
+"lon": -122.4098768,
+"kind": "restaurant"
+},
+{
+"osm": "n3975094188",
+"name": "HolyCraft Brewery",
+"oh": "Tu-Th 15:00-24:00; Fr-Su 12:00-24:00",
+"lat": 37.7973254,
+"lon": -122.4099995,
+"kind": "bar"
+},
+{
+"osm": "n4004801645",
+"name": "Mattress Firm",
+"oh": "Mo-Sa 10:00-20:00; Su 10:00-18:00",
+"lat": 37.78884,
+"lon": -122.422276,
+"kind": null
+},
+{
+"osm": "n4004801646",
+"name": "FedEx Office",
+"oh": "Mo-Fr 09:00-18:00; Sa 10:00-18:00; Su 12:00-18:00",
+"lat": 37.7867495,
+"lon": -122.421914,
+"kind": "copyshop"
+},
+{
+"osm": "n4004801813",
+"name": "Sammy's Cafe",
+"oh": "Mo-Fr 08:30-15:00; Sa 08:30-14:30; Su off",
+"lat": 37.7887695,
+"lon": -122.4206788,
+"kind": "cafe"
+},
+{
+"osm": "n4004802370",
+"name": "Starbucks",
+"oh": "Mo-Fr 06:00-19:00; Sa,Su 06:00-17:00",
+"lat": 37.7885809,
+"lon": -122.4222054,
+"kind": "cafe"
+},
+{
+"osm": "n4004802372",
+"name": "La Fina Estampa",
+"oh": "Mo,Su off; Tu-Fr 11:00-15:00,17:00-20:00; Sa 12:00-20:00",
+"lat": 37.7885206,
+"lon": -122.4207091,
+"kind": "restaurant"
+},
+{
+"osm": "n4004802465",
+"name": "Benchmark Climbing",
+"oh": "Mo-Fr 11:00-22:00; Sa,Su 10:00-19:00",
+"lat": 37.7888897,
+"lon": -122.4217728,
+"kind": "sports_centre"
+},
+{
+"osm": "n4004802466",
+"name": "Enoteca Vino Nostro",
+"oh": "Mo-Sa 13:00-17:30; Su off",
+"lat": 37.7890716,
+"lon": -122.4223317,
+"kind": "wine"
+},
+{
+"osm": "n4004857237",
+"name": "CORT",
+"oh": "Mo-Fr 10:00-19:00; Sa 10:00-18:00; Su 11:00-17:00",
+"lat": 37.7876164,
+"lon": -122.4223713,
+"kind": null
+},
+{
+"osm": "n4010401866",
+"name": "The Interval",
+"oh": "Mo 17:00-22:00; Tu-Fr 10:00-23:00; Sa 15:00-23:00; Su 15:00-22:00",
+"lat": 37.8067715,
+"lon": -122.4321258,
+"kind": "bar"
+},
+{
+"osm": "n4022613413",
+"name": "Flax Art & Design",
+"oh": "Mo-Sa 09:30-18:00; Su 10:00-18:00",
+"lat": 37.80669,
+"lon": -122.430789,
+"kind": "craft"
+},
+{
+"osm": "n4022645781",
+"name": "Museo Italo Americano",
+"oh": "Tu-Sa 12:00-16:00; Su 10:00-14:00",
+"lat": 37.8069681,
+"lon": -122.4314174,
+"kind": "museum"
+},
+{
+"osm": "n4022663819",
+"name": "Korean Soul Chicken",
+"oh": "Mo-Th 11:30-21:00; Fr 11:30-22:00; Sa 13:00-22:00; Su 14:00-21:30",
+"lat": 37.7925923,
+"lon": -122.4209592,
+"kind": "restaurant"
+},
+{
+"osm": "n4022689969",
+"name": "Let it Bleed",
+"oh": "Mo-Su 13:00-21:00",
+"lat": 37.7871994,
+"lon": -122.4198436,
+"kind": "tattoo"
+},
+{
+"osm": "n4024208405",
+"name": "Pacific Auto Repair",
+"oh": "Mo-Fr 08:30-18:00; Sa 09:00-15:00",
+"lat": 37.7962939,
+"lon": -122.4102221,
+"kind": "car_repair"
+},
+{
+"osm": "n4024227019",
+"name": "Western City Supply Hardware Store",
+"oh": "Mo-Sa 08:00-17:00",
+"lat": 37.7967316,
+"lon": -122.4102605,
+"kind": "hardware"
+},
+{
+"osm": "n4024227024",
+"name": "Metropolitan Bank",
+"oh": "Mo-Th 09:00-16:30; Fr 09:00-17:00; Sa 10:00-14:00",
+"lat": 37.7971247,
+"lon": -122.4103452,
+"kind": "bank"
+},
+{
+"osm": "n4024246506",
+"name": "Photo Plus",
+"oh": "Mo-Fr 09:30-17:00",
+"lat": 37.7925215,
+"lon": -122.4212127,
+"kind": "copyshop"
+},
+{
+"osm": "n4055391821",
+"name": "Yan Yang Beauty Salon",
+"oh": "Mo-Su 09:00-18:00",
+"lat": 37.7957916,
+"lon": -122.409378,
+"kind": "hairdresser"
+},
+{
+"osm": "n4085672797",
+"name": "SSAL",
+"oh": "We-Su 17:15-21:00",
+"lat": 37.797323,
+"lon": -122.4219316,
+"kind": "restaurant"
+},
+{
+"osm": "n4085672798",
+"name": "Philz Coffee",
+"oh": "Mo-Fr 05:30-17:00; Sa-Su 06:00-17:30",
+"lat": 37.7974162,
+"lon": -122.4219472,
+"kind": "cafe"
+},
+{
+"osm": "n4085672799",
+"name": "Fiorella Polk Street",
+"oh": "Mo-Th 17:30-21:00; Fr 17:00-22:00; Sa 16:30-22:00; Su 16:30-21:30",
+"lat": 37.797552,
+"lon": -122.421961,
+"kind": "restaurant"
+},
+{
+"osm": "n4129593950",
+"name": "The Italian Homemade Company",
+"oh": "Mo-Su 11:00-21:00",
+"lat": 37.8015965,
+"lon": -122.4118332,
+"kind": "restaurant"
+},
+{
+"osm": "n4129595871",
+"name": "The Darkside Initiative",
+"oh": "Su-Mo 12:00-18:00; Tu-Fr 12:00-19:00; Sa 11:00-19:00",
+"lat": 37.8015383,
+"lon": -122.4112364,
+"kind": "clothes"
+},
+{
+"osm": "n4172591095",
+"name": "Alioto's Restaurant",
+"oh": "Mo-Su 11:00-23:00",
+"lat": 37.8086855,
+"lon": -122.4160429,
+"kind": null
+},
+{
+"osm": "n4226101094",
+"name": "Sweet Maple",
+"oh": "Mo-Fr 08:00-14:30; Sa-Su 08:00-15:00",
+"lat": 37.7857522,
+"lon": -122.4350453,
+"kind": "restaurant"
+},
+{
+"osm": "n4226101500",
+"name": "The French Spot",
+"oh": "Th-Su 08:30-14:00",
+"lat": 37.7876721,
+"lon": -122.4183006,
+"kind": "bakery"
+},
+{
+"osm": "n4259746991",
+"name": "City Chopsticks",
+"oh": "Mo-Th 11:00-22:00; Sa 11:00-22:30; Su 12:00-22:00",
+"lat": 37.7896736,
+"lon": -122.4117225,
+"kind": "restaurant"
+},
+{
+"osm": "n4259754689",
+"name": "Fresh Brew Coffee",
+"oh": "Mo-Fr 07:00-15:00; Sa-Su 08:00-16:00",
+"lat": 37.7898887,
+"lon": -122.4118038,
+"kind": "cafe"
+},
+{
+"osm": "n4259754690",
+"name": "Parrot Pizzeria & Rotisserie",
+"oh": "Su-Th 11:00-22:30; Fr,Sa 11:00-23:00",
+"lat": 37.7889332,
+"lon": -122.411794,
+"kind": "restaurant"
+},
+{
+"osm": "n4270535094",
+"name": "Sushi Rapture",
+"oh": "Mo-Su 00:00-22:00",
+"lat": 37.794005,
+"lon": -122.4161638,
+"kind": "restaurant"
+},
+{
+"osm": "n4299448689",
+"name": "The Royale",
+"oh": "Mo-We, Su 17:00-00:00; Th-Sa 17:00-02:00",
+"lat": 37.7875509,
+"lon": -122.415188,
+"kind": "bar"
+},
+{
+"osm": "n4340220747",
+"name": "Hollywood Caf\u00e9",
+"oh": "Mo-Su 08:00-14:00",
+"lat": 37.8064211,
+"lon": -122.415816,
+"kind": "restaurant"
+},
+{
+"osm": "n4406141192",
+"name": "Da Vinci Hotel",
+"oh": "24/7",
+"lat": 37.799281,
+"lon": -122.4235872,
+"kind": "hotel"
+},
+{
+"osm": "n4517457491",
+"name": "Eight Am",
+"oh": "Mo-Su 07:00-14:00",
+"lat": 37.8063102,
+"lon": -122.4191388,
+"kind": "cafe"
+},
+{
+"osm": "n4533347390",
+"name": "Pacific Cocktail Haven",
+"oh": "Tu-Sa 15:00-24:00 open \"Holiday Pop-up hours\"",
+"lat": 37.7893351,
+"lon": -122.4095272,
+"kind": "bar"
+},
+{
+"osm": "n4548821897",
+"name": "Chase",
+"oh": "Mo-Fr 09:00-17:00; Sa-Su closed",
+"lat": 37.8005688,
+"lon": -122.4390348,
+"kind": "bank"
+},
+{
+"osm": "n4558023342",
+"name": "State Farm",
+"oh": "\"by appointment only\"",
+"lat": 37.7857739,
+"lon": -122.4398282,
+"kind": "insurance"
+},
+{
+"osm": "n4558023344",
+"name": "Starbucks",
+"oh": "Mo-Fr 05:00-18:00; Sa,Su 06:00-17:00",
+"lat": 37.7859448,
+"lon": -122.4398377,
+"kind": "cafe"
+},
+{
+"osm": "n4558023347",
+"name": "Toe-Asis",
+"oh": "Mo-Su 10:00-21:00",
+"lat": 37.7856201,
+"lon": -122.4397945,
+"kind": "beauty"
+},
+{
+"osm": "n4568848189",
+"name": "Patagonia",
+"oh": "Mo-Fr 10:00-19:00; Sa-Su 11:00-18:00",
+"lat": 37.8059263,
+"lon": -122.4199197,
+"kind": "clothes"
+},
+{
+"osm": "n4580505989",
+"name": "Nob Hill Cafe",
+"oh": "Tu-Th,Su 17:00-21:00; Fr-Sa 17:00-22:00; Mo off",
+"lat": 37.7931128,
+"lon": -122.4126023,
+"kind": "restaurant"
+},
+{
+"osm": "n4613888428",
+"name": "Citi Cleaners",
+"oh": "Tu-Fr 09:00-16:00",
+"lat": 37.8024456,
+"lon": -122.424355,
+"kind": "laundry"
+},
+{
+"osm": "n4613888430",
+"name": "Kopiku",
+"oh": "Tu-Fr 06:30-14:30; Sa, Su 07:00-15:00",
+"lat": 37.8009682,
+"lon": -122.4253558,
+"kind": "cafe"
+},
+{
+"osm": "n4613888432",
+"name": "Lombard deli",
+"oh": "Mo-Sa 07:00-18:00",
+"lat": 37.8014018,
+"lon": -122.425058,
+"kind": "restaurant"
+},
+{
+"osm": "n4613888434",
+"name": "Kui Shin Bo 2",
+"oh": "Mo-Fr 11:30-14:00",
+"lat": 37.8013811,
+"lon": -122.4251735,
+"kind": "restaurant"
+},
+{
+"osm": "n4622466803",
+"name": "Coin-Op Laundromat",
+"oh": "Mo-Fr 18:00-23:00; Sa 08:00-23:00; Su 08:30-23:00",
+"lat": 37.7868048,
+"lon": -122.4167394,
+"kind": "laundry"
+},
+{
+"osm": "n4625108173",
+"name": "Jackson Market",
+"oh": "Mo-Sa 14:00-19:00",
+"lat": 37.7948993,
+"lon": -122.4149473,
+"kind": "supermarket"
+},
+{
+"osm": "n4625139238",
+"name": "Powell Gifts",
+"oh": "closed",
+"lat": 37.7948028,
+"lon": -122.4099049,
+"kind": "gift"
+},
+{
+"osm": "n4625209001",
+"name": "$10 Hoodie Store",
+"oh": "Mo-Su 11:00-20:00",
+"lat": 37.8082102,
+"lon": -122.4142941,
+"kind": "gift"
+},
+{
+"osm": "n4625320600",
+"name": "Noren Izakaya",
+"oh": "Tu-Su 12:00-14:30,17:00-21:00; Mo off",
+"lat": 37.800358,
+"lon": -122.4110142,
+"kind": "pub"
+},
+{
+"osm": "n4628232421",
+"name": "SIGNAL Coffee Roasters",
+"oh": "Mo-Su 07:00-18:00",
+"lat": 37.8061305,
+"lon": -122.4189174,
+"kind": "cafe"
+},
+{
+"osm": "n4628460555",
+"name": "What the Cluck",
+"oh": "Mo-Fr 10:00-23:00; Sa,Su 12:00-23:00",
+"lat": 37.7861453,
+"lon": -122.4170193,
+"kind": "fast_food"
+},
+{
+"osm": "n4628492031",
+"name": "Obscenity Bar & Lounge",
+"oh": "Mo-Su 16:30-22:00",
+"lat": 37.789209,
+"lon": -122.4097357,
+"kind": "bar"
+},
+{
+"osm": "n4628519495",
+"name": "The UPS Store",
+"oh": "Mo-Fr 08:00-18:30; Sa 10:30-16:00; Su off",
+"lat": 37.7856097,
+"lon": -122.430912,
+"kind": "post_office"
+},
+{
+"osm": "n4628529933",
+"name": "Hikari",
+"oh": "Su,Mo-Th 11:30-20:30; Fr,Sa 11:30-21:00",
+"lat": 37.7856066,
+"lon": -122.4304623,
+"kind": "restaurant"
+},
+{
+"osm": "n4628566830",
+"name": "Sanppo Sushi",
+"oh": "Mo-Th 11:30-22:00; Fr,Sa 11:30-23:30; Su 11:30-21:00",
+"lat": 37.7856554,
+"lon": -122.4300443,
+"kind": "restaurant"
+},
+{
+"osm": "n4628571737",
+"name": "Gallery 444",
+"oh": "10:00-17:00",
+"lat": 37.7883076,
+"lon": -122.4091718,
+"kind": "gallery"
+},
+{
+"osm": "n4628585777",
+"name": "YakiniQ",
+"oh": "Mo-Th 17:00-21:30; Fr 17:00-22:00; Sa,Su 16:30-22:00",
+"lat": 37.7858123,
+"lon": -122.4288488,
+"kind": "restaurant"
+},
+{
+"osm": "n4631672193",
+"name": "Walgreens",
+"oh": "08:00-22:00",
+"lat": 37.8047809,
+"lon": -122.4169631,
+"kind": "pharmacy"
+},
+{
+"osm": "n4636929851",
+"name": "Yury's Lights and Beyond",
+"oh": "Mo-Sa 10:00-18:00",
+"lat": 37.7867079,
+"lon": -122.440316,
+"kind": "lighting"
+},
+{
+"osm": "n4637090531",
+"name": "Godzila Sushi",
+"oh": "Mo-Fr 11:30-14:30, Mo-Sa 17:00-20:30",
+"lat": 37.7863016,
+"lon": -122.439935,
+"kind": "restaurant"
+},
+{
+"osm": "n4637180289",
+"name": "Round Medical Supply and Uniforms",
+"oh": "Mo-Fr 09:00-19:00; Sa 10:00-17:00; Su off",
+"lat": 37.78549,
+"lon": -122.439767,
+"kind": "pharmacy"
+},
+{
+"osm": "n4637210182",
+"name": "Hot Sauce and Panko",
+"oh": "We-Sa 11:30-19:00; Su 11:30-17:00; Mo,Tu off",
+"lat": 37.7945086,
+"lon": -122.417982,
+"kind": "fast_food"
+},
+{
+"osm": "n4637773276",
+"name": "Napa Wines",
+"oh": "Mo-Sa 10:00-18:00",
+"lat": 37.7862798,
+"lon": -122.4115605,
+"kind": "alcohol"
+},
+{
+"osm": "n4727049789",
+"name": "Fino Bar & Restaurant",
+"oh": "Su,Mo 17:00-21:30; Tu-Sa 17:00-22:00",
+"lat": 37.7879391,
+"lon": -122.412275,
+"kind": "restaurant"
+},
+{
+"osm": "n4746193121",
+"name": "Avis",
+"oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-13:00",
+"lat": 37.8071244,
+"lon": -122.418006,
+"kind": "car_rental"
+},
+{
+"osm": "n4746193122",
+"name": "Hertz",
+"oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-12:00",
+"lat": 37.8071297,
+"lon": -122.417931,
+"kind": "car_rental"
+},
+{
+"osm": "n4833840812",
+"name": "Teaspoon",
+"oh": "Su-Th 11:00-21:00; Fr,Sa 11:00-23:00",
+"lat": 37.7963335,
+"lon": -122.4220038,
+"kind": "cafe"
+},
+{
+"osm": "n4911579321",
+"name": "Salt & Straw",
+"oh": "Mo-Su 11:00-23:00",
+"lat": 37.7899468,
+"lon": -122.4342239,
+"kind": "ice_cream"
+},
+{
+"osm": "n4927794705",
+"name": "Akira",
+"oh": "We-Mo 12:00-15:00; We-Mo 17:00-22:00",
+"lat": 37.7883152,
+"lon": -122.4241,
+"kind": "restaurant"
+},
+{
+"osm": "n4972243722",
+"name": "Lombard Street",
+"oh": "24/7",
+"lat": 37.8021196,
+"lon": -122.418716,
+"kind": "attraction"
+},
+{
+"osm": "n5016815921",
+"name": "Gorin Bros. Hat Shop",
+"oh": "Su-Th 11:00-20:00; Fr-Sa 11:00-21:00",
+"lat": 37.8007754,
+"lon": -122.4091316,
+"kind": "clothes"
+},
+{
+"osm": "n5023374624",
+"name": "Surisan",
+"oh": "Sa-Su 09:00-14:45,17:00-20:45;Mo-Fr 09:00-13:45,17:00-20:45",
+"lat": 37.8068143,
+"lon": -122.417478,
+"kind": "restaurant"
+},
+{
+"osm": "n5105748115",
+"name": "Mensho Ramen",
+"oh": "Mo off; Tu-Th,Su 17:00-22:00; Fr,Sa 17:00-23:00",
+"lat": 37.7866999,
+"lon": -122.4143153,
+"kind": "restaurant"
+},
+{
+"osm": "n5115916022",
+"name": "Bandit",
+"oh": "Mo-Su 08:00-13:00, 17:00-21:30",
+"lat": 37.7864542,
+"lon": -122.414537,
+"kind": "fast_food"
+},
+{
+"osm": "n5120918721",
+"name": "Roam Artisan Burgers",
+"oh": "Mo-Su 11:30-22:00",
+"lat": 37.7978587,
+"lon": -122.4285532,
+"kind": "fast_food"
+},
+{
+"osm": "n5232704121",
+"name": "Hertz",
+"oh": "Mo-Su 06:00-18:00",
+"lat": 37.7864247,
+"lon": -122.4098784,
+"kind": "car_rental"
+},
+{
+"osm": "n5296472720",
+"name": "San Francisco Chocolate Store",
+"oh": "Mo,Th 10:00-21:00; Tu-We 10:00-20:30; Fr-Su 10:00-21:30",
+"lat": 37.8081771,
+"lon": -122.4146264,
+"kind": "chocolate"
+},
+{
+"osm": "n5312654321",
+"name": "Glass Key Photo",
+"oh": "Mo-Su 09:00-21:00",
+"lat": 37.787833,
+"lon": -122.4206926,
+"kind": "photo"
+},
+{
+"osm": "n5315466472",
+"name": "Haight Street Eyecare",
+"oh": "Mo-Fr 09:00-13:00,17:30-12:00",
+"lat": 37.7859085,
+"lon": -122.4330585,
+"kind": "optician"
+},
+{
+"osm": "n5408971979",
+"name": "New India Bazar",
+"oh": "Mo-Su 10:00-20:00",
+"lat": 37.7870122,
+"lon": -122.4201097,
+"kind": "convenience"
+},
+{
+"osm": "n5427061023",
+"name": "Grass Roots",
+"oh": "Mo-Su 08:00-22:00",
+"lat": 37.7867627,
+"lon": -122.4194566,
+"kind": "cannabis"
+},
+{
+"osm": "n5455630121",
+"name": "Fishermans Wharf of San Francisco",
+"oh": "24/7",
+"lat": 37.8083294,
+"lon": -122.4157264,
+"kind": "artwork"
+},
+{
+"osm": "n5468101321",
+"name": "Sofiya",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.7881036,
+"lon": -122.4183697,
+"kind": "restaurant"
+},
+{
+"osm": "n5468101421",
+"name": "Beanstalk Cafe",
+"oh": "Mo-Su 07:30-15:00",
+"lat": 37.7902062,
+"lon": -122.4093108,
+"kind": "cafe"
+},
+{
+"osm": "n5595106442",
+"name": "Sanraku",
+"oh": "Su-Th 11:30-21:00; Fr,Sa 11:30-22:00",
+"lat": 37.7888907,
+"lon": -122.4121778,
+"kind": "restaurant"
+},
+{
+"osm": "n5596167495",
+"name": "Tacobar",
+"oh": "Mo-Su 11:00-20:30",
+"lat": 37.7887515,
+"lon": -122.433981,
+"kind": "restaurant"
+},
+{
+"osm": "n5686605778",
+"name": "Chuy's Fiestas Taqueria II",
+"oh": "Mo-Th 11:00-22:00; Fr-Sa 11:00-23:00; Su off",
+"lat": 37.7877429,
+"lon": -122.4136773,
+"kind": "fast_food"
+},
+{
+"osm": "n5761051321",
+"name": "San Francisco Rinse Laundromat",
+"oh": "Mo-Su 06:00-23:00",
+"lat": 37.7892605,
+"lon": -122.41355,
+"kind": "laundry"
+},
+{
+"osm": "n5808256220",
+"name": "Better Homes and Gardens Real Estate - Thrive",
+"oh": "Mo-Fr 09:00-17:00; PH off",
+"lat": 37.7971863,
+"lon": -122.4356772,
+"kind": "estate_agent"
+},
+{
+"osm": "n5814214073",
+"name": "Audiological Services of San Francisco",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7875875,
+"lon": -122.4463465,
+"kind": "hearing_aids"
+},
+{
+"osm": "n5836829985",
+"name": "Suavecito Birria & Tacos",
+"oh": "Su, Tu-Th 11:00-23:00; Fr-Sa 11:00-01:00",
+"lat": 37.7885477,
+"lon": -122.4148353,
+"kind": "fast_food"
+},
+{
+"osm": "n5857653887",
+"name": "SusieCakes",
+"oh": "We-Su 11:00-18:00",
+"lat": 37.8004618,
+"lon": -122.4382113,
+"kind": "bakery"
+},
+{
+"osm": "n5857654885",
+"name": "Home Plate",
+"oh": "Mo-Fr 07:00-14:00; Sa-Su 07:00-15:00",
+"lat": 37.7998857,
+"lon": -122.4372271,
+"kind": "restaurant"
+},
+{
+"osm": "n5859927491",
+"name": "Radhaus",
+"oh": "Mo 12:00-20:00; Tu-Th 12:00-21:00; Fr 12:00-22:00; Sa 11:00-22:00; Su 10:00-20:00",
+"lat": 37.8064957,
+"lon": -122.432096,
+"kind": "restaurant"
+},
+{
+"osm": "n5902652921",
+"name": "Maritime Research Center",
+"oh": "\"by appointment\", 13:00-16:30",
+"lat": 37.8069312,
+"lon": -122.430486,
+"kind": "library"
+},
+{
+"osm": "n5921914598",
+"name": "Physicians' Back Institute",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7941363,
+"lon": -122.4225556,
+"kind": null
+},
+{
+"osm": "n6188160959",
+"name": "Farm:Table",
+"oh": "Mo 10:00-14:00; Fr-Su 10:00-15:00; Th 11:30-15:30",
+"lat": 37.7876848,
+"lon": -122.4143208,
+"kind": "cafe"
+},
+{
+"osm": "n6210959985",
+"name": "Kozy Kar",
+"oh": "Th-Sa 19:00-26:00",
+"lat": 37.791365,
+"lon": -122.4207198,
+"kind": "bar"
+},
+{
+"osm": "n6269161786",
+"name": "D&M Wine and Liquor",
+"oh": "Mo-Th,Su 11:00-19:00; Fr-Sa 11:00-20:00",
+"lat": 37.7899707,
+"lon": -122.4339517,
+"kind": "alcohol"
+},
+{
+"osm": "n6450218486",
+"name": "Liquid Gold",
+"oh": "Mo-Th 15:00-21:00; Fr 15:00-22:00; Sa 14:00-22:00; Su 14:00-20:00",
+"lat": 37.7905812,
+"lon": -122.417187,
+"kind": "bar"
+},
+{
+"osm": "n6488820630",
+"name": "Cafe La Tazita",
+"oh": "Su 08:30-14:30; Mo-Sa 07:30-14:30",
+"lat": 37.788263,
+"lon": -122.409564,
+"kind": "cafe"
+},
+{
+"osm": "n6488820634",
+"name": "Barcelino per Donna",
+"oh": "Mo-Sa 10:00-18:00; Su off",
+"lat": 37.7882499,
+"lon": -122.4096618,
+"kind": "clothes"
+},
+{
+"osm": "n6598019730",
+"name": "Browser Books",
+"oh": "Mo-Su 10:00-20:00",
+"lat": 37.7896423,
+"lon": -122.4341538,
+"kind": "books"
+},
+{
+"osm": "n6693646147",
+"name": "Japantown Peace Gallery",
+"oh": "Mo-Fr 12:00-17:00",
+"lat": 37.7857378,
+"lon": -122.4294507,
+"kind": "museum"
+},
+{
+"osm": "n6693646149",
+"name": "Do Re Mi",
+"oh": "Su-Th 17:00-26:00, Fr-Sa 17:00-27:00",
+"lat": 37.785865,
+"lon": -122.4284565,
+"kind": "karaoke_box"
+},
+{
+"osm": "n6693680673",
+"name": "BANGKOK STREET Thai Street Food",
+"oh": "Tu-Su 11:30-21:00",
+"lat": 37.7869313,
+"lon": -122.429946,
+"kind": "restaurant"
+},
+{
+"osm": "n6699744287",
+"name": "Aria Korean Tapas",
+"oh": "Mo-Sa 11:30-22:00",
+"lat": 37.78649,
+"lon": -122.4180446,
+"kind": "fast_food"
+},
+{
+"osm": "n6734171088",
+"name": "Minted",
+"oh": "Mo-Sa 10:00-18:00; Su 11:00-17:00",
+"lat": 37.7876006,
+"lon": -122.4337288,
+"kind": "stationery"
+},
+{
+"osm": "n6734171686",
+"name": "Florio Bar & Caf\u00e9",
+"oh": "Su-Th 17:30-21:30; Fr-Sa 17:30-22:30",
+"lat": 37.7875133,
+"lon": -122.4337748,
+"kind": "restaurant"
+},
+{
+"osm": "n7045575485",
+"name": "San Francisco Maritime Visitor Center",
+"oh": "Fr-Su 10:00-17:00",
+"lat": 37.8075021,
+"lon": -122.420543,
+"kind": "museum"
+},
+{
+"osm": "n7196475920",
+"name": "Ristorante Fior d'Italia",
+"oh": "11:30-21:30",
+"lat": 37.8043304,
+"lon": -122.413506,
+"kind": "restaurant"
+},
+{
+"osm": "n7198344958",
+"name": "Cilantro SF Taqueria",
+"oh": "Mo-Su 10:00-20:45",
+"lat": 37.8045664,
+"lon": -122.413549,
+"kind": "restaurant"
+},
+{
+"osm": "n7548614321",
+"name": "Laurel Fertility Care",
+"oh": "Mo-Fr 08:00-17:00",
+"lat": 37.7905267,
+"lon": -122.4228822,
+"kind": "clinic"
+},
+{
+"osm": "n7949061197",
+"name": "The Epicurean Trader",
+"oh": "Fr-Sa 07:30-22:00; Su-Th 07:30-21:00",
+"lat": 37.7975822,
+"lon": -122.4308388,
+"kind": "deli"
+},
+{
+"osm": "n8140177640",
+"name": "Luke's Local",
+"oh": "Mo-Su 08:00-21:00",
+"lat": 37.7972287,
+"lon": -122.4352703,
+"kind": "supermarket"
+},
+{
+"osm": "n8703162082",
+"name": "Ghirardelli Ice Cream & Chocolate Shop",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.8058089,
+"lon": -122.422409,
+"kind": "confectionery"
+},
+{
+"osm": "n8758527004",
+"name": "Mastro's Steakhouse",
+"oh": "Su-Th 17:00-21:00; Fr-Sa 17:00-22:00",
+"lat": 37.7870641,
+"lon": -122.40964,
+"kind": "restaurant"
+},
+{
+"osm": "n8819188923",
+"name": "SoHair Studio",
+"oh": "Mo-Su 09:00-18:00",
+"lat": 37.7953046,
+"lon": -122.4206259,
+"kind": "hairdresser"
+},
+{
+"osm": "n8839408801",
+"name": "Nick's Lighthouse",
+"oh": "Su-Th 10:30-22:30, Fr-Sa 10:30-23:00",
+"lat": 37.8085327,
+"lon": -122.4160519,
+"kind": "restaurant"
+},
+{
+"osm": "n8927746033",
+"name": "Paper Tree",
+"oh": "Mo-Th 11:00-17:00; Fr-Su 11:00-18:00",
+"lat": 37.7862851,
+"lon": -122.4300951,
+"kind": "stationery"
+},
+{
+"osm": "n8957596837",
+"name": "Forest Books",
+"oh": "Mo-Su 12:00-20:00",
+"lat": 37.78626,
+"lon": -122.4298254,
+"kind": "books"
+},
+{
+"osm": "n8957598452",
+"name": "SF76",
+"oh": "Mo-Su 12:00-18:00",
+"lat": 37.7863786,
+"lon": -122.4298217,
+"kind": "houseware"
+},
+{
+"osm": "n8957614281",
+"name": "Ramen Yamadaya",
+"oh": "Mo,We-Fr 11:00-14:30,17:00-21:00; Sa,Su 11:00-21:00",
+"lat": 37.7860424,
+"lon": -122.429769,
+"kind": "restaurant"
+},
+{
+"osm": "n8989158482",
+"name": "Mattress Firm",
+"oh": "Mo-Sa 10:00-20:00; Su 10:00-18:00",
+"lat": 37.7906144,
+"lon": -122.422158,
+"kind": "bed"
+},
+{
+"osm": "n8999232929",
+"name": "Sorrel",
+"oh": "We-Su 17:00-22:00",
+"lat": 37.7884176,
+"lon": -122.4462677,
+"kind": "restaurant"
+},
+{
+"osm": "n9039239245",
+"name": "Consulate General of the Republic of Korea",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7887758,
+"lon": -122.4506929,
+"kind": "diplomatic"
+},
+{
+"osm": "n9039255113",
+"name": "Bodega Wine Bar",
+"oh": "Tu-Fr 17:00-23:00; Sa 09:00-23:00",
+"lat": 37.8012883,
+"lon": -122.411387,
+"kind": "bar"
+},
+{
+"osm": "n9039259947",
+"name": "Consulate General of the Republic of Indonesia",
+"oh": "Mo-Su 09:30-13:00",
+"lat": 37.8045797,
+"lon": -122.4166273,
+"kind": "diplomatic"
+},
+{
+"osm": "n9046364948",
+"name": "La Rocca's Corner",
+"oh": "Mo-Su 11:00-02:00",
+"lat": 37.8032002,
+"lon": -122.4146113,
+"kind": "bar"
+},
+{
+"osm": "n9046808515",
+"name": "The Coffee Movement",
+"oh": "Mo-Su 07:00-16:00",
+"lat": 37.7947543,
+"lon": -122.4103018,
+"kind": "cafe"
+},
+{
+"osm": "n9153766717",
+"name": "Twisted St. Caf\u00e9",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.7995461,
+"lon": -122.4397328,
+"kind": "cafe"
+},
+{
+"osm": "n9181748926",
+"name": "Stookey's Club Moderne",
+"oh": "Mo 18:00-24:30; Tu-We,Su 16:30-26:00; Th-Sa 17:00-26:00",
+"lat": 37.7896441,
+"lon": -122.4119492,
+"kind": "bar"
+},
+{
+"osm": "n9181815639",
+"name": "Propagation",
+"oh": "Tu-Th 16:00-24:00; Fr 00:00-02:00,16:00-24:00; Sa 00:00-02:00,14:30-24:00; Su 00:00-02:00",
+"lat": 37.7871545,
+"lon": -122.4164929,
+"kind": "bar"
+},
+{
+"osm": "n9194418323",
+"name": "Sutter Pub & Restaurant",
+"oh": "Su-Th 08:00-22:00; Fr,Sa 08:00-22:30",
+"lat": 37.7889112,
+"lon": -122.4120659,
+"kind": "pub"
+},
+{
+"osm": "n9194418332",
+"name": "Oma Sushi",
+"oh": "Tu,We,Th 11:30-22:00; Fr,Sa 11:30-22:30; Su 16:00-22:00; Mo off",
+"lat": 37.7862658,
+"lon": -122.4103714,
+"kind": "restaurant"
+},
+{
+"osm": "n9194418333",
+"name": "The Halal Guys",
+"oh": "Mo-Tu 10:00-03:00; We-Sa 10:00-05:00; Su 11:00-24:00",
+"lat": 37.7862637,
+"lon": -122.4104324,
+"kind": "fast_food"
+},
+{
+"osm": "n9194418334",
+"name": "Black Sugar",
+"oh": "Mo off; Tu-Su 12:00-17:00",
+"lat": 37.7862881,
+"lon": -122.4102178,
+"kind": "cafe"
+},
+{
+"osm": "n9203654733",
+"name": "Ton Ton Japanese Ramen House",
+"oh": "11:45-24:00",
+"lat": 37.7872128,
+"lon": -122.4103506,
+"kind": "restaurant"
+},
+{
+"osm": "n9203665039",
+"name": "Lapisara",
+"oh": "08:00-14:00,17:00-21:00",
+"lat": 37.7878003,
+"lon": -122.4132578,
+"kind": "restaurant"
+},
+{
+"osm": "n9203665041",
+"name": "iThai",
+"oh": "Mo,Tu,We,Th 11:00-14:30,16:30-24:00; Fr 11:00-14:30,16:30-25:00; Sa 11:30-14:30,16:30-25:00; Su 11:30-14:30,16:30-24:00",
+"lat": 37.7877343,
+"lon": -122.4138013,
+"kind": "restaurant"
+},
+{
+"osm": "n9203665042",
+"name": "EM Deli",
+"oh": "Tu,We,Fr-Su 12:00-20:00; Th 12:00-24:00; Mo off",
+"lat": 37.7877396,
+"lon": -122.4137255,
+"kind": "convenience"
+},
+{
+"osm": "n9210988964",
+"name": "Ganji",
+"oh": "Fr-Sa 12:00-22:00; Su-Th 12:00-20:00",
+"lat": 37.78618,
+"lon": -122.4297966,
+"kind": "restaurant"
+},
+{
+"osm": "n9211072802",
+"name": "Village Pets",
+"oh": "10:00-18:30",
+"lat": 37.7905466,
+"lon": -122.4171855,
+"kind": "pet"
+},
+{
+"osm": "n9254580053",
+"name": "Harry's Bar",
+"oh": "Mo,Tu 16:00-23:00; We,Th 16:00-24:00; Fr 14:00-26:00; Sa 10:00-26:00; Su 10:00-23:00",
+"lat": 37.7883367,
+"lon": -122.4335814,
+"kind": "bar"
+},
+{
+"osm": "n9322575921",
+"name": "Low Key Skate Shop",
+"oh": "Mo off; Tu-Su 13:00-18:00",
+"lat": 37.7864755,
+"lon": -122.4144336,
+"kind": "skate"
+},
+{
+"osm": "n9328656115",
+"name": "Persona",
+"oh": "Tu-Sa 16:00-26:00; Mo,Su off",
+"lat": 37.7887317,
+"lon": -122.4115659,
+"kind": "bar"
+},
+{
+"osm": "n9332776110",
+"name": "Rural Ramen Bar",
+"oh": "Mo-Su 11:00-14:30,17:00-21:00",
+"lat": 37.7945245,
+"lon": -122.4098296,
+"kind": "restaurant"
+},
+{
+"osm": "n9339818287",
+"name": "Joy's Place",
+"oh": "Mo-Fr 08:00-20:00; Sa-Su 08:00-18:00",
+"lat": 37.7877353,
+"lon": -122.4120028,
+"kind": "cafe"
+},
+{
+"osm": "n9339973638",
+"name": "Bluestone Lane",
+"oh": "Mo-Su 07:00-15:00",
+"lat": 37.7891926,
+"lon": -122.4098437,
+"kind": "cafe"
+},
+{
+"osm": "n9341171152",
+"name": "California Wine Merchant",
+"oh": "Mo-Th 13:00-22:00; Fr-Sa 13:00-24:00; Su 14:00-19:00",
+"lat": 37.8004562,
+"lon": -122.4382664,
+"kind": "bar"
+},
+{
+"osm": "n9341171153",
+"name": "World Wrapps",
+"oh": "Mo-Su 11:00-20:00",
+"lat": 37.8004742,
+"lon": -122.4381242,
+"kind": "restaurant"
+},
+{
+"osm": "n9341258835",
+"name": "GIO Gelati",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.7976242,
+"lon": -122.4321046,
+"kind": "ice_cream"
+},
+{
+"osm": "n9341538483",
+"name": "Ghirardelli Chocolate Experience",
+"oh": "Mo-Th,Su 09:00-22:00; Fr-Sa 09:00-23:00",
+"lat": 37.8059144,
+"lon": -122.42333,
+"kind": "chocolate;dessert;ice_cream"
+},
+{
+"osm": "n9349896496",
+"name": "Coin-op Laundry",
+"oh": "Mo-Su 07:00-20:30",
+"lat": 37.7899081,
+"lon": -122.4100723,
+"kind": null
+},
+{
+"osm": "n9354806822",
+"name": "upcider",
+"oh": "Tu-Th 17:00-24:00; Fr-Sa 17:00-25:00; Su 15:00-22:00; Mo off",
+"lat": 37.7876712,
+"lon": -122.4199677,
+"kind": "pub"
+},
+{
+"osm": "n9354883874",
+"name": "R Bar",
+"oh": "Mo-Fr 14:00-26:00; Sa 12:00-26:00; Su 10:00-26:00",
+"lat": 37.7879068,
+"lon": -122.4198211,
+"kind": "bar"
+},
+{
+"osm": "n9397912982",
+"name": "Follicle Hair",
+"oh": "Su,Mo off; Tu 11:00-19:00; We-Sa 09:00-20:00",
+"lat": 37.7887293,
+"lon": -122.4134121,
+"kind": null
+},
+{
+"osm": "n9397923182",
+"name": "Aliment",
+"oh": "Mo-Sa 12:00-21:00",
+"lat": 37.7900926,
+"lon": -122.4102346,
+"kind": "restaurant"
+},
+{
+"osm": "n9397929868",
+"name": "Argonaut Book Shop",
+"oh": "\"by appointment\"",
+"lat": 37.7887423,
+"lon": -122.4133163,
+"kind": "books"
+},
+{
+"osm": "n9401048617",
+"name": "Golden Horse Restaurant",
+"oh": "Mo-Su 11:00-20:00",
+"lat": 37.7908179,
+"lon": -122.4172452,
+"kind": "restaurant"
+},
+{
+"osm": "n9401048618",
+"name": "Zeki's Bar",
+"oh": "Mo-Su 16:00-26:00",
+"lat": 37.7910182,
+"lon": -122.4161898,
+"kind": "bar"
+},
+{
+"osm": "n9401048619",
+"name": "California Street Cannabis Co.",
+"oh": "Mo-Su 09:30-22:00",
+"lat": 37.7911491,
+"lon": -122.4173149,
+"kind": "cannabis"
+},
+{
+"osm": "n9408415650",
+"name": "Vanitas Contemporary",
+"oh": "Fr-Sa 12:00-17:00; Tu-Th \"by appointment\"",
+"lat": 37.7882737,
+"lon": -122.4154287,
+"kind": "gallery"
+},
+{
+"osm": "n9408415651",
+"name": "Soft Times",
+"oh": "We-Fr 12:00-17:00; Sa 11:00-16:00",
+"lat": 37.7882796,
+"lon": -122.4153677,
+"kind": "gallery"
+},
+{
+"osm": "n9411966340",
+"name": "Soba Dining Sora",
+"oh": "Mo-Su 04:00-14:30,17:30-21:00",
+"lat": 37.7861302,
+"lon": -122.4300434,
+"kind": "restaurant"
+},
+{
+"osm": "n9426889454",
+"name": "Shoe Repair",
+"oh": "Mo,Sa-Su off; Tu 06:00-17:00; We 06:00-18:00; Th-Fr 07:00-19:00",
+"lat": 37.7893336,
+"lon": -122.4145308,
+"kind": "shoe_repair"
+},
+{
+"osm": "n9426889457",
+"name": "Morning Fix Cafe",
+"oh": "Mo-Sa 07:00-14:00; Su off",
+"lat": 37.7896132,
+"lon": -122.4140215,
+"kind": "cafe"
+},
+{
+"osm": "n9426889458",
+"name": "Gusto",
+"oh": "Su,Tu-Th 16:00-21:30; Fr 16:00-22:30; Mo off",
+"lat": 37.7896257,
+"lon": -122.4139003,
+"kind": "restaurant"
+},
+{
+"osm": "n9426889459",
+"name": "Round The Clock Market",
+"oh": "Su,Mo-Th 10:00-21:30; Fr-Sa 10:00-22:00",
+"lat": 37.7894216,
+"lon": -122.4138435,
+"kind": "convenience"
+},
+{
+"osm": "n9426897495",
+"name": "J&M's Dry Cleaners",
+"oh": "Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su off",
+"lat": 37.789324,
+"lon": -122.4146197,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n9427236840",
+"name": "Gong Cha",
+"oh": "Mo-Th,Su 11:00-19:00; Fr,Sa 11:00-20:00",
+"lat": 37.7863951,
+"lon": -122.409248,
+"kind": "cafe"
+},
+{
+"osm": "n9434341039",
+"name": "Sammie Cafe",
+"oh": "08:00-14:00",
+"lat": 37.7871832,
+"lon": -122.4163205,
+"kind": "cafe"
+},
+{
+"osm": "n9434351225",
+"name": "Cafe Isabella",
+"oh": "Mo-Tu off; We-Su 08:30-15:00",
+"lat": 37.7954337,
+"lon": -122.4131227,
+"kind": "cafe"
+},
+{
+"osm": "n9443620964",
+"name": "Jenny Hair Salon",
+"oh": "Mo,Tu,Th-Su 09:00-17:00; We off",
+"lat": 37.7949431,
+"lon": -122.4099161,
+"kind": "hairdresser"
+},
+{
+"osm": "n9446437511",
+"name": "Pine & Jones Market",
+"oh": "Mo-Su 09:00-22:00",
+"lat": 37.7905471,
+"lon": -122.4140681,
+"kind": "convenience"
+},
+{
+"osm": "n9465192362",
+"name": "Chase",
+"oh": "Mo-Fr 09:00-17:00; Sa-Su off",
+"lat": 37.7911517,
+"lon": -122.4227598,
+"kind": "bank"
+},
+{
+"osm": "n9465221528",
+"name": "SF Plants",
+"oh": "Tu-Su 11:00-18:00; Mo off",
+"lat": 37.7903685,
+"lon": -122.4208025,
+"kind": "plants"
+},
+{
+"osm": "n9506825473",
+"name": "Subpar Arcade",
+"oh": "Mo-Th 11:00-22:00; Fr-Su 10:00-22:00",
+"lat": 37.8059715,
+"lon": -122.4230713,
+"kind": "amusement_arcade"
+},
+{
+"osm": "n9507011270",
+"name": "San Francisco Brewing Co.",
+"oh": "Mo-Th 11:30-20:00; Fr 11:30-22:00; Sa 11:00-22:00; Su 11:00-20:00",
+"lat": 37.80564,
+"lon": -122.4232131,
+"kind": "pub"
+},
+{
+"osm": "n9507011271",
+"name": "Palette Tea House",
+"oh": "Mo-Th 11:30-19:30; Fr 11:30-20:00; Sa 11:00-20:00; Su 11:00-19:30",
+"lat": 37.8056564,
+"lon": -122.4227625,
+"kind": "cafe"
+},
+{
+"osm": "n9507011273",
+"name": "Subpar Miniature Golf",
+"oh": "Mo-Th 11:00-21:00; Fr-Sa 10:00-23:00; Su 10:00-21:00",
+"lat": 37.8059266,
+"lon": -122.4232078,
+"kind": "miniature_golf"
+},
+{
+"osm": "n9536222651",
+"name": "CoCo Bang",
+"oh": "Mo-Th,Su 17:00-02:00; Fr-Sa 17:00-04:00",
+"lat": 37.7876288,
+"lon": -122.4115227,
+"kind": "restaurant"
+},
+{
+"osm": "n9536447499",
+"name": "Blend Nails",
+"oh": "Mo-Su 09:30-19:00",
+"lat": 37.7890199,
+"lon": -122.4093857,
+"kind": "beauty"
+},
+{
+"osm": "n9536447501",
+"name": "Peking Arts Antique",
+"oh": "Mo-Fr 11:00-17:30; Sa 12:00-17:00; Su off",
+"lat": 37.789048,
+"lon": -122.4092294,
+"kind": "antiques"
+},
+{
+"osm": "n9567663733",
+"name": "Almadura",
+"oh": "Tu-Sa 16:00-21:00; Su,Mo off",
+"lat": 37.7895846,
+"lon": -122.4142065,
+"kind": null
+},
+{
+"osm": "n9579873173",
+"name": "Pagoda",
+"oh": "Mo-Su 17:00-02:00",
+"lat": 37.7857142,
+"lon": -122.4299995,
+"kind": "bar"
+},
+{
+"osm": "n9579873183",
+"name": "Best Boy Electric",
+"oh": "Mo-Fr 08:00-15:30; Sa-Su 09:00-17:00",
+"lat": 37.7856299,
+"lon": -122.430559,
+"kind": "cafe"
+},
+{
+"osm": "n9579873184",
+"name": "LashSpot",
+"oh": "Mo off; Tu-Sa 11:00-18:00; Su 11:00-17:00",
+"lat": 37.7856757,
+"lon": -122.4305761,
+"kind": "beauty"
+},
+{
+"osm": "n9579873185",
+"name": "Baby, the Stars Shine Bright",
+"oh": "We-Su \"by appointment\"",
+"lat": 37.7856657,
+"lon": -122.4306415,
+"kind": "clothes"
+},
+{
+"osm": "n9579873186",
+"name": "Sou Sou",
+"oh": "Mo 12:00-17:00; Th-Su 12:00-17:00; Tu,We off",
+"lat": 37.7857936,
+"lon": -122.4306435,
+"kind": "clothes"
+},
+{
+"osm": "n9581952684",
+"name": "Fermentation Lab",
+"oh": "Su-Th 16:00-24:00, Fr,Sa 16:00-01:00",
+"lat": 37.7857024,
+"lon": -122.4300336,
+"kind": "bar"
+},
+{
+"osm": "n9593474639",
+"name": "The Library",
+"oh": "Su,Mo-We 18:00-24:00; Th-Sa 18:00-26:00",
+"lat": 37.7858838,
+"lon": -122.4132729,
+"kind": "bar"
+},
+{
+"osm": "n9593474648",
+"name": "Ox & Tiger",
+"oh": "Fr-Su 17:30-20:30+ open \"Reservations required\"",
+"lat": 37.7864942,
+"lon": -122.4130127,
+"kind": "restaurant"
+},
+{
+"osm": "n9603796975",
+"name": "Papa John's",
+"oh": "Mo-Th 10:00-01:00; Fr-Sa 10:00-02:30; Su 10:00-01:00",
+"lat": 37.788144,
+"lon": -122.4162785,
+"kind": "fast_food"
+},
+{
+"osm": "n9644817593",
+"name": "Fogcats & Yanchako",
+"oh": "Mo-Su 12:00-18:00",
+"lat": 37.7856262,
+"lon": -122.4303199,
+"kind": "gift"
+},
+{
+"osm": "n9644830241",
+"name": "Quickly",
+"oh": "Mo-Th,Su 11:30-18:30; Fr-Sa 11:30-19:00",
+"lat": 37.8075229,
+"lon": -122.4189189,
+"kind": "cafe"
+},
+{
+"osm": "n9644842104",
+"name": "vomFASS",
+"oh": "Su,Mo-Th 11:00-19:00; Fr,Sa 11:00-20:00",
+"lat": 37.8057814,
+"lon": -122.423497,
+"kind": "deli"
+},
+{
+"osm": "n9656743737",
+"name": "Octavia",
+"oh": "Tu-Sa 17:00-21:00; Su,Mo off",
+"lat": 37.7879461,
+"lon": -122.427042,
+"kind": "restaurant"
+},
+{
+"osm": "n9657382469",
+"name": "Alegrias Food from Spain",
+"oh": "We-Su 17:30-21:30",
+"lat": 37.8001749,
+"lon": -122.434791,
+"kind": "restaurant"
+},
+{
+"osm": "n9659739773",
+"name": "Vic's Cleaners",
+"oh": "Mo-Sa 09:30-15:00; Su off",
+"lat": 37.7876023,
+"lon": -122.4118164,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n9659739774",
+"name": "Siam Orchid",
+"oh": "Mo-Su 10:00-21:00",
+"lat": 37.7872982,
+"lon": -122.4114436,
+"kind": "massage"
+},
+{
+"osm": "n9659789535",
+"name": "Love These Flowers",
+"oh": "Mo-We 09:00-18:00; Th-Sa 09:00-20:00; Su 10:00-16:00",
+"lat": 37.7887708,
+"lon": -122.410077,
+"kind": "florist"
+},
+{
+"osm": "n9659806929",
+"name": "Resolute",
+"oh": "Tu-Th 16:00-22:00; Fr 16:00-24:00; Sa 14:00-24:00; Su 14:00-22:00; Mo off",
+"lat": 37.7866893,
+"lon": -122.4144477,
+"kind": "bar"
+},
+{
+"osm": "n9668080626",
+"name": "Antonini CPAs, LLP",
+"oh": "Mo-Fr 08:00-17:00",
+"lat": 37.8063705,
+"lon": -122.419231,
+"kind": "accountant"
+},
+{
+"osm": "n9673465967",
+"name": "Aoba",
+"oh": "Tu-Sa 17:00-21:30",
+"lat": 37.7868708,
+"lon": -122.428257,
+"kind": "restaurant"
+},
+{
+"osm": "n9673469126",
+"name": "Gourmet Carousel",
+"oh": "Mo-Sa 11:00-20:00",
+"lat": 37.7890915,
+"lon": -122.4238912,
+"kind": "restaurant"
+},
+{
+"osm": "n9691024921",
+"name": "Dean Freedlander MD",
+"oh": "Mo 11:00-21:00; Tu, Th 10:30-17:00; We 10:00-20:00; Fr 10:30-18:00, Su 10:00-13:00",
+"lat": 37.7973021,
+"lon": -122.435387,
+"kind": null
+},
+{
+"osm": "n9696861033",
+"name": "Fashion Exchange",
+"oh": "Mo-Sa 11:00-18:00; Su off",
+"lat": 37.790307,
+"lon": -122.4205095,
+"kind": "clothes"
+},
+{
+"osm": "n9696861035",
+"name": "House of Nails",
+"oh": "Mo-Su 10:00-19:00",
+"lat": 37.7917775,
+"lon": -122.4208092,
+"kind": "beauty"
+},
+{
+"osm": "n9696861040",
+"name": "Russian Hill Bookstore",
+"oh": "Mo-Su 10:00-20:00",
+"lat": 37.7966842,
+"lon": -122.4217755,
+"kind": "books"
+},
+{
+"osm": "n9723791899",
+"name": "Third Love",
+"oh": "Mo-Sa 11:00-19:00; Su 12:00-18:00",
+"lat": 37.7883362,
+"lon": -122.4338917,
+"kind": "clothes"
+},
+{
+"osm": "n9723812951",
+"name": "Johnny Doughnuts",
+"oh": "07:00-18:00",
+"lat": 37.7889931,
+"lon": -122.4342065,
+"kind": "fast_food"
+},
+{
+"osm": "n9723831880",
+"name": "Jane",
+"oh": "Mo-Fr 07:00-17:00; Sa,Su 08:00-17:00",
+"lat": 37.7893608,
+"lon": -122.4340823,
+"kind": "cafe"
+},
+{
+"osm": "n9727962575",
+"name": "Rock Shop",
+"oh": "10:00-21:00",
+"lat": 37.8086571,
+"lon": -122.4099869,
+"kind": "gift"
+},
+{
+"osm": "n9735934439",
+"name": "Sons & Daughters",
+"oh": "Tu-Sa 17:30-20:30",
+"lat": 37.7902305,
+"lon": -122.4091292,
+"kind": "restaurant"
+},
+{
+"osm": "n9771155020",
+"name": "Kuma Sushi + Sake",
+"oh": "Mo-Su 12:00-14:00,17:30-22:00",
+"lat": 37.7866913,
+"lon": -122.4197642,
+"kind": "restaurant"
+},
+{
+"osm": "n9849528032",
+"name": "Habitat",
+"oh": "Tu, Th-Fr 12:00-18:00; Sa 09:00-13:00",
+"lat": 37.7886648,
+"lon": -122.4138951,
+"kind": "hairdresser"
+},
+{
+"osm": "n9849528033",
+"name": "The Bird Cage",
+"oh": "Tu, Th-Fr 09:00-17:00; We, Sa 09:00-14:00; Su 10:00-14:00",
+"lat": 37.7886617,
+"lon": -122.4139387,
+"kind": "cafe"
+},
+{
+"osm": "n9849528045",
+"name": "Psychic Wellness Center",
+"oh": "Mo-Su 10:00-22:00",
+"lat": 37.7885257,
+"lon": -122.4149496,
+"kind": "psychic"
+},
+{
+"osm": "n9852445285",
+"name": "Torraku Ramen",
+"oh": "Tu-Th,Su 11:00-15:00,17:00-20:00; Fr,Sa 11:00-15:00,17:00-21:00",
+"lat": 37.8009712,
+"lon": -122.4254695,
+"kind": "restaurant"
+},
+{
+"osm": "n9859736341",
+"name": "Zee Continental Jewelry",
+"oh": "Mo,Su off; Tu-Sa 10:00-16:00",
+"lat": 37.7913128,
+"lon": -122.4207079,
+"kind": "jewelry"
+},
+{
+"osm": "n9861755702",
+"name": "Young's Kung Fu Action Theatre & Laundry",
+"oh": "Th,Fr,Sa 19:00-26:00",
+"lat": 37.7858747,
+"lon": -122.4181987,
+"kind": "bar"
+},
+{
+"osm": "n9870749109",
+"name": "Taxi Stand at The Clift Royale Sonesta Hotel",
+"oh": "24/7",
+"lat": 37.7869004,
+"lon": -122.411383,
+"kind": "taxi"
+},
+{
+"osm": "n9871101576",
+"name": "Taxi Stand at Stanford Court Hotel",
+"oh": "24/7",
+"lat": 37.7919336,
+"lon": -122.4094228,
+"kind": "taxi"
+},
+{
+"osm": "n9871101577",
+"name": "Taxi Stand at Fairmont Hotel",
+"oh": "24/7",
+"lat": 37.7923111,
+"lon": -122.4110306,
+"kind": "taxi"
+},
+{
+"osm": "n9875708649",
+"name": "Barrio",
+"oh": "Su,Mo-Th 11:00-21:00; Fr,Sa 11:00-22:00",
+"lat": 37.8061057,
+"lon": -122.4223354,
+"kind": "restaurant"
+},
+{
+"osm": "n9875708652",
+"name": "Yap",
+"oh": "Mo-Th 10:00-19:00; Fr-Su 10:00-21:00",
+"lat": 37.8057888,
+"lon": -122.4231025,
+"kind": "pet"
+},
+{
+"osm": "n9875708654",
+"name": "Gigi + Rose",
+"oh": "10:00-19:00",
+"lat": 37.8058095,
+"lon": -122.42302,
+"kind": "gift"
+},
+{
+"osm": "n9875708655",
+"name": "Hardware Coffee Co.",
+"oh": "Mo-Su 08:00-18:00",
+"lat": 37.8058477,
+"lon": -122.4229027,
+"kind": "cafe"
+},
+{
+"osm": "n9875708656",
+"name": "Square Pie Guys",
+"oh": "Mo-Th,Su 11:30-21:30; Fr-Sa 11:30-22:30",
+"lat": 37.8062524,
+"lon": -122.4227853,
+"kind": "restaurant"
+},
+{
+"osm": "n9877596391",
+"name": "Winery Collective",
+"oh": "Sa 12:00-21:00; Su,Mo-Fr 13:00-20:00",
+"lat": 37.8075245,
+"lon": -122.4203304,
+"kind": "bar"
+},
+{
+"osm": "n9877596392",
+"name": "Ben & Jerry's",
+"oh": "Mo-Th 12:00-21:00; Fr-Su 11:00-21:00",
+"lat": 37.8075345,
+"lon": -122.4202526,
+"kind": "ice_cream"
+},
+{
+"osm": "n9877596415",
+"name": "Flying Ninja",
+"oh": "Mo-Th,Su 11:00-21:00; Fr-Sa 11:00-22:00",
+"lat": 37.8074974,
+"lon": -122.4197651,
+"kind": "restaurant"
+},
+{
+"osm": "n9877764585",
+"name": "Supercuts",
+"oh": "Mo-Sa 09:00-19:00; Su 09:00-18:00",
+"lat": 37.790883,
+"lon": -122.4341047,
+"kind": "hairdresser"
+},
+{
+"osm": "n9879815798",
+"name": "Peet's Coffee",
+"oh": "Mo-Su 05:30-19:00",
+"lat": 37.7896998,
+"lon": -122.4341646,
+"kind": "cafe"
+},
+{
+"osm": "n9881593434",
+"name": "Taxi Stand at Holiday Inn Golden Gateway",
+"oh": "24/7",
+"lat": 37.789698,
+"lon": -122.4220524,
+"kind": "taxi"
+},
+{
+"osm": "n9881593435",
+"name": "Taxi Stand at Hotel Kabuki",
+"oh": "24/7",
+"lat": 37.7856517,
+"lon": -122.4287055,
+"kind": "taxi"
+},
+{
+"osm": "n9881593436",
+"name": "Taxi Stand at Kimpton Buchanan Hotel",
+"oh": "24/7",
+"lat": 37.786557,
+"lon": -122.4301964,
+"kind": "taxi"
+},
+{
+"osm": "n9881593437",
+"name": "Taxi Stand at CPMC Pacific Campus (along Buchanan at Clay St)",
+"oh": "24/7",
+"lat": 37.7912688,
+"lon": -122.431037,
+"kind": "taxi"
+},
+{
+"osm": "n9881593438",
+"name": "Taxi Stand at Cable Car Turnaround (northeast corner along Hyde at Beach St)",
+"oh": "24/7",
+"lat": 37.8068712,
+"lon": -122.420733,
+"kind": "taxi"
+},
+{
+"osm": "n9881593439",
+"name": "Taxi Stand at Marriott Fisherman's Wharf (along North Point Street)",
+"oh": "24/7",
+"lat": 37.8060165,
+"lon": -122.417661,
+"kind": "taxi"
+},
+{
+"osm": "n9881593440",
+"name": "Taxi Stand at Hotel Riu Plaza Fisherman\u00b4s Wharf / NorthPoint Centre (along North Point at Mason St)",
+"oh": "24/7",
+"lat": 37.8066534,
+"lon": -122.413569,
+"kind": "taxi"
+},
+{
+"osm": "n9881593441",
+"name": "Taxi Stand at Hotel Zephyr",
+"oh": "24/7",
+"lat": 37.8076536,
+"lon": -122.413101,
+"kind": "taxi"
+},
+{
+"osm": "n9882394960",
+"name": "Ales Unlimited",
+"oh": "Mo-Su 10:00-20:00",
+"lat": 37.7926002,
+"lon": -122.4327846,
+"kind": "alcohol"
+},
+{
+"osm": "n9916264130",
+"name": "The Red Fox Salon & Apothecary",
+"oh": "\"By appointment only\"",
+"lat": 37.7875383,
+"lon": -122.4152777,
+"kind": "hairdresser"
+},
+{
+"osm": "n9956026787",
+"name": "Los Hermanos Taqueria",
+"oh": "Mo-Su 10:30-23:45",
+"lat": 37.786298,
+"lon": -122.417663,
+"kind": "fast_food"
+},
+{
+"osm": "n9956029007",
+"name": "Cafe Pacific Plaza",
+"oh": "Mo-Fr 08:00-15:30",
+"lat": 37.7869905,
+"lon": -122.4231846,
+"kind": "cafe"
+},
+{
+"osm": "n9962201869",
+"name": "Metropolitan",
+"oh": "Mo,Su off; Tu-Fr 10:00-19:00; Sa 10:00-17:00",
+"lat": 37.7895978,
+"lon": -122.4141717,
+"kind": "hairdresser"
+},
+{
+"osm": "n9989511335",
+"name": "The TL Cafe and Laundromat",
+"oh": "09:15-19:00",
+"lat": 37.7856461,
+"lon": -122.4133687,
+"kind": "cafe"
+},
+{
+"osm": "n9995635821",
+"name": "Econo Market",
+"oh": "07:00-02:00",
+"lat": 37.7855184,
+"lon": -122.4143931,
+"kind": "convenience"
+},
+{
+"osm": "n9995644377",
+"name": "Jacob Tailoring",
+"oh": "Mo-Sa 09:00-19:00; Su off",
+"lat": 37.786529,
+"lon": -122.4157544,
+"kind": null
+},
+{
+"osm": "n9996189858",
+"name": "The UPS Store",
+"oh": "Mo-Fr 09:30-19:30; Sa 10:00-18:00; Su 12:00-17:00",
+"lat": 37.7876922,
+"lon": -122.4233533,
+"kind": "post_office"
+},
+{
+"osm": "n9996415912",
+"name": "Fresh Blades Barbershop",
+"oh": "Tu-Sa 10:00-20:00; Su-Mo 10:00-19:00",
+"lat": 37.7894118,
+"lon": -122.4203271,
+"kind": "hairdresser"
+},
+{
+"osm": "n10005629583",
+"name": "Starbucks",
+"oh": "Mo-Su 06:00-18:00",
+"lat": 37.7858499,
+"lon": -122.4211811,
+"kind": "cafe"
+},
+{
+"osm": "n10036505958",
+"name": "Limoncello",
+"oh": "Mo-Th 09:00-20:00; Fr-Sa 09:00-21:00; Su 09:00-20:00",
+"lat": 37.787442,
+"lon": -122.4235769,
+"kind": "restaurant"
+},
+{
+"osm": "n10039959914",
+"name": "Hideaway Cafe",
+"oh": "Mo-Su 08:00-14:00",
+"lat": 37.7893574,
+"lon": -122.4135672,
+"kind": "cafe"
+},
+{
+"osm": "n10055217147",
+"name": "Batter Bakery",
+"oh": "Th,Fr 08:30-14:30",
+"lat": 37.789493,
+"lon": -122.4208149,
+"kind": "bakery"
+},
+{
+"osm": "n10087831711",
+"name": "Sidewalk Caf\u00e9",
+"oh": "Mo-Fr 09:00-19:30; Sa 09:00-19:30; Su 09:00-19:00",
+"lat": 37.7951052,
+"lon": -122.4218561,
+"kind": "cafe"
+},
+{
+"osm": "n10088009556",
+"name": "New Thai Elephant",
+"oh": "Mo-Su 11:00-15:00, Mo-Su 16:30-21:30",
+"lat": 37.8055311,
+"lon": -122.4134231,
+"kind": "restaurant"
+},
+{
+"osm": "n10090034174",
+"name": "The Floral Designer",
+"oh": "closed \"Temporarily closed\"",
+"lat": 37.7898539,
+"lon": -122.4173166,
+"kind": "florist"
+},
+{
+"osm": "n10128462824",
+"name": "Lily Nails Spa",
+"oh": "Mo-Sa 10:00-19:30; Su 10:00-19:00",
+"lat": 37.7918693,
+"lon": -122.4174686,
+"kind": "beauty"
+},
+{
+"osm": "n10128467026",
+"name": "The Little Chihuahua",
+"oh": "Mo-We 11:00-21:00; Fr 11:00-22:00; Sa 10:00-22:00; Su 10:00-21:00",
+"lat": 37.7900177,
+"lon": -122.4207091,
+"kind": "fast_food"
+},
+{
+"osm": "n10137870917",
+"name": "Avis",
+"oh": "Sa-Su 08:00-13:00; Mo, Th-Fr 08:00-17:00; Tu-We 08:00-14:00",
+"lat": 37.7857696,
+"lon": -122.409738,
+"kind": "car_rental"
+},
+{
+"osm": "n10137873817",
+"name": "Budget",
+"oh": "Sa-Su 08:00-13:00; Mo, Th-Fr 08:00-17:00; Tu-We 08:00-14:00",
+"lat": 37.7857137,
+"lon": -122.409728,
+"kind": "car_rental"
+},
+{
+"osm": "n10236678796",
+"name": "Namaste",
+"oh": "Mo-Su 11:00-15:00,16:00-23:00",
+"lat": 37.8002834,
+"lon": -122.4339019,
+"kind": "restaurant"
+},
+{
+"osm": "n10244015348",
+"name": "Song Tea & Ceramics",
+"oh": "Fr-Su 12:00-17:00",
+"lat": 37.7859526,
+"lon": -122.4353842,
+"kind": "tea"
+},
+{
+"osm": "n10271758624",
+"name": "Marvel Cleaners",
+"oh": "Mo-Fr 09:00-17:00; Sa 10:00-16:00; Su off",
+"lat": 37.7908544,
+"lon": -122.4195498,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n10276095321",
+"name": "Jeet Big Times",
+"oh": "Mo-Th 09:00-23:00; Fr-Sa 09:00-01:00; Su 10:00-22:00",
+"lat": 37.7901935,
+"lon": -122.420474,
+"kind": "tobacco"
+},
+{
+"osm": "n10279460824",
+"name": "Wildseed",
+"oh": "Mo-Th 11:30-21:30, Fr 11:30-22:30, Sa 11:00-22:30, Su 11:00-21:30",
+"lat": 37.797596,
+"lon": -122.432397,
+"kind": "restaurant"
+},
+{
+"osm": "n10288740172",
+"name": "Flipper's Gourmet Burgers",
+"oh": "11:00-02:00",
+"lat": 37.7900887,
+"lon": -122.4204605,
+"kind": "fast_food"
+},
+{
+"osm": "n10315499183",
+"name": "Cantoo Latin Asian Rotisserie",
+"oh": "11:00-23:00",
+"lat": 37.7857967,
+"lon": -122.4141208,
+"kind": "restaurant"
+},
+{
+"osm": "n10315504314",
+"name": "Dong Baek",
+"oh": "Tu-Su 11:00-22:00; Mo 17:00-22:00",
+"lat": 37.785383,
+"lon": -122.4153095,
+"kind": "restaurant"
+},
+{
+"osm": "n10431237161",
+"name": "Bay Breeze Cleaners",
+"oh": "Mo-Sa 09:00-17:00",
+"lat": 37.7903694,
+"lon": -122.4171531,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n10542243252",
+"name": "Relax the Back",
+"oh": "Mo-Sa 11:00-17:00; Su 12:00-17:00",
+"lat": 37.7920181,
+"lon": -122.4229333,
+"kind": "bed"
+},
+{
+"osm": "n10553806547",
+"name": "Lan's Formal Wear",
+"oh": "Mo-Sa 10:00-18:00; Su off",
+"lat": 37.7912358,
+"lon": -122.4207109,
+"kind": "clothes"
+},
+{
+"osm": "n10553806548",
+"name": "Precision Hair Design",
+"oh": "Mo-Sa 10:00-18:30; Su 10:00-18:00",
+"lat": 37.7919329,
+"lon": -122.4208312,
+"kind": "hairdresser"
+},
+{
+"osm": "n10553806552",
+"name": "Frank's Shoe Repair & Leather Goods",
+"oh": "Mo-Sa 09:00-18:00; Su 10:00-17:00",
+"lat": 37.7918305,
+"lon": -122.4211055,
+"kind": null
+},
+{
+"osm": "n10553806554",
+"name": "Polk Alterations",
+"oh": "Mo-Fr 11:00-18:00; Sa 12:00-17:00; Su off",
+"lat": 37.7916355,
+"lon": -122.4210578,
+"kind": "tailor"
+},
+{
+"osm": "n10563423090",
+"name": "Golden Gate Rides",
+"oh": "Mo-Su 07:00-22:00",
+"lat": 37.7854282,
+"lon": -122.4149061,
+"kind": "bicycle_rental"
+},
+{
+"osm": "n10563423092",
+"name": "Machete Barber Shop",
+"oh": "Mo-Sa 09:00-19:00; Su off",
+"lat": 37.7855494,
+"lon": -122.414148,
+"kind": "hairdresser"
+},
+{
+"osm": "n10603076310",
+"name": "La Post Cleaners",
+"oh": "Mo-Fr 08:00-16:30; Sa 08:00-14:30; Su off",
+"lat": 37.7877142,
+"lon": -122.4121647,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n10674689335",
+"name": "Super Duper Burgers",
+"oh": "10:30-21:00",
+"lat": 37.786642,
+"lon": -122.450227,
+"kind": "fast_food"
+},
+{
+"osm": "n10674834861",
+"name": "b Patisserie",
+"oh": "We-Fr 08:00-16:00; Sa-Su 08:00-17:00",
+"lat": 37.7878934,
+"lon": -122.440821,
+"kind": "cafe"
+},
+{
+"osm": "n10674834862",
+"name": "Tea Hut",
+"oh": "11:00-21:00",
+"lat": 37.7879036,
+"lon": -122.4406775,
+"kind": "cafe"
+},
+{
+"osm": "n10682058859",
+"name": "Cozy Cafe",
+"oh": "Su off,Mo-Fr 07:00-14:00,Sa 06:30-14:00",
+"lat": 37.7881709,
+"lon": -122.4159863,
+"kind": "cafe"
+},
+{
+"osm": "n10762941381",
+"name": "Jackson + Polk",
+"oh": "11:00-19:00",
+"lat": 37.8058145,
+"lon": -122.4235042,
+"kind": "clothes"
+},
+{
+"osm": "n10809666624",
+"name": "Subway",
+"oh": "Mo-Fr 07:00-21:30; Sa-Su 08:00-21:30",
+"lat": 37.8062213,
+"lon": -122.4127184,
+"kind": "fast_food"
+},
+{
+"osm": "n10907092559",
+"name": "Cool Bar",
+"oh": "Mo-Fr 09:00-18:00; Sa-Su 09:00-15:00",
+"lat": 37.7875068,
+"lon": -122.4229446,
+"kind": "cafe"
+},
+{
+"osm": "n10907092560",
+"name": "Wonder Cleaners",
+"oh": "Mo-Fr 08:00-18:00; Sa 09:00-15:00; Su off",
+"lat": 37.787519,
+"lon": -122.4228558,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n10966345074",
+"name": "Yasukochi's Sweet Stop",
+"oh": "We-Sa 10:00-16:00; Su,Mo-Tu off",
+"lat": 37.7866836,
+"lon": -122.4297593,
+"kind": "bakery"
+},
+{
+"osm": "n11038466557",
+"name": "Bay Area Smash Room",
+"oh": "Mo off; Tu-Fr 14:00-00:00; Sa-Su 10:00-00:00",
+"lat": 37.7887464,
+"lon": -122.4208164,
+"kind": "amusement_arcade"
+},
+{
+"osm": "n11038483843",
+"name": "Nice N' Clean",
+"oh": "Mo-Sa 08:00-18:00; Su off",
+"lat": 37.791478,
+"lon": -122.4220296,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n11038483848",
+"name": "Warman Security",
+"oh": "Mo-Fr 08:30-17:00; Sa-Su off",
+"lat": 37.7915641,
+"lon": -122.4213074,
+"kind": "hardware"
+},
+{
+"osm": "n11053463105",
+"name": "Alcatraz Bikes & Tours",
+"oh": "Su-Sa 08:00-18:00",
+"lat": 37.787787,
+"lon": -122.4111691,
+"kind": "bicycle_rental"
+},
+{
+"osm": "n11069681605",
+"name": "Pat's Cafe",
+"oh": "Mo-Su 07:30-14:00",
+"lat": 37.8040105,
+"lon": -122.414836,
+"kind": "cafe"
+},
+{
+"osm": "n11071758780",
+"name": "San Francisco Fire Credit Union",
+"oh": "Mo-Fr 08:30-18:00; Sa 08:30-15:00; Su,PH off",
+"lat": 37.7870224,
+"lon": -122.4472691,
+"kind": "bank"
+},
+{
+"osm": "n11097302278",
+"name": "Ararat Kebab & Gyros",
+"oh": "11:00-21:00",
+"lat": 37.7856715,
+"lon": -122.4149936,
+"kind": "restaurant"
+},
+{
+"osm": "n11099695288",
+"name": "Marina Floral Design",
+"oh": "Mo,Sa-Su off; Tu-Fr 09:00-14:00",
+"lat": 37.7856403,
+"lon": -122.4152088,
+"kind": "florist"
+},
+{
+"osm": "n11103972675",
+"name": "Trio Nails",
+"oh": "Mo-Sa 10:00-19:00; Su 10:00-18:00",
+"lat": 37.7869749,
+"lon": -122.4299475,
+"kind": "beauty"
+},
+{
+"osm": "n11254215594",
+"name": "7th Avenue",
+"oh": "\"by appointment\"",
+"lat": 37.8057011,
+"lon": -122.4235282,
+"kind": "furniture"
+},
+{
+"osm": "n11254215597",
+"name": "CVS Pharmacy",
+"oh": "09:00-20:00",
+"lat": 37.8063295,
+"lon": -122.4219841,
+"kind": "chemist"
+},
+{
+"osm": "n11254215620",
+"name": "Allstate",
+"oh": "Mo-Fr 09:00-18:00",
+"lat": 37.8059002,
+"lon": -122.4219619,
+"kind": "insurance"
+},
+{
+"osm": "n11254215624",
+"name": "Gigi + Rose Women",
+"oh": "11:00-19:00",
+"lat": 37.8062579,
+"lon": -122.4226116,
+"kind": "clothes"
+},
+{
+"osm": "n11289957755",
+"name": "Farmers Insurance",
+"oh": "Mo-Fr 09:00-18:00",
+"lat": 37.7999995,
+"lon": -122.424572,
+"kind": "insurance"
+},
+{
+"osm": "n11289957760",
+"name": "Alex\u2019s Sign Co.",
+"oh": "Mo-Fr 08:00-17:00",
+"lat": 37.8008036,
+"lon": -122.4247313,
+"kind": null
+},
+{
+"osm": "n11423731509",
+"name": "Alcatraz Gift Shop",
+"oh": "closed",
+"lat": 37.810978,
+"lon": -122.4105337,
+"kind": "gift"
+},
+{
+"osm": "n11423890577",
+"name": "It\u2019sugar",
+"oh": "Mo-Th,Su 09:00-23:00; Fr-Sa 09:00-24:00",
+"lat": 37.8081445,
+"lon": -122.4147081,
+"kind": "confectionery"
+},
+{
+"osm": "n11423890623",
+"name": "Pepper Palace",
+"oh": "Mo-Th 10:00-19:00; Fr 10:00-20:00; Sa 10:00-21:00; Su 10:00-19:00",
+"lat": 37.8077063,
+"lon": -122.418866,
+"kind": "gift"
+},
+{
+"osm": "n11423890625",
+"name": "Sixt",
+"oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-15:00",
+"lat": 37.8066541,
+"lon": -122.4196789,
+"kind": "car_rental"
+},
+{
+"osm": "n11423890635",
+"name": "ess eff",
+"oh": "Mo-Su 11:00-18:00",
+"lat": 37.8090686,
+"lon": -122.4148802,
+"kind": "gift"
+},
+{
+"osm": "n11423890636",
+"name": "Frankie's Crab Stand",
+"oh": "Mo-Su 11:30-15:00",
+"lat": 37.8090506,
+"lon": -122.4145385,
+"kind": "fast_food"
+},
+{
+"osm": "n11423890645",
+"name": "Skystar Wheel - Fisherman\u2019s Wharf",
+"oh": "Mo-Su 10:00-22:00",
+"lat": 37.8087297,
+"lon": -122.413413,
+"kind": "theme_park"
+},
+{
+"osm": "n11423890653",
+"name": "Lola",
+"oh": "Mo-Th 10:00-18:00; Fr-Sa 10:00-19:30; Su 10:00-19:00",
+"lat": 37.8077187,
+"lon": -122.41877,
+"kind": "stationery"
+},
+{
+"osm": "n11423890658",
+"name": "Pomegranate",
+"oh": "Mo-Fr 07:30-13:00; Sa-Su 07:30-14:00",
+"lat": 37.8072049,
+"lon": -122.4191778,
+"kind": "cafe"
+},
+{
+"osm": "n11436034122",
+"name": "Left Door",
+"oh": "Mo,Su off; Tu-We 17:00-24:00; Th-Sa 17:00-02:00",
+"lat": 37.7975942,
+"lon": -122.4307445,
+"kind": "bar"
+},
+{
+"osm": "n11491034717",
+"name": "Fort Mason Center",
+"oh": "09:00-17:00, PH off",
+"lat": 37.806744,
+"lon": -122.4313772,
+"kind": "yes"
+},
+{
+"osm": "n11511552469",
+"name": "Gallery-O-Rama",
+"oh": "Fr-Su 03:00-19:00",
+"lat": 37.7944672,
+"lon": -122.4213442,
+"kind": "gallery"
+},
+{
+"osm": "n11523359210",
+"name": "San Francisco Animal Medical Center",
+"oh": "24/7",
+"lat": 37.7912957,
+"lon": -122.4346366,
+"kind": "veterinary"
+},
+{
+"osm": "n11683581544",
+"name": "MCSF Rehearsal",
+"oh": "10:00-22:00",
+"lat": 37.7886493,
+"lon": -122.419625,
+"kind": "studio"
+},
+{
+"osm": "n11739253116",
+"name": "Golden Gate Urgent Care",
+"oh": "Mo-Fr 07:00-22:00; Sa-Su 08:00-18:00",
+"lat": 37.7990697,
+"lon": -122.4407983,
+"kind": "clinic"
+},
+{
+"osm": "n11913746597",
+"name": "Pillars",
+"oh": "Tu-Su 12:00-20:00; Mo off",
+"lat": 37.7858358,
+"lon": -122.4287116,
+"kind": "gift"
+},
+{
+"osm": "n12054338456",
+"name": "Pollo Campero",
+"oh": "Mo-Fr 08:00-21:00",
+"lat": 37.808118,
+"lon": -122.4150857,
+"kind": "fast_food"
+},
+{
+"osm": "n12077456214",
+"name": "Broad Street Oyster Co.",
+"oh": "11:00-20:00",
+"lat": 37.805957,
+"lon": -122.4223742,
+"kind": "restaurant"
+},
+{
+"osm": "n12197781618",
+"name": "Divisadero Dental",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7882311,
+"lon": -122.4406441,
+"kind": "dentist"
+},
+{
+"osm": "n12550746942",
+"name": "Made in San Francisco",
+"oh": "Fr-Tu 10:00-18:00",
+"lat": 37.8083805,
+"lon": -122.4136609,
+"kind": "gallery"
+},
+{
+"osm": "n12550746946",
+"name": "Eden Fine Art",
+"oh": "Mo-Su 10:00-19:00",
+"lat": 37.8080243,
+"lon": -122.4163374,
+"kind": "gallery"
+},
+{
+"osm": "n12550746948",
+"name": "TALK Schools, San Francisco",
+"oh": "Mo-Fr 08:30-17:00",
+"lat": 37.8071568,
+"lon": -122.4186851,
+"kind": "educational_institution"
+},
+{
+"osm": "n12550746949",
+"name": "Nautical Antiques",
+"oh": "Mo-Sa 11:00-17:00",
+"lat": 37.8080301,
+"lon": -122.4183867,
+"kind": "antiques"
+},
+{
+"osm": "n12550746950",
+"name": "Alioto Lazio Fish Co",
+"oh": "Mo-Fr 06:00-14:00, Sa 06:00-12:00",
+"lat": 37.8079398,
+"lon": -122.4196829,
+"kind": "seafood"
+},
+{
+"osm": "n12641813402",
+"name": "Butter & Crumble",
+"oh": "Th-Su 09:00-14:00",
+"lat": 37.8050782,
+"lon": -122.409658,
+"kind": "bakery"
+},
+{
+"osm": "n12745951701",
+"name": "Le Labo",
+"oh": "Mo-Sa 11:00-19:00",
+"lat": 37.7903844,
+"lon": -122.4340254,
+"kind": "perfumery"
+},
+{
+"osm": "n12834527373",
+"name": "Tesla Supercharger",
+"oh": "24/7",
+"lat": 37.7998681,
+"lon": -122.4338081,
+"kind": "charging_station"
+},
+{
+"osm": "n12944743566",
+"name": "Tesla Supercharger",
+"oh": "Mo-Su 07:00-24:00",
+"lat": 37.79851,
+"lon": -122.44985,
+"kind": "charging_station"
+},
+{
+"osm": "n13058206962",
+"name": "Moth Belly Gallery",
+"oh": "Fr-Sa 13:00-18:00",
+"lat": 37.7863706,
+"lon": -122.4180377,
+"kind": "gallery"
+},
+{
+"osm": "n13062823858",
+"name": "Lai Hong Lounge",
+"oh": "10:00-14:30; 17:30-20:30; PH unknown",
+"lat": 37.7978319,
+"lon": -122.4102406,
+"kind": "restaurant"
+},
+{
+"osm": "n13121923504",
+"name": "Velvety Nails & Beauty Spa",
+"oh": "Mo-Tu off; We-Su 10:00-17:00",
+"lat": 37.7856241,
+"lon": -122.4361516,
+"kind": "beauty"
+},
+{
+"osm": "n13121923505",
+"name": "Greenhouse Cleaners",
+"oh": "Mo-Fr 08:00-19:00; Sa 09:00-17:00; Su off",
+"lat": 37.7856407,
+"lon": -122.4360612,
+"kind": "dry_cleaning"
+},
+{
+"osm": "n13131830637",
+"name": "Just For Fun",
+"oh": "Mo-We 11:00-19:00; Th-Su 10:00-19:00",
+"lat": 37.7895779,
+"lon": -122.434119,
+"kind": "toys"
+},
+{
+"osm": "n13131830639",
+"name": "Troya Mediterranean Kitchen",
+"oh": "Mo-Fr 11:00-15:00,17:00-21:00; Sa-Su 10:00-21:00",
+"lat": 37.7894279,
+"lon": -122.4340816,
+"kind": "restaurant"
+},
+{
+"osm": "n13264480901",
+"name": "Tiya",
+"oh": "Su-Th 17:00-21:30; Fr-Sa 17:00-22:30",
+"lat": 37.7995453,
+"lon": -122.4411938,
+"kind": "restaurant"
+},
+{
+"osm": "n13365357095",
+"name": "Loop",
+"oh": "06:00-02:00",
+"lat": 37.7882865,
+"lon": -122.4356708,
+"kind": "convenience"
+},
+{
+"osm": "n13365517562",
+"name": "Pizzaria Delfina",
+"oh": "Mo 17:00-20:00; Tu 17:00-21:00; We-Su 12:00-21:00",
+"lat": 37.7889914,
+"lon": -122.4343162,
+"kind": "restaurant"
+},
+{
+"osm": "n13365517563",
+"name": "Catbird",
+"oh": "Mo-Sa 11:00-19:00; Su 11:00-18:00",
+"lat": 37.7894141,
+"lon": -122.4338274,
+"kind": "jewelry"
+},
+{
+"osm": "n13369905778",
+"name": "Kasey Bruce Media",
+"oh": "Mo-Sa 09:00-17:00; Su off",
+"lat": 37.7880785,
+"lon": -122.4338987,
+"kind": "studio"
+},
+{
+"osm": "n13551029435",
+"name": "Bob's Donuts",
+"oh": "24/7",
+"lat": 37.7927486,
+"lon": -122.4209812,
+"kind": "fast_food"
+},
+{
+"osm": "n13573915819",
+"name": "PLS on Post",
+"oh": "Mo-Su 07:00-11:00, Mo-Su 16:00-22:00",
+"lat": 37.7878761,
+"lon": -122.4108953,
+"kind": "restaurant"
+},
+{
+"osm": "n13620601487",
+"name": "Pet Food Express",
+"oh": "Mo-Sa 08:30-19:30; Su 08:30-19:00",
+"lat": 37.8047079,
+"lon": -122.449065,
+"kind": "pet"
+},
+{
+"osm": "n13666699035",
+"name": "Real Old Paper",
+"oh": "Tu-Su 11:00-17:00; Mo 12:00-17:00",
+"lat": 37.8063838,
+"lon": -122.4215609,
+"kind": "gallery"
+},
+{
+"osm": "n13696494190",
+"name": "Aqua Forest Aquarium",
+"oh": "Mo,Th-Sa 11:00-18:30; Tu-We off; Su 12:00-18:00",
+"lat": 37.7855249,
+"lon": -122.4329931,
+"kind": "pet"
+},
+{
+"osm": "n13836977384",
+"name": "New Century",
+"oh": "Tu-Sa 21:00-05:00",
+"lat": 37.7854499,
+"lon": -122.4178363,
+"kind": "stripclub"
+},
+{
+"osm": "n13841474801",
+"name": "Cochinita",
+"oh": "Sa-Su 11:30-15:00",
+"lat": 37.8059072,
+"lon": -122.4420263,
+"kind": "fast_food"
+},
+{
+"osm": "n13846823718",
+"name": "Maria Isabel",
+"oh": "Tu-Sa 17:00-21:30",
+"lat": 37.7871223,
+"lon": -122.4466183,
+"kind": "restaurant"
+},
+{
+"osm": "n13897926216",
+"name": "Sam's Panini",
+"oh": "Mo-Su 12:00-19:00",
+"lat": 37.7997404,
+"lon": -122.4096224,
+"kind": "cafe"
+},
+{
+"osm": "n13960227121",
+"name": "Saru Handroll Bar",
+"oh": "Tu-Th 12:00-21:30; Fr-Sa 12:00-22:00; Su 12:00-21:30",
+"lat": 37.7971198,
+"lon": -122.4218918,
+"kind": "restaurant"
+},
+{
+"osm": "n14111610595",
+"name": "Atelier Yarns",
+"oh": "Mo-Sa 11:00-17:00",
+"lat": 37.7865348,
+"lon": -122.439982,
+"kind": "wool"
+},
+{
+"osm": "n14125283496",
+"name": "Little Sweet",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.8077997,
+"lon": -122.4182201,
+"kind": "cafe"
+},
+{
+"osm": "n14127402710",
+"name": "45r",
+"oh": "11:00-18:00",
+"lat": 37.7871958,
+"lon": -122.4336526,
+"kind": "clothes"
+},
+{
+"osm": "n14156350917",
+"name": "Yuzu",
+"oh": "Tu-Su 11:30-20:30",
+"lat": 37.7860566,
+"lon": -122.4328657,
+"kind": "convenience"
+},
+{
+"osm": "n14279651815",
+"name": "Breathe Design Studio",
+"oh": "Mo-Su 06:00-23:00",
+"lat": 37.7896467,
+"lon": -122.4342074,
+"kind": "interior_design"
+},
+{
+"osm": "n14420197652",
+"name": "The Quack House",
+"oh": "Mo-Tu,Th 11:00-15:00,16:00-19:30; Fr-Su 11:00-15:00,16:00-22:00",
+"lat": 37.7870641,
+"lon": -122.4171698,
+"kind": "fast_food"
+},
+{
+"osm": "n14439346954",
+"name": "The UPS Store",
+"oh": "Mo-Fr 08:00-18:30; Sa 09:00-17:00; Su 11:00-16:00",
+"lat": 37.7921253,
+"lon": -122.4346179,
+"kind": "post_office"
+},
+{
+"osm": "n14439346956",
+"name": "L-P Nail Care",
+"oh": "Mo-Sa 09:00-19:00; Su 10:00-18:00",
+"lat": 37.7919897,
+"lon": -122.4346031,
+"kind": "beauty"
+},
+{
+"osm": "n14439346958",
+"name": "L'Amourette Chocolatier",
+"oh": "Mo-Fr 14:00-18:30; Sa 11:00-18:30; Su 11:00-18:00",
+"lat": 37.7918496,
+"lon": -122.4343347,
+"kind": "chocolate"
+},
+{
+"osm": "n14439346960",
+"name": "Trabert Goldsmiths",
+"oh": "Tu-Sa \"by appointment only\"",
+"lat": 37.7920094,
+"lon": -122.4343724,
+"kind": "jewelry"
+},
+{
+"osm": "n14439346965",
+"name": "A\u0113sop",
+"oh": "11:00-19:00",
+"lat": 37.7922862,
+"lon": -122.4344114,
+"kind": "beauty"
+},
+{
+"osm": "n14439874202",
+"name": "George",
+"oh": "Mo-Fr,Su 11:00-18:00; Sa 10:00-18:00",
+"lat": 37.7898608,
+"lon": -122.4345485,
+"kind": "pet"
+},
+{
+"osm": "n14465866745",
+"name": "Native Twins Coffee",
+"oh": "We-Fr 08:00-15:00; Sa,Su 08:00-17:00",
+"lat": 37.791621,
+"lon": -122.4277029,
+"kind": "cafe"
+},
+{
+"osm": "n14472496126",
+"name": "North Beach Barbershop",
+"oh": "Tu-Sa 10:00-18:30; Su 10:00-16:00",
+"lat": 37.8024772,
+"lon": -122.4135642,
+"kind": "hairdresser"
+},
+{
+"osm": "w16751737",
+"name": "Alta Plaza Park",
+"oh": "05:00-24:00",
+"lat": 37.7911812,
+"lon": -122.4376738,
+"kind": "park"
+},
+{
+"osm": "w26135377",
+"name": "Safeway",
+"oh": "24/7",
+"lat": 37.8044499,
+"lon": -122.4328308,
+"kind": "supermarket"
+},
+{
+"osm": "w27104863",
+"name": "Ghirardelli Square",
+"oh": "11:00-21:00",
+"lat": 37.8058709,
+"lon": -122.4229491,
+"kind": "attraction"
+},
+{
+"osm": "w28825642",
+"name": "Japan Center West",
+"oh": "Mo-Su 08:30+",
+"lat": 37.7851473,
+"lon": -122.4305639,
+"kind": "mall"
+},
+{
+"osm": "w30029681",
+"name": "Cable Car Powerhouse and Barn",
+"oh": "Tu-Th 10:00-16:00; Fr-Su 10:00-17:00; Mo 00:00-24:00",
+"lat": 37.7948846,
+"lon": -122.4119197,
+"kind": "museum"
+},
+{
+"osm": "w32839686",
+"name": "National Maritime Museum",
+"oh": "We-Su,PH 10:00-16:00; Mo-Tu off; Jan 01 off; Nov Th[4] off; Dec 25 off",
+"lat": 37.80641,
+"lon": -122.4238997,
+"kind": "museum"
+},
+{
+"osm": "w35050562",
+"name": "Sergeant John Macaulay Park",
+"oh": "Mo-Su 07:00-08:00",
+"lat": 37.7854071,
+"lon": -122.4182205,
+"kind": "park"
+},
+{
+"osm": "w36950438",
+"name": "San Francisco Fire Department Pioneer Museum",
+"oh": "Th-Su 13:00-16:00",
+"lat": 37.785769,
+"lon": -122.4467992,
+"kind": "museum"
+},
+{
+"osm": "w37312428",
+"name": "Boudin Bakery & Museum",
+"oh": "Mo-Su 12:00-21:00",
+"lat": 37.8085266,
+"lon": -122.4148552,
+"kind": "restaurant"
+},
+{
+"osm": "w58524120",
+"name": "Equator",
+"oh": "Mo-Fr 06:30-16:00; Sa,Su 07:00-16:00",
+"lat": 37.8053003,
+"lon": -122.4318729,
+"kind": "cafe"
+},
+{
+"osm": "w71515257",
+"name": "Peacekeeper",
+"oh": "Mo-Fr 15:00+; Sa,Su 13:00+",
+"lat": 37.7895001,
+"lon": -122.4125338,
+"kind": "bar"
+},
+{
+"osm": "w93422615",
+"name": "Hotel Riu Plaza Fisherman\u00b4s Wharf",
+"oh": "24/7",
+"lat": 37.8071475,
+"lon": -122.4130624,
+"kind": "hotel"
+},
+{
+"osm": "w114151121",
+"name": "Ina Coolbrith Park",
+"oh": "Mo-Su 05:00-24:00",
+"lat": 37.7982265,
+"lon": -122.4132985,
+"kind": "park"
+},
+{
+"osm": "w135620197",
+"name": "Del Popolo",
+"oh": "Tu-Th 17:00-21:00; Fr-Sa 17:00-21:30; Su,Mo off",
+"lat": 37.7896354,
+"lon": -122.4113636,
+"kind": "restaurant"
+},
+{
+"osm": "w160703804",
+"name": "Chinese Hospital",
+"oh": "24/7",
+"lat": 37.7954771,
+"lon": -122.4090035,
+"kind": "hospital"
+},
+{
+"osm": "w160705973",
+"name": "California Pacific Medical Center",
+"oh": "24/7",
+"lat": 37.7906634,
+"lon": -122.4322447,
+"kind": "hospital"
+},
+{
+"osm": "w160710807",
+"name": "Saint Francis Memorial Hospital",
+"oh": "24/7",
+"lat": 37.7896083,
+"lon": -122.4168672,
+"kind": "hospital"
+},
+{
+"osm": "w160833249",
+"name": "Presidio Branch Library",
+"oh": "Tu-We 10:00-20:00; Mo, Fr 13:00-18:00; Th, Sa 10:00-18:00; Su 13:00-17:00",
+"lat": 37.7888849,
+"lon": -122.4448527,
+"kind": "library"
+},
+{
+"osm": "w162056246",
+"name": "Chinatown / Him Mark Lai Branch Library",
+"oh": "Su 13:00-17:00; Mo,Fr 13:00-18:00; Tu-Th 10:00-20:00; Sa 10:00-18:00; PH off",
+"lat": 37.7952262,
+"lon": -122.4102156,
+"kind": "library"
+},
+{
+"osm": "w162056251",
+"name": "North Beach Garage",
+"oh": "24/7",
+"lat": 37.7982088,
+"lon": -122.4095832,
+"kind": "parking"
+},
+{
+"osm": "w165601339",
+"name": "USS Pampanito",
+"oh": "Mo-Su 10:00-18:00",
+"lat": 37.8099574,
+"lon": -122.416401,
+"kind": "museum"
+},
+{
+"osm": "w179746883",
+"name": "Hotel Julian",
+"oh": "24/7",
+"lat": 37.7885735,
+"lon": -122.4159602,
+"kind": "hotel"
+},
+{
+"osm": "w196057462",
+"name": "Washington Square Playground",
+"oh": "sunrise-sunset",
+"lat": 37.8009772,
+"lon": -122.4107192,
+"kind": "playground"
+},
+{
+"osm": "w197423592",
+"name": "Walgreens",
+"oh": "24/7",
+"lat": 37.7992033,
+"lon": -122.4430134,
+"kind": "pharmacy"
+},
+{
+"osm": "w199829618",
+"name": "Pier 39",
+"oh": "Mo-Su 10:00-22:00",
+"lat": 37.8099279,
+"lon": -122.4101815,
+"kind": "attraction"
+},
+{
+"osm": "w206652621",
+"name": "Chinatown Public Health Center",
+"oh": "Mo,Tu,Th,Fr 08:00-12:00,13:00-17:00; We 08:00-12:00,14:00-17:00",
+"lat": 37.7971982,
+"lon": -122.4115381,
+"kind": "clinic"
+},
+{
+"osm": "w206662286",
+"name": "Split",
+"oh": "08:00-21:00",
+"lat": 37.798001,
+"lon": -122.4219719,
+"kind": "restaurant"
+},
+{
+"osm": "w206662289",
+"name": "Saint Frank",
+"oh": "Mo-Su 07:00-18:00",
+"lat": 37.7984855,
+"lon": -122.4220547,
+"kind": "cafe"
+},
+{
+"osm": "w206679814",
+"name": "Polk Street Market",
+"oh": "Mo-Th 07:30-22:00; Fr-Sa 07:30-23:00; Su 07:30-21:00",
+"lat": 37.7972744,
+"lon": -122.4217804,
+"kind": "convenience"
+},
+{
+"osm": "w229326455",
+"name": "Cioppino's",
+"oh": "Su-Th 11:00-21:30; Fr-Sa 11:00-22:00",
+"lat": 37.8080152,
+"lon": -122.4193323,
+"kind": "restaurant"
+},
+{
+"osm": "w247749446",
+"name": "Fleur de Lys",
+"oh": "closed",
+"lat": 37.78844,
+"lon": -122.4130876,
+"kind": null
+},
+{
+"osm": "w247757127",
+"name": "707 Sutter",
+"oh": "Mo-Sa 11:30-02:00, Su 17:00-24:00",
+"lat": 37.7885569,
+"lon": -122.4121203,
+"kind": "restaurant"
+},
+{
+"osm": "w256479456",
+"name": "Taisho",
+"oh": "Mo off; Tu-We,Su 11:30-14:30,17:00-24:00; Th-Sa 11:30-14:30,17:00-02:00",
+"lat": 37.7864574,
+"lon": -122.4208992,
+"kind": "karaoke_box"
+},
+{
+"osm": "w256993595",
+"name": "Haas-Lilienthal House",
+"oh": "24/7 off",
+"lat": 37.7932788,
+"lon": -122.4249633,
+"kind": "museum"
+},
+{
+"osm": "w257802448",
+"name": "Blick Art Materials",
+"oh": "Mo-Sa 10:00-19:00; Su 11:00-18:00",
+"lat": 37.7936081,
+"lon": -122.422561,
+"kind": "craft"
+},
+{
+"osm": "w257802450",
+"name": "House of Prime Rib",
+"oh": "Mo-Fr 17:00-22:00; Sa,Su 16:00-22:00",
+"lat": 37.7933918,
+"lon": -122.4225437,
+"kind": "restaurant"
+},
+{
+"osm": "w258698166",
+"name": "Ly's",
+"oh": "Mo-Fr 11:00-15:00, 16:30-21:00; Tu off; Sa-Su 11:00-21:00",
+"lat": 37.8003283,
+"lon": -122.4306356,
+"kind": "restaurant"
+},
+{
+"osm": "w262397369",
+"name": "Pizzeria Avellino",
+"oh": "Mo-Su 10:00-21:40",
+"lat": 37.7983303,
+"lon": -122.4469991,
+"kind": "fast_food"
+},
+{
+"osm": "w262586269",
+"name": "Bespoke",
+"oh": "Tu 10:00-19:00; We 12:00-19:00; Th-Fr 10:00-19:00; Sa 10:00-17:00",
+"lat": 37.7898065,
+"lon": -122.4398061,
+"kind": "bicycle"
+},
+{
+"osm": "w263219744",
+"name": "Wells Fargo",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.7891576,
+"lon": -122.4336827,
+"kind": "bank"
+},
+{
+"osm": "w263224873",
+"name": "Chase",
+"oh": "Mo-Fr 09:00-17:00; Sa-Su closed",
+"lat": 37.7885496,
+"lon": -122.434331,
+"kind": "bank"
+},
+{
+"osm": "w263242710",
+"name": "Copra",
+"oh": "Mo-Fr 17:00-22:00; Sa-Su 11:30-14:00,17:00-22:00",
+"lat": 37.7853615,
+"lon": -122.4328467,
+"kind": "restaurant"
+},
+{
+"osm": "w263283882",
+"name": "Macedonia Baptist Church",
+"oh": "Su 10:30-12:00",
+"lat": 37.7855146,
+"lon": -122.4355456,
+"kind": "place_of_worship"
+},
+{
+"osm": "w263287922",
+"name": "California Tennis Club",
+"oh": "Mo-Fr 07:00-21:00; Sa-Su 07:00- 19:00",
+"lat": 37.786164,
+"lon": -122.4378222,
+"kind": null
+},
+{
+"osm": "w263347486",
+"name": "Law Offices of Matthew J. Quinlan",
+"oh": "Mo-Su 08:00-20:00",
+"lat": 37.8004654,
+"lon": -122.4347487,
+"kind": "lawyer"
+},
+{
+"osm": "w272598450",
+"name": "Viva Goa",
+"oh": "Mo off; Tu-Su 11:00-15:00,17:00-22:00",
+"lat": 37.7994263,
+"lon": -122.4414619,
+"kind": "restaurant"
+},
+{
+"osm": "w272604437",
+"name": "Indigo",
+"oh": "Tu",
+"lat": 37.8000319,
+"lon": -122.4380561,
+"kind": "restaurant"
+},
+{
+"osm": "w272647179",
+"name": "Lucca Delicatessen",
+"oh": "Mo-Su 09:00-18:00",
+"lat": 37.8007499,
+"lon": -122.4383975,
+"kind": "deli"
+},
+{
+"osm": "w273331515",
+"name": "Bryan's Grocery",
+"oh": "Mo-Sa 09:00-18:00; Su off",
+"lat": 37.7864539,
+"lon": -122.4508481,
+"kind": "supermarket"
+},
+{
+"osm": "w288391506",
+"name": "Scoma's",
+"oh": "Mo-Th,Su 11:30-21:00; Fr-Sa 11:30-21:30",
+"lat": 37.8089475,
+"lon": -122.4184506,
+"kind": "restaurant"
+},
+{
+"osm": "w288391839",
+"name": "Capurro's",
+"oh": "Mo-Su 08:00-22:00",
+"lat": 37.8078116,
+"lon": -122.4202417,
+"kind": "restaurant"
+},
+{
+"osm": "w288396169",
+"name": "Aquarium of the Bay",
+"oh": "Mo-Su 09:00-20:00",
+"lat": 37.8087919,
+"lon": -122.4093331,
+"kind": "aquarium"
+},
+{
+"osm": "w288472567",
+"name": "The Franciscan",
+"oh": "Mo-Su 12:00-21:30",
+"lat": 37.809076,
+"lon": -122.4146731,
+"kind": "restaurant"
+},
+{
+"osm": "w288495330",
+"name": "Elixir Design",
+"oh": "Mo-Fr 10:00-18:00",
+"lat": 37.7953687,
+"lon": -122.4229831,
+"kind": "advertising_agency"
+},
+{
+"osm": "w288498280",
+"name": "Chase",
+"oh": "Mo-Fr 09:00-17:00",
+"lat": 37.8011323,
+"lon": -122.424155,
+"kind": "bank"
+},
+{
+"osm": "w288531129",
+"name": "Grubstake",
+"oh": "Su,Mo-We 18:30-27:00; Th-Sa 18:30-28:00",
+"lat": 37.7893809,
+"lon": -122.4208565,
+"kind": "restaurant"
+},
+{
+"osm": "w288533921",
+"name": "CPMC Van Ness Campus",
+"oh": "24/7",
+"lat": 37.7860517,
+"lon": -122.4223676,
+"kind": "hospital"
+},
+{
+"osm": "w307077936",
+"name": "Piazza Pellegrini",
+"oh": "Fr-Sa 11:30-23:00; Su-Th 11:30-22:00",
+"lat": 37.8008587,
+"lon": -122.4112887,
+"kind": "restaurant"
+},
+{
+"osm": "w332229903",
+"name": "Maru Sushi",
+"oh": "Mo-Su 11:00-22:00",
+"lat": 37.7896241,
+"lon": -122.408938,
+"kind": "restaurant"
+},
+{
+"osm": "w431481819",
+"name": "Dynamo Donut and Coffee",
+"oh": "Fr 08:00-13:00; Sa 08:00-16:00; Su 09:00-16:00",
+"lat": 37.8058484,
+"lon": -122.4474609,
+"kind": "cafe"
+},
+{
+"osm": "w546510348",
+"name": "Japan Town Peace Plaza",
+"oh": "24/7",
+"lat": 37.7852196,
+"lon": -122.4297624,
+"kind": "park"
+},
+{
+"osm": "w662437189",
+"name": "San Francisco Pier 41 - San Francisco Ferry Building",
+"oh": "Sa-Su",
+"lat": 37.8044293,
+"lon": -122.4014272,
+"kind": null
+},
+{
+"osm": "w772905204",
+"name": "Francisco Park",
+"oh": "Mo-Su 06:00-22:00",
+"lat": 37.8039599,
+"lon": -122.4208797,
+"kind": "park"
+},
+{
+"osm": "w1084548879",
+"name": "Seoul Garden Restaurant",
+"oh": "Su-Th 11:45-22:30; Fr,Sa 11:45-23:00",
+"lat": 37.7853499,
+"lon": -122.4291381,
+"kind": "restaurant"
+},
+{
+"osm": "w1084548886",
+"name": "Koho Creative Hub",
+"oh": "Mo-Th 10:00-17:00",
+"lat": 37.7854722,
+"lon": -122.4293168,
+"kind": "community_centre"
+},
+{
+"osm": "w1160773277",
+"name": "Hotel Kabuki",
+"oh": "24/7",
+"lat": 37.7853976,
+"lon": -122.4284853,
+"kind": "hotel"
+}
+]

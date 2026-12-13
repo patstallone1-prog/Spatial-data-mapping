@@ -22,8 +22,10 @@
 // the district's buildings change (a place the file does not know is refused by the server).
 import { readFileSync, writeFileSync } from "node:fs";
 
-//: The City area [south, west, north, east] (module 30 CITY_AREA.bbox) and the margin kept round it (m).
-export const CITY_AREA = Object.freeze({ bbox: [37.7983, -122.4478, 37.8082, -122.4310], margin_m: 200 });
+//: The City area [south, west, north, east] (docs/city-neighbourhoods.json: the Marina, Cow Hollow,
+//: Pacific Heights and Russian Hill; module 30 CITY_AREA) and the margin kept round it (m).
+const AREA_BBOX = JSON.parse(readFileSync(new URL("../docs/city-neighbourhoods.json", import.meta.url), "utf8")).city_area_bbox;
+export const CITY_AREA = Object.freeze({ bbox: AREA_BBOX, margin_m: 200 });
 export function inCityArea(p, { bbox, margin_m } = CITY_AREA) {
   const [s, w, n, e] = bbox, dLat = margin_m / 111_000, dLon = margin_m / 88_000;
   return p.lat >= s - dLat && p.lat <= n + dLat && p.lon >= w - dLon && p.lon <= e + dLon;
@@ -70,7 +72,13 @@ export function buildCanon(district, area = null) {
   const projection = fitProjection(places);
   let worst = 0;
   for (const p of places) { const [x, z] = project(projection, p.lon, p.lat); worst = Math.max(worst, Math.hypot(x - p.x, z - p.z)); }
+  // The bounds are the area's, not only its places': a player stands anywhere in it (a street in
+  // Russian Hill with no place of the district's yet is still in the city).
   const xs = places.map((p) => p.x), zs = places.map((p) => p.z);
+  if (area?.bbox) {
+    const [s, w, n, e] = area.bbox;
+    for (const [lon, lat] of [[w, s], [e, n]]) { const [x, z] = project(projection, lon, lat); xs.push(x); zs.push(z); }
+  }
   return { schema: "kerbside.city_canon/1", district: district.key ?? null, county: district.county ?? null, projection,
     projection_error_m: Math.round(worst * 100) / 100,
     bounds: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)].map((v) => Math.round(v)),

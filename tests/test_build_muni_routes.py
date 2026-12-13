@@ -87,7 +87,9 @@ def _db(mod, path: str = ":memory:") -> sqlite3.Connection:
 
 def test_the_box_and_the_signs():
     mod = _builder()
-    assert mod.inside(37.80, -122.44) and not mod.inside(37.79, -122.44)
+    # The City area's box (docs/city-neighbourhoods.json): Pacific Heights in, the Western Addition out.
+    assert mod.inside(37.80, -122.44) and mod.inside(37.79, -122.44) and not mod.inside(37.78, -122.44)
+    assert not mod.inside(37.80, -122.46)
     assert mod.minutes("25:10:40") == 25 * 60 + 11
     assert mod.destination("Route 101 Northbound - Novato") == "Novato"
     assert mod.destination("Fisherman`s Wharf") == "Fisherman's Wharf"

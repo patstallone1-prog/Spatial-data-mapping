@@ -1,8 +1,8 @@
 """Who lives where in the City's district: one profile per census tract.
 
 From the American Community Survey 5-year estimates (public domain; fetched through Census
-Reporter's API, kept in data/neighbourhoods/marina-acs.json) and the 2020 tract outlines
-(TIGERweb, with DataSF's analysis neighbourhood for each, data/neighbourhoods/marina-tracts.geojson),
+Reporter's API, kept in data/neighbourhoods/city-acs.json) and the 2020 tract outlines
+(TIGERweb, with DataSF's analysis neighbourhood for each, data/neighbourhoods/city-tracts.geojson),
 each tract's households by size and kind, how many homes are lived in, owned, have a car or two,
 how its workers get to work, its ages, its heritage and how many are out of work -- and the
 city's as a whole, for reference. docs/city/neighbourhoods.mjs reads the result
@@ -31,7 +31,7 @@ ASIAN_SPLIT = {"east_asian": 0.27, "southeast_asian": 0.07, "south_asian": 0.025
 
 
 def fetch() -> None:
-    tracts = json.loads((DATA / "marina-tracts.geojson").read_text())
+    tracts = json.loads((DATA / "city-tracts.geojson").read_text())
     geo = ",".join("14000US" + f["properties"]["GEOID"] for f in tracts["features"])
 
     def get(ids: str) -> dict:
@@ -42,7 +42,7 @@ def fetch() -> None:
 
     out = {"source": "U.S. Census Bureau, American Community Survey 5-year estimates (public domain), via Census Reporter (api.censusreporter.org)",
            "tracts": get(geo), "city": get("05000US06075")}
-    (DATA / "marina-acs.json").write_text(json.dumps(out, indent=0))
+    (DATA / "city-acs.json").write_text(json.dumps(out, indent=0))
 
 
 def share(parts: dict) -> dict:
@@ -108,8 +108,8 @@ def main() -> None:
     ap.add_argument("--fetch", action="store_true", help="fetch the ACS tables again from Census Reporter")
     if ap.parse_args().fetch:
         fetch()
-    acs = json.loads((DATA / "marina-acs.json").read_text())
-    tracts = json.loads((DATA / "marina-tracts.geojson").read_text())
+    acs = json.loads((DATA / "city-acs.json").read_text())
+    tracts = json.loads((DATA / "city-tracts.geojson").read_text())
     city = profile(next(iter(acs["city"]["data"].values())))
     out = []
     for f in tracts["features"]:
