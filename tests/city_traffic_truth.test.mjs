@@ -92,6 +92,10 @@ test("no way is planned back the way it came in the middle of a street", () => {
   const a = at(S, 120, 240), b = at(S, 240, 240), mid = at(S, 120, 120);
   assert.equal(S.turnCost(a, b, a), TURN_BOX.ban_s, "at a crossroads: round the block instead");
   assert.ok(S.turnCost(a, b, mid) < TURN_BOX.ban_s);
+  // Nor by two turns a few metres apart: found as from the node behind, the way goes on and round.
+  const behind = at(S, 0, 240), here = at(S, 120, 240), back = at(S, 0, 360);
+  const round = S.search(here, back, "drive", { from: behind });
+  assert.ok(round && !(round.ids[1] === behind), "not straight back to where it came from");
   // Only at a street's dead end is there no going on.
   const cul = new Streets([{ kind: "street", id: "c", pts: [[0, 0], [60, 0]], lanes: 2, road_m: 9, highway: "residential" }]);
   cul.maneuver = S.maneuver;

@@ -1125,7 +1125,12 @@ export class City {
     const goal = intoOf ? intoOf.node : b.node;
     if (this.netOf(start) !== this.netOf(goal)) { leg.route = null; return null; }
     // (A bicycle's way is weighed for a rider: by the bike lanes, off the busy streets with none.)
-    const mid = start === goal ? null : s.route(start, goal, v?.bike ? "bike" : "drive");
+    // (From the kerb it sets off the way it stands: its way is found as from the node behind it,
+    // so it is not sent to the end of its block and straight back -- a turn on the spot at the
+    // first corner of every such trip. 2026-12-13.)
+    const behind = a.edge && !a.garage && a.node !== undefined && a.node !== start && start !== goal ? a.node : null;
+    const mode = v?.bike ? "bike" : "drive";
+    const mid = start === goal ? null : (behind !== null && s.search(start, goal, mode, { from: behind })) || s.route(start, goal, mode);
     if (mid) for (let i = 0; i < mid.pts.length; i += 1) push(mid.pts[i][0], mid.pts[i][1], mid.halves[i] ?? mid.halves[i - 1] ?? 3, mid.classes[i] ?? mid.classes[i - 1] ?? "residential", mid.ids?.[i] ?? -1, mid.parks?.[i] ?? mid.parks?.[i - 1] ?? null,
       mid.lanes?.[i] ?? mid.lanes?.[i - 1] ?? 2, mid.oneways?.[i] ?? mid.oneways?.[i - 1] ?? false, mid.bikes?.[i] ?? mid.bikes?.[i - 1] ?? null, mid.twins?.[i] ?? mid.twins?.[i - 1] ?? null);
     // No lawful way by the streets (one-way streets between, or a kerb cut off from the rest): no
@@ -2973,7 +2978,7 @@ export class City {
 // what is in its way: ``step`` says so, at what speed. How far behind its day a car falls by all
 // that (``delay``) it keeps when it goes out of sight, so it does not jump.
 
-export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
+export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
   stop_line_m: 5, stop_sign_s: 1.4, signal_cycle_s: 42, green_s: 18, amber_s: 3, person_half_m: 0.35,
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
@@ -3451,7 +3456,10 @@ export class Drivers {
     // Arrived: at the end of its leg it pulls into the parking lane, out of the traffic's way.
     // (A leg that ends at a junction ends at its stop line: the car pulls in to its spot from
     // there, not out across the junction to the node.)
-    const arrived = (c, st) => st.d >= this.endOf(c);
+    // (... or is stood within a few metres of it with something in its way: it is there. Held a
+    // car's length short of its own spot it never "arrived", and stood in the lane at its
+    // journey's end with the street behind it for a minute and more: 12-13.)
+    const arrived = (c, st) => st.d >= this.endOf(c) || (st.d >= this.endOf(c) - T.arrive_m && st.v < 0.3 && ((st.blocked || 0) > 1 || st.heldDrawn > tsec || (st.stood || 0) > 4));
     // Who is in which lane of each block, for the lane each car takes (pickLane).
     const lanesOn = new Map();
     for (const [c, st] of live) {

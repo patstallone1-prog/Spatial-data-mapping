@@ -10147,7 +10147,10 @@ diffuseColor.rgb *= kbCloth;`);
     {
       const kept = carsLock.step(vehicles, dt, now);
       vehicles.length = 0;
-      for (const v of kept) { vehicles.push(v); const g = glided.get(v.id); if (g) { g.x = v.x; g.z = v.z; } }
+      // (One the lock goes on drawing -- a ghost -- is put where the lock has it each frame: what
+      // the last pass added to it last frame is not on it any more. Taken off again all the same,
+      // a parked ghost was drawn its own length to one side and back, frame after frame.)
+      for (const v of kept) { if (v.ghost) v._solid = null; vehicles.push(v); const g = glided.get(v.id); if (g) { g.x = v.x; g.z = v.z; } }
     }
     lastTraffic = vehicles;
     // Inside a shop its room is where you are: no car is drawn through it. (A room is laid inward

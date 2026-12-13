@@ -48,7 +48,8 @@ test("a rider keeps the law a driver keeps: a one-way is ridden one way", () => 
 
 test("the residents' bicycles are routed as riders, the cars as drivers", () => {
   const fleet = readFileSync(new URL("../docs/city/fleet.mjs", import.meta.url), "utf8");
-  assert.match(fleet, /s\.route\(start, goal, v\?\.bike \? "bike" : "drive"\)/);
+  assert.match(fleet, /const mode = v\?\.bike \? "bike" : "drive";/);
+  assert.match(fleet, /s\.search\(start, goal, mode, \{ from: behind \}\)\) \|\| s\.route\(start, goal, mode\)/);
 });
 
 test("a rider stays on a bicycle that has stopped at a light or in a queue", () => {
