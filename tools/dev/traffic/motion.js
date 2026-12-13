@@ -147,7 +147,8 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     if (!Number.isFinite(e.x) || e.indoors || e.through || e.ride || e.down || e.fall || e.ghost || e.inCar || !inBox(e)) continue;
     let s = folk.get(e.id);
     if (!s || now - s.t > 700) { folk.set(e.id, { x: e.x, z: e.z, yaw: e.yaw || 0, t: now, yawDir: 0, turned: 0, turnAt: now, roadCounted: false }); continue; }
-    const span = (now - s.t) / 1000, T = P(tierOf(e.detail));
+    // (On a court a player shuffles and backpedals by the game's own rules: counted apart.)
+    const span = (now - s.t) / 1000, T = P(/^playing |^waiting to play/.test(e.activity || "") ? "court" : tierOf(e.detail));
     const dx = e.x - s.x, dz = e.z - s.z, m = Math.hypot(dx, dz), sp = m / span;
     T.person_s += span;
     if (sp > 0.25 && sp < 8) {

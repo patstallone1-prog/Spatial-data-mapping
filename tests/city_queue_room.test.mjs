@@ -146,3 +146,22 @@ test("beside parked cars on a narrow street the lane clears their doors", () => 
   assert.equal(LANE(6, "residential", true), 6 - LANE_PARKED_M);
   assert.equal(DRIVE_LANE(6, "residential", true), 6 - LANE_PARKED_M);
 });
+
+test("the motion record (docs/120): what the sampler counted before and after, as the write-up says", () => {
+  const read = (name) => JSON.parse(readFileSync(new URL(`../docs/traffic-audits/2026-12-12-motion-${name}.json`, import.meta.url), "utf8")).sampler;
+  const before = read("before"), after = read("after");
+  const share = (r, k, of) => r[k] / r[of];
+  // Cars: no queue of bumpers, and the shaking gone.
+  assert.ok(before.cars.queue_gap_hist["under 0.5"] / before.cars.queue_pairs > 0.3, "a third and more of standing pairs under half a metre before");
+  assert.ok(after.cars.queue_gap_hist["under 0.5"] / after.cars.queue_pairs < 0.05);
+  assert.ok(share(before.cars, "shake_s", "car_s") > 0.1 && share(after.cars, "shake_s", "car_s") < 0.01);
+  assert.ok(share(before.bikes, "shake_s", "bike_s") > 0.1 && share(after.bikes, "shake_s", "bike_s") < 0.01);
+  assert.ok(before.bikes.vanish_near > 20 && after.bikes.vanish_near === 0, "a rider stays on a stopped bicycle");
+  // Walkers drawn in full: on rails, and what that took away.
+  const b = before.people.full, a = after.people.full;
+  assert.equal(b.rail_s, 0);
+  assert.ok(a.rail_s / a.moving_s > 0.9, "nearly all walking is on a way");
+  for (const k of ["backward_s", "glide_s", "road_astray_s"]) assert.ok(share(a, k, "moving_s") < share(b, k, "moving_s") / 4, k);
+  assert.ok(a.pivots / a.moving_s < (b.pivots / b.moving_s) / 3, "pivots");
+  assert.ok(share(a, "backward_s", "moving_s") < 0.005 && share(a, "glide_s", "moving_s") < 0.005);
+});
