@@ -52,28 +52,79 @@ var livingCity = null;
 //: Whether this page starts the living city at all (not the headset, not ?city=0): the loading
 //: screen waits for its people and traffic only then.
 var livingCityWanted = false;
-// ---- City mode's own area: the Marina, loaded once ---------------------------------------------
+// ---- City mode's own area: four neighbourhoods, a window of them built round you -------------
 //
-// City mode is played in one place: the Marina (Chestnut, Union and Lombard Streets, the Marina
-// Green and the Palace of Fine Arts). Switched to, it is built once, in full, behind a loading
-// screen -- the square round you and the rest of the area with it -- and then nothing is
-// streamed: the detail window is not rebuilt as you walk, the memory watch does not build it
-// again smaller, and the view (held near the street, CITY_MAX_ORBIT_M) sees no further than a
-// few blocks. The walker and the car stop at its edge. Explore streams the map as before.
+// City mode is played in the Marina, Cow Hollow, Pacific Heights and Russian Hill (docs/124): from
+// the water to Bush Street, from Lyon to Taylor. Switched to, the first window is built in full
+// behind a loading screen -- the Marina's own box when you start there (Chestnut, Union and
+// Lombard, the Marina Green and the Palace of Fine Arts), the moving window's square elsewhere --
+// and the memory watch does not build it again smaller. Walking on, the window moves with you:
+// the next is built while the one you are in stays drawn (cityWindowStep), and swapped in when it
+// is ready, as Explore's is. Two Marina-sized windows are not held at once (2.7 GB the one,
+// measured 2026-12-13, against the tab's ~4.1 GB), so the ones after the first are smaller. The
+// view (held near the street, CITY_MAX_ORBIT_M) sees a few blocks; past the window it is the
+// simple city. The walker and the car stop at the four neighbourhoods' edge. Explore streams the
+// map as before.
 const CITY_AREA = {
-  name: "the Marina",
-  // [south, west, north, east]: Greenwich to the water, Lyon to Laguna -- Lombard, Chestnut, the
-  // Marina's blocks and the whole of its two parks, the Marina Green and Moscone (1.6 km²). It
-  // stopped at Webster and short of the water once (1.2 km²), and the edge ran through both
-  // parks: half a park in full and half the simple city's lawn, the houses past it plain.
-  bbox: [37.7983, -122.4478, 37.8082, -122.4310],
+  name: "the Marina, Cow Hollow, Pacific Heights and Russian Hill",
+  // [south, west, north, east] (module 00).
+  bbox: KB_CITY_AREA_BBOX,
+  // The first window, when you start in the Marina: its box as it was (1.6 km²).
+  marina: KB_MARINA_BBOX,
   // Where you start if you were elsewhere: Chestnut and Fillmore.
   start: [-122.4363, 37.8008],
   // The view's reach: the far plane and the haze.
   farM: 1600, fogNear: 450, fogFar: 1500,
-  // The world's cells kept while the area is held (it is built; nothing more is fetched).
-  cellBytes: 32 * 1048576,
+  // The world's cells kept while the area is held: enough for the window that moves with you to
+  // find most of its cells again.
+  cellBytes: 96 * 1048576,
+  // The first window anywhere else (m, east-west by north-south): the moving window's size. A
+  // Marina-sized box in Russian Hill took 405 s to build headless and held 4.48 GiB (the Marina's:
+  // 167 s, about 3.3 GiB), its blocks that much denser in buildings and trees.
+  firstWindowM: [760, 760],
+  // The window that moves with you after the first (m on a side): two are held while one is
+  // swapped for the next.
+  windowM: 760,
+  // The next window is asked for when you come within this of the edge of the one you are in (m),
+  // and sooner by as far as you go while one is built.
+  keepM: 170,
+  // The least a window's side is cut to (m) when the heap has no room for a full one: a dense
+  // neighbourhood costs more a km² than the Marina (Russian Hill's blocks about 2.4 times).
+  windowMinM: 450,
 };
+//: Which neighbourhood (x, z) is in (docs/city-neighbourhoods.json, from the city's own street
+//: list): "Marina", "Cow Hollow", "Pacific Heights", "Russian Hill", another's name, or null.
+let cityNeighbourhoods = null;
+fetch(sharedAsset("city-neighbourhoods.json")).then((r) => (r.ok ? r.json() : null)).then((grid) => {
+  if (!grid?.grid) return;
+  // Each cell the area holds, and those within two cells of one (a border street's far kerb).
+  const { rows, cols } = grid, area = new Set(grid.city_area.map((n) => String.fromCharCode(65 + grid.names.indexOf(n))));
+  const own = new Uint8Array(rows * cols);
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) own[r * cols + c] = area.has(grid.grid[r][c]) || grid.grid[r][c] === "." ? 1 : 0;
+  const held = new Uint8Array(rows * cols);
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
+    if (!own[r * cols + c]) continue;
+    for (let dr = -2; dr <= 2; dr += 1) for (let dc = -2; dc <= 2; dc += 1) {
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && cc >= 0 && rr < rows && cc < cols) held[rr * cols + cc] = 1;
+    }
+  }
+  cityNeighbourhoods = { ...grid, held };
+}).catch(() => {});
+function cityGridCell(x, z) {
+  const g = cityNeighbourhoods;
+  if (!g) return -1;
+  const lon = midLon + x / metersPerLon, lat = midLat - z / metersPerLat;
+  const c = Math.floor((lon - g.west) * g.metres_per_lon / g.cell_m), r = Math.floor((lat - g.south) * 111320 / g.cell_m);
+  return r < 0 || c < 0 || r >= g.rows || c >= g.cols ? -2 : r * g.cols + c;
+}
+function cityNeighbourhoodAt(x, z) {
+  const i = cityGridCell(x, z), g = cityNeighbourhoods;
+  if (i < 0) return null;
+  const ch = g.grid[Math.floor(i / g.cols)][i % g.cols];
+  return ch === "." ? null : g.names[ch.charCodeAt(0) - 65];
+}
+window.kerbsideNeighbourhoodAt = (x, z) => cityNeighbourhoodAt(x ?? avatar.position.x, z ?? avatar.position.z);
 //: null in Explore; in City: {ready, requested, placed}.
 //: What a cover's surface is underfoot: turf, soil, sand, concrete, or null where it is not known
 //: (and nothing is taken from it by hand).
@@ -105,11 +156,34 @@ function cityAreaBoxXZ() {
   const [s, w, n, e] = CITY_AREA.bbox, [x0, y0] = xy(w, s), [x1, y1] = xy(e, n);
   return [x0, -y1, x1, -y0];
 }
-//: Whether (x, z) is in City mode's area (always, in Explore).
+//: Whether (x, z) is in City mode's area (always, in Explore): inside its box and in one of its
+//: four neighbourhoods (or a street's width past one) -- not Nob Hill or North Beach, which the
+//: box takes a corner of.
 function cityAreaHolds(x, z) {
   if (!cityLock) return true;
   const [x0, z0, x1, z1] = cityLock.box;
-  return x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  if (!(x >= x0 && x <= x1 && z >= z0 && z <= z1)) return false;
+  const i = cityGridCell(x, z);
+  return i < 0 || Boolean(cityNeighbourhoods.held[i]);
+}
+//: A [west, south, east, north] box in this page's [x0, z0, x1, z1].
+function cityBoxXZ([w, s, e, n]) {
+  const [x0, y0] = xy(w, s), [x1, y1] = xy(e, n);
+  return [x0, -y1, x1, -y0];
+}
+//: The first window: the Marina's box when (lon, lat) is in it, else CITY_AREA.firstWindowM round
+//: (lon, lat) inside the area ([west, south, east, north]).
+function cityFirstWindow(lon, lat) {
+  const [ms, mw, mn, me] = CITY_AREA.marina;
+  if (lon >= mw && lon <= me && lat >= ms && lat <= mn) return [mw, ms, me, mn];
+  const [ew, ns] = CITY_AREA.firstWindowM;
+  return cityWindowBox(lon, lat, ew / 2 / metersPerLon, ns / 2 / metersPerLat);
+}
+//: A box of half-widths (dLon, dLat) round (lon, lat), slid (not cut) to lie inside the area.
+function cityWindowBox(lon, lat, dLon, dLat) {
+  const [s, w, n, e] = CITY_AREA.bbox;
+  const cx = Math.max(w + dLon, Math.min(e - dLon, lon)), cy = Math.max(s + dLat, Math.min(n - dLat, lat));
+  return [Math.max(w, cx - dLon), Math.max(s, cy - dLat), Math.min(e, cx + dLon), Math.min(n, cy + dLat)];
 }
 const cityLoading = document.createElement("div");
 cityLoading.id = "city-loading";
@@ -120,7 +194,7 @@ cityLoading.style.cssText = "position:fixed;inset:0;z-index:60;display:flex;flex
   // doors and windows are in -- the owner, 2026-12-13: "a grey geometric shot which should not
   // be user visible".)
   + "background:rgb(17,24,39);color:#fff;font:600 18px/1.4 system-ui,sans-serif;text-align:center;padding:24px";
-cityLoading.innerHTML = `<div>Loading ${CITY_AREA.name}…</div><div id="city-loading-step" style="font-weight:400;font-size:13px;opacity:.8"></div>`;
+cityLoading.innerHTML = `<div id="city-loading-title">Loading the city…</div><div id="city-loading-step" style="font-weight:400;font-size:13px;opacity:.8"></div>`;
 document.body.appendChild(cityLoading);
 const cityLoadingCss = document.createElement("style");
 cityLoadingCss.textContent = "#city-loading[hidden]{display:none!important}";
@@ -128,13 +202,15 @@ document.head.appendChild(cityLoadingCss);
 //: Into City mode: the walker into the area, the area built once, the streaming held.
 function enterCityArea() {
   if (META || ATTACH) return;
-  cityLock = { ready: false, requested: 0, placed: false, box: cityAreaBoxXZ() };
+  cityLock = { ready: false, requested: 0, placed: false, box: cityAreaBoxXZ(), windows: 0 };
+  cityDistrictKey = null;
   cityLoading.hidden = false;
   cityAreaStep();
 }
 function leaveCityArea() {
   const held = Boolean(cityLock);
   cityLock = null;
+  cityDistrictKey = null;
   if (held) worldCellCache.maxBytes = typeof desktopMemory !== "undefined" ? desktopMemory.cellBytes : STREAM.cellBytes;
   cityLoading.hidden = true;
   fitViewToAltitude();
@@ -144,11 +220,17 @@ function leaveCityArea() {
 function cityAreaStep() {
   if (!cityLock || cityLock.ready) return;
   const step = document.getElementById("city-loading-step");
-  const [lon, lat] = CITY_AREA.start;
-  const [s, w, n, e] = CITY_AREA.bbox;
   const built = activeGuest?.ready && activeGuest.stripKey === "city";
   if (built) {
     cityLock.ready = true;
+    cityLock.windows = 1;
+    // What a km² of it costs, taken as the whole heap over the first window's area: more than it
+    // is (the page's own share is in it), so the first window moved to is sized on the safe side.
+    {
+      const b = (activeGuest.windowBoxes && activeGuest.windowBoxes[1]) || activeGuest.windowBox;
+      const km2 = b ? (b[2] - b[0]) * metersPerLon * (b[3] - b[1]) * metersPerLat / 1e6 : 0;
+      if (km2 > 0.05 && performance.memory?.usedJSHeapSize) cityWindowState.perKm2 = performance.memory.usedJSHeapSize / km2;
+    }
     cityLoading.hidden = true;
     // Nothing more is streamed while the area is held: the cells it was built from go down to a
     // little, and the simple city's tiles under it (hidden there) are let go.
@@ -160,7 +242,7 @@ function cityAreaStep() {
     if (typeof settleOnSidewalk === "function") settleOnSidewalk();
     // The area is built as its own region: its paved covers come off its roadways now that they are all in.
     try { activeGuest.window?.kerbside?.recutGroundOffRoads?.(); } catch (error) { console.warn(error); }
-    console.info(`kerbside: ${CITY_AREA.name} loaded for City mode in ${activeGuest.buildSeconds?.toFixed(1)} s`);
+    console.info(`kerbside: ${cityNeighbourhoodAt(avatar.position.x, avatar.position.z) || "the city"} loaded for City mode in ${activeGuest.buildSeconds?.toFixed(1)} s`);
     requestFrame();
     return;
   }
@@ -168,15 +250,102 @@ function cityAreaStep() {
   const now = performance.now();
   if (regionStreamingReady && !attaching && now >= detailRetryAt && now - cityLock.requested > 3000) {
     // The walker into the area first, so the build and the view are where you will be.
-    if (!cityLock.placed && !cityAreaHolds(avatar.position.x, avatar.position.z)) cityPlaceWalker();
-    const region = regionAt(lon, lat);
+    if (!cityLock.placed && (!cityAreaHolds(avatar.position.x, avatar.position.z) || !(citySpawnUsed || state.firstPerson))) cityPlaceWalker();
+    // Built round where the walker is: the Marina's box there, a box its size elsewhere.
+    const lon = midLon + avatar.position.x / metersPerLon, lat = midLat - avatar.position.z / metersPerLat;
+    const box = cityFirstWindow(lon, lat), region = regionAt((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+    const title = document.getElementById("city-loading-title");
+    if (title) title.textContent = `Loading ${cityNeighbourhoodAt(avatar.position.x, avatar.position.z) || "the city"}…`;
     if (region) {
       cityLock.requested = now;
-      attachRegion(region, { lon: (w + e) / 2, lat: (s + n) / 2 }, STREAM.arrival, true, { strip: [[w, s, e, n]], stripKey: "city" });
+      attachRegion(region, { lon: (box[0] + box[2]) / 2, lat: (box[1] + box[3]) / 2 }, STREAM.arrival, true, { strip: [box], stripKey: "city" });
     }
   }
   setTimeout(cityAreaStep, 250);
 }
+//: Walking on in City mode: the next window, asked for while the one you are in is still drawn
+//: (module 29 checkDetailExpansion calls this in its place). Asked when you come within
+//: CITY_AREA.keepM of the window's edge -- sooner by as far as you would go while it is built --
+//: and only of an edge with more of the area past it; built round where you will be, led along
+//: the way you are going, and slid to lie inside the area.
+const cityWindowState = { at: 0, lon: null, lat: null, t: 0, margin: null, asked: 0, last: null, heapAsked: 0, km2: 0, perKm2: 0, side: null };
+//: The side of the next window (m): the full CITY_AREA.windowM, or less where the heap has not
+//: room for a window of what the last one cost a km² beside the one you are in (two are held while
+//: one is swapped for the next), down to windowMinM.
+function cityWindowSide() {
+  const heap = performance.memory?.usedJSHeapSize || 0, per = cityWindowState.perKm2;
+  if (!heap || !per) return CITY_AREA.windowM;
+  const room = DESKTOP_MEMORY.aim - heap, km2 = Math.max(0, room) / per;
+  return Math.round(Math.max(CITY_AREA.windowMinM, Math.min(CITY_AREA.windowM, Math.sqrt(km2) * 1000)));
+}
+//: For checks from outside: the window round you, how near its edge you are, what was asked.
+window.kerbsideCityWindow = () => ({ windows: cityLock?.windows ?? 0, ready: Boolean(cityLock?.ready), attaching: Boolean(attaching),
+  box: activeGuest?.stripKey === "city" ? ((activeGuest.windowBoxes && activeGuest.windowBoxes[1]) || activeGuest.windowBox) : null,
+  margin: cityWindowState.margin, asked: cityWindowState.asked, last: cityWindowState.last, built: activeGuest?.buildSeconds ?? null,
+  side: cityWindowState.side, perKm2MB: Math.round(cityWindowState.perKm2 / 1048576),
+  neighbourhood: cityNeighbourhoodAt(avatar.position.x, avatar.position.z) });
+function cityWindowStep(now) {
+  if (!cityLock?.ready || attaching || now < detailRetryAt || now - cityWindowState.at < 1000) return;
+  const g = activeGuest;
+  if (!g?.ready || g.stripKey !== "city") return;
+  cityWindowState.at = now;
+  const p = avatar.position, lon = midLon + p.x / metersPerLon, lat = midLat - p.z / metersPerLat;
+  const seconds = cityWindowState.t ? (now - cityWindowState.t) / 1000 : 0;
+  let dx = 0, dz = 0, speed = 0;
+  if (cityWindowState.lon !== null && seconds > 0) {
+    dx = (lon - cityWindowState.lon) * metersPerLon; dz = (lat - cityWindowState.lat) * metersPerLat;
+    speed = Math.hypot(dx, dz) / seconds;
+    if (speed > 60) speed = 0;   // a jump, not a heading
+  }
+  cityWindowState.lon = lon; cityWindowState.lat = lat; cityWindowState.t = now;
+  const win = (g.windowBoxes && g.windowBoxes[1]) || g.windowBox;
+  if (!win) return;
+  const [s, w, n, e] = CITY_AREA.bbox, edgeSlack = 1e-5;
+  const margins = [];
+  if (win[0] > w + edgeSlack) margins.push((lon - win[0]) * metersPerLon);
+  if (win[2] < e - edgeSlack) margins.push((win[2] - lon) * metersPerLon);
+  if (win[1] > s + edgeSlack) margins.push((lat - win[1]) * metersPerLat);
+  if (win[3] < n - edgeSlack) margins.push((win[3] - lat) * metersPerLat);
+  const margin = margins.length ? Math.min(...margins) : Infinity;
+  cityWindowState.margin = Math.round(margin);
+  const ahead = speed * ((g.buildSeconds || 40) + 2);
+  if (margin >= CITY_AREA.keepM + ahead) return;
+  // Led along the way you are going, by as far as you go while it builds (up to a third of it).
+  const side = cityWindowSide(), half = side / 2, lead = Math.min(half * 0.66, ahead), len = Math.hypot(dx, dz) || 1;
+  const cLon = lon + (speed ? dx / len * lead : 0) / metersPerLon, cLat = lat + (speed ? dz / len * lead : 0) / metersPerLat;
+  const box = cityWindowBox(cLon, cLat, half / metersPerLon, half / metersPerLat);
+  // Already round you and no further on: nothing to build.
+  if (Math.abs((box[0] + box[2]) / 2 - (win[0] + win[2]) / 2) * metersPerLon < 40
+    && Math.abs((box[1] + box[3]) / 2 - (win[1] + win[3]) / 2) * metersPerLat < 40) return;
+  const region = regionAt((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+  if (!region) return;
+  cityWindowState.asked += 1; cityWindowState.last = box.map((v) => +v.toFixed(5)); cityWindowState.side = side;
+  cityWindowState.heapAsked = performance.memory?.usedJSHeapSize || 0;
+  cityWindowState.km2 = (box[2] - box[0]) * metersPerLon * (box[3] - box[1]) * metersPerLat / 1e6;
+  attachRegion(region, { lon: Math.max(box[0], Math.min(box[2], lon)), lat: Math.max(box[1], Math.min(box[3], lat)) },
+    STREAM.arrival, true, { strip: [box], stripKey: "city" });
+}
+//: A window after the first, swapped in (module 29 attachRegion): its paved covers come off its
+//: roadways, and the cells and tiles it was built from let go, as the first's were.
+function cityWindowArrived(holder) {
+  if (!cityLock?.ready) return;
+  cityLock.windows += 1;
+  // What it cost a km²: the heap with both held, less what it was when it was asked for.
+  const heap = performance.memory?.usedJSHeapSize || 0;
+  if (heap && cityWindowState.heapAsked && cityWindowState.km2 > 0.05) {
+    const per = Math.max(0, heap - cityWindowState.heapAsked) / cityWindowState.km2;
+    cityWindowState.perKm2 = cityWindowState.perKm2 ? Math.max(per, 0.5 * cityWindowState.perKm2 + 0.5 * per) : per;
+  }
+  worldCellCache.maxBytes = CITY_AREA.cellBytes;
+  worldCellCache.evict();
+  evictTilesHeldByCity();
+  try { holder.window?.kerbside?.recutGroundOffRoads?.(); } catch (error) { console.warn(error); }
+  console.info(`kerbside: City window ${cityLock.windows} (${cityNeighbourhoodAt(avatar.position.x, avatar.position.z) || "the city"}) in ${holder.buildSeconds?.toFixed(1)} s`);
+}
+//: The living city's district, as first built in City mode: kept while the area is held. A new
+//: window is not a new district -- the people are the first window's (docs/124 plans them for the
+//: rest); built again, every car would be taken off the streets and put back.
+let cityDistrictKey = null;
 //: Where City mode starts you: the spawn point you set, else your home (startSpawn), when that is
 //: in the area -- once a page load, so back to the home screen and in again leaves you where you
 //: were. (The spawn was lost here once: the page's first view is the free one, which sends the
@@ -193,7 +362,10 @@ function cityPlaceWalker() {
   if (!cityLock) return;
   cityLock.placed = true;
   const spawn = citySpawnPoint();
-  if (!spawn && cityAreaHolds(avatar.position.x, avatar.position.z)) return;   // already in it
+  // Already in it: walking there (Explore's walker, or back in City), not the page's first free
+  // view -- that one stands over the corridor's middle, which is Russian Hill now that the area
+  // reaches it, and City mode began there and not at Chestnut and Fillmore (2026-12-13).
+  if (!spawn && cityAreaHolds(avatar.position.x, avatar.position.z) && (citySpawnUsed || state.firstPerson)) return;
   const [sx, sy] = xy(CITY_AREA.start[0], CITY_AREA.start[1]);
   const x = spawn ? spawn.x : sx, z = spawn ? spawn.z : -sy;
   const at = (typeof walkerExteriorAt === "function" && walkerExteriorAt(x, z)) || { x, z };
@@ -359,6 +531,12 @@ function setAppMode(mode) {
     //: people there, and the streets where you were stood empty (2026-11-08).
     const streetsKey = (name, ways) => `${name}:${ways.length}:${ways[0]?.osm_id ?? ""}:${ways[ways.length - 1]?.osm_id ?? ""}`;
     const regionData = () => {
+      if (cityLock?.ready && cityDistrictKey) return { key: cityDistrictKey };
+      const data = regionDataNow();
+      if (cityLock?.ready && data) cityDistrictKey = data.key;
+      return data;
+    };
+    const regionDataNow = () => {
       const p = avatar.position;
       const guest = guestUnder(p.x, p.z);
       if (guest?.ready && guest.api.cityWays) {

@@ -1347,6 +1347,11 @@ function updateDoors(dt) {
   updateHomeShells(x, z);
   updateShellGlass();
   for (const door of doorsShown) {
+    // A door whose leaf was taken off its hinge (a window let go beside this one empties its
+    // parts a few a frame, and a part it held can be one drawn here): out of the shown set, not a
+    // frame that throws -- the page stopped with "could not finish loading" after City mode's
+    // window had moved ten times (2026-12-13).
+    if (!door.leaf?.parent) { doorsShown.delete(door); continue; }
     const target = door.open ? Math.PI / 2 * 0.95 : 0;
     door.angle += Math.sign(target - door.angle) * Math.min(Math.abs(target - door.angle), dt * 3.5);
     door.leaf.parent.rotation.y = Math.atan2(-door.uz, door.ux) - door.inward * door.angle;

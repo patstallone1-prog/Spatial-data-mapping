@@ -488,17 +488,51 @@ def load_evidence(root: Path, bbox: Sequence[float] = MARINA_BBOX) -> tuple[Evid
     return ev, frame
 
 
+def _summary_of(junctions: list[dict[str, Any]], islands: list[dict[str, Any]]) -> dict[str, Any]:
+    def mean(values: list[float]) -> float | None:
+        return round(sum(values) / len(values), 3) if values else None
+
+    return {
+        "intersections": len(junctions), "islands": len(islands),
+        "high_share": {"intersections": mean([1.0 if j["band"] == "high" else 0.0 for j in junctions]),
+                       "islands": mean([1.0 if i["band"] == "high" else 0.0 for i in islands])},
+        "mean": {"intersections": mean([j["confidence"] for j in junctions]), "islands": mean([i["confidence"] for i in islands]),
+                 "area": mean([p["area_confidence"] for p in junctions + islands])},
+    }
+
+
 def band(p: float) -> str:
     return "high" if p >= 0.8 else "medium" if p >= 0.55 else "low"
 
 
-def build(root: Path) -> dict[str, Any]:
-    ev, _ = load_evidence(root)
+def city_area(root: Path) -> tuple[list[float], Any]:
+    """City mode's box (docs/city-neighbourhoods.json) and a function naming the neighbourhood at
+    (lon, lat): the Marina, Cow Hollow, Pacific Heights, Russian Hill or None."""
+    grid = json.loads((root / "docs" / "city-neighbourhoods.json").read_text())
+
+    def name_at(lon: float, lat: float) -> str | None:
+        c = int((lon - grid["west"]) * grid["metres_per_lon"] // grid["cell_m"])
+        r = int((lat - grid["south"]) * 111320.0 // grid["cell_m"])
+        if r < 0 or c < 0 or r >= grid["rows"] or c >= grid["cols"] or grid["grid"][r][c] == ".":
+            return None
+        name = grid["names"][ord(grid["grid"][r][c]) - 65]
+        return name if name in grid["city_area"] else None
+
+    return grid["city_area_bbox"], name_at
+
+
+def build(root: Path, bbox: Sequence[float] | None = None) -> dict[str, Any]:
+    """Every junction and island in ``bbox`` (default City mode's whole area, each named by its
+    neighbourhood; MARINA_BBOX was the first one measured)."""
+    area_bbox, name_at = city_area(root)
+    bbox = list(bbox or area_bbox)
+    ev, _ = load_evidence(root, bbox)
     islands = []
     for island in ev.islands:
         p, e = island_confidence(island, ev)
         island["p"] = p
         islands.append({"id": island["id"], "lon": round(island["lon"], 7), "lat": round(island["lat"], 7),
+                        "neighbourhood": name_at(island["lon"], island["lat"]),
                         "lines": island["lines"], "basis": island["basis"], "area_m2": island["area_m2"],
                         "confidence": round(p, 3), "band": band(round(p, 3)),
                         "evidence": {k: round(v, 2) for k, v in e.items()}})
@@ -507,6 +541,7 @@ def build(root: Path) -> dict[str, Any]:
         p, e = intersection_confidence(j, ev)
         j["p"] = p
         junctions.append({"streets": [j["a"], j["b"]], "lon": round(j["lon"], 7), "lat": round(j["lat"], 7),
+                          "neighbourhood": name_at(j["lon"], j["lat"]),
                           "legs": j.get("legs"), "confidence": round(p, 3), "band": band(round(p, 3)),
                           "evidence": {k: round(v, 2) for k, v in e.items()}})
     jscores = [(j["x"], j["y"], j["p"]) for j in ev.junctions]
@@ -528,10 +563,14 @@ def build(root: Path) -> dict[str, Any]:
             "intersections": {b: sum(1 for j in junctions if j["band"] == b) for b in ("high", "medium", "low")},
             "islands": {b: sum(1 for i in islands if i["band"] == b) for b in ("high", "medium", "low")},
         },
+        # The same for each neighbourhood, to hold them side by side (tests/test_neighbourhood_parity.py).
+        "by_neighbourhood": {name: _summary_of([j for j in junctions if j["neighbourhood"] == name],
+                                               [i for i in islands if i["neighbourhood"] == name])
+                             for name in sorted({p["neighbourhood"] for p in junctions + islands if p["neighbourhood"]})},
     }
     return {
         "schema": "kerbside.marina_confidence/1",
-        "bbox": list(MARINA_BBOX),
+        "bbox": bbox,
         "area_radius_m": AREA_RADIUS_M,
         "about": (__doc__ or "").strip().split("\n\n")[0],
         "weights": {"islands": {"priors": ISLAND_PRIORS, "evidence": ISLAND_WEIGHTS},

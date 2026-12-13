@@ -1,4 +1,5 @@
-"""Write docs/marina-confidence.json: a confidence for every Marina intersection and kerb island,
+"""Write docs/marina-confidence.json: a confidence for every intersection and kerb island in City mode's
+neighbourhoods (the Marina first, then Cow Hollow, Pacific Heights and Russian Hill),
 and for the ground round each (smc.facts.marina_confidence; docs/74)."""
 
 from __future__ import annotations

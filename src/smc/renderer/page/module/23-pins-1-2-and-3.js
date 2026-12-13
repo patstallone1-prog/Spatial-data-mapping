@@ -752,6 +752,10 @@ let homeEditorBridge = null, homeEditorBridgePromise = null, homeEditorAccess = 
 function emptyMarinaLegacy(entry) {
   const city=Boolean(ATTACH?.marinaCity||(!ATTACH&&typeof cityGame==="function"&&cityGame()));
   const p=entry.way.centroid||entry.way.points?.[0];
+  // (The Marina's homes only: its every home was fitted a dressed room (docs/111), and one that
+  // failed is left empty for its owner. Cow Hollow, Pacific Heights and Russian Hill keep the
+  // rooms drawn at load until their own fitting run -- docs/124.)
+  // (Module 00's KB_MARINA_BBOX, written out: the reset's tests run this function on its own.)
   return city&&p&&p[0]>=-122.4478&&p[0]<=-122.4310&&p[1]>=37.7983&&p[1]<=37.8082&&!commercialInterior(entry)&&!(entry.generatedInteriorRef&&!entry.generatedInteriorFailed)&&!homeEditorAccess.designs.some(d=>d.target.buildingId===String(entry.way.osm_id));
 }
 function emptyMarinaSource(entry) {

@@ -384,8 +384,8 @@ window.kerbsideRouteStrip = () => {
 };
 
 function checkDetailExpansion(now) {
-  // City mode's area is built once and not streamed (module 30, cityLock).
-  if(typeof cityLock!=="undefined" && cityLock)return;
+  // City mode's area keeps its own window, moved with the walker (module 30 cityWindowStep).
+  if(typeof cityLock!=="undefined" && cityLock){ if(regionStreamingReady && !ATTACH)cityWindowStep(now); return; }
   if(ATTACH || !regionStreamingReady || attaching || now<detailRetryAt || now-detailCheckAt<1000
     || !window.kerbsideReady?.streets || !window.kerbsideReady?.ground)return;
   // Right out over the map (zoom tier 0) the houses are the tile tree's and the paint is gone:
@@ -474,9 +474,11 @@ async function attachRegion(region, centre = null, radius = META ? STREAM.arriva
   regionBadge.style.opacity = "1";
   regionBadge.hidden = false;
   let previous = activeGuest;
-  // City mode's area is built behind its loading screen: the window that was there goes first,
-  // so the two are never held at once (4.2 GB at the hand-over into the Marina, measured).
-  if (stripKey === "city" && previous) { releaseGuest(previous); activeGuest = null; previous = null; }
+  // City mode's first window is built behind its loading screen: the window that was there goes
+  // first, so the two are never held at once (4.2 GB at the hand-over into the Marina, measured).
+  // The windows after it are smaller (module 30 CITY_AREA.windowM) and built beside the one you
+  // are in, which stays drawn until the next is ready.
+  if (stripKey === "city" && previous && !(typeof cityLock !== "undefined" && cityLock?.ready)) { releaseGuest(previous); activeGuest = null; previous = null; }
   let candidate=null;
   try {
     // Build a bounded replacement offscreen. Never discard the last working window
@@ -586,6 +588,7 @@ async function attachRegion(region, centre = null, radius = META ? STREAM.arriva
     setBoxSet(indoorCut.guestBox, holder.boxes.map(([x0, z0, x1, z1]) =>
       new THREE.Vector4(holder.ox + x0 * holder.sx, holder.oz + z0, holder.ox + x1 * holder.sx, holder.oz + z1)));
     cullForced = true;
+    if (stripKey === "city" && previous && typeof cityWindowArrived === "function") cityWindowArrived(holder);
     regionBadge.textContent = `${region.title}`;
     setTimeout(() => { regionBadge.style.opacity = "0"; }, 2500);
   } catch (error) {
@@ -796,6 +799,8 @@ window.kerbsideGuestApi = {
   },
   // Let go: what this world holds is emptied, since the code that built it stays loaded.
   release() {
+    // Its gate off three's add, before its names are emptied (module 27).
+    { const hooks = THREE.Object3D.prototype.kerbsideAddHooks, at = hooks ? hooks.indexOf(compileGateHook) : -1; if (at >= 0) hooks.splice(at, 1); }
     if(grassStrands)grassStrands.dispose();
     grassSurfaceAt?.clear?.();grassStrands=null;grassSurfaceAt=null;grassSampleAt=null;clearWalkCover();
     terrainTiles.length = 0;

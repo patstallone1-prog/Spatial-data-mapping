@@ -574,12 +574,26 @@ function compileGateRechecked() {
   });
   for (const o of users) compileGateAdd(o, true);
 }
-var compileGateObjectAdd = THREE.Object3D.prototype.add;
-THREE.Object3D.prototype.add = function (...objects) {
-  const out = compileGateObjectAdd.apply(this, objects);
-  if (compileGated(this)) for (const o of objects) if (o && o !== this && o.parent === this) compileGateAdd(o);
-  return out;
+// One wrapper of three's own add for every world in the page -- this one and each region drawn
+// inside it, which share three -- calling each world's gate in turn; a released window takes its
+// own off (module 29 release). Each world had wrapped the add before it, and a window let go
+// emptied its names (releaseModuleScope): the next add anywhere called null.apply, and the
+// landscape, the animals and the living city failed every frame after City mode's window moved
+// (2026-12-13).
+const compileGateHooks = THREE.Object3D.prototype.kerbsideAddHooks || (THREE.Object3D.prototype.kerbsideAddHooks = []);
+if (!THREE.Object3D.prototype.kerbsideAddBase) {
+  const base = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.kerbsideAddBase = base;
+  THREE.Object3D.prototype.add = function (...objects) {
+    const out = base.apply(this, objects);
+    for (const hook of compileGateHooks) hook(this, objects);
+    return out;
+  };
+}
+const compileGateHook = (parent, objects) => {
+  if (compileGated(parent)) for (const o of objects) if (o && o !== parent && o.parent === parent) compileGateAdd(o);
 };
+compileGateHooks.push(compileGateHook);
 window.kerbsideCompileGate = () => ({ ...compileGateStats, waiting: compileGateJobs.length });
 function runCompileGate() {
   if (typeof compileGateJobs === "undefined") return;
