@@ -17,6 +17,8 @@ let centre = null;
 if (window.__trackAt) centre = { x: window.__trackAt[0], z: window.__trackAt[1] };
 else if (K.xy) { const [x, y] = K.xy(-122.43614, 37.80074); centre = { x, z: -y }; }
 K.goTo({ x: centre.x + 6, z: centre.z + 6 }, { travel: true }); await kb.sleep(30000);
+// (``window.__trackHour``: the clock held at that hour -- the same traffic for two runs. Not the default.)
+if (window.__trackHour != null && c.time?.hold) { c.time.hold(Number(window.__trackHour)); await kb.sleep(20000); }
 const G = typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest, api = G?.api || {};
 const roadAt = (x, z) => (api.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : true);
 const D = c.district.drivers;
@@ -24,15 +26,16 @@ const wrap = (a) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 const inBox = (o) => Math.abs(o.x - centre.x) <= HALF && Math.abs(o.z - centre.z) <= HALF;
 const cars = new Map(), indoor = new Map();
-const out = { car_s: 0, stalls: [], spins: [], snaps: [], kerbs: [], hops: [], parking: [], indoors: { seen: 0, appear: 0, vanish: 0, flicker: 0, jumps: 0, examples: [] }, counts: { stall_30: 0, stall_60: 0, stall_120: 0, spin: 0, snap: 0, snap_close: 0, kerb: 0, kerb_s: 0, hop_close: 0, reversing_s: 0, wrong_side_s: 0 }, why_stalled: {}, kerb_why: {} };
+const out = { queue_starts: { n: 0, sum: 0, "under 0.6 s": 0, "0.6-1.5 s": 0, "1.5-3 s": 0, "over 3 s": 0, why: {}, examples: [] }, car_s: 0, stalls: [], spins: [], snaps: [], kerbs: [], hops: [], parking: [], indoors: { seen: 0, appear: 0, vanish: 0, flicker: 0, jumps: 0, examples: [] }, counts: { stall_30: 0, stall_60: 0, stall_120: 0, spin: 0, snap: 0, snap_close: 0, kerb: 0, kerb_s: 0, hop_close: 0, reversing_s: 0, wrong_side_s: 0 }, why_stalled: {}, kerb_why: {} };
 const push = (list, o, most = 14) => { if (list.length < most) list.push(o); };
 // What a car is waiting on, followed to the head of its queue.
 const chain = (id) => {
   const hops = []; let cur = id;
   for (let k = 0; k < 7 && cur !== null && cur !== undefined; k += 1) {
     const st = D.cars.get(cur), v = byId.get(cur);
-    hops.push({ id: String(cur).slice(-14), reason: st?.reason ?? (v ? (v.parked ? "parked" : "not driven") : "?"), v: st ? r1(st.v) : null, stood: st ? Math.round(st.stood || 0) : null, held: st && st.heldDrawn > (D.nowS || 0) ? String(st.heldBy).slice(-14) : undefined, ends: v ? Math.round(v.ends ?? -1) : undefined, onRoad: v ? roadAt(v.x, v.z) : undefined, model: v?.model });
-    const next = st ? (st.heldDrawn > (D.nowS || 0) ? st.heldBy : st.blockedBy ?? st.leader ?? null) : null;
+    hops.push({ id: String(cur).slice(-14), reason: st ? `${st.reason}${st.reason === "the car ahead" && (st.leader === null || st.leader === undefined) && st.blockerKind ? ` [${st.blockerKind}]` : ""}` : (v ? (v.parked ? "parked" : "not driven") : "?"), v: st ? r1(st.v) : null, stood: st ? Math.round(st.stood || 0) : null, held: st && st.heldDrawn > (D.nowS || 0) ? String(st.heldBy).slice(-14) : undefined, ends: v ? Math.round(v.ends ?? -1) : undefined, onRoad: v ? roadAt(v.x, v.z) : undefined, model: v?.model ?? (st?.bike ? "bicycle" : undefined) });
+    const next = st ? (st.heldDrawn > (D.nowS || 0) ? st.heldBy : st.blockedBy ?? st.leader ?? (/giving way$|way out/.test(st.reason || "") ? st.waitsOn : null) ?? null) : null;
+    if (typeof next === "string" && next.startsWith("blocker:")) { hops.push({ id: next, reason: `[${st?.blockerKind || "?"}]` }); break; }
     if (next === null || next === undefined || hops.some((h) => h.id === String(next).slice(-14))) break;
     cur = next;
   }
@@ -112,6 +115,39 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     } else if (m / dt > 0.5) { s.still = 0; s.stallAt = null; }
     s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.parked = Boolean(v.parked);
   }
+  // Moving off: each car stood behind another (same way, within 5 m of its tail) -- how long after
+  // the one ahead moves off it does, and what its driver gave as the reason meanwhile.
+  if (frames % 2 === 0) {
+    for (const v of V.vehicles) {
+      if (v.parked || v.model === "bike" || !Number.isFinite(v.x) || !inBox(v)) continue;
+      const s = cars.get(v.id); if (!s) continue;
+      const sp = v.speed || 0;
+      if (sp < 0.15) {
+        if (!s.q || s.q.gone) {
+          // Who is ahead of it, stood too?
+          const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); let best = null, bg = 9;
+          for (const o of V.vehicles) { if (o === v || o.parked || (o.speed || 0) > 0.15 || Math.cos(o.yaw - v.yaw) < 0.9) continue; const dx = o.x - v.x, dz = o.z - v.z, f = dx * fx + dz * fz; if (f > 0 && Math.abs(dx * fz - dz * fx) < 1.2) { const g = f - (dimsOf(v.model)[2] + dimsOf(o.model)[2]) / 2; if (g < bg && g < 5) { bg = g; best = o.id; } } }
+          s.q = best ? { lead: best, since: now, gap: bg, went: 0, gone: false, why: {} } : null;
+        } else {
+          const lead = byId.get(s.q.lead);
+          if (!s.q.went && lead && (lead.speed || 0) > 0.6 && D.cars.get(s.q.lead)?.reason !== "backing up") s.q.went = now;   // (one backing up is not one moving off)
+          // What the rules have, a second after the one ahead is seen to move: who this driver is
+          // following and how fast the rules have each of them.
+          if (s.q.went && !s.q.sim && now - s.q.went > 1000) { const a = D.cars.get(v.id), b = D.cars.get(s.q.lead); s.q.sim = { follows: a?.leader === s.q.lead ? "same" : a?.leader === null || a?.leader === undefined ? `none [${a?.blockerKind || "-"}]` : (byId.get(a.leader)?.model || String(a.leader).slice(0, 12)), v: r1(a?.v ?? -1), lead_v: r1(b?.v ?? -1), lead_drawn: r1(lead.speed || 0), lead_why: b?.reason, held: (a?.heldDrawn || 0) > (D.nowS || 0) }; }
+          if (s.q.went) { const k = v.reason || "-"; s.q.why[k] = (s.q.why[k] || 0) + 1; }
+          if (!lead) s.q = null;
+        }
+      } else if (s.q && !s.q.gone) {
+        if (s.q.went && now - s.q.since > 2500) {
+          const lag = (now - s.q.went) / 1000, Q = out.queue_starts;
+          Q.n += 1; Q.sum += lag; Q[lag < 0.6 ? "under 0.6 s" : lag < 1.5 ? "0.6-1.5 s" : lag < 3 ? "1.5-3 s" : "over 3 s"] += 1;
+          const top = Object.entries(s.q.why).sort((a, b) => b[1] - a[1])[0]?.[0] || "-";
+          if (lag >= 1.5) { Q.why[top] = (Q.why[top] || 0) + 1; if (Q.examples.length < 24) Q.examples.push({ id: v.id, lag: r1(lag), gap: r1(s.q.gap), why: s.q.why, sim: s.q.sim, from_you: Math.round(Math.hypot(v.x - me.x, v.z - me.z)) }); }
+        }
+        s.q.gone = true;
+      }
+    }
+  }
   if (frames % 300 === 0) for (const [id, s] of cars) if (!seen.has(id) && now - s.t > 5000) cars.delete(id);
   // Behind glass.
   const inNow = new Set();
@@ -130,4 +166,4 @@ while (performance.now() - t0 < DURATION_S * 1000) {
 }
 const secs = (performance.now() - t0) / 1000;
 for (const k of Object.keys(out.counts)) out.counts[k] = r1(out.counts[k]);
-return { seconds: Math.round(secs), fps: r1(frames / secs), centre: { x: Math.round(centre.x), z: Math.round(centre.z) }, held_clock: false, ...out, car_s: Math.round(out.car_s), drivers: D.tally, knots: (D.knots || []).slice(-8), solid: c.solid?.() ?? null };
+return { seconds: Math.round(secs), fps: r1(frames / secs), centre: { x: Math.round(centre.x), z: Math.round(centre.z) }, held_clock: window.__trackHour ?? false, ...out, car_s: Math.round(out.car_s), drivers: D.tally, knots: (D.knots || []).slice(-8), solid: c.solid?.() ?? null };

@@ -172,6 +172,10 @@ export function createSolid(opts = {}) {
       for (const [id, oid] of limits) {
         const a = byId.get(id), A = a && boxes.get(id), O = boxes.get(oid);
         if (!A || !O || a.parked || byId.get(oid)?.parked || limits.get(oid) === id) { limits.delete(id); continue; }
+        // (Let go the moment what it was held behind moves off the same way: a queue moves off
+        // together, each keeping its room -- held until the one ahead had drawn a car's room
+        // clear, each car of a line started a beat after the last. 2026-12-13.)
+        { const o = byId.get(oid); if (o && o.moving && (o.speed || 0) > 0.3 && A.fx * O.fx + A.fz * O.fz > 0.7 && (O.x - A.x) * A.fx + (O.z - A.z) * A.fz > 0) { limits.delete(id); continue; } }
         const inline = A.fx * O.fx + A.fz * O.fz > 0.7 && Math.abs((O.x - A.x) * A.fz - (O.z - A.z) * A.fx) < 1.0;
         const on = S.probe_m + (inline && !a.bike ? S.queue_m : 0);
         TB.fx = A.fx; TB.fz = A.fz; TB.hw = A.hw; TB.hl = A.hl + on / 2; TB.x = A.x + A.fx * on / 2; TB.z = A.z + A.fz * on / 2;
@@ -261,6 +265,10 @@ export function createSolid(opts = {}) {
           const ab = (b.x - a.x) * A.fx + (b.z - a.z) * A.fz, ba = (a.x - b.x) * B.fx + (a.z - b.z) * B.fz;
           [mover, other] = ab > ba ? [a, b] : [b, a];
         }
+        // (One pulling out of, or in to, its own spot is the one to give way -- its driver waits
+        // for the lane to be clear, fleet.mjs startHold. A car passing was held for it while it
+        // was blocked by that car: both stood a minute, 12-13.)
+        if (mover.sim && other.sim && (other.ends ?? 99) < S.road_ends_m && (mover.ends ?? 99) >= S.road_ends_m) { stats.car_brush += 1; continue; }
         const M = boxes.get(mover.id), O = boxes.get(other.id);
         let back = 0;
         Object.assign(TB, M);

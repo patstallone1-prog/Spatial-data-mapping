@@ -1011,7 +1011,8 @@ function routeOn(pts, s, i, off, dd, out) {
 export const TURN_LEAD = { car: 4.5, long: 6.5 }, LONG_VEHICLE_M = 7;
 //: A drive's path doubling back (more than ROUTE_JOG_RAD) onto a piece shorter than ROUTE_JOG_M
 //: is a jog in the map's nodes, not a turn: Streets.route leaves it out.
-export const ROUTE_JOG_M = 4, ROUTE_JOG_RAD = 2.6;
+// (2.2 rad since 12-13: a 143 degree turn beside a 1.5 m piece -- a kink through a junction at Lombard -- was under 2.6 and driven as laid, a pivot.)
+export const ROUTE_JOG_M = 4, ROUTE_JOG_RAD = 2.2;
 //: Two turns with a piece shorter than this between them are judged as one (a U-turn made of two).
 export const U_PIECE_M = 9;
 //: A cyclist's way (Streets.search "bike"): lawful as a car's (one-ways one way, a car's turns),

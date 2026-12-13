@@ -2978,7 +2978,7 @@ export class City {
 // what is in its way: ``step`` says so, at what speed. How far behind its day a car falls by all
 // that (``delay``) it keeps when it goes out of sight, so it does not jump.
 
-export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
+export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, reopen_ms: 0.35, pass_told_s: 12, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
   stop_line_m: 5, stop_sign_s: 1.4, signal_cycle_s: 42, green_s: 18, amber_s: 3, person_half_m: 0.35,
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
@@ -3343,7 +3343,7 @@ export class Drivers {
     // What a car's move from ``a`` to ``b`` would drive it into: another ahead of it that it
     // would go further into (so two that came to overlap -- come into sight so -- can draw
     // apart, the one in front going on).
-    const blocking = (id, a, b, reach, dir = 1, slow = false) => {
+    const blocking = (id, a, b, reach, dir = 1, slow = false, vNow = 0, passTold = false) => {
       let who = null;
       const fx = -Math.sin(a.yaw) * dir, fz = -Math.cos(a.yaw) * dir;
       // (Behind one going its own way -- the car ahead in a queue -- no nearer than ``queue_gap_m``,
@@ -3355,6 +3355,10 @@ export class Drivers {
         // (In its own lane: one alongside in the next lane is passed at a hand's width as ever.)
         // (At a queue's pace: a car that cannot stop in time still hits what it hits.)
         const queued = slow && dir > 0 && oyaw !== undefined && Math.cos(oyaw - a.yaw) > 0.7 && Math.abs((o[0] - a.x) * fz - (o[1] - a.z) * fx) < 1.3;
+        // (Moving off behind one that is itself moving off as fast: they go together. It is where
+        // the one ahead WAS that this step is tried against -- a queue stood close was held car
+        // by car until each had drawn clear of the next.)
+        if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.05) <= 0) return; }
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
         if (later <= 0) return;
@@ -3362,7 +3366,9 @@ export class Drivers {
         if (later > into(a.body, ob, room) + 1e-4) who = oid;
       };
       near(b.x, b.z, reach + T.queue_gap_m, (oid) => { const o = pos.get(oid); test(oid, o.body, o.yaw); });
-      for (let k = 0; k < others.length; k += 1) test(others[k].id, others[k].body, blockers[k].yaw);
+      // (A parked car the page told of never stops a car dead: it is seen ahead and gone round, or
+      // passed as it is -- ``passTold``; stopped at by this last check it headed 15 stalls a run.)
+      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
       return who;
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
@@ -3631,7 +3637,7 @@ export class Drivers {
             near(out.x, out.z, 8, (oid) => {
               if (jammed || oid === c.id) return;
               const op = pos.get(oid), ost = this.cars.get(oid);
-              if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) jammed = true;
+              if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) { jammed = true; st.waitsOn = oid; }
             });
             // (Not a parked car the page has told of -- ``told``: that is gone round on the far
             // side of the junction, not a street stood full; held for it, nobody entered at all.)
@@ -3710,7 +3716,7 @@ export class Drivers {
               if (!o.entered && this.cars.get(o.id)?.reason === "the car ahead") continue;
               if (!crosses(claim, o)) continue;
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
-              if (v < target) { target = v; reason = "giving way"; }
+              if (v < target) { target = v; reason = "giving way"; st.waitsOn = o.id; }
               break;
             }
           }
@@ -3761,7 +3767,19 @@ export class Drivers {
         // off its bumper at 28 mph for as long as that lasted, and drove into it the moment it
         // stopped short -- three of seven crashes in three minutes of a weekday morning, 2026-11-21.
         // Short of its room it is slower than the one ahead until it has it.)
-        const v = Math.max(0, Math.min(lead < 1.5 ? Infinity : Math.max(lead - 2, lead + (gap - st.v * headway * T.follow_share) / T.follow_s), lead + gap / headway, Math.sqrt(2 * T.brake * Math.max(0, gap)) + lead));
+        // A queue moves off TOGETHER (the owner, 12-13: "all cars in a queue ... starting movement
+        // at the same time and just keeping space between rather than each waiting for the one
+        // ahead"). Stood nearer than its standing room (``gap`` < 0: set there, or crept up), a
+        // car was held until the one ahead had drawn the whole room clear -- 6 and 7 s behind a
+        // crawling line. With a queue's room to its bumper it goes as the one ahead goes, a
+        // little slower once they are rolling (the room comes back), from the moment that one moves.
+        const bumper = gap + T.gap_m;
+        // (Nearer than half a queue's room -- squeezed there by the last pass, the drawn car set back
+        // from where the rules had it -- it still goes when the one ahead goes, a little slower so
+        // the room opens: stood until that one had drawn the whole room clear, each car of a queue
+        // moved off seconds after the one before. 12-13.)
+        const close = gap >= 0 ? lead + gap / headway : Math.max(0, lead - (bumper < T.queue_gap_m * 0.5 ? T.reopen_ms : lead < T.queue_pace_ms ? 0 : Math.min(T.reopen_ms, -gap / headway)));
+        const v = Math.max(0, Math.min(lead < 1.5 ? Infinity : Math.max(lead - 2, lead + (gap - st.v * headway * T.follow_share) / T.follow_s), close, Math.sqrt(2 * T.brake * Math.max(0, gap)) + lead));
         if (v < target) { target = v; reason = "the car ahead"; st.leader = o.id; }
         // (The one ahead stopped dead -- hit, or shut in: as hard as it takes, not the usual braking.)
         if (st.v > lead + 0.5 && gap < 30) hard = Math.max(hard, (st.v * st.v - lead * lead) / (2 * Math.max(0.4, gap - 0.5)));
@@ -3837,7 +3855,7 @@ export class Drivers {
             stop = true;
           };
           near(q.x, q.z, c.length + 6, (oid) => { if (oid === c.id) return; const o = pos.get(oid); if (into(mine, o.body) > 0.12) tryOne(oid, o, this.cars.get(oid)); });
-          for (let k = 0; k < others.length; k += 1) if (into(mine, others[k].body) > 0.12) tryOne(others[k].id, blockers[k], null);
+          for (let k = 0; k < others.length; k += 1) if (!(blockers[k].told && st.passTold > tsec) && into(mine, others[k].body) > 0.12) tryOne(others[k].id, blockers[k], null);
           if (stop) break;
         }
       }
@@ -3848,9 +3866,11 @@ export class Drivers {
       for (let k = 0; k < blockers.length; k += 1) {
         const o = blockers[k];
         if (dodging && st.hold?.id === `blocker:${k}`) continue;
+        if (o.told && st.passTold > tsec) continue;
         const dx = o.x - here.x, dz = o.z - here.z;
         const fwd = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
         if (fwd <= 0 || fwd > T.look_m || lat > 1.9) continue;
+        st.blockerKind = o.kind || (o.told ? "parked (told)" : "?");
         const gap = fwd - (c.length + (o.length || 4.5)) / 2 - T.gap_m, ov = Math.max(0, o.v || 0);
         const v = Math.max(0, Math.min(ov + gap / headway, Math.sqrt(2 * T.brake * Math.max(0, gap)) + ov));
         if (v < target) { target = v; reason = "the car ahead"; st.leader = null; st.byBlocker = ov < 0.5; }
@@ -4026,6 +4046,11 @@ export class Drivers {
         if (st.holdT >= T.dodge_after_s * S.patience && tsec >= (st.nextDodge || 0)) {
           st.nextDodge = tsec + 0.7;
           const plan = this.planDodge(c, st, here, hold, { near, pos, people, blockers });
+          // A parked car the page told of (``told``: one a passing car's body stayed into) with
+          // no room to go round it, or not in this driver's way at all by its own lane: passed as
+          // it is. The lane is where the lane is and the parked car where parked cars are; stood
+          // for it, the street stood behind (33 of 196 half-minute stalls headed so, 12-13).
+          if (!plan && typeof hold.id === "string" && hold.id.startsWith("blocker:") && blockers[Number(hold.id.slice(8))]?.told && (this.lastNoWay === "room" || this.lastNoWay === "not_in_way")) { st.passTold = tsec + T.pass_told_s; this.tally.passed_told = (this.tally.passed_told || 0) + 1; }
           if (plan) {
             st.dodgeTo = plan.to; st.hold = { ...hold }; st.holdT = 0;
             if (hold.slow >= 0) this.tally.passes = (this.tally.passes || 0) + 1; else { this.tally.dodges += 1; const k = `round_${String(hold.id).split(":")[0]}`; this.tally[k] = (this.tally[k] || 0) + 1; }
@@ -4127,6 +4152,11 @@ export class Drivers {
           out.push({ id: c.id, d: st.d, v: -st.rv, reason: "backing up", reversing: true, route: st.route });
           continue;
         }
+        // (No room to back either, time after time: the way round is given up for a while -- a
+        // car tried to back out of a queue for 55 s, stood across a junction's way out, 12-13 --
+        // and a parked car it was going round is passed as it is.)
+        st.backFails = (st.backFails || 0) + 1;
+        if (st.backFails >= 3) { st.backFails = 0; st.dodgeTo = 0; st.hold = null; st.nextDodge = tsec + T.pass_told_s; st.passTold = tsec + T.pass_told_s; this.tally.gave_up_backing = (this.tally.gave_up_backing || 0) + 1; }
         st.dodge = was; st.backUp = 0; st.noBack = tsec + 1; st.rv = 0; st.gearT = 0; st.forwardAt = tsec + T.gear_s;
       }
       if (st.forwardAt > tsec && st.v < 0.15) target = 0;   // (into forward gear)
@@ -4153,7 +4183,7 @@ export class Drivers {
         next.body = bodies(next, c.length, c.width || 1.9);
         // (Held where it is drawn -- holdDrawn: the page's last pass found it up against ``heldBy``
         // as the two are drawn, which the rules' own picture of them did not show.)
-        const who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms);
+        const who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
         if (who) {
           const op = pos.get(who), ost = this.cars.get(who);
           // Do not disguise an unavoidable physical impact as an instantaneous stop. The
@@ -4179,6 +4209,7 @@ export class Drivers {
           }
           st.dodge = was;
           st.v = 0; reason = "blocked"; st.blocked = (st.blocked || 0) + dt; st.blockedBy = who;
+          if (typeof who === "string" && who.startsWith("blocker:")) st.blockerKind = blockers[Number(who.slice(8))]?.kind || (blockers[Number(who.slice(8))]?.told ? "parked (told)" : "?");
           st.reason = reason; st.leader = who;
           const other = this.cars.get(who);
           // Two in each other's way (it should not come to that): the one with the lower id backs
@@ -4330,7 +4361,7 @@ export class Drivers {
     const fx = -Math.sin(here.yaw), fz = -Math.cos(here.yaw), rx = -fz, rz = fx;
     const dx = hold.x - here.x, dz = hold.z - here.z, fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
     const need = c.width / 2 + hold.hw + T.dodge_clear_m;
-    const no = (why) => { this.tally[`no_way_round_${why}`] = (this.tally[`no_way_round_${why}`] || 0) + 1; return null; };
+    const no = (why) => { this.tally[`no_way_round_${why}`] = (this.tally[`no_way_round_${why}`] || 0) + 1; this.lastNoWay = why; return null; };
     if (Math.abs(lat) >= need) return no("not_in_way");   // not in the way after all
     const off0 = st.side(half, cls, park, i, route);
     // As far right as the kerb where nothing parks, else the edge of the parked cars; as far
@@ -4599,11 +4630,17 @@ export class Drivers {
   stop(id, hit) { const st = this.cars.get(id); if (st) { st.hit = hit; st.v = 0; } }
   //: A car's distance along its leg and its speed, while it is driven here.
   stateOf(id) { return this.cars.get(id) || null; }
-  //: ``id`` is held where it stands a moment (0.3 s, renewed by the page each frame it still holds):
+  //: ``id`` is held where it stands a moment (0.12 s, renewed by the page each frame it still holds):
   //: as drawn it is up against ``by`` -- a body turned as it swings, a car set over onto the road,
   //: a parked car's corner -- though the rules' own picture has the two apart. Blocked, as by
   //: anything it would drive into: it waits, backs off a knot, and is put on past one that lasts.
-  holdDrawn(id, by) { const st = this.cars.get(id); if (st) { st.heldDrawn = (this.nowS || 0) + 0.3; st.heldBy = by; } }
+  holdDrawn(id, by) {
+    const st = this.cars.get(id), o = this.cars.get(by), now = this.nowS || 0;
+    // (Never held for one that is itself waiting on this car -- blocked by it, or held for it:
+    // the two stood a minute and more each for the other, the street behind them. 12-13.)
+    if (!st || (o && (o.blockedBy === id || (o.heldDrawn > now && o.heldBy === id)))) return;
+    st.heldDrawn = now + 0.12; st.heldBy = by;
+  }
   //: A car is where it is DRAWN (2026-12-12). The page draws each car on from where it drew it
   //: last -- no faster than its wheels go, never through a wall, off the road or into another
   //: (view.mjs glideCar, the close lock, solid.mjs) -- so a car can be drawn short of where the
