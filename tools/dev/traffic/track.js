@@ -33,7 +33,7 @@ const chain = (id) => {
   const hops = []; let cur = id;
   for (let k = 0; k < 7 && cur !== null && cur !== undefined; k += 1) {
     const st = D.cars.get(cur), v = byId.get(cur);
-    hops.push({ id: String(cur).slice(-14), reason: st?.reason ?? (v ? (v.parked ? "parked" : "not driven") : "?"), v: st ? r1(st.v) : null, stood: st ? Math.round(st.stood || 0) : null, held: st && st.heldDrawn > (D.nowS || 0) ? String(st.heldBy).slice(-14) : undefined, ends: v ? Math.round(v.ends ?? -1) : undefined, onRoad: v ? roadAt(v.x, v.z) : undefined, model: v?.model });
+    hops.push({ id: String(cur).slice(-14), reason: st ? `${st.reason}${st.reason === "the car ahead" && (st.leader === null || st.leader === undefined) && st.blockerKind ? ` [${st.blockerKind}]` : ""}` : (v ? (v.parked ? "parked" : "not driven") : "?"), v: st ? r1(st.v) : null, stood: st ? Math.round(st.stood || 0) : null, held: st && st.heldDrawn > (D.nowS || 0) ? String(st.heldBy).slice(-14) : undefined, ends: v ? Math.round(v.ends ?? -1) : undefined, onRoad: v ? roadAt(v.x, v.z) : undefined, model: v?.model });
     const next = st ? (st.heldDrawn > (D.nowS || 0) ? st.heldBy : st.blockedBy ?? st.leader ?? (/giving way$|way out/.test(st.reason || "") ? st.waitsOn : null) ?? null) : null;
     if (next === null || next === undefined || hops.some((h) => h.id === String(next).slice(-14))) break;
     cur = next;

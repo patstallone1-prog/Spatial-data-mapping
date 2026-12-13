@@ -10072,11 +10072,11 @@ diffuseColor.rgb *= kbCloth;`);
     // (Your pets out of doors: stopped for as someone in the road is.)
     for (const o of animalsUI?.obstacles() || []) obstacles.push(o);
     // In the way of the city's cars, and solid to them: your car, the route buses, your cab.
-    const blockers = car.active ? [{ x: car.x, z: car.z, yaw: car.yaw, v: car.speed, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2], width: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[0] }] : [];
+    const blockers = car.active ? [{ x: car.x, z: car.z, yaw: car.yaw, v: car.speed, length: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[2], width: (VEHICLE_DIMS[car.model] || VEHICLE_DIMS.sedan)[0], kind: "your car" }] : [];
     for (const b of [...routeBuses, ...(taxi.at ? [taxi.at] : []), ...(patrol.at ? [patrol.at] : [])]) {
       if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[b.model || "bus"] || VEHICLE_DIMS.sedan;
-      blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.dwelling ? 0 : b.speed || 0, length: bl, width: bw });
+      blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.dwelling ? 0 : b.speed || 0, length: bl, width: bw, kind: b.dwelling ? "a bus at its stop" : "a bus, cab or patrol" });
     }
     // A wreck stands in the lane, and what has come for it beside it: gone round (Drivers' dodge).
     scenes.step(Math.min(dt, 0.1), now, tsec);
@@ -10088,22 +10088,22 @@ diffuseColor.rgb *= kbCloth;`);
     for (const w of vehicles) {
       if (!w.wrecked || w.towed || Math.abs(w.x - focus.x) > SIM_M || Math.abs(w.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[w.model] || VEHICLE_DIMS.sedan;
-      blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: bl, width: bw });
+      blockers.push({ x: w.x, z: w.z, yaw: w.yaw, v: 0, length: bl, width: bw, kind: "a wreck" });
     }
     for (const b of [...scenes.vehicles(), ...refuse.vehicles(), ...sweepers.vehicles()]) {
       if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS[b.model] || VEHICLE_DIMS.sedan;
-      blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.speed || 0, length: bl + (b.towing ? 5 : 0), width: bw });
+      blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.speed || 0, length: bl + (b.towing ? 5 : 0), width: bw, kind: `street work (${b.model || "?"})` });
     }
     // The scene's holds (crash-scene.mjs): the ambulance at work stops everyone coming up to it until
     // it has gone; someone lying hurt in the road is solid, passed slowly and wide or waited for.
     D.holds = scenes.holds().filter((h) => h.kind !== "hurt" || ctx.onRoad?.(h.x, h.z));
-    for (const h of D.holds) if (h.kind === "hurt" && Math.abs(h.x - focus.x) < SIM_M && Math.abs(h.z - focus.z) < SIM_M) blockers.push({ x: h.x, z: h.z, yaw: 0, v: 0, length: 1.8, width: 1.8 });
+    for (const h of D.holds) if (h.kind === "hurt" && Math.abs(h.x - focus.x) < SIM_M && Math.abs(h.z - focus.z) < SIM_M) blockers.push({ x: h.x, z: h.z, yaw: 0, v: 0, length: 1.8, width: 1.8, kind: "someone hurt" });
     // Someone getting out of a parked car, or walking round it in the road (alightFrom): solid to
     // the traffic, which slows and stops for them as for anyone in its way.
     if (globalThis.__kerbsideFixes1212 !== false) for (const st of alighting.values()) {
       if (!st.pos || (st.phase !== "exit" && st.phase !== "round") || now - st.seen > 500) continue;
-      blockers.push({ x: st.pos.x, z: st.pos.z, yaw: 0, v: 0, length: 1.0, width: 1.0 });
+      blockers.push({ x: st.pos.x, z: st.pos.z, yaw: 0, v: 0, length: 1.0, width: 1.0, kind: "someone getting out" });
     }
     // What stood in a driven car's way as drawn last frame and is not driven itself (solid.mjs
     // inWay: a parked car out in the lane, one left standing): stopped short of, and gone round.

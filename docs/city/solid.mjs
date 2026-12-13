@@ -265,6 +265,10 @@ export function createSolid(opts = {}) {
           const ab = (b.x - a.x) * A.fx + (b.z - a.z) * A.fz, ba = (a.x - b.x) * B.fx + (a.z - b.z) * B.fz;
           [mover, other] = ab > ba ? [a, b] : [b, a];
         }
+        // (One pulling out of, or in to, its own spot is the one to give way -- its driver waits
+        // for the lane to be clear, fleet.mjs startHold. A car passing was held for it while it
+        // was blocked by that car: both stood a minute, 12-13.)
+        if (mover.sim && other.sim && (other.ends ?? 99) < S.road_ends_m && (mover.ends ?? 99) >= S.road_ends_m) { stats.car_brush += 1; continue; }
         const M = boxes.get(mover.id), O = boxes.get(other.id);
         let back = 0;
         Object.assign(TB, M);
