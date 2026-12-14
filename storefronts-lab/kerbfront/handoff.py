@@ -14,7 +14,7 @@ import json
 import math
 from collections import defaultdict
 
-from .config import AREAS, OUT
+from .config import DEFAULT_AREA, AREAS, OUT
 from .faces import _simplified_ring, buildings_from_datasf
 from .geo import Frame
 from .sources import datasf
@@ -66,7 +66,7 @@ def program(bd, ring, tenants: list[dict], picks: dict[str, list],
     return prog
 
 
-def run(area: str = "marina-union", corridor: str | None = None) -> dict:
+def run(area: str = DEFAULT_AREA, corridor: str | None = None) -> dict:
     out = OUT / area
     biz = json.loads((out / "businesses.json").read_text())
     fj = json.loads((out / "faces.json").read_text())

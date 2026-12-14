@@ -1,0 +1,597 @@
+{
+ "model": "athleta",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 1: 1 views",
+ "notes": "Parts are placed by the grid as drawn, after the earlier shift was shown to be wrong. Past about 12.9 m the grid shows the blue Victorian neighbour with Starbucks, so no parts were given there, although the record lists Athleta to 15.2. The first upper window and the left display window are mostly hidden by the ficus; the module was carried through from photo 2. The cornice and parapet are estimated from the LiDAR height of 9.7 m.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 10.5,
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.1
+    },
+    {
+     "v": 4.1,
+     "h": 5.6
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.35,
+    "depth": 0.25,
+    "colour": "#ece4cf",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.8,
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#e3c98c",
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#ece6d6",
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "up:w",
+     "kind": "window",
+     "u": -0.5,
+     "v": 5.45,
+     "w": 1.45,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "glazing": "grid",
+     "frame_colour": "#ece6d6",
+     "pane_colour": "#3a3d3c",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "up:w",
+     "kind": "window",
+     "u": 3.05,
+     "v": 5.45,
+     "w": 1.45,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "glazing": "grid",
+     "frame_colour": "#ece6d6",
+     "pane_colour": "#3a3d3c",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "up:w",
+     "kind": "window",
+     "u": 6.6,
+     "v": 5.45,
+     "w": 1.45,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "glazing": "grid",
+     "frame_colour": "#ece6d6",
+     "pane_colour": "#3a3d3c",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "up:w",
+     "kind": "window",
+     "u": 10.15,
+     "v": 5.45,
+     "w": 1.45,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "glazing": "grid",
+     "frame_colour": "#ece6d6",
+     "pane_colour": "#3a3d3c",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "jl:door",
+     "kind": "door",
+     "u": 9.95,
+     "v": 0.0,
+     "w": 1.0,
+     "h": 2.6,
+     "shape": "rect",
+     "colour": "#1f2120",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [
+    {
+     "v": 5.3,
+     "h": 0.15,
+     "colour": "#ece6d6",
+     "depth": 0.08,
+     "id": "w1:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [
+    {
+     "v0": 0.0,
+     "v1": 5.3,
+     "colour": "#e8e2d2",
+     "material": "smooth_render",
+     "id": "w1:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-athleta",
+     "business_id": "mb-03902306096d",
+     "category": "clothing",
+     "brand": null,
+     "name": "Athleta",
+     "u0": 0,
+     "u1": 9.7,
+     "band_h": 3.95,
+     "material": "smooth_render",
+     "palette": {
+      "wall": "#e8e2d2",
+      "accent": "#1e1f1f",
+      "frame": "#1e1f1f",
+      "base": "#d9d2c0",
+      "letter": "#f4f2ec",
+      "metal": "#2a2b2b",
+      "glass": "#4a5558"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "ath:g0",
+       "kind": "window",
+       "u": 0.0,
+       "v": 0.15,
+       "w": 1.7,
+       "h": 3.75,
+       "transom_fraction": 0.3,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "ath:t1",
+       "kind": "window",
+       "u": 2.6,
+       "v": 2.55,
+       "w": 2.0,
+       "h": 1.35,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "ath:door",
+       "kind": "door",
+       "u": 2.7,
+       "v": 0.0,
+       "w": 1.8,
+       "h": 2.5,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "ath:g2",
+       "kind": "window",
+       "u": 5.6,
+       "v": 0.15,
+       "w": 3.1,
+       "h": 3.75,
+       "transom_fraction": 0.35,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "ath-letters",
+       "kind": "window_vinyl",
+       "u": 2.7,
+       "v": 2.6,
+       "w": 1.8,
+       "h": 0.35,
+       "offset": 0,
+       "thick": 0.01,
+       "bg": "#3a3d3c",
+       "edge_colour": "#3a3d3c",
+       "layers": [
+        {
+         "type": "text",
+         "text": "ATHLETA",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.8,
+         "fill": "#f4f2ec",
+         "font": "Futura, \"Trebuchet MS\", sans-serif",
+         "weight": 500
+        }
+       ]
+      },
+      {
+       "id": "ath-addr",
+       "kind": "letters",
+       "u": 3.3,
+       "v": 4.0,
+       "w": 0.6,
+       "h": 0.2,
+       "offset": 0.02,
+       "thick": 0.02,
+       "bg": "#e8e2d2",
+       "edge_colour": "#e8e2d2",
+       "layers": [
+        {
+         "type": "text",
+         "text": "2226",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.8,
+         "fill": "#8a8070",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.0,
+       "u1": 12.9,
+       "v": 4.5,
+       "w": 0.4
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 1.95,
+       "u1": 2.25,
+       "v": 3.35,
+       "w": 0.4
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 5.05,
+       "u1": 5.35,
+       "v": 3.35,
+       "w": 0.4
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 9.55,
+       "u1": 9.85,
+       "v": 3.35,
+       "w": 0.4
+      }
+     ],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1193630431567330"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+      "confidence": 0.5,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-opus-w1-1",
+     "business_id": null,
+     "category": "shop",
+     "brand": null,
+     "name": "The Junior League of San Francisco",
+     "u0": 9.7,
+     "u1": 12.9,
+     "band_h": 3.95,
+     "material": "smooth_render",
+     "palette": {
+      "wall": "#e8e2d2",
+      "accent": "#1e1f1f",
+      "frame": "#1e1f1f",
+      "base": "#d9d2c0",
+      "letter": "#f4f2ec",
+      "metal": "#2a2b2b",
+      "glass": "#3a3d3c"
+     },
+     "door_style": null,
+     "openings": [],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "jl-sign",
+       "kind": "board",
+       "u": 10.6,
+       "v": 2.5,
+       "w": 1.15,
+       "h": 0.5,
+       "offset": 0.03,
+       "thick": 0.03,
+       "bg": "#2a2b2b",
+       "edge_colour": "#2a2b2b",
+       "layers": [
+        {
+         "type": "text",
+         "text": "THE JUNIOR LEAGUE",
+         "x": 0.5,
+         "y": 0.3,
+         "size": 0.3,
+         "fill": "#f4f2ec",
+         "font": "Georgia, serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "SAN FRANCISCO",
+         "x": 0.5,
+         "y": 0.72,
+         "size": 0.3,
+         "fill": "#f4f2ec",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ]
+      },
+      {
+       "id": "jl-arrow",
+       "kind": "board",
+       "u": 9.8,
+       "v": 2.45,
+       "w": 0.6,
+       "h": 0.15,
+       "offset": 0.03,
+       "thick": 0.02,
+       "bg": "#1e1f1f",
+       "edge_colour": "#1e1f1f",
+       "layers": [
+        {
+         "type": "text",
+         "text": "ATHLETA",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#f4f2ec",
+         "font": "Futura, sans-serif",
+         "weight": 500
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "gooseneck",
+       "u0": 12.5,
+       "u1": 12.8,
+       "v": 3.35,
+       "w": 0.4
+      }
+     ],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1193630431567330"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+      "confidence": 0.5,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "tree-1",
+     "kind": "tree",
+     "u": 0.4,
+     "w": 7.0,
+     "r": 3.5,
+     "trunk_h": 3.0,
+     "colour": "#4f6a3c",
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1193630431567330"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

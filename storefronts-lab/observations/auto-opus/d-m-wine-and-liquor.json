@@ -1,0 +1,1388 @@
+{
+ "model": "d-m-wine-and-liquor",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 3 views; wall 0: 4 views",
+ "notes": "Bay heights were corrected from the grid: base v 3.5-3.9, navy panel band v 4.0-4.5, glass v 4.8-7.0. Bay projection is estimated from the angled photos. The corner neon blade belongs to the Sacramento side and is omitted. In 2026 the door is behind a shutter; it is shown open as in the 2021 photo. | The grid image is compressed: it shows the blue facade as about 14.5 m between u\u22483.7 and 18.2, and the eave at about 7 m. This conflicts with the 20.86 m wall and the 8.8 m LiDAR roof, so all positions come from photo 2, with corners at u=0 (Fillmore) and u=20.86 (grey neighbour). Upper windows are irregularly spaced, so each is given separately. The bay's cap merges into the stepped cornice. The BaySubs awning runs slightly onto the neighbour and is clipped at 20.86. BaySubs and D&M lettering are kept because both appear in the 2026 photos. The sidewalk tables are visible in the photos but no",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 8.8,
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 3.6
+    },
+    {
+     "v": 3.6,
+     "h": 4.4
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.35,
+    "depth": 0.3,
+    "colour": "#efe6c8",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.8,
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#5a9bcb",
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#efe6c8",
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [
+    {
+     "id": "flat-door",
+     "kind": "door",
+     "u": 0.25,
+     "v": 0.0,
+     "w": 0.7,
+     "h": 2.3,
+     "shape": "rect",
+     "colour": "#e8e2d0",
+     "glazed": false
+    },
+    {
+     "id": "bay-left",
+     "kind": "bay",
+     "u": 0.7,
+     "w": 2.3,
+     "v0": 3.5,
+     "v1": 7.3,
+     "v": 4.75,
+     "h": 2.25,
+     "projection": 0.55,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#5a9bcb",
+     "trim_colour": "#efe6c8",
+     "cap": {
+      "h": 0.25,
+      "colour": "#efe6c8",
+      "crest_h": 0.15,
+      "crest_w": 0.4
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bay-right",
+     "kind": "bay",
+     "u": 4.3,
+     "w": 3.4,
+     "v0": 3.5,
+     "v1": 7.3,
+     "v": 4.75,
+     "h": 2.25,
+     "projection": 0.7,
+     "front_share": 0.45,
+     "mullions": [
+      1,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#5a9bcb",
+     "trim_colour": "#efe6c8",
+     "cap": {
+      "h": 0.25,
+      "colour": "#efe6c8",
+      "crest_h": 0.15,
+      "crest_w": 0.4
+     },
+     "projection_from": "photos"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [
+    {
+     "v": 7.35,
+     "h": 0.12,
+     "colour": "#2c3e7a",
+     "motif": "dentil",
+     "motif_colour": "#efe6c8",
+     "spacing": 0.15,
+     "depth": 0.03,
+     "id": "w3:fri0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [
+    {
+     "v": 7.55,
+     "h": 0.25,
+     "colour": "#2c3e7a",
+     "depth": 0.06,
+     "id": "w3:bel0"
+    },
+    {
+     "v": 7.9,
+     "h": 0.2,
+     "colour": "#5a3e6e",
+     "depth": 0.06,
+     "id": "w3:bel1"
+    },
+    {
+     "v": 8.15,
+     "h": 0.15,
+     "colour": "#2c3e7a",
+     "depth": 0.08,
+     "id": "w3:bel2"
+    },
+    {
+     "v": 3.6,
+     "h": 0.15,
+     "colour": "#1f2c55",
+     "depth": 0.05,
+     "id": "w3:bel3"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [
+    {
+     "v0": 0.0,
+     "v1": 0.45,
+     "colour": "#7a3a2e",
+     "material": "brick",
+     "id": "w3:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [
+    {
+     "shape": "rect",
+     "u": 3.65,
+     "v": 5.35,
+     "w": 0.5,
+     "h": 0.5,
+     "colour": "#d9c27a",
+     "depth": 0.04,
+     "id": "w3:orn0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-d-m-wine-and-liquor",
+     "business_id": "mb-3b1b7ee3dd73",
+     "category": "corner_store",
+     "brand": null,
+     "name": "D&M Wine and Liquor",
+     "u0": 1.0,
+     "u1": 9.09,
+     "band_h": 3.6,
+     "material": "stucco",
+     "palette": {
+      "wall": "#5a9bcb",
+      "accent": "#2b3f8c",
+      "frame": "#d8d8d4",
+      "base": "#7a3a2e",
+      "letter": "#6b1f2a",
+      "metal": "#c9cbc8",
+      "glass": "#4a5558"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "dm-shutter-l",
+       "kind": "door",
+       "u": 1.2,
+       "v": 0.45,
+       "w": 1.5,
+       "h": 2.0,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      },
+      {
+       "id": "dm-door",
+       "kind": "door",
+       "u": 2.8,
+       "v": 0.0,
+       "w": 1.9,
+       "h": 2.45,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "dm-shutter-r",
+       "kind": "door",
+       "u": 4.85,
+       "v": 0.45,
+       "w": 3.1,
+       "h": 2.0,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "flat_canopy",
+       "u0": 1.0,
+       "u1": 8.2,
+       "v": 2.65,
+       "depth_m": 0.2,
+       "drop_m": 0.2,
+       "valance_h": 0.15,
+       "colour": "#2b3f8c",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#efe6c8",
+       "font": "Georgia, serif",
+       "sides": false,
+       "id": "sf-d-m-wine-and-liquor:awn0"
+      }
+     ],
+     "extra_signs": [
+      {
+       "kind": "board",
+       "u": 1.0,
+       "v": 2.72,
+       "w": 6.7,
+       "h": 0.85,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": "#f1ead2",
+       "edge_colour": "#2b3f8c",
+       "layers": [
+        {
+         "type": "text",
+         "text": "D&M",
+         "x": 0.1,
+         "y": 0.5,
+         "size": 0.4,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "Fine Wines and Spirits",
+         "x": 0.58,
+         "y": 0.35,
+         "size": 0.42,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "Since 1935",
+         "x": 0.55,
+         "y": 0.78,
+         "size": 0.25,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ],
+       "id": "sf-d-m-wine-and-liquor:ext0"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "2337680960299438",
+       "250356270070033",
+       "3910641692390510",
+       "4535065806711598",
+       "699426481617714"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+      "confidence": 0.68,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "pole",
+     "u": 8.6,
+     "w": 0.3,
+     "r": 0.15,
+     "trunk_h": 8.0,
+     "colour": "#c9c6bd",
+     "edge": 3,
+     "id": "opus-stre-3-0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337680960299438",
+     "250356270070033",
+     "3910641692390510",
+     "4535065806711598",
+     "699426481617714"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.colour",
+   "value": "#5f9fcd",
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.trim_colour",
+   "value": "#efe9cf",
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.openings",
+   "value": [
+    {
+     "id": "w1",
+     "kind": "window",
+     "u": 1.65,
+     "v": 4.7,
+     "w": 2.15,
+     "h": 2.6,
+     "shape": "rect",
+     "mullions": [
+      2,
+      1
+     ],
+     "frame_colour": "#8a2a2e",
+     "pane_colour": "#9fb0b0",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "bay1",
+     "kind": "bay",
+     "u": 4.8,
+     "w": 2.7,
+     "v0": 3.85,
+     "v1": 7.7,
+     "v": 4.75,
+     "h": 2.6,
+     "projection": 0.6,
+     "front_share": 0.5,
+     "mullions": [
+      3,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#5f9fcd",
+     "trim_colour": "#efe9cf",
+     "cap": {
+      "h": 0.3,
+      "colour": "#efe9cf",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "w3",
+     "kind": "window",
+     "u": 8.2,
+     "v": 4.7,
+     "w": 2.55,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      2,
+      1
+     ],
+     "frame_colour": "#8a2a2e",
+     "pane_colour": "#9fb0b0",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "w4",
+     "kind": "window",
+     "u": 12.2,
+     "v": 4.7,
+     "w": 2.6,
+     "h": 2.65,
+     "shape": "rect",
+     "mullions": [
+      2,
+      1
+     ],
+     "frame_colour": "#8a2a2e",
+     "pane_colour": "#9fb0b0",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w5",
+     "kind": "window",
+     "u": 17.9,
+     "v": 4.7,
+     "w": 1.8,
+     "h": 2.7,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#8a2a2e",
+     "pane_colour": "#9fb0b0",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "d0",
+     "kind": "door",
+     "u": 8.9,
+     "v": 0.0,
+     "w": 1.9,
+     "h": 2.3,
+     "shape": "rect",
+     "colour": "#5f9fcd",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.friezes",
+   "value": [
+    {
+     "v": 3.5,
+     "h": 0.1,
+     "colour": "#2c3e78",
+     "motif": "dentil",
+     "motif_colour": "#efe9cf",
+     "spacing": 0.15,
+     "depth": 0.04,
+     "id": "w0:fri0"
+    },
+    {
+     "v": 7.7,
+     "h": 0.15,
+     "colour": "#5f9fcd",
+     "motif": "dentil",
+     "motif_colour": "#efe9cf",
+     "spacing": 0.15,
+     "depth": 0.04,
+     "id": "w0:fri1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.belts",
+   "value": [
+    {
+     "v": 3.55,
+     "h": 0.3,
+     "colour": "#2c3e78",
+     "depth": 0.08,
+     "id": "w0:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.bands",
+   "value": [
+    {
+     "v0": 0.0,
+     "v1": 3.5,
+     "colour": "#5f9fcd",
+     "material": "wood_siding",
+     "id": "w0:ban0"
+    },
+    {
+     "v0": 7.85,
+     "v1": 8.2,
+     "colour": "#2c3e78",
+     "material": "stucco",
+     "id": "w0:ban1"
+    },
+    {
+     "v0": 8.2,
+     "v1": 8.5,
+     "colour": "#6e6a8a",
+     "material": "stucco",
+     "id": "w0:ban2"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.balconies",
+   "value": [
+    {
+     "u": 8.0,
+     "w": 4.2,
+     "v": 4.2,
+     "depth": 0.8,
+     "rail": "bars",
+     "rail_h": 1.0,
+     "colour": "#8a8c88",
+     "h": 1.0,
+     "id": "w0:bal0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.ornaments",
+   "value": [
+    {
+     "shape": "rect",
+     "u": 0.95,
+     "v": 5.8,
+     "w": 0.6,
+     "h": 0.55,
+     "colour": "#efe9cf",
+     "depth": 0.06,
+     "id": "w0:orn0"
+    },
+    {
+     "shape": "rect",
+     "u": 4.25,
+     "v": 5.8,
+     "w": 0.6,
+     "h": 0.55,
+     "colour": "#efe9cf",
+     "depth": 0.06,
+     "id": "w0:orn1"
+    },
+    {
+     "shape": "rect",
+     "u": 16.4,
+     "v": 5.8,
+     "w": 0.6,
+     "h": 0.55,
+     "colour": "#efe9cf",
+     "depth": 0.06,
+     "id": "w0:orn2"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-d-m-wine-and-liquor",
+     "business_id": "mb-3b1b7ee3dd73",
+     "category": "corner_store",
+     "brand": null,
+     "name": "D&M Wine and Liquor",
+     "u0": 1.0,
+     "u1": 9.09,
+     "band_h": 3.6,
+     "material": "stucco",
+     "palette": {
+      "wall": "#5a9bcb",
+      "accent": "#2b3f8c",
+      "frame": "#d8d8d4",
+      "base": "#7a3a2e",
+      "letter": "#6b1f2a",
+      "metal": "#c9cbc8",
+      "glass": "#4a5558"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "dm-shutter-l",
+       "kind": "door",
+       "u": 1.2,
+       "v": 0.45,
+       "w": 1.5,
+       "h": 2.0,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      },
+      {
+       "id": "dm-door",
+       "kind": "door",
+       "u": 2.8,
+       "v": 0.0,
+       "w": 1.9,
+       "h": 2.45,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "dm-shutter-r",
+       "kind": "door",
+       "u": 4.85,
+       "v": 0.45,
+       "w": 3.1,
+       "h": 2.0,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "flat_canopy",
+       "u0": 1.0,
+       "u1": 8.2,
+       "v": 2.65,
+       "depth_m": 0.2,
+       "drop_m": 0.2,
+       "valance_h": 0.15,
+       "colour": "#2b3f8c",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#efe6c8",
+       "font": "Georgia, serif",
+       "sides": false,
+       "id": "sf-d-m-wine-and-liquor:awn0"
+      }
+     ],
+     "extra_signs": [
+      {
+       "kind": "board",
+       "u": 1.0,
+       "v": 2.72,
+       "w": 6.7,
+       "h": 0.85,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": "#f1ead2",
+       "edge_colour": "#2b3f8c",
+       "layers": [
+        {
+         "type": "text",
+         "text": "D&M",
+         "x": 0.1,
+         "y": 0.5,
+         "size": 0.4,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "Fine Wines and Spirits",
+         "x": 0.58,
+         "y": 0.35,
+         "size": 0.42,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "Since 1935",
+         "x": 0.55,
+         "y": 0.78,
+         "size": 0.25,
+         "fill": "#6b1f2a",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ],
+       "id": "sf-d-m-wine-and-liquor:ext0"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "2337680960299438",
+       "250356270070033",
+       "3910641692390510",
+       "4535065806711598",
+       "699426481617714"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+      "confidence": 0.68,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-d-m-wine-and-liquor-w0",
+     "business_id": "mb-3b1b7ee3dd73",
+     "category": "corner_store",
+     "brand": null,
+     "name": "D&M Wine and Liquor",
+     "u0": 0,
+     "u1": 4.9,
+     "band_h": 3.5,
+     "material": "stucco",
+     "palette": {
+      "wall": "#5f9fcd",
+      "accent": "#2a5aa8",
+      "frame": "#d8d8d0",
+      "base": "#5f9fcd",
+      "letter": "#3a2a2a",
+      "metal": "#b8bab6",
+      "glass": "#4f5d63"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "dm:g0",
+       "kind": "window",
+       "u": 0.1,
+       "v": 0.3,
+       "w": 1.6,
+       "h": 2.2,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "retractable",
+       "u0": 0.0,
+       "u1": 1.9,
+       "v": 2.7,
+       "depth_m": 1.2,
+       "drop_m": 0.4,
+       "valance_h": 0.2,
+       "colour": "#2a5aa8",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#ffffff",
+       "font": "Arial, sans-serif",
+       "sides": false,
+       "id": "sf-d-m-wine-and-liquor-w0:awn0"
+      }
+     ],
+     "extra_signs": [
+      {
+       "kind": "board",
+       "u": 0.0,
+       "v": 2.7,
+       "w": 4.9,
+       "h": 0.8,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": "#efeedd",
+       "edge_colour": "#d8d4c0",
+       "layers": [
+        {
+         "type": "text",
+         "text": "D&M",
+         "x": 0.1,
+         "y": 0.4,
+         "size": 0.45,
+         "fill": "#b04a5a",
+         "font": "Georgia, serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "Fine Wines and Spirits",
+         "x": 0.6,
+         "y": 0.38,
+         "size": 0.4,
+         "fill": "#2a2424",
+         "font": "\"Palatino Linotype\", serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "Since 1935",
+         "x": 0.6,
+         "y": 0.78,
+         "size": 0.28,
+         "fill": "#2a2424",
+         "font": "\"Palatino Linotype\", serif",
+         "weight": 400
+        }
+       ],
+       "id": "sf-d-m-wine-and-liquor-w0:ext0"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 0,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1021367537024350",
+       "1799206747861198",
+       "195859902938869",
+       "201628922248098",
+       "498014338962870",
+       "639591017849001",
+       "807064100176439"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+      "confidence": 0.55,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-opus-w0-1",
+     "business_id": null,
+     "category": "shop",
+     "brand": null,
+     "name": "BaySubs & Deli",
+     "u0": 15.6,
+     "u1": 20.86,
+     "band_h": 3.5,
+     "material": "stucco",
+     "palette": {
+      "wall": "#5f9fcd",
+      "accent": "#8a1c2a",
+      "frame": "#6a2420",
+      "base": "#5f9fcd",
+      "letter": "#ffffff",
+      "metal": "#a0a0a0",
+      "glass": "#3e4448"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "bs:door",
+       "kind": "door",
+       "u": 16.7,
+       "v": 0.0,
+       "w": 1.1,
+       "h": 2.5,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "bs:g0",
+       "kind": "window",
+       "u": 17.9,
+       "v": 0.6,
+       "w": 2.8,
+       "h": 2.2,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "shed",
+       "u0": 14.7,
+       "u1": 20.86,
+       "v": 4.1,
+       "depth_m": 1.1,
+       "drop_m": 0.6,
+       "valance_h": 0.4,
+       "colour": "#8a1c2a",
+       "stripe": null,
+       "valance_text": "2486   BaySubs & Deli   SANDWICHES",
+       "text_colour": "#ffffff",
+       "font": "Arial, sans-serif",
+       "sides": true,
+       "id": "sf-opus-w0-1:awn0"
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [],
+     "edge": 0,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1021367537024350",
+       "1799206747861198",
+       "195859902938869",
+       "201628922248098",
+       "498014338962870",
+       "639591017849001",
+       "807064100176439"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+      "confidence": 0.55,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [
+    {
+     "id": "baysubs-sidewalk",
+     "kind": "sidewalk_strip",
+     "u0": 13.5,
+     "u1": 20.5,
+     "depth_m": 0.9,
+     "offset_m": 0.2,
+     "tables": "two_top",
+     "chair_colour": "#2a2a2a",
+     "plants": true,
+     "edge": 0
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "pole",
+     "u": 8.6,
+     "w": 0.3,
+     "r": 0.15,
+     "trunk_h": 8.0,
+     "colour": "#c9c6bd",
+     "edge": 3,
+     "id": "opus-stre-3-0"
+    },
+    {
+     "id": "planter1",
+     "kind": "planter",
+     "u": 11.6,
+     "w": 0.5,
+     "colour": "#b5774a",
+     "edge": 0
+    },
+    {
+     "id": "planter2",
+     "kind": "planter",
+     "u": 12.6,
+     "w": 0.5,
+     "colour": "#b5774a",
+     "edge": 0
+    },
+    {
+     "id": "a1",
+     "kind": "a_frame",
+     "u": 11.9,
+     "w": 0.5,
+     "edge": 0
+    },
+    {
+     "id": "pole1",
+     "kind": "pole",
+     "u": 0.6,
+     "w": 0.3,
+     "r": 0.15,
+     "colour": "#c8c4b8",
+     "edge": 0
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1021367537024350",
+     "1799206747861198",
+     "195859902938869",
+     "201628922248098",
+     "498014338962870",
+     "639591017849001",
+     "807064100176439"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

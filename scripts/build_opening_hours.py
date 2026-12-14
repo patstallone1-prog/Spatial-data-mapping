@@ -23,6 +23,7 @@ import argparse
 import json
 import math
 import re
+import sys
 import unicodedata
 import urllib.request
 from datetime import date
@@ -33,7 +34,7 @@ DATA = ROOT / "data" / "opening-hours"
 OUT = ROOT / "docs" / "city" / "opening-hours.json"
 #: The box the extracts cover: City mode's area (docs/city-neighbourhoods.json) and a little more.
 BOX = tuple(v + d for v, d in zip(json.loads((ROOT / "docs" / "city-neighbourhoods.json").read_text())["city_area_bbox"],
-                                  (-0.0015, -0.0015, 0.0015, 0.0015)))
+                                  (-0.0015, -0.0015, 0.0015, 0.0015), strict=True))
 #: The farthest a source's point may be from the building it is matched to (m): a mapped point is
 #: at the door or the middle of the shop, and a big building's middle can be 60 m from either.
 MATCH_M = 120
@@ -154,7 +155,24 @@ def read_atp(run: str) -> list[dict]:
     return out
 
 
-def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str] | None = None) -> dict:
+def google_hours(path: Path = DATA / "city-google.json") -> dict[str, dict]:
+    """Google Places answers for tenants the open sources left without hours
+    (scripts/fetch_google_hours.py), as {"<building>|<tenant>": chosen place}. Only a place that is
+    open, has hours, and is chosen by that script's rule."""
+    if not path.exists():
+        return {}
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from fetch_google_hours import choose
+    out = {}
+    for key, row in json.loads(path.read_text()).get("tenants", {}).items():
+        pick = choose(row["n"], row.get("candidates") or [])
+        if pick and pick.get("oh") and pick.get("status") != "CLOSED_PERMANENTLY" and not UNREAD.search(pick["oh"]):
+            out[key] = pick
+    return out
+
+
+def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str] | None = None,
+          google: dict[str, dict] | None = None) -> dict:
     sources = [{"src": x["osm"], "names": {norm(x["name"])}, "oh": x["oh"], "lat": x["lat"], "lon": x["lon"]}
                for x in osm if USABLE.search(x.get("oh") or "") and not UNREAD.search(x["oh"])]
     # (A chain's store finder is fresher than a tag someone added years ago: preferred where both
@@ -163,7 +181,7 @@ def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str
                  "names": ({norm(x.get("name") or ""), norm(x.get("brand") or "")} | (POST_OFFICE if x["spider"] == "usps" else set())) - {""},
                  "oh": x["oh"], "lat": x["lat"], "lon": x["lon"]} for x in atp if USABLE.search(x.get("oh") or "") and not UNREAD.search(x["oh"])]
     places: dict[str, list] = {}
-    tenants = matched = 0
+    tenants = matched = from_google = 0
     for w in ways:
         if w.get("kind") != "building" or not w.get("centroid"):
             continue
@@ -193,13 +211,19 @@ def build(osm: list[dict], atp: list[dict], ways: list[dict], canon_ids: set[str
             if best:
                 matched += 1
                 places.setdefault(str(w["osm_id"]), []).append({"n": name, "t": shop.get("t"), "oh": best[2]["oh"], "src": best[2]["src"], "m": round(best[0])})
+            # (The open sources first; Google's answer only for a tenant they leave without hours.)
+            elif (g := (google or {}).get(f"{w['osm_id']}|{name}")):
+                matched += 1
+                from_google += 1
+                places.setdefault(str(w["osm_id"]), []).append({"n": name, "t": shop.get("t"), "oh": g["oh"], "src": f"google:{g['id']}", "m": g["m"]})
     return {
         "schema": "kerbside.opening_hours/1",
         "basis": "Real opening hours for the businesses of City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill): OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) "
                  "and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within "
-                 f"{MATCH_M} m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
+                 f"{MATCH_M} m; then, for tenants those leave without hours, Google Places (scripts/fetch_google_hours.py: the same "
+                 "name within 60 m, or most of its words within 30 m). Canonical: the game never edits these. A business with none keeps its kind's typical week.",
         "built": date.today().isoformat(),
-        "counts": {"tenants": tenants, "matched": matched, "sources": len(sources)},
+        "counts": {"tenants": tenants, "matched": matched, "sources": len(sources), "google": from_google},
         "places": dict(sorted(places.items())),
     }
 
@@ -220,7 +244,7 @@ def main() -> None:
     osm = json.loads((DATA / "city-osm.json").read_text())
     atp = json.loads((DATA / "city-alltheplaces.json").read_text())
     ways = json.loads((ROOT / "docs" / "sf-corridor-3d.json").read_text())["ways"]
-    out = build(osm, atp, ways)
+    out = build(osm, atp, ways, google=google_hours())
     OUT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     c = out["counts"]
     print(f"{c['matched']} of {c['tenants']} tenants matched to real hours ({c['sources']} sources) -> {OUT.relative_to(ROOT)}")

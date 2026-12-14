@@ -38,7 +38,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..config import LAB, OUT
+from ..config import DEFAULT_AREA, LAB, OUT
 
 MODEL = "claude-opus-5-5"
 EFFORT = "medium"
@@ -202,18 +202,20 @@ def _jpeg(img: np.ndarray, q: int = 85) -> dict:
 
 def _rows(bid: str, corridor: str | None, area: str) -> tuple[list[dict], dict[str, dict]]:
     """The pixel stage's verdicts for a business and the geometry picks (aim, frame) by frame."""
-    f = OUT / area / f"pixels_{corridor or 'all'}.json"
-    if not f.exists():
-        return [], {}
-    for r in json.loads(f.read_text())["results"]:
-        if r["business"] == bid:
-            picks = {p["frame_id"]: p for p in (r.get("picks") or []) + (r.get("near_misses") or []) + (r.get("final") or [])
-                     if isinstance(p, dict) and "frame_id" in p}
-            return r.get("pixels") or [], picks
+    # the corridor's own file first, then the whole area's (a City-area run does one pass)
+    for name in dict.fromkeys([f"pixels_{corridor or 'all'}.json", "pixels_all.json"]):
+        f = OUT / area / name
+        if not f.exists():
+            continue
+        for r in json.loads(f.read_text())["results"]:
+            if r["business"] == bid:
+                picks = {p["frame_id"]: p for p in (r.get("picks") or []) + (r.get("near_misses") or []) + (r.get("final") or [])
+                         if isinstance(p, dict) and "frame_id" in p}
+                return r.get("pixels") or [], picks
     return [], {}
 
 
-def ok_frames(bid: str, corridor: str | None, area: str = "marina-union", max_occluded: float = 0.35,
+def ok_frames(bid: str, corridor: str | None, area: str = DEFAULT_AREA, max_occluded: float = 0.35,
               min_span: float = 15.0) -> list[dict]:
     """Every frame of this front that passed the pixel stage, with its aim and camera."""
     px, picks = _rows(bid, corridor, area)
@@ -255,7 +257,7 @@ def whole_wall_view(base: dict, e: int, ok: list[dict], top: float) -> dict | No
     return best[1] if best else None
 
 
-def wall_frames(base: dict, e: int, since: str | None = None, area: str = "marina-union", k: int = 6,
+def wall_frames(base: dict, e: int, since: str | None = None, area: str = DEFAULT_AREA, k: int = 6,
                 max_occluded: float = 0.35, min_span: float = 15.0) -> tuple[list[dict], list[dict]]:
     """Clean frames for a wall the pixel stage never saw (a corner building's other street):
     the geometry filter run against that wall, then the same pixel checks (occlusion, blur,
@@ -286,7 +288,7 @@ def wall_frames(base: dict, e: int, since: str | None = None, area: str = "marin
     return out, m["photos"]
 
 
-def clean_views(bid: str, corridor: str | None, area: str = "marina-union", since: str | None = None,
+def clean_views(bid: str, corridor: str | None, area: str = DEFAULT_AREA, since: str | None = None,
                 max_views: int = 4, max_occluded: float = 0.35) -> list[dict]:
     """The frames worth sending: pixel-ok, one per view, distinct. Each item has frame_id, slot,
     captured_at, aim, frame (camera meta) and why it was chosen."""

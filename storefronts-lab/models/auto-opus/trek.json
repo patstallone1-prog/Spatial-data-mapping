@@ -1,0 +1,2555 @@
+{
+ "schema": "kerbfront.building/1",
+ "id": "trek",
+ "title": "Trek",
+ "business_id": "mb-a0b5ac97eb04",
+ "area": "city",
+ "address": {
+  "number": 3001,
+  "number_hi": null,
+  "street": "STEINER ST",
+  "unit": null,
+  "upper_floor": false,
+  "suite": false
+ },
+ "corridor": "steiner",
+ "business_type": {
+  "tag": "shop",
+  "kinds": [
+   "shop"
+  ],
+  "office": false,
+  "render": "storefront",
+  "basis": "kerbside rules.json stores.tenants (shopKinds) over the merged name and category"
+ },
+ "origin_lon_lat": [
+  -122.43730726,
+  37.79701899
+ ],
+ "frame": "local metres: x east, y north, z up",
+ "building_id": "201006.0011549",
+ "app_building": "261588504",
+ "footprint": [
+  [
+   -22.385,
+   -10.671
+  ],
+  [
+   -0.44,
+   -7.819
+  ],
+  [
+   1.598,
+   -5.482
+  ],
+  [
+   -0.774,
+   6.665
+  ],
+  [
+   -24.688,
+   2.907
+  ]
+ ],
+ "height_m": 11.3,
+ "floors": [
+  {
+   "v": 0,
+   "h": 4.0
+  },
+  {
+   "v": 4.4,
+   "h": 2.8
+  },
+  {
+   "v": 7.2,
+   "h": 2.9
+  }
+ ],
+ "outline": [
+  [
+   -24.688,
+   2.907
+  ],
+  [
+   -0.774,
+   6.665
+  ],
+  [
+   -0.622,
+   5.544
+  ],
+  [
+   -0.038,
+   5.484
+  ],
+  [
+   0.152,
+   3.323
+  ],
+  [
+   -0.393,
+   2.713
+  ],
+  [
+   0.392,
+   -2.713
+  ],
+  [
+   1.367,
+   -3.17
+  ],
+  [
+   1.598,
+   -5.482
+  ],
+  [
+   0.836,
+   -5.873
+  ],
+  [
+   1.056,
+   -6.805
+  ],
+  [
+   -0.209,
+   -6.786
+  ],
+  [
+   -0.44,
+   -7.819
+  ],
+  [
+   -2.659,
+   -8.061
+  ],
+  [
+   -2.664,
+   -8.06
+  ],
+  [
+   -3.126,
+   -7.367
+  ],
+  [
+   -4.608,
+   -7.587
+  ],
+  [
+   -4.941,
+   -8.459
+  ],
+  [
+   -7.086,
+   -8.774
+  ],
+  [
+   -7.092,
+   -8.774
+  ],
+  [
+   -7.641,
+   -8.108
+  ],
+  [
+   -11.144,
+   -8.641
+  ],
+  [
+   -11.34,
+   -9.575
+  ],
+  [
+   -13.515,
+   -9.802
+  ],
+  [
+   -13.521,
+   -9.801
+  ],
+  [
+   -14.07,
+   -9.136
+  ],
+  [
+   -16.444,
+   -9.478
+  ],
+  [
+   -16.87,
+   -10.42
+  ],
+  [
+   -18.818,
+   -10.659
+  ],
+  [
+   -18.823,
+   -10.659
+  ],
+  [
+   -19.15,
+   -10.118
+  ],
+  [
+   -22.385,
+   -10.671
+  ]
+ ],
+ "roof": {
+  "shape": "flat",
+  "colour": "#aca8a1",
+  "parapet_h": 0.3,
+  "cornice": {
+   "h": 0.5,
+   "depth": 0.45,
+   "colour": "#cbb592",
+   "raise": 0
+  },
+  "evidence": {
+   "kind": "app",
+   "source": "sf-corridor-roofs NOAA 0.25 m",
+   "confidence": 0.6
+  }
+ },
+ "walls": [
+  {
+   "id": "w0",
+   "edge": 0,
+   "length_m": 22.13,
+   "role": "street",
+   "street": "UNION ST",
+   "material": "stucco",
+   "colour": "#d9ccb0",
+   "texture_scale": 1.0,
+   "trim_colour": "#7a6450",
+   "visible": true,
+   "belts": [
+    {
+     "v": 3.75,
+     "h": 0.25,
+     "colour": "#7a6450",
+     "depth": 0.12,
+     "id": "w0:bel0"
+    }
+   ],
+   "openings": [
+    {
+     "id": "bayL-2",
+     "kind": "bay",
+     "u": 3.2,
+     "w": 3.3,
+     "v0": 4.0,
+     "v1": 7.4,
+     "v": 5.0,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayL-3",
+     "kind": "bay",
+     "u": 3.2,
+     "w": 3.3,
+     "v0": 7.4,
+     "v1": 10.8,
+     "v": 8.4,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "cap": {
+      "h": 0.45,
+      "colour": "#7a6450",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayM-2",
+     "kind": "bay",
+     "u": 8.9,
+     "w": 2.7,
+     "v0": 4.0,
+     "v1": 7.4,
+     "v": 5.0,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayM-3",
+     "kind": "bay",
+     "u": 8.9,
+     "w": 2.7,
+     "v0": 7.4,
+     "v1": 10.8,
+     "v": 8.4,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "cap": {
+      "h": 0.45,
+      "colour": "#7a6450",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayR-2",
+     "kind": "bay",
+     "u": 14.3,
+     "w": 3.4,
+     "v0": 4.0,
+     "v1": 7.4,
+     "v": 5.0,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayR-3",
+     "kind": "bay",
+     "u": 14.3,
+     "w": 3.4,
+     "v0": 7.4,
+     "v1": 10.8,
+     "v": 8.4,
+     "h": 1.5,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "cap": {
+      "h": 0.45,
+      "colour": "#7a6450",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayC-2",
+     "kind": "bay",
+     "u": 18.4,
+     "w": 3.5,
+     "v0": 4.0,
+     "v1": 7.4,
+     "v": 5.0,
+     "h": 1.5,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayC-3",
+     "kind": "bay",
+     "u": 18.4,
+     "w": 3.5,
+     "v0": 7.4,
+     "v1": 10.8,
+     "v": 8.4,
+     "h": 1.5,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9ccb0",
+     "trim_colour": "#e8e0cc",
+     "cap": {
+      "h": 0.45,
+      "colour": "#7a6450",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "w2a",
+     "kind": "window",
+     "u": 7.4,
+     "v": 5.0,
+     "w": 0.65,
+     "h": 1.3,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w3a",
+     "kind": "window",
+     "u": 7.4,
+     "v": 8.4,
+     "w": 0.65,
+     "h": 1.3,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "fe2a",
+     "kind": "window",
+     "u": 11.7,
+     "v": 4.6,
+     "w": 0.7,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "fe2b",
+     "kind": "window",
+     "u": 13.1,
+     "v": 4.6,
+     "w": 0.8,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "fe3a",
+     "kind": "window",
+     "u": 11.7,
+     "v": 8.0,
+     "w": 0.7,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "fe3b",
+     "kind": "window",
+     "u": 13.1,
+     "v": 8.0,
+     "w": 0.8,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "g1",
+     "kind": "window",
+     "u": 7.2,
+     "v": 1.3,
+     "w": 0.85,
+     "h": 1.2,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.1,
+     "sill": true
+    },
+    {
+     "id": "g2",
+     "kind": "window",
+     "u": 9.5,
+     "v": 1.5,
+     "w": 1.9,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      3,
+      1
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.1,
+     "sill": true
+    },
+    {
+     "id": "g3",
+     "kind": "window",
+     "u": 15.6,
+     "v": 2.0,
+     "w": 1.9,
+     "h": 1.0,
+     "shape": "rect",
+     "mullions": [
+      3,
+      1
+     ],
+     "frame_colour": "#efe9da",
+     "pane_colour": "#4a525a",
+     "depth": 0.1,
+     "sill": true
+    },
+    {
+     "id": "entry",
+     "kind": "door",
+     "u": 4.1,
+     "v": 0.15,
+     "w": 1.4,
+     "h": 2.6,
+     "shape": "arched",
+     "colour": "#3a2e25",
+     "glazed": true
+    }
+   ],
+   "evidence": {
+    "kind": "app",
+    "source": "sf-corridor-materials (archetype_prior)",
+    "confidence": 0.4
+   },
+   "pilasters": [
+    {
+     "u": [
+      3.9,
+      5.7
+     ],
+     "w": 0.25,
+     "v0": 0.0,
+     "v1": 3.6,
+     "depth": 0.1,
+     "colour": "#e3dac6",
+     "groove_colour": "#c9bfa8",
+     "top": "flat",
+     "flutes": 0,
+     "id": "w0:pil0"
+    }
+   ],
+   "friezes": [
+    {
+     "v": 10.85,
+     "h": 0.25,
+     "colour": "#7a6450",
+     "motif": "dentil",
+     "motif_colour": "#5e4c3c",
+     "spacing": 0.3,
+     "depth": 0.06,
+     "id": "w0:fri0"
+    }
+   ],
+   "bands": [
+    {
+     "v0": 0.0,
+     "v1": 3.75,
+     "colour": "#ddd3b8",
+     "material": "wood_siding",
+     "id": "w0:ban0"
+    }
+   ],
+   "balconies": [
+    {
+     "u": 11.3,
+     "w": 3.3,
+     "v": 4.2,
+     "depth": 0.7,
+     "rail": "bars",
+     "rail_h": 0.9,
+     "colour": "#cfc4ad",
+     "h": 0.9,
+     "id": "w0:bal0"
+    },
+    {
+     "u": 11.3,
+     "w": 3.3,
+     "v": 7.6,
+     "depth": 0.7,
+     "rail": "bars",
+     "rail_h": 0.9,
+     "colour": "#cfc4ad",
+     "h": 0.9,
+     "id": "w0:bal1"
+    }
+   ],
+   "ornaments": []
+  },
+  {
+   "id": "w1",
+   "edge": 1,
+   "length_m": 3.1,
+   "role": "open",
+   "street": null,
+   "material": "concrete",
+   "colour": "#bdb8ae",
+   "texture_scale": 1.0,
+   "trim_colour": "#efeae0",
+   "visible": true,
+   "belts": [],
+   "openings": [
+    {
+     "id": "w1:f1:w0",
+     "kind": "window",
+     "u": 1.0,
+     "v": 4.77,
+     "w": 1.1,
+     "h": 1.75,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "evidence": {
+      "kind": "inferred",
+      "source": "kerbfront default grid",
+      "confidence": 0.2
+     }
+    },
+    {
+     "id": "w1:f2:w0",
+     "kind": "window",
+     "u": 1.0,
+     "v": 7.89,
+     "w": 1.1,
+     "h": 1.75,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "evidence": {
+      "kind": "inferred",
+      "source": "kerbfront default grid",
+      "confidence": 0.2
+     }
+    }
+   ],
+   "evidence": {
+    "kind": "app",
+    "source": "sf-corridor-materials (archetype_prior)",
+    "confidence": 0.4
+   }
+  },
+  {
+   "id": "w2",
+   "edge": 2,
+   "length_m": 12.38,
+   "role": "street",
+   "street": "STEINER ST",
+   "material": "stucco",
+   "colour": "#d9c7a5",
+   "texture_scale": 1.0,
+   "trim_colour": "#5a4838",
+   "visible": true,
+   "belts": [
+    {
+     "v": 4.0,
+     "h": 0.35,
+     "colour": "#5a4838",
+     "depth": 0.3,
+     "id": "w2:bel0"
+    },
+    {
+     "v": 3.85,
+     "h": 0.15,
+     "colour": "#d9c7a5",
+     "depth": 0.12,
+     "id": "w2:bel1"
+    }
+   ],
+   "openings": [
+    {
+     "id": "bayL2",
+     "kind": "bay",
+     "u": 0.85,
+     "w": 2.7,
+     "v0": 4.4,
+     "v1": 7.2,
+     "v": 5.0,
+     "h": 1.4,
+     "projection": 0.65,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9c7a5",
+     "trim_colour": "#efe8da",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayL3",
+     "kind": "bay",
+     "u": 0.85,
+     "w": 2.7,
+     "v0": 7.2,
+     "v1": 10.0,
+     "v": 7.9,
+     "h": 1.45,
+     "projection": 0.65,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9c7a5",
+     "trim_colour": "#efe8da",
+     "cap": {
+      "h": 0.3,
+      "colour": "#5a4838",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayR2",
+     "kind": "bay",
+     "u": 8.4,
+     "w": 3.1,
+     "v0": 4.4,
+     "v1": 7.2,
+     "v": 5.0,
+     "h": 1.4,
+     "projection": 0.65,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#d9c7a5",
+     "trim_colour": "#efe8da",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayR3",
+     "kind": "bay",
+     "u": 8.4,
+     "w": 3.1,
+     "v0": 7.2,
+     "v1": 10.0,
+     "v": 7.9,
+     "h": 1.45,
+     "projection": 0.65,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#d9c7a5",
+     "trim_colour": "#efe8da",
+     "cap": {
+      "h": 0.3,
+      "colour": "#5a4838",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "mid2",
+     "kind": "window",
+     "u": 4.65,
+     "v": 5.0,
+     "w": 0.72,
+     "h": 1.35,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe8da",
+     "pane_colour": "#5c6266",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "mid2",
+     "kind": "window",
+     "u": 6.65,
+     "v": 5.0,
+     "w": 0.72,
+     "h": 1.35,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe8da",
+     "pane_colour": "#5c6266",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "mid3",
+     "kind": "window",
+     "u": 4.65,
+     "v": 7.95,
+     "w": 0.72,
+     "h": 1.3,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe8da",
+     "pane_colour": "#5c6266",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "mid3",
+     "kind": "window",
+     "u": 6.65,
+     "v": 7.95,
+     "w": 0.72,
+     "h": 1.3,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#efe8da",
+     "pane_colour": "#5c6266",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "flatdoor",
+     "kind": "door",
+     "u": 11.1,
+     "v": 0.3,
+     "w": 0.6,
+     "h": 2.3,
+     "shape": "rect",
+     "colour": "#6a4a36",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "kind": "app",
+    "source": "sf-corridor-materials (archetype_prior)",
+    "confidence": 0.4
+   },
+   "pilasters": [
+    {
+     "u": [
+      0.2,
+      5.9,
+      11.95
+     ],
+     "w": 0.32,
+     "v0": 0.0,
+     "v1": 4.0,
+     "depth": 0.18,
+     "colour": "#ddd0b4",
+     "groove_colour": "#c4b495",
+     "top": "flat",
+     "steps": 0,
+     "step_h": 0,
+     "flutes": 0,
+     "id": "w2:pil0"
+    }
+   ],
+   "friezes": [
+    {
+     "v": 9.95,
+     "h": 0.15,
+     "colour": "#5a4838",
+     "motif": "dentil",
+     "motif_colour": "#cbb592",
+     "spacing": 0.25,
+     "depth": 0.06,
+     "id": "w2:fri0"
+    }
+   ],
+   "bands": [],
+   "balconies": [
+    {
+     "u": 4.4,
+     "w": 3.4,
+     "v": 4.95,
+     "depth": 0.8,
+     "rail": "bars",
+     "rail_h": 0.9,
+     "colour": "#c9b896",
+     "h": 0.9,
+     "id": "w2:bal0"
+    },
+    {
+     "u": 4.4,
+     "w": 3.4,
+     "v": 7.85,
+     "depth": 0.8,
+     "rail": "bars",
+     "rail_h": 0.9,
+     "colour": "#c9b896",
+     "h": 0.9,
+     "id": "w2:bal1"
+    }
+   ],
+   "ornaments": []
+  },
+  {
+   "id": "w3",
+   "edge": 3,
+   "length_m": 24.21,
+   "role": "party",
+   "street": null,
+   "material": "concrete",
+   "colour": "#b9b3a8",
+   "texture_scale": 1.0,
+   "trim_colour": "#efeae0",
+   "visible": true,
+   "belts": [],
+   "openings": [],
+   "evidence": {
+    "kind": "app",
+    "source": "sf-corridor-materials (archetype_prior)",
+    "confidence": 0.4
+   }
+  },
+  {
+   "id": "w4",
+   "edge": 4,
+   "length_m": 13.77,
+   "role": "party",
+   "street": null,
+   "material": "concrete",
+   "colour": "#b9b3a8",
+   "texture_scale": 1.0,
+   "trim_colour": "#efeae0",
+   "visible": true,
+   "belts": [],
+   "openings": [],
+   "evidence": {
+    "kind": "app",
+    "source": "sf-corridor-materials (archetype_prior)",
+    "confidence": 0.4
+   }
+  }
+ ],
+ "storefronts": [
+  {
+   "id": "sf-trek",
+   "business_id": "mb-a0b5ac97eb04",
+   "category": "shop",
+   "brand": null,
+   "name": "Trek",
+   "u0": 0.3,
+   "u1": 11.0,
+   "band_h": 3.85,
+   "material": "stucco",
+   "palette": {
+    "wall": "#d9c7a5",
+    "accent": "#111111",
+    "frame": "#e8dfcc",
+    "base": "#5a4838",
+    "letter": "#ffffff",
+    "metal": "#8a8a86",
+    "glass": "#2c3236"
+   },
+   "door_style": null,
+   "openings": [
+    {
+     "id": "trek:door1",
+     "kind": "door",
+     "u": 1.35,
+     "v": 0.2,
+     "w": 0.6,
+     "h": 2.3,
+     "leaf_count": 1,
+     "operation": "hinged",
+     "glazed": true
+    },
+    {
+     "id": "trek:g1",
+     "kind": "window",
+     "u": 2.25,
+     "v": 1.05,
+     "w": 3.5,
+     "h": 1.5,
+     "transom_fraction": 0,
+     "privacy_fraction": 0
+    },
+    {
+     "id": "trek:tL",
+     "kind": "window",
+     "u": 0.65,
+     "v": 3.0,
+     "w": 1.6,
+     "h": 0.75,
+     "transom_fraction": 0,
+     "privacy_fraction": 0
+    },
+    {
+     "id": "trek:g2",
+     "kind": "window",
+     "u": 6.25,
+     "v": 0.7,
+     "w": 1.5,
+     "h": 2.2,
+     "transom_fraction": 0,
+     "privacy_fraction": 0
+    },
+    {
+     "id": "trek:door2",
+     "kind": "door",
+     "u": 7.85,
+     "v": 0.35,
+     "w": 1.0,
+     "h": 2.4,
+     "leaf_count": 2,
+     "operation": "hinged",
+     "glazed": true
+    },
+    {
+     "id": "trek:g3",
+     "kind": "window",
+     "u": 9.15,
+     "v": 0.7,
+     "w": 1.85,
+     "h": 2.2,
+     "transom_fraction": 0,
+     "privacy_fraction": 0
+    },
+    {
+     "id": "trek:tR",
+     "kind": "window",
+     "u": 6.2,
+     "v": 3.0,
+     "w": 5.3,
+     "h": 0.75,
+     "transom_fraction": 1.0,
+     "privacy_fraction": 0
+    }
+   ],
+   "awnings": [],
+   "extra_signs": [
+    {
+     "id": "trek-board",
+     "kind": "board",
+     "u": 2.3,
+     "v": 2.95,
+     "w": 3.2,
+     "h": 0.8,
+     "offset": 0,
+     "thick": 0.06,
+     "bg": "#111111",
+     "edge_colour": "#111111",
+     "layers": [
+      {
+       "type": "text",
+       "text": "TREK",
+       "x": 0.5,
+       "y": 0.38,
+       "size": 0.5,
+       "fill": "#ffffff",
+       "font": "Arial Black, sans-serif",
+       "weight": 900
+      },
+      {
+       "type": "text",
+       "text": "BIKES \u00b7 SERVICE \u00b7 GEAR",
+       "x": 0.5,
+       "y": 0.8,
+       "size": 0.18,
+       "fill": "#ffffff",
+       "font": "Arial, sans-serif",
+       "weight": 700
+      }
+     ]
+    },
+    {
+     "id": "trek-panel",
+     "kind": "window_vinyl",
+     "u": 6.3,
+     "v": 0.75,
+     "w": 1.4,
+     "h": 0.45,
+     "offset": 0,
+     "thick": 0.01,
+     "bg": "#1f4fa0",
+     "edge_colour": "#1f4fa0",
+     "layers": [
+      {
+       "type": "text",
+       "text": "TREK",
+       "x": 0.5,
+       "y": 0.5,
+       "size": 0.55,
+       "fill": "#ffffff",
+       "font": "Arial Black, sans-serif",
+       "weight": 900
+      }
+     ]
+    }
+   ],
+   "signs": [],
+   "lights": [],
+   "edge": 2,
+   "evidence": {
+    "kind": "observed",
+    "frames": [
+     "1004019048927992",
+     "1457083949341700",
+     "2990901514476278",
+     "689174705967020",
+     "867614160553013"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "id": "sf-opus-w0-0",
+   "business_id": null,
+   "category": "shop",
+   "brand": null,
+   "name": "Vacant shop",
+   "u0": 0,
+   "u1": 3.7,
+   "band_h": 3.6,
+   "material": "painted_wood",
+   "palette": {
+    "wall": "#1f1f1d",
+    "accent": "#2a2a28",
+    "frame": "#1e1e1c",
+    "base": "#222220",
+    "letter": "#f0ede5",
+    "metal": "#8a8c8a",
+    "glass": "#4d565a"
+   },
+   "door_style": null,
+   "openings": [
+    {
+     "id": "l-door",
+     "kind": "door",
+     "u": 0.3,
+     "v": 0.0,
+     "w": 1.0,
+     "h": 2.5,
+     "leaf_count": 1,
+     "operation": "hinged",
+     "glazed": true
+    },
+    {
+     "id": "l-g",
+     "kind": "window",
+     "u": 1.45,
+     "v": 0.5,
+     "w": 2.1,
+     "h": 2.3,
+     "transom_fraction": 0.0,
+     "privacy_fraction": 0
+    }
+   ],
+   "awnings": [],
+   "extra_signs": [],
+   "signs": [],
+   "lights": [],
+   "edge": 0,
+   "evidence": {
+    "kind": "observed",
+    "frames": [
+     "1003142576203082",
+     "1004019048927992",
+     "110651455104767",
+     "28775708108707383",
+     "4310203515738682",
+     "867614160553013"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "id": "sf-trek-w0",
+   "business_id": "mb-a0b5ac97eb04",
+   "category": "shop",
+   "brand": null,
+   "name": "Trek",
+   "u0": 18.4,
+   "u1": 21.9,
+   "band_h": 3.6,
+   "material": "painted_wood",
+   "palette": {
+    "wall": "#d9ccb0",
+    "accent": "#1c1c1c",
+    "frame": "#e8e2d2",
+    "base": "#bdb39c",
+    "letter": "#ffffff",
+    "metal": "#8f918f",
+    "glass": "#4d565a"
+   },
+   "door_style": null,
+   "openings": [
+    {
+     "id": "t-shutter",
+     "kind": "door",
+     "u": 18.7,
+     "v": 0.3,
+     "w": 2.4,
+     "h": 2.2,
+     "leaf_count": 1,
+     "operation": "roll_up",
+     "glazed": false
+    },
+    {
+     "id": "t-g",
+     "kind": "window",
+     "u": 21.2,
+     "v": 0.6,
+     "w": 0.5,
+     "h": 2.3,
+     "transom_fraction": 0.0,
+     "privacy_fraction": 0
+    }
+   ],
+   "awnings": [],
+   "extra_signs": [
+    {
+     "id": "trek-board",
+     "kind": "board",
+     "u": 18.6,
+     "v": 2.7,
+     "w": 2.5,
+     "h": 0.7,
+     "offset": 0.05,
+     "thick": 0.06,
+     "bg": "#1c1c1c",
+     "edge_colour": "#1c1c1c",
+     "layers": [
+      {
+       "type": "text",
+       "text": "TREK",
+       "x": 0.5,
+       "y": 0.5,
+       "size": 0.55,
+       "fill": "#ffffff",
+       "font": "Arial Black, sans-serif",
+       "weight": 900
+      }
+     ]
+    }
+   ],
+   "signs": [],
+   "lights": [],
+   "edge": 0,
+   "evidence": {
+    "kind": "observed",
+    "frames": [
+     "1003142576203082",
+     "1004019048927992",
+     "110651455104767",
+     "28775708108707383",
+     "4310203515738682",
+     "867614160553013"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ],
+ "seating": [],
+ "street": {
+  "name": "Steiner Street",
+  "osm_id": 112408722,
+  "sidewalk_m": 5.31,
+  "kerb_m": 0.15,
+  "road_m": 11.72,
+  "parking_m": 2.4,
+  "facade_to_centreline_m": 11.17,
+  "evidence": {
+   "kind": "app",
+   "source": "sf-corridor-3d street 112408722 (curb_geometry)",
+   "confidence": 0.7
+  }
+ },
+ "context": [
+  {
+   "id": "201006.0170462",
+   "footprint": [
+    [
+     -25.514,
+     -31.947
+    ],
+    [
+     -29.96,
+     -32.382
+    ],
+    [
+     -29.709,
+     -34.991
+    ],
+    [
+     -25.263,
+     -34.557
+    ]
+   ],
+   "height_m": 4.78,
+   "colour": "#d6d0c4",
+   "roof_colour": "#8c8a84"
+  },
+  {
+   "id": "201006.0039352",
+   "footprint": [
+    [
+     15.382,
+     37.241
+    ],
+    [
+     33.915,
+     41.051
+    ],
+    [
+     33.551,
+     43.389
+    ],
+    [
+     35.886,
+     43.771
+    ],
+    [
+     35.413,
+     46.784
+    ],
+    [
+     33.074,
+     46.458
+    ],
+    [
+     32.705,
+     48.792
+    ],
+    [
+     14.34,
+     45.902
+    ]
+   ],
+   "height_m": 9.86,
+   "colour": "#d9d2c3",
+   "roof_colour": "#ebf2e9"
+  },
+  {
+   "id": "201006.0039557",
+   "footprint": [
+    [
+     -31.617,
+     -12.157
+    ],
+    [
+     -32.564,
+     -4.515
+    ],
+    [
+     -34.261,
+     -4.816
+    ],
+    [
+     -33.759,
+     2.657
+    ],
+    [
+     -35.245,
+     2.388
+    ],
+    [
+     -36.188,
+     7.655
+    ],
+    [
+     -43.038,
+     6.218
+    ],
+    [
+     -40.126,
+     -13.816
+    ]
+   ],
+   "height_m": 11.06,
+   "colour": "#d9d2c3",
+   "roof_colour": "#8e8488"
+  },
+  {
+   "id": "201006.0022939",
+   "footprint": [
+    [
+     -23.965,
+     32.885
+    ],
+    [
+     -6.726,
+     35.201
+    ],
+    [
+     -8.174,
+     46.664
+    ],
+    [
+     -25.892,
+     44.531
+    ]
+   ],
+   "height_m": 10.71,
+   "colour": "#515458",
+   "roof_colour": "#98929a"
+  },
+  {
+   "id": "201006.0050436",
+   "footprint": [
+    [
+     16.403,
+     29.879
+    ],
+    [
+     34.841,
+     33.471
+    ],
+    [
+     34.511,
+     35.845
+    ],
+    [
+     37.138,
+     36.221
+    ],
+    [
+     36.664,
+     39.234
+    ],
+    [
+     34.083,
+     38.926
+    ],
+    [
+     33.791,
+     41.025
+    ],
+    [
+     15.382,
+     37.241
+    ]
+   ],
+   "height_m": 9.93,
+   "colour": "#494b4f",
+   "roof_colour": "#bec1b9"
+  },
+  {
+   "id": "201006.0078639",
+   "footprint": [
+    [
+     -22.499,
+     -10.661
+    ],
+    [
+     -24.915,
+     4.001
+    ],
+    [
+     -33.676,
+     2.636
+    ],
+    [
+     -31.18,
+     -4.302
+    ],
+    [
+     -32.564,
+     -4.515
+    ],
+    [
+     -31.617,
+     -12.157
+    ]
+   ],
+   "height_m": 11.01,
+   "colour": "#d9d2c3",
+   "roof_colour": "#7b8091"
+  },
+  {
+   "id": "201006.0083462",
+   "footprint": [
+    [
+     33.886,
+     11.718
+    ],
+    [
+     32.986,
+     16.848
+    ],
+    [
+     29.042,
+     16.232
+    ],
+    [
+     32.365,
+     4.616
+    ],
+    [
+     30.781,
+     4.39
+    ],
+    [
+     31.619,
+     -1.522
+    ],
+    [
+     36.24,
+     -2.033
+    ],
+    [
+     37.421,
+     -0.519
+    ],
+    [
+     38.229,
+     -1.706
+    ],
+    [
+     40.365,
+     -0.055
+    ],
+    [
+     38.33,
+     12.39
+    ]
+   ],
+   "height_m": 11.09,
+   "colour": "#bdb8ae",
+   "roof_colour": "#a89791"
+  },
+  {
+   "id": "201006.0004950",
+   "footprint": [
+    [
+     -17.753,
+     32.751
+    ],
+    [
+     -16.954,
+     27.724
+    ],
+    [
+     -21.105,
+     27.188
+    ],
+    [
+     -21.559,
+     29.357
+    ],
+    [
+     -23.297,
+     29.007
+    ],
+    [
+     -23.64,
+     31.915
+    ],
+    [
+     -31.854,
+     30.682
+    ],
+    [
+     -29.105,
+     13.534
+    ],
+    [
+     -3.322,
+     17.439
+    ],
+    [
+     -2.414,
+     19.278
+    ],
+    [
+     -5.653,
+     34.998
+    ]
+   ],
+   "height_m": 9.38,
+   "colour": "#3d4041",
+   "roof_colour": "#e4eae2"
+  },
+  {
+   "id": "201006.0009500",
+   "footprint": [
+    [
+     5.909,
+     -33.059
+    ],
+    [
+     -25.173,
+     -37.117
+    ],
+    [
+     -22.664,
+     -50.809
+    ],
+    [
+     -18.198,
+     -50.19
+    ],
+    [
+     -18.418,
+     -48.532
+    ],
+    [
+     7.664,
+     -44.984
+    ]
+   ],
+   "height_m": 7.51,
+   "colour": "#d9d2c3",
+   "roof_colour": "#758094"
+  },
+  {
+   "id": "201006.0012272",
+   "footprint": [
+    [
+     -40.126,
+     -13.816
+    ],
+    [
+     -43.038,
+     6.218
+    ],
+    [
+     -59.944,
+     3.707
+    ],
+    [
+     -58.744,
+     -4.788
+    ],
+    [
+     -53.136,
+     -3.968
+    ],
+    [
+     -52.874,
+     -6.543
+    ],
+    [
+     -58.268,
+     -7.57
+    ],
+    [
+     -56.729,
+     -16.563
+    ]
+   ],
+   "height_m": 9.82,
+   "colour": "#d9d2c3",
+   "roof_colour": "#e9f0e8"
+  },
+  {
+   "id": "201006.0014971",
+   "footprint": [
+    [
+     -2.241,
+     17.482
+    ],
+    [
+     -26.556,
+     13.926
+    ],
+    [
+     -24.688,
+     2.907
+    ],
+    [
+     -0.774,
+     6.665
+    ]
+   ],
+   "height_m": 8.24,
+   "colour": "#d9d2c3",
+   "roof_colour": "#90989d"
+  },
+  {
+   "id": "201006.0018259",
+   "footprint": [
+    [
+     23.827,
+     -23.314
+    ],
+    [
+     25.192,
+     -31.936
+    ],
+    [
+     51.599,
+     -27.667
+    ],
+    [
+     50.171,
+     -18.944
+    ]
+   ],
+   "height_m": 10.56,
+   "colour": "#bdb8ae",
+   "roof_colour": "#dde1d8"
+  },
+  {
+   "id": "201006.0019813",
+   "footprint": [
+    [
+     18.061,
+     15.831
+    ],
+    [
+     20.372,
+     -2.526
+    ],
+    [
+     23.051,
+     -4.478
+    ],
+    [
+     31.754,
+     -2.187
+    ],
+    [
+     29.042,
+     16.232
+    ]
+   ],
+   "height_m": 9.08,
+   "colour": "#bdb8ae",
+   "roof_colour": "#c0c0b7"
+  },
+  {
+   "id": "201006.0124237",
+   "footprint": [
+    [
+     40.869,
+     -29.402
+    ],
+    [
+     26.266,
+     -31.763
+    ],
+    [
+     27.308,
+     -38.011
+    ],
+    [
+     42.126,
+     -36.62
+    ]
+   ],
+   "height_m": 12.31,
+   "colour": "#d9d2c3",
+   "roof_colour": "#748399"
+  },
+  {
+   "id": "201006.0077085",
+   "footprint": [
+    [
+     16.634,
+     22.977
+    ],
+    [
+     17.718,
+     16.068
+    ],
+    [
+     28.997,
+     19.113
+    ],
+    [
+     29.371,
+     17.208
+    ],
+    [
+     37.48,
+     18.361
+    ],
+    [
+     36.722,
+     23.226
+    ],
+    [
+     33.595,
+     22.734
+    ],
+    [
+     33.131,
+     25.561
+    ]
+   ],
+   "height_m": 10.45,
+   "colour": "#d9d2c3",
+   "roof_colour": "#dee5de"
+  },
+  {
+   "id": "201006.0057718",
+   "footprint": [
+    [
+     17.443,
+     23.214
+    ],
+    [
+     36.194,
+     26.22
+    ],
+    [
+     35.886,
+     28.246
+    ],
+    [
+     38.437,
+     28.628
+    ],
+    [
+     37.964,
+     31.643
+    ],
+    [
+     35.419,
+     31.324
+    ],
+    [
+     35.087,
+     33.508
+    ],
+    [
+     16.403,
+     29.879
+    ]
+   ],
+   "height_m": 10.01,
+   "colour": "#d9d2c3",
+   "roof_colour": "#e5ede4"
+  },
+  {
+   "id": "201006.0064636",
+   "footprint": [
+    [
+     45.024,
+     9.769
+    ],
+    [
+     45.004,
+     19.464
+    ],
+    [
+     37.533,
+     18.067
+    ],
+    [
+     40.452,
+     -0.591
+    ],
+    [
+     48.082,
+     0.622
+    ],
+    [
+     46.623,
+     9.821
+    ]
+   ],
+   "height_m": 11.25,
+   "colour": "#bdb8ae",
+   "roof_colour": "#e8f0eb"
+  }
+ ],
+ "photos": [
+  {
+   "frame_id": "1457083949341700",
+   "slot": "sign",
+   "captured_at": "2026-10-05T16:07:48+00:00",
+   "camera_type": "spherical",
+   "x": 11.969,
+   "y": 2.267,
+   "z": 2.0,
+   "heading": 348.76,
+   "hfov": 360.0,
+   "width": 7680,
+   "height": 3840,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "2990901514476278",
+   "slot": "elevation",
+   "captured_at": "2021-08-05T16:04:23+00:00",
+   "camera_type": "spherical",
+   "x": 11.901,
+   "y": 4.028,
+   "z": 2.0,
+   "heading": 2.25,
+   "hfov": 360.0,
+   "width": 5760,
+   "height": 2880,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "689174705967020",
+   "slot": "oblique-left",
+   "captured_at": "2022-06-08T18:47:53+00:00",
+   "camera_type": "spherical",
+   "x": 11.058,
+   "y": -3.713,
+   "z": 2.0,
+   "heading": 351.15,
+   "hfov": 360.0,
+   "width": 4096,
+   "height": 2048,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "1143113712862699",
+   "slot": "oblique-right",
+   "captured_at": "2018-07-16T02:54:29+00:00",
+   "camera_type": "perspective",
+   "x": 3.876,
+   "y": 17.426,
+   "z": 2.0,
+   "heading": 172.98,
+   "hfov": 52.99,
+   "width": 1920,
+   "height": 1080,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "1004019048927992",
+   "slot": "extra",
+   "captured_at": "2026-10-05T20:54:52+00:00",
+   "camera_type": "spherical",
+   "x": 25.768,
+   "y": -14.261,
+   "z": 2.0,
+   "heading": 74.83,
+   "hfov": 360.0,
+   "width": 7680,
+   "height": 3840,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "867614160553013",
+   "slot": "extra",
+   "captured_at": "2021-08-05T15:52:33+00:00",
+   "camera_type": "spherical",
+   "x": 20.173,
+   "y": -11.319,
+   "z": 2.0,
+   "heading": 265.86,
+   "hfov": 360.0,
+   "width": 5760,
+   "height": 2880,
+   "position_source": "sfm",
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "1003142576203082",
+   "slot": "wall0:sign",
+   "captured_at": "2026-10-05T20:54:30+00:00",
+   "camera_type": "spherical",
+   "x": -11.02,
+   "y": -19.119,
+   "z": 2.0,
+   "heading": 76.42,
+   "hfov": 360.0,
+   "width": 7680,
+   "height": 3840,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "570007397712389",
+   "slot": "wall0:elevation",
+   "captured_at": "2021-08-05T16:04:13+00:00",
+   "camera_type": "spherical",
+   "x": -7.723,
+   "y": -19.239,
+   "z": 2.0,
+   "heading": 86.72,
+   "hfov": 360.0,
+   "width": 5760,
+   "height": 2880,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "110651455104767",
+   "slot": "wall0:oblique-left",
+   "captured_at": "2022-06-08T18:47:41+00:00",
+   "camera_type": "spherical",
+   "x": -15.2,
+   "y": -19.934,
+   "z": 2.0,
+   "heading": 89.09,
+   "hfov": 360.0,
+   "width": 4096,
+   "height": 2048,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "1672901444216986",
+   "slot": "wall0:oblique-right",
+   "captured_at": "2026-10-05T16:07:36+00:00",
+   "camera_type": "spherical",
+   "x": 17.618,
+   "y": -33.462,
+   "z": 2.0,
+   "heading": 351.03,
+   "hfov": 360.0,
+   "width": 7680,
+   "height": 3840,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "4310203515738682",
+   "slot": "wall0:extra",
+   "captured_at": "2021-08-05T15:52:37+00:00",
+   "camera_type": "spherical",
+   "x": -22.1,
+   "y": -15.938,
+   "z": 2.0,
+   "heading": 265.96,
+   "hfov": 360.0,
+   "width": 5760,
+   "height": 2880,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  },
+  {
+   "frame_id": "28775708108707383",
+   "slot": "wall0:extra",
+   "captured_at": "2026-10-05T14:41:06+00:00",
+   "camera_type": "perspective",
+   "x": -31.934,
+   "y": -22.45,
+   "z": 2.0,
+   "heading": 80.64,
+   "hfov": 81.36,
+   "width": 1920,
+   "height": 1080,
+   "position_source": "sfm",
+   "wall": 0,
+   "licence": "CC BY-SA 4.0 (c) Mapillary contributors"
+  }
+ ],
+ "facts": {
+  "year_built": "1914",
+  "stories": 3,
+  "use": "Multi-Family Residential",
+  "class": "Apartment 5 to 14 Units",
+  "historic": {
+   "ceqacode": "C",
+   "ceqacodereason": "Historic Survey Result",
+   "yearbuilt": "1914",
+   "name": null
+  },
+  "context_statement": null,
+  "licence": {},
+  "services": null,
+  "outdoor": {
+   "kinds": [],
+   "confidence": 0.0,
+   "sources": [],
+   "osm_says_no": false
+  },
+  "last_exterior_change": "2024-10-04",
+  "tenants_on_face": 1
+ },
+ "sources": {
+  "footprint": "DataSF ynuv-fyni LiDAR footprint (simplified 0.5 m)",
+  "height": "DataSF hgt_median_m",
+  "app": {
+   "dataset": "kerbside-app",
+   "ref": "origin/main",
+   "commit": "cb7cd706b3fecb7965edfd9507aa7615b655d618",
+   "files": [
+    "docs/city/rules.json",
+    "docs/sf-corridor-3d.json",
+    "docs/sf-corridor-building-shapes.json",
+    "docs/sf-corridor-home-openings.json",
+    "docs/sf-corridor-materials.json",
+    "docs/sf-corridor-roofs.json",
+    "docs/sf-corridor-storefront-names.json",
+    "docs/storefront-exteriors.json"
+   ]
+  },
+  "engine": "cb7cd706b3fecb7965edfd9507aa7615b655d618"
+ },
+ "edits": [],
+ "evidence": {
+  "height_m": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "floors": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "roof.cornice": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "roof.parapet_h": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.material": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.colour": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.trim_colour": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.openings": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.pilasters": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.friezes": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.belts": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.bands": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.balconies": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.2.ornaments": {
+   "kind": "observed",
+   "frames": [
+    "1004019048927992",
+    "1457083949341700",
+    "2990901514476278",
+    "689174705967020",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 2 clean views + metric elevation",
+   "confidence": 0.62,
+   "read_by": "claude-opus-5-5"
+  },
+  "storefronts": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "seating": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "street_objects": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.material": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.colour": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.trim_colour": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.openings": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.pilasters": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.friezes": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.belts": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.bands": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.balconies": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  },
+  "walls.0.ornaments": {
+   "kind": "observed",
+   "frames": [
+    "1003142576203082",
+    "1004019048927992",
+    "110651455104767",
+    "28775708108707383",
+    "4310203515738682",
+    "867614160553013"
+   ],
+   "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+   "confidence": 0.6,
+   "read_by": "claude-opus-5-5"
+  }
+ },
+ "street_objects": [
+  {
+   "id": "pole-wood",
+   "kind": "pole",
+   "u": 5.6,
+   "w": 0.35,
+   "r": 0.15,
+   "trunk_h": 12.0,
+   "colour": "#4a3d30",
+   "edge": 0
+  }
+ ],
+ "observations_applied": 30
+}

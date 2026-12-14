@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import glob
 import importlib.util
+import itertools
 import json
 import math
 from collections import defaultdict
@@ -67,17 +68,19 @@ COVERAGE = {
 #: Coverage measures not yet alike, each with why and the work that closes it (docs/124 names
 #: them). The tests hold the rest; these are reported until their run is done.
 PENDING = {
-    "shops_opening_hours": "OpenStreetMap and All the Places were read for the whole area (scripts/build_opening_hours.py "
-                           "--overpass --atp): Russian Hill matches the Marina, but Union Street's boutiques carry few hours "
-                           "tags (Cow Hollow 6%); Google Places hours (paid, the owner's call) or a walk-past survey closes it",
-    "shops_observed_front": "observed storefronts are the kerbfront lab's hand-picked Marina fronts (docs/69); an Opus "
-                            "reading of Cow Hollow's, Pacific Heights' and Russian Hill's fronts is a paid run (about $0.20 a wall)",
+    "shops_opening_hours": "OpenStreetMap and All the Places were read for the whole area, then Google Places for the "
+                           "first ~120 unnamed-hours tenants (scripts/fetch_google_hours.py; 31 matched): Cow Hollow 8%, "
+                           "Pacific Heights 16%. The project's Places Text Search quota is 100 a day; the rest (~840 "
+                           "tenants) are asked as the quota allows, then build_opening_hours.py is run again",
+    "shops_observed_front": "Opus readings of the three's fronts were started 2026-12-13 (41 read, then deferred by the "
+                            "owner): every shop front there already has an inferred plan with its tenant's name "
+                            "(shops_storefront_plan); the photo reading of the rest is a later paid run (~$0.25 a front)",
 }
 
 
 def _streets_m(points, frame):
     total = 0.0
-    for (alon, alat), (blon, blat) in zip(points, points[1:]):
+    for (alon, alat), (blon, blat) in itertools.pairwise(points):
         total += math.hypot((blon - alon) * frame, (blat - alat) * 111320.0)
     return total
 
@@ -85,7 +88,7 @@ def _streets_m(points, frame):
 def _sample(points, step_m, frame):
     """Points along a line every ``step_m`` (lon, lat)."""
     out = []
-    for (alon, alat), (blon, blat) in zip(points, points[1:]):
+    for (alon, alat), (blon, blat) in itertools.pairwise(points):
         d = math.hypot((blon - alon) * frame, (blat - alat) * 111320.0)
         n = max(1, int(d // step_m))
         for i in range(n):
@@ -112,7 +115,7 @@ class Grid:
 
     def near(self, lon, lat, reach_m):
         kx, ky = self._key(lon, lat)
-        r = int(math.ceil(reach_m / self.cell))
+        r = math.ceil(reach_m / self.cell)
         for dx in range(-r, r + 1):
             for dy in range(-r, r + 1):
                 for plon, plat in self.buckets.get((kx + dx, ky + dy), ()):
@@ -198,7 +201,7 @@ def measure(root: Path = ROOT) -> dict:
         census.add_line(seg["p"])
     lots = Grid(frame=frame)
     for ring in load("lot-lines.json").get("rings", []):
-        lots.add_line(list(zip(ring[0::2], ring[1::2])))
+        lots.add_line(list(zip(ring[0::2], ring[1::2], strict=False)))
     for pts in streets:
         for lon, lat, d in _sample(pts, 10.0, frame):
             name = nb(lon, lat)
@@ -260,7 +263,7 @@ def measure(root: Path = ROOT) -> dict:
 
     def in_ring(lon, lat, ring):
         c = False
-        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
             if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
                 c = not c
         return c

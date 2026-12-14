@@ -93,7 +93,7 @@ Most layers were already corridor-wide: buildings, heights, roofs, kerbs and cur
 | Buildings with an address | 0.978 | 0.969 | 0.978 | 0.964 | 90% |
 | Buildings with a room plan | 0.984 | 0.980 | 0.984 | 0.991 | 90% |
 | Homes with photo-read windows | 0.259 | 0.160 | 0.154 | 0.283 | 55% |
-| Shops with a storefront plan | 0.952 | 0.912 | 0.931 | 0.982 | 85% |
+| Shops with a storefront plan | 0.948 | 0.912 | 0.940 | 0.982 | 85% |
 | Shops with named tenants (OSM and Overture in all four) | 0.357 | 0.307 | 0.296 | 0.353 | 80% |
 | Streets with the city's kerb lines | 0.998 | 0.998 | 0.994 | 0.990 | 85% |
 | Streets counted by the parking census | 0.962 | 0.981 | 0.970 | 0.983 | 80% |
@@ -102,8 +102,8 @@ Most layers were already corridor-wide: buildings, heights, roofs, kerbs and cur
 | Junctions at high confidence | 0.653 | 0.864 | 0.906 | 0.817 | 85% |
 | Homes in a profiled census tract | 1.000 | 1.000 | 1.000 | 0.999 | 95% |
 | Bus stops a game line runs to | 1.000 | 1.000 | 1.000 | 0.970 | 85% |
-| **Pending:** `shops_opening_hours` | 0.257 | 0.064 | 0.146 | 0.257 | — |
-| **Pending:** `shops_observed_front` | 0.313 | 0.131 | 0.004 | 0.012 | — |
+| **Pending:** `shops_opening_hours` | 0.257 | 0.078 | 0.155 | 0.365 | — |
+| **Pending:** `shops_observed_front` | 0.309 | 0.131 | 0.086 | 0.012 | — |
 | Street trees with a lidar-read crown | 0.208 | 0.174 | 0.122 | 0.124 | 55% |
 
 **Heights.**
@@ -112,12 +112,15 @@ Most layers were already corridor-wide: buildings, heights, roofs, kerbs and cur
 - Checked 2026-12-13 on 40 such buildings, picked at random: 39 sit on a DataSF lidar footprint, and the heights agree with its median to 0.27 m (median; p90 0.44 m). It is the same survey's height; the enrichment's footprint match missed them.
 - So "measured" counts them. Re-attaching the DataSF heights in `scripts/build_building_enrichment.py` would make the record say so but not change what is drawn.
 
-**Pending**, with what closes each:
+**Pending**, with what closes each (paid runs of 2026-12-13, section 7):
 - `shops_opening_hours`:
-  - Russian Hill matches the Marina, and Pacific Heights is at 57% of it.
+  - Russian Hill is past the Marina; Pacific Heights is at 60% of it, Cow Hollow 30%.
   - Cow Hollow's Union Street boutiques carry few hours tags in OpenStreetMap, and All the Places covers chains only.
-  - Google Places hours are a paid lookup (the owner's call: the restaurant lookup was about $2 for 52), or a walk-past survey.
-- `shops_observed_front`: the kerbfront lab's Opus readings are hand-picked Marina fronts (docs/69). Reading the other three's fronts is a paid run, about $0.20 a wall, so about 600 fronts is about $120: the owner's call.
+  - Google Places closes it: about 840 tenants are left to ask, at the project's quota of 100 a day.
+- `shops_observed_front`:
+  - 41 fronts of the three were read from photographs before the run was deferred.
+  - Every shop front there already has an inferred plan carrying its tenant's name (the storefront-plan row), drawn the same way as the Marina's unread fronts.
+  - Reading the rest is a later paid run, about $0.25 a front.
 
 **Tree crowns.**
 - Re-measured 2026-12-13 for the whole area (`tools/build_sf_tree_survey.py reprofile docs/sf-tree-survey <ept> --box=-122.4475,37.7869,-122.4104,37.8095 --fetch`): 2,144 crowns from the lidar for 14,543 surveyed trees.
@@ -260,3 +263,29 @@ Headless Chrome, `tools/dev/neighbourhood_probe.js`, 2026-12-13, second run.
 - The heap reaches 3.9–4.1 GiB for a moment during a swap. The memory watch trims caches there ("emergency" in the log), and the tab did not run out in either run.
 - Holding less while a window is built (dropping the old window's interiors and far tiles first) is the next step if it does run out.
 - Build times of 60–145 s mean a walker at running pace reaches the edge before the next window is ready. The window is then drawn with the simple city past it, never bare ground.
+
+## 7. Paid runs (2026-12-13)
+
+**Google Places hours** (`scripts/fetch_google_hours.py`):
+- Asks Text Search (Enterprise fields: hours and business status) for every named tenant without hours in the three, biased to 100 m round it.
+- Every candidate is kept in `data/opening-hours/city-google.json`, so the pick (name agreement within 60 m, shared words within 30 m) can be re-run offline.
+- `scripts/build_opening_hours.py` fills only tenants the open sources left without hours (`src: google:<place id>`).
+- 120 asked, 31 with usable hours.
+- **Quota.** The project's `SearchTextRequest per day` limit is 100. The script stops on 429 and starts where it left off. Run it again each day:
+
+      SSL_CERT_FILE=<certifi> KERBSIDE_ENV=<main checkout>/.env.local PYTHONPATH=src .venv/bin/python scripts/fetch_google_hours.py --max-requests 100
+      .venv/bin/python scripts/build_opening_hours.py
+
+**Opus storefront readings** (the kerbfront lab, docs/69):
+- The lab has a `city` area (`KERBFRONT_AREA=city`): the sweep, photos and pixel stages ran over City mode's box.
+  - 2,451 storefronts; 603 in the three neighbourhoods with photographs.
+- The reader's queue is the three neighbourhoods by docs/city-neighbourhoods.json, less the 53 fronts the Marina's runs already read (the old Marina box reached into Cow Hollow).
+- 41 read (about $13), then deferred by the owner in favour of the inferred plans.
+  - The published plans now have 143 read fronts, up from 119.
+  - Two of the earlier 121 fell out because the root world was rebuilt since the last publish (the shells they were bound to changed).
+- **Mapillary trap.** `/images?bbox=` answers 500 ("Checked 15000 images without finding 2000 inside the bbox") on busy tiles, even a few metres wide, when the limit is above what the tile holds.
+  - Asking again with `limit=200` answers, and quartering a full page finds the rest.
+  - Refusals are remembered for a day (`.failed` beside the cache), and the area's listing is held per process.
+  - 57 tiles of 7 m were still left out.
+- **Chain branches.** A reading is named by its business's slug, so Peet's in Cow Hollow wrote over the Marina's Peet's. Those were restored; a branch whose name is taken now gets the business id's tail.
+

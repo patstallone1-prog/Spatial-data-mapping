@@ -36,7 +36,7 @@ from pathlib import Path
 
 from shapely.geometry import LineString, Point, Polygon
 
-from .config import AREAS, LAB, OUT
+from .config import DEFAULT_AREA, AREAS, LAB, OUT
 from .faces import _simplified_ring, buildings_from_datasf
 from .geo import Frame, bearing, ccw, unit
 from .handoff import program
@@ -264,7 +264,7 @@ def find_business(name_or_id: str, biz: list[dict]) -> dict:
     return max(hits, key=lambda z: z["storefront_likelihood"])
 
 
-def build(name_or_id: str, area: str = "marina-union") -> dict:
+def build(name_or_id: str, area: str = DEFAULT_AREA) -> dict:
     out = OUT / area
     biz = json.loads((out / "businesses.json").read_text())
     fj = json.loads((out / "faces.json").read_text())
@@ -462,14 +462,13 @@ def build(name_or_id: str, area: str = "marina-union") -> dict:
     return model
 
 
-def photos_for(model: dict, area: str = "marina-union", limit: int = 6) -> list[dict]:
+def photos_for(model: dict, area: str = DEFAULT_AREA, limit: int = 6) -> list[dict]:
     """Camera poses (model frame) of the selected frames for the photo-match view."""
     out = OUT / area
     tag = model.get("corridor") or "all"
-    pfile = out / f"pixels_{tag}.json"
-    gfile = out / f"photos_{tag}.json"
     rows = []
-    for f in (pfile, gfile):
+    for f in (out / f"pixels_{tag}.json", out / "pixels_all.json",
+              out / f"photos_{tag}.json", out / "photos_all.json"):
         if f.exists():
             for r in json.loads(f.read_text())["results"]:
                 if r["business"] == model["business_id"]:
@@ -509,7 +508,7 @@ def write(model: dict) -> Path:
 
 
 def photos_for_wall(model: dict, edge: int, u: tuple[float, float] | None = None, k: int = 4,
-                    area: str = "marina-union", since: str | None = None, detail: bool = False):
+                    area: str = DEFAULT_AREA, since: str | None = None, detail: bool = False):
     """More frames for one wall of a model (a corner building's second street, a parklet's
     stretch): the stage-1 filter run against that wall, appended to ``model["photos"]``."""
     from .faces import Face
@@ -564,7 +563,7 @@ def photos_for_wall(model: dict, edge: int, u: tuple[float, float] | None = None
     return added
 
 
-def street_for_wall(model: dict, edge: int, area: str = "marina-union") -> dict:
+def street_for_wall(model: dict, edge: int, area: str = DEFAULT_AREA) -> dict:
     """``street_for`` on one wall of a model (the app's street record nearest that wall)."""
     out = OUT / area
     fj = json.loads((out / "faces.json").read_text())

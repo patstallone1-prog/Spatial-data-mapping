@@ -1,0 +1,1599 @@
+{
+ "schema": "kerbside.google_hours/1",
+ "tenants": {
+  "25372348|Blazing Saddles": {
+   "building": "25372348",
+   "n": "Blazing Saddles",
+   "t": "hardware",
+   "asked_at": "2026-12-13T18:07:27.432148Z",
+   "candidates": [
+    {
+     "id": "ChIJ43tNUuSAhYAR_IYxeo5Q9Tk",
+     "name": "Blazing Saddles",
+     "m": 106,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 09:00-17:00"
+    },
+    {
+     "id": "ChIJzz22I-GAhYAR5yoyx1Vcfk8",
+     "name": "Blazing Saddles",
+     "m": 138,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 08:00-18:00"
+    },
+    {
+     "id": "ChIJ_83wyPyAhYARIWSJ3fg2WFA",
+     "name": "Blazing Saddles",
+     "m": 761,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 09:00-16:30"
+    }
+   ]
+  },
+  "25372348|Blue Mermaid": {
+   "building": "25372348",
+   "n": "Blue Mermaid",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:27.764660Z",
+   "candidates": [
+    {
+     "id": "ChIJMaKaoOGAhYARkBvxYpEcWa4",
+     "name": "Blue Mermaid",
+     "m": 40,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 07:00-21:00"
+    }
+   ]
+  },
+  "26028174|Chelsea Motor Inn": {
+   "building": "26028174",
+   "n": "Chelsea Motor Inn",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:28.044128Z",
+   "candidates": [
+    {
+     "id": "ChIJV-6kr9CAhYARsVLmJ9Tu2sQ",
+     "name": "Chelsea Inn",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "26028371|IHOP": {
+   "building": "26028371",
+   "n": "IHOP",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:28.566040Z",
+   "candidates": [
+    {
+     "id": "ChIJ6yZkrPyAhYARhLLDCEaXjjU",
+     "name": "IHOP",
+     "m": 2507,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 06:00-22:00; Fr-Sa 06:00-24:00; Su 06:00-22:00"
+    }
+   ]
+  },
+  "32839470|Williams-Sonoma": {
+   "building": "32839470",
+   "n": "Williams-Sonoma",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:28.853570Z",
+   "candidates": [
+    {
+     "id": "ChIJkbeqmPuAhYARTmf0usm2ZsU",
+     "name": "Williams-Sonoma",
+     "m": 1340,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-18:00"
+    }
+   ]
+  },
+  "32839470|WSI Corporate Office": {
+   "building": "32839470",
+   "n": "WSI Corporate Office",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:29.137100Z",
+   "candidates": [
+    {
+     "id": "ChIJy6D1Lt6AhYAREoZ_Wu3qJJU",
+     "name": "WSI Corporate Office",
+     "m": 50,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    },
+    {
+     "id": "ChIJV576u_uAhYARiQfc1n7F7qI",
+     "name": "WSI Corporate Office",
+     "m": 1340,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    },
+    {
+     "id": "ChIJneBtCPaAhYARIWz_e6dOUlw",
+     "name": "WSI Corporate Office",
+     "m": 2043,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    },
+    {
+     "id": "ChIJZZHWAF-AhYARkR_hKnnanP8",
+     "name": "WSI Corporate Office",
+     "m": 2353,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    }
+   ]
+  },
+  "32839686|San Francisco Aquatic Park Senior Center": {
+   "building": "32839686",
+   "n": "San Francisco Aquatic Park Senior Center",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:29.556723Z",
+   "candidates": [
+    {
+     "id": "ChIJGSO08eCAhYARZ2m4lRiiJ20",
+     "name": "San Francisco Senior Center - Aquatic Park",
+     "m": 31,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-15:30"
+    }
+   ]
+  },
+  "32965008|Temple Sherith Israel": {
+   "building": "32965008",
+   "n": "Temple Sherith Israel",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:29.893373Z",
+   "candidates": [
+    {
+     "id": "ChIJAzWlHMeAhYARo8eNlbYvgWU",
+     "name": "Congregation Sherith Israel",
+     "m": 11,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-18:00"
+    }
+   ]
+  },
+  "32965093|Sutter Health Care Center": {
+   "building": "32965093",
+   "n": "Sutter Health Care Center",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:30.205161Z",
+   "candidates": [
+    {
+     "id": "ChIJ-bn288aAhYARSmp8NFKiKrc",
+     "name": "Sutter Health Pac",
+     "m": 50,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJOxIgAMeAhYAR_C49J2x4iZ8",
+     "name": "Pacific Heights Care Center",
+     "m": 59,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJRajCjnOBhYARhZR95ANyLYI",
+     "name": "Webster Street Care Center",
+     "m": 79,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJkRbB3r2AhYARWgtBJ-WjAyQ",
+     "name": "CPMC Van Ness Campus",
+     "m": 965,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    },
+    {
+     "id": "ChIJkZEETiqBhYARUBbXvVFRfMA",
+     "name": "Sutter Health - CPMC/PAMF Medical Office Building",
+     "m": 1073,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 07:00-19:00"
+    }
+   ]
+  },
+  "32965093|Webster Hall SF": {
+   "building": "32965093",
+   "n": "Webster Hall SF",
+   "t": "books",
+   "asked_at": "2026-12-13T18:07:30.527157Z",
+   "candidates": [
+    {
+     "id": "ChIJ13IFl0uBhYARQx8uFalFI_E",
+     "name": "Webster Hall SF",
+     "m": 1,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "32965108|Richard Whit,dds": {
+   "building": "32965108",
+   "n": "Richard Whit,dds",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:30.832518Z",
+   "candidates": [
+    {
+     "id": "ChIJsZMMWMaAhYARNKIEQQeOLBg",
+     "name": "Richard s. White DDS",
+     "m": 35,
+     "status": "OPERATIONAL",
+     "oh": "We 08:00-17:00"
+    }
+   ]
+  },
+  "32965108|Lundergan William, Dds": {
+   "building": "32965108",
+   "n": "Lundergan William, Dds",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:31.245982Z",
+   "candidates": [
+    {
+     "id": "ChIJd_edWMaAhYARsezDOikNfl4",
+     "name": "Dr. William P. Lundergan, DDS",
+     "m": 4,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJw3MiwYaAhYARHtd-kHyRhDc",
+     "name": "Dr. William Lundergan",
+     "m": 2579,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "32965108|Faculty Dental Service Group": {
+   "building": "32965108",
+   "n": "Faculty Dental Service Group",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:31.672260Z",
+   "candidates": [
+    {
+     "id": "ChIJd_edWMaAhYARPzjc_IgVz8k",
+     "name": "Univ of Pacific School-Dentistry: Shafiee Roxanna R DDS",
+     "m": 4,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:30-17:00"
+    },
+    {
+     "id": "ChIJ-fdK9caAhYARWmtPQATWTxQ",
+     "name": "Pacific Dental Associates",
+     "m": 81,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJd_edWMaAhYARGcVcwBNgCd4",
+     "name": "University of the Pacific, Arthur A. Dugoni School of Dentistry",
+     "m": 2586,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:30-17:00"
+    },
+    {
+     "id": "ChIJ531k2VmHhYARsyz6ye6k4nY",
+     "name": "UCSF Dental Center",
+     "m": 3988,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJJdMbElmHhYARkzdyBzOMVnQ",
+     "name": "Faculty Group Dental Practice",
+     "m": 4023,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-12:00,13:00-17:00"
+    }
+   ]
+  },
+  "32965108|Dr. Lisa Itaya, Dds": {
+   "building": "32965108",
+   "n": "Dr. Lisa Itaya, Dds",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:32.456113Z",
+   "candidates": [
+    {
+     "id": "ChIJd_edWMaAhYARY5pdcZUn5ug",
+     "name": "Dr. Lisa Itaya, DDS",
+     "m": 4,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "33808504|Motel 6": {
+   "building": "33808504",
+   "n": "Motel 6",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:32.758520Z",
+   "candidates": [
+    {
+     "id": "ChIJAT5xMLuBhYARLPDyEluyBXo",
+     "name": "Motel 6 San Francisco, CA – Fisherman’S Wharf",
+     "m": 11,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJ1c6GRDCBhYARtV6oht4S8nI",
+     "name": "Motel 6 San Francisco, CA – Lombard Street",
+     "m": 1268,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJx-Vdv4WBhYARBz80_M99Lic",
+     "name": "Motel 6 San Francisco, CA - Civic Center",
+     "m": 2190,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJ71xm5rKHhYARaA08X20T9Oc",
+     "name": "Motel 6 San Francisco, CA – Great Highway",
+     "m": 8668,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJy2jmPN6Gj4ARWPDzoUZCz9Y",
+     "name": "Motel 6 Oakland, CA - Embarcadero",
+     "m": 15953,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "33808671|Comfort Inn By the Bay": {
+   "building": "33808671",
+   "n": "Comfort Inn By the Bay",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:33.194817Z",
+   "candidates": [
+    {
+     "id": "ChIJt1ZrdN2AhYARcMIPcroeRwg",
+     "name": "Comfort Inn By the Bay",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "33808712|Dim Sum Club": {
+   "building": "33808712",
+   "n": "Dim Sum Club",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:33.517758Z",
+   "candidates": [
+    {
+     "id": "ChIJY0YP7oJ9j4ARnfPMn1LMId4",
+     "name": "Dim Sum Club 點心薈",
+     "m": 8635,
+     "status": "OPERATIONAL",
+     "oh": "Mo 10:30-15:00,17:00-21:00; We-Su 10:30-15:00,17:00-21:00"
+    }
+   ]
+  },
+  "85562525|Marina": {
+   "building": "85562525",
+   "n": "Marina",
+   "t": "bank",
+   "asked_at": "2026-12-13T18:07:33.854093Z",
+   "candidates": [
+    {
+     "id": "ChIJG6XlmteAhYARMgiT8-gPxQM",
+     "name": "Marina District",
+     "m": 549,
+     "status": null,
+     "oh": null
+    }
+   ]
+  },
+  "160705972|Superga": {
+   "building": "160705972",
+   "n": "Superga",
+   "t": "clothing",
+   "asked_at": "2026-12-13T18:07:34.105902Z",
+   "candidates": [
+    {
+     "id": "ChIJ_eboCsaAhYARrU3KRCka4gQ",
+     "name": "Superga SF",
+     "m": 19,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "161504253|San Francisco Fire Station 16": {
+   "building": "161504253",
+   "n": "San Francisco Fire Station 16",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:34.507117Z",
+   "candidates": [
+    {
+     "id": "ChIJAQAP6dCAhYARBbTEjOGwNOo",
+     "name": "San Francisco Fire Station 16",
+     "m": 9,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "161843748|Yick Wo Elementary School": {
+   "building": "161843748",
+   "n": "Yick Wo Elementary School",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:34.844464Z",
+   "candidates": [
+    {
+     "id": "ChIJ455vjuWAhYARAocxiXkBpv4",
+     "name": "Yick Wo Alternative Elementary School",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Tu 09:30-15:45; We 09:30-14:30; Th-Fr 09:30-15:45"
+    }
+   ]
+  },
+  "161843749|Sarah B. Cooper Child Development Center": {
+   "building": "161843749",
+   "n": "Sarah B. Cooper Child Development Center",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:35.108053Z",
+   "candidates": [
+    {
+     "id": "ChIJFQPEvO-AhYARJam1FCB_ZMI",
+     "name": "Sarah B Cooper Child Development Center",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "173897601|Cascade Spa": {
+   "building": "173897601",
+   "n": "Cascade Spa",
+   "t": "salon",
+   "asked_at": "2026-12-13T18:07:35.448947Z",
+   "candidates": [
+    {
+     "id": "ChIJ1XcQxNqAhYAR3HJmdMBqa5Q",
+     "name": "Serenity Wellness Spa",
+     "m": 1016,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 09:00-19:30; Fr-Su 09:00-18:00"
+    },
+    {
+     "id": "ChIJEaZEKL-AhYARcYnpJLEtIIQ",
+     "name": "Pearl Spa and Sauna",
+     "m": 1336,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 06:45-19:45"
+    },
+    {
+     "id": "ChIJG1VwBLmAhYARL7PsbVbgBuk",
+     "name": "Kabuki Springs & Spa",
+     "m": 1597,
+     "status": "OPERATIONAL",
+     "oh": "Mo 14:00-20:00; Tu-Su 10:00-21:30"
+    },
+    {
+     "id": "ChIJhbq4giqHhYARmNyLXH7Nf5M",
+     "name": "Senspa",
+     "m": 2547,
+     "status": "OPERATIONAL",
+     "oh": "Mo 09:00-20:00; Tu-Th 10:00-19:00; Fr-Su 09:00-20:00"
+    },
+    {
+     "id": "ChIJhb2gLMVU2YARtqETQbT3fGo",
+     "name": "Cascade Spa",
+     "m": 728083,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 10:00-22:00; Fr-Su 09:00-22:00"
+    }
+   ]
+  },
+  "173897601|Street": {
+   "building": "173897601",
+   "n": "Street",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:35.758846Z",
+   "candidates": [
+    {
+     "id": "ChIJl62Bq92AhYARrLLC3ZcLL8Q",
+     "name": "Lombard Street",
+     "m": 655,
+     "status": null,
+     "oh": null
+    }
+   ]
+  },
+  "173897603|Hummus Mediterranean Kitchen": {
+   "building": "173897603",
+   "n": "Hummus Mediterranean Kitchen",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:35.990583Z",
+   "candidates": [
+    {
+     "id": "ChIJ1RVUTnKBhYARBjOKAmd2Tvs",
+     "name": "Hummus Mediterranean Kitchen",
+     "m": 10,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 10:30-21:30; Fr 10:30-22:00; Sa 10:00-22:00; Su 10:00-21:00"
+    }
+   ]
+  },
+  "182809328|Travelodge by Fishermans Wharf": {
+   "building": "182809328",
+   "n": "Travelodge by Fishermans Wharf",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:36.298382Z",
+   "candidates": [
+    {
+     "id": "ChIJ8xL7D-SAhYARjunbaZBzHqo",
+     "name": "Travelodge by Wyndham by Fisherman's Wharf",
+     "m": 1,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    },
+    {
+     "id": "ChIJ2bYWot2AhYARfqrmqzbZKYE",
+     "name": "Travelodge by Wyndham San Francisco Bay",
+     "m": 805,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "182919005|Suites at Fisherman's Wharf": {
+   "building": "182919005",
+   "n": "Suites at Fisherman's Wharf",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:36.859003Z",
+   "candidates": [
+    {
+     "id": "ChIJb_AkMOGAhYARvHI4QwdsMFQ",
+     "name": "Suites at Fisherman's Wharf",
+     "m": 1,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "197423595|Schaffer Irit Physical Therapist": {
+   "building": "197423595",
+   "n": "Schaffer Irit Physical Therapist",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:37.177288Z",
+   "candidates": [
+    {
+     "id": "ChIJN41-ntCAhYARDbh5pH6tfIo",
+     "name": "Schaeffer Irit",
+     "m": 11,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "197423595|Annum Hassan": {
+   "building": "197423595",
+   "n": "Annum Hassan",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:37.479232Z",
+   "candidates": [
+    {
+     "id": "ChIJoVOAotCAhYARLii-s4u0he8",
+     "name": "MARINA GRINS DENTAL",
+     "m": 7,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 08:00-17:00; Fr 07:00-17:00; Sa 08:00-17:00"
+    },
+    {
+     "id": "ChIJ8_T5vd2BhYARGKocEF2j_1U",
+     "name": "One Dental SF | Dr. Aja Hall, DDS | San Francisco Dentist | Cosmetic Dentist San Francisco",
+     "m": 1338,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    },
+    {
+     "id": "ChIJPU-gRTGHhYARzVLH1rc1qdY",
+     "name": "Fuller Smiles - Laurel Heights",
+     "m": 2117,
+     "status": "OPERATIONAL",
+     "oh": "Mo 08:30-17:30; We 08:30-17:30; Fr-Sa 08:30-17:30"
+    },
+    {
+     "id": "ChIJqRhcpY6AhYAR1FCUFfb9Y2U",
+     "name": "Hall Dental",
+     "m": 2632,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 08:30-17:30"
+    },
+    {
+     "id": "ChIJh53wpY6AhYARZQ6FEtapEC0",
+     "name": "Dental Implant Partners",
+     "m": 2676,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    }
+   ]
+  },
+  "197423595|Linda Kuo, Dds": {
+   "building": "197423595",
+   "n": "Linda Kuo, Dds",
+   "t": "salon",
+   "asked_at": "2026-12-13T18:07:37.869371Z",
+   "candidates": [
+    {
+     "id": "ChIJkx5Un9CAhYARWybahU3v_kY",
+     "name": "Dr. Linda Kuo",
+     "m": 7,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJVVWl_J2AhYAR1nBambzgfQg",
+     "name": "Dr. Linda Kuo",
+     "m": 3293,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "197423595|Elena Heredia, Dds, Inc.": {
+   "building": "197423595",
+   "n": "Elena Heredia, Dds, Inc.",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:45.890492Z",
+   "candidates": [
+    {
+     "id": "ChIJoVOAotCAhYARLii-s4u0he8",
+     "name": "MARINA GRINS DENTAL",
+     "m": 7,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 08:00-17:00; Fr 07:00-17:00; Sa 08:00-17:00"
+    },
+    {
+     "id": "ChIJkx5Un9CAhYARCzv-SAVIOJk",
+     "name": "Dr. Amparo Heredia",
+     "m": 7,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJY9ApmmB-j4ARV46vbKsgIx0",
+     "name": "Diente Dental",
+     "m": 4846,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:00"
+    }
+   ]
+  },
+  "197423599|Coventry Inn": {
+   "building": "197423599",
+   "n": "Coventry Inn",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:46.196675Z",
+   "candidates": [
+    {
+     "id": "ChIJk-67SdqAhYAR01-s2pmii3M",
+     "name": "Coventry Inn",
+     "m": 7,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "206652622|Enter the Cafe": {
+   "building": "206652622",
+   "n": "Enter the Cafe",
+   "t": "cafe",
+   "asked_at": "2026-12-13T18:07:46.492991Z",
+   "candidates": [
+    {
+     "id": "ChIJs8i5N_KAhYARZvBUagii3hY",
+     "name": "Enter The Cafe",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Tu 08:00-19:00; We 08:00-15:00; Th-Su 08:00-19:00"
+    }
+   ]
+  },
+  "206652622|Pet Central": {
+   "building": "206652622",
+   "n": "Pet Central",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:46.864026Z",
+   "candidates": [
+    {
+     "id": "ChIJF18SkfOAhYAROs3Ielh_fw4",
+     "name": "Pet Central SF",
+     "m": 8,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-17:00; Sa 10:00-18:00; Su 10:30-15:30"
+    }
+   ]
+  },
+  "206662281|La Folie": {
+   "building": "206662281",
+   "n": "La Folie",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:47.190311Z",
+   "candidates": [
+    {
+     "id": "ChIJZZ2-ReiAhYARtLafFKui04g",
+     "name": "La Folie",
+     "m": 7,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "206662303|Alhambra Theatre": {
+   "building": "206662303",
+   "n": "Alhambra Theatre",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:47.513909Z",
+   "candidates": [
+    {
+     "id": "ChIJC9PolnKBhYARXHl0Z9ea_IE",
+     "name": "Alhambra Theater",
+     "m": 15,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "206673323|YaYa": {
+   "building": "206673323",
+   "n": "YaYa",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:47.800323Z",
+   "candidates": [
+    {
+     "id": "ChIJ9z0VIj1-j4ARX0AIXi5qEQE",
+     "name": "Cha-Ya",
+     "m": 4141,
+     "status": "OPERATIONAL",
+     "oh": "Mo 17:00-20:45; We-Fr 17:00-20:45; Sa-Su 12:00-14:30,17:00-20:45"
+    },
+    {
+     "id": "ChIJj4OFsLWAj4ARyLK3xdgm0BY",
+     "name": "Beautiful YaYa",
+     "m": 13570,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 10:00-21:00"
+    },
+    {
+     "id": "ChIJTRFj7ECahYARsYam492Wy3U",
+     "name": "Yaya's Day Care",
+     "m": 18595,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-17:30"
+    },
+    {
+     "id": "ChIJWWlgdKnpj4ARD0Yflh_jN_E",
+     "name": "Yaya Imports",
+     "m": 51314,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-17:00"
+    },
+    {
+     "id": "ChIJo31_pVqz2YgRUTxpiGomGyE",
+     "name": "Yaya Waterfront Dining",
+     "m": 3947353,
+     "status": "OPERATIONAL",
+     "oh": "Mo-We 12:00-21:00; Th 12:00-22:00; Fr-Sa 12:00-23:00; Su 12:00-21:00"
+    }
+   ]
+  },
+  "206673328|Fin Thai Eatery": {
+   "building": "206673328",
+   "n": "Fin Thai Eatery",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:48.110280Z",
+   "candidates": [
+    {
+     "id": "ChIJ11nhrCeBhYAREGbCX14vX8o",
+     "name": "Fin Thai SF",
+     "m": 16,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 17:00-22:00; Sa-Su 11:30-14:30,17:00-22:00"
+    }
+   ]
+  },
+  "206673332|Polk Street Cleaners": {
+   "building": "206673332",
+   "n": "Polk Street Cleaners",
+   "t": "laundry",
+   "asked_at": "2026-12-13T18:07:48.444588Z",
+   "candidates": [
+    {
+     "id": "ChIJQZkTQeiAhYARaqJ1q6kUmSA",
+     "name": "Polk Street Cleaners & Laundry",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00"
+    },
+    {
+     "id": "ChIJMyUrdeiAhYARaYGH3xFnCro",
+     "name": "Best Choice Cleaners",
+     "m": 126,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00"
+    },
+    {
+     "id": "ChIJNbiRhOmAhYARmbv0Y3wS_70",
+     "name": "Marvin's Cleaner",
+     "m": 307,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-18:00; Sa 10:00-17:00"
+    }
+   ]
+  },
+  "206673334|Helmand Palace": {
+   "building": "206673334",
+   "n": "Helmand Palace",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:48.761487Z",
+   "candidates": [
+    {
+     "id": "ChIJX7bEI-iAhYARfah0yYqooBs",
+     "name": "Helmand Palace",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo 17:30-22:00; We-Su 17:30-22:00"
+    }
+   ]
+  },
+  "206673338|Chan's Trains and Hobbies": {
+   "building": "206673338",
+   "n": "Chan's Trains and Hobbies",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:49.071611Z",
+   "candidates": [
+    {
+     "id": "ChIJA0fjHuiAhYARb2-QFJo4j1Q",
+     "name": "Chan's Trains & Hobbies",
+     "m": 3,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "206673338|Luxury Pillows": {
+   "building": "206673338",
+   "n": "Luxury Pillows",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:49.378775Z",
+   "candidates": [
+    {
+     "id": "ChIJmaqSRYmAhYARFMkeJQOzOE0",
+     "name": "Scheuer Linens - Linen Society",
+     "m": 1798,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Sa 10:00-18:00"
+    },
+    {
+     "id": "ChIJv6ucTDOHhYAR92nWofhEvvk",
+     "name": "ANTHEM San Francisco",
+     "m": 2306,
+     "status": "OPERATIONAL",
+     "oh": "Mo-We 10:00-18:00; Th 10:00-19:00; Fr-Su 10:00-18:00"
+    },
+    {
+     "id": "ChIJ41zW3baBhYAReTa9eEI87Kg",
+     "name": "Brooklinen San Francisco",
+     "m": 2438,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 11:00-19:00"
+    },
+    {
+     "id": "ChIJn7j3r5-AhYAR5Ugm9Dovuv4",
+     "name": "Bedroom & More",
+     "m": 2780,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-17:00; Sa-Su 11:00-17:00"
+    },
+    {
+     "id": "ChIJ0X75y-l_j4AR8mMQmN2RHgM",
+     "name": "SLEEP365® & Naturepedic Gallery - San Francisco",
+     "m": 2973,
+     "status": "OPERATIONAL",
+     "oh": "Mo-We 10:00-18:00; Th 00:00-24:00; Sa-Su 10:00-18:00"
+    }
+   ]
+  },
+  "206679789|The 1410 Studio": {
+   "building": "206679789",
+   "n": "The 1410 Studio",
+   "t": "books",
+   "asked_at": "2026-12-13T18:07:49.846743Z",
+   "candidates": [
+    {
+     "id": "ChIJxe-8KUqBhYAR5tEnZIWlQqY",
+     "name": "the 1410 studio",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": "Tu-Fr 11:00-15:00; Su 12:00-15:00"
+    }
+   ]
+  },
+  "206679812|Belle Cose": {
+   "building": "206679812",
+   "n": "Belle Cose",
+   "t": "clothing",
+   "asked_at": "2026-12-13T18:07:50.222847Z",
+   "candidates": [
+    {
+     "id": "ChIJt3z2g-mAhYARs0VWBMUYukU",
+     "name": "Belle Cose",
+     "m": 8,
+     "status": "OPERATIONAL",
+     "oh": "Tu-Sa 12:00-18:00; Su 12:00-17:00"
+    }
+   ]
+  },
+  "206679812|Glammic": {
+   "building": "206679812",
+   "n": "Glammic",
+   "t": "clothing",
+   "asked_at": "2026-12-13T18:07:50.589520Z",
+   "candidates": [
+    {
+     "id": "ChIJhTlGw1OEhYARXwkPiaDWCSY",
+     "name": "Glam Lab Makeup Studios & Academy",
+     "m": 1641,
+     "status": "OPERATIONAL",
+     "oh": null
+    },
+    {
+     "id": "ChIJxUl0vCF-j4ARLq7Hn1v8NCw",
+     "name": "Glama-Rama! Salon",
+     "m": 3238,
+     "status": "OPERATIONAL",
+     "oh": "Tu-Sa 10:00-19:00; Su 11:00-19:00"
+    },
+    {
+     "id": "ChIJaZ1Avg-HhYARzGEiH0EcfDc",
+     "name": "Glitz N Glam Nail & Lash Spa",
+     "m": 5656,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Sa 10:00-19:30; Su 10:00-19:00"
+    }
+   ]
+  },
+  "206679813|Royal Ground Coffee": {
+   "building": "206679813",
+   "n": "Royal Ground Coffee",
+   "t": "cafe",
+   "asked_at": "2026-12-13T18:07:50.859124Z",
+   "candidates": [
+    {
+     "id": "ChIJDbUarumAhYAR9azGX34nQzc",
+     "name": "Royal Ground Coffee",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 08:00-17:00"
+    },
+    {
+     "id": "ChIJz5-fIxGHhYARAAJDv5Prew8",
+     "name": "Royal Ground Coffee",
+     "m": 5163,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 07:30-18:00; Sa-Su 08:00-17:00"
+    },
+    {
+     "id": "ChIJq0z4b7KHhYAR_CsqpB3uysg",
+     "name": "Royal Ground Coffee",
+     "m": 5769,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 06:00-17:00; Sa-Su 06:30-17:00"
+    }
+   ]
+  },
+  "206705902|Lu Lu Salon": {
+   "building": "206705902",
+   "n": "Lu Lu Salon",
+   "t": "salon",
+   "asked_at": "2026-12-13T18:07:51.274672Z",
+   "candidates": [
+    {
+     "id": "ChIJb30vLuiAhYAREYhrMdYtKoM",
+     "name": "Lu Lu Beauty Bar- Microblading",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-17:00; Sa 12:00-17:00"
+    },
+    {
+     "id": "ChIJ64E_k_mAhYARHb5jPYWnI9A",
+     "name": "LuLu Fresh Cafe",
+     "m": 1794,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 07:00-16:00; Sa 08:00-16:00"
+    },
+    {
+     "id": "ChIJmT-9w8x9j4AR546u6Wge5kc",
+     "name": "Lulu's Salon",
+     "m": 9064,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "206705904|Ghiai Development Corporation": {
+   "building": "206705904",
+   "n": "Ghiai Development Corporation",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:51.612987Z",
+   "candidates": [
+    {
+     "id": "ChIJX0mZNuiAhYARyQNziBrZTeg",
+     "name": "Ghiai Architects",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "206705920|Best Wash In Town Launderette": {
+   "building": "206705920",
+   "n": "Best Wash In Town Launderette",
+   "t": "laundry",
+   "asked_at": "2026-12-13T18:07:51.901522Z",
+   "candidates": [
+    {
+     "id": "ChIJJU6e89yAhYARyNyYcBVMNpM",
+     "name": "Greenwich Clean Time",
+     "m": 513,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 07:30-21:00"
+    },
+    {
+     "id": "ChIJqyUvmOSBhYARWPwbv7n4ZlE",
+     "name": "Busy B Laundry",
+     "m": 848,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 07:00-21:00"
+    },
+    {
+     "id": "ChIJaXFdeE-BhYAR_vEM_rGL0nE",
+     "name": "SF Laundromat - Jones & Bush Street",
+     "m": 1250,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 06:00-23:00"
+    },
+    {
+     "id": "ChIJtRYOhUiBhYARnBWhbe6q_JQ",
+     "name": "Tons of Bubbles Laundromat- Nob Hill",
+     "m": 1251,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 06:00-22:00"
+    },
+    {
+     "id": "ChIJ5QXMb1yHhYARmpfXvflj_Gs",
+     "name": "SF Wash & Go Laundromat",
+     "m": 3643,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 06:00-23:00"
+    }
+   ]
+  },
+  "206705922|Rodeo Beach": {
+   "building": "206705922",
+   "n": "Rodeo Beach",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:52.274271Z",
+   "candidates": [
+    {
+     "id": "ChIJJ7b7V_WFhYAR79LIF4fSJm8",
+     "name": "Rodeo Beach",
+     "m": 10705,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "206705932|The Royal Oak": {
+   "building": "206705932",
+   "n": "The Royal Oak",
+   "t": "bar",
+   "asked_at": "2026-12-13T18:07:52.565135Z",
+   "candidates": [
+    {
+     "id": "ChIJ52MmsemAhYARwybELVVS6F8",
+     "name": "Royal Oak Bar, \"San Francisco's Original Fern Bar\" circa. 1975",
+     "m": 5,
+     "status": "CLOSED_TEMPORARILY",
+     "oh": null
+    }
+   ]
+  },
+  "206705934|Cresta's": {
+   "building": "206705934",
+   "n": "Cresta's",
+   "t": "bar",
+   "asked_at": "2026-12-13T18:07:52.900098Z",
+   "candidates": [
+    {
+     "id": "ChIJaTGesemAhYARqrunrswB4Is",
+     "name": "Cresta's 2211 Club, LLC",
+     "m": 10,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 13:00-02:00"
+    }
+   ]
+  },
+  "206705938|Blue Barn": {
+   "building": "206705938",
+   "n": "Blue Barn",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:53.333636Z",
+   "candidates": [
+    {
+     "id": "ChIJzypmS-iAhYAR53gsc2LFFyw",
+     "name": "Blue Barn Polk",
+     "m": 6,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 11:00-20:00"
+    },
+    {
+     "id": "ChIJUUUGL9eAhYARpzSXo-pIjv4",
+     "name": "Blue Barn Steiner",
+     "m": 1384,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 11:00-20:00"
+    },
+    {
+     "id": "ChIJXcYIJ9eAhYARmwPIG_klNZ4",
+     "name": "Blue Barn Chestnut",
+     "m": 1421,
+     "status": "OPERATIONAL",
+     "oh": "Tu-Su 11:00-20:00"
+    },
+    {
+     "id": "ChIJZYZCHqWHhYARKQMUqzdeIjg",
+     "name": "Blue Barn Cole Valley",
+     "m": 4298,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 11:00-20:00"
+    }
+   ]
+  },
+  "206705941|Silk-Tech Cleaners": {
+   "building": "206705941",
+   "n": "Silk-Tech Cleaners",
+   "t": "laundry",
+   "asked_at": "2026-12-13T18:07:53.706603Z",
+   "candidates": [
+    {
+     "id": "ChIJCR4-s9mAhYARDmPD1iRain8",
+     "name": "Crown Cleaners",
+     "m": 1252,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Sa 08:00-18:00"
+    },
+    {
+     "id": "ChIJbeUqCgCBhYARUNx3QAnnFu4",
+     "name": "Silk & Velvet",
+     "m": 1287,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:30-18:00; Sa 10:00-18:00"
+    },
+    {
+     "id": "ChIJATJE-7eAhYARkPZENqAysRc",
+     "name": "Greenhouse Dry Cleaners",
+     "m": 1773,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-18:00; Sa 09:00-17:00"
+    },
+    {
+     "id": "ChIJBw9B9GCAhYAR4piMfdfFamk",
+     "name": "The Gateway Cleaners",
+     "m": 2102,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 09:00-17:00; Fr-Sa 10:00-15:00"
+    },
+    {
+     "id": "ChIJK3c3weaTj4ARfCurPpSk8YY",
+     "name": "Silk Tech",
+     "m": 33883,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-18:00; Sa 09:00-17:00"
+    }
+   ]
+  },
+  "206705941|Optical Works": {
+   "building": "206705941",
+   "n": "Optical Works",
+   "t": "pharmacy",
+   "asked_at": "2026-12-13T18:07:54.053770Z",
+   "candidates": [
+    {
+     "id": "ChIJERHN9MeAhYARfkW0YBTE1Ew",
+     "name": "The Optical Shop Of San Francisco",
+     "m": 1543,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:30-17:00"
+    },
+    {
+     "id": "ChIJT63NB4-AhYARjsn1cvu3H1U",
+     "name": "We Care Optical",
+     "m": 1599,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 10:00-18:00; Sa 11:00-17:00"
+    },
+    {
+     "id": "ChIJj3bDaoiAhYARIhwSzpomAdM",
+     "name": "LensCrafters",
+     "m": 2001,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-19:00; Sa 09:00-18:00; Su 10:00-17:30"
+    },
+    {
+     "id": "ChIJz6jxbImAhYART4eFRI59jtc",
+     "name": "Optical Underground",
+     "m": 2333,
+     "status": "OPERATIONAL",
+     "oh": "We-Sa 11:00-19:00; Su 11:00-17:00"
+    },
+    {
+     "id": "ChIJdz3eqmWAhYARHtnLDdDxjBg",
+     "name": "City Eyeworks Optometry",
+     "m": 2679,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    }
+   ]
+  },
+  "206705943|House Rules": {
+   "building": "206705943",
+   "n": "House Rules",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:54.415735Z",
+   "candidates": [
+    {
+     "id": "ChIJA1B8s-mAhYAR7STeN5_0d70",
+     "name": "House Rules",
+     "m": 6,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "206705943|Smoke Signals": {
+   "building": "206705943",
+   "n": "Smoke Signals",
+   "t": "convenience",
+   "asked_at": "2026-12-13T18:07:54.716920Z",
+   "candidates": [
+    {
+     "id": "ChIJx-m7s-mAhYARQ0rTsAWEul4",
+     "name": "Smoke Signals Newsstand",
+     "m": 12,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 08:00-17:30"
+    }
+   ]
+  },
+  "206705945|Professional Dry Cleaners": {
+   "building": "206705945",
+   "n": "Professional Dry Cleaners",
+   "t": "laundry",
+   "asked_at": "2026-12-13T18:07:55.009816Z",
+   "candidates": [
+    {
+     "id": "ChIJNbiRhOmAhYARmbv0Y3wS_70",
+     "name": "Marvin's Cleaner",
+     "m": 200,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-18:00; Sa 10:00-17:00"
+    },
+    {
+     "id": "ChIJMyUrdeiAhYARaYGH3xFnCro",
+     "name": "Best Choice Cleaners",
+     "m": 234,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00"
+    },
+    {
+     "id": "ChIJO2wjw-qAhYARbdto7wo1feM",
+     "name": "Nice & Clean Dry Cleaners",
+     "m": 662,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Sa 08:00-18:00"
+    },
+    {
+     "id": "ChIJR5YXJQCBhYARz9U7fBg4Zlc",
+     "name": "Daniel Cleaners",
+     "m": 1326,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 08:00-18:00; Fr 08:00-16:00; Su 09:00-17:00"
+    },
+    {
+     "id": "ChIJ0bt0Go6AhYARXU-SJGUpXKY",
+     "name": "La Post Cleaners",
+     "m": 1403,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 08:00-16:30; Sa 09:00-14:30"
+    }
+   ]
+  },
+  "206705945|Rose Hair Design": {
+   "building": "206705945",
+   "n": "Rose Hair Design",
+   "t": "salon",
+   "asked_at": "2026-12-13T18:07:55.739393Z",
+   "candidates": [
+    {
+     "id": "ChIJ-XqnwuuAhYARa5yvYkKThUQ",
+     "name": "Rose Hair Design",
+     "m": 336,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "206705947|Green Sports Bar": {
+   "building": "206705947",
+   "n": "Green Sports Bar",
+   "t": "bar",
+   "asked_at": "2026-12-13T18:07:56.060485Z",
+   "candidates": [
+    {
+     "id": "ChIJa92LTOiAhYARRYFaJnr9gpc",
+     "name": "Greens Sports Bar",
+     "m": 11,
+     "status": "OPERATIONAL",
+     "oh": "Mo-We 16:00-24:00; Th-Fr 15:00-02:00; Sa 11:00-02:00; Su 10:00-22:00"
+    }
+   ]
+  },
+  "206705948|William Cross Wine Merchants & Wine Bar": {
+   "building": "206705948",
+   "n": "William Cross Wine Merchants & Wine Bar",
+   "t": "bar",
+   "asked_at": "2026-12-13T18:07:56.436734Z",
+   "candidates": [
+    {
+     "id": "ChIJ0cRtTOiAhYARliDWrpOgJ6A",
+     "name": "William Cross Wine Merchants & Wine Bar",
+     "m": 2,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Tu 12:00-19:00; We 12:00-21:00; Th 12:00-20:00; Fr-Sa 12:00-21:00; Su 12:00-19:00"
+    }
+   ]
+  },
+  "206705949|Project Juice": {
+   "building": "206705949",
+   "n": "Project Juice",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:56.771432Z",
+   "candidates": [
+    {
+     "id": "ChIJjUzNgBuBhYARoQY9lk52lCY",
+     "name": "Earthbar",
+     "m": 1585,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Su 07:00-18:00"
+    }
+   ]
+  },
+  "206716620|Ramen Sho Ryu": {
+   "building": "206716620",
+   "n": "Ramen Sho Ryu",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:57.133394Z",
+   "candidates": [
+    {
+     "id": "ChIJ-ZNsvDuBhYARHBYELGzx6Ec",
+     "name": "Ramen Sho Ryu",
+     "m": 10,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "206716620|Ollei": {
+   "building": "206716620",
+   "n": "Ollei",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:57.469952Z",
+   "candidates": [
+    {
+     "id": "ChIJPTHsx6qBhYARz3O7cmhkUoU",
+     "name": "Ollei",
+     "m": 10,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Th 11:30-23:00; Fr-Sa 11:30-24:00; Su 11:30-23:00"
+    }
+   ]
+  },
+  "206716621|Bow Wow Meow": {
+   "building": "206716621",
+   "n": "Bow Wow Meow",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:57.793802Z",
+   "candidates": [
+    {
+     "id": "ChIJZQdlo-mAhYARe49g2Kse1po",
+     "name": "Bow Wow Meow SF",
+     "m": 4,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Sa 09:00-18:00; Su 10:00-18:00"
+    }
+   ]
+  },
+  "206716622|The Buccaneer": {
+   "building": "206716622",
+   "n": "The Buccaneer",
+   "t": "bar",
+   "asked_at": "2026-12-13T18:07:58.080665Z",
+   "candidates": [
+    {
+     "id": "ChIJqVlsu-mAhYAR11J9pm-60zY",
+     "name": "The Buccaneer",
+     "m": 3,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 17:01-02:00; Sa 14:00-02:00; Su 17:01-02:00"
+    }
+   ]
+  },
+  "206716622|House of Sushi Teriyaki & Tempura": {
+   "building": "206716622",
+   "n": "House of Sushi Teriyaki & Tempura",
+   "t": "restaurant",
+   "asked_at": "2026-12-13T18:07:58.394807Z",
+   "candidates": [
+    {
+     "id": "ChIJZXIQu-mAhYARwYVGdWZzoQw",
+     "name": "House of Sushi",
+     "m": 3,
+     "status": "OPERATIONAL",
+     "oh": "Mo 17:30-21:30; We-Th 17:30-21:30; Fr-Sa 17:30-23:00; Su 17:30-21:30"
+    },
+    {
+     "id": "ChIJFw_JzjiBhYARi7hpff-NDLM",
+     "name": "Japanese House",
+     "m": 2263,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 11:00-21:00; Su 16:30-21:00"
+    },
+    {
+     "id": "ChIJDyKiTu6HhYAR-jAyYENzQkU",
+     "name": "Noriega Teriyaki House",
+     "m": 7149,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Tu 16:00-20:30; We-Th 11:00-20:30; Fr-Sa 11:00-21:00; Su 11:00-20:30"
+    }
+   ]
+  },
+  "224143250|Country Hearth Inn San Francisco": {
+   "building": "224143250",
+   "n": "Country Hearth Inn San Francisco",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:58.753282Z",
+   "candidates": [
+    {
+     "id": "ChIJzcF3ydSAhYAROIyF7jHJ-NU",
+     "name": "Country Hearth Inn",
+     "m": 19,
+     "status": null,
+     "oh": null
+    }
+   ]
+  },
+  "224143251|Presidio Gate Apartments": {
+   "building": "224143251",
+   "n": "Presidio Gate Apartments",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:59.097601Z",
+   "candidates": [
+    {
+     "id": "ChIJaeyeMiuHhYARV8c4MlgLslY",
+     "name": "Presidio Gate Apartments",
+     "m": 4,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    }
+   ]
+  },
+  "225192877|Russian Federation-consulate General": {
+   "building": "225192877",
+   "n": "Russian Federation-consulate General",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:07:59.465628Z",
+   "candidates": [
+    {
+     "id": "ChIJQw_y4dKAhYARBBbUjcCwWUM",
+     "name": "Consulate General of Russia",
+     "m": 6,
+     "status": "CLOSED_PERMANENTLY",
+     "oh": null
+    }
+   ]
+  },
+  "225193460|Alpha Inn & Suites": {
+   "building": "225193460",
+   "n": "Alpha Inn & Suites",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:07:59.785837Z",
+   "candidates": [
+    {
+     "id": "ChIJO92RcdSAhYAR8cKHYmrSvEM",
+     "name": "Alpha Inn & Suites",
+     "m": 10,
+     "status": "OPERATIONAL",
+     "oh": null
+    }
+   ]
+  },
+  "225193475|La Luna Inn": {
+   "building": "225193475",
+   "n": "La Luna Inn",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:08:00.147682Z",
+   "candidates": [
+    {
+     "id": "ChIJb2RGidSAhYARNHN6kD-MhRM",
+     "name": "La Luna Inn, an Ascend Collection Hotel",
+     "m": 5,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  },
+  "240403324|Marea Clark Interiors": {
+   "building": "240403324",
+   "n": "Marea Clark Interiors",
+   "t": "shop",
+   "asked_at": "2026-12-13T18:08:00.737983Z",
+   "candidates": [
+    {
+     "id": "ChIJ93nFDOiAhYARL_g7rU4oRFI",
+     "name": "Marea Clark Interiors",
+     "m": 13,
+     "status": "OPERATIONAL",
+     "oh": "Mo-Fr 09:00-17:00"
+    }
+   ]
+  },
+  "243103894|Presidio Inn & Suites": {
+   "building": "243103894",
+   "n": "Presidio Inn & Suites",
+   "t": "hotel",
+   "asked_at": "2026-12-13T18:08:22.244562Z",
+   "candidates": [
+    {
+     "id": "ChIJ5RuBrdaAhYAR-pZYP5BwfNk",
+     "name": "Presidio Parkway Inn",
+     "m": 14,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    },
+    {
+     "id": "ChIJ24LodCiHhYAR3sr-G5wBU7k",
+     "name": "Inn at the Presidio",
+     "m": 1547,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    },
+    {
+     "id": "ChIJ72U03tmGhYARNLmqRhWjNwY",
+     "name": "Lodge at the Presidio",
+     "m": 1599,
+     "status": "OPERATIONAL",
+     "oh": "24/7"
+    }
+   ]
+  }
+ },
+ "updated_at": "2026-12-13T18:29:54.848699Z"
+}
