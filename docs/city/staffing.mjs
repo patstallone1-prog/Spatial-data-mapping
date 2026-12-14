@@ -22,6 +22,13 @@ import { hash32 } from "./people.mjs";
 
 export const STAFFING = {
   reach_home_m: 1500, reach_move_m: 1200, pay_band: 0.15, switch_days: 182, switch_chance: 0.5, replay_periods: 3,
+  //: The shortages filled (docs/126, the owner 2026-12-13: "latering some npc's jobs to better
+  //: fill whats available in actual stores ... draw from overemployed industry and if nowhere has
+  //: enough take from office buildings which no one sees anyway"): a seat in a shop, café, bar or
+  //: the like that nobody of its trade holds is taken by a worker of a trade with more workers
+  //: than seats (its own seat being one too many), the nearest within ``reach_m`` of the shop;
+  //: failing that by an office worker, the offices kept to ``office_keep`` of their seats.
+  retrain: { reach_m: 2500, office_keep: 0.4, office_roles: ["office_worker", "software_engineer"] },
   vacancy: { rate: 0.058, days: 30 },
   full_time_hours: 38,
   //: Hours open in a week by the kind of place, where the place's own hours are not to hand.
@@ -234,6 +241,9 @@ export class Staffing {
       job.slot = best; job.since = at; job.from = cur.place;
       this.moves += 1;
     }
+    // The shortages filled from the trades with too many, then from the offices (retrain).
+    this.retrained = 0; this.fromOffice = 0;
+    if (S.retrain) this.fillShortages(S.retrain);
     // The players' own jobs take a seat of theirs where the business has one.
     this.players = [];
     for (const pl of players) {
@@ -243,10 +253,49 @@ export class Staffing {
         position: slot?.position || null, pay: pl.pay ?? slot?.pay ?? R.jobs.roles[pl.role]?.pay ?? 0, since: pl.since ?? null });
     }
   }
+  //: The seats short of workers in the businesses people come into, filled (S.retrain): from the
+  //: seats of a trade held past their room (vacancies counted), the nearest first; then from the
+  //: offices' seats past ``office_keep``. Each worker moved is in the new trade from today
+  //: (``retrained``: the trade they left). In a seeded order, so the same on every device.
+  fillShortages(T) {
+    const office = new Set(T.office_roles || []), room = (s) => Math.max(0, s.need - s.vacant);
+    const short = this.slots.filter((s) => !office.has(s.role) && s.held.length < room(s))
+      .sort((a, b) => hash32(a.place, a.position, "short") - hash32(b.place, b.position, "short"));
+    if (!short.length) return;
+    const spare = (s) => (office.has(s.role) ? s.held.length - Math.ceil(s.need * T.office_keep) : s.held.length - room(s));
+    const over = this.slots.filter((s) => !office.has(s.role) && spare(s) > 0);
+    const offices = this.slots.filter((s) => office.has(s.role) && spare(s) > 0);
+    const reach = T.reach_m ?? Infinity;
+    const take = (to, from) => {
+      // (The last dealt to the seat: the newest there.)
+      const id = from.held.pop(), job = this.jobs.get(id);
+      to.held.push(id);
+      job.retrained = job.retrained || from.role; job.from = job.from || from.place; job.slot = to; job.since = this.day;
+      return id;
+    };
+    const nearest = (list, s) => {
+      let best = null, bd = Infinity;
+      for (const d of list) {
+        if (spare(d) <= 0 || d.role === s.role) continue;
+        const m = Math.hypot(d.x - s.x, d.z - s.z);
+        if (m <= reach && (m < bd || (m === bd && d.place < best.place))) { bd = m; best = d; }
+      }
+      return best;
+    };
+    for (const s of short) {
+      while (s.held.length < room(s)) {
+        let d = nearest(over, s);
+        if (d) { take(s, d); this.retrained += 1; continue; }
+        d = nearest(offices, s);
+        if (d) { take(s, d); this.retrained += 1; this.fromOffice += 1; continue; }
+        break;
+      }
+    }
+  }
   //: Someone's job: { place, position, title, role, pay, since } or null.
   workOf(id) {
     const j = this.jobs.get(id);
-    return j ? { place: j.slot.place, position: j.slot.position, title: j.slot.title, role: j.slot.role, pay: j.slot.pay, since: j.since, from: j.from || null } : null;
+    return j ? { place: j.slot.place, position: j.slot.position, title: j.slot.title, role: j.slot.role, pay: j.slot.pay, since: j.since, from: j.from || null, ...(j.retrained ? { retrained: j.retrained } : {}) } : null;
   }
   //: The ledger: a row a job held, the players' first.
   rows() {
@@ -273,7 +322,7 @@ export class Staffing {
       const b = byPlace.get(s.place) || { need: 0, held: 0 }; b.need += s.need; b.held += s.held.length; byPlace.set(s.place, b);
     }
     const fill = [...byPlace.values()].map((b) => b.held / b.need).sort((a, b) => a - b);
-    return { businesses: byPlace.size, seats, held, open, workers: this.jobs.size, looked: this.looked, moved: this.moves,
+    return { businesses: byPlace.size, seats, held, open, workers: this.jobs.size, looked: this.looked, moved: this.moves, retrained: this.retrained || 0, from_office: this.fromOffice || 0,
       fill_low: fill.length ? +fill[Math.floor(fill.length * 0.1)].toFixed(2) : 0, fill_mid: fill.length ? +fill[Math.floor(fill.length / 2)].toFixed(2) : 0, fill_high: fill.length ? +fill[Math.floor(fill.length * 0.9)].toFixed(2) : 0 };
   }
 }

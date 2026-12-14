@@ -6,12 +6,16 @@
 // seeded: the same building always holds the same people (tests/city_households.test.mjs).
 
 import { unitsOf } from "./market.mjs";
-import { FIRST, LAST, rng } from "./people.mjs";
+import { rng } from "./people.mjs";
+import { firstNameFor, surnameFor } from "./names.mjs";
 import { adultAgeFor, householdRulesFor, weightedPick } from "./neighbourhoods.mjs";
 
 //: Share of couples whose partners are of different heritages (approx. Pew Research: about one in
 //: five newlyweds in the Bay Area, about one in ten of all married couples).
 export const MIXED_COUPLE = 0.12;
+//: Of couples, the share of the same sex (ACS 2020-24, San Francisco: about 7% of the city's
+//: coupled households; higher in the Castro, lower in the Marina -- one figure for the area).
+export const SAME_SEX_COUPLE = 0.07;
 //: The defaults; ``R.households`` overrides them key by key.
 export const HOUSEHOLD_RULES = {
   size_share: { basis: "San Francisco households by number of people, approx. Census ACS 5-year: about 37% one person, 33% two, 13% three, 10% four, 4.5% five, 2% six, 0.5% seven; nothing above seven is simulated",
@@ -30,7 +34,6 @@ export const HOUSEHOLD_RULES = {
   second_car: { basis: "chance a driving household with two or more adults has a second car, approx. SF vehicles-per-household from Census ACS", share: 0.3 },
 };
 
-const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 const between = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
 function weighted(r, weights) {
   const keys = Object.keys(weights).filter((k) => k !== "basis" && weights[k] > 0);
@@ -57,21 +60,26 @@ function kindFor(H, size, r) {
 // adults are (its own draw, ``ra``), and the household has a heritage (``hr``): a family shares
 // one, a partner is of another now and then (their children then of both), flatmates each their own.
 function membersFor(H, hid, kind, size, r, ra = null, hr = null) {
-  const surname = pick(r, LAST), out = [];
+  // (Each draw where a name always was drawn: the households' sizes, ages and cars are as before.)
+  const su = r(), out = [];
   const T = H.tract || null, mix = T?.profile?.heritage || null;
   const own = mix && hr ? weightedPick(hr, mix) : null;
-  const person = (relation, age, sur = surname, heritage = own) => out.push({ hh: hid, relation, first: pick(r, FIRST), surname: sur, age, adult: age >= 18, ...(heritage ? { heritage } : {}) });
+  const surname = surnameFor(su, own);
+  // Each member's sex (docs/126), from a draw of its own: a couple is of the same sex now and then.
+  const sr = rng(hid, "sex"), coin = () => (sr() < 0.5 ? "f" : "m");
+  const person = (relation, age, sur = surname, heritage = own, sex = coin()) => out.push({ hh: hid, relation, sex, first: firstNameFor(r(), sex, heritage), surname: sur, age, adult: age >= 18, ...(heritage ? { heritage } : {}) });
+  const partnerSex = () => (sr() < SAME_SEX_COUPLE ? out[0].sex : out[0].sex === "f" ? "m" : "f");
   const headAge = () => (T && ra ? adultAgeFor(T, ra) : r() < 0.8 ? between(r, 25, 60) : between(r, 22, 85));
   let partnerHeritage = own;
   if (kind === "single") person("head", headAge());
   else if (kind === "flatmates") {
     person("head", between(r, 21, 38));
-    for (let i = 1; i < size; i += 1) person("flatmate", between(r, 21, 38), pick(r, LAST), mix && hr ? weightedPick(hr, mix) : null);
+    for (let i = 1; i < size; i += 1) { const h = mix && hr ? weightedPick(hr, mix) : null; person("flatmate", between(r, 21, 38), surnameFor(r(), h), h); }
   } else if (kind === "couple") {
     const head = headAge();
     person("head", head);
     if (mix && hr && hr() < MIXED_COUPLE) partnerHeritage = weightedPick(hr, mix);
-    person("partner", Math.max(20, head + between(r, -6, 6)), r() < 0.2 ? pick(r, LAST) : surname, partnerHeritage);
+    person("partner", Math.max(20, head + between(r, -6, 6)), r() < 0.2 ? surnameFor(r(), partnerHeritage) : surname, partnerHeritage, partnerSex());
   } else {
     const head = between(r, 25, 55);
     person("head", head);
@@ -79,7 +87,7 @@ function membersFor(H, hid, kind, size, r, ra = null, hr = null) {
     if (kind === "family") {
       const partner = Math.max(22, head + between(r, -6, 6));
       if (mix && hr && hr() < MIXED_COUPLE) partnerHeritage = weightedPick(hr, mix);
-      person("partner", partner, r() < 0.2 ? pick(r, LAST) : surname, partnerHeritage);
+      person("partner", partner, r() < 0.2 ? surnameFor(r(), partnerHeritage) : surname, partnerHeritage, partnerSex());
       youngest = Math.min(head, partner); kids -= 1;
       if (kids >= 2 && r() < H.kind_by_size.grandparent_share) { person("parent", between(r, Math.min(88, Math.max(62, head + 20)), 88)); kids -= 1; }
     }

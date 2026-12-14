@@ -48,6 +48,52 @@ export function temperamentOf(p) {
 }
 export const STEADY_TEMPERAMENT = Object.freeze({ nerve: 0.5, temper: 0.5, patience: 0.5, care: 0.5, civic: 0.5 });
 
+//: Who someone is, in a word (docs/126): a named type read off their temperament and two traits
+//: of their own -- how much they like company (``social``) and how carefully they spend
+//: (``thrift``), each a share from their id. The type is what the profile page and the talk say;
+//: ``social`` and ``thrift`` change their days (fleet.mjs Roster.house: how readily they go out,
+//: how often they eat out and shop).
+//:   {type, label, social, thrift}
+export const PERSONALITIES = {
+  hothead: { label: "Hothead", about: "quick to anger, quicker to move on" },
+  go_getter: { label: "Go-getter", about: "always somewhere to be" },
+  worrier: { label: "Worrier", about: "checks twice, then once more" },
+  good_neighbour: { label: "Good neighbour", about: "knows everyone on the block" },
+  easygoing: { label: "Easygoing", about: "in no hurry, rarely bothered" },
+  social_butterfly: { label: "Social butterfly", about: "out most evenings, never alone for long" },
+  homebody: { label: "Homebody", about: "happiest at home" },
+  free_spirit: { label: "Free spirit", about: "does what they feel like" },
+  penny_pincher: { label: "Penny-pincher", about: "cooks at home, counts the change" },
+  steady: { label: "Steady", about: "much like anyone" },
+};
+export function personalityOf(p) {
+  if (!p) return { type: "steady", label: PERSONALITIES.steady.label, social: 0.5, thrift: 0.5 };
+  if (p._personality) return p._personality;
+  const t = temperamentOf(p), id = p.id, age = p.age ?? p.base?.age ?? 35;
+  const young = clamp01((32 - age) / 14), old = clamp01((age - 60) / 20);
+  const social = clamp01(lerp(0.05, 0.95, unit(id, "social")) + young * 0.12 - old * 0.12);
+  const thrift = clamp01(lerp(0.05, 0.95, unit(id, "thrift")) + old * 0.1);
+  // The strongest of the leanings each type stands for, if it is strong enough; else steady.
+  const lean = {
+    hothead: Math.min(t.temper, 1 - t.patience) - 0.55,
+    go_getter: Math.min(t.temper, t.nerve) - 0.5,
+    worrier: Math.min(1 - t.nerve, t.care) - 0.55,
+    good_neighbour: Math.min(t.civic, t.care) - 0.55,
+    easygoing: Math.min(t.patience, 1 - t.temper) - 0.55,
+    social_butterfly: social - 0.8,
+    homebody: 0.2 - social,
+    free_spirit: Math.min(1 - t.care, social) - 0.55,
+    penny_pincher: thrift - 0.82,
+  };
+  let type = "steady", best = 0;
+  for (const [k, v] of Object.entries(lean)) if (v > best) { best = v; type = k; }
+  const out = { type, label: PERSONALITIES[type].label, social, thrift };
+  try { Object.defineProperty(p, "_personality", { value: out, enumerable: false, configurable: true }); } catch { /* frozen */ }
+  return out;
+}
+//: How readily they go out, against the usual, for their liking for company (0.65 .. 1.35).
+export const socialOuting = (pers) => 0.65 + 0.7 * (pers?.social ?? 0.5);
+
 //: A driver with no temperament given: as the traffic's own numbers have it.
 export const STEADY_STYLE = Object.freeze({ pace: 1, headway: 1, patience: 1, alert: 1, assertive: false });
 

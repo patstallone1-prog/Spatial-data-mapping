@@ -13,7 +13,7 @@
 
 import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
-import { STEADY_STYLE, timeToMeet } from "./temperament.mjs";
+import { STEADY_STYLE, personalityOf, socialOuting, timeToMeet } from "./temperament.mjs";
 import { VEHICLE_DIMS } from "./vehicles.mjs";
 import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
@@ -236,6 +236,8 @@ export class Roster {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
     this.places = new Map(); this.people = new Map(); this.vehicles = new Map(); this.visitors = new Map(); this.commuters = new Map();
     this.homesDone = new Set(); this.list = []; this.work = {}; this.households = new Map(); this.open = []; this.occupancy = new Map();
+    //: Each home's people (ids) and households (ids), for letting a home go (unhouse).
+    this.byHome = new Map(); this.hhByHome = new Map();
     this.saved = { work: { ...(saved?.work || {}) }, npcGroups: Array.isArray(saved?.npcGroups) ? saved.npcGroups : [] };
     this.version = 0; this.dirty = false;
   }
@@ -260,12 +262,61 @@ export class Roster {
     // the district's own vehicles, whose cars go with the job.
     const openNow = Object.keys(this.R.jobs.roles).filter((r) => this.work[r]?.length && !ROLE_VEHICLE[r] && !this.R.jobs.roles[r].outdoor && r !== "student").sort();
     if (openNow.join() !== this.open.join()) { this.open = openNow; for (const p of this.people.values()) p.careerDay = null; }
-    for (const pl of places) if (pl.use === "residential" && !this.homesDone.has(pl.id)) { this.homesDone.add(pl.id); this.house(pl); }
+    for (const pl of places) {
+      if (pl.use !== "residential" || this.homesDone.has(pl.id)) continue;
+      // (Over the whole of City mode's area only the homes round you are housed: housing ring.)
+      if (this.ring && !this.inRing(pl, this.ring.house)) { this.homesWaiting.add(pl.id); continue; }
+      this.homesDone.add(pl.id); this.house(pl);
+    }
     for (const p of this.people.values()) if (p.needsWork) this.employ(p);
     // (More places or people: the jobs are dealt again the next time a day is asked for.)
     this.staffedOn = null;
     this.version += 1;
     return added;
+  }
+  //: Over the whole of City mode's area (docs/126) the homes are housed round where you are, not
+  //: all at once: their people are made the same each time from the home and its flats (ids,
+  //: names, trades and households are the home's), so a home let go and housed again is the same
+  //: people. ``setRing(focus, {house, keep})`` turns it on: homes within ``house`` metres of the
+  //: focus are housed, those past ``keep`` let go -- never one with someone or a car of theirs in
+  //: ``seen`` (the scan's, drawn round you). Every place stays known: the jobs are the area's.
+  setRing(focus, ring) { this.ring = { ...ring, focus: { x: focus.x, z: focus.z } }; this.homesWaiting ??= new Set(); }
+  inRing(pl, m) { const f = this.ring.focus; return Math.abs(pl.x - f.x) < m && Math.abs(pl.z - f.z) < m; }
+  houseNear(focus, seen = null) {
+    if (!this.ring) return { housed: 0, dropped: 0 };
+    this.ring.focus = { x: focus.x, z: focus.z };
+    let housed = 0, dropped = 0;
+    // (So many a call, the nearest first, never past ``budgetMs``: 1,964 homes housed at once
+    // froze the page for a second and a half, 2026-12-13. The rest are housed on the next calls.)
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0, budgetMs = this.ring.budgetMs ?? 12;
+    const f = this.ring.focus, d2 = (pl) => (pl.x - f.x) ** 2 + (pl.z - f.z) ** 2;
+    const due = [];
+    for (const id of this.homesWaiting) { const pl = this.places.get(id); if (pl && this.inRing(pl, this.ring.house)) due.push(pl); }
+    due.sort((a, b) => d2(a) - d2(b));
+    for (const pl of due) {
+      if (housed && typeof performance !== "undefined" && performance.now() - t0 > budgetMs) { this.ring.more = true; break; }
+      this.homesWaiting.delete(pl.id); this.homesDone.add(pl.id); this.house(pl); housed += 1;
+    }
+    if (housed === due.length) this.ring.more = false;
+    if (housed) for (const p of this.people.values()) if (p.needsWork) this.employ(p);
+    for (const id of [...this.homesDone]) {
+      const pl = this.places.get(id);
+      if (!pl || this.inRing(pl, this.ring.keep)) continue;
+      if (this.unhouse(pl, seen)) { this.homesDone.delete(id); this.homesWaiting.add(id); dropped += 1; }
+    }
+    if (housed || dropped) this.version += 1;
+    return { housed, dropped };
+  }
+  //: A home's people and their vehicles let go (housed again later the same: see houseNear) --
+  //: unless one of them, or a car or bike of theirs, is among ``seen``.
+  unhouse(home, seen = null) {
+    const ids = [...(this.byHome.get(home.id) || [])];
+    if (seen && ids.some((id) => seen.has(id) || seen.has(`veh:${id}`) || seen.has(`bike:${id}`))) return false;
+    for (const id of ids) { this.people.delete(id); this.vehicles.delete(`veh:${id}`); this.vehicles.delete(`bike:${id}`); }
+    for (const hid of this.hhByHome.get(home.id) || []) this.households.delete(hid);
+    this.byHome.delete(home.id); this.hhByHome.delete(home.id);
+    this.occupancy.delete(home.id);
+    return true;
   }
   //: The district's jobs on ``day`` (staffing.mjs): each business's positions by what it is and
   //: how big, its workers spread over the businesses to match, the half-yearly changes of job,
@@ -275,18 +326,39 @@ export class Roster {
   restaff(day, players = this.players || []) {
     this.staffedOn = day; this.players = players;
     const began = typeof performance !== "undefined" ? performance.now() : 0;
+    // (Over the whole area, the businesses round you: the homes housed are, and the shops past
+    // them -- their staff living further off -- are not seen. Their staff is not dealt.)
+    const list = this.ring ? this.list.filter((pl) => this.inRing(pl, this.R.density?.staff_ring_m ?? this.ring.house + 200)) : this.list;
     const workers = [];
     for (const p of this.people.values()) {
       if (p.visitor || p.infant || !p.role || ROLE_VEHICLE[p.role] || this.R.jobs.roles[p.role]?.outdoor) continue;
       workers.push(p);
     }
-    const S = this.staff = new Staffing(this.R, this.list, workers, day, { players });
+    const S = this.staff = new Staffing(this.R, list, workers, day, { players });
     for (const p of workers) {
       const w = S.workOf(p.id);
       if (!w) continue;
-      const changed = p.work !== w.place;
+      const changed = p.work !== w.place || p.role !== w.role;
+      // (Moved to another trade where a shop was short of one -- staffing.mjs fillShortages: in
+      // that trade from today, its shifts and its uniform.)
+      if (w.role !== p.role && this.R.jobs.roles[w.role]) {
+        const spec = this.R.jobs.roles[w.role];
+        p.role = w.role; p.retrained = w.retrained || null; p.shift = p.shift % Math.max(1, spec.shifts.length); if (spec.uniform) p.uniform = spec.uniform;
+      }
       p.work = w.place; p.needsWork = false; p.position = w.position; p.title = w.title; p.pay = w.pay; p.jobSince = w.since;
       if (changed) { p._days = null; p._plans = null; }
+    }
+    // The commuters who come in to work (``pattern: "works"``) take the seats still open, from
+    // outside the area; the rest work where they always did (visitorPlan).
+    // (Seats with room: not the month's vacancies, which stay listed for the players.)
+    const office = new Set(S.S.retrain?.office_roles || []);
+    const open = S.slots.filter((o) => !office.has(o.role)).map((o) => ({ place: o.place, title: o.title, open: Math.max(0, o.need - o.vacant - o.held.length) })).filter((o) => o.open > 0)
+      .sort((a, b) => hash32(a.place, a.title, "seat") - hash32(b.place, b.title, "seat"));
+    let k = 0;
+    for (const c of [...this.commuters.values()].filter((c) => c.pattern === "works").sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      while (k < open.length && open[k].open <= 0) k += 1;
+      if (k >= open.length) { c.work = null; continue; }
+      c.work = open[k].place; c.title = open[k].title; open[k].open -= 1;
     }
     this.staffMs = typeof performance !== "undefined" ? Math.round(performance.now() - began) : 0;
     return S;
@@ -322,6 +394,9 @@ export class Roster {
     let followed = 0;
     for (const hh of kept) {
       this.households.set(hh.id, hh);
+      let hs = this.hhByHome.get(home.id);
+      if (!hs) this.hhByHome.set(home.id, hs = new Set());
+      hs.add(hh.id);
       const cut = new Set();
       for (const m of hh.members) {
         const id = `npc:${home.id}:${m.k}`, r = rng(id, "person");
@@ -346,9 +421,17 @@ export class Roster {
           base: { id, role, shift, age: m.age, home: home.id } };
         p.rides = !p.drives && m.mode === "bike";
         if (m.heritage) p.heritage = m.heritage;
+        if (m.sex) p.sex = m.sex;
         if (tract) p.tract = tract.tract;
+        // Who they are (temperament.mjs personalityOf, docs/126): the sociable go out more, the
+        // homebodies less.
+        const pers = personalityOf(p);
+        p.personality = pers.type; p.outgoing = outgoing * socialOuting(pers); p.thrift = pers.thrift;
         followed += 1;
         this.people.set(id, p);
+        let mine = this.byHome.get(home.id);
+        if (!mine) this.byHome.set(home.id, mine = new Set());
+        mine.add(id);
         this.employ(p);
         if (p.drives) {
           const model = ROLE_VEHICLE[role] || mixPick(rng(id, "car"), PRIVATE_MIX);
@@ -1161,7 +1244,7 @@ export class City {
     if (plan) return plan;
     if (!p.visitor) this.roster.today?.(p, t.day);
     plan = p.visitor ? this.visitorPlan(p, t) : this.residentPlan(p, t);
-    if (this.plans.size > 120000) this.plans.delete(this.plans.keys().next().value);
+    if (this.plans.size > (this.R.density?.plans_max ?? 120000)) this.plans.delete(this.plans.keys().next().value);
     this.plans.set(key, plan);
     return plan;
   }
@@ -1697,9 +1780,41 @@ export class City {
     if (bike) assets.push({ kind: "bike", label: "Bicycle", value: R.money(450) });
     if (owns && p.relation === "head") assets.push({ kind: "home", label: hh.label ? `Flat ${hh.label}` : "House", value: owns });
     const books = p.base && !p.infant ? booksOf(R, p.base, t.day, weekdayOfDay, { rent: hh?.tenure === "own" ? Math.round((rent || 0) * 0.55) : rent, adults, assets, open: roster.open }) : null;
-    return { household: hh ? { id: hh.id, kind: hh.kind, size: hh.size, label: hh.label, beds: hh.beds, tenure: hh.tenure, garage: hh.garage,
+    const meters = this.metersOf(plan);
+    return { meters, household: hh ? { id: hh.id, kind: hh.kind, size: hh.size, label: hh.label, beds: hh.beds, tenure: hh.tenure, garage: hh.garage,
       members: hh.members.map((m) => ({ name: `${m.first} ${m.surname}`, relation: m.relation, age: m.age, id: `npc:${p.home}:${m.k}` })) } : null,
       relation: p.relation || null, age: p.age, routine: type, career, books, travel: p.car ? "drive" : p.bike ? "bike" : "walk", milestones: stops, next };
+  }
+  //: The meters a day's driving paid (docs/126): each stop driven to whose kerb has one of SFMTA's
+  //: meters (``meterAt``, set by the view from the meters' inventory), charged by the minutes the
+  //: car stood there at the meter's rate -- as the player is (world.mjs meterOnLeaving). Not home,
+  //: not a garage. [{place, minutes, amount}]
+  metersOf(plan) {
+    const at = this.meterAt, P = this.roster.places;
+    if (!at || !plan?.segs) return [];
+    const rate = this.R.enforcement?.parking?.meter_rate_per_hour || 0, out = [];
+    const segs = plan.segs;
+    for (let i = 0; i < segs.length; i += 1) {
+      const s = segs[i];
+      if (s.kind !== "go" || s.mode !== "drive" || !s.vehicle || s.cab || !s.to) continue;
+      const pl = P.get(s.to);
+      if (!pl || (pl.use === "residential" && !pl.shops?.length) || pl.garage || !at(pl)) continue;
+      const leave = segs.slice(i + 1).find((x) => x.kind === "go" && x.mode === "drive" && x.vehicle === s.vehicle);
+      const minutes = Math.round((leave ? leave.t0 : Math.min(1440, s.t1 + 60)) - s.t1);
+      if (minutes < 1) continue;
+      out.push({ place: s.to, name: pl.name || null, minutes, amount: Math.round(rate * minutes / 60) });
+    }
+    return out;
+  }
+  //: The meters' take from the people whose days are planned for ``day`` (those near you): how
+  //: many cars, their minutes and what they paid SFMTA.
+  meterTake(day) {
+    let cars = 0, minutes = 0, amount = 0;
+    for (const [key, plan] of this.plans) {
+      if (!key.endsWith(`:${day}`)) continue;
+      for (const m of this.metersOf(plan)) { cars += 1; minutes += m.minutes; amount += m.amount; }
+    }
+    return { day, cars, minutes, amount };
   }
   //: A taxi from one place to another: out to the kerb, waiting there while the cab comes in from
   //: a few hundred metres off, the ride (in the cab, out of sight), and in at the other end while
@@ -1864,7 +1979,9 @@ export class City {
     if (works) {
       const w = rng(this.seed, p.id, "workplace"), at = (6.6 + w() * 2.6) * 60 + (r() - 0.5) * 20, leave = (15.8 + w() * 3) * 60 + (r() - 0.5) * 20;
       const pool = places.length && (w() < 0.7 || !homes.length) ? places : homes, [g1, g2] = ends();
-      trips.push({ at, visit: pick(w, pool).id, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
+      // (To the shop that had a seat open for them, where they were given one: Roster.restaff.)
+      const seat = p.work && this.roster.places.get(p.work) ? p.work : null, drawn = pick(w, pool).id;
+      trips.push({ at, visit: seat || drawn, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
     }
     // (A stop at a shop is at one open then -- its real hours or its kind's typical week,
     // opening-hours.mjs: three looked at, else they drive on through.)
@@ -2818,8 +2935,22 @@ export class City {
   //: held up by the whole district at once: null until the pass is done.
   scanBegin(ms, focus, reach, parkedReach = 180) {
     this.through ??= 1;
+    // Over the whole of City mode's area (docs/126) the residents are many times one district's:
+    // only those whose home or work is within ``scan_ring_m`` past the reach are looked at -- the
+    // rest are at home, at work or on their way in another neighbourhood, and their days are not
+    // planned (a plan for every one of 78,000 was a gigabyte). Visitors and commuters, who come in
+    // from the area's edge, are looked at as before.
+    const ring = this.R.density?.scan_ring_m ?? 0;
+    let residents = [...this.roster.people.values()], cars = [...this.roster.vehicles.values()];
+    if (ring > 0 && residents.length > (this.R.density?.scan_ring_over ?? 30000)) {
+      const pl = this.roster.places, lim = reach + ring;
+      const close = (id) => { const q = id && pl.get(id); return Boolean(q) && Math.abs(q.x - focus.x) < lim && Math.abs(q.z - focus.z) < lim; };
+      residents = residents.filter((p) => close(p.home) || close(p.work));
+      const kept = new Set(residents.map((p) => p.id));
+      cars = cars.filter((v) => !this.roster.people.has(v.owner) || kept.has(v.owner));
+    }
     this._scan = { t: this.timeAt(ms), focus: { x: focus.x, z: focus.z }, reach, parkedReach, people: [], vehicles: [],
-      P: [...this.roster.people.values(), ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: [...this.roster.vehicles.values()], i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map() };
+      P: [...residents, ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: cars, i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map() };
   }
   scanMore(budget = 2500, whole = false) {
     const S = this._scan;
@@ -3475,6 +3606,8 @@ export class Drivers {
       if (!list) lanesOn.set(key, list = []);
       list.push({ id: c.id, along: st.d - c.route.s[i], lane: st.lane, from: st.lt < 1 ? st.from : st.lane, length: c.length, v: st.hit ? 0 : st.v, stood: st.hit ? 1e6 : st.stood || 0 });
     }
+    // (Kept for the traffic count: view.mjs trafficCount, block by block.)
+    this.lastLanes = lanesOn;
     // Two cars closing on each other: where both routes take them in the next moments (a thing
     // with no route -- your car, a bus at its stop -- stands where it is); if they would meet,
     // the one in front is moved on (the one behind brakes, as ever).
@@ -4469,7 +4602,14 @@ export class Drivers {
       const key = `${ids[j]}>${ids[j + 1]}`;
       const lanes = laneCount(route, j), on = (lanesOn.get(edgeKey(route, j)) || []).filter((o) => o.v < 0.7 && o.id !== c.id);
       const long = on.filter((o) => o.stood > T.jam_min_s).length * 6.5 / lanes >= T.jam_share * (s[j + 1] - s[j]);
-      const jam = on.length >= T.jam_cars * lanes && (long || on.some((o) => o.along < T.jam_tail_m) || on.filter((o) => o.stood > T.jam_stood_s).length >= T.jam_cars * lanes);
+      // (And a block with ``laneCap`` in one of its lanes already: full, whether moving or not --
+      // the owner's "never more than approx 8 cars in a lane per block", docs/126.)
+      let full = false;
+      if (this.laneCap) {
+        const per = new Map();
+        for (const o of lanesOn.get(edgeKey(route, j)) || []) { if (o.id === c.id) continue; const n = (per.get(o.lane) || 0) + 1; per.set(o.lane, n); if (n >= this.laneCap) { full = true; break; } }
+      }
+      const jam = full || (on.length >= T.jam_cars * lanes && (long || on.some((o) => o.along < T.jam_tail_m) || on.filter((o) => o.stood > T.jam_stood_s).length >= T.jam_cars * lanes));
       if (jam) this.jams.set(key, tsec + T.jam_known_s);
       if (!jam && !this.jams.has(key) && !st.avoidNext) continue;
       st.nextRoute = tsec + T.reroute_every_s;

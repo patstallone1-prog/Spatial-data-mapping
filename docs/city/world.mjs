@@ -751,9 +751,39 @@ export class CityWorld {
     if (a.attrs.serviceBay) throw new CityError("The vehicle is checked into a repair bay.");
     if (["ground","relay"].includes(a.attrs.serviceFault)) throw new CityError("The low-voltage power circuit needs repair.");
     if (a.attrs.in_shop_until > this.now) throw new CityError(`it is in the body shop until ${new Date(a.attrs.in_shop_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+    // A car at a meter pays for the time it stayed as it leaves (docs/126: "charge based on time
+    // entered, auto charge and notify when you leave"), less any time already paid for.
+    const meter = this.meterOnLeaving(p, vehicle);
     p.driving = { vehicle, since: this.now, km: 0 };
     delete p.parked[vehicle];
-    return { driving: p.driving, model: a.attrs.model, plate: a.attrs.plate };
+    return { driving: p.driving, model: a.attrs.model, plate: a.attrs.plate, ...(meter ? { meter } : {}) };
+  }
+  //: How long a car may stand at a meter (rules: enforcement.parking.meter_limit_hours).
+  meterLimitMs() { return (this.R.enforcement.parking.meter_limit_hours ?? 4) * 3_600_000; }
+  //: The meter's rate an hour (the city's law where it has set one).
+  meterRate() {
+    return this.laws.meter_rate_per_hour !== undefined ? this.R.money(this.laws.meter_rate_per_hour) : this.R.enforcement.parking.meter_rate_per_hour;
+  }
+  //: What a car leaving a meter owes for its time, charged to its driver (or billed, where they
+  //: have not the money): {minutes, amount} / {minutes, billed}, or null off a meter or under a minute.
+  meterOnLeaving(p, vehicle) {
+    const spot = p.parked?.[vehicle];
+    if (!spot?.metered || !spot.auto) return null;
+    const from = Math.max(spot.since, spot.paid_until || spot.since), limit = spot.since + this.meterLimitMs();
+    const minutes = Math.floor((Math.min(this.now, limit) - from) / 60_000);
+    if (minutes < 1) return null;
+    const amount = Math.round(this.meterRate() * minutes / 60);
+    if (amount <= 0) return null;
+    const here = this.where(p);
+    const tax = spot.offstreet ? Math.round(amount * (this.R.taxes.local.parking_tax[here.city] || 0)) : 0;
+    try {
+      this.ledger.pay(p.account, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking", at: this.now, memo: `Meter, ${minutes} min` });
+      return { minutes, amount: amount + tax };
+    } catch {
+      this.billing.issue({ payer: p.account, payee: "authority:sfmta", kind: "parking", amount: amount + tax, memo: `Meter, ${minutes} min`, at: this.now,
+        due_days: this.R.enforcement.notice_due_days, penalties: [this.R.enforcement.parking.expired_meter] });
+      return { minutes, billed: amount + tax };
+    }
   }
   //: Getting out: the car is parked where it stands; on a metered street the meter runs until
   //: you pay it (pay_meter) or drive off, and a meter run out gets a ticket.
@@ -764,16 +794,18 @@ export class CityWorld {
     a.attrs.odometer_km = (a.attrs.odometer_km || 0) + km;
     a.attrs.fuel_l = Math.max(0, (a.attrs.fuel_l ?? 30) - litres);
     a.attrs.x = x; a.attrs.z = z;
-    p.parked[a.id] = { since: this.now, metered, offstreet, paid_until: this.now, tickets: 0, x, z };
+    // (``auto``: the meter is paid by the time stayed as the car leaves -- meterOnLeaving -- so it
+    // never runs out and is never ticketed.)
+    p.parked[a.id] = { since: this.now, metered, auto: Boolean(metered), offstreet, paid_until: this.now, tickets: 0, x, z };
     p.driving = null;
-    return { parked: a.id, metered };
+    return { parked: a.id, metered, ...(metered ? { rate: this.meterRate() } : {}) };
   }
   cmd_pay_meter(pid, { vehicle, hours }) {
     const p = this.player(pid);
     const spot = p.parked[vehicle];
     if (!spot?.metered) throw new CityError("not at a meter");
     const here = this.where(p);
-    const rate = this.laws.meter_rate_per_hour !== undefined ? this.R.money(this.laws.meter_rate_per_hour) : this.R.enforcement.parking.meter_rate_per_hour;
+    const rate = this.meterRate();
     const amount = Math.round(rate * hours);
     const tax = spot.offstreet ? Math.round(amount * (this.R.taxes.local.parking_tax[here.city] || 0)) : 0;
     this.ledger.pay(p.account, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking", at: this.now });
@@ -1921,7 +1953,9 @@ export class CityWorld {
       }
       // Parking: a meter run out is a ticket an hour; three unpaid and the car is towed.
       for (const [vid, spot] of Object.entries(p.parked)) {
-        if (!spot.metered || this.now < spot.paid_until + 3_600_000 * (spot.tickets + 1)) continue;
+        // (One charged as it leaves is paid to the meter's limit: ticketed past that.)
+        const until = spot.auto ? spot.since + this.meterLimitMs() : spot.paid_until;
+        if (!spot.metered || this.now < until + 3_600_000 * (spot.tickets + 1)) continue;
         spot.tickets += 1;
         const owner = this.registry.get(vid).owner;
         this.billing.issue({ payer: owner, payee: "authority:sfmta", kind: "parking", amount: this.R.enforcement.parking.expired_meter,
