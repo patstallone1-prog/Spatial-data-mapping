@@ -120,6 +120,16 @@ export function fieldOfParts(box, parts, n = STAND.field_n) {
 //: A body's shape: { box, field? }. Without a field it is its box (a solid block: its top its lid).
 export const shapeOf = (box, field = null) => ({ box: Array.from(box), field, _patches: null, _parts: null });
 
+//: ``shape`` drawn ``sx, sy, sz`` times its size (an instance placed scaled): the same field, its
+//: cells and heights scaled.
+export function scaleShape(shape, sx, sy = sx, sz = sx) {
+  const b = shape.box, box = [b[0] * sx, b[1] * sy, b[2] * sz, b[3] * sx, b[4] * sy, b[5] * sz], f = shape.field;
+  if (!f) return shapeOf(box);
+  const h = new Float32Array(f.h.length);
+  for (let i = 0; i < h.length; i += 1) h[i] = f.h[i] * sy;
+  return shapeOf(box, { box, nx: f.nx, nz: f.nz, dx: f.dx * sx, dz: f.dz * sz, h });
+}
+
 //: The height (in the body's frame) of its top at (lx, lz): NaN off it, or where nothing is.
 export function topAt(shape, lx, lz) {
   const b = shape.box;
