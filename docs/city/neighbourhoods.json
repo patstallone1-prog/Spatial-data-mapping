@@ -199,9 +199,9 @@
      "black": 0.009,
      "hispanic": 0.0732,
      "mixed": 0.1056,
-     "east_asian": 0.1017,
-     "southeast_asian": 0.0264,
-     "south_asian": 0.0094
+     "east_asian": 0.0972,
+     "southeast_asian": 0.0189,
+     "south_asian": 0.0215
     },
     "ages": {
      "0-4": 0.0292,
@@ -562,9 +562,9 @@
      "black": 0.0099,
      "hispanic": 0.0603,
      "mixed": 0.0677,
-     "east_asian": 0.0873,
-     "southeast_asian": 0.0226,
-     "south_asian": 0.008
+     "east_asian": 0.0656,
+     "southeast_asian": 0.0285,
+     "south_asian": 0.0238
     },
     "ages": {
      "0-4": 0.0449,
@@ -773,9 +773,9 @@
      "black": 0.0122,
      "hispanic": 0.0736,
      "mixed": 0.0777,
-     "east_asian": 0.1339,
-     "southeast_asian": 0.0347,
-     "south_asian": 0.0124
+     "east_asian": 0.1285,
+     "southeast_asian": 0.0131,
+     "south_asian": 0.0394
     },
     "ages": {
      "0-4": 0.0115,
@@ -968,9 +968,9 @@
      "black": 0.0339,
      "hispanic": 0.138,
      "mixed": 0.0697,
-     "east_asian": 0.1137,
-     "southeast_asian": 0.0294,
-     "south_asian": 0.0105
+     "east_asian": 0.0784,
+     "southeast_asian": 0.0269,
+     "south_asian": 0.0484
     },
     "ages": {
      "0-4": 0.028,
@@ -1267,9 +1267,9 @@
      "black": 0.0129,
      "hispanic": 0.0622,
      "mixed": 0.0537,
-     "east_asian": 0.0769,
-     "southeast_asian": 0.02,
-     "south_asian": 0.0071
+     "east_asian": 0.0512,
+     "southeast_asian": 0.0141,
+     "south_asian": 0.0387
     },
     "ages": {
      "0-4": 0.0991,
@@ -1454,9 +1454,9 @@
      "black": 0.009,
      "hispanic": 0.1046,
      "mixed": 0.0611,
-     "east_asian": 0.1328,
-     "southeast_asian": 0.0344,
-     "south_asian": 0.0123
+     "east_asian": 0.0877,
+     "southeast_asian": 0.03,
+     "south_asian": 0.0619
     },
     "ages": {
      "0-4": 0.0709,
@@ -2267,9 +2267,9 @@
      "black": 0.0142,
      "hispanic": 0.133,
      "mixed": 0.0463,
-     "east_asian": 0.0821,
-     "southeast_asian": 0.0212,
-     "south_asian": 0.0076
+     "east_asian": 0.0661,
+     "southeast_asian": 0.0148,
+     "south_asian": 0.03
     },
     "ages": {
      "0-4": 0.0667,
@@ -2422,9 +2422,9 @@
      "black": 0.0113,
      "hispanic": 0.1109,
      "mixed": 0.0368,
-     "east_asian": 0.1548,
-     "southeast_asian": 0.0401,
-     "south_asian": 0.0143
+     "east_asian": 0.1581,
+     "southeast_asian": 0.0192,
+     "south_asian": 0.0319
     },
     "ages": {
      "0-4": 0.0287,
@@ -2545,9 +2545,9 @@
      "black": 0.009,
      "hispanic": 0.0756,
      "mixed": 0.0884,
-     "east_asian": 0.1121,
-     "southeast_asian": 0.0291,
-     "south_asian": 0.0104
+     "east_asian": 0.0973,
+     "southeast_asian": 0.0193,
+     "south_asian": 0.0349
     },
     "ages": {
      "0-4": 0.0866,
@@ -2732,9 +2732,9 @@
      "black": 0.0135,
      "hispanic": 0.076,
      "mixed": 0.0605,
-     "east_asian": 0.1051,
-     "southeast_asian": 0.0272,
-     "south_asian": 0.0097
+     "east_asian": 0.096,
+     "southeast_asian": 0.0219,
+     "south_asian": 0.0241
     },
     "ages": {
      "0-4": 0.0248,
@@ -3859,9 +3859,9 @@
      "black": 0.0179,
      "hispanic": 0.1727,
      "mixed": 0.1201,
-     "east_asian": 0.0807,
-     "southeast_asian": 0.0209,
-     "south_asian": 0.0074
+     "east_asian": 0.0622,
+     "southeast_asian": 0.0241,
+     "south_asian": 0.0227
     },
     "ages": {
      "0-4": 0.0864,
@@ -4258,9 +4258,9 @@
      "black": 0.0193,
      "hispanic": 0.0536,
      "mixed": 0.1048,
-     "east_asian": 0.1293,
-     "southeast_asian": 0.0335,
-     "south_asian": 0.0119
+     "east_asian": 0.0879,
+     "southeast_asian": 0.0125,
+     "south_asian": 0.0744
     },
     "ages": {
      "0-4": 0.0238,
@@ -4425,9 +4425,9 @@
      "black": 0.0137,
      "hispanic": 0.1158,
      "mixed": 0.0894,
-     "east_asian": 0.1081,
-     "southeast_asian": 0.028,
-     "south_asian": 0.01
+     "east_asian": 0.1139,
+     "southeast_asian": 0.0156,
+     "south_asian": 0.0166
     },
     "ages": {
      "0-4": 0.0223,
@@ -4616,9 +4616,9 @@
      "black": 0.0083,
      "hispanic": 0.1074,
      "mixed": 0.062,
-     "east_asian": 0.1598,
-     "southeast_asian": 0.0415,
-     "south_asian": 0.0148
+     "east_asian": 0.1888,
+     "southeast_asian": 0.0137,
+     "south_asian": 0.0136
     },
     "ages": {
      "0-4": 0.0201,
@@ -4767,9 +4767,9 @@
      "black": 0.0123,
      "hispanic": 0.0731,
      "mixed": 0.1226,
-     "east_asian": 0.1177,
-     "southeast_asian": 0.0305,
-     "south_asian": 0.0109
+     "east_asian": 0.092,
+     "southeast_asian": 0.0266,
+     "south_asian": 0.0405
     },
     "ages": {
      "0-4": 0.0384,
@@ -4902,9 +4902,9 @@
      "black": 0.0341,
      "hispanic": 0.0657,
      "mixed": 0.0527,
-     "east_asian": 0.1841,
-     "southeast_asian": 0.0477,
-     "south_asian": 0.017
+     "east_asian": 0.1068,
+     "southeast_asian": 0.1191,
+     "south_asian": 0.0228
     },
     "ages": {
      "0-4": 0.0319,
@@ -5109,9 +5109,9 @@
      "black": 0.0452,
      "hispanic": 0.115,
      "mixed": 0.0858,
-     "east_asian": 0.0896,
-     "southeast_asian": 0.0232,
-     "south_asian": 0.0083
+     "east_asian": 0.0596,
+     "southeast_asian": 0.016,
+     "south_asian": 0.0454
     },
     "ages": {
      "0-4": 0.0358,
@@ -5244,9 +5244,9 @@
      "black": 0.0074,
      "hispanic": 0.1258,
      "mixed": 0.0571,
-     "east_asian": 0.0967,
-     "southeast_asian": 0.0251,
-     "south_asian": 0.0089
+     "east_asian": 0.0915,
+     "southeast_asian": 0.0169,
+     "south_asian": 0.0224
     },
     "ages": {
      "0-4": 0.0259,
@@ -5483,9 +5483,9 @@
      "black": 0.0065,
      "hispanic": 0.1069,
      "mixed": 0.0618,
-     "east_asian": 0.1719,
-     "southeast_asian": 0.0446,
-     "south_asian": 0.0159
+     "east_asian": 0.1385,
+     "southeast_asian": 0.0755,
+     "south_asian": 0.0184
     },
     "ages": {
      "0-4": 0.0221,
@@ -5686,9 +5686,9 @@
      "black": 0.0064,
      "hispanic": 0.0648,
      "mixed": 0.0886,
-     "east_asian": 0.1251,
-     "southeast_asian": 0.0325,
-     "south_asian": 0.0116
+     "east_asian": 0.0966,
+     "southeast_asian": 0.0245,
+     "south_asian": 0.0481
     },
     "ages": {
      "0-4": 0.0244,
@@ -5869,9 +5869,9 @@
      "black": 0.0155,
      "hispanic": 0.0763,
      "mixed": 0.0455,
-     "east_asian": 0.2219,
-     "southeast_asian": 0.0575,
-     "south_asian": 0.0205
+     "east_asian": 0.1427,
+     "southeast_asian": 0.0245,
+     "south_asian": 0.1327
     },
     "ages": {
      "0-4": 0.0233,
@@ -6012,9 +6012,9 @@
      "black": 0.1075,
      "hispanic": 0.0678,
      "mixed": 0.0511,
-     "east_asian": 0.1673,
-     "southeast_asian": 0.0434,
-     "south_asian": 0.0155
+     "east_asian": 0.1707,
+     "southeast_asian": 0.0293,
+     "south_asian": 0.0262
     },
     "ages": {
      "0-4": 0.0532,
@@ -6127,9 +6127,9 @@
      "black": 0.0712,
      "hispanic": 0.0701,
      "mixed": 0.0553,
-     "east_asian": 0.1983,
-     "southeast_asian": 0.0514,
-     "south_asian": 0.0184
+     "east_asian": 0.1867,
+     "southeast_asian": 0.0525,
+     "south_asian": 0.0289
     },
     "ages": {
      "0-4": 0.0188,
@@ -6318,9 +6318,9 @@
      "black": 0.0072,
      "hispanic": 0.0362,
      "mixed": 0.0383,
-     "east_asian": 0.5188,
-     "southeast_asian": 0.1345,
-     "south_asian": 0.048
+     "east_asian": 0.6354,
+     "southeast_asian": 0.0512,
+     "south_asian": 0.0146
     },
     "ages": {
      "0-4": 0.0112,
@@ -6473,9 +6473,9 @@
      "black": 0.0544,
      "hispanic": 0.1108,
      "mixed": 0.0615,
-     "east_asian": 0.1036,
-     "southeast_asian": 0.0268,
-     "south_asian": 0.0096
+     "east_asian": 0.0821,
+     "southeast_asian": 0.0161,
+     "south_asian": 0.0419
     },
     "ages": {
      "0-4": 0.0394,
@@ -6700,9 +6700,9 @@
      "black": 0.0572,
      "hispanic": 0.0725,
      "mixed": 0.0767,
-     "east_asian": 0.2367,
-     "southeast_asian": 0.0614,
-     "south_asian": 0.0219
+     "east_asian": 0.26,
+     "southeast_asian": 0.0228,
+     "south_asian": 0.0371
     },
     "ages": {
      "0-4": 0.0137,
@@ -6907,9 +6907,9 @@
      "black": 0.0183,
      "hispanic": 0.0609,
      "mixed": 0.0559,
-     "east_asian": 0.1643,
-     "southeast_asian": 0.0426,
-     "south_asian": 0.0152
+     "east_asian": 0.1809,
+     "southeast_asian": 0.0125,
+     "south_asian": 0.0289
     },
     "ages": {
      "0-4": 0.0264,
@@ -7114,9 +7114,9 @@
      "black": 0.044,
      "hispanic": 0.0648,
      "mixed": 0.0711,
-     "east_asian": 0.2261,
-     "southeast_asian": 0.0586,
-     "south_asian": 0.021
+     "east_asian": 0.21,
+     "southeast_asian": 0.0311,
+     "south_asian": 0.0646
     },
     "ages": {
      "0-4": 0.0196,
@@ -7325,9 +7325,9 @@
      "black": 0.018,
      "hispanic": 0.1555,
      "mixed": 0.0459,
-     "east_asian": 0.126,
-     "southeast_asian": 0.0327,
-     "south_asian": 0.0116
+     "east_asian": 0.0981,
+     "southeast_asian": 0.0447,
+     "south_asian": 0.0275
     },
     "ages": {
      "0-4": 0.0474,

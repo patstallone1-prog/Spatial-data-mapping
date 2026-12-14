@@ -729,6 +729,18 @@ const LANE_FIT_MIN_M = 2.9;
 //: A side has a parking lane when it has this many of the city's meters, and one at least to
 //: every so many metres of the street; a meter belongs to the street it stands within reach of.
 const PARKING_METERS = { least: 2, every_m: 45, reach_m: 14, cell_m: 30 };
+//: SFMTA's meters by 20 m cell (settleParkingLanes): null until the furniture is read.
+let parkingMeterGrid = null;
+//: The distance to the nearest of SFMTA's meters within ``reach`` metres of (x, z); Infinity where
+//: there is none; null where the meters are not known here (no furniture read).
+function parkingMeterNear(x, z, reach = 12) {
+  if (!parkingMeterGrid || !parkingMeterGrid.size) return null;
+  let best = Infinity;
+  const cx = Math.floor(x / 20), cz = Math.floor(z / 20), n = Math.ceil(reach / 20);
+  for (let i = -n; i <= n; i += 1) for (let j = -n; j <= n; j += 1)
+    for (const [mx, mz] of parkingMeterGrid.get((cx + i) + ":" + (cz + j)) || []) best = Math.min(best, Math.hypot(mx - x, mz - z));
+  return best <= reach ? best : Infinity;
+}
 const parkingLaneStats = { meters: 0, placed: 0, sides_known: 0, sides_added: 0, ways_refitted: 0, ready: false,
                            census_blocks: 0, census_matched: 0, census_block_sides: 0, census_sides_added: 0 };
 async function settleParkingLanes() {
@@ -756,6 +768,15 @@ async function settleParkingLanes() {
     }
   }
   const counts = new Map();   // way -> [meters on its left, on its right]
+  // Each meter where it stands, for the car parked beside one (parkingMeterNear: the living city
+  // charges by the time a car stays at a real meter, docs/127).
+  parkingMeterGrid = new Map();
+  for (const meter of meters) {
+    const [gx, gy] = xy(meter.p[0], meter.p[1]), key = Math.floor(gx / 20) + ":" + Math.floor(-gy / 20);
+    let list = parkingMeterGrid.get(key);
+    if (!list) parkingMeterGrid.set(key, list = []);
+    list.push([gx, -gy]);
+  }
   for (const meter of meters) {
     const [mx, my] = xy(meter.p[0], meter.p[1]), mz = -my;
     let best = null;
