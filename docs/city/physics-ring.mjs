@@ -35,7 +35,7 @@ export const RING = {
   // A load (someone stood on a thing): the bodies this near it are woken with it, at most this
   // many; its place on the body is told to the engine again once it has moved this far (m).
   load_wake_m: 3, load_wake_max: 16,
-  // Their feet as a body: half sides (m), the grip of soles on what they stand on, and the most
+  // Their feet as a body: half sides (m), the grip of soles on what they stand on, the most
   // of a landing's fall the legs pass on as a blow (m/s; the knees take the rest).
   load_feet: [0.13, 0.05, 0.13], load_mu: 0.8, load_land_mps: 1.6,
   // A push given over this long (s: the legs' push, body-moves JUMP.crouch_s), a walk got going

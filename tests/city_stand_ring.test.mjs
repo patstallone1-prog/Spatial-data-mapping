@@ -1,6 +1,6 @@
 // Someone standing on things, carried out by the moving-body ring (docs/city/physics-ring.mjs
 // stand / walkLoad / footing / unload / wake) against the shared scenarios
-// (docs/city/physics-scenarios.json "stand"; docs/131): a table holds, a stool goes from under a
+// (docs/city/physics-scenarios.json "stand"; docs/131): a table holds, a stool is kicked along by a
 // running landing, a tall narrow case comes over when hung on, a tower stood on square holds and
 // landed on at a run goes over, a stack's overhanging box falls alone and pushes what it strikes,
 // what falls into a box with sides lands on its floor, walking off drops you, pushing off kicks

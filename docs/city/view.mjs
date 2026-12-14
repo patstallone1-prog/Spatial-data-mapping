@@ -5239,7 +5239,7 @@ diffuseColor.rgb *= kbCloth;`);
     reach: (p, o) => (o?.h >= 1.7 ? { name: "ReachHigh" } : null),
     gather: () => ({ name: "PickUpFloor" }),
     setdown: (p, o) => (o?.h < 0.5 ? { name: "SetDown" } : null),
-    swing: (p) => (p?.hands ? { name: ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),
+    swing: (p) => (p?.hands ? { name: grip.swingHands(p.hands) === 2 || ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),   // (two hands by the grip's plan: a sledgehammer, an axe)
   };
   //: One of Kimodo's moves played once over what the walker is doing (docs/85): a door opened, a
   //: button pressed, a thing handed over -- where the body has it and nothing else has the body.
@@ -5362,7 +5362,8 @@ diffuseColor.rgb *= kbCloth;`);
   const standPlay = createStandPlay({ THREE, ctx, notify: (t) => notify(t), law: () => physics(), ring: () => physicsRing(),
     climber: () => ({ kg: 75, load_kg: loadKg(self()) }) });
   const climbPlay = createClimbPlay({
-    THREE, ctx, notify: (t) => notify(t), legs: legsNow, stand: standPlay,
+    // (?stand=0: the jump as it was before, for measuring this against it.)
+    THREE, ctx, notify: (t) => notify(t), legs: legsNow, stand: new URLSearchParams(globalThis.location?.search || "").get("stand") === "0" ? null : standPlay,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
   //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.

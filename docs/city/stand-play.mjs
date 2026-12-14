@@ -25,6 +25,12 @@ export const STAND_PLAY = Object.freeze({
   walk_mps: 1.25, back_mps: 0.7, turn_rad_s: 2.4, upright: 0.94,
   //: Standing up out of a landing's crouch: this long, and longer the deeper (s, s per m).
   rise_s: 0.22, rise_s_per_m: 0.9,
+  //: A thing going along the floor faster than this under someone stood still on it has gone from
+  //: under them (m/s).
+  shot_mps: 1.1,
+  //: Landing on a thing at least this share of your own weight, the legs brake the run along the
+  //: ground to this share of it as they plant.
+  plant_kg_share: 0.25, plant_share: 0.5,
   //: Standing up at the top of a climb (s).
   stand_up_s: 0.7,
 });
@@ -233,7 +239,10 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
   function toRing(vx, vy, vz, why) {
     const r = ring(), t = on.thing;
     if (!r || !t.movable) return false;
-    if (!r.stand(ringThing(t), { kg: on.kg, x: on.x, y: on.y, z: on.z, vx, vy, vz })) return false;
+    // (On a thing with some weight to it the legs plant and brake the landing's run; a light
+    // thing takes all of it, and goes.)
+    const run = kgOf(t) >= P.plant_kg_share * on.kg ? P.plant_share : 1;
+    if (!r.stand(ringThing(t), { kg: on.kg, x: on.x, y: on.y, z: on.z, vx: vx * run, vy, vz: vz * run })) return false;
     on.mode = "ring"; on.why = why; on.air = 0; stats.ring += 1;
     return true;
   }
@@ -297,7 +306,9 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       const r = ring(), f = r?.footing();
       if (!f) { on = null; if (O.pad && t.object) t.object.scale.y = 1; fly({ x: O.x, y: O.y, z: O.z, vx: 0, vy: 0, vz: 0 }); return false; }
       O.air = f.on === null ? O.air + dt : 0;
-      const slid = f.up < Math.cos((STAND.slip_deg * Math.PI) / 180);
+      // (Kicked along the floor from under a landing, faster than anyone rides a thing: off it.)
+      O.shot = !go && f.on !== "fixed" && Math.hypot(f.vx, f.vz) > P.shot_mps ? (O.shot || 0) + dt : 0;
+      const slid = f.up < Math.cos((STAND.slip_deg * Math.PI) / 180) || O.shot > 0.1;
       // Off it: fallen from it (nothing under the feet, or going down fast), or it has leant
       // too far to be stood on. The fall is the jump's own from here.
       if (O.air > 0.2 || (f.on === null && f.vy < -1.8) || slid) {

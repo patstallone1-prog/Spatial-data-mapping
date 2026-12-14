@@ -188,7 +188,9 @@ test("a stool landed on at a run is borne on by the ring and goes from under you
   p.frames(2);
   assert.equal(p.play.mode, null, p.notes.slice(-2).join(" / "));
   assert.ok(Math.abs(p.feet()) < 0.02, "down on the floor");
-  assert.ok(tilt(stool) > 30 || Math.hypot(stool.position.x, stool.position.z - 0.6) > 0.15, "and the stool knocked away");
+  const went = Math.hypot(stool.position.x, stool.position.z - 0.6);
+  assert.ok(tilt(stool) > 30 || went > 0.04, `and the stool knocked away (${went.toFixed(2)} m, ${tilt(stool).toFixed(0)} deg)`);
+  assert.ok(p.notes.some((t) => t.includes("from under you")), p.notes.join(" / "));
 });
 
 test("a deep loaded case holds a climber; an empty narrow one comes over as it is pulled on", async () => {

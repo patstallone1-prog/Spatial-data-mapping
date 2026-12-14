@@ -1,0 +1,147 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Stand sheet</title>
+<!-- Standing on things on its own (docs/131): the city's own stand-play.mjs, climb-play.mjs, the
+     bodies' law and the moving-body ring (Rapier), with furniture drawn as plain blocks and the
+     walker's figure. The walker walks at the thing and jumps (Space), as in the game.
+     ?case=bench|table|box|high|bed|stool|tower|stack|walkoff   ?t=seconds (run on, then hold: for pictures)
+     ?speed=1.5 (the pace walked at)   ?view=side|front|top
+     Keys when not scripted: arrows walk about on a top, Space jumps. -->
+<style>body{margin:0;background:#cfd6da;font:12px system-ui;overflow:hidden}#hud{position:fixed;left:8px;top:8px;background:#fffd;padding:6px 8px;border-radius:6px;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body><div id="hud">loading…</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createMechanics } from "./mechanics.mjs";
+import { createCollisions } from "./mechanics-collide.mjs";
+import { createWork } from "./mechanics-work.mjs";
+import { createBodies } from "./bodies.mjs";
+import { createPhysicsRing, loadRapier } from "./physics-ring.mjs";
+import { createClimbPlay } from "./climb-play.mjs";
+import { createStandPlay } from "./stand-play.mjs";
+import { jumpOf } from "./handling.mjs";
+import { STAND, jumpReach, stackState } from "./stand-on.mjs";
+
+const q = new URLSearchParams(location.search), which = q.get("case") || "bench", speed = +(q.get("speed") || (which === "stool" ? 3.2 : 1.5));
+const hud = document.getElementById("hud");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd6da);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x667766, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 6, 2); sun.castShadow = true; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshLambertMaterial({ color: 0x9a9388 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(10, 20, 0x777777, 0x8a8a8a); grid.position.y = 0.002; scene.add(grid);
+
+const CAT = await (await fetch("../object-catalogue.json")).json(), RULES = await (await fetch("./rules.json")).json();
+const M = createMechanics(CAT), LAW = createBodies(M, createCollisions(M, CAT), CAT, RULES, createWork(M));
+const RAPIER = await loadRapier(new URL("../vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const LEGS = jumpOf(RULES, RULES.vitals.start.strength, 0);
+
+// ---- the furniture: holders named for their role, drawn as plain blocks -------------------------
+const slab = (w, h, d, x, y, z, colour) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: colour })); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; return m; };
+const holders = [];
+function furnishing(role, size, x, z, colour, build = "solid", extra = {}, y = 0) {
+  const [w, h, d] = size, o = new THREE.Group(); o.userData = { surface: `furnishing:${role}`, size_m: size, box: [-w / 2, 0, -d / 2, w / 2, h, d / 2], ...extra };
+  if (build === "table") { o.add(slab(w, 0.04, d, 0, h - 0.04, 0, colour)); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) o.add(slab(0.05, h - 0.04, 0.05, a * (w / 2 - 0.05), 0, b * (d / 2 - 0.05), colour)); }
+  else if (build === "box") { o.add(slab(w, 0.05, d, 0, 0, 0, colour)); o.add(slab(0.04, h, d, -w / 2 + 0.02, 0, 0, colour)); o.add(slab(0.04, h, d, w / 2 - 0.02, 0, 0, colour)); o.add(slab(w, h, 0.04, 0, 0, -d / 2 + 0.02, colour)); o.add(slab(w, h, 0.04, 0, 0, d / 2 - 0.02, colour)); }
+  else o.add(slab(w, h, d, 0, 0, 0, colour));
+  o.position.set(x, y, z); scene.add(o); holders.push(o);
+  return o;
+}
+const crate = (x, y, z, side = 0.4) => furnishing("stool", [side, side, side], x, z, 0xb08a52, "solid", { body: { kg: 9 } }, y);
+const CASES = {
+  bench: () => furnishing("bench", [1.4, 0.45, 0.4], 0, 0.75, 0x7a5a3a, "solid", { fixed: true }),
+  walkoff: () => furnishing("bench", [1.4, 0.45, 0.4], 0, 0.75, 0x7a5a3a, "solid", { fixed: true }),
+  table: () => furnishing("table", [0.9, 0.7, 0.9], 0, 0.95, 0x8c6b45, "table"),
+  box: () => furnishing("fixed", [1.2, 0.5, 1.2], 0, 1.0, 0x5d7f9a, "box", { fixed: true }),
+  high: () => furnishing("fixed", [1.2, 1.4, 0.8], 0, 1.05, 0x6f7f6a, "solid", { fixed: true }),
+  bed: () => furnishing("bed", [1.5, 0.55, 2], 0, 1.4, 0xb9c4d6),
+  stool: () => furnishing("stool", [0.36, 0.46, 0.36], 0, 0.6, 0xa0703a),
+  tower: () => { for (let i = 0; i < 4; i += 1) crate(0, i * 0.4, 0.75); },
+  stack: () => { crate(0, 0, 1.6, 0.6); crate(0.1, 0.6, 1.6, 0.6); crate(0.2, 1.2, 1.6, 0.6); crate(0.56, 1.8, 1.6, 0.6); crate(0.95, 0, 1.6, 0.4); },
+};
+(CASES[which] || CASES.bench)();
+scene.updateMatrixWorld(true);
+
+// ---- the walker and the stand-in page ---------------------------------------------------------------
+const gltf = await new GLTFLoader().loadAsync("https://threejs.org/examples/models/gltf/Soldier.glb");
+const avatar = new THREE.Group(); gltf.scene.rotation.y = Math.PI; avatar.add(gltf.scene); scene.add(avatar);
+gltf.scene.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+const mixer = new THREE.AnimationMixer(gltf.scene);
+const clip = (re) => gltf.animations.find((a) => re.test(a.name));
+const idle = mixer.clipAction(clip(/idle/i) || gltf.animations[0]), walk = mixer.clipAction(clip(/walk/i) || gltf.animations[0]);
+idle.play(); walk.play(); walk.setEffectiveWeight(0);
+const standY = 0, notes = [];
+avatar.position.set(0, 0, which === "stack" ? -0.2 : -1.2);
+const gathered = () => holders.filter((o) => o.parent).map((o) => { const b = o.userData.box; o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return { c: { o, a: { id: "interior.furniture", collision: {} }, surface: o.userData.surface, holder: b, solid: true }, i: -1, d: 0, low: e[13], high: e[13] + b[4], ax: e[12], az: e[14] }; });
+let walking = 0;
+const ctx = {
+  avatar, standY, catalogueUrl: "../object-catalogue.json",
+  objects: () => ({ blocked: () => null, gathered }),
+  groundAt: () => 0,
+  placeAvatar(x, y, z, yaw = null) { avatar.position.set(x, y + standY, z); if (yaw !== null) avatar.rotation.y = yaw; },
+  moveAvatarTo(x, z) { avatar.position.set(x, standY, z); },
+  moveWalker(dx, dz) { avatar.position.x += dx; avatar.position.z += dz; },
+  animateWalk(d) { walking = d > 1e-5 ? 1 : 0; },
+};
+const bodyOf = (o) => LAW.body(o.userData.surface, { size_m: o.userData.size_m, ...(o.userData.body || {}) });
+let ring = null;
+const getRing = () => (ring ||= createPhysicsRing(RAPIER, THREE, { ground: () => 0, solids: () => holders.filter((o) => !o.userData.fixed).map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: bodyOf(o).kg, parts: stand.partsFor(o) } })) }));
+const stand = createStandPlay({ THREE, ctx, notify: (t) => { notes.push(t); }, law: () => LAW, ring: getRing, climber: () => ({ kg: 75 }) });
+const play = createClimbPlay({ THREE, ctx, notify: (t) => { notes.push(t); }, legs: () => LEGS, climber: () => ({ strength: RULES.vitals.start.strength }), stand });
+
+// ---- the script: walk at it, jump, then what the case shows ---------------------------------------------
+const held = new Set(), scripted = new Set();
+addEventListener("keydown", (e) => { if (e.key.startsWith("Arrow")) { held.add(e.key); e.preventDefault(); } if (e.code === "Space") { play.jumpKey(); e.preventDefault(); } });
+addEventListener("keyup", (e) => held.delete(e.key));
+const until = q.get("t") ? +q.get("t") : Infinity, auto = q.get("auto") !== "0";
+let clock = 0, jumped = false, apex = 0, peakAir = 0, woke = false;
+const feet = () => avatar.position.y - standY;
+function script() {
+  if (!auto) return;
+  if (which === "stack") { if (!woke && clock > 0.3) { woke = true; getRing().wake(0.3, 1.6, 4, holders.map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: bodyOf(o).kg } }))); } return; }
+  // Walking at the thing (the page's walk: its pace told to the climb), then Space beside it.
+  const edge = Math.min(...holders.map((o) => o.position.z + o.userData.box[2]));
+  if (!jumped && !play.busy) {
+    avatar.position.z += speed / 60; walking = 1; play.noteSpeed(speed / 60, 1 / 60);
+    if (avatar.position.z >= edge - (which === "high" || which === "tower" ? 0.5 : 0.65)) { jumped = true; play.jumpKey(); }
+    return;
+  }
+  scripted.clear();
+  if (play.mode === "climb") scripted.add("ArrowUp");
+  if (which === "walkoff" && play.mode === "stand" && stand.state.crouch < 0.01) scripted.add("ArrowUp");
+}
+function frame(dtForce = null) {
+  const dt = dtForce ?? (clock < until ? 1 / 60 : 0);
+  if (dt) {
+    clock += dt; walking = 0;
+    script();
+    const keys = scripted.size ? scripted : held;
+    if (play.climbing) play.stepClimb(dt, keys); else if (play.airborne) play.stepAir(dt, keys);
+    ring?.step(dt); stand.tick(dt);
+    walk.setEffectiveWeight(walking); idle.setEffectiveWeight(1 - walking);
+    mixer.update(dt); avatar.updateMatrixWorld(true);
+    play.pose();
+    if (play.airborne) peakAir = Math.max(peakAir, feet());
+    apex = Math.max(apex, feet());
+  }
+  const view = q.get("view") || "side", look = new THREE.Vector3(0, 0.8, which === "stack" ? 1.6 : 0.5);
+  camera.position.copy(look).add(view === "front" ? new THREE.Vector3(0.6, 1.0, -4.4) : view === "top" ? new THREE.Vector3(0.01, 6, 0) : which === "stack" ? new THREE.Vector3(0.6, 1.2, -5.2) : new THREE.Vector3(4.6, 1.3, 0.2));
+  camera.lookAt(look);
+  const s = stand.state, R = jumpReach(LEGS.height);
+  hud.textContent = `${which} · ${clock.toFixed(2)} s · ${play.mode || "on foot"}${s ? ` (${s.mode}${s.why ? `: ${s.why}` : ""})` : ""}\nfeet ${feet().toFixed(3)} m · highest in the air ${peakAir.toFixed(3)} m\nlegs' apex ${R.apex_m.toFixed(3)} · the lock's most ${R.locked_apex_m.toFixed(3)} · lands to ${R.land_m.toFixed(2)} · catches to ${R.catch_m.toFixed(2)}${s ? `\nsunk ${s.sink_m.toFixed(3)} m · knees ${s.crouch.toFixed(2)} m` : ""}${ring ? `\nring: ${ring.active ? "live" : "let go"} · ${ring.stats.moving} moving · ${ring.stats.ms.toFixed(2)} ms a step` : "\nring: never asked for"}\n${notes.slice(-2).join("\n")}`;
+  if (renderer.domElement.width !== innerWidth || renderer.domElement.height !== innerHeight) { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix(); }
+  renderer.render(scene, camera);
+  if (dtForce === null) requestAnimationFrame(() => frame());
+}
+window.sheet = { play, stand, avatar, holders, notes, THREE, get ring() { return ring; }, get clock() { return clock; }, STAND, stackState,
+  //: Run on ``seconds`` at once (60 steps a second), draw the last frame, and say where things are.
+  advance(seconds) { for (let i = 0; i < Math.round(seconds * 60); i += 1) frame(1 / 60); return window.sheet.report(); },
+  report() { const up = new THREE.Vector3(0, 1, 0); return { case: which, t: +clock.toFixed(2), mode: play.mode, state: stand.state, feet: +feet().toFixed(3), peak_air: +peakAir.toFixed(3), at: [+avatar.position.x.toFixed(2), +avatar.position.z.toFixed(2)], notes: notes.slice(-3), ring: ring ? { active: ring.active, ms: +ring.stats.ms.toFixed(3), moving: ring.stats.moving } : null,
+    things: holders.map((o) => ({ role: o.userData.surface, x: +o.position.x.toFixed(2), y: +o.position.y.toFixed(2), z: +o.position.z.toFixed(2), tilt: Math.round((up.clone().applyQuaternion(o.quaternion).angleTo(up) * 180) / Math.PI), scale_y: +o.scale.y.toFixed(2) })) }; } };
+frame(q.get("t") ? 0 : null);
+if (q.get("t")) { window.sheet.advance(until); }
+window.sheetReady = true;
+</script></body></html>

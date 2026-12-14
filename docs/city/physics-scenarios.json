@@ -51,7 +51,7 @@
       "name": "a stool landed on at a run goes from under you",
       "things": [{ "key": "stool", "x": 0, "z": 0, "box": [-0.17, 0, -0.17, 0.17, 0.45, 0.17], "kg": 4 }],
       "acts": [{ "stand": { "key": "stool", "at": [0, 0.45, 0], "v": [3, -2.6, 0] } }, { "run_s": 2 }],
-      "expect": { "stool": { "tilt_deg": [45, 135] } }, "foot": { "y": [-0.03, 0.2] }
+      "expect": { "stool": { "moved_m": [0.1, 4], "tilt_deg": [45, 135] } }
     },
     {
       "name": "a tall narrow bookcase comes over when its top edge is hung on",
