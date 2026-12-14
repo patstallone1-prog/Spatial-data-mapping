@@ -16,7 +16,7 @@ import * as THREE from "../../docs/vendor/three-0.160.0/three.module.min.js";
 import { loadRules } from "../../docs/city/core.mjs";
 import { aisleMap } from "../../docs/city/aisles.mjs";
 import { bindingOf } from "../../docs/city/objects.mjs";
-import { itemSize, sectionsFor, stockShelves } from "../../docs/city/shelf-stock.mjs";
+import { itemSize, sectionsFor, stockShelves, stockTriangles } from "../../docs/city/shelf-stock.mjs";
 import * as room from "../../docs/city/store-room.mjs";
 
 const at = (p) => new URL(`../../docs/${p}`, import.meta.url);
@@ -58,7 +58,7 @@ export async function roomBudget(kind, width, depth, { doorX = 0, seed = 5 } = {
   const plan = room.planStore({ width, depth, doorX }, kind);
   const sells = (R.stores.kinds[kind]?.items || []).filter((id, i, all) => all.indexOf(id) === i && R.items[id] && !R.items[id].service && !R.items[id].parcel);
   const sizeOf = (id) => itemSize(O, R, id);
-  const placed = plan.shelves?.length ? stockShelves(plan, sectionsFor(plan, sells, aisleOf, (id) => Boolean(sizeOf(id)), { objects: O, sizeOf, seed }), sizeOf, (id) => displayOf[id]) : new Map();
+  const placed = plan.shelves?.length ? stockShelves(plan, sectionsFor(plan, sells, aisleOf, (id) => Boolean(sizeOf(id)), { objects: O, sizeOf, seed }), sizeOf, (id) => displayOf[id], { trisOf: (id) => stockTriangles(O, id), seed }) : new Map();
   if (shelfModels && room.storeFixtures.shelvesLoaded) await room.storeFixtures.shelvesLoaded(THREE, shelfModels);
   const fx = room.storeFixtures(THREE, plan, { seed, deskModels: true, shelfModels, stock: placed.size > 0 });
   const out = { kind, program: plan.program, room: `${width} x ${depth} m`, fixtures: { draws: 0, triangles: 0 }, stock: { draws: 0, triangles: 0, skus: 0, instances: 0 }, legacy: !plan.shelves?.length };

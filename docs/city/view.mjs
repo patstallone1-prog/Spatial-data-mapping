@@ -89,7 +89,7 @@ import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
 import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
 import { lanePoints } from "./grocery-room.mjs";
-import { itemSize, sectionsFor, stockShelves } from "./shelf-stock.mjs";
+import { facedCounts, itemSize, sectionsFor, stockShelves, stockTriangles } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
 import { workshopPanel } from "./workshop-panel.mjs";
 import { isWorkshop, visitingCars } from "./workshop.mjs";
@@ -98,6 +98,7 @@ import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { shopWindow } from "./shop-window.mjs";
 import { shopFloor } from "./shop-floor.mjs";
+import { createTryOn } from "./try-on.mjs";
 import { FITTED, fittedPlan, occupancy, takeQuad, takeTriangle } from "./fitted-floor.mjs";
 import { favourRun } from "./favour-run.mjs";
 import { onTheirWay } from "./npc-favours.mjs";
@@ -655,7 +656,9 @@ export async function startCity(ctx) {
             }
             const g = !name ? new THREE.Group() : buildSignage(THREE, tradeSignage(kind, pl.id, { style, tagline: R.stores?.kinds?.[kind]?.name && R.stores.kinds[kind].name !== name ? R.stores.kinds[kind].name : "" }), { name, frontage });
             const display = windowDisplayOf(kind, style);
-            if (display && frontage >= 3.6) {
+            // (No display case of coloured boxes in the window any more: the room behind the glass
+            // shows the shop's real stock -- the owner, 12-13. ``?windowcase=1`` brings it back.)
+            if (display && frontage >= 3.6 && globalThis.__kerbsideWindowCase) {
               const w = Math.min(1.8, frontage / 2 - 0.9), side = hash32(String(pl.id)) % 2 ? 1 : -1;
               const d = buildWindowDisplay(THREE, display, { width: w, seed: hash32(String(pl.id), "window") });
               d.position.set(side * (0.75 + w / 2), 0, 0.02);
@@ -2241,8 +2244,10 @@ diffuseColor.rgb *= kbCloth;`);
   }
   // Shopping in person (shop-floor.mjs, shopping.mjs): the shelves' products taken into a basket and
   // paid for at a till; and the favours the city's people do you (favour-run.mjs).
-  const floor = shopFloor({ THREE, R, send, notify, getView: () => view, self: () => self(), kit, sync: (now) => syncSlots(now) });
+  const floor = shopFloor({ THREE, R, send, notify, getView: () => view, self: () => self(), kit, sync: (now) => syncSlots(now), bought: (item) => { toHand = item || null; } });
   const favours = favourRun({ send, notify, inCar: () => Boolean(car.active), onLift: (job) => { taxi.lift = job.name; notify(`${job.name.split(" ")[0]} will give you a lift: choose where to (Taxi), and it's their car that comes, no fare.`); openSide("ride"); } });
+  // Clothes tried on at a shop's displays and kept on once paid for (try-on.mjs).
+  const tryOn = createTryOn({ THREE, R, send, notify, self: () => self(), wardrobe: ctx.wardrobe || null, placeArg: (pl) => placeArg(pl), refresh: () => refresh() });
   const gameHour = () => { const t = fleetAt(Date.now()); return ((t.gameMinute ?? t.minute) / 60) % 24; };
   // A fitted interior's shelves and tills are drawn when it is (the hooks below), not when you go in:
   // kept a while, and given to the floor when you are inside.
@@ -4612,7 +4617,7 @@ diffuseColor.rgb *= kbCloth;`);
       holder.add(o);
     }).catch(() => {});
   }
-  function buildRoom(place, F) {
+  function buildRoom(place, F, wear = false) {
     const g = new THREE.Group(); g.name = "city-shop-room";
     g.position.set(F.I.x, F.y, F.I.z); g.rotation.y = Math.atan2(F.I.nx, F.I.nz);
     if(F.restaurant){
@@ -4650,7 +4655,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (shelf-kit.mjs), one instanced mesh a model.
     const placed = F.store?.shelves?.length ? stockPlaced(place, F.store) : null;
     if (F.store) {
-      const fx = storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint, deskModels: Boolean(desks), shelfModels: ctx.loadModel ? ctx : null, stock: Boolean(placed?.size) });
+      const fx = storeFixtures(THREE, F.store, { seed: hash32(String(place.id), "store"), tint, deskModels: Boolean(desks), shelfModels: ctx.loadModel ? ctx : null, stock: Boolean(placed?.size), wear });
       g.add(fx);
       // Its desks: Poly Haven's, and what is on them (desk-kit.mjs).
       for (const spot of fx.userData.desks) desks.dress(fx, spot);
@@ -4672,40 +4677,9 @@ diffuseColor.rgb *= kbCloth;`);
     const sells = storesAt(R, place.keys).flatMap((st) => st.items).filter((id, i, all) => all.indexOf(id) === i && R.items[id] && !R.items[id].service && !R.items[id].parcel);
     const biz = view?.bizAt?.(place.id);
     const modelled = kit ? sells.filter((id) => bindingOf(OBJ, id) && (R.items[id].length_m || 0) <= 0.6) : [];
-    // (A fitted room's are its plan's: the units across its back, storeFixtures', stocked by stockRoom.)
-    if (!F.store || (F.store.rearShelves && !F.store.shelves?.length)) [0.45, 1.05, 1.65].forEach((h0, row) => {
-      const shelf = new THREE.Mesh(box(F.W - 0.6, 0.04, 0.4, h0), lambert({ color: 0x6b5440 })); shelf.position.z = shelfZ; g.add(shelf);
-      const n = Math.max(4, Math.floor((F.W - 0.8) / 0.32));
-      const r = rng(place.id, "goods", h0);
-      // This shelf's wares: a few of the modelled ones in turn, each a run along it.
-      const mine = modelled.filter((_, i) => i % 3 === row);
-      if (mine.length) {
-        const width = F.W - 1, per = Math.max(1, Math.floor(n / mine.length));
-        mine.slice(0, n).forEach((id, j) => {
-          const have = biz ? Math.min(per, biz.stock?.[id] || 0) : per;
-          if (have <= 0) return;
-          kit.instanced(id, per).then((stock) => {
-            if (!stock || !g.parent) return;
-            const len = R.items[id].length_m || 0.2, step = Math.max(len * 0.9, width / n);
-            for (let k = 0; k < have; k += 1) {
-              const x = -F.W / 2 + 0.5 + (j * per + k) * (width / Math.max(1, n - 1));
-              E.set(0, Math.PI + (r() - 0.5) * 0.3, 0); Q.setFromEuler(E);
-              M.compose(V.set(x, h0 + 0.02, shelfZ), Q, S3.set(1, 1, 1)); stock.set(k, M);
-            }
-            void step;
-            stock.count(have);
-            g.add(stock.group);
-          }).catch(() => {});
-        });
-        return;
-      }
-      const goods = new THREE.InstancedMesh(box(0.22, 0.26, 0.22, 0.13), lambert({ color: 0xffffff }), n);
-      for (let k = 0; k < n; k += 1) {
-        M.compose(V.set(-F.W / 2 + 0.5 + k * ((F.W - 1) / Math.max(1, n - 1)), h0 + 0.02, shelfZ), Q.identity(), S3.set(0.8 + r() * 0.4, 0.6 + r() * 0.8, 1));
-        goods.setMatrixAt(k, M); goods.setColorAt(k, C.setHSL(r(), 0.45, 0.5));
-      }
-      g.add(goods);
-    });
+    // (Its shelves are its plan's, stocked by stockRoom with the models of what it sells: no shelf
+    // of coloured boxes stands in for goods any more.)
+    void modelled; void biz;
     // Tables toward the window where it serves food or drink.
     if (!F.store && ["cafe", "coffee", "restaurant", "bar", "pub", "bakery", "fast_food", "ice_cream"].includes(kind) && F.L.front > 1.4) {
       const tables = Math.max(1, Math.floor(F.W / 2.2));
@@ -4756,11 +4730,14 @@ diffuseColor.rgb *= kbCloth;`);
     aisles ||= aisleMap(R);
     const sells = storesAt(R, place.keys).flatMap((st) => st.items).filter((id, i, all) => all.indexOf(id) === i && R.items[id] && !R.items[id].service && !R.items[id].parcel);
     const sizeOf = (id) => itemSize(OBJ, R, id);
-    return stockShelves(plan, sectionsFor(plan, sells, aisles.aisleOf, (id) => Boolean(sizeOf(id)), { objects: OBJ, sizeOf, seed: hash32(String(place.id), "range") }), sizeOf, (id) => aisles.displayOf[id]);
+    return stockShelves(plan, sectionsFor(plan, sells, aisles.aisleOf, (id) => Boolean(sizeOf(id)), { objects: OBJ, sizeOf, seed: hash32(String(place.id), "range") }), sizeOf, (id) => aisles.displayOf[id], { trisOf: (id) => stockTriangles(OBJ, id), seed: hash32(String(place.id), "range") });
   }
   function stockRoom(g, place, plan, placed = stockPlaced(place, plan)) {
     if (!placed) return;
     const biz = view?.bizAt?.(place.id), pegs = [];
+    // What stands on the shelves is what a resident's shop has out: the world counts its shelves
+    // by it (shopping.mjs shelf_faced), so the last one you see is the last one there is.
+    if (!biz) g.userData.faced = facedCounts(placed);
     for (const [id, list] of placed) {
       const have = biz ? Math.min(list.length, biz.stock?.[id] || 0) : list.length;
       if (have <= 0) continue;
@@ -4837,8 +4814,10 @@ diffuseColor.rgb *= kbCloth;`);
     dropShopPreview(String(place.id));   // (the room seen from the street: the same one, built again for you in it)
     shop.place = place; shop.frame = F; shop.staff = asStaff || isMyWorkplace(place) || view.bizAt(place.id)?.owner === self()?.account;
     if(F.restaurant) (district.placeById?.get(place.id) || place).diningFrame=F;
-    shop.room = buildRoom(place, F); globalThis.__kerbsideIndoorLight?.(shop.room); group.add(shop.room);
+    shop.room = buildRoom(place, F, !shop.staff && tryOn.sells(place)); globalThis.__kerbsideIndoorLight?.(shop.room); group.add(shop.room);
+    if (F.store && !shop.staff) tryOn.dress(place, F.store, shop.room);
     if (F.store && !shop.staff) floor.room(place, F, F.store, shop.room);
+    if (F.store && shop.room?.userData.faced) send("shelf_faced", { place, faced: shop.room.userData.faced }).catch(() => {});
     ctx.setFloor?.(F.y);
     // (Its floor is level at its door: the hill and the pavement inside its walls are cut away.)
     ctx.floorCut?.(place.id, F.y);
@@ -4860,7 +4839,7 @@ diffuseColor.rgb *= kbCloth;`);
     floor.close();
     const F = shop.frame;
     delete (district.placeById?.get(shop.place.id) || shop.place).diningFrame;
-    disposeRoom(shop.room);
+    tryOn.leave(); disposeRoom(shop.room);
     shop.place = null; shop.room = null; shop.frame = null;
     ctx.setFloor?.(null); ctx.floorCut?.(null, null);
     if (!shop.was) ctx.firstPerson?.(false);
@@ -7308,6 +7287,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
       out.push(...floor.actions(here, faceYaw(), gameHour()));
+      out.push(...tryOn.actions(here));
       if (p.hands) out.push(...handActions(p));
       out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => { standUp(); moveOnce("OpenDoor"); leaveShop(); } });
       return out;
@@ -8207,6 +8187,9 @@ diffuseColor.rgb *= kbCloth;`);
   const SLOTS_KEY = `kerbside:city:slots:${myId}`;
   let slots = arrange(store.get(SLOTS_KEY)?.slots || [], {}), chosen = store.get(SLOTS_KEY)?.chosen ?? 0, holding = false;
   let cursorSlot = -1;   // the inventory's picked-up stack, to put down in another slot
+  //: What you have just bought at a till (shop-floor.mjs): put in the chosen slot -- your hand --
+  //: as it comes into the inventory; what was there goes to the slot the new thing landed in.
+  let toHand = null;
   function saveSlots() { store.set(SLOTS_KEY, { slots, chosen }); }
   function syncSlots(now = false) {
     const p = self();
@@ -8214,6 +8197,12 @@ diffuseColor.rgb *= kbCloth;`);
     // (An empty hand stays empty: something new goes to another slot, and is held when you choose it.)
     // (A meal waiting on its table is not on the bar: food.mjs. The one being eaten is in the hand.)
     const next = arrange(slots, served.without(p.inventory), slots[chosen] ? -1 : chosen);
+    if (toHand && (p.inventory[toHand] || 0) > 0) {
+      // (The stack that has just come in, where there were some of it already; else its first.)
+      const fresh = next.findIndex((v, i) => v === toHand && slots[i] !== toHand), k = fresh >= 0 ? fresh : next.indexOf(toHand);
+      if (k >= 0 && next[chosen] !== toHand) [next[chosen], next[k]] = [next[k], next[chosen]];
+      toHand = null;
+    }
     if (next.some((v, i) => v !== slots[i])) { slots = next; saveSlots(); }
     const want = served.eating()?.item || slots[chosen] || null;
     if (p.hands !== want && !holding && !car.active) {
@@ -8274,6 +8263,9 @@ diffuseColor.rgb *= kbCloth;`);
       const missing = p.errand.items.filter((i) => !((p.inventory[i] || 0) > 0));
       if (!missing.length) out.push({ id: `errand:${p.errand.to.id}`, label: "Give them the shopping", text: `Give ${p.errand.to.who || "them"} the shopping (${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")})?`, run: async () => { moveOnce("HandOver"); const r = await send("deliver_errand"); notify(r.ok ? `Errand done: ${R.fmt(r.reimbursed)} back and a ${R.fmt(r.fee)} fee.` : r.error); syncSlots(true); } });
     }
+    // At a till with something off the shelves: whether to buy it (shop-floor.mjs offer).
+    const buy = floor.active() ? floor.offer(here, gameHour()) : null;
+    if (buy) out.unshift(buy);
     return out;
   }
   function drawPrompt() {
@@ -8286,8 +8278,8 @@ diffuseColor.rgb *= kbCloth;`);
     promptBox.hidden = !q;
     if (!q) return;
     promptBox.replaceChildren(h("span", { textContent: q.text }),
-      h("button", { className: "primary", textContent: "Yes", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; q.run(); } }),
-      h("button", { textContent: "No", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; } }));
+      h("button", { className: "primary", textContent: q.yes || "Yes", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; q.run(); } }),
+      h("button", { textContent: q.no || "No", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; } }));
   }
 
   // ---- the frame -------------------------------------------------------------------------------
@@ -10001,6 +9993,7 @@ diffuseColor.rgb *= kbCloth;`);
     drawnTiers.clumps = clumps;
     if (shop.frame?.store || floor.navigable()) floor.step({ x: you.x, z: you.z }, dt);
     floor.frame({ x: you.x, z: you.z, yaw: faceYaw() });
+    tryOn.frame(performance.now());
     floor.detail(you, performance.now());
     if (swerved.size > 4000) swerved.clear();
     // Nobody walks backwards or sideways (stride.mjs): each one near you is drawn on a body that
@@ -12075,7 +12068,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
-    enterShop, leaveShop, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
@@ -12128,6 +12121,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     //: For checks from outside (tests in a browser): who is drawn near you, as placed this frame.
     //: (For checks: the ledger of jobs and the district's head count.)
+    //: (For checks: the shop floor you are on, the question being asked, the bar; taking a thing by its id.)
+    shopCheck: () => ({ floor: floor.state(), prompts: promptsHere().map((q) => q.text), bar: slots.slice(0, BAR), chosen, hand: floor.hand(), trolley: self()?.trolley?.lines || null, money: self()?.money ?? self()?.cash ?? null }),
+    shopTake: (sku) => { const it = floor.itemsNear(me(), 60).find((x) => x.sku === sku); return it ? floor.take(it) : Promise.resolve({ ok: false, error: "none on the shelves" }); },
     jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
     peopleNow: (doors = false) => visible.people.map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), activity: e.activity || null, indoors: Boolean(e.indoors), dir: e.walk?.dir ?? null, d: e.walk?.d ?? null, pace: e.walk?.pace ?? null,
       lag: e.walk ? district.city?.walkLags.get(e.walk.key)?.lag || 0 : null, tier: e.detail ?? null, ghost: Boolean(e.ghost), behind: e.lagM || 0, door: doors ? personPortal(e.x, e.z, e) : null })), selectSlot, slots: () => ({ slots: slots.slice(), chosen }), pose: () => ({ kind: pose.kind, air: air.y }), prompt: () => promptShown, side: () => side?.kind || null, shopPanel: () => shop.room?.userData.panel || null, counterPoint, seated: () => seated.on, clerkLine: () => clerk.el?.innerText || null,
