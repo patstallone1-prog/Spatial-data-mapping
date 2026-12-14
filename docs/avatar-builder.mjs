@@ -187,6 +187,7 @@ export function createAvatarBuilder({ THREE, GLTFLoader, base = "/store/avatars"
         mesh.bind(skeleton, mesh.bindMatrix);
         mesh.frustumCulled = false;
         mesh.castShadow = true;
+        mesh.userData.slot = slot;   // (which part it is: the city's shop mannequins show some and not others, docs/city/try-on.mjs)
         mesh.material = mesh.material.clone();
         mesh.material.transparent = false;
         mesh.material.depthWrite = true;
@@ -281,6 +282,7 @@ export function createAvatarBuilder({ THREE, GLTFLoader, base = "/store/avatars"
         // channel), which lets the mouth's inside show through the lips.
         Object.assign(bodyMesh.material, { transparent: false, depthWrite: true, alphaTest: 0, opacity: 1 });
         bodyMesh.castShadow = true;
+        bodyMesh.userData.slot = "body";
         bodyMesh.frustumCulled = false;
         fullIndex = null;
         bodySex = avatar.body;

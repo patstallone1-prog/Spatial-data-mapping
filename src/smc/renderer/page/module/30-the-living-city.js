@@ -738,6 +738,14 @@ function setAppMode(mode) {
         state.target.copy(avatar.position); placeCamera();
       },
       avatarVisible: (on) => { avatar.visible = on; avatar.userData.inCar = !on; },
+      //: The walker's figure, for the clothes tried on and bought in the city's shops
+      //: (docs/city/try-on.mjs): the creator's builder, the look kept on this device, a look drawn
+      //: without being kept (what is being tried on), and one drawn and kept (what was bought).
+      wardrobe: {
+        avatars: avatarBuilder, look: () => walkerLook,
+        show: (look) => showWalkerFigure(look),
+        keep: (look) => { applyWalkerLook(look); homeLibrary().then((home) => home.saveLook(look)).catch(() => {}); },
+      },
       getYaw: () => state.yaw,
       //: The way the walker's body faces, in the view's terms (forward is (-sin, -cos) of it, as
       //: for getYaw): what is "in front of you" is in front of the body, wherever the view looks.

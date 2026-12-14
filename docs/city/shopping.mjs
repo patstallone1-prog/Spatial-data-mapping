@@ -21,12 +21,12 @@
 
 import { canLift } from "./handling.mjs";
 
-export const SHOPPING_COMMANDS = ["shop_carrier", "shelf_take", "shelf_return", "pay_lane", "trolley_leave"];
+export const SHOPPING_COMMANDS = ["shop_carrier", "shelf_take", "shelf_return", "pay_lane", "trolley_leave", "shelf_faced"];
 
 //: What you carry the shopping in: your hands (a couple of things), a basket or a cart (the
 //: rules' own fixtures: rules.json fixtures.shopping_basket / shopping_cart containers).
 export const HANDS = { units: 2, max_kg: 8 };
-export const SHELF_UNITS = 24, RESTOCK_PER_HOUR = 8, SHELF_REACH_M = 45;
+export const SHELF_UNITS = 24, RESTOCK_PER_HOUR = 8, SHELF_REACH_M = 45, SHELF_FACED_MOST = 400;
 //: A basket left with nobody about (the page gone, the player off the city) is cleared after this.
 export const TROLLEY_STALE_MS = 2 * 3600_000;
 const HOUR = 3600_000;
@@ -89,13 +89,15 @@ export function installShopping(CityWorld, CityError) {
   W.onShelf = function (place, item) {
     const s = this.shelfRecord(place, false), b = this.bizAt?.(place?.id);
     if (b) return Math.max(0, (b.stock?.[item] || 0) - (s?.held[item] || 0));
-    return Math.max(0, SHELF_UNITS - (s?.taken[item] || 0));
+    return Math.max(0, (s?.faced?.[item] ?? SHELF_UNITS) - (s?.taken[item] || 0));
   };
   //: What the page needs to draw a shop's shelves as they are: {taken: {sku: n}}, for a player's
   //: business what it has run out of as taken too.
   W.shelfState = function (place) {
     const s = this.shelfRecord(place, false), b = this.bizAt?.(place?.id), taken = { ...(s?.taken || {}) };
     if (b) for (const st of this.storesHere(place)) for (const id of st.items) taken[id] = Math.max(0, SHELF_UNITS - this.onShelf(place, id));
+    // (Never more gone than a resident's shop faces: its shelves show bare, not below bare.)
+    else if (s?.faced) for (const id of Object.keys(taken)) if (s.faced[id] !== undefined) taken[id] = Math.min(taken[id], s.faced[id]);
     return { taken };
   };
   const sellsHere = function (place, item) {
@@ -131,6 +133,20 @@ export function installShopping(CityWorld, CityError) {
     return n;
   }
 
+  //: How many of each thing a resident's shop has out on its shelves, as its room is laid out
+  //: (the page, as you walk in: shelf-stock.mjs facedCounts): what stands there is what there is to
+  //: take, till the shelves are filled again. Not for a player's business (that is its stock).
+  W.cmd_shelf_faced = function (pid, { place, faced = {} } = {}) {
+    const p = this.player(pid);
+    if (!place?.id || !this.storesHere(place).length) fail("this is not a shop");
+    if (!near(p, place)) fail("walk into the shop first");
+    if (this.bizAt?.(place.id)) return { faced: null };
+    const s = this.shelfRecord(place), out = {};
+    for (const [id, n] of Object.entries(faced).slice(0, 400)) if (sellsHere.call(this, place, id)) out[id] = Math.max(Math.max(0, Math.min(SHELF_FACED_MOST, n | 0)), s.held[id] || 0);
+    s.faced = out;
+    for (const id of Object.keys(s.taken)) if (out[id] !== undefined) s.taken[id] = Math.min(s.taken[id], out[id]);
+    return { faced: out };
+  };
   //: Taking a basket or a cart at the door (``carrier``: basket | cart), or putting it back
   //: (hands): what is in it goes with it into the new one, if it fits.
   W.cmd_shop_carrier = function (pid, { place, carrier = "basket" } = {}) {

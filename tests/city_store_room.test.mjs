@@ -29,11 +29,11 @@ test("every trade's room: its fixtures, a till, a clear way in from the door to 
     // each on a fixture of the plan -- never the stock room's.
     if (p.fixtures.some((f) => ["gondola", "shelf", "bookshelf", "pegboard", "stocked", "dispensary"].includes(f.role))) assert.ok(p.shelves?.length, `${kind}: its shelving has slots`);
     for (const sh of p.shelves || []) assert.ok(p.fixtures[sh.fixture] && p.fixtures[sh.fixture].role !== "stock_shelf" && sh.len > 0 && sh.h > 0, `${kind}: a slot on a fixture`);
-    const part = p.fixtures.find((f) => f.role === "partition");
-    if (size.depth >= 8.5) {
-      assert.ok(part, "a deep shop keeps a stock room");
-      assert.equal(canWalkStore(p, part.door, part.z + 1), false, "not for customers");
-      assert.equal(canWalkStore(p, part.door, part.z + 1, true), true, "staff go in");
+    // No stock room partitioned off the back of an open shop (a short hallway seen through its
+    // door): the floor runs the whole depth.
+    if (!p.grocery) {
+      assert.ok(!p.fixtures.some((f) => f.role === "partition" || f.role === "stock_shelf"), `${kind}: no back room`);
+      assert.equal(p.floorEnd, size.depth);
     }
   }
   assert.equal(storeProgramOf("supermarket"), "grocery");
