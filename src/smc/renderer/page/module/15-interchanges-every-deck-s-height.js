@@ -99,6 +99,18 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
     const out = new Map();
     for (const [key, members] of ties) out.set(key, pins.has(key) ? pins.get(key)
       : members.reduce((sum, [li, i]) => sum + lines[li].h[i], 0) / members.length);
+    // A deck with one end on the street (a pin) and the other on decks it shares: that shared
+    // end is held within the deck's grade of the street, and the decks that share it come down
+    // to meet it. A 41 m layer-3 deck between a ramp on fill (the map's street) and two layer-3
+    // connectors took 36% to reach them (docs/129); the connectors descend there instead.
+    for (const L of lines) {
+      const [k0, k1] = L.d.ends, len = L.s[L.s.length - 1] - L.s[0];
+      for (const [pinKey, freeKey] of [[k0, k1], [k1, k0]]) {
+        if (!pins.has(pinKey) || pins.has(freeKey) || pinKey === freeKey) continue;
+        const p = pins.get(pinKey), v = out.get(freeKey);
+        out.set(freeKey, Math.max(p - L.grade * len, Math.min(p + L.grade * len, v)));
+      }
+    }
     return out;
   };
   // A deck's heights: at least what it must clear (req), the least grade-limited profile over

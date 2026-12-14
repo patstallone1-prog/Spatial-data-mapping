@@ -96,6 +96,29 @@ console.log(JSON.stringify({ report: solved.report, joint: [h("short", 0, 0), h(
     assert r["report"]["maxGradeOver"] > 0.03
 
 
+def test_a_short_deck_off_the_street_brings_the_decks_it_joins_down_to_its_grade() -> None:
+    """docs/129: a 41 m layer-3 deck from a street (a ramp on fill, 0 m) to the node two long
+    layer-3 connectors share. Tied to them at 19.8 m it climbed at 36%; the shared node is held
+    within the short deck's 8% of the street, and the connectors descend to it."""
+    r = _solve("""
+const ground = () => 0;
+const decks = [
+  { id: "short", pts: [[-41, 0], [0, 0]], layer: 3, highway: true, mainline: false, ends: ["street", "J"] },
+  { id: "a", pts: [[0, 0], [300, 40]], layer: 3, highway: true, mainline: false, ends: ["J", "aE"] },
+  { id: "b", pts: [[0, 0], [300, -40]], layer: 3, highway: true, mainline: false, ends: ["J", "bE"] },
+  { id: "under", pts: [[200, -150], [200, 150]], layer: 1, highway: true, mainline: true, ends: ["uS", "uN"] },
+];
+const pins = new Map([["street", 0], ["uS", 0], ["uN", 0]]);
+const solved = solveDeckLevels(decks, { ground, pins });
+const h = (id, x, z) => solved.profiles.get(id)(x, z);
+console.log(JSON.stringify({ report: solved.report, joint: [h("short", 0, 0), h("a", 0, 0), h("b", 0, 0)] }));
+""")
+    assert r["report"]["maxGrade"] <= 0.0801 and r["report"]["maxGradeOver"] <= 1e-4
+    assert r["joint"][0] == pytest.approx(41 * 0.08, abs=0.05)
+    assert max(r["joint"]) - min(r["joint"]) < 1e-6 and r["report"]["endGap"] <= 1e-9
+    assert r["report"]["minClearance"] >= 6.6 - 0.05      # the connectors still clear the freeway
+
+
 def test_two_decks_on_one_layer_that_cross_still_clear_each_other() -> None:
     """docs/129: OpenStreetMap puts some crossing ramps on the same layer; they were let through
     each other. They cross a level apart now, and which is on top is settled by the solve."""
