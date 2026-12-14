@@ -217,3 +217,21 @@ test("cost: looking at what is near allocates nothing once its shapes are made, 
   assert.ok(per < 1, `a look took ${per.toFixed(3)} ms`);
   assert.ok(p.stand.near().length <= 24);
 });
+
+test("a stack someone has built: the crate put too far over the edge falls by itself; cushions on a seat are left alone", async () => {
+  const crate = (x, y, z) => { const o = furnishing("stool", [0.6, 0.6, 0.6], x, z, solid, { body: { kg: 12 } }); o.position.y = y; return o; };
+  const a = crate(0, 0, 2), b = crate(0.1, 0.6, 2), c = crate(0.2, 1.2, 2), d = crate(0.56, 1.8, 2);
+  const p = page([a, b, c, d]); await settle();
+  assert.equal(p.ring(), null);
+  p.stand.settle();
+  assert.ok(p.ring()?.active, "the rules saw it and woke the ring");
+  assert.equal(p.stand.stats.stacks, 1);
+  p.frames(4);
+  assert.ok(d.position.y < 1.2 && Math.hypot(d.position.x - 0.56, d.position.z - 2) > 0.3, `the fourth fell (y ${d.position.y.toFixed(2)})`);
+  for (const o of [a, b, c]) assert.ok(tilt(o) < 5, "the rest stand");
+  // A sofa with a cushion on its seat (below the sofa's own top): nothing is woken.
+  const sofa = furnishing("sofa", [2, 0.85, 0.9], 0, 2, solid), cushion = furnishing("cushion", [0.45, 0.15, 0.42], 0.5, 2, solid); cushion.position.y = 0.45;
+  const q = page([sofa, cushion]); await settle();
+  q.stand.settle();
+  assert.equal(q.ring(), null, "held by what it sits on");
+});

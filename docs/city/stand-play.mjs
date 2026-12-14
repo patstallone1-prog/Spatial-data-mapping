@@ -28,6 +28,9 @@ export const STAND_PLAY = Object.freeze({
   //: A thing going along the floor faster than this under someone stood still on it has gone from
   //: under them (m/s).
   shot_mps: 1.1,
+  //: Stacks are looked at no oftener than this (ms), and one counts as going over when its centre
+  //: of gravity is this far past its support (m).
+  stack_every_ms: 2000, stack_over_m: 0.03,
   //: Landing on a thing at least this share of your own weight, the legs brake the run along the
   //: ground to this share of it as they plant.
   plant_kg_share: 0.25, plant_share: 0.5,
@@ -40,7 +43,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
   const near = [], byKey = new Map();      // the things near: entries kept and written over
   const shapes = new Map();                // a kind of thing -> its shape (at most SHAPES_MAX)
   const holderShape = new WeakMap();       // a holder -> { n, shape }
-  const stats = { looks: 0, shapes: 0, near: 0, ring: 0, lands: 0, ms: 0 };
+  const stats = { looks: 0, shapes: 0, near: 0, ring: 0, lands: 0, stacks: 0, ms: 0 };
   let lookAt = null, lookT = -Infinity, on = null;
   const M4 = new THREE.Matrix4(), I4 = new THREE.Matrix4(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), Q4 = new THREE.Quaternion();
   const pads = [];                          // pads coming back up after being stood on (at most 4)
@@ -162,7 +165,9 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       }
     }
     if (byKey.size > 4 * P.NEAR_MAX) for (const [k, t] of byKey) if (t.seen !== stamp && t !== on?.thing) byKey.delete(k);
-    stats.near = near.length; stats.ms = performance.now() - t0;
+    stats.near = near.length;
+    checkStacks(now);
+    stats.ms = performance.now() - t0;
     return near;
   }
 
@@ -193,7 +198,30 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
     STK.length = n;
     return STK;
   }
-  const LOAD = { kg: 75, x: 0, z: 0, key: null };
+  const LOAD = { kg: 75, x: 0, z: 0, key: null }, ALOFT = { held_aloft: true };
+  //: A stack near that will not stand by itself (something put too far over the edge of what it
+  //: rests on): asked of the rules each look where anything rests on anything, and where one is
+  //: clearly past its edge the ring is woken there to let it fall (once a thing, and no oftener
+  //: than every ``stack_every_ms``).
+  const fallen = new Set(); let stackT = -Infinity;
+  function checkStacks(now) {
+    if (now - stackT < P.stack_every_ms || on) return;
+    const stack = stackNear();
+    let raised = false;
+    for (const a of stack) { for (const b of stack) if (a !== b && Math.abs(a.base - b.top) <= STAND.rest_m && Math.hypot(a.x - b.x, a.z - b.z) < a.hx + a.hz + b.hx + b.hz) { raised = true; break; } if (raised) break; }
+    if (!raised) return;
+    const st = stackState(stack, null, ctx.floorY?.() ?? undefined, ALOFT);
+    for (const key of st.unstable) {
+      const r = st.by.get(key);
+      if (r.margin_m > -P.stack_over_m || fallen.has(key)) continue;
+      const R = ring();
+      if (!R) return;   // (the engine is still coming: asked again next look)
+      if (fallen.size >= 64) fallen.clear();
+      fallen.add(key); stackT = now; stats.stacks += 1;
+      R.wake(r.thing.x, r.thing.z);
+      return;
+    }
+  }
   //: Why the ring must carry out a weight at (x, z) on ``t`` (needsRing's), or null: it holds.
   function wants(t, x, z, vh) {
     if (!t.movable) return null;
@@ -201,7 +229,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
     LOAD.kg = (who.kg ?? 75) + (who.load_kg ?? 0); LOAD.x = x; LOAD.z = z; LOAD.key = t.key;
     const stack = stackNear();
     if (!stack.length) return null;
-    return needsRing(stackState(stack, LOAD, ctx.floorY?.() ?? undefined), { key: t.key, kg: LOAD.kg, vh, mu: 0.45 });
+    return needsRing(stackState(stack, LOAD, ctx.floorY?.() ?? undefined, ALOFT), { key: t.key, kg: LOAD.kg, vh, mu: 0.45 });
   }
 
   // ---- asked by the jump (climb-play.mjs) ---------------------------------------------------------
@@ -254,7 +282,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
     look();
     const who = climber(), kg = (who.kg ?? 75) + (who.load_kg ?? 0), hx = x + nx * STAND.hang_off_m, hz = z + nz * STAND.hang_off_m;
     LOAD.kg = kg; LOAD.x = hx; LOAD.z = hz; LOAD.key = thing.key;
-    const st = stackState(stackNear(), LOAD, ctx.floorY?.() ?? undefined);
+    const st = stackState(stackNear(), LOAD, ctx.floorY?.() ?? undefined, ALOFT);
     if (st.stable) return { holds: true, margin_m: st.margin_m };
     const r = ring();
     if (r && r.stand(ringThing(thing), { kg, x: hx, y, z: hz, hang: true })) { stats.ring += 1; pulling = { t: 0 }; }
@@ -383,11 +411,15 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       sinkStep(p.s, 0, p.k, p.most, 6, Math.min(dt, 0.05));
       if (!p.o.parent || p.s.d < 0.002) { p.o.scale.y = 1; pads.splice(i, 1); } else p.o.scale.y = Math.max(0.2, (p.h - p.s.d) / p.h);
     }
+    // (On foot: a look now and then, so a stack someone has built is seen.)
+    if (!on && performance.now() - lookT > P.stack_every_ms) look();
     if (pulling) { pulling.t += dt; const r = ring(), f = r?.footing(); if (!f || pulling.t > 1.2 || f.up < 0.8) { if (r?.hasLoad && !on) r.unload(); pulling = null; } }
   }
 
   return {
     stats, look, lock, surface, blocked, land, step, jumpOff, hang, tick, partsFor,
+    //: Look at what is near now and let any stack that cannot stand find its rest (a thing just put down).
+    settle() { stackT = -Infinity; look(true); },
     get on() { return Boolean(on); },
     //: What is stood on: { key, surface, mode ("still": held by the rules; "ring": borne on by the
     //: ring), y, sink_m, crouch } or null.

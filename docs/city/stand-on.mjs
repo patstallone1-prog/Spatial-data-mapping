@@ -417,9 +417,9 @@ function inside(P, x, z) {
 //: empty: the floor, or nothing), carried_kg (itself and all on it), cog: [x, z] (of that),
 //: support: the polygon it bears on, margin_m (how far inside it the centre of gravity falls;
 //: negative: outside, it goes over), stable, way: [x, z] (which way it goes) }.
-//: A thing whose own load falls outside what it rests on goes by itself, whatever those under it
-//: do; one under an overhanging load goes with all it carries.
-export function stackState(things, load = null, ground = null) {
+//: ``held_aloft``: see below. A thing whose own load falls outside what it rests on goes by itself,
+//: whatever those under it do; one under an overhanging load goes with all it carries.
+export function stackState(things, load = null, ground = null, { held_aloft = false } = {}) {
   const floor = ground ?? Math.min(...things.map((t) => t.base));
   const by = new Map(), order = things.slice().sort((a, b) => b.base - a.base);
   for (const t of things) by.set(t.key, { key: t.key, thing: t, on: [], shares: [], bears: [], kg: t.kg, mx: t.kg * (t.cx ?? t.x), mz: t.kg * (t.cz ?? t.z), support: [], poly: corners(t), carried_kg: 0, cog: [0, 0], margin_m: 0, stable: true, way: [0, 0], floating: false });
@@ -434,6 +434,9 @@ export function stackState(things, load = null, ground = null) {
     }
     if (r.on.length) { r.support = hull(pts); r.shares = r.shares.map((a) => a / total); }
     else if (t.base <= floor + STAND.rest_m) r.support = r.poly;
+    // (``held_aloft``: a thing with nothing seen under it is taken as held by what is not in the
+    // list -- a cushion on a sofa's seat, below the sofa's top -- rather than as in the air.)
+    else if (held_aloft) r.support = r.poly;
     else r.floating = true;
   }
   if (load && by.has(load.key)) { const r = by.get(load.key); r.kg += load.kg; r.mx += load.kg * load.x; r.mz += load.kg * load.z; }
