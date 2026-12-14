@@ -12296,7 +12296,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
     //: (For checks: the cars driving on each block round you -- moving, in each lane -- as the
     //: drivers last stepped them; docs/127 holds the street's share to 1-2 and a lane to 8.)
-    trafficCount: (reach) => ({ ...trafficCount(reach), gated: trafficGate.turned }),
+    trafficCount: (reach) => { const t = trafficCount(reach); return t ? { ...t, gated: trafficGate.turned } : null; },
     //: Who is followed, by neighbourhood: heritage, sex, personality and how many work outside
     //: their own neighbourhood (docs/127, for checks).
     peopleMix: () => {
