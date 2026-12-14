@@ -169,7 +169,6 @@ lowest tier, two views). 45 are CC-BY 4.0 and one CC0; each CC-BY model is in `o
 | Framed print (`framed_print`) | [Framed Painting](https://sketchfab.com/3d-models/3cc4db5f26a24613b546ce33da126df4) by AwakenedDragonsEdu | CC-BY-4.0 | 126 (near) | 7 KB |
 | Silver necklace (`necklace`) | [Locket Necklace](https://sketchfab.com/3d-models/f506b4a0cc9346f9acd9d7fff508382e) by Chrismueck | CC-BY-4.0 | 219 | 65 KB |
 | Earrings (`earrings`) | [Golden earrings](https://sketchfab.com/3d-models/ea7a893a9bb04f9ea50cf51f584f1470) by CatAlex | CC-BY-4.0 | 220 | 26 KB |
-| Watch (`watch`) | [wrist watch](https://sketchfab.com/3d-models/8ea0583721724e6f9a51764f47f7775f) by 3DFoxHound | CC-BY-4.0 | 220 | 45 KB |
 | Bike lock (`bike_lock`) | [Bicycle D-Lock](https://sketchfab.com/3d-models/b4c513108ad64f169082fc1393dc25bd) by drydoctoregg | CC-BY-4.0 | 220 | 49 KB |
 | Bike helmet (`helmet`) | [Bicycle Hat](https://sketchfab.com/3d-models/660183838e9f4a16b53043e639ad8609) by Sirapop.Satemrn | CC-BY-4.0 | 220 | 43 KB |
 | Bath towels (`towels`) | [White Towel](https://sketchfab.com/3d-models/35b76b90614d49a3aa92eeeb6afec60f) by anezka | CC-BY-4.0 | 220 (far) | 22 KB |
@@ -218,3 +217,5 @@ Still without a model (asked for at the counter as before):
 | Dog leash | The one fit model (a retractable lead, 715,000 triangles) fell to pieces when simplified. |
 | Bike lights | Only an untextured cylinder and a 3D-print bracket: not recognisable. |
 | Sheet of plywood | A fit sheet is in the lab (`models/imp-plywood`) but left unbound: at 2.4 m it stands on no shelf or floor bay, and `tests/city_objects.test.mjs` holds store imports under 2 m. |
+
+**Watch:** a model was imported and then left unbound: in its render it drew as a flat black sheet, not a watch. It stays sold from the counter.
