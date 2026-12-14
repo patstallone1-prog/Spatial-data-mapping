@@ -145,13 +145,13 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
         t.seen = stamp; near.push(t);
       } else if (o.isInstancedMesh && e.i >= 0 && c.a?.collision?.shape !== "trunk") {
         o.getMatrixAt(e.i, M4); M4.premultiply(o.matrixWorld); M4.decompose(V, Q4, S3);
-        const el = M4.elements, up = el[5] / (S3.y || 1);
+        const el = M4.elements, up = el[5] / (S3.y || 1), yaw = Math.atan2(el[8], el[10]);
         if (up < P.upright) continue;
         const t = entry(`${o.uuid}:${e.i}`);
         t.object = o; t.i = e.i; t.surface = c.surface; t.movable = false; t.up = up;
         t.shape = shapeOfInstance(o, S3.x, S3.y, S3.z, budget);
         if (!t.shape) continue;
-        t.pose.x = V.x; t.pose.y = V.y; t.pose.z = V.z; t.pose.yaw = Math.atan2(el[8], el[10]);
+        t.pose.x = V.x; t.pose.y = V.y; t.pose.z = V.z; t.pose.yaw = yaw;
         t.seen = stamp; near.push(t);
       }
     }

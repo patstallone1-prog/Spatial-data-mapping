@@ -72,6 +72,7 @@ import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-e
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
 import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
+import { createStandPlay } from "./stand-play.mjs";
 import { changeKey } from "./world-changes.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
@@ -3299,7 +3300,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
-      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg } });
+      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
       else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
     }
     return out;
@@ -5349,8 +5350,11 @@ diffuseColor.rgb *= kbCloth;`);
   const legsNow = () => { const p = self(); return jumpOf(R, p ? p.vitals.strength : R.vitals.start.strength, loadKg(p)); };
   //: Climbing and jumping (climb-play.mjs): Space climbs what is in front, or jumps onto it, over it,
   //: up it, off it, or on the way you were going.
+  //: Standing on things (stand-play.mjs, docs/131): their real tops, the weight on them, the ring.
+  const standPlay = createStandPlay({ THREE, ctx, notify: (t) => notify(t), law: () => physics(), ring: () => physicsRing(),
+    climber: () => ({ kg: 75, load_kg: loadKg(self()) }) });
   const climbPlay = createClimbPlay({
-    THREE, ctx, notify: (t) => notify(t), legs: legsNow,
+    THREE, ctx, notify: (t) => notify(t), legs: legsNow, stand: standPlay,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
   //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
@@ -8469,6 +8473,7 @@ diffuseColor.rgb *= kbCloth;`);
       drawThings(now);
       drawDebris(dt); stepMovers();
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
+      standPlay.tick(dt);
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
@@ -12098,7 +12103,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     actNow: () => ({ kind: pose.kind, step: pose.step ? { by: pose.step.by, step_s: pose.step.step_s } : null, punch: pose.punch ? { done: pose.punch.done, started: pose.punch.t0 !== null } : null, move: ctx.moveActive?.() }),
     //: On a wall or its top (the arrows climb: the page's walk stands down), and in the air (a jump
     //: under way: it carries on by itself), each stepped by the page (module 26 stepAvatar).
-    get climbing() { return climbPlay.climbing; }, get airborne() { return climbPlay.airborne; }, climbPlay: () => climbPlay,
+    get climbing() { return climbPlay.climbing; }, get airborne() { return climbPlay.airborne; }, climbPlay: () => climbPlay, standPlay: () => standPlay,
     stepClimb: (dt, held) => climbPlay.stepClimb(dt, held), stepAir: (dt, held) => climbPlay.stepAir(dt, held),
     //: What is being eaten or drunk now ({item, form, tool, action, phase, left}), for checks.
     eating: () => eatPlay.what, eatPlay: () => eatPlay,
