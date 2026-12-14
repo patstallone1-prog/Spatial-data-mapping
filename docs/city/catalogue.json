@@ -6,10 +6,10 @@
   "goods": 381,
   "services": 20,
   "sold_somewhere": 364,
-  "drawn_with_model": 248,
-  "imported": 145,
+  "drawn_with_model": 293,
+  "imported": 190,
   "store_items_with_aisle": 165,
-  "store_items_imported": 142,
+  "store_items_imported": 148,
   "vehicles": 11,
   "licences": 3,
   "kitchen_ingredients": 142,
@@ -1407,10 +1407,17 @@
    "aisle": null,
    "display": null,
    "kg": 0.09,
-   "length_m": 0.18,
+   "length_m": 0.09,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-pocket-knife",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -1636,12 +1643,15 @@
    "kg": 0.3,
    "length_m": 0.1,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-tape-measure",
+    "providers": [
+     "Poly Haven"
+    ],
+    "license": "CC0-1.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -1707,12 +1717,15 @@
    "kg": 0.2,
    "length_m": 0.25,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-work-gloves",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -1976,12 +1989,15 @@
    "kg": 0.6,
    "length_m": 0.5,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-bouquet",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -2024,12 +2040,15 @@
    "kg": 0.5,
    "length_m": 0.9,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-umbrella",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -3957,12 +3976,15 @@
    "kg": 0.03,
    "length_m": 0.08,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-lipstick",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -3979,12 +4001,15 @@
    "kg": 0.3,
    "length_m": 0.12,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-perfume",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4000,14 +4025,17 @@
    "aisle": null,
    "display": null,
    "kg": 0.15,
-   "length_m": 0.12,
+   "length_m": 0.08,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-skincare",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4025,12 +4053,15 @@
    "kg": 0.05,
    "length_m": 0.08,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-nail-polish",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4048,12 +4079,15 @@
    "kg": 0.05,
    "length_m": 0.14,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-reading-glasses",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4070,12 +4104,15 @@
    "kg": 0.05,
    "length_m": 0.14,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-glasses",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4139,12 +4176,15 @@
    "kg": 0.3,
    "length_m": 0.12,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-duct-tape",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4240,12 +4280,15 @@
    "kg": 0.3,
    "length_m": 0.08,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-padlock",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4262,12 +4305,15 @@
    "kg": 0.8,
    "length_m": 0.3,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-extension-cord",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4284,12 +4330,15 @@
    "kg": 0.3,
    "length_m": 0.15,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-wood-glue",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4376,12 +4425,15 @@
    "kg": 3,
    "length_m": 0.45,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-garden-hose",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4442,12 +4494,15 @@
    "kg": 0.2,
    "length_m": 0.25,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-paint-brush",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4485,14 +4540,17 @@
    "aisle": null,
    "display": null,
    "kg": 0.5,
-   "length_m": 0.6,
+   "length_m": 0.52,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-wiper-blades",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -4535,12 +4593,15 @@
    "kg": 18,
    "length_m": 0.3,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-car-battery",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5018,12 +5079,15 @@
    "kg": 0.05,
    "length_m": 0.18,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-greeting-card",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5065,12 +5129,15 @@
    "kg": 0.05,
    "length_m": 0.5,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-single-rose",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5193,12 +5260,15 @@
    "kg": 0.3,
    "length_m": 0.2,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-headphones",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5216,12 +5286,15 @@
    "kg": 0.1,
    "length_m": 0.15,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-phone-case",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5239,12 +5312,15 @@
    "kg": 0.3,
    "length_m": 0.15,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-power-bank",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5311,12 +5387,15 @@
    "kg": 0.5,
    "length_m": 0.12,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-candle",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5421,12 +5500,15 @@
    "kg": 0.01,
    "length_m": 0.15,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-postcard",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5443,12 +5525,15 @@
    "kg": 0.05,
    "length_m": 0.08,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-keychain",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5465,12 +5550,15 @@
    "kg": 0.3,
    "length_m": 0.6,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-art-print",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5487,12 +5575,15 @@
    "kg": 2.5,
    "length_m": 0.7,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-framed-print",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5507,14 +5598,17 @@
    "aisle": null,
    "display": null,
    "kg": 0.05,
-   "length_m": 0.4,
+   "length_m": 0.22,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-necklace",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5531,12 +5625,15 @@
    "kg": 0.02,
    "length_m": 0.05,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-earrings",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5553,12 +5650,8 @@
    "kg": 0.1,
    "length_m": 0.2,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
    }
   },
   {
@@ -5624,8 +5717,15 @@
    "kg": 13,
    "length_m": 1.75,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-bicycle",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5686,12 +5786,15 @@
    "kg": 1.2,
    "length_m": 0.3,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-bike-lock",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5708,12 +5811,15 @@
    "kg": 0.4,
    "length_m": 0.3,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-helmet",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5778,12 +5884,15 @@
    "kg": 1,
    "length_m": 0.4,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-towels",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5798,14 +5907,17 @@
    "aisle": null,
    "display": null,
    "kg": 0.01,
-   "length_m": 0.1,
+   "length_m": 0.06,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-stamps",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -5822,12 +5934,15 @@
    "kg": 0.2,
    "length_m": 0.3,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-prints",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -6088,12 +6203,15 @@
    "kg": 2.5,
    "length_m": 0.2,
    "model": {
-    "status": "reference_only",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-brick",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "scan",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -6110,12 +6228,15 @@
    "kg": 16,
    "length_m": 0.4,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-cinder-block",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -6431,12 +6552,15 @@
    "length_m": 0.32,
    "container": true,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-padded-envelope",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -6454,12 +6578,15 @@
    "length_m": 0.44,
    "container": true,
    "model": {
-    "status": "gap",
-    "asset": null,
-    "providers": [],
-    "license": null,
-    "drawn": false,
-    "recognisable": false
+    "status": "imported",
+    "asset": "imp-insulated-delivery-bag",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -7127,10 +7254,17 @@
    "aisle": "pantry",
    "display": "stack",
    "kg": 0.9,
-   "length_m": 0.25,
+   "length_m": 0.19,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-rice",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -7147,8 +7281,15 @@
    "kg": 2.3,
    "length_m": 0.3,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-flour",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "scan",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -8274,8 +8415,15 @@
    "kg": 0.5,
    "length_m": 0.2,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-maple-syrup",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -8367,8 +8515,15 @@
    "kg": 0.45,
    "length_m": 0.12,
    "model": {
-    "status": "none",
-    "note": "not in the object manifest: the page draws it"
+    "status": "imported",
+    "asset": "imp-baking-soda",
+    "providers": [
+     "Objaverse (Sketchfab)"
+    ],
+    "license": "CC-BY-4.0",
+    "source_kind": "model",
+    "drawn": true,
+    "recognisable": true
    }
   },
   {
@@ -11100,7 +11255,7 @@
    "at_grocery": 126,
    "corner_staples": 75,
    "at_corner_store": 75,
-   "imported_model": 112,
+   "imported_model": 116,
    "other_model": 3,
    "needed_items": [],
    "needed_models": [
@@ -11109,10 +11264,6 @@
     "ice_cream_tub (none)",
     "frozen_vegetables (none)",
     "bag_of_ice (none)",
-    "maple_syrup (none)",
-    "rice (none)",
-    "flour (none)",
-    "baking_soda (none)",
     "vinegar (none)",
     "gum (labelled stand-in)",
     "plastic_wrap (none)",
@@ -11530,7 +11681,7 @@
      "in_city": true,
      "grocery": true,
      "corner": false,
-     "model": "none"
+     "model": "imported"
     }
    ],
    "pantry": [
@@ -11548,7 +11699,7 @@
      "in_city": true,
      "grocery": true,
      "corner": true,
-     "model": "none"
+     "model": "imported"
     },
     {
      "id": "flour",
@@ -11556,7 +11707,7 @@
      "in_city": true,
      "grocery": true,
      "corner": false,
-     "model": "none"
+     "model": "imported"
     },
     {
      "id": "sugar",
@@ -11636,7 +11787,7 @@
      "in_city": true,
      "grocery": true,
      "corner": false,
-     "model": "none"
+     "model": "imported"
     }
    ],
    "spices": [

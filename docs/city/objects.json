@@ -10,6 +10,7 @@
   "texture_px": 256
  },
  "credits": [
+  "CGTrader (free models: Royalty Free no-AI, CC0), see models/objects/CREDITS.md",
   "Google Scanned Objects, CC-BY-4.0",
   "Kenney (food-kit), CC0-1.0",
   "Kenney (furniture-kit), CC0-1.0",
@@ -19,8 +20,7 @@
   "Poly Haven (textured-realistic), CC0-1.0",
   "Poly Haven, CC0-1.0",
   "Poly Pizza (everyday), CC0-1.0",
-  "YCB Object and Model Set, CC-BY-4.0",
-  "CGTrader (free models: Royalty Free no-AI, CC0), see models/objects/CREDITS.md"
+  "YCB Object and Model Set, CC-BY-4.0"
  ],
  "attributions": [
   {
@@ -833,6 +833,314 @@
    "title": "Chobani Yogurt",
    "author": "lukus1",
    "source": "https://sketchfab.com/3d-models/88fa74f76e6b4e389016fcef513aa9fe",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-art-print",
+   "title": "Dove Poster",
+   "author": "Jeremy_W",
+   "source": "https://sketchfab.com/3d-models/e27db6f380cd44d29c3a6872d53378a8",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-baking-soda",
+   "title": "baking soda пищевая сода",
+   "author": "TumkaPook",
+   "source": "https://sketchfab.com/3d-models/b90b91f08bc4416f9898bfc14ec4127d",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-bicycle",
+   "title": "City bike low poly",
+   "author": "guillaumemariette156",
+   "source": "https://sketchfab.com/3d-models/75647cd8b30548a9af8de5bd07446b16",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-bike-lock",
+   "title": "Bicycle D-Lock",
+   "author": "drydoctoregg",
+   "source": "https://sketchfab.com/3d-models/b4c513108ad64f169082fc1393dc25bd",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-bouquet",
+   "title": "Bouquet / Rose red",
+   "author": "pocketpastel456",
+   "source": "https://sketchfab.com/3d-models/f1a984ec17b94cdd860b5e7c4fe40170",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-brick",
+   "title": "Red Brick",
+   "author": "jimmy_jee",
+   "source": "https://sketchfab.com/3d-models/60e8f501a6dc421e9eae3adf7d08789e",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-candle",
+   "title": "Scented candle from Poly by Google",
+   "author": "ie-niels",
+   "source": "https://sketchfab.com/3d-models/d1f543111e3b4448813355ae562c98af",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-car-battery",
+   "title": "Car Battery Clean/Rusted FBX Low Poly FREE",
+   "author": "LadyLionStudios",
+   "source": "https://sketchfab.com/3d-models/dc1a732272684b92ba92c46ed303731c",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-cinder-block",
+   "title": "Cinderblock/concrete brick",
+   "author": "william.sayin",
+   "source": "https://sketchfab.com/3d-models/2358b37cb7d142dca00aff66c678f5cd",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-duct-tape",
+   "title": "Duct Tape",
+   "author": "andough",
+   "source": "https://sketchfab.com/3d-models/859dab7e35a549c7a5417d76096252c1",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-earrings",
+   "title": "Golden earrings",
+   "author": "CatAlex",
+   "source": "https://sketchfab.com/3d-models/ea7a893a9bb04f9ea50cf51f584f1470",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-extension-cord",
+   "title": "Small Extension Cord",
+   "author": "abdillaamy",
+   "source": "https://sketchfab.com/3d-models/26645afdafb0469e98bbac88b1cd349d",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-flour",
+   "title": "Prop Project [Texture Map]: Flour Bag",
+   "author": "aishwarya811",
+   "source": "https://sketchfab.com/3d-models/0aa4687566bd45c1821788ed267452cb",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-framed-print",
+   "title": "Framed Painting",
+   "author": "AwakenedDragonsEdu",
+   "source": "https://sketchfab.com/3d-models/3cc4db5f26a24613b546ce33da126df4",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-garden-hose",
+   "title": "Domestic Hose Unit",
+   "author": "glowbox3d",
+   "source": "https://sketchfab.com/3d-models/6f054321e329476d859df23b608dc7f6",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-glasses",
+   "title": "Black Glasses",
+   "author": "cianurito",
+   "source": "https://sketchfab.com/3d-models/c3603763da7c41359f58f7943bf06ab6",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-greeting-card",
+   "title": "C WORKS-04 Greeting Card",
+   "author": "eeelabvisual",
+   "source": "https://sketchfab.com/3d-models/99d51751c64749d68d8da3903cb45194",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-headphones",
+   "title": "Headphones",
+   "author": "IrenaSantoso",
+   "source": "https://sketchfab.com/3d-models/ef7799bcdba043238c4deef9d2832730",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-helmet",
+   "title": "Bicycle Hat",
+   "author": "Sirapop.Satemrn",
+   "source": "https://sketchfab.com/3d-models/660183838e9f4a16b53043e639ad8609",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-insulated-delivery-bag",
+   "title": "Foodpanda Bag",
+   "author": "AliasHasim",
+   "source": "https://sketchfab.com/3d-models/f24d6c23d647482aab030513e83939a8",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-keychain",
+   "title": "Heart Keychain",
+   "author": "mspurlock1",
+   "source": "https://sketchfab.com/3d-models/fed5338507b74a258b26e37924bc1048",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-lipstick",
+   "title": "Lipstick",
+   "author": "riach",
+   "source": "https://sketchfab.com/3d-models/3a22a4359df74375a297d962926f0359",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-maple-syrup",
+   "title": "Flying Mouse Farms Maple Syrup",
+   "author": "MysteriousMose",
+   "source": "https://sketchfab.com/3d-models/a5f722781931426db3b5e68a9376ab13",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-nail-polish",
+   "title": "Pink nail polish",
+   "author": "turtlemode",
+   "source": "https://sketchfab.com/3d-models/b416f0e0fdfd4e9e9ea8f371e5661d6c",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-necklace",
+   "title": "Locket Necklace",
+   "author": "Chrismueck",
+   "source": "https://sketchfab.com/3d-models/f506b4a0cc9346f9acd9d7fff508382e",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-padded-envelope",
+   "title": "Envelope",
+   "author": "Multipainkiller_Studio",
+   "source": "https://sketchfab.com/3d-models/73faa986225f4241809b922f92a48884",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-padlock",
+   "title": "Laminated Padlock",
+   "author": "nokillnando",
+   "source": "https://sketchfab.com/3d-models/2db0a9e1d2ec4a15bf33ef9a11b12168",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-paint-brush",
+   "title": "Paint Brush",
+   "author": "KOH4RU",
+   "source": "https://sketchfab.com/3d-models/5e68e46fe7c146e298e81a31f6454ac8",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-perfume",
+   "title": "perfume",
+   "author": "Mgabrov",
+   "source": "https://sketchfab.com/3d-models/a1f355ffea18473a99f04c3009ae48cb",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-phone-case",
+   "title": "Free Iphone Case",
+   "author": "gokorvlad",
+   "source": "https://sketchfab.com/3d-models/a338ffb4785b4f2b814785c372ba016d",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-pocket-knife",
+   "title": "Victorinox Spartan",
+   "author": "SeveN-Models",
+   "source": "https://sketchfab.com/3d-models/12e8393d89774a6496315612c7fd0631",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-postcard",
+   "title": "Postcard for a friend",
+   "author": "tinyruin",
+   "source": "https://sketchfab.com/3d-models/36495a654e3b481db2dfb7e8a3b123a4",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-power-bank",
+   "title": "PowerBank",
+   "author": "Zorgot",
+   "source": "https://sketchfab.com/3d-models/fdda396efebb4e20be5f21bf062688c6",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-prints",
+   "title": "Papers from Poly by Google",
+   "author": "ie-niels",
+   "source": "https://sketchfab.com/3d-models/524356076d514eca8c77ceda8946336d",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-reading-glasses",
+   "title": "Glasses",
+   "author": "Yanez-Designs",
+   "source": "https://sketchfab.com/3d-models/6167fb73abe94fbda810020123d0dbdc",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-rice",
+   "title": "Rice a Roni Long Grain Rice Box",
+   "author": "Logansryche",
+   "source": "https://sketchfab.com/3d-models/9cb9dd17ae414017aa3401d8baf144ca",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-single-rose",
+   "title": "Single Rose",
+   "author": "chin4grci4",
+   "source": "https://sketchfab.com/3d-models/a0dad09f5a9149b683c7b7725fdc1ce5",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-skincare",
+   "title": "Face Cream",
+   "author": "dosteran",
+   "source": "https://sketchfab.com/3d-models/c8da3cd427d548c3a3f3eb56b61aa915",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-stamps",
+   "title": "Roll of Stamps",
+   "author": "josephcan232",
+   "source": "https://sketchfab.com/3d-models/cfdbc2a701d1456faad2fa2f42617ffa",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-towels",
+   "title": "White Towel",
+   "author": "anezka",
+   "source": "https://sketchfab.com/3d-models/35b76b90614d49a3aa92eeeb6afec60f",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-umbrella",
+   "title": "Closed umbrella from Poly by Google",
+   "author": "ie-niels",
+   "source": "https://sketchfab.com/3d-models/3e304ccfc9c54fbaa737819f9fbc992f",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-wiper-blades",
+   "title": "wipers",
+   "author": "3DDomino",
+   "source": "https://sketchfab.com/3d-models/30db963e6fb04bad91774f5248e1caa2",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-wood-glue",
+   "title": "Glue Bottle",
+   "author": "kilansky",
+   "source": "https://sketchfab.com/3d-models/8f0bafffc2c5482c88367cc5df3351c9",
+   "license": "CC-BY-4.0"
+  },
+  {
+   "asset": "imp-work-gloves",
+   "title": "Work Gloves (leather)",
+   "author": "abdillaamy",
+   "source": "https://sketchfab.com/3d-models/7f77c9de776b450480d3226903f10b48",
    "license": "CC-BY-4.0"
   }
  ],
@@ -7443,6 +7751,1309 @@
     "kg": 0.45,
     "mesh_kg": 0.575
    }
+  },
+  "imp-art-print": {
+   "file": "imp-art-print.glb",
+   "bytes": 13056,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/e27db6f380cd44d29c3a6872d53378a8",
+   "license": "CC-BY-4.0",
+   "author": "Jeremy_W",
+   "title": "Dove Poster",
+   "dims": [
+    0.4525,
+    0.6,
+    0
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 200,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-baking-soda": {
+   "file": "imp-baking-soda.glb",
+   "bytes": 10204,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/b90b91f08bc4416f9898bfc14ec4127d",
+   "license": "CC-BY-4.0",
+   "author": "TumkaPook",
+   "title": "baking soda пищевая сода",
+   "dims": [
+    0.0867,
+    0.12,
+    0.0523
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 12,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-bicycle": {
+   "file": "imp-bicycle.glb",
+   "bytes": 32744,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/75647cd8b30548a9af8de5bd07446b16",
+   "license": "CC-BY-4.0",
+   "author": "guillaumemariette156",
+   "title": "City bike low poly",
+   "dims": [
+    0.588,
+    1.0639,
+    1.7496
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1120,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 722,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 212,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-bike-lock": {
+   "file": "imp-bike-lock.glb",
+   "bytes": 50408,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/b4c513108ad64f169082fc1393dc25bd",
+   "license": "CC-BY-4.0",
+   "author": "drydoctoregg",
+   "title": "Bicycle D-Lock",
+   "dims": [
+    0.0535,
+    0.3,
+    0.2107
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-bouquet": {
+   "file": "imp-bouquet.glb",
+   "bytes": 134232,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/f1a984ec17b94cdd860b5e7c4fe40170",
+   "license": "CC-BY-4.0",
+   "author": "pocketpastel456",
+   "title": "Bouquet / Rose red",
+   "dims": [
+    0.5,
+    0.4582,
+    0.4845
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1468,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 468,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 67,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-brick": {
+   "file": "imp-brick.glb",
+   "bytes": 142004,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/60e8f501a6dc421e9eae3adf7d08789e",
+   "license": "CC-BY-4.0",
+   "author": "jimmy_jee",
+   "title": "Red Brick",
+   "dims": [
+    0.0945,
+    0.068,
+    0.2
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1866,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 644,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 191,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-candle": {
+   "file": "imp-candle.glb",
+   "bytes": 40100,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/d1f543111e3b4448813355ae562c98af",
+   "license": "CC-BY-4.0",
+   "author": "ie-niels",
+   "title": "Scented candle from Poly by Google",
+   "dims": [
+    0.12,
+    0.0984,
+    0.12
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1352,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 696,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 216,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-car-battery": {
+   "file": "imp-car-battery.glb",
+   "bytes": 82464,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/dc1a732272684b92ba92c46ed303731c",
+   "license": "CC-BY-4.0",
+   "author": "LadyLionStudios",
+   "title": "Car Battery Clean/Rusted FBX Low Poly FREE",
+   "dims": [
+    0.3,
+    0.2123,
+    0.1654
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2080,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 182,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-cinder-block": {
+   "file": "imp-cinder-block.glb",
+   "bytes": 43192,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/2358b37cb7d142dca00aff66c678f5cd",
+   "license": "CC-BY-4.0",
+   "author": "william.sayin",
+   "title": "Cinderblock/concrete brick",
+   "dims": [
+    0.4,
+    0.2,
+    0.2
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 573,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 219,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-duct-tape": {
+   "file": "imp-duct-tape.glb",
+   "bytes": 79144,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/859dab7e35a549c7a5417d76096252c1",
+   "license": "CC-BY-4.0",
+   "author": "andough",
+   "title": "Duct Tape",
+   "dims": [
+    0.12,
+    0.0426,
+    0.12
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2088,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 767,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 231,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-earrings": {
+   "file": "imp-earrings.glb",
+   "bytes": 26804,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/ea7a893a9bb04f9ea50cf51f584f1470",
+   "license": "CC-BY-4.0",
+   "author": "CatAlex",
+   "title": "Golden earrings",
+   "dims": [
+    0.0405,
+    0.0469,
+    0.05
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-extension-cord": {
+   "file": "imp-extension-cord.glb",
+   "bytes": 45848,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/26645afdafb0469e98bbac88b1cd349d",
+   "license": "CC-BY-4.0",
+   "author": "abdillaamy",
+   "title": "Small Extension Cord",
+   "dims": [
+    0.3,
+    0.0675,
+    0.2366
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2068,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 698,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 217,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-flour": {
+   "file": "imp-flour.glb",
+   "bytes": 45464,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/0aa4687566bd45c1821788ed267452cb",
+   "license": "CC-BY-4.0",
+   "author": "aishwarya811",
+   "title": "Prop Project [Texture Map]: Flour Bag",
+   "dims": [
+    0.232,
+    0.099,
+    0.3
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-framed-print": {
+   "file": "imp-framed-print.glb",
+   "bytes": 6664,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/3cc4db5f26a24613b546ce33da126df4",
+   "license": "CC-BY-4.0",
+   "author": "AwakenedDragonsEdu",
+   "title": "Framed Painting",
+   "dims": [
+    0.6963,
+    0.7,
+    0.2493
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 126,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-garden-hose": {
+   "file": "imp-garden-hose.glb",
+   "bytes": 54672,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/6f054321e329476d859df23b608dc7f6",
+   "license": "CC-BY-4.0",
+   "author": "glowbox3d",
+   "title": "Domestic Hose Unit",
+   "dims": [
+    0.1446,
+    0.3964,
+    0.45
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1999,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 696,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 164,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-glasses": {
+   "file": "imp-glasses.glb",
+   "bytes": 24736,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/c3603763da7c41359f58f7943bf06ab6",
+   "license": "CC-BY-4.0",
+   "author": "cianurito",
+   "title": "Black Glasses",
+   "dims": [
+    0.14,
+    0.0461,
+    0.113
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1999,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-greeting-card": {
+   "file": "imp-greeting-card.glb",
+   "bytes": 11136,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/99d51751c64749d68d8da3903cb45194",
+   "license": "CC-BY-4.0",
+   "author": "eeelabvisual",
+   "title": "C WORKS-04 Greeting Card",
+   "dims": [
+    0.1371,
+    0.18,
+    0.0891
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 256,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-headphones": {
+   "file": "imp-headphones.glb",
+   "bytes": 28664,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/ef7799bcdba043238c4deef9d2832730",
+   "license": "CC-BY-4.0",
+   "author": "IrenaSantoso",
+   "title": "Headphones",
+   "dims": [
+    0.1656,
+    0.2,
+    0.0761
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 500,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-helmet": {
+   "file": "imp-helmet.glb",
+   "bytes": 43712,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/660183838e9f4a16b53043e639ad8609",
+   "license": "CC-BY-4.0",
+   "author": "Sirapop.Satemrn",
+   "title": "Bicycle Hat",
+   "dims": [
+    0.2182,
+    0.3,
+    0.2529
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 756,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-insulated-delivery-bag": {
+   "file": "imp-insulated-delivery-bag.glb",
+   "bytes": 30472,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/f24d6c23d647482aab030513e83939a8",
+   "license": "CC-BY-4.0",
+   "author": "AliasHasim",
+   "title": "Foodpanda Bag",
+   "dims": [
+    0.3673,
+    0.3641,
+    0.44
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 656,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 221,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-keychain": {
+   "file": "imp-keychain.glb",
+   "bytes": 31448,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/fed5338507b74a258b26e37924bc1048",
+   "license": "CC-BY-4.0",
+   "author": "mspurlock1",
+   "title": "Heart Keychain",
+   "dims": [
+    0.0407,
+    0.0073,
+    0.08
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1156,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 208,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-lipstick": {
+   "file": "imp-lipstick.glb",
+   "bytes": 50876,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/3a22a4359df74375a297d962926f0359",
+   "license": "CC-BY-4.0",
+   "author": "riach",
+   "title": "Lipstick",
+   "dims": [
+    0.0205,
+    0.08,
+    0.0552
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2078,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 750,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 233,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-maple-syrup": {
+   "file": "imp-maple-syrup.glb",
+   "bytes": 28268,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/a5f722781931426db3b5e68a9376ab13",
+   "license": "CC-BY-4.0",
+   "author": "MysteriousMose",
+   "title": "Flying Mouse Farms Maple Syrup",
+   "dims": [
+    0.1173,
+    0.2,
+    0.1167
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-nail-polish": {
+   "file": "imp-nail-polish.glb",
+   "bytes": 24080,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/b416f0e0fdfd4e9e9ea8f371e5661d6c",
+   "license": "CC-BY-4.0",
+   "author": "turtlemode",
+   "title": "Pink nail polish",
+   "dims": [
+    0.0259,
+    0.08,
+    0.0259
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-necklace": {
+   "file": "imp-necklace.glb",
+   "bytes": 66800,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/f506b4a0cc9346f9acd9d7fff508382e",
+   "license": "CC-BY-4.0",
+   "author": "Chrismueck",
+   "title": "Locket Necklace",
+   "dims": [
+    0.1699,
+    0.1533,
+    0.22
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 219,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-padded-envelope": {
+   "file": "imp-padded-envelope.glb",
+   "bytes": 6528,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/73faa986225f4241809b922f92a48884",
+   "license": "CC-BY-4.0",
+   "author": "Multipainkiller_Studio",
+   "title": "Envelope",
+   "dims": [
+    0.32,
+    0.3022,
+    0.0252
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 23,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-padlock": {
+   "file": "imp-padlock.glb",
+   "bytes": 36792,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/2db0a9e1d2ec4a15bf33ef9a11b12168",
+   "license": "CC-BY-4.0",
+   "author": "nokillnando",
+   "title": "Laminated Padlock",
+   "dims": [
+    0.0486,
+    0.08,
+    0.0255
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1210,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-paint-brush": {
+   "file": "imp-paint-brush.glb",
+   "bytes": 17540,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/5e68e46fe7c146e298e81a31f6454ac8",
+   "license": "CC-BY-4.0",
+   "author": "KOH4RU",
+   "title": "Paint Brush",
+   "dims": [
+    0.25,
+    0.0139,
+    0.0884
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 428,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 218,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-perfume": {
+   "file": "imp-perfume.glb",
+   "bytes": 41316,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/a1f355ffea18473a99f04c3009ae48cb",
+   "license": "CC-BY-4.0",
+   "author": "Mgabrov",
+   "title": "perfume",
+   "dims": [
+    0.0869,
+    0.12,
+    0.0436
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2022,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 748,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 223,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-phone-case": {
+   "file": "imp-phone-case.glb",
+   "bytes": 36312,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/a338ffb4785b4f2b814785c372ba016d",
+   "license": "CC-BY-4.0",
+   "author": "gokorvlad",
+   "title": "Free Iphone Case",
+   "dims": [
+    0.0761,
+    0.15,
+    0.0061
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1024,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 219,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-pocket-knife": {
+   "file": "imp-pocket-knife.glb",
+   "bytes": 53896,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/12e8393d89774a6496315612c7fd0631",
+   "license": "CC-BY-4.0",
+   "author": "SeveN-Models",
+   "title": "Victorinox Spartan",
+   "dims": [
+    0.0417,
+    0.0292,
+    0.09
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 696,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 212,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-postcard": {
+   "file": "imp-postcard.glb",
+   "bytes": 12636,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/36495a654e3b481db2dfb7e8a3b123a4",
+   "license": "CC-BY-4.0",
+   "author": "tinyruin",
+   "title": "Postcard for a friend",
+   "dims": [
+    0.15,
+    0.0007,
+    0.1076
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 12,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-power-bank": {
+   "file": "imp-power-bank.glb",
+   "bytes": 78028,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/fdda396efebb4e20be5f21bf062688c6",
+   "license": "CC-BY-4.0",
+   "author": "Zorgot",
+   "title": "PowerBank",
+   "dims": [
+    0.1416,
+    0.0222,
+    0.15
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2024,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 706,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 158,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-prints": {
+   "file": "imp-prints.glb",
+   "bytes": 2676,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/524356076d514eca8c77ceda8946336d",
+   "license": "CC-BY-4.0",
+   "author": "ie-niels",
+   "title": "Papers from Poly by Google",
+   "dims": [
+    0.3,
+    0.0088,
+    0.2133
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 10,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-reading-glasses": {
+   "file": "imp-reading-glasses.glb",
+   "bytes": 36580,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/6167fb73abe94fbda810020123d0dbdc",
+   "license": "CC-BY-4.0",
+   "author": "Yanez-Designs",
+   "title": "Glasses",
+   "dims": [
+    0.1335,
+    0.0297,
+    0.14
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1999,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 699,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-rice": {
+   "file": "imp-rice.glb",
+   "bytes": 50996,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/9cb9dd17ae414017aa3401d8baf144ca",
+   "license": "CC-BY-4.0",
+   "author": "Logansryche",
+   "title": "Rice a Roni Long Grain Rice Box",
+   "dims": [
+    0.1176,
+    0.19,
+    0.0302
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 12,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-single-rose": {
+   "file": "imp-single-rose.glb",
+   "bytes": 63168,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/a0dad09f5a9149b683c7b7725fdc1ce5",
+   "license": "CC-BY-4.0",
+   "author": "chin4grci4",
+   "title": "Single Rose",
+   "dims": [
+    0.1512,
+    0.5,
+    0.1567
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1995,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 695,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-skincare": {
+   "file": "imp-skincare.glb",
+   "bytes": 33536,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/c8da3cd427d548c3a3f3eb56b61aa915",
+   "license": "CC-BY-4.0",
+   "author": "dosteran",
+   "title": "Face Cream",
+   "dims": [
+    0.08,
+    0.0474,
+    0.08
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 760,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-stamps": {
+   "file": "imp-stamps.glb",
+   "bytes": 10148,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/cfdbc2a701d1456faad2fa2f42617ffa",
+   "license": "CC-BY-4.0",
+   "author": "josephcan232",
+   "title": "Roll of Stamps",
+   "dims": [
+    0.06,
+    0.0392,
+    0.0556
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 216,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-tape-measure": {
+   "file": "imp-tape-measure.glb",
+   "bytes": 55956,
+   "provider": "Poly Haven",
+   "pack": null,
+   "source": "https://polyhaven.com/a/measuring_tape_01",
+   "license": "CC0-1.0",
+   "dims": [
+    0.0239,
+    0.0433,
+    0.1
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2000,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 732,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-towels": {
+   "file": "imp-towels.glb",
+   "bytes": 22688,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/35b76b90614d49a3aa92eeeb6afec60f",
+   "license": "CC-BY-4.0",
+   "author": "anezka",
+   "title": "White Towel",
+   "dims": [
+    0.4,
+    0.1219,
+    0.3529
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 828,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-umbrella": {
+   "file": "imp-umbrella.glb",
+   "bytes": 17840,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/3e304ccfc9c54fbaa737819f9fbc992f",
+   "license": "CC-BY-4.0",
+   "author": "ie-niels",
+   "title": "Closed umbrella from Poly by Google",
+   "dims": [
+    0.1226,
+    0.9,
+    0.278
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 600,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-wiper-blades": {
+   "file": "imp-wiper-blades.glb",
+   "bytes": 71920,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/30db963e6fb04bad91774f5248e1caa2",
+   "license": "CC-BY-4.0",
+   "author": "3DDomino",
+   "title": "wipers",
+   "dims": [
+    0.52,
+    0.0618,
+    0.1384
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 1958,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 694,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 216,
+     "lod": 2
+    }
+   ]
+  },
+  "imp-wood-glue": {
+   "file": "imp-wood-glue.glb",
+   "bytes": 5040,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/8f0bafffc2c5482c88367cc5df3351c9",
+   "license": "CC-BY-4.0",
+   "author": "kilansky",
+   "title": "Glue Bottle",
+   "dims": [
+    0.0725,
+    0.15,
+    0.0442
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 240,
+     "lod": 0
+    }
+   ]
+  },
+  "imp-work-gloves": {
+   "file": "imp-work-gloves.glb",
+   "bytes": 54136,
+   "provider": "Objaverse (Sketchfab)",
+   "pack": null,
+   "source": "https://sketchfab.com/3d-models/7f77c9de776b450480d3226903f10b48",
+   "license": "CC-BY-4.0",
+   "author": "abdillaamy",
+   "title": "Work Gloves (leather)",
+   "dims": [
+    0.25,
+    0.0265,
+    0.2149
+   ],
+   "tiers": [
+    {
+     "node": "near",
+     "triangles": 2158,
+     "lod": 0
+    },
+    {
+     "node": "far",
+     "triangles": 700,
+     "lod": 1
+    },
+    {
+     "node": "low",
+     "triangles": 220,
+     "lod": 2
+    }
+   ]
   }
  },
  "items": {
@@ -7822,9 +9433,10 @@
    "name": "Cordless drill"
   },
   "tape_measure": {
-   "status": "gap",
-   "asset": null,
-   "name": "Tape measure"
+   "status": "imported",
+   "asset": "imp-tape-measure",
+   "name": "Tape measure",
+   "source_kind": "model"
   },
   "paint": {
    "status": "label_required",
@@ -7838,9 +9450,10 @@
    "name": "Step ladder"
   },
   "work_gloves": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Work gloves"
+   "status": "imported",
+   "asset": "imp-work-gloves",
+   "name": "Work gloves",
+   "source_kind": "model"
   },
   "flashlight": {
    "status": "generic_match",
@@ -7899,9 +9512,10 @@
    "name": "Notebook"
   },
   "bouquet": {
-   "status": "gap",
-   "asset": null,
-   "name": "Bouquet"
+   "status": "imported",
+   "asset": "imp-bouquet",
+   "name": "Bouquet",
+   "source_kind": "model"
   },
   "house_plant": {
    "status": "generic_match",
@@ -7909,9 +9523,10 @@
    "name": "House plant"
   },
   "umbrella": {
-   "status": "gap",
-   "asset": null,
-   "name": "Umbrella"
+   "status": "imported",
+   "asset": "imp-umbrella",
+   "name": "Umbrella",
+   "source_kind": "model"
   },
   "backpack": {
    "status": "generic_match",
@@ -8745,34 +10360,40 @@
    "source_kind": "model"
   },
   "lipstick": {
-   "status": "gap",
-   "asset": null,
-   "name": "Lipstick"
+   "status": "imported",
+   "asset": "imp-lipstick",
+   "name": "Lipstick",
+   "source_kind": "model"
   },
   "perfume": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Perfume"
+   "status": "imported",
+   "asset": "imp-perfume",
+   "name": "Perfume",
+   "source_kind": "model"
   },
   "skincare": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Face moisturiser"
+   "status": "imported",
+   "asset": "imp-skincare",
+   "name": "Face moisturiser",
+   "source_kind": "model"
   },
   "nail_polish": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Nail polish"
+   "status": "imported",
+   "asset": "imp-nail-polish",
+   "name": "Nail polish",
+   "source_kind": "model"
   },
   "reading_glasses": {
-   "status": "gap",
-   "asset": null,
-   "name": "Reading glasses"
+   "status": "imported",
+   "asset": "imp-reading-glasses",
+   "name": "Reading glasses",
+   "source_kind": "model"
   },
   "glasses": {
-   "status": "gap",
-   "asset": null,
-   "name": "Prescription glasses"
+   "status": "imported",
+   "asset": "imp-glasses",
+   "name": "Prescription glasses",
+   "source_kind": "model"
   },
   "contact_lenses": {
    "status": "gap",
@@ -8786,9 +10407,10 @@
    "tint": "#8b949c"
   },
   "duct_tape": {
-   "status": "gap",
-   "asset": null,
-   "name": "Duct tape"
+   "status": "imported",
+   "asset": "imp-duct-tape",
+   "name": "Duct tape",
+   "source_kind": "model"
   },
   "light_bulbs": {
    "status": "imported",
@@ -8808,19 +10430,22 @@
    "name": "Rope (15 m)"
   },
   "padlock": {
-   "status": "gap",
-   "asset": null,
-   "name": "Padlock"
+   "status": "imported",
+   "asset": "imp-padlock",
+   "name": "Padlock",
+   "source_kind": "model"
   },
   "extension_cord": {
-   "status": "gap",
-   "asset": null,
-   "name": "Extension cord"
+   "status": "imported",
+   "asset": "imp-extension-cord",
+   "name": "Extension cord",
+   "source_kind": "model"
   },
   "wood_glue": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Wood glue"
+   "status": "imported",
+   "asset": "imp-wood-glue",
+   "name": "Wood glue",
+   "source_kind": "model"
   },
   "sandpaper": {
    "status": "gap",
@@ -8838,9 +10463,10 @@
    "name": "Bucket"
   },
   "garden_hose": {
-   "status": "gap",
-   "asset": null,
-   "name": "Garden hose"
+   "status": "imported",
+   "asset": "imp-garden-hose",
+   "name": "Garden hose",
+   "source_kind": "model"
   },
   "zip_ties": {
    "status": "gap",
@@ -8853,9 +10479,10 @@
    "name": "Tube of caulk"
   },
   "paint_brush": {
-   "status": "gap",
-   "asset": null,
-   "name": "Paint brushes"
+   "status": "imported",
+   "asset": "imp-paint-brush",
+   "name": "Paint brushes",
+   "source_kind": "model"
   },
   "plywood": {
    "status": "reference_only",
@@ -8863,9 +10490,10 @@
    "name": "Sheet of plywood"
   },
   "wiper_blades": {
-   "status": "gap",
-   "asset": null,
-   "name": "Wiper blades"
+   "status": "imported",
+   "asset": "imp-wiper-blades",
+   "name": "Wiper blades",
+   "source_kind": "model"
   },
   "coolant": {
    "status": "label_required",
@@ -8874,9 +10502,10 @@
    "tint": "#43b04a"
   },
   "car_battery": {
-   "status": "gap",
-   "asset": null,
-   "name": "Car battery"
+   "status": "imported",
+   "asset": "imp-car-battery",
+   "name": "Car battery",
+   "source_kind": "model"
   },
   "socks": {
    "status": "gap",
@@ -8915,9 +10544,10 @@
    "source_kind": "model"
   },
   "greeting_card": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Greeting card"
+   "status": "imported",
+   "asset": "imp-greeting-card",
+   "name": "Greeting card",
+   "source_kind": "model"
   },
   "newspaper": {
    "status": "imported",
@@ -8926,9 +10556,10 @@
    "source_kind": "model"
   },
   "single_rose": {
-   "status": "gap",
-   "asset": null,
-   "name": "Single rose"
+   "status": "imported",
+   "asset": "imp-single-rose",
+   "name": "Single rose",
+   "source_kind": "model"
   },
   "dog_food": {
    "status": "label_required",
@@ -8954,19 +10585,22 @@
    "name": "Dog leash"
   },
   "headphones": {
-   "status": "gap",
-   "asset": null,
-   "name": "Headphones"
+   "status": "imported",
+   "asset": "imp-headphones",
+   "name": "Headphones",
+   "source_kind": "model"
   },
   "phone_case": {
-   "status": "gap",
-   "asset": null,
-   "name": "Phone case"
+   "status": "imported",
+   "asset": "imp-phone-case",
+   "name": "Phone case",
+   "source_kind": "model"
   },
   "power_bank": {
-   "status": "gap",
-   "asset": null,
-   "name": "Power bank"
+   "status": "imported",
+   "asset": "imp-power-bank",
+   "name": "Power bank",
+   "source_kind": "model"
   },
   "keyboard": {
    "status": "generic_match",
@@ -8979,9 +10613,10 @@
    "name": "Mouse"
   },
   "candle": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Scented candle"
+   "status": "imported",
+   "asset": "imp-candle",
+   "name": "Scented candle",
+   "source_kind": "model"
   },
   "mug": {
    "status": "generic_match",
@@ -8989,39 +10624,40 @@
    "name": "Mug"
   },
   "postcard": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Postcard"
+   "status": "imported",
+   "asset": "imp-postcard",
+   "name": "Postcard",
+   "source_kind": "model"
   },
   "keychain": {
-   "status": "gap",
-   "asset": null,
-   "name": "Keychain"
+   "status": "imported",
+   "asset": "imp-keychain",
+   "name": "Keychain",
+   "source_kind": "model"
   },
   "art_print": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Art print"
+   "status": "imported",
+   "asset": "imp-art-print",
+   "name": "Art print",
+   "source_kind": "model"
   },
   "framed_print": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Framed print"
+   "status": "imported",
+   "asset": "imp-framed-print",
+   "name": "Framed print",
+   "source_kind": "model"
   },
   "necklace": {
-   "status": "gap",
-   "asset": null,
-   "name": "Silver necklace"
+   "status": "imported",
+   "asset": "imp-necklace",
+   "name": "Silver necklace",
+   "source_kind": "model"
   },
   "earrings": {
-   "status": "gap",
-   "asset": null,
-   "name": "Earrings"
-  },
-  "watch": {
-   "status": "gap",
-   "asset": null,
-   "name": "Watch"
+   "status": "imported",
+   "asset": "imp-earrings",
+   "name": "Earrings",
+   "source_kind": "model"
   },
   "toy": {
    "status": "generic_match",
@@ -9045,14 +10681,16 @@
    "name": "Bike lights"
   },
   "bike_lock": {
-   "status": "gap",
-   "asset": null,
-   "name": "Bike lock"
+   "status": "imported",
+   "asset": "imp-bike-lock",
+   "name": "Bike lock",
+   "source_kind": "model"
   },
   "helmet": {
-   "status": "gap",
-   "asset": null,
-   "name": "Bike helmet"
+   "status": "imported",
+   "asset": "imp-helmet",
+   "name": "Bike helmet",
+   "source_kind": "model"
   },
   "cushion": {
    "status": "generic_match",
@@ -9065,19 +10703,22 @@
    "name": "Table lamp"
   },
   "towels": {
-   "status": "gap",
-   "asset": null,
-   "name": "Bath towels"
+   "status": "imported",
+   "asset": "imp-towels",
+   "name": "Bath towels",
+   "source_kind": "model"
   },
   "stamps": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Book of stamps"
+   "status": "imported",
+   "asset": "imp-stamps",
+   "name": "Book of stamps",
+   "source_kind": "model"
   },
   "prints": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Printed copies"
+   "status": "imported",
+   "asset": "imp-prints",
+   "name": "Printed copies",
+   "source_kind": "model"
   },
   "dental_cleaning": {
    "status": "service_no_mesh",
@@ -9140,14 +10781,16 @@
    "name": "Delivery parcel"
   },
   "brick": {
-   "status": "reference_only",
-   "asset": null,
-   "name": "Brick"
+   "status": "imported",
+   "asset": "imp-brick",
+   "name": "Brick",
+   "source_kind": "scan"
   },
   "cinder_block": {
-   "status": "gap",
-   "asset": null,
-   "name": "Cinder block"
+   "status": "imported",
+   "asset": "imp-cinder-block",
+   "name": "Cinder block",
+   "source_kind": "model"
   },
   "concrete_mix": {
    "status": "representative",
@@ -9216,14 +10859,16 @@
    "name": "Medium shipping box"
   },
   "padded_envelope": {
-   "status": "gap",
-   "asset": null,
-   "name": "Padded envelope"
+   "status": "imported",
+   "asset": "imp-padded-envelope",
+   "name": "Padded envelope",
+   "source_kind": "model"
   },
   "insulated_delivery_bag": {
-   "status": "gap",
-   "asset": null,
-   "name": "Insulated courier bag"
+   "status": "imported",
+   "asset": "imp-insulated-delivery-bag",
+   "name": "Insulated courier bag",
+   "source_kind": "model"
   },
   "smartphone": {
    "status": "imported",
@@ -10335,6 +11980,42 @@
    "status": "imported",
    "asset": "ware-bowl",
    "name": "Bowl",
+   "source_kind": "model"
+  },
+  "baking_soda": {
+   "status": "imported",
+   "asset": "imp-baking-soda",
+   "name": "Baking soda",
+   "source_kind": "model"
+  },
+  "pocket_knife": {
+   "status": "imported",
+   "asset": "imp-pocket-knife",
+   "name": "Pocket knife",
+   "source_kind": "model"
+  },
+  "bicycle": {
+   "status": "imported",
+   "asset": "imp-bicycle",
+   "name": "Bicycle",
+   "source_kind": "model"
+  },
+  "flour": {
+   "status": "imported",
+   "asset": "imp-flour",
+   "name": "Flour (5 lb)",
+   "source_kind": "scan"
+  },
+  "rice": {
+   "status": "imported",
+   "asset": "imp-rice",
+   "name": "Rice (2 lb)",
+   "source_kind": "model"
+  },
+  "maple_syrup": {
+   "status": "imported",
+   "asset": "imp-maple-syrup",
+   "name": "Maple syrup",
    "source_kind": "model"
   }
  },
