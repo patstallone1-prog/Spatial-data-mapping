@@ -76,10 +76,12 @@ test("cars spread over the lanes, turn from the lane for their turn, never meet,
       const c = cars.find((y) => y.id === x.id), st = D.stateOf(x.id);
       if (st.lt >= 1) lanesSeen.add(st.lane);
       // At a junction it turns left at: in the leftmost lane on the way in.
-      const i = segOf(c.route, x.d), at = c.route.s[i + 1] - x.d, turn = turnAhead(c.route, i);
+      // (On the way it is driving: a turn it could not get into the lane for is given up, and the
+      // trip planned again from that junction -- docs/128.)
+      const R = st.route || c.route, i = segOf(R, x.d), at = R.s[i + 1] - x.d, turn = turnAhead(R, i);
       if (turn && turn.blocks === 0 && turn.vertex === i + 1 && at < 12 && at > 6 && st.lt >= 1 && st.lane !== (turn.side < 0 ? 1 : 0)) wrongTurns.add(`${x.id} ${turn.side < 0 ? "L" : "R"} from lane ${st.lane}`);
       if (t - c.t0 > 3) {
-        const p = alongRoute(c.route, x.d, st.side);
+        const p = alongRoute(R, x.d, st.side);
         drawn.push([-1.375, 0, 1.375].map((u) => [p.x - Math.sin(p.yaw) * u, p.z - Math.cos(p.yaw) * u]));
       }
     }
