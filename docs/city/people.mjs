@@ -140,7 +140,11 @@ export class Streets {
       for (let i = 0; i < this.nodes.length && n < 60; i += Math.max(1, Math.floor(this.nodes.length / 60))) {
         const o = this.nodes[i];
         if (!o.drive) continue;
-        n += 1; if (this.onRoad(o.x, o.z) === true) on += 1;
+        // (Where nothing is drawn -- the area's streets past the window you are in -- the road is
+        // not known either way, and is not counted against it.)
+        const v = this.onRoad(o.x, o.z);
+        if (v === null || v === undefined) continue;
+        n += 1; if (v === true) on += 1;
       }
       if (n < 3 || on < n * 0.6) { this.onRoad = null; this.joins.roadUnknown = true; }
     }
@@ -294,8 +298,12 @@ export class Streets {
       if (street) { this.nodes[id].way ??= tag; (this.nodes[id].ways ||= new Set()).add(tag); if (k === 0 || k === way.pts.length - 1) this.ends.push([id, tag]); }
       if (prev !== null && prev !== id) {
         const a = this.nodes[prev], b = this.nodes[id], length = Math.hypot(b.x - a.x, b.z - a.z);
-        const fwd = street && way.oneway !== -1, back = street && way.oneway !== 1;
-        if (street) { a.drive = b.drive = true; }
+        // (Not a busway -- Van Ness's rapid transit lanes down the middle, OpenStreetMap
+        // highway=busway: the city's cars took it as an arterial and queued 18 deep in its one
+        // lane, 2026-12-13. Walked along as a street is; never driven.)
+        const drives = street && !way.busway;
+        const fwd = drives && way.oneway !== -1, back = drives && way.oneway !== 1;
+        if (drives) { a.drive = b.drive = true; }
         // Parking on the right of each way of travel (SFMTA's block faces: way.parking_sides, 1
         // the left of the way as drawn, -1 its right): true, false, or null where unknown. Where
         // the census has the block (way.lane_blocks: the page's, block by block, as the paint

@@ -282,9 +282,20 @@ test("a player's day in the party's world", () => {
   const bills = w.submit("ana", "status").bills;
   assert.equal(bills.length, 3);
   assert.equal(w.submit("ana", "pay_bill", { bill: bills[0].id }).ok, true);
-  // Parking at a meter left unpaid: tickets, then the tow.
-  w.submit("ana", "park", { metered: true, x: 0, z: 0, km: 12, litres: 1 });
-  for (let h = 1; h <= 4; h += 1) w.step(WED_8 + 3_600_000 * (1 + h) + 1000);
+  // Parking at a meter: charged for the time stayed on leaving (docs/126), no ticket.
+  const parkedAt = w.now;
+  const atMeter = w.submit("ana", "park", { metered: true, x: 0, z: 0, km: 12, litres: 1 });
+  assert.equal(atMeter.rate, R.enforcement.parking.meter_rate_per_hour);
+  w.step(parkedAt + 90 * 60_000);
+  const sfmta = w.ledger.balance("authority:sfmta"), off = w.submit("ana", "drive", { vehicle: car.vehicle });
+  assert.equal(off.meter.minutes, 90);
+  assert.equal(off.meter.amount, Math.round(R.enforcement.parking.meter_rate_per_hour * 1.5));
+  assert.equal(w.ledger.balance("authority:sfmta") - sfmta, off.meter.amount);
+  assert.equal(w.submit("ana", "status").bills.length, 2, "no ticket for a meter charged on leaving");
+  // Left past the meter's limit: tickets, then the tow.
+  const left = w.now;
+  w.submit("ana", "park", { metered: true, x: 0, z: 0, km: 1, litres: 0 });
+  for (let h = 1; h <= 8; h += 1) w.step(left + 3_600_000 * h + 1000);
   assert.equal(w.registry.get(car.vehicle).custody, "impounded");
   assert.equal(w.submit("ana", "drive", { vehicle: car.vehicle }).ok, false);
   w.ledger.check();

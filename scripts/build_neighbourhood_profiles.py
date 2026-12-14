@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "neighbourhoods"
 OUT = ROOT / "docs" / "city" / "neighbourhoods.json"
-TABLES = "B11016,B08201,B25003,B25002,B08301,B03002,B23025,B19013,B01001"
+TABLES = "B11016,B08201,B25003,B25002,B08301,B03002,B23025,B19013,B01001,B02015"
 #: Tracts with fewer people than this keep the city's profile (the Presidio's barracks, the water).
 MIN_PEOPLE = 400
 #: How San Francisco's Asian residents divide (wardrobe.mjs SF_HERITAGE): a tract's Asian share is
@@ -45,6 +45,34 @@ def fetch() -> None:
     (DATA / "city-acs.json").write_text(json.dumps(out, indent=0))
 
 
+def fetch_asian() -> None:
+    """Only the Asian groups (B02015) added to what was fetched, for the same release: the tract's
+    own East, Southeast and South Asian shares, without dealing everyone else again."""
+    path = DATA / "city-acs.json"
+    out = json.loads(path.read_text())
+
+    def get(ids: str) -> dict:
+        url = f"https://api.censusreporter.org/1.0/data/show/latest?table_ids=B02015&geo_ids={ids}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kerbside-city-build/1.0"}), timeout=120) as r:
+            d = json.load(r)
+        return d["release"], {g: tabs["B02015"]["estimate"] for g, tabs in d["data"].items()}
+
+    for key, ids in (("tracts", ",".join(out["tracts"]["data"])), ("city", "05000US06075")):
+        release, rows = get(ids)
+        if release["id"] != out[key]["release"]["id"]:
+            # (The city's own figures are a 1-year release; its Asian split stays ASIAN_SPLIT.)
+            if key == "city":
+                continue
+            raise SystemExit(f"{key}: B02015 is {release['id']}, the rest {out[key]['release']['id']}: fetch everything (--fetch)")
+        for g, row in rows.items():
+            out[key]["data"].setdefault(g, {})["B02015"] = row
+    path.write_text(json.dumps(out, indent=0))
+
+
+#: B02015's groups: East Asian 2-9, Southeast Asian 10-20, South Asian 21-28 (ACS 2024 numbering).
+ASIAN_GROUPS = {"east_asian": range(2, 10), "southeast_asian": range(10, 21), "south_asian": range(21, 29)}
+
+
 def share(parts: dict) -> dict:
     total = sum(parts.values())
     return {k: round(v / total, 4) for k, v in parts.items()} if total > 0 else {}
@@ -63,9 +91,15 @@ def profile(t: dict) -> dict:
     commute = share({"drive": e("B08301", 2), "transit": e("B08301", 10), "bike": e("B08301", 18), "walk": e("B08301", 19), "home": e("B08301", 21),
                      "other": max(0.0, work - e("B08301", 2) - e("B08301", 10) - e("B08301", 18) - e("B08301", 19) - e("B08301", 21))})
     asian = e("B03002", 6)
-    s = sum(ASIAN_SPLIT.values())
+    # The tract's own Asian groups where B02015 was fetched and counts any; else the city's split.
+    split = ASIAN_SPLIT
+    if "B02015" in t:
+        groups = {k: sum(e("B02015", n) for n in ns) for k, ns in ASIAN_GROUPS.items()}
+        if sum(groups.values()) >= 20:
+            split = groups
+    s = sum(split.values())
     heritage = share({"white": e("B03002", 3), "black": e("B03002", 4), "hispanic": e("B03002", 12), "mixed": e("B03002", 9) + e("B03002", 5) + e("B03002", 7) + e("B03002", 8),
-                      **{k: asian * v / s for k, v in ASIAN_SPLIT.items()}})
+                      **{k: asian * v / s for k, v in split.items()}})
     # Ages: B01001 men 3-25, women 27-49, in the same bands.
     bands = {"0-4": (3,), "5-17": (4, 5, 6), "18-34": (7, 8, 9, 10, 11, 12), "35-64": (13, 14, 15, 16, 17, 18, 19), "65+": (20, 21, 22, 23, 24, 25)}
     ages = share({k: sum(e("B01001", n) + e("B01001", n + 24) for n in ns) for k, ns in bands.items()})
@@ -106,8 +140,12 @@ def blend(profiles: list[dict], weights: list[float]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--fetch", action="store_true", help="fetch the ACS tables again from Census Reporter")
-    if ap.parse_args().fetch:
+    ap.add_argument("--fetch-asian", action="store_true", help="add only the Asian groups (B02015) for the release already fetched")
+    args = ap.parse_args()
+    if args.fetch:
         fetch()
+    if args.fetch_asian:
+        fetch_asian()
     acs = json.loads((DATA / "city-acs.json").read_text())
     tracts = json.loads((DATA / "city-tracts.geojson").read_text())
     city = profile(next(iter(acs["city"]["data"].values())))

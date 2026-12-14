@@ -204,6 +204,7 @@ function enterCityArea() {
   if (META || ATTACH) return;
   cityLock = { ready: false, requested: 0, placed: false, box: cityAreaBoxXZ(), windows: 0 };
   cityDistrictKey = null;
+  loadCityAreaWays();
   cityLoading.hidden = false;
   cityAreaStep();
 }
@@ -340,12 +341,41 @@ function cityWindowArrived(holder) {
   worldCellCache.evict();
   evictTilesHeldByCity();
   try { holder.window?.kerbside?.recutGroundOffRoads?.(); } catch (error) { console.warn(error); }
+  // The living city's streets there as wide as this window draws them (the district is not built again).
+  try { const n = livingCity?.refineStreets?.(); if (n) console.info(`kerbside: ${n} street pieces measured from the new window's kerbs`); } catch (error) { console.warn(error); }
   console.info(`kerbside: City window ${cityLock.windows} (${cityNeighbourhoodAt(avatar.position.x, avatar.position.z) || "the city"}) in ${holder.buildSeconds?.toFixed(1)} s`);
 }
 //: The living city's district, as first built in City mode: kept while the area is held. A new
 //: window is not a new district -- the people are the first window's (docs/124 plans them for the
 //: rest); built again, every car would be taken off the streets and put back.
 let cityDistrictKey = null;
+//: The whole area's streets and buildings for the living city (tools/build_city_area_ways.py),
+//: fetched on the way into City mode and laid under the first window's own ways: the district is
+//: built once for all four neighbourhoods -- their people, their places, one street graph, so a
+//: trip from the Marina to Polk is one trip -- and never built again under the people in it
+//: (docs/127). A later window only measures its streets' widths from its drawn kerbs.
+let cityAreaWays = null, cityAreaWaysState = "none";
+function loadCityAreaWays() {
+  if (cityAreaWaysState === "loading" || cityAreaWaysState === "ready") return;
+  cityAreaWaysState = "loading";
+  fetch(sharedAsset("city/area-ways.json?rev=__CITY_HASH__")).then((r) => (r.ok ? r.json() : null)).then((json) => {
+    if (!Array.isArray(json?.ways)) { cityAreaWaysState = "failed"; return; }
+    for (const w of json.ways) w._area = true;
+    cityAreaWays = json.ways; cityAreaWaysState = "ready";
+  }).catch(() => { cityAreaWaysState = "failed"; });
+}
+//: The first window's ways with the rest of the area's under them: a building or street the window
+//: drew keeps the window's copy (its drawn widths, its doors); the window's drawn widths are asked
+//: of its own ways only.
+function withCityAreaWays(data) {
+  if (!cityAreaWays || !data?.ways || globalThis.__kerbsideCityArea === false || new URLSearchParams(location.search).get("cityarea") === "0") return data;
+  const have = new Set();
+  for (const w of data.ways) if (w.osm_id !== undefined && (w.kind === "building" || w.kind === "street")) have.add(`${w.kind}:${w.osm_id}`);
+  const extra = cityAreaWays.filter((w) => w.osm_id === undefined || !have.has(`${w.kind}:${w.osm_id}`));
+  const halves = data.halves;
+  return { ...data, key: `${data.key}+area`, ways: [...data.ways, ...extra], area: extra.length,
+    halves: halves ? (way) => (way._area ? null : halves(way)) : null };
+}
 //: Where City mode starts you: the spawn point you set, else your home (startSpawn), when that is
 //: in the area -- once a page load, so back to the home screen and in again leaves you where you
 //: were. (The spawn was lost here once: the page's first view is the free one, which sends the
@@ -532,8 +562,17 @@ function setAppMode(mode) {
     const streetsKey = (name, ways) => `${name}:${ways.length}:${ways[0]?.osm_id ?? ""}:${ways[ways.length - 1]?.osm_id ?? ""}`;
     const regionData = () => {
       if (cityLock?.ready && cityDistrictKey) return { key: cityDistrictKey };
-      const data = regionDataNow();
-      if (cityLock?.ready && data) cityDistrictKey = data.key;
+      // (Not while the first window is still building: a district from part of it would be built
+      // again over the whole area, and its cars taken off the street as it was.)
+      if (cityLock && !cityLock.ready) return null;
+      let data = regionDataNow();
+      if (cityLock?.ready && data) {
+        // (The whole area's ways first: built from the window alone the district would have to be
+        // built again for the next one. Waited for while it loads; without it, the window's.)
+        if (cityAreaWaysState === "loading" || cityAreaWaysState === "none") return null;
+        data = withCityAreaWays(data);
+        cityDistrictKey = data.key;
+      }
       return data;
     };
     const regionDataNow = () => {
@@ -597,6 +636,8 @@ function setAppMode(mode) {
         return kbGroundKindOf(info.surface);
       },
       regionData, onRoad,
+      //: How far the nearest of SFMTA's meters is (module 06 parkingMeterNear): null where unknown.
+      meterNear: (x, z, reach) => (typeof parkingMeterNear === "function" ? parkingMeterNear(x, z, reach) : null),
       //: The kerb islands as drawn (docs/98), in this page's x/z: the guest region's shapes moved
       //: into this page's frame, or this page's own. The lanes keep clear of them.
       islands: () => {
@@ -611,6 +652,8 @@ function setAppMode(mode) {
         // (The guest's own frame worked out here: a pair spread into the call was garbage made for
         // every person stepping aside, every frame -- 70 MB a second, 2026-11-20.)
         if (guest?.ready) return guest.api.insideCarriageway ? Boolean(guest.api.insideCarriageway((x - guest.ox) / guest.sx, z - guest.oz, 0)) : false;
+        // (In City mode, past the window built round you, nothing is drawn: not known, not "no".)
+        if (cityLock) return null;
         return hostWorldActive && typeof insideCarriageway === "function" ? Boolean(insideCarriageway(x, z, 0)) : false;
       },
       // The kerb as drawn near (x, z) -- {x, z, nx, nz (out of the road), ax, az} -- and whether a
