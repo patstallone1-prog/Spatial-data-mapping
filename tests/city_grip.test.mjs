@@ -222,7 +222,7 @@ test("who gets solved fingers: the player, and a capped few very near", () => {
   assert.equal(tierOf(R, { dist: 30, sameRoom: true }), "solved");
   assert.equal(tierOf(R, { dist: 1, solved: C.near_figures }), "cheap", "past the cap, even beside you");
   // The cheap pose is in every plan: the old hold kind and one curl.
-  for (const sku of ["hammer", "meal", "cinder_block"]) { const p = plan(sku, { strength: 60 }); assert.ok(["hand", "tool", "two_hands"].includes(p.cheap.hold)); assert.ok(p.cheap.curl > 0 && p.cheap.curl <= 1); }
+  for (const sku of ["hammer", "meal", "cinder_block"]) { const p = plan(sku, { strength: 60 }); assert.ok(["hand", "hang", "two_hands"].includes(p.cheap.hold)); assert.ok(p.cheap.curl > 0 && p.cheap.curl <= 1); }
 });
 
 test("what is declared is only what a shape cannot tell", () => {

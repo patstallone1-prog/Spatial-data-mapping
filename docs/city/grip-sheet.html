@@ -17,7 +17,7 @@ import { objectKit } from "./objects.mjs";
 import { limbBones } from "./climb-pose.mjs";
 import { createGripPlay } from "./grip-play.mjs";
 const q = new URLSearchParams(location.search);
-const items = (q.get("items") || "hammer,pocket_knife,jar_salt,wine_bottle,toolbox,ladder,grocery_tote,drill,plate,storage_box,sledgehammer,flashlight").split(",");
+const items = (q.get("items") || "hammer,pocket_knife,jar_salt,wine_bottle,toolbox,ladder,grocery_tote,drill,book,storage_box,sledgehammer,flashlight").split(",");
 const strength = +(q.get("strength") || 20), move = q.get("move") || "walk", view = q.get("view") || "front", cols = +(q.get("cols") || 4);
 const R = await (await fetch("./rules.json")).json(), O = await (await fetch("./objects.json")).json(), D = await (await fetch("./grips.json")).json();
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -67,7 +67,6 @@ async function show(sku, action = null) {
     const hold = grip.holdKind(), swing = action === "swing" && grip.plan?.active;
     if (swing) { fwd(B.rUpper, 1.75); fwd(B.rFore, 0.7); if (grip.plan.active.needs === 2) { fwd(B.lUpper, 1.5); fwd(B.lFore, 0.9); } }
     else if (hold === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
-    else if (hold === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
     else if (hold === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
     grip.step(1 / 30);
     grip.pose(B, { handLed: Boolean(swing), dt: 1 / 30 });

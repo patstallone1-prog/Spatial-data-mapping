@@ -115,6 +115,7 @@ import { createServing, splitOrder } from "./food.mjs";
 import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 import { createFpArms } from "./fp-arms.mjs";
+import { createGripPlay } from "./grip-play.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
 import { carsMeet } from "./impact-motion.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
@@ -5164,6 +5165,10 @@ diffuseColor.rgb *= kbCloth;`);
     return g;
   }
   let heldMesh = null, heldItem = null, heldHidden = false, lastStrike = 0;
+  //: How what you carry sits in your hands (docs/130-grip-engine.md, grip-play.mjs): planned per
+  //: thing, the fingers closed on its shape; where it has no plan the fixed poses below stand.
+  const grip = createGripPlay({ THREE, ctx, R, O: OBJ, kit, strength: () => self()?.vitals?.strength ?? 20, notify,
+    fetchData: () => fetch(ctx.asset("city/grips.json")).then((r) => (r.ok ? r.json() : null)) });
   function drawHeld() {
     const item = self()?.hands || null;
     // (Food and drink are drawn by the eating, as they are held: eat-play.mjs.)
@@ -5172,11 +5177,14 @@ diffuseColor.rgb *= kbCloth;`);
     if (heldMesh?.userData.swungFromRest && pose.kind !== "swing") { heldMesh.removeFromParent(); heldItem = undefined; }
     if (item === heldItem && (!heldMesh || heldMesh.parent)) return;
     heldItem = item;
-    heldMesh?.removeFromParent(); heldMesh = null;
+    heldMesh?.removeFromParent(); heldMesh = null; grip.release();
     if (!item) return;
     const ph = physOf(R, item);
-    heldMesh = thingMeshOf(item); heldMesh.name = "city-held";
     const s = ctx.avatar.scale.x || 1, up = (m) => (m - ctx.standY) / s;
+    // Held as planned (grip-play.mjs poses it and the hands each frame, from afterPose).
+    const planned = OBJ ? grip.holderFor(item, () => thingMeshOf(item)) : null;
+    if (planned) { heldMesh = planned; heldMesh.userData.ph = ph; heldMesh.scale.setScalar(1 / s); heldMesh.position.set(-0.3 / s, up(0.95), 0.1 / s); ctx.avatar.add(heldMesh); return; }
+    heldMesh = thingMeshOf(item); heldMesh.name = "city-held";
     const hand = ph.hold === "hand" || ph.hold === "tool" ? ctx.hand?.() : null;
     if (hand) { heldMesh.scale.setScalar(1 / Math.max(1e-3, hand.getWorldScale(new THREE.Vector3()).x)); hand.add(heldMesh); return; }
     // Not in a hand: carried against the body, in the walker's own frame (+z ahead, -x its right).
@@ -5684,10 +5692,13 @@ diffuseColor.rgb *= kbCloth;`);
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
-    if (hold === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
-    else if (hold === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
-    else if (hold === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
-    else if (hold === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
+    // (A planned grip says which of these the arms start from; it then takes them to the thing.)
+    const planned = hold && heldMesh?.userData.grip ? grip.holdKind() : null, carry = planned || hold;
+    if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
+    else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
+    else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
+    else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
+    if (hold && heldMesh?.userData.grip) { grip.pose(B); return; }
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -5703,6 +5714,8 @@ diffuseColor.rgb *= kbCloth;`);
   function inHand() {
     const B = rigBones();
     if (!heldMesh || heldMesh.parent !== ctx.avatar || !B.rHand) return;
+    // (A planned grip: the thing stays in the swinging hand by its swing grip, a second hand to it.)
+    if (heldMesh.userData.grip) { grip.act("swing", 0.35); grip.pose(B, { handLed: true }); return; }
     ctx.avatar.updateMatrixWorld(true);
     B.rHand.getWorldPosition(handR);
     ctx.avatar.worldToLocal(handR);
@@ -8477,7 +8490,7 @@ diffuseColor.rgb *= kbCloth;`);
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
-    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step();
+    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
@@ -10475,6 +10488,8 @@ diffuseColor.rgb *= kbCloth;`);
   flash.style.cssText = "position:fixed;inset:0;z-index:33;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,20,20,0) 40%,rgba(200,20,20,.55));opacity:0;transition:opacity .6s";
   globalThis.document.body.append(flash);
   function knockBack(dx, dz, speed) {
+    // What you hold: kept if the grip has it to spare, else knocked out of your hands (the game's own drop).
+    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; send("drop", { item: lost }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
     // Taken on the guard, the fists up from a punch just thrown (Block); else knocked off balance
     // (Stumble) -- Kimodo's, docs/85, over whatever the walker was doing.
     if (!car.active && !car.riding && speed < 4) moveOnce(performance.now() - punchAt < PUNCH_RESET_MS ? "Block" : "Stumble", { fade: 0.06, out: 0.25 }, true);
@@ -11992,6 +12007,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     walls: () => ({ ...wallStats }), detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
+    //: What is in your hands and how (docs/130-grip-engine.md): report() the grip, its cache and
+    //: what posing costs; act(action, seconds) an action of the held thing; shape(a, b) its rod in the world.
+    grip: { report: () => grip.report(), act: (a, s) => grip.act(a, s), shape: (a, b) => grip.heldShape(a, b), blocked: () => grip.blocked },
     //: walking into one, a thing dropped; what the ground is at a place and what a hand takes from it.
     physics: { body: (ref, opt) => physics()?.body(ref, opt) ?? null, meet: (a, b, o) => physics()?.meet(a, b, o) ?? null, walkInto: (q, o) => physics()?.walkInto(q, o) ?? null, drop: (a, b, o) => physics()?.drop(a, b, o) ?? null,
       groundAt: groundIs, on: (what, fn) => { (physicsHeard[what] ||= []).push(fn); }, shards: () => ({ lying: shards.count(), moving: shards.awake() }), laid: () => laid.size, rests: () => rests,

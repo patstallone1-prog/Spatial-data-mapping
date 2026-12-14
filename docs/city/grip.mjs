@@ -357,7 +357,7 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const climbing = movement === "climb_up" || movement === "climb_down";
   // (Climbing, a thing hangs from the hand below it -- unless it must stay up, which it still must.)
   const attitude = movement === "push" ? "up" : climbing ? (facts.rest === "up" ? "up" : "hang") : facts.rest;
-  const q = attitudeTurn(facts, attitude);
+  let q = attitudeTurn(facts, attitude);
   const Lx = AX[facts.long], sign = facts.action?.end || 1;
   // The lever of the weight on a wrist holding it at ``t``: how far off the grip it sits, level.
   const leverOf = (t, att = attitude) => Math.abs(tc - t) * (att === "down" ? Math.cos(Math.PI * 55 / 180) : att === "level" || att === "forward" || att === "tipped" ? 1 : att === "hang" ? 0 : facts.long === 1 ? 0.08 : 1);
@@ -368,6 +368,9 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const stick = facts.handles.find((h) => h.kind === "stick" || h.kind === "rail") || null;
   const bar = facts.handles.find((h) => h.at) || null;
   const handle = movement === "push" ? null : bar && (!stick || bar.from === "declared" || facts.long !== 1 && bar.kind !== "pistol") && bar.kind !== "pistol" ? bar : stick || bar;
+  // (Hung from a bar or a loop over its top: turned so the bar runs the way you walk, as the
+  // curled fingers of a hanging hand lie.)
+  if (handle?.at && (handle.kind === "bar_top" || handle.kind === "loop_top") && attitude === "up" && handle.along === 0) q = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
   const inward = (side) => [side === "R" ? 1 : -1, 0, 0];   // the palm of a hand at your side faces your leg
   const fail = (rung, why) => { tried.push({ rung, ok: false, why }); return null; };
   const pass = (rung, hands, extra = {}) => { tried.push({ rung, ok: true }); return { rung, hands, ...extra }; };
@@ -380,8 +383,11 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     if (h.at) {
       const barAx = AX[h.along];
       // From above for a bar over the top (the fingers hooked under it); from behind for a pistol grip.
-      const nI = h.kind === "pistol" || h.kind === "side_loop" ? squareTo(V.mul(Lx, sign), barAx) : [0, -1, 0];
-      const hand = place(facts, [0, 0, 0, 1], side, "handle", h.kind === "pistol" ? "power" : "hook", h.at, { nb: nI, ab: h.kind === "pistol" ? [0, 1, 0] : V.mul(barAx, side === "R" ? 1 : -1), bar: barAx, share, rung, handle: h.kind });
+      // A bar over the top lies in the curled fingers of a hanging hand: the palm toward your
+      // leg, the fingers down and round under it, the thumb ahead. A pistol grip from behind.
+      const hung = h.kind === "bar_top" || h.kind === "loop_top";
+      const hand = hung ? place(facts, q, side, "handle", "hook", h.at, { nb: inward(side), ab: [0, 0, 1], bar: barAx, share, rung, handle: h.kind })
+        : place(facts, [0, 0, 0, 1], side, "handle", "power", h.at, { nb: squareTo(V.mul(Lx, sign), barAx), ab: [0, 1, 0], bar: barAx, share, rung, handle: h.kind });
       return { hand, lever: Math.hypot(h.at[0] - facts.cog[0], h.at[2] - facts.cog[2]) * (h.kind === "pistol" ? 1 : 0.15), hook: h.kind !== "pistol", r: h.r };
     }
     // (The whole fist on the handle, and a little clear of what the handle carries.)
@@ -562,7 +568,8 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     // Its shape as carried, for what it runs into: a rod along its longest side, in its own frame.
     shape: { a: V.mul(Lx, -L / 2), b: V.mul(Lx, L / 2), r: Math.min(0.3, Math.max(facts.size[facts.cross[0]], facts.size[facts.cross[1]]) / 2), reach: L / 2 },
     // For a figure too far to solve fingers for: the old hold kind and one curl.
-    cheap: { hold: two ? "two_hands" : chosen.hands[0].kind === "platform" ? "hand" : facts.handles.length ? "tool" : "hand", curl: chosen.hands[0].kind === "platform" ? 0.15 : chosen.hands[0].kind === "clamp" ? 0.3 : 0.8 },
+    // ("hang": the arm as the walk has it, straight down -- a tool by its handle, a bag by its loops.)
+    cheap: { hold: two ? "two_hands" : chosen.hands[0].kind === "platform" ? "hand" : chosen.hands[0].kind === "hook" || attitude === "down" || attitude === "hang" ? "hang" : "hand", curl: chosen.hands[0].kind === "platform" ? 0.15 : chosen.hands[0].kind === "clamp" ? 0.3 : 0.8 },
   };
   if (action !== "carry") {
     const act = actionState(R, facts, plan, B, { q, onHandle, wrapAt, wrapHand, underHand, handle: stick || handle, holdsBy, mu, leverOf });
