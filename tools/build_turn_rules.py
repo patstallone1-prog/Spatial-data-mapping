@@ -52,8 +52,8 @@ PAD = 0.0015
 USER_AGENT = "open-data-client/1.0"
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
-SIGNS = "https://data.sfgov.org/resource/m48z-6ji4.json"
-SIGNALS = "https://data.sfgov.org/resource/ybh5-27n2.json"
+SIGNS = "https://data.sf.gov/resource/m48z-6ji4.json"  # (DataSF moved from data.sfgov.org)
+SIGNALS = "https://data.sf.gov/resource/ybh5-27n2.json"
 DRIVABLE = re.compile(r"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$")
 JOIN_M = 14.0          # junction nodes closer than this are one junction
 SIGN_REACH_M = 45.0    # a sign belongs to the junction it stands within this of
@@ -117,11 +117,14 @@ def fetch_socrata(url: str, where: str, select: str | None = None) -> list[dict]
             return rows
 
 
-def fetch_all() -> None:
+def fetch_all(missing_only: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     s, w, n, e = _box()
     inside = f"within_box(shape,{n},{w},{s},{e})"
-    (RAW / "osm.json").write_text(json.dumps(fetch_osm(), separators=(",", ":")) + "\n")
+    if missing_only and all((RAW / f).exists() for f in ("osm.json", "signs.json", "signals.json")):
+        return
+    if not (missing_only and (RAW / "osm.json").exists()):
+        (RAW / "osm.json").write_text(json.dumps(fetch_osm(), separators=(",", ":")) + "\n")
     turnish = (" AND (sign_category in ('NO LEFT TURN','NO RIGHT TURN') OR upper(legend) like '%TURN%'"
                " OR upper(legend) like '%ON RED%')")
     signs = fetch_socrata(SIGNS, inside + turnish)
@@ -622,8 +625,7 @@ def main() -> int:
     parser.add_argument("--fetch", action="store_true", help="fetch the rows again")
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
-    if args.fetch or not (RAW / "osm.json").exists():
-        fetch_all()
+    fetch_all(missing_only=not args.fetch)
     osm = json.loads((RAW / "osm.json").read_text())
     signs = json.loads((RAW / "signs.json").read_text())
     signals = json.loads((RAW / "signals.json").read_text())

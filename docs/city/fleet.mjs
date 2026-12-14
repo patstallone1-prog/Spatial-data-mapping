@@ -3646,6 +3646,16 @@ export class Drivers {
         const [ax, az] = c.route.pts[P.i0 - 1], [bx, bz] = c.route.pts[P.i0];
         const light = signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T);
         if (light === "green" || toLine < -0.5) continue;
+        // (docs/128) A turn on red where the law lets it (right; left one-way onto one-way; not
+        // where posted): a full stop at the line, as at a stop sign, then on when the way is clear.
+        if (light === "red" && this.redTurnOK(c, P)) {
+          const rk = `${P.key}:red`;
+          if (st.stopped.has(rk)) continue;
+          if (toLine < 0.8 && st.v < 0.4) { if (!st.waitUntil) st.waitUntil = tsec + T.stop_sign_s; if (tsec >= st.waitUntil) { st.stopped.add(rk); st.waitUntil = 0; this.tally.turns_on_red = (this.tally.turns_on_red || 0) + 1; continue; } }
+          const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
+          if (v < target) { target = v; reason = "red light"; }
+          break;
+        }
         const stopping = st.v * st.v / (2 * T.brake);
         if (light === "amber" && stopping > toLine + 1) continue;   // too close to stop: through on amber
         const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
@@ -3684,7 +3694,7 @@ export class Drivers {
         if (!entered) {
           const stopping = st.v * st.v / (2 * T.brake);
           const light = J.kind === "signal" ? signalAt(this.streets, J.node, Math.atan2(J.inU[0], J.inU[1]), tsec, T) : null;
-          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1);
+          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1) || (light === "red" && st.stopped.has(`${J.key}:red`));
           // Never into a junction it cannot get out of: the way out on the far side stood full.
           if (free && toLine < 30 && J.end + c.length < c.route.length) {
             const out = alongRoute(c.route, J.end + c.length / 2 + 1, st.side), ox = -Math.sin(out.yaw), oz = -Math.cos(out.yaw);
@@ -4539,6 +4549,17 @@ export class Drivers {
   //: The block after the next junction, looked at before it is turned into: stood full back to
   //: its start (a jam), the rest of the trip is planned again round it -- the same trip, by other
   //: streets, from that junction on; nobody piles in behind a jam they could see.
+  //: Whether the move a car makes through passage ``P`` (passages) may be made on a red: a right
+  //: or a left the streets' turn law allows there (Streets.redTurnOK; docs/128).
+  redTurnOK(c, P) {
+    const ids = c.route.ids, pts = c.route.pts;
+    if (!ids || !this.streets.redTurnOK || !(P.i0 > 0) || !(P.i1 + 1 < pts.length)) return false;
+    const u = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+    const move = turnOf(u(pts[P.i0 - 1], pts[P.i0]), u(pts[P.i1], pts[P.i1 + 1]));
+    if (move !== "R" && move !== "L") return false;
+    if (!(ids[P.i0 - 1] >= 0) || !(ids[P.i0] >= 0)) return false;
+    return this.streets.redTurnOK(ids[P.i0 - 1], ids[P.i0], move, ids[P.i1], ids[P.i1 + 1]);
+  }
   //: A turn at the next junction, the car short of its box and not in a lane it may turn from
   //: (the map's marks for the move, else the kerb lane for a right, the leftmost for a left):
   //: marked missed (st.missTurn) and true.
@@ -4697,7 +4718,7 @@ export class Drivers {
         for (let k = 0; k <= n; k += 1) { const q = alongRoute(c.route, a + ((b - a) * k) / n, side); path.push([q.x, q.z]); }
         if (!changing) paths.set(pk, path);
       }
-      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2 };
+      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2, i0: P.i0, i1: P.i1 };
     }
     return null;
   }

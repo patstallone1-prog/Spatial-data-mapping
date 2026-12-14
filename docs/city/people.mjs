@@ -100,6 +100,15 @@ export const DRAWN_HALF_MIN_M = 2.2;
 //: An end's join off the road as drawn is left out where the streets already reach that point
 //: within this (m): round by the junction, not over its corner.
 export const JOIN_ROUND_M = 60;
+//: Whether a timed rule (turn-rules.json ``when``: null always, else {days: [0 Monday ..], from,
+//: to: "HH:MM"}) is in force on ``day`` at ``hour`` (a decimal hour). A span past midnight runs on.
+export function ruleInForce(w, day, hour) {
+  if (!w) return true;
+  const hm = (t) => { const [h, m] = String(t).split(":").map(Number); return h + (m || 0) / 60; };
+  const a = hm(w.from), b = hm(w.to), days = w.days || [0, 1, 2, 3, 4, 5, 6];
+  if (a <= b) return days.includes(day) && hour >= a && hour < b;
+  return (days.includes(day) && hour >= a) || (days.includes((day + 6) % 7) && hour < b);
+}
 export class Streets {
   constructor(ways, { snap = 0.8, cell = 60, onRoad = null } = {}) {
     this.nodes = []; this.edges = []; this.cell = cell; this.grid = new Map(); this.index = new Map();
@@ -633,6 +642,8 @@ export class Streets {
     // (A turn no car can make inside the kerbs as drawn -- turn boxes, surveyTurns -- is not
     // planned: the way goes on and turns at the next block.)
     if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
+    // (A turn the law bans here at this hour -- a sign, a mapped restriction: applyTurnRules.)
+    if (this.ruleBanNow?.size && this.ruleBanNow.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     if (!M) return 0;
     // (Back the way it came in the middle of a street is not driven at all -- a car that tried
     // turned and turned in the road: it goes on and comes round by the block. Only at a street's
@@ -650,6 +661,92 @@ export class Streets {
     // all but name: not planned either, where there is any other way.)
     if (on < -0.82) return this.edges[n].length > 2 ? TURN_BOX.ban_s : M.uturn_s;
     return right >= 0 ? M.right_s : M.left_s;
+  }
+  //: The City's turn law (docs/128: docs/city/turn-rules.json, tools/build_turn_rules.py) laid on
+  //: these streets: each rule's junction found by its point (``project(lon, lat)`` -> [x, z]),
+  //: each approach by its street's name and the heading it comes in on; a banned move (left,
+  //: right, through, u) bans every turn of that kind from that approach (``p>n>to``), at the
+  //: hours its sign or relation gives (setRuleClock); and the approach's turn-on-red rule kept
+  //: (redTurnOK). Returns what was matched.
+  applyTurnRules(rules, project, { reach = 22, headingTol = 50 } = {}) {
+    const ban = new Map(), red = new Map(), info = { approaches: 0, matched: 0, unmatched: 0, bans: 0, ban_turns: 0, timed: 0, red: 0, inside_junction: 0 };
+    const norm = (s) => String(s || "").toLowerCase().replace(/\b(street|st|avenue|ave|boulevard|blvd)\b\.?/g, "").replace(/\s+/g, " ").trim();
+    const compass = (a, b) => ((Math.atan2(b.x - a.x, -(b.z - a.z)) * 180) / Math.PI + 360) % 360;
+    const moveOf = (P, N, T) => {
+      const ax = N.x - P.x, az = N.z - P.z, bx = T.x - N.x, bz = T.z - N.z, la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
+      const on = (ax * bx + az * bz) / (la * lb), right = (bx * -az + bz * ax) / (la * lb);
+      return on > 0.82 ? "through" : on < -0.82 ? "u" : right >= 0 ? "right" : "left";
+    };
+    for (const J of rules?.junctions || []) {
+      const [jx, jz] = project(J.at[0], J.at[1]), near = new Set();
+      const r = Math.ceil(reach / this.cell), cx = Math.floor(jx / this.cell), cz = Math.floor(jz / this.cell);
+      for (let i = -r; i <= r; i += 1) for (let j = -r; j <= r; j += 1) for (const id of this.grid.get(`${cx + i},${cz + j}`) || []) {
+        const o = this.nodes[id];
+        if (o.drive && Math.hypot(o.x - jx, o.z - jz) < reach) near.add(id);
+      }
+      for (const A of J.approaches || []) {
+        if (!A.ban && !A.red) continue;
+        info.approaches += 1;
+        // The way in: p -> n, n in the junction, p further from it, on the street, heading as the rule's.
+        const ins = [];
+        for (const n of near) for (const e of this.edges[n]) {
+          const p = e.to, back = this.edges[p].find((q) => q.to === n);
+          if (!back?.drive || near.has(p) && Math.hypot(this.nodes[p].x - jx, this.nodes[p].z - jz) < Math.hypot(this.nodes[n].x - jx, this.nodes[n].z - jz)) continue;
+          if (norm(back.name) !== norm(A.street)) continue;
+          const dh = Math.abs(((compass(this.nodes[p], this.nodes[n]) - A.heading) % 360 + 540) % 360 - 180);
+          if (dh <= headingTol) ins.push([p, n]);
+        }
+        if (!ins.length) { info.unmatched += 1; continue; }
+        info.matched += 1;
+        for (const [p, n] of ins) {
+          if (A.red) { red.set(`${p}>${n}`, A.red); info.red += 1; }
+          for (const b of A.ban || []) {
+            info.bans += 1; if (b.when) info.timed += 1;
+            for (const e of this.edges[n]) {
+              if (!e.drive) continue;
+              // (Into the junction's own short link: banned only where every way on from it is that move.)
+              let mv = moveOf(this.nodes[p], this.nodes[n], this.nodes[e.to]);
+              if (near.has(e.to) && this.edges[e.to].filter((q) => q.drive && q.to !== n).length > 1) {
+                const outs = new Set(this.edges[e.to].filter((q) => q.drive && q.to !== n).map((q) => moveOf(this.nodes[p], this.nodes[n], this.nodes[q.to])));
+                if (outs.size !== 1) { info.inside_junction += 1; continue; }
+                mv = [...outs][0];
+              }
+              if (mv !== b.move) continue;
+              const key = `${p}>${n}>${e.to}`;
+              if (!ban.has(key)) { ban.set(key, []); info.ban_turns += 1; }
+              ban.get(key).push(b.when || null);
+            }
+          }
+        }
+      }
+    }
+    this.ruleBan = ban; this.redRule = red; this.ruleBanNow = null;
+    this.setRuleClock(this.ruleClock || { day: 2, hour: 12 });
+    return info;
+  }
+  //: The day (0 Monday) and hour the turn law is read at: the bans in force then (ruleBanNow);
+  //: routes planned again when that changes.
+  setRuleClock({ day = 2, hour = 12 } = {}) {
+    this.ruleClock = { day, hour };
+    if (!this.ruleBan) return;
+    const now = new Set();
+    // (Each ban's ``when``: null always, else its list of spans.)
+    for (const [k, whens] of this.ruleBan) if (whens.some((w) => !w || w.some((span) => ruleInForce(span, day, hour)))) now.add(k);
+    const was = this.ruleBanNow;
+    this.ruleBanNow = now;
+    if (!was || was.size !== now.size || [...now].some((k) => !was.has(k))) this.routes = new Map();
+  }
+  //: Whether a car stopped at a red light coming in ``p`` -> ``n`` may turn (``move`` "R" or "L")
+  //: out by ``a`` -> ``b`` (the junction's last node and the next): as posted (redRule, at the rule clock), else the Vehicle Code -- right on red
+  //: after a stop (CVC 21453(b)); left on red only from a one-way street onto a one-way street
+  //: (CVC 21453(c)).
+  redTurnOK(p, n, move, a = n, b = null) {
+    if (move !== "R" && move !== "L") return false;
+    const R = this.redRule?.get(`${p}>${n}`)?.[move === "R" ? "right" : "left"], clock = this.ruleClock || { day: 2, hour: 12 };
+    if (R && R.allowed === false && (!R.when || R.when.some((w) => ruleInForce(w, clock.day, clock.hour)))) return false;
+    if (move === "R") return true;
+    const oneway = (a, b) => !this.edges[b]?.find((q) => q.to === a)?.drive;
+    return oneway(p, n) && b !== undefined && b !== null && b >= 0 && Boolean(this.edges[a]?.some((q) => q.to === b && q.drive)) && oneway(a, b);
   }
   //: Another way from ``a`` to ``b`` for a driver come from ``from``: the blocks in ``avoid``
   //: ("a>b" -> seconds more) made dear, and not back the way it came. Never kept (it is for now).
