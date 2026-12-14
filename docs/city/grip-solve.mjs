@@ -168,6 +168,29 @@ export function solveWrap(shape, placement, H) {
       }
       if (!stood) { g.lean = 0; g[4][0] = 0; }
     }
+    if (k < 4) {
+      // A finger: all three joints close together; the bone that meets the surface stops its own
+      // joint and those before it, and the ones beyond close on round the thing.
+      const bones = () => handParts(H, wrist, f, n, a, g, k).digits[k];
+      const through = (from) => { const B = bones(); for (let b = from; b < 3; b += 1) { tests += SOLVE.samples + 1; if (clearance(shape, [B[b]], 0, r, only) < 0) return b; } return -1; };
+      const top = lim.map((x) => x * most);
+      if (through(0) >= 0) { let th = 0; while (th > SOLVE.open_back && through(0) >= 0) { th -= SOLVE.step / 2; g[k][0] = th; } }
+      let frozen = through(0) >= 0 ? 2 : -1;
+      for (let guard = 0; frozen < 2 && guard < 200; guard += 1) {
+        const was = g[k].slice(), room = [0, 1, 2].map((j) => (j > frozen ? Math.max(0, top[j] - was[j]) : 0));
+        if (Math.max(...room) < 1e-6) break;
+        const move = (d) => { for (let j = frozen + 1; j < 3; j += 1) g[k][j] = was[j] + Math.min(room[j], d); };
+        move(SOLVE.step);
+        let hit = through(frozen + 1);
+        if (hit < 0) continue;
+        let lo = 0, hi = SOLVE.step;
+        for (let i = 0; i < SOLVE.refine; i += 1) { const mid = (lo + hi) / 2; move(mid); const h2 = through(frozen + 1); if (h2 >= 0) { hi = mid; hit = h2; } else lo = mid; }
+        move(lo);
+        frozen = Math.max(frozen, hit);
+      }
+      ends[k] = clearance(shape, bones(), 0, r, only);
+      continue;
+    }
     for (let j = stood ? 1 : 0; j < 3; j += 1) {
       const at = (th) => { g[k][j] = th; return clearance(shape, handParts(H, wrist, f, n, a, g, k).digits[k], j, r, only); };
       const top = lim[j] * most;
