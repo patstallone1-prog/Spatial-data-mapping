@@ -107,7 +107,7 @@ async function draw() {
     tag(frameOn(tile, n, false), `${name} · ${R.items[sku].kg} kg\ncarry: ${carry.rung} (${carry.attitude})`); n += 1;
     tag(frameOn(tile, n, true), w); n += 1;
     const facts = grip.plan && (await import("./grip.mjs")).factsOf(R, O, D, sku);
-    const action = q.get("action") || facts.actions.find((a) => a !== "carry") || null;
+    const action = q.get("action") || ["aim", "open", "pour", "dig", "sweep", "cut", "swing"].find((a) => facts.actions.includes(a)) || null;
     const act = action ? await show(sku, action) : carry;
     const ap = grip.plan?.active;
     tag(frameOn(tile, n, false), action ? `${action}: ${ap ? `${ap.needs} hand${ap.needs > 1 ? "s" : ""}, ${ap.attitude}` : "as carried"}` : "no action of its own"); n += 1;

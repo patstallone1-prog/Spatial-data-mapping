@@ -7,7 +7,7 @@
 // the first thing held) or are solved here one a frame at most, kept in a capped cache
 // (rules.json handling.grip.caps). Until a wrap is in, and for any thing with no plan, the
 // viewer's old fixed pose stands (pose() returns false). Nothing is allocated per frame.
-import { attitudeTurn, factsOf, holdsThrough } from "./grip.mjs";
+import { attitudeTurn, factsOf, gripPlan, holdsThrough } from "./grip.mjs";
 import { createWrapCache, solvedGrip } from "./grip-solve.mjs";
 import { activeFigure } from "./climb-pose.mjs";
 
@@ -343,8 +343,16 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     return false;
   }
 
+  //: How many hands a swing of ``sku`` takes at your strength (0: it does not swing): rules only.
+  const swings = new Map();
+  function swingHands(sku) {
+    const key = `${sku}|${Math.round(strength() / 5)}`;
+    if (!swings.has(key)) { if (swings.size > C.cache) swings.clear(); const f = factsFor(sku), p = f && f.actions.includes("swing") ? gripPlan(R, f, { strength: strength(), action: "swing" }) : null; swings.set(key, p?.ok ? p.active.needs : 0); }
+    return swings.get(key);
+  }
+
   return {
-    holderFor, release, pose, step, act, jolt, heldShape, setData, stats,
+    holderFor, release, pose, step, act, jolt, heldShape, setData, stats, swingHands,
     get held() { return cur?.sku || null; },
     get plan() { return cur?.got?.plan || null; },
     get blocked() { return state.blocked; },
