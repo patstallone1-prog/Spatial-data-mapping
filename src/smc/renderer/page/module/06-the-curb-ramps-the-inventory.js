@@ -501,6 +501,24 @@ function arrowFor(kind) {
 const paintedArrows = [];
 
 //: What a turn:lanes token means, reduced to the arrows this draws.
+//: A lane line's run cut for the approach to a junction with turn lanes: [{points, dash}] -- the
+//: stretch by the way's end (``turn``, ``turn_fwd``: the forward lanes' arrows are there) and by
+//: its start (``turn_back``) solid, the rest broken. A run that does not reach an end of the way
+//: (the line stops for a crossing mid-block) stays broken.
+var LANE_SOLID_APPROACH_M = 20.0;
+function laneLineApproach(points, way) {
+  const total = wayLength(points);
+  if (!(total > LANE_SOLID_APPROACH_M * 1.5)) return [{ points, dash: true }];
+  const ends = way.points, near = (p, q) => { const [ax, ay] = xy(p[0], p[1]), [bx, by] = xy(q[0], q[1]); return Math.hypot(ax - bx, ay - by) < 45; };
+  const atEnd = (way.turn || way.turn_fwd) && near(points[points.length - 1], ends[ends.length - 1]);
+  const atStart = way.turn_back && near(points[0], ends[0]);
+  if (!atEnd && !atStart) return [{ points, dash: true }];
+  const out = [], a = atStart ? LANE_SOLID_APPROACH_M : 0, b = atEnd ? LANE_SOLID_APPROACH_M : 0;
+  if (a) out.push({ points: trimWayEnds(points, 0, total - a), dash: false });
+  out.push({ points: trimWayEnds(points, a, b), dash: true });
+  if (b) out.push({ points: trimWayEnds(points, total - b, 0), dash: false });
+  return out.filter((part) => part.points && part.points.length >= 2);
+}
 function arrowKind(token) {
   const parts = String(token || "").split(";").filter(Boolean);
   const has = (n) => parts.some((p) => p.includes(n));
@@ -843,9 +861,52 @@ function fitLaneBands(way, bands, half, along = null) {
 function crossSectionBands(way, along, half) {
   const row = crossSectionRowAt(way, along, half);
   if (!row || row[4] === "u") return null;
-  const bands = row[5].map((b) => ({ kind: CROSS_SECTION_KIND[b[0]] || b[0], width: b[1], dir: b[4] || 0, sub: b[5] || "" }));
+  const bands = row[5].map((b) => ({ kind: CROSS_SECTION_KIND[b[0]] || b[0], width: b[1], dir: b[4] || 0, sub: b[5] || "", grade: b[2] || "" }));
   if (bands.some((b) => b.kind === "unresolved")) return null;
   fitLaneBands(way, bands, half, along);
+  // ---- the lane rule (docs/126) ------------------------------------------------------------
+  // How many lanes: the map's count where it gives one; where it gives none, one each way (one,
+  // on a one-way street) and never more -- an untagged residential street 11.6 m across was
+  // solved as four lanes, or as three all one way (53 of the Marina's streets), and painted so.
+  // How wide: what is left of the street after its parking, bike lanes, buffers and medians,
+  // shared between the lanes, each within LANE_RANGE. Wider than that and a kerb with no
+  // parking known has a parking lane after all; a tagged street short of its count takes back a
+  // parking lane that was only inferred, if the lanes then still fit.
+  {
+    const moving = (b) => b.kind === "travel" || b.kind === "turn";
+    const LANE_RANGE = { min: 2.75, max_untagged: 4.3, max_tagged: 4.9, parking: 2.44 };
+    const tagged = (way.lanes || 0) || ((way.lanes_fwd || 0) + (way.lanes_back || 0));
+    const oneWay = Boolean(way.oneway) && way.oneway !== "no";
+    const laneOf = () => { const n = bands.filter(moving).length; return n ? (2 * half - bands.reduce((t, b) => t + (moving(b) ? 0 : b.width), 0)) / n : 0; };
+    let travel = bands.filter(moving);
+    if (!tagged && travel.length > 1 && !travel.some((b) => b.sub === "shared") && (travel.length > 2 || oneWay || travel[0].dir === travel[1].dir)) {
+      const at = bands.findIndex(moving), dir = travel[0].dir || 1;
+      for (let k = bands.length - 1; k >= 0; k -= 1) if (moving(bands[k])) bands.splice(k, 1);
+      const lane = (d) => ({ kind: "travel", width: 3.35, dir: d, sub: "", grade: "N", ruled: true });
+      bands.splice(at, 0, ...(oneWay ? [lane(dir)] : [lane(-1), lane(1)]));
+    }
+    // (Short of the tagged count beside a parking lane the solver only inferred -- not one the
+    // city's meters or its parking census put there: the lane comes back.)
+    for (let guard = 0; tagged && guard < 2; guard += 1) {
+      travel = bands.filter(moving);
+      if (travel.filter((b) => b.kind === "travel").length >= tagged) break;
+      const k = [0, bands.length - 1].find((i) => bands[i].kind === "parking" && bands[i].grade === "N" && !bands[i].fitted);
+      if (k === undefined) break;
+      const beside = bands[k === 0 ? 1 : k - 1];
+      if (!beside || !moving(beside) || (2 * half - bands.reduce((t, b) => t + (moving(b) ? 0 : b.width), 0) + bands[k].width) / (travel.length + 1) < LANE_RANGE.min) break;
+      bands[k] = { kind: "travel", width: 3.35, dir: beside.dir, sub: "", grade: "N", ruled: true };
+    }
+    // (Lanes wider than a lane is: a kerb with traffic against it has parking after all.)
+    for (const end of [0, 1]) {
+      if (laneOf() <= (tagged ? LANE_RANGE.max_tagged : LANE_RANGE.max_untagged)) break;
+      const edge = end === 0 ? bands[0] : bands[bands.length - 1], n = bands.filter(moving).length;
+      if (!moving(edge) || (laneOf() * n - LANE_RANGE.parking) / n < LANE_RANGE.min) continue;
+      const stall = { kind: "parking", width: LANE_RANGE.parking, dir: 0, sub: "parallel", fitted: true, grade: "N" };
+      if (end === 0) bands.unshift(stall); else bands.push(stall);
+    }
+    // An untagged street of one lane each way is a residential street: no line down its middle.
+    if (!tagged) for (const b of bands) if (moving(b)) b.unmarked = true;
+  }
   const travel = bands.filter((b) => b.kind === "travel" || b.kind === "turn");
   if (!travel.length) return null;
   const fixed = bands.filter((b) => !(b.kind === "travel" || b.kind === "turn")).reduce((sum, b) => sum + b.width, 0);
@@ -869,7 +930,7 @@ function crossSectionBands(way, along, half) {
   const out = [];
   for (const b of bands) {
     const width = (b.kind === "travel" || b.kind === "turn") ? lane : b.width;
-    out.push({ kind: b.kind, dir: b.dir, sub: b.sub, left: edge, right: edge - width });
+    out.push({ kind: b.kind, dir: b.dir, sub: b.sub, left: edge, right: edge - width, ...(b.unmarked ? { unmarked: true } : {}) });
     edge -= width;
   }
   return out;
@@ -894,9 +955,14 @@ function crossSectionMarkKind(a, b) {
   const travelish = (x) => x.kind === "travel" || x.kind === "turn";
   if (travelish(a) && travelish(b)) {
     if (a.sub === "shared" || b.sub === "shared") return null;
-    // Opposing directions meet at the centre: the double yellow. A turn lane in the middle
-    // has a yellow on each side of it.
-    if (a.kind === "turn" || b.kind === "turn" || (a.dir && b.dir && a.dir !== b.dir)) return "centre";
+    // A two-way left-turn lane down the middle (a turn lane of no direction) has, on each side,
+    // a solid yellow toward the through lane and a broken yellow toward itself (MUTCD 3B.03).
+    if (b.kind === "turn" && !b.dir && a.kind !== "turn") return "turn-right";
+    if (a.kind === "turn" && !a.dir && b.kind !== "turn") return "turn-left";
+    // Opposing directions meet at the centre: the double yellow -- on a street the map counts
+    // lanes on. A residential street it does not has no centre line (``unmarked``).
+    if (a.dir && b.dir && a.dir !== b.dir) return a.unmarked && b.unmarked ? null : "centre";
+    if ((a.kind === "turn") !== (b.kind === "turn") && !(a.dir && b.dir)) return "centre";
     return "lane";
   }
   if (a.kind === "bike" || b.kind === "bike") return "edge";

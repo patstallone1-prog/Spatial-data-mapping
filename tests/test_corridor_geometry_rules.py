@@ -2500,7 +2500,9 @@ def test_lanes_are_only_guessed_for_a_street_with_a_name() -> None:
         }.items()
     }
     assert profiles["connector"]["total"] == 0 and not profiles["connector"]["opposing"]
-    assert profiles["avenue"]["total"] == 4 and profiles["avenue"]["opposing"]
+    # (The lane rule, docs/126: a street the map counts no lanes on has one each way and no
+    # centre line, however wide -- it used to be guessed four lanes and a double yellow.)
+    assert profiles["avenue"]["total"] == 2 and not profiles["avenue"]["opposing"]
     assert profiles["tagged"]["total"] == 4, "a lanes tag is believed whatever the name"
     # And the draw loop reads that profile rather than its own arithmetic.
     assert "laneMarkingPaints(laneMarkingProfile(way, road))" in js
@@ -3630,3 +3632,48 @@ def test_the_census_parks_a_block_and_the_lanes_are_rebuilt_from_its_edge() -> N
     assert abs(result["span"][0] - (7.0 - 2.4)) < 1e-9 and abs(result["span"][1] + (7.0 - 2.4)) < 1e-9
     assert result["oneSides"] == [-1]
 
+
+
+def test_the_lane_rule_counts_from_the_map_and_sizes_from_what_is_left() -> None:
+    """docs/126: a street the map counts no lanes on has one each way and no centre line; lanes
+    wider than a lane is put parking at a bare kerb; a tagged street keeps its count where the
+    lanes fit and keeps its lane lines; a two-way left-turn lane has its own yellow pair."""
+    def row(bands):
+        return [[a, 5.8, -5.8, "M", "r", bands] for a in (10, 50)]
+    t = lambda d, k="t": [k, 2.9, "M", 0.8, d]  # noqa: E731
+    untagged = {"kind": "street", "name": "Test Street", "road_m": 11.6, "road_source": "curb_geometry",
+                "xs": row([t(-1), t(-1), t(1), t(1)])}
+    oneway3 = dict(untagged, xs=row([t(1), t(1), t(1)]))
+    tagged = dict(untagged, lanes=4)
+    turn = {"kind": "street", "name": "Test Street", "road_m": 12.0, "road_source": "curb_geometry", "lanes": 3,
+            "xs": [[a, 6.0, -6.0, "M", "r", [["t", 4.0, "M", 0.8, -1], ["n", 4.0, "M", 0.8, 0], ["t", 4.0, "M", 0.8, 1]]] for a in (10, 50)]}
+    wide = {"kind": "street", "name": "Test Street", "road_m": 18.0, "road_source": "curb_geometry", "lanes": 4}
+    parked = dict(wide, road_m=14.0, parking_sides=[1, -1])
+    result = _run_lanes(f"""
+    const shape = (w, half) => {{ const b = crossSectionBands(w, 10, half); if (!b) return null;
+      const marks = []; for (let k = 0; k < b.length - 1; k += 1) marks.push(crossSectionMarkKind(b[k], b[k + 1]));
+      return {{ kinds: b.map((x) => x.kind + (x.dir > 0 ? '+' : x.dir < 0 ? '-' : '')), marks,
+                lanes: b.filter((x) => x.kind === 'travel').map((x) => +(x.left - x.right).toFixed(2)) }}; }};
+    console.log(JSON.stringify({{
+      untagged: shape({json.dumps(untagged)}, 5.8), threeOneWay: shape({json.dumps(oneway3)}, 5.8),
+      tagged: shape({json.dumps(tagged)}, 5.8), turn: shape({json.dumps(turn)}, 6.0),
+      wide: laneMarkingProfile({json.dumps(wide)}, 18.0), parked: laneMarkingProfile({json.dumps(parked)}, 14.0),
+      parkedPaints: laneMarkingPaints(laneMarkingProfile({json.dumps(parked)}, 14.0)).map((m) => m.kind),
+    }}));
+    """)
+    # Four guessed lanes on an untagged street: one each way, parking at both kerbs, no centre line.
+    assert result["untagged"]["kinds"] == ["parking", "travel-", "travel+", "parking"], result["untagged"]
+    assert result["untagged"]["marks"] == [None, None, None]
+    assert all(2.75 <= w <= 4.3 for w in result["untagged"]["lanes"]), result["untagged"]["lanes"]
+    # Three lanes all one way guessed on a two-way untagged street: the same.
+    assert result["threeOneWay"]["kinds"] == ["parking", "travel-", "travel+", "parking"]
+    # The same street tagged four lanes keeps them, with the double yellow and two lane lines.
+    assert result["tagged"]["kinds"] == ["travel-", "travel-", "travel+", "travel+"]
+    assert result["tagged"]["marks"] == ["lane", "centre", "lane"]
+    # A two-way left-turn lane: a yellow pair each side, broken toward the turn lane.
+    assert result["turn"]["marks"] == ["turn-right", "turn-left"], result["turn"]
+    # No cross-section: the tagged count while the lanes fit beside the parking, a pair fewer when not,
+    # and the lane lines are still painted (they were dropped under 2.6 m, leaving the yellow alone).
+    assert result["wide"]["total"] == 4 and result["wide"]["opposing"]
+    assert result["parked"]["total"] == 2 and result["parked"]["tagged"] == 4 and result["parked"]["forward"] == 1
+    assert result["parkedPaints"] == ["centre", "centre"]
