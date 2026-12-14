@@ -8,7 +8,7 @@
 // and centre of its surface, round or square -- joined into one solid; a bar handle is its own
 // capsule. The hand: a palm and five digits of three bones (rules.json handling.grip.hand), each
 // joint bent from the knuckle out until that bone, or one beyond it, meets the surface.
-import { vec as V } from "./grip.mjs";
+import { vec as V, gripPlan, shapeFromProfile } from "./grip.mjs";
 
 const AX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -16,25 +16,42 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 //: touching (m). The work is bounded: 5 digits x 3 joints x (range / step + refine) tests.
 export const SOLVE = Object.freeze({ step: 0.06, refine: 6, touch_m: 0.002, skin_m: 0.0005, open_back: -0.3, samples: 4 });
 
+//: The solid a shape's slices make: between the middles of two like slices the section runs
+//: straight from one to the other; a step (a stem into a shade, a shaft into a head) stays a step.
+function piecesOf(shape) {
+  if (shape._pieces) return shape._pieces;
+  const S = shape.slices, n = S.length, out = [], full = (s) => s.hu > 0 && s.hv > 0;
+  const like = (A, B) => full(A) && full(B) && Math.max(A.hu, B.hu) <= 1.6 * Math.min(A.hu, B.hu) && Math.max(A.hv, B.hv) <= 1.6 * Math.min(A.hv, B.hv);
+  for (let i = 0; i < n; i += 1) {
+    const s = S[i];
+    if (!full(s)) continue;
+    const mid = (s.t0 + s.t1) / 2, before = i > 0 && like(S[i - 1], s), after = i + 1 < n && like(s, S[i + 1]);
+    if (!before) out.push({ t0: s.t0, t1: mid, A: s, B: s });
+    if (after) out.push({ t0: mid, t1: (S[i + 1].t0 + S[i + 1].t1) / 2, A: s, B: S[i + 1] });
+    else out.push({ t0: mid, t1: s.t1, A: s, B: s });
+  }
+  Object.defineProperty(shape, "_pieces", { value: out, enumerable: false });
+  return out;
+}
+
 //: How far ``p`` (in the thing's frame) is from the surface of ``shape``: under 0 inside.
 export function distanceTo(shape, p, only = null) {
   let d = Infinity;
   if (only !== "bars") {
-    const S = shape.slices, n = S.length, L = shape.L, [u, v] = shape.cross, t = p[shape.long];
-    // Between the middles of two slices the section runs straight from one to the other.
-    const x = clamp(((t + L / 2) / L) * n - 0.5, 0, n - 1), i = Math.min(n - 2, Math.floor(x)), k = n > 1 ? x - i : 0;
-    const A = S[Math.max(0, i)], B = S[Math.min(n - 1, i + 1)];
-    const emptyA = !(A.hu > 0 && A.hv > 0), emptyB = !(B.hu > 0 && B.hv > 0);
-    if (!(emptyA && emptyB)) {
-      const P = emptyA ? B : A, Q = emptyB ? A : B;
-      const hu = P.hu + (Q.hu - P.hu) * k, hv = P.hv + (Q.hv - P.hv) * k, cu = P.cu + (Q.cu - P.cu) * k, cv = P.cv + (Q.cv - P.cv) * k;
-      const a = p[u] - cu, b = p[v] - cv;
+    const [u, v] = shape.cross, t = p[shape.long], pu = p[u], pv = p[v];
+    for (const P of piecesOf(shape)) {
+      const dt = t < P.t0 ? P.t0 - t : t > P.t1 ? t - P.t1 : 0;
+      if (dt >= d) continue;
+      const A = P.A, B = P.B, k = A === B ? 0 : clamp((t - P.t0) / (P.t1 - P.t0), 0, 1);
+      const hu = A.hu + (B.hu - A.hu) * k, hv = A.hv + (B.hv - A.hv) * k, a = pu - (A.cu + (B.cu - A.cu) * k), b = pv - (A.cv + (B.cv - A.cv) * k);
       let d2;
-      if ((k < 0.5 ? P : Q).round) { const r = Math.hypot(a / hu, b / hv), m = Math.hypot(a, b); d2 = r > 1e-9 ? m * (1 - 1 / r) : -Math.min(hu, hv); }
+      if ((k < 0.5 ? A : B).round) { const r = Math.hypot(a / hu, b / hv), m = Math.hypot(a, b); d2 = r > 1e-9 ? m * (1 - 1 / r) : -Math.min(hu, hv); }
       else { const qa = Math.abs(a) - hu, qb = Math.abs(b) - hv; d2 = Math.hypot(Math.max(qa, 0), Math.max(qb, 0)) + Math.min(Math.max(qa, qb), 0); }
-      const dt = Math.abs(t) - L / 2;
-      d = dt > 0 || d2 > 0 ? Math.hypot(Math.max(dt, 0), Math.max(d2, 0)) : Math.max(dt, d2);
+      const here = dt > 0 || d2 > 0 ? Math.hypot(dt, Math.max(d2, 0)) : d2;
+      if (here < d) d = here;
     }
+    // (Inside: no deeper than its nearer end.)
+    if (d < 0) d = Math.max(d, Math.abs(t) - shape.L / 2);
   }
   if (only !== "body") for (const bar of shape.bars || []) {
     const ax = bar.axis || AX[bar.along], h = bar.span / 2, rel = V.sub(p, bar.at), s = clamp(V.dot(rel, ax), -h, h);
@@ -46,11 +63,12 @@ export function distanceTo(shape, p, only = null) {
 //: The hand's parts for a wrist at ``w`` with fingers along ``f``, palm facing ``n`` and thumb
 //: side ``a``, its joints bent by ``g`` ([index, middle, ring, pinky, thumb] x 3 rad): the bones
 //: as [from, to] pairs per digit, and the palm's face points.
-export function handParts(H, w, f, n, a, g) {
+export function handParts(H, w, f, n, a, g, just = -1) {
   const base = (df, da, dn = 0) => V.add(V.add(V.add(w, V.mul(f, df)), V.mul(a, da)), V.mul(n, dn));
   const digits = [];
   const names = ["index", "middle", "ring", "pinky"], spread = [0.36, 0.12, -0.12, -0.36];
   for (let k = 0; k < 4; k += 1) {
+    if (just >= 0 && just !== k) { digits.push(null); continue; }
     let at = base(H.palm_l_m, spread[k] * H.palm_w_m, 0), th = 0;
     const bones = [];
     for (let j = 0; j < 3; j += 1) {
@@ -60,18 +78,25 @@ export function handParts(H, w, f, n, a, g) {
     }
     digits.push(bones);
   }
-  // The thumb: from the heel of the palm on the thumb's side, out to that side at rest, closing
-  // round in front of the palm toward the fingers.
-  const d0 = V.norm(V.add(V.add(V.mul(a, 0.8), V.mul(f, 0.55)), V.mul(n, 0.15)));
-  const wv = V.add(V.mul(n, 0.9), V.mul(a, -0.45)), w1 = V.norm(V.sub(wv, V.mul(d0, V.dot(wv, d0))));
+  if (just >= 0 && just !== 4) return { digits, palm: null };
+  // The thumb: from the heel of the palm on its own side. Its first joint brings it round from
+  // beside the palm (at rest) to stand in front of it, opposite the fingers; the two beyond bend
+  // it on over toward them, so that it closes on a bar from the other side.
+  const d0 = V.norm(V.add(V.add(V.mul(a, 0.62), V.mul(f, 0.75)), V.mul(n, 0.12)));
+  // (``g.lean``: how far that stand leans back toward the wrist, round the near side of a thick thing.)
+  const dOpp = V.norm(V.add(V.add(V.mul(n, 0.85), V.mul(f, 0.35 - (g.lean || 0))), V.mul(a, 0.1)));
+  const k0 = clamp(g[4][0] / H.thumb_max[0], -0.3, 1);
+  const d1 = V.norm(V.add(V.mul(d0, 1 - k0), V.mul(dOpp, k0)));
+  const ev = V.add(f, V.mul(n, -0.6)), e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
   let at = base(H.palm_l_m * 0.22, H.palm_w_m * 0.46, 0), th = 0;
   const thumb = [];
   for (let j = 0; j < 3; j += 1) {
-    th += g[4][j];
-    const d = V.add(V.mul(d0, Math.cos(th)), V.mul(w1, Math.sin(th))), to = V.add(at, V.mul(d, H.fingers.thumb[j]));
+    if (j) th += g[4][j];
+    const d = V.add(V.mul(d1, Math.cos(th)), V.mul(e1, Math.sin(th))), to = V.add(at, V.mul(d, H.fingers.thumb[j]));
     thumb.push([at, to]); at = to;
   }
   digits.push(thumb);
+  if (just >= 0) return { digits, palm: null };
   const palm = [];
   for (const df of [0.25, 0.55, 0.85]) for (const da of [-0.4, 0, 0.4]) palm.push(base(H.palm_l_m * df, H.palm_w_m * da, H.palm_t_m / 2));
   return { digits, palm };
@@ -112,7 +137,10 @@ export function solveWrap(shape, placement, H) {
   if (!met) pc = placement.at.slice();
   // Where on the palm the thing sits: across the finger roots for a bar held or hooked, the
   // middle of the palm for a thing lying on it or pressed.
-  const seat = kind === "power" ? 0.78 : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : 0.5;
+  // (A thin bar lies across the finger roots; a thick thing fills the palm.)
+  let thick = 0;
+  if (kind === "power") for (thick = 0.004; thick < 0.12 && dist(V.add(pc, V.mul(n, thick))) < 0; thick += 0.004);
+  const seat = kind === "power" ? 0.78 - 0.26 * clamp((thick / 2 - 0.012) / 0.028, 0, 1) : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : 0.5;
   let wrist = V.sub(V.sub(pc, V.mul(n, H.palm_t_m / 2)), V.mul(f, H.palm_l_m * seat));
   const g = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   // The palm's whole face clear of the surface: backed off the little it takes.
@@ -129,20 +157,39 @@ export function solveWrap(shape, placement, H) {
   const ends = [0, 0, 0, 0, 0];
   for (let k = 0; k < 5; k += 1) {
     const lim = limits(k);
-    for (let j = 0; j < 3; j += 1) {
-      const at = (th) => { g[k][j] = th; return clearance(shape, handParts(H, wrist, f, n, a, g).digits[k], j, r, only); };
+    let stood = false;
+    if (k === 4 && clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < 0) {
+      // The thumb at rest is through it (a thick handle fills the palm): stood in front of the
+      // palm instead, leaning back as far as it takes to be clear, and bent on over from there.
+      for (const lean of [0, 0.25, 0.5, 0.75, 1]) {
+        g.lean = lean; g[4][0] = lim[0];
+        tests += 3 * (SOLVE.samples + 1);
+        if (clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) >= 0) { stood = true; break; }
+      }
+      if (!stood) { g.lean = 0; g[4][0] = 0; }
+    }
+    for (let j = stood ? 1 : 0; j < 3; j += 1) {
+      const at = (th) => { g[k][j] = th; return clearance(shape, handParts(H, wrist, f, n, a, g, k).digits[k], j, r, only); };
       const top = lim[j] * most;
       let lo = 0, c0 = at(0);
       tests += (3 - j) * (SOLVE.samples + 1);
+      let from = SOLVE.step;
       if (c0 < 0) {
-        // Through it already (a straight finger across a bulge): opened back until it is clear.
-        let th = 0;
-        while (th > SOLVE.open_back && c0 < 0) { th -= SOLVE.step / 2; c0 = at(th); tests += (3 - j) * (SOLVE.samples + 1); }
-        g[k][j] = th;
-        continue;
+        // Through it already. Closed on until it is clear (a thumb laid along a stem into what
+        // the stem carries) and closed from there; else opened back (a finger across a bulge).
+        let clear = null;
+        for (let th = SOLVE.step; th <= top + 1e-9; th += SOLVE.step) { tests += (3 - j) * (SOLVE.samples + 1); if (at(th) >= 0) { clear = th; break; } }
+        if (clear === null) {
+          let th = 0;
+          c0 = at(0);
+          while (th > SOLVE.open_back && c0 < 0) { th -= SOLVE.step / 2; c0 = at(th); tests += (3 - j) * (SOLVE.samples + 1); }
+          g[k][j] = th;
+          continue;
+        }
+        lo = clear; from = clear + SOLVE.step;
       }
       let hi = null;
-      for (let th = SOLVE.step; th <= top + 1e-9; th += SOLVE.step) {
+      for (let th = from; th <= top + 1e-9; th += SOLVE.step) {
         tests += (3 - j) * (SOLVE.samples + 1);
         if (at(th) < 0) { hi = th; break; }
         lo = th;
@@ -151,7 +198,9 @@ export function solveWrap(shape, placement, H) {
       for (let i = 0; i < SOLVE.refine; i += 1) { const mid = (lo + hi) / 2; tests += (3 - j) * (SOLVE.samples + 1); if (at(mid) < 0) hi = mid; else lo = mid; }
       g[k][j] = lo;
     }
-    ends[k] = clearance(shape, handParts(H, wrist, f, n, a, g).digits[k], 0, r, only);
+    ends[k] = clearance(shape, handParts(H, wrist, f, n, a, g, k).digits[k], 0, r, only);
+    // (A thumb that closed on nothing rests a little bent, not hooked in the air.)
+    if (k === 4 && ends[4] > SOLVE.touch_m && g[4][1] >= lim[1] * most - 1e-6) { g[4][1] = 0.25; g[4][2] = 0.25; ends[4] = clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only); if (ends[4] < 0) { g[4][1] = 0; g[4][2] = 0; ends[4] = clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only); } }
   }
   // What came of it.
   const parts = handParts(H, wrist, f, n, a, g);
@@ -187,11 +236,12 @@ export function wrapKey(facts, p) {
 }
 //: A wrap as stored (integers: tenths of a millimetre, thousandths, hundredths of a radian).
 export function packWrap(w) {
-  return [w.wrist.map((c) => Math.round(c * 1e4)), w.n.map((c) => Math.round(c * 1000)), w.a.map((c) => Math.round(c * 1000)), w.g.flat().map((c) => Math.round(c * 100)), w.touching + (w.palm ? 8 : 0) + (w.opposed ? 16 : 0)];
+  return [w.wrist.map((c) => Math.round(c * 1e4)), w.n.map((c) => Math.round(c * 1000)), w.a.map((c) => Math.round(c * 1000)), [...w.g.flat(), w.g.lean || 0].map((c) => Math.round(c * 100)), w.touching + (w.palm ? 8 : 0) + (w.opposed ? 16 : 0)];
 }
 export function unpackWrap(rec, side, kind = "power") {
   const [wr, n0, a0, g0, flags] = rec, n = V.norm(n0.map((c) => c / 1000)), a = V.norm(a0.map((c) => c / 1000));
   const g = [0, 1, 2, 3, 4].map((k) => g0.slice(k * 3, k * 3 + 3).map((c) => c / 100));
+  g.lean = (g0[15] || 0) / 100;
   return { side, kind, wrist: wr.map((c) => c / 1e4), n, a, f: side === "R" ? V.cross(n, a) : V.cross(a, n), g, touching: flags & 7, palm: Boolean(flags & 8), opposed: Boolean(flags & 16), inside: 0, stored: true };
 }
 
@@ -225,4 +275,25 @@ export function createWrapCache(H, stored = {}, { cap = 96, perFrame = 1 } = {})
       return w;
     },
   };
+}
+
+//: The grip of ``facts`` with its hands solved: the ladder's best rung, and, if the fingers find
+//: no hold there, the next that holds -- never a third (the cost rule: the precise solve is for
+//: the best one or two). Returns { plan, wraps: { passive: [...], active: [...] | null }, poor }
+//: -- or { plan, pending: true } when a solve had to wait for a later frame, or { plan } refused.
+export function solvedGrip(R, facts, cache, opts = {}, { force = false } = {}) {
+  if (!facts._shape) Object.defineProperty(facts, "_shape", { value: shapeFromProfile(facts), enumerable: false });
+  const shape = facts._shape;
+  let plan = gripPlan(R, facts, opts);
+  for (let attempt = 0; plan.ok && attempt < 2; attempt += 1) {
+    const passive = plan.passive.hands.map((h) => cache.get(facts, shape, h, { force }));
+    const active = plan.active ? plan.active.hands.map((h) => cache.get(facts, shape, h, { force })) : null;
+    if (passive.includes(null) || active?.includes(null)) return { plan, pending: true };
+    const poor = passive.some((w) => !wrapHolds(w));
+    if (!poor || attempt === 1) return { plan, wraps: { passive, active }, poor };
+    const next = gripPlan(R, facts, { ...opts, skip: [...(opts.skip || []), plan.rung] });
+    if (!next.ok) return { plan, wraps: { passive, active }, poor };
+    plan = next;
+  }
+  return { plan };
 }

@@ -12,8 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MeshoptDecoder } from "../docs/vendor/three-0.160.0/examples/jsm/libs/meshopt_decoder.module.js";
-import { SLICES, shapeFromProfile, factsOf, gripPlan, PRECOMPUTE_STRENGTHS } from "../docs/city/grip.mjs";
-import { solveWrap, packWrap, wrapKey } from "../docs/city/grip-solve.mjs";
+import { SLICES, factsOf, gripPlan, PRECOMPUTE_STRENGTHS } from "../docs/city/grip.mjs";
+import { solveWrap, solvedGrip, packWrap, wrapKey } from "../docs/city/grip-solve.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const O = JSON.parse(fs.readFileSync(path.join(root, "docs/city/objects.json"), "utf8"));
@@ -148,27 +148,28 @@ for (const id of Object.keys(O.assets).sort()) {
 
 // The wraps solved ahead: every item that can be held, the best one or two grips of its ladder at
 // the strengths most people have, each hand; stored once per (shape, grip, hand).
-const data = { assets };
-const wraps = {}, stats = { items: 0, refused: 0, solves: 0, ms: 0, worst_ms: 0, poor: [] };
+const data = { assets }, H = R.handling.grip.hand;
+const wraps = {}, stats = { items: 0, refused: 0, solves: 0, ms: 0, worst_ms: 0, poor: [], second: [] };
+// (A cache that keeps everything and writes each solve down as it is made.)
+const cache = { get(facts, shape, h) {
+  const key = wrapKey(facts, h);
+  if (cache.live.has(key)) return cache.live.get(key);
+  const t0 = performance.now(), w = solveWrap(shape, h, H), ms = performance.now() - t0;
+  stats.solves += 1; stats.ms += ms; stats.worst_ms = Math.max(stats.worst_ms, ms);
+  cache.live.set(key, w); wraps[key] = packWrap(w);
+  return w;
+}, live: new Map() };
 for (const sku of Object.keys(R.items)) {
   const it = R.items[sku];
   if (it.kg === undefined || it.service) continue;
   stats.items += 1;
-  const facts = factsOf(R, O, data, sku), shape = shapeFromProfile(facts);
-  for (const strength of PRECOMPUTE_STRENGTHS) for (const action of ["carry", ...facts.actions.filter((a) => a !== "carry")]) {
-    const plan = gripPlan(R, facts, { strength, action });
-    if (!plan.ok) { if (action === "carry" && strength === PRECOMPUTE_STRENGTHS[0]) stats.refused += 1; continue; }
-    for (const h of plan.hands) {
-      const key = wrapKey(facts, h);
-      if (wraps[key]) continue;
-      if ([...h.at, ...h.n, ...h.a, ...h.f].some((x) => !Number.isFinite(x))) throw new Error(`a hand placed nowhere: ${sku} ${action} ${JSON.stringify(h)}`);
-      let w; const t0 = performance.now();
-      try { w = solveWrap(shape, h, R.handling.grip.hand); } catch (error) { throw new Error(`${sku} ${action} ${JSON.stringify(h)} L=${shape.L} n=${shape.slices.length}: ${error.message}`); }
-      const ms = performance.now() - t0;
-      stats.solves += 1; stats.ms += ms; stats.worst_ms = Math.max(stats.worst_ms, ms);
-      if (w.touching < 2 || w.inside > 0.0015) stats.poor.push(`${sku}:${h.rung}:${h.side}:${w.touching}/${(w.inside * 1000).toFixed(1)}mm`);
-      wraps[key] = packWrap(w);
-    }
+  const facts = factsOf(R, O, data, sku);
+  for (const strength of PRECOMPUTE_STRENGTHS) for (const action of facts.actions) {
+    const first = gripPlan(R, facts, { strength, action });
+    const got = solvedGrip(R, facts, cache, { strength, action });
+    if (!got.plan.ok) { if (action === "carry" && strength === PRECOMPUTE_STRENGTHS[0]) stats.refused += 1; continue; }
+    if (first.ok && got.plan.rung !== first.rung && action === "carry" && strength === PRECOMPUTE_STRENGTHS[0]) stats.second.push(`${sku}:${first.rung}>${got.plan.rung}`);
+    if (got.poor && action === "carry" && strength === PRECOMPUTE_STRENGTHS[0]) stats.poor.push(`${sku}:${got.plan.rung}`);
   }
 }
 
@@ -189,3 +190,4 @@ fs.writeFileSync(file, text);
 console.log(`grips.json: ${Object.keys(assets).length} shapes, ${Object.keys(wraps).length} wraps for ${stats.items} items (${stats.refused} refused at strength ${PRECOMPUTE_STRENGTHS[0]}), ${(text.length / 1024).toFixed(0)} KB`);
 console.log(`solves ${stats.solves}, mean ${(stats.ms / Math.max(1, stats.solves)).toFixed(2)} ms, worst ${stats.worst_ms.toFixed(2)} ms; poor: ${stats.poor.length}`);
 if (stats.poor.length) console.log(stats.poor.slice(0, 40).join("  "));
+if (stats.second.length) console.log(`taken on the second rung (no hold on the first): ${stats.second.join("  ")}`);

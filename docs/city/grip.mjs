@@ -100,14 +100,29 @@ export function factsOf(R, O, data, sku) {
   const it = R.items[sku];
   if (!it || it.kg === undefined) return null;
   const Gp = R.handling.grip, H = Gp.hand, ph = physOf(R, sku), D = declaredOf(R, sku);
-  const b = O ? bindingOf(O, sku) : null, profile = b?.asset ? data?.assets?.[b.asset] || null : null;
-  let size, scale = 1;
+  const b = O ? bindingOf(O, sku) : null;
+  let profile = b?.asset ? data?.assets?.[b.asset] || null : null;
+  let size, scale = 1, pistol = null;
   if (profile) { scale = itemScale(O, R, sku, b); size = profile.size.map((mm) => (mm / 1000) * scale); }
   else if (b?.asset && O.assets[b.asset]) { scale = itemScale(O, R, sku, b); size = O.assets[b.asset].dims.map((m) => m * scale); }
   else if (b?.recipe || it.vessel === "plate" || it.vessel === "bowl") { const Lp = Math.max(0.08, ph.length); size = [Lp, Lp * (it.vessel === "bowl" ? 0.4 : 0.22), Lp]; }
   else size = sizeOf(ph);
   size = size.map((s) => Math.max(0.004, s));
-  const long = profile ? profile.long : size.indexOf(Math.max(...size));
+  let long = profile ? profile.long : size.indexOf(Math.max(...size));
+  if (D.handle === "pistol" && profile && profile.long === 1) {
+    // A tool with a grip under its body (a drill): its length is its body's, not the grip's; the
+    // grip is the narrow lower part of its height, and its working end the way the body runs on past it.
+    const Y = profile.l, n = Y.length, ax = size[0] >= size[2] ? 0 : 2, hi = ax === 0 ? 0 : 1, ci = hi + 2, k = scale / 1000;
+    const widest = Math.max(...Y.map((y) => y[hi]));
+    let rows = 0; while (rows < n - 2 && Y[rows][hi] <= widest * 0.62) rows += 1;
+    if (rows >= 2) {
+      const mean = (a, i) => a.reduce((sum, y) => sum + y[i], 0) / a.length, grip = Y.slice(0, rows), body = Y.slice(rows);
+      const at = [0, -size[1] / 2 + (rows * size[1]) / n / 2, 0], mid = profile.min[ax] + profile.size[ax] / 2;
+      at[ax] = (mean(grip, ci) - mid) * k;
+      pistol = { kind: "pistol", from: "model", at, along: 1, span: (rows * size[1]) / n, r: Math.max(0.012, mean(grip, hi === 0 ? 1 : 0) * k), end: Math.sign(mean(body, ci) - mean(grip, ci)) || 1 };
+    }
+    long = size[0] >= size[2] ? 0 : 2; profile = null;
+  }
   const [u, v] = [0, 1, 2].filter((k) => k !== long), L = size[long];
   const S = slicesFor(profile, scale, size, long);
   const area = (s) => (s.round ? Math.PI : 4) * s.hu * s.hv;
@@ -130,10 +145,11 @@ export function factsOf(R, O, data, sku) {
   const longRun = runs.slice().sort((p, q) => (q.t1 - q.t0) - (p.t1 - p.t0))[0] || null;
   let end = 0;
   const kind = D.action || (D.lid ? "spout" : null);
-  if (kind) {
+  if (kind && pistol) end = pistol.end;
+  else if (kind) {
     if (kind === "spout") end = long === 1 ? 1 : highBulk <= lowBulk ? 1 : -1;
     else if (longRun && longRun.t1 - longRun.t0 < L * 0.92) end = (longRun.t0 + longRun.t1) / 2 <= 0 ? 1 : -1;
-    else if (["head", "bristles", "canopy", "lens", "jaws"].includes(kind)) end = highBulk >= lowBulk ? 1 : -1;
+    else if (["head", "bristles", "canopy", "lens", "jaws", "scoop"].includes(kind)) end = highBulk >= lowBulk ? 1 : -1;
     else end = highBulk <= lowBulk ? 1 : -1;
   }
   // Where no hand goes: the working end itself where it cuts, and anything declared sharp or hot.
@@ -150,7 +166,8 @@ export function factsOf(R, O, data, sku) {
     let t0 = r.t0, t1 = r.t1;
     for (const k of keepOff) { if (k.edges) continue; if (k.t0 <= t0 && k.t1 > t0) t0 = Math.min(t1, k.t1); if (k.t1 >= t1 && k.t0 < t1) t1 = Math.max(t0, k.t0); }
     if (t1 - t0 < H.handle_len_m) continue;
-    const distinct = most >= r.area * 1.8 || Boolean(end && share) || Boolean(D.handle === "stick");
+    // (Soft things -- food, cloth, a plant -- have no handle unless one is declared: a fish's tail is not one.)
+    const distinct = D.handle === "stick" || (ph.rigid && (most >= r.area * 1.8 || Boolean(end && share)));
     if (!distinct) continue;
     // (A spout's own neck is the working end, not a handle.)
     if (kind === "spout" && Math.sign((t0 + t1) / 2) === end && Math.abs((t0 + t1) / 2) > L * 0.2) continue;
@@ -159,14 +176,15 @@ export function factsOf(R, O, data, sku) {
   }
   // Over the top: a bar or a loop far thinner than the body below it (a toolbox, a bucket's bail).
   const top = topHandle(profile, scale, size, H);
-  if (top && !D.handle) handles.push(top);
+  if (top && !D.handle && ph.rigid) handles.push(top);
   // Declared, where the shape cannot tell (a ladder's rail is its whole outline; a bag's loops lie flat).
-  if (D.handle && !handles.some((h) => h.from === "model" && (h.kind === D.handle || (D.handle === "pistol" && h.kind === "stick")))) {
+  if (pistol) handles.push(pistol);
+  if (D.handle && !handles.some((h) => h.from === "model" && (h.kind === D.handle || h.kind === "pistol"))) {
     const hd = declaredHandle(D.handle, size, long, L, end, H);
     if (hd) handles.push(hd);
   }
   // A tool whose handle the shape did not show (a model too coarse): the half away from its working end.
-  if (!handles.length && end && share && ["tool", "hand"].includes(ph.hold) && 2 * Math.min(size[u], size[v]) <= dMax * 1.6) {
+  if (!handles.length && end && share && ["tool", "hand"].includes(ph.hold) && Math.min(size[u], size[v]) <= H.wrap_max_m * 1.25) {
     const t0 = end > 0 ? -L / 2 : -L / 2 + L * share, t1 = end > 0 ? L / 2 - L * share : L / 2;
     if (t1 - t0 >= H.handle_len_m) handles.push({ kind: "stick", from: "assumed", t0, t1, r: Math.min(size[u], size[v]) / 2 });
   }
@@ -188,6 +206,8 @@ export function factsOf(R, O, data, sku) {
   // with the road; a tool hangs by its handle, its working end down; the rest as it stands.
   const M = R.handling.materials[ph.material] || {};
   const open = Boolean(it.vessel && it.vessel !== "pack" && it.serve !== "pack");
+  // Open on top (a plate, a bowl, a dish, a cake): no hand goes over it or round its rim.
+  const openTop = Boolean(b?.recipe || it.vessel === "plate" || it.vessel === "bowl" || D.open_top);
   const rest = D.rest || (open || M.spills || ph.material === "plant" || it.vessel === "plate" || it.vessel === "bowl" ? "up"
     : L >= Gp.level_from_m || ph.hold === "shoulder" ? "level"
     : end && handles.length && kind !== "spout" ? "down" : "up");
@@ -207,7 +227,7 @@ export function factsOf(R, O, data, sku) {
     sku, name: ph.name, kg: ph.kg, material: ph.material, legacy: ph.hold, soft: !ph.rigid, fragile: ph.fragile,
     size, long, L, cross: [u, v], scale, asset: b?.asset || null,
     slender: L / Math.max(size[u], size[v], 1e-6), slices: S,
-    cog, action: end ? { kind, end, share } : null, keepOff, off, handles, rest, triggers, lids, actions,
+    cog, openTop, action: end ? { kind, end, share } : null, keepOff, off, handles, rest, triggers, lids, actions,
     declared: D, from: { shape: profile ? "model" : "sized", handle: handles[0]?.from || null },
   };
   Object.defineProperty(f, "off", { enumerable: false });
@@ -220,7 +240,7 @@ function topHandle(profile, scale, size, H) {
   const k = scale / 1000, n = Y.length, areas = Y.map(([a, b]) => a * b), body = Math.max(...areas);
   // The top slices: far less section than the body, one way no thicker than a hand closes round.
   let i = n - 1, rows = 0;
-  while (i >= n / 2 && areas[i] > 0 && areas[i] <= body * 0.3 && 2 * Math.min(Y[i][0], Y[i][1]) * k <= H.handle_d_m[1]) { rows += 1; i -= 1; }
+  while (i >= n / 2 && areas[i] > 0 && areas[i] <= body * 0.15 && 2 * Math.min(Y[i][0], Y[i][1]) * k <= H.bar_d_m) { rows += 1; i -= 1; }
   if (!rows || rows * (size[1] / n) < 0.012) return null;
   const top = Y[n - 1], [ua, va] = [0, 2];   // the cross axes of a slice across height are x and z
   const along = top[0] >= top[1] ? ua : va, span = 2 * Math.max(top[0], top[1]) * k;
@@ -331,7 +351,7 @@ function lineAt(facts, t) {
 //: "climb_up", "climb_down", "push". ``action``: "carry", or one of facts.actions.
 //: Returns { ok, rung, hands: [placements], tried: [{rung, ok, why}], passive, active, transition,
 //: margin, shape, cheap } or { ok: false, reason, tried }.
-export function gripPlan(R, facts, { strength = 20, movement = "walk", action = "carry" } = {}) {
+export function gripPlan(R, facts, { strength = 20, movement = "walk", action = "carry", skip = [] } = {}) {
   const Gp = R.handling.grip, H = Gp.hand, B = bodyOf(R, strength), W = facts.kg * G, mu = muOf(R, facts.material);
   const tried = [], L = facts.L, tc = facts.cog[facts.long];
   const climbing = movement === "climb_up" || movement === "climb_down";
@@ -341,7 +361,9 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const Lx = AX[facts.long], sign = facts.action?.end || 1;
   // The lever of the weight on a wrist holding it at ``t``: how far off the grip it sits, level.
   const leverOf = (t, att = attitude) => Math.abs(tc - t) * (att === "down" ? Math.cos(Math.PI * 55 / 180) : att === "level" || att === "forward" || att === "tipped" ? 1 : att === "hang" ? 0 : facts.long === 1 ? 0.08 : 1);
-  const wrappable = (s) => 2 * Math.min(s.hu, s.hv) <= H.wrap_max_m && Math.min(s.hu, s.hv) > 0;
+  // (Round it: thin enough one way for the thumb to meet the fingers, and no wider the other
+  // than the fingers reach from the palm.)
+  const wrappable = (s) => 2 * Math.min(s.hu, s.hv) <= H.wrap_max_m && 2 * Math.max(s.hu, s.hv) <= H.wrap_reach_m && Math.min(s.hu, s.hv) > 0;
   const enclose = (s) => clamp(1.25 - (2 * Math.min(s.hu, s.hv)) / (H.wrap_max_m * 1.25), 0.45, 1);
   const stick = facts.handles.find((h) => h.kind === "stick" || h.kind === "rail") || null;
   const bar = facts.handles.find((h) => h.at) || null;
@@ -362,9 +384,13 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
       const hand = place(facts, [0, 0, 0, 1], side, "handle", h.kind === "pistol" ? "power" : "hook", h.at, { nb: nI, ab: h.kind === "pistol" ? [0, 1, 0] : V.mul(barAx, side === "R" ? 1 : -1), bar: barAx, share, rung, handle: h.kind });
       return { hand, lever: Math.hypot(h.at[0] - facts.cog[0], h.at[2] - facts.cog[2]) * (h.kind === "pistol" ? 1 : 0.15), hook: h.kind !== "pistol", r: h.r };
     }
-    const half = Math.min(H.palm_w_m, h.t1 - h.t0) / 2, tg = t ?? clamp(tc, h.t0 + half, h.t1 - half), s = sliceAt(facts, tg);
+    // (The whole fist on the handle, and a little clear of what the handle carries.)
+    const half = Math.min(H.palm_w_m + 0.02, h.t1 - h.t0) / 2, tg = clamp(t ?? tc, h.t0 + half, h.t1 - half), s = sliceAt(facts, tg);
     const at = h.offset ? V.add(lineAt(facts, tg), h.offset) : lineAt(facts, tg);
-    const hand = place(facts, q, side, "handle", "power", at, { nb: inward(side), ab: quat.rotate(q, V.mul(Lx, sign)), bar: Lx, snap: !s.round && !h.offset, t: tg, share, rung, handle: h.kind });
+    // The thumb's side toward the working end; with none, toward the end with less beyond the handle.
+    const beyond = (t) => (Math.abs(t) >= L / 2 - 1e-6 ? 0 : (() => { const x = sliceAt(facts, t); return x.hu * x.hv; })());
+    const thumbTo = facts.action ? sign : beyond(h.t1 + 1e-4) <= beyond(h.t0 - 1e-4) ? 1 : -1;
+    const hand = place(facts, q, side, "handle", "power", at, { nb: inward(side), ab: quat.rotate(q, V.mul(Lx, thumbTo)), bar: Lx, snap: !s.round && !h.offset, t: tg, share, rung, handle: h.kind });
     // (Held upright, or hanging from a hand above the weight, the load runs along the handle: friction.)
     return { hand, lever: leverOf(tg, att), hook: att === "level" || att === "forward", r: h.r, slice: s };
   }
@@ -374,9 +400,13 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   function wrapAt(prefer = tc, { top = false } = {}) {
     const half = H.palm_w_m / 2;
     let best = null;
-    for (const s of facts.slices) {
+    const S = facts.slices;
+    for (let i = 0; i < S.length; i += 1) {
+      const s = S[i];
       if (!wrappable(s)) continue;
       const t = clamp(prefer, s.t0, s.t1);
+      // (The whole hand on what it can close round: not half on a part too thick for it.)
+      if (L > H.palm_w_m && S.some((x) => x.hu > 0 && x.t0 < t + half * 0.8 && x.t1 > t - half * 0.8 && !wrappable(x))) continue;
       if (facts.off(t - Math.min(half, L / 2) * 0.6, t + Math.min(half, L / 2) * 0.6)) continue;
       const d = Math.abs(t - prefer) + (top ? 0 : 0);
       if (!best || d < best.d) best = { t, s, d };
@@ -388,8 +418,9 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     return place(facts, q, side, opt.role || "wrap", opt.kind || "power", lineAt(facts, w.t), { nb: opt.nb || inward(side), ab: quat.rotate(q, V.mul(Lx, sign)), bar: Lx, snap: !w.s.round, t: w.t, share: opt.share ?? 1, rung });
   }
   //: A flat hand under it (palm up), under the weight; ``dx`` to one side of it (body's left +).
-  function underHand(side, rung, dx = 0, share = 1) {
-    const inv = quat.inverse(q), down = quat.rotate(inv, [0, -1, 0]), across = quat.rotate(inv, [1, 0, 0]);
+  function underHand(side, rung, dx = 0, share = 1, dz = 0) {
+    const inv = quat.inverse(q), down = quat.rotate(inv, [0, -1, 0]), across = dz ? quat.rotate(inv, [0, 0, 1]) : quat.rotate(inv, [1, 0, 0]);
+    if (dz) dx = dz;
     // The thing's lowest point under its weight, as it is held.
     const reach = Math.abs(down[0]) * facts.size[0] / 2 + Math.abs(down[1]) * facts.size[1] / 2 + Math.abs(down[2]) * facts.size[2] / 2;
     const along = V.dot(facts.cog, down);
@@ -414,6 +445,7 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     },
     wrap_1() {
       if (sharp) return fail("wrap_1", "its edges cut: no hand closes round it");
+      if (facts.openTop && facts.long !== 1) return fail("wrap_1", "open on top: a hand round it would be in it");
       if (!armOK("wrap_1")) return fail("wrap_1", tooHeavy("wrap_1"));
       const w = wrapAt();
       if (!w) return fail("wrap_1", "too thick for one hand to close round");
@@ -467,6 +499,8 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     under_2() {
       if (climbing) return fail("under_2", "a hand is needed to climb");
       if (!armOK("under_2")) return fail("under_2", tooHeavy("under_2"));
+      // (A long thing level with the road: at your side, a hand under it behind its middle and one ahead.)
+      if (attitude === "level" && deep > 1) { const dz = clamp(deep * 0.14, 0.16, 0.3); return pass("under_2", [underHand("R", "under_2", 0, 0.5, -dz), underHand("L", "under_2", 0, 0.5, dz)], { margin: B.lift_kg / facts.kg, side: true }); }
       const dx = clamp(wide * 0.3, 0.06, 0.28);
       return pass("under_2", [underHand("R", "under_2", -dx, 0.5), underHand("L", "under_2", dx, 0.5)], { margin: B.lift_kg / facts.kg, chest: true });
     },
@@ -503,6 +537,8 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   let chosen = null;
   const alternates = [];
   for (const r of order) {
+    // (A rung the wrap solve found no hold on: grip-solve.mjs solvedGrip.)
+    if (skip.includes(r)) { tried.push({ rung: r, ok: false, why: "the fingers found no hold there" }); continue; }
     const got = rungs[r]();
     if (!got) continue;
     if (!chosen) chosen = got; else { alternates.push(got); break; }   // (the next that holds: the solve's fallback)
@@ -515,6 +551,7 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   // ---- 3. the states ------------------------------------------------------------------------------
   const two = chosen.hands.length === 2;
   const carryAt = chosen.grounded ? [0, tall / 2, 0.42 + deep / 2]
+    : chosen.side ? [-(0.16 + Math.min(0.3, wide / 2)), 0.92, 0.08]
     : chosen.chest ? [0, 1.02 + Math.min(0.12, tall * 0.2), 0.14 + deep / 2]
     : two ? (facts.rest === "level" && L > 1 ? [-0.24, 0.86, 0.12] : [0, 0.98, 0.26 + deep / 2])
     : chosen.rung === "under_1" ? [-0.2, 1.02, 0.28] : null;
@@ -600,8 +637,10 @@ function actionState(R, facts, plan, B, K) {
 //: A second hand under the fore part of a thing held out (aiming): palm up, ahead of the first.
 function placeSupport(facts, q, first) {
   const inv = quat.inverse(q), sign = facts.action?.end || 1, L = facts.L;
-  const t = clamp((first.t ?? 0) + sign * Math.max(0.09, L * 0.3), -L / 2 + 0.03, L / 2 - 0.03);
-  if (facts.off(t - 0.03, t + 0.03)) return null;
+  let t = clamp((first.t ?? first.at[facts.long]) + sign * Math.max(0.09, L * 0.3), -L / 2 + 0.03, L / 2 - 0.03);
+  // (Short of the working end: under the body just behind it.)
+  for (const k of facts.keepOff) if (!k.edges && t + 0.03 > k.t0 && t - 0.03 < k.t1) t = sign > 0 ? k.t0 - 0.035 : k.t1 + 0.035;
+  if (facts.off(t - 0.03, t + 0.03) || Math.abs(t - (first.t ?? first.at[facts.long])) < 0.05) return null;
   const s = sliceAt(facts, t), down = quat.rotate(inv, [0, -1, 0]), at = [0, 0, 0];
   at[facts.long] = t; at[facts.cross[0]] = s.cu; at[facts.cross[1]] = s.cv;
   const reach = Math.abs(down[facts.cross[0]]) * s.hu + Math.abs(down[facts.cross[1]]) * s.hv;
