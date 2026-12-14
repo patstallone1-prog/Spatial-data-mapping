@@ -1,4 +1,4 @@
-// Names by heritage and sex (docs/126): a household's surname and its members' first names as the
+// Names by heritage and sex (docs/127): a household's surname and its members' first names as the
 // people of San Francisco's neighbourhoods have them, so a Russian Hill family of Chinese heritage
 // is not a "Garcia" and the Marina's are not all "Alex". Short common lists, drawn evenly; a name
 // is never a claim about anyone real.

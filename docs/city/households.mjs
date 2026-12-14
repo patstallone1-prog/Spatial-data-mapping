@@ -65,7 +65,7 @@ function membersFor(H, hid, kind, size, r, ra = null, hr = null) {
   const T = H.tract || null, mix = T?.profile?.heritage || null;
   const own = mix && hr ? weightedPick(hr, mix) : null;
   const surname = surnameFor(su, own);
-  // Each member's sex (docs/126), from a draw of its own: a couple is of the same sex now and then.
+  // Each member's sex (docs/127), from a draw of its own: a couple is of the same sex now and then.
   const sr = rng(hid, "sex"), coin = () => (sr() < 0.5 ? "f" : "m");
   const person = (relation, age, sur = surname, heritage = own, sex = coin()) => out.push({ hh: hid, relation, sex, first: firstNameFor(r(), sex, heritage), surname: sur, age, adult: age >= 18, ...(heritage ? { heritage } : {}) });
   const partnerSex = () => (sr() < SAME_SEX_COUPLE ? out[0].sex : out[0].sex === "f" ? "m" : "f");

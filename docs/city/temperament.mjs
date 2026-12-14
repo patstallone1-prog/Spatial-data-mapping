@@ -48,7 +48,7 @@ export function temperamentOf(p) {
 }
 export const STEADY_TEMPERAMENT = Object.freeze({ nerve: 0.5, temper: 0.5, patience: 0.5, care: 0.5, civic: 0.5 });
 
-//: Who someone is, in a word (docs/126): a named type read off their temperament and two traits
+//: Who someone is, in a word (docs/127): a named type read off their temperament and two traits
 //: of their own -- how much they like company (``social``) and how carefully they spend
 //: (``thrift``), each a share from their id. The type is what the profile page and the talk say;
 //: ``social`` and ``thrift`` change their days (fleet.mjs Roster.house: how readily they go out,

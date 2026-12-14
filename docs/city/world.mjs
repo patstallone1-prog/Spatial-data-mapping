@@ -751,7 +751,7 @@ export class CityWorld {
     if (a.attrs.serviceBay) throw new CityError("The vehicle is checked into a repair bay.");
     if (["ground","relay"].includes(a.attrs.serviceFault)) throw new CityError("The low-voltage power circuit needs repair.");
     if (a.attrs.in_shop_until > this.now) throw new CityError(`it is in the body shop until ${new Date(a.attrs.in_shop_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
-    // A car at a meter pays for the time it stayed as it leaves (docs/126: "charge based on time
+    // A car at a meter pays for the time it stayed as it leaves (docs/127: "charge based on time
     // entered, auto charge and notify when you leave"), less any time already paid for.
     const meter = this.meterOnLeaving(p, vehicle);
     p.driving = { vehicle, since: this.now, km: 0 };

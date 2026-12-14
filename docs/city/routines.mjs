@@ -253,7 +253,7 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   const schoolDay = weekday >= 1 && weekday <= 5;
   const ready = routine.ready_minutes;
   const chance = (p) => r() < Math.min(0.9, (p || 0) * (person.outgoing || 1));
-  // (The thrifty eat out less, the free-spending more: temperament.mjs personalityOf, docs/126.)
+  // (The thrifty eat out less, the free-spending more: temperament.mjs personalityOf, docs/127.)
   const mealOut = routine.meal_out_chance * (Number.isFinite(person.thrift) ? 1.3 - 0.6 * person.thrift : 1);
   const pace = (person.pace || 1.3) * 60;
   // Minutes on foot from one place to another (a rough figure, for leaving in time).

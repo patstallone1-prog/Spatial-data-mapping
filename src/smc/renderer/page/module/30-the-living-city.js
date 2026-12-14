@@ -353,7 +353,7 @@ let cityDistrictKey = null;
 //: fetched on the way into City mode and laid under the first window's own ways: the district is
 //: built once for all four neighbourhoods -- their people, their places, one street graph, so a
 //: trip from the Marina to Polk is one trip -- and never built again under the people in it
-//: (docs/126). A later window only measures its streets' widths from its drawn kerbs.
+//: (docs/127). A later window only measures its streets' widths from its drawn kerbs.
 let cityAreaWays = null, cityAreaWaysState = "none";
 function loadCityAreaWays() {
   if (cityAreaWaysState === "loading" || cityAreaWaysState === "ready") return;

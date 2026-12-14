@@ -1,4 +1,4 @@
-"""City mode's whole-area ways (tools/build_city_area_ways.py, docs/126): the four neighbourhoods'
+"""City mode's whole-area ways (tools/build_city_area_ways.py, docs/127): the four neighbourhoods'
 buildings and streets, only the fields the living city reads, nothing from the neighbourhoods
 round them past a border street's far kerb."""
 

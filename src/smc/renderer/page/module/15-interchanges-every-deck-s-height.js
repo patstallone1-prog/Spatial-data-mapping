@@ -1649,10 +1649,23 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
               const line = paintedLine(bar, ISLAND_PAINT.hatch_w_m, 0xd8a92e, roadTop + 0.02);
               if (line) addMerged("marking:centre", line, "marking");
             }
+          } else if (mark.kind === "turn-left" || mark.kind === "turn-right") {
+            // Beside a two-way left-turn lane: a solid yellow toward the through lane, a broken
+            // yellow toward the turn lane (left of travel is the positive offset).
+            const dense = densifyWay(run, ISLAND_PAINT.step_m), inner = mark.kind === "turn-left" ? 1 : -1;
+            for (const side of [1, -1]) for (const piece of kbPaintAroundIslands(offsetWay(dense, side * apart), "centre").runs) {
+              const line = paintedLine(piece, MARK_W, 0xd8a92e, roadTop + 0.02, side === inner ? { dash: true } : {});
+              if (line) addMerged("marking:centre", line, "marking");
+            }
           } else {
             for (const piece of kbPaintAroundIslands(run, mark.kind === "lane" ? "lane" : "edge").runs) {
-              const line = paintedLine(piece, MARK_W, 0xdfe3e0, roadTop + 0.015, mark.kind === "lane" ? { dash: true } : {});
-              if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+              // A lane line is broken; solid for the last LANE_SOLID_APPROACH_M to a junction where
+              // the way has turn lanes (no changing lanes beside the arrows).
+              const parts = mark.kind === "lane" && (way.turn || way.turn_fwd || way.turn_back) ? laneLineApproach(piece, way) : [{ points: piece, dash: mark.kind === "lane" }];
+              for (const part of parts) {
+                const line = paintedLine(part.points, MARK_W, 0xdfe3e0, roadTop + 0.015, part.dash ? { dash: true } : {});
+                if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+              }
             }
           }
         }

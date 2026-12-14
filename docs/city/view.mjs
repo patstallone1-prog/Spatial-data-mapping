@@ -213,7 +213,7 @@ export function bodyFor(person, cache) {
   let height, build, female = null;
   if (age < 18) { height = Math.max(1.0, Math.min(1.85, 0.78 + age * 0.06 + g * 0.05)); build = 0.82 + r() * 0.12; }
   else {
-    // (Their own sex where their household gave them one -- households.mjs, docs/126; the draw is
+    // (Their own sex where their household gave them one -- households.mjs, docs/127; the draw is
     // made either way, so the rest of a body comes out as it did.)
     const coin = r();
     female = person.sex ? person.sex === "f" : coin < 0.5;
@@ -565,7 +565,7 @@ export async function startCity(ctx) {
     district.lotCount = -1; district.lotsAt = -1e9; syncLots(0);
     if (!district.drivers) district.drivers = new Drivers(streets, { ...TRAFFIC, main_green_share: R.traffic?.main_green_share ?? 0.5 });
     else { district.drivers.streets = streets; district.drivers.cars.clear(); district.drivers.boxes.clear(); district.drivers.claims.clear(); }
-    // (A block with this many in a lane is gone round as a jam is: fleet.mjs Drivers.reroute, docs/126.)
+    // (A block with this many in a lane is gone round as a jam is: fleet.mjs Drivers.reroute, docs/127.)
     district.drivers.laneCap = R.density?.lane_block_cap || 0;
     // The visitors' cars: so many to a place by how busy the district is (rules.json density).
     const [clon, clat] = ctx.toLonLat(me().x, me().z);
@@ -11906,7 +11906,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
         if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
-        // Who they are, in a word (temperament.mjs personalityOf, docs/126).
+        // Who they are, in a word (temperament.mjs personalityOf, docs/127).
         const pers = personalityOf(roster?.people?.get(p.id) || p);
         if (pers) out.push(h("p", { className: "note", textContent: `${pers.label}: ${PERSONALITIES[pers.type].about}.` }));
         if (a.meters?.length) out.push(h("p", { className: "note", textContent: `Meters today: ${a.meters.map((m) => `${m.minutes} min${m.name ? ` at ${m.name}` : ""}, ${R.fmt(m.amount)}`).join("; ")}.` }));
@@ -12295,10 +12295,10 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     shopTake: (sku) => { const it = floor.itemsNear(me(), 60).find((x) => x.sku === sku); return it ? floor.take(it) : Promise.resolve({ ok: false, error: "none on the shelves" }); },
     jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
     //: (For checks: the cars driving on each block round you -- moving, in each lane -- as the
-    //: drivers last stepped them; docs/126 holds the street's share to 1-2 and a lane to 8.)
+    //: drivers last stepped them; docs/127 holds the street's share to 1-2 and a lane to 8.)
     trafficCount: (reach) => ({ ...trafficCount(reach), gated: trafficGate.turned }),
     //: Who is followed, by neighbourhood: heritage, sex, personality and how many work outside
-    //: their own neighbourhood (docs/126, for checks).
+    //: their own neighbourhood (docs/127, for checks).
     peopleMix: () => {
       const roster = district.roster;
       if (!roster) return null;
@@ -12313,7 +12313,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       }
       return out;
     },
-    //: The meters' take today from the people near you (fleet.mjs City.meterTake, docs/126).
+    //: The meters' take today from the people near you (fleet.mjs City.meterTake, docs/127).
     meterTake: () => (district.city ? district.city.meterTake(timeAt(gameNow()).day) : null),
     //: A new window drawn round you (City mode): the streets' widths there from its drawn kerbs,
     //: without building the district again (people.mjs Streets.calibrate).

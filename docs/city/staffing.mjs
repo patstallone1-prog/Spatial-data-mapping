@@ -22,7 +22,7 @@ import { hash32 } from "./people.mjs";
 
 export const STAFFING = {
   reach_home_m: 1500, reach_move_m: 1200, pay_band: 0.15, switch_days: 182, switch_chance: 0.5, replay_periods: 3,
-  //: The shortages filled (docs/126, the owner 2026-12-13: "latering some npc's jobs to better
+  //: The shortages filled (docs/127, the owner 2026-12-13: "latering some npc's jobs to better
   //: fill whats available in actual stores ... draw from overemployed industry and if nowhere has
   //: enough take from office buildings which no one sees anyway"): a seat in a shop, café, bar or
   //: the like that nobody of its trade holds is taken by a worker of a trade with more workers

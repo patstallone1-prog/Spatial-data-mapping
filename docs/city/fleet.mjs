@@ -274,7 +274,7 @@ export class Roster {
     this.version += 1;
     return added;
   }
-  //: Over the whole of City mode's area (docs/126) the homes are housed round where you are, not
+  //: Over the whole of City mode's area (docs/127) the homes are housed round where you are, not
   //: all at once: their people are made the same each time from the home and its flats (ids,
   //: names, trades and households are the home's), so a home let go and housed again is the same
   //: people. ``setRing(focus, {house, keep})`` turns it on: homes within ``house`` metres of the
@@ -423,7 +423,7 @@ export class Roster {
         if (m.heritage) p.heritage = m.heritage;
         if (m.sex) p.sex = m.sex;
         if (tract) p.tract = tract.tract;
-        // Who they are (temperament.mjs personalityOf, docs/126): the sociable go out more, the
+        // Who they are (temperament.mjs personalityOf, docs/127): the sociable go out more, the
         // homebodies less.
         const pers = personalityOf(p);
         p.personality = pers.type; p.outgoing = outgoing * socialOuting(pers); p.thrift = pers.thrift;
@@ -1785,7 +1785,7 @@ export class City {
       members: hh.members.map((m) => ({ name: `${m.first} ${m.surname}`, relation: m.relation, age: m.age, id: `npc:${p.home}:${m.k}` })) } : null,
       relation: p.relation || null, age: p.age, routine: type, career, books, travel: p.car ? "drive" : p.bike ? "bike" : "walk", milestones: stops, next };
   }
-  //: The meters a day's driving paid (docs/126): each stop driven to whose kerb has one of SFMTA's
+  //: The meters a day's driving paid (docs/127): each stop driven to whose kerb has one of SFMTA's
   //: meters (``meterAt``, set by the view from the meters' inventory), charged by the minutes the
   //: car stood there at the meter's rate -- as the player is (world.mjs meterOnLeaving). Not home,
   //: not a garage. [{place, minutes, amount}]
@@ -2935,7 +2935,7 @@ export class City {
   //: held up by the whole district at once: null until the pass is done.
   scanBegin(ms, focus, reach, parkedReach = 180) {
     this.through ??= 1;
-    // Over the whole of City mode's area (docs/126) the residents are many times one district's:
+    // Over the whole of City mode's area (docs/127) the residents are many times one district's:
     // only those whose home or work is within ``scan_ring_m`` past the reach are looked at -- the
     // rest are at home, at work or on their way in another neighbourhood, and their days are not
     // planned (a plan for every one of 78,000 was a gigabyte). Visitors and commuters, who come in
@@ -4603,7 +4603,7 @@ export class Drivers {
       const lanes = laneCount(route, j), on = (lanesOn.get(edgeKey(route, j)) || []).filter((o) => o.v < 0.7 && o.id !== c.id);
       const long = on.filter((o) => o.stood > T.jam_min_s).length * 6.5 / lanes >= T.jam_share * (s[j + 1] - s[j]);
       // (And a block with ``laneCap`` in one of its lanes already: full, whether moving or not --
-      // the owner's "never more than approx 8 cars in a lane per block", docs/126.)
+      // the owner's "never more than approx 8 cars in a lane per block", docs/127.)
       let full = false;
       if (this.laneCap) {
         const per = new Map();

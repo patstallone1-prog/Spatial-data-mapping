@@ -1508,7 +1508,7 @@ function laneMarkingProfile(way, road = renderedRoadWidth(way)) {
       const backward = travel.filter((b) => b.dir === -1).length;
       const shared = travel.some((b) => b.sub === "shared");
       return { oneway, total: travel.length, forward, backward,
-               opposing: !oneway && !shared && backward > 0 && forward > 0,
+               opposing: !oneway && !shared && backward > 0 && forward > 0 && !travel.some((b) => b.unmarked),
                road, left: travel[0].left, right: travel[travel.length - 1].right,
                travel: travel[0].left - travel[travel.length - 1].right, fromCrossSection: true };
     }
@@ -1532,8 +1532,22 @@ function laneMarkingProfile(way, road = renderedRoadWidth(way)) {
   const inferredTotal = explicitTotal || !named ? 0
     : travel >= 13.8 ? 4 : travel >= 9.0 ? 2 : travel >= 6.2 && oneway ? 2 : 1;
   const total = explicitTotal || inferredTotal;
-  const opposing = !oneway && (explicitTotal ? total >= 2 : named && travel >= 5.6);
-  return { oneway, total, forward, backward, opposing, road, left, right, travel };
+  // A centre line on a street the map counts lanes on; an untagged one is a residential street
+  // and has none (the lane rule, module 06), nor more than one lane each way.
+  const opposing = !oneway && explicitTotal >= 2;
+  if (!explicitTotal) return { oneway, total: Math.min(total, oneway ? 1 : 2), forward, backward, opposing, road, left, right, travel };
+  // The lanes that fit (the lane rule): the tagged count while each is LANE_FIT_MIN_M or more in what is
+  // left beside the parking; fewer -- from the direction with more, one each way the least -- when
+  // not. (Four tagged lanes between two rows of parked cars came to 2.3 m each, under the least a
+  // lane line was drawn for, so the street got its centre line and nothing else.)
+  // (The same count the city's traffic drives: settleParkingLanes' ``lanes_fit``, module 06 --
+  // the least width and the pair at a time are its own.)
+  const least = typeof LANE_FIT_MIN_M !== "undefined" ? LANE_FIT_MIN_M : 2.9;
+  let n = total;
+  while (n > (oneway ? 1 : 2) && travel / n < least) n -= oneway ? 1 : 2;
+  const pairs = oneway ? 0 : Math.round((total - n) / 2);
+  const fwd = oneway ? n : Math.max(1, forward - pairs), back = oneway ? 0 : Math.max(1, n - Math.max(1, forward - pairs));
+  return { oneway, total: n, forward: fwd, backward: back, opposing, road, left, right, travel, tagged: total };
 }
 
 function laneMarkingProfileChanged(a, b) {
@@ -1751,7 +1765,7 @@ function laneMarkingPaints(profile) {
   const right = profile.right ?? -profile.road / 2;
   const travel = left - right;
   const laneWidth = profile.total ? travel / profile.total : 0;
-  if (profile.total >= 2 && laneWidth >= 2.6) {
+  if (profile.total >= 2 && laneWidth >= 2.55) {
     for (let i = 1; i < profile.total; i += 1) {
       if (profile.opposing && i === (profile.backward || Math.floor(profile.total / 2))) continue;
       const offset = left - i * laneWidth;
