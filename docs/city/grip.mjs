@@ -559,7 +559,7 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const carryAt = chosen.grounded ? [0, tall / 2, 0.42 + deep / 2]
     : chosen.side ? [-(0.16 + Math.min(0.3, wide / 2)), 0.92, 0.08]
     : chosen.chest ? [0, 1.02 + Math.min(0.12, tall * 0.2), 0.14 + deep / 2]
-    : two ? (facts.rest === "level" && L > 1 ? [-0.24, 0.86, 0.12] : [0, 0.98, 0.26 + deep / 2])
+    : two ? (facts.rest === "level" && L > 1 ? [-0.24, 0.86, 0.12] : [0, 1.05, 0.14 + deep / 2])
     : chosen.rung === "under_1" ? [-0.2, 1.02, 0.28] : null;
   const passive = { attitude, turn: q, lead: carryAt ? "object" : "wrist", at: carryAt, hands: chosen.hands, firm: clamp(1 / (chosen.margin || 1), 0.25, 1), chest: Boolean(chosen.chest), balanced: Boolean(chosen.balanced) };
   const plan = {

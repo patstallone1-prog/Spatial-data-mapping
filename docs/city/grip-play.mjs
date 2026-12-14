@@ -163,7 +163,7 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     seat(drawn, false); holder.add(drawn);
     const look = holder.userData.look || sku;
     if (kit && facts.asset) kit.build(look).then((g) => { if (!g) return; holder.remove(drawn); seat(g); holder.add(g); holder.userData.dressedAs = sku; }).catch(() => {});
-    cur = { sku, facts, got: null, holder, dirs: null, k: 0, action: null, until: 0, raised: 0, planFor: null, said: 0, probe: 0, away: false };
+    cur = { sku, facts, got: null, holder, dirs: null, k: 0, action: null, until: 0, raised: 0, planFor: null, said: -1e9, probe: -1e9, doing: null };
     holder.userData.grip = true;
     resolve();
     return holder;
@@ -172,9 +172,11 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
   //: The plan and wraps for what is held, for how you are moving and what you are doing with it.
   function resolve() {
     if (!cur) return null;
-    const mv = movement(), key = `${Math.round(strength() / 5)}|${mv}|${cur.action || "carry"}`;
+    // (Settling back from an action, its plan stands until the hands are back in the carry.)
+    cur.doing = cur.action || (cur.k > 0 ? cur.doing : null);
+    const mv = movement(), doing = cur.doing || "carry", key = `${Math.round(strength() / 5)}|${mv}|${doing}`;
     if (cur.got && cur.planFor === key && !cur.got.pending) return cur.got;
-    let got = solvedGrip(R, cur.facts, cache, { strength: strength(), movement: mv, action: cur.action || "carry" });
+    let got = solvedGrip(R, cur.facts, cache, { strength: strength(), movement: mv, action: doing });
     // (An action it cannot do this way, or a way of moving it cannot be held in: as carried.)
     if (!got.plan.ok && got.plan.carry) got = solvedGrip(R, cur.facts, cache, { strength: strength(), movement: mv });
     if (!got.plan.ok && mv !== "walk") got = solvedGrip(R, cur.facts, cache, { strength: strength() });
@@ -251,6 +253,7 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     // The way between the carry and the action.
     if (cur.until && t0 > cur.until) { cur.action = null; cur.until = 0; }
     const T = plan.transition, goal = A && cur.action ? 1 : 0;
+    if (!A) cur.k = 0;
     cur.k += Math.sign(goal - cur.k) * Math.min(Math.abs(goal - cur.k), dt / Math.max(0.05, goal ? T?.dur_s || 0.3 : T?.settle_s || Gp.transition.settle_s));
     const active = Boolean(A && cur.k > 0.5), hands = active ? A.hands : P.hands, wraps = active ? got.wraps.active : got.wraps.passive, dirs = active ? cur.dirs.active : cur.dirs.passive;
     ctx.avatar.updateMatrixWorld(true);
