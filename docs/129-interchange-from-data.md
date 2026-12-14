@@ -59,7 +59,7 @@ repo; they read `kerbsideDeckCheck()` and `kerbside.shoot()`.
 
 ## What the pictures show
 
-Pictures 01 to 05 are the whole interchange from above and from four corners; 06 and 07 stand
+Pictures (run 2 before the fixes, run 5 after): 01 to 05 are the whole interchange from above and from four corners; 06 and 07 stand
 under the place where most decks stack; 08 and 09 are a driver's eye on a ramp; 10 and 11 are the
 two lowest deck-over-deck crossings from the side; 12 is the stack from the street; 13 and 14 are
 the longest stretch where two decks run one over the other.
@@ -115,20 +115,44 @@ covered car park):
 
 | | run 2 | run 3 | after (run 5) |
 |---|---|---|---|
-| code | before the pier rule | `old15` (before the gore, clearance and joins fixes) | latest |
-| crossings | 109 (5 were car-park floors) | 104 | see below |
-| wrong order | 0 | 0 | |
-| same layer, crossing | 3 | 3 | |
-| intersecting (clear < 0) | 3 | 2 | |
-| under 4.6 m | 9 | 6 | |
-| ≥ 4.6 m | 97 | 96 | |
-| lowest clearance, deck over deck | -1.2 m | -1.2 m (3.8 m without same-layer) | |
-| joins, step > 10 cm | 0 of 25 | 0 of 25 | |
-| open ends next to a road, step > 50 cm | n/a | 15 of 32 | |
-| piers through a deck | 33 | 10 | |
-| piers in a lane below | 10 | 0 | |
-| elevated deck / > 25 m from support | 8,321 m / 390 m | 8,321 m / 507 m | |
-| decks with lane lines / parapet | 20 / 34 of 34 | (not counted: world missing) | |
+| code | before the pier rule | `old15` (before the gore, clearance and joins fixes) | 8af0fa51e (latest) |
+| crossings | 109 (5 were car-park floors) | 104 | 104 |
+| wrong order | 0 | 0 | 0 |
+| same layer, crossing | 3 | 3 | 3 |
+| intersecting (clear < 0) | 3 | 2 | 3 (all three same-layer pairs) |
+| under 4.6 m | 9 | 6 | 2 (both Silver Avenue) |
+| ≥ 4.6 m | 97 | 96 | 99 |
+| lowest clearance, deck over deck | -1.2 m | -1.2 m (3.8 m without same-layer) | -1.2 m (8.4 m without same-layer) |
+| joins, step > 10 cm | 0 of 25 | 0 of 25 | 0 of 25 |
+| open ends next to a road, step > 50 cm | n/a | 15 of 32 (up to 26 m) | 6 of 32 (up to 15.5 m) |
+| piers through a deck | 33 | 10 | 12 |
+| piers in a lane below | 10 | 0 | 0 |
+| elevated deck / > 25 m from support | 8,321 m / 390 m | 8,321 m / 507 m | 8,501 m / 408 m |
+| decks with lane lines / parapet | 20 / 34 of 34 | (not counted: world missing) | 21 / 35 of 35 |
+
+Solver's own report (`DECK_LEVEL_REPORT`, its own crossings only): run 3 lowest clearance 5.0 m,
+steepest grade 12.2%; run 5 lowest clearance 6.6 m, but **steepest grade 35.9%** (27.9% where it
+had to clear something). Keying the joins by the mapped node tied short decks to neighbours they
+had lost before; one of them now climbs between two very different heights over a short length.
+That is reported, not hidden, and is a new fault the latest fix brought in: the next step is to
+let such a deck's end move along its neighbour (or lower the neighbour) rather than steepen.
+
+What the latest fixes did, read from the table: the layer-4 deck over layer 3 (513702092 over
+513702091) went from 3.8 m to clear; crossings under 4.6 m went from 6 to 2 (the two James Lick
+over Cortland Avenue crossings now clear); ramp ends left hanging next to a road went from 15 to
+6 and the worst step from 26 m to 15.5 m. The same-layer gore rule did not change the three
+intersecting pairs: in the page they still meet at -1.2 m. Either they are not gores in the
+recentred page data (the check found no shared node between them), or the solver's rule keys
+them by a node they do not share; not settled.
+
+What run 5's pictures show that the counts do not:
+
+- tall green and white sheets standing up through the decks (10, 13): something drawn on the
+  street below stretched up to the deck height or beyond; cause not found;
+- a deck in 10 drawn in pavement tiles rather than asphalt;
+- deck undersides black in the under-stack views (06, 07, 14): no light reaches them;
+- columns are plain boxes and straddle bents (portal frames) by rule; under the stack they lean
+  in the pictures only because of the 70 to 80 degree lens.
 
 ## What data would fix it
 
