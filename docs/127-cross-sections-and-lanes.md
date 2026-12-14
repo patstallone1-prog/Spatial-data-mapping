@@ -178,8 +178,41 @@ Fillmore & Bay, is on the left of a one-way street that is not a divided half, a
   (the first failed on `K.activeGuest`, the second was cut off waiting for the lock), so no number
   above came from the page.
 
+## Seen in the page (12-13, one headless City run)
+
+Run: `kb_page.mjs --mode city` on the rebuilt page (loaded in 235 s), the dump hook (`cityWays`,
+`cityLaneLayout`, `cityStopZones`) before and after five overhead pictures. Scratch files:
+`scratchpad/xs/v/run.json`, tally `scratchpad/xs/v/tally.py`.
+
+- **The City window holds 301 ways**, the Marina and the north edge of Cow Hollow; moving the
+  walker to Pacific Heights and Russian Hill did not change it (the second dump was the same 301).
+  Of them, 154 are streets the harness also counts (113 Marina, 40 Cow Hollow, 1 Pacific Heights).
+  Painted from a cross-section in the page: Marina 96 of 113, Cow Hollow 35 of 40, Pacific
+  Heights 1 of 1. The offline harness for the same streets: after 96 / 36 / 0, before 62 / 22 /
+  0. So in the window the page shows, the gain is real (84 to 132) and matches the harness to
+  within two streets; the page's drawn widths differ from the harness's on 52 streets (the kerb
+  envelope and the city's kerb lines, which the harness does not run), which moved two streets
+  each way.
+- **Not seen in the page**: Pacific Heights and Russian Hill as a whole, and so their per-district
+  figures, which remain offline only. Beach Street in Russian Hill (the SFMTA bike lanes), Harris
+  Place and Jackson Street are not among the City window's ways; their pictures
+  (`wide_fixed_beach.png`, `narrow_fixed_harris.png`, `gained_jackson.png`) show the surrounding
+  model still loading and do not show the City paint, so those fixes are not verified in the page.
+- **Casa Way, Retiro Way, Avila Street** (gained, shared one lane): in the page `P=P`, one lane of
+  3.86-4.49 m beside parking both sides, drawn 8.5-9.1 m. Picture `gained_casa_way.png`: the
+  junction by Casa Way, no centre line on the narrow street.
+- **Lombard at stop 5275**: the page's stop zone for 5275 has its kerb normal pointing north (away
+  from the median), 11.6 m of road inward from the kerb (the whole westbound half) and no road
+  beyond the kerb within 14 m: the outer kerb. The stop counter says 5 stops were moved off a
+  median side in the window (`medianMoved`; offline found 4 in the four districts with 5275,
+  4606, 4610 in this window -- the fifth was not identified). The page draws that westbound half
+  `>>>P`, three lanes of 3.03 m and the parking. Picture `lombard_5275.png`: the red shelter and
+  the pole stand on the north pavement by the crosswalk; nothing stands by the hedge. The stop's
+  BUS STOP box is not painted there (`fits: false`), so the box was not seen at the new kerb.
+
 ## Not done, not seen
 
-- The other three neighbourhoods were not measured in the page, only offline.
+- Pacific Heights, Russian Hill and most of Cow Hollow were not measured in the page (the City
+  window does not hold them), only offline.
 - Streets whose lane count is not on the map stay unpainted from their cross-section (part 1's
   list); settling them needs lane counts from imagery.
