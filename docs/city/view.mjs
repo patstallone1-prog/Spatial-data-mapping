@@ -363,6 +363,17 @@ export async function startCity(ctx) {
   //: while it is held: clock.mjs streetTime.)
   const streetNow = (ms = Date.now()) => CLOCK.game(streetTime(ms));
   const fleetAt = (ms) => fleetTime(CLOCK, clockTime(ms), R.clock.zone);
+  // (docs/128) The turn law (city/turn-rules.json, tools/build_turn_rules.py): posted and mapped
+  // turn bans, by the game's weekday and hour, and turns on red as posted; the Vehicle Code where
+  // nothing is (people.mjs Streets.applyTurnRules, redTurnOK). Read again each game quarter hour.
+  let turnRules = null;
+  const lawClock = () => { const tt = fleetAt(Date.now()); return { day: ((tt.weekday ?? 3) + 6) % 7, hour: (tt.gameMinute ?? 720) / 60 }; };
+  const applyTurnLaw = (streets) => {
+    if (!turnRules || !streets?.applyTurnRules) return;
+    try { streets.ruleClock = lawClock(); streets.turnLaw = streets.applyTurnRules(turnRules, (lon, lat) => ctx.fromLonLat(lon, lat)); } catch (e) { console.warn("turn rules", e); }
+  };
+  optional("city/turn-rules.json").then((j) => { turnRules = j; if (district.streets) applyTurnLaw(district.streets); });
+  setInterval(() => { try { if (district.streets?.ruleBan) district.streets.setRuleClock(lawClock()); } catch {} }, 15000);
   //: Real minutes until game time ``gameMs`` (a deadline, as you live it).
   const realMinutesTo = (gameMs) => (CLOCK.real(gameMs) - clockTime()) / 60000;
 
@@ -520,6 +531,7 @@ export async function startCity(ctx) {
     // once (fleet.mjs Roster.setRing; 78,000 people planned and drawn for was a gigabyte).
     if (data.area && R.density?.house_ring_m && !roster.ring) roster.setRing(me(), { house: R.density.house_ring_m, keep: R.density.keep_ring_m ?? R.density.house_ring_m * 1.5 });
     roster.add(places);
+    applyTurnLaw(streets);
     district.streets = streets; district.places = roster.list; district.county = data.county;
     district.workshops = district.places.filter(pl => isWorkshop(R, pl));
     district.people = [...roster.people.values()];

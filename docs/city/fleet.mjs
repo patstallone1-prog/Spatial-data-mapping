@@ -19,7 +19,7 @@ import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX } from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt } from "./people.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
@@ -3126,7 +3126,14 @@ export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6
   // before it ends -- the car signals, eases off and waits for a gap, and short of the end stops
   // rather than be carried into the next lane; after ``merge_wait_s`` waiting it takes a tighter gap.
   signal_lead_s: 1.2, signal_turn_m: 40, merge_look_m: 120, merge_wait_s: 5,
-  lane_change_s: 2.5, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
+  // (docs/128) A change is eased over the road it takes at the car's speed for ``lane_change_s``
+  // and never less than ``change_min_m`` (some four car lengths: at a crawl it is a long slow
+  // slant, not a slide sideways), begun at ``change_min_v`` and over; never begun where it would
+  // not be over ``solid_m`` short of the next junction's box where its approach has turn lanes
+  // marked (the solid lane line of the approach: docs/126 laneLineApproach), ``clear_m`` (out of
+  // the crosswalk) elsewhere -- a turn the car cannot get into its lane for in time is not made:
+  // it goes straight on, and the way is planned again from there.
+  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
   // Going round (after the steering behaviours of Godot's and GDQuest's toolkits: arrive, avoid):
   // what stands in the lane -- someone, a crashed car, your car -- for ``dodge_after_s`` is gone
   // round at ``dodge_speed``, ``dodge_clear_m`` clear of it, a metre sideways for every
@@ -3202,19 +3209,64 @@ export function laneDropAhead(route, i, d, look = TRAFFIC.merge_look_m) {
   }
   return null;
 }
+//: The segment of ``route`` a car's lane (``st.lane``) is counted on, brought up to where it is
+//: now (docs/128): over each vertex passed its lane is the one it leads into (people.mjs laneInto:
+//: a left turn into the leftmost lane, a right into the kerb lane, on in the same lane), and the
+//: lane it came from is kept for the corner behind it. Returns the segment.
+export function laneSync(st, route) {
+  // (Where it is has not moved since: as it was -- the side function is asked many times a step.)
+  if (st.segRoute === route && st.seg !== undefined && st.syncD === st.d) return st.seg;
+  const i = segOf(route, st.d);
+  st.syncD = st.d;
+  if (st.segRoute !== route || st.seg === undefined || i < st.seg || i - st.seg > 40) {
+    if (st.segRoute === route && st.seg !== undefined && i < st.seg) st.seg = i;
+    else { st.segRoute = route; st.seg = i; st.prevLane = st.lane; st.prevFrom = st.from; st.prevSeg = undefined; }
+    return i;
+  }
+  for (let v = st.seg + 1; v <= i; v += 1) {
+    st.prevLane = st.lane; st.prevFrom = st.lt < 1 ? st.from : st.lane; st.prevSeg = v - 1;
+    st.lane = laneInto(route, v, st.lane);
+    st.from = st.lt < 1 ? laneInto(route, v, st.from) : st.lane;
+  }
+  st.seg = i;
+  return i;
+}
+//: The lane a car in ``lane`` on segment ``on`` is in on segment ``i``: led into it over the
+//: vertices between, or (the segment just behind) the lane it came from.
+export function laneOn(st, route, i, from, on) {
+  const lane = from ? st.from : st.lane;
+  if (i === on) return lane;
+  // (Behind it: the lane it came along -- as far back as the corner and a taper reach.)
+  if (i < on) return st.prevSeg !== undefined && i <= st.prevSeg ? (from ? st.prevFrom : st.prevLane) ?? lane : lane;
+  let j = lane;
+  for (let v = on + 1; v <= i; v += 1) j = laneInto(route, v, j);
+  return j;
+}
 //: A car's own side of the street (for alongRoute): the lane it is in, or on its way across to
 //: the next over (``lt`` 0..1), eased.
 export function laneSide(st) {
+  // (Each segment's answer kept while nothing it depends on changes: alongRoute asks it for the
+  // segments either side of every gentle vertex within a taper's reach, many times a step.)
+  const M = { route: null, on: -1, lane: -1, from: -1, lt: -1, dodge: 0, pl: -1, pf: -1, ps: -1, at: [] };
   const side = (half, cls, park, i, route) => {
     // (``dodge``: swung out so far to go round what stands in the lane.)
-    const b = laneOffset(half, cls, park, i, route, st.lane) + (st.dodge || 0);
-    if (!(st.lt < 1)) return b;
-    const a = laneOffset(half, cls, park, i, route, st.from) + (st.dodge || 0), u = Math.max(0, st.lt);
-    return a + (b - a) * u * u * (3 - 2 * u);
+    // (Its lane on this segment: on the one it is on, its own; on those before and after it, the
+    // lane its own leads from and into -- a turn's way out in the lane for it: laneInto.)
+    const on = laneSync(st, route), dodge = st.dodge || 0;
+    if (M.route !== route || M.on !== on || M.lane !== st.lane || M.from !== st.from || M.lt !== st.lt || M.dodge !== dodge || M.pl !== st.prevLane || M.pf !== st.prevFrom || M.ps !== st.prevSeg) {
+      M.route = route; M.on = on; M.lane = st.lane; M.from = st.from; M.lt = st.lt; M.dodge = dodge; M.pl = st.prevLane; M.pf = st.prevFrom; M.ps = st.prevSeg; M.at.length = 0;
+    } else if (M.at[i] !== undefined) return M.at[i];
+    const b = laneOffset(half, cls, park, i, route, laneOn(st, route, i, false, on)) + dodge;
+    if (!(st.lt < 1)) return (M.at[i] = b);
+    const a = laneOffset(half, cls, park, i, route, laneOn(st, route, i, true, on)) + dodge, u = Math.max(0, st.lt);
+    return (M.at[i] = a + (b - a) * u * u * (3 - 2 * u));
   };
   // (How early it begins a turn: people.mjs alongRoute, TURN_LEAD; and its body, for the
   // turn's plan: planTurn.)
   side.lead = st.lead || 0;
+  // (Where, on a street the same either side, its lane steps: only at the vertex behind it that it
+  // last passed, when it changed lanes since -- laneOn; people.mjs taperAt.)
+  side.stepsAt = (v, route) => st.segRoute === route && st.prevSeg !== undefined && v === st.prevSeg + 1;
   side.bodyLength = st.len || 4.5;
   side.bodyWidth = st.wid || 1.9;
   return side;
@@ -3407,12 +3459,12 @@ export class Drivers {
         st = { key: c.key, d, v: cameAsDrawn ? 0 : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
-        st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, (plan.n[i0] || 1) - 1)) : 0;
-        st.lt = 1; st.nextLook = 0; st.dodge = 0;
+        st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, laneCount(c.route, i0) - 1)) : 0;
+        st.lt = 1; st.nextLook = 0; st.dodge = 0; st.seg = i0; st.segRoute = c.route; st.prevLane = st.lane;
         // (A bicycle keeps the bike lane, or the kerb's edge of a shared one.)
         st.lead = c.bike ? 0 : turnLead(c.length || 4.5);
         st.len = c.length || 4.5; st.wid = c.width || 1.9;
-        st.side = c.bike ? (half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge : laneSide(st);
+        st.side = c.bike ? Object.assign((half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge, { taper: true }) : laneSide(st);
         st.bike = Boolean(c.bike);
         st.dodgeTo = 0; st.hold = null; st.holdT = 0; st.backUp = 0;
         this.cars.set(c.id, st);
@@ -3665,11 +3717,19 @@ export class Drivers {
       const J = this.junctionAhead(c, st);
       const dodging = st.dodgeTo !== 0 || Math.abs(st.dodge) > 0.02;
       // (Over as it goes forward: stood still it does not slide sideways into the next lane.)
-      if (st.lt < 1) st.lt = Math.min(1, st.lt + (dt / T.lane_change_s) * (st.v < 0.3 ? 0 : Math.min(1, st.v / 2)));
+      // (By the road gone, over at least the length it began with, and at a speed gathered since
+      // no faster sideways than its time allows: docs/128.)
+      if (st.lt < 1) st.lt = Math.min(1, st.lt + (Math.max(0, st.v) * dt) / Math.min(T.change_max_m, Math.max(st.changeLen || T.change_min_m, st.v * (st.changeS || T.lane_change_s))));
       else if (tsec >= st.nextLook && !(J && st.d > J.s - J.box - c.length / 2 - 6)) {
         st.nextLook = tsec + 1;
         if (!dodging && !c.bike) this.pickLane(c, st, lanesOn, blockers, people, tsec);
         if (!c.bike) this.lookAhead(c, st, lanesOn, tsec);
+      } else if (J && !c.bike && tsec >= (st.nextMiss || 0)) {
+        // (docs/128) Near the junction no lane is picked: one that turns there out of the wrong
+        // lane -- queued up to it, or a short block after the last one -- goes on straight
+        // instead, and the trip is planned again from there.
+        st.nextMiss = tsec + 0.5;
+        if (this.wrongLaneForTurn(c, st)) this.lookAhead(c, st, lanesOn, tsec);
       }
       // Waiting for a gap to get over (into the lane for its turn): eased off, to let one by.
       if (st.waiting) target = Math.min(target, limit * 0.7);
@@ -3719,6 +3779,16 @@ export class Drivers {
         const [ax, az] = c.route.pts[P.i0 - 1], [bx, bz] = c.route.pts[P.i0];
         const light = signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T);
         if (light === "green" || toLine < -0.5) continue;
+        // (docs/128) A turn on red where the law lets it (right; left one-way onto one-way; not
+        // where posted): a full stop at the line, as at a stop sign, then on when the way is clear.
+        if (light === "red" && this.redTurnOK(c, P)) {
+          const rk = `${P.key}:red`;
+          if (st.stopped.has(rk)) continue;
+          if (toLine < 0.8 && st.v < 0.4) { if (!st.waitUntil) st.waitUntil = tsec + T.stop_sign_s; if (tsec >= st.waitUntil) { st.stopped.add(rk); st.waitUntil = 0; this.tally.turns_on_red = (this.tally.turns_on_red || 0) + 1; continue; } }
+          const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
+          if (v < target) { target = v; reason = "red light"; }
+          break;
+        }
         const stopping = st.v * st.v / (2 * T.brake);
         if (light === "amber" && stopping > toLine + 1) continue;   // too close to stop: through on amber
         const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
@@ -3757,7 +3827,7 @@ export class Drivers {
         if (!entered) {
           const stopping = st.v * st.v / (2 * T.brake);
           const light = J.kind === "signal" ? signalAt(this.streets, J.node, Math.atan2(J.inU[0], J.inU[1]), tsec, T) : null;
-          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1);
+          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1) || (light === "red" && st.stopped.has(`${J.key}:red`));
           // Never into a junction it cannot get out of: the way out on the far side stood full.
           if (free && toLine < 30 && J.end + c.length < c.route.length) {
             const out = alongRoute(c.route, J.end + c.length / 2 + 1, st.side), ox = -Math.sin(out.yaw), oz = -Math.cos(out.yaw);
@@ -3943,7 +4013,7 @@ export class Drivers {
         let met = false;
         for (let far = c.length * 0.7; far <= need && st.d + far < c.route.length && !met; far += 2.4) {
           // (Changing lanes, it will be further over by then.)
-          if (lt0 < 1) st.lt = Math.min(1, lt0 + far / Math.max(2, st.v) / T.lane_change_s);
+          if (lt0 < 1) st.lt = Math.min(1, lt0 + far / (st.changeLen || T.change_min_m));
           const q = alongRoute(c.route, st.d + far, st.side), mine = bodies(q, c.length, w);
           st.lt = lt0;
           const t = far / Math.max(2, st.v);
@@ -4400,7 +4470,7 @@ export class Drivers {
   //: and the least crowded; one lane over at a time, and only into a gap there.
   pickLane(c, st, lanesOn, blockers = [], people = [], tsec = 0) {
     const route = c.route, i = segOf(route, st.d), n = laneCount(route, i), T = this.T;
-    const turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
+    let turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
     // The turn coming up, signalled from signal_turn_m before it (and the lane change that is
     // under way left to finish signalling first).
     const toTurn = turn ? turn.dist + route.s[i + 1] - st.d : Infinity;
@@ -4437,11 +4507,36 @@ export class Drivers {
     // A lane that ends ahead: never moved into, and left before it ends (merge_look_m).
     const drop = laneDropAhead(route, i, st.d, T.merge_look_m);
     if (drop) for (let k = drop.n; k < n; k += 1) crowd[k] += 6;
-    let want = chooseLane({ n, cur, turn, crowd });
+    // (docs/128) The road a change takes at this speed, and the road left for one before the
+    // solid line short of the next junction's box; the lanes the map marks for the move there
+    // (several may turn together); and how far before its turn a car must be making for the lane.
+    // (Across a wide lane it takes longer: the body never slides sideways faster than side_ms at
+    // the middle of the change -- 1.5 times the mean, eased as it is.)
+    const across = (j) => Math.abs(laneOffset(half, cls, park, i, route, j) - laneOffset(half, cls, park, i, route, cur));
+    const secsFor = (j) => Math.max(T.lane_change_s, (1.5 * across(j)) / T.side_ms);
+    const changeFor = (j) => Math.min(T.change_max_m, Math.max(T.change_min_m, st.v * secsFor(j)));
+    let changeLen = changeFor(Math.min(n - 1, cur + 1) === cur ? Math.max(0, cur - 1) : cur + 1);
+    const isJ = (node) => junctionAt(this.streets, node) !== null;
+    const move = moveAhead(route, i, isJ);
+    // (A turn inside a junction drawn as several nodes is this junction's turn, not one a block on.)
+    if (move && move.side && turn && turn.vertex === move.at && turn.blocks > 0) turn = { ...turn, blocks: 0 };
+    // (The solid line is painted only up to a junction whose approach has turn lanes marked;
+    // elsewhere a change is only kept out of the box and the crosswalk before it: clear_m.)
+    const solid = move && parseTurnLanes(route.turns?.[move.v - 1]) ? T.solid_m : T.clear_m;
+    const room = move ? route.s[move.v] - this.boxOf(route.ids[move.v]) - solid - st.d : Infinity;
+    const markedOn = move && laneCount(route, move.v - 1) === n ? turnLanesAt(route, move.v - 1, move.side < 0 ? "left" : move.side > 0 ? "right" : "through") : null;
+    const allowed = markedOn && (move.v === i + 1 || route.s[move.v] - st.d < T.merge_look_m) ? markedOn : null;
+    const lanesAway = turn ? Math.abs((turn.side < 0 ? n - 1 : 0) - cur) : 0;
+    const need = solid + 12 + changeLen * Math.max(1, lanesAway) + (move ? this.boxOf(route.ids[move.v]) : 0);
+    let want = chooseLane({ n, cur, turn, crowd, allowed, need });
     if (drop && want > drop.n - 1) want = drop.n - 1;
     const merging = Boolean(drop && cur > drop.n - 1);
+    if (want !== cur) changeLen = changeFor(cur + Math.sign(want - cur));
+    // (Out of a lane that ends: over before its end, however short the road left.)
+    if (merging) changeLen = Math.min(changeLen, Math.max(T.change_min_m * 0.6, drop.at - st.d - c.length));
     if (merging) { st.mergeEnd = drop.at; st.mergeTo = drop.n - 1; st.mergeSince ??= tsec; } else { st.mergeEnd = null; st.mergeSince = null; }
     st.waiting = false;
+    if (globalThis.__dbg === c.id) console.error('DBG0', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, v: +st.v.toFixed(2), allowed }));
     if (want === cur) {
       st.lane = st.from = cur;
       if (st.signalFor === "lane") { st.signal = 0; st.signalFor = null; }
@@ -4452,7 +4547,20 @@ export class Drivers {
     const dir = next > cur ? -1 : 1;
     if (st.signal !== dir || st.signalFor !== "lane" || st.signalTo !== next) { st.signal = dir; st.signalFor = "lane"; st.signalTo = next; st.signalSince = tsec; }
     // (Still not in the lane for the turn at the end of its box: it will go on straight -- lookAhead.)
-    const missed = () => { if (turn && turn.blocks === 0 && toTurn < T.miss_turn_m && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
+    // (docs/128: and as soon as there is no longer the road to get over before the solid line --
+    // never across the lanes in the junction.)
+    const late = room < changeLen * Math.abs(want - cur);
+    if (globalThis.__dbg === c.id) console.error('DBG', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, move, room: +room.toFixed(1), changeLen, late, toTurn: +toTurn.toFixed(1), v: +st.v.toFixed(2) }));
+    const missed = () => { if (turn && turn.blocks === 0 && (toTurn < T.miss_turn_m || late) && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
+    if (late && !merging) {
+      if (turn && turn.blocks === 0) { this.tally.too_late_for_lane = (this.tally.too_late_for_lane || 0) + 1; missed(); }
+      else if (allowed) this.tally.marked_lane_missed = (this.tally.marked_lane_missed || 0) + 1;
+      st.waiting = false;
+      if (st.signalFor === "lane") { st.signal = 0; st.signalFor = null; }
+      return;
+    }
+    // (Not from a stand: over as it goes forward, at a walking pace and more.)
+    if (st.v < T.change_min_v && !merging) { st.waiting = Boolean(turn && turn.blocks === 0); return; }
     if (tsec - (st.signalSince ?? tsec) < T.signal_lead_s) {
       st.waiting = merging || Boolean(turn && (turn.blocks === 0 || turn.dist < 90));
       missed();
@@ -4473,7 +4581,7 @@ export class Drivers {
         return;
       }
     }
-    st.from = cur; st.lane = next; st.lt = 0;
+    st.from = cur; st.lane = next; st.lt = 0; st.changeLen = changeLen; st.changeS = secsFor(next);
   }
   //: Where what a car is going round is now (it may have walked off, or driven away): its place,
   //: or null when it is gone.
@@ -4574,6 +4682,35 @@ export class Drivers {
   //: The block after the next junction, looked at before it is turned into: stood full back to
   //: its start (a jam), the rest of the trip is planned again round it -- the same trip, by other
   //: streets, from that junction on; nobody piles in behind a jam they could see.
+  //: Whether the move a car makes through passage ``P`` (passages) may be made on a red: a right
+  //: or a left the streets' turn law allows there (Streets.redTurnOK; docs/128).
+  redTurnOK(c, P) {
+    const ids = c.route.ids, pts = c.route.pts;
+    if (!ids || !this.streets.redTurnOK || !(P.i0 > 0) || !(P.i1 + 1 < pts.length)) return false;
+    const u = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+    const move = turnOf(u(pts[P.i0 - 1], pts[P.i0]), u(pts[P.i1], pts[P.i1 + 1]));
+    if (move !== "R" && move !== "L") return false;
+    if (!(ids[P.i0 - 1] >= 0) || !(ids[P.i0] >= 0)) return false;
+    return this.streets.redTurnOK(ids[P.i0 - 1], ids[P.i0], move, ids[P.i1], ids[P.i1 + 1]);
+  }
+  //: A turn at the next junction, the car short of its box and not in a lane it may turn from
+  //: (the map's marks for the move, else the kerb lane for a right, the leftmost for a left):
+  //: marked missed (st.missTurn) and true.
+  wrongLaneForTurn(c, st) {
+    const route = c.route, ids = route.ids;
+    if (!ids || st.missTurn !== undefined || st.lt < 1) return false;
+    const i = segOf(route, st.d), n = laneCount(route, i);
+    if (n <= 1) return false;
+    const turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
+    if (!turn || turn.blocks !== 0 || !turn.side) return false;
+    const v = turn.vertex;
+    if (!(v > 0 && v < route.s.length - 1) || st.d > route.s[v] - this.boxOf(ids[v]) - 1) return false;
+    const cur = Math.min(st.lane, n - 1), marked = turnLanesAt(route, i, turn.side < 0 ? "left" : "right");
+    const proper = marked && marked.length ? marked : [turn.side < 0 ? n - 1 : 0];
+    if (proper.includes(cur)) return false;
+    st.missTurn = v; this.tally.missed_near_box = (this.tally.missed_near_box || 0) + 1;
+    return true;
+  }
   lookAhead(c, st, lanesOn, tsec) {
     const T = this.T, route = c.route, { s, ids, pts } = route;
     // A turn missed (turn boxes, docs/118): not in the lane for it by the end of its box -- still
@@ -4721,7 +4858,7 @@ export class Drivers {
         for (let k = 0; k <= n; k += 1) { const q = alongRoute(c.route, a + ((b - a) * k) / n, side); path.push([q.x, q.z]); }
         if (!changing) paths.set(pk, path);
       }
-      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2 };
+      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2, i0: P.i0, i1: P.i1 };
     }
     return null;
   }

@@ -100,6 +100,15 @@ export const DRAWN_HALF_MIN_M = 2.2;
 //: An end's join off the road as drawn is left out where the streets already reach that point
 //: within this (m): round by the junction, not over its corner.
 export const JOIN_ROUND_M = 60;
+//: Whether a timed rule (turn-rules.json ``when``: null always, else {days: [0 Monday ..], from,
+//: to: "HH:MM"}) is in force on ``day`` at ``hour`` (a decimal hour). A span past midnight runs on.
+export function ruleInForce(w, day, hour) {
+  if (!w) return true;
+  const hm = (t) => { const [h, m] = String(t).split(":").map(Number); return h + (m || 0) / 60; };
+  const a = hm(w.from), b = hm(w.to), days = w.days || [0, 1, 2, 3, 4, 5, 6];
+  if (a <= b) return days.includes(day) && hour >= a && hour < b;
+  return (days.includes(day) && hour >= a) || (days.includes((day + 6) % 7) && hour < b);
+}
 export class Streets {
   constructor(ways, { snap = 0.8, cell = 60, onRoad = null } = {}) {
     this.nodes = []; this.edges = []; this.cell = cell; this.grid = new Map(); this.index = new Map();
@@ -307,8 +316,15 @@ export class Streets {
         // is its width: the lanes are laid on the road as drawn. docs/119.)
         const drawn = street && way.halves ? (way.halves[k - 1] + way.halves[k]) / 2 : null;
         const w = drawn > 0 ? Math.max(DRAWN_HALF_MIN_M, drawn) : half;
-        this.edges[prev].push({ to: id, length, cls, drive: fwd, walk: true, half: w, drawn: drawn > 0, lanes, name: way.name || null, park: sides ? sides.includes(-1) : null, bike: bike ? bike.right || null : null });
-        this.edges[id].push({ to: prev, length, cls, drive: back, walk: true, half: w, drawn: drawn > 0, lanes, name: way.name || null, park: sides ? sides.includes(1) : null, bike: bike ? bike.left || null : null });
+        // (docs/128: a two-way street the map counts lanes on each way of -- Bay, three east and
+        // two west -- has those, not half the total each way: ``lanes`` stays a two-way street's
+        // total, twice the lanes this way, as lanePlan halves it. Not where the census's block or
+        // the fit beside the parking has its own count.)
+        const dir = (n) => (!block && n > 0 && !(way.oneway === 1 || way.oneway === -1) && (Number(way.lanes_fwd) || 0) + (Number(way.lanes_back) || 0) === (way.lanes || 0) ? 2 * n : lanes);
+        // The lanes' marked turns, left to right, for each way of travel (turn:lanes: docs/128).
+        const tf = street ? way.turn_fwd || (way.oneway === 1 ? way.turn : null) || null : null, tb = street ? way.turn_back || (way.oneway === -1 ? way.turn : null) || null : null;
+        this.edges[prev].push({ to: id, length, cls, drive: fwd, walk: true, half: w, drawn: drawn > 0, lanes: dir(Number(way.lanes_fwd) || 0), name: way.name || null, park: sides ? sides.includes(-1) : null, bike: bike ? bike.right || null : null, turns: tf, way: tag });
+        this.edges[id].push({ to: prev, length, cls, drive: back, walk: true, half: w, drawn: drawn > 0, lanes: dir(Number(way.lanes_back) || 0), name: way.name || null, park: sides ? sides.includes(1) : null, bike: bike ? bike.left || null : null, turns: tb, way: tag });
         along += length;
       }
       prev = id;
@@ -634,6 +650,8 @@ export class Streets {
     // (A turn no car can make inside the kerbs as drawn -- turn boxes, surveyTurns -- is not
     // planned: the way goes on and turns at the next block.)
     if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
+    // (A turn the law bans here at this hour -- a sign, a mapped restriction: applyTurnRules.)
+    if (this.ruleBanNow?.size && this.ruleBanNow.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     if (!M) return 0;
     // (Back the way it came in the middle of a street is not driven at all -- a car that tried
     // turned and turned in the road: it goes on and comes round by the block. Only at a street's
@@ -651,6 +669,92 @@ export class Streets {
     // all but name: not planned either, where there is any other way.)
     if (on < -0.82) return this.edges[n].length > 2 ? TURN_BOX.ban_s : M.uturn_s;
     return right >= 0 ? M.right_s : M.left_s;
+  }
+  //: The City's turn law (docs/128: docs/city/turn-rules.json, tools/build_turn_rules.py) laid on
+  //: these streets: each rule's junction found by its point (``project(lon, lat)`` -> [x, z]),
+  //: each approach by its street's name and the heading it comes in on; a banned move (left,
+  //: right, through, u) bans every turn of that kind from that approach (``p>n>to``), at the
+  //: hours its sign or relation gives (setRuleClock); and the approach's turn-on-red rule kept
+  //: (redTurnOK). Returns what was matched.
+  applyTurnRules(rules, project, { reach = 22, headingTol = 50 } = {}) {
+    const ban = new Map(), red = new Map(), info = { approaches: 0, matched: 0, unmatched: 0, bans: 0, ban_turns: 0, timed: 0, red: 0, inside_junction: 0 };
+    const norm = (s) => String(s || "").toLowerCase().replace(/\b(street|st|avenue|ave|boulevard|blvd)\b\.?/g, "").replace(/\s+/g, " ").trim();
+    const compass = (a, b) => ((Math.atan2(b.x - a.x, -(b.z - a.z)) * 180) / Math.PI + 360) % 360;
+    const moveOf = (P, N, T) => {
+      const ax = N.x - P.x, az = N.z - P.z, bx = T.x - N.x, bz = T.z - N.z, la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
+      const on = (ax * bx + az * bz) / (la * lb), right = (bx * -az + bz * ax) / (la * lb);
+      return on > 0.82 ? "through" : on < -0.82 ? "u" : right >= 0 ? "right" : "left";
+    };
+    for (const J of rules?.junctions || []) {
+      const [jx, jz] = project(J.at[0], J.at[1]), near = new Set();
+      const r = Math.ceil(reach / this.cell), cx = Math.floor(jx / this.cell), cz = Math.floor(jz / this.cell);
+      for (let i = -r; i <= r; i += 1) for (let j = -r; j <= r; j += 1) for (const id of this.grid.get(`${cx + i},${cz + j}`) || []) {
+        const o = this.nodes[id];
+        if (o.drive && Math.hypot(o.x - jx, o.z - jz) < reach) near.add(id);
+      }
+      for (const A of J.approaches || []) {
+        if (!A.ban && !A.red) continue;
+        info.approaches += 1;
+        // The way in: p -> n, n in the junction, p further from it, on the street, heading as the rule's.
+        const ins = [];
+        for (const n of near) for (const e of this.edges[n]) {
+          const p = e.to, back = this.edges[p].find((q) => q.to === n);
+          if (!back?.drive || near.has(p) && Math.hypot(this.nodes[p].x - jx, this.nodes[p].z - jz) < Math.hypot(this.nodes[n].x - jx, this.nodes[n].z - jz)) continue;
+          if (norm(back.name) !== norm(A.street)) continue;
+          const dh = Math.abs(((compass(this.nodes[p], this.nodes[n]) - A.heading) % 360 + 540) % 360 - 180);
+          if (dh <= headingTol) ins.push([p, n]);
+        }
+        if (!ins.length) { info.unmatched += 1; continue; }
+        info.matched += 1;
+        for (const [p, n] of ins) {
+          if (A.red) { red.set(`${p}>${n}`, A.red); info.red += 1; }
+          for (const b of A.ban || []) {
+            info.bans += 1; if (b.when) info.timed += 1;
+            for (const e of this.edges[n]) {
+              if (!e.drive) continue;
+              // (Into the junction's own short link: banned only where every way on from it is that move.)
+              let mv = moveOf(this.nodes[p], this.nodes[n], this.nodes[e.to]);
+              if (near.has(e.to) && this.edges[e.to].filter((q) => q.drive && q.to !== n).length > 1) {
+                const outs = new Set(this.edges[e.to].filter((q) => q.drive && q.to !== n).map((q) => moveOf(this.nodes[p], this.nodes[n], this.nodes[q.to])));
+                if (outs.size !== 1) { info.inside_junction += 1; continue; }
+                mv = [...outs][0];
+              }
+              if (mv !== b.move) continue;
+              const key = `${p}>${n}>${e.to}`;
+              if (!ban.has(key)) { ban.set(key, []); info.ban_turns += 1; }
+              ban.get(key).push(b.when || null);
+            }
+          }
+        }
+      }
+    }
+    this.ruleBan = ban; this.redRule = red; this.ruleBanNow = null;
+    this.setRuleClock(this.ruleClock || { day: 2, hour: 12 });
+    return info;
+  }
+  //: The day (0 Monday) and hour the turn law is read at: the bans in force then (ruleBanNow);
+  //: routes planned again when that changes.
+  setRuleClock({ day = 2, hour = 12 } = {}) {
+    this.ruleClock = { day, hour };
+    if (!this.ruleBan) return;
+    const now = new Set();
+    // (Each ban's ``when``: null always, else its list of spans.)
+    for (const [k, whens] of this.ruleBan) if (whens.some((w) => !w || w.some((span) => ruleInForce(span, day, hour)))) now.add(k);
+    const was = this.ruleBanNow;
+    this.ruleBanNow = now;
+    if (!was || was.size !== now.size || [...now].some((k) => !was.has(k))) this.routes = new Map();
+  }
+  //: Whether a car stopped at a red light coming in ``p`` -> ``n`` may turn (``move`` "R" or "L")
+  //: out by ``a`` -> ``b`` (the junction's last node and the next): as posted (redRule, at the rule clock), else the Vehicle Code -- right on red
+  //: after a stop (CVC 21453(b)); left on red only from a one-way street onto a one-way street
+  //: (CVC 21453(c)).
+  redTurnOK(p, n, move, a = n, b = null) {
+    if (move !== "R" && move !== "L") return false;
+    const R = this.redRule?.get(`${p}>${n}`)?.[move === "R" ? "right" : "left"], clock = this.ruleClock || { day: 2, hour: 12 };
+    if (R && R.allowed === false && (!R.when || R.when.some((w) => ruleInForce(w, clock.day, clock.hour)))) return false;
+    if (move === "R") return true;
+    const oneway = (a, b) => !this.edges[b]?.find((q) => q.to === a)?.drive;
+    return oneway(p, n) && b !== undefined && b !== null && b >= 0 && Boolean(this.edges[a]?.some((q) => q.to === b && q.drive)) && oneway(a, b);
   }
   //: Another way from ``a`` to ``b`` for a driver come from ``from``: the blocks in ``avoid``
   //: ("a>b" -> seconds more) made dear, and not back the way it came. Never kept (it is for now).
@@ -707,22 +811,22 @@ export class Streets {
     }
     let route = null;
     if (end !== null) {
-      const ids = [b], halves = [], classes = [], parks = [], lanes = [], oneways = [], bikes = [], twins = [];
+      const ids = [b], halves = [], classes = [], parks = [], lanes = [], oneways = [], bikes = [], twins = [], turns = [];
       for (let k = end; k !== k0;) {
         const [pk, e, p] = came.get(k);
         halves.push(e.half); classes.push(e.cls); parks.push(e.park ?? null); ids.push(p);
         lanes.push(e.lanes || 2); oneways.push(!this.edges[e.to].some((r) => r.to === p && r.drive)); bikes.push(e.bike || null);
-        twins.push(car ? this.twinOf(p, e) : null);
+        twins.push(car ? this.twinOf(p, e) : null); turns.push(e.turns || null);
         k = pk;
       }
-      ids.reverse(); halves.reverse(); classes.reverse(); parks.reverse(); lanes.reverse(); oneways.reverse(); bikes.reverse(); twins.reverse();
+      ids.reverse(); halves.reverse(); classes.reverse(); parks.reverse(); lanes.reverse(); oneways.reverse(); bikes.reverse(); twins.reverse(); turns.reverse();
       if (car) {
         // Through a junction made of several nodes the way goes straight from the first of them
         // to the last, as the street does: not round by the short links between them (a jog of a
         // metre or two each, and each a narrow two-lane "street" of its own in the middle of an
         // avenue -- cars swung into one lane there, and met those coming the other way).
         const J = ids.map((id) => this.junctionOf(id));
-        const per = [halves, classes, parks, lanes, oneways, bikes, twins];
+        const per = [halves, classes, parks, lanes, oneways, bikes, twins, turns];
         for (let i = 0; i + 1 < ids.length;) {
           if (!J[i] || J[i + 1] !== J[i]) { i += 1; continue; }
           let k = i + 1;
@@ -780,7 +884,7 @@ export class Streets {
           for (const arr of [halves, classes, parks, lanes]) arr[i] = arr[from];
         }
       }
-      route = { pts, s, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: s[s.length - 1], mode: mode === "drive_any" || bike ? "drive" : mode };
+      route = { pts, s, halves, classes, parks, ids, lanes, oneways, bikes, twins, turns, length: s[s.length - 1], mode: mode === "drive_any" || bike ? "drive" : mode };
     }
     if (!keep) return route;
     if (this.routes.size > 6000) this.routes.delete(this.routes.keys().next().value);
@@ -882,9 +986,10 @@ export function leftOf(half, cls, park, i, route) {
 //: narrow for its lanes they all keep to the kerb lane (laneOffset), as beside a twin's gap.
 export const ISLAND_LANE_CLEAR_M = 1.3;
 const ISLAND_LANE_CELL_M = 32;
-let LANE_ISLANDS = null;
+let LANE_ISLANDS = null, LANE_ISLANDS_GEN = 0;
 //: ``rings``: [[x, z]...] outlines in the city's x/z. Null or empty clears them.
 export function setLaneIslands(rings) {
+  LANE_ISLANDS_GEN += 1;
   if (!rings || !rings.length) { LANE_ISLANDS = null; return 0; }
   const grid = new Map(), C = ISLAND_LANE_CELL_M;
   let n = 0;
@@ -954,8 +1059,18 @@ export function laneOffset(half, cls, park, i, route, j) {
 //: How many lanes segment ``i`` has the way the route goes (1 where not known).
 export function laneCount(route, i) {
   const plan = route ? lanePlan(route) : null;
-  return plan ? Math.max(1, plan.n[i] || 1) : 1;
+  const n = plan ? Math.max(1, plan.n[i] || 1) : 1;
+  if (n <= 1) return n;
+  // (No more lanes than there is room for a car in each, LANE_SPACING_MIN_M apart: where the
+  // map's count left them under a car's width apart, two cars "in their lanes" were on top of each
+  // other -- 7% of the samples on the real streets without the page's fit, docs/128.)
+  const memo = route._fits || (route._fits = []);
+  if (memo[i] !== undefined) return memo[i];
+  const half = route.halves?.[i] ?? 0, cls = route.classes?.[i], park = route.parks?.[i] ?? null;
+  const span = LANE(half, cls, park) - leftOf(half, cls, park, i, route);
+  return (memo[i] = Math.max(1, Math.min(n, 1 + Math.floor(Math.max(0, span) / LANE_SPACING_MIN_M + 1e-9))));
 }
+export const LANE_SPACING_MIN_M = 2.5;
 //: The next turn on ``route`` after segment ``i``: its side (-1 left, 1 right), how far ahead
 //: (m, from the segment's end) and how many junctions (blocks) come before it -- 0 when it is
 //: at the end of this block. null when the route goes straight on to its end.
@@ -977,10 +1092,24 @@ export function turnAhead(route, i, isJunction = null) {
 //: lane it is in unless another is clearly better. ``crowd[j]``: the cars in lane j ahead on
 //: this block (a lane that is held up -- a bus at its stop -- counts heavy).
 export const LANE_CHOICE = { weight: 1.5, stick: 0.75 };
-export function chooseLane({ n, cur = 0, turn = null, crowd = [] }, C = LANE_CHOICE) {
+//: (docs/128) ``allowed``: the lanes that may make the move at the end of this block -- the map's
+//: marked lanes for it (turnLanesAt), several where several turn together -- of which the car
+//: keeps the one it is in, else takes the least crowded, nearest first. ``need``: how far before
+//: a turn a car must be making for its lane (pickLane: a lane change's length for each lane to
+//: cross, and the solid line before the junction), TURN_LOOK_M where not said.
+export function chooseLane({ n, cur = 0, turn = null, crowd = [], allowed = null, need = TURN_LOOK_M }, C = LANE_CHOICE) {
   if (n <= 1) return 0;
+  const lawful = Array.isArray(allowed) ? allowed.filter((j) => j >= 0 && j < n) : null;
+  if (lawful && lawful.length && lawful.length < n) {
+    let best = null, cost = Infinity;
+    for (const j of lawful) {
+      const c = (crowd[j] || 0) + 0.01 * Math.abs(j - cur) - (j === cur ? C.stick : 0);
+      if (c < cost - 1e-9) { cost = c; best = j; }
+    }
+    return best;
+  }
   const want = turn ? (turn.side < 0 ? n - 1 : 0) : null;
-  if (turn && (turn.blocks === 0 || turn.dist < TURN_LOOK_M)) return want;
+  if (turn && (turn.blocks === 0 || turn.dist < need)) return want;
   let best = Math.min(cur, n - 1), cost = Infinity;
   for (let j = 0; j < n; j += 1) {
     let c = crowd[j] || 0;
@@ -989,6 +1118,57 @@ export function chooseLane({ n, cur = 0, turn = null, crowd = [] }, C = LANE_CHO
     if (c < cost - 1e-9) { cost = c; best = j; }
   }
   return best;
+}
+//: The lanes the map marks (OpenStreetMap turn:lanes, left to right: "left|through|through;right")
+//: for a move -- "left", "right" or "through" -- at the end of segment ``i`` of ``route``, as this
+//: file counts lanes (0 the kerb lane), or null where the street has no marks, the marks are for
+//: another count of lanes than the car has, or none is marked for the move (then the law's lane:
+//: the kerb lane for a right turn, the leftmost for a left, CVC 22100). An unmarked lane ("",
+//: "none") and a merging one are through lanes.
+const TURN_MARK = { left: /^(left|slight_left|sharp_left|reverse)$/, right: /^(right|slight_right|sharp_right)$/, through: /^(through|none|merge_to_left|merge_to_right|slide_left|slide_right|)$/ };
+export function parseTurnLanes(tag) {
+  if (typeof tag !== "string" || !tag.includes("|") && !/[a-z]/.test(tag)) return null;
+  return tag.split("|").map((p) => p.split(";").map((t) => t.trim()));
+}
+export function turnLanesAt(route, i, move) {
+  const marks = parseTurnLanes(route?.turns?.[i]);
+  if (!marks || !TURN_MARK[move]) return null;
+  const n = laneCount(route, i);
+  if (marks.length !== n) return null;
+  const out = [];
+  marks.forEach((tokens, idx) => { if (tokens.some((t) => TURN_MARK[move].test(t))) out.push(n - 1 - idx); });
+  return out.length ? out.sort((a, b) => a - b) : null;
+}
+//: The move a route makes at the first junction after segment ``i`` (``isJunction``: node id ->
+//: whether it is one): {v (its first vertex), side (-1 left, 1 right, 0 through), dist (from the
+//: segment's end, m)}, or null where none comes before the end. A junction drawn as several
+//: nodes is one: its turn is wherever in it the way bends.
+export function moveAhead(route, i, isJunction) {
+  const plan = route ? lanePlan(route) : null;
+  if (!plan) return null;
+  const { pts, s, ids } = route;
+  for (let v = i + 1; v < pts.length - 1; v += 1) {
+    if (!isJunction(ids?.[v] ?? -1)) { if (plan.turn[v]) return null; continue; }
+    let side = 0, at = v;
+    for (let k = v; k < pts.length - 1 && s[k] - s[v] <= JUNCTION_SPAN_M; k += 1) if (plan.turn[k] && (k === v || isJunction(ids?.[k] ?? -1))) { side = plan.turn[k]; at = k; break; }
+    return { v, side, at, dist: s[v] - s[i + 1] };
+  }
+  return null;
+}
+//: The lane a car is in on segment ``v`` after the vertex ``v`` between it and the segment before,
+//: from ``lane`` there (docs/128; CVC 22100): a right turn into the kerb lane, a left into the
+//: leftmost -- the second of two turning together into the second, and so on -- and straight on in
+//: the same lane counted from the kerb (as many as there are).
+export function laneInto(route, v, lane) {
+  const plan = route ? lanePlan(route) : null;
+  const nIn = laneCount(route, v - 1), nOut = laneCount(route, v), j = Math.max(0, Math.min(nIn - 1, lane));
+  const side = plan?.turn?.[v] || 0;
+  if (side < 0) return Math.max(0, nOut - 1 - (nIn - 1 - j));
+  if (side > 0) return Math.min(j, nOut - 1);
+  // (On: the leftmost lane of several stays the leftmost where lanes are added or dropped -- the
+  // way out of a left turn through a junction's short links into a wider street -- and any other
+  // keeps its place from the kerb.)
+  return nIn > 1 && j === nIn - 1 ? nOut - 1 : Math.min(j, nOut - 1);
 }
 //: A bike's line: in the bike lane where the street has one (beside the kerb, or outside the
 //: parked cars), at the kerb's edge of the traffic lane where it is shared.
@@ -1037,14 +1217,20 @@ export function alongRoute(route, d, side = 0) {
   let lo = 0, hi = s.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= d) lo = m; else hi = m; }
   const fn = typeof side === "function";
-  const half = route.halves?.[lo] ?? 0, off = routeSide(route, side, lo);
+  // (A vehicle's lane moved over where the street's width or lanes change at a point that is no
+  // turn -- a wider block, a lane more or less -- is drifted over on a taper (laneTaper), not
+  // stepped across in the metre or two its pieces either side give: 2 m sideways in 3 m,
+  // docs/128.)
+  const veh = fn && (side.lead > 0 || side.taper) && LANE_TAPER.on;
+  const half = route.halves?.[lo] ?? 0, off = veh ? laneTaper(route, side, lo, d) : routeSide(route, side, lo);
   const at = routeOn(pts, s, lo, off, d, ON_AT);
   let x = at.x, z = at.z, yaw = at.yaw;
   if (off !== 0 || fn) {
     // The bend nearer d: at the segment's start (lo) or its end (hi), if that is a bend.
     const v = d - s[lo] < s[hi] - d ? lo : hi;
     if (v > 0 && v < s.length - 1) {
-      const a = v - 1, b = v, oa = routeSide(route, side, a), ob = routeSide(route, side, b);
+      const a = v - 1, b = v;
+      let oa = routeSide(route, side, a), ob = routeSide(route, side, b);
       let reach = Math.max(Math.abs(oa), Math.abs(ob)) + 1;
       // A vehicle (``side.lead``: the length of straight it needs either side of a corner, by
       // its size -- TURN_LEAD) begins its turn before the junction, not in the middle of it,
@@ -1066,6 +1252,7 @@ export function alongRoute(route, d, side = 0) {
       }
       const r = Math.min(reach, (s[v] - s[v - 1]) / 2, (s[v + 1] - s[v]) / 2);
       if (r > 0 && Math.abs(d - s[v]) < r) {
+        if (veh) { oa = laneTaper(route, side, v - 1, s[v] - r); ob = laneTaper(route, side, v, s[v] + r); }
         const c = cornerOn(pts, s, v, oa, ob, r, d, ON_CORNER);
         x = c.x; z = c.z; yaw = c.yaw;
       }
@@ -1074,6 +1261,65 @@ export function alongRoute(route, d, side = 0) {
   return { x, z, yaw, half, cls: route.classes?.[lo] };
 }
 const ON_CORNER = { x: 0, z: 0, yaw: 0 };
+//: The taper a vehicle's lane is drifted over where it moves across at a vertex that is no turn
+//: (a bend under ``bend_rad``): ``per_m`` metres along for each metre across, ``min_m`` to
+//: ``max_m`` (MUTCD's shift taper at 25 mph is about ten to one: docs/128).
+export const LANE_TAPER = { on: true, per_m: 8, min_m: 4, max_m: 40, bend_rad: 0.35 };
+const vertexBend = (pts, v) => {
+  const ax = pts[v][0] - pts[v - 1][0], az = pts[v][1] - pts[v - 1][1], bx = pts[v + 1][0] - pts[v][0], bz = pts[v + 1][1] - pts[v][1];
+  return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+};
+//: A vehicle's offset (side function ``side``) at ``d`` on segment ``lo``: its segment's, eased
+//: over the tapers of the gentle vertices within reach either side.
+export function laneTaper(route, side, lo, d) {
+  const pts = route.pts, s = route.s, T = LANE_TAPER, far = T.max_m / 2;
+  let off = routeSide(route, side, lo);
+  const tk = taperKinds(route), reach = route._tkR, known = Boolean(side.stepsAt || side.taper || side.pure);
+  for (let v = lo; v >= 1 && d - s[v] < far; v -= 1) if (tk[v] && (!known || d - s[v] < reach[v] || (side.stepsAt && side.stepsAt(v, route)))) off += taperAt(route, side, v, d);
+  for (let v = lo + 1; v < pts.length - 1 && s[v] - d < far; v += 1) if (tk[v] && (!known || s[v] - d < reach[v] || (side.stepsAt && side.stepsAt(v, route)))) off += taperAt(route, side, v, d);
+  return off;
+}
+// What the taper at vertex v adds at d to the offset of the segment d is on.
+// (Each vertex of a route, once: 0 a bend -- or an end -- no taper is laid at; 1 a gentle vertex
+// with the same street either side (width, class, parking, lanes, one-way, twin, bike lane, island),
+// where only a side function that changes lane there (``side.stepsAt``) can step; 2 a gentle
+// vertex where the street changes. And (``route._tkR``) how far either side of it its taper can
+// reach: half the taper of the largest step any lane, the bike line or the kerb takes there --
+// in the same lane or the lane it leads into (laneInto). Without them every car's every
+// alongRoute weighed each vertex 20 m either side through its side function twice: the City's
+// traffic ran 2.8 times slower, docs/128.)
+export function taperKinds(route) {
+  if (route._tk && route._tkGen === LANE_ISLANDS_GEN) return route._tk;
+  const pts = route.pts, n = pts.length, out = new Uint8Array(n), reach = new Float32Array(n), T = LANE_TAPER;
+  const H = route.halves || [], C = route.classes || [], Pk = route.parks || [], O = route.owLanes || route.oneways || [], Tw = route.twins || [], B = route.bikes || [];
+  for (let v = 1; v < n - 1; v += 1) {
+    if (vertexBend(pts, v) > T.bend_rad) continue;
+    const a = v - 1, b = v;
+    const same = Math.abs((H[a] ?? 0) - (H[b] ?? 0)) < 0.005 && C[a] === C[b] && (Pk[a] ?? null) === (Pk[b] ?? null) && Boolean(O[a]) === Boolean(O[b]) && (Tw[a] ?? null) === (Tw[b] ?? null) && (B[a] ?? null) === (B[b] ?? null)
+      && laneCount(route, a) === laneCount(route, b) && islandReach(route, a, H[a]) === islandReach(route, b, H[b]);
+    out[v] = same ? 1 : 2;
+    if (same) continue;
+    const ha = H[a] ?? 0, hb = H[b] ?? 0, ca = C[a], cb = C[b], pa = Pk[a] ?? null, pb = Pk[b] ?? null;
+    let step = Math.max(Math.abs(hb - ha), Math.abs(LANE(hb, cb, pb) - LANE(ha, ca, pa)), Math.abs(BIKE_LANE(hb, cb, pb, b, route) - BIKE_LANE(ha, ca, pa, a, route)));
+    for (let j = 0, m = Math.max(laneCount(route, a), laneCount(route, b)); j < m; j += 1) {
+      const oa = laneOffset(ha, ca, pa, a, route, j);
+      step = Math.max(step, Math.abs(laneOffset(hb, cb, pb, b, route, j) - oa), Math.abs(laneOffset(hb, cb, pb, b, route, laneInto(route, v, j)) - oa));
+    }
+    reach[v] = step < 0.02 ? 0 : Math.max(T.min_m, Math.min(T.max_m, step * T.per_m)) / 2 + 0.01;
+  }
+  route._tkGen = LANE_ISLANDS_GEN; route._tkR = reach;
+  return (route._tk = out);
+}
+function taperAt(route, side, v, d) {
+  const pts = route.pts, s = route.s, T = LANE_TAPER;
+  if (v < 1 || v >= pts.length - 1) return 0;
+  const kind = taperKinds(route)[v];
+  if (kind === 0 || (kind === 1 && (side.stepsAt ? !side.stepsAt(v, route) : side.taper || side.pure))) return 0;
+  const step = routeSide(route, side, v) - routeSide(route, side, v - 1);
+  if (Math.abs(step) < 0.02) return 0;
+  const L = Math.max(T.min_m, Math.min(T.max_m, Math.abs(step) * T.per_m)), u = Math.max(0, Math.min(1, (d - s[v]) / L + 0.5));
+  return step * (u * u * (3 - 2 * u) - (s[v] <= d ? 1 : 0));
+}
 //: The point ``d`` along a corner's curve at route vertex ``v`` (legs ``r``, lanes ``oa`` in and
 //: ``ob`` out): a curve from r before the corner in the way-in's lane to r after it in the
 //: way-out's, bent towards where the two lanes' lines meet -- inside the turn, never out across
