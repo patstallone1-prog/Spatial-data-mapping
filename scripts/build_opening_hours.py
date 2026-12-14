@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import math
 import re
+import sys
 import unicodedata
 import urllib.request
 from datetime import date
@@ -34,7 +34,7 @@ DATA = ROOT / "data" / "opening-hours"
 OUT = ROOT / "docs" / "city" / "opening-hours.json"
 #: The box the extracts cover: City mode's area (docs/city-neighbourhoods.json) and a little more.
 BOX = tuple(v + d for v, d in zip(json.loads((ROOT / "docs" / "city-neighbourhoods.json").read_text())["city_area_bbox"],
-                                  (-0.0015, -0.0015, 0.0015, 0.0015)))
+                                  (-0.0015, -0.0015, 0.0015, 0.0015), strict=True))
 #: The farthest a source's point may be from the building it is matched to (m): a mapped point is
 #: at the door or the middle of the shop, and a big building's middle can be 60 m from either.
 MATCH_M = 120

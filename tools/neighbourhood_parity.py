@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import glob
 import importlib.util
+import itertools
 import json
 import math
 from collections import defaultdict
@@ -79,7 +80,7 @@ PENDING = {
 
 def _streets_m(points, frame):
     total = 0.0
-    for (alon, alat), (blon, blat) in zip(points, points[1:]):
+    for (alon, alat), (blon, blat) in itertools.pairwise(points):
         total += math.hypot((blon - alon) * frame, (blat - alat) * 111320.0)
     return total
 
@@ -87,7 +88,7 @@ def _streets_m(points, frame):
 def _sample(points, step_m, frame):
     """Points along a line every ``step_m`` (lon, lat)."""
     out = []
-    for (alon, alat), (blon, blat) in zip(points, points[1:]):
+    for (alon, alat), (blon, blat) in itertools.pairwise(points):
         d = math.hypot((blon - alon) * frame, (blat - alat) * 111320.0)
         n = max(1, int(d // step_m))
         for i in range(n):
@@ -114,7 +115,7 @@ class Grid:
 
     def near(self, lon, lat, reach_m):
         kx, ky = self._key(lon, lat)
-        r = int(math.ceil(reach_m / self.cell))
+        r = math.ceil(reach_m / self.cell)
         for dx in range(-r, r + 1):
             for dy in range(-r, r + 1):
                 for plon, plat in self.buckets.get((kx + dx, ky + dy), ()):
@@ -200,7 +201,7 @@ def measure(root: Path = ROOT) -> dict:
         census.add_line(seg["p"])
     lots = Grid(frame=frame)
     for ring in load("lot-lines.json").get("rings", []):
-        lots.add_line(list(zip(ring[0::2], ring[1::2])))
+        lots.add_line(list(zip(ring[0::2], ring[1::2], strict=False)))
     for pts in streets:
         for lon, lat, d in _sample(pts, 10.0, frame):
             name = nb(lon, lat)
@@ -262,7 +263,7 @@ def measure(root: Path = ROOT) -> dict:
 
     def in_ring(lon, lat, ring):
         c = False
-        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
             if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
                 c = not c
         return c

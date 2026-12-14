@@ -176,9 +176,8 @@ def choose(name, candidates):
                                           or SequenceMatcher(None, key, theirs).ratio() >= 0.88)
         shared = sum(any(_same_word(w, o) for o in other) for w in mine)
         words = bool(mine) and shared >= max(1, math.ceil(0.6 * min(len(mine), len(other) or 99)))
-        if (agree and c["m"] <= 60) or (words and c["m"] <= 30):
-            if best is None or c["m"] < best["m"]:
-                best = c
+        if ((agree and c["m"] <= 60) or (words and c["m"] <= 30)) and (best is None or c["m"] < best["m"]):
+            best = c
     return best
 
 
