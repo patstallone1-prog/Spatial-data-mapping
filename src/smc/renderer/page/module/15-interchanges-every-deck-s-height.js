@@ -51,9 +51,13 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
   // Where two decks cross in plan, away from an end they share.
   const crossings = [];
   const box = lines.map((L) => L.pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]));
+  // Two decks the map puts on one layer that still cross in plan, away from where they meet
+  // (OpenStreetMap's "crossing ways, same layer": three pairs in the Alemany Maze, docs/129) cross
+  // too: they were let through each other. Which goes over is decided once, a third of the way
+  // through, by which stands higher then (`same`).
   for (let a = 0; a < lines.length; a += 1) for (let b = a + 1; b < lines.length; b += 1) {
     const A = lines[a], B = lines[b];
-    if (A.lv === B.lv) continue;
+    const same = A.lv === B.lv;
     if (box[a][0] > box[b][2] || box[b][0] > box[a][2] || box[a][1] > box[b][3] || box[b][1] > box[a][3]) continue;
     const shared = A.d.ends.filter((k) => B.d.ends.includes(k));
     for (let i = 1; i < A.pts.length; i += 1) for (let j = 1; j < B.pts.length; j += 1) {
@@ -65,8 +69,9 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       const x = p0[0] + rx * t, z = p0[1] + rz * t;
       if (shared.length && [A.pts[0], A.pts.at(-1)].some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 25)) continue;
+      if (same && [A.pts[0], A.pts.at(-1), B.pts[0], B.pts.at(-1)].some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 25)) continue;
       const [up, upI, upT, lo, loI, loT] = A.lv > B.lv ? [a, i, t, b, j, u] : [b, j, u, a, i, t];
-      crossings.push({ up, upI, upT, lo, loI, loT, x, z });
+      crossings.push({ up, upI, upT, lo, loI, loT, x, z, same });
     }
   }
   // A deck over a street: the street's clearance at the point of the deck over it.
@@ -93,10 +98,14 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
   // A deck's heights: at least what it must clear (req), the least grade-limited profile over
   // that (each requirement a cone of the road's grade), and no further than its grade from the
   // heights its ends are held at. Exact for the grade by construction.
+  // A deck whose two ends are held further apart in height than its grade climbs in its length
+  // takes the grade it needs (reported in maxGradeOver): held to its limit it stopped short of
+  // one end, a step of metres where a ramp met its deck (docs/129: 3.1 m at the Alemany Maze).
   const shape = (L, req, ends) => {
-    const n = L.h.length, g = L.grade, h = L.h;
+    const n = L.h.length, h = L.h;
+    const held = [[0, ends[0]], [n - 1, ends[1]]].filter(([, v]) => v !== null && v !== undefined);
+    const g = held.length === 2 ? Math.max(L.grade, Math.abs(held[1][1] - held[0][1]) / Math.max(1e-6, L.s[n - 1] - L.s[0]) * 1.0001) : L.grade;
     for (let i = 0; i < n; i += 1) h[i] = Math.max(h[i], req[i]);
-    const held = [[0, ends[0]], [n - 1, ends[1]]].filter(([, v]) => v !== null);
     for (const [k, v] of held) for (let i = 0; i < n; i += 1) h[i] = Math.max(h[i], v - g * Math.abs(L.s[i] - L.s[k]));
     for (let i = 1; i < n; i += 1) h[i] = Math.max(h[i], h[i - 1] - g * (L.s[i] - L.s[i - 1]));
     for (let i = n - 2; i >= 0; i -= 1) h[i] = Math.max(h[i], h[i + 1] - g * (L.s[i + 1] - L.s[i]));
@@ -111,7 +120,12 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
     const ends = endValues();
     const req = lines.map((L) => L.floor.slice());
     for (const c of controls) { const r = req[c.li]; r[c.i - 1] = Math.max(r[c.i - 1], c.target); r[c.i] = Math.max(r[c.i], c.target); }
+    if (it === Math.floor(iterations / 3)) for (const c of crossings) {
+      if (!c.same || at(lines[c.up], c.upI, c.upT) >= at(lines[c.lo], c.loI, c.loT)) continue;
+      [c.up, c.upI, c.upT, c.lo, c.loI, c.loT] = [c.lo, c.loI, c.loT, c.up, c.upI, c.upT];
+    }
     for (const c of crossings) {
+      if (c.same && it < Math.floor(iterations / 3)) continue;
       const need = at(lines[c.lo], c.loI, c.loT) + level, r = req[c.up];
       r[c.upI - 1] = Math.max(r[c.upI - 1], need); r[c.upI] = Math.max(r[c.upI], need);
     }
@@ -224,6 +238,64 @@ const BRIDGE_LIFTS = (() => {
   }
   return lifts;
 })();
+//: The piers as laid (addRegionBridgeStructures), for checks: centre, top and base, the box's
+//: size on its own x axis (ax, az) and across it, and the deck it holds up.
+var DECK_PIERS = [];
+//: For checks from outside (docs/129): every solved deck with its lift, the piers, and the road
+//: surface height of any way at a point (a deck's lift, or the ground a street is laid on).
+window.kerbsideDeckCheck = () => ({
+  report: DECK_LEVEL_REPORT, piers: DECK_PIERS, depth: 1.2, roadTop: ROAD_TOP_M,
+  decks: [...BRIDGE_LIFTS.keys(), ...CENTRAL_SOLVED.keys()],
+  liftOf: (way) => BRIDGE_LIFTS.get(way) || CENTRAL_SOLVED.get(way) || null,
+  topOf: (way, x, z) => {
+    const lift = BRIDGE_LIFTS.get(way) || CENTRAL_SOLVED.get(way);
+    return (lift ? lift(x, z) : wayFollowsCut(way) ? cutRibbonLiftAt(x, z) : groundLiftAt(x, z)) + ROAD_TOP_M;
+  },
+});
+//: Where a pier under a deck stands (docs/129). A pier is a blade along the deck, `along` long and
+//: `across` thick, at a station (x, z) of a deck running (ux, uz); blocked(x, z) says a road or a
+//: lower deck is there. It stands at the station, or slid along the deck up to `slide` m either
+//: way; failing that, a straddle bent: a column each side across the deck at the nearest clear
+//: points within `reach`, a cap beam between them. Returns { kind: "pier", x, z },
+//: { kind: "straddle", columns: [[x, z], [x, z]] }, or null where neither stands clear.
+function deckPierSpot(x, z, ux, uz, blocked, { along = 4, across = 1.1, slide = 12, step = 2, reach = 30, column = 1.2 } = {}) {
+  const nx = -uz, nz = ux;
+  const clear = (cx, cz, a, b) => {
+    for (const s of [-0.5, 0, 0.5]) for (const t of [-0.5, 0, 0.5]) {
+      if (blocked(cx + ux * a * s + nx * b * t, cz + uz * a * s + nz * b * t)) return false;
+    }
+    return true;
+  };
+  for (let d = 0; d <= slide; d += step) for (const sign of d ? [1, -1] : [1]) {
+    const px = x + ux * d * sign, pz = z + uz * d * sign;
+    if (clear(px, pz, along, across)) return { kind: "pier", x: px, z: pz };
+  }
+  const columns = [-1, 1].map((sign) => {
+    for (let o = column; o <= reach; o += 0.5) {
+      const cx = x + nx * o * sign, cz = z + nz * o * sign;
+      if (clear(cx, cz, column, column)) return [cx, cz];
+    }
+    return null;
+  });
+  return columns[0] && columns[1] ? { kind: "straddle", columns } : null;
+}
+//: Is there a road or a deck at (x, z) lower than `under` (a deck's underside) -- something a pier
+//: from `way` would stand in or pass through? Its own deck and any deck level with it (a ramp
+//: leaving it) are not.
+function deckPierBlocked(way, under) {
+  return (x, z) => {
+    for (const s of carriagewayGrid.get(Math.floor(x / CARRIAGEWAY_CELL) * 1048576 + Math.floor(z / CARRIAGEWAY_CELL)) || []) {
+      const source = s[6];
+      if (!source || source === way || source.kind !== "street" || source.tunnel || source.underground) continue;
+      const lift = BRIDGE_LIFTS.get(source) || CENTRAL_SOLVED.get(source);
+      // (A deck's underside and parapets are drawn at its mapped width, wider than its road.)
+      const reach = Math.max(carriagewayHalfAt(s, x, z), lift ? (source.road_m || 7) / 2 + 0.2 : 0) + 0.3;
+      if (distanceToSegmentSquared(x, z, s[0], s[1], s[2], s[3]) > reach * reach) continue;
+      if ((lift ? lift(x, z) : groundLiftAt(x, z)) + ROAD_TOP_M < under - 0.3) return true;
+    }
+    return false;
+  };
+}
 function addRegionBridgeStructures() {
   const concrete = new THREE.MeshStandardMaterial({ color: 0xb8b5ad, roughness: 0.9 });
   const position = [], index = [];
@@ -260,12 +332,34 @@ function addRegionBridgeStructures() {
       while (nextPier <= s + len) {
         const t = (nextPier - s) / len;
         const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        const top = ya + (yb - ya) * t - 1.2, base = terrainHeightAt(x, z);
-        const underRoad=(lift.clearanceControls || []).some(c=>Math.hypot(x-c.x,z-c.z)<half+c.half+2);
-        if (top - base > 2.5 && !underRoad) {
-          pierMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, (top + base) / 2, z),
-            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(nx, nz)),
-            new THREE.Vector3(Math.max(1.2, half * 1.2), top - base, 1.1)));
+        const top = ya + (yb - ya) * t - 1.2;
+        // Clear of every road and lower deck under it (deckPierSpot): slid along the deck, or a
+        // straddle bent over them. (It had been left out within a road's half-width of each
+        // crossing point and stood anywhere else: in the lanes of a road running alongside under
+        // it, and through the lower deck of a stack -- docs/129.)
+        const spot = top - terrainHeightAt(x, z) > 2.5
+          ? deckPierSpot(x, z, nz, -nx, deckPierBlocked(way, top), { along: Math.max(1.2, half * 1.2) }) : null;
+        const box = (cx, cz, h0, h1, sx, sz, ux, uz) => {
+          pierMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, (h0 + h1) / 2, cz),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-uz, ux)),
+            new THREE.Vector3(sx, h1 - h0, sz)));
+        };
+        if (spot?.kind === "pier") {
+          const at = lift(spot.x, spot.z) + ROAD_TOP_M - 1.2, base = terrainHeightAt(spot.x, spot.z);
+          if (at - base > 2.5) {
+            // A blade along the deck (its x axis along it, (nz, -nx)).
+            box(spot.x, spot.z, base, at, Math.max(1.2, half * 1.2), 1.1, nz, -nx);
+            DECK_PIERS.push({ x: spot.x, z: spot.z, top: at, base, sx: Math.max(1.2, half * 1.2), sz: 1.1, ax: nz, az: -nx, way });
+          }
+        } else if (spot?.kind === "straddle") {
+          // A cap beam under the deck across from column to column, and the two columns.
+          const [p, q] = spot.columns, length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, top - 1.4, top, length + 1.2, 1.4, nx, nz);
+          for (const [cx, cz] of spot.columns) {
+            const base = terrainHeightAt(cx, cz);
+            box(cx, cz, base, top - 1.4, 1.2, 1.2, nx, nz);
+            DECK_PIERS.push({ x: cx, z: cz, top: top - 1.4, base, sx: 1.2, sz: 1.2, ax: nx, az: nz, way, straddle: true });
+          }
         }
         nextPier += lift.level ? 32 : 18;   // a freeway viaduct's bents, an ordinary bridge's piers
       }
