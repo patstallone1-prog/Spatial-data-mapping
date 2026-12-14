@@ -81,8 +81,10 @@ Right from data alone:
 Wrong, and why:
 
 - **Same-layer pairs.** Three pairs of decks are tagged with the same layer and cross in plan.
-  Before the latest fix they were let through each other at -1.2 m (intersecting). The engine now
-  treats two decks on one layer that share an end as a diverge or merge (a gore), not a crossing.
+  All three share an end node in the map: they are diverges or merges (gores), side by side at
+  one height where they part, not one road over another. The solver treats them so; the check
+  script counted them as crossings at -1.2 m because it compared the recentred centre lines,
+  which no longer share the node (fixed in the check: it reads the mapped node, `way._node`).
 - **Low clearances over streets (4 crossings under 4.6 m).** James Lick Freeway over Cortland
   Avenue (3.7 m and 4.2 m), Silver Avenue's bridge over the freeway (4.2 m) and over a service
   road (1.2 m). The map does not say how high anything is; the street under is on a hill and the
@@ -116,13 +118,13 @@ covered car park):
 | | run 2 | run 3 | after (run 5) |
 |---|---|---|---|
 | code | before the pier rule | `old15` (before the gore, clearance and joins fixes) | 8af0fa51e (latest) |
-| crossings | 109 (5 were car-park floors) | 104 | 104 |
+| crossings | 109 (5 were car-park floors) | 104 | 101 (+3 gores) |
 | wrong order | 0 | 0 | 0 |
-| same layer, crossing | 3 | 3 | 3 |
-| intersecting (clear < 0) | 3 | 2 | 3 (all three same-layer pairs) |
+| same layer, crossing | 3 | 3 | 0 (the 3 are gores, see above) |
+| intersecting (clear < 0) | 3 | 2 | 0 |
 | under 4.6 m | 9 | 6 | 2 (both Silver Avenue) |
 | ≥ 4.6 m | 97 | 96 | 99 |
-| lowest clearance, deck over deck | -1.2 m | -1.2 m (3.8 m without same-layer) | -1.2 m (8.4 m without same-layer) |
+| lowest clearance, deck over deck (under the upper deck) | -1.2 m | -1.2 m (3.8 m without the gores) | 5.4 m |
 | joins, step > 10 cm | 0 of 25 | 0 of 25 | 0 of 25 |
 | open ends next to a road, step > 50 cm | n/a | 15 of 32 (up to 26 m) | 6 of 32 (up to 15.5 m) |
 | piers through a deck | 33 | 10 | 12 |
@@ -132,18 +134,24 @@ covered car park):
 
 Solver's own report (`DECK_LEVEL_REPORT`, its own crossings only): run 3 lowest clearance 5.0 m,
 steepest grade 12.2%; run 5 lowest clearance 6.6 m, but **steepest grade 35.9%** (27.9% where it
-had to clear something). Keying the joins by the mapped node tied short decks to neighbours they
-had lost before; one of them now climbs between two very different heights over a short length.
-That is reported, not hidden, and is a new fault the latest fix brought in: the next step is to
-let such a deck's end move along its neighbour (or lower the neighbour) rather than steepen.
+had to clear something). Keying the joins by the mapped node tied a 41 m layer-3 deck (way
+514417090) between a ramp the map draws on the ground (a ramp on fill, so a street pin) and the
+node two long layer-3 connectors share at 19.8 m. Fixed after run 5 (commit 453add93e, test
+`test_a_short_deck_off_the_street_brings_the_decks_it_joins_down_to_its_grade`): a deck with one
+end on the street holds its other, shared end within its own grade of the street, and the decks
+that share that end come down to meet it. Offline, with the page's own `solveDeckLevels` on the
+region's data (flat ground, the streets under the decks as clearance controls): steepest grade
+47.8% before, 15.0% after (the 15% is the existing cap where a deck must clear a street under it,
+on two 40 m decks held by streets at both ends: unchanged by this fix); lowest deck-over-deck
+clearance 6.6 m before and after (16 crossings, none under the level); worst street margin
+unchanged. Without the street controls the steepest grade is 12.9% (a 77 m layer-4 deck between
+two decks 10 m apart). Not yet seen in the page: no headless run after this fix.
 
 What the latest fixes did, read from the table: the layer-4 deck over layer 3 (513702092 over
 513702091) went from 3.8 m to clear; crossings under 4.6 m went from 6 to 2 (the two James Lick
 over Cortland Avenue crossings now clear); ramp ends left hanging next to a road went from 15 to
-6 and the worst step from 26 m to 15.5 m. The same-layer gore rule did not change the three
-intersecting pairs: in the page they still meet at -1.2 m. Either they are not gores in the
-recentred page data (the check found no shared node between them), or the solver's rule keys
-them by a node they do not share; not settled.
+6 and the worst step from 26 m to 15.5 m. The three same-layer pairs at -1.2 m are gores
+(each pair shares an end node in the map); the check had missed it, see above.
 
 What run 5's pictures show that the counts do not:
 
