@@ -471,17 +471,22 @@ export function needsRing(state, { key, kg, vh = 0, mu = 0.45, edge_m = 0.04 }) 
 //: a walker of ``kg`` off a body of ``thing_kg`` held to the floor by friction ``mu`` (Infinity
 //: for a thing held down), on a pad that gives ``give_m`` more under the push (0: rigid), the legs
 //: pushing through ``push_m``. What the push is against decides what it gives:
-//: { walker: [vx, vy, vz], impulse: [x, y, z] (on the body, N s), slid }.
+//: { walker: [vx, vy, vz] (what they leave with), impulse: [x, y, z] (what is left to the body
+//: along the ground once the floor's friction has taken its part over the push, N s: given it by
+//: the ring, where it then slides to rest on that friction), down_ns (what went down into it),
+//: back_ns, slid }.
 export function pushOff({ kg, v, thing_kg, mu = 0.45, give_m = 0, push_m = 0.39 }) {
   const vh = Math.hypot(v[0], v[2]);
   // Up: the work the pad takes is lost to the jump (it gives back about a third).
   const lost = clamp(0.7 * give_m / Math.max(0.05, push_m), 0, 0.85), vy = v[1] * Math.sqrt(1 - lost);
+  // Down on the body: the walker's weight for as long as they push, and the push itself.
+  const down = kg * G * STAND.push_s + kg * vy;
   // Along: the floor's friction on the body is what the push is against; past it the body goes
   // the other way and the two share the rest.
-  const need = kg * vh, hold = Number.isFinite(mu) ? mu * ((thing_kg + kg) * G * STAND.push_s + kg * vy) : Infinity;
+  const need = kg * vh, hold = Number.isFinite(mu) ? mu * (thing_kg * G * STAND.push_s + down) : Infinity;
   let got = need, back = 0;
   if (need > hold && need > 0) { const slip = need - hold; back = slip * thing_kg / (thing_kg + kg); got = hold + back; }
   const s = vh > 1e-9 ? got / need : 0;
   const ux = vh > 1e-9 ? v[0] / vh : 0, uz = vh > 1e-9 ? v[2] / vh : 0;
-  return { walker: [v[0] * s, vy, v[2] * s], impulse: [-ux * back, -kg * vy, -uz * back], slid: back > 1e-6, lost_share: lost };
+  return { walker: [v[0] * s, vy, v[2] * s], impulse: [-ux * back || 0, 0, -uz * back || 0], down_ns: down, back_ns: back, slid: back > 1e-6, lost_share: lost };
 }

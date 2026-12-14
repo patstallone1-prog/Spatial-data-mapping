@@ -188,11 +188,12 @@ test("a stack, object by object: the one too far over the edge of what it rests 
 test("pushing off: firm ground gives the whole jump; a light thing is kicked back; a pad eats some", () => {
   const v = [2.5, LEGS.speed, 0];
   const table = pushOff({ kg: 75, v, thing_kg: 300 });
-  assert.ok(!table.slid && Math.abs(table.walker[0] - 2.5) < 1e-9 && table.impulse[0] === 0);
-  assert.ok(Math.abs(table.impulse[1] + 75 * LEGS.speed) < 1e-9, "the push goes down into it");
+  assert.ok(!table.slid && Math.abs(table.walker[0] - 2.5) < 1e-9 && table.back_ns === 0);
+  assert.ok(Math.abs(table.impulse[0]) < 1e-9, "its feet hold it against the whole push");
+  assert.ok(table.down_ns > 75 * LEGS.speed, "which goes down into it");
   const stool = pushOff({ kg: 75, v, thing_kg: 4, mu: 0.3 });
-  assert.ok(stool.slid && stool.impulse[0] < 0 && stool.walker[0] < 2.5, "the stool goes back, and you go less far");
-  assert.ok(stool.impulse[0] / 4 < -0.3, `kicked back at ${(-stool.impulse[0] / 4).toFixed(2)} m/s`);
+  assert.ok(stool.slid && stool.back_ns > 0 && stool.walker[0] < 2.5, "the stool goes back, and you go less far");
+  assert.ok(stool.back_ns / 4 > 0.3, `kicked back at ${(stool.back_ns / 4).toFixed(2)} m/s`);
   const pad = pushOff({ kg: 75, v: [0, LEGS.speed, 0], thing_kg: 60, give_m: 0.06 });
   assert.ok(pad.walker[1] < LEGS.speed * 0.97 && pad.walker[1] > LEGS.speed * 0.6);
 });

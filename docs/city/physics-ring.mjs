@@ -14,6 +14,14 @@
 // bodies cost nothing: measured, 2,000 fixed and 100 moving 0.4-0.8 ms a step, docs/89 2.3).
 // When it settles, each thing moved is reported (``onSettle``) for the city to keep it there
 // (world-changes.mjs).
+//
+// Someone standing on a thing is a load on it here too (stand / walkLoad / footing / unload,
+// docs/131): their feet are a body of their whole mass resting on it, so their weight bears on it
+// and on everything under it through the solver's own contacts -- a stool is kicked along by a
+// landing, a thing loaded past its edge goes over, a stack's overhanging box falls and strikes the
+// next. A moving thing may be several boxes (``movable.parts``: stand-on.mjs partsOf) so that a
+// box with sides is a floor and sides, not a block. While a load is on, the ring is not let go
+// (the bodies still sleep, and a sleeping body costs nothing).
 
 export const RING = {
   hz: 30, max_steps: 3, reach_m: 30, max_static: 2000, max_dynamic: 100,
@@ -24,6 +32,15 @@ export const RING = {
   mu: 0.45, restitution: 0.05,
   // A tip: the blow's point this share of its height up.
   tip_at: 0.85,
+  // A load (someone stood on a thing): the bodies this near it are woken with it, at most this
+  // many; its place on the body is told to the engine again once it has moved this far (m).
+  load_wake_m: 3, load_wake_max: 16,
+  // Their feet as a body: half sides (m), the grip of soles on what they stand on, and the most
+  // of a landing's fall the legs pass on as a blow (m/s; the knees take the rest).
+  load_feet: [0.13, 0.05, 0.13], load_mu: 0.8, load_land_mps: 1.6,
+  // A push given over this long (s: the legs' push, body-moves JUMP.crouch_s), a walk got going
+  // over this long, and the most such blows in hand at once.
+  load_blow_s: 0.2, load_gait_s: 0.4, blows_max: 6,
 };
 
 //: The speed that slides a thing ``d`` metres before friction ``mu`` stops it (v^2 = 2 mu g d).
@@ -66,6 +83,7 @@ export async function loadRapier(url) {
 export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, onSettle = () => {} }) {
   let world = null, centre = null, acc = 0, quiet = 0, born = 0;
   const bodies = new Map();   // key -> { body, thing, start: {x, y, z}, up0 }
+  const byHandle = new Map(); // a body's handle -> the same
   const stats = { builds: 0, steps: 0, settled: 0, fixed: 0, moving: 0, ms: 0 };
   const V = new THREE.Vector3(), Q = new THREE.Quaternion(), PQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -76,12 +94,18 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     o.matrixWorld.decompose(V, Q, new THREE.Vector3());
     const desc = R.RigidBodyDesc.dynamic().setTranslation(V.x, V.y, V.z).setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }).setCanSleep(true).setCcdEnabled(true);
     const body = world.createRigidBody(desc);
-    const hx = Math.max(0.03, (b[3] - b[0]) / 2), hy = Math.max(0.03, (b[4] - b[1]) / 2), hz = Math.max(0.03, (b[5] - b[2]) / 2);
-    world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2)
-      .setMass(Math.max(0.5, m.kg || 10)).setFriction(m.mu ?? RING.mu).setRestitution(RING.restitution), body);
-    body.sleep();
-    const rec = { body, thing: m, start: { x: V.x, y: V.y, z: V.z }, up0: UP.clone().applyQuaternion(Q) };
-    bodies.set(key, rec);
+    // One box, or its parts (a floor and sides): its mass shared among them by their volume.
+    const parts = Array.isArray(m.parts) && m.parts.length ? m.parts : [b], kg = Math.max(0.5, m.kg || 10);
+    let vol = 0;
+    for (const p of parts) vol += Math.max(1e-6, (p[3] - p[0]) * (p[4] - p[1]) * (p[5] - p[2]));
+    for (const p of parts) {
+      const hx = Math.max(0.03, (p[3] - p[0]) / 2), hy = Math.max(0.03, (p[4] - p[1]) / 2), hz = Math.max(0.03, (p[5] - p[2]) / 2);
+      world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation((p[0] + p[3]) / 2, (p[1] + p[4]) / 2, (p[2] + p[5]) / 2)
+        .setMass(kg * Math.max(1e-6, (p[3] - p[0]) * (p[4] - p[1]) * (p[5] - p[2])) / vol).setFriction(m.mu ?? RING.mu).setRestitution(RING.restitution), body);
+    }
+    if (m.awake) body.wakeUp(); else body.sleep();
+    const rec = { body, key, thing: m, start: { x: V.x, y: V.y, z: V.z }, up0: UP.clone().applyQuaternion(Q) };
+    bodies.set(key, rec); byHandle.set(body.handle, rec);
     stats.moving = bodies.size;
     return rec;
   }
@@ -90,7 +114,7 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     world = new R.World({ x: 0, y: RING.gravity, z: 0 });
     world.timestep = 1 / RING.hz;
     centre = { x, z }; acc = 0; quiet = 0; born = performance.now();
-    bodies.clear(); stats.builds += 1; stats.fixed = 0;
+    bodies.clear(); byHandle.clear(); stats.builds += 1; stats.fixed = 0;
     const gy = Number.isFinite(keep?.floor) ? keep.floor : ground(x, z);
     world.createCollider(R.ColliderDesc.cuboid(RING.reach_m + 4, 0.1, RING.reach_m + 4).setTranslation(x, gy - 0.1, z).setFriction(RING.mu));
     // (Past ``max_static`` the nearest are kept: a far fence gives way to the bench beside you.)
@@ -132,7 +156,51 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     if (keep) addMoving(keep.key, keep.movable);
   }
 
+  // ---- a load: someone stood on (or hung from) a moving thing -------------------------------------
+  // Stood on a thing they are a body of their own here: their feet, of their whole mass, kept
+  // upright, resting on it by the solver's own contact. Their weight bears on it where they stand
+  // and through it on all under it; a landing is that body arriving; what holds them to it along
+  // the ground is friction and no more (a stool is kicked from under a running landing, it does
+  // not carry them off). Hung on a thing's side (a climber) they are their weight at that point.
+  let load = null;   // { key, kg, body (the feet) | hang: { rec, lx, ly, lz }, want: null | [vx, vz] }
+  const LV = new THREE.Vector3(), LQ = new THREE.Quaternion(), FOOT = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, up: 1, key: null, hung: false };
+  const FEET = RING.load_feet;
+  function dropLoad() {
+    if (!load) return;
+    if (world && load.body) world.removeRigidBody(load.body);
+    load = null;
+  }
+  //: What the feet are on now: a moving thing's record, "fixed" (the floor, a thing held down), or
+  //: null (nothing: in the air). Asked of the solver's own contacts.
+  let under = null;
+  const touch = (other) => { const p = other.parent(); const r = p ? byHandle.get(p.handle) : null; if (r) under = r; else if (!under) under = "fixed"; };
+  function feetOn() {
+    under = null;
+    if (load?.body) world.contactPairsWith(load.collider, touch);
+    return under;
+  }
+  // A blow given over a little time (a push-off, the legs getting a walk going): a body's whole
+  // momentum given a light thing in one step drives it into the floor. At most ``blows_max`` at once.
+  const blows = [];
+  function blow(rec, x, y, z, ix, iy, iz, seconds = RING.load_blow_s) {
+    if (!rec || blows.length >= RING.blows_max || !(ix || iy || iz)) return;
+    const t = rec.body.translation(), q = rec.body.rotation(), n = Math.max(1, Math.round(seconds * RING.hz));
+    LV.set(x - t.x, y - t.y, z - t.z).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w).invert());
+    blows.push({ rec, lx: LV.x, ly: LV.y, lz: LV.z, ix: ix / n, iy: iy / n, iz: iz / n, n, gait: seconds === RING.load_gait_s });
+  }
+  function stepBlows() {
+    for (let i = blows.length - 1; i >= 0; i -= 1) {
+      const B = blows[i], b = B.rec.body, t = b.translation(), q = b.rotation();
+      // (A stride's push ends when the feet have left the thing: stepped off it, or fallen.)
+      if (B.gait && (!load?.body || load.on !== B.rec)) { blows.splice(i, 1); continue; }
+      LV.set(B.lx, B.ly, B.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
+      b.applyImpulseAtPoint({ x: B.ix, y: B.iy, z: B.iz }, { x: t.x + LV.x, y: t.y + LV.y, z: t.z + LV.z }, true);
+      if ((B.n -= 1) <= 0) blows.splice(i, 1);
+    }
+  }
+
   function teardown() {
+    load = null; blows.length = 0;
     const out = [];
     for (const [key, r] of bodies) {
       const t = r.body.translation(), q = r.body.rotation();
@@ -141,7 +209,7 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       const tilt = (Math.acos(Math.max(-1, Math.min(1, up.dot(r.up0)))) * 180) / Math.PI;
       if (moved > 0.01 || tilt > 2) out.push({ key, object: r.thing.object, start: r.start, moved_m: moved, tilt_deg: tilt, pose: { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w } });
     }
-    world.free?.(); world = null; bodies.clear(); stats.moving = 0; stats.settled += 1;
+    world.free?.(); world = null; bodies.clear(); byHandle.clear(); stats.moving = 0; stats.settled += 1;
     if (out.length) onSettle(out);
   }
 
@@ -179,13 +247,126 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       quiet = 0;
       return true;
     },
+    //: Someone of ``kg`` come to stand on ``thing`` (as push's) with their feet at the world point
+    //: (x, y, z), arriving at (vx, vy, vz) m/s: the ring built round it if it is not, the things
+    //: near woken (they bear on one another from here), and their feet put there as a body.
+    //: ``hang``: hung on its side instead (a climber, their weight out from its face at that point).
+    //: False where it cannot be.
+    stand(thing, { kg = 75, x, y, z, vx = 0, vy = 0, vz = 0, hang = false } = {}) {
+      if (!thing?.movable?.object) return false;
+      dropLoad();
+      if (!world || Math.hypot(thing.x - centre.x, thing.z - centre.z) > RING.reach_m / 2) { if (world) teardown(); build(thing.x, thing.z, thing); }
+      const rec = bodies.get(thing.key) || addMoving(thing.key, thing.movable);
+      if (!rec) return false;
+      // Those near enough to be under it, on it or beside it: awake to take their part.
+      let woken = 0;
+      for (const r of bodies.values()) {
+        if (woken >= RING.load_wake_max) break;
+        const t = r.body.translation();
+        if (Math.hypot(t.x - x, t.z - z) <= RING.load_wake_m) { r.body.wakeUp(); woken += 1; }
+      }
+      if (hang) {
+        const t = rec.body.translation(), q = rec.body.rotation();
+        LV.set(x - t.x, y - t.y, z - t.z).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w).invert());
+        load = { key: thing.key, kg, body: null, hang: { rec, lx: LV.x, ly: LV.y, lz: LV.z }, want: null };
+      } else {
+        const fall = Math.max(vy, -RING.load_land_mps);
+        const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + FEET[1] + 0.004, z).setLinvel(vx, fall, vz).lockRotations().setCcdEnabled(true).setCanSleep(true));
+        const collider = world.createCollider(R.ColliderDesc.cuboid(FEET[0], FEET[1], FEET[2]).setMass(kg).setFriction(RING.load_mu).setRestitution(0), body);
+        load = { key: thing.key, kg, body, collider, hang: null, want: null, on: rec };
+      }
+      quiet = 0; born = performance.now();
+      return true;
+    },
+    //: The feet walked at (vx, vz) m/s over what they stand on (null: left to stand, carried by
+    //: whatever is under them).
+    //: (Walking, a foot is set down and stood on, not dragged: the soles do not rub the thing
+    //: along. What the thing feels is the legs getting the walk going, or stopping it: that change
+    //: of the walker's momentum, the other way, over a stride.)
+    walkLoad(vx, vz) {
+      if (!load || !load.body) return;
+      const was = load.want, now = vx === null || vx === undefined ? null : [vx, vz];
+      const dx = (now ? now[0] : 0) - (was ? was[0] : 0), dz = (now ? now[1] : 0) - (was ? was[1] : 0);
+      if (Boolean(was) !== Boolean(now)) {
+        load.collider.setFriction(now ? 0 : RING.load_mu);
+        load.collider.setFrictionCombineRule(now ? R.CoefficientCombineRule.Min : R.CoefficientCombineRule.Average);
+        if (!now) { const v = load.body.linvel(), u = load.on?.body ? load.on.body.linvel() : null; load.body.setLinvel({ x: u ? u.x : 0, y: v.y, z: u ? u.z : 0 }, true); }
+      }
+      if (Math.hypot(dx, dz) > 0.2 && load.on?.body) { const f = this.footing(); blow(load.on, f.x, f.y, f.z, -load.kg * dx, 0, -load.kg * dz, RING.load_gait_s); }
+      load.want = now;
+    },
+    //: Where the feet now are in the world, how fast they are going, and how upright the thing
+    //: they came to stand on is (``up``: 1 level, 0 on its side); null with no load.
+    //: (One object, written over each time: nothing is made per frame.)
+    footing() {
+      if (!load || !world) return null;
+      const rec = bodies.get(load.key);
+      FOOT.key = load.key; FOOT.hung = Boolean(load.hang); FOOT.up = 1;
+      if (rec) { const q = rec.body.rotation(); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(rec.up0); }
+      if (load.hang) {
+        const H = load.hang, b = H.rec.body, t = b.translation(), q = b.rotation(), v = b.linvel();
+        LV.set(H.lx, H.ly, H.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
+        FOOT.x = t.x + LV.x; FOOT.y = t.y + LV.y; FOOT.z = t.z + LV.z; FOOT.vx = v.x; FOOT.vy = v.y; FOOT.vz = v.z;
+        return FOOT;
+      }
+      const t = load.body.translation(), v = load.body.linvel();
+      FOOT.x = t.x; FOOT.y = t.y - FEET[1]; FOOT.z = t.z; FOOT.vx = v.x; FOOT.vy = v.y; FOOT.vz = v.z;
+      // What they are on as of the last step: a moving thing (its key), "fixed", or null (the air).
+      FOOT.on = load.on?.key ?? load.on ?? null;
+      if (load.on?.body) { const q = load.on.body.rotation(); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(load.on.up0); FOOT.key = load.on.key; }
+      return FOOT;
+    },
+    //: The load gone (stepped off, fallen, or jumped: ``ix, iy, iz`` the push's blow, N s, on
+    //: ``key`` -- the thing pushed off from -- where the feet were). Once all is at rest again the
+    //: ring is let go as ever.
+    unload({ ix = 0, iy = 0, iz = 0, key = null } = {}) {
+      if (!load) return false;
+      const f = world ? this.footing() : null, at = f ? { x: f.x, y: f.y, z: f.z } : null, rec = key ? bodies.get(key) : load.on?.body ? load.on : load.hang ? load.hang.rec : null;
+      dropLoad();
+      // (What friction left of the push, at once: it slides to rest on the floor's friction from here.)
+      if (at && rec) blow(rec, at.x, at.y, at.z, ix, iy, iz, 0);
+      quiet = 0; born = performance.now();
+      return true;
+    },
+    //: The thing stood on (or hung from) now: its key; null with no load, or with the feet off it.
+    get loaded() { return !load ? null : load.hang ? load.key : load.on?.key ?? null; },
+    get hasLoad() { return Boolean(load); },
+    //: The things within ``r`` of (x, z) woken (built round there if nothing is): a thing put on a
+    //: stack, or a stack someone has leant on, finds its own rest -- one too far over the edge of
+    //: what it rests on falls by itself, and what it strikes is pushed. ``things``: the movables to
+    //: be sure of ([{ key, x, z, movable }]).
+    wake(x, z, r = RING.load_wake_m, things = []) {
+      if (!world || Math.hypot(x - centre.x, z - centre.z) > RING.reach_m / 2) { if (world) teardown(); build(x, z, null); }
+      for (const t of things) if (t?.movable?.object && !bodies.has(t.key)) addMoving(t.key, t.movable);
+      let n = 0;
+      for (const rec of bodies.values()) { const t = rec.body.translation(); if (Math.hypot(t.x - x, t.z - z) <= r && n < RING.load_wake_max) { rec.body.wakeUp(); n += 1; } }
+      quiet = 0; born = performance.now();
+      return n;
+    },
+    //: How far ``key`` has leant from how it stood when the ring took it up (deg); null if it is not in it.
+    tiltOf(key) {
+      const r = bodies.get(key);
+      if (!r) return null;
+      const q = r.body.rotation(), up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
+      return (Math.acos(Math.max(-1, Math.min(1, up.dot(r.up0)))) * 180) / Math.PI;
+    },
     //: A frame on (``dt`` s): stepped at its own rate, the moved things put where they are, and the
     //: whole let go once everything has come to rest.
     step(dt) {
       if (!world) return;
       const t0 = performance.now();
       acc = Math.min(acc + dt, RING.max_steps / RING.hz);
-      while (acc >= 1 / RING.hz) { world.step(); acc -= 1 / RING.hz; stats.steps += 1; }
+      while (acc >= 1 / RING.hz) {
+        if (load?.hang) {
+          // A climber's weight, at where they hang.
+          const H = load.hang, b = H.rec.body, t = b.translation(), q = b.rotation();
+          LV.set(H.lx, H.ly, H.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
+          b.applyImpulseAtPoint({ x: 0, y: (load.kg * RING.gravity) / RING.hz, z: 0 }, { x: t.x + LV.x, y: t.y + LV.y, z: t.z + LV.z }, true);
+        } else if (load?.want) { const v = load.body.linvel(); load.body.setLinvel({ x: load.want[0], y: v.y, z: load.want[1] }, true); }
+        if (blows.length) stepBlows();
+        world.step(); acc -= 1 / RING.hz; stats.steps += 1;
+        if (load?.body) load.on = feetOn();
+      }
       sync();
       let moving = false;
       for (const r of bodies.values()) {
@@ -193,11 +374,13 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
         const v = r.body.linvel(), w = r.body.angvel();
         if (Math.hypot(v.x, v.y, v.z) > RING.rest_mps || Math.hypot(w.x, w.y, w.z) > RING.rest_rad_s) { moving = true; break; }
       }
-      quiet = moving ? 0 : quiet + dt * 1000;
+      quiet = moving || blows.length ? 0 : quiet + dt * 1000;
+      // (Stood on: kept, however still -- its bodies sleep under the load, and wake with it.)
+      if (load) { stats.ms = performance.now() - t0; return; }
       if (quiet >= RING.settle_ms || performance.now() - born > RING.give_up_ms) teardown();
       stats.ms = performance.now() - t0;
     },
     //: Let go of everything now (a scene cut, leaving the building).
-    clear() { if (world) teardown(); },
+    clear() { if (world) { dropLoad(); teardown(); } },
   };
 }
