@@ -1,11 +1,12 @@
 {
  "schema": "kerbside.opening_hours/1",
- "basis": "Real opening hours for the businesses of City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill): OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within 120 m. Canonical: the game never edits these. A business with none keeps its kind's typical week.",
+ "basis": "Real opening hours for the businesses of City mode's neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill): OpenStreetMap opening_hours tags (ODbL, (c) OpenStreetMap contributors) and All the Places (CC0, the chains' own store finders), each matched by name to a tenant of a building within 120 m; then, for tenants those leave without hours, Google Places (scripts/fetch_google_hours.py: the same name within 60 m, or most of its words within 30 m). Canonical: the game never edits these. A business with none keeps its kind's typical week.",
  "built": "2026-12-13",
  "counts": {
   "tenants": 2942,
-  "matched": 503,
-  "sources": 701
+  "matched": 534,
+  "sources": 701,
+  "google": 31
  },
  "places": {
   "103339434": [
@@ -343,6 +344,15 @@
     "m": 5
    }
   ],
+  "161843748": [
+   {
+    "n": "Yick Wo Elementary School",
+    "t": "shop",
+    "oh": "Mo-Tu 09:30-15:45; We 09:30-14:30; Th-Fr 09:30-15:45",
+    "src": "google:ChIJ455vjuWAhYARAocxiXkBpv4",
+    "m": 12
+   }
+  ],
   "162056246": [
    {
     "n": "Chinatown / Him Mark Lai Branch Library",
@@ -395,6 +405,15 @@
     "m": 11
    }
   ],
+  "173897603": [
+   {
+    "n": "Hummus Mediterranean Kitchen",
+    "t": "restaurant",
+    "oh": "Mo-Th 10:30-21:30; Fr 10:30-22:00; Sa 10:00-22:00; Su 10:00-21:00",
+    "src": "google:ChIJ1RVUTnKBhYARBjOKAmd2Tvs",
+    "m": 10
+   }
+  ],
   "179746883": [
    {
     "n": "Hotel Julian",
@@ -420,6 +439,24 @@
     "oh": "Mo-Su 08:00-20:00",
     "src": "n3376135508",
     "m": 2
+   }
+  ],
+  "182809328": [
+   {
+    "n": "Travelodge by Fishermans Wharf",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "google:ChIJ8xL7D-SAhYARjunbaZBzHqo",
+    "m": 1
+   }
+  ],
+  "182919005": [
+   {
+    "n": "Suites at Fisherman's Wharf",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "google:ChIJb_AkMOGAhYARvHI4QwdsMFQ",
+    "m": 1
    }
   ],
   "182919854": [
@@ -465,6 +502,15 @@
     "oh": "Mo-Su 07:00-22:00",
     "src": "atp:walgreens:https://www.walgreens.com/locator/walgreens-2141+chestnut+st-san+francisco-ca-94123/id=6625",
     "m": 18
+   }
+  ],
+  "197423599": [
+   {
+    "n": "Coventry Inn",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "google:ChIJk-67SdqAhYAR01-s2pmii3M",
+    "m": 7
    }
   ],
   "197462678": [
@@ -578,6 +624,22 @@
     "m": 7
    }
   ],
+  "206652622": [
+   {
+    "n": "Enter the Cafe",
+    "t": "cafe",
+    "oh": "Mo-Tu 08:00-19:00; We 08:00-15:00; Th-Su 08:00-19:00",
+    "src": "google:ChIJs8i5N_KAhYARZvBUagii3hY",
+    "m": 2
+   },
+   {
+    "n": "Pet Central",
+    "t": "shop",
+    "oh": "Mo-Fr 10:00-17:00; Sa 10:00-18:00; Su 10:30-15:30",
+    "src": "google:ChIJF18SkfOAhYAROs3Ielh_fw4",
+    "m": 8
+   }
+  ],
   "206662286": [
    {
     "n": "Split",
@@ -621,7 +683,59 @@
     "m": 8
    }
   ],
+  "206673328": [
+   {
+    "n": "Fin Thai Eatery",
+    "t": "restaurant",
+    "oh": "Mo-Fr 17:00-22:00; Sa-Su 11:30-14:30,17:00-22:00",
+    "src": "google:ChIJ11nhrCeBhYAREGbCX14vX8o",
+    "m": 16
+   }
+  ],
+  "206673332": [
+   {
+    "n": "Polk Street Cleaners",
+    "t": "laundry",
+    "oh": "Mo-Fr 09:00-18:00; Sa 10:00-17:00",
+    "src": "google:ChIJQZkTQeiAhYARaqJ1q6kUmSA",
+    "m": 12
+   }
+  ],
+  "206673334": [
+   {
+    "n": "Helmand Palace",
+    "t": "restaurant",
+    "oh": "Mo 17:30-22:00; We-Su 17:30-22:00",
+    "src": "google:ChIJX7bEI-iAhYARfah0yYqooBs",
+    "m": 12
+   }
+  ],
+  "206679789": [
+   {
+    "n": "The 1410 Studio",
+    "t": "books",
+    "oh": "Tu-Fr 11:00-15:00; Su 12:00-15:00",
+    "src": "google:ChIJxe-8KUqBhYAR5tEnZIWlQqY",
+    "m": 2
+   }
+  ],
+  "206679812": [
+   {
+    "n": "Belle Cose",
+    "t": "clothing",
+    "oh": "Tu-Sa 12:00-18:00; Su 12:00-17:00",
+    "src": "google:ChIJt3z2g-mAhYARs0VWBMUYukU",
+    "m": 8
+   }
+  ],
   "206679813": [
+   {
+    "n": "Royal Ground Coffee",
+    "t": "cafe",
+    "oh": "Mo-Su 08:00-17:00",
+    "src": "google:ChIJDbUarumAhYAR9azGX34nQzc",
+    "m": 12
+   },
    {
     "n": "Saru Handroll Bar",
     "t": "restaurant",
@@ -676,6 +790,49 @@
     "oh": "Mo-Th 15:00-02:00; Fr-Su 11:00-02:00",
     "src": "n2167447455",
     "m": 9
+   },
+   {
+    "n": "Cresta's",
+    "t": "bar",
+    "oh": "Mo-Su 13:00-02:00",
+    "src": "google:ChIJaTGesemAhYARqrunrswB4Is",
+    "m": 10
+   }
+  ],
+  "206705938": [
+   {
+    "n": "Blue Barn",
+    "t": "restaurant",
+    "oh": "Mo-Su 11:00-20:00",
+    "src": "google:ChIJzypmS-iAhYAR53gsc2LFFyw",
+    "m": 6
+   }
+  ],
+  "206705943": [
+   {
+    "n": "Smoke Signals",
+    "t": "convenience",
+    "oh": "Mo-Su 08:00-17:30",
+    "src": "google:ChIJx-m7s-mAhYARQ0rTsAWEul4",
+    "m": 12
+   }
+  ],
+  "206705947": [
+   {
+    "n": "Green Sports Bar",
+    "t": "bar",
+    "oh": "Mo-We 16:00-24:00; Th-Fr 15:00-02:00; Sa 11:00-02:00; Su 10:00-22:00",
+    "src": "google:ChIJa92LTOiAhYARRYFaJnr9gpc",
+    "m": 11
+   }
+  ],
+  "206705948": [
+   {
+    "n": "William Cross Wine Merchants & Wine Bar",
+    "t": "bar",
+    "oh": "Mo-Tu 12:00-19:00; We 12:00-21:00; Th 12:00-20:00; Fr-Sa 12:00-21:00; Su 12:00-19:00",
+    "src": "google:ChIJ0cRtTOiAhYARliDWrpOgJ6A",
+    "m": 2
    }
   ],
   "206705949": [
@@ -719,6 +876,38 @@
     "oh": "Su-Th 11:00-21:00; Fr,Sa 11:00-23:00",
     "src": "n4833840812",
     "m": 12
+   },
+   {
+    "n": "Ollei",
+    "t": "restaurant",
+    "oh": "Mo-Th 11:30-23:00; Fr-Sa 11:30-24:00; Su 11:30-23:00",
+    "src": "google:ChIJPTHsx6qBhYARz3O7cmhkUoU",
+    "m": 10
+   }
+  ],
+  "206716621": [
+   {
+    "n": "Bow Wow Meow",
+    "t": "shop",
+    "oh": "Mo-Sa 09:00-18:00; Su 10:00-18:00",
+    "src": "google:ChIJZQdlo-mAhYARe49g2Kse1po",
+    "m": 4
+   }
+  ],
+  "206716622": [
+   {
+    "n": "The Buccaneer",
+    "t": "bar",
+    "oh": "Mo-Fr 17:01-02:00; Sa 14:00-02:00; Su 17:01-02:00",
+    "src": "google:ChIJqVlsu-mAhYAR11J9pm-60zY",
+    "m": 3
+   },
+   {
+    "n": "House of Sushi Teriyaki & Tempura",
+    "t": "restaurant",
+    "oh": "Mo 17:30-21:30; We-Th 17:30-21:30; Fr-Sa 17:30-23:00; Su 17:30-21:30",
+    "src": "google:ChIJZXIQu-mAhYARwYVGdWZzoQw",
+    "m": 3
    }
   ],
   "206716624": [
@@ -728,6 +917,15 @@
     "oh": "Mo-Su 04:30-20:00",
     "src": "atp:starbucks_us:9037",
     "m": 13
+   }
+  ],
+  "224143251": [
+   {
+    "n": "Presidio Gate Apartments",
+    "t": "shop",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "google:ChIJaeyeMiuHhYARV8c4MlgLslY",
+    "m": 4
    }
   ],
   "224143252": [
@@ -745,6 +943,15 @@
     "t": "pharmacy",
     "oh": "24/7",
     "src": "n11523359210",
+    "m": 5
+   }
+  ],
+  "225193475": [
+   {
+    "n": "La Luna Inn",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "google:ChIJb2RGidSAhYARNHN6kD-MhRM",
     "m": 5
    }
   ],
@@ -791,6 +998,15 @@
     "oh": "Mo-Fr 06:00-14:00, Sa 06:00-12:00",
     "src": "n12550746950",
     "m": 12
+   }
+  ],
+  "240403324": [
+   {
+    "n": "Marea Clark Interiors",
+    "t": "shop",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "google:ChIJ93nFDOiAhYARL_g7rU4oRFI",
+    "m": 13
    }
   ],
   "243560510": [
@@ -891,6 +1107,13 @@
    }
   ],
   "25372348": [
+   {
+    "n": "Blue Mermaid",
+    "t": "restaurant",
+    "oh": "Mo-Su 07:00-21:00",
+    "src": "google:ChIJMaKaoOGAhYARkBvxYpEcWa4",
+    "m": 40
+   },
    {
     "n": "San Francisco Maritime Visitor Center",
     "t": "shop",
@@ -1864,6 +2087,15 @@
     "oh": "Mo-Th 09:00-05:00, Fr 09:00-06:00",
     "src": "n2699012383",
     "m": 6
+   }
+  ],
+  "26028174": [
+   {
+    "n": "Chelsea Motor Inn",
+    "t": "hotel",
+    "oh": "24/7",
+    "src": "google:ChIJV-6kr9CAhYARsVLmJ9Tu2sQ",
+    "m": 2
    }
   ],
   "260967540": [
@@ -3680,6 +3912,15 @@
     "m": 2
    }
   ],
+  "32839470": [
+   {
+    "n": "WSI Corporate Office",
+    "t": "shop",
+    "oh": "Mo-Fr 09:00-17:00",
+    "src": "google:ChIJy6D1Lt6AhYAREoZ_Wu3qJJU",
+    "m": 50
+   }
+  ],
   "32857648": [
    {
     "n": "Tony's Coal Fired Pizza & Slice House",
@@ -3687,6 +3928,31 @@
     "oh": "Mo-Tu 12:00-20:00; We-Sa 11:30-23:30",
     "src": "n331675911",
     "m": 7
+   }
+  ],
+  "32965008": [
+   {
+    "n": "Temple Sherith Israel",
+    "t": "shop",
+    "oh": "Mo-Fr 10:00-18:00",
+    "src": "google:ChIJAzWlHMeAhYARo8eNlbYvgWU",
+    "m": 11
+   }
+  ],
+  "32965108": [
+   {
+    "n": "Richard Whit,dds",
+    "t": "pharmacy",
+    "oh": "We 08:00-17:00",
+    "src": "google:ChIJsZMMWMaAhYARNKIEQQeOLBg",
+    "m": 35
+   },
+   {
+    "n": "Lundergan William, Dds",
+    "t": "pharmacy",
+    "oh": "Mo-Fr 08:00-17:00",
+    "src": "google:ChIJd_edWMaAhYARsezDOikNfl4",
+    "m": 4
    }
   ],
   "32966576": [

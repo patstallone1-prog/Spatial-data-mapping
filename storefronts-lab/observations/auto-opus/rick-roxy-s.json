@@ -1,0 +1,464 @@
+{
+ "model": "rick-roxy-s",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 2: 1 views",
+ "notes": "The grid image shows Mel's Drive-In frontage, which does not match photo 2, so the layout follows photo 2 and positions are estimated by eye. The shop extends beyond the recorded u 3.4-5.1 in the photograph. The tenant name is not legible on the fascia, so the sign carries only the words that can be read.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 10.7,
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 3.7
+    },
+    {
+     "v": 3.7,
+     "h": 3.1
+    },
+    {
+     "v": 6.8,
+     "h": 3.3
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.25,
+    "depth": 0.25,
+    "colour": "#e4e4e0",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.6,
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.material",
+   "value": "wood_siding",
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.colour",
+   "value": "#9aa1a8",
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.trim_colour",
+   "value": "#e6e6e2",
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.openings",
+   "value": [
+    {
+     "id": "flat-door",
+     "kind": "door",
+     "u": 0.15,
+     "v": 0.0,
+     "w": 1.1,
+     "h": 2.6,
+     "shape": "arched",
+     "colour": "#1e1e1e",
+     "glazed": false
+    },
+    {
+     "id": "bal-door-2",
+     "kind": "door",
+     "u": 0.3,
+     "v": 3.95,
+     "w": 1.9,
+     "h": 2.2,
+     "shape": "rect",
+     "colour": "#2a2a2a",
+     "glazed": true
+    },
+    {
+     "id": "bal-door-3",
+     "kind": "door",
+     "u": 0.3,
+     "v": 7.05,
+     "w": 1.9,
+     "h": 2.2,
+     "shape": "rect",
+     "colour": "#2a2a2a",
+     "glazed": true
+    },
+    {
+     "id": "bay-2",
+     "kind": "bay",
+     "u": 2.7,
+     "w": 3.6,
+     "v0": 3.75,
+     "v1": 6.7,
+     "v": 4.2,
+     "h": 1.9,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      3,
+      1
+     ],
+     "material": "wood_siding",
+     "colour": "#9aa1a8",
+     "trim_colour": "#e6e6e2",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bay-3",
+     "kind": "bay",
+     "u": 2.7,
+     "w": 3.6,
+     "v0": 6.8,
+     "v1": 9.8,
+     "v": 7.3,
+     "h": 1.9,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      3,
+      1
+     ],
+     "material": "wood_siding",
+     "colour": "#9aa1a8",
+     "trim_colour": "#e6e6e2",
+     "projection_from": "photos"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.belts",
+   "value": [
+    {
+     "v": 3.7,
+     "h": 0.15,
+     "colour": "#e6e6e2",
+     "depth": 0.1,
+     "id": "w2:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.balconies",
+   "value": [
+    {
+     "u": 0.2,
+     "w": 2.2,
+     "v": 3.9,
+     "depth": 0.6,
+     "rail": "bars",
+     "rail_h": 1.0,
+     "colour": "#1e1e1e",
+     "h": 1.0,
+     "id": "w2:bal0"
+    },
+    {
+     "u": 0.2,
+     "w": 2.2,
+     "v": 7.0,
+     "depth": 0.6,
+     "rail": "bars",
+     "rail_h": 1.0,
+     "colour": "#1e1e1e",
+     "h": 1.0,
+     "id": "w2:bal1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-rick-roxy-s",
+     "business_id": "mb-f4e0923a688c",
+     "category": "shop",
+     "brand": null,
+     "name": "Rick & Roxy's",
+     "u0": 1.35,
+     "u1": 6.3,
+     "band_h": 3.7,
+     "material": "stucco",
+     "palette": {
+      "wall": "#c9c6be",
+      "accent": "#1c2340",
+      "frame": "#2a2a2a",
+      "base": "#3a3a3a",
+      "letter": "#ffffff",
+      "metal": "#9a9a9a",
+      "glass": "#3e4a52"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "rr:g0",
+       "kind": "window",
+       "u": 1.45,
+       "v": 0.4,
+       "w": 3.3,
+       "h": 2.5,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "rr:door",
+       "kind": "door",
+       "u": 4.9,
+       "v": 0.0,
+       "w": 1.05,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "rr-fascia",
+       "kind": "board",
+       "u": 1.35,
+       "v": 3.0,
+       "w": 4.95,
+       "h": 0.65,
+       "offset": 0.0,
+       "thick": 0.08,
+       "bg": "#1c2340",
+       "edge_colour": "#1c2340",
+       "layers": [
+        {
+         "type": "text",
+         "text": "PIZZA CALZONES PASTAS SALADS APPETIZERS",
+         "x": 0.15,
+         "y": 0.5,
+         "size": 0.18,
+         "fill": "#ffffff",
+         "font": "Arial, sans-serif",
+         "weight": 700
+        },
+        {
+         "type": "disc",
+         "x": 0.33,
+         "y": 0.5,
+         "r": 0.45,
+         "fill": "#c0392b"
+        },
+        {
+         "type": "text",
+         "text": "(415) 931-3333",
+         "x": 0.55,
+         "y": 0.5,
+         "size": 0.35,
+         "fill": "#ffffff",
+         "font": "Arial, sans-serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "UNDER NEW MANAGEMENT",
+         "x": 0.85,
+         "y": 0.5,
+         "size": 0.2,
+         "fill": "#1c2340",
+         "font": "Arial, sans-serif",
+         "weight": 700
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 2,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "231912052720016",
+       "598422998895567"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+      "confidence": 0.35,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "231912052720016",
+     "598422998895567"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 1 clean views + metric elevation",
+    "confidence": 0.35,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

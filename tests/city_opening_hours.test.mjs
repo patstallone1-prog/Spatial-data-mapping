@@ -45,7 +45,9 @@ test("every real entry in the record reads, and the record names its sources", (
   for (const [id, rows] of Object.entries(RECORD.places)) for (const x of rows) {
     n += 1;
     assert.ok(parseHours(x.oh), `${id} ${x.n}: ${x.oh}`);
-    assert.match(x.src, /^(n|a|w)\d+$|^atp:/, x.src);
+    // OpenStreetMap ids, All the Places spiders, or a Google place (scripts/fetch_google_hours.py)
+    assert.match(x.src, /^(n|a|w)\d+$|^atp:|^google:[\w-]+$/, x.src);
+    if (x.src.startsWith("google:")) assert.match(RECORD.basis, /Google/);
   }
   assert.ok(n >= 60, `${n} real entries`);
 });

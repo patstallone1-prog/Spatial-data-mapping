@@ -1,0 +1,429 @@
+{
+ "model": "jonathan-adler",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 1: 2 views",
+ "notes": "The grid image and photo 2 show the street and the 5-storey corner hotel at California, not this 2-storey building, so the elevation was read only from the angled 2026 photo 3. That photo shows a white wood front, a projecting upper bay, a lattice panel, a small-paned glazed door on a brick step, string lights, and a black plank parklet with a corrugated roof (no dining on record). No bay rhythm could be counted along the whole front, so one centred bay is given. The upper-right window and the parapet height are assumed. No tenant lettering is visible; the record's name is used on a plain sign",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 9.4,
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.0
+    },
+    {
+     "v": 4.0,
+     "h": 4.8
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.35,
+    "depth": 0.3,
+    "colour": "#f2f1ec",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.6,
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "painted_wood",
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#f2f1ec",
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#e6e6e2",
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "bay1",
+     "kind": "bay",
+     "u": 1.6,
+     "w": 4.0,
+     "v0": 4.3,
+     "v1": 7.6,
+     "v": 4.9,
+     "h": 2.0,
+     "projection": 0.7,
+     "front_share": 0.55,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "painted_wood",
+     "colour": "#f2f1ec",
+     "trim_colour": "#e6e6e2",
+     "cap": {
+      "h": 0.3,
+      "colour": "#e6e6e2",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "w-up-r",
+     "kind": "window",
+     "u": 6.2,
+     "v": 4.9,
+     "w": 0.9,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f2f1ec",
+     "pane_colour": "#4a5056",
+     "depth": 0.12,
+     "sill": true
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [
+    {
+     "v": 3.95,
+     "h": 0.25,
+     "colour": "#9a9c9a",
+     "depth": 0.2,
+     "id": "w1:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-jonathan-adler",
+     "business_id": "mb-953456425670",
+     "category": "shop",
+     "brand": null,
+     "name": "Jonathan Adler",
+     "u0": 0,
+     "u1": 7.95,
+     "band_h": 3.9,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#f2f1ec",
+      "accent": "#9a9c9a",
+      "frame": "#e8e8e4",
+      "base": "#8a4a3a",
+      "letter": "#222222",
+      "metal": "#a5aaa7",
+      "glass": "#3e464c"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "ja:g0",
+       "kind": "window",
+       "u": 0.4,
+       "v": 0.5,
+       "w": 2.0,
+       "h": 2.6,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "ja:door",
+       "kind": "door",
+       "u": 3.2,
+       "v": 0.2,
+       "w": 0.9,
+       "h": 2.5,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "ja:g1",
+       "kind": "window",
+       "u": 5.0,
+       "v": 0.5,
+       "w": 2.6,
+       "h": 2.6,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "ja-sign",
+       "kind": "board",
+       "u": 2.4,
+       "v": 3.3,
+       "w": 3.0,
+       "h": 0.45,
+       "offset": 0,
+       "thick": 0.04,
+       "bg": "#f2f1ec",
+       "edge_colour": "#9a9c9a",
+       "layers": [
+        {
+         "type": "text",
+         "text": "Jonathan Adler",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.6,
+         "fill": "#222222",
+         "font": "Helvetica, Arial, sans-serif",
+         "weight": 500
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.2,
+       "u1": 7.8,
+       "v": 3.0,
+       "w": 0.5
+      }
+     ],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "2337088010378226",
+       "873459820246011"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+      "confidence": 0.25,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [
+    {
+     "id": "ja-parklet",
+     "kind": "parklet",
+     "u0": 0.5,
+     "u1": 7.5,
+     "depth_m": 2.0,
+     "offset_m": 0.2,
+     "barrier": "planks",
+     "barrier_h": 1.1,
+     "barrier_colour": "#2a2a2a",
+     "deck_colour": "#5a4a3c",
+     "tables": "two_top",
+     "chair_colour": "#2a2a2a",
+     "roof": "corrugated",
+     "roof_colour": "#3a3a38",
+     "roof_h": 2.4,
+     "plants": false,
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "ja-tree",
+     "kind": "tree",
+     "u": 7.4,
+     "w": 3.5,
+     "r": 2.2,
+     "trunk_h": 3.0,
+     "colour": "#4f6a3a",
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "2337088010378226",
+     "873459820246011"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 2 clean views + metric elevation",
+    "confidence": 0.25,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

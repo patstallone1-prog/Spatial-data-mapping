@@ -1,0 +1,565 @@
+{
+ "model": "terzo",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 3 views",
+ "notes": "The grid is shifted about 1 m right: the neighbour's wall fills u 0-1.2, so upper window u positions come from the photo corners. In photos 2 and 4 the first window centre is about 1.6 m from u=0 and the last about 1.46 m from u=L, giving a 1.96 m period over 5 bays. Heights are a compromise between the grid and the photo proportions, held to the 8.2 m LiDAR roof. The awning letter tiles read TERZO, partly hidden. The iron scroll sign bracket over the carriage door is not modelled. The pink tent parklet seen in 2021-22 is absent in 2026, so it is omitted.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 8.3,
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 3.9
+    },
+    {
+     "v": 3.9,
+     "h": 3.9
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.35,
+    "depth": 0.45,
+    "colour": "#f0efe9",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.15,
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "shiplap",
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#ecebe4",
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#f4f3ee",
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [
+    {
+     "id": "up-win",
+     "kind": "window",
+     "u": 1.25,
+     "v": 4.4,
+     "w": 0.85,
+     "h": 1.9,
+     "shape": "segmental",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f4f3ee",
+     "pane_colour": "#4a4f55",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "up-win",
+     "kind": "window",
+     "u": 3.2,
+     "v": 4.4,
+     "w": 0.85,
+     "h": 1.9,
+     "shape": "segmental",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f4f3ee",
+     "pane_colour": "#4a4f55",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "up-win-mid",
+     "kind": "window",
+     "u": 5.15,
+     "v": 4.1,
+     "w": 0.85,
+     "h": 2.2,
+     "shape": "segmental",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f4f3ee",
+     "pane_colour": "#8c8e8a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "up-win-r",
+     "kind": "window",
+     "u": 7.1,
+     "v": 4.4,
+     "w": 0.85,
+     "h": 1.9,
+     "shape": "segmental",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f4f3ee",
+     "pane_colour": "#3f444a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "up-win-r",
+     "kind": "window",
+     "u": 9.05,
+     "v": 4.4,
+     "w": 0.85,
+     "h": 1.9,
+     "shape": "segmental",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#f4f3ee",
+     "pane_colour": "#3f444a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "door-3011",
+     "kind": "door",
+     "u": 5.4,
+     "v": 0.0,
+     "w": 1.1,
+     "h": 2.3,
+     "shape": "arched",
+     "colour": "#3c3f44",
+     "glazed": false
+    },
+    {
+     "id": "carriage",
+     "kind": "door",
+     "u": 7.3,
+     "v": 0.0,
+     "w": 3.35,
+     "h": 3.2,
+     "shape": "arched",
+     "colour": "#e6e2d8",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [
+    {
+     "u": [
+      1.05,
+      2.3,
+      3.0,
+      4.25,
+      4.95,
+      6.2,
+      6.9,
+      8.15,
+      8.85,
+      10.1
+     ],
+     "w": 0.16,
+     "v0": 4.3,
+     "v1": 6.55,
+     "depth": 0.06,
+     "colour": "#f4f3ee",
+     "groove_colour": "#d8d7d0",
+     "top": "stepped",
+     "steps": 2,
+     "step_h": 0.1,
+     "flutes": 0,
+     "id": "w3:pil0"
+    },
+    {
+     "u": [
+      0.15,
+      4.75,
+      6.95,
+      10.75
+     ],
+     "w": 0.3,
+     "v0": 0.0,
+     "v1": 3.4,
+     "depth": 0.1,
+     "colour": "#f4f3ee",
+     "groove_colour": "#d8d7d0",
+     "top": "stepped",
+     "steps": 2,
+     "step_h": 0.12,
+     "flutes": 0,
+     "id": "w3:pil1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [
+    {
+     "v": 6.95,
+     "h": 0.85,
+     "colour": "#ecebe4",
+     "motif": "dentil",
+     "motif_colour": "#f6f5f0",
+     "spacing": 1.6,
+     "depth": 0.12,
+     "id": "w3:fri0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [
+    {
+     "v": 6.55,
+     "h": 0.18,
+     "colour": "#f4f3ee",
+     "depth": 0.14,
+     "id": "w3:bel0"
+    },
+    {
+     "v": 3.85,
+     "h": 0.1,
+     "colour": "#f4f3ee",
+     "depth": 0.06,
+     "id": "w3:bel1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-terzo",
+     "business_id": "mb-41dba0a43645",
+     "category": "restaurant",
+     "brand": null,
+     "name": "Terzo",
+     "u0": 0,
+     "u1": 4.75,
+     "band_h": 3.7,
+     "material": "shiplap",
+     "palette": {
+      "wall": "#ecebe4",
+      "accent": "#c9b394",
+      "frame": "#2a2c2f",
+      "base": "#2a2c2f",
+      "letter": "#3a3a3a",
+      "metal": "#8a8c8c",
+      "glass": "#2f3438"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "terzo-entry",
+       "kind": "door",
+       "u": 0.3,
+       "v": 0.0,
+       "w": 1.4,
+       "h": 2.9,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": false
+      },
+      {
+       "id": "terzo-doors",
+       "kind": "door",
+       "u": 1.85,
+       "v": 0.0,
+       "w": 2.4,
+       "h": 2.7,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      }
+     ],
+     "awnings": [
+      {
+       "id": "terzo-awn",
+       "kind": "box",
+       "u0": 0.0,
+       "u1": 4.75,
+       "v": 3.75,
+       "depth_m": 0.6,
+       "drop_m": 0.55,
+       "valance_h": 0.4,
+       "colour": "#c9b394",
+       "stripe": null,
+       "valance_text": "TERZO",
+       "text_colour": "#4a4a4a",
+       "font": "Helvetica, Arial, sans-serif",
+       "sides": true
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1004019048927992",
+       "1072920346720657",
+       "164931732387785",
+       "2269170606977008",
+       "2990901514476278"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "pole-l",
+     "kind": "pole",
+     "u": 0.1,
+     "w": 0.3,
+     "r": 0.12,
+     "trunk_h": 9.0,
+     "colour": "#c9c4b8",
+     "edge": 3
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1004019048927992",
+     "1072920346720657",
+     "164931732387785",
+     "2269170606977008",
+     "2990901514476278"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

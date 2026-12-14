@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from shapely.strtree import STRtree
 
-from ..config import AREAS, OUT
+from ..config import DEFAULT_AREA, AREAS, OUT
 from ..faces import Face, buildings_from_datasf
 from ..geo import Frame, unit
 from ..sources import datasf, mapillary
@@ -67,7 +67,7 @@ def frames_for(area: str, source: str = "live") -> tuple[list[dict], dict]:
     return mapillary.frames_live(b) if source == "live" else mapillary.frames_catalogue(b)
 
 
-def run_geometry(area: str = "marina-union", corridor: str | None = None,
+def run_geometry(area: str = DEFAULT_AREA, corridor: str | None = None,
                  source: str = "live") -> dict:
     out, biz, faces, frame, bfacts = _load(area)
     frames, fprov = frames_for(area, source)
@@ -121,7 +121,7 @@ def run_geometry(area: str = "marina-union", corridor: str | None = None,
     return summary
 
 
-def run_pixels(area: str = "marina-union", corridor: str | None = None, limit: int = 40,
+def run_pixels(area: str = DEFAULT_AREA, corridor: str | None = None, limit: int = 40,
                per_business: int = 5, size: int = 2048, only: set[str] | None = None) -> dict:
     out, biz, faces, frame, bfacts = _load(area)
     tag = corridor or "all"

@@ -1,0 +1,1457 @@
+{
+ "model": "san-francisco-animal-medical-center",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 4 views; wall 0: 4 views",
+ "notes": "Used the 2026 repaint (white, cyan letters); the 2021-22 cream/red scheme is ignored. Upper windows are irregular, so each is placed individually. Window boxes, logo and letter positions were refined against the grid. Parapet height is estimated from the LiDAR roof at 8.7 m. The wooden benches between planters are omitted (not in the vocabulary). | Corner block is curved; the u values are its unrolled extent, about 0 to 12.5 m. The 2026 timber slat screen (period about 0.32 m) hides the glazing. That glazing was irregular in 2021, when the wall was beige; I model it as one grid. Colours follow 2026. The lower block east of the corner is about 7 m tall versus about 8.8 m for the corner mass, but the vocabulary has no way to express the step, so one height is given. Building height is taken from the curved corner block, not the LiDAR 10 m roof. The east end of the wall is hidden by the tree, so I did not place any opening beyond u\u224826. The ",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 10.0,
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.0
+    },
+    {
+     "v": 4.0,
+     "h": 4.7
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.08,
+    "depth": 0.04,
+    "colour": "#f0efeb",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 1.3,
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#f0efeb",
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#f7f7f4",
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [
+    {
+     "id": "w-1",
+     "kind": "window",
+     "u": 1.2,
+     "v": 5.75,
+     "w": 1.35,
+     "h": 1.15,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f7f7f4",
+     "pane_colour": "#3f6a68",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "w-2",
+     "kind": "window",
+     "u": 5.85,
+     "v": 5.75,
+     "w": 0.75,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f7f7f4",
+     "pane_colour": "#3f6a68",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "w-3",
+     "kind": "window",
+     "u": 9.55,
+     "v": 5.75,
+     "w": 1.25,
+     "h": 1.15,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f7f7f4",
+     "pane_colour": "#3f6a68",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "w-4",
+     "kind": "window",
+     "u": 12.0,
+     "v": 5.75,
+     "w": 1.3,
+     "h": 1.15,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f7f7f4",
+     "pane_colour": "#3f6a68",
+     "depth": 0.15,
+     "sill": true
+    },
+    {
+     "id": "w-5",
+     "kind": "window",
+     "u": 16.3,
+     "v": 5.75,
+     "w": 0.55,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f7f7f4",
+     "pane_colour": "#6fa7a0",
+     "depth": 0.15,
+     "sill": true
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-san-francisco-animal-medical-center",
+     "business_id": "mb-d1c931888530",
+     "category": "shop",
+     "brand": null,
+     "name": "San Francisco Animal Medical Center",
+     "u0": 0,
+     "u1": 22.86,
+     "band_h": 3.9,
+     "material": "stucco",
+     "palette": {
+      "wall": "#f0efeb",
+      "accent": "#3bb6dd",
+      "frame": "#2a2c2e",
+      "base": "#d9d8d3",
+      "letter": "#3bb6dd",
+      "metal": "#a9adae",
+      "glass": "#22302f"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "sfamc-garage",
+       "kind": "door",
+       "u": 1.0,
+       "v": 0.0,
+       "w": 2.9,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      },
+      {
+       "id": "sfamc-g0",
+       "kind": "window",
+       "u": 8.4,
+       "v": 0.95,
+       "w": 1.6,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-g1",
+       "kind": "window",
+       "u": 10.4,
+       "v": 0.95,
+       "w": 2.0,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-g2",
+       "kind": "window",
+       "u": 12.85,
+       "v": 0.95,
+       "w": 1.9,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-door",
+       "kind": "door",
+       "u": 15.3,
+       "v": 0.0,
+       "w": 1.3,
+       "h": 2.5,
+       "leaf_count": 2,
+       "operation": "sliding",
+       "glazed": true
+      },
+      {
+       "id": "sfamc-g3",
+       "kind": "window",
+       "u": 18.0,
+       "v": 0.95,
+       "w": 2.0,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "sfamc-canopy",
+       "kind": "flat_canopy",
+       "u0": 0.0,
+       "u1": 22.86,
+       "v": 3.95,
+       "depth_m": 1.3,
+       "drop_m": 0.25,
+       "valance_h": 0.12,
+       "colour": "#55585a",
+       "stripe": "#b07a4a",
+       "valance_text": null,
+       "text_colour": "#ffffff",
+       "font": "sans-serif",
+       "sides": false
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "sfamc-letters",
+       "kind": "letters",
+       "u": 7.35,
+       "v": 4.0,
+       "w": 10.5,
+       "h": 0.8,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "Animal Medical Center",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.85,
+         "fill": "#3bb6dd",
+         "font": "\"Trebuchet MS\", sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-logo",
+       "kind": "board",
+       "u": 6.3,
+       "v": 4.3,
+       "w": 0.85,
+       "h": 0.85,
+       "offset": 0.05,
+       "thick": 0.06,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "disc",
+         "x": 0.5,
+         "y": 0.5,
+         "r": 0.5,
+         "fill": "#3bb6dd"
+        },
+        {
+         "type": "text",
+         "text": "SF AMC",
+         "x": 0.55,
+         "y": 0.5,
+         "size": 0.25,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-emergency",
+       "kind": "letters",
+       "u": 17.7,
+       "v": 6.35,
+       "w": 3.9,
+       "h": 0.55,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "24/7 EMERGENCY",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.85,
+         "fill": "#e2283a",
+         "font": "Impact, sans-serif",
+         "weight": 800
+        }
+       ]
+      },
+      {
+       "id": "sfamc-vinyl1",
+       "kind": "window_vinyl",
+       "u": 10.6,
+       "v": 1.9,
+       "w": 1.6,
+       "h": 0.4,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "SFAMC",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-vinyl2",
+       "kind": "window_vinyl",
+       "u": 18.2,
+       "v": 1.9,
+       "w": 1.6,
+       "h": 0.4,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "SFAMC",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-panel",
+       "kind": "board",
+       "u": 14.85,
+       "v": 1.6,
+       "w": 0.4,
+       "h": 0.5,
+       "offset": 0.02,
+       "thick": 0.02,
+       "bg": "#2f7fc3",
+       "edge_colour": "#e2283a",
+       "layers": []
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.5,
+       "u1": 22.5,
+       "v": 3.75,
+       "w": 0.4
+      }
+     ],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1155129080341264",
+       "1733795008315732",
+       "482607403751031",
+       "952536178861977"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+      "confidence": 0.64,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "planter-1",
+     "kind": "planter",
+     "u": 8.9,
+     "w": 0.45,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-2",
+     "kind": "planter",
+     "u": 11.2,
+     "w": 1.5,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-3",
+     "kind": "planter",
+     "u": 14.6,
+     "w": 0.45,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-4",
+     "kind": "planter",
+     "u": 17.4,
+     "w": 0.6,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-5",
+     "kind": "planter",
+     "u": 21.0,
+     "w": 0.6,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "sign-pole",
+     "kind": "pole",
+     "u": 14.3,
+     "w": 0.1,
+     "r": 0.04,
+     "colour": "#9a9c9c",
+     "edge": 3
+    },
+    {
+     "id": "meter",
+     "kind": "pole",
+     "u": 4.9,
+     "w": 0.15,
+     "r": 0.06,
+     "colour": "#3a3c3c",
+     "edge": 3
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1155129080341264",
+     "1733795008315732",
+     "482607403751031",
+     "952536178861977"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.64,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.colour",
+   "value": "#e8e6e0",
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.trim_colour",
+   "value": "#e6e4de",
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.openings",
+   "value": [
+    {
+     "id": "corner-glazing",
+     "kind": "window",
+     "u": 3.6,
+     "v": 2.2,
+     "w": 5.8,
+     "h": 4.6,
+     "shape": "rect",
+     "mullions": [
+      5,
+      3
+     ],
+     "glazing": "grid",
+     "frame_colour": "#e2e2dc",
+     "pane_colour": "#2f4a40",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "east-w1",
+     "kind": "window",
+     "u": 17.4,
+     "v": 3.4,
+     "w": 1.5,
+     "h": 1.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f0efea",
+     "pane_colour": "#2e3a34",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "east-w2",
+     "kind": "window",
+     "u": 24.4,
+     "v": 3.4,
+     "w": 1.3,
+     "h": 1.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#f0efea",
+     "pane_colour": "#2e3a34",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "gate",
+     "kind": "door",
+     "u": 12.6,
+     "v": 0.0,
+     "w": 3.0,
+     "h": 2.4,
+     "shape": "rect",
+     "colour": "#8a5a32",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.pilasters",
+   "value": [
+    {
+     "u": [
+      0.3,
+      0.62,
+      0.94,
+      1.26,
+      1.58,
+      1.9,
+      2.22,
+      2.54,
+      2.86,
+      3.18,
+      3.5,
+      3.82,
+      4.14,
+      4.46,
+      4.78,
+      5.1,
+      5.42,
+      5.74,
+      6.06,
+      6.38,
+      6.7,
+      7.02,
+      7.34,
+      7.66,
+      7.98,
+      8.3,
+      8.62,
+      8.94,
+      9.26,
+      9.58,
+      9.9,
+      10.22,
+      10.54,
+      10.86,
+      11.18,
+      11.5,
+      11.82
+     ],
+     "w": 0.12,
+     "v0": 0.4,
+     "v1": 8.3,
+     "depth": 0.3,
+     "colour": "#b8703a",
+     "groove_colour": "#8e5228",
+     "top": "flat",
+     "flutes": 0,
+     "id": "w0:pil0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.belts",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.0.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-san-francisco-animal-medical-center",
+     "business_id": "mb-d1c931888530",
+     "category": "shop",
+     "brand": null,
+     "name": "San Francisco Animal Medical Center",
+     "u0": 0,
+     "u1": 22.86,
+     "band_h": 3.9,
+     "material": "stucco",
+     "palette": {
+      "wall": "#f0efeb",
+      "accent": "#3bb6dd",
+      "frame": "#2a2c2e",
+      "base": "#d9d8d3",
+      "letter": "#3bb6dd",
+      "metal": "#a9adae",
+      "glass": "#22302f"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "sfamc-garage",
+       "kind": "door",
+       "u": 1.0,
+       "v": 0.0,
+       "w": 2.9,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "roll_up",
+       "glazed": false
+      },
+      {
+       "id": "sfamc-g0",
+       "kind": "window",
+       "u": 8.4,
+       "v": 0.95,
+       "w": 1.6,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-g1",
+       "kind": "window",
+       "u": 10.4,
+       "v": 0.95,
+       "w": 2.0,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-g2",
+       "kind": "window",
+       "u": 12.85,
+       "v": 0.95,
+       "w": 1.9,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "sfamc-door",
+       "kind": "door",
+       "u": 15.3,
+       "v": 0.0,
+       "w": 1.3,
+       "h": 2.5,
+       "leaf_count": 2,
+       "operation": "sliding",
+       "glazed": true
+      },
+      {
+       "id": "sfamc-g3",
+       "kind": "window",
+       "u": 18.0,
+       "v": 0.95,
+       "w": 2.0,
+       "h": 2.25,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "sfamc-canopy",
+       "kind": "flat_canopy",
+       "u0": 0.0,
+       "u1": 22.86,
+       "v": 3.95,
+       "depth_m": 1.3,
+       "drop_m": 0.25,
+       "valance_h": 0.12,
+       "colour": "#55585a",
+       "stripe": "#b07a4a",
+       "valance_text": null,
+       "text_colour": "#ffffff",
+       "font": "sans-serif",
+       "sides": false
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "sfamc-letters",
+       "kind": "letters",
+       "u": 7.35,
+       "v": 4.0,
+       "w": 10.5,
+       "h": 0.8,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "Animal Medical Center",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.85,
+         "fill": "#3bb6dd",
+         "font": "\"Trebuchet MS\", sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-logo",
+       "kind": "board",
+       "u": 6.3,
+       "v": 4.3,
+       "w": 0.85,
+       "h": 0.85,
+       "offset": 0.05,
+       "thick": 0.06,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "disc",
+         "x": 0.5,
+         "y": 0.5,
+         "r": 0.5,
+         "fill": "#3bb6dd"
+        },
+        {
+         "type": "text",
+         "text": "SF AMC",
+         "x": 0.55,
+         "y": 0.5,
+         "size": 0.25,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-emergency",
+       "kind": "letters",
+       "u": 17.7,
+       "v": 6.35,
+       "w": 3.9,
+       "h": 0.55,
+       "offset": 0.05,
+       "thick": 0.08,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "24/7 EMERGENCY",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.85,
+         "fill": "#e2283a",
+         "font": "Impact, sans-serif",
+         "weight": 800
+        }
+       ]
+      },
+      {
+       "id": "sfamc-vinyl1",
+       "kind": "window_vinyl",
+       "u": 10.6,
+       "v": 1.9,
+       "w": 1.6,
+       "h": 0.4,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "SFAMC",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-vinyl2",
+       "kind": "window_vinyl",
+       "u": 18.2,
+       "v": 1.9,
+       "w": 1.6,
+       "h": 0.4,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "SFAMC",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#ffffff",
+         "font": "sans-serif",
+         "weight": 700
+        }
+       ]
+      },
+      {
+       "id": "sfamc-panel",
+       "kind": "board",
+       "u": 14.85,
+       "v": 1.6,
+       "w": 0.4,
+       "h": 0.5,
+       "offset": 0.02,
+       "thick": 0.02,
+       "bg": "#2f7fc3",
+       "edge_colour": "#e2283a",
+       "layers": []
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.5,
+       "u1": 22.5,
+       "v": 3.75,
+       "w": 0.4
+      }
+     ],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1155129080341264",
+       "1733795008315732",
+       "482607403751031",
+       "952536178861977"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+      "confidence": 0.64,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-san-francisco-animal-medical-center-w0",
+     "business_id": "mb-d1c931888530",
+     "category": "shop",
+     "brand": null,
+     "name": "San Francisco Animal Medical Center",
+     "u0": 15.5,
+     "u1": 32.3,
+     "band_h": 2.9,
+     "material": "stucco",
+     "palette": {
+      "wall": "#e8e6e0",
+      "accent": "#2a86c2",
+      "frame": "#f0efea",
+      "base": "#d8d6d0",
+      "letter": "#2a86c2",
+      "metal": "#a5aaa7",
+      "glass": "#2e3a34"
+     },
+     "door_style": null,
+     "openings": [],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "amc-letters",
+       "kind": "letters",
+       "u": 15.8,
+       "v": 5.4,
+       "w": 11.3,
+       "h": 1.0,
+       "offset": 0.03,
+       "thick": 0.05,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "disc",
+         "x": 0.04,
+         "y": 0.5,
+         "r": 0.4,
+         "fill": "#2a86c2"
+        },
+        {
+         "type": "text",
+         "text": "Animal Medical Center",
+         "x": 0.54,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#2a86c2",
+         "font": "Arial, Helvetica, sans-serif",
+         "weight": 700
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 0,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1898808873602004",
+       "1931692017801756",
+       "526662838668486",
+       "929201360183014"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+      "confidence": 0.5,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "planter-1",
+     "kind": "planter",
+     "u": 8.9,
+     "w": 0.45,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-2",
+     "kind": "planter",
+     "u": 11.2,
+     "w": 1.5,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-3",
+     "kind": "planter",
+     "u": 14.6,
+     "w": 0.45,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-4",
+     "kind": "planter",
+     "u": 17.4,
+     "w": 0.6,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "planter-5",
+     "kind": "planter",
+     "u": 21.0,
+     "w": 0.6,
+     "colour": "#6e7275",
+     "edge": 3
+    },
+    {
+     "id": "sign-pole",
+     "kind": "pole",
+     "u": 14.3,
+     "w": 0.1,
+     "r": 0.04,
+     "colour": "#9a9c9c",
+     "edge": 3
+    },
+    {
+     "id": "meter",
+     "kind": "pole",
+     "u": 4.9,
+     "w": 0.15,
+     "r": 0.06,
+     "colour": "#3a3c3c",
+     "edge": 3
+    },
+    {
+     "id": "pole-banner",
+     "kind": "pole",
+     "u": 8.8,
+     "w": 0.4,
+     "r": 0.15,
+     "trunk_h": 10.0,
+     "colour": "#b5aea4",
+     "edge": 0
+    },
+    {
+     "id": "tree-1",
+     "kind": "tree",
+     "u": 25.5,
+     "w": 8.0,
+     "r": 4.0,
+     "trunk_h": 3.0,
+     "colour": "#5a6e3c",
+     "edge": 0
+    },
+    {
+     "id": "planter-1",
+     "kind": "planter",
+     "u": 3.0,
+     "w": 2.5,
+     "r": 0.4,
+     "colour": "#cfcac0",
+     "edge": 0
+    },
+    {
+     "id": "planter-2",
+     "kind": "planter",
+     "u": 7.0,
+     "w": 2.5,
+     "r": 0.4,
+     "colour": "#cfcac0",
+     "edge": 0
+    },
+    {
+     "id": "planter-3",
+     "kind": "planter",
+     "u": 11.0,
+     "w": 2.5,
+     "r": 0.4,
+     "colour": "#cfcac0",
+     "edge": 0
+    },
+    {
+     "id": "signpost",
+     "kind": "pole",
+     "u": 27.2,
+     "w": 0.3,
+     "r": 0.04,
+     "trunk_h": 2.8,
+     "colour": "#8a8a86",
+     "edge": 0
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1898808873602004",
+     "1931692017801756",
+     "526662838668486",
+     "929201360183014"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 0, 4 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

@@ -1,0 +1,450 @@
+{
+ "model": "la-mediterranee",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 5: 2 views",
+ "notes": "The grid appears shifted about 1 m right against the true corners, so along-wall positions come from the corners seen in photos 2 and 3. Heights were raised: the black hood runs about 4.0-5.2 m, the red wavy valance sits below it, and the bay starts about 5.3 m. Lettering on the shopfront is unreadable, so no text is given. Heavy tree shade covers the wall. A bus shelter blocks the shopfront and the kerb, so no parklet is visible.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 9.8,
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 5.2
+    },
+    {
+     "v": 5.2,
+     "h": 4.0
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.25,
+    "depth": 0.2,
+    "colour": "#e3d2c8",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.7,
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.colour",
+   "value": "#e6d2c8",
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.trim_colour",
+   "value": "#3a2c26",
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.openings",
+   "value": [
+    {
+     "id": "bay1",
+     "kind": "bay",
+     "u": 0.8,
+     "w": 2.5,
+     "v0": 5.3,
+     "v1": 8.4,
+     "v": 6.1,
+     "h": 1.6,
+     "projection": 0.6,
+     "front_share": 0.5,
+     "mullions": [
+      1,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#e6d2c8",
+     "trim_colour": "#3a2c26",
+     "projection_from": "photos"
+    },
+    {
+     "id": "w-r1",
+     "kind": "window",
+     "u": 4.25,
+     "v": 6.1,
+     "w": 0.9,
+     "h": 1.5,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#3a2c26",
+     "pane_colour": "#7a8486",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w-r2",
+     "kind": "window",
+     "u": 5.85,
+     "v": 6.1,
+     "w": 0.9,
+     "h": 1.5,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#3a2c26",
+     "pane_colour": "#7a8486",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "d-flats",
+     "kind": "door",
+     "u": 6.65,
+     "v": 0.2,
+     "w": 0.6,
+     "h": 2.4,
+     "shape": "rect",
+     "colour": "#d8cbb8",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.belts",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.5.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-la-mediterranee",
+     "business_id": "mb-fb2d23254d62",
+     "category": "restaurant",
+     "brand": null,
+     "name": "La Mediterranee",
+     "u0": 0,
+     "u1": 6.6,
+     "band_h": 5.2,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#1e1b1b",
+      "accent": "#a8262a",
+      "frame": "#141212",
+      "base": "#1e1b1b",
+      "letter": "#f2ece2",
+      "metal": "#8a8c8a",
+      "glass": "#2c3236"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "lm:door",
+       "kind": "door",
+       "u": 0.15,
+       "v": 0.0,
+       "w": 0.8,
+       "h": 2.4,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": false
+      },
+      {
+       "id": "lm:g0",
+       "kind": "window",
+       "u": 1.05,
+       "v": 0.5,
+       "w": 2.15,
+       "h": 2.5,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "lm:g1",
+       "kind": "window",
+       "u": 3.25,
+       "v": 0.5,
+       "w": 3.1,
+       "h": 2.5,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "box",
+       "u0": 0.0,
+       "u1": 6.3,
+       "v": 5.2,
+       "depth_m": 0.5,
+       "drop_m": 1.2,
+       "valance_h": 0.3,
+       "colour": "#1a1717",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#f2ece2",
+       "font": "Georgia, serif",
+       "sides": true,
+       "id": "sf-la-mediterranee:awn0"
+      },
+      {
+       "kind": "shed",
+       "u0": 0.6,
+       "u1": 6.3,
+       "v": 4.0,
+       "depth_m": 0.3,
+       "drop_m": 0.45,
+       "valance_h": 0.2,
+       "colour": "#a8262a",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#f2ece2",
+       "font": "Georgia, serif",
+       "sides": false,
+       "id": "sf-la-mediterranee:awn1"
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.0,
+       "u1": 7.3,
+       "v": 5.7,
+       "w": 0.4
+      }
+     ],
+     "edge": 5,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1485563670443265",
+       "1861119905153172",
+       "436188795341551"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+      "confidence": 0.5,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "bus_shelter",
+     "u": 3.9,
+     "w": 1.6,
+     "len": 6.5,
+     "depth": 1.45,
+     "h": 2.8,
+     "colour": "#8a8e8c",
+     "edge": 5,
+     "id": "opus-stre-5-0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1485563670443265",
+     "1861119905153172",
+     "436188795341551"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 5, 2 clean views + metric elevation",
+    "confidence": 0.5,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

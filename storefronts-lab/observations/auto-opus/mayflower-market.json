@@ -1,0 +1,1117 @@
+{
+ "model": "mayflower-market",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 2: 4 views; wall 1: 4 views",
+ "notes": "The cornice top is uncertain: the grid shows about 6.3 m but LiDAR gives 6.9 m, and I trusted LiDAR. The record says 3 storeys, but this face reads as one tall shop storey with a blank parapet wall above. The 5-pane rhythm of the display glazing is derived evenly between the entry and the white-brick end pier. In the grid image, the tree hides the right end of the wall, so that end was read from the photographs. | The left ~4.8 m is the base of the Victorian next door and is left plain except for the continuous tile base. The window spans are taken from the grid; photo 2 is in perspective. The ground glazing under the awning is mostly hidden by cars. The cornice dentils are small, seen in photo 3. The 3-storey record does not match the single tall storey seen, so the floors given are approximate.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 7.3,
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.5
+    },
+    {
+     "v": 4.5,
+     "h": 2.4
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.45,
+    "depth": 0.45,
+    "colour": "#e2d8bc",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.4,
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.colour",
+   "value": "#e4d9bb",
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.trim_colour",
+   "value": "#4d6a86",
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.openings",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.pilasters",
+   "value": [
+    {
+     "u": [
+      12.4
+     ],
+     "w": 0.65,
+     "v0": 0.0,
+     "v1": 4.6,
+     "depth": 0.08,
+     "colour": "#ece9e2",
+     "groove_colour": "#d6d2c8",
+     "top": "flat",
+     "steps": 0,
+     "step_h": 0,
+     "flutes": 0,
+     "id": "w2:pil0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.friezes",
+   "value": [
+    {
+     "v": 6.45,
+     "h": 0.12,
+     "colour": "#e4d9bb",
+     "motif": "dentil",
+     "motif_colour": "#4d6a86",
+     "spacing": 0.18,
+     "depth": 0.04,
+     "id": "w2:fri0"
+    },
+    {
+     "v": 6.65,
+     "h": 0.25,
+     "colour": "#4d6a86",
+     "motif": "dentil",
+     "motif_colour": "#2f4560",
+     "spacing": 0.45,
+     "depth": 0.12,
+     "id": "w2:fri1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.belts",
+   "value": [
+    {
+     "v": 5.25,
+     "h": 0.18,
+     "colour": "#4d6a86",
+     "depth": 0.08,
+     "id": "w2:bel0"
+    },
+    {
+     "v": 4.45,
+     "h": 0.1,
+     "colour": "#4d6a86",
+     "depth": 0.05,
+     "id": "w2:bel1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.bands",
+   "value": [
+    {
+     "v0": 4.55,
+     "v1": 5.25,
+     "colour": "#ece9e2",
+     "material": "painted_brick",
+     "id": "w2:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.2.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-mayflower-market",
+     "business_id": "mb-ead2d49511a0",
+     "category": "shop",
+     "brand": null,
+     "name": "Mayflower Market",
+     "u0": 0,
+     "u1": 12.73,
+     "band_h": 4.5,
+     "material": "tile",
+     "palette": {
+      "wall": "#e4d9bb",
+      "accent": "#1f3a8a",
+      "frame": "#2a3a5a",
+      "base": "#1b2352",
+      "letter": "#f4f2ec",
+      "metal": "#a8adb0",
+      "glass": "#4d5a60"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "kind": "door",
+       "u": 1.95,
+       "v": 0.0,
+       "w": 0.95,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true,
+       "id": "sf-mayflower-market:ope0"
+      },
+      {
+       "kind": "window",
+       "u": 3.05,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope1"
+      },
+      {
+       "kind": "window",
+       "u": 4.82,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope2"
+      },
+      {
+       "kind": "window",
+       "u": 6.59,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope3"
+      },
+      {
+       "kind": "window",
+       "u": 8.36,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope4"
+      },
+      {
+       "kind": "window",
+       "u": 10.13,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope5"
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "box",
+       "u0": -0.3,
+       "u1": 11.95,
+       "v": 4.45,
+       "depth_m": 1.2,
+       "drop_m": 1.5,
+       "valance_h": 0.3,
+       "colour": "#1f3a8a",
+       "stripe": null,
+       "valance_text": "MAYFLOWER MARKET",
+       "text_colour": "#f4f2ec",
+       "font": "Georgia, \"Times New Roman\", serif",
+       "sides": true,
+       "id": "sf-mayflower-market:awn0"
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "gooseneck",
+       "u0": 1.2,
+       "u1": 10.2,
+       "v": 4.9,
+       "w": 0.3
+      }
+     ],
+     "edge": 2,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1067269173810107",
+       "1144132081804989",
+       "1531349868899442",
+       "213917294396765",
+       "666012168352001"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "tree",
+     "u": 11.0,
+     "w": 4.5,
+     "r": 2.6,
+     "trunk_h": 3.2,
+     "colour": "#4f6b3a",
+     "edge": 2,
+     "id": "opus-stre-2-0"
+    },
+    {
+     "kind": "pole",
+     "u": 0.3,
+     "w": 0.3,
+     "r": 0.12,
+     "trunk_h": 8.0,
+     "colour": "#b9b2a4",
+     "edge": 2,
+     "id": "opus-stre-2-1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1067269173810107",
+     "1144132081804989",
+     "1531349868899442",
+     "213917294396765",
+     "666012168352001"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "painted_brick",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#ebe7dc",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#2b3a66",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "transom-ribbon",
+     "kind": "window",
+     "u": 6.6,
+     "v": 3.75,
+     "w": 4.5,
+     "h": 0.85,
+     "shape": "rect",
+     "mullions": [
+      7,
+      1
+     ],
+     "frame_colour": "#2b3a66",
+     "pane_colour": "#f2f0ea",
+     "depth": 0.08,
+     "sill": false
+    },
+    {
+     "id": "boarded-shop",
+     "kind": "window",
+     "u": 6.6,
+     "v": 2.6,
+     "w": 4.5,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      3,
+      1
+     ],
+     "frame_colour": "#f0ede4",
+     "pane_colour": "#3a3a36",
+     "depth": 0.1,
+     "sill": false
+    },
+    {
+     "id": "door-old-shop",
+     "kind": "door",
+     "u": 8.0,
+     "v": 0.2,
+     "w": 1.1,
+     "h": 3.1,
+     "shape": "rect",
+     "colour": "#f0ede4",
+     "glazed": true
+    },
+    {
+     "id": "w-small-top",
+     "kind": "window",
+     "u": 11.5,
+     "v": 3.75,
+     "w": 1.1,
+     "h": 0.85,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#2b3a66",
+     "pane_colour": "#f2f0ea",
+     "depth": 0.08,
+     "sill": false
+    },
+    {
+     "id": "door-tall",
+     "kind": "door",
+     "u": 11.5,
+     "v": 0.2,
+     "w": 1.1,
+     "h": 3.3,
+     "shape": "rect",
+     "colour": "#f0ede4",
+     "glazed": true
+    },
+    {
+     "id": "w-square",
+     "kind": "window",
+     "u": 14.0,
+     "v": 3.55,
+     "w": 1.3,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#2b3a66",
+     "pane_colour": "#f2f0ea",
+     "depth": 0.1,
+     "sill": true
+    },
+    {
+     "id": "w-louver",
+     "kind": "window",
+     "u": 16.3,
+     "v": 3.55,
+     "w": 1.3,
+     "h": 1.1,
+     "shape": "rect",
+     "mullions": [
+      1,
+      6
+     ],
+     "frame_colour": "#3a3a3a",
+     "pane_colour": "#2a2a2a",
+     "depth": 0.1,
+     "sill": true
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [
+    {
+     "v": 6.1,
+     "h": 0.15,
+     "colour": "#ebe7dc",
+     "motif": "dentil",
+     "motif_colour": "#2b3a66",
+     "spacing": 0.15,
+     "depth": 0.04,
+     "id": "w1:fri0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [
+    {
+     "v": 5.35,
+     "h": 0.18,
+     "colour": "#2b3a66",
+     "depth": 0.06,
+     "id": "w1:bel0"
+    },
+    {
+     "v": 1.78,
+     "h": 0.08,
+     "colour": "#2b3a66",
+     "depth": 0.01,
+     "id": "w1:bel1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [
+    {
+     "v0": 0.0,
+     "v1": 0.7,
+     "colour": "#1f2a5a",
+     "material": "tile",
+     "id": "w1:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-mayflower-market",
+     "business_id": "mb-ead2d49511a0",
+     "category": "shop",
+     "brand": null,
+     "name": "Mayflower Market",
+     "u0": 0,
+     "u1": 12.73,
+     "band_h": 4.5,
+     "material": "tile",
+     "palette": {
+      "wall": "#e4d9bb",
+      "accent": "#1f3a8a",
+      "frame": "#2a3a5a",
+      "base": "#1b2352",
+      "letter": "#f4f2ec",
+      "metal": "#a8adb0",
+      "glass": "#4d5a60"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "kind": "door",
+       "u": 1.95,
+       "v": 0.0,
+       "w": 0.95,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true,
+       "id": "sf-mayflower-market:ope0"
+      },
+      {
+       "kind": "window",
+       "u": 3.05,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope1"
+      },
+      {
+       "kind": "window",
+       "u": 4.82,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope2"
+      },
+      {
+       "kind": "window",
+       "u": 6.59,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope3"
+      },
+      {
+       "kind": "window",
+       "u": 8.36,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope4"
+      },
+      {
+       "kind": "window",
+       "u": 10.13,
+       "v": 0.8,
+       "w": 1.72,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.35,
+       "id": "sf-mayflower-market:ope5"
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "box",
+       "u0": -0.3,
+       "u1": 11.95,
+       "v": 4.45,
+       "depth_m": 1.2,
+       "drop_m": 1.5,
+       "valance_h": 0.3,
+       "colour": "#1f3a8a",
+       "stripe": null,
+       "valance_text": "MAYFLOWER MARKET",
+       "text_colour": "#f4f2ec",
+       "font": "Georgia, \"Times New Roman\", serif",
+       "sides": true,
+       "id": "sf-mayflower-market:awn0"
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "gooseneck",
+       "u0": 1.2,
+       "u1": 10.2,
+       "v": 4.9,
+       "w": 0.3
+      }
+     ],
+     "edge": 2,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1067269173810107",
+       "1144132081804989",
+       "1531349868899442",
+       "213917294396765",
+       "666012168352001"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 2, 4 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-mayflower-market-w1",
+     "business_id": "mb-ead2d49511a0",
+     "category": "shop",
+     "brand": null,
+     "name": "Mayflower Market",
+     "u0": 19.3,
+     "u1": 28.57,
+     "band_h": 4.8,
+     "material": "painted_brick",
+     "palette": {
+      "wall": "#ebe7dc",
+      "accent": "#1f3a6e",
+      "frame": "#2b2b2b",
+      "base": "#1f2a5a",
+      "letter": "#f4f1e8",
+      "metal": "#a5aaa7",
+      "glass": "#4f5f66"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "may-g0",
+       "kind": "window",
+       "u": 19.6,
+       "v": 0.7,
+       "w": 7.0,
+       "h": 2.1,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "may-awn-j",
+       "kind": "shed",
+       "u0": 19.3,
+       "u1": 28.57,
+       "v": 4.8,
+       "depth_m": 1.3,
+       "drop_m": 1.6,
+       "valance_h": 0.45,
+       "colour": "#1f3a6e",
+       "stripe": null,
+       "valance_text": "MAYFLOWER MARKET",
+       "text_colour": "#f4f1e8",
+       "font": "Georgia, serif",
+       "sides": true
+      }
+     ],
+     "extra_signs": [],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "gooseneck",
+       "u0": 20.0,
+       "u1": 28.0,
+       "v": 5.0,
+       "w": 0.35
+      }
+     ],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1531349868899442",
+       "170888531614205",
+       "1725114372575516",
+       "1726524837709903",
+       "1778582706563239",
+       "180567277961624",
+       "2248174919433700"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+      "confidence": 0.62,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "tree",
+     "u": 11.0,
+     "w": 4.5,
+     "r": 2.6,
+     "trunk_h": 3.2,
+     "colour": "#4f6b3a",
+     "edge": 2,
+     "id": "opus-stre-2-0"
+    },
+    {
+     "kind": "pole",
+     "u": 0.3,
+     "w": 0.3,
+     "r": 0.12,
+     "trunk_h": 8.0,
+     "colour": "#b9b2a4",
+     "edge": 2,
+     "id": "opus-stre-2-1"
+    },
+    {
+     "id": "planters-jackson",
+     "kind": "planter",
+     "u": 18.3,
+     "w": 0.5,
+     "r": 0.25,
+     "trunk_h": 0.6,
+     "colour": "#4a4640",
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "170888531614205",
+     "1725114372575516",
+     "1726524837709903",
+     "1778582706563239",
+     "180567277961624",
+     "2248174919433700"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.62,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

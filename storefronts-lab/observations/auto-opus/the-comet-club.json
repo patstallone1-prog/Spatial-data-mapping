@@ -1,0 +1,697 @@
+{
+ "model": "the-comet-club",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 1: 1 views",
+ "notes": "The grid image places the grey neighbouring building over most of this wall, a shift far larger than the stated 1 m drift. Parts were therefore placed from photo 2, scaled between the cream building's corners to 6.88 m. The pedimented crest on the right bay rises above the 12.1 m LiDAR roof. The bar's fascia reads only 'BAR EST. 1912', so it carries no 'Comet Club' lettering; the storefront keeps the record name. The green-cross vinyls are in the upper panes of the second-floor bay windows (likely an upstairs dispensary); attaching them to Marina Greens is uncertain.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 12.9,
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.1
+    },
+    {
+     "v": 4.1,
+     "h": 3.9
+    },
+    {
+     "v": 8.0,
+     "h": 3.7
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.5,
+    "depth": 0.45,
+    "colour": "#f3eedc",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.8,
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "wood_siding",
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#ebe2c6",
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#f5f0e0",
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "lbay2",
+     "kind": "bay",
+     "u": 0.2,
+     "w": 2.7,
+     "v0": 4.2,
+     "v1": 7.9,
+     "v": 4.9,
+     "h": 1.9,
+     "projection": 0.55,
+     "front_share": 1.0,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "painted_wood",
+     "colour": "#ede5cc",
+     "trim_colour": "#f6f2e4",
+     "cap": {
+      "h": 0.45,
+      "colour": "#f6f2e4",
+      "crest_h": 0.0,
+      "crest_w": 0.0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "l3win",
+     "kind": "window",
+     "u": 1.0,
+     "v": 8.6,
+     "w": 1.0,
+     "h": 1.6,
+     "shape": "rect",
+     "mullions": [
+      2,
+      2
+     ],
+     "frame_colour": "#f6f2e4",
+     "pane_colour": "#55585a",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "rbay2",
+     "kind": "bay",
+     "u": 3.3,
+     "w": 3.5,
+     "v0": 4.2,
+     "v1": 8.0,
+     "v": 4.8,
+     "h": 2.0,
+     "projection": 0.65,
+     "front_share": 0.7,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "painted_wood",
+     "colour": "#ede5cc",
+     "trim_colour": "#f6f2e4",
+     "projection_from": "photos"
+    },
+    {
+     "id": "rbay3",
+     "kind": "bay",
+     "u": 3.3,
+     "w": 3.5,
+     "v0": 8.0,
+     "v1": 11.6,
+     "v": 8.5,
+     "h": 1.9,
+     "projection": 0.65,
+     "front_share": 0.7,
+     "mullions": [
+      2,
+      1
+     ],
+     "material": "painted_wood",
+     "colour": "#ede5cc",
+     "trim_colour": "#f6f2e4",
+     "cap": {
+      "h": 0.5,
+      "colour": "#f6f2e4",
+      "crest_h": 0.8,
+      "crest_w": 2.8
+     },
+     "projection_from": "photos"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [
+    {
+     "v": 7.4,
+     "h": 0.3,
+     "colour": "#f3eedc",
+     "motif": "dentil",
+     "motif_colour": "#d8cfb2",
+     "spacing": 0.2,
+     "depth": 0.06,
+     "id": "w1:fri0"
+    },
+    {
+     "v": 10.0,
+     "h": 0.3,
+     "colour": "#f3eedc",
+     "motif": "dentil",
+     "motif_colour": "#d8cfb2",
+     "spacing": 0.25,
+     "depth": 0.06,
+     "id": "w1:fri1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [
+    {
+     "v": 4.05,
+     "h": 0.15,
+     "colour": "#f5f0e0",
+     "depth": 0.08,
+     "id": "w1:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-opus-w1-0",
+     "business_id": null,
+     "category": "shop",
+     "brand": null,
+     "name": "Marina Greens",
+     "u0": 0,
+     "u1": 3.1,
+     "band_h": 4.1,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#e6dcc0",
+      "accent": "#5a2f25",
+      "frame": "#3a3330",
+      "base": "#cfc6ad",
+      "letter": "#f6f1e7",
+      "metal": "#9a9a96",
+      "glass": "#4f5a5e"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "kind": "window",
+       "u": 0.6,
+       "v": 0.9,
+       "w": 0.9,
+       "h": 1.6,
+       "transom_fraction": 0,
+       "privacy_fraction": 0.3,
+       "id": "sf-opus-w1-0:ope0"
+      },
+      {
+       "kind": "door",
+       "u": 1.9,
+       "v": 0.0,
+       "w": 1.0,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true,
+       "id": "sf-opus-w1-0:ope1"
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "kind": "board",
+       "u": 0.0,
+       "v": 3.4,
+       "w": 3.1,
+       "h": 0.75,
+       "offset": 0.05,
+       "thick": 0.12,
+       "bg": "#5a2f25",
+       "edge_colour": "#4a261e",
+       "layers": [
+        {
+         "type": "text",
+         "text": "MARINA GREENS",
+         "x": 0.5,
+         "y": 0.4,
+         "size": 0.38,
+         "fill": "#f6f1e7",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "3109",
+         "x": 0.5,
+         "y": 0.8,
+         "size": 0.2,
+         "fill": "#f6f1e7",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ],
+       "id": "sf-opus-w1-0:ext0"
+      },
+      {
+       "kind": "window_vinyl",
+       "u": 3.75,
+       "v": 6.0,
+       "w": 0.75,
+       "h": 0.75,
+       "bg": "#ffffff",
+       "layers": [
+        {
+         "type": "disc",
+         "x": 0.5,
+         "y": 0.5,
+         "r": 0.48,
+         "fill": "#1e9a48"
+        },
+        {
+         "type": "rect",
+         "x": 0.5,
+         "y": 0.5,
+         "w": 0.6,
+         "h": 0.18,
+         "fill": "#ffffff"
+        },
+        {
+         "type": "rect",
+         "x": 0.5,
+         "y": 0.5,
+         "w": 0.18,
+         "h": 0.6,
+         "fill": "#ffffff"
+        }
+       ],
+       "id": "sf-opus-w1-0:ext1"
+      },
+      {
+       "kind": "window_vinyl",
+       "u": 5.2,
+       "v": 6.0,
+       "w": 0.75,
+       "h": 0.75,
+       "bg": "#ffffff",
+       "layers": [
+        {
+         "type": "disc",
+         "x": 0.5,
+         "y": 0.5,
+         "r": 0.48,
+         "fill": "#1e9a48"
+        },
+        {
+         "type": "rect",
+         "x": 0.5,
+         "y": 0.5,
+         "w": 0.6,
+         "h": 0.18,
+         "fill": "#ffffff"
+        },
+        {
+         "type": "rect",
+         "x": 0.5,
+         "y": 0.5,
+         "w": 0.18,
+         "h": 0.6,
+         "fill": "#ffffff"
+        }
+       ],
+       "id": "sf-opus-w1-0:ext2"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1161014446322148",
+       "1179186911284197",
+       "1456989389351192",
+       "301937701708049",
+       "667823688285382"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+      "confidence": 0.45,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-the-comet-club",
+     "business_id": "mb-a8bf9488b514",
+     "category": "shop",
+     "brand": null,
+     "name": "The Comet Club",
+     "u0": 3.1,
+     "u1": 6.88,
+     "band_h": 4.1,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#1c1b1b",
+      "accent": "#111111",
+      "frame": "#1a1a1a",
+      "base": "#151515",
+      "letter": "#f4a9c4",
+      "metal": "#777777",
+      "glass": "#2f3538"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "kind": "door",
+       "u": 3.7,
+       "v": 0.0,
+       "w": 1.1,
+       "h": 2.6,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": false,
+       "id": "sf-the-comet-club:ope0"
+      },
+      {
+       "kind": "window",
+       "u": 5.1,
+       "v": 1.0,
+       "w": 1.5,
+       "h": 1.6,
+       "transom_fraction": 0,
+       "privacy_fraction": 0,
+       "id": "sf-the-comet-club:ope1"
+      }
+     ],
+     "awnings": [
+      {
+       "kind": "shed",
+       "u0": 3.1,
+       "u1": 6.88,
+       "v": 3.45,
+       "depth_m": 0.6,
+       "drop_m": 0.3,
+       "valance_h": 0.2,
+       "colour": "#141414",
+       "stripe": null,
+       "valance_text": null,
+       "text_colour": "#ffffff",
+       "font": "Arial, sans-serif",
+       "sides": false,
+       "id": "sf-the-comet-club:awn0"
+      }
+     ],
+     "extra_signs": [
+      {
+       "kind": "board",
+       "u": 3.1,
+       "v": 3.45,
+       "w": 3.78,
+       "h": 0.75,
+       "offset": 0.05,
+       "thick": 0.1,
+       "bg": "#141414",
+       "edge_colour": "#141414",
+       "layers": [
+        {
+         "type": "text",
+         "text": "BAR",
+         "x": 0.8,
+         "y": 0.35,
+         "size": 0.42,
+         "fill": "#f4a9c4",
+         "font": "Arial, sans-serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "EST. 1912",
+         "x": 0.8,
+         "y": 0.78,
+         "size": 0.3,
+         "fill": "#ffffff",
+         "font": "Arial, sans-serif",
+         "weight": 600
+        }
+       ],
+       "id": "sf-the-comet-club:ext0"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1161014446322148",
+       "1179186911284197",
+       "1456989389351192",
+       "301937701708049",
+       "667823688285382"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+      "confidence": 0.45,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1161014446322148",
+     "1179186911284197",
+     "1456989389351192",
+     "301937701708049",
+     "667823688285382"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

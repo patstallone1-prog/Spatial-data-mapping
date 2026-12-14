@@ -40,7 +40,16 @@ MARINA = BBox(south=37.7975, west=-122.4480, north=37.8085, east=-122.4235)
 #: it sits just south of the Marina box, so the extended area adds one more block band.
 MARINA_PLUS_UNION = BBox(south=37.7950, west=-122.4480, north=37.8085, east=-122.4235)
 
-AREAS = {"marina": MARINA, "marina-union": MARINA_PLUS_UNION}
+#: City mode's four neighbourhoods (the Marina, Cow Hollow, Pacific Heights, Russian Hill), the
+#: box of docs/city-neighbourhoods.json (``city_area_bbox``); which neighbourhood a business is in
+#: is read from that file's grid (``neighbourhood_of``).
+CITY = BBox(south=37.78687, west=-122.44932, north=37.80951, east=-122.41044)
+
+AREAS = {"marina": MARINA, "marina-union": MARINA_PLUS_UNION, "city": CITY}
+
+#: The area every stage works in unless told otherwise: ``KERBFRONT_AREA=city`` runs the lab over
+#: City mode's four neighbourhoods (the Opus queue then takes ``KERBFRONT_NEIGHBOURHOODS``).
+DEFAULT_AREA = os.environ.get("KERBFRONT_AREA", "marina-union")
 
 #: Priority corridors, highest first. Matched against the normalized street of an address.
 CORRIDORS = (
@@ -61,6 +70,24 @@ def corridor_of(street: str | None) -> str | None:
         if street.upper().startswith(token):
             return name
     return None
+
+
+_NEIGHBOURHOODS = None
+
+
+def neighbourhood_of(lat: float, lon: float) -> str | None:
+    """The neighbourhood at a point: docs/city-neighbourhoods.json, read with
+    tools/build_city_neighbourhoods.py ``name_at`` from the checkout the lab sits in. None outside
+    the map's box or where no street is near."""
+    global _NEIGHBOURHOODS
+    import json
+    import sys
+    if str(LAB.parent / "tools") not in sys.path:
+        sys.path.insert(0, str(LAB.parent / "tools"))
+    from build_city_neighbourhoods import name_at
+    if _NEIGHBOURHOODS is None:
+        _NEIGHBOURHOODS = json.loads((LAB.parent / "docs" / "city-neighbourhoods.json").read_text())
+    return name_at(_NEIGHBOURHOODS, lon, lat)
 
 
 def kerbside_root() -> Path:
