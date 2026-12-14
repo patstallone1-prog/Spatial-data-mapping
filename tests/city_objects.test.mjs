@@ -35,8 +35,9 @@ test("every model the manifest names is on disk, small, CC0 or credited CC-BY, a
     for (let i = 1; i < a.tiers.length; i += 1) assert.ok(a.tiers[i].triangles < a.tiers[i - 1].triangles, `${id}: ${a.tiers[i].node} is lighter than ${a.tiers[i - 1].node}`);
   }
   // 3.3 MB of the lab's kits and ~7 MB of store products with their shelf tier (each fetched on
-  // first use, never at start: a store's own products when you walk into it).
-  assert.ok(total < 11_000_000, `the whole set is ${(total / 1e6).toFixed(1)} MB`);
+  // first use, never at start: a store's own products when you walk into it); 1.9 MB more for the
+  // 46 goods of the other trades imported 2026-12-13 (docs/125).
+  assert.ok(total < 13_000_000, `the whole set is ${(total / 1e6).toFixed(1)} MB`);
 });
 
 test("items are drawn only with models the lab found fit: reference-only and gaps keep the page's shape", () => {

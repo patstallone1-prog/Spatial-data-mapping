@@ -34,6 +34,8 @@ export const DISPLAY = {
   instant_coffee: "row", laundry_detergent: "floor", bleach: "floor", toilet_paper: "floor", paper_towels: "floor", bag_of_ice: "freezer",
   batteries: "peg", razor: "peg", phone_charger: "peg", lighter: "counter", newspaper: "rack", magazine: "rack", greeting_card: "rack",
   six_pack: "cooler", beer: "cooler", maple_syrup: "row", pasta_sauce: "row", diapers: "floor", juice_box: "stack", grocery_tote: "peg", vegetables: "bin", gum: "counter", candy_bar: "counter",
+  //: Goods of the other trades (no grocery aisle): folded towels are stacked.
+  towels: "stack",
 };
 
 
@@ -43,5 +45,6 @@ export function aisleMap(R) {
   aisles.spices.items = Object.keys(R.items).filter((id) => id.startsWith("jar_") && R.items[id].ingredient);
   const aisleOf = {}, displayOf = {};
   for (const [a, v] of Object.entries(aisles)) for (const id of v.items) if (!aisleOf[id]) { aisleOf[id] = a; displayOf[id] = DISPLAY[id] || v.display; }
+  for (const [id, d] of Object.entries(DISPLAY)) if (!displayOf[id]) displayOf[id] = d;   // a thing with a display and no grocery aisle
   return { aisles, aisleOf, displayOf };
 }
