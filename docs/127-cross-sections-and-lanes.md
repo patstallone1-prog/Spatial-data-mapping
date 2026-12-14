@@ -12,7 +12,7 @@ All three turned out to be deterministic: no photograph had to be read.
 A street's paint comes from its cross-section (`way.xs`, built by `smc.facts.build_cross_sections`)
 where the page can close one to the width it draws (`crossSectionBandsNearMiddle`, module 06), and
 from the fallback (`laneMarkingProfile`, module 09) where it cannot. Before this change the
-fallback painted 171 of the City Marina's 301 streets.
+fallback painted 229 of the four neighbourhoods' 708 streets (offline harness, below).
 
 **Every named street in the four neighbourhoods already has `xs`.** The streets without one are
 driveways, parking aisles, underground ramps and the Van Ness busway's own ways, which get no lane
@@ -147,9 +147,10 @@ St", westbound (28, 43, 91), type BZ: a bus zone at the kerb. SFMTA's stop types
 island as SI; no Lombard stop in the four neighbourhoods is one.
 
 Why it was there: Muni's published stop points stand in the roadway. 5275 is 2.9 m off the line of
-Lombard's westbound half -- toward the median (7.7 m from the eastbound half's line); the two halves' lines are 10.6 m apart. 5274, the
-eastbound stop 34 m east, stands 0.8 m off its half's line toward its outer kerb and was placed
-right. `addTransitStops` snaps a stop
+Lombard's westbound half (way 85562608) -- toward the median, 7.6 m from the eastbound half's line
+(85562583), so between the two halves. 5274, the eastbound stop 34 m east, stands 0.7 m off its
+half's line (85562503) and was placed right. (Distances from `docs/transit-stops.json` and the
+corridor's way lines, flat projection; earlier drafts said 7.7 and 0.8 m.) `addTransitStops` snaps a stop
 to the nearest kerb of its street (`nearestKerbAt(..., street)`), which for 5275 was the
 westbound half's median kerb: the pole, the shelter and the BUS STOP box went against the hedge,
 and the box faced east.
@@ -170,8 +171,12 @@ Fillmore & Bay, is on the left of a one-way street that is not a divided half, a
   extracted by name) over `docs/sf-corridor-3d.json`, the meters and the parking census, for the
   four neighbourhoods. The drawn width there is `nominalRoadWidth` and the neighbour clamp; the
   kerb envelope (which needs the city's kerb lines) is not run.
-- In the page: a headless City run of the Marina window (`kb_page.mjs`), the page's own widths and
-  bands, and the stop zones (`api.cityStopZones`, a check hook on the guest's api).
+- Reproduced 12-13 by the third worker: `node harness.mjs <worktree> --out after3.json` and, with
+  the modules of e816dd0a7 (`--modules v/m0`), `before3.json`; the tables above came out the same
+  to the street. `--stops 1` gives the bus-stop list of part 3.
+- In the page: see "Seen in the page" below. The two earlier page runs of this work never ran
+  (the first failed on `K.activeGuest`, the second was cut off waiting for the lock), so no number
+  above came from the page.
 
 ## Not done, not seen
 
