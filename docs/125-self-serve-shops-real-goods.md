@@ -84,7 +84,34 @@ shelving standing empty.
 
 ## Clothes you try on
 
-See `docs/city/try-on.mjs` and the section its author adds below.
+`docs/city/try-on.mjs`, `tests/city_try_on.test.mjs`.
+
+- **What is sold.** Seventeen rules items, one for each outfit, pair of shoes and hat in the
+  avatar catalogue (`wear_casual_1` … `wear_fedora`; `figure` names the catalogue part for each
+  body). A clothing shop sells all of them and the backpack; a shoe shop the six shoes. The old
+  un-modelled garments are no longer on those shops' lists.
+- **Displays.** In the room you walk into: up to two grey mannequins by the window dressed from
+  the catalogue, and an outfit hung from a rail with "See another outfit here" to go through the
+  rest. Built for that room only and let go when you leave.
+- **Try on.** Within 1.6 m of a display, the button "Try on: (name) (price)". The garment goes
+  into your trolley like anything off a shelf and your figure changes at once. "Put it back" undoes
+  it. At the till the same question asks whether to buy it.
+- **Bought or not.** Twice a second the figure is checked against the world: paid for, it is
+  yours and kept with your look; walked out with unpaid, it comes off and your own clothes come
+  back. A bought garment in your hand has "Wear" and "Take off".
+
+Seen in the page: mannequins, a rail hanger and the walker in a tried-on outfit, in a Chestnut
+Street clothing shop. Not seen: a shoe shop, a female figure, buying (tests only). Known gaps:
+shops entered as fitted interiors get no displays; a garment bagged at the door for lack of carry
+room comes off with the wrong message; hands hold two things, so outfit, shoes and hat together
+need a basket.
+
+## The shop window
+
+The lit display case of coloured boxes set into shop windows is no longer drawn: the room behind
+the glass shows the real stock. (`globalThis.__kerbsideWindowCase = true` brings it back.) Rooms
+seen through a window from the street still draw a clothing shop's box mannequins and coloured
+rail garments; only the room you enter has the real ones.
 
 ## Cost
 

@@ -2,10 +2,10 @@
  "schema": "kerbside.city_catalogue/1",
  "basis": "scripts/build_store_catalogue.mjs from docs/city/rules.json and docs/city/objects.json: everything that can be bought in the living city. Aisles, displays and the staples list are the script's own (docs/53-store-catalogue.md).",
  "counts": {
-  "items": 384,
-  "goods": 364,
+  "items": 401,
+  "goods": 381,
   "services": 20,
-  "sold_somewhere": 358,
+  "sold_somewhere": 364,
   "drawn_with_model": 248,
   "imported": 145,
   "store_items_with_aisle": 165,
@@ -1795,9 +1795,7 @@
    "price": 100,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.2,
@@ -1817,9 +1815,7 @@
    "price": 160,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.6,
@@ -1839,9 +1835,7 @@
    "price": 320,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 1,
@@ -1861,9 +1855,7 @@
    "price": 260,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.7,
@@ -1883,9 +1875,7 @@
    "price": 220,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "shoes"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.9,
@@ -4559,10 +4549,7 @@
    "price": 30,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing",
-    "shoes"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.1,
@@ -4582,9 +4569,7 @@
    "price": 45,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.15,
@@ -4604,9 +4589,7 @@
    "price": 180,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.6,
@@ -4626,9 +4609,7 @@
    "price": 220,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "clothing"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.4,
@@ -4648,9 +4629,7 @@
    "price": 160,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "shoes"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 0.9,
@@ -4670,9 +4649,7 @@
    "price": 280,
    "kind": "taxable",
    "service": false,
-   "sold_at": [
-    "shoes"
-   ],
+   "sold_at": [],
    "aisle": null,
    "display": null,
    "kg": 1.4,
@@ -4684,6 +4661,318 @@
     "license": null,
     "drawn": false,
     "recognisable": false
+   }
+  },
+  {
+   "id": "wear_casual_1",
+   "name": "Casual outfit 1",
+   "price": 260,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_casual_2",
+   "name": "Casual outfit 2",
+   "price": 280,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_casual_3",
+   "name": "Casual outfit 3",
+   "price": 300,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_casual_4",
+   "name": "Casual outfit 4",
+   "price": 320,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 1,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_casual_5",
+   "name": "Casual outfit 5",
+   "price": 300,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_casual_6",
+   "name": "Casual outfit 6",
+   "price": 340,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 1,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_suit",
+   "name": "Suit",
+   "price": 1200,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 1.6,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_work",
+   "name": "Work clothes",
+   "price": 360,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 1.4,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_dress",
+   "name": "Dress",
+   "price": 520,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.5,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_sport",
+   "name": "Sportswear",
+   "price": 300,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.5,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_1",
+   "name": "Shoes 1",
+   "price": 180,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_2",
+   "name": "Shoes 2",
+   "price": 220,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_3",
+   "name": "Shoes 3",
+   "price": 260,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_4",
+   "name": "Shoes 4",
+   "price": 200,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_5",
+   "name": "Shoes 5",
+   "price": 320,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_shoes_6",
+   "name": "Shoes 6",
+   "price": 240,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.9,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "wear_fedora",
+   "name": "Fedora",
+   "price": 140,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.15,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
    }
   },
   {
