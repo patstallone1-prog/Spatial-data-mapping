@@ -1,0 +1,537 @@
+{
+ "model": "via-veneto",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 4 views",
+ "notes": "The grid is shifted by roughly 3 m (it shows the pink neighbour inside the wall), so positions were taken from photo 5 relative to the building corners. The bays' side windows suggest a projection of about 0.6 m. Window vinyl on the glass (a sun logo with 'Via Veneto') is left out. Flower boxes and potted plants are omitted.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 9.4,
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.0
+    },
+    {
+     "v": 4.0,
+     "h": 4.9
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.6,
+    "depth": 0.55,
+    "colour": "#f2eee2",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.5,
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#efcf90",
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#f2eee2",
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [
+    {
+     "id": "bayL",
+     "kind": "bay",
+     "u": 0.1,
+     "w": 2.65,
+     "v0": 4.4,
+     "v1": 8.4,
+     "v": 4.9,
+     "h": 2.3,
+     "projection": 0.6,
+     "front_share": 0.82,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#efcf90",
+     "trim_colour": "#f2eee2",
+     "cap": {
+      "h": 0.55,
+      "colour": "#f2eee2",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bayR",
+     "kind": "bay",
+     "u": 3.6,
+     "w": 3.2,
+     "v0": 4.4,
+     "v1": 8.4,
+     "v": 4.9,
+     "h": 2.3,
+     "projection": 0.6,
+     "front_share": 0.82,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#efcf90",
+     "trim_colour": "#f2eee2",
+     "cap": {
+      "h": 0.55,
+      "colour": "#f2eee2",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "flatdoor",
+     "kind": "door",
+     "u": 0.2,
+     "v": 0.0,
+     "w": 0.8,
+     "h": 2.9,
+     "shape": "rect",
+     "colour": "#2e2a28",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [
+    {
+     "u": [
+      0.1,
+      7.36
+     ],
+     "w": 0.2,
+     "v0": 0.0,
+     "v1": 4.0,
+     "depth": 0.08,
+     "colour": "#f2eee2",
+     "groove_colour": "#ddd6c4",
+     "top": "flat",
+     "steps": 0,
+     "step_h": 0,
+     "flutes": 0,
+     "id": "w3:pil0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [
+    {
+     "v": 3.95,
+     "h": 0.15,
+     "colour": "#f2eee2",
+     "depth": 0.1,
+     "id": "w3:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-via-veneto",
+     "business_id": "mb-4f113bae812f",
+     "category": "restaurant",
+     "brand": null,
+     "name": "Via Veneto",
+     "u0": 1.1,
+     "u1": 7.46,
+     "band_h": 4.0,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#ece6d6",
+      "accent": "#e9a75e",
+      "frame": "#f2eee2",
+      "base": "#e9a75e",
+      "letter": "#3a332c",
+      "metal": "#9a9a96",
+      "glass": "#2c2c2e"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "vv-door",
+       "kind": "door",
+       "u": 1.75,
+       "v": 0.0,
+       "w": 1.0,
+       "h": 2.4,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "vv-transom",
+       "kind": "window",
+       "u": 1.75,
+       "v": 2.45,
+       "w": 1.0,
+       "h": 0.6,
+       "transom_fraction": 0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "vv-g0",
+       "kind": "window",
+       "u": 3.2,
+       "v": 0.95,
+       "w": 1.15,
+       "h": 2.1,
+       "transom_fraction": 0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "vv-g0",
+       "kind": "window",
+       "u": 4.5,
+       "v": 0.95,
+       "w": 1.15,
+       "h": 2.1,
+       "transom_fraction": 0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "vv-g0",
+       "kind": "window",
+       "u": 5.8,
+       "v": 0.95,
+       "w": 1.15,
+       "h": 2.1,
+       "transom_fraction": 0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "vv-awn",
+       "kind": "retractable",
+       "u0": 1.1,
+       "u1": 7.0,
+       "v": 3.5,
+       "depth_m": 0.8,
+       "drop_m": 0.3,
+       "valance_h": 0.15,
+       "colour": "#f0ede4",
+       "stripe": "#8a8a84",
+       "valance_text": null,
+       "text_colour": "#3a332c",
+       "font": "Georgia, serif",
+       "sides": false
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "vv-letters",
+       "kind": "letters",
+       "u": 1.6,
+       "v": 3.6,
+       "w": 3.4,
+       "h": 0.35,
+       "offset": 0.02,
+       "thick": 0.02,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "VIA VENETO",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.9,
+         "fill": "#3a332c",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1077230824946379",
+       "1405198794535923",
+       "154767310599578",
+       "1628301731831684",
+       "2220581488811680",
+       "229038939097310"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1077230824946379",
+     "1405198794535923",
+     "154767310599578",
+     "1628301731831684",
+     "2220581488811680",
+     "229038939097310"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

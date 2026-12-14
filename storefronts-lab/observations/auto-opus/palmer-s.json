@@ -1,0 +1,1406 @@
+{
+ "model": "palmer-s",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 4 views; wall 1: 4 views",
+ "notes": "The roofline was lowered to the visible cornice and parapet at about 8.6\u20139.0 m. The LiDAR 9.4 m roof surface may belong to a rear roof. The blade sign hangs at the Clay corner and may be mounted on the Clay wall. The poles and the parking meter were left out. The green neighbour shop is past u=8.04 and was not included. | Upper windows are read from photos 2 and 5 and the grid. The small bay at the far left end appears to lie at or beyond u=0, so it is omitted. The ground floor is mostly blank red-painted wall with small high openings; a former entrance under a hood at the left end is approximate. The corner awning wraps from Fillmore, and only its Clay-side return with the striped side curtain (u 24.5-25.9) is modelled here. The parklet seen in 2022 is gone in 2026 and none is on record, so it is not included. Cornice height is taken from the grid at about 10.3 m.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 9.0,
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.6
+    },
+    {
+     "v": 4.6,
+     "h": 3.4
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.6,
+    "depth": 0.45,
+    "colour": "#e3d8bf",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.4,
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#a4a688",
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#e3d8bf",
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [
+    {
+     "id": "bay-corner",
+     "kind": "bay",
+     "u": -0.2,
+     "w": 2.4,
+     "v0": 4.75,
+     "v1": 7.5,
+     "v": 5.35,
+     "h": 1.65,
+     "projection": 0.7,
+     "front_share": 0.5,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#a4a688",
+     "trim_colour": "#e3d8bf",
+     "cap": {
+      "h": 0.35,
+      "colour": "#e3d8bf",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "bay-right",
+     "kind": "bay",
+     "u": 4.1,
+     "w": 2.8,
+     "v0": 4.75,
+     "v1": 7.5,
+     "v": 5.3,
+     "h": 1.7,
+     "projection": 0.6,
+     "front_share": 0.5,
+     "mullions": [
+      1,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#a4a688",
+     "trim_colour": "#e3d8bf",
+     "cap": {
+      "h": 0.35,
+      "colour": "#e3d8bf",
+      "crest_h": 0,
+      "crest_w": 0
+     },
+     "projection_from": "photos"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [
+    {
+     "v": 7.55,
+     "h": 0.4,
+     "colour": "#e3d8bf",
+     "motif": "dentil",
+     "motif_colour": "#4a3a2e",
+     "spacing": 0.35,
+     "depth": 0.12,
+     "id": "w3:fri0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [
+    {
+     "v": 4.5,
+     "h": 0.3,
+     "colour": "#e3d8bf",
+     "depth": 0.45,
+     "id": "w3:bel0"
+    },
+    {
+     "v": 4.82,
+     "h": 0.08,
+     "colour": "#4a3328",
+     "depth": 0.4,
+     "id": "w3:bel1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-palmer-s",
+     "business_id": "mb-6b611f9552e6",
+     "category": "bar",
+     "brand": null,
+     "name": "Palmer's",
+     "u0": 0,
+     "u1": 7.6,
+     "band_h": 4.4,
+     "material": "stucco",
+     "palette": {
+      "wall": "#c2392b",
+      "accent": "#1a1a1a",
+      "frame": "#1c1c1c",
+      "base": "#1c1c1c",
+      "letter": "#f2efe6",
+      "metal": "#8a8a86",
+      "glass": "#3e4648"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "p:transom",
+       "kind": "window",
+       "u": 0.5,
+       "v": 3.0,
+       "w": 6.9,
+       "h": 0.7,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "p:g0",
+       "kind": "window",
+       "u": 0.6,
+       "v": 0.45,
+       "w": 2.2,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "p:door",
+       "kind": "door",
+       "u": 2.95,
+       "v": 0.0,
+       "w": 1.4,
+       "h": 2.6,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "p:g1",
+       "kind": "window",
+       "u": 4.5,
+       "v": 0.45,
+       "w": 2.6,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "p-awn",
+       "kind": "shed",
+       "u0": 0.3,
+       "u1": 7.5,
+       "v": 3.05,
+       "depth_m": 1.1,
+       "drop_m": 0.75,
+       "valance_h": 0.2,
+       "colour": "#f2f0ea",
+       "stripe": "#1a1a1a",
+       "valance_text": null,
+       "text_colour": "#1a1a1a",
+       "font": "Georgia, serif",
+       "sides": true
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "p-blade",
+       "kind": "blade",
+       "u": 0.05,
+       "v": 3.2,
+       "w": 1.3,
+       "h": 1.0,
+       "offset": 0.4,
+       "thick": 0.12,
+       "bg": "#1a1a1a",
+       "edge_colour": "#d8d4c8",
+       "layers": [
+        {
+         "type": "text",
+         "text": "DINING",
+         "x": 0.5,
+         "y": 0.18,
+         "size": 0.14,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 600
+        },
+        {
+         "type": "text",
+         "text": "PALMER'S",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.3,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "COCKTAILS",
+         "x": 0.5,
+         "y": 0.82,
+         "size": 0.14,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 600
+        }
+       ]
+      },
+      {
+       "id": "p-vinyl",
+       "kind": "window_vinyl",
+       "u": 1.1,
+       "v": 1.95,
+       "w": 1.2,
+       "h": 0.2,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "PALMERS",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.8,
+         "fill": "#e0b44a",
+         "font": "Georgia, serif",
+         "weight": 700
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.0,
+       "u1": 7.6,
+       "v": 3.4,
+       "w": 0.4
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 1.0,
+       "u1": 7.0,
+       "v": 4.2,
+       "w": 0.2
+      }
+     ],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1102256682312236",
+       "1877571016589894",
+       "349589166772569",
+       "4636592319918196",
+       "482996977261235",
+       "993499833824418"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1102256682312236",
+     "1877571016589894",
+     "349589166772569",
+     "4636592319918196",
+     "482996977261235",
+     "993499833824418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+    "confidence": 0.6,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#9fa08d",
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#e8e2cf",
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "w1:pair-a",
+     "kind": "window",
+     "u": 0.2,
+     "v": 7.3,
+     "w": 0.6,
+     "h": 1.2,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3c4048",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w1:pair-b",
+     "kind": "window",
+     "u": 1.3,
+     "v": 7.3,
+     "w": 0.75,
+     "h": 1.2,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3c4048",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w1:s1",
+     "kind": "window",
+     "u": 3.25,
+     "v": 7.3,
+     "w": 0.7,
+     "h": 1.2,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3c4048",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w1:s2",
+     "kind": "window",
+     "u": 5.5,
+     "v": 7.1,
+     "w": 0.8,
+     "h": 1.4,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3c4048",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w1:bay1",
+     "kind": "bay",
+     "u": 9.2,
+     "w": 3.6,
+     "v0": 6.0,
+     "v1": 9.3,
+     "v": 7.0,
+     "h": 1.6,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#9fa08d",
+     "trim_colour": "#e8e2cf",
+     "projection_from": "photos"
+    },
+    {
+     "id": "w1:s3",
+     "kind": "window",
+     "u": 14.5,
+     "v": 7.1,
+     "w": 0.85,
+     "h": 1.4,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3c4048",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "w1:bay2",
+     "kind": "bay",
+     "u": 16.8,
+     "w": 3.3,
+     "v0": 6.0,
+     "v1": 9.3,
+     "v": 7.0,
+     "h": 1.6,
+     "projection": 0.6,
+     "front_share": 0.6,
+     "mullions": [
+      2,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#9fa08d",
+     "trim_colour": "#e8e2cf",
+     "projection_from": "photos"
+    },
+    {
+     "id": "w1:turret",
+     "kind": "bay",
+     "u": 21.9,
+     "w": 4.0,
+     "v0": 5.9,
+     "v1": 9.4,
+     "v": 7.0,
+     "h": 1.7,
+     "projection": 0.8,
+     "front_share": 0.55,
+     "mullions": [
+      3,
+      1
+     ],
+     "material": "stucco",
+     "colour": "#9fa08d",
+     "trim_colour": "#e8e2cf",
+     "cap": {
+      "h": 0.6,
+      "colour": "#e6e0cc",
+      "crest_h": 0.6,
+      "crest_w": 3.0
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "g:high1",
+     "kind": "window",
+     "u": 11.4,
+     "v": 4.2,
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#5a2420",
+     "pane_colour": "#3a2a28",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "g:high2",
+     "kind": "window",
+     "u": 14.9,
+     "v": 4.2,
+     "w": 0.7,
+     "h": 0.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#5a2420",
+     "pane_colour": "#3a2a28",
+     "depth": 0.12,
+     "sill": false
+    },
+    {
+     "id": "g:vent",
+     "kind": "window",
+     "u": 18.3,
+     "v": 4.0,
+     "w": 0.7,
+     "h": 0.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#8a8a84",
+     "pane_colour": "#6a6a66",
+     "depth": 0.08,
+     "sill": false
+    },
+    {
+     "id": "g:narrow",
+     "kind": "window",
+     "u": 13.3,
+     "v": 1.5,
+     "w": 0.3,
+     "h": 0.9,
+     "shape": "rect",
+     "mullions": [
+      1,
+      1
+     ],
+     "frame_colour": "#ece8dc",
+     "pane_colour": "#3a3a3a",
+     "depth": 0.1,
+     "sill": false
+    },
+    {
+     "id": "g:boarded",
+     "kind": "window",
+     "u": 17.4,
+     "v": 0.8,
+     "w": 2.2,
+     "h": 1.8,
+     "shape": "rect",
+     "mullions": [
+      2,
+      1
+     ],
+     "frame_colour": "#4a3a38",
+     "pane_colour": "#4e4644",
+     "depth": 0.1,
+     "sill": false
+    },
+    {
+     "id": "g:olddoor",
+     "kind": "door",
+     "u": 2.4,
+     "v": 0.0,
+     "w": 1.0,
+     "h": 2.6,
+     "shape": "rect",
+     "colour": "#8a2c24",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [
+    {
+     "v": 9.35,
+     "h": 0.3,
+     "colour": "#e6e0cc",
+     "motif": "dentil",
+     "motif_colour": "#5a5c52",
+     "spacing": 0.3,
+     "depth": 0.1,
+     "id": "w1:fri0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [
+    {
+     "v": 5.6,
+     "h": 0.25,
+     "colour": "#e8e2cf",
+     "depth": 0.2,
+     "id": "w1:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [
+    {
+     "v0": 0.0,
+     "v1": 5.6,
+     "colour": "#b8372b",
+     "material": "stucco",
+     "id": "w1:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-palmer-s",
+     "business_id": "mb-6b611f9552e6",
+     "category": "bar",
+     "brand": null,
+     "name": "Palmer's",
+     "u0": 0,
+     "u1": 7.6,
+     "band_h": 4.4,
+     "material": "stucco",
+     "palette": {
+      "wall": "#c2392b",
+      "accent": "#1a1a1a",
+      "frame": "#1c1c1c",
+      "base": "#1c1c1c",
+      "letter": "#f2efe6",
+      "metal": "#8a8a86",
+      "glass": "#3e4648"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "p:transom",
+       "kind": "window",
+       "u": 0.5,
+       "v": 3.0,
+       "w": 6.9,
+       "h": 0.7,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "p:g0",
+       "kind": "window",
+       "u": 0.6,
+       "v": 0.45,
+       "w": 2.2,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "p:door",
+       "kind": "door",
+       "u": 2.95,
+       "v": 0.0,
+       "w": 1.4,
+       "h": 2.6,
+       "leaf_count": 2,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "p:g1",
+       "kind": "window",
+       "u": 4.5,
+       "v": 0.45,
+       "w": 2.6,
+       "h": 2.3,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "p-awn",
+       "kind": "shed",
+       "u0": 0.3,
+       "u1": 7.5,
+       "v": 3.05,
+       "depth_m": 1.1,
+       "drop_m": 0.75,
+       "valance_h": 0.2,
+       "colour": "#f2f0ea",
+       "stripe": "#1a1a1a",
+       "valance_text": null,
+       "text_colour": "#1a1a1a",
+       "font": "Georgia, serif",
+       "sides": true
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "p-blade",
+       "kind": "blade",
+       "u": 0.05,
+       "v": 3.2,
+       "w": 1.3,
+       "h": 1.0,
+       "offset": 0.4,
+       "thick": 0.12,
+       "bg": "#1a1a1a",
+       "edge_colour": "#d8d4c8",
+       "layers": [
+        {
+         "type": "text",
+         "text": "DINING",
+         "x": 0.5,
+         "y": 0.18,
+         "size": 0.14,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 600
+        },
+        {
+         "type": "text",
+         "text": "PALMER'S",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.3,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "COCKTAILS",
+         "x": 0.5,
+         "y": 0.82,
+         "size": 0.14,
+         "fill": "#e8e4d8",
+         "font": "Georgia, serif",
+         "weight": 600
+        }
+       ]
+      },
+      {
+       "id": "p-vinyl",
+       "kind": "window_vinyl",
+       "u": 1.1,
+       "v": 1.95,
+       "w": 1.2,
+       "h": 0.2,
+       "offset": 0,
+       "thick": 0,
+       "bg": null,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "PALMERS",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.8,
+         "fill": "#e0b44a",
+         "font": "Georgia, serif",
+         "weight": 700
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "string",
+       "u0": 0.0,
+       "u1": 7.6,
+       "v": 3.4,
+       "w": 0.4
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 1.0,
+       "u1": 7.0,
+       "v": 4.2,
+       "w": 0.2
+      }
+     ],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1102256682312236",
+       "1877571016589894",
+       "349589166772569",
+       "4636592319918196",
+       "482996977261235",
+       "993499833824418"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 4 clean views + metric elevation",
+      "confidence": 0.6,
+      "read_by": "claude-opus-5-5"
+     }
+    },
+    {
+     "id": "sf-palmer-s-w1",
+     "business_id": "mb-6b611f9552e6",
+     "category": "bar",
+     "brand": null,
+     "name": "Palmer's",
+     "u0": 20.2,
+     "u1": 25.91,
+     "band_h": 4.8,
+     "material": "stucco",
+     "palette": {
+      "wall": "#b8372b",
+      "accent": "#1c1c1c",
+      "frame": "#2a2624",
+      "base": "#3a2a26",
+      "letter": "#f2efe6",
+      "metal": "#8a8a84",
+      "glass": "#3e3a36"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "palm:g0",
+       "kind": "window",
+       "u": 21.2,
+       "v": 0.3,
+       "w": 2.6,
+       "h": 2.6,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0.3
+      },
+      {
+       "id": "palm:transom",
+       "kind": "window",
+       "u": 21.0,
+       "v": 3.8,
+       "w": 3.0,
+       "h": 1.0,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [
+      {
+       "id": "palm-awn-clay",
+       "kind": "shed",
+       "u0": 20.3,
+       "u1": 23.9,
+       "v": 3.5,
+       "depth_m": 0.9,
+       "drop_m": 0.6,
+       "valance_h": 0.2,
+       "colour": "#f2f0ea",
+       "stripe": "#1a1a1a",
+       "valance_text": null,
+       "text_colour": "#f2efe6",
+       "font": "Georgia, serif",
+       "sides": true
+      },
+      {
+       "id": "palm-awn-corner",
+       "kind": "shed",
+       "u0": 24.5,
+       "u1": 25.91,
+       "v": 3.3,
+       "depth_m": 1.2,
+       "drop_m": 0.6,
+       "valance_h": 0.2,
+       "colour": "#f2f0ea",
+       "stripe": "#1a1a1a",
+       "valance_text": null,
+       "text_colour": "#f2efe6",
+       "font": "Georgia, serif",
+       "sides": true
+      }
+     ],
+     "extra_signs": [
+      {
+       "id": "palm-oval",
+       "kind": "board",
+       "u": 24.1,
+       "v": 3.5,
+       "w": 1.7,
+       "h": 1.1,
+       "offset": 0.05,
+       "thick": 0.06,
+       "bg": "#1c1c1c",
+       "edge_colour": "#d8d4c8",
+       "layers": [
+        {
+         "type": "text",
+         "text": "DINING",
+         "x": 0.5,
+         "y": 0.2,
+         "size": 0.15,
+         "fill": "#f2efe6",
+         "font": "Georgia, serif",
+         "weight": 400
+        },
+        {
+         "type": "text",
+         "text": "PALMERS",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.32,
+         "fill": "#f2efe6",
+         "font": "Georgia, serif",
+         "weight": 700
+        },
+        {
+         "type": "text",
+         "text": "COCKTAILS",
+         "x": 0.5,
+         "y": 0.8,
+         "size": 0.15,
+         "fill": "#f2efe6",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "130857536238653",
+       "1493163606337786",
+       "269195884953895",
+       "4099852646985691",
+       "581209936584914",
+       "675945277585518"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+      "confidence": 0.55,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "clay-pole",
+     "kind": "pole",
+     "u": 22.5,
+     "w": 0.3,
+     "r": 0.12,
+     "colour": "#8a8c88",
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "130857536238653",
+     "1493163606337786",
+     "269195884953895",
+     "4099852646985691",
+     "581209936584914",
+     "675945277585518"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

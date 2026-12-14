@@ -67,11 +67,13 @@ COVERAGE = {
 #: Coverage measures not yet alike, each with why and the work that closes it (docs/124 names
 #: them). The tests hold the rest; these are reported until their run is done.
 PENDING = {
-    "shops_opening_hours": "OpenStreetMap and All the Places were read for the whole area (scripts/build_opening_hours.py "
-                           "--overpass --atp): Russian Hill matches the Marina, but Union Street's boutiques carry few hours "
-                           "tags (Cow Hollow 6%); Google Places hours (paid, the owner's call) or a walk-past survey closes it",
-    "shops_observed_front": "observed storefronts are the kerbfront lab's hand-picked Marina fronts (docs/69); an Opus "
-                            "reading of Cow Hollow's, Pacific Heights' and Russian Hill's fronts is a paid run (about $0.20 a wall)",
+    "shops_opening_hours": "OpenStreetMap and All the Places were read for the whole area, then Google Places for the "
+                           "first ~120 unnamed-hours tenants (scripts/fetch_google_hours.py; 31 matched): Cow Hollow 8%, "
+                           "Pacific Heights 16%. The project's Places Text Search quota is 100 a day; the rest (~840 "
+                           "tenants) are asked as the quota allows, then build_opening_hours.py is run again",
+    "shops_observed_front": "Opus readings of the three's fronts were started 2026-12-13 (41 read, then deferred by the "
+                            "owner): every shop front there already has an inferred plan with its tenant's name "
+                            "(shops_storefront_plan); the photo reading of the rest is a later paid run (~$0.25 a front)",
 }
 
 

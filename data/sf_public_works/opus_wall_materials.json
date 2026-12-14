@@ -16,6 +16,22 @@
    "share": 0.984,
    "solid_m2": 62.1
   },
+  "-9600550540": {
+   "by_class": {
+    "glass": 1.3,
+    "stucco_render": 20.3
+   },
+   "class": "stucco_render",
+   "colour": "#e4e2dc",
+   "confidence": 0.517,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "jackson-fillmore-trattoria:1"
+   ],
+   "share": 0.94,
+   "solid_m2": 21.6
+  },
   "197423597": {
    "by_class": {
     "glass": 13.0,
@@ -65,6 +81,23 @@
    ],
    "share": 0.886,
    "solid_m2": 161.1
+  },
+  "224771150": {
+   "by_class": {
+    "glass": 10.8,
+    "stucco_render": 480.0
+   },
+   "class": "stucco_render",
+   "colour": "#e8e6e0",
+   "confidence": 0.557,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "san-francisco-animal-medical-center:0",
+    "san-francisco-animal-medical-center:3"
+   ],
+   "share": 0.978,
+   "solid_m2": 490.8
   },
   "225193465": {
    "by_class": {
@@ -406,6 +439,40 @@
    "share": 0.697,
    "solid_m2": 166.1
   },
+  "259106331": {
+   "by_class": {
+    "glass": 1.1,
+    "stucco_render": 15.4
+   },
+   "class": "stucco_render",
+   "colour": "#e6e2d8",
+   "confidence": 0.513,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "at-t:1"
+   ],
+   "share": 0.932,
+   "solid_m2": 16.5
+  },
+  "259106338": {
+   "by_class": {
+    "glass": 22.4,
+    "stucco_render": 324.2,
+    "wood_siding": 21.6
+   },
+   "class": "stucco_render",
+   "colour": "#6e6d69",
+   "confidence": 0.417,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "alex-and-ani-san-francisco-closed:2",
+    "alex-and-ani-san-francisco-closed:3"
+   ],
+   "share": 0.88,
+   "solid_m2": 368.3
+  },
   "259217880": {
    "by_class": {
     "glass": 7.6,
@@ -491,6 +558,22 @@
    ],
    "share": 0.945,
    "solid_m2": 239.0
+  },
+  "259229890": {
+   "by_class": {
+    "glass": 5.6,
+    "wood_siding": 43.2
+   },
+   "class": "wood_siding",
+   "colour": "#c9b8a0",
+   "confidence": 0.549,
+   "kind": "retail",
+   "lab_material": "wood_siding",
+   "read_walls": [
+    "noir-lash-lounge:3"
+   ],
+   "share": 0.885,
+   "solid_m2": 48.8
   },
   "260117716": {
    "by_class": {
@@ -594,6 +677,24 @@
    "share": 0.923,
    "solid_m2": 274.7
   },
+  "261588504": {
+   "by_class": {
+    "glass": 16.7,
+    "stucco_render": 266.3,
+    "wood_siding": 12.2
+   },
+   "class": "stucco_render",
+   "colour": "#d9ccb0",
+   "confidence": 0.553,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "trek:0",
+    "trek:2"
+   ],
+   "share": 0.902,
+   "solid_m2": 295.2
+  },
   "262263713": {
    "by_class": {
     "glass": 8.0,
@@ -664,6 +765,126 @@
    "share": 0.777,
    "solid_m2": 231.9
   },
+  "262679839": {
+   "by_class": {
+    "glass": 9.3,
+    "stucco_render": 317.5
+   },
+   "class": "stucco_render",
+   "colour": "#c4ae92",
+   "confidence": 0.517,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "gino-s-grocery-co:2",
+    "gino-s-grocery-co:5"
+   ],
+   "share": 0.971,
+   "solid_m2": 326.9
+  },
+  "262714309": {
+   "by_class": {
+    "ceramic_tile": 35.0,
+    "glass": 8.5,
+    "painted_brick": 174.3,
+    "stucco_render": 35.6
+   },
+   "class": "painted_brick",
+   "colour": "#ebe7dc",
+   "confidence": 0.426,
+   "kind": "restaurant",
+   "lab_material": "painted_brick",
+   "read_walls": [
+    "mayflower-market:1",
+    "mayflower-market:2"
+   ],
+   "share": 0.688,
+   "solid_m2": 253.4
+  },
+  "262714331": {
+   "by_class": {
+    "glass": 4.3,
+    "painted_brick": 49.7
+   },
+   "class": "painted_brick",
+   "colour": "#ece3cb",
+   "confidence": 0.552,
+   "kind": "retail",
+   "lab_material": "painted_brick",
+   "read_walls": [
+    "warren:7"
+   ],
+   "share": 0.921,
+   "solid_m2": 54.0
+  },
+  "262714342": {
+   "by_class": {
+    "glass": 26.5,
+    "stucco_render": 587.2,
+    "wood_siding": 40.6
+   },
+   "class": "stucco_render",
+   "colour": "#cfcbc1",
+   "confidence": 0.494,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "l-amourette-chocolat:1",
+    "l-amourette-chocolat:2"
+   ],
+   "share": 0.897,
+   "solid_m2": 654.3
+  },
+  "262751804": {
+   "by_class": {
+    "glass": 4.6,
+    "wood_siding": 61.9
+   },
+   "class": "wood_siding",
+   "colour": "#3f6f70",
+   "confidence": 0.512,
+   "kind": "retail",
+   "lab_material": "wood_siding",
+   "read_walls": [
+    "superga:11"
+   ],
+   "share": 0.93,
+   "solid_m2": 66.5
+  },
+  "262751807": {
+   "by_class": {
+    "glass": 4.0,
+    "stucco_render": 62.0
+   },
+   "class": "stucco_render",
+   "colour": "#e3d6b8",
+   "confidence": 0.423,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "taco-primo:5"
+   ],
+   "share": 0.94,
+   "solid_m2": 66.0
+  },
+  "262751814": {
+   "by_class": {
+    "glass": 13.1,
+    "stucco_render": 121.8,
+    "wood_siding": 127.1
+   },
+   "class": "wood_siding",
+   "colour": "#e8e2cf",
+   "confidence": 0.243,
+   "kind": "restaurant",
+   "lab_material": "wood_siding",
+   "read_walls": [
+    "verve-wine:0",
+    "verve-wine:1"
+   ],
+   "share": 0.485,
+   "solid_m2": 262.1
+  },
   "262752041": {
    "by_class": {
     "brick": 134.6,
@@ -701,6 +922,107 @@
    "share": 0.936,
    "solid_m2": 1576.4
   },
+  "262754632": {
+   "by_class": {
+    "glass": 3.9,
+    "stucco_render": 28.9,
+    "wood_siding": 15.2
+   },
+   "class": "stucco_render",
+   "colour": "#efcf90",
+   "confidence": 0.361,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "via-veneto:3"
+   ],
+   "share": 0.602,
+   "solid_m2": 48.0
+  },
+  "262754634": {
+   "by_class": {
+    "glass": 13.0,
+    "stucco_render": 130.1,
+    "wood_siding": 92.4
+   },
+   "class": "stucco_render",
+   "colour": "#c3c6c1",
+   "confidence": 0.249,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "starbucks:1",
+    "starbucks:2"
+   ],
+   "share": 0.553,
+   "solid_m2": 235.5
+  },
+  "262754636": {
+   "by_class": {
+    "glass": 11.4,
+    "stucco_render": 187.4
+   },
+   "class": "stucco_render",
+   "colour": "#5f9fcd",
+   "confidence": 0.567,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "d-m-wine-and-liquor:0",
+    "d-m-wine-and-liquor:3"
+   ],
+   "share": 0.942,
+   "solid_m2": 198.8
+  },
+  "262754638": {
+   "by_class": {
+    "glass": 1.9,
+    "wood_siding": 47.9
+   },
+   "class": "wood_siding",
+   "colour": "#cfc5ba",
+   "confidence": 0.529,
+   "kind": "retail",
+   "lab_material": "wood_siding",
+   "read_walls": [
+    "spa-di-da-cuts:5"
+   ],
+   "share": 0.963,
+   "solid_m2": 49.8
+  },
+  "262754639": {
+   "by_class": {
+    "glass": 10.3,
+    "stucco_render": 236.9
+   },
+   "class": "stucco_render",
+   "colour": "#9fa08d",
+   "confidence": 0.551,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "palmer-s:1",
+    "palmer-s:3"
+   ],
+   "share": 0.958,
+   "solid_m2": 247.2
+  },
+  "262754643": {
+   "by_class": {
+    "glass": 6.1,
+    "stucco_render": 118.9
+   },
+   "class": "stucco_render",
+   "colour": "#e3c98c",
+   "confidence": 0.476,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "athleta:1"
+   ],
+   "share": 0.951,
+   "solid_m2": 125.0
+  },
   "262761204": {
    "by_class": {
     "glass": 6.7,
@@ -716,6 +1038,160 @@
    ],
    "share": 0.941,
    "solid_m2": 112.3
+  },
+  "262761648": {
+   "by_class": {
+    "glass": 2.6,
+    "stucco_render": 29.0
+   },
+   "class": "stucco_render",
+   "colour": "#1f7a3c",
+   "confidence": 0.624,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "rachel-comey:3"
+   ],
+   "share": 0.918,
+   "solid_m2": 31.6
+  },
+  "262761657": {
+   "by_class": {
+    "brick": 359.5,
+    "glass": 29.4,
+    "painted_brick": 4.9,
+    "wood_siding": 6.9
+   },
+   "class": "brick",
+   "colour": "#8e4a36",
+   "confidence": 0.471,
+   "kind": "restaurant",
+   "lab_material": "brick",
+   "read_walls": [
+    "salt-straw:1",
+    "salt-straw:3"
+   ],
+   "share": 0.897,
+   "solid_m2": 400.7
+  },
+  "262761668": {
+   "by_class": {
+    "glass": 3.0,
+    "stucco_render": 40.9
+   },
+   "class": "stucco_render",
+   "colour": "#bdb4a8",
+   "confidence": 0.512,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "tenichi-japanese-restaurant-inc:3"
+   ],
+   "share": 0.932,
+   "solid_m2": 43.9
+  },
+  "262761670": {
+   "by_class": {
+    "glass": 3.5,
+    "stucco_render": 29.1,
+    "wood_siding": 19.3
+   },
+   "class": "stucco_render",
+   "colour": "#e6d2c8",
+   "confidence": 0.281,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "la-mediterranee:5"
+   ],
+   "share": 0.561,
+   "solid_m2": 51.8
+  },
+  "263219744": {
+   "by_class": {
+    "glass": 3.5,
+    "stucco_render": 327.7
+   },
+   "class": "stucco_render",
+   "colour": "#7f6d67",
+   "confidence": 0.475,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "pinsa-rossa:0",
+    "pinsa-rossa:1"
+   ],
+   "share": 0.989,
+   "solid_m2": 331.2
+  },
+  "263219748": {
+   "by_class": {
+    "glass": 9.8,
+    "stucco_render": 16.3,
+    "wood_siding": 151.8
+   },
+   "class": "wood_siding",
+   "colour": "#e6e4da",
+   "confidence": 0.509,
+   "kind": "retail",
+   "lab_material": "wood_siding",
+   "read_walls": [
+    "frame:0",
+    "frame:1"
+   ],
+   "share": 0.854,
+   "solid_m2": 177.8
+  },
+  "263219749": {
+   "by_class": {
+    "glass": 2.2,
+    "stucco_render": 38.2
+   },
+   "class": "stucco_render",
+   "colour": "#ebe5db",
+   "confidence": 0.567,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "dumpling-story:3"
+   ],
+   "share": 0.945,
+   "solid_m2": 40.4
+  },
+  "263222141": {
+   "by_class": {
+    "brick": 42.1,
+    "glass": 16.4,
+    "stucco_render": 604.5
+   },
+   "class": "stucco_render",
+   "colour": "#efe7cc",
+   "confidence": 0.524,
+   "kind": "retail",
+   "lab_material": "stucco",
+   "read_walls": [
+    "moscot:0",
+    "moscot:5"
+   ],
+   "share": 0.912,
+   "solid_m2": 663.0
+  },
+  "263260954": {
+   "by_class": {
+    "glass": 3.9,
+    "stucco_render": 6.6,
+    "wood_siding": 38.0
+   },
+   "class": "wood_siding",
+   "colour": "#cbbeb6",
+   "confidence": 0.47,
+   "kind": "retail",
+   "lab_material": "shingle",
+   "read_walls": [
+    "1676unionsf:3"
+   ],
+   "share": 0.783,
+   "solid_m2": 48.6
   },
   "263265346": {
    "by_class": {
@@ -987,6 +1463,23 @@
    "share": 0.918,
    "solid_m2": 205.3
   },
+  "272543629": {
+   "by_class": {
+    "glass": 3.0,
+    "stucco_render": 67.5,
+    "wood_siding": 3.0
+   },
+   "class": "stucco_render",
+   "colour": "#4d4038",
+   "confidence": 0.413,
+   "kind": "restaurant",
+   "lab_material": "stucco",
+   "read_walls": [
+    "mauna-loa-club:7"
+   ],
+   "share": 0.919,
+   "solid_m2": 73.5
+  },
   "272543631": {
    "by_class": {
     "glass": 58.2,
@@ -1059,19 +1552,20 @@
   },
   "272545798": {
    "by_class": {
-    "glass": 3.3,
-    "wood_siding": 49.7
+    "glass": 7.7,
+    "wood_siding": 108.7
    },
    "class": "wood_siding",
    "colour": "#e8dcb8",
-   "confidence": 0.469,
+   "confidence": 0.443,
    "kind": "retail",
    "lab_material": "wood_siding",
    "read_walls": [
-    "marina-greens:1"
+    "marina-greens:1",
+    "the-comet-club:1"
    ],
-   "share": 0.938,
-   "solid_m2": 53.0
+   "share": 0.934,
+   "solid_m2": 116.5
   },
   "272547325": {
    "by_class": {
@@ -2333,6 +2827,22 @@
    "share": 1.0,
    "solid_m2": 28.0
   },
+  "588335235": {
+   "by_class": {
+    "glass": 4.8,
+    "wood_siding": 58.5
+   },
+   "class": "wood_siding",
+   "colour": "#ecebe4",
+   "confidence": 0.554,
+   "kind": "restaurant",
+   "lab_material": "shiplap",
+   "read_walls": [
+    "terzo:3"
+   ],
+   "share": 0.924,
+   "solid_m2": 63.3
+  },
   "69707523": {
    "by_class": {
     "brick": 12.3,
@@ -2355,13 +2865,13 @@
   }
  },
  "counts": {
-  "brick": 7,
+  "brick": 8,
   "ceramic_tile": 1,
   "concrete": 2,
   "metal_panel": 5,
-  "painted_brick": 2,
-  "stucco_render": 92,
-  "wood_siding": 29
+  "painted_brick": 4,
+  "stucco_render": 112,
+  "wood_siding": 36
  },
  "lab_to_class": {
   "brick": "brick",
@@ -2381,8 +2891,8 @@
  },
  "schema": "kerbside.opus_wall_materials/1",
  "skipped": {
-  "low_confidence_reading": 5,
-  "no_app_building": 3
+  "low_confidence_reading": 8,
+  "no_app_building": 4
  },
  "source": [
   "storefronts-lab/models/auto-opus",

@@ -1,0 +1,552 @@
+{
+ "model": "mauna-loa-club",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 7: 1 views",
+ "notes": "The tree hides the left upper floors. The left third-floor opening could not be seen, so it is left out. The projecting bay was placed from the angled photograph; the grid seems shifted, since it shows the bay glass only at u 3.7-5.0. The cornice was lowered to about 11.7-12.2 m. The 2022 photos show a wooden parklet with a corrugated roof, but there is no dining record, so it may have been removed. The photos predate the current tenant, so the shop has a plain sign with the record name.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 12.2,
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 3.4
+    },
+    {
+     "v": 3.4,
+     "h": 3.5
+    },
+    {
+     "v": 6.9,
+     "h": 3.4
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.35,
+    "depth": 0.3,
+    "colour": "#3a2e27",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.5,
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.colour",
+   "value": "#4d4038",
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.trim_colour",
+   "value": "#e9e4d8",
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.openings",
+   "value": [
+    {
+     "id": "w-l2",
+     "kind": "window",
+     "u": 1.15,
+     "v": 4.4,
+     "w": 1.05,
+     "h": 1.6,
+     "shape": "rect",
+     "mullions": [
+      1,
+      2
+     ],
+     "frame_colour": "#e9e4d8",
+     "pane_colour": "#5c6266",
+     "depth": 0.12,
+     "sill": true
+    },
+    {
+     "id": "bay2",
+     "kind": "bay",
+     "u": 4.0,
+     "w": 2.8,
+     "v0": 3.5,
+     "v1": 6.9,
+     "v": 4.3,
+     "h": 1.75,
+     "projection": 0.55,
+     "front_share": 0.7,
+     "mullions": [
+      1,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#5a4b41",
+     "trim_colour": "#e9e4d8",
+     "projection_from": "photos"
+    },
+    {
+     "id": "bay3",
+     "kind": "bay",
+     "u": 4.0,
+     "w": 2.8,
+     "v0": 6.9,
+     "v1": 10.7,
+     "v": 7.6,
+     "h": 1.6,
+     "projection": 0.55,
+     "front_share": 0.7,
+     "mullions": [
+      1,
+      2
+     ],
+     "material": "stucco",
+     "colour": "#5a4b41",
+     "trim_colour": "#e9e4d8",
+     "cap": {
+      "h": 0.35,
+      "colour": "#3a2e27",
+      "crest_h": 0.5,
+      "crest_w": 0.8
+     },
+     "projection_from": "photos"
+    },
+    {
+     "id": "d-flats",
+     "kind": "door",
+     "u": 1.7,
+     "v": 0.0,
+     "w": 0.9,
+     "h": 2.3,
+     "shape": "rect",
+     "colour": "#c4552a",
+     "glazed": false
+    },
+    {
+     "id": "d-recess",
+     "kind": "door",
+     "u": 2.85,
+     "v": 0.0,
+     "w": 0.9,
+     "h": 2.3,
+     "shape": "rect",
+     "colour": "#2a2420",
+     "glazed": true
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.belts",
+   "value": [
+    {
+     "v": 3.35,
+     "h": 0.12,
+     "colour": "#3a2e27",
+     "depth": 0.06,
+     "id": "w7:bel0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.7.ornaments",
+   "value": [
+    {
+     "shape": "circle",
+     "u": 2.1,
+     "v": 3.7,
+     "w": 0.4,
+     "h": 0.4,
+     "colour": "#c9a646",
+     "depth": 0.04,
+     "id": "w7:orn0"
+    },
+    {
+     "shape": "circle",
+     "u": 6.6,
+     "v": 3.75,
+     "w": 0.4,
+     "h": 0.4,
+     "colour": "#c9a646",
+     "depth": 0.04,
+     "id": "w7:orn1"
+    },
+    {
+     "shape": "circle",
+     "u": 5.9,
+     "v": 7.1,
+     "w": 0.45,
+     "h": 0.4,
+     "colour": "#c9a646",
+     "depth": 0.04,
+     "id": "w7:orn2"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-mauna-loa-club",
+     "business_id": "mb-9b0a786b0e85",
+     "category": "bar",
+     "brand": null,
+     "name": "Mauna Loa Club",
+     "u0": 4.5,
+     "u1": 7.3,
+     "band_h": 2.7,
+     "material": "painted_wood",
+     "palette": {
+      "wall": "#e8a826",
+      "accent": "#e8a826",
+      "frame": "#e8a826",
+      "base": "#e8a826",
+      "letter": "#2a2420",
+      "metal": "#8a8a86",
+      "glass": "#3c4446"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "kind": "window",
+       "u": 4.7,
+       "v": 0.6,
+       "w": 1.0,
+       "h": 1.7,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0,
+       "id": "sf-mauna-loa-club:ope0"
+      },
+      {
+       "kind": "door",
+       "u": 5.8,
+       "v": 0.0,
+       "w": 0.9,
+       "h": 2.3,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true,
+       "id": "sf-mauna-loa-club:ope1"
+      },
+      {
+       "kind": "window",
+       "u": 6.75,
+       "v": 0.6,
+       "w": 0.45,
+       "h": 1.7,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0,
+       "id": "sf-mauna-loa-club:ope2"
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "kind": "letters",
+       "u": 4.75,
+       "v": 2.3,
+       "w": 2.4,
+       "h": 0.35,
+       "offset": 0,
+       "thick": 0.03,
+       "bg": "#e8a826",
+       "edge_colour": "#e8a826",
+       "layers": [
+        {
+         "type": "text",
+         "text": "Mauna Loa Club",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.7,
+         "fill": "#2a2420",
+         "font": "Georgia, serif",
+         "weight": 600
+        }
+       ],
+       "id": "sf-mauna-loa-club:ext0"
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 7,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1022869245296385",
+       "1078893214935754",
+       "1185627443991659",
+       "2425984544886962",
+       "5700743816640418"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+      "confidence": 0.45,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [
+    {
+     "kind": "parklet",
+     "u0": 0.0,
+     "u1": 7.4,
+     "depth_m": 2.0,
+     "offset_m": 0.2,
+     "barrier": "planks",
+     "barrier_h": 1.1,
+     "barrier_colour": "#8f877e",
+     "deck_colour": "#7a6650",
+     "tables": "four_top",
+     "chair_colour": "#3a3a36",
+     "roof": "corrugated",
+     "roof_colour": "#8a7a68",
+     "roof_h": 2.6,
+     "plants": false,
+     "edge": 7,
+     "id": "opus-seat-7-0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "kind": "tree",
+     "u": 0.6,
+     "w": 4.5,
+     "r": 2.5,
+     "trunk_h": 3.0,
+     "colour": "#3f5a2e",
+     "edge": 7,
+     "id": "opus-stre-7-0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1022869245296385",
+     "1078893214935754",
+     "1185627443991659",
+     "2425984544886962",
+     "5700743816640418"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 7, 1 clean views + metric elevation",
+    "confidence": 0.45,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

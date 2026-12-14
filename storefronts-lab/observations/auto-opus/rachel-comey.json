@@ -1,0 +1,501 @@
+{
+ "model": "rachel-comey",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 3: 3 views",
+ "notes": "The grid image is offset about 1.65 m: the green front starts near grid u~1.65 and its 7.1 m width matches the 7.22 m wall. Positions along the wall are therefore measured from the building's corners in the photographs, not the grid. The terracotta tile pent roof is modelled as a tile band above the green cornice. The Corinthian-style capitals are given as stepped pilaster tops. The 2021 grey Intermix paint scheme is superseded by the 2026 green. The street's string lights are left out.",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 6.4,
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 6.4
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.4,
+    "depth": 0.28,
+    "colour": "#1f7a3c",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.0,
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.colour",
+   "value": "#1f7a3c",
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.trim_colour",
+   "value": "#166030",
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.openings",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.pilasters",
+   "value": [
+    {
+     "u": [
+      0.31,
+      2.65,
+      4.8,
+      6.9
+     ],
+     "w": 0.62,
+     "v0": 0.0,
+     "v1": 4.55,
+     "depth": 0.14,
+     "colour": "#1f7a3c",
+     "groove_colour": "#145a2a",
+     "top": "stepped",
+     "steps": 3,
+     "step_h": 0.12,
+     "flutes": 5,
+     "id": "w3:pil0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.belts",
+   "value": [
+    {
+     "v": 4.5,
+     "h": 0.18,
+     "colour": "#1f7a3c",
+     "depth": 0.08,
+     "id": "w3:bel0"
+    },
+    {
+     "v": 0.85,
+     "h": 0.1,
+     "colour": "#1f7a3c",
+     "depth": 0.06,
+     "id": "w3:bel1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.bands",
+   "value": [
+    {
+     "v0": 5.85,
+     "v1": 6.4,
+     "colour": "#b5603e",
+     "material": "tile",
+     "id": "w3:ban0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.balconies",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.3.ornaments",
+   "value": [
+    {
+     "shape": "rect",
+     "u": 0.31,
+     "v": 4.75,
+     "w": 0.45,
+     "h": 0.62,
+     "colour": "#1f7a3c",
+     "depth": 0.05,
+     "id": "w3:orn0"
+    },
+    {
+     "shape": "rect",
+     "u": 6.9,
+     "v": 4.75,
+     "w": 0.45,
+     "h": 0.62,
+     "colour": "#1f7a3c",
+     "depth": 0.05,
+     "id": "w3:orn1"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-rachel-comey",
+     "business_id": "mb-45166ce2df37",
+     "category": "clothing",
+     "brand": null,
+     "name": "Rachel Comey",
+     "u0": 0,
+     "u1": 7.22,
+     "band_h": 4.6,
+     "material": "stucco",
+     "palette": {
+      "wall": "#1f7a3c",
+      "accent": "#1c1a17",
+      "frame": "#1f7a3c",
+      "base": "#1a6e35",
+      "letter": "#f2a57c",
+      "metal": "#8a8f8c",
+      "glass": "#4e5a5c"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "rc:g0",
+       "kind": "window",
+       "u": 0.62,
+       "v": 0.95,
+       "w": 1.71,
+       "h": 3.4,
+       "transom_fraction": 0.28,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "rc:g1",
+       "kind": "window",
+       "u": 2.97,
+       "v": 0.95,
+       "w": 1.51,
+       "h": 3.4,
+       "transom_fraction": 0.28,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "rc:transom",
+       "kind": "window",
+       "u": 5.12,
+       "v": 2.65,
+       "w": 1.46,
+       "h": 1.7,
+       "transom_fraction": 0.55,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "rc:door",
+       "kind": "door",
+       "u": 5.12,
+       "v": 0.0,
+       "w": 1.46,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "rc-fascia",
+       "kind": "board",
+       "u": 0.6,
+       "v": 4.72,
+       "w": 6.0,
+       "h": 0.7,
+       "offset": 0.0,
+       "thick": 0.04,
+       "bg": "#1c1a17",
+       "edge_colour": "#1f7a3c",
+       "layers": [
+        {
+         "type": "text",
+         "text": "RACHEL COMEY",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.62,
+         "fill": "#f2a57c",
+         "font": "Georgia, serif",
+         "weight": 600
+        }
+       ]
+      },
+      {
+       "id": "rc-neon",
+       "kind": "window_vinyl",
+       "u": 3.25,
+       "v": 1.2,
+       "w": 0.95,
+       "h": 0.2,
+       "offset": 0.0,
+       "thick": 0.01,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "RACHEL COMEY",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.8,
+         "fill": "#f6e7b8",
+         "font": "Helvetica, Arial, sans-serif",
+         "weight": 400
+        }
+       ]
+      },
+      {
+       "id": "rc-num",
+       "kind": "window_vinyl",
+       "u": 5.6,
+       "v": 3.25,
+       "w": 0.45,
+       "h": 0.15,
+       "offset": 0.0,
+       "thick": 0.01,
+       "edge_colour": null,
+       "layers": [
+        {
+         "type": "text",
+         "text": "2223",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.9,
+         "fill": "#ffffff",
+         "font": "Georgia, serif",
+         "weight": 400
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [],
+     "edge": 3,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1210462696565659",
+       "1463224881923401",
+       "1812647630063780",
+       "555980072102950"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+      "confidence": 0.68,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "rc-meter",
+     "kind": "pole",
+     "edge": 3,
+     "u": 4.8,
+     "w": 0.2,
+     "h": 1.4,
+     "r": 0.05,
+     "colour": "#555a5c"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1210462696565659",
+     "1463224881923401",
+     "1812647630063780",
+     "555980072102950"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 3, 3 clean views + metric elevation",
+    "confidence": 0.68,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

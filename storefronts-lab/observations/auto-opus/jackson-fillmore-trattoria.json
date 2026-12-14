@@ -1,0 +1,456 @@
+{
+ "model": "jackson-fillmore-trattoria",
+ "read_by": "kerbfront opus (claude-opus-5-5, effort medium): wall 1: 4 views",
+ "notes": "Wall taken as the one-storey shop box at the street line. The Victorian upper storeys (porch, bay, gable) are set back and not placed on this plane. The grid looks shifted about 0.8 m toward u=0, so positions come from the shop-box corners in photo 3. The window frames read red in the 2026 photos and pale in 2022; red is used. The 'Since 19..' window vinyl is left out because its digits are unclear. Brick knee wall under the windows is given as the palette base colour. The left stair belongs to the neighbouring wall. The bus shelter stands mostly in front of Gino's, beyond u=5.78, and is not i",
+ "dropped": [],
+ "observations": [
+  {
+   "path": "height_m",
+   "value": 5.0,
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "floors",
+   "value": [
+    {
+     "v": 0,
+     "h": 4.3
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.cornice",
+   "value": {
+    "h": 0.12,
+    "depth": 0.08,
+    "colour": "#e8e6e0",
+    "raise": 0
+   },
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "roof.parapet_h",
+   "value": 0.3,
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.material",
+   "value": "stucco",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.colour",
+   "value": "#e4e2dc",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.trim_colour",
+   "value": "#a8432f",
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.openings",
+   "value": [
+    {
+     "id": "svc-door",
+     "kind": "door",
+     "u": 5.05,
+     "v": 0.05,
+     "w": 0.65,
+     "h": 2.15,
+     "shape": "rect",
+     "colour": "#93ab9c",
+     "glazed": false
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.pilasters",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.friezes",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.belts",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.bands",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.balconies",
+   "value": [
+    {
+     "u": 0.3,
+     "w": 4.9,
+     "v": 4.3,
+     "depth": 0.3,
+     "rail": "bars",
+     "rail_h": 0.75,
+     "colour": "#eeece6",
+     "h": 0.75,
+     "id": "w1:bal0"
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "walls.1.ornaments",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "storefronts",
+   "value": [
+    {
+     "id": "sf-jackson-fillmore-trattoria",
+     "business_id": "mb-51c057572595",
+     "category": "restaurant",
+     "brand": null,
+     "name": "Jackson Fillmore Trattoria",
+     "u0": 0,
+     "u1": 5.78,
+     "band_h": 4.0,
+     "material": "stucco",
+     "palette": {
+      "wall": "#e4e2dc",
+      "accent": "#f0a640",
+      "frame": "#a8432f",
+      "base": "#9a5a46",
+      "letter": "#7a5630",
+      "metal": "#8a8a86",
+      "glass": "#4e5658"
+     },
+     "door_style": null,
+     "openings": [
+      {
+       "id": "jf:g0",
+       "kind": "window",
+       "u": 0.35,
+       "v": 0.8,
+       "w": 1.85,
+       "h": 1.95,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      },
+      {
+       "id": "jf:door",
+       "kind": "door",
+       "u": 2.55,
+       "v": 0.0,
+       "w": 0.95,
+       "h": 2.6,
+       "leaf_count": 1,
+       "operation": "hinged",
+       "glazed": true
+      },
+      {
+       "id": "jf:g1",
+       "kind": "window",
+       "u": 3.65,
+       "v": 0.8,
+       "w": 1.3,
+       "h": 1.95,
+       "transom_fraction": 0.0,
+       "privacy_fraction": 0
+      }
+     ],
+     "awnings": [],
+     "extra_signs": [
+      {
+       "id": "jf-board",
+       "kind": "board",
+       "u": 1.15,
+       "v": 3.35,
+       "w": 3.45,
+       "h": 0.4,
+       "offset": 0,
+       "thick": 0.04,
+       "bg": "#f0a640",
+       "edge_colour": "#d98e2c",
+       "layers": [
+        {
+         "type": "text",
+         "text": "JACKSON FILLMORE",
+         "x": 0.5,
+         "y": 0.5,
+         "size": 0.6,
+         "fill": "#7a5630",
+         "font": "\"Trebuchet MS\", sans-serif",
+         "weight": 400
+        }
+       ]
+      }
+     ],
+     "signs": [],
+     "lights": [
+      {
+       "kind": "gooseneck",
+       "u0": 1.9,
+       "u1": 1.9,
+       "v": 4.05,
+       "w": 0.2
+      },
+      {
+       "kind": "gooseneck",
+       "u0": 4.4,
+       "u1": 4.4,
+       "v": 4.05,
+       "w": 0.2
+      }
+     ],
+     "edge": 1,
+     "evidence": {
+      "kind": "observed",
+      "frames": [
+       "1531349868899442",
+       "154994397256800",
+       "1688340333030430",
+       "1716536406073357",
+       "2030811187585996",
+       "512671799963486"
+      ],
+      "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+      "confidence": 0.55,
+      "read_by": "claude-opus-5-5"
+     }
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "seating",
+   "value": [],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  },
+  {
+   "path": "street_objects",
+   "value": [
+    {
+     "id": "jf-pole",
+     "kind": "pole",
+     "u": 3.5,
+     "w": 0.3,
+     "r": 0.13,
+     "trunk_h": 9.0,
+     "colour": "#cfc6b0",
+     "edge": 1
+    }
+   ],
+   "evidence": {
+    "frames": [
+     "1531349868899442",
+     "154994397256800",
+     "1688340333030430",
+     "1716536406073357",
+     "2030811187585996",
+     "512671799963486"
+    ],
+    "how": "kerbfront opus (claude-opus-5-5, effort medium, checked): wall 1, 4 clean views + metric elevation",
+    "confidence": 0.55,
+    "read_by": "claude-opus-5-5"
+   }
+  }
+ ]
+}

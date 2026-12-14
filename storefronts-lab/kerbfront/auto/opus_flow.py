@@ -169,6 +169,11 @@ def one(biz: dict, budget: float, check: bool = True, corners: bool = False) -> 
     if any(h in str((base.get("facts") or {}).get("use") or "").lower() for h in HOUSE_USES):
         return {"skip": f"building: {(base.get('facts') or {}).get('use')} (a house)"}
     mid = base["id"]
+    # a chain's other branch has the same name: its reading must not overwrite this one's
+    # (Peet's in Cow Hollow wrote over the Marina's, 2026-12-13)
+    prior = MODELS / f"{mid}.json"
+    if prior.exists() and json.loads(prior.read_text()).get("business_id") != base.get("business_id"):
+        mid = base["id"] = f"{mid}-{str(base.get('business_id'))[-6:]}"
     base["photos"] = photos_for(base, limit=8)
     since = _since(biz["id"])
     ok = O.ok_frames(biz["id"], base.get("corridor"))

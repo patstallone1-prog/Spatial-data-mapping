@@ -1,7 +1,7 @@
 {
  "schema": "kerbside.storefront_exterior_tiles/1",
  "renderer_sha256": "97775f19bbd949c3",
- "buildings": 19059,
+ "buildings": 19064,
  "tiles": [
   {
    "world": "app-regions/berkeley-downtown/sf-corridor-3d.json",
@@ -3852,14 +3852,14 @@
     -122.392,
     37.8095
    ],
-   "buildings": 3199,
-   "rejected": 132,
-   "bytes": 17009467,
-   "sha256": "f9325845801a847c",
-   "source_sha256": "6b1c04af865b8e9ba2729cea749fdb6f8df347170c240f90654c89b6d4c5195a",
+   "buildings": 3204,
+   "rejected": 131,
+   "bytes": 17141452,
+   "sha256": "383ec45415d22b02",
+   "source_sha256": "81030aab8b853483aea5096582018de42f5a2b5fe2eee8daef6ef69db5655a0d",
    "references": "2026-11-05",
-   "observed": 121,
-   "readings_sha256": "795616cfe763bc4f"
+   "observed": 143,
+   "readings_sha256": "bc64c665b6f9e047"
   }
  ]
 }
