@@ -115,6 +115,45 @@ console.log(JSON.stringify({ report: solved.report, a: h("a", 0, 0.01), b: h("b"
     assert r["report"]["minClearance"] >= 6.6 - 0.05 and r["report"]["maxGradeOver"] <= 0.002
 
 
+def test_two_decks_on_one_layer_out_of_one_node_are_a_gore_not_a_crossing() -> None:
+    """docs/129: a ramp leaving its deck on the same layer, its centre line moved a metre or two
+    (recentred on its kerbs) so it crosses the deck's 40 m from the node. Side by side at the gore,
+    not one over the other: no crossing, both stay level with each other."""
+    r = _solve("""
+const ground = () => 0;
+const decks = [
+  { id: "main", pts: [[0, 0], [300, 0]], layer: 2, highway: true, mainline: true, ends: ["N", "mE"] },
+  { id: "ramp", pts: [[0, 0], [20, 2], [40, -1], [300, -60]], layer: 2, highway: true, mainline: false, ends: ["N", "rE"] },
+];
+const solved = solveDeckLevels(decks, { ground });
+const h = (id, x, z) => solved.profiles.get(id)(x, z);
+console.log(JSON.stringify({ report: solved.report, main: h("main", 36, 0), ramp: h("ramp", 36, -0.4) }));
+""")
+    assert r["report"]["crossings"] == 0
+    assert abs(r["main"] - r["ramp"]) < 1.0
+    assert r["report"]["maxGradeOver"] <= 0.002
+
+
+def test_a_deck_held_at_both_ends_still_clears_the_deck_under_it() -> None:
+    """docs/129: a 100 m layer-4 deck held at 8 m at both ends by the decks it joins, over a
+    layer-3 deck that stands 6.4 m where it crosses. At its 8% it reached 12 m, 5.6 m over the
+    lower deck where 6.6 m is wanted; it takes the steeper grade and says so."""
+    r = _solve("""
+const ground = () => 0;
+const decks = [
+  { id: "up", pts: [[-50, 0], [50, 0]], layer: 4, highway: true, mainline: false, ends: ["W", "E"] },
+  { id: "lo", pts: [[0, -30], [0, 30]], layer: 3, highway: true, mainline: false, ends: ["S", "N"] },
+];
+const pins = new Map([["W", 8], ["E", 8], ["S", 4], ["N", 4]]);
+const solved = solveDeckLevels(decks, { ground, pins, level: 6.6 });
+const h = (id, x, z) => solved.profiles.get(id)(x, z);
+console.log(JSON.stringify({ report: solved.report, ends: [h("up", -50, 0), h("up", 50, 0)] }));
+""")
+    assert r["report"]["minClearance"] >= 6.6 - 0.05
+    assert r["ends"][0] == pytest.approx(8, abs=1e-6) and r["ends"][1] == pytest.approx(8, abs=1e-6)
+    assert 0.08 < r["report"]["maxGrade"] <= 0.15 and r["report"]["maxGradeOver"] > 0.005
+
+
 PIER_SPOT = """
 // A deck along x; a road 10 m wide under it along x from x = -50 to 50 (z in [-5, 5]) except where
 // noted; ux, uz = 1, 0.
@@ -187,3 +226,14 @@ console.log(JSON.stringify({ on: on.length, sides: side(on), under: under.length
     assert r["on"] > 0 and r["sides"] == [-1, 1]
     assert r["under"] == 0
     assert r["northOpen"] and r["southStill"]
+
+
+def test_decks_are_joined_by_the_nodes_the_map_ended_them_on() -> None:
+    """docs/129: keyed by its recentred ends, a deck moved onto its kerbs lost the decks and
+    streets it joins (free ends, steps of metres where a ramp met its deck). The page keys deck
+    ends, groups and ground pins by the mapped node (way._node, set where a way is recentred)."""
+    js = _page_js()
+    assert "const mappedEnds = (way) => way._node || [way.points[0], way.points[way.points.length - 1]];" in js
+    assert "const keys = mappedEnds(way).map(bridgeNodeKey);" in js
+    assert "for (const p of way._node) groundJoins.add(bridgeNodeKey(p));" in js
+    assert "way._node = [way.points[0].slice(), way.points[way.points.length - 1].slice()];" in js

@@ -33,13 +33,21 @@ passed, before the change; the offline harness below):
 
 | Neighbourhood | Streets (no driveways, aisles, busway) | With bands before | After |
 | --- | --- | --- | --- |
-| Marina | 231 | 143 | 210 |
-| Cow Hollow | 123 | 75 | 117 |
-| Pacific Heights | 168 | 129 | 158 |
-| Russian Hill | 186 | 132 | 164 |
+| Marina | 231 | 143 | 203 |
+| Cow Hollow | 123 | 75 | 113 |
+| Pacific Heights | 168 | 129 | 155 |
+| Russian Hill | 186 | 132 | 159 |
+| All four | 708 | 479 | 630 |
 
 (Each street counted in the neighbourhood its middle point is in, `docs/city-neighbourhoods.json`.
-Widths approximated offline, see "How it was measured".)
+Widths approximated offline, see "How it was measured". A first version of the fix reached 649;
+19 of those were tagged two-lane streets drawn 8.1 m by the lane cap, turned into one shared lane,
+and that was taken back -- see "Narrower than a lane" below.)
+
+The causes before, per neighbourhood (Marina / Cow Hollow / Pacific Heights / Russian Hill):
+every row partial 42 / 38 / 29 / 23; lanes under 2.55 m 24 / 4 / 1 / 10; out of range after the
+lane rule 5 / 2 / 5 / 11; solved against another width 9 / 4 / 3 / 4; open band only 7 / 0 / 1 / 2;
+lanes over 5.2 m 0 / 0 / 0 / 4; count unlike the tag 1 / 0 / 0 / 0.
 
 ### The fix (module 06)
 
@@ -57,7 +65,11 @@ Widths approximated offline, see "How it was measured".)
   solver's guess is not) is given back, the left kerb's first. A street of one lane each way on
   the map's word or the rule's, whose two lanes would still be under 2.55 m, is one lane both ways
   use, as San Francisco's narrow residential streets are -- no line down it (Casa Way, Retiro
-  Way, Avila Street: 8.5 m with parking both sides). Only up to 4.9 m wide, and never on a street
+  Way, Avila Street: 8.5 m with parking both sides). Not where the street's record (`road_m`) is
+  more than half a metre wider than the page draws it: Baker, Laguna, Union, Lyon and 20 more
+  tagged two-lane streets are 11.8-35 m on record and drawn 8.1 m by the lane cap
+  (`nominalRoadWidth`, `lanes x 3.35 + 1.4`), so their narrowness is the drawing's; they stay on
+  the fallback's two lanes. Only up to 4.9 m wide, and never on a street
   tagged with more than two lanes.
 
 The lane rule is kept: the count from the tag (none: one each way), the width from what is left,
@@ -65,7 +77,18 @@ The lane rule is kept: the count from the tag (none: one each way), the width fr
 
 ### What is still unpainted from a cross-section, and why
 
-62 streets of 708 (offline). By group:
+78 streets of 708 (offline). Per neighbourhood: Marina 28, Cow Hollow 10, Pacific Heights 13,
+Russian Hill 27. By group (counts Marina / Cow Hollow / Pacific Heights / Russian Hill):
+
+- **Drawn narrower than the record** (34: 12 / 6 / 3 / 13): an inferred width (a right of way
+  less its footways) cut to the lane cap or the 16.5 m cap, and the parking the census records
+  does not fit beside the tagged lanes in what is drawn. The width is the fault, in module 08's
+  `nominalRoadWidth` (the cap counts no parking); not changed here.
+- **Too wide for the lanes the map gives** (15 untagged at 13 m and over: 2 / 1 / 4 / 8; 8 one-way
+  streets tagged one lane: 3 / 3 / 0 / 2; 15 others, e.g. California Street tagged 2 lanes one way
+  at 18.6 m, untagged one-way Prado, Filbert and Jackson pieces at 11-12 m, Bay Street tagged 2 at
+  17 m with no parking recorded): detailed below.
+- **Open band only, no lane hypothesis** (6: 5 / 0 / 1 / 0): nameless connectors.
 
 - **Wide untagged streets** (Scott, Broadway, Greenwich, Larkin, Columbus, Bay, Laguna, Leavenworth
   in Russian Hill and Pacific Heights, 15-18 m): one lane each way, the rule's count for a street
@@ -83,16 +106,25 @@ The lane rule is kept: the count from the tag (none: one each way), the width fr
 
 ## 2. Lanes under 2.75 m and over 4.5 m
 
-After part 1, by group (offline, 67 streets):
+After part 1, by group (offline, 70 streets: 63 over 4.5 m, 7 under 2.75 m; before part 1 it
+was 49 of the 479 painted then, 42 wide and 7 narrow -- most of the rise is streets newly painted
+at 4.51-4.6 m):
 
-| Group | Streets | Width | What the leftover is |
+| Group | Streets | Lanes | What the leftover is |
 | --- | --- | --- | --- |
-| Two-way, tagged 2, parking both sides, 13.6-14.9 m | 20 | 4.5-5.2 m lanes | Chestnut, Union, Fillmore, Divisadero (13.4-13.7 m): San Francisco's commercial streets have wide lanes and no third lane; the census and meters already park both kerbs. North Point (Marina, 14.9 m) and Lombard by Lyon: no bike lane on SFMTA's record, no census parking missed. Left as they are |
-| Untagged two-way, parking both sides, 13.7-14.9 m | 13 | 4.5-5.2 m | Webster, Clay (14.93 m, a right of way less footways: the width is inferred), Jefferson, Hyde, Broadway |
-| Untagged alleys, one lane both ways | 6 | 4.6-4.7 m | Delgado, Kent, Allen, Sharp, Perine, White: an alley is one lane; its width is the alley's |
-| Tagged one lane, one-way, 4.75 m | 6 | 4.75 m | Slip roads drawn at the lane cap (`1 × 3.35 + 1.4`): the lane is the roadway |
-| Narrow yield streets | -- | 3.5-5.0 m shared | Casa Way, Retiro Way, Avila, Rico, Capra, Pierce by the Marina Green: shared by rule, part 1 |
-| Narrow, one-way with parking both sides | 1 | 2.56 m | Jansen Street, 7.16 m: the census parks both kerbs |
+| Two-way, tagged 2 or more, 11.5-18.3 m | 27 | 4.51-5.16 m | Chestnut, Union, Fillmore, Divisadero (13.6-13.7 m, kerbs measured): parking both kerbs on the census and meters, no bike lane on SFMTA's record; San Francisco's commercial streets have wide lanes and no third lane. North Point (Marina, 14.9 m), Lombard by Lyon, Presidio, Taylor, Filbert likewise: nothing in the records explains the extra metre. Left as they are |
+| Untagged two-way, 13.6-15.2 m | 12 | 4.51-5.17 m | Webster, Clay, Greenwich (inferred widths), Jefferson, Hyde, Broadway, Leavenworth: parking both kerbs. Likely more lanes than the rule's one each way; the map gives no count. Left |
+| Shared one lane (alleys, narrow untagged) | 8 | 4.55-4.74 m | Delgado, Kent, Allen, Sharp, Perine, White, Bonita, Grenard: one lane, the alley's own width |
+| One-way tagged 1, drawn at the lane cap | 6 | 4.73-4.75 m | Slip roads drawn `1 x 3.35 + 1.4`: the lane is the roadway |
+| Untagged one-way, lane = roadway | 3 | 4.64-4.94 m | Fort Mason 13 and 15, a Franklin piece: class-prior widths |
+| Other one-way | 4 | 4.71-5.08 m | Sacramento (tagged 2, 11.7 m, parking one kerb), Fillmore one-way pieces at 9.8 m, one nameless |
+| Fewer lanes than the tag | 3 | 4.54-4.96 m | Bay Street (tagged 4, drawn 14.8 m = the lane cap, census parking both kerbs: only 2 fit), Van Ness piece (tagged 2, 7.2 m), Capra Way (yield street, part 1) |
+| Narrow | 7 | 2.55-2.73 m | Marina Boulevard piece (tagged 4, 9.85 m inferred, parking both kerbs: 2 lanes of 2.55), Jansen (7.16 m, census parks both kerbs), Macondray Lane (7.75 m), Russell (5.4 m, untagged, unmarked), Francisco x2 and Polk (bike lane plus parking: 2.72-2.73 m) |
+
+Fixed by rule (beyond part 1's): Beach Street in Russian Hill (SFMTA bike lanes, below: 4.72 m to
+3.02 m) and Harris Place in Cow Hollow (2.73 m two lanes to one shared lane of 3.01 m beside the
+recorded parking). Bay Street and the Marina Boulevard piece are the lane cap's fault (module 08,
+not changed); the rest stay as named.
 
 **SFMTA's bike lanes the map does not tag.** The leftover width was checked against SFMTA's
 Bikeway Network (DataSF ygmz-vaxd), fetched for the corridor:
@@ -100,8 +132,9 @@ Bikeway Network (DataSF ygmz-vaxd), fetched for the corridor:
 Laid on the ways in the page (`applyBikeways`, module 06, beside the parking census), a side with
 the lane over half the way's length and no cycleway tag of the map's gets a 1.7 m bike band
 beside the parking -- where the traffic lanes still have 2.75 m beside it -- and its lane drawn
-(`cyclewaySides`). In the four neighbourhoods it changed four Beach Street pieces in Russian Hill
-(lanes 4.7 → 3.0 m). North Point's lanes in SFMTA's record run from Van Ness east, where the map
+(`cyclewaySides`). In the four neighbourhoods it laid lanes on four Beach Street pieces in Russian Hill (6 ways in
+the padded area): 4.72 to 3.02 m, 4.3 to 3.45 m, 3.44 to 2.88 m, and one unpainted piece now a
+shared lane. North Point's lanes in SFMTA's record run from Van Ness east, where the map
 already tags them; North Point in the Marina has none.
 
 **Lanes cut uneven** do not occur in the bands: the travel lanes of a street always share what
@@ -114,8 +147,9 @@ St", westbound (28, 43, 91), type BZ: a bus zone at the kerb. SFMTA's stop types
 island as SI; no Lombard stop in the four neighbourhoods is one.
 
 Why it was there: Muni's published stop points stand in the roadway. 5275 is 2.9 m off the line of
-Lombard's westbound half -- toward the median -- and 5274, the eastbound stop opposite, 8.5 m
-away across the whole street; the two halves are drawn 10 m apart. `addTransitStops` snaps a stop
+Lombard's westbound half -- toward the median (7.7 m from the eastbound half's line); the two halves' lines are 10.6 m apart. 5274, the
+eastbound stop 34 m east, stands 0.8 m off its half's line toward its outer kerb and was placed
+right. `addTransitStops` snaps a stop
 to the nearest kerb of its street (`nearestKerbAt(..., street)`), which for 5275 was the
 westbound half's median kerb: the pole, the shelter and the BUS STOP box went against the hedge,
 and the box faced east.

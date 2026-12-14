@@ -1052,8 +1052,12 @@ function crossSectionBands(way, along, half) {
       }
       travel = bands.filter(moving);
       // (Only a street of one lane each way on the map's word or the rule's, whose two lanes would be
-      // too narrow to paint at all, and only as wide as a lane may be.)
+      // too narrow to paint at all, and only as wide as a lane may be. Not where the street's own
+      // record is wider than the page draws it: Baker, Laguna, Union and 21 more tagged two-lane
+      // streets are 11.8-19 m on record and drawn 8.1 m by the lane cap, and the narrowness is
+      // the drawing's, not the street's -- those keep their two lanes from the fallback.)
       if (laneOf() < CROSS_SECTION_LANE_MIN_M && (tagged || 2) <= 2 && travel.length === 2 && travel[0].dir && travel[1].dir
+          && !((way.road_m || 0) > 2 * half + 0.5)
           && travel[0].dir !== travel[1].dir && laneOf() * 2 >= LANE_RANGE.min && laneOf() * 2 <= LANE_RANGE.max_tagged) {
         const at = bands.indexOf(travel[0]);
         bands.splice(at, 2, { kind: "travel", width: 3.35, dir: 0, sub: "shared", grade: "N", ruled: true, yield: true });

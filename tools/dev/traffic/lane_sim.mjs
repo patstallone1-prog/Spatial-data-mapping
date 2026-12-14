@@ -83,6 +83,20 @@ for (let k = 0; trips.length < NCARS + NBIKES && k < 20000; k += 1) {
     length: bike ? 1.8 : 4.6, width: bike ? 0.65 : 1.85 });
 }
 
+// (--kinds: the vertices of the trips' routes a lane taper is weighed at -- people.mjs taperKinds -- and stop.)
+if (process.argv.includes("--kinds")) {
+  const k = [0, 0, 0], steps = [];
+  for (const c of trips) {
+    const tk = P.taperKinds(c.route), R = c.route;
+    for (let v = 1; v < tk.length - 1; v += 1) {
+      k[tk[v]] += 1;
+      if (tk[v] === 2) { let m = 0; for (let j = 0; j < laneCount(R, v - 1); j += 1) m = Math.max(m, Math.abs(laneOffset(R.halves[v], R.classes[v], R.parks[v], v, R, P.laneInto(R, v, j)) - laneOffset(R.halves[v - 1], R.classes[v - 1], R.parks[v - 1], v - 1, R, j))); steps.push(m); }
+    }
+  }
+  const sorted = steps.sort((a, b) => a - b), at = (p) => +sorted[Math.floor(p * (sorted.length - 1))].toFixed(3);
+  console.log(JSON.stringify({ bend: k[0], same: k[1], changes: k[2], lane_step: { p25: at(0.25), p50: at(0.5), p75: at(0.75), p95: at(0.95), under_2cm: sorted.filter((x) => x < 0.02).length, under_5cm: sorted.filter((x) => x < 0.05).length } }));
+  process.exit(0);
+}
 // ---- measuring -------------------------------------------------------------------------------
 const q = (xs, p) => { if (!xs.length) return null; const a = [...xs].sort((x, y) => x - y); return +a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(3); };
 const summary = (xs) => ({ n: xs.length, median: q(xs, 0.5), p95: q(xs, 0.95), worst: xs.length ? +xs.reduce((a, b) => (b > a ? b : a), -Infinity).toFixed(3) : null });
@@ -105,7 +119,7 @@ const latOf = (route, i, p) => { const [ax, az] = route.pts[i], [bx, bz] = route
 const mem = new Map();
 const D = new Drivers(S, { ...TRAFFIC });
 let steps = 0;
-const tStart = performance.now();
+const tStart = performance.now(), cpu0 = process.cpuUsage();
 for (let t = 0; t < SECONDS; t += DT) {
   const active = trips.filter((c) => t >= c.t0);
   const res = D.step(DT, t, active, []);
@@ -170,7 +184,7 @@ for (let t = 0; t < SECONDS; t += DT) {
         if (m.ch && m.ch.toJ === undefined) m.ch.toJ = isJ ? +to.toFixed(1) : null;
         if (isJ && to > 8 && to < 15) {
           const marks = turnLanesAt ? turnLanesAt(route, v - 1, plan.turn[v] < 0 ? "left" : "right") : null;
-          m.appr = { v, side: plan.turn[v], lane, n, lt: st.lt, marks };
+          m.appr = { v, side: plan.turn[v], lane, n, lt: st.lt, marks, t: +t.toFixed(2), miss: st.missTurn ?? null };
         }
         if (m.appr && m.appr.v <= i && x.d - route.s[m.appr.v] > 12) {
           const A = m.appr; m.appr = null;
@@ -178,7 +192,7 @@ for (let t = 0; t < SECONDS; t += DT) {
           const proper = A.marks && A.marks.length ? A.marks : [A.side < 0 ? A.n - 1 : 0];
           if (A.marks && A.marks.length) turns.marked += 1;
           if (A.lt < 1) turns.changing_at += 1;
-          if (!proper.includes(A.lane)) { turns.wrong_from += 1; if (A.marks) turns.marked_wrong += 1; if (turnEx.length < 15) turnEx.push({ id: x.id, side: A.side < 0 ? "L" : "R", lane: A.lane, n: A.n, proper, node: route.ids?.[A.v] }); }
+          if (!proper.includes(A.lane)) { turns.wrong_from += 1; if (A.marks) turns.marked_wrong += 1; if (turnEx.length < 15) turnEx.push({ id: x.id, t: A.t, side: A.side < 0 ? "L" : "R", lane: A.lane, n: A.n, proper, node: route.ids?.[A.v], miss: A.miss, v: A.v }); }
           const nOut = laneCount(route, i), want = A.side < 0 ? nOut - 1 : 0;
           if (nOut > 1 && lane !== want && st.lt >= 1) { turns.wrong_out += 1; if (outEx.length < 10) outEx.push({ id: x.id, side: A.side, inLane: A.lane, nIn: A.n, lane, nOut, want, node: route.ids?.[A.v], changedSince: st.from !== st.lane || st.lt < 1 }); }
         }
@@ -195,7 +209,7 @@ for (let t = 0; t < SECONDS; t += DT) {
 }
 const arrived = [...D.cars.values()].filter((st) => st.done).length;
 const out = {
-  built, n_cars: NCARS, n_bikes: NBIKES, seconds: SECONDS, hour: HOUR, sim_ms: Math.round(performance.now() - tStart), steps, arrived,
+  built, n_cars: NCARS, n_bikes: NBIKES, seconds: SECONDS, hour: HOUR, sim_ms: Math.round(performance.now() - tStart), sim_cpu_ms: Math.round(process.cpuUsage(cpu0).user / 1000), steps, arrived,
   lane_keeping: { car: summary(keep.car), bike: summary(keep.bike), over_line_share: +(overLine.car / Math.max(1, inLane.car)).toFixed(4), over_middle_share: +(overMiddle.car / Math.max(1, inLane.car)).toFixed(4), over_why: overWhy },
   lane_changes: { fast: changes.filter((c) => c.maxSideV > 2.5).slice(0, 8), n: changes.length, seconds: summary(changes.map((c) => c.s)), metres: summary(changes.map((c) => c.m)), side_speed: summary(changes.map((c) => c.maxSideV)),
     under_15m: changes.filter((c) => c.m < 15).length, within_20m_of_junction: changes.filter((c) => c.toJunction !== null && c.toJunction !== undefined && c.toJunction < 20).length },

@@ -881,9 +881,10 @@ export function leftOf(half, cls, park, i, route) {
 //: narrow for its lanes they all keep to the kerb lane (laneOffset), as beside a twin's gap.
 export const ISLAND_LANE_CLEAR_M = 1.3;
 const ISLAND_LANE_CELL_M = 32;
-let LANE_ISLANDS = null;
+let LANE_ISLANDS = null, LANE_ISLANDS_GEN = 0;
 //: ``rings``: [[x, z]...] outlines in the city's x/z. Null or empty clears them.
 export function setLaneIslands(rings) {
+  LANE_ISLANDS_GEN += 1;
   if (!rings || !rings.length) { LANE_ISLANDS = null; return 0; }
   const grid = new Map(), C = ISLAND_LANE_CELL_M;
   let n = 0;
@@ -1166,16 +1167,49 @@ const vertexBend = (pts, v) => {
 //: A vehicle's offset (side function ``side``) at ``d`` on segment ``lo``: its segment's, eased
 //: over the tapers of the gentle vertices within reach either side.
 export function laneTaper(route, side, lo, d) {
-  const pts = route.pts, s = route.s, T = LANE_TAPER;
+  const pts = route.pts, s = route.s, T = LANE_TAPER, far = T.max_m / 2;
   let off = routeSide(route, side, lo);
-  for (let v = lo; v >= 1 && d - s[v] < T.max_m / 2; v -= 1) off += taperAt(route, side, v, d);
-  for (let v = lo + 1; v < pts.length - 1 && s[v] - d < T.max_m / 2; v += 1) off += taperAt(route, side, v, d);
+  const tk = taperKinds(route), reach = route._tkR, known = Boolean(side.stepsAt || side.taper || side.pure);
+  for (let v = lo; v >= 1 && d - s[v] < far; v -= 1) if (tk[v] && (!known || d - s[v] < reach[v] || (side.stepsAt && side.stepsAt(v, route)))) off += taperAt(route, side, v, d);
+  for (let v = lo + 1; v < pts.length - 1 && s[v] - d < far; v += 1) if (tk[v] && (!known || s[v] - d < reach[v] || (side.stepsAt && side.stepsAt(v, route)))) off += taperAt(route, side, v, d);
   return off;
 }
 // What the taper at vertex v adds at d to the offset of the segment d is on.
+// (Each vertex of a route, once: 0 a bend -- or an end -- no taper is laid at; 1 a gentle vertex
+// with the same street either side (width, class, parking, lanes, one-way, twin, bike lane, island),
+// where only a side function that changes lane there (``side.stepsAt``) can step; 2 a gentle
+// vertex where the street changes. And (``route._tkR``) how far either side of it its taper can
+// reach: half the taper of the largest step any lane, the bike line or the kerb takes there --
+// in the same lane or the lane it leads into (laneInto). Without them every car's every
+// alongRoute weighed each vertex 20 m either side through its side function twice: the City's
+// traffic ran 2.8 times slower, docs/128.)
+export function taperKinds(route) {
+  if (route._tk && route._tkGen === LANE_ISLANDS_GEN) return route._tk;
+  const pts = route.pts, n = pts.length, out = new Uint8Array(n), reach = new Float32Array(n), T = LANE_TAPER;
+  const H = route.halves || [], C = route.classes || [], Pk = route.parks || [], O = route.owLanes || route.oneways || [], Tw = route.twins || [], B = route.bikes || [];
+  for (let v = 1; v < n - 1; v += 1) {
+    if (vertexBend(pts, v) > T.bend_rad) continue;
+    const a = v - 1, b = v;
+    const same = Math.abs((H[a] ?? 0) - (H[b] ?? 0)) < 0.005 && C[a] === C[b] && (Pk[a] ?? null) === (Pk[b] ?? null) && Boolean(O[a]) === Boolean(O[b]) && (Tw[a] ?? null) === (Tw[b] ?? null) && (B[a] ?? null) === (B[b] ?? null)
+      && laneCount(route, a) === laneCount(route, b) && islandReach(route, a, H[a]) === islandReach(route, b, H[b]);
+    out[v] = same ? 1 : 2;
+    if (same) continue;
+    const ha = H[a] ?? 0, hb = H[b] ?? 0, ca = C[a], cb = C[b], pa = Pk[a] ?? null, pb = Pk[b] ?? null;
+    let step = Math.max(Math.abs(hb - ha), Math.abs(LANE(hb, cb, pb) - LANE(ha, ca, pa)), Math.abs(BIKE_LANE(hb, cb, pb, b, route) - BIKE_LANE(ha, ca, pa, a, route)));
+    for (let j = 0, m = Math.max(laneCount(route, a), laneCount(route, b)); j < m; j += 1) {
+      const oa = laneOffset(ha, ca, pa, a, route, j);
+      step = Math.max(step, Math.abs(laneOffset(hb, cb, pb, b, route, j) - oa), Math.abs(laneOffset(hb, cb, pb, b, route, laneInto(route, v, j)) - oa));
+    }
+    reach[v] = step < 0.02 ? 0 : Math.max(T.min_m, Math.min(T.max_m, step * T.per_m)) / 2 + 0.01;
+  }
+  route._tkGen = LANE_ISLANDS_GEN; route._tkR = reach;
+  return (route._tk = out);
+}
 function taperAt(route, side, v, d) {
   const pts = route.pts, s = route.s, T = LANE_TAPER;
-  if (v < 1 || v >= pts.length - 1 || vertexBend(pts, v) > T.bend_rad) return 0;
+  if (v < 1 || v >= pts.length - 1) return 0;
+  const kind = taperKinds(route)[v];
+  if (kind === 0 || (kind === 1 && (side.stepsAt ? !side.stepsAt(v, route) : side.taper || side.pure))) return 0;
   const step = routeSide(route, side, v) - routeSide(route, side, v - 1);
   if (Math.abs(step) < 0.02) return 0;
   const L = Math.max(T.min_m, Math.min(T.max_m, Math.abs(step) * T.per_m)), u = Math.max(0, Math.min(1, (d - s[v]) / L + 0.5));

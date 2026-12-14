@@ -52,14 +52,18 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
   const crossings = [];
   const box = lines.map((L) => L.pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]));
   // Two decks the map puts on one layer that still cross in plan, away from where they meet
-  // (OpenStreetMap's "crossing ways, same layer": three pairs in the Alemany Maze, docs/129) cross
-  // too: they were let through each other. Which goes over is decided once, a third of the way
-  // through, by which stands higher then (`same`).
+  // (OpenStreetMap's "crossing ways, same layer") cross too: they were let through each other.
+  // Which goes over is decided once, a third of the way through, by which stands higher then
+  // (`same`). Two on one layer that share an end are a diverge or a merge: side by side at the
+  // gore, their centre lines touching or (recentred on their kerbs) crossing near it. That is not
+  // a crossing (docs/129: all three such pairs in the Alemany Maze were gores).
   for (let a = 0; a < lines.length; a += 1) for (let b = a + 1; b < lines.length; b += 1) {
     const A = lines[a], B = lines[b];
     const same = A.lv === B.lv;
     if (box[a][0] > box[b][2] || box[b][0] > box[a][2] || box[a][1] > box[b][3] || box[b][1] > box[a][3]) continue;
     const shared = A.d.ends.filter((k) => B.d.ends.includes(k));
+    if (same && shared.length) continue;
+    const found = crossings.length;
     for (let i = 1; i < A.pts.length; i += 1) for (let j = 1; j < B.pts.length; j += 1) {
       const [p0, p1] = [A.pts[i - 1], A.pts[i]], [q0, q1] = [B.pts[j - 1], B.pts[j]];
       const rx = p1[0] - p0[0], rz = p1[1] - p0[1], sx = q1[0] - q0[0], sz = q1[1] - q0[1];
@@ -68,6 +72,8 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
       const t = ((q0[0] - p0[0]) * sz - (q0[1] - p0[1]) * sx) / den, u = ((q0[0] - p0[0]) * rz - (q0[1] - p0[1]) * rx) / den;
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       const x = p0[0] + rx * t, z = p0[1] + rz * t;
+      // (A crossing on a station is found in each of the segments that meet there: once.)
+      if (crossings.slice(found).some((c) => Math.hypot(c.x - x, c.z - z) < 1)) continue;
       if (shared.length && [A.pts[0], A.pts.at(-1)].some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 25)) continue;
       if (same && [A.pts[0], A.pts.at(-1), B.pts[0], B.pts.at(-1)].some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 25)) continue;
       const [up, upI, upT, lo, loI, loT] = A.lv > B.lv ? [a, i, t, b, j, u] : [b, j, u, a, i, t];
@@ -104,7 +110,15 @@ function solveDeckLevels(decks, { ground, pins = new Map(), level = 6.6, step = 
   const shape = (L, req, ends) => {
     const n = L.h.length, h = L.h;
     const held = [[0, ends[0]], [n - 1, ends[1]]].filter(([, v]) => v !== null && v !== undefined);
-    const g = held.length === 2 ? Math.max(L.grade, Math.abs(held[1][1] - held[0][1]) / Math.max(1e-6, L.s[n - 1] - L.s[0]) * 1.0001) : L.grade;
+    let g = held.length === 2 ? Math.max(L.grade, Math.abs(held[1][1] - held[0][1]) / Math.max(1e-6, L.s[n - 1] - L.s[0]) * 1.0001) : L.grade;
+    // What it must clear outranks its grade too (up to 15%): a short deck held at
+    // both ends by the decks it joins, over a deck that crosses under it, was capped by its grade
+    // from those ends and passed 1.6 m too low (docs/129: 3.8 m clear, layer 4 over layer 3).
+    // The steeper grade is reported in maxGradeOver.
+    for (const [k, v] of held) for (let i = 0; i < n; i += 1) {
+      const run = Math.abs(L.s[i] - L.s[k]);
+      if (run > 1 && req[i] > v + g * run) g = Math.min(0.15, Math.max(g, (req[i] - v) / run * 1.0001));
+    }
     for (let i = 0; i < n; i += 1) h[i] = Math.max(h[i], req[i]);
     for (const [k, v] of held) for (let i = 0; i < n; i += 1) h[i] = Math.max(h[i], v - g * Math.abs(L.s[i] - L.s[k]));
     for (let i = 1; i < n; i += 1) h[i] = Math.max(h[i], h[i - 1] - g * (L.s[i] - L.s[i - 1]));
@@ -168,18 +182,30 @@ const CENTRAL_SOLVED = new Map();
 const BRIDGE_LIFTS = (() => {
   const lifts = new Map();
   if (!REGION_BRIDGE_WAYS.length && !CENTRAL_FREEWAY_WAYS.length) return lifts;
+  // A deck's ends as the map joined them: the node it ended on before it was recentred on its
+  // kerbs (way._node, module 08). Keyed by its moved ends, a recentred deck (14 of the 35 at the
+  // Alemany Maze, moved up to 4 m) lost the decks and streets it joins: a free end, steps of up
+  // to 26 m where a ramp met its deck (docs/129).
+  const mappedEnds = (way) => way._node || [way.points[0], way.points[way.points.length - 1]];
   const keyOf = (x, z) => `${Math.round(x * 2)}:${Math.round(z * 2)}`;
   const parent = REGION_BRIDGE_WAYS.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const ends = REGION_BRIDGE_WAYS.map((way) => [way.points[0], way.points[way.points.length - 1]]
     .map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }));
+  const endKeys = REGION_BRIDGE_WAYS.map((way) => mappedEnds(way)
+    .map(([lon, lat]) => { const [x, y] = xy(lon, lat); return keyOf(x, -y); }));
   const byKey = new Map();
-  ends.forEach((pair, i) => pair.forEach(([x, z]) => {
-    const key = keyOf(x, z);
+  endKeys.forEach((pair, i) => pair.forEach((key) => {
     if (byKey.has(key)) parent[find(i)] = find(byKey.get(key)); else byKey.set(key, i);
   }));
   const counts = new Map();
-  ends.forEach((pair) => pair.forEach(([x, z]) => { const key = keyOf(x, z); counts.set(key, (counts.get(key) || 0) + 1); }));
+  endKeys.forEach((pair) => pair.forEach((key) => counts.set(key, (counts.get(key) || 0) + 1)));
+  // Where a street (not a deck) ends, by the node the map ended it on, recentred or not.
+  const groundJoins = new Set(GROUND_JOIN_NODES);
+  for (const way of DATA.ways || []) {
+    if (way.kind !== "street" || way.bridge || !way._node) continue;
+    for (const p of way._node) groundJoins.add(bridgeNodeKey(p));
+  }
   const groups = new Map();
   REGION_BRIDGE_WAYS.forEach((way, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
   // The interchanges: every group with a highway's deck in it, and the Central Freeway, solved
@@ -193,9 +219,9 @@ const BRIDGE_LIFTS = (() => {
     const local = (p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; };
     const pins = new Map();
     const decks = solvedWays.map((way, i) => {
-      const keys = [way.points[0], way.points[way.points.length - 1]].map(bridgeNodeKey);
+      const keys = mappedEnds(way).map(bridgeNodeKey);
       [way.points[0], way.points[way.points.length - 1]].forEach((p, e) => {
-        if (GROUND_JOIN_NODES.has(keys[e])) { const [x, z] = local(p); pins.set(keys[e], groundLiftAt(x, z)); }
+        if (groundJoins.has(keys[e]) && !pins.has(keys[e])) { const [x, z] = local(p); pins.set(keys[e], groundLiftAt(x, z)); }
       });
       return { id: i, pts: densifyWay(way.points, 3).map(local), layer: Number(way.layer) || 1, highway: true,
         mainline: isHighwayName(way.name), ends: keys, controls: bridgeClearanceControls([way]) };
@@ -218,7 +244,7 @@ const BRIDGE_LIFTS = (() => {
   for (const members of groups.values()) {
     if (lifts.has(REGION_BRIDGE_WAYS[members[0]])) continue;
     const abutments = [];
-    for (const i of members) for (const [x, z] of ends[i]) if (counts.get(keyOf(x, z)) === 1) abutments.push([x, z, groundLiftAt(x, z)]);
+    for (const i of members) ends[i].forEach(([x, z], e) => { if (counts.get(endKeys[i][e]) === 1) abutments.push([x, z, groundLiftAt(x, z)]); });
     if (!abutments.length) continue;
     const lift = (x, z) => {
       let sum = 0, weight = 0;

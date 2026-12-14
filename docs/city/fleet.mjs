@@ -3082,7 +3082,10 @@ export function laneDropAhead(route, i, d, look = TRAFFIC.merge_look_m) {
 //: a left turn into the leftmost lane, a right into the kerb lane, on in the same lane), and the
 //: lane it came from is kept for the corner behind it. Returns the segment.
 export function laneSync(st, route) {
+  // (Where it is has not moved since: as it was -- the side function is asked many times a step.)
+  if (st.segRoute === route && st.seg !== undefined && st.syncD === st.d) return st.seg;
   const i = segOf(route, st.d);
+  st.syncD = st.d;
   if (st.segRoute !== route || st.seg === undefined || i < st.seg || i - st.seg > 40) {
     if (st.segRoute === route && st.seg !== undefined && i < st.seg) st.seg = i;
     else { st.segRoute = route; st.seg = i; st.prevLane = st.lane; st.prevFrom = st.from; st.prevSeg = undefined; }
@@ -3110,19 +3113,28 @@ export function laneOn(st, route, i, from, on) {
 //: A car's own side of the street (for alongRoute): the lane it is in, or on its way across to
 //: the next over (``lt`` 0..1), eased.
 export function laneSide(st) {
+  // (Each segment's answer kept while nothing it depends on changes: alongRoute asks it for the
+  // segments either side of every gentle vertex within a taper's reach, many times a step.)
+  const M = { route: null, on: -1, lane: -1, from: -1, lt: -1, dodge: 0, pl: -1, pf: -1, ps: -1, at: [] };
   const side = (half, cls, park, i, route) => {
     // (``dodge``: swung out so far to go round what stands in the lane.)
     // (Its lane on this segment: on the one it is on, its own; on those before and after it, the
     // lane its own leads from and into -- a turn's way out in the lane for it: laneInto.)
-    const on = laneSync(st, route);
-    const b = laneOffset(half, cls, park, i, route, laneOn(st, route, i, false, on)) + (st.dodge || 0);
-    if (!(st.lt < 1)) return b;
-    const a = laneOffset(half, cls, park, i, route, laneOn(st, route, i, true, on)) + (st.dodge || 0), u = Math.max(0, st.lt);
-    return a + (b - a) * u * u * (3 - 2 * u);
+    const on = laneSync(st, route), dodge = st.dodge || 0;
+    if (M.route !== route || M.on !== on || M.lane !== st.lane || M.from !== st.from || M.lt !== st.lt || M.dodge !== dodge || M.pl !== st.prevLane || M.pf !== st.prevFrom || M.ps !== st.prevSeg) {
+      M.route = route; M.on = on; M.lane = st.lane; M.from = st.from; M.lt = st.lt; M.dodge = dodge; M.pl = st.prevLane; M.pf = st.prevFrom; M.ps = st.prevSeg; M.at.length = 0;
+    } else if (M.at[i] !== undefined) return M.at[i];
+    const b = laneOffset(half, cls, park, i, route, laneOn(st, route, i, false, on)) + dodge;
+    if (!(st.lt < 1)) return (M.at[i] = b);
+    const a = laneOffset(half, cls, park, i, route, laneOn(st, route, i, true, on)) + dodge, u = Math.max(0, st.lt);
+    return (M.at[i] = a + (b - a) * u * u * (3 - 2 * u));
   };
   // (How early it begins a turn: people.mjs alongRoute, TURN_LEAD; and its body, for the
   // turn's plan: planTurn.)
   side.lead = st.lead || 0;
+  // (Where, on a street the same either side, its lane steps: only at the vertex behind it that it
+  // last passed, when it changed lanes since -- laneOn; people.mjs taperAt.)
+  side.stepsAt = (v, route) => st.segRoute === route && st.prevSeg !== undefined && v === st.prevSeg + 1;
   side.bodyLength = st.len || 4.5;
   side.bodyWidth = st.wid || 1.9;
   return side;
@@ -4371,6 +4383,7 @@ export class Drivers {
     if (merging) changeLen = Math.min(changeLen, Math.max(T.change_min_m * 0.6, drop.at - st.d - c.length));
     if (merging) { st.mergeEnd = drop.at; st.mergeTo = drop.n - 1; st.mergeSince ??= tsec; } else { st.mergeEnd = null; st.mergeSince = null; }
     st.waiting = false;
+    if (globalThis.__dbg === c.id) console.error('DBG0', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, v: +st.v.toFixed(2), allowed }));
     if (want === cur) {
       st.lane = st.from = cur;
       if (st.signalFor === "lane") { st.signal = 0; st.signalFor = null; }
@@ -4384,6 +4397,7 @@ export class Drivers {
     // (docs/128: and as soon as there is no longer the road to get over before the solid line --
     // never across the lanes in the junction.)
     const late = room < changeLen * Math.abs(want - cur);
+    if (globalThis.__dbg === c.id) console.error('DBG', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, move, room: +room.toFixed(1), changeLen, late, toTurn: +toTurn.toFixed(1), v: +st.v.toFixed(2) }));
     const missed = () => { if (turn && turn.blocks === 0 && (toTurn < T.miss_turn_m || late) && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
     if (late && !merging) {
       if (turn && turn.blocks === 0) { this.tally.too_late_for_lane = (this.tally.too_late_for_lane || 0) + 1; missed(); }

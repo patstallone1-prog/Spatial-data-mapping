@@ -2943,6 +2943,9 @@ def test_a_row_solved_against_another_width_or_count_is_read_for_its_fixed_bands
                                             ["p", 2.3, "N", 0.5, 0, "parallel"]], ["count"]]]}
     # Narrow, the parking only the solver's guess: given back, the left kerb's first.
     guess = dict(casa, name="Guess Way", parking_sides=[])
+    # Drawn narrower than its record (11.8 m on record, 8.1 m drawn by the lane cap): the
+    # narrowness is the drawing's, so no shared lane -- the fallback keeps the map's two lanes.
+    capped = dict(casa, name="Baker Street", road_m=11.8, road_source="row_minus_footways")
     # A named alley the solver left open: its open band is the lanes' room.
     alley = {"kind": "street", "name": "Bergen Alley", "road_m": 3.3, "road_source": "curb_geometry",
              "xs": [[2.0, 1.65, -1.65, "S", "u", [["u", 3.3, "N", 0.0, 0]], ["noroom"]]]}
@@ -2954,7 +2957,7 @@ def test_a_row_solved_against_another_width_or_count_is_read_for_its_fixed_bands
       return {{ kinds: b.map((x) => x.kind[0] + (x.dir > 0 ? ">" : x.dir < 0 ? "<" : "") + (x.sub === "shared" ? "=" : "")).join(" "),
                widths: b.map((x) => +(x.left - x.right).toFixed(2)), marks }}; }};
     console.log(JSON.stringify({{ lombard: shape({json.dumps(lombard)}, 4.95), union: shape({json.dumps(union)}, 6.0),
-      casa: shape({json.dumps(casa)}, 4.3), guess: shape({json.dumps(guess)}, 4.3),
+      casa: shape({json.dumps(casa)}, 4.3), guess: shape({json.dumps(guess)}, 4.3), capped: shape({json.dumps(capped)}, 4.05),
       alley: shape({json.dumps(alley)}, 1.65), nameless: shape({json.dumps(nameless)}, 1.65) }}));
     """)
     assert result["lombard"]["kinds"] == "t> t> t>" and result["lombard"]["widths"] == [3.3, 3.3, 3.3]
@@ -2964,6 +2967,7 @@ def test_a_row_solved_against_another_width_or_count_is_read_for_its_fixed_bands
     assert result["casa"]["kinds"] == "p t= p" and result["casa"]["widths"] == [2.3, 4.0, 2.3]
     assert result["casa"]["marks"] == [None, None]
     assert result["guess"]["kinds"] == "t< t> p" and result["guess"]["widths"] == [3.15, 3.15, 2.3]
+    assert result["capped"] is None
     assert result["alley"]["kinds"] == "t=" and result["alley"]["widths"] == [3.3]
     assert result["nameless"] is None
 
