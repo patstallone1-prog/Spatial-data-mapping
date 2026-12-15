@@ -91,8 +91,8 @@ let clock = 0, line = "", worldReadyNow = false, worldLoadedNow = false, waiting
 const performance = { now: () => clock };
 const document = { getElementById: () => ({ textContent: line }) };
 const worldLoadWaiting = () => waiting;
-const localStorage = { store: { "kerbside:mode-chosen": "%s" }, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
-""" % mode
+const localStorage = { store: { "kerbside:mode-chosen": MODE }, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
+""".replace("MODE", json.dumps(mode))
     out = subprocess.run(["node", "-e", prelude + code + script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 
