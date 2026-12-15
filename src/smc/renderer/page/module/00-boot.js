@@ -290,7 +290,29 @@ const bootLoad = { shown: 0, stage: 0, since: performance.now(), figure: 0, peak
 //: minute), what it stands on settles, and its people and traffic come out. Each is a stretch of
 //: the bar of its own -- [from, to, seconds expected] -- and the page's first build is the first
 //: two fifths. (The bar ran to 99% at the first frame once and sat there for the rest.)
-const CITY_LOAD_STAGES = [[0.40, 0.74, 44], [0.74, 0.80, 5], [0.80, 1, 20]];
+//: The last stretch is three of its own (2026-12-14, the owner: "the loader was stuck on 99% for a
+//: long time"): one stretch of 20 s for all of it ran to 99% and stood there while the people
+//: came out, the houses round you were finished and the first view was drawn. Now each is a
+//: part of the bar: [from, to, seconds expected, what is waited for].
+//: (The area's 44 s was the Marina's: the four neighbourhoods took 68 s on the M-series Mac,
+//: headless, 2026-12-14 -- and the bar stood at 67% for half a minute.)
+const CITY_LOAD_STAGES = [[0.40, 0.72, 65], [0.72, 0.78, 5], [0.78, 0.90, 12], [0.90, 0.97, 10], [0.97, 1, 3]];
+//: How long each stage took here the last few times (seconds, eased), so the bar keeps this
+//: machine's pace: a stage's clock is the one measured, not the one guessed.
+const LOAD_TIMES_KEY = "kerbside:city-load-times";
+const loadTimes = (() => { try { return JSON.parse(localStorage.getItem(LOAD_TIMES_KEY) || "null") || []; } catch { return []; } })();
+function noteLoadTime(stage, seconds) {
+  if (!(stage >= 0) || !(seconds > 0.2) || seconds > 600) return;
+  loadTimes[stage] = loadTimes[stage] ? loadTimes[stage] * 0.6 + seconds * 0.4 : seconds;
+  try { localStorage.setItem(LOAD_TIMES_KEY, JSON.stringify(loadTimes.map((x) => (x ? Math.round(x * 10) / 10 : 0)))); } catch { /* private window */ }
+}
+function cityLoadStage(waiting, built) {
+  if (!built) return 0;
+  if (waiting.some((item) => /people|traffic|walkers|vehicles/.test(item))) return 2;
+  if (waiting.some((item) => /houses round you/.test(item))) return 3;
+  if (!waiting.length || waiting.every((item) => /first view/.test(item))) return 4;
+  return 1;
+}
 //: City mode's area [south, west, north, east]: the Marina, Cow Hollow, Pacific Heights and
 //: Russian Hill (docs/city-neighbourhoods.json city_area_bbox, held to the corridor region's own
 //: west and north edges). Here, ahead of every part that asks (module 30 CITY_AREA, module 23).
@@ -300,7 +322,8 @@ const KB_MARINA_BBOX = [37.7983, -122.4478, 37.8082, -122.4310];
 const CITY_BOOT_SHARE = 0.40 / 0.80;
 function cityLoadWanted() {
   if (typeof META !== "undefined" && (META || ATTACH)) return false;
-  try { return localStorage.getItem("kerbside:mode") === "city"; } catch { return false; }
+  // (City mode unless Explore was chosen on the switch: module 30 CHOSEN_MODE_KEY.)
+  try { return localStorage.getItem("kerbside:mode-chosen") !== "explore"; } catch { return true; }
 }
 function loadFraction() {
   if (worldLoadedNow) return 1;
@@ -319,14 +342,19 @@ function loadFraction() {
   } else if (city) {
     const waiting = worldLoadWaiting();
     const built = typeof cityLock !== "undefined" && cityLock?.ready;
-    const stage = !built ? 0 : !waiting.length || waiting.some((item) => /people|traffic|walkers|vehicles/.test(item)) ? 2 : 1;
-    if (stage > bootLoad.cityStage) { bootLoad.cityStage = stage; bootLoad.citySince = now; bootLoad.cityFigure = 0; }
-    // By the clock: steadily to 85% of the stretch over the time it is expected to take, then
-    // creeping. (The build's own figure is of whichever part it is on, and ran to 78% in its
-    // first seconds: the bar leapt and then stood for half a minute.)
-    const [from, to, expected] = CITY_LOAD_STAGES[bootLoad.cityStage];
+    const stage = cityLoadStage(waiting, built);
+    if (stage > bootLoad.cityStage) {
+      if (bootLoad.cityStage >= 0) noteLoadTime(bootLoad.cityStage, (now - bootLoad.citySince) / 1000);
+      bootLoad.cityStage = stage; bootLoad.citySince = now; bootLoad.cityFigure = 0;
+    }
+    // By the clock: steadily to 80% of the stretch over the time it took here last (or is
+    // expected to), then creeping on through the rest of it, never quite to its end. (The
+    // build's own figure is of whichever part it is on, and ran to 78% in its first seconds:
+    // the bar leapt and then stood for half a minute.)
+    const [from, to, guess] = CITY_LOAD_STAGES[bootLoad.cityStage];
+    const expected = Math.max(1, loadTimes[bootLoad.cityStage] || guess);
     const t = (now - bootLoad.citySince) / 1000;
-    const within = t < expected ? 0.85 * t / expected : 0.85 + 0.14 * ease(t - expected, expected);
+    const within = t < expected ? 0.8 * t / expected : 0.8 + 0.19 * ease(t - expected, expected);
     target = from + (to - from) * Math.min(0.99, within);
   } else {
     bootLoad.readyAt ||= now;

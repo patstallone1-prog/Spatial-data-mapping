@@ -67,11 +67,13 @@ test("a character is anyone tall enough on the screen to be told apart, or near 
 
 test("on the fleet's own crowd, past a camera turning round, everyone who walks into view big enough is a character already given one", () => {
   // (Every walk seen, and the visitors all through: a crowd thicker than the Marina's, to load it.)
+  // (2500 visitors: with trips drawn by the minute off a smooth curve -- fleet.mjs minuteFromCurve,
+  // 2026-12-14 -- 1500 drew a thinner street at 17:30 here, three in view at most.)
   // (And no visitor calling at a home, which takes them indoors: this is a test of a full street.)
   const RX = { ...R, density: { ...R.density, walks_seen: 1, calls_share: 0 } };
   const { streets, places } = town(), roster = new Roster(RX, { seed: "figures" });
   roster.add(places);
-  roster.visitorsUpTo(1500);
+  roster.visitorsUpTo(2500);
   const city = new City(RX, roster, streets, { seed: "figures", timeAt: (ms) => fleetTime(clock, ms) });
   city.through = 1;
   const you = { x: 360, z: 360 }, eye = 1.62, reach = figureReach(50, 900);

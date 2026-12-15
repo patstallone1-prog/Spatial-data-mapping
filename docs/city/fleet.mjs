@@ -1945,7 +1945,11 @@ export class City {
     // into the evening, the rest as through traffic does (rules.json traffic.by_hour).
     const H = this.R.traffic?.by_hour || {};
     const curve = (p.kind === "ride_hail" || p.kind === "taxi" ? H.ride_hail : p.kind === "delivery" ? H.delivery : p.commuter || hash32(p.id, "commuter") % 5 < 2 ? H.commute : H.through) || TRAFFIC_BY_HOUR;
-    const hourPick = () => { const total = curve.reduce((s, x) => s + x, 0); let x = r() * total; for (let h = 0; h < 24; h += 1) { x -= curve[h]; if (x <= 0) return h; } return 12; };
+    // The minute of the day a trip sets off, drawn from the curve made smooth: each hour's figure
+    // is its middle's, and between them the traffic rises and falls evenly (minuteFromCurve). Drawn
+    // hour by hour it stepped up and down on the hour, and on the game's clock an hour is three
+    // minutes: the rush came on at a stroke (the owner, 2026-12-14).
+    const minutePick = () => minuteFromCurve(curve, r(), r());
     // (A commuter keeps to the through routes: Lombard, Marina Boulevard, the avenues.)
     const share = p.commuter ? this.R.density?.commuters?.corridor_share ?? 0.8 : this.R.traffic?.corridor_share ?? 0;
     const Gin = this.gatesFor(G, "in"), Gout = this.gatesFor(G, "out");
@@ -2022,7 +2026,7 @@ export class City {
     };
     for (let k = 0; k < (works ? 0 : n); k += 1) {
       const [g1, g2] = ends(), stops = r() < stopShare, call = stops && homes.length && r() < callsShare;
-      const at = hourPick() * 60 + r() * 60;
+      const at = minutePick();
       trips.push({ at, visit: call ? pick(r, homes).id : stops && places.length ? (supplyCum ? supplyStop(at) : K.stop ? pick(r, places).id : openShop(at)) : null, call, g1, g2, dwell: call ? 20 + r() * 70 : d0 + r() * (d1 - d0), brief: Boolean(K.stop) });
     }
     // Some existing visiting motorists book an indoor appointment on their own street network.
@@ -3186,6 +3190,29 @@ export function segOf(route, d) {
   return Math.min(lo, Math.max(0, s.length - 2));
 }
 //: The same block one way, whichever route is on it: its two nodes (or its two ends' places).
+//: A minute of the day (0..1440) for the draws ``u`` and ``v`` (0..1), as often as ``curve`` (24
+//: hourly figures, each the hour's middle) has trips then, the figures joined by straight lines:
+//: an hour is drawn by its share, then the minute in it by the line across it.
+export function minuteFromCurve(curve, u, v) {
+  const at = (k) => curve[((k % 24) + 24) % 24] || 0;
+  const ends = (h) => [(at(h - 1) + at(h)) / 2, (at(h) + at(h + 1)) / 2];
+  let total = 0;
+  for (let h = 0; h < 24; h += 1) { const [a, b] = ends(h); total += (a + b) / 2; }
+  if (!(total > 0)) return 720 + v * 60;
+  let x = u * total, h = 0;
+  for (; h < 23; h += 1) { const [a, b] = ends(h); x -= (a + b) / 2; if (x <= 0) break; }
+  // (Within the hour the density runs straight from a to b: the inverse of its running total.)
+  const [a, b] = ends(h);
+  const t = Math.abs(b - a) < 1e-9 ? v : (-a + Math.sqrt(Math.max(0, a * a + v * (b * b - a * a)))) / (b - a);
+  return (h + Math.min(1, Math.max(0, t))) * 60;
+}
+//: The way a route comes in to its point ``i`` (a unit vector, x east, z south), or null.
+export function inUAt(route, i) {
+  const a = route.pts[i - 1], b = route.pts[i];
+  if (!a || !b) return null;
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+  return L > 0 ? [dx / L, dz / L] : null;
+}
 export function edgeKey(route, i) {
   const a = route.ids?.[i], b = route.ids?.[i + 1];
   if (a >= 0 && b >= 0) return `${a}>${b}`;
@@ -3629,7 +3656,7 @@ export class Drivers {
         if (c.route.ids) for (const P of this.passages(c.route)) {
           const far = P.s0 - st.d;
           if (far < -1) continue;
-          const node = c.route.ids[P.i0], toLine = far - this.stopLine(node, c);
+          const node = c.route.ids[P.i0], toLine = far - this.stopLine(node, c, inUAt(c.route, P.i0));
           if (toLine > st.v * st.v / (2 * T.brake * 0.8)) break;
           if (toLine < -0.5) continue;
           const [ax, az] = c.route.pts[P.i0 - 1], [bx, bz] = c.route.pts[P.i0];
@@ -3766,7 +3793,7 @@ export class Drivers {
         if (ahead < -1) continue;
         // (Seen from as far off as it takes to stop at its line: the line of a wide street's
         // junction is well short of its middle, and at 30 mph ``look_m`` was too late for it.)
-        const node = ids[P.i0], back = this.stopLine(node, c);
+        const node = ids[P.i0], back = this.stopLine(node, c, inUAt(c.route, P.i0));
         if (ahead > Math.max(T.look_m, back + st.v * st.v / (2 * T.brake) + st.v * 1.5 + 6)) break;
         const toLine = ahead - back;
         if (P.kind === "stop") {
@@ -3822,7 +3849,7 @@ export class Drivers {
       // Right of way in the junction ahead (or the one it is in): first come, first through.
       if (J) {
         const box = this.claims.get(J.key) || new Map(), mine = box.get(c.id);
-        const toLine = J.s - this.stopLine(J.node, c) - st.d, entered = toLine < -1;
+        const toLine = J.s - this.stopLine(J.node, c, J.inU) - st.d, entered = toLine < -1;
         let free = entered;
         if (!entered) {
           const stopping = st.v * st.v / (2 * T.brake);
@@ -4735,7 +4762,7 @@ export class Drivers {
       if (ahead > T.reroute_look_m) return;
       if (!(ids[j] >= 0) || !(ids[j + 1] >= 0)) continue;
       // Too close to choose another way (in its turn lane, at the line): it goes on.
-      if (ahead < this.stopLine(ids[P.i0], c) + 12) continue;
+      if (ahead < this.stopLine(ids[P.i0], c, inUAt(route, P.i0)) + 12) continue;
       const key = `${ids[j]}>${ids[j + 1]}`;
       const lanes = laneCount(route, j), on = (lanesOn.get(edgeKey(route, j)) || []).filter((o) => o.v < 0.7 && o.id !== c.id);
       const long = on.filter((o) => o.stood > T.jam_min_s).length * 6.5 / lanes >= T.jam_share * (s[j + 1] - s[j]);
@@ -4817,7 +4844,7 @@ export class Drivers {
       // (The first of the junction's nodes on the way in: its line is the trip's end.)
       let i = n;
       while (i > 1 && r.s[n] - r.s[i - 1] < JUNCTION_SPAN_M && r.ids[i - 1] >= 0 && this.streets.junctionOf(r.ids[i - 1]) === J) i -= 1;
-      L = r.s[i] - this.stopLine(r.ids[i], c);
+      L = r.s[i] - this.stopLine(r.ids[i], c, inUAt(r, i));
     }
     r._endFor = c.length;
     return (r._end = Math.max(Math.min(r.length - 0.5, 1), L));
@@ -4832,7 +4859,32 @@ export class Drivers {
   //: that its nose is short of the crosswalk (the pavement's line carried over the road, PAVE_M
   //: out from the street across's kerb) -- not on it, nor in the junction, where a car turning
   //: across its way would have to go through it.
-  stopLine(node, c) { return Math.max(this.T.stop_line_m, this.boxOf(node) - 1.5 + PAVE_M + 1.6 + c.length / 2); }
+  //: The box's size is the street across's (``acrossOf``): measured by the widest street there --
+  //: often the car's own -- a car on Fillmore or Lombard waited a lane's width and more short of a
+  //: side street's crosswalk, its turn signalled in the middle of the block (the owner, 2026-12-14:
+  //: "the top car in a line must drive all the way up to a few feet behind the crosswalk").
+  stopLine(node, c, inU = null) {
+    const box = inU && globalThis.__kerbsideStopLine1214 !== false ? this.acrossOf(node, inU) : this.boxOf(node);
+    return Math.max(this.T.stop_line_m, box - 1.5 + PAVE_M + 1.6 + c.length / 2);
+  }
+  //: The box at ``node`` as the street across it has it, for a car coming in along ``inU`` (a unit
+  //: vector): the half width of the widest street there not along the car's own way, plus 1.5.
+  //: Where every street there is along it (a bend, a street's end), boxOf.
+  acrossOf(node, inU) {
+    const key = `${node}:${Math.round(Math.atan2(inU[0], inU[1]) * 8 / Math.PI)}`;
+    let box = this.boxes.get(key);
+    if (box !== undefined) return box;
+    const A = this.streets.nodes[node];
+    let half = 0;
+    for (const e of this.streets.edges[node] || []) {
+      const B = this.streets.nodes[e.to], dx = B.x - A.x, dz = B.z - A.z, L = Math.hypot(dx, dz) || 1;
+      if (Math.abs((dx * inU[0] + dz * inU[1]) / L) > 0.82) continue;
+      half = Math.max(half, e.half || 0);
+    }
+    box = half > 0 ? Math.max(3, half) + 1.5 : this.boxOf(node);
+    this.boxes.set(key, box);
+    return box;
+  }
   //: The junction a car is coming up to or in (its leg's next one with a light or a stop sign,
   //: within sight, until its back is out of the far side): the node, its distance along the leg,
   //: the size of its box, the way in and the way out (unit vectors, x east, z south).

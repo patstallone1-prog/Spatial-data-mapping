@@ -233,7 +233,7 @@ async function run(options) {
     const front = () => Promise.all([send("Emulation.setFocusEmulationEnabled", { enabled: true }), send("Page.bringToFront")]).catch(() => {});
     await front();
     keepFront = setInterval(front, 4000);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("kerbside:mode", ${JSON.stringify(options.mode)}); } catch {}
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("kerbside:mode", ${JSON.stringify(options.mode)}); localStorage.setItem("kerbside:mode-chosen", ${JSON.stringify(options.mode)}); } catch {}
       window.kb = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };` });
     const query = ["home=0", options.query].filter(Boolean).join("&");
     const started = Date.now();

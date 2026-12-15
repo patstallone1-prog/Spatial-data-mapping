@@ -522,12 +522,16 @@ function cityPhoto(photoScene, camera, size = 256) {
 //: The mode: "explore" (the map, search, directions, the free view) or "city" (the game: your
 //: body, wallet, job, car, the shops, and the keys that act on them), switched on the map
 //: controls' top line, beside the title.
-//: Remembered on this device. The living city's people and traffic are out in both.
-const MODE_KEY = "kerbside:mode";
-var appMode = (() => { try { return localStorage.getItem(MODE_KEY) === "city" ? "city" : "explore"; } catch { return "explore"; } })();
-function setAppMode(mode) {
+//: City mode is where the page opens (the owner, 2026-12-14: "a reversion to loading in explore
+//: mode rather than city mode by default"); Explore only where you chose it on the switch, which
+//: is remembered on this device (CHOSEN_MODE_KEY). The old key was written on every load, so it
+//: held "explore" on every device that had ever opened in Explore: it is no longer read.
+//: The living city's people and traffic are City mode's alone: none are out in Explore.
+const CHOSEN_MODE_KEY = "kerbside:mode-chosen";
+var appMode = (() => { try { return localStorage.getItem(CHOSEN_MODE_KEY) === "explore" ? "explore" : "city"; } catch { return "city"; } })();
+function setAppMode(mode, chosen = false) {
   appMode = mode === "city" ? "city" : "explore";
-  try { localStorage.setItem(MODE_KEY, appMode); } catch { /* private window */ }
+  try { if (chosen) localStorage.setItem(CHOSEN_MODE_KEY, appMode); } catch { /* private window */ }
   document.body.dataset.mode = appMode;
   // The city's sky runs on the game's clock and its compass only reads; Explore's is live.
   if (typeof compassForMode === "function") compassForMode(appMode);
@@ -552,7 +556,7 @@ function setAppMode(mode) {
   if (META || ATTACH) { button?.remove(); sw?.remove(); }
   else {
     sw.hidden = false;
-    for (const b of sw.querySelectorAll("button")) b.addEventListener("click", () => setAppMode(b.dataset.mode));
+    for (const b of sw.querySelectorAll("button")) b.addEventListener("click", () => setAppMode(b.dataset.mode, true));
     setAppMode(appMode);
     //: The region the walker is in, as the city needs it: its streets and buildings.
     //: Which streets these are: a lighter build holds only the square round where it was built,
@@ -608,7 +612,8 @@ function setAppMode(mode) {
         renderer.render(scene, eye);
         return renderer.domElement.toDataURL("image/jpeg", 0.82);
       },
-      enabled: () => !state.explore && !homeScreenUp(),
+      // (Not in Explore: the map's mode has no people or traffic -- the owner, 2026-12-14.)
+      enabled: () => appMode === "city" && !state.explore && !homeScreenUp(),
       //: Behind the loading screen, once the area is built: the city runs (unseen) so its people
       //: and traffic are out and moving before anyone is let in.
       warming: () => cityWarming(),
