@@ -144,7 +144,10 @@ process.stdout.write(JSON.stringify(out));
     steps = [b - a for a, b in itertools.pairwise(seen)]
     assert min(steps) >= 0                                   # never back
     assert max(steps) < 0.06                                 # no jumps, the end included
-    at = lambda s: seen[int(s * 4)]
+
+    def at(seconds):
+        return seen[int(seconds * 4)]
+
     assert 0.35 <= at(31) <= 0.45                            # the first frame: two fifths
     assert at(98) < 0.74                                     # the area's own stretch while it builds
     # Never stood still for long: over every 10 s the bar moves.
