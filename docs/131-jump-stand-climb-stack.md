@@ -193,6 +193,12 @@ What was changed in the ring, and why:
 
 The caps are unchanged: 30 steps a second, 2,000 fixed and 100 moving bodies.
 
+A stack someone has built is seen without being stood on. Every 2 s on foot `stand-play.mjs`
+looks at what is near; where anything rests on anything it asks `stackState`, and where one
+thing's centre of gravity is more than 3 cm past its support it wakes the ring there once
+(`settle()` does it at once: for whatever puts a thing down). A thing with nothing seen under
+it (a cushion on a sofa's seat, below the sofa's own top) is taken as held, not as in the air.
+
 One honest limit: a tower of separate crates hung on at its top comes apart from the top (the
 top crate is pulled off) rather than going over as one piece. That is what separate boxes do.
 A one-piece tall thing goes over whole.
@@ -217,7 +223,7 @@ Page measurements are in section 8.
 
 - `tests/city_stand_on.test.mjs` (12): the rules.
 - `tests/city_stand_ring.test.mjs` (15): the scenarios in the ring.
-- `tests/city_stand_play.test.mjs` (8): the page's side on a stand-in page with real three.js
+- `tests/city_stand_play.test.mjs` (9): the page's side on a stand-in page with real three.js
   furniture, the real climbing, the bodies' law and the real ring.
 - `docs/city/stand-sheet.html?case=bench|walkoff|table|box|high|bed|stool|tower|stack`: each
   case with the real modules and the walker's figure.
