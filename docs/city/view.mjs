@@ -3697,6 +3697,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: walker a car pulled up on, or dropped in a row of parked cars, may walk out, but not on
   //: through the next).
   function walkerBlocked(x1, z1, r = 0.3, x0 = null, z0 = null) {
+    // A long thing in your hands caught on a wall or a post (grip-play.mjs step): no further that way.
+    if (x0 !== null && grip.stops(x0, z0, x1, z1)) return true;
     const next = carsAt(x1, z1, r);
     if (!next.length) return false;
     if (x0 === null) return true;
@@ -3706,6 +3708,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: A step that walks into a car slid along it instead: along its side, or along its bumper
   //: (into the gap to the next car) -- whichever keeps more of the step. Null when neither does.
   function walkerSlide(x0, z0, x1, z1, r = 0.3) {
+    if (grip.stops(x0, z0, x1, z1)) return null;   // (caught by what is held: module 23 then tries each way alone)
     const now = new Set(carsAt(x0, z0, r));
     const hit = carsNear(x1, z1, r).find((c) => !now.has(c.id));
     if (!hit) return [x1, z1];
@@ -5606,7 +5609,9 @@ diffuseColor.rgb *= kbCloth;`);
         fwd(B.lThigh, 0.18 * k); fwd(B.rThigh, -0.22 * k); fwd(B.spine, 0.1 * k);
       }
     }
-    if (pose.mocap) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
+    // (Only while the act lasts: a captured act ends with pose.kind null and pose.mocap left set,
+    // and every frame after it held the thing in its swing grip -- seen in the page 12-14.)
+    if (pose.mocap && pose.kind) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
     // A reach: to a shelf at its height, down to the ground for a little of it, a thing set down
     // (body-moves.mjs reachPose): the right arm out to it, the legs and back only as far as needed,
     // the hand closing on it (or cupped under a handful).
@@ -5732,12 +5737,13 @@ diffuseColor.rgb *= kbCloth;`);
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
     // (A planned grip says which of these the arms start from; it then takes them to the thing.)
-    const planned = hold && heldMesh?.userData.grip ? grip.holdKind() : null, carry = planned || hold;
+    const productGrip = !hold && handProduct.mesh?.userData.grip && handProduct.mesh.parent === ctx.avatar;   // (a shop's product in the hand)
+    const planned = (hold && heldMesh?.userData.grip) || productGrip ? grip.holdKind() : null, carry = planned || hold;
     if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
     else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
     else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
     else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
-    if (hold && heldMesh?.userData.grip) { grip.pose(B); return; }
+    if ((hold && heldMesh?.userData.grip) || productGrip) { grip.pose(B); return; }
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -7847,10 +7853,20 @@ diffuseColor.rgb *= kbCloth;`);
   const HELD_IN_VIEW = { fwd: 0.55, right: 0.2, down: 0.24 };
   const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
   function showProduct(sku, carrier) {
+    if (handProduct.mesh?.userData.grip && grip.held === handProduct.sku) grip.release();
     handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;
     if (!sku || carrier !== "hands" || !kit) return;
     const hand = ctx.hand?.();
     if (!hand) return;
+    // Held by its planned grip (docs/130: grip-play.mjs), as what you hold from your bag is, when
+    // your hands have nothing else the grip is holding: afterPose poses it and the hand on it.
+    const planned = !heldMesh?.userData.grip && !ctx.isFirstPerson?.() ? grip.holderFor(sku, () => thingMeshOf(sku)) : null;
+    if (planned) {
+      planned.name = "city-hand-product";
+      handProduct.scale = 1 / (ctx.avatar.scale.x || 1);
+      ctx.avatar.add(planned); handProduct.mesh = planned; handProduct.sku = sku; handProduct.hand = ctx.avatar;
+      return;
+    }
     const g = new THREE.Group(); g.name = "city-hand-product";
     handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
     g.scale.setScalar(handProduct.scale);
@@ -7873,6 +7889,7 @@ diffuseColor.rgb *= kbCloth;`);
       g.quaternion.copy(hpQ);
     } else if (handProduct.hand && g.parent !== handProduct.hand) {
       handProduct.hand.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(handProduct.scale);
+      if (g.userData.grip) g.position.set(-0.3 * handProduct.scale, (0.95 - (ctx.standY || 0)) * handProduct.scale, 0.1 * handProduct.scale);   // (posed by the grip next frame)
     }
   }
   //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
@@ -7881,6 +7898,8 @@ diffuseColor.rgb *= kbCloth;`);
     const inHand = floor.active() ? floor.hand() : null;
     if (inHand && inHand !== handProduct.sku) { showProduct(inHand, "hands"); return; }
     if (!handProduct.sku) return;
+    // (The grip taken by what you hold from your bag: the product goes back to the plain hand.)
+    if (handProduct.mesh?.userData.grip && grip.held !== handProduct.sku) { showProduct(handProduct.sku, "hands"); return; }
     const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
     if ((!n && inHand !== handProduct.sku) || !floor.active()) { showProduct(null); return; }
     placeHandProduct();

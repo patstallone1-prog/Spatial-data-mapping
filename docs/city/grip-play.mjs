@@ -318,6 +318,9 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     ctx.avatar.getWorldPosition(v1);
     const free = !ctx.solidAt(v1.x, v1.z, 0.2), hitA = ctx.solidAt(endA.x, endA.z, Math.min(r, 0.15)), hitB = ctx.solidAt(endB.x, endB.z, Math.min(r, 0.15));
     state.blocked = Boolean(free && (hitA || hitB));
+    // Which way it caught, from where you stood (for stops()).
+    caught.ax = hitA ? endA.x - v1.x : 0; caught.az = hitA ? endA.z - v1.z : 0;
+    caught.bx = hitB ? endB.x - v1.x : 0; caught.bz = hitB ? endB.z - v1.z : 0;
     if (state.blocked) {
       stats.blocked += 1;
       const upright = cur.raised > now;
@@ -333,6 +336,15 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     }
   }
   const state = { blocked: false };
+  const caught = { ax: 0, az: 0, bx: 0, bz: 0 };
+  //: For the walker's step (view.mjs walkerBlocked): whether a step from (x0, z0) to (x1, z1)
+  //: drives what is held further into what it has caught on -- a step with any part toward a
+  //: caught end. Stepping back, or square to it, is free.
+  function stops(x0, z0, x1, z1) {
+    if (!state.blocked || !cur) return false;
+    const dx = x1 - x0, dz = z1 - z0;
+    return dx * caught.ax + dz * caught.az > 1e-6 || dx * caught.bx + dz * caught.bz > 1e-6;
+  }
   //: A jolt of ``accel`` m/s^2 (a blow taken, a fall): true if the grip keeps the thing; false
   //: when it is let go -- the caller then drops it by the game's own drop.
   function jolt(accel) {
@@ -352,7 +364,7 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
   }
 
   return {
-    holderFor, release, pose, step, act, jolt, heldShape, setData, stats, swingHands,
+    holderFor, release, pose, step, act, jolt, heldShape, setData, stats, swingHands, stops,
     get held() { return cur?.sku || null; },
     get plan() { return cur?.got?.plan || null; },
     get blocked() { return state.blocked; },

@@ -123,10 +123,16 @@ test("in the collision flow: a long thing's ends are known, and it is stood up w
   assert.ok(Math.abs(a.y - b.y) < 0.05 && Math.abs(a.z - b.z) > 1.7, "level, along the way you walk");
   S.grip.step(0, 1000);
   assert.equal(S.grip.blocked, false);
+  assert.equal(S.grip.stops(0, 0, 0, 0.05), false, "nothing caught: every step free");
   wall = true;
   S.grip.step(0, 2000);
   assert.equal(S.grip.blocked, true);
   assert.match(S.said[0], /catches on what is in its way/);
+  // The walker's step (view.mjs walkerBlocked): on toward the wall stops; back, or across, is free.
+  assert.equal(S.grip.stops(0, 0, 0, 0.05), true, "on into what it caught");
+  assert.equal(S.grip.stops(0, 0, 0.03, 0.03), true, "partly toward it");
+  assert.equal(S.grip.stops(0, 0, 0, -0.05), false, "back from it");
+  assert.equal(S.grip.stops(0, 0, 0.05, 0), false, "square to it");
   const real = performance.now;
   try { performance.now = () => 2100; S.pose(); } finally { performance.now = real; }
   S.grip.heldShape(a, b);
@@ -157,4 +163,53 @@ test("what it costs: a pose is well under a millisecond's worth of a frame, and 
   assert.ok(rep.cache.size <= R.handling.grip.caps.cache);
   assert.ok(rep.pose_ms < 1.5, `mean ${rep.pose_ms.toFixed(3)} ms`);
   console.log(`# grip pose (two hands, node): mean ${rep.pose_ms.toFixed(3)} ms, worst ${rep.worst_ms.toFixed(3)} ms`);
+});
+
+test("a shop's product taken into the hand is held by its planned grip, as what you hold from your bag is", () => {
+  // What the shops sell: nearly all of it has a plan (the rest keeps the plain hand pose).
+  const sold = new Set(Object.values(R.stores.kinds).flatMap((k) => k.items));
+  let planned = 0;
+  for (const sku of sold) { const S = setup(); if (S.hold(sku)) planned += 1; }
+  assert.ok(planned / sold.size > 0.9, `${planned} of ${sold.size} sold things planned`);
+  for (const sku of ["milk", "wine_bottle", "cereal", "coffee"]) {
+    const S = setup(), h = S.hold(sku);
+    assert.ok(h, sku);
+    assert.equal(S.pose(), true, sku);
+    assert.equal(S.grip.held, sku);
+  }
+  // The viewer: showProduct asks the grip for a holder (when the grip holds nothing from the bag),
+  // afterPose poses it, and the product goes back to the plain hand when the bag's thing takes the grip.
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  const show = view.slice(view.indexOf("function showProduct("), view.indexOf("function placeHandProduct("));
+  assert.match(show, /grip\.holderFor\(sku/);
+  assert.match(show, /!heldMesh\?\.userData\.grip/);
+  assert.match(view, /\|\| productGrip\) \{ grip\.pose\(B\); return; \}/);
+  assert.match(view, /handProduct\.mesh\?\.userData\.grip && grip\.held !== handProduct\.sku\) \{ showProduct\(handProduct\.sku, "hands"\)/);
+});
+
+test("the walker's step asks what is held whether it is caught (view.mjs walkerBlocked, walkerSlide)", () => {
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  const blocked = view.slice(view.indexOf("function walkerBlocked("), view.indexOf("function walkerSlide("));
+  const slide = view.slice(view.indexOf("function walkerSlide("), view.indexOf("function hitInTraffic("));
+  assert.match(blocked, /grip\.stops\(x0, z0, x1, z1\)\) return true/);
+  assert.match(slide, /grip\.stops\(x0, z0, x1, z1\)\) return null/);
+});
+
+test("after a captured act ends, what is held goes back to its carry (not left in the swing grip)", () => {
+  // The page showed it 12-14: a punch's clip ended with pose.kind null and pose.mocap still set,
+  // so afterPose called inHand() -- grip.act("swing") -- every frame from then on.
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  assert.match(view, /if \(pose\.mocap && pose\.kind\) \{ if \(p\?\.hands && pose\.kind !== "pickup"\) inHand\(\); return; \}/);
+  assert.doesNotMatch(view, /if \(pose\.mocap\) \{ if \(p\?\.hands/);
+  // And the grip itself settles: a swing held for its seconds, then the carry again.
+  const S = setup(), h = S.hold("hammer");
+  assert.ok(h);
+  const real = performance.now;
+  try {
+    performance.now = () => 1000; S.grip.act("swing", 0.35); S.pose({ dt: 1 });
+    assert.equal(S.grip.action, "swing");
+    performance.now = () => 1400; S.pose({ dt: 1 });
+    assert.equal(S.grip.action, null, "the action ends after its time");
+    assert.equal(S.grip.report().k, 0, "settled back to the carry");
+  } finally { performance.now = real; }
 });
