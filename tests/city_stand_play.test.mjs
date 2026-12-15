@@ -45,9 +45,16 @@ const KEEP_OUTSIDE_SRC = MODULE_22.match(/function keepWalkerOutside\(\) \{[\s\S
 const keepOutsideRule = (env) => new Function("state", "avatar", "livingCity", "walkerExteriorAt", "walkerGroundAt", "AVATAR_STAND_Y", `${KEEP_OUTSIDE_SRC}; return keepWalkerOutside;`)(
   env.state, env.avatar, env.livingCity, env.walkerExteriorAt, env.walkerGroundAt, env.AVATAR_STAND_Y);
 
+//: The city's own shove out of people's and cars' way (view.mjs keepClear), run each frame as the
+//: city's tick runs it, through the page's step (module 23 moveWalker: a step on the ground).
+const VIEW = read("../docs/city/view.mjs");
+const KEEP_CLEAR_SRC = VIEW.match(/\n  function keepClear\(\) \{[\s\S]*?\n  \}\n/)[0];
+const keepClearRule = (env) => new Function("car", "transit", "climbPlay", "ctx", "me", "visible", "shop", "VEHICLE_DIMS", `${KEEP_CLEAR_SRC}; return keepClear;`)(
+  { active: false, riding: false }, { ride: null }, env.climbPlay, env.ctx, env.me, env.visible, { place: null }, { sedan: [1.8, 1.4, 4.5] });
+
 //: A page with ``holders`` in it and the walker at (0, 0, 0) facing +z. ``outline``: a building's
 //: outline [x0, z0, x1, z1] the page keeps the walker out of (its walls, and its pull back out).
-function page(holders, { outline = null } = {}) {
+function page(holders, { outline = null, crowd = null } = {}) {
   const standY = 0.1, avatar = new THREE.Group(), scene = new THREE.Group();
   avatar.position.set(0, standY, 0); avatar.rotation.y = 0;
   for (const o of holders) scene.add(o);
@@ -60,11 +67,14 @@ function page(holders, { outline = null } = {}) {
     groundAt: () => 0,
     placeAvatar(x, y, z, yaw = null) { avatar.position.set(x, y + standY, z); if (yaw !== null) avatar.rotation.y = yaw; },
     moveAvatarTo(x, z) { avatar.position.set(x, standY, z); },
-    moveWalker(dx, dz) { avatar.position.x += dx; avatar.position.z += dz; },
+    // (As the page's: a step on the ground -- moved, the feet are put on the ground there.)
+    moveWalker(dx, dz) { avatar.position.x += dx; avatar.position.z += dz; if (Math.hypot(dx, dz) > 0) avatar.position.y = standY; },
+    cityMode: () => true,
     animateWalk() {},
   };
   const inside = (x, z) => Boolean(outline) && x > outline[0] && x < outline[2] && z > outline[1] && z < outline[3];
   let keepOutside = () => {};
+  const shove = crowd ? keepClearRule({ climbPlay: { get busy() { return play.busy; } }, ctx, me: () => avatar.position, visible: { people: crowd, vehicles: [] } }) : () => {};
   if (outline) {
     // (Its walls: a step from outside into it is stopped, as walkerStepIntoBuilding stops one.)
     ctx.wallsStop = (ax, az, bx, bz) => { for (let k = 0; k <= 10; k += 1) if (inside(ax + (bx - ax) * k / 10, az + (bz - az) * k / 10)) return true; return false; };
@@ -88,6 +98,7 @@ function page(holders, { outline = null } = {}) {
     for (let i = 0; i < seconds * 60; i += 1) {
       if (play.climbing) play.stepClimb(1 / 60, held); else if (play.airborne) play.stepAir(1 / 60, held); else keepOutside();
       ring?.step(1 / 60); stand.tick(1 / 60);
+      shove();         // (the city's tick)
       keepOutside();   // (the attached region's frame: every frame)
       if (inside(avatar.position.x, avatar.position.z)) wentInside += 1;
       top = Math.max(top, feet());
@@ -337,4 +348,14 @@ test("two tops at one height (a bench set in a shelter's seat): the one stood on
   p.frames(2, ["ArrowUp"], () => p.stand.state?.key === step.uuid);
   assert.equal(p.stand.state?.key, step.uuid, p.notes.at(-1));
   assert.ok(Math.abs(p.feet() - 0.6) < 0.01);
+});
+
+test("people waiting at the stop beside the seat do not shove you off it (the city's keepClear stands down on a top)", async () => {
+  const S = shelter(), p = page([S.roof, S.glass, S.seat], { crowd: [{ x: 0.3, z: 0.75 }, { x: -0.35, z: 0.2 }] }); await settle();
+  for (let i = 0; i < 4; i += 1) p.stand.look(true);
+  p.jumpWalking(1.5);
+  p.frames(2, [], () => !p.play.airborne);
+  assert.equal(p.play.mode, "stand", p.notes.at(-1));
+  p.frames(1);
+  assert.ok(Math.abs(p.feet() - 0.46) < 0.01, `feet at ${p.feet().toFixed(3)}, the seat's top 0.46`);
 });

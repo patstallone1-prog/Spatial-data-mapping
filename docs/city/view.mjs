@@ -10744,7 +10744,9 @@ diffuseColor.rgb *= kbCloth;`);
     send("npc_treated", { ids }).then(() => { for (const id of ids) treatSeen.delete(id); }).catch(() => { for (const id of ids) treatSeen.delete(id); });
   }
   function keepClear() {
-    if (car.active || car.riding || transit.ride || !ctx.cityMode?.()) return;
+    // (Not while the climb has the body -- on a top, on a face, in the air: the shove is a step on
+    // the ground, and put a walker stood on a bench back on the pavement every frame. docs/131.)
+    if (car.active || car.riding || transit.ride || climbPlay.busy || !ctx.cityMode?.()) return;
     const you = me();
     let px = 0, pz = 0;
     for (const q of visible.people) {
