@@ -198,7 +198,7 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
         const F = climb.frame, T = climb.m.spec.thickness_m, p = F.toWorld(climb.motion.frame().hip.u, 0, -Math.min(T / 2, 0.3), v1), m = climb.m;
         climb = null;
         ctx.placeAvatar(p.x, m.top, p.z, F.facingYaw(1));
-        stand.land(m.body.thing, p.x, m.top, p.z);   // (the mantle's last move has stood them up)
+        stand.land(m.body.thing, p.x, m.top, p.z, 0, 0, 0, { hold_up: held.has("ArrowUp") });   // (the mantle's last move has stood them up)
         notify("On top: the arrows walk about on it, Space jumps.");
         return;
       }

@@ -180,8 +180,15 @@ test("too high for a jump: the edge is caught, climbed with the climbing's moves
   assert.ok(p.notes.some((t) => t.startsWith("Caught")));
   p.frames(20, ["ArrowUp"], () => p.play.mode === "stand");
   assert.equal(p.play.mode, "stand", p.notes.slice(-2).join(" / "));
+  // Up still held from the climb does not walk you on across it and off its far side (the real
+  // page, a shelter's roof: 3 s of Up climbed it and walked off the back); let go and pressed, it walks.
+  const zTop = p.avatar.position.z;
+  p.frames(2, ["ArrowUp"]);
+  assert.equal(p.play.mode, "stand"); assert.ok(Math.abs(p.avatar.position.z - zTop) < 1e-6, "stood still with Up held on");
   p.frames(0.5);
   assert.ok(Math.abs(p.feet() - 1.4) < 0.02 && p.avatar.position.z > 0.65, `on its top (${p.feet().toFixed(2)})`);
+  p.frames(0.2, ["ArrowUp"]);
+  assert.ok(p.avatar.position.z - zTop > 0.15, "pressed again, it walks");
   // Higher than the jump and the arms reach: nothing (a plain jump).
   const tall = page([furnishing("fixed", [1.2, 2.8, 0.8], 0, 1.05, solid, { fixed: true })]); await settle();
   tall.jumpWalking(1.5);

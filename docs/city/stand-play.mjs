@@ -251,10 +251,11 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
 
   //: Come down on ``thing`` at (x, y, z) going (vx, vy, vz): stood on it from here. ``crouch_m``:
   //: the knees still up under you (a jump that met it at its top). ``up_s``: stood up over that
-  //: long instead (the top of a climb).
-  function land(thing, x, y, z, vx = 0, vy = 0, vz = 0, { crouch_m = 0, up_s = 0 } = {}) {
+  //: long instead (the top of a climb). ``hold_up``: Up is still held from the climb -- it walks
+  //: only once let go and pressed again (held on from a climb it walked straight off the far side).
+  function land(thing, x, y, z, vx = 0, vy = 0, vz = 0, { crouch_m = 0, up_s = 0, hold_up = false } = {}) {
     const who = climber(), kg = (who.kg ?? 75) + (who.load_kg ?? 0);
-    on = { thing, x, z, y, yaw: ctx.avatar.rotation.y, mode: "still", sink: { d: 0, v: Math.min(2, Math.max(0, -vy)) }, pad: null, crouch: crouch_m, crouch0: crouch_m, rise_s: up_s || P.rise_s + P.rise_s_per_m * crouch_m, kg, air: 0, checkedAt: null };
+    on = { thing, x, z, y, yaw: ctx.avatar.rotation.y, mode: "still", sink: { d: 0, v: Math.min(2, Math.max(0, -vy)) }, pad: null, crouch: crouch_m, crouch0: crouch_m, rise_s: up_s || P.rise_s + P.rise_s_per_m * crouch_m, kg, air: 0, checkedAt: null, holdUp: hold_up };
     stats.lands += 1;
     const pad = thing.body?.pad;
     if (pad) { const s = softSink({ load_n: kg * G, modulus_pa: pad.modulus_pa, nu: pad.nu, pad_m: pad.thick_m }); on.pad = { k: s.k_n_m, most: s.most_m, h: thing.box ? thing.box[4] - thing.box[1] : pad.thick_m }; }
@@ -330,7 +331,8 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
     if (O.pad) sinkStep(O.sink, O.kg * G, O.pad.k, O.pad.most, O.kg, Math.min(dt, 0.05));
     const turn = (held.has("ArrowLeft") ? 1 : 0) - (held.has("ArrowRight") ? 1 : 0);
     O.yaw += turn * P.turn_rad_s * dt;
-    const go = O.crouch > 0.05 ? 0 : held.has("ArrowUp") ? P.walk_mps : held.has("ArrowDown") ? -P.back_mps : 0;
+    if (O.holdUp && !held.has("ArrowUp")) O.holdUp = false;
+    const go = O.crouch > 0.05 ? 0 : held.has("ArrowUp") && !O.holdUp ? P.walk_mps : held.has("ArrowDown") ? -P.back_mps : 0;
     const fx = Math.sin(O.yaw), fz = Math.cos(O.yaw);
     let moved = 0;
     if (O.mode === "ring") {
