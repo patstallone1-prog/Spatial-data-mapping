@@ -213,3 +213,58 @@ test('parking is known from the meters, the city drives the lanes that fit, and 
   assert.match(marks, /kind: "parking_stall", source: "sfmta_parking_meters"/);
   assert.match(furniture, /const STALL_MARK = \{ out_m: 2\.4,/);
 });
+
+test('a bus stop on a divided street is at its half\'s outer kerb, never the median side (docs/127)', () => {
+  const stopping = read('20-station-entrances-a-stair-down.js');
+  const E = new Function(`${constant(keeping, 'CARRIAGEWAY_CELL')}\n${constant(keeping, 'carriagewayGrid')}
+    ${constant(kerbs, 'CURB_SNAP_REACH_M')}\n${constant(kerbs, 'CURB_ALIGN_DEG')}\nvar KERB_END_NEARER_M = ${/\nvar KERB_END_NEARER_M = ([\d.]+);/.exec(kerbs)[1]};
+    ${constant(kerbs, 'STREET_SUFFIXES')}\n${fn(kerbs, 'kerbStreetKey')}
+    ${['addCarriagewaySegment', 'carriagewayHalfAt', 'distanceToSegmentSquared', 'insideCarriageway', 'isDividedHalf'].map((n) => fn(keeping, n)).join('\n')}
+    ${fn(stopping, 'onewaySign')}\n${fn(kerbs, 'nearestKerbAt')}
+    return { addCarriagewaySegment, nearestKerbAt };`)();
+  // Lombard's two halves, 9.6 m each, a 2.4 m median between: westbound north of it (-z), eastbound south.
+  const wb = { name: 'Lombard Street', osm_oneway: 'yes', walk_sides: [-1], _twin: true };
+  const eb = { name: 'Lombard Street', osm_oneway: 'yes', walk_sides: [-1], _twin: true };
+  E.addCarriagewaySegment(100, -6, 0, -6, 4.8, wb);
+  E.addCarriagewaySegment(0, 6, 100, 6, 4.8, eb);
+  // The westbound stop's published point, 2.9 m off its half's line toward the median: the nearest
+  // kerb is the median's, and it says so.
+  const k = E.nearestKerbAt(50, -3.1, 25, null, null, 'lombard');
+  assert.ok(k && Math.abs(k.z + 1.2) < 1e-6 && k.median === true, JSON.stringify(k));
+  // The outer kerbs are not.
+  assert.equal(E.nearestKerbAt(50, -9, 25, null, null, 'lombard').median, false);
+  assert.equal(E.nearestKerbAt(50, 9, 25, null, null, 'lombard').median, false);
+  // Without a street asked for (every other caller), nothing is added.
+  assert.equal(E.nearestKerbAt(50, -3.1, 25).median, undefined);
+  // And the stop is moved across its half to the outer kerb, unless the city lists an island there.
+  const stops = kerbs.slice(kerbs.indexOf('\nfunction addTransitStops('), kerbs.indexOf('if (stop.painted)', kerbs.indexOf('\nfunction addTransitStops(')));
+  assert.match(stops, /if \(named && named\.median && stop\.type !== "SI"\)/);
+  assert.match(stops, /named = \{ \.\.\.named, x: ox, z: oz, nx: -named\.nx, nz: -named\.nz, median: false \}/);
+});
+
+test('SFMTA\'s bike lanes the map does not tag are laid on the street they run along, at the right kerb (docs/127)', () => {
+  const stopping = read('20-station-entrances-a-stair-down.js');
+  const B = new Function(`const xy = (lon, lat) => [(lon + 122.43) * 88000, (lat - 37.8) * 111320];
+    ${fn(ramps, 'censusStreetKey')}\n${fn(stopping, 'onewaySign')}\n${fn(keeping, 'isDividedHalf')}
+    ${constant(ramps, 'BIKEWAYS')}\n${fn(ramps, 'applyBikeways')}
+    return { applyBikeways };`)();
+  const line = (lat) => [[-122.43, lat], [-122.428, lat]];
+  const two = { name: 'North Point Street', points: line(37.8) };
+  const one = { name: 'Francisco Street', osm_oneway: 'yes', points: line(37.801) };
+  const half = { name: 'Bay Street', osm_oneway: 'yes', walk_sides: [-1], _twin: true, points: line(37.802) };
+  const tagged = { name: 'Beach Street', cycleway: 'no', points: line(37.803) };
+  const seg = (street, lat, dir) => ({ street, class: 'II', direct: '2W', dir, p: [[-122.43, lat + 0.00002], [-122.428, lat + 0.00002]] });
+  const laid = B.applyBikeways([two, one, half, tagged], { schema: 'kerbside.bikeways/1', segments: [
+    seg('NORTH POINT ST', 37.8, 'E'), seg('NORTH POINT ST', 37.8, 'W'),   // a lane each way: both kerbs
+    seg('FRANCISCO ST', 37.801, 'W'),                                    // against a one-way street: contraflow, its left
+    seg('BAY ST', 37.802, 'W'),                                          // the other half's lane, not this one's
+    seg('BEACH ST', 37.803, 'E')] });                                    // the map says no: the map's word stands
+  assert.equal(laid, 2);
+  assert.deepEqual(two._bikeRecorded, [1, -1]);
+  assert.deepEqual(one._bikeRecorded, [1]);
+  assert.equal(half._bikeRecorded, undefined);
+  assert.equal(tagged._bikeRecorded, undefined);
+  // Read by the cross-section and by the lanes drawn; loaded with the parking.
+  assert.match(fn(ramps, 'cyclewaySides'), /way\._bikeRecorded/);
+  assert.match(ramps, /applyBikeways\(streets, await bikewaysOnce\(\)\)/);
+});

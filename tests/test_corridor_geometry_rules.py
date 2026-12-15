@@ -2919,6 +2919,84 @@ def test_the_page_reads_its_paint_from_the_cross_sections_and_closes_them_to_its
     assert "for (const mark of crossSectionMarks(way, markingPoints, markCutStart) || [])" in js
 
 
+def test_a_row_solved_against_another_width_or_count_is_read_for_its_fixed_bands_only() -> None:
+    """docs/127. Most streets' rows did not close to the width the page draws (the City's Marina:
+    171 of 301 streets painted by the fallback). Lombard's one-way halves were solved against the
+    whole right of way -- kerbs at +-7.48 m, three 4.99 m lanes -- and are drawn 9.9 m; most other
+    rows are "partial", their lane count from the width disagreeing with the map's. Where no row
+    closes as it stands, the row nearest the drawn width gives its fixed bands and the lane rule
+    lays the lanes: the map's count, in what is left."""
+    lombard = {"kind": "street", "name": "Lombard Street", "oneway": "yes", "lanes": 3, "road_m": 14.955,
+               "road_source": "row_minus_footways", "xs": [
+                   [10.0, 7.48, -7.48, "N", "r", [["t", 4.99, "M", 0.8, 1], ["t", 4.99, "M", 0.8, 1], ["t", 4.99, "M", 0.8, 1]]],
+                   [14.0, 7.48, -7.48, "N", "r", [["t", 4.99, "M", 0.8, 1], ["t", 4.99, "M", 0.8, 1], ["t", 4.99, "M", 0.8, 1]]]]}
+    # Partial: the solver's widths said three lanes where the map says two.
+    union = {"kind": "street", "name": "Union Street", "lanes": 2, "road_m": 12.0, "road_source": "curb_geometry",
+             "parking_sides": [1, -1], "xs": [
+                 [10.0, 6.0, -6.0, "S", "p", [["p", 2.3, "N", 0.5, 0, "parallel"], ["t", 2.47, "M", 0.8, -1],
+                                             ["t", 2.47, "M", 0.8, 1], ["t", 2.47, "M", 0.8, 1],
+                                             ["p", 2.3, "N", 0.5, 0, "parallel"]], ["count"]]]}
+    # Narrow, the parking recorded at both kerbs: one lane both ways use, no line down it.
+    casa = {"kind": "street", "name": "Casa Way", "lanes": 2, "road_m": 8.6, "road_source": "curb_geometry",
+            "parking_sides": [1, -1], "xs": [
+                [10.0, 4.3, -4.3, "S", "p", [["p", 2.3, "N", 0.5, 0, "parallel"], ["t", 4.0, "M", 0.8, 0, "shared"],
+                                            ["p", 2.3, "N", 0.5, 0, "parallel"]], ["count"]]]}
+    # Narrow, the parking only the solver's guess: given back, the left kerb's first.
+    guess = dict(casa, name="Guess Way", parking_sides=[])
+    # Drawn narrower than its record (11.8 m on record, 8.1 m drawn by the lane cap): the
+    # narrowness is the drawing's, so no shared lane -- the fallback keeps the map's two lanes.
+    capped = dict(casa, name="Baker Street", road_m=11.8, road_source="row_minus_footways")
+    # A named alley the solver left open: its open band is the lanes' room.
+    alley = {"kind": "street", "name": "Bergen Alley", "road_m": 3.3, "road_source": "curb_geometry",
+             "xs": [[2.0, 1.65, -1.65, "S", "u", [["u", 3.3, "N", 0.0, 0]], ["noroom"]]]}
+    nameless = dict(alley, name=None)
+    result = _run_lanes(f"""
+    const KERB_RENDER_UNIFORM = true;
+    const shape = (w, half) => {{ const b = crossSectionBandsNearMiddle(w, half); if (!b) return null;
+      const marks = []; for (let k = 0; k < b.length - 1; k += 1) marks.push(crossSectionMarkKind(b[k], b[k + 1]));
+      return {{ kinds: b.map((x) => x.kind[0] + (x.dir > 0 ? ">" : x.dir < 0 ? "<" : "") + (x.sub === "shared" ? "=" : "")).join(" "),
+               widths: b.map((x) => +(x.left - x.right).toFixed(2)), marks }}; }};
+    console.log(JSON.stringify({{ lombard: shape({json.dumps(lombard)}, 4.95), union: shape({json.dumps(union)}, 6.0),
+      casa: shape({json.dumps(casa)}, 4.3), guess: shape({json.dumps(guess)}, 4.3), capped: shape({json.dumps(capped)}, 4.05),
+      alley: shape({json.dumps(alley)}, 1.65), nameless: shape({json.dumps(nameless)}, 1.65) }}));
+    """)
+    assert result["lombard"]["kinds"] == "t> t> t>" and result["lombard"]["widths"] == [3.3, 3.3, 3.3]
+    assert result["lombard"]["marks"] == ["lane", "lane"]
+    assert result["union"]["kinds"] == "p t< t> p" and result["union"]["widths"] == [2.3, 3.7, 3.7, 2.3]
+    assert result["union"]["marks"] == [None, "centre", None]
+    assert result["casa"]["kinds"] == "p t= p" and result["casa"]["widths"] == [2.3, 4.0, 2.3]
+    assert result["casa"]["marks"] == [None, None]
+    assert result["guess"]["kinds"] == "t< t> p" and result["guess"]["widths"] == [3.15, 3.15, 2.3]
+    assert result["capped"] is None
+    assert result["alley"]["kinds"] == "t=" and result["alley"]["widths"] == [3.3]
+    assert result["nameless"] is None
+
+
+def test_a_bike_lane_sfmta_records_takes_the_width_the_map_left_to_the_traffic_lanes() -> None:
+    """docs/127. Lanes over 4.5 m were width nothing explained; where SFMTA's Bikeway Network has
+    a class II lane the map does not tag (applyBikeways sets ``_bikeRecorded``), the lane goes in
+    beside the parked cars at that kerb -- only where the traffic lanes still fit beside it."""
+    way = {"kind": "street", "name": "North Point Street", "lanes": 2, "road_m": 14.9, "road_source": "curb_geometry",
+           "parking_sides": [1, -1], "_bikeRecorded": [1, -1], "xs": [
+               [10.0, 7.45, -7.45, "S", "r", [["p", 2.3, "N", 0.5, 0, "parallel"], ["t", 5.15, "M", 0.8, -1],
+                                             ["t", 5.15, "M", 0.8, 1], ["p", 2.3, "N", 0.5, 0, "parallel"]]]]}
+    tight = dict(way, road_m=9.8, xs=[[10.0, 4.9, -4.9, "S", "r", [["p", 2.3, "N", 0.5, 0, "parallel"],
+                                                                   ["t", 2.6, "M", 0.8, -1], ["t", 2.6, "M", 0.8, 1],
+                                                                   ["p", 2.3, "N", 0.5, 0, "parallel"]]]])
+    result = _run_lanes(f"""
+    const KERB_RENDER_UNIFORM = true;
+    const shape = (w, half) => {{ const b = crossSectionBandsNearMiddle(w, half); if (!b) return null;
+      const marks = []; for (let k = 0; k < b.length - 1; k += 1) marks.push(crossSectionMarkKind(b[k], b[k + 1]));
+      return {{ kinds: b.map((x) => x.kind[0]).join(""), widths: b.map((x) => +(x.left - x.right).toFixed(2)), marks }}; }};
+    console.log(JSON.stringify({{ wide: shape({json.dumps(way)}, 7.45), tight: shape({json.dumps(tight)}, 4.9) }}));
+    """)
+    assert result["wide"]["kinds"] == "pbttbp"
+    assert result["wide"]["widths"] == [2.3, 1.7, 3.45, 3.45, 1.7, 2.3]
+    assert result["wide"]["marks"] == ["edge", "edge", "centre", "edge", "edge"]
+    # No room: the record's lane is not squeezed in under the least a traffic lane may be.
+    assert result["tight"]["kinds"] == "pttp"
+
+
 def test_a_crossing_ends_on_the_kerb_the_model_drew_not_on_the_curb_return() -> None:
     """The ray through the city's kerb lines, cast along the crossing, meets the curb return
     at a corner a metre or so beyond the straight kerb the carriageway is drawn to. Each end

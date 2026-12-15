@@ -22,7 +22,7 @@ import { relationsFor, tieBetween } from "./relations.mjs";
 import { createMinds } from "./npc-mind.mjs";
 import { KIND as NPC_KIND, createEngine as createNpcEngine } from "./npc-engine.mjs";
 import { stockOn } from "./pantry.mjs";
-import { attachNeighbourhoods } from "./neighbourhoods.mjs";
+import { attachNeighbourhoods, tractAt } from "./neighbourhoods.mjs";
 import { attachRealHours, everyDay, formatWeek, hoursNote, hoursOfPlace } from "./opening-hours.mjs";
 import { PLACARD, buildHoursPlacard, hoursLines } from "./door-hours.mjs";
 import {
@@ -49,10 +49,10 @@ import { policeSees, seesIt, witnessOf } from "./enforcement.mjs";
 import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
-import { REACT, drivingStyle, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
+import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
-import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, harmNow, junctionAt, signalAt } from "./fleet.mjs";
+import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
@@ -215,7 +215,10 @@ export function bodyFor(person, cache) {
   let height, build, female = null;
   if (age < 18) { height = Math.max(1.0, Math.min(1.85, 0.78 + age * 0.06 + g * 0.05)); build = 0.82 + r() * 0.12; }
   else {
-    female = r() < 0.5;
+    // (Their own sex where their household gave them one -- households.mjs, docs/127; the draw is
+    // made either way, so the rest of a body comes out as it did.)
+    const coin = r();
+    female = person.sex ? person.sex === "f" : coin < 0.5;
     height = adultHeight(female, g);
     build = (female ? 0.9 : 1.0) + (r() - 0.5) * 0.28;
   }
@@ -362,6 +365,17 @@ export async function startCity(ctx) {
   //: while it is held: clock.mjs streetTime.)
   const streetNow = (ms = Date.now()) => CLOCK.game(streetTime(ms));
   const fleetAt = (ms) => fleetTime(CLOCK, clockTime(ms), R.clock.zone);
+  // (docs/128) The turn law (city/turn-rules.json, tools/build_turn_rules.py): posted and mapped
+  // turn bans, by the game's weekday and hour, and turns on red as posted; the Vehicle Code where
+  // nothing is (people.mjs Streets.applyTurnRules, redTurnOK). Read again each game quarter hour.
+  let turnRules = null;
+  const lawClock = () => { const tt = fleetAt(Date.now()); return { day: ((tt.weekday ?? 3) + 6) % 7, hour: (tt.gameMinute ?? 720) / 60 }; };
+  const applyTurnLaw = (streets) => {
+    if (!turnRules || !streets?.applyTurnRules) return;
+    try { streets.ruleClock = lawClock(); streets.turnLaw = streets.applyTurnRules(turnRules, (lon, lat) => ctx.fromLonLat(lon, lat)); } catch (e) { console.warn("turn rules", e); }
+  };
+  optional("city/turn-rules.json").then((j) => { turnRules = j; if (district.streets) applyTurnLaw(district.streets); });
+  setInterval(() => { try { if (district.streets?.ruleBan) district.streets.setRuleClock(lawClock()); } catch {} }, 15000);
   //: Real minutes until game time ``gameMs`` (a deadline, as you live it).
   const realMinutesTo = (gameMs) => (CLOCK.real(gameMs) - clockTime()) / 60000;
 
@@ -515,7 +529,11 @@ export async function startCity(ctx) {
         area: c.l * c.w, floors: 0, door: null, lon: c.c[0], lat: c.c[1], tag: null, inside: null, court: { x, z, a: c.a || 0, l: c.l, w: c.w, s: c.s }, county: data.county });
     }
     const roster = district.roster;
+    // City mode's whole area (module 30 withCityAreaWays): its homes housed round you, not all at
+    // once (fleet.mjs Roster.setRing; 78,000 people planned and drawn for was a gigabyte).
+    if (data.area && R.density?.house_ring_m && !roster.ring) roster.setRing(me(), { house: R.density.house_ring_m, keep: R.density.keep_ring_m ?? R.density.house_ring_m * 1.5 });
     roster.add(places);
+    applyTurnLaw(streets);
     district.streets = streets; district.places = roster.list; district.county = data.county;
     district.workshops = district.places.filter(pl => isWorkshop(R, pl));
     district.people = [...roster.people.values()];
@@ -539,6 +557,16 @@ export async function startCity(ctx) {
     }
     if (!district.city) district.city = new City(R, roster, streets, { seed: region, timeAt: fleetAt, harm, delay });
     else district.city.setStreets(streets);
+    // Whether a place's kerb has one of SFMTA's meters (module 06's inventory), for the meters a
+    // day's driving pays (fleet.mjs City.metersOf). Kept on the place once asked.
+    district.city.meterAt = (pl) => {
+      if (pl._meter === undefined) {
+        const F = pl.front || pl.door || pl, d = ctx.meterNear?.(F.x, F.z, 30);
+        if (d === null || d === undefined) return false;
+        pl._meter = d <= 30;
+      }
+      return pl._meter;
+    };
     // (No car routed through a building: a street mapped with few points runs its straight line
     // across the houses the page has drawn. docs/119.)
     { const t0 = performance.now(), n = streets.closeThroughBuildings((x, z) => Boolean(district.city.footprintAt(x, z)));
@@ -551,6 +579,8 @@ export async function startCity(ctx) {
     district.lotCount = -1; district.lotsAt = -1e9; syncLots(0);
     if (!district.drivers) district.drivers = new Drivers(streets, { ...TRAFFIC, main_green_share: R.traffic?.main_green_share ?? 0.5 });
     else { district.drivers.streets = streets; district.drivers.cars.clear(); district.drivers.boxes.clear(); district.drivers.claims.clear(); }
+    // (A block with this many in a lane is gone round as a jam is: fleet.mjs Drivers.reroute, docs/127.)
+    district.drivers.laneCap = R.density?.lane_block_cap || 0;
     // The visitors' cars: so many to a place by how busy the district is (rules.json density).
     const [clon, clat] = ctx.toLonLat(me().x, me().z);
     const busy = Math.max(R.density?.default?.traffic ?? 1, ...((R.density?.hotspots || []).filter((h0) => clat >= h0.bbox[0] - 0.01 && clat <= h0.bbox[2] + 0.01 && clon >= h0.bbox[1] - 0.01 && clon <= h0.bbox[3] + 0.01).map((h0) => h0.traffic || 1)));
@@ -2917,6 +2947,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: Getting in or out (car-entry.mjs): null, or {into, phase: "walk" | "pose", t, points, path
   //: (the corners walked round to the driver's door), dims, then (what to do when it is over)}.
   let entry = null;
+  //: How near one of SFMTA's meters a car must stop to be at it (a space is about 6 m long).
+  const METER_REACH_M = 9;
   async function enterCar(vehicleId) {
     if (entry) return;
     const w = view;
@@ -2924,6 +2956,9 @@ diffuseColor.rgb *= kbCloth;`);
     if (!a) return;
     const r = await send("drive", { vehicle: vehicleId });
     if (!r.ok) { notify(r.error); return; }
+    // The meter's time, charged as you leave (world.mjs cmd_drive).
+    if (r.meter?.amount) notify(`Meter: ${r.meter.minutes} min parked, ${R.fmt(r.meter.amount)} charged.`);
+    else if (r.meter?.billed) notify(`Meter: ${r.meter.minutes} min parked, ${R.fmt(r.meter.billed)} billed to you (not enough in your account).`);
     const spec = R.vehicles.models[a.attrs.model];
     const at = { x: a.attrs.x ?? me().x, z: a.attrs.z ?? me().z, yaw: a.attrs.yaw ?? faceYaw() };
     const dims = VEHICLE_DIMS[a.attrs.model] || VEHICLE_DIMS.sedan;
@@ -2957,7 +2992,10 @@ diffuseColor.rgb *= kbCloth;`);
   async function exitCar() {
     if (!car.active || entry) return;
     if (Math.abs(car.speed) > 1.2) { notify("Stop first (S, or hold Down): then Enter to get out."); return; }
-    const metered = Boolean(nearestPlace((p) => p.shops.length > 0, 30)) && Boolean(ctx.onRoad(car.x, car.z));
+    // At one of SFMTA's own meters (module 06 parkingMeterNear, its inventory) where they are
+    // known; else, as before, a street with shops on it.
+    const meterAt = ctx.meterNear?.(car.x, car.z, METER_REACH_M);
+    const metered = meterAt != null ? meterAt <= METER_REACH_M && Boolean(ctx.onRoad(car.x, car.z)) : Boolean(nearestPlace((p) => p.shops.length > 0, 30)) && Boolean(ctx.onRoad(car.x, car.z));
     const r = await send("park", { metered, x: car.x, z: car.z, km: car.km, litres: car.litres });
     if (!r.ok) { notify(r.error); return; }
     const a = view.registry.assets.get(car.vehicle);
@@ -2974,7 +3012,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (walkerBlocked(points.door.x, points.door.z, 0.3)) points = carPoints(car, dims, -1);
     ctx.avatarVisible(true);
     entry = { into: false, phase: "pose", t: 0, points, dims, then: () => {
-      notify(metered ? "Parked at a meter: pay it in the City panel, or expect a ticket an hour after it runs out." : "Parked.");
+      notify(metered ? `Parked at a meter: ${R.fmt(r.rate ?? R.enforcement.parking.meter_rate_per_hour)} an hour, charged for the time you stay when you drive off.` : "Parked.");
       refresh();
     } };
     entryMove(entry);
@@ -7263,6 +7301,121 @@ diffuseColor.rgb *= kbCloth;`);
     return out.sort((a, b) => a.d - b.d).slice(0, S.jobs_listed || 40);
   }
   //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
+  //: The streets' blocks: each run of street pieces from one junction (or end) to the next, both
+  //: ways, under one id -- what a "block" is when cars are counted on it. Kept per street graph.
+  const blockIds = new WeakMap();
+  function blocksOf(S) {
+    let out = blockIds.get(S);
+    if (out) return out;
+    out = { of: new Map(), dir: new Map(), blocks: [] };
+    const nb = (a) => { const s0 = new Set(); for (const e of S.edges[a]) if (e.drive || S.edges[e.to]?.some((x) => x.to === a && x.drive)) s0.add(e.to); return s0; };
+    const deg = new Map(), degOf = (a) => { let d = deg.get(a); if (d === undefined) deg.set(a, d = nb(a).size); return d; };
+    for (let a = 0; a < S.nodes.length; a += 1) {
+      if (degOf(a) === 2 || degOf(a) === 0) continue;
+      for (const b0 of nb(a)) {
+        if (out.of.has(`${a}>${b0}`) || out.of.has(`${b0}>${a}`)) continue;
+        const id = out.blocks.length, keys = [];
+        let prev = a, cur = b0, length = 0, lanes = 0, name = null, twoWay = true, guard = 0;
+        for (;;) {
+          const e = S.edges[prev].find((x) => x.to === cur), back = S.edges[cur].find((x) => x.to === prev);
+          length += (e || back).length; lanes = Math.max(lanes, (e || back).lanes || 0); name ||= (e || back).name;
+          if (!(e?.drive && back?.drive)) twoWay = false;
+          keys.push(`${prev}>${cur}`, `${cur}>${prev}`);
+          out.dir.set(`${prev}>${cur}`, 0); out.dir.set(`${cur}>${prev}`, 1);
+          if (degOf(cur) !== 2 || guard++ > 400) break;
+          const next = [...nb(cur)].find((x) => x !== prev);
+          if (next === undefined || next === a) break;
+          prev = cur; cur = next;
+        }
+        for (const k of keys) out.of.set(k, id);
+        const A = S.nodes[a], B = S.nodes[cur];
+        out.blocks.push({ id, name, length, lanes, twoWay, x: (A.x + B.x) / 2, z: (A.z + B.z) / 2 });
+      }
+    }
+    blockIds.set(S, out);
+    return out;
+  }
+  //: (For checks: cars on each block round you -- all of them, the moving ones, and the most in one
+  //: lane -- as the drivers last stepped them. A lane is counted by the lane the car is in.)
+  //: The cars on each block, each way, as the drivers last stepped them: "block:dir" -> n.
+  function blockLoads() {
+    const D = district.drivers, S = district.streets, out = new Map();
+    if (!D?.lastLanes || !S) return out;
+    const B = blocksOf(S);
+    const lane = new Map();
+    for (const [key, list] of D.lastLanes) {
+      const id = B.of.get(key);
+      if (id === undefined) continue;
+      const k = `${id}:${B.dir.get(key) || 0}`;
+      out.set(k, (out.get(k) || 0) + list.length);
+      // (And the fullest lane that way: a queue keeps to one lane of two.)
+      for (const x of list) { const lk = `${k}:${x.lane ?? 0}`, n = (lane.get(lk) || 0) + 1; lane.set(lk, n); if (n > (out.get(`${k}:max`) || 0)) out.set(`${k}:max`, n); }
+    }
+    return out;
+  }
+  //: Legs kept out of sight for the block they would come in on being full (laneGate): the same
+  //: ones every frame, so a car turned away is never let in halfway down the block later.
+  const gatedLegs = new Map();
+  //: Whether a car not yet driven near you may come in on ``route`` at ``d``: not onto a block
+  //: whose lanes that way already hold ``lane_block_cap`` cars each (rules.json density; the
+  //: owner's figure, 2026-12-13: "never more than approx 8 cars in a lane per block"). One turned
+  //: away keeps that leg out of sight (it went another way); none is turned away within
+  //: ``lane_gate_near_m`` of you, where it would be seen not to come.
+  function laneGate(route, d, key, loads, off) {
+    const cap = R.density?.lane_block_cap;
+    if (!cap || !route?.ids || !district.streets) return true;
+    if (gatedLegs.has(key)) return false;
+    if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
+    // The block it comes in on and those it drives into over the next ``lane_gate_ahead_m``: a car
+    // let in behind a full block only lengthens its queue.
+    const B = blocksOf(district.streets), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    let k0 = null;
+    for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
+      const ek = edgeKey(route, i), id = B.of.get(ek);
+      if (id === undefined) continue;
+      const k = `${id}:${B.dir.get(ek) || 0}`, lanes = Math.max(1, B.blocks[id]?.lanes || 1);
+      k0 ??= k;
+      if ((loads.get(k) || 0) >= cap * lanes || (loads.get(`${k}:max`) || 0) >= cap) {
+        if (gatedLegs.size > 6000) gatedLegs.delete(gatedLegs.keys().next().value);
+        gatedLegs.set(key, true); trafficGate.turned += 1;
+        return false;
+      }
+    }
+    if (k0) loads.set(k0, (loads.get(k0) || 0) + 1);
+    return true;
+  }
+  const trafficGate = { turned: 0 };
+  function trafficCount(reach = 300) {
+    const D = district.drivers, S = district.streets, m = me();
+    if (!D?.lastLanes || !S || !m) return null;
+    const B = blocksOf(S), per = new Map();
+    for (const [key, list] of D.lastLanes) {
+      const id = B.of.get(key);
+      if (id === undefined) continue;
+      let r = per.get(id);
+      if (!r) per.set(id, r = { cars: 0, moving: 0, lanes: new Map() });
+      const dir = B.dir.get(key) ? "b" : "f";
+      for (const x of list) {
+        r.cars += 1; if (x.v > 0.5) r.moving += 1;
+        const lk = `${dir}${x.lane ?? 0}`;
+        r.lanes.set(lk, (r.lanes.get(lk) || 0) + 1);
+      }
+    }
+    const near = [];
+    for (const b of B.blocks) {
+      if (b.length < 30 || Math.hypot(b.x - m.x, b.z - m.z) > reach) continue;
+      const r = per.get(b.id);
+      near.push({ id: b.id, name: b.name, length: Math.round(b.length), lanes: b.lanes, twoWay: b.twoWay, cars: r?.cars || 0, moving: r?.moving || 0, laneMax: r ? Math.max(...r.lanes.values()) : 0 });
+    }
+    return { near, me: { x: m.x, z: m.z } };
+  }
+  //: The neighbourhood a place is in (its census tract's: neighbourhoods.mjs), for checks.
+  function tractNameAt(pl) {
+    const roster = district.roster;
+    if (!roster?.toLonLat) return null;
+    const [lon, lat] = Number.isFinite(pl.lon) ? [pl.lon, pl.lat] : roster.toLonLat(pl.x, pl.z);
+    return tractAt(R, lon, lat)?.name || null;
+  }
   function jobsLedger() {
     const staff = cityStaffing();
     return staff ? { day: district.roster.staffedOn ?? null, dealt_ms: district.roster.staffMs ?? null, summary: staff.summary(), rows: staff.rows(), openings: staff.openings() } : null;
@@ -8301,7 +8454,27 @@ diffuseColor.rgb *= kbCloth;`);
   }
 
   // ---- the frame -------------------------------------------------------------------------------
-  let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0;
+  let lastCrowd = 0, lastRefresh = 0, lastStep = 0, lastSave = 0, lastRegion = 0, lastNight = false, lastFrame = 0, lastHousing = 0;
+  //: The homes round you housed and those far off let go (fleet.mjs Roster.houseNear), never one
+  //: whose people or cars are drawn, scanned or driving.
+  function housingStep(now) {
+    const roster = district.roster;
+    // (Every few seconds; every half second while homes round you are still being housed.)
+    if (!roster?.ring || now - lastHousing < (roster.ring.more ? 500 : 4000) || !me()) return;
+    lastHousing = now;
+    const seen = new Set();
+    for (const e of visible.people) seen.add(e.id);
+    for (const v of visible.vehicles) { seen.add(v.id); if (v.owner) seen.add(v.owner); }
+    for (const x of scan.people || []) seen.add(x.p?.id);
+    for (const x of scan.vehicles || []) { seen.add(x.v?.id); if (x.v?.owner) seen.add(x.v.owner); }
+    for (const id of district.drivers?.cars?.keys() || []) seen.add(id);
+    const r = roster.houseNear(me(), seen);
+    if (r && (r.housed || r.dropped)) {
+      district.people = [...roster.people.values()];
+      if (district.city) district.city.housingChanged?.();
+      ctx.log?.(`kerbside: ${r.housed} homes housed round you, ${r.dropped} far ones let go (${roster.people.size} people followed)`);
+    }
+  }
   //: The last pass over what is drawn (solid.mjs): nothing passes through anything; and the grid
   //: that shows it, and the look-ahead, round you (lookahead-grid.mjs: ?lookahead=1).
   // (``?fixes1211=0`` in the address: today's turn boxes, driveways and road keeping off from the
@@ -8389,8 +8562,9 @@ diffuseColor.rgb *= kbCloth;`);
     if (now - lastRegion > 1500) {
       lastRegion = now;
       const data = ctx.regionData();
-      if (data && data.key !== district.key) { try { buildDistrict(data); } catch (error) { console.warn("kerbside: the living city could not build this district", error); district.key = data.key; } }
+      if (data && data.key !== district.key) { try { const t0 = performance.now(); buildDistrict(data); ctx.log?.(`kerbside: the living city built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${district.places.length} places, ${district.roster?.people?.size ?? 0} people, ${district.roster?.vehicles?.size ?? 0} vehicles${data.area ? ` (${data.area} of the area's ways past the window)` : ""}`); } catch (error) { console.warn("kerbside: the living city could not build this district", error); district.key = data.key; } }
     }
+    housingStep(now);
     chooseBooks();
     homeSpawn();
     if (!warming) cityRoom();
@@ -10056,6 +10230,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (reacting.size > 400) for (const [id, q] of reacting) if (now > q.until) reacting.delete(id);
     // The cars: parked where they stand; driving, on their leg.
     const sim = [], vehicles = [], legOf = new Map();
+    let gateLoads = null;
     const parkedAt = (base, spot) => { Object.assign(base, spot); base.moving = false; base.parked = true; return base; };
     const limitAt = (model) => (cls) => {
       const law = cls === "residential" ? (view || world)?.laws?.speed_limit_kmh_residential : null;
@@ -10141,6 +10316,8 @@ diffuseColor.rgb *= kbCloth;`);
       // there -- Drivers ``drawn`` -- and is put on to its day only where it cannot be seen.)
       const gd = railsOn() && !v.bike ? glided.get(v.id) : null, drawn = gd && now - gd.t < 600 && Math.abs(gd.x - focus.x) < SIM_M && Math.abs(gd.z - focus.z) < SIM_M ? gd : null;
       if (off < SIM_M || drawn || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
+        // (Not onto a block already full each way: laneGate.)
+        if (!D.stateOf(v.id) && !drawn && !lockedClose(carsLock, "cars", v.id) && !laneGate(route, lagged, key, gateLoads ??= blockLoads(), off)) continue;
         sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: drawn ? unseenAt(probe.x, probe.z) && hiddenCar(drawn.x, drawn.z, l / 2) : unseenAt(probe.x, probe.z), bike: Boolean(v.bike), drawn });
         legOf.set(v.id, { base, route });
       } else {
@@ -11684,7 +11861,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         const spec = R.vehicles.models[a.attrs.model];
         const spot = p.parked?.[a.id];
         out.push(h("div", {}, h("b", { textContent: `${spec.name} ${a.attrs.plate}` }), ` — ${a.custody}${a.owner !== p.account ? " (borrowed)" : ""}, ${Math.round(a.attrs.odometer_km || 0)} km, ${Math.round(a.attrs.fuel_l ?? 0)} L`),
-          h("div", {}, spot?.metered ? act("Pay meter 1 h", () => send("pay_meter", { vehicle: a.id, hours: 1 })) : null,
+          h("div", {}, spot?.metered ? (spot.auto ? h("small", { textContent: `At a meter for ${Math.max(0, Math.floor((view.now - spot.since) / 60_000))} min: charged as you drive off.` }) : act("Pay meter 1 h", () => send("pay_meter", { vehicle: a.id, hours: 1 }))) : null,
             nearestPlace((x) => x.use === "gas_station", 60) ? act("Fill up", () => send("refuel", { vehicle: a.id, litres: 50 })) : null,
             ...(party.session?.players() || []).map((peer) => { const pid = party.ids.get(peer.id); return pid && a.owner === p.account ? h("span", {}, act(`Lend to ${peer.name}`, () => send("offer", { asset: a.id, to: pid, kind: "loan", hours: 2 })), act(`Sell to ${peer.name}`, () => { const price = Number(prompt(`Price in Credits for ${peer.name}?`, "10000")); return price > 0 ? send("offer", { asset: a.id, to: pid, price: R.money(price) }) : null; })) : null; }),
             a.owner !== p.account ? act("Give it back", () => send("return", { asset: a.id })) : null));
@@ -11762,6 +11939,10 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
         if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
+        // Who they are, in a word (temperament.mjs personalityOf, docs/127).
+        const pers = personalityOf(roster?.people?.get(p.id) || p);
+        if (pers) out.push(h("p", { className: "note", textContent: `${pers.label}: ${PERSONALITIES[pers.type].about}.` }));
+        if (a.meters?.length) out.push(h("p", { className: "note", textContent: `Meters today: ${a.meters.map((m) => `${m.minutes} min${m.name ? ` at ${m.name}` : ""}, ${R.fmt(m.amount)}`).join("; ")}.` }));
         const occ = roster?.occupancy?.get(p.home);
         if (occ) out.push(h("p", { className: "note", textContent: `Their building: ${occ.units === 1 ? "a house" : `${occ.units} homes, ${occ.occupied} lived in`}, ${occ.residents} ${occ.residents === 1 ? "resident" : "residents"}${occ.neighbourhood ? ` (${occ.neighbourhood}, census tract ${occ.tract})` : ""}.` }));
         if (H) out.push(h("p", { className: "note", textContent: `${p.age}, ${a.relation === "head" ? "head of the household" : a.relation}. ${H.size === 1 ? "Lives alone" : `Household of ${H.size} (${H.kind.replace("_", " ")}): ${H.members.filter((m) => m.id !== p.id).map((m) => `${m.name}, ${m.relation}, ${m.age}`).join("; ")}`} — ${H.beds ? `${H.beds}-bed` : "studio"} ${H.label ? `flat ${H.label}` : "house"}, ${H.tenure === "own" ? "owned" : "rented"}${H.garage ? ", with a garage" : ""}.` }));
@@ -12149,6 +12330,30 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     shopCheck: () => ({ floor: floor.state(), prompts: promptsHere().map((q) => q.text), bar: slots.slice(0, BAR), chosen, hand: floor.hand(), trolley: self()?.trolley?.lines || null, money: self()?.money ?? self()?.cash ?? null }),
     shopTake: (sku) => { const it = floor.itemsNear(me(), 60).find((x) => x.sku === sku); return it ? floor.take(it) : Promise.resolve({ ok: false, error: "none on the shelves" }); },
     jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
+    //: (For checks: the cars driving on each block round you -- moving, in each lane -- as the
+    //: drivers last stepped them; docs/127 holds the street's share to 1-2 and a lane to 8.)
+    trafficCount: (reach) => { const t = trafficCount(reach); return t ? { ...t, gated: trafficGate.turned } : null; },
+    //: Who is followed, by neighbourhood: heritage, sex, personality and how many work outside
+    //: their own neighbourhood (docs/127, for checks).
+    peopleMix: () => {
+      const roster = district.roster;
+      if (!roster) return null;
+      const out = {}, hoodOf = (id) => roster.occupancy.get(id)?.neighbourhood || null;
+      const tally = (o, k) => { o[k] = (o[k] || 0) + 1; };
+      for (const p of roster.people.values()) {
+        const h = hoodOf(p.home) || "?", o = out[h] ||= { people: 0, heritage: {}, sex: {}, personality: {}, retrained: 0, works_elsewhere: 0, works: 0 };
+        o.people += 1; tally(o.heritage, p.heritage || "?"); tally(o.sex, p.sex || "?"); tally(o.personality, p.personality || "?");
+        if (p.retrained) o.retrained += 1;
+        const w = p.work && roster.places.get(p.work);
+        if (w && w.use !== "residential") { o.works += 1; const wh = tractNameAt(w); if (wh && wh !== h) o.works_elsewhere += 1; }
+      }
+      return out;
+    },
+    //: The meters' take today from the people near you (fleet.mjs City.meterTake, docs/127).
+    meterTake: () => (district.city ? district.city.meterTake(timeAt(gameNow()).day) : null),
+    //: A new window drawn round you (City mode): the streets' widths there from its drawn kerbs,
+    //: without building the district again (people.mjs Streets.calibrate).
+    refineStreets: () => (district.streets && ctx.kerbAt ? district.streets.calibrate((x, z, ax, az) => ctx.kerbAt(x, z, ax, az, 6)) : 0),
     peopleNow: (doors = false) => visible.people.map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), activity: e.activity || null, indoors: Boolean(e.indoors), dir: e.walk?.dir ?? null, d: e.walk?.d ?? null, pace: e.walk?.pace ?? null,
       lag: e.walk ? district.city?.walkLags.get(e.walk.key)?.lag || 0 : null, tier: e.detail ?? null, ghost: Boolean(e.ghost), behind: e.lagM || 0, door: doors ? personPortal(e.x, e.z, e) : null })), selectSlot, slots: () => ({ slots: slots.slice(), chosen }), pose: () => ({ kind: pose.kind, air: air.y }), prompt: () => promptShown, side: () => side?.kind || null, shopPanel: () => shop.room?.userData.panel || null, counterPoint, seated: () => seated.on, clerkLine: () => clerk.el?.innerText || null,
     carState() {

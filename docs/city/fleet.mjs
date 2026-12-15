@@ -13,13 +13,13 @@
 
 import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
-import { STEADY_STYLE, timeToMeet } from "./temperament.mjs";
+import { STEADY_STYLE, personalityOf, socialOuting, timeToMeet } from "./temperament.mjs";
 import { VEHICLE_DIMS } from "./vehicles.mjs";
 import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX } from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt } from "./people.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
@@ -236,6 +236,8 @@ export class Roster {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
     this.places = new Map(); this.people = new Map(); this.vehicles = new Map(); this.visitors = new Map(); this.commuters = new Map();
     this.homesDone = new Set(); this.list = []; this.work = {}; this.households = new Map(); this.open = []; this.occupancy = new Map();
+    //: Each home's people (ids) and households (ids), for letting a home go (unhouse).
+    this.byHome = new Map(); this.hhByHome = new Map();
     this.saved = { work: { ...(saved?.work || {}) }, npcGroups: Array.isArray(saved?.npcGroups) ? saved.npcGroups : [] };
     this.version = 0; this.dirty = false;
   }
@@ -260,12 +262,61 @@ export class Roster {
     // the district's own vehicles, whose cars go with the job.
     const openNow = Object.keys(this.R.jobs.roles).filter((r) => this.work[r]?.length && !ROLE_VEHICLE[r] && !this.R.jobs.roles[r].outdoor && r !== "student").sort();
     if (openNow.join() !== this.open.join()) { this.open = openNow; for (const p of this.people.values()) p.careerDay = null; }
-    for (const pl of places) if (pl.use === "residential" && !this.homesDone.has(pl.id)) { this.homesDone.add(pl.id); this.house(pl); }
+    for (const pl of places) {
+      if (pl.use !== "residential" || this.homesDone.has(pl.id)) continue;
+      // (Over the whole of City mode's area only the homes round you are housed: housing ring.)
+      if (this.ring && !this.inRing(pl, this.ring.house)) { this.homesWaiting.add(pl.id); continue; }
+      this.homesDone.add(pl.id); this.house(pl);
+    }
     for (const p of this.people.values()) if (p.needsWork) this.employ(p);
     // (More places or people: the jobs are dealt again the next time a day is asked for.)
     this.staffedOn = null;
     this.version += 1;
     return added;
+  }
+  //: Over the whole of City mode's area (docs/127) the homes are housed round where you are, not
+  //: all at once: their people are made the same each time from the home and its flats (ids,
+  //: names, trades and households are the home's), so a home let go and housed again is the same
+  //: people. ``setRing(focus, {house, keep})`` turns it on: homes within ``house`` metres of the
+  //: focus are housed, those past ``keep`` let go -- never one with someone or a car of theirs in
+  //: ``seen`` (the scan's, drawn round you). Every place stays known: the jobs are the area's.
+  setRing(focus, ring) { this.ring = { ...ring, focus: { x: focus.x, z: focus.z } }; this.homesWaiting ??= new Set(); }
+  inRing(pl, m) { const f = this.ring.focus; return Math.abs(pl.x - f.x) < m && Math.abs(pl.z - f.z) < m; }
+  houseNear(focus, seen = null) {
+    if (!this.ring) return { housed: 0, dropped: 0 };
+    this.ring.focus = { x: focus.x, z: focus.z };
+    let housed = 0, dropped = 0;
+    // (So many a call, the nearest first, never past ``budgetMs``: 1,964 homes housed at once
+    // froze the page for a second and a half, 2026-12-13. The rest are housed on the next calls.)
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0, budgetMs = this.ring.budgetMs ?? 12;
+    const f = this.ring.focus, d2 = (pl) => (pl.x - f.x) ** 2 + (pl.z - f.z) ** 2;
+    const due = [];
+    for (const id of this.homesWaiting) { const pl = this.places.get(id); if (pl && this.inRing(pl, this.ring.house)) due.push(pl); }
+    due.sort((a, b) => d2(a) - d2(b));
+    for (const pl of due) {
+      if (housed && typeof performance !== "undefined" && performance.now() - t0 > budgetMs) { this.ring.more = true; break; }
+      this.homesWaiting.delete(pl.id); this.homesDone.add(pl.id); this.house(pl); housed += 1;
+    }
+    if (housed === due.length) this.ring.more = false;
+    if (housed) for (const p of this.people.values()) if (p.needsWork) this.employ(p);
+    for (const id of [...this.homesDone]) {
+      const pl = this.places.get(id);
+      if (!pl || this.inRing(pl, this.ring.keep)) continue;
+      if (this.unhouse(pl, seen)) { this.homesDone.delete(id); this.homesWaiting.add(id); dropped += 1; }
+    }
+    if (housed || dropped) this.version += 1;
+    return { housed, dropped };
+  }
+  //: A home's people and their vehicles let go (housed again later the same: see houseNear) --
+  //: unless one of them, or a car or bike of theirs, is among ``seen``.
+  unhouse(home, seen = null) {
+    const ids = [...(this.byHome.get(home.id) || [])];
+    if (seen && ids.some((id) => seen.has(id) || seen.has(`veh:${id}`) || seen.has(`bike:${id}`))) return false;
+    for (const id of ids) { this.people.delete(id); this.vehicles.delete(`veh:${id}`); this.vehicles.delete(`bike:${id}`); }
+    for (const hid of this.hhByHome.get(home.id) || []) this.households.delete(hid);
+    this.byHome.delete(home.id); this.hhByHome.delete(home.id);
+    this.occupancy.delete(home.id);
+    return true;
   }
   //: The district's jobs on ``day`` (staffing.mjs): each business's positions by what it is and
   //: how big, its workers spread over the businesses to match, the half-yearly changes of job,
@@ -275,18 +326,39 @@ export class Roster {
   restaff(day, players = this.players || []) {
     this.staffedOn = day; this.players = players;
     const began = typeof performance !== "undefined" ? performance.now() : 0;
+    // (Over the whole area, the businesses round you: the homes housed are, and the shops past
+    // them -- their staff living further off -- are not seen. Their staff is not dealt.)
+    const list = this.ring ? this.list.filter((pl) => this.inRing(pl, this.R.density?.staff_ring_m ?? this.ring.house + 200)) : this.list;
     const workers = [];
     for (const p of this.people.values()) {
       if (p.visitor || p.infant || !p.role || ROLE_VEHICLE[p.role] || this.R.jobs.roles[p.role]?.outdoor) continue;
       workers.push(p);
     }
-    const S = this.staff = new Staffing(this.R, this.list, workers, day, { players });
+    const S = this.staff = new Staffing(this.R, list, workers, day, { players });
     for (const p of workers) {
       const w = S.workOf(p.id);
       if (!w) continue;
-      const changed = p.work !== w.place;
+      const changed = p.work !== w.place || p.role !== w.role;
+      // (Moved to another trade where a shop was short of one -- staffing.mjs fillShortages: in
+      // that trade from today, its shifts and its uniform.)
+      if (w.role !== p.role && this.R.jobs.roles[w.role]) {
+        const spec = this.R.jobs.roles[w.role];
+        p.role = w.role; p.retrained = w.retrained || null; p.shift = p.shift % Math.max(1, spec.shifts.length); if (spec.uniform) p.uniform = spec.uniform;
+      }
       p.work = w.place; p.needsWork = false; p.position = w.position; p.title = w.title; p.pay = w.pay; p.jobSince = w.since;
       if (changed) { p._days = null; p._plans = null; }
+    }
+    // The commuters who come in to work (``pattern: "works"``) take the seats still open, from
+    // outside the area; the rest work where they always did (visitorPlan).
+    // (Seats with room: not the month's vacancies, which stay listed for the players.)
+    const office = new Set(S.S.retrain?.office_roles || []);
+    const open = S.slots.filter((o) => !office.has(o.role)).map((o) => ({ place: o.place, title: o.title, open: Math.max(0, o.need - o.vacant - o.held.length) })).filter((o) => o.open > 0)
+      .sort((a, b) => hash32(a.place, a.title, "seat") - hash32(b.place, b.title, "seat"));
+    let k = 0;
+    for (const c of [...this.commuters.values()].filter((c) => c.pattern === "works").sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      while (k < open.length && open[k].open <= 0) k += 1;
+      if (k >= open.length) { c.work = null; continue; }
+      c.work = open[k].place; c.title = open[k].title; open[k].open -= 1;
     }
     this.staffMs = typeof performance !== "undefined" ? Math.round(performance.now() - began) : 0;
     return S;
@@ -322,6 +394,9 @@ export class Roster {
     let followed = 0;
     for (const hh of kept) {
       this.households.set(hh.id, hh);
+      let hs = this.hhByHome.get(home.id);
+      if (!hs) this.hhByHome.set(home.id, hs = new Set());
+      hs.add(hh.id);
       const cut = new Set();
       for (const m of hh.members) {
         const id = `npc:${home.id}:${m.k}`, r = rng(id, "person");
@@ -346,9 +421,17 @@ export class Roster {
           base: { id, role, shift, age: m.age, home: home.id } };
         p.rides = !p.drives && m.mode === "bike";
         if (m.heritage) p.heritage = m.heritage;
+        if (m.sex) p.sex = m.sex;
         if (tract) p.tract = tract.tract;
+        // Who they are (temperament.mjs personalityOf, docs/127): the sociable go out more, the
+        // homebodies less.
+        const pers = personalityOf(p);
+        p.personality = pers.type; p.outgoing = outgoing * socialOuting(pers); p.thrift = pers.thrift;
         followed += 1;
         this.people.set(id, p);
+        let mine = this.byHome.get(home.id);
+        if (!mine) this.byHome.set(home.id, mine = new Set());
+        mine.add(id);
         this.employ(p);
         if (p.drives) {
           const model = ROLE_VEHICLE[role] || mixPick(rng(id, "car"), PRIVATE_MIX);
@@ -1161,7 +1244,7 @@ export class City {
     if (plan) return plan;
     if (!p.visitor) this.roster.today?.(p, t.day);
     plan = p.visitor ? this.visitorPlan(p, t) : this.residentPlan(p, t);
-    if (this.plans.size > 120000) this.plans.delete(this.plans.keys().next().value);
+    if (this.plans.size > (this.R.density?.plans_max ?? 120000)) this.plans.delete(this.plans.keys().next().value);
     this.plans.set(key, plan);
     return plan;
   }
@@ -1697,9 +1780,41 @@ export class City {
     if (bike) assets.push({ kind: "bike", label: "Bicycle", value: R.money(450) });
     if (owns && p.relation === "head") assets.push({ kind: "home", label: hh.label ? `Flat ${hh.label}` : "House", value: owns });
     const books = p.base && !p.infant ? booksOf(R, p.base, t.day, weekdayOfDay, { rent: hh?.tenure === "own" ? Math.round((rent || 0) * 0.55) : rent, adults, assets, open: roster.open }) : null;
-    return { household: hh ? { id: hh.id, kind: hh.kind, size: hh.size, label: hh.label, beds: hh.beds, tenure: hh.tenure, garage: hh.garage,
+    const meters = this.metersOf(plan);
+    return { meters, household: hh ? { id: hh.id, kind: hh.kind, size: hh.size, label: hh.label, beds: hh.beds, tenure: hh.tenure, garage: hh.garage,
       members: hh.members.map((m) => ({ name: `${m.first} ${m.surname}`, relation: m.relation, age: m.age, id: `npc:${p.home}:${m.k}` })) } : null,
       relation: p.relation || null, age: p.age, routine: type, career, books, travel: p.car ? "drive" : p.bike ? "bike" : "walk", milestones: stops, next };
+  }
+  //: The meters a day's driving paid (docs/127): each stop driven to whose kerb has one of SFMTA's
+  //: meters (``meterAt``, set by the view from the meters' inventory), charged by the minutes the
+  //: car stood there at the meter's rate -- as the player is (world.mjs meterOnLeaving). Not home,
+  //: not a garage. [{place, minutes, amount}]
+  metersOf(plan) {
+    const at = this.meterAt, P = this.roster.places;
+    if (!at || !plan?.segs) return [];
+    const rate = this.R.enforcement?.parking?.meter_rate_per_hour || 0, out = [];
+    const segs = plan.segs;
+    for (let i = 0; i < segs.length; i += 1) {
+      const s = segs[i];
+      if (s.kind !== "go" || s.mode !== "drive" || !s.vehicle || s.cab || !s.to) continue;
+      const pl = P.get(s.to);
+      if (!pl || (pl.use === "residential" && !pl.shops?.length) || pl.garage || !at(pl)) continue;
+      const leave = segs.slice(i + 1).find((x) => x.kind === "go" && x.mode === "drive" && x.vehicle === s.vehicle);
+      const minutes = Math.round((leave ? leave.t0 : Math.min(1440, s.t1 + 60)) - s.t1);
+      if (minutes < 1) continue;
+      out.push({ place: s.to, name: pl.name || null, minutes, amount: Math.round(rate * minutes / 60) });
+    }
+    return out;
+  }
+  //: The meters' take from the people whose days are planned for ``day`` (those near you): how
+  //: many cars, their minutes and what they paid SFMTA.
+  meterTake(day) {
+    let cars = 0, minutes = 0, amount = 0;
+    for (const [key, plan] of this.plans) {
+      if (!key.endsWith(`:${day}`)) continue;
+      for (const m of this.metersOf(plan)) { cars += 1; minutes += m.minutes; amount += m.amount; }
+    }
+    return { day, cars, minutes, amount };
   }
   //: A taxi from one place to another: out to the kerb, waiting there while the cab comes in from
   //: a few hundred metres off, the ride (in the cab, out of sight), and in at the other end while
@@ -1864,7 +1979,9 @@ export class City {
     if (works) {
       const w = rng(this.seed, p.id, "workplace"), at = (6.6 + w() * 2.6) * 60 + (r() - 0.5) * 20, leave = (15.8 + w() * 3) * 60 + (r() - 0.5) * 20;
       const pool = places.length && (w() < 0.7 || !homes.length) ? places : homes, [g1, g2] = ends();
-      trips.push({ at, visit: pick(w, pool).id, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
+      // (To the shop that had a seat open for them, where they were given one: Roster.restaff.)
+      const seat = p.work && this.roster.places.get(p.work) ? p.work : null, drawn = pick(w, pool).id;
+      trips.push({ at, visit: seat || drawn, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
     }
     // (A stop at a shop is at one open then -- its real hours or its kind's typical week,
     // opening-hours.mjs: three looked at, else they drive on through.)
@@ -2818,8 +2935,22 @@ export class City {
   //: held up by the whole district at once: null until the pass is done.
   scanBegin(ms, focus, reach, parkedReach = 180) {
     this.through ??= 1;
+    // Over the whole of City mode's area (docs/127) the residents are many times one district's:
+    // only those whose home or work is within ``scan_ring_m`` past the reach are looked at -- the
+    // rest are at home, at work or on their way in another neighbourhood, and their days are not
+    // planned (a plan for every one of 78,000 was a gigabyte). Visitors and commuters, who come in
+    // from the area's edge, are looked at as before.
+    const ring = this.R.density?.scan_ring_m ?? 0;
+    let residents = [...this.roster.people.values()], cars = [...this.roster.vehicles.values()];
+    if (ring > 0 && residents.length > (this.R.density?.scan_ring_over ?? 30000)) {
+      const pl = this.roster.places, lim = reach + ring;
+      const close = (id) => { const q = id && pl.get(id); return Boolean(q) && Math.abs(q.x - focus.x) < lim && Math.abs(q.z - focus.z) < lim; };
+      residents = residents.filter((p) => close(p.home) || close(p.work));
+      const kept = new Set(residents.map((p) => p.id));
+      cars = cars.filter((v) => !this.roster.people.has(v.owner) || kept.has(v.owner));
+    }
     this._scan = { t: this.timeAt(ms), focus: { x: focus.x, z: focus.z }, reach, parkedReach, people: [], vehicles: [],
-      P: [...this.roster.people.values(), ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: [...this.roster.vehicles.values()], i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map() };
+      P: [...residents, ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: cars, i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map() };
   }
   scanMore(budget = 2500, whole = false) {
     const S = this._scan;
@@ -2995,7 +3126,14 @@ export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6
   // before it ends -- the car signals, eases off and waits for a gap, and short of the end stops
   // rather than be carried into the next lane; after ``merge_wait_s`` waiting it takes a tighter gap.
   signal_lead_s: 1.2, signal_turn_m: 40, merge_look_m: 120, merge_wait_s: 5,
-  lane_change_s: 2.5, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
+  // (docs/128) A change is eased over the road it takes at the car's speed for ``lane_change_s``
+  // and never less than ``change_min_m`` (some four car lengths: at a crawl it is a long slow
+  // slant, not a slide sideways), begun at ``change_min_v`` and over; never begun where it would
+  // not be over ``solid_m`` short of the next junction's box where its approach has turn lanes
+  // marked (the solid lane line of the approach: docs/126 laneLineApproach), ``clear_m`` (out of
+  // the crosswalk) elsewhere -- a turn the car cannot get into its lane for in time is not made:
+  // it goes straight on, and the way is planned again from there.
+  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
   // Going round (after the steering behaviours of Godot's and GDQuest's toolkits: arrive, avoid):
   // what stands in the lane -- someone, a crashed car, your car -- for ``dodge_after_s`` is gone
   // round at ``dodge_speed``, ``dodge_clear_m`` clear of it, a metre sideways for every
@@ -3071,19 +3209,64 @@ export function laneDropAhead(route, i, d, look = TRAFFIC.merge_look_m) {
   }
   return null;
 }
+//: The segment of ``route`` a car's lane (``st.lane``) is counted on, brought up to where it is
+//: now (docs/128): over each vertex passed its lane is the one it leads into (people.mjs laneInto:
+//: a left turn into the leftmost lane, a right into the kerb lane, on in the same lane), and the
+//: lane it came from is kept for the corner behind it. Returns the segment.
+export function laneSync(st, route) {
+  // (Where it is has not moved since: as it was -- the side function is asked many times a step.)
+  if (st.segRoute === route && st.seg !== undefined && st.syncD === st.d) return st.seg;
+  const i = segOf(route, st.d);
+  st.syncD = st.d;
+  if (st.segRoute !== route || st.seg === undefined || i < st.seg || i - st.seg > 40) {
+    if (st.segRoute === route && st.seg !== undefined && i < st.seg) st.seg = i;
+    else { st.segRoute = route; st.seg = i; st.prevLane = st.lane; st.prevFrom = st.from; st.prevSeg = undefined; }
+    return i;
+  }
+  for (let v = st.seg + 1; v <= i; v += 1) {
+    st.prevLane = st.lane; st.prevFrom = st.lt < 1 ? st.from : st.lane; st.prevSeg = v - 1;
+    st.lane = laneInto(route, v, st.lane);
+    st.from = st.lt < 1 ? laneInto(route, v, st.from) : st.lane;
+  }
+  st.seg = i;
+  return i;
+}
+//: The lane a car in ``lane`` on segment ``on`` is in on segment ``i``: led into it over the
+//: vertices between, or (the segment just behind) the lane it came from.
+export function laneOn(st, route, i, from, on) {
+  const lane = from ? st.from : st.lane;
+  if (i === on) return lane;
+  // (Behind it: the lane it came along -- as far back as the corner and a taper reach.)
+  if (i < on) return st.prevSeg !== undefined && i <= st.prevSeg ? (from ? st.prevFrom : st.prevLane) ?? lane : lane;
+  let j = lane;
+  for (let v = on + 1; v <= i; v += 1) j = laneInto(route, v, j);
+  return j;
+}
 //: A car's own side of the street (for alongRoute): the lane it is in, or on its way across to
 //: the next over (``lt`` 0..1), eased.
 export function laneSide(st) {
+  // (Each segment's answer kept while nothing it depends on changes: alongRoute asks it for the
+  // segments either side of every gentle vertex within a taper's reach, many times a step.)
+  const M = { route: null, on: -1, lane: -1, from: -1, lt: -1, dodge: 0, pl: -1, pf: -1, ps: -1, at: [] };
   const side = (half, cls, park, i, route) => {
     // (``dodge``: swung out so far to go round what stands in the lane.)
-    const b = laneOffset(half, cls, park, i, route, st.lane) + (st.dodge || 0);
-    if (!(st.lt < 1)) return b;
-    const a = laneOffset(half, cls, park, i, route, st.from) + (st.dodge || 0), u = Math.max(0, st.lt);
-    return a + (b - a) * u * u * (3 - 2 * u);
+    // (Its lane on this segment: on the one it is on, its own; on those before and after it, the
+    // lane its own leads from and into -- a turn's way out in the lane for it: laneInto.)
+    const on = laneSync(st, route), dodge = st.dodge || 0;
+    if (M.route !== route || M.on !== on || M.lane !== st.lane || M.from !== st.from || M.lt !== st.lt || M.dodge !== dodge || M.pl !== st.prevLane || M.pf !== st.prevFrom || M.ps !== st.prevSeg) {
+      M.route = route; M.on = on; M.lane = st.lane; M.from = st.from; M.lt = st.lt; M.dodge = dodge; M.pl = st.prevLane; M.pf = st.prevFrom; M.ps = st.prevSeg; M.at.length = 0;
+    } else if (M.at[i] !== undefined) return M.at[i];
+    const b = laneOffset(half, cls, park, i, route, laneOn(st, route, i, false, on)) + dodge;
+    if (!(st.lt < 1)) return (M.at[i] = b);
+    const a = laneOffset(half, cls, park, i, route, laneOn(st, route, i, true, on)) + dodge, u = Math.max(0, st.lt);
+    return (M.at[i] = a + (b - a) * u * u * (3 - 2 * u));
   };
   // (How early it begins a turn: people.mjs alongRoute, TURN_LEAD; and its body, for the
   // turn's plan: planTurn.)
   side.lead = st.lead || 0;
+  // (Where, on a street the same either side, its lane steps: only at the vertex behind it that it
+  // last passed, when it changed lanes since -- laneOn; people.mjs taperAt.)
+  side.stepsAt = (v, route) => st.segRoute === route && st.prevSeg !== undefined && v === st.prevSeg + 1;
   side.bodyLength = st.len || 4.5;
   side.bodyWidth = st.wid || 1.9;
   return side;
@@ -3276,12 +3459,12 @@ export class Drivers {
         st = { key: c.key, d, v: cameAsDrawn ? 0 : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
-        st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, (plan.n[i0] || 1) - 1)) : 0;
-        st.lt = 1; st.nextLook = 0; st.dodge = 0;
+        st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, laneCount(c.route, i0) - 1)) : 0;
+        st.lt = 1; st.nextLook = 0; st.dodge = 0; st.seg = i0; st.segRoute = c.route; st.prevLane = st.lane;
         // (A bicycle keeps the bike lane, or the kerb's edge of a shared one.)
         st.lead = c.bike ? 0 : turnLead(c.length || 4.5);
         st.len = c.length || 4.5; st.wid = c.width || 1.9;
-        st.side = c.bike ? (half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge : laneSide(st);
+        st.side = c.bike ? Object.assign((half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge, { taper: true }) : laneSide(st);
         st.bike = Boolean(c.bike);
         st.dodgeTo = 0; st.hold = null; st.holdT = 0; st.backUp = 0;
         this.cars.set(c.id, st);
@@ -3475,6 +3658,8 @@ export class Drivers {
       if (!list) lanesOn.set(key, list = []);
       list.push({ id: c.id, along: st.d - c.route.s[i], lane: st.lane, from: st.lt < 1 ? st.from : st.lane, length: c.length, v: st.hit ? 0 : st.v, stood: st.hit ? 1e6 : st.stood || 0 });
     }
+    // (Kept for the traffic count: view.mjs trafficCount, block by block.)
+    this.lastLanes = lanesOn;
     // Two cars closing on each other: where both routes take them in the next moments (a thing
     // with no route -- your car, a bus at its stop -- stands where it is); if they would meet,
     // the one in front is moved on (the one behind brakes, as ever).
@@ -3532,11 +3717,19 @@ export class Drivers {
       const J = this.junctionAhead(c, st);
       const dodging = st.dodgeTo !== 0 || Math.abs(st.dodge) > 0.02;
       // (Over as it goes forward: stood still it does not slide sideways into the next lane.)
-      if (st.lt < 1) st.lt = Math.min(1, st.lt + (dt / T.lane_change_s) * (st.v < 0.3 ? 0 : Math.min(1, st.v / 2)));
+      // (By the road gone, over at least the length it began with, and at a speed gathered since
+      // no faster sideways than its time allows: docs/128.)
+      if (st.lt < 1) st.lt = Math.min(1, st.lt + (Math.max(0, st.v) * dt) / Math.min(T.change_max_m, Math.max(st.changeLen || T.change_min_m, st.v * (st.changeS || T.lane_change_s))));
       else if (tsec >= st.nextLook && !(J && st.d > J.s - J.box - c.length / 2 - 6)) {
         st.nextLook = tsec + 1;
         if (!dodging && !c.bike) this.pickLane(c, st, lanesOn, blockers, people, tsec);
         if (!c.bike) this.lookAhead(c, st, lanesOn, tsec);
+      } else if (J && !c.bike && tsec >= (st.nextMiss || 0)) {
+        // (docs/128) Near the junction no lane is picked: one that turns there out of the wrong
+        // lane -- queued up to it, or a short block after the last one -- goes on straight
+        // instead, and the trip is planned again from there.
+        st.nextMiss = tsec + 0.5;
+        if (this.wrongLaneForTurn(c, st)) this.lookAhead(c, st, lanesOn, tsec);
       }
       // Waiting for a gap to get over (into the lane for its turn): eased off, to let one by.
       if (st.waiting) target = Math.min(target, limit * 0.7);
@@ -3586,6 +3779,16 @@ export class Drivers {
         const [ax, az] = c.route.pts[P.i0 - 1], [bx, bz] = c.route.pts[P.i0];
         const light = signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T);
         if (light === "green" || toLine < -0.5) continue;
+        // (docs/128) A turn on red where the law lets it (right; left one-way onto one-way; not
+        // where posted): a full stop at the line, as at a stop sign, then on when the way is clear.
+        if (light === "red" && this.redTurnOK(c, P)) {
+          const rk = `${P.key}:red`;
+          if (st.stopped.has(rk)) continue;
+          if (toLine < 0.8 && st.v < 0.4) { if (!st.waitUntil) st.waitUntil = tsec + T.stop_sign_s; if (tsec >= st.waitUntil) { st.stopped.add(rk); st.waitUntil = 0; this.tally.turns_on_red = (this.tally.turns_on_red || 0) + 1; continue; } }
+          const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
+          if (v < target) { target = v; reason = "red light"; }
+          break;
+        }
         const stopping = st.v * st.v / (2 * T.brake);
         if (light === "amber" && stopping > toLine + 1) continue;   // too close to stop: through on amber
         const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
@@ -3624,7 +3827,7 @@ export class Drivers {
         if (!entered) {
           const stopping = st.v * st.v / (2 * T.brake);
           const light = J.kind === "signal" ? signalAt(this.streets, J.node, Math.atan2(J.inU[0], J.inU[1]), tsec, T) : null;
-          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1);
+          free = J.kind === "stop" ? st.stopped.has(J.key) : light === "green" || (light === "amber" && stopping > toLine + 1) || (light === "red" && st.stopped.has(`${J.key}:red`));
           // Never into a junction it cannot get out of: the way out on the far side stood full.
           if (free && toLine < 30 && J.end + c.length < c.route.length) {
             const out = alongRoute(c.route, J.end + c.length / 2 + 1, st.side), ox = -Math.sin(out.yaw), oz = -Math.cos(out.yaw);
@@ -3810,7 +4013,7 @@ export class Drivers {
         let met = false;
         for (let far = c.length * 0.7; far <= need && st.d + far < c.route.length && !met; far += 2.4) {
           // (Changing lanes, it will be further over by then.)
-          if (lt0 < 1) st.lt = Math.min(1, lt0 + far / Math.max(2, st.v) / T.lane_change_s);
+          if (lt0 < 1) st.lt = Math.min(1, lt0 + far / (st.changeLen || T.change_min_m));
           const q = alongRoute(c.route, st.d + far, st.side), mine = bodies(q, c.length, w);
           st.lt = lt0;
           const t = far / Math.max(2, st.v);
@@ -4267,7 +4470,7 @@ export class Drivers {
   //: and the least crowded; one lane over at a time, and only into a gap there.
   pickLane(c, st, lanesOn, blockers = [], people = [], tsec = 0) {
     const route = c.route, i = segOf(route, st.d), n = laneCount(route, i), T = this.T;
-    const turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
+    let turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
     // The turn coming up, signalled from signal_turn_m before it (and the lane change that is
     // under way left to finish signalling first).
     const toTurn = turn ? turn.dist + route.s[i + 1] - st.d : Infinity;
@@ -4304,11 +4507,36 @@ export class Drivers {
     // A lane that ends ahead: never moved into, and left before it ends (merge_look_m).
     const drop = laneDropAhead(route, i, st.d, T.merge_look_m);
     if (drop) for (let k = drop.n; k < n; k += 1) crowd[k] += 6;
-    let want = chooseLane({ n, cur, turn, crowd });
+    // (docs/128) The road a change takes at this speed, and the road left for one before the
+    // solid line short of the next junction's box; the lanes the map marks for the move there
+    // (several may turn together); and how far before its turn a car must be making for the lane.
+    // (Across a wide lane it takes longer: the body never slides sideways faster than side_ms at
+    // the middle of the change -- 1.5 times the mean, eased as it is.)
+    const across = (j) => Math.abs(laneOffset(half, cls, park, i, route, j) - laneOffset(half, cls, park, i, route, cur));
+    const secsFor = (j) => Math.max(T.lane_change_s, (1.5 * across(j)) / T.side_ms);
+    const changeFor = (j) => Math.min(T.change_max_m, Math.max(T.change_min_m, st.v * secsFor(j)));
+    let changeLen = changeFor(Math.min(n - 1, cur + 1) === cur ? Math.max(0, cur - 1) : cur + 1);
+    const isJ = (node) => junctionAt(this.streets, node) !== null;
+    const move = moveAhead(route, i, isJ);
+    // (A turn inside a junction drawn as several nodes is this junction's turn, not one a block on.)
+    if (move && move.side && turn && turn.vertex === move.at && turn.blocks > 0) turn = { ...turn, blocks: 0 };
+    // (The solid line is painted only up to a junction whose approach has turn lanes marked;
+    // elsewhere a change is only kept out of the box and the crosswalk before it: clear_m.)
+    const solid = move && parseTurnLanes(route.turns?.[move.v - 1]) ? T.solid_m : T.clear_m;
+    const room = move ? route.s[move.v] - this.boxOf(route.ids[move.v]) - solid - st.d : Infinity;
+    const markedOn = move && laneCount(route, move.v - 1) === n ? turnLanesAt(route, move.v - 1, move.side < 0 ? "left" : move.side > 0 ? "right" : "through") : null;
+    const allowed = markedOn && (move.v === i + 1 || route.s[move.v] - st.d < T.merge_look_m) ? markedOn : null;
+    const lanesAway = turn ? Math.abs((turn.side < 0 ? n - 1 : 0) - cur) : 0;
+    const need = solid + 12 + changeLen * Math.max(1, lanesAway) + (move ? this.boxOf(route.ids[move.v]) : 0);
+    let want = chooseLane({ n, cur, turn, crowd, allowed, need });
     if (drop && want > drop.n - 1) want = drop.n - 1;
     const merging = Boolean(drop && cur > drop.n - 1);
+    if (want !== cur) changeLen = changeFor(cur + Math.sign(want - cur));
+    // (Out of a lane that ends: over before its end, however short the road left.)
+    if (merging) changeLen = Math.min(changeLen, Math.max(T.change_min_m * 0.6, drop.at - st.d - c.length));
     if (merging) { st.mergeEnd = drop.at; st.mergeTo = drop.n - 1; st.mergeSince ??= tsec; } else { st.mergeEnd = null; st.mergeSince = null; }
     st.waiting = false;
+    if (globalThis.__dbg === c.id) console.error('DBG0', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, v: +st.v.toFixed(2), allowed }));
     if (want === cur) {
       st.lane = st.from = cur;
       if (st.signalFor === "lane") { st.signal = 0; st.signalFor = null; }
@@ -4319,7 +4547,20 @@ export class Drivers {
     const dir = next > cur ? -1 : 1;
     if (st.signal !== dir || st.signalFor !== "lane" || st.signalTo !== next) { st.signal = dir; st.signalFor = "lane"; st.signalTo = next; st.signalSince = tsec; }
     // (Still not in the lane for the turn at the end of its box: it will go on straight -- lookAhead.)
-    const missed = () => { if (turn && turn.blocks === 0 && toTurn < T.miss_turn_m && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
+    // (docs/128: and as soon as there is no longer the road to get over before the solid line --
+    // never across the lanes in the junction.)
+    const late = room < changeLen * Math.abs(want - cur);
+    if (globalThis.__dbg === c.id) console.error('DBG', tsec.toFixed(2), st.d.toFixed(1), JSON.stringify({ cur, want, n, turn, move, room: +room.toFixed(1), changeLen, late, toTurn: +toTurn.toFixed(1), v: +st.v.toFixed(2) }));
+    const missed = () => { if (turn && turn.blocks === 0 && (toTurn < T.miss_turn_m || late) && globalThis.__kerbsideFixes1211 !== false) st.missTurn = turn.vertex; };
+    if (late && !merging) {
+      if (turn && turn.blocks === 0) { this.tally.too_late_for_lane = (this.tally.too_late_for_lane || 0) + 1; missed(); }
+      else if (allowed) this.tally.marked_lane_missed = (this.tally.marked_lane_missed || 0) + 1;
+      st.waiting = false;
+      if (st.signalFor === "lane") { st.signal = 0; st.signalFor = null; }
+      return;
+    }
+    // (Not from a stand: over as it goes forward, at a walking pace and more.)
+    if (st.v < T.change_min_v && !merging) { st.waiting = Boolean(turn && turn.blocks === 0); return; }
     if (tsec - (st.signalSince ?? tsec) < T.signal_lead_s) {
       st.waiting = merging || Boolean(turn && (turn.blocks === 0 || turn.dist < 90));
       missed();
@@ -4340,7 +4581,7 @@ export class Drivers {
         return;
       }
     }
-    st.from = cur; st.lane = next; st.lt = 0;
+    st.from = cur; st.lane = next; st.lt = 0; st.changeLen = changeLen; st.changeS = secsFor(next);
   }
   //: Where what a car is going round is now (it may have walked off, or driven away): its place,
   //: or null when it is gone.
@@ -4441,6 +4682,35 @@ export class Drivers {
   //: The block after the next junction, looked at before it is turned into: stood full back to
   //: its start (a jam), the rest of the trip is planned again round it -- the same trip, by other
   //: streets, from that junction on; nobody piles in behind a jam they could see.
+  //: Whether the move a car makes through passage ``P`` (passages) may be made on a red: a right
+  //: or a left the streets' turn law allows there (Streets.redTurnOK; docs/128).
+  redTurnOK(c, P) {
+    const ids = c.route.ids, pts = c.route.pts;
+    if (!ids || !this.streets.redTurnOK || !(P.i0 > 0) || !(P.i1 + 1 < pts.length)) return false;
+    const u = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+    const move = turnOf(u(pts[P.i0 - 1], pts[P.i0]), u(pts[P.i1], pts[P.i1 + 1]));
+    if (move !== "R" && move !== "L") return false;
+    if (!(ids[P.i0 - 1] >= 0) || !(ids[P.i0] >= 0)) return false;
+    return this.streets.redTurnOK(ids[P.i0 - 1], ids[P.i0], move, ids[P.i1], ids[P.i1 + 1]);
+  }
+  //: A turn at the next junction, the car short of its box and not in a lane it may turn from
+  //: (the map's marks for the move, else the kerb lane for a right, the leftmost for a left):
+  //: marked missed (st.missTurn) and true.
+  wrongLaneForTurn(c, st) {
+    const route = c.route, ids = route.ids;
+    if (!ids || st.missTurn !== undefined || st.lt < 1) return false;
+    const i = segOf(route, st.d), n = laneCount(route, i);
+    if (n <= 1) return false;
+    const turn = turnAhead(route, i, (node) => junctionAt(this.streets, node) !== null);
+    if (!turn || turn.blocks !== 0 || !turn.side) return false;
+    const v = turn.vertex;
+    if (!(v > 0 && v < route.s.length - 1) || st.d > route.s[v] - this.boxOf(ids[v]) - 1) return false;
+    const cur = Math.min(st.lane, n - 1), marked = turnLanesAt(route, i, turn.side < 0 ? "left" : "right");
+    const proper = marked && marked.length ? marked : [turn.side < 0 ? n - 1 : 0];
+    if (proper.includes(cur)) return false;
+    st.missTurn = v; this.tally.missed_near_box = (this.tally.missed_near_box || 0) + 1;
+    return true;
+  }
   lookAhead(c, st, lanesOn, tsec) {
     const T = this.T, route = c.route, { s, ids, pts } = route;
     // A turn missed (turn boxes, docs/118): not in the lane for it by the end of its box -- still
@@ -4469,7 +4739,14 @@ export class Drivers {
       const key = `${ids[j]}>${ids[j + 1]}`;
       const lanes = laneCount(route, j), on = (lanesOn.get(edgeKey(route, j)) || []).filter((o) => o.v < 0.7 && o.id !== c.id);
       const long = on.filter((o) => o.stood > T.jam_min_s).length * 6.5 / lanes >= T.jam_share * (s[j + 1] - s[j]);
-      const jam = on.length >= T.jam_cars * lanes && (long || on.some((o) => o.along < T.jam_tail_m) || on.filter((o) => o.stood > T.jam_stood_s).length >= T.jam_cars * lanes);
+      // (And a block with ``laneCap`` in one of its lanes already: full, whether moving or not --
+      // the owner's "never more than approx 8 cars in a lane per block", docs/127.)
+      let full = false;
+      if (this.laneCap) {
+        const per = new Map();
+        for (const o of lanesOn.get(edgeKey(route, j)) || []) { if (o.id === c.id) continue; const n = (per.get(o.lane) || 0) + 1; per.set(o.lane, n); if (n >= this.laneCap) { full = true; break; } }
+      }
+      const jam = full || (on.length >= T.jam_cars * lanes && (long || on.some((o) => o.along < T.jam_tail_m) || on.filter((o) => o.stood > T.jam_stood_s).length >= T.jam_cars * lanes));
       if (jam) this.jams.set(key, tsec + T.jam_known_s);
       if (!jam && !this.jams.has(key) && !st.avoidNext) continue;
       st.nextRoute = tsec + T.reroute_every_s;
@@ -4581,7 +4858,7 @@ export class Drivers {
         for (let k = 0; k <= n; k += 1) { const q = alongRoute(c.route, a + ((b - a) * k) / n, side); path.push([q.x, q.z]); }
         if (!changing) paths.set(pk, path);
       }
-      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2 };
+      return { node: ids[P.i0], key: P.key, kind: P.kind, s: P.s0, box, end, inU, outU, path, mid: path[path.length >> 1], reach: (b - a) / 2, i0: P.i0, i1: P.i1 };
     }
     return null;
   }

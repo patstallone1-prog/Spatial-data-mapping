@@ -895,6 +895,12 @@ function nearestKerbAt(x, z, reach = CURB_SNAP_REACH_M, alongX = null, alongZ = 
           ax: ux / run, az: uz / run,              // along the street
           half,
         };
+        // (Asked for a named street -- a bus stop's -- whether this kerb is a divided half's
+        // median side, the left of its traffic: no bus stops there but at an island, docs/127.)
+        if (street && typeof isDividedHalf === "function" && isDividedHalf(way)) {
+          const sign = onewaySign(way);
+          if (sign) found.median = (nx * -(sign * uz) + nz * (sign * ux)) / run < 0;
+        }
         if (past) cap = found; else best = found;
       }
     }
@@ -1897,7 +1903,20 @@ function addTransitStops(transit, creatives = {}) {
     // side by side facing one way (Moscone, 2026-12-12). Where the street of that name has no
     // kerb in reach, the nearest kerb, as before.
     const street = stopStreetKey(stop.name);
-    const named = street ? nearestKerbAt(x, z, 25, null, null, street) : null;
+    let named = street ? nearestKerbAt(x, z, 25, null, null, street) : null;
+    // A stop is at the kerb on the bus's right. On a divided street the kerb nearest the stop's
+    // published point can be its half's median side: the agencies' points stand in the roadway,
+    // and Lombard's halves are 10 m apart, so the westbound stop at Fillmore (2.9 m off its half's
+    // line, toward the median) had its pole, shelter and BUS STOP box against the hedge, in the
+    // lane beside it. SFMTA lists no island there (a stop on one is type SI, handled above), so the
+    // stop is at its half's outer kerb, the same distance across (docs/127).
+    if (named && named.median && stop.type !== "SI") {
+      const across = 2 * named.half, ox = named.x - named.nx * across, oz = named.z - named.nz * across;
+      if (!insideCarriageway(ox - named.nx * 0.3, oz - named.nz * 0.3, 0)) {
+        named = { ...named, x: ox, z: oz, nx: -named.nx, nz: -named.nz, median: false };
+        stopKerbStats.medianMoved = (stopKerbStats.medianMoved || 0) + 1;
+      }
+    }
     const kerb = streetSquareKerb(named || nearestKerbAt(x, z, 25));
     if (!kerb) continue;
     if (named) {

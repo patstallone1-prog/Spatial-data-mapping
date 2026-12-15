@@ -253,6 +253,8 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   const schoolDay = weekday >= 1 && weekday <= 5;
   const ready = routine.ready_minutes;
   const chance = (p) => r() < Math.min(0.9, (p || 0) * (person.outgoing || 1));
+  // (The thrifty eat out less, the free-spending more: temperament.mjs personalityOf, docs/127.)
+  const mealOut = routine.meal_out_chance * (Number.isFinite(person.thrift) ? 1.3 - 0.6 * person.thrift : 1);
   const pace = (person.pace || 1.3) * 60;
   // Minutes on foot from one place to another (a rough figure, for leaving in time).
   const travel = (a, b) => {
@@ -399,7 +401,7 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   const sportId = () => (ix.forTask(TASKS.sport).length ? "sport" : "gym");
   // After the fixed part of the day: dinner out, a game, a walk, a drink.
   const evenings = (from, { dinner = true, drink = true } = {}) => {
-    if (dinner && chance(routine.meal_out_chance)) fit("dinner", Math.max(from, 1050), 1260);
+    if (dinner && chance(mealOut)) fit("dinner", Math.max(from, 1050), 1260);
     if (age < 70 && chance(routine.sport_chance)) fit(sportId(), from, 1200);
     if (chance(routine.stroll_chance)) fit("walk", from, 1230);
     if (drink && chance(routine.evening_out_chance)) fit("drink", Math.max(from, 1140), 1350);
@@ -422,7 +424,7 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   const atSchool = base === "school_child" && schoolDay && age >= 5 && school;
   const nearSchool = parent && schoolDay ? choose(TASKS.school_drop, home)?.place || null : null;
   const drop = nearSchool && clock < 420 && (!shift || shift[0] >= 515 + travel(nearSchool.id, person.work));
-  const coffee = (cls === "day_shift" || base === "student") && chance(routine.meal_out_chance);
+  const coffee = (cls === "day_shift" || base === "student") && chance(mealOut);
   // The weekend's event the household goes to, if any (events.mjs): a morning one is got up for.
   let outing = null;
   if (household && R.events !== false && age >= 3) {
@@ -476,7 +478,7 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
       const b = s + routine.break_after_hours * 60;
       add("work", s, b, W, { ...workExtra });
       let t = b + routine.break_minutes, cur = W;
-      const L = chance(routine.meal_out_chance * 1.3) ? choose(TASKS.lunch, W) : null;
+      const L = chance(mealOut * 1.3) ? choose(TASKS.lunch, W) : null;
       if (L?.place) {
         const l0 = b + travel(W, L.place.id), l1 = l0 + 30 + Math.floor(r() * 25);
         if (l0 >= 660 && l1 <= 900 && l1 + travel(L.place.id, W) < e - 60 && openThrough(L.place, TASKS.lunch, l0, l1)) { add("meal", l0, l1, L.place.id, { task: "lunch", label: L.label }); t = l1; cur = L.place.id; }
@@ -558,20 +560,20 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
       evenings(e);
     } else if (kind === "late_shift") {
       errands(errandsN(), clock, s - 30);
-      if (chance(routine.meal_out_chance)) fit("lunch", 690, Math.min(840, s - 60));
+      if (chance(mealOut)) fit("lunch", 690, Math.min(840, s - 60));
       if (age < 70 && chance(routine.sport_chance)) fit(sportId(), clock, s - 90);
       if (chance(routine.stroll_chance)) fit("walk", clock, s - 60);
       if (e < 1350 && chance(routine.evening_out_chance * 0.7)) fit("drink", e, 1380);
     } else if (e > 1440) {
       // Up in the afternoon, out for a while, home and off again.
       errands(errandsN(), 900, s - 45);
-      if (chance(routine.meal_out_chance * 0.7)) fit("dinner", 1020, s - 90);
+      if (chance(mealOut * 0.7)) fit("dinner", 1020, s - 90);
       if (age < 70 && chance(routine.sport_chance)) fit(sportId(), 840, s - 120);
       if (chance(routine.stroll_chance)) fit("walk", 840, s - 60);
     } else {
       // An early start: the afternoon free, an early night.
       errands(errandsN(), e, 1080);
-      if (chance(routine.meal_out_chance)) fit("lunch", e, 840);
+      if (chance(mealOut)) fit("lunch", e, 840);
       if (age < 70 && chance(routine.sport_chance)) fit(sportId(), e, 1140);
       if (chance(routine.stroll_chance)) fit("walk", e, 1140);
     }
@@ -588,10 +590,10 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
     }
   } else if (base === "retiree") {
     if (chance(0.75)) fit("walk", 420, 630);
-    if (chance(routine.meal_out_chance)) fit("coffee", 510, 660);
+    if (chance(mealOut)) fit("coffee", 510, 660);
     errands(some(Math.max(routine.errand_chance, 0.6), routine.errand_chance * 0.6), 600, 930);
-    if (chance(routine.meal_out_chance)) fit("lunch", 690, 810);
-    if (chance(routine.meal_out_chance * 0.4)) fit("dinner", 1020, 1110);
+    if (chance(mealOut)) fit("lunch", 690, 810);
+    if (chance(mealOut * 0.4)) fit("dinner", 1020, 1110);
   } else if (base === "job_seeker" && schoolDay) {
     const hunts = 2 + (r() < 0.5 ? 1 : 0);
     for (let k = 0; k < hunts; k += 1) fit("job_hunt", 570, 990);
@@ -600,10 +602,10 @@ function build(R, person, day, weekday, places, type, career, workplace = null, 
   } else {
     // A day off (or a job seeker's weekend): a late start, a few things done, out for a while.
     errands(2 + (chance(routine.errand_chance) ? 1 : 0), 600, 1200, parent ? PARENT_ERRANDS : DAY_OFF_ERRANDS);
-    if (chance(routine.meal_out_chance)) fit("lunch", 690, 840);
+    if (chance(mealOut)) fit("lunch", 690, 840);
     if (age < 70 && chance((routine.sport_chance || 0) * 1.5)) fit(sportId(), 600, 1140);
     else if (chance(routine.stroll_chance)) fit("walk", 600, 1200);
-    if (chance(routine.meal_out_chance)) fit("dinner", 1050, 1260);
+    if (chance(mealOut)) fit("dinner", 1050, 1260);
     if (chance(routine.evening_out_chance * 1.3)) fit("drink", 1170, 1350);
   }
   }

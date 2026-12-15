@@ -580,6 +580,27 @@ function crossSectionRowAt(way, along, half = null) {
       if (Math.abs(row[1] - row[2] - half * 2) > Math.max(1.5, half * 0.4)) continue;
       if (!best || Math.abs(row[0] - middle) < Math.abs(best[0] - middle)) best = row;
     }
+    // No row closes as it stands (docs/127). The rows were solved against the width on the
+    // street's record -- a divided half's whole right of way (Lombard: kerbs at +-7.48 m and three
+    // 4.99 m lanes, drawn 9.9 m), a lane count the width disagreed with ("partial": 4,000 of the
+    // area's 5,300 such rows) -- and the page draws its own. What a row knows that the page does
+    // not is its fixed bands: the parking, the bike lanes, the buffers and their order. So the row
+    // nearest the drawn width is taken for those, and crossSectionBands lays the lanes by the lane
+    // rule (count from the tag, width from what is left). A row the solver left with an open band
+    // ("u") of a named street is the same: its open band is the travel lanes' room.
+    if (!best) {
+      let score = Infinity;
+      for (const row of rows) {
+        if (!Array.isArray(row[5])) continue;
+        const moving = row[5].filter((b) => b[0] === "t" || b[0] === "n").length;
+        const open = row[5].filter((b) => b[0] === "u").length;
+        if (moving ? open : (open !== 1 || !way.name)) continue;
+        const s = Math.abs(row[1] - row[2] - half * 2) + (row[4] === "r" ? 0 : row[4] === "p" ? 0.5 : 1.5)
+          + Math.abs(row[0] - middle) / 400;
+        if (s < score) { score = s; best = row; }
+      }
+      if (best) { best = best.slice(); best.relaxed = true; }
+    }
     way._uniformCrossSection = { rows, half, count, row: best };
     return best;
   }
@@ -683,6 +704,83 @@ function applyParkingCensus(streets, census) {
   }
   return matched;
 }
+// ---- SFMTA's bike lanes the map does not tag (docs/127; tools/build_sfmta_bikeways.py) ----------
+//
+// A street's bike lanes come from the map's cycleway tags, and the map misses some: SFMTA's
+// Bikeway Network has a class II lane each way along North Point Street and the map none. Each of
+// the network's lane segments (class II and IV; a class III route is sharrows in the traffic lane)
+// is laid on the street way it runs along, as the census's blocks are; a side that has the lane
+// over at least half the way's length is ``way._bikeRecorded`` -- read by the cross-section
+// (crossSectionBands) and by the bike lanes drawn (cyclewaySides). A way the map tags either way
+// keeps its tags. Each network row is one direction of travel: its lane is at that traffic's
+// right-hand kerb; a one-way street's row against its traffic is a contraflow lane, at its left.
+const BIKEWAYS = { reach_m: 12, parallel_cos: 0.94 };
+var bikewaysRecord = null;
+function bikewaysOnce() {
+  if (bikewaysRecord) return bikewaysRecord;
+  const url = typeof asset === "function" ? asset("sf-corridor-bikeways.json") : "sf-corridor-bikeways.json";
+  return bikewaysRecord = fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+}
+function applyBikeways(streets, record) {
+  if (record?.schema !== "kerbside.bikeways/1" || !Array.isArray(record.segments)) return 0;
+  const said = (w) => [w.cycleway, w.cycleway_both, w.cycleway_left, w.cycleway_right].some((v) => v !== undefined && v !== null && v !== "");
+  const byName = new Map();
+  for (const way of streets) {
+    const key = censusStreetKey(way.name);
+    if (!key || said(way)) continue;
+    const pts = way.points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+    let length = 0;
+    for (let i = 1; i < pts.length; i += 1) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push({ way, pts, length, cover: { 1: 0, [-1]: 0 } });
+  }
+  const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+  for (const seg of record.segments) {
+    const list = byName.get(censusStreetKey(seg.street));
+    if (!list || !Array.isArray(seg.p) || seg.p.length < 2) continue;
+    const pts = seg.p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+    for (let i = 1; i < pts.length; i += 1) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
+      if (!(len > 1)) continue;
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      for (const entry of list) {
+        // The way's piece beside this piece of the lane: parallel, within reach.
+        let best = null;
+        for (let k = 1; k < entry.pts.length; k += 1) {
+          const [px, pz] = entry.pts[k - 1], [qx, qz] = entry.pts[k], ux = qx - px, uz = qz - pz, L2 = ux * ux + uz * uz;
+          if (!(L2 > 0)) continue;
+          const t = Math.max(0, Math.min(1, ((mx - px) * ux + (mz - pz) * uz) / L2));
+          const d = Math.hypot(mx - px - ux * t, mz - pz - uz * t);
+          if (!best || d < best.d) best = { d, ux: ux / Math.sqrt(L2), uz: uz / Math.sqrt(L2) };
+        }
+        if (!best || best.d > BIKEWAYS.reach_m) continue;
+        const cos = (best.ux * (bx - ax) + best.uz * (bz - az)) / len;
+        if (Math.abs(cos) < BIKEWAYS.parallel_cos) continue;
+        const sign = typeof onewaySign === "function" ? onewaySign(entry.way) : 0;
+        const dir = DIRS[String(seg.dir || "").toUpperCase()];
+        let sides;
+        if (!dir) sides = [1, -1];
+        else {
+          const withWay = best.ux * dir[0] + best.uz * dir[1] > 0;
+          if (sign === 0) sides = [withWay ? -1 : 1];
+          // A divided half carries only its own traffic's lane; another one-way street's row
+          // against its traffic is a contraflow lane at its left.
+          else if ((withWay ? 1 : -1) === sign) sides = [sign > 0 ? -1 : 1];
+          else sides = isDividedHalf(entry.way) ? [] : [sign > 0 ? 1 : -1];
+        }
+        for (const s of sides) entry.cover[s] += len;
+      }
+    }
+  }
+  let laid = 0;
+  for (const list of byName.values()) for (const { way, length, cover } of list) {
+    const sides = [1, -1].filter((s) => length > 0 && cover[s] >= length / 2);
+    if (!sides.length) continue;
+    way._bikeRecorded = sides;
+    laid += 1;
+  }
+  return laid;
+}
 //: The sides the census parks over at least half the way's length.
 function censusMajoritySides(way) {
   const blocks = way && way._parkingBlocks, total = way && way._parkingLength;
@@ -729,6 +827,18 @@ const LANE_FIT_MIN_M = 2.9;
 //: A side has a parking lane when it has this many of the city's meters, and one at least to
 //: every so many metres of the street; a meter belongs to the street it stands within reach of.
 const PARKING_METERS = { least: 2, every_m: 45, reach_m: 14, cell_m: 30 };
+//: SFMTA's meters by 20 m cell (settleParkingLanes): null until the furniture is read.
+let parkingMeterGrid = null;
+//: The distance to the nearest of SFMTA's meters within ``reach`` metres of (x, z); Infinity where
+//: there is none; null where the meters are not known here (no furniture read).
+function parkingMeterNear(x, z, reach = 12) {
+  if (!parkingMeterGrid || !parkingMeterGrid.size) return null;
+  let best = Infinity;
+  const cx = Math.floor(x / 20), cz = Math.floor(z / 20), n = Math.ceil(reach / 20);
+  for (let i = -n; i <= n; i += 1) for (let j = -n; j <= n; j += 1)
+    for (const [mx, mz] of parkingMeterGrid.get((cx + i) + ":" + (cz + j)) || []) best = Math.min(best, Math.hypot(mx - x, mz - z));
+  return best <= reach ? best : Infinity;
+}
 const parkingLaneStats = { meters: 0, placed: 0, sides_known: 0, sides_added: 0, ways_refitted: 0, ready: false,
                            census_blocks: 0, census_matched: 0, census_block_sides: 0, census_sides_added: 0 };
 async function settleParkingLanes() {
@@ -756,6 +866,15 @@ async function settleParkingLanes() {
     }
   }
   const counts = new Map();   // way -> [meters on its left, on its right]
+  // Each meter where it stands, for the car parked beside one (parkingMeterNear: the living city
+  // charges by the time a car stays at a real meter, docs/127).
+  parkingMeterGrid = new Map();
+  for (const meter of meters) {
+    const [gx, gy] = xy(meter.p[0], meter.p[1]), key = Math.floor(gx / 20) + ":" + Math.floor(-gy / 20);
+    let list = parkingMeterGrid.get(key);
+    if (!list) parkingMeterGrid.set(key, list = []);
+    list.push([gx, -gy]);
+  }
   for (const meter of meters) {
     const [mx, my] = xy(meter.p[0], meter.p[1]), mz = -my;
     let best = null;
@@ -779,6 +898,8 @@ async function settleParkingLanes() {
   // The census's blocks (SFMTA's On-Street Parking Census, docs/75): which sides of each block
   // are parked, laid on the ways they run along.
   try { applyParkingCensus(streets, await parkingCensusOnce()); } catch (error) { console.warn("kerbside: the parking census was not applied", error); }
+  // SFMTA's bike lanes the map does not tag (docs/127).
+  try { if (typeof applyBikeways === "function") parkingLaneStats.bikeways_laid = applyBikeways(streets, await bikewaysOnce()); } catch (error) { console.warn("kerbside: the bikeways were not applied", error); }
   for (const way of streets) {
     const tagged = Array.isArray(way.parking_sides) ? way.parking_sides : [];
     const known = new Set(tagged), c = counts.get(way) || [0, 0];
@@ -860,9 +981,32 @@ function fitLaneBands(way, bands, half, along = null) {
 }
 function crossSectionBands(way, along, half) {
   const row = crossSectionRowAt(way, along, half);
-  if (!row || row[4] === "u") return null;
-  const bands = row[5].map((b) => ({ kind: CROSS_SECTION_KIND[b[0]] || b[0], width: b[1], dir: b[4] || 0, sub: b[5] || "", grade: b[2] || "" }));
-  if (bands.some((b) => b.kind === "unresolved")) return null;
+  if (!row || (row[4] === "u" && !row.relaxed)) return null;
+  let bands = row[5].map((b) => ({ kind: CROSS_SECTION_KIND[b[0]] || b[0], width: b[1], dir: b[4] || 0, sub: b[5] || "", grade: b[2] || "", conf: b[3] }));
+  if (bands.some((b) => b.kind === "unresolved") && !row.relaxed) return null;
+  if (row.relaxed) {
+    // A row read for its fixed bands only (crossSectionRowAt): the lanes between them are laid
+    // again by the lane rule -- the map's count, split as the map splits it (lanes_fwd and
+    // lanes_back, else the backward half the smaller), backward lanes left of forward as the
+    // solver lays them; untagged, the rule below makes it one each way.
+    const oneway = typeof onewaySign === "function" ? onewaySign(way) !== 0 : Boolean(way.oneway) && way.oneway !== "no";
+    const n = laneCountForWay(way) || (oneway ? 1 : 2);
+    const moving = bands.filter((b) => b.kind === "travel" || b.kind === "turn" || b.kind === "unresolved");
+    if (moving.length !== n || moving.some((b) => b.kind === "unresolved")) {
+      const at = bands.findIndex((b) => b.kind === "travel" || b.kind === "turn" || b.kind === "unresolved");
+      const fdir = (moving.find((b) => b.kind === "travel" && b.dir) || {}).dir || 1;
+      const lane = (dir, sub = "") => ({ kind: "travel", width: 3.35, dir, sub, grade: "N", ruled: true });
+      let lanes;
+      if (oneway) lanes = Array.from({ length: n }, () => lane(fdir));
+      else if (n === 1) lanes = [lane(0, "shared")];
+      else {
+        const back = way.lanes_back || (way.lanes_fwd ? Math.max(1, n - way.lanes_fwd) : Math.floor(n / 2));
+        lanes = [...Array.from({ length: back }, () => lane(-1)), ...Array.from({ length: n - back }, () => lane(1))];
+      }
+      bands = bands.filter((b) => !(b.kind === "travel" || b.kind === "turn" || b.kind === "unresolved"));
+      bands.splice(at, 0, ...lanes);
+    }
+  }
   fitLaneBands(way, bands, half, along);
   // ---- the lane rule (docs/126) ------------------------------------------------------------
   // How many lanes: the map's count where it gives one; where it gives none, one each way (one,
@@ -878,6 +1022,16 @@ function crossSectionBands(way, along, half) {
     const tagged = (way.lanes || 0) || ((way.lanes_fwd || 0) + (way.lanes_back || 0));
     const oneWay = Boolean(way.oneway) && way.oneway !== "no";
     const laneOf = () => { const n = bands.filter(moving).length; return n ? (2 * half - bands.reduce((t, b) => t + (moving(b) ? 0 : b.width), 0)) / n : 0; };
+    // (A bike lane SFMTA records on a side the map's tags say nothing of -- North Point Street's two
+    // lanes, untagged, left its traffic lanes 5.2 m wide between the parked cars (docs/127,
+    // applyBikeways) -- goes in beside the parking at that kerb, where there is room for it.)
+    for (const side of Array.isArray(way._bikeRecorded) ? way._bikeRecorded : []) {
+      const first = bands.findIndex(moving), last = bands.length - 1 - [...bands].reverse().findIndex(moving);
+      if (first < 0 || bands.some((b, i) => b.kind === "bike" && (side > 0 ? i < first : i > last))) continue;
+      const n = bands.filter(moving).length;
+      if ((laneOf() * n - 1.7) / n < LANE_RANGE.min) continue;
+      bands.splice(side > 0 ? first : last + 1, 0, { kind: "bike", width: 1.7, dir: 0, sub: "lane", grade: "S", recorded: true });
+    }
     let travel = bands.filter(moving);
     if (!tagged && travel.length > 1 && !travel.some((b) => b.sub === "shared") && (travel.length > 2 || oneWay || travel[0].dir === travel[1].dir)) {
       const at = bands.findIndex(moving), dir = travel[0].dir || 1;
@@ -903,6 +1057,32 @@ function crossSectionBands(way, along, half) {
       if (!moving(edge) || (laneOf() * n - LANE_RANGE.parking) / n < LANE_RANGE.min) continue;
       const stall = { kind: "parking", width: LANE_RANGE.parking, dir: 0, sub: "parallel", fitted: true, grade: "N" };
       if (end === 0) bands.unshift(stall); else bands.push(stall);
+    }
+    // (Narrower than a lane is, docs/127: a parking lane at a kerb nothing records parking at --
+    // the map's sides, the meters and the census are the record; the solver's own guess is not --
+    // is given back. Then a two-way street still too narrow for one lane each way beside the
+    // parking the city records is one lane both ways use, as San Francisco's narrow residential
+    // streets are (cars pull in to let one by): no line down it. With the uniform kerb only: the
+    // page's own width is then the one closed to.)
+    if (laneOf() < LANE_RANGE.min && typeof KERB_RENDER_UNIFORM !== "undefined" && KERB_RENDER_UNIFORM) {
+      const recorded = typeof parkingSidesAt === "function" ? parkingSidesAt(way, along) : (way.parking_sides || []);
+      for (const side of [1, -1]) {
+        if (laneOf() >= LANE_RANGE.min) break;
+        const k = side === 1 ? 0 : bands.length - 1;
+        if (bands[k] && bands[k].kind === "parking" && !recorded.includes(side) && bands.filter(moving).length) bands.splice(k, 1);
+      }
+      travel = bands.filter(moving);
+      // (Only a street of one lane each way on the map's word or the rule's, whose two lanes would be
+      // too narrow to paint at all, and only as wide as a lane may be. Not where the street's own
+      // record is wider than the page draws it: Baker, Laguna, Union and 21 more tagged two-lane
+      // streets are 11.8-19 m on record and drawn 8.1 m by the lane cap, and the narrowness is
+      // the drawing's, not the street's -- those keep their two lanes from the fallback.)
+      if (laneOf() < CROSS_SECTION_LANE_MIN_M && (tagged || 2) <= 2 && travel.length === 2 && travel[0].dir && travel[1].dir
+          && !((way.road_m || 0) > 2 * half + 0.5)
+          && travel[0].dir !== travel[1].dir && laneOf() * 2 >= LANE_RANGE.min && laneOf() * 2 <= LANE_RANGE.max_tagged) {
+        const at = bands.indexOf(travel[0]);
+        bands.splice(at, 2, { kind: "travel", width: 3.35, dir: 0, sub: "shared", grade: "N", ruled: true, yield: true });
+      }
     }
     // An untagged street of one lane each way is a residential street: no line down its middle.
     if (!tagged) for (const b of bands) if (moving(b)) b.unmarked = true;
@@ -1155,6 +1335,8 @@ function cyclewaySides(way) {
     else { add(1); add(-1); }
   }
   if (!sides.length && way._bikeInferred) for (const side of way._bikeInferred) add(side);
+  // (SFMTA's record, where the map's tags say nothing: applyBikeways.)
+  if (!sides.length && Array.isArray(way._bikeRecorded)) for (const side of way._bikeRecorded) add(side);
   return sides;
 }
 

@@ -777,6 +777,8 @@ window.kerbsideGuestApi = {
   // (The parks' outlines and names too: the phone's Maps app draws them, city/phone/map-layers.mjs.)
   cityParks: () => (typeof GROUND !== "undefined" && GROUND?.parks) || [],
   cityWays: () => DATA.ways, cityXY: (lon, lat) => xy(lon, lat), cityLaneLayout: (way) => { const road = renderedRoadWidth(way), bands = way.xs ? crossSectionBandsNearMiddle(way, road / 2) : null; return { road, bands, marks: bands ? bands.slice(0, -1).map((b, k) => crossSectionMarkKind(b, bands[k + 1])) : null, profile: laneMarkingProfile(way, road) }; },
+  // (The stops' noted zones and the plan's claims, for checks from outside: docs/127.)
+  cityStopZones: () => (typeof stopZones === "undefined" ? null : { zones: stopZones.map((z) => ({ ...z })), kerbs: { ...stopKerbStats } }),
   cityDrawnHalves: (way) => drawnHalvesOf(way), cityCourts: () => PARK_EVIDENCE?.court_layout?.courts || [], insideCarriageway, mappedWaterAt, cityInlandAt,
   signalHeads: () => signalLamps?.heads || [], setSignalLights,
   perchesNear: (x, z, reach) => (typeof streetPerchesNear === "function" ? streetPerchesNear(x, z, reach) : []),

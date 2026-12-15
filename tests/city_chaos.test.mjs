@@ -279,7 +279,8 @@ test("a car obeys its wheels: braked to a stand before it backs, a moment for th
   assert.equal(D.tally.jumps, 0);
   assert.ok(D.stateOf("a").d > 320, "and it got round");
   // Stood still it does not slide into the next lane; in your sight it waits longer to be put anywhere.
-  assert.match(FLEET, /\(st\.v < 0\.3 \? 0 : Math\.min\(1, st\.v \/ 2\)\)/);
+  // (docs/128: a lane change goes over by the road covered -- none stood still.)
+  assert.match(FLEET, /st\.lt \+ \(Math\.max\(0, st\.v\) \* dt\) \//);
   assert.ok(TRAFFIC.seen_jump_x >= 3);
 });
 

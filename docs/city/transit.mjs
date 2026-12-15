@@ -26,6 +26,8 @@ export function busSide(pull) {
   };
   // (A bus begins its turn well before the corner: people.mjs alongRoute, TURN_LEAD.)
   side.lead = TURN_LEAD.long;
+  // (Its offset is the street's alone: no step where the street is the same -- people.mjs taperAt.)
+  side.pure = true;
   return side;
 }
 //: How far a bus takes to pull in to the kerb at a stop and out again (m): two and a bit of its

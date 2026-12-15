@@ -88,7 +88,7 @@ def test_the_great_bridges_are_built_to_their_designs_and_meet_the_ground() -> N
 def test_a_region_bridge_is_carried_between_its_abutments() -> None:
     js = _page_js()
     assert "WAY_LIFT = centralDeck || BRIDGE_LIFTS.get(way) ||" in js
-    assert "counts.get(keyOf(x, z)) === 1" in js            # an end no other bridge way shares
+    assert "counts.get(endKeys[i][e]) === 1" in js            # an end no other bridge way shares
     assert 'userData = { surface: "bridge_parapet"' in js
 
 
