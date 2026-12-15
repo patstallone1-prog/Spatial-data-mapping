@@ -17,6 +17,7 @@ import { createClimbing } from "./climbing.mjs";
 import { faceKindOf, faceOf, jumpPlan } from "./climb-route.mjs";
 import { createClimbMotion } from "./climb-motion.mjs";
 import { bodyFromRig, createLimbIK, faceFrame, limbBones, poseClimber } from "./climb-pose.mjs";
+import { STAND_PLAY } from "./stand-play.mjs";
 
 const G = 9.81;
 //: How close a thing must be to be climbed or jumped at (m), and how squarely you must face it.
@@ -26,7 +27,10 @@ export const CLIMB_FAN_RAD = [0, 0.2, -0.2, 0.4, -0.4];
 
 const VAULT_MOVE_S = 0.9;
 
-export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () => ({}), legs = () => ({ height: 0.45, speed: 3 }) }) {
+//: ``stand``: the city's standing on things (stand-play.mjs), where there is one: a jump made
+//: moving beside a thing lands on its top or catches its edge (the lock), every flight comes down
+//: on whatever top is under it, and a top stood on is walked about on by its own rules.
+export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () => ({}), legs = () => ({ height: 0.45, speed: 3 }), stand = null }) {
   // The mechanics, from the object catalogue (fetched once, on first need).
   let mech = null, mechP = null;
   function mechanics() {
@@ -47,6 +51,7 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m4 = new THREE.Matrix4();
   let speed = 0, speedDir = [0, 0], speedAt = 0;
   let climb = null, perch = null, flight = null, waitRelease = false, stuckAt = 0, landPose = 0;
+  let held0 = new Set();   // the keys held at the last frame (Space is not given them)
 
   const me = () => ctx.avatar.position;
   const facing = () => { const y = ctx.avatar.rotation.y; return [Math.sin(y), Math.cos(y)]; };
@@ -163,6 +168,8 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
 
   //: One frame on the face (the page's walk is stood down while this is on).
   function stepClimb(dt, held) {
+    held0 = held;
+    if (stand?.on) { still(); stand.step(dt, held, flyFrom); return; }
     if (perch) return stepPerch(dt, held);
     still();
     if (!climb) return;
@@ -186,6 +193,15 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
         waitRelease = true;
         notify("Over the top: Down climbs down this side, Space drops.");
       }
+      if (ev.kind === "stood" && climb.m.body && stand) {
+        // On a thing's top (a catch on a body): stood up there, on it by its own rules from here.
+        const F = climb.frame, T = climb.m.spec.thickness_m, p = F.toWorld(climb.motion.frame().hip.u, 0, -Math.min(T / 2, 0.3), v1), m = climb.m;
+        climb = null;
+        ctx.placeAvatar(p.x, m.top, p.z, F.facingYaw(1));
+        stand.land(m.body.thing, p.x, m.top, p.z, 0, 0, 0, { hold_up: held.has("ArrowUp") });   // (the mantle's last move has stood them up)
+        notify("On top: the arrows walk about on it, Space jumps.");
+        return;
+      }
       if (ev.kind === "stood") {
         const F = climb.frame, T = climb.m.spec.thickness_m;
         perch = { kind: "top", F, m: climb.m, u: climb.motion.frame().hip.u, out: -T / 2, y: climb.m.top, yaw: F.facingYaw(1) };
@@ -205,8 +221,11 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
 
   //: Down at the foot of the face: standing on the ground in front of it again.
   function stepOff() {
-    const f = climb.motion.frame(), F = climb.frame, p = F.toWorld(f.hip.u, 0, 0.4, v1);
+    const f = climb.motion.frame(), F = climb.frame, p = F.toWorld(f.hip.u, 0, 0.4, v1), m = climb.m;
     climb = null;
+    // (Down inside a thing climbed into -- a box's side gone over: onto its floor, not the ground under it.)
+    const s = m.body && stand ? stand.surface(p.x, p.z, F.origin.y + 0.3, 0.3) : null;
+    if (s && s.y > ctx.groundAt(p.x, p.z) + 0.01) { ctx.placeAvatar(p.x, s.y, p.z, null); stand.land(s.thing, p.x, s.y, p.z); return; }
     ctx.moveAvatarTo(p.x, p.z);
   }
 
@@ -253,6 +272,33 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     perch = null;
   }
 
+  //: Into the air from a thing stood on (stand-play: walked off its edge, thrown off it, fallen
+  //: with it): a fall under the jump's own gravity, to whatever is below.
+  function flyFrom(f) { flight = { x: f.x, y: f.y, z: f.z, vx: f.vx, vz: f.vz, vy: f.vy, free: 0.35, peak: f.y }; }
+
+  //: A jump the lock aims (stand-on lockOn "land"): the legs' own take-off, flown under gravity
+  //: to the top's near side, the feet tucked onto it.
+  function lockFlight(lk) {
+    const at = me(), dx = lk.to.x - at.x, dz = lk.to.z - at.z, d = Math.hypot(dx, dz) || 1;
+    flight = { x: at.x, y: feetY(), z: at.z, vx: (dx / d) * lk.along, vz: (dz / d) * lk.along, vy: lk.vy, free: Infinity, peak: feetY(), lock: lk, t: 0 };
+    return true;
+  }
+
+  //: The edge of a thing caught (lockOn "catch"): hung on it where it holds, for the climbing's
+  //: own moves to take it from there -- the top mantled and stood up on, or a thin side gone over.
+  function catchBody(lk) {
+    const e = lk.edge, gy = feetY(), name = String(lk.thing.body?.name || lk.thing.surface || "thing").replace(/^furnishing:/, "").replace(/_/g, " ").toLowerCase();
+    const h = stand.hang(lk.thing, e.x, e.y, e.z, e.nx, e.nz);
+    if (!h.holds) { notify(`The ${name} comes over as you pull on it.`); return true; }
+    const out = new THREE.Vector3(e.nx, 0, e.nz), along = new THREE.Vector3(e.nz, 0, -e.nx), half = Math.max(0.2, Math.min(Math.abs(e.u0), Math.abs(e.u1)));
+    const thin = lk.top !== "stand", far = thin && Number.isFinite(lk.far_y) ? lk.far_y : gy;
+    const spec = { kind: "low", key: `body@${lk.key}`, height_m: lk.rise_m, thickness_m: thin ? Math.min(e.depth_m, 0.12) : Math.max(0.25, e.depth_m), u0: -half, u1: half, far_drop_m: far - gy };
+    const m = { spec, frame: faceFrame(THREE, new THREE.Vector3(e.x, gy, e.z), along, out), top: e.y, gy, farG: far, d: lk.gap_m, name, body: lk };
+    const ok = begin(m, { standing: false, handsV: lk.rise_m });
+    if (ok) notify(thin ? `Caught the ${name}'s edge: Up goes over it.` : `Caught the ${name}'s edge: Up climbs onto it.`);
+    return ok;
+  }
+
   //: Let go: straight down from where the body is.
   function dropFrom() {
     const at = me(), y = climb ? climb.frame.toWorld(0, climb.motion.frame().hip.v, 0).y - 0.9 : perch ? perch.m.top - 0.45 : feetY();
@@ -275,7 +321,23 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     }
     if (perch) { leap(Math.max(1.8, speed), j.speed); return true; }
     if (j.height < 0.03) return false;
+    if (stand?.on) {
+      // Off a thing stood on: first at another beside it (the lock, from this top), else a jump
+      // pushed off it -- the push's other end is the thing's.
+      const [fx, fz] = facing(), lk = held0.has("ArrowUp") ? stand.lock([fx, fz], STAND_PLAY.walk_mps, j, bodyNow() || null) : null;
+      if (lk?.action === "land") { stand.jumpOff(j, 0); return lockFlight(lk); }
+      const out = stand.jumpOff(j, held0.has("ArrowUp") ? Math.max(1.8, speed) : 0);
+      flight = { x: out.x, y: out.y, z: out.z, vx: out.vx, vz: out.vz, vy: out.vy, free: 0.35, peak: out.y };
+      if (out.slid) notify("It shoots back from under your push.");
+      return true;
+    }
     if (performance.now() - speedAt > 200) speed = 0;
+    // Moving, right beside a thing: onto its top by the legs' own jump, or its edge caught.
+    if (stand && speed >= 0.5) {
+      const lk = stand.lock(speedDir, speed, j, bodyNow() || null);
+      if (lk?.action === "land") return lockFlight(lk);
+      if (lk?.action === "catch" && catchBody(lk)) return true;
+    }
     const running = speed > 2.2;
     const found = thingInFront(CLIMB_REACH_M + (running ? 0.6 : 0));
     if (found) {
@@ -341,12 +403,29 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
       if (t >= 1) { flight = null; landPose = performance.now(); fl.done?.(); if (!perch) ctx.moveAvatarTo(x1, z1); }
       return;
     }
+    if (fl.lock) {
+      // The lock's flight: no steering, down onto the mark.
+      const lk = fl.lock;
+      fl.t += dt; fl.vy -= G * dt; fl.x += fl.vx * dt; fl.z += fl.vz * dt; fl.y += fl.vy * dt; fl.peak = Math.max(fl.peak, fl.y);
+      if (fl.t >= lk.t) {
+        flight = null; landPose = performance.now();
+        const y = Math.min(lk.to.y, Math.max(fl.y, lk.to.y - 0.4));
+        ctx.placeAvatar(lk.to.x, y, lk.to.z, Math.atan2(fl.vx, fl.vz));
+        stand.land(lk.thing, lk.to.x, lk.to.y, lk.to.z, fl.vx, fl.vy, fl.vz, { crouch_m: lk.to.y - y });
+        return;
+      }
+      ctx.placeAvatar(fl.x, fl.y, fl.z, Math.atan2(fl.vx, fl.vz));
+      return;
+    }
     // A touch of steering in the air, no more.
     const [fx, fz] = facing();
     const push = (held.has("ArrowUp") ? 1 : 0) - (held.has("ArrowDown") ? 0.5 : 0);
     fl.vx += fx * push * 1.5 * dt; fl.vz += fz * push * 1.5 * dt;
     fl.vy -= G * dt;
-    const dx = fl.vx * dt, dz = fl.vz * dt;
+    let dx = fl.vx * dt, dz = fl.vz * dt;
+    // (A thing's side higher than the feet stops the flight along the ground: a box's, from inside it.)
+    if (stand && (dx || dz) && stand.blocked(fl.x + dx, fl.z + dz, fl.y)) { dx = 0; dz = 0; fl.vx = 0; fl.vz = 0; }
+    const yWas = fl.y;
     if (fl.free > 0) { fl.x += dx; fl.z += dz; fl.free -= Math.hypot(dx, dz); }
     else {
       // Through the world's own collisions (a wall stops you in the air as on foot).
@@ -357,6 +436,15 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     fl.y += fl.vy * dt;
     fl.peak = Math.max(fl.peak, fl.y);
     const ground = ctx.groundAt(fl.x, fl.z);
+    // Down onto a thing's top, where one is under the fall (its real top: a box's floor, not its rim).
+    const top = stand && fl.vy < 0 ? stand.surface(fl.x, fl.z, yWas) : null;
+    if (top && top.y > ground + 0.01 && fl.y <= top.y) {
+      const vx = fl.vx, vy = fl.vy, vz = fl.vz;
+      flight = null; landPose = performance.now();
+      ctx.placeAvatar(fl.x, top.y, fl.z, null);
+      stand.land(top.thing, fl.x, top.y, fl.z, vx, vy, vz);
+      return;
+    }
     if (fl.y <= ground && fl.vy < 0) {
       const fell = fl.peak - ground;
       flight = null; landPose = performance.now();
@@ -386,6 +474,8 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
       ik.turnAbout(B.lShin, side, 1.5 * k); ik.turnAbout(B.rShin, side, 1.5 * k);
     };
     if (perch?.kind === "fork" || perch?.sitting) { tuck(1); return true; }
+    // Stood on a thing, still coming up out of the landing's crouch.
+    if (stand?.on) { const k = stand.tuck; if (k > 0.02) tuck(k); return false; }
     if (flight) {
       const k = flight.scripted ? Math.sin(Math.PI * flight.t) : Math.min(1, Math.max(0, 0.6 + flight.vy * 0.15));
       tuck(0.7 * k);
@@ -415,6 +505,7 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
     if (climb) return [{ key: "↑↓←→", label: "Climb" }, { key: "Space", label: "Push off" }];
     if (perch?.kind === "fork") return [{ key: "Space", label: "Jump down" }];
     if (perch) return [{ key: "↑", label: "Walk along the top" }, { key: "Space", label: "Jump down" }];
+    if (stand?.on) return [{ key: "↑←→", label: "Walk about on it" }, { key: "Space", label: "Jump off" }];
     if (flight) return [];
     const t = thingInFront();
     return t ? [{ key: "Space", label: `Climb the ${t.name.toLowerCase()}` }] : [];
@@ -445,13 +536,13 @@ export function createClimbPlay({ THREE, ctx, notify = () => {}, climber = () =>
   return {
     //: What the body is doing: "climb" (on a face), "perch" (on a top), "fork" (in a tree), "air",
     //: or null (on foot).
-    get mode() { return climb ? "climb" : perch ? (perch.kind === "fork" ? "fork" : "perch") : flight ? "air" : null; },
+    get mode() { return climb ? "climb" : perch ? (perch.kind === "fork" ? "fork" : "perch") : flight ? "air" : stand?.on ? "stand" : null; },
     front,
-    get climbing() { return Boolean(climb || perch); },
+    get climbing() { return Boolean(climb || perch || (stand?.on && !flight)); },
     get airborne() { return Boolean(flight); },
-    get busy() { return Boolean(climb || perch || flight); },
+    get busy() { return Boolean(climb || perch || flight || stand?.on); },
     stepClimb, stepAir, pose, climbKey, jumpKey, noteSpeed, hints, thingInFront, measure,
     //: Off whatever is going on, standing where you are (a car, a menu, a teleport).
-    reset() { climb = null; perch = null; flight = null; },
+    reset() { climb = null; perch = null; flight = null; stand?.reset(); },
   };
 }

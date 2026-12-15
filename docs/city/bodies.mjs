@@ -67,6 +67,8 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
   // ---- what a thing is ------------------------------------------------------------------------------
 
   const sizeOf = (s, fallback = [0.5, 0.5, 0.5]) => { const [w, h, d] = s || fallback; return { w, h, d }; };
+  //: A thing's height from its size, where it has one (a pad is no thicker than the thing).
+  const size_h = (s, fallback) => (Array.isArray(s) && s[1] > 0 ? s[1] : fallback);
   const frictionOn = (sub, ground, wet = false) => { try { return M.friction(sub, ground, { wet }); } catch { return { static: 0.5, dynamic: 0.43 }; } };
 
   //: A vehicle's class: the one named for its model, else the first whose size it fits.
@@ -131,6 +133,9 @@ export function createBodies(M, C, catalogue, R = null, W = null) {
     out.soft = Boolean(e.soft); out.flat = Boolean(e.flat); out.fluid = Boolean(e.fluid); out.ground = Boolean(e.ground);
     out.drag = e.drag_n_s_m ?? 0; out.releases = e.releases ?? null; out.crush_pa = e.crush_kpa != null ? e.crush_kpa * 1e3 : null; out.speed = arch?.speed ?? 1;
     out.contents_kg = opt.contents_kg ?? e.contents_kg ?? 0;
+    // A padded top (a seat's foam, a mattress, a pillow's fill): what gives under a weight stood on
+    // it, by its stuff's stiffness (stand-on.mjs softSink) -- { substance, thick_m, modulus_pa, nu }.
+    if (e.pad) { const ps = M.substance(e.pad.substance); out.pad = { substance: e.pad.substance, thick_m: Math.min(e.pad.thick_m, size_h(opt.size_m ?? e.size_m, e.pad.thick_m)), modulus_pa: ps.E, nu: ps.nu ?? 0.3 }; }
     out.hold = { ...(e.hold || (out.ground ? { kind: "built_in" } : { kind: "loose" })), ...(opt.hold || {}) };
     // Size: the instance's own where the page knows it; a trunk or pole by its diameter.
     const size = sizeOf(opt.size_m ?? e.size_m, [1, 1, 1]);

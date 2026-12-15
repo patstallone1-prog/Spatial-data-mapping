@@ -1,0 +1,132 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Grip sheet</title>
+<!-- The grip engine on its own (docs/130-grip-engine.md): the walker's figure holding the game's
+     own item models, placed by grip.mjs, the fingers closed by grip-solve.mjs, posed by
+     grip-play.mjs exactly as in the game.
+     ?items=hammer,wine_bottle,...  (a tile each: the carry on the left, its action on the right)
+     ?strength=20   ?move=walk|climb_up|push   ?view=front|side|hand   ?cols=4
+     One item large: ?items=hammer&view=hand -->
+<style>body{margin:0;background:#cfd6da;font:11px system-ui;overflow:hidden}.tag{position:fixed;background:#fffc;padding:2px 5px;border-radius:4px;white-space:pre;line-height:1.25}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { objectKit } from "./objects.mjs";
+import { limbBones } from "./climb-pose.mjs";
+import { createGripPlay } from "./grip-play.mjs";
+const q = new URLSearchParams(location.search);
+const items = (q.get("items") || "hammer,pocket_knife,jar_salt,wine_bottle,toolbox,ladder,grocery_tote,drill,book,storage_box,sledgehammer,flashlight").split(",");
+const strength = +(q.get("strength") || 20), move = q.get("move") || "walk", view = q.get("view") || "front", cols = +(q.get("cols") || 4);
+const R = await (await fetch("./rules.json")).json(), O = await (await fetch("./objects.json")).json(), D = await (await fetch("./grips.json")).json();
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 50);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x778877, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(2, 5, 4); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshLambertMaterial({ color: 0x93a08a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const kit = objectKit(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p }, O, R);
+const gltf = await new GLTFLoader().loadAsync("https://threejs.org/examples/models/gltf/Soldier.glb");
+// (The Soldier faces -z in its file; the game turns it round so the walker's +z is ahead.)
+const avatar = new THREE.Group(); gltf.scene.rotation.y = Math.PI; avatar.add(gltf.scene); scene.add(avatar);
+const mixer = new THREE.AnimationMixer(gltf.scene), idle = gltf.animations.find((a) => /idle/i.test(a.name)) || gltf.animations[0];
+mixer.clipAction(idle).play();
+const B = limbBones(avatar);
+const ctx = { avatar, standY: 0, solidAt: null };
+const grip = createGripPlay({ THREE, ctx, R, O, kit, strength: () => strength, movement: () => move });
+grip.setData(D);
+// The viewer's own turn of an arm about the walker's axes (view.mjs turn): the arms start from
+// the same fixed hold pose as in the game, and the grip takes them from there.
+const qAv = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qRot = new THREE.Quaternion(), axisW = new THREE.Vector3();
+function turn(bone, ax, ay, az, angle) {
+  if (!bone?.parent || !angle) return;
+  avatar.getWorldQuaternion(qAv); axisW.set(ax, ay, az).applyQuaternion(qAv).normalize();
+  bone.parent.updateWorldMatrix(true, false); bone.parent.getWorldQuaternion(qPar);
+  qRot.setFromAxisAngle(axisW, angle);
+  bone.quaternion.premultiply(qPar.clone().invert().multiply(qRot).multiply(qPar));
+}
+const fwd = (b, a) => turn(b, -1, 0, 0, a);
+let holder = null;
+//: Hold ``sku``; ``action``: null (the carry) or one of its actions, shown fully entered.
+async function show(sku, action = null) {
+  if (holder) { holder.removeFromParent(); grip.release(); }
+  holder = grip.holderFor(sku);
+  if (!holder) return { sku, refused: true };
+  avatar.add(holder);
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 40 && sku in O.items && O.items[sku].asset && holder.userData.dressedAs !== sku; i += 1) await new Promise((r) => setTimeout(r, 50));
+  grip.act(action);
+  let rep = null;
+  // (The clip, the viewer's hold pose, then the grip -- run on until the way into the action is over.)
+  for (let i = 0; i < 90; i += 1) {
+    mixer.setTime(0.4); avatar.updateMatrixWorld(true);
+    const hold = grip.holdKind(), swing = action === "swing" && grip.plan?.active;
+    if (swing) { fwd(B.rUpper, 1.75); fwd(B.rFore, 0.7); if (grip.plan.active.needs === 2) { fwd(B.lUpper, 1.5); fwd(B.lFore, 0.9); } }
+    else if (hold === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
+    else if (hold === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
+    grip.step(1 / 30);
+    grip.pose(B, { handLed: Boolean(swing), dt: 1 / 30 });
+  }
+  avatar.updateMatrixWorld(true);
+  rep = grip.report();
+  return rep;
+}
+function frameOn(tile, n, close) {
+  const w = Math.floor(innerWidth / tile.cols), h = Math.floor(innerHeight / tile.rows), x = (n % tile.cols) * w, y = innerHeight - (Math.floor(n / tile.cols) + 1) * h;
+  renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true);
+  renderer.setClearColor(n % 2 ? 0xd6dcdf : 0xcfd6da); renderer.clear();
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const at = new THREE.Vector3();
+  if (close && holder) {
+    const hand = B.rHand.getWorldPosition(new THREE.Vector3()), box = new THREE.Box3().setFromObject(holder), size = Math.min(0.9, box.getSize(new THREE.Vector3()).length());
+    at.copy(hand); const d = Math.max(0.55, size * 1.5 + 0.3);
+    const off = view === "side" ? new THREE.Vector3(-d, 0.15, 0.25 * d) : new THREE.Vector3(-0.55 * d, 0.3 * d, 0.85 * d);
+    camera.position.copy(at).add(off);
+  } else {
+    at.set(0, 1.0, 0.1);
+    camera.position.copy(view === "side" ? new THREE.Vector3(-3.6, 1.3, 0.5) : new THREE.Vector3(-1.6, 1.5, 3.3));
+  }
+  camera.lookAt(at);
+  renderer.render(scene, camera);
+  return { x, y: innerHeight - y - h, w, h };
+}
+const tags = [];
+//: The sheet as one picture, its labels written into it (for saving without a screenshot).
+function png() {
+  const c = document.createElement("canvas"); c.width = renderer.domElement.width; c.height = renderer.domElement.height;
+  const g = c.getContext("2d"), k = c.width / innerWidth;
+  g.drawImage(renderer.domElement, 0, 0); g.font = `${11 * k}px system-ui`; g.textBaseline = "top";
+  for (const t of tags) { const lines = t.text.split("\n"), w = Math.max(...lines.map((l) => g.measureText(l).width)) + 10 * k; g.fillStyle = "#fffc"; g.fillRect((t.x + 4) * k, (t.y + 4) * k, w, (lines.length * 14 + 4) * k); g.fillStyle = "#111"; lines.forEach((l, i) => g.fillText(l, (t.x + 9) * k, (t.y + 7 + i * 14) * k)); }
+  return c.toDataURL("image/png");
+}
+const tag = (r, text) => { if (text) tags.push({ x: r.x, y: r.y, text }); const d = document.createElement("div"); d.className = "tag"; d.style.left = `${r.x + 4}px`; d.style.top = `${r.y + 4}px`; d.textContent = text; document.body.appendChild(d); };
+//: The whole sheet: for each item, the carry (body and hand) and its first action (body and hand).
+async function draw() {
+  document.querySelectorAll(".tag").forEach((d) => d.remove()); tags.length = 0;
+  const per = 4, tile = { cols: cols * (items.length === 1 ? 1 : 1), rows: Math.ceil((items.length * per) / cols) }, out = [];
+  let n = 0;
+  for (const sku of items) {
+    const carry = await show(sku);
+    if (carry.refused) { for (let i = 0; i < per; i += 1) { const r = frameOn(tile, n, false); if (!i) tag(r, `${sku}: refused at strength ${strength}`); n += 1; } out.push(carry); continue; }
+    const name = R.items[sku].name, w = carry.wraps.map((x) => `${x.side} ${x.kind} ${x.touching}/5${x.palm ? "+palm" : ""}${x.stored ? "" : " (solved here)"}`).join(", ");
+    tag(frameOn(tile, n, false), `${name} · ${R.items[sku].kg} kg\ncarry: ${carry.rung} (${carry.attitude})`); n += 1;
+    tag(frameOn(tile, n, true), w); n += 1;
+    const facts = grip.plan && (await import("./grip.mjs")).factsOf(R, O, D, sku);
+    const action = q.get("action") || ["aim", "open", "pour", "dig", "sweep", "cut", "swing"].find((a) => facts.actions.includes(a)) || null;
+    const act = action ? await show(sku, action) : carry;
+    const ap = grip.plan?.active;
+    tag(frameOn(tile, n, false), action ? `${action}: ${ap ? `${ap.needs} hand${ap.needs > 1 ? "s" : ""}, ${ap.attitude}` : "as carried"}` : "no action of its own"); n += 1;
+    tag(frameOn(tile, n, true), action && ap ? `firm ${(ap.firm * 100).toFixed(0)}%${ap.shifted ? " · hand moved along the handle" : ""}${ap.trigger ? ` · ${ap.trigger.finger} on the ${ap.trigger.kind}` : ""}${ap.lid ? ` · left hand on the ${ap.lid.kind}` : ""}` : ""); n += 1;
+    out.push({ sku, carry, action, active: ap ? { needs: ap.needs, attitude: ap.attitude } : null, act });
+  }
+  renderer.setScissorTest(false);
+  return out;
+}
+window.sheet = { show, draw, png, grip, B, avatar, THREE, scene, get holder() { return holder; } };
+window.sheetResult = await draw();
+window.sheetReady = true;
+</script></body></html>

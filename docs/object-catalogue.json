@@ -314,6 +314,7 @@
       "tissue": "Skin: tensile 17-28 MPa at failure strains of 0.3-0.7 and tangent modulus 50-100 MPa (Annaidh et al. 2012, J. Mech. Behav. Biomed. Mater. 5:139); cutting toughness 1.5-5 kJ/m2 (Pereira et al. 1997; Shergold & Fleck 2004, Proc. R. Soc. A 460:3037); fat and muscle moduli 1-100 kPa (McKee et al. 2011); meat toughness 1-4 kJ/m2 (Purslow 1985)",
       "bone": "Cortical bone: E 15-20 GPa, UTS 100-150 MPa, compressive 170-200, K_IC 2-6 MPa m^0.5, hardness 0.4-0.7 GPa (Currey, Bones 2002; Zioupos & Currey 1998)",
       "food": "Apple and potato flesh: moduli 2-6 MPa, failure strains 0.1-0.25, fracture toughness 100-300 J/m2 (Vincent 1990; Khan & Vincent 1993, J. Texture Stud. 24:423)",
+      "flexible_foams": "Gibson & Ashby, Cellular Solids (2nd ed. 1997): open-cell flexible polyurethane foam of 25-45 kg/m3, Young's modulus 30-100 kPa, Poisson's ratio about 0.3; ASTM D3574 indentation force deflection of seat and mattress foams (25 % IFD 100-200 N on a 323 cm2 foot, i.e. about 40-80 kPa over the first quarter of the thickness); polyester fibre batting compresses at 5-10 kPa to a third of its loft (bulk and compression of fibrefill, Textile Research Journal)",
       "polymers": "Ashby, Materials Selection in Mechanical Design (4th ed. 2011) property data: polypropylene, polycarbonate, LDPE film, natural and filled rubbers; tearing energy of filled rubber 10-50 kJ/m2 (Rivlin & Thomas 1953; Gent 2001)",
       "sheets": "Cotton duck canvas tensile 30-60 MPa, failure strain about 0.15, cutting toughness 2-5 kJ/m2; paper 30-80 MPa at strain 0.02-0.05, tearing energy 2-10 kJ/m2 (Niskanen, Paper Physics 2012); corrugated board after the same",
       "soils": "Soil cone index 0.5-3 MPa moist loam, under 1 MPa for turf and sand (ASAE S313; Bengough & Mullins 1990); soil moduli 5-50 MPa",
@@ -1140,6 +1141,38 @@
           "energy": 0.7
         },
         "sources": ["polymers"]
+      },
+      "polyurethane_foam": {
+        "name": "Flexible polyurethane seat and mattress foam",
+        "family": "elastomer",
+        "density_kg_m3": 35,
+        "E_gpa": 0.00006,
+        "nu": 0.3,
+        "uts_mpa": 0.1,
+        "toughness_j_m2": 300,
+        "failure_strain": 1.5,
+        "surface": {
+          "smoothness": 0.3,
+          "texture": 0.5,
+          "energy": 0.5
+        },
+        "sources": ["flexible_foams"]
+      },
+      "polyester_fill": {
+        "name": "Polyester fibre fill (a pillow, a loose cushion, a soft bag's stuffing)",
+        "family": "fabric",
+        "density_kg_m3": 20,
+        "E_gpa": 0.000008,
+        "nu": 0.1,
+        "uts_mpa": 0.02,
+        "toughness_j_m2": 100,
+        "failure_strain": 1.0,
+        "surface": {
+          "smoothness": 0.3,
+          "texture": 0.4,
+          "energy": 0.5
+        },
+        "sources": ["flexible_foams"]
       },
       "vinyl_upholstery": {
         "name": "Vinyl, leather and seat cloth",
@@ -2796,9 +2829,11 @@
       "furnishing:office_chair": {"kg": 13, "size_m": [0.62,1,0.62], "hold": {"kind": "wheeled", "wheels": "dolly"}, "form_of": "interior.furniture"},
       "furnishing:bar_stool": {"kg": 7, "size_m": [0.4,0.78,0.4], "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
       "furnishing:stool": {"kg": 4, "size_m": [0.36,0.46,0.36], "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
-      "furnishing:armchair": {"kg": 32, "size_m": [0.85,0.85,0.85], "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
-      "furnishing:sofa": {"kg": 60, "size_m": [2,0.85,0.9], "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
-      "furnishing:bed": {"kg": 75, "size_m": [1.5,0.55,2], "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
+      "furnishing:armchair": {"kg": 32, "size_m": [0.85,0.85,0.85], "hold": {"kind": "loose"}, "pad": {"substance": "polyurethane_foam", "thick_m": 0.12}, "form_of": "interior.furniture"},
+      "furnishing:sofa": {"kg": 60, "size_m": [2,0.85,0.9], "hold": {"kind": "loose"}, "pad": {"substance": "polyurethane_foam", "thick_m": 0.12}, "form_of": "interior.furniture"},
+      "furnishing:bed": {"kg": 75, "size_m": [1.5,0.55,2], "hold": {"kind": "loose"}, "pad": {"substance": "polyurethane_foam", "thick_m": 0.2}, "form_of": "interior.furniture"},
+      "furnishing:cushion": {"kg": 0.9, "size_m": [0.45,0.15,0.42], "hold": {"kind": "loose"}, "form_of": "interior.furniture", "pad": {"substance": "polyester_fill", "thick_m": 0.15}},
+      "furnishing:pillow": {"kg": 0.8, "size_m": [0.7,0.14,0.45], "hold": {"kind": "loose"}, "form_of": "interior.furniture", "pad": {"substance": "polyester_fill", "thick_m": 0.14}},
       "furnishing:nightstand": {"kg": 14, "size_m": [0.45,0.55,0.4], "contents_kg": 2, "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
       "furnishing:dresser": {"kg": 48, "size_m": [1.2,0.85,0.5], "contents_kg": 15, "hold": {"kind": "loose"}, "form_of": "interior.furniture"},
       "furnishing:tv_stand": {"kg": 25, "size_m": [1.4,0.5,0.42], "contents_kg": 12, "hold": {"kind": "loose"}, "form_of": "interior.furniture"},

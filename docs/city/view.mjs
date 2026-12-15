@@ -72,6 +72,7 @@ import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-e
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
 import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
+import { createStandPlay } from "./stand-play.mjs";
 import { changeKey } from "./world-changes.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
@@ -114,6 +115,7 @@ import { createServing, splitOrder } from "./food.mjs";
 import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 import { createFpArms } from "./fp-arms.mjs";
+import { createGripPlay } from "./grip-play.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
 import { carsMeet } from "./impact-motion.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
@@ -3337,7 +3339,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
-      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg } });
+      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
       else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
     }
     return out;
@@ -3695,6 +3697,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: walker a car pulled up on, or dropped in a row of parked cars, may walk out, but not on
   //: through the next).
   function walkerBlocked(x1, z1, r = 0.3, x0 = null, z0 = null) {
+    // A long thing in your hands caught on a wall or a post (grip-play.mjs step): no further that way.
+    if (x0 !== null && grip.stops(x0, z0, x1, z1)) return true;
     const next = carsAt(x1, z1, r);
     if (!next.length) return false;
     if (x0 === null) return true;
@@ -3704,6 +3708,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: A step that walks into a car slid along it instead: along its side, or along its bumper
   //: (into the gap to the next car) -- whichever keeps more of the step. Null when neither does.
   function walkerSlide(x0, z0, x1, z1, r = 0.3) {
+    if (grip.stops(x0, z0, x1, z1)) return null;   // (caught by what is held: module 23 then tries each way alone)
     const now = new Set(carsAt(x0, z0, r));
     const hit = carsNear(x1, z1, r).find((c) => !now.has(c.id));
     if (!hit) return [x1, z1];
@@ -5201,6 +5206,10 @@ diffuseColor.rgb *= kbCloth;`);
     return g;
   }
   let heldMesh = null, heldItem = null, heldHidden = false, lastStrike = 0;
+  //: How what you carry sits in your hands (docs/130-grip-engine.md, grip-play.mjs): planned per
+  //: thing, the fingers closed on its shape; where it has no plan the fixed poses below stand.
+  const grip = createGripPlay({ THREE, ctx, R, O: OBJ, kit, strength: () => self()?.vitals?.strength ?? 20, notify,
+    fetchData: () => fetch(ctx.asset("city/grips.json")).then((r) => (r.ok ? r.json() : null)) });
   function drawHeld() {
     const item = self()?.hands || null;
     // (Food and drink are drawn by the eating, as they are held: eat-play.mjs.)
@@ -5209,11 +5218,14 @@ diffuseColor.rgb *= kbCloth;`);
     if (heldMesh?.userData.swungFromRest && pose.kind !== "swing") { heldMesh.removeFromParent(); heldItem = undefined; }
     if (item === heldItem && (!heldMesh || heldMesh.parent)) return;
     heldItem = item;
-    heldMesh?.removeFromParent(); heldMesh = null;
+    heldMesh?.removeFromParent(); heldMesh = null; grip.release();
     if (!item) return;
     const ph = physOf(R, item);
-    heldMesh = thingMeshOf(item); heldMesh.name = "city-held";
     const s = ctx.avatar.scale.x || 1, up = (m) => (m - ctx.standY) / s;
+    // Held as planned (grip-play.mjs poses it and the hands each frame, from afterPose).
+    const planned = OBJ ? grip.holderFor(item, () => thingMeshOf(item)) : null;
+    if (planned) { heldMesh = planned; heldMesh.userData.ph = ph; heldMesh.scale.setScalar(1 / s); heldMesh.position.set(-0.3 / s, up(0.95), 0.1 / s); ctx.avatar.add(heldMesh); return; }
+    heldMesh = thingMeshOf(item); heldMesh.name = "city-held";
     const hand = ph.hold === "hand" || ph.hold === "tool" ? ctx.hand?.() : null;
     if (hand) { heldMesh.scale.setScalar(1 / Math.max(1e-3, hand.getWorldScale(new THREE.Vector3()).x)); hand.add(heldMesh); return; }
     // Not in a hand: carried against the body, in the walker's own frame (+z ahead, -x its right).
@@ -5268,7 +5280,7 @@ diffuseColor.rgb *= kbCloth;`);
     reach: (p, o) => (o?.h >= 1.7 ? { name: "ReachHigh" } : null),
     gather: () => ({ name: "PickUpFloor" }),
     setdown: (p, o) => (o?.h < 0.5 ? { name: "SetDown" } : null),
-    swing: (p) => (p?.hands ? { name: ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),
+    swing: (p) => (p?.hands ? { name: grip.swingHands(p.hands) === 2 || ["two_hands", "shoulder"].includes(physOf(R, p.hands).hold) ? "ChopHeld" : "SwingHeld" } : null),   // (two hands by the grip's plan: a sledgehammer, an axe)
   };
   //: One of Kimodo's moves played once over what the walker is doing (docs/85): a door opened, a
   //: button pressed, a thing handed over -- where the body has it and nothing else has the body.
@@ -5387,8 +5399,12 @@ diffuseColor.rgb *= kbCloth;`);
   const legsNow = () => { const p = self(); return jumpOf(R, p ? p.vitals.strength : R.vitals.start.strength, loadKg(p)); };
   //: Climbing and jumping (climb-play.mjs): Space climbs what is in front, or jumps onto it, over it,
   //: up it, off it, or on the way you were going.
+  //: Standing on things (stand-play.mjs, docs/131): their real tops, the weight on them, the ring.
+  const standPlay = createStandPlay({ THREE, ctx, notify: (t) => notify(t), law: () => physics(), ring: () => physicsRing(),
+    climber: () => ({ kg: 75, load_kg: loadKg(self()) }) });
   const climbPlay = createClimbPlay({
-    THREE, ctx, notify: (t) => notify(t), legs: legsNow,
+    // (?stand=0: the jump as it was before, for measuring this against it.)
+    THREE, ctx, notify: (t) => notify(t), legs: legsNow, stand: new URLSearchParams(globalThis.location?.search || "").get("stand") === "0" ? null : standPlay,
     climber: () => { const p = self(); return { strength: p ? p.vitals.strength : R.vitals.start.strength, load_kg: loadKg(p), kg: 75 }; },
   });
   //: Your arms from your eyes while you eat (fp-arms.mjs): the walker drawn, its head shrunk away.
@@ -5593,7 +5609,9 @@ diffuseColor.rgb *= kbCloth;`);
         fwd(B.lThigh, 0.18 * k); fwd(B.rThigh, -0.22 * k); fwd(B.spine, 0.1 * k);
       }
     }
-    if (pose.mocap) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
+    // (Only while the act lasts: a captured act ends with pose.kind null and pose.mocap left set,
+    // and every frame after it held the thing in its swing grip -- seen in the page 12-14.)
+    if (pose.mocap && pose.kind) { if (p?.hands && pose.kind !== "pickup") inHand(); return; }
     // A reach: to a shelf at its height, down to the ground for a little of it, a thing set down
     // (body-moves.mjs reachPose): the right arm out to it, the legs and back only as far as needed,
     // the hand closing on it (or cupped under a handful).
@@ -5718,10 +5736,14 @@ diffuseColor.rgb *= kbCloth;`);
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
-    if (hold === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
-    else if (hold === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
-    else if (hold === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
-    else if (hold === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
+    // (A planned grip says which of these the arms start from; it then takes them to the thing.)
+    const productGrip = !hold && handProduct.mesh?.userData.grip && handProduct.mesh.parent === ctx.avatar;   // (a shop's product in the hand)
+    const planned = (hold && heldMesh?.userData.grip) || productGrip ? grip.holdKind() : null, carry = planned || hold;
+    if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
+    else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
+    else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
+    else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
+    if ((hold && heldMesh?.userData.grip) || productGrip) { grip.pose(B); return; }
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -5737,6 +5759,8 @@ diffuseColor.rgb *= kbCloth;`);
   function inHand() {
     const B = rigBones();
     if (!heldMesh || heldMesh.parent !== ctx.avatar || !B.rHand) return;
+    // (A planned grip: the thing stays in the swinging hand by its swing grip, a second hand to it.)
+    if (heldMesh.userData.grip) { grip.act("swing", 0.35); grip.pose(B, { handLed: true }); return; }
     ctx.avatar.updateMatrixWorld(true);
     B.rHand.getWorldPosition(handR);
     ctx.avatar.worldToLocal(handR);
@@ -7829,10 +7853,22 @@ diffuseColor.rgb *= kbCloth;`);
   const HELD_IN_VIEW = { fwd: 0.55, right: 0.2, down: 0.24 };
   const hpV = new THREE.Vector3(), hpF = new THREE.Vector3(), hpR = new THREE.Vector3(), hpQ = new THREE.Quaternion();
   function showProduct(sku, carrier) {
+    if (handProduct.mesh?.userData.grip && grip.held === handProduct.sku) grip.release();
     handProduct.mesh?.removeFromParent(); handProduct.mesh = null; handProduct.sku = null; handProduct.hand = null;
     if (!sku || carrier !== "hands" || !kit) return;
     const hand = ctx.hand?.();
     if (!hand) return;
+    // Held by its planned grip (docs/130: grip-play.mjs), as what you hold from your bag is, when
+    // your hands have nothing else the grip is holding: afterPose poses it and the hand on it.
+    const planned = !heldMesh?.userData.grip && !ctx.isFirstPerson?.() ? grip.holderFor(sku, () => thingMeshOf(sku)) : null;
+    if (planned) {
+      planned.name = "city-hand-product";
+      handProduct.scale = 1 / (ctx.avatar.scale.x || 1);
+      ctx.avatar.add(planned); handProduct.mesh = planned; handProduct.sku = sku; handProduct.hand = ctx.avatar;
+      return;
+    }
+    // (Tried in the third person and not planned -- the grip busy, or no plan: not asked again for this one.)
+    handProduct.plainFor = ctx.isFirstPerson?.() ? null : sku;
     const g = new THREE.Group(); g.name = "city-hand-product";
     handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
     g.scale.setScalar(handProduct.scale);
@@ -7855,6 +7891,7 @@ diffuseColor.rgb *= kbCloth;`);
       g.quaternion.copy(hpQ);
     } else if (handProduct.hand && g.parent !== handProduct.hand) {
       handProduct.hand.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(handProduct.scale);
+      if (g.userData.grip) g.position.set(-0.3 * handProduct.scale, (0.95 - (ctx.standY || 0)) * handProduct.scale, 0.1 * handProduct.scale);   // (posed by the grip next frame)
     }
   }
   //: Each frame: the product in the hand only while it is still in your hands, unpaid, in the shop.
@@ -7863,6 +7900,10 @@ diffuseColor.rgb *= kbCloth;`);
     const inHand = floor.active() ? floor.hand() : null;
     if (inHand && inHand !== handProduct.sku) { showProduct(inHand, "hands"); return; }
     if (!handProduct.sku) return;
+    // (The grip taken by what you hold from your bag: the product goes back to the plain hand.)
+    if (handProduct.mesh?.userData.grip && grip.held !== handProduct.sku) { showProduct(handProduct.sku, "hands"); return; }
+    // (Taken in the first person -- a shop's own view -- and now seen from outside: held by its plan.)
+    if (handProduct.mesh && !handProduct.mesh.userData.grip && handProduct.plainFor !== handProduct.sku && !ctx.isFirstPerson?.() && !heldMesh?.userData.grip) { showProduct(handProduct.sku, "hands"); return; }
     const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
     if ((!n && inHand !== handProduct.sku) || !floor.active()) { showProduct(null); return; }
     placeHandProduct();
@@ -8643,10 +8684,11 @@ diffuseColor.rgb *= kbCloth;`);
       drawThings(now);
       drawDebris(dt); stepMovers();
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
+      standPlay.tick(dt);
     }
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
-    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step();
+    served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
@@ -10647,6 +10689,8 @@ diffuseColor.rgb *= kbCloth;`);
   flash.style.cssText = "position:fixed;inset:0;z-index:33;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,20,20,0) 40%,rgba(200,20,20,.55));opacity:0;transition:opacity .6s";
   globalThis.document.body.append(flash);
   function knockBack(dx, dz, speed) {
+    // What you hold: kept if the grip has it to spare, else knocked out of your hands (the game's own drop).
+    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; send("drop", { item: lost }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
     // Taken on the guard, the fists up from a punch just thrown (Block); else knocked off balance
     // (Stumble) -- Kimodo's, docs/85, over whatever the walker was doing.
     if (!car.active && !car.riding && speed < 4) moveOnce(performance.now() - punchAt < PUNCH_RESET_MS ? "Block" : "Stumble", { fade: 0.06, out: 0.25 }, true);
@@ -10704,7 +10748,9 @@ diffuseColor.rgb *= kbCloth;`);
     send("npc_treated", { ids }).then(() => { for (const id of ids) treatSeen.delete(id); }).catch(() => { for (const id of ids) treatSeen.delete(id); });
   }
   function keepClear() {
-    if (car.active || car.riding || transit.ride || !ctx.cityMode?.()) return;
+    // (Not while the climb has the body -- on a top, on a face, in the air: the shove is a step on
+    // the ground, and put a walker stood on a bench back on the pavement every frame. docs/131.)
+    if (car.active || car.riding || transit.ride || climbPlay.busy || !ctx.cityMode?.()) return;
     const you = me();
     let px = 0, pz = 0;
     for (const q of visible.people) {
@@ -12168,6 +12214,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     walls: () => ({ ...wallStats }), detail: () => ({ people: drawnTiers.people.slice(), cars: drawnTiers.cars.slice(), tracked: { ...drawnTiers.tracked }, figures: drawnTiers.figures, clumps: drawnTiers.clumps ? { ...drawnTiers.clumps } : null, figureStats: figures.stats(), figurePlan: figLast, lock: { ...lockStats, close: { people: { ...peopleLock.stats }, cars: { ...carsLock.stats }, feet: { ...feetNear.stats }, behind: { people: peopleLock.lagging(), cars: carsLock.lagging() } } },
       stretch: detailNow?.stretch ?? 1, heading: detailNow?.heading ?? [0, 0], reach: scanReach }),
     //: The engine in the page (docs/80-physics.md): any thing as a body, two of them meeting, someone
+    //: What is in your hands and how (docs/130-grip-engine.md): report() the grip, its cache and
+    //: what posing costs; act(action, seconds) an action of the held thing; shape(a, b) its rod in the world.
+    grip: { report: () => grip.report(), act: (a, s) => grip.act(a, s), shape: (a, b) => grip.heldShape(a, b), blocked: () => grip.blocked },
     //: walking into one, a thing dropped; what the ground is at a place and what a hand takes from it.
     physics: { body: (ref, opt) => physics()?.body(ref, opt) ?? null, meet: (a, b, o) => physics()?.meet(a, b, o) ?? null, walkInto: (q, o) => physics()?.walkInto(q, o) ?? null, drop: (a, b, o) => physics()?.drop(a, b, o) ?? null,
       groundAt: groundIs, on: (what, fn) => { (physicsHeard[what] ||= []).push(fn); }, shards: () => ({ lying: shards.count(), moving: shards.awake() }), laid: () => laid.size, rests: () => rests,
@@ -12279,7 +12328,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     actNow: () => ({ kind: pose.kind, step: pose.step ? { by: pose.step.by, step_s: pose.step.step_s } : null, punch: pose.punch ? { done: pose.punch.done, started: pose.punch.t0 !== null } : null, move: ctx.moveActive?.() }),
     //: On a wall or its top (the arrows climb: the page's walk stands down), and in the air (a jump
     //: under way: it carries on by itself), each stepped by the page (module 26 stepAvatar).
-    get climbing() { return climbPlay.climbing; }, get airborne() { return climbPlay.airborne; }, climbPlay: () => climbPlay,
+    get climbing() { return climbPlay.climbing; }, get airborne() { return climbPlay.airborne; }, climbPlay: () => climbPlay, standPlay: () => standPlay,
     stepClimb: (dt, held) => climbPlay.stepClimb(dt, held), stepAir: (dt, held) => climbPlay.stepAir(dt, held),
     //: What is being eaten or drunk now ({item, form, tool, action, phase, left}), for checks.
     eating: () => eatPlay.what, eatPlay: () => eatPlay,

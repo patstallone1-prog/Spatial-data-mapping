@@ -387,6 +387,10 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
       for (const k of colliders) if (k.c.solid && k.c.o !== skip && circleTouches(k.pts, x, z, r)) return k;
       return null;
     },
+    //: Everything gathered round the walker, as it is kept ({ c: { o, a, surface, holder, solid },
+    //: i (its instance, or -1), d, low, high, ax, az }): for what may be stood on (docs/city/
+    //: stand-play.mjs). The list itself: read, never kept or changed.
+    gathered() { return described; },
     //: The fixtures and furniture (holders) within the radius, nearest first: { surface, x, z, d, object }.
     holdersNear() { return described.filter((e) => e.c.holder).sort((p, q) => p.d - q.d).map((e) => ({ surface: e.c.surface, x: e.ax, z: e.az, d: e.d, object: e.c.o })); },
     //: The solid things within ``r`` of (x, z), for the moving-body ring (docs/city/physics-ring.mjs):
