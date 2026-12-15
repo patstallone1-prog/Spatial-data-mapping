@@ -1321,6 +1321,10 @@ function walkerExteriorAt(x, z, referenceY) {
 function keepWalkerOutside() {
   // In the game, inside a shop (its room is built on its own floor): the shop's walls hold the walker.
   if (Number.isFinite(state.floorY)) return;
+  // On a thing's top, on a face, in the air: the city's climb has the body and keeps it out of the
+  // walls itself (docs/131). (Called each frame by an attached region's guestFrame as well, this
+  // put a walker who had jumped onto a bench by a shop front back on the pavement every frame.)
+  if (typeof livingCity !== "undefined" && (livingCity?.climbing || livingCity?.airborne)) return;
   // A canonical building may be above a real bore. Its 2D footprint is not a
   // wall at the tunnel level; the bore's own shell contains the walker there.
   const underground=typeof occupiedTunnelAt === "function"

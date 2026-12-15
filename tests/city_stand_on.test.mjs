@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { STAND, fieldOfParts, jumpReach, lockOn, makeField, needsRing, partsOf, patches, pushOff, rasterTop, shapeOf, sinkStep, softSink, stackState, stepBlocked, surfaceAt, topAt, underfoot } from "../docs/city/stand-on.mjs";
+import { STAND, fieldOfParts, jumpReach, lockOn, lowAt, makeField, needsRing, partsOf, patches, pushOff, rasterTop, shapeOf, sinkStep, softSink, stackState, stepBlocked, surfaceAt, topAt, underfoot } from "../docs/city/stand-on.mjs";
 import { jumpOf } from "../docs/city/handling.mjs";
 
 const RULES = JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url), "utf8"));
@@ -196,4 +196,40 @@ test("pushing off: firm ground gives the whole jump; a light thing is kicked bac
   assert.ok(stool.back_ns / 4 > 0.3, `kicked back at ${(stool.back_ns / 4).toFixed(2)} m/s`);
   const pad = pushOff({ kg: 75, v: [0, LEGS.speed, 0], thing_kg: 60, give_m: 0.06 });
   assert.ok(pad.walker[1] < LEGS.speed * 0.97 && pad.walker[1] > LEGS.speed * 0.6);
+});
+
+test("a roof overhead is walked under, not a wall; drawn roofs keep their undersides", () => {
+  // A shelter's roof alone (its own thing, as the page draws it): 2.3 to 2.4 m up.
+  const rb = [-1.7, 0, -0.85, 1.7, 2.4, 0.85], roof = at0(shapeOf(rb, fieldOfParts(rb, [[-1.7, 2.3, -0.85, 1.7, 2.4, 0.85]])));
+  assert.ok(Math.abs(lowAt(roof.shape, 0, 0) - 2.3) < 1e-6);
+  assert.equal(stepBlocked([roof], 0, 0, 0), null, "from the ground");
+  assert.equal(stepBlocked([roof], 0, 0, 0.46), null, "from a seat under it");
+  assert.ok(stepBlocked([roof], 0, 0, 0.7), "but stood high enough under it the head meets it");
+  // Drawn triangles: a roof slab's lows are its underside, a post's its foot.
+  const f = makeField(rb), tri = (a, b, c) => rasterTop(f, ...a, ...b, ...c);
+  for (const y of [2.3, 2.4]) { tri([-1.7, y, -0.85], [1.7, y, -0.85], [1.7, y, 0.85]); tri([-1.7, y, -0.85], [1.7, y, 0.85], [-1.7, y, 0.85]); }
+  tri([-1.65, 0, -0.8], [-1.65, 2.3, -0.8], [-1.6, 2.3, -0.8]);
+  const s = shapeOf(rb, f);
+  assert.ok(Math.abs(lowAt(s, 0, 0) - 2.3) < 1e-6 && Math.abs(topAt(s, 0, 0) - 2.4) < 1e-6);
+  assert.ok(lowAt(s, -1.64, -0.8) < 1e-6, "the post's cell reaches the ground");
+  assert.ok(stepBlocked([at0(s)], -1.64, -0.8, 0), "and stops a step");
+});
+
+test("the lock never lands where the page keeps the walker out (a building's outline), nor where something stands through the body", () => {
+  const seat = at0(block(2.2, 0.46, 0.42), 0, 0.8);
+  const go = { at: { x: 0, z: 0 }, feet: 0, dir: [0, 1], speed: 1.5, jump: LEGS, things: [seat] };
+  assert.equal(lockOn(go).action, "land");
+  const r = lockOn({ ...go, clear: (ax, az, bx, bz) => bz < 0.62 });
+  assert.equal(r.action, "none"); assert.equal(r.reason, "a wall in the way");
+  // A shelf low over the seat: no room to stand there.
+  const shelf = at0(shapeOf([-1, 0, -0.3, 1, 1.4, 0.3], fieldOfParts([-1, 0, -0.3, 1, 1.4, 0.3], [[-1, 1.3, -0.3, 1, 1.4, 0.3]])), 0, 0.8, 0, 0, "shelf");
+  assert.equal(lockOn({ ...go, things: [seat, shelf] }).action === "land", false);
+});
+
+test("underfoot keeps the thing stood on against another at its height, and takes a clearly higher one", () => {
+  const a = at0(block(1, 0.46, 0.4), 0, 0, 0, 0, "a"), b = at0(block(1, 0.465, 0.4), 0, 0, 0, 0, "b"), c = at0(block(1, 0.6, 0.4), 0, 0, 0, 0, "c");
+  assert.equal(underfoot([a, b], 0, 0, 0.46).thing.key, "b", "with nothing stood on: the highest");
+  const k = underfoot([a, b], 0, 0, 0.46, STAND.step_m, a);
+  assert.equal(k.thing.key, "a"); assert.ok(Math.abs(k.y - 0.46) < 1e-9);
+  assert.equal(underfoot([a, c], 0, 0, 0.46, STAND.step_m, a).thing.key, "c");
 });

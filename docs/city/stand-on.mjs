@@ -60,20 +60,24 @@ export const STAND = Object.freeze({
   slip_deg: 28,
   //: Only bodies this near the walker are woken for a load (m), at most this many.
   live_m: 3, live_max: 16,
+  //: The walker's height (m): a thing whose underside is higher than this over the feet is
+  //: overhead (a shelter's roof, a canopy), walked under, never a wall.
+  head_m: 1.8,
 });
 
 // ---- a body's shape: its top height field ---------------------------------------------------------
 
 //: An empty field over ``box`` ([x0, y0, z0, x1, y1, z1] in the body's own frame): { box, nx, nz,
-//: dx, dz, h }. A cell with nothing over it is NaN.
+//: dx, dz, h, lo }: ``h`` the highest surface over each cell, ``lo`` the lowest anything drawn in
+//: it reaches (a roof alone over a cell: its underside). A cell with nothing over it is NaN.
 export function makeField(box, n = STAND.field_n) {
   const w = Math.max(1e-3, box[3] - box[0]), d = Math.max(1e-3, box[5] - box[2]), cell = Math.max(w, d) / n;
   const nx = clamp(Math.round(w / cell), 1, n), nz = clamp(Math.round(d / cell), 1, n);
-  const h = new Float32Array(nx * nz).fill(NaN);
-  return { box: Array.from(box), nx, nz, dx: w / nx, dz: d / nz, h };
+  const h = new Float32Array(nx * nz).fill(NaN), lo = new Float32Array(nx * nz).fill(NaN);
+  return { box: Array.from(box), nx, nz, dx: w / nx, dz: d / nz, h, lo };
 }
 
-const put = (f, i, j, y) => { if (i < 0 || j < 0 || i >= f.nx || j >= f.nz) return; const k = j * f.nx + i; if (!(f.h[k] >= y)) f.h[k] = y; };
+const put = (f, i, j, y, low = y) => { if (i < 0 || j < 0 || i >= f.nx || j >= f.nz) return; const k = j * f.nx + i; if (!(f.h[k] >= y)) f.h[k] = y; if (f.lo && !(f.lo[k] <= low)) f.lo[k] = low; };
 
 //: One drawn triangle (corners in the body's frame) put into the field: a face that looks up fills
 //: the cells whose middles it covers; every edge marks the cells it runs through (so a wall, a
@@ -112,7 +116,7 @@ export function fieldOfParts(box, parts, n = STAND.field_n) {
   const f = makeField(box, n);
   for (let j = 0; j < f.nz; j += 1) for (let i = 0; i < f.nx; i += 1) {
     const x = box[0] + (i + 0.5) * f.dx, z = box[2] + (j + 0.5) * f.dz;
-    for (const p of parts) if (x >= p[0] - 1e-9 && x <= p[3] + 1e-9 && z >= p[2] - 1e-9 && z <= p[5] + 1e-9) put(f, i, j, p[4]);
+    for (const p of parts) if (x >= p[0] - 1e-9 && x <= p[3] + 1e-9 && z >= p[2] - 1e-9 && z <= p[5] + 1e-9) put(f, i, j, p[4], p[1]);
   }
   return f;
 }
@@ -125,9 +129,9 @@ export const shapeOf = (box, field = null) => ({ box: Array.from(box), field, _p
 export function scaleShape(shape, sx, sy = sx, sz = sx) {
   const b = shape.box, box = [b[0] * sx, b[1] * sy, b[2] * sz, b[3] * sx, b[4] * sy, b[5] * sz], f = shape.field;
   if (!f) return shapeOf(box);
-  const h = new Float32Array(f.h.length);
-  for (let i = 0; i < h.length; i += 1) h[i] = f.h[i] * sy;
-  return shapeOf(box, { box, nx: f.nx, nz: f.nz, dx: f.dx * sx, dz: f.dz * sz, h });
+  const h = new Float32Array(f.h.length), lo = f.lo ? new Float32Array(f.lo.length) : null;
+  for (let i = 0; i < h.length; i += 1) { h[i] = f.h[i] * sy; if (lo) lo[i] = f.lo[i] * sy; }
+  return shapeOf(box, { box, nx: f.nx, nz: f.nz, dx: f.dx * sx, dz: f.dz * sz, h, lo });
 }
 
 //: The height (in the body's frame) of its top at (lx, lz): NaN off it, or where nothing is.
@@ -138,6 +142,17 @@ export function topAt(shape, lx, lz) {
   if (!f) return b[4];
   const i = Math.min(f.nx - 1, Math.floor((lx - b[0]) / f.dx)), j = Math.min(f.nz - 1, Math.floor((lz - b[2]) / f.dz));
   return f.h[j * f.nx + i];
+}
+
+//: The lowest anything of it reaches (in its frame) at (lx, lz): NaN off it. (A field made without
+//: lows, and a box: its foot.)
+export function lowAt(shape, lx, lz) {
+  const b = shape.box;
+  if (lx < b[0] || lx > b[3] || lz < b[2] || lz > b[5]) return NaN;
+  const f = shape.field;
+  if (!f || !f.lo) return b[1];
+  const i = Math.min(f.nx - 1, Math.floor((lx - b[0]) / f.dx)), j = Math.min(f.nz - 1, Math.floor((lz - b[2]) / f.dz));
+  return f.lo[j * f.nx + i];
 }
 
 //: The level patches of a body's top, largest first: { y, x0, z0, x1, z1 (where a foot may be
@@ -242,21 +257,33 @@ export function surfaceAt(thing, wx, wz) {
 }
 
 //: What is underfoot at (wx, wz) for feet at ``feet``: the highest top among ``things`` that the
-//: feet are on or above (within a step), else null. { y, thing }.
-export function underfoot(things, wx, wz, feet, step = STAND.step_m) {
-  let best = null;
+//: feet are on or above (within a step), else null. { y, thing }. ``keep``: the thing the feet are
+//: on now -- kept while its top there is as high as any other's but for ``level_m`` (two tops at
+//: one height, a bench in a shelter's seat: the one stood on stays the one stood on).
+export function underfoot(things, wx, wz, feet, step = STAND.step_m, keep = null) {
+  let best = null, kept = NaN;
   for (const t of things) {
     const y = surfaceAt(t, wx, wz);
     if (Number.isNaN(y) || y > feet + step) continue;
+    if (t === keep) kept = y;
     if (!best || y > best.y) best = { y, thing: t };
   }
+  if (best && keep && best.thing !== keep && kept >= best.y - STAND.level_m) return { y: kept, thing: keep };
   return best;
 }
 
 //: Whether a step from where the feet are to (wx, wz) is stopped by something there standing
-//: higher than a step above the feet (a box's side from inside it, a taller thing beside).
+//: higher than a step above the feet (a box's side from inside it, a taller thing beside) -- and
+//: reaching down below the head: a roof overhead is walked under.
 export function stepBlocked(things, wx, wz, feet, step = STAND.step_m) {
-  for (const t of things) { const y = surfaceAt(t, wx, wz); if (!Number.isNaN(y) && y > feet + step) return t; }
+  for (const t of things) {
+    const y = surfaceAt(t, wx, wz);
+    if (Number.isNaN(y) || y <= feet + step) continue;
+    toLocal(t.pose, wx, wz, L2);
+    const low = t.pose.y + lowAt(t.shape, L2[0], L2[1]);
+    if (low > feet + STAND.head_m) continue;
+    return t;
+  }
   return null;
 }
 
@@ -272,12 +299,14 @@ export function stepBlocked(things, wx, wz, feet, step = STAND.step_m) {
 //:       far_y }   the edge caught at the top of the jump, for the climbing moves to finish;
 //:   { action: "none", reason }.
 //: Only what a pure jump reaches is landed on; only what the jump and the arms reach is caught.
-export function lockOn({ at, feet, dir, speed, jump, things, body = null }) {
+//: ``clear(ax, az, bx, bz)``: whether the body may go from the take-off to there (the page's own
+//: walls: a building's outline the walker is kept out of on foot is not jumped into either).
+export function lockOn({ at, feet, dir, speed, jump, things, body = null, clear = null }) {
   const none = (reason) => ({ action: "none", reason });
   if (!(speed >= STAND.lock_min_mps)) return none("standing still");
   const tuck = body?.tuck_m ?? STAND.tuck_m, armsUp = body?.standing_reach_m ?? STAND.standing_reach_m;
   const h = Math.max(0, jump.height), reach = STAND.lock_reach_m + STAND.lock_reach_per_mps * speed;
-  let land = null, grab = null, tooHigh = false;
+  let land = null, grab = null, tooHigh = false, walled = false;
   const P = [0, 0], Q = [0, 0];
   for (const thing of things) {
     toLocal(thing.pose, at.x, at.z, P);
@@ -309,8 +338,11 @@ export function lockOn({ at, feet, dir, speed, jump, things, body = null }) {
         const whole = apex >= rise + STAND.clear_m && rise > 0;
         const t = whole || rise <= 0 ? (vy + Math.sqrt(Math.max(0, vy * vy - 2 * G * rise))) / G : vy / G + 0.03;
         const along = D / Math.max(t, 0.05);
+        const W = toWorld(thing.pose, lx, lz, Q);
+        // (Room to stand there: no wall of the page's between, nothing else of the things near
+        // standing up through where the body would be.)
+        if ((clear && !clear(at.x, at.z, W[0], W[1])) || stepBlocked(things, W[0], W[1], thing.pose.y + p.y)) { walled = true; continue; }
         if (along <= speed + STAND.lock_push_mps) {
-          const W = toWorld(thing.pose, lx, lz, Q);
           const c = { action: "land", key: thing.key, thing, to: { x: W[0], y: thing.pose.y + p.y, z: W[1] }, vy, along, t, apex_m: apex, add_m: apex - h, crouch_m: whole ? 0 : Math.max(0, rise - apex), rise_m: rise, wall_m: wall, gap_m: gap, patch: p };
           if (!land || c.gap_m < land.gap_m - 1e-6 || (Math.abs(c.gap_m - land.gap_m) <= 1e-6 && c.rise_m > land.rise_m)) land = c;
           continue;
@@ -338,6 +370,8 @@ export function lockOn({ at, feet, dir, speed, jump, things, body = null }) {
     let depth = 0, farY = NaN;
     { const stepL = f ? Math.min(f.dx, f.dz) : 0.05; for (let s = stepL / 2; s < 4; s += stepL) { const y = topAt(thing.shape, ex - nx * s, ez - nz * s); if (Number.isNaN(y)) { farY = NaN; break; } if (Math.abs(y - topY) <= STAND.level_m) depth = s + stepL / 2; else { farY = thing.pose.y + y; break; } } }
     const W = toWorld(thing.pose, ex, ez, Q), wnx = nx * cy + nz * sy, wnz = -nx * sy + nz * cy;
+    // (Hung on its edge the body is a hang's reach out from it: there must be room for it.)
+    if (clear && !clear(at.x, at.z, W[0] + wnx * STAND.hang_off_m, W[1] + wnz * STAND.hang_off_m)) { walled = true; continue; }
     const u0 = nx ? b[2] - ez : b[0] - ex, u1 = nx ? b[5] - ez : b[3] - ex;
     const c = { action: "catch", key: thing.key, thing, rise_m: rise, gap_m: d, top: on ? "stand" : "thin", far_y: farY, edge: { x: W[0], z: W[1], y: thing.pose.y + topY, nx: wnx, nz: wnz, u0, u1, depth_m: Math.max(depth, 0.03) } };
     if (!grab || c.gap_m < grab.gap_m) grab = c;
@@ -345,7 +379,7 @@ export function lockOn({ at, feet, dir, speed, jump, things, body = null }) {
   if (land && (!grab || land.gap_m <= grab.gap_m + 0.35)) return land;
   if (grab) return grab;
   if (land) return land;
-  return none(tooHigh ? "too high" : "nothing near");
+  return none(tooHigh ? "too high" : walled ? "a wall in the way" : "nothing near");
 }
 
 //: The heights a jump reaches from where the feet are (m above them), for legs that jump

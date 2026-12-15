@@ -235,11 +235,14 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
   // ---- asked by the jump (climb-play.mjs) ---------------------------------------------------------
 
   //: What a jump made here, going ``dir`` at ``speed``, does among what is near (stand-on lockOn).
+  //: Never into the page's walls: where the walk would be kept out of (a building's outline, the
+  //: page then pulls a walker inside it back out to the street), no jump lands either.
+  const clear = (ax, az, bx, bz) => !ctx.wallsStop?.(ax, az, bx, bz);
   function lock(dir, speed, jump, body = null) {
     look();
     if (!near.length) return null;
     const at = me();
-    return lockOn({ at, feet: feetY(), dir, speed, jump, things: near, body });
+    return lockOn({ at, feet: feetY(), dir, speed, jump, things: near, body, clear });
   }
   //: The top under (x, z) that feet at ``feet`` are on or over: { y, thing } or null.
   function surface(x, z, feet, step = 0.02) { look(); return near.length ? underfoot(near, x, z, feet, step) : null; }
@@ -357,7 +360,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       const nx = O.x + fx * go * dt, nz = O.z + fz * go * dt, feet = O.y;
       const wall = ctx.wallsStop?.(O.x, O.z, nx, nz) || stepBlocked(near, nx, nz, feet);
       if (!wall) {
-        const s = underfoot(near, nx, nz, feet, STAND.step_m);
+        const s = underfoot(near, nx, nz, feet, STAND.step_m, O.thing);
         if (s && s.y >= feet - STAND.step_m) {
           O.x = nx; O.z = nz; O.y = s.y; moved = Math.abs(go) * dt;
           if (s.thing !== t) { O.thing = s.thing; O.checkedAt = null; }
@@ -379,7 +382,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       }
     } else {
       // Stood still on a thing that has gone from under you (pushed away, taken): a fall.
-      const s = underfoot(near, O.x, O.z, O.y + 0.02, STAND.step_m);
+      const s = underfoot(near, O.x, O.z, O.y + 0.02, STAND.step_m, O.thing);
       if (!s || s.y < O.y - STAND.step_m) {
         const g = ctx.groundAt(O.x, O.z), x = O.x, y = O.y, z = O.z;
         leave();
@@ -387,6 +390,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
         return false;
       }
       O.y = s.y;
+      if (s.thing !== O.thing) { O.thing = s.thing; O.checkedAt = null; }
     }
     place();
     ctx.animateWalk?.(moved, fx * Math.sign(go || 1), fz * Math.sign(go || 1));
