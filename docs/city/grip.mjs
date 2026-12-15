@@ -439,6 +439,11 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const bodyAx = (ax) => quat.rotate(q, AX[ax]);
   const extent = (dirB) => [0, 1, 2].reduce((sum, ax) => sum + Math.abs(V.dot(bodyAx(ax), dirB)) * facts.size[ax], 0);
   const wide = extent([1, 0, 0]), deep = extent([0, 0, 1]), tall = extent([0, 1, 0]);
+  //: One hand hanging at your side holds it where the walk has the hand: does it then reach the
+  //: ground? (How far it hangs below the palm, as held.) A step ladder held by its rail at the side
+  //: stood on edge through the pavement in the page, 12-14.
+  const drags = (hand) => quat.rotate(q, hand.at)[1] + tall / 2 > (Gp.side_grip_m ?? 0.74) - (Gp.ground_clear_m ?? 0.05);
+  const dragsWhy = () => `at your side it would drag on the ground (it hangs ${Math.round(tall * 100)} cm)`;
 
   const rungs = {
     handle_1() {
@@ -447,6 +452,7 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
       const g = onHandle("R", handle, "handle_1");
       if (!holdsBy(g)) return fail("handle_1", "it would slip from one hand");
       if (W * g.lever > B.wrist_nm) return fail("handle_1", `its weight sits ${(g.lever * 100).toFixed(0)} cm off the hand: too much for one wrist`);
+      if (!climbing && !handle.at && drags(g.hand)) return fail("handle_1", dragsWhy());
       return pass("handle_1", [g.hand], { margin: Math.min(B.wrist_nm / Math.max(1e-6, W * g.lever), (B.lift_kg * Gp.ladder.handle_1.share) / facts.kg) });
     },
     wrap_1() {
@@ -458,7 +464,9 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
       if (2 * mu * B.grip_n * enclose(w.s) < W) return fail("wrap_1", "it would slip from one hand");
       const lever = leverOf(w.t);
       if (W * lever > B.wrist_nm) return fail("wrap_1", `its weight sits ${(lever * 100).toFixed(0)} cm off the hand: too much for one wrist`);
-      return pass("wrap_1", [wrapHand("R", w, "wrap_1")], { margin: Math.min((2 * mu * B.grip_n * enclose(w.s)) / W, (B.lift_kg * Gp.ladder.wrap_1.share) / facts.kg) });
+      const wh = wrapHand("R", w, "wrap_1");
+      if (!climbing && drags(wh)) return fail("wrap_1", dragsWhy());
+      return pass("wrap_1", [wh], { margin: Math.min((2 * mu * B.grip_n * enclose(w.s)) / W, (B.lift_kg * Gp.ladder.wrap_1.share) / facts.kg) });
     },
     under_1() {
       if (climbing) return fail("under_1", "nothing balances on a hand while climbing");
@@ -559,7 +567,8 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
   const carryAt = chosen.grounded ? [0, tall / 2, 0.42 + deep / 2]
     : chosen.side ? [-(0.16 + Math.min(0.3, wide / 2)), 0.92, 0.08]
     : chosen.chest ? [0, 1.02 + Math.min(0.12, tall * 0.2), 0.14 + deep / 2]
-    : two ? (facts.rest === "level" && L > 1 ? [-0.24, 0.86, 0.12] : [0, 1.05, 0.14 + deep / 2])
+    // (A long thing level at your side: its near face clear of the hip, 0.16 m out.)
+    : two ? (facts.rest === "level" && L > 1 ? [-(0.16 + Math.max(0.08, Math.min(0.35, wide / 2))), 0.86, 0.12] : [0, 1.05, 0.14 + deep / 2])
     : chosen.rung === "under_1" ? [-0.2, 1.02, 0.28] : null;
   const passive = { attitude, turn: q, lead: carryAt ? "object" : "wrist", at: carryAt, hands: chosen.hands, firm: clamp(1 / (chosen.margin || 1), 0.25, 1), chest: Boolean(chosen.chest), balanced: Boolean(chosen.balanced) };
   const plan = {

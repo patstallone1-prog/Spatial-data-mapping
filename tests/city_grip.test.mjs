@@ -154,9 +154,19 @@ test("strength: the weaker you are, the further down the ladder; past the last r
   const at = gripPlan(R, F.cinder_block, { strength: s });
   assert.equal(at.rung, "under_2"); assert.equal(at.passive.chest, true);
   assert.equal(gripPlan(R, F.cinder_block, { strength: s - 1 }).ok, false);
-  // A ladder: one hand on its rail at its balance when strong, a second hand when not.
-  assert.equal(gripPlan(R, F.ladder, { strength: 60 }).rung, "handle_1");
-  assert.equal(gripPlan(R, F.ladder, { strength: 5 }).rung, "handle_2");
+  // A step ladder (1.29 m across): never by one hand at your side, however strong -- it would
+  // drag on the ground (the page showed it through the pavement, 12-14) -- so a second hand on it.
+  for (const s of [100, 60, 5]) {
+    const p = gripPlan(R, F.ladder, { strength: s });
+    assert.equal(p.rung, "handle_2", `ladder at ${s}`);
+    if (s >= 20) assert.match(p.tried.find((t) => t.rung === "handle_1").why, /drag on the ground/);
+    // Held level at your side, its near face clear of the hip, its foot clear of the ground.
+    const [x, y] = p.passive.at;
+    assert.ok(-x - F.ladder.size[2] / 2 >= 0.15, `near face ${(-x - F.ladder.size[2] / 2).toFixed(2)} m out`);
+    assert.ok(y - F.ladder.size[0] / 2 > R.handling.grip.ground_clear_m, "its foot off the ground");
+  }
+  // What hangs short of the ground from a hand at your side still goes in one hand.
+  for (const sku of ["hammer", "sledgehammer", "paint", "toolbox"]) assert.match(gripPlan(R, F[sku], { strength: 60 }).rung, /_1$/, sku);
   assert.equal(F.ladder.handles[0].kind, "rail"); assert.equal(F.ladder.handles[0].from, "declared");
 });
 
