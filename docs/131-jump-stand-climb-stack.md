@@ -296,8 +296,8 @@ the roof, walked straight across its 1.7 m and off the back. That is fixed: Up h
 climb is ignored until it is let go and pressed again (tested in the stand-in page). The second
 run was the last one allowed, so the walker standing still on the roof after the climb has
 not been seen in the page. The stand-up at the top is the climbing's mantle, done in the pose
-(`climb-pose.mjs`), not a separate clip. Its picture is
-`/private/tmp/claude-501/s/383259347158/scratchpad/jump/r3-climb.png`.
+(`climb-pose.mjs`), not a separate clip. No picture of it was taken: the run's picture
+`/private/tmp/claude-501/s/383259347158/scratchpad/jump/r3-climb.png` was taken after the fall.
 
 Heap and frame time (headless, 1280x800): 2,825 MB / 10.9 fps at load; 3,523 MB / 14 fps after
 the walking. The difference is the city filling in (67 to 200 people), not this work.
