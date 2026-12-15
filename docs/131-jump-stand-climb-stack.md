@@ -30,7 +30,7 @@ more. It looks at what is near and picks one of three:
 
 | Outcome | When | What happens |
 |---|---|---|
-| **land** | A level patch a foot fits on (a disc of 0.13 m radius), within 0.75 m (+0.12 m per m/s of pace), within about 63° of the way you are going, and no higher than the jump reaches | A flight under gravity from the legs' own take-off to a point 0.24 m onto the top |
+| **land** | A level patch a foot fits on (a disc of 0.13 m radius), within 0.75 m (+0.12 m per m/s of pace), within about 63° of the way you are going, no higher than the jump reaches, and with room to stand there: none of the page's walls between (`ctx.wallsStop`: a building's outline the walk is kept out of) and nothing else near standing up through where the body would be | A flight under gravity from the legs' own take-off to a point 0.24 m onto the top |
 | **catch** | The edge is within 1 m and no higher than the hands reach at the top of the jump | The edge is caught; the climbing system's moves take over |
 | **none** | Standing still, facing away, too far, or too high | A plain jump, as before |
 
@@ -66,6 +66,13 @@ cells it crosses so a side thinner than a cell still stands).
   but not one to stand on; its floor is.
 - `underfoot` is what feet at a height are on or above. Falling into a box you reach its
   floor. From inside, its sides are higher than a step and stop you (`stepBlocked`).
+- Each cell also keeps the lowest point anything drawn in it reaches (`lo`, `lowAt`). A thing
+  whose underside there is more than the walker's height (1.8 m) above the feet is overhead,
+  walked under, not a wall: a bus shelter's roof is drawn as its own part, and before this its
+  top (2.4 m) stopped every step under it.
+- The thing stood on stays the thing stood on while its top under the feet is as high as any
+  other's within 3 cm (`underfoot`'s `keep`): a bench set in a shelter's seat, both 0.46 m, no
+  longer swap from frame to frame. A clearly higher top stepped onto is taken.
 - `partsOf` turns the same field into at most 8 boxes for the ring, so the ring's body is a
   floor and four sides, never a block. Before this every moving thing in the ring was one
   cuboid on its bounding box.
@@ -230,4 +237,29 @@ Page measurements are in section 8.
 
 ## 8. In the page
 
-See the end of this section for what was run and seen.
+### The walker stuck after landing (2026-12-14), and why
+
+The first run in the real page jumped at a street bench under a bus shelter by a shop front on
+Lombard Street. After landing the city said "stood on the shelter at 11.55 m" while the
+figure stood at 11.99 m and did not move for 5.7 s of Up held. What it was:
+
+- **The height.** `avatar.position.y` is the rig's origin, 0.9 m (`AVATAR_STAND_Y`) above the
+  feet. 11.99 is the ground (11.09) plus 0.9: the figure was on the pavement, not on the seat.
+- **Who put it there.** Page module 22 `keepWalkerOutside` moves a walker found inside a
+  building's outline to the outline's nearest side, on the ground. The walk calls it only on
+  foot, but an attached region's `guestFrame` calls it every frame, whatever the city is doing.
+  The lock had aimed at the shelter's own seat (the shelter is drawn as separate parts; the
+  seat is one), 0.29 m from the take-off and inside the region's outline of the shop behind.
+  So the flight, the landing and every frame on the seat were put back on the pavement, and
+  the stand state's own position went on believing the seat.
+- **The surface.** The landing really was on the shelter's seat. The run's script printed the
+  bench it had searched from, not the thing the lock chose. The seat and a bench at the same
+  height could still swap from frame to frame: fixed by `keep` (section 2).
+- **Up did nothing.** Facing the shelter's back, the glass stops a step, as it should; but
+  the roof over the seat stopped every step in every direction (section 2).
+
+Fixed: `keepWalkerOutside` stands down while the city's climb has the body (on a top, on a
+face, in the air); the lock never lands where the page's walls keep the walker out; the
+roof is overhead. The page's rule itself runs in the stand-in page's frames
+(`tests/city_stand_play.test.mjs`: module 22's own `keepWalkerOutside`, called every frame as
+`guestFrame` does), and those tests fail on the code before the fix.
