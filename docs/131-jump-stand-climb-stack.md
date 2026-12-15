@@ -228,9 +228,9 @@ Page measurements are in section 8.
 
 ## 7. Tests and pictures
 
-- `tests/city_stand_on.test.mjs` (12): the rules.
+- `tests/city_stand_on.test.mjs` (15): the rules.
 - `tests/city_stand_ring.test.mjs` (15): the scenarios in the ring.
-- `tests/city_stand_play.test.mjs` (9): the page's side on a stand-in page with real three.js
+- `tests/city_stand_play.test.mjs` (12): the page's side on a stand-in page with real three.js
   furniture, the real climbing, the bodies' law and the real ring.
 - `docs/city/stand-sheet.html?case=bench|walkoff|table|box|high|bed|stool|tower|stack`: each
   case with the real modules and the walker's figure.
@@ -241,25 +241,29 @@ Page measurements are in section 8.
 
 The first run in the real page jumped at a street bench under a bus shelter by a shop front on
 Lombard Street. After landing the city said "stood on the shelter at 11.55 m" while the
-figure stood at 11.99 m and did not move for 5.7 s of Up held. What it was:
+figure stood at 11.99 m and did not move for 5.7 s of Up held. What it was (found by a second
+run with a trap on the figure's height that kept where each change came from):
 
 - **The height.** `avatar.position.y` is the rig's origin, 0.9 m (`AVATAR_STAND_Y`) above the
   feet. 11.99 is the ground (11.09) plus 0.9: the figure was on the pavement, not on the seat.
-- **Who put it there.** Page module 22 `keepWalkerOutside` moves a walker found inside a
-  building's outline to the outline's nearest side, on the ground. The walk calls it only on
-  foot, but an attached region's `guestFrame` calls it every frame, whatever the city is doing.
-  The lock had aimed at the shelter's own seat (the shelter is drawn as separate parts; the
-  seat is one), 0.29 m from the take-off and inside the region's outline of the shop behind.
-  So the flight, the landing and every frame on the seat were put back on the pavement, and
-  the stand state's own position went on believing the seat.
-- **The surface.** The landing really was on the shelter's seat. The run's script printed the
-  bench it had searched from, not the thing the lock chose. The seat and a bench at the same
-  height could still swap from frame to frame: fixed by `keep` (section 2).
-- **Up did nothing.** Facing the shelter's back, the glass stops a step, as it should; but
-  the roof over the seat stopped every step in every direction (section 2).
+- **Who put it there.** `view.mjs keepClear`, the city's shove out of the way of people and
+  cars within 0.62 m, runs in the city's tick after the walk. Three people were waiting in the
+  shelter. Each frame it shoved the walker through the page's step (module 23 `moveWalker`),
+  and a step puts the feet on the ground. The stand put them back on the seat; the shove took
+  them off again before the frame was drawn. (`animateWalk` also lowers the figure to the
+  ground for a moment, but puts the height back itself.)
+- **The surface.** The landing really was on the shelter's seat: the shelter is drawn as
+  separate parts, and the seat is one. The first run's script printed the bench it had
+  searched from, not the thing the lock chose. A seat and a bench at the same height could
+  still swap from frame to frame; `keep` (section 2) fixes that.
+- **Up did nothing.** The shelter's roof is a separate part 2.3 m up. It counted as a wall, so
+  it stopped every step under it, in every direction (section 2).
 
-Fixed: `keepWalkerOutside` stands down while the city's climb has the body (on a top, on a
-face, in the air); the lock never lands where the page's walls keep the walker out; the
-roof is overhead. The page's rule itself runs in the stand-in page's frames
-(`tests/city_stand_play.test.mjs`: module 22's own `keepWalkerOutside`, called every frame as
-`guestFrame` does), and those tests fail on the code before the fix.
+Fixed: `keepClear` stands down while the climb has the body (on a top, on a face, in the air).
+The roof is now overhead, and the thing stood on is kept. Two guards were added for the same
+kind of fault: module 22 `keepWalkerOutside` also stands down while the climb has the body. An
+attached region's `guestFrame` calls it every frame, and it puts a walker found inside a
+building's outline back on the ground. The lock also never lands where the page's walls keep
+the walker out. The stand-in page's frames now run the page's own `keepClear` (from view.mjs)
+and `keepWalkerOutside` (from module 22), with a step that puts the feet on the ground as the
+page's does. The new tests fail on the code before the fix.
