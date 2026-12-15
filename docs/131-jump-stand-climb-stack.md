@@ -267,3 +267,37 @@ building's outline back on the ground. The lock also never lands where the page'
 the walker out. The stand-in page's frames now run the page's own `keepClear` (from view.mjs)
 and `keepWalkerOutside` (from module 22), with a step that puts the feet on the ground as the
 page's does. The new tests fail on the code before the fix.
+
+### What the real page showed after the fix (2026-12-14, second run)
+
+The run used the same place: the shelter by the shop front at Lombard and Fillmore (x -1453.4,
+z -244.9). The ground there is 11.09 m and the seat's top 11.55 m. Feet are shown below as the
+figure's origin less 0.9 m.
+
+| | Before (first run) | After |
+|---|---|---|
+| Take-off | feet 11.09 | feet 11.09 |
+| Highest the figure rose in the air | 0.22 m once, then pulled back | 0.46 m (onto the seat, not above it) |
+| Just after landing | feet 11.09 (the ground); stand state 11.55 | feet **11.553**; stand state 11.553 on the shelter's seat |
+| ~3 s later, nothing held | feet 11.09 | feet 11.553 |
+| Left held 0.65 s | did not move | turned about (yaw 0.34 to 3.38) |
+| Up held 0.3 s | did not move | off the seat's front edge, fell, on the ground: feet 11.102, `climbing: false`, 0.87 m from where it stood |
+| Up held on | did not move | walks on foot as usual |
+
+On the seat the walk's pace could not be measured: the seat's front edge was 0.2 m away, so
+the first 0.3 s of Up walked off it. The pace on a top (1.25 m/s) is from the stand-in page.
+Left turned the walker about twice as fast as `turn_rad_s` (2.4 rad/s) would; I have not
+looked into why.
+
+**Too high for a jump: catch and climb.** At the shelter's roof (2.28 m above the feet), the
+jump caught its edge (mode `climb` at once). After 3 s of Up held the feet were at 13.37 m (the
+roof's top) and the mode was `air`. With Up still held, the climb had stood the walker up on
+the roof, walked straight across its 1.7 m and off the back. That is fixed: Up held on from a
+climb is ignored until it is let go and pressed again (tested in the stand-in page). The second
+run was the last one allowed, so the walker standing still on the roof after the climb has
+not been seen in the page. The stand-up at the top is the climbing's mantle, done in the pose
+(`climb-pose.mjs`), not a separate clip. Its picture is
+`/private/tmp/claude-501/s/383259347158/scratchpad/jump/r3-climb.png`.
+
+Heap and frame time (headless, 1280x800): 2,825 MB / 10.9 fps at load; 3,523 MB / 14 fps after
+the walking. The difference is the city filling in (67 to 200 people), not this work.
