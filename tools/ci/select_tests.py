@@ -93,6 +93,8 @@ RULES = [
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
+    # The grip engine's stored wraps (docs/130): the tool writes docs/city/grips.json, the tests read it.
+    (["tools/build_grip_data.mjs"], ["tests/city_grip_solve.test.mjs", "tests/city_grip.test.mjs"]),
     # The street data tools of docs/127-129: what they built is what the test reads.
     (["tools/build_turn_rules.py", "tools/build_sfmta_bikeways.py", "tools/dev/region_mirror.mjs"],
      ["tests/test_street_data_tools.py"]),

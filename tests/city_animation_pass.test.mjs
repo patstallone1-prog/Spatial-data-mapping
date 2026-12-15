@@ -76,7 +76,7 @@ test("swimming plays the captured stroke (lying) or treading (upright), not the 
 });
 
 test("held swings, digging and pushing are captured moves fitted to the act, not hurried", () => {
-  assert.match(view, /swing: \(p\) => \(p\?\.hands \? \{ name: \["two_hands", "shoulder"\]\.includes\(physOf\(R, p\.hands\)\.hold\) \? "ChopHeld" : "SwingHeld" \}/);
+  assert.match(view, /swing: \(p\) => \(p\?\.hands \? \{ name: grip\.swingHands\(p\.hands\) === 2 \|\| \["two_hands", "shoulder"\]\.includes\(physOf\(R, p\.hands\)\.hold\) \? "ChopHeld" : "SwingHeld" \}/);
   assert.match(view, /dig: \(\) => \(\{ name: "Dig"/);
   assert.match(view, /const speed = Math\.max\(0\.7, Math\.min\(1\.6, length \/ dur\)\);/);
   // What is held stays in the hand through a captured move.
