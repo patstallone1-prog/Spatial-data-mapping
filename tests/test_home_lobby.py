@@ -82,15 +82,17 @@ def test_enter_world_goes_in_or_to_the_loading_screen():
     assert "fraction: loadFraction" in RENDERER
 
 
-def _load_fraction(script):
-    """Run the page's loadFraction on a fake clock and progress line."""
+def _load_fraction(script, mode="explore"):
+    """Run the page's loadFraction on a fake clock and progress line, in ``mode`` as chosen on the
+    switch (module 30: City unless Explore was chosen -- docs/132)."""
     code = RENDERER[RENDERER.index("const BOOT_STAGES"):RENDERER.index("window.kerbsideLoadFraction")]
     prelude = """
-let clock = 0, line = "", worldReadyNow = false, worldLoadedNow = false, waiting = [];
+let clock = 0, line = "", worldReadyNow = false, worldLoadedNow = false, waiting = [], cityLock = undefined;
 const performance = { now: () => clock };
 const document = { getElementById: () => ({ textContent: line }) };
 const worldLoadWaiting = () => waiting;
-"""
+const localStorage = { store: { "kerbside:mode-chosen": "%s" }, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
+""" % mode
     out = subprocess.run(["node", "-e", prelude + code + script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 
@@ -118,6 +120,37 @@ process.stdout.write(JSON.stringify(out));
     assert seen[4 * 8] > 0.12                       # the fetch moves the bar, no figure needed
     assert 0.7 <= seen[4 * 30] <= 0.8               # most of the bar is the build before the first frame
     assert seen[-1] == 1
+
+
+def test_the_city_loading_bar_moves_evenly_through_its_last_stretch():
+    # City mode (docs/132): after the first frame the area is built (68 s on 2026-12-14), the
+    # people come out, the houses round you are finished and the first view is drawn -- each its
+    # own part of the bar, so it neither leaps nor stands at 99% while they happen.
+    seen = _load_fraction("""
+const out = [];
+for (clock = 0; clock <= 150000; clock += 250) {
+  if (clock < 31000) line = clock < 9000 ? "Loading the corridor…" : clock < 13000 ? "Building the streets: 50%" : clock < 27000 ? "Standing the streets on the ground: 40%" : "Painting the crossings and lanes on the road";
+  if (clock === 31000) { worldReadyNow = true; cityLock = { ready: false }; waiting = ["the area"]; }
+  if (clock === 99000) { cityLock.ready = true; waiting = ["ground (4 tiles)"]; }
+  if (clock === 104000) waiting = ["the city's people and traffic"];
+  if (clock === 116000) waiting = ["the houses round you"];
+  if (clock === 128000) waiting = ["the first view"];
+  if (clock === 131000) waiting = [];
+  if (clock === 134000) worldLoadedNow = true;
+  out.push(loadFraction());
+}
+process.stdout.write(JSON.stringify(out));
+""", mode="city")
+    steps = [b - a for a, b in itertools.pairwise(seen)]
+    assert min(steps) >= 0                                   # never back
+    assert max(steps) < 0.06                                 # no jumps, the end included
+    at = lambda s: seen[int(s * 4)]
+    assert 0.35 <= at(31) <= 0.45                            # the first frame: two fifths
+    assert at(98) < 0.74                                     # the area's own stretch while it builds
+    # Never stood still for long: over every 10 s the bar moves.
+    for t in range(31, 130, 5):
+        assert at(t + 10) - at(t) > 0.004, f"stood still from {t} s: {at(t)} -> {at(t + 10)}"
+    assert at(130) > 0.95 and seen[-1] == 1
 
 
 def test_the_loading_bar_is_readable_before_the_build_reaches_the_page_end():
