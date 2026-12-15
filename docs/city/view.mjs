@@ -7867,6 +7867,8 @@ diffuseColor.rgb *= kbCloth;`);
       ctx.avatar.add(planned); handProduct.mesh = planned; handProduct.sku = sku; handProduct.hand = ctx.avatar;
       return;
     }
+    // (Tried in the third person and not planned -- the grip busy, or no plan: not asked again for this one.)
+    handProduct.plainFor = ctx.isFirstPerson?.() ? null : sku;
     const g = new THREE.Group(); g.name = "city-hand-product";
     handProduct.scale = 1 / Math.max(1e-3, hand.getWorldScale(hpV).x);
     g.scale.setScalar(handProduct.scale);
@@ -7900,6 +7902,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!handProduct.sku) return;
     // (The grip taken by what you hold from your bag: the product goes back to the plain hand.)
     if (handProduct.mesh?.userData.grip && grip.held !== handProduct.sku) { showProduct(handProduct.sku, "hands"); return; }
+    // (Taken in the first person -- a shop's own view -- and now seen from outside: held by its plan.)
+    if (handProduct.mesh && !handProduct.mesh.userData.grip && handProduct.plainFor !== handProduct.sku && !ctx.isFirstPerson?.() && !heldMesh?.userData.grip) { showProduct(handProduct.sku, "hands"); return; }
     const t = self()?.trolley, n = t && t.carrier === "hands" ? t.lines?.[handProduct.sku] || 0 : 0;
     if ((!n && inHand !== handProduct.sku) || !floor.active()) { showProduct(null); return; }
     placeHandProduct();

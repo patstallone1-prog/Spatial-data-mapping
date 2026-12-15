@@ -185,6 +185,9 @@ test("a shop's product taken into the hand is held by its planned grip, as what 
   assert.match(show, /!heldMesh\?\.userData\.grip/);
   assert.match(view, /\|\| productGrip\) \{ grip\.pose\(B\); return; \}/);
   assert.match(view, /handProduct\.mesh\?\.userData\.grip && grip\.held !== handProduct\.sku\) \{ showProduct\(handProduct\.sku, "hands"\)/);
+  // Taken in a shop's first-person view, then seen from outside: asked for its plan then (once).
+  assert.match(view, /handProduct\.plainFor !== handProduct\.sku && !ctx\.isFirstPerson\?\.\(\) && !heldMesh\?\.userData\.grip\) \{ showProduct\(handProduct\.sku, "hands"\)/);
+  assert.match(show, /handProduct\.plainFor = ctx\.isFirstPerson\?\.\(\) \? null : sku;/);
 });
 
 test("the walker's step asks what is held whether it is caught (view.mjs walkerBlocked, walkerSlide)", () => {
