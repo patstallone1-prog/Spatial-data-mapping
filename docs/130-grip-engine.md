@@ -148,37 +148,78 @@ stands. Each frame `afterPose` sets the arms as before -- but from the plan's ow
   the plan's count of hands) moves the arm; the thing goes with the right hand by its swing grip
   and the left hand comes to the handle; it settles back after.
 
+**The shop's product in your hand** (`showProduct`) is held the same way -- `grip.holderFor` for
+it, posed by `afterPose` -- when the grip holds nothing from your bag and you are seen from outside;
+in the first person it is drawn in view as before. (The game keeps you in the first person inside a
+shop unless seated, so this is rarely seen: see section 6.)
+
 **Collision.** The held thing is a rod along its longest side (`kerbsideCity().grip.shape(a, b)`
 gives its two ends in the world and its radius). Ten times a second its ends are tested against
 the page's solids (`ctx.solidAt`); a long thing carried level that meets one is stood up against
 the shoulder while it is in the way, with a line saying so, and `grip.blocked()` is true. A blow
 that knocks you back asks `grip.jolt`: if the grip's margin does not cover it, the thing leaves
-your hands through the game's own `drop`.
+your hands through the game's own `drop`. While it is caught, the walker's own step asks it
+(`walkerBlocked` / `walkerSlide` call `grip.stops(x0, z0, x1, z1)`): a step with any part toward a
+caught end is refused; back, or square to it, is free. Module 23 then tries each way alone, as it
+does for a parked car.
 
 **Kimodo.** Not run for this work. The connected tooling (docs/85) drives NVIDIA's public demo
 Space and retargets in Blender; nothing new was generated. What is used is what was already
 made with it: the swing, chop, pick-up, set-down and carry takes the viewer already plays; the
 grip is inverse kinematics and finger placement over those.
 
+**One hand at the side must clear the ground.** `handle_1` and `wrap_1` (wrist-led, the hand where
+the walk has it, its palm about `side_grip_m` 0.74 m up) are refused when the thing, as held, hangs
+lower than that less `ground_clear_m` (5 cm). Only the step ladder changed rung in the catalogue:
+1.29 m across, it had hung by its rail through the pavement and the legs; it now takes two hands
+(`handle_2`), level at your side with its near face 0.16 m clear of the hip.
+
 ## 6. Measured
 
-- Node tests: 26 pass (`node --test tests/city_grip.test.mjs tests/city_grip_solve.test.mjs
+- Node tests: 29 pass (`node --test tests/city_grip.test.mjs tests/city_grip_solve.test.mjs
   tests/city_grip_play.test.mjs`).
-- Build: 291 shapes, 380 wraps, 151 KB; solve mean 0.9 ms, worst 4.4 ms.
+- Build: 291 shapes, 381 wraps, 151 KB; solve mean 1.0 ms, worst 4.9 ms.
 - Wraps over a spread of 18 shapes at two strengths: every power or hook grip has at least 3
   digits on the surface, nothing more than 2.5 mm inside on a finer audit than the solve's own.
 - Sheet and page: see the report that came with this change (pictures are not kept in the repo).
 
+**The real page (City, practice world, 12-14, headless, two loads).** Items were bought with the
+game's own `buy` and taken into the hand through the hotbar (the bar is the hand's authority:
+`send("hold")` alone is undone by `syncSlots`). Third-person pictures were drawn with a camera of
+the check's own (the cameraman owns the city's camera).
+
+- A hammer (`handle_1`, head down), a bottle of water (`wrap_1`, upright), a small table (7 kg,
+  `wrap_2`, both hands, upright in front), a sledgehammer (`handle_1` carried): each in the hand,
+  fingers closed on it. Distance of each right-hand finger joint (the last bone's root) to the
+  model's surface: hammer 1.3-2.1 cm, water 1.8-4.2 cm, table 1.7-3.1 cm for both hands -- the
+  joints sit inside the finger, so these are fingers on the surface, the bottle's a little loose.
+  The sledgehammer's (held short, by the head, the handle up past the shoulder) was judged by eye
+  in its picture only.
+  Nothing was floating or through the hand.
+- **Fault found and fixed:** after any captured act (a punch, a swing) `pose.mocap` stayed set
+  with `pose.kind` null, so `afterPose` called `inHand()` -- `grip.act("swing")` -- every frame from
+  then on: everything held stayed in its swing grip (the hammer head up). Now only while the act
+  lasts; the second load showed the hammer back head-down after a swing (action null, k 0).
+- **Fault found and fixed:** the step ladder (above).
+- The swing (X): the hammer goes up in the hand by its swing grip and settles back in about half
+  a second. During the settle one frame showed the handle across the back of the neck (the clip
+  fading out under the grip's transition): not fixed.
+- Cost in the page: pose mean 0.09-0.12 ms a frame, worst 0.6-1.6 ms; cache 7 entries, all from
+  `grips.json`, 0 solved in the page. Frame time with and without a held thing: 75.8 / 73.9 ms
+  mean (headless software GL, about 13 fps: no difference to see). Heap after a collection 2792 MB
+  for the whole city page; the grip's share is its 151 KB of data and a few holders.
+- Not seen: the shop product in the planned grip (inside a shop the game forces the first person,
+  line `if (shop.place && !ctx.isFirstPerson?.() && !seated.on) ctx.firstPerson?.(true)`); the
+  caught-ladder step stop (tested in node only); the ladder after its fix (sheet only).
+
 ## 7. Not done
 
-- **The crowd.** NPC figures are bound geometry without per-figure finger bones for held items
-  (`npc-figures.mjs`); `tierOf` and each plan's `cheap` pose are there for them, but nothing in
-  the crowd calls them yet.
-- **The product in your hand in a shop** (`showProduct`, before the till) is still a child of the
-  hand bone; only what you hold from your bag (`p.hands`) is planned.
+- **The crowd.** NPC figures are baked clips on bound geometry (`npc-figures.mjs`): no finger or
+  wrist bones to pose, and only the kitchen's cooks carry anything (their hands' places come from
+  the clip, `handsOf`). `tierOf` and each plan's `cheap` pose are there for them, but nothing in
+  the crowd calls them: it needs the crowd to carry things first.
 - **Climbing and pushing in the page.** The plans and refusals exist and are tested; the climb
-  (`climb-play.mjs`) and the push pose do not yet ask for them, and the walker's own step is not
-  stopped by a held thing that is `blocked` (that is the walker's movement code).
+  (`climb-play.mjs`) and the push pose do not yet ask for them.
 - **Loose things.** The held rod is tested against solids only; it does not knock a loose body
   along through the physics ring.
 - **Actions with no key yet.** Aim, open, pour and a tool's work are planned and posed
