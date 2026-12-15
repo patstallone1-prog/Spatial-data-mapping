@@ -1922,6 +1922,14 @@ diffuseColor.rgb *= kbCloth;`);
     const c = sky?.color;
     CAR_SHADE.follow(gameNow() / 60000, sun?.intensity ?? 0, sky?.intensity ?? 1, c ? [c.r, c.g, c.b] : null);
   }
+  //: The cars in view last frame that were not drawn (drawCars).
+  const undrawnCars = new Set();
+  //: And every car handed to be drawn last frame (in view or not): one not among them -- taken
+  //: off for a shop's room, held back by the lock -- is not there to hit anyone either.
+  const listedCars = new Set();
+  //: Whether a car's body has loaded at a level the traffic draws it at (vehicles.mjs bodyOf): one
+  //: not yet loaded is not drawn, and is not let into the traffic near you until it is.
+  const bodyLoaded = (v) => v.bike || v.model === "bike" || Boolean(fleetOf(v.model, v.shade, MODERATE) || fleetOf(v.model, v.shade, FULL));
   function drawCars(list, night) {
     // (A model's lamps are found on its body once, by rays: ~46 ms each, so one model a frame --
     // at dusk every model in view was found in the same frame, 2026-12-01.)
@@ -1929,7 +1937,10 @@ diffuseColor.rgb *= kbCloth;`);
     const blinkOn = Math.floor(performance.now() / 1000 * BLINK_HZ * 2) % 2 === 0;
     for (const f of fleet.values()) f.n = 0;
     for (const s of signs.values()) s.n = 0;
-    const [full, mid, low] = byTier(carsInView(list), CAR_CAPS);
+    const inView = carsInView(list), [full, mid, low] = byTier(inView, CAR_CAPS);
+    // (Which of those in view were not drawn -- no body loaded yet, past the caps: none of them
+    // may hit you or anyone. A car you cannot see struck the owner, 2026-12-14.)
+    if (!standIn) { undrawnCars.clear(); for (const q of inView) undrawnCars.add(q.v.id); listedCars.clear(); for (const v of list) listedCars.add(v.id); }
     carShade.count = 0; carShade.instanceMatrix.needsUpdate = true;
     carShade.material.opacity = 0.5 - 0.3 * (globalThis.__kerbsideProxyLight?.fineK?.value.x || 0);
     drawnTiers.cars = [full.length, mid.length, low.length];
@@ -1942,6 +1953,7 @@ diffuseColor.rgb *= kbCloth;`);
       // drawn rather than drawn as a box.
       const f = fleetOf(v.model, v.shade, tier, v.id === transit.ride?.vehicle || v.mine === true, v.passes === true);
       if (!f || f.n >= f.cap) continue;
+      if (!standIn) undrawnCars.delete(v.id);
       const y = tier === FULL ? feetNear.at(v, performance.now(), true) : groundAt(v.x, v.z);
       // A car in a crash rocks on its springs; a wreck sits a little down on one side; one on a
       // tow truck's hook has its front lifted (crash-scene.mjs).
@@ -7391,6 +7403,7 @@ diffuseColor.rgb *= kbCloth;`);
     return true;
   }
   const trafficGate = { turned: 0 };
+  const hiddenHits = { ignored: 0 };
   function trafficCount(reach = 300) {
     const D = district.drivers, S = district.streets, m = me();
     if (!D?.lastLanes || !S || !m) return null;
@@ -9474,6 +9487,54 @@ diffuseColor.rgb *= kbCloth;`);
     }
     return null;
   }
+  //: Getting off a bicycle (the owner, 2026-12-14: one "instantly switch[ed] from biking to walking
+  //: without getting off the bike, putting it somewhere then walking"). The rider stays on it
+  //: until it has stopped at its rack or spot; steps off to its left (``off_s``, the bicycle
+  //: drawn riderless beside them); crouches at it to lock it (``lock_s``, the crowd's Crouch);
+  //: then walks on. Their walk waits for them meanwhile (holdWalk), so it is walked from its start.
+  const DISMOUNT = { off_s: 1.1, lock_s: 2.2, side_m: 0.5, ride_most_s: 120, forget_ms: 300_000 };
+  const dismounting = new Map(), bikesById = new Map();
+  const dismountStats = { riding: 0, off: 0, locked: 0 };
+  function dismountFrom(pos, person, id, tier, now, dt, c) {
+    if (globalThis.__kerbsideDismount === false || !pos.walk?.key || !String(pos.fromCar || "").startsWith("bike:")) return null;
+    const key = pos.walk.key, bike = bikesById.get(pos.fromCar);
+    let st = dismounting.get(key);
+    if (dismounting.size > 400) for (const [k, s0] of dismounting) if (now - s0.seen > DISMOUNT.forget_ms) dismounting.delete(k);
+    if (!st) {
+      // (Their bicycle not drawn -- far off, or put away before you came -- they walk as the day has it.)
+      if (!bike) return null;
+      st = { phase: "riding", t0: now, seen: now }; dismounting.set(key, st); dismountStats.riding += 1;
+    }
+    st.seen = now;
+    const held = () => c.holdWalk(key, Math.min(dt, 0.25), true, DISMOUNT.ride_most_s);
+    if (st.phase === "riding") {
+      // (Stopped, and no longer ridden: at its rack. Ridden, they are drawn on it -- residentBikes.)
+      const stopped = bike && !bike.person && !(bike.v > 0.05);
+      if (!bike || now - st.t0 > DISMOUNT.ride_most_s * 1000) { st.phase = "done"; return null; }
+      if (!stopped) { held(); return "in"; }
+      const lx = -Math.cos(bike.yaw), lz = Math.sin(bike.yaw);
+      st.phase = "off"; st.t0 = now; st.bike = { x: bike.x, z: bike.z, yaw: bike.yaw };
+      st.side = { x: bike.x + lx * DISMOUNT.side_m, z: bike.z + lz * DISMOUNT.side_m };
+      dismountStats.off += 1;
+    }
+    if (st.phase === "off") {
+      held();
+      const k = Math.min(1, (now - st.t0) / 1000 / DISMOUNT.off_s), e = k * k * (3 - 2 * k);
+      if (k < 1) return { x: st.bike.x + (st.side.x - st.bike.x) * e, z: st.bike.z + (st.side.z - st.bike.z) * e, yaw: st.bike.yaw, moving: k > 0.35, speed: 0.5,
+        walk: null, through: true, activity: "getting off the bicycle" };
+      st.phase = "lock"; st.t0 = now; dismountStats.locked += 1;
+    }
+    if (st.phase === "lock") {
+      if ((now - st.t0) / 1000 < DISMOUNT.lock_s) {
+        held();
+        // (Facing the bicycle, crouched at its lock.)
+        return { x: st.side.x, z: st.side.z, yaw: Math.atan2(-(st.bike.x - st.side.x), -(st.bike.z - st.side.z)), moving: false, speed: 0,
+          move: "Crouch", moveKey: `lock:${key}`, walk: null, through: true, activity: "locking the bicycle" };
+      }
+      st.phase = "done";
+    }
+    return null;
+  }
   //: The first and last few metres of a leg: out of its spot at the kerb into the lane, and
   //: back in to the kerb at the end (the lane's line is a metre or two out from it).
   const EASE_M = 7;
@@ -9769,6 +9830,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (The cars as last drawn, by id, for those getting out of them -- alightFrom; and those still
     // sat in one, readied to be drawn but not drawn.)
     carsById.clear(); for (const v of visible.vehicles) carsById.set(v.id, v);
+    bikesById.clear(); for (const b of residentBikes) bikesById.set(b.id, b);
     seatedInCars.length = 0;
     // The cars a walker may have to get clear of: yours, and any of the city's that is moving
     // fast and not braking (one that is braking has seen them).
@@ -9831,13 +9893,15 @@ diffuseColor.rgb *= kbCloth;`);
       // Out of a parked car (docs/119): in it until it has pulled in, then out of the door.
       let alightingNow = false;
       if (pos.fromCar) {
-        const out = alightFrom(pos, e.p, id, tier, now, dt, c);
+        const out = String(pos.fromCar).startsWith("bike:") ? dismountFrom(pos, e.p, id, tier, now, dt, c) : alightFrom(pos, e.p, id, tier, now, dt, c);
         if (out === "in") { personTiers.set(id, { tier, next: 0, entry: null, seen: now }); continue; }
         if (out) { Object.assign(pos, out); alightingNow = true; }
       }
       // (In sight -- or drawn close by, seen or not: their day is not started again under them.)
       if (!unseenAt(pos.x, pos.z) || lockedClose(peopleLock, "people", id)) holdInSight(id, now);
       const entry = { id, person: e.p, ...pos, detail: tier };
+      // (For checks: where their day has them, before the rails or anything else moves them.)
+      entry.dayX = pos.x; entry.dayZ = pos.z;
       // In the shop room you are in: walked round its aisles to a till and out (shop-floor.mjs).
       const walkedIn = Boolean(pos.indoors && (shop.frame?.store || floor.navigable()) && floor.walk(entry, you, dt, gameHour()));
       // (Paid and gone out of the door: the rest of their visit is not in this room.)
@@ -10341,6 +10405,8 @@ diffuseColor.rgb *= kbCloth;`);
       if (off < SIM_M || drawn || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
         // (Not onto a block already full each way: laneGate.)
         if (!D.stateOf(v.id) && !drawn && !lockedClose(carsLock, "cars", v.id) && !laneGate(route, lagged, key, gateLoads ??= blockLoads(), off)) continue;
+        // (Nor one whose body has not loaded: it would be driven, and hit, unseen.)
+        if (!D.stateOf(v.id) && !drawn && !bodyLoaded(v)) continue;
         sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: drawn ? unseenAt(probe.x, probe.z) && hiddenCar(drawn.x, drawn.z, l / 2) : unseenAt(probe.x, probe.z), bike: Boolean(v.bike), drawn });
         legOf.set(v.id, { base, route });
       } else {
@@ -10627,6 +10693,8 @@ diffuseColor.rgb *= kbCloth;`);
   //: A car of the city's that could not stop: it hits you, or someone on foot.
   let lastCityCrash = -Infinity;
   async function carHit(hit, people) {
+    // (Never from a car that is not drawn: no hidden car hits anyone.)
+    if (undrawnCars.has(hit.car) || (listedCars.size && !listedCars.has(hit.car))) { hiddenHits.ignored += 1; return; }
     const v = district.roster?.vehicles.get(hit.car);
     jolts.set(hit.car, { t0: performance.now(), speed: hit.speed });
     if (hit.kind === "vehicle" && hit.speed >= 5) debrisAt(hit.x - Math.sin(hit.yaw) * 2, hit.z - Math.cos(hit.yaw) * 2, hit.yaw, hit.speed);
@@ -12202,7 +12270,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: The district's street network and what it was built from, for the route checks (docs/119).
     //: docs/119's counters: drivers out of their parked cars, cars let go to their place unseen,
     //: and where the district's cars were given to stand (fleet spotOf).
-    parkWalk: () => ({ alight: { ...alightStats }, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
+    parkWalk: () => ({ alight: { ...alightStats }, dismount: { ...dismountStats }, hiddenHits: hiddenHits.ignored, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
     routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null }),
     //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.
     turnBoxes: (all = false) => { const S = district.streets?._survey; return S ? { done: S.done, stats: S.stats, banned: [...(district.streets.turnBan || [])], boxes: all ? [...S.boxes.values()] : [...S.boxes.values()].filter((b) => !b.clear).slice(0, 60) } : null; },
@@ -12380,7 +12448,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: without building the district again (people.mjs Streets.calibrate).
     refineStreets: () => (district.streets && ctx.kerbAt ? district.streets.calibrate((x, z, ax, az) => ctx.kerbAt(x, z, ax, az, 6)) : 0),
     peopleNow: (doors = false) => visible.people.map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), activity: e.activity || null, indoors: Boolean(e.indoors), dir: e.walk?.dir ?? null, d: e.walk?.d ?? null, pace: e.walk?.pace ?? null,
-      lag: e.walk ? district.city?.walkLags.get(e.walk.key)?.lag || 0 : null, tier: e.detail ?? null, ghost: Boolean(e.ghost), behind: e.lagM || 0, door: doors ? personPortal(e.x, e.z, e) : null })), selectSlot, slots: () => ({ slots: slots.slice(), chosen }), pose: () => ({ kind: pose.kind, air: air.y }), prompt: () => promptShown, side: () => side?.kind || null, shopPanel: () => shop.room?.userData.panel || null, counterPoint, seated: () => seated.on, clerkLine: () => clerk.el?.innerText || null,
+      lag: e.walk ? district.city?.walkLags.get(e.walk.key)?.lag || 0 : null, tier: e.detail ?? null, ghost: Boolean(e.ghost), behind: e.lagM || 0, rail: Boolean(e.rail), dayX: e.dayX, dayZ: e.dayZ, through: Boolean(e.through), door: doors ? personPortal(e.x, e.z, e) : null })), selectSlot, slots: () => ({ slots: slots.slice(), chosen }), pose: () => ({ kind: pose.kind, air: air.y }), prompt: () => promptShown, side: () => side?.kind || null, shopPanel: () => shop.room?.userData.panel || null, counterPoint, seated: () => seated.on, clerkLine: () => clerk.el?.innerText || null,
     carState() {
       if (car.active) return { model: car.model, colour: R.vehicles.models[car.model].colour, driving: true, riding: null, plate: car.plate, city: myId, seats: R.vehicles.models[car.model].seats };
       if (car.riding) return { model: "economy", colour: "#888888", driving: false, riding: car.riding, plate: "", city: myId, seats: 5 };

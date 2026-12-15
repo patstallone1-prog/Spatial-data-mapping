@@ -1180,7 +1180,8 @@ function warmDraw() {
 //: A load that has stopped moving is let through: the same things waited for, none of them any
 //: further on, for this long (a build that failed and is not coming). Never a screen that loads
 //: for ever.
-const STALLED_FOR_MS = 90000;
+//: (90 s held the bar at its end for a minute and a half over a build that had stopped: 60.)
+const STALLED_FOR_MS = 60000;
 WORLD_READY.then(() => {
   let settledSince = 0, same = "", sameSince = performance.now();
   const check = () => {

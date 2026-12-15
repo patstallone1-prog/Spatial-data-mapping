@@ -262,7 +262,7 @@
   },
   "traffic": {
     "basis": "where and when the through traffic goes. Drivers keep to the main streets: a way's cost is its time at the limit times its class's preference, cheaper still on a named corridor (by its weight). Through trips start and end at the edge of the streets, a gate on a corridor that much likelier than a side street's, and a share of them run the length of one corridor end to end. Lombard Street is US 101 through the Marina (Caltrans counts approx. 50,000 vehicles a day between Richardson Avenue and Van Ness, about twelve times a typical residential street's); Marina Boulevard, Divisadero, Fillmore, Chestnut and Bay carry approx. 8,000 to 20,000. By the hour: two rush hours (7-9 and 4-7) at the full count, the middle of the day at about 60%, the night at under a fifth; commuters keep to the rush hours, deliveries to the working day, ride-hail to the evening too. At a signal on a main street the main street has the longer green (approx. 60% of the cycle), as SFMTA times Lombard's.",
-    "maneuvers": {"basis": "what a turn costs a driver choosing a way, in seconds (after Valhalla's auto costing: a turn with the traffic is cheap, a turn across it dear, back the way it came dearest), so routes keep to right turns where they can", "straight_s": 0, "right_s": 3, "left_s": 14, "uturn_s": 60}, "class_preference": {"freeway": 0.6, "arterial": 0.8, "residential": 1.15, "shared": 2.2, "service": 4.0},
+    "maneuvers": {"basis": "what a turn costs a driver choosing a way, in seconds (after Valhalla's auto costing: a turn with the traffic is cheap, a turn across it dear, back the way it came dearest), so routes keep to right turns where they can", "straight_s": 0, "right_s": 3, "left_s": 14, "uturn_s": 60}, "class_preference": {"freeway": 0.6, "arterial": 0.85, "residential": 1.05, "shared": 2.2, "service": 4.0}, "class_preference_basis": "a little less kept to the main streets than before (arterial 0.8, residential 1.15): the side streets stood empty while Chestnut and Lombard queued (the owner, 2026-12-14)",
     "corridors": [
       {"name": "Lombard Street", "weight": 7},
       {"name": "Richardson Avenue", "weight": 6},
@@ -279,7 +279,7 @@
       {"name": "Webster Street", "weight": 1.6},
       {"name": "Steiner Street", "weight": 1.6}
     ],
-    "corridor_share": 0.5,
+    "corridor_share": 0.4,
     "arterial_gate_weight": 3,
     "by_hour": {
       "commute": [0.04, 0.02, 0.02, 0.02, 0.05, 0.2, 0.6, 1.0, 1.0, 0.6, 0.3, 0.25, 0.3, 0.25, 0.3, 0.55, 0.95, 1.0, 0.9, 0.5, 0.3, 0.2, 0.12, 0.07],

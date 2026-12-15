@@ -75,6 +75,8 @@ export const RAILS = {
   shut_s: 3,                // stood at a wall on the way back onto their line this long: not on it (the host places them)
   join_rate: 0.55,          // the way back onto the line: metres closed for every metre walked
   stuck_road_s: 1.2,        // ... in a roadway, stood at a car's side: this long
+  wall_off_s: 6,            // ... and off them this long, walked past it, before they are taken on again
+  wall_s: 3,                // stood at a wall across their own line this long: off the rails (the host walks them on)
   stuck_s: 5,               // stood behind someone who stands, with no way round: this long, then squeezed by
   hesitate_s: 3,            // at a crossing with no light: this long for a car in it, and then they go
 };
@@ -87,7 +89,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 //: 0 pavement, 1 roadway, 2 a wall, 3 a car's body.
 export function createRails(host, P = RAILS) {
   const S = new Map();
-  const stats = { on: 0, joined: 0, refused: 0, turns: 0, sides: 0, yields: 0, kerb_waits: 0, road_fixes: 0, squeezes: 0 };
+  const stats = { on: 0, joined: 0, refused: 0, turns: 0, sides: 0, yields: 0, kerb_waits: 0, road_fixes: 0, squeezes: 0, wall_let_go: 0 };
   const A = { x: 0, z: 0 }, B = { x: 0, z: 0 };
   //: The way at ``d``, its corner rounded: the point, and the way it runs (a unit vector, as walked).
   const O = { x: 0, z: 0, ux: 0, uz: -1, through: false };
@@ -132,6 +134,8 @@ export function createRails(host, P = RAILS) {
     const L = w.pave.length, dir = w.dir || 1;
     if (!(L > 0) || !(dt > 0)) return null;
     let st = S.get(id);
+    // (Let off at a wall on this way: walked on by the host past it, then back on the rails.)
+    if (st && !st.on && st.key === w.key && now < (st.offUntil || 0)) return null;
     if (!st || !st.on || st.key !== w.key) {
       // Onto this way: from where they are drawn (another way's end, a stand somewhere), at the
       // point of it nearest them -- behind their day (they walk on to it) or ahead of it (they
@@ -345,9 +349,17 @@ export function createRails(host, P = RAILS) {
         if (gk === 3 && st.stuck > (onCross || host.ground(nx0, nz0) === 1 ? P.stuck_road_s : P.stuck_s)) { st.stuck = 0; st.pushOn = now + 4000; }
         // (A wall between them and their line, on the way back onto it: that way is no way.)
         if (om > 0.5 && (st.shutAt = st.shutAt || now) && now - st.shutAt > P.shut_s * 1000) { st.on = false; st.shutAt = 0; stats.refused += 1; return null; }
+        // (A wall across their line itself -- the way drawn through a fence's corner or a
+        // building's edge -- with nothing coming to clear it: not stood there for ever (the owner,
+        // 2026-12-14: people "randomly glitching and being still"; measured 17-40 s stood "waiting
+        // for the way to clear" at a wall). Off the rails, their walk goes on from where they are.)
+        if (gk === 2 && globalThis.__kerbsideWallLetGo !== false) {
+          st.wallStuck = (st.wallStuck || 0) + dt;
+          if (st.wallStuck > P.wall_s) { st.on = false; st.wallStuck = 0; st.offUntil = now + P.wall_off_s * 1000; stats.refused += 1; stats.wall_let_go += 1; return null; }
+        }
       }
       else {
-        st.shutAt = 0;
+        st.shutAt = 0; st.wallStuck = 0;
         st.d = d1; st.x = nx; st.z = nz; st.through = q.through;
         const mx = nx - nx0, mz = nz - nz0, mm = Math.hypot(mx, mz);
         if (mm > 1e-5) {

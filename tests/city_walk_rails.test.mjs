@@ -163,10 +163,20 @@ test("a body is not taken onto a way from far off it, and a wall stops it short"
   const a = walker("a", way([[0, 0], [0, -30]]), { d: 6 });
   rails.note("a", 9, -6, 0, 1000);
   assert.equal(rails.step("a", a.walk, { pace: 1.35, others: [], wait: false }, DT, 1033), null);
+  // (Stood short of it -- and since 2026-12-14 not for ever: a wall across the line itself lets
+  // them off the rails after RAILS.wall_s, the host walking them on. docs/132.)
   const b = walker("b", way([[0, 0], [0, -30]]), { d: 2 });
-  b.alone = true;
-  run(rails, [b], 30 * 14);
-  assert.ok(b.body.z > -10.2 && b.body.mode === STAND, "stood short of the wall, not through it");
+  let now = 1000, stood = 0, off = false;
+  for (let f = 0; f < 30 * 14 && !off; f += 1) {
+    now += DT * 1000;
+    const body = rails.step("b", b.walk, { pace: 1.35, others: [], wait: false, fresh: true }, DT, now);
+    if (!body) { off = true; break; }
+    assert.ok(body.z > -10.2, "never through the wall");
+    if (body.mode === STAND && body.z < -9) stood += DT;
+    b.walk.d = Math.min(30, b.walk.d + 1.35 * DT);
+  }
+  assert.ok(off, "let off the rails at the wall");
+  assert.ok(stood > 0.5 && stood < RAILS.wall_s + 1, `stood ${stood.toFixed(1)} s short of the wall first`);
 });
 
 test("a car stood over the crossing is walked round, not stood at in the road while it waits for them", () => {
