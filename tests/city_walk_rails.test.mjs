@@ -159,6 +159,7 @@ test("where the line runs in the roadway off any crossing, the pavement beside i
 });
 
 test("a body is not taken onto a way from far off it, and a wall stops it short", () => {
+  // (A wall 2 m thick: more than RAILS.thin_m, not gone through.)
   const rails = createRails({ at, ground: (x, z) => (z < -10 && z > -12 ? 2 : 0) });
   const a = walker("a", way([[0, 0], [0, -30]]), { d: 6 });
   rails.note("a", 9, -6, 0, 1000);
@@ -214,4 +215,17 @@ test("a line that doubles back on itself is never walked backwards: they stop, t
   const log = run(rails, [a], 30 * 30);
   lawful(log[0], "kink");
   assert.ok(a.body.d > 24, `and got on (d ${a.body.d.toFixed(1)})`);
+});
+
+test("a thin wall across their own line (a fence's corner) is gone through after a moment, not stood at or paced back from", () => {
+  // A wall 0.5 m thick across the way at z -10..-10.5.
+  const rails = createRails({ at, ground: (x, z) => (z < -10 && z > -10.5 ? 2 : 0) });
+  const a = walker("a", way([[0, 0], [0, -30]]), { d: 2 });
+  a.alone = true;
+  const log = run(rails, [a], 30 * 20);
+  lawful(log[0], "through a thin wall");
+  assert.ok(a.body.z < -20, `on past it (${a.body.z.toFixed(1)})`);
+  const stood = log[0].filter((s) => !s.moving && s.z > -10.2 && s.z < -8).length * DT;
+  assert.ok(stood < RAILS.thin_s + 0.5, `stood ${stood.toFixed(1)} s at it`);
+  assert.ok(rails.stats.thin_walls >= 1 && rails.stats.wall_let_go === 0);
 });

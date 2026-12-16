@@ -1172,12 +1172,18 @@ export function laneInto(route, v, lane) {
 }
 //: A bike's line: in the bike lane where the street has one (beside the kerb, or outside the
 //: parked cars), at the kerb's edge of the traffic lane where it is shared.
+//: Never left of the traffic lane's own line nor past the kerb (2026-12-14, the owner saw one "in
+//: the exact middle of the road"): beside parked cars on a street 6.8 m wide the shared line came
+//: out at -0.3 m, on the middle line, and at 0 on a 7.4 m one; nothing held it to its side.
 export function BIKE_LANE(half, cls = null, park = null, i = 0, route = null) {
   const lane = route?.bikes?.[i];
   const parked = park === true || (park === null && cls === "residential");
-  if (lane === "track") return half - 0.75;
-  if (lane === "lane") return parked ? half - LANE_PARKED_M + 0.2 - 0.9 : half - 0.95;
-  return parked ? half - LANE_PARKED_M + 0.2 - 0.6 : half - 1.1;
+  const raw = lane === "track" ? half - 0.75
+    : lane === "lane" ? (parked ? half - LANE_PARKED_M + 0.2 - 0.9 : half - 0.95)
+      : (parked ? half - LANE_PARKED_M + 0.2 - 0.6 : half - 1.1);
+  // (Held only off the middle -- LANE_MIN_PARKED_M right of it, as a car's lane is at its
+  // narrowest; a wider street keeps the line it had, out of the parked cars' doors.)
+  return Math.max(raw, Math.min(LANE_MIN_PARKED_M, half - 0.6));
 }
 //: Where along ``route`` distance ``d`` is: the point, the heading (as a yaw: 0 faces -z), and
 //: the point moved ``side`` metres to the right of the way (a lane, a pavement). Off the centre

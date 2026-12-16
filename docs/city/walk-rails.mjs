@@ -75,6 +75,8 @@ export const RAILS = {
   shut_s: 3,                // stood at a wall on the way back onto their line this long: not on it (the host places them)
   join_rate: 0.55,          // the way back onto the line: metres closed for every metre walked
   stuck_road_s: 1.2,        // ... in a roadway, stood at a car's side: this long
+  thin_m: 1.25,              // a wall across their line no thicker than this is gone through (a fence's corner)
+  thin_s: 0.6,              // ... after standing at it this long
   wall_off_s: 6,            // ... and off them this long, walked past it, before they are taken on again
   wall_s: 3,                // stood at a wall across their own line this long: off the rails (the host walks them on)
   stuck_s: 5,               // stood behind someone who stands, with no way round: this long, then squeezed by
@@ -89,7 +91,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 //: 0 pavement, 1 roadway, 2 a wall, 3 a car's body.
 export function createRails(host, P = RAILS) {
   const S = new Map();
-  const stats = { on: 0, joined: 0, refused: 0, turns: 0, sides: 0, yields: 0, kerb_waits: 0, road_fixes: 0, squeezes: 0, wall_let_go: 0 };
+  const stats = { on: 0, joined: 0, refused: 0, turns: 0, sides: 0, yields: 0, kerb_waits: 0, road_fixes: 0, squeezes: 0, wall_let_go: 0, thin_walls: 0 };
   const A = { x: 0, z: 0 }, B = { x: 0, z: 0 };
   //: The way at ``d``, its corner rounded: the point, and the way it runs (a unit vector, as walked).
   const O = { x: 0, z: 0, ux: 0, uz: -1, through: false };
@@ -340,7 +342,11 @@ export function createRails(host, P = RAILS) {
       const q = on(w, d1, dir), lat = st.side + st.bias;
       let nx = q.x - q.uz * lat + st.ox, nz = q.z + q.ux * lat + st.oz;
       // Never into a wall or a car's side: stood short of it (the way goes on when it is clear).
-      const gk = q.through ? 0 : host.ground(nx, nz);
+      // (Through a thin wall across their own line -- a fence's corner, a building's edge the way
+      // was drawn over -- once found: on through it to its far side, ``thruTo`` along. docs/133.)
+      const thru = st.thruTo !== undefined && (st.thruTo - d1) * dir > -0.05;
+      if (st.thruTo !== undefined && !thru) st.thruTo = undefined;
+      const gk = q.through || thru ? 0 : host.ground(nx, nz);
       if (gk >= 2 && (gk === 2 || now >= (st.pushOn || 0)) && host.ground(nx0, nz0) < 2) {
         st.v = 0; st.mode = STAND; moved = 0; why = "waiting for the way to clear"; st.side = side0; st.bias = bias0;
         // (Not for long, and in a roadway hardly at all: then on past it -- the car that stands
@@ -355,12 +361,26 @@ export function createRails(host, P = RAILS) {
         // for the way to clear" at a wall). Off the rails, their walk goes on from where they are.)
         if (gk === 2 && globalThis.__kerbsideWallLetGo !== false) {
           st.wallStuck = (st.wallStuck || 0) + dt;
-          if (st.wallStuck > P.wall_s) { st.on = false; st.wallStuck = 0; st.offUntil = now + P.wall_off_s * 1000; stats.refused += 1; stats.wall_let_go += 1; return null; }
+          // A wall no thicker than ``thin_m`` along their line, with their way clear beyond it:
+          // through it, after a moment (``thin_s``) -- let off the rails at it, the host could not
+          // walk them through it either (the close lock keeps everyone out of buildings), and they
+          // stood, or went to and fro between the rails and the lock (the owner, 2026-12-15: one
+          // would "stop and pace back and forth for a while before continuing on").
+          if (st.wallStuck > P.thin_s && st.thruTo === undefined) {
+            for (let k = 0.25; k <= P.thin_m; k += 0.25) {
+              const dk = clamp(d1 + dir * k, 0, L);
+              const qk = on(w, dk, dir), ok = qk.through || host.ground(qk.x - qk.uz * lat, qk.z + qk.ux * lat) < 2;
+              if (ok) { st.thruTo = clamp(dk + dir * 0.3, 0, L); st.wallStuck = 0; stats.thin_walls += 1; break; }
+              if (dk === 0 || dk === L) break;
+            }
+            if (st.thruTo !== undefined) { st.mode = WALK; why = null; }
+          }
+          if (st.thruTo === undefined && st.wallStuck > P.wall_s) { st.on = false; st.wallStuck = 0; st.offUntil = now + P.wall_off_s * 1000; stats.refused += 1; stats.wall_let_go += 1; return null; }
         }
       }
       else {
         st.shutAt = 0; st.wallStuck = 0;
-        st.d = d1; st.x = nx; st.z = nz; st.through = q.through;
+        st.d = d1; st.x = nx; st.z = nz; st.through = q.through || thru;
         const mx = nx - nx0, mz = nz - nz0, mm = Math.hypot(mx, mz);
         if (mm > 1e-5) {
           // Facing the way walked, turned no quicker than a body turns -- the way's own turns in

@@ -39,6 +39,47 @@ import { SIDELINE_MAX, courtSession, playPose, playersOf, sidelinePose, sportOf 
 //: How far from a garage's, a rack's or a stall's door the street it is driven out to may be (m):
 //: past that, out to the corner node as before (Fleet.driveOut).
 export const DRIVE_OUT_M = 45;
+//: Pulling out of a parked place (docs/133, the owner 2026-12-14: "cars pulling out of parking
+//: spots both on roads and in parking lots ... different but both precise procedures").
+//: At the kerb: stood with the left signal on ``signal_s`` at least, out when the lane beside it
+//: is clear and nobody is coming (``wait_most_s`` at most), then an arc out over ``arc_m`` at no
+//: more than ``speed``. In a lot: backed out of the stall along ``back_path`` (straight
+//: ``back_straight_m``, then round a ``back_r_m`` turn to face the way out) at ``back_speed``, a
+//: moment stood, across the lot at ``lot_speed``, stood at its edge ``exit_stop_s`` with the
+//: signal for the way it turns, and onto the street when it is clear.
+export const PULL = { signal_s: 1.6, wait_most_s: 25, arc_m: 9, speed: 2.6, back_straight_m: 2.6, back_r_m: 4.6, back_speed: 1.1, back_pause_s: 0.7,
+  lot_speed: 3.0, exit_stop_s: 1.2, merge_m: 7, merge_look_m: 30 };
+//: The way a car backs out of a stall it stands nose-in to: from ``spot`` ({x, z, yaw}), straight
+//: back, then back round a quarter turn to face whichever way along the aisle is nearer the way
+//: to ``toward`` ({x, z}). [{x, z, yaw}] from the stall to where it stops to drive off forward.
+export function backOutPath(spot, toward, P = PULL) {
+  const f = (y) => [-Math.sin(y), -Math.cos(y)];
+  const [fx, fz] = f(spot.yaw), gx = toward.x - spot.x, gz = toward.z - spot.z, gL = Math.hypot(gx, gz) || 1;
+  // (A quarter turn either way: the one that leaves it facing more nearly the way out.)
+  const turn = (y) => { const [ax, az] = f(y); return (ax * gx + az * gz) / gL; };
+  const sign = turn(spot.yaw + Math.PI / 2) >= turn(spot.yaw - Math.PI / 2) ? 1 : -1;
+  const out = [{ x: spot.x, z: spot.z, yaw: spot.yaw }];
+  let x = spot.x - fx * P.back_straight_m, z = spot.z - fz * P.back_straight_m, y = spot.yaw;
+  out.push({ x, z, yaw: y });
+  const steps = 12, arc = P.back_r_m * Math.PI / 2, ds = arc / steps;
+  for (let i = 0; i < steps; i += 1) {
+    const [ax, az] = f(spot.yaw + sign * (Math.PI / 2) * ((i + 0.5) / steps));
+    x -= ax * ds; z -= az * ds; y = spot.yaw + sign * (Math.PI / 2) * ((i + 1) / steps);
+    out.push({ x, z, yaw: y });
+  }
+  let L = 0; for (let i = 1; i < out.length; i += 1) { L += Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z); out[i].s = L; }
+  out[0].s = 0; out.length_m = L;
+  return out;
+}
+//: Where along a back-out ``path`` its share ``u`` (0..1) has the car: {x, z, yaw}.
+export function alongBackOut(path, u) {
+  const L = path.length_m || 0, at = Math.max(0, Math.min(1, u)) * L;
+  for (let i = 1; i < path.length; i += 1) if (path[i].s >= at || i === path.length - 1) {
+    const a = path[i - 1], b = path[i], k = b.s > a.s ? Math.max(0, Math.min(1, (at - a.s) / (b.s - a.s))) : 1;
+    return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + (b.yaw - a.yaw) * k };
+  }
+  return path[0];
+}
 export const STREET_STILL = { wait_ms: 3000, pace_mps: 1.3, moved_m: 1.5, rejoin_ms: 1200 };
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 const FIRST = ["Alex", "Sam", "Maria", "Wei", "Priya", "Jordan", "Luis", "Mei", "Ana", "Omar", "Grace", "Diego", "Hana", "Noah",
@@ -1196,10 +1237,15 @@ export class City {
     // nearest kerb has no drivable way once the streets were seen again): from its own point.
     // (Out of a garage, a drive, a rack or a stall: straight out to the nearest street and on
     // along it -- driveOut -- not straight to the corner node.)
-    let outOf = null;
+    let outOf = null, backOut = null;
     if (a.garage || a.gateway || !a.edge) {
-      push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
       outOf = globalThis.__kerbsideFixes1211 === false ? null : this.driveOut(a, b, "out");
+      // (Out of a lot's stall: backed out of it first -- the drive on starts where that ends.)
+      if (a.lot && Number.isFinite(a.yaw) && globalThis.__kerbsidePullOut !== false) {
+        backOut = backOutPath({ x: a.x, z: a.z, yaw: a.yaw }, outOf || b.door || b);
+        const end = backOut.at(-1);
+        push(end.x, end.z, 3, "service");
+      } else push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
       if (outOf) { if (!outOf.atNode) push(outOf.x, outOf.z, outOf.e.half, outOf.e.cls, -1, outOf.e.park ?? null, outOf.e.lanes ?? 2, outOf.oneway, outOf.e.bike ?? null); start = outOf.node; }
     }
     else { push(a.cx, a.cz, a.edge.half, a.edge.cls, -1, a.edge.park ?? null); start = a.edge.to; }
@@ -1230,7 +1276,7 @@ export class City {
     for (let i = 1; i < pts.length; i += 1) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     // Its spots at the kerb at each end: pulled out of and in to (view.mjs eases the car there).
     leg.route = { pts, s: S, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: S[S.length - 1], mode: "drive", bike: Boolean(v?.bike),
-      startSpot: (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
+      startSpot: backOut ? { x: a.x, z: a.z, yaw: a.yaw, lot: true, back: backOut } : (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw, kerb: Boolean(a.edge && !a.garage && !a.lot) } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
       endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
     return leg.route;
   }
@@ -3493,6 +3539,22 @@ export class Drivers {
         st.len = c.length || 4.5; st.wid = c.width || 1.9;
         st.side = c.bike ? Object.assign((half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge, { taper: true }) : laneSide(st);
         st.bike = Boolean(c.bike);
+        // At the very start of its trip from a kerb spot or a lot's stall: stood there, about to
+        // pull out (PULL) -- not put into the lane at its cruising speed.
+        const spot0 = c.route.startSpot;
+        if (!c.bike && !cameAsDrawn && d < 0.5 && spot0 && (spot0.kerb || spot0.lot) && globalThis.__kerbsidePullOut !== false) {
+          st.v = 0; st.pull = { phase: spot0.lot ? "back" : "signal", t0: tsec, u: 0 };
+          this.tally[spot0.lot ? "pull_lot" : "pull_kerb"] = (this.tally[spot0.lot ? "pull_lot" : "pull_kerb"] || 0) + 1;
+          if (spot0.kerb) {
+            st.signal = -1; st.signalFor = "pullout";
+            // (Its body where it stands, out at the kerb -- not in the lane, where the car coming
+            // up it stopped for it and the two waited on each other: swung out by ``dodge``, which
+            // it is steered back in from as it goes, a metre at a time. The page draws it there.)
+            const half = c.route.halves?.[0] ?? 0, cls = c.route.classes?.[0];
+            const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[0] ?? null, 0, c.route, st.lane ?? 0);
+            if (out > 0.3) { st.dodge = out; st.dodgeTo = out; st.pulledOut = true; }
+          }
+        }
         st.dodgeTo = 0; st.hold = null; st.holdT = 0; st.backUp = 0;
         this.cars.set(c.id, st);
       }
@@ -3640,7 +3702,7 @@ export class Drivers {
         // At the very start of its trip, with something in its lane there or bearing down on it:
         // it starts from the kerb, stood, and pulls out when the lane is clear -- not put down
         // in the lane at its cruising speed on top of a car turning in (as its trips began).
-        if (st.d < 6 && !c.bike && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
+        if (st.d < 6 && !c.bike && !st.pull && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
           const i0 = segOf(c.route, st.d), half = c.route.halves[i0] ?? 0, cls = c.route.classes?.[i0];
           const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
           if (out > 0.8) {
@@ -3784,6 +3846,70 @@ export class Drivers {
         });
         if (busy && tsec - st.startHold < T.start_wait_s) { target = 0; reason = "pulling out"; }
         else st.startHold = 0;
+      }
+      if (st.pull) {
+        const P = st.pull, spot = c.route.startSpot, Pm = PULL;
+        // Whether anything moving is coming to ``m`` ({x, z}) within ``look`` m: along its own
+        // way toward it, a lane's width either side of its line.
+        const coming = (m, look) => {
+          let busy = false;
+          near(m.x, m.z, look, (oid) => {
+            if (busy || oid === c.id) return;
+            const o = pos.get(oid), ost = this.cars.get(oid);
+            if (!o || !ost || ost.hit || ost.v < 1) return;
+            const ox = -Math.sin(o.yaw), oz = -Math.cos(o.yaw), dx = m.x - o.x, dz = m.z - o.z, ahead = dx * ox + dz * oz;
+            if (ahead > -3 && ahead < ost.v * 3 + 8 && Math.abs(dx * oz - dz * ox) < 3) busy = true;
+          });
+          return busy;
+        };
+        if (P.phase === "back") {
+          // Backing out of the stall (the page draws it along spot.back; its trip waits at d 0).
+          const back = spot?.back, need = (back?.length_m || 0) / Pm.back_speed;
+          P.u = need > 0 ? Math.min(1, (tsec - P.t0) / need) : 1;
+          target = 0; reason = "backing out";
+          if (tsec - P.t0 >= need + Pm.back_pause_s) { P.phase = "lot"; P.t0 = tsec; P.u = 1; }
+        } else if (P.phase === "signal") {
+          // At the kerb, the signal on: out once it has been on a moment and the lane is clear.
+          target = 0; reason = "pulling out";
+          if (tsec - P.t0 >= Pm.signal_s) {
+            // (The lane beside it as it is: where it will be, its dodge taken off.)
+            const d0 = st.dodge; st.dodge = 0;
+            const q = alongRoute(c.route, st.d, st.side);
+            st.dodge = d0;
+            const inLane = deepest(c.id, bodies(q, c.length, c.width || 1.9), q.x, q.z, c.length + 8).worst > 0;
+            if ((!inLane && !coming(q, Pm.merge_look_m)) || tsec - P.t0 > Pm.wait_most_s) { P.phase = "arc"; P.t0 = tsec; st.dodgeTo = 0; }
+          }
+        }
+        if (P.phase === "arc") {
+          // Steered out into its lane (swing: the dodge back to none as it goes), slowly; the
+          // signal off once it is in it.
+          if (Math.abs(st.dodge || 0) > 0.15 && st.d < 30) target = Math.min(target, Pm.speed);
+          else { st.pull = null; this.tally.pulled_out = (this.tally.pulled_out || 0) + 1; if (st.signalFor === "pullout") { st.signal = 0; st.signalFor = null; } }
+        } else if (P.phase === "lot") {
+          // Across the lot to its edge, and stood there (the street's carriageway begins half its
+          // width short of the point where the drive meets it).
+          const S1 = c.route.s[1] ?? 0, stop = Math.max(0, S1 - (c.route.halves?.[1] ?? 3) - 1);
+          target = Math.min(target, Pm.lot_speed, Math.sqrt(2 * T.brake * Math.max(0, stop - st.d)));
+          reason = "leaving the lot";
+          if (st.d >= stop - 0.6 && st.v < 0.1) {
+            P.phase = "exit"; P.t0 = tsec;
+            // The signal for the way it turns onto the street.
+            const pts = c.route.pts;
+            if (pts.length > 2) {
+              const ax = pts[1][0] - pts[0][0], az = pts[1][1] - pts[0][1], bx = pts[2][0] - pts[1][0], bz = pts[2][1] - pts[1][1];
+              const cross = ax * bz - az * bx;
+              if (Math.abs(cross) > 1e-6 * Math.hypot(ax, az) * Math.hypot(bx, bz)) { st.signal = cross > 0 ? 1 : -1; st.signalFor = "pullout"; }
+            }
+          }
+        } else if (P.phase === "exit") {
+          target = 0; reason = "waiting to leave the lot";
+          const m = { x: c.route.pts[1][0], z: c.route.pts[1][1] };
+          if (tsec - P.t0 >= Pm.exit_stop_s && (!coming(m, Pm.merge_look_m) || tsec - P.t0 > Pm.wait_most_s)) { P.phase = "merge"; P.t0 = tsec; }
+        } else if (P.phase === "merge") {
+          const S1 = c.route.s[1] ?? 0;
+          if (st.d < S1 + Pm.merge_m) target = Math.min(target, Pm.speed);
+          else { st.pull = null; this.tally.left_lot = (this.tally.left_lot || 0) + 1; if (st.signalFor === "pullout") { st.signal = 0; st.signalFor = null; } }
+        }
       }
       // Junctions ahead on the way: each one junction, however many nodes it is made of
       // (``passages``) -- one stop at its line, one light.
@@ -4481,7 +4607,7 @@ export class Drivers {
       { const p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
-      out.push({ id: c.id, d: st.d, v: st.v, reason, braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
+      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0 } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
     }
     // Gone from sight: their state goes, their delay is kept (a few thousand at most).
     for (const id of this.cars.keys()) if (!seen.has(id)) this.cars.delete(id);
@@ -4501,7 +4627,8 @@ export class Drivers {
     // The turn coming up, signalled from signal_turn_m before it (and the lane change that is
     // under way left to finish signalling first).
     const toTurn = turn ? turn.dist + route.s[i + 1] - st.d : Infinity;
-    if (!(st.signal && st.signalFor === "lane")) {
+    // (Pulling out, its signal is for that until it is out: PULL.)
+    if (!(st.signal && st.signalFor === "lane") && !(st.pull && st.signalFor === "pullout")) {
       if (turn && toTurn < T.signal_turn_m) { st.signal = turn.side < 0 ? -1 : 1; st.signalFor = "turn"; }
       else if (st.signalFor === "turn") { st.signal = 0; st.signalFor = null; }
     }
