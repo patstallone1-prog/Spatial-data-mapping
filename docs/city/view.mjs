@@ -97,6 +97,7 @@ import { isWorkshop, visitingCars } from "./workshop.mjs";
 import { kitchenPanel } from "./kitchen-panel.mjs";
 import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
+import { StandIns, standInPerson, standInSpot } from "./stand-in.mjs";
 import { shopWindow } from "./shop-window.mjs";
 import { shopFloor } from "./shop-floor.mjs";
 import { createTryOn } from "./try-on.mjs";
@@ -2474,7 +2475,7 @@ diffuseColor.rgb *= kbCloth;`);
   function showClerk(place, e) {
     hideClerk();
     const line = clerkLineFor(place, e);
-    if (!String(e.person.id).startsWith("counter:")) talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
+    if (!/^(counter|standin):/.test(String(e.person.id))) talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
     const parts = lineParts(line.text).map((x) => (typeof x === "string" ? x : h("a", { href: "#", textContent: x.link, onclick: (ev) => { ev.preventDefault(); shopWindowUI().open(windowSpec(place, line)); } })));
     clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
       h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", {}, ...parts),
@@ -2872,8 +2873,10 @@ diffuseColor.rgb *= kbCloth;`);
       : storesAt(R, pl.keys).map((s) => hoursOfPlace(R, pl, s.kind)?.week).filter(Boolean);
     return weeks.length ? hoursNote(weeks, t.weekday, hour) : null;
   }
-  //: Whether you may go in when it is shut: you work there, or it is yours.
-  const letIn = (pl) => isMyWorkplace(pl) || (world || view)?.bizAt?.(pl.id)?.owner === self()?.account;
+  //: Whether you may go in when it is shut: you work there, or it is yours -- or nobody's (a shop of
+  //: the city's own, not a player's): its stand-in keeps it at every hour (stand-in.mjs, docs/134).
+  //: Its own staff still keep to its hours; a player's business is open when its owner says.
+  const letIn = (pl) => { const b = (world || view)?.bizAt?.(pl.id); return isMyWorkplace(pl) || b?.owner === self()?.account || (!b?.owner && globalThis.__kerbsideStandIns1216 !== false); };
   function nearestShop() {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
@@ -4978,6 +4981,37 @@ diffuseColor.rgb *= kbCloth;`);
   //: counter or at the till, facing the front; anyone else at the counter, or on the shop's floor
   //: (each by their id, so they keep their place). Their day says they are in the shop; the room
   //: says where in it.
+  //: The stand-ins of the shops round you (stand-in.mjs): out of the back room and over to the
+  //: counter when none of the shop's own is in, back when one comes. Drawn in the room you see
+  //: (yours, or the one behind the glass: where its own staff would stand), else along the shop's
+  //: own counter line. Not in a player's business (its owner staffs it), nor where you work.
+  let standInFailed = false;
+  function drawStandIns(people, you, now) {
+    const t = now / 1000;
+    for (const pl of district.places) {
+      if (!pl.inside || !pl.shops?.length) continue;
+      const id = String(pl.id), mine = id === String(shop.place?.id ?? floor.placeId?.() ?? "");
+      if (!mine && Math.hypot(pl.x - you.x, pl.z - you.z) > INDOOR_SEEN_M) continue;
+      if (!storesAt(R, pl.keys).length || isMyWorkplace(pl) || (world || view)?.bizAt?.(pl.id)?.owner) continue;
+      const r = standIns.step(pl, staffIn.has(id), t);
+      if (!r) continue;
+      const person = standInPerson(pl, view?.kitchenKind?.(pl) ? "server" : "clerk");
+      const F = mine ? shop.frame : shopPreviews.get(id)?.F;
+      let pos;
+      if (F) {
+        // Their place at the counter as the room has its staff; the back room's door 1.6 m behind it.
+        const p1 = { indoors: pl.id, activity: "behind the counter" };
+        placeInShop(p1, person, person.id, F);
+        const bx = F.I.nx * 1.6, bz = F.I.nz * 1.6;
+        const x = p1.x + bx * (1 - r.u), z = p1.z + bz * (1 - r.u);
+        pos = { x, z, at_y: F.y, yaw: r.walking ? Math.atan2(bx * r.walking, bz * r.walking) : p1.yaw, moving: Boolean(r.walking), mode: "walk", indoors: pl.id,
+          activity: r.walking > 0 ? "coming to the counter" : r.walking < 0 ? "going to the back" : "behind the counter" };
+      } else pos = standInSpot(pl, r.u, r.walking);
+      if (!pos) continue;
+      people.push({ id: person.id, person, ...pos, standIn: true, detail: FULL });
+    }
+    standIns.sweep(t);
+  }
   function placeInShop(pos, person, id, F) {
     const h = (k) => (hash32(String(id), `in:${k}`) % 1000) / 1000;
     const staff = String(person?.work ?? "") === String(pos.indoors) || /counter|kitchen|till|serv|shift|work/i.test(pos.activity || "");
@@ -8567,6 +8601,8 @@ diffuseColor.rgb *= kbCloth;`);
   const LOW_EVERY_MS = [160, 260];
   //: Someone in a shop is seen through its window from this near, and not from further.
   const INDOOR_SEEN_M = 24, INDOOR_KEEP_M = 36, indoorShown = new Set();
+  //: Shops with one of their own staff in at work this frame, and every shop's stand-in (docs/134).
+  const staffIn = new Set(), standIns = new StandIns();
   const nextAt = (id, now, [a, b]) => now + a + (hash32(id) % Math.max(1, b - a));
   //: The way ahead when riding: the cab's route from where it is, or the bus's stops to come.
   function routeAheadNow() {
@@ -9865,6 +9901,7 @@ diffuseColor.rgb *= kbCloth;`);
     // The shop you are in, its floor walked (its room's aisles, or a fitted interior made walkable):
     // every customer in it drawn and walked there, not only the few the counter has places for.
     if (c) c.walkedShop = shop.frame?.store ? String(shop.place.id) : floor.navigable() ? String(floor.placeId()) : null;
+    staffIn.clear();
     for (const e of scan.people) {
       // Tracked only, or drawn low and placed a moment ago: left as it is until its next look.
       const id = e.p.id, was = personTiers.get(id);
@@ -9881,6 +9918,7 @@ diffuseColor.rgb *= kbCloth;`);
             const g = glided.get(id);
             if (g) { g.x = q.x; g.z = q.z; g.t = now; }
           }
+          if (q.indoors && String(q.person?.work) === String(q.indoors)) staffIn.add(String(q.indoors));
           people.push(q); continue;
         }
       }
@@ -9889,6 +9927,7 @@ diffuseColor.rgb *= kbCloth;`);
       const pT0 = performance.now();
       const pos = c.personAt(e.p, tp, seg, focus);
       frameCost.plan += performance.now() - pT0;
+      if (pos?.indoors && String(e.p.work) === String(pos.indoors)) staffIn.add(String(pos.indoors));
       if (!pos || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) { personTiers.delete(id); continue; }
       // In a shop whose room is seen from the street: where the room has them (placeInShop).
       // (Someone sat at a table has their seat already -- people.mjs indoorSpot, the dining room's
@@ -10272,6 +10311,8 @@ diffuseColor.rgb *= kbCloth;`);
         people.push(e); const g = glided.get(e.id); if (g) { g.x = e.x; g.z = e.z; }
       }
     }
+    // Each shop's stand-in, where none of its own is in (stand-in.mjs, docs/134).
+    if (globalThis.__kerbsideStandIns1216 !== false) { try { drawStandIns(people, you, now); } catch (error) { if (!standInFailed) { standInFailed = true; console.warn("kerbside: stand-ins", error); } } }
     // In line at a door: going the same way through it, one at a time (npc-steer.mjs).
     let doorway = 0;
     for (const e of people) if (e.through) doorway += 1;
@@ -12301,6 +12342,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: (For checks: the traffic's own tally -- pull-outs, crashes, turns on red.)
     driverTally: () => ({ ...(district.drivers?.tally || {}) }),
     pullGone: () => pullGone.slice(),
+    //: (For checks: the stand-ins out now and their tally, docs/134.)
+    standIns: () => ({ tally: { ...standIns.tally }, out: [...standIns.at.entries()].filter(([, s]) => s.phase !== "off").map(([id, s]) => ({ id, phase: s.phase, u: +s.u.toFixed(2) })), staffIn: [...staffIn] }),
     //: (For checks: the cars pulling out now -- PULL's phase, how long in it, their dodge.)
     pulling: () => { const D0 = district.drivers, out = []; if (!D0?.cars) return out; for (const [id, st] of D0.cars) if (st?.pull) out.push({ id, phase: st.pull.phase, t0: st.pull.t0, d: +st.d.toFixed(2), v: +st.v.toFixed(2), dodge: +(st.dodge || 0).toFixed(2), dodgeTo: +(st.dodgeTo || 0).toFixed(2), signal: st.signal || 0 }); return out; },
     //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)

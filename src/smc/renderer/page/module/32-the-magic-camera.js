@@ -848,3 +848,74 @@ function cameraRigPlace() {
   }
   return false;
 }
+
+// ---- the opening shot ---------------------------------------------------------------------------
+//: The first view of you (docs/134, 2026-12-16; the owner: "the opening shot of the player is
+//: always clear, never opens to a broken house view or geometry, always a nice shot"). The view
+//: came up facing whichever way the page's first free view had (OVERVIEW's yaw), so it could stand
+//: in the house behind you, pulled in to its wall, or look a step into a front. Now, as the area is
+//: ready and again as the world is loaded: you are put out of any building first, then of the
+//: ways round you (``tries``) the one is taken whose camera, as the plain view stands it, has
+//: nothing between it and you, and which looks furthest along open ground -- up the street, not
+//: into a house. A way you saved (a spawn's yaw) is kept where it is clear and looks ``keep_m`` on.
+var OPENING_SHOT = { tries: 36, ahead_m: 45, step_m: 1.5, keep_m: 18, wedge: 0.22, edge: 0.5, edge_weight: 0.6, turn_cost: 2 };
+var openingShotLast = null;
+//: How open the view along ``yaw`` from ``p`` is: the camera's own line to you (clear or not), and
+//: how far ahead the ground is open (the least of three rays a little apart, so a slit between
+//: two houses is not taken for a street).
+function openingShotLook(p, yaw, V) {
+  const gy = typeof walkerGroundAt === "function" ? walkerGroundAt(p.x, p.z) : p.y - AVATAR_STAND_Y;
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const look = new THREE.Vector3(p.x, gy + (V.aim_up_m || 1.2), p.z);
+  const back = V.dist_m * Math.cos(V.pitch), up = V.dist_m * Math.sin(V.pitch) + (V.lift_m || 0) - (V.aim_up_m || 0);
+  const cam = new THREE.Vector3(p.x + sy * back + cy * (V.shoulder_m || 0), look.y + up, p.z + cy * back - sy * (V.shoulder_m || 0));
+  let blocked = false;
+  try { blocked = orbitBlockedAt(look, cam) !== null; } catch { blocked = false; }
+  // (From the camera, not from you: a wall beside the camera fills that side of the frame.)
+  const runAt = (w) => {
+    const fx = -Math.sin(yaw + w), fz = -Math.cos(yaw + w);
+    for (let s = 1; s <= OPENING_SHOT.ahead_m; s += OPENING_SHOT.step_m) {
+      const hit = orbitBuildingTop(cam.x + fx * s, cam.z + fz * s);
+      if (hit && hit.top > gy + 1.5) return s;
+    }
+    return OPENING_SHOT.ahead_m;
+  };
+  const open = Math.min(runAt(-OPENING_SHOT.wedge), runAt(0), runAt(OPENING_SHOT.wedge));
+  // The frame's edges: the nearer of the two, so neither side is a wall up against the lens.
+  const edges = Math.min(runAt(-OPENING_SHOT.edge), runAt(OPENING_SHOT.edge));
+  return { blocked, open, edges };
+}
+function openingShot(reason = "ready") {
+  if (typeof avatar === "undefined" || state.firstPerson || state.explore) return null;
+  const V = PLAIN_VIEW.walk, p = avatar.position;
+  // Out of any building first (the start's own check was against the page's footprints, before
+  // the area's were in).
+  let moved = 0;
+  const gy0 = typeof walkerGroundAt === "function" ? walkerGroundAt(p.x, p.z) : 0;
+  const inside = orbitBuildingTop(p.x, p.z);
+  if (inside && inside.top > gy0 + 1.5 && !Number.isFinite(state.floorY) && typeof walkerExteriorAt === "function") {
+    const at = walkerExteriorAt(p.x, p.z);
+    if (at) { moved = Math.hypot(at.x - p.x, at.z - p.z); avatar.position.set(at.x, AVATAR_STAND_Y + walkerGroundAt(at.x, at.z), at.z); state.target.copy(avatar.position); }
+  }
+  const was = state.yaw;
+  // Every way round, scored: the camera's line clear, the way ahead open (up the street), both
+  // edges of the frame open; a little for the least turn from the way you were facing (a spawn
+  // you saved keeps its way where that is about as good).
+  let best = null;
+  for (let i = 0; i < OPENING_SHOT.tries; i += 1) {
+    const yaw = was + (i * 2 * Math.PI) / OPENING_SHOT.tries;
+    const L = openingShotLook(p, yaw, V);
+    const turn = Math.abs(Math.atan2(Math.sin(yaw - was), Math.cos(yaw - was)));
+    const score = (L.blocked ? 0 : 100) + L.open + OPENING_SHOT.edge_weight * L.edges - turn * OPENING_SHOT.turn_cost;
+    if (!best || score > best.score) best = { yaw, ...L, score };
+  }
+  state.yaw = Math.atan2(Math.sin(best.yaw), Math.cos(best.yaw));
+  if (typeof MAGIC !== "undefined") { MAGIC.yawOff = 0; MAGIC.plainKey = undefined; }
+  state.pitch = V.pitch; state.dist = V.dist_m;
+  if (typeof avatar.rotation !== "undefined") avatar.rotation.y = state.yaw;
+  placeCamera();
+  openingShotLast = { reason, moved: +moved.toFixed(2), from: +was.toFixed(3), yaw: +state.yaw.toFixed(3), blocked: best.blocked, open: +best.open.toFixed(1), edges: +best.edges.toFixed(1), keptOwn: best.yaw === was };
+  requestFrame?.();
+  return openingShotLast;
+}
+if (typeof window !== "undefined") window.kerbsideOpeningShot = (again = false) => (again ? openingShot("asked") : openingShotLast);

@@ -3159,7 +3159,7 @@ export class City {
 // what is in its way: ``step`` says so, at what speed. How far behind its day a car falls by all
 // that (``delay``) it keeps when it goes out of sight, so it does not jump.
 
-export const TRAFFIC = { accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, reopen_ms: 0.35, pass_told_s: 12, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
+export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_s: [1, 2, 3], accel: 2.2, brake: 3.2, emergency: 8.5, reaction_s: 0.6, gap_m: 2.5, queue_gap_m: 1.2, queue_pace_ms: 3.2, arrive_m: 6, reopen_ms: 0.35, pass_told_s: 12, headway_s: 1.2, look_m: 45, left_gap_s: 4.5, left_wait_s: 14, follow_share: 0.8, follow_s: 1.6, start_wait_s: 10,
   stop_line_m: 5, stop_sign_s: 1.4, signal_cycle_s: 42, green_s: 18, amber_s: 3, person_half_m: 0.35,
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
@@ -3460,6 +3460,18 @@ export function turnOf(inU, outU) {
   const d = inU[0] * outU[0] + inU[1] * outU[1], c = inU[0] * outU[1] - inU[1] * outU[0];
   return d > 0.7 ? "S" : d < -0.7 ? "U" : c < 0 ? "L" : "R";
 }
+//: At an all-way stop, of two through their stops at the same moment, whether ``o`` goes before
+//: ``me`` (claims, each {inU, outU}): the one on the other's right first (``inU``: the way each
+//: goes in), then one going straight over one turning, then by id. Docs/134.
+export function tieFirst(o, me, myId) {
+  const right = (a, b) => a.inU[0] * b.inU[1] - a.inU[1] * b.inU[0];   // > 0: ``a`` comes from ``b``'s right
+  const r = right(o, me);
+  if (r > 0.5) return true;
+  if (r < -0.5) return false;
+  const oS = turnOf(o.inU, o.outU) === "S", mS = turnOf(me.inU, me.outU) === "S";
+  if (oS !== mS) return oS;
+  return o.id < myId;
+}
 //: Whether two ways through a junction cross (or meet): not two from the same way in (one is
 //: behind the other), nor two opposite ways straight on or turning right, nor two turning left
 //: from opposite sides (they pass in front of each other), nor a right turn and a way across it
@@ -3493,6 +3505,9 @@ export class Drivers {
   //: along, speed, and any hits.
   step(dt, tsec, cars, people, blockers = []) {
     this.nowS = tsec;
+    // Who is coming to each junction (half a block out, ``approach_m``), as of last frame: every
+    // car reads the others' as they were, whichever order the cars are stepped in (docs/134).
+    this.comingWas = this.coming || new Map(); this.coming = new Map();
     const T = this.T, out = [], hits = [], seen = new Set();
     const live = [];
     // Who is standing in the road, and which way those who are not are going (people come with
@@ -3537,7 +3552,7 @@ export class Drivers {
         // (A bicycle keeps the bike lane, or the kerb's edge of a shared one.)
         st.lead = c.bike ? 0 : turnLead(c.length || 4.5);
         st.len = c.length || 4.5; st.wid = c.width || 1.9;
-        st.side = c.bike ? Object.assign((half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge, { taper: true }) : laneSide(st);
+        st.side = c.bike ? Object.assign((half, cls, park, i, route) => BIKE_LANE(half, cls, park, i, route) + st.dodge, { taper: true, bike: true }) : laneSide(st);
         st.bike = Boolean(c.bike);
         // At the very start of its trip from a kerb spot or a lot's stall: stood there, about to
         // pull out (PULL) -- not put into the lane at its cruising speed.
@@ -4006,6 +4021,15 @@ export class Drivers {
           }
           if (!free && mine) box.delete(c.id);
         }
+        // Coming to it (docs/134): where it will be and when, so a car about to go across sees it
+        // half a block out and not only once it is near enough its own line to claim. ``mustGo``:
+        // let through (a green, an amber it cannot stop for) and too near to stop short.
+        if (!entered && toLine < (T.approach_m ?? 55) && globalThis.__kerbsideJunctionOrder1216 !== false) {
+          let cm = this.coming.get(J.key);
+          if (!cm) this.coming.set(J.key, cm = new Map());
+          const stopping = st.v * st.v / (2 * T.brake);
+          cm.set(c.id, { id: c.id, inU: J.inU, outU: J.outU, path: J.path, eta: Math.max(0, toLine) / Math.max(0.5, st.v), mustGo: free && J.kind === "signal" && st.v > 2 && toLine < stopping + 2 });
+        }
         if (free && toLine < st.v * st.v / (2 * T.brake) + 8) {
           const claim = mine || { at: entered ? tsec - 1e4 : tsec, inU: J.inU, outU: J.outU, path: J.path, id: c.id };
           claim.entered = entered; claim.out = J.end + c.length / 2;
@@ -4013,16 +4037,21 @@ export class Drivers {
           if (!entered) {
             // Someone on a crosswalk this way goes over (in, or out the far side): waited for.
             const ext = extendPath(J.path, PAVE_M + 1);
-            const jr = Math.ceil((J.reach + 6) / PCELL) , ji = Math.floor(J.mid[0] / PCELL), jj = Math.floor(J.mid[1] / PCELL);
+            const jr = Math.ceil((J.reach + 10) / PCELL) , ji = Math.floor(J.mid[0] / PCELL), jj = Math.floor(J.mid[1] / PCELL);
             pnear.length = 0;
             for (let i = ji - jr; i <= ji + jr; i += 1) for (let j = jj - jr; j <= jj + jr; j += 1) { const g = pgrid.get(cellKey(i, j)); if (g) for (let k = 0; k < g.length; k += 1) pnear.push(g[k]); }
             for (let qn = 0; qn < pnear.length; qn += 1) {
               const q = people[pnear[qn]];
-              if (Math.abs(q.x - J.mid[0]) > J.reach + 6 || Math.abs(q.z - J.mid[1]) > J.reach + 6) continue;
+              if (Math.abs(q.x - J.mid[0]) > J.reach + 10 || Math.abs(q.z - J.mid[1]) > J.reach + 10) continue;
               // (Someone stood at the kerb waiting is not crossing: they were waited for while
               // they waited for the car. Stood in its very way, they are gone round -- below.)
               if (q.still >= T.waiting_s) continue;
-              if (pathGap(ext, [[q.x, q.z], [q.x, q.z]]) < 1.6) {
+              // (Where they will be in a second, two, three -- walking toward the way it goes,
+              // not only on it now: docs/134.)
+              let onWay = pathGap(ext, [[q.x, q.z], [q.x, q.z]]) < 1.6;
+              if (!onWay && Number.isFinite(q.vx) && Math.hypot(q.vx, q.vz) > 0.4 && globalThis.__kerbsideJunctionOrder1216 !== false)
+                for (const s of T.walk_ahead_s || []) { const px = q.x + q.vx * s, pz = q.z + q.vz * s; if (pathGap(ext, [[px, pz], [px, pz]]) < 1.6) { onWay = true; break; } }
+              if (onWay) {
                 const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
                 if (v < target) { target = v; reason = q.player ? "you" : "someone crossing"; }
                 break;
@@ -4059,7 +4088,10 @@ export class Drivers {
             }
             for (const o of box.values()) {
               if (oncoming) break;
-              const first = o.entered || o.at < claim.at || (o.at === claim.at && o.id < c.id);
+              // (Two at an all-way stop through their stops at once -- within ``tie_s`` -- the one
+              // on the other's right goes first; then the one going straight; then by id. Docs/134.)
+              const tie = J.kind === "stop" && !o.entered && Math.abs(o.at - claim.at) <= (T.tie_s ?? 0) && globalThis.__kerbsideJunctionOrder1216 !== false;
+              const first = o.entered || (tie ? tieFirst(o, claim, c.id) : o.at < claim.at || (o.at === claim.at && o.id < c.id));
               // (Across a left turn that is still waiting for its gap, one coming straight on goes.)
               const oTurn = turnOf(o.inU, o.outU), opposite = o.inU[0] * claim.inU[0] + o.inU[1] * claim.inU[1] < -0.85;
               // (Only for one that is moving: two stood facing each other, each waiting for the
@@ -4074,6 +4106,22 @@ export class Drivers {
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
               if (v < target) { target = v; reason = "giving way"; st.waitsOn = o.id; }
               break;
+            }
+            // One coming that will not stop (its light green, or an amber too late to stop for),
+            // across this one's way and in the junction within ``cross_gap_s``: this one waits at
+            // its line however long its own turn has been (a turn on red, a stop sign's, one that
+            // came into the rules late). Docs/134.
+            if (reason !== "giving way" && globalThis.__kerbsideJunctionOrder1216 !== false) {
+              const comingHere = this.comingWas.get(J.key);
+              if (comingHere) for (const o of comingHere.values()) {
+                if (o.id === c.id || !o.mustGo || o.eta > (T.cross_gap_s ?? 4) || box.get(o.id)?.entered) continue;
+                const opposite = o.inU[0] * claim.inU[0] + o.inU[1] * claim.inU[1] < -0.85;
+                if (opposite && !leftish) continue;
+                if (!crosses(claim, o)) continue;
+                const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
+                if (v < target) { target = v; reason = "giving way to one coming"; st.waitsOn = o.id; this.tally.gave_way_coming = (this.tally.gave_way_coming || 0) + 1; }
+                break;
+              }
             }
           }
         }
@@ -4225,7 +4273,9 @@ export class Drivers {
         if (o.told && st.passTold > tsec) continue;
         const dx = o.x - here.x, dz = o.z - here.z;
         const fwd = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-        if (fwd <= 0 || fwd > T.look_m || lat > 1.9) continue;
+        // (In its way by both their widths: a bike, 0.65 m wide, took one 1.9 m to its side -- a
+        // parked car past the line it rides -- as in its way, and swerved round it: docs/134.)
+        if (fwd <= 0 || fwd > T.look_m || lat > (c.bike ? (c.width || 0.65) / 2 + (o.width || 1.9) / 2 + 0.3 : 1.9)) continue;
         st.blockerKind = o.kind || (o.told ? "parked (told)" : "?");
         const gap = fwd - (c.length + (o.length || 4.5)) / 2 - T.gap_m, ov = Math.max(0, o.v || 0);
         const v = Math.max(0, Math.min(ov + gap / headway, Math.sqrt(2 * T.brake * Math.max(0, gap)) + ov));

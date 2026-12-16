@@ -82,7 +82,7 @@ export function priceDemand(R, id, pf) {
 //: One hour of a business: who is on, what customers come, what labour goes where, and what sells.
 //: ``b`` is the business (its stock is taken from unless ``unlimited``); ``t`` the city time at the
 //: middle of the hour. Returns the hour's numbers; nothing is posted to the books here.
-export function hourOf(R, b, t, { unlimited = false, first = false, last = false, extra = 0, noise = 1 } = {}) {
+export function hourOf(R, b, t, { unlimited = false, first = false, last = false, extra = 0, noise = 1, standIn = false } = {}) {
   const B = R.business, g = groupOf(R, b.kind);
   const open = b.status === "open" && bizOpen(b, t);
   const on = (b.staff || []).filter((s) => !s.player && onShift(s, t) && (s.home_until || 0) <= t.ms && !(s.left));
@@ -96,6 +96,13 @@ export function hourOf(R, b, t, { unlimited = false, first = false, last = false
     const l = (0.6 + 0.4 * (s.skill ?? 0.5)) * (s.order?.kind === "break" && s.order.until > t.ms - HOUR / 2 ? 0.75 : 1);
     if (s.order && s.order.until > t.ms - HOUR / 2 && s.order.kind !== "break") ordered[s.order.kind] = (ordered[s.order.kind] || 0) + l;
     else labour += l;
+  }
+  // A shop of the city's own, open with none of its staff on: its stand-in keeps it (stand-in.mjs,
+  // docs/134) -- paid the going rate for its first role, working as one of middling skill.
+  if (standIn && open && !here.length) {
+    out.wages["stand-in"] = goingRate(R, rolesFor(R, b.kind)[0]);
+    out.on = 1; out.stand_in = true;
+    labour += 0.6 + 0.4 * 0.5;
   }
   if (!open) return out;
   // Customers: the kind's busiest hour, shaped by this hour, the name, the prices and the rivals.
@@ -237,7 +244,7 @@ function typicalWeek(R, place, kind, rivals) {
   const sum = { sales: 0, cogs: 0, wages: 0, tax: 0, rent: R.business.storefront_lease_per_week, units: 0, served: 0, lost: 0, visits: 0, items: {} };
   for (let h = 0; h < 24 * 7; h += 1) {
     const t = cityTime(start + h * HOUR + HOUR / 2, R.clock.zone);
-    const o = hourOf(R, b, t, { unlimited: true, ...openingEdges(b, t) });
+    const o = hourOf(R, b, t, { unlimited: true, standIn: true, ...openingEdges(b, t) });
     sum.sales += o.sales; sum.cogs += o.cogs; sum.tax += o.tax; sum.served += o.served; sum.lost += o.lost; sum.visits += o.visits;
     for (const v of Object.values(o.wages)) sum.wages += v;
     for (const n of Object.values(o.units)) sum.units += n;
@@ -452,7 +459,7 @@ export function installEnterprise(CityWorld, CityError) {
       const t = cityTime(s.sim_to + HOUR / 2, R.clock.zone);
       if (t.day !== s.today.day) this.closeShopDay(s, t.day);
       const kit = this.kitchenBeforeHour?.(b, t);   // a kitchen that is worked sells from its pantry (kitchen.mjs)
-      const o = hourOf(R, b, t, { unlimited: !kit, ...openingEdges(b, t), noise: dayNoise(s.id, t.day) });
+      const o = hourOf(R, b, t, { unlimited: !kit, standIn: true, ...openingEdges(b, t), noise: dayNoise(s.id, t.day) });
       if (kit) this.kitchenAfterHour(kit, b, o);
       const d = s.today;
       d.visits += o.visits; d.served += o.served; d.lost += o.lost; d.sales += o.sales; d.tax += o.tax; d.cogs += o.cogs;

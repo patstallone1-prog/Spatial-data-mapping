@@ -1205,6 +1205,9 @@ WORLD_READY.then(() => {
   check();
 });
 WORLD_LOADED.then(() => settleOnSidewalk());
+// The first view chosen again now everything round you is in (module 32, docs/134): City only --
+// Explore's opens on the map. (Before anything has been walked: a view you turned is yours.)
+WORLD_LOADED.then(() => { if (typeof openingShot === "function" && typeof cityLock !== "undefined" && cityLock && !state.explore) try { openingShot("loaded"); } catch (error) { console.warn("kerbside: opening shot", error); } });
 // (And the paved covers come off any roadway indexed after they were laid: module 17.)
 WORLD_READY.then(() => { const cut = recutGroundOffRoads(); if (cut) console.info(`kerbside: ${cut} paved triangles taken off the roadway`); });
 WORLD_LOADED.then(() => recutGroundOffRoads());

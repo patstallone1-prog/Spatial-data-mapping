@@ -1079,6 +1079,8 @@ function kbRingOutOfJunctions(ring, inBox, J = JUNCTION_CUT) {
 async function kbBuildIslands(B = ISLAND_BUILD) {
   const cands = await kbIslandEvidence(B);
   kbIslandStats.evidence = cands.length;
+  // (Every ring the evidence gave, kept or not, as it was given: where an island was said to be.)
+  KB_ISLAND_EVIDENCE_RINGS = cands.filter((c) => Array.isArray(c.ring) && c.ring.length > 2).map((c) => c.ring);
   const used = cands.filter((c) => {
     if (c.kept) return true;
     // An unconfirmed survey ring stands where a light, a signal or a crossing is on it.
@@ -1139,6 +1141,7 @@ async function kbBuildIslands(B = ISLAND_BUILD) {
   }
   return out;
 }
+var KB_ISLAND_EVIDENCE_RINGS = [];
 const KB_ISLANDS = await kbBuildIslands();
 window.kerbsideIslandBuild = () => ({ ...kbIslandStats, islands: KB_ISLANDS.map((i) => ({ id: i.id, source: i.source, sides: i.sides, fit: i.fit, poles: i.poles.length, pads: i.pads.length, box: i.box.map((v) => +v.toFixed(1)) })) });
 //: Every island shape as x/z rings with their bounds: [{ ring, x0, z0, x1, z1, island }].
@@ -1167,6 +1170,121 @@ function surveyedIslandAt(x, z) {
   }
   return false;
 }
+//: Where an island was said to be and is not (docs/134, 2026-12-16; the owner at Chestnut and
+//: Fillmore: "the kerb island has moved but the benches, signs and a snippet of sidewalk were left
+//: at the previous location, which is confusing traffic"). The survey's and the map's rings are
+//: the evidence; the island built (KB_ISLANDS) is where it stands -- moved off the line drawn
+//: across the cross street, fitted to its kerbs, its sides fewer. What was laid by the evidence's
+//: ring before the build (the low pavement under it, its gutter, a mapped path over it) and the
+//: furniture set on it were left there, on the roadway. A point is in such a place when it is in
+//: an evidence ring, more than ``KB_STALE_SLACK_M`` from the island built, and on no island.
+const KB_STALE_SLACK_M = 0.35, KB_STALE_BAND_M = 1.6;
+const KB_STALE_RINGS = [...KB_ISLAND_EVIDENCE_RINGS, ...(typeof RAW_ISLAND_RINGS !== "undefined" ? RAW_ISLAND_RINGS : [])].filter((ring) => ring.length > 2).map((ring) => ({ ring,
+  x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
+  z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
+var kbStaleStats = { furnitureMoved: 0, furnitureOff: 0, trianglesCut: 0, pathsCut: 0 };
+function kbNearestIsland(x, z, reach = Infinity) {
+  let best = null, bd = reach;
+  for (const s of SURVEYED_ISLANDS) {
+    if (x < s.x0 - bd || x > s.x1 + bd || z < s.z0 - bd || z > s.z1 + bd) continue;
+    const inside = pointInRing(x, z, s.ring), q = inside ? 0 : kbRingDist(x, z, s.ring);
+    if (q < bd || (inside && !best)) { bd = q; best = { s, d: q, inside }; }
+  }
+  return best;
+}
+function kbStaleIslandAt(x, z) {
+  if (globalThis.__kerbsideStaleIslands1216 === false || !KB_STALE_RINGS.length) return false;
+  // In an evidence ring -- or on the roadway along its kerb (``KB_STALE_BAND_M``): the gutter and
+  // the low pavement laid along the ring's kerb, a metre off the island built, on the road.
+  let inEvidence = false, band = false;
+  for (const s of KB_STALE_RINGS) {
+    if (x < s.x0 - KB_STALE_BAND_M || x > s.x1 + KB_STALE_BAND_M || z < s.z0 - KB_STALE_BAND_M || z > s.z1 + KB_STALE_BAND_M) continue;
+    if (pointInRing(x, z, s.ring)) { inEvidence = true; break; }
+    if (!band && kbRingDist(x, z, s.ring) < KB_STALE_BAND_M) band = true;
+  }
+  if (!inEvidence && !(band && typeof insideCarriageway === "function" && insideCarriageway(x, z, 0.1))) return false;
+  // (Nor on any island laid: the twin dividers' pieces as well, module 16 joinedIslandAt.)
+  if (typeof joinedIslandAt === "function" && joinedIslandAt(x, z, KB_STALE_SLACK_M)) return false;
+  const near = kbNearestIsland(x, z, KB_STALE_SLACK_M);
+  return !near;
+}
+//: The low layers (the pavement under the pavement, a gutter) round an island, on the roadway:
+//: within ``KB_ROAD_SCRAP_NEAR_M`` of an island's ring -- said or built -- and more than
+//: ``KB_ROAD_SCRAP_CLEAR_M`` from any island laid (a gutter along its kerb, the skirt under it,
+//: are within that). Laid round the ring before the island was built, they stood up through the
+//: roadway beside it as a grey slab (docs/134).
+const KB_ROAD_SCRAP_NEAR_M = 3, KB_ROAD_SCRAP_CLEAR_M = 0.6;
+const kbRoadScrapMemo = new Map();
+function kbRoadScrapAt(x, z) {
+  if (globalThis.__kerbsideStaleIslands1216 === false || typeof insideCarriageway !== "function") return false;
+  // (Asked of every sample of every low triangle near an island: kept by half-metre cell.)
+  const key = Math.round(x * 2) * 1048576 + Math.round(z * 2);
+  const was = kbRoadScrapMemo.get(key);
+  if (was !== undefined) return was;
+  if (kbRoadScrapMemo.size > 400000) kbRoadScrapMemo.clear();
+  const v = kbRoadScrapTest(x, z);
+  kbRoadScrapMemo.set(key, v);
+  return v;
+}
+function kbRoadScrapTest(x, z) {
+  // Near a ring first (cheap), then off every island laid, then on the roadway -- or the strip
+  // between a divided street's two carriageways: where an island was drawn by the survey, the
+  // carriageways were laid round it (module 08), and the strip beside the island built is
+  // between them, not on either.
+  const r = KB_ROAD_SCRAP_NEAR_M;
+  let near = Boolean(kbNearestIsland(x, z, r));
+  if (!near) for (const s of KB_STALE_RINGS) {
+    if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
+    if (pointInRing(x, z, s.ring) || kbRingDist(x, z, s.ring) < r) { near = true; break; }
+  }
+  if (!near) return false;
+  if (kbNearestIsland(x, z, KB_ROAD_SCRAP_CLEAR_M)) return false;
+  if (typeof joinedIslandAt === "function" && joinedIslandAt(x, z, KB_ROAD_SCRAP_CLEAR_M)) return false;
+  if (insideCarriageway(x, z, 0.1)) return true;
+  try { return typeof betweenRoads === "function" && betweenRoads(x, z); } catch { return false; }
+}
+//: Whether a mapped footpath's run is over an island that was said to be and is not -- the map's
+//: path across the old island at Chestnut and Fillmore, laid as a strip of pavement (and the low
+//: pavement under it) on the roadway beside the island built (docs/134). Half or more of its
+//: points within a metre of an island's ring, said or laid, and none of those on the island built.
+function kbPathOnGoneIsland(run) {
+  if (globalThis.__kerbsideStaleIslands1216 === false || !run?.length || !KB_STALE_RINGS.length) return false;
+  let nearRing = 0, onBuilt = 0;
+  for (const p of run) {
+    const x = p[0], z = p[1];   // (pathRunsOffStreets: page metres)
+    if (kbNearestIsland(x, z, KB_STALE_SLACK_M)) { onBuilt += 1; continue; }
+    for (const s of KB_STALE_RINGS) {
+      if (x < s.x0 - 1 || x > s.x1 + 1 || z < s.z0 - 1 || z > s.z1 + 1) continue;
+      if (pointInRing(x, z, s.ring) || kbRingDist(x, z, s.ring) < 1) { nearRing += 1; break; }
+    }
+  }
+  const gone = onBuilt === 0 && nearRing * 2 >= run.length;
+  if (gone) kbStaleStats.pathsCut += 1;
+  return gone;
+}
+//: A thing at (x, z) on such a place, put on the island built if one is within ``reach``: the
+//: nearest point of it, ``inset`` in from its kerb. Null where it is not on such a place, or no
+//: island is near enough (then it is the roadway's: the kerb's furniture rules have it).
+function kbIslandSnap(x, z, reach = 14, inset = 0.45) {
+  if (!kbStaleIslandAt(x, z)) return null;
+  const near = kbNearestIsland(x, z, reach);
+  if (!near) return { off: true };
+  const ring = near.s.ring, p = kbRingNearest(x, z, ring);
+  if (!p) return { off: true };
+  // In from the kerb toward the shape's middle, until it is inside by ``inset``.
+  let cx = 0, cz = 0; for (const q of ring) { cx += q[0]; cz += q[1]; } cx /= ring.length; cz /= ring.length;
+  const dx = cx - p[0], dz = cz - p[1], L = Math.hypot(dx, dz) || 1;
+  for (let k = inset; k >= 0.1; k -= 0.1) {
+    const sx = p[0] + (dx / L) * Math.min(k, L * 0.5), sz = p[1] + (dz / L) * Math.min(k, L * 0.5);
+    if (pointInRing(sx, sz, ring)) return { x: sx, z: sz, d: near.d };
+  }
+  return { x: cx, z: cz, d: near.d };
+}
+window.kerbsideStaleIslands = () => ({ ...kbStaleStats, rings: KB_STALE_RINGS.length });
+//: (For checks: why (x, z) is or is not such a place.)
+window.kerbsideStaleIslandAt = (x, z) => ({ stale: kbStaleIslandAt(x, z), inRings: KB_STALE_RINGS.filter((s) => pointInRing(x, z, s.ring)).length,
+  nearRings: KB_STALE_RINGS.filter((s) => kbRingDist(x, z, s.ring) < 4).map((s) => ({ n: s.ring.length, d: +kbRingDist(x, z, s.ring).toFixed(2), inside: pointInRing(x, z, s.ring) })).slice(0, 8),
+  island: kbNearestIsland(x, z, 10)?.d ?? null, joined: typeof joinedIslandAt === "function" ? joinedIslandAt(x, z, KB_STALE_SLACK_M) : null });
 //: Whether a surveyed island lies on the segment from (ax, az) to (bx, bz), looked at every
 //: 0.4 m (the narrowest island the survey keeps is wider than that).
 function surveyedIslandAcross(ax, az, bx, bz) {
@@ -1686,7 +1804,7 @@ for (const way of DRAW_ORDER) {
       }
     };
     if (isPath) deferredPaths.push({ lift: WAY_LIFT,
-      draw: () => lay(pathRunsOffStreets(way.points).map((run) => trimWalkwayForCorners(densifyWay(run), widthMeters))) });
+      draw: () => lay(pathRunsOffStreets(way.points).filter((run) => !kbPathOnGoneIsland(run)).map((run) => trimWalkwayForCorners(densifyWay(run), widthMeters))) });
     else lay([surfacePoints]);
   } else {
     // A crossing's paint is dense along its length -- a vertex every half metre -- because it

@@ -1324,6 +1324,7 @@ function indexMappedDividerGeometry(ways) {
     if (way.kind !== "divider") continue;
     const ring = closedPhysicalRing(way.points);
     if (!ring) continue;
+    if (typeof RAW_ISLAND_RINGS !== "undefined") { ring.divider = true; RAW_ISLAND_RINGS.push(ring); }
     for (let i = 1; i < ring.length; i += 1) {
       addOfficialCurbGridSegment(mappedDividerCurbGrid,
         ring[i - 1][0], ring[i - 1][1], ring[i][0], ring[i][1]);
@@ -1331,7 +1332,11 @@ function indexMappedDividerGeometry(ways) {
   }
 }
 
+//: The survey's closed island rings and the map's closed dividers, as given (x/z): where an
+//: island was said to be (module 15 kbStaleIslandAt, docs/134).
+var RAW_ISLAND_RINGS = [];
 function indexOfficialCurbGeometry(lines) {
+  const raw = typeof RAW_ISLAND_RINGS !== "undefined" ? (RAW_ISLAND_RINGS = RAW_ISLAND_RINGS.filter((r) => r.divider)) : null;
   officialCurbGrid.clear();
   officialIslandCurbGrid.clear();
   crossingIslandCurbGrid.clear();
@@ -1340,7 +1345,8 @@ function indexOfficialCurbGeometry(lines) {
     if (!line.p || line.p.length < 2) continue;
     const grid = line.r === "island" ? officialIslandCurbGrid
       : line.r === "median" ? officialMedianGrid : officialCurbGrid;
-    const closedIsland = closedOfficialIslandRing(line) !== null;
+    const closedRing = closedOfficialIslandRing(line), closedIsland = closedRing !== null;
+    if (closedRing && raw) raw.push(closedRing);
     for (let i = 1; i < line.p.length; i += 1) {
       const [ax, ay] = xy(line.p[i - 1][0], line.p[i - 1][1]);
       const [bx, by] = xy(line.p[i][0], line.p[i][1]);

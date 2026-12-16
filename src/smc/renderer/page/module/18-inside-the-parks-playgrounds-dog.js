@@ -2344,6 +2344,67 @@ window.kerbsideStreetShapes = () => ({ ...streetShapeStats });
 // (Concrete under the pavement laid since module 16b: tree islands, setbacks. docs/111.)
 try { if (typeof layLateWalkFill === "function") layLateWalkFill(); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
 flushMerged(groups.streets, (key) => !isBuilt(key));
+//: The scraps where an island was said to be and is not (docs/134, module 15 kbStaleIslandAt):
+//: the low pavement laid under the evidence's ring before the island was built, its kerb and
+//: its gutter -- a grey slab and a lip on the roadway beside the island built, at Chestnut and
+//: Fillmore. Each triangle of those kinds whose middle stands there is taken out (the drawn
+//: island, and everything on the island built, is not: kbStaleIslandAt is never on an island).
+const STALE_SCRAP_KINDS = /^(walk|walk_narrow|walk_underlay|walk_fill_underlay|island_underlay|kerb|plaza|waterworks:gutter)$/;
+const TRI_SAMPLES = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0, 0.5], [0.5, 0.5], [0.25, 0.25], [0.5, 0.25], [0.25, 0.5], [0.33, 0.33]];
+const A3 = new THREE.Vector3(), B3 = new THREE.Vector3(), C3 = new THREE.Vector3();
+function cutStaleIslandScraps(root) {
+  if (typeof kbStaleIslandAt !== "function" || !root?.traverse || globalThis.__kerbsideStaleIslands1216 === false) return 0;
+  let cut = 0;
+  const v = new THREE.Vector3(), t0 = performance.now();
+  root.updateMatrixWorld?.(true);
+  // (In this page's own metres: once its groups hang in another page's scene -- a region drawn as
+  // City's area -- their world is that page's, moved and scaled. Measured from their own frame.)
+  const frame = groups.streets?.parent || scene;
+  frame.updateMatrixWorld?.(true);
+  const toPage = frame.matrixWorld.clone().invert(), M = new THREE.Matrix4();
+  root.traverse((m) => {
+    if (!m.isMesh || m.isInstancedMesh || !m.geometry) return;
+    const kind = String(m.userData?.surface || m.name || "").split(":").slice(0, m.userData?.surface?.startsWith?.("waterworks:") ? 2 : 1).join(":");
+    if (!STALE_SCRAP_KINDS.test(kind)) return;
+    const g = m.geometry, pos = g.getAttribute("position");
+    if (!pos) return;
+    M.multiplyMatrices(toPage, m.matrixWorld);
+    const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count;
+    // (Only a mesh whose bounds reach an evidence ring is looked at triangle by triangle.)
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox.clone().applyMatrix4(M);
+    const pad = KB_ROAD_SCRAP_NEAR_M;
+    if (!KB_STALE_RINGS.some((r) => !(r.x1 + pad < bb.min.x || r.x0 - pad > bb.max.x || r.z1 + pad < bb.min.z || r.z0 - pad > bb.max.z))) return;
+    const keep = [];
+    let gone = 0;
+    // (The pavement you see -- a walk, a plaza -- only where it is on the roadway: a survey ring
+    // left unbuilt may lie over a real corner. The low layers and the gutter wherever it is.)
+    const seen = /^(walk|walk_narrow|plaza)$/.test(kind), low = /underlay$|^waterworks:gutter$/.test(kind);
+    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)));
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+      v.set((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3).applyMatrix4(M);
+      let stale = staleAt(v.x, v.z);
+      // (A long strip along the old kerb, its corners on the island built or past the band: looked
+      // at across its face -- ten points -- and taken out where half or more are on the place.)
+      if (!stale) {
+        A3.set(pos.getX(a), pos.getY(a), pos.getZ(a)).applyMatrix4(M); B3.set(pos.getX(b), pos.getY(b), pos.getZ(b)).applyMatrix4(M); C3.set(pos.getX(c), pos.getY(c), pos.getZ(c)).applyMatrix4(M);
+        let k = 0;
+        for (const [u, w] of TRI_SAMPLES) { const x = A3.x + (B3.x - A3.x) * u + (C3.x - A3.x) * w, z = A3.z + (B3.z - A3.z) * u + (C3.z - A3.z) * w; if (staleAt(x, z)) k += 1; }
+        stale = k * 2 >= TRI_SAMPLES.length;
+      }
+      if (stale) { gone += 1; continue; }
+      keep.push(a, b, c);
+    }
+    if (!gone) return;
+    g.setIndex(keep);
+    cut += gone;
+    (kbStaleStats.byKind ||= {})[kind] = (kbStaleStats.byKind[kind] || 0) + gone;
+  });
+  kbStaleStats.trianglesCut += cut; kbStaleStats.ms = Math.round((kbStaleStats.ms || 0) + performance.now() - t0);
+  return cut;
+}
+window.kerbsideCutStaleScraps = () => { let n = 0; for (const g of new Set([scene, ...Object.values(groups)])) n += cutStaleIslandScraps(g); return n; };
 flushMerged(groups.mapped3d, isBuilt);
 // (A garage door stands at the ground at its middle already, level, in the opening cut for it
 // in its wall: garageFrameFor. Lifted a vertex at a time it leaned with the slope, out of its

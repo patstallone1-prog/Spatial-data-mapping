@@ -1993,6 +1993,9 @@ function poleOffRoad(anchor) {
   poleMedianStats.looked += 1;
   const P = POLE_MEDIAN;
   if (!anchor) return anchor;
+  // (Where an island was said to be and is not: onto the island built, docs/134.)
+  const snap = typeof kbIslandSnap === "function" ? kbIslandSnap(anchor.x, anchor.z) : null;
+  if (snap && !snap.off) { kbStaleStats.furnitureMoved += 1; return { x: snap.x, z: snap.z, y: (pavementSurfaceAt?.(snap.x, snap.z) ?? anchor.y - groundLiftAt(anchor.x, anchor.z)) + groundLiftAt(snap.x, snap.z) }; }
   // ("Well on" raised ground -- a refuge, a bus island, a raised median: raised under it and
   // clear_m every way round it.)
   const raised = (x, z) => { if (typeof pavementSurfaceAt !== "function") return false; const top = pavementSurfaceAt(x, z); return top !== null && top !== undefined && top > ROAD_TOP_M + 0.05; };
@@ -2426,6 +2429,8 @@ registerLazyLayer("waterworks", async () => {
     kerb:(x,z,reach)=>nearestKerbAt(x,z,reach), onRoad:(x,z,slack=0.4)=>insideCarriageway(x,z,slack),
     wet:(x,z)=>mappedWaterAt(x,z)===true, kerbSegments, inArea, headset:HEADSET, postNear:kerbPostNear,
     gutterSeen:gutterInPhotograph});
+  // (Its gutter round an island that is not there, cut: docs/134, module 18.)
+  try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
   groups.furniture.add(group);
   const w=group.userData.summary;
   console.info(`kerbside: waterworks: ${w.drains} drains, ${w.lids} lids, ${w.streams} stream runs, `
