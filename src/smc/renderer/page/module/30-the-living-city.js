@@ -241,6 +241,8 @@ function cityAreaStep() {
     if (!cityLock.placed || citySpawnPoint()) cityPlaceWalker();
     citySpawnUsed = true;
     if (typeof settleOnSidewalk === "function") settleOnSidewalk();
+    // The first view of you: out of any building, facing open ground (module 32, docs/134).
+    if (typeof openingShot === "function") try { openingShot("area"); } catch (error) { console.warn("kerbside: opening shot", error); }
     // The area is built as its own region: its paved covers come off its roadways now that they are all in.
     try { activeGuest.window?.kerbside?.recutGroundOffRoads?.(); } catch (error) { console.warn(error); }
     console.info(`kerbside: ${cityNeighbourhoodAt(avatar.position.x, avatar.position.z) || "the city"} loaded for City mode in ${activeGuest.buildSeconds?.toFixed(1)} s`);

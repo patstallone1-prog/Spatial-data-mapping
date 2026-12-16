@@ -1070,9 +1070,14 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
   // (Off a sharp island nose it stands on the nose instead, docs/103: module 15 kbOffNose.)
   const nose = typeof kbPoleMoved === "function" ? kbPoleMoved(x, z) : null;
   if (nose) { x = nose[0]; z = nose[1]; }
+  // (Where the island was said to be and is not -- moved when it was built: onto the island
+  // built, where it is near; else it is on the roadway, and to the kerb with it. Docs/134.)
+  const snap = typeof kbIslandSnap === "function" ? kbIslandSnap(x, z) : null;
+  if (snap && !snap.off) { x = snap.x; z = snap.z; kbStaleStats.furnitureMoved += 1; }
+  else if (snap?.off) kbStaleStats.furnitureOff += 1;
   // (On a kerb island it stands where the city put it: the island was built round it, docs/98.)
   const onIsland = typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z);
-  if (!onIsland && (insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M))) {
+  if (!onIsland && (snap?.off || insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M))) {
     // SFMTA's sign points are digitised against its centrelines and a good half of them land
     // on the roadway of this model, whose kerbs are a metre or two from where the city's
     // lines put them. They were dropped -- 14,000 of 24,600 signs -- when they are simply
@@ -1630,6 +1635,8 @@ const FURNITURE_ISLAND_REACH_M = 3.2, FURNITURE_CROSSING_CLEAR_M = 1.8;
 const furnitureGuardStats = { road: 0, junction: 0, driveway: 0, crossing: 0, island: 0 };
 function furnitureMisplaced(x, z) {
   if (insideCarriageway(x, z, 0.1) || insideBikeLane(x, z, 0.1)) return "road";
+  // (Where an island was said to be and is not: the roadway, docs/134.)
+  if (typeof kbStaleIslandAt === "function" && kbStaleIslandAt(x, z)) return "road";
   if (insideJunctionBox(x, z)) return "junction";
   if (inDriveway(x, z)) return "driveway";
   const cx = Math.floor(x / CROSSING_DEDUPE_CELL_M), cz = Math.floor(z / CROSSING_DEDUPE_CELL_M);

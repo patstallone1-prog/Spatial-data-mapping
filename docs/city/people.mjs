@@ -1176,6 +1176,35 @@ export function laneInto(route, v, lane) {
 //: the exact middle of the road"): beside parked cars on a street 6.8 m wide the shared line came
 //: out at -0.3 m, on the middle line, and at 0 on a 7.4 m one; nothing held it to its side.
 export function BIKE_LANE(half, cls = null, park = null, i = 0, route = null) {
+  // (One line along a stretch of the same street: docs/134.)
+  if (route?.pts && globalThis.__kerbsideBikeStretch1216 !== false) { const line = bikeStretch(route)[i]; if (Number.isFinite(line)) return line; }
+  return bikeLineRaw(half, cls, park, i, route);
+}
+//: A bike's line along each segment of ``route``, held the same along a stretch of one street (the
+//: owner, 2026-12-16: "bikes should travel in straight lines -- I saw one going diagonally across
+//: the lane"). Its line was the segment's own, and a street's segments do not all say the same of
+//: their parking (one says parked, the next nothing): the line stepped 2.6 m between two of them,
+//: tapered over 20 m and more -- a long slant across the lane, mid-block. Now a stretch -- the same
+//: class, width and bike lane, no corner -- keeps the line of its longest segment; it changes only
+//: where the street does, and there as a short move over (``BIKE_STEP``).
+export const BIKE_STEP = { per_m: 3, min_m: 3, max_m: 9 };
+export function bikeStretch(route) {
+  if (route._bikeLine && route._bikeLineN === route.pts.length) return route._bikeLine;
+  const n = Math.max(0, route.pts.length - 1), out = new Float32Array(n), H = route.halves || [], C = route.classes || [], Pk = route.parks || [], B = route.bikes || [], s = route.s;
+  let a = 0;
+  for (let i = 1; i <= n; i += 1) {
+    const breaks = i === n || C[i] !== C[i - 1] || Math.abs((H[i] ?? 0) - (H[i - 1] ?? 0)) > 0.6 || (B[i] ?? null) !== (B[i - 1] ?? null) || vertexBend(route.pts, i) > LANE_TAPER.bend_rad;
+    if (!breaks) continue;
+    let best = a, bl = -1;
+    for (let k = a; k < i; k += 1) { const L = s ? s[k + 1] - s[k] : 1; if (L > bl) { bl = L; best = k; } }
+    const line = bikeLineRaw(H[best] ?? 3.5, C[best] ?? null, Pk[best] ?? null, best, route);
+    for (let k = a; k < i; k += 1) out[k] = line;
+    a = i;
+  }
+  route._bikeLineN = route.pts.length;
+  return (route._bikeLine = out);
+}
+function bikeLineRaw(half, cls = null, park = null, i = 0, route = null) {
   const lane = route?.bikes?.[i];
   const parked = park === true || (park === null && cls === "residential");
   const raw = lane === "track" ? half - 0.75
@@ -1323,7 +1352,7 @@ function taperAt(route, side, v, d) {
   if (kind === 0 || (kind === 1 && (side.stepsAt ? !side.stepsAt(v, route) : side.taper || side.pure))) return 0;
   const step = routeSide(route, side, v) - routeSide(route, side, v - 1);
   if (Math.abs(step) < 0.02) return 0;
-  const L = Math.max(T.min_m, Math.min(T.max_m, Math.abs(step) * T.per_m)), u = Math.max(0, Math.min(1, (d - s[v]) / L + 0.5));
+  const L = side.bike ? Math.max(BIKE_STEP.min_m, Math.min(BIKE_STEP.max_m, Math.abs(step) * BIKE_STEP.per_m)) : Math.max(T.min_m, Math.min(T.max_m, Math.abs(step) * T.per_m)), u = Math.max(0, Math.min(1, (d - s[v]) / L + 0.5));
   return step * (u * u * (3 - 2 * u) - (s[v] <= d ? 1 : 0));
 }
 //: The point ``d`` along a corner's curve at route vertex ``v`` (legs ``r``, lanes ``oa`` in and
