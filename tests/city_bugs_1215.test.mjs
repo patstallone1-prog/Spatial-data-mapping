@@ -99,8 +99,8 @@ test("a walker whose own line runs into a wall is not stood there for ever: off 
   const pts = [[0, 0], [40, 0]], s = [0, 40];
   const pave = { pts, s, length: 40 };
   const at = (w, d) => ({ x: Math.max(0, Math.min(40, d)), z: 0 });
-  // A wall across the line at x 10..11.
-  const rails = createRails({ at, ground: (x) => (x >= 10 && x <= 11 ? 2 : 0) });
+  // A wall across the line at x 10..13 (thicker than RAILS.thin_m: not gone through).
+  const rails = createRails({ at, ground: (x) => (x >= 10 && x <= 13 ? 2 : 0) });
   const walk = { key: "w:0", pave, d: 6, dir: 1, pace: 1.35 };
   let now = 1000, first = null, lastOn = null;
   for (let f = 0; f < 30 * 20; f += 1) {

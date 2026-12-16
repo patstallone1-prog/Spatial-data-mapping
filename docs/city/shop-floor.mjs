@@ -64,7 +64,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
       } else if (f.role === "self_checkout") {
         const s = S.grid.nearestFree(f.x - Math.sin(f.yaw) * (f.deep / 2 + 0.4), f.z - Math.cos(f.yaw) * (f.deep / 2 + 0.4)) || { x: f.x, z: f.z };
         S.tills.push({ kind: "self", local: s, at: F.at(s.z, s.x), kiosk: f.kiosk });
-      } else if (f.role === "till" || f.role === "counter") {
+      } else if (f.role === "till" || f.role === "counter" || f.role === "bar") {
         const s = S.grid.nearestFree(f.side ? f.x - f.side * (f.w / 2 + 0.45) : f.x, f.side ? f.z : f.z - f.d / 2 - 0.45) || { x: f.x, z: f.z - 0.8 };
         S.tills.push({ kind: "staffed", lane: 1, local: s, cashier: { x: f.x + (f.side || 0) * 0.75, z: f.side ? f.z : f.z + 0.7 }, at: F.at(s.z, s.x) });
       }
@@ -173,10 +173,17 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     if (t.obj && !t.built && t.obj.parent) {
       t.obj.updateWorldMatrix(true, true);
       const b = new THREE.Box3().setFromObject(t.obj), c = new THREE.Vector3();
-      if (!b.isEmpty()) b.getCenter(c); else c.setFromMatrixPosition(t.obj.matrixWorld);
+      if (!b.isEmpty()) { b.getCenter(c); t.box = { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z }; } else c.setFromMatrixPosition(t.obj.matrixWorld);
       t.at = { x: c.x, z: c.z }; t.built = true;
     }
     return t.at;
+  }
+  //: How far ``here`` is from a till: from the edge of a fitted one's counter as built (a long
+  //: checkout counter's middle was more than ASK_M from its customer end), else from its spot.
+  function tillDist(t, here) {
+    const at = tillAt(t);
+    if (t.box) return Math.hypot(Math.max(t.box.x0 - here.x, 0, here.x - t.box.x1), Math.max(t.box.z0 - here.z, 0, here.z - t.box.z1));
+    return Math.hypot(at.x - here.x, at.z - here.z);
   }
   //: A fitted interior made walkable (fitted-floor.mjs): its frame ``F``, its ``plan`` (the grid
   //: of what stands on its floor) and ``parent``, whose parent the carts are drawn in. The other
@@ -297,7 +304,9 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     return out;
   }
   async function pay(t, hour) {
-    if (t.kind === "staffed" && !laneOpen(t, hour)) { notify(`Lane ${t.lane} is closed: try an open lane or the self-checkouts.`); return null; }
+    // (A lane closed at this hour: the cashier from the open lane serves you where you stand --
+    // nobody who walks up to a counter is turned away from paying. The owner, 2026-12-14.)
+    if (t.kind === "staffed" && !laneOpen(t, hour)) notify(`Lane ${t.lane} is closed: the cashier from lane 1 comes over.`);
     const r = await send("pay_lane", { place: S.place, lane: t.kind });
     if (!r.ok) { notify(r.error); return r; }
     const n = r.lines.reduce((a, l) => a + l.qty, 0);
@@ -345,13 +354,22 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   }
   //: The question as you come up to a till carrying something unpaid: {id, text, yes, no, run} or
   //: null. Its id changes with what you carry, so it is asked again when you come back with more.
-  function offer(here, hour = 12) {
-    const t = trolley();
-    if (!S.place || !t) return null;
-    const tl = S.tills.map((q) => { const at = tillAt(q); return { q, d: Math.hypot(at.x - here.x, at.z - here.z) }; }).filter((x) => x.d < ASK_M && laneOpen(x.q, hour)).sort((a, b) => a.d - b.d)[0]?.q;
+  //: Always, at any till (2026-12-14, the owner: "when you walk up to the counter ... the prompt
+  //: always pops up allowing you to pay, leave and gain the items"): with something to pay for,
+  //: Buy (it is yours, in your inventory), Buy and leave, or Not yet; with nothing, leave the shop
+  //: or go on shopping. The nearest till, an open lane's or not (a closed lane's shopper is served
+  //: by the open lane's cashier: pay). ``leave``: the page's way out of the shop.
+  function offer(here, hour = 12, { leave = null } = {}) {
+    if (!S.place) return null;
+    const tl = S.tills.map((q) => ({ q, d: tillDist(q, here) })).filter((x) => x.d < ASK_M).sort((a, b) => a.d - b.d)[0]?.q;
     if (!tl) return null;
-    const q = buyQuestion(t.lines, { name, price: priceOf, fmt: R.fmt, self: tl.kind === "self" });
-    return q && { id: `buy:${S.place.id}:${q.key}`, label: "Buy", text: q.text, yes: "Buy", no: "Not yet", run: () => pay(tl, hour) };
+    const t = trolley(), q = t ? buyQuestion(t.lines, { name, price: priceOf, fmt: R.fmt, self: tl.kind === "self" }) : null;
+    if (q) {
+      const extra = leave ? [{ label: "Buy and leave", run: async () => { const r = await pay(tl, hour); if (r?.ok) leave(); } }] : [];
+      return { id: `buy:${S.place.id}:${q.key}`, label: "Buy", text: q.text, yes: "Buy", no: "Not yet", extra, run: () => pay(tl, hour) };
+    }
+    return { id: `till:${S.place.id}:empty`, label: "Till", text: "Nothing to pay for yet: take things off the shelves, or leave the shop.",
+      yes: leave ? "Leave the shop" : "OK", no: "Keep shopping", run: () => leave?.() };
   }
   //: Walking out: what is unpaid goes back (the page calls this at the door).
   async function close(quiet = false) {

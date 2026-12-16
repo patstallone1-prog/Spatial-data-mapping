@@ -52,7 +52,7 @@ import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
-import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
+import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
@@ -1923,7 +1923,7 @@ diffuseColor.rgb *= kbCloth;`);
     CAR_SHADE.follow(gameNow() / 60000, sun?.intensity ?? 0, sky?.intensity ?? 1, c ? [c.r, c.g, c.b] : null);
   }
   //: The cars in view last frame that were not drawn (drawCars).
-  const undrawnCars = new Set();
+  const undrawnCars = new Set(), pullGone = [], legRoutes = new Map();
   //: And every car handed to be drawn last frame (in view or not): one not among them -- taken
   //: off for a shop's room, held back by the lock -- is not there to hit anyone either.
   const listedCars = new Set();
@@ -2498,7 +2498,9 @@ diffuseColor.rgb *= kbCloth;`);
     // this shift): whoever is behind its counter greets you at the till, the host's stand or the
     // counter, so a shop is never one you cannot buy from.
     const at = counterPoint();
-    if (at && Math.hypot(here.x - at.x, here.z - at.z) < 2.4 && clerk.dismissed !== `counter:${place.id}` && !clerkNear(visible.people, place.id, at.x, at.z, 8)) {
+    // (Whether or not one of the shop's own is about the floor stocking shelves: one 3-8 m off,
+    // too far to greet you, kept the counter's own from doing so, and nobody served you.)
+    if (at && Math.hypot(here.x - at.x, here.z - at.z) < 2.4 && clerk.dismissed !== `counter:${place.id}`) {
       const name = `${FIRST_NAMES[hash32(String(place.id), "counter") % FIRST_NAMES.length]} ${"ABCDEFGHJKLMNPRSTW"[hash32(String(place.id), "initial") % 18]}.`;
       showClerk(place, { id: `counter:${place.id}`, x: at.x, z: at.z, person: { id: `counter:${place.id}`, name, title: "Staff" } });
     }
@@ -8471,7 +8473,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!missing.length) out.push({ id: `errand:${p.errand.to.id}`, label: "Give them the shopping", text: `Give ${p.errand.to.who || "them"} the shopping (${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")})?`, run: async () => { moveOnce("HandOver"); const r = await send("deliver_errand"); notify(r.ok ? `Errand done: ${R.fmt(r.reimbursed)} back and a ${R.fmt(r.fee)} fee.` : r.error); syncSlots(true); } });
     }
     // At a till with something off the shelves: whether to buy it (shop-floor.mjs offer).
-    const buy = floor.active() ? floor.offer(here, gameHour()) : null;
+    const buy = floor.active() ? floor.offer(here, gameHour(), { leave: () => { if (shop.place) leaveShop(); } }) : null;
     if (buy) out.unshift(buy);
     return out;
   }
@@ -8484,9 +8486,11 @@ diffuseColor.rgb *= kbCloth;`);
     promptShown = q?.id || null;
     promptBox.hidden = !q;
     if (!q) return;
+    const done = (run) => () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; run?.(); };
     promptBox.replaceChildren(h("span", { textContent: q.text }),
-      h("button", { className: "primary", textContent: q.yes || "Yes", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; q.run(); } }),
-      h("button", { textContent: q.no || "No", onclick: () => { declined.add(q.id); promptShown = null; promptBox.hidden = true; } }));
+      h("button", { className: "primary", textContent: q.yes || "Yes", onclick: done(q.run) }),
+      ...(q.extra || []).map((x) => h("button", { textContent: x.label, onclick: done(x.run) })),
+      h("button", { textContent: q.no || "No", onclick: done(null) }));
   }
 
   // ---- the frame -------------------------------------------------------------------------------
@@ -9537,13 +9541,24 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The first and last few metres of a leg: out of its spot at the kerb into the lane, and
   //: back in to the kerb at the end (the lane's line is a metre or two out from it).
+  //: Out of a kerb spot it is an arc over PULL.arc_m, and the car faces the way it goes along it
+  //: (``spotTurn``): its nose out into the lane and straight again, as a car is driven out --
+  //: it slid out sideways, square to the street, before (2026-12-14). A lot's stall is backed out
+  //: of first (fleet.mjs backOutPath): its route begins where that ends, with no blend.
   const EASE_M = 7;
-  function easeToSpots(route, d, pos) {
-    const k0 = route.startSpot && d < EASE_M ? 1 - d / EASE_M : 0, k1 = route.endSpot && route.length - d < EASE_M ? 1 - (route.length - d) / EASE_M : 0;
-    const S = k1 > k0 ? route.endSpot : route.startSpot, k = Math.max(k0, k1);
+  function easeToSpots(route, d, pos, { steered = false } = {}) {
+    // (``steered``: the rules drove it out of its kerb spot themselves -- fleet.mjs PULL, its body
+    // swung out at the kerb and steered in -- so no blend from the spot is laid on top.)
+    const start = route.startSpot && !route.startSpot.lot && !steered ? route.startSpot : null, E0 = start?.kerb && globalThis.__kerbsidePullOut !== false ? PULL.arc_m : EASE_M;
+    const k0 = start && d < E0 ? 1 - d / E0 : 0, k1 = route.endSpot && route.length - d < EASE_M ? 1 - (route.length - d) / EASE_M : 0;
+    const S = k1 > k0 ? route.endSpot : start, k = Math.max(k0, k1);
     if (!S || k <= 0) return pos;
-    const e = k * k * (3 - 2 * k);
-    return { ...pos, x: pos.x + (S.x - pos.x) * e, z: pos.z + (S.z - pos.z) * e };
+    const e = k * k * (3 - 2 * k), E = k1 > k0 ? EASE_M : E0;
+    // (How fast it goes across for each metre along: the smoothstep's slope, out (d grows, e
+    // falls) or in (e grows); its heading is the route's turned by that.)
+    const de = (k1 > k0 ? 1 : -1) * 6 * k * (1 - k) / E, Lx = S.x - pos.x, Lz = S.z - pos.z;
+    const ux = -Math.sin(pos.yaw ?? 0), uz = -Math.cos(pos.yaw ?? 0), hx = ux + Lx * de, hz = uz + Lz * de;
+    return { ...pos, x: pos.x + Lx * e, z: pos.z + Lz * e, yaw: Math.atan2(-hx, -hz), spotTurn: true };
   }
   //: Whether a walker a step short of a crosswalk (``walk`` from fleet.mjs personAt) waits there:
   //: for the light where one controls it (the street they cross has its green or amber), and
@@ -10379,6 +10394,12 @@ diffuseColor.rgb *= kbCloth;`);
         }
         if (route) carPlanWait.delete(v.id);
         key = City.legKey(v, leg, tv.day);
+        // (A leg made again by each scan -- a visitor's -- has no route kept on it: the route this
+        // car was given for this same leg, while its plan waits for the frame's allowance. Without
+        // it a car the rules were driving was dropped for the frame, its state with it: every car
+        // pulling out of a spot -- docs/133 -- was put back to the start, 2026-12-15.)
+        if (route) { if (legRoutes.size > 4000) legRoutes.clear(); legRoutes.set(v.id, { key, route }); }
+        else if (globalThis.__kerbsideLegRoute1215 !== false) { const kept = legRoutes.get(v.id); if (kept?.key === key) route = kept.route; }
       }
       if (!route || route.length < 1) {
         // Its route not worked out this frame (budgetPlans): where it was drawn a moment ago.
@@ -10472,6 +10493,8 @@ diffuseColor.rgb *= kbCloth;`);
     for (const b of bikes) if (!b.resident && b.x !== undefined && Math.abs(b.x - focus.x) < SIM_M && Math.abs(b.z - focus.z) < SIM_M) blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.v, length: 1.8, width: 0.65 });
     if (sim.length) {
       const dT0 = performance.now();
+      // (For checks: a car pulling out that is not handed to the rules this frame -- why not.)
+      if (D.cars?.size) { const inSim = new Set(sim.map((q) => q.id)); for (const [id, st] of D.cars) if (st?.pull && !inSim.has(id) && pullGone.length < 200) { const e = scan.vehicles.find((q) => q.v.id === id); pullGone.push({ id, phase: st.pull.phase, state: e?.s?.state ?? "not in scan", leg: e?.s?.leg ? [e.s.leg.t0, e.s.leg.t1] : null, h: harmNow((world || view)?.harm?.get(id), gms) ? 1 : 0 }); } }
       const step = D.step(Math.min(dt, 0.1), tsec, sim, obstacles, blockers);
       frameCost.drive += performance.now() - dT0;
       for (const r0 of step.cars) {
@@ -10481,10 +10504,13 @@ diffuseColor.rgb *= kbCloth;`);
         if (r0.jump) { const g = glided.get(r0.id); if (!g || !closeIn("cars")(g.x, g.z, CLOSE.exit)) glided.delete(r0.id); }
         if (r0.arrived) { vehicles.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE))); continue; }
         // In its own lane (Drivers: the lane it chose, or on its way across to the next).
-        const pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE));
+        let pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
+        // Backing out of its stall in a lot (fleet.mjs PULL): along its back-out, facing the stall.
+        const backing = r0.pull?.phase === "back" && route.startSpot?.back;
+        if (backing) pos = { ...pos, ...alongBackOut(route.startSpot.back, r0.pull.u), spotTurn: true };
         Object.assign(base, pos);
         // (Where the rules have it, before the page draws it on from where it was: syncDrawn.)
-        base.simX = pos.x; base.simZ = pos.z; base.sim = !r0.jump;
+        base.simX = pos.x; base.simZ = pos.z; base.sim = !r0.jump && !backing;
         // (How far it is from either end of its trip: pulling out of or into its spot -- a garage,
         // a drive, a lot -- it is off the carriageway by right. For the audit, docs/117.)
         base.ends = Math.min(r0.d, route.length - r0.d);
@@ -10492,8 +10518,10 @@ diffuseColor.rgb *= kbCloth;`);
         base.routeRef = route; base.routeD = r0.d; base.routeSide = D.stateOf(r0.id)?.side || DRIVE_LANE;
         // Its body turned the way it is really going (a swing out, a lane change, backing): the
         // route's heading alone had it slide sideways square to the street.
-        if (!base.vehicle?.bike) base.yaw = pos.yaw + bodyTurn(r0.id, pos, Boolean(r0.reversing), Boolean(r0.jump), dt, now);
-        base.moving = Math.abs(r0.v) > 0.2; base.speed = Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing; base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
+        // (Out of its spot or its stall the way is its own -- spotTurn -- and nothing is added.)
+        if (pos.spotTurn) bodyTurns.delete(r0.id);
+        else if (!base.vehicle?.bike) base.yaw = pos.yaw + bodyTurn(r0.id, pos, Boolean(r0.reversing), Boolean(r0.jump), dt, now);
+        base.moving = Math.abs(r0.v) > 0.2 || Boolean(backing && r0.pull.u < 1); base.speed = backing ? PULL.back_speed : Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing || Boolean(backing && r0.pull.u < 1); base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
         vehicles.push(base);
       }
       for (const hit of step.hits) carHit(hit, people);
@@ -12270,6 +12298,13 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: The district's street network and what it was built from, for the route checks (docs/119).
     //: docs/119's counters: drivers out of their parked cars, cars let go to their place unseen,
     //: and where the district's cars were given to stand (fleet spotOf).
+    //: (For checks: the traffic's own tally -- pull-outs, crashes, turns on red.)
+    driverTally: () => ({ ...(district.drivers?.tally || {}) }),
+    pullGone: () => pullGone.slice(),
+    //: (For checks: the cars pulling out now -- PULL's phase, how long in it, their dodge.)
+    pulling: () => { const D0 = district.drivers, out = []; if (!D0?.cars) return out; for (const [id, st] of D0.cars) if (st?.pull) out.push({ id, phase: st.pull.phase, t0: st.pull.t0, d: +st.d.toFixed(2), v: +st.v.toFixed(2), dodge: +(st.dodge || 0).toFixed(2), dodgeTo: +(st.dodgeTo || 0).toFixed(2), signal: st.signal || 0 }); return out; },
+    //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)
+    wallAt: (x, z) => Boolean(wallAt(x, z)),
     parkWalk: () => ({ alight: { ...alightStats }, dismount: { ...dismountStats }, hiddenHits: hiddenHits.ignored, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
     routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null }),
     //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.

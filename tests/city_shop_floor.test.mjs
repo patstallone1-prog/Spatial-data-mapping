@@ -146,3 +146,27 @@ test("a household's shopper: along the shelves for their list, into the cart, pa
   assert.ok([...labels].some((l) => /^taking /.test(l) && !/cart|basket/.test(l)));
   assert.ok([...labels].some((l) => /paying|scanning/.test(l)));
 });
+
+test("walking up to any counter the till question is always there: buy (and leave), or with nothing to pay for, leave or keep shopping", async () => {
+  const { w, floor, plan, list } = setup();
+  const lanes = plan.fixtures.filter((f) => f.role === "checkout");
+  const at = (lane) => ({ x: lane.x - lane.side * (lane.w / 2 + 0.45), z: lane.z - 0.34 * lane.len });
+  // Nothing taken: still asked, with the way out.
+  let left = 0;
+  const empty = floor.offer(at(lanes[0]), 12, { leave: () => { left += 1; } });
+  assert.ok(empty && /Nothing to pay for/.test(empty.text), JSON.stringify(empty));
+  assert.equal(empty.yes, "Leave the shop");
+  empty.run();
+  assert.equal(left, 1);
+  // Something taken: Buy, Buy and leave, Not yet -- at a lane closed at this hour as well (its
+  // shopper is served by the open lane's cashier).
+  const near = floor.near({ x: list[0].x, z: list[0].z - 0.8 }, Math.PI);
+  await floor.take(near.item);
+  const closed = lanes.find((l) => l.lane > 1) || lanes[0];
+  const q = floor.offer(at(closed), 22, { leave: () => { left += 1; } });
+  assert.ok(q && /^Buy /.test(q.text) && q.yes === "Buy" && q.no === "Not yet", JSON.stringify(q));
+  assert.deepEqual(q.extra.map((x) => x.label), ["Buy and leave"]);
+  await q.extra[0].run();
+  assert.equal(w.players.get("ana").inventory[sku], 1, "paid: it is yours");
+  assert.equal(left, 2, "and out of the shop");
+});
