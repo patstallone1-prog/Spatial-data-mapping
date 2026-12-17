@@ -82,8 +82,24 @@ function underRoadFan(sink, cx, cz, r, from, y, steps) {
 //: ---- under-road geometry end ----
 //: The pavement shapes the walk fill has drawn (for kerbsideGroundAt's ``shapes``).
 const underFilled = new WeakSet();
+//: (Where a parking strip down the middle was freed of its old island -- module 15
+//: centreParkingFreedAt -- the old island's pavement under it is not laid: docs/135c.)
+const FREED_SAMPLES = [[1 / 3, 1 / 3], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.5, 0.25], [0.25, 0.5], [0.45, 0.45]];
 function underRoadMesh(sink, material, surface) {
   if (!sink.position.length) return null;
+  // (The walk's concrete only: none where a parking strip's ground was freed of its old island.)
+  if (surface === "walk_fill_underlay" && typeof centreParkingFreedAt === "function" && typeof CENTRE_PARKING_STRIPS !== "undefined" && CENTRE_PARKING_STRIPS.size) {
+    const P = sink.position, keep = [];
+    for (let t = 0; t + 2 < sink.index.length; t += 3) {
+      const a = sink.index[t] * 3, b = sink.index[t + 1] * 3, c = sink.index[t + 2] * 3;
+      let n = 0;
+      for (const [u, w] of FREED_SAMPLES) if (centreParkingFreedAt(P[a] + (P[b] - P[a]) * u + (P[c] - P[a]) * w, P[a + 2] + (P[b + 2] - P[a + 2]) * u + (P[c + 2] - P[a + 2]) * w)) n += 1;
+      if (n * 2 > FREED_SAMPLES.length) { underRoadStats.freed_cut = (underRoadStats.freed_cut || 0) + 1; continue; }
+      keep.push(sink.index[t], sink.index[t + 1], sink.index[t + 2]);
+    }
+    sink.index = keep;
+    if (!keep.length) return null;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(sink.position, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uv, 2));

@@ -28,7 +28,8 @@ const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 
 // ---- streets -------------------------------------------------------------------------------------
 
-export const SPEED_MS = { freeway: 29, arterial: 13.4, residential: 11.2, shared: 6.7, service: 4.5 };
+//: (``stall``: the last metres into a stall off a lane and the first out of it -- docs/135c.)
+export const SPEED_MS = { freeway: 29, arterial: 13.4, residential: 11.2, shared: 6.7, service: 4.5, stall: 3.0 };
 
 export function roadClass(way) {
   if (["driveway", "parking_aisle", "drive-through", "access"].includes(way.service)) return "service";
@@ -536,7 +537,9 @@ export class Streets {
   //: null where that way is not driven. Where a car leaves a garage, a rack or a stall it is
   //: driven straight out to this point and on along the street: it was driven straight from its
   //: door to the nearest corner node, up to fifty metres through the houses between (2026-12-11).
-  nearestDriveEdge(x, z, reach = 60) {
+  //: (``want``: [tx, tz] -- only a way driven within 60 degrees of that direction, the other way
+  //: along the same edge left out: a stall off a lane is entered and left along its lane, docs/135c.)
+  nearestDriveEdge(x, z, reach = 60, want = null) {
     let best = null, bestD = reach;
     const r = Math.ceil((reach + 120) / this.cell), cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     for (let i = -r; i <= r; i += 1) for (let j = -r; j <= r; j += 1) for (const a of this.grid.get(`${cx + i},${cz + j}`) || []) {
@@ -547,8 +550,10 @@ export class Streets {
         const back = this.edges[e.to].find((q) => q.to === a) || null;
         if (!e.drive && !back?.drive) continue;
         const B = this.nodes[e.to], dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz || 1;
+        let ab = e.drive ? e : null, ba = back?.drive ? back : null;
+        if (want) { const c = (dx * want[0] + dz * want[1]) / Math.sqrt(L2); if (c < 0.5) ab = null; if (-c < 0.5) ba = null; if (!ab && !ba) continue; }
         const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / L2)), fx = A.x + dx * t, fz = A.z + dz * t, d = Math.hypot(x - fx, z - fz);
-        if (d < bestD) { bestD = d; best = { a, b: e.to, t, x: fx, z: fz, off: d, ab: e.drive ? e : null, ba: back?.drive ? back : null }; }
+        if (d < bestD) { bestD = d; best = { a, b: e.to, t, x: fx, z: fz, off: d, ab, ba }; }
       }
     }
     return best;
@@ -903,6 +908,8 @@ export const LANE_PARKED_M = 3.3;
 //: the length of the block. Still a body's half width and a hand right of the line: 2026-12-12.)
 export const LANE_MIN_M = 1.7, LANE_MIN_PARKED_M = 1.15;
 export function LANE(half, cls = null, park = null) {
+  // (Into or out of a stall off a lane, docs/135c: the route is the car's own line there.)
+  if (cls === "stall") return 0;
   const parked = park === true || (park === null && cls === "residential");
   return parked ? Math.max(LANE_MIN_PARKED_M, half - LANE_PARKED_M) : Math.max(LANE_MIN_M, half - 1.8);
 }

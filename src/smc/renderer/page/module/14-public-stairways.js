@@ -596,7 +596,9 @@ function angledStripStalls(layout, inside, usable, opts = {}) {
     stripes.push([...corners[0], ...corners[3]], [...corners[1], ...corners[2]]);
     const [cx, cz] = at(u + along / 2 + shift / 2, (vNear + vFar) / 2);
     const fx = ex * shift + nx * (vFar - vNear), fz = ez * shift + nz * (vFar - vNear), fl = Math.hypot(fx, fz) || 1;
-    stalls.push({ x: cx, z: cz, yaw: Math.atan2(-fx / fl, -fz / fl), angled: true });
+    // (With the way the lane's traffic runs beside it: the city's cars turn in from it and back out
+    // into it -- docs/135c.)
+    stalls.push({ x: cx, z: cz, yaw: Math.atan2(-fx / fl, -fz / fl), angled: true, tx: ex * lean, tz: ez * lean, depth: reach });
   }
   return stalls.length ? { stalls, stripes } : null;
 }
@@ -674,7 +676,9 @@ function cityParkingStalls() {
   (DATA.ways || []).forEach((way, w) => {
     if (way.kind !== "parking_lot" || !way._parking?.stalls) return;
     const lot = String(way.osm_id ?? way.id ?? w);
-    way._parking.stalls.forEach((q, i) => out.push({ id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw }));
+    // (A stall along a street -- angled off a lane, docs/135c -- with the way that lane runs.)
+    way._parking.stalls.forEach((q, i) => out.push(Number.isFinite(q.tx) ? { id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw, street: { tx: q.tx, tz: q.tz, depth: q.depth || 5.2, centre: Boolean(q.centre) } }
+      : { id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw }));
   });
   return out;
 }
@@ -858,7 +862,11 @@ function addParkingLot(way) {
     // A thin strip with a lane along it is angled stalls, and no rows (angledStripStallsOnRing).
     // (Angled stalls may stand on the lane's parking lane, so only a footway rules one out.)
     const unpaved = (pts) => pts.every(([x, z]) => !((pavementTopAt(x, z) || 0) > 0.1));
-    const stripAngled = parkingStripWidth(ring) <= PARKING_STRIP_MAX_M ? angledStripStallsOnRing(ring, inside, unpaved) : null;
+    // (A strip down the middle of a street beside its island: its stalls as module 15 laid the
+    // island again along them -- kbCentreParking, docs/135c.)
+    const centre = typeof CENTRE_PARKING_STRIPS !== "undefined" ? CENTRE_PARKING_STRIPS.get(way) : null;
+    const stripAngled = centre && centre.stalls.length ? { stalls: centre.stalls, stripes: centre.stripes }
+      : parkingStripWidth(ring) <= PARKING_STRIP_MAX_M ? angledStripStallsOnRing(ring, inside, unpaved) : null;
     if (stripAngled) rows.length = 0;
     let firstAccessible = true;
     for (const row of rows) {
@@ -908,7 +916,7 @@ function addParkingLot(way) {
       stripes.push(...angled.stripes);
       for (const q of angled.stalls) stalls.push(q);
     }
-    way._parking = { layout, rows: rows.length, entryU, endAisles: ends, angled: angled ? angled.stalls.length : 0 };
+    way._parking = { layout, rows: rows.length, entryU, endAisles: ends, angled: angled ? angled.stalls.length : 0, centre: centre ? centre.stalls.length : 0 };
   }
   const lineYAt = (x, z) => (insideCarriageway(x, z, -0.1) ? ROAD_TOP_M + 0.030 : PARKING_LINE_Y);
   const lineGeometry = (segments, width) => {

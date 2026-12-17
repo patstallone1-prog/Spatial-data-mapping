@@ -10547,8 +10547,10 @@ diffuseColor.rgb *= kbCloth;`);
         // In its own lane (Drivers: the lane it chose, or on its way across to the next).
         let pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
         // Backing out of its stall in a lot (fleet.mjs PULL): along its back-out, facing the stall.
-        const backing = r0.pull?.phase === "back" && route.startSpot?.back;
-        if (backing) pos = { ...pos, ...alongBackOut(route.startSpot.back, r0.pull.u), spotTurn: true };
+        // (Stood in a stall off a lane with its signal on, before it backs out: in the stall -- docs/135c.)
+        const looking = r0.pull?.phase === "look" && route.startSpot?.back;
+        const backing = (r0.pull?.phase === "back" || looking) && route.startSpot?.back;
+        if (backing) pos = { ...pos, ...alongBackOut(route.startSpot.back, looking ? 0 : r0.pull.u), spotTurn: true };
         Object.assign(base, pos);
         // (Where the rules have it, before the page draws it on from where it was: syncDrawn.)
         base.simX = pos.x; base.simZ = pos.z; base.sim = !r0.jump && !backing;
@@ -10562,7 +10564,7 @@ diffuseColor.rgb *= kbCloth;`);
         // (Out of its spot or its stall the way is its own -- spotTurn -- and nothing is added.)
         if (pos.spotTurn) bodyTurns.delete(r0.id);
         else if (!base.vehicle?.bike) base.yaw = pos.yaw + bodyTurn(r0.id, pos, Boolean(r0.reversing), Boolean(r0.jump), dt, now);
-        base.moving = Math.abs(r0.v) > 0.2 || Boolean(backing && r0.pull.u < 1); base.speed = backing ? PULL.back_speed : Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing || Boolean(backing && r0.pull.u < 1); base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
+        base.moving = Math.abs(r0.v) > 0.2 || Boolean(backing && !looking && r0.pull.u < 1); base.speed = backing && !looking ? PULL.back_speed : Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing || Boolean(backing && !looking && r0.pull.u < 1); base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
         vehicles.push(base);
       }
       for (const hit of step.hits) carHit(hit, people);
@@ -12345,6 +12347,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: (For checks: the stand-ins out now and their tally, docs/134.)
     standIns: () => ({ tally: { ...standIns.tally }, out: [...standIns.at.entries()].filter(([, s]) => s.phase !== "off").map(([id, s]) => ({ id, phase: s.phase, u: +s.u.toFixed(2) })), staffIn: [...staffIn] }),
     //: (For checks: the cars pulling out now -- PULL's phase, how long in it, their dodge.)
+    // (One driver's state, for measuring: what it is held by, and how far along its way it is.)
+    driverState: (id) => { const st = district.drivers?.cars?.get(id); return st ? { d: +st.d.toFixed(2), v: +st.v.toFixed(2), blockedBy: st.blockedBy ?? null, pull: st.pull ? st.pull.phase : null, side: st.side ?? null, dodge: +(st.dodge || 0).toFixed(2), signal: st.signal || 0 } : null; },
     pulling: () => { const D0 = district.drivers, out = []; if (!D0?.cars) return out; for (const [id, st] of D0.cars) if (st?.pull) out.push({ id, phase: st.pull.phase, t0: st.pull.t0, d: +st.d.toFixed(2), v: +st.v.toFixed(2), dodge: +(st.dodge || 0).toFixed(2), dodgeTo: +(st.dodgeTo || 0).toFixed(2), signal: st.signal || 0 }); return out; },
     //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)
     wallAt: (x, z) => Boolean(wallAt(x, z)),

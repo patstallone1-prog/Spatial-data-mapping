@@ -2470,7 +2470,12 @@ function cutStaleIslandScraps(root) {
     // (The pavement you see -- a walk, a plaza -- only where it is on the roadway: a survey ring
     // left unbuilt may lie over a real corner. The low layers and the gutter wherever it is.)
     const seen = /^(walk|walk_narrow|plaza)$/.test(kind), low = /underlay$|^waterworks:gutter$/.test(kind);
-    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)));
+    // (Not the asphalt skirt round an island, nor a kerb: they belong to the island laid.)
+    const freedKind = /^(walk|walk_narrow|plaza|walk_underlay|walk_fill_underlay|waterworks:gutter)$/.test(kind);
+    // (Or the ground a parking strip down the middle was freed of: its old island's gutter and low
+    // pavement, to a metre past the lot -- module 15 centreParkingFreedAt, docs/135c.)
+    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)))
+      || (freedKind && typeof centreParkingFreedAt === "function" && centreParkingFreedAt(x, z, low ? 1 : 0));
     for (let t = 0; t + 2 < n; t += 3) {
       const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
       v.set((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3).applyMatrix4(M);
