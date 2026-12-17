@@ -104,3 +104,28 @@ test("an island as the paint plan's strips covers it and little else", () => {
     assert.equal(wrong, 0, "no strip reaches a metre past the island");
   }
 });
+
+// kbTransfer itself, with the page's tests stubbed: ground a parking strip down the middle was
+// freed of (its old island's, now stall or lane) sends what stood there to the island laid, from
+// as far as a ring no island was built on -- its pavement grid still reads raised (docs/135c).
+const T0 = M15.indexOf("function kbTransfer("), T1 = M15.indexOf("\n}\n", T0) + 3;
+const transferWith = (world) => new Function("w", `${M15.slice(a, b)}
+  const kbBuiltIslandAt = w.built, kbRoadwayAt = w.roadway, kbStaleIslandAt = () => false, kbRingDist = K_ringDist;
+  const kbNearestIsland = (x, z, reach) => { const d = K_ringDist(x, z, w.island); return d <= reach ? { s: { ring: w.island }, d } : null; };
+  const centreParkingFreedAt = w.freed, kbTransferStats = { inset: 0, roadway: 0, toIsland: 0 };
+  function K_ringDist(x, z, r) { return kbtInRing(x, z, r) ? 0 : kbtEdgeDist(x, z, r); }
+  ${M15.slice(T0, T1)}
+  return kbTransfer;`)(world);
+
+test("on ground a centre parking strip was freed of, a thing goes to the island laid from up to the stale reach", () => {
+  const island = [[0, 0], [40, 0], [40, 2], [0, 2]];
+  const base = { island, built: () => null, roadway: () => false, freed: () => false };
+  // 6 m off the island, not roadway by the old edges, not freed: left as it is.
+  assert.equal(transferWith(base)(10, 8), null);
+  // The same spot on freed ground: onto the island, a hand in.
+  const out = transferWith({ ...base, freed: () => true })(10, 8);
+  assert.ok(out?.island && out.moved, JSON.stringify(out));
+  assert.ok(near(out.x, 10) && out.z > 0 && out.z < 2, `${out.x}, ${out.z}`);
+  // Roadway but not freed: only the near reach (3 m), so 6 m off it is the roadway's.
+  assert.deepEqual(transferWith({ ...base, roadway: () => true })(10, 8), { road: true });
+});

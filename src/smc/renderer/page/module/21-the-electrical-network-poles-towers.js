@@ -1999,25 +1999,27 @@ function betweenRoads(x, z, P = POLE_MEDIAN) {
 function poleOffRoad(anchor) {
   poleMedianStats.looked += 1;
   const P = POLE_MEDIAN;
+  poleOffRoad.how = "none";
   if (!anchor) return anchor;
   // (On the roadway beside an island built, or where an island was said to be and is not: onto
   // the island built, a hand in from its kerb. Module 15 kbTransfer, docs/134 and docs/135a.)
   const snap = typeof kbTransfer === "function" ? kbTransfer(anchor.x, anchor.z) : null;
-  if (snap?.island && !snap.moved) return anchor;
-  if (snap?.island) { kbStaleStats.furnitureMoved += 1; return { x: snap.x, z: snap.z, y: (pavementSurfaceAt?.(snap.x, snap.z) ?? anchor.y - groundLiftAt(anchor.x, anchor.z)) + groundLiftAt(snap.x, snap.z) }; }
+  if (snap?.island && !snap.moved) { poleOffRoad.how = "on_island"; return anchor; }
+  if (snap?.island) { kbStaleStats.furnitureMoved += 1; poleOffRoad.how = "to_island"; return { x: snap.x, z: snap.z, y: (pavementSurfaceAt?.(snap.x, snap.z) ?? anchor.y - groundLiftAt(anchor.x, anchor.z)) + groundLiftAt(snap.x, snap.z) }; }
   // ("Well on" raised ground -- a refuge, a bus island, a raised median: raised under it and
   // clear_m every way round it.)
   const raised = (x, z) => { if (typeof pavementSurfaceAt !== "function") return false; const top = pavementSurfaceAt(x, z); return top !== null && top !== undefined && top > ROAD_TOP_M + 0.05; };
   const wellOn = (x, z) => { const c = P.clear_m; return raised(x, z) && [[c, 0], [-c, 0], [0, c], [0, -c]].every(([dx, dz]) => raised(x + dx, z + dz)); };
   const onRoad = insideCarriageway(anchor.x, anchor.z, P.road_slack_m) || (typeof insideJunctionBox === "function" && insideJunctionBox(anchor.x, anchor.z))
     || Boolean(snap?.road);
-  if (wellOn(anchor.x, anchor.z)) return anchor;
+  if (wellOn(anchor.x, anchor.z)) { poleOffRoad.how = "raised"; return anchor; }
   const between = !onRoad && betweenRoads(anchor.x, anchor.z);
+  poleOffRoad.how = "off_road";
   if (!onRoad && !between) return anchor;
   poleMedianStats.onRoad += 1;
   if (between) poleMedianStats.between = (poleMedianStats.between || 0) + 1;
   const m = medianStandAt(anchor.x, anchor.z, typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS : [], between ? { ...P, reach_m: P.along_m } : P);
-  if (m) { poleMedianStats.toMedian += 1; return { x: m.x, z: m.z, y: m.top + groundLiftAt(m.x, m.z) }; }
+  if (m) { poleMedianStats.toMedian += 1; poleOffRoad.how = "to_median"; return { x: m.x, z: m.z, y: m.top + groundLiftAt(m.x, m.z) }; }
   // (The nearest ground that is neither roadway nor the strip between carriageways.)
   let spot = null;
   for (let r = 1; r <= P.kerb_m && !spot; r += 1) for (let a = 0; a < 16; a += 1) {
@@ -2028,7 +2030,7 @@ function poleOffRoad(anchor) {
     spot = [x, z]; break;
   }
   if (spot) {
-    poleMedianStats.toKerb += 1;
+    poleMedianStats.toKerb += 1; poleOffRoad.how = "to_kerb";
     return { x: spot[0], z: spot[1], y: pavementTopAt(spot[0], spot[1]) + groundLiftAt(spot[0], spot[1]) };
   }
   poleMedianStats.dropped += 1;
@@ -2036,15 +2038,16 @@ function poleOffRoad(anchor) {
 }
 const poleAnchorsPlaced = [];   // (for checks: where each light's foot was put)
 window.kerbsidePoleMedians = () => ({ ...poleMedianStats, placed: poleAnchorsPlaced.length, onRoadNow: poleAnchorsPlaced.filter((a) => insideCarriageway(a.x, a.z, POLE_MEDIAN.road_slack_m)).length, sample: poleAnchorsPlaced.filter((a) => insideCarriageway(a.x, a.z, POLE_MEDIAN.road_slack_m)).slice(0, 6).map((a) => [+a.x.toFixed(1), +a.z.toFixed(1), window.kerbsidePoleWhy(a.x, a.z)]) });
+window.kerbsidePolesPlaced = () => poleAnchorsPlaced.map((a) => ({ ...a }));   // (for checks: each light's foot and the rule that put it there)
 window.kerbsidePoleWhy = (x, z) => {   // (for checks: how the rule reads one place)
   const top = typeof pavementSurfaceAt === "function" ? pavementSurfaceAt(x, z) : undefined;
   const m = medianStandAt(x, z, typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS : []);
   return { road: insideCarriageway(x, z, POLE_MEDIAN.road_slack_m), box: typeof insideJunctionBox === "function" && insideJunctionBox(x, z), top: top ?? null, roadTop: ROAD_TOP_M, median: m ? +m.d.toFixed(1) : null, beds: typeof DIVIDER_BEDS !== "undefined" ? DIVIDER_BEDS.length : -1 };
 };
 function addStreetLights(records,anchorFor=furnitureAnchor) {
-  const rows = records.map((item) => ({ item, anchor: poleOffRoad(anchorFor(item)) })).filter((row) => row.anchor);
+  const rows = records.map((item) => { const from = anchorFor(item); const anchor = poleOffRoad(from); return { item, anchor, from, how: poleOffRoad.how }; }).filter((row) => row.anchor);
   if (!rows.length) return { rows, drawn: 0 };
-  for (const row of rows) poleAnchorsPlaced.push({ x: row.anchor.x, z: row.anchor.z });
+  for (const row of rows) poleAnchorsPlaced.push({ x: row.anchor.x, z: row.anchor.z, how: row.how, from: row.from ? [row.from.x, row.from.z] : null });
   const colour = new THREE.Color();
   const shafts = [], rods = [], heads = [], globes = [], caps = [];
   for (const row of rows) {

@@ -1986,8 +1986,12 @@ function kbTransfer(x, z, T = KB_TRANSFER) {
     kbTransferStats.inset += 1;
     return { x: p[0], z: p[1], island: true, moved: true, s: on };
   }
-  if (!kbRoadwayAt(x, z)) return null;
-  const near = kbNearestIsland(x, z, kbStaleIslandAt(x, z) ? T.stale_reach_m : T.near_m);
+  // (Ground a parking strip down the middle was freed of -- the old island's, now stall or lane:
+  // what stood on the old island goes to the island laid, as from a ring no island was built on.
+  // Its pavement grid still reads raised there, so this is asked first. docs/135c.)
+  const freed = typeof centreParkingFreedAt === "function" && centreParkingFreedAt(x, z, 0.5);
+  if (!freed && !kbRoadwayAt(x, z)) return null;
+  const near = kbNearestIsland(x, z, freed || kbStaleIslandAt(x, z) ? T.stale_reach_m : T.near_m);
   if (!near) { kbTransferStats.roadway += 1; return { road: true }; }
   const p = kbtInset(x, z, near.s.ring, T.inset_m);
   kbTransferStats.toIsland += 1;

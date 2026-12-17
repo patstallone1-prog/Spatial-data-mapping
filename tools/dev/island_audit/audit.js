@@ -117,7 +117,7 @@ root.traverse((m) => {
       m.getMatrixAt(i, M); M.premultiply(R); M.decompose(P, Q, S);
       const x = P.x, z = P.z;
       if (!Number.isFinite(x) || !nearIsland(x, z)) continue;
-      things.push([x, z, key, new THREE.Euler().setFromQuaternion(Q, "YXZ").y, S.x, S.y, S.z]);
+      things.push([x, z, key, new THREE.Euler().setFromQuaternion(Q, "YXZ").y, S.x, S.y, S.z, new THREE.Vector3(0, 1, 0).applyQuaternion(Q).y]);
     }
     return;
   }
@@ -162,7 +162,7 @@ root.traverse((m) => {
 
 // ---- the things standing (now the islands drawn are known) ----
 const isle = (x, z) => onLaid(x, z, 0) || medTops.has(Math.floor(x / 0.5) * 65536 + Math.floor(z / 0.5));
-for (const [x, z, key, yaw, sx, sy, sz] of things) {
+for (const [x, z, key, yaw, sx, sy, sz, up] of things) {
   const gnd = isle(x, z) ? "island" : roadAt(x, z) ? "road" : "off";
   for (const p of inPlot(x, z)) if (p.items.length < 3000) p.items.push([+x.toFixed(2), +z.toFixed(2), key, gnd]);
   // A stop's island pad: the long flat box of "furniture:shelter".
@@ -171,7 +171,8 @@ for (const [x, z, key, yaw, sx, sy, sz] of things) {
   if (/trolley_wire|wire|span/i.test(key)) continue;   // (overhead: its middle is over the road)
   // (A light's or a signal's arm and head reach over the road from its pole: the shaft, the one
   // part stretched tall, is where it stands.)
-  if (/light|lamp|signal|utility_pole|trolley_pole|small_cell/i.test(key) && !(sy >= 1.5)) continue;
+  // (Upright too: a lamp's arm is a rod as long as that, laid over the road from the pole.)
+  if (/light|lamp|signal|utility_pole|trolley_pole|small_cell/i.test(key) && !(sy >= 1.5 && Math.abs(up ?? 1) > 0.7)) continue;
   if (!inWindow(x, z)) continue;
   if (isle(x, z)) continue;
   if (staleAt(x, z)) { bump("furniture_stale", key); worst("furniture_stale", [+x.toFixed(1), +z.toFixed(1), key]); }
