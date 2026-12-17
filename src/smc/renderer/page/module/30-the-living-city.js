@@ -649,8 +649,11 @@ function setAppMode(mode, chosen = false) {
       //: into this page's frame, or this page's own. The lanes keep clear of them.
       islands: () => {
         const g = window.kerbside?.activeGuest;
-        if (g?.ready && g.api?.islandShapes) return g.api.islandShapes().map((r) => r.map(([x, z]) => [g.ox + x * g.sx, g.oz + z]));
-        return typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : [];
+        // (With the bands of stalls down the middle of a street, which the lanes keep off as they do
+        // an island: the left lane ran through the cars parked there -- docs/135c.)
+        if (g?.ready && g.api?.islandShapes) return [...g.api.islandShapes(), ...(g.api.parkingBands?.() || [])].map((r) => r.map(([x, z]) => [g.ox + x * g.sx, g.oz + z]));
+        const own = typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : [];
+        return typeof CENTRE_PARKING_STRIPS !== "undefined" ? [...own, ...[...CENTRE_PARKING_STRIPS.values()].flatMap((c) => c.bands)] : own;
       },
       //: Whether (x, z) is roadway as drawn -- a carriageway, not a deck or the open country
       //: (onRoad counts those as road, for the car): null where the world is not built in full.
@@ -915,7 +918,11 @@ function setAppMode(mode, chosen = false) {
       parkingStalls: () => {
         const out = hostWorldActive && typeof cityParkingStalls === "function" ? cityParkingStalls() : [];
         const g = activeGuest?.ready ? activeGuest : null;
-        for (const q of g?.api.cityParkingStalls?.() || []) out.push({ ...q, id: `g:${q.id}`, x: g.ox + q.x * g.sx, z: g.oz + q.z, yaw: Math.atan2(Math.sin(q.yaw) * g.sx, Math.cos(q.yaw)) });
+        for (const q of g?.api.cityParkingStalls?.() || []) {
+          // (A street stall's lane direction moved into this page's frame too: docs/135c.)
+          const street = q.street ? (() => { const tx = q.street.tx * g.sx, tz = q.street.tz, l = Math.hypot(tx, tz) || 1; return { ...q.street, tx: tx / l, tz: tz / l }; })() : undefined;
+          out.push({ ...q, id: `g:${q.id}`, x: g.ox + q.x * g.sx, z: g.oz + q.z, yaw: Math.atan2(Math.sin(q.yaw) * g.sx, Math.cos(q.yaw)), ...(street ? { street } : {}) });
+        }
         return out;
       },
       catalogueUrl: sharedAsset("object-catalogue.json"),

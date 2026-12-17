@@ -1956,6 +1956,8 @@ function worldSupportedPieces(record, side) {
 // stand together).
 const STREET_SHAPES = { cell_m: 0.5, sliver_m2: 2.5, island_most_m2: 420, rectangle_fill: 0.8, hull_fill: 0.68, road_share: 0.7, round_m: 0.9, long_ratio: 5, long_fill: 0.9, cells_most: 160e6 };
 const streetShapeStats = { kerb_tris_cut: 0, slivers: 0, islands: 0, rectangles: 0, curves: 0, left: 0, squared_parts: 0, grid_deg: null };
+//: The walk triangles settleStreetShapes took out, by 1 m cell and reason (for the sidewalk audit).
+const STREET_SHAPE_CUTS = new Map();
 function settleStreetShapes() {
   if (typeof MERGED === "undefined" || HEADSET) return null;
   const S = STREET_SHAPES, c = S.cell_m;
@@ -2101,38 +2103,95 @@ function settleStreetShapes() {
   }
   // Out of the pieces as laid: the scraps, the islands' old pieces, and every kerb with no walk
   // beside it (or beside a scrap or an island's old outline: the island has its own, below).
-  const cut = (g, drop) => {
+  const cut = (g, drop, tag = null) => {
     const pos = g.getAttribute("position"), index = g.getIndex(), n = index ? index.count : pos.count, keep = [];
     let cutN = 0;
     for (let t = 0; t < n; t += 3) {
       const i = index ? index.getX(t) : t, j = index ? index.getX(t + 1) : t + 1, k = index ? index.getX(t + 2) : t + 2;
-      if (drop((pos.getX(i) + pos.getX(j) + pos.getX(k)) / 3, (pos.getZ(i) + pos.getZ(j) + pos.getZ(k)) / 3,
-        [pos.getX(i), pos.getZ(i), pos.getX(j), pos.getZ(j), pos.getX(k), pos.getZ(k)])) cutN += 1; else keep.push(i, j, k);
+      const mx = (pos.getX(i) + pos.getX(j) + pos.getX(k)) / 3, mz = (pos.getZ(i) + pos.getZ(j) + pos.getZ(k)) / 3;
+      const why = drop(mx, mz, [pos.getX(i), pos.getZ(i), pos.getX(j), pos.getZ(j), pos.getX(k), pos.getZ(k)]);
+      if (why) {
+        cutN += 1;
+        // (Where, and why, for tools/dev/sidewalk_audit: a 1 m cell's cuts by reason.)
+        if (tag) { const ck = Math.floor(mx) * 1048576 + Math.floor(mz), e = STREET_SHAPE_CUTS.get(ck) || {}; const r = typeof why === "string" ? why : tag; e[r] = (e[r] || 0) + 1; STREET_SHAPE_CUTS.set(ck, e); }
+      } else keep.push(i, j, k);
     }
     if (cutN) g.setIndex(keep);
     return cutN;
   };
+  // What is taken out of a scrap is only what lies on the roadway (shapeRoadwayAt): a piece is
+  // joined up on the grid with whatever touches it -- a crossing's landing, the underlay -- so
+  // the corner of a block's pavement went out with the scrap it touched, a square of it here, a
+  // corner there (docs/135b: Chestnut & Fillmore's south-east corner). Off the roadway it is the
+  // block's.
+  const roadwayAt = shapeRoadwayAt();
   if (gone.size || redraw.size || clipped.size) for (const b of walks) for (const g of b.parts) {
     if (!g.getAttribute("position")) continue;
     cut(g, (x, z, v) => {
       const l = labelNear(x, z);
+      if (!(l > 0) || !(clipped.has(l) || gone.has(l) || redraw.has(l))) return false;
       // (Every corner on the island, a hair's slack: a long thin piece with its middle on the
       // island still stood out into the lanes as a spike.)
-      if (l > 0 && clipped.has(l)) return !bySurvey(v[0], v[1], 0.15) || !bySurvey(v[2], v[3], 0.15) || !bySurvey(v[4], v[5], 0.15);
-      return l > 0 && (gone.has(l) || redraw.has(l));
-    });
+      const onIsland = () => bySurvey(v[0], v[1], 0.15) && bySurvey(v[2], v[3], 0.15) && bySurvey(v[4], v[5], 0.15);
+      // (An island's own piece is trimmed at its kerb as before, all round: what lies beyond it is
+      // a footway's width or a landing laid over it, in the gap between island and lanes.)
+      if (clipped.has(l)) return onIsland() ? false : "clip";
+      // (An island built is never a scrap: laid among scraps of pavement where its evidence was,
+      // the piece they made together was taken out whole, the island with it -- seven islands,
+      // the bus island at Chestnut and Fillmore one, were not drawn at all. Docs/135a.)
+      if (onIsland()) { streetShapeStats.islandKept = (streetShapeStats.islandKept || 0) + 1; return false; }
+      if (!roadwayAt(x, z)) { streetShapeStats.offRoadKept = (streetShapeStats.offRoadKept || 0) + 1; return false; }
+      return "scrap";
+    }, b.surface === "walk" || b.surface === "walk_narrow" ? "scrap" : null);
   }
   for (const b of kerbs) for (const g of b.parts) {
     if (!g.getAttribute("position")) continue;
     streetShapeStats.kerb_tris_cut += cut(g, (x, z) => {
       const l = labelNear(x, z);
       if (l > 0 && clipped.has(l)) return !bySurvey(x, z, 0.35);
-      if (l) return l > 0 && (gone.has(l) || redraw.has(l));
+      if (l > 0 && (gone.has(l) || redraw.has(l)) && onJoined(x, z)) return false;
+      if (l) return l > 0 && (gone.has(l) || redraw.has(l)) && roadwayAt(x, z);
       // (No walk of the street's own beside it: a plaza's or a park's paving may be, off the grid.)
       for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) if (pavementTopAt(x + dx, z + dz) !== undefined) return false;
       return true;
     });
   }
+  // The pavement where an island was said to be and is not (module 15 kbStaleIslandAt), on the
+  // roadway: a corner's, a crossing's landing or a fill's piece laid out to the ring's kerb before
+  // the island was built, standing in the lanes beside it -- and its kerb. Taken out here, where
+  // every piece is in hand before it is drawn (docs/135a; a pass over the drawn scene doubled the
+  // City's load). The island built, and the walks of the blocks, are not where an island was said
+  // to be: kbStaleIslandAt is never on an island built, and a walk must stand on the roadway too.
+  if (typeof kbStaleIslandAt === "function" && typeof KB_STALE_RINGS !== "undefined" && KB_STALE_RINGS.length && globalThis.__kerbsideTransfer1216 !== false) try {
+    const pad = 2, boxes = new Map();
+    for (const r of KB_STALE_RINGS) for (let ix = Math.floor((r.x0 - pad) / 16); ix <= Math.floor((r.x1 + pad) / 16); ix += 1)
+      for (let iz = Math.floor((r.z0 - pad) / 16); iz <= Math.floor((r.z1 + pad) / 16); iz += 1) boxes.set(ix * 1048576 + iz, true);
+    // (Or between two carriageways, the roadway on both sides within 8 m: the strip where the
+    // ring's kerb was. Asked here and not of module 21's betweenRoads, whose settings are not set yet.)
+    const between = (x, z) => {
+      for (let a = 0; a < 4; a += 1) {
+        const ux = Math.cos(a * Math.PI / 4), uz = Math.sin(a * Math.PI / 4);
+        let fore = 0, aft = 0;
+        for (let d = 0.5; d <= 8 && !(fore && aft); d += 0.5) {
+          if (!fore && insideCarriageway(x + ux * d, z + uz * d, 0)) fore = d;
+          if (!aft && insideCarriageway(x - ux * d, z - uz * d, 0)) aft = d;
+        }
+        if (fore && aft && fore + aft <= 8) return true;
+      }
+      return false;
+    };
+    const roadish = (x, z) => insideCarriageway(x, z, 0.1) || insideJunctionBox(x, z)
+      || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) || between(x, z);
+    const stale = (x, z) => boxes.has(Math.floor(x / 16) * 1048576 + Math.floor(z / 16)) && kbStaleIslandAt(x, z) && roadish(x, z);
+    const staleTri = (x, z, v) => stale(x, z) && [0, 2, 4].filter((k) => stale(v[k], v[k + 1])).length >= 2;
+    let n = 0;
+    for (const b of walks) {
+      if (b.surface === "median" || b.surface === "transit_island") continue;
+      for (const g of b.parts) if (g.getAttribute("position")) n += cut(g, staleTri, b.surface === "walk" || b.surface === "walk_narrow" ? "stale" : null);
+    }
+    for (const b of kerbs) for (const g of b.parts) if (g.getAttribute("position")) n += cut(g, (x, z) => stale(x, z));
+    streetShapeStats.staleCut = n;
+  } catch (error) { streetShapeStats.staleError = String(error?.stack || error).slice(0, 300); }
   // One grid of squares for every sidewalk: square to the streets (their bearing, by length,
   // taken four ways round), measured from one place.
   let sx = 0, sz = 0;
@@ -2159,6 +2218,37 @@ function settleStreetShapes() {
     }
   }
   return streetShapeStats;
+}
+//: Whether (x, z) is on the roadway, for what settleStreetShapes takes out of a piece: a
+//: carriageway (a hand in from its edge), a junction's box, the fill's asphalt between the kerbs,
+//: where an island was said to be and is not, or between two carriageways within 8 m (a divide's
+//: strip). Remembered by half-metre cell for the one pass.
+function shapeRoadwayAt() {
+  if (typeof sidewalk1216Off === "function" && sidewalk1216Off("scraps")) return () => true;
+  const memo = new Map();
+  const between = (x, z) => {
+    for (let a = 0; a < 4; a += 1) {
+      const ux = Math.cos(a * Math.PI / 4), uz = Math.sin(a * Math.PI / 4);
+      let fore = 0, aft = 0;
+      for (let d = 0.5; d <= 8 && !(fore && aft); d += 0.5) {
+        if (!fore && insideCarriageway(x + ux * d, z + uz * d, 0)) fore = d;
+        if (!aft && insideCarriageway(x - ux * d, z - uz * d, 0)) aft = d;
+      }
+      if (fore && aft && fore + aft <= 8) return true;
+    }
+    return false;
+  };
+  return (x, z) => {
+    const k = Math.floor(x * 2) * 1048576 + Math.floor(z * 2);
+    let v = memo.get(k);
+    if (v === undefined) {
+      v = insideCarriageway(x, z, 0.1) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z))
+        || (typeof roadFillAreaAt === "function" && Boolean(roadFillAreaAt(x, z)))
+        || (typeof kbStaleIslandAt === "function" && Boolean(kbStaleIslandAt(x, z))) || between(x, z);
+      memo.set(k, v);
+    }
+    return v;
+  };
 }
 //: The outermost of a set of points, in order round them (Andrew's chain): [[x, z], ...].
 function shapeConvexOutline(pts) {
@@ -2380,7 +2470,12 @@ function cutStaleIslandScraps(root) {
     // (The pavement you see -- a walk, a plaza -- only where it is on the roadway: a survey ring
     // left unbuilt may lie over a real corner. The low layers and the gutter wherever it is.)
     const seen = /^(walk|walk_narrow|plaza)$/.test(kind), low = /underlay$|^waterworks:gutter$/.test(kind);
-    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)));
+    // (Not the asphalt skirt round an island, nor a kerb: they belong to the island laid.)
+    const freedKind = /^(walk|walk_narrow|plaza|walk_underlay|walk_fill_underlay|waterworks:gutter)$/.test(kind);
+    // (Or the ground a parking strip down the middle was freed of: its old island's gutter and low
+    // pavement, to a metre past the lot -- module 15 centreParkingFreedAt, docs/135c.)
+    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)))
+      || (freedKind && typeof centreParkingFreedAt === "function" && centreParkingFreedAt(x, z, low ? 1 : 0));
     for (let t = 0; t + 2 < n; t += 3) {
       const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
       v.set((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3).applyMatrix4(M);

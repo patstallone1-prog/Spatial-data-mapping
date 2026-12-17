@@ -71,6 +71,55 @@ export function backOutPath(spot, toward, P = PULL) {
   out[0].s = 0; out.length_m = L;
   return out;
 }
+//: A stall along a street (docs/135c; the owner, 2026-12-16: "cars need to know how to park in
+//: these types of spots -- the current NPCs are confused on how to treat it, causing jams"): an
+//: angled stall off a lane -- down the middle of the street along its island, or at the kerb --
+//: ``street`` {tx, tz (the way the lane's traffic runs), depth (foot to head, square to the lane)}.
+//: In: along the lane beside the stalls, ``in_slow`` and signalling from ``signal_m`` out, round
+//: into the stall nose first from the point its line meets the lane (``clear_m`` past its foot).
+//: Out: its signal on and the lane looked along (``look_m``) until it is clear, backed out straight
+//: ``back_straight_m`` and round at ``back_r_m`` into the lane facing the way it runs, a moment
+//: stood, and off along the lane ``lead_m`` before it takes its own lane.
+export const STREET_STALL = { clear_m: 1.6, entry_m: 12, lead_m: 8, back_straight_m: 1.0, back_r_m: 5.0, look_m: 35, signal_m: 30, in_slow: 3.0 };
+//: A street stall's frame: the stall's way in (f, toward its head), the lane's way (t), which side
+//: of the lane it is on (``side``: +1 right of t, -1 left), the sine of its angle to the lane, and
+//: the point its line meets the lane (``entry``).
+export function streetStallFrame(spot, S = STREET_STALL) {
+  const st = spot.street, fx = -Math.sin(spot.yaw), fz = -Math.cos(spot.yaw);
+  let tx = st.tx, tz = st.tz; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+  const rx = -tz, rz = tx, across = fx * rx + fz * rz, side = across >= 0 ? 1 : -1, sin = Math.max(0.3, Math.abs(across));
+  const k = ((st.depth || 5.2) / 2 + S.clear_m) / sin;
+  return { fx, fz, tx, tz, side, sin, entry: { x: spot.x - fx * k, z: spot.z - fz * k }, k };
+}
+//: The way a car backs out of street stall ``spot`` into its lane: straight back, then round to face
+//: the lane's way, ending on the lane's line. [{x, z, yaw, s}] with length_m, as backOutPath.
+export function streetBackOutPath(spot, S = STREET_STALL) {
+  const Fm = streetStallFrame(spot, S), { fx, fz, tx, tz, side } = Fm, rx = -tz, rz = tx;
+  const yaw0 = spot.yaw, yaw1 = Math.atan2(-tx, -tz);
+  let dy = yaw1 - yaw0; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+  // Where the lane's line is, across it from the stall's middle (right of t is +).
+  const laneAcross = -side * ((spot.street.depth || 5.2) / 2 + S.clear_m);
+  // The arc, from the origin with the stall's heading, reversing: how far across and along it takes the car.
+  const steps = 12, arc = S.back_r_m * Math.abs(dy), ds = arc / steps;
+  let ax = 0, az = 0;
+  const arcPts = [];
+  for (let i = 0; i < steps; i += 1) {
+    const y = yaw0 + dy * ((i + 0.5) / steps), hx = -Math.sin(y), hz = -Math.cos(y);
+    ax -= hx * ds; az -= hz * ds;
+    arcPts.push([ax, az, yaw0 + dy * ((i + 1) / steps)]);
+  }
+  const arcAcross = ax * rx + az * rz, backAcross = -(fx * rx + fz * rz);
+  // Straight back as far as puts the arc's end on the lane's line (at least back_straight_m).
+  let b = Math.abs(backAcross) > 0.05 ? (laneAcross - arcAcross) / backAcross : S.back_straight_m;
+  if (!(b >= S.back_straight_m)) b = S.back_straight_m;
+  const out = [{ x: spot.x, z: spot.z, yaw: yaw0 }];
+  const sx = spot.x - fx * b, sz = spot.z - fz * b;
+  out.push({ x: sx, z: sz, yaw: yaw0 });
+  for (const [x, z, y] of arcPts) out.push({ x: sx + x, z: sz + z, yaw: y });
+  let L = 0; for (let i = 1; i < out.length; i += 1) { L += Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z); out[i].s = L; }
+  out[0].s = 0; out.length_m = L;
+  return out;
+}
 //: Where along a back-out ``path`` its share ``u`` (0..1) has the car: {x, z, yaw}.
 export function alongBackOut(path, u) {
   const L = path.length_m || 0, at = Math.max(0, Math.min(1, u)) * L;
@@ -1029,7 +1078,7 @@ export class City {
       const D = place.door || place.front || place, stall = this.lotStall(vehicle, D, placeId === vehicle.home ? null : win);
       if (stall) {
         const node = s.nearest(stall.x, stall.z, "drive", 160) ?? nodeId;
-        spot = { garage: false, gateway: false, lot: true, stall: stall.id, node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId };
+        spot = { garage: false, gateway: false, lot: true, stall: stall.id, node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId, ...(stall.street && globalThis.__kerbsideStreetStalls1217 !== false ? { street: stall.street } : {}) };
         this.spotStats = this.spotStats || { kerb: 0, garage: 0, none: 0, legacy: 0 };
         this.spotStats.lot = (this.spotStats.lot || 0) + 1;
         this.spots.set(key, spot);
@@ -1195,7 +1244,11 @@ export class City {
   driveOut(spot, other, dir = "out") {
     const key = `_drive_${dir}`;
     if (spot[key] === undefined) {
-      const D = spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M);
+      // (A stall off a lane: the lane it is entered from and backed out into, that way only -- the
+      // street's other half, nearer as often as not across a narrow island, had cars driven over
+      // the island into the stall and out of it: docs/135c.)
+      const sf = spot.street ? streetStallFrame(spot) : null;
+      const D = sf ? sf.entry : spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M, sf ? [sf.tx, sf.tz] : null);
       spot[key] = f ? { x: f.x, z: f.z, t: f.t, a: f.a, b: f.b, ab: f.ab, ba: f.ba } : null;
     }
     const f = spot[key];
@@ -1229,6 +1282,7 @@ export class City {
     // (Each point's own street: its width, class, kerb, lanes each way and bike lane -- a trip
     // that dropped the lanes drove every street in its kerb lane, six-lane Lombard too: 2026-11-13.)
     const push = (x, z, half, cls, id = -1, park = null, lane = 2, oneway = false, bike = null, twin = null) => { pts.push([x, z]); halves.push(half); classes.push(cls); ids.push(id); parks.push(park); lanes.push(lane); oneways.push(oneway); bikes.push(bike); twins.push(twin); };
+    const pop = () => { for (const list of [pts, halves, classes, ids, parks, lanes, oneways, bikes, twins]) list.pop(); };
     let start = a.node;
     // Streets that do not hang together (two pieces of the district): no way between that is
     // seen; the car goes out of sight between them.
@@ -1238,7 +1292,24 @@ export class City {
     // (Out of a garage, a drive, a rack or a stall: straight out to the nearest street and on
     // along it -- driveOut -- not straight to the corner node.)
     let outOf = null, backOut = null;
-    if (a.garage || a.gateway || !a.edge) {
+    if (a.street && Number.isFinite(a.yaw) && globalThis.__kerbsidePullOut !== false && (outOf = this.driveOut(a, b, "out"))) {
+      // Out of a stall off a lane (docs/135c): backed out round into the lane, facing the way it
+      // runs, on along the lane a few metres, then onto the street's own lanes.
+      backOut = streetBackOutPath({ x: a.x, z: a.z, yaw: a.yaw, street: a.street });
+      const end = backOut.at(-1), Fm = streetStallFrame(a), n = s.nodes[outOf.node];
+      // (Never on past the street's next node and back to it: a node close ahead shortens the run.)
+      const ahead = (n.x - end.x) * Fm.tx + (n.z - end.z) * Fm.tz, lead = Math.min(STREET_STALL.lead_m, ahead - 1.5);
+      push(end.x, end.z, 0, "stall", -1, null, 1);
+      if (lead >= 1) push(end.x + Fm.tx * lead, end.z + Fm.tz * lead, 0, "stall", -1, null, 1);
+      // (Joined to the street's line a little further on, if the block goes on that far.)
+      const jx = end.x + Fm.tx * (lead + 8), jz = end.z + Fm.tz * (lead + 8);
+      if ((n.x - jx) * Fm.tx + (n.z - jz) * Fm.tz > 3) {
+        const ax = outOf.x, az = outOf.z, dx = n.x - ax, dz = n.z - az, L2 = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((jx - ax) * dx + (jz - az) * dz) / L2));
+        const px = ax + dx * k, pz = az + dz * k, [lx, lz] = pts[pts.length - 1];
+        if (Math.hypot(px - lx, pz - lz) > 1) push(px, pz, outOf.e.half, outOf.e.cls, -1, outOf.e.park ?? null, outOf.e.lanes ?? 2, outOf.oneway, outOf.e.bike ?? null);
+      }
+      start = outOf.node;
+    } else if (a.garage || a.gateway || !a.edge) {
       outOf = globalThis.__kerbsideFixes1211 === false ? null : this.driveOut(a, b, "out");
       // (Out of a lot's stall: backed out of it first -- the drive on starts where that ends.)
       if (a.lot && Number.isFinite(a.yaw) && globalThis.__kerbsidePullOut !== false) {
@@ -1258,6 +1329,7 @@ export class City {
     // so it is not sent to the end of its block and straight back -- a turn on the spot at the
     // first corner of every such trip. 2026-12-13.)
     const behind = a.edge && !a.garage && a.node !== undefined && a.node !== start && start !== goal ? a.node : null;
+    const head = Math.max(1, pts.length);
     const mode = v?.bike ? "bike" : "drive";
     const mid = start === goal ? null : (behind !== null && s.search(start, goal, mode, { from: behind })) || s.route(start, goal, mode);
     if (mid) for (let i = 0; i < mid.pts.length; i += 1) push(mid.pts[i][0], mid.pts[i][1], mid.halves[i] ?? mid.halves[i - 1] ?? 3, mid.classes[i] ?? mid.classes[i - 1] ?? "residential", mid.ids?.[i] ?? -1, mid.parks?.[i] ?? mid.parks?.[i - 1] ?? null,
@@ -1267,7 +1339,26 @@ export class City {
     // from end to end -- through every building on it, and cab after cab on the same line to the
     // same stand: 2026-11-29.) A start and an end at one node need no way between.
     else if (start !== goal) { leg.route = null; return null; }
-    if (b.garage || b.gateway || !b.edge) {
+    if (b.street && intoOf && globalThis.__kerbsidePullOut !== false) {
+      // Into a stall off a lane (docs/135c): along the street to a little short of it, along the lane
+      // beside the stalls to the point the stall's line meets it, and round into it nose first.
+      const Fm = streetStallFrame(b), E = Fm.entry, S0 = STREET_STALL.entry_m;
+      const along = (p) => (p[0] - E.x) * Fm.tx + (p[1] - E.z) * Fm.tz, across = (p) => Math.abs((p[0] - E.x) * Fm.tz - (p[1] - E.z) * Fm.tx);
+      // (The way's last points on the lane short of the run-in, or past it, dropped: driven on to the
+      // node there and back to the run-in was a turn on the spot in the lane -- docs/135c.)
+      while (pts.length > head && across(pts[pts.length - 1]) < 4 && along(pts[pts.length - 1]) > -(S0 + 2)) pop();
+      const L = pts[pts.length - 1], aL = L ? along(L) : -Infinity;
+      // (A corner close before it: a shorter run along the lane, from the corner.)
+      const run = aL > -(S0 + 2) ? Math.max(3, Math.min(S0, -aL - 1)) : S0, P0 = { x: E.x - Fm.tx * run, z: E.z - Fm.tz * run };
+      // (From the street's line where the block goes on far enough before it.)
+      if (L && across(L) < 4 && aL < -(run + 8 + 3)) {
+        const aI = along([intoOf.x, intoOf.z]), k = (-(run + 8) - aL) / (aI - aL || 1);
+        if (k > 0 && k < 1) push(L[0] + (intoOf.x - L[0]) * k, L[1] + (intoOf.z - L[1]) * k, intoOf.e.half, intoOf.e.cls, -1, intoOf.e.park ?? null, intoOf.e.lanes ?? 2, intoOf.oneway, intoOf.e.bike ?? null);
+      }
+      push(P0.x, P0.z, 0, "stall", -1, null, 1);
+      push(E.x, E.z, 0, "stall", -1, null, 1);
+      push(b.x, b.z, 0, "stall", -1, null, 1);
+    } else if (b.garage || b.gateway || !b.edge) {
       if (intoOf && !intoOf.atNode) push(intoOf.x, intoOf.z, intoOf.e.half, intoOf.e.cls, -1, intoOf.e.park ?? null, intoOf.e.lanes ?? 2, intoOf.oneway, intoOf.e.bike ?? null);
       push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
     }
@@ -1276,8 +1367,8 @@ export class City {
     for (let i = 1; i < pts.length; i += 1) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     // Its spots at the kerb at each end: pulled out of and in to (view.mjs eases the car there).
     leg.route = { pts, s: S, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: S[S.length - 1], mode: "drive", bike: Boolean(v?.bike),
-      startSpot: backOut ? { x: a.x, z: a.z, yaw: a.yaw, lot: true, back: backOut } : (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw, kerb: Boolean(a.edge && !a.garage && !a.lot) } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
-      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
+      startSpot: backOut ? { x: a.x, z: a.z, yaw: a.yaw, lot: true, back: backOut, ...(a.street ? { streetStall: { side: streetStallFrame(a).side } } : {}) } : (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw, kerb: Boolean(a.edge && !a.garage && !a.lot) } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
+      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw, ...(b.street && intoOf ? { streetStall: { side: streetStallFrame(b).side } } : {}) } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
     return leg.route;
   }
   // -- days --------------------------------------------------------------------------------------
@@ -3390,7 +3481,7 @@ export function sceneHold(holds, route, d, here, fx, fz, length = 4.5, T = TRAFF
 }
 //: Whether a reason a car is held is one it must wait for (a light, a stop sign, someone in the
 //: road, its turn in the junction, a junction it cannot get out of): never pushed on through.
-const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out|ambulance/;
+const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out|back out|backing out|ambulance/;
 //: ... or something its own way shows it would drive into: braked for whatever is behind it.
 const SEEN_AHEAD = /in its way|letting one in|in the lane|coming across/;
 //: Where a car that has arrived stands: in the parking lane, off the way of the traffic.
@@ -3558,8 +3649,12 @@ export class Drivers {
         // pull out (PULL) -- not put into the lane at its cruising speed.
         const spot0 = c.route.startSpot;
         if (!c.bike && !cameAsDrawn && d < 0.5 && spot0 && (spot0.kerb || spot0.lot) && globalThis.__kerbsidePullOut !== false) {
-          st.v = 0; st.pull = { phase: spot0.lot ? "back" : "signal", t0: tsec, u: 0 };
-          this.tally[spot0.lot ? "pull_lot" : "pull_kerb"] = (this.tally[spot0.lot ? "pull_lot" : "pull_kerb"] || 0) + 1;
+          // (Out of a stall off a lane, docs/135c: its signal on and the lane looked along first.)
+          const street = Boolean(spot0.streetStall);
+          st.v = 0; st.pull = { phase: street ? "look" : spot0.lot ? "back" : "signal", t0: tsec, u: 0, street };
+          const tk = street ? "pull_street" : spot0.lot ? "pull_lot" : "pull_kerb";
+          this.tally[tk] = (this.tally[tk] || 0) + 1;
+          if (street) { st.signal = -spot0.streetStall.side; st.signalFor = "pullout"; }
           if (spot0.kerb) {
             st.signal = -1; st.signalFor = "pullout";
             // (Its body where it stands, out at the kerb -- not in the lane, where the car coming
@@ -3658,11 +3753,22 @@ export class Drivers {
       for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
       return who;
     };
+    // (Stood in a stall off a lane with its signal on, or backing out of it: where it really is,
+    // for the cars about it -- not in the lane where its trip begins: docs/135c.)
+    const pullPose = (c, st, p) => {
+      if (!st.pull?.street || (st.pull.phase !== "look" && st.pull.phase !== "back")) return p;
+      const back = c.route.startSpot?.back;
+      if (!back) return p;
+      const q = alongBackOut(back, st.pull.phase === "look" ? 0 : st.pull.u || 0), o = withCar({ ...p, x: q.x, z: q.z, yaw: q.yaw }, c);
+      o.body = bodies(o, c.length, c.width || 1.9);
+      return o;
+    };
     // (The cars already in the traffic first, then those come into sight, behind them.)
     live.sort((a, b) => (a[1].fresh ? 1 : 0) - (b[1].fresh ? 1 : 0));
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
+      if (st.pull?.street) p = pullPose(c, st, p);
       if (st.fresh) {
         for (let k = 0; k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
           st.d = Math.max(0, st.d - 1.5); p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
@@ -3779,13 +3885,16 @@ export class Drivers {
       }
       return a;
     };
+    // (Not one stood in a stall off a lane or backing out of it: its route begins in the lane, where
+    // it is not yet -- it is braked for where it is, docs/135c.)
+    const inStall = (s) => Boolean(s?.pull?.street && (s.pull.phase === "look" || s.pull.phase === "back"));
     for (const [c, st] of live) {
-      if (st.hit || arrived(c, st)) continue;
+      if (st.hit || arrived(c, st) || inStall(st)) continue;
       const p = pos.get(c.id);
       near(p.x, p.z, T.predict_r_m, (oid) => {
         if (String(oid) <= String(c.id)) return;
         const o = this.cars.get(oid), op = pos.get(oid);
-        if (!o || !op || o.hit || arrived(op.c, o) || (st.v < 0.2 && o.v < 0.2)) return;
+        if (!o || !op || o.hit || inStall(o) || arrived(op.c, o) || (st.v < 0.2 && o.v < 0.2)) return;
         const now = into(p.body, op.body);
         const A = predicted(c, st), B = predicted(op.c, o);
         for (let ti = 0; ti < A.length; ti += 1) {
@@ -3816,6 +3925,14 @@ export class Drivers {
       // Their own way of driving (temperament.mjs drivingStyle): the pace they hold, the room they leave.
       const S = c.style || STEADY_STYLE, headway = T.headway_s * S.headway;
       let target = late ? limit : Math.min(limit, (c.cruise ?? limit) * S.pace), reason = null;
+      // Coming to a stall off a lane at the end of its trip (docs/135c): slowed to turn in by the
+      // time it is beside the stalls, its signal on for the side the stall is.
+      const parkInto = c.route.endSpot?.streetStall;
+      if (parkInto && !c.bike) {
+        const left = c.route.length - st.d;
+        target = Math.min(target, Math.sqrt(STREET_STALL.in_slow ** 2 + T.brake * Math.max(0, left - STREET_STALL.entry_m - 8)));
+        if (left < STREET_STALL.signal_m && !st.pull) { st.signal = parkInto.side; st.signalFor = "park"; }
+      }
       // Its lane (one change at a time, into a gap, never in or at a junction's box), and the
       // block after the next junction: stood full, another way is taken (lookAhead).
       const J = this.junctionAhead(c, st);
@@ -3877,12 +3994,23 @@ export class Drivers {
           });
           return busy;
         };
+        if (P.phase === "look") {
+          // In a stall off a lane, its signal on (docs/135c): out when the lane it backs into is
+          // clear there and nothing is coming along it -- or after a while, anyway.
+          target = 0; reason = "waiting to back out";
+          const end = spot?.back?.at(-1);
+          if (end && tsec - P.t0 >= Pm.signal_s) {
+            const q = { x: end.x, z: end.z, yaw: end.yaw }, there = deepest(c.id, bodies(q, c.length, c.width || 1.9), q.x, q.z, c.length + 8).worst > 0;
+            if ((!there && !coming(q, STREET_STALL.look_m)) || tsec - P.t0 > Pm.wait_most_s) { P.phase = "back"; P.t0 = tsec; }
+          }
+        }
         if (P.phase === "back") {
           // Backing out of the stall (the page draws it along spot.back; its trip waits at d 0).
           const back = spot?.back, need = (back?.length_m || 0) / Pm.back_speed;
           P.u = need > 0 ? Math.min(1, (tsec - P.t0) / need) : 1;
           target = 0; reason = "backing out";
-          if (tsec - P.t0 >= need + Pm.back_pause_s) { P.phase = "lot"; P.t0 = tsec; P.u = 1; }
+          // (Out of a stall off a lane it is in its lane already: away along it, slowly.)
+          if (tsec - P.t0 >= need + Pm.back_pause_s) { P.phase = P.street ? "merge" : "lot"; P.t0 = tsec; P.u = 1; }
         } else if (P.phase === "signal") {
           // At the kerb, the signal on: out once it has been on a moment and the lane is clear.
           target = 0; reason = "pulling out";
@@ -3923,7 +4051,7 @@ export class Drivers {
         } else if (P.phase === "merge") {
           const S1 = c.route.s[1] ?? 0;
           if (st.d < S1 + Pm.merge_m) target = Math.min(target, Pm.speed);
-          else { st.pull = null; this.tally.left_lot = (this.tally.left_lot || 0) + 1; if (st.signalFor === "pullout") { st.signal = 0; st.signalFor = null; } }
+          else { st.pull = null; const tk = P.street ? "left_street_stall" : "left_lot"; this.tally[tk] = (this.tally[tk] || 0) + 1; if (st.signalFor === "pullout") { st.signal = 0; st.signalFor = null; } }
         }
       }
       // Junctions ahead on the way: each one junction, however many nodes it is made of
@@ -4654,7 +4782,7 @@ export class Drivers {
       st.reason = reason;
       if (reason !== "the car ahead") st.leader = null;
       st.d = d1;
-      { const p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
+      { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull?.street) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
       out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0 } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
@@ -4678,7 +4806,7 @@ export class Drivers {
     // under way left to finish signalling first).
     const toTurn = turn ? turn.dist + route.s[i + 1] - st.d : Infinity;
     // (Pulling out, its signal is for that until it is out: PULL.)
-    if (!(st.signal && st.signalFor === "lane") && !(st.pull && st.signalFor === "pullout")) {
+    if (!(st.signal && st.signalFor === "lane") && !(st.pull && st.signalFor === "pullout") && st.signalFor !== "park") {
       if (turn && toTurn < T.signal_turn_m) { st.signal = turn.side < 0 ? -1 : 1; st.signalFor = "turn"; }
       else if (st.signalFor === "turn") { st.signal = 0; st.signalFor = null; }
     }

@@ -24,6 +24,26 @@ function stampFill(ax, az, bx, bz) {
   }
 }
 function filledAt(x, z) { return roadFillGrid.has(fillKey(x, z)); }
+//: The asphalt the fill lays, each strip's outline by 8 m cell: the roadway between the kerbs no
+//: carriageway covers (a turn lane drawn on no way of its own, the lanes round an island laid
+//: off the line its ring gave). The roadway as drawn is the carriageways, the junctions' boxes
+//: and these (module 15 kbRoadwayAt, docs/135a).
+const ROAD_FILL_AREA_CELL_M = 8;
+var roadFillAreas = new Map();
+function fileRoadFillArea(ring) {
+  const C = ROAD_FILL_AREA_CELL_M, xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  for (let ix = Math.floor(Math.min(...xs) / C); ix <= Math.floor(Math.max(...xs) / C); ix += 1)
+    for (let iz = Math.floor(Math.min(...zs) / C); iz <= Math.floor(Math.max(...zs) / C); iz += 1) {
+      const key = ix * 1048576 + iz;
+      if (!roadFillAreas.has(key)) roadFillAreas.set(key, []);
+      roadFillAreas.get(key).push(ring);
+    }
+}
+function roadFillAreaAt(x, z) {
+  if (!roadFillAreas) return false;   // (asked before the fill is laid)
+  const list = roadFillAreas.get(Math.floor(x / ROAD_FILL_AREA_CELL_M) * 1048576 + Math.floor(z / ROAD_FILL_AREA_CELL_M));
+  return Boolean(list && list.some((ring) => pointInRing(x, z, ring)));
+}
 
 function carriagewaySourceAt(x, z, slack = 0.1) {
   const cx = Math.floor(x / CARRIAGEWAY_CELL);
@@ -106,6 +126,7 @@ function fillRoadwayToKerbs() {
       counts.islands += 1;
     } else {
       quad(asphalt, ring, ROAD_TOP_M - JUNCTION_BOX_DROP_M, 8);
+      fileRoadFillArea(ring);
       counts.asphalt += 1;
       if (cur.line && prev.line && cur.line.sink === prev.line.sink) {
         for (let k2 = 0; k2 < cur.line.points.length; k2 += 1) {
@@ -399,6 +420,14 @@ function addClosedOfficialIslandSurfaces() {
     // Stood on at its top, as the tree islands are: without it the walker stood at the road's
     // height inside the slab, its feet 13 cm into the island (Fillmore and Bay, 2026-11-14).
     stampPavedRing(ring, ROAD_TOP_M + MEDIAN_KERB_M + 0.006);
+    // (Filed as an island's: the ground beside it in the roadway is the road's, not a walk's --
+    // module 16b layKerbsideFill. Docs/135a.)
+    if (typeof pavedSegmentGrid !== "undefined") {
+      const C = PAVED_SEGMENT_CELL_M, xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]);
+      for (let ix = Math.floor(Math.min(...xs) / C); ix <= Math.floor(Math.max(...xs) / C); ix += 1)
+        for (let iz = Math.floor(Math.min(...zs) / C); iz <= Math.floor(Math.max(...zs) / C); iz += 1)
+          for (const r of pavedSegmentGrid.get(ix * 1048576 + iz) || []) if (r.ring === ring) r.island = true;
+    }
     laid += 1;
   }
   addSurveyedIslandSkirts(KB_ISLANDS.map((i) => i.outline));
@@ -1543,3 +1572,31 @@ function ringGeometry(rings, y, clipToRoad = true, excludeAt = null, slabs = fal
   return merged;
 }
 
+//: (For tools/dev/sidewalk_audit: the street sides as the frontage fill walks them, the
+//: carriageways as the page tests them, and the tests themselves -- read after the page is built.)
+window.kerbsideSidewalkHooks = () => {
+  const segs = new Map();
+  for (const bucket of carriagewayGrid.values()) for (const s of bucket) segs.set(`${s[0]},${s[1]},${s[2]},${s[3]},${s[4]}`, s);
+  const wayInfo = (w) => (w ? { id: w.osm_id ?? null, name: w.name || null, kind: w.kind || null, service: w.service || null,
+    junction: Boolean(w._junctionInternal), tunnel: typeof isTunnelWay === "function" ? Boolean(isTunnelWay(w)) : false,
+    unmarked: typeof isUnmarkedService === "function" ? isUnmarkedService(w) : false, walk_m: w.walk_m || null, walk_sides: w.walk_sides ?? null,
+    divided: typeof isDividedHalf === "function" ? Boolean(isDividedHalf(w)) : false, twin: w._twin === true } : null);
+  const infos = new Map();
+  const info = (w) => { if (!w) return null; if (!infos.has(w)) infos.set(w, wayInfo(w)); return infos.get(w); };
+  return {
+    segments: [...segs.values()].map((s) => ({ a: [s[0], s[1]], b: [s[2], s[3]], half: s[4], halfA: s[7], halfB: s[8], way: info(s[6]) })),
+    sides: frontageSides.map((f) => ({ way: info(f.way), side: f.side, inner: f.inner, walk: f.walk, drawn: f.drawn !== false, round: Boolean(f.round),
+      points: f.renderPoints.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }) })),
+    frontageStats, streetShapes: typeof streetShapeStats !== "undefined" ? streetShapeStats : null,
+    insideCarriageway, insideJunctionBox, buildingAt, pavementTopAt, pavementSurfaceAt,
+    roadFillAreaAt: typeof roadFillAreaAt === "function" ? roadFillAreaAt : () => false,
+    builtIslandAt: typeof kbBuiltIslandAt === "function" ? kbBuiltIslandAt : () => false,
+    staleIslandAt: typeof kbStaleIslandAt === "function" ? kbStaleIslandAt : () => false,
+    betweenRoads: typeof betweenRoads === "function" ? betweenRoads : () => false,
+    lonLat: typeof lonLatFromXZ === "function" ? lonLatFromXZ : null,
+    mappedWalkNear: typeof mappedWalkNear === "function" ? mappedWalkNear : () => false,
+    layLog: typeof kerbsideLayLog !== "undefined" ? kerbsideLayLog : [],
+    shapeCutsAt: (x, z) => (typeof STREET_SHAPE_CUTS !== "undefined" ? STREET_SHAPE_CUTS.get(Math.floor(x) * 1048576 + Math.floor(z)) || null : null),
+    root: groups.streets.parent,
+  };
+};

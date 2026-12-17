@@ -48,7 +48,7 @@ test("a pole off the road, or on a raised island, stays; with no divider near it
 });
 
 test("every street light is asked", () => {
-  assert.match(M21, /const rows = records\.map\(\(item\) => \(\{ item, anchor: poleOffRoad\(anchorFor\(item\)\) \}\)\)\.filter\(\(row\) => row\.anchor\);/);
+  assert.match(M21, /const rows = records\.map\(\(item\) => \{ const from = anchorFor\(item\); const anchor = poleOffRoad\(from\); return \{ item, anchor, from, how: poleOffRoad\.how \}; \}\)\.filter\(\(row\) => row\.anchor\);/);
 });
 
 test("a pole in the strip between two carriageways, where no divider is drawn, goes along to the divider or out to the kerb", () => {

@@ -165,7 +165,16 @@ function kerbsideBlockedAt(before, here, after, side, inner) {
   // so it is asked about each place.
   const centre = offsetWay([before, here, after], side * (inner + KERBSIDE_BLOCK_PROBE_M))[1];
   const [x, y] = xy(centre[0], centre[1]);
-  return insideCarriageway(x, -y, 0.15);
+  return (typeof kerbsideRoad === "function" ? kerbsideRoad() : insideCarriageway)(x, -y, 0.15);
+}
+//: The carriageway a kerbside pavement gives way to: a street's (insideStreetCarriageway), not a
+//: driveway's, a lot's aisle or the way into a car park. Those run under the pavement, which is
+//: let down across them, as pavementRunsOutsideCarriageway already had it; asked of every
+//: carriageway here, every driveway's mouth was a gap in the pavement two to eight metres long,
+//: and the kerbside fill laid it as asphalt to the houses (docs/135b).
+function kerbsideRoad() {
+  return typeof insideStreetCarriageway === "function" && !(typeof sidewalk1216Off === "function" && sidewalk1216Off("driveways"))
+    ? insideStreetCarriageway : insideCarriageway;
 }
 
 //: Whether a surveyed island (module 15 SURVEYED_ISLANDS) lies within 9 m out from this side's
@@ -206,17 +215,75 @@ function walkSidesToDraw(way, renderPoints, inner) {
     // (raised, parked along or planted), and the pavement laid there covered the gap -- a
     // parking strip or a planted strip between the halves read as a paved divide.
     if (way._twin === true && isDividedHalf(way)) { if (typeof walkSideStats !== "undefined") walkSideStats.medianSide = (walkSideStats.medianSide || 0) + 1; continue; }
-    const kerb = offsetWay(renderPoints, side * (inner + 1.6));
-    let sampled = 0;
-    let covered = 0;
-    for (let i = 0; i < kerb.length; i += Math.max(1, Math.floor(kerb.length / 6))) {
-      const [x, y] = xy(kerb[i][0], kerb[i][1]);
-      sampled += 1;
-      if (mappedWalkNear(x, -y)) covered += 1;
+    // Otherwise the side is laid as any side is (marked ``drawn.round``, for the audit): where a
+    // mapped footway stands along it the pavement meets it as on every other side (under it, or
+    // out to it: addKerbsidePavement's ``meets``). It was asked of the whole side at once -- six
+    // points, any footway within eleven metres (the far side's, across a narrow street, counted),
+    // half of them enough -- and a side that passed got nothing anywhere, while a footway along it
+    // that is the street's own walk (mappedSidewalkIsStreetWalk) is not drawn either, waiting for
+    // the street to lay it. Whole frontages were the road's asphalt up to the houses (docs/135b).
+    if (typeof sidewalk1216Off === "function" && sidewalk1216Off("sides")) {
+      const kerb = offsetWay(renderPoints, side * (inner + 1.6));
+      let sampled = 0, covered = 0;
+      for (let i = 0; i < kerb.length; i += Math.max(1, Math.floor(kerb.length / 6))) { const [x, y] = xy(kerb[i][0], kerb[i][1]); sampled += 1; if (mappedWalkNear(x, -y)) covered += 1; }
+      if (!sampled || covered < sampled * 0.5) drawn.push(side);
+      continue;
     }
-    if (!sampled || covered < sampled * 0.5) drawn.push(side);
+    // (Unless the side faces another carriageway across a strip, with no house between: the
+    // median side of a divided street whose other half was not found as its twin, a slip lane's
+    // inner side. There the tag is right, and laid, the pavement covered the divide.)
+    if (typeof sideFacesRoadway === "function" && sideFacesRoadway(way, renderPoints, side, inner)) {
+      if (typeof walkSideStats !== "undefined") walkSideStats.facesRoad = (walkSideStats.facesRoad || 0) + 1;
+      continue;
+    }
+    drawn.push(side);
+    (drawn.round ||= new Set()).add(side);
+    if (typeof walkSideStats !== "undefined") walkSideStats.roundMapped = (walkSideStats.roundMapped || 0) + 1;
   }
   return drawn;
+}
+//: Whether one side of a street faces another carriageway running beside it across a strip: from
+//: the middle stations of the way (not its ends, where the cross streets are), out from the kerb
+//: line to ``reach`` metres beyond it, the body of another way's carriageway running along this
+//: one (within about 30 degrees) is met before any building at half of them or more. (A cross
+//: street met at a slant is not a divide: Cervantes Boulevard's frontage at Fillmore.)
+function sideFacesRoadway(way, renderPoints, side, inner, reach = 10) {
+  const n = renderPoints.length;
+  if (n < 2) return false;
+  const pts = renderPoints.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  let sampled = 0, faced = 0;
+  const lo = Math.floor(n * 0.15), hi = Math.max(lo + 1, Math.ceil(n * 0.85));
+  for (let i = lo; i < hi; i += Math.max(1, Math.floor((hi - lo) / 8))) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!(L > 1e-6)) continue;
+    // Left of travel in x/z (z south) is (dz, -dx); ``side`` 1 is the left.
+    const nx = side * (b[1] - a[1]) / L, nz = -side * (b[0] - a[0]) / L, [px, pz] = pts[i];
+    sampled += 1;
+    for (let d = inner + 0.5; d <= inner + reach; d += 0.5) {
+      const x = px + nx * d, z = pz + nz * d;
+      if (buildingAt(x, z)) break;
+      if (carriagewayAlongAt(x, z, nz, -nx, way)) { faced += 1; break; }
+    }
+  }
+  return sampled > 0 && faced >= sampled * 0.5;
+}
+//: Whether (x, z) is on the body of a carriageway other than ``way``'s running along (ux, uz)
+//: either way within ``cos`` (the caps not counted, as onAnotherCarriageway: a hair past a
+//: piece's end is still its body, where two pieces of one way meet).
+function carriagewayAlongAt(x, z, ux, uz, way, cos = 0.86) {
+  const cx = Math.floor(x / CARRIAGEWAY_CELL), cz = Math.floor(z / CARRIAGEWAY_CELL);
+  for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) {
+    for (const seg of carriagewayGrid.get((cx + dx) * 1048576 + (cz + dz)) || []) {
+      if (seg[6] === way) continue;
+      const ex = seg[2] - seg[0], ez = seg[3] - seg[1], l2 = ex * ex + ez * ez;
+      if (l2 < 1e-9 || Math.abs(ex * ux + ez * uz) / Math.sqrt(l2) < cos) continue;
+      const t = ((x - seg[0]) * ex + (z - seg[1]) * ez) / l2, lap = 0.05 / Math.sqrt(l2);
+      if (t < -lap || t > 1 + lap) continue;
+      const half = seg[7] === seg[8] ? seg[4] : carriagewayHalfAt(seg, x, z);
+      if ((x - seg[0] - ex * t) ** 2 + (z - seg[1] - ez * t) ** 2 < half * half) return true;
+    }
+  }
+  return false;
 }
 
 const LANE_TRANSITION_TRIM_M = 9.0;
@@ -1852,6 +1919,8 @@ function addLaneTransitionMarkings(way, renderPoints, roadWidth, roadTop) {
   }
 }
 
+//: Each street side's laying, as addKerbsidePavement decided it (for the sidewalk audit).
+const kerbsideLayLog = [];
 function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, streetY,
                              streetThickness, way = null) {
   // Pavement on one side of one street: the widest strip that fits at each point along it,
@@ -1876,8 +1945,11 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
   // The width is a property of the place, not of the side. Each point takes the widest strip
   // that fits there, which is the same thing the ladder was reaching for, and the run of points
   // that agree is laid as one ribbon -- so every point is covered by exactly one.
+  // (What was decided along this side, for tools/dev/sidewalk_audit: kerbsideLayLog.)
+  const log = typeof kerbsideLayLog !== "undefined" ? { id: way?.osm_id ?? null, side, why: null, stations: 0, blocked: 0, fit: 0, met: 0, laid_m: 0, pick: null, cover: null } : null;
+  if (log) kerbsideLayLog.push(log);
   const wanted = wayLength(renderPoints);
-  if (!(wanted > 0)) return 0;
+  if (!(wanted > 0)) { if (log) log.why = "no length"; return 0; }
   const widths = WALK_FALLBACK_WIDTHS_M.map(
     (share) => Math.max(MIN_RENDER_WALK_M * 0.55, walk * share));
   // Whether the width came from the city's footway survey or is a share of the right of way.
@@ -1924,6 +1996,7 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
     }
   }
   if (spine.length < 2) {
+    if (log) log.why = "all corner";
     // A way short enough that its two corners are the whole of its pavement.
     recordEnd(cutStart, 0, 1, side, widths[0]);
     recordEnd(cutEnd, n - 1, n - 2, -side, widths[0]);
@@ -2012,8 +2085,11 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
       break;
     }
   }
-  if (pick < 0 || bestCoverage <= 0) return 0;
+  if (log) { log.stations = spine.length; log.blocked = frames.filter((f) => f.blocked).length; log.pick = pick; log.cover = +bestCoverage.toFixed(2); log.met = meets.filter(Boolean).length; }
+  if (pick < 0 || bestCoverage <= 0) { if (log) log.why = "nothing fits"; return 0; }
   const chosen = fits[pick].map((ok) => ok ? pick : -1);
+  if (log) log.fit = chosen.filter((c) => c >= 0).length;
+
   // Where a mapped footway stands beyond the kerb line, the derived pavement is the strip
   // between the two -- the footway's own concrete, carried to the kerb -- at the footway's
   // height; where the footway reaches the kerb line, the derived pavement lies under it at
@@ -2110,6 +2186,7 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
   }
   emit(start, group.length - 1);
   addBulbOuts(spine, innerAt, kerbAt, side, color, opacity, streetY, streetThickness);
+  if (log) log.laid_m = Math.round(laid);
   return laid;
 }
 
@@ -2258,10 +2335,10 @@ function walkFitsAt(x, z, nx, nz, width) {
   // this width, with its inner edge on the kerb, off the roadway here? One edge inside the kerb
   // line is the normal condition of a pavement that abuts a street and is not a reason to
   // delete it; the middle of the strip being on the carriageway is.
-  const edge = Math.max(0.2, width / 2 - 0.12);
-  const innerEdge = insideCarriageway(x + nx * edge, z + nz * edge, 0.30);
-  const outerEdge = insideCarriageway(x - nx * edge, z - nz * edge, 0.30);
-  return !(insideCarriageway(x, z, 0.30)
+  const edge = Math.max(0.2, width / 2 - 0.12), onRoad = typeof kerbsideRoad === "function" ? kerbsideRoad() : insideCarriageway;
+  const innerEdge = onRoad(x + nx * edge, z + nz * edge, 0.30);
+  const outerEdge = onRoad(x - nx * edge, z - nz * edge, 0.30);
+  return !(onRoad(x, z, 0.30)
     || insideJunctionBox(x, z)
     || (innerEdge && outerEdge)
     || pavementSurroundedByStreet(x, z, width));
@@ -2643,11 +2720,17 @@ function addCrossingAsphaltBackstop(points, crossingWidth, roadTop) {
     [a[0] - lonDx * extension, a[1] - latDy * extension],
     [b[0] + lonDx * extension, b[1] + latDy * extension],
   ];
+  // (A bed, under everything: its top CROSSING_BACKSTOP_DROP_M under the road's. At the road's
+  // own top it ran the crossing's span on past the kerb and lay level with the foot of the curb
+  // ramp and the walk laid there -- above them where the ramp falls to the road -- a square of
+  // asphalt in the sidewalk at the end of every such crossing. Docs/135b.)
+  const drop = typeof sidewalk1216Off === "function" && sidewalk1216Off("backstop") ? 0 : CROSSING_BACKSTOP_DROP_M;
   addMerged("road:crossing-backstop",
             ribbon(backedSpan, Math.max(2.4, crossingWidth + 0.70), 0xffffff, 1.0,
-                   roadTop / 2, roadTop, "road"), "road");
+                   (roadTop - drop) / 2, roadTop - drop, "road"), "road");
   return true;
 }
+const CROSSING_BACKSTOP_DROP_M = 0.02;
 
 window.kerbsideTactilePadStats = () => ({ ...tactilePadStats, pads: tactileWarningPads.length });
 window.kerbsideTactilePads = (x, z, r = 30) => tactileWarningPads

@@ -40,7 +40,7 @@ import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
-import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busesAt, stopsOf } from "./transit.mjs";
+import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busTrackStats, busesAt, prepareBusTracks, stopsOf } from "./transit.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
 import { cityClient, cityServerUrl } from "./server-client.mjs";
@@ -4452,6 +4452,8 @@ diffuseColor.rgb *= kbCloth;`);
         if (pace < (b.speed || 0) - 0.05 && !letOn(mem, pace < 0.3, dt, /light/.test(way.why || ""))) {
           busLag.set(b.id, (busLag.get(b.id) || 0) + lagFor(pace, b.speed, dt));
           b.heldBy = way.why;
+          // (Its speed is what it is held to: the wheels, and the traffic behind, see it slow.)
+          b.speed = Math.min(b.speed || 0, pace);
           continue;
         }
         const lag = busLag.get(b.id);
@@ -8656,7 +8658,11 @@ diffuseColor.rgb *= kbCloth;`);
     // The route buses where the timetable has them, near you.
     if (district.lines?.length) {
       const f = car.active ? car : me();
-      routeBuses = busesAt(district.lines, t, busLag).filter((b) => Math.abs(b.x - f.x) < R.routine.visible_radius_m && Math.abs(b.z - f.z) < R.routine.visible_radius_m);
+      // (Each bus near is driven along its own path, docs/135d: the drives coming up are planned
+      // ahead a few milliseconds a frame, and those far off are only roughly placed.)
+      const seen = R.routine.visible_radius_m;
+      prepareBusTracks(district.lines, t, f.x, f.z, seen + 150, 3);
+      routeBuses = busesAt(district.lines, t, busLag, { x: f.x, z: f.z, r: seen + 40 }).filter((b) => Math.abs(b.x - f.x) < seen && Math.abs(b.z - f.z) < seen);
       holdBuses(dt);
     } else routeBuses = [];
     stepTaxi(dt);
@@ -10547,8 +10553,10 @@ diffuseColor.rgb *= kbCloth;`);
         // In its own lane (Drivers: the lane it chose, or on its way across to the next).
         let pos = easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
         // Backing out of its stall in a lot (fleet.mjs PULL): along its back-out, facing the stall.
-        const backing = r0.pull?.phase === "back" && route.startSpot?.back;
-        if (backing) pos = { ...pos, ...alongBackOut(route.startSpot.back, r0.pull.u), spotTurn: true };
+        // (Stood in a stall off a lane with its signal on, before it backs out: in the stall -- docs/135c.)
+        const looking = r0.pull?.phase === "look" && route.startSpot?.back;
+        const backing = (r0.pull?.phase === "back" || looking) && route.startSpot?.back;
+        if (backing) pos = { ...pos, ...alongBackOut(route.startSpot.back, looking ? 0 : r0.pull.u), spotTurn: true };
         Object.assign(base, pos);
         // (Where the rules have it, before the page draws it on from where it was: syncDrawn.)
         base.simX = pos.x; base.simZ = pos.z; base.sim = !r0.jump && !backing;
@@ -10562,7 +10570,7 @@ diffuseColor.rgb *= kbCloth;`);
         // (Out of its spot or its stall the way is its own -- spotTurn -- and nothing is added.)
         if (pos.spotTurn) bodyTurns.delete(r0.id);
         else if (!base.vehicle?.bike) base.yaw = pos.yaw + bodyTurn(r0.id, pos, Boolean(r0.reversing), Boolean(r0.jump), dt, now);
-        base.moving = Math.abs(r0.v) > 0.2 || Boolean(backing && r0.pull.u < 1); base.speed = backing ? PULL.back_speed : Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing || Boolean(backing && r0.pull.u < 1); base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
+        base.moving = Math.abs(r0.v) > 0.2 || Boolean(backing && !looking && r0.pull.u < 1); base.speed = backing && !looking ? PULL.back_speed : Math.abs(r0.v); base.braking = r0.braking; base.signal = r0.signal || 0; base.reversing = r0.reversing || Boolean(backing && !looking && r0.pull.u < 1); base.reason = r0.reason; base.behind = r0.behind; base.held = r0.held || 0;
         vehicles.push(base);
       }
       for (const hit of step.hits) carHit(hit, people);
@@ -12345,6 +12353,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: (For checks: the stand-ins out now and their tally, docs/134.)
     standIns: () => ({ tally: { ...standIns.tally }, out: [...standIns.at.entries()].filter(([, s]) => s.phase !== "off").map(([id, s]) => ({ id, phase: s.phase, u: +s.u.toFixed(2) })), staffIn: [...staffIn] }),
     //: (For checks: the cars pulling out now -- PULL's phase, how long in it, their dodge.)
+    // (One driver's state, for measuring: what it is held by, and how far along its way it is.)
+    driverState: (id) => { const st = district.drivers?.cars?.get(id); return st ? { d: +st.d.toFixed(2), v: +st.v.toFixed(2), blockedBy: st.blockedBy ?? null, pull: st.pull ? st.pull.phase : null, side: st.side ?? null, dodge: +(st.dodge || 0).toFixed(2), signal: st.signal || 0 } : null; },
     pulling: () => { const D0 = district.drivers, out = []; if (!D0?.cars) return out; for (const [id, st] of D0.cars) if (st?.pull) out.push({ id, phase: st.pull.phase, t0: st.pull.t0, d: +st.d.toFixed(2), v: +st.v.toFixed(2), dodge: +(st.dodge || 0).toFixed(2), dodgeTo: +(st.dodgeTo || 0).toFixed(2), signal: st.signal || 0 }); return out; },
     //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)
     wallAt: (x, z) => Boolean(wallAt(x, z)),
@@ -12444,7 +12454,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
-    enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.

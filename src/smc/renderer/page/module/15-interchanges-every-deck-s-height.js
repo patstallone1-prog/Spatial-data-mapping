@@ -891,6 +891,276 @@ function kbIslandsFrom(items, B = ISLAND_BUILD) {
 }
 //: ---- island shapes end ----
 
+//: ---- centre parking (pure) ----
+//: Parking down the middle of a street (docs/135c; the owner at Chestnut and Fillmore, 2026-12-16:
+//: "those sharp cuts of sidewalk around the middle-of-the-street parking ... It needs to be smoothed
+//: out, and cars need to know how to park in these types of spots"). A thin car park mapped between
+//: a street's two halves is a row of stalls along the kerb of the island down the middle. That
+//: island was built from the survey's rings (kbBuildIslands), wedges and saw teeth and all; here it
+//: is laid again as what it is: a strip of one width along the street, a stall row along its kerb,
+//: and at each end of the row an end island as deep as the stalls, its inner side square to the
+//: last stall's line, every corner rounded. Frames: u along the strip, v across it (x east, z south).
+const CENTRE_PARKING = {
+  min_len_m: 30, look_m: 7, centre_share: 0.6, station_m: 0.5, bridge_m: 2.0, run_min_m: 5,
+  width_min_m: 0.6, width_max_m: 2.6, corridor_m: 3, own_share: 0.3,
+  angle_deg: 45, stall_w_m: 2.7, depth_m: 5.2, end_min_m: 1.2, end_gap_m: 0.25, bulb_inset_m: 0.25,
+  fillet_m: 1.0, fillet_in_m: 0.5, arc_steps: 5, edge_step_m: 2, fit_tol_m: 0.25, nose_wider_m: 0.6, nose_max_m: 15,
+};
+//: The strip's frame from its ring (closed or not): its long axis through the middle, with the
+//: ring's extent along it and across it.
+function cpFrame(ring) {
+  const pts = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring;
+  let cx = 0, cz = 0;
+  for (const [x, z] of pts) { cx += x; cz += z; }
+  cx /= pts.length; cz /= pts.length;
+  let sxx = 0, sxz = 0, szz = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2 - cx, mz = (az + bz) / 2 - cz;
+    // (Each side by its length, its direction counted: a long thin ring's long sides decide.)
+    const dx = (bx - ax) / (L || 1), dz = (bz - az) / (L || 1);
+    sxx += dx * dx * L + mx * mx * L * 1e-3; sxz += dx * dz * L + mx * mz * L * 1e-3; szz += dz * dz * L + mz * mz * L * 1e-3;
+  }
+  const th = Math.atan2(2 * sxz, sxx - szz) / 2, ux = Math.cos(th), uz = Math.sin(th);
+  const F = { ox: cx, oz: cz, ux, uz, nx: -uz, nz: ux };
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const [x, z] of pts) { const [u, v] = cpUV(F, x, z); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  return { ...F, u0, u1, v0, v1 };
+}
+function cpUV(F, x, z) { const dx = x - F.ox, dz = z - F.oz; return [dx * F.ux + dz * F.uz, dx * F.nx + dz * F.nz]; }
+function cpXZ(F, u, v) { return [F.ox + F.ux * u + F.nx * v, F.oz + F.uz * u + F.nz * v]; }
+//: Where the line across the frame at ``u`` is inside ``ring``: [[v0, v1]...] in order.
+function cpCross(F, ring, u) {
+  const vs = [];
+  for (let i = 0; i < ring.length; i += 1) {
+    const [au, av] = cpUV(F, ...ring[i]), [bu, bv] = cpUV(F, ...ring[(i + 1) % ring.length]);
+    if ((au <= u) === (bu <= u)) continue;
+    vs.push(av + (bv - av) * (u - au) / (bu - au));
+  }
+  vs.sort((a, b) => a - b);
+  const out = [];
+  for (let k = 0; k + 1 < vs.length; k += 2) out.push([vs[k], vs[k + 1]]);
+  return out;
+}
+//: Across the frame at ``u``, the union of ``rings`` within [lo, hi]: the widest piece, or null.
+function cpSection(F, rings, u, lo = -Infinity, hi = Infinity) {
+  const spans = [];
+  for (const r of rings) for (const [a, b] of cpCross(F, r, u)) { const p = Math.max(a, lo), q = Math.min(b, hi); if (q > p) spans.push([p, q]); }
+  if (!spans.length) return null;
+  spans.sort((a, b) => a[0] - b[0]);
+  let best = null, cur = spans[0].slice();
+  for (let k = 1; k <= spans.length; k += 1) {
+    const s = spans[k];
+    if (s && s[0] <= cur[1] + 0.05) { cur[1] = Math.max(cur[1], s[1]); continue; }
+    if (!best || cur[1] - cur[0] > best[1] - best[0]) best = cur;
+    if (s) cur = s.slice();
+  }
+  return best;
+}
+//: The middle value.
+function cpMedian(list) { const s = list.slice().sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
+//: A least-squares polynomial of degree ``deg`` (0..2) through (us, vs): v(u).
+function cpPoly(us, vs, deg) {
+  const n = us.length;
+  if (!n) return () => 0;
+  const m = Math.min(deg, n - 1) + 1, mu = us.reduce((a, b) => a + b, 0) / n;
+  const A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+  for (let i = 0; i < n; i += 1) {
+    const t = us[i] - mu, p = [1, t, t * t];
+    for (let r = 0; r < m; r += 1) { for (let c = 0; c < m; c += 1) A[r][c] += p[r] * p[c]; A[r][m] += p[r] * vs[i]; }
+  }
+  for (let c = 0; c < m; c += 1) {
+    let piv = c; for (let r = c + 1; r < m; r += 1) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    if (Math.abs(A[c][c]) < 1e-12) return cpPoly(us, vs, c - 1 < 0 ? 0 : c - 1);
+    for (let r = 0; r < m; r += 1) { if (r === c) continue; const k = A[r][c] / A[c][c]; for (let q = c; q <= m; q += 1) A[r][q] -= k * A[c][q]; }
+  }
+  const coef = A.map((row, r) => row[m] / row[r]);
+  return (u) => { const t = u - mu; return coef[0] + (coef[1] || 0) * t + (coef[2] || 0) * t * t; };
+}
+//: A robust fit of ``vs`` along ``us``: a line under 40 m, a gentle curve past that, the points
+//: furthest out dropped and fitted again (a saw tooth or a wedge on one side does not bend it).
+//: { at(u), spread } -- spread: the middle distance of the points kept from it.
+function cpRobustFit(us, vs, tol = CENTRE_PARKING.fit_tol_m) {
+  const span = us.length ? Math.max(...us) - Math.min(...us) : 0, deg = span < 10 ? 0 : span < 40 ? 1 : 2;
+  let keep = us.map((_, i) => i), at;
+  // (Begun from the line through the middle points of its first and last thirds, which a wedge in
+  // between does not move: a least-squares start leant toward it, and kept it.)
+  {
+    const order = keep.slice().sort((i, j) => us[i] - us[j]), n3 = Math.max(1, Math.floor(order.length / 3));
+    const A = order.slice(0, n3), B = order.slice(-n3), ua = cpMedian(A.map((i) => us[i])), ub = cpMedian(B.map((i) => us[i]));
+    const va = cpMedian(A.map((i) => vs[i])), vb = cpMedian(B.map((i) => vs[i]));
+    at = ub - ua > 1e-6 && deg > 0 ? (u) => va + (vb - va) * (u - ua) / (ub - ua) : () => cpMedian(vs);
+  }
+  for (let it = 0; it < 5; it += 1) {
+    const res = keep.map((i) => Math.abs(vs[i] - at(us[i]))), cut = Math.max(tol, 2.5 * cpMedian(res));
+    const next = us.map((_, i) => i).filter((i) => Math.abs(vs[i] - at(us[i])) <= cut);
+    if (next.length < Math.max(3, us.length * 0.4)) break;
+    const same = next.length === keep.length && next.every((i, k) => i === keep[k]);
+    keep = next; at = cpPoly(keep.map((i) => us[i]), keep.map((i) => vs[i]), deg);
+    if (same && it > 0) break;
+  }
+  return { at, spread: cpMedian(keep.map((i) => Math.abs(vs[i] - at(us[i])))), kept: keep.length / Math.max(1, us.length) };
+}
+//: The island down the strip, from what is drawn across it at each station (``sections``:
+//: [{u, lo, hi}], in order): runs of stations with island, gaps under ``bridge_m`` closed, each as
+//: one width along a fitted kerb. ``side``: +1 where the stalls are on the island's high-v side,
+//: -1 the low, 0 none. [{ u0, u1, w, kerb(u), far(u), side }] -- kerb: the edge the stalls are
+//: along (the middle line where there are none), far: the other.
+function cpMedianRuns(sections, side, C = CENTRE_PARKING) {
+  const runs = [];
+  let cur = null;
+  for (const s of sections) {
+    if (cur && s.u - cur.last <= C.bridge_m) { cur.list.push(s); cur.last = s.u; continue; }
+    if (cur) runs.push(cur);
+    cur = { list: [s], last: s.u };
+  }
+  if (cur) runs.push(cur);
+  const out = [];
+  for (const run of runs) {
+    const L = run.list, u0 = L[0].u, u1 = L[L.length - 1].u;
+    if (u1 - u0 < C.run_min_m) continue;
+    const us = L.map((s) => s.u), w = Math.max(C.width_min_m, Math.min(C.width_max_m, cpMedian(L.map((s) => s.hi - s.lo))));
+    const lo = cpRobustFit(us, L.map((s) => s.lo)), hi = cpRobustFit(us, L.map((s) => s.hi));
+    // The steadier edge is the island's; the other is that less (or more) its one width.
+    const loRef = lo.spread * (2 - lo.kept) <= hi.spread * (2 - hi.kept);
+    const low = loRef ? lo.at : (u) => hi.at(u) - w, high = loRef ? (u) => lo.at(u) + w : hi.at;
+    const kerb = side > 0 ? high : side < 0 ? low : (u) => (low(u) + high(u)) / 2, far = side > 0 ? low : side < 0 ? high : low;
+    out.push({ u0, u1, w, low, high, kerb, far, side });
+  }
+  return out;
+}
+//: A stall row along run ``R``'s kerb, on its side, between u ``a`` and ``b`` (the stalls' corners
+//: inside): angled stalls ``angle_deg`` to the kerb, leaning ``lean`` (+1: their heads further on in
+//: u -- the traffic beside runs toward +u). ``ok(stall)`` may refuse a stall. Returns the stalls
+//: [{ u, corners: [[u, v] x 4: foot, foot, head, head], centre: [u, v], dir: [du, dv] (foot to
+//: head, unit) }] in order of u.
+function cpStallRow(R, a, b, lean, ok = () => true, C = CENTRE_PARKING) {
+  const th = C.angle_deg * Math.PI / 180, D = C.depth_m, P = C.stall_w_m / Math.sin(th), shift = lean * D / Math.tan(th), s = R.side;
+  const out = [];
+  if (!s) return out;
+  const lowShift = Math.min(0, shift), highShift = Math.max(0, shift);
+  for (let u = a - lowShift; u + P + highShift <= b + 1e-9; u += P) {
+    const kh = (q) => R.kerb(q);
+    const corners = [[u, kh(u + D * 0) + s * D], [u + P, kh(u + P) + s * D], [u + P + shift, kh(u + P + shift)], [u + shift, kh(u + shift)]];
+    const centre = [u + P / 2 + shift / 2, kh(u + P / 2 + shift / 2) + s * D / 2];
+    const len = Math.hypot(shift, D), dir = [shift / len, -s * D / len];
+    const stall = { u, corners, centre, dir };
+    if (ok(stall)) out.push(stall);
+  }
+  return out;
+}
+//: The rows of consecutive stalls in ``stalls`` (one pitch apart).
+function cpRows(stalls, C = CENTRE_PARKING) {
+  const P = C.stall_w_m / Math.sin(C.angle_deg * Math.PI / 180), rows = [];
+  for (const q of stalls) {
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(q.u - last[last.length - 1].u - P) < 0.05) last.push(q); else rows.push([q]);
+  }
+  return rows;
+}
+//: Island run ``R`` as one outline in (u, v): its band from u0 to u1, and at each end of each stall
+//: row that comes within ``near`` of the run's end an end island over the stalls' depth, its inner
+//: side along the end stall's line ``end_gap_m`` clear of it. Corners rounded (cpFillet).
+function cpIslandOutline(R, rows, C = CENTRE_PARKING, near = 8, square = null) {
+  const s = R.side || 1, D = C.depth_m - C.bulb_inset_m, step = C.edge_step_m, edge = R.side ? R.kerb : R.high;
+  const first = rows.length ? rows[0][0] : null, lastRow = rows.length ? rows[rows.length - 1] : null, last = lastRow ? lastRow[lastRow.length - 1] : null;
+  const g = C.end_gap_m;
+  // (Each stall's corners: foot a, foot b, head b, head a.)
+  // (No end island where the run meets the survey's nose: the nose is the end there -- ``square``.)
+  const lowBulb = R.side && first && !square?.low && Math.min(first.corners[0][0], first.corners[3][0]) - R.u0 < near ? first : null;
+  const highBulb = R.side && last && !square?.high && R.u1 - Math.max(last.corners[1][0], last.corners[2][0]) < near ? last : null;
+  const kerbPts = [], farPts = [];
+  const along = (a, b, f, list) => { const n = Math.max(1, Math.ceil(Math.abs(b - a) / step)); for (let k = 0; k <= n; k += 1) { const u = a + (b - a) * k / n; list.push([u, f(u)]); } };
+  // The far side, low u to high.
+  along(R.u0, R.u1, R.far, farPts);
+  // The kerb side, high u to low, with the end islands stepped out over the stalls' depth.
+  const out = [...farPts];
+  const kerbTo = (u) => [u, edge(u)];
+  if (highBulb) {
+    const [fb, hb] = [highBulb.corners[1], highBulb.corners[2]];
+    // From the run's end across the full depth, back along the foot line, up the stall's line.
+    const footU = fb[0] + g, headU = hb[0] + g;
+    out.push([R.u1, edge(R.u1) + s * D], [footU, edge(footU) + s * D]);
+    out.push(kerbTo(headU));
+    along(headU, lowBulb ? lowBulb.corners[3][0] - g : R.u0, edge, kerbPts);
+  } else along(R.u1, lowBulb ? lowBulb.corners[3][0] - g : R.u0, edge, kerbPts);
+  // (along from high to low: a > b handled by the step sign.)
+  out.push(...kerbPts.filter((p, i) => i > 0 || !highBulb));
+  if (lowBulb) {
+    const [fa] = [lowBulb.corners[0]];
+    const footU = fa[0] - g;
+    out.push([footU, edge(footU) + s * D], [R.u0, edge(R.u0) + s * D]);
+  }
+  // (No repeated points.)
+  const clean = out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-3);
+  if (clean.length > 2 && Math.hypot(clean[0][0] - clean[clean.length - 1][0], clean[0][1] - clean[clean.length - 1][1]) < 1e-3) clean.pop();
+  // (An end that meets the survey's own nose there -- ``square`` {low, high} -- is left square, the
+  // two laid edge to edge: rounded, a notch opened between them.)
+  const sharp = square && (square.low || square.high) ? ([u]) => (square.low && Math.abs(u - R.u0) < 1e-6) || (square.high && Math.abs(u - R.u1) < 1e-6) : null;
+  return cpFillet(clean, C, sharp);
+}
+//: A nose kept past a run's end, as a clean shape: the hull of the survey's piece (its outline is
+//: a traced one, notched), every corner rounded but those on the line it meets the run along
+//: (``a``, ``b``: the cuts, u; NaN where the piece ends as the survey drew it).
+function cpNose(F, piece, a, b, C = CENTRE_PARKING) {
+  const pts = piece.map((p) => [p[0], p[1]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (let i = pts.length - 1; i >= 0; i -= 1) { const p = pts[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  const hull = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+  if (hull.length < 3) return [];
+  const onCut = (p) => { const u = cpUV(F, p[0], p[1])[0]; return Math.abs(u - a) < 0.05 || Math.abs(u - b) < 0.05; };
+  return cpFillet(hull, C, onCut);
+}
+//: ``ring`` (x/z) cut to the slab ``a`` <= u <= ``b`` of frame ``F``: the part of an island beyond a
+//: run's end (its nose at a crossing), kept as the survey drew it. Empty when nothing is left.
+function cpClipU(F, ring, a, b) {
+  const clip = (pts, keep, cut) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i += 1) {
+      const P = pts[i], Q = pts[(i + 1) % pts.length], kp = keep(P), kq = keep(Q);
+      if (kp) out.push(P);
+      if (kp !== kq) out.push(cut(P, Q));
+    }
+    return out;
+  };
+  const uOf = (p) => cpUV(F, p[0], p[1])[0];
+  const at = (u0) => (P, Q) => { const up = uOf(P), uq = uOf(Q), t = (u0 - up) / (uq - up || 1e-9); return [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]; };
+  let r = clip(ring, (p) => uOf(p) >= a - 1e-9, at(a));
+  if (r.length > 2) r = clip(r, (p) => uOf(p) <= b + 1e-9, at(b));
+  return r.length > 2 ? r : [];
+}
+//: A ring (u, v) with each corner rounded: a convex corner by ``fillet_m``, a concave one by
+//: ``fillet_in_m``, either no more than a little under half its shorter side allows.
+function cpFillet(ring, C = CENTRE_PARKING, sharp = null) {
+  const n = ring.length, out = [];
+  let area = 0;
+  for (let i = 0; i < n; i += 1) { const p = ring[i], q = ring[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const ccw = area > 0 ? 1 : -1;
+  for (let i = 0; i < n; i += 1) {
+    const P = ring[i], A = ring[(i - 1 + n) % n], B = ring[(i + 1) % n];
+    const l1 = Math.hypot(P[0] - A[0], P[1] - A[1]), l2 = Math.hypot(B[0] - P[0], B[1] - P[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const d1 = [(P[0] - A[0]) / l1, (P[1] - A[1]) / l1], d2 = [(B[0] - P[0]) / l2, (B[1] - P[1]) / l2];
+    const cross = d1[0] * d2[1] - d1[1] * d2[0], dot = d1[0] * d2[0] + d1[1] * d2[1], phi = Math.atan2(Math.abs(cross), dot);
+    if (phi < 0.12 || (sharp && sharp(P))) { out.push(P); continue; }
+    const convex = cross * ccw > 0, want = convex ? C.fillet_m : C.fillet_in_m;
+    let t = want * Math.tan(phi / 2);
+    t = Math.min(t, 0.45 * Math.min(l1, l2));
+    const r = t / Math.tan(phi / 2);
+    if (!(r > 0.02)) { out.push(P); continue; }
+    const a = [P[0] - d1[0] * t, P[1] - d1[1] * t];
+    // The centre: from a, square to d1, toward the turn.
+    const turn = cross > 0 ? 1 : -1, c = [a[0] - d1[1] * r * turn, a[1] + d1[0] * r * turn];
+    const a0 = Math.atan2(a[1] - c[1], a[0] - c[0]), sweep = turn * phi, m = C.arc_steps;
+    for (let k = 0; k <= m; k += 1) { const ang = a0 + sweep * k / m; out.push([c[0] + r * Math.cos(ang), c[1] + r * Math.sin(ang)]); }
+  }
+  return out;
+}
+//: ---- centre parking end ----
+
+
 //: The evidence of the region's islands, in page x/z: [{ id, ring, source, poles: [[x, z]],
 //: pads: [{ corners, at }] }] -- each ring of the islands file and each closed mapped divider,
 //: with the lights and signals standing on or by it and the crossings landing on it.
@@ -1141,9 +1411,218 @@ async function kbBuildIslands(B = ISLAND_BUILD) {
   }
   return out;
 }
+//: The centre parking strips found (kbCentreParking, docs/135c), by their car park's way:
+//: { stalls: [{x, z, yaw, angled, centre, tx, tz, side}], stripes, bands: [[x, z]...], runs }.
+//: Module 14 addParkingLot lays a strip's stalls from here; the living city's lanes keep off its
+//: bands (module 29 parkingBands).
+var CENTRE_PARKING_STRIPS = new Map();
+var centreParkingStats = { lots: 0, strips: 0, shapesIn: 0, islandsOut: 0, runs: 0, stalls: 0, endIslands: 0, refused: {} };
+const CENTRE_PARKING_OFF = /[?&]centreparking=off\b/.test(globalThis.location?.search || "") || globalThis.__kerbsideCentreParking1217 === false;
+function kbCentreParking(islands, C = CENTRE_PARKING) {
+  if (CENTRE_PARKING_OFF || !Array.isArray(islands)) return islands;
+  const toXZ = ([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; };
+  const refuse = (why) => { centreParkingStats.refused[why] = (centreParkingStats.refused[why] || 0) + 1; };
+  const road = (x, z, slack = 0) => insideCarriageway(x, z, slack);
+  const shapeBox = (r) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } return b; };
+  const taken = new Set();
+  let out = islands.slice();
+  for (const way of DATA.ways || []) {
+    if (way.kind !== "parking_lot" || !way.points || way.points.length < 4) continue;
+    const ring = way.points.map(toXZ);
+    const closed = ring.length > 1 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) < 0.01 ? ring : [...ring, ring[0]];
+    if (typeof parkingStripWidth !== "function" || !(parkingStripWidth(closed) <= PARKING_STRIP_MAX_M)) continue;
+    const open = closed.slice(0, -1), F = cpFrame(open);
+    if (F.u1 - F.u0 < C.min_len_m) continue;
+    centreParkingStats.lots += 1;
+    // Down the middle of a street: roadway out from both its long sides (before any building)
+    // at most stations along it.
+    const lotAt = (u) => { const sec = cpCross(F, open, Math.min(F.u1 - 0.05, Math.max(F.u0 + 0.05, u))); return sec.length ? [sec[0][0], sec[sec.length - 1][1]] : null; };
+    let n = 0, both = 0;
+    for (let u = F.u0 + (F.u1 - F.u0) * 0.1; u <= F.u1 - (F.u1 - F.u0) * 0.1; u += 4) {
+      const span = lotAt(u);
+      if (!span) continue;
+      n += 1;
+      const roadOut = (v0, dir) => { for (let t = 0.5; t <= C.look_m; t += 0.5) { const [x, z] = cpXZ(F, u, v0 + dir * t); if (buildingAt(x, z)) return false; if (road(x, z)) return true; } return false; };
+      if (roadOut(span[0], -1) && roadOut(span[1], 1)) both += 1;
+    }
+    if (!n || both / n < C.centre_share) { refuse("not_centre"); continue; }
+    // The island down it: the shapes built that lie mostly in its corridor.
+    const corridor = (u) => { const s = lotAt(u); return s ? [s[0] - C.corridor_m, s[1] + C.corridor_m] : null; };
+    const inCorridor = (x, z) => { const [u, v] = cpUV(F, x, z); if (u < F.u0 - 2 || u > F.u1 + 2) return false; const c = corridor(u); return Boolean(c && v >= c[0] && v <= c[1]); };
+    const mine = [];
+    for (const isl of out) for (const s of isl.shapes) {
+      if (taken.has(s)) continue;
+      const b = shapeBox(s);
+      if (b[2] < Math.min(...open.map((p) => p[0])) - 10 || b[0] > Math.max(...open.map((p) => p[0])) + 10 || b[3] < Math.min(...open.map((p) => p[1])) - 10 || b[1] > Math.max(...open.map((p) => p[1])) + 10) continue;
+      let all = 0, inside = 0;
+      for (let x = b[0] + 0.25; x < b[2]; x += 0.5) for (let z = b[1] + 0.25; z < b[3]; z += 0.5) if (kbInRing(x, z, s)) { all += 1; if (inCorridor(x, z)) inside += 1; }
+      if (all && inside / all >= C.own_share) mine.push({ isl, s });
+    }
+    if (!mine.length) { refuse("no_island"); continue; }
+    const shapes = mine.map((m) => m.s);
+    // What is drawn across it, station by station, within the corridor.
+    const sections = [];
+    for (let u = F.u0 - 10; u <= F.u1 + 10; u += C.station_m) {
+      const c = corridor(u);
+      if (!c) continue;
+      const sec = cpSection(F, shapes, u, c[0], c[1]);
+      if (sec && sec[1] - sec[0] > 0.2) sections.push({ u, lo: sec[0], hi: sec[1] });
+    }
+    // Which side of the island the stalls are: the side the car park reaches out over by a stall's
+    // room, with traffic beyond it.
+    const room = (u, lo, hi, s) => { const span = lotAt(u); if (!span) return false; return s > 0 ? span[1] - hi >= 2.5 : lo - span[0] >= 2.5; };
+    let hiRoom = 0, loRoom = 0;
+    for (const q of sections) { if (room(q.u, q.lo, q.hi, 1)) hiRoom += 1; if (room(q.u, q.lo, q.hi, -1)) loRoom += 1; }
+    const side = Math.max(hiRoom, loRoom) >= sections.length * 0.3 ? (hiRoom >= loRoom ? 1 : -1) : 0;
+    const runs = cpMedianRuns(sections, side, C);
+    if (!runs.length) { refuse("no_run"); continue; }
+    // The traffic beside the stalls: the one-way's way, or (two-way) the way that keeps the strip
+    // on its left. lean +1: it runs toward +u.
+    let lean = side || 1;
+    if (side) {
+      const R0 = runs.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a)), um = (R0.u0 + R0.u1) / 2;
+      const [sx, sz] = cpXZ(F, um, R0.kerb(um) + side * (C.depth_m + 1.6));
+      const lane = typeof carriagewaySourceAt === "function" ? carriagewaySourceAt(sx, sz, 0.5) : null;
+      const dir = lane && typeof travelAlong === "function" ? travelAlong(lane.source, sx, sz) : null;
+      if (dir) lean = dir[0] * F.ux + dir[1] * F.uz >= 0 ? 1 : -1;
+    }
+    const others = out.flatMap((i) => i.shapes).filter((s) => !shapes.includes(s));
+    const onOther = (x, z) => others.some((s) => kbInRing(x, z, s));
+    // The survey's island beyond the runs -- its noses at the crossings, wider than a median, with
+    // the lights and the racks on them -- kept as drawn, each an island of its own; a run's end
+    // that meets one is left square.
+    const noses = [];
+    if (globalThis.__kerbsideCentreNoses1217 !== false) {
+      // (A nose: from a run's end inward, as long as the island drawn there is wider than the run
+      // by more than ``nose_wider_m`` -- the refuge at a crossing -- and no further than
+      // ``nose_max_m``. A wedge out into the stalls in the middle of a block is not one.)
+      for (const R of runs) {
+        const inRun = sections.filter((q) => q.u >= R.u0 - 1e-6 && q.u <= R.u1 + 1e-6), wide = (q) => q.hi - q.lo > R.w + C.nose_wider_m;
+        let lo = R.u0, hi = R.u1;
+        for (const q of inRun) { if (q.u - R.u0 > C.nose_max_m || !wide(q)) break; lo = q.u + C.station_m / 2; }
+        for (let k = inRun.length - 1; k >= 0; k -= 1) { const q = inRun[k]; if (R.u1 - q.u > C.nose_max_m || !wide(q)) break; hi = q.u - C.station_m / 2; }
+        if (hi - lo > C.min_len_m / 3) { R.u0 = lo; R.u1 = hi; }
+      }
+      const cover = runs.map((R) => [R.u0, R.u1]).sort((p, q) => p[0] - q[0]);
+      for (const sh of shapes) {
+        const us = sh.map(([x, z]) => cpUV(F, x, z)[0]), su0 = Math.min(...us), su1 = Math.max(...us);
+        let from = su0;
+        for (const [a, b] of [...cover, [Infinity, Infinity]]) {
+          const to = Math.min(a, su1);
+          if (to - from > 0.3) {
+            // (Square only along a cut -- where a run goes on -- not at the survey's own tip.)
+            const clipped = cpClipU(F, sh, from, to), piece = clipped.length > 2 ? cpNose(F, clipped, from > su0 + 1e-6 ? from : NaN, to < su1 - 1e-6 ? to : NaN, C) : [];
+            if (piece.length > 2 && Math.abs(kbRingArea(piece)) >= 1 && kbRingSimple(piece)) noses.push({ ring: kbRingArea(piece) < 0 ? piece.reverse() : piece, a: from, b: to });
+          }
+          from = Math.max(from, b);
+          if (from >= su1) break;
+        }
+      }
+    }
+    centreParkingStats.noses = (centreParkingStats.noses || 0) + noses.length;
+    const rings = [], stalls = [], stripes = [], bands = [];
+    for (const R of runs) {
+      const ok = (q) => {
+        const W = q.corners.map(([u, v]) => cpXZ(F, u, v)), Cn = cpXZ(F, ...q.centre);
+        if (typeof stallOverCrossingOrJunction === "function" && stallOverCrossingOrJunction(W, Cn)) { refuse("stall_crossing"); return false; }
+        if ([...W, Cn].some(([x, z]) => onOther(x, z) || buildingAt(x, z) || (pavementTopAt(x, z) || 0) > 0.1)) { refuse("stall_ground"); return false; }
+        // Traffic beyond its foot: it is entered from a lane.
+        const fu = (q.corners[0][0] + q.corners[1][0]) / 2, [fx, fz] = cpXZ(F, fu, R.kerb(fu) + R.side * (C.depth_m + 1.2));
+        if (!road(fx, fz, -0.5)) { refuse("stall_no_lane"); return false; }
+        // Its head on the car park (or the island's own kerb).
+        const hu = (q.corners[2][0] + q.corners[3][0]) / 2, [hx, hz] = cpXZ(F, hu, R.kerb(hu) + R.side * 0.4);
+        if (!kbInRing(hx, hz, open) && kbRingDist(hx, hz, open) > 0.8) { refuse("stall_off_lot"); return false; }
+        return true;
+      };
+      const row = R.side ? cpStallRow(R, R.u0 + C.end_min_m, R.u1 - C.end_min_m, lean, ok, C) : [];
+      const rows = cpRows(row, C);
+      const square = { low: noses.some((n) => Math.abs(n.b - R.u0) < 1e-6), high: noses.some((n) => Math.abs(n.a - R.u1) < 1e-6) };
+      let ring = cpIslandOutline(R, rows, C, 8, square).map(([u, v]) => cpXZ(F, u, v));
+      if (kbRingArea(ring) < 0) ring = ring.reverse();
+      if (ring.length < 3 || !kbRingSimple(ring)) { refuse("outline"); continue; }
+      rings.push(ring);
+      centreParkingStats.runs += 1;
+      for (const r of rows) {
+        const first = r[0], last = r[r.length - 1];
+        if (Math.min(first.corners[0][0], first.corners[3][0]) - R.u0 < 8) centreParkingStats.endIslands += 1;
+        if (R.u1 - Math.max(last.corners[1][0], last.corners[2][0]) < 8) centreParkingStats.endIslands += 1;
+        bands.push([first.corners[3], first.corners[0], last.corners[1], last.corners[2]].map(([u, v]) => cpXZ(F, u, v)));
+        r.forEach((q, k) => {
+          const W = q.corners.map(([u, v]) => cpXZ(F, u, v));
+          stripes.push([...W[0], ...W[3]]);
+          if (k === r.length - 1) stripes.push([...W[1], ...W[2]]);
+          const [cx, cz] = cpXZ(F, ...q.centre), fx = F.ux * q.dir[0] + F.nx * q.dir[1], fz = F.uz * q.dir[0] + F.nz * q.dir[1];
+          stalls.push({ x: cx, z: cz, yaw: Math.atan2(-fx, -fz), angled: true, centre: true, tx: F.ux * lean, tz: F.uz * lean, depth: C.depth_m });
+        });
+      }
+    }
+    if (!rings.length) continue;
+    // The island's shapes laid again: the strip's own replaced by its runs, each an island of its own.
+    for (const s of shapes) taken.add(s);
+    const from = mine[0].isl, next = [];
+    for (const isl of out) {
+      const keep = isl.shapes.filter((s) => !shapes.includes(s));
+      if (keep.length === isl.shapes.length) { next.push(isl); continue; }
+      centreParkingStats.shapesIn += isl.shapes.length - keep.length;
+      if (!keep.length) { centreParkingStats.islandsOut += 1; continue; }
+      if (keep.length === 1) { next.push({ ...isl, shapes: keep, outline: keep[0], box: shapeBox(keep[0]), sides: [keep[0].length] }); continue; }
+      // (Each piece left an island of its own, its outline its shape: the old outline still drew
+      // the strip's wedge -- the kerb grid, the skirts and the joined shape went by it, and the
+      // ground under the road showed through where it had been. docs/135c.)
+      const owner = (x, z) => {
+        let best = 0, bd = Infinity;
+        keep.forEach((ring, j) => { if (bd > 0 && kbInRing(x, z, ring)) { best = j; bd = 0; return; }
+          const b = shapeBox(ring), d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])); if (d < bd) { bd = d; best = j; } });
+        return best;
+      };
+      keep.forEach((ring, j) => next.push({ ...isl, id: `${isl.id}~${j}`, shapes: [ring], outline: ring, box: shapeBox(ring), sides: [ring.length],
+        poles: (isl.poles || []).filter(([x, z]) => owner(x, z) === j),
+        pads: (isl.pads || []).filter((pad) => owner(pad.corners.reduce((a, c) => a + c[0], 0) / pad.corners.length, pad.corners.reduce((a, c) => a + c[1], 0) / pad.corners.length) === j) }));
+    }
+    // (Each pole to the piece it is on, or the nearest: a light by the old kerb is moved onto an
+    // island laid by the transfer, docs/135a, not lost. A crossing's pad to the piece it lies on.)
+    const pieces = [...rings.map((ring, k) => ({ ring, id: `${from.id}~centre${k}`, centre: true })), ...noses.map((n, k) => ({ ring: n.ring, id: `${from.id}~nose${k}`, centre: false }))];
+    const pieceOf = (x, z) => {
+      let best = 0, bd = Infinity;
+      pieces.forEach((pc, j) => { const d = kbInRing(x, z, pc.ring) ? 0 : kbRingDist(x, z, pc.ring); if (d < bd) { bd = d; best = j; } });
+      return best;
+    };
+    const poles = [...new Set(mine.flatMap((m) => m.isl.poles || []))], pads = [...new Set(mine.flatMap((m) => m.isl.pads || []))];
+    pieces.forEach((pc, j) => {
+      next.push({ id: pc.id, shapes: [pc.ring], outline: pc.ring, box: shapeBox(pc.ring), source: `${from.source}+centre_parking`, centreParking: pc.centre,
+        poles: poles.filter(([x, z]) => pieceOf(x, z) === j),
+        pads: pads.filter((p) => p.corners.every(([x, z]) => kbInRing(x, z, pc.ring))), fit: 1, sides: [pc.ring.length] });
+    });
+    out = next;
+    CENTRE_PARKING_STRIPS.set(way, { stalls, stripes, bands, rings, lean, side, frame: F, lot: open });
+    centreParkingStats.strips += 1;
+    centreParkingStats.stalls += stalls.length;
+  }
+  return out;
+}
 var KB_ISLAND_EVIDENCE_RINGS = [];
-const KB_ISLANDS = await kbBuildIslands();
+// (The islands down the middle of a street beside its parking, laid again as a strip: kbCentreParking.)
+const KB_ISLANDS = kbCentreParking(await kbBuildIslands());
 window.kerbsideIslandBuild = () => ({ ...kbIslandStats, islands: KB_ISLANDS.map((i) => ({ id: i.id, source: i.source, sides: i.sides, fit: i.fit, poles: i.poles.length, pads: i.pads.length, box: i.box.map((v) => +v.toFixed(1)) })) });
+//: Where a parking strip down the middle of a street was laid again and no island stands now --
+//: stall or lane (within ``reach`` of its lot: the old island's kerb could stand a little past it).
+//: What the old island left there -- the pavement under its ring and the cells along its kerb,
+//: the gutter along it -- showed as a jagged pale slab and teeth beside the island laid. docs/135c.
+function centreParkingFreedAt(x, z, reach = 0) {
+  if (typeof CENTRE_PARKING_STRIPS === "undefined" || !CENTRE_PARKING_STRIPS.size || globalThis.__kerbsideCentreParkingStale1217 === false) return false;
+  for (const strip of CENTRE_PARKING_STRIPS.values()) {
+    if (!strip.box) { const all = [strip.lot, ...strip.rings].flat(); strip.box = [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1]))]; }
+    const b = strip.box;
+    if (x < b[0] - reach || x > b[2] + reach || z < b[1] - reach || z > b[3] + reach) continue;
+    // (On its lot -- or, for the low layers, within ``reach`` of the lot or of an island laid on it:
+    // the old island's kerb on the far side ran a little past the lot.)
+    if (!kbInRing(x, z, strip.lot) && !(reach > 0 && (kbRingDist(x, z, strip.lot) <= reach || strip.rings.some((r) => kbRingDist(x, z, r) <= reach)))) continue;
+    return !kbNearestIsland(x, z, 0.05);
+  }
+  return false;
+}
+//: (For checks: the centre parking strips laid -- docs/135c.)
+window.kerbsideCentreParking = () => ({ ...centreParkingStats, refused: { ...centreParkingStats.refused }, strips: [...CENTRE_PARKING_STRIPS.values()].map((c) => ({ stalls: c.stalls.length, runs: c.rings.length, lean: c.lean, side: c.side, rings: c.rings.map((r) => r.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)])), bands: c.bands })) });
 //: Every island shape as x/z rings with their bounds: [{ ring, x0, z0, x1, z1, island }].
 const SURVEYED_ISLANDS = KB_ISLANDS.flatMap((island) => island.shapes.map((ring) => ({ ring, island,
   x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
@@ -1179,7 +1658,11 @@ function surveyedIslandAt(x, z) {
 //: furniture set on it were left there, on the roadway. A point is in such a place when it is in
 //: an evidence ring, more than ``KB_STALE_SLACK_M`` from the island built, and on no island.
 const KB_STALE_SLACK_M = 0.35, KB_STALE_BAND_M = 1.6;
-const KB_STALE_RINGS = [...KB_ISLAND_EVIDENCE_RINGS, ...(typeof RAW_ISLAND_RINGS !== "undefined" ? RAW_ISLAND_RINGS : [])].filter((ring) => ring.length > 2).map((ring) => ({ ring,
+// (With the parking strips down the middle laid again, docs/135c: their ground beside the island
+// laid is stall or lane now, and what the old island left on it -- the crossing's landing, its low
+// pavement -- is a scrap as anywhere an island was said to be.)
+const KB_STALE_RINGS = [...KB_ISLAND_EVIDENCE_RINGS, ...(typeof RAW_ISLAND_RINGS !== "undefined" ? RAW_ISLAND_RINGS : []),
+  ...(globalThis.__kerbsideCentreParkingStale1217 === false ? [] : [...CENTRE_PARKING_STRIPS.values()].map((s) => s.lot))].filter((ring) => ring.length > 2).map((ring) => ({ ring,
   x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])),
   z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
 var kbStaleStats = { furnitureMoved: 0, furnitureOff: 0, trianglesCut: 0, pathsCut: 0 };
@@ -1285,6 +1768,302 @@ window.kerbsideStaleIslands = () => ({ ...kbStaleStats, rings: KB_STALE_RINGS.le
 window.kerbsideStaleIslandAt = (x, z) => ({ stale: kbStaleIslandAt(x, z), inRings: KB_STALE_RINGS.filter((s) => pointInRing(x, z, s.ring)).length,
   nearRings: KB_STALE_RINGS.filter((s) => kbRingDist(x, z, s.ring) < 4).map((s) => ({ n: s.ring.length, d: +kbRingDist(x, z, s.ring).toFixed(2), inside: pointInRing(x, z, s.ring) })).slice(0, 8),
   island: kbNearestIsland(x, z, 10)?.d ?? null, joined: typeof joinedIslandAt === "function" ? joinedIslandAt(x, z, KB_STALE_SLACK_M) : null });
+// ---- the transfer onto the islands built (docs/135a) ----
+//
+// The island built is where it stands; the rings it was drawn from are not (kbStaleIslandAt).
+// What stands on the street and was put there by a ring, a kerb or a record from before the
+// island was built is carried over to it here, at the last moment each thing is placed, by one
+// rule for every kind:
+//
+//   * On an island built: it stays, at least ``KB_TRANSFER.inset_m`` in from its kerb.
+//   * On the roadway as the islands built leave it (kbRoadwayAt: a carriageway, a junction's box,
+//     or where an island was said to be and is not): onto the nearest island built -- within
+//     ``stale_reach_m`` where an island was said to be, within ``near_m`` anywhere else (a sign
+//     the inventory puts a step into the lane beside an island is the island's). Otherwise it is
+//     the roadway's, and goes to the kerb by the kerb's own rules.
+//   * A plate on an island faces the traffic that comes at it (kbtFaceYaw): the lane beside it,
+//     or at a nose, the lane whose traffic meets that nose first.
+//   * A stop's shelter or bench on an island fits wholly on it, square to the kerb the bus pulls
+//     up to (kbtFitRect); one that does not fit there is not put up there.
+//: ---- island transfer (pure) ----
+const KB_TRANSFER = { inset_m: 0.45, stale_reach_m: 14, near_m: 3, lane_look_m: 9, nose_share: 0.55, fit_clear_m: 0.2, fit_slide_m: 12 };
+function kbtInRing(x, z, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, zi] = r[i], [xj, zj] = r[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+function kbtEdgeDist(x, z, r) {
+  let d = Infinity;
+  for (let i = 0; i < r.length; i += 1) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+    const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+    d = Math.min(d, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return d;
+}
+//: The nearest side of ``r`` to (x, z): { a, b, t, p: [x, z], d, ux, uz, nx, nz } -- (nx, nz) the
+//: way into the ring from that side.
+function kbtNearestSide(x, z, r) {
+  let best = null;
+  for (let i = 0; i < r.length; i += 1) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+    if (ll < 1e-10) continue;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)), px = a[0] + dx * t, pz = a[1] + dz * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (best && d >= best.d) continue;
+    const L = Math.sqrt(ll), ux = dx / L, uz = dz / L;
+    // Into the ring: the side of the edge its middle's neighbour lies on.
+    const mx = a[0] + dx / 2, mz = a[1] + dz / 2, s = kbtInRing(mx - uz * 0.05, mz + ux * 0.05, r) ? 1 : -1;
+    best = { a, b, t, p: [px, pz], d, ux, uz, nx: -uz * s, nz: ux * s, L, i };
+  }
+  return best;
+}
+//: (x, z) put on ring ``r``, ``inset`` in from its nearest kerb (or as far in as the ring is
+//: wide), and kept that far from every other side it can be. Null for an empty ring.
+function kbtInset(x, z, r, inset) {
+  if (kbtInRing(x, z, r) && kbtEdgeDist(x, z, r) >= inset - 1e-6) return [x, z];
+  const side = kbtNearestSide(x, z, r);
+  if (!side) return null;
+  // Straight in from the nearest kerb first; at a corner (or a nose) the other side is near too,
+  // so the nearest spot round it that is ``inset`` clear of every side; else the clearest.
+  let best = null, bestD = -1, bestGo = Infinity;
+  const consider = (qx, qz) => {
+    if (!kbtInRing(qx, qz, r)) return;
+    const d = kbtEdgeDist(qx, qz, r), go = Math.hypot(qx - x, qz - z);
+    if (d >= inset - 1e-6) { if (bestD < inset - 1e-6 || go < bestGo) { best = [qx, qz]; bestD = d; bestGo = go; } }
+    else if (bestD < inset - 1e-6 && d > bestD) { best = [qx, qz]; bestD = d; }
+  };
+  consider(side.p[0] + side.nx * inset, side.p[1] + side.nz * inset);
+  if (bestD >= inset - 1e-6) return best;
+  for (const k of [1, 1.5, 2, 3, 4, 6]) for (let a = 0; a < 24; a += 1) {
+    const th = (a * Math.PI) / 12;
+    consider(side.p[0] + Math.cos(th) * inset * k, side.p[1] + Math.sin(th) * inset * k);
+  }
+  if (best) return best;
+  for (const k of [0.6, 0.4, 0.25, 0.1]) consider(side.p[0] + side.nx * inset * k, side.p[1] + side.nz * inset * k);
+  if (best) return best;
+  let cx = 0, cz = 0;
+  for (const [px, pz] of r) { cx += px; cz += pz; }
+  return [cx / r.length, cz / r.length];
+}
+//: The long way of ring ``r``: { cx, cz, ux, uz, half } (its middle, its axis, half its length).
+function kbtAxis(r) {
+  let cx = 0, cz = 0;
+  for (const [x, z] of r) { cx += x; cz += z; }
+  cx /= r.length; cz /= r.length;
+  let sxx = 0, sxz = 0, szz = 0;
+  for (const [x, z] of r) { sxx += (x - cx) ** 2; sxz += (x - cx) * (z - cz); szz += (z - cz) ** 2; }
+  const th = Math.atan2(2 * sxz, sxx - szz) / 2, ux = Math.cos(th), uz = Math.sin(th);
+  let lo = Infinity, hi = -Infinity;
+  for (const [x, z] of r) { const a = (x - cx) * ux + (z - cz) * uz; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+  return { cx: cx + ux * (lo + hi) / 2, cz: cz + uz * (lo + hi) / 2, ux, uz, half: (hi - lo) / 2 };
+}
+//: The way traffic travels at (x, z) on a carriageway piece [ax, az, bx, bz] of a way that is
+//: one-way ``sign`` (1 along the piece, -1 against it, 0 both ways: then it keeps right -- along
+//: the piece on its right-hand side; x east, z south).
+function kbtTravel(seg, sign, x, z) {
+  const [ax, az, bx, bz] = seg, L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
+  if (sign) return [dx * sign, dz * sign];
+  return (x - ax) * -dz + (z - az) * dx > 0 ? [dx, dz] : [-dx, -dz];
+}
+//: The yaw a plate at (x, z) on island shape ``r`` is turned to (its face's normal is
+//: (sin yaw, cos yaw)): toward the traffic coming at it. ``lanes``: [{ t: [tx, tz], d }] -- the
+//: traffic beside it, each the way it travels and how far off it runs. Near an end of the
+//: island (beyond ``nose_share`` of its half length from the middle), the lane whose traffic
+//: comes at that end; else the nearest lane. ``yaw`` (as it was) is kept where it already faces
+//: one of the lanes' oncoming traffic (within 60 degrees). Null where no lane is beside it.
+function kbtFaceYaw(x, z, r, lanes, yaw = null, T = KB_TRANSFER) {
+  if (!lanes || !lanes.length) return null;
+  if (Number.isFinite(yaw)) {
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    if (lanes.some((l) => nx * l.t[0] + nz * l.t[1] < -0.5)) return yaw;
+  }
+  const ax = kbtAxis(r), along = (x - ax.cx) * ax.ux + (z - ax.cz) * ax.uz;
+  let pick = null;
+  if (ax.half > 1 && Math.abs(along) > T.nose_share * ax.half) {
+    // At a nose: the traffic heading from this end toward the island's middle meets it first.
+    const toMid = [ax.cx - x, ax.cz - z];
+    const meeting = lanes.filter((l) => l.t[0] * toMid[0] + l.t[1] * toMid[1] > 0).sort((p, q) => p.d - q.d);
+    pick = meeting[0] || null;
+  }
+  if (!pick) pick = lanes.slice().sort((p, q) => p.d - q.d)[0];
+  return Math.atan2(-pick.t[0], -pick.t[1]);
+}
+//: A rectangle ``L`` long and ``D`` deep (a shelter, a bench) stood wholly on ring ``r``, its
+//: length along the ring's side nearest (x, z), its back ``clear`` in from that kerb -- and slid
+//: along it up to ``slide`` either way to fit: { x, z, kerb: [x, z], out: [nx, nz] } -- its
+//: middle, the kerb point it stands back from, and the way out of the road there (onto the
+//: island); null where it fits nowhere.
+function kbtFitRect(x, z, r, L, D, clear = KB_TRANSFER.fit_clear_m, slide = KB_TRANSFER.fit_slide_m) {
+  const side = kbtNearestSide(x, z, r);
+  if (!side || side.L < L * 0.6) return null;
+  const { ux, uz, nx, nz } = side;
+  const fits = (cx, cz) => {
+    for (const a of [-L / 2, -L / 4, 0, L / 4, L / 2]) for (const b of [-D / 2, 0, D / 2]) {
+      const px = cx + ux * a + nx * b, pz = cz + uz * a + nz * b;
+      if (!kbtInRing(px, pz, r) || kbtEdgeDist(px, pz, r) < clear * 0.5) return false;
+    }
+    return true;
+  };
+  const depthIn = clear + D / 2;
+  for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 8, -8, 10, -10, 12, -12]) {
+    if (Math.abs(s) > slide) continue;
+    const cx = side.p[0] + ux * s + nx * depthIn, cz = side.p[1] + uz * s + nz * depthIn;
+    if (fits(cx, cz)) return { x: cx, z: cz, kerb: [side.p[0] + ux * s, side.p[1] + uz * s], out: [nx, nz] };
+  }
+  return null;
+}
+//: Island shape ``r`` as rectangles for the paint plan (docs/street-paint.mjs, kind "island"):
+//: strips ``step`` long across its long way, each as wide as the shape is between its two ends --
+//: [{ x, z, ux, uz, along, across }] (half lengths). No word, arrow or box is laid under one.
+function kbtIslandStrips(r, step = 1.0) {
+  const ax = kbtAxis(r), vx = -ax.uz, vz = ax.ux, out = [];
+  const across = (a) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < r.length; i += 1) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      const pa = (p[0] - ax.cx) * ax.ux + (p[1] - ax.cz) * ax.uz, qa = (q[0] - ax.cx) * ax.ux + (q[1] - ax.cz) * ax.uz;
+      if ((pa - a) * (qa - a) > 0 || pa === qa) continue;
+      const t = (a - pa) / (qa - pa), x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+      const v = (x - ax.cx) * vx + (z - ax.cz) * vz;
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    return hi > lo ? [lo, hi] : null;
+  };
+  for (let a = -ax.half; a < ax.half - 1e-6; a += step) {
+    const b = Math.min(ax.half, a + step), ends = [across(a + 1e-4), across((a + b) / 2), across(b - 1e-4)].filter(Boolean);
+    if (!ends.length) continue;
+    const lo = Math.min(...ends.map((e) => e[0])), hi = Math.max(...ends.map((e) => e[1])), m = (a + b) / 2, w = (lo + hi) / 2;
+    out.push({ x: ax.cx + ax.ux * m + vx * w, z: ax.cz + ax.uz * m + vz * w, ux: ax.ux, uz: ax.uz, along: (b - a) / 2, across: (hi - lo) / 2 });
+  }
+  return out;
+}
+//: ---- island transfer end ----
+var kbTransferStats = { toIsland: 0, inset: 0, roadway: 0, turned: 0, faced: 0, stopsFitted: 0, stopsDropped: 0, postsMoved: 0, postsDropped: 0 };
+//: The dividers laid between a divided street's halves (module 16 KB_ISLAND_RINGS_LAID, less the
+//: islands' own shapes), as SURVEYED_ISLANDS' records; [] until they are laid.
+var kbLaidDividers = null;
+function kbLaidDividerShapes() {
+  if (kbLaidDividers) return kbLaidDividers;
+  let laid = [];
+  try { laid = KB_ISLAND_RINGS_LAID; } catch { return []; }
+  if (!laid.length) return [];
+  const own = new Set(SURVEYED_ISLANDS.map((s) => s.ring));
+  kbLaidDividers = laid.filter((ring) => !own.has(ring) && ring.length > 2).map((ring) => ({ ring, island: null,
+    x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])), z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
+  return kbLaidDividers;
+}
+//: The island shape built at (x, z) (module 15 SURVEYED_ISLANDS, or a divider laid), or null.
+function kbBuiltIslandAt(x, z) {
+  for (const list of [SURVEYED_ISLANDS, kbLaidDividerShapes()]) for (const s of list) {
+    if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+    if (pointInRing(x, z, s.ring)) return s;
+  }
+  return null;
+}
+//: The roadway as the islands built leave it: a carriageway (``slack`` in from its edge), a
+//: junction's box, or where an island was said to be and is not -- and never an island built.
+function kbRoadwayAt(x, z, slack = 0.1) {
+  if (kbBuiltIslandAt(x, z)) return false;
+  if (insideCarriageway(x, z, slack)) return true;
+  if (typeof insideJunctionBox === "function" && insideJunctionBox(x, z)) return true;
+  // (The asphalt the fill laid between the kerbs where no carriageway is: module 16.)
+  if (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) return true;
+  return kbStaleIslandAt(x, z);
+}
+//: Where a thing standing at (x, z) goes (the rules above): { x, z, island: true, moved } onto
+//: or on an island built; { road: true } on the roadway with no island to take it; null off the
+//: roadway (as it is).
+function kbTransfer(x, z, T = KB_TRANSFER) {
+  if (globalThis.__kerbsideTransfer1216 === false) return null;
+  const on = kbBuiltIslandAt(x, z);
+  if (on) {
+    if (kbRingDist(x, z, on.ring) >= T.inset_m - 1e-6) return { x, z, island: true, moved: false, s: on };
+    const p = kbtInset(x, z, on.ring, T.inset_m);
+    kbTransferStats.inset += 1;
+    return { x: p[0], z: p[1], island: true, moved: true, s: on };
+  }
+  // (Ground a parking strip down the middle was freed of -- the old island's, now stall or lane:
+  // what stood on the old island goes to the island laid, as from a ring no island was built on.
+  // Its pavement grid still reads raised there, so this is asked first. docs/135c.)
+  const freed = typeof centreParkingFreedAt === "function" && centreParkingFreedAt(x, z, 0.5);
+  if (!freed && !kbRoadwayAt(x, z)) return null;
+  const near = kbNearestIsland(x, z, freed || kbStaleIslandAt(x, z) ? T.stale_reach_m : T.near_m);
+  if (!near) { kbTransferStats.roadway += 1; return { road: true }; }
+  const p = kbtInset(x, z, near.s.ring, T.inset_m);
+  kbTransferStats.toIsland += 1;
+  return { x: p[0], z: p[1], island: true, moved: true, s: near.s };
+}
+//: The traffic beside (x, z), within ``look``: [{ t, d, way }] (kbtFaceYaw's lanes) -- the first
+//: carriageway off the island in each of sixteen ways round.
+function kbLanesBeside(x, z, look = KB_TRANSFER.lane_look_m) {
+  if (typeof nearestCarriagewaySegment !== "function") return [];
+  const lanes = [];
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k * Math.PI) / 8, ux = Math.cos(a), uz = Math.sin(a);
+    for (let d = 0.5; d <= look; d += 0.5) {
+      const qx = x + ux * d, qz = z + uz * d;
+      if (kbBuiltIslandAt(qx, qz) || !insideCarriageway(qx, qz, 0.3)) continue;
+      const seg = nearestCarriagewaySegment(qx, qz);
+      if (seg) lanes.push({ t: kbtTravel(seg, seg[6] ? onewaySign(seg[6]) : 0, qx, qz), d, way: seg[6] || null });
+      break;
+    }
+  }
+  return lanes;
+}
+//: The yaw for a plate on its post at (x, z): turned to the traffic coming at it where the post
+//: is on an island built (kbtFaceYaw); as it was elsewhere. A street's name, a stop's flag and a
+//: ONE WAY plate read across the street and keep their yaw.
+function kbIslandPlateYaw(x, z, yaw, style, label = "") {
+  if (globalThis.__kerbsideTransfer1216 === false || style === "street_name" || style === "muni_flag" || /ONE WAY/i.test(label || "")) return yaw;
+  const s = kbBuiltIslandAt(x, z);
+  if (!s) return yaw;
+  const out = kbtFaceYaw(x, z, s.ring, kbLanesBeside(x, z), yaw);
+  if (out === null) return yaw;
+  if (Math.abs(out - yaw) > 1e-6) kbTransferStats.turned += 1; else kbTransferStats.faced += 1;
+  return out;
+}
+//: A stop's shelter or bench (``L`` by ``D``) wanted at ``at`` ({ x, y, z, yaw }): where it is
+//: on or by an island built (any corner on one, or its middle within a metre), stood wholly on
+//: it square to its kerb (kbtFitRect), or null -- it does not go up there. Elsewhere ``at``.
+function kbStopOnIsland(at, L, D) {
+  if (globalThis.__kerbsideTransfer1216 === false || !at) return at;
+  const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  const corners = [[-L / 2, -D / 2], [L / 2, -D / 2], [L / 2, D / 2], [-L / 2, D / 2], [0, 0]].map(([a, b]) => [at.x + a * c + b * s, at.z - a * s + b * c]);
+  let isle = null;
+  for (const [px, pz] of corners) { isle = kbBuiltIslandAt(px, pz); if (isle) break; }
+  if (!isle) { const near = kbNearestIsland(at.x, at.z, 1.0); isle = near?.s || null; }
+  if (!isle) {
+    // (Nor in the roadway as the islands built leave it: where an island was said to be.)
+    if (corners.some(([px, pz]) => kbStaleIslandAt(px, pz))) { kbTransferStats.stopsDropped += 1; return null; }
+    return at;
+  }
+  const fit = kbtFitRect(at.x, at.z, isle.ring, L, D);
+  if (!fit) { kbTransferStats.stopsDropped += 1; return null; }
+  kbTransferStats.stopsFitted += 1;
+  return { ...at, x: fit.x, z: fit.z, yaw: Math.atan2(-fit.out[0], -fit.out[1]) };
+}
+window.kerbsideIslandTransfer = () => ({ ...kbTransferStats });
+//: (For tools/dev/island_audit: the islands, the rings they were drawn from and the roadway's
+//: tests, as this page has them -- read after the page is built.)
+window.kerbsideIslandHooks = () => ({
+  islands: KB_ISLANDS.map((i) => ({ id: i.id, shapes: i.shapes, outline: i.outline, box: i.box })),
+  laid: typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : [],
+  evidence: KB_STALE_RINGS.map((s) => s.ring),
+  lonLat: typeof lonLatFromXZ === "function" ? lonLatFromXZ : null,
+  insideCarriageway, insideJunctionBox: typeof insideJunctionBox === "function" ? insideJunctionBox : () => false,
+  roadFillAreaAt: typeof roadFillAreaAt === "function" ? roadFillAreaAt : () => false,
+  roadwayAt: typeof kbRoadwayAt === "function" ? kbRoadwayAt : null,
+  betweenRoads: typeof betweenRoads === "function" ? betweenRoads : () => false,
+  buildingAt, pavementTopAt, onewaySign: typeof onewaySign === "function" ? onewaySign : () => 0,
+  nearestCarriagewaySegment: typeof nearestCarriagewaySegment === "function" ? nearestCarriagewaySegment : () => null,
+  root: groups.streets.parent,
+  plates: typeof SIGN_PLATES_LAID !== "undefined" ? SIGN_PLATES_LAID : [],
+  transfer: typeof kbTransferStats !== "undefined" ? kbTransferStats : null,
+});
 //: Whether a surveyed island lies on the segment from (ax, az) to (bx, bz), looked at every
 //: 0.4 m (the narrowest island the survey keeps is wider than that).
 function surveyedIslandAcross(ax, az, bx, bz) {
@@ -1850,8 +2629,9 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
     // Both sides go to the frontage fill, drawn or not: where OpenStreetMap has no sidewalk on
     // a side but one is laid there anyway (a mapped footway, the next street's), the fill only
     // carries on what it finds at the kerb, so a side with nothing there gets nothing.
-    for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity });
-    for (const side of walkSidesToDraw(way, renderPoints, inner)) {
+    const drawnSides = walkSidesToDraw(way, renderPoints, inner);
+    for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity, drawn: drawnSides.includes(side), round: Boolean(drawnSides.round?.has(side)) });
+    for (const side of drawnSides) {
       addPropertyLinePavementUnderlay(renderPoints, side, inner, walk, color, opacity);
       addKerbsidePavement(renderPoints, side, inner, walk, color, opacity,
                           roadTop + KERB / 2 - KERBSIDE_BELOW_MAPPED_M, KERB, way);

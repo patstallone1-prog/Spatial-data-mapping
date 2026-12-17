@@ -109,6 +109,7 @@ export const PAINT_KINDS = {
   zone: { solid: true },    // a red bus zone from the city's curb policies
   bike: { solid: true },    // a bike lane's band, between its two lines
   bar: { solid: false },    // a stop line across the arriving lanes
+  island: { solid: true },  // a kerb island built (module 15, docs/135a): no paint is laid under one
 };
 //: Paint this close (m) to other paint it may not share asphalt with is taken to be on it.
 export const PAINT_SLACK_M = 0.3;

@@ -2051,6 +2051,7 @@ PAVEMENT_FUNCTIONS = (
     "pavementRunsOutsideCarriageway",
     "settleRunEnd",
     "lonLatFromXZ",
+    "kerbsideRoad",
     "walkFitsAt",
     "kerbsideBlockedAt",
     "streetContinuationsAt",
@@ -2188,6 +2189,26 @@ def test_a_pinch_does_not_end_the_pavement() -> None:
     assert result["laid"] > 0, result
     # Something is laid along most of the side, at some width.
     assert result["laid"] > result["asked"] * 0.5, result
+
+
+def test_a_driveway_mouth_does_not_break_the_pavement() -> None:
+    """A driveway runs from the kerb under the pavement to its garage (docs/135b). The stations at
+    its mouth were asked of every carriageway, the driveway's too, and refused: a gap in the
+    pavement as wide as the driveway, which the kerbside fill then laid as asphalt."""
+    result = _run_pavement("""
+    const asLonLat = (xm, zm) => [xm / metersPerLon, -zm / metersPerLat];
+    const ROAD_W = 10.0;
+    for (let x = -200; x < 200; x += 10) addCarriagewaySegment(x, 0, x + 10, 0, ROAD_W / 2);
+    // A driveway off side 1 (negative z), from the kerb back past the pavement.
+    addCarriagewaySegment(0.5, -5, 0.5, -14, 1.7, { service: "driveway" });
+    const spine = [];
+    for (let x = -100; x <= 100; x += 10) spine.push(asLonLat(x, 0));
+    addKerbsidePavement(spine, 1, ROAD_W / 2, 4.0, 0xffffff, 1.0, 0.12, 0.12);
+    const spans = LAID.filter((r) => r.width > 1).map((r) => r.points.map((p) => p[0] * metersPerLon))
+      .map((xs) => [Math.min(...xs), Math.max(...xs)]);
+    console.log(JSON.stringify({ across: spans.some(([a, b]) => a < -4 && b > 4), spans }));
+    """)
+    assert result["across"], result
 
 
 def test_the_inner_edge_of_the_pavement_sits_on_the_kerb() -> None:

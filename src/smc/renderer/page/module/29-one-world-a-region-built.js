@@ -722,6 +722,8 @@ function kbEnterFittedShop(id, x, z) {
 window.kerbsideGuestApi = {
   // The kerb islands as laid (docs/98), x/z rings in this region's frame.
   islandShapes: () => (typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : []),
+  // The bands of stalls down the middle of its streets (module 15 kbCentreParking, docs/135c).
+  parkingBands: () => (typeof CENTRE_PARKING_STRIPS !== "undefined" ? [...CENTRE_PARKING_STRIPS.values()].flatMap((c) => c.bands) : []),
   // Where this region's frame stands in its host's world, for the sidewalk squares (module 02
   // walkGrid reads world positions); and its walks forgotten when it is released.
   setWorldOffset: (ox, oz, sx = 1) => { KB_WALK_REALM.ox = ox; KB_WALK_REALM.oz = oz; KB_WALK_REALM.sx = sx; NEAR_SURFACE.walkGrid?.soon?.(); },

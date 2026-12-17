@@ -179,7 +179,10 @@ def test_the_walker_stands_on_the_pavement_and_the_road_as_laid() -> None:
 
 def test_every_street_side_goes_to_the_frontage_fill() -> None:
     js = _page_js()
-    assert "for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity });" in js
+    # (Each side says whether a pavement was laid on it, and whether OpenStreetMap's sidewalk tags
+    # had handed it to a mapped footway first: docs/135b.)
+    assert ("for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity, "
+            "drawn: drawnSides.includes(side), round: Boolean(drawnSides.round?.has(side)) });") in js
     assert "const frontageFilled = await runStepsSliced(addFrontageFillSteps());" in js
     assert "const FRONTAGE_BRIDGE_M = 30;" in js
 

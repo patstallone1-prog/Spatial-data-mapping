@@ -7,6 +7,13 @@
 // pavement asks before it is placed.
 const CARRIAGEWAY_CELL = 30;
 const carriagewayGrid = new Map();
+//: (``?sidewalk1216=off`` lays the sidewalks as before docs/135b: the sidewalk audit's "before";
+//: ``?sidewalk1216=sides,scraps,driveways,backstop`` leaves only those parts as before.)
+const SIDEWALK_1216_PARTS = (/[?&]sidewalk1216=([a-z,]+)/.exec(globalThis.location?.search || "")?.[1] || "").split(",");
+//: Whether one part of docs/135b is left as before (for measuring it alone).
+function sidewalk1216Off(part) {
+  return typeof SIDEWALK_1216_PARTS !== "undefined" && (SIDEWALK_1216_PARTS.includes("off") || SIDEWALK_1216_PARTS.includes(part));
+}
 const MIN_RENDER_ROAD_M = 2.8;
 //: Widths a service road is drawn at when nothing measured it. A driveway is one car wide; a
 //: parking aisle outside any mapped lot is two, so cars pass; an access road -- a service way
