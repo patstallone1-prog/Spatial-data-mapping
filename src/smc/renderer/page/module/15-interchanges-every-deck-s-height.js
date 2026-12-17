@@ -2142,8 +2142,9 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
     // Both sides go to the frontage fill, drawn or not: where OpenStreetMap has no sidewalk on
     // a side but one is laid there anyway (a mapped footway, the next street's), the fill only
     // carries on what it finds at the kerb, so a side with nothing there gets nothing.
-    for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity });
-    for (const side of walkSidesToDraw(way, renderPoints, inner)) {
+    const drawnSides = walkSidesToDraw(way, renderPoints, inner);
+    for (const side of [1, -1]) frontageSides.push({ way, renderPoints, side, inner, walk, roadTop, color, opacity, drawn: drawnSides.includes(side), round: Boolean(drawnSides.round?.has(side)) });
+    for (const side of drawnSides) {
       addPropertyLinePavementUnderlay(renderPoints, side, inner, walk, color, opacity);
       addKerbsidePavement(renderPoints, side, inner, walk, color, opacity,
                           roadTop + KERB / 2 - KERBSIDE_BELOW_MAPPED_M, KERB, way);

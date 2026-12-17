@@ -1572,3 +1572,31 @@ function ringGeometry(rings, y, clipToRoad = true, excludeAt = null, slabs = fal
   return merged;
 }
 
+//: (For tools/dev/sidewalk_audit: the street sides as the frontage fill walks them, the
+//: carriageways as the page tests them, and the tests themselves -- read after the page is built.)
+window.kerbsideSidewalkHooks = () => {
+  const segs = new Map();
+  for (const bucket of carriagewayGrid.values()) for (const s of bucket) segs.set(`${s[0]},${s[1]},${s[2]},${s[3]},${s[4]}`, s);
+  const wayInfo = (w) => (w ? { id: w.osm_id ?? null, name: w.name || null, kind: w.kind || null, service: w.service || null,
+    junction: Boolean(w._junctionInternal), tunnel: typeof isTunnelWay === "function" ? Boolean(isTunnelWay(w)) : false,
+    unmarked: typeof isUnmarkedService === "function" ? isUnmarkedService(w) : false, walk_m: w.walk_m || null, walk_sides: w.walk_sides ?? null,
+    divided: typeof isDividedHalf === "function" ? Boolean(isDividedHalf(w)) : false, twin: w._twin === true } : null);
+  const infos = new Map();
+  const info = (w) => { if (!w) return null; if (!infos.has(w)) infos.set(w, wayInfo(w)); return infos.get(w); };
+  return {
+    segments: [...segs.values()].map((s) => ({ a: [s[0], s[1]], b: [s[2], s[3]], half: s[4], halfA: s[7], halfB: s[8], way: info(s[6]) })),
+    sides: frontageSides.map((f) => ({ way: info(f.way), side: f.side, inner: f.inner, walk: f.walk, drawn: f.drawn !== false, round: Boolean(f.round),
+      points: f.renderPoints.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }) })),
+    frontageStats, streetShapes: typeof streetShapeStats !== "undefined" ? streetShapeStats : null,
+    insideCarriageway, insideJunctionBox, buildingAt, pavementTopAt, pavementSurfaceAt,
+    roadFillAreaAt: typeof roadFillAreaAt === "function" ? roadFillAreaAt : () => false,
+    builtIslandAt: typeof kbBuiltIslandAt === "function" ? kbBuiltIslandAt : () => false,
+    staleIslandAt: typeof kbStaleIslandAt === "function" ? kbStaleIslandAt : () => false,
+    betweenRoads: typeof betweenRoads === "function" ? betweenRoads : () => false,
+    lonLat: typeof lonLatFromXZ === "function" ? lonLatFromXZ : null,
+    mappedWalkNear: typeof mappedWalkNear === "function" ? mappedWalkNear : () => false,
+    layLog: typeof kerbsideLayLog !== "undefined" ? kerbsideLayLog : [],
+    shapeCutsAt: (x, z) => (typeof STREET_SHAPE_CUTS !== "undefined" ? STREET_SHAPE_CUTS.get(Math.floor(x) * 1048576 + Math.floor(z)) || null : null),
+    root: groups.streets.parent,
+  };
+};
