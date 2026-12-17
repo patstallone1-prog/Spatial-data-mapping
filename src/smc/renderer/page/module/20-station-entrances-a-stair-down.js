@@ -1130,7 +1130,10 @@ function layStreetPaint(plan) {
   };
   // Cut to half a metre and each vertex stood on the ground: one quad across a street ran on
   // its chord, and the road, lifted at its own vertices, rose through the middle of the bar.
-  const push = (list, corners, cx, cz) => {
+  // (A line is not painted across an island built: a stop line or a box's border laid across the
+  // street stops at its kerbs, half-metre cell by cell. docs/135a.)
+  const onIsland = (x, z) => globalThis.__kerbsideTransfer1216 !== false && typeof kbBuiltIslandAt === "function" && Boolean(kbBuiltIslandAt(x, z));
+  const push = (list, corners, cx, cz, clip = false) => {
     const [p0, p1, p2, p3] = corners;
     const n = Math.max(1, Math.ceil(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 0.5));
     const m = Math.max(1, Math.ceil(Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) / 0.5));
@@ -1143,6 +1146,7 @@ function layStreetPaint(plan) {
     for (let i = 0; i < n; i += 1) {
       for (let j = 0; j < m; j += 1) {
         const q = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
+        if (clip && onIsland((q[0][0] + q[2][0]) / 2, (q[0][2] + q[2][2]) / 2)) continue;
         for (const k of [0, 1, 2, 0, 2, 3]) { list.pos.push(q[k][0], q[k][1], q[k][2]); list.uv.push(q[k][3], q[k][4]); list.at.push(cx, cz); }
       }
     }
@@ -1156,11 +1160,11 @@ function layStreetPaint(plan) {
     // imageryVerdict. A stop line is the city's own record, and is.)
     if (c.kind !== "bar" && imageryVerdict("legends", c.x, c.z, 4)?.verdict === "absent") continue;
     if (c.kind === "bar") {
-      push(listFor(`line:${surface}`, surface, white), c.data.corners.map(([x, z]) => [x, z, 0, 0]), c.x, c.z);
+      push(listFor(`line:${surface}`, surface, white), c.data.corners.map(([x, z]) => [x, z, 0, 0]), c.x, c.z, true);
     } else if (c.kind === "box") {
       // A box's lines move with it if it was slid.
       const sx = c.ux * (c.slid || 0), sz = c.uz * (c.slid || 0);
-      for (const quad of c.data.borders) push(listFor(`line:${surface}`, surface, white), quad.map(([x, z]) => [x + sx, z + sz, 0, 0]), c.x, c.z);
+      for (const quad of c.data.borders) push(listFor(`line:${surface}`, surface, white), quad.map(([x, z]) => [x + sx, z + sz, 0, 0]), c.x, c.z, true);
     } else if (c.kind === "word") {
       // Foot towards the driver (canvas bottom, v 0); the driver's left (u 0) is left of travel.
       const lx = c.uz, lz = -c.ux;
@@ -1220,6 +1224,8 @@ const SIGNAL_HEAD_W_M = 0.38;
 //: A signal pole's radius (addTrafficSignalHeads draws it 0.075 m, a fifth wider at its foot).
 const SIGNAL_POLE_R_M = 0.075;
 let signPlateGrid = new Map();
+//: Every plate put up: where, which way it faces, what it says (for tools/dev/island_audit).
+var SIGN_PLATES_LAID = [];
 const signStats = { plates: 0, blades: 0, cornerJunctions: 0, cornerPosts: 0, lowered: 0,
   overflowPosts: 0, dropped: 0, droppedPanels: 0, movedOffCrossing: 0, droppedOnCrossing: 0,
   clashes: 0, onCrossing: 0 };
@@ -1657,6 +1663,19 @@ function addOfficialSignPlates(records, signalHeads = []) {
     post.anchor = { ...post.anchor, x: best[0], z: best[1], y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + groundLiftAt(best[0], best[1]) };
     signStats.movedOntoWalk = (signStats.movedOntoWalk || 0) + 1;
   }
+  // Each post as the islands built leave the street (module 15 kbTransfer, docs/135a): on an
+  // island, a hand in from its kerb; on the roadway beside one, or where one was said to be and is
+  // not, onto it; on the roadway with none near, onto the nearest walk within 6 m, or not put up.
+  if (typeof kbTransfer === "function") for (const post of posts.slice()) {
+    if (post.signal || !post.anchor) continue;
+    const t = kbTransfer(post.anchor.x, post.anchor.z);
+    if (!t || (t.island && !t.moved)) continue;
+    let spot = t.island ? [t.x, t.z] : signWalkNear(post.anchor.x, post.anchor.z, 6.0, (px, pz) => signGroundHolds(px, pz) && !kbRoadwayAt(px, pz) && !buildingAt(px, pz) && !onCrossingGround(px, pz));
+    if (!spot) { posts.splice(posts.indexOf(post), 1); kbTransferStats.postsDropped += 1; continue; }
+    const top = typeof pavementSurfaceAt === "function" ? pavementSurfaceAt(spot[0], spot[1]) : null;
+    post.anchor = { ...post.anchor, x: spot[0], z: spot[1], y: (top ?? pavementTopAt(spot[0], spot[1]) ?? ROAD_TOP_M + KERB_FALLBACK) + groundLiftAt(spot[0], spot[1]) };
+    kbTransferStats.postsMoved += 1;
+  }
   signStats.footings = drawSignFootings();
   // The backs read the same atlas for their outline and are painted over it in grey, so
   // they are sunk by atlas as the faces are.
@@ -1700,7 +1719,9 @@ function addOfficialSignPlates(records, signalHeads = []) {
     for (const row of post.rows) {
       if (plateStyleFor(row.item) === "street_name") continue;
       const slot = plateSlot(row.item);
-      const yaw = furnitureBearing(row.item, row.index, post.anchor);
+      // (On an island built: turned to the traffic coming at it, module 15 kbIslandPlateYaw.)
+      const yaw0 = furnitureBearing(row.item, row.index, post.anchor);
+      const yaw = typeof kbIslandPlateYaw === "function" && !post.signal ? kbIslandPlateYaw(post.anchor.x, post.anchor.z, yaw0, slot.style, row.item.label) : yaw0;
       const same = `${slot.style}|${plateLegend(row.item.label)}|${Math.round(yaw * 12 / Math.PI)}`;
       if (platesHere.has(same)) continue;
       platesHere.add(same);
@@ -1721,6 +1742,7 @@ function addOfficialSignPlates(records, signalHeads = []) {
       }
       highest = Math.max(highest, rect.top);
       if (slot.style === "muni_flag") drawnStopFlags.push({ x: post.anchor.x, z: post.anchor.z, source: "sfmta_inventory" });
+      if (SIGN_PLATES_LAID.length < 60000) SIGN_PLATES_LAID.push({ x: post.anchor.x, z: post.anchor.z, yaw, style: slot.style, label: String(row.item.label || "").slice(0, 40), signal: Boolean(post.signal) });
       quad(slot.atlas.sink, slot, cx, cz, yaw, rect.bottom, rect.top);
       // The back: aluminium, the same outline, a hair behind the face, wound the other way.
       const shadow = plateSilhouetteSlot(slot.style);
@@ -1917,6 +1939,8 @@ function drawSignFootings() {
 }
 //: Whether a sign post at (x, z) stands on something drawn to hold it: paving, or an island.
 function signGroundHolds(x, z) {
+  // (Not where an island was said to be and is not: the roadway, though paved under it. Docs/135a.)
+  if (typeof kbStaleIslandAt === "function" && kbStaleIslandAt(x, z)) return false;
   return pavementTopAt(x, z) !== undefined || (typeof surveyedIslandAt === "function" && Boolean(surveyedIslandAt(x, z)))
     || signFootings.some(([fx, fz]) => Math.abs(fx - x) <= SIGN_FOOTING_HALF_M && Math.abs(fz - z) <= SIGN_FOOTING_HALF_M);
 }

@@ -969,6 +969,13 @@ const FURNITURE_SNAP_REACH_M = 12.0;
 //: stood in the gutter or straddled the kerb in the Marina (docs/103).
 const FURNITURE_KERB_CLEAR_M = 0.3;
 
+//: The roadway no carriageway covers: where an island was said to be and is not, and none was
+//: built (module 15 kbStaleIslandAt), and the asphalt the fill laid between the kerbs (module 16
+//: roadFillAreaAt) -- no kerb is there, and no post or shelter stands there (docs/135a).
+function kbStaleGround(x, z) {
+  return (typeof kbStaleIslandAt === "function" && kbStaleIslandAt(x, z))
+    || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z));
+}
 function nearestGroundOffRoad(x, z, reach) {
   // The nearest point to (x, z) that is on neither a carriageway nor a junction box, by rings
   // of samples outward.
@@ -981,7 +988,7 @@ function nearestGroundOffRoad(x, z, reach) {
       const sx = px + Math.cos(a) * FURNITURE_KERB_SETBACK_M;
       const sz = pz + Math.sin(a) * FURNITURE_KERB_SETBACK_M;
       if (buildingAt(sx, sz) || insideCarriageway(sx, sz, -FURNITURE_KERB_CLEAR_M)
-          || insideJunctionBox(sx, sz)) continue;
+          || insideJunctionBox(sx, sz) || (typeof kbStaleGround === "function" && kbStaleGround(sx, sz))) continue;
       return [sx, sz];
     }
   }
@@ -995,6 +1002,8 @@ function nearestGroundOffRoad(x, z, reach) {
 const STOP_FLAG_GROUND_REACH_M = 10;
 function onStopFlagGround(x, z) {
   if (insideCarriageway(x, z, 0.05) || insideJunctionBox(x, z) || buildingAt(x, z)) return false;
+  // (Nor where an island was said to be and is not, docs/135a.)
+  if (typeof kbStaleIslandAt === "function" && kbStaleIslandAt(x, z)) return false;
   if (typeof onCrossingGround === "function" && onCrossingGround(x, z)) return false;
   // On an island, a hand in from its kerb all round.
   if (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z)) {
@@ -1070,14 +1079,15 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
   // (Off a sharp island nose it stands on the nose instead, docs/103: module 15 kbOffNose.)
   const nose = typeof kbPoleMoved === "function" ? kbPoleMoved(x, z) : null;
   if (nose) { x = nose[0]; z = nose[1]; }
-  // (Where the island was said to be and is not -- moved when it was built: onto the island
-  // built, where it is near; else it is on the roadway, and to the kerb with it. Docs/134.)
-  const snap = typeof kbIslandSnap === "function" ? kbIslandSnap(x, z) : null;
-  if (snap && !snap.off) { x = snap.x; z = snap.z; kbStaleStats.furnitureMoved += 1; }
-  else if (snap?.off) kbStaleStats.furnitureOff += 1;
+  // (On the roadway beside an island built, or where an island was said to be and is not: onto
+  // the island built; on one, a hand in from its kerb. Else, on the roadway, to the kerb.
+  // Module 15 kbTransfer, docs/134 and docs/135a.)
+  const snap = typeof kbTransfer === "function" ? kbTransfer(x, z) : null;
+  if (snap?.island) { if (snap.moved) kbStaleStats.furnitureMoved += 1; x = snap.x; z = snap.z; }
+  else if (snap?.road) kbStaleStats.furnitureOff += 1;
   // (On a kerb island it stands where the city put it: the island was built round it, docs/98.)
-  const onIsland = typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z);
-  if (!onIsland && (snap?.off || insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M))) {
+  const onIsland = Boolean(snap?.island) || (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z));
+  if (!onIsland && (snap?.road || insideBikeLane(x, z, 0.15) || insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M))) {
     // SFMTA's sign points are digitised against its centrelines and a good half of them land
     // on the roadway of this model, whose kerbs are a metre or two from where the city's
     // lines put them. They were dropped -- 14,000 of 24,600 signs -- when they are simply
@@ -1088,8 +1098,9 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
     if (kerb) {
       const kx = kerb.x + kerb.nx * FURNITURE_KERB_SETBACK_M;
       const kz = kerb.z + kerb.nz * FURNITURE_KERB_SETBACK_M;
+      // (Nor where an island was said to be and is not: a kerb there is the old ring's.)
       if (!insideCarriageway(kx, kz, -FURNITURE_KERB_CLEAR_M) && !insideJunctionBox(kx, kz)
-          && !buildingAt(kx, kz)) { x = kx; z = kz; moved = true; }
+          && !buildingAt(kx, kz) && !(typeof kbStaleGround === "function" && kbStaleGround(kx, kz))) { x = kx; z = kz; moved = true; }
     }
     if (!moved) {
       // At a junction the nearest kerb of one street is inside the other, and nearestKerbAt
@@ -1937,6 +1948,18 @@ function addTransitStops(transit, creatives = {}) {
     // Along the kerb, and out of the road (n): the bus travels with the kerb on its right.
     const nx = kerb.nx, nz = kerb.nz;
     const dx = nz, dz = -nx;
+    // A boarding island the city lists that an island built stands at (module 15 KB_ISLANDS): the
+    // stop is on that island -- its shelter square to its kerb, wholly on it -- and lays no pad of
+    // its own across it (docs/135a: the pad was laid at the schedule's point, through the island).
+    const builtIsle = onIsland && typeof kbNearestIsland === "function" ? kbNearestIsland(x, z, 6) : null;
+    if (builtIsle && typeof kbStopOnIsland === "function") {
+      const ground = groundLiftAt(x, z) + ROAD_TOP_M;
+      const fit = stop.physical === "shelter" ? kbStopOnIsland({ x, y: ground + 0.25, z, yaw: Math.atan2(-nx, -nz) }, STOP_SHELTER.length, STOP_SHELTER.depth) : null;
+      if (fit) shelters.push(fit);
+      const p = typeof kbtInset === "function" ? kbtInset(x, z, builtIsle.s.ring, 0.5) : [x, z];
+      poles.push({ ...item, p: [lonOf(p[0]), latOf(p[1])] });
+      continue;
+    }
     if (onIsland) {
       const ground = groundLiftAt(x, z) + ROAD_TOP_M;
       // Its length along the street: local x turned onto the direction of travel.
@@ -1977,6 +2000,8 @@ function addTransitStops(transit, creatives = {}) {
           // (Nor on top of another stop's shelter: two agencies, or two lines, at one pole.)
           if (fits(sx, sz) && !shelters.some((o) => Math.hypot(o.x - sx, o.z - sz) < STOP_SHELTER.length + 1)) { shelterAt = { x: sx, y: anchor.y, z: sz, yaw }; break search; }
         }
+      // (On or by an island built: wholly on it, square to its kerb, or not there. Docs/135a.)
+      if (shelterAt && typeof kbStopOnIsland === "function") shelterAt = kbStopOnIsland(shelterAt, STOP_SHELTER.length, STOP_SHELTER.depth + 0.25);
       if (shelterAt) shelters.push(shelterAt);
     }
     if (stop.physical === "bench" || (stop.physical === "shelter" && !shelterAt)) {
@@ -1984,7 +2009,8 @@ function addTransitStops(transit, creatives = {}) {
       // (Nor on an island or in the way of a crossing, bus stop or not: the bench at Chestnut
       // Street's stop stood on the island people cross by. furnitureMisplaced.)
       const why = buildingAt(bx, bz) || insideCarriageway(bx, bz, 0.1) ? "road" : furnitureMisplaced(bx, bz);
-      if (why) furnitureGuardStats[why] += 1; else benches.push({ x: bx, y: anchor.y, z: bz, yaw });
+      const bench = why ? null : typeof kbStopOnIsland === "function" ? kbStopOnIsland({ x: bx, y: anchor.y, z: bz, yaw }, 1.9, 0.75) : { x: bx, y: anchor.y, z: bz, yaw };
+      if (why) furnitureGuardStats[why] += 1; else if (bench) benches.push(bench);
     }
     if (stop.painted) {
       // The zone, in the curb lane behind the stop: a box of white line and the words in it.
@@ -2000,7 +2026,8 @@ function addTransitStops(transit, creatives = {}) {
             // Asphalt only: not in the junction, not over a crosswalk, not under an island's
             // paving (a box run on beneath a median showed as two loose ends either side of it).
             if (!insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || onCrossingGround(px, pz, 0.3)
-                || (across > STOP_ZONE.from + 1 && pavementTopAt(px, pz) !== undefined)) { clear = false; break; }
+                || (across > STOP_ZONE.from + 1 && pavementTopAt(px, pz) !== undefined)
+                || (typeof kbBuiltIslandAt === "function" && kbBuiltIslandAt(px, pz))) { clear = false; break; }
           }
         }
         if (clear) { kx = bx; kz = bz; fits = true; break; }

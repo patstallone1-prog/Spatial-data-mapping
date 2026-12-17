@@ -2118,7 +2118,12 @@ function settleStreetShapes() {
       const l = labelNear(x, z);
       // (Every corner on the island, a hair's slack: a long thin piece with its middle on the
       // island still stood out into the lanes as a spike.)
-      if (l > 0 && clipped.has(l)) return !bySurvey(v[0], v[1], 0.15) || !bySurvey(v[2], v[3], 0.15) || !bySurvey(v[4], v[5], 0.15);
+      const onIsland = () => bySurvey(v[0], v[1], 0.15) && bySurvey(v[2], v[3], 0.15) && bySurvey(v[4], v[5], 0.15);
+      if (l > 0 && clipped.has(l)) return !onIsland();
+      // (An island built is never a scrap: laid among scraps of pavement where its evidence was,
+      // the piece they made together was taken out whole, the island with it -- seven islands,
+      // the bus island at Chestnut and Fillmore one, were not drawn at all. Docs/135a.)
+      if (l > 0 && (gone.has(l) || redraw.has(l)) && onIsland()) { streetShapeStats.islandKept = (streetShapeStats.islandKept || 0) + 1; return false; }
       return l > 0 && (gone.has(l) || redraw.has(l));
     });
   }
@@ -2127,12 +2132,49 @@ function settleStreetShapes() {
     streetShapeStats.kerb_tris_cut += cut(g, (x, z) => {
       const l = labelNear(x, z);
       if (l > 0 && clipped.has(l)) return !bySurvey(x, z, 0.35);
+      if (l > 0 && (gone.has(l) || redraw.has(l)) && onJoined(x, z)) return false;
       if (l) return l > 0 && (gone.has(l) || redraw.has(l));
       // (No walk of the street's own beside it: a plaza's or a park's paving may be, off the grid.)
       for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) if (pavementTopAt(x + dx, z + dz) !== undefined) return false;
       return true;
     });
   }
+  // The pavement where an island was said to be and is not (module 15 kbStaleIslandAt), on the
+  // roadway: a corner's, a crossing's landing or a fill's piece laid out to the ring's kerb before
+  // the island was built, standing in the lanes beside it -- and its kerb. Taken out here, where
+  // every piece is in hand before it is drawn (docs/135a; a pass over the drawn scene doubled the
+  // City's load). The island built, and the walks of the blocks, are not where an island was said
+  // to be: kbStaleIslandAt is never on an island built, and a walk must stand on the roadway too.
+  if (typeof kbStaleIslandAt === "function" && typeof KB_STALE_RINGS !== "undefined" && KB_STALE_RINGS.length && globalThis.__kerbsideTransfer1216 !== false) try {
+    const pad = 2, boxes = new Map();
+    for (const r of KB_STALE_RINGS) for (let ix = Math.floor((r.x0 - pad) / 16); ix <= Math.floor((r.x1 + pad) / 16); ix += 1)
+      for (let iz = Math.floor((r.z0 - pad) / 16); iz <= Math.floor((r.z1 + pad) / 16); iz += 1) boxes.set(ix * 1048576 + iz, true);
+    // (Or between two carriageways, the roadway on both sides within 8 m: the strip where the
+    // ring's kerb was. Asked here and not of module 21's betweenRoads, whose settings are not set yet.)
+    const between = (x, z) => {
+      for (let a = 0; a < 4; a += 1) {
+        const ux = Math.cos(a * Math.PI / 4), uz = Math.sin(a * Math.PI / 4);
+        let fore = 0, aft = 0;
+        for (let d = 0.5; d <= 8 && !(fore && aft); d += 0.5) {
+          if (!fore && insideCarriageway(x + ux * d, z + uz * d, 0)) fore = d;
+          if (!aft && insideCarriageway(x - ux * d, z - uz * d, 0)) aft = d;
+        }
+        if (fore && aft && fore + aft <= 8) return true;
+      }
+      return false;
+    };
+    const roadish = (x, z) => insideCarriageway(x, z, 0.1) || insideJunctionBox(x, z)
+      || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) || between(x, z);
+    const stale = (x, z) => boxes.has(Math.floor(x / 16) * 1048576 + Math.floor(z / 16)) && kbStaleIslandAt(x, z) && roadish(x, z);
+    const staleTri = (x, z, v) => stale(x, z) && [0, 2, 4].filter((k) => stale(v[k], v[k + 1])).length >= 2;
+    let n = 0;
+    for (const b of walks) {
+      if (b.surface === "median" || b.surface === "transit_island") continue;
+      for (const g of b.parts) if (g.getAttribute("position")) n += cut(g, staleTri);
+    }
+    for (const b of kerbs) for (const g of b.parts) if (g.getAttribute("position")) n += cut(g, (x, z) => stale(x, z));
+    streetShapeStats.staleCut = n;
+  } catch (error) { streetShapeStats.staleError = String(error?.stack || error).slice(0, 300); }
   // One grid of squares for every sidewalk: square to the streets (their bearing, by length,
   // taken four ways round), measured from one place.
   let sx = 0, sz = 0;

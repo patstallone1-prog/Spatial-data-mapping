@@ -1285,6 +1285,298 @@ window.kerbsideStaleIslands = () => ({ ...kbStaleStats, rings: KB_STALE_RINGS.le
 window.kerbsideStaleIslandAt = (x, z) => ({ stale: kbStaleIslandAt(x, z), inRings: KB_STALE_RINGS.filter((s) => pointInRing(x, z, s.ring)).length,
   nearRings: KB_STALE_RINGS.filter((s) => kbRingDist(x, z, s.ring) < 4).map((s) => ({ n: s.ring.length, d: +kbRingDist(x, z, s.ring).toFixed(2), inside: pointInRing(x, z, s.ring) })).slice(0, 8),
   island: kbNearestIsland(x, z, 10)?.d ?? null, joined: typeof joinedIslandAt === "function" ? joinedIslandAt(x, z, KB_STALE_SLACK_M) : null });
+// ---- the transfer onto the islands built (docs/135a) ----
+//
+// The island built is where it stands; the rings it was drawn from are not (kbStaleIslandAt).
+// What stands on the street and was put there by a ring, a kerb or a record from before the
+// island was built is carried over to it here, at the last moment each thing is placed, by one
+// rule for every kind:
+//
+//   * On an island built: it stays, at least ``KB_TRANSFER.inset_m`` in from its kerb.
+//   * On the roadway as the islands built leave it (kbRoadwayAt: a carriageway, a junction's box,
+//     or where an island was said to be and is not): onto the nearest island built -- within
+//     ``stale_reach_m`` where an island was said to be, within ``near_m`` anywhere else (a sign
+//     the inventory puts a step into the lane beside an island is the island's). Otherwise it is
+//     the roadway's, and goes to the kerb by the kerb's own rules.
+//   * A plate on an island faces the traffic that comes at it (kbtFaceYaw): the lane beside it,
+//     or at a nose, the lane whose traffic meets that nose first.
+//   * A stop's shelter or bench on an island fits wholly on it, square to the kerb the bus pulls
+//     up to (kbtFitRect); one that does not fit there is not put up there.
+//: ---- island transfer (pure) ----
+const KB_TRANSFER = { inset_m: 0.45, stale_reach_m: 14, near_m: 3, lane_look_m: 9, nose_share: 0.55, fit_clear_m: 0.2, fit_slide_m: 12 };
+function kbtInRing(x, z, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, zi] = r[i], [xj, zj] = r[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+function kbtEdgeDist(x, z, r) {
+  let d = Infinity;
+  for (let i = 0; i < r.length; i += 1) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+    const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+    d = Math.min(d, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return d;
+}
+//: The nearest side of ``r`` to (x, z): { a, b, t, p: [x, z], d, ux, uz, nx, nz } -- (nx, nz) the
+//: way into the ring from that side.
+function kbtNearestSide(x, z, r) {
+  let best = null;
+  for (let i = 0; i < r.length; i += 1) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+    if (ll < 1e-10) continue;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)), px = a[0] + dx * t, pz = a[1] + dz * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (best && d >= best.d) continue;
+    const L = Math.sqrt(ll), ux = dx / L, uz = dz / L;
+    // Into the ring: the side of the edge its middle's neighbour lies on.
+    const mx = a[0] + dx / 2, mz = a[1] + dz / 2, s = kbtInRing(mx - uz * 0.05, mz + ux * 0.05, r) ? 1 : -1;
+    best = { a, b, t, p: [px, pz], d, ux, uz, nx: -uz * s, nz: ux * s, L, i };
+  }
+  return best;
+}
+//: (x, z) put on ring ``r``, ``inset`` in from its nearest kerb (or as far in as the ring is
+//: wide), and kept that far from every other side it can be. Null for an empty ring.
+function kbtInset(x, z, r, inset) {
+  if (kbtInRing(x, z, r) && kbtEdgeDist(x, z, r) >= inset - 1e-6) return [x, z];
+  const side = kbtNearestSide(x, z, r);
+  if (!side) return null;
+  // Straight in from the nearest kerb first; at a corner (or a nose) the other side is near too,
+  // so the nearest spot round it that is ``inset`` clear of every side; else the clearest.
+  let best = null, bestD = -1, bestGo = Infinity;
+  const consider = (qx, qz) => {
+    if (!kbtInRing(qx, qz, r)) return;
+    const d = kbtEdgeDist(qx, qz, r), go = Math.hypot(qx - x, qz - z);
+    if (d >= inset - 1e-6) { if (bestD < inset - 1e-6 || go < bestGo) { best = [qx, qz]; bestD = d; bestGo = go; } }
+    else if (bestD < inset - 1e-6 && d > bestD) { best = [qx, qz]; bestD = d; }
+  };
+  consider(side.p[0] + side.nx * inset, side.p[1] + side.nz * inset);
+  if (bestD >= inset - 1e-6) return best;
+  for (const k of [1, 1.5, 2, 3, 4, 6]) for (let a = 0; a < 24; a += 1) {
+    const th = (a * Math.PI) / 12;
+    consider(side.p[0] + Math.cos(th) * inset * k, side.p[1] + Math.sin(th) * inset * k);
+  }
+  if (best) return best;
+  for (const k of [0.6, 0.4, 0.25, 0.1]) consider(side.p[0] + side.nx * inset * k, side.p[1] + side.nz * inset * k);
+  if (best) return best;
+  let cx = 0, cz = 0;
+  for (const [px, pz] of r) { cx += px; cz += pz; }
+  return [cx / r.length, cz / r.length];
+}
+//: The long way of ring ``r``: { cx, cz, ux, uz, half } (its middle, its axis, half its length).
+function kbtAxis(r) {
+  let cx = 0, cz = 0;
+  for (const [x, z] of r) { cx += x; cz += z; }
+  cx /= r.length; cz /= r.length;
+  let sxx = 0, sxz = 0, szz = 0;
+  for (const [x, z] of r) { sxx += (x - cx) ** 2; sxz += (x - cx) * (z - cz); szz += (z - cz) ** 2; }
+  const th = Math.atan2(2 * sxz, sxx - szz) / 2, ux = Math.cos(th), uz = Math.sin(th);
+  let lo = Infinity, hi = -Infinity;
+  for (const [x, z] of r) { const a = (x - cx) * ux + (z - cz) * uz; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+  return { cx: cx + ux * (lo + hi) / 2, cz: cz + uz * (lo + hi) / 2, ux, uz, half: (hi - lo) / 2 };
+}
+//: The way traffic travels at (x, z) on a carriageway piece [ax, az, bx, bz] of a way that is
+//: one-way ``sign`` (1 along the piece, -1 against it, 0 both ways: then it keeps right -- along
+//: the piece on its right-hand side; x east, z south).
+function kbtTravel(seg, sign, x, z) {
+  const [ax, az, bx, bz] = seg, L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
+  if (sign) return [dx * sign, dz * sign];
+  return (x - ax) * -dz + (z - az) * dx > 0 ? [dx, dz] : [-dx, -dz];
+}
+//: The yaw a plate at (x, z) on island shape ``r`` is turned to (its face's normal is
+//: (sin yaw, cos yaw)): toward the traffic coming at it. ``lanes``: [{ t: [tx, tz], d }] -- the
+//: traffic beside it, each the way it travels and how far off it runs. Near an end of the
+//: island (beyond ``nose_share`` of its half length from the middle), the lane whose traffic
+//: comes at that end; else the nearest lane. ``yaw`` (as it was) is kept where it already faces
+//: one of the lanes' oncoming traffic (within 60 degrees). Null where no lane is beside it.
+function kbtFaceYaw(x, z, r, lanes, yaw = null, T = KB_TRANSFER) {
+  if (!lanes || !lanes.length) return null;
+  if (Number.isFinite(yaw)) {
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    if (lanes.some((l) => nx * l.t[0] + nz * l.t[1] < -0.5)) return yaw;
+  }
+  const ax = kbtAxis(r), along = (x - ax.cx) * ax.ux + (z - ax.cz) * ax.uz;
+  let pick = null;
+  if (ax.half > 1 && Math.abs(along) > T.nose_share * ax.half) {
+    // At a nose: the traffic heading from this end toward the island's middle meets it first.
+    const toMid = [ax.cx - x, ax.cz - z];
+    const meeting = lanes.filter((l) => l.t[0] * toMid[0] + l.t[1] * toMid[1] > 0).sort((p, q) => p.d - q.d);
+    pick = meeting[0] || null;
+  }
+  if (!pick) pick = lanes.slice().sort((p, q) => p.d - q.d)[0];
+  return Math.atan2(-pick.t[0], -pick.t[1]);
+}
+//: A rectangle ``L`` long and ``D`` deep (a shelter, a bench) stood wholly on ring ``r``, its
+//: length along the ring's side nearest (x, z), its back ``clear`` in from that kerb -- and slid
+//: along it up to ``slide`` either way to fit: { x, z, kerb: [x, z], out: [nx, nz] } -- its
+//: middle, the kerb point it stands back from, and the way out of the road there (onto the
+//: island); null where it fits nowhere.
+function kbtFitRect(x, z, r, L, D, clear = KB_TRANSFER.fit_clear_m, slide = KB_TRANSFER.fit_slide_m) {
+  const side = kbtNearestSide(x, z, r);
+  if (!side || side.L < L * 0.6) return null;
+  const { ux, uz, nx, nz } = side;
+  const fits = (cx, cz) => {
+    for (const a of [-L / 2, -L / 4, 0, L / 4, L / 2]) for (const b of [-D / 2, 0, D / 2]) {
+      const px = cx + ux * a + nx * b, pz = cz + uz * a + nz * b;
+      if (!kbtInRing(px, pz, r) || kbtEdgeDist(px, pz, r) < clear * 0.5) return false;
+    }
+    return true;
+  };
+  const depthIn = clear + D / 2;
+  for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 8, -8, 10, -10, 12, -12]) {
+    if (Math.abs(s) > slide) continue;
+    const cx = side.p[0] + ux * s + nx * depthIn, cz = side.p[1] + uz * s + nz * depthIn;
+    if (fits(cx, cz)) return { x: cx, z: cz, kerb: [side.p[0] + ux * s, side.p[1] + uz * s], out: [nx, nz] };
+  }
+  return null;
+}
+//: Island shape ``r`` as rectangles for the paint plan (docs/street-paint.mjs, kind "island"):
+//: strips ``step`` long across its long way, each as wide as the shape is between its two ends --
+//: [{ x, z, ux, uz, along, across }] (half lengths). No word, arrow or box is laid under one.
+function kbtIslandStrips(r, step = 1.0) {
+  const ax = kbtAxis(r), vx = -ax.uz, vz = ax.ux, out = [];
+  const across = (a) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < r.length; i += 1) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      const pa = (p[0] - ax.cx) * ax.ux + (p[1] - ax.cz) * ax.uz, qa = (q[0] - ax.cx) * ax.ux + (q[1] - ax.cz) * ax.uz;
+      if ((pa - a) * (qa - a) > 0 || pa === qa) continue;
+      const t = (a - pa) / (qa - pa), x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+      const v = (x - ax.cx) * vx + (z - ax.cz) * vz;
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    return hi > lo ? [lo, hi] : null;
+  };
+  for (let a = -ax.half; a < ax.half - 1e-6; a += step) {
+    const b = Math.min(ax.half, a + step), ends = [across(a + 1e-4), across((a + b) / 2), across(b - 1e-4)].filter(Boolean);
+    if (!ends.length) continue;
+    const lo = Math.min(...ends.map((e) => e[0])), hi = Math.max(...ends.map((e) => e[1])), m = (a + b) / 2, w = (lo + hi) / 2;
+    out.push({ x: ax.cx + ax.ux * m + vx * w, z: ax.cz + ax.uz * m + vz * w, ux: ax.ux, uz: ax.uz, along: (b - a) / 2, across: (hi - lo) / 2 });
+  }
+  return out;
+}
+//: ---- island transfer end ----
+var kbTransferStats = { toIsland: 0, inset: 0, roadway: 0, turned: 0, faced: 0, stopsFitted: 0, stopsDropped: 0, postsMoved: 0, postsDropped: 0 };
+//: The dividers laid between a divided street's halves (module 16 KB_ISLAND_RINGS_LAID, less the
+//: islands' own shapes), as SURVEYED_ISLANDS' records; [] until they are laid.
+var kbLaidDividers = null;
+function kbLaidDividerShapes() {
+  if (kbLaidDividers) return kbLaidDividers;
+  let laid = [];
+  try { laid = KB_ISLAND_RINGS_LAID; } catch { return []; }
+  if (!laid.length) return [];
+  const own = new Set(SURVEYED_ISLANDS.map((s) => s.ring));
+  kbLaidDividers = laid.filter((ring) => !own.has(ring) && ring.length > 2).map((ring) => ({ ring, island: null,
+    x0: Math.min(...ring.map((p) => p[0])), x1: Math.max(...ring.map((p) => p[0])), z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
+  return kbLaidDividers;
+}
+//: The island shape built at (x, z) (module 15 SURVEYED_ISLANDS, or a divider laid), or null.
+function kbBuiltIslandAt(x, z) {
+  for (const list of [SURVEYED_ISLANDS, kbLaidDividerShapes()]) for (const s of list) {
+    if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+    if (pointInRing(x, z, s.ring)) return s;
+  }
+  return null;
+}
+//: The roadway as the islands built leave it: a carriageway (``slack`` in from its edge), a
+//: junction's box, or where an island was said to be and is not -- and never an island built.
+function kbRoadwayAt(x, z, slack = 0.1) {
+  if (kbBuiltIslandAt(x, z)) return false;
+  if (insideCarriageway(x, z, slack)) return true;
+  if (typeof insideJunctionBox === "function" && insideJunctionBox(x, z)) return true;
+  // (The asphalt the fill laid between the kerbs where no carriageway is: module 16.)
+  if (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) return true;
+  return kbStaleIslandAt(x, z);
+}
+//: Where a thing standing at (x, z) goes (the rules above): { x, z, island: true, moved } onto
+//: or on an island built; { road: true } on the roadway with no island to take it; null off the
+//: roadway (as it is).
+function kbTransfer(x, z, T = KB_TRANSFER) {
+  if (globalThis.__kerbsideTransfer1216 === false) return null;
+  const on = kbBuiltIslandAt(x, z);
+  if (on) {
+    if (kbRingDist(x, z, on.ring) >= T.inset_m - 1e-6) return { x, z, island: true, moved: false, s: on };
+    const p = kbtInset(x, z, on.ring, T.inset_m);
+    kbTransferStats.inset += 1;
+    return { x: p[0], z: p[1], island: true, moved: true, s: on };
+  }
+  if (!kbRoadwayAt(x, z)) return null;
+  const near = kbNearestIsland(x, z, kbStaleIslandAt(x, z) ? T.stale_reach_m : T.near_m);
+  if (!near) { kbTransferStats.roadway += 1; return { road: true }; }
+  const p = kbtInset(x, z, near.s.ring, T.inset_m);
+  kbTransferStats.toIsland += 1;
+  return { x: p[0], z: p[1], island: true, moved: true, s: near.s };
+}
+//: The traffic beside (x, z), within ``look``: [{ t, d, way }] (kbtFaceYaw's lanes) -- the first
+//: carriageway off the island in each of sixteen ways round.
+function kbLanesBeside(x, z, look = KB_TRANSFER.lane_look_m) {
+  if (typeof nearestCarriagewaySegment !== "function") return [];
+  const lanes = [];
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k * Math.PI) / 8, ux = Math.cos(a), uz = Math.sin(a);
+    for (let d = 0.5; d <= look; d += 0.5) {
+      const qx = x + ux * d, qz = z + uz * d;
+      if (kbBuiltIslandAt(qx, qz) || !insideCarriageway(qx, qz, 0.3)) continue;
+      const seg = nearestCarriagewaySegment(qx, qz);
+      if (seg) lanes.push({ t: kbtTravel(seg, seg[6] ? onewaySign(seg[6]) : 0, qx, qz), d, way: seg[6] || null });
+      break;
+    }
+  }
+  return lanes;
+}
+//: The yaw for a plate on its post at (x, z): turned to the traffic coming at it where the post
+//: is on an island built (kbtFaceYaw); as it was elsewhere. A street's name, a stop's flag and a
+//: ONE WAY plate read across the street and keep their yaw.
+function kbIslandPlateYaw(x, z, yaw, style, label = "") {
+  if (globalThis.__kerbsideTransfer1216 === false || style === "street_name" || style === "muni_flag" || /ONE WAY/i.test(label || "")) return yaw;
+  const s = kbBuiltIslandAt(x, z);
+  if (!s) return yaw;
+  const out = kbtFaceYaw(x, z, s.ring, kbLanesBeside(x, z), yaw);
+  if (out === null) return yaw;
+  if (Math.abs(out - yaw) > 1e-6) kbTransferStats.turned += 1; else kbTransferStats.faced += 1;
+  return out;
+}
+//: A stop's shelter or bench (``L`` by ``D``) wanted at ``at`` ({ x, y, z, yaw }): where it is
+//: on or by an island built (any corner on one, or its middle within a metre), stood wholly on
+//: it square to its kerb (kbtFitRect), or null -- it does not go up there. Elsewhere ``at``.
+function kbStopOnIsland(at, L, D) {
+  if (globalThis.__kerbsideTransfer1216 === false || !at) return at;
+  const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  const corners = [[-L / 2, -D / 2], [L / 2, -D / 2], [L / 2, D / 2], [-L / 2, D / 2], [0, 0]].map(([a, b]) => [at.x + a * c + b * s, at.z - a * s + b * c]);
+  let isle = null;
+  for (const [px, pz] of corners) { isle = kbBuiltIslandAt(px, pz); if (isle) break; }
+  if (!isle) { const near = kbNearestIsland(at.x, at.z, 1.0); isle = near?.s || null; }
+  if (!isle) {
+    // (Nor in the roadway as the islands built leave it: where an island was said to be.)
+    if (corners.some(([px, pz]) => kbStaleIslandAt(px, pz))) { kbTransferStats.stopsDropped += 1; return null; }
+    return at;
+  }
+  const fit = kbtFitRect(at.x, at.z, isle.ring, L, D);
+  if (!fit) { kbTransferStats.stopsDropped += 1; return null; }
+  kbTransferStats.stopsFitted += 1;
+  return { ...at, x: fit.x, z: fit.z, yaw: Math.atan2(-fit.out[0], -fit.out[1]) };
+}
+window.kerbsideIslandTransfer = () => ({ ...kbTransferStats });
+//: (For tools/dev/island_audit: the islands, the rings they were drawn from and the roadway's
+//: tests, as this page has them -- read after the page is built.)
+window.kerbsideIslandHooks = () => ({
+  islands: KB_ISLANDS.map((i) => ({ id: i.id, shapes: i.shapes, outline: i.outline, box: i.box })),
+  laid: typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : [],
+  evidence: KB_STALE_RINGS.map((s) => s.ring),
+  lonLat: typeof lonLatFromXZ === "function" ? lonLatFromXZ : null,
+  insideCarriageway, insideJunctionBox: typeof insideJunctionBox === "function" ? insideJunctionBox : () => false,
+  roadFillAreaAt: typeof roadFillAreaAt === "function" ? roadFillAreaAt : () => false,
+  roadwayAt: typeof kbRoadwayAt === "function" ? kbRoadwayAt : null,
+  betweenRoads: typeof betweenRoads === "function" ? betweenRoads : () => false,
+  buildingAt, pavementTopAt, onewaySign: typeof onewaySign === "function" ? onewaySign : () => 0,
+  nearestCarriagewaySegment: typeof nearestCarriagewaySegment === "function" ? nearestCarriagewaySegment : () => null,
+  root: groups.streets.parent,
+  plates: typeof SIGN_PLATES_LAID !== "undefined" ? SIGN_PLATES_LAID : [],
+  transfer: typeof kbTransferStats !== "undefined" ? kbTransferStats : null,
+});
 //: Whether a surveyed island lies on the segment from (ax, az) to (bx, bz), looked at every
 //: 0.4 m (the narrowest island the survey keeps is wider than that).
 function surveyedIslandAcross(ax, az, bx, bz) {

@@ -220,6 +220,14 @@ async function layKerbsideFill() {
   const U = UNDER_ROAD, c = U.cell_m, t0 = performance.now(), cells = new Map();
   TERRAIN_REFINE_BY_SURFACE.walk_fill_underlay = TERRAIN_REFINE_BY_SURFACE.walk || [2.0, 0, 2.0, true];
   const paved = (x, z) => pavementSurfaceAt(x, z) !== null;
+  // (A walk's, not an island's: the ground between an island and the lanes round it is roadway,
+  // and laid as walk it stood as a pale slab on the road beside the island. Docs/135a.)
+  const walkPaved = (x, z) => {
+    const list = pavedSegmentGrid.get(Math.floor(x / PAVED_SEGMENT_CELL_M) * 1048576 + Math.floor(z / PAVED_SEGMENT_CELL_M));
+    if (!list) return false;
+    for (const r of list) if (!r.island && (r.ring ? nearRing(r.ring, x, z, 0) : onPavedSegment(r, x, z))) return true;
+    return false;
+  };
   const sinks = { 1: underRoadSink(), 2: underRoadSink() };
   fillPavedShapes(sinks[1]);
   // The band beside each kerb line that no pavement covers: swept along each street's segments,
@@ -227,7 +235,12 @@ async function layKerbsideFill() {
   // (A cell is asked at its middle and near each corner: one whose middle is road, walk or a
   // building can still hold a sliver of bare ground along its side.)
   const SAMPLE = [[0.5, 0.5], [0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]];
-  const open = (x, z) => !insideCarriageway(x, z, 0) && !paved(x, z) && !buildingAt(x, z) && insideCarriageway(x, z, -U.side_m);
+  // (Nor, beside an island, under the asphalt the fill laid between the kerbs, module 16: roadway
+  // already. A walk's concrete laid there stood up through it as a pale slab, docs/135a.)
+  const islandFill = (x, z) => typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)
+    && typeof kbNearestIsland === "function" && Boolean(kbNearestIsland(x, z, 6));
+  const open = (x, z) => !insideCarriageway(x, z, 0) && !paved(x, z) && !buildingAt(x, z) && insideCarriageway(x, z, -U.side_m)
+    && !islandFill(x, z);
   const visit = (ix, iz) => {
     const key = ix * 1048576 + iz;
     if (cells.has(key)) return;
@@ -236,7 +249,7 @@ async function layKerbsideFill() {
     if (!found) { cells.set(key, null); return; }
     let kind = 0;
     for (let r = c; !kind && r <= U.side_m + 1e-6; r += c) {
-      if (SIDE_DIRS.some(([dx, dz]) => paved(x + dx * r, z + dz * r))) kind = 1;
+      if (SIDE_DIRS.some(([dx, dz]) => walkPaved(x + dx * r, z + dz * r))) kind = 1;
       else if (insideCarriageway(x, z, -r)) kind = 2;
     }
     cells.set(key, [ix, iz, kind || 2]);
