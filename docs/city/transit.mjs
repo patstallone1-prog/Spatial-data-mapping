@@ -9,7 +9,10 @@
 // sees the same buses at the same stops without sending a byte (tests/city.test.mjs).
 
 import { cityTime } from "./core.mjs";
-import { LANE, TURN_LEAD, alongRoute } from "./people.mjs";
+import { LANE, TURN_LEAD, alongRoute, carriagewayGen, laneIslandsGen } from "./people.mjs";
+import { busPath, busTrack, centreOn, joinRoutes, junctionsOn, longBody, poseAt, standAt, standD, trackAt } from "./bus-path.mjs";
+
+export { busPathStats } from "./bus-path.mjs";
 
 //: A bus keeps to its lane, clear of the cars parked at the kerb (people.mjs LANE) -- never the
 //: parking lane, except at a stop: there, where the street has a parking lane, it pulls in to
@@ -108,7 +111,7 @@ export function buildLines(R, stops, streets, toXZ, timetable = null) {
     }
     if (t < 60) continue;
     const buses = Math.max(1, Math.round(t / (T.headway_min * 60)));
-    lines.push({ route, stops: clusters, timeline, cycle: t, buses, pull_m: T.pull_m ?? 18 });
+    lines.push(layLine({ route, stops: clusters, timeline, cycle: t, buses, pull_m: T.pull_m ?? 18 }, legs.map((L) => L.leg), true, streets));
   }
   return lines;
 }
@@ -154,9 +157,9 @@ function timetabledLines(R, timetable, streets, toXZ) {
       timeline.push({ kind: "drive", stop: k, next: k + 1, leg: L.leg, from: L.off, after: after?.leg || null, afterOff: after?.off || 0, length, t0: t, t1: t + secs });
       t += secs;
     }
-    out.push({ route: entry.route, stops, timeline, cycle: t, buses: null, pull_m: T.pull_m ?? 18,
+    out.push(layLine({ route: entry.route, stops, timeline, cycle: t, buses: null, pull_m: T.pull_m ?? 18,
       sign: { route: entry.route, name: entry.name, to: entry.headsign },
-      schedule: { key: `${entry.route}-${entry.direction}-${i}`, zone: timetable.zone || R.clock?.zone || "America/Los_Angeles", departs: entry.departs, lead: T.dwell_s } });
+      schedule: { key: `${entry.route}-${entry.direction}-${i}`, zone: timetable.zone || R.clock?.zone || "America/Los_Angeles", departs: entry.departs, lead: T.dwell_s } }, legs.map((L) => L.leg), false, streets));
   });
   return out;
 }
@@ -228,8 +231,12 @@ export function arrivalsAt(line, seg, sec, count = 2, horizon = 4 * 3600) {
 }
 //: Every bus at ``ms``: where it is, which way it faces, and whether it is standing at a stop.
 //: ``lag`` (bus id -> seconds): how far behind the timetable a bus is running, held at a stop.
-export function busesAt(lines, ms, lag = null) {
+//: ``near`` ({x, z, r}): a bus further than r (either way) from (x, z) is only roughly placed (on
+//: the way's middle, ``rough``) -- its path is not planned for it, nor its stand settled.
+export function busesAt(lines, ms, lag = null, near = null) {
   const out = [];
+  const far = (x, z) => !!near && (Math.abs(x - near.x) > near.r || Math.abs(z - near.z) > near.r);
+  const rough = (line, d) => { const c = centreOn(line.path.route, d); return { x: c.x, z: c.z, yaw: Math.atan2(-c.ux, -c.uz) }; };
   for (const line of lines) {
     for (const bus of busPhases(line, ms / 1000)) {
       const id = bus.id;
@@ -240,11 +247,25 @@ export function busesAt(lines, ms, lag = null) {
       while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tl[m].t0 <= phase) lo = m; else hi = m - 1; }
       const seg = tl[lo];
       if (seg.kind === "dwell") {
-        const pos = seg.at;
+        // (Where the drive in brought it, where that was made: no step from the one to the other.)
+        const came = lo > 0 ? tl[lo - 1]._track : null;
+        let pos = came ? trackAt(came, Infinity) : null;
+        if (!pos && line.path && seg.dRough !== undefined) { const q = rough(line, seg.dRough); if (far(q.x, q.z)) pos = { ...q, rough: true }; }
+        pos ||= seg.at;
         // (A timetabled bus at its last stop goes no further: nothing next.)
         const next = tl[lo + 1]?.next ?? (line.schedule ? null : tl[1]?.next ?? null);
         out.push({ id, route: line.route, sign: line.sign || null, model: "bus", x: pos.x, z: pos.z, yaw: pos.yaw, speed: 0, moving: false, dwelling: true, stop: seg.stop, pole: seg.pole,
           stopName: line.stops[seg.stop].name, next, nextName: next !== null ? line.stops[next].name : null, leaves: (seg.t1 - phase) });
+      } else if (line.path && seg.d1Rough !== undefined) {
+        // Along its own path (layLine), as a bus is driven.
+        let q = null;
+        if (!seg._track || !(trackFresh(seg) || inUse(seg._track))) {
+          const r = rough(line, seg.d0Rough + (seg.d1Rough - seg.d0Rough) * Math.min(1, Math.max(0, (phase - seg.t0) / (seg.t1 - seg.t0 || 1))));
+          if (far(r.x, r.z)) q = { ...r, speed: seg.length / (seg.t1 - seg.t0 || 1), rough: true };
+        }
+        q ||= trackAt(trackOf(line, seg, true), phase - seg.t0);
+        out.push({ id, route: line.route, sign: line.sign || null, model: "bus", x: q.x, z: q.z, yaw: q.yaw, speed: q.speed, moving: true, dwelling: false,
+          stop: null, next: seg.next, nextName: line.stops[seg.next].name, leaves: 0 });
       } else {
         // Along the leg from where it stood, past the next stop's corner to where it stands there.
         const d = seg.length * (phase - seg.t0) / (seg.t1 - seg.t0), rest = seg.leg.length - seg.from;
@@ -267,6 +288,116 @@ export function busesAt(lines, ms, lag = null) {
     }
   }
   return out;
+}
+// ---- a bus's own path ----------------------------------------------------------------------------
+//: The line's way as one route (bus-path.mjs joinRoutes: its legs one after another, a spike to a
+//: stop's node down a side street cut off), with each stop's stand on it -- the front door by the
+//: pole, at the kerb, clear of the junction -- and each drive between two stands driven as a bus
+//: is (bus-path.mjs: its back axle following its front, its corners planned for its body, slowed
+//: for them, pulled away and braked to the stops). ``legs``: the drives' legs in the timeline's
+//: order; ``cyclic``: the line goes round (out and back), its last stand on its first leg again.
+export function layLine(line, legs, cyclic = false, streets = null) {
+  if (!legs.length) return line;
+  const parts = cyclic ? [...legs, legs[0]] : legs;
+  const { route, joins } = joinRoutes(parts);
+  if (!(route.length > 1)) return line;
+  const body = longBody("bus");
+  const E = streets?.edges || null;
+  const isJunction = E ? (id) => (E[id]?.filter((e) => e.drive).length || 0) >= 3 : null;
+  const halfAcross = E ? (id, v) => {
+    const a = route.ids[v - 1], b = route.ids[v + 1];
+    let h = 0;
+    for (const e of E[id] || []) if (e.drive && e.to !== a && e.to !== b) h = Math.max(h, e.half || 0);
+    return h || null;
+  } : null;
+  const junctions = junctionsOn(route, isJunction, halfAcross);
+  const dwells = line.timeline.filter((s) => s.kind === "dwell");
+  const ds = [];
+  dwells.forEach((seg, k) => {
+    const near = k < joins.length ? joins[k] : route.length;
+    const lo = k ? ds[k - 1] + 20 : -20, hi = k + 1 < joins.length ? Math.max(lo + 1, joins[k + 1] - 5) : route.length + 20;
+    const pole = seg.pole || { x: route.pts[0][0], z: route.pts[0][1] };
+    ds.push(standAt(route, body, pole.x, pole.z, near, lo, hi, junctions));
+  });
+  line.path = busPath(route, body, ds);
+  line.path.junctions = junctions;
+  // Each stand's place on it, each drive's way along it, and where each stand has the bus.
+  // (Each stand's place as it is settled against the kerbs as drawn: bus-path.mjs standD.)
+  let k = 0;
+  const path = line.path;
+  for (const seg of line.timeline) {
+    if (seg.kind === "dwell") {
+      const j = k;
+      k += 1;
+      let pose = null, poseGen = null;
+      seg.dRough = ds[j];
+      Object.defineProperty(seg, "d", { configurable: true, enumerable: true, get: () => standD(path, j) });
+      Object.defineProperty(seg, "at", { configurable: true, enumerable: true, get: () => {
+        const d = standD(path, j), gen = `${carriagewayGen()}:${laneIslandsGen()}:${d}`;
+        if (poseGen !== gen) { pose = poseAt(path, d); poseGen = gen; }
+        return pose;
+      } });
+    } else {
+      const a = k - 1, b = Math.min(k, ds.length - 1);
+      seg.d0Rough = ds[a]; seg.d1Rough = ds[b];
+      Object.defineProperty(seg, "d0", { configurable: true, enumerable: true, get: () => standD(path, a) });
+      Object.defineProperty(seg, "d1", { configurable: true, enumerable: true, get: () => standD(path, b) });
+    }
+  }
+  return line;
+}
+//: Tracks built, kept for the line and drive (bus-path.mjs busTrack), the oldest let go past
+//: TRACKS_KEPT; built again where the carriageway as drawn has come since.
+export const TRACKS_KEPT = 160;
+const tracksKept = new Map();
+//: How many tracks have been made and the time it took (ms): ``sync`` those made as a bus was
+//: placed (not ahead, by prepareBusTracks) -- read by the page's measurements.
+export const busTrackStats = { built: 0, ms: 0, maxMs: 0, sync: 0, syncMs: 0, syncMaxMs: 0, over16: 0, over50: 0, over100: 0 };
+function trackOf(line, seg, using = false) {
+  let tr = seg._track;
+  if (tr && (trackFresh(seg) || (using && inUse(tr)))) { if (using) tr.used = Date.now(); return tr; }
+  const d0 = seg.d0, d1 = seg.d1, t0 = performance.now();
+  tr = busTrack(line.path, d0, d1, seg.t1 - seg.t0);
+  const took = performance.now() - t0, S = busTrackStats;
+  S.built += 1; S.ms += took; S.maxMs = Math.max(S.maxMs, took);
+  if (took > 16) S.over16 += 1;
+  if (took > 50) S.over50 += 1;
+  if (took > 100) S.over100 += 1;
+  if (using) { S.sync += 1; S.syncMs += took; S.syncMaxMs = Math.max(S.syncMaxMs, took); }
+  tr.gen = trackGen(); tr.d0 = d0; tr.d1 = d1;
+  if (using) tr.used = Date.now();
+  seg._track = tr;
+  tracksKept.delete(seg); tracksKept.set(seg, true);
+  if (tracksKept.size > TRACKS_KEPT) { const old = tracksKept.keys().next().value; tracksKept.delete(old); old._track = null; }
+  return tr;
+}
+const trackGen = () => `${carriagewayGen()}:${laneIslandsGen()}`;
+// Whether seg's track was made for the kerbs as drawn now (and its stands where they now are).
+function trackFresh(seg) { const tr = seg._track; return !!tr && tr.gen === trackGen() && tr.d0 === seg.d0 && tr.d1 === seg.d1; }
+// A bus on its way along a track keeps it to the end of that way, whatever has been drawn since
+// (TRACK_IN_USE_MS): made again under it, it would jump to the new one.
+export const TRACK_IN_USE_MS = 2000;
+const inUse = (tr) => tr.used !== undefined && Date.now() - tr.used < TRACK_IN_USE_MS;
+//: The tracks of the buses near (x, z) (within ``reach``) at ``ms`` built ahead of their being
+//: wanted -- the drive each is on and the next -- for no more than ``budget`` ms.
+export function prepareBusTracks(lines, ms, x, z, reach, budget = 3) {
+  const t0 = performance.now();
+  for (const line of lines) {
+    if (!line.path) continue;
+    for (const { phase } of busPhases(line, ms / 1000)) {
+      const tl = line.timeline;
+      let i = tl.findIndex((s) => s.t1 > phase);
+      if (i < 0) continue;
+      for (let j = i; j < Math.min(tl.length, i + 3); j += 1) {
+        const seg = tl[j];
+        if (seg.kind !== "drive" || seg.d0Rough === undefined || (seg._track && (trackFresh(seg) || inUse(seg._track)))) continue;
+        const a = centreOn(line.path.route, seg.d0Rough), b = centreOn(line.path.route, seg.d1Rough);
+        if (Math.min(Math.hypot(a.x - x, a.z - z), Math.hypot(b.x - x, b.z - z)) > reach + seg.length / 2) continue;
+        trackOf(line, seg);
+        if (performance.now() - t0 > budget) return;
+      }
+    }
+  }
 }
 //: The bus stops of the lines, for drawing and for waiting at: [{x, z, name, routes}].
 export function stopsOf(lines) {

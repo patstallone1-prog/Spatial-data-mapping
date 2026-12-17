@@ -993,12 +993,13 @@ export function leftOf(half, cls, park, i, route) {
 //: narrow for its lanes they all keep to the kerb lane (laneOffset), as beside a twin's gap.
 export const ISLAND_LANE_CLEAR_M = 1.3;
 const ISLAND_LANE_CELL_M = 32;
-let LANE_ISLANDS = null, LANE_ISLANDS_GEN = 0;
+let LANE_ISLANDS = null, LANE_ISLANDS_NUM = null, LANE_ISLANDS_GEN = 0;
+const cellNum = (i, j) => (i + 32768) * 65536 + (j + 32768);
 //: ``rings``: [[x, z]...] outlines in the city's x/z. Null or empty clears them.
 export function setLaneIslands(rings) {
   LANE_ISLANDS_GEN += 1;
-  if (!rings || !rings.length) { LANE_ISLANDS = null; return 0; }
-  const grid = new Map(), C = ISLAND_LANE_CELL_M;
+  if (!rings || !rings.length) { LANE_ISLANDS = null; LANE_ISLANDS_NUM = null; return 0; }
+  const grid = new Map(), byNum = new Map(), C = ISLAND_LANE_CELL_M;
   let n = 0;
   for (const ring of rings) {
     if (!Array.isArray(ring) || ring.length < 3) continue;
@@ -1008,19 +1009,45 @@ export function setLaneIslands(rings) {
       const a = ring[k], b = ring[(k + 1) % ring.length], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
       for (let s = 0; s < m; s += 1) pts.push([a[0] + (b[0] - a[0]) * s / m, a[1] + (b[1] - a[1]) * s / m]);
     }
-    const isle = { pts, id: n };
+    const isle = { pts, id: n, ring };
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
     for (let i = Math.floor(Math.min(...xs) / C); i <= Math.floor(Math.max(...xs) / C); i += 1)
       for (let j = Math.floor(Math.min(...zs) / C); j <= Math.floor(Math.max(...zs) / C); j += 1) {
         const key = `${i},${j}`;
         if (!grid.has(key)) grid.set(key, []);
         grid.get(key).push(isle);
+        // (And by a number, for islandAt asked many times a frame.)
+        const nk = cellNum(i, j);
+        if (!byNum.has(nk)) byNum.set(nk, []);
+        byNum.get(nk).push(isle);
       }
     n += 1;
   }
   LANE_ISLANDS = n ? grid : null;
+  LANE_ISLANDS_NUM = n ? byNum : null;
   return n;
 }
+//: Whether (x, z) is on one of the kerb islands (inside its outline), and how many times they have
+//: been set -- for a bus's body, which keeps off them (bus-path.mjs).
+export function islandAt(x, z) {
+  if (!LANE_ISLANDS_NUM) return false;
+  const C = ISLAND_LANE_CELL_M, cell = LANE_ISLANDS_NUM.get(cellNum(Math.floor(x / C), Math.floor(z / C)));
+  if (!cell) return false;
+  for (const isle of cell) {
+    const r = isle.ring;
+    let bb = isle.box;
+    if (!bb) { bb = isle.box = [Infinity, Infinity, -Infinity, -Infinity]; for (const [px, pz] of r) { bb[0] = Math.min(bb[0], px); bb[1] = Math.min(bb[1], pz); bb[2] = Math.max(bb[2], px); bb[3] = Math.max(bb[3], pz); } }
+    if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+export const laneIslandsGen = () => LANE_ISLANDS_GEN;
 //: How far right of segment ``i``'s line (metres; negative: left of it) the islands lying along it
 //: on its left reach, or null where none does. An island counts where it comes to within half a
 //: metre right of the line along the segment (a median, a refuge at its middle); one wholly on the
@@ -1506,6 +1533,10 @@ let CARRIAGEWAY = null, CARRIAGEWAY_GEN = 0;
 //: for the turn plans; plans made before it are dropped with it.
 export function setCarriageway(fn) { CARRIAGEWAY = typeof fn === "function" ? fn : null; CARRIAGEWAY_GEN += 1; }
 export const carriagewayKnown = () => Boolean(CARRIAGEWAY);
+//: The page's carriageway test at (x, z) (true, false, or null where it is not known or not set),
+//: and how many times it has been set -- for what is planned against it (bus-path.mjs).
+export const carriagewayAt = (x, z) => (CARRIAGEWAY ? CARRIAGEWAY(x, z) : null);
+export const carriagewayGen = () => CARRIAGEWAY_GEN;
 //: The box for the turn p -> n -> to of ``streets`` (node ids), or null where it is not a turn a car
 //: may drive (no such ways, or straight on).
 export function turnBox(streets, p, n, to) {
