@@ -22,6 +22,12 @@ function corners1217Off(part) {
   const v = globalThis.__kerbsideCorners1217;
   return v === false || (typeof v === "string" && v.split(",").includes(part));
 }
+//: Whether one part of docs/137b (clean sidewalks) is left as before: ``globalThis.__kerbsideWalks1218
+//: = false`` puts every part back, ``= "furniture"`` (or a list) only those named.
+function walks1218Off(part) {
+  const v = globalThis.__kerbsideWalks1218;
+  return v === false || (typeof v === "string" && v.split(",").includes(part));
+}
 const MIN_RENDER_ROAD_M = 2.8;
 //: Widths a service road is drawn at when nothing measured it. A driveway is one car wide; a
 //: parking aisle outside any mapped lot is two, so cars pass; an access road -- a service way

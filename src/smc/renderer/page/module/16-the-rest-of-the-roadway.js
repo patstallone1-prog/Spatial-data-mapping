@@ -1616,6 +1616,12 @@ window.kerbsideSidewalkHooks = () => {
     layLog: typeof kerbsideLayLog !== "undefined" ? kerbsideLayLog : [],
     shapeCutsAt: (x, z) => (typeof STREET_SHAPE_CUTS !== "undefined" ? STREET_SHAPE_CUTS.get(Math.floor(x) * 1048576 + Math.floor(z)) || null : null),
     corners: sidewalkHookCorners(),
+    // (The ground each vertex is lifted by, and the terrain's own, for the kerb audit's probes: docs/137b.)
+    groundLiftAt: typeof groundLiftAt === "function" ? groundLiftAt : null,
+    terrainHeightAt: typeof terrainHeightAt === "function" ? terrainHeightAt : null,
+    // (The kerb let down on purpose -- each driveway's drop, module 19 -- for the kerb audit.)
+    kerbDrops: typeof KERB_RULES !== "undefined" ? KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth]) : [],
+    apronFlare: typeof APRON_FLARE_M === "number" ? APRON_FLARE_M : 0.35,
     root: groups.streets.parent,
   };
 };

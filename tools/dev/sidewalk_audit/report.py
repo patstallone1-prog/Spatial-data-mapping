@@ -6,6 +6,29 @@ import sys
 text = open(sys.argv[1]).read()
 run = json.loads(text[text.find("{"):])
 audits = [s["value"] for s in run["steps"] if isinstance(s.get("value"), dict) and "classes" in s["value"]]
+kerbs = [s["value"] for s in run["steps"] if isinstance(s.get("value"), dict) and s["value"].get("kerbAudit")]
+
+
+def kerb_report(k, top):
+    """The kerb audit's part (tools/dev/sidewalk_audit/kerbs.js, docs/137b)."""
+    d, e, c, f = k["division"], k["edge"], k["corners"], k["furniture"]
+    print(f"kerbs: {k['stations']} stations every {k['station_m']} m; audit {k['ms']} ms; skipped {k['skipped']}")
+    print("  division (stations): " + ", ".join(f"{n} {d.get(n, 0)}" for n in ("ok", "flat", "gap", "over", "bulb", "ramp", "drop", "none")))
+    print("    gap shows:", ", ".join(f"{a} {b}" for a, b in sorted(d["gap_by"].items(), key=lambda kv: -kv[1])[:6]))
+    print("    flat before the edge:", ", ".join(f"{a} {b}" for a, b in sorted(d["flat_by"].items(), key=lambda kv: -kv[1])[:6]))
+    print(f"  edge: teeth {e['teeth']} ({e['teeth_per_km']}/km), rough {e['rough']} ({e['rough_share']}), edge/kerb length {e['edge_len_ratio']}")
+    print(f"  corners {c['corners']} (within {c['r']} m): split {c['split']}, steps {c['steps']}")
+    for w in c["worst"][:top]:
+        print(f"    ({w['x']}, {w['z']}) {w['streets']} pieces {w['pieces']} steps {w['steps']}")
+    print(f"  furniture {f['all']}: off the walk {f['off_walk']} (roadway {f['on_roadway']}, kerbside band {f.get('kerbside_off')}); trees {f.get('trees')}")
+    print("    by:", ", ".join(f"{a} {b}" for a, b in sorted(f["by"].items(), key=lambda kv: -kv[1])))
+    for w in f["worst"][:top]:
+        print("    ", w)
+
+
+if kerbs and not audits:
+    kerb_report(kerbs[-1], int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    sys.exit(0)
 if not audits:
     sys.exit(f"no audit in {sys.argv[1]} (ready={run.get('ready')}, exceptions={run.get('exceptions')})")
 a = audits[-1]
@@ -44,3 +67,5 @@ if c:
               f"stray {e['stray']}/{e['stray_m2']}, sliver {e['sliver']}/{e['sliver_m2']}, valid {e['valid']} laid {e['laid']}")
 print("frontage", json.dumps(a.get("frontage")))
 print("streetShapes", json.dumps(a.get("streetShapes")))
+if kerbs:
+    kerb_report(kerbs[-1], top)
