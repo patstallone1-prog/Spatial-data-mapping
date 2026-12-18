@@ -293,7 +293,7 @@ for (const q of cornerPts) {
     if (r[0] !== 1 || isle(x, z)) continue;
     cells.set(i * 4096 + j, [r[1], /\|ramp/.test(keyNames[r[2]] || "") || inDrop(x, z)]);
   }
-  const seen = new Set(), pieces = [];
+  const seen = new Set(), pieces = [], lists = [];
   for (const k0 of cells.keys()) {
     if (seen.has(k0)) continue;
     const list = [k0]; seen.add(k0);
@@ -302,6 +302,7 @@ for (const q of cornerPts) {
       for (let di = -1; di <= 1; di += 1) for (let dj = -1; dj <= 1; dj += 1) { const k2 = (i + di) * 4096 + j + dj; if (!seen.has(k2) && cells.has(k2)) { seen.add(k2); list.push(k2); } }
     }
     pieces.push(list.length * CC * CC);
+    lists.push(list);
   }
   let steps = 0;
   for (const [k, [y, ramp]] of cells) {
@@ -312,7 +313,25 @@ for (const q of cornerPts) {
   const big = pieces.filter((p) => p >= 1).sort((p, q2) => q2 - p);
   if (big.length >= 2) split += 1;
   stepsAll += steps;
-  cornerOut.push({ x: +q.x.toFixed(1), z: +q.z.toFixed(1), streets: [q.a, q.b], pieces: big.map((p) => +p.toFixed(1)), steps });
+  const out = { x: +q.x.toFixed(1), z: +q.z.toFixed(1), streets: [q.a, q.b], pieces: big.map((p) => +p.toFixed(1)), steps };
+  // Where split: each big piece's keys and middle, and what is shown between the nearest cells of
+  // the two biggest (the gap's width and what fills it).
+  if (big.length >= 2) {
+    const at = (k) => { const i = Math.round(k / 4096), j = k - i * 4096; return [q.x + (i + 0.5) * CC, q.z + (j + 0.5) * CC]; };
+    const order = lists.map((l, i) => [l, pieces[i]]).filter(([, a]) => a >= 1).sort((u, v) => v[1] - u[1]).map(([l]) => l);
+    out.parts = order.slice(0, 3).map((l) => {
+      const keys = {}; let sx = 0, sz = 0;
+      for (const k of l) { const [x, z] = at(k); sx += x; sz += z; const r = shownAt(x, z), n = keyNames[r[2]] || "?"; keys[n] = (keys[n] || 0) + 1; }
+      return { x: +(sx / l.length).toFixed(1), z: +(sz / l.length).toFixed(1), keys: Object.entries(keys).sort((u, v) => v[1] - u[1]).slice(0, 3) };
+    });
+    let best = null;
+    for (const ka of order[0]) { const [ax, az] = at(ka); for (const kb of order[1]) { const [bx, bz] = at(kb); const d = Math.hypot(ax - bx, az - bz); if (!best || d < best[0]) best = [d, ax, az, bx, bz]; } }
+    const between = {};
+    for (let t = 0.1; t < 0.95; t += 0.1) { const x = best[1] + (best[3] - best[1]) * t, z = best[2] + (best[4] - best[2]) * t, r = shownAt(x, z); const n = `${r[0]}:${keyNames[r[2]] || "?"}${street(x, z, 0) ? "|street" : ""}${jbox(x, z) ? "|box" : ""}`; between[n] = (between[n] || 0) + 1; }
+    out.gap = { m: +best[0].toFixed(2), from: [+best[1].toFixed(1), +best[2].toFixed(1)], to: [+best[3].toFixed(1), +best[4].toFixed(1)], between };
+    out.squares = (H.squareLog || []).filter((e) => Math.hypot(e.x - q.x, e.z - q.z) < 8).map((e) => `${e.why}@${e.x},${e.z} eA${e.eA} eB${e.eB} ${e.streets.join("/")}`);
+  }
+  cornerOut.push(out);
 }
 cornerOut.sort((p, q) => (q.pieces.length >= 2 ? q.pieces[1] : 0) + q.steps * 0.0625 - (p.pieces.length >= 2 ? p.pieces[1] : 0) - p.steps * 0.0625);
 

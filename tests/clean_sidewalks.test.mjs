@@ -123,3 +123,19 @@ test("the walk is carried to its kerb only along runs of stations with a gap", (
   assert.ok(body.includes('walks1218Off("strips")') && body.includes("squarePavementMesh(ring, [[0, 1]]") && body.includes("stampPavedRing"));
   assert.ok(body.includes("insideCarriageway(x, z, 0) || insideJunctionBox(x, z)"), "a driveway or a box between refuses it");
 });
+
+// Round 3: a corner square's kerb edges are moved off the carriageway of the street each runs beside.
+const M09 = read("09-where-openstreetmap-says-there-is.js");
+const cornerFit = new Function(`${line(M09, "CORNER_FIT_M")}; ${line(M09, "cornerFitStats")}; ${fn(M09, "cornerSquareKerbFit")}; ${fn(M09, "cornerSquareKerbFitAt")}; return cornerSquareKerbFit;`)();
+test("a corner square's kerb edge over the street it runs beside is moved to that street's kerb", () => {
+  // A along x (its carriageway |z| < 5), B along z (|x| < 5); at(u, v) = [v, u]: u across A, v across B.
+  const road = (x, z, b) => (Math.abs(Math.sin(b)) < 0.5 ? Math.abs(z) < 5 : Math.abs(x) < 5);
+  const at = (u, v) => [v, u];
+  const [hA, hB] = cornerFit(at, 1, 1, 4.5, 5, 2, 2, 0, Math.PI / 2, road);
+  assert.ok(Math.abs(hA - 5) < 0.03, `A's kerb edge moved to 5 (${hA})`);
+  assert.equal(hB, 5, "B's edge already on its kerb");
+  assert.deepEqual(cornerFit(at, 1, 1, 5, 5, 2, 2, 0, Math.PI / 2, road), [5, 5], "nothing to move");
+  const deep = cornerFit(at, 1, 1, 3, 5, 2, 2, 0, Math.PI / 2, road);
+  assert.equal(deep[0], 3, "deep in the road: left to the roadway check");
+  assert.ok(M09.includes('walks1218Off("squares")'), "behind the switch");
+});

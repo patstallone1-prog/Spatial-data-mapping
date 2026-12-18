@@ -51,7 +51,7 @@ on 1 m buckets around the points it asks, and answers "what is shown here, and h
 
 The audit takes about 7.5 s. Before and after are on one build: `--init
 "globalThis.__kerbsideWalks1218 = false"` puts back this round's change (`walks1218Off`, module 08;
-`= "furniture"`, `"kerbs"` or `"strips"` (or a comma list) names the part).
+`= "furniture"`, `"kerbs"`, `"strips"` or `"squares"` (or a comma list) names the part).
 
 ## What the kerb audit found
 
@@ -120,9 +120,68 @@ face down to the road (`squarePavementMesh`), and stamped into the pavement grid
 or more stations are laid. The fill is not raised (it lies under lawns too). 53 strips, 62 m²;
 168 ms.
 
+## Round 3 (corners, over, Jefferson/Beach): what was found, and the one part kept
+
+The machine was heavily loaded this round (load average 11 to 20, swap in use): five City loads
+stalled, among them the coordinator's own checks with this round's switch off, and a load run with
+the CPU profiler on (`kb_page_hang.mjs`, scratch) shows the page's main thread mostly idle during
+those stalls (p9 off: 16 samples of JavaScript in 400 s; p9 on: 12 s in 470 s, led by module 15's
+`kbRingSimple` / `kbBuildIslands`, with no round-3 function among the top 25). Three
+loads in a row on a quieter machine (h1 off, p7 off, p7 on) reached ready in 145, 145 and 146 s.
+
+### Corner squares off the lanes (kept)
+
+`cornerSquareKerbFit` (module 09, asked by `addJunctionSquares` for every corner square): each kerb
+edge of the square is sampled at four points from a quarter metre off the kerb corner; where a sample
+lies on the carriageway of the street that edge runs beside (`insideStreetCarriagewayAlong`: a
+street's carriageway within 30° of the edge's bearing, so the cross street at the node is not
+counted), the edge is moved out to where that carriageway ends (at most 1 m; deeper is left to the
+roadway refusal). Behind `__kerbsideWalks1218` (`"squares"`). 492 squares asked, 47 ms.
+
+Pair p7 (one build, switch off then on; the on build also had two parts that are **not** committed,
+below): the 47 "over" stations on corner squares went to 1, corner steps 100 → 76. Load 145 s off,
+146 s on. The committed tree (this part only, on top of round 2) was not measured as its own pair:
+the next two pairs (p8, p9) did not reach ready on the loaded machine.
+
+### Tried and taken out
+
+- **The kerbside walk fitted like the mapped sidewalks** (module 09, with the kerb lip's 0.15 m kept
+  clear): 79 runs moved, but gaps rose (315 → 281 against round 2's 238; a new run at Webster
+  (-1289, -221), the walk set back 0.5 m) and the missing sidewalk grew 432.4 → 440.1 m², 409 ms.
+  Reverted.
+- **The fit asking only the street a walk runs along** (cross streets at its ends not counted), and
+  **a footway whose middle is just inside the kerb line** measured from where the road ends (Avila
+  by the Marina Green: the two mapped sidewalks there, 1409575393 and 1409578822, are 0.8 m over
+  with their middles a few centimetres in, so `walkKerbIntrusions` skipped them as "middle on the
+  road"). Not measured (p8 / p9 did not reach ready); reverted. Both are the next step for the 117
+  Avila stations.
+
+### Why the 10 corners split (diagnosis; not changed)
+
+`kerbs.js` now reports, for each split corner, the keys of its two largest pieces, the gap between
+them and what is shown in it, and the corner square's decision there (`junctionSquareLog`, new in
+`kerbsideSidewalkHooks().squareLog`):
+
+- **Yacht Road (5 of the 10)**: the two "pieces" are the walks on either side of Yacht Road, 3.5 m
+  of `ribbon:road` between them: Yacht Road meeting itself, an audit artefact, not a corner.
+- **Bay & Fillmore**: the square was laid; 0.5 m of `junction:box` asphalt between it and the
+  crossing ramp's walk.
+- **Casa Way & Avila**: all three squares refused `onRoad` (Marina Boulevard is a third carriageway
+  through the wedge); fill underlay between the walks.
+- **Richardson & Francisco**: square refused `noPavement`; junction box between.
+- **Webster & Lombard**: square laid; 0.5 m of fill underlay between it and the next walk.
+- **Fillmore & Moulton**: squares laid; 1 m of `crossing-backstop` road between.
+
+### Jefferson / Beach (diagnosis; not changed)
+
+The ways within 4 m of both holes are buildings (Jefferson 273105159; Beach 273063659 and
+273072743), and the lay log has every station fitted (Jefferson 82 of 82) but 87 of about 160 m
+laid: the walk is stopped by the building footprint (the facade / `walkFitsAt` limits), not by the
+road-overlap check (inside the hole the guard's tests all read clear). Not changed.
+
 ## Results (City area, Marina guest; one build, switch off vs on, one load each, `--settle 3`)
 
-Pair `p5` (this round; the build includes the other worker's uncommitted City edits, which is why
+Pair `p5` (round 2; the build includes the other worker's uncommitted City edits, which is why
 the lane audit's `city_lane_*` counts differ from p3 — they are the same within the pair):
 
 |                                        | before (`__kerbsideWalks1218 = false`) | after |
@@ -203,6 +262,11 @@ than 150,000 triangles, 9 s after the camera moved — every one drew):
   fitted; not traced which walk it is).
 - `ba_gap_-2440_-320.png`, `ba_jefferson.png`, `ba_corner_bay_fillmore.png`, `ba_furn_laguna.png`.
 
+Round 3, the worst corners and the Avila walk before / after (p7; each drew more than 150,000
+triangles), in `/private/tmp/claude-501/s/955837241171/scratchpad/walks/shots5/`: `off_*` / `on_*`
+`corner_bay_fillmore`, `corner_yacht`, `corner_casa_avila`, `corner_webster_lombard`, `over_avila`,
+`over_square_bay_laguna` (the corner square on Bay & Laguna, off the lanes after).
+
 Round 1 pictures are in `…/walks/shots/` (`ba_furn_-1067_-674.png`, `ba_corner_-1286_-270.png`).
 
 ## Left
@@ -235,6 +299,8 @@ Round 1 pictures are in `…/walks/shots/` (`ba_furn_-1067_-674.png`, `ba_corner
   the guard); `fitWalkOffRoadway` puts the road-side edge of a footway 0.5 m over the road on the
   kerb line and does not move its outer edge; module 15 asks it behind the switch; the strip runs
   (lone stations and walks at the kerb left) and the strip pass's refusals and switch.
+- Round 3: `cornerSquareKerbFit` moves a kerb edge 0.5 m over its street to that street's kerb,
+  leaves one already on it, and leaves one deep in the road to the roadway check; behind the switch.
 - `tests/test_road_paint_regressions.py`: the exact-text check of the mapped walk's width fit now
   also asks for the kerb fit.
 - Node: all tests pass. Pytest: `test_road_paint_regressions.py`, `test_corridor_geometry_rules.py`,

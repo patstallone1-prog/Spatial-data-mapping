@@ -1622,7 +1622,15 @@ window.kerbsideSidewalkHooks = () => {
     // (The kerb let down on purpose -- each driveway's drop, module 19 -- for the kerb audit.)
     kerbDrops: typeof KERB_RULES !== "undefined" ? KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth]) : [],
     apronFlare: typeof APRON_FLARE_M === "number" ? APRON_FLARE_M : 0.35,
+    // (Every way with a segment within r of (x, z): its plain fields, for a probe.)
+    waysNear: (x, z, r = 3) => DATA.ways.filter((w) => w.points && w.points.some((p, i) => {
+      if (!i) return false;
+      const [ax, ay] = xy(w.points[i - 1][0], w.points[i - 1][1]), [bx, by] = xy(p[0], p[1]);
+      return distanceToSegmentSquared(x, z, ax, -ay, bx, -by) < r * r;
+    })).map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => v === null || typeof v !== "object"))),
+    squareLog: typeof junctionSquareLog !== "undefined" ? junctionSquareLog : [],
     walkKerbFit: typeof walkKerbFitStats !== "undefined" ? { ...walkKerbFitStats, ms: Math.round(walkKerbFitStats.ms) } : null,
+    cornerFit: typeof cornerFitStats !== "undefined" ? { ...cornerFitStats, ms: Math.round(cornerFitStats.ms) } : null,
     // (What the pavement guard, pavementRunsOutsideCarriageway, asks of a walk's middle at (x, z).)
     walkGuardAt: (x, z, width = 3) => ({ street: insideStreetCarriageway(x, z, 0.3), box: insideJunctionBox(x, z),
       surrounded: typeof pavementSurroundedByStreet === "function" ? pavementSurroundedByStreet(x, z, width) : null }),

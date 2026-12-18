@@ -1074,6 +1074,8 @@ const JUNCTION_SQUARE_MIN_WALK_M = 1.0;
 //: to the lower over this much of it -- a slope, not a cut.
 const JUNCTION_SQUARE_RAMP_M = 1.5;
 const junctionSquares = [];
+//: Every corner the square was asked for, and what it decided (for tools/dev/sidewalk_audit).
+const junctionSquareLog = [];
 
 function streetForSquares(way) {
   return Boolean(way && way.kind === "street" && !isUnmarkedService(way) && !isTunnelWay(way)
@@ -1184,8 +1186,63 @@ function cornerPieceOnRoadway(samples, slack = CORNER_ROADWAY_SLACK_M) {
   return samples.some(([x, z]) => road(x, z, slack));
 }
 
+//: How far each kerb edge of a corner square (along A at u = sa * hA, along B at v = sb * hB) must move
+//: out for the edge to be clear of the carriageway of the street it runs beside: [hA', hB'].
+//: Samples from a quarter metre off the kerb corner to the square's far edge; at most CORNER_FIT_M.
+const CORNER_FIT_M = 1.0;
+//: Whether (x, z) is on a street's carriageway running within ``tol`` of ``bearing`` (radians in x/z,
+//: either way along): the street a kerb edge runs beside, not the cross street at the junction.
+function insideStreetCarriagewayAlong(x, z, slack, bearing, tol = Math.PI / 6) {
+  const cx = Math.floor(x / CARRIAGEWAY_CELL), cz = Math.floor(z / CARRIAGEWAY_CELL);
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      const bucket = carriagewayGrid.get((cx + dx) * 1048576 + (cz + dz));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i += 1) {
+        const s = bucket[i];
+        if (s[6] && isUnmarkedService(s[6])) continue;
+        let diff = Math.abs(Math.atan2(s[3] - s[1], s[2] - s[0]) - bearing) % Math.PI;
+        if (diff > Math.PI / 2) diff = Math.PI - diff;
+        if (diff > tol) continue;
+        const limit = Math.max(0, (s[7] === s[8] ? s[4] : carriagewayHalfAt(s, x, z)) - slack);
+        if (distanceToSegmentSquared(x, z, s[0], s[1], s[2], s[3]) < limit * limit) return true;
+      }
+    }
+  }
+  return false;
+}
+const cornerFitStats = { asked: 0, moved: 0, most_m: 0, ms: 0 };
+function cornerSquareKerbFit(at, sa, sb, hA, hB, eA, eB, bearingA, bearingB, roadAt = null) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+  try { return cornerSquareKerbFitAt(at, sa, sb, hA, hB, eA, eB, bearingA, bearingB, roadAt); }
+  finally { if (t0) cornerFitStats.ms += performance.now() - t0; }
+}
+function cornerSquareKerbFitAt(at, sa, sb, hA, hB, eA, eB, bearingA, bearingB, roadAt) {
+  const road = roadAt || ((x, z, b) => insideStreetCarriagewayAlong(x, z, -0.02, b));
+  const need = (edgeAt, bearing, length) => {
+    let most = 0;
+    for (const f of [0.25, 0.5, 0.75, 1]) {
+      const t = Math.min(length, 0.25 + (length - 0.25) * f);
+      const [x0, z0] = edgeAt(0, t);
+      if (!road(x0, z0, bearing)) continue;
+      const [x1, z1] = edgeAt(CORNER_FIT_M, t);
+      if (road(x1, z1, bearing)) return 0;         // (deep in the road: the roadway check's)
+      let clear = CORNER_FIT_M, over = 0;
+      for (let k = 0; k < 7; k += 1) { const m = (clear + over) / 2; const [x, z] = edgeAt(m, t); if (road(x, z, bearing)) over = m; else clear = m; }
+      most = Math.max(most, clear);
+    }
+    return most;
+  };
+  cornerFitStats.asked += 1;
+  const dA = need((d, t) => at(sa * (hA + d), sb * (hB + t)), bearingA, eB);
+  const dB = need((d, t) => at(sa * (hA + t), sb * (hB + d)), bearingB, eA);
+  if (dA > 0 || dB > 0) { cornerFitStats.moved += 1; cornerFitStats.most_m = Math.max(cornerFitStats.most_m, +Math.max(dA, dB).toFixed(2)); }
+  return [hA + dA, hB + dB];
+}
+
 function addJunctionSquares() {
   junctionSquares.length = 0;
+  junctionSquareLog.length = 0;
   let laid = 0;
   const skipped = { noPavement: 0, onRoad: 0, shape: 0 };
   addJunctionSquares.skipped = skipped;
@@ -1211,7 +1268,7 @@ function addJunctionSquares() {
     for (const sa of [1, -1]) {
       for (const sb of [1, -1]) {
         if (!bSides.includes(sa) || !aSides.includes(sb)) continue;
-        const hA = a.half, hB = b.half;
+        let hA = a.half, hB = b.half;
         // Each pavement's width: the street's own, no further than the building line.
         let eA = renderedWalkWidth(a.way, 4.0), eB = renderedWalkWidth(b.way, 4.0);
         const facade = (u0, v0, dirx, dirz, nominal) => {
@@ -1232,26 +1289,36 @@ function addJunctionSquares() {
         };
         const topA = topOf([at(sa * (hA + eA / 2), sb * (hB + eB + 1.2)), at(sa * (hA + eA / 2), sb * (hB + eB + 3.0))]);
         const topB = topOf([at(sa * (hA + eA + 1.2), sb * (hB + eB / 2)), at(sa * (hA + eA + 3.0), sb * (hB + eB / 2))]);
-        if (topA === undefined || topB === undefined || eA < JUNCTION_SQUARE_MIN_WALK_M || eB < JUNCTION_SQUARE_MIN_WALK_M) {
-          skipped.noPavement += 1;
-          continue;
+        // (Each of its kerb edges off the carriageway of the street it runs along: where the street is
+        // drawn wider than at the node, the square stood out over the lanes. Docs/137b round 3.)
+        if (typeof cornerSquareKerbFit === "function" && !(typeof walks1218Off === "function" && walks1218Off("squares"))) {
+          [hA, hB] = cornerSquareKerbFit(at, sa, sb, hA, hB, eA, eB, Math.atan2(a.uz, a.ux), Math.atan2(b.uz, b.ux));
         }
         const K = at(sa * hA, sb * hB);
+        const note = (why) => junctionSquareLog.push({ x: +K[0].toFixed(1), z: +K[1].toFixed(1), streets: names, why,
+          eA: +eA.toFixed(2), eB: +eB.toFixed(2), topA: topA ?? null, topB: topB ?? null });
+        if (topA === undefined || topB === undefined || eA < JUNCTION_SQUARE_MIN_WALK_M || eB < JUNCTION_SQUARE_MIN_WALK_M) {
+          skipped.noPavement += 1;
+          note("noPavement");
+          continue;
+        }
         const A1 = at(sa * hA, sb * (hB + eB));
         const C = at(sa * (hA + eA), sb * (hB + eB));
         const B1 = at(sa * (hA + eA), sb * hB);
         const mid = [(K[0] + C[0]) / 2, (K[1] + C[1]) / 2];
         if ([mid, K, A1, C, B1].some(([px, pz]) => onThirdCarriageway(px + (mid[0] - px) * 0.2, pz + (mid[1] - pz) * 0.2, names, ways))) {
           skipped.onRoad += 1;
+          note("onRoad");
           continue;
         }
         if (typeof cornerPieceOnRoadway === "function" && cornerPieceOnRoadway([mid, K, A1, C, B1].map(([px, pz]) => [px + (mid[0] - px) * 0.2, pz + (mid[1] - pz) * 0.2]))) {
           skipped.roadway = (skipped.roadway || 0) + 1;
+          note("roadway");
           continue;
         }
         // Not on an island the survey has: the pavement it found to complete was the island's,
         // and the square grew it into the lanes round it (Fillmore & Chestnut's bus island).
-        if (cornerOnSurveyedIsland([mid, K, A1, C, B1])) { skipped.island = (skipped.island || 0) + 1; continue; }
+        if (cornerOnSurveyedIsland([mid, K, A1, C, B1])) { skipped.island = (skipped.island || 0) + 1; note("island"); continue; }
         const top = Math.max(topA, topB) + 0.002;
         // Tiled square to street A, as A's pavement is.
         const uOf = (q) => (q[0] * a.ux + q[1] * a.uz) / WALK_UV_M;
@@ -1260,7 +1327,8 @@ function addJunctionSquares() {
         const en = (q) => [q[0], -q[1]];
         const square = squarePavementMesh([K, A1, C, B1].map(en), [[0, 1], [3, 0]], () => top,
           ROAD_TOP_M - 0.02, (q) => uOf(en(q)), (q) => vOf(en(q)), 0xffffff, 1.0);
-        if (!square) { skipped.shape += 1; continue; }
+        if (!square) { skipped.shape += 1; note("shape"); continue; }
+        note("laid");
         addMerged("walk:corner-square", square, "walk");
         // Down to the lower pavement, over the start of it: a slope, not a step. The ramp lies
         // on the lower pavement beyond the square's edge, from the square's height at that edge
