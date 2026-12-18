@@ -792,7 +792,9 @@ def test_lane_markings_are_painted_with_a_width() -> None:
     assert "const dense = densifyWay(run, ISLAND_PAINT.step_m)" in js
     assert "kbPaintAroundIslands(offsetWay(dense, mark.offset)" in js
     # (Each piece carried on to the island nose it heads for first: kbPaintToNoses, docs/136a.)
-    assert "paintedLine(toNoses(piece), MARK_W, mark.color" in js
+    # (Laid through kbPaintLine, which queues it to be aligned with the rest: docs/137c.)
+    assert "kbPaintLine(toNoses(piece), MARK_W, mark.color" in js
+    assert "const line = paintedLine(points, width, color, y, opts || {});" in js
     assert "paintedLine(run, MARK_W, mark.color" in js
     # Four inches, which is what the MUTCD says and what San Francisco paints.
     assert re.search(r"const MARK_W = 0\.10\d?;", js)

@@ -120,7 +120,8 @@ test("a piece of street with an island in its kerb lane costs a driver more; the
 test("the page uses it for the lanes' paint, the fill's lines, the stop lines and the City's lanes", () => {
   // Every piece of the lanes' paint in the streets' loop goes through kbPaintToNoses.
   const loop = M15.slice(M15.indexOf("const markingRuns = markingRunsClearOfJunctions(markingPoints, way);"), M15.indexOf("addLaneTransitionMarkings(way, renderPoints, road, roadTop);"));
-  assert.equal((loop.match(/paintedLine\(toNoses\(piece\)/g) || []).length, 4);
+  // (Laid through kbPaintLine since docs/137c: queued and aligned with the rest.)
+  assert.equal((loop.match(/kbPaintLine\(toNoses\(piece\)/g) || []).length, 4);
   assert.ok(loop.includes("const piece = toNoses(led);"));
   const M16 = readFileSync(new URL("../src/smc/renderer/page/module/16-the-rest-of-the-roadway.js", import.meta.url), "utf8");
   assert.ok(M16.includes("kbFillLinesToNoses(cut)"));

@@ -1945,8 +1945,9 @@ function addLaneTransitionMarkings(way, renderPoints, roadWidth, roadTop) {
       // the box and crossed the stop bar of the street it was meeting -- a line at an angle
       // nothing else on the road shares, which is exactly what reads as a stray mark.
       for (const run of markingRunsClearOfJunctions(points, way)) {
-        const taper = paintedLine(run, MARK_W, mark.color, roadTop + mark.y);
-        if (taper) addMerged(`marking:transition:${mark.kind}`, taper, "marking");
+        // (With the lines it joins, never moved itself: module 15 kbPaintLine, docs/137c.)
+        if (typeof kbPaintLine === "function") kbPaintLine(run, MARK_W, mark.color, roadTop + mark.y, {}, `marking:transition:${mark.kind}`, "transition", true);
+        else { const taper = paintedLine(run, MARK_W, mark.color, roadTop + mark.y); if (taper) addMerged(`marking:transition:${mark.kind}`, taper, "marking"); }
       }
     }
   }

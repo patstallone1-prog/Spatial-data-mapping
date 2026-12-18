@@ -800,9 +800,15 @@ function kbNotePaintedLine(key, points, lonLat = true) {
   points.forEach((p, i) => { if (lonLat) { const [x, y] = xy(p[0], p[1]); xz[i * 2] = x; xz[i * 2 + 1] = -y; } else { xz[i * 2] = p[0]; xz[i * 2 + 1] = p[1]; } });
   KB_PAINTED_LINES.push({ key, xz });
 }
+//: (And the bike lanes' edges, apart: the City's navigation reads paintedLines -- docs/137c.)
+var KB_PAINTED_BIKE_EDGES = [];
 function addMerged(key, mesh, surface) {
   if (!mesh || !mesh.geometry) return;
-  if (mesh.userData?.linePoints) { if (String(key).startsWith("marking")) kbNotePaintedLine(key, mesh.userData.linePoints); delete mesh.userData.linePoints; }
+  if (mesh.userData?.linePoints) {
+    if (String(key).startsWith("marking")) kbNotePaintedLine(key, mesh.userData.linePoints);
+    else if (key === "bike:edge" && KB_PAINTED_BIKE_EDGES.length < 20000) { const before = KB_PAINTED_LINES.length; kbNotePaintedLine(key, mesh.userData.linePoints); if (KB_PAINTED_LINES.length > before) KB_PAINTED_BIKE_EDGES.push(KB_PAINTED_LINES.pop()); }
+    delete mesh.userData.linePoints;
+  }
   if (typeof KB_ROAD_PAINT_SURFACES !== "undefined" && KB_ROAD_PAINT_SURFACES.has(surface)) kbMarkRoadPaint(mesh.material);
   // A copy, never the object itself: BufferGeometry.clone() shares userData between a
   // geometry and its clones, so tagging a wall slice tagged the roof sliced from the same

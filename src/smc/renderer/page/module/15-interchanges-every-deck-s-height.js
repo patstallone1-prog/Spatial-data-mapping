@@ -2206,6 +2206,7 @@ window.kerbsideIslandHooks = () => ({
   plates: typeof SIGN_PLATES_LAID !== "undefined" ? SIGN_PLATES_LAID : [],
   // (The lines of paint laid, the arrows and the stop lines: tools/dev/lane_audit, docs/136a.)
   paintedLines: typeof KB_PAINTED_LINES !== "undefined" ? KB_PAINTED_LINES : [],
+  bikeEdges: typeof KB_PAINTED_BIKE_EDGES !== "undefined" ? KB_PAINTED_BIKE_EDGES : [],
   arrows: typeof paintedArrows !== "undefined" ? paintedArrows : [],
   insideIntersection: typeof insideIntersection === "function" ? insideIntersection : () => false,
   onMappedCrossing: typeof onMappedCrossing === "function" ? onMappedCrossing : () => false,
@@ -2508,6 +2509,293 @@ function kbMedianOpening(x, z, ux, uz, islandAt, P = KB_OPENING, crossAt = null)
 //: Stations of an inferred median left as roadway because the survey has the island there, and
 //: points of the median-edge line not painted beside one.
 const medianSurveyStats = { yielded: 0, edgeLinesCut: 0 };
+//: ---- paint aligned (pure; tests/paint_align.test.mjs) ----
+// (docs/137c) Each way paints its own lines at the offsets its own cross-section gives, and
+// OpenStreetMap splits a street wherever a tag changes, so where two ways meet mid-block their
+// lines met side by side: a lane line or a double yellow stepped sideways at the join, or carried
+// on after a short gap a little to one side. The lines of the lanes are gathered as the ways are
+// drawn and laid together once all are in (kbFlushPaintQueue): each line's end is paired with the
+// end of the line of its kind that carries on from it, and
+//   - a step at a join is closed: the two ends meet halfway, each eased over to it on a taper of
+//     ``per_m`` along for each metre across (MUTCD's shifting taper, L = W S^2 / 60 at 25 mph,
+//     shared between the two), a step under ``snap_m`` is simply joined;
+//   - a short piece between a junction and the join (a way split a few metres into the block) is
+//     moved over whole to the line it joins, so the change happens in the junction, not mid-block;
+//   - a gap in the middle of a block (no junction in it) with the line resuming to one side gets
+//     the same taper either side of the gap;
+//   - across a junction nothing is done: that is where the change belongs.
+// Never across an island, off the roadway, or between lines of different kinds.
+// Kill switch: ``globalThis.__kerbsidePaint1218 = false``.
+const KB_ALIGN = { face_deg: 15, back_m: 2, overlap_m: 4.5, gap_m: 30, side_m: { white: 1.25, yellow: 3.0 },
+  snap_m: 0.05, per_m: 10, taper_least_m: 3, taper_most_m: 20, short_m: 30, short_side_m: 0.15,
+  junction_reach_m: 8, step_m: 1, stub_m: 1.0, transition_m: 0.5 };
+const kbAlignStats = { lines: 0, ends: 0, pairs: 0, across: 0, snapped: 0, tapered: 0, shifted: 0, closed: 0, stubs: 0, most_m: 0 };
+const kbPaint1218On = () => globalThis.__kerbsidePaint1218 !== false;
+//: Lines: [{ pts: [[x, z], ...] (metres), fam, kind, fixed }] -- ``fixed`` lines (a transition's
+//: taper) are never moved, and an end of another line at one of theirs is taken. ``junctionAt(x, z,
+//: ux, uz)``: a junction, a crossing or a cross street there; ``roadAt(x, z)``: the roadway (an
+//: island is not). Each line's ``pts`` replaced where it moved; ``drop`` set on a piece left under
+//: ``stub_m``. Returns the stats of this pass.
+function kbAlignPaintLines(lines, junctionAt = () => false, roadAt = () => true, P = KB_ALIGN) {
+  const st = { lines: lines.length, ends: 0, pairs: 0, across: 0, snapped: 0, tapered: 0, shifted: 0, closed: 0, stubs: 0, most_m: 0 };
+  const lenOf = (pts) => { let s = 0; for (let i = 1; i < pts.length; i += 1) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
+  const endOf = (L, li, atStart) => {
+    const pts = L.pts, n = pts.length, e = atStart ? pts[0] : pts[n - 1];
+    let k = atStart ? 1 : n - 2;
+    while (k > 0 && k < n - 1 && Math.hypot(pts[k][0] - e[0], pts[k][1] - e[1]) < P.back_m) k += atStart ? 1 : -1;
+    const q = pts[k], d = Math.hypot(e[0] - q[0], e[1] - q[1]);
+    if (!(d > 0.2)) return null;
+    return { li, atStart, x: e[0], z: e[1], ux: (e[0] - q[0]) / d, uz: (e[1] - q[1]) / d };
+  };
+  const ends = [];
+  lines.forEach((L, li) => { L.len = L.pts && L.pts.length >= 2 ? lenOf(L.pts) : 0; if (L.len < 0.5) return; for (const atStart of [true, false]) { const e = endOf(L, li, atStart); if (e) ends.push(e); } });
+  st.ends = ends.length;
+  const CELL = 16, grid = new Map();
+  ends.forEach((E, i) => { const k = `${Math.floor(E.x / CELL)}:${Math.floor(E.z / CELL)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  const around = (x, z, r, fn) => { for (let ix = Math.floor((x - r) / CELL); ix <= Math.floor((x + r) / CELL); ix += 1) for (let iz = Math.floor((z - r) / CELL); iz <= Math.floor((z + r) / CELL); iz += 1) for (const j of grid.get(`${ix}:${iz}`) || []) fn(j); };
+  // An end at a fixed line's end (a transition's taper begins there) is already joined.
+  const taken = new Uint8Array(ends.length);
+  ends.forEach((E, i) => { if (lines[E.li].fixed) { taken[i] = 1; around(E.x, E.z, P.transition_m, (j) => { const F = ends[j]; if (!lines[F.li].fixed && lines[F.li].fam === lines[E.li].fam && Math.hypot(F.x - E.x, F.z - E.z) <= P.transition_m) taken[j] = 1; }); } });
+  const face = Math.cos((P.face_deg * Math.PI) / 180);
+  const cands = [];
+  ends.forEach((E, i) => {
+    if (taken[i]) return;
+    const A = lines[E.li], most = P.side_m[A.fam] ?? 1.25;
+    around(E.x, E.z, P.gap_m, (j) => {
+      if (j <= i || taken[j]) return;
+      const F = ends[j], B = lines[F.li];
+      if (F.li === E.li || B.fam !== A.fam || B.kind !== A.kind) return;
+      if (E.ux * F.ux + E.uz * F.uz > -face) return;
+      const dx = F.x - E.x, dz = F.z - E.z, along = dx * E.ux + dz * E.uz, side = -dx * E.uz + dz * E.ux;
+      if (along < -P.overlap_m || along > P.gap_m || Math.abs(side) > most) return;
+      // (From F's side as well: the two see each other the same way round.)
+      const back = -(dx * F.ux + dz * F.uz);
+      if (back < -P.overlap_m || back > P.gap_m) return;
+      cands.push({ i, j, along, side, score: Math.abs(side) * 3 + Math.abs(along) * 0.1 });
+    });
+  });
+  cands.sort((p, q) => p.score - q.score);
+  const pairs = [];
+  for (const c of cands) {
+    if (taken[c.i] || taken[c.j]) continue;
+    const E = ends[c.i], F = ends[c.j];
+    // Nothing between them but roadway, and no junction: the change across a junction is the
+    // junction's, and a gap over an island is the island's.
+    let blocked = false, through = false;
+    if (c.along > P.step_m) {
+      const n = Math.ceil(c.along / P.step_m);
+      for (let k = 1; k < n && !blocked; k += 1) {
+        const x = E.x + ((F.x - E.x) * k) / n, z = E.z + ((F.z - E.z) * k) / n;
+        if (junctionAt(x, z, E.ux, E.uz)) through = true;
+        if (!roadAt(x, z)) blocked = true;
+      }
+    }
+    if (blocked) continue;
+    taken[c.i] = taken[c.j] = 1;
+    if (through) { st.across += 1; continue; }
+    pairs.push(c);
+  }
+  // Two pairs side by side (a double yellow's two lines) keep their order across: crossed, swapped.
+  const byCell = new Map();
+  pairs.forEach((c, p) => { const E = ends[c.i], k = `${Math.round(E.x)}:${Math.round(E.z)}`; if (!byCell.has(k)) byCell.set(k, []); byCell.get(k).push(p); });
+  for (let p = 0; p < pairs.length; p += 1) for (let ox = -1; ox <= 1; ox += 1) for (let oz = -1; oz <= 1; oz += 1) for (const q of byCell.get(`${Math.round(ends[pairs[p].i].x) + ox}:${Math.round(ends[pairs[p].i].z) + oz}`) || []) {
+    if (q <= p) continue;
+    const a = pairs[p], b = pairs[q], Ea = ends[a.i], Eb = ends[b.i], Fa = ends[a.j], Fb = ends[b.j];
+    if (lines[Ea.li].fam !== lines[Eb.li].fam || Math.hypot(Ea.x - Eb.x, Ea.z - Eb.z) > 0.6 || Math.hypot(Fa.x - Fb.x, Fa.z - Fb.z) > 0.6) continue;
+    const sE = -(Eb.x - Ea.x) * Ea.uz + (Eb.z - Ea.z) * Ea.ux, sF = -(Fb.x - Fa.x) * Ea.uz + (Fb.z - Fa.z) * Ea.ux;
+    if (sE * sF < 0) { const t = a.j; a.j = b.j; b.j = t; }
+  }
+  // What each line is to have done: a whole move, and at each end a lateral ease and a closure.
+  const ops = new Map();
+  const opsOf = (li) => { if (!ops.has(li)) ops.set(li, { shift: null, ends: [] }); return ops.get(li); };
+  const otherEndJunction = (E) => {
+    const L = lines[E.li], o = endOf(L, E.li, !E.atStart);
+    if (!o) return false;
+    for (let d = 0; d <= P.junction_reach_m; d += 1) if (junctionAt(o.x + o.ux * d, o.z + o.uz * d, o.ux, o.uz)) return true;
+    return false;
+  };
+  const pairedEnd = new Set(pairs.flatMap((c) => [`${ends[c.i].li}:${ends[c.i].atStart}`, `${ends[c.j].li}:${ends[c.j].atStart}`]));
+  for (const c of pairs) {
+    const E = ends[c.i], F = ends[c.j], A = lines[E.li], B = lines[F.li];
+    const dx = F.x - E.x, dz = F.z - E.z;
+    const along = dx * E.ux + dz * E.uz, side = -dx * E.uz + dz * E.ux;   // F from E: on, and to E's left
+    const nx = -E.uz, nz = E.ux;
+    st.pairs += 1; st.most_m = Math.max(st.most_m, +Math.abs(side).toFixed(2));
+    const join = along <= P.step_m * 1.5;
+    // A short piece from a junction to the join moves over whole (the change is the junction's).
+    if (join && Math.abs(side) >= P.short_side_m) {
+      const pick = [[E, A, F, 1], [F, B, E, -1]].filter(([X, LX]) => !LX.fixed && LX.len <= P.short_m
+        && !pairedEnd.has(`${X.li}:${!X.atStart}`) && otherEndJunction(X))
+        .sort((p, q) => p[1].len - q[1].len)[0];
+      if (pick) {
+        const [X, LX, , sgn] = pick, mx = nx * side * sgn, mz = nz * side * sgn;
+        if (LX.pts.every(([x, z]) => roadAt(x + mx, z + mz)) && !opsOf(X.li).shift) {
+          opsOf(X.li).shift = [mx, mz];
+          // (And the ends meet: X's end carried on to Y's, or cut back to it.)
+          const Yp = X === E ? F : E;
+          opsOf(X.li).ends.push({ atStart: X.atStart, lat: null, target: [Yp.x, Yp.z], ux: X.ux, uz: X.uz });
+          st.shifted += 1; st.closed += 1;
+          continue;
+        }
+      }
+    }
+    const half = side / 2;
+    const small = Math.abs(side) < P.snap_m;
+    const L = small ? 0 : Math.min(P.taper_most_m, Math.max(P.taper_least_m, P.per_m * Math.abs(half)));
+    if (small) st.snapped += 1; else st.tapered += 1;
+    // E's line eased toward F by half the step, F's toward E by the other half; at a join both
+    // then end at the point halfway between (a step under the snap: only that).
+    const target = join ? [(E.x + F.x) / 2, (E.z + F.z) / 2] : null;
+    if (join) st.closed += 1;
+    opsOf(E.li).ends.push({ atStart: E.atStart, lat: small ? null : [nx * half, nz * half], L, target, ux: E.ux, uz: E.uz });
+    opsOf(F.li).ends.push({ atStart: F.atStart, lat: small ? null : [-nx * half, -nz * half], L, target, ux: F.ux, uz: F.uz });
+  }
+  // Applied: each moved line densified to a metre (a taper needs its vertices), moved, closed.
+  const dense = (pts) => { const o = [pts[0]]; for (let i = 1; i < pts.length; i += 1) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.0)); for (let k = 1; k <= n; k += 1) o.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]); } return o; };
+  for (const [li, op] of ops) {
+    const Ln = lines[li];
+    let pts = op.ends.some((e) => e.lat && e.L > 0) ? dense(Ln.pts) : Ln.pts.map((p) => p.slice());
+    if (op.shift) pts = pts.map(([x, z]) => [x + op.shift[0], z + op.shift[1]]);
+    // Distance of each vertex from either end.
+    const s = [0]; for (let i = 1; i < pts.length; i += 1) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = s[s.length - 1];
+    for (const e of op.ends) {
+      if (!e.lat) continue;
+      const L = e.L > 0 ? Math.min(e.L, total * (op.ends.length > 1 ? 0.45 : 0.9)) : 0;
+      for (let i = 0; i < pts.length; i += 1) {
+        const d = e.atStart ? s[i] : total - s[i];
+        let w;
+        if (L <= 0) w = d < 1e-6 ? 1 : 0;
+        else { if (d >= L) continue; const u = 1 - d / L; w = u * u * (3 - 2 * u); }
+        pts[i] = [pts[i][0] + e.lat[0] * w, pts[i][1] + e.lat[1] * w];
+      }
+    }
+    // The closures: an end cut back to its target (where it is past it, along its own way out) or
+    // carried on to it.
+    for (const e of op.ends) {
+      if (!e.target) continue;
+      const [mx, mz] = e.target, past = (p) => (p[0] - mx) * e.ux + (p[1] - mz) * e.uz;
+      const endI = () => (e.atStart ? 0 : pts.length - 1), inI = () => (e.atStart ? 1 : pts.length - 2);
+      while (pts.length > 2 && past(pts[inI()]) > 1e-6) { if (e.atStart) pts.shift(); else pts.pop(); }
+      const pe = pts[endI()], pi = pts[inI()], de = past(pe), di = past(pi);
+      if (de > 1e-6 && di < de) { const t = de / (de - di); pts[endI()] = [pe[0] + (pi[0] - pe[0]) * t, pe[1] + (pi[1] - pe[1]) * t]; }
+      const q = pts[endI()];
+      if (Math.hypot(q[0] - mx, q[1] - mz) > 0.01) { if (past(q) < -0.01) { if (e.atStart) pts.unshift([mx, mz]); else pts.push([mx, mz]); } else pts[endI()] = [mx, mz]; }
+    }
+    Ln.pts = pts;
+    Ln.moved = true;
+  }
+  for (const Ln of lines) if (!Ln.fixed && Ln.pts && Ln.pts.length >= 2 && lenOf(Ln.pts) < P.stub_m) { Ln.drop = true; st.stubs += 1; }
+  return st;
+}
+//: A line's end set where the stop line is: ``back_m`` (the stop bar's 1.2 m behind the crosswalk
+//: and its 0.45 m) short of the crosswalk it heads into, cut back to it or carried on to it -- the
+//: line had stopped 0.6 m from the crossing (over the bar laid later) or wherever the junction's
+//: radius ran out, metres short. ``crossingAt(x, z)``: on a crosswalk's paint; ``roadOk(x, z, ux,
+//: uz)``: roadway a line heading (ux, uz) may be carried over (no cross street, island or box). Looked for
+//: within ``reach_m`` ahead; carried on no more than ``most_m``. The points, or the same points.
+const KB_END_AT_BAR = { back_m: 1.65, reach_m: 10, most_m: 6, step_m: 0.25, least_m: 0.2 };
+function kbEndAtStopLine(pts, atStart, crossingAt, roadOk, P = KB_END_AT_BAR) {
+  if (!pts || pts.length < 2) return pts;
+  const n = pts.length, e = atStart ? pts[0] : pts[n - 1];
+  let k = atStart ? 1 : n - 2;
+  while (k > 0 && k < n - 1 && Math.hypot(pts[k][0] - e[0], pts[k][1] - e[1]) < 2) k += atStart ? 1 : -1;
+  const q = pts[k], L = Math.hypot(e[0] - q[0], e[1] - q[1]);
+  if (!(L > 0.5)) return pts;
+  const ux = (e[0] - q[0]) / L, uz = (e[1] - q[1]) / L;
+  // Where the crosswalk's near edge is, along the line from its end (negative: the end is on it).
+  let edge = null;
+  if (crossingAt(e[0], e[1])) {
+    for (let d = P.step_m; d <= P.reach_m; d += P.step_m) if (!crossingAt(e[0] - ux * d, e[1] - uz * d)) { edge = -d + P.step_m / 2; break; }
+  } else {
+    for (let d = P.step_m; d <= P.reach_m; d += P.step_m) {
+      const x = e[0] + ux * d, z = e[1] + uz * d;
+      if (crossingAt(x, z)) { edge = d - P.step_m / 2; break; }
+      if (!roadOk(x, z, ux, uz)) break;
+    }
+  }
+  if (edge === null) return pts;
+  const want = edge - P.back_m;              // how far on the end is to go (negative: back)
+  if (Math.abs(want) < P.least_m) return pts;
+  if (want > 0) {
+    if (want > P.most_m) return pts;
+    const tip = [e[0] + ux * want, e[1] + uz * want];
+    return atStart ? [tip, ...pts] : [...pts, tip];
+  }
+  // Cut back -want along the line (never below 1 m of it left).
+  const out = atStart ? pts.slice() : pts.slice().reverse();
+  let cut = -want, total = 0;
+  for (let i = 1; i < out.length; i += 1) total += Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]);
+  if (total - cut < 1) return pts;
+  while (out.length >= 2 && cut > 1e-6) {
+    const a = out[0], b = out[1], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (seg <= cut) { out.shift(); cut -= seg; continue; }
+    out[0] = [a[0] + ((b[0] - a[0]) * cut) / seg, a[1] + ((b[1] - a[1]) * cut) / seg];
+    cut = 0;
+  }
+  return atStart ? out : out.reverse();
+}
+//: ---- paint aligned end ----
+//: The lines of the lanes waiting to be laid together (kbPaintLine, kbFlushPaintQueue): each
+//: { points (lon/lat), width, color, y, opts, key, kind, fam, fixed, lift }.
+const KB_PAINT_QUEUE = [];
+let kbPaintQueueOpen = false;
+//: A line of the lanes' paint: laid now, or -- while the streets are drawn -- queued to be laid with
+//: the rest once all are in, aligned (kbAlignPaintLines).
+function kbPaintLine(points, width, color, y, opts, key, kind, fixed = false) {
+  if (kbPaintQueueOpen && kbPaint1218On() && points && points.length >= 2) {
+    const fam = color === 0xd8a92e ? "yellow" : "white";
+    KB_PAINT_QUEUE.push({ points, width, color, y, opts: opts || {}, key, kind, fam, fixed, lift: WAY_LIFT });
+    return;
+  }
+  const line = paintedLine(points, width, color, y, opts || {});
+  if (line) addMerged(key, line, "marking");
+}
+function kbFlushPaintQueue() {
+  kbPaintQueueOpen = false;
+  const items = KB_PAINT_QUEUE.splice(0);
+  if (!items.length) return kbAlignStats;
+  const t0 = performance.now();
+  const lines = items.map((it) => ({ pts: it.points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }), fam: it.fam, kind: it.kind, fixed: it.fixed }));
+  const junctionAt = (x, z, ux, uz) => insideIntersection(x, z) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z))
+    || (typeof onMappedCrossing === "function" && onMappedCrossing(x, z))
+    || (typeof kbOpeningAt === "function" && kbOpeningAt(x, z, ux, uz))
+    || Boolean(crosswiseCarriagewayAt(x, z, Math.atan2(uz, ux), 0.2, null, false));
+  const roadAt = (x, z) => (typeof kbRoadwayAt === "function" ? kbRoadwayAt(x, z, MARK_W / 2) : insideCarriageway(x, z, MARK_W / 2));
+  let st = null;
+  try { st = kbAlignPaintLines(lines, junctionAt, roadAt); } catch (error) { console.warn("kerbside: paint alignment skipped", error); }
+  if (st) Object.assign(kbAlignStats, st);
+  // Each line's ends where the stop line is before a crosswalk (kbEndAtStopLine).
+  if (st && typeof crossingClearAt === "function") {
+    const crossingAt = (x, z) => crossingClearAt(x, z, 0, 0) !== null;
+    let moved = 0;
+    lines.forEach((L) => {
+      if (L.fixed || L.drop || !L.pts || L.pts.length < 2) return;
+      const roadOk = (x, z, ux, uz) => roadAt(x, z) && !(typeof insideJunctionBox === "function" && insideJunctionBox(x, z))
+        && !crosswiseCarriagewayAt(x, z, Math.atan2(uz, ux), 0.2, null, false);
+      let pts = L.pts;
+      for (const atStart of [true, false]) {
+        const next = kbEndAtStopLine(pts, atStart, crossingAt, roadOk);
+        if (next !== pts) { pts = next; moved += 1; }
+      }
+      if (pts !== L.pts) { L.pts = pts; L.moved = true; }
+    });
+    kbAlignStats.endsAtStopLine = moved;
+  }
+  const keep = WAY_LIFT;
+  items.forEach((it, k) => {
+    const L = lines[k];
+    if (st && L.drop) return;
+    const points = st && L.moved ? L.pts.map(([x, z]) => lonLatFromXZ(x, z)) : it.points;
+    WAY_LIFT = it.lift;
+    const line = paintedLine(points, it.width, it.color, it.y, it.opts);
+    if (line) addMerged(it.key, line, "marking");
+  });
+  WAY_LIFT = keep;
+  kbAlignStats.ms = Math.round(performance.now() - t0);
+  return kbAlignStats;
+}
+window.kerbsidePaintAlign = () => ({ on: kbPaint1218On(), ...kbAlignStats });
 window.kerbsideMedianSurvey = () => ({ ...medianSurveyStats, islands: SURVEYED_ISLANDS.length });
 
 const DRAW_ORDER = DATA.ways.slice().sort((a, b) => {
@@ -2516,6 +2804,8 @@ const DRAW_ORDER = DATA.ways.slice().sort((a, b) => {
   return rank(a) - rank(b);
 });
 let builtWays = 0;
+// (The lines of the lanes gathered as the ways are drawn and laid together after: docs/137c.)
+kbPaintQueueOpen = kbPaint1218On();
 //: The footpaths, laid once the streets, their walks and the frontage fill are down: each is cut
 //: where it meets that pavement (pathCutAt), which is not known until it is laid.
 const deferredPaths = [];
@@ -2910,8 +3200,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
             const dense = densifyWay(run, ISLAND_PAINT.step_m);
             const pair = [1, -1].map((side) => kbPaintAroundIslands(offsetWay(dense, side * apart), "centre"));
             for (const one of pair) for (const piece of one.runs) {
-              const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02);
-              if (line) addMerged("marking:centre", line, "marking");
+              kbPaintLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02, {}, "marking:centre", "centre");
             }
             for (const bar of kbCentreHatch(pair[0], pair[1], apart)) {
               const line = paintedLine(bar, ISLAND_PAINT.hatch_w_m, 0xd8a92e, roadTop + 0.02);
@@ -2922,8 +3211,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
             // yellow toward the turn lane (left of travel is the positive offset).
             const dense = densifyWay(run, ISLAND_PAINT.step_m), inner = mark.kind === "turn-left" ? 1 : -1;
             for (const side of [1, -1]) for (const piece of kbPaintAroundIslands(offsetWay(dense, side * apart), "centre").runs) {
-              const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02, side === inner ? { dash: true } : {});
-              if (line) addMerged("marking:centre", line, "marking");
+              kbPaintLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02, side === inner ? { dash: true } : {}, "marking:centre", side === inner ? "turn-centre" : "centre");
             }
           } else {
             for (const led of kbPaintAroundIslands(run, mark.kind === "lane" ? "lane" : "edge").runs) {
@@ -2932,8 +3220,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
               // the way has turn lanes (no changing lanes beside the arrows).
               const parts = mark.kind === "lane" && (way.turn || way.turn_fwd || way.turn_back) ? laneLineApproach(piece, way) : [{ points: piece, dash: mark.kind === "lane" }];
               for (const part of parts) {
-                const line = paintedLine(part.points, MARK_W, 0xdfe3e0, roadTop + 0.015, part.dash ? { dash: true } : {});
-                if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+                kbPaintLine(part.points, MARK_W, 0xdfe3e0, roadTop + 0.015, part.dash ? { dash: true } : {}, `marking:${mark.kind}`, mark.kind);
               }
             }
           }
@@ -2949,8 +3236,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
           const moved = kbPaintAroundIslands(offsetWay(dense, mark.offset), mark.kind === "centre" ? "centre" : "lane");
           if (mark.kind === "centre") centres.push(moved);
           for (const whole of moved.runs) for (const piece of kbRunsOutOfOpenings(whole)) {
-            const line = paintedLine(toNoses(piece), MARK_W, mark.color, roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {});
-            if (line) addMerged(`marking:${mark.kind}`, line, "marking");
+            kbPaintLine(toNoses(piece), MARK_W, mark.color, roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {}, `marking:${mark.kind}`, mark.kind);
           }
         }
         if (centres.length === 2) for (const bar of kbCentreHatch(centres[0], centres[1], (MARK_W + DOUBLE_GAP_M) / 2)) {
@@ -2971,8 +3257,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
       const edge = (profile.left ?? road / 2) - MARK_W * 1.5;
       for (const run of markingRuns) {
         for (const whole of clearOfSurveyedIslands(offsetWay(run, edge), 9)) for (const piece of kbRunsOutOfOpenings(whole)) {
-          const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02);
-          if (line) addMerged("marking:median-edge", line, "marking");
+          kbPaintLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02, {}, "marking:median-edge", "median-edge");
         }
       }
     }
@@ -3031,6 +3316,8 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
   }
   // No street names floating over the roads: point at a street and press S.
 }
+// The lines of the lanes, aligned to one another and laid (kbFlushPaintQueue, docs/137c).
+kbFlushPaintQueue();
 WAY_LIFT = null;   // nothing built after the streets belongs to one way's cut
 const regionBridges = addRegionBridgeStructures();
 const transitIslands = addTransitIslands();

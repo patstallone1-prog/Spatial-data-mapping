@@ -1171,7 +1171,18 @@ function crossSectionMarks(way, sparse, cutStart) {
   // -- is the same centre line shifted: it is led over on a taper laid back along the wider
   // stretch, ten along for one across (MUTCD's lane-shift taper L = W S^2 / 60 at 25 mph), not
   // ended and begun again over there. Further across than CENTRE_SHIFT_MAX_M it is another line.
-  const CENTRE_SHIFT_MAX_M = 8.0, CENTRE_TAPER_PER_M = 10;
+  const CENTRE_SHIFT_MAX_M = 8.0, CENTRE_TAPER_PER_M = 10, LINE_STEP_M = 0.15;
+  // The taper: the stations behind, as far back as it reaches, eased over toward the new offset.
+  const taperBack = (run, shift) => {
+    const L = Math.abs(shift) * CENTRE_TAPER_PER_M;
+    const [x, y] = run.next;
+    let d = Math.hypot(x - run.st[run.st.length - 1][0], y - run.st[run.st.length - 1][1]);
+    for (let k = run.st.length - 1; k >= 0 && d < L; k -= 1) {
+      const s = run.st[k], u = 1 - d / L, o = s[4] + shift * u * u * (3 - 2 * u);
+      run.points[k] = lonLatFromXZ(s[0] + s[2] * o, -(s[1] + s[3] * o));
+      if (k > 0) d += Math.hypot(s[0] - run.st[k - 1][0], s[1] - run.st[k - 1][1]);
+    }
+  };
   for (let i = 0; i < points.length; i += 1) {
     const along = cutStart + alongs[i];
     const bands = crossSectionBands(way, along, halfWidthAt(way, along));
@@ -1187,6 +1198,7 @@ function crossSectionMarks(way, sparse, cutStart) {
       if (kind) here.push({ kind, offset: bands[k].right });
     }
     const next = [];
+    for (const run of open) run.next = [x, y];
     for (const mark of here) {
       let j = open.findIndex((run) => run.kind === mark.kind
         && Math.abs(run.offset - mark.offset) <= CONTINUE_M);
@@ -1194,17 +1206,13 @@ function crossSectionMarks(way, sparse, cutStart) {
         j = open.findIndex((run) => run.kind === "centre" && run.st.length >= 2
           && Math.abs(run.offset - mark.offset) <= CENTRE_SHIFT_MAX_M
           && !here.some((m) => m !== mark && m.kind === "centre" && Math.abs(run.offset - m.offset) <= CONTINUE_M));
-        if (j >= 0) {
-          // The taper: the stations behind, as far back as it reaches, eased over toward it.
-          const run = open[j], shift = mark.offset - run.offset;
-          const L = Math.abs(shift) * CENTRE_TAPER_PER_M;
-          let d = Math.hypot(x - run.st[run.st.length - 1][0], y - run.st[run.st.length - 1][1]);
-          for (let k = run.st.length - 1; k >= 0 && d < L; k -= 1) {
-            const s = run.st[k], u = 1 - d / L, o = s[4] + shift * u * u * (3 - 2 * u);
-            run.points[k] = lonLatFromXZ(s[0] + s[2] * o, -(s[1] + s[3] * o));
-            if (k > 0) d += Math.hypot(s[0] - run.st[k - 1][0], s[1] - run.st[k - 1][1]);
-          }
-        }
+        if (j >= 0) taperBack(open[j], mark.offset - open[j].offset);
+      } else if (j >= 0 && open[j].st.length >= 2 && Math.abs(mark.offset - open[j].offset) > LINE_STEP_M
+                 && globalThis.__kerbsidePaint1218 !== false) {
+        // Any line whose offset moves between two stations (a lane line where a parking lane
+        // starts, an edge line where the bike lane's buffer ends) on the same taper: it had gone
+        // straight over in the four metres between them, a kink in the line (docs/137c).
+        taperBack(open[j], mark.offset - open[j].offset);
       }
       if (j >= 0) {
         const run = open.splice(j, 1)[0];
