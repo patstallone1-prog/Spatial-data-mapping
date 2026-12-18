@@ -60,7 +60,7 @@ road at `groundLift + 0.060` exactly; the walk's top, less the lift, rising from
 to 13 cm a metre in. That is the drop module 19 lets into the walk at every garage the city recorded
 (`dropKerbsAtDrivewaysSteps`: the gutter at the kerb, rising to the footway's height at the
 property line), and the Marina has a garage at nearly every house. It is meant, so the audit now
-counts it as `drop`. The road and the walk follow the hill identically (both are cut to the same
+counts it as `drop`: 56 flat stations are left (28 m), against 44,194 with a full kerb. The road and the walk follow the hill identically (both are cut to the same
 terrain grid and lifted by `groundLiftAt`), so the kerb's height is not lost on slopes.
 
 ### 2. Street furniture standing off the walk (fixed)
@@ -82,40 +82,52 @@ the anchor is asked more than once for some items) with the first 200 places mov
 
 ## Results (City area, Marina guest; one build, switch off vs on, one load each, `--settle 5`)
 
-Pair `p1` (furniture in `furnitureAnchor`; the meters' kerb spot was added after it, see `p3`):
+Pair `p3` (the committed code; `p1`, before the meters' kerb spot asked too, had 174 → 158):
 
 |                                        | before (`__kerbsideWalks1218 = false`) | after |
 |----------------------------------------|---------------|---------------|
 | street furniture instances             | 3,917         | 3,918         |
-| … off the walk and islands             | 174           | **158**       |
-| … in the kerbside band, off the walk   | 63            | **50**        |
-| … on the roadway                       | 11            | **10**        |
-| furniture anchors moved / dropped      | –             | 69 / 0        |
+| … off the walk and islands             | 174           | **143**       |
+| … in the kerbside band, off the walk   | 63            | **38**        |
+| … on the roadway                       | 11            | **7**         |
+| island audit `furniture_on_road`       | 3             | **0**         |
+| anchors moved / dropped (calls)        | –             | 75 / 0        |
 | missing sidewalk (not specks)          | 436.1 m²      | 436.1 m²      |
 | corner holes (not specks) / jagged     | 39.6 m² / 44  | 39.6 m² / 44  |
-| kerb stations ok / flat / gap / over / none | 55,715 / 11,376 / 315 / 905 / 619 | 55,744 / 11,347 / 315 / 905 / 619 |
-| edge teeth / rough stations            | 284 (8.6/km) / 557 | 284 / 557 |
-| edge length / kerb length              | 1.00363       | 1.00363       |
-| corners split / steps                  | 10 / 561      | 10 / 560      |
-| City load to ready                     | 146 s         | 144 s         |
+| City load to ready                     | 145 s         | 145 s         |
 
-(The flat count here still holds the drops: see `p3` below for the split.)
+The kerb audit's other measures are the same before and after (nothing laid changed):
 
-Island audit (near 20 m): identical but `plates_on_island` 39 → 40 (pavement_on_road 794 / 300.7 m²,
-seen 420 / 177.8 m², low 374 / 122.9 m², stale 63 / 68 m², islands_not_drawn 4, furniture_on_road 3
-both). Lane audit: identical (line_across_street 16.1, end_short 1, end_at_old_outline 17,
-city_lane_island 33).
+| kerb stations (0.5 m apart, 72,939) | ok 44,194 · **flat 56** · gap 315 · over 905 · none 619 |
+|-------------------------------------|---------------------------------------------------------|
+| meant                               | drop 22,841 · ramp 3,538 · bulb 471                     |
+| edge                                | teeth 284 (8.6 per km) · rough 557 (0.8 %) · edge/kerb length 1.0036 |
+| corners (192, within 6 m)           | split 10 · steps 116                                    |
 
-What is still off the walk (after): small cells, lights and utility poles in yards and lots (`other`,
-further than 1.5 m from a carriageway: not asked), meters on the kerbside concrete (fixed in `p3`
-by `meterSpot`), and a few posts that are placed after the anchor (a plate's post nudged off a
-crossing).
+(A station is `drop` whenever its edge lies in a drop's outline, raised or not; without the drops
+set apart the same build had 11,376 flat stations and 561 corner steps.)
+
+Island audit (near 20 m): identical but `furniture_on_road` 3 → 0 (a parking meter at
+(-1235.7, -796.2), carried off the roadway by `meterSpot`) and `plates_on_island` 39 → 40
+(pavement_on_road 794 / 300.7 m², seen 420 / 177.8 m², low 374 / 122.9 m², stale 63 / 68 m²,
+islands_not_drawn 4). Lane audit: identical before and after (line_across_street 16.1, end_short 1,
+end_at_old_outline 17, city_lane_island 33).
+
+What is still off the walk (after): small cells, lights and utility poles in yards and lots (`other`
+or `low` further than 1.5 m from a carriageway: not asked); 20 in the kerbside band on asphalt and
+14 on low concrete with no raised walk within 4 m (left: not on the roadway); 7 on the roadway, which
+are placed after the anchor (a plate's post nudged off a crossing, a signal's pole).
 
 ## Pictures
 
 Scratch only, in `/private/tmp/claude-501/s/955837241171/scratchpad/walks/shots/` (`off_*` before,
-`on_*` after, from above): furniture at (-1781, -917), (-1067, -674), (-1236, -819); the corners
-Bay & Fillmore (-1481, -548) and Webster & Lombard (-1286, -270); Jefferson (-2137, -758).
+`on_*` after, from above; `ba_*` side by side):
+
+- `ba_furn_-1067_-674.png`: a street light on Laguna, carried onto the walk behind the kerb.
+- `ba_corner_-1286_-270.png`: Webster & Lombard, one of the corners that do not join (unchanged).
+- `off_corner_-1481_-548.png` / `on_…`: Bay & Fillmore's bus-island corner (unchanged).
+- `off_furn_-1781_-917.png`, `off_jefferson_-2137_-758.png`: before only; the after pictures (and
+  both of (-1236, -819)) came out black (the region was not drawn when the picture was taken).
 
 ## Left
 
@@ -139,6 +151,8 @@ Bay & Fillmore (-1481, -548) and Webster & Lombard (-1286, -270); Jefferson (-21
 - **The three 135b runs.** Avila (-1865, -590) yard over the band; Beach (-2135, -650) and
   Jefferson (-2144, -755): every station fits but `pavementRunsOutsideCarriageway` keeps 87 of
   about 160 m of Jefferson's walk; not traced this round.
+- **Flat kerbs away from any drop or ramp (56 stations, 28 m).** Listed in the audit's
+  `worst.flat`; not looked at one by one.
 - **No walk within 1.5 m (619 stations)**: the same places as the sidewalk audit's holes.
 - **Trees.** 6,260 counted; 3,150 on walk, 2,936 in yards and parks; 16 in the kerbside band off the
   walk, 108 on asphalt further out (lots). Trees are placed by their own survey code, not the anchor.
@@ -148,5 +162,5 @@ Bay & Fillmore (-1481, -548) and Webster & Lombard (-1286, -270); Jefferson (-21
 - `tests/clean_sidewalks.test.mjs`: `furnitureWalkSpot` on a street with a walk, a box and a
   building (kept, moved behind the kerb, dropped on the roadway, left in a yard); the anchor and the
   meters ask it, behind the switch; the switch; the hooks give the audit the drops and the lift.
-- Node: all 1,767 tests pass. Pytest: `test_home_shell.py`, `test_kerb_assets.py`,
+- Node: all 1,767 tests pass (with the other worker's edits in the tree). Pytest: `test_home_shell.py`, `test_kerb_assets.py`,
   `test_corridor_geometry_rules.py` (145 passed).
