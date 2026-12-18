@@ -22,6 +22,12 @@ function corners1217Off(part) {
   const v = globalThis.__kerbsideCorners1217;
   return v === false || (typeof v === "string" && v.split(",").includes(part));
 }
+//: Whether one part of docs/137b (clean sidewalks) is left as before: ``globalThis.__kerbsideWalks1218
+//: = false`` puts every part back, ``= "furniture"`` (or a list) only those named.
+function walks1218Off(part) {
+  const v = globalThis.__kerbsideWalks1218;
+  return v === false || (typeof v === "string" && v.split(",").includes(part));
+}
 const MIN_RENDER_ROAD_M = 2.8;
 //: Widths a service road is drawn at when nothing measured it. A driveway is one car wide; a
 //: parking aisle outside any mapped lot is two, so cars pass; an access road -- a service way
@@ -1781,6 +1787,58 @@ function walkWidthAgainstMeasuredKerbs(points, width) {
   }
   if (intrusion <= 0.05) return width;
   return Math.max(WALK_FIT_MIN_M, width - 2 * intrusion);
+}
+
+//: Docs/137b: a mapped footway's edge out over a street's carriageway as drawn -- any street, not
+//: only a measured one -- is taken back to the kerb. walkWidthAgainstMeasuredKerbs leaves a footway
+//: beside an inferred width alone, and in the Marina that is most of them: 905 kerb stations had a
+//: mapped footway's slab 0.4-0.8 m over the road, its edge a step on the asphalt that the carriageway
+//: test (and the living city's roadAt) still called road. Every ``step_m`` along it, how far each
+//: edge lies inside a street carriageway (halved to a few centimetres); the footway is narrowed by the
+//: most of that along the piece and each point moved off the road by what is left, so its road-side
+//: edge lies on the kerb line and its outer edge never moves out. A piece on the road on both sides,
+//: or whose middle is, is left to the carriageway guard. Returns null where nothing moves.
+const WALK_KERB_FIT = { step_m: 2.0, least_m: 0.05, keep_m: 0.6, slack_m: 0.02, share: 0.75 };
+const walkKerbFitStats = { pieces: 0, most_m: 0, ms: 0 };
+function walkKerbIntrusions(points, width, roadAt, F = WALK_KERB_FIT) {
+  // Per point (x, z in page metres, with the left normal): [signed intrusion] -- positive on the left.
+  const out = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const [x, z] = points[i], p = points[Math.max(0, i - 1)], n = points[Math.min(points.length - 1, i + 1)];
+    const L = Math.hypot(n[0] - p[0], n[1] - p[1]) || 1, nx = (n[1] - p[1]) / L, nz = -(n[0] - p[0]) / L;
+    if (roadAt(x, z)) { out.push(0); continue; }
+    const d = [1, -1].map((s) => {
+      let clear = 0, over = width / 2;
+      if (!roadAt(x + s * nx * over, z + s * nz * over)) return 0;
+      for (let k = 0; k < 7; k += 1) { const m = (clear + over) / 2; if (roadAt(x + s * nx * m, z + s * nz * m)) over = m; else clear = m; }
+      return width / 2 - clear;
+    });
+    out.push(d[0] > F.least_m && d[1] > F.least_m ? 0 : d[0] > F.least_m ? d[0] : d[1] > F.least_m ? -d[1] : 0);
+  }
+  // (A sample's flicker is not the footway's: each point takes the middle of itself and its neighbours.)
+  return out.map((_, i) => { const w = [out[Math.max(0, i - 1)], out[i], out[Math.min(out.length - 1, i + 1)]].sort((a, b) => a - b); return w[1]; });
+}
+function fitWalkOffRoadway(points, width, F = WALK_KERB_FIT) {
+  if (!points || points.length < 2 || typeof insideStreetCarriageway !== "function") return null;
+  const t0 = performance.now();
+  try { return fitWalkOffRoadwayAt(points, width, F); } finally { walkKerbFitStats.ms += performance.now() - t0; }
+}
+function fitWalkOffRoadwayAt(points, width, F) {
+  const dense = densifyWay(points, F.step_m);
+  const xz = dense.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  const d = walkKerbIntrusions(xz, width, (x, z) => insideStreetCarriageway(x, z, -F.slack_m), F);
+  // (By the most of the run along it, not of its ends: an end reaching into the cross street's
+  // roadway at a junction is the carriageway guard's to trim, and would narrow the whole footway.)
+  const along = d.map(Math.abs).filter((v) => v > 0).sort((a, b) => a - b);
+  if (!along.length) return null;
+  const most = Math.min(along[Math.floor(along.length * F.share)], Math.max(0, width - F.keep_m));
+  if (!(most > F.least_m)) return null;
+  // The left normal in x/z is (dz, -dx): offsetWay's positive (left of travel) is the same side.
+  // Its road-side edge on the kerb line: moved away from the road by |d| - most/2.
+  // (A point with no road beside it keeps its road-side edge where it was: the side is the piece's.)
+  const side = Math.sign(d.reduce((a, v) => a + v, 0)) || 1;
+  const shift = d.map((v) => -(v === 0 ? side : Math.sign(v)) * (Math.min(Math.abs(v), most) - most / 2));
+  return { points: offsetWay(dense, shift), width: width - most, most };
 }
 
 function addPavementRibbon(points, width, color, opacity, y, thickness, surface,

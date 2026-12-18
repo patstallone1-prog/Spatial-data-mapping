@@ -926,6 +926,112 @@ export const LANE_PARKED_M = 3.3;
 //: by 0.4 m -- and every car that passed one was held back off it by the last pass, a stutter
 //: the length of the block. Still a body's half width and a hand right of the line: 2026-12-12.)
 export const LANE_MIN_M = 1.7, LANE_MIN_PARKED_M = 1.15;
+//: The drawn city's navigation map (docs/city/drawn-nav.mjs, docs/137a): set once as the district
+//: is built (view.mjs buildDistrict), from what the page drew. Where it knows a stretch of a route,
+//: the lanes, the bike lane, the parking lane and the walk along it are read from it -- the
+//: painted lanes, not offsets worked out from the map's centre line -- and the functions below
+//: (laneOffset, laneCount, DRIVE_LANE, BIKE_LANE) answer with them. Off with
+//: globalThis.__kerbsideDrawnNav1218 = false (every offset as before).
+let DRAWN_NAV_MAP = null, DRAWN_NAV_GEN = 0;
+export function setDrawnNav(nav) { DRAWN_NAV_MAP = nav || null; DRAWN_NAV_GEN += 1; return DRAWN_NAV_MAP; }
+export const drawnNav = () => (DRAWN_NAV_MAP && globalThis.__kerbsideDrawnNav1218 !== false ? DRAWN_NAV_MAP : null);
+export const drawnNavGen = () => (drawnNav() ? DRAWN_NAV_GEN : 0);
+//: (The map as made, on or off: for checks from outside, tools/dev/drawn_nav.)
+export const drawnNavMap = () => DRAWN_NAV_MAP;
+//: Segment ``i`` of ``route`` as drawn (DrawnNav.segment: {lanes (kerb lane first, metres right of
+//: the segment's line), w, div, kerb, park, bike, src}), or null where the map does not know it --
+//: a stall's way in or out, a garage's drive, a street past what is built. A link of a few metres
+//: (a junction's short link) is as the stretch before it.
+export function drawnSeg(route, i) {
+  const nav = drawnNav();
+  if (!nav || !route?.pts || !(i >= 0) || i + 1 >= route.pts.length) return null;
+  let memo = route._dn;
+  if (!memo || route._dnGen !== DRAWN_NAV_GEN || route._dnPts !== route.pts) { memo = route._dn = []; route._dnAt = []; route._dnGen = DRAWN_NAV_GEN; route._dnPts = route.pts; }
+  // (Nothing known is asked again after a while, as the map itself does: a route planned while the
+  // region round it was still being built kept the old offsets for good -- a fifth of the cars a
+  // run 1-1.5 m off the painted lanes, measured 2026-12-18.)
+  if (memo[i] !== undefined && (memo[i] !== null || drawnClock() - route._dnAt[i] < DRAWN_RETRY_MS)) return memo[i];
+  route._dnAt[i] = drawnClock();
+  const cls = route.classes?.[i];
+  if (cls === "stall" || cls === "service") return (memo[i] = null);
+  const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+  memo[i] = null;
+  // (A link of a few metres between two streets -- a dogleg through an offset junction, a
+  // connector -- is driven in the lane of the street the car comes off, as Streets.search gives it
+  // that street's width and lanes: read off the link itself, its lane was the cross street's, a
+  // step sideways at each end of a 5 m piece, and the cars turned on the spot there.)
+  // (Only a piece of a few metres, DRAWN_LINK_M: a 12 m piece after a corner is a street of its own,
+  // measured 2026-12-18 -- borrowing the street before it put cars 2 m and more off its lanes.)
+  const S = route.s, from = L < DRAWN_LINK_M ? (i > 0 ? i - 1 : S && S[i + 2] - S[i + 1] >= ROUTE_LINK_M ? i + 1 : -1) : -1;
+  // (And where the link turns at both its ends -- a jog through an offset junction -- in single file,
+  // no further from its middle than half its length: the street's kerb lane, 5.6 m out on a 4.7 m
+  // link, folded back on itself round the two corners, two lanes side by side crossed each other's
+  // lines, and the cars there stood backing and turning on the spot, measured 2026-12-18 at an
+  // arterial's jog. Across it as drivers cut a jog: from its lane on the one street to its lane on
+  // the next.)
+  if (from >= 0) {
+    const near = drawnSeg(route, from);
+    if (!near) return (memo[i] = null);
+    if (routeTurns(route, i) && routeTurns(route, i + 1)) {
+      const l0 = near.lanes[0], most = Math.max(DRAWN_JOG_MIN_M, L / 2 - 0.3);
+      return (memo[i] = { ...near, lanes: [Math.sign(l0) * Math.min(Math.abs(l0), most)], bike: null, park: null, bends: null });
+    }
+    return (memo[i] = near.bends ? { ...near, bends: null } : near);
+  }
+  const plan = lanePlan(route), ow = route.owLanes ? route.owLanes[i] : route.oneways?.[i];
+  let seg = L >= 0.5 ? nav.segment(ax, az, bx, bz, { lanes: plan ? plan.n[i] || 1 : ow ? route.lanes?.[i] || 1 : Math.max(1, Math.floor((route.lanes?.[i] || 2) / 2)), twoWay: !ow }) : null;
+  if (!seg && i > 0 && L < ROUTE_LINK_M) seg = drawnSeg(route, i - 1);
+  return (memo[i] = seg);
+}
+//: How far the drawn lane nearest ``off`` on segment ``i`` of ``route`` bends from the segment's
+//: own at ``t`` metres along it (the lines laid round an island, a nose): the stations' steps
+//: (DrawnNav.segment ``bends``) read between, faded to nothing over the segment's last few metres
+//: either end (where its corners take over). 0 where it does not bend, or ``off`` is no drawn lane.
+export function drawnBend(route, i, t, off) {
+  const seg = drawnSeg(route, i), B = seg?.bends;
+  if (!B) return 0;
+  let j = 0, bd = Infinity;
+  for (let k = 0; k < seg.lanes.length; k += 1) { const g = Math.abs(seg.lanes[k] - off); if (g < bd) { bd = g; j = k; } }
+  if (bd > 1.2) return 0;
+  let v;
+  if (t <= B[0][0]) v = B[0][1][j];
+  else if (t >= B[B.length - 1][0]) v = B[B.length - 1][1][j];
+  else { let k = 1; while (k < B.length - 1 && B[k][0] < t) k += 1; const [t0, a] = B[k - 1], [t1, b] = B[k], u = (t - t0) / Math.max(1e-6, t1 - t0); v = a[j] + (b[j] - a[j]) * u; }
+  const F = DRAWN_BEND_FADE_M, fade = Math.max(0, Math.min(1, t / F, (seg.len - t) / F));
+  return (v || 0) * fade;
+}
+const DRAWN_BEND_FADE_M = 6, DRAWN_LINK_M = 8, DRAWN_JOG_MIN_M = 1.2, DRAWN_RETRY_MS = 15000;
+const drawnClock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+//: Whether ``route`` turns at vertex ``v`` by more than TURN_MIN_DEG.
+function routeTurns(route, v) {
+  const P = route.pts;
+  if (!(v > 0 && v < P.length - 1)) return false;
+  const ax = P[v][0] - P[v - 1][0], az = P[v][1] - P[v - 1][1], bx = P[v + 1][0] - P[v][0], bz = P[v + 1][1] - P[v][1];
+  return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) > (TURN_MIN_DEG * Math.PI) / 180;
+}
+//: Whether segments ``a`` and ``b`` of ``route`` are drawn the same (their lanes, bike lane and
+//: parking lane within 2 cm): no step between them to taper over.
+export function drawnSame(route, a, b) {
+  const p = drawnSeg(route, a), q = drawnSeg(route, b);
+  if (p === q) return true;
+  if (!p || !q || p.lanes.length !== q.lanes.length || (p.bike === null) !== (q.bike === null) || (p.park === null) !== (q.park === null)) return false;
+  for (let j = 0; j < p.lanes.length; j += 1) if (Math.abs(p.lanes[j] - q.lanes[j]) > 0.02) return false;
+  return (p.bike === null || Math.abs(p.bike - q.bike) <= 0.02) && (p.park === null || Math.abs(p.park - q.park) <= 0.02);
+}
+//: Lane ``k`` of a stretch as drawn (``dseg``), kept clear of the cars parked along its kerb: no
+//: nearer the kerb drawn than LANE_PARKED_M where cars park on that side (the parking band drawn,
+//: or the map's parking, as LANE has it), the lanes moved in together and none over the middle by
+//: less than LANE_MIN_PARKED_M. The paint's lane middle there was 2.3 m from the kerb on some
+//: streets -- a car in it went into the doors of the cars parked beside it, swung out a metre
+//: round each, and stood "making room" for the ones coming the other way: 2026-12-18, docs/137a.
+export function drawnLane(dseg, k, cls = null, park = null) {
+  const lane = dseg.lanes[k];
+  const parked = dseg.park !== null && dseg.park !== undefined ? true : park === true || (park === null && cls === "residential");
+  if (!parked || !Number.isFinite(dseg.kerb)) return lane;
+  const over = dseg.lanes[0] - (dseg.kerb - LANE_PARKED_M);
+  if (!(over > 0)) return lane;
+  return Math.max(lane - over, (dseg.div || 0) + LANE_MIN_PARKED_M + (dseg.lanes.length - 1 - k) * LANE_SPACING_MIN_M);
+}
 export function LANE(half, cls = null, park = null) {
   // (Into or out of a stall off a lane, docs/135c: the route is the car's own line there.)
   if (cls === "stall") return 0;
@@ -981,6 +1087,12 @@ export function lanePlan(route) {
 //: Right of a street's middle by ``half``, a car's lane: the kerb lane, or the one the turn
 //: ahead takes (``lanePlan``). For alongRoute's side: (half, cls, park, segment, route).
 export function DRIVE_LANE(half, cls = null, park = null, i = 0, route = null) {
+  // (As drawn: the plan's lane among the lanes painted -- docs/137a.)
+  const dseg = route ? drawnSeg(route, i) : null;
+  if (dseg) {
+    const dplan = lanePlan(route), k = dplan ? Math.max(0, Math.min(dplan.k[i] || 0, dseg.lanes.length - 1)) : 0;
+    return laneClearOfIslands(route, i, half, drawnLane(dseg, k, cls, park));
+  }
   const base = LANE(half, cls, park), plan = route ? lanePlan(route) : null;
   if (!plan) return route ? laneClearOfIslands(route, i, half, base) : base;
   const n = plan.n[i] || 1, k = Math.min(plan.k[i] || 0, n - 1);
@@ -1153,6 +1265,9 @@ export function laneClearOfIslands(route, i, half, off) {
 //: street's middle: the driving lanes only -- never the parking lane at the kerb (LANE keeps
 //: the kerb lane clear of the cars parked there; PARK_LANE in fleet.mjs is where they stand).
 export function laneOffset(half, cls, park, i, route, j) {
+  // (As drawn: lane j of the lanes painted -- docs/137a.)
+  const dseg = route ? drawnSeg(route, i) : null;
+  if (dseg) return laneClearOfIslands(route, i, half, drawnLane(dseg, Math.max(0, Math.min(dseg.lanes.length - 1, Math.round(j))), cls, park));
   const base = LANE(half, cls, park), n = laneCount(route, i);
   const k = Math.max(0, Math.min(n - 1, Math.round(j)));
   // (Each clear of the islands built along it: laneClearOfIslands, docs/136a.)
@@ -1164,6 +1279,9 @@ export function laneOffset(half, cls, park, i, route, j) {
 }
 //: How many lanes segment ``i`` has the way the route goes (1 where not known).
 export function laneCount(route, i) {
+  // (As drawn: as many as are painted this way -- docs/137a.)
+  const dseg = route ? drawnSeg(route, i) : null;
+  if (dseg) return dseg.lanes.length;
   const plan = route ? lanePlan(route) : null;
   const n = plan ? Math.max(1, plan.n[i] || 1) : 1;
   if (n <= 1) return n;
@@ -1295,11 +1413,13 @@ export function BIKE_LANE(half, cls = null, park = null, i = 0, route = null) {
 //: where the street does, and there as a short move over (``BIKE_STEP``).
 export const BIKE_STEP = { per_m: 3, min_m: 3, max_m: 9 };
 export function bikeStretch(route) {
-  if (route._bikeLine && route._bikeLineN === route.pts.length) return route._bikeLine;
+  if (route._bikeLine && route._bikeLineN === route.pts.length && route._bikeLineGen === drawnNavGen()) return route._bikeLine;
   const n = Math.max(0, route.pts.length - 1), out = new Float32Array(n), H = route.halves || [], C = route.classes || [], Pk = route.parks || [], B = route.bikes || [], s = route.s;
   let a = 0;
   for (let i = 1; i <= n; i += 1) {
-    const breaks = i === n || C[i] !== C[i - 1] || Math.abs((H[i] ?? 0) - (H[i - 1] ?? 0)) > 0.6 || (B[i] ?? null) !== (B[i - 1] ?? null) || vertexBend(route.pts, i) > LANE_TAPER.bend_rad;
+    const breaks = i === n || C[i] !== C[i - 1] || Math.abs((H[i] ?? 0) - (H[i - 1] ?? 0)) > 0.6 || (B[i] ?? null) !== (B[i - 1] ?? null) || vertexBend(route.pts, i) > LANE_TAPER.bend_rad
+      // (As drawn: where the bike lane painted, or the lanes, change -- docs/137a.)
+      || (drawnNav() !== null && !drawnSame(route, i - 1, i) && Math.abs(bikeLineRaw(H[i] ?? 3.5, C[i] ?? null, Pk[i] ?? null, i, route) - bikeLineRaw(H[i - 1] ?? 3.5, C[i - 1] ?? null, Pk[i - 1] ?? null, i - 1, route)) > 0.3);
     if (!breaks) continue;
     let best = a, bl = -1;
     for (let k = a; k < i; k += 1) { const L = s ? s[k + 1] - s[k] : 1; if (L > bl) { bl = L; best = k; } }
@@ -1307,10 +1427,17 @@ export function bikeStretch(route) {
     for (let k = a; k < i; k += 1) out[k] = line;
     a = i;
   }
-  route._bikeLineN = route.pts.length;
+  route._bikeLineN = route.pts.length; route._bikeLineGen = drawnNavGen();
   return (route._bikeLine = out);
 }
 function bikeLineRaw(half, cls = null, park = null, i = 0, route = null) {
+  // (As drawn: the middle of the bike lane painted; where none is, the kerb's side of the kerb
+  // lane painted, never past its middle nor within 0.6 m of the kerb -- docs/137a.)
+  const dseg = route ? drawnSeg(route, i) : null;
+  if (dseg) {
+    if (dseg.bike !== null && dseg.bike !== undefined) return dseg.bike;
+    return Math.max(dseg.lanes[0], Math.min(dseg.lanes[0] + dseg.w / 2 - 0.75, dseg.kerb - 0.6));
+  }
   const lane = route?.bikes?.[i];
   const parked = park === true || (park === null && cls === "residential");
   const raw = lane === "track" ? half - 0.75
@@ -1358,12 +1485,21 @@ export function alongRoute(route, d, side = 0) {
   let lo = 0, hi = s.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= d) lo = m; else hi = m; }
   const fn = typeof side === "function";
+  // (Through a jog -- a link of a few metres between two turns the opposite ways: one S from its
+  // lane on the street before to its lane on the street after, drawn map on: docs/137a.)
+  if (fn && DRAWN_NAV_MAP && globalThis.__kerbsideDrawnNav1218 !== false) {
+    const J = jogsOf(route);
+    for (let k = 0; k < J.length; k += 1) if (d >= J[k].d0 && d <= J[k].d1) return jogOn(route, side, J[k], d, lo);
+  }
   // (A vehicle's lane moved over where the street's width or lanes change at a point that is no
   // turn -- a wider block, a lane more or less -- is drifted over on a taper (laneTaper), not
   // stepped across in the metre or two its pieces either side give: 2 m sideways in 3 m,
   // docs/128.)
   const veh = fn && (side.lead > 0 || side.taper) && LANE_TAPER.on;
-  const half = route.halves?.[lo] ?? 0, off = veh ? laneTaper(route, side, lo, d) : routeSide(route, side, lo);
+  const half = route.halves?.[lo] ?? 0;
+  let off = veh ? laneTaper(route, side, lo, d) : routeSide(route, side, lo);
+  // (A vehicle's lane where the paint bends along the segment -- round an island, to a nose: docs/137a.)
+  if (fn && DRAWN_NAV_MAP) off += drawnBend(route, lo, d - s[lo], off);
   const at = routeOn(pts, s, lo, off, d, ON_AT);
   let x = at.x, z = at.z, yaw = at.yaw;
   if (off !== 0 || fn) {
@@ -1402,6 +1538,38 @@ export function alongRoute(route, d, side = 0) {
   return { x, z, yaw, half, cls: route.classes?.[lo] };
 }
 const ON_CORNER = { x: 0, z: 0, yaw: 0 };
+//: A jog (docs/137a): a link shorter than DRAWN_LINK_M between two turns of more than TURN_MIN_DEG
+//: the opposite ways, driven as one S over JOG_REACH_M either side of it. Read as pieces, the
+//: lanes of a street whose kerb lane is further out than the link is long went backwards along the
+//: link and round again: a 4.7 m jog on an arterial, its kerb lane 5.6 m out, and the cars there
+//: backed and turned on the spot (2026-12-18).
+export const JOG_REACH_M = 6;
+function jogsOf(route) {
+  if (route._jogs && route._jogsPts === route.pts) return route._jogs;
+  const out = [], P = route.pts, S = route.s, sin = Math.sin((TURN_MIN_DEG * Math.PI) / 180);
+  const turnSin = (v) => { const ax = P[v][0] - P[v - 1][0], az = P[v][1] - P[v - 1][1], bx = P[v + 1][0] - P[v][0], bz = P[v + 1][1] - P[v][1]; const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; return (ax * bz - az * bx) / (la * lb); };
+  for (let v = 1; v + 2 < P.length; v += 1) {
+    if (!(S[v + 1] - S[v] < DRAWN_LINK_M) || route.classes?.[v] === "stall") continue;
+    const a = turnSin(v), b = turnSin(v + 1);
+    if (!(Math.abs(a) > sin && Math.abs(b) > sin && a * b < 0)) continue;
+    const R = Math.min(JOG_REACH_M, S[v] - S[v - 1] - 1, S[v + 2] - S[v + 1] - 1);
+    if (R < 2 || (out.length && S[v] - R < out[out.length - 1].d1)) continue;
+    out.push({ v, d0: S[v] - R, d1: S[v + 1] + R });
+  }
+  route._jogsPts = route.pts;
+  return (route._jogs = out);
+}
+const JOG_A = { x: 0, z: 0, yaw: 0 }, JOG_B = { x: 0, z: 0, yaw: 0 };
+function jogOn(route, side, J, d, lo) {
+  const P = route.pts, S = route.s, v = J.v;
+  const a = routeOn(P, S, v - 1, routeSide(route, side, v - 1), J.d0, JOG_A), b = routeOn(P, S, v + 1, routeSide(route, side, v + 1), J.d1, JOG_B);
+  const D = Math.hypot(b.x - a.x, b.z - a.z), t = (d - J.d0) / (J.d1 - J.d0 || 1), t2 = t * t, t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+  const g00 = 6 * t2 - 6 * t, g10 = 3 * t2 - 4 * t + 1, g01 = -6 * t2 + 6 * t, g11 = 3 * t2 - 2 * t;
+  const x = h00 * a.x + h10 * D * a.ux + h01 * b.x + h11 * D * b.ux, z = h00 * a.z + h10 * D * a.uz + h01 * b.z + h11 * D * b.uz;
+  const vx = g00 * a.x + g10 * D * a.ux + g01 * b.x + g11 * D * b.ux, vz = g00 * a.z + g10 * D * a.uz + g01 * b.z + g11 * D * b.uz;
+  return { x, z, yaw: Math.atan2(-vx, -vz), half: route.halves?.[lo] ?? 0, cls: route.classes?.[lo] };
+}
 //: The taper a vehicle's lane is drifted over where it moves across at a vertex that is no turn
 //: (a bend under ``bend_rad``): ``per_m`` metres along for each metre across, ``min_m`` to
 //: ``max_m`` (MUTCD's shift taper at 25 mph is about ten to one: docs/128).
@@ -1430,7 +1598,8 @@ export function laneTaper(route, side, lo, d) {
 // alongRoute weighed each vertex 20 m either side through its side function twice: the City's
 // traffic ran 2.8 times slower, docs/128.)
 export function taperKinds(route) {
-  if (route._tk && route._tkGen === LANE_ISLANDS_GEN) return route._tk;
+  const tkGen = `${LANE_ISLANDS_GEN}:${drawnNavGen()}`;
+  if (route._tk && route._tkGen === tkGen) return route._tk;
   const pts = route.pts, n = pts.length, out = new Uint8Array(n), reach = new Float32Array(n), T = LANE_TAPER;
   const H = route.halves || [], C = route.classes || [], Pk = route.parks || [], O = route.owLanes || route.oneways || [], Tw = route.twins || [], B = route.bikes || [];
   for (let v = 1; v < n - 1; v += 1) {
@@ -1439,7 +1608,9 @@ export function taperKinds(route) {
     const same = Math.abs((H[a] ?? 0) - (H[b] ?? 0)) < 0.005 && C[a] === C[b] && (Pk[a] ?? null) === (Pk[b] ?? null) && Boolean(O[a]) === Boolean(O[b]) && (Tw[a] ?? null) === (Tw[b] ?? null) && (B[a] ?? null) === (B[b] ?? null)
       && laneCount(route, a) === laneCount(route, b) && islandReach(route, a, H[a]) === islandReach(route, b, H[b])
       // (A lane moved clear of an island on either piece: tapered, as any other step -- docs/136a.)
-      && !islandSpans(route, a, H[a]) && !islandSpans(route, b, H[b]);
+      && !islandSpans(route, a, H[a]) && !islandSpans(route, b, H[b])
+      // (And drawn the same either side: docs/137a.)
+      && drawnSame(route, a, b);
     out[v] = same ? 1 : 2;
     if (same) continue;
     const ha = H[a] ?? 0, hb = H[b] ?? 0, ca = C[a], cb = C[b], pa = Pk[a] ?? null, pb = Pk[b] ?? null;
@@ -1450,7 +1621,7 @@ export function taperKinds(route) {
     }
     reach[v] = step < 0.02 ? 0 : Math.max(T.min_m, Math.min(T.max_m, step * T.per_m)) / 2 + 0.01;
   }
-  route._tkGen = LANE_ISLANDS_GEN; route._tkR = reach;
+  route._tkGen = tkGen; route._tkR = reach;
   return (route._tk = out);
 }
 function taperAt(route, side, v, d) {
@@ -2034,6 +2205,21 @@ export function pavementRoute(streets, route, { from = null, to = null, side = 1
     // Across at the last junction on the way, then.
     for (let i = n - 2; i >= 1; i -= 1) if (seg[i - 1].o > 0 && seg[i].o > 0 && junction(i)) { r = build(i); break; }
   }
+  // (Over the street on the crossing drawn there, where one is drawn near the corner's line: its
+  // stretch moved onto the crossing's middle line, its ends with it -- and the walk to it and from
+  // it along the pavement's line from the corner, not cut across the junction's mouth: docs/137a.)
+  const nav = drawnNav(), cornerBefore = new Map(), cornerAfter = new Map();
+  if (nav && typeof nav.crossingShift === "function") {
+    const moved = new Set();
+    for (const [k] of r.marks) {
+      if (k < 1 || k + 1 >= r.out.length || moved.has(k) || moved.has(k + 1)) continue;
+      const sh = nav.crossingShift(r.out[k], r.out[k + 1]);
+      if (!sh) continue;
+      cornerBefore.set(k, r.out[k]); cornerAfter.set(k + 1, r.out[k + 1]);
+      r.out[k] = [r.out[k][0] + sh[0], r.out[k][1] + sh[1]]; r.out[k + 1] = [r.out[k + 1][0] + sh[0], r.out[k + 1][1] + sh[1]];
+      moved.add(k); moved.add(k + 1);
+    }
+  }
   // Resolve each crossing through paired mapped endpoints, never by endpoint proximity alone.
   const out = [r.out[0]], marks = [], byStart = new Map(r.marks.map((m) => [m[0], m]));
   let blocked = false;
@@ -2047,7 +2233,12 @@ export function pavementRoute(streets, route, { from = null, to = null, side = 1
         if (e.crossing) marks.push([out.length - 1, mark[1], bearing, mark[3], out.length + e.pts.length - 2]);
         out.push(...e.pts.slice(1));
       }
-    } else { if (mark) marks.push([out.length - 1, ...mark.slice(1)]); out.push(r.out[k + 1]); }
+    } else {
+      if (mark) marks.push([out.length - 1, ...mark.slice(1)]);
+      if (cornerBefore.has(k + 1)) out.push(cornerBefore.get(k + 1));
+      out.push(r.out[k + 1]);
+      if (cornerAfter.has(k + 1)) out.push(cornerAfter.get(k + 1));
+    }
   }
   r.out = out; r.marks = marks;
   // The walk's points, each crossing's stretch along it.

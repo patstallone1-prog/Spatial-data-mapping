@@ -1112,12 +1112,54 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
       z = spot[1];
     }
   }
+  // (On a walk or an island: else carried onto the nearest walk, or left out on the roadway with
+  // none near. Docs/137b.)
+  if (!onIsland && typeof furnitureWalkSpot === "function" && !(typeof walks1218Off === "function" && walks1218Off("furniture"))) {
+    const spot = furnitureWalkSpot(x, z);
+    if (spot === null) return null;
+    x = spot[0]; z = spot[1];
+  }
   const top = pavementTopAt(x, z);
   // On the hill over a tunnel mouth, on the hill: a sign post at ground level there stood
   // in the middle of the bore.
   const lift = groundLiftAt(x, z);
   return { x, z, y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + lift };
 }
+//: Docs/137b: every post, pole, meter, bench or box beside the street stands on a piece of walk
+//: (or an island). One whose foot is on the roadway -- a carriageway, a junction's box, the road
+//: fill, where an island was said to be -- or within FURNITURE_WALK_BAND_M of a carriageway and not
+//: on raised pavement (the kerbside fill's asphalt or concrete, a gap at a corner) is carried to the
+//: nearest raised pavement within FURNITURE_WALK_REACH_M, at least FURNITURE_KERB_CLEAR_M behind the
+//: kerb; with none there it is left out if it was on the roadway, and stays where it is otherwise.
+//: Further from the street (a yard, a park, a plaza) nothing is asked of it.
+const FURNITURE_WALK_REACH_M = 4.0, FURNITURE_WALK_BAND_M = 1.5;
+const furnitureWalkStats = { kept: 0, moved: 0, dropped: 0, left: 0, movedAt: [], droppedAt: [] };
+function furnitureOnWalkAt(x, z) {
+  if (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z)) return true;
+  if (typeof kbBuiltIslandAt === "function" && kbBuiltIslandAt(x, z)) return true;
+  // (The pavement's own outline, not the 1.5 m cells pavementTopAt keeps: a cell on the kerb line
+  // is the walk's over the asphalt beside it too.)
+  const top = pavementSurfaceAt(x, z);
+  return top !== null && top > ROAD_TOP_M + 0.04 && !insideCarriageway(x, z, -FURNITURE_KERB_CLEAR_M)
+    && !insideJunctionBox(x, z) && !buildingAt(x, z) && !(typeof kbStaleGround === "function" && kbStaleGround(x, z));
+}
+function furnitureWalkSpot(x, z, reach = FURNITURE_WALK_REACH_M) {
+  const S = furnitureWalkStats;
+  if (furnitureOnWalkAt(x, z)) { S.kept += 1; return [x, z]; }
+  const roadway = insideCarriageway(x, z, 0) || insideJunctionBox(x, z) || (typeof kbStaleGround === "function" && Boolean(kbStaleGround(x, z)));
+  if (!roadway && !insideCarriageway(x, z, -FURNITURE_WALK_BAND_M)) { S.left += 1; return [x, z]; }
+  for (let r = 0.25; r <= reach + 1e-6; r += 0.25) {
+    const n = Math.max(12, Math.round(r * 10));
+    for (let k = 0; k < n; k += 1) {
+      const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (furnitureOnWalkAt(px, pz)) { S.moved += 1; if (S.movedAt.length < 200) S.movedAt.push([+x.toFixed(1), +z.toFixed(1), +r.toFixed(2)]); return [px, pz]; }
+    }
+  }
+  if (roadway) { S.dropped += 1; if (S.droppedAt.length < 200) S.droppedAt.push([+x.toFixed(1), +z.toFixed(1)]); return null; }
+  S.left += 1;
+  return [x, z];
+}
+window.kerbsideFurnitureWalk = () => ({ ...furnitureWalkStats, movedAt: furnitureWalkStats.movedAt.slice(), droppedAt: furnitureWalkStats.droppedAt.slice() });
 
 function furnitureBearing(item, index, anchor = null) {
   // A stated bearing is a measurement and is used as it stands.

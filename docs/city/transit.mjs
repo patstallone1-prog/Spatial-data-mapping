@@ -9,7 +9,7 @@
 // sees the same buses at the same stops without sending a byte (tests/city.test.mjs).
 
 import { cityTime } from "./core.mjs";
-import { LANE, TURN_LEAD, alongRoute, carriagewayGen, laneIslandsGen } from "./people.mjs";
+import { LANE, TURN_LEAD, alongRoute, carriagewayGen, drawnSeg, laneIslandsGen, laneOffset } from "./people.mjs";
 import { busPath, busTrack, centreOn, joinRoutes, junctionsOn, longBody, poseAt, standAt, standD, trackAt } from "./bus-path.mjs";
 
 export { busPathStats } from "./bus-path.mjs";
@@ -22,7 +22,10 @@ export { busPathStats } from "./bus-path.mjs";
 export const BUS_KERB_M = 1.45;
 export function busSide(pull) {
   const w = Math.max(0, Math.min(1, pull)), e = w * w * (3 - 2 * w);
-  const side = (half, cls, park) => {
+  const side = (half, cls, park, i = 0, route = null) => {
+    // (As drawn -- docs/137a: the kerb lane painted, and in to the kerb drawn where a parking lane is.)
+    const d = route ? drawnSeg(route, i) : null;
+    if (d) { const lane = laneOffset(half, cls, park, i, route, 0), kerb = d.park !== null && d.park !== undefined ? Math.max(lane, d.kerb - BUS_KERB_M) : lane; return lane + (kerb - lane) * e; }
     const lane = LANE(half, cls, park), parked = park === true || (park === null && cls === "residential");
     const kerb = parked ? Math.max(lane, half - BUS_KERB_M) : lane;
     return lane + (kerb - lane) * e;

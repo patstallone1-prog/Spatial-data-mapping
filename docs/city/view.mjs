@@ -38,7 +38,7 @@ import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, da
 import { createBodies } from "./bodies.mjs";
 import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
-import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, laneCount, laneOffset, islandAt, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
+import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, setDrawnNav, drawnNav, drawnNavMap, surveyTurns, setLaneIslands, alongRoute, laneCount, laneOffset, islandAt, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busTrackStats, busesAt, prepareBusTracks, stopsOf } from "./transit.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
@@ -53,6 +53,7 @@ import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactio
 import { deskKit } from "./desk-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
+import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
@@ -508,6 +509,23 @@ export async function startCity(ctx) {
     const streets = new Streets([...district.allWays.values()], { onRoad: ctx.roadAt || null });
     // The kerb islands as the page drew them (docs/98): the lanes keep clear of them (people.mjs leftOf).
     try { setLaneIslands(ctx.islands?.() || []); } catch { setLaneIslands(null); }
+    // The drawn city's navigation map (docs/137a): the lanes, bike lanes, stop bars, crossings and
+    // walks as the page drew them, handed over once -- every place a car, a bus, a bike or a walker
+    // is put along the streets is read from it (people.mjs drawnSeg). Off:
+    // globalThis.__kerbsideDrawnNav1218 = false.
+    { const t0 = performance.now();
+      let raw = null;
+      try { raw = ctx.drawnNav?.() || null; } catch (error) { console.warn("kerbside: the drawn city's map could not be read", error); }
+      const nav = raw ? setDrawnNav(new DrawnNav(raw)) : setDrawnNav(null);
+      if (nav) {
+        nav.stats.read_ms = raw.read_ms ?? null; nav.stats.total_ms = Math.round(performance.now() - t0);
+        ctx.log?.(`kerbside: the drawn city's map: ${nav.stats.ways} streets, ${nav.stats.lineSegs} pieces of paint, ${nav.stats.bikeBands} bike-lane bands, ${nav.stats.bars} stop bars, ${nav.stats.crossings} crossings in ${nav.stats.total_ms} ms`);
+        // (Every drawn street's stretches read while the region it was made from is the one drawn:
+        // a few milliseconds at a time, between frames.)
+        const step = nav.warm(streets);
+        const slice = () => { if (drawnNavMap() === nav && drawnNav() && !step()) setTimeout(slice, 40); };
+        setTimeout(slice, 40);
+      } }
     // Each building's front: the wall facing the pavement it is reached from, its middle, the way
     // in, and how deep the building runs from it -- where a shop's counter goes.
     for (const b of fresh) {
@@ -12359,6 +12377,10 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)
     wallAt: (x, z) => Boolean(wallAt(x, z)),
     parkWalk: () => ({ alight: { ...alightStats }, dismount: { ...dismountStats }, hiddenHits: hiddenHits.ignored, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
+    //: The drawn city's navigation map (docs/137a): what it was made of and what it has answered,
+    //: whether it is in use (``on``), and the map itself (``nav``) for checks from outside -- null
+    //: where it was not made.
+    drawnNav: () => { const nav = drawnNavMap(); return nav ? { on: drawnNav() !== null, ...nav.stats, by: { ...nav.stats.by }, nav } : null; },
     routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null,
       // (The lanes as the cars keep them, for the lane audit: tools/dev/lane_audit, docs/136a.)
       lanes: { laneCount, laneOffset, alongRoute, islandAt } }),

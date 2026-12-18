@@ -169,7 +169,9 @@ def test_lane_offsets_outside_the_drawn_carriageway_are_not_painted():
 def test_recorded_walk_width_cannot_bypass_measured_curb_fit():
     js = _page_js()
     # Every piece laid is fitted (a footpath's runs off the streets, or the walk whole).
-    assert "const fitted = walkWidthAgainstMeasuredKerbs(piece, widthMeters);" in js
+    # (Then a mapped sidewalk's road-side edge is taken to the drawn kerb, docs/137b.)
+    assert "let fitted = walkWidthAgainstMeasuredKerbs(piece, widthMeters), at = piece;" in js
+    assert "fitWalkOffRoadway(piece, fitted)" in js
     assert "const fitted = way.walk_m ? widthMeters" not in js
 
 

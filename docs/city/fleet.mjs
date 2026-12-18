@@ -19,7 +19,8 @@ import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt } from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt, drawnNav, drawnSeg } from "./people.mjs";
+import { DRAWN_NAV } from "./drawn-nav.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
@@ -321,6 +322,12 @@ const LANE_SPREAD = [0.55, 1.45];
 //: A pavement narrower than this kerb to wall (m) is a narrow walk: fewer walk it (rules.json
 //: density.narrow_walk_keep, the share of a walk all on one kept), as fewer walk a narrow one.
 const NARROW_WALK_W_M = 2.4;
+//: How far in from the edges of a walk as drawn walkers keep (paveFor, docs/137a).
+const WALK_EDGE_M = 0.35;
+//: And no nearer the kerb than this (as near as the old spread came, PAVE_M x LANE_SPREAD[0]): a
+//: walker going along the kerb's edge at a corner is within a turning car's look for "someone
+//: crossing" (fleet.mjs, PAVE_M + 1 past the box), and the car waited on them -- two minutes, once.
+const WALK_KERB_M = 0.85;
 export class Roster {
   constructor(R, { seed = "district", saved = null, toLonLat = null } = {}) {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
@@ -2357,6 +2364,8 @@ export class City {
     // own half width is the map's, and a street with a cycle lane, a slip lane or an island
     // along it is wider than that on one side.
     half = this.kerbOffset(half, where, nx, nz, ends, span);
+    // (As drawn -- docs/137a: the middle of the walk laid beside the kerb drawn, where it is laid.)
+    const nav = drawnNav(), band = nav ? nav.walkBand(where, half) : null, drawnWalk = band ? band.mid : null;
     let gap = Infinity;
     for (let k = 0; k < n; k += 1) {
       const t = ends + span * (k + 0.5) / n, x = where.x + where.ux * t, z = where.z + where.uz * t;
@@ -2364,10 +2373,19 @@ export class City {
         if (this.footprintAt(x + nx * (half + d), z + nz * (half + d))) { gap = d - FRONT_SCAN.step_m / 2; break; }
       }
     }
-    const o = paveOffset(half, gap);
+    const o = drawnWalk !== null ? (gap < Infinity ? Math.min(drawnWalk, paveOffset(half, gap)) : drawnWalk) : paveOffset(half, gap);
     this._walkOffsets.map.set(key, o);
+    // (The walk's own width, for walkers to spread over -- walkBandOf; short of a front built on it.)
+    if (band) this._walkOffsets.map.set(`${key}:band`, { a: band.a, b: gap < Infinity ? Math.min(band.b, half + gap) : band.b, o, kerb: half });
     if (gap < Infinity) { this.wallFixes ??= {}; this.wallFixes.narrowed = (this.wallFixes.narrowed || 0) + 1; }
     return o;
+  }
+  //: The walk as laid beside the stretch walkOffset was last asked of (``half``, ``where``): {a, b, o}
+  //: (docs/137a), or null where it gave the line from the map's kerb alone.
+  walkBandOf(half, where) {
+    if (!half || !where || !(where.len > 0) || !this._walkOffsets) return null;
+    const key = `${Math.round(where.x)}:${Math.round(where.z)}:${Math.round(where.ux * 16)}:${Math.round(where.uz * 16)}:${Math.round(where.len)}:${where.side}:${Math.round(half * 4)}`;
+    return this._walkOffsets.map.get(`${key}:band`) || null;
   }
   //: The pavement beside (x, z), a point in a roadway: just in from the nearest kerb -- or null
   //: where there is none within reach, or the nearest kerb is an island's or a median's.
@@ -2833,6 +2851,21 @@ export class City {
     }
     return route;
   }
+  //: One walker's line beside a stretch (pavementRoute's ``offset`` for them): ``k`` their place
+  //: across the pavement (LANE_SPREAD), ``o`` the pavement's line (paveLine).
+  walkerLine(half, where, k, o = this.paveLine(half, where)) {
+    if (!half) return o;
+    // (Over the walk as laid, kept WALK_EDGE_M in from both its edges (WALK_KERB_M from the kerb)
+    // and no further out than its line is in, where the drawn map knows it: a share of the way from the kerb put the near half
+    // of them on the planting strip between the kerb and the walk -- walkers on "other ground"
+    // 6% -> 10% with the map on, 2026-12-18. docs/137a.)
+    const band = this.frontLines === false ? null : this.walkBandOf(half, where);
+    if (band) {
+      const a = Math.min(Math.max(band.a + WALK_EDGE_M, band.kerb + WALK_KERB_M), band.o), b = Math.min(band.b - WALK_EDGE_M, band.o + (band.o - a));
+      if (b - a >= 0.4) return a + (b - a) * ((k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]));
+    }
+    return half + (o - half) * k;
+  }
   //: ``p``'s way on foot along ``route``: on the pavement, on their own line across it
   //: (LANE_SPREAD), over at the crosswalks. ``narrowShare``: how much of it is along a narrow
   //: walk (NARROW_WALK_W_M).
@@ -2843,7 +2876,7 @@ export class City {
       const o = this.paveLine(half, where);
       if (!half) return o;
       if (where?.len > 0) { all += where.len; if ((o - half) * 2 < NARROW_WALK_W_M) narrow += where.len; }
-      return half + (o - half) * k;
+      return this.walkerLine(half, where, k, o);
     };
     const pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;
@@ -3485,7 +3518,14 @@ const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out|ba
 //: ... or something its own way shows it would drive into: braked for whatever is behind it.
 const SEEN_AHEAD = /in its way|letting one in|in the lane|coming across/;
 //: Where a car that has arrived stands: in the parking lane, off the way of the traffic.
-export const PARK_LANE = (half, cls) => (cls === "service" ? 0 : Math.max(2.4, half - 1.0));
+//: (As drawn where the drawn city knows the stretch -- docs/137a: the parking lane painted, else a
+//: car's half width and a hand in from the kerb drawn, never inside the kerb lane.)
+export const PARK_LANE = (half, cls, park = null, i = 0, route = null) => {
+  if (cls === "service") return 0;
+  const d = route ? drawnSeg(route, i) : null;
+  if (d) return d.park !== null && d.park !== undefined ? d.park : Math.max(d.lanes[0], d.kerb - 1.1);
+  return Math.max(2.4, half - 1.0);
+};
 //: The light a car approaching ``node`` from ``bearing`` sees at ``tsec``: "green", "amber", "red".
 export function signalAt(streets, node, bearing, tsec, T = TRAFFIC) {
   // (One junction, one set of lights: its nodes -- people.mjs junctions -- share a phase.)
@@ -3510,6 +3550,9 @@ export function junctionAt(streets, node) {
 //: How close two cars' ways through a junction may come and not be in each other's way (two
 //: cars' half widths, and room for a turning car's corners to swing), in metres.
 export const CLEAR_M = 3.0;
+//: How close two ways from opposite sides of a junction, neither turning across the other (each
+//: straight on or right), may come: their bodies side by side, as they pass anywhere on the street.
+export const OPPOSED_CLEAR_M = 2.2;
 // (Plain functions and plain arithmetic: segGap is called for every pair of segments of every
 // pair of ways through a junction, and made two functions of its own each time.)
 const pointSegGap = (a, b, c) => {
@@ -3573,7 +3616,18 @@ export function crosses(a, b) {
   // Where the lanes' own lines are known (``path``: in at the box's edge, the corner where the
   // way in meets the way out, out at the far edge), by them: two ways cross where those come
   // within a car's width of each other.
-  if (a.path && b.path) return pathGap(a.path, b.path) < CLEAR_M;
+  if (a.path && b.path) {
+    // (Two from opposite ways, neither turning across the other, pass side by side, each in its
+    // own half: across each other only where their bodies would touch. The lanes drawn on a narrow
+    // street are 1.4 m off its middle, 2.8 m apart -- under CLEAR_M, so every such pair "crossed",
+    // and at a light the two heads took the junction in turns, half a green each way: the stalls
+    // at lights doubled with the drawn map on. 2026-12-18, docs/137a.)
+    if (di < -0.85 && globalThis.__kerbsideOpposedPass1218 !== false) {
+      const ta = turnOf(a.inU, a.outU), tb = turnOf(b.inU, b.outU);
+      if (ta !== "L" && ta !== "U" && tb !== "L" && tb !== "U") return pathGap(a.path, b.path) < OPPOSED_CLEAR_M;
+    }
+    return pathGap(a.path, b.path) < CLEAR_M;
+  }
   if (a.outU[0] * b.outU[0] + a.outU[1] * b.outU[1] > 0.85) return true;
   const ta = turnOf(a.inU, a.outU), tb = turnOf(b.inU, b.outU);
   if (di < -0.85) return ta === "L" && tb === "L" ? false : ta === "L" || tb === "L" || ta === "U" || tb === "U";
@@ -3661,7 +3715,7 @@ export class Drivers {
             // up it stopped for it and the two waited on each other: swung out by ``dodge``, which
             // it is steered back in from as it goes, a metre at a time. The page draws it there.)
             const half = c.route.halves?.[0] ?? 0, cls = c.route.classes?.[0];
-            const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[0] ?? null, 0, c.route, st.lane ?? 0);
+            const out = PARK_LANE(half, cls, c.route.parks?.[0] ?? null, 0, c.route) - laneOffset(half, cls, c.route.parks?.[0] ?? null, 0, c.route, st.lane ?? 0);
             if (out > 0.3) { st.dodge = out; st.dodgeTo = out; st.pulledOut = true; }
           }
         }
@@ -3825,7 +3879,7 @@ export class Drivers {
         // in the lane at its cruising speed on top of a car turning in (as its trips began).
         if (st.d < 6 && !c.bike && !st.pull && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
           const i0 = segOf(c.route, st.d), half = c.route.halves[i0] ?? 0, cls = c.route.classes?.[i0];
-          const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
+          const out = PARK_LANE(half, cls, c.route.parks?.[i0] ?? null, i0, c.route) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
           if (out > 0.8) {
             st.dodge = out; st.dodgeTo = 0; st.v = 0; st.startHold = tsec;
             p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
@@ -5169,6 +5223,31 @@ export class Drivers {
   //: side street's crosswalk, its turn signalled in the middle of the block (the owner, 2026-12-14:
   //: "the top car in a line must drive all the way up to a few feet behind the crosswalk").
   stopLine(node, c, inU = null) {
+    // (As drawn -- docs/137a: its nose a little short of the stop bar painted across its way in,
+    // or of the crossing drawn there where no bar is.)
+    const nav = inU ? drawnNav() : null;
+    if (nav) {
+      // (Kept by node and way in, as acrossOf is: asked for every car near a junction every frame.)
+      const key = node * 64 + ((Math.round(Math.atan2(inU[0], inU[1]) * 8 / Math.PI) + 32) & 63);
+      if (!nav.barCount) nav.pullLater();
+      if (this.drawnStopsFor !== nav || this.drawnStopsBars !== nav.barCount) { this.drawnStops = new Map(); this.drawnStopsFor = nav; this.drawnStopsBars = nav.barCount; }
+      let back = this.drawnStops.get(key);
+      if (back === undefined) {
+        const A = this.streets.nodes[node];
+        let half = 0;
+        for (const e of this.streets.edges[node] || []) { const B = this.streets.nodes[e.to], L = Math.hypot(B.x - A.x, B.z - A.z) || 1; if (((B.x - A.x) * inU[0] + (B.z - A.z) * inU[1]) / L < -0.82) half = Math.max(half, e.half || 0); }
+        back = A ? nav.stopBefore(A.x, A.z, inU[0], inU[1], half || 6) : null;
+        this.drawnStops.set(key, back);
+      }
+      // (Only a bar about where the junction's own line is -- from 3 m nearer the node to 8 m further
+      // back: a bar read 20 and 30 m back was another junction's, or a legend's, and a car stopped
+      // at it half a block short. docs/137a.)
+      if (back !== null) {
+        const box = globalThis.__kerbsideStopLine1214 !== false ? this.acrossOf(node, inU) : this.boxOf(node), own = box - 1.5 + PAVE_M + 1.6;
+        const nose = back + DRAWN_NAV.bar_gap_m;
+        if (nose - own >= -DRAWN_NAV.bar_nearer_m && nose - own <= DRAWN_NAV.bar_further_m) return Math.max(this.T.stop_line_m, nose + c.length / 2);
+      }
+    }
     const box = inU && globalThis.__kerbsideStopLine1214 !== false ? this.acrossOf(node, inU) : this.boxOf(node);
     return Math.max(this.T.stop_line_m, box - 1.5 + PAVE_M + 1.6 + c.length / 2);
   }

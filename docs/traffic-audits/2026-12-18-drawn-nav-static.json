@@ -1,0 +1,65 @@
+{
+ "method": "tools/dev/drawn_nav/static.js on one City load each (kb_page --mode city --settle 3 --wait 40); the same drawn Marina window; 'off' = globalThis.__kerbsideDrawnNav1218 = false. Bikes: BIKE_LANE along each painted bike band's edge (443 matched of 1417 bands). Walks: City.walkOffset on both sides of every drive edge under a drawn street (1724 sides), sampled every 4 m over the middle half. Stops: approaches into a junction of 3+ ways with a stop bar drawn across them (18 of 89).",
+ "runs": {
+  "off": {
+   "bikes": {
+    "bands": 1417,
+    "matched": 443,
+    "in_band": 207,
+    "sum": 531.904958475915,
+    "in_band_share": 0.467,
+    "mean_from_band_m": 1.201
+   },
+   "walks": {
+    "sides": 1724,
+    "known": 1724,
+    "on_walk": 1505.4944444444454,
+    "in_road": 52.100000000000016,
+    "on_walk_share": 0.873,
+    "in_road_share": 0.03
+   },
+   "stops": {
+    "approaches": 89,
+    "with_bar": 18,
+    "nose_0_2": 0,
+    "nose_past": 18,
+    "nose_far": 0,
+    "sum": -184.83625893659575,
+    "bar_used": 8,
+    "nose_0_2_share": 0,
+    "nose_past_share": 1,
+    "mean_short_of_bar_m": -10.269
+   }
+  },
+  "on": {
+   "bikes": {
+    "bands": 1417,
+    "matched": 443,
+    "in_band": 413,
+    "sum": 125.98772588842553,
+    "in_band_share": 0.932,
+    "mean_from_band_m": 0.284
+   },
+   "walks": {
+    "sides": 1724,
+    "known": 1724,
+    "on_walk": 1510.5777777777785,
+    "in_road": 50.850000000000016,
+    "on_walk_share": 0.876,
+    "in_road_share": 0.029
+   },
+   "stops": {
+    "approaches": 89,
+    "with_bar": 18,
+    "nose_0_2": 8,
+    "nose_past": 10,
+    "nose_far": 0,
+    "sum": -156.90075767681043,
+    "bar_used": 8,
+    "nose_0_2_share": 0.444,
+    "nose_past_share": 0.556,
+    "mean_short_of_bar_m": -8.717
+   }
+  }
+ }
+}

@@ -863,8 +863,11 @@ function meterSpot(item) {
   const [x, y] = xy(item.p[0], item.p[1]);
   const kerb = streetSquareKerb(nearestKerbAt(x, -y, 8));
   if (kerb) {
-    const mx = kerb.x + kerb.nx * METER_SPEC.setback, mz = kerb.z + kerb.nz * METER_SPEC.setback;
-    if (!insideCarriageway(mx, mz, 0.05) && !buildingAt(mx, mz)) {
+    let mx = kerb.x + kerb.nx * METER_SPEC.setback, mz = kerb.z + kerb.nz * METER_SPEC.setback;
+    // (On the walk, docs/137b: furnitureWalkSpot carries it there, or refuses it on the roadway.)
+    const onWalk = typeof furnitureWalkSpot === "function" && !(typeof walks1218Off === "function" && walks1218Off("furniture")) ? furnitureWalkSpot(mx, mz) : [mx, mz];
+    if (onWalk) { mx = onWalk[0]; mz = onWalk[1]; }
+    if (onWalk && !insideCarriageway(mx, mz, 0.05) && !buildingAt(mx, mz)) {
       const top = pavementTopAt(mx, mz);
       return { x: mx, z: mz, y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + groundLiftAt(mx, mz),
         yaw: Math.atan2(-kerb.nx, -kerb.nz), ax: kerb.nz, az: -kerb.nx };

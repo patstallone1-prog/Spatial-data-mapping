@@ -1,0 +1,169 @@
+{
+ "what": "docs/137a round 4: stalls over 30 s mined from the existing track.js runs (no new City runs), and the opposed-pass fix in fleet.mjs crosses()",
+ "runs": {
+  "off": [
+   "e-off-1",
+   "e-off-2",
+   "e-off-3",
+   "f-off-1",
+   "f-off-2",
+   "g-off-1"
+  ],
+  "on": [
+   "e-on-2",
+   "e-on-3",
+   "f-on-2",
+   "f-on-3",
+   "g-on-1",
+   "g-on-2"
+  ],
+  "left_out": {
+   "f-on-4": "85 car-minutes"
+  }
+ },
+ "stalls_over_30s_per_100_car_min_by_head": {
+  "all": {
+   "off": 18.1,
+   "on": 21.9,
+   "off_runs": [
+    24.2,
+    22.1,
+    14.6,
+    5.7,
+    29.1,
+    13.0
+   ],
+   "on_runs": [
+    19.3,
+    17.4,
+    19.3,
+    28.0,
+    27.6,
+    20.1
+   ]
+  },
+  "a light": {
+   "off": 1.9,
+   "on": 4.5,
+   "off_runs": [
+    2.4,
+    2.2,
+    3.4,
+    0.0,
+    1.8,
+    1.8
+   ],
+   "on_runs": [
+    5.5,
+    3.8,
+    2.9,
+    6.0,
+    6.0,
+    3.0
+   ]
+  },
+  "a junction's order": {
+   "off": 1.2,
+   "on": 2.2,
+   "off_runs": [
+    2.2,
+    0.7,
+    1.1,
+    1.2,
+    0.7,
+    1.6
+   ],
+   "on_runs": [
+    1.7,
+    2.4,
+    1.6,
+    3.4,
+    1.4,
+    2.9
+   ]
+  },
+  "someone crossing or in the road": {
+   "off": 1.1,
+   "on": 1.6,
+   "off_runs": [
+    3.0,
+    2.4,
+    0.0,
+    0.2,
+    0.7,
+    0.2
+   ],
+   "on_runs": [
+    0.3,
+    1.6,
+    2.3,
+    0.5,
+    3.5,
+    1.3
+   ]
+  },
+  "a car in its way or blocked": {
+   "off": 4.6,
+   "on": 4.9,
+   "off_runs": [
+    5.7,
+    4.4,
+    4.0,
+    0.8,
+    8.7,
+    3.9
+   ],
+   "on_runs": [
+    0.6,
+    5.1,
+    3.7,
+    11.5,
+    4.9,
+    3.9
+   ]
+  }
+ },
+ "heads_at_a_light_stood_55_to_92_s": {
+  "on_runs_with_one": 5,
+  "of": 6,
+  "places_on": [
+   "Lombard & Fillmore",
+   "Lombard & Webster",
+   "Lombard & Steiner",
+   "Fillmore southbound at Chestnut (2 runs)"
+  ],
+  "off_runs_with_one": 1,
+  "places_off": [
+   "Fillmore southbound at Chestnut (f-off-2)"
+  ],
+  "head_distance_from_node_m": "12-13 (own line); one 24 (Webster southbound)"
+ },
+ "cause": "two-way stretches whose drawn inner lanes are under 3.0 m apart (41 of 215 Marina two-way stretches with cross-sections; Webster, Chestnut, Buchanan, Steiner, Francisco, Bay among them): crosses() took opposite straight-on / right-turn pairs as crossing (pathGap < CLEAR_M 3.0), so opposite heads took the junction in turns",
+ "ruled_out": {
+  "drawn stop line further back": {
+   "node_queue_at_light_900s_headway_1_6s": {
+    "line_back_0_m": 512,
+    "line_back_3_m": 512,
+    "line_back_8_m": 511
+   }
+  },
+  "3.3 m parked-side rule": "drawnLane keeps lanes 2.5 m apart and the inner one 1.15 m off the middle (old LANE's least)",
+  "walkers at drawn crossings": "someone crossing heads 0 in g-on-2 after round 3's 0.85 m kerb offset"
+ },
+ "fix": {
+  "where": "docs/city/fleet.mjs crosses()",
+  "rule": "opposite ways, neither L nor U, cross only where paths come within OPPOSED_CLEAR_M 2.2",
+  "kill_switch": "globalThis.__kerbsideOpposedPass1218 = false",
+  "node_all_way_stop_9_4m_parked_two_streams_every_2s_300s": {
+   "before": {
+    "through": 63,
+    "giving_way_s": 212
+   },
+   "after": {
+    "through": 104,
+    "giving_way_s": 0
+   }
+  }
+ },
+ "measuring_added": "track.js stalls30 (up to 60): why/head_why seconds by reason, head_at {kind,to_line,line_back,turn}; compare.py rows by head group"
+}
