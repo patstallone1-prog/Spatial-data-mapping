@@ -74,3 +74,52 @@ test("the sidewalk hooks give the kerb audit the drops and the ground's lift", (
   const body = M16.slice(M16.indexOf("window.kerbsideSidewalkHooks"));
   assert.ok(body.includes("kerbDrops:") && body.includes("KERB_RULES.drops") && body.includes("groundLiftAt:"));
 });
+
+// A mapped footway 3 m wide whose centre line runs 1 m from a carriageway's kerb at z = 0 (road for
+// z < 0): its left edge 0.5 m over the road.
+const intrusions = new Function(`${line(M08, "WALK_KERB_FIT")}; ${fn(M08, "walkKerbIntrusions")}; return walkKerbIntrusions;`)();
+test("a mapped footway's edge over the road is measured on its own side", () => {
+  const pts = [[0, 1], [2, 1], [4, 1], [6, 1]];   // travelling east: left normal (dz, -dx) points to -z
+  const d = intrusions(pts, 3, (x, z) => z < 0);
+  for (const v of d) assert.ok(Math.abs(v - 0.5) < 0.03, `left intrusion ${v}`);
+  const r = intrusions(pts.slice().reverse(), 3, (x, z) => z < 0);
+  for (const v of r) assert.ok(Math.abs(v + 0.5) < 0.03, `right intrusion ${v}`);
+  assert.deepEqual(intrusions(pts, 3, () => false), [0, 0, 0, 0], "clear of any road");
+  assert.deepEqual(intrusions(pts, 3, (x, z) => z < 0 || z > 2), [0, 0, 0, 0], "a road either side: left to the guard");
+});
+
+test("mapped sidewalks are fitted to the kerb as drawn, behind the switch", () => {
+  const M15 = read("15-interchanges-every-deck-s-height.js");
+  assert.ok(M15.includes("fitWalkOffRoadway(piece, fitted)") && M15.includes('walks1218Off("kerbs")'));
+  const body = fn(M08, "fitWalkOffRoadwayAt");
+  assert.ok(body.includes("insideStreetCarriageway(x, z, -F.slack_m)") && body.includes("offsetWay(dense, shift)"));
+});
+
+test("the fitted footway's road-side edge lies on the kerb and its outer edge does not move out", () => {
+  // Plan x east, y north (z = -y); road where y > 0 (z < 0); the footway along y = -1, 3 m wide,
+  // travelling east: its left (north) edge at y = 0.5, 0.5 m over the road.
+  const fit = new Function(`
+    const xy = (lon, lat) => [lon, lat];
+    const densifyWay = (p) => p;
+    const offsetWay = (pts, m) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = Array.isArray(m) ? m[i] : m; return [p[0] - (b[1] - a[1]) / L * k, p[1] + (b[0] - a[0]) / L * k]; });
+    const insideStreetCarriageway = (x, z, slack) => -z > -slack;
+    ${line(M08, "WALK_KERB_FIT")}; ${fn(M08, "walkKerbIntrusions")}; ${fn(M08, "fitWalkOffRoadway")}; ${fn(M08, "fitWalkOffRoadwayAt")}; const walkKerbFitStats = { ms: 0 }; const performance = { now: () => 0 };
+    return fitWalkOffRoadway;`)();
+  const out = fit([[0, -1], [2, -1], [4, -1], [6, -1]], 3);
+  assert.ok(Math.abs(out.most - 0.5) < 0.05, `narrowed by ${out.most}`);
+  for (const [, y] of out.points) {
+    assert.ok(Math.abs(y + out.width / 2 - 0.0) < 0.05, `north edge ${y + out.width / 2} on the kerb (y 0)`);
+    assert.ok(y - out.width / 2 >= -2.5 - 1e-6, "the south edge not moved out");
+  }
+});
+
+const M16b = read("16b-the-ground-under-the-road.js");
+const stripRuns = new Function(`${line(M16b, "KERB_STRIP")}; ${fn(M16b, "kerbStripRuns")}; return kerbStripRuns;`)();
+test("the walk is carried to its kerb only along runs of stations with a gap", () => {
+  assert.deepEqual(stripRuns([null, 0.6, 0.7, 0.1, 0.9, null, 1.2, 1.1, 1.0]), [[1, 2], [6, 8]], "a lone station and a walk at the kerb are left");
+  assert.deepEqual(stripRuns([0.05, 0.1, null]), []);
+  const body = fn(M16b, "layKerbToWalkStrips");
+  assert.ok(body.includes('walks1218Off("strips")') && body.includes("squarePavementMesh(ring, [[0, 1]]") && body.includes("stampPavedRing"));
+  assert.ok(body.includes("insideCarriageway(x, z, 0) || insideJunctionBox(x, z)"), "a driveway or a box between refuses it");
+});

@@ -1622,6 +1622,10 @@ window.kerbsideSidewalkHooks = () => {
     // (The kerb let down on purpose -- each driveway's drop, module 19 -- for the kerb audit.)
     kerbDrops: typeof KERB_RULES !== "undefined" ? KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth]) : [],
     apronFlare: typeof APRON_FLARE_M === "number" ? APRON_FLARE_M : 0.35,
+    walkKerbFit: typeof walkKerbFitStats !== "undefined" ? { ...walkKerbFitStats, ms: Math.round(walkKerbFitStats.ms) } : null,
+    // (What the pavement guard, pavementRunsOutsideCarriageway, asks of a walk's middle at (x, z).)
+    walkGuardAt: (x, z, width = 3) => ({ street: insideStreetCarriageway(x, z, 0.3), box: insideJunctionBox(x, z),
+      surrounded: typeof pavementSurroundedByStreet === "function" ? pavementSurroundedByStreet(x, z, width) : null }),
     root: groups.streets.parent,
   };
 };

@@ -280,8 +280,11 @@ const ms_profiles = Math.round(performance.now() - t0);
 
 // ---- 3: the corners ----
 const cornerOut = [];
-let split = 0, stepsAll = 0;
+let split = 0, stepsAll = 0, unplaced = 0;
 for (const q of cornerPts) {
+  // (A corner whose kerb lines did not meet is placed at the junction's node, in the middle of the
+  // road: its circle takes in the walks of several corners. Not measured.)
+  if (street(q.x, q.z, 1.0)) { unplaced += 1; continue; }
   const n = Math.ceil(CORNER_R / CC), cells = new Map();
   for (let i = -n; i <= n; i += 1) for (let j = -n; j <= n; j += 1) {
     const x = q.x + (i + 0.5) * CC, z = q.z + (j + 0.5) * CC;
@@ -342,7 +345,7 @@ const out = {
   division: { ...cls, m: Object.fromEntries(Object.entries(cls).map(([k, v]) => [k, +(v * STATION).toFixed(1)])), gap_by: gapBy, flat_by: flatBy },
   edge: { pairs, teeth, teeth_per_km: +(teeth / Math.max(1e-9, kerbLen / 1000)).toFixed(1), rough, rough_share: +(rough / Math.max(1, stations.length)).toFixed(4),
     edge_len_ratio: +(edgeLen / Math.max(1e-9, kerbLen)).toFixed(5), teeth_at: teethAt },
-  corners: { corners: cornerPts.length, r: CORNER_R, split, steps: stepsAll, worst: cornerOut.slice(0, opts.keepCorners ?? 60) },
+  corners: { corners: cornerPts.length, r: CORNER_R, unplaced, split, steps: stepsAll, worst: cornerOut.slice(0, opts.keepCorners ?? 60) },
   furniture: fur, worst: worstSt,
 };
 out.ms = Math.round(performance.now() - t0);

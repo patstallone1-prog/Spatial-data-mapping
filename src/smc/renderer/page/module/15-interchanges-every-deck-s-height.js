@@ -2807,8 +2807,13 @@ for (const way of DRAW_ORDER) {
     const lay = (pieces) => {
       for (const piece of pieces) {
         if (!piece || piece.length < 2) continue;
-        const fitted = walkWidthAgainstMeasuredKerbs(piece, widthMeters);
-        addPavementRibbon(piece, fitted, color, opacity,
+        let fitted = walkWidthAgainstMeasuredKerbs(piece, widthMeters), at = piece;
+        // (A mapped sidewalk's road-side edge on the kerb line of the street as drawn: docs/137b.)
+        if (isSidewalk && typeof fitWalkOffRoadway === "function" && !(typeof walks1218Off === "function" && walks1218Off("kerbs"))) {
+          const fit = fitWalkOffRoadway(piece, fitted);
+          if (fit) { at = fit.points; fitted = fit.width; walkKerbFitStats.pieces += 1; walkKerbFitStats.most_m = Math.max(walkKerbFitStats.most_m, +fit.most.toFixed(2)); }
+        }
+        addPavementRibbon(at, fitted, color, opacity,
                           surfaceY, surfaceThickness,
                           fitted <= NARROW_WALK_M && !isSidewalk ? "walk_narrow" : surfaceKind, true);
       }

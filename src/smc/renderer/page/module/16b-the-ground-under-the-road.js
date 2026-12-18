@@ -346,6 +346,100 @@ async function layKerbsideFill() {
 }
 try { layUnderRoad(); } catch (error) { underRoadStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the ground under the road was left", error); }
 try { await layKerbsideFill(); } catch (error) { underRoadStats.side_error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the ground beside the kerb was left", error); }
+//: ---- the walk carried out to its kerb (docs/137b) ----
+//: Where the walk is laid back from a street's kerb line -- a mapped footway or a lot's paving a
+//: metre in, the street's own walk not laid at that stretch -- the kerbside fill's concrete (5 cm
+//: under the road's top) or the road's asphalt showed between them: a pit in front of the kerb, no
+//: kerb at the road's edge, and the walk's edge stepping in and out along the block (the kerb
+//: audit's 315 "gap" stations, and half its edge teeth). Every half metre along each street's kerb
+//: line, out to KERB_STRIP.reach_m: where a laid walk (not an island's) starts within reach and
+//: nothing between is a building, a carriageway (a driveway's too: its drop stays), a junction's box,
+//: the road fill or an island, a strip of walk is laid from the kerb line to it at its height (a
+//: few millimetres under, lapped under it), with the kerb's face down to the road -- the walk meets
+//: the kerb's top. Strips stand together station to station; a lone station is left.
+const KERB_STRIP = { step_m: 0.5, probe_m: 0.1, least_m: 0.25, reach_m: 1.6, lap_m: 0.06, under_m: 0.003, min_run: 2 };
+const kerbStripStats = { stations: 0, strips: 0, m2: 0 };
+//: The stations of one kerb (pure): ``gapAt(i)`` the walk's start out from the kerb line at station i
+//: (null where none, or where something between refuses it). Runs of ``min_run`` or more stations,
+//: as [first, last] index pairs.
+function kerbStripRuns(gaps, K = KERB_STRIP) {
+  const runs = [];
+  for (let i = 0; i < gaps.length;) {
+    if (gaps[i] === null || !(gaps[i] >= K.least_m)) { i += 1; continue; }
+    let j = i;
+    while (j + 1 < gaps.length && gaps[j + 1] !== null && gaps[j + 1] >= K.least_m) j += 1;
+    if (j - i + 1 >= K.min_run) runs.push([i, j]);
+    i = j + 1;
+  }
+  return runs;
+}
+function layKerbToWalkStrips(K = KERB_STRIP) {
+  if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF) return null;
+  if (typeof walks1218Off === "function" && walks1218Off("strips")) return null;
+  const t0 = performance.now();
+  const walkTop = (x, z) => {
+    const list = pavedSegmentGrid.get(Math.floor(x / PAVED_SEGMENT_CELL_M) * 1048576 + Math.floor(z / PAVED_SEGMENT_CELL_M));
+    if (!list) return null;
+    let best = null;
+    for (const r of list) if (!r.island && (r.ring ? nearRing(r.ring, x, z, 0) : onPavedSegment(r, x, z)) && (best === null || r.top > best)) best = r.top;
+    return best;
+  };
+  const refused = (x, z) => buildingAt(x, z) || insideCarriageway(x, z, 0) || insideJunctionBox(x, z)
+    || (typeof roadFillAreaAt === "function" && Boolean(roadFillAreaAt(x, z)))
+    || (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z))
+    || (typeof kbStaleIslandAt === "function" && Boolean(kbStaleIslandAt(x, z)));
+  const pieces = [];
+  for (const way of DATA.ways) {
+    if (way.kind !== "street" || !way.points || way.points.length < 2 || isUnmarkedService(way)) continue;
+    if (isUndergroundWay(way) || isRoadTunnel(way) || way.bridge || Number(way.layer) > 0
+        || CENTRAL_FREEWAY_WAYS.includes(way) || BRIDGE_LIFTS.get(way) || way._junctionInternal) continue;
+    const lonlat = way.points, along = way._spans ? alongDistances(lonlat) : null, whole = renderedRoadWidth(way) / 2;
+    const pts = lonlat.map(([lon, lat], k) => { const [x, y] = xy(lon, lat); return [x, -y, along ? halfWidthAt(way, along[k]) : whole]; });
+    for (let i = 1; i < pts.length; i += 1) {
+      const [ax, az, ha] = pts[i - 1], [bx, bz, hb] = pts[i], span = Math.hypot(bx - ax, bz - az);
+      if (!(span > 1)) continue;
+      const ux = (bx - ax) / span, uz = (bz - az) / span;
+      for (const side of [1, -1]) {
+        const nx = side * uz, nz = -side * ux, st = [];
+        for (let t = K.step_m / 2; t < span; t += K.step_m) {
+          const half = ha + (hb - ha) * (t / span), kx = ax + ux * t + nx * half, kz = az + uz * t + nz * half;
+          kerbStripStats.stations += 1;
+          // (The kerb point itself on another carriageway or a box: a mouth, not a kerb.)
+          if (insideCarriageway(kx + nx * 0.05, kz + nz * 0.05, 0) || insideJunctionBox(kx + nx * 0.05, kz + nz * 0.05)) { st.push(null); continue; }
+          let gap = null, top = null;
+          for (let d = 0.05; d <= K.reach_m + 1e-6; d += K.probe_m) {
+            const x = kx + nx * d, z = kz + nz * d, w = walkTop(x, z);
+            if (w !== null) { gap = d; top = w; break; }
+            if (refused(x, z)) break;
+          }
+          st.push(gap === null ? null : { t, half, gap, top });
+        }
+        for (const [p, q] of kerbStripRuns(st.map((s) => (s ? s.gap : null)), K)) {
+          for (let k = p; k < q; k += 1) {
+            const s0 = st[k], s1 = st[k + 1];
+            const at = (s, d) => { const x = ax + ux * s.t + nx * (s.half + d), z = az + uz * s.t + nz * (s.half + d); return [x, -z]; };
+            const top = Math.min(s0.top, s1.top) - K.under_m;
+            pieces.push({ ring: [at(s0, 0), at(s1, 0), at(s1, s1.gap + K.lap_m), at(s0, s0.gap + K.lap_m)], top });
+            kerbStripStats.m2 += K.step_m * ((s0.gap + s1.gap) / 2);
+          }
+          kerbStripStats.strips += 1;
+        }
+      }
+    }
+  }
+  for (const { ring, top } of pieces) {
+    const mesh = squarePavementMesh(ring, [[0, 1]], () => top, ROAD_TOP_M - 0.02, (q) => q[0] / WALK_UV_M, (q) => q[1] / WALK_UV_M, 0xffffff, 1.0);
+    if (!mesh) continue;
+    mesh.userData.basis = "inferred";
+    addMerged("walk:kerb-strip", mesh, "walk");
+    stampPavedRing(ring.map(([east, north]) => [east, -north]), top);
+  }
+  kerbStripStats.m2 = Math.round(kerbStripStats.m2);
+  kerbStripStats.ms = Math.round(performance.now() - t0);
+  return kerbStripStats;
+}
+try { if (typeof layKerbToWalkStrips === "function") layKerbToWalkStrips(); } catch (error) { kerbStripStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the walk was not carried to its kerb", error); }
+window.kerbsideKerbStrips = () => ({ ...kerbStripStats });
 //: The pavement laid after this module, drawn under it: before the merge is flushed (module 18),
 //: and again in module 18's ground pass (``ground``: tree islands and frontage setbacks are laid
 //: there, after the flush, and go straight into the ground group as they do).
