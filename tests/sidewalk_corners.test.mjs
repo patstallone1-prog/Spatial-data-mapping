@@ -66,11 +66,11 @@ const onRoadway = (samples, off = false) => new Function("samples", "off", `
   ${fn(M09, "cornerPieceOnRoadway")}
   return cornerPieceOnRoadway(samples);`)(samples, off);
 
-test("a corner piece on its own legs' roadway, or in the junction's box, is not laid", () => {
+test("a corner piece on its own legs' roadway is not laid; one in the junction's box is (a skewed box spans the corners)", () => {
   assert.equal(onRoadway([[6, 1], [7, 2]]), false, "off the road: beside the kerb");
   assert.equal(onRoadway([[4.8, 1]]), false, "at its kerb (within the slack)");
   assert.equal(onRoadway([[6, 1], [3, 2]]), true, "a sample out in the lanes");
-  assert.equal(onRoadway([[20.5, 0.5]]), true, "in the junction's box");
+  assert.equal(onRoadway([[20.5, 0.5]]), false, "in the junction's box only: laid (Fillmore & Bay's north corner)");
   assert.equal(onRoadway([[3, 2]], true), false, "the switch: as before");
 });
 

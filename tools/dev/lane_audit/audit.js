@@ -301,6 +301,9 @@ if (net?.streets && net.lanes) {
           if (l.what === "edge" || r.what === "edge" || l.what === "none" || r.what === "none") continue;
           bump("city_vs_paint_compared", null, 1);
           const off = Math.abs(l.d - r.d) / 2;
+          // (How far, in bands: how big the difference is, not only how often.)
+          { const H = (out.cityVsPaintHist ||= { "<0.25": 0, "0.25-0.5": 0, "0.5-1": 0, "1-1.5": 0, "1.5-2": 0, ">2": 0 });
+            H[off < 0.25 ? "<0.25" : off < 0.5 ? "0.25-0.5" : off < 1 ? "0.5-1" : off < 1.5 ? "1-1.5" : off < 2 ? "1.5-2" : ">2"] += 1; }
           if (off > 0.5) { bump("city_vs_paint", null, 1); worst("city_vs_paint", [+x.toFixed(1), +z.toFixed(1), e.name, j, +off.toFixed(2), l.what, r.what]); }
         }
         for (const p of plots) if (poly.some(([x, z]) => Math.abs(x - p.x) <= p.r && Math.abs(z - p.z) <= p.r)) p.city.push([j, poly]);

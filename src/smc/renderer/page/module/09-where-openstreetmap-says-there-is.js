@@ -1179,7 +1179,9 @@ function cornerPieceOnRoadway(samples, slack = CORNER_ROADWAY_SLACK_M) {
   if (typeof corners1217Off === "function" && corners1217Off("pieces")) return false;
   // (A street's: a driveway or a parking aisle runs on under the corner, as under the walk.)
   const road = typeof insideStreetCarriageway === "function" ? insideStreetCarriageway : insideCarriageway;
-  return samples.some(([x, z]) => road(x, z, slack) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z)));
+  // (Not a junction's box: at a skewed junction the box spans the corners themselves, and the piece
+  // the crossing meets -- Fillmore & Bay's north side -- was refused, asphalt left in its place.)
+  return samples.some(([x, z]) => road(x, z, slack));
 }
 
 function addJunctionSquares() {

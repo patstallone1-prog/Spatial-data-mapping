@@ -145,3 +145,13 @@ cause is real (Bay & Laguna's chunk at (-1060, -634) is a 16 m Laguna way the bo
   - `sidewalkHookCorners` on a crossroads.
 - The pytest files that extract the changed functions all pass (187 passed). These are
   corridor_geometry_rules, marina_cleanup, street_infill, movement_and_bus_zones and six others.
+
+## Integration (12-17)
+
+- **The junction's box is no longer a reason to refuse a corner piece** (`cornerPieceOnRoadway`): at a
+  skewed junction the box spans the corners themselves, and Fillmore & Bay's north corner piece by
+  the crossing was refused, asphalt left in its place. The street carriageway test stays. The final
+  run: missing (not specks) 436.1 m², squares 77, chunks 17, runs 3; Fillmore & Bay's north corner
+  laid again.
+- **Load time.** The final loads were 211–219 s, but the machine was slow that evening: origin/main
+  itself loaded in 259 s, and this branch with every 136 switch off in 219 s.

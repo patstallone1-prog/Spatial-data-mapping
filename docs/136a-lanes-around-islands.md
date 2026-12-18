@@ -70,3 +70,10 @@ centre-parking strip at (-1517, -700) with its stall lines kept.
 
 `tests/lanes_islands.test.mjs` (noses, median openings incl. the crossed-gap rule, the City lanes'
 clearance and cost); `tests/island_paint.test.mjs` updated for the fill lines' order.
+
+## How big the City-vs-paint difference is (12-17)
+
+The lane audit now bands it (`cityVsPaintHist`). Of 3,519 samples compared near islands: under
+0.5 m 217, 0.5–1 m 168, **1–1.5 m 3,037**, 1.5–2 m 61, over 2 m 36. It is the same before this
+round (the counts with the switch off match): a steady ~1.25 m between where the cars' `LANE`
+offset puts a car and the middle of the painted lane, not something these changes made.
