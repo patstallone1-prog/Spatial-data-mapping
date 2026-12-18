@@ -1167,6 +1167,21 @@ function cornerOnSurveyedIsland(points) {
   return points.some(([x, z]) => surveyedIslandAt(x, z));
 }
 
+//: How far inside a carriageway a corner piece's sample may be and still be its kerb's.
+const CORNER_ROADWAY_SLACK_M = 0.3;
+//: Whether a corner piece stands on the roadway (docs/136b): any of its samples (x, z, pulled in from
+//: its corners) well inside a street's carriageway -- its own legs' included, which
+//: onAnotherCarriageway and onThirdCarriageway leave out, since a piece is laid against their kerbs --
+//: or in a junction's box. A leg's kerb line is its way's width at the node; where the street is
+//: drawn wider there (a turn pocket, a divided street's halves, a skewed junction's mouth) the piece
+//: was laid out in the lanes: a slab standing alone in the road at Lombard and Richardson.
+function cornerPieceOnRoadway(samples, slack = CORNER_ROADWAY_SLACK_M) {
+  if (typeof corners1217Off === "function" && corners1217Off("pieces")) return false;
+  // (A street's: a driveway or a parking aisle runs on under the corner, as under the walk.)
+  const road = typeof insideStreetCarriageway === "function" ? insideStreetCarriageway : insideCarriageway;
+  return samples.some(([x, z]) => road(x, z, slack) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z)));
+}
+
 function addJunctionSquares() {
   junctionSquares.length = 0;
   let laid = 0;
@@ -1226,6 +1241,10 @@ function addJunctionSquares() {
         const mid = [(K[0] + C[0]) / 2, (K[1] + C[1]) / 2];
         if ([mid, K, A1, C, B1].some(([px, pz]) => onThirdCarriageway(px + (mid[0] - px) * 0.2, pz + (mid[1] - pz) * 0.2, names, ways))) {
           skipped.onRoad += 1;
+          continue;
+        }
+        if (typeof cornerPieceOnRoadway === "function" && cornerPieceOnRoadway([mid, K, A1, C, B1].map(([px, pz]) => [px + (mid[0] - px) * 0.2, pz + (mid[1] - pz) * 0.2]))) {
+          skipped.roadway = (skipped.roadway || 0) + 1;
           continue;
         }
         // Not on an island the survey has: the pavement it found to complete was the island's,
@@ -1318,6 +1337,8 @@ function addPavementCorners() {
         skipped.onRoad += 1;
         continue;
       }
+      // (Or on its own legs' roadway: its points are east and north here.)
+      if (typeof cornerPieceOnRoadway === "function" && cornerPieceOnRoadway(samples.map(([sx, sy]) => [sx, -sy]))) { skipped.roadway = (skipped.roadway || 0) + 1; continue; }
       // (Its points are east and north here.)
       if (cornerOnSurveyedIsland(samples.map(([sx, sy]) => [sx, -sy]))) { skipped.island = (skipped.island || 0) + 1; continue; }
       const y = mine.y;
@@ -1464,7 +1485,8 @@ function addPavementCornerClosings() {
       // the roadway) with one straight kerb. And laid only where the ground is bare: a street
       // that carries on has its pavement there already.
       const legs = [leg.way, B.way];
-      const onRoad = ([sx, sy]) => onAnotherCarriageway(sx, -sy, 0.15, legs) || (typeof insideJunctionBox === "function" && insideJunctionBox(sx, -sy));
+      const onRoad = ([sx, sy]) => onAnotherCarriageway(sx, -sy, 0.15, legs) || (typeof insideJunctionBox === "function" && insideJunctionBox(sx, -sy))
+        || (typeof cornerPieceOnRoadway === "function" && cornerPieceOnRoadway([[sx, -sy]]));
       const inBuilding = ([sx, sy]) => typeof buildingAt === "function" && Boolean(buildingAt(sx, -sy));
       const areaOf = (r) => Math.abs(r.reduce((sum, q, i) => sum + q[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * q[1], 0)) / 2;
       let rings = null, samples = null, area = 0, why = "shape", refused = null;

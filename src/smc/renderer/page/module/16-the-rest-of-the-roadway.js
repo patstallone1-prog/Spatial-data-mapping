@@ -810,6 +810,10 @@ function ringCover(rings) {
 //: material, for the ground group.
 function addFrontageSetbacks(coveredAt) {
   const sinks = new Map(), setbackStamps = [];
+  // (Nor into the asphalt the fill laid between the kerbs where no carriageway reaches: the roadway
+  // of a corner's mouth, which the carriageways and the junction's box leave out -- a setback carried
+  // out over it stood as a slab in the road at the corner. Docs/136b.)
+  const roadFill = (x, z) => !(typeof corners1217Off === "function" && corners1217Off("setbacks")) && typeof roadFillAreaAt === "function" && Boolean(roadFillAreaAt(x, z));
   for (const s of frontageSetbacks.splice(0)) {
     frontageSetbackStats.stations += 1;
     // From the footway's drawn outer edge, which can lie a little past the survey's reach.
@@ -825,7 +829,7 @@ function addFrontageSetbacks(coveredAt) {
       // (To the probe that found the wall, so no strip of the underlay shows at its foot.)
       if (buildingAt(px, pz)) { front = true; d += FRONTAGE_SETBACK_PROBE_M; break; }
       if (coveredAt(px, pz)) { lawn = true; break; }
-      if (insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)) break;
+      if (insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || roadFill(px, pz)) break;
       if (d > s.from + 2 * FRONTAGE_SETBACK_PROBE_M && pavementSurfaceAt(px, pz) !== null) break;   // a footway beyond
       if (!parkPavementAt(px, pz)) { under = false; break; }   // the underlay ends: nothing low shows past here
       d += FRONTAGE_SETBACK_PROBE_M;
@@ -847,7 +851,7 @@ function addFrontageSetbacks(coveredAt) {
       }
       if (!parkPavementAt(...point(start + 2 * FRONTAGE_PROBE_M))) return null;
       const wall = (q) => Boolean(buildingAt(...point(q)));
-      const stop = (q) => { const [px, pz] = point(q); return coveredAt(px, pz) || insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz)
+      const stop = (q) => { const [px, pz] = point(q); return coveredAt(px, pz) || insideCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || roadFill(px, pz)
         || (q > start + 3 * FRONTAGE_SETBACK_PROBE_M && pavementSurfaceAt(px, pz) !== null) || !parkPavementAt(px, pz); };
       let q = start;
       while (q + FRONTAGE_SETBACK_PROBE_M <= far0) {
@@ -1602,6 +1606,7 @@ window.kerbsideSidewalkHooks = () => {
       points: f.renderPoints.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }) })),
     frontageStats, streetShapes: typeof streetShapeStats !== "undefined" ? streetShapeStats : null,
     insideCarriageway, insideJunctionBox, buildingAt, pavementTopAt, pavementSurfaceAt,
+    insideStreetCarriageway: typeof insideStreetCarriageway === "function" ? insideStreetCarriageway : insideCarriageway,
     roadFillAreaAt: typeof roadFillAreaAt === "function" ? roadFillAreaAt : () => false,
     builtIslandAt: typeof kbBuiltIslandAt === "function" ? kbBuiltIslandAt : () => false,
     staleIslandAt: typeof kbStaleIslandAt === "function" ? kbStaleIslandAt : () => false,
@@ -1610,6 +1615,46 @@ window.kerbsideSidewalkHooks = () => {
     mappedWalkNear: typeof mappedWalkNear === "function" ? mappedWalkNear : () => false,
     layLog: typeof kerbsideLayLog !== "undefined" ? kerbsideLayLog : [],
     shapeCutsAt: (x, z) => (typeof STREET_SHAPE_CUTS !== "undefined" ? STREET_SHAPE_CUTS.get(Math.floor(x) * 1048576 + Math.floor(z)) || null : null),
+    corners: sidewalkHookCorners(),
     root: groups.streets.parent,
   };
 };
+
+//: (The street corners for the sidewalk audit: every wedge between two neighbouring legs of a
+//: junction turned 20 to 160 degrees -- where their kerb lines meet, or the node where they do not
+//: meet in front of it -- with whether a square corner piece was decided and laid there.)
+function sidewalkHookCorners() {
+  const out = { kerbs: [] };
+  if (typeof cornerLegs === "undefined" || typeof cornerLegsAt !== "function" || typeof cornerFrame !== "function") return out;
+  const done = new Set();
+  for (const leg of cornerLegs) {
+    if (leg.way._junctionInternal) continue;
+    for (const side of [1, -1]) {
+      let B = null, best = Infinity;
+      for (const other of cornerLegsAt(leg)) {
+        if (other === leg || other.way._junctionInternal) continue;
+        let turn = other.bearing - leg.bearing;
+        turn = ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        if (side < 0) turn = (2 * Math.PI - turn) % (2 * Math.PI);
+        if (turn > 1e-6 && turn < best) { best = turn; B = other; }
+      }
+      const deg = best * 180 / Math.PI;
+      if (!B || deg < 20 || deg > 160) continue;
+      const key = `${leg.id}:${side}`, pair = `${B.id}:${-side}`;
+      if (done.has(key) || done.has(pair)) continue;
+      done.add(key); done.add(pair);
+      try {
+        const frame = cornerFrame(leg, B, side);
+        let x = leg.nx, y = leg.ny;
+        if (frame) {
+          const [tK, uK] = frame.meet(legInner(leg, side), legInner(B, -side));
+          if (tK > 0 && uK > 0 && tK < 40 && uK < 40) [x, y] = frame.alongA(tK, legInner(leg, side));
+        }
+        const cut = typeof pavementCornerCuts !== "undefined" ? pavementCornerCuts.get(key) : null;
+        const piece = typeof pavementCornerPieces !== "undefined" && (pavementCornerPieces.has(key) || pavementCornerPieces.has(pair));
+        out.kerbs.push({ x, z: -y, deg: Math.round(deg), valid: Boolean(cut && cut.valid), laid: piece, a: leg.way.name || leg.way.kind || null, b: B.way.name || B.way.kind || null });
+      } catch { /* a corner with no frame: none */ }
+    }
+  }
+  return out;
+}

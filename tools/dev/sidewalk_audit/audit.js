@@ -120,6 +120,22 @@ for (const k of expect.keys()) cellIdx.set(k, n++);
 // (Plots: every cell in a plot's square, expected or not, for context.)
 const plots = (opts.plots || []).map(([x, z, r]) => ({ x, z, r }));
 for (const p of plots) for (let x = p.x - p.r; x <= p.x + p.r; x += C) for (let z = p.z - p.r; z <= p.z + p.r; z += C) { const k = key(x, z); if (!cellIdx.has(k)) cellIdx.set(k, n++); }
+// (Corners: every cell within CORNER_R of a street corner -- where two neighbouring legs' kerb
+// lines meet, kerbsideSidewalkHooks().corners -- expected or not, for the corner measures below.)
+const CORNER_R = opts.cornerR ?? 10, CORNER_NEAR = opts.cornerNear ?? 12;
+const cornerPts = (H.corners?.kerbs || []).filter((q) => inWindow(q.x, q.z));
+const cornerZone = new Map();   // cell key -> index of the nearest corner
+for (let qi = 0; qi < cornerPts.length; qi += 1) {
+  const q = cornerPts[qi];
+  for (let x = q.x - CORNER_R; x <= q.x + CORNER_R; x += C) for (let z = q.z - CORNER_R; z <= q.z + CORNER_R; z += C) {
+    const k = key(x, z), [cx, cz] = keyXZ(k), d = Math.hypot(cx - q.x, cz - q.z);
+    if (d > CORNER_R) continue;
+    const was = cornerZone.get(k);
+    if (was === undefined || Math.hypot(cx - cornerPts[was].x, cz - cornerPts[was].z) > d) cornerZone.set(k, qi);
+    if (!cellIdx.has(k)) cellIdx.set(k, n++);
+  }
+}
+stats.corners = cornerPts.length; stats.corner_cells = cornerZone.size; stats.ms_zone = Math.round(performance.now() - t0);
 // The highest of each kind at each cell (and the mesh it came from).
 const famY = [1, 2, 3, 4, 5].map(() => new Float32Array(n).fill(-1e9)), famK = [1, 2, 3, 4, 5].map(() => new Int32Array(n).fill(-1));
 const topF = new Uint8Array(n), topKey = new Int32Array(n).fill(-1), keyNames = [], keyIds = new Map();
@@ -217,6 +233,9 @@ for (const cells of holes) {
   const area = cells.length * C * C, len = Math.hypot(x1 - x0 + C, z1 - z0 + C);
   const cls = area < 0.75 ? "speck" : area < 6 && len < 4 ? "square" : len < 15 ? "chunk" : "run";
   const e = out.classes[cls] ||= { count: 0, m2: 0 }; e.count += 1; e.m2 += area;
+  // (What shows in the holes, by surface, all holes and specks too: the asphalt of the kerbside fill,
+  // a yard, the road's own.)
+  for (const [kn, v] of Object.entries(why.keys)) { const kk = kn.split("@")[0]; (out.missing_by_top ||= {})[kk] = +(((out.missing_by_top[kk] || 0) + v * C * C).toFixed(2)); }
   // (How the page laid the side most of the hole is on: addKerbsidePavement's log.)
   const topId = Object.entries(ids).sort((p, q) => q[1] - p[1])[0]?.[0] || "", [lid, lside] = topId.split(":");
   why.lay = (H.layLog || []).filter((e) => String(e.id) === lid && String(e.side) === lside).slice(0, 4);
@@ -233,7 +252,94 @@ if (plots.length) out.plots = plots.map((p) => {
   for (let z = p.z - p.r; z <= p.z + p.r; z += C) { let row = ""; for (let x = p.x - p.r; x <= p.x + p.r; x += C) { const k = key(x, z), f = famAt(k), ch = "NWLROB"[f]; row += expect.has(k) ? ch : ch.toLowerCase(); } rows.push(row); }
   return { ...p, rows };
 });
+// ---- corners ----
+// Within CORNER_NEAR of a corner (most of a hole's cells): a corner hole; the rest mid-block.
+// Jagged pieces, within CORNER_R of a corner:
+//   walk_on_road  walk shown well on the roadway: half a metre or more inside a street's carriageway,
+//                 or in a junction's box or the road fill, not on an island built (bulb-outs apart:
+//                 the walk carried to the city's kerb where it steps into the roadway);
+//   stray         a piece of walk shown that touches no other walk and is under 3 m2 (a tooth, a
+//                 sliver, a scrap left in the corner), not on an island built and not cut by the
+//                 zone's edge;
+//   sliver        a piece of walk whose cells are mostly at its edge (under a metre wide), 3 m2 or more,
+//                 touching no other walk.
+const nearCorner = (x, z) => { const k = key(x, z), qi = cornerZone.get(k); if (qi === undefined) return -1; const [cx, cz] = keyXZ(k); return Math.hypot(cx - cornerPts[qi].x, cz - cornerPts[qi].z) <= CORNER_NEAR ? qi : -1; };
+const perCorner = new Map();
+const pc = (qi) => { let e = perCorner.get(qi); if (!e) perCorner.set(qi, e = { missing_m2: 0, holes: 0, on_road_m2: 0, stray: 0, stray_m2: 0, sliver: 0, sliver_m2: 0 }); return e; };
+const split = { corner: {}, mid: {} };
+for (const cells of holes) {
+  const area = cells.length * C * C;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const at = new Map();
+  for (const k of cells) { const [x, z] = keyXZ(k); x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); const qi = nearCorner(x, z); if (qi >= 0) at.set(qi, (at.get(qi) || 0) + 1); }
+  const len = Math.hypot(x1 - x0 + C, z1 - z0 + C), cls = area < 0.75 ? "speck" : area < 6 && len < 4 ? "square" : len < 15 ? "chunk" : "run";
+  let inC = 0, top = -1, topN = 0; for (const [qi, m] of at) { inC += m; if (m > topN) { topN = m; top = qi; } }
+  const where = inC * 2 >= cells.length ? "corner" : "mid";
+  const e = split[where][cls] ||= { count: 0, m2: 0 }; e.count += 1; e.m2 = +(e.m2 + area).toFixed(2);
+  if (where === "corner" && cls !== "speck") { const p = pc(top); p.missing_m2 += area; p.holes += 1; }
+}
+// (A street's carriageway: a driveway or a parking aisle runs on under the walk, docs/135b.)
+const street = (x, z, s) => { try { return (H.insideStreetCarriageway || H.insideCarriageway)(x, z, s); } catch { return false; } };
+const onRoadAt = (x, z) => (street(x, z, 0.5) || jbox(x, z) || fill(x, z)) && !isle(x, z);
+const walkShown = (k) => { const ci = cellIdx.get(k); return ci !== undefined && topF[ci] === FAM.walk; };
+const jag = { on_road_cells: 0, stray: 0, stray_m2: 0, sliver: 0, sliver_m2: 0, by_key: {} };
+for (const [k, qi] of cornerZone) {
+  if (!walkShown(k)) continue;
+  const [x, z] = keyXZ(k);
+  if (!onRoadAt(x, z)) continue;
+  const kn = keyNames[topKey[cellIdx.get(k)]] || "?"; jag.by_key[kn] = (jag.by_key[kn] || 0) + 1;
+  // (A bulb-out is the walk carried out to the city's kerb where it steps into the roadway: meant.)
+  if (/@walk:bulb$/.test(kn)) { jag.bulb_cells = (jag.bulb_cells || 0) + 1; continue; }
+  jag.on_road_cells += 1; pc(qi).on_road_m2 += C * C;
+}
+const pieceSeen = new Set();
+for (const [k0, q0] of cornerZone) {
+  if (pieceSeen.has(k0) || !walkShown(k0)) continue;
+  const cells = [k0]; pieceSeen.add(k0); let cut = false;
+  for (let h = 0; h < cells.length && cells.length < 4000; h += 1) {
+    const k = cells[h], i = Math.round(k / 1048576), j = k - i * 1048576;
+    for (let di = -1; di <= 1; di += 1) for (let dj = -1; dj <= 1; dj += 1) {
+      const q = (i + di) * 1048576 + (j + dj);
+      if (pieceSeen.has(q)) continue;
+      if (!cornerZone.has(q)) { if (walkShown(q) || !cellIdx.has(q)) cut = true; continue; }
+      if (!walkShown(q)) continue;
+      pieceSeen.add(q); cells.push(q);
+    }
+  }
+  if (cut || cells.length >= 4000) continue;
+  const area = cells.length * C * C;
+  let onIsle = 0, edge = 0; const qs = new Map();
+  for (const k of cells) {
+    const [x, z] = keyXZ(k); if (isle(x, z)) onIsle += 1;
+    const i = Math.round(k / 1048576), j = k - i * 1048576;
+    if (![[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a1, b1]) => walkShown((i + a1) * 1048576 + j + b1))) edge += 1;
+    const qi = cornerZone.get(k); qs.set(qi, (qs.get(qi) || 0) + 1);
+  }
+  if (onIsle * 2 >= cells.length) continue;
+  const qi = [...qs].sort((p, q) => q[1] - p[1])[0][0];
+  if (area < 3) { jag.stray += 1; jag.stray_m2 += area; pc(qi).stray += 1; pc(qi).stray_m2 += area; }
+  else if (edge >= cells.length * 0.8) { jag.sliver += 1; jag.sliver_m2 += area; pc(qi).sliver += 1; pc(qi).sliver_m2 += area; }
+}
+jag.ms = Math.round(performance.now() - t0);
+jag.on_road_m2 = +(jag.on_road_cells * C * C).toFixed(1); jag.stray_m2 = +jag.stray_m2.toFixed(1); jag.sliver_m2 = +jag.sliver_m2.toFixed(1);
+const scoreOf = (e) => e.missing_m2 + e.on_road_m2 + e.stray_m2 + e.sliver_m2;
+const cornerList = [...perCorner].map(([qi, e]) => ({ x: +cornerPts[qi].x.toFixed(1), z: +cornerPts[qi].z.toFixed(1), streets: [cornerPts[qi].a, cornerPts[qi].b], valid: cornerPts[qi].valid, laid: cornerPts[qi].laid,
+  ...Object.fromEntries(Object.entries(e).map(([k, v]) => [k, +(+v).toFixed(2)])), score: +scoreOf(e).toFixed(2) })).sort((p, q) => q.score - p.score);
+const jaggedCorners = cornerList.filter((e) => e.on_road_m2 >= 1 || e.stray > 0 || e.sliver > 0);
+out.corners = { corners: cornerPts.length, corner_r: CORNER_R, near: CORNER_NEAR, holes: split, jagged: jag,
+  corners_with_holes: cornerList.filter((e) => e.holes > 0).length, jagged_corners: jaggedCorners.length,
+  missing_corner_pieces: cornerPts.filter((q) => q.valid && !q.laid).length, invalid_corners: cornerPts.filter((q) => !q.valid).length,
+  worst: cornerList.slice(0, opts.keepCorners ?? 40) };
+for (const s1 of Object.values(split)) for (const e of Object.values(s1)) e.m2 = +e.m2.toFixed(1);
+// (The worst corners' plots, from the cells the corner zones rasterised: white where none were.)
+const cornerPlots = opts.cornerPlots ?? 8;
+out.cornerPlots = cornerList.slice(0, cornerPlots).map((p) => {
+  const r = CORNER_R, rows = [];
+  // (X: walk shown on the roadway, as walk_on_road counts it.)
+  for (let z = p.z - r; z <= p.z + r; z += C) { let row = ""; for (let x = p.x - r; x <= p.x + r; x += C) { const k = key(x, z), f = famAt(k), ch = "NWLROB"[f]; const [cx, cz] = keyXZ(k); row += f === FAM.walk && cornerZone.has(k) && onRoadAt(cx, cz) ? "X" : expect.has(k) ? ch : ch.toLowerCase(); } rows.push(row); }
+  return { x: p.x, z: p.z, r, rows };
+});
 out.frontage = { sides: H.frontageStats?.sides, skipped: H.frontageStats?.skipped, filled_m2: H.frontageStats?.filled_m2, bridged_m: H.frontageStats?.bridged_m };
 out.streetShapes = H.streetShapes ? { ...H.streetShapes } : null;
 out.ms = Math.round(performance.now() - t0);
+window.__sidewalkAuditLast = out;
 return out;

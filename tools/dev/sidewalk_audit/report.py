@@ -15,6 +15,7 @@ print(f"expected {a['expected_m2']} m2; tops {a['families']}; missing (not speck
 for cls in ("speck", "square", "chunk", "run"):
     c = a["classes"].get(cls, {"count": 0, "m2": 0})
     print(f"  {cls:7s} {c['count']:5d}  {c['m2']:9.1f} m2")
+print("  missing by what shows:", ", ".join(f"{k} {v}" for k, v in sorted(a.get("missing_by_top", {}).items(), key=lambda kv: -kv[1])[:8]))
 for cls in ("run", "chunk", "square"):
     print(f"{cls}: worst {top}")
     for it in a["worst"].get(cls, [])[:top]:
@@ -24,5 +25,22 @@ for cls in ("run", "chunk", "square"):
         print(f"   ({it['x']}, {it['z']}) {it['m2']} m2 len {it['len']}  [{ways}]  top: {keys}  paved {w['paved']} buried {w['buried']} notDrawn {w['notDrawn']} round {w.get('round', 0)} fill {w['fill']} stale {w['stale']} mapped {w.get('mapped')} cuts {w.get('cuts')}")
         if w.get("lay"):
             print("        lay:", json.dumps(w["lay"]))
+c = a.get("corners")
+if c:
+    print(f"corners {c['corners']} (zone {c['corner_r']} m, holes within {c['near']} m); "
+          f"with holes {c['corners_with_holes']}; jagged {c['jagged_corners']}; "
+          f"corner pieces decided but not laid {c['missing_corner_pieces']}; no piece decided {c['invalid_corners']}")
+    for where in ("corner", "mid"):
+        h = c["holes"].get(where, {})
+        cells = "  ".join(f"{cls} {h.get(cls, {}).get('count', 0)}/{h.get(cls, {}).get('m2', 0)}" for cls in ("speck", "square", "chunk", "run"))
+        miss = sum(v["m2"] for k, v in h.items() if k != "speck")
+        print(f"  {where:6s} missing (not specks) {miss:.1f} m2   {cells}")
+    j = c["jagged"]
+    print(f"  jagged: walk on road {j['on_road_m2']} m2 (bulb-outs apart: {j.get('bulb_cells', 0) * 0.25} m2), stray {j['stray']}/{j['stray_m2']} m2, sliver {j['sliver']}/{j['sliver_m2']} m2")
+    print("    on road by key:", ", ".join(f"{k} {v}" for k, v in sorted(j["by_key"].items(), key=lambda kv: -kv[1])[:6]))
+    print(f"  worst corners ({top}):")
+    for e in c["worst"][:top]:
+        print(f"   ({e['x']}, {e['z']}) {e['streets']} score {e['score']}: missing {e['missing_m2']} ({e['holes']}), on road {e['on_road_m2']}, "
+              f"stray {e['stray']}/{e['stray_m2']}, sliver {e['sliver']}/{e['sliver_m2']}, valid {e['valid']} laid {e['laid']}")
 print("frontage", json.dumps(a.get("frontage")))
 print("streetShapes", json.dumps(a.get("streetShapes")))

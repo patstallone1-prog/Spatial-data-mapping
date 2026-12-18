@@ -231,6 +231,18 @@ function fillPavedShapes(sink) {
   }
   return shapes.size;
 }
+//: What a cell of the kerbside fill is (docs/136b): 1 the walk's concrete, 2 the road's asphalt.
+//: ``walkAt`` and ``roadAt``: how far the nearest walk and the carriageway are (Infinity: not within
+//: ``reach``); ``roadway``: the cell is in a junction's box, the fill's asphalt or a stale island.
+//: Every cell is beyond a kerb line (on a carriageway nothing is filled), so it is the pavement's
+//: wherever a pavement is laid within reach, and the road's only on the roadway or with no walk
+//: near. Before (``split`` false) each cell was whichever was nearer: the line between them ran half
+//: way across any gap between a walk and its kerb, stepped on the half-metre grid -- teeth of
+//: asphalt and concrete at the corners and along every walk laid back from its kerb.
+function kerbsideFillKind(walkAt, roadAt, roadway, reach, split = true) {
+  if (split) return !roadway && walkAt <= reach ? 1 : 2;
+  return walkAt <= roadAt && walkAt <= reach ? 1 : 2;
+}
 async function layKerbsideFill() {
   if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF) return null;
   const U = UNDER_ROAD, c = U.cell_m, t0 = performance.now(), cells = new Map();
@@ -257,18 +269,25 @@ async function layKerbsideFill() {
     && typeof kbNearestIsland === "function" && Boolean(kbNearestIsland(x, z, 6));
   const open = (x, z) => !insideCarriageway(x, z, 0) && !paved(x, z) && !buildingAt(x, z) && insideCarriageway(x, z, -U.side_m)
     && !islandFill(x, z);
+  // (Split at the kerb, docs/136b: the roadway beyond a carriageway's own kerb line -- a junction's
+  // box, the fill's asphalt between kerbs, where an island was said to be -- is still the road's.)
+  const split = !(typeof corners1217Off === "function" && corners1217Off("fill"));
+  const fillRoadway = (x, z) => insideJunctionBox(x, z) || (typeof roadFillAreaAt === "function" && Boolean(roadFillAreaAt(x, z)))
+    || (typeof kbStaleIslandAt === "function" && Boolean(kbStaleIslandAt(x, z)));
   const visit = (ix, iz) => {
     const key = ix * 1048576 + iz;
     if (cells.has(key)) return;
     let x = 0, z = 0, found = false;
     for (const [fx, fz] of SAMPLE) { x = (ix + fx) * c; z = (iz + fz) * c; if (open(x, z)) { found = true; break; } }
     if (!found) { cells.set(key, null); return; }
-    let kind = 0;
-    for (let r = c; !kind && r <= U.side_m + 1e-6; r += c) {
-      if (SIDE_DIRS.some(([dx, dz]) => walkPaved(x + dx * r, z + dz * r))) kind = 1;
-      else if (insideCarriageway(x, z, -r)) kind = 2;
+    // How far the nearest walk is (and, as before docs/136b, the carriageway), on the cells' steps.
+    let walkAt = Infinity, roadAt = Infinity;
+    const roadway = split && fillRoadway(x, z);
+    if (!roadway) for (let r = c; r <= U.side_m + 1e-6; r += c) {
+      if (SIDE_DIRS.some(([dx, dz]) => walkPaved(x + dx * r, z + dz * r))) { walkAt = r; break; }
+      if (!split && insideCarriageway(x, z, -r)) { roadAt = r; break; }
     }
-    cells.set(key, [ix, iz, kind || 2]);
+    cells.set(key, [ix, iz, typeof kerbsideFillKind === "function" ? kerbsideFillKind(walkAt, roadAt, roadway, U.side_m, split) : (walkAt <= roadAt && walkAt <= U.side_m ? 1 : 2)]);
   };
   for (const way of DATA.ways) {
     if (way.kind !== "street" || !way.points || way.points.length < 2) continue;

@@ -14,6 +14,14 @@ const SIDEWALK_1216_PARTS = (/[?&]sidewalk1216=([a-z,]+)/.exec(globalThis.locati
 function sidewalk1216Off(part) {
   return typeof SIDEWALK_1216_PARTS !== "undefined" && (SIDEWALK_1216_PARTS.includes("off") || SIDEWALK_1216_PARTS.includes(part));
 }
+//: Whether one part of docs/136b (the corners) is left as before: ``globalThis.__kerbsideCorners1217
+//: = false`` puts every part back, ``= "fill,pieces"`` only those named (fill: the kerbside fill split at
+//: the kerb, module 16b; pieces: corner pieces kept off the roadway, module 09; setbacks: frontage
+//: setbacks stopped at the road fill, module 16).
+function corners1217Off(part) {
+  const v = globalThis.__kerbsideCorners1217;
+  return v === false || (typeof v === "string" && v.split(",").includes(part));
+}
 const MIN_RENDER_ROAD_M = 2.8;
 //: Widths a service road is drawn at when nothing measured it. A driveway is one car wide; a
 //: parking aisle outside any mapped lot is two, so cars pass; an access road -- a service way
