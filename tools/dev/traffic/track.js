@@ -28,22 +28,43 @@ const wrap = (a) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 const inBox = (o) => Math.abs(o.x - centre.x) <= HALF && Math.abs(o.z - centre.z) <= HALF;
 const cars = new Map(), indoor = new Map();
-const out = { queue_starts: { n: 0, sum: 0, "under 0.6 s": 0, "0.6-1.5 s": 0, "1.5-3 s": 0, "over 3 s": 0, why: {}, examples: [] }, car_s: 0, stalls: [], spins: [], snaps: [], kerbs: [], hops: [], parking: [], indoors: { seen: 0, appear: 0, vanish: 0, flicker: 0, jumps: 0, examples: [] }, counts: { stall_30: 0, stall_60: 0, stall_120: 0, spin: 0, snap: 0, snap_close: 0, kerb: 0, kerb_s: 0, hop_close: 0, reversing_s: 0, wrong_side_s: 0 }, why_stalled: {}, kerb_why: {} };
+const out = { queue_starts: { n: 0, sum: 0, "under 0.6 s": 0, "0.6-1.5 s": 0, "1.5-3 s": 0, "over 3 s": 0, why: {}, examples: [] }, car_s: 0, stalls: [], stalls30: [], spins: [], snaps: [], kerbs: [], hops: [], parking: [], indoors: { seen: 0, appear: 0, vanish: 0, flicker: 0, jumps: 0, examples: [] }, counts: { stall_30: 0, stall_60: 0, stall_120: 0, spin: 0, snap: 0, snap_close: 0, kerb: 0, kerb_s: 0, hop_close: 0, reversing_s: 0, wrong_side_s: 0 }, why_stalled: {}, kerb_why: {} };
 const push = (list, o, most = 14) => { if (list.length < most) list.push(o); };
 // What a car is waiting on, followed to the head of its queue.
+let chainRoot = null;   // (the full id of the last car chain() came to: its head)
 const chain = (id) => {
-  const hops = []; let cur = id;
+  const hops = []; let cur = id; chainRoot = id;
   for (let k = 0; k < 7 && cur !== null && cur !== undefined; k += 1) {
     const st = D.cars.get(cur), v = byId.get(cur);
     hops.push({ id: String(cur).slice(-14), reason: st ? `${st.reason}${st.reason === "the car ahead" && (st.leader === null || st.leader === undefined) && st.blockerKind ? ` [${st.blockerKind}]` : ""}` : (v ? (v.parked ? "parked" : "not driven") : "?"), v: st ? r1(st.v) : null, stood: st ? Math.round(st.stood || 0) : null, held: st && st.heldDrawn > (D.nowS || 0) ? String(st.heldBy).slice(-14) : undefined, ends: v ? Math.round(v.ends ?? -1) : undefined, onRoad: v ? roadAt(v.x, v.z) : undefined, model: v?.model ?? (st?.bike ? "bicycle" : undefined) });
     const next = st ? (st.heldDrawn > (D.nowS || 0) ? st.heldBy : st.blockedBy ?? st.leader ?? (/giving way$|way out/.test(st.reason || "") ? st.waitsOn : null) ?? null) : null;
     if (typeof next === "string" && next.startsWith("blocker:")) { hops.push({ id: next, reason: `[${st?.blockerKind || "?"}]` }); break; }
     if (next === null || next === undefined || hops.some((h) => h.id === String(next).slice(-14))) break;
-    cur = next;
+    cur = next; chainRoot = cur;
   }
   return hops;
 };
 const byId = new Map();
+// (docs/137a, round 4) What a car stood for, second by second, while it stood -- the reason its
+// driver gave each frame -- so a stall whose head is "red light" at the 30 s mark says what held
+// it through the green before; and where the head stands against the line of the junction ahead.
+const secsOf = (o) => { if (!o) return null; const r = {}; for (const k of Object.keys(o)) if (o[k] >= 0.5) r[k] = Math.round(o[k]); return r; };
+const headAt = (id) => {
+  try {
+    const v = byId.get(id), R = v?.routeRef, d = v?.routeD;
+    if (!R || !Number.isFinite(d) || !R.ids || typeof D.passages !== "function") return null;
+    const u = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+    for (const P of D.passages(R)) {
+      if (P.s0 - d < -1) continue;
+      const node = R.ids[P.i0], inU = u(R.pts[P.i0 - 1], R.pts[P.i0]), outU = R.pts[P.i1 + 1] ? u(R.pts[P.i1], R.pts[P.i1 + 1]) : inU, len = dimsOf(v.model)[2];
+      const line = D.stopLine(node, { length: len }, inU), box = typeof D.acrossOf === "function" ? D.acrossOf(node, inU) : D.boxOf(node);
+      const own = Math.max(D.T?.stop_line_m ?? 5, box - 1.5 + 1.6 + 1.6 + len / 2);
+      const turn = Math.round(Math.atan2(inU[0] * outU[1] - inU[1] * outU[0], inU[0] * outU[0] + inU[1] * outU[1]) * 57.3);
+      return { kind: P.kind, to_line: r1(P.s0 - line - d), line_back: r1(line - own), turn };
+    }
+  } catch { /* (a car let go mid-frame) */ }
+  return null;
+};
 // The car's own way where it is: the bends at the points either side of it (degrees), how long
 // the pieces are, and whether a junction is there.
 const wayAt = (v) => {
@@ -69,9 +90,9 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     const far = Math.hypot(v.x - me.x, v.z - me.z);
     if (!s) { cars.set(v.id, s = { x: v.x, z: v.z, yaw: v.yaw, t: now, still: 0, stallAt: null, turn: [], kerb: 0, kerbCounted: false, park: 0, parkCounted: false }); continue; }
     const gap = (now - s.t) / 1000; s.t = now;
-    if (gap > 1) { s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.still = 0; s.turn.length = 0; continue; }
+    if (gap > 1) { s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.still = 0; s.why = null; s.turn.length = 0; continue; }
     const m = Math.hypot(v.x - s.x, v.z - s.z), dyaw = wrap(v.yaw - s.yaw);
-    if (v.parked && !v.moving && m < 0.01) { s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.still = 0; continue; }
+    if (v.parked && !v.moving && m < 0.01) { s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.still = 0; s.why = null; continue; }
     out.car_s += dt;
     if (v.reversing) out.counts.reversing_s += dt;
     // A snap: turned more in a frame than wheels turn a car (30 degrees a second, and what it rolled).
@@ -107,14 +128,17 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     // A stall: stood in the lane.
     if (!v.parked && m / dt < 0.15) {
       s.still += dt;
+      { const k = D.cars.get(v.id)?.reason ?? v.reason ?? "-"; (s.why ??= {})[k] = (s.why[k] || 0) + dt; }
       if (s.stallAt === null) s.stallAt = { x: v.x, z: v.z };
       for (const lim of [30, 60, 120]) if (s.still >= lim && s.still - dt < lim) {
         out.counts[`stall_${lim}`] += 1;
         const hops = chain(v.id), root = hops[hops.length - 1];
         if (lim === 30) { const k = `${root.reason}${root.held ? " (held as drawn)" : ""}`; out.why_stalled[k] = (out.why_stalled[k] || 0) + 1; }
-        if (lim >= 60) push(out.stalls, { id: v.id, s: lim, from_you: Math.round(far), x: Math.round(v.x), z: Math.round(v.z), onRoad: roadAt(v.x, v.z), chain: hops }, 24);
+        const extra = { why: secsOf(s.why), head_why: chainRoot !== v.id ? secsOf(cars.get(chainRoot)?.why) : undefined, head_at: headAt(chainRoot), head_model: byId.get(chainRoot)?.model };
+        if (lim === 30) push(out.stalls30, { id: v.id, from_you: Math.round(far), x: Math.round(v.x), z: Math.round(v.z), chain: hops, ...extra }, 60);
+        if (lim >= 60) push(out.stalls, { id: v.id, s: lim, from_you: Math.round(far), x: Math.round(v.x), z: Math.round(v.z), onRoad: roadAt(v.x, v.z), chain: hops, ...extra }, 24);
       }
-    } else if (m / dt > 0.5) { s.still = 0; s.stallAt = null; }
+    } else if (m / dt > 0.5) { s.still = 0; s.stallAt = null; s.why = null; }
     s.x = v.x; s.z = v.z; s.yaw = v.yaw; s.parked = Boolean(v.parked);
   }
   // Moving off: each car stood behind another (same way, within 5 m of its tail) -- how long after

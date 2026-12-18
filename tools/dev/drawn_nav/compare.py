@@ -33,6 +33,15 @@ def steps(path):
     return found
 
 
+# What the head of a stalled queue gave as its reason, grouped (track.js why_stalled keys).
+STALL_HEADS = {
+    "a light": ("light",),
+    "a junction's order": ("clearing the junction", "giving way", "way out is blocked", "stop sign"),
+    "someone crossing or in the road": ("someone crossing", "someone in the road", "you"),
+    "a car in its way or blocked": ("a car in its way", "a car in the lane", "blocked"),
+}
+
+
 def per(n, d, scale=1.0):
     return None if not d else n / d * scale
 
@@ -55,6 +64,23 @@ def figures(r):
         f["queue move-off lag, mean (s)"] = per(Q["sum"], Q["n"])
         f["queue move-offs over 3 s (%)"] = per(Q["over 3 s"], Q["n"], 100)
         f["why stalled (top 3)"] = "; ".join(f"{k} {v}" for k, v in sorted(T.get("why_stalled", {}).items(), key=lambda kv: -kv[1])[:3]) or "-"
+        # (By what the head of the queue waited for at the 30 s mark: docs/137a round 4.)
+        for label, words in STALL_HEADS.items():
+            n = sum(v for k, v in T.get("why_stalled", {}).items() if any(w in k for w in words))
+            f[f"stalls over 30 s, head at {label} / 100 car-min"] = per(n, cm, 100)
+        S30 = T.get("stalls30")
+        if S30:
+            lit = [e for e in S30 if "light" in str((e.get("chain") or [{}])[-1].get("reason"))]
+            held = {}
+            for e in lit:
+                for k, v in ((e.get("head_why") if e.get("head_why") is not None else e.get("why")) or {}).items():
+                    if "light" not in k:
+                        held[k] = held.get(k, 0) + v
+            f["30 s stalls at a light: head also stood for (s, top 3)"] = "; ".join(f"{k} {v}" for k, v in sorted(held.items(), key=lambda kv: -kv[1])[:3]) or "-"
+            at = [e["head_at"] for e in S30 if e.get("head_at")]
+            f["30 s stall heads: line drawn over 1 m further back (%)"] = per(sum(1 for h in at if h.get("line_back", 0) > 1), len(at), 100)
+            f["30 s stall heads: within 3 m of their line (%)"] = per(sum(1 for h in at if -1 <= h.get("to_line", 99) <= 3), len(at), 100)
+            f["30 s stall heads: turning at it (%)"] = per(sum(1 for h in at if abs(h.get("turn", 0)) > 30), len(at), 100)
     S = r.get("stats")
     if S:
         for kind in ("car", "taxi", "bus"):

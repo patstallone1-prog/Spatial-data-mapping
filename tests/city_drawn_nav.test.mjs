@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DRAWN_NAV, DrawnNav } from "../docs/city/drawn-nav.mjs";
 import { BIKE_LANE, DRIVE_LANE, Streets, alongRoute, drawnLane, drawnSeg, laneCount, laneOffset, pavementRoute, setDrawnNav } from "../docs/city/people.mjs";
-import { PARK_LANE } from "../docs/city/fleet.mjs";
+import { Drivers, PARK_LANE, crosses, junctionPath } from "../docs/city/fleet.mjs";
 import { busSide } from "../docs/city/transit.mjs";
 
 // An east-west street 12 m wide from x 0 to 200 (x east, z south): parked on both sides (2.4 m),
@@ -251,4 +251,34 @@ test("a lane as drawn keeps clear of the cars parked along its kerb", () => {
   // (Two lanes moved in together, the inner one never over the middle, nor nearer the other than 2.5 m.)
   const two = { lanes: [4.6, 2.0], kerb: 6.5, park: 5.4, div: 0 };
   assert.deepEqual([0, 1].map((k) => +drawnLane(two, k, "arterial", true).toFixed(2)), [3.65, 1.15]);
+});
+
+test("two cars from opposite ways, neither turning across the other, go through side by side, not in turns", () => {
+  // The lanes drawn on a narrow street, 1.4 m off its middle: 2.8 m apart, under CLEAR_M.
+  const n = { x: 0, z: 0 }, E = [1, 0], W = [-1, 0], S = [0, 1], N = [0, -1];
+  const way = (inU, outU, k = 1.4) => ({ inU, outU, path: junctionPath(n, inU, outU, k, k, 6.5) });
+  assert.equal(crosses(way(E, E), way(W, W)), false, "straight on, both ways");
+  assert.equal(crosses(way(E, E), way(W, N)), false, "straight on, and a right turn from the other side");
+  assert.equal(crosses(way(E, N), way(W, W)), true, "a left turn across the way coming");
+  assert.equal(crosses(way(E, W), way(W, W)), true, "a U turn");
+  assert.equal(crosses(way(E, E), way(S, S)), true, "across each other");
+  assert.equal(crosses(way(E, E, 0.9), way(W, W, 0.9)), true, "bodies that would touch still meet");
+  // Two at an all-way stop on a 9.4 m street parked both sides, at it together: both go on at once.
+  const run = () => {
+    const streets = new Streets([["ew", [[-150, 0], [0, 0], [150, 0]]], ["ns", [[0, -150], [0, 0], [0, 150]]]].map(([id, pts]) => ({ kind: "street", id, pts, lanes: 2, oneway: 0, road_m: 9.4, parking_sides: [1, -1] })));
+    const D = new Drivers(streets), at = (x, z) => streets.nearest(x, z, "drive");
+    const cars = [[-150, 150], [150, -150]].map(([a, b], k) => {
+      const route = streets.route(at(a, 0), at(b, 0), "drive");
+      return { id: `c${k}`, key: `c${k}:1`, route, limit: 11, cruise: 9, length: 4.6, width: 1.85, sched: (ts) => Math.min(route.length, 100 + ts * 9), unsched: (d) => (d - 100) / 9 };
+    });
+    const out = {};
+    for (let t = 0; t < 25; t += 0.05) { D.step(0.05, t, cars, []); for (const c of cars) if (out[c.id] === undefined && D.stateOf(c.id).d > 160) out[c.id] = t; }
+    assert.ok(out.c0 !== undefined && out.c1 !== undefined, "both through");
+    return Math.abs(out.c0 - out.c1);
+  };
+  assert.ok(run() < 1, "through together");
+  try {
+    globalThis.__kerbsideOpposedPass1218 = false;
+    assert.ok(run() > 2, "the kill switch: one waits for the other to clear the junction, as before");
+  } finally { delete globalThis.__kerbsideOpposedPass1218; }
 });

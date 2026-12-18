@@ -3550,6 +3550,9 @@ export function junctionAt(streets, node) {
 //: How close two cars' ways through a junction may come and not be in each other's way (two
 //: cars' half widths, and room for a turning car's corners to swing), in metres.
 export const CLEAR_M = 3.0;
+//: How close two ways from opposite sides of a junction, neither turning across the other (each
+//: straight on or right), may come: their bodies side by side, as they pass anywhere on the street.
+export const OPPOSED_CLEAR_M = 2.2;
 // (Plain functions and plain arithmetic: segGap is called for every pair of segments of every
 // pair of ways through a junction, and made two functions of its own each time.)
 const pointSegGap = (a, b, c) => {
@@ -3613,7 +3616,18 @@ export function crosses(a, b) {
   // Where the lanes' own lines are known (``path``: in at the box's edge, the corner where the
   // way in meets the way out, out at the far edge), by them: two ways cross where those come
   // within a car's width of each other.
-  if (a.path && b.path) return pathGap(a.path, b.path) < CLEAR_M;
+  if (a.path && b.path) {
+    // (Two from opposite ways, neither turning across the other, pass side by side, each in its
+    // own half: across each other only where their bodies would touch. The lanes drawn on a narrow
+    // street are 1.4 m off its middle, 2.8 m apart -- under CLEAR_M, so every such pair "crossed",
+    // and at a light the two heads took the junction in turns, half a green each way: the stalls
+    // at lights doubled with the drawn map on. 2026-12-18, docs/137a.)
+    if (di < -0.85 && globalThis.__kerbsideOpposedPass1218 !== false) {
+      const ta = turnOf(a.inU, a.outU), tb = turnOf(b.inU, b.outU);
+      if (ta !== "L" && ta !== "U" && tb !== "L" && tb !== "U") return pathGap(a.path, b.path) < OPPOSED_CLEAR_M;
+    }
+    return pathGap(a.path, b.path) < CLEAR_M;
+  }
   if (a.outU[0] * b.outU[0] + a.outU[1] * b.outU[1] > 0.85) return true;
   const ta = turnOf(a.inU, a.outU), tb = turnOf(b.inU, b.outU);
   if (di < -0.85) return ta === "L" && tb === "L" ? false : ta === "L" || tb === "L" || ta === "U" || tb === "U";

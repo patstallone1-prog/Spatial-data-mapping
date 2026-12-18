@@ -386,8 +386,87 @@ Summary: `docs/traffic-audits/2026-12-18-drawn-nav-round3-summary.json`.
   comparison would not share.
 
 
+## Round 4: the stalls over 30 s, mined from the runs already made (no new runs)
+
+Asked of the 13 existing track.js runs (on: e-on-2, e-on-3, f-on-2, f-on-3, f-on-4, g-on-1,
+g-on-2 — 2,865 car-minutes; off: e-off-1..3, f-off-1, f-off-2, g-off-1 — 2,750). track.js keeps
+only the stalls over 60 s one by one; for the 30–60 s ones it keeps what the head of each queue
+gave as its reason at the 30 s mark (`why_stalled`), and that is what this is read from.
+
+Stalls over 30 s per 100 car-minutes, by what the head of the queue waited for (mean of the runs;
+`compare.py`'s new rows):
+
+| head waited for | off | on | off, each run | on, each run |
+|---|---:|---:|---|---|
+| all | 18.1 | 21.9 | 24.2 / 22.1 / 14.6 / 5.7 / 29.1 / 13.0 | 19.3 / 17.4 / 19.3 / 28.0 / 27.6 / 20.1 |
+| a light (red, amber) | 1.9 | 4.5 | 2.4 / 2.2 / 3.4 / 0.0 / 1.8 / 1.8 | 5.5 / 3.8 / 2.9 / 6.0 / 6.0 / 3.0 |
+| a junction's order (giving way, clearing it, way out blocked, stop sign) | 1.2 | 2.2 | 2.2 / 0.7 / 1.1 / 1.2 / 0.7 / 1.6 | 1.7 / 2.4 / 1.6 / 3.4 / 1.4 / 2.9 |
+| someone crossing or in the road | 1.1 | 1.6 | 3.0 / 2.4 / 0.0 / 0.2 / 0.7 / 0.2 | 0.3 / 1.6 / 2.3 / 0.5 / 3.5 / 1.3 |
+| a car in its way, blocked | 4.6 | 4.9 | 5.7 / 4.4 / 4.0 / 0.8 / 8.7 / 3.9 | 0.6 / 5.1 / 3.7 / 11.5 / 4.9 / 3.9 |
+
+(f-on-4, 85 car-minutes, is left out of the table: too short a run.) The total's difference
+(+3.8) is inside the spread of either side; the one part of it that stands out is **the
+light**: means 1.9 → 4.5, four of the six on runs above every off run. The junction's order is the
+next (1.2 → 2.2). Someone crossing went to 0 in g-on-2, after round 3's walkers off
+the kerb edge; the rest are level.
+
+Where (the stalls over 60 s, whose heads are listed): with the map on, heads at a light that had
+stood **55–92 s at it** — through a whole green — in five of the six on runs, at the junctions of
+Lombard with Fillmore, Webster and Steiner (and Fillmore southbound at Chestnut in two); off, in
+one run of six (f-off-2, Fillmore southbound at Chestnut). Vehicle kinds are the mix's (sedan,
+economy, SUV, taxi, pickup). Most of those heads stood 12–13 m from the node, at the junction's own
+line, not a drawn one further back; one (Webster southbound) 24 m back.
+
+What held them through the green — the reasons in turn (`fleet.mjs` `Drivers.step`): a light that
+is green lets the car on to the junction's claims, where it waits for anyone whose way through
+**crosses** its own and came first. `crosses()` took two ways to cross where their paths come
+within `CLEAR_M` (3.0 m). The old lanes of a two-way street were at least 1.7 m off the middle
+(3.4 m apart) except on the narrowest parked streets; the lanes drawn are the paint's — a lane's
+middle half its width off the centre line — and **19% of the Marina's two-way stretches with
+cross-sections (41 of 215, among them Webster, Chestnut, Buchanan, Steiner, Francisco, Bay) have
+their two inner lanes 2.7–3.0 m apart**. There every pair coming from opposite sides straight on
+(or one turning right) "crossed": the two heads took the junction in turns — one waited for the
+other to clear the box, then its follower waited for the first one's — about half a green each way,
+so a queue that one green used to clear took two, and the head reads "red light" at the 30 s mark.
+Webster and Steiner have such stretches by Lombard (four lanes of 2.93–2.95 m). Lombard itself is
+two one-way carriageways there, so its own heads are not explained by this directly — only through
+cross traffic still taking turns in the box when Lombard's green comes; the pairs on the finished
+build will say (`stalls30`, below).
+
+Checked and ruled out, for the 30 s stalls:
+- **Drawn stop bars further back**: in node (a queue fed every 1.6 s at a light, 900 s, the line
+  moved back 0, 3 and 8 m) the cars through were 512, 512 and 511 — the line's place does not
+  change what a green clears.
+- **The 3.3 m parked-side rule (round 3) making two lanes one**: `drawnLane` keeps the lanes of a
+  way 2.5 m apart and the inner one 1.15 m off the middle — the old `LANE`'s own least — so it
+  cannot put two lanes on one line, nor bring opposite lanes nearer than the old ones on those
+  streets.
+- **Give-way to walkers at drawn crossings**: "someone crossing" heads were 0 in g-on-2, once
+  walkers kept 0.85 m off the kerb (round 3).
+
+The change (`docs/city/fleet.mjs` `crosses`): two ways from opposite sides of a junction, neither
+turning left nor U, cross only where their paths come within `OPPOSED_CLEAR_M` (2.2 m: two bodies
+side by side, as they pass anywhere on the street). A left or U turn across the other way, ways
+across each other, and two ways into the same street are as before. Kill switch:
+`globalThis.__kerbsideOpposedPass1218 = false`. In node, two streams from opposite sides straight
+through an all-way stop on a 9.4 m parked street (lanes 1.4 m off the middle), one car every 2 s
+each way for 300 s: 63 cars through and 212 s "giving way" before, 104 and 0 after. It applies with
+the map off too (the narrowest parked streets had the same fault there), so on/off pairs on the
+finished build compare like with like.
+
+Measuring, for the pairs run on the finished build: `tools/dev/traffic/track.js` now keeps up to 60
+stalls over 30 s (`stalls30`) as well, each with what its driver gave as the reason second by
+second while it stood (`why`), the same for the head of its queue (`head_why`), and where that head
+stands against the junction ahead (`head_at`: kind, metres to its line, how far a drawn line put it
+back of the junction's own, the turn it makes there). `compare.py` adds the rows above and, from
+`stalls30`, what the heads at a light also stood for, and how many heads stood at a drawn line
+further back, within 3 m of their line, and turning.
+
 ## Left
 
+- **Round 4's change is measured in node only** (no City runs were allowed for it): the
+  coordinator's interleaved pairs on the finished build are what will say whether the stalls at
+  lights went back to the off runs' level.
 - **Stall figures need more runs.** Round 2 (5 + 5): over 30 s level, over 60 s worse on. Round 3
   (3 + 2, after the parked-car and kerb-edge fixes): over 60 s better on, over 30 s worse on. The
   spread between runs of one mode (5.7–29.1 over 30 s) is larger than either difference; ten or
