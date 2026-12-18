@@ -192,7 +192,12 @@ function fillRoadwayToKerbs() {
               // a double yellow between them.
               const lx = left.source && travelAlong(left.source, ...at(t0 - 0.35, 0));
               const rx = right.source && travelAlong(right.source, ...at(t1 + 0.35, 0));
-              const opposing = onewaySign(left.source) !== 0
+              // (By the way each one's traffic goes where it is known: two halves of a street drawn
+              // each the way its traffic runs -- Fillmore's either side of its islands -- had a
+              // white line between them, as if both ran north. docs/136a.)
+              const opposing = globalThis.__kerbsideLanes1217 !== false && lx && rx
+                ? lx[0] * rx[0] + lx[1] * rx[1] < -0.5
+                : onewaySign(left.source) !== 0
                 && onewaySign(right.source) !== 0
                 && Math.abs(((left.bearing - right.bearing) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) < Math.PI / 3
                 && !(lx && rx && lx[0] * rx[0] + lx[1] * rx[1] > 0);
@@ -509,8 +514,16 @@ function emitFillLines() {
     z0: Math.min(...ring.map((p) => p[1])), z1: Math.max(...ring.map((p) => p[1])) }));
   for (const [color, all, y] of [[0xd8a92e, lines.yellow, 0.02], [0xdfe3e0, lines.white, 0.015]]) {
     // (Cut where they run over an island: module 15 kbSegmentsOffIslands.)
-    const list = typeof kbSegmentsOffIslands === "function" ? kbSegmentsOffIslands(all, 0.1, [...SURVEYED_ISLANDS, ...laid]) : all;
+    // (Clear of the junctions and the streets across them, as the lanes' lines are: module 15
+    // kbFillLinesClearOfJunctions.)
+    const clear = typeof kbFillLinesClearOfJunctions === "function" ? kbFillLinesClearOfJunctions(all) : all;
+    const cutAll = typeof kbSegmentsOffIslands === "function" ? kbSegmentsOffIslands(clear, 0.1, [...SURVEYED_ISLANDS, ...laid]) : clear;
+    // (And the pieces the cut left asked again for the median openings: kbFillLinesOutOfOpenings.)
+    const cut = typeof kbFillLinesOutOfOpenings === "function" ? kbFillLinesOutOfOpenings(cutAll) : cutAll;
+    // (Each run's ends carried on to the island's nose it heads for: module 15 kbFillLinesToNoses.)
+    const list = typeof kbFillLinesToNoses === "function" ? kbFillLinesToNoses(cut) : cut;
     if (!list.length) continue;
+    if (typeof kbNotePaintedLine === "function") for (const seg of list) kbNotePaintedLine(`marking:fill:${color.toString(16)}`, seg, false);
     const positions = [];
     const index = [];
     for (const [a, b] of list) {

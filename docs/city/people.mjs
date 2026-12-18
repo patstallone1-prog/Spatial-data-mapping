@@ -645,6 +645,25 @@ export class Streets {
     const w = (e.name && this.corridor?.get(e.name)) || 0;
     return (e.length / SPEED_MS[e.cls]) * (this.prefer?.[e.cls] ?? 1) / (1 + 0.06 * w);
   }
+  //: What driving a piece of street costs more where an island built stands in its kerb lane
+  //: (docs/136a): a way drawn through the junction where the island now is -- a piece of Fillmore
+  //: across the bus island at Chestnut -- is driven only where nothing else goes (the lanes keep
+  //: clear of islands where there is room, laneClearOfIslands; there it has none).
+  islandCost(e, n) {
+    if (!LANE_ISLANDS || globalThis.__kerbsideLanes1217 === false) return 0;
+    if (e._isleGen === LANE_ISLANDS_GEN) return e._isleCost;
+    const to = this.nodes[e.to], from = this.nodes[n];
+    let cost = 0;
+    if (to && from) {
+      const L = Math.hypot(to.x - from.x, to.z - from.z), ux = (to.x - from.x) / (L || 1), uz = (to.z - from.z) / (L || 1);
+      const off = LANE(e.half, e.cls, e.park ?? null);
+      let on = 0;
+      for (let d = 0.5; d < L; d += 1) if (islandAt(from.x + ux * d - uz * off, from.z + uz * d + ux * off)) on += 1;
+      if (on >= 2) cost = ISLAND_EDGE_COST_S;
+    }
+    e._isleGen = LANE_ISLANDS_GEN; e._isleCost = cost;
+    return cost;
+  }
   //: What a turn at ``n`` costs a driver, in seconds (rules.json traffic.maneuvers, after
   //: Valhalla's costing: a turn with the traffic is cheap, one across it dear, back the way it
   //: came dearest): from the way in (``p`` to ``n``) to the way out (``n`` to ``to``). A bend
@@ -789,7 +808,7 @@ export class Streets {
       if (f > gn + Math.hypot(this.nodes[n].x - goal.x, this.nodes[n].z - goal.z) / speed + 1e-6) continue;   // a staler label
       for (const e of this.edges[n]) {
         if (mode === "drive" || bike ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
-        let cost = gn + (bike ? this.bikeCost(e) : car ? this.driveCost(e) : e.length);
+        let cost = gn + (bike ? this.bikeCost(e) : car ? this.driveCost(e) + this.islandCost(e, n) : e.length);
         if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to);
         // Nor back the way it came by two turns a few metres apart (over a junction's own short
         // link, where neither turn alone is one: the cars that circled at such a corner, 12-13).
@@ -963,14 +982,14 @@ export function lanePlan(route) {
 //: ahead takes (``lanePlan``). For alongRoute's side: (half, cls, park, segment, route).
 export function DRIVE_LANE(half, cls = null, park = null, i = 0, route = null) {
   const base = LANE(half, cls, park), plan = route ? lanePlan(route) : null;
-  if (!plan) return base;
+  if (!plan) return route ? laneClearOfIslands(route, i, half, base) : base;
   const n = plan.n[i] || 1, k = Math.min(plan.k[i] || 0, n - 1);
-  if (n <= 1 || k === 0) return base;
+  if (n <= 1 || k === 0) return laneClearOfIslands(route, i, half, base);
   // The leftmost lane of a two-way street is beside the middle line; of a one-way, beside the
   // left kerb (clear of the cars parked there) -- or beside the gap to its other half (leftOf).
   const left = leftOf(half, cls, park, i, route);
-  if (left >= base) return base;
-  return base - ((base - left) * k) / (n - 1);
+  if (left >= base) return laneClearOfIslands(route, i, half, base);
+  return laneClearOfIslands(route, i, half, base - ((base - left) * k) / (n - 1));
 }
 //: How far right of the way's line its leftmost lane is: 1.7 m on a two-way street (beside the
 //: middle line); on a one-way, at the left kerb -- unless the line going the other way runs just
@@ -992,6 +1011,9 @@ export function leftOf(half, cls, park, i, route) {
 //: car's middle keeps ISLAND_LANE_CLEAR_M from an island on its left; where the street is then too
 //: narrow for its lanes they all keep to the kerb lane (laneOffset), as beside a twin's gap.
 export const ISLAND_LANE_CLEAR_M = 1.3;
+//: What a piece of street with an island built in its kerb lane costs a driver more, in seconds
+//: (Streets.islandCost, docs/136a).
+export const ISLAND_EDGE_COST_S = 90;
 const ISLAND_LANE_CELL_M = 32;
 let LANE_ISLANDS = null, LANE_ISLANDS_NUM = null, LANE_ISLANDS_GEN = 0;
 const cellNum = (i, j) => (i + 32768) * 65536 + (j + 32768);
@@ -1078,17 +1100,67 @@ export function islandReach(route, i, half) {
     }
   return (memo[i] = out);
 }
+//: The islands lying along segment ``i`` (docs/136a): each one's reach across the segment, as
+//: [lo, hi] metres right of its line (negative: left), for every island within the street's half
+//: of it -- on either side, or across the line. null where none is. (islandReach reads only the
+//: ones on the left, for the leftmost lane; an island built over a street's line -- the bus island
+//: at Chestnut and Fillmore, the nose at Bay -- stood in the kerb lane, and the cars drove through
+//: it.)
+export function islandSpans(route, i, half) {
+  if (!LANE_ISLANDS || !route?.pts || i < 0 || i + 1 >= route.pts.length || globalThis.__kerbsideLanes1217 === false) return null;
+  const memo = route._spans || (route._spans = []);
+  if (memo[i] !== undefined) return memo[i];
+  const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+  if (!(L > 0.5)) return (memo[i] = null);
+  const ux = (bx - ax) / L, uz = (bz - az) / L, rx = -uz, rz = ux, reach = (half || 3) + 1, C = ISLAND_LANE_CELL_M;
+  const seen = new Set(), out = [];
+  for (let ci = Math.floor((Math.min(ax, bx) - reach) / C); ci <= Math.floor((Math.max(ax, bx) + reach) / C); ci += 1)
+    for (let cj = Math.floor((Math.min(az, bz) - reach) / C); cj <= Math.floor((Math.max(az, bz) + reach) / C); cj += 1) {
+      for (const isle of LANE_ISLANDS.get(`${ci},${cj}`) || []) {
+        if (seen.has(isle.id)) continue;
+        seen.add(isle.id);
+        let lo = Infinity, hi = -Infinity;
+        for (const [x, z] of isle.pts) {
+          const along = (x - ax) * ux + (z - az) * uz, c = (x - ax) * rx + (z - az) * rz;
+          if (along < 0 || along > L || Math.abs(c) > reach) continue;
+          lo = Math.min(lo, c); hi = Math.max(hi, c);
+        }
+        if (lo !== Infinity) out.push([lo, hi]);
+      }
+    }
+  return (memo[i] = out.length ? out : null);
+}
+//: A lane ``off`` metres right of segment ``i``'s line, moved clear of the islands along it
+//: (islandSpans): its middle ISLAND_LANE_CLEAR_M off the island's kerb on the side with room -- the
+//: nearer, within the street's half (a car's half width in from its edge), and on a two-way street
+//: never over the middle line. Where neither side has room it is left as it is.
+export function laneClearOfIslands(route, i, half, off) {
+  const spans = islandSpans(route, i, half);
+  if (!spans) return off;
+  const clear = ISLAND_LANE_CLEAR_M, edge = Math.max(0.9, (half || 3) - 0.9);
+  const twoWay = !(route.owLanes ? route.owLanes[i] : route.oneways?.[i]);
+  for (const [lo, hi] of spans) {
+    if (off <= lo - clear || off >= hi + clear) continue;
+    const sides = [];
+    if (hi + clear <= edge) sides.push(hi + clear);
+    if (lo - clear >= (twoWay ? 0.9 : -edge)) sides.push(lo - clear);
+    if (!sides.length) continue;
+    off = sides.sort((p, q) => Math.abs(p - off) - Math.abs(q - off))[0];
+  }
+  return off;
+}
 //: Lane ``j`` of segment ``i`` (0 the kerb lane, n - 1 the leftmost), as metres right of the
 //: street's middle: the driving lanes only -- never the parking lane at the kerb (LANE keeps
 //: the kerb lane clear of the cars parked there; PARK_LANE in fleet.mjs is where they stand).
 export function laneOffset(half, cls, park, i, route, j) {
   const base = LANE(half, cls, park), n = laneCount(route, i);
   const k = Math.max(0, Math.min(n - 1, Math.round(j)));
-  if (n <= 1 || k === 0) return base;
+  // (Each clear of the islands built along it: laneClearOfIslands, docs/136a.)
+  if (n <= 1 || k === 0) return laneClearOfIslands(route, i, half, base);
   const left = leftOf(half, cls, park, i, route);
   // (A street too narrow for its lanes beside its other half: all in the kerb lane.)
-  if (left >= base) return base;
-  return base - ((base - left) * k) / (n - 1);
+  if (left >= base) return laneClearOfIslands(route, i, half, base);
+  return laneClearOfIslands(route, i, half, base - ((base - left) * k) / (n - 1));
 }
 //: How many lanes segment ``i`` has the way the route goes (1 where not known).
 export function laneCount(route, i) {
@@ -1365,7 +1437,9 @@ export function taperKinds(route) {
     if (vertexBend(pts, v) > T.bend_rad) continue;
     const a = v - 1, b = v;
     const same = Math.abs((H[a] ?? 0) - (H[b] ?? 0)) < 0.005 && C[a] === C[b] && (Pk[a] ?? null) === (Pk[b] ?? null) && Boolean(O[a]) === Boolean(O[b]) && (Tw[a] ?? null) === (Tw[b] ?? null) && (B[a] ?? null) === (B[b] ?? null)
-      && laneCount(route, a) === laneCount(route, b) && islandReach(route, a, H[a]) === islandReach(route, b, H[b]);
+      && laneCount(route, a) === laneCount(route, b) && islandReach(route, a, H[a]) === islandReach(route, b, H[b])
+      // (A lane moved clear of an island on either piece: tapered, as any other step -- docs/136a.)
+      && !islandSpans(route, a, H[a]) && !islandSpans(route, b, H[b]);
     out[v] = same ? 1 : 2;
     if (same) continue;
     const ha = H[a] ?? 0, hb = H[b] ?? 0, ca = C[a], cb = C[b], pa = Pk[a] ?? null, pb = Pk[b] ?? null;

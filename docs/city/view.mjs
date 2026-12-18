@@ -38,7 +38,7 @@ import { CRASH, STRUCK, STRUCK_CLIPS, crumple, scuff, damageKey, damageLevel, da
 import { createBodies } from "./bodies.mjs";
 import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
-import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
+import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, surveyTurns, setLaneIslands, alongRoute, laneCount, laneOffset, islandAt, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busTrackStats, busesAt, prepareBusTracks, stopsOf } from "./transit.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
@@ -12359,7 +12359,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     //: (For checks: whether (x, z) is inside a wall, as the walkers and the close lock see it.)
     wallAt: (x, z) => Boolean(wallAt(x, z)),
     parkWalk: () => ({ alight: { ...alightStats }, dismount: { ...dismountStats }, hiddenHits: hiddenHits.ignored, jumps: { ...jumpStats }, spots: { ...(district.city?.spotStats || {}) } }),
-    routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null }),
+    routeNet: () => ({ streets: district.streets, ways: [...(district.allWays?.values() || [])], kerbAt: ctx.kerbAt || null, roadAt: ctx.roadAt || null, onRoad: ctx.onRoad || null,
+      // (The lanes as the cars keep them, for the lane audit: tools/dev/lane_audit, docs/136a.)
+      lanes: { laneCount, laneOffset, alongRoute, islandAt } }),
     //: The turn boxes surveyed so far (docs/118): {done, stats, boxes: [...]} -- ``all`` for every box.
     turnBoxes: (all = false) => { const S = district.streets?._survey; return S ? { done: S.done, stats: S.stats, banned: [...(district.streets.turnBan || [])], boxes: all ? [...S.boxes.values()] : [...S.boxes.values()].filter((b) => !b.clear).slice(0, 60) } : null; },
     //: Everyone drawn last frame on foot (the crowd as drawn, officers, crews, riders), as drawn.

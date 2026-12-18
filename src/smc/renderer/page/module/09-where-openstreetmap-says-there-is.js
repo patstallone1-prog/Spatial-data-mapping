@@ -1795,7 +1795,11 @@ function markingRunsClearOfJunctions(points, way) {
     const bearing = Math.atan2(-ay + by, ax - bx);
     blocked.push(crosswiseCarriagewayAt(x, -y, bearing, 0.2, way, false));
     // (And off a mapped crosswalk's paint wherever it is: onMappedCrossing.)
-    inJunction.push(insideIntersection(x, -y) || (typeof onMappedCrossing === "function" && onMappedCrossing(x, -y)));
+    // (And out of a median opening, where the streets across go through a divided street's
+    // islands: module 15 kbOpeningAt, docs/136a.)
+    let opening = false;
+    if (typeof kbOpeningAt === "function") { try { opening = kbOpeningAt(x, -y, ax - bx, -(ay - by)); } catch { opening = false; } }
+    inJunction.push(opening || insideIntersection(x, -y) || (typeof onMappedCrossing === "function" && onMappedCrossing(x, -y)));
     if (i) {
       const [px, py] = xy(dense[i - 1][0], dense[i - 1][1]);
       station.push(station[i - 1] + Math.hypot(x - px, y - py));
@@ -1818,7 +1822,12 @@ function markingRunsClearOfJunctions(points, way) {
     // Those samples are not paintable asphalt even when no junction crosses them.
     // Keep the sidewalk; do not raise displaced paint above it to hide the error.
     const [x, y] = xy(dense[i][0], dense[i][1]);
-    if (clear[i] || !insideCarriageway(x, -y, MARK_W / 2)) flush();
+    // (Or where an island was said to be and is not, module 15 kbStaleIslandAt: the strip the
+    // island built left is road now -- the lines stopped at the ring's kerb, docs/136a. An island
+    // built is left to kbPaintAroundIslands, which leads the lines offset from this run round it.)
+    const onRoad = insideCarriageway(x, -y, MARK_W / 2)
+      || (globalThis.__kerbsideLanes1217 !== false && typeof kbStaleIslandAt === "function" && kbStaleIslandAt(x, -y));
+    if (clear[i] || !onRoad) flush();
     else run.push(dense[i]);
   }
   flush();

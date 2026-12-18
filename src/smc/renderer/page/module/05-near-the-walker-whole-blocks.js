@@ -791,8 +791,18 @@ function kbMarkRoadPaint(material) {
   }
   return material;
 }
+//: Every line of road paint laid (paintedLine's, by its merge key, "marking:lane" and the rest) as
+//: x/z points -- for the lane audit (tools/dev/lane_audit, docs/136a). Draws nothing.
+var KB_PAINTED_LINES = [];
+function kbNotePaintedLine(key, points, lonLat = true) {
+  if (!points || points.length < 2 || KB_PAINTED_LINES.length > 60000) return;
+  const xz = new Float32Array(points.length * 2);
+  points.forEach((p, i) => { if (lonLat) { const [x, y] = xy(p[0], p[1]); xz[i * 2] = x; xz[i * 2 + 1] = -y; } else { xz[i * 2] = p[0]; xz[i * 2 + 1] = p[1]; } });
+  KB_PAINTED_LINES.push({ key, xz });
+}
 function addMerged(key, mesh, surface) {
   if (!mesh || !mesh.geometry) return;
+  if (mesh.userData?.linePoints) { if (String(key).startsWith("marking")) kbNotePaintedLine(key, mesh.userData.linePoints); delete mesh.userData.linePoints; }
   if (typeof KB_ROAD_PAINT_SURFACES !== "undefined" && KB_ROAD_PAINT_SURFACES.has(surface)) kbMarkRoadPaint(mesh.material);
   // A copy, never the object itself: BufferGeometry.clone() shares userData between a
   // geometry and its clones, so tagging a wall slice tagged the roof sliced from the same
