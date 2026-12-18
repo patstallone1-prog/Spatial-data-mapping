@@ -41,10 +41,10 @@ stretch's line** — all the sim's lane functions need:
 
 | answer | from (first that applies) |
 |---|---|
-| the lanes each way (kerb lane first) | the paint's layout for the street drawn under the stretch (within 2.5 m, parallel), each lane moved to the middle of the painted lines either side of it (or kept its width from the one line found — up to 1.5 m), only if every lane lies on the carriageway drawn; else the carriageway drawn, stepped across from the stretch's line (which must be on it) and split by the map's lane count; else nothing (the old offsets) |
+| the lanes each way (kerb lane first) | the paint's layout for the street drawn under the stretch (within 2.5 m, parallel), each lane moved to the middle of the painted lines either side of it (or kept its width from the one line found — up to 1.5 m) unless that brings two lanes within 2.5 m, only if every lane lies on the carriageway drawn; else the carriageway drawn, stepped across from the stretch's line (which must be on it) and split by the map's lane count; else nothing (the old offsets) |
 | the bike lane | a band laid on the way's right, between its middle and its kerb; the cars' lanes are spread clear of it where they ran over it |
 | the parking lane | the band between the travel span and the kerb, where it is a car wide |
-| the walk | stepped out from the kerb drawn over the pavement as laid: its middle, 0.5 m–2.6 m out |
+| the walk | stepped out from the kerb drawn over the pavement as laid: its edges, and its middle 0.5 m–2.6 m out; walkers spread over its width (0.35 m in from each edge) |
 | where a car stops | the stop bar across its way in (0.8 m short of it), else the near edge of the crossing drawn there — used only where that is within 3 m nearer / 8 m further back than the junction's own line (a bar 20–30 m back was another junction's) |
 | a walk's crossing | moved onto the middle line of a crossing drawn within 4 m of it; the walk still goes by the corner to it and from it |
 
@@ -182,15 +182,124 @@ vary a lot between runs of the same mode. The lane rows do not.
 | … stops past the bar | 18 | 10 (bars 10–30 m back; old line kept) |
 
 
+## Round 2: the stalls and spins with the map on (2026-12-18, later)
+
+Round 1 left long stalls (11.9 → 21.6 per 100 car-minutes) and spins (0.3 → 3.0) worse with the
+map on. What the track.js episodes, and four new no-traffic probes, showed:
+
+| suspect | how it was checked | found |
+|---|---|---|
+| the dogleg | track.js spins by place: 40 of the 51 spins recorded in round 1's on runs were at one arterial jog (4.7 m link, turns 94° / −89°), none off; `tools/dev/drawn_nav/lanes.js` jogs | **cause.** Read as pieces, a lane further out than the link is long goes backwards along the link and round again (the kerb lane there is 5.6 m out on the 4.7 m link): the car on it and the one behind were each in the other's way, and backed and went forward through two corners, turning on the spot. Off folds there too (8.7 m out, single file) but nobody stood in it |
+| lanes squeezed together | `tools/dev/drawn_nav/lanes.js`: spacing of the lanes the map gives | **cause.** 42 of 1,436 neighbouring lanes (3%) under 2.5 m apart, the closest 1.2 m: moved onto the lines either side, two lanes came out on top of each other — two cars "in their lanes" side by side touching ("a car in the lane", "blocked"). The map's own lanes are never fitted closer than 2.5 m (`LANE_SPACING_MIN_M`) |
+| routes keeping the old offsets | stats.js: in one run a fifth of the cars 1–1.5 m off the paint (the old model's offset) | **cause** of lane-following noise between runs: a route asked while the region round it was still being built kept "not known" for good (`drawnSeg` memo) |
+| stop-bar positions | `tools/dev/drawn_nav/paths.js` stop lines on vs off at all 89 approaches | not a cause: none nearer the junction with the map on; 25 further back (mean 0.8 m) |
+| queues overlapping the box / give-way geometry | `tools/dev/drawn_nav/conflicts.js`: every waiting car at its stop line against every other movement's path through 169 junctions | not a cause: 1 conflict on, 1 off |
+| lane matching flipping / paths through junctions | `paths.js`: 170 live cars' paths ahead (160 m), on vs off: doubling back 26 vs 29, full circles 21 vs 24; on/off paths part by > 4 m for 4 cars | no difference on vs off apart from the jog |
+| walkers standing in car paths | stall chains: "someone in the road" is not among the on runs' top reasons | not a cause |
+| walkers on "other ground" | stats.js `other_where`: positions and errands; `static.js` walkers' own lines | **cause found**: walkers spread over the pavement as a share of the kerb-to-line distance (`LANE_SPREAD` 0.55–1.45); with the line now the middle of the walk as laid (further out where a planting strip lies between kerb and walk), the near third of them walked on the strip |
+| the 3-minute window swap | every reader of the guest's tests | `tools/dev/traffic/audit.js` still held the first window; fixed. The sim's own hooks (module 30 `roadAt`, `kerbAt`, `islands`, `drawnNav`) already ask the region drawn now |
+
+What changed (all behind the switch; off is as before):
+
+- **Jogs** (`people.mjs` `jogsOf`/`jogOn`): a link under 8 m between two turns of more than 35°
+  the opposite ways is driven as one S over 6 m either side — from the car's lane on the street
+  before to its lane on the street after, never backwards; the link itself single file.
+- **Lane spacing** (`drawn-nav.mjs` `lane_gap_m` 2.5): lanes moved onto lines that would bring two
+  within 2.5 m are put back where the layout had them; if those are as close, the inner one is
+  dropped. The bike lane's resplit also needs 2.5 m a lane.
+- **Unknown stretches asked again** (`drawnSeg`): a stretch not known is asked again after 15 s,
+  as the map does itself.
+- **Walkers across the walk as laid** (`DrawnNav.walkBand`, `City.walkerLine`): spread over the
+  walk's own width, 0.35 m in from both edges, no further out than its line is in.
+- Measuring: `tools/dev/drawn_nav/paths.js`, `conflicts.js`, `lanes.js` (no traffic, on vs off in
+  one load); stats.js records where walkers on other ground are; static.js checks the walkers' own
+  lines; traffic/audit.js follows the current region.
+
+### Measured, round 2
+
+Same method as round 1 (one City load per run, real clock, one load at a time on the machine). Off: 5 runs (e-off-1..3, f-off-1..2); on: 5 runs of the fixed code
+(e-on-2, e-on-3: jogs + lane spacing; f-on-2..4: also the stretch retry and the walkers' spread).
+Off and on interleaved; the off code path is the same in every run. The builds include the
+sidewalk worker's page changes (docs/137b) from f-on-1 on, in both modes alike. f-on-4 followed
+only 85 car-minutes (its kerb and hop figures come from a handful of cars). Summary:
+`docs/traffic-audits/2026-12-18-drawn-nav-round2-summary.json`; probes:
+`docs/traffic-audits/2026-12-18-drawn-nav-round2-probes.json`.
+
+| figure | off (5 runs) | on (5 runs) | off, each run | on, each run |
+|---|---:|---:|---|---|
+| City load (s) | 151.2 | 147.4 | 161 / 148 / 152 / 150 / 145 | 145 / 149 / 147 / 150 / 146 |
+| car-minutes followed (track) | 447.3 | 375.0 | 507.4 / 560.2 / 367.7 / 451.6 / 349.5 | 486.4 / 436.0 / 84.8 / 362.1 / 505.9 |
+| stalls over 30 s / 100 car-min | 19.2 | 19.4 | 5.715 / 29.1 / 24.2 / 22.1 / 14.6 | 19.3 / 28.0 / 13.0 / 19.3 / 17.4 |
+| stalls over 60 s / 100 car-min | 2.636 | 5.520 | 0.000 / 9.283 / 0.816 / 0.221 / 2.861 | 8.635 / 7.339 / 4.717 / 4.143 / 2.767 |
+| stalls over 120 s / 100 car-min | 0.036 | 0.288 | 0.000 / 0.179 / 0.000 / 0.000 / 0.000 | 1.439 / 0.000 / 0.000 / 0.000 / 0.000 |
+| spins / 100 car-min | 0.347 | 0.440 | 0.000 / 0.179 / 0.544 / 0.443 / 0.572 | 0.000 / 0.229 / 1.179 / 0.000 / 0.791 |
+| snaps near you / 100 car-min | 4.107 | 2.921 | 1.182 / 6.605 / 6.526 / 2.214 / 4.006 | 1.028 / 3.211 / 4.717 / 2.486 / 3.162 |
+| hops near you / 100 car-min | 3.526 | 5.652 | 2.562 / 2.321 / 8.430 / 0.886 / 3.434 | 2.878 / 2.523 / 11.8 / 1.381 / 9.685 |
+| under way over the kerb (% car-time) | 0.869 | 1.756 | 0.754 / 0.154 / 1.261 / 1.564 / 0.612 | 0.043 / 0.383 / 7.555 / 0.417 / 0.381 |
+| queue move-off lag, mean (s) | 6.354 | 9.966 | 6.965 / 3.130 / 9.269 / 8.497 / 3.910 | 11.0 / 7.213 / 7.828 / 20.2 / 3.597 |
+| queue move-offs over 3 s (%) | 39.2 | 37.5 | 43.3 / 26.6 / 50.0 / 44.7 / 31.2 | 21.4 / 21.4 / 71.4 / 50.0 / 23.3 |
+| cars: mean distance from drawn lane middle (m) | 1.218 | 0.150 | 1.301 / 1.156 / 1.154 / 1.080 / 1.400 | 0.106 / 0.246 / 0.229 / 0.072 / 0.099 |
+| cars: within 0.5 m of drawn lane middle (%) | 10.2 | 87.9 | 15.2 / 10.4 / 10.1 / 9.200 / 5.900 | 92.2 / 80.6 / 78.7 / 95.0 / 93.2 |
+| cars: centre off drawn carriageway (%) | 2.780 | 0.440 | 4.200 / 0.600 / 0.200 / 5.100 / 3.800 | 0 / 0.200 / 0 / 0.900 / 1.100 |
+| taxis: mean distance from drawn lane middle (m) | 1.559 | 0.156 | 1.170 / 1.208 / 0.977 / 1.256 / 3.183 | 0.080 / 0.547 / 0 / 0.086 / 0.067 |
+| taxis: within 0.5 m of drawn lane middle (%) | 7.060 | 94.6 | 15.9 / 12.8 / 2.900 / 3.100 / 0.600 | 94.0 / 88.5 / 100 / 95.4 / 95.1 |
+| taxis: centre off drawn carriageway (%) | 2.500 | 0.160 | 0 / 0 / 2.300 / 0 / 10.2 | 0 / 0 / 0 / 0 / 0.800 |
+| bikes: off drawn carriageway (%) | 1.460 | 0.480 | 4.700 / 1.800 / 0 / 0.200 / 0.600 | 0 / 0.700 / 1.100 / 0.400 / 0.200 |
+| walkers: on the drawn walk (%) | 83.8 | 82.2 | 83.6 / 82.9 / 84.1 / 84.9 / 83.7 | 82.2 / 83.9 / 81.9 / 79.7 / 83.2 |
+| walkers: in road at a crossing/junction (%) | 6.120 | 4.700 | 6.100 / 5.100 / 7.800 / 5.900 / 5.700 | 4.600 / 5.400 / 3.500 / 5.400 / 4.600 |
+| walkers: in road elsewhere, astray (%) | 3.920 | 4.560 | 4.200 / 3.900 / 2.200 / 3.400 / 5.900 | 4.100 / 5.800 / 5.200 / 3.800 / 3.900 |
+| walkers: on other ground (%) | 6.160 | 8.540 | 6.100 / 8.100 / 5.900 / 5.900 / 4.800 | 9.000 / 4.900 / 9.400 / 11.0 / 8.400 |
+| mean moving speed (m/s) | 4.055 | 4.964 | 3.089 / 3.348 / 5.944 / 3.999 / 3.896 | 4.574 / 3.679 / 7.085 / 5.167 / 4.314 |
+| standing in the lane (% of under-way samples) | 68.2 | 57.3 | 66.0 / 77.4 / 70.0 / 63.2 / 64.2 | 75.6 / 74.8 / 20.3 / 53.9 / 61.8 |
+| trips completed / car-minute | 0.164 | 0.076 | 0.110 / 0.054 / 0.459 / 0.115 / 0.084 | 0.052 / 0.060 / 0.093 / 0.106 / 0.068 |
+| buses: turning samples with body off carriageway (%) | 10.8 | 5.960 | 11.9 / 6.600 / 11.1 / 12.5 / 12.0 | 4.300 / 8.000 / 5.700 / 3.000 / 8.800 |
+| buses: straight samples with body off carriageway (%) | 1.340 | 1.160 | 1.100 / 1.700 / 1.300 / 1.300 / 1.300 | 1.000 / 2.300 / 1.100 / 0.500 / 0.900 |
+| frame time p50 while counting (ms) | 69.7 | 64.4 | 80.4 / 79.2 / 44.2 / 67.8 / 76.7 | 64.6 / 72.4 / 51.8 / 63.6 / 69.7 |
+| frame time p99 while counting (ms) | 243.1 | 163.1 | 361.9 / 190.1 / 234.2 / 178.6 / 250.6 | 124.5 / 267.2 / 93.1 / 113.9 / 216.9 |
+| cars shaking (% car-time) | 0.747 | 0.622 | 2.022 / 0.400 / 0.062 / 0.795 / 0.455 | 0.049 / 0.280 / 0.999 / 1.658 / 0.125 |
+| car jumps / car-min | 0.956 | 0.237 | 2.110 / 0.847 / 0.000 / 0.703 / 1.119 | 0.095 / 0.746 / 0.137 / 0.108 / 0.099 |
+| walkers astray in road (% moving) | 3.628 | 3.849 | 4.132 / 3.826 / 2.795 / 3.955 / 3.433 | 2.267 / 3.480 / 6.389 / 3.470 / 3.637 |
+| walkers backwards (% moving) | 0.337 | 0.279 | 0.164 / 0.342 / 0.188 / 0.466 / 0.523 | 0.336 / 0.266 / 0.290 / 0.301 / 0.202 |
+| walkers in road off a mapped crossing (% moving) | 17.4 | 15.9 | 17.0 / 19.5 / 19.8 / 15.6 / 15.2 | 15.3 / 16.0 / 18.0 / 17.2 / 13.0 |
+| passing parked cars with under 0.2 m (%) | 47.7 | 37.0 | 39.2 / 34.0 / 75.0 / 42.4 / 47.8 | 39.2 / 61.8 / 22.1 / 22.2 / 39.7 |
+| lane audit: city lane vs painted lane middle over 0.5 m (%) | 93.8 | 4.630 | 93.8 / 93.8 / 93.8 / 93.8 / 93.8 | 6.329 / 2.081 / 6.329 / 6.329 / 2.081 |
+| lane audit: within 0.25 m (%) | 5.770 | 92.4 | 6.183 / 4.120 / 6.183 / 6.183 / 6.183 | 89.3 / 97.1 / 89.3 / 89.3 / 97.1 |
+| lane audit: city lane on a painted line (m) | 1563.0 | 170.2 | 1079 / 3499 / 1079 / 1079 / 1079 | 273 / 16 / 273 / 273 / 16 |
+| lane audit: city lane within 1 m of an island (m) | 8.800 | 22.2 | 6 / 20 / 6 / 6 / 6 | 33 / 6 / 33 / 33 / 6 |
+| heap after GC (MB) | 2134.8 | 2408.2 | 2213 / 2589 / 1844 / 1953 / 2075 | 2673 / 2477 / 2398 / 2442 / 2051 |
+| frames at the end (6 s): fps | 16.8 | 14.8 | 15.9 / 10.2 / 30.1 / 15 / 12.7 | 13.6 / 12.4 / 17.6 / 13.6 / 16.8 |
+| frames at the end (6 s): p95 (ms) | 113.3 | 103.3 | 83.3 / 166.7 / 50 / 100 / 166.6 | 100 / 116.6 / 83.3 / 100 / 116.7 |
+
+- **Stalls over 30 s: 19.2 → 19.4 per 100 car-minutes** — no worse (round 1: 11.9 → 21.6). The
+  off figure itself is higher than round 1's (the builds changed under both; same-build pairs are
+  what compare). **Spins: 0.35 → 0.44** (round 1: 0.3 → 3.0); none at the jog in any on run.
+- **Stalls over 60 s: 2.6 → 5.5** — still more with the map on, from a few long queues per run
+  (a delivery van and a car each "blocked" by the other at one corner, a car
+  waiting two minutes on a walker in the crossing, queues behind a light). Not tracked down; see
+  Left.
+- Lanes kept: cars 1.22 m → 0.15 m from the painted lane middle (10% → 88% within 0.5 m),
+  taxis 1.56 → 0.16 m, lane audit 93.8% → 4.6% over 0.5 m off the paint, off the carriageway
+  2.8% → 0.4%, buses' bodies off the carriageway while turning 10.8% → 6.0% (bar ≤ 10%).
+- Frame time p50 70 → 64 ms, p99 243 → 163 ms, heap 2135 → 2408 MB, City load 151 → 147 s:
+  within run-to-run noise (heap: 1844–2589 off, 2051–2673 on).
+
+**Static checks, round 2** (`static.js`, one load each, the round-2 build): bike line inside the
+painted band 46.7% → 93.2%; walk line on the walk 87.3% → 87.6%; **the walkers' own lines** (nearest
+the kerb, middle, furthest out) on the walk **81.4% → 85.1%**; stop bars as round 1.
+
 ## Left
 
-- **Long stalls and spins are worse with the map on** (above). Most likely where lanes meet at
-  corners and doglegs: the drawn lanes either side of a junction are not the same offsets the
-  old arithmetic gave, and queues/turns were tuned on the old ones. Worth a focused pass with
-  `tools/dev/traffic/track.js` episodes before relying on the switch being on.
-- **Walkers on "other ground"** rose in the round-d runs (10–12% vs 2–6% in earlier on runs and
-  5.6% off) — not explained; possibly the crossing moved onto the drawn one, or just where the
-  camera stood.
+- **Stalls over 60 s are still more with the map on** (2.6 → 5.5 per 100 car-minutes, round 2;
+  over 30 s and spins are level). The long ones are a few queues a run behind a pair of cars
+  "blocked" by each other at a corner, or a walker in a crossing; the no-traffic probes find no
+  more conflicts at junctions on than off, so it is in how cars meet there, not where they stand.
+- **Walkers on "other ground"** are still more with the map on in the live runs (6.2% → 8.5%),
+  though the walkers' own lines are more on the walk in the static check (81.4% → 85.1%). The
+  live ones cluster in a few places a run (stats.js `walkers.other_where` records them); not
+  explained.
+- **Cars dodging out along one residential street** (f-on-4: 290 samples 1 m inside the painted
+  lane, the sim's lane as drawn): the cars swing out round the parked cars there, so the painted
+  lane is nearer the parked cars than a car's body and its room allow. Not changed.
 - **The street network is still the map's.** Who meets whom, turn bans (`turn-rules.json`),
   signals (inferred from road class) and bike route choice (`Streets.bikeCost`, OSM `cycleway`
   tags) are unchanged; only where things are along and across a street comes from the drawing.
@@ -211,6 +320,6 @@ vary a lot between runs of the same mode. The lane rows do not.
   window's edge). Walkers astray in the road did not improve measurably either.
 - **Bikes in traffic**: no rider was sampled on a bike-lane street in any run (bike traffic is
   thin in the measured window), so the bike-lane figure is from the static check only.
-- **The measuring tools follow the current guest.** `tools/dev/traffic/track.js` and `motion.js`
+- **The measuring tools follow the current guest.** `tools/dev/traffic/track.js`, `motion.js` and (round 2) `audit.js`
   asked the first region's carriageway after it had been replaced; their "over the kerb" and
   "off road" figures from before 2026-12-18 are suspect after the first ~3 minutes.

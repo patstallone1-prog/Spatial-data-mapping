@@ -1,0 +1,103 @@
+{
+ "method": "No-traffic probes (tools/dev/drawn_nav/{paths,conflicts,lanes,static}.js), one City load each. paths/conflicts/lanes compare the map on and off within one load and were taken on the round-1 build (3e82fc47b), to find the causes: lane_spacing_before_fix and jogs are what the round-2 fixes address. static is the round-2 build, one load per mode.",
+ "paths": {
+  "on": {
+   "cars": 170,
+   "samples": 53166,
+   "back_cars": 19,
+   "back": 26,
+   "circle_cars": 16,
+   "circle": 21,
+   "off_share": 0.0004
+  },
+  "off": {
+   "cars": 170,
+   "samples": 53166,
+   "back_cars": 22,
+   "back": 29,
+   "circle_cars": 18,
+   "circle": 24,
+   "off_share": 0.0623
+  }
+ },
+ "stop_lines_on_vs_off": {
+  "approaches": 89,
+  "nearer": 0,
+  "same": 64,
+  "further": 25,
+  "nearest": [],
+  "sum": 68.23470192805742,
+  "mean_m": 0.8
+ },
+ "junction_conflicts": {
+  "on": {
+   "junctions": 169,
+   "waits": 119,
+   "moves": 689,
+   "pairs": 394,
+   "conflicts": 1,
+   "waits_in_conflict": 1
+  },
+  "off": {
+   "junctions": 169,
+   "waits": 114,
+   "moves": 680,
+   "pairs": 368,
+   "conflicts": 1,
+   "waits_in_conflict": 1
+  }
+ },
+ "lane_spacing_before_fix": {
+  "n": 1436,
+  "under_2_6": 42,
+  "under_2_8": 42,
+  "min": 1.21
+ },
+ "jogs": {
+  "n": 5,
+  "on": {
+   "fold": 3,
+   "close": 0
+  },
+  "off": {
+   "fold": 3,
+   "close": 0
+  }
+ },
+ "static": {
+  "on": {
+   "bikes_in_band": 0.932,
+   "walk_line_on_walk": 0.876,
+   "walkers_lines_on_walk": 0.851,
+   "stops": {
+    "approaches": 89,
+    "with_bar": 18,
+    "nose_0_2": 8,
+    "nose_past": 10,
+    "nose_far": 0,
+    "sum": -156.90075767681043,
+    "bar_used": 8,
+    "nose_0_2_share": 0.444,
+    "nose_past_share": 0.556,
+    "mean_short_of_bar_m": -8.717
+   }
+  },
+  "off": {
+   "bikes_in_band": 0.467,
+   "walk_line_on_walk": 0.873,
+   "walkers_lines_on_walk": 0.814,
+   "stops": {
+    "approaches": 89,
+    "with_bar": 18,
+    "nose_0_2": 0,
+    "nose_past": 18,
+    "nose_far": 0,
+    "sum": -184.83625893659575,
+    "bar_used": 8,
+    "nose_0_2_share": 0,
+    "nose_past_share": 1,
+    "mean_short_of_bar_m": -10.269
+   }
+  }
+ }
+}

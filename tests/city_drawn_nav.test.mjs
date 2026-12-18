@@ -194,3 +194,49 @@ test("a dogleg of a few metres is driven in the lane of the street come off, not
     assert.deepEqual(drawnSeg(route, link).lanes, drawnSeg(route, link - 1).lanes);
   } finally { setDrawnNav(null); }
 });
+
+test("two lanes are never nearer than a car and its room: lines that would squeeze them are not followed", () => {
+  // Two lanes each way on a 16 m street (no parking): eastbound lanes at 5.7 and 2.1 right of the
+  // middle. A stray line at 1.4 pushes the inner one out to 3.2, 2.2 m from the kerb lane.
+  const P2 = { oneway: false, total: 4, forward: 2, backward: 2, opposing: true, road: 16, left: 7.2, right: -7.2 };
+  const nav = new DrawnNav(raw({ ways: [{ id: 1, pts: [[0, 0], [200, 0]], profile: P2, oneway: 0 }], roadAt: (x, z) => Math.abs(z) < 8,
+    lines: [{ kind: "marking:lane", xz: [5, 1.4, 195, 1.4] }] }));
+  const east = nav.sectionAt(50, 0, 1, 0);
+  assert.equal(east.lanes.length, 2);
+  assert.ok(east.lanes[0] - east.lanes[1] >= DRAWN_NAV.lane_gap_m, `lanes ${east.lanes}`);
+});
+
+test("a jog of a few metres between two corners is driven in single file, never folding back", () => {
+  // East along z 0 (two lanes each way), a 5 m jog south at x 100, east again along z 5.
+  const P2 = { oneway: false, total: 4, forward: 2, backward: 2, opposing: true, road: 14, left: 6.4, right: -6.4 };
+  const streets = new Streets([{ kind: "street", id: 1, pts: [[0, 0], [100, 0]], lanes: 4, name: "A St", oneway: 0, road_m: 14 },
+    { kind: "street", id: 2, pts: [[100, 0], [100, 5]], lanes: 4, name: "", oneway: 0, road_m: 14 },
+    { kind: "street", id: 3, pts: [[100, 5], [200, 5]], lanes: 4, name: "A St", oneway: 0, road_m: 14 }]);
+  const route = streets.route(streets.nearest(0, 0, "drive"), streets.nearest(200, 5, "drive"), "drive");
+  const link = route.s.findIndex((v, k) => k + 1 < route.s.length && route.s[k + 1] - v < 6);
+  try {
+    setDrawnNav(new DrawnNav(raw({ ways: [{ id: 1, pts: [[0, 0], [100, 0]], profile: P2, oneway: 0 }, { id: 3, pts: [[100, 5], [200, 5]], profile: P2, oneway: 0 }], roadAt: () => true })));
+    assert.equal(drawnSeg(route, link - 1).lanes.length, 2);
+    assert.equal(laneCount(route, link), 1);
+    // (The kerb lane, 4.8 m out, held to half the 5 m link less 0.3 m: no fold round the corners.)
+    assert.ok(drawnSeg(route, link - 1).lanes[0] > 4);
+    assert.equal(+drawnSeg(route, link).lanes[0].toFixed(2), 2.2);
+    let back = 0, prev = null;
+    for (let d = route.s[link] - 6; d <= route.s[link + 1] + 6; d += 0.25) {
+      const p = alongRoute(route, d, DRIVE_LANE);
+      if (prev && (p.x - prev.x) * -Math.sin(p.yaw) + (p.z - prev.z) * -Math.cos(p.yaw) < -0.01) back += 1;
+      prev = p;
+    }
+    assert.equal(back, 0, "the path through the jog never goes backwards");
+  } finally { setDrawnNav(null); }
+});
+
+test("walkers spread over the walk as laid, not over the planting strip between it and the kerb", async () => {
+  const { City } = await import("../docs/city/fleet.mjs");
+  // The kerb at 6 m, a 1.5 m planting strip, then a walk 3 m wide (7.5 to 10.5 m out).
+  const nav = new DrawnNav(raw({ walkAt: (x, z) => Math.abs(z) >= 7.5 && Math.abs(z) <= 10.5 }));
+  const band = nav.walkBand({ x: 20, z: 0, ux: 1, uz: 0, len: 60, side: 1 }, 6);
+  assert.ok(Math.abs(band.a - 7.5) < 0.3 && Math.abs(band.b - 10.5) < 0.3, JSON.stringify(band));
+  assert.ok(band.mid > 7.5 && band.mid < 10.5);
+  assert.equal(typeof City.prototype.walkBandOf, "function");
+});

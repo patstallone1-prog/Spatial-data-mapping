@@ -946,8 +946,12 @@ export function drawnSeg(route, i) {
   const nav = drawnNav();
   if (!nav || !route?.pts || !(i >= 0) || i + 1 >= route.pts.length) return null;
   let memo = route._dn;
-  if (!memo || route._dnGen !== DRAWN_NAV_GEN || route._dnPts !== route.pts) { memo = route._dn = []; route._dnGen = DRAWN_NAV_GEN; route._dnPts = route.pts; }
-  if (memo[i] !== undefined) return memo[i];
+  if (!memo || route._dnGen !== DRAWN_NAV_GEN || route._dnPts !== route.pts) { memo = route._dn = []; route._dnAt = []; route._dnGen = DRAWN_NAV_GEN; route._dnPts = route.pts; }
+  // (Nothing known is asked again after a while, as the map itself does: a route planned while the
+  // region round it was still being built kept the old offsets for good -- a fifth of the cars a
+  // run 1-1.5 m off the painted lanes, measured 2026-12-18.)
+  if (memo[i] !== undefined && (memo[i] !== null || drawnClock() - route._dnAt[i] < DRAWN_RETRY_MS)) return memo[i];
+  route._dnAt[i] = drawnClock();
   const cls = route.classes?.[i];
   if (cls === "stall" || cls === "service") return (memo[i] = null);
   const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -959,7 +963,21 @@ export function drawnSeg(route, i) {
   // (Only a piece of a few metres, DRAWN_LINK_M: a 12 m piece after a corner is a street of its own,
   // measured 2026-12-18 -- borrowing the street before it put cars 2 m and more off its lanes.)
   const S = route.s, from = L < DRAWN_LINK_M ? (i > 0 ? i - 1 : S && S[i + 2] - S[i + 1] >= ROUTE_LINK_M ? i + 1 : -1) : -1;
-  if (from >= 0) { const near = drawnSeg(route, from); return (memo[i] = near ? (near.bends ? { ...near, bends: null } : near) : null); }
+  // (And where the link turns at both its ends -- a jog through an offset junction -- in single file,
+  // no further from its middle than half its length: the street's kerb lane, 5.6 m out on a 4.7 m
+  // link, folded back on itself round the two corners, two lanes side by side crossed each other's
+  // lines, and the cars there stood backing and turning on the spot, measured 2026-12-18 at an
+  // arterial's jog. Across it as drivers cut a jog: from its lane on the one street to its lane on
+  // the next.)
+  if (from >= 0) {
+    const near = drawnSeg(route, from);
+    if (!near) return (memo[i] = null);
+    if (routeTurns(route, i) && routeTurns(route, i + 1)) {
+      const l0 = near.lanes[0], most = Math.max(DRAWN_JOG_MIN_M, L / 2 - 0.3);
+      return (memo[i] = { ...near, lanes: [Math.sign(l0) * Math.min(Math.abs(l0), most)], bike: null, park: null, bends: null });
+    }
+    return (memo[i] = near.bends ? { ...near, bends: null } : near);
+  }
   const plan = lanePlan(route), ow = route.owLanes ? route.owLanes[i] : route.oneways?.[i];
   let seg = L >= 0.5 ? nav.segment(ax, az, bx, bz, { lanes: plan ? plan.n[i] || 1 : ow ? route.lanes?.[i] || 1 : Math.max(1, Math.floor((route.lanes?.[i] || 2) / 2)), twoWay: !ow }) : null;
   if (!seg && i > 0 && L < ROUTE_LINK_M) seg = drawnSeg(route, i - 1);
@@ -982,7 +1000,15 @@ export function drawnBend(route, i, t, off) {
   const F = DRAWN_BEND_FADE_M, fade = Math.max(0, Math.min(1, t / F, (seg.len - t) / F));
   return (v || 0) * fade;
 }
-const DRAWN_BEND_FADE_M = 6, DRAWN_LINK_M = 8;
+const DRAWN_BEND_FADE_M = 6, DRAWN_LINK_M = 8, DRAWN_JOG_MIN_M = 1.2, DRAWN_RETRY_MS = 15000;
+const drawnClock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+//: Whether ``route`` turns at vertex ``v`` by more than TURN_MIN_DEG.
+function routeTurns(route, v) {
+  const P = route.pts;
+  if (!(v > 0 && v < P.length - 1)) return false;
+  const ax = P[v][0] - P[v - 1][0], az = P[v][1] - P[v - 1][1], bx = P[v + 1][0] - P[v][0], bz = P[v + 1][1] - P[v][1];
+  return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) > (TURN_MIN_DEG * Math.PI) / 180;
+}
 //: Whether segments ``a`` and ``b`` of ``route`` are drawn the same (their lanes, bike lane and
 //: parking lane within 2 cm): no step between them to taper over.
 export function drawnSame(route, a, b) {
@@ -1445,6 +1471,12 @@ export function alongRoute(route, d, side = 0) {
   let lo = 0, hi = s.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= d) lo = m; else hi = m; }
   const fn = typeof side === "function";
+  // (Through a jog -- a link of a few metres between two turns the opposite ways: one S from its
+  // lane on the street before to its lane on the street after, drawn map on: docs/137a.)
+  if (fn && DRAWN_NAV_MAP && globalThis.__kerbsideDrawnNav1218 !== false) {
+    const J = jogsOf(route);
+    for (let k = 0; k < J.length; k += 1) if (d >= J[k].d0 && d <= J[k].d1) return jogOn(route, side, J[k], d, lo);
+  }
   // (A vehicle's lane moved over where the street's width or lanes change at a point that is no
   // turn -- a wider block, a lane more or less -- is drifted over on a taper (laneTaper), not
   // stepped across in the metre or two its pieces either side give: 2 m sideways in 3 m,
@@ -1492,6 +1524,38 @@ export function alongRoute(route, d, side = 0) {
   return { x, z, yaw, half, cls: route.classes?.[lo] };
 }
 const ON_CORNER = { x: 0, z: 0, yaw: 0 };
+//: A jog (docs/137a): a link shorter than DRAWN_LINK_M between two turns of more than TURN_MIN_DEG
+//: the opposite ways, driven as one S over JOG_REACH_M either side of it. Read as pieces, the
+//: lanes of a street whose kerb lane is further out than the link is long went backwards along the
+//: link and round again: a 4.7 m jog on an arterial, its kerb lane 5.6 m out, and the cars there
+//: backed and turned on the spot (2026-12-18).
+export const JOG_REACH_M = 6;
+function jogsOf(route) {
+  if (route._jogs && route._jogsPts === route.pts) return route._jogs;
+  const out = [], P = route.pts, S = route.s, sin = Math.sin((TURN_MIN_DEG * Math.PI) / 180);
+  const turnSin = (v) => { const ax = P[v][0] - P[v - 1][0], az = P[v][1] - P[v - 1][1], bx = P[v + 1][0] - P[v][0], bz = P[v + 1][1] - P[v][1]; const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; return (ax * bz - az * bx) / (la * lb); };
+  for (let v = 1; v + 2 < P.length; v += 1) {
+    if (!(S[v + 1] - S[v] < DRAWN_LINK_M) || route.classes?.[v] === "stall") continue;
+    const a = turnSin(v), b = turnSin(v + 1);
+    if (!(Math.abs(a) > sin && Math.abs(b) > sin && a * b < 0)) continue;
+    const R = Math.min(JOG_REACH_M, S[v] - S[v - 1] - 1, S[v + 2] - S[v + 1] - 1);
+    if (R < 2 || (out.length && S[v] - R < out[out.length - 1].d1)) continue;
+    out.push({ v, d0: S[v] - R, d1: S[v + 1] + R });
+  }
+  route._jogsPts = route.pts;
+  return (route._jogs = out);
+}
+const JOG_A = { x: 0, z: 0, yaw: 0 }, JOG_B = { x: 0, z: 0, yaw: 0 };
+function jogOn(route, side, J, d, lo) {
+  const P = route.pts, S = route.s, v = J.v;
+  const a = routeOn(P, S, v - 1, routeSide(route, side, v - 1), J.d0, JOG_A), b = routeOn(P, S, v + 1, routeSide(route, side, v + 1), J.d1, JOG_B);
+  const D = Math.hypot(b.x - a.x, b.z - a.z), t = (d - J.d0) / (J.d1 - J.d0 || 1), t2 = t * t, t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+  const g00 = 6 * t2 - 6 * t, g10 = 3 * t2 - 4 * t + 1, g01 = -6 * t2 + 6 * t, g11 = 3 * t2 - 2 * t;
+  const x = h00 * a.x + h10 * D * a.ux + h01 * b.x + h11 * D * b.ux, z = h00 * a.z + h10 * D * a.uz + h01 * b.z + h11 * D * b.uz;
+  const vx = g00 * a.x + g10 * D * a.ux + g01 * b.x + g11 * D * b.ux, vz = g00 * a.z + g10 * D * a.uz + g01 * b.z + g11 * D * b.uz;
+  return { x, z, yaw: Math.atan2(-vx, -vz), half: route.halves?.[lo] ?? 0, cls: route.classes?.[lo] };
+}
 //: The taper a vehicle's lane is drifted over where it moves across at a vertex that is no turn
 //: (a bend under ``bend_rad``): ``per_m`` metres along for each metre across, ``min_m`` to
 //: ``max_m`` (MUTCD's shift taper at 25 mph is about ten to one: docs/128).

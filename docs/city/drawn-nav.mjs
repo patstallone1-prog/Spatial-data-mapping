@@ -18,15 +18,18 @@
 //: stretch's ends (a junction's mouth); ``way_reach_m``: how far a drawn street's line may lie
 //: from a stretch to be its street; ``line_reach_m``: how far past a lane's own edge a painted
 //: line is still its line; ``refine_max_m``: the most a lane is moved to sit between its lines;
-//: ``lane_min_m``/``lane_max_m``: a lane between two lines is this wide; ``park_min_m``: a band
+//: ``lane_min_m``/``lane_max_m``: a lane between two lines is this wide; ``lane_gap_m``: the least
+//: two lanes' middles are apart (people.mjs LANE_SPACING_MIN_M); ``park_min_m``: a band
 //: this wide by the kerb is a parking lane; ``scan_m``/``scan_step_m``: how far and how finely the
 //: carriageway and the walk are stepped across where the paint says nothing.
 export const DRAWN_NAV = {
   station_m: 4, ends_m: 3, way_reach_m: 2.5, parallel: 0.9, line_reach_m: 1.2, refine_max_m: 1.5,
-  lane_min_m: 2.4, lane_max_m: 5.5, park_min_m: 1.8, scan_m: 14, scan_step_m: 0.25,
+  lane_min_m: 2.4, lane_max_m: 5.5, lane_gap_m: 2.5, park_min_m: 1.8, scan_m: 14, scan_step_m: 0.25,
   bike_reach_m: 7, bike_clear_m: 0.15, walk_reach_m: 9, walk_min_m: 0.9, walk_keep_m: 0.5, walk_most_m: 2.6,
   bar_reach_m: 40, bar_lateral_m: 9, bar_gap_m: 0.8, bar_nearer_m: 3, bar_further_m: 8, crossing_shift_m: 4, bend_m: 0.3, bend_fade_m: 6, retry_ms: 15000, warm_ms: 4,
 };
+//: Whether any two of ``lanes`` (kerb lane first) are nearer than ``lane_gap_m``.
+const tooClose = (lanes) => { for (let k = 1; k < lanes.length; k += 1) if (lanes[k - 1] - lanes[k] < DRAWN_NAV.lane_gap_m) return true; return false; };
 const LINE_KINDS = new Set(["lane", "centre", "median-edge", "edge", "transition", "fill"]);
 
 class Grid {
@@ -203,7 +206,7 @@ export class DrawnNav {
       // bike lane's inner line, where they had run over it.
       const inner = sec.bike - (sec.bikeHalf + N.bike_clear_m), n = sec.lanes.length;
       const kerbLaneEdge = sec.lanes[0] + sec.w / 2;
-      if (kerbLaneEdge > inner + 0.2 && (inner - sec.div) / n >= N.lane_min_m) {
+      if (kerbLaneEdge > inner + 0.2 && (inner - sec.div) / n >= N.lane_gap_m) {
         const w = (inner - sec.div) / n;
         for (let j = 0; j < n; j += 1) sec.lanes[j] = inner - (j + 0.5) * w;
         sec.w = w;
@@ -212,7 +215,7 @@ export class DrawnNav {
     // Between the painted lines: each lane moved to the middle of the two lines either side of it,
     // or kept its own distance from the one line found -- the lines as laid round an island, a
     // transition, a nose.
-    const lines = this.linesAcross(x, z, rx, rz, sec.div - 2.5, sec.kerb + 0.5);
+    const lines = this.linesAcross(x, z, rx, rz, sec.div - 2.5, sec.kerb + 0.5), laid = sec.lanes.slice(), laidSrc = sec.src;
     if (lines.length) {
       let moved = false;
       for (let j = 0; j < sec.lanes.length; j += 1) {
@@ -228,6 +231,16 @@ export class DrawnNav {
       if (moved) sec.src = "paint";
     }
     sec.lanes.sort((p, q) => q - p);
+    // (Never two lanes closer than a car and its room, ``lane_gap_m``: moved to the lines either
+    // side, two lanes could come out 1.2 m apart -- two cars side by side "in their lanes" on top
+    // of each other, measured 2026-12-18 (3% of the lanes drawn). Then the layout as it was, and
+    // where that is as close, the inner of the two dropped -- as the map's own lanes are fitted.)
+    if (tooClose(sec.lanes)) { sec.lanes = laid.sort((p, q) => q - p); sec.src = laidSrc; }
+    while (sec.lanes.length > 1 && tooClose(sec.lanes)) {
+      let j = 1, g = Infinity;
+      for (let k = 1; k < sec.lanes.length; k += 1) { const d = sec.lanes[k - 1] - sec.lanes[k]; if (d < g) { g = d; j = k; } }
+      sec.lanes.splice(j, 1);
+    }
     return sec;
   }
   //: From the paint's own lane layout (the street's profile).
@@ -341,7 +354,11 @@ export class DrawnNav {
   //: The walk is found stepping out from the kerb (the carriageway's edge) over the pavement as
   //: laid, at three points along the stretch; its middle, held ``walk_keep_m`` off the kerb and
   //: at most ``walk_most_m`` out from it (a wide plaza's middle is not the pavement's line).
-  walkLine(where, kerbOff = null) {
+  walkLine(where, kerbOff = null) { return this.walkBand(where, kerbOff)?.mid ?? null; }
+  //: The walk as laid beside a stretch: {a, b} its near and far edges and ``mid`` its line (as
+  //: walkLine), metres out from the stretch's line; null where none is drawn. Walkers keep to it
+  //: across its width (fleet.mjs paveFor), not a share of the way from the kerb to its line.
+  walkBand(where, kerbOff = null) {
     if (!this.walkAt || !where || !(where.len > 0)) return null;
     const key = `${Math.round(where.x * 2)}:${Math.round(where.z * 2)}:${Math.round(where.ux * 64)}:${Math.round(where.uz * 64)}:${Math.round(where.len)}:${where.side}:${kerbOff === null ? "-" : Math.round(kerbOff * 4)}`;
     const kept = this.walks.get(key), now = Date.now();
@@ -365,9 +382,9 @@ export class DrawnNav {
       }
       if (a === null || b - a < N.walk_min_m - N.scan_step_m) continue;
       const lo = Math.max(a, kerb + N.walk_keep_m), mid = Math.min((a + b) / 2, kerb + N.walk_most_m);
-      found.push(Math.max(lo, Math.min(mid, b - 0.3)));
+      found.push([Math.max(lo, Math.min(mid, b - 0.3)), a, b]);
     }
-    const out = found.length ? median(found) : null;
+    const out = found.length ? { mid: median(found.map((f) => f[0])), a: median(found.map((f) => f[1])), b: median(found.map((f) => f[2])) } : null;
     this.stats.walks += 1;
     if (out !== null) this.stats.walk_drawn += 1;
     if (this.walks.size > 60000) this.walks.clear();

@@ -322,6 +322,8 @@ const LANE_SPREAD = [0.55, 1.45];
 //: A pavement narrower than this kerb to wall (m) is a narrow walk: fewer walk it (rules.json
 //: density.narrow_walk_keep, the share of a walk all on one kept), as fewer walk a narrow one.
 const NARROW_WALK_W_M = 2.4;
+//: How far in from the edges of a walk as drawn walkers keep (paveFor, docs/137a).
+const WALK_EDGE_M = 0.35;
 export class Roster {
   constructor(R, { seed = "district", saved = null, toLonLat = null } = {}) {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
@@ -2359,7 +2361,7 @@ export class City {
     // along it is wider than that on one side.
     half = this.kerbOffset(half, where, nx, nz, ends, span);
     // (As drawn -- docs/137a: the middle of the walk laid beside the kerb drawn, where it is laid.)
-    const nav = drawnNav(), drawnWalk = nav ? nav.walkLine(where, half) : null;
+    const nav = drawnNav(), band = nav ? nav.walkBand(where, half) : null, drawnWalk = band ? band.mid : null;
     let gap = Infinity;
     for (let k = 0; k < n; k += 1) {
       const t = ends + span * (k + 0.5) / n, x = where.x + where.ux * t, z = where.z + where.uz * t;
@@ -2369,8 +2371,17 @@ export class City {
     }
     const o = drawnWalk !== null ? (gap < Infinity ? Math.min(drawnWalk, paveOffset(half, gap)) : drawnWalk) : paveOffset(half, gap);
     this._walkOffsets.map.set(key, o);
+    // (The walk's own width, for walkers to spread over -- walkBandOf; short of a front built on it.)
+    if (band) this._walkOffsets.map.set(`${key}:band`, { a: band.a, b: gap < Infinity ? Math.min(band.b, half + gap) : band.b, o });
     if (gap < Infinity) { this.wallFixes ??= {}; this.wallFixes.narrowed = (this.wallFixes.narrowed || 0) + 1; }
     return o;
+  }
+  //: The walk as laid beside the stretch walkOffset was last asked of (``half``, ``where``): {a, b, o}
+  //: (docs/137a), or null where it gave the line from the map's kerb alone.
+  walkBandOf(half, where) {
+    if (!half || !where || !(where.len > 0) || !this._walkOffsets) return null;
+    const key = `${Math.round(where.x)}:${Math.round(where.z)}:${Math.round(where.ux * 16)}:${Math.round(where.uz * 16)}:${Math.round(where.len)}:${where.side}:${Math.round(half * 4)}`;
+    return this._walkOffsets.map.get(`${key}:band`) || null;
   }
   //: The pavement beside (x, z), a point in a roadway: just in from the nearest kerb -- or null
   //: where there is none within reach, or the nearest kerb is an island's or a median's.
@@ -2836,6 +2847,21 @@ export class City {
     }
     return route;
   }
+  //: One walker's line beside a stretch (pavementRoute's ``offset`` for them): ``k`` their place
+  //: across the pavement (LANE_SPREAD), ``o`` the pavement's line (paveLine).
+  walkerLine(half, where, k, o = this.paveLine(half, where)) {
+    if (!half) return o;
+    // (Over the walk as laid, kept WALK_EDGE_M in from both its edges and no further out than its
+    // line is in, where the drawn map knows it: a share of the way from the kerb put the near half
+    // of them on the planting strip between the kerb and the walk -- walkers on "other ground"
+    // 6% -> 10% with the map on, 2026-12-18. docs/137a.)
+    const band = this.frontLines === false ? null : this.walkBandOf(half, where);
+    if (band) {
+      const a = Math.min(band.a + WALK_EDGE_M, band.o), b = Math.min(band.b - WALK_EDGE_M, band.o + (band.o - a));
+      if (b - a >= 0.4) return a + (b - a) * ((k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]));
+    }
+    return half + (o - half) * k;
+  }
   //: ``p``'s way on foot along ``route``: on the pavement, on their own line across it
   //: (LANE_SPREAD), over at the crosswalks. ``narrowShare``: how much of it is along a narrow
   //: walk (NARROW_WALK_W_M).
@@ -2846,7 +2872,7 @@ export class City {
       const o = this.paveLine(half, where);
       if (!half) return o;
       if (where?.len > 0) { all += where.len; if ((o - half) * 2 < NARROW_WALK_W_M) narrow += where.len; }
-      return half + (o - half) * k;
+      return this.walkerLine(half, where, k, o);
     };
     const pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;

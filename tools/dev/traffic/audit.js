@@ -27,9 +27,10 @@ const me0 = K.avatar?.position;
 if (!centre || centre.d > 30) centre = { x: me0.x, z: me0.z, d: -1 };
 // Stand at the middle of the box and let the streets fill.
 if (centre.d >= 0) { K.goTo({ x: centre.x + 6, z: centre.z + 6 }, { travel: true }); await kb.sleep(25000); }
-const G = typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest;
-const api = G?.api || {};
-const roadAt = (x, z) => api.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : null;
+// (The region drawn now: the one round you is built again a few minutes in, and the first one's
+// tests answer "no" everywhere once it is let go -- docs/137a.)
+const guestNow = () => (typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest);
+const roadAt = (x, z) => { const G = guestNow(), api = G?.api || {}; return api.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : null; };
 const building = (x, z) => Boolean(city?.footprintAt?.(x, z));
 const inBox = (o) => Math.abs(o.x - centre.x) <= HALF && Math.abs(o.z - centre.z) <= HALF;
 const fwd = (yaw) => [-Math.sin(yaw), -Math.cos(yaw)], side = (yaw) => [-Math.cos(yaw), Math.sin(yaw)];
@@ -161,7 +162,7 @@ const hist = (list) => ({ n: list.length, over30: list.filter((s) => s.s > 30).l
 return {
   parked: { street: parkedSeen.street.size, off: parkedSeen.off.size, streetSamples: parkedSamples.street, offSamples: parkedSamples.off },
   centre: { x: Math.round(centre.x), z: Math.round(centre.z), found: centre.d >= 0 }, box_m: HALF * 2, seconds: Math.round((end - t0) / 1000), samples,
-  apiHas: { insideCarriageway: Boolean(api.insideCarriageway), footprintAt: Boolean(city?.footprintAt) },
+  apiHas: { insideCarriageway: Boolean(guestNow()?.api?.insideCarriageway), footprintAt: Boolean(city?.footprintAt) },
   maxIn, distinct: { cars: seen.cars.size, bikes: seen.bikes.size, people: seen.people.size },
   episodes: counts, agents: Object.fromEntries(Object.entries(ids).map(([k, s]) => [k, s.size])), seconds_in_state: Object.fromEntries(Object.entries(dur).map(([k, v]) => [k, Math.round(v)])),
   stalls: { cars: hist(stops.filter((s) => s.model !== "person" && s.model !== "bike")), bikes: hist(stops.filter((s) => s.model === "bike")), people: hist(stops.filter((s) => s.model === "person")) },

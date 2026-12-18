@@ -60,6 +60,13 @@ const out = { on: info.on };
       for (let t = e.length * 0.25; t <= e.length * 0.75; t += 4) { const x = A.x + ux * t + nx * o, z = A.z + uz * t + nz * o; if (walkAt(x, z)) on += 1; else if (roadAt(x, z)) road += 1; k += 1; }
       if (!k) continue;
       W.known += 1; W.on_walk += on / k; W.in_road += road / k;
+      // (And the walkers' own lines across it -- City.walkerLine, nearest the kerb, middle, furthest out.)
+      if (city.walkerLine) for (const kk of [0.55, 1, 1.45]) {
+        const w = city.walkerLine(e.half, { x: A.x, z: A.z, ux, uz, len: e.length, side }, kk, o);
+        let n2 = 0, on2 = 0;
+        for (let t = e.length * 0.25; t <= e.length * 0.75; t += 4) { const x = A.x + ux * t + nx * w, z = A.z + uz * t + nz * w; if (walkAt(x, z)) on2 += 1; n2 += 1; }
+        if (n2) { W.spread_n = (W.spread_n || 0) + 1; W.spread_on = (W.spread_on || 0) + on2 / n2; }
+      }
     }
     // The approach into e.to along e.
     const back = nav.stopBefore(B.x, B.z, ux, uz, e.half);
@@ -77,7 +84,7 @@ const out = { on: info.on };
       if (own !== null && back + 0.8 - own >= -3 && back + 0.8 - own <= 8) T.bar_used = (T.bar_used || 0) + 1;
     }
   }
-  W.on_walk_share = r3(W.on_walk / Math.max(1, W.known)); W.in_road_share = r3(W.in_road / Math.max(1, W.known));
+  W.on_walk_share = r3(W.on_walk / Math.max(1, W.known)); W.spread_on_walk_share = r3((W.spread_on || 0) / Math.max(1, W.spread_n || 0)); W.in_road_share = r3(W.in_road / Math.max(1, W.known));
   T.nose_0_2_share = r3(T.nose_0_2 / Math.max(1, T.with_bar)); T.nose_past_share = r3(T.nose_past / Math.max(1, T.with_bar)); T.mean_short_of_bar_m = r3(T.sum / Math.max(1, T.with_bar));
   out.walks = W; out.stops = T;
 }

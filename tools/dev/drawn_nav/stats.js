@@ -30,6 +30,7 @@ const info = c.drawnNav?.();
 if (!info || !H0) return { error: "no drawn navigation map (kerbsideCity().drawnNav) or no island hooks" };
 const nav = info.nav;
 const { VEHICLE_DIMS } = await import(new URL("city/vehicles.mjs", document.baseURI).href).catch(() => ({ VEHICLE_DIMS: {} }));
+const PM = await import(new URL("city/people.mjs", document.baseURI).href).catch(() => null);
 const call = (fn) => (x, z) => { const { G, H } = cur(); if (!G || !H) return false; return fn(H, (x - G.ox) / G.sx, z - G.oz); };
 const roadAt = call((H, a, b) => Boolean(H.insideCarriageway(a, b, 0)));
 // (The roadway as built -- carriageway, junction box, the fill between kerbs, less the islands:
@@ -77,6 +78,9 @@ const fromLane = (v) => {
   if (!seg || seg.src === "carriageway") return null;
   const off = ((v.x - ax) * -(bz - az) + (v.z - az) * (bx - ax)) / L;
   let best = Infinity; for (const q of seg.lanes) best = Math.min(best, Math.abs(off - q));
+  // (Which streets the cars off their lanes are on: the class, and whether the sim had the stretch
+  // as drawn -- people.mjs drawnSeg -- or kept the old offsets there.)
+  if (best > 1) { const W = (out.lanes_far ||= { by_cls: {}, sim_drawn: 0, sim_old: 0, at: [] }); const k = R.classes?.[i] || "?"; W.by_cls[k] = (W.by_cls[k] || 0) + 1; if (PM?.drawnSeg?.(R, i)) W.sim_drawn += 1; else W.sim_old += 1; if (W.at.length < 30 && Math.random() < 0.05) W.at.push([Math.round(v.x), Math.round(v.z), k, Math.round(off * 10) / 10, seg.lanes.map((q) => Math.round(q * 10) / 10)]); }
   return best;
 };
 // For a rider: the drawn cross-section where it is, along its heading.
@@ -127,7 +131,16 @@ while (performance.now() - t0 < DURATION_S * 1000) {
     out.walkers.samples += 1;
     if (walkAt(e.x, e.z)) out.walkers.walk += 1;
     else if (roadAt(e.x, e.z)) { if (crossing(e.x, e.z) || junction(e.x, e.z)) out.walkers.road_crossing += 1; else out.walkers.road_astray += 1; }
-    else out.walkers.other += 1;
+    else {
+      out.walkers.other += 1;
+      // (Where "other ground" is: by a crossing drawn, in a footprint, else -- and what they are doing.)
+      const W = (out.walkers.other_where ||= { crossing: 0, footprint: 0, else: 0, doing: {}, at: [] });
+      let byX = false; for (const q of nav.crossGrid.near(e.x, e.z, 8, [])) if (Math.hypot(q.x - e.x, q.z - e.z) < 8) { byX = true; break; }
+      if (byX) W.crossing += 1; else if (c.district.city?.footprintAt?.(e.x, e.z)) W.footprint += 1; else W.else += 1;
+      const act = String(e.activity || e.state || "-").split(" ").slice(0, 2).join(" ");
+      W.doing[act] = (W.doing[act] || 0) + 1;
+      if (W.at.length < 40 && Math.random() < 0.1) W.at.push([Math.round(e.x), Math.round(e.z), act]);
+    }
   }
 }
 // The frames.
