@@ -124,6 +124,14 @@ def mean(vals):
     return sum(nums) / len(nums)
 
 
+def median(vals):
+    nums = sorted(v for v in vals if isinstance(v, (int, float)))
+    if not nums:
+        return None
+    m = len(nums) // 2
+    return nums[m] if len(nums) % 2 else (nums[m - 1] + nums[m]) / 2
+
+
 def fmt(v):
     if v is None:
         return "-"
@@ -141,13 +149,14 @@ def main():
     B = [figures(steps(p)) for p in a.before]
     A = [figures(steps(p)) for p in a.after]
     keys = list(dict.fromkeys([k for f in B + A for k in f]))
-    print(f"| figure | off (runs: {len(B)}) | on (runs: {len(A)}) | off, each run | on, each run |")
-    print("|---|---:|---:|---|---|")
+    print(f"| figure | off mean (runs: {len(B)}) | on mean (runs: {len(A)}) | off median | on median | off, each run | on, each run |")
+    print("|---|---:|---:|---:|---:|---|---|")
     rows = {}
     for k in keys:
         b, o = mean([f.get(k) for f in B]), mean([f.get(k) for f in A])
-        rows[k] = {"off": b, "on": o, "off_runs": [f.get(k) for f in B], "on_runs": [f.get(k) for f in A]}
-        print(f"| {k} | {fmt(b)} | {fmt(o)} | {' / '.join(fmt(f.get(k)) for f in B)} | {' / '.join(fmt(f.get(k)) for f in A)} |")
+        bm, om = median([f.get(k) for f in B]), median([f.get(k) for f in A])
+        rows[k] = {"off": b, "on": o, "off_median": bm, "on_median": om, "off_runs": [f.get(k) for f in B], "on_runs": [f.get(k) for f in A]}
+        print(f"| {k} | {fmt(b)} | {fmt(o)} | {fmt(bm)} | {fmt(om)} | {' / '.join(fmt(f.get(k)) for f in B)} | {' / '.join(fmt(f.get(k)) for f in A)} |")
     if a.summary:
         with open(a.summary, "w") as fh:
             json.dump({"before": a.before, "after": a.after, "rows": rows}, fh, indent=1)

@@ -1,0 +1,763 @@
+{
+ "before": [
+  "g-off-1.json",
+  "f-off-1.json",
+  "f-off-2.json"
+ ],
+ "after": [
+  "g-on-1.json",
+  "g-on-2.json"
+ ],
+ "rows": {
+  "City load (s)": {
+   "off": 151.66666666666666,
+   "on": 144.5,
+   "off_median": 148,
+   "on_median": 144.5,
+   "off_runs": [
+    146,
+    161,
+    148
+   ],
+   "on_runs": [
+    145,
+    144
+   ]
+  },
+  "car-minutes followed (track)": {
+   "off": 527.1,
+   "on": 494.85,
+   "off_median": 513.7,
+   "on_median": 494.85,
+   "off_runs": [
+    513.7,
+    507.4,
+    560.2
+   ],
+   "on_runs": [
+    431.6,
+    558.1
+   ]
+  },
+  "stalls over 30 s / 100 car-min": {
+   "off": 15.952175461534772,
+   "on": 23.821021756348816,
+   "off_median": 13.042631886314968,
+   "on_median": 23.821021756348816,
+   "off_runs": [
+    13.042631886314968,
+    5.715411903823413,
+    29.098482594465935
+   ],
+   "on_runs": [
+    27.573955356453233,
+    20.0680881562444
+   ]
+  },
+  "stalls over 60 s / 100 car-min": {
+   "off": 4.9112012113744425,
+   "on": 2.428304487329548,
+   "off_median": 5.450652131594316,
+   "on_median": 2.428304487329548,
+   "off_runs": [
+    5.450652131594316,
+    0.0,
+    9.282951502529011
+   ],
+   "on_runs": [
+    3.2439947478180278,
+    1.612614226841068
+   ]
+  },
+  "stalls over 120 s / 100 car-min": {
+   "off": 0.12439481522749923,
+   "on": 0.0,
+   "off_median": 0.1785182981255579,
+   "on_median": 0.0,
+   "off_runs": [
+    0.1946661475569398,
+    0.0,
+    0.1785182981255579
+   ],
+   "on_runs": [
+    0.0,
+    0.0
+   ]
+  },
+  "spins / 100 car-min": {
+   "off": 0.44883839448906565,
+   "on": 0.08958967926894822,
+   "off_median": 0.1785182981255579,
+   "on_median": 0.08958967926894822,
+   "off_runs": [
+    1.167996885341639,
+    0.0,
+    0.1785182981255579
+   ],
+   "on_runs": [
+    0.0,
+    0.17917935853789643
+   ]
+  },
+  "snaps near you / 100 car-min": {
+   "off": 3.828777616270551,
+   "on": 2.233645704019531,
+   "off_median": 3.6986568035818568,
+   "on_median": 2.233645704019531,
+   "off_runs": [
+    3.6986568035818568,
+    1.1824990145841545,
+    6.605177030645641
+   ],
+   "on_runs": [
+    2.3171391055843054,
+    2.150152302454757
+   ]
+  },
+  "hops near you / 100 car-min": {
+   "off": 3.3147129701261187,
+   "on": 7.737553431867358,
+   "off_median": 2.5620811982656684,
+   "on_median": 7.737553431867358,
+   "off_runs": [
+    5.061319836480436,
+    2.5620811982656684,
+    2.3207378756322528
+   ],
+   "on_runs": [
+    11.353981617363097,
+    4.121125246371618
+   ]
+  },
+  "under way over the kerb (% car-time)": {
+   "off": 0.5289075905691596,
+   "on": 0.5343229291992977,
+   "off_median": 0.6793848549737201,
+   "on_median": 0.5343229291992977,
+   "off_runs": [
+    0.6793848549737201,
+    0.7535146498489029,
+    0.1538232668848557
+   ],
+   "on_runs": [
+    0.37074225689348883,
+    0.6979036015051066
+   ]
+  },
+  "queue move-off lag, mean (s)": {
+   "off": 5.2393287249683125,
+   "on": 5.322319373220885,
+   "off_median": 5.623016279068104,
+   "on_median": 5.322319373220885,
+   "off_runs": [
+    5.623016279068104,
+    6.964718333332736,
+    3.130251562504098
+   ],
+   "on_runs": [
+    4.781392592593475,
+    5.863246153848294
+   ]
+  },
+  "queue move-offs over 3 s (%)": {
+   "off": 36.47690568475452,
+   "on": 30.769230769230766,
+   "off_median": 39.53488372093023,
+   "on_median": 30.769230769230766,
+   "off_runs": [
+    39.53488372093023,
+    43.333333333333336,
+    26.5625
+   ],
+   "on_runs": [
+    33.33333333333333,
+    28.205128205128204
+   ]
+  },
+  "why stalled (top 3)": {
+   "off": "the car ahead 19; blocked 13; red light 9 / the car ahead 7; clearing the junction 6; the ambulance at work 5 / the car ahead 66; blocked 38; ? 20",
+   "on": "the car ahead 44; red light 17; blocked 11 / the car ahead 43; red light 16; blocked 12",
+   "off_median": null,
+   "on_median": null,
+   "off_runs": [
+    "the car ahead 19; blocked 13; red light 9",
+    "the car ahead 7; clearing the junction 6; the ambulance at work 5",
+    "the car ahead 66; blocked 38; ? 20"
+   ],
+   "on_runs": [
+    "the car ahead 44; red light 17; blocked 11",
+    "the car ahead 43; red light 16; blocked 12"
+   ]
+  },
+  "cars: mean distance from drawn lane middle (m)": {
+   "off": 1.187,
+   "on": 0.435,
+   "off_median": 1.156,
+   "on_median": 0.435,
+   "off_runs": [
+    1.104,
+    1.301,
+    1.156
+   ],
+   "on_runs": [
+    0.446,
+    0.424
+   ]
+  },
+  "cars: within 0.5 m of drawn lane middle (%)": {
+   "off": 11.433333333333332,
+   "on": 71.1,
+   "off_median": 10.4,
+   "on_median": 71.1,
+   "off_runs": [
+    8.7,
+    15.2,
+    10.4
+   ],
+   "on_runs": [
+    66.10000000000001,
+    76.1
+   ]
+  },
+  "cars: centre off drawn carriageway (%)": {
+   "off": 1.6333333333333335,
+   "on": 0.85,
+   "off_median": 0.6,
+   "on_median": 0.85,
+   "off_runs": [
+    0.1,
+    4.2,
+    0.6
+   ],
+   "on_runs": [
+    0.2,
+    1.5
+   ]
+  },
+  "cars: samples compared": {
+   "off": 24889.0,
+   "on": 20202.5,
+   "off_median": 24052,
+   "on_median": 20202.5,
+   "off_runs": [
+    29159,
+    24052,
+    21456
+   ],
+   "on_runs": [
+    15785,
+    24620
+   ]
+  },
+  "taxis: mean distance from drawn lane middle (m)": {
+   "off": 1.1609999999999998,
+   "on": 0.258,
+   "off_median": 1.17,
+   "on_median": 0.258,
+   "off_runs": [
+    1.105,
+    1.17,
+    1.208
+   ],
+   "on_runs": [
+    0.349,
+    0.167
+   ]
+  },
+  "taxis: within 0.5 m of drawn lane middle (%)": {
+   "off": 14.766666666666666,
+   "on": 81.65,
+   "off_median": 15.6,
+   "on_median": 81.65,
+   "off_runs": [
+    15.6,
+    15.9,
+    12.8
+   ],
+   "on_runs": [
+    73.2,
+    90.10000000000001
+   ]
+  },
+  "taxis: centre off drawn carriageway (%)": {
+   "off": 0.23333333333333336,
+   "on": 0.05,
+   "off_median": 0,
+   "on_median": 0.05,
+   "off_runs": [
+    0.7000000000000001,
+    0,
+    0
+   ],
+   "on_runs": [
+    0,
+    0.1
+   ]
+  },
+  "taxis: samples compared": {
+   "off": 997.6666666666666,
+   "on": 861.0,
+   "off_median": 1153,
+   "on_median": 861.0,
+   "off_runs": [
+    1503,
+    1153,
+    337
+   ],
+   "on_runs": [
+    977,
+    745
+   ]
+  },
+  "bikes: in the painted bike lane where there is one (%)": {
+   "off": 0.0,
+   "on": 0.0,
+   "off_median": 0,
+   "on_median": 0.0,
+   "off_runs": [
+    0,
+    0,
+    0
+   ],
+   "on_runs": [
+    0,
+    0
+   ]
+  },
+  "bikes: mean distance from bike-lane middle (m)": {
+   "off": 0.0,
+   "on": 0.0,
+   "off_median": 0,
+   "on_median": 0.0,
+   "off_runs": [
+    0,
+    0,
+    0
+   ],
+   "on_runs": [
+    0,
+    0
+   ]
+  },
+  "bikes: off drawn carriageway (%)": {
+   "off": 2.3666666666666667,
+   "on": 0.44999999999999996,
+   "off_median": 1.7999999999999998,
+   "on_median": 0.44999999999999996,
+   "off_runs": [
+    0.6,
+    4.7,
+    1.7999999999999998
+   ],
+   "on_runs": [
+    0.8999999999999999,
+    0
+   ]
+  },
+  "bikes: samples on bike-lane streets": {
+   "off": 0.0,
+   "on": 0.0,
+   "off_median": 0,
+   "on_median": 0.0,
+   "off_runs": [
+    0,
+    0,
+    0
+   ],
+   "on_runs": [
+    0,
+    0
+   ]
+  },
+  "walkers: on the drawn walk (%)": {
+   "off": 83.89999999999999,
+   "on": 83.8,
+   "off_median": 83.6,
+   "on_median": 83.8,
+   "off_runs": [
+    85.2,
+    83.6,
+    82.89999999999999
+   ],
+   "on_runs": [
+    82.6,
+    85.0
+   ]
+  },
+  "walkers: in road at a crossing/junction (%)": {
+   "off": 5.266666666666667,
+   "on": 5.6,
+   "off_median": 5.1,
+   "on_median": 5.6,
+   "off_runs": [
+    4.6,
+    6.1,
+    5.1
+   ],
+   "on_runs": [
+    6.1,
+    5.1
+   ]
+  },
+  "walkers: in road elsewhere, astray (%)": {
+   "off": 3.9,
+   "on": 3.5000000000000004,
+   "off_median": 3.9,
+   "on_median": 3.5000000000000004,
+   "off_runs": [
+    3.5999999999999996,
+    4.2,
+    3.9
+   ],
+   "on_runs": [
+    4.1000000000000005,
+    2.9000000000000004
+   ]
+  },
+  "walkers: on other ground (%)": {
+   "off": 6.8999999999999995,
+   "on": 7.1,
+   "off_median": 6.5,
+   "on_median": 7.1,
+   "off_runs": [
+    6.5,
+    6.1,
+    8.1
+   ],
+   "on_runs": [
+    7.199999999999999,
+    7.000000000000001
+   ]
+  },
+  "walker samples": {
+   "off": 40270.0,
+   "on": 31112.5,
+   "off_median": 44531,
+   "on_median": 31112.5,
+   "off_runs": [
+    50744,
+    44531,
+    25535
+   ],
+   "on_runs": [
+    46128,
+    16097
+   ]
+  },
+  "mean moving speed (m/s)": {
+   "off": 3.217,
+   "on": 3.9400000000000004,
+   "off_median": 3.214,
+   "on_median": 3.9400000000000004,
+   "off_runs": [
+    3.214,
+    3.089,
+    3.348
+   ],
+   "on_runs": [
+    3.467,
+    4.413
+   ]
+  },
+  "standing in the lane (% of under-way samples)": {
+   "off": 68.10000000000001,
+   "on": 72.6,
+   "off_median": 66.0,
+   "on_median": 72.6,
+   "off_runs": [
+    60.9,
+    66.0,
+    77.4
+   ],
+   "on_runs": [
+    75.0,
+    70.19999999999999
+   ]
+  },
+  "trips completed / car-minute": {
+   "off": 0.07766666666666668,
+   "on": 0.07050000000000001,
+   "off_median": 0.069,
+   "on_median": 0.07050000000000001,
+   "off_runs": [
+    0.069,
+    0.11,
+    0.054
+   ],
+   "on_runs": [
+    0.058,
+    0.083
+   ]
+  },
+  "buses: turning samples with body off carriageway (%)": {
+   "off": 8.633333333333333,
+   "on": 9.4,
+   "off_median": 7.3999999999999995,
+   "on_median": 9.4,
+   "off_runs": [
+    7.3999999999999995,
+    11.899999999999999,
+    6.6000000000000005
+   ],
+   "on_runs": [
+    10.5,
+    8.3
+   ]
+  },
+  "buses: straight samples with body off carriageway (%)": {
+   "off": 1.6666666666666667,
+   "on": 1.7999999999999998,
+   "off_median": 1.7000000000000002,
+   "on_median": 1.7999999999999998,
+   "off_runs": [
+    2.1999999999999997,
+    1.0999999999999999,
+    1.7000000000000002
+   ],
+   "on_runs": [
+    1.4000000000000001,
+    2.1999999999999997
+   ]
+  },
+  "frame time p50 while counting (ms)": {
+   "off": 76.06666666666666,
+   "on": 75.55000000000001,
+   "off_median": 79.2,
+   "on_median": 75.55000000000001,
+   "off_runs": [
+    68.6,
+    80.4,
+    79.2
+   ],
+   "on_runs": [
+    76.9,
+    74.2
+   ]
+  },
+  "frame time p99 while counting (ms)": {
+   "off": 232.76666666666665,
+   "on": 276.05,
+   "off_median": 190.1,
+   "on_median": 276.05,
+   "off_runs": [
+    146.3,
+    361.9,
+    190.1
+   ],
+   "on_runs": [
+    320.8,
+    231.3
+   ]
+  },
+  "cars shaking (% car-time)": {
+   "off": 1.300621795480359,
+   "on": 0.5618514542767349,
+   "off_median": 1.480347596731272,
+   "on_median": 0.5618514542767349,
+   "off_runs": [
+    1.480347596731272,
+    2.0216668088373284,
+    0.39985098087247634
+   ],
+   "on_runs": [
+    0.463440258426856,
+    0.6602626501266138
+   ]
+  },
+  "car jumps / car-min": {
+   "off": 1.239108692160744,
+   "on": 0.9716394542374353,
+   "off_median": 0.8466531937044522,
+   "on_median": 0.9716394542374353,
+   "off_runs": [
+    0.7601912253020277,
+    2.1104816574757517,
+    0.8466531937044522
+   ],
+   "on_runs": [
+    0.6774868184629885,
+    1.265792090011882
+   ]
+  },
+  "walkers astray in road (% moving)": {
+   "off": 4.069286869284816,
+   "on": 6.845109447634618,
+   "off_median": 4.131523458091724,
+   "on_median": 6.845109447634618,
+   "off_runs": [
+    4.2507105753209835,
+    4.131523458091724,
+    3.82562657444174
+   ],
+   "on_runs": [
+    3.585520672499572,
+    10.104698222769665
+   ]
+  },
+  "walkers backwards (% moving)": {
+   "off": 0.3083777072256777,
+   "on": 1.68241324212524,
+   "off_median": 0.3415738012894411,
+   "on_median": 1.68241324212524,
+   "off_runs": [
+    0.4194844653533274,
+    0.16407485503426464,
+    0.3415738012894411
+   ],
+   "on_runs": [
+    1.1080958842152873,
+    2.2567306000351928
+   ]
+  },
+  "walkers in road off a mapped crossing (% moving)": {
+   "off": 16.980271740202497,
+   "on": 17.95900441385495,
+   "off_median": 16.995255666842382,
+   "on_median": 17.95900441385495,
+   "off_runs": [
+    14.467313535234732,
+    16.995255666842382,
+    19.478246018530378
+   ],
+   "on_runs": [
+    13.641042436719225,
+    22.276966390990673
+   ]
+  },
+  "passing parked cars with under 0.2 m (%)": {
+   "off": 34.33435071732944,
+   "on": 24.16763453348819,
+   "off_median": 34.04255319148936,
+   "on_median": 24.16763453348819,
+   "off_runs": [
+    29.72972972972973,
+    39.23076923076923,
+    34.04255319148936
+   ],
+   "on_runs": [
+    34.92063492063492,
+    13.414634146341465
+   ]
+  },
+  "lane audit: city lane vs painted lane middle over 0.5 m (%)": {
+   "off": 93.82813964809752,
+   "on": 8.925612052730695,
+   "off_median": 93.83347541915316,
+   "on_median": 8.925612052730695,
+   "off_runs": [
+    93.83347541915316,
+    93.81746810598625,
+    93.83347541915316
+   ],
+   "on_runs": [
+    9.0,
+    8.851224105461393
+   ]
+  },
+  "lane audit: within 0.25 m (%)": {
+   "off": 4.807836481484735,
+   "on": 88.53737052730696,
+   "off_median": 4.120488775220233,
+   "on_median": 88.53737052730696,
+   "off_runs": [
+    4.120488775220233,
+    6.182531894013739,
+    4.120488775220233
+   ],
+   "on_runs": [
+    88.5625,
+    88.51224105461394
+   ]
+  },
+  "lane audit: samples compared": {
+   "off": 2685.6666666666665,
+   "on": 1596.5,
+   "off_median": 3519,
+   "on_median": 1596.5,
+   "off_runs": [
+    3519,
+    1019,
+    3519
+   ],
+   "on_runs": [
+    1600,
+    1593
+   ]
+  },
+  "lane audit: city lane on a painted line (m)": {
+   "off": 2692.3333333333335,
+   "on": 165.5,
+   "off_median": 3499,
+   "on_median": 165.5,
+   "off_runs": [
+    3499,
+    1079,
+    3499
+   ],
+   "on_runs": [
+    167,
+    164
+   ]
+  },
+  "lane audit: city lane within 1 m of an island (m)": {
+   "off": 15.333333333333334,
+   "on": 14.0,
+   "off_median": 20,
+   "on_median": 14.0,
+   "off_runs": [
+    20,
+    6,
+    20
+   ],
+   "on_runs": [
+    14,
+    14
+   ]
+  },
+  "heap after GC (MB)": {
+   "off": 2456.6666666666665,
+   "on": 2193.0,
+   "off_median": 2568,
+   "on_median": 2193.0,
+   "off_runs": [
+    2568,
+    2213,
+    2589
+   ],
+   "on_runs": [
+    2060,
+    2326
+   ]
+  },
+  "frames at the end (6 s): fps": {
+   "off": 12.799999999999999,
+   "on": 16.1,
+   "off_median": 12.3,
+   "on_median": 16.1,
+   "off_runs": [
+    12.3,
+    15.9,
+    10.2
+   ],
+   "on_runs": [
+    13.8,
+    18.4
+   ]
+  },
+  "frames at the end (6 s): p95 (ms)": {
+   "off": 116.69999999999999,
+   "on": 108.35,
+   "off_median": 100.1,
+   "on_median": 108.35,
+   "off_runs": [
+    100.1,
+    83.3,
+    166.7
+   ],
+   "on_runs": [
+    116.7,
+    100
+   ]
+  }
+ }
+}

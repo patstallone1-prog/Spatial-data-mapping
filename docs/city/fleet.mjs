@@ -324,6 +324,10 @@ const LANE_SPREAD = [0.55, 1.45];
 const NARROW_WALK_W_M = 2.4;
 //: How far in from the edges of a walk as drawn walkers keep (paveFor, docs/137a).
 const WALK_EDGE_M = 0.35;
+//: And no nearer the kerb than this (as near as the old spread came, PAVE_M x LANE_SPREAD[0]): a
+//: walker going along the kerb's edge at a corner is within a turning car's look for "someone
+//: crossing" (fleet.mjs, PAVE_M + 1 past the box), and the car waited on them -- two minutes, once.
+const WALK_KERB_M = 0.85;
 export class Roster {
   constructor(R, { seed = "district", saved = null, toLonLat = null } = {}) {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
@@ -2372,7 +2376,7 @@ export class City {
     const o = drawnWalk !== null ? (gap < Infinity ? Math.min(drawnWalk, paveOffset(half, gap)) : drawnWalk) : paveOffset(half, gap);
     this._walkOffsets.map.set(key, o);
     // (The walk's own width, for walkers to spread over -- walkBandOf; short of a front built on it.)
-    if (band) this._walkOffsets.map.set(`${key}:band`, { a: band.a, b: gap < Infinity ? Math.min(band.b, half + gap) : band.b, o });
+    if (band) this._walkOffsets.map.set(`${key}:band`, { a: band.a, b: gap < Infinity ? Math.min(band.b, half + gap) : band.b, o, kerb: half });
     if (gap < Infinity) { this.wallFixes ??= {}; this.wallFixes.narrowed = (this.wallFixes.narrowed || 0) + 1; }
     return o;
   }
@@ -2851,13 +2855,13 @@ export class City {
   //: across the pavement (LANE_SPREAD), ``o`` the pavement's line (paveLine).
   walkerLine(half, where, k, o = this.paveLine(half, where)) {
     if (!half) return o;
-    // (Over the walk as laid, kept WALK_EDGE_M in from both its edges and no further out than its
-    // line is in, where the drawn map knows it: a share of the way from the kerb put the near half
+    // (Over the walk as laid, kept WALK_EDGE_M in from both its edges (WALK_KERB_M from the kerb)
+    // and no further out than its line is in, where the drawn map knows it: a share of the way from the kerb put the near half
     // of them on the planting strip between the kerb and the walk -- walkers on "other ground"
     // 6% -> 10% with the map on, 2026-12-18. docs/137a.)
     const band = this.frontLines === false ? null : this.walkBandOf(half, where);
     if (band) {
-      const a = Math.min(band.a + WALK_EDGE_M, band.o), b = Math.min(band.b - WALK_EDGE_M, band.o + (band.o - a));
+      const a = Math.min(Math.max(band.a + WALK_EDGE_M, band.kerb + WALK_KERB_M), band.o), b = Math.min(band.b - WALK_EDGE_M, band.o + (band.o - a));
       if (b - a >= 0.4) return a + (b - a) * ((k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]));
     }
     return half + (o - half) * k;

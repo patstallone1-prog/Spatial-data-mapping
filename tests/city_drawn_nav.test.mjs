@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DRAWN_NAV, DrawnNav } from "../docs/city/drawn-nav.mjs";
-import { BIKE_LANE, DRIVE_LANE, Streets, alongRoute, drawnSeg, laneCount, laneOffset, pavementRoute, setDrawnNav } from "../docs/city/people.mjs";
+import { BIKE_LANE, DRIVE_LANE, Streets, alongRoute, drawnLane, drawnSeg, laneCount, laneOffset, pavementRoute, setDrawnNav } from "../docs/city/people.mjs";
 import { PARK_LANE } from "../docs/city/fleet.mjs";
 import { busSide } from "../docs/city/transit.mjs";
 
@@ -239,4 +239,16 @@ test("walkers spread over the walk as laid, not over the planting strip between 
   assert.ok(Math.abs(band.a - 7.5) < 0.3 && Math.abs(band.b - 10.5) < 0.3, JSON.stringify(band));
   assert.ok(band.mid > 7.5 && band.mid < 10.5);
   assert.equal(typeof City.prototype.walkBandOf, "function");
+});
+
+test("a lane as drawn keeps clear of the cars parked along its kerb", () => {
+  // A 9 m residential street, parked both sides: the paint's lane middle 2.2 m out, the kerb 4.5 m.
+  const seg = { lanes: [2.2], kerb: 4.5, park: 3.4, div: 0 };
+  assert.equal(+drawnLane(seg, 0, "residential", null).toFixed(2), 1.2);
+  // (Not where nobody parks; nor where the lane is already clear.)
+  assert.equal(drawnLane({ ...seg, park: null }, 0, "arterial", false), 2.2);
+  assert.equal(drawnLane({ lanes: [1.8], kerb: 6, park: 4.8, div: 0 }, 0, "residential", null), 1.8);
+  // (Two lanes moved in together, the inner one never over the middle, nor nearer the other than 2.5 m.)
+  const two = { lanes: [4.6, 2.0], kerb: 6.5, park: 5.4, div: 0 };
+  assert.deepEqual([0, 1].map((k) => +drawnLane(two, k, "arterial", true).toFixed(2)), [3.65, 1.15]);
 });
