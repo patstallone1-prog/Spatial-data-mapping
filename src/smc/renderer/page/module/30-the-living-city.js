@@ -681,6 +681,58 @@ function setAppMode(mode, chosen = false) {
         const k = nearestKerbAt(x, z, reach, ax, az);
         return k ? { x: k.x, z: k.z, nx: k.nx, nz: k.nz, ax: k.ax, az: k.az } : null;
       },
+      //: The drawn city's navigation map's makings (docs/city/drawn-nav.mjs, docs/137a), in this
+      //: page's x/z, read once as the district is built: each street drawn with the paint's lane
+      //: layout for it (module 09 laneMarkingProfile, offsets left of the way), the painted lines,
+      //: the bike lanes' bands, the stop bars and the crossings as laid, and the ground's tests.
+      //: Null where no region is drawn under the walker.
+      drawnNav: () => {
+        const g = window.kerbside?.activeGuest;
+        if (!g?.ready || !g.api?.cityWays || !g.api.cityLaneLayout) return null;
+        const W = g.window, H = W?.kerbsideIslandHooks?.();
+        if (!H) return null;
+        const sx = g.sx < 0 ? -1 : 1, X = (x, z) => [g.ox + x * g.sx, g.oz + z];
+        const t0 = performance.now(), ways = [];
+        for (const way of g.api.cityWays() || []) {
+          if (way.kind !== "street" || way.tunnel_kind === "underground" || !Array.isArray(way.points) || way.points.length < 2) continue;
+          let layout = null;
+          try { layout = g.api.cityLaneLayout(way); } catch { layout = null; }
+          const P = layout?.profile;
+          if (!P || !(P.road > 0)) continue;
+          // (A mirrored frame swaps the way's left and right.)
+          const prof = sx > 0 ? { ...P } : { ...P, left: -P.right, right: -P.left, forward: P.backward, backward: P.forward };
+          const sign = typeof H.onewaySign === "function" ? H.onewaySign(way) : way.osm_oneway === "yes" ? 1 : way.osm_oneway === "-1" ? -1 : 0;
+          ways.push({ id: way.osm_id ?? null, pts: way.points.map(([lon, lat]) => { const [x, y] = g.api.cityXY(lon, lat); return X(x, -y); }), profile: prof, oneway: sign });
+        }
+        const lines = (H.paintedLines || []).map((r) => { const xz = new Float32Array(r.xz.length); for (let i = 0; i < r.xz.length; i += 2) { const [x, z] = X(r.xz[i], r.xz[i + 1]); xz[i] = x; xz[i + 1] = z; } return { kind: r.key, xz }; });
+        const bikeBands = (H.bikeBands || []).map((b) => { const [x, z] = X(b.x, b.z); return { x, z, ux: b.ux * g.sx, uz: b.uz, along: b.along, across: b.across }; });
+        const barsOf = (legends) => (legends || []).filter((c) => c.kind === "bar" && Array.isArray(c.corners) && c.corners.length === 4).map((c) => {
+          const [p0, p1, p2, p3] = c.corners, [ax, az] = X((p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2), [bx, bz] = X((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2);
+          return { x: (ax + bx) / 2, z: (az + bz) / 2, ax, az, bx, bz };
+        });
+        const bars = barsOf(H.legends);
+        const crossings = (H.crossings || []).map((p) => { const [x, z] = X(p.x, p.z); return { x, z, ux: Math.cos(p.bearing) * g.sx, uz: Math.sin(p.bearing), length: p.length, width: p.width || 3.7 }; });
+        // (The ground's tests asked of the region drawn now: the region round you is built again as
+        // you go -- another window, its own grids -- and the first one's answered "no" everywhere
+        // once it was let go. Its hooks kept by window: the hooks object is made afresh each ask.)
+        let hooksWin = null, hooks = null;
+        const now = () => {
+          const cur = window.kerbside?.activeGuest;
+          if (!cur?.ready) return null;
+          if (cur.window !== hooksWin) { hooksWin = cur.window; hooks = hooksWin?.kerbsideIslandHooks?.() || null; }
+          return hooks ? { g: cur, H: hooks } : null;
+        };
+        const ask = (x, z, fn) => { const n = now(); if (!n) return null; return fn(n.H, (x - n.g.ox) / n.g.sx, z - n.g.oz); };
+        return {
+          ways, lines, bikeBands, bars, crossings, read_ms: Math.round(performance.now() - t0),
+          // (The stop bars are laid after the district is built -- the paint plan settles last:
+          // asked for again until there are some.)
+          later: () => { const n = now(); return { bars: n ? barsOf(n.g.window?.kerbsideIslandHooks?.()?.legends) : [] }; },
+          roadAt: (x, z) => ask(x, z, (h, gx, gz) => (h.insideCarriageway ? Boolean(h.insideCarriageway(gx, gz, 0)) : null)),
+          walkAt: (x, z) => ask(x, z, (h, gx, gz) => typeof h.pavementTopAt === "function" && h.pavementTopAt(gx, gz) !== undefined),
+          junctionAt: (x, z) => ask(x, z, (h, gx, gz) => Boolean((typeof h.insideJunctionBox === "function" && h.insideJunctionBox(gx, gz)) || (typeof h.insideIntersection === "function" && h.insideIntersection(gx, gz)))),
+        };
+      },
       kerbParking: (x, z, ax, az, halfLen, kind) => {
         const g = guestUnder(x, z);
         if (g?.ready) return g.api.kerbParking ? g.api.kerbParking(...hostToGuest(g, x, z), ax, az, halfLen, kind) : null;

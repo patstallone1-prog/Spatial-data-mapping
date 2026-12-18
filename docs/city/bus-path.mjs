@@ -23,7 +23,7 @@
 // Pure: no three.js, no page. The carriageway as drawn is people.mjs carriagewayAt (null in node:
 // the streets' own widths are used, as a ribbon each).
 
-import { LANE, carriagewayAt, carriagewayGen, islandAt, laneIslandsGen, laneOffset, lanePlan, laneCount } from "./people.mjs";
+import { LANE, carriagewayAt, carriagewayGen, drawnSeg, islandAt, laneIslandsGen, laneOffset, lanePlan, laneCount } from "./people.mjs";
 
 //: A long vehicle's body: length, width, wheelbase, front overhang (m), from the makers' figures
 //: where it is a kind the city draws (a New Flyer XT40 for Muni's 40-foot bus, an Isuzu NPR-type
@@ -224,6 +224,9 @@ export function busPath(route, body, stands = []) {
       for (let v = i + 1; v < n - 1 && route.s[v] - route.s[i + 1] < 90; v += 1) if (plan.turn[v]) { if (plan.turn[v] < 0) j = lanes - 1; break; }
     }
     lane[i] = laneOffset(half, cls, park, i, route, j);
+    // (As drawn -- docs/137a: the kerb lane painted; in to the kerb drawn where a parking lane is.)
+    const d = drawnSeg(route, i);
+    if (d) { const l0 = j === 0 ? lane[i] : laneOffset(half, cls, park, i, route, 0); kerb[i] = d.park !== null && d.park !== undefined ? Math.max(l0, d.kerb - BUS_KERB_DEFAULT) : l0; continue; }
     const l0 = LANE(half, cls, park), parked = park === true || (park === null && cls === "residential");
     kerb[i] = parked ? Math.max(l0, half - BUS_KERB_DEFAULT) : l0;
   }

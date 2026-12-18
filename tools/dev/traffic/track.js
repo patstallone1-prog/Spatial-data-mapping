@@ -19,8 +19,10 @@ else if (K.xy) { const [x, y] = K.xy(-122.43614, 37.80074); centre = { x, z: -y 
 K.goTo({ x: centre.x + 6, z: centre.z + 6 }, { travel: true }); await kb.sleep(30000);
 // (``window.__trackHour``: the clock held at that hour -- the same traffic for two runs. Not the default.)
 if (window.__trackHour != null && c.time?.hold) { c.time.hold(Number(window.__trackHour)); await kb.sleep(20000); }
-const G = typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest, api = G?.api || {};
-const roadAt = (x, z) => (api.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : true);
+// (Asked of the region drawn now: the region round you is built again as you go -- another window,
+// its own grids -- and the first one's answers are "no" everywhere once it is let go. 2026-12-18.)
+const guestNow = () => (typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest);
+const roadAt = (x, z) => { const G = guestNow(), api = G?.api; return api?.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : true; };
 const D = c.district.drivers;
 const wrap = (a) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;

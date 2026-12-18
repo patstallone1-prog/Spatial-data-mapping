@@ -19,7 +19,8 @@ import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt } from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt, drawnNav, drawnSeg } from "./people.mjs";
+import { DRAWN_NAV } from "./drawn-nav.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
 import { blockAt, categoryOf, drawAt, outgoingOf } from "./blocks.mjs";
@@ -2357,6 +2358,8 @@ export class City {
     // own half width is the map's, and a street with a cycle lane, a slip lane or an island
     // along it is wider than that on one side.
     half = this.kerbOffset(half, where, nx, nz, ends, span);
+    // (As drawn -- docs/137a: the middle of the walk laid beside the kerb drawn, where it is laid.)
+    const nav = drawnNav(), drawnWalk = nav ? nav.walkLine(where, half) : null;
     let gap = Infinity;
     for (let k = 0; k < n; k += 1) {
       const t = ends + span * (k + 0.5) / n, x = where.x + where.ux * t, z = where.z + where.uz * t;
@@ -2364,7 +2367,7 @@ export class City {
         if (this.footprintAt(x + nx * (half + d), z + nz * (half + d))) { gap = d - FRONT_SCAN.step_m / 2; break; }
       }
     }
-    const o = paveOffset(half, gap);
+    const o = drawnWalk !== null ? (gap < Infinity ? Math.min(drawnWalk, paveOffset(half, gap)) : drawnWalk) : paveOffset(half, gap);
     this._walkOffsets.map.set(key, o);
     if (gap < Infinity) { this.wallFixes ??= {}; this.wallFixes.narrowed = (this.wallFixes.narrowed || 0) + 1; }
     return o;
@@ -3485,7 +3488,14 @@ const HARD_HOLD = /light|stop sign|you|someone|giving way|way out|pulling out|ba
 //: ... or something its own way shows it would drive into: braked for whatever is behind it.
 const SEEN_AHEAD = /in its way|letting one in|in the lane|coming across/;
 //: Where a car that has arrived stands: in the parking lane, off the way of the traffic.
-export const PARK_LANE = (half, cls) => (cls === "service" ? 0 : Math.max(2.4, half - 1.0));
+//: (As drawn where the drawn city knows the stretch -- docs/137a: the parking lane painted, else a
+//: car's half width and a hand in from the kerb drawn, never inside the kerb lane.)
+export const PARK_LANE = (half, cls, park = null, i = 0, route = null) => {
+  if (cls === "service") return 0;
+  const d = route ? drawnSeg(route, i) : null;
+  if (d) return d.park !== null && d.park !== undefined ? d.park : Math.max(d.lanes[0], d.kerb - 1.1);
+  return Math.max(2.4, half - 1.0);
+};
 //: The light a car approaching ``node`` from ``bearing`` sees at ``tsec``: "green", "amber", "red".
 export function signalAt(streets, node, bearing, tsec, T = TRAFFIC) {
   // (One junction, one set of lights: its nodes -- people.mjs junctions -- share a phase.)
@@ -3661,7 +3671,7 @@ export class Drivers {
             // up it stopped for it and the two waited on each other: swung out by ``dodge``, which
             // it is steered back in from as it goes, a metre at a time. The page draws it there.)
             const half = c.route.halves?.[0] ?? 0, cls = c.route.classes?.[0];
-            const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[0] ?? null, 0, c.route, st.lane ?? 0);
+            const out = PARK_LANE(half, cls, c.route.parks?.[0] ?? null, 0, c.route) - laneOffset(half, cls, c.route.parks?.[0] ?? null, 0, c.route, st.lane ?? 0);
             if (out > 0.3) { st.dodge = out; st.dodgeTo = out; st.pulledOut = true; }
           }
         }
@@ -3825,7 +3835,7 @@ export class Drivers {
         // in the lane at its cruising speed on top of a car turning in (as its trips began).
         if (st.d < 6 && !c.bike && !st.pull && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
           const i0 = segOf(c.route, st.d), half = c.route.halves[i0] ?? 0, cls = c.route.classes?.[i0];
-          const out = PARK_LANE(half, cls) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
+          const out = PARK_LANE(half, cls, c.route.parks?.[i0] ?? null, i0, c.route) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
           if (out > 0.8) {
             st.dodge = out; st.dodgeTo = 0; st.v = 0; st.startHold = tsec;
             p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
@@ -5169,6 +5179,31 @@ export class Drivers {
   //: side street's crosswalk, its turn signalled in the middle of the block (the owner, 2026-12-14:
   //: "the top car in a line must drive all the way up to a few feet behind the crosswalk").
   stopLine(node, c, inU = null) {
+    // (As drawn -- docs/137a: its nose a little short of the stop bar painted across its way in,
+    // or of the crossing drawn there where no bar is.)
+    const nav = inU ? drawnNav() : null;
+    if (nav) {
+      // (Kept by node and way in, as acrossOf is: asked for every car near a junction every frame.)
+      const key = node * 64 + ((Math.round(Math.atan2(inU[0], inU[1]) * 8 / Math.PI) + 32) & 63);
+      if (!nav.barCount) nav.pullLater();
+      if (this.drawnStopsFor !== nav || this.drawnStopsBars !== nav.barCount) { this.drawnStops = new Map(); this.drawnStopsFor = nav; this.drawnStopsBars = nav.barCount; }
+      let back = this.drawnStops.get(key);
+      if (back === undefined) {
+        const A = this.streets.nodes[node];
+        let half = 0;
+        for (const e of this.streets.edges[node] || []) { const B = this.streets.nodes[e.to], L = Math.hypot(B.x - A.x, B.z - A.z) || 1; if (((B.x - A.x) * inU[0] + (B.z - A.z) * inU[1]) / L < -0.82) half = Math.max(half, e.half || 0); }
+        back = A ? nav.stopBefore(A.x, A.z, inU[0], inU[1], half || 6) : null;
+        this.drawnStops.set(key, back);
+      }
+      // (Only a bar about where the junction's own line is -- from 3 m nearer the node to 8 m further
+      // back: a bar read 20 and 30 m back was another junction's, or a legend's, and a car stopped
+      // at it half a block short. docs/137a.)
+      if (back !== null) {
+        const box = globalThis.__kerbsideStopLine1214 !== false ? this.acrossOf(node, inU) : this.boxOf(node), own = box - 1.5 + PAVE_M + 1.6;
+        const nose = back + DRAWN_NAV.bar_gap_m;
+        if (nose - own >= -DRAWN_NAV.bar_nearer_m && nose - own <= DRAWN_NAV.bar_further_m) return Math.max(this.T.stop_line_m, nose + c.length / 2);
+      }
+    }
     const box = inU && globalThis.__kerbsideStopLine1214 !== false ? this.acrossOf(node, inU) : this.boxOf(node);
     return Math.max(this.T.stop_line_m, box - 1.5 + PAVE_M + 1.6 + c.length / 2);
   }

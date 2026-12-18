@@ -20,9 +20,10 @@ const me0 = K.avatar?.position;
 if (!centre) centre = { x: me0.x, z: me0.z };
 else { K.goTo({ x: centre.x + 6, z: centre.z + 6 }, { travel: true }); await kb.sleep(25000); }
 if (window.__auditHour != null && c.time?.hold) { c.time.hold(Number(window.__auditHour)); await kb.sleep(20000); }
-const G = typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest;
-const api = G?.api || {};
-const roadAt = (x, z) => (api.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : false);
+// (Asked of the region drawn now: the region round you is built again as you go -- another window,
+// its own grids -- and the first one's answers are "no" everywhere once it is let go. 2026-12-18.)
+const guestNow = () => (typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest);
+const roadAt = (x, z) => { const G = guestNow(), api = G?.api; return api?.insideCarriageway ? Boolean(api.insideCarriageway((x - G.ox) / G.sx, z - G.oz, 0)) : false; };
 // The mapped crossings, by square.
 const crossCells = new Map();
 for (const pts of c.district.streets?.crosswalks || []) for (let i = 0; i + 1 < pts.length; i += 1) {

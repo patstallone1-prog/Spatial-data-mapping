@@ -2212,6 +2212,10 @@ window.kerbsideIslandHooks = () => ({
   crosswiseAt: typeof crosswiseCarriagewayAt === "function" ? (x, z, bearing) => crosswiseCarriagewayAt(x, z, bearing, 0.2, null, false) : () => false,
   legends: typeof streetPaintStats !== "undefined" ? streetPaintStats.laid || [] : [],
   transfer: typeof kbTransferStats !== "undefined" ? kbTransferStats : null,
+  // (For the living city's navigation map, docs/137a: the bike lanes' bands as laid, and the
+  // mapped crossings as drawn -- each one's pose, {x, z, bearing, length, width}. Read only.)
+  bikeBands: typeof paintedBikeBands !== "undefined" ? paintedBikeBands : [],
+  crossings: typeof mappedCrossingGrid !== "undefined" ? [...new Set([...mappedCrossingGrid.values()].flat())] : [],
 });
 //: Whether a surveyed island lies on the segment from (ax, az) to (bx, bz), looked at every
 //: 0.4 m (the narrowest island the survey keeps is wider than that).
