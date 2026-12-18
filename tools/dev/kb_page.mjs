@@ -44,6 +44,8 @@ import { acquireHeavyLock, requireDisk } from "./heavy_lock.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LIVE = "https://spatial-data-mapping.vercel.app";
+// A /store/ request to the live site: how long one try may take (ms), and how many tries.
+const STORE_TRY_MS = 90000, STORE_TRIES = 3;
 const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure", "profile-stop"]);
 const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready", "init"]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -88,8 +90,17 @@ export function staticServer(docs, { store = true, live = LIVE } = {}) {
           response.writeHead(200, { "content-type": TYPES[path.extname(local).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" }).end(fs.readFileSync(local));
           return;
         }
-        const upstream = await fetch(live + url.pathname + url.search);
-        const body = Buffer.from(await upstream.arrayBuffer());
+        // (Each try is given STORE_TRY_MS and tried again a few times: a request to the live site
+        // that never answered held a City load at "Fetching the streets" or "Building the
+        // streets" for the whole run -- 12-18, a dozen runs lost.)
+        let upstream = null, body = null, lastError = null;
+        for (let attempt = 0; attempt < STORE_TRIES && !body; attempt += 1) {
+          try {
+            upstream = await fetch(live + url.pathname + url.search, { signal: AbortSignal.timeout(STORE_TRY_MS) });
+            body = Buffer.from(await upstream.arrayBuffer());
+          } catch (error) { lastError = error; upstream = null; body = null; }
+        }
+        if (!body) throw lastError || new Error("store fetch failed");
         response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/octet-stream", "cache-control": "no-store" }).end(body);
         return;
       }
