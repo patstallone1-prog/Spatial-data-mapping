@@ -13,6 +13,8 @@
 //   --size 1440x872         viewport
 //   --settle 20             seconds to wait after the world is ready
 //   --timeout 600           seconds to wait for the world before giving up
+//   --init "<js>"           run in every frame before the page's own scripts (a kill switch to
+//                           compare against: --init "globalThis.__kerbsideLanes1217 = false")
 //   --ready "<expression>"  what "ready" means instead of "the world is built": for the light
 //                           one-feature sheets, e.g. --page city/car-sheet.html --ready "window.sheetReady"
 //   --no-store              answer /store/* with 404 instead of fetching it from the live site
@@ -43,11 +45,11 @@ import { acquireHeavyLock, requireDisk } from "./heavy_lock.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LIVE = "https://spatial-data-mapping.vercel.app";
 const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure", "profile-stop"]);
-const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready"]);
+const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready", "init"]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function parseArgs(argv) {
-  const options = { mode: "city", page: "app-model.html", query: "", docs: path.join(ROOT, "docs"), size: "1440x872", settle: 20, timeout: 600, max: 2400, ready: "", store: true, console: false, steps: [] };
+  const options = { mode: "city", page: "app-model.html", query: "", docs: path.join(ROOT, "docs"), size: "1440x872", settle: 20, timeout: 600, max: 2400, ready: "", init: "", store: true, console: false, steps: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i].replace(/^--/, "");
     if (!argv[i].startsWith("--")) throw new Error(`unexpected argument ${argv[i]}`);
@@ -234,7 +236,8 @@ async function run(options) {
     await front();
     keepFront = setInterval(front, 4000);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("kerbside:mode", ${JSON.stringify(options.mode)}); localStorage.setItem("kerbside:mode-chosen", ${JSON.stringify(options.mode)}); } catch {}
-      window.kb = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };` });
+      window.kb = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
+      ${options.init ? `try { ${options.init} } catch {}` : ""}` });
     const query = ["home=0", options.query].filter(Boolean).join("&");
     const started = Date.now();
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/${options.page}?${query}` });

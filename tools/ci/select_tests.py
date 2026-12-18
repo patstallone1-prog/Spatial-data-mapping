@@ -94,7 +94,8 @@ RULES = [
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
-    (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs"]),
+    (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs"]),
+    (["tools/dev/lane_audit/*"], ["tests/lanes_islands.test.mjs"]),
     # The grip engine's stored wraps (docs/130): the tool writes docs/city/grips.json, the tests read it.
     (["tools/build_grip_data.mjs"], ["tests/city_grip_solve.test.mjs", "tests/city_grip.test.mjs"]),
     # The street data tools of docs/127-129: what they built is what the test reads.

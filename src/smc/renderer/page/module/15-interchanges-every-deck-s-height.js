@@ -1687,7 +1687,10 @@ function kbStaleIslandAt(x, z) {
   }
   if (!inEvidence && !(band && typeof insideCarriageway === "function" && insideCarriageway(x, z, 0.1))) return false;
   // (Nor on any island laid: the twin dividers' pieces as well, module 16 joinedIslandAt.)
-  if (typeof joinedIslandAt === "function" && joinedIslandAt(x, z, KB_STALE_SLACK_M)) return false;
+  // (Asked while the streets are painted too, before module 16 has its list: docs/136a.)
+  let joined = false;
+  try { joined = typeof joinedIslandAt === "function" && joinedIslandAt(x, z, KB_STALE_SLACK_M); } catch { joined = false; }
+  if (joined) return false;
   const near = kbNearestIsland(x, z, KB_STALE_SLACK_M);
   return !near;
 }
@@ -1964,6 +1967,145 @@ function kbBuiltIslandAt(x, z) {
   }
   return null;
 }
+//: Whether a line of the lanes' paint may lie at (x, z) (docs/136a): on a carriageway ``slack`` in
+//: from its edge, or where an island was said to be and is not -- the strip the island built left
+//: between its kerb and the ring's, roadway now -- and never on an island built. (The carriageway
+//: alone is the survey's ring's: lines ran up to where the island used to be drawn and stopped.)
+function kbLanePaintGround(x, z, slack = 0) {
+  if (globalThis.__kerbsideLanes1217 === false) return insideCarriageway(x, z, slack);
+  if (kbBuiltIslandAt(x, z)) return false;
+  return insideCarriageway(x, z, slack) || kbStaleIslandAt(x, z);
+}
+//: The probe kbLineToNoses reads a line's way on by (x/z): "island" within the paint's clearance
+//: of an island built (or a divider laid), "road" on the roadway as the islands built leave it (a
+//: carriageway, the strip an island left, the fill's asphalt), "stop" in a junction, on a crossing,
+//: in a street across the line's heading (``bearing``, x/z radians), or off the road.
+function kbNoseProbe(bearing, way = null) {
+  return (x, z) => {
+    if (islandNearPaint(x, z, ISLAND_PAINT.clear_m, kbNoseIslands())) return "island";
+    if ((typeof insideIntersection === "function" && insideIntersection(x, z)) || (typeof insideJunctionBox === "function" && insideJunctionBox(x, z))
+        || (typeof onMappedCrossing === "function" && onMappedCrossing(x, z))
+        || (typeof crosswiseCarriagewayAt === "function" && crosswiseCarriagewayAt(x, z, bearing, 0.2, way, false))) return "stop";
+    return kbLanePaintGround(x, z, MARK_W / 2) || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) ? "road" : "stop";
+  };
+}
+//: The islands built, and the dividers once module 16 has laid them.
+function kbNoseIslands() {
+  const dividers = kbLaidDividerShapes();
+  return dividers.length ? (kbNoseIslands.all ||= [...SURVEYED_ISLANDS, ...dividers]) : SURVEYED_ISLANDS;
+}
+//: Whether (x, z), on a line heading (ux, uz) (x/z), lies in a median opening (kbMedianOpening),
+//: against the islands built near it. Safe to ask before the islands are built (false then).
+function kbOpeningAt(x, z, ux, uz) {
+  if (globalThis.__kerbsideLanes1217 === false || globalThis.__kerbsideOpenings1217 === false) return false;
+  let list;
+  try { list = kbNoseIslands(); } catch { return false; }
+  const r = KB_OPENING.reach_m + 1;
+  const near = list.filter((s) => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
+  if (near.length < 1) return false;
+  kbOpeningStats.asked += 1;
+  const L = Math.hypot(ux, uz) || 1;
+  const bearing = Math.atan2(uz, ux);
+  const crossAt = typeof crosswiseCarriagewayAt === "function" ? (px, pz) => crosswiseCarriagewayAt(px, pz, bearing, 0.2, null, false) : null;
+  const open = kbMedianOpening(x, z, ux / L, uz / L, (px, pz) => islandNearPaint(px, pz, KB_OPENING.side_m, near), KB_OPENING, crossAt);
+  if (open) kbOpeningStats.open += 1;
+  return open;
+}
+window.kerbsideOpenings = () => ({ ...kbOpeningStats });
+//: (For checks: how kbOpeningAt reads (x, z) heading (ux, uz): the island at it, ahead and behind.)
+window.kerbsideOpeningWhy = (x, z, ux, uz) => {
+  const list = kbNoseIslands(), L = Math.hypot(ux, uz) || 1, at = (px, pz) => islandNearPaint(px, pz, KB_OPENING.side_m, list);
+  const first = (sign) => { for (let d = 0.5; d <= 30; d += 0.5) { const s = at(x + sign * ux / L * d, z + sign * uz / L * d); if (s) return { d, n: s.ring?.length, box: [s.x0, s.z0, s.x1, s.z1].map((v) => +v.toFixed(1)) }; } return null; };
+  const self = at(x, z);
+  return { open: kbOpeningAt(x, z, ux, uz), self: self ? { n: self.ring?.length, box: [self.x0, self.z0, self.x1, self.z1].map((v) => +v.toFixed(1)) } : null, ahead: first(1), behind: first(-1) };
+};
+//: A piece of the lanes' paint (lon/lat) as the runs of it out of the median openings
+//: (kbOpeningAt), each at least 2 m: asked where the line is painted -- a median-edge line is
+//: offset from its half's own line into the gap, where the half's line passes no island.
+function kbRunsOutOfOpenings(points) {
+  if (!points || points.length < 2 || globalThis.__kerbsideLanes1217 === false || globalThis.__kerbsideOpenings1217 === false) return [points];
+  // (Most pieces lie nowhere near an island: asked of their box first.)
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [lon, lat] of points) { const [x, y] = xy(lon, lat); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, -y); z1 = Math.max(z1, -y); }
+  let list; try { list = kbNoseIslands(); } catch { return [points]; }
+  const r = KB_OPENING.reach_m + 1;
+  if (!list.some((s) => s.x1 > x0 - r && s.x0 < x1 + r && s.z1 > z0 - r && s.z0 < z1 + r)) return [points];
+  points = densifyWay(points, KB_OPENING.step_m);
+  const xz = points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  const runs = []; let run = [];
+  const flush = () => { if (run.length >= 2 && wayLength(run) > 2.0) runs.push(run); run = []; };
+  for (let i = 0; i < xz.length; i += 1) {
+    const a = xz[Math.max(0, i - 1)], b = xz[Math.min(xz.length - 1, i + 1)];
+    if (kbOpeningAt(xz[i][0], xz[i][1], b[0] - a[0], b[1] - a[1])) flush();
+    else run.push(points[i]);
+  }
+  flush();
+  return runs;
+}
+//: A piece of the lanes' paint (lon/lat) carried on to the island it heads for (kbLineToNoses).
+function kbPaintToNoses(points, way = null) {
+  if (globalThis.__kerbsideLanes1217 === false || !points || points.length < 2 || !SURVEYED_ISLANDS.length) return points;
+  const xz = points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+  // (Most lines end nowhere near an island: asked of their ends' boxes first.)
+  const r = KB_NOSE.reach_m + 1, ends = [xz[0], xz[xz.length - 1]];
+  if (!kbNoseIslands().some((s) => ends.some(([x, z]) => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r))) return points;
+  const out = kbLineToNoses(xz, (ux, uz) => kbNoseProbe(Math.atan2(uz, ux), way));
+  if (out === xz || out.length === xz.length) return points;
+  // (Never on into a median opening: the line would cross the gap the streets across go through.)
+  for (const [tip, end] of [[out[0], xz[0]], [out[out.length - 1], xz[xz.length - 1]]]) {
+    if (tip === end) continue;
+    if (kbOpeningAt((tip[0] + end[0]) / 2, (tip[1] + end[1]) / 2, tip[0] - end[0], tip[1] - end[1])) return points;
+  }
+  return out.map(([x, z]) => lonLatFromXZ(x, z));
+}
+//: The fill's lines (module 16, x/z segments) clear of the junctions, as the lanes' own lines are
+//: (markingRunsClearOfJunctions): not in a junction's reach, on a crossing, or across a street that
+//: crosses them -- in a gap between two islands where the cross street's traffic goes through
+//: (Cervantes and Alhambra over Fillmore) a yellow pair lay across its lanes. docs/136a.
+function kbFillLinesClearOfJunctions(list) {
+  if (globalThis.__kerbsideLanes1217 === false || !list.length) return list;
+  return list.filter(([a, b]) => {
+    const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, bearing = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    return !(kbOpeningAt(x, z, b[0] - a[0], b[1] - a[1]) || (typeof insideIntersection === "function" && insideIntersection(x, z)) || (typeof onMappedCrossing === "function" && onMappedCrossing(x, z))
+      || (typeof crosswiseCarriagewayAt === "function" && crosswiseCarriagewayAt(x, z, bearing, 0.2, null, false)));
+  });
+}
+//: The fill's lines (x/z segments) out of the median openings, asked again once they are cut at the
+//: islands: a segment over an island and on into the gap had its middle on the island, and the
+//: piece the cut left lay in the gap (kbMedianOpening).
+function kbFillLinesOutOfOpenings(list) {
+  if (globalThis.__kerbsideLanes1217 === false || !list.length) return list;
+  return list.filter(([a, b]) => !kbOpeningAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, b[0] - a[0], b[1] - a[1]));
+}
+//: The lines across the roadway filled to the kerbs (module 16, x/z segments [[a, b]...]) carried on
+//: to the islands' noses at the ends of their runs: an end no other segment of the line shares.
+function kbFillLinesToNoses(list) {
+  if (globalThis.__kerbsideLanes1217 === false || !list.length || !SURVEYED_ISLANDS.length) return list;
+  const key = ([x, z]) => `${Math.round(x * 20)}:${Math.round(z * 20)}`;
+  const degree = new Map();
+  for (const [a, b] of list) for (const p of [a, b]) degree.set(key(p), (degree.get(key(p)) || 0) + 1);
+  const out = list.slice();
+  for (const [a, b] of list) for (const [q, e] of [[a, b], [b, a]]) {
+    if (degree.get(key(e)) !== 1) continue;
+    const r = KB_NOSE.reach_m + 1;
+    if (!kbNoseIslands().some((s) => e[0] > s.x0 - r && e[0] < s.x1 + r && e[1] > s.z0 - r && e[1] < s.z1 + r)) continue;
+    const line = kbLineToNoses([q, e], (ux, uz) => kbNoseProbe(Math.atan2(uz, ux)), KB_NOSE, [false]);
+    if (line.length > 2 && !kbOpeningAt((e[0] + line[2][0]) / 2, (e[1] + line[2][1]) / 2, line[2][0] - e[0], line[2][1] - e[1])) out.push([e, line[2]]);
+  }
+  return out;
+}
+window.kerbsideLaneNoses = () => ({ ...kbNoseStats, carried_m: +kbNoseStats.carried_m.toFixed(1) });
+//: (For checks: what the probe reads, step by step, from (x, z) heading (ux, uz).)
+window.kerbsideNoseProbe = (x, z, ux, uz, reach = KB_NOSE.reach_m) => {
+  const bearing = Math.atan2(uz, ux), out = [];
+  for (let d = KB_NOSE.step_m; d <= reach; d += KB_NOSE.step_m) {
+    const px = x + ux * d, pz = z + uz * d;
+    out.push([+d.toFixed(2), kbNoseProbe(bearing)(px, pz), Boolean(islandNearPaint(px, pz, ISLAND_PAINT.clear_m, kbNoseIslands())),
+      typeof insideIntersection === "function" && insideIntersection(px, pz), insideJunctionBox(px, pz), onMappedCrossing(px, pz),
+      crosswiseCarriagewayAt(px, pz, bearing, 0.2, null, false), insideCarriageway(px, pz, MARK_W / 2), kbStaleIslandAt(px, pz), roadFillAreaAt(px, pz), Boolean(kbBuiltIslandAt(px, pz))]);
+  }
+  return out;
+};
 //: The roadway as the islands built leave it: a carriageway (``slack`` in from its edge), a
 //: junction's box, or where an island was said to be and is not -- and never an island built.
 function kbRoadwayAt(x, z, slack = 0.1) {
@@ -2062,6 +2204,13 @@ window.kerbsideIslandHooks = () => ({
   nearestCarriagewaySegment: typeof nearestCarriagewaySegment === "function" ? nearestCarriagewaySegment : () => null,
   root: groups.streets.parent,
   plates: typeof SIGN_PLATES_LAID !== "undefined" ? SIGN_PLATES_LAID : [],
+  // (The lines of paint laid, the arrows and the stop lines: tools/dev/lane_audit, docs/136a.)
+  paintedLines: typeof KB_PAINTED_LINES !== "undefined" ? KB_PAINTED_LINES : [],
+  arrows: typeof paintedArrows !== "undefined" ? paintedArrows : [],
+  insideIntersection: typeof insideIntersection === "function" ? insideIntersection : () => false,
+  onMappedCrossing: typeof onMappedCrossing === "function" ? onMappedCrossing : () => false,
+  crosswiseAt: typeof crosswiseCarriagewayAt === "function" ? (x, z, bearing) => crosswiseCarriagewayAt(x, z, bearing, 0.2, null, false) : () => false,
+  legends: typeof streetPaintStats !== "undefined" ? streetPaintStats.laid || [] : [],
   transfer: typeof kbTransferStats !== "undefined" ? kbTransferStats : null,
 });
 //: Whether a surveyed island lies on the segment from (ax, az) to (bx, bz), looked at every
@@ -2184,7 +2333,9 @@ function kbPaintAroundIslands(points, kind = "lane") {
     for (let k = i; k < n && st[k] - st[i] <= P.lead_m; k += 1) off[k] = 1;
   }
   const out = xz.map(([x, z], i) => [x + nx[i] * led[i], z + nz[i] * led[i]]);
-  const keep = out.map(([x, z], i) => !off[i] && (!led[i] || (!islandNearPaint(x, z, P.clear_m * 0.5, near) && insideCarriageway(x, z, MARK_W / 2))));
+  // (On the roadway as the islands built leave it, where the page knows it: kbLanePaintGround.)
+  const ground = typeof kbLanePaintGround === "function" ? kbLanePaintGround : insideCarriageway;
+  const keep = out.map(([x, z], i) => !off[i] && (!led[i] || (!islandNearPaint(x, z, P.clear_m * 0.5, near) && ground(x, z, MARK_W / 2))));
   for (let i = 1; i < n; i += 1) { const dl = st[i] - st[i - 1]; if (led[i]) islandPaintStats.deflected_m += dl; if (!keep[i]) islandPaintStats.cut_m += dl; }
   const lonLat = ([x, z]) => [midLon + x / metersPerLon, midLat - z / metersPerLat];
   const runs = [];
@@ -2273,6 +2424,82 @@ function kbSegmentsOffIslands(segments, clear = 0.1, islands = SURVEYED_ISLANDS)
   }
   return out;
 }
+//: ---- lines to the islands' noses (pure; tests/lanes_islands.test.mjs) ----
+// (docs/136a) A line of the lanes' paint that ends with an island's nose straight ahead of it, over
+// the roadway as the islands built leave it, is carried on to the nose: it had stopped where the
+// island used to be drawn (the carriageways and their kerbs are the survey's rings', module 08),
+// or a few metres short of where it stands now, with bare asphalt between -- a lane that ended
+// nowhere. Not through a junction, a crossing or a cross street, nor off the road: the probe says.
+const KB_NOSE = { reach_m: 10, step_m: 0.25, least_m: 0.4, back_m: 2 };
+const kbNoseStats = { ends: 0, carried: 0, carried_m: 0 };
+//: How far on from (x, z), heading (ux, uz), the line can be carried to meet an island:
+//: ``probe(x, z)`` is "island" within the paint's clearance of one, "road" on the roadway, anything
+//: else where it must stop. The distance to the last point on the road before the island, or 0.
+function kbNoseAhead(x, z, ux, uz, probe, P = KB_NOSE) {
+  let last = 0;
+  for (let d = P.step_m; d <= P.reach_m + 1e-9; d += P.step_m) {
+    const what = probe(x + ux * d, z + uz * d);
+    if (what === "island") return last >= P.least_m ? last : 0;
+    if (what !== "road") return 0;
+    last = d;
+  }
+  return 0;
+}
+//: A line (x/z points) with each end carried on to the island's nose it heads for (kbNoseAhead),
+//: or the same line. ``probeFor(ux, uz)`` gives the probe for a heading (the cross streets are read
+//: across it); ``ends``: the start's (true) and the end's (false) to try.
+function kbLineToNoses(xz, probeFor, P = KB_NOSE, ends = [true, false]) {
+  if (!xz || xz.length < 2) return xz;
+  let out = xz;
+  for (const atStart of ends) {
+    const n = out.length, e = atStart ? out[0] : out[n - 1];
+    // Its heading out of the end, read over the last ``back_m``.
+    let k = atStart ? 1 : n - 2;
+    while (k > 0 && k < n - 1 && Math.hypot(out[k][0] - e[0], out[k][1] - e[1]) < P.back_m) k += atStart ? 1 : -1;
+    const q = out[k], L = Math.hypot(e[0] - q[0], e[1] - q[1]);
+    if (!(L > 0.2)) continue;
+    const ux = (e[0] - q[0]) / L, uz = (e[1] - q[1]) / L;
+    kbNoseStats.ends += 1;
+    const d = kbNoseAhead(e[0], e[1], ux, uz, probeFor(ux, uz), P);
+    if (!d) continue;
+    kbNoseStats.carried += 1; kbNoseStats.carried_m += d;
+    const tip = [e[0] + ux * d, e[1] + uz * d];
+    out = atStart ? [tip, ...out] : [...out, tip];
+  }
+  return out;
+}
+//: A median opening (docs/136a): open road on a line's own heading with an island's nose ahead of
+//: it and another behind it, each within ``reach_m``, the gap between them no longer than
+//: ``most_m`` -- where a divided street's islands stop to let the traffic of the streets across it
+//: through (Cervantes and Alhambra over Fillmore). No line of the lanes is painted there: the cross
+//: street's traffic goes over it, and the junctions' tests know only the ways' own nodes, which lie
+//: on the street's two halves, not in the gap. ``islandAt(x, z)``: an island (within the paint's
+//: clearance) there, or null.
+//: A longer gap, up to ``crossed_most_m`` (a wide or skewed junction: Cervantes meets Fillmore at a
+//: slant, 33 m between the noses), is one where ``crossAt(x, z)`` -- a street across the line --
+//: holds somewhere in it, looked at every ``cross_step_m``.
+//: ``side_m``: how near an island a point counts as at it -- on the line's way (a nose a line passes
+//: a hand to one side of, as the fill's pair at Cervantes did, is still the nose it meets) and where
+//: the line itself is (a line along an island's kerb is the island's, never in an opening).
+const KB_OPENING = { reach_m: 25, most_m: 25, crossed_most_m: 45, step_m: 0.5, cross_step_m: 1, side_m: 1.0 };
+const kbOpeningStats = { asked: 0, open: 0, crossed: 0 };
+function kbMedianOpening(x, z, ux, uz, islandAt, P = KB_OPENING, crossAt = null) {
+  if (islandAt(x, z)) return false;
+  const hit = (sign) => {
+    for (let d = P.step_m; d <= P.reach_m + 1e-9; d += P.step_m) if (islandAt(x + sign * ux * d, z + sign * uz * d)) return d;
+    return 0;
+  };
+  const ahead = hit(1);
+  if (!ahead) return false;
+  const behind = hit(-1);
+  if (!(behind > 0)) return false;
+  const gap = ahead + behind;
+  if (gap <= P.most_m) return true;
+  if (gap > P.crossed_most_m || !crossAt) return false;
+  for (let d = -behind; d <= ahead; d += P.cross_step_m) if (crossAt(x + ux * d, z + uz * d)) { kbOpeningStats.crossed += 1; return true; }
+  return false;
+}
+//: ---- lines to the islands' noses end ----
 //: ---- island paint end ----
 //: Stations of an inferred median left as roadway because the survey has the island there, and
 //: points of the median-edge line not painted beside one.
@@ -2652,6 +2879,8 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
     const [markCutStart, markCutEnd] = laneMarkingTrims(way, renderPoints, road);
     const markingPoints = trimWayEnds(renderPoints, markCutStart, markCutEnd);
     const markingRuns = markingRunsClearOfJunctions(markingPoints, way);
+    // Each piece carried on to the island's nose it heads for (kbPaintToNoses, docs/136a).
+    const toNoses = (piece) => (typeof kbPaintToNoses === "function" ? kbPaintToNoses(piece, way) : piece);
     // One profile, the same one the transitions and the trims read; this loop used to carry
     // its own copy of the lane arithmetic and the two could disagree.
     // The paints come from the one profile the transitions read too. White lane lines are
@@ -2672,7 +2901,7 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
             const dense = densifyWay(run, ISLAND_PAINT.step_m);
             const pair = [1, -1].map((side) => kbPaintAroundIslands(offsetWay(dense, side * apart), "centre"));
             for (const one of pair) for (const piece of one.runs) {
-              const line = paintedLine(piece, MARK_W, 0xd8a92e, roadTop + 0.02);
+              const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02);
               if (line) addMerged("marking:centre", line, "marking");
             }
             for (const bar of kbCentreHatch(pair[0], pair[1], apart)) {
@@ -2684,11 +2913,12 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
             // yellow toward the turn lane (left of travel is the positive offset).
             const dense = densifyWay(run, ISLAND_PAINT.step_m), inner = mark.kind === "turn-left" ? 1 : -1;
             for (const side of [1, -1]) for (const piece of kbPaintAroundIslands(offsetWay(dense, side * apart), "centre").runs) {
-              const line = paintedLine(piece, MARK_W, 0xd8a92e, roadTop + 0.02, side === inner ? { dash: true } : {});
+              const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02, side === inner ? { dash: true } : {});
               if (line) addMerged("marking:centre", line, "marking");
             }
           } else {
-            for (const piece of kbPaintAroundIslands(run, mark.kind === "lane" ? "lane" : "edge").runs) {
+            for (const led of kbPaintAroundIslands(run, mark.kind === "lane" ? "lane" : "edge").runs) {
+              const piece = toNoses(led);
               // A lane line is broken; solid for the last LANE_SOLID_APPROACH_M to a junction where
               // the way has turn lanes (no changing lanes beside the arrows).
               const parts = mark.kind === "lane" && (way.turn || way.turn_fwd || way.turn_back) ? laneLineApproach(piece, way) : [{ points: piece, dash: mark.kind === "lane" }];
@@ -2709,8 +2939,8 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
         for (const mark of paints) {
           const moved = kbPaintAroundIslands(offsetWay(dense, mark.offset), mark.kind === "centre" ? "centre" : "lane");
           if (mark.kind === "centre") centres.push(moved);
-          for (const piece of moved.runs) {
-            const line = paintedLine(piece, MARK_W, mark.color, roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {});
+          for (const whole of moved.runs) for (const piece of kbRunsOutOfOpenings(whole)) {
+            const line = paintedLine(toNoses(piece), MARK_W, mark.color, roadTop + mark.y, mark.kind === "lane" ? { dash: true } : {});
             if (line) addMerged(`marking:${mark.kind}`, line, "marking");
           }
         }
@@ -2731,8 +2961,8 @@ addBikeLaneMarkings(way, renderPoints, widthMeters, roadTop);
       const profile = laneMarkingProfile(way, road);
       const edge = (profile.left ?? road / 2) - MARK_W * 1.5;
       for (const run of markingRuns) {
-        for (const piece of clearOfSurveyedIslands(offsetWay(run, edge), 9)) {
-          const line = paintedLine(piece, MARK_W, 0xd8a92e, roadTop + 0.02);
+        for (const whole of clearOfSurveyedIslands(offsetWay(run, edge), 9)) for (const piece of kbRunsOutOfOpenings(whole)) {
+          const line = paintedLine(toNoses(piece), MARK_W, 0xd8a92e, roadTop + 0.02);
           if (line) addMerged("marking:median-edge", line, "marking");
         }
       }

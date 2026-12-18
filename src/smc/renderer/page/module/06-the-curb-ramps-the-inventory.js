@@ -1314,6 +1314,8 @@ function paintedLine(points, width, color, y,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   }));
   mesh.userData.surface = "marking";
+  // (Its line, for the lane audit's log: addMerged notes it and lets it go.)
+  mesh.userData.linePoints = points;
   return mesh;
 }
 

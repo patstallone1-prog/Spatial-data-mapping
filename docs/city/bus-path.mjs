@@ -59,7 +59,10 @@ export const BUS_PATH = { step: 0.5, warm_m: 40, a_lat: 1.1, turn_min: 2.2, acce
 //: The corner plans tried: the front's legs into and out of the corner (m), how far it swings out
 //: into the street it turns into (m: toward the far lane and the middle line, away from the
 //: inside kerb) and how far before the corner (m: a little away from the inside kerb first).
-export const BUS_TURN = { legs: [1.5, 4, 8, 14], legs_out: [3, 8, 14, 22], first: [[1.5, 8], [4, 8], [1.5, 14], [4, 14]], swing_out: [0, 1, 2, 3, 4, 5.5], swing_in: [0, 1, 2, 3], back_m: 14, ahead_m: 10, cost_out: 1, cost_in: 1.6, cost_leg: 0.04, cost_cross: 3, cost_span: 0.3 };
+// (Swings and legs widened 12-17, docs/136c: a 12 m bus on the drawn corners needs up to 8.5 m out
+// and 6 m in, and legs to 20 / 30 m, to keep its body on the road -- turning buses off it 14.8% ->
+// 8.2% in the sweep. The least swing that clears is still taken first.)
+export const BUS_TURN = { legs: [1.5, 4, 8, 14, 20], legs_out: [3, 8, 14, 22, 30], first: [[1.5, 8], [4, 8], [1.5, 14], [4, 14]], swing_out: [0, 1, 2, 3, 4, 5.5, 7, 8.5], swing_in: [0, 1, 2, 3, 4.5, 6], back_m: 14, ahead_m: 10, cost_out: 1, cost_in: 1.6, cost_leg: 0.04, cost_cross: 3, cost_span: 0.3 };
 
 const KEYS = ["halves", "classes", "parks", "lanes", "oneways", "bikes", "twins"];
 //: Bends to be made one (joinRoutes): each of more than ``bend_rad``, on pieces shorter than

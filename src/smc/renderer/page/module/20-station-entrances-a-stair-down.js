@@ -1059,6 +1059,16 @@ function paintRoadLegends(plan) {
     }
     if (!endOn(o0) || !endOn(o1) || o1 - o0 < ROAD_LEGEND.laneMin - 0.6) { counts.offRoad += 1; continue; }
     if (pulled) counts.narrowed += 1;
+    // Not across an island built (docs/136a): the arriving lanes are measured from the street's
+    // line and kerbs, which run where the island used to be drawn, and a bar laid kerb to kerb
+    // across a refuge or a median's nose was cut at its kerbs and stood both sides of it. It is
+    // the longest stretch of the bar clear of every island, a hand off its kerb -- or none.
+    const across = typeof kbStopBarClearOfIslands === "function" ? kbStopBarClearOfIslands(at, b0, b1, o0, o1) : null;
+    if (across) {
+      if (across.span < ROAD_LEGEND.laneMin - 0.6) { counts.onIsland = (counts.onIsland || 0) + 1; continue; }
+      o0 = across.o0; o1 = across.o1;
+      counts.offIsland = (counts.offIsland || 0) + 1;
+    }
     const group = `approach:${a.key}`, rank = a.city ? 3 : 2;
     const [bx, bz] = at((b0 + b1) / 2, (o0 + o1) / 2);
     // The street's direction where the bar lies and where the word lies (outward).
@@ -1112,6 +1122,31 @@ function paintRoadLegends(plan) {
   }
   kbRoadLegendCounts = counts;
   return counts;
+}
+//: The stretch of a stop line (``at(along, side)`` its frame, ``b0``..``b1`` along, ``o0``..``o1``
+//: across) clear of the islands built, kept ``clear`` metres off their kerbs: { o0, o1, span }, or
+//: null where none lies on it. docs/136a.
+function kbStopBarClearOfIslands(at, b0, b1, o0, o1, clear = 0.3, step = 0.25) {
+  if (globalThis.__kerbsideLanes1217 === false || typeof kbBuiltIslandAt !== "function") return null;
+  const near = (x, z) => Boolean(kbBuiltIslandAt(x, z)) || (typeof islandNearPaint === "function" && Boolean(islandNearPaint(x, z, clear)));
+  const free = [];
+  let any = false;
+  for (let s = o0; s <= o1 + 1e-9; s += step) {
+    const on = [b0, (b0 + b1) / 2, b1].some((b) => near(...at(b, s)));
+    if (on) any = true;
+    free.push([s, !on]);
+  }
+  if (!any) return null;
+  let best = null;
+  for (let i = 0; i < free.length;) {
+    if (!free[i][1]) { i += 1; continue; }
+    let j = i;
+    while (j + 1 < free.length && free[j + 1][1]) j += 1;
+    const span = free[j][0] - free[i][0];
+    if (!best || span > best.span) best = { o0: free[i][0], o1: free[j][0], span };
+    i = j + 1;
+  }
+  return best || { o0, o1, span: 0 };
 }
 //: What the last pass laid, and how many approaches' paint follows the street off the old ray.
 var kbRoadLegendCounts = null;
@@ -1193,7 +1228,8 @@ function layStreetPaint(plan) {
   const report = paintLibrary ? paintLibrary.settlementReport(settled) : { laid: {}, refused: {} };
   streetPaintStats.settled = report;
   streetPaintStats.refused = settled.refused.map((c) => ({ id: c.id, kind: c.kind, why: c.why, by: c.by, x: c.x, z: c.z }));
-  streetPaintStats.laid = settled.laid.filter((c) => !c.fixed).map((c) => ({ id: c.id, kind: c.kind, text: c.text, x: c.x, z: c.z, slid: c.slid || 0 }));
+  streetPaintStats.laid = settled.laid.filter((c) => !c.fixed).map((c) => ({ id: c.id, kind: c.kind, text: c.text, x: c.x, z: c.z, slid: c.slid || 0,
+    ...(c.kind === "bar" ? { corners: c.data?.corners } : {}) }));
   return report;
 }
 //: What the plan laid and refused on this page, for the console and the headless audit.

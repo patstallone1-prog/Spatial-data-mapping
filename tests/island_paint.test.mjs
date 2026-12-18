@@ -97,7 +97,8 @@ test("the lines across the filled roadway are painted after every island is laid
   assert.match(M16, /KB_FILL_LINES_PENDING = lines;\n  return counts;/);
   const laid = M16.indexOf("const officialIslandsLaid = addClosedOfficialIslandSurfaces();"), painted = M16.indexOf("\nemitFillLines();");
   assert.ok(laid > 0 && painted > laid, "painted once the islands are laid");
-  assert.match(M16, /kbSegmentsOffIslands\(all, 0\.1, \[\.\.\.SURVEYED_ISLANDS, \.\.\.laid\]\)/);
+  // (Cut after they are cleared of the junctions and median openings: docs/136a.)
+  assert.match(M16, /kbSegmentsOffIslands\(clear, 0\.1, \[\.\.\.SURVEYED_ISLANDS, \.\.\.laid\]\)/);
   // Bike lanes stop at an island's kerb in both places they are drawn.
   const M06 = readFileSync(new URL("../src/smc/renderer/page/module/06-the-curb-ramps-the-inventory.js", import.meta.url), "utf8");
   assert.match(M06, /splitAtMappedCrossings\(run\.points\)\.flatMap\(\(p\) => \(typeof kbOffIslands === "function" \? kbOffIslands\(p\) : \[p\]\)\)/);
