@@ -36,21 +36,33 @@ export async function packWorld(exportDir, outDir, { title = "The Marina", log =
   mkdirSync(resolve(outDir, "extras"), { recursive: true });
   const tiles = [];
   let before = 0, after = 0;
-  for (const t of source.tiles) {
-    const doc = await io.read(resolve(exportDir, t.file));
+  //: One glTF packed, every triangle checked after.
+  const pack = async (file) => {
+    const doc = await io.read(resolve(exportDir, file));
     const want = trianglesOf(doc);
     await doc.transform(quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 16 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
     const glb = await io.writeBinary(doc);
-    const check = await io.readBinary(glb);
-    const got = trianglesOf(check);
-    if (got !== want) throw new Error(`${t.file}: ${got} triangles packed, ${want} exported`);
-    writeFileSync(resolve(outDir, t.file), glb);
+    const got = trianglesOf(await io.readBinary(glb));
+    if (got !== want) throw new Error(`${file}: ${got} triangles packed, ${want} exported`);
+    mkdirSync(dirname(resolve(outDir, file)), { recursive: true });
+    writeFileSync(resolve(outDir, file), glb);
+    return { glb, want };
+  };
+  for (const t of source.tiles) {
+    const { glb, want } = await pack(t.file);
+    // A tile's rooms, a file of their own: the app loads them only round you.
+    let rooms = null;
+    if (t.rooms) {
+      const r = await pack(t.rooms.file);
+      rooms = { file: t.rooms.file, triangles: r.want, bytes: r.glb.byteLength, sha256: createHash("sha256").update(r.glb).digest("hex") };
+      before += t.rooms.bytes; after += r.glb.byteLength;
+    }
     let extras = null;
     if (t.extras) { copyFileSync(resolve(exportDir, t.extras.file), resolve(outDir, t.extras.file)); extras = { file: t.extras.file, lamps: t.extras.lamps, trees: t.extras.trees, spots: t.extras.spots }; }
     before += t.bytes; after += glb.byteLength;
     tiles.push({ file: t.file, ix: t.ix, iz: t.iz, x0: t.x0, z0: t.z0, x1: t.x1, z1: t.z1, triangles: want, bytes: glb.byteLength,
-                 sha256: createHash("sha256").update(glb).digest("hex"), spawn_gltf_m: t.spawn_gltf_m, extras });
-    log(`  ${t.file}: ${(t.bytes / 1e6).toFixed(1)} MB -> ${(glb.byteLength / 1e6).toFixed(1)} MB, ${want} triangles`);
+                 sha256: createHash("sha256").update(glb).digest("hex"), spawn_gltf_m: t.spawn_gltf_m, extras, rooms });
+    log(`  ${t.file}: ${(t.bytes / 1e6).toFixed(1)} MB -> ${(glb.byteLength / 1e6).toFixed(1)} MB, ${want} triangles${rooms ? `; rooms ${(rooms.bytes / 1e6).toFixed(1)} MB` : ""}`);
   }
   const manifest = { schema: "kerbside.downloaded_world/1", title, tile_m: source.tile_m, frame: source.frame,
     exported_at: new Date().toISOString(), packed_from: { renderer_sha256: source.renderer_sha256, region: source.region, rooms: source.rooms || null },

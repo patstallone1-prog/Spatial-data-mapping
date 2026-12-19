@@ -369,7 +369,9 @@ async function main() {
   const stats = new SurfaceStats();
   //: ``into``: the one tile every triangle goes to (a building's rooms: its own tile, written
   //: as soon as they are cut, so none of it may land in a tile already written).
-  function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null) {
+  //: ``inside``: a room's interior, written to the tile's rooms file (rooms/), which the app loads
+  //: only near you; a house's shell stays in the tile, so the street stands at any distance.
+  function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null, inside = false) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     g.applyMatrix4(matrixWorld);
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
@@ -399,7 +401,7 @@ async function main() {
     }
     stats.note(surface, depthOrder(material, renderOrder), pos.array, [...byTile.values()].flat());
     const colour = material && material.color ? material.color.getHex() : 0x808080;
-    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}`;
+    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}`;
     for (const [key, list] of byTile) {
       const part = new THREE.BufferGeometry();
       for (const name of Object.keys(g.attributes)) {
@@ -412,7 +414,7 @@ async function main() {
       let tile = tiles.get(key);
       if (!tile) tiles.set(key, tile = new Map());
       let bucket = tile.get(matKey);
-      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material });
+      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material, inside });
       bucket.geometries.push(part);
       triangles += list.length;
     }
@@ -566,14 +568,14 @@ async function main() {
           const kind = plantMotion(named);
           if (kind) {
             const copy = swayCopy(flat, world, kind);
-            add(copy, world, material_of(o), named, o.renderOrder, into);
+            add(copy, world, material_of(o), named, o.renderOrder, into, room === "room");
             copy.dispose();
-          } else add(flat, world, material_of(o), named, o.renderOrder, into);
+          } else add(flat, world, material_of(o), named, o.renderOrder, into, room === "room");
         }
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into);
+      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into, room === "room");
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
@@ -608,9 +610,9 @@ async function main() {
     const buckets = tiles.get(key);
     if (!buckets || written.has(key)) return;
     written.add(key);
-    const scene = new THREE.Scene();
+    const scene = new THREE.Scene(), insideScene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
-    let tileTris = 0;
+    let tileTris = 0, insideTris = 0;
     const grass = lawnClumps(key, buckets);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const surfaces = {};
@@ -636,7 +638,8 @@ async function main() {
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = `${bucket.surface}`;
       mesh.userData = { surface: bucket.surface, material_key: matKey };
-      scene.add(mesh);
+      (bucket.inside ? insideScene : scene).add(mesh);
+      if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }
       if (!spawn && bucket.surface === "road") {
         const positions = merged.getAttribute("position");
         const ids = [merged.index.getX(0), merged.index.getX(1), merged.index.getX(2)];
@@ -650,6 +653,14 @@ async function main() {
     const glb = await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
     const name = `tile_${ix}_${iz}.glb`;
     writeFileSync(resolve(OUT, "tiles", name), Buffer.from(glb));
+    let roomsEntry = null;
+    if (insideScene.children.length) {
+      const roomsGlb = await exporter.parseAsync(insideScene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
+      const file = `rooms/${name}`;
+      mkdirSync(resolve(OUT, "rooms"), { recursive: true });
+      writeFileSync(resolve(OUT, file), Buffer.from(roomsGlb));
+      roomsEntry = { file, triangles: insideTris, bytes: roomsGlb.byteLength, sha256: createHash("sha256").update(Buffer.from(roomsGlb)).digest("hex") };
+    }
     const x0 = ix * TILE_M, z0 = iz * TILE_M;
     const lonlat = frame ? [[frame.mid_lon + x0 / frame.metres_per_lon, frame.mid_lat - z0 / frame.metres_per_lat],
                             [frame.mid_lon + (x0 + TILE_M) / frame.metres_per_lon, frame.mid_lat - (z0 + TILE_M) / frame.metres_per_lat]] : null;
@@ -672,9 +683,9 @@ async function main() {
                       sha256: createHash("sha256").update(text).digest("hex") };
     }
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
-                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry,
+                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, rooms: roomsEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
-    console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB`);
+    console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
     for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
   }

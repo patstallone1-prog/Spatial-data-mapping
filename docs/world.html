@@ -204,8 +204,8 @@ function toWorld(m) {
   // The export is in metres, y up, x east, z south: as three.js has it. The glTF's own up is y.
   return m;
 }
-async function loadTile(t) {
-  const r = await getFile(t.file, { keep: false });
+async function loadTile(t, file = t.file) {
+  const r = await getFile(file, { keep: false });
   const gltf = await loader.parseAsync(await r.arrayBuffer(), BASE);
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -239,6 +239,7 @@ async function loadTile(t) {
     if (WALKABLE.test(surface)) ground.push(o);
   });
   scene.add(toWorld(gltf.scene));
+  if (file !== t.file) return gltf.scene;
   if (t.extras) {
     const e = await (await getFile(t.extras.file)).json();
     for (const l of e.lamps || []) lamps.push([l[0], l[1], l[2]]);
@@ -357,12 +358,39 @@ async function start() {
   buildGlow(); setTime(+$("time").value);
   status(`${order.length} tiles loaded · ${await downloaded(manifest)} on this device · ${lamps.length} lamps`);
 }
+// ---- the rooms, round you ------------------------------------------------------------------
+// Each tile's rooms (furniture and all) are a file of their own: held only for the tiles within
+// ROOMS_M of you, as the page builds rooms only near the walker; let go past ROOMS_GONE_M.
+const ROOMS_M = 200, ROOMS_GONE_M = 330;
+const roomsHeld = new Map();   // tile file -> scene, or "loading"
+let roomsBusy = false;
+async function roomsRound() {
+  if (roomsBusy || !manifest) return;
+  roomsBusy = true;
+  try {
+    const at = camera.position;
+    const far = (t) => Math.hypot(Math.max(t.x0 - at.x, 0, at.x - t.x1), Math.max(t.z0 - at.z, 0, at.z - t.z1));
+    for (const t of manifest.tiles) {
+      if (!t.rooms) continue;
+      const d = far(t), held = roomsHeld.get(t.file);
+      if (!held && d < ROOMS_M) {
+        roomsHeld.set(t.file, "loading");
+        try { roomsHeld.set(t.file, await loadTile(t, t.rooms.file)); } catch (error) { console.warn("rooms", t.rooms.file, error); roomsHeld.delete(t.file); }
+      } else if (held && held !== "loading" && d > ROOMS_GONE_M) {
+        held.parent?.remove(held);
+        held.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const i = ground.indexOf(o); if (i >= 0) ground.splice(i, 1); } });
+        roomsHeld.delete(t.file);
+      }
+    }
+  } finally { roomsBusy = false; }
+}
+setInterval(roomsRound, 1000);
 $("download").onclick = async () => {
   if (!manifest || !("caches" in self)) return;
   $("download").disabled = true;
   const cache = await caches.open(CACHE);
   let n = 0;
-  const files = [{ file: "manifest.json" }, ...manifest.tiles.flatMap((t) => [{ file: t.file }, ...(t.extras ? [{ file: t.extras.file }] : [])])];
+  const files = [{ file: "manifest.json" }, ...manifest.tiles.flatMap((t) => [{ file: t.file }, ...(t.extras ? [{ file: t.extras.file }] : []), ...(t.rooms ? [{ file: t.rooms.file }] : [])])];
   for (const f of files) {
     const url = new URL(f.file, BASE).href;
     if (!(await cache.match(url))) { const r = await fetch(url, { cache: "no-cache" }); if (r.ok) await cache.put(url, r); }
