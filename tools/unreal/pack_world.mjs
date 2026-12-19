@@ -27,17 +27,28 @@ export function trianglesOf(doc) {
   return n;
 }
 
-export async function packWorld(exportDir, outDir, { title = "The Marina", log = console.log } = {}) {
+//: ``exportDirs``: one export, or several of one region (a district exported in batches): their
+//: tiles packed into one world, each read from the export it came from.
+export async function packWorld(exportDirs, outDir, { title = "The Marina", log = console.log } = {}) {
+  const dirs = [exportDirs].flat();
   await MeshoptEncoder.ready; await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
-  const source = JSON.parse(readFileSync(resolve(exportDir, "manifest.json"), "utf8"));
+  const sources = dirs.map((dir) => ({ dir, ...JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8")) }));
+  const source = sources[0];
+  for (const other of sources.slice(1)) if (JSON.stringify(other.frame) !== JSON.stringify(source.frame)) throw new Error(`${other.dir}: another frame than ${source.dir}`);
+  // Each tile once (the first export that has it), from its own export.
+  const seen = new Set(), allTiles = [];
+  for (const src of sources) for (const t of src.tiles) if (!seen.has(t.file)) { seen.add(t.file); allTiles.push({ ...t, dir: src.dir }); }
+  // The rooms' counts, summed over the exports.
+  const rooms = sources.some((s) => s.rooms) ? {} : null;
+  for (const src of sources) for (const [k, v] of Object.entries(src.rooms || {})) if (typeof v === "number") rooms[k] = (rooms[k] || 0) + v;
   mkdirSync(resolve(outDir, "tiles"), { recursive: true });
   mkdirSync(resolve(outDir, "extras"), { recursive: true });
   const tiles = [];
   let before = 0, after = 0;
   //: One glTF packed, every triangle checked after.
-  const pack = async (file) => {
+  const pack = async (file, exportDir) => {
     const doc = await io.read(resolve(exportDir, file));
     const want = trianglesOf(doc);
     await doc.transform(quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 16 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
@@ -48,12 +59,13 @@ export async function packWorld(exportDir, outDir, { title = "The Marina", log =
     writeFileSync(resolve(outDir, file), glb);
     return { glb, want };
   };
-  for (const t of source.tiles) {
-    const { glb, want } = await pack(t.file);
+  for (const t of allTiles) {
+    const exportDir = t.dir;
+    const { glb, want } = await pack(t.file, exportDir);
     // A tile's rooms, a file of their own: the app loads them only round you.
     let rooms = null;
     if (t.rooms) {
-      const r = await pack(t.rooms.file);
+      const r = await pack(t.rooms.file, exportDir);
       rooms = { file: t.rooms.file, triangles: r.want, bytes: r.glb.byteLength, sha256: createHash("sha256").update(r.glb).digest("hex") };
       before += t.rooms.bytes; after += r.glb.byteLength;
     }
@@ -65,7 +77,7 @@ export async function packWorld(exportDir, outDir, { title = "The Marina", log =
     log(`  ${t.file}: ${(t.bytes / 1e6).toFixed(1)} MB -> ${(glb.byteLength / 1e6).toFixed(1)} MB, ${want} triangles${rooms ? `; rooms ${(rooms.bytes / 1e6).toFixed(1)} MB` : ""}`);
   }
   const manifest = { schema: "kerbside.downloaded_world/1", title, tile_m: source.tile_m, frame: source.frame,
-    exported_at: new Date().toISOString(), packed_from: { renderer_sha256: source.renderer_sha256, region: source.region, rooms: source.rooms || null },
+    exported_at: new Date().toISOString(), packed_from: { renderer_sha256: source.renderer_sha256, region: source.region, rooms, exports: sources.length },
     compression: "EXT_meshopt_compression, positions quantised to 16 bits a tile", bytes: after, bytes_unpacked: before,
     // The ground's order (export_tiles ground_layers): which layer is drawn over which, as the page
     // and Unreal's RVT have it. The app draws them with the page's depth bias in that order.
@@ -77,9 +89,10 @@ export async function packWorld(exportDir, outDir, { title = "The Marina", log =
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [exportDir, outDir] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const at = process.argv.indexOf("--title");
-  if (!exportDir || !outDir || !existsSync(resolve(exportDir, "manifest.json"))) { console.error("usage: pack_world.mjs <export dir> <out dir> [--title ...]"); process.exit(2); }
-  packWorld(exportDir, outDir, { title: at > 0 ? process.argv[at + 1] : undefined }).catch((e) => { console.error(e); process.exitCode = 1; });
+  const args = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && all[i - 1] !== "--title");
+  const outDir = args.pop(), exportDirs = args;
+  if (!exportDirs.length || !outDir || exportDirs.some((d) => !existsSync(resolve(d, "manifest.json")))) { console.error("usage: pack_world.mjs <export dir>... <out dir> [--title ...]"); process.exit(2); }
+  packWorld(exportDirs, outDir, { title: at > 0 ? process.argv[at + 1] : undefined }).catch((e) => { console.error(e); process.exitCode = 1; });
   void dirname;
 }

@@ -99,7 +99,7 @@ ground is drawn in the export's order with the page's depth bias (Unreal composi
 textured surfaces take a colour by surface, as Unreal gives them materials by surface.
 
     node --max-old-space-size=9000 tools/unreal/export_tiles.mjs --only "<tiles>" --out build/unreal-marina
-    node tools/unreal/pack_world.mjs build/unreal-marina build/world-marina
+    node tools/unreal/pack_world.mjs build/unreal-marina [build/unreal-marina-2 ...] build/world-marina
     python3 tools/unreal/upload_world.py build/world-marina --name marina
 
 ## Legacy UE 5.4 setup (not the current deployment path)
