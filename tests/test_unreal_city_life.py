@@ -155,32 +155,60 @@ def test_a_view_through_a_window_meets_the_room_behind_it(monkeypatch):
         assert str(value) in rooms.WINDOW_HLSL
 
 
-def test_laid_out_houses_are_placed_where_the_overlay_says(monkeypatch):
+def test_every_window_gets_clear_glass_and_only_office_glass_a_painted_room(monkeypatch):
     rooms = module("interiors_setup", monkeypatch)
-    overlay = json.loads((ROOT / "docs/inferred-interiors/map-overlay.json").read_text())["buildings"]
-    building, entry = sorted(overlay.items())[0]
-    lon, lat = entry["origin_lon_lat"]
-    frame = {"mid_lon": lon, "mid_lat": lat, "metres_per_lon": 88000, "metres_per_lat": 111320}
-    found = rooms.plans_in({"frame": frame, "tiles": [{"ix": 0, "iz": 0, "x0": -125, "x1": 125, "z0": -125, "z1": 125}]})
-    house = next(h for h in found if h["building"] == building)
-    assert house["origin"] == pytest.approx((0, 0))
-    objects = rooms.ground_objects(house["plan"], (10.0, 20.0))
-    assert objects and all(o["elevation_m"] >= 0 for o in objects)
-    first = house["plan"]["storeys"][0]["objects"][0] if house["plan"]["storeys"][0]["level"] == 0 else None
-    if first:
-        assert objects[0]["x"] == pytest.approx(10 + first["position_m"][0])
-        assert objects[0]["z"] == pytest.approx(-20 - first["position_m"][2])
-    assets = json.loads((ROOT / "docs/interior-assets/manifest.json").read_text())["assets"]
-    assert rooms.model_for("sofa", assets, "a") == rooms.model_for("sofa", assets, "a")
-    assert rooms.model_for("no-such-role", assets, "a") is None
+    for surface in ("window", "house_window", "glass:window", "canonical_window", "storefront", "window|7"):
+        assert rooms.glass_for(surface) == "glass", surface
+    assert rooms.glass_for("curtain_wall") == "room"
+    assert rooms.glass_for("building") is None and rooms.glass_for("window_frame") is None
+    source = (UNREAL / "interiors_setup.py").read_text()
+    assert "def furnish" not in source and "model_for" not in source      # the rooms come in the tiles
+
+
+def test_exporter_builds_the_pages_own_shells_and_rooms():
+    source = (UNREAL / "export_tiles.mjs").read_text()
+    main = source.split("async function main()")[1]
+    # Shells before anything is cut (they hide the blocks they replace); rooms tile by tile after.
+    assert main.index("await settleFurniture(k);") < main.index("await buildShells(") < main.index("const roots = GROUPS")
+    assert main.index("cutRoot(root);") < main.index("await roomsByTile(")
+    shells = source.split("async function buildShells")[1].split("\n}\n")[0]
+    assert "R.buildHomeShell(e)" in shells and "R.buildInterior" not in shells
+    rooms = source.split("async function roomsByTile")[1].split("\n}\n")[0]
+    for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell", tile)',
+                 'cut(e.interior.group, "room", tile)', "R.removeInterior(e)", "await written(tile)", "plain.userData.exportSkip"):
+        assert call in rooms, call
+    assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
+    # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
+    # pictures never read (Node draws none, and they held gigabytes).
+    assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.volume - a.volume)" in source
+    assert 'name: "kerbside_no_pictures"' in source
+    # A shop's stand-in backdrop out where its real room is laid out (the page hides it there),
+    # back in where it is not; a shop's glass exported see-through.
+    assert "back.userData.exportSkip = true" in shells and "cut(e.exportBackdrop, null, tile)" in rooms
+    assert '/storefront|glass/.test(bucket.surface)' in source
+    assert "shopBackdrop: (e) =>" in (ROOT / "src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js").read_text()
+    # Packed models' normalised attributes as plain floats; an instance's colour in its vertices.
+    assert "a.normalized || !(a.array instanceof Float32Array)" in source and "o.getColorAt(i, tint)" in source and "tinted(copy, tint)" in source
+    # The store's dressed interiors are read through, as the site reads them at /store/.
+    assert 'name.startsWith("store/")' in source and "build/store-cache" in source
+    page = (ROOT / "src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js").read_text()
+    assert "window.kerbsideRoomBuild = {" in page and "homeShellGroup, interiorGroup" in page and "removeInterior," in page
 
 
 def test_importer_wires_the_city_life_modules():
     source = (UNREAL / "setup_world.py").read_text()
     for call in ("lighting.place(actors, tile, extras)", "vegetation.plant(actors, tile, extras, tile_actors)",
                  "interiors.dress_windows(component, surfaces, tile)", "crowd_setup.place(actors, world_now",
-                 "interiors.furnish(actors, crowd_setup.floor_at(world_now))", "cesium_setup.place(actors, manifest)"):
+                 "cesium_setup.place(actors, manifest)"):
         assert call in source, call
     assert source.index("crowd_setup.place(") < source.index("levels.save_current_level()")
     streaming = (UNREAL / "streaming_setup.py").read_text()
     assert "lamps |trees |rooms |spots" in streaming
+
+
+def test_hard_ground_tree_pits_are_lifted_once():
+    """A tree pit cut in hard paving is laid at its small offset; the ground pass lifts it onto the
+    hill. Lifted at build time too, the Marina's pits hung at twice the ground's height."""
+    src = (ROOT / "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js").read_text()
+    assert "hardPits.positions.push(x, TREE_HARD_OPENING_Y, z)" in src
+    assert "groundLiftAt(x, z) + TREE_HARD_OPENING_Y" not in src

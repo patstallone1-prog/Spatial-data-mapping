@@ -1,36 +1,28 @@
-"""Rooms behind the windows: real furniture where the interior engine laid a house out, a painted
-room (interior mapping) behind every other window.
+"""Rooms behind the windows: the rooms the page builds, behind clear glass.
 
-* Laid-out houses: ``docs/inferred-interiors/map-overlay.json`` places each plan the interior engine
-  made (``osm-*.json``: storeys, rooms, objects with role, position, size and heading) at its
-  longitude and latitude. Each object's role takes a model from ``docs/interior-assets`` (CC0,
-  imported once under /Game/KerbsideRuntime/Interiors), and the objects of one role in one tile
-  become instances of it (AKerbsideInstanceSet), standing on the floor found under the house.
-  Only the ground storey for now: the city's building shells have no floors between storeys.
-  Windows in those tiles get clear glass (M_KerbsideGlass), so the rooms can be seen.
-* Every other window gets M_KerbsideWindowRoom: a room drawn inside the glass by ray-casting into
-  a box behind the wall (interior mapping, as City Sample's buildings do): walls, floor and
-  ceiling in colours that vary room by room, darker with depth, and after dark (the street lamps'
-  MPC_KerbsideNight) about half the rooms lit. It costs one material, no geometry.
+The rooms come in the tiles. The exporter (export_tiles.mjs buildRooms) has the page build every
+house's windowed shell and every building's rooms with its own builders -- the interior engine's
+generated plans, the fitted plans, a house's plain rooms; a shop keeps its shell and the backdrop
+behind its glass, as on the street -- so Unreal shows what the app shows through each window, and
+what a person inside sees (the owner's rule: real rooms behind glass, never a painted one where a
+room is built). This module only dresses the glass: every window surface clear (M_KerbsideGlass).
 
-This places from the plans directly rather than through a PCG graph: the plans already say where
-everything goes, and PCG's value is scattering what is not planned (see the drive-back list).
-KERBSIDE_INTERIORS=0 imports without either.
+M_KerbsideWindowRoom (a room drawn inside the glass by interior mapping) is kept for office
+curtain walls, which have no built rooms (the page's curtain_room); the export has no surface of
+its own for them yet (the page draws them as a shader on the building), so nothing is given it
+until it does (OFFICE_GLASS). KERBSIDE_INTERIORS=0 leaves the glass as imported.
 """
 
 from __future__ import annotations
 
-import json
 import math
 import os
-from pathlib import Path
 
 try:
     import unreal
 except ImportError:          # the planning functions also run (and are tested) outside Unreal
     unreal = None
 
-ROOT = Path(__file__).resolve().parents[2]
 FOLDER = "/Game/KerbsideRuntime/Interiors"
 #: Window glass surfaces (catalogue building.window, without frames and reveals).
 GLASS = {"window", "house_window", "glass:window", "canonical_window", "storefront"}
@@ -80,42 +72,16 @@ def window_room_face(p, v, n, room=ROOM_CM):
     return face, depth
 
 
-def plans_in(manifest: dict) -> list[dict]:
-    """Every laid-out house whose origin is in an exported tile: its plan, origin (glTF metres)
-    and tile."""
-    overlay = json.loads((ROOT / "docs/inferred-interiors/map-overlay.json").read_text())["buildings"]
-    frame = manifest["frame"]
-    found = []
-    for building, entry in sorted(overlay.items()):
-        lon, lat = entry["origin_lon_lat"]
-        east = (lon - frame["mid_lon"]) * frame["metres_per_lon"]
-        north = (lat - frame["mid_lat"]) * frame["metres_per_lat"]
-        x, z = east, -north
-        tile = next((t for t in manifest["tiles"] if t["x0"] <= x < t["x1"] and t["z0"] <= z < t["z1"]), None)
-        path = ROOT / "docs/inferred-interiors" / entry["file"]
-        if tile and path.is_file():
-            found.append({"building": building, "plan": json.loads(path.read_text()), "origin": (east, north), "tile": tile})
-    return found
+#: Curtain-wall glass with no rooms behind it: given the painted room (none exported yet).
+OFFICE_GLASS = {"curtain_wall", "office_glass"}
 
 
-def ground_objects(plan: dict, origin: tuple[float, float]) -> list[dict]:
-    """The ground storey's objects in glTF metres (x east, z south) with Unreal yaw degrees."""
-    east, north = origin
-    storey = next((s for s in plan["storeys"] if s["level"] == 0), None)
-    out = []
-    for o in (storey or {}).get("objects", []):
-        px, elev, py = o["position_m"]
-        out.append({"role": o["role"], "x": east + px, "z": -north - py, "elevation_m": storey["elevation_m"] + elev,
-                    "size_m": o.get("size_m") or [1, 1, 1], "yaw": -float(o.get("rotation_deg") or 0), "id": o["id"]})
-    return out
-
-
-def model_for(role: str, assets: list[dict], key: str) -> dict | None:
-    """One asset for a role, picked by the object's id so a house is the same every import."""
-    choices = sorted((a for a in assets if a.get("role") == role and a.get("model")), key=lambda a: a["id"])
-    if not choices:
-        return None
-    return choices[sum(map(ord, key)) % len(choices)]
+def glass_for(surface: str) -> str | None:
+    """Which material a window surface gets: "room" (painted, offices only), "glass" or None."""
+    base = surface.split("|")[0]
+    if base in OFFICE_GLASS:
+        return "room"
+    return "glass" if base in GLASS else None
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -188,76 +154,24 @@ def _material(name: str, glass: bool, night_mpc):
 class Interiors:
     def __init__(self, manifest: dict, night_mpc):
         self.on = enabled()
-        self.counts = {"window_room_slots": 0, "clear_glass_slots": 0, "houses": 0, "furniture": 0, "roles_without_model": []}
+        self.rooms = manifest.get("rooms") or {"skipped": "export made before rooms were exported"}
+        self.counts = {"clear_glass_slots": 0, "window_room_slots": 0}
         if not self.on:
             return
-        self.plans = plans_in(manifest)
-        self.tiles_with_rooms = {(p["tile"]["ix"], p["tile"]["iz"]) for p in self.plans}
         self.room = _material("M_KerbsideWindowRoom", False, night_mpc)
         self.glass = _material("M_KerbsideGlass", True, night_mpc)
-        self.assets = json.loads((ROOT / "docs/interior-assets/manifest.json").read_text())["assets"]
-        self.meshes: dict[str, object] = {}
 
     def dress_windows(self, component, surfaces: list[str], tile: dict) -> int:
         if not self.on:
             return 0
-        clear = (tile["ix"], tile["iz"]) in self.tiles_with_rooms
         changed = 0
         for i, surface in enumerate(surfaces):
-            if surface.split("|")[0] in GLASS:
-                component.set_material(i, self.glass if clear else self.room)
+            kind = glass_for(surface)
+            if kind:
+                component.set_material(i, self.room if kind == "room" else self.glass)
+                self.counts["window_room_slots" if kind == "room" else "clear_glass_slots"] += 1
                 changed += 1
-        self.counts["clear_glass_slots" if clear else "window_room_slots"] += changed
         return changed
 
-    def _mesh(self, asset: dict):
-        if asset["id"] in self.meshes:
-            return self.meshes[asset["id"]]
-        folder = f"{FOLDER}/Assets/{asset['id']}"
-        if not unreal.EditorAssetLibrary.does_directory_exist(folder) or not unreal.EditorAssetLibrary.list_assets(folder):
-            task = unreal.AssetImportTask()
-            task.filename = str(ROOT / "docs/interior-assets" / asset["model"])
-            task.destination_path = folder
-            task.automated = True
-            task.save = True
-            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-        mesh = next((m for m in (unreal.EditorAssetLibrary.load_asset(p) for p in unreal.EditorAssetLibrary.list_assets(folder, recursive=True))
-                     if isinstance(m, unreal.StaticMesh)), None)
-        self.meshes[asset["id"]] = mesh
-        return mesh
-
-    def furnish(self, actors, floor_at) -> None:
-        """Every laid-out house's ground storey; floor_at(x_cm, y_cm) gives the floor's z in cm."""
-        if not self.on:
-            return
-        for house in self.plans:
-            objects = ground_objects(house["plan"], house["origin"])
-            if not objects:
-                continue
-            east, north = house["origin"]
-            floor = floor_at(east * 100.0, -north * 100.0)
-            if floor is None:
-                continue
-            by_mesh: dict[str, list] = {}
-            for o in objects:
-                asset = model_for(o["role"], self.assets, o["id"])
-                mesh = self._mesh(asset) if asset else None
-                if mesh is None:
-                    if o["role"] not in self.counts["roles_without_model"]:
-                        self.counts["roles_without_model"].append(o["role"])
-                    continue
-                height = max(mesh.get_bounds().box_extent.z * 2, 1.0)
-                scale = max(0.3, min(3.0, o["size_m"][1] * 100.0 / height))
-                by_mesh.setdefault(asset["id"], [mesh, []])[1].append(unreal.Transform(
-                    location=unreal.Vector(o["x"] * 100.0, o["z"] * 100.0, floor + o["elevation_m"] * 100.0),
-                    rotation=unreal.Rotator(0, o["yaw"], 0), scale=unreal.Vector(scale, scale, scale)))
-            t = house["tile"]
-            for asset_id, (mesh, transforms) in by_mesh.items():
-                stand = actors.spawn_actor_from_class(unreal.KerbsideInstanceSet, unreal.Vector(0, 0, 0))
-                stand.set_actor_label(f"Kerbside rooms {t['ix']},{t['iz']} {house['building']} {asset_id}")
-                stand.set_folder_path("Kerbside/Interiors")
-                self.counts["furniture"] += stand.place_instances(mesh, transforms, True, True)
-            self.counts["houses"] += 1
-
     def report(self) -> dict:
-        return {"enabled": self.on, **self.counts}
+        return {"enabled": self.on, "rooms_exported": self.rooms, **self.counts}

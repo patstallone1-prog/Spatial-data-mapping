@@ -273,7 +273,7 @@
       "furniture:fire_hydrant": "furniture.hydrant",
       "furniture:litter_bin": "furniture.litter_bin",
       "furniture:trash_can": "furniture.litter_bin",
-      "furniture:wheeled_bin": "furniture.wheeled_bin",
+      "furniture:wheeled_bin": "furniture.wheeled_bin", "house_shell": "building.exterior",
       "garage_door": "building.door",
       "detailed_door": "building.door",
       "canonical_window": "building.window",

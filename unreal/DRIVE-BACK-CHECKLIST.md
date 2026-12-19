@@ -74,3 +74,12 @@ Project: `~/Documents/Unreal Projects/Kerbside/Kerbside.uproject`. Paths below a
 
 - [ ] Native automation: `python3 tools/unreal/check_automation.py <automation-index.json>`.
 - [ ] Note what passed and what did not in `docs/reports/` and in the memory note `unreal-ground-rvt`.
+
+## Rooms in their own files (added 2026-12-19)
+
+- [ ] The export now writes each tile's furnished rooms to `rooms/tile_<ix>_<iz>.glb` (manifest
+      `tiles[].rooms`); house shells and windows stay in the tile. `setup_world.py` imports only
+      `tiles[].file`: add the rooms files as a near-only streaming layer (World Partition cells
+      with a short loading range, no collision but floors), then check a few houses and shops
+      through their windows against the app's `world.html`.
+

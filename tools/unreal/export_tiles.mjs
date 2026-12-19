@@ -25,10 +25,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as THREE_REAL from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { GLTFLoader as RealGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
+import { archetypeOf } from "./ground_layers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -69,20 +72,43 @@ class FakeCanvas {
   getBoundingClientRect() { return { width: 1280, height: 800, left: 0, top: 0 }; }
 }
 class NoRenderer {
-  constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; }
+  constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; this.properties = { get: () => ({}) }; }
   setPixelRatio() {} setSize() {} render() {} dispose() {} setClearColor() {} getContext() { return stub(); }
 }
+//: A picture not read: one pixel, so what reads its size (the nature runtime's terrain) still can.
+const blankPicture = () => { const t = new THREE_REAL.Texture(); t.image = { width: 1, height: 1, data: new Uint8Array(4) }; return t; };
+const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
   WebGLRenderer: NoRenderer,
   PMREMGenerator: class { fromScene() { return { texture: new NoTexture() }; } fromEquirectangular() { return { texture: new NoTexture() }; } dispose() {} },
-  CanvasTexture: class extends NoTexture { constructor() { super(); } },
+  // (Its canvas kept, a stand-in that is never drawn: what reads a painted texture's size can.)
+  CanvasTexture: class extends NoTexture { constructor(canvas) { super(); this.image = canvas || { width: 1, height: 1 }; } },
   TextureLoader: class { load() { return new NoTexture(); } },
-  GLTFLoader: class { setCrossOrigin() { return this; } setPath() { return this; } load() {} loadAsync() { return new Promise(() => {}); } },
+  //: The rooms' furniture (the interior library and the store's dressed rooms) and the street
+  //: trees' models (nature/) are loaded for real: the export carries the rooms and trees the site
+  //: shows. Every other model (cars, people, avatars) never
+  //: arrives, as before -- nothing that moves belongs in a tile.
+  GLTFLoader: class {
+    setCrossOrigin() { return this; } setPath() { return this; } setMeshoptDecoder() { return this; } setDRACOLoader() { return this; }
+    load(url, done, progress, fail) { this.loadAsync(url).then(done, fail || (() => {})); }
+    loadAsync(url) {
+      if (!ROOM_MODEL.test(String(url))) return new Promise(() => {});
+      // (Their pictures are not exported -- Node draws none -- so none is read: an empty texture
+      // each, the shapes kept. Read, a district's furniture held gigabytes of image bytes, and a
+      // WebP one made three refuse the whole model.)
+      return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+        .register((parser) => { parser.loadTexture = () => Promise.resolve(blankPicture()); return { name: "kerbside_no_pictures" }; })
+        .register(() => ({ name: "EXT_texture_webp", loadTexture: () => Promise.resolve(blankPicture()) }))
+        .loadAsync(String(url));
+    }
+  },
 };
 globalThis.__THREE = THREE;
-globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => stub(String(p)) });
+// (The meshopt decoder is the real one: the street trees' models are compressed with it, and
+// without it every imported tree fell back to the code-built stand-in.)
+globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => (p === "MeshoptDecoder" ? MeshoptDecoder : stub(String(p))) });
 globalThis.document = {
   getElementById: () => stub("element"), querySelector: () => null, querySelectorAll: () => [],
   createElement: (tag) => (tag === "canvas" ? new FakeCanvas() : stub("element")),
@@ -91,6 +117,8 @@ globalThis.document = {
 globalThis.window = globalThis;
 globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
 globalThis.location = { search: "", hash: "", href: "http://localhost/" };
+// (Three's GLTFLoader reads a model's images through self.URL, as a browser's window is self.)
+globalThis.self ??= globalThis;
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", hardwareConcurrency: 4 }, configurable: true });
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
@@ -106,13 +134,43 @@ globalThis.FileReader = class {
   readAsArrayBuffer(blob) { blob.arrayBuffer().then((buffer) => { this.result = buffer; this.onloadend && this.onloadend(); }); }
   readAsDataURL(blob) { blob.arrayBuffer().then((buffer) => { this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString("base64")}`; this.onloadend && this.onloadend(); }); }
 };
+// A promise the page drops (a room that will not build, a model that will not load) is logged,
+// as the browser logs it, and the export goes on.
+let unhandled = 0;
+process.on("unhandledRejection", (e) => { unhandled += 1; if (unhandled <= 5) console.warn("unhandled in the page:", String(e?.stack || e).split("\n").slice(0, 3).join(" | ")); });
 globalThis.__kerbsideImport = (url) => {
   const path = decodeURIComponent(new URL(String(url), "http://localhost/").pathname).replace(/^\/+/, "");
   return import(pathToFileURL(resolve(ROOT, "docs", path)).href);
 };
+//: The public store the site serves at /store/ (vercel.json's rewrite): the page reads the dressed
+//: interiors of every Marina home and shop from it (module 23, STORE_INTERIOR_RUNS), and the
+//: export must hold the rooms the site shows. Read through, kept under build/store-cache.
+const STORE_ORIGIN = process.env.KERBSIDE_STORE_ORIGIN
+  || (() => { try { return JSON.parse(readFileSync(resolve(ROOT, "docs/asset-map/index.json"), "utf8")).origin; } catch { return null; } })();
+const STORE_CACHE = resolve(ROOT, "build/store-cache");
+const realFetch = globalThis.fetch;
+const storeStats = { read: 0, cached: 0, missing: 0 };
+async function storeFile(key) {
+  const local = resolve(STORE_CACHE, key.replace(/\.\.+/g, "_"));
+  try { const bytes = readFileSync(local); storeStats.cached += 1; return bytes; } catch { /* not yet */ }
+  if (!STORE_ORIGIN || process.argv.includes("--no-store")) return null;
+  const r = await realFetch(`${STORE_ORIGIN.replace(/\/+$/, "")}/${key}`).catch(() => null);
+  if (!r?.ok) { storeStats.missing += 1; return null; }
+  const bytes = Buffer.from(await r.arrayBuffer());
+  mkdirSync(dirname(local), { recursive: true }); writeFileSync(local, bytes);
+  storeStats.read += 1;
+  return bytes;
+}
+const answer = (bytes) => ({ ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
+  arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  text: async () => bytes.toString("utf8"), blob: async () => new Blob([bytes]) });
 globalThis.fetch = async (url) => {
   // A path the page asks for as "/x.json", "x.json?v=1" or a URL object is a file of its world.
   const name = decodeURIComponent(new URL(String(url?.url ?? url), "http://localhost/").pathname).replace(/^\/+/, "");
+  if (name.startsWith("store/")) {
+    const bytes = await storeFile(name.slice("store/".length));
+    return bytes ? answer(bytes) : { ok: false, status: 404, json: async () => null, arrayBuffer: async () => null };
+  }
   try {
     const bytes = readFileSync(resolve(ROOT, WORLD, name));
     return { ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
@@ -145,11 +203,124 @@ function pageModule() {
   js = js.replace(/^import \{([^}]+)\} from "https?:\/\/[^"]+";/gm, "const {$1} = globalThis.__kerbsideRemote;");
   // The page loads its shared modules (streaming, nature, grass, foliage) by dynamic import from
   // its own site; Node's loader takes files only, so each is read from docs/ where it is built.
-  js = js.replace(/\bimport\((?=sharedAsset\(|asset\()/g, "globalThis.__kerbsideImport(");
+  // (And any other module it imports by URL -- the rooms' empty-shell and adapter modules.)
+  js = js.replace(/(?<![\w.$])import\((?!["'])/g, "globalThis.__kerbsideImport(");
   mkdirSync(OUT, { recursive: true });
   const path = resolve(OUT, "page.mjs");
   writeFileSync(path, js);
   return path;
+}
+
+//: Shells and rooms for the buildings whose middle is in the tiles asked for (all, without --only):
+//: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
+//: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
+async function buildShells(k, only) {
+  const R = globalThis.kerbsideRoomBuild;
+  if (!R) return { stats: { skipped: "this page has no room builder" } };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 600 && !R.ready(); i += 1) await sleep(500);
+  if (!R.ready()) return { stats: { skipped: "the interiors never loaded" } };
+  // (The store's dressed interiors are listed a moment after the page's own: let them land.)
+  for (let i = 0, last = -1; i < 60; i += 1) {
+    const n = [...k.footprintById.values()].filter((e) => e.generatedInteriorRef).length;
+    if (n === last && i >= 6) break;
+    last = n; await sleep(1000);
+  }
+  const key = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
+  const byTile = new Map();
+  for (const e of k.footprintById.values()) {
+    const t = key((e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2);
+    if (only && !only.has(t)) continue;
+    if (!byTile.has(t)) byTile.set(t, []);
+    byTile.get(t).push(e);
+  }
+  // rooms: a laid-out interior (generated: the engine's or the store's dressed one; fitted: the
+  // page's own plan); plain: a shell's own floor and ceiling, what a house shows without one;
+  // no_door: a Marina home left empty because no entrance is mapped (the page cannot lay out its
+  // empty shell without one -- in the browser too).
+  const stats = { buildings: 0, homes: 0, shells: 0, shops: 0, shops_with_rooms: 0, homes_with_rooms: 0, rooms: 0, generated: 0,
+                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, pieces_left_out: 0, backdrops_kept: 0, backdrops_left_out: 0, room_triangles: ROOM_TRIANGLES, seconds: 0 };
+  const t0 = performance.now();
+  for (const list of byTile.values()) for (const e of list) {
+    stats.buildings += 1;
+    if (e.generatedInteriorRef) stats.with_ref += 1;
+    // A shop's stand-in room is held out of the street's cut: roomsByTile cuts it back in only for
+    // a shop whose real room is not laid out (the page hides it where the room is shown).
+    const back = R.shopBackdrop?.(e);
+    if (back) { back.userData.exportSkip = true; e.exportBackdrop = back; }
+    try { if (R.isHome(e)) { stats.homes += 1; R.buildHomeShell(e); if (e.homeShell) stats.shells += 1; } }
+    catch (error) { stats.failed += 1; if (stats.failed < 3) console.warn("shell failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
+  }
+  stats.seconds = Math.round((performance.now() - t0) / 1000);
+  return { stats, byTile };
+}
+
+//: A building's rooms are seen through its windows: its floors, walls and largest furniture, up to
+//: ROOM_TRIANGLES (a district's every scanned basket and mug would be most of a tile, and of the
+//: app's download). The smallest pieces are left out first. Returns how many were.
+const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
+function roomBudget(group, budget = ROOM_TRIANGLES) {
+  const box = new THREE_REAL.Box3(), size = new THREE_REAL.Vector3();
+  const pieces = [];
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.getAttribute("position"); if (!pos) return;
+    const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    box.setFromObject(o).getSize(size);
+    pieces.push({ o, tris, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
+  });
+  pieces.sort((a, b) => b.volume - a.volume);
+  let used = 0, out = 0;
+  for (const p of pieces) {
+    if (used + p.tris > budget && used > 0) { p.o.userData.exportSkip = true; out += 1; } else used += p.tris;
+  }
+  return out;
+}
+
+//: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
+//: and taken down again, so a district's furnished rooms are never all held at once.
+async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 240 } = {}) {
+  const { stats, byTile } = plan;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const t0 = performance.now();
+  for (const [tile, list] of [...byTile.entries()].sort()) {
+    for (const e of list) {
+      try { R.buildInterior(e); }
+      catch (error) { stats.failed += 1; if (stats.failed < 4) console.warn("room failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
+    }
+    for (let t = 0; t < WAIT_S && list.some((e) => e.generatedInteriorPending); t += 1) await sleep(1000);
+    let here = 0;
+    for (const e of list) {
+      const shop = R.commercial(e), home = R.isHome(e);
+      if (shop) stats.shops += 1;
+      if (e.generatedInteriorPending) stats.still_pending += 1;
+      if (e.emptyMarinaFailed) stats.no_door += 1;
+      if (e.homeShell) {
+        R.syncPlainRooms(e);
+        const plain = e.homeShell.plain;
+        // The plain floor and ceiling stand in for rooms only where there are none.
+        if (plain) { plain.userData.exportSkip = Boolean(e.interior && e.interior.group?.visible !== false); if (!plain.userData.exportSkip) stats.plain += 1; }
+        cut(e.homeShell.group, "shell", tile);
+      }
+      if (e.exportBackdrop) {
+        if (e.interior?.group) stats.backdrops_left_out += 1;
+        else { e.exportBackdrop.userData.exportSkip = false; cut(e.exportBackdrop, null, tile); stats.backdrops_kept += 1; }
+      }
+      if (e.interior?.group) {
+        stats.rooms += 1; here += 1;
+        stats.pieces_left_out += roomBudget(e.interior.group);
+        if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
+        if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
+        cut(e.interior.group, "room", tile);
+      }
+    }
+    for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
+    await written(tile);
+    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(process.memoryUsage().heapUsed / 1e9).toFixed(1)} GB`);
+  }
+  stats.seconds += Math.round((performance.now() - t0) / 1000);
+  return stats;
 }
 
 //: Wait for the page's furniture layer: until the ground is ready and the furniture group has not
@@ -182,6 +353,14 @@ async function main() {
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
   // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
   await settleFurniture(k);
+  // Every house's windowed shell and every building's rooms, as the street builds them near the
+  // walker (--no-rooms: the massing only, as before 2026-12-19).
+  // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
+  // tile's rooms after, one tile at a time: roomsByTile.)
+  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ONLY ? new Set(ONLY.split(";")) : null);
+  let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
+  try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
+  try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
@@ -199,8 +378,24 @@ async function main() {
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
-  function add(geometry, matrixWorld, material, surface, renderOrder = 0) {
+  //: ``into``: the one tile every triangle goes to (a building's rooms: its own tile, written
+  //: as soon as they are cut, so none of it may land in a tile already written).
+  //: ``inside``: a room's interior, written to the tile's rooms file (rooms/), which the app loads
+  //: only near you; a house's shell stays in the tile, so the street stands at any distance.
+  function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null, inside = false) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    // Plain floats first: a model packed with meshopt keeps its positions and UVs as normalised
+    // integers, and their raw values (0..65535) were copied as they stood -- every imported
+    // tree's leaf picture stretched 65,535 times across its card.
+    for (const name of Object.keys(g.attributes)) {
+      const a = g.getAttribute(name);
+      if (a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) {
+        const get = [(i) => a.getX(i), (i) => a.getY(i), (i) => a.getZ(i), (i) => a.getW(i)];
+        const out = new Float32Array(a.count * a.itemSize);
+        for (let i = 0; i < a.count; i += 1) for (let c = 0; c < a.itemSize; c += 1) out[i * a.itemSize + c] = get[c](i);
+        g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+      }
+    }
     g.applyMatrix4(matrixWorld);
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
     // "recompute normals"): shipping them was a third of every tile.
@@ -220,7 +415,7 @@ async function main() {
       const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
       const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
       if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error("Nonfinite world coordinates; export rejected");
-      const key = tileKey(cx, cz);
+      const key = into || tileKey(cx, cz);
       if (only && !only.has(key)) continue;
       if (!usableTriangle(pos, t)) { degenerateDropped += 1; continue; }
       let list = byTile.get(key);
@@ -229,7 +424,7 @@ async function main() {
     }
     stats.note(surface, depthOrder(material, renderOrder), pos.array, [...byTile.values()].flat());
     const colour = material && material.color ? material.color.getHex() : 0x808080;
-    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}`;
+    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}`;
     for (const [key, list] of byTile) {
       const part = new THREE.BufferGeometry();
       for (const name of Object.keys(g.attributes)) {
@@ -242,7 +437,7 @@ async function main() {
       let tile = tiles.get(key);
       if (!tile) tiles.set(key, tile = new Map());
       let bucket = tile.get(matKey);
-      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material });
+      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material, inside });
       bucket.geometries.push(part);
       triangles += list.length;
     }
@@ -254,6 +449,16 @@ async function main() {
   //: UV1 = (how far up its plant this vertex is, 0 root to 1 top; the plant's height in
   //: metres) and UV2 = (a phase of its own, 0-1; the kind: 1 tree, 2 shrub). Unreal sways a
   //: vertex by the square of its height fraction times its plant's height, as the page does.
+  //: ``geometry``'s vertex colours times ``colour`` (white where it had none), in place.
+  function tinted(geometry, colour) {
+    const n = geometry.getAttribute("position").count, had = geometry.getAttribute("color");
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i += 1) {
+      out[i * 3] = (had ? had.getX(i) : 1) * colour.r; out[i * 3 + 1] = (had ? had.getY(i) : 1) * colour.g; out[i * 3 + 2] = (had ? had.getZ(i) : 1) * colour.b;
+    }
+    geometry.setAttribute("color", new THREE.BufferAttribute(out, 3));
+    return geometry;
+  }
   function swayCopy(flat, world, kind) {
     const pos = flat.getAttribute("position"), n = pos.count;
     if (!flat.boundingBox) flat.computeBoundingBox();
@@ -335,7 +540,13 @@ async function main() {
   const point = new THREE.Vector3();
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   k.scene.traverse((o) => { if (o.userData && o.userData.surface === "terrain") roots.push(o); });
-  for (const root of roots) {
+  // The shells and the rooms are not cut with the rest: roomsByTile cuts each, its surfaces named
+  // on the group that holds each piece (a piece of furniture's meshes are its model's).
+  const roomGroups = [globalThis.kerbsideRoomBuild?.homeShellGroup, globalThis.kerbsideRoomBuild?.interiorGroup].filter(Boolean);
+  const surfaceUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.surface) return p.userData.surface; return null; };
+  const skipUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.exportSkip) return true; return false; };
+  //: One group's meshes into the tiles; ``room`` is "shell" or "room" for a house's shell or its rooms.
+  const cutRoot = (root, room = null, into = null) => {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       // Browser distance culling toggles `visible` at runtime.  An export is a persistent
@@ -351,10 +562,14 @@ async function main() {
         return;
       }
       if (!o.isMesh || !o.geometry) return;
+      if (skipUp(o, root)) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
-      const layer = GROUPS.find((g) => k.groups[g] === root) || "scene";
-      const surface = o.userData.surface || o.userData.kind || o.parent?.userData?.surface
+      const layer = room ? "rooms" : GROUPS.find((g) => k.groups[g] === root) || "scene";
+      // (A shell's merged walls and panes carry no name of their own: glass is a window, the rest
+      // the house's shell; a room's unnamed pieces are its interior.)
+      const roomFallback = room ? (material_of(o)?.transparent ? "window" : room === "shell" ? "house_shell" : "interior") : null;
+      const surface = o.userData.surface || o.userData.kind || (room ? surfaceUp(o, root) || roomFallback : o.parent?.userData?.surface)
         || `${layer}:${(o.geometry.type || "mesh").replace(/Geometry$/, "").toLowerCase()}`;
       if (surface === "water" || surface === "beach") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
@@ -384,18 +599,24 @@ async function main() {
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
           }
           const kind = plantMotion(named);
-          if (kind) {
-            const copy = swayCopy(flat, world, kind);
-            add(copy, world, material_of(o), named, o.renderOrder);
+          // Each instance's own colour (a tree's green, a car's paint) into its vertex colours:
+          // flattened without it, every tree's leaves were white.
+          let tint = null;
+          if (o.instanceColor) { tint = new THREE.Color(); o.getColorAt(i, tint); }
+          if (kind || tint) {
+            let copy = kind ? swayCopy(flat, world, kind) : flat.clone();
+            if (tint) tinted(copy, tint);
+            add(copy, world, material_of(o), named, o.renderOrder, into, room === "room");
             copy.dispose();
-          } else add(flat, world, material_of(o), named, o.renderOrder);
+          } else add(flat, world, material_of(o), named, o.renderOrder, into, room === "room");
         }
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder);
+      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into, room === "room");
     });
-  }
+  };
+  for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);
@@ -409,7 +630,7 @@ async function main() {
 
   const exporter = new GLTFExporter();
   const manifest = { schema_version: 2, geometry_contract: "active-nondegenerate-v1", region: REGION || "sf-corridor", tile_m: TILE_M, frame,
-                     ground_layers: groundLayers,
+                     ground_layers: groundLayers, rooms: roomStats,
                      renderer_sha256: createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex"),
                      units: "metres, y up (glTF); the importer turns it z up",
                      degenerate_dropped: degenerateDropped, duplicate_faces_dropped: 0, tiles: [], surfaces: {} };
@@ -421,10 +642,15 @@ async function main() {
     const text = JSON.stringify({ schema: "kerbside.lanes/1", units: "glTF metres: x east, z south; heights from the ground in Unreal", lanes });
     writeFileSync(resolve(OUT, "lanes.json"), text);
     manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
-  for (const [key, buckets] of [...tiles.entries()].sort()) {
-    const scene = new THREE.Scene();
+  //: One tile written, and let go: a district's tiles are never all held at once.
+  const written = new Set();
+  async function writeTile(key) {
+    const buckets = tiles.get(key);
+    if (!buckets || written.has(key)) return;
+    written.add(key);
+    const scene = new THREE.Scene(), insideScene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
-    let tileTris = 0;
+    let tileTris = 0, insideTris = 0;
     const grass = lawnClumps(key, buckets);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const surfaces = {};
@@ -437,16 +663,22 @@ async function main() {
       const merged = exactIndex(flat);
       manifest.duplicate_faces_dropped += deduplicateFaces(merged);
       flat.dispose();
+      // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
+      // surface is opaque, as before.
+      // (A shop's glass too: exported opaque, every furnished shop was hidden behind its front.)
+      const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || /storefront|glass/.test(bucket.surface));
       const material = new THREE.MeshStandardMaterial({
         // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
         color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
-        vertexColors: Boolean(merged.getAttribute("color")), transparent: false, side: THREE.DoubleSide,
+        vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
+        side: THREE.DoubleSide,
       });
       material.name = bucket.surface;
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = `${bucket.surface}`;
       mesh.userData = { surface: bucket.surface, material_key: matKey };
-      scene.add(mesh);
+      (bucket.inside ? insideScene : scene).add(mesh);
+      if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }
       if (!spawn && bucket.surface === "road") {
         const positions = merged.getAttribute("position");
         const ids = [merged.index.getX(0), merged.index.getX(1), merged.index.getX(2)];
@@ -460,6 +692,14 @@ async function main() {
     const glb = await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
     const name = `tile_${ix}_${iz}.glb`;
     writeFileSync(resolve(OUT, "tiles", name), Buffer.from(glb));
+    let roomsEntry = null;
+    if (insideScene.children.length) {
+      const roomsGlb = await exporter.parseAsync(insideScene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
+      const file = `rooms/${name}`;
+      mkdirSync(resolve(OUT, "rooms"), { recursive: true });
+      writeFileSync(resolve(OUT, file), Buffer.from(roomsGlb));
+      roomsEntry = { file, triangles: insideTris, bytes: roomsGlb.byteLength, sha256: createHash("sha256").update(Buffer.from(roomsGlb)).digest("hex") };
+    }
     const x0 = ix * TILE_M, z0 = iz * TILE_M;
     const lonlat = frame ? [[frame.mid_lon + x0 / frame.metres_per_lon, frame.mid_lat - z0 / frame.metres_per_lat],
                             [frame.mid_lon + (x0 + TILE_M) / frame.metres_per_lon, frame.mid_lat - (z0 + TILE_M) / frame.metres_per_lat]] : null;
@@ -482,10 +722,19 @@ async function main() {
                       sha256: createHash("sha256").update(text).digest("hex") };
     }
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
-                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry,
+                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, rooms: roomsEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
-    console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB`);
+    console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
+    tiles.delete(key);
+    for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
   }
+  // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
+  // no buildings of its own.
+  if (roomPlan?.byTile) roomStats = await roomsByTile(globalThis.kerbsideRoomBuild, roomPlan, cutRoot, writeTile);
+  manifest.rooms = roomStats;
+  console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
+  for (const key of [...tiles.keys()].sort()) await writeTile(key);
+  manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
   writeFileSync(resolve(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
   console.log(`wrote ${manifest.tiles.length} tiles to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 }

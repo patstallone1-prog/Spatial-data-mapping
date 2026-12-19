@@ -1407,6 +1407,17 @@ window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...inter
     drawMeshes: e.homeShell.group.children.length, doors: (e.doors || []).map((d) => ({
       source: DOOR_SOURCE[d.source], rendered: Boolean(d.mesh), recessed: Boolean(d.stoopPlan),
       steps: d.stoopPlan?.steps, landingDepth: d.stoopPlan?.landingDepth })) })) });
+//: For the tile exporter (tools/unreal/export_tiles.mjs): every house's windowed shell and every
+//: building's rooms built with the same builders the street uses, so a world exported for Unreal
+//: or downloaded for the app has the rooms behind its windows the page has. (A shell folds its
+//: house's batched block away, which the exporter drops as zero-area triangles.)
+window.kerbsideRoomBuild = {
+  buildHomeShell, buildInterior, removeHomeShell, removeInterior, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
+  // A shop's stand-in room behind its glass (storefront-renderer.mjs), hidden where its real room is shown.
+  shopBackdrop: (e) => (typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(e.way)?.getObjectByName("store-backdrop") || null : null),
+  homeShellGroup, interiorGroup, isHome: (e) => HOME_RENDER.has(String(e.way.osm_id)), commercial: (e) => commercialInterior(e),
+  ready: () => Boolean(INTERIORS) && INTERIORS_SETTLED,
+};
 requestInteriors();
 
 // An opt-in development inspector exercises the same entrance and swept

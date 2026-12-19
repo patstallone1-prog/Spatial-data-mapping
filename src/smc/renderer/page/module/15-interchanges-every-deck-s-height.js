@@ -1601,9 +1601,91 @@ function kbCentreParking(islands, C = CENTRE_PARKING) {
   return out;
 }
 var KB_ISLAND_EVIDENCE_RINGS = [];
-// (The islands down the middle of a street beside its parking, laid again as a strip: kbCentreParking.)
-const KB_ISLANDS = kbCentreParking(await kbBuildIslands());
-window.kerbsideIslandBuild = () => ({ ...kbIslandStats, islands: KB_ISLANDS.map((i) => ({ id: i.id, source: i.source, sides: i.sides, fit: i.fit, poles: i.poles.length, pads: i.pads.length, box: i.box.map((v) => +v.toFixed(1)) })) });
+//: Two islands side by side in one road at a junction -- less than a lane apart, road between
+//: them, their long sides alongside each other -- are one island said twice: the owner at
+//: Chestnut and Fillmore, 2026-12-19 ("if there are two right next to each other it typically
+//: means only one actually exists"), where the nose the crossing lands on stood 1.75 m beside the
+//: end of the parking strip's island. The one the crossing is on stands (its pads, then its
+//: poles, in the stretch they share; the shorter on a tie); the other is cut back off that
+//: stretch, or left out when that is nearly all of it. ``?islands=abreast`` keeps both.
+const ISLAND_ABREAST = { gap_m: 2.6, junction_m: 30, parallel_deg: 25, share: 0.3, drop_share: 0.7, clear_m: 0.6, keep_m: 2.0 };
+var islandAbreastStats = { pairs: 0, dropped: 0, cut: 0, kept: [] };
+const ISLAND_ABREAST_OFF = /[?&]islands=abreast\b/.test(globalThis.location?.search || "");
+function kbOneIslandAbreast(islands, A = ISLAND_ABREAST) {
+  if (ISLAND_ABREAST_OFF || ISLAND_RAW || !Array.isArray(islands) || islands.length < 2) return islands;
+  const junctions = (DATA.intersections || []).filter((j) => Number.isFinite(j.lon) && Number.isFinite(j.lat)).map((j) => { const [x, y] = xy(j.lon, j.lat); return [x, -y]; });
+  const nearJunction = (x, z) => junctions.some(([jx, jz]) => Math.hypot(jx - x, jz - z) <= A.junction_m);
+  const boxOf = (r) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } return b; };
+  const items = islands.flatMap((isl, i) => isl.shapes.map((ring, k) => ({ i, k, ring, F: cpFrame(ring), box: boxOf(ring), gone: false })));
+  //: The gap between two rings and the point halfway across it.
+  const closest = (a, b) => {
+    let best = [Infinity, null];
+    const look = (from, to) => { for (const p of from.ring) { const q = kbRingNearest(p[0], p[1], to.ring); if (!q) continue; const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best[0]) best = [d, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]]; } };
+    look(a, b); look(b, a);
+    return best;
+  };
+  const span = (F, ring) => { let lo = Infinity, hi = -Infinity; for (const [x, z] of ring) { const u = cpUV(F, x, z)[0]; lo = Math.min(lo, u); hi = Math.max(hi, u); } return [lo, hi]; };
+  const evidence = (isl, F, lo, hi) => {
+    const inU = (x, z) => { const u = cpUV(F, x, z)[0]; return u >= lo - 1 && u <= hi + 1; };
+    const pads = (isl.pads || []).filter((p) => inU(p.corners.reduce((a, c) => a + c[0], 0) / p.corners.length, p.corners.reduce((a, c) => a + c[1], 0) / p.corners.length)).length;
+    const poles = (isl.poles || []).filter(([x, z]) => inU(x, z)).length;
+    // (A crossing landing on it decides: pads outweigh any number of poles.)
+    return pads * 10 + poles;
+  };
+  const changed = new Map();   // item -> new rings ([] when dropped)
+  for (let a = 0; a < items.length; a += 1) for (let b = a + 1; b < items.length; b += 1) {
+    const P = items[a], Q = items[b];
+    if (P.i === Q.i || P.gone || Q.gone) continue;
+    const g = A.gap_m;
+    if (P.box[0] - Q.box[2] > g || Q.box[0] - P.box[2] > g || P.box[1] - Q.box[3] > g || Q.box[1] - P.box[3] > g) continue;
+    const [gap, at] = closest(P, Q);
+    if (!(gap <= A.gap_m) || !at) continue;
+    // At a junction, with road between them (else they are pieces of one pavement).
+    if (!nearJunction(at[0], at[1]) || !insideCarriageway(at[0], at[1], 0)) continue;
+    // Alongside: their long axes parallel, overlapping along them by ``share`` of the shorter.
+    const cos = Math.abs(P.F.ux * Q.F.ux + P.F.uz * Q.F.uz);
+    if (cos < Math.cos(A.parallel_deg * Math.PI / 180)) continue;
+    const long = (P.F.u1 - P.F.u0) >= (Q.F.u1 - Q.F.u0) ? P : Q, short = long === P ? Q : P;
+    const [l0, l1] = span(long.F, long.ring), [s0, s1] = span(long.F, short.ring);
+    const lo = Math.max(l0, s0), hi = Math.min(l1, s1);
+    if (!(hi - lo >= A.share * Math.min(l1 - l0, s1 - s0))) continue;
+    islandAbreastStats.pairs += 1;
+    // Each one's evidence along the shorter one's length (a crossing's pads sit at its ends, past
+    // the stretch the two share).
+    const eShort = evidence(islands[short.i], long.F, s0 - 2, s1 + 2), eLong = evidence(islands[long.i], long.F, s0 - 2, s1 + 2);
+    const winner = eLong > eShort ? long : short, loser = winner === long ? short : long;
+    islandAbreastStats.kept.push({ kept: islands[winner.i].id, over: islands[loser.i].id, gap: +gap.toFixed(2), evidence: [eLong, eShort] });
+    // The loser off the winner's stretch (in its own frame), or out when that is nearly all of it.
+    const [w0, w1] = span(loser.F, winner.ring), [m0, m1] = span(loser.F, loser.ring);
+    const c0 = Math.max(m0, w0 - A.clear_m), c1 = Math.min(m1, w1 + A.clear_m);
+    if ((c1 - c0) >= A.drop_share * (m1 - m0)) { loser.gone = true; changed.set(loser, []); islandAbreastStats.dropped += 1; continue; }
+    const pieces = [];
+    if (c0 - m0 >= A.keep_m) pieces.push(cpClipU(loser.F, loser.ring, m0 - 1, c0));
+    if (m1 - c1 >= A.keep_m) pieces.push(cpClipU(loser.F, loser.ring, c1, m1 + 1));
+    const rings = pieces.filter((r) => r.length > 2 && Math.abs(kbRingArea(r)) >= 1 && kbRingSimple(r)).map((r) => (kbRingArea(r) < 0 ? r.reverse() : r));
+    loser.gone = true; changed.set(loser, rings);
+    if (rings.length) islandAbreastStats.cut += 1; else islandAbreastStats.dropped += 1;
+  }
+  if (!changed.size) return islands;
+  const out = [];
+  islands.forEach((isl, i) => {
+    const mine = items.filter((it) => it.i === i);
+    if (!mine.some((it) => changed.has(it))) { out.push(isl); return; }
+    // Each shape left an island of its own (its outline its shape), as kbCentreParking leaves them.
+    const rings = mine.flatMap((it) => (changed.has(it) ? changed.get(it) : [it.ring]));
+    rings.forEach((ring, j) => {
+      const on = (x, z) => kbInRing(x, z, ring) || kbRingDist(x, z, ring) <= 0.5;
+      out.push({ ...isl, id: `${isl.id}~abreast${j}`, shapes: [ring], outline: ring, box: boxOf(ring), sides: [ring.length],
+        poles: (isl.poles || []).filter(([x, z]) => on(x, z)), pads: (isl.pads || []).filter((pad) => pad.corners.every(([x, z]) => on(x, z))) });
+    });
+  });
+  return out;
+}
+// (The islands down the middle of a street beside its parking, laid again as a strip: kbCentreParking;
+// then never two abreast in one road at a junction: kbOneIslandAbreast.)
+const KB_ISLANDS = kbOneIslandAbreast(kbCentreParking(await kbBuildIslands()));
+window.kerbsideIslandBuild = (withShapes = false) => ({ ...kbIslandStats, abreast: islandAbreastStats, islands: KB_ISLANDS.map((i) => ({ id: i.id, source: i.source, sides: i.sides, fit: i.fit, poles: i.poles.length, pads: i.pads.length, box: i.box.map((v) => +v.toFixed(1)),
+  ...(withShapes ? { shapes: i.shapes.map((r) => r.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)])) } : {}) })) });
 //: Where a parking strip down the middle of a street was laid again and no island stands now --
 //: stall or lane (within ``reach`` of its lot: the old island's kerb could stand a little past it).
 //: What the old island left there -- the pavement under its ring and the cells along its kerb,
