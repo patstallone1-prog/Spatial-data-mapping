@@ -226,8 +226,12 @@ async function loadTile(t, file = t.file) {
       }
       o.castShadow = !o.material.transparent && !/^(road|walk|kerb|marking|crossing|terrain|park|yard|median|plaza|parking|tactile|island_underlay|walk_|road_edge)/.test(surface);
       o.receiveShadow = true;
-      // Glass: see-through, so the rooms behind it show (the export keeps window glass blended).
-      if (o.material.transparent) o.material.depthWrite = false;
+      // Glass: see-through, so the rooms behind it show (the export keeps window glass blended),
+      // a pale clear pane rather than the export's grey.
+      if (o.material.transparent) { o.material.depthWrite = false; o.material.opacity = Math.min(o.material.opacity, 0.22); o.material.color.lerp(new THREE.Color(0xdfe9ee), 0.6); o.material.roughness = 0.05; }
+      // A room is lit from inside, as the page lights its rooms (indoorLight): the sun's shadow
+      // falls across every floor behind a wall, and without it a room is a dark box.
+      if (file !== t.file && !o.material.transparent && o.material.emissive) { o.material.emissive.copy(o.material.color).multiplyScalar(0.28); }
       // The ground and its paint lie on one another: drawn in the export's order with the page's
       // depth bias (Unreal composites them in its ground RVT instead), and ground another level
       // covers (vertex alpha 0) left out.
