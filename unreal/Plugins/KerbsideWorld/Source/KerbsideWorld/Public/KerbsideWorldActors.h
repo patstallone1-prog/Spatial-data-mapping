@@ -153,4 +153,76 @@ class KERBSIDEWORLD_API UKerbsideWorldLibrary : public UBlueprintFunctionLibrary
 public:
     UFUNCTION(BlueprintCallable, Category="Kerbside")
     static bool ConfigureWorldMesh(class UStaticMesh* Mesh, bool BlocksPlayer);
+
+    /**
+     * Ground and paint through the ground runtime virtual textures (tools/unreal/ground_setup.py).
+     * Ground draws itself and writes into Textures (bDrawInMainPass); paint only writes into them,
+     * and is drawn as a mesh only where no RVT volume renders it. Priority is the page's depth
+     * order (0 at the bottom), so paint lands over asphalt as the browser draws it, with no two
+     * coplanar surfaces in the main pass to fight.
+     */
+    UFUNCTION(BlueprintCallable, Category="Kerbside")
+    static bool ConfigureGroundLayer(class UPrimitiveComponent* Component, const TArray<class URuntimeVirtualTexture*>& Textures,
+                                     bool bDrawInMainPass, int32 Priority);
+
+    /**
+     * Nanite on or off for one surface, decided by what it is (ground_setup.nanite_policy). On,
+     * its vertex positions step 2^-PositionPrecision cm rather than Nanite's automatic step for a
+     * 250 m tile, so kerb lips and ramp edges keep their measured heights, and its fallback (what
+     * collision cooks from) keeps every source triangle, compiled once. Off for paint: thin layers
+     * are what Nanite's simplification pushes asphalt through.
+     */
+    UFUNCTION(BlueprintCallable, Category="Kerbside")
+    static bool ConfigureSurfaceNanite(class UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea = false);
+};
+
+/**
+ * One tile's street lamps (tools/unreal/lighting_setup.py places them where the page draws each
+ * lamp's night glow): a downward spot light per lamp head, lit from dusk to dawn by the sun's
+ * elevation, which it reads from the atmosphere's sun (the Celestial Vault sky). With MegaLights
+ * on (install_runtime: r.MegaLights.EnableForProject) every lamp casts its shadow; without, none
+ * does, so a Mac without MegaLights is not asked for hundreds of shadowed lights. It also writes
+ * the city's night (0 day .. 1 night) into NightParameters "Night", which lit windows read.
+ */
+UCLASS(Blueprintable)
+class KERBSIDEWORLD_API AKerbsideStreetLights : public AActor
+{
+    GENERATED_BODY()
+public:
+    AKerbsideStreetLights();
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Lights") TArray<TObjectPtr<class USpotLightComponent>> Lamps;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Lights") float LampLumens = 8000.f;
+    /** Fully lit with the sun this far below the horizon, off this far above it. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Lights") float FullBelowDegrees = -4.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Lights") float OffAboveDegrees = 2.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Lights") float AttenuationCm = 2500.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Lights") TSoftObjectPtr<class UMaterialParameterCollection> NightParameters;
+    /** Editor import: one lamp per position (world cm), in its colour. Returns how many. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Lights") int32 PlaceLamps(const TArray<FVector>& At, const TArray<FLinearColor>& Colours);
+    /** 0 by day, 1 by night, smooth between (the importer's tests mirror this). */
+    UFUNCTION(BlueprintPure, Category="Kerbside|Lights") static float NightFor(float SunElevationDegrees, float FullBelow, float OffAbove);
+    UFUNCTION(BlueprintPure, Category="Kerbside|Lights") float SunElevationDegrees() const;
+    UFUNCTION(BlueprintPure, Category="Kerbside|Lights") static bool MegaLightsEnabled();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+private:
+    float SinceCheck = 10.f;
+    float AppliedNight = -1.f;
+    mutable TWeakObjectPtr<class UDirectionalLightComponent> Sun;
+};
+
+/**
+ * Instances of one mesh placed by the importer: a tree species grown in the Procedural Vegetation
+ * Editor where the page has that kind of tree (vegetation_setup.py), or one kind of furniture in
+ * the rooms the interior engine laid out (interiors_setup.py).
+ */
+UCLASS(Blueprintable)
+class KERBSIDEWORLD_API AKerbsideInstanceSet : public AActor
+{
+    GENERATED_BODY()
+public:
+    AKerbsideInstanceSet();
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Instances") TObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Instances;
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Instances")
+    int32 PlaceInstances(class UStaticMesh* Mesh, const TArray<FTransform>& Transforms, bool bCastShadow, bool bCollide);
 };

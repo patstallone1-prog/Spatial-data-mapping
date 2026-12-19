@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -26,6 +27,8 @@ r.DynamicGlobalIlluminationMethod=1
 r.ReflectionMethod=1
 r.Shadow.Virtual.Enable=1
 r.Lumen.HardwareRayTracing=False
+r.VirtualTextures=True
+r.MegaLights.EnableForProject=True
 r.DefaultFeature.AutoExposure=True
 r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
 
@@ -76,6 +79,20 @@ def engine_config(text: str) -> str:
     return block
 
 
+def optional_plugins(env: dict | None = None) -> tuple[list[str], list[str]]:
+    """(repo plugins to copy, engine plugins to enable) beyond the base runtime, each opt-in: a
+    project that lists a plugin its engine does not have will not open.
+
+    KERBSIDE_CROWD=1: the KerbsideCrowd plugin (ZoneGraph lanes, Smart Object spots; it enables
+    ZoneGraph, SmartObjects, StateTree and Mass itself). KERBSIDE_CESIUM_PLUGIN=1: Cesium for
+    Unreal, once it is installed in the engine (Fab / Epic launcher).
+    """
+    env = os.environ if env is None else env
+    copy = ["KerbsideCrowd"] if env.get("KERBSIDE_CROWD") == "1" else []
+    enable = list(copy) + (["CesiumForUnreal"] if env.get("KERBSIDE_CESIUM_PLUGIN") == "1" else [])
+    return copy, enable
+
+
 def install(project: Path) -> dict:
     project = project.resolve()
     if project.suffix != ".uproject" or not project.is_file():
@@ -83,9 +100,12 @@ def install(project: Path) -> dict:
     home = project.parent
     registry = home / "Saved/KerbsideInstall/manifest.json"
     previous = json.loads(registry.read_text()) if registry.exists() else {"files": {}}
-    plugin = ROOT / "unreal/Plugins/KerbsideWorld"
-    copies = {home / "Plugins/KerbsideWorld" / p.relative_to(plugin): p
-              for p in plugin.rglob("*") if p.is_file() and p.suffix in {".h", ".cpp", ".cs", ".uplugin"}}
+    extra_copies, extra_enabled = optional_plugins()
+    copies = {}
+    for name in ["KerbsideWorld", *extra_copies]:
+        plugin = ROOT / "unreal/Plugins" / name
+        copies.update({home / "Plugins" / name / p.relative_to(plugin): p
+                       for p in plugin.rglob("*") if p.is_file() and p.suffix in {".h", ".cpp", ".cs", ".uplugin"}})
     # The supplied project is currently Blueprint-only. Add a minimal host only if absent.
     host = ROOT / "unreal/Kerbside/Source"
     for source in host.rglob("*"):
@@ -102,7 +122,8 @@ def install(project: Path) -> dict:
     if not modules:
         modules.append({"Name": "Kerbside", "Type": "Runtime", "LoadingPhase": "Default"})
     plugins = metadata.setdefault("Plugins", [])
-    for name in ("KerbsideWorld", "CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor"):
+    for name in ("KerbsideWorld", "CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor",
+                 *extra_enabled):
         entry = next((p for p in plugins if p["Name"] == name), None)
         if entry is None:
             plugins.append({"Name": name, "Enabled": True})

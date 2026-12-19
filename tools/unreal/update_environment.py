@@ -31,6 +31,8 @@ def main():
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(target):
         raise RuntimeError("cannot load dedicated sky revision")
+    import streaming_setup
+    streaming_setup.load_everything()
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     old = [a for a in actors.get_all_level_actors() if isinstance(a, unreal.KerbsideSky)]
     if len(old) != 1:

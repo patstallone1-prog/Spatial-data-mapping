@@ -31,8 +31,14 @@ PHYSICS = "/Game/KerbsideRuntime/Physics"
 
 
 def archetype(surface: str) -> dict:
-    """The surface's archetype in docs/object-catalogue.json; an unknown surface stops the import."""
-    found = object_catalogue.archetype(surface, CATALOGUE)
+    """The surface's archetype in docs/object-catalogue.json; an unknown surface stops the import.
+
+    Paint the exporter kept as a mesh of its own ("marking:geometry", ground_layers.mjs) is the
+    same paint, drawn differently.
+    """
+    name = surface.split("|")[0]
+    name = name[: -len(":geometry")] if name.endswith(":geometry") else name
+    found = object_catalogue.archetype(name, CATALOGUE)
     if found is None:
         raise ValueError(f"Surface {surface!r} is not in docs/object-catalogue.json; catalogue it before importing")
     return found
@@ -185,7 +191,10 @@ def main() -> None:
     # All failures before this point are non-mutating. The user's currently open world
     # is untouched when this script runs in a separate commandlet process.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if not levels.new_level(LEVEL):
+    import ground_setup
+    import streaming_setup
+    # A World Partition map (streaming_setup) unless KERBSIDE_WORLD_PARTITION=0.
+    if not streaming_setup.new_level(levels, LEVEL):
         raise RuntimeError("Could not create dedicated Kerbside map")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     scene = actors.spawn_actor_from_class(unreal.KerbsideCelestialSky, unreal.Vector(0, 0, 0))
@@ -204,6 +213,19 @@ def main() -> None:
     weather = weather_setup.ensure_assets()
     lo, hi = [math.inf] * 3, [-math.inf] * 3
     kept_dry = 0
+    # Ground and paint through the ground RVT, Nanite by surface (ground_setup); HLOD layers.
+    ground = ground_setup.Ground(manifest, actors, archetype, blocks)
+    streaming = streaming_setup.Streaming()
+    # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
+    import cesium_setup
+    import crowd_setup
+    import interiors_setup
+    import lighting_setup
+    import vegetation_setup
+    lighting = lighting_setup.Lighting()
+    vegetation = vegetation_setup.Vegetation()
+    interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
+    extras_by_tile = {}
     spawn = None
     for tile in manifest["tiles"]:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
@@ -229,6 +251,7 @@ def main() -> None:
         if not imported:
             raise RuntimeError(f"Interchange imported no meshes for {tile['file']}")
         fallback_triangles = 0
+        tile_actors = []
         for mesh in imported:
             slots = mesh.get_editor_property("static_materials")
             surfaces = [canonical_surface(str(s.material_slot_name).split("|")[0], tile["surfaces"]) for s in slots]
@@ -238,6 +261,8 @@ def main() -> None:
             if len(policies) != 1:
                 raise RuntimeError(f"Mixed/unknown collision policy in {mesh.get_name()}: {surfaces}")
             blocking = True in policies
+            kinds = [archetype(s) for s in surfaces]
+            ground.nanite(mesh, surfaces, blocking, [k["id"] for k in kinds])
             if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, blocking):
                 raise RuntimeError(f"Collision setup failed for {mesh.get_name()}")
             if blocking:
@@ -256,7 +281,6 @@ def main() -> None:
             component.set_simulate_physics(False)
             # What it is, from the catalogue: its friction and bounce, whether it throws a shadow,
             # and tags a game reads (kerbside.archetype:..., kerbside.material:..., ...).
-            kinds = [archetype(s) for s in surfaces]
             if blocking:
                 component.set_phys_material_override(physical_material(kinds[0]["material"], physics))
             component.set_cast_shadow(any(k["shadow"]["casts"] for k in kinds))
@@ -272,6 +296,10 @@ def main() -> None:
                  (("archetype", k["id"]), ("material", k["material"]), ("traversal", k["traversal"]))})])
             for k in kinds:
                 archetype_counts[k["id"]] = archetype_counts.get(k["id"], 0) + 1
+            layer = ground.dress(component, surfaces, tile)
+            interiors.dress_windows(component, surfaces, tile)
+            tile_actors.append((actor, surfaces))
+            streaming.assign(actor, [k["id"] for k in kinds], layer)
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
             unreal.EditorAssetLibrary.save_loaded_asset(mesh)
             meshes += 1
@@ -283,6 +311,10 @@ def main() -> None:
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
                                 "fallback_blocking_triangles": fallback_triangles})
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
+        extras = lighting_setup.tile_extras(tile, path.parent)
+        extras_by_tile[(tile["ix"], tile["iz"])] = extras
+        lighting.place(actors, tile, extras)
+        vegetation.plant(actors, tile, extras, tile_actors)
         if spawn is None and tile.get("spawn_gltf_m"):
             spawn = tile["spawn_gltf_m"]
     if colliders == 0 or spawn is None:
@@ -291,11 +323,16 @@ def main() -> None:
     centre = unreal.Vector(*[(a + b) / 2 for a, b in zip(lo, hi, strict=True)])
     half = [(b - a) / 2 + 500 for a, b in zip(lo, hi, strict=True)]
     weather_setup.place_decals(actors, weather, centre, half)
+    world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
+    interiors.furnish(actors, crowd_setup.floor_at(world_now))
+    globe = cesium_setup.place(actors, manifest)
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))
     start.set_actor_label("Kerbside — road-grounded spawn")
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     world.get_world_settings().set_editor_property("default_game_mode", unreal.KerbsideGameMode.static_class())
+    streaming.finish(actors)
     if not levels.save_current_level():
         raise RuntimeError("City save failed; default map unchanged")
     # Only make the city the default after it actually exists and collision import passed,
@@ -313,6 +350,11 @@ def main() -> None:
               "static_colliders": colliders,
               "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "spawn_gltf_m": spawn, "import_yaw": yaw,
               "collision_triangle_audit": collision_audit,
+              "ground_rvt": ground.report(),
+              "night_lighting": lighting.report(), "vegetation": vegetation.report(),
+              "interiors": interiors.report(), "crowd": crowd, "cesium": globe,
+              "streaming": streaming.report(os.environ.get("KERBSIDE_ENGINE", "/Volumes/HP P700/UE_5.8"),
+                                            unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),
               "object_catalogue": {"version": CATALOGUE["version"], "physical_materials": sorted(physics),
                                    "archetype_meshes": dict(sorted(archetype_counts.items()))},
               "physics": "Chaos static triangle collision + CharacterMovement capsule; friction dry to wet with the weather",

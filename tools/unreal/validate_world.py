@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import streaming_setup
 
 
 def main() -> None:
@@ -13,6 +17,8 @@ def main() -> None:
     subsystem = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not subsystem.load_level(report["level"]):
         raise RuntimeError("Cannot load imported city")
+    # A World Partition map loads no cell by itself; audit every actor.
+    streaming_setup.load_everything()
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
     starts = [actor for actor in actors if isinstance(actor, unreal.PlayerStart)]
