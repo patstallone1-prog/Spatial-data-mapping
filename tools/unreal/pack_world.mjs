@@ -42,7 +42,7 @@ export async function packWorld(exportDirs, outDir, { title = "The Marina", log 
   for (const src of sources) for (const t of src.tiles) if (!seen.has(t.file)) { seen.add(t.file); allTiles.push({ ...t, dir: src.dir }); }
   // The rooms' counts, summed over the exports.
   const rooms = sources.some((s) => s.rooms) ? {} : null;
-  for (const src of sources) for (const [k, v] of Object.entries(src.rooms || {})) if (typeof v === "number") rooms[k] = (rooms[k] || 0) + v;
+  for (const src of sources) for (const [k, v] of Object.entries(src.rooms || {})) if (typeof v === "number") rooms[k] = k === "room_triangles" ? Math.max(rooms[k] || 0, v) : (rooms[k] || 0) + v;  // the budget is a limit, not a count
   mkdirSync(resolve(outDir, "tiles"), { recursive: true });
   mkdirSync(resolve(outDir, "extras"), { recursive: true });
   const tiles = [];
