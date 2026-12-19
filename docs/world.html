@@ -217,7 +217,11 @@ async function loadTile(t, file = t.file) {
       // (Once a material: meshes of a tile may share one.)
       if (!o.material.userData.kbDressed) {
         o.material.userData.kbDressed = true;
-        if (o.material.color?.getHex() === 0xffffff) { const c = surfaceColour(surface); if (c !== null) o.material.color.setHex(c); }
+        if (o.material.color?.getHex() === 0xffffff) {
+          // (A room's piece whose colour was its picture: a warm wood, its walls and floors light.)
+          const c = surfaceColour(surface) ?? (file === t.file ? null : /floor|wall|skirting|reveal|ceiling|living|bed|bath|kitchen|utility|room/.test(surface) ? 0xd9d2c5 : 0xa88b6a);
+          if (c !== null) o.material.color.setHex(c);
+        }
         if (/^(foliage|understorey|tree):/.test(surface)) plant(o); else photographed(o.material, surface);
       }
       o.castShadow = !o.material.transparent && !/^(road|walk|kerb|marking|crossing|terrain|park|yard|median|plaza|parking|tactile|island_underlay|walk_|road_edge)/.test(surface);

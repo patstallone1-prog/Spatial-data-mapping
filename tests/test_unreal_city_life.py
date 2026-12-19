@@ -182,6 +182,8 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     # pictures never read (Node draws none, and they held gigabytes).
     assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.volume - a.volume)" in source
     assert 'name: "kerbside_no_pictures"' in source
+    # Packed models' normalised attributes as plain floats; an instance's colour in its vertices.
+    assert "a.normalized || !(a.array instanceof Float32Array)" in source and "o.getColorAt(i, tint)" in source and "tinted(copy, tint)" in source
     # The store's dressed interiors are read through, as the site reads them at /store/.
     assert 'name.startsWith("store/")' in source and "build/store-cache" in source
     page = (ROOT / "src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js").read_text()

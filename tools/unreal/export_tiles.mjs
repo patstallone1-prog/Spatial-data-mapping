@@ -373,6 +373,18 @@ async function main() {
   //: only near you; a house's shell stays in the tile, so the street stands at any distance.
   function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null, inside = false) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    // Plain floats first: a model packed with meshopt keeps its positions and UVs as normalised
+    // integers, and their raw values (0..65535) were copied as they stood -- every imported
+    // tree's leaf picture stretched 65,535 times across its card.
+    for (const name of Object.keys(g.attributes)) {
+      const a = g.getAttribute(name);
+      if (a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) {
+        const get = [(i) => a.getX(i), (i) => a.getY(i), (i) => a.getZ(i), (i) => a.getW(i)];
+        const out = new Float32Array(a.count * a.itemSize);
+        for (let i = 0; i < a.count; i += 1) for (let c = 0; c < a.itemSize; c += 1) out[i * a.itemSize + c] = get[c](i);
+        g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+      }
+    }
     g.applyMatrix4(matrixWorld);
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
     // "recompute normals"): shipping them was a third of every tile.
@@ -426,6 +438,16 @@ async function main() {
   //: UV1 = (how far up its plant this vertex is, 0 root to 1 top; the plant's height in
   //: metres) and UV2 = (a phase of its own, 0-1; the kind: 1 tree, 2 shrub). Unreal sways a
   //: vertex by the square of its height fraction times its plant's height, as the page does.
+  //: ``geometry``'s vertex colours times ``colour`` (white where it had none), in place.
+  function tinted(geometry, colour) {
+    const n = geometry.getAttribute("position").count, had = geometry.getAttribute("color");
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i += 1) {
+      out[i * 3] = (had ? had.getX(i) : 1) * colour.r; out[i * 3 + 1] = (had ? had.getY(i) : 1) * colour.g; out[i * 3 + 2] = (had ? had.getZ(i) : 1) * colour.b;
+    }
+    geometry.setAttribute("color", new THREE.BufferAttribute(out, 3));
+    return geometry;
+  }
   function swayCopy(flat, world, kind) {
     const pos = flat.getAttribute("position"), n = pos.count;
     if (!flat.boundingBox) flat.computeBoundingBox();
@@ -566,8 +588,13 @@ async function main() {
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
           }
           const kind = plantMotion(named);
-          if (kind) {
-            const copy = swayCopy(flat, world, kind);
+          // Each instance's own colour (a tree's green, a car's paint) into its vertex colours:
+          // flattened without it, every tree's leaves were white.
+          let tint = null;
+          if (o.instanceColor) { tint = new THREE.Color(); o.getColorAt(i, tint); }
+          if (kind || tint) {
+            let copy = kind ? swayCopy(flat, world, kind) : flat.clone();
+            if (tint) tinted(copy, tint);
             add(copy, world, material_of(o), named, o.renderOrder, into, room === "room");
             copy.dispose();
           } else add(flat, world, material_of(o), named, o.renderOrder, into, room === "room");
