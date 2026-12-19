@@ -1760,6 +1760,44 @@ function addBenches(records) {
   return anchors.length;
 }
 
+//: The public litter and recycling cans OpenStreetMap maps (scripts/build_litter_cans.py:
+//: litter-cans.json), drawn as they look (docs/city/bin-models.mjs): dark green slatted steel
+//: under a hooded top, blue where it is a recycling can. Where it was mapped, off the road and
+//: the crossings (furnitureMisplaced), its slot to the street. Surface "furniture:litter_bin",
+//: which the living city's people throw their rubbish into (view.mjs).
+async function addLitterCans(records) {
+  const rows = (records || []).map((item, index) => ({ item, index, anchor: furnitureAnchor(item) }))
+    .filter((row) => row.anchor && !furnitureClaimedAt(row.anchor.x, row.anchor.z, "litter_bin"))
+    .filter((row) => { const why = furnitureMisplaced(row.anchor.x, row.anchor.z); if (why) furnitureGuardStats[why] += 1; return !why; });
+  if (!rows.length) return 0;
+  const lib = await import(sharedAsset("city/bin-models.mjs?rev=__CITY_HASH__")).catch((error) => { console.warn("kerbside: bin models unavailable", error); return null; });
+  if (!lib) return 0;
+  const parts = lib.litterCanParts(THREE), C = lib.BIN_COLOURS;
+  const steel = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.35 });
+  const dummy = new THREE.Object3D();
+  for (const kind of ["litter", "recycling"]) {
+    const mine = rows.filter((row) => row.item.kind === kind);
+    if (!mine.length) continue;
+    const matrices = mine.map((row) => {
+      dummy.position.set(row.anchor.x, row.anchor.y, row.anchor.z);
+      // Its slot (-z) to the street: furnitureBearing turns a thing to the street it stands on.
+      dummy.rotation.set(0, furnitureBearing(row.item, row.index, row.anchor) + Math.PI, 0);
+      dummy.updateMatrix();
+      return dummy.matrix.clone();
+    });
+    for (const [geometry, material] of [[parts.body, steel(kind === "recycling" ? C.canRecycle : C.can)], [parts.trim, steel(C.canTrim)]]) {
+      const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.userData.surface = "furniture:litter_bin";
+      mesh.userData.kind = kind;
+      mesh.castShadow = true;
+      groups.furniture.add(mesh);
+    }
+  }
+  return rows.length;
+}
+
 function addMuniShelters(records, creatives = {}) {
   let added = 0;
   const adFaces = [];

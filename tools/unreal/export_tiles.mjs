@@ -29,6 +29,7 @@ import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttri
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
+import { archetypeOf } from "./ground_layers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -152,6 +153,38 @@ function pageModule() {
   return path;
 }
 
+//: Shells and rooms for the buildings whose middle is in the tiles asked for (all, without --only):
+//: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
+//: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
+async function buildRooms(k, only, { WAIT_S = 300 } = {}) {
+  const R = globalThis.kerbsideRoomBuild;
+  if (!R) return { skipped: "this page has no room builder" };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 600 && !R.ready(); i += 1) await sleep(500);
+  if (!R.ready()) return { skipped: "the interiors never loaded" };
+  const key = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
+  const entries = [...k.footprintById.values()].filter((e) => !only || only.has(key((e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2)));
+  const stats = { buildings: entries.length, homes: 0, shells: 0, shops_kept_shell: 0, rooms: 0, generated: 0, fitted: 0, failed: 0, seconds: 0 };
+  const t0 = performance.now();
+  for (const e of entries) {
+    try {
+      if (R.isHome(e)) { stats.homes += 1; R.buildHomeShell(e); if (e.homeShell) stats.shells += 1; }
+      if (R.commercial(e)) stats.shops_kept_shell += 1;
+      R.buildInterior(e);
+    } catch (error) { stats.failed += 1; if (stats.failed < 4) console.warn("room build failed", e.way?.osm_id, error?.message); }
+  }
+  for (let t = 0; t < WAIT_S && entries.some((e) => e.generatedInteriorPending); t += 1) await sleep(1000);
+  for (const e of entries) {
+    if (e.homeShell) R.syncPlainRooms(e);
+    if (!e.interior) continue;
+    stats.rooms += 1;
+    if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
+  }
+  stats.still_pending = entries.filter((e) => e.generatedInteriorPending).length;
+  stats.seconds = Math.round((performance.now() - t0) / 1000);
+  return stats;
+}
+
 //: Wait for the page's furniture layer: until the ground is ready and the furniture group has not
 //: changed for QUIET_MS (it builds in pieces), or LIMIT_MS. Logs what it found.
 async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS = 1000, wait } = {}) {
@@ -182,6 +215,12 @@ async function main() {
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
   // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
   await settleFurniture(k);
+  // Every house's windowed shell and every building's rooms, as the street builds them near the
+  // walker (--no-rooms: the massing only, as before 2026-12-19).
+  const roomStats = process.argv.includes("--no-rooms") ? { skipped: "--no-rooms" } : await buildRooms(k, ONLY ? new Set(ONLY.split(";")) : null);
+  console.log(`rooms: ${JSON.stringify(roomStats)}`);
+  try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
+  try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
@@ -335,6 +374,11 @@ async function main() {
   const point = new THREE.Vector3();
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   k.scene.traverse((o) => { if (o.userData && o.userData.surface === "terrain") roots.push(o); });
+  // The shells and the rooms (buildRooms): their surfaces are named on the group that holds each
+  // piece (a piece of furniture's meshes are its model's), so looked up the tree.
+  const roomRoots = [globalThis.kerbsideRoomBuild?.homeShellGroup, globalThis.kerbsideRoomBuild?.interiorGroup].filter(Boolean);
+  roots.push(...roomRoots);
+  const surfaceUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.surface) return p.userData.surface; return null; };
   for (const root of roots) {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
@@ -353,8 +397,8 @@ async function main() {
       if (!o.isMesh || !o.geometry) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
-      const layer = GROUPS.find((g) => k.groups[g] === root) || "scene";
-      const surface = o.userData.surface || o.userData.kind || o.parent?.userData?.surface
+      const layer = GROUPS.find((g) => k.groups[g] === root) || (roomRoots.includes(root) ? "rooms" : "scene");
+      const surface = o.userData.surface || o.userData.kind || (roomRoots.includes(root) ? surfaceUp(o, root) : o.parent?.userData?.surface)
         || `${layer}:${(o.geometry.type || "mesh").replace(/Geometry$/, "").toLowerCase()}`;
       if (surface === "water" || surface === "beach") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
@@ -409,7 +453,7 @@ async function main() {
 
   const exporter = new GLTFExporter();
   const manifest = { schema_version: 2, geometry_contract: "active-nondegenerate-v1", region: REGION || "sf-corridor", tile_m: TILE_M, frame,
-                     ground_layers: groundLayers,
+                     ground_layers: groundLayers, rooms: roomStats,
                      renderer_sha256: createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex"),
                      units: "metres, y up (glTF); the importer turns it z up",
                      degenerate_dropped: degenerateDropped, duplicate_faces_dropped: 0, tiles: [], surfaces: {} };
@@ -437,10 +481,14 @@ async function main() {
       const merged = exactIndex(flat);
       manifest.duplicate_faces_dropped += deduplicateFaces(merged);
       flat.dispose();
+      // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
+      // surface is opaque, as before.
+      const glass = archetypeOf(bucket.surface, catalogue) === "building.window" && bucket.material?.transparent;
       const material = new THREE.MeshStandardMaterial({
         // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
         color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
-        vertexColors: Boolean(merged.getAttribute("color")), transparent: false, side: THREE.DoubleSide,
+        vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
+        side: THREE.DoubleSide,
       });
       material.name = bucket.surface;
       const mesh = new THREE.Mesh(merged, material);

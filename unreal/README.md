@@ -80,11 +80,26 @@ each catalogued place a person can sit, shelter, wait or play. Once for the worl
 - **Lanes and spots** (`crowd_setup.py`, plugin `KerbsideCrowd`, `KERBSIDE_CROWD=1` at install):
   the lanes as ZoneGraph shapes with vehicle/pedestrian/cycle profiles, the spots as Smart
   Objects. The Mass spawner and StateTree are authored in the editor.
-- **Rooms behind windows** (`interiors_setup.py`): the interior engine's laid-out houses get their
-  ground-storey furniture from `docs/interior-assets` behind clear glass; every other window gets
-  `M_KerbsideWindowRoom`, a room drawn inside the glass (interior mapping), half lit at night.
+- **Rooms behind windows** (2026-12-19): the exporter has the page build every house's windowed
+  shell and every building's rooms with its own builders (`buildRooms`: generated plans, fitted
+  plans, plain rooms; a shop keeps its shell and backdrop, as on the street), so the tiles carry the
+  rooms the app shows. `interiors_setup.py` gives every window surface clear glass; the painted
+  room (`M_KerbsideWindowRoom`) is for office curtain walls only. `--no-rooms` exports the massing.
 
 What is left for the editor: [`DRIVE-BACK-CHECKLIST.md`](DRIVE-BACK-CHECKLIST.md).
+
+## The downloaded world (the app, without Unreal)
+
+`docs/world.html` opens the same tiles Unreal imports, in the browser: `pack_world.mjs` compresses an
+export (EXT_meshopt_compression, positions quantised to 16 bits a tile: under 4 mm; every triangle
+checked), `upload_world.py` puts it in the public store under `world/<name>/<version>/` with
+`latest.json` naming the version, and the page keeps the tiles on the device once downloaded. The
+ground is drawn in the export's order with the page's depth bias (Unreal composites it in its RVT);
+textured surfaces take a colour by surface, as Unreal gives them materials by surface.
+
+    node --max-old-space-size=9000 tools/unreal/export_tiles.mjs --only "<tiles>" --out build/unreal-marina
+    node tools/unreal/pack_world.mjs build/unreal-marina build/world-marina
+    python3 tools/unreal/upload_world.py build/world-marina --name marina
 
 ## Legacy UE 5.4 setup (not the current deployment path)
 

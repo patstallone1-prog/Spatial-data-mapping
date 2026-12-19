@@ -18,6 +18,7 @@
 // parked cars, the time; it draws the trucks and the carts and gives the crowd the loaders.
 
 import { REFUSE, CART_COLOUR, CART_SIZE, cartsOf, cartsOut, localDay, runTimes, runsOf, runsOn } from "./refuse.mjs";
+import { cartParts, labelCanvas, BIN_COLOURS, STREAM_LABEL } from "./bin-models.mjs";
 import { hash32 } from "./people.mjs";
 
 //: The truck (m): length, width; its rear face, the hook and where the loader stands behind a cart
@@ -94,20 +95,25 @@ export function refuseRun({ THREE, group, groundAt, kerbAt, places, doorOf, park
 
   // ---- the carts: one instanced draw a part, coloured a cart ------------------------------------------
   const CART_MOST = 360;
-  const cartGeo = (() => {
-    // The body: a unit box, wider at the top (a cart tapers to its wheels), bottom at 0, back at +z.
-    const b = new THREE.BoxGeometry(1, 1, 1, 1, 1, 1); b.translate(0, 0.5, 0);
-    const p = b.attributes.position;
-    for (let i = 0; i < p.count; i += 1) { const y = p.getY(i); if (y > 0.9) { p.setX(i, p.getX(i) * 1.06); p.setZ(i, p.getZ(i) * 1.08); } else { p.setX(i, p.getX(i) * 0.9); p.setZ(i, p.getZ(i) * 0.88); } }
-    b.computeVertexNormals();
-    const lid = new THREE.BoxGeometry(1.1, 0.045, 1.14); lid.translate(0, 0.0225, -0.57);   // hinged at its back edge (origin)
-    const handle = new THREE.CylinderGeometry(0.018, 0.018, 1, 6); handle.rotateZ(Math.PI / 2);
-    const wh = new THREE.CylinderGeometry(0.105, 0.105, 0.06, 12); wh.rotateZ(Math.PI / 2);
-    return { b, lid, handle, wh };
-  })();
+  // The carts as they look (bin-models.mjs): a tapered moulded body with its rim, a lid with its
+  // lip and hinge, the handle, the lift bar and the axle, two tyred wheels, the stream's label.
+  const cartGeo = cartParts(THREE);
   const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; root.add(m); return m; };
-  const CI = { body: mk(cartGeo.b, MAT.cart, CART_MOST), lid: mk(cartGeo.lid, MAT.cart, CART_MOST), handle: mk(cartGeo.handle, MAT.cartDark, CART_MOST), wheel: mk(cartGeo.wh, MAT.cartDark, CART_MOST * 2) };
-  for (const [k, m] of Object.entries(CI)) m.name = `refuse-cart-${k}`;
+  const CI = { body: mk(cartGeo.body, MAT.cart, CART_MOST), lid: mk(cartGeo.lid, MAT.cart, CART_MOST), handle: mk(cartGeo.frame, MAT.cartDark, CART_MOST),
+    wheel: mk(cartGeo.wheel, std(BIN_COLOURS.tyre, { roughness: 0.85 }), CART_MOST * 2) };
+  for (const [k, m] of Object.entries(CI)) { m.name = `refuse-cart-${k}`; m.userData.surface = "furniture:wheeled_bin"; }
+  //: The labels, one instanced plane a stream (each its own printed picture).
+  const LABEL = {}, labelN = {};
+  for (const stream of Object.keys(STREAM_LABEL)) {
+    const canvas = labelCanvas(stream);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      map: canvas && THREE.CanvasTexture ? new THREE.CanvasTexture(canvas) : null, opacity: canvas ? 1 : 0 });
+    if (mat.map && THREE.SRGBColorSpace) mat.map.colorSpace = THREE.SRGBColorSpace;
+    LABEL[stream] = mk(cartGeo.label, mat, CART_MOST);
+    LABEL[stream].castShadow = false;
+    LABEL[stream].name = `refuse-cart-label-${stream}`;
+  }
+  const streamOfColour = new Map(Object.entries(CART_COLOUR).map(([k, v]) => [v, k]));
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   const AX = new THREE.Vector3(1, 0, 0);
 
@@ -419,15 +425,20 @@ export function refuseRun({ THREE, group, groundAt, kerbAt, places, doorOf, park
     M2.copy(Mc).multiply(M.compose(V.set(0, 0, 0), Q.identity(), S.set(sz.w, sz.h, sz.d)));
     CI.body.setMatrixAt(n, M2); CI.body.setColorAt(n, C.setHex(colour));
     E.set(lid, 0, 0); Q.setFromEuler(E);
-    M2.copy(Mc).multiply(M.compose(V.set(0, sz.h, sz.d * 0.54), Q, S.set(sz.w, 1, sz.d)));
+    // (Hinged at the back of the rim, which is CART_RINGS' top: 0.945 of the height.)
+    M2.copy(Mc).multiply(M.compose(V.set(0, sz.h * 0.945, sz.d * 0.5), Q, S.set(sz.w, 1, sz.d)));
     CI.lid.setMatrixAt(n, M2); CI.lid.setColorAt(n, C.setHex(colour));
-    M2.copy(Mc).multiply(M.compose(V.set(0, sz.h - 0.04, sz.d * 0.6), Q.identity(), S.set(sz.w * 0.92, 1, 1)));
+    // The frame (handle, hinge, axle, lift bar) and the label move with the body.
+    M2.copy(Mc).multiply(M.compose(V.set(0, 0, 0), Q.identity(), S.set(sz.w, sz.h, sz.d)));
     CI.handle.setMatrixAt(n, M2);
+    const stream = streamOfColour.get(colour);
+    if (stream && LABEL[stream]) { LABEL[stream].setMatrixAt(labelN[stream], M2); labelN[stream] += 1; }
     for (const s of [-1, 1]) { M2.copy(Mc).multiply(M.compose(V.set(s * (sz.w * 0.46), 0.105, sz.d * 0.42), Q.identity(), S.set(1, 1, 1))); CI.wheel.setMatrixAt(n * 2 + (s > 0 ? 1 : 0), M2); }
   }
   const falling = [];   // rubbish falling from a tipped cart: {mesh, t0, x, y, z, vx, vy, vz}
   function drawCarts() {
     let n = 0;
+    for (const k of Object.keys(LABEL)) labelN[k] = 0;
     const held = new Map();
     for (const tr of trucks.values()) if (tr.held) held.set(`${tr.held.plan.place.id}:${tr.held.cart}`, tr.held);
     const drawn = new Set();
@@ -475,6 +486,7 @@ export function refuseRun({ THREE, group, groundAt, kerbAt, places, doorOf, park
     }
     for (const m of [CI.body, CI.lid, CI.handle]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     CI.wheel.count = n * 2; CI.wheel.instanceMatrix.needsUpdate = true;
+    for (const [k, m] of Object.entries(LABEL)) { m.count = labelN[k]; m.instanceMatrix.needsUpdate = true; }
     void held;
     // The rubbish falling into the hopper.
     const now = performance.now();

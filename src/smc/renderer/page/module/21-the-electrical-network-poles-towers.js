@@ -2325,6 +2325,13 @@ registerLazyLayer("furniture", async () => {
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   await loadImageryTruth();
   await renderStreetFurniture(furniture, transit, creatives, cityPaint, bikeRacks?.schema === "kerbside.bike_racks/1" ? bikeRacks : null);
+  // The public litter and recycling cans OpenStreetMap maps, where the region has them.
+  const litterCans = await fetch(asset("litter-cans.json"), { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (litterCans?.schema === "kerbside.litter_cans/1") {
+    const drawn = await addLitterCans(windowLists({ cans: litterCans.cans }).cans || []);
+    globalThis.kerbsideLitterCans = () => ({ mapped: litterCans.cans.length, drawn });
+  }
 });
 
 // Freeway guide signs (smc.highways; scripts/build_highway_signs.py), inferred from

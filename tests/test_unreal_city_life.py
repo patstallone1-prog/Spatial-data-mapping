@@ -155,31 +155,33 @@ def test_a_view_through_a_window_meets_the_room_behind_it(monkeypatch):
         assert str(value) in rooms.WINDOW_HLSL
 
 
-def test_laid_out_houses_are_placed_where_the_overlay_says(monkeypatch):
+def test_every_window_gets_clear_glass_and_only_office_glass_a_painted_room(monkeypatch):
     rooms = module("interiors_setup", monkeypatch)
-    overlay = json.loads((ROOT / "docs/inferred-interiors/map-overlay.json").read_text())["buildings"]
-    building, entry = sorted(overlay.items())[0]
-    lon, lat = entry["origin_lon_lat"]
-    frame = {"mid_lon": lon, "mid_lat": lat, "metres_per_lon": 88000, "metres_per_lat": 111320}
-    found = rooms.plans_in({"frame": frame, "tiles": [{"ix": 0, "iz": 0, "x0": -125, "x1": 125, "z0": -125, "z1": 125}]})
-    house = next(h for h in found if h["building"] == building)
-    assert house["origin"] == pytest.approx((0, 0))
-    objects = rooms.ground_objects(house["plan"], (10.0, 20.0))
-    assert objects and all(o["elevation_m"] >= 0 for o in objects)
-    first = house["plan"]["storeys"][0]["objects"][0] if house["plan"]["storeys"][0]["level"] == 0 else None
-    if first:
-        assert objects[0]["x"] == pytest.approx(10 + first["position_m"][0])
-        assert objects[0]["z"] == pytest.approx(-20 - first["position_m"][2])
-    assets = json.loads((ROOT / "docs/interior-assets/manifest.json").read_text())["assets"]
-    assert rooms.model_for("sofa", assets, "a") == rooms.model_for("sofa", assets, "a")
-    assert rooms.model_for("no-such-role", assets, "a") is None
+    for surface in ("window", "house_window", "glass:window", "canonical_window", "storefront", "window|7"):
+        assert rooms.glass_for(surface) == "glass", surface
+    assert rooms.glass_for("curtain_wall") == "room"
+    assert rooms.glass_for("building") is None and rooms.glass_for("window_frame") is None
+    source = (UNREAL / "interiors_setup.py").read_text()
+    assert "def furnish" not in source and "model_for" not in source      # the rooms come in the tiles
+
+
+def test_exporter_builds_the_pages_own_shells_and_rooms():
+    source = (UNREAL / "export_tiles.mjs").read_text()
+    main = source.split("async function main()")[1]
+    assert main.index("await settleFurniture(k);") < main.index("await buildRooms(") < main.index("const roots = GROUPS")
+    body = source.split("async function buildRooms")[1].split("\n}\n")[0]
+    for call in ("R.buildHomeShell(e)", "R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)"):
+        assert call in body, call
+    assert "roots.push(...roomRoots)" in main and "rooms: roomStats" in main
+    page = (ROOT / "src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js").read_text()
+    assert "window.kerbsideRoomBuild = {" in page and "homeShellGroup, interiorGroup" in page
 
 
 def test_importer_wires_the_city_life_modules():
     source = (UNREAL / "setup_world.py").read_text()
     for call in ("lighting.place(actors, tile, extras)", "vegetation.plant(actors, tile, extras, tile_actors)",
                  "interiors.dress_windows(component, surfaces, tile)", "crowd_setup.place(actors, world_now",
-                 "interiors.furnish(actors, crowd_setup.floor_at(world_now))", "cesium_setup.place(actors, manifest)"):
+                 "cesium_setup.place(actors, manifest)"):
         assert call in source, call
     assert source.index("crowd_setup.place(") < source.index("levels.save_current_level()")
     streaming = (UNREAL / "streaming_setup.py").read_text()

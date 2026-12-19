@@ -325,7 +325,6 @@ def main() -> None:
     weather_setup.place_decals(actors, weather, centre, half)
     world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
-    interiors.furnish(actors, crowd_setup.floor_at(world_now))
     globe = cesium_setup.place(actors, manifest)
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))

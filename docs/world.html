@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kerbside — the downloaded world</title>
+<!--
+  The world as Unreal gets it: the same tiles (tools/unreal/export_tiles.mjs -- the page's own
+  build, cut into 250 m glTF tiles with its shells, rooms, street furniture, lamps and trees),
+  compressed for the web (tools/unreal/pack_world.mjs, EXT_meshopt_compression) and kept on this
+  device once downloaded. The geometry is the export's; what needs the live page -- people,
+  traffic, shops, doors, phones, jobs -- is not here (see "What this is").
+-->
+<script type="importmap">{ "imports": { "three": "./vendor/three-0.160.0/three.module.min.js", "three/addons/": "./vendor/three-0.160.0/examples/jsm/" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1014; color: #e9edf1; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #panel { position: absolute; top: 12px; left: 12px; width: min(340px, calc(100vw - 24px)); background: rgba(14, 18, 24, 0.86); border: 1px solid #2a323c; border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+  #panel h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600; }
+  #panel p { margin: 4px 0; color: #b7c0ca; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  button { background: #2f6fd6; color: white; border: 0; border-radius: 7px; padding: 7px 11px; font: inherit; cursor: pointer; }
+  button.quiet { background: #27303a; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  progress { width: 100%; height: 8px; }
+  input[type=range] { flex: 1; }
+  #status { font-variant-numeric: tabular-nums; color: #9fb0c2; }
+  details { margin-top: 8px; color: #b7c0ca; }
+  details li { margin: 2px 0; }
+  #hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(14, 18, 24, 0.8); padding: 6px 12px; border-radius: 8px; color: #b7c0ca; font-size: 13px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Kerbside — the downloaded world</h1>
+  <p id="what">The Marina as exported for Unreal: the same geometry, on this device.</p>
+  <div class="row"><button id="download">Download to this device</button><button id="forget" class="quiet">Remove download</button></div>
+  <progress id="progress" value="0" max="1"></progress>
+  <div id="status">Looking for the world…</div>
+  <div class="row"><label for="time">Time</label><input id="time" type="range" min="0" max="24" step="0.1" value="13"><span id="clock">13:00</span></div>
+  <div class="row"><button id="walk" class="quiet">Walk</button><button id="fly" class="quiet">Fly</button></div>
+  <details><summary>What this is</summary>
+    <p>Everything you see is the tile export Unreal imports: streets, kerbs, paint, buildings with their windows and the rooms behind them, street furniture, trees, lamps. Not here, because they run in the live page: people and traffic, shops and tills, doors and entering buildings, phones, jobs, police, weather and the living clock.</p>
+  </details>
+</div>
+<div id="hint">Click to look · WASD to move · Shift faster · Space/C up and down (fly)</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const params = new URLSearchParams(location.search);
+//: Where the packed world is: the public store (the site's /store/ rewrite), or ?base= to try
+//: another. A world's files sit in a folder of their own version (upload_world.py), named by
+//: latest.json there; ?base= straight at a packed folder skips the pointer.
+const ROOT_URL = new URL(params.get("base") || "store/world/marina/", location.href).href;
+let BASE = ROOT_URL;
+const CACHE = "kerbside-world-v1";
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $("status").textContent = t; };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 4000);
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5146, 0.9), sun = new THREE.DirectionalLight(0xffffff, 2.2);
+scene.add(hemi, sun, sun.target);
+scene.fog = new THREE.Fog(0xb9cde0, 450, 1800);
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// ---- the files: from this device's copy when there is one, else the store ---------------------
+async function getFile(path, { keep = false } = {}) {
+  const url = new URL(path, BASE).href;
+  const cache = "caches" in self ? await caches.open(CACHE) : null;
+  const hit = cache && await cache.match(url);
+  if (hit) return hit;
+  const r = await fetch(url, { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  if (keep && cache) await cache.put(url, r.clone());
+  return r;
+}
+async function downloaded(manifest) {
+  if (!("caches" in self)) return 0;
+  const cache = await caches.open(CACHE);
+  let n = 0;
+  for (const t of manifest.tiles) if (await cache.match(new URL(t.file, BASE).href)) n += 1;
+  return n;
+}
+
+// ---- the world ------------------------------------------------------------------------------
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+const ground = [];          // meshes walked on (ground layers, roads, floors)
+const lamps = [];           // [x, y, z] of every lamp head
+const WALKABLE = /^(road|walk|kerb|terrain|park|yard|plaza|front_walk|footprint|crossing|median|tree_pit|court|interior|plain_room_floor|inferred:|parking|service_yard|walk_)/;
+//: The colour of a surface the page paints with a texture (its material white in the export:
+//: Unreal gives these its own materials by surface, as here). First match wins.
+const SURFACE_COLOUR = [
+  [/^(marking|crossing|crossing_edges|tunnel_marking|court_line|bike)(:geometry)?$/, null],
+  [/^(road|tunnel_road|road_edge_underlay|inferred:asphalt|parking_lot|parking_bays|service_yard)/, 0x48494b],
+  [/^(kerb|curb_ramp)/, 0xa19c93],
+  [/^(walk|front_walk|plaza|footprint|walk_|tunnel_walk|tunnel_floor|island_underlay|median|pier|inferred:paving|inferred:service|neutral_ground)/, 0xb9b3a8],
+  [/^(park|yard|inferred:grass|park:)/, 0x5d8744],
+  [/^terrain/, 0x8c9470],
+  [/^tree_pit/, 0x5b4833],
+  [/^court/, 0x5a6b78],
+  [/^waterworks:gutter/, 0x6d6c69],
+  [/^(building|wall|garage|inferred_storefront|storefront_backdrop|roof_furniture)/, 0xc9c2b6],
+];
+function surfaceColour(surface) {
+  for (const [re, c] of SURFACE_COLOUR) if (re.test(surface)) return c;
+  return null;
+}
+function toWorld(m) {
+  // The export is in metres, y up, x east, z south: as three.js has it. The glTF's own up is y.
+  return m;
+}
+async function loadTile(t) {
+  const r = await getFile(t.file, { keep: false });
+  const gltf = await loader.parseAsync(await r.arrayBuffer(), BASE);
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const surface = o.material?.name || o.name || "";
+    if (o.material) {
+      o.material.side = THREE.DoubleSide;
+      if (o.material.color?.getHex() === 0xffffff) { const c = surfaceColour(surface); if (c !== null) o.material.color.setHex(c); }
+      // Glass: see-through, so the rooms behind it show (the export keeps window glass blended).
+      if (o.material.transparent) o.material.depthWrite = false;
+      // The ground and its paint lie on one another: drawn in the export's order with the page's
+      // depth bias (Unreal composites them in its ground RVT instead), and ground another level
+      // covers (vertex alpha 0) left out.
+      const order = manifest.ground_order?.[surface] || manifest.ground_order?.[surface.replace(/:geometry$/, "")];
+      if (order) {
+        o.material.polygonOffset = true;
+        o.material.polygonOffsetFactor = -(order.priority + 1);
+        o.material.polygonOffsetUnits = -4 * (order.priority + 1);
+        o.renderOrder = order.priority;
+        if (o.geometry.getAttribute("color")?.itemSize === 4) o.material.alphaTest = 0.5;
+      }
+    }
+    if (WALKABLE.test(surface)) ground.push(o);
+  });
+  scene.add(toWorld(gltf.scene));
+  if (t.extras) {
+    const e = await (await getFile(t.extras.file)).json();
+    for (const l of e.lamps || []) lamps.push([l[0], l[1], l[2]]);
+  }
+}
+
+// ---- lamps at night: a glow at every lamp head, real lights at the nearest ---------------------
+const LIGHTS = 16;
+const lampLights = Array.from({ length: LIGHTS }, () => { const p = new THREE.PointLight(0xffd9a0, 0, 28, 1.6); scene.add(p); return p; });
+let glow = null;
+function buildGlow() {
+  if (!lamps.length) return;
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,240,210,1)"); grad.addColorStop(0.25, "rgba(255,220,160,0.5)"); grad.addColorStop(1, "rgba(255,200,140,0)");
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(lamps.flat(), 3));
+  glow = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  scene.add(glow);
+}
+
+// ---- the sun and the night ------------------------------------------------------------------
+function setTime(h) {
+  $("clock").textContent = `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+  // A plain day: up at 6, down at 18, highest at noon (the export holds no date).
+  const a = ((h - 6) / 12) * Math.PI, elev = Math.sin(a) * 62;
+  const up = Math.sin(elev * Math.PI / 180), dir = new THREE.Vector3(-Math.cos(a), Math.max(up, -0.3), 0.35).normalize();
+  sun.position.copy(camera.position).addScaledVector(dir, 500); sun.target.position.copy(camera.position);
+  const day = THREE.MathUtils.smoothstep(elev, -6, 8);
+  sun.intensity = 2.4 * day; hemi.intensity = 0.12 + 0.85 * day;
+  const sky = new THREE.Color(0x0b1220).lerp(new THREE.Color(0xb9cde0), day);
+  renderer.setClearColor(sky); scene.fog.color.copy(sky);
+  night = 1 - day;
+  if (glow) glow.material.opacity = night;
+}
+let night = 0;
+$("time").addEventListener("input", (e) => setTime(+e.target.value));
+
+// ---- moving about ---------------------------------------------------------------------------
+let mode = "fly", yaw = 0, pitch = -0.15;
+const keys = new Set(), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+addEventListener("keydown", (e) => keys.add(e.code));
+addEventListener("keyup", (e) => keys.delete(e.code));
+renderer.domElement.addEventListener("click", () => renderer.domElement.requestPointerLock?.());
+addEventListener("mousemove", (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0022; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
+});
+$("walk").onclick = () => { mode = "walk"; };
+$("fly").onclick = () => { mode = "fly"; };
+function groundBelow(p) {
+  ray.set(new THREE.Vector3(p.x, p.y + 40, p.z), down); ray.far = 200;
+  const hit = ray.intersectObjects(ground, false)[0];
+  return hit ? hit.point.y : null;
+}
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta());
+  const speed = (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1) * (mode === "walk" ? 1.6 : 14);
+  const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const v = new THREE.Vector3();
+  if (keys.has("KeyW")) v.add(f); if (keys.has("KeyS")) v.sub(f); if (keys.has("KeyD")) v.add(r); if (keys.has("KeyA")) v.sub(r);
+  if (mode === "fly") { if (keys.has("Space")) v.y += 1; if (keys.has("KeyC")) v.y -= 1; }
+  if (v.lengthSq()) camera.position.addScaledVector(v.normalize(), speed * dt);
+  if (mode === "walk") { const g = groundBelow(camera.position); if (g !== null) camera.position.y = g + 1.65; }
+  camera.rotation.set(pitch, yaw, 0, "YXZ");
+  if (night > 0.02 && lamps.length) {
+    const near = lamps.map((p) => [p, (p[0] - camera.position.x) ** 2 + (p[2] - camera.position.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, LIGHTS);
+    lampLights.forEach((l, i) => { const n = near[i]; l.intensity = n ? 18 * night : 0; if (n) l.position.set(n[0][0], n[0][1] - 0.2, n[0][2]); });
+  } else lampLights.forEach((l) => { l.intensity = 0; });
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---- start ----------------------------------------------------------------------------------
+let manifest = null;
+async function start() {
+  try {
+    const pointer = await fetch(new URL("latest.json", ROOT_URL), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (pointer?.base) BASE = new URL(pointer.base, ROOT_URL).href;
+    // (Another version on this device: its files are let go.)
+    if (pointer?.base && "caches" in self) {
+      const cache = await caches.open(CACHE);
+      for (const req of await cache.keys()) if (req.url.startsWith(ROOT_URL) && !req.url.startsWith(BASE)) await cache.delete(req);
+    }
+  } catch { /* no pointer: the base is the world itself */ }
+  try { manifest = await (await getFile("manifest.json", { keep: true })).json(); }
+  catch (error) { status(`No world at ${BASE} (${error.message}).`); return; }
+  const have = await downloaded(manifest);
+  $("what").textContent = `${manifest.title || "The Marina"}: ${manifest.tiles.length} tiles of ${manifest.tile_m} m, exported ${String(manifest.exported_at || "").slice(0, 10)}.`;
+  status(`${have} of ${manifest.tiles.length} tiles on this device. Loading…`);
+  const spawn = manifest.spawn_gltf_m || manifest.tiles.find((t) => t.spawn_gltf_m)?.spawn_gltf_m || [0, 0, 0];
+  camera.position.set(spawn[0], spawn[1] + 60, spawn[2] + 60);
+  pitch = -0.5;
+  setTime(13);
+  frame();
+  let done = 0;
+  // Nearest the start first, so the place you start is there first.
+  const order = [...manifest.tiles].sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - spawn[0], (a.z0 + a.z1) / 2 - spawn[2]) - Math.hypot((b.x0 + b.x1) / 2 - spawn[0], (b.z0 + b.z1) / 2 - spawn[2]));
+  for (const t of order) {
+    try { await loadTile(t); } catch (error) { console.warn("tile", t.file, error); }
+    done += 1; $("progress").value = done / order.length;
+    status(`${done} of ${order.length} tiles loaded · ${have} on this device`);
+  }
+  buildGlow(); setTime(+$("time").value);
+  status(`${order.length} tiles loaded · ${await downloaded(manifest)} on this device · ${lamps.length} lamps`);
+}
+$("download").onclick = async () => {
+  if (!manifest || !("caches" in self)) return;
+  $("download").disabled = true;
+  const cache = await caches.open(CACHE);
+  let n = 0;
+  const files = [{ file: "manifest.json" }, ...manifest.tiles.flatMap((t) => [{ file: t.file }, ...(t.extras ? [{ file: t.extras.file }] : [])])];
+  for (const f of files) {
+    const url = new URL(f.file, BASE).href;
+    if (!(await cache.match(url))) { const r = await fetch(url, { cache: "no-cache" }); if (r.ok) await cache.put(url, r); }
+    n += 1; $("progress").value = n / files.length; status(`Saving for offline: ${n} of ${files.length} files`);
+  }
+  status(`Saved: ${await downloaded(manifest)} of ${manifest.tiles.length} tiles on this device. They load from here from now on, not the network.`);
+  $("download").disabled = false;
+};
+$("forget").onclick = async () => { if ("caches" in self) await caches.delete(CACHE); status("Removed from this device."); };
+start();
+</script>
+</body>
+</html>
