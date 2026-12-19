@@ -75,13 +75,16 @@ class NoRenderer {
   constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; this.properties = { get: () => ({}) }; }
   setPixelRatio() {} setSize() {} render() {} dispose() {} setClearColor() {} getContext() { return stub(); }
 }
+//: A picture not read: one pixel, so what reads its size (the nature runtime's terrain) still can.
+const blankPicture = () => { const t = new THREE_REAL.Texture(); t.image = { width: 1, height: 1, data: new Uint8Array(4) }; return t; };
 const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
   WebGLRenderer: NoRenderer,
   PMREMGenerator: class { fromScene() { return { texture: new NoTexture() }; } fromEquirectangular() { return { texture: new NoTexture() }; } dispose() {} },
-  CanvasTexture: class extends NoTexture { constructor() { super(); } },
+  // (Its canvas kept, a stand-in that is never drawn: what reads a painted texture's size can.)
+  CanvasTexture: class extends NoTexture { constructor(canvas) { super(); this.image = canvas || { width: 1, height: 1 }; } },
   TextureLoader: class { load() { return new NoTexture(); } },
   //: The rooms' furniture (the interior library and the store's dressed rooms) and the street
   //: trees' models (nature/) are loaded for real: the export carries the rooms and trees the site
@@ -96,8 +99,8 @@ const THREE = {
       // each, the shapes kept. Read, a district's furniture held gigabytes of image bytes, and a
       // WebP one made three refuse the whole model.)
       return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        .register((parser) => { parser.loadTexture = () => Promise.resolve(new THREE_REAL.Texture()); return { name: "kerbside_no_pictures" }; })
-        .register(() => ({ name: "EXT_texture_webp", loadTexture: () => Promise.resolve(new THREE_REAL.Texture()) }))
+        .register((parser) => { parser.loadTexture = () => Promise.resolve(blankPicture()); return { name: "kerbside_no_pictures" }; })
+        .register(() => ({ name: "EXT_texture_webp", loadTexture: () => Promise.resolve(blankPicture()) }))
         .loadAsync(String(url));
     }
   },
