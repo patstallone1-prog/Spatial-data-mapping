@@ -1452,7 +1452,7 @@ const groundReady = (async () => {
     const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([u, v]) => [tx + u * c - v * s, tz + u * s + v * c]);
     if (corners.some(([x, z]) => insideCarriageway(x, z, 0) || buildingAt(x, z))) return false;
     const base = hardPits.positions.length / 3;
-    corners.forEach(([x, z], i) => { hardPits.positions.push(x, TREE_HARD_OPENING_Y, z);  // the ground pass (module 3) lifts it onto the ground, once: lifted here too it stood at twice the hill's height hardPits.uvs.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0); });
+    corners.forEach(([x, z], i) => { hardPits.positions.push(x, TREE_HARD_OPENING_Y, z); /* the ground pass (module 3) lifts it onto the ground, once: lifted here too it stood at twice the hill's height */ hardPits.uvs.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0); });
     hardPits.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
     treePlotCorners.set(tree, corners);
     treeSquareStats.hardOpening += 1;
