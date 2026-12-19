@@ -92,7 +92,13 @@ const THREE = {
     load(url, done, progress, fail) { this.loadAsync(url).then(done, fail || (() => {})); }
     loadAsync(url) {
       if (!ROOM_MODEL.test(String(url))) return new Promise(() => {});
-      return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(String(url));
+      // (Their pictures are not exported -- Node draws none -- so none is read: an empty texture
+      // each, the shapes kept. Read, a district's furniture held gigabytes of image bytes, and a
+      // WebP one made three refuse the whole model.)
+      return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+        .register((parser) => { parser.loadTexture = () => Promise.resolve(new THREE_REAL.Texture()); return { name: "kerbside_no_pictures" }; })
+        .register(() => ({ name: "EXT_texture_webp", loadTexture: () => Promise.resolve(new THREE_REAL.Texture()) }))
+        .loadAsync(String(url));
     }
   },
 };
@@ -230,7 +236,7 @@ async function buildShells(k, only) {
   // no_door: a Marina home left empty because no entrance is mapped (the page cannot lay out its
   // empty shell without one -- in the browser too).
   const stats = { buildings: 0, homes: 0, shells: 0, shops: 0, shops_with_rooms: 0, homes_with_rooms: 0, rooms: 0, generated: 0,
-                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, seconds: 0 };
+                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, pieces_left_out: 0, room_triangles: ROOM_TRIANGLES, seconds: 0 };
   const t0 = performance.now();
   for (const list of byTile.values()) for (const e of list) {
     stats.buildings += 1;
@@ -240,6 +246,29 @@ async function buildShells(k, only) {
   }
   stats.seconds = Math.round((performance.now() - t0) / 1000);
   return { stats, byTile };
+}
+
+//: A building's rooms are seen through its windows: its floors, walls and largest furniture, up to
+//: ROOM_TRIANGLES (a district's every scanned basket and mug would be most of a tile, and of the
+//: app's download). The smallest pieces are left out first. Returns how many were.
+const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
+function roomBudget(group, budget = ROOM_TRIANGLES) {
+  const box = new THREE_REAL.Box3(), size = new THREE_REAL.Vector3();
+  const pieces = [];
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.getAttribute("position"); if (!pos) return;
+    const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    box.setFromObject(o).getSize(size);
+    pieces.push({ o, tris, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
+  });
+  pieces.sort((a, b) => b.volume - a.volume);
+  let used = 0, out = 0;
+  for (const p of pieces) {
+    if (used + p.tris > budget && used > 0) { p.o.userData.exportSkip = true; out += 1; } else used += p.tris;
+  }
+  return out;
 }
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
@@ -269,13 +298,14 @@ async function roomsByTile(R, plan, cut, { WAIT_S = 240 } = {}) {
       }
       if (e.interior?.group) {
         stats.rooms += 1; here += 1;
+        stats.pieces_left_out += roomBudget(e.interior.group);
         if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
         if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
         cut(e.interior.group, "room");
       }
     }
     for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
-    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms`);
+    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(process.memoryUsage().heapUsed / 1e9).toFixed(1)} GB`);
   }
   stats.seconds += Math.round((performance.now() - t0) / 1000);
   return stats;
