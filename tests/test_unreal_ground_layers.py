@@ -230,6 +230,7 @@ console.log(JSON.stringify({ good: compareTiles(base, good, roles), lost: compar
     assert any("bytes" in f for f in out["worse"]) and any("coplanar risk" in f for f in out["worse"])
 
 
+@pytest.mark.skipif(NODE is None or not HAVE_THREE, reason="node and tools/unreal/node_modules/three are needed")
 def test_compare_can_list_a_layer_the_baseline_missed_without_counting_it_as_load():
     out = node("""
 import { compareTiles } from "./compare_exports.mjs";
