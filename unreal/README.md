@@ -28,6 +28,64 @@ own JavaScript builds the corridor; `tools/unreal/export_tiles.mjs` runs that bu
 with the real three.js and writes the result as 250 m glTF tiles; the editor script imports
 them. Nothing about the city is authored in Unreal.
 
+## Seamless ground: paint, Nanite, streaming (2026-12-18)
+
+The page keeps road, sidewalk, patches and paint apart with a GPU depth bias (`polygonOffset`)
+that glTF cannot carry, so in Unreal those layers fought for the same depth. Now:
+
+- **Ground RVT** (`tools/unreal/ground_layers.mjs`, `ground_setup.py`). The exporter takes each
+  surface's role from `docs/object-catalogue.json` (catalogued ground, catalogued paint) and its
+  depth order from the page's materials, and writes them to `manifest.json` → `ground_layers`.
+  Ground and paint carry their colour per vertex (RGBA, 16-bit). In Unreal, ground writes its
+  colour and height into `RVT_KerbsideGround`/`RVT_KerbsideGroundHeight` and draws the composited
+  texel back. Paint only writes, in the page's order, and is not a main-pass surface. Kerb faces,
+  kerb tops over a line at road level, and covered places (a street under a freeway: vertex alpha
+  0) draw their own colour. A tunnel writes nothing into the RVT. Paint that is stacked or does not face up stays a mesh,
+  `<paint>:geometry`, as before. `KERBSIDE_GROUND_RVT=0` imports without it.
+- **Nanite per surface**: on for ground and solid surfaces, with a fixed 2^-5 cm position step and
+  a full fallback compiled once (`ConfigureSurfaceNanite`). Off for paint. On for trees, crowns and
+  shrubs (leaf cards keep their area as they simplify; `KERBSIDE_NANITE_FOLIAGE=0` leaves them).
+  Glass is left as imported.
+- **World Partition + HLOD** (`streaming_setup.py`). The city map is partitioned. Ground, buildings
+  and trees have HLOD layers. Paint, furniture and grass are near-only. The sky, RVT volumes,
+  wet decals and spawn are always loaded. Build the HLODs after import with the
+  `streaming.hlod_build_command` the import report carries. `KERBSIDE_WORLD_PARTITION=0` makes a
+  plain level, as before.
+- **Checks**: `node tools/unreal/compare_exports.mjs <baseline manifest> <new manifest>` fails when
+  a surface loses or gains triangles, when the main-pass coplanar area (z-fighting left) grows,
+  or when bytes, meshes or main-pass triangles grow past their limits. `--allow-added` lists a
+  layer the baseline missed (exports before 2026-12-18 had no street furniture: the exporter did
+  not wait for that lazy layer) without counting it as load.
+
+Not natively verified yet: the plugin needs a rebuild (`build_macos.py`), then a fresh import,
+the HLOD build and visual acceptance.
+
+## Night, globe, trees, people, rooms (2026-12-18)
+
+The exporter now also writes, per tile, `extras/tile_<ix>_<iz>.json` (`world_points.mjs`): each
+street lamp the page lights at night, each tree it plants (base, heading, height, crown, kind) and
+each catalogued place a person can sit, shelter, wait or play. Once for the world it writes
+`lanes.json`, every street, sidewalk, path, crossing and cycleway it routes.
+
+- **Night lighting** (`lighting_setup.py`, `AKerbsideStreetLights`): a downward spot light per lamp,
+  lit from dusk to dawn by the Celestial Vault sun; shadows where MegaLights runs
+  (`r.MegaLights.EnableForProject`). The night (0..1) goes to `MPC_KerbsideNight`.
+- **Cesium** (`cesium_setup.py`): a georeference at the export frame (WGS84, NAVD88 offset) and,
+  with `CESIUM_ION_TOKEN`, a backdrop (World Terrain + Bing, or Google 3D Tiles with
+  `KERBSIDE_CESIUM_BACKDROP=google`) with the corridor cut out and no collision. Needs the plugin
+  (`KERBSIDE_CESIUM_PLUGIN=1` at install).
+- **Trees by species** (`vegetation_setup.py`): where `/Game/KerbsideRuntime/Vegetation/SM_Tree_<kind>`
+  exists (grown in the Procedural Vegetation Editor), that kind's trees become instances of it at
+  their measured height; the page's merged trees of that kind are hidden, collision kept.
+- **Lanes and spots** (`crowd_setup.py`, plugin `KerbsideCrowd`, `KERBSIDE_CROWD=1` at install):
+  the lanes as ZoneGraph shapes with vehicle/pedestrian/cycle profiles, the spots as Smart
+  Objects. The Mass spawner and StateTree are authored in the editor.
+- **Rooms behind windows** (`interiors_setup.py`): the interior engine's laid-out houses get their
+  ground-storey furniture from `docs/interior-assets` behind clear glass; every other window gets
+  `M_KerbsideWindowRoom`, a room drawn inside the glass (interior mapping), half lit at night.
+
+What is left for the editor: [`DRIVE-BACK-CHECKLIST.md`](DRIVE-BACK-CHECKLIST.md).
+
 ## Legacy UE 5.4 setup (not the current deployment path)
 
 - `Kerbside/Kerbside.uproject` — UE 5.4 project: EOS (Online Subsystem EOS, EOS Shared,

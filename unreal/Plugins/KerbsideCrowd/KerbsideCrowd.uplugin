@@ -1,0 +1,18 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Kerbside Crowd",
+  "Description": "The city's lanes as ZoneGraph shapes and its benches, shelters and seats as Smart Objects, for Mass crowds and StateTree behaviour.",
+  "Category": "Kerbside",
+  "CanContainContent": false,
+  "Plugins": [
+    {"Name": "ZoneGraph", "Enabled": true},
+    {"Name": "SmartObjects", "Enabled": true},
+    {"Name": "StateTree", "Enabled": true},
+    {"Name": "MassGameplay", "Enabled": true},
+    {"Name": "MassAI", "Enabled": true},
+    {"Name": "MassCrowd", "Enabled": true}
+  ],
+  "Modules": [{"Name": "KerbsideCrowd", "Type": "Runtime", "LoadingPhase": "Default"}]
+}

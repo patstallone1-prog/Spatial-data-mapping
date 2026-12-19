@@ -466,6 +466,9 @@ def main() -> None:
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(level):
         raise RuntimeError(f"cannot load {level}")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import streaming_setup  # noqa: PLC0415 (needs the editor's unreal)
+    streaming_setup.load_everything()
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     dressed = 0
     for actor in actors.get_all_level_actors():

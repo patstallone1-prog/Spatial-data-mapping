@@ -26,6 +26,9 @@ import * as THREE_REAL from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
+import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
+         bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
+import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -79,10 +82,11 @@ const THREE = {
   GLTFLoader: class { setCrossOrigin() { return this; } setPath() { return this; } load() {} loadAsync() { return new Promise(() => {}); } },
 };
 globalThis.__THREE = THREE;
+globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => stub(String(p)) });
 globalThis.document = {
   getElementById: () => stub("element"), querySelector: () => null, querySelectorAll: () => [],
   createElement: (tag) => (tag === "canvas" ? new FakeCanvas() : stub("element")),
-  body: stub(), documentElement: stub(), addEventListener() {}, hidden: false, visibilityState: "visible",
+  body: stub(), head: stub(), documentElement: stub(), addEventListener() {}, hidden: false, visibilityState: "visible",
 };
 globalThis.window = globalThis;
 globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
@@ -107,7 +111,8 @@ globalThis.__kerbsideImport = (url) => {
   return import(pathToFileURL(resolve(ROOT, "docs", path)).href);
 };
 globalThis.fetch = async (url) => {
-  const name = String(url).split("?")[0];
+  // A path the page asks for as "/x.json", "x.json?v=1" or a URL object is a file of its world.
+  const name = decodeURIComponent(new URL(String(url?.url ?? url), "http://localhost/").pathname).replace(/^\/+/, "");
   try {
     const bytes = readFileSync(resolve(ROOT, WORLD, name));
     return { ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
@@ -135,6 +140,9 @@ function pageModule() {
   js = js.replace(/^import \* as THREE from "[^"]+";/m, "");
   js = js.replace(/^import \{ GLTFLoader \} from "[^"]+";/m, "");
   js = "const THREE = globalThis.__THREE;\nconst GLTFLoader = globalThis.__THREE.GLTFLoader;\n" + js;
+  // Anything else the page imports from the web (the meshopt decoder) is a stand-in: Node's
+  // loader takes files only, and nothing here decodes a compressed asset.
+  js = js.replace(/^import \{([^}]+)\} from "https?:\/\/[^"]+";/gm, "const {$1} = globalThis.__kerbsideRemote;");
   // The page loads its shared modules (streaming, nature, grass, foliage) by dynamic import from
   // its own site; Node's loader takes files only, so each is read from docs/ where it is built.
   js = js.replace(/\bimport\((?=sharedAsset\(|asset\()/g, "globalThis.__kerbsideImport(");
@@ -144,6 +152,26 @@ function pageModule() {
   return path;
 }
 
+//: Wait for the page's furniture layer: until the ground is ready and the furniture group has not
+//: changed for QUIET_MS (it builds in pieces), or LIMIT_MS. Logs what it found.
+async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS = 1000, wait } = {}) {
+  const sleep = wait || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const count = () => { let n = 0; k.groups.furniture?.traverse(() => { n += 1; }); return n; };
+  if (!k.groups.furniture?.visible) { console.log("street furniture: layer off, not waited for"); return 0; }
+  let last = -1, quiet = 0, need = QUIET_MS;
+  for (let t = 0; t < LIMIT_MS; t += STEP_MS) {
+    const now = count();
+    const ready = globalThis.kerbsideReady?.ground;
+    // An empty group may only not have started yet: give it longer before calling it settled.
+    need = now > 1 ? QUIET_MS : QUIET_MS * 6;
+    if (ready && now === last) { quiet += STEP_MS; if (quiet >= need) break; } else quiet = 0;
+    last = now;
+    await sleep(STEP_MS);
+  }
+  console.log(`street furniture: ${last} objects${quiet >= need ? "" : " (still changing at the limit)"}`);
+  return last;
+}
+
 async function main() {
   const t0 = performance.now();
   await import(pathToFileURL(pageModule()).href);
@@ -151,6 +179,9 @@ async function main() {
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
+  // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
+  // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
+  await settleFurniture(k);
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
@@ -165,7 +196,10 @@ async function main() {
 
   const m4 = new THREE.Matrix4();
   let meshes = 0, triangles = 0, degenerateDropped = 0;
-  function add(geometry, matrixWorld, material, surface) {
+  // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
+  // through its ground virtual texture (ground_layers.mjs).
+  const stats = new SurfaceStats();
+  function add(geometry, matrixWorld, material, surface, renderOrder = 0) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     g.applyMatrix4(matrixWorld);
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
@@ -193,6 +227,7 @@ async function main() {
       if (!list) byTile.set(key, list = []);
       list.push(t);
     }
+    stats.note(surface, depthOrder(material, renderOrder), pos.array, [...byTile.values()].flat());
     const colour = material && material.color ? material.color.getHex() : 0x808080;
     const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}`;
     for (const [key, list] of byTile) {
@@ -286,6 +321,18 @@ async function main() {
     return out;
   }
 
+  // Lamps, trees and spots per tile (world_points.mjs): the places Unreal lights, plants and
+  // sends people to.
+  const catalogue = JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8"));
+  const extras = new Map();
+  const extra = (x, z) => {
+    const key = tileKey(x, z);
+    if (only && !only.has(key)) return null;
+    let e = extras.get(key);
+    if (!e) extras.set(key, e = { lamps: [], trees: [], spots: [] });
+    return e;
+  };
+  const point = new THREE.Vector3();
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   k.scene.traverse((o) => { if (o.userData && o.userData.surface === "terrain") roots.push(o); });
   for (const root of roots) {
@@ -294,6 +341,15 @@ async function main() {
       // Browser distance culling toggles `visible` at runtime.  An export is a persistent
       // world tile, not a screenshot from the startup camera: omitting culled meshes erased
       // kerbs (and other fine surfaces) from tiles away from that camera.
+      // A night glow (the page's lamp heads and globes) is where a light shines from.
+      if (o.isPoints && o.material?.blending === THREE.AdditiveBlending && o.geometry?.getAttribute("position")) {
+        const pos = o.geometry.getAttribute("position"), colour = o.material.color?.getHex?.() ?? 0xffd9a0;
+        for (let i = 0; i < pos.count; i += 1) {
+          point.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          extra(point.x, point.z)?.lamps.push([+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2), colour, LAMP_LUMENS]);
+        }
+        return;
+      }
       if (!o.isMesh || !o.geometry) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
@@ -312,6 +368,8 @@ async function main() {
         const flat = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
         const at = new THREE.Vector3();
         const near = (x, z) => [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([dx, dz]) => only.has(tileKey(x + dx, z + dz)));
+        const trunk = String(named).startsWith("tree:"), spot = spotFor(named, catalogue);
+        if (trunk && !o.geometry.boundingBox) o.geometry.computeBoundingBox();
         for (let i = 0; i < o.count; i += 1) {
           o.getMatrixAt(i, m4);
           const world = m4.clone().premultiply(o.matrixWorld);
@@ -319,33 +377,56 @@ async function main() {
             at.setFromMatrixPosition(world);
             if (!near(at.x, at.z)) continue;
           }
+          if (trunk || spot) at.setFromMatrixPosition(world);
+          if (trunk) extra(at.x, at.z)?.trees.push(treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)));
+          if (spot) {
+            const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
+            extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
+          }
           const kind = plantMotion(named);
           if (kind) {
             const copy = swayCopy(flat, world, kind);
-            add(copy, world, material_of(o), named);
+            add(copy, world, material_of(o), named, o.renderOrder);
             copy.dispose();
-          } else add(flat, world, material_of(o), named);
+          } else add(flat, world, material_of(o), named, o.renderOrder);
         }
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named);
+      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder);
     });
   }
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
+  // Ground and paint, from the object catalogue, in the page's depth order.
+  const roles = surfaceRoles(stats, catalogue);
+  const layered = Object.entries(roles).filter(([, r]) => r.layer);
+  const heights = layered.map(([, r]) => r.height_m).filter(Boolean);
+  const groundLayers = { contract: "rvt-v1", catalogue_version: catalogue.version, up: 0.9, stack_m: 1.0,
+    height_m: heights.length ? [Math.min(...heights.map((h) => h[0])), Math.max(...heights.map((h) => h[1]))] : null,
+    surfaces: roles, stacked_ground_triangles: 0, paint_rvt_triangles: 0, paint_geometry_triangles: 0 };
+  console.log(`ground layers: ${layered.filter(([, r]) => r.layer === "ground").map(([s, r]) => `${s}@${r.priority}`).join(", ")}`);
+  console.log(`paint layers: ${layered.filter(([, r]) => r.layer === "paint").map(([s, r]) => `${s}@${r.priority}`).join(", ")}`);
 
   const exporter = new GLTFExporter();
   const manifest = { schema_version: 2, geometry_contract: "active-nondegenerate-v1", region: REGION || "sf-corridor", tile_m: TILE_M, frame,
+                     ground_layers: groundLayers,
                      renderer_sha256: createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex"),
                      units: "metres, y up (glTF); the importer turns it z up",
                      degenerate_dropped: degenerateDropped, duplicate_faces_dropped: 0, tiles: [], surfaces: {} };
   mkdirSync(resolve(OUT, "tiles"), { recursive: true });
   mkdirSync(resolve(OUT, "grass"), { recursive: true });
+  mkdirSync(resolve(OUT, "extras"), { recursive: true });
+  // The lanes people, bikes and cars move along, for Unreal's ZoneGraph (crowd_setup.py).
+  { const lanes = lanesFromWays(k.DATA.ways, frame);
+    const text = JSON.stringify({ schema: "kerbside.lanes/1", units: "glTF metres: x east, z south; heights from the ground in Unreal", lanes });
+    writeFileSync(resolve(OUT, "lanes.json"), text);
+    manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
   for (const [key, buckets] of [...tiles.entries()].sort()) {
     const scene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
     let tileTris = 0;
     const grass = lawnClumps(key, buckets);
+    const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const surfaces = {};
     let spawn = null;
     for (const [matKey, bucket] of buckets) {
@@ -357,7 +438,8 @@ async function main() {
       manifest.duplicate_faces_dropped += deduplicateFaces(merged);
       flat.dispose();
       const material = new THREE.MeshStandardMaterial({
-        color: bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
+        // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
+        color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
         vertexColors: Boolean(merged.getAttribute("color")), transparent: false, side: THREE.DoubleSide,
       });
       material.name = bucket.surface;
@@ -389,13 +471,118 @@ async function main() {
       writeFileSync(resolve(OUT, file), text);
       grassEntry = { file, count: grass.length, sha256: createHash("sha256").update(text).digest("hex") };
     }
-    manifest.tiles.push({ file: `tiles/${name}`, ix, iz, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
-                          triangles: tileTris, surfaces, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry,
+    let extrasEntry = null;
+    const found = extras.get(key);
+    if (found && (found.lamps.length || found.trees.length || found.spots.length)) {
+      const text = JSON.stringify({ schema: "kerbside.tile_extras/1", units: "glTF metres, y up; yaw degrees about up",
+        lamps: "x, y, z, colour, lumens", trees: "x, base y, z, yaw, height, crown radius, kind", spots: "x, y, z, yaw, archetype, uses", ...found });
+      const file = `extras/${name.replace(/\.glb$/, ".json")}`;
+      writeFileSync(resolve(OUT, file), text);
+      extrasEntry = { file, lamps: found.lamps.length, trees: found.trees.length, spots: found.spots.length,
+                      sha256: createHash("sha256").update(text).digest("hex") };
+    }
+    manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
+                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB`);
   }
   writeFileSync(resolve(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
   console.log(`wrote ${manifest.tiles.length} tiles to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+}
+
+//: One tile's ground and paint, made ready for Unreal's ground RVT (ground_layers.mjs): ground
+//: and RVT paint take their colour per vertex (RGBA, linear), ground marks where it is stacked
+//: (alpha 0), and paint that is stacked or does not face up moves to "<surface>:geometry",
+//: which is drawn as the mesh it always was.
+function layerTile(buckets, roles, totals) {
+  const role = (surface) => roles[surface]?.layer || null;
+  const groundBuckets = [...buckets.values()].filter((b) => role(b.surface) === "ground");
+  const parts = (list) => list.flatMap((b) => b.geometries.map((g) => ({ position: g.getAttribute("position").array, terrain: roles[b.surface].terrain })));
+  const grid = groundGrid(parts(groundBuckets));
+  // Ground under something (a freeway, a hill over a tunnel) is covered: it draws its own colour
+  // (alpha 0). A surface mostly covered here (a tunnel) writes nothing into the RVT in this tile.
+  const covered = new Map(), share = new Map();
+  for (const b of groundBuckets) for (const g of b.geometries) {
+    const c = trianglesWhere(grid, g.getAttribute("position").array, coveredAt);
+    covered.set(g, c);
+    const s = share.get(b.surface) || [0, 0];
+    s[0] += c.reduce((n, v) => n + v, 0); s[1] += c.length;
+    share.set(b.surface, s);
+  }
+  const nonWriters = [...share].filter(([, [n, of]]) => of && n / of >= NON_WRITER_SHARE).map(([s]) => s).sort();
+  const writers = groundGrid(parts(groundBuckets.filter((b) => !nonWriters.includes(b.surface))));
+  const moved = new Map();
+  for (const [matKey, bucket] of [...buckets]) {
+    const layer = role(bucket.surface);
+    if (!layer) continue;
+    const material = bucket.material;
+    const rgb = material?.color ? [material.color.r, material.color.g, material.color.b] : [0.5, 0.5, 0.5];
+    const usesColour = Boolean(material?.vertexColors);
+    const opacity = material?.transparent ? Math.max(0, Math.min(1, material.opacity ?? 1)) : 1;
+    const kept = [];
+    for (const g of bucket.geometries) {
+      const p = g.getAttribute("position").array;
+      if (layer === "ground") {
+        const c = covered.get(g);
+        totals.stacked_ground_triangles += c.reduce((n, v) => n + v, 0);
+        bake(g, usesColour, rgb, (t) => (c[t] ? 0 : 1));
+        kept.push(g);
+        continue;
+      }
+      // Paint goes into the RVT where it faces up, is not covered, and no other level that writes
+      // into the RVT lies over or under it; elsewhere it stays the mesh it was.
+      const over = trianglesWhere(grid, p, coveredAt), level = trianglesWhere(writers, p, otherLevelAt);
+      const rvt = new Uint8Array(over.length);
+      for (let t = 0; t < rvt.length; t += 1) rvt[t] = !over[t] && !level[t] && facesUp(p, t * 9) ? 1 : 0;
+      const keep = pick(g, rvt, 1), drop = pick(g, rvt, 0);
+      if (drop) {
+        const surface = `${bucket.surface}${GEOMETRY_SUFFIX}`;
+        const key = `${surface}|${matKey.split("|").slice(1).join("|")}`;
+        let target = moved.get(key);
+        if (!target) moved.set(key, target = { geometries: [], surface, colour: bucket.colour, material });
+        target.geometries.push(drop);
+        totals.paint_geometry_triangles += drop.getAttribute("position").count / 3;
+        if (!roles[surface]) roles[surface] = { ...roles[bucket.surface], layer: null, priority: null };
+      }
+      if (keep) {
+        bake(keep, usesColour, rgb, () => opacity);
+        kept.push(keep);
+        totals.paint_rvt_triangles += keep.getAttribute("position").count / 3;
+      }
+      g.dispose();
+    }
+    bucket.geometries = kept;
+    bucket.baked = true;
+    if (!kept.length) buckets.delete(matKey);
+  }
+  for (const [key, bucket] of moved) buckets.set(key, bucket);
+  return nonWriters;
+}
+
+function bake(g, usesColour, rgb, alphaFor) {
+  const n = g.getAttribute("position").count;
+  const colour = usesColour ? g.getAttribute("color") : null;
+  // 16-bit normalised, RGBA: half the bytes of floats, finer than the 8 bits Unreal keeps.
+  const rgba = bakedColours(n, colour, rgb, alphaFor), packed = new Uint16Array(rgba.length);
+  for (let i = 0; i < rgba.length; i += 1) packed[i] = Math.round(Math.max(0, Math.min(1, rgba[i])) * 65535);
+  g.setAttribute("color", new THREE.BufferAttribute(packed, 4, true));
+}
+
+//: The triangles of a non-indexed geometry whose mask is `want`, as a geometry; null if none.
+function pick(g, mask, want) {
+  const ids = [];
+  for (let t = 0; t < mask.length; t += 1) if (mask[t] === want) ids.push(t);
+  if (!ids.length) return null;
+  if (ids.length === mask.length) return g.clone();
+  const part = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const src = g.getAttribute(name), size = src.itemSize;
+    const arr = new src.array.constructor(ids.length * 3 * size);
+    let o = 0;
+    for (const t of ids) for (let i = t * 3 * size; i < (t + 1) * 3 * size; i += 1) arr[o++] = src.array[i];
+    part.setAttribute(name, new THREE.BufferAttribute(arr, size, src.normalized));
+  }
+  return part;
 }
 
 // The page leaves its streaming and sky timers running; the tiles are written, so stop here.

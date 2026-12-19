@@ -25,6 +25,13 @@
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "Components/PrimitiveComponent.h"
+#include "VT/RuntimeVirtualTexture.h"
+#include "VT/RuntimeVirtualTextureEnum.h"
+#include "Components/SpotLightComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
 #endif
@@ -364,6 +371,160 @@ bool UKerbsideWorldLibrary::ConfigureWorldMesh(UStaticMesh* Mesh, bool BlocksPla
     Mesh->MarkPackageDirty();
 #endif
     return true;
+}
+
+bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component, const TArray<URuntimeVirtualTexture*>& Textures,
+                                                 bool bDrawInMainPass, int32 Priority)
+{
+    if (!Component || Textures.Num() == 0) return false;
+    for (const URuntimeVirtualTexture* Texture : Textures)
+        if (!Texture) return false;
+    Component->RuntimeVirtualTextures.Reset();
+    for (URuntimeVirtualTexture* Texture : Textures) Component->RuntimeVirtualTextures.Add(Texture);
+    // Exclusive: drawn in the main pass only when no volume renders the RVT, so paint still
+    // shows (as before) on a machine or scalability level without virtual texturing.
+    Component->VirtualTextureRenderPassType = bDrawInMainPass
+        ? ERuntimeVirtualTextureMainPassType::Always : ERuntimeVirtualTextureMainPassType::Exclusive;
+    Component->VirtualTextureSortPriority = static_cast<int8>(FMath::Clamp(Priority, 0, 127));
+    Component->MarkRenderStateDirty();
+    return true;
+}
+
+bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea)
+{
+    if (!Mesh) return false;
+#if WITH_EDITOR
+    FMeshNaniteSettings Settings = Mesh->GetNaniteSettings();
+    const FMeshNaniteSettings Previous = Settings;
+    Settings.bEnabled = bEnabled;
+    if (bEnabled)
+    {
+        Settings.PositionPrecision = FMath::Clamp(PositionPrecision, 0, 8);
+        // Leaf cards: keep their area as Nanite simplifies, so a crown does not thin at a distance.
+        Settings.bPreserveArea = bPreserveArea;
+        // The same full-detail fallback ConfigureWorldMesh requires of a collider, set here so
+        // the mesh compiles once rather than once for Nanite and again for its fallback.
+        Settings.GenerateFallback = ENaniteGenerateFallback::Enabled;
+        Settings.FallbackTarget = ENaniteFallbackTarget::PercentTriangles;
+        Settings.FallbackPercentTriangles = 1.f;
+        Settings.FallbackRelativeError = 0.f;
+        Settings.KeepPercentTriangles = 1.f;
+        Settings.TrimRelativeError = 0.f;
+    }
+    if (!(Settings == Previous))
+    {
+        Mesh->SetNaniteSettings(Settings);
+        Mesh->NotifyNaniteSettingsChanged();
+        TArray<UStaticMesh*> PendingMeshes = {Mesh};
+        FStaticMeshCompilingManager::Get().FinishCompilation(PendingMeshes);
+        Mesh->MarkPackageDirty();
+    }
+#endif
+    return true;
+}
+
+AKerbsideStreetLights::AKerbsideStreetLights()
+{
+    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    RootComponent->SetMobility(EComponentMobility::Static);
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.f;
+}
+
+int32 AKerbsideStreetLights::PlaceLamps(const TArray<FVector>& At, const TArray<FLinearColor>& Colours)
+{
+    for (int32 i = 0; i < At.Num(); ++i)
+    {
+        USpotLightComponent* Lamp = NewObject<USpotLightComponent>(this, NAME_None, RF_Transactional);
+        Lamp->SetupAttachment(RootComponent);
+        Lamp->SetMobility(EComponentMobility::Movable);
+        Lamp->SetWorldLocationAndRotation(At[i], FRotator(-90.f, 0.f, 0.f));   // straight down
+        Lamp->SetIntensityUnits(ELightUnits::Lumens);
+        Lamp->SetIntensity(0.f);
+        Lamp->SetAttenuationRadius(AttenuationCm);
+        Lamp->SetInnerConeAngle(40.f);
+        Lamp->SetOuterConeAngle(72.f);
+        Lamp->SetLightColor(Colours.IsValidIndex(i) ? Colours[i] : FLinearColor(1.f, .85f, .63f));
+        Lamp->SetCastShadows(false);
+        Lamp->SetVisibility(false);
+        AddInstanceComponent(Lamp);
+        Lamp->RegisterComponent();
+        Lamps.Add(Lamp);
+    }
+    return Lamps.Num();
+}
+
+float AKerbsideStreetLights::NightFor(float SunElevationDegrees, float FullBelow, float OffAbove)
+{
+    if (OffAbove <= FullBelow) return SunElevationDegrees < FullBelow ? 1.f : 0.f;
+    const float T = FMath::Clamp((OffAbove - SunElevationDegrees) / (OffAbove - FullBelow), 0.f, 1.f);
+    return T * T * (3.f - 2.f * T);
+}
+
+bool AKerbsideStreetLights::MegaLightsEnabled()
+{
+    const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MegaLights.EnableForProject"));
+    return Variable && Variable->GetBool();
+}
+
+float AKerbsideStreetLights::SunElevationDegrees() const
+{
+    if (!Sun.IsValid() && GetWorld())
+        for (TActorIterator<AActor> It(GetWorld()); It && !Sun.IsValid(); ++It)
+        {
+            TInlineComponentArray<UDirectionalLightComponent*> Lights(*It);
+            for (UDirectionalLightComponent* Light : Lights)
+                if (Light && Light->IsUsedAsAtmosphereSunLight() && Light->GetAtmosphereSunLightIndex() == 0) { Sun = Light; break; }
+        }
+    if (!Sun.IsValid()) return 45.f;   // no sky: daylight, lamps off
+    // The light travels along its forward vector, from the sun down to the ground.
+    return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-Sun->GetDirection().Z, -1.f, 1.f)));
+}
+
+void AKerbsideStreetLights::BeginPlay()
+{
+    Super::BeginPlay();
+    const bool bShadows = MegaLightsEnabled();
+    for (USpotLightComponent* Lamp : Lamps) if (Lamp) Lamp->SetCastShadows(bShadows);
+}
+
+void AKerbsideStreetLights::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    SinceCheck += DeltaSeconds;
+    if (SinceCheck < 1.f) return;
+    SinceCheck = 0.f;
+    const float Night = NightFor(SunElevationDegrees(), FullBelowDegrees, OffAboveDegrees);
+    if (FMath::Abs(Night - AppliedNight) < .01f) return;
+    AppliedNight = Night;
+    for (USpotLightComponent* Lamp : Lamps)
+    {
+        if (!Lamp) continue;
+        Lamp->SetVisibility(Night > 0.f);
+        Lamp->SetIntensity(LampLumens * Night);
+    }
+    if (UMaterialParameterCollection* Collection = NightParameters.LoadSynchronous())
+        UKismetMaterialLibrary::SetScalarParameterValue(this, Collection, TEXT("Night"), Night);
+}
+
+AKerbsideInstanceSet::AKerbsideInstanceSet()
+{
+    Instances = CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(TEXT("Instances"));
+    RootComponent = Instances;
+    Instances->SetMobility(EComponentMobility::Static);
+    Instances->bEvaluateWorldPositionOffset = true;
+    PrimaryActorTick.bCanEverTick = false;
+}
+
+int32 AKerbsideInstanceSet::PlaceInstances(UStaticMesh* Mesh, const TArray<FTransform>& Transforms, bool bCastShadow, bool bCollide)
+{
+    if (!Mesh || !Instances) return 0;
+    Instances->SetStaticMesh(Mesh);
+    Instances->SetCastShadow(bCastShadow);
+    Instances->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    if (bCollide) Instances->SetCollisionProfileName(TEXT("BlockAll"));
+    Instances->AddInstances(Transforms, false, true);
+    return Instances->GetInstanceCount();
 }
 
 AKerbsideGrassField::AKerbsideGrassField()
