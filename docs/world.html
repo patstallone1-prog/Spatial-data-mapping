@@ -40,7 +40,7 @@
   <div class="row"><label for="time">Time</label><input id="time" type="range" min="0" max="24" step="0.1" value="13"><span id="clock">13:00</span></div>
   <div class="row"><button id="walk" class="quiet">Walk</button><button id="fly" class="quiet">Fly</button></div>
   <details><summary>What this is</summary>
-    <p>Everything you see is the tile export Unreal imports: streets, kerbs, paint, buildings with their windows and the rooms behind them, street furniture, trees, lamps. Not here, because they run in the live page: people and traffic, shops and tills, doors and entering buildings, phones, jobs, police, weather and the living clock.</p>
+    <p>Everything you see is the tile export Unreal imports: streets, kerbs, paint, buildings with their windows and the rooms behind them, street furniture, trees, lamps. The pictures on the surfaces -- the photographs on roads, walks, lawns and walls, the painted leaves and bark -- are made here the way the page makes them. Not here, because they run in the live page: people and traffic, shops and tills, doors and entering buildings, phones, jobs, police, weather and the living clock.</p>
   </details>
 </div>
 <div id="hint">Click to look · WASD to move · Shift faster · Space/C up and down (fly)</div>
@@ -64,11 +64,15 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 4000);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5146, 0.9), sun = new THREE.DirectionalLight(0xffffff, 2.2);
 scene.add(hemi, sun, sun.target);
+// The sun's shadows over the 160 m round you (they follow you: frame()).
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 1200 });
 scene.fog = new THREE.Fog(0xb9cde0, 450, 1800);
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
@@ -109,11 +113,92 @@ const SURFACE_COLOUR = [
   [/^tree_pit/, 0x5b4833],
   [/^court/, 0x5a6b78],
   [/^waterworks:gutter/, 0x6d6c69],
-  [/^(building|wall|garage|inferred_storefront|storefront_backdrop|roof_furniture)/, 0xc9c2b6],
+  [/^(building|house_shell|wall|garage|inferred_storefront|storefront_backdrop|roof_furniture)/, 0xc9c2b6],
+  [/^plain_room_ceiling/, 0xe6e1d8],
+  // (A room's furniture keeps its colours where its model has them; a textured piece, a warm wood.)
+  [/^(plain_room|interior|rooms:|furniture:|fixture|store_|shop_)/, 0xb59a7a],
 ];
 function surfaceColour(surface) {
   for (const [re, c] of SURFACE_COLOUR) if (re.test(surface)) return c;
   return null;
+}
+
+// ---- the page's own surfaces: its photographs, its leaves, its bark ------------------------
+// The export carries shapes and colours; the pictures on them the page makes or loads as it runs,
+// so they are made here the same way: each surface family's photograph (textures/near, Poly
+// Haven, the page's NEAR_SURFACE table: its tile and how much of the picture's light and dark is
+// laid on), mapped in world metres from all three sides (the tiles hold no UVs for it), and the
+// leaf cards and bark the page paints with docs/vegetation-geometry.mjs.
+const PHOTO = [
+  [/^(road|tunnel_road|road_edge_underlay|inferred:asphalt|parking_lot|parking_bays|service_yard)/, "asphalt", 3.2, 1],
+  [/^(marking|crossing|court_line|bike|tactile_warning)/, "asphalt", 3.2, 0.3],
+  [/^(walk|front_walk|plaza|kerb|curb_ramp|median|island_underlay|inferred:paving|inferred:service|pier|neutral_ground|tunnel_walk|tunnel_floor)/, "concrete", 2.4, 1],
+  [/^(park(?!_facility)|yard|inferred:grass|terrain)/, "lawn", 2.0, 0.55],
+  [/^tree_pit/, "soil", 2.0, 0.9],
+  [/^court(?!_line)/, "court", 2.4, 0.8],
+  [/^(building|house_shell|wall|inferred_storefront|storefront_backdrop|garage)/, "stucco", 1.8, 0.8],
+];
+const photoTextures = new Map();
+function photoTexture(photo, detail) {
+  const key = `${photo}|${detail}`;
+  if (photoTextures.has(key)) return photoTextures.get(key);
+  const tex = new THREE.Texture();
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 8;
+  const img = new Image();
+  img.onload = () => {
+    // Half the picture's light over its own mean, ``detail`` of its contrast (the material's colour
+    // is doubled): the surface keeps the page's colour and takes the photograph's grain.
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data, lin = (v) => Math.pow(v / 255, 2.2);
+    const mean = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k += 1) mean[k] += lin(px[i + k]);
+    for (let k = 0; k < 3; k += 1) mean[k] = mean[k] / (px.length / 4) || 1;
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k += 1)
+      px[i + k] = Math.max(0, Math.min(255, 255 * 0.5 * ((1 - detail) + detail * lin(px[i + k]) / mean[k])));
+    g.putImageData(d, 0, 0);
+    tex.image = c; tex.needsUpdate = true;
+  };
+  img.src = new URL(`textures/near/${photo}-color.jpg`, location.href).href;
+  photoTextures.set(key, tex);
+  return tex;
+}
+function photographed(material, surface) {
+  const row = PHOTO.find(([re]) => re.test(surface));
+  if (!row || material.transparent) return;
+  const [, photo, tile, detail] = row;
+  material.map = photoTexture(photo, detail);
+  material.color.multiplyScalar(2);
+  const kbTile = { value: 1 / tile };
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.kbTile = kbTile;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vKbW;\nvarying vec3 vKbN;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvKbW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvKbN = normalize(mat3(modelMatrix) * objectNormal);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vKbW;\nvarying vec3 vKbN;\nuniform float kbTile;")
+      .replace("#include <map_fragment>", `
+        vec3 kbB = pow(abs(length(vKbN) > 0.01 ? normalize(vKbN) : vec3(0.0, 1.0, 0.0)), vec3(4.0)); kbB /= (kbB.x + kbB.y + kbB.z + 1e-5);
+        diffuseColor *= texture2D(map, vKbW.zy * kbTile) * kbB.x + texture2D(map, vKbW.xz * kbTile) * kbB.y + texture2D(map, vKbW.xy * kbTile) * kbB.z;`);
+  };
+  material.customProgramCacheKey = () => "kerbside-photo";
+}
+let vegetation = null;
+import("./vegetation-geometry.mjs").then((m) => { vegetation = m; for (const o of planted.splice(0)) plant(o); }).catch((e) => console.warn("no painted leaves", e));
+const planted = [];
+//: A tree's leaf cards take the page's painted leaves (the broad street card the imported and
+//: broad trees wear); its trunk and limbs the page's bark.
+function plant(o) {
+  if (!vegetation) { planted.push(o); return; }
+  const surface = o.material.name || o.name || "";
+  if (/^(foliage|understorey):/.test(surface)) {
+    const pair = vegetation.leafCardTextures(THREE, { form: "street", layout: "spray", size: 1024, seed: 11 });
+    o.material.map = pair.map; if (pair.normalMap) o.material.normalMap = pair.normalMap;
+    o.material.alphaTest = 0.45; o.material.transparent = false; o.material.needsUpdate = true;
+  } else if (/^tree:/.test(surface)) {
+    const t = vegetation.barkTextures(THREE, { style: "broadleaf", seed: 3 });
+    for (const m of [t.map, t.normalMap]) if (m) m.wrapS = m.wrapT = THREE.RepeatWrapping;
+    o.material.map = t.map; if (t.normalMap) o.material.normalMap = t.normalMap;
+    o.material.needsUpdate = true;
+  }
 }
 function toWorld(m) {
   // The export is in metres, y up, x east, z south: as three.js has it. The glTF's own up is y.
@@ -125,9 +210,18 @@ async function loadTile(t) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const surface = o.material?.name || o.name || "";
+    // (The ground is drawn flat and carries no normals: they are worked out here, for the light.)
+    if (!o.geometry.getAttribute("normal")) o.geometry.computeVertexNormals();
     if (o.material) {
       o.material.side = THREE.DoubleSide;
-      if (o.material.color?.getHex() === 0xffffff) { const c = surfaceColour(surface); if (c !== null) o.material.color.setHex(c); }
+      // (Once a material: meshes of a tile may share one.)
+      if (!o.material.userData.kbDressed) {
+        o.material.userData.kbDressed = true;
+        if (o.material.color?.getHex() === 0xffffff) { const c = surfaceColour(surface); if (c !== null) o.material.color.setHex(c); }
+        if (/^(foliage|understorey|tree):/.test(surface)) plant(o); else photographed(o.material, surface);
+      }
+      o.castShadow = !o.material.transparent && !/^(road|walk|kerb|marking|crossing|terrain|park|yard|median|plaza|parking|tactile|island_underlay|walk_|road_edge)/.test(surface);
+      o.receiveShadow = true;
       // Glass: see-through, so the rooms behind it show (the export keeps window glass blended).
       if (o.material.transparent) o.material.depthWrite = false;
       // The ground and its paint lie on one another: drawn in the export's order with the page's
@@ -173,7 +267,7 @@ function setTime(h) {
   // A plain day: up at 6, down at 18, highest at noon (the export holds no date).
   const a = ((h - 6) / 12) * Math.PI, elev = Math.sin(a) * 62;
   const up = Math.sin(elev * Math.PI / 180), dir = new THREE.Vector3(-Math.cos(a), Math.max(up, -0.3), 0.35).normalize();
-  sun.position.copy(camera.position).addScaledVector(dir, 500); sun.target.position.copy(camera.position);
+  sunDir.copy(dir); sun.position.copy(camera.position).addScaledVector(dir, 500); sun.target.position.copy(camera.position);
   const day = THREE.MathUtils.smoothstep(elev, -6, 8);
   sun.intensity = 2.4 * day; hemi.intensity = 0.12 + 0.85 * day;
   const sky = new THREE.Color(0x0b1220).lerp(new THREE.Color(0xb9cde0), day);
@@ -182,6 +276,7 @@ function setTime(h) {
   if (glow) glow.material.opacity = night;
 }
 let night = 0;
+const sunDir = new THREE.Vector3(0, 1, 0);
 $("time").addEventListener("input", (e) => setTime(+e.target.value));
 
 // ---- moving about ---------------------------------------------------------------------------
@@ -214,6 +309,7 @@ function frame() {
   if (v.lengthSq()) camera.position.addScaledVector(v.normalize(), speed * dt);
   if (mode === "walk") { const g = groundBelow(camera.position); if (g !== null) camera.position.y = g + 1.65; }
   camera.rotation.set(pitch, yaw, 0, "YXZ");
+  sun.position.copy(camera.position).addScaledVector(sunDir, 500); sun.target.position.copy(camera.position);
   if (night > 0.02 && lamps.length) {
     const near = lamps.map((p) => [p, (p[0] - camera.position.x) ** 2 + (p[2] - camera.position.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, LIGHTS);
     lampLights.forEach((l, i) => { const n = near[i]; l.intensity = n ? 18 * night : 0; if (n) l.position.set(n[0][0], n[0][1] - 0.2, n[0][2]); });

@@ -25,6 +25,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as THREE_REAL from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { GLTFLoader as RealGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
@@ -70,9 +72,10 @@ class FakeCanvas {
   getBoundingClientRect() { return { width: 1280, height: 800, left: 0, top: 0 }; }
 }
 class NoRenderer {
-  constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; }
+  constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; this.properties = { get: () => ({}) }; }
   setPixelRatio() {} setSize() {} render() {} dispose() {} setClearColor() {} getContext() { return stub(); }
 }
+const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
@@ -80,10 +83,23 @@ const THREE = {
   PMREMGenerator: class { fromScene() { return { texture: new NoTexture() }; } fromEquirectangular() { return { texture: new NoTexture() }; } dispose() {} },
   CanvasTexture: class extends NoTexture { constructor() { super(); } },
   TextureLoader: class { load() { return new NoTexture(); } },
-  GLTFLoader: class { setCrossOrigin() { return this; } setPath() { return this; } load() {} loadAsync() { return new Promise(() => {}); } },
+  //: The rooms' furniture (the interior library and the store's dressed rooms) and the street
+  //: trees' models (nature/) are loaded for real: the export carries the rooms and trees the site
+  //: shows. Every other model (cars, people, avatars) never
+  //: arrives, as before -- nothing that moves belongs in a tile.
+  GLTFLoader: class {
+    setCrossOrigin() { return this; } setPath() { return this; } setMeshoptDecoder() { return this; } setDRACOLoader() { return this; }
+    load(url, done, progress, fail) { this.loadAsync(url).then(done, fail || (() => {})); }
+    loadAsync(url) {
+      if (!ROOM_MODEL.test(String(url))) return new Promise(() => {});
+      return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(String(url));
+    }
+  },
 };
 globalThis.__THREE = THREE;
-globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => stub(String(p)) });
+// (The meshopt decoder is the real one: the street trees' models are compressed with it, and
+// without it every imported tree fell back to the code-built stand-in.)
+globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => (p === "MeshoptDecoder" ? MeshoptDecoder : stub(String(p))) });
 globalThis.document = {
   getElementById: () => stub("element"), querySelector: () => null, querySelectorAll: () => [],
   createElement: (tag) => (tag === "canvas" ? new FakeCanvas() : stub("element")),
@@ -92,6 +108,8 @@ globalThis.document = {
 globalThis.window = globalThis;
 globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
 globalThis.location = { search: "", hash: "", href: "http://localhost/" };
+// (Three's GLTFLoader reads a model's images through self.URL, as a browser's window is self.)
+globalThis.self ??= globalThis;
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", hardwareConcurrency: 4 }, configurable: true });
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
@@ -107,6 +125,10 @@ globalThis.FileReader = class {
   readAsArrayBuffer(blob) { blob.arrayBuffer().then((buffer) => { this.result = buffer; this.onloadend && this.onloadend(); }); }
   readAsDataURL(blob) { blob.arrayBuffer().then((buffer) => { this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString("base64")}`; this.onloadend && this.onloadend(); }); }
 };
+// A promise the page drops (a room that will not build, a model that will not load) is logged,
+// as the browser logs it, and the export goes on.
+let unhandled = 0;
+process.on("unhandledRejection", (e) => { unhandled += 1; if (unhandled <= 5) console.warn("unhandled in the page:", String(e?.stack || e).split("\n").slice(0, 3).join(" | ")); });
 globalThis.__kerbsideImport = (url) => {
   const path = decodeURIComponent(new URL(String(url), "http://localhost/").pathname).replace(/^\/+/, "");
   return import(pathToFileURL(resolve(ROOT, "docs", path)).href);
@@ -172,7 +194,8 @@ function pageModule() {
   js = js.replace(/^import \{([^}]+)\} from "https?:\/\/[^"]+";/gm, "const {$1} = globalThis.__kerbsideRemote;");
   // The page loads its shared modules (streaming, nature, grass, foliage) by dynamic import from
   // its own site; Node's loader takes files only, so each is read from docs/ where it is built.
-  js = js.replace(/\bimport\((?=sharedAsset\(|asset\()/g, "globalThis.__kerbsideImport(");
+  // (And any other module it imports by URL -- the rooms' empty-shell and adapter modules.)
+  js = js.replace(/(?<![\w.$])import\((?!["'])/g, "globalThis.__kerbsideImport(");
   mkdirSync(OUT, { recursive: true });
   const path = resolve(OUT, "page.mjs");
   writeFileSync(path, js);

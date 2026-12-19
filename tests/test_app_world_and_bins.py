@@ -111,3 +111,21 @@ console.log(JSON.stringify({{ tris: m.tiles[0].triangles, order: m.ground_order,
 """)
     assert out["tris"] == 96 and out["order"] == {"road": {"layer": "ground", "priority": 2}}
     assert out["spawn"] == [1, 2, 3] and out["schema"] == "kerbside.downloaded_world/1"
+
+
+def test_a_world_is_published_under_its_own_version_with_a_fresh_pointer(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("upload_world", ROOT / "tools/unreal/upload_world.py")
+    up = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(up)
+    (tmp_path / "tiles").mkdir()
+    (tmp_path / "tiles/tile_0_0.glb").write_bytes(b"glb")
+    (tmp_path / "notes.txt").write_text("not served")
+    (tmp_path / "manifest.json").write_text(json.dumps({"title": "T", "tiles": [{"file": "tiles/tile_0_0.glb"}], "bytes": 3}))
+    version, files, pointer = up.plan(tmp_path, "marina")
+    keys = {k for k, *_ in files}
+    assert keys == {f"world/marina/{version}/manifest.json", f"world/marina/{version}/tiles/tile_0_0.glb"}
+    assert all(cache == up.IMMUTABLE for *_, cache in files) and up.FRESH == "no-cache"
+    assert pointer["base"] == f"{version}/" and pointer["tiles"] == 1
+    page = (ROOT / "docs/world.html").read_text()
+    assert 'new URL("latest.json", ROOT_URL)' in page and "pointer.base" in page
