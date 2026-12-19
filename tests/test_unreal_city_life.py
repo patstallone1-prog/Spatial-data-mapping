@@ -204,3 +204,11 @@ def test_importer_wires_the_city_life_modules():
     assert source.index("crowd_setup.place(") < source.index("levels.save_current_level()")
     streaming = (UNREAL / "streaming_setup.py").read_text()
     assert "lamps |trees |rooms |spots" in streaming
+
+
+def test_hard_ground_tree_pits_are_lifted_once():
+    """A tree pit cut in hard paving is laid at its small offset; the ground pass lifts it onto the
+    hill. Lifted at build time too, the Marina's pits hung at twice the ground's height."""
+    src = (ROOT / "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js").read_text()
+    assert "hardPits.positions.push(x, TREE_HARD_OPENING_Y, z)" in src
+    assert "groundLiftAt(x, z) + TREE_HARD_OPENING_Y" not in src
