@@ -1412,7 +1412,7 @@ window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...inter
 //: or downloaded for the app has the rooms behind its windows the page has. (A shell folds its
 //: house's batched block away, which the exporter drops as zero-area triangles.)
 window.kerbsideRoomBuild = {
-  buildHomeShell, buildInterior, removeHomeShell, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
+  buildHomeShell, buildInterior, removeHomeShell, removeInterior, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
   homeShellGroup, interiorGroup, isHome: (e) => HOME_RENDER.has(String(e.way.osm_id)), commercial: (e) => commercialInterior(e),
   ready: () => Boolean(INTERIORS) && INTERIORS_SETTLED,
 };

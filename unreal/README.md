@@ -81,7 +81,8 @@ each catalogued place a person can sit, shelter, wait or play. Once for the worl
   the lanes as ZoneGraph shapes with vehicle/pedestrian/cycle profiles, the spots as Smart
   Objects. The Mass spawner and StateTree are authored in the editor.
 - **Rooms behind windows** (2026-12-19): the exporter has the page build every house's windowed
-  shell and every building's rooms with its own builders (`buildRooms`: generated plans, fitted
+  shell and every building's rooms with its own builders (`buildShells`, `roomsByTile`: the store's
+  dressed interiors as the site reads them at /store/, generated plans, fitted
   plans, plain rooms; a shop keeps its shell and backdrop, as on the street), so the tiles carry the
   rooms the app shows. `interiors_setup.py` gives every window surface clear glass; the painted
   room (`M_KerbsideWindowRoom`) is for office curtain walls only. `--no-rooms` exports the massing.

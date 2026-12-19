@@ -168,13 +168,20 @@ def test_every_window_gets_clear_glass_and_only_office_glass_a_painted_room(monk
 def test_exporter_builds_the_pages_own_shells_and_rooms():
     source = (UNREAL / "export_tiles.mjs").read_text()
     main = source.split("async function main()")[1]
-    assert main.index("await settleFurniture(k);") < main.index("await buildRooms(") < main.index("const roots = GROUPS")
-    body = source.split("async function buildRooms")[1].split("\n}\n")[0]
-    for call in ("R.buildHomeShell(e)", "R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)"):
-        assert call in body, call
-    assert "roots.push(...roomRoots)" in main and "rooms: roomStats" in main
+    # Shells before anything is cut (they hide the blocks they replace); rooms tile by tile after.
+    assert main.index("await settleFurniture(k);") < main.index("await buildShells(") < main.index("const roots = GROUPS")
+    assert main.index("cutRoot(root);") < main.index("await roomsByTile(")
+    shells = source.split("async function buildShells")[1].split("\n}\n")[0]
+    assert "R.buildHomeShell(e)" in shells and "R.buildInterior" not in shells
+    rooms = source.split("async function roomsByTile")[1].split("\n}\n")[0]
+    for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell")',
+                 'cut(e.interior.group, "room")', "R.removeInterior(e)", "plain.userData.exportSkip"):
+        assert call in rooms, call
+    assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
+    # The store's dressed interiors are read through, as the site reads them at /store/.
+    assert 'name.startsWith("store/")' in source and "build/store-cache" in source
     page = (ROOT / "src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js").read_text()
-    assert "window.kerbsideRoomBuild = {" in page and "homeShellGroup, interiorGroup" in page
+    assert "window.kerbsideRoomBuild = {" in page and "homeShellGroup, interiorGroup" in page and "removeInterior," in page
 
 
 def test_importer_wires_the_city_life_modules():

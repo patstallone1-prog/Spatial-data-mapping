@@ -111,9 +111,35 @@ globalThis.__kerbsideImport = (url) => {
   const path = decodeURIComponent(new URL(String(url), "http://localhost/").pathname).replace(/^\/+/, "");
   return import(pathToFileURL(resolve(ROOT, "docs", path)).href);
 };
+//: The public store the site serves at /store/ (vercel.json's rewrite): the page reads the dressed
+//: interiors of every Marina home and shop from it (module 23, STORE_INTERIOR_RUNS), and the
+//: export must hold the rooms the site shows. Read through, kept under build/store-cache.
+const STORE_ORIGIN = process.env.KERBSIDE_STORE_ORIGIN
+  || (() => { try { return JSON.parse(readFileSync(resolve(ROOT, "docs/asset-map/index.json"), "utf8")).origin; } catch { return null; } })();
+const STORE_CACHE = resolve(ROOT, "build/store-cache");
+const realFetch = globalThis.fetch;
+const storeStats = { read: 0, cached: 0, missing: 0 };
+async function storeFile(key) {
+  const local = resolve(STORE_CACHE, key.replace(/\.\.+/g, "_"));
+  try { const bytes = readFileSync(local); storeStats.cached += 1; return bytes; } catch { /* not yet */ }
+  if (!STORE_ORIGIN || process.argv.includes("--no-store")) return null;
+  const r = await realFetch(`${STORE_ORIGIN.replace(/\/+$/, "")}/${key}`).catch(() => null);
+  if (!r?.ok) { storeStats.missing += 1; return null; }
+  const bytes = Buffer.from(await r.arrayBuffer());
+  mkdirSync(dirname(local), { recursive: true }); writeFileSync(local, bytes);
+  storeStats.read += 1;
+  return bytes;
+}
+const answer = (bytes) => ({ ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
+  arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  text: async () => bytes.toString("utf8"), blob: async () => new Blob([bytes]) });
 globalThis.fetch = async (url) => {
   // A path the page asks for as "/x.json", "x.json?v=1" or a URL object is a file of its world.
   const name = decodeURIComponent(new URL(String(url?.url ?? url), "http://localhost/").pathname).replace(/^\/+/, "");
+  if (name.startsWith("store/")) {
+    const bytes = await storeFile(name.slice("store/".length));
+    return bytes ? answer(bytes) : { ok: false, status: 404, json: async () => null, arrayBuffer: async () => null };
+  }
   try {
     const bytes = readFileSync(resolve(ROOT, WORLD, name));
     return { ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
@@ -156,32 +182,79 @@ function pageModule() {
 //: Shells and rooms for the buildings whose middle is in the tiles asked for (all, without --only):
 //: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
 //: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
-async function buildRooms(k, only, { WAIT_S = 300 } = {}) {
+async function buildShells(k, only) {
   const R = globalThis.kerbsideRoomBuild;
-  if (!R) return { skipped: "this page has no room builder" };
+  if (!R) return { stats: { skipped: "this page has no room builder" } };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 600 && !R.ready(); i += 1) await sleep(500);
-  if (!R.ready()) return { skipped: "the interiors never loaded" };
+  if (!R.ready()) return { stats: { skipped: "the interiors never loaded" } };
+  // (The store's dressed interiors are listed a moment after the page's own: let them land.)
+  for (let i = 0, last = -1; i < 60; i += 1) {
+    const n = [...k.footprintById.values()].filter((e) => e.generatedInteriorRef).length;
+    if (n === last && i >= 6) break;
+    last = n; await sleep(1000);
+  }
   const key = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
-  const entries = [...k.footprintById.values()].filter((e) => !only || only.has(key((e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2)));
-  const stats = { buildings: entries.length, homes: 0, shells: 0, shops_kept_shell: 0, rooms: 0, generated: 0, fitted: 0, failed: 0, seconds: 0 };
+  const byTile = new Map();
+  for (const e of k.footprintById.values()) {
+    const t = key((e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2);
+    if (only && !only.has(t)) continue;
+    if (!byTile.has(t)) byTile.set(t, []);
+    byTile.get(t).push(e);
+  }
+  // rooms: a laid-out interior (generated: the engine's or the store's dressed one; fitted: the
+  // page's own plan); plain: a shell's own floor and ceiling, what a house shows without one;
+  // no_door: a Marina home left empty because no entrance is mapped (the page cannot lay out its
+  // empty shell without one -- in the browser too).
+  const stats = { buildings: 0, homes: 0, shells: 0, shops: 0, shops_with_rooms: 0, homes_with_rooms: 0, rooms: 0, generated: 0,
+                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, seconds: 0 };
   const t0 = performance.now();
-  for (const e of entries) {
-    try {
-      if (R.isHome(e)) { stats.homes += 1; R.buildHomeShell(e); if (e.homeShell) stats.shells += 1; }
-      if (R.commercial(e)) stats.shops_kept_shell += 1;
-      R.buildInterior(e);
-    } catch (error) { stats.failed += 1; if (stats.failed < 4) console.warn("room build failed", e.way?.osm_id, error?.message); }
+  for (const list of byTile.values()) for (const e of list) {
+    stats.buildings += 1;
+    if (e.generatedInteriorRef) stats.with_ref += 1;
+    try { if (R.isHome(e)) { stats.homes += 1; R.buildHomeShell(e); if (e.homeShell) stats.shells += 1; } }
+    catch (error) { stats.failed += 1; if (stats.failed < 3) console.warn("shell failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
   }
-  for (let t = 0; t < WAIT_S && entries.some((e) => e.generatedInteriorPending); t += 1) await sleep(1000);
-  for (const e of entries) {
-    if (e.homeShell) R.syncPlainRooms(e);
-    if (!e.interior) continue;
-    stats.rooms += 1;
-    if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
-  }
-  stats.still_pending = entries.filter((e) => e.generatedInteriorPending).length;
   stats.seconds = Math.round((performance.now() - t0) / 1000);
+  return { stats, byTile };
+}
+
+//: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
+//: and taken down again, so a district's furnished rooms are never all held at once.
+async function roomsByTile(R, plan, cut, { WAIT_S = 240 } = {}) {
+  const { stats, byTile } = plan;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const t0 = performance.now();
+  for (const [tile, list] of [...byTile.entries()].sort()) {
+    for (const e of list) {
+      try { R.buildInterior(e); }
+      catch (error) { stats.failed += 1; if (stats.failed < 4) console.warn("room failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
+    }
+    for (let t = 0; t < WAIT_S && list.some((e) => e.generatedInteriorPending); t += 1) await sleep(1000);
+    let here = 0;
+    for (const e of list) {
+      const shop = R.commercial(e), home = R.isHome(e);
+      if (shop) stats.shops += 1;
+      if (e.generatedInteriorPending) stats.still_pending += 1;
+      if (e.emptyMarinaFailed) stats.no_door += 1;
+      if (e.homeShell) {
+        R.syncPlainRooms(e);
+        const plain = e.homeShell.plain;
+        // The plain floor and ceiling stand in for rooms only where there are none.
+        if (plain) { plain.userData.exportSkip = Boolean(e.interior && e.interior.group?.visible !== false); if (!plain.userData.exportSkip) stats.plain += 1; }
+        cut(e.homeShell.group, "shell");
+      }
+      if (e.interior?.group) {
+        stats.rooms += 1; here += 1;
+        if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
+        if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
+        cut(e.interior.group, "room");
+      }
+    }
+    for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
+    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms`);
+  }
+  stats.seconds += Math.round((performance.now() - t0) / 1000);
   return stats;
 }
 
@@ -217,8 +290,10 @@ async function main() {
   await settleFurniture(k);
   // Every house's windowed shell and every building's rooms, as the street builds them near the
   // walker (--no-rooms: the massing only, as before 2026-12-19).
-  const roomStats = process.argv.includes("--no-rooms") ? { skipped: "--no-rooms" } : await buildRooms(k, ONLY ? new Set(ONLY.split(";")) : null);
-  console.log(`rooms: ${JSON.stringify(roomStats)}`);
+  // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
+  // tile's rooms after, one tile at a time: roomsByTile.)
+  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ONLY ? new Set(ONLY.split(";")) : null);
+  let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
@@ -374,12 +449,13 @@ async function main() {
   const point = new THREE.Vector3();
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   k.scene.traverse((o) => { if (o.userData && o.userData.surface === "terrain") roots.push(o); });
-  // The shells and the rooms (buildRooms): their surfaces are named on the group that holds each
-  // piece (a piece of furniture's meshes are its model's), so looked up the tree.
-  const roomRoots = [globalThis.kerbsideRoomBuild?.homeShellGroup, globalThis.kerbsideRoomBuild?.interiorGroup].filter(Boolean);
-  roots.push(...roomRoots);
+  // The shells and the rooms are not cut with the rest: roomsByTile cuts each, its surfaces named
+  // on the group that holds each piece (a piece of furniture's meshes are its model's).
+  const roomGroups = [globalThis.kerbsideRoomBuild?.homeShellGroup, globalThis.kerbsideRoomBuild?.interiorGroup].filter(Boolean);
   const surfaceUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.surface) return p.userData.surface; return null; };
-  for (const root of roots) {
+  const skipUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.exportSkip) return true; return false; };
+  //: One group's meshes into the tiles; ``room`` is "shell" or "room" for a house's shell or its rooms.
+  const cutRoot = (root, room = null) => {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       // Browser distance culling toggles `visible` at runtime.  An export is a persistent
@@ -395,10 +471,14 @@ async function main() {
         return;
       }
       if (!o.isMesh || !o.geometry) return;
+      if (room && skipUp(o, root)) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
-      const layer = GROUPS.find((g) => k.groups[g] === root) || (roomRoots.includes(root) ? "rooms" : "scene");
-      const surface = o.userData.surface || o.userData.kind || (roomRoots.includes(root) ? surfaceUp(o, root) : o.parent?.userData?.surface)
+      const layer = room ? "rooms" : GROUPS.find((g) => k.groups[g] === root) || "scene";
+      // (A shell's merged walls and panes carry no name of their own: glass is a window, the rest
+      // the house's shell; a room's unnamed pieces are its interior.)
+      const roomFallback = room ? (material_of(o)?.transparent ? "window" : room === "shell" ? "house_shell" : "interior") : null;
+      const surface = o.userData.surface || o.userData.kind || (room ? surfaceUp(o, root) || roomFallback : o.parent?.userData?.surface)
         || `${layer}:${(o.geometry.type || "mesh").replace(/Geometry$/, "").toLowerCase()}`;
       if (surface === "water" || surface === "beach") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
@@ -439,7 +519,10 @@ async function main() {
       }
       add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder);
     });
-  }
+  };
+  for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
+  if (roomPlan?.byTile) roomStats = await roomsByTile(globalThis.kerbsideRoomBuild, roomPlan, cutRoot);
+  console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);

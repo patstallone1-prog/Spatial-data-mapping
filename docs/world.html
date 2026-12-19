@@ -195,6 +195,8 @@ addEventListener("mousemove", (e) => {
   yaw -= e.movementX * 0.0022; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
 });
 $("walk").onclick = () => { mode = "walk"; };
+//: Where you stand, as the ?at= value that starts you there again.
+globalThis.kerbsideWorld = { camera, scene, view: () => [camera.position.x, camera.position.y, camera.position.z, (yaw * 180) / Math.PI, (pitch * 180) / Math.PI].map((n) => +n.toFixed(1)).join(",") };
 $("fly").onclick = () => { mode = "fly"; };
 function groundBelow(p) {
   ray.set(new THREE.Vector3(p.x, p.y + 40, p.z), down); ray.far = 200;
@@ -240,6 +242,12 @@ async function start() {
   const spawn = manifest.spawn_gltf_m || manifest.tiles.find((t) => t.spawn_gltf_m)?.spawn_gltf_m || [0, 0, 0];
   camera.position.set(spawn[0], spawn[1] + 60, spawn[2] + 60);
   pitch = -0.5;
+  // ?at=x,y,z,heading,pitch (metres in the export's frame, degrees): a place to start, to share.
+  const at = (params.get("at") || "").split(",").map(Number);
+  if (at.length >= 3 && at.slice(0, 3).every(Number.isFinite)) {
+    camera.position.set(at[0], at[1], at[2]);
+    yaw = ((at[3] || 0) * Math.PI) / 180; pitch = ((at[4] || 0) * Math.PI) / 180;
+  }
   setTime(13);
   frame();
   let done = 0;

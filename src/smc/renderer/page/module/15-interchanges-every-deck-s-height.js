@@ -1629,7 +1629,8 @@ function kbOneIslandAbreast(islands, A = ISLAND_ABREAST) {
     const inU = (x, z) => { const u = cpUV(F, x, z)[0]; return u >= lo - 1 && u <= hi + 1; };
     const pads = (isl.pads || []).filter((p) => inU(p.corners.reduce((a, c) => a + c[0], 0) / p.corners.length, p.corners.reduce((a, c) => a + c[1], 0) / p.corners.length)).length;
     const poles = (isl.poles || []).filter(([x, z]) => inU(x, z)).length;
-    return pads * 3 + poles;
+    // (A crossing landing on it decides: pads outweigh any number of poles.)
+    return pads * 10 + poles;
   };
   const changed = new Map();   // item -> new rings ([] when dropped)
   for (let a = 0; a < items.length; a += 1) for (let b = a + 1; b < items.length; b += 1) {
@@ -1649,7 +1650,9 @@ function kbOneIslandAbreast(islands, A = ISLAND_ABREAST) {
     const lo = Math.max(l0, s0), hi = Math.min(l1, s1);
     if (!(hi - lo >= A.share * Math.min(l1 - l0, s1 - s0))) continue;
     islandAbreastStats.pairs += 1;
-    const eShort = evidence(islands[short.i], long.F, lo, hi), eLong = evidence(islands[long.i], long.F, lo, hi);
+    // Each one's evidence along the shorter one's length (a crossing's pads sit at its ends, past
+    // the stretch the two share).
+    const eShort = evidence(islands[short.i], long.F, s0 - 2, s1 + 2), eLong = evidence(islands[long.i], long.F, s0 - 2, s1 + 2);
     const winner = eLong > eShort ? long : short, loser = winner === long ? short : long;
     islandAbreastStats.kept.push({ kept: islands[winner.i].id, over: islands[loser.i].id, gap: +gap.toFixed(2), evidence: [eLong, eShort] });
     // The loser off the winner's stretch (in its own frame), or out when that is nearly all of it.
