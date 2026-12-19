@@ -239,11 +239,15 @@ async function buildShells(k, only) {
   // no_door: a Marina home left empty because no entrance is mapped (the page cannot lay out its
   // empty shell without one -- in the browser too).
   const stats = { buildings: 0, homes: 0, shells: 0, shops: 0, shops_with_rooms: 0, homes_with_rooms: 0, rooms: 0, generated: 0,
-                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, pieces_left_out: 0, room_triangles: ROOM_TRIANGLES, seconds: 0 };
+                  fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, pieces_left_out: 0, backdrops_kept: 0, backdrops_left_out: 0, room_triangles: ROOM_TRIANGLES, seconds: 0 };
   const t0 = performance.now();
   for (const list of byTile.values()) for (const e of list) {
     stats.buildings += 1;
     if (e.generatedInteriorRef) stats.with_ref += 1;
+    // A shop's stand-in room is held out of the street's cut: roomsByTile cuts it back in only for
+    // a shop whose real room is not laid out (the page hides it where the room is shown).
+    const back = R.shopBackdrop?.(e);
+    if (back) { back.userData.exportSkip = true; e.exportBackdrop = back; }
     try { if (R.isHome(e)) { stats.homes += 1; R.buildHomeShell(e); if (e.homeShell) stats.shells += 1; } }
     catch (error) { stats.failed += 1; if (stats.failed < 3) console.warn("shell failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
   }
@@ -298,6 +302,10 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         // The plain floor and ceiling stand in for rooms only where there are none.
         if (plain) { plain.userData.exportSkip = Boolean(e.interior && e.interior.group?.visible !== false); if (!plain.userData.exportSkip) stats.plain += 1; }
         cut(e.homeShell.group, "shell", tile);
+      }
+      if (e.exportBackdrop) {
+        if (e.interior?.group) stats.backdrops_left_out += 1;
+        else { e.exportBackdrop.userData.exportSkip = false; cut(e.exportBackdrop, null, tile); stats.backdrops_kept += 1; }
       }
       if (e.interior?.group) {
         stats.rooms += 1; here += 1;
@@ -554,7 +562,7 @@ async function main() {
         return;
       }
       if (!o.isMesh || !o.geometry) return;
-      if (room && skipUp(o, root)) return;
+      if (skipUp(o, root)) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
       const layer = room ? "rooms" : GROUPS.find((g) => k.groups[g] === root) || "scene";
@@ -657,7 +665,8 @@ async function main() {
       flat.dispose();
       // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
       // surface is opaque, as before.
-      const glass = archetypeOf(bucket.surface, catalogue) === "building.window" && bucket.material?.transparent;
+      // (A shop's glass too: exported opaque, every furnished shop was hidden behind its front.)
+      const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || /storefront|glass/.test(bucket.surface));
       const material = new THREE.MeshStandardMaterial({
         // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
         color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,

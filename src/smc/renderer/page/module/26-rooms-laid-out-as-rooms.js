@@ -1413,6 +1413,8 @@ window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...inter
 //: house's batched block away, which the exporter drops as zero-area triangles.)
 window.kerbsideRoomBuild = {
   buildHomeShell, buildInterior, removeHomeShell, removeInterior, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
+  // A shop's stand-in room behind its glass (storefront-renderer.mjs), hidden where its real room is shown.
+  shopBackdrop: (e) => (typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(e.way)?.getObjectByName("store-backdrop") || null : null),
   homeShellGroup, interiorGroup, isHome: (e) => HOME_RENDER.has(String(e.way.osm_id)), commercial: (e) => commercialInterior(e),
   ready: () => Boolean(INTERIORS) && INTERIORS_SETTLED,
 };
