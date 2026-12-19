@@ -273,7 +273,7 @@ function roomBudget(group, budget = ROOM_TRIANGLES) {
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
-async function roomsByTile(R, plan, cut, { WAIT_S = 240 } = {}) {
+async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 240 } = {}) {
   const { stats, byTile } = plan;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const t0 = performance.now();
@@ -294,17 +294,18 @@ async function roomsByTile(R, plan, cut, { WAIT_S = 240 } = {}) {
         const plain = e.homeShell.plain;
         // The plain floor and ceiling stand in for rooms only where there are none.
         if (plain) { plain.userData.exportSkip = Boolean(e.interior && e.interior.group?.visible !== false); if (!plain.userData.exportSkip) stats.plain += 1; }
-        cut(e.homeShell.group, "shell");
+        cut(e.homeShell.group, "shell", tile);
       }
       if (e.interior?.group) {
         stats.rooms += 1; here += 1;
         stats.pieces_left_out += roomBudget(e.interior.group);
         if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
         if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
-        cut(e.interior.group, "room");
+        cut(e.interior.group, "room", tile);
       }
     }
     for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
+    await written(tile);
     console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(process.memoryUsage().heapUsed / 1e9).toFixed(1)} GB`);
   }
   stats.seconds += Math.round((performance.now() - t0) / 1000);
@@ -366,7 +367,9 @@ async function main() {
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
-  function add(geometry, matrixWorld, material, surface, renderOrder = 0) {
+  //: ``into``: the one tile every triangle goes to (a building's rooms: its own tile, written
+  //: as soon as they are cut, so none of it may land in a tile already written).
+  function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     g.applyMatrix4(matrixWorld);
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
@@ -387,7 +390,7 @@ async function main() {
       const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
       const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
       if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error("Nonfinite world coordinates; export rejected");
-      const key = tileKey(cx, cz);
+      const key = into || tileKey(cx, cz);
       if (only && !only.has(key)) continue;
       if (!usableTriangle(pos, t)) { degenerateDropped += 1; continue; }
       let list = byTile.get(key);
@@ -508,7 +511,7 @@ async function main() {
   const surfaceUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.surface) return p.userData.surface; return null; };
   const skipUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.exportSkip) return true; return false; };
   //: One group's meshes into the tiles; ``room`` is "shell" or "room" for a house's shell or its rooms.
-  const cutRoot = (root, room = null) => {
+  const cutRoot = (root, room = null, into = null) => {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       // Browser distance culling toggles `visible` at runtime.  An export is a persistent
@@ -563,19 +566,17 @@ async function main() {
           const kind = plantMotion(named);
           if (kind) {
             const copy = swayCopy(flat, world, kind);
-            add(copy, world, material_of(o), named, o.renderOrder);
+            add(copy, world, material_of(o), named, o.renderOrder, into);
             copy.dispose();
-          } else add(flat, world, material_of(o), named, o.renderOrder);
+          } else add(flat, world, material_of(o), named, o.renderOrder, into);
         }
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder);
+      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into);
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
-  if (roomPlan?.byTile) roomStats = await roomsByTile(globalThis.kerbsideRoomBuild, roomPlan, cutRoot);
-  console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);
@@ -601,7 +602,12 @@ async function main() {
     const text = JSON.stringify({ schema: "kerbside.lanes/1", units: "glTF metres: x east, z south; heights from the ground in Unreal", lanes });
     writeFileSync(resolve(OUT, "lanes.json"), text);
     manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
-  for (const [key, buckets] of [...tiles.entries()].sort()) {
+  //: One tile written, and let go: a district's tiles are never all held at once.
+  const written = new Set();
+  async function writeTile(key) {
+    const buckets = tiles.get(key);
+    if (!buckets || written.has(key)) return;
+    written.add(key);
     const scene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
     let tileTris = 0;
@@ -669,7 +675,16 @@ async function main() {
                           triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB`);
+    tiles.delete(key);
+    for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
   }
+  // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
+  // no buildings of its own.
+  if (roomPlan?.byTile) roomStats = await roomsByTile(globalThis.kerbsideRoomBuild, roomPlan, cutRoot, writeTile);
+  manifest.rooms = roomStats;
+  console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
+  for (const key of [...tiles.keys()].sort()) await writeTile(key);
+  manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
   writeFileSync(resolve(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
   console.log(`wrote ${manifest.tiles.length} tiles to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 }

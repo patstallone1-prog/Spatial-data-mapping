@@ -174,8 +174,8 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     shells = source.split("async function buildShells")[1].split("\n}\n")[0]
     assert "R.buildHomeShell(e)" in shells and "R.buildInterior" not in shells
     rooms = source.split("async function roomsByTile")[1].split("\n}\n")[0]
-    for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell")',
-                 'cut(e.interior.group, "room")', "R.removeInterior(e)", "plain.userData.exportSkip"):
+    for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell", tile)',
+                 'cut(e.interior.group, "room", tile)', "R.removeInterior(e)", "await written(tile)", "plain.userData.exportSkip"):
         assert call in rooms, call
     assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
