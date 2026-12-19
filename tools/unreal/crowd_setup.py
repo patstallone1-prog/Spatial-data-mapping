@@ -6,7 +6,7 @@
   profile for its use and width: vehicle lanes split by direction, pedestrian and cycle lanes
   both ways. Mass crowds and Mass traffic follow ZoneGraph lanes.
 * Spots: the exporter writes every instanced thing the catalogue says a person can sit on, shelter
-  under, wait at, read, use or play on (``extras`` spots). Each becomes a Smart Object with the
+  under, wait at, use or play on (``extras`` spots). Each becomes a Smart Object with the
   definition for its first use (``SOD_Kerbside_<use>``), which a StateTree's "use smart object"
   task claims: people sit on the real benches and wait under the real bus shelters.
 

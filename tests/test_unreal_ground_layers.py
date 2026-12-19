@@ -230,6 +230,30 @@ console.log(JSON.stringify({ good: compareTiles(base, good, roles), lost: compar
     assert any("bytes" in f for f in out["worse"]) and any("coplanar risk" in f for f in out["worse"])
 
 
+def test_compare_can_list_a_layer_the_baseline_missed_without_counting_it_as_load():
+    out = node("""
+import { compareTiles } from "./compare_exports.mjs";
+const tile = (surfaces, extra = {}) => ({ file: "t.glb", bytes: 1000, meshes: 3, triangles: Object.values(surfaces).reduce((s, v) => s + v.triangles, 0),
+  surfaces, coplanar: { risk_m2: 5, resolved_m2: 0, top: [] }, ...extra });
+const base = [tile({ road: { triangles: 100 } })];
+const next = [tile({ road: { triangles: 100 }, "furniture:bench": { triangles: 400, meshes: 2, bytes: 900 } }, { bytes: 1900, meshes: 5 })];
+console.log(JSON.stringify({ strict: compareTiles(base, next, {}).failures, allowed: compareTiles(base, next, {}, { allowAdded: true }) }));
+""")
+    assert any("new surface furniture:bench" in f for f in out["strict"])
+    assert out["allowed"]["failures"] == []
+    row = out["allowed"]["tiles"][0]
+    assert row["added_totals"] == {"triangles": 400, "meshes": 2, "bytes": 900} and row["main_pass_triangles"] == [100, 100]
+
+
+def test_exporter_waits_for_the_street_furniture_layer():
+    source = (UNREAL / "export_tiles.mjs").read_text()
+    main = source.split("async function main()")[1]
+    assert "await settleFurniture(k);" in main
+    assert main.index("await settleFurniture(k);") < main.index("const roots = GROUPS")
+    body = source.split("async function settleFurniture")[1].split("\n}\n")[0]
+    assert "globalThis.kerbsideReady?.ground" in body and "groups.furniture?.visible" in body
+
+
 def test_exporter_stand_in_browser_reads_the_world_files_the_page_asks_for():
     source = (UNREAL / "export_tiles.mjs").read_text()
     assert "head: stub()" in source                       # the page appends its loading style to <head>

@@ -101,12 +101,13 @@ const catalogue = JSON.parse(readFileSync("../../docs/object-catalogue.json", "u
 const turn = (deg, s) => { const r = deg * Math.PI / 180; return [Math.cos(r) * s, 0, -Math.sin(r) * s, 0, 0, s, 0, 0, Math.sin(r) * s, 0, Math.cos(r) * s, 0, 5, 1, 7, 1]; };
 const frame = { mid_lon: -122.42, mid_lat: 37.8, metres_per_lon: 88000, metres_per_lat: 111320 };
 console.log(JSON.stringify({
-  bench: W.spotFor("bench", catalogue), shelter: W.spotFor("furniture:bus_shelter", catalogue), road: W.spotFor("road", catalogue),
+  bench: W.spotFor("bench", catalogue), shelter: W.spotFor("furniture:bus_shelter", catalogue), road: W.spotFor("road", catalogue), sign: W.spotFor("furniture:sign_plate", catalogue),
   yaw: W.yawScale(turn(30, 2)), tree: W.treeRecord(turn(0, 1), { min: { x: -1, y: 0, z: -1 }, max: { x: 1, y: 9, z: 1 } }, "palm"),
   lanes: W.lanesFromWays([{ kind: "street", road_m: 14, points: [[-122.42, 37.8], [-122.419, 37.8]] },
     { kind: "sidewalk", walk_m: 2.4, points: [[-122.42, 37.8], [-122.42, 37.801]] }, { kind: "building", points: [] }], frame),
 }));""")
     assert out["bench"]["uses"] == ["sit"] and out["road"] is None
+    assert out["sign"] is None                                      # "read" alone is no place to go
     assert out["yaw"]["yaw"] == pytest.approx(30) and out["yaw"]["sx"] == pytest.approx(2)
     assert out["tree"][4] == 9 and out["tree"][6] == "palm"
     street, walk = out["lanes"]

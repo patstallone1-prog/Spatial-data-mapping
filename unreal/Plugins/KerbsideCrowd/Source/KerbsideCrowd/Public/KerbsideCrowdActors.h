@@ -40,7 +40,7 @@ public:
 
 /**
  * Places a person can use -- benches, shelters, cafe tables, play equipment -- as Smart Objects
- * (the catalogue's interactions: sit, shelter, wait, read, use, play), one component per place
+ * (the catalogue's interactions: sit, shelter, wait, use, play), one component per place
  * with the definition for its use. A StateTree's "find smart object" then sends people to sit
  * on real benches and wait under real shelters.
  */

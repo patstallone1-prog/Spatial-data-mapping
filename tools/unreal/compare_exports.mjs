@@ -1,7 +1,11 @@
 // Compare a new tile export with a baseline: quality (z-fighting left in Unreal's main pass) and
 // load (bytes, meshes, triangles drawn), tile by tile, and fail when the new one is worse.
 //
-//   node tools/unreal/compare_exports.mjs <baseline manifest.json> <new manifest.json> [--json out.json]
+//   node tools/unreal/compare_exports.mjs <baseline manifest.json> <new manifest.json> [--json out.json] [--allow-added]
+//
+// --allow-added: surfaces the baseline did not export at all (a layer it missed) are listed as
+// added, with their triangles, meshes and bytes, and the load checks are made without them;
+// without it a new surface fails.
 //
 // Checks, for every tile both exports have:
 //   * geometry is kept: every surface other than paint has exactly the baseline's triangles, and
@@ -18,7 +22,7 @@ import { GEOMETRY_SUFFIX } from "./ground_layers.mjs";
 
 export const LIMIT = { bytes: 1.25, meshes: 1.25 };
 
-export function compareTiles(base, next, roles) {
+export function compareTiles(base, next, roles, { allowAdded = false } = {}) {
   const byFile = new Map(base.map((t) => [t.file, t]));
   const tiles = [], failures = [];
   for (const n of next) {
@@ -32,19 +36,30 @@ export function compareTiles(base, next, roles) {
       if ((kept[s] || 0) !== v.triangles)
         failures.push(`${n.file}: ${s} has ${kept[s] || 0} triangles, baseline ${v.triangles}`);
     }
-    for (const s of Object.keys(kept)) if (!b.surfaces[s]) failures.push(`${n.file}: new surface ${s}`);
+    const added = {};
+    for (const s of Object.keys(kept)) {
+      if (b.surfaces[s]) continue;
+      if (!allowAdded) { failures.push(`${n.file}: new surface ${s}`); continue; }
+      for (const [name, v] of Object.entries(n.surfaces)) if (origin(name) === s) {
+        const a = added[s] || (added[s] = { triangles: 0, meshes: 0, bytes: 0 });
+        a.triangles += v.triangles; a.meshes += v.meshes || 0; a.bytes += v.bytes || 0;
+      }
+    }
+    const extra = (key) => Object.values(added).reduce((sum, a) => sum + a[key], 0);
     const rvtOnly = Object.entries(n.surfaces).filter(([s]) => roles[s]?.layer === "paint").reduce((sum, [, v]) => sum + v.triangles, 0);
     const row = {
       file: n.file,
       bytes: [b.bytes, n.bytes], meshes: [b.meshes, n.meshes],
-      main_pass_triangles: [b.triangles, n.triangles - rvtOnly], rvt_only_triangles: rvtOnly,
+      main_pass_triangles: [b.triangles, n.triangles - rvtOnly - extra("triangles")], rvt_only_triangles: rvtOnly,
+      added_surfaces: added, added_totals: { triangles: extra("triangles"), meshes: extra("meshes"), bytes: extra("bytes") },
       coplanar_risk_m2: [b.coplanar?.risk_m2 ?? null, n.coplanar?.risk_m2 ?? null],
       coplanar_resolved_by_rvt_m2: n.coplanar?.resolved_m2 ?? null,
       worst_remaining: n.coplanar?.top?.filter((p) => !p.resolved_by_rvt).slice(0, 5) ?? [],
       paint_surfaces: Object.keys(n.surfaces).filter(paint),
     };
-    if (n.bytes > b.bytes * LIMIT.bytes) failures.push(`${n.file}: ${n.bytes} bytes, over ${LIMIT.bytes}x baseline ${b.bytes}`);
-    if (n.meshes > Math.ceil(b.meshes * LIMIT.meshes)) failures.push(`${n.file}: ${n.meshes} meshes, over ${LIMIT.meshes}x baseline ${b.meshes}`);
+    const bytes = n.bytes - extra("bytes"), meshes = n.meshes - extra("meshes");
+    if (bytes > b.bytes * LIMIT.bytes) failures.push(`${n.file}: ${bytes} bytes, over ${LIMIT.bytes}x baseline ${b.bytes}`);
+    if (meshes > Math.ceil(b.meshes * LIMIT.meshes)) failures.push(`${n.file}: ${n.meshes} meshes, over ${LIMIT.meshes}x baseline ${b.meshes}`);
     if (row.main_pass_triangles[1] > row.main_pass_triangles[0]) failures.push(`${n.file}: more triangles in the main pass than the baseline`);
     if (row.coplanar_risk_m2[0] !== null && row.coplanar_risk_m2[1] > row.coplanar_risk_m2[0] + 1e-6)
       failures.push(`${n.file}: coplanar risk ${row.coplanar_risk_m2[1]} m2 over baseline ${row.coplanar_risk_m2[0]} m2`);
@@ -59,7 +74,8 @@ async function main() {
   const out = process.argv.includes("--json") ? process.argv[process.argv.indexOf("--json") + 1] : null;
   const { readFileSync } = await import("node:fs");
   const roles = JSON.parse(readFileSync(nextPath, "utf8")).ground_layers?.surfaces || {};
-  const result = compareTiles(await auditManifest(basePath), await auditManifest(nextPath), roles);
+  const result = compareTiles(await auditManifest(basePath), await auditManifest(nextPath), roles,
+                              { allowAdded: process.argv.includes("--allow-added") });
   const sum = (key, i) => result.tiles.reduce((s, t) => s + (Array.isArray(t[key]) ? t[key][i] : t[key]), 0);
   result.totals = {
     bytes: [sum("bytes", 0), sum("bytes", 1)], meshes: [sum("meshes", 0), sum("meshes", 1)],

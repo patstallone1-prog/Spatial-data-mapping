@@ -6,7 +6,7 @@
 import { archetypeOf } from "./ground_layers.mjs";
 
 /** Interactions that make a catalogued thing a place an NPC goes to and uses (Smart Objects). */
-export const SPOT_INTERACTIONS = ["sit", "shelter", "wait", "read", "use", "play"];
+export const SPOT_INTERACTIONS = ["sit", "shelter", "wait", "use", "play"];   // not "read": a sign post is no place to go
 /** Families that are never spots, even if they list such an interaction (ground, buildings...). */
 const NOT_SPOTS = /^(ground|building|vehicle|interior|vegetation|geology|barrier)\./;
 /** A lamp's light: the page's glow is for a sodium-white cobra head (~ 8000 lm LED). */

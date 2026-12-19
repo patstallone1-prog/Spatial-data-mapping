@@ -31,7 +31,9 @@ Project: `~/Documents/Unreal Projects/Kerbside/Kerbside.uproject`. Paths below a
 - [ ] Export the pilot region (on the Mac or the HP; ~15–18 min a tile and ~5 GB heap):
       `node --max-old-space-size=8000 tools/unreal/export_tiles.mjs --out build/unreal-pilot`.
 - [ ] `node tools/unreal/audit_tiles.mjs build/unreal-pilot/manifest.json` passes.
-- [ ] `node tools/unreal/compare_exports.mjs <previous manifest> build/unreal-pilot/manifest.json` passes.
+- [ ] `node tools/unreal/compare_exports.mjs <previous manifest> build/unreal-pilot/manifest.json` passes
+      (add `--allow-added` against an export from before 2026-12-18: those never waited for the
+      street furniture, so poles, lamps and benches show as added surfaces).
 - [ ] Import with a new revision: `KERBSIDE_WORLD_REVISION=r1220 KERBSIDE_TILE_MANIFEST=build/unreal-pilot/manifest.json`
       and run `tools/unreal/setup_world.py` in the editor. Read the import report's `ground_rvt`,
       `night_lighting`, `vegetation`, `interiors`, `crowd`, `cesium` and `streaming` sections:

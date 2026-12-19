@@ -53,7 +53,9 @@ that glTF cannot carry, so in Unreal those layers fought for the same depth. Now
   plain level, as before.
 - **Checks**: `node tools/unreal/compare_exports.mjs <baseline manifest> <new manifest>` fails when
   a surface loses or gains triangles, when the main-pass coplanar area (z-fighting left) grows,
-  or when bytes, meshes or main-pass triangles grow past their limits.
+  or when bytes, meshes or main-pass triangles grow past their limits. `--allow-added` lists a
+  layer the baseline missed (exports before 2026-12-18 had no street furniture: the exporter did
+  not wait for that lazy layer) without counting it as load.
 
 Not natively verified yet: the plugin needs a rebuild (`build_macos.py`), then a fresh import,
 the HLOD build and visual acceptance.

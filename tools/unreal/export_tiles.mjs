@@ -152,6 +152,26 @@ function pageModule() {
   return path;
 }
 
+//: Wait for the page's furniture layer: until the ground is ready and the furniture group has not
+//: changed for QUIET_MS (it builds in pieces), or LIMIT_MS. Logs what it found.
+async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS = 1000, wait } = {}) {
+  const sleep = wait || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const count = () => { let n = 0; k.groups.furniture?.traverse(() => { n += 1; }); return n; };
+  if (!k.groups.furniture?.visible) { console.log("street furniture: layer off, not waited for"); return 0; }
+  let last = -1, quiet = 0, need = QUIET_MS;
+  for (let t = 0; t < LIMIT_MS; t += STEP_MS) {
+    const now = count();
+    const ready = globalThis.kerbsideReady?.ground;
+    // An empty group may only not have started yet: give it longer before calling it settled.
+    need = now > 1 ? QUIET_MS : QUIET_MS * 6;
+    if (ready && now === last) { quiet += STEP_MS; if (quiet >= need) break; } else quiet = 0;
+    last = now;
+    await sleep(STEP_MS);
+  }
+  console.log(`street furniture: ${last} objects${quiet >= need ? "" : " (still changing at the limit)"}`);
+  return last;
+}
+
 async function main() {
   const t0 = performance.now();
   await import(pathToFileURL(pageModule()).href);
@@ -159,6 +179,9 @@ async function main() {
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
+  // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
+  // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
+  await settleFurniture(k);
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
