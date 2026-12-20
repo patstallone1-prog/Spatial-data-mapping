@@ -51,7 +51,7 @@ import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, carMotion, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, PLATE, carMotion, lampShellMaterial, plateAtlas, plateCell, plateMaterial, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
 import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
@@ -1247,8 +1247,23 @@ diffuseColor.rgb *= kbCloth;`);
   for (const l of [headLights, tailLights]) { l.count = 0; l.frustumCulled = false; l.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(l); }
   //: A body's lamps moulded onto it (vehicles.mjs vehicleLampAnchors: its ``head`` and ``tail``
   //: shells), one instanced mesh an end, made the first night its lamps are lit.
-  const SHELL_MAT = { head: new THREE.MeshBasicMaterial({ color: 0xfff6d8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
-    tail: new THREE.MeshBasicMaterial({ color: 0xc0261f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }) };
+  //: (Their lenses by day, lit at night: vehicles.mjs lampShellMaterial.)
+  const SHELL_MAT = { head: lampShellMaterial(THREE, false), tail: lampShellMaterial(THREE, true) };
+  SHELL_MAT.head.userData.shared = SHELL_MAT.tail.userData.shared = true;
+  //: Every car's number plates, front and back (vehicles.mjs PLATE): one draw, the atlas of all
+  //: three designs, each plate's cell its car's own (plateCell), so it keeps its plate.
+  const PLATE_CAP = MAX_CARS * 2 + 64, plateCells = new THREE.InstancedBufferAttribute(new Float32Array(PLATE_CAP), 1);
+  plateCells.setUsage(THREE.DynamicDrawUsage);
+  const plateGeo = new THREE.BoxGeometry(PLATE.w, PLATE.h, PLATE.d);
+  plateGeo.setAttribute("kPlate", plateCells);
+  let plateMesh = null, platesDrawn = 0;
+  const platesOf = () => plateMesh || (plateMesh = (() => {
+    const mesh = new THREE.InstancedMesh(plateGeo, plateMaterial(THREE, plateAtlas(THREE)), PLATE_CAP);
+    mesh.material.userData.shared = true;
+    mesh.name = "city-number-plates"; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh);
+    return mesh;
+  })());
+  const PLATE_M = new THREE.Matrix4();
   const shellsOf = (f) => f.shells || (f.shells = {
     head: f.lamps.head ? instanced(f.lamps.head, SHELL_MAT.head, f.cap, `city-lamps-${f.body}-head`) : null,
     tail: f.lamps.tail ? instanced(f.lamps.tail, SHELL_MAT.tail, f.cap, `city-lamps-${f.body}-tail`) : null, nh: 0, nt: 0 });
@@ -1984,6 +1999,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!standIn) { undrawnCars.clear(); for (const q of inView) undrawnCars.add(q.v.id); listedCars.clear(); for (const v of list) listedCars.add(v.id); }
     carShade.count = 0; carShade.instanceMatrix.needsUpdate = true;
     for (const f of fleet.values()) if (f.shells) f.shells.nh = f.shells.nt = 0;
+    platesDrawn = 0;
+    SHELL_MAT.head.userData.uniforms.kLit.value = SHELL_MAT.tail.userData.uniforms.kLit.value = night ? 1 : 0;
     carShade.material.opacity = 0.5 - 0.3 * (globalThis.__kerbsideProxyLight?.fineK?.value.x || 0);
     drawnTiers.cars = [full.length, mid.length, low.length];
     let drivers = 0;
@@ -2047,9 +2064,11 @@ diffuseColor.rgb *= kbCloth;`);
       }
       // Its lamps on its own body (vehicles.mjs LAMPS), found the first time they are wanted --
       // at night, or for a turn signal -- one body a frame.
-      if ((night || v.signal) && f && !f.lamps && lampsFound < 1 && tier !== LOW) {
-        lampsFound += 1;
-        f.lamps = vehicleLampAnchors(THREE, f.parts.map((p) => p.mesh.geometry), f.dims || [w, hgt, l], f.body);
+      if (f && !f.lamps && !f.lampsAsked && lampsFound < 1 && tier !== LOW) {
+        // (Found while the page is idle, between frames: 10 to 60 ms a body, once.)
+        lampsFound += 1; f.lampsAsked = true;
+        const dims = f.dims || [w, hgt, l], find = () => { f.lamps = vehicleLampAnchors(THREE, f.parts.map((p) => p.mesh.geometry), dims, f.body); };
+        if (typeof requestIdleCallback === "function") requestIdleCallback(find, { timeout: 2000 }); else setTimeout(find, 0);
       }
       if (v.signal && blinkOn && f && tier !== LOW) {
         const own = f.lamps?.filter((lamp) => lamp.blink && lamp.side === Math.sign(v.signal));
@@ -2061,7 +2080,16 @@ diffuseColor.rgb *= kbCloth;`);
           blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, l / 2 - 0.03)));
         }
       }
-      if (night && f?.lamps && (f.lamps.head || f.lamps.tail)) {
+      // Its plates, by day and night (not the far ring's: too small to read there).
+      if (f?.lamps?.plates?.length && tier !== LOW && !standIn) {
+        const cell = plateCell(v.id), mesh = platesOf();
+        for (const plate of f.lamps.plates) {
+          if (platesDrawn >= PLATE_CAP) break;
+          mesh.setMatrixAt(platesDrawn, PLATE_M.multiplyMatrices(M, plate.matrix)); plateCells.setX(platesDrawn, cell); platesDrawn += 1;
+        }
+      }
+      // Its lamps moulded into it: their lenses by day, lit at night.
+      if (f?.lamps && (f.lamps.head || f.lamps.tail) && tier !== LOW) {
         const sh = shellsOf(f);
         // (A front pushed in has no headlamps left to light.)
         if (sh.head && sh.nh < f.cap && !((v.damage?.front || 0) >= 0.3)) sh.head.setMatrixAt(sh.nh++, M);
@@ -2086,6 +2114,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!standIn) forgetMotions();
     if (!standIn) for (const [id, wb] of wreckBodies) if (wb.seen !== drawNo) dropWreck(id);
     for (const s of signs.values()) { s.mesh.count = s.n; s.mesh.instanceMatrix.needsUpdate = true; }
+    if (plateMesh) { plateMesh.count = platesDrawn; plateMesh.instanceMatrix.needsUpdate = true; plateCells.needsUpdate = true; }
     headLights.count = heads; tailLights.count = tails; headLights.instanceMatrix.needsUpdate = tailLights.instanceMatrix.needsUpdate = true;
     blinkers.count = blinks; blinkers.instanceMatrix.needsUpdate = true;
     taxiSign.mesh.count = taxis; taxiSign.mesh.instanceMatrix.needsUpdate = true;
@@ -2118,7 +2147,7 @@ diffuseColor.rgb *= kbCloth;`);
     const [w, h, l] = CAR_DIMS[model] || CAR_DIMS.sedan;
     const body = bodyOf(model, shade);
     const g = new THREE.Group();
-    g.userData = { model, dims: [w, h, l], body: `${body.source}:${body.id}` };
+    g.userData = { model, dims: [w, h, l], body: `${body.source}:${body.id}`, bodyRef: body, plateId: `own:${model}:${shade}:${colour}` };
     g.name = "city-car";
     // (The full file failed: the traffic's own, so the car is still itself.)
     modelReady(bodyFile(body, "full")).then((parts) => parts || modelReady(bodyFile(body, "npc"))).then((parts) => {
@@ -2141,7 +2170,8 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: ``g``'s body taken off (its materials are its own; the geometry is the shared model's).
   function clearCarBody(g) {
-    for (const o of [...g.children]) { o.removeFromParent(); o.material?.dispose?.(); }
+    // (Not a material every car shares: disposed, the next car to draw with it recompiles it.)
+    for (const o of [...g.children]) { o.removeFromParent(); if (!o.material?.userData?.shared) o.material?.dispose?.(); if (o.userData.ownGeometry) o.geometry.dispose(); }
   }
   function dressFull(g, model, parts, colour) {
     clearCarBody(g);
@@ -2157,6 +2187,23 @@ diffuseColor.rgb *= kbCloth;`);
       mesh.name = `city-car-${part.name}`;
       mesh.userData.surface = carSurface(part.name);
       g.add(mesh);
+    }
+    // Its lamps moulded in and its number plates, as the traffic's (the lamps on its springs too).
+    const ref = g.userData.bodyRef;
+    if (ref) {
+      const lamps = vehicleLampAnchors(THREE, parts.map((p) => p.geometry), bodyDims(ref), ref.id);
+      for (const [geo, mat] of [[lamps.head, SHELL_MAT.head], [lamps.tail, SHELL_MAT.tail]]) {
+        if (!geo) continue;
+        const mesh = new THREE.InstancedMesh(geo, mat, 1);
+        mesh.setMatrixAt(0, M.identity()); mesh.frustumCulled = false; mesh.name = "city-car-lamps"; mesh.userData.ownGeometry = true; g.add(mesh);
+      }
+      if (lamps.plates.length) {
+        const geo = plateGeo.clone(), cells = new THREE.InstancedBufferAttribute(new Float32Array(lamps.plates.length), 1);
+        geo.setAttribute("kPlate", cells);
+        const mesh = new THREE.InstancedMesh(geo, platesOf().material, lamps.plates.length);
+        lamps.plates.forEach((plate, i) => { mesh.setMatrixAt(i, plate.matrix); cells.setX(i, plateCell(g.userData.plateId)); });
+        mesh.frustumCulled = false; mesh.name = "city-own-plates"; mesh.userData.ownGeometry = true; g.add(mesh);
+      }
     }
     g.userData.full = true;
   }

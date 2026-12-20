@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import {
-  BLINKER, CAR_MODELS, FLEET_FOR, LAMPS, SUSPENSION, carMotion, swayMatrix, vehicleLampAnchors, wheelMotionAttributes, wheelRig, withMotion, withWheels,
+  BLINKER, CAR_MODELS, FLEET_FOR, LAMPS, PLATE, SUSPENSION, WHEEL_GLSL, carMotion, plateCell, plateOf, plateText, runningGear, swayMatrix, vehicleLampAnchors,
+  wheelMotionAttributes, wheelRig, withMotion, withWheels,
 } from "../docs/city/vehicles.mjs";
 
 // A made-up car: a box of a body over four tyres (radius 0.32, 2.7 m between axles), front -z.
@@ -125,4 +126,62 @@ test("lamps are moulded onto the body where they are, and the turn signals are a
   const plain = vehicleLampAnchors(THREE, parts.map((q) => q.geometry), [1.8, 1.4, 4.4], "nonesuch");
   assert.equal(plain.head, null);
   assert.ok(plain.every((lamp) => lamp.blink === null));
+});
+
+test("the running gear holds each wheel on: liners over the tyres, brakes, springs from the knuckle into the body", () => {
+  const parts = testCar();
+  const rig = wheelRig(parts);
+  const gear = runningGear(THREE, rig);
+  assert.equal(gear.name, "running-gear");
+  assert.equal(gear.tint, false, "not painted with the body");
+  const g = gear.geometry, hub = g.attributes.kWheel.array, pos = g.attributes.position.array;
+  const flags = new Set(); for (let i = 3; i < hub.length; i += 4) flags.add(hub[i]);
+  // Body (0), the discs that roll (1 rear, 2 front) and the knuckles that do not (3 rear, 4 front).
+  assert.deepEqual([...flags].sort(), [0, 1, 2, 3, 4]);
+  // A spring is part body, part knuckle: it stretches as the body moves over its wheel.
+  let top = -Infinity, knuckleTop = -Infinity;
+  for (let i = 0; i < pos.length / 3; i += 1) {
+    if (hub[i * 4 + 3] >= 3) knuckleTop = Math.max(knuckleTop, pos[i * 3 + 1]);
+    if (hub[i * 4 + 3] === 0) top = Math.max(top, pos[i * 3 + 1]);
+  }
+  assert.ok(top > 0.32 + 0.32 && knuckleTop < top, `${knuckleTop} ${top}`);
+  // Every vertex has a colour, nothing hangs below the tyres' feet.
+  assert.equal(g.attributes.color.count, g.attributes.position.count);
+  for (let i = 1; i < pos.length; i += 3) assert.ok(pos[i] > -0.01);
+  // The shader rolls 1 and 2, steers 2 and 4, takes the sway off all of them.
+  assert.match(WHEEL_GLSL, /f < 2\.5 \? kRotX/);
+  assert.match(WHEEL_GLSL, /abs\(f - 2\.0\) < 0\.5 \|\| f > 3\.5/);
+});
+
+test("every car has its number plate, front and back, upright on its ends; its lamps' lenses know where they are", () => {
+  const parts = testCar();
+  const lamps = vehicleLampAnchors(THREE, parts.map((p) => p.geometry), [1.8, 1.4, 4.4], "civic");
+  assert.equal(lamps.plates.length, 2);
+  const p = new THREE.Vector3();
+  for (const plate of lamps.plates) {
+    p.setFromMatrixPosition(plate.matrix);
+    assert.equal(p.x, 0);
+    assert.ok(Math.abs(Math.abs(p.z) - 2.2 - PLATE.out_m) < 0.002, String(p.z));
+    assert.ok(Math.abs(plate.matrix.determinant() - 1) < 1e-9);
+  }
+  const lens = lamps.head.attributes.kLamp.array;
+  for (let i = 0; i < lens.length; i += 4) assert.ok(lens[i] >= 0 && lens[i] <= 1 && lens[i + 1] >= 0 && lens[i + 1] <= 1 && Math.abs(lens[i + 2] - LAMPS.civic.head[2]) < 1e-6);
+});
+
+test("plates: seven characters as California's are, three designs, each car keeping its own", () => {
+  for (let seed = 0; seed < 200; seed += 1) assert.match(plateText(seed), /^[1-9][A-HJ-NPR-Z]{3}[0-9]{3}$/);
+  assert.equal(plateText(42), plateText(42));
+  const seen = [0, 0, 0], cells = new Set();
+  for (let id = 0; id < 3000; id += 1) {
+    const a = plateOf(id), b = plateOf(id);
+    assert.deepEqual(a, b, "the same car, the same plate");
+    seen[a.design] += 1;
+    const cell = plateCell(id);
+    assert.ok(cell >= 0 && cell < PLATE.cols * PLATE.rows);
+    cells.add(cell);
+  }
+  // Mostly today's white plate; some of each of the others.
+  assert.ok(seen[0] > 1800 && seen[1] > 200 && seen[2] > 150, seen.join(","));
+  assert.ok(cells.size > 80, "many different plates");
+  assert.ok(PLATE.designs.length * PLATE.per_design <= PLATE.cols * PLATE.rows);
 });
