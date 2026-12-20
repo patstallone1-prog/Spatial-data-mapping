@@ -47,3 +47,9 @@ test("every published house can be audited", () => {
     assert.ok(Array.isArray(a.noAccess) && Array.isArray(a.crowded), f);
   }
 });
+
+test("the audit script reports every published house", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const out = execFileSync(process.execPath, [new URL("../scripts/audit_interior_reach.mjs", import.meta.url).pathname], { encoding: "utf8" });
+  assert.match(out, /of \d+ houses walk under/);
+});
