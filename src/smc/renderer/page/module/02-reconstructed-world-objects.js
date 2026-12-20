@@ -2735,6 +2735,14 @@ if (TERRAIN_FRAME) {
   addBackdropTile(xsW, zsN, apronOf); addBackdropTile(xsE, zsN, apronOf);
   addBackdropTile(xsW, zsS, apronOf); addBackdropTile(xsE, zsS, apronOf);
 }
+//: The water the Unreal export hands to Unreal's water system (tools/unreal/water_outlines.mjs):
+//: where the sea is (not a pond: a pond is a body of its own), the sea's surface, and each inland
+//: body's rings and level. The page draws its water itself; the export leaves it out for Unreal.
+globalThis.kerbsideWaterSample = {
+  seaY: SEA_Y,
+  isSea: (x, z) => overWaterAt(x, z) && inlandWaterAt(x, z) !== 1,
+  inland: () => INLAND_WATER.map((w) => ({ level: w.level, rings: w.rings || [], name: w.name || null })),
+};
 // Inland water at its own shape and level, one mesh for the region (INLAND_WATER).
 if (INLAND_WATER.length) {
   const position = [], rim = [];
