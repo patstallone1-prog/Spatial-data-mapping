@@ -64,13 +64,14 @@ def _tile_files(tile: dict) -> list[str]:
 
 def plan_unreal(export: Path, name: str) -> tuple[str, list[tuple[str, Path, str, str]], bytes, dict]:
     """(version, files, files.json, pointer) for an Unreal export: what the manifest names, the
-    manifest and the lanes; the files list carries every file's size and hash."""
+    manifest, the lanes and the water; the files list carries every file's size and hash."""
     manifest = export / "manifest.json"
     data = json.loads(manifest.read_text())
     version = hashlib.sha256(manifest.read_bytes()).hexdigest()[:12]
     names = ["manifest.json"] + [n for t in data["tiles"] for n in _tile_files(t)]
-    if (data.get("lanes") or {}).get("file"):
-        names.append(data["lanes"]["file"])
+    for part in ("lanes", "water"):
+        if (data.get(part) or {}).get("file"):
+            names.append(data[part]["file"])
     files, index = [], []
     for rel in dict.fromkeys(names):
         path = (export / rel).resolve()

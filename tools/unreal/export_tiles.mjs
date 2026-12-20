@@ -352,7 +352,7 @@ function writeWater(dir, tiles, manifest) {
   if (!sample || !tiles.length) return null;
   const bounds = [Math.min(...tiles.map((t) => t.x0)), Math.min(...tiles.map((t) => t.z0)),
                   Math.max(...tiles.map((t) => t.x1)), Math.max(...tiles.map((t) => t.z1))];
-  const bodies = waterBodies({ isSea: sample.isSea, inland: sample.inland(), seaY: sample.seaY }, bounds, { step: 2 });
+  const bodies = waterBodies({ isSea: sample.isSea, isLow: sample.isLow, inland: sample.inland(), seaY: sample.seaY }, bounds, { step: 2, grow: 2 });
   const text = JSON.stringify({ schema: "kerbside.water/1", units: "glTF metres: x east, z south, y up",
     sea_y: sample.seaY, bounds, bodies });
   writeFileSync(resolve(dir, "water.json"), text);

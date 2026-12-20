@@ -65,6 +65,9 @@ def merge_manifests(manifests: list[dict]) -> dict:
         if m.get("region") != first.get("region") or m.get("tile_m") != first.get("tile_m"):
             raise ValueError("batches are of different regions or tile sizes")
     out = json.loads(json.dumps(first))
+    # A batch's water is traced over its own tiles: trace the merged district's afterwards
+    # (export_tiles.mjs --water-only <out>).
+    out.pop("water", None)
     seen, tiles = set(), []
     for m in manifests:
         for t in m["tiles"]:
