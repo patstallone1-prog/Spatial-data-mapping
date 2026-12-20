@@ -436,6 +436,9 @@ def main() -> None:
     weather_setup.place_decals(actors, weather, centre, half)
     world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
+    # Chaos vehicle traffic on the lanes (cars_setup.py: City Sample's and the template's cars).
+    import cars_setup
+    traffic = cars_setup.place(actors, world_now, manifest, path.parent)
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
     import water_setup
@@ -467,7 +470,7 @@ def main() -> None:
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
               "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
-              "crowd": crowd, "cesium": globe, "water": water.report(),
+              "crowd": crowd, "traffic": traffic, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
                                             unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),
               "object_catalogue": {"version": CATALOGUE["version"], "physical_materials": sorted(physics),

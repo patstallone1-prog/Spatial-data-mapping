@@ -115,6 +115,8 @@ private:
     void NextWeather();
     void NextWind();
     void NextCharacter();
+    /** E: into the car beside you (AKerbsideTraffic), or out of it. */
+    void UseVehicle();
     int32 Wearing = INDEX_NONE;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;

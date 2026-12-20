@@ -586,8 +586,264 @@ export function fleetParts(THREE, gltf, { outward = false } = {}) {
     const fixed = rubberTyres(pos.array, plain, size, { whole: part === tyre });
     if (fixed) { part.geometry.setAttribute("color", new THREE.BufferAttribute(fixed, size)); part.geometry.userData.rubber = true; }
   }
+  // Its wheels, to turn as it drives (wheelRig): each wheel's vertices told their hub.
+  out.wheels = wheelRig(out);
   return out;
 }
+// ---- wheels that turn, a body on its springs ----------------------------------------------------
+//
+// A car's wheels are part of its meshes (every level, every file: the bought-in cars' tyre, metal
+// and trim, the fleet pack's one body). wheelRig finds them (wheelDiscs) and tells each of their
+// vertices which hub it turns about (the attribute ``kWheel``: the hub's x, y, z and 1 a rear
+// wheel, 2 a front one, 0 not a wheel). The car's material turns them in its vertex shader
+// (withWheels) by two numbers each car sets every frame (instanced attributes): ``kSpin``, how far
+// round its wheels have rolled and how far its front ones are steered, and ``kSway``, how far its
+// body has risen, pitched and rolled on its springs (carMotion). The body's sway is in the car's
+// own matrix, so its lamps, signs and driver go with it; the wheels take it off again, so they
+// stay on the road while the body moves over them. No mesh, draw or copy of a model is added.
+
+//: How the wheels are found and the springs behave. ``reach``: how far out of a wheel's radius
+//: its vertices may lie (its tread's blocks); ``side_m``: past its sides. Sway: the body pitches
+//: by ``pitch_per_ms2`` radians for each m/s² it speeds up (its nose up; down as it brakes) and
+//: rolls ``roll_per_ms2`` for each m/s² it is pushed out of a turn, about ``pivot_m`` up, on a
+//: spring of ``stiffness`` (1/s²) and ``damping`` (1/s): a family car's, settling in about a
+//: second after a hard stop with one rebound. ``bump_m``: the road's ripple through the springs.
+export const WHEEL_RIG = { reach: 1.12, side_m: 0.05, least_vertices: 24 };
+export const SUSPENSION = { pivot_m: 0.5, pitch_per_ms2: 0.011, roll_per_ms2: 0.012, max_pitch: 0.055, max_roll: 0.06,
+  stiffness: 70, damping: 7, bump_m: 0.006, bump_wave_m: 3.3, max_steer: 0.62, jump_m: 8, stale_s: 1 };
+
+//: A body's wheels: tells each part's vertices the hub they turn about (``kWheel``, in place on
+//: the part's geometry) and returns { discs, radius, wheelbase, front_z }, or null where fewer
+//: than two wheels were found. A vertex is a wheel's when it lies in the wheel's drum and every
+//: triangle it is in does too (a triangle half on a wheel and half on the arch over it would be
+//: stretched as the wheel turned: it stays put). Once, not again and again: repeated, one
+//: vertex of a tread block just out of the drum unmarked its neighbours, and theirs, until the
+//: whole of the Civic's front tyre stood still round its turning rim.
+export function wheelRig(parts) {
+  let discs = [], source = null;
+  // (The likeliest parts first; then any that is not glass: the bus's are named for its atlases.)
+  const order = ["tyre", "trim", "metal", "body", "paint-atlas"];
+  const ranked = [...parts.filter((p) => !p.glass)].sort((a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99));
+  for (const part of ranked) {
+    const found = wheelDiscs(part.geometry.attributes.position.array);
+    if (found.length > discs.length) { discs = found; source = part; }
+    if (discs.length >= 4) break;
+  }
+  if (discs.length < 2) return null;
+  // Each wheel measured again from its tyre, where there is one: its crown is the tyre's top over
+  // the hub (wheelDiscs reads it from the first gap up the wheel, which on a coarse tyre can be
+  // the rim's edge: the Civic's came out 2 cm small, half its rubber left standing as it turned).
+  const tyre = parts.find((p) => p.name === "tyre");
+  if (tyre) {
+    const a = tyre.geometry.attributes.position.array;
+    discs = discs.map((d) => {
+      let floor = Infinity, crown = -Infinity;
+      for (let i = 0; i < a.length; i += 3) {
+        if (a[i] < d.x0 || a[i] > d.x1 || Math.abs(a[i + 2] - d.cz) > d.radius * 1.5) continue;
+        floor = Math.min(floor, a[i + 1]);
+        if (Math.abs(a[i + 2] - d.cz) < d.radius * 0.25) crown = Math.max(crown, a[i + 1]);
+      }
+      const r = (crown - floor) / 2;
+      return r > d.radius && r < d.radius * 1.3 ? { ...d, cy: floor + r, radius: r } : d;
+    });
+  } else {
+    // No tyre of its own (the fleet pack's one body): the tyre is the largest circle round the hub,
+    // standing on the ground, with something on it nearly all the way round (tyreRadius). The
+    // arch over it is a half circle; read off the arch, the Porsche's wheels were 0.48 m and
+    // took its wings round with them.
+    const a = source.geometry.attributes.position.array;
+    discs = discs.map((d) => { const r = tyreRadius(a, d); return r ? { ...d, cy: d.cy - d.radius + r, radius: r } : d; });
+  }
+  // A car's tyres are all much of a size (a staggered set differs by a few centimetres): where one
+  // axle's read more than 15% larger than the other's, its arch was read, not its tyre -- both
+  // take the smaller (the Porsche's full model read its rear wheels 0.52 m, its front 0.33).
+  {
+    const cut = (Math.min(...discs.map((d) => d.cz)) + Math.max(...discs.map((d) => d.cz))) / 2;
+    const axle = (front) => discs.filter((d) => (d.cz < cut) === front);
+    const rf = Math.min(...axle(true).map((d) => d.radius)), rr = Math.min(...axle(false).map((d) => d.radius));
+    if (Number.isFinite(rf) && Number.isFinite(rr) && Math.max(rf, rr) / Math.min(rf, rr) > 1.15) {
+      const r = Math.min(rf, rr);
+      discs = discs.map((d) => (d.radius > r * 1.15 ? { ...d, cy: d.cy - d.radius + r, radius: r } : d));
+    }
+  }
+  const zs = discs.map((d) => d.cz), mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const front = discs.filter((d) => d.cz < mid), rear = discs.filter((d) => d.cz >= mid);
+  const mean = (list, key) => list.reduce((a, d) => a + d[key], 0) / Math.max(1, list.length);
+  let tagged = 0;
+  for (const part of parts) {
+    if (part.glass) continue;
+    const geometry = part.geometry, pos = geometry.attributes.position, n = pos.count, a = pos.array;
+    const which = new Int8Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const x = a[i * 3], y = a[i * 3 + 1], z = a[i * 3 + 2];
+      for (let k = 0; k < discs.length; k += 1) {
+        const d = discs[k];
+        if (x >= d.x0 - WHEEL_RIG.side_m && x <= d.x1 + WHEEL_RIG.side_m && Math.hypot(y - d.cy, z - d.cz) <= d.radius * WHEEL_RIG.reach) { which[i] = k + 1; break; }
+      }
+    }
+    const index = geometry.index?.array, tris = index ? index.length / 3 : n / 3, at = (t, c) => (index ? index[t * 3 + c] : t * 3 + c);
+    const keep = Int8Array.from(which);
+    for (let t = 0; t < tris; t += 1) {
+      const i = at(t, 0), j = at(t, 1), k = at(t, 2);
+      if ((which[i] || which[j] || which[k]) && !(which[i] && which[i] === which[j] && which[j] === which[k])) keep[i] = keep[j] = keep[k] = 0;
+    }
+    which.set(keep);
+    let count = 0;
+    const hub = new Float32Array(n * 4);
+    for (let i = 0; i < n; i += 1) {
+      if (!which[i]) continue;
+      const d = discs[which[i] - 1];
+      hub.set([(d.x0 + d.x1) / 2, d.cy, d.cz, d.cz < mid ? 2 : 1], i * 4);
+      count += 1;
+    }
+    if (count < WHEEL_RIG.least_vertices) continue;
+    geometry.setAttribute("kWheel", hubAttribute(geometry, hub));
+    geometry.userData.wheelVertices = count;
+    tagged += count;
+  }
+  if (!tagged) return null;
+  return { discs, radius: mean(discs, "radius"), wheelbase: Math.abs(mean(rear, "cz") - mean(front, "cz")) || 2.6, front_z: mean(front, "cz"), tagged };
+}
+//: The outer radius of ``d``'s tyre, read from ``positions``: of the circles standing on the
+//: wheel's foot, the one with something on it nearly all the way round (its tread) and least
+//: just outside it (the air between a tyre and its arch: a wing or a liner over it is the
+//: outside of a larger circle that is filled, which is how a dense body read its arch as its
+//: tyre). Null where no circle is filled.
+export function tyreRadius(positions, d) {
+  const floor = d.cy - d.radius, near = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    if (positions[i] < d.x0 || positions[i] > d.x1) continue;
+    const y = positions[i + 1] - floor, z = positions[i + 2] - d.cz;
+    if (y < 1.4 && Math.abs(z) < 0.8) near.push(y, z);
+  }
+  const bins = TYRE_RUBBER.cover_bins, on = new Uint8Array(bins), out = new Uint8Array(bins);
+  let best = null;
+  for (let r = TYRE_RUBBER.radius_m[0]; r <= Math.min(0.6, d.radius * 1.4); r += 0.004) {
+    on.fill(0); out.fill(0);
+    for (let k = 0; k < near.length; k += 2) {
+      const y = near[k] - r, z = near[k + 1], q = Math.hypot(y, z) / r;
+      // (Out: its upper half only -- below the hub, beside a tyre's foot, is the road.)
+      if (q >= 0.97 && q <= 1.03) on[Math.min(bins - 1, Math.floor((Math.atan2(y, z) + Math.PI) / (2 * Math.PI) * bins))] = 1;
+      else if (q > 1.05 && q < 1.14 && y > 0) out[Math.min(bins - 1, Math.floor((Math.atan2(y, z) + Math.PI) / (2 * Math.PI) * bins))] = 1;
+    }
+    const cover = on.reduce((a, v) => a + v, 0) / bins, outside = out.reduce((a, v) => a + v, 0) / (bins / 2);
+    const score = cover - outside;
+    if (cover >= 0.8 && (!best || score > best.score + 1e-9)) best = { r, score };
+  }
+  return best ? best.r : null;
+}
+//: (The hubs as an attribute of the geometry's own kind: a BufferAttribute of the same three.)
+function hubAttribute(geometry, hub) {
+  const Attribute = Object.getPrototypeOf(geometry.attributes.position).constructor;
+  return new Attribute(hub, 4);
+}
+
+//: The wheels' part of a car's vertex shader (withWheels): spin about the hub's axle, steer the
+//: front ones about their upright, then take the body's sway off (the car's matrix carries it).
+export const WHEEL_GLSL = `attribute vec4 kWheel;
+attribute vec2 kSpin;
+attribute vec3 kSway;
+mat3 kRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+mat3 kRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+mat3 kRotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+mat3 kWheelTurn() {
+  mat3 r = kRotX(kSpin.x);
+  if (kWheel.w > 1.5) r = kRotY(kSpin.y) * r;
+  return r;
+}
+mat3 kUnsway() { return kRotZ(-kSway.z) * kRotX(-kSway.y); }
+vec3 kWheelPlace(vec3 p) {
+  if (kWheel.w < 0.5) return p;
+  vec3 q = kWheel.xyz + kWheelTurn() * (p - kWheel.xyz);
+  return vec3(0.0, ${SUSPENSION.pivot_m.toFixed(2)}, 0.0) + kUnsway() * (q - vec3(0.0, ${SUSPENSION.pivot_m.toFixed(2)} + kSway.x, 0.0));
+}
+vec3 kWheelNormal(vec3 n) { return kWheel.w < 0.5 ? n : kUnsway() * (kWheelTurn() * n); }`;
+
+//: ``material`` with its wheels turning (WHEEL_GLSL), after whatever else patches it.
+export function withWheels(material) {
+  if (material.userData.wheels) return material;
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${WHEEL_GLSL}`)
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = kWheelNormal(objectNormal);")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = kWheelPlace(transformed);");
+  };
+  material.customProgramCacheKey = function () { return `${key.call(this)}|wheels-1`; };
+  material.userData.wheels = true;
+  return material;
+}
+
+//: Each car's two numbers for its wheels and springs, ``cap`` cars of them: one pair of
+//: instanced attributes a body's parts all share.
+export function wheelMotionAttributes(THREE, cap) {
+  const spin = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2), sway = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+  spin.setUsage(THREE.DynamicDrawUsage); sway.setUsage(THREE.DynamicDrawUsage);
+  return { spin, sway };
+}
+//: ``geometry`` drawn with ``motion``'s numbers: its own attributes, shared, and the two added (a
+//: model's geometry is shared by every use of it; the numbers are each use's own).
+export function withMotion(THREE, geometry, motion) {
+  if (!geometry.attributes.kWheel) return geometry;
+  const view = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(geometry.attributes)) view.setAttribute(name, a);
+  view.setIndex(geometry.index);
+  for (const g of geometry.groups) view.addGroup(g.start, g.count, g.materialIndex);
+  view.boundingBox = geometry.boundingBox; view.boundingSphere = geometry.boundingSphere;
+  view.setAttribute("kSpin", motion.spin); view.setAttribute("kSway", motion.sway);
+  view.userData = geometry.userData;
+  return view;
+}
+
+//: A car's wheels and springs one step on: ``s`` (its state, {} the first time) from where it is
+//: now (``x``, ``z``, facing ``yaw``, at ``t`` seconds) and its body's ``rig`` (wheelRig).
+//: ``still``: parked or wrecked, on its springs at rest. Sets s.spin (radians rolled), s.steer
+//: (the front wheels', + to the left as yaw grows), s.heave, s.pitch (+ nose up) and s.roll
+//: (+ its right side up). A car that jumped (a new one, one put somewhere) starts at rest.
+export function carMotion(s, x, z, yaw, t, rig = null, still = false) {
+  const S = SUSPENSION, radius = rig?.radius || 0.32, base = rig?.wheelbase || 2.7;
+  if (s.t === undefined || t - s.t > S.stale_s || t < s.t || Math.hypot(x - s.x, z - s.z) > S.jump_m) {
+    Object.assign(s, { x, z, yaw, t, odo: s.odo || 0, speed: 0, accel: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, vp: 0, vr: 0, heave: 0, spin: s.spin || 0 });
+    return s;
+  }
+  const dt = t - s.t;
+  if (dt <= 0) return s;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), ds = (x - s.x) * fx + (z - s.z) * fz;
+  let dyaw = yaw - s.yaw;
+  dyaw -= Math.round(dyaw / (2 * Math.PI)) * 2 * Math.PI;
+  const k = Math.min(1, dt * 8), speed0 = s.speed;
+  s.speed += (ds / dt - s.speed) * k;
+  s.accel += ((s.speed - speed0) / dt - s.accel) * Math.min(1, dt * 5);
+  s.yawRate += (dyaw / dt - s.yawRate) * k;
+  s.odo += ds;
+  s.spin = (-s.odo / radius) % (2 * Math.PI);
+  // The front wheels point where it is turning: the bicycle model's angle for its wheelbase.
+  const target = Math.abs(s.speed) > 0.3 ? Math.atan((base * s.yawRate) / s.speed) : s.steer;
+  s.steer += (Math.max(-S.max_steer, Math.min(S.max_steer, target)) - s.steer) * Math.min(1, dt * 6);
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  const pitchTo = still ? 0 : clamp(s.accel * S.pitch_per_ms2, S.max_pitch), rollTo = still ? 0 : clamp(-s.speed * s.yawRate * S.roll_per_ms2, S.max_roll);
+  for (let left = dt; left > 0; left -= 1 / 120) {
+    const h = Math.min(left, 1 / 120);
+    s.vp += (S.stiffness * (pitchTo - s.pitch) - S.damping * s.vp) * h; s.pitch += s.vp * h;
+    s.vr += (S.stiffness * (rollTo - s.roll) - S.damping * s.vr) * h; s.roll += s.vr * h;
+  }
+  s.heave = still ? 0 : S.bump_m * Math.sin((s.odo / S.bump_wave_m) * 2 * Math.PI) * Math.min(1, Math.abs(s.speed) / 6);
+  Object.assign(s, { x, z, yaw, t });
+  return s;
+}
+//: The body's sway as a matrix about its pivot (the car's own frame): carried by its matrix.
+//: (Written out: T(0, pivot + heave, 0) Rx(pitch) Rz(roll) T(0, -pivot, 0), no matrices made: it
+//: is asked for every car every frame.)
+export function swayMatrix(s, out) {
+  const p = SUSPENSION.pivot_m, h = s.heave || 0, cp = Math.cos(s.pitch || 0), sp = Math.sin(s.pitch || 0), cr = Math.cos(s.roll || 0), sr = Math.sin(s.roll || 0);
+  return out.set(
+    cr, -sr, 0, sr * p,
+    cp * sr, cp * cr, -sp, p + h - cp * cr * p,
+    sp * sr, sp * cr, cp, -sp * cr * p,
+    0, 0, 0, 1);
+}
+
 //: Tyres in black rubber. A bought-in car's parts carry one colour a vertex, baked from the
 //: download's materials (scripts/build_city_cars.mjs), and three of the downloads (the Civic, the
 //: GLK, the ambulance) had no picture for their tyres: they were baked white, a white ring at
@@ -726,24 +982,118 @@ export function rubberTyres(positions, colours, size = 3, { whole = true } = {})
   }
   return done ? out : null;
 }
-//: Night lamps fitted to this tier's body, rather than floating at its bounding-box nose.
-//: Computed once per model; a lamp with no body behind it is omitted.
-export function vehicleLampAnchors(THREE, geometries, [w, h, l]) {
+//: Where each body's lamps are, in its own frame (front -z, right +x; metres): for each end, the
+//: lamp's middle out from the centre line and up from the road, and its width and height -- one
+//: side's, the other mirrored. Read on 2026-12-20 from the bought-in cars' own lamp parts (their
+//: full files' ``lamp`` mesh: the lens surface within 0.4 m of the end, 0.35 to 1.6 m up), the
+//: Sonata's from its lamp glass, and the fleet pack's (one painted body each, no lamp of its own)
+//: off square-on drawings with a 10 cm grid (docs/city/car-angles.html?set=ortho) and their tail
+//: lamps' red. Before, a lamp was put where a ray at half the car's height and a third of its
+//: width (mirrors and all) met it: below the Frontier's lamps on its bumper, on the Jeep's grille,
+//: lying flat along a sloping bonnet; and the turn signals at the corners of the car's box, out in
+//: the air beside it (the owner, 2026-12-19: "lights which are currently detached from the cars").
+export const LAMPS = {
+  civic: { head: [0.602, 0.717, 0.32, 0.12], tail: [0.683, 0.959, 0.24, 0.29] },
+  sonata: { head: [0.632, 0.753, 0.22, 0.16], tail: [0.553, 0.955, 0.42, 0.17] },
+  glk: { head: [0.645, 0.78, 0.32, 0.23], tail: [0.713, 0.93, 0.28, 0.27] },
+  frontier: { head: [0.72, 1.12, 0.36, 0.2], tail: [0.865, 1.13, 0.11, 0.34] },
+  promaster: { head: [0.597, 1.072, 0.33, 0.17], tail: [0.922, 1.203, 0.17, 0.6] },
+  e450: { head: [0.87, 0.92, 0.24, 0.3], tail: [1.1, 1.05, 0.16, 0.3] },
+  cuore: { head: [0.567, 0.836, 0.28, 0.22], tail: [0.638, 1.125, 0.2, 0.6] },
+  jeep: { head: [0.56, 0.92, 0.2, 0.2], tail: [0.688, 1.1, 0.17, 0.12] },
+  porsche: { head: [0.547, 0.7, 0.33, 0.2], tail: [0.613, 0.763, 0.35, 0.1] },
+  truck: { head: [0.8, 1.05, 0.2, 0.16], tail: [0.98, 1.19, 0.12, 0.2] },
+  bus: { head: [0.86, 0.92, 0.34, 0.12], tail: [1.12, 1.0, 0.18, 0.3] },
+};
+//: A turn signal: its size, and how far in from its lamp's outer edge and out from its shell.
+export const BLINKER = { w: 0.12, h: 0.08, in_m: 0.06, out_m: 0.008 };
+
+//: Night lamps fitted to this tier's body ``id`` (LAMPS): each lamp a thin shell moulded onto the
+//: body's own surface where LAMPS puts it (rays along the car from beyond its end, a grid of them
+//: across the lamp, joined where they meet the body and lifted a few millimetres off it), so a
+//: lamp in a recess -- the Frontier's, deep in their bezels -- lights there rather than a flat
+//: card at its middle hidden by the bezel round it. Returns the anchors [{ head, side, matrix
+//: (on the surface at the lamp's middle, its face +z out), lit (a unit card scaled to the lamp:
+//: the fallback), blink (its turn signal, at its outer edge) }], with ``head`` and ``tail``: each
+//: end's lamps as one geometry in the car's frame (null where none). A body with no LAMPS
+//: entry: a card a third of its width out, half its height up, as before, and no shells.
+//: ``geometries``: all its parts, glass too (a lamp's lens is glass: without it the rays went
+//: through the Frontier's lenses to the reflectors 11 cm inside, behind their bezels).
+export const LAMP_SHELL = { across: 6, up: 4, lift_m: 0.006, gap_m: 0.12 };
+export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
+  const spec = LAMPS[id] || null, ray = new THREE.Raycaster(), out = [];
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const meshes = geometries.map((geometry) => new THREE.Mesh(geometry, material));
-  const ray = new THREE.Raycaster(), out = [];
-  for (const end of [-1, 1]) for (const side of [-1, 1]) {
-    ray.set(new THREE.Vector3(side * w * 0.32, Math.min(1.1, h * 0.48), end * (l / 2 + 1)), new THREE.Vector3(0, 0, -end));
-    const hit = ray.intersectObjects(meshes, false)[0];
-    if (!hit) continue;
-    const normal = hit.face.normal.clone();
-    if (normal.dot(ray.ray.direction) > 0) normal.negate();
-    const position = hit.point.clone().addScaledVector(normal, 0.005);
-    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), normal).normalize();
-    const up = new THREE.Vector3().crossVectors(normal, right);
-    const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, normal));
-    out.push({ head: end < 0, matrix: new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(1, 1, 1)) });
+  // (Each end's triangles alone: a ray need not be tried against the whole car.)
+  const endOf = (end) => {
+    let zEnd = end < 0 ? Infinity : -Infinity;
+    for (const g of geometries) { const a = g.attributes.position.array; for (let i = 2; i < a.length; i += 3) zEnd = end < 0 ? Math.min(zEnd, a[i]) : Math.max(zEnd, a[i]); }
+    const keep = [];
+    for (const g of geometries) {
+      const a = g.attributes.position.array, ix = g.index?.array, tris = ix ? ix.length / 3 : a.length / 9;
+      for (let t = 0; t < tris; t += 1) {
+        const v = [0, 1, 2].map((c) => (ix ? ix[t * 3 + c] : t * 3 + c));
+        if (v.some((k) => Math.abs(a[k * 3 + 2] - zEnd) < 0.7)) for (const k of v) keep.push(a[k * 3], a[k * 3 + 1], a[k * 3 + 2]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
+    geo.computeBoundingSphere();
+    return { mesh: new THREE.Mesh(geo, material), zEnd };
+  };
+  const shells = { head: [], tail: [] };
+  for (const end of [-1, 1]) {
+    const { mesh, zEnd } = endOf(end);
+    const cast = (x, y) => { ray.set(new THREE.Vector3(x, y, zEnd + end * 1), new THREE.Vector3(0, 0, -end)); return ray.intersectObject(mesh, false)[0] || null; };
+    for (const side of [-1, 1]) {
+      const at = spec ? spec[end < 0 ? "head" : "tail"] : [w * 0.32, Math.min(1.1, h * 0.48), 0.22, 0.12];
+      const hit = cast(side * at[0], at[1]);
+      if (!hit) continue;
+      const normal = hit.face.normal.clone();
+      if (normal.dot(ray.ray.direction) > 0) normal.negate();
+      // (Faced along the car rather than the surface where the surface slopes steeply: a lamp in a
+      // raked nose is still seen from ahead.)
+      normal.lerp(new THREE.Vector3(0, 0, end), Math.max(0, 0.6 - Math.abs(normal.z))).normalize();
+      const position = hit.point.clone().addScaledVector(normal, 0.005);
+      const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), normal).normalize();
+      const up = new THREE.Vector3().crossVectors(normal, right);
+      const matrix = new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, normal)), new THREE.Vector3(1, 1, 1));
+      const lit = matrix.clone().multiply(new THREE.Matrix4().makeScale(at[2], at[3], 1));
+      let blink = null;
+      if (spec) {
+        // The shell: a grid of the body's surface across the lamp, lifted off it toward the end.
+        const S = LAMP_SHELL, grid = [];
+        for (let j = 0; j < S.up; j += 1) for (let i = 0; i < S.across; i += 1) {
+          const x = side * (at[0] + (i / (S.across - 1) - 0.5) * at[2]), y = at[1] + (j / (S.up - 1) - 0.5) * at[3];
+          const g = cast(x, y);
+          grid.push(g ? [x, y, g.point.z + end * S.lift_m] : null);
+        }
+        const into = shells[end < 0 ? "head" : "tail"];
+        for (let j = 0; j + 1 < S.up; j += 1) for (let i = 0; i + 1 < S.across; i += 1) {
+          const q = [grid[j * S.across + i], grid[j * S.across + i + 1], grid[(j + 1) * S.across + i + 1], grid[(j + 1) * S.across + i]];
+          if (q.some((c) => !c)) continue;
+          const zs = q.map((c) => c[2]);
+          // (A step bigger than the lamp's own rake allows is a gap -- the lamp's edge, a bezel --
+          // not lamp: as steep a lamp as the Porsche's falls 3.5 cell-widths for one across.)
+          if (Math.max(...zs) - Math.min(...zs) > Math.max(S.gap_m, 3.5 * Math.max(at[2] / (S.across - 1), at[3] / (S.up - 1)))) continue;
+          into.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+        }
+        // Its turn signal at its outer edge: on the surface there, a little proud of the shell.
+        const ox = side * (at[0] + at[2] / 2 - BLINKER.in_m), edge = cast(ox, at[1]) || hit;
+        blink = new THREE.Matrix4().compose(new THREE.Vector3(ox, at[1], edge.point.z + end * (S.lift_m + BLINKER.out_m)),
+          new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(end, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, end))), new THREE.Vector3(1, 1, 1));
+      }
+      out.push({ head: end < 0, side, matrix, lit, blink });
+    }
+    mesh.geometry.dispose();
   }
+  const shellOf = (list) => {
+    if (!list.length) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(list, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  };
+  out.head = shellOf(shells.head); out.tail = shellOf(shells.tail);
   material.dispose();
   return out;
 }
@@ -755,7 +1105,12 @@ export function vehicleLampAnchors(THREE, geometries, [w, h, l]) {
 //: (The mask is stored from 8/255 up -- WebP keeps no colour under a clear pixel -- and taken off
 //: here: scripts/build_city_fleet.mjs ALPHA_FLOOR.) ``livery`` ({ glsl, key }: a GLSL ``vec3 liveryAt(vec3 p, vec3 paint)`` of the place on the
 //: body) paints by place instead of in one colour: the bus's.
-export function fleetMaterial(THREE, part, { standard = false, livery = null } = {}) {
+export function fleetMaterial(THREE, part, opts = {}) {
+  const m = fleetMaterialOf(THREE, part, opts);
+  // (Its wheels turn, where it has wheels: wheelRig, withWheels.)
+  return part.geometry.attributes.kWheel ? withWheels(m) : m;
+}
+function fleetMaterialOf(THREE, part, { standard = false, livery = null } = {}) {
   if (part.glass) {
     return new THREE.MeshStandardMaterial({ color: part.colour || 0x1d2a33, metalness: 0.6, roughness: 0.08, transparent: true, opacity: Math.min(0.55, part.opacity), depthWrite: false, side: THREE.DoubleSide });
   }
