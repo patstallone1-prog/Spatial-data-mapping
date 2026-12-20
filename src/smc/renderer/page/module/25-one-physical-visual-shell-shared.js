@@ -961,6 +961,12 @@ function buildHomeShell(entry) {
     else styleTrim.color.copy(new THREE.Color(spec.tint)).multiplyScalar(0.72);
     trimMaterials.set(`style:${style.trimTone}`, styleTrim);
   }
+  // Quoins dressed a shade lighter than the render they stand out from, so a corner reads.
+  let quoinMat = null;
+  const quoinMaterial = () => {
+    if (!quoinMat) { quoinMat = (bandMaterials[0] || material).clone(); quoinMat.color.multiplyScalar(1.12); }
+    return quoinMat;
+  };
   // As the decal reads until updateShellGlass sets it for the camera, the next frame.
   shellGlass.opacity = shellGlassOpacity(Infinity);
   const windowRegistry = [];
@@ -970,10 +976,11 @@ function buildHomeShell(entry) {
   const cutDoors = new Set();
   // The corner posts (module 24b): one on each outside corner of the house, foot to eaves, in its
   // trim, once the house's detail is in.
-  if (D) for (let i = 0; i < layout.edges.length; i += 1) {
+  const cornerKind = D ? cornerTrimKind(spec.material?.name, style, seed) : null;
+  if (cornerKind) for (let i = 0; i < layout.edges.length; i += 1) {
     const here = layout.edges[i], prev = layout.edges[(i - 1 + layout.edges.length) % layout.edges.length];
     if (layout.edges.length < 3 || here.length < 0.6 || prev.length < 0.6) continue;
-    const post = cornerPostMesh(here.a, prev, here, bottom, top, styleTrim);
+    const post = cornerPostMesh(here.a, prev, here, bottom, top, styleTrim, cornerKind === "bead" ? CORNER_BEAD : CORNER_POST);
     if (post) for (const m of post) group.add(m);
   }
   for (let { edge, a, length, ux, uz, nx, nz, windows } of layout.edges) {
@@ -1153,7 +1160,7 @@ function buildHomeShell(entry) {
       for (let y = floor + step; y < top - 1.2; y += step) floorLines.push(y);
       const cutsAll = [...cuts, ...windows, ...bays];
       for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec), style, bottom }))
-        group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "quoin" ? (bandMaterials[0] || material) : styleTrim));
+        group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "quoin" ? quoinMaterial() : styleTrim));
       const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, raised: Math.max(0, floor - bottom),
         units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed, style || undefined);
       for (const b of fixtures) {
@@ -1231,7 +1238,7 @@ function buildHomeShell(entry) {
   // (The layout it was laid out from, which the decal pass compares against, not the headset's copy.)
   entry.homeShell = { group, material, glass: shellGlass, layout: laidOut, liningFaces, plain, cutDoors,
     glasses: [shellGlass],
-    materials: [...new Set([material, shellPlaster, shellGlass, shellGlassInside, shellFrame,...bandMaterials,...trimMaterials.values()])] };
+    materials: [...new Set([material, shellPlaster, shellGlass, shellGlassInside, shellFrame,...bandMaterials,...trimMaterials.values(),...(quoinMat ? [quoinMat] : [])])] };
   entry.shellNeedsRebuild = false;
   homeShells.add(entry);
   // Its doors into the openings just cut for them (built out of sight, so nothing is seen move).

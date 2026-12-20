@@ -170,7 +170,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     }
     return out;
   }
-  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null,ext=null) {
+  function wall(parent,a,b,y,h,color,thick=.10,interiorColour=null,ext=null,shade=null) {
     const run=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run<.015)return;
     const ux=(b[0]-a[0])/run,uz=(b[1]-a[1])/run;
     let [ea,eb]=ext||[carriesOn(a,-ux,-uz)?0:thick/2,carriesOn(b,ux,uz)?0:thick/2];
@@ -180,9 +180,71 @@ export function buildInferredHouse(THREE, house, options = {}) {
     let mats;
     if(Array.isArray(color)){const cap=wallCapColour(house,color[0],interiorColour),capMat=cap?.isMaterial?cap:material(cap);
       mats=[capMat,capMat,capMat,capMat,color[0]?.isMaterial?color[0]:material(color[0]),color[1]?.isMaterial?color[1]:material(color[1])];
+      // (Only a face of its own paint takes the shade: a tile material is shared.)
+      if(shade){const ang=-Math.atan2(b[1]-a[1],b[0]-a[0]),n=[Math.sin(ang),Math.cos(ang)];
+        for(const [i,sgn] of [[4,1],[5,-1]])if(!color[i-4]?.isMaterial)shadeWall(mats[i],{...shade,halfLength:length/2,halfHeight:h/2,face:[n[0]*sgn,n[1]*sgn],ends:[shade.ends[0],shade.ends[1]]});}
     }else mats=material(color);
     const mesh=box(parent,length,h,thick,(a[0]+b[0])/2,y+h/2,(a[1]+b[1])/2,mats);
     mesh.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0]);const uv=mesh.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*length,uv.getY(i)*h);return mesh;
+  }
+  // ---- The room's finish: its trim and the shade of its walls (the owner's Spawn rooms) ----
+  // Each house its own way with its trim, by its style and its own seed: a slim painted board in
+  // a modern house, a moulded painted one or oak in a classic one, walnut with a chair rail in
+  // an old one. Skirting (with its shoe and cap), a stepped cornice under the ceiling, and a post
+  // at every corner where walls meet, standing proud of both faces (Spawn's rooms.js: a 0.154 m
+  // board, a 0.124 + 0.056 m cornice, posts 0.058-0.118 m). A post's faces stand ``proud`` past the
+  // skirting's (which is the wall's depth and 2.5 cm), never in the plane of any trim's face.
+  const ROOM_TRIMS={
+    modern:{skirt:.09,shoe:0,cap:0,crown:[.05],proud:.009,rail:0,tone:'paint'},
+    painted:{skirt:.154,shoe:.032,cap:.022,crown:[.124,.056],proud:.018,rail:0,tone:'paint'},
+    oak:{skirt:.154,shoe:.032,cap:.022,crown:[.124,.056],proud:.022,rail:0,tone:'wood'},
+    walnut:{skirt:.17,shoe:.035,cap:.024,crown:[.14,.06],proud:.024,rail:.86,tone:'dark'},
+  };
+  const houseSeed=[...String(house.id||'')].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7);
+  const trimName=house.style.style==='classic'?['painted','oak','walnut'][houseSeed%3]:['modern','modern','oak'][houseSeed%3];
+  const roomTrim=ROOM_TRIMS[trimName];
+  const trimColour=roomTrim.tone==='wood'?(house.style.wood||'#9a7956'):roomTrim.tone==='dark'?'#'+new THREE.Color(house.style.wood||'#9a7956').multiplyScalar(.58).getHexString()
+    :['#f1ece1','#ece6d8','#f4f1ea','#e9e3d3'][(houseSeed>>3)%4];
+  const trimMat=material(trimColour,{roughness:roomTrim.tone==='paint'?.5:.62});
+  // The walls' shade (Spawn's fitted rooms): darker down to the floor and up into the ceiling,
+  // into a corner where walls meet, and each way a wall faces lit a little differently -- so two
+  // walls of one paint never read as one flat sheet. Laid on a wall face's own material.
+  const ROOM_KEY=[-.74,-.67];
+  function shadeWall(mat,{halfLength,halfHeight,aboveFloor,belowCeiling,ends,face}){
+    if(!mat||mat.userData.kbRoomShade)return mat;
+    const side=.88+.12*(.5+.5*(face[0]*ROOM_KEY[0]+face[1]*ROOM_KEY[1]));
+    const u={kbRmA:{value:new THREE.Vector4(halfLength,halfHeight,aboveFloor,belowCeiling??9)},kbRmB:{value:new THREE.Vector4(ends[0]?1:0,ends[1]?1:0,belowCeiling===null?0:1,side)}};
+    mat.userData.kbRoomShade=true;
+    mat.onBeforeCompile=sh=>{
+      Object.assign(sh.uniforms,u);
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 kbRmL;').replace('#include <begin_vertex>','#include <begin_vertex>\nkbRmL=position.xy;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 kbRmL;uniform vec4 kbRmA;uniform vec4 kbRmB;').replace('#include <color_fragment>',`#include <color_fragment>
+{float kbRmY=kbRmL.y+kbRmA.y+kbRmA.z,kbRmTop=kbRmA.w+(kbRmA.y-kbRmL.y);
+ float kbRmS=(.76+.24*smoothstep(0.,.55,kbRmY))*mix(1.,.82+.18*smoothstep(0.,.42,kbRmTop),kbRmB.z);
+ kbRmS*=mix(1.,.8+.2*smoothstep(0.,.45,kbRmL.x+kbRmA.x),kbRmB.x)*mix(1.,.8+.2*smoothstep(0.,.45,kbRmA.x-kbRmL.x),kbRmB.y);
+ diffuseColor.rgb*=kbRmS*kbRmB.w;}`);
+    };
+    mat.customProgramCacheKey=()=>'kbRoomShade';
+    return mat;
+  }
+  // Where walls meet: each joint of the storey's wall pieces (1 cm), the ways the walls leave it.
+  function wallJoints(pieces){
+    const joints=new Map(),key=p=>`${Math.round(p[0]*100)}:${Math.round(p[1]*100)}`;
+    for(const {w,a,b} of pieces){
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.05)continue;
+      for(const [at,to] of [[a,b],[b,a]]){const k=key(at);if(!joints.has(k))joints.set(k,{at,ways:[],thick:0,h:9});
+        const j=joints.get(k);j.ways.push([(to[0]-at[0])/L,(to[1]-at[1])/L]);j.thick=Math.max(j.thick,w.thickness_m||.1);j.h=Math.min(j.h,w.height_m||9);}
+    }
+    // A wall ending part way along another (a T) meets that one too: both its ways.
+    for(const j of joints.values())for(const {w,a,b} of pieces){
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.05)continue;
+      const ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,t=(j.at[0]-a[0])*ux+(j.at[1]-a[1])*uz;
+      if(t<.03||t>L-.03||Math.abs((j.at[0]-a[0])*-uz+(j.at[1]-a[1])*ux)>.02)continue;
+      j.ways.push([ux,uz],[-ux,-uz]);j.thick=Math.max(j.thick,w.thickness_m||.1);j.h=Math.min(j.h,w.height_m||9);
+    }
+    // A corner: two or more walls, not all along one line.
+    for(const j of joints.values())j.corner=j.ways.length>=2&&j.ways.some(u=>j.ways.some(v=>Math.abs(u[0]*v[1]-u[1]*v[0])>.35));
+    return {joints,at:p=>joints.get(key(p))};
   }
   function fixture(parent,o) {
     const [w,h,d]=o.size_m,role=o.role;
@@ -508,15 +570,22 @@ export function buildInferredHouse(THREE, house, options = {}) {
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     const pieces=wallPieces(f.walls);
     jointSegments=pieces.map(p=>[p.a,p.b]);
+    const wallsMeet=wallJoints(pieces),ceilingY=f.elevation_m+f.height_m-.15;
     for(const {w,wallIndex,a:pa,b:pb} of pieces) {
       const firstChild=fg.children.length;const coords=[pa,pb];
       const rawPaint=w.side_materials||w.materials,originalPaint=Array.isArray(rawPaint)?rawPaint:[rawPaint,rawPaint];
       const mid=[(coords[0][0]+coords.at(-1)[0])/2,(coords[0][1]+coords.at(-1)[1])/2],dx=coords.at(-1)[0]-coords[0][0],dz=coords.at(-1)[1]-coords[0][1],length=Math.hypot(dx,dz)||1;
       const customPaint=[1,-1].map((side,i)=>{const r=f.rooms.find(r=>r.custom_finish&&inPolygon(mid[0]-dz/length*.04*side,mid[1]+dx/length*.04*side,r.polygon));return r?.materials.wall||originalPaint?.[i]||house.style.walls?.[0]||'#dcded4';});
-      for(let i=0;i<coords.length-1;i++)wall(fg,coords[i],coords[i+1],w.elevation_m??f.elevation_m,Math.min(wallHeight,w.height_m),customPaint,w.thickness_m);
-      const a=coords[0],b=coords.at(-1);
-      const trim=wall(fg,a,b,f.elevation_m,.11,house.style.wood,(w.thickness_m||.10)+.025);if(trim)trim.userData.surface='skirting';
-      if(wallHeight>1.5)wall(fg,a,b,f.elevation_m+Math.min(wallHeight,w.height_m)-.06,.06,'#eadbc3',(w.thickness_m||.10)+.025);
+      const y0=w.elevation_m??f.elevation_m,hw=Math.min(wallHeight,w.height_m),full=wallHeight>1.5;
+      const shade={aboveFloor:y0-f.elevation_m,belowCeiling:full?Math.max(0,ceilingY-(y0+hw)):null,ends:[!!wallsMeet.at(pa)?.corner,!!wallsMeet.at(pb)?.corner]};
+      for(let i=0;i<coords.length-1;i++)wall(fg,coords[i],coords[i+1],y0,hw,customPaint,w.thickness_m,null,null,shade);
+      const a=coords[0],b=coords.at(-1),deep=(w.thickness_m||.10)+.025;
+      // The skirting, its shoe at the floor and its cap; the cornice in its steps; a chair rail.
+      const trim=wall(fg,a,b,f.elevation_m,roomTrim.skirt,trimMat,deep);if(trim)trim.userData.surface='skirting';
+      if(roomTrim.shoe)wall(fg,a,b,f.elevation_m,roomTrim.shoe*.55,trimMat,deep+.026);
+      if(roomTrim.cap)wall(fg,a,b,f.elevation_m+roomTrim.skirt-roomTrim.cap*.5,roomTrim.cap,trimMat,deep+.012);
+      if(full){let top=y0+hw;for(const [k,c] of roomTrim.crown.entries()){wall(fg,a,b,top-c,c,trimMat,deep+.02*(roomTrim.crown.length-k));top-=c*.62;}
+        if(roomTrim.rail)wall(fg,a,b,f.elevation_m+roomTrim.rail,.05,trimMat,deep+.03);}
       const p=[(a[0]+b[0])/2,(a[1]+b[1])/2],L=Math.hypot(b[0]-a[0],b[1]-a[1]),left=[p[0]-(b[1]-a[1])/L*.12,p[1]+(b[0]-a[0])/L*.12],right=[2*p[0]-left[0],2*p[1]-left[1]];
       const wet=point=>f.rooms.some(r=>['full_bathroom','toilet','professional_kitchen'].includes(r.kind)&&inPolygon(...point,r.polygon));
       const paint=customPaint,faces=[wet(left)?floorMaterial(wallTileColour(house,paint[0]),'tile'):paint[0],wet(right)?floorMaterial(wallTileColour(house,paint[1]),'tile'):paint[1]];
@@ -525,6 +594,12 @@ export function buildInferredHouse(THREE, house, options = {}) {
       segments.push({level:f.level,line:[...a,...b]});
     }
     jointSegments=null;
+    // A post at every corner where walls meet, proud of both faces, floor to the cornice.
+    for(const j of wallsMeet.joints.values()){
+      if(!j.corner)continue;
+      const side=j.thick+.025+2*roomTrim.proud,h=Math.min(wallHeight,j.h)-(wallHeight>1.5?roomTrim.crown[0]*.9:0);if(h<.3)continue;
+      const post=box(fg,side,h,side,j.at[0],f.elevation_m+h/2,j.at[1],trimMat);post.rotation.y=-Math.atan2(j.ways[0][1],j.ways[0][0]);post.userData.surface='corner_post';
+    }
     if(exterior) {
       const ring=f.footprint.coordinates[0];
       for(let i=0;i<ring.length-1;i++) {

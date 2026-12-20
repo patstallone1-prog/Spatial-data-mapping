@@ -1522,6 +1522,8 @@ const groundReady = (async () => {
       if (Math.max(a, b) / Math.max(0.01, Math.min(a, b)) < 1.25 && (hashString(`grate:${Math.round(tx * 10)}:${Math.round(tz * 10)}`) % 1000) / 1000 < TREE_GRATE_SHARE)
         TREE_GRATE_SPOTS.push({ x: (c0[0] + corners[2][0]) / 2, y: top + PIT_LIFT_M, z: (c0[1] + corners[2][1]) / 2,
           yaw: streetModelYaw(c1[0] - c0[0], c1[1] - c0[1]), scale: Math.min(a, b) / TREE_GRATE_SIDE_M });
+      // One with no grate is soil heaped to the trunk, its pebbles kicked out round it (module 18b).
+      else BARE_PITS.push({ corners: corners.map(([x, z]) => [x, z]), y: top + PIT_LIFT_M, x: tx, z: tz });
     }
     const base = pits.positions.length / 3;
     for (const [i,[x,z]] of corners.entries()) {
@@ -1553,6 +1555,7 @@ const groundReady = (async () => {
     mesh.renderOrder = -0.9;
   }
   placeStreetModelPair("spawn/tree-grate", TREE_GRATE_SPOTS.splice(0), { group: groups.furniture, surface: "furniture:tree_grate", swapM: 35 });
+  addPitSoil(BARE_PITS.splice(0));
   window.kerbsideTreeOpenings = () => ({ ...treeSquareStats, footway: pitCount });
 
   // Trees, one instanced mesh per variant. The trunk diameter the city recorded sets the size:

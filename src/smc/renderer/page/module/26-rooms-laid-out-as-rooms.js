@@ -2275,7 +2275,7 @@ const DETAIL_RANGE_M = {
   // Poles and wires, lamps and signals: a wire is a pixel wide at a few hundred metres.
   "furniture:utility_pole": 900, "furniture:overhead_wire": 700, "furniture:trolley_wire": 700,
   "furniture:trolley_pole": 900, "furniture:street_light": 900, "furniture:traffic_signal": 700,
-  "furniture:small_cell": 500, "furniture:bench": 400, street_cafe: 400, "furniture:planter": 300, "furniture:hanging_basket": 250, "furniture:wall_lantern": 150, "furniture:litter_bin": 300, "furniture:hydrant": 350, "furniture:post_box": 350, "furniture:drinking_fountain": 300, "furniture:bollard": 250, "furniture:phone_box": 400, "furniture:news_rack": 300, "furniture:tree_grate": 220, house_trim: 260, "furniture:parking_meter": 400, "furniture:bus_stop": 500,
+  "furniture:small_cell": 500, "furniture:bench": 400, street_cafe: 400, "furniture:planter": 300, "furniture:hanging_basket": 250, "furniture:wall_lantern": 150, "furniture:litter_bin": 300, "furniture:hydrant": 350, "furniture:post_box": 350, "furniture:drinking_fountain": 300, "furniture:bollard": 250, "furniture:phone_box": 400, "furniture:news_rack": 300, "furniture:tree_grate": 220, tree_pit_soil: 110, pebbles: 45, house_trim: 260, "furniture:parking_meter": 400, "furniture:bus_stop": 500,
   storefront_sign: 400, "furniture:blank_ad": 500, "furniture:billboard": 1500, "furniture:station_entrance": 900,
   "furniture:power_tower": 5000, "furniture:comm_tower": 5000, "furniture:floodlight": 2500, window: 900,
 };

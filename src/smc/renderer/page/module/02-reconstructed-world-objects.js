@@ -1174,7 +1174,14 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
       : kbRdS.z < 0.965 ? vec3(1.28, 0.98, 0.80) : vec3(2.1);
     // A stone's own face is not one shade either.
     kbRdT *= 0.9 + 0.2 * kbRdH(floor(kbRdP * 340.0));
-    vec3 kbRdG = mix(vec3(0.52), kbRdT, smoothstep(0.03, 0.13, kbRdS.y)) / 0.84;
+    vec3 kbRdG = mix(vec3(0.46), kbRdT, smoothstep(0.03, 0.13, kbRdS.y)) / 0.8;
+    // The sand and fines in the binder between the stones: grains a millimetre or two, pale and
+    // dark, thinning to their mean as a pixel grows; and the smaller chips, 4-6 mm, among the big.
+    float kbRdSand = (kbRdH(floor(kbRdP * 720.0)) - 0.5) * (1.0 - smoothstep(0.0006, 0.0022, kbRdPx));
+    vec3 kbRdChip = kbRdStones(kbRdP * 210.0 + 17.0);
+    float kbRdChipL = (kbRdChip.z > 0.72 ? 0.22 : kbRdChip.z < 0.25 ? -0.18 : 0.0) * smoothstep(0.04, 0.16, kbRdChip.y)
+      * (1.0 - smoothstep(0.001, 0.004, kbRdPx)) * (1.0 - smoothstep(0.03, 0.13, kbRdS.y) * 0.6);
+    kbRdG *= 1.0 + 0.14 * kbRdSand + kbRdChipL;
     kbRdC = mix(kbRdC, kbRdC * kbRdG, kbRdFine);
   }
   if (kbRdMid > 0.0) {
@@ -1182,7 +1189,7 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
     // the bright specks, which carry further than the stones do.
     float kbRdCell = kbRdH(floor(kbRdP * 30.0));
     float kbRdSpeck = step(0.962, kbRdCell) * (1.0 - smoothstep(0.012, 0.04, kbRdPx));
-    float kbRdLean = (kbRdN(kbRdP * 7.0) - 0.5) * 0.16 + (kbRdN(kbRdP * 1.3 + 9.1) - 0.5) * 0.12;
+    float kbRdLean = (kbRdN(kbRdP * 7.0) - 0.5) * 0.2 + (kbRdN(kbRdP * 1.3 + 9.1) - 0.5) * 0.15 + (kbRdN(kbRdP * 0.31 + 4.7) - 0.5) * 0.1;
     kbRdC *= 1.0 + kbRdMid * (kbRdSpeck * 0.85 + kbRdLean);
     // Hairline cracks, in the patches that have cracked: a line three or four millimetres wide
     // wandering across, darker than the binder. Drawn as the share of a pixel it darkens.
@@ -1200,17 +1207,32 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
   if (grain === "paint") return `
 if (kbNsF > 0.0 && kbNsGrain.x > 0.0 && abs(KB_NS_N.y) > 0.6) {
   vec2 kbRdP = mod(kbNsW.xz, 64.0);
-  // Small flecks gone, a centimetre or two across, spread evenly over all the paint there is:
-  // about two parts in a hundred, the same on a lane line, a crossing's bar and a word. (It had
-  // been worn in patches, a seventh of the paint gone in them: a crossing read as chewed.)
-  float kbRdChips = kbRdN(kbRdP * 48.0) * 0.6 + kbRdN(kbRdP * 117.0) * 0.4;
-  float kbRdGone = step(0.79, kbRdChips);
   float kbRdNear = (1.0 - smoothstep(0.006, 0.02, kbRdPx)) * kbNsGrain.x * kbNsF;
-  if (kbRdGone * kbRdNear > 0.5) discard;
-  // Further off the flecks are the share of a pixel they take: the paint a touch greyer.
-  diffuseColor.rgb *= 1.0 - 0.02 * (1.0 - kbRdNear) * kbNsF;
-  // Paint is never one flat white close to.
-  diffuseColor.rgb *= 1.0 - 0.05 * kbRdNear * kbRdN(kbRdP * 6.0);
+  // How worn the paint is here (the owner's ask, 2026-12-20: contrast, not an even spread): a
+  // slow noise over metres, so a stretch of line is almost whole, the next has a few flecks
+  // gone, and somewhere a crossing bar is half peeled away where the wheels run.
+  float kbRdZone = kbRdN(kbRdP * 0.31 + 2.3) * 0.55 + kbRdN(kbRdP * 0.93 + 8.1) * 0.3 + kbRdN(kbRdP * 2.7 + 1.7) * 0.15;
+  float kbRdWorn = smoothstep(0.38, 0.86, kbRdZone);
+  // The paint crazes into flakes along a net of cracks (cells a couple of centimetres to a
+  // hand across, their edges bent by a warp), and a flake lifts and goes whole: so a peeled
+  // edge runs in short straight zigzags and odd angular shapes, never a round blot.
+  vec2 kbRdQ = kbRdP * 38.0 + vec2(kbRdN(kbRdP * 11.0), kbRdN(kbRdP * 11.0 + 5.3)) * 1.6;
+  vec3 kbRdFlake = kbRdStones(kbRdQ);
+  vec3 kbRdBig = kbRdStones(kbRdQ * 0.32 + 31.0);
+  // A flake goes where the wear is: its own hash against how worn the zone is; the bigger
+  // flakes only where it is heavily worn, and their edges ragged with the small net's.
+  float kbRdGo = mix(0.985, 0.32, kbRdWorn);
+  float kbRdGone = max(step(kbRdGo, kbRdFlake.z), step(mix(1.2, 0.55, kbRdWorn), kbRdBig.z) * step(0.25, kbRdFlake.z));
+  // The cracks themselves, thin dark zigzag lines where the paint has crazed but not yet gone.
+  float kbRdCraze = (1.0 - smoothstep(0.015, 0.05, kbRdFlake.y)) * smoothstep(0.15, 0.6, kbRdWorn) * step(0.5, kbRdH(floor(kbRdQ) + 3.0));
+  // Flecks left behind inside a peeled patch: small odd bits still stuck to the road.
+  vec3 kbRdBit = kbRdStones(kbRdQ * 3.4 + 13.0);
+  float kbRdLeft = step(0.8, kbRdBit.z) * step(0.18, kbRdBit.y);
+  if (kbRdGone * (1.0 - kbRdLeft) * kbRdNear > 0.5) discard;
+  // Further off, what is gone is the share of a pixel it takes: worn paint greyer and darker.
+  diffuseColor.rgb *= 1.0 - (0.02 + 0.22 * kbRdWorn * kbRdWorn) * (1.0 - kbRdNear) * kbNsF;
+  // Close to: the crazing dark, worn paint dirtier, and never one flat white.
+  diffuseColor.rgb *= (1.0 - 0.45 * kbRdCraze * kbRdNear) * (1.0 - 0.12 * kbRdWorn * kbRdNear) * (1.0 - 0.05 * kbRdNear * kbRdN(kbRdP * 6.0));
 }`;
   return "";
 };
@@ -1272,8 +1294,8 @@ NEAR_SURFACE.walkCanvas ||= { value: new THREE.Vector3(0.12, 0.12, 0.12) };
 //: cent either way. Roughness 0.65-0.90, middle-weighted too, a square's middle worn smoother
 //: than its edges (``worn``); the joints rougher (``joint_rough``).
 NEAR_SURFACE.walkSquares ||= {
-  grey: { share: 0.73, lo: 0.6, hi: 0.73, tint: [1.01, 1.0, 0.97] },
-  buff: { lo: 0.72, hi: 0.82, tint: [1.04, 1.0, 0.9] },
+  grey: { share: 0.73, lo: 0.6, hi: 0.73, tint: [1.035, 1.0, 0.94] },
+  buff: { lo: 0.72, hi: 0.82, tint: [1.07, 1.0, 0.86] },
   kin: 0.55, kin_squares: 3.2, rough: [0.65, 0.9], median_kin: 0.85, warm: 0.03, worn: 0.07, joint_rough: 0.95,
   // The weather over the walk: damp and wear in patches metres across (a value noise at two
   // scales), darkening by up to ``damp``; moss a faint green in the joints where it is damp.
@@ -1483,12 +1505,22 @@ NEAR_SURFACE.walkGrid ||= (() => {
 //:   cracking a hairline across an old square now and then
 //:   aggregate the sand and stone showing, close to
 NEAR_SURFACE.concreteWeather ||= {
-  pour: [6, 4], tone: [1.05, 0.87], grey_old: 0.3,
-  blotch: 0.11, spill: 0.1, spill_tint: [0.95, 0.9, 0.82], pale: 0.05,
-  spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.05, 0.36], dark: 0.6 },
+  pour: [6, 4], tone: [1.1, 0.8], grey_old: 0.3,
+  blotch: 0.17, spill: 0.12, spill_tint: [0.95, 0.9, 0.82], pale: 0.05,
+  spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.08, 0.45], dark: 0.6 },
   speck: { cell_m: 0.17, r_m: [0.004, 0.01], share: [0.1, 0.5], dark: 0.32 },
-  gutter: 0.17, gutter_m: 0.5, joint_dirt: 0.12, joint_dirt_m: 0.04,
-  crack: [0.01, 0.17], crack_dark: 0.5, aggregate: 0.07,
+  gutter: 0.2, gutter_m: 0.5, joint_dirt: 0.2, joint_dirt_m: 0.06,
+  crack: [0.01, 0.17], crack_dark: 0.5, aggregate: 0.1,
+  // Square to square (the owner's ask, 2026-12-20): each square a shade of its own either way
+  // (``square``), some squares grimier than their neighbours (share above ``grime[0]`` of a hash,
+  // by up to ``grime[1]``); concrete a touch warmer than a neutral grey (``warm``).
+  square: 0.095, grime: [0.6, 0.19], warm: [1.025, 1.0, 0.955],
+  // Moss along the joints in patches (not only under trees): where a slow noise is over
+  // ``moss_joint.zone``, a green-brown up to ``width_m`` either side of the cut, uneven.
+  moss_joint: { zone: 0.56, width_m: 0.032, colour: [0.7, 0.84, 0.5] },
+  // The stones of the mix showing at the top, close to: pale and dark, a few millimetres across,
+  // and the sand between them.
+  pebble: { cell_m: 0.017, r_m: [0.0022, 0.006], share: [0.32, 0.58], light: 0.17, dark: 0.22 }, sand: 0.09,
   // (A curb or an apron: one pour, a shade darker than the walk; its faces streaked.)
   lip_tone: 0.93, face_streak: 0.2,
   // By place: under a tree's crown, by a wall, along the walk's middle where feet go (less
@@ -1557,23 +1589,39 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
     kbWxCrack = step(1.0 - mix(${f(X.crack[0])}, ${f(X.crack[1])}, kbWxOld), kbWxCh) * kbSwUp * (1.0 - kbSwLip)
       * clamp((max(0.0016, kbSwPx * 0.6) - kbWxCd) / kbSwPx + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 16.0, ${M} / 5.0, kbSwPx));
   }` : ""}
-  // The sand and stone in it, close to.
+  // The sand and stone in it, close to: the stones of the mix (pale ones and dark ones) and the
+  // sand between them; each thins to its share of a pixel as a pixel grows.
   float kbWxAgg = (kbWxH(floor(kbWxP * 230.0)) - 0.5) * (1.0 - smoothstep(0.0015, 0.006, kbSwPx));
+  float kbWxSand = (kbWxH(floor(kbWxP * 640.0) + 5.0) - 0.5) * (1.0 - smoothstep(0.0005, 0.0018, kbSwPx));
+  float kbWxPebL = kbSwUp * kbWxSpot(kbWxP + 3.3, ${f(X.pebble.cell_m)}, ${f(X.pebble.r_m[0])}, ${f(X.pebble.r_m[1])}, mix(${f(X.pebble.share[0])}, ${f(X.pebble.share[1])}, kbWxAge), kbSwPx);
+  float kbWxPebD = kbSwUp * kbWxSpot(kbWxP + 7.9, ${f(X.pebble.cell_m * 1.35)}, ${f(X.pebble.r_m[0])}, ${f(X.pebble.r_m[1] * 0.85)}, mix(${f(X.pebble.share[0])}, ${f(X.pebble.share[1])}, kbWxAge) * 0.7, kbSwPx);
+  // Each square a shade of its own, and some grimier than the ones round them.
+  float kbWxSq = ${walk ? "kbWxH(kbSwId + 63.1)" : "0.5"};
+  float kbWxGrime = ${walk ? `smoothstep(${f(X.grime[0])}, 1.0, kbWxH(kbSwId + 71.3)) * (0.45 + 0.55 * kbWxB) * kbSwUp` : "0.0"};
+  // Moss along the joints, in patches: green-brown in the cut and a little either side of it.
+  float kbWxMoss = 0.0;
+  ${walk ? `if (kbSwJ < 8.0) {
+    float kbWxMz = smoothstep(${f(X.moss_joint.zone)}, ${f(X.moss_joint.zone + 0.24)}, kbWxN(kbWxP * 0.45 + 19.0) * 0.7 + kbWxN(kbWxP * 3.1 + 2.0) * 0.3);
+    float kbWxMw = 1.0 - smoothstep(0.003, 0.006 + ${f(X.moss_joint.width_m)} * kbWxN(kbWxP * 14.0 + 4.0), kbSwJ);
+    kbWxMoss = max(kbSwGroove, kbWxMw) * kbWxMz * (0.5 + 0.5 * kbWxN(kbWxP * 45.0)) * (1.0 - kbSwLip) * kbSwUp;
+  }` : ""}
   // A face (the curb's): streaks down it, dirt from the road.
   float kbWxFace = (1.0 - kbSwUp) * (0.4 + 0.6 * kbWxN(vec2(dot(kbWxP, vec2(7.3, 5.1)), 0.5)));
   // (Under a tree: sap, leaf stain and damp, in the blotches' own shapes. By a wall: dust and
   // grime where the rain does not wash. Where feet go: cleaner.)
   float kbWxPlaced = ${f(X.tree)} * kbWxTree * (0.35 + 0.65 * kbWxB) + ${f(X.wall)} * kbWxWall * (0.3 + 0.7 * kbWxN(kbWxP * 1.7 + 53.0));
-  float kbWxDirt = clamp((${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.joint_dirt)} * kbWxJoint) * (1.0 - ${f(X.feet)} * kbWxFeet) + kbWxPlaced + ${f(X.gutter)} * kbWxGutter + ${f(X.face_streak)} * kbWxFace, 0.0, 0.55);
+  float kbWxDirt = clamp((${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.joint_dirt)} * kbWxJoint + ${f(X.grime[1])} * kbWxGrime) * (1.0 - ${f(X.feet)} * kbWxFeet) + kbWxPlaced + ${f(X.gutter)} * kbWxGutter + ${f(X.face_streak)} * kbWxFace, 0.0, 0.62);
   vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${f(X.tone[0])}, ${f(X.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
   kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${f(X.grey_old)} * kbWxOld);
   kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
   kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack_dark)} * kbWxCrack) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
+  kbWxC *= (1.0 + ${f(X.square)} * (kbWxSq - 0.5) * 2.0) * (1.0 + ${f(X.pebble.light)} * kbWxPebL - ${f(X.pebble.dark)} * kbWxPebD + ${f(X.sand)} * kbWxSand) * ${v3(X.warm)};
+  kbWxC *= mix(vec3(1.0), ${v3(X.moss_joint.colour)}, min(kbWxMoss, 0.85));
   // Moss in the joints under a tree, a faint green; the walk's worn middle a touch paler.
   kbWxC *= mix(vec3(1.0), ${v3(X.moss)}, ${walk ? "kbSwGroove" : "0.0"} * kbWxTree) * (1.0 + ${f(X.feet_pale)} * kbWxFeet);
   diffuseColor.rgb = kbWxC;
   // Dirt is rougher; gum is smoother; a crack is a shadow.
-  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet, 0.6, 0.97);
+  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet + 0.05 * kbWxMoss - 0.06 * kbWxPebL, 0.6, 0.97);
 }`;
 };
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {

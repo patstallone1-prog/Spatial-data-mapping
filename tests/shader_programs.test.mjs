@@ -193,10 +193,13 @@ test("a road is worked out at the pixel close to, and its paint flakes; nothing 
   // Everything thins by the ground a pixel covers, not by a ring round the camera.
   assert.ok(road.includes("float kbRdPx = max(length(fwidth(kbNsW.xz)), 1e-5);"));
   // Paint: flakes gone close to (the road shows through), a third of the photograph's light and dark.
-  assert.ok(paint.includes("if (kbRdGone * kbRdNear > 0.5) discard;") && paint.includes("clamp(kbNsD, 0.0, 2.5), 0.300)"));
-  // Flecks, evenly: one threshold for all paint, no worn patches.
-  assert.ok(paint.includes("float kbRdGone = step(0.79, kbRdChips);") && !paint.includes("kbRdWorn"));
-  assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel");
+  assert.ok(paint.includes("if (kbRdGone * (1.0 - kbRdLeft) * kbRdNear > 0.5) discard;") && paint.includes("clamp(kbNsD, 0.0, 2.5), 0.300)"));
+  // Worn unevenly (the owner, 2026-12-20: contrast, not an even spread): a slow zone of wear sets
+  // how much goes; flakes go whole along a warped net of cracks (zigzag, angular edges), the big
+  // ones only where it is heavily worn; flecks stay behind in a peeled patch; the crazing dark.
+  assert.ok(paint.includes("float kbRdWorn = smoothstep(") && paint.includes("float kbRdGo = mix(0.985, 0.32, kbRdWorn);"));
+  assert.ok(paint.includes("vec3 kbRdFlake = kbRdStones(kbRdQ);") && paint.includes("float kbRdLeft = ") && paint.includes("float kbRdCraze = "));
+  assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel: its flakes are a warped net, not the road's stones");
   // A pavement is as it was: no grain, the whole of its photograph.
   assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.000)"));
   assert.equal(patched(wall(), "asphalt").uniforms.kbNsGrain, HOOKS.NEAR_SURFACE.grain);

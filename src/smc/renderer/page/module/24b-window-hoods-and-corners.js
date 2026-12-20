@@ -114,13 +114,27 @@ function windowHoodMesh(a, ux, uz, nx, nz, o, material, { headTop = o.v + o.h, w
 //: one at ``a`` (along (ux, uz), outside (-nx, -nz)), from ``y0`` to ``y1``. Only on an outside
 //: corner within 10 degrees of square: an inside corner or a splay keeps its plain meeting.
 const CORNER_POST = { w: 0.2, d: 0.085 };
-function cornerPostMesh(a, prev, here, y0, y1, material) {
+//: How a house's outside corners are finished, by its cladding and its own way (the owner's
+//: Spawn world varies it house to house: corner boards on timber, a slim bead on some render,
+//: dressed quoins on others, nothing on brick, stone, glass or metal). ``board`` is CORNER_POST;
+//: ``bead`` a narrow one; null none.
+const CORNER_BEAD = { w: 0.09, d: 0.045 };
+function cornerTrimKind(materialName, style, seed) {
+  if (["glass", "metal", "brick", "stone"].includes(materialName)) return null;
+  if (materialName === "stucco" || materialName === "concrete") {
+    if (style?.quoins) return null;
+    const h = Math.sin((seed + 3) * 12.9898) * 43758.5453;
+    return h - Math.floor(h) < 0.45 ? "bead" : null;
+  }
+  return "board";
+}
+function cornerPostMesh(a, prev, here, y0, y1, material, size = CORNER_POST) {
   const out = [-here.nx, -here.nz], along = [here.ux, here.uz];
   // This frame's x: this wall's outside; its z: back along this wall. The wall before must arrive
   // along +x (its run ends at the corner going outward of this one), its outside +z.
   const arrives = prev.ux * out[0] + prev.uz * out[1], prevOut = -prev.nx * -along[0] + -prev.nz * -along[1];
   if (arrives < 0.985 || prevOut < 0.985) return null;
-  const geometry = cornerPostGeometry(y0, y1, CORNER_POST.w, CORNER_POST.d);
+  const geometry = cornerPostGeometry(y0, y1, size.w, size.d);
   const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(out[0], 0, out[1]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-along[0], 0, -along[1]));
   basis.setPosition(a[0], 0, a[1]);
   geometry.applyMatrix4(basis);

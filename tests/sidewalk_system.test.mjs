@@ -92,7 +92,16 @@ test("every scored concrete takes the one weather, laid from the world, its laye
   for (const k of ["pour", "tone", "blotch", "spill", "spot", "speck", "gutter", "joint_dirt", "crack", "aggregate", "lip_tone", "face_streak"]) assert.ok(k in X, k);
   // New lighter than old; spots in two sizes, more on old concrete; no layer darkens by half on its own.
   assert.ok(X.tone[0] > 1 && X.tone[1] < 0.95 && X.spot.share[1] > X.spot.share[0] && X.spot.r_m[1] > X.speck.r_m[1]);
-  assert.ok(X.blotch + X.spill + X.gutter + X.joint_dirt < 0.6);
+  // (Heavier since 2026-12-20, the owner's ask: more contrast square to square.)
+  assert.ok(X.blotch + X.spill + X.gutter + X.joint_dirt < 0.75);
+  // Square to square: each its own shade, some grimier; moss along the joints in patches; the
+  // stones and sand of the mix close to; concrete a touch warm.
+  assert.ok(X.square > 0.03 && X.square < 0.12 && X.grime[1] > 0 && X.grime[1] < 0.25);
+  assert.ok(X.moss_joint.colour[1] > X.moss_joint.colour[0] && X.moss_joint.width_m < 0.06);
+  assert.ok(X.pebble.r_m[1] < 0.01 && X.pebble.share[1] > X.pebble.share[0] && X.sand > 0);
+  assert.ok(X.warm[0] > X.warm[2] && X.warm[0] < 1.05);
+  assert.match(src, /float kbWxMoss = 0\.0;/);
+  assert.match(src, /float kbWxGrime = /);
   // In the world's metres from fixed seeds (the same in every tile and from every camera), never a picture.
   assert.match(src, /vec2 kbWxP = mod\(kbNsW\.xz, 256\.0\);/);
   const weather = src.slice(src.indexOf("NEAR_SURFACE.weatherColor"), src.indexOf("NEAR_SURFACE.scoredColor ||="));
