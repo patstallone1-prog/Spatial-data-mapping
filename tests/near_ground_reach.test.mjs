@@ -133,11 +133,11 @@ test("each square its own shade, greys mostly, middle tones common, near its nei
   const src = M02.slice(M02.indexOf("NEAR_SURFACE.walkSquares ||="), M02.indexOf("NEAR_SURFACE.scoredNormal ||="));
   const q = Function(`return ${src.slice(src.indexOf("{"), src.indexOf("};") + 1)}`)();
   const hex = (l, t) => t.map((c) => Math.round(Math.min(1, l * c) * 255));
-  // Greys warm and low in saturation, #989894..#B8B7B2 (the review the owner passed on, 2026-12-03),
-  // the buff an accent about #C4B9A5..#D1C7B5.
+  // Greys warm and low in saturation, #9E9990..#BEB7AB: the review the owner passed on (2026-12-03),
+  // made warmer at the owner's ask (2026-12-20); the buff an accent about #C4B9A5..#D1C7B5.
   assert.ok(q.grey.share > 0.7 && q.grey.share < 0.9);
-  for (const l of [q.grey.lo, q.grey.hi]) for (const v of hex(l, q.grey.tint)) assert.ok(v >= 0x94 && v <= 0xbc, `grey ${v}`);
-  for (const l of [q.grey.lo, q.grey.hi]) { const [r, , b] = hex(l, q.grey.tint); assert.ok(r >= b && r - b <= 8, "warm, barely"); }
+  for (const l of [q.grey.lo, q.grey.hi]) for (const v of hex(l, q.grey.tint)) assert.ok(v >= 0x8c && v <= 0xc4, `grey ${v}`);
+  for (const l of [q.grey.lo, q.grey.hi]) { const [r, , b] = hex(l, q.grey.tint); assert.ok(r - b >= 8 && r - b <= 20, `warm, not tan: ${r - b}`); }
   const buff = hex((q.buff.lo + q.buff.hi) / 2, q.buff.tint), sample = [0xca, 0xc0, 0xad];
   assert.ok(buff.every((v, i) => Math.abs(v - sample[i]) <= 14) && buff[0] > buff[2] + 15, `buff ${buff}`);
   assert.ok(q.rough[0] >= 0.6 && q.rough[1] <= 0.92 && q.kin > 0 && q.kin < 1 && q.joint_rough >= 0.93);
