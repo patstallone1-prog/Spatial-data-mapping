@@ -918,7 +918,7 @@ function generatedInteriorAsset(url) {
   let held = cache.get(url);
   if (!held) {
     held = { scene: null, asked: 0 };
-    held.promise = new GLTFLoader().loadAsync(url).then((g) => {
+    held.promise = Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((g) => {
       const scene = plainGlass(g.scene);
       scene.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       held.scene = scene;

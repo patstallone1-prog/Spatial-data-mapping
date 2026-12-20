@@ -182,6 +182,8 @@ export function createProximity({ THREE, catalogue, roots, reindexMs = 4000 }) {
   function visit(o) {
     {
       if (!o.isMesh || !o.geometry) return;
+      // (A model drawn in several parts is one solid: its first part stands for it.)
+      if (o.userData?.noSolid) return;
       const surface = surfaceOf(o);
       const a = surface && catalogue.archetype(surface);
       if (!a || NOT_NEARBY.has(a.family) || a.collision.source === "footprint" || a.collision.source === "host") return;

@@ -1749,6 +1749,7 @@ function addBenches(records) {
     dummy.updateMatrix();
     return dummy.matrix.clone();
   });
+  const drawn = [];
   for (const [geometry, material] of parts) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -1756,9 +1757,16 @@ function addBenches(records) {
     mesh.userData.surface = "furniture:bench";
     mesh.castShadow = false;
     groups.furniture.add(mesh);
+    drawn.push(mesh);
   }
+  // The bench as it is modelled (Spawn's slatted bench, docs/city/models/street): back to -z
+  // like the boxes, so it stands at the same turn.
+  placeStreetModels(STREET_BENCH_MODEL, anchors.map((row, index) => ({ x: row.anchor.x, y: row.anchor.y, z: row.anchor.z,
+    yaw: furnitureBearing(row.item, row.index, row.anchor) + Math.PI / 2 })), { group: groups.furniture, surface: "furniture:bench", hide: drawn });
   return anchors.length;
 }
+//: The model a pavement's bench and a stop's bench are drawn as (placeStreetModels).
+const STREET_BENCH_MODEL = "harbour-bench";
 
 //: The public litter and recycling cans OpenStreetMap maps (scripts/build_litter_cans.py:
 //: litter-cans.json), drawn as they look (docs/city/bin-models.mjs): dark green slatted steel
@@ -1774,7 +1782,7 @@ async function addLitterCans(records) {
   if (!lib) return 0;
   const parts = lib.litterCanParts(THREE), C = lib.BIN_COLOURS;
   const steel = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.35 });
-  const dummy = new THREE.Object3D();
+  const dummy = new THREE.Object3D(), drawnLitter = [];
   for (const kind of ["litter", "recycling"]) {
     const mine = rows.filter((row) => row.item.kind === kind);
     if (!mine.length) continue;
@@ -1793,8 +1801,15 @@ async function addLitterCans(records) {
       mesh.userData.kind = kind;
       mesh.castShadow = true;
       groups.furniture.add(mesh);
+      if (kind === "litter") drawnLitter.push(mesh);
     }
   }
+  // The litter cans as the owner's Spawn can (docs/city/models/spawn: slatted green steel, the
+  // LITTER plate to the street); the blue recycling cans stay as drawn.
+  const litter = rows.filter((row) => row.item.kind === "litter");
+  if (litter.length) placeStreetModelPair("spawn/litter-can", litter.map((row) => ({ x: row.anchor.x, y: row.anchor.y, z: row.anchor.z,
+    yaw: furnitureBearing(row.item, row.index, row.anchor) })), { group: groups.furniture, surface: "furniture:litter_bin", castShadow: true,
+    swapM: STREET_OBJECT_SWAP_M, hide: drawnLitter });
   return rows.length;
 }
 
@@ -1872,6 +1887,18 @@ const SHELTER_PARTS = [
   // The advertising light box across the downstream end (its faces: addShelterAdFaces).
   ["frame", STOP_SHELTER.length / 2 - 0.04, 0.25 + 1.95 / 2, 0, 0.14, 1.95, 1.32],
 ];
+//: The shelters: the owner's Spawn shelter (docs/city/models/spawn: canopy, glazed back and end,
+//: bench and route cabinet; its open side +z to the kerb, as the drawn one's) over the drawn body,
+//: which is hidden once it is in; the advertising light box (the last part) stays drawn, with its
+//: faces (addShelterAdFaces), at the downstream end.
+function stopShelters(shelters) {
+  const body = [];
+  const placed = instanceParts(SHELTER_PARTS.slice(0, -1), shelters, "furniture:shelter", body);
+  instanceParts(SHELTER_PARTS.slice(-1), shelters, "furniture:shelter");
+  placeStreetModelPair("spawn/bus-shelter", shelters.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })), { group: groups.furniture,
+    surface: "furniture:shelter", castShadow: true, swapM: 60, hide: body });
+  return placed;
+}
 const BENCH_PARTS = [
   ["seat", 0, 0.46, 0, 1.8, 0.05, 0.45],
   ["seat", 0, 0.75, -0.2, 1.8, 0.4, 0.04],
@@ -1879,7 +1906,7 @@ const BENCH_PARTS = [
   ["frame", 0.8, 0.23, 0, 0.06, 0.46, 0.4],
 ];
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
-function instanceParts(parts, placements, surface) {
+function instanceParts(parts, placements, surface, drawn = null) {
   if (!placements.length) return 0;
   const byMaterial = new Map();
   for (const part of parts) {
@@ -1911,6 +1938,7 @@ function instanceParts(parts, placements, surface) {
     mesh.userData.liftedOntoGround = true;
     if (stopMaterials[materialName].userData.realGlass) mesh.castShadow = false;   // glass casts none
     groups.furniture.add(mesh);
+    if (drawn) drawn.push(mesh);
   }
   return placements.length;
 }
@@ -2141,9 +2169,9 @@ function addTransitStops(transit, creatives = {}) {
     poles: addStreetFurniturePosts(flagged),
     flags: typeof addStopFlags === "function" ? addStopFlags(flagged)
       : addInstancedFurniturePanels(flagged, 0.48, 0.34, 0x2a6db8, "furniture:bus_stop", 2.25, "lower"),
-    shelters: instanceParts(SHELTER_PARTS, shelters, "furniture:shelter"),
+    shelters: stopShelters(shelters),
     shelter_ads: addShelterAdFaces(shelters, creatives),
-    benches: instanceParts(BENCH_PARTS, benches, "furniture:bench"),
+    benches: stopBenches(benches),
     islands: instanceParts([["island", 0, 0.12, 0, 2 * STOP_ISLAND_HALF_LENGTH_M, 0.25, 2 * STOP_ISLAND_HALF_M],
       ["islandEdge", 0, 0.251, STOP_ISLAND_HALF_M - 0.1, 2 * STOP_ISLAND_HALF_LENGTH_M, 0.01, 0.3]], islands, "furniture:shelter"),
     painted: stopZones.filter((zone) => zone.fits).length,
@@ -2151,6 +2179,14 @@ function addTransitStops(transit, creatives = {}) {
   };
   transitStats.placed = placed;
   return placed;
+}
+//: A stop's benches: the boxes (BENCH_PARTS), and the bench model over them once it is in. The
+//: boxes' seat faces +z with the back at -z; the model's back is at -z as well.
+function stopBenches(benches) {
+  const drawn = [];
+  const n = instanceParts(BENCH_PARTS, benches, "furniture:bench", drawn);
+  placeStreetModels(STREET_BENCH_MODEL, benches.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })), { group: groups.furniture, surface: "furniture:bench", hide: drawn });
+  return n;
 }
 //: The marked zones noted by addTransitStops, each ``{ kx, kz, dx, dz, nx, nz }``: the kerb point
 //: at the stop, the direction the bus travels and the way out of the road.

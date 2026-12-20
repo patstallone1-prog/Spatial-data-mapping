@@ -30,7 +30,8 @@ export const RIG = {
   // The anchor's yaw follows the way you face only while you move, its ease quicker with speed.
   followMps: 1.5,
   // The spring arm: in at once (inS), out slowly (outS); kept this far short of what it meets (m).
-  armInS: 0.06, armOutS: 0.6, armMargin: 0.25, armMinM: 0.6,
+  // (Out over about a fifth of a second, as the owner's Spawn camera glides back: e^(-6 dt).)
+  armInS: 0.06, armOutS: 0.2, armMargin: 0.22, armMinM: 0.6,
   // Auto-switch: the arm held under this share of its length for this long (ms) and the rig looks
   // for another preset clear at least clearAbove; it keeps that one at least holdMs, and goes back
   // once the chosen preset has been clear for backMs.

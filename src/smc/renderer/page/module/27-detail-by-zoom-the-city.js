@@ -174,7 +174,10 @@ function cullDetailByDistance(frame, eye = camera) {
       const sphere = tile.isInstancedMesh ? tile.boundingSphere : tile.geometry.boundingSphere;
       detailCentre.copy(sphere.center).applyMatrix4(tile.matrixWorld).applyMatrix4(ROOT_INVERSE);
       const gap = eye.position.distanceTo(detailCentre) - sphere.radius;
-      tile.visible = gap < DETAIL_RANGE_M[tile.userData.surface] * zoom;
+      // (A model's near and far versions share a surface: the near one drawn to its swap
+      // (detailTo), the far one from it (detailFrom).)
+      const u = tile.userData;
+      tile.visible = !u.modelInstead && gap < (u.detailTo || DETAIL_RANGE_M[u.surface]) * zoom && !(u.detailFrom && gap < u.detailFrom * zoom);
     }
   }
   return true;

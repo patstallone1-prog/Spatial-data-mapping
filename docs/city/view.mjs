@@ -51,6 +51,7 @@ import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
+import { lineKit } from "./line-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, PLATE, carMotion, lampShellMaterial, plateAtlas, plateCell, plateMaterial, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
 import { DrawnNav } from "./drawn-nav.mjs";
@@ -324,6 +325,7 @@ export async function startCity(ctx) {
   const kit = OBJ && ctx.loadModel ? objectKit(THREE, ctx, OBJ, R) : null;
   // Desks and what is on them, Poly Haven's CC0 models (desk-kit.mjs).
   const desks = ctx.loadModel ? deskKit(THREE, { loadModel: ctx.loadModel, asset: ctx.asset }) : null;
+  const lineModels = ctx.loadModel ? lineKit(THREE, { loadModel: ctx.loadModel, asset: ctx.asset }) : null;
   // The imported plate and bowl (tableware.mjs): fetched when the first is laid, not now.
   if (ctx.loadModel) useImportedWare(THREE, { loadModel: ctx.loadModel, asset: ctx.asset });
   const tolls = await fetch(ctx.asset("highway-tolls.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -4815,8 +4817,9 @@ diffuseColor.rgb *= kbCloth;`);
       // (Its walls, wood, seats and pictures by what it serves: restaurant-scene.mjs restaurantLook.)
       const called=view.bizAt(place.id)?.name || place.name || R.stores.kinds[F.restaurant.service.kind]?.name;
       const finish=restaurantLook(called,`${F.restaurant.service.kind||""} ${(Array.isArray(place.keys)||place.keys instanceof Set?[...place.keys]:[place.keys||""]).join(" ")}`,F.restaurant.service.tier||F.restaurant.service.style,hash32(String(place.id)));
-      const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish,deskModels:Boolean(desks)});
+      const room=restaurantScene(THREE,F.restaurant,{doc,name:called,finish,deskModels:Boolean(desks),lineModels:Boolean(lineModels)});
       for(const spot of room.userData.desks||[])desks.dress(room,spot);
+      for(const spot of room.userData.lineSpots||[])lineModels.dress(room,spot);
       g.add(room);g.userData.panel=room.userData.panel;
       return g;
     }
@@ -7641,6 +7644,10 @@ diffuseColor.rgb *= kbCloth;`);
         }
       }
     }
+    // The street's small things within reach (page module 21b: the owner's Spawn models where
+    // OpenStreetMap maps one): a drink at a fountain, a letter posted, a call from a pay phone, a
+    // paper read at its box.
+    if (!shop.place) out.push(...streetObjectActions(here));
     if (shop.place) {
       if(shop.frame?.restaurant && shop.staff) out.push(...kitchen().actions(p,here));
       out.push(...floor.actions(here, faceYaw(), gameHour()));
@@ -11483,6 +11490,28 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
   let panel = null, tab = "you", notice = "", noticeAt = 0;
   //: The last few notices (for the headless harness: blowsNow).
   const noticeLog = [];
+  //: What the street's small things within reach offer (STREET_USES, by surface).
+  const STREET_USES = {
+    "furniture:drinking_fountain": { id: "drink", label: "Have a drink from the fountain", run: () => { moveOnce("PressButton"); notify("Cold water from the fountain."); } },
+    "furniture:post_box": { id: "post", label: "Post a letter", run: () => { moveOnce("HandOver"); messages().open?.("npc"); } },
+    "furniture:phone_box": { id: "call", label: "Make a call from the pay phone", run: () => { moveOnce("PressButton"); phoneOpen("messages"); } },
+    "furniture:news_rack": { id: "paper", label: "Read the paper", run: () => { moveOnce("HandOver"); notify(paperHeadline()); } },
+  };
+  function streetObjectActions(here) {
+    const near = ctx.objects?.()?.solidsNear?.(here.x, here.z, 1.4) || [], out = [], seen = new Set();
+    for (const q of near) {
+      const use = STREET_USES[q.surface || q.object?.userData?.surface];
+      if (use && !seen.has(use.id)) { seen.add(use.id); out.push({ id: use.id, label: use.label, key: "", run: use.run }); }
+    }
+    return out;
+  }
+  //: Today's front page: the neighbourhood, the day and what the city is doing.
+  function paperHeadline() {
+    const day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date().getDay()];
+    const where = district?.name || district?.neighbourhood || "the city", hour = Math.floor(gameHour());
+    const lead = hour < 11 ? "Morning edition" : hour < 17 ? "Afternoon edition" : "Late final";
+    return `${lead}, ${day}: ${where} — shops ${hour >= 9 && hour < 20 ? "open along the street" : "shuttered for the night"}; Muni running to schedule.`;
+  }
   function notify(text) { if (!text) return; notice = text; noticeAt = Date.now(); noticeLog.push(text); if (noticeLog.length > 12) noticeLog.shift(); popUp(null, String(text), 4.6); hud(); ctx.notify?.(text); }
   function hud() {
     const w = view, p = w?.players.get(myId);

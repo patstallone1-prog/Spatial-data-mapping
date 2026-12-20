@@ -922,6 +922,18 @@ function addParkingMeters(records) {
       mesh.userData = { surface: "furniture:parking_meter", source: "sfmta_parking_meters", liftedOntoGround: true };
       groups.furniture.add(mesh);
     }
+    // The meters as the owner's Spawn meter (docs/city/models/spawn): a head on its own post, its
+    // face to the pavement where the driver pays; a double head as two side by side.
+    const spots = [];
+    for (const { item, spot } of singles) {
+      const n = Math.max(1, Math.min(2, item.heads || 1));
+      for (let k = 0; k < n; k += 1) {
+        const along = n === 2 ? (k ? 0.17 : -0.17) : 0;
+        spots.push({ x: spot.x + spot.ax * along, y: spot.y, z: spot.z + spot.az * along, yaw: spot.yaw + Math.PI });
+      }
+    }
+    placeStreetModelPair("spawn/parking-meter", spots, { group: groups.furniture, surface: "furniture:parking_meter", castShadow: true,
+      swapM: STREET_OBJECT_SWAP_M, hide: [posts, bodies, caps] });
   }
   if (kiosks.length) {
     const kiosk = new THREE.InstancedMesh(new THREE.BoxGeometry(...METER_SPEC.kiosk), metal, kiosks.length);
@@ -2331,6 +2343,14 @@ registerLazyLayer("furniture", async () => {
   if (litterCans?.schema === "kerbside.litter_cans/1") {
     const drawn = await addLitterCans(windowLists({ cans: litterCans.cans }).cans || []);
     globalThis.kerbsideLitterCans = () => ({ mapped: litterCans.cans.length, drawn });
+  }
+  // The hydrants, post boxes, fountains, bollards, pay phones and paper boxes OpenStreetMap maps
+  // (module 21b), where the region has them.
+  const streetObjects = await fetch(asset("street-objects.json"), { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (streetObjects?.schema === "kerbside.street_objects/1") {
+    await addStreetObjects(windowLists({ objects: streetObjects.objects }).objects || []);
+    globalThis.kerbsideStreetObjects = () => streetObjectStats;
   }
 });
 

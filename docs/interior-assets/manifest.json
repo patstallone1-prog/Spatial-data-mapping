@@ -60,7 +60,8 @@
       "mesh_faces": 8004,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "sofa_03/sofa_03-far.glb"
     },
     {
       "id": "sofa_02",
@@ -121,7 +122,8 @@
       "mesh_faces": 2728,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "sofa_02/sofa_02-far.glb"
     },
     {
       "id": "Sofa_01",
@@ -182,7 +184,8 @@
       "mesh_faces": 4101,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "Sofa_01/Sofa_01-far.glb"
     },
     {
       "id": "ArmChair_01",
@@ -243,7 +246,8 @@
       "mesh_faces": 5626,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "ArmChair_01/ArmChair_01-far.glb"
     },
     {
       "id": "mid_century_lounge_chair",
@@ -304,7 +308,8 @@
       "mesh_faces": 6148,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "mid_century_lounge_chair/mid_century_lounge_chair-far.glb"
     },
     {
       "id": "modern_arm_chair_01",
@@ -383,7 +388,8 @@
       "mesh_faces": 8916,
       "style": "contemporary",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "modern_arm_chair_01/modern_arm_chair_01-far.glb"
     },
     {
       "id": "modern_coffee_table_01",
@@ -444,7 +450,8 @@
       "mesh_faces": 4504,
       "style": "contemporary",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "modern_coffee_table_01/modern_coffee_table_01-far.glb"
     },
     {
       "id": "coffee_table_round_01",
@@ -505,7 +512,8 @@
       "mesh_faces": 4044,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "coffee_table_round_01/coffee_table_round_01-far.glb"
     },
     {
       "id": "CoffeeTable_01",
@@ -566,7 +574,8 @@
       "mesh_faces": 10404,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "CoffeeTable_01/CoffeeTable_01-far.glb"
     },
     {
       "id": "ClassicConsole_01",
@@ -627,7 +636,8 @@
       "mesh_faces": 7566,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "ClassicConsole_01/ClassicConsole_01-far.glb"
     },
     {
       "id": "vintage_wooden_drawer_01",
@@ -688,7 +698,8 @@
       "mesh_faces": 5184,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "vintage_wooden_drawer_01/vintage_wooden_drawer_01-far.glb"
     },
     {
       "id": "old_bed_frame",
@@ -749,7 +760,8 @@
       "mesh_faces": 49990,
       "style": "traditional",
       "tier": "economy",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "old_bed_frame/old_bed_frame-far.glb"
     },
     {
       "id": "GothicBed_01",
@@ -810,7 +822,8 @@
       "mesh_faces": 18745,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "GothicBed_01/GothicBed_01-far.glb"
     },
     {
       "id": "GothicCommode_01",
@@ -871,7 +884,8 @@
       "mesh_faces": 3897,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "GothicCommode_01/GothicCommode_01-far.glb"
     },
     {
       "id": "chinese_commode",
@@ -932,7 +946,8 @@
       "mesh_faces": 6775,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "chinese_commode/chinese_commode-far.glb"
     },
     {
       "id": "painted_wooden_cabinet",
@@ -993,7 +1008,8 @@
       "mesh_faces": 2227,
       "style": "contemporary",
       "tier": "economy",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "painted_wooden_cabinet/painted_wooden_cabinet-far.glb"
     },
     {
       "id": "ClassicNightstand_01",
@@ -1054,7 +1070,8 @@
       "mesh_faces": 2002,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "ClassicNightstand_01/ClassicNightstand_01-far.glb"
     },
     {
       "id": "painted_wooden_nightstand",
@@ -1176,7 +1193,8 @@
       "mesh_faces": 2756,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "side_table_01/side_table_01-far.glb"
     },
     {
       "id": "dining_table",
@@ -1298,7 +1316,8 @@
       "mesh_faces": 8640,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "round_wooden_table_01/round_wooden_table_01-far.glb"
     },
     {
       "id": "painted_wooden_chair_01",
@@ -1481,7 +1500,8 @@
       "mesh_faces": 6898,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "metal_office_desk/metal_office_desk-far.glb"
     },
     {
       "id": "small_wooden_table_01",
@@ -1542,7 +1562,8 @@
       "mesh_faces": 3410,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "small_wooden_table_01/small_wooden_table_01-far.glb"
     },
     {
       "id": "wooden_bookshelf_worn",
@@ -1603,7 +1624,8 @@
       "mesh_faces": 10106,
       "style": "traditional",
       "tier": "economy",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "wooden_bookshelf_worn/wooden_bookshelf_worn-far.glb"
     },
     {
       "id": "painted_wooden_shelves",
@@ -2547,7 +2569,8 @@
       "mesh_faces": 2715,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "vintage_day_bed/vintage_day_bed-far.glb"
     },
     {
       "id": "chinese_sofa",
@@ -2669,7 +2692,8 @@
       "mesh_faces": 5826,
       "style": "traditional",
       "tier": "economy",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "painted_wooden_sofa/painted_wooden_sofa-far.glb"
     },
     {
       "id": "chinese_armchair",
@@ -2730,7 +2754,8 @@
       "mesh_faces": 2675,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "chinese_armchair/chinese_armchair-far.glb"
     },
     {
       "id": "GreenChair_01",
@@ -2791,7 +2816,8 @@
       "mesh_faces": 4213,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "GreenChair_01/GreenChair_01-far.glb"
     },
     {
       "id": "Rockingchair_01",
@@ -2852,7 +2878,8 @@
       "mesh_faces": 11866,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "Rockingchair_01/Rockingchair_01-far.glb"
     },
     {
       "id": "WoodenChair_01",
@@ -2913,7 +2940,8 @@
       "mesh_faces": 19992,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "WoodenChair_01/WoodenChair_01-far.glb"
     },
     {
       "id": "dining_chair_02",
@@ -2974,7 +3002,8 @@
       "mesh_faces": 22013,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "dining_chair_02/dining_chair_02-far.glb"
     },
     {
       "id": "gallinera_chair",
@@ -3035,7 +3064,8 @@
       "mesh_faces": 11560,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "gallinera_chair/gallinera_chair-far.glb"
     },
     {
       "id": "bar_chair_round_01",
@@ -3157,7 +3187,8 @@
       "mesh_faces": 5528,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "gallinera_table/gallinera_table-far.glb"
     },
     {
       "id": "round_wooden_table_02",
@@ -3218,7 +3249,8 @@
       "mesh_faces": 4254,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "round_wooden_table_02/round_wooden_table_02-far.glb"
     },
     {
       "id": "WoodenTable_01",
@@ -3523,7 +3555,8 @@
       "mesh_faces": 13648,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "chinese_console_table/chinese_console_table-far.glb"
     },
     {
       "id": "gothic_coffee_table",
@@ -3584,7 +3617,8 @@
       "mesh_faces": 23836,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "gothic_coffee_table/gothic_coffee_table-far.glb"
     },
     {
       "id": "industrial_coffee_table",
@@ -3785,7 +3819,8 @@
       "mesh_faces": 2508,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "chinese_tea_table/chinese_tea_table-far.glb"
     },
     {
       "id": "side_table_tall_01",
@@ -3846,7 +3881,8 @@
       "mesh_faces": 6408,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "side_table_tall_01/side_table_tall_01-far.glb"
     },
     {
       "id": "drawer_cabinet",
@@ -3907,7 +3943,8 @@
       "mesh_faces": 26406,
       "style": "contemporary",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "drawer_cabinet/drawer_cabinet-far.glb"
     },
     {
       "id": "modern_wooden_cabinet",
@@ -4114,7 +4151,8 @@
       "mesh_faces": 61096,
       "style": "traditional",
       "tier": "standard",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "vintage_cabinet_01/vintage_cabinet_01-far.glb"
     },
     {
       "id": "chinese_cabinet",
@@ -4175,7 +4213,8 @@
       "mesh_faces": 15668,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "chinese_cabinet/chinese_cabinet-far.glb"
     },
     {
       "id": "GothicCabinet_01",
@@ -4236,7 +4275,8 @@
       "mesh_faces": 12170,
       "style": "traditional",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "GothicCabinet_01/GothicCabinet_01-far.glb"
     },
     {
       "id": "desk_lamp_arm_01",
@@ -4627,7 +4667,8 @@
       "mesh_faces": 39936,
       "style": "contemporary",
       "tier": "premium",
-      "scale_units": "metres"
+      "scale_units": "metres",
+      "far_model": "khronos/SheenChair/khronos_SheenChair-far.glb"
     },
     {
       "id": "khronos_SheenWoodLeatherSofa",
@@ -5365,7 +5406,8 @@
           "sha256": "1bfff8f880c5e5e1b793bc46fa1f91149b7f70766174a817b3d5962495c5e40f",
           "bytes": 21070
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kay-chair_a.glb"
     },
     {
       "id": "kay-chair_b",
@@ -5412,7 +5454,8 @@
           "sha256": "1bfff8f880c5e5e1b793bc46fa1f91149b7f70766174a817b3d5962495c5e40f",
           "bytes": 21070
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kay-chair_b.glb"
     },
     {
       "id": "kay-chair_stool",
@@ -10911,7 +10954,8 @@
           "sha256": "1bfff8f880c5e5e1b793bc46fa1f91149b7f70766174a817b3d5962495c5e40f",
           "bytes": 21070
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kay-table_round_a.glb"
     },
     {
       "id": "kay-table_round_a_decorated",
@@ -11005,7 +11049,8 @@
           "sha256": "1bfff8f880c5e5e1b793bc46fa1f91149b7f70766174a817b3d5962495c5e40f",
           "bytes": 21070
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kay-table_round_a_small.glb"
     },
     {
       "id": "kay-table_round_a_small_decorated",
@@ -11099,7 +11144,8 @@
           "sha256": "1bfff8f880c5e5e1b793bc46fa1f91149b7f70766174a817b3d5962495c5e40f",
           "bytes": 21070
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kay-table_round_b.glb"
     },
     {
       "id": "medical-hospital-bed",
@@ -11711,7 +11757,8 @@
           "sha256": "9d210448de5e1179541da895450bbc7a39f4cd673d677654cd6b134e4ea0e047",
           "bytes": 23132
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-bookcaseclosed.glb"
     },
     {
       "id": "kenney-bookcasecloseddoors",
@@ -11753,7 +11800,8 @@
           "sha256": "ff33f535acdb1825c0e958a293642b39665adcae0b1317b650e83d2bb687f4e2",
           "bytes": 22644
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-bookcasecloseddoors.glb"
     },
     {
       "id": "kenney-bookcaseclosedwide",
@@ -11795,7 +11843,8 @@
           "sha256": "55b9903e9646dc407ed5237a1c41c1f0a14f9edc22e3392bdb9a4804d846af6a",
           "bytes": 23140
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-bookcaseclosedwide.glb"
     },
     {
       "id": "kenney-bookcaseopen",
@@ -11837,7 +11886,8 @@
           "sha256": "750702218d68c062b15dfef6ab06a4014d1cfa8bd05f02e57c53b7e13bec157c",
           "bytes": 18020
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-bookcaseopen.glb"
     },
     {
       "id": "kenney-bookcaseopenlow",
@@ -11879,7 +11929,8 @@
           "sha256": "6d4d625faf977a2dbf155f1313cd32c6310e463114a1cd4c08cb9f80a5fb1d75",
           "bytes": 11520
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-bookcaseopenlow.glb"
     },
     {
       "id": "kenney-cardboardboxclosed",
@@ -12005,7 +12056,8 @@
           "sha256": "c8a11eec93e89e31250ba91afc1b8d56c3bec7ae86640fd1239f595ff4180883",
           "bytes": 10756
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-chair.glb"
     },
     {
       "id": "kenney-chaircushion",
@@ -12047,7 +12099,8 @@
           "sha256": "33544228984857f2cb502b58452fed72157335f9b1caf29e96da5c9094c53fdc",
           "bytes": 12588
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-chaircushion.glb"
     },
     {
       "id": "kenney-chairdesk",
@@ -12131,7 +12184,8 @@
           "sha256": "245132697e633e907e2b48c86d56f6c8543604a3440a055d1c71c06ce11d2858",
           "bytes": 7376
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-chairmoderncushion.glb"
     },
     {
       "id": "kenney-chairmodernframecushion",
@@ -12173,7 +12227,8 @@
           "sha256": "fd3351b077cafbd54224e20fa7a3a1b4a4304019cf44c25a6e7709ad71b852b8",
           "bytes": 18592
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-chairmodernframecushion.glb"
     },
     {
       "id": "kenney-chairrounded",
@@ -12215,7 +12270,8 @@
           "sha256": "53f4933ec547179c499f04dbda1231cf44b83ec82c7f4ab981cdf680aee5c973",
           "bytes": 17156
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-chairrounded.glb"
     },
     {
       "id": "kenney-desk",
@@ -12257,7 +12313,8 @@
           "sha256": "0164fe828f028b321730fb8c74502e353583f751be74da1682d42fff7d3c5a42",
           "bytes": 15048
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-desk.glb"
     },
     {
       "id": "kenney-deskcorner",
@@ -12299,7 +12356,8 @@
           "sha256": "a6a77ba0083d5ecd34ad50f738867b03ed7b7f469429bb1acc78f423bcc3f034",
           "bytes": 17984
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-deskcorner.glb"
     },
     {
       "id": "kenney-kitchenbar",
@@ -12425,7 +12483,8 @@
           "sha256": "ddfe6bc4b3451bca61666d7b614552d6ed2a03d82fc76244b72ae3155874dc6c",
           "bytes": 9648
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-loungechair.glb"
     },
     {
       "id": "kenney-loungechairrelax",
@@ -12467,7 +12526,8 @@
           "sha256": "def698179e44de6cd17f4cfc2730273da54dd25458a29b079fbf4468abe5d98e",
           "bytes": 13904
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-loungechairrelax.glb"
     },
     {
       "id": "kenney-loungedesignchair",
@@ -12509,7 +12569,8 @@
           "sha256": "f0766a7d5698974b711adac18a2108f0e74e3a036fa4e4e0ccf91195b0ee5abf",
           "bytes": 9136
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-loungedesignchair.glb"
     },
     {
       "id": "kenney-loungedesignsofa",
@@ -12677,7 +12738,8 @@
           "sha256": "ff1a94498d023957f4bc3ff6f55a7a82977d336dbf01a573b3364f03afe5ff61",
           "bytes": 8196
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-table.glb"
     },
     {
       "id": "kenney-tablecloth",
@@ -12719,7 +12781,8 @@
           "sha256": "64de52b5c4370724c29feefd68a65b157c55c88592e2096987bbce007ae80bcb",
           "bytes": 9920
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecloth.glb"
     },
     {
       "id": "kenney-tablecoffee",
@@ -12761,7 +12824,8 @@
           "sha256": "e38bea760fbd514efbb75528d09b4752c91af44677bbb97e6d4386c263525179",
           "bytes": 8256
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecoffee.glb"
     },
     {
       "id": "kenney-tablecoffeeglass",
@@ -12803,7 +12867,8 @@
           "sha256": "05bf257a086a540b3b79b0c1c7dae35b036ed4d520686aed74ea94ea701c447e",
           "bytes": 9428
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecoffeeglass.glb"
     },
     {
       "id": "kenney-tablecoffeeglasssquare",
@@ -12845,7 +12910,8 @@
           "sha256": "e4a7ebef6ad0dbafee629df78b0edd88433a1059c4dd5fb3d70304ba2f71b945",
           "bytes": 9448
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecoffeeglasssquare.glb"
     },
     {
       "id": "kenney-tablecoffeesquare",
@@ -12887,7 +12953,8 @@
           "sha256": "bcc81d8919a3af9141c9c93b4520106dd0a90a7144346cd87928014018aac816",
           "bytes": 8276
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecoffeesquare.glb"
     },
     {
       "id": "kenney-tablecross",
@@ -12929,7 +12996,8 @@
           "sha256": "f0d83392aff5df82f6c9585cadff694643dbd30a4ff2b8bb01a00a7a161338a3",
           "bytes": 12140
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecross.glb"
     },
     {
       "id": "kenney-tablecrosscloth",
@@ -12971,7 +13039,8 @@
           "sha256": "3c16b86cdf9a9a82b80b97611030a1da2ed2e9e977ac76457e09a1547b0cebbc",
           "bytes": 13852
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tablecrosscloth.glb"
     },
     {
       "id": "kenney-tableglass",
@@ -13013,7 +13082,8 @@
           "sha256": "a5ed516d18b51cf5db3cc78f1403451f853a81db45510543d3ed56c1dd9c412b",
           "bytes": 9848
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tableglass.glb"
     },
     {
       "id": "kenney-tableround",
@@ -13055,7 +13125,8 @@
           "sha256": "f8daea9124a542a00b7bdacfddac82dc468573d43e44d7b54dd6316e9695754b",
           "bytes": 6444
         }
-      ]
+      ],
+      "far_model": "business-lowpoly/kenney-tableround.glb"
     },
     {
       "id": "kenney-trashcan",
@@ -13182,6 +13253,93 @@
           "bytes": 64060
         }
       ]
+    },
+    {
+      "id": "spawn_couch",
+      "role": "sofa",
+      "license": "project",
+      "source": "https://www.spawn.co/",
+      "attribution": "the owner's Spawn world",
+      "model": "spawn/couch.glb",
+      "far_model": "spawn/couch-far.glb",
+      "files": [
+        {
+          "path": "spawn/couch.glb",
+          "bytes": 321516,
+          "sha256": "9c9a3034c5b0d36358cfd7e671256f8a94d7498405161b588500388c8eefd5af"
+        },
+        {
+          "path": "spawn/couch-far.glb",
+          "bytes": 117812,
+          "sha256": "7870621311c5b4ed4a3ac6dc877ca2d8327b45fd22580946e4dfbe469d1b5802"
+        }
+      ],
+      "bounds_m": [
+        [
+          -1.0,
+          0.0,
+          -0.447
+        ],
+        [
+          1.0,
+          0.862,
+          0.448
+        ]
+      ],
+      "dimensions_m": [
+        2.0,
+        0.862,
+        0.895
+      ],
+      "mesh_faces": 8999,
+      "style": "contemporary",
+      "tier": "premium",
+      "scale_units": "metres",
+      "note": "rolled arms and loose cushions: filed as contemporary, the style no other sofa here is",
+      "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner."
+    },
+    {
+      "id": "spawn_round_table",
+      "role": "dining_table",
+      "license": "project",
+      "source": "https://www.spawn.co/",
+      "attribution": "the owner's Spawn world",
+      "model": "spawn/round-table.glb",
+      "far_model": "spawn/round-table-far.glb",
+      "files": [
+        {
+          "path": "spawn/round-table.glb",
+          "bytes": 305940,
+          "sha256": "bec861aca5ee701b5dbfdd7d88d69dc334321cd9b2da32badae14b864453bd8d"
+        },
+        {
+          "path": "spawn/round-table-far.glb",
+          "bytes": 71820,
+          "sha256": "7cd487abc6c9bfc3a3036af7b0fe07c6ae4139e462fa8c051febd8bb2b16bf7c"
+        }
+      ],
+      "bounds_m": [
+        [
+          -0.599,
+          0.0,
+          -0.599
+        ],
+        [
+          0.599,
+          0.745,
+          0.599
+        ]
+      ],
+      "dimensions_m": [
+        1.199,
+        0.745,
+        1.198
+      ],
+      "mesh_faces": 6000,
+      "style": "traditional",
+      "tier": "standard",
+      "scale_units": "metres",
+      "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner."
     }
   ],
   "expansion": {

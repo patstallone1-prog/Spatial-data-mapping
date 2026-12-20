@@ -6,7 +6,8 @@
      ?kind=american&w=12&d=14  (?room=./x.mjs&scene=./y.mjs draw other copies, for a before picture).
      &seed=7 fits it out as place number 7 would be (its look and furniture); &eye=low looks across
      the room from standing height instead of from above.
-     window.sheetReady when drawn. -->
+     &models=1 dresses the kitchen line with its modelled fridge and burners (line-kit.mjs);
+     &cam=x,y,z,tx,ty,tz places the camera. window.sheetReady when drawn. -->
 <style>html,body{margin:0;height:100%;background:#222}canvas{display:block}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
 </head><body>
@@ -24,7 +25,14 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2b2b2b);
 scene.add(new THREE.HemisphereLight(0xf4f6f8, 0x6b6157, 1.8));
 const seed = q.get("seed"), low = q.get("eye") === "low";
 const finish = seed !== null && restaurantLook ? restaurantLook("Sheet", q.get("kind") || "", plan.service.tier || plan.service.style, Number(seed)) : {};
-const room = restaurantScene(THREE, plan, { doc: document, name: "Sheet", finish });
+const models = q.get("models") === "1";
+const room = restaurantScene(THREE, plan, { doc: document, name: "Sheet", finish, lineModels: models });
+if (models) {
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const { lineKit } = await import("./line-kit.mjs");
+  const kit = lineKit(THREE, { loadModel: (u) => new GLTFLoader().loadAsync(u), asset: (p) => "../" + p });
+  await Promise.all((room.userData.lineSpots || []).map((spot) => kit.dress(room, spot).userData.ready));
+}
 // Seen from above: the ceiling hidden.
 if (!low) room.traverse((o) => { if (o.isMesh && o.position.y > 3) o.visible = false; });
 scene.add(room);
@@ -33,6 +41,7 @@ renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1); document.b
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
 if (low) { camera.position.set(W * 0.32, 1.6, 0.6); camera.lookAt(-W * 0.1, 0.6, D * 0.5); }
 else { camera.position.set(0, Math.max(W, D) * 1.25, D / 2 + 0.01); camera.lookAt(0, 0, D / 2); }
+if (q.get("cam")) { const c = q.get("cam").split(",").map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
 renderer.render(scene, camera);
 document.title = `${plan.fixtures.length} fixtures, ${plan.seats.length} seats ${JSON.stringify(finish.furniture || {})}`;
 window.sheetReady = true;

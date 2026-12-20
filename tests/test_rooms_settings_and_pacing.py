@@ -165,7 +165,8 @@ def test_model_glass_never_turns_on_the_transmission_pass() -> None:
     js = _page_js()
     glass = _extract("plainGlass", js)
     assert "m.transmission > 0" in glass
-    assert "plainGlass(gltf.scene)" in _extract("loadInteriorModel", js)
+    assert "plainGlass(gltf.scene)" in _extract("interiorModelFile", js)
+    assert "interiorModelFile(row, row.model)" in _extract("loadInteriorModel", js)
     # The models come only for the house the walker is at.
     assert "whenNear(entry, () => loadInteriorModel(role, seed))" in _extract("interiorModel", js)
     assert "plainGlass(gltf.scene)" in _extract("loadInteriorAsset", js)

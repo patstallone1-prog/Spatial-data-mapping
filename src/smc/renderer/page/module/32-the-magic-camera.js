@@ -754,21 +754,26 @@ function rigSubject(driving) {
 //: How much of the arm is free for ``pose`` round ``aim`` (0..1): the first building in the way
 //: (orbitBlockedAt) or the first thing solid to the eye (the cameraman's occluders). Asked about 8
 //: times a second for the pose in use; a trial pose is asked at once.
+//: Three sight lines, as the owner's Spawn camera casts them: the arm's own and one 14 cm to each
+//: side of it, so a thin pole or a door's edge cannot slip between them; the nearest hit of the
+//: three is the arm's room.
+const RIG_SIGHT_SIDES_M = [0, 0.14, -0.14];
 function rigClear(aim, pose) {
-  RC.probe ||= new THREE.Vector3();
-  const d = pose.dist, at = (k) => {
-    const rx = Math.cos(pose.yaw), rz = -Math.sin(pose.yaw);
-    return RC.probe.set(aim.x + rx * pose.side + Math.sin(pose.yaw) * Math.cos(pose.pitch) * d * k,
-      aim.y + (pose.lift || 0) + Math.sin(pose.pitch) * d * k, aim.z + rz * pose.side + Math.cos(pose.yaw) * Math.cos(pose.pitch) * d * k);
-  };
+  RC.probe ||= new THREE.Vector3(); RC.from ||= new THREE.Vector3();
+  const d = pose.dist, rx = Math.cos(pose.yaw), rz = -Math.sin(pose.yaw);
+  const at = (k, side) => RC.probe.set(aim.x + rx * (pose.side + side * k) + Math.sin(pose.yaw) * Math.cos(pose.pitch) * d * k,
+    aim.y + (pose.lift || 0) + Math.sin(pose.pitch) * d * k, aim.z + rz * (pose.side + side * k) + Math.cos(pose.yaw) * Math.cos(pose.pitch) * d * k);
   let free = d;
-  const wall = orbitBlockedAt(aim, at(1));
-  if (wall !== null) free = Math.min(free, wall);
-  if (CM.occ) {
-    for (const k of [0.3, 0.5, 0.7, 0.85, 1]) {
-      if (k * d >= free) break;
-      const p = at(k);
-      if (CM.occ.occlusion({ x: p.x, y: p.y, z: p.z }, aim) >= 0.6) { free = Math.min(free, Math.max(0, (k - 0.2) * d)); break; }
+  for (const side of RIG_SIGHT_SIDES_M) {
+    const from = side ? RC.from.set(aim.x + rx * side, aim.y, aim.z + rz * side) : aim;
+    const wall = orbitBlockedAt(from, at(1, side));
+    if (wall !== null) free = Math.min(free, wall);
+    if (CM.occ) {
+      for (const k of [0.3, 0.5, 0.7, 0.85, 1]) {
+        if (k * d >= free) break;
+        const p = at(k, side);
+        if (CM.occ.occlusion({ x: p.x, y: p.y, z: p.z }, from) >= 0.6) { free = Math.min(free, Math.max(0, (k - 0.2) * d)); break; }
+      }
     }
   }
   return d > 0 ? free / d : 1;
@@ -794,7 +799,9 @@ function cameraRigStep(dt, t, now, driving) {
     now, dt, mode: driving ? "drive" : "walk", heading: sub.heading, speed: MAGIC.speed, x: t.x, z: t.z, size: { half: sub.half },
     clear: (p) => {
       const key = `${p.preset}|${p.dist.toFixed(1)}`;
-      if (key === RC.clearKey && now - RC.clearAt < 120 && p.preset === RC.pose?.preset) return RC.clearShare;
+      // (Every frame for the pose in use: the camera is in front of what comes between that same
+      // frame. A frame's repeat asks are answered from the one look.)
+      if (key === RC.clearKey && now - RC.clearAt < 1 && p.preset === RC.pose?.preset) return RC.clearShare;
       const lead = p.ahead || 0, a = { x: t.x - Math.sin(p.yaw) * lead, y: t.y, z: t.z - Math.cos(p.yaw) * lead };
       const share = rigClear(a, p);
       if (p.preset === (RC.pose?.preset ?? p.preset)) { RC.clearKey = key; RC.clearAt = now; RC.clearShare = share; }

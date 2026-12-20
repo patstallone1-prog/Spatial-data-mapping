@@ -93,7 +93,8 @@ class Catalog:
         self.assets = [
             a
             for a in self.assets
-            if (path.parent / a["model"]).is_file() and a.get("license") in {"CC0-1.0", "CC-BY-4.0"}
+            # ("project": the pieces made in the owner's own Spawn world, docs/interior-assets/spawn.)
+            if (path.parent / a["model"]).is_file() and a.get("license") in {"CC0-1.0", "CC-BY-4.0", "project"}
         ]
         if library is not None and library.exists():
             self.assets += [
