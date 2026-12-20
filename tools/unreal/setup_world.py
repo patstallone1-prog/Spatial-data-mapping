@@ -1,12 +1,17 @@
 """Run inside UE after compiling KerbsideWorld. Creates a separate playable city map.
 
-KERBSIDE_TILE_MANIFEST can select a verified local export. Does not download stale
-release tiles, load/replace an existing user map, or touch existing project content.
+KERBSIDE_TILE_MANIFEST selects a verified local export. Without it, and with no local
+``build/unreal-pilot`` export, the published world (``KERBSIDE_WORLD``, default ``marina``) is
+downloaded by fetch_world.py into the project's Saved folder, every file checked against the hash
+Kerbside's store publishes for it. Never loads/replaces an existing user map or touches existing
+project content. Runs from this repository or from the Kerbside plugin's Content/Python, where
+the same scripts are bundled with the object catalogue.
 Run with UnrealEditor-Cmd <project> -run=pythonscript -script=<absolute script path>.
 """
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -16,11 +21,34 @@ from pathlib import Path
 
 import unreal
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
-from smc.world import catalogue as object_catalogue  # noqa: E402
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
 
-CATALOGUE = object_catalogue.load()
+
+def _catalogue_module():
+    """smc/world/catalogue.py, loaded by itself: the package's __init__ wants numpy, which Unreal's
+    Python does not have. In the plugin it sits beside this script as kerbside_catalogue.py."""
+    for candidate in (HERE / "kerbside_catalogue.py", ROOT / "src/smc/world/catalogue.py"):
+        if candidate.exists():
+            spec = importlib.util.spec_from_file_location("kerbside_catalogue", candidate)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise FileNotFoundError("object catalogue code not found beside the importer or in the repository")
+
+
+def _catalogue_path() -> Path:
+    for candidate in (HERE / "object-catalogue.json", ROOT / "docs/object-catalogue.json"):
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError("object-catalogue.json not found beside the importer or in the repository")
+
+
+import engine_paths  # noqa: E402
+
+object_catalogue = _catalogue_module()
+CATALOGUE = object_catalogue.load(_catalogue_path())
 REVISION = os.environ.get("KERBSIDE_WORLD_REVISION", "")
 if REVISION and not re.fullmatch(r"[A-Za-z0-9_]{1,48}", REVISION):
     raise ValueError("Invalid world revision")
@@ -172,18 +200,100 @@ def validate_manifest(path: Path) -> dict:
             raise ValueError("Tile path escapes export directory")
         if asset.stat().st_size != tile["bytes"] or hashlib.sha256(asset.read_bytes()).hexdigest() != tile["sha256"]:
             raise ValueError(f"Stale/corrupt tile: {asset}")
+        rooms = tile.get("rooms")
+        if rooms and rooms_enabled():
+            asset = (path.parent / rooms["file"]).resolve()
+            if not asset.is_relative_to(path.parent.resolve()):
+                raise ValueError("Rooms path escapes export directory")
+            if asset.stat().st_size != rooms["bytes"] or hashlib.sha256(asset.read_bytes()).hexdigest() != rooms["sha256"]:
+                raise ValueError(f"Stale/corrupt rooms: {asset}")
     return manifest
 
 
+def rooms_enabled() -> bool:
+    return os.environ.get("KERBSIDE_ROOMS", "1") != "0"
+
+
+def manifest_path() -> tuple[Path, bool]:
+    """(manifest, fetched): the export named by KERBSIDE_TILE_MANIFEST, else a local pilot export,
+    else the published world downloaded into the project (checked file by file)."""
+    named = os.environ.get("KERBSIDE_TILE_MANIFEST")
+    if named:
+        return Path(named).resolve(), False
+    local = ROOT / "build/unreal-pilot/manifest.json"
+    if local.exists():
+        return local.resolve(), False
+    import fetch_world
+    name = os.environ.get("KERBSIDE_WORLD", "marina")
+    out = Path(unreal.Paths.project_saved_dir()) / "Kerbside" / "worlds" / f"{name}-unreal"
+    with unreal.ScopedSlowTask(100, f"Downloading the Kerbside world ({name})") as task:
+        task.make_dialog(True)
+        shown = [0]
+
+        def progress(done: int, total: int, _rel: str) -> None:
+            pct = int(100 * done / max(total, 1))
+            if pct > shown[0]:
+                task.enter_progress_frame(pct - shown[0], f"Downloading the Kerbside world: {done / 1e6:,.0f} of {total / 1e6:,.0f} MB")
+                shown[0] = pct
+
+        path = fetch_world.fetch(name, out, progress=progress, cancelled=task.should_cancel)
+    return path.resolve(), True
+
+
+def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, yaw: float, streaming) -> int:
+    """A tile's rooms (its own rooms file): furnished rooms behind the windows, no collision, near
+    detail only (never in a building's far stand-in). Returns the meshes placed."""
+    rooms = tile.get("rooms")
+    if not rooms or not rooms_enabled():
+        return 0
+    source = (export / rooms["file"]).resolve()
+    task = unreal.AssetImportTask()
+    task.filename = str(source)
+    task.destination_path = folder
+    task.automated = True
+    task.replace_existing = False
+    task.save = True
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    available = {name[len("inside:"):]: n for name, n in manifest.get("surfaces", {}).items() if name.startswith("inside:")}
+    placed = 0
+    for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        mesh = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if not isinstance(mesh, unreal.StaticMesh):
+            continue
+        slots = mesh.get_editor_property("static_materials")
+        surfaces = [canonical_surface(str(s.material_slot_name).split("|")[0], available) for s in slots]
+        kinds = [archetype(s) for s in surfaces]
+        if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, False):
+            raise RuntimeError(f"Room mesh setup failed for {mesh.get_name()}")
+        actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+        actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
+        actor.set_actor_label(f"Kerbside rooms {tile['ix']},{tile['iz']} — {mesh.get_name()}")
+        actor.set_folder_path("Kerbside/Rooms")
+        component = actor.get_component_by_class(unreal.StaticMeshComponent)
+        if not component.set_static_mesh(mesh):
+            raise RuntimeError(f"Could not attach room mesh {mesh.get_name()}")
+        component.set_collision_profile_name("NoCollision")
+        component.set_simulate_physics(False)
+        component.set_editor_property("receives_decals", False)
+        component.set_cast_shadow(any(k["shadow"]["casts"] for k in kinds))
+        actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
+        streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+        placed += 1
+    return placed
+
+
 def main() -> None:
-    path = Path(os.environ.get("KERBSIDE_TILE_MANIFEST", str(ROOT / "build/unreal-pilot/manifest.json"))).resolve()
+    path, fetched = manifest_path()
     manifest = validate_manifest(path)
     reuse = os.environ.get("KERBSIDE_REUSE_IMPORTED_REVISION", "")
     if reuse and (not re.fullmatch(r"[A-Za-z0-9_]{1,48}", reuse) or not manifest.get("diagnostic_only")):
         raise ValueError("Imported asset reuse is only allowed for explicit diagnostic revisions")
     region = manifest.get("region", "sf-corridor")
     page = ROOT / "docs" / "app-model.html" if region == "sf-corridor" else ROOT / "docs/app-regions" / region / "app-model.html"
-    if hashlib.sha256(page.read_bytes()).hexdigest() != manifest["renderer_sha256"]:
+    # A local export must match this checkout's page. A downloaded world is checked file by file
+    # against the hashes Kerbside published for it instead: the plugin carries no page.
+    if not fetched and hashlib.sha256(page.read_bytes()).hexdigest() != manifest["renderer_sha256"]:
         raise ValueError("Renderer changed after tile export; re-export before importing")
     if unreal.EditorAssetLibrary.does_asset_exist(LEVEL):
         raise RuntimeError(f"{LEVEL} exists; refusing to replace a saved map. Use a new revision path.")
@@ -201,7 +311,7 @@ def main() -> None:
     scene.set_actor_label("Kerbside — Epic Celestial Vault, San Francisco live clock")
     scene.sync_clock()
     scene.apply_weather()
-    meshes, colliders = 0, 0
+    meshes, colliders, room_meshes = 0, 0, 0
     collision_audit = []
     physics = {}
     archetype_counts: dict = {}
@@ -310,6 +420,7 @@ def main() -> None:
                                f"{fallback_triangles} fallback vs {expected_triangles} exported")
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
                                 "fallback_blocking_triangles": fallback_triangles})
+        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming)
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
         extras = lighting_setup.tile_extras(tile, path.parent)
         extras_by_tile[(tile["ix"], tile["iz"])] = extras
@@ -326,6 +437,10 @@ def main() -> None:
     world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
     globe = cesium_setup.place(actors, manifest)
+    # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
+    import water_setup
+    water = water_setup.Water(manifest, path.parent)
+    water.place(actors)
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))
     start.set_actor_label("Kerbside — road-grounded spawn")
@@ -351,8 +466,9 @@ def main() -> None:
               "collision_triangle_audit": collision_audit,
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-              "interiors": interiors.report(), "crowd": crowd, "cesium": globe,
-              "streaming": streaming.report(os.environ.get("KERBSIDE_ENGINE", "/Volumes/HP P700/UE_5.8"),
+              "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
+              "crowd": crowd, "cesium": globe, "water": water.report(),
+              "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
                                             unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),
               "object_catalogue": {"version": CATALOGUE["version"], "physical_materials": sorted(physics),
                                    "archetype_meshes": dict(sorted(archetype_counts.items()))},

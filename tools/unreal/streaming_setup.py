@@ -106,10 +106,11 @@ class Streaming:
         self.layers = ensure_layers() if self.on else {}
         self.counts = {"ground": 0, "buildings": 0, "trees": 0, "near_only": 0, "always_loaded": 0}
 
-    def assign(self, actor, archetype_ids: list[str], layer: str | None) -> None:
+    def assign(self, actor, archetype_ids: list[str], layer: str | None, near_only: bool = False) -> None:
+        """``near_only``: never in a far stand-in (a house's rooms are not part of its outside)."""
         if not self.on:
             return
-        kind = hlod_kind(archetype_ids, layer)
+        kind = None if near_only else hlod_kind(archetype_ids, layer)
         if kind:
             actor.set_editor_property("hlod_layer", self.layers[kind])
         self.counts[kind or "near_only"] += 1

@@ -12,6 +12,7 @@
 // Unreal's material assignment keys on -- see unreal/Content/README.md for the mapping.
 //
 //   node tools/unreal/export_tiles.mjs [--tile 250] [--out build/unreal] [--only x,y]
+//   node tools/unreal/export_tiles.mjs --water-only <export dir>   (adds water.json to an export)
 //
 // Run from the repository root after the page has been built:
 //   node tools/unreal/export_tiles.mjs                       the corridor
@@ -31,6 +32,7 @@ import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttri
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
+import { waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -343,11 +345,38 @@ async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS
   return last;
 }
 
+//: Unreal's water bodies over the tiles (water_outlines.mjs), written as water.json beside the
+//: manifest; the manifest's "water" names it. Null when the page has no water hook (older page).
+function writeWater(dir, tiles, manifest) {
+  const sample = globalThis.kerbsideWaterSample;
+  if (!sample || !tiles.length) return null;
+  const bounds = [Math.min(...tiles.map((t) => t.x0)), Math.min(...tiles.map((t) => t.z0)),
+                  Math.max(...tiles.map((t) => t.x1)), Math.max(...tiles.map((t) => t.z1))];
+  const bodies = waterBodies({ isSea: sample.isSea, inland: sample.inland(), seaY: sample.seaY }, bounds, { step: 2 });
+  const text = JSON.stringify({ schema: "kerbside.water/1", units: "glTF metres: x east, z south, y up",
+    sea_y: sample.seaY, bounds, bodies });
+  writeFileSync(resolve(dir, "water.json"), text);
+  manifest.water = { file: "water.json", bodies: bodies.length, oceans: bodies.filter((b) => b.kind === "ocean").length,
+                     sha256: createHash("sha256").update(text).digest("hex") };
+  console.log(`water: ${bodies.length} bodies (${bodies.map((b) => `${b.kind} ${b.area_m2} m2 at ${b.surface_y} m`).join(", ")})`);
+  return manifest.water;
+}
+
 async function main() {
   const t0 = performance.now();
   await import(pathToFileURL(pageModule()).href);
   const k = globalThis.kerbside;
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
+  // --water-only <export>: the page's water for an export already made, without cutting it again.
+  const waterOnly = flag("--water-only", null);
+  if (waterOnly) {
+    const dir = resolve(ROOT, waterOnly), path = resolve(dir, "manifest.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    if (!writeWater(dir, manifest.tiles, manifest)) throw new Error("this page has no kerbsideWaterSample hook");
+    writeFileSync(path, JSON.stringify(manifest, null, 1));
+    console.log(`wrote ${resolve(dir, "water.json")}`);
+    return;
+  }
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
@@ -734,6 +763,8 @@ async function main() {
   manifest.rooms = roomStats;
   console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
   for (const key of [...tiles.keys()].sort()) await writeTile(key);
+  // Where the sea and ponds are, for Unreal's water bodies (the page's own water is left out).
+  writeWater(OUT, manifest.tiles, manifest);
   manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
   writeFileSync(resolve(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
   console.log(`wrote ${manifest.tiles.length} tiles to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);

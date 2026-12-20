@@ -32,11 +32,22 @@ def developer_dir(xcode: Path) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, required=True)
-    parser.add_argument("--engine", type=Path, required=True)
-    parser.add_argument("--xcode", type=Path, required=True)
+    parser.add_argument("--project", type=Path, default=None, help="found by engine_paths.py when left out")
+    parser.add_argument("--engine", type=Path, default=None, help="found by engine_paths.py when left out")
+    parser.add_argument("--xcode", type=Path, default=None, help="found by engine_paths.py when left out")
     parser.add_argument("--check-only", action="store_true")
     args = parser.parse_args()
+    # Left out, each is found on this Mac (engine_paths.py): the Epic launcher's newest engine,
+    # the selected Xcode, the Kerbside project in ~/Documents/Unreal Projects.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import engine_paths
+    args.project = args.project or engine_paths.find_project()
+    args.engine = args.engine or engine_paths.find_engine()
+    args.xcode = args.xcode or engine_paths.find_xcode()
+    missing = [n for n in ("project", "engine", "xcode") if getattr(args, n) is None]
+    if missing:
+        parser.error("not found on this Mac: " + ", ".join(missing) + " (run python3 tools/unreal/engine_paths.py)")
     project = args.project.resolve(strict=True)
     script = args.engine / "Engine/Build/BatchFiles/Mac/Build.sh"
     if project.suffix != ".uproject" or not script.is_file():

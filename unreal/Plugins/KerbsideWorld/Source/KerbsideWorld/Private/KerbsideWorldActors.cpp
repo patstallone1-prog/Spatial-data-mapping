@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideWater.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -72,7 +73,8 @@ void AKerbsideSky::OnConstruction(const FTransform& Transform)
     UpdateDaylight();
 }
 
-AKerbsideWalker::AKerbsideWalker()
+AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer.SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName))
 {
     GetCapsuleComponent()->InitCapsuleSize(32.f, 106.68f); // 7 feet total, UE centimetres.
     GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
@@ -320,8 +322,12 @@ void AKerbsideWalker::NextWind()
 
 void AKerbsideWalker::MoveForward(float Value)
 {
-    if (Controller && !FMath::IsNearlyZero(Value))
-        AddMovementInput(FRotationMatrix(FRotator(0, Controller->GetControlRotation().Yaw, 0)).GetUnitAxis(EAxis::X), Value);
+    if (!Controller || FMath::IsNearlyZero(Value))
+        return;
+    // Swimming, forward is where you look: down dives, up comes back to the surface.
+    const FRotator Look = Controller->GetControlRotation();
+    const bool bSwimming = GetCharacterMovement() && GetCharacterMovement()->IsSwimming();
+    AddMovementInput(FRotationMatrix(FRotator(bSwimming ? Look.Pitch : 0, Look.Yaw, 0)).GetUnitAxis(EAxis::X), Value);
 }
 void AKerbsideWalker::MoveRight(float Value)
 {

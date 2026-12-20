@@ -71,7 +71,8 @@ class KERBSIDEWORLD_API AKerbsideWalker : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AKerbsideWalker();
+    /** Its movement is UKerbsideMovement: Unreal's own, swimming in Kerbside water (KerbsideWater.h). */
+    AKerbsideWalker(const FObjectInitializer& ObjectInitializer);
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UCameraComponent> Camera;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UKerbsideNearbyComponent> NearbyThings;
     /** Behind the shoulder, for seeing who you are (V switches to it and back). */

@@ -270,10 +270,15 @@ def load(path: str | Path = CATALOGUE_PATH) -> dict[str, Any]:
 def normalise(surface: str) -> str:
     """The catalogue's spelling of a renderer surface name.
 
-    Drops a ``|`` suffix (the exporter's material key), reads the first space as ``:`` (the page
-    writes both ``furniture street_light`` and ``furniture:street_light``), and lowercases.
+    Drops a ``|`` suffix (the exporter's material key), the exporter's ``inside:`` and
+    ``:geometry`` markers, reads the first space as ``:`` (the page writes both
+    ``furniture street_light`` and ``furniture:street_light``), and lowercases.
     """
     name = str(surface).split("|")[0].strip().lower()
+    # The exporter's keys: ``inside:`` a room's mesh (its own rooms file), ``:geometry`` paint kept
+    # as a mesh of its own (ground_layers.mjs) -- the same surface either way.
+    name = name.removeprefix("inside:")
+    name = name.removesuffix(":geometry")
     return name.replace(" ", ":", 1)
 
 

@@ -1,5 +1,8 @@
 # When the HP P700 is back (Sunday 2026-12-20)
 
+Laurence's MacBook can do all of this now, with the engine installed on it: [`TEST-MAC.md`](TEST-MAC.md).
+The import now brings each tile's rooms and the water in itself (setup_world.py, 2026-12-19).
+
 Everything since 2026-12-18 is checked only by source tests and a one-tile export on the Mac:
 the engine lives on the HP drive (`/Volumes/HP P700/UE_5.8`), so nothing below has been compiled
 or seen in Unreal. Work down the list in order; each step names what "done" looks like.

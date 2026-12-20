@@ -102,6 +102,25 @@ textured surfaces take a colour by surface, as Unreal gives them materials by su
     node tools/unreal/pack_world.mjs build/unreal-marina [build/unreal-marina-2 ...] build/world-marina
     python3 tools/unreal/upload_world.py build/world-marina --name marina
 
+## One click: the Kerbside plugin and the published world (2026-12-19)
+
+- `merge_exports.py` makes one export of a district exported in batches; `upload_world.py --unreal`
+  publishes it to the public store, each file once under its hash, with the version's `files.json`.
+- `fetch_world.py` (standard library only, so it runs in Unreal's Python) downloads it, checks every
+  file, resumes, and on an update takes unchanged files from the version already there.
+- `setup_world.py` downloads the published world when given no `KERBSIDE_TILE_MANIFEST` and no local
+  pilot export, imports each tile's `rooms/` file (no collision, near detail only), and places water.
+- `package_plugin.py` makes the Fab plugin (`build/fab/Kerbside`): the runtime, the importer and the
+  catalogue under `Content/Python`, and the **Kerbside** menu (*Install the Marina*,
+  `unreal/Fab/Kerbside/Content/Python/kerbside_install.py`). Listing it: [`FAB-LISTING.md`](FAB-LISTING.md).
+- **Water** (`water_outlines.mjs` -> `water.json`, `water_setup.py`, `KerbsideWater.h`): the bay as a
+  Water plugin ocean with Gerstner chop, ponds as lakes, the water bodies' own underwater view, and
+  swimming (`UKerbsideMovement`: Unreal's swimming wherever the body is waist-deep in Kerbside
+  water; look down to dive). `export_tiles.mjs --water-only <export>` adds `water.json` to an export.
+- `engine_paths.py` finds the engine (Epic launcher, then the HP drive), Xcode and the project, so
+  `build_macos.py` and `launch_macos.py` need no paths. Testing on Laurence's MacBook:
+  [`TEST-MAC.md`](TEST-MAC.md).
+
 ## Legacy UE 5.4 setup (not the current deployment path)
 
 - `Kerbside/Kerbside.uproject` — UE 5.4 project: EOS (Online Subsystem EOS, EOS Shared,

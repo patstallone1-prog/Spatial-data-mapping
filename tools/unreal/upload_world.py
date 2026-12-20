@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""Publish a packed world (pack_world.mjs) to the public store for the app's downloaded world.
+"""Publish a world to the public store: the app's packed world, or Unreal's own tiles.
 
     python3 tools/unreal/upload_world.py <packed dir> [--name marina] [--dry-run]
+    python3 tools/unreal/upload_world.py <export dir> --unreal [--name marina] [--dry-run]
+
+``--unreal`` publishes an export as the importer reads it (merge_exports.py makes one of batches):
+each file once, under its own hash (``world/<name>-unreal/blobs/<sha256>``, skipped when the store
+has it already), and ``<version>/files.json`` listing every file's path, size and sha256, which
+fetch_world.py checks each download against. A new version uploads only what changed, and a
+project that has the old one downloads only that. This is what lets an Unreal project with no
+copy of this repository install the world (the Kerbside plugin's "Install the Marina").
 
 Uploads every file under ``world/<name>/<version>/`` (version: the first 12 hex of the packed
 manifest's sha256, so a device holding an older download never mixes its tiles with a newer
@@ -45,13 +53,53 @@ def plan(packed: Path, name: str) -> tuple[str, list[tuple[str, Path, str, str]]
     return version, files, pointer
 
 
+def _tile_files(tile: dict) -> list[str]:
+    names = [tile["file"]]
+    for key in ("rooms", "extras", "grass"):
+        part = tile.get(key)
+        if isinstance(part, dict) and part.get("file"):
+            names.append(part["file"])
+    return names
+
+
+def plan_unreal(export: Path, name: str) -> tuple[str, list[tuple[str, Path, str, str]], bytes, dict]:
+    """(version, files, files.json, pointer) for an Unreal export: what the manifest names, the
+    manifest and the lanes; the files list carries every file's size and hash."""
+    manifest = export / "manifest.json"
+    data = json.loads(manifest.read_text())
+    version = hashlib.sha256(manifest.read_bytes()).hexdigest()[:12]
+    names = ["manifest.json"] + [n for t in data["tiles"] for n in _tile_files(t)]
+    if (data.get("lanes") or {}).get("file"):
+        names.append(data["lanes"]["file"])
+    files, index = [], []
+    for rel in dict.fromkeys(names):
+        path = (export / rel).resolve()
+        if not path.is_relative_to(export.resolve()) or not path.is_file():
+            raise ValueError(f"{rel}: not a file of the export")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        files.append((f"world/{name}/blobs/{digest}", path, TYPES.get(path.suffix, "application/octet-stream"), IMMUTABLE))
+        index.append({"path": rel, "bytes": path.stat().st_size, "sha256": digest})
+    listing = json.dumps({"schema": "kerbside.unreal_world_files/1", "version": version, "files": index}).encode()
+    pointer = {"schema": "kerbside.unreal_world_pointer/1", "version": version, "base": f"{version}/",
+               "files": "files.json", "files_sha256": hashlib.sha256(listing).hexdigest(),
+               "bytes": sum(f["bytes"] for f in index), "tiles": len(data["tiles"]),
+               "region": data.get("region"), "renderer_sha256": data.get("renderer_sha256")}
+    return version, files, listing, pointer
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("packed", type=Path)
     ap.add_argument("--name", default="marina")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--unreal", action="store_true", help="publish an Unreal export (merge_exports.py) for the plugin")
     a = ap.parse_args()
-    version, files, pointer = plan(a.packed, a.name)
+    listing = None
+    if a.unreal:
+        a.name = a.name if a.name.endswith("-unreal") else a.name + "-unreal"
+        version, files, listing, pointer = plan_unreal(a.packed, a.name)
+    else:
+        version, files, pointer = plan(a.packed, a.name)
     total = sum(p.stat().st_size for _, p, _, _ in files)
     print(f"world/{a.name}/{version}/: {len(files)} files, {total / 1e6:.0f} MB")
     if a.dry_run:
@@ -61,10 +109,18 @@ def main() -> None:
     if not url:
         raise SystemExit("KERBSIDE_PUBLIC_STORE is not set (source cloud/config/controller.env)")
     store = open_store(url, role="public")
+    skipped = 0
     for i, (key, path, ctype, cache) in enumerate(files, 1):
-        store.put_file(key, path, content_type=ctype, cache_control=cache)
+        if listing is not None and store.head(key) is not None:  # a blob is its hash: already there
+            skipped += 1
+        else:
+            store.put_file(key, path, content_type=ctype, cache_control=cache)
         if i % 10 == 0 or i == len(files):
             print(f"  {i}/{len(files)}")
+    if skipped:
+        print(f"  {skipped} files already in the store, not sent again")
+    if listing is not None:
+        store.put(f"world/{a.name}/{version}/files.json", listing, content_type="application/json", cache_control=IMMUTABLE)
     store.put(f"world/{a.name}/latest.json", json.dumps(pointer).encode(), content_type="application/json", cache_control=FRESH)
     print(f"world/{a.name}/latest.json -> {version}")
 
