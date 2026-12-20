@@ -50,8 +50,12 @@ def test_every_region_has_its_stops_and_the_schedules_are_kept() -> None:
 def test_stops_are_drawn_built_and_painted_and_entrances_go_down() -> None:
     js = _page_js()
     stops = _extract("addTransitStops", js)
-    assert 'instanceParts(SHELTER_PARTS, shelters, "furniture:shelter")' in stops
-    assert 'instanceParts(BENCH_PARTS, benches, "furniture:bench")' in stops
+    assert "shelters: stopShelters(shelters)" in stops
+    shelters = _extract("stopShelters", js)
+    assert 'instanceParts(SHELTER_PARTS.slice(0, -1), shelters, "furniture:shelter", body)' in shelters
+    assert '"spawn/bus-shelter"' in shelters and "hide: body" in shelters
+    assert "benches: stopBenches(benches)" in stops
+    assert 'instanceParts(BENCH_PARTS, benches, "furniture:bench", drawn)' in _extract("stopBenches", js)
     # The zone is noted here and laid with the rest of the road's paint (layStreetPaint).
     assert "stopZones.push(" in stops and "insideJunctionBox(px, pz)" in stops
     assert "busStopText()" in _extract("layStreetPaint", js)

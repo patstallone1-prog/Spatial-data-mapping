@@ -734,6 +734,18 @@ function wallBox(a, ux, uz, nx, nz, b, material) {
   mesh.rotation.y = Math.atan2(-nx, -nz);
   return mesh;
 }
+//: The lamp by a door as it is modelled (Spawn's iron wall lantern, docs/city/models/street): its
+//: back plate on the wall, its lantern out from it, its middle at the lamp's height. The model's
+//: plate is at its +z and the lantern hangs towards -z; its foot is at y 0 and it is 0.40 m tall.
+const WALL_LANTERN_MODEL = "wall-lantern";
+function wallLanternAt(a, ux, uz, nx, nz, b) {
+  const model = streetModelNow(WALL_LANTERN_MODEL).scene.clone();
+  model.traverse((o) => { if (o.isMesh) { o.userData.sharedStreetModel = true; o.userData.surface = "furniture:wall_lantern"; } });
+  const back = 0.143;   // the plate's face, from the model's middle
+  model.position.set(a[0] + ux * b.u - nx * back, b.v - 0.2, a[1] + uz * b.u - nz * back);
+  model.rotation.y = Math.atan2(-nx, -nz) + Math.PI;
+  return model;
+}
 //: A flat quad on a wall, ``out`` metres out from its face, facing the street.
 function wallQuad(a, ux, uz, nx, nz, q, out, material) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), material);
@@ -956,6 +968,14 @@ function buildHomeShell(entry) {
   // for the rooms to paint (buildInterior).
   const liningFaces = [];
   const cutDoors = new Set();
+  // The corner posts (module 24b): one on each outside corner of the house, foot to eaves, in its
+  // trim, once the house's detail is in.
+  if (D) for (let i = 0; i < layout.edges.length; i += 1) {
+    const here = layout.edges[i], prev = layout.edges[(i - 1 + layout.edges.length) % layout.edges.length];
+    if (layout.edges.length < 3 || here.length < 0.6 || prev.length < 0.6) continue;
+    const post = cornerPostMesh(here.a, prev, here, bottom, top, styleTrim);
+    if (post) for (const m of post) group.add(m);
+  }
   for (let { edge, a, length, ux, uz, nx, nz, windows } of layout.edges) {
     // Every door shown on this wall has its opening cut right through it, and stands in it
     // (module 24 seatDoor): a street-level door on a hill (atGrade) as much as one at its floor.
@@ -1059,8 +1079,15 @@ function buildHomeShell(entry) {
         const reveal = revealMesh(a, ux, uz, nx, nz, outline, depth, surfaceUv, bandMaterials[bandAt] || material);
         if (reveal) group.add(reveal);
         // Casing, head and sill out on the face; on an arch, a casing following the arch.
-        for (const b of D.windowTrim(o, trimKind, { arched: arch, frameLeft: o.frameLeft !== false, frameRight: o.frameRight !== false, style }))
+        // A full head under a cap or a drip is the moulded hood (module 24b) in place of its boxed cap.
+        const hooded = !arch && trimKind === "full" && ["cap", "crown", "drip", undefined].includes(style?.head);
+        let headTop = o.v + o.h;
+        for (const b of D.windowTrim(o, trimKind, { arched: arch, frameLeft: o.frameLeft !== false, frameRight: o.frameRight !== false, style })) {
+          if (hooded && b.kind === "cap") continue;
+          if (hooded && b.kind === "casing" && b.v > o.v + o.h) headTop = Math.max(headTop, b.v + b.h / 2);
           group.add(wallBox(a, ux, uz, nx, nz, b, frameMaterial));
+        }
+        if (hooded) for (const m of windowHoodMesh(a, ux, uz, nx, nz, o, frameMaterial, { headTop })) group.add(m);
         if (arch && trimKind !== "none") {
           const cw = trimKind === "full" ? D.DETAIL.casing_w : D.DETAIL.casing_thin_w, co = trimKind === "full" ? D.DETAIL.casing_out : D.DETAIL.casing_thin_out;
           const ring = homeWindowShape(o, -cw); ring.holes.push(homeWindowShape(o));
@@ -1133,6 +1160,8 @@ function buildHomeShell(entry) {
         if (b.kind === "number") {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, d: 0.01, n: -0.005 }, HOUSE_FIXTURE_MATERIALS.dark));
           group.add(wallQuad(a, ux, uz, nx, nz, b, 0.0115, houseNumberMaterial(b.text)));
+        } else if (b.kind === "lamp" && streetModelNow(WALL_LANTERN_MODEL)) {
+          group.add(wallLanternAt(a, ux, uz, nx, nz, b));
         } else if (b.kind === "lamp") {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, h: b.h * 0.25, v: b.v + b.h * 0.38 }, HOUSE_FIXTURE_MATERIALS.dark));
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, w: b.w * 0.8, h: b.h * 0.7, d: b.d * 0.8 }, HOUSE_LAMP_GLOW));
@@ -1272,7 +1301,7 @@ function removeHomeShell(entry) {
   setHomeDecalsVisible(String(entry.way.osm_id), true);
   homeShellGroup.remove(entry.homeShell.group);
   for (const [key, leaf] of SHELL_GARAGE_LEAVES) if (leaf.parent === entry.homeShell.group) SHELL_GARAGE_LEAVES.delete(key);
-  entry.homeShell.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  entry.homeShell.group.traverse((o) => { if (o.geometry && !o.userData.sharedStreetModel) o.geometry.dispose(); });
   for (const m of entry.homeShell.materials || [entry.homeShell.material]) m.dispose();
   const seated = entry.homeShell.cutDoors || [];
   entry.homeShell = null;

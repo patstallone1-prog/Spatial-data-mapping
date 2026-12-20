@@ -1,0 +1,747 @@
+{
+ "schema": "kerbside.spawn_models/1",
+ "models": {
+  "bakery-case-1": {
+   "file": "bakery-case-1.glb",
+   "far_file": "bakery-case-1-far.glb",
+   "piece": "bakecase",
+   "thing": {
+    "kind": 1,
+    "closeup": true
+   },
+   "size_m": [
+    1.64,
+    1.33,
+    0.56
+   ],
+   "triangles": 22996,
+   "far_triangles": 21220,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "bakery-case-3": {
+   "file": "bakery-case-3.glb",
+   "far_file": "bakery-case-3-far.glb",
+   "piece": "bakecase",
+   "thing": {
+    "kind": 3,
+    "closeup": true
+   },
+   "size_m": [
+    1.64,
+    1.33,
+    0.56
+   ],
+   "triangles": 24332,
+   "far_triangles": 22556,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "bakery-case-12": {
+   "file": "bakery-case-12.glb",
+   "far_file": "bakery-case-12-far.glb",
+   "piece": "bakecase",
+   "thing": {
+    "kind": 12,
+    "closeup": true
+   },
+   "size_m": [
+    1.64,
+    1.33,
+    0.56
+   ],
+   "triangles": 26640,
+   "far_triangles": 24864,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-0": {
+   "file": "till-0.glb",
+   "far_file": "till-0-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 0,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9380,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-1": {
+   "file": "till-1.glb",
+   "far_file": "till-1-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 1,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10606,
+   "far_triangles": 620,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-2": {
+   "file": "till-2.glb",
+   "far_file": "till-2-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 2,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9812,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-3": {
+   "file": "till-3.glb",
+   "far_file": "till-3-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 3,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10512,
+   "far_triangles": 620,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-4": {
+   "file": "till-4.glb",
+   "far_file": "till-4-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 4,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10220,
+   "far_triangles": 528,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-5": {
+   "file": "till-5.glb",
+   "far_file": "till-5-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 5,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9474,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-6": {
+   "file": "till-6.glb",
+   "far_file": "till-6-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 6,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 12518,
+   "far_triangles": 1352,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-8": {
+   "file": "till-8.glb",
+   "far_file": "till-8-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 8,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9380,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-10": {
+   "file": "till-10.glb",
+   "far_file": "till-10-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 10,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9380,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-11": {
+   "file": "till-11.glb",
+   "far_file": "till-11-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 11,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10220,
+   "far_triangles": 528,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-12": {
+   "file": "till-12.glb",
+   "far_file": "till-12-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 12,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10004,
+   "far_triangles": 496,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-13": {
+   "file": "till-13.glb",
+   "far_file": "till-13-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 13,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 10220,
+   "far_triangles": 528,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-14": {
+   "file": "till-14.glb",
+   "far_file": "till-14-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 14,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9474,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "till-15": {
+   "file": "till-15.glb",
+   "far_file": "till-15-far.glb",
+   "piece": "till",
+   "thing": {
+    "kind": 15,
+    "closeup": true
+   },
+   "size_m": [
+    2.24,
+    1.77,
+    0.78
+   ],
+   "triangles": 9380,
+   "far_triangles": 292,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-0": {
+   "file": "shelf-0.glb",
+   "far_file": "shelf-0-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 0,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 5078,
+   "far_triangles": 1332,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-1": {
+   "file": "shelf-1.glb",
+   "far_file": "shelf-1-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 1,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 4028,
+   "far_triangles": 504,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-4": {
+   "file": "shelf-4.glb",
+   "far_file": "shelf-4-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 4,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 4648,
+   "far_triangles": 552,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-5": {
+   "file": "shelf-5.glb",
+   "far_file": "shelf-5-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 5,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 10044,
+   "far_triangles": 600,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-10": {
+   "file": "shelf-10.glb",
+   "far_file": "shelf-10-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 10,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 6940,
+   "far_triangles": 408,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "shelf-12": {
+   "file": "shelf-12.glb",
+   "far_file": "shelf-12-far.glb",
+   "piece": "stocked",
+   "thing": {
+    "kind": 12,
+    "collection": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.52,
+    2.42,
+    0.47
+   ],
+   "triangles": 14820,
+   "far_triangles": 1356,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "tearoom-1": {
+   "file": "tearoom-1.glb",
+   "far_file": "tearoom-1-far.glb",
+   "piece": "tearoom",
+   "thing": {
+    "kind": 1,
+    "closeup": true
+   },
+   "size_m": [
+    2.04,
+    1.4,
+    0.96
+   ],
+   "triangles": 17184,
+   "far_triangles": 642,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "tearoom-3": {
+   "file": "tearoom-3.glb",
+   "far_file": "tearoom-3-far.glb",
+   "piece": "tearoom",
+   "thing": {
+    "kind": 3,
+    "closeup": true
+   },
+   "size_m": [
+    2.04,
+    1.4,
+    0.96
+   ],
+   "triangles": 16568,
+   "far_triangles": 642,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "tearoom-12": {
+   "file": "tearoom-12.glb",
+   "far_file": "tearoom-12-far.glb",
+   "piece": "tearoom",
+   "thing": {
+    "kind": 12,
+    "closeup": true
+   },
+   "size_m": [
+    2.04,
+    1.4,
+    0.96
+   ],
+   "triangles": 15680,
+   "far_triangles": 642,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-0": {
+   "file": "stall-0.glb",
+   "far_file": "stall-0-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 0,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 4300,
+   "far_triangles": 4300,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-2": {
+   "file": "stall-2.glb",
+   "far_file": "stall-2-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 2,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 8604,
+   "far_triangles": 8604,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-4": {
+   "file": "stall-4.glb",
+   "far_file": "stall-4-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 4,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 5436,
+   "far_triangles": 5436,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-6": {
+   "file": "stall-6.glb",
+   "far_file": "stall-6-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 6,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 8828,
+   "far_triangles": 8828,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-8": {
+   "file": "stall-8.glb",
+   "far_file": "stall-8-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 8,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 13616,
+   "far_triangles": 13616,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-10": {
+   "file": "stall-10.glb",
+   "far_file": "stall-10-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 10,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 7440,
+   "far_triangles": 7440,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-13": {
+   "file": "stall-13.glb",
+   "far_file": "stall-13-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 13,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 9972,
+   "far_triangles": 9972,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "stall-15": {
+   "file": "stall-15.glb",
+   "far_file": "stall-15-far.glb",
+   "piece": "bazaar",
+   "thing": {
+    "kind": 15,
+    "closeup": true
+   },
+   "size_m": [
+    1.38,
+    1.35,
+    0.72
+   ],
+   "triangles": 9888,
+   "far_triangles": 9888,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "aisle-0": {
+   "file": "aisle-0.glb",
+   "far_file": null,
+   "piece": "aisle",
+   "thing": {
+    "kind": 0
+   },
+   "size_m": [
+    1.8,
+    2.22,
+    1.16
+   ],
+   "triangles": 7752,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "aisle-3": {
+   "file": "aisle-3.glb",
+   "far_file": null,
+   "piece": "aisle",
+   "thing": {
+    "kind": 3
+   },
+   "size_m": [
+    1.8,
+    2.22,
+    1.16
+   ],
+   "triangles": 3272,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "aisle-7": {
+   "file": "aisle-7.glb",
+   "far_file": null,
+   "piece": "aisle",
+   "thing": {
+    "kind": 7
+   },
+   "size_m": [
+    1.8,
+    2.22,
+    1.16
+   ],
+   "triangles": 9564,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "aisle-11": {
+   "file": "aisle-11.glb",
+   "far_file": null,
+   "piece": "aisle",
+   "thing": {
+    "kind": 11
+   },
+   "size_m": [
+    1.8,
+    2.22,
+    1.16
+   ],
+   "triangles": 3272,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "aisle-14": {
+   "file": "aisle-14.glb",
+   "far_file": null,
+   "piece": "aisle",
+   "thing": {
+    "kind": 14
+   },
+   "size_m": [
+    1.8,
+    2.22,
+    1.16
+   ],
+   "triangles": 5120,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  }
+ }
+}

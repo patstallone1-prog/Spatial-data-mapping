@@ -69,21 +69,60 @@ function interiorModel(role, seed) {
   if (modelEntry) { const entry = modelEntry; return whenNear(entry, () => loadInteriorModel(role, seed)); }
   return loadInteriorModel(role, seed);
 }
-function loadInteriorModel(role, seed) {
+//: The same piece's light stand-in (the row's ``far_model``: some 1,500 triangles and small
+//: textures, tools/interiors far versions), drawn at once for a house further than MODEL_NEAR_M,
+//: whose rooms are seen through its windows -- in place of the plain block until you are near
+//: enough for the full model. Null when the row has none, or the house is near anyway.
+function interiorFarModel(role, seed) {
+  if (!modelEntry || nearModelEntry(modelEntry)) return Promise.resolve(null);
+  return interiorRow(role, seed).then((row) => (row?.far_model ? interiorModelFile(row, row.far_model) : null));
+}
+function interiorRow(role, seed) {
   return interiorManifest().then((manifest) => {
     const rows = (manifest.assets || []).filter((row) => (row.role || row.kind) === role);
-    if (!rows.length) return null;
-    const row = rows[Math.floor(random(seed) * rows.length) % rows.length];
-    if (!interiorModelPromises.has(row.id)) {
-      const url = new URL(row.model, interiorAssetBase()).href;
-      interiorModelPromises.set(row.id, new GLTFLoader().loadAsync(url).then((gltf) => {
-        const scene = plainGlass(gltf.scene);
-        scene.userData.row = row;
-        return scene;
-      }).catch(() => null));
-    }
-    return interiorModelPromises.get(row.id);
+    if (rows.length) return rows[Math.floor(random(seed) * rows.length) % rows.length];
+    if (!LIBRARY_PICKS[role]) return null;
+    return interiorLibrary().then((library) => {
+      const picks = (library.assets || []).filter((row) => row.store && LIBRARY_PICKS[role].includes(row.id.split(":").pop().slice(0, 8)));
+      return picks.length ? picks[Math.floor(random(seed) * picks.length) % picks.length] : null;
+    });
   });
+}
+//: The bathroom's and the kitchen's pieces the manifest has none of, from the shared library
+//: (interior-assets/library.json, served from the store): the ones that look the part, picked by
+//: eye (2026-12-20) -- white and beige toilets, a vanity and a pedestal basin, a built-in bath and
+//: freestanding ones, fridges with their doors shut, gas and electric ranges. (Not the open-door
+//: fridges, the rusted baths or a smelter filed as a cooker.) By the first eight of each id.
+const LIBRARY_PICKS = {
+  toilet: ["132a8ee2", "4c016736", "adb3b931"],
+  bath_sink: ["b0272780", "32e1808f"],
+  bathtub: ["800d3c55", "ab3f548d", "d419bf8f", "536dbfc2"],
+  refrigerator: ["9566a7ad", "d2d06c12", "c9ffff9e"],
+  cooker: ["9a4b89d7", "63cdb278", "24853c12"],
+};
+let interiorLibraryPromise = null;
+function interiorLibrary() {
+  if (!interiorLibraryPromise) {
+    interiorLibraryPromise = fetch(new URL("library.json", interiorAssetBase()).href)
+      .then((r) => (r.ok ? r.json() : { assets: [] })).catch(() => ({ assets: [] }));
+  }
+  return interiorLibraryPromise;
+}
+function loadInteriorModel(role, seed) {
+  return interiorRow(role, seed).then((row) => (row ? interiorModelFile(row, row.model) : null));
+}
+function interiorModelFile(row, file) {
+  const key = `${row.id}|${file}`;
+  if (!interiorModelPromises.has(key)) {
+    const url = new URL(file, interiorAssetBase()).href;
+    // (Meshopt: the converted models -- the far versions, the Spawn pieces -- are compressed.)
+    interiorModelPromises.set(key, Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((gltf) => {
+      const scene = plainGlass(gltf.scene);
+      scene.userData.row = row;
+      return scene;
+    }).catch(() => null));
+  }
+  return interiorModelPromises.get(key);
 }
 //: Which way a model's back is: the side its tallest parts are on (a sofa's back, a bed's head,
 //: a chair's back). Returns true when that side is +z, so the model must be turned round.
@@ -120,8 +159,11 @@ function furniturePiece(group, role, seed, cx, cz, yaw, floorY, w, d, h, block, 
   placeholder.castShadow = true;
   holder.add(placeholder);
   group.add(holder);
-  interiorModel(role, seed).then((template) => {
-    if (!template || !holder.parent) return;
+  // What stands in the holder now: the block, then the far stand-in, then the model.
+  let shown = placeholder, full = false;
+  const place = (template, far) => {
+    if (!template || !holder.parent || full) return;
+    if (!far) full = true;
     const model = template.clone(true);
     const turn = opts.orient && modelBackIsPlusZ(template) ? Math.PI : 0;
     model.rotation.y = turn;
@@ -137,16 +179,19 @@ function furniturePiece(group, role, seed, cx, cz, yaw, floorY, w, d, h, block, 
       o.castShadow = o.receiveShadow = true;
       o.userData.sharedInteriorAsset = true;
     } });
-    holder.remove(placeholder);
-    placeholder.geometry.dispose();
+    holder.remove(shown);
+    if (shown === placeholder) placeholder.geometry.dispose();
+    shown = model;
     holder.add(model);
     holder.userData.assetLicense = template.userData.row?.license;
     holder.userData.assetSource = template.userData.row?.attribution;
     holder.userData.topY = size.y * scale;
     holder.userData.editorFurnishing = { role, size: [size.x * scale, size.y * scale, size.z * scale], asset: { ...template.userData.row, procedural: false } };
     // The top's footprint: the model's own, as scaled into the piece's place.
-    if (opts.onModel) opts.onModel(holder, size.y * scale, { w: size.x * scale, d: size.z * scale });
-  });
+    if (opts.onModel && !far) opts.onModel(holder, size.y * scale, { w: size.x * scale, d: size.z * scale });
+  };
+  interiorFarModel(role, seed).then((template) => place(template, true));
+  interiorModel(role, seed).then((template) => place(template, false));
   return holder;
 }
 
@@ -357,6 +402,16 @@ function furnishLiving(group, entry, layout, seed, floorY) {
     layout.occupy(tableX, tableZ, sofa.yaw, 1.1, ctD);
     furniturePiece(group, "coffee_table", seed + 3, tableX, tableZ, sofa.yaw, floorY, 1.1, ctD, 0.42,
       furnishingMaterials.wood, { onModel: setOnTop("table_item", seed + 31) });
+    // The rug: under the table and the sofa's front feet, woven (textiles.mjs), over any carpet.
+    if (textiles && random(seed + 41) < LIVING_RUG_SHARE) {
+      const rug = textiles.rugMesh(THREE, interiorAssetBase().href, Math.floor(random(seed + 43) * 4), 2.0, 1.4);
+      const holder = new THREE.Group();
+      holder.position.set(tableX - nx * 0.2, floorY + 0.024, tableZ - nz * 0.2);
+      holder.rotation.y = sofa.yaw;
+      holder.userData = { surface: "furnishing:carpet", grade: "inferred_from_room_type", rug: true };
+      holder.add(rug);
+      group.add(holder);
+    }
   }
   // An armchair against a side wall, turned to the coffee table.
   for (const wall of layout.walls) {
@@ -405,7 +460,11 @@ const PAINTING_PALETTES = [
   ["#4a6a8f", "#22314f", "#eef0f2", "#9bb0c8"], ["#d7c9ad", "#6a4a32", "#2b2622", "#a68b67"],
 ];
 const paintingMaterials = new Map();
+//: How many living rooms have a rug under the coffee table.
+const LIVING_RUG_SHARE = 0.7;
 function paintingMaterial(seed) {
+  // A real painting where the sheet is in (textiles.mjs); the drawn abstracts otherwise.
+  if (textiles) return textiles.textileMaterial(THREE, interiorAssetBase().href, "paintings", Math.floor(random(seed) * 4));
   const key = Math.floor(random(seed) * 24);
   if (paintingMaterials.has(key)) return paintingMaterials.get(key);
   const canvas = document.createElement("canvas");
@@ -560,9 +619,35 @@ function furnishOffice(group, entry, layout, seed, floorY) {
   return true;
 }
 
+//: A piece of ``role`` against the first wall with room for it (w along the wall, d out from it),
+//: modelled (furniturePiece); its holder, or null where none fits.
+function pieceAgainstWall(group, layout, role, seed, floorY, w, d, h, block, opts = {}) {
+  for (const wall of layout.walls) {
+    for (const spot of layout.alongWall(wall, w, d)) {
+      if (!layout.fits(spot.cx, spot.cz, spot.yaw, w, d)) continue;
+      layout.occupy(spot.cx, spot.cz, spot.yaw, w, d);
+      return furniturePiece(group, role, seed, spot.cx, spot.cz, spot.yaw, floorY, w, d, h, block, opts);
+    }
+  }
+  return null;
+}
+//: A bathroom: a basin on its unit, a toilet beside it, and a bath where there is the room --
+//: each modelled (LIBRARY_PICKS), a plain block until its model is in. (Before, the basin was one
+//: box and nothing else stood in the room.)
+function furnishBathroom(group, entry, layout, seed, floorY) {
+  // (What stands on the basin goes on its model's own top once that is in.)
+  const onBasin = setOnTop("bath_item", seed + 71);
+  const basin = pieceAgainstWall(group, layout, "bath_sink", seed + 3, floorY, 0.65, 0.5, 0.85, furnishingMaterials.appliance,
+    { orient: true, onModel: (holder, top, surface) => onBasin(holder, top, { w: surface.w * 0.5, d: surface.d * 0.4 }) });
+  if (!basin) return false;
+  pieceAgainstWall(group, layout, "toilet", seed + 5, floorY, 0.5, 0.68, 0.8, furnishingMaterials.appliance, { orient: true });
+  pieceAgainstWall(group, layout, "bathtub", seed + 7, floorY, 1.55, 0.72, 0.6, furnishingMaterials.appliance);
+  return true;
+}
 //: A fixture that goes against a wall (a kitchen's counters, a laundry's machines, a bathroom's
 //: basin) is drawn as before (addRoomFurnishing), backed onto the longest wall that takes it.
 function furnishAgainstWall(group, entry, layout, kind, pts, floorY, doorsInPlan, seed) {
+  if (kind === "bathroom") return furnishBathroom(group, entry, layout, seed, floorY);
   const sizes = { kitchen: [1.8, 0.75], storage: [1.4, 0.75], bathroom: [0.75, 0.65] };
   const [w, d] = sizes[kind];
   for (const wall of layout.walls) {
@@ -575,6 +660,11 @@ function furnishAgainstWall(group, entry, layout, kind, pts, floorY, doorsInPlan
       // On the counter between the sink and the hob; on the basin unit's top (0.655 m), not above it.
       if (holder && kind === "kitchen") setOnTop("counter_item", seed + 61)(holder, 0.89, { w: 0.42, d: 0.72 });
       if (holder && kind === "bathroom") setOnTop("bath_item", seed + 71)(holder, 0.655, { w: 0.7, d: 0.55 });
+      // The kitchen's fridge and range, modelled, along the walls beside the counter run.
+      if (kind === "kitchen") {
+        pieceAgainstWall(group, layout, "refrigerator", seed + 63, floorY, 0.8, 0.75, 1.8, furnishingMaterials.appliance, { orient: true });
+        pieceAgainstWall(group, layout, "cooker", seed + 65, floorY, 0.76, 0.65, 0.9, furnishingMaterials.appliance, { orient: true });
+      }
       return true;
     }
   }
@@ -616,6 +706,26 @@ const HOUSE_FLOORS = [
   { base: "#a0714a", line: "#7a5436" }, { base: "#c2b39a", line: "#9c8d74" },
 ];
 const houseFloorMaterials = new Map();
+//: The floors laid in real wood (floor-finish.mjs: the owner's own surfaces, cut into staggered
+//: boards in the shader) once that module is in: each of the six drawn floors takes the wood
+//: nearest its colour, in place, so a house already built has its boards too. (Not in the
+//: headset, which keeps the drawn planks and their one small texture.)
+let floorFinish = null;
+if (typeof sharedAsset === "function" && !(typeof HEADSET !== "undefined" && HEADSET))
+  import(sharedAsset("floor-finish.mjs")).then((m) => {
+    floorFinish = m;
+    for (const [index, material] of houseFloorMaterials) layHouseFloor(index, material);
+  }).catch((error) => console.warn("kerbside: the floors stay drawn", error));
+//: The wood each drawn floor is laid in (by HOUSE_FLOORS index: the light ones oak, tinted to
+//: their colour; the darkest walnut; a red one mahogany; a deep one the dark beam wood).
+const HOUSE_WOODS = ["oak", "oak", "walnut", "oak", "mahogany", "beamwood"];
+//: The rugs and paintings (textiles.mjs: the owner's own, four of each), once that module is in.
+let textiles = null;
+if (typeof sharedAsset === "function" && !(typeof HEADSET !== "undefined" && HEADSET))
+  import(sharedAsset("textiles.mjs")).then((m) => { textiles = m; }).catch((error) => console.warn("kerbside: no woven rugs", error));
+function layHouseFloor(index, material) {
+  floorFinish.layFloor(THREE, material, HOUSE_WOODS[index] || "oak", new URL("floors/", interiorAssetBase()).href, { tint: HOUSE_FLOORS[index].base });
+}
 function houseFloorMaterial(houseSeed) {
   const index = Math.floor(random(houseSeed * 3 + 17) * HOUSE_FLOORS.length) % HOUSE_FLOORS.length;
   if (!houseFloorMaterials.has(index)) {
@@ -642,6 +752,7 @@ function houseFloorMaterial(houseSeed) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.repeat.set(0.5, 0.5);
     houseFloorMaterials.set(index, new THREE.MeshStandardMaterial({ map, roughness: 0.7 }));
+    if (floorFinish) layHouseFloor(index, houseFloorMaterials.get(index));
   }
   return houseFloorMaterials.get(index);
 }
@@ -2164,7 +2275,7 @@ const DETAIL_RANGE_M = {
   // Poles and wires, lamps and signals: a wire is a pixel wide at a few hundred metres.
   "furniture:utility_pole": 900, "furniture:overhead_wire": 700, "furniture:trolley_wire": 700,
   "furniture:trolley_pole": 900, "furniture:street_light": 900, "furniture:traffic_signal": 700,
-  "furniture:small_cell": 500, "furniture:bench": 400, "furniture:parking_meter": 400, "furniture:bus_stop": 500,
+  "furniture:small_cell": 500, "furniture:bench": 400, street_cafe: 400, "furniture:planter": 300, "furniture:hanging_basket": 250, "furniture:wall_lantern": 150, "furniture:litter_bin": 300, "furniture:hydrant": 350, "furniture:post_box": 350, "furniture:drinking_fountain": 300, "furniture:bollard": 250, "furniture:phone_box": 400, "furniture:news_rack": 300, "furniture:tree_grate": 220, house_trim: 260, "furniture:parking_meter": 400, "furniture:bus_stop": 500,
   storefront_sign: 400, "furniture:blank_ad": 500, "furniture:billboard": 1500, "furniture:station_entrance": 900,
   "furniture:power_tower": 5000, "furniture:comm_tower": 5000, "furniture:floodlight": 2500, window: 900,
 };

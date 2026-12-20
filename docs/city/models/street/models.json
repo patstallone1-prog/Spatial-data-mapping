@@ -76,6 +76,108 @@
    ],
    "bytes": 325312,
    "tool": "tools/materials/fit_polyhaven_models.py (Blender)"
+  },
+  "harbour-bench": {
+   "file": "harbour-bench.glb",
+   "asset": "bench",
+   "name": "Slatted bench with arms",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "module 19 addBenches and BENCH_PARTS (pavement and stop benches)",
+   "triangles": 4000,
+   "triangles_source": 25000,
+   "size_m": [
+    1.5,
+    1.055,
+    0.792
+   ],
+   "bytes": 162464,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
+  },
+  "bistro-set": {
+   "file": "bistro-set.glb",
+   "asset": "bistro",
+   "name": "Iron bistro table and two chairs",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "module 10 umbrellaSet's table and chairs (pavement cafes)",
+   "triangles": 6240,
+   "triangles_source": 16754,
+   "size_m": [
+    1.2,
+    0.779,
+    0.639
+   ],
+   "bytes": 282688,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
+  },
+  "flower-pot": {
+   "file": "flower-pot.glb",
+   "asset": "pot",
+   "name": "Terracotta pot of lavender",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "new: planters at the ends of a cafe's tables (drawn 2.1x)",
+   "triangles": 15187,
+   "triangles_source": 15187,
+   "size_m": [
+    0.27,
+    0.4,
+    0.24
+   ],
+   "bytes": 567728,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
+  },
+  "rose-trellis": {
+   "file": "rose-trellis.glb",
+   "asset": "rose",
+   "name": "Climbing rose on a trellis",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "new: a screen at the end of a cafe's tables",
+   "triangles": 17428,
+   "triangles_source": 17428,
+   "size_m": [
+    0.92,
+    2.0,
+    0.27
+   ],
+   "bytes": 575508,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
+  },
+  "hanging-basket": {
+   "file": "hanging-basket.glb",
+   "asset": "basket",
+   "name": "Hanging basket of flowers",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "new: on brackets either side of a cafe's or restaurant's front",
+   "triangles": 12252,
+   "triangles_source": 12252,
+   "size_m": [
+    0.5,
+    0.6,
+    0.52
+   ],
+   "bytes": 560392,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
+  },
+  "wall-lantern": {
+   "file": "wall-lantern.glb",
+   "asset": "wallLantern",
+   "name": "Iron wall lantern",
+   "source": "Made in the owner's own Spawn world (spawn.co); Spawn's terms assign what is made there to its owner. Textures decoded from KTX2/Basis and re-encoded as WebP; meshopt kept.",
+   "license": "owner's content",
+   "replaces": "module 25 house door lamps (kind 'lamp')",
+   "triangles": 6033,
+   "triangles_source": 14343,
+   "size_m": [
+    0.18,
+    0.4,
+    0.28
+   ],
+   "bytes": 162492,
+   "tool": "converted with gltf-transform (KTX2 -> WebP), simplified with meshoptimizer"
   }
  }
 }

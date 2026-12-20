@@ -980,6 +980,9 @@ const TREE_ROAD_CLEAR_M = 0.3, TREE_HARD_OPENING_M = 1.22, TREE_HARD_OPENING_Y =
 //: Public Works / Better Streets: how far a tree's opening stands from what the survey records
 //: near it (tools/build_sf_tree_survey.py CLEARANCE_M) -- 25 ft from a stop sign, 5 ft from a
 //: hydrant, 3 ft from a parking sign or a meter.
+//: How many square tree openings have an iron grate, and the grate model's side (m, at scale 1).
+const TREE_GRATE_SHARE = 0.4, TREE_GRATE_SIDE_M = 1.75;
+const TREE_GRATE_SPOTS = [];
 const TREE_OBSTACLE_CLEARANCE_M = { stop: 7.62, hydrant: 1.524, meter: 0.9144, sign: 0.9144 };
 //: How many openings were put on the walk's squares, and how many were left where the survey has them.
 const treeSquareStats = { squared: 0, unsquared: 0, slid: 0, asSurveyed: 0, squareOpening: 0, onGrass: 0, merged: 0, mergedFrom: 0, hardOpening: 0, kerbEdge: 0, offFence: 0, onFence: 0, poleMoved: 0, poleDropped: 0 };
@@ -1512,6 +1515,14 @@ const groundReady = (async () => {
       treePlotCorners.set(tree,corners);
       treeSquareStats.squareOpening += 1;
     }
+    // A cast-iron grate over some of the square ones (the owner's Spawn tree pit: granite lip,
+    // iron grate, mulch and a few fallen leaves), sized to the opening.
+    {
+      const [c0, c1, , c3] = corners, a = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), b = Math.hypot(c3[0] - c0[0], c3[1] - c0[1]);
+      if (Math.max(a, b) / Math.max(0.01, Math.min(a, b)) < 1.25 && (hashString(`grate:${Math.round(tx * 10)}:${Math.round(tz * 10)}`) % 1000) / 1000 < TREE_GRATE_SHARE)
+        TREE_GRATE_SPOTS.push({ x: (c0[0] + corners[2][0]) / 2, y: top + PIT_LIFT_M, z: (c0[1] + corners[2][1]) / 2,
+          yaw: streetModelYaw(c1[0] - c0[0], c1[1] - c0[1]), scale: Math.min(a, b) / TREE_GRATE_SIDE_M });
+    }
     const base = pits.positions.length / 3;
     for (const [i,[x,z]] of corners.entries()) {
       pits.positions.push(x, top + PIT_LIFT_M, z);
@@ -1541,6 +1552,7 @@ const groundReady = (async () => {
     const mesh = addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ map: soilTexture(), color: 0xffffff, roughness: 1.0, metalness: 0.0, side: THREE.DoubleSide, depthTest: false })), "tree_pit|hard_ground");
     mesh.renderOrder = -0.9;
   }
+  placeStreetModelPair("spawn/tree-grate", TREE_GRATE_SPOTS.splice(0), { group: groups.furniture, surface: "furniture:tree_grate", swapM: 35 });
   window.kerbsideTreeOpenings = () => ({ ...treeSquareStats, footway: pitCount });
 
   // Trees, one instanced mesh per variant. The trunk diameter the city recorded sets the size:

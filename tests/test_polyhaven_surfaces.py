@@ -108,8 +108,10 @@ def test_every_kind_is_laid_on_a_surface():
 
 
 def test_the_park_models_keep_to_the_near_budget_and_replace_the_boxes():
-    manifest = json.loads((STREET / "models.json").read_text())["models"]
+    every = json.loads((STREET / "models.json").read_text())["models"]
     budget = json.loads((ROOT / "docs/city/objects.json").read_text())["lod"]["near_max_triangles"]
+    # (The rest of the street folder is the owner's own Spawn pieces: test_spawn_library.py.)
+    manifest = {name: row for name, row in every.items() if row["license"] != "owner's content"}
     assert set(manifest) == set(polyhaven_models.MODELS)
     for name, row in manifest.items():
         glb = STREET / row["file"]

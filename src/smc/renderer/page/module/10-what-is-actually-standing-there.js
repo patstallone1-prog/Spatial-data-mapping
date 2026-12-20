@@ -918,10 +918,48 @@ function addShopSeating(feature, seed, height) {
     const frame = shopFrame(wall, centre);
     const roll = (k) => random(seed + i * 31.7 + k);
     if (roll(12.7) < (SIDEWALK_SEATING[trade] || 0)) addSidewalkSeating(frame, width, seed + i * 7.9);
+    // Hanging baskets either side of a café's or a restaurant's front, on iron brackets.
+    if (SIDEWALK_SEATING[trade] && roll(21.3) < HANGING_BASKET_SHARE && width > 2.4) hangingBaskets(frame, width);
+  }
+}
+
+//: How many of the fronts that serve food and drink hang baskets of flowers.
+const HANGING_BASKET_SHARE = 0.4;
+//: The bracket a basket hangs from: its height, how far it reaches out, and the basket under it
+//: (Spawn's hanging basket, docs/city/models/street: 0.60 m from its foot to its hook).
+const BASKET = { bracketY: 2.85, reach: 0.55, hang: 0.6 };
+const HANGING_BASKET_SPOTS = [];
+function hangingBaskets(frame, width) {
+  const sink = SEATING_SINK, iron = new THREE.Color(0x24262a);
+  for (const s of [-1, 1]) {
+    const along = s * (width / 2 - 0.25), [x, , z] = frame(along, BASKET.reach, 0);
+    if (insideCarriageway(x, z, 0) || buildingAt(x, z)) continue;
+    const box = (a0, a1, o0, o1, y0, y1) => {
+      const p = (a, o, y) => frame(a, o, y);
+      awningQuad(sink, [p(a0, o0, y1), p(a1, o0, y1), p(a1, o1, y1), p(a0, o1, y1)], [iron]);
+      awningQuad(sink, [p(a0, o0, y0), p(a1, o0, y0), p(a1, o0, y1), p(a0, o0, y1)], [iron]);
+      awningQuad(sink, [p(a1, o1, y0), p(a0, o1, y0), p(a0, o1, y1), p(a1, o1, y1)], [iron]);
+      awningQuad(sink, [p(a0, o1, y0), p(a0, o0, y0), p(a0, o0, y1), p(a0, o1, y1)], [iron]);
+      awningQuad(sink, [p(a1, o0, y0), p(a1, o1, y0), p(a1, o1, y1), p(a1, o0, y1)], [iron]);
+      awningQuad(sink, [p(a0, o1, y0), p(a1, o1, y0), p(a1, o0, y0), p(a0, o0, y0)], [iron]);
+    };
+    // A plate on the wall, the arm out from it and a stay under the arm.
+    box(along - 0.05, along + 0.05, 0, 0.02, BASKET.bracketY - 0.3, BASKET.bracketY + 0.05);
+    box(along - 0.015, along + 0.015, 0, BASKET.reach + 0.05, BASKET.bracketY, BASKET.bracketY + 0.03);
+    for (let k = 0; k < 4; k += 1) {
+      const o = 0.02 + (BASKET.reach - 0.1) * k / 4, y = BASKET.bracketY - 0.26 + 0.26 * k / 4;
+      box(along - 0.01, along + 0.01, o, o + (BASKET.reach - 0.1) / 4, y, y + 0.06);
+    }
+    const [, y] = frame(along, BASKET.reach, 0), [ax, , az] = frame(along + 1, BASKET.reach, 0);
+    HANGING_BASKET_SPOTS.push({ x, y: y + BUILDING_LIFT_M + BASKET.bracketY - BASKET.hang, z, yaw: streetModelYaw(ax - x, az - z) });
   }
 }
 
 const SEATING_SINK = newSink();
+//: The tables and chairs drawn apart from the umbrellas, so the café set's model (Spawn's iron
+//: bistro set, docs/city/models/street) can stand in for them and the umbrellas stay.
+const SEATING_SET_SINK = newSink();
+const CAFE_SET_SPOTS = [];
 function addSidewalkSeating(frame, width, seed) {
   const sets = Math.max(1, Math.min(3, Math.floor((width - 0.6) / 2.3)));
   const colour = new THREE.Color(UMBRELLA_COLOURS[Math.floor(random(seed + 3.3) * UMBRELLA_COLOURS.length)]);
@@ -932,12 +970,30 @@ function addSidewalkSeating(frame, width, seed) {
     if (insideCarriageway(x, z, 0) || insideCarriageway(fx, fz, 0) || buildingAt(x, z)) continue;
     umbrellaSet(frame, along, colour, random(seed + k * 1.9) < 0.5);
   }
+  // Planters at the ends of the tables: a terracotta pot of lavender, or a rose on a trellis set
+  // across the pavement like a screen.
+  for (const s of [-1, 1]) {
+    const along = s * (width / 2 + 0.2), [x, y, z] = frame(along, SEATING_OUT_M, 0);
+    if (insideCarriageway(x, z, 0) || buildingAt(x, z)) continue;
+    const [ax, , az] = frame(along + 1, SEATING_OUT_M, 0), yaw = streetModelYaw(ax - x, az - z);
+    if (random(seed + s * 5.3) < ROSE_SCREEN_SHARE) PLANTER_SPOTS.push({ model: "rose-trellis", x, y: y + BUILDING_LIFT_M, z, yaw: yaw + Math.PI / 2 });
+    else PLANTER_SPOTS.push({ model: "flower-pot", x, y: y + BUILDING_LIFT_M, z, yaw, scale: PLANTER_SCALE });
+  }
 }
+//: The pot is modelled 0.40 m tall, a pot for a step; on the pavement it is a planter twice that.
+const PLANTER_SCALE = 2.1;
+const ROSE_SCREEN_SHARE = 0.3;
+const PLANTER_SPOTS = [];
 
 function umbrellaSet(frame, along, colour, square) {
-  const sink = SEATING_SINK;
+  let sink = SEATING_SET_SINK;
   const out = SEATING_OUT_M;
   const metal = new THREE.Color(0x3a3d40), top = new THREE.Color(0xd8d2c4), chair = new THREE.Color(0x4a3a2c);
+  {
+    // Where the set's model stands: under the umbrella, its chairs either side along the wall.
+    const [x, y, z] = frame(along, out, 0), [ax, , az] = frame(along + 1, out, 0);
+    CAFE_SET_SPOTS.push({ x, y: y + BUILDING_LIFT_M, z, yaw: streetModelYaw(ax - x, az - z) });
+  }
   const box = (a0, a1, o0, o1, y0, y1, c) => {
     const p = (a, o, y) => frame(a, o, y);
     awningQuad(sink, [p(a0, o0, y1), p(a1, o0, y1), p(a1, o1, y1), p(a0, o1, y1)], [c]);
@@ -954,6 +1010,7 @@ function umbrellaSet(frame, along, colour, square) {
     box(along + s * 0.81 - 0.02, along + s * 0.81 + 0.02, out - 0.21, out + 0.21, 0.47, 0.9, chair);
   }
   // The umbrella: its pole through the table and a canopy of eight panels (four for a square one).
+  sink = SEATING_SINK;
   box(along - 0.02, along + 0.02, out - 0.02, out + 0.02, 0.75, 2.45, metal);
   const sides = square ? 4 : 8, r = square ? 1.25 : 1.15, rim = 2.05, apex = 2.5;
   // One face: the awnings' material is two-sided, and lit from beneath it is the darker.
@@ -1026,6 +1083,15 @@ function emitShopfronts() {
   }
   const seating = flushSink(SEATING_SINK, awningMaterial("seating"), "street_cafe");
   if (seating) groups.mapped3d.add(seating);
+  const sets = flushSink(SEATING_SET_SINK, awningMaterial("seating"), "street_cafe");
+  if (sets) {
+    groups.mapped3d.add(sets);
+    placeStreetModels("bistro-set", CAFE_SET_SPOTS.splice(0), { group: groups.mapped3d, surface: "street_cafe", hide: [sets] });
+  }
+  for (const model of ["flower-pot", "rose-trellis"])
+    placeStreetModels(model, PLANTER_SPOTS.filter((spot) => spot.model === model), { group: groups.mapped3d, surface: "furniture:planter" });
+  PLANTER_SPOTS.length = 0;
+  placeStreetModels("hanging-basket", HANGING_BASKET_SPOTS.splice(0), { group: groups.mapped3d, surface: "furniture:hanging_basket" });
   for (const [index, sink] of SIGN_SINKS) {
     const mesh = flushSink(sink, signMaterial(signAtlases[index]), "sign");
     if (mesh) groups.mapped3d.add(mesh);

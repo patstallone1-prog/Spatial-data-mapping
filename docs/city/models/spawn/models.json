@@ -1,0 +1,355 @@
+{
+ "schema": "kerbside.spawn_models/1",
+ "models": {
+  "hydrant": {
+   "file": "hydrant.glb",
+   "far_file": "hydrant-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "hydrant"
+   },
+   "size_m": [
+    0.79,
+    1.1,
+    0.79
+   ],
+   "triangles": 6712,
+   "far_triangles": 1232,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "litter-can": {
+   "file": "litter-can.glb",
+   "far_file": "litter-can-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "bin"
+   },
+   "size_m": [
+    0.7,
+    1,
+    0.7
+   ],
+   "triangles": 5940,
+   "far_triangles": 520,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "news-rack": {
+   "file": "news-rack.glb",
+   "far_file": "news-rack-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "news"
+   },
+   "size_m": [
+    0.56,
+    1.24,
+    0.6
+   ],
+   "triangles": 1508,
+   "far_triangles": 192,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "news-daily": {
+   "file": "news-daily.glb",
+   "far_file": "news-daily-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "daily"
+   },
+   "size_m": [
+    0.56,
+    1.24,
+    0.6
+   ],
+   "triangles": 1508,
+   "far_triangles": 192,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "tree-grate": {
+   "file": "tree-grate.glb",
+   "far_file": "tree-grate-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "elm",
+    "pit": true
+   },
+   "size_m": [
+    8,
+    9,
+    8
+   ],
+   "triangles": 4878,
+   "far_triangles": 2,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "street-tub": {
+   "file": "street-tub.glb",
+   "far_file": "street-tub-far.glb",
+   "piece": "streetlife",
+   "thing": {
+    "kind": "pot"
+   },
+   "size_m": [
+    1.4,
+    1.4,
+    1.4
+   ],
+   "triangles": 392,
+   "far_triangles": 196,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "phone-box": {
+   "file": "phone-box.glb",
+   "far_file": "phone-box-far.glb",
+   "piece": "civic",
+   "thing": {
+    "kind": "call"
+   },
+   "size_m": [
+    0.84,
+    2.26,
+    0.72
+   ],
+   "triangles": 9966,
+   "far_triangles": 590,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "mailbox": {
+   "file": "mailbox.glb",
+   "far_file": "mailbox-far.glb",
+   "piece": "civic",
+   "thing": {
+    "kind": "post"
+   },
+   "size_m": [
+    0.66,
+    1.3,
+    0.72
+   ],
+   "triangles": 1630,
+   "far_triangles": 314,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "drinking-fountain": {
+   "file": "drinking-fountain.glb",
+   "far_file": "drinking-fountain-far.glb",
+   "piece": "civic",
+   "thing": {
+    "kind": "spring"
+   },
+   "size_m": [
+    0.56,
+    1.09,
+    0.56
+   ],
+   "triangles": 3482,
+   "far_triangles": 1324,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "parking-meter": {
+   "file": "parking-meter.glb",
+   "far_file": "parking-meter-far.glb",
+   "piece": "transit",
+   "thing": {
+    "kind": "meter"
+   },
+   "size_m": [
+    0.32,
+    1.6,
+    0.3
+   ],
+   "triangles": 1402,
+   "far_triangles": 1402,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "bollard": {
+   "file": "bollard.glb",
+   "far_file": "bollard-far.glb",
+   "piece": "transit",
+   "thing": {
+    "kind": "guard"
+   },
+   "size_m": [
+    0.32,
+    1,
+    0.32
+   ],
+   "triangles": 1264,
+   "far_triangles": 1264,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "bus-shelter": {
+   "file": "bus-shelter.glb",
+   "far_file": "bus-shelter-far.glb",
+   "piece": "transit",
+   "thing": {
+    "kind": "stop"
+   },
+   "size_m": [
+    4,
+    2.8,
+    1.6
+   ],
+   "triangles": 3356,
+   "far_triangles": 3356,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "street-lamp": {
+   "file": "street-lamp.glb",
+   "far_file": null,
+   "piece": "streetlight",
+   "thing": {
+    "type": 0,
+    "phase": 0
+   },
+   "size_m": [
+    10,
+    10,
+    9
+   ],
+   "triangles": 1264,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "signal-mast": {
+   "file": "signal-mast.glb",
+   "far_file": null,
+   "piece": "streetlight",
+   "thing": {
+    "type": 1,
+    "phase": 0
+   },
+   "size_m": [
+    10,
+    10,
+    9
+   ],
+   "triangles": 5384,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "signal-mast-cross": {
+   "file": "signal-mast-cross.glb",
+   "far_file": null,
+   "piece": "streetlight",
+   "thing": {
+    "type": 2,
+    "phase": 0
+   },
+   "size_m": [
+    10,
+    10,
+    9
+   ],
+   "triangles": 5384,
+   "far_triangles": null,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "patio-chair": {
+   "file": "patio-chair.glb",
+   "far_file": "patio-chair-far.glb",
+   "piece": "patio",
+   "thing": {
+    "kind": "chair",
+    "ink": 1
+   },
+   "size_m": [
+    0.56,
+    0.92,
+    0.64
+   ],
+   "triangles": 4000,
+   "far_triangles": 422,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "patio-table": {
+   "file": "patio-table.glb",
+   "far_file": "patio-table-far.glb",
+   "piece": "patio",
+   "thing": {
+    "kind": "table",
+    "ink": 1
+   },
+   "size_m": [
+    0.8,
+    1.14,
+    0.8
+   ],
+   "triangles": 7880,
+   "far_triangles": 160,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "patio-shade": {
+   "file": "patio-shade.glb",
+   "far_file": "patio-shade-far.glb",
+   "piece": "patio",
+   "thing": {
+    "kind": "shade",
+    "ink": 1
+   },
+   "size_m": [
+    1.8,
+    2.65,
+    1.8
+   ],
+   "triangles": 1636,
+   "far_triangles": 516,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  },
+  "a-board": {
+   "file": "a-board.glb",
+   "far_file": "a-board-far.glb",
+   "piece": "patio",
+   "thing": {
+    "kind": "board",
+    "ink": 0
+   },
+   "size_m": [
+    0.75,
+    1.24,
+    0.65
+   ],
+   "triangles": 636,
+   "far_triangles": 124,
+   "license": "owner's content",
+   "source": "https://www.spawn.co/",
+   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
+  }
+ }
+}

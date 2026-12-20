@@ -3,6 +3,8 @@ import {inPolygon} from './tour-world.mjs';
 import {retailFixture} from './retail-fixtures.mjs';
 import {wallRoom,wallRoomCuts,wallTileColour,wallCapColour} from './finishes.mjs';
 import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/tableware.mjs';
+import {layFloor,nearestSet} from '../floor-finish.mjs';
+import {rugMesh,textileMaterial} from '../textiles.mjs';
 // Shared renderer for the bounded interior lab and Kerbside's generated-house overlay.
 // Geometry uses the serialized metre contract. GLTFs fit the exact collision/support box.
 export function buildInferredHouse(THREE, house, options = {}) {
@@ -79,10 +81,21 @@ export function buildInferredHouse(THREE, house, options = {}) {
     out.push(out[0]);
     return {type:'Polygon',coordinates:[out,...geometry.coordinates.slice(1)]};
   }
+  // A floor of timber or tile laid in the owner's own surfaces (floor-finish.mjs): boards of the
+  // wood nearest the room's colour, tiles of marble, terrazzo or limestone in the wet rooms. (The
+  // painted canvas stays for the walls' tiles, concrete, carpet, and where there is no asset base.)
+  const laidFloors=new Map();
+  function laidFloor(color,finish){
+    if(!assetBase||!['timber','tile'].includes(finish))return floorMaterial(color,finish);
+    const name=finish==='tile'?['inlay','salonChip','hallLime'][Math.abs([...String(house.id||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7))%3]:nearestSet(color,'boards');
+    const key=name+color;if(laidFloors.has(key))return laidFloors.get(key);
+    const mat=layFloor(THREE,material('#ffffff',{side:THREE.DoubleSide}),name,new URL('floors/',assetBase).href,{tint:finish==='tile'?null:color});
+    laidFloors.set(key,mat);return mat;
+  }
   function plane(parent, geometry, color, y, holes=[], finish=null) {
     const shape=shapeOf(geometry);
     for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
-    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),floorMaterial(color,finish));
+    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),laidFloor(color,finish));
     mesh.rotation.x=-Math.PI/2; mesh.position.y=y; mesh.receiveShadow=true; parent.add(mesh);return mesh;
   }
   // The table laid (tableware.mjs, at real sizes): a place on each long side for each 60 cm of it
@@ -177,6 +190,8 @@ export function buildInferredHouse(THREE, house, options = {}) {
       const frame=material(house.style.wood||'#9a7956');
       if(role==='wall_shelf'){box(parent,w,.055,d,0,.03,0,frame);for(let i=0;i<7;i++){const bh=.12+(i%3)*.045;box(parent,w*.085,bh,d*.55,-w*.38+i*w*.12,.058+bh/2,0,material(['#536f66','#af7d5c','#d5c49e'][i%3]));}}
       else if(role==='window_display'){box(parent,w,h,d,0,h/2,0,material('#ddd4bf'));for(const x of[-.3,.3]){box(parent,w*.22,.12,d*.5,x*w,h+.06,0,material('#896950'));box(parent,w*.12,.23,d*.23,x*w,h+.23,0,material('#758c81'));}}
+      // A painting (textiles.mjs: one of the owner's four) in its frame, where the assets are.
+      else if(role==='wall_art'&&assetBase){box(parent,w,h,d,0,h/2,0,frame);box(parent,w-.07,h-.07,.008,0,h/2,d/2+.005,textileMaterial(THREE,assetBase,'paintings',Math.abs([...String(o.id)].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,5))));}
       else{box(parent,w,h,d,0,h/2,0,frame);box(parent,w-.07,h-.07,.008,0,h/2,d/2+.005,material(role==='wall_mirror'?'#aac4cb':'#e3d7ba',{metalness:role==='wall_mirror'?.65:0,roughness:.3}));if(role==='wall_art'){box(parent,w*.78,h*.32,.009,0,h*.35,d/2+.012,material('#6f8976'));box(parent,w*.34,h*.15,.01,-w*.2,h*.62,d/2+.014,material('#c79d6a'));}}return;
     }
     if(retailFixture(THREE,parent,o,house.style)||businessFixture(THREE,parent,o,house.style))return;
@@ -346,6 +361,8 @@ export function buildInferredHouse(THREE, house, options = {}) {
   function dressedFixture(parent,o,w,h,d){
     const role=o.role,accent=material(house.style.accent),cloth=material(tint(o.id,[house.style.fabric,house.style.accent,'#c9b79c','#7d8b99','#a8584a']),{roughness:.95});
     const leafy=material(tint(o.id,['#4f7a46','#5f8c4f','#3e6a45']),{roughness:.8}),pot=material(tint(o.id,['#b46a4c','#e8e2d6','#3c3f42']),{roughness:.6});
+    // A rug woven (textiles.mjs: one of the owner's four), where the assets are; else the drawn one.
+    if(role==='rug'&&assetBase){parent.add(rugMesh(THREE,assetBase,Math.abs([...String(o.id)].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,3)),w,d,Math.max(.008,h)));return true;}
     if(role==='rug'){box(parent,w,h,d,0,h/2,0,cloth);box(parent,w*.8,h+.002,d*.76,0,h/2+.001,0,material(tint(o.id+'f',['#d9cdb4','#3a4a5e','#8c4a3c','#e8e2d6'])),{roughness:1});return true;}
     if(role==='television'||role==='computer_monitor'){box(parent,w,h*.86,Math.min(d,.05),0,h*.57,0,material('#141618',{roughness:.25,metalness:.2}));box(parent,w*.3,h*.06,d*.6,0,h*.03,0,dark);box(parent,.05,h*.14,.03,0,h*.1,-.01,dark);return true;}
     if(role==='mirror'||role==='wall_clock'){if(role==='mirror'){box(parent,w,h,d,0,h/2,0,material(house.style.wood));box(parent,w-.06,h-.06,.006,0,h/2,d/2+.004,material('#aac4cb',{metalness:.65,roughness:.12}));}else{const f=cyl(parent,w/2,w/2,d,h/2,material('#f4f1ea'),32);f.rotation.x=Math.PI/2;const r=cyl(parent,w/2+.01,w/2+.01,d*.8,h/2,dark,32);r.rotation.x=Math.PI/2;r.position.z=-.004;}return true;}

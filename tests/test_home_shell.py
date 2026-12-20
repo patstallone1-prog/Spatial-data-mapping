@@ -296,8 +296,9 @@ def test_imported_furniture_hashes_and_gltf_dependencies():
     for role in ("sofa", "bed", "dresser", "nightstand", "tv_stand", "coffee_table", "ceiling_lamp", "bulb"):
         assert role in roles, role
     for asset in manifest["assets"]:
-        # Poly Haven is CC0; Google scans and the reviewed Khronos sofa retain their credit.
-        assert asset["license"] in ("CC0-1.0", "CC-BY-4.0")
+        # Poly Haven is CC0; Google scans and the reviewed Khronos sofa retain their credit; the
+        # owner's own pieces from their Spawn world are the project's.
+        assert asset["license"] in ("CC0-1.0", "CC-BY-4.0", "project")
         if asset["license"] == "CC-BY-4.0":
             assert asset["source"].startswith("https://")
             if asset["model"].startswith("scanned/"):

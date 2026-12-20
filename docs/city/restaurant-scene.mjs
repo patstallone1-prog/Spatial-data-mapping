@@ -85,8 +85,12 @@ export function artSpots(len, openings, against = [], A = ART) {
 }
 // ``deskModels``: the manager's desk keeps its top, legs and chair, and what is on it is left to
 // desk-kit.mjs (a laptop, papers, a lamp): its spot is put in ``group.userData.desks``.
-export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,deskModels=false}) {
+export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,deskModels=false,lineModels=false}) {
   const desks=[];
+  // Where the line's modelled appliances go when the caller dresses them (line-kit.mjs): their boxes
+  // are left out here.
+  const lineSpots=[];
+  const lineAt=(kind,x,y,z,w,h,d)=>lineSpots.push({kind,m:frame.clone().multiply(new T.Matrix4().makeTranslation(x,y,z)),w,h,d});
   const group=new T.Group(), surfaces=new Map(), geo=new Map(), batches=new Map();
   const material=(c,extra={})=>{const k=c+JSON.stringify(extra);if(!surfaces.has(k))surfaces.set(k,new T.MeshLambertMaterial({color:c,emissive:new T.Color(c).multiplyScalar(.30),...extra}));return surfaces.get(k);};
   const wood=material(finish.wood||0x9a6742), dark=material(0x30383a), steel=material(0xaab8b7), edge=material(0x647575),
@@ -317,7 +321,9 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
       box(x,1.29,-.28,w*.63,.022,.025,steel);
       if(id==="steamer" || id==="tandoor")round(x,1.39,z,w*.68,.15,.34,brass);
     }else if(["stove","wok","grill","fryer"].includes(id)){
-      box(x,1.0,z,w*.98,.13,.60,steel);box(x,1.077,z,w*.90,.028,.48,dark);
+      box(x,1.0,z,w*.98,.13,.60,steel);
+      // (A range's top: the burners as modelled, where the room is dressed with them.)
+      if(lineModels&&(id==="stove"||id==="wok"))lineAt("burners",x,1.065,z,w*.9,.07,.5);else box(x,1.077,z,w*.90,.028,.48,dark);
       if(id==="stove"||id==="wok"){round(x,1.11,z,w*.57,.04,.32,edge);round(x,1.17,z,w*.55,.12,.30,dark);box(x,1.18,-.19,.045,.035,.17,wood);}
       if(id==="grill")for(let k=0;k<6;k++)box(x+((k+.5)/6-.5)*w*.8,1.10,z,.016,.025,.42,edge);
       if(id==="fryer"){box(x,1.13,z,w*.57,.08,.35,brass);box(x,1.18,-.21,.04,.04,.21,dark);}
@@ -342,11 +348,15 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
     if(f.role==="bench"){box(0,.47,0,w,.87,.67,edge);box(0,.922,0,w,.052,.73,steel);}
     if(f.role==="pantry"){
       const cold=f.kept!=="dry";
+      // A cold pantry as a commercial fridge, modelled, where the room is dressed with one.
+      if(cold&&lineModels){lineAt("fridge",0,0,0,w,2.02,.68);label({fridge:"Refrigerator",freezer:"Freezer"}[f.kept],0,2.13,-.35,Math.min(w*.82,.9),.112);}
+      else{
       box(0,1.04,.30,w,2.02,.08,cold?steel:wood);
       for(const x of [-1,1])box(x*(w/2-.025),1.04,0,.05,2.02,.66,cold?steel:wood);
       box(0,.12,0,w,.16,.67,edge);box(0,2.03,0,w,.12,.68,cold?steel:wood);
       if(cold){box(0,1.10,-.28,.027,1.71,.04,steel);box(.055,.97,-.34,.028,.35,.04,dark);}
       label({dry:"Dry pantry",fridge:"Refrigerator",freezer:"Freezer"}[f.kept],0,2.03,-.35,Math.min(w*.82,.9),.112);
+      }
     }
     const stations=f.stations||[];
     stations.forEach((id,i)=>{const segment=w/stations.length,x=segment*(i+.5)-w/2;appliance(id,x,segment);label(id.replaceAll("_"," "),x,.85,-.35,Math.min(.48,segment*.91),.092);});
@@ -407,12 +417,17 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
       continue;
     }
     if(kitchen){bench(f,side?f.d:f.w);continue;}
-    const w=f.w;box(0,.49,0,w,.94,.51,wood);box(0,.98,0,w+.015,.055,.56,stone);
+    const w=f.w;
+    // A bakery's or a café's counter as the owner's modelled till (line-kit.mjs), where the caller
+    // dresses the room with models; its register and cake stand come with it.
+    const tillModel=lineModels&&["bakery","cafe"].includes(finish.look)&&w>=1.6&&!f.stations?.length;
+    if(tillModel){const tw=Math.min(w,2.24);lineAt("till",0,0,0,tw,1.66,.78);lineSpots.at(-1).pick=Math.floor((f.x||0)*7+(f.z||0)*13+w*101);}
+    else{box(0,.49,0,w,.94,.51,wood);box(0,.98,0,w+.015,.055,.56,stone);}
     if(f.stations?.length)bench(f,w);
-    const x=w*.26;box(x,1.08,.01,.12,.19,.1,dark);box(x,1.27,0,Math.min(w*.52,.4),.25,.07,dark);
+    const x=w*.26;if(!tillModel){box(x,1.08,.01,.12,.19,.1,dark);box(x,1.27,0,Math.min(w*.52,.4),.25,.07,dark);}
     panel=label("Checkout",x,1.27,-.041,Math.min(w*.49,.37),.19);
     // More tills along a counter place's counter, a cash drawer under each.
-    for(let t=1;t<(f.tills||1);t++){const tx=x-t*1.1;if(tx<-w/2+.25)break;box(tx,1.08,.01,.1,.16,.1,dark);box(tx,1.24,0,.34,.22,.06,dark);box(tx,1.24,-.032,.3,.18,.005,screen);box(tx,.9,-.2,.38,.1,.36,edge);}
+    if(!tillModel)for(let t=1;t<(f.tills||1);t++){const tx=x-t*1.1;if(tx<-w/2+.25)break;box(tx,1.08,.01,.1,.16,.1,dark);box(tx,1.24,0,.34,.22,.06,dark);box(tx,1.24,-.032,.3,.18,.005,screen);box(tx,.9,-.2,.38,.1,.36,edge);}
     // The pass behind the counter: a shelf under heat lamps where plates wait, and the order
     // screen the line reads its tickets from.
     if(f.pass){
@@ -420,15 +435,15 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
       for(let k=-1;k<=1;k++){round(k*Math.min(w,2.4)/3,1.72,.24,.16,.08,.16,lamp);round(k*Math.min(w,2.4)/3,2.1,.24,.012,.72,.012,steel);}
       box(-w*.3,1.62,.38,.48,.3,.03,dark);box(-w*.3,1.62,.365,.44,.26,.008,screen);
     }
-    box(x-.16,1.025,-.12,.15,.045,.11,dark);
-    if(w>1.3){box(-.28,1.04,.06,.20,.075,.15,dark);box(-.28,1.085,.04,.12,.025,.08,white);}
+    if(!tillModel){box(x-.16,1.025,-.12,.15,.045,.11,dark);
+    if(w>1.3){box(-.28,1.04,.06,.20,.075,.15,dark);box(-.28,1.085,.04,.12,.025,.08,white);}}
     if(w>1.5)label(name||"Service",0,.71,-.262,Math.min(w*.66,1.85),.22);
   }
   for(const {geometry,m,instances} of batches.values()){
     const mesh=new T.InstancedMesh(geometry,m,instances.length);
     instances.forEach((x,i)=>mesh.setMatrixAt(i,x));group.add(mesh);
   }
-  group.name="restaurant-interior";group.userData.panel=panel;group.userData.seats=seats;group.userData.desks=desks;
+  group.name="restaurant-interior";group.userData.panel=panel;group.userData.seats=seats;group.userData.desks=desks;group.userData.lineSpots=lineSpots;
   return group;
 }
 
