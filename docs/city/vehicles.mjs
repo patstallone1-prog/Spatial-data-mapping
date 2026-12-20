@@ -588,6 +588,8 @@ export function fleetParts(THREE, gltf, { outward = false } = {}) {
   }
   // Its wheels, to turn as it drives (wheelRig): each wheel's vertices told their hub.
   out.wheels = wheelRig(out);
+  // What holds them on (runningGear): not on the far level, too small to see there.
+  if (out.wheels && !outward) { const gear = runningGear(THREE, out.wheels); if (gear) out.push(gear); }
   return out;
 }
 // ---- wheels that turn, a body on its springs ----------------------------------------------------
@@ -704,6 +706,89 @@ export function wheelRig(parts) {
   if (!tagged) return null;
   return { discs, radius: mean(discs, "radius"), wheelbase: Math.abs(mean(rear, "cz") - mean(front, "cz")) || 2.6, front_z: mean(front, "cz"), tagged };
 }
+//: What holds a car's wheels on, under its body: one part (``running-gear``), dark and unpainted.
+//: Each wheel has an arch liner over it (the fender's inside, so the arch is not a hole through
+//: the body to the sky), a brake disc that rolls with it and a calliper that does not, a coil
+//: spring and damper from its knuckle up into the body, and a lower arm from its knuckle in to the
+//: subframe; under the whole car a floor pan between the axles, so the road is not seen through
+//: it. The knuckle's end of each spring and arm goes with its wheel (kWheel 3 rear, 4 front:
+//: steered, not rolled, and off the body's sway), the body's end with the body, so as the body
+//: pitches and rolls the springs between them stretch and close.
+export const RUNNING_GEAR = { liner_m: 0.045, liner_arc: 1.25, spring_r: 0.055, damper_r: 0.022, coils: 5, arm_m: [0.05, 0.035], pan_m: 0.05,
+  colours: { liner: 0x15161a, steel: 0x2e3135, spring: 0x4d5258, disc: 0x8a8e93, calliper: 0x9b1d1d, pan: 0x1c1d20 } };
+export function runningGear(THREE, rig) {
+  const G = RUNNING_GEAR, pos = [], nor = [], col = [], hub = [], idx = [];
+  const colour = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+  const zs = rig.discs.map((d) => d.cz), mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+  // A vertex: where, which way it faces, its colour, and what it goes with (0: the body).
+  const put = (p, n, c, h) => { pos.push(...p); nor.push(...n); col.push(...c); hub.push(...(h || [0, 0, 0, 0])); return pos.length / 3 - 1; };
+  // A tube of ``sides`` round the line from a to b, its two ends' attachments ``ha`` and ``hb``.
+  const tube = (a, b, r, sides, c, ha, hb) => {
+    const ax = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const u = new THREE.Vector3(Math.abs(ax.y) < 0.9 ? 0 : 1, Math.abs(ax.y) < 0.9 ? 1 : 0, 0).cross(ax).normalize(), v = ax.clone().cross(u);
+    const base = pos.length / 3;
+    for (let i = 0; i <= sides; i += 1) {
+      const t = (i / sides) * Math.PI * 2, n = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t));
+      put([a[0] + n.x * r, a[1] + n.y * r, a[2] + n.z * r], [n.x, n.y, n.z], c, ha);
+      put([b[0] + n.x * r, b[1] + n.y * r, b[2] + n.z * r], [n.x, n.y, n.z], c, hb);
+    }
+    for (let i = 0; i < sides; i += 1) { const k = base + i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+  };
+  const box = (lo, hi, c, h) => {
+    const [x0, y0, z0] = lo, [x1, y1, z1] = hi;
+    const faces = [[[1, 0, 0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]]], [[-1, 0, 0], [[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]]],
+      [[0, 1, 0], [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]], [[0, -1, 0], [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]]],
+      [[0, 0, 1], [[x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]]], [[0, 0, -1], [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]]]];
+    for (const [n, quad] of faces) { const k = quad.map((p) => put(p, n, c, h)); idx.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
+  };
+  let lo = Infinity, hi = -Infinity, inner = Infinity;
+  for (const d of rig.discs) {
+    const front = d.cz < mid, x = (d.x0 + d.x1) / 2, side = Math.sign(x) || 1, r = d.radius;
+    const roll = [x, d.cy, d.cz, front ? 2 : 1], knuckle = [x, d.cy, d.cz, front ? 4 : 3];
+    const xin = side > 0 ? d.x0 : d.x1, width = Math.abs(d.x1 - d.x0);
+    inner = Math.min(inner, Math.abs(xin)); lo = Math.min(lo, d.cz); hi = Math.max(hi, d.cz);
+    // The liner: an arc over the tyre, from in front of it round the top to behind it.
+    const R = r + G.liner_m, arc = G.liner_arc, steps = 14, xa = d.x0 - 0.02, xb = d.x1 + 0.02, base = pos.length / 3;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = Math.PI / 2 - arc + (2 * arc * i) / steps, ny = Math.sin(t), nz = Math.cos(t);
+      for (const xx of [xa, xb]) put([xx, d.cy + ny * R, d.cz + nz * R], [0, -ny, -nz], colour(G.colours.liner));
+    }
+    for (let i = 0; i < steps; i += 1) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    // The brake: a disc that rolls, a calliper above and behind the hub that does not.
+    const dx = xin - side * 0.04;
+    tube([dx - side * 0.012, d.cy, d.cz], [dx + side * 0.012, d.cy, d.cz], r * 0.62, 16, colour(G.colours.disc), roll, roll);
+    box([Math.min(dx - side * 0.03, dx + side * 0.03), d.cy + r * 0.28, d.cz + (front ? 1 : -1) * r * 0.12 - 0.06],
+      [Math.max(dx - side * 0.03, dx + side * 0.03), d.cy + r * 0.52, d.cz + (front ? 1 : -1) * r * 0.12 + 0.06], colour(G.colours.calliper), knuckle);
+    // The spring and its damper, from the knuckle up into the body; the lower arm, in to the subframe.
+    const foot = [xin - side * 0.09, d.cy + 0.04, d.cz], head = [xin - side * 0.16, d.cy + r * 1.08, d.cz];
+    tube(foot, head, G.damper_r, 8, colour(G.colours.steel), knuckle, null);
+    for (let c = 0; c < G.coils * 10; c += 1) {
+      const t0 = c / (G.coils * 10), t1 = (c + 1) / (G.coils * 10), at = (t) => {
+        const a = t * G.coils * Math.PI * 2, y = foot[1] + 0.06 + (head[1] - foot[1] - 0.12) * t;
+        return [foot[0] + (head[0] - foot[0]) * ((y - foot[1]) / (head[1] - foot[1])) + Math.cos(a) * G.spring_r, y, foot[2] + Math.sin(a) * G.spring_r];
+      };
+      // (The coil's lower half with the knuckle, its upper with the body: it closes as the body sinks.)
+      tube(at(t0), at(t1), 0.009, 5, colour(G.colours.spring), t0 < 0.5 ? knuckle : null, t1 < 0.5 ? knuckle : null);
+    }
+    box([Math.min(xin - side * 0.06, side * 0.3), d.cy - 0.06 - G.arm_m[1], d.cz - G.arm_m[0]],
+      [Math.max(xin - side * 0.06, side * 0.3), d.cy - 0.06, d.cz + G.arm_m[0]], colour(G.colours.steel), null);
+    // (The arm's outer end with the knuckle: its last four vertices are at xin.)
+    for (let k = hub.length / 4 - 24; k < hub.length / 4; k += 1) if (Math.abs(pos[k * 3] - (xin - side * 0.06)) < 1e-6) hub.splice(k * 4, 4, ...knuckle);
+    if (width <= 0) return null;
+  }
+  // The floor pan between the axles, a little above the tyres' feet.
+  const floor = Math.min(...rig.discs.map((d) => d.cy - d.radius)) + rig.radius * 0.55;
+  box([-inner + 0.05, floor, lo + 0.2], [inner - 0.05, floor + G.pan_m, hi - 0.2], colour(G.colours.pan), null);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geometry.setAttribute("kWheel", new THREE.Float32BufferAttribute(hub, 4));
+  geometry.setIndex(idx);
+  geometry.computeBoundingSphere(); geometry.computeBoundingBox();
+  geometry.userData.wheelVertices = hub.filter((_, i) => i % 4 === 3 && hub[i] > 0).length;
+  return { name: "running-gear", node: "running-gear", geometry, glass: false, map: null, colour: null, opacity: 1, tint: false };
+}
 //: The outer radius of ``d``'s tyre, read from ``positions``: of the circles standing on the
 //: wheel's foot, the one with something on it nearly all the way round (its tread) and least
 //: just outside it (the air between a tyre and its arch: a wing or a liner over it is the
@@ -747,8 +832,11 @@ mat3 kRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0
 mat3 kRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
 mat3 kRotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
 mat3 kWheelTurn() {
-  mat3 r = kRotX(kSpin.x);
-  if (kWheel.w > 1.5) r = kRotY(kSpin.y) * r;
+  // (1 a rear wheel, 2 a front one: they roll. 3 a rear knuckle, 4 a front one -- the brake, the
+  // spring's foot, the arm's outer end: they go with their wheel but do not roll. Front ones steer.)
+  float f = kWheel.w;
+  mat3 r = f < 2.5 ? kRotX(kSpin.x) : mat3(1.0);
+  if (abs(f - 2.0) < 0.5 || f > 3.5) r = kRotY(kSpin.y) * r;
   return r;
 }
 mat3 kUnsway() { return kRotZ(-kSway.z) * kRotX(-kSway.y); }
@@ -997,7 +1085,7 @@ export const LAMPS = {
   sonata: { head: [0.632, 0.753, 0.22, 0.16], tail: [0.553, 0.955, 0.42, 0.17] },
   glk: { head: [0.645, 0.78, 0.32, 0.23], tail: [0.713, 0.93, 0.28, 0.27] },
   frontier: { head: [0.72, 1.12, 0.36, 0.2], tail: [0.865, 1.13, 0.11, 0.34] },
-  promaster: { head: [0.597, 1.072, 0.33, 0.17], tail: [0.922, 1.203, 0.17, 0.6] },
+  promaster: { head: [0.597, 1.072, 0.33, 0.17], tail: [0.922, 1.203, 0.17, 0.6], plate: [0.47, 0.62] },
   e450: { head: [0.87, 0.92, 0.24, 0.3], tail: [1.1, 1.05, 0.16, 0.3] },
   cuore: { head: [0.567, 0.836, 0.28, 0.22], tail: [0.638, 1.125, 0.2, 0.6] },
   jeep: { head: [0.56, 0.92, 0.2, 0.2], tail: [0.688, 1.1, 0.17, 0.12] },
@@ -1019,7 +1107,7 @@ export const BLINKER = { w: 0.12, h: 0.08, in_m: 0.06, out_m: 0.008 };
 //: entry: a card a third of its width out, half its height up, as before, and no shells.
 //: ``geometries``: all its parts, glass too (a lamp's lens is glass: without it the rays went
 //: through the Frontier's lenses to the reflectors 11 cm inside, behind their bezels).
-export const LAMP_SHELL = { across: 6, up: 4, lift_m: 0.006, gap_m: 0.12 };
+export const LAMP_SHELL = { across: 9, up: 6, lift_m: 0.006, gap_m: 0.12 };
 export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
   const spec = LAMPS[id] || null, ray = new THREE.Raycaster(), out = [];
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -1040,7 +1128,7 @@ export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
     geo.computeBoundingSphere();
     return { mesh: new THREE.Mesh(geo, material), zEnd };
   };
-  const shells = { head: [], tail: [] };
+  const shells = { head: [], tail: [] }, shellUv = { head: [], tail: [] }, plates = [];
   for (const end of [-1, 1]) {
     const { mesh, zEnd } = endOf(end);
     const cast = (x, y) => { ray.set(new THREE.Vector3(x, y, zEnd + end * 1), new THREE.Vector3(0, 0, -end)); return ray.intersectObject(mesh, false)[0] || null; };
@@ -1065,9 +1153,10 @@ export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
         for (let j = 0; j < S.up; j += 1) for (let i = 0; i < S.across; i += 1) {
           const x = side * (at[0] + (i / (S.across - 1) - 0.5) * at[2]), y = at[1] + (j / (S.up - 1) - 0.5) * at[3];
           const g = cast(x, y);
-          grid.push(g ? [x, y, g.point.z + end * S.lift_m] : null);
+          // (Each point with where it is across the lamp, 0 to 1 from its outer edge, and the lamp's size.)
+          grid.push(g ? [x, y, g.point.z + end * S.lift_m, i / (S.across - 1), j / (S.up - 1), at[2], at[3]] : null);
         }
-        const into = shells[end < 0 ? "head" : "tail"];
+        const into = shells[end < 0 ? "head" : "tail"], intoUv = shellUv[end < 0 ? "head" : "tail"];
         for (let j = 0; j + 1 < S.up; j += 1) for (let i = 0; i + 1 < S.across; i += 1) {
           const q = [grid[j * S.across + i], grid[j * S.across + i + 1], grid[(j + 1) * S.across + i + 1], grid[(j + 1) * S.across + i]];
           if (q.some((c) => !c)) continue;
@@ -1075,7 +1164,7 @@ export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
           // (A step bigger than the lamp's own rake allows is a gap -- the lamp's edge, a bezel --
           // not lamp: as steep a lamp as the Porsche's falls 3.5 cell-widths for one across.)
           if (Math.max(...zs) - Math.min(...zs) > Math.max(S.gap_m, 3.5 * Math.max(at[2] / (S.across - 1), at[3] / (S.up - 1)))) continue;
-          into.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+          for (const c of [q[0], q[1], q[2], q[0], q[2], q[3]]) { into.push(c[0], c[1], c[2]); intoUv.push(side > 0 ? c[3] : 1 - c[3], c[4], c[5], c[6]); }
         }
         // Its turn signal at its outer edge: on the surface there, a little proud of the shell.
         const ox = side * (at[0] + at[2] / 2 - BLINKER.in_m), edge = cast(ox, at[1]) || hit;
@@ -1084,18 +1173,150 @@ export function vehicleLampAnchors(THREE, geometries, [w, h, l], id = null) {
       }
       out.push({ head: end < 0, side, matrix, lit, blink });
     }
+    // Its number plate, in the middle of the end, upright, just proud of the bodywork there.
+    // (Tried a little off the middle and up and down too: a model's two halves can leave a seam
+    // down its middle that a ray slips through, and a recess's lip can stop one.)
+    let py = plateHeight(spec, end, h), ph = null;
+    for (const dy of [0, 0.05, -0.05, 0.1, -0.1, 0.16]) {
+      for (const dx of [0, 0.03, -0.03, 0.08]) { const hit = cast(dx, py + dy); if (hit && Math.abs(hit.point.z - zEnd) < 0.75) { ph = hit; break; } }
+      if (ph) { py += dy; break; }
+    }
+    if (ph) {
+      plates.push({ head: end < 0, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, py, ph.point.z + end * PLATE.out_m),
+        new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(end, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, end))), new THREE.Vector3(1, 1, 1)) });
+    }
     mesh.geometry.dispose();
   }
-  const shellOf = (list) => {
+  const shellOf = (list, uv) => {
     if (!list.length) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(list, 3));
+    geo.setAttribute("kLamp", new THREE.Float32BufferAttribute(uv, 4));
     geo.computeBoundingSphere();
     return geo;
   };
-  out.head = shellOf(shells.head); out.tail = shellOf(shells.tail);
+  out.head = shellOf(shells.head, shellUv.head); out.tail = shellOf(shells.tail, shellUv.tail); out.plates = plates;
   material.dispose();
   return out;
+}
+
+//: Where a body's number plates are: LAMPS' ``plate`` [front, rear] heights where it has them,
+//: else a little under its headlamps in front and under its tail lamps behind.
+function plateHeight(spec, end, h) {
+  if (spec?.plate) return spec.plate[end < 0 ? 0 : 1];
+  const lamp = spec?.[end < 0 ? "head" : "tail"];
+  return lamp ? Math.max(0.3, Math.min(0.95, lamp[1] - (end < 0 ? 0.3 : 0.24))) : Math.min(0.6, h * 0.35);
+}
+
+//: The lamps' own lens (vehicleLampAnchors' shells): drawn by day as glass over chrome and dark
+//: reflectors -- a headlamp's two projector eyes in their chrome rings and the strip of its day
+//: light along the top, a tail lamp's red bars -- and at night (``kLit`` 1) lit. ``kLamp``: where
+//: a point is across its lamp (0 to 1, from its outer edge) and the lamp's size in metres.
+export function lampShellMaterial(THREE, tail = false) {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const uniforms = { kLit: { value: 0 } };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.kLit = uniforms.kLit;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 kLamp;\nvarying vec4 vKLamp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKLamp = kLamp;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
+uniform float kLit;
+varying vec4 vKLamp;
+vec3 kLens(vec4 l) {
+  vec2 m = l.xy * l.zw;                       // metres across and up
+  float edge = min(min(m.x, l.z - m.x), min(m.y, l.w - m.y));
+  float bezel = 1.0 - smoothstep(0.008, 0.02, edge);
+#ifdef KLAMP_TAIL
+  float bar = step(0.5, fract(m.y / 0.045));
+  vec3 day = mix(vec3(0.20, 0.018, 0.016), vec3(0.42, 0.04, 0.035), bar);
+  vec3 lit = mix(vec3(0.9, 0.05, 0.04), vec3(1.7, 0.1, 0.07), bar);
+  return mix(mix(day, lit, kLit), vec3(0.04), bezel);
+#else
+  float r = min(0.4 * l.w, 0.055);
+  vec2 a = vec2(l.z * 0.3, l.w * 0.45), b = vec2(l.z * 0.62, l.w * 0.45);
+  float d = min(length(m - a), length(m - b));
+  float eye = 1.0 - smoothstep(r * 0.62, r * 0.7, d), ring = (1.0 - smoothstep(r * 0.92, r, d)) - eye;
+  float drl = step(l.w * 0.8, m.y) * step(m.y, l.w * 0.9) * step(0.02, m.x) * step(m.x, l.z - 0.02);
+  vec3 day = vec3(0.16, 0.17, 0.19) + vec3(0.5, 0.52, 0.55) * ring + vec3(0.32, 0.33, 0.35) * eye;
+  vec3 lit = vec3(0.35, 0.36, 0.38) + vec3(1.8, 1.72, 1.5) * eye + vec3(0.6) * ring;
+  vec3 c = mix(day, lit, kLit) + vec3(0.8, 0.86, 0.95) * drl * (0.55 + 0.6 * kLit);
+  return mix(c, vec3(0.03), bezel);
+#endif
+}`).replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = kLens(vKLamp);");
+  };
+  if (tail) m.defines = { KLAMP_TAIL: "" };
+  m.customProgramCacheKey = () => `kerbside-lamp-${tail ? "tail" : "head"}-1`;
+  m.userData.uniforms = uniforms;
+  m.toneMapped = false;
+  return m;
+}
+
+// ---- number plates -------------------------------------------------------------------------------
+//
+// California's: 12 by 6 inches, seven characters (a figure, three letters, three figures: 8ABC123).
+// Three designs, each car keeping its own: today's white with the red "California" script (most),
+// the black reissue with gold letters, and the old blue with yellow. One atlas of them all
+// (plateAtlas); each car's cell from its id (plateCell), so it keeps its plate as it drives.
+export const PLATE = { w: 0.305, h: 0.152, d: 0.008, out_m: 0.01, cols: 12, rows: 9, per_design: 36,
+  designs: [
+    { name: "white", share: 76, ground: "#f4f3ee", script: "#b8232a", text: "#1d2b6b", word: "California", italic: true },
+    { name: "black", share: 14, ground: "#141414", script: "#e4b54a", text: "#e4b54a", word: "CALIFORNIA", italic: false },
+    { name: "blue", share: 10, ground: "#1d3a8a", script: "#f1c21b", text: "#f1c21b", word: "CALIFORNIA", italic: false },
+  ] };
+const PLATE_LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ"; // (no I, O or Q: California leaves them off)
+//: A plate's characters: seven, from ``seed`` (a figure, three letters, three figures).
+export function plateText(seed) {
+  let u = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
+  const next = () => (u = (u * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 3; i += 1) next();
+  const fig = () => String(Math.floor(next() * 10)), let_ = () => PLATE_LETTERS[Math.floor(next() * PLATE_LETTERS.length)];
+  return `${1 + Math.floor(next() * 9)}${let_()}${let_()}${let_()}${fig()}${fig()}${fig()}`;
+}
+//: (A whole number from a car's id, whatever it is.)
+function idHash(id) { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+//: A car's plate: its design (by PLATE.designs' shares) and which of that design's plates.
+export function plateOf(id) {
+  const h = idHash(id), total = PLATE.designs.reduce((a, d) => a + d.share, 0);
+  let u = (h % 1000) / 1000 * total, design = 0;
+  for (; design < PLATE.designs.length - 1; design += 1) { u -= PLATE.designs[design].share; if (u < 0) break; }
+  return { design, number: (h >>> 10) % PLATE.per_design };
+}
+//: Its cell in the atlas.
+export const plateCell = (id) => { const p = plateOf(id); return p.design * PLATE.per_design + p.number; };
+//: The atlas: every design's plates, PLATE.cols across. ``doc``: a document to draw it in.
+export function plateAtlas(THREE, doc = globalThis.document) {
+  const cw = 256, ch = 128, canvas = doc.createElement("canvas");
+  canvas.width = cw * PLATE.cols; canvas.height = ch * PLATE.rows;
+  const g = canvas.getContext("2d");
+  PLATE.designs.forEach((d, di) => {
+    for (let k = 0; k < PLATE.per_design; k += 1) {
+      const cell = di * PLATE.per_design + k, x = (cell % PLATE.cols) * cw, y = Math.floor(cell / PLATE.cols) * ch;
+      g.fillStyle = "#9aa0a6"; g.fillRect(x, y, cw, ch);
+      g.fillStyle = d.ground; g.beginPath(); g.roundRect(x + 3, y + 3, cw - 6, ch - 6, 10); g.fill();
+      g.strokeStyle = d.name === "white" ? "#c9c9c4" : d.script; g.lineWidth = 3; g.stroke();
+      g.fillStyle = d.script; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = `${d.italic ? "italic " : ""}bold 26px ${d.italic ? "Georgia, serif" : "Arial, sans-serif"}`;
+      g.fillText(d.word, x + cw / 2, y + 24);
+      g.fillStyle = d.text; g.font = "bold 62px 'Arial Narrow', Arial, sans-serif";
+      g.fillText(plateText(cell * 7919 + 13), x + cw / 2, y + 78, cw - 24);
+      // (The bolt holes and the dealer's frame at the foot.)
+      g.fillStyle = "rgba(0,0,0,0.35)"; for (const bx of [44, cw - 44]) { g.beginPath(); g.arc(x + bx, y + 14, 4, 0, 6.3); g.fill(); }
+    }
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+  return texture;
+}
+//: A number plate's material: the atlas, each instance's cell from its ``kPlate``.
+export function plateMaterial(THREE, atlas) {
+  const m = new THREE.MeshLambertMaterial({ map: atlas });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float kPlate;")
+      .replace("#include <uv_vertex>", `#include <uv_vertex>
+vMapUv = (vec2(mod(kPlate, ${PLATE.cols}.0), ${PLATE.rows}.0 - 1.0 - floor(kPlate / ${PLATE.cols}.0)) + uv) / vec2(${PLATE.cols}.0, ${PLATE.rows}.0);`);
+  };
+  m.customProgramCacheKey = () => "kerbside-plate-1";
+  return m;
 }
 
 //: A fleet part's material. ``standard``: the lit, shinier one (your own car, near the camera);

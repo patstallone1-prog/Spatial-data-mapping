@@ -56,7 +56,13 @@ async function shoot({ id = "civic", lod = "full", set = "round", paint = 0.37, 
   if (lamps) {
     const dims = bodyDims(body), lightGeo = new THREE.BoxGeometry(1, 1, 0.02), blinkGeo = new THREE.BoxGeometry(V.BLINKER.w, V.BLINKER.h, 0.03);
     const anchors = V.vehicleLampAnchors(THREE, parts.map((p) => p.geometry), dims, body.id);
-    for (const [geo, colour] of [[anchors.head, 0xfff6d8], [anchors.tail, 0xff2a1f]]) if (geo) scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+    const lit = Number(q.get("night") || 0);
+    for (const [geo, tail] of [[anchors.head, false], [anchors.tail, true]]) if (geo) { const m = V.lampShellMaterial(THREE, tail); m.userData.uniforms.kLit.value = lit; scene.add(new THREE.Mesh(geo, m)); }
+    const plateGeo = new THREE.BoxGeometry(V.PLATE.w, V.PLATE.h, V.PLATE.d), plateMat = V.plateMaterial(THREE, V.plateAtlas(THREE));
+    const plates = new THREE.InstancedMesh(plateGeo, plateMat, 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(2), 1);
+    plateGeo.setAttribute("kPlate", cell);
+    anchors.plates.forEach((pl, i) => { plates.setMatrixAt(i, pl.matrix); cell.setX(i, V.plateCell(q.get("plate") || body.id)); });
+    plates.count = anchors.plates.length; scene.add(plates);
     for (const a of anchors) {
       if (!anchors.head) { const m = new THREE.Mesh(lightGeo, new THREE.MeshBasicMaterial({ color: a.head ? 0xfff6d8 : 0xff2a1f, toneMapped: false })); m.matrixAutoUpdate = false; m.matrix.copy(a.lit); scene.add(m); }
       if (a.blink) { const b = new THREE.Mesh(blinkGeo, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false })); b.matrixAutoUpdate = false; b.matrix.copy(a.blink); scene.add(b); }
