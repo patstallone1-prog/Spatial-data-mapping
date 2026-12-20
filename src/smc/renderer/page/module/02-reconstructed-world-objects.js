@@ -2741,6 +2741,9 @@ if (TERRAIN_FRAME) {
 globalThis.kerbsideWaterSample = {
   seaY: SEA_Y,
   isSea: (x, z) => overWaterAt(x, z) && inlandWaterAt(x, z) !== 1,
+  // Ground at the sea's level: where the shore really is (the map's water beyond the survey is
+  // the coarse atlas's); the exporter keeps only what joins the sea.
+  isLow: (x, z) => inlandWaterAt(x, z) !== 1 && terrainHeightAt(x, z) <= SEA_Y + 0.25,
   inland: () => INLAND_WATER.map((w) => ({ level: w.level, rings: w.rings || [], name: w.name || null })),
 };
 // Inland water at its own shape and level, one mesh for the region (INLAND_WATER).

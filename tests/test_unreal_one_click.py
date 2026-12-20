@@ -41,10 +41,11 @@ def _batch(root: Path, name: str, tiles: list[tuple[int, int]], area: float = 10
                         "rooms": {"file": f"rooms/tile_{ix}_{iz}.glb", "bytes": len(glb), "sha256": _sha(glb[::-1])},
                         "extras": {"file": f"extras/tile_{ix}_{iz}.json", "sha256": _sha(b"{}")}})
     (d / "lanes.json").write_text('{"lanes": []}')
+    (d / "water.json").write_text('{"bodies": []}')
     manifest = {"schema_version": 2, "region": "sf-corridor", "tile_m": 250, "frame": {"mid_lon": -122.4},
                 "renderer_sha256": "r1", "degenerate_dropped": 2, "duplicate_faces_dropped": 1,
                 "rooms": {"rooms": 3, "room_triangles": 12000}, "surfaces": {"road": 5, "inside:bedroom": 2},
-                "lanes": {"file": "lanes.json"}, "tiles": entries,
+                "lanes": {"file": "lanes.json"}, "water": {"file": "water.json"}, "tiles": entries,
                 "ground_layers": {"contract": "c", "catalogue_version": 1, "up": "y", "stack_m": 0.01, "height_m": [0, 5],
                                   "stacked_ground_triangles": 1, "paint_rvt_triangles": 2, "paint_geometry_triangles": 3,
                                   "surfaces": {"road": {"layer": "ground", "archetype": "ground.road", "terrain": True, "offset": [0, 0],
@@ -83,7 +84,12 @@ def test_batches_from_different_pages_or_layering_refuse_to_merge(tmp_path):
 
 def _publish(tmp_path: Path) -> tuple[Path, str, Path]:
     """An export published as upload_world --unreal lays it out, under a served folder."""
-    export = merge_exports.merge([_batch(tmp_path, "b1", [(0, 0), (1, 0)])], tmp_path / "export") and tmp_path / "export"
+    export = tmp_path / "export"
+    merged = merge_exports.merge([_batch(tmp_path, "b1", [(0, 0), (1, 0)])], export)
+    assert "water" not in merged  # a batch's water is not the district's: traced after the merge
+    (export / "water.json").write_text('{"bodies": []}')
+    merged["water"] = {"file": "water.json"}
+    (export / "manifest.json").write_text(json.dumps(merged))
     version, files, listing, pointer = upload_world.plan_unreal(export, "marina-unreal")
     served = tmp_path / "served"
     for key, path, _ctype, _cache in files:
@@ -100,7 +106,7 @@ def test_unreal_publish_lists_every_file_with_its_hash(tmp_path):
     _v, files, listing, pointer = upload_world.plan_unreal(export, "marina-unreal")
     index = json.loads(listing)["files"]
     assert {key for key, *_ in files} == {f"world/marina-unreal/blobs/{f['sha256']}" for f in index}
-    assert {f["path"] for f in index} >= {"manifest.json", "lanes.json", "tiles/tile_0_0.glb", "rooms/tile_1_0.glb", "extras/tile_0_0.json"}
+    assert {f["path"] for f in index} >= {"manifest.json", "lanes.json", "water.json", "tiles/tile_0_0.glb", "rooms/tile_1_0.glb", "extras/tile_0_0.json"}
     assert pointer["files_sha256"] == _sha(listing) and pointer["version"] == version
     assert all(f["sha256"] == _sha((export / f["path"]).read_bytes()) for f in index)
 
@@ -269,6 +275,7 @@ def test_water_setup_makes_the_bay_an_ocean_with_waves_and_ponds_lakes():
 
 def test_the_page_hands_its_water_to_the_export():
     page = (ROOT / "src/smc/renderer/page/module/02-reconstructed-world-objects.js").read_text()
+    assert "isLow: (x, z) => inlandWaterAt(x, z) !== 1 && terrainHeightAt(x, z) <= SEA_Y + 0.25" in page
     assert "globalThis.kerbsideWaterSample = {" in page and "isSea: (x, z) => overWaterAt(x, z) && inlandWaterAt(x, z) !== 1" in page
     exporter = (UNREAL / "export_tiles.mjs").read_text()
     assert 'flag("--water-only", null)' in exporter and "writeWater(OUT, manifest.tiles, manifest);" in exporter

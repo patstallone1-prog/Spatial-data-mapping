@@ -111,14 +111,63 @@ const round = (v) => Math.round(v * 100) / 100;
 
 //: Unreal's water bodies for an area. `isSea(x, z)`: the page's sea there (not a pond);
 //: `inland`: [{ level, rings: [[[x, z], ...]], name }]; `seaY`: the sea's surface.
-export function waterBodies({ isSea, inland = [], seaY }, bounds, { step = 2, tolerance = 1.0, minArea = 150 } = {}) {
+/** Water cells grown by `cells` in every direction (a square: rows, then columns). */
+function grown(grid, nx, nz, cells) {
+  let from = grid;
+  for (const along of ["row", "column"]) {
+    const to = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
+      if (!from[j * nx + i]) continue;
+      for (let d = -cells; d <= cells; d += 1) {
+        const ii = along === "row" ? i + d : i, jj = along === "row" ? j : j + d;
+        if (ii >= 0 && ii < nx && jj >= 0 && jj < nz) to[jj * nx + ii] = 1;
+      }
+    }
+    from = to;
+  }
+  return from;
+}
+
+/**
+ * The water bodies over `bounds` ([x0, z0, x1, z1], metres). `grow` (metres) widens the sea
+ * into the land: the page's sea test is coarser than its seawalls, and a shore that stops short
+ * leaves the seabed bare at the wall, while water under the land is hidden by the land above it.
+ */
+/** The cells of `low` joined (four ways) to a cell of `seed`: the sea, and the ground at its level that meets it. */
+function joined(seed, low, nx, nz) {
+  const out = new Uint8Array(nx * nz), stack = [];
+  for (let k = 0; k < seed.length; k += 1) if (seed[k]) { out[k] = 1; stack.push(k); }
+  while (stack.length) {
+    const k = stack.pop(), i = k % nx, j = (k - i) / nx;
+    for (const [ii, jj] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+      const n = jj * nx + ii;
+      if (ii >= 0 && ii < nx && jj >= 0 && jj < nz && !out[n] && low[n]) { out[n] = 1; stack.push(n); }
+    }
+  }
+  return out;
+}
+
+export function waterBodies({ isSea, isLow = null, inland = [], seaY }, bounds, { step = 2, tolerance = 1.0, minArea = 150, grow = 0 } = {}) {
   const [x0, z0, x1, z1] = bounds;
   const nx = Math.max(1, Math.ceil((x1 - x0) / step)), nz = Math.max(1, Math.ceil((z1 - z0) / step));
   const grid = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
     grid[j * nx + i] = isSea(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step) ? 1 : 0;
   }
-  const loops = marchingLoops((i, j) => grid[j * nx + i] === 1, nx, nz, x0 + step / 2, z0 + step / 2, step);
+  let wetGrid = grid;
+  if (isLow) {
+    const low = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
+      low[j * nx + i] = isLow(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step) ? 1 : 0;
+    }
+    // The sea is the ground at its level that joins it; where the map says water but the ground
+    // stands above the sea (a pier, a seawall's top) it is land.
+    const wet = new Uint8Array(nx * nz);
+    for (let k = 0; k < wet.length; k += 1) wet[k] = grid[k] && low[k];
+    wetGrid = joined(wet, low, nx, nz);
+  }
+  const sea0 = grow > 0 ? grown(wetGrid, nx, nz, Math.round(grow / step)) : wetGrid;
+  const loops = marchingLoops((i, j) => sea0[j * nx + i] === 1, nx, nz, x0 + step / 2, z0 + step / 2, step);
   // Outer shores only (counter-clockwise round water); a hole is land in the water -- a pier's
   // footprint, a breakwater -- which the land's own meshes stand on.
   const sea = loops.map((l) => ({ loop: l, area: signedArea(l) })).filter((l) => l.area >= minArea);

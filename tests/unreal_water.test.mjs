@@ -43,3 +43,15 @@ test("a shore is simplified within its tolerance", () => {
   assert.ok(fewer.length < 60 && fewer.length > 12);
   assert.ok(Math.abs(signedArea(fewer) - signedArea(circle)) / signedArea(circle) < 0.02);
 });
+
+test("the shore is where the ground meets the sea, not the coarse map; low ground apart from it is no sea", () => {
+  // The map's sea is a coarse block (z < 30); the ground is at sea level to z < 42, and a hollow
+  // inland (60..70) is low too but does not join the sea.
+  const bodies = waterBodies({
+    isSea: (x, z) => z < 30,
+    isLow: (x, z) => z < 42 || (x > 60 && x < 70 && z > 60 && z < 70),
+    seaY: 0, inland: [],
+  }, [0, 0, 100, 100], { step: 2 });
+  assert.equal(bodies.length, 1);
+  assert.ok(Math.abs(bodies[0].area_m2 - 100 * 42) < 150, String(bodies[0].area_m2));
+});
