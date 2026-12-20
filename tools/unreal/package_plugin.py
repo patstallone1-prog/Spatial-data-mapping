@@ -33,9 +33,9 @@ VERSION = "1.0.0"
 #: The importer and what it imports; each runs in Unreal's own Python from Content/Python.
 BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setup.py", "lighting_setup.py",
            "interiors_setup.py", "vegetation_setup.py", "cesium_setup.py", "crowd_setup.py", "foliage_setup.py",
-           "weather_setup.py", "water_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py"]
+           "weather_setup.py", "water_setup.py", "cars_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py"]
 #: Engine plugins the importer and the runtime need; listed in the descriptor, enabled with it.
-NEEDS = ["CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water"]
+NEEDS = ["CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water", "ChaosVehiclesPlugin"]
 SOURCE_SUFFIXES = {".h", ".cpp", ".cs"}
 
 

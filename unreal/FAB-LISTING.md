@@ -12,6 +12,11 @@ presses **Install to Engine**, enables it, and the Marina installs itself.
 * The plugin is small (about 150 KB). The world (about 2 GB) is downloaded from Kerbside's store
   on **Install the Marina**, every file checked against its published hash; Fab's own size limit
   (15 GB) is not the reason, keeping one world for the plugin and the app is.
+* Traffic is Chaos vehicles from **City Sample Vehicles** (free on Fab, Epic's) and the
+  Vehicle template's sports car. Neither is in the plugin -- their licence is Epic's, for
+  Unreal projects -- so the listing says: *"Traffic: add City Sample Vehicles (free, Fab) and the
+  Vehicle content pack to your project; without them the city has no cars."* The plugin needs
+  the engine's own ChaosVehiclesPlugin, listed in its descriptor.
 * Fab compiles the plugin itself for each engine version you tick, and returns it to draft with
   a log if a build fails. Test on Laurence's MacBook first (TEST-MAC.md).
 

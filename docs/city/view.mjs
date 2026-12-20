@@ -51,7 +51,7 @@ import { createCourtSession } from "./court-session.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
-import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass } from "./vehicles.mjs";
+import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, carMotion, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
 import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
@@ -1182,17 +1182,20 @@ diffuseColor.rgb *= kbCloth;`);
       const full = level === "full", key = `body:${file}${livery ? `:${livery.key}` : ""}${ghost ? ":ghost" : ""}`;
       if (!fleet.has(key)) {
         const cap = ghost ? 1 : full ? 4 : kind === "bus" || kind === "box_truck" ? 40 : kind === "ambulance" ? 8 : MAX_CARS;
+        // Each car's wheels and springs (vehicles.mjs carMotion): two numbers a car, one pair of
+        // attributes all this body's parts read.
+        const motion = wheelMotionAttributes(THREE, cap);
         const meshes = parts.map((part) => {
           let material = fleetMaterial(THREE, part, { standard: full, livery });
           if (ghost) { material = material.clone(); material.transparent = true; material.opacity = part.glass ? 0.18 : 0.42; material.depthWrite = false; }
-          const mesh = instanced(part.geometry, material, cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}${ghost ? "-ghost" : ""}`);
+          const mesh = instanced(withMotion(THREE, part.geometry, motion), material, cap, `city-traffic-${body.id}-${level}-${part.name}${livery ? `-${kind}` : ""}${ghost ? "-ghost" : ""}`);
           mesh.castShadow = !part.glass && !ghost; if (part.glass || ghost) mesh.renderOrder = 2;
           mesh.userData.surface = carSurface(part.name);
           return { mesh, tint: part.tint, glass: part.glass };
         });
         // Where its driver sits, read off its own windscreen (vehicles.mjs seatFromGlass).
         const dims = bodyDims(body), seat = seatFromGlass(parts, dims, kind);
-        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims, livery: Boolean(livery), seat });
+        fleet.set(key, { parts: meshes, cap, n: 0, fleet: true, dims, livery: Boolean(livery), seat, body: body.id, motion, rig: parts.wheels || null });
       }
       return fleet.get(key);
     }
@@ -1225,7 +1228,8 @@ diffuseColor.rgb *= kbCloth;`);
     mesh.setMatrixAt(mesh.count++, SHADE_M); mesh.instanceMatrix.needsUpdate = true;
   };
   const wheel = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12).rotateZ(Math.PI / 2).translate(0, 0.33, 0);
-  const lightGeo = new THREE.BoxGeometry(0.22, 0.12, 0.02);
+  // (A unit square: each lamp is scaled to its own (vehicles.mjs LAMPS).)
+  const lightGeo = new THREE.BoxGeometry(1, 1, 0.02);
   // Somebody is driving: in every car near you that is not parked, a driver from the waist up
   // behind the glass -- shoulders and a head, in their own clothes' colour. That is all a
   // driver is from the street, and for the partial people (the commuters: fleet.mjs
@@ -1241,11 +1245,18 @@ diffuseColor.rgb *= kbCloth;`);
   const headLights = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xfff6d8 }), MAX_CARS * 2);
   const tailLights = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xc0261f }), MAX_CARS * 2);
   for (const l of [headLights, tailLights]) { l.count = 0; l.frustumCulled = false; l.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(l); }
+  //: A body's lamps moulded onto it (vehicles.mjs vehicleLampAnchors: its ``head`` and ``tail``
+  //: shells), one instanced mesh an end, made the first night its lamps are lit.
+  const SHELL_MAT = { head: new THREE.MeshBasicMaterial({ color: 0xfff6d8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    tail: new THREE.MeshBasicMaterial({ color: 0xc0261f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }) };
+  const shellsOf = (f) => f.shells || (f.shells = {
+    head: f.lamps.head ? instanced(f.lamps.head, SHELL_MAT.head, f.cap, `city-lamps-${f.body}-head`) : null,
+    tail: f.lamps.tail ? instanced(f.lamps.tail, SHELL_MAT.tail, f.cap, `city-lamps-${f.body}-tail`) : null, nh: 0, nt: 0 });
   //: The traffic's turn signals (fleet.mjs: before a lane change, a merge and a turn): an amber
   //: lamp at the front and back corner on the side it is going, flashing at about 1.5 a second,
   //: day and night. Front -z, right +x.
   const BLINK_HZ = 1.5;
-  const blinkers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false }), MAX_CARS * 2);
+  const blinkers = new THREE.InstancedMesh(new THREE.BoxGeometry(BLINKER.w, BLINKER.h, 0.03), new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false }), MAX_CARS * 2);
   blinkers.name = "city-turn-signals"; blinkers.count = 0; blinkers.frustumCulled = false; blinkers.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(blinkers);
   // A taxi's roof sign (vehicles.mjs TAXI_SIGN): a box lettered TAXI front and back, lit from
   // inside (its own light: brighter at night, by a uniform, not a new program).
@@ -1949,7 +1960,18 @@ diffuseColor.rgb *= kbCloth;`);
   //: Whether a car's body has loaded at a level the traffic draws it at (vehicles.mjs bodyOf): one
   //: not yet loaded is not drawn, and is not let into the traffic near you until it is.
   const bodyLoaded = (v) => v.bike || v.model === "bike" || Boolean(fleetOf(v.model, v.shade, MODERATE) || fleetOf(v.model, v.shade, FULL));
+  // Each car's wheels and springs (vehicles.mjs carMotion), by its id; forgotten once it has not
+  // been drawn for five seconds (it comes back at rest).
+  const motions = new Map(), SWAY_M = new THREE.Matrix4();
+  let drawClock = 0, motionSweep = 0;
+  const motionOf = (id) => { let s = motions.get(id); if (!s) { s = {}; motions.set(id, s); } s.seen = drawClock; return s; };
+  const forgetMotions = () => {
+    if (drawClock - motionSweep < 5) return;
+    motionSweep = drawClock;
+    for (const [id, s] of motions) if (drawClock - s.seen > 5) motions.delete(id);
+  };
   function drawCars(list, night) {
+    drawClock = performance.now() / 1000;
     // (A model's lamps are found on its body once, by rays: ~46 ms each, so one model a frame --
     // at dusk every model in view was found in the same frame, 2026-12-01.)
     let n = 0, heads = 0, tails = 0, blinks = 0, taxis = 0, lampsFound = 0;
@@ -1961,6 +1983,7 @@ diffuseColor.rgb *= kbCloth;`);
     // may hit you or anyone. A car you cannot see struck the owner, 2026-12-14.)
     if (!standIn) { undrawnCars.clear(); for (const q of inView) undrawnCars.add(q.v.id); listedCars.clear(); for (const v of list) listedCars.add(v.id); }
     carShade.count = 0; carShade.instanceMatrix.needsUpdate = true;
+    for (const f of fleet.values()) if (f.shells) f.shells.nh = f.shells.nt = 0;
     carShade.material.opacity = 0.5 - 0.3 * (globalThis.__kerbsideProxyLight?.fineK?.value.x || 0);
     drawnTiers.cars = [full.length, mid.length, low.length];
     let drivers = 0;
@@ -1979,6 +2002,11 @@ diffuseColor.rgb *= kbCloth;`);
       if (v.pitch) Q.setFromEuler(TOW_E.set(v.pitch, v.yaw, 0));
       else { E.set(v.jolt || 0, v.yaw, v.wrecked ? 0.03 : 0); Q.setFromEuler(E); }
       M.compose(V.set(v.x, y + (v.lift || 0), v.z), Q, S3.set(1, 1, 1));
+      // Its wheels rolled and steered, its body on its springs (vehicles.mjs carMotion): the sway
+      // in its matrix (its lamps, signs and driver go with the body), the wheels' in their shader.
+      const still = v.parked || v.wrecked || Boolean(v.pitch);
+      const mo = !standIn && f.rig ? carMotion(motionOf(v.id), v.x, v.z, v.yaw, drawClock, f.rig, still) : null;
+      if (mo && !still) M.multiply(swayMatrix(mo, SWAY_M));
       // Marked by a crash (crash.mjs): its own body, pushed in where it was struck.
       const bent = f && !standIn && v.damage && damageLevel(v.damage) !== "new" ? wreckBody(v.id, f) : null;
       if (bent) { dentBody(bent.g, f.dims || [w, hgt, l], v.damage); bent.g.matrix.copy(M); bent.g.matrixWorldNeedsUpdate = true; bent.seen = drawNo; }
@@ -2008,33 +2036,54 @@ diffuseColor.rgb *= kbCloth;`);
       // Dented and scraped by its condition: duller, and a wreck scorched.
       if ((v.condition ?? 100) < 85) C.multiplyScalar(0.55 + 0.45 * Math.max(0, v.condition) / 85);
       if (bent) { for (const o of bent.g.children) if (o.userData.tint) { o.setColorAt(0, C); o.instanceColor.needsUpdate = true; } }
-      else { for (const part of f.parts) if (part.tint) part.mesh.setColorAt(f.n, C); f.n += 1; }
+      else {
+        for (const part of f.parts) if (part.tint) part.mesh.setColorAt(f.n, C);
+        if (mo) { f.motion.spin.setXY(f.n, mo.spin, mo.steer); if (still) f.motion.sway.setXYZ(f.n, 0, 0, 0); else f.motion.sway.setXYZ(f.n, mo.heave, mo.pitch, mo.roll); }
+        else { f.motion.spin.setXY(f.n, 0, 0); f.motion.sway.setXYZ(f.n, 0, 0, 0); }
+        f.n += 1;
+      }
       if (v.model === "taxi" && tier !== LOW && taxis < TAXI_SIGNS && !v.wrecked) {
         taxiSign.mesh.setMatrixAt(taxis++, RM.multiplyMatrices(M, TM.makeTranslation(0, (f.dims || CAR_DIMS.taxi)[1] + TAXI_SIGN.h / 2 - 0.01, TAXI_SIGN.z)));
       }
-      if (v.signal && blinkOn && f && tier !== LOW && blinks < MAX_CARS * 2 - 1) {
-        const sx = v.signal * (w / 2 - 0.1), sy = Math.min(1.1, hgt * 0.42);
-        blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, -l / 2 + 0.03)));
-        blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, l / 2 - 0.03)));
-      }
-      if (night && f && !f.lamps && lampsFound < 1) {
+      // Its lamps on its own body (vehicles.mjs LAMPS), found the first time they are wanted --
+      // at night, or for a turn signal -- one body a frame.
+      if ((night || v.signal) && f && !f.lamps && lampsFound < 1 && tier !== LOW) {
         lampsFound += 1;
-        f.lamps = vehicleLampAnchors(THREE, f.parts.filter((p) => !p.mesh.material.transparent).map((p) => p.mesh.geometry), f.dims || [w, hgt, l]);
+        f.lamps = vehicleLampAnchors(THREE, f.parts.map((p) => p.mesh.geometry), f.dims || [w, hgt, l], f.body);
       }
-      if (night && f?.lamps) {
+      if (v.signal && blinkOn && f && tier !== LOW) {
+        const own = f.lamps?.filter((lamp) => lamp.blink && lamp.side === Math.sign(v.signal));
+        if (own?.length) { for (const lamp of own) if (blinks < MAX_CARS * 2) blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, lamp.blink)); }
+        else if (blinks < MAX_CARS * 2 - 1) {
+          // (A body whose lamps are not known yet: at its corners, as before.)
+          const sx = v.signal * (w / 2 - 0.1), sy = Math.min(1.1, hgt * 0.42);
+          blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, -l / 2 + 0.03)));
+          blinkers.setMatrixAt(blinks++, RM.multiplyMatrices(M, TM.makeTranslation(sx, sy, l / 2 - 0.03)));
+        }
+      }
+      if (night && f?.lamps && (f.lamps.head || f.lamps.tail)) {
+        const sh = shellsOf(f);
+        // (A front pushed in has no headlamps left to light.)
+        if (sh.head && sh.nh < f.cap && !((v.damage?.front || 0) >= 0.3)) sh.head.setMatrixAt(sh.nh++, M);
+        if (sh.tail && sh.nt < f.cap) sh.tail.setMatrixAt(sh.nt++, M);
+      } else if (night && f?.lamps) {
         B.copy(M);
         for (const lamp of f.lamps) {
-          M.multiplyMatrices(B, lamp.matrix);
+          M.multiplyMatrices(B, lamp.lit);
           // (A front pushed in has no headlamps left to light.)
           if (lamp.head && heads < MAX_CARS * 2 && !((v.damage?.front || 0) >= 0.3)) headLights.setMatrixAt(heads++, M);
           if (!lamp.head && tails < MAX_CARS * 2) tailLights.setMatrixAt(tails++, M);
         }
+        M.copy(B);
       }
       n += 1;
     }
-    for (const f of fleet.values()) for (const { mesh } of f.parts) {
-      mesh.count = f.n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const f of fleet.values()) {
+      for (const { mesh } of f.parts) { mesh.count = f.n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+      if (f.motion && f.n) { f.motion.spin.needsUpdate = true; f.motion.sway.needsUpdate = true; }
+      if (f.shells) for (const [mesh, n] of [[f.shells.head, f.shells.nh], [f.shells.tail, f.shells.nt]]) if (mesh) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; }
     }
+    if (!standIn) forgetMotions();
     if (!standIn) for (const [id, wb] of wreckBodies) if (wb.seen !== drawNo) dropWreck(id);
     for (const s of signs.values()) { s.mesh.count = s.n; s.mesh.instanceMatrix.needsUpdate = true; }
     headLights.count = heads; tailLights.count = tails; headLights.instanceMatrix.needsUpdate = tailLights.instanceMatrix.needsUpdate = true;
@@ -2078,14 +2127,29 @@ diffuseColor.rgb *= kbCloth;`);
     });
     return g;
   }
+  //: A car of makeCar's, moved to (x, z) facing ``yaw``: its wheels rolled and steered and its
+  //: body on its springs, as the traffic's are (vehicles.mjs carMotion). ``still``: parked.
+  const SPRING_M = new THREE.Matrix4();
+  function carSprings(g, x, z, yaw, still = false) {
+    const sp = g?.userData?.springs;
+    if (!sp?.rig) return;
+    const mo = carMotion(sp.state, x, z, yaw, performance.now() / 1000, sp.rig, still);
+    sp.motion.spin.setXY(0, mo.spin, mo.steer); sp.motion.sway.setXYZ(0, still ? 0 : mo.heave, still ? 0 : mo.pitch, still ? 0 : mo.roll);
+    sp.motion.spin.needsUpdate = sp.motion.sway.needsUpdate = true;
+    if (still) SPRING_M.identity(); else swayMatrix(mo, SPRING_M);
+    for (const o of g.children) if (o.isInstancedMesh && o.name.startsWith("city-car-")) { o.setMatrixAt(0, SPRING_M); o.instanceMatrix.needsUpdate = true; }
+  }
   //: ``g``'s body taken off (its materials are its own; the geometry is the shared model's).
   function clearCarBody(g) {
     for (const o of [...g.children]) { o.removeFromParent(); o.material?.dispose?.(); }
   }
   function dressFull(g, model, parts, colour) {
     clearCarBody(g);
+    // Its own wheels and springs (carSprings): one car's numbers.
+    const motion = wheelMotionAttributes(THREE, 1);
+    g.userData.springs = { motion, rig: parts.wheels || null, state: {} };
     for (const part of parts) {
-      const mesh = new THREE.InstancedMesh(part.geometry, fleetMaterial(THREE, part, { standard: true, livery: liveryOf(model) }), 1);
+      const mesh = new THREE.InstancedMesh(withMotion(THREE, part.geometry, motion), fleetMaterial(THREE, part, { standard: true, livery: liveryOf(model) }), 1);
       mesh.setMatrixAt(0, M.identity());
       if (part.tint) mesh.setColorAt(0, C.set(colour));
       mesh.castShadow = !part.glass; mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -3580,7 +3644,7 @@ diffuseColor.rgb *= kbCloth;`);
     car.km += metres / 1000;
     const spec = car.spec;
     car.litres += spec.fuel === "electric" ? metres / 1000 * spec.kwh_per_100km / 100 / 1.6 : metres / 1000 * spec.l_per_100km / 100;
-    if (car.mesh) { car.mesh.position.set(car.x, p.y - ctx.standY, car.z); car.mesh.rotation.y = car.yaw; }
+    if (car.mesh) { car.mesh.position.set(car.x, p.y - ctx.standY, car.z); car.mesh.rotation.y = car.yaw; carSprings(car.mesh, car.x, car.z, car.yaw); }
     // The view behind the car: in reverse it stays behind the car's nose's way, so backing up
     // is seen as backing up.
     ctx.followYaw(car.yaw, dt);
@@ -3898,7 +3962,7 @@ diffuseColor.rgb *= kbCloth;`);
     let mesh = peerCars.get(peer.id);
     if (!c?.driving) { if (mesh) { mesh.removeFromParent(); peerCars.delete(peer.id); } peer.avatar.visible = !c?.riding; return; }
     if (!mesh || mesh.userData.model !== c.model) { mesh?.removeFromParent(); mesh = makeCar(c.model, c.colour); peerCars.set(peer.id, mesh); group.add(mesh); }
-    mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.yaw;
+    mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.yaw; carSprings(mesh, s.x, s.z, s.yaw);
     peer.avatar.visible = false;
   }
 

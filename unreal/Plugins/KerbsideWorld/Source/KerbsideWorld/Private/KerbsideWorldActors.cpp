@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
@@ -22,6 +23,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
@@ -308,6 +310,15 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     // V: through the eyes or over the shoulder. C: the next default character.
     Input->BindKey(EKeys::V, IE_Pressed, this, &AKerbsideWalker::ToggleView);
     Input->BindKey(EKeys::C, IE_Pressed, this, &AKerbsideWalker::NextCharacter);
+    // E: into the car beside you (out again is the traffic's: you are the car then).
+    Input->BindKey(EKeys::E, IE_Pressed, this, &AKerbsideWalker::UseVehicle);
+}
+
+void AKerbsideWalker::UseVehicle()
+{
+    APlayerController* Player = Cast<APlayerController>(GetController());
+    if (!Player) return;
+    for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this)) return;
 }
 
 void AKerbsideWalker::NextWeather()

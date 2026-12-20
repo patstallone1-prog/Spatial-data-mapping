@@ -23,9 +23,13 @@ Everything below is done **on Laurence's MacBook**, in Terminal, unless it says 
        git clone --depth 1 --branch main https://github.com/patstallone1-prog/Spatial-data-mapping.git ~/Kerbside
        cd ~/Kerbside
 
-   Until the one-click branch is merged, use `--branch claude/unreal-one-click-1219` instead of
-   `main`.
-5. **Check** that all three are found:
+5. **The cars** (both free; the importer finds them, and there is no traffic without them):
+   * **City Sample Vehicles**: in a browser, fab.com > search "City Sample Vehicles" (by Epic
+     Games) > **Add to My Library** (free). Then in the Epic Games Launcher > Fab Library >
+     City Sample Vehicles > **Add to Project** > Kerbside (5.8). It is about 6 GB.
+   * **The orange sports car**: open the Kerbside project, Content Browser > **Add** > **Add
+     Feature or Content Pack** > Blueprint > **Vehicle** > Add to Project. Close the editor.
+6. **Check** that all three are found:
 
        python3 tools/unreal/engine_paths.py
 
@@ -58,8 +62,14 @@ Everything below is done **on Laurence's MacBook**, in Terminal, unless it says 
      about waist deep; look down and press W to dive. Under water the view turns murky green
      and the light falls off; look up and press W to surface; swim to the shore and walk out.
    * **Night**: press K for other weather, and check the street lamps come on at dusk.
+   * **Traffic**: cars driving on the right along the streets round you, in many colours, their
+     wheels turning and bouncing over the road; nothing driving through you (they stop).
+     Walk up to one and press **E** to get in: W/S (or arrows) to drive and brake (S held at a
+     stop reverses), A/D to steer, Space the handbrake. Drive into a wall and look at the
+     dented panels. **E** again gets you out at the driver's door. Tell me which cars came out
+     the wrong kind (a van driving as a sedan): `Saved/KerbsideCars/kinds.json` lists them.
 5. Send me `~/Documents/Unreal Projects/Kerbside/Saved/KerbsideValidation/import.json` (it
-   counts what was imported, including `room_meshes` and `water`) and the Output Log if anything
+   counts what was imported, including `room_meshes`, `water` and `traffic`) and the Output Log if anything
    failed (Window > Output Log > right-click > Save).
 
 ## Or as a developer (repository scripts, no plugin)
