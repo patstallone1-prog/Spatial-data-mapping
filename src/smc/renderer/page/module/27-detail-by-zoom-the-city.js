@@ -20,7 +20,7 @@ const ZOOM_DROPS = {
     || surface === "tactile_warning" || surface === "curb_ramp" || surface === "detail" || surface === "sign",
   2: (surface) => surface === "house_window" || surface === "window" || surface === "roof_furniture"
     || surface === "furniture:billboard" || surface === "furniture:station_entrance",
-  1: (surface) => surface === "kerb" || surface === "tree_pit" || surface === "tree_pit_soil" || surface === "pebbles" || surface === "walk_underlay"
+  1: (surface) => surface === "kerb" || surface === "tree_pit" || surface === "tree_pit_soil" || surface === "pebbles" || surface === "planter" || surface === "planter_plants" || surface === "garage_sign" || surface === "walk_underlay"
     || surface === "court_line" || surface === "front_walk",
   0: (surface) => surface === "marking" || surface === "crossing_edges" || surface === "crossing"
     || surface === "bike" || surface.startsWith("tree:") || surface === "footprint"

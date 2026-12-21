@@ -260,18 +260,23 @@ const kerbGap = Math.max(...all.map(([x, outer]) => Math.abs(Math.abs(outer) - (
 const inBulb = all.filter(([x]) => x > 16 && x < 24).map(([, outer]) => Math.abs(outer));
 const inDeep = all.filter(([x]) => x > 31 && x < 35).length;
 const seen = panOf(build((x) => x >= 20));
+const widthAt = (pan, test) => at(pan).filter(([x]) => test(x)).map(([, o, i]) => Math.abs(o - i));
 process.stdout.write(JSON.stringify({kerbGap, inDeep, inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
-  width: Math.max(...all.map(([, o, i]) => Math.abs(o - i))), sides: new Set(all.map(([, o]) => Math.sign(o))).size, seenFrom: seen ? Math.min(...at(seen).map(([x]) => x)) : null,
+  width: Math.max(...all.map(([, o, i]) => Math.abs(o - i))), sides: new Set(all.map(([, o]) => Math.sign(o))).size,
+  unseen: widthAt(seen, (x) => x > 2 && x < 14), pan: widthAt(seen, (x) => x > 21 && x < 29),
   colour: panOf(build()).material.color.getHex()}));
 """)
     assert r["kerbGap"] < 0.02, "the pan's outer edge on the drawn kerb everywhere"
     assert 5.5 < r["inBulb"][0] and r["inBulb"][1] < 5.6, "round the bulb, not straight across it"
     assert r["inDeep"] == 0, "no pan out in the road where no drawn kerb is near"
     assert abs(r["width"] - 0.45) < 0.02 and r["sides"] == 2
-    assert r["seenFrom"] is not None and r["seenFrom"] >= 19.5, "none where the photograph shows none"
-    # Weathered concrete between the asphalt and the walk: a flat olive band (0x66665f) read as a
-    # strip of paint down Lombard Street's median; the page also gives it a grained, jointed map.
-    assert r["colour"] == 0x8C8A83, "the kerb's weathered concrete, not a pale band"
+    # Where the photograph shows no pan, an 8 inch strip up to the kerb (the owner, 2026-12-20);
+    # the 18 inch pan where it shows one.
+    assert r["unseen"] and all(abs(w - 0.2) < 0.02 for w in r["unseen"]), r["unseen"]
+    assert r["pan"] and all(abs(w - 0.45) < 0.02 for w in r["pan"]), r["pan"]
+    # Weathered concrete between the asphalt and the walk, warmer than the walk's squares (a flat
+    # olive band, 0x66665f, read as a strip of paint down Lombard Street's median).
+    assert r["colour"] == 0xB0A48F, "warm weathered concrete, not grey and not olive"
 
 
 def test_the_page_asks_the_photograph_before_it_lays_a_pan():

@@ -1616,6 +1616,9 @@ const frontageStats = { sides: 0, stations: 0, filled_m2: 0, bridged_m: 0, unsur
 //: The street-side stations whose footway the survey's reach stopped short of a house front
 //: (addFrontageFillSteps), for the ground pass to pave on to it (addFrontageSetbacks).
 const frontageSetbacks = [];
+//: Where a house front stands a little back from the footway, its paved strip measured at each
+//: station (the two frontage passes, module 16): the planters' places (module 25c).
+const FRONT_PLANTER_STATIONS = [];
 const frontageSetbackStats = { stations: 0, paved: 0, paved_m2: 0, lawn: 0, open: 0, bare: 0 };
 const pavedSegmentGrid = new Map();
 //: The pavement as it stood when the streets were done, for cutting the footpaths off it

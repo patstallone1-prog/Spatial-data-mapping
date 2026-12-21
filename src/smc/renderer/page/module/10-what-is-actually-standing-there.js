@@ -494,6 +494,7 @@ const homeDecalMaterial = new THREE.MeshStandardMaterial({ map: homeWindowTextur
   metalness: 0.2, envMapIntensity: 1.0 });
 nightWindows(homeDecalMaterial);   // lit at night from within, some of them (module 02)
 if (typeof facadeGlass === "function") facadeGlass(homeDecalMaterial);   // and mirrors the street at a slant
+if (typeof windowRoom === "function") windowRoom(homeDecalMaterial, { frame: "wall" });   // (its two panes marked in its picture: the room behind them)
 const homeDesignMaterials = new Map();
 function homeDesignMaterial(design) {
   if (!design) return homeDecalMaterial;
@@ -523,6 +524,7 @@ function homeDesignMaterial(design) {
   // Its glass layer (alpha 0.36) mirrors the street at a slant and grows opaque with it.
   (material.userData ||= {}).glassCoded = false;
   if (typeof facadeGlass === "function") facadeGlass(material);
+  if (typeof windowRoom === "function") windowRoom(material);   // the room behind it, its blinds or curtains
   homeDesignMaterials.set(key,material); return material;
 }
 //: The far windows' picture for a design's bars and shape, its frame drawn white and coloured per
@@ -556,6 +558,7 @@ function homeDesignTintMaterial(design) {
   });
   if (typeof nightWindows === "function") nightWindows(material);
   if (typeof facadeGlass === "function") facadeGlass(material);
+  if (typeof windowRoom === "function") windowRoom(material);
   homeTintMaterials.set(key, material);
   return material;
 }

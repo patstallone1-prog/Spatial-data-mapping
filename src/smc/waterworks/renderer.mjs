@@ -12,10 +12,10 @@ export const SIZE = {
   curbOpening: 0.95, openingH: 0.085, openingDeep: 0.12,
   grateAlong: 0.9, grateAcross: 0.46, apronAlong: 1.9, apronAcross: 0.75,
   roundGrate: 0.33, trenchAlong: 3.0, trenchAcross: 0.22, lid: 0.33,
-  gutter: 0.46, wetRun: 9.0, kerbReach: 3.5,
+  gutter: 0.46, strip: 0.2, wetRun: 9.0, kerbReach: 3.5,
 };
 const COLOUR = {
-  iron: 0x2e2c29, slot: 0x080807, gutter: 0x8c8a83, apron: 0x7f7c75, wet: 0x262a2c,
+  iron: 0x2e2c29, slot: 0x080807, gutter: 0xb0a48f, apron: 0x7f7c75, wet: 0x262a2c,
   creek: 0x3f5a52, river: 0x3b5d6a, dry: 0x9c9077, bank: 0x5a4d3a,
   tank: 0xc4c2b2, tower: 0xb9c1bd, concrete: 0xb3b0a6, effluent: 0x56623f, clear: 0x4b6a72,
 };
@@ -104,12 +104,13 @@ function asColour(THREE, texture) {
 
 function gutterTexture(THREE, doc) {
   const c = canvas(doc, 192, 32, (g, w, h) => {
-    g.fillStyle = "#8c8a83"; g.fillRect(0, 0, w, h);
+    // (Warmer than the walk's squares, the kerb's top the same: the owner, 2026-12-20.)
+    g.fillStyle = "#b0a48f"; g.fillRect(0, 0, w, h);
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 1400; i += 1) {
-      const v = 120 + Math.floor(rnd() * 70);
-      g.fillStyle = `rgba(${v},${v - 2},${v - 8},0.35)`;
+      const v = 130 + Math.floor(rnd() * 70);
+      g.fillStyle = `rgba(${v},${v - 8},${v - 24},0.35)`;
       g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1 + Math.floor(rnd() * 2), 1);
     }
     // The darker lip against the kerb, where grit lies. (No joint scored across the pan: one
@@ -480,9 +481,10 @@ export function buildWaterworks(THREE, tiles, {
         // (A page that draws kerbs: only the samples on one carry the pan. One that gives none --
         // a test, the headset's -- keeps the line as found.)
         if (snapped) for (const s of samples) if (!s.onKerb) s.kerbed = false;
-        // And only where the photograph shows a pan (``gutterSeen``): a kerb that meets the
-        // asphalt has none.
-        for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.kerbed = false;
+        // Where the photograph shows a pan (``gutterSeen``) it is the 18 inch pan; along every
+        // other kerb an 8 inch strip of the same warm concrete up to it (``SIZE.strip``, the
+        // owner, 2026-12-20), so the road always meets the walk on a strip and never raw.
+        for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.narrow = true;
         const keep = gutterRuns(samples.map((s) => s.kerbed));
         let open = false, along = 0;
         for (let i = 0; i < samples.length; i += 1) {
@@ -497,16 +499,18 @@ export function buildWaterworks(THREE, tiles, {
           along = open ? along + Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) : 0;
           // Three corners a sample: the kerb's face at the road's top, the flow line at its
           // foot (the pan's fall under the road's top, and a drain's dish), the asphalt's edge.
-          const deep = gutterDepth(0, dishAt(s.ex, s.ez));
+          const wide = s.narrow ? SIZE.strip : SIZE.gutter;
+          const deep = gutterDepth(0, dishAt(s.ex, s.ez)) * (s.narrow ? SIZE.strip / SIZE.gutter : 1);
           pos.push(s.ex, y, s.ez,
             s.ex - s.nx * 0.01, y - deep, s.ez - s.nz * 0.01,
-            s.ex - s.nx * SIZE.gutter, y + 0.002, s.ez - s.nz * SIZE.gutter);
+            s.ex - s.nx * wide, y + 0.002, s.ez - s.nz * wide);
           sink.push(0, deep, 0);
           uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 0.06, along / GUTTER_JOINT_M, 1);
           // (The face below the kerb, then the pan.)
           if (open) idx.push(base - 3, base - 2, base, base - 2, base + 1, base, base - 2, base - 1, base + 1, base - 1, base + 2, base + 1);
           panCells.add(`${Math.floor(s.ex / 2)}:${Math.floor(s.ez / 2)}`);
           counts.gutters_m += open ? step : 0;
+          if (open && s.narrow) counts.strips_m = (counts.strips_m || 0) + step;
           open = true;
         }
       }
