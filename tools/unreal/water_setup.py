@@ -82,7 +82,7 @@ def _waves():
         asset.set_editor_property("water_waves", waves)
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
         return asset, "kerbside"
-    except Exception as error:  # noqa: BLE001 - the plugin's API moves between versions
+    except Exception as error:  # (the plugin's API moves between versions)
         unreal.log_warning(f"Kerbside water: own waves not made ({error}); using Unreal's ocean waves")
         epic = unreal.load_asset(EPIC_WAVES)
         return epic, "epic" if epic else "none"
