@@ -407,8 +407,8 @@ def main() -> None:
     if opening:
         if not levels.load_level(LEVEL):
             raise RuntimeError(f"Could not open {LEVEL}")
-        # Everything saved, loaded to add to (a World Partition map loads nothing by itself).
-        streaming_setup.load_everything()
+        # (A World Partition map keeps each actor in its own file: a batch adds its tiles' actors
+        # and saves them without loading the others -- which a commandlet cannot always do.)
     elif not streaming_setup.new_level(levels, LEVEL):
         raise RuntimeError("Could not create dedicated Kerbside map")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -431,6 +431,8 @@ def main() -> None:
     kept_dry = 0
     # Ground and paint through the ground RVT, Nanite by surface (ground_setup); HLOD layers.
     ground = ground_setup.Ground(manifest, actors, archetype, blocks, place=not opening)
+    import surfaces_setup
+    skins = surfaces_setup.Surfaces()
     streaming = streaming_setup.Streaming()
     # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
     import cesium_setup
@@ -531,6 +533,8 @@ def main() -> None:
             tile_actors.append((actor, surfaces))
             streaming.assign(actor, [k["id"] for k in kinds], layer)
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
+            # What is left in the tile's own glTF materials: vertex colour x picture x tint.
+            skins.dress(component, surfaces)
             unreal.EditorAssetLibrary.save_loaded_asset(mesh)
             meshes += 1
             colliders += int(blocking)
@@ -563,7 +567,7 @@ def main() -> None:
     part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
             "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
-            "sections": {"ground_rvt": ground.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
+            "sections": {"ground_rvt": ground.report(), "surfaces": skins.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
                          "interiors": interiors.report(), "pictures": pictures}}
     if phase in ("start", "tiles"):
         streaming.finish(actors)
@@ -596,6 +600,14 @@ def main() -> None:
     # Chaos vehicle traffic on the lanes (cars_setup.py: City Sample's and the template's cars).
     import cars_setup
     traffic = cars_setup.place(actors, world_now, manifest, path.parent)
+    # The app's own people, traffic and economy, run by the sidecar (server/live) and drawn here
+    # (AKerbsideLiveCity, live_city_setup.py): its models imported once, then the actor placed.
+    import live_city_setup
+    live = {"enabled": False, "reason": "KerbsideWorld built without AKerbsideLiveCity"}
+    if live_city_setup.available():
+        made = live_city_setup.import_models()
+        live_city_setup.write_config(made["models"], made["kinds"], yaw)
+        live = live_city_setup.place_live_city(world_now, import_yaw=yaw)
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
     import water_setup
@@ -628,7 +640,7 @@ def main() -> None:
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
               "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
               "pictures": pictures, "import_phase": phase, "batches": sections,
-              "crowd": crowd, "traffic": traffic, "cesium": globe, "water": water.report(),
+              "crowd": crowd, "traffic": traffic, "live_city": live, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
                                             unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),
               "object_catalogue": {"version": CATALOGUE["version"], "physical_materials": sorted(physics),

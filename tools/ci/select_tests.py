@@ -64,6 +64,13 @@ RULES = [
          "tools/unreal/install_auto_update.py", "tools/unreal/engine_paths.py"],
         ["tests/test_unreal_auto_update.py", "tests/test_unreal_one_click.py"],
     ),
+    # The whole city in Unreal: the phased import, its surfaces and pictures, the walker's keys.
+    (
+        ["tools/unreal/import_world.py", "tools/unreal/surfaces_setup.py", "tools/unreal/unpack_models.mjs",
+         "tools/unreal/setup_world.py", "tools/unreal/ground_setup.py", "tools/unreal/export_tiles.mjs",
+         "tools/unreal/package_plugin.py", "unreal/Plugins/KerbsideWorld/Source/**"],
+        ["tests/test_unreal_full_world.py", "tests/test_unreal_one_click.py", "tests/test_unreal_city_life.py"],
+    ),
     (
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],

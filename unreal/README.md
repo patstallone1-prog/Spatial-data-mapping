@@ -121,6 +121,35 @@ textured surfaces take a colour by surface, as Unreal gives them materials by su
   `build_macos.py` and `launch_macos.py` need no paths. Testing on Laurence's MacBook:
   [`TEST-MAC.md`](TEST-MAC.md).
 
+## The whole city, as the app has it (2026-12-21)
+
+**Playing.** The app's keys: arrows walk and turn on a curve (Down turns you round), Shift
+sprints, Space jumps, F switches to first person (third person is the default), Enter gets in and
+out of the car beside you, `?` or `/` shows the controls. Esc frees the mouse; click in the
+window to play again. The mouse wheel zooms the camera.
+
+**What comes across.** The exporter draws the page's canvases for real (`@napi-rs/canvas`): each
+material's picture travels in the tile, named by its pixels (`kx_<hash>`), and the import keeps one
+copy in `/Game/KerbsideRuntime/Pictures`. `surfaces_setup.py` gives every surface that is not
+ground the page's colour -- vertex colour x picture x the material's tint (houses, fences, signs,
+furniture); `ground_setup.py` does the same for the ground and cuts the sidewalk's squares as
+the page's shader does (the exporter writes each walk point's place in the squares into its
+uvs). Every door, stoop and stair is drawn before the houses are cut (module 24
+`kerbsideDoors`). The page's people, traffic and economy come from the live sidecar
+(`server/live`, docs/146), which the game starts by itself.
+
+**Importing a big export.** One Unreal process holding every tile filled a 16 GB Mac's swap at
+10-19 tiles. `import_world.py` imports an export a few tiles a process, then finishes the map:
+
+    python3 tools/unreal/import_world.py --manifest <export>/manifest.json --revision r<new> \
+        --project <Kerbside.uproject> --engine <UE_5.8> --xcode <Xcode.app> [--batch 6] [--resume]
+
+It stops cleanly when the disk runs low (`--min-free-gb`), and `--resume` carries on.
+
+**Checking by eye with no one at the window.** `-KerbsideShots=<dir>` takes six pictures round
+the walker once the world is in (`-KerbsideShotsAfter=<s>`, `-KerbsideShotsQuit` ends the game);
+with `-RenderOffscreen` no window opens.
+
 ## Stays up to date (2026-12-21)
 
 The web app is the live site; the Unreal world is imported into the project. On the Mac that plays

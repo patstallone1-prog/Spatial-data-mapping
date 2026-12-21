@@ -140,6 +140,8 @@ AKerbsideLiveCity::AKerbsideLiveCity()
 void AKerbsideLiveCity::BeginPlay()
 {
     Super::BeginPlay();
+    // An address without its host (a config value cut at "//") is the sidecar's own.
+    if (!SidecarUrl.Contains(TEXT("://")) || SidecarUrl.EndsWith(TEXT("://"))) SidecarUrl = TEXT("http://127.0.0.1:8791");
     LoadAssets();
 }
 

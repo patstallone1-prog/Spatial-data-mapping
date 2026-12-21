@@ -19,6 +19,11 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UDirectionalLightComponent> Sun;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class USkyLightComponent> SkyLight;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UExponentialHeightFogComponent> Fog;
+    /** The whole world's camera look (unbound): exposure metered as the page's eye would. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UPostProcessComponent> Look;
+    /** EV below what auto exposure picks: it meters a street of dark asphalt and shade, and
+     *  lifted sunlit walls to white (a 0.2-0.4 albedo house read as paper). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Daylight") float ExposureBias = -1.f;
     /** Degrees above horizon, not a claim about live weather/time. East=X, south=Y. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Daylight", meta=(ClampMin="-10", ClampMax="90"))
     float SunElevation = 45.f;
@@ -158,6 +163,17 @@ private:
     float TurnBackLeft = 0.f;
     bool bBackLatched = false;
     float SinceLook = 10.f;
+    /**
+     * -KerbsideShots=<dir>: pictures of the street round the walker, for checking a build by
+     * eye where no one can look at the window (four ways round, then from above the shoulder
+     * looking down the street), taken once the world has had -KerbsideShotsAfter seconds
+     * (default 60) to stream in; -KerbsideShotsQuit ends the game after.
+     */
+    void TakeShots(float DeltaSeconds);
+    FString ShotsDir;
+    float ShotsAfter = 60.f, ShotsClock = 0.f;
+    int32 ShotsTaken = 0;
+    bool bShotsQuit = false;
 };
 
 /** The few words the app has on screen: the controls card (? or /) and, at first, how to get them. */

@@ -95,6 +95,18 @@ def _run(command: list[str], env: dict, log: Path, min_free_gb: float) -> int:
         return child.returncode
 
 
+def unpack_live_models() -> None:
+    """The live city's vehicle models made readable by Unreal (unpack_models.mjs), before the
+    finishing part imports them. Without node, the finish reports the live city off."""
+    root = HERE.parents[1]
+    manifest = HERE / "live_models.json"
+    node = shutil.which("node") or ("/opt/homebrew/bin/node" if Path("/opt/homebrew/bin/node").exists() else None)
+    if not manifest.exists() or not node:
+        return
+    files = sorted({str(root / m["file"]) for m in json.loads(manifest.read_text())["models"].values()})
+    subprocess.run([node, str(HERE / "unpack_models.mjs"), str(root / "build/unreal-models"), *files], cwd=HERE, check=True)
+
+
 def main() -> int:
     import engine_paths
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -131,6 +143,7 @@ def main() -> int:
         env["DEVELOPER_DIR"] = str(launch_macos.developer_dir(Path(xcode)))
     log = args.log or Path(project).parent / "Saved/Logs" / f"import_world-{args.revision}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
+    unpack_live_models()
     for i, step in enumerate(steps, 1):
         env["KERBSIDE_IMPORT_PHASE"] = step["phase"]
         env["KERBSIDE_TILES"] = ";".join(step["tiles"])

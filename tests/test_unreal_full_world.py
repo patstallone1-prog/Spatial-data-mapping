@@ -57,7 +57,7 @@ def test_a_part_that_logged_a_python_error_failed():
 def test_setup_world_phases_and_parts():
     source = (UNREAL / "setup_world.py").read_text()
     # The phases, the map opened to add to, and no tile imported twice.
-    for text in ('PHASES = ("all", "start", "tiles", "finish")', "levels.load_level(LEVEL)", "streaming_setup.load_everything()",
+    for text in ('PHASES = ("all", "start", "tiles", "finish")', "levels.load_level(LEVEL)",
                  "imported twice", "ground_setup.Ground(manifest, actors, archetype, blocks, place=not opening)",
                  'raise RuntimeError(f"{len(collision_audit)} of {len(manifest[\'tiles\'])} tiles imported; finish refused")'):
         assert text in source
@@ -166,3 +166,57 @@ def test_walk_turn_matches_the_page():
         assert text in page
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     assert "FMath::Clamp(.3f * V, .4f, 2.f)" in cpp and "Rate > 3.3f" in cpp and "FMath::RadiansToDegrees(4.7f)" in cpp
+
+
+# --- surfaces_setup: the city's colours (vertex colour x picture x tint) -------------------------
+
+def _surfaces():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("surfaces_setup", ROOT / "tools/unreal/surfaces_setup.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_surfaces_change_only_a_tiles_own_materials():
+    s = _surfaces()
+    assert s.own_tile_material("/Game/KerbsideRuntime/Tiles/City_r1/tile_0_0/tile_0_0/Materials/house_shell.house_shell")
+    assert not s.own_tile_material("/Game/KerbsideRuntime/Ground/M_KerbsideGround2.M_KerbsideGround2")
+    assert not s.own_tile_material("/Game/KerbsideRuntime/Interiors/M_KerbsideGlass.M_KerbsideGlass")
+    for kept in ("foliage:model_round", "window", "tree:trunk_x", "room"):
+        assert s.kept(kept)
+    for dressed in ("house_shell", "building", "fence:board", "furniture:sign_plate", "door:wood"):
+        assert not s.kept(dressed)
+
+
+def test_surface_looks_are_shared_and_read_interchange_names():
+    s = _surfaces()
+    assert s.pick(["Base Color Factor", "Emissive"], s.TINT_NAMES) == "Base Color Factor"
+    assert s.pick(["RoughnessFactor", "MetallicFactor"], s.ROUGH_NAMES) == "RoughnessFactor"
+    a = s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.5, 0.5, 0.5), 0.8, 0.0)
+    assert a == s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.5004, 0.5, 0.5), 0.8, 0.0)
+    assert a != s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.6, 0.5, 0.5), 0.8, 0.0)
+    assert a.startswith("MI_KerbsideSurface_")
+
+
+def test_setup_world_dresses_surfaces_and_places_the_live_city():
+    text = (ROOT / "tools/unreal/setup_world.py").read_text()
+    assert "skins.dress(component, surfaces)" in text and '"surfaces": skins.report()' in text
+    assert "live_city_setup.place_live_city(world_now, import_yaw=yaw)" in text
+
+
+def test_models_are_unpacked_for_unreal():
+    text = (ROOT / "tools/unreal/unpack_models.mjs").read_text()
+    for ext in ("EXT_meshopt_compression", "KHR_mesh_quantization", "EXT_texture_webp"):
+        assert ext in text
+    assert "unpacked(Path(entry[\"source\"]))" in (ROOT / "tools/unreal/live_city_setup.py").read_text()
+    assert "unpack_live_models()" in (ROOT / "tools/unreal/import_world.py").read_text()
+
+
+def test_sidewalk_squares_flag_matches_exporter():
+    import re
+    ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
+    exporter = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
+    flag = int(re.search(r"SQUARES_FLAG = (\d+)", ground).group(1))
+    assert f"SQUARES_FLAG = {flag}" in exporter
+    assert f"UV.x - {flag}.0" in ground and "0.9144" in ground

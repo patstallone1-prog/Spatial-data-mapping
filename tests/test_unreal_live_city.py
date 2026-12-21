@@ -67,7 +67,7 @@ def test_the_settings_block_is_its_own_and_names_the_plugins_properties(monkeypa
               {"model": "bus", "meshes": ["/Game/KerbsideRuntime/Live/bus/atlas.atlas"], "kinds": ["bus"], "yaw_offset": 90.0, "paint_slot": ""}]
     block = setup.config_block(models, {"sedan": "civic", "bus": "bus"}, url="http://127.0.0.1:8791", repo="/r e/po", import_yaw=0.0)
     assert block.startswith("[/Script/KerbsideWorld.KerbsideLiveCity]\n")
-    assert "SidecarUrl=http://127.0.0.1:8791" in block and "RepoPath=/r e/po" in block and "ImportYaw=0.000000" in block
+    assert 'SidecarUrl="http://127.0.0.1:8791"' in block and "RepoPath=/r e/po" in block and "ImportYaw=0.000000" in block
     assert '+Models=(Model="civic",Meshes=("/Game/KerbsideRuntime/Live/civic/body.body","/Game/KerbsideRuntime/Live/civic/glass.glass"),Kinds=("economy","sedan"),YawOffset=90.000000,PaintSlot="body")' in block
     assert 'PaintSlot="None"' in block
     assert block.count("ClearArray") == 2 and '+KindModels=(Kind="sedan",Model="civic")' in block
@@ -180,7 +180,8 @@ def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(mon
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
     got = setup.import_model(entry, "VERTEX", "PAINT")
     task = imported["tasks"][0]
-    assert task.filename.endswith("docs/city/models/cars/civic-npc.glb") and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
+    # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
+    assert task.filename.endswith(("docs/city/models/cars/civic-npc.glb", "build/unreal-models/civic-npc.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}

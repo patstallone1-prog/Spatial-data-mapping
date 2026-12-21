@@ -87,7 +87,8 @@ def _quote(text: str) -> str:
 def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAULT_URL, repo: str | None = None,
                  import_yaw: float = 0.0) -> str:
     """The plugin's settings: each model's meshes (asset paths), kinds, turn and paint slot."""
-    lines = [SECTION, f"SidecarUrl={url}", f"ImportYaw={float(import_yaw):.6f}"]
+    # (Quoted: Unreal's config reader ends an unquoted value at "//", which left "http:".)
+    lines = [SECTION, f'SidecarUrl="{url}"', f"ImportYaw={float(import_yaw):.6f}"]
     if repo:
         lines.append(f"RepoPath={repo}")
     lines.append("!Models=ClearArray")
@@ -185,11 +186,22 @@ def ensure_material(name: str, paint: bool):
     return material
 
 
+#: The page's models unpacked for Unreal (tools/unreal/unpack_models.mjs, run by import_world.py):
+#: Unreal's glTF importer reads no meshopt, quantized or WebP model.
+UNPACKED = ROOT / "build/unreal-models"
+
+
+def unpacked(source: Path) -> Path:
+    """The unpacked copy of a model where there is one, else the model itself."""
+    copy = UNPACKED / source.name
+    return copy if copy.exists() else source
+
+
 def import_model(entry: dict, vertex, paint) -> list[str]:
     """One model's parts as static meshes (replacing an earlier import), their materials set:
     the asset paths of its meshes."""
     task = unreal.AssetImportTask()
-    task.filename = str(entry["source"])
+    task.filename = str(unpacked(Path(entry["source"])))
     task.destination_path = entry["folder"]
     task.automated = True
     task.replace_existing = True

@@ -27,6 +27,9 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "Engine/Engine.h"
 #include "Engine/Canvas.h"
+#include "Components/PostProcessComponent.h"
+#include "UnrealClient.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Font.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -63,12 +66,18 @@ AKerbsideSky::AKerbsideSky()
     Fog->SetupAttachment(RootComponent);
     Fog->SetFogDensity(.002f);
     Fog->SetVolumetricFog(true);
+    Look = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Look"));
+    Look->SetupAttachment(RootComponent);
+    Look->bUnbound = true;
+    Look->Settings.bOverride_AutoExposureBias = true;
+    Look->Settings.AutoExposureBias = ExposureBias;
 }
 
 void AKerbsideSky::UpdateDaylight()
 {
     // Directional light points from sun to ground; north is -Y in this ENU consumer.
     Sun->SetRelativeRotation(FRotator(-SunElevation, SunBearing + 90.f, 0.f));
+    if (Look) Look->Settings.AutoExposureBias = ExposureBias;
 }
 
 void AKerbsideSky::OnConstruction(const FTransform& Transform)
@@ -197,6 +206,9 @@ void AKerbsideWalker::BeginPlay()
     BaseBraking = GetCharacterMovement()->BrakingDecelerationWalking;
     Heading = GetActorRotation().Yaw;
     if (FParse::Param(FCommandLine::Get(), TEXT("KerbsideNearby"))) NearbyThings->bShowOnScreen = true;
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideShotsAfter="), ShotsAfter);
+    bShotsQuit = FParse::Param(FCommandLine::Get(), TEXT("KerbsideShotsQuit"));
     CaptureMouse();
     FString Asked;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideCharacter="), Asked);
@@ -224,6 +236,35 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     Steer(DeltaSeconds);
+    if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
+}
+
+void AKerbsideWalker::TakeShots(float DeltaSeconds)
+{
+    ShotsClock += DeltaSeconds;
+    // One every four seconds once the world is in: time for the view to turn and the near
+    // detail to stream before each.
+    const float Due = ShotsAfter + ShotsTaken * 4.f;
+    if (ShotsClock < Due || !Controller) return;
+    const int32 Views = 6;
+    if (ShotsTaken >= Views)
+    {
+        if (bShotsQuit && ShotsClock > Due + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+        return;
+    }
+    // The next view a little before its picture: four ways round behind the walker, then two
+    // from higher, looking along the street.
+    FRotator View = Controller->GetControlRotation();
+    View.Yaw = Heading + 90.f * (ShotsTaken % 4);
+    View.Pitch = ShotsTaken < 4 ? -8.f : -28.f;
+    Controller->SetControlRotation(View);
+    SinceLook = 0.f;
+    if (ShotsTaken >= 4) Boom->TargetArmLength = 900.f;
+    ControlsHintSeconds = 0.f;
+    const FString File = FPaths::Combine(ShotsDir, FString::Printf(TEXT("kerbside-%d.png"), ShotsTaken));
+    FScreenshotRequest::RequestScreenshot(File, false, false);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside shot %s"), *File);
+    ++ShotsTaken;
 }
 
 FVector2D AKerbsideWalker::WalkTurn(float Speed)
