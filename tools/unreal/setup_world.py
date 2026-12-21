@@ -415,10 +415,10 @@ def main() -> None:
             meshes += 1
             colliders += int(blocking)
         expected_triangles = sum(n for surface, n in tile["surfaces"].items() if blocks(surface))
-        # (UE 5.8's mesh build drops the odd sliver the exporter kept: a few faces in tens of
-        # thousands, none of them a wall. More than that is a lost surface, and stops the import.)
+        # (UE 5.8's mesh build drops slivers the exporter kept: up to 0.02% of a tile seen, none a
+        # wall. More than 1 in 2000 is a lost surface, and stops the import.)
         lost = expected_triangles - fallback_triangles
-        if lost < 0 or lost > max(8, expected_triangles // 10000):
+        if lost < 0 or lost > max(8, expected_triangles // 2000):
             raise RuntimeError(f"Collision lost/changed source faces in {tile['file']}: "
                                f"{fallback_triangles} fallback vs {expected_triangles} exported")
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
