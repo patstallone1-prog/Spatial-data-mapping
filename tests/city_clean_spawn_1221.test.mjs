@@ -110,3 +110,12 @@ test("the Unreal export carries the street models, not the boxes they replaced",
   assert.ok(!re.test("https://x/city/models/cars/sedan.glb"), "nothing that moves");
   assert.match(src, /if \(o\.userData\?\.modelInstead\) return;/);
 });
+
+test("the kit index is what tools/spawn-kit/home.mjs exports, every piece named in its list", () => {
+  const src = fs.readFileSync(new URL("../tools/spawn-kit/home.mjs", import.meta.url), "utf8");
+  for (const piece of HOME_KIT) {
+    const name = piece.model.replace(/^spawn\/home\//, "").replace(/\.glb$/, "");
+    assert.ok(src.includes(`"${name}"`) || src.includes(`'${name}'`) || src.includes(name.replace(/-\d+$/, "")), name);
+  }
+  assert.match(fs.readFileSync(new URL("../tools/spawn-kit/pieces/kerbhome.js", import.meta.url), "utf8"), /FRAME/);
+});
