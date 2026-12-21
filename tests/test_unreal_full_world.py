@@ -225,5 +225,6 @@ def test_sidewalk_squares_flag_matches_exporter():
 def test_a_long_export_can_resume():
     text = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
     assert 'process.argv.includes("--resume")' in text
-    assert 'writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles }))' in text
+    assert 'writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles, surfaces: manifest.surfaces }))' in text
+    assert "before.surfaces" in text
     assert "roomPlan?.byTile?.delete(key)" in text and "pictureLoads.length = 0" in text
