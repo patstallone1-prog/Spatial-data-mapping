@@ -20,7 +20,7 @@
 //   node tools/unreal/export_tiles.mjs                       the corridor
 //   node tools/unreal/export_tiles.mjs --region sf-sunset    one built region
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -45,6 +45,9 @@ const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ?
 const TILE_M = Number(flag("--tile", 250));
 const OUT = resolve(ROOT, flag("--out", "build/unreal"));
 const ONLY = flag("--only", null);
+// --resume: the tiles an earlier run of the same export wrote (manifest.partial.json, kept after
+// each tile) are kept, not built again -- a long export that ran out of memory carries on.
+const RESUME = process.argv.includes("--resume");
 // Which world to export. The corridor's page and payload sit in docs/; a region's sit in
 // docs/regions/<name>/. Both are the same renderer reading the same shapes, so the exporter
 // needs nothing but the directory they live in -- it was hard-wired to docs/ and so only the
@@ -514,6 +517,8 @@ async function main() {
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   // Every picture the page asked for is in before anything is cut (a load can ask for another).
   for (let seen = -1; seen !== pictureLoads.length;) { seen = pictureLoads.length; await Promise.all(pictureLoads); }
+  // (Let them go: the list held every picture for the whole export.)
+  pictureLoads.length = 0;
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways; pictures ${JSON.stringify(pictureStats)}`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
@@ -824,6 +829,17 @@ async function main() {
     manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
   //: One tile written, and let go: a district's tiles are never all held at once.
   const written = new Set();
+  const partial = resolve(OUT, "manifest.partial.json");
+  if (RESUME && existsSync(partial)) {
+    for (const t of JSON.parse(readFileSync(partial, "utf8")).tiles || []) {
+      if (!existsSync(resolve(OUT, t.file))) continue;
+      const key = `${t.ix}:${t.iz}`;
+      if (only && !only.has(key)) continue;
+      manifest.tiles.push(t); written.add(key); tiles.delete(key);
+      roomPlan?.byTile?.delete(key);
+    }
+    console.log(`resume: ${written.size} tiles kept from the last run`);
+  }
   async function writeTile(key) {
     const buckets = tiles.get(key);
     if (!buckets || written.has(key)) return;
@@ -910,6 +926,8 @@ async function main() {
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
     for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
+    writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles }));
+    await Promise.all(pictureLoads.splice(0));
   }
   // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
   // no buildings of its own.

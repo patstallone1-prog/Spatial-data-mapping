@@ -220,3 +220,10 @@ def test_sidewalk_squares_flag_matches_exporter():
     flag = int(re.search(r"SQUARES_FLAG = (\d+)", ground).group(1))
     assert f"SQUARES_FLAG = {flag}" in exporter
     assert f"UV.x - {flag}.0" in ground and "0.9144" in ground
+
+
+def test_a_long_export_can_resume():
+    text = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
+    assert 'process.argv.includes("--resume")' in text
+    assert 'writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles }))' in text
+    assert "roomPlan?.byTile?.delete(key)" in text and "pictureLoads.length = 0" in text
