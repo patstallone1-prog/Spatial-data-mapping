@@ -71,7 +71,9 @@ def _waves():
         return unreal.EditorAssetLibrary.load_asset(path), "kerbside"
     try:
         factory = unreal.WaterWavesAssetFactory() if hasattr(unreal, "WaterWavesAssetFactory") else None
-        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(WAVES, FOLDER, unreal.WaterWavesAsset, factory)
+        # (UE 5.8's Python has the factory but not the asset class: the factory says which it makes.)
+        cls = getattr(unreal, "WaterWavesAsset", None) or (factory.get_editor_property("supported_class") if factory else None)
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(WAVES, FOLDER, cls, factory)
         waves = unreal.new_object(unreal.GerstnerWaterWaves, outer=asset)
         generator = unreal.new_object(unreal.GerstnerWaterWaveGeneratorSimple, outer=waves)
         for name, value in CHOP.items():

@@ -76,7 +76,12 @@ def _decal_material(name: str, mpc, mode, *, roughness: float | None, darken: fl
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    mat.set_editor_property("decal_blend_mode", mode)
+    try:
+        mat.set_editor_property("decal_blend_mode", mode)
+    except Exception:
+        # UE 5.8: DecalBlendMode is deprecated ("No longer used") and read-only; a decal writes
+        # what its connected pins say -- roughness only for the gloss, colour only for the darken.
+        pass
     wet = mel.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -600, 0)
     wet.set_editor_property("collection", mpc)
     wet.set_editor_property("parameter_name", "Wetness")

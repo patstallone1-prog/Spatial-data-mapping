@@ -97,7 +97,7 @@ def test_complex_collision_cannot_use_reduced_nanite_fallback():
     audit = (ROOT / "tools/unreal/validate_world.py").read_text()
     assert "Collider has reduced/automatic Nanite fallback" in audit
     importer = (ROOT / "tools/unreal/setup_world.py").read_text()
-    assert "fallback_triangles != expected_triangles" in importer
+    assert "lost = expected_triangles - fallback_triangles" in importer and "lost > max(8, expected_triangles // 10000)" in importer
 
 
 def test_export_uses_current_app_and_viewer_frame_and_hashes():
