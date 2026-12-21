@@ -130,6 +130,9 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+//: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
+//: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).
+globalThis.__kerbsideRoomFarModels = true;
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.Image = class { set src(v) { setTimeout(() => this.onload && this.onload(), 0); } };

@@ -55,7 +55,10 @@ export function spawnAssetFor(o, houseId) {
   const piece = close[hash(seed) % close.length];
   // (Its own height, in the scale its footprint is drawn at.)
   const height = OWN_HEIGHT.has(o.role) ? +(piece.dimensions_m[1] * Math.sqrt(o.size_m[0] / piece.dimensions_m[0] * o.size_m[2] / piece.dimensions_m[2])).toFixed(3) : null;
-  return { height, id: piece.id, role: piece.role, model: piece.model, far_model: piece.far_model, license: "project",
+  // (In the Unreal export every building's rooms are held to a triangle budget, and its heap to a
+  // district's: the far model, a tenth of the near one, is what is cut there.)
+  const far = Boolean(globalThis.__kerbsideRoomFarModels);
+  return { height, id: piece.id, role: piece.role, model: far ? piece.far_model : piece.model, far_model: piece.far_model, license: "project",
     source: "https://www.spawn.co/", attribution: "the owner's Spawn world", dimensions_m: piece.dimensions_m, kit: "spawn-home", was: o.asset?.id || null };
 }
 
