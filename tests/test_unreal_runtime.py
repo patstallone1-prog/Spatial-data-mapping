@@ -298,3 +298,9 @@ def test_the_walker_wears_a_default_character_and_grips_by_the_ground():
     assert "PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand())" in actors
     assert "SetLeaderPoseComponent(GetMesh())" in actors, "a MetaHuman follows the walker's animation"
     assert "Move->GroundFriction = BaseGroundFriction * Grip" in actors
+
+
+def test_model_detail_welded_by_unreal_is_reported_not_fatal() -> None:
+    importer = (Path(__file__).resolve().parents[1] / "tools/unreal/setup_world.py").read_text()
+    assert "MODEL_SURFACE = re.compile(" in importer
+    assert '"model_faces_welded": model_welds' in importer

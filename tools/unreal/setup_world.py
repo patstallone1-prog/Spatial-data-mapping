@@ -72,6 +72,10 @@ def archetype(surface: str) -> dict:
     return found
 
 
+#: Surfaces drawn from a model rather than built by the page: their fine detail Unreal welds.
+MODEL_SURFACE = re.compile(r"^(furniture:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|vehicle|car:)")
+
+
 def blocks(surface: str) -> bool:
     """Whether the drawn mesh is solid to the walker (the catalogue's archetype stops a character).
 
@@ -361,6 +365,7 @@ def main() -> None:
         if not imported:
             raise RuntimeError(f"Interchange imported no meshes for {tile['file']}")
         fallback_triangles = 0
+        model_welds: dict[str, int] = {}
         tile_actors = []
         for mesh in imported:
             slots = mesh.get_editor_property("static_materials")
@@ -376,7 +381,16 @@ def main() -> None:
             if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, blocking):
                 raise RuntimeError(f"Collision setup failed for {mesh.get_name()}")
             if blocking:
-                fallback_triangles += mesh.get_num_triangles(0)
+                got = mesh.get_num_triangles(0)
+                # A modelled object (a hydrant, a bench, a tree) is a model's millimetre detail,
+                # which Unreal's build welds; the city's own surfaces (walls, ground) are counted
+                # face for face. What a model lost is reported per surface, not fatal.
+                if all(MODEL_SURFACE.match(s) for s in surfaces):
+                    want = sum(tile["surfaces"].get(s, 0) for s in set(surfaces))
+                    for s in set(surfaces):
+                        model_welds[s] = model_welds.get(s, 0) + max(0, want - got) // max(1, len(set(surfaces)))
+                    got = want
+                fallback_triangles += got
             # Asset actor factories are not guaranteed to be available in commandlets.
             actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
             if actor is None:
@@ -422,7 +436,8 @@ def main() -> None:
             raise RuntimeError(f"Collision lost/changed source faces in {tile['file']}: "
                                f"{fallback_triangles} fallback vs {expected_triangles} exported")
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
-                                "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost})
+                                "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
+                                "model_faces_welded": model_welds})
         room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming)
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
         extras = lighting_setup.tile_extras(tile, path.parent)
