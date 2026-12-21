@@ -112,7 +112,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--batch", type=int, default=6)
+    parser.add_argument("--batch", type=int, default=3)
     parser.add_argument("--project", type=Path, default=None)
     parser.add_argument("--engine", type=Path, default=None)
     parser.add_argument("--xcode", type=Path, default=None)

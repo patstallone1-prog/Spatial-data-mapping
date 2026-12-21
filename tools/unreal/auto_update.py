@@ -731,7 +731,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--project", type=Path)
     ap.add_argument("--area", default="marina", help="export_world.py --area")
     ap.add_argument("--batch", type=int, default=12, help="tiles per export run")
-    ap.add_argument("--import-batch", type=int, default=6, help="tiles per headless import")
+    ap.add_argument("--import-batch", type=int, default=3, help="tiles per headless import (6 filled a 16 GB Mac's swap)")
     ap.add_argument("--world-hours", help='rebuild the world only in these hours, e.g. "1-7"')
     ap.add_argument("--adopt-current", action="store_true",
                     help="take the project's current map as main's (no rebuild now)")
