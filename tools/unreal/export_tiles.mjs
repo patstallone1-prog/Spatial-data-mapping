@@ -831,7 +831,11 @@ async function main() {
   const written = new Set();
   const partial = resolve(OUT, "manifest.partial.json");
   if (RESUME && existsSync(partial)) {
-    for (const t of JSON.parse(readFileSync(partial, "utf8")).tiles || []) {
+    const before = JSON.parse(readFileSync(partial, "utf8"));
+    // (The surfaces the kept tiles counted, rooms' "inside:" ones among them: the import checks
+    // every slot against them.)
+    for (const [name, n] of Object.entries(before.surfaces || {})) manifest.surfaces[name] = Math.max(manifest.surfaces[name] || 0, n);
+    for (const t of before.tiles || []) {
       if (!existsSync(resolve(OUT, t.file))) continue;
       const key = `${t.ix}:${t.iz}`;
       if (only && !only.has(key)) continue;
@@ -926,7 +930,7 @@ async function main() {
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
     for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
-    writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles }));
+    writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles, surfaces: manifest.surfaces }));
     await Promise.all(pictureLoads.splice(0));
   }
   // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
