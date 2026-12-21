@@ -16,7 +16,9 @@ const main = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1
 
 //: name, piece, thing fields, size (m), where it goes, and how far the far model starts.
 export const LIBRARY = [
-  // The street (docs/city/models/spawn).
+  // The street (docs/city/models/spawn). (Not kept: the street lamp and signal masts -- the
+  // page draws its own, with their lights and phases -- and the patio chair and table, which the
+  // Spawn bistro set stands for.)
   ["hydrant", "streetlife", { kind: "hydrant" }, [0.79, 1.1, 0.79], "street"],
   ["litter-can", "streetlife", { kind: "bin" }, [0.7, 1, 0.7], "street"],
   ["news-rack", "streetlife", { kind: "news" }, [0.56, 1.24, 0.6], "street"],
@@ -29,11 +31,6 @@ export const LIBRARY = [
   ["parking-meter", "transit", { kind: "meter" }, [0.32, 1.6, 0.3], "street"],
   ["bollard", "transit", { kind: "guard" }, [0.32, 1, 0.32], "street"],
   ["bus-shelter", "transit", { kind: "stop" }, [4, 2.8, 1.6], "street"],
-  ["street-lamp", "streetlight", { type: 0, phase: 0 }, [10, 10, 9], "street"],
-  ["signal-mast", "streetlight", { type: 1, phase: 0 }, [10, 10, 9], "street"],
-  ["signal-mast-cross", "streetlight", { type: 2, phase: 0 }, [10, 10, 9], "street"],
-  ["patio-chair", "patio", { kind: "chair", ink: 1 }, [0.56, 0.92, 0.64], "street"],
-  ["patio-table", "patio", { kind: "table", ink: 1 }, [0.8, 1.14, 0.8], "street"],
   ["patio-shade", "patio", { kind: "shade", ink: 1 }, [1.8, 2.65, 1.8], "street"],
   ["a-board", "patio", { kind: "board", ink: 0 }, [0.75, 1.24, 0.65], "street"],
   // Shop fittings (docs/interior-assets/spawn): by trade kind as the owner's world numbers them.

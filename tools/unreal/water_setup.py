@@ -71,7 +71,9 @@ def _waves():
         return unreal.EditorAssetLibrary.load_asset(path), "kerbside"
     try:
         factory = unreal.WaterWavesAssetFactory() if hasattr(unreal, "WaterWavesAssetFactory") else None
-        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(WAVES, FOLDER, unreal.WaterWavesAsset, factory)
+        # (UE 5.8's Python has the factory but not the asset class: the factory says which it makes.)
+        cls = getattr(unreal, "WaterWavesAsset", None) or (factory.get_editor_property("supported_class") if factory else None)
+        asset = unreal.AssetToolsHelpers.get_asset_tools().create_asset(WAVES, FOLDER, cls, factory)
         waves = unreal.new_object(unreal.GerstnerWaterWaves, outer=asset)
         generator = unreal.new_object(unreal.GerstnerWaterWaveGeneratorSimple, outer=waves)
         for name, value in CHOP.items():
@@ -80,10 +82,32 @@ def _waves():
         asset.set_editor_property("water_waves", waves)
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
         return asset, "kerbside"
-    except Exception as error:  # noqa: BLE001 - the plugin's API moves between versions
+    except Exception as error:  # (the plugin's API moves between versions)
         unreal.log_warning(f"Kerbside water: own waves not made ({error}); using Unreal's ocean waves")
         epic = unreal.load_asset(EPIC_WAVES)
         return epic, "epic" if epic else "none"
+
+
+def _set_waves(actor, waves) -> bool:
+    """The bay's waves on an ocean body. UE 5.8 takes the waves object (a WaterWavesBase), not the
+    asset that holds it; earlier versions took the asset. Neither: the ocean keeps its default."""
+    for candidate in (waves, _inner_waves(waves)):
+        if candidate is None:
+            continue
+        try:
+            actor.set_water_waves(candidate)
+            return True
+        except Exception as error:  # (the plugin's API moves between versions)
+            last = error
+    unreal.log_warning(f"Kerbside water: waves not set on the bay ({last}); its default waves stay")
+    return False
+
+
+def _inner_waves(waves):
+    try:
+        return waves.get_editor_property("water_waves")
+    except Exception:  # (not an asset holding waves)
+        return None
 
 
 def _body(actors, cls, body: dict, label: str):
@@ -141,7 +165,7 @@ class Water:
             if body["kind"] == "ocean":
                 actor = _body(actors, unreal.WaterBodyOcean, body, f"Kerbside bay {n}")
                 if waves:
-                    actor.set_water_waves(waves)
+                    _set_waves(actor, waves)
                 self.counts["oceans"] += 1
             else:
                 name = body.get("name") or f"pond {n}"

@@ -1365,6 +1365,8 @@ function buildingMesh(feature) {
     color: 0xffffff, transparent: opacity < 1, opacity,
     roughness: surfaceFinish ? surfaceFinish.roughness : 0.97,
     metalness: surfaceFinish ? surfaceFinish.metalness : material.name === "metal" ? 0.5 : 0.03,
+    // (The roof too: seen from under it, through the building's own openings, it was the sky.)
+    side: THREE.DoubleSide,
   });
   if (finish) roof.userData.roofSurface = finish.surface;
   const oneStoreyShop = kind === "building" && typeof singleStoreyShop === "function" && singleStoreyShop(feature, boundHeight);
@@ -1383,6 +1385,11 @@ function buildingMesh(feature) {
     // Glass and metal are mirrors of the sky, so they need something to reflect. The tint alone
     // gives a flat blue rectangle; the environment map is what makes it read as a window.
     envMapIntensity: material.name === "glass" ? 1.6 : material.name === "metal" ? 1.1 : 0.35,
+    // Both faces. Drawn from the front only, a wall seen from inside its building (through a
+    // door, a window, a shop's glass, or with the walker in the room) was not there at all: one
+    // looked through the near wall's opening, past the far wall, at the next street (the owner,
+    // 2026-12-21: "you can look through a gap in one wall straight through another at the street").
+    side: THREE.DoubleSide,
   });
   // Its painted windows and a glass or metal cladding mirror the street (module 02 facadeGlass).
   facadeGlass(walls, material);

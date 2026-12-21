@@ -36,6 +36,10 @@ def test_every_model_is_a_gltf_within_its_budget_and_the_owners_own():
             assert glb.stat().st_size < 1_200_000, key
 
 
+#: Spawn street models placed by placeStreetModels alone (module 10), one model at every distance.
+SINGLE = {"bollard", "a-board", "street-tub", "patio-shade"}
+
+
 def test_the_page_asks_only_for_models_in_the_library():
     street = _index(STREET, "models.json")
     js = "\n".join(p.read_text() for p in sorted(PAGE.glob("*.js")))
@@ -44,7 +48,9 @@ def test_the_page_asks_only_for_models_in_the_library():
     assert asked, "no Spawn models asked for"
     for model in asked:
         assert model in street, model
-        assert street[model]["far_file"], f"{model}: drawn as a near/far pair"
+        # (A model drawn the same at every distance has no far file: the bollard, a.board, tub, shade.)
+        single = re.search(rf'{model.replace("-", "_")}: \{{[^}}]*far: false', js) or model in SINGLE
+        assert street[model]["far_file"] or single, f"{model}: drawn as a near/far pair"
     kit = (ROOT / "docs/city/line-kit.mjs").read_text()
     interior = _index(INTERIOR, "library.json")
     for file in re.findall(r'"(till-\d+)\.glb"', kit):

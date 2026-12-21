@@ -81,7 +81,7 @@ bool AKerbsideWaterLevels::SurfaceAt(const UWorld* World, const FVector2D& Point
 
 UKerbsideMovement::UKerbsideMovement()
 {
-    bCanEverSwim = true;
+    // (UE 5.8: CanEverSwim() reads the nav agent's bCanSwim; the old bCanEverSwim flag is gone.)
     NavAgentProps.bCanSwim = true;
     // A person swimming: about 1.5 m/s at most, floating with the head just out (buoyancy a
     // little over 1 holds the body about nine-tenths under), the water slowing every stroke.

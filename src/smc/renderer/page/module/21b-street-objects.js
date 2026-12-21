@@ -15,7 +15,8 @@ const STREET_OBJECT_KINDS = {
   hydrant: { models: ["hydrant"], surface: "furniture:hydrant", range: 350 },
   post_box: { models: ["mailbox"], surface: "furniture:post_box", range: 350 },
   drinking_fountain: { models: ["drinking-fountain"], surface: "furniture:drinking_fountain", range: 300 },
-  bollard: { models: ["bollard"], surface: "furniture:bollard", range: 250 },
+  // (One model at every distance: its far file was the same bytes, fetched and instanced twice.)
+  bollard: { models: ["bollard"], surface: "furniture:bollard", range: 250, far: false, claim: "bollard" },
   phone_box: { models: ["phone-box"], surface: "furniture:phone_box", range: 400 },
   // (Two papers' boxes; each box keeps its paper by its id.)
   news_rack: { models: ["news-rack", "news-daily"], surface: "furniture:news_rack", range: 300 },
@@ -34,6 +35,8 @@ async function addStreetObjects(records) {
     const anchor = furnitureAnchor(item);
     if (!anchor) return;
     if (furnitureMisplaced(anchor.x, anchor.z)) { stats.off += 1; return; }
+    // A thing the reconstruction has already stood there (a fitted bollard) is not drawn twice.
+    if (kind.claim && typeof furnitureClaimedAt === "function" && furnitureClaimedAt(anchor.x, anchor.z, kind.claim)) { stats.claimed = (stats.claimed || 0) + 1; return; }
     const near = kept.get(item.kind) || [];
     if (near.some((p) => Math.hypot(p.x - anchor.x, p.z - anchor.z) < STREET_OBJECT_DEDUPE_M)) { stats.twice += 1; return; }
     near.push(anchor); kept.set(item.kind, near);
@@ -45,7 +48,8 @@ async function addStreetObjects(records) {
   });
   for (const [model, { kind, spots }] of byModel) {
     const k = STREET_OBJECT_KINDS[kind];
-    placeStreetModelPair(`spawn/${model}`, spots, { group: groups.furniture, surface: k.surface, castShadow: true, swapM: STREET_OBJECT_SWAP_M,
+    if (k.far === false) placeStreetModels(`spawn/${model}`, spots, { group: groups.furniture, surface: k.surface, castShadow: true, extra: { streetObject: kind } });
+    else placeStreetModelPair(`spawn/${model}`, spots, { group: groups.furniture, surface: k.surface, castShadow: true, swapM: STREET_OBJECT_SWAP_M,
       extra: { streetObject: kind } });
   }
   streetObjectStats = stats;

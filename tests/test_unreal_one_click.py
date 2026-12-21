@@ -256,7 +256,7 @@ def test_the_walker_swims_in_kerbside_water():
     assert "class KERBSIDEWORLD_API UKerbsideMovement : public UCharacterMovementComponent" in header
     assert "virtual float ImmersionDepth() const override;" in header
     assert "WaterVolume->bWaterVolume = true;" in body and "UpdatedComponent->SetPhysicsVolume(WaterVolume, true);" in body
-    assert "bCanEverSwim = true;" in body and "Buoyancy = 1.1f;" in body
+    assert "NavAgentProps.bCanSwim = true;" in body and "Buoyancy = 1.1f;" in body
     assert "SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName)" in actors
     assert "FRotator(bSwimming ? Look.Pitch : 0, Look.Yaw, 0)" in actors
 
@@ -264,7 +264,7 @@ def test_the_walker_swims_in_kerbside_water():
 def test_water_setup_makes_the_bay_an_ocean_with_waves_and_ponds_lakes():
     source = (UNREAL / "water_setup.py").read_text()
     assert "unreal.WaterBodyOcean" in source and "unreal.WaterBodyLake" in source and "unreal.WaterZone" in source
-    assert "actor.set_water_waves(waves)" in source and "unreal.GerstnerWaterWaveGeneratorSimple" in source
+    assert "actor.set_water_waves(candidate)" in source and "unreal.GerstnerWaterWaveGeneratorSimple" in source
     assert "levels.add_body(outline" in source  # swimming works without the plugin
     sys.modules.setdefault("unreal", type(sys)("unreal"))
     import water_setup

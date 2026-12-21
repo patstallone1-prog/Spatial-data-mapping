@@ -173,7 +173,7 @@ def test_nanite_is_off_for_paint_on_for_ground_and_solids_else_as_imported(monke
     assert "Settings.PositionPrecision" in body and "FallbackPercentTriangles = 1.f" in body
     assert body.index("NotifyNaniteSettingsChanged()") < body.index("FinishCompilation(PendingMeshes)")
     layer = source.split("bool UKerbsideWorldLibrary::ConfigureGroundLayer")[1].split("\n}\n")[0]
-    assert "ERuntimeVirtualTextureMainPassType::Exclusive" in layer and "VirtualTextureSortPriority" in layer
+    assert "ERuntimeVirtualTextureMainPassType::Exclusive" in layer and "SetTranslucentSortPriority(" in layer
 
 
 def test_streaming_keeps_one_per_city_actors_loaded_and_tiles_streamed(monkeypatch):

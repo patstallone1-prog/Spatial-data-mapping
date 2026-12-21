@@ -102,7 +102,9 @@ def _material(name: str, glass: bool, night_mpc):
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     if glass:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-        mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_FORWARD_SHADING)
+        # (Forward-shaded glass; UE 5.8 dropped that mode, so the per-pixel surface lighting nearest it.)
+        tlm = unreal.TranslucencyLightingMode
+        mat.set_editor_property("translucency_lighting_mode", getattr(tlm, "TLM_SURFACE_FORWARD_SHADING", None) or tlm.TLM_SURFACE_PER_PIXEL_LIGHTING)
         tint = X(unreal.MaterialExpressionConstant3Vector, -300, 0)
         tint.set_editor_property("constant", unreal.LinearColor(0.55, 0.62, 0.64, 1))
         opacity = X(unreal.MaterialExpressionConstant, -300, 100)

@@ -106,6 +106,8 @@ RULES = [
     (["tools/dev/home_shots/*"], ["tests/test_home_lobby.py"]),
     # The traffic audit (docs/117): the record it wrote, docs/traffic-audits, read back.
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
+    # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.
+    (["tools/spawn-kit/home.mjs", "tools/spawn-kit/pieces/*"], ["tests/city_clean_spawn_1221.test.mjs", "tests/test_spawn_library.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module

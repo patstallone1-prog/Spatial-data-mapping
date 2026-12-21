@@ -280,16 +280,10 @@ function placeParkModule(parts, x, z, yaw, surface) {
 //: -> the model's file.
 const PARK_MODEL_FOR = [["park:picnic", "picnic-table"], ["park:bench", "park-bench"]];
 const PARK_MODEL_SPOTS = [];
-const PARK_MODEL_FILES = new Map();
 function placeParkPiece(parts, x, z, yaw, surface) {
   placeParkModule(parts, x, z, yaw, surface);
   const model = PARK_MODEL_FOR.find(([prefix]) => surface.startsWith(prefix))?.[1];
   if (model && !HEADSET) PARK_MODEL_SPOTS.push({ model, x, y: groundLiftAt(x, z) + PLAYGROUND_Y, z, yaw, surface });
-}
-function parkModelFile(model) {
-  if (!PARK_MODEL_FILES.has(model)) PARK_MODEL_FILES.set(model, new GLTFLoader().loadAsync(sharedAsset(`city/models/street/${model}.glb`))
-    .catch((error) => { console.warn(`kerbside: the ${model} model did not load; the drawn one stays`, error); return null; }));
-  return PARK_MODEL_FILES.get(model);
 }
 //: Each model at every spot of it, instanced (a draw a material of it), and the boxes it replaces
 //: hidden. (The boxes stay, hidden: what reads the park's parts for a collision still has them.)
@@ -298,7 +292,8 @@ function emitParkModels(boxes) {
   const byModel = new Map();
   for (const spot of spots) { if (!byModel.has(spot.model)) byModel.set(spot.model, []); byModel.get(spot.model).push(spot); }
   for (const [model, list] of byModel) {
-    parkModelFile(model).then((gltf) => {
+    // (The street models' one loader and cache, module 09b: the same files, fetched once.)
+    streetModelFile(model).then((gltf) => {
       if (!gltf) return;
       gltf.scene.updateMatrixWorld(true);
       const at = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);

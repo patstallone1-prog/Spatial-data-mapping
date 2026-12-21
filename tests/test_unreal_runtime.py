@@ -97,7 +97,7 @@ def test_complex_collision_cannot_use_reduced_nanite_fallback():
     audit = (ROOT / "tools/unreal/validate_world.py").read_text()
     assert "Collider has reduced/automatic Nanite fallback" in audit
     importer = (ROOT / "tools/unreal/setup_world.py").read_text()
-    assert "fallback_triangles != expected_triangles" in importer
+    assert "lost = expected_triangles - fallback_triangles" in importer and "lost > max(8, expected_triangles // 2000)" in importer
 
 
 def test_export_uses_current_app_and_viewer_frame_and_hashes():
@@ -298,3 +298,9 @@ def test_the_walker_wears_a_default_character_and_grips_by_the_ground():
     assert "PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand())" in actors
     assert "SetLeaderPoseComponent(GetMesh())" in actors, "a MetaHuman follows the walker's animation"
     assert "Move->GroundFriction = BaseGroundFriction * Grip" in actors
+
+
+def test_model_detail_welded_by_unreal_is_reported_not_fatal() -> None:
+    importer = (Path(__file__).resolve().parents[1] / "tools/unreal/setup_world.py").read_text()
+    assert "MODEL_SURFACE = re.compile(" in importer
+    assert '"model_faces_welded": model_welds' in importer

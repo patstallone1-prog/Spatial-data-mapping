@@ -1388,14 +1388,9 @@ function updateDoors(dt) {
     const entry = footprintById.get(String(inside.osm_id));
     if (entry && !entry.interior) buildInterior(entry);
   }
-  // Inside a house the view is the walker's own eyes: the house keeps its roof and its walls,
-  // and the rooms are seen as they would be. This applies to saved indoor positions as well as
-  // doorway entries; a stair or landing recess is not a room. Walking out puts back the view
-  // the walker had, unless they chose first person themselves.
-  if (insideId && insideEntry?.interior && !state.firstPerson && !(typeof livingCity !== "undefined" && livingCity?.seated?.())) {
-    setFirstPerson(true);
-    state.autoFirstPerson = true;
-  }
+  // Inside a house the view stays behind the walker, kept inside the room by its walls, the
+  // owner's Spawn way (indoorCamera, module 21, 2026-12-21); the house keeps its roof and its
+  // walls. A view put in the walker's eyes before (an old saved state) is given back on leaving.
   if (!insideId && state.autoFirstPerson) setFirstPerson(false);
   state.indoors = Boolean(insideId && insideEntry?.interior);
   swingRoomDoors(dt);

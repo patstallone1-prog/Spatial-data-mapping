@@ -28,6 +28,28 @@ except ImportError:          # the planning functions also run (and are tested) 
 FOLDER = "/Game/KerbsideRuntime/Vegetation"
 
 
+#: Where no tree of a kind has been grown for the city, the trees Unreal 5.8 ships grown with its
+#: Procedural Vegetation Editor (engine content, Experimental/ProceduralVegetationEditor): a full
+#: broadleaf with real bark and leaf twigs for the street's round, gnarled and slender trees, the
+#: conifer for conifers. A modelled tree in place of the page's crown of cards (the owner,
+#: 2026-12-21: "trees water look realistic"). Each candidate is tried in turn and only a static
+#: mesh is used; KERBSIDE_ENGINE_TREES=0 keeps the page's trees where nothing was grown.
+PVE = "/ProceduralVegetationEditor/SampleAssets/StarterContent"
+ENGINE_SAMPLES = {
+    "broadleaf": [f"{PVE}/DeciduousTree_01/PVE_Deciduous_Tree_01"],
+    "conifer": [f"{PVE}/ConiferTree_01/PVE_Conifer_01"],
+}
+ENGINE_KIND = {"model:round": "broadleaf", "model:gnarled": "broadleaf", "model:slender": "broadleaf",
+               "broadleaf": "broadleaf", "deciduous": "broadleaf", "conifer": "conifer"}
+
+
+def engine_sample_paths(kind: str) -> list[str]:
+    """The engine's grown trees to try for a kind with none of its own ([] for a palm, say)."""
+    if os.environ.get("KERBSIDE_ENGINE_TREES", "1") == "0":
+        return []
+    return ENGINE_SAMPLES.get(ENGINE_KIND.get(kind, ""), [])
+
+
 def enabled() -> bool:
     return os.environ.get("KERBSIDE_TREE_SPECIES", "1") != "0"
 
@@ -49,17 +71,62 @@ def surfaces_of_kind(kind: str) -> set[str]:
     return {f"tree:{kind}", f"foliage:{kind}"}
 
 
+def static_from_skeletal(skeletal, path: str):
+    """A static copy of one of the engine's grown trees, made once and kept: its LOD 0 with its
+    own bark and leaf materials, Nanite on with leaf area preserved. (The engine ships them as
+    skeletal meshes for its dynamic wind; the city's trees are instanced, which takes a static
+    mesh.) None when this engine cannot do it."""
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    try:
+        geo = unreal.GeometryScript_AssetUtils
+        mesh = unreal.DynamicMesh()
+        mesh, _ = geo.copy_mesh_from_skeletal_mesh(skeletal, mesh, unreal.GeometryScriptCopyMeshFromAssetOptions(),
+                                                        unreal.GeometryScriptMeshReadLOD())
+        options = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+        options.set_editor_property("enable_nanite", True)
+        make = getattr(unreal, "GeometryScript_NewAssetUtils", geo)   # (5.8 moved it here)
+        static, _ = make.create_new_static_mesh_asset_from_mesh(mesh, path, options)
+        if static is None:
+            return None
+        materials = [m.get_editor_property("material_interface") for m in skeletal.get_editor_property("materials")]
+        for i, material in enumerate(materials):
+            if material and i < len(static.get_editor_property("static_materials")):
+                static.set_material(i, material)
+        unreal.KerbsideWorldLibrary.configure_surface_nanite(static, True, 4, True)
+        unreal.EditorAssetLibrary.save_loaded_asset(static)
+        return static
+    except Exception as error:  # (Geometry Scripting's API moves between versions)
+        unreal.log_warning(f"Kerbside trees: {skeletal.get_name()} not made static ({error}); the page's trees stay")
+        return None
+
+
 class Vegetation:
     def __init__(self):
         self.on = enabled()
         self.kinds: dict[str, dict] = {}
         self.assets: dict[str, object] = {}
+        self.sources: dict[str, str] = {}
+        self.scanned = False
 
     def asset(self, kind: str):
         if kind not in self.assets:
-            path = f"{FOLDER}/{asset_name(kind)}"
-            self.assets[kind] = unreal.EditorAssetLibrary.load_asset(path) \
-                if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+            self.assets[kind] = None
+            samples = engine_sample_paths(kind)
+            if samples and not self.scanned:
+                # (A plugin's content is not in a commandlet's asset registry until scanned.)
+                unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous([PVE], True)
+                self.scanned = True
+            for path in [f"{FOLDER}/{asset_name(kind)}", *samples]:
+                if not unreal.EditorAssetLibrary.does_asset_exist(path):
+                    continue
+                found = unreal.EditorAssetLibrary.load_asset(path)
+                if isinstance(found, unreal.SkeletalMesh):
+                    found = static_from_skeletal(found, f"{FOLDER}/SM_Engine_{path.rsplit('/', 1)[1]}")
+                if isinstance(found, unreal.StaticMesh):
+                    self.assets[kind] = found
+                    self.sources[kind] = path
+                    break
         return self.assets[kind]
 
     def plant(self, actors, tile: dict, extras: dict, tile_actors: list) -> int:
@@ -97,4 +164,4 @@ class Vegetation:
 
     def report(self) -> dict:
         return {"species_swap": self.on, "asset_folder": FOLDER,
-                "kinds": {k: {**v, "asset": f"{FOLDER}/{asset_name(k)}"} for k, v in sorted(self.kinds.items())}}
+                "kinds": {k: {**v, "asset": self.sources.get(k, f"{FOLDER}/{asset_name(k)}")} for k, v in sorted(self.kinds.items())}}

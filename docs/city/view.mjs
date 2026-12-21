@@ -5016,7 +5016,8 @@ diffuseColor.rgb *= kbCloth;`);
     // (Its floor is level at its door: the hill and the pavement inside its walls are cut away.)
     ctx.floorCut?.(place.id, F.y);
     shop.was = Boolean(ctx.isFirstPerson?.());
-    ctx.firstPerson?.(true);
+    // (In the room the view stays behind you, the owner's Spawn way, where the page can: else the eyes.)
+    if (ctx.indoorView) ctx.indoorView(shop.room); else ctx.firstPerson?.(true);
     // A couple of steps in: turned round, the checkout panel by the door is in plain view.
     const start = F.restaurant || F.store ? F.at(.6,(F.restaurant || F.store).doorX) : F.at(Math.max(0.9, Math.min(1.9, F.L.counter - 0.7)), 0);
     ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(F.I.nx, F.I.nz));   // (facing in)
@@ -5036,6 +5037,7 @@ diffuseColor.rgb *= kbCloth;`);
     tryOn.leave(); disposeRoom(shop.room);
     shop.place = null; shop.room = null; shop.frame = null;
     ctx.setFloor?.(null); ctx.floorCut?.(null, null);
+    ctx.indoorView?.(null);
     if (!shop.was) ctx.firstPerson?.(false);
     const exit=F.at(-1.6,(F.restaurant || F.store)?.doorX || 0);
     ctx.moveAvatarTo(exit.x,exit.z);
