@@ -297,3 +297,20 @@ def test_the_import_fetches_the_apps_crowd_from_the_store():
     assert '"build_crowd_outfits.mjs"), "--store"' in text
     builder = (ROOT / "tools/unreal/build_crowd_outfits.mjs").read_text()
     assert "crowd/current.json" in builder and 'file.includes("..")' in builder
+
+
+def test_scene_pieces_are_catalogued_for_the_import():
+    import json
+
+    def find(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("prefix"), dict):
+                return node["prefix"]
+            for value in node.values():
+                hit = find(value)
+                if hit is not None:
+                    return hit
+        return None
+
+    prefixes = find(json.loads((ROOT / "docs/object-catalogue.json").read_text()))
+    assert prefixes is not None and prefixes.get("scene:") == "building.facade_detail"
