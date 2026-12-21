@@ -32,6 +32,6 @@ def test_the_project_enables_the_plugin_whose_trees_are_used():
     assert '"ProceduralVegetationEditor",' in source
     veg = (ROOT / "tools/unreal/vegetation_setup.py").read_text()
     # Only a static mesh is planted as instances; a grown city species comes first.
-    assert "isinstance(found, unreal.StaticMesh)" in veg
-    assert 'for path in [f"{FOLDER}/{asset_name(kind)}", *engine_sample_paths(kind)]:' in veg
+    assert "isinstance(found, unreal.StaticMesh)" in veg and "static_from_skeletal(found" in veg
+    assert 'for path in [f"{FOLDER}/{asset_name(kind)}", *samples]:' in veg
     assert json.loads((ROOT / "docs/object-catalogue.json").read_text())
