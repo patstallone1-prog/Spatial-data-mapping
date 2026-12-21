@@ -121,6 +121,33 @@ textured surfaces take a colour by surface, as Unreal gives them materials by su
   `build_macos.py` and `launch_macos.py` need no paths. Testing on Laurence's MacBook:
   [`TEST-MAC.md`](TEST-MAC.md).
 
+## Stays up to date (2026-12-21)
+
+The web app is the live site; the Unreal world is imported into the project. On the Mac that plays
+it, a launchd agent keeps it in step with `main`, so nothing is downloaded or run by hand:
+
+    python3 tools/unreal/install_auto_update.py --dry-run          # see what it writes
+    python3 tools/unreal/install_auto_update.py                    # write it
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kerbside.unreal-auto-update.plist
+
+- **`auto_update.py`**, one pass, at login and every 30 minutes, at background priority. It keeps
+  its own clean checkout of main (`~/Projects/Applications/kerbside-unreal-live`, a git worktree),
+  fetches, fast-forwards, and decides by the paths that changed: plugin C++ → `install_runtime.py`
+  and `build_macos.py`; the page, what it reads from `docs/`, or the exporter → a fresh export and an
+  import as a new revision (`City_main_<sha>`); the importer alone → an import of the export already
+  made; anything else → nothing. It waits while the game or the editor is open, runs one pass at a
+  time, refuses to start an export or import with under 8 GB free on the internal disk, and stops
+  one if free space drops under 1.5 GB. The last good map stays the default until a new one has
+  imported; then only maps it made are removed, never the newest two (maps imported by hand stay).
+  `--dry-run` prints the plan; `--status` one line; `--world-hours 1-7` rebuilds only overnight.
+- **`export_world.py`** runs `export_tiles.mjs` a batch of tiles at a time (`--batch 12`; `--area
+  marina`, `full`, or `--tiles`), resumes a stopped export from its last batch, merges the batches
+  (`merge_exports.py`) and adds the water (`--water-only`). `--plan` lists the batches.
+- **Kerbside Unreal.app** (in `~/Applications`) says which world you have and whether an update is
+  under way, pauses one so the game comes first (the last good world opens), and starts the game
+  with `launch_macos.py`. Status: `~/Library/Application Support/Kerbside Unreal/status.json`; logs:
+  `~/Library/Logs/Kerbside Unreal/`.
+
 ## Legacy UE 5.4 setup (not the current deployment path)
 
 - `Kerbside/Kerbside.uproject` — UE 5.4 project: EOS (Online Subsystem EOS, EOS Shared,

@@ -3,8 +3,10 @@
     python3 tools/unreal/engine_paths.py          # what was found, and what is missing
 
 Engines: ``KERBSIDE_ENGINE`` if set, else the newest ``UE_5.*`` the Epic Games Launcher installed
-(``/Users/Shared/Epic Games``), else one on the HP drive (``/Volumes/HP P700``). Xcode:
-``KERBSIDE_XCODE``, else the one ``xcode-select`` names, else /Applications/Xcode.app. Project:
+(``/Users/Shared/Epic Games``), else one on an external drive (``/Volumes/<drive>/UE_5.*`` or
+``/Volumes/<drive>/UnrealEngine/UE_5.*``: the HP drive mounts as ``/Volumes/HP P700 1``). Xcode:
+``KERBSIDE_XCODE``, else the one ``xcode-select`` names, else /Applications/Xcode.app, else one at
+the top of an external drive (``/Volumes/<drive>/Xcode.app``). Project:
 ``KERBSIDE_PROJECT``, else ``~/Documents/Unreal Projects/Kerbside/Kerbside.uproject``.
 So the same commands work on the Mac with the HP drive and on a Mac with the engine installed.
 """
@@ -16,7 +18,21 @@ import re
 import subprocess
 from pathlib import Path
 
-ENGINE_HOMES = (Path("/Users/Shared/Epic Games"), Path("/Volumes/HP P700"))
+VOLUMES = Path("/Volumes")
+
+
+def external_drives(volumes: Path = VOLUMES) -> list[Path]:
+    """Each folder in /Volumes. (A drive that is not mounted can leave a plain folder of its name
+    there, with an empty ``UE_5.8`` in it: engine_version() and find_xcode() turn those down.)"""
+    try:
+        return sorted(v for v in volumes.iterdir() if v.is_dir())
+    except OSError:
+        return []
+
+
+#: Where engines are: the Epic launcher's folder, then each drive and its ``UnrealEngine`` folder.
+ENGINE_HOMES = (Path("/Users/Shared/Epic Games"),
+                *(home for drive in external_drives() for home in (drive, drive / "UnrealEngine")))
 DEFAULT_PROJECT = Path.home() / "Documents/Unreal Projects/Kerbside/Kerbside.uproject"
 
 
@@ -61,6 +77,7 @@ def find_xcode(env: dict | None = None) -> Path | None:
     except (OSError, subprocess.SubprocessError):
         pass
     candidates.append("/Applications/Xcode.app")
+    candidates += [str(drive / "Xcode.app") for drive in external_drives()]
     for c in candidates:
         if c and (Path(c) / "Contents/Developer/usr/bin/xcodebuild").is_file():
             return Path(c)
