@@ -446,6 +446,9 @@ def main() -> None:
                                 "model_faces_welded": model_welds})
         room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming)
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
+        # Each tile's Interchange results and build data let go before the next: held, a district
+        # of 35 tiles took a 16 GB Mac 11 GB into swap and filled its disk (2026-12-21).
+        unreal.SystemLibrary.collect_garbage()
         extras = lighting_setup.tile_extras(tile, path.parent)
         extras_by_tile[(tile["ix"], tile["iz"])] = extras
         lighting.place(actors, tile, extras)
