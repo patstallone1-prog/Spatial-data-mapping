@@ -1,0 +1,104 @@
+// The app's crowd as people Unreal can wear: dressed outfits cut from its MakeHuman bodies.
+//
+// The page draws its people from one body a sex (store crowd/<build>/male.glb, female.glb):
+// every garment, hair and hat is in that file, and the page shows each person's own (npc-figures
+// .mjs, crowdLook) and colours them. Unreal needs a mesh a look, so here each outfit keeps the
+// body, its face parts and one of each garment, with the page's own skin and hair pictures and a
+// colour for each, and the body's Idle, Walk and Run clips (the three.js Soldier's Mixamo moves).
+//
+//   node tools/unreal/build_crowd_outfits.mjs <crowd dir> <out dir> [--per-sex 12]
+//
+// <crowd dir> holds crowd.json, male.glb, female.glb, male/tex, female/tex and skins (the store's
+// crowd/<build>/ as it is). Writes <out dir>/<sex>_<nn>.glb and outfits.json.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { prune } from "@gltf-transform/functions";
+
+const [crowdDir, outDir] = process.argv.slice(2);
+const flag = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : d; };
+const PER_SEX = Number(flag("--per-sex", 12));
+if (!crowdDir || !outDir) { console.error("usage: node build_crowd_outfits.mjs <crowd dir> <out dir> [--per-sex 12]"); process.exit(2); }
+mkdirSync(outDir, { recursive: true });
+
+// A small seeded random, so the same build gives the same people.
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
+const pick = (r, list) => list[Math.floor(r() * list.length)];
+const lin = (hex) => [0, 2, 4].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+
+//: Skin tones over the page's skin pictures (they are pale; a tone multiplies them), hair
+//: colours, and clothes the colours people wear in the street.
+const SKIN = ["f3d6c0", "e8b996", "d39c7a", "b07a55", "8d5a3b", "6b4128", "4a2c1c"];
+const HAIR = ["1c1410", "2e1f16", "4a3020", "6b4a2b", "a07a4a", "c9a46b", "8a8a86", "d8d4cc"];
+const TOP = ["1f2a44", "f2f0ea", "3c4b3a", "7a1f24", "2d6a8a", "c9b37e", "5a5a5e", "e3c9a8", "16181c", "8a4b8c", "c75b2a", "4f7a5a"];
+const BOTTOM = ["22252c", "2f3d57", "4b4a45", "6e5b43", "1a1a1a", "8c8478", "3f4a3a", "5b2e2e"];
+const SHOES = ["161616", "3b2a1e", "efefea", "5c4a3a", "2a2f3a"];
+const HAT = ["1d2a3f", "7a1f24", "2b2b2b", "c9b37e"];
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const crowd = JSON.parse(readFileSync(resolve(crowdDir, "crowd.json"), "utf8"));
+const outfits = [];
+for (const sex of ["male", "female"]) {
+  const body = crowd.bodies[sex];
+  for (let n = 0; n < PER_SEX; n += 1) {
+    const r = rng(0x9e3779b1 ^ (n * 7919 + (sex === "male" ? 1 : 2)));
+    const doc = await io.read(resolve(crowdDir, body.file));
+    const root = doc.getRoot();
+    const bySlot = {};
+    for (const m of root.listMaterials()) {
+      const [slot] = m.getName().includes("__") ? m.getName().split("__") : [m.getName()];
+      (bySlot[slot] ||= []).push(m);
+    }
+    // One of each: a dress or a top and bottom; shoes; hair (a few bald); a hat now and then; a
+    // beard on some men.
+    const keep = new Set([...(bySlot.skin || []), ...(bySlot.head || []), ...(bySlot.eyes || []), ...(bySlot.mouth || [])]);
+    const chosen = {};
+    const take = (slot) => { if (bySlot[slot]?.length) { const m = pick(r, bySlot[slot]); keep.add(m); chosen[slot] = m.getName(); return m; } return null; };
+    take("eyebrows");
+    let top = null, bottom = null, dress = null;
+    if (bySlot.dress && r() < 0.3) dress = take("dress");
+    else { top = take("top"); bottom = take("bottom"); }
+    const shoes = take("shoes");
+    const hair = r() < (sex === "male" ? 0.88 : 0.97) ? take("hair") : null;
+    const hat = r() < 0.18 ? take("hat") : null;
+    if (sex === "male" && r() < 0.25) take("facial_hair");
+    // Each part not worn goes, with what only it used.
+    for (const node of root.listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      if (mesh.listPrimitives().every((p) => !keep.has(p.getMaterial()))) { node.setMesh(null); }
+    }
+    // Colours: the skin's tone over the page's skin picture, the hair's over its own picture.
+    const tone = pick(r, SKIN), hairColour = pick(r, HAIR);
+    const old = r() < 0.22;
+    const texture = (rel, mime) => doc.createTexture(rel).setImage(new Uint8Array(readFileSync(resolve(crowdDir, rel)))).setMimeType(mime);
+    const skinPic = texture(body.skins[old ? 1 : 0] || body.skins[0], "image/jpeg");
+    for (const m of root.listMaterials()) {
+      if (!keep.has(m)) continue;
+      const name = m.getName();
+      const slot = name.split("__")[0];
+      const colour = (hex) => m.setBaseColorFactor([...lin(hex), 1]);
+      m.setMetallicFactor(0).setRoughnessFactor(slot === "eyes" ? 0.2 : 0.85);
+      if (slot === "skin" || slot === "head") { m.setBaseColorTexture(skinPic); colour(tone); }
+      else if (["hair", "eyebrows", "facial_hair", "eyes"].includes(slot)) {
+        const rel = `${sex}/tex/${name}.png`;
+        try { m.setBaseColorTexture(texture(rel, "image/png")); m.setAlphaMode("MASK").setAlphaCutoff(0.4).setDoubleSided(true); } catch { /* (no picture: colour alone) */ }
+        if (slot !== "eyes") colour(old && slot !== "eyebrows" ? "b8b4ac" : hairColour);
+      }
+      else if (m === top) colour(pick(r, TOP));
+      else if (m === bottom) colour(pick(r, BOTTOM));
+      else if (m === dress) colour(pick(r, TOP));
+      else if (m === shoes) colour(pick(r, SHOES));
+      else if (m === hat) colour(pick(r, HAT));
+      else if (slot === "mouth") colour("5a2a2a");
+    }
+    await doc.transform(prune());
+    const name = `${sex}_${String(n + 1).padStart(2, "0")}`;
+    await io.write(resolve(outDir, `${name}.glb`), doc);
+    outfits.push({ name, sex, old, tone, hair: Boolean(hair), chosen, height_m: body.height_m });
+  }
+}
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
+console.log(JSON.stringify({ outfits: outfits.length }));

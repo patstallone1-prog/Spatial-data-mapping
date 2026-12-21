@@ -1,6 +1,8 @@
 #include "KerbsideLiveCity.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Misc/PackageName.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -181,13 +183,23 @@ void AKerbsideLiveCity::LoadAssets()
     for (const FSoftObjectPath& P : PeopleMeshes) Paths.Add(P.ToString());
     if (Paths.Num() == 0 && GConfig) GConfig->GetArray(WalkerSection, TEXT("Roster"), Paths, GGameIni);
     Wearable.Reset(); WearableF.Reset(); WearableM.Reset();
+    WearIdle.Reset(); WearWalk.Reset(); WearRun.Reset(); WearHeight.Reset();
     for (const FString& P : Paths)
     {
         USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
         if (!Mesh) continue;
         const int32 I = Wearable.Add(Mesh);
-        if (P.Contains(TEXT("Quinn"))) WearableF.Add(I);
-        else if (P.Contains(TEXT("Manny"))) WearableM.Add(I);
+        const FString Lower = P.ToLower();
+        if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
+        else if (P.Contains(TEXT("Manny")) || Lower.Contains(TEXT("/male_"))) WearableM.Add(I);
+        // Its own clips, where people_setup put them beside it.
+        const FString Folder = FPackageName::GetLongPackagePath(FSoftObjectPath(P).GetLongPackageName());
+        auto Clip = [&Folder](const TCHAR* Name) {
+            return Cast<UAnimSequence>(FSoftObjectPath(FString::Printf(TEXT("%s/%s.%s"), *Folder, Name, Name)).TryLoad());
+        };
+        WearIdle.Add(Clip(TEXT("Idle"))); WearWalk.Add(Clip(TEXT("Walk"))); WearRun.Add(Clip(TEXT("Run")));
+        const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
+        WearHeight.Add(Tall > 50.f && Tall < 260.f ? Tall : RosterHeightCm);
     }
     FString Anim = PeopleAnimation.ToString();
     if (Anim.IsEmpty() && GConfig) GConfig->GetString(WalkerSection, TEXT("Animation"), Anim, GGameIni);
@@ -400,8 +412,13 @@ float AKerbsideLiveCity::GroundAt(FAgent& Agent, const FVector& At)
     const float Around = Pawn ? static_cast<float>(Pawn->GetActorLocation().Z) : Agent.GroundZ;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideLiveGround), false, this);
     if (Pawn) Params.AddIgnoredActor(Pawn);
+    // Down from a little over where they last stood (the player's feet, the first time), so a
+    // roof, a shelter's top, an awning or a tree over the walk is never taken for the ground; from
+    // high up only where nothing is under that (a street climbing more than that in one step).
     FHitResult Hit;
-    if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, Around + 6000.f), FVector(At.X, At.Y, Around - 6000.f), ECC_Visibility, Params))
+    const float Ref = Agent.bFirst ? Around - 90.f : Agent.GroundZ;
+    if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, Ref + 180.f), FVector(At.X, At.Y, Ref - 6000.f), ECC_Visibility, Params)
+        || GetWorld()->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, Around + 6000.f), FVector(At.X, At.Y, Around - 6000.f), ECC_Visibility, Params))
         Agent.GroundZ = static_cast<float>(Hit.ImpactPoint.Z);
     else if (Agent.bFirst)
         Agent.GroundZ = Around - 90.f;
@@ -482,7 +499,9 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         {
             const TSharedPtr<FJsonObject> Look = Obj(O, TEXT("look"));
             const float Height = static_cast<float>(Num(Look, TEXT("height"), RosterHeightCm / 100.0)) * 100.f;
-            Npc->SetActorScale3D(FVector(FMath::Clamp(Height / RosterHeightCm, .5f, 1.2f)));
+            const int32 W = NpcWear.IsValidIndex(A->Slot) ? NpcWear[A->Slot] : INDEX_NONE;
+            const float Own = WearHeight.IsValidIndex(W) ? WearHeight[W] : RosterHeightCm;
+            Npc->SetActorScale3D(FVector(FMath::Clamp(Height / Own, .5f, 1.4f)));
         }
     }
     PeopleShown = Shown;
@@ -514,6 +533,7 @@ void AKerbsideLiveCity::Draw(double Now)
         Npc->SetActorLocationAndRotation(FMath::Lerp(A.From, A.To, T) + FVector(0.f, 0.f, Half), FRotator(0.f, Yaw, 0.f));
         if (UKerbsideLiveMovement* Move = Npc->LiveMovement())
             Move->Drive(A.bMoving ? FRotator(0.f, Yaw, 0.f).Vector() * A.Speed : FVector::ZeroVector);
+        Pace(A.Slot, A.bMoving ? A.Speed : 0.f);
     }
 }
 
@@ -579,6 +599,27 @@ void AKerbsideLiveCity::FreeCar(int32 Slot)
     if (CarSlots[Slot].Root) CarSlots[Slot].Root->SetVisibility(false, true);
 }
 
+void AKerbsideLiveCity::Pace(int32 Slot, float SpeedCm)
+{
+    // A body with its own clips: idle standing, walking up to a brisk pace, running past it; each
+    // clip played at the person's own speed, so the feet keep to the ground.
+    if (!NpcPool.IsValidIndex(Slot) || !NpcWear.IsValidIndex(Slot)) return;
+    const int32 W = NpcWear[Slot];
+    if (!WearWalk.IsValidIndex(W) || !WearWalk[W]) return;
+    USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
+    const float Scale = FMath::Max(.1f, NpcPool[Slot]->GetActorScale3D().Z);
+    const int8 Gait = SpeedCm < 15.f ? 0 : (SpeedCm > 260.f && WearRun[W]) ? 2 : 1;
+    UAnimSequence* Seq = Gait == 0 ? (WearIdle[W] ? WearIdle[W].Get() : WearWalk[W].Get()) : Gait == 2 ? WearRun[W].Get() : WearWalk[W].Get();
+    if (NpcGait[Slot] != Gait)
+    {
+        Body->PlayAnimation(Seq, true);
+        NpcGait[Slot] = Gait;
+    }
+    // The Soldier's walk covers about 1.4 m a second and its run about 3.6, at its own size.
+    const float Nominal = (Gait == 2 ? 360.f : 140.f) * Scale;
+    Body->SetPlayRate(Gait == 0 ? 1.f : FMath::Clamp(SpeedCm / Nominal, .5f, 1.8f));
+}
+
 int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
 {
     if (Wearable.Num() == 0) return INDEX_NONE;
@@ -602,11 +643,18 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
     const int32 Index = Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
     AKerbsideLiveNpc* Npc = NpcPool[Slot];
     USkeletalMeshComponent* Body = Npc->GetMesh();
+    while (NpcWear.Num() <= Slot) { NpcWear.Add(INDEX_NONE); NpcGait.Add(-1); }
     if (Body->GetSkeletalMeshAsset() != Wearable[Index])
     {
         Body->SetSkeletalMeshAsset(Wearable[Index]);
-        if (AnimClass) Body->SetAnimInstanceClass(AnimClass);
+        const bool Own = WearWalk.IsValidIndex(Index) && WearWalk[Index];
+        // The app's crowd walks on its own clips (Pace); a mannequin on the animation Blueprint.
+        Body->SetRelativeRotation(FRotator(0.f, Own ? CrowdYawOffset : PersonYawOffset, 0.f));
+        if (Own) Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+        else if (AnimClass) { Body->SetAnimationMode(EAnimationMode::AnimationBlueprint); Body->SetAnimInstanceClass(AnimClass); }
+        NpcGait[Slot] = -1;
     }
+    NpcWear[Slot] = Index;
     Npc->SetActorHiddenInGame(false);
     Body->SetComponentTickEnabled(true);
     NpcUsed[Slot] = true;

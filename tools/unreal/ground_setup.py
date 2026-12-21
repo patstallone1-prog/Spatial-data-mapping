@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import os
+from pathlib import Path
 
 try:
     import unreal
@@ -41,8 +42,8 @@ RVT_COLOUR = "RVT_KerbsideGround"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
 # (2: the tile's picture multiplied in -- the asset names changed so a project's older masters,
 # vertex colour alone, are not reused.)
-GROUND_MASTER = "M_KerbsideGround2"
-PAINT_MASTER = "M_KerbsidePaint2"
+GROUND_MASTER = "M_KerbsideGround3"
+PAINT_MASTER = "M_KerbsidePaint3"
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
@@ -88,8 +89,83 @@ float Groove = max(GrG.x, GrG.y);
 float Wear = 0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy);
 return Sq * (1.0 - Wear * Groove);
 """
+#: The page's near-surface photographs (module 02 NEAR_SURFACE: Poly Haven CC0, docs/textures/near)
+#: by the ground kind each surface is: (photo, metres a photograph spans, its mean colour,
+#: detail -- the share of its light and dark laid on). The asphalt's grit, the concrete's pores.
+NEAR_KINDS = {
+    "asphalt": ("asphalt", 3.2, (0.471, 0.471, 0.471), 1.0),
+    "road-paint": ("asphalt", 3.2, (0.471, 0.471, 0.471), 0.3),
+    "concrete": ("concrete", 2.4, (0.566, 0.532, 0.451), 1.0),
+    "soil": ("soil", 2.0, (0.308, 0.302, 0.295), 0.9),
+    "lawn": ("lawn", 2.0, (0.419, 0.413, 0.400), 0.55),
+    "sand": ("sand", 6.0, (0.444, 0.438, 0.430), 0.8),
+    "court": ("court", 2.0, (0.281, 0.261, 0.258), 0.7),
+    "trail": ("trail", 3.0, (0.461, 0.456, 0.447), 0.85),
+}
+#: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
+NEAR_OF = (
+    ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
+    ("road", "asphalt"), ("parking_lot", "asphalt"), ("inferred:asphalt", "asphalt"), ("service_yard", "asphalt"),
+    ("driveway", "concrete"), ("walk", "concrete"), ("front_walk", "concrete"), ("kerb", "concrete"),
+    ("curb", "concrete"), ("inferred:paving", "concrete"), ("waterworks:gutter", "concrete"), ("median", "concrete"),
+    ("island", "concrete"), ("plaza", "concrete"), ("tree_pit", "soil"), ("inferred:grass", "lawn"),
+    ("lawn", "lawn"), ("terrain", "lawn"), ("park", "lawn"), ("pebbles", "trail"), ("trail", "trail"),
+    ("court", "court"), ("sand", "sand"),
+)
+
+
+def near_kind(surface: str) -> str | None:
+    name = surface.split("|")[0]
+    for prefix, kind in NEAR_OF:
+        if name.startswith(prefix):
+            return kind
+    return None
+
+
+#: The page's blend (02 kbNsD): the photograph and a second, turned, larger sampling of it, over
+#: its mean, laid on by Detail; fading out far off, where the photograph would only repeat.
+GRAIN_HLSL = r"""
+if (Detail <= 0.0) return Base;
+float2 uv = W.xy / TileCm;
+float3 C = Texture2DSample(Photo, PhotoSampler, uv).rgb;
+float2 uv2 = float2(0.8 * uv.x + 0.6 * uv.y, -0.6 * uv.x + 0.8 * uv.y) * 0.37 + 0.31;
+float3 C2 = Texture2DSample(Photo, PhotoSampler, uv2).rgb;
+float3 M = max(Mean, 0.02);
+float3 D = lerp(C, C * (C2 / M), 0.35) / M;
+float F = 1.0 - smoothstep(6000.0, 12000.0, distance(W, Cam));
+return lerp(Base, Base * lerp(float3(1.0, 1.0, 1.0), clamp(D, 0.0, 2.5), Detail), F);
+"""
+#: A picture's alpha as the page cuts it (alphaTest): faint specks a page discards (a crossing's
+#: gaps carry the worn paint's flecks at a few percent) are nothing, not a faint white.
+CUT_HLSL = "return VA * saturate((PA - 0.4) * 5.0);"
+PHOTOS = "/Game/KerbsideRuntime/Ground/Photos"
+
+
+def ensure_photos() -> dict:
+    """The near photographs in Unreal, imported once from docs/textures/near."""
+    root = Path(__file__).resolve().parents[2] / "docs/textures/near"
+    out, todo = {}, []
+    for photo in sorted({v[0] for v in NEAR_KINDS.values()}):
+        path = f"{PHOTOS}/{photo}-color"
+        if not unreal.EditorAssetLibrary.does_asset_exist(path) and (root / f"{photo}-color.jpg").exists():
+            task = unreal.AssetImportTask()
+            task.filename = str(root / f"{photo}-color.jpg")
+            task.destination_path = PHOTOS
+            task.automated = True
+            task.replace_existing = True
+            task.save = True
+            todo.append(task)
+    if todo:
+        _tools().import_asset_tasks(todo)
+    for photo in sorted({v[0] for v in NEAR_KINDS.values()}):
+        tex = _load(f"{PHOTOS}/{photo}-color")
+        if tex:
+            out[photo] = tex
+    return out
+
+
 #: Where Interchange's glTF materials keep a base colour picture.
-BASE_COLOUR_NAMES = ("basecolortexture", "basecolor", "diffuse", "albedo")
+BASE_COLOUR_NAMES = ("basecolortexture", "basecolor", "diffuse", "albedo", "picture")
 CONTRACT = "rvt-v1"
 GEOMETRY_SUFFIX = ":geometry"
 #: Archetypes the exporter may call ground (ground_layers.mjs GROUND_ARCHETYPES) and paint.
@@ -259,7 +335,7 @@ def ensure_textures(side_cm: float) -> dict:
 
 
 def _graph(name: str, textures: dict, paint: bool):
-    """M_KerbsideGround2 / M_KerbsidePaint2: the vertex colour (the exporter bakes it, RGBA)
+    """M_KerbsideGround3 / M_KerbsidePaint3: the vertex colour (the exporter bakes it, RGBA)
     times the page's picture of the surface (``Picture``, its uvs), as the page draws it."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
@@ -298,9 +374,51 @@ def _graph(name: str, textures: dict, paint: bool):
         _set(shade, "inputs", ports)
         mel.connect_material_expressions(coords, "", shade, "UV")
         mel.connect_material_expressions(tint, "", shade, "Tint")
-    cut = X(unreal.MaterialExpressionMultiply, -1350, -120)
-    mel.connect_material_expressions(vertex, "A", cut, "A")
-    mel.connect_material_expressions(picture, "A", cut, "B")
+    # The page's photograph laid over it, near (GRAIN_HLSL), by the kind's parameters.
+    grain = X(unreal.MaterialExpressionCustom, -950, -560)
+    _set(grain, "code", GRAIN_HLSL)
+    _set(grain, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    _set(grain, "description", "Kerbside near photograph")
+    ports = []
+    for n in ("Base", "W", "Cam", "TileCm", "Mean", "Detail", "Photo"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ports.append(ci)
+    _set(grain, "inputs", ports)
+    world = X(unreal.MaterialExpressionWorldPosition, -1400, -760)
+    cam = X(unreal.MaterialExpressionCameraPositionWS, -1400, -700)
+    tile_cm = X(unreal.MaterialExpressionScalarParameter, -1400, -640)
+    _set(tile_cm, "parameter_name", "TileCm")
+    _set(tile_cm, "default_value", 320.0)
+    mean = X(unreal.MaterialExpressionVectorParameter, -1400, -580)
+    _set(mean, "parameter_name", "Mean")
+    _set(mean, "default_value", unreal.LinearColor(0.19, 0.19, 0.19, 1))
+    detail = X(unreal.MaterialExpressionScalarParameter, -1400, -520)
+    _set(detail, "parameter_name", "Detail")
+    _set(detail, "default_value", 0.0)
+    photo = X(unreal.MaterialExpressionTextureObjectParameter, -1400, -460)
+    _set(photo, "parameter_name", "Photo")
+    if white:
+        _set(photo, "texture", white)
+    mel.connect_material_expressions(shade, "", grain, "Base")
+    mel.connect_material_expressions(world, "", grain, "W")
+    mel.connect_material_expressions(cam, "", grain, "Cam")
+    mel.connect_material_expressions(tile_cm, "", grain, "TileCm")
+    mel.connect_material_expressions(mean, "", grain, "Mean")
+    mel.connect_material_expressions(detail, "", grain, "Detail")
+    mel.connect_material_expressions(photo, "", grain, "Photo")
+    shade = grain
+    cut = X(unreal.MaterialExpressionCustom, -1350, -120)
+    _set(cut, "code", CUT_HLSL)
+    _set(cut, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    ports = []
+    for n in ("VA", "PA"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ports.append(ci)
+    _set(cut, "inputs", ports)
+    mel.connect_material_expressions(vertex, "A", cut, "VA")
+    mel.connect_material_expressions(picture, "A", cut, "PA")
     rough = X(unreal.MaterialExpressionScalarParameter, -1200, 0)
     _set(rough, "parameter_name", "Roughness")
     _set(rough, "default_value", PAINT_ROUGHNESS if paint else GROUND_ROUGHNESS)
@@ -426,6 +544,7 @@ class Ground:
         that already has them: setup_world's KERBSIDE_IMPORT_PHASE=tiles)."""
         self.layers = layers(manifest) if enabled() else None
         self.pictured: dict = {}
+        self.photos = ensure_photos()
         self.counts = {"ground_meshes": 0, "ground_non_writer_meshes": 0, "paint_meshes": 0, "paint_geometry_meshes": 0,
                        "nanite_on": 0, "nanite_off": 0, "nanite_as_imported": 0}
         if not self.layers:
@@ -476,28 +595,40 @@ class Ground:
         if not writes:
             self.counts["ground_non_writer_meshes"] += 1
         master = self.ground if layer == "ground" else self.paint
-        for i in range(len(surfaces)):
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i))))
+        for i, surface in enumerate(surfaces):
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface)))
         if layer == "paint":
             component.set_cast_shadow(False)
         self.counts[f"{layer}_meshes"] += 1
         return layer
 
-    def pictured_material(self, master, picture):
-        """The master with the surface's picture (one instance a master and picture, shared by
-        every tile); the master itself where the surface has none."""
-        if picture is None:
+    def pictured_material(self, master, picture, kind: str | None = None):
+        """The master with the surface's picture and the page's photograph for its kind (one
+        instance a master, picture and kind, shared by every tile); the master itself where the
+        surface has neither."""
+        near = NEAR_KINDS.get(kind) if kind else None
+        photo = self.photos.get(near[0]) if near else None
+        if picture is None and photo is None:
             return master
-        key = (master.get_name(), picture.get_path_name())
+        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "")
         if key not in self.pictured:
-            name = f"MI_{master.get_name()}_{picture.get_name()}"[:120]
+            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "")
+            name = f"MI_{master.get_name()}_{tag}".replace("-", "_")[:120]
             path = f"{FOLDER}/Pictured/{name}"
             mi = _load(path)
             if not mi:
+                mel = unreal.MaterialEditingLibrary
                 mi = _tools().create_asset(name, f"{FOLDER}/Pictured", unreal.MaterialInstanceConstant,
                                            unreal.MaterialInstanceConstantFactoryNew())
-                unreal.MaterialEditingLibrary.set_material_instance_parent(mi, master)
-                unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(mi, PICTURE_PARAMETER, picture)
+                mel.set_material_instance_parent(mi, master)
+                if picture:
+                    mel.set_material_instance_texture_parameter_value(mi, PICTURE_PARAMETER, picture)
+                if photo:
+                    _, tile_m, mean, detail = near
+                    mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
+                    mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
+                    mel.set_material_instance_vector_parameter_value(mi, "Mean", unreal.LinearColor(*[c ** 2.2 for c in mean], 1))
+                    mel.set_material_instance_scalar_parameter_value(mi, "Detail", detail)
                 unreal.EditorAssetLibrary.save_loaded_asset(mi)
             self.pictured[key] = mi
             self.counts["pictured_materials"] = len(self.pictured)

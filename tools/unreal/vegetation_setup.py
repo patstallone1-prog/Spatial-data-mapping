@@ -45,7 +45,9 @@ ENGINE_KIND = {"model:round": "broadleaf", "model:gnarled": "broadleaf", "model:
 
 def engine_sample_paths(kind: str) -> list[str]:
     """The engine's grown trees to try for a kind with none of its own ([] for a palm, say)."""
-    if os.environ.get("KERBSIDE_ENGINE_TREES", "1") == "0":
+    # (Off unless asked for: the engine's sample trees read as dead next to the page's own --
+    # the owner, 2026-12-21: "put in my old trees to replace the unreal dead ones".)
+    if os.environ.get("KERBSIDE_ENGINE_TREES", "0") == "0":
         return []
     return ENGINE_SAMPLES.get(ENGINE_KIND.get(kind, ""), [])
 

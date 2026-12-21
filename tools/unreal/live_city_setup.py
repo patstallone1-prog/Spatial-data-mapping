@@ -85,7 +85,7 @@ def _quote(text: str) -> str:
 
 
 def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAULT_URL, repo: str | None = None,
-                 import_yaw: float = 0.0) -> str:
+                 import_yaw: float = 0.0, people: list[str] | None = None) -> str:
     """The plugin's settings: each model's meshes (asset paths), kinds, turn and paint slot."""
     # (Quoted: Unreal's config reader ends an unquoted value at "//", which left "http:".)
     lines = [SECTION, f'SidecarUrl="{url}"', f"ImportYaw={float(import_yaw):.6f}"]
@@ -97,6 +97,10 @@ def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAUL
         names = ",".join(_quote(k) for k in m["kinds"])
         lines.append(f"+Models=(Model={_quote(m['model'])},Meshes=({meshes}),Kinds=({names}),"
                      f"YawOffset={float(m['yaw_offset']):.6f},PaintSlot={_quote(m['paint_slot'] or 'None')})")
+    # The people's bodies: the app's own crowd (people_setup.py), where imported; else the roster.
+    lines.append("!PeopleMeshes=ClearArray")
+    for mesh in people or []:
+        lines.append(f"+PeopleMeshes={_quote(mesh)}")
     lines.append("!KindModels=ClearArray")
     for kind, model in kinds.items():
         lines.append(f"+KindModels=(Kind={_quote(kind)},Model={_quote(model)})")
@@ -245,7 +249,10 @@ def write_config(models: list[dict], kinds: dict[str, str], import_yaw: float = 
     config = project / "Config/DefaultGame.ini"
     original = config.read_text() if config.exists() else ""
     url = os.environ.get("KERBSIDE_LIVE_URL", DEFAULT_URL)
-    config.write_text(managed(original, config_block(models, kinds, url=url, repo=repo_for(project), import_yaw=import_yaw)))
+    import people_setup
+    people = people_setup.people_meshes(Path(unreal.Paths.project_saved_dir()))
+    config.write_text(managed(original, config_block(models, kinds, url=url, repo=repo_for(project), import_yaw=import_yaw,
+                                                     people=people)))
     return config
 
 
@@ -274,6 +281,8 @@ def place_live_city(world_or_level=None, import_yaw: float | None = None) -> dic
 
 
 def main() -> None:
+    import people_setup
+    people_setup.import_people()
     done = import_models()
     yaw = import_yaw_from_report(Path(unreal.Paths.project_saved_dir()))
     config = write_config(done["models"], done["kinds"], yaw)

@@ -114,6 +114,8 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float ImportYaw = 0.f;
     /** A roster mesh's own turn (the UE5 mannequin faces +Y). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PersonYawOffset = -90.f;
+    /** The app's crowd bodies face the other way from Epic's mannequins once imported. */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float CrowdYawOffset = -90.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxPeople = 300;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxVehicles = 150;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float VisibleRadiusCm = 40000.f;
@@ -180,6 +182,16 @@ private:
     TMap<FName, FName> ModelOfKind;
     UPROPERTY(Transient) TArray<TObjectPtr<USkeletalMesh>> Wearable;
     TArray<int32> WearableF, WearableM;
+    /** A body's own clips (the app's crowd, people_setup.py: Idle, Walk, Run beside the mesh),
+     *  by Wearable index; empty where the body walks on the animation Blueprint. */
+    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearIdle;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearWalk;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearRun;
+    /** Each body's own height, cm (its bounds), so a person is scaled to their own height. */
+    TArray<float> WearHeight;
+    /** Per pooled person: which body, which clip now (0 idle, 1 walk, 2 run; -1 none). */
+    TArray<int32> NpcWear;
+    TArray<int8> NpcGait;
     UPROPERTY(Transient) TObjectPtr<UClass> AnimClass = nullptr;
 
     TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Pending;
@@ -201,6 +213,7 @@ private:
     float GroundAt(FAgent& Agent, const FVector& At);
     int32 TakeCar(FName Model);
     void FreeCar(int32 Slot);
+    void Pace(int32 Slot, float SpeedCm);
     int32 TakeNpc(const TSharedPtr<FJsonObject>& Look);
     void FreeNpc(int32 Slot);
     void Draw(double Now);

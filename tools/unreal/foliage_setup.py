@@ -426,13 +426,49 @@ def kind_for(surface: str) -> str | None:
     return None
 
 
+#: The app's own pictures for a kind (its leaf cards, its bark), keyed (kind, picture path): an
+#: instance of the kind's with the page's picture and colour in place of the painted stand-ins.
+_OWN: dict = {}
+
+
+def own_instance(kind: str, base, material):
+    """The kind's instance with the page's own picture and tint, where the tile brought one (the
+    exporter keeps each material's picture, kx_<hash>); else the kind's painted one."""
+    if kind in ("grass",) or material is None:
+        return base
+    from ground_setup import picture_of
+    import surfaces_setup
+    picture = picture_of(material)
+    if picture is None:
+        return base
+    key = (kind, picture.get_path_name())
+    if key not in _OWN:
+        vectors = surfaces_setup._values(material, "vector_parameter_values")
+        t = vectors.get(surfaces_setup.pick(list(vectors), surfaces_setup.TINT_NAMES)) if vectors else None
+        tint = (t.r, t.g, t.b) if t is not None else (1.0, 1.0, 1.0)
+        name = f"MI_Foliage_{kind}_{picture.get_name()}"[:120]
+        path = f"{FOLDER}/Own/{name}"
+        mi = _load(path)
+        if not mi:
+            mel = unreal.MaterialEditingLibrary
+            mi = _tools().create_asset(name, f"{FOLDER}/Own", unreal.MaterialInstanceConstant,
+                                       unreal.MaterialInstanceConstantFactoryNew())
+            mel.set_material_instance_parent(mi, base)
+            mel.set_material_instance_texture_parameter_value(mi, "Leaves", picture)
+            mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
+            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+        _OWN[key] = mi
+    return _OWN[key]
+
+
 def dress_component(component, surfaces: list[str], instances: dict) -> int:
-    """Give each of a tile mesh's slots its foliage instance; returns how many slots changed."""
+    """Give each of a tile mesh's slots its foliage instance -- with the page's own leaf or bark
+    picture where the tile brought one; returns how many slots changed."""
     changed = 0
     for i, surface in enumerate(surfaces):
         kind = kind_for(surface)
         if kind:
-            component.set_material(i, instances[kind])
+            component.set_material(i, own_instance(kind, instances[kind], component.get_material(i)))
             changed += 1
     if changed:
         component.set_editor_property("evaluate_world_position_offset", True)

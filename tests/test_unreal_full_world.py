@@ -109,9 +109,9 @@ def test_pictures_are_shared_and_ground_wears_them():
     assert 'PICTURES = "/Game/KerbsideRuntime/Pictures"' in setup and "consolidate_assets" in setup
     assert setup.count("share_pictures(folder)") == 2   # a tile's pictures, and its rooms'
     ground = (UNREAL / "ground_setup.py").read_text()
-    assert 'GROUND_MASTER = "M_KerbsideGround2"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
+    assert 'GROUND_MASTER = "M_KerbsideGround3"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)))" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface))" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -228,3 +228,65 @@ def test_a_long_export_can_resume():
     assert 'writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles, surfaces: manifest.surfaces }))' in text
     assert "before.surfaces" in text
     assert "roomPlan?.byTile?.delete(key)" in text and "pictureLoads.length = 0" in text
+
+
+# --- polish 12-21: camera, trees, people, crossings, grain, signs ---------------------------------
+
+def _plain(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"tools/unreal/{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_view_turns_gently():
+    body = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
+    head = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideWorldActors.h").read_text()
+    assert "Boom->bEnableCameraRotationLag = true;" in body and "AddControllerYawInput(Value * LookSensitivity);" in body
+    assert "float LookSensitivity = .45f;" in head and 'TEXT("KerbsideLook=")' in body
+
+
+def test_the_pages_trees_stay_and_wear_their_own_leaves(monkeypatch):
+    monkeypatch.delenv("KERBSIDE_ENGINE_TREES", raising=False)
+    assert _plain("vegetation_setup").engine_sample_paths("model:round") == []
+    text = (ROOT / "tools/unreal/foliage_setup.py").read_text()
+    assert "own_instance(kind, instances[kind], component.get_material(i))" in text
+
+
+def test_people_wear_the_apps_crowd():
+    people = _plain("people_setup")
+    assert people.clip_of("Walk") == "Walk" and people.clip_of("male_01_Anim_Run") == "Run" and people.clip_of("Mesh") is None
+    live = _plain("live_city_setup")
+    block = live.config_block([], {}, people=["/Game/KerbsideRuntime/People/male_01/male_01.male_01"])
+    assert '+PeopleMeshes="/Game/KerbsideRuntime/People/male_01/male_01.male_01"' in block
+    cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    assert "Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);" in cpp and "void AKerbsideLiveCity::Pace(" in cpp
+    assert (ROOT / "tools/unreal/build_crowd_outfits.mjs").exists()
+
+
+def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
+    text = (ROOT / "tools/unreal/ground_setup.py").read_text()
+    for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
+                  'GROUND_MASTER = "M_KerbsideGround3"', 'PAINT_MASTER = "M_KerbsidePaint3"'):
+        assert piece in text, piece
+    namespace = {}
+    start = text.index("NEAR_OF = (")
+    exec(text[text.index("NEAR_KINDS = {"):text.index("#: The page's blend")], namespace)
+    near = namespace["near_kind"]
+    assert near("road") == "asphalt" and near("crossing:geometry") == "road-paint" and near("walk_fill_underlay") == "concrete"
+    assert near("tree_pit_soil") == "soil" and near("house_shell") is None and start > 0
+    for kind, (photo, *_rest) in namespace["NEAR_KINDS"].items():
+        assert (ROOT / f"docs/textures/near/{photo}-color.jpg").exists(), kind
+
+
+def test_signs_are_cut_out_and_one_sided():
+    s = _surfaces()
+    assert s.is_sign("furniture:sign_plate") and s.is_sign("storefront_sign") and not s.is_sign("fence:board")
+    text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
+    assert "_master(SIGN, True, two_sided=False)" in text and "material.get_blend_mode()" in text
+
+
+def test_people_stand_on_the_ground_not_roofs():
+    cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    assert "FVector(At.X, At.Y, Ref + 180.f)" in cpp

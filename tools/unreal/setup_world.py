@@ -605,6 +605,8 @@ def main() -> None:
     import live_city_setup
     live = {"enabled": False, "reason": "KerbsideWorld built without AKerbsideLiveCity"}
     if live_city_setup.available():
+        import people_setup
+        people_setup.import_people()
         made = live_city_setup.import_models()
         live_city_setup.write_config(made["models"], made["kinds"], yaw)
         live = live_city_setup.place_live_city(world_now, import_yaw=yaw)

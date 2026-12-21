@@ -27,6 +27,11 @@ except ImportError:  # (tests import the plain parts)
 FOLDER = "/Game/KerbsideRuntime/Surfaces"
 SOLID = "M_KerbsideSurface"
 CUT = "M_KerbsideSurfaceCut"
+#: A sign's face: cut out like the page's (alphaTest 0.5) and one-sided, as the page draws it, so
+#: its back is the sign's back, not its words mirrored.
+SIGN = "M_KerbsideSurfaceSign"
+SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
+                 "furniture:shelter_ad", "furniture_shelter_ad")
 #: Surfaces with materials of their own elsewhere.
 KEEP = ("foliage", "tree", "glass", "window", "room", "water", "grass")
 TINT_NAMES = ("basecolorfactor", "basecolor", "diffusecolor", "color")
@@ -73,18 +78,23 @@ def _set(obj, name, value):
     obj.set_editor_property(name, value)
 
 
-def _master(name: str, cut: bool):
+def is_sign(surface: str) -> bool:
+    return surface.startswith(SIGN_SURFACES)
+
+
+def _master(name: str, cut: bool, two_sided: bool = True):
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
         return found
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    _set(mat, "two_sided", True)
+    _set(mat, "two_sided", two_sided)
     _set(mat, "used_with_nanite", True)
     _set(mat, "used_with_static_lighting", True)
     if cut:
         _set(mat, "blend_mode", unreal.BlendMode.BLEND_MASKED)
+        _set(mat, "opacity_mask_clip_value", 0.5)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     vertex = X(unreal.MaterialExpressionVertexColor, -900, -200)
     picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
@@ -130,7 +140,22 @@ def _values(mi, prop: str) -> dict:
 
 
 def _is_cut(material) -> bool:
-    """Interchange's instance of a masked or blended glTF material (the exporter writes alphaTest)."""
+    """Interchange's instance of a masked or blended glTF material (the exporter writes alphaTest).
+
+    Interchange keeps an opaque parent and overrides the blend mode on the instance, so the
+    instance's own blend mode is asked first (the parent alone said "opaque" for every sign)."""
+    try:
+        mode = material.get_blend_mode()
+        if mode is not None:
+            return mode != unreal.BlendMode.BLEND_OPAQUE
+    except Exception:  # (an engine without it: the overrides, then the parents)
+        pass
+    try:
+        over = material.get_editor_property("base_property_overrides")
+        if over.get_editor_property("override_blend_mode"):
+            return over.get_editor_property("blend_mode") != unreal.BlendMode.BLEND_OPAQUE
+    except Exception:  # (not an instance)
+        pass
     parent = material
     for _ in range(6):
         nxt = parent.get_editor_property("parent") if isinstance(parent, unreal.MaterialInstance) else None
@@ -147,10 +172,11 @@ class Surfaces:
     def __init__(self):
         self.solid = _master(SOLID, False)
         self.cut = _master(CUT, True)
+        self.sign = _master(SIGN, True, two_sided=False)
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0}
 
-    def look(self, material):
+    def look(self, material, sign: bool = False):
         from ground_setup import picture_of
         picture = picture_of(material)
         vectors = _values(material, "vector_parameter_values")
@@ -160,8 +186,8 @@ class Surfaces:
         rk, mk = pick(list(scalars), ROUGH_NAMES), pick(list(scalars), METAL_NAMES)
         rough = float(scalars[rk]) if rk else 0.8
         metal = float(scalars[mk]) if mk else 0.0
-        cut = _is_cut(material)
-        master = self.cut if cut else self.solid
+        cut = sign or _is_cut(material)
+        master = self.sign if sign else self.cut if cut else self.solid
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal)
         if name in self.looks:
             return self.looks[name], cut
@@ -188,7 +214,7 @@ class Surfaces:
             if material is None or kept(surface) or not own_tile_material(material.get_path_name()):
                 self.counts["kept"] += 1
                 continue
-            mi, cut = self.look(material)
+            mi, cut = self.look(material, sign=is_sign(surface))
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)
             done += 1
