@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/HUD.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "KerbsideWorldActors.generated.h"
 
@@ -57,7 +58,8 @@ public:
     /** docs/object-catalogue.json player.interaction_radius_m, in centimetres. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Nearby") float RadiusCm = 600.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Nearby") float IntervalSeconds = .5f;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Nearby") bool bShowOnScreen = true;
+    /** A developer's readout (-KerbsideNearby turns it on): the app shows no such list. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Nearby") bool bShowOnScreen = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Nearby") TArray<FKerbsideNearbyThing> Nearby;
     UFUNCTION(BlueprintCallable, Category="Kerbside|Nearby") void Refresh();
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -96,7 +98,27 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
+    /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") void ToggleView();
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool IsFirstPerson() const;
+    /** Escape lets the mouse go (a pointer to click with); a click in the window takes it back. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Controls") void FreeMouse();
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Controls") void CaptureMouse();
+    UFUNCTION(BlueprintPure, Category="Kerbside|Controls") bool IsMouseFree() const { return bMouseFree; }
+    /** ? or /: the controls card (AKerbsideHUD draws it). */
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Controls") bool bShowControls = false;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Controls") float ControlsHintSeconds = 12.f;
+    /**
+     * How the app's walker steers (page module 26, walkTurn): Up walks the way it faces; Left and
+     * Right turn it round a curve whose radius grows with speed (0.3 s of radius, 0.4-2 m, at
+     * most 3.3 rad/s), a step turn on the spot below 1.1 m/s; Down pivots it to face back, then
+     * walks on. The view swings round behind it as it walks, unless the mouse has just looked.
+     * Returns the turn rate (rad/s) and the share of the pace kept on the curve.
+     */
+    static FVector2D WalkTurn(float SpeedMetresPerSecond);
+    /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 5.36 m/s. */
+    static constexpr float SprintCmPerSecond = 536.f;
+    static constexpr float WalkCmPerSecond = 402.f;
     /**
      * How grippy the ground is underfoot scales how hard the walker can turn and stop:
      * CharacterMovement's own ground friction ignores the surface, so a soaked painted line would
@@ -111,15 +133,42 @@ private:
     void MoveRight(float Value);
     void LookYaw(float Value);
     void LookPitch(float Value);
-    /** K and J: the next weather, the next wind (KerbsideCelestialSky). */
-    void NextWeather();
-    void NextWind();
-    void NextCharacter();
-    /** E: into the car beside you (AKerbsideTraffic), or out of it. */
+    void SprintOn() { bSprint = true; }
+    void SprintOff() { bSprint = false; }
+    void JumpUp() { Jump(); }
+    void Click();
+    void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
+    void ZoomIn();
+    void ZoomOut();
+    /** The day's weather and wind, for a developer (exec: KerbsideWeather / KerbsideWind): the app has no key for them. */
+    UFUNCTION(Exec) void KerbsideWeather();
+    UFUNCTION(Exec) void KerbsideWind();
+    UFUNCTION(Exec) void KerbsideCharacter();
+    /** Enter: into the car beside you (AKerbsideTraffic), or out of it (the app's Enter). */
     void UseVehicle();
+    void Steer(float DeltaSeconds);
     int32 Wearing = INDEX_NONE;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
+    float ForwardHeld = 0.f, RightHeld = 0.f;
+    bool bSprint = false, bMouseFree = false;
+    /** Facing, degrees: the walker's own, not the view's. */
+    float Heading = 0.f;
+    /** A turn to face back still to make (degrees, signed), and whether Down is walking on after it. */
+    float TurnBackLeft = 0.f;
+    bool bBackLatched = false;
+    float SinceLook = 10.f;
+};
+
+/** The few words the app has on screen: the controls card (? or /) and, at first, how to get them. */
+UCLASS()
+class KERBSIDEWORLD_API AKerbsideHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+    /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
+    static TArray<FString> ControlLines();
 };
 
 UCLASS()

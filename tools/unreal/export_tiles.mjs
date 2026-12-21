@@ -7,9 +7,11 @@
 // then the scene is walked, every mesh baked into world space, cut into TILE_M tiles by
 // triangle, merged per tile and material, and written as one .glb per tile with a manifest.
 //
-// Textures are not exported: the page paints them into canvases at run time. Each material
-// keeps its colour and its *surface name* (road, walk, kerb, building, ...), which is what
-// Unreal's material assignment keys on -- see unreal/Content/README.md for the mapping.
+// Textures are exported: the page paints them into canvases at run time, and here the canvases
+// are real (@napi-rs/canvas), so a wall's windows, a shop's sign, a fence's pickets and the
+// pavement's picture are drawn as the browser draws them and go into the tile with their
+// material (pictures, below). Each material also keeps its colour and its *surface name* (road,
+// walk, kerb, building, ...), which is what Unreal's collision, physics and ground layers key on.
 //
 //   node tools/unreal/export_tiles.mjs [--tile 250] [--out build/unreal] [--only x,y]
 //   node tools/unreal/export_tiles.mjs --water-only <export dir>   (adds water.json to an export)
@@ -28,6 +30,7 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader as RealGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
@@ -73,12 +76,106 @@ class FakeCanvas {
   setPointerCapture() {}
   getBoundingClientRect() { return { width: 1280, height: 800, left: 0, top: 0 }; }
 }
+// ---- pictures: the page's canvases drawn for real ----------------------------------------
+//: A canvas the page paints (a wall's windows, a shop's sign, a fence's pickets, the pavement):
+//: a real one, with what a page's canvas also has. ``toBlob`` is how GLTFExporter takes its
+//: picture for the tile.
+function pictureCanvas(width = 300, height = 150) {
+  const c = createCanvas(Math.max(1, width | 0), Math.max(1, height | 0));
+  // (The library's canvas has a data() method; GLTFExporter takes anything with ``data`` for a
+  // raw pixel array and copied nothing -- every picture came out black or white.)
+  Object.defineProperty(c, "data", { value: undefined, writable: true });
+  c.style = {};
+  c.addEventListener = () => {}; c.removeEventListener = () => {};
+  c.getBoundingClientRect = () => ({ width: c.width, height: c.height, left: 0, top: 0 });
+  c.toBlob = (done, type = "image/png", quality = 0.86) => {
+    const jpeg = type === "image/jpeg";
+    done(new Blob([jpeg ? c.toBuffer("image/jpeg", Math.round(quality * 100)) : c.toBuffer("image/png")], { type: jpeg ? "image/jpeg" : "image/png" }));
+  };
+  return c;
+}
+//: The largest side a picture keeps in a tile (and a loaded file is shrunk to): a wall's picture
+//: repeats across it, and a sign atlas of 2048 is read well enough at half.
+const PICTURE_MAX_PX = Number(process.env.KERBSIDE_PICTURE_PX || 1024);
+//: A loaded picture no bigger than PICTURE_MAX_PX on its longer side: a canvas of it.
+function shrunk(image, max = PICTURE_MAX_PX) {
+  const scale = Math.min(1, max / Math.max(image.width || 1, image.height || 1));
+  const c = pictureCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
+  c.getContext("2d").drawImage(image, 0, 0, c.width, c.height);
+  return c;
+}
+//: Bytes of a picture the page asks for: a file under the world's directory (the page's own
+//: URLs are relative to it) or the public store's (store/...), read through its cache.
+async function pictureBytes(url) {
+  const text = String(url);
+  if (text.startsWith("data:")) return Buffer.from(text.slice(text.indexOf(",") + 1), "base64");
+  const path = decodeURIComponent(new URL(text, "http://localhost/").pathname).replace(/^\/+/, "");
+  if (path.startsWith("store/")) return storeFile(path.slice("store/".length));
+  for (const base of [WORLD, "docs"]) {
+    try { return readFileSync(resolve(ROOT, base, path)); } catch { /* the next */ }
+  }
+  return null;
+}
+//: Every picture the page asked for, so the scene is cut only once they are all in.
+const pictureLoads = [];
+const pictureStats = { loaded: 0, missing: 0 };
+function loadPicture(url) {
+  const p = pictureBytes(url).then((bytes) => (bytes ? loadImage(bytes) : null))
+    .then((image) => { if (!image) { pictureStats.missing += 1; return null; } pictureStats.loaded += 1; return shrunk(image); })
+    .catch(() => { pictureStats.missing += 1; return null; });
+  pictureLoads.push(p);
+  return p;
+}
+//: ``new Image()`` as the page uses it: a src set, an onload when it is in. Drawn by the page
+//: onto its own canvases, so it is the canvas library's own image.
+class PageImage extends CanvasImage {
+  set src(value) {
+    const p = pictureBytes(value).then((bytes) => {
+      if (!bytes) { pictureStats.missing += 1; this.onerror?.(new Error("no picture")); return; }
+      Reflect.set(CanvasImage.prototype, "src", bytes, this);
+      pictureStats.loaded += 1;
+    }).catch((e) => { pictureStats.missing += 1; this.onerror?.(e); });
+    pictureLoads.push(p);
+  }
+  get src() { return ""; }
+  addEventListener(kind, done) { if (kind === "load") this.onload = done; else if (kind === "error") this.onerror = done; }
+  decode() { return Promise.resolve(); }
+}
 class NoRenderer {
   constructor() { this.domElement = new FakeCanvas(); this.info = { render: {} }; this.capabilities = { getMaxAnisotropy: () => 1 }; this.shadowMap = {}; this.properties = { get: () => ({}) }; }
   setPixelRatio() {} setSize() {} render() {} dispose() {} setClearColor() {} getContext() { return stub(); }
 }
 //: A picture not read: one pixel, so what reads its size (the nature runtime's terrain) still can.
 const blankPicture = () => { const t = new THREE_REAL.Texture(); t.image = { width: 1, height: 1, data: new Uint8Array(4) }; return t; };
+//: A model's own picture (a bench's wood, a sofa's fabric, a leaf), shrunk to MODEL_PICTURE_PX:
+//: read whole, a district's furniture held gigabytes of image bytes.
+const MODEL_PICTURE_PX = Number(process.env.KERBSIDE_MODEL_PICTURE_PX || 512);
+function modelPictures(url) {
+  return (parser) => {
+    parser.loadTexture = async (index) => {
+      const json = parser.json, def = json.textures[index];
+      const source = def.source ?? def.extensions?.EXT_texture_webp?.source ?? def.extensions?.KHR_texture_basisu?.source;
+      const image = json.images?.[source];
+      if (!image) return blankPicture();
+      try {
+        let bytes;
+        if (image.bufferView !== undefined) bytes = Buffer.from(await parser.getDependency("bufferView", image.bufferView));
+        else if (String(image.uri).startsWith("data:")) bytes = Buffer.from(image.uri.slice(image.uri.indexOf(",") + 1), "base64");
+        else bytes = await pictureBytes(new URL(image.uri, new URL(String(url), "http://localhost/")).href);
+        if (!bytes) return blankPicture();
+        const texture = new THREE_REAL.Texture(shrunk(await loadImage(bytes), MODEL_PICTURE_PX));
+        texture.flipY = false;
+        const sampler = json.samplers?.[def.sampler] || {};
+        const WRAP = { 33071: THREE_REAL.ClampToEdgeWrapping, 33648: THREE_REAL.MirroredRepeatWrapping, 10497: THREE_REAL.RepeatWrapping };
+        texture.wrapS = WRAP[sampler.wrapS] ?? THREE_REAL.RepeatWrapping;
+        texture.wrapT = WRAP[sampler.wrapT] ?? THREE_REAL.RepeatWrapping;
+        texture.needsUpdate = true;
+        return texture;
+      } catch { return blankPicture(); }
+    };
+    return { name: "kerbside_small_pictures" };
+  };
+}
 //: (The street's models too, city/models/street and the owner's Spawn ones in city/models/spawn:
 //: without them the tiles had the page's stand-in boxes where it draws a bench, a litter can, a
 //: meter or a shelter, and nothing at all where it draws only a model -- hydrants, post boxes,
@@ -89,9 +186,22 @@ const THREE = {
   ...THREE_REAL,
   WebGLRenderer: NoRenderer,
   PMREMGenerator: class { fromScene() { return { texture: new NoTexture() }; } fromEquirectangular() { return { texture: new NoTexture() }; } dispose() {} },
-  // (Its canvas kept, a stand-in that is never drawn: what reads a painted texture's size can.)
-  CanvasTexture: class extends NoTexture { constructor(canvas) { super(); this.image = canvas || { width: 1, height: 1 }; } },
-  TextureLoader: class { load() { return new NoTexture(); } },
+  // The page's painted pictures, and the files it loads (photographed fronts, ads), drawn and
+  // read for real: they go into the tiles (pictures).
+  TextureLoader: class {
+    setCrossOrigin() { return this; } setPath() { return this; }
+    load(url, done) {
+      const texture = new THREE_REAL.Texture();
+      loadPicture(url).then((image) => { if (!image) return; texture.image = image; texture.needsUpdate = true; done?.(texture); });
+      return texture;
+    }
+    loadAsync(url) { return new Promise((ok) => this.load(url, ok)); }
+  },
+  ImageLoader: class {
+    setCrossOrigin() { return this; } setPath() { return this; }
+    load(url, done, progress, fail) { loadPicture(url).then((image) => (image ? done?.(image) : fail?.(new Error("no picture")))); return null; }
+    loadAsync(url) { return loadPicture(url); }
+  },
   //: The rooms' furniture (the interior library and the store's dressed rooms) and the street
   //: trees' models (nature/) are loaded for real: the export carries the rooms and trees the site
   //: shows. Every other model (cars, people, avatars) never
@@ -101,12 +211,12 @@ const THREE = {
     load(url, done, progress, fail) { this.loadAsync(url).then(done, fail || (() => {})); }
     loadAsync(url) {
       if (!ROOM_MODEL.test(String(url))) return new Promise(() => {});
-      // (Their pictures are not exported -- Node draws none -- so none is read: an empty texture
-      // each, the shapes kept. Read, a district's furniture held gigabytes of image bytes, and a
-      // WebP one made three refuse the whole model.)
+      // (Their pictures read small (modelPictures); a WebP one is read by the same, as three's
+      // own reader of it would refuse the whole model.)
+      const pictures = modelPictures(url);
       return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        .register((parser) => { parser.loadTexture = () => Promise.resolve(blankPicture()); return { name: "kerbside_no_pictures" }; })
-        .register(() => ({ name: "EXT_texture_webp", loadTexture: () => Promise.resolve(blankPicture()) }))
+        .register(pictures)
+        .register(() => ({ name: "EXT_texture_webp" }))
         .loadAsync(String(url));
     }
   },
@@ -117,7 +227,7 @@ globalThis.__THREE = THREE;
 globalThis.__kerbsideRemote = new Proxy({}, { get: (t, p) => (p === "MeshoptDecoder" ? MeshoptDecoder : stub(String(p))) });
 globalThis.document = {
   getElementById: () => stub("element"), querySelector: () => null, querySelectorAll: () => [],
-  createElement: (tag) => (tag === "canvas" ? new FakeCanvas() : stub("element")),
+  createElement: (tag) => (tag === "canvas" ? pictureCanvas() : tag === "img" ? new PageImage() : stub("element")),
   body: stub(), head: stub(), documentElement: stub(), addEventListener() {}, hidden: false, visibilityState: "visible",
 };
 globalThis.window = globalThis;
@@ -135,8 +245,9 @@ globalThis.__kerbsideNoFrames = true;
 globalThis.__kerbsideRoomFarModels = true;
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.Image = class { set src(v) { setTimeout(() => this.onload && this.onload(), 0); } };
-globalThis.OffscreenCanvas = FakeCanvas;
+globalThis.Image = PageImage;
+globalThis.ImageData = CanvasImageData;
+globalThis.OffscreenCanvas = class { constructor(w, h) { return pictureCanvas(w, h); } };
 globalThis.ResizeObserver = class { observe() {} };
 // GLTFExporter reads its own Blob back through a FileReader; Node has Blob but no reader.
 globalThis.FileReader = class {
@@ -249,6 +360,10 @@ async function buildShells(k, only) {
   // empty shell without one -- in the browser too).
   const stats = { buildings: 0, homes: 0, shells: 0, shops: 0, shops_with_rooms: 0, homes_with_rooms: 0, rooms: 0, generated: 0,
                   fitted: 0, plain: 0, no_door: 0, failed: 0, still_pending: 0, with_ref: 0, pieces_left_out: 0, backdrops_kept: 0, backdrops_left_out: 0, room_triangles: ROOM_TRIANGLES, seconds: 0 };
+  // Every door drawn first (the page draws only those near the walker): a house's shell cuts
+  // the opening only for a door that is drawn, and the door, its stoop and its stair are the
+  // house's front (module 24, kerbsideDoors).
+  stats.doors_drawn = globalThis.kerbsideDoors?.showAll((x, z) => !only || only.has(key(x, z))) ?? 0;
   const t0 = performance.now();
   for (const list of byTile.values()) for (const e of list) {
     stats.buildings += 1;
@@ -397,7 +512,9 @@ async function main() {
   let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
-  console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways`);
+  // Every picture the page asked for is in before anything is cut (a load can ask for another).
+  for (let seen = -1; seen !== pictureLoads.length;) { seen = pictureLoads.length; await Promise.all(pictureLoads); }
+  console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways; pictures ${JSON.stringify(pictureStats)}`);
 
   // Mesh coordinates belong to the viewer bbox frame, NOT necessarily the lidar grid.
   const bounds = k.DATA.bbox;
@@ -460,7 +577,14 @@ async function main() {
     }
     stats.note(surface, depthOrder(material, renderOrder), pos.array, [...byTile.values()].flat());
     const colour = material && material.color ? material.color.getHex() : 0x808080;
-    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}`;
+    // Its picture goes with it (a bucket a picture), its repeat and offset baked into the uvs.
+    const map = pictureOf(material);
+    if (map) bakePictureUv(g, map);
+    // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its uvs become
+    // where each point is in the squares' grid, for Unreal's material to cut the same squares.
+    const squares = squaresOf(material);
+    if (squares) squaresUv(g, squares);
+    const matKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}${map ? `|${map.uuid}` : ""}${squares ? "|squares" : ""}`;
     for (const [key, list] of byTile) {
       const part = new THREE.BufferGeometry();
       for (const name of Object.keys(g.attributes)) {
@@ -473,7 +597,7 @@ async function main() {
       let tile = tiles.get(key);
       if (!tile) tiles.set(key, tile = new Map());
       let bucket = tile.get(matKey);
-      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material, inside });
+      if (!bucket) tile.set(matKey, bucket = { geometries: [], surface, colour, material, inside, map });
       bucket.geometries.push(part);
       triangles += list.length;
     }
@@ -575,11 +699,15 @@ async function main() {
   };
   const point = new THREE.Vector3();
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
+  // The houses' doors, stoops, stairs and gates (buildShells drew them all).
+  const doorRoot = globalThis.kerbsideDoors?.group;
+  if (doorRoot) roots.push(doorRoot);
   k.scene.traverse((o) => { if (o.userData && o.userData.surface === "terrain") roots.push(o); });
   // The shells and the rooms are not cut with the rest: roomsByTile cuts each, its surfaces named
   // on the group that holds each piece (a piece of furniture's meshes are its model's).
   const roomGroups = [globalThis.kerbsideRoomBuild?.homeShellGroup, globalThis.kerbsideRoomBuild?.interiorGroup].filter(Boolean);
   const surfaceUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.surface) return p.userData.surface; return null; };
+  const isShown = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (!p.visible) return false; return true; };
   const skipUp = (o, root) => { for (let p = o; p && p !== root.parent; p = p.parent) if (p.userData?.exportSkip) return true; return false; };
   //: One group's meshes into the tiles; ``room`` is "shell" or "room" for a house's shell or its rooms.
   const cutRoot = (root, room = null, into = null) => {
@@ -599,6 +727,8 @@ async function main() {
       }
       if (!o.isMesh || !o.geometry) return;
       if (skipUp(o, root)) return;
+      // (A door's dark opening and its portal are hidden until it is opened: not the door.)
+      if (root === doorRoot && !isShown(o, root)) return;
       // A stand-in a street model has replaced is not the object (09b modelInstead), and a street
       // model's far version is the same object again, for distance: the near model is the one.
       if (o.userData?.modelInstead) return;
@@ -669,6 +799,16 @@ async function main() {
   console.log(`paint layers: ${layered.filter(([, r]) => r.layer === "paint").map(([s, r]) => `${s}@${r.priority}`).join(", ")}`);
 
   const exporter = new GLTFExporter();
+  // Each picture's name (kx_<its pixels' hash>) on its texture and image: three's exporter
+  // writes none, and Unreal names the texture it imports by it (setup_world share_pictures).
+  exporter.register((writer) => ({
+    writeTexture(map, def) {
+      if (!map.name) return;
+      def.name = map.name;
+      const image = writer.json.images?.[def.source];
+      if (image) image.name = map.name;
+    },
+  }));
   const manifest = { schema_version: 2, geometry_contract: "active-nondegenerate-v1", region: REGION || "sf-corridor", tile_m: TILE_M, frame,
                      ground_layers: groundLayers, rooms: roomStats,
                      renderer_sha256: createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex"),
@@ -712,6 +852,9 @@ async function main() {
         color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
         vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
         side: THREE.DoubleSide,
+        // Its picture, and a cut-out's edge (a picket fence's gaps, a leaf): alphaTest kept.
+        map: bucket.map && merged.getAttribute("uv") ? exportedPicture(bucket.map, bucket.material, glass) : null,
+        alphaTest: bucket.material?.alphaTest || 0,
       });
       material.name = bucket.surface;
       const mesh = new THREE.Mesh(merged, material);
@@ -729,12 +872,12 @@ async function main() {
       surfaces[bucket.surface] = (surfaces[bucket.surface] || 0) + n;
       manifest.surfaces[bucket.surface] = (manifest.surfaces[bucket.surface] || 0) + n;
     }
-    const glb = await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
+    const glb = await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: PICTURE_MAX_PX });
     const name = `tile_${ix}_${iz}.glb`;
     writeFileSync(resolve(OUT, "tiles", name), Buffer.from(glb));
     let roomsEntry = null;
     if (insideScene.children.length) {
-      const roomsGlb = await exporter.parseAsync(insideScene, { binary: true, onlyVisible: true, includeCustomExtensions: false });
+      const roomsGlb = await exporter.parseAsync(insideScene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: PICTURE_MAX_PX });
       const file = `rooms/${name}`;
       mkdirSync(resolve(OUT, "rooms"), { recursive: true });
       writeFileSync(resolve(OUT, file), Buffer.from(roomsGlb));
@@ -848,6 +991,102 @@ function layerTile(buckets, roles, totals) {
   }
   for (const [key, bucket] of moved) buckets.set(key, bucket);
   return nonWriters;
+}
+
+//: The picture a material shows, when it has one that was drawn or read (a 1-px stand-in, an
+//: empty texture or a picture never read is none).
+function pictureOf(material) {
+  const map = material?.map, image = map?.image;
+  if (!image || !(image.width > 1) || !(image.height > 1)) return null;
+  if (typeof image.getContext !== "function" && !(image instanceof CanvasImage) && !image.data) return null;
+  return map;
+}
+//: A sidewalk the page cuts into squares: its square's size (m), when the material is one.
+function squaresOf(material) {
+  const NS = globalThis.__kerbsideNearSurface, kind = NS?.kindOf?.(material);
+  const near = kind && NS.kinds[kind];
+  return near?.scored === "walk" ? { slab_m: near.slab_m || 0.9144 } : null;
+}
+//: The uvs Unreal's ground material reads a sidewalk's squares from (ground_setup SQUARES_HLSL):
+//: u = SQUARES_FLAG + the point's place along the squares' grid, v across it, in squares, each
+//: taken modulo SQUARES_WRAP (the squares' shades repeat every 1,024 squares, and the numbers
+//: stay small enough for a float to keep the joints sharp). The grid is the page's own
+//: (NEAR_SURFACE.walkGrid: the nearest walk's way and origin in 6 m cells); where no walk is
+//: near, the world's axes, as the page's own fallback is a mesh's uvs.
+export const SQUARES_FLAG = 2048, SQUARES_WRAP = 1024;
+function squaresUv(g, { slab_m }) {
+  const pos = g.getAttribute("position");
+  const grid = globalThis.__kerbsideNearSurface?.walkGrid;
+  const data = grid?.map?.value?.image?.data, box = grid?.box?.value, n = box?.w | 0;
+  const uv = new Float32Array(pos.count * 2);
+  // (Wrapped a triangle at a time, by its first corner: wrapped a point at a time, a triangle
+  // across the line would stretch over a thousand squares.)
+  const base = (a) => Math.floor(a / SQUARES_WRAP) * SQUARES_WRAP;
+  let bx = 0, bz = 0;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    let gx = x / slab_m, gz = z / slab_m;
+    if (data && n > 1) {
+      const cx = Math.floor((x - box.x) * box.z), cz = Math.floor((z - box.y) * box.z);
+      if (cx >= 0 && cz >= 0 && cx < n && cz < n) {
+        const k = (cz * n + cx) * 4, r = data[k];
+        if (r > -50) {
+          const flip = r >= 5, way = flip ? r - 10 : r, s = flip ? -1 : 1;
+          const dx = Math.cos(way), dz = Math.sin(way), rx = x - data[k + 1], rz = z - data[k + 2];
+          gx = (rx * dx + rz * dz + data[k + 3]) / slab_m;
+          gz = ((rx * -dz + rz * dx) * s) / slab_m;
+        }
+      }
+    }
+    if (i % 3 === 0) { bx = base(gx); bz = base(gz); }
+    uv[i * 2] = SQUARES_FLAG + gx - bx;
+    uv[i * 2 + 1] = gz - bz;
+  }
+  g.setAttribute("uv", new THREE_REAL.BufferAttribute(uv, 2));
+}
+//: The picture's repeat, offset and turn (texture.matrix) put into the uvs, so the tile's
+//: material shows it with none (Unreal's glTF materials read no texture transform).
+function bakePictureUv(g, map) {
+  const uv = g.getAttribute("uv");
+  if (!uv) return;
+  if (map.matrixAutoUpdate) map.updateMatrix();
+  const e = map.matrix.elements;
+  if (e[0] === 1 && e[1] === 0 && e[3] === 0 && e[4] === 1 && e[6] === 0 && e[7] === 0) return;
+  for (let i = 0; i < uv.count; i += 1) {
+    const u = uv.getX(i), v = uv.getY(i);
+    uv.setXY(i, e[0] * u + e[3] * v + e[6], e[1] * u + e[4] * v + e[7]);
+  }
+}
+//: A picture's name by what it shows (its pixels), so the same picture in tiles exported by
+//: different runs is one texture in Unreal (setup_world shares it).
+function pictureHash(image) {
+  const hash = createHash("sha1").update(`${image.width}x${image.height}`);
+  try {
+    const canvas = typeof image.getContext === "function" ? image : shrunk(image, Math.max(image.width, image.height));
+    hash.update(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data);
+  } catch { hash.update(String(Math.random())); }
+  return hash.digest("hex").slice(0, 16);
+}
+//: The picture as a tile carries it: no transform left (bakePictureUv), wrapped as the page
+//: wraps it; JPEG where nothing shows through, PNG where its alpha cuts the shape out.
+const exportedPictures = new Map();
+function exportedPicture(map, material, glass) {
+  const cut = Boolean(material?.alphaTest > 0 || glass);
+  const key = `${map.uuid}|${cut}`;
+  if (!exportedPictures.has(key)) {
+    const t = new THREE_REAL.Texture(map.image);
+    t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.flipY = map.flipY;
+    t.colorSpace = THREE_REAL.SRGBColorSpace;
+    t.name = `kx_${pictureHash(map.image)}`;
+    t.userData = { mimeType: cut ? "image/png" : "image/jpeg" };
+    exportedPictures.set(key, t);
+    // KERBSIDE_DUMP_PICTURES=<dir>: each picture as a file too, to look at.
+    if (process.env.KERBSIDE_DUMP_PICTURES && typeof map.image.toBuffer === "function") {
+      mkdirSync(process.env.KERBSIDE_DUMP_PICTURES, { recursive: true });
+      writeFileSync(resolve(process.env.KERBSIDE_DUMP_PICTURES, `${String(material?.name || "m").replace(/[^a-z0-9]+/gi, "_")}_${t.name}.png`), map.image.toBuffer("image/png"));
+    }
+  }
+  return exportedPictures.get(key);
 }
 
 function bake(g, usesColour, rgb, alphaFor) {

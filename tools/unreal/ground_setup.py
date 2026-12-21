@@ -39,8 +39,57 @@ except ImportError:          # the planning functions also run (and are tested) 
 FOLDER = "/Game/KerbsideRuntime/Ground"
 RVT_COLOUR = "RVT_KerbsideGround"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
-GROUND_MASTER = "M_KerbsideGround"
-PAINT_MASTER = "M_KerbsidePaint"
+# (2: the tile's picture multiplied in -- the asset names changed so a project's older masters,
+# vertex colour alone, are not reused.)
+GROUND_MASTER = "M_KerbsideGround2"
+PAINT_MASTER = "M_KerbsidePaint2"
+#: The texture parameter the masters read the page's picture from (the pavement's slabs, the
+#: road's asphalt, a crossing's bars), white when the surface has none.
+PICTURE_PARAMETER = "Picture"
+#: A sidewalk's squares as the page's shader cuts them (module 02 NEAR_SURFACE.scoredColor, its
+#: walkSquares numbers): each square's own shade, grey or buff, near its neighbours'; a tooled
+#: joint round each, a few millimetres of wander and wear. The exporter writes where a point is in
+#: the squares' grid into the uvs, u past SQUARES_FLAG (export_tiles.mjs squaresUv); any other
+#: ground keeps its colour.
+SQUARES_FLAG = 2048
+SQUARES_HLSL = r"""
+if (UV.x < 2000.0) return Tint;
+const float M = 0.9144;
+float2 G = float2(UV.x - 2048.0, UV.y);
+float2 Id = floor(G), Fr = G - Id;
+float2 Jn = floor(G + 0.5);
+float Jhx = frac(sin(Jn.x * 78.233) * 43758.5453), Jhy = frac(sin(Jn.y * 39.425) * 43758.5453);
+float2 Wob = float2(0.0025 * sin(G.y * M * 5.1 + Jhx * 6.283) + 0.0012 * sin(G.y * M * 23.0 + Jhx * 17.0),
+                    0.0025 * sin(G.x * M * 4.7 + Jhy * 6.283) + 0.0012 * sin(G.x * M * 19.0 + Jhy * 13.0));
+float2 D = max(min(Fr, 1.0 - Fr) * M + Wob, float2(0.0, 0.0));
+float H1 = frac(sin(dot(Id, float2(127.1, 311.7))) * 43758.5453);
+float H2 = frac(sin(dot(Id, float2(269.5, 183.3))) * 43758.5453);
+float H3 = frac(sin(dot(Id, float2(419.2, 371.9))) * 43758.5453);
+float H4 = frac(sin(dot(Id, float2(91.7, 57.3))) * 43758.5453);
+float H5 = frac(sin(dot(Id, float2(331.3, 23.9))) * 43758.5453);
+float2 K = Id / 3.2, Ki = floor(K), Kf = K - Ki;
+Kf = Kf * Kf * (3.0 - 2.0 * Kf);
+float N00 = frac(sin(dot(Ki, float2(12.99, 78.23))) * 43758.5453);
+float N10 = frac(sin(dot(Ki + float2(1.0, 0.0), float2(12.99, 78.23))) * 43758.5453);
+float N01 = frac(sin(dot(Ki + float2(0.0, 1.0), float2(12.99, 78.23))) * 43758.5453);
+float N11 = frac(sin(dot(Ki + float2(1.0, 1.0), float2(12.99, 78.23))) * 43758.5453);
+float Kin = lerp(lerp(N00, N10, Kf.x), lerp(N01, N11, Kf.x), Kf.y);
+float T = lerp((H1 + H2 + H3) / 3.0, Kin, 0.55);
+float Buff = step(0.73, lerp(H4, Kin, 0.33));
+float L = lerp(lerp(0.6, 0.73, T), lerp(0.72, 0.82, T), Buff);
+float3 Tn = lerp(float3(1.035, 1.0, 0.94), float3(1.07, 1.0, 0.86), Buff);
+float Warm = (H5 - 0.5) * 0.06;
+Tn *= float3(1.0 + Warm, 1.0, 1.0 - Warm);
+float3 Sq = pow(saturate(L * Tn), 2.2);
+float2 PxG = max(fwidth(G) * M, float2(1e-5, 1e-5));
+float2 HalfG = max(float2(0.0055, 0.0055), PxG * 0.75);
+float2 GrG = saturate((HalfG - D) / PxG + 0.5) * (1.0 - smoothstep(M / 10.0, M / 4.0, PxG));
+float Groove = max(GrG.x, GrG.y);
+float Wear = 0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy);
+return Sq * (1.0 - Wear * Groove);
+"""
+#: Where Interchange's glTF materials keep a base colour picture.
+BASE_COLOUR_NAMES = ("basecolortexture", "basecolor", "diffuse", "albedo")
 CONTRACT = "rvt-v1"
 GEOMETRY_SUFFIX = ":geometry"
 #: Archetypes the exporter may call ground (ground_layers.mjs GROUND_ARCHETYPES) and paint.
@@ -210,7 +259,8 @@ def ensure_textures(side_cm: float) -> dict:
 
 
 def _graph(name: str, textures: dict, paint: bool):
-    """M_KerbsideGround / M_KerbsidePaint: colour from the vertex (the exporter bakes it, RGBA)."""
+    """M_KerbsideGround2 / M_KerbsidePaint2: the vertex colour (the exporter bakes it, RGBA)
+    times the page's picture of the surface (``Picture``, its uvs), as the page draws it."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
@@ -220,7 +270,37 @@ def _graph(name: str, textures: dict, paint: bool):
     _set(mat, "two_sided", True)
     _set(mat, "used_with_nanite", True)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
-    colour = X(unreal.MaterialExpressionVertexColor, -1200, -200)
+    vertex = X(unreal.MaterialExpressionVertexColor, -1600, -200)
+    picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -1600, -420)
+    _set(picture, "parameter_name", PICTURE_PARAMETER)
+    white = _load("/Engine/EngineResources/WhiteSquareTexture")
+    if white:
+        _set(picture, "texture", white)
+    _set(picture, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    tint = X(unreal.MaterialExpressionMultiply, -1350, -300)
+    mel.connect_material_expressions(vertex, "", tint, "A")
+    mel.connect_material_expressions(picture, "RGB", tint, "B")
+    # Its alpha: the vertex's (ground writes where it is not stacked) times the picture's (a
+    # crossing's bars, a painted line's broken edge).
+    # A sidewalk's squares (SQUARES_HLSL); paint has none.
+    shade = tint
+    if not paint:
+        coords = X(unreal.MaterialExpressionTextureCoordinate, -1600, -620)
+        shade = X(unreal.MaterialExpressionCustom, -1150, -520)
+        _set(shade, "code", SQUARES_HLSL)
+        _set(shade, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        _set(shade, "description", "Kerbside sidewalk squares")
+        ports = []
+        for n in ("UV", "Tint"):
+            ci = unreal.CustomInput()
+            ci.set_editor_property("input_name", n)
+            ports.append(ci)
+        _set(shade, "inputs", ports)
+        mel.connect_material_expressions(coords, "", shade, "UV")
+        mel.connect_material_expressions(tint, "", shade, "Tint")
+    cut = X(unreal.MaterialExpressionMultiply, -1350, -120)
+    mel.connect_material_expressions(vertex, "A", cut, "A")
+    mel.connect_material_expressions(picture, "A", cut, "B")
     rough = X(unreal.MaterialExpressionScalarParameter, -1200, 0)
     _set(rough, "parameter_name", "Roughness")
     _set(rough, "default_value", PAINT_ROUGHNESS if paint else GROUND_ROUGHNESS)
@@ -234,14 +314,14 @@ def _graph(name: str, textures: dict, paint: bool):
     # Into the RVTs: colour, roughness, height, and (paint) its opacity; ground's alpha is 1
     # where it writes and 0 where it is stacked.
     out = X(unreal.MaterialExpressionRuntimeVirtualTextureOutput, -400, 400)
-    mel.connect_material_expressions(colour, "", out, "BaseColor")
+    mel.connect_material_expressions(shade, "", out, "BaseColor")
     mel.connect_material_expressions(rough, "", out, "Roughness")
     mel.connect_material_expressions(up, "", out, "Normal")
     mel.connect_material_expressions(z, "", out, "WorldHeight")
-    mel.connect_material_expressions(colour, "A", out, "Opacity")
+    mel.connect_material_expressions(cut, "", out, "Opacity")
     if paint:
         # Seen only where no RVT volume draws the paint (Exclusive): as the mesh it was.
-        mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     else:
         kinds = unreal.RuntimeVirtualTextureMaterialType
@@ -267,9 +347,9 @@ def _graph(name: str, textures: dict, paint: bool):
             ci.set_editor_property("input_name", n)
             inputs.append(ci)
         _set(custom, "inputs", inputs)
-        for source, pin, name_ in ((colour, "", "Own"), (sample, "BaseColor", "Rvt"), (rough, "", "OwnRough"),
+        for source, pin, name_ in ((shade, "", "Own"), (sample, "BaseColor", "Rvt"), (rough, "", "OwnRough"),
                                    (sample, "Roughness", "RvtRough"), (z, "", "Z"), (height, "WorldHeight", "RvtHeight"),
-                                   (nz, "", "Nz"), (colour, "A", "Writes")):
+                                   (nz, "", "Nz"), (cut, "", "Writes")):
             mel.connect_material_expressions(source, pin, custom, name_)
         rgb = X(unreal.MaterialExpressionComponentMask, -350, -320)
         for channel, on in (("r", True), ("g", True), ("b", True), ("a", False)):
@@ -282,7 +362,7 @@ def _graph(name: str, textures: dict, paint: bool):
         # Without virtual texturing (a scalability level, a platform): the ground's own colour.
         switch_c = X(unreal.MaterialExpressionVirtualTextureFeatureSwitch, -150, -320)
         mel.connect_material_expressions(rgb, "", switch_c, "Yes")
-        mel.connect_material_expressions(colour, "", switch_c, "No")
+        mel.connect_material_expressions(shade, "", switch_c, "No")
         switch_r = X(unreal.MaterialExpressionVirtualTextureFeatureSwitch, -150, -160)
         mel.connect_material_expressions(alpha, "", switch_r, "Yes")
         mel.connect_material_expressions(rough, "", switch_r, "No")
@@ -291,6 +371,30 @@ def _graph(name: str, textures: dict, paint: bool):
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+def base_colour_parameter(names: list[str]) -> str | None:
+    """Which of a glTF material's texture parameters is its base colour picture."""
+    for want in BASE_COLOUR_NAMES:
+        for name in names:
+            if want in name.lower().replace("_", "").replace(" ", ""):
+                return name
+    return None
+
+
+def picture_of(material):
+    """The page's picture on the material Interchange made for a surface (its base colour), or
+    None (a surface the page paints by colour alone)."""
+    if material is None or not isinstance(material, unreal.MaterialInstance):
+        return None
+    try:
+        values = list(material.get_editor_property("texture_parameter_values"))
+    except Exception:  # (not an instance with parameters)
+        return None
+    named = {str(v.get_editor_property("parameter_info").get_editor_property("name")): v.get_editor_property("parameter_value")
+             for v in values}
+    which = base_colour_parameter(list(named))
+    return named.get(which) if which else None
 
 
 def place_volumes(actors, textures: dict, corner, size) -> list:
@@ -317,8 +421,11 @@ def place_volumes(actors, textures: dict, corner, size) -> list:
 class Ground:
     """What setup_world.py needs per mesh, made once per import."""
 
-    def __init__(self, manifest: dict, actors, archetype, blocks):
+    def __init__(self, manifest: dict, actors, archetype, blocks, place: bool = True):
+        """``place``: put the RVT volumes in the map (False for a batch adding tiles to a map
+        that already has them: setup_world's KERBSIDE_IMPORT_PHASE=tiles)."""
         self.layers = layers(manifest) if enabled() else None
+        self.pictured: dict = {}
         self.counts = {"ground_meshes": 0, "ground_non_writer_meshes": 0, "paint_meshes": 0, "paint_geometry_meshes": 0,
                        "nanite_on": 0, "nanite_off": 0, "nanite_as_imported": 0}
         if not self.layers:
@@ -328,7 +435,7 @@ class Ground:
         self.textures = ensure_textures(size[0])
         self.ground = _graph(GROUND_MASTER, self.textures, paint=False)
         self.paint = _graph(PAINT_MASTER, self.textures, paint=True)
-        self.volumes = place_volumes(actors, self.textures, corner, size)
+        self.volumes = place_volumes(actors, self.textures, corner, size) if place else []
         self.box = {"corner_cm": corner, "size_cm": size,
                     "colour_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], COLOUR_TEXEL_CM)), 3),
                     "height_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], HEIGHT_TEXEL_CM)), 3)}
@@ -368,12 +475,33 @@ class Ground:
             raise RuntimeError(f"RVT setup failed for {component.get_name()}")
         if not writes:
             self.counts["ground_non_writer_meshes"] += 1
+        master = self.ground if layer == "ground" else self.paint
         for i in range(len(surfaces)):
-            component.set_material(i, self.ground if layer == "ground" else self.paint)
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i))))
         if layer == "paint":
             component.set_cast_shadow(False)
         self.counts[f"{layer}_meshes"] += 1
         return layer
+
+    def pictured_material(self, master, picture):
+        """The master with the surface's picture (one instance a master and picture, shared by
+        every tile); the master itself where the surface has none."""
+        if picture is None:
+            return master
+        key = (master.get_name(), picture.get_path_name())
+        if key not in self.pictured:
+            name = f"MI_{master.get_name()}_{picture.get_name()}"[:120]
+            path = f"{FOLDER}/Pictured/{name}"
+            mi = _load(path)
+            if not mi:
+                mi = _tools().create_asset(name, f"{FOLDER}/Pictured", unreal.MaterialInstanceConstant,
+                                           unreal.MaterialInstanceConstantFactoryNew())
+                unreal.MaterialEditingLibrary.set_material_instance_parent(mi, master)
+                unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(mi, PICTURE_PARAMETER, picture)
+                unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            self.pictured[key] = mi
+            self.counts["pictured_materials"] = len(self.pictured)
+        return self.pictured[key]
 
     def report(self) -> dict:
         if not self.layers:
