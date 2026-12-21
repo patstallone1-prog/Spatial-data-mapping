@@ -290,3 +290,10 @@ def test_signs_are_cut_out_and_one_sided():
 def test_people_stand_on_the_ground_not_roofs():
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
     assert "FVector(At.X, At.Y, Ref + 180.f)" in cpp
+
+
+def test_the_import_fetches_the_apps_crowd_from_the_store():
+    text = (ROOT / "tools/unreal/import_world.py").read_text()
+    assert '"build_crowd_outfits.mjs"), "--store"' in text
+    builder = (ROOT / "tools/unreal/build_crowd_outfits.mjs").read_text()
+    assert "crowd/current.json" in builder and 'file.includes("..")' in builder

@@ -6,22 +6,50 @@
 // body, its face parts and one of each garment, with the page's own skin and hair pictures and a
 // colour for each, and the body's Idle, Walk and Run clips (the three.js Soldier's Mixamo moves).
 //
-//   node tools/unreal/build_crowd_outfits.mjs <crowd dir> <out dir> [--per-sex 12]
+//   node tools/unreal/build_crowd_outfits.mjs <crowd dir | --store> <out dir> [--per-sex 12]
 //
 // <crowd dir> holds crowd.json, male.glb, female.glb, male/tex, female/tex and skins (the store's
-// crowd/<build>/ as it is). Writes <out dir>/<sex>_<nn>.glb and outfits.json.
+// crowd/<build>/ as it is); --store fetches the build the app shows now (the store's
+// crowd/current.json, its origin from docs/asset-map/index.json) into <out dir>/src first, and does
+// nothing when the outfits there are already that build's. Writes <out dir>/<sex>_<nn>.glb and
+// outfits.json.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
 
-const [crowdDir, outDir] = process.argv.slice(2);
+let [crowdDir, outDir] = process.argv.slice(2);
 const flag = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : d; };
 const PER_SEX = Number(flag("--per-sex", 12));
 if (!crowdDir || !outDir) { console.error("usage: node build_crowd_outfits.mjs <crowd dir> <out dir> [--per-sex 12]"); process.exit(2); }
 mkdirSync(outDir, { recursive: true });
+let build = null;
+if (crowdDir === "--store") {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const origin = JSON.parse(readFileSync(resolve(repo, "docs/asset-map/index.json"), "utf8")).origin;
+  const at = `${origin.replace(/\/$/, "")}/crowd/`;
+  const current = await (await fetch(`${at}current.json`, { cache: "no-store" })).json();
+  build = current.build;
+  if (!/^[0-9a-f]{6,64}$/.test(build || "")) throw new Error(`crowd/current.json names no build (${build})`);
+  const done = resolve(outDir, "outfits.json");
+  if (existsSync(done) && JSON.parse(readFileSync(done, "utf8")).build === build) {
+    console.log(JSON.stringify({ build, kept: true }));
+    process.exit(0);
+  }
+  crowdDir = resolve(outDir, "src", build);
+  for (const file of current.files) {
+    if (file.includes("..") || file.startsWith("/")) throw new Error(`unsafe crowd file name ${file}`);
+    const path = resolve(crowdDir, file);
+    if (existsSync(path)) continue;
+    const r = await fetch(`${at}${build}/${file}`);
+    if (!r.ok) throw new Error(`crowd ${file}: ${r.status}`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, new Uint8Array(await r.arrayBuffer()));
+  }
+}
 
 // A small seeded random, so the same build gives the same people.
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
@@ -100,5 +128,5 @@ for (const sex of ["male", "female"]) {
     outfits.push({ name, sex, old, tone, hair: Boolean(hair), chosen, height_m: body.height_m });
   }
 }
-writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
 console.log(JSON.stringify({ outfits: outfits.length }));
