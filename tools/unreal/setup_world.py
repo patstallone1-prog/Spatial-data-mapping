@@ -366,6 +366,7 @@ def main() -> None:
             raise RuntimeError(f"Interchange imported no meshes for {tile['file']}")
         fallback_triangles = 0
         model_welds: dict[str, int] = {}
+        model_got: dict[tuple, int] = {}
         tile_actors = []
         for mesh in imported:
             slots = mesh.get_editor_property("static_materials")
@@ -386,11 +387,11 @@ def main() -> None:
                 # which Unreal's build welds; the city's own surfaces (walls, ground) are counted
                 # face for face. What a model lost is reported per surface, not fatal.
                 if all(MODEL_SURFACE.match(s) for s in surfaces):
-                    want = sum(tile["surfaces"].get(s, 0) for s in set(surfaces))
-                    for s in set(surfaces):
-                        model_welds[s] = model_welds.get(s, 0) + max(0, want - got) // max(1, len(set(surfaces)))
-                    got = want
-                fallback_triangles += got
+                    # (A model surface may come in several meshes: tallied by surface set, below.)
+                    key = tuple(sorted(set(surfaces)))
+                    model_got[key] = model_got.get(key, 0) + got
+                else:
+                    fallback_triangles += got
             # Asset actor factories are not guaranteed to be available in commandlets.
             actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
             if actor is None:
@@ -428,6 +429,11 @@ def main() -> None:
             unreal.EditorAssetLibrary.save_loaded_asset(mesh)
             meshes += 1
             colliders += int(blocking)
+        for key, got in model_got.items():
+            want = sum(tile["surfaces"].get(s, 0) for s in key)
+            if got < want:
+                model_welds["+".join(key)] = want - got
+            fallback_triangles += max(got, want)
         expected_triangles = sum(n for surface, n in tile["surfaces"].items() if blocks(surface))
         # (UE 5.8's mesh build drops slivers the exporter kept: up to 0.02% of a tile seen, none a
         # wall. More than 1 in 2000 is a lost surface, and stops the import.)
