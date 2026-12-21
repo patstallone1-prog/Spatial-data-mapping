@@ -88,6 +88,28 @@ def _waves():
         return epic, "epic" if epic else "none"
 
 
+def _set_waves(actor, waves) -> bool:
+    """The bay's waves on an ocean body. UE 5.8 takes the waves object (a WaterWavesBase), not the
+    asset that holds it; earlier versions took the asset. Neither: the ocean keeps its default."""
+    for candidate in (waves, _inner_waves(waves)):
+        if candidate is None:
+            continue
+        try:
+            actor.set_water_waves(candidate)
+            return True
+        except Exception as error:  # (the plugin's API moves between versions)
+            last = error
+    unreal.log_warning(f"Kerbside water: waves not set on the bay ({last}); its default waves stay")
+    return False
+
+
+def _inner_waves(waves):
+    try:
+        return waves.get_editor_property("water_waves")
+    except Exception:  # (not an asset holding waves)
+        return None
+
+
 def _body(actors, cls, body: dict, label: str):
     x, y = ue_xy(*body["outline"][0])
     z = body["surface_y"] * 100.0
@@ -143,7 +165,7 @@ class Water:
             if body["kind"] == "ocean":
                 actor = _body(actors, unreal.WaterBodyOcean, body, f"Kerbside bay {n}")
                 if waves:
-                    actor.set_water_waves(waves)
+                    _set_waves(actor, waves)
                 self.counts["oceans"] += 1
             else:
                 name = body.get("name") or f"pond {n}"
