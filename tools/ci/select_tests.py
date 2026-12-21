@@ -108,6 +108,11 @@ RULES = [
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.
     (["tools/spawn-kit/home.mjs", "tools/spawn-kit/pieces/*"], ["tests/city_clean_spawn_1221.test.mjs", "tests/test_spawn_library.py"]),
+    # The live city for Unreal (docs/146): the sidecar runs the page's city in Node, the plugin's C++
+    # and the editor script that sets it up are read as text or with a stand-in for ``unreal``.
+    (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/test_unreal_live_city.py"]),
+    (["tools/unreal/live_city_setup.py", "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideLiveCity.*",
+      "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/KerbsideWorld.Build.cs"], ["tests/test_unreal_live_city.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module
