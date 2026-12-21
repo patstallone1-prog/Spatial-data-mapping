@@ -10,6 +10,35 @@ import {rugMesh,textileMaterial} from '../textiles.mjs';
 //: Ceilings' and trims' shades: linen, chalk, oat, alabaster, parchment, ecru, bone, wheat,
 //: sandstone, putty, biscuit, mushroom (docs/138, section 7). Walls keep their own colours.
 const ROOM_NEUTRALS=['#efe8da','#f3f0e8','#e6dbc6','#f0ece2','#f2ebdd','#e9dfcb','#ece4d4','#e3d1ae','#d9c7a8','#d4c8b4','#dcc9aa','#cdbfae'];
+// Ceiling fittings (the owner's Spawn world's room lights): one for each 5.4 m of a room's length,
+// set along its long axis; rooms for tasks (study, kitchen, bath, laundry) cooler and brighter
+// than rooms to sit in. Fittings glow; they are not lights in the scene (see the room loop).
+export const DOWNLIGHTS={spacing_m:5.4,task:['office','kitchen','full_bathroom','toilet','utility'],
+  warm:{body:'#e8d5ab',glow:'#efc77b',light:'#ffe0ad',gain:1},
+  cool:{body:'#ecebe4',glow:'#f4eee0',light:'#fff6e8',gain:1.25}};
+export function downlightSpots(poly){
+  const pts=poly.coordinates[0].slice(0,-1);let ux=1,uz=0,best=0;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ux=(b[0]-a[0])/l;uz=(b[1]-a[1])/l;}}
+  let lo=Infinity,hi=-Infinity,vlo=Infinity,vhi=-Infinity;
+  for(const [x,z] of pts){const u=x*ux+z*uz,v=-x*uz+z*ux;lo=Math.min(lo,u);hi=Math.max(hi,u);vlo=Math.min(vlo,v);vhi=Math.max(vhi,v);}
+  const mu=(lo+hi)/2,mv=(vlo+vhi)/2,cx=mu*ux-mv*uz,cz=mu*uz+mv*ux;
+  let length=hi-lo,au=ux,az=uz;
+  if(vhi-vlo>length){length=vhi-vlo;au=-uz;az=ux;}
+  const n=Math.max(1,Math.ceil(length/DOWNLIGHTS.spacing_m)),out=[];
+  // A spot that falls outside an L or a notch moves to the nearest point of a grid inside the room.
+  let inside=null;
+  const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  for(let j=0;j<n;j++){
+    const t=((j+.5)/n-.5)*length;let x=cx+au*t,z=cz+az*t;
+    if(!inPolygon(x,z,poly)){
+      if(!inside){inside=[];for(let a=0;a<12;a++)for(let b=0;b<12;b++){const gx=x0+(x1-x0)*(a+.5)/12,gz=z0+(z1-z0)*(b+.5)/12;if(inPolygon(gx,gz,poly))inside.push([gx,gz]);}}
+      if(!inside.length)continue;
+      [x,z]=inside.reduce((m,p)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(m[0]-x,m[1]-z)?p:m);
+    }
+    if(!out.some(p=>Math.hypot(p[0]-x,p[1]-z)<1.2))out.push([x,z]);
+  }
+  return out;
+}
 export function buildInferredHouse(THREE, house, options = {}) {
   const {loadAsset, assetBase, wallHeight = 0.95, exterior = true, explode = 0, floor = -1, ceilings = false, editor = false, exteriorThickness = .28, exteriorColor = null, entranceDoors = true} = options;
   const group = new THREE.Group(), floorGroups = [], doors = [], segments = [], pending = [], assetErrors = [];
@@ -676,17 +705,17 @@ export function buildInferredHouse(THREE, house, options = {}) {
       // The shaft walls are serialized in the same geometry used for walking.
     }
     if(wallHeight>1.5)for(const room of f.rooms.filter(r=>!['stair','closet'].includes(r.kind))){
-      const points=room.polygon.coordinates[0],x=points.reduce((s,p)=>s+p[0],0)/points.length,z=points.reduce((s,p)=>s+p[1],0)/points.length;
-      if(!inPolygon(x,z,room.polygon))continue;
-      const y=f.elevation_m+f.height_m-.18;
+      const y=f.elevation_m+f.height_m-.18,tone=DOWNLIGHTS.task.includes(room.kind)?DOWNLIGHTS.cool:DOWNLIGHTS.warm;
+      for(const [x,z] of downlightSpots(room.polygon)){
       // The fitting glows; it is not a light in the scene. A PointLight a room made the number of
       // lights change as houses came and went near you (1, then 16, then 29), and three.js
       // compiles every lit material again for each new count: about a hundred programs at a time,
       // a freeze of one to twenty seconds, and every pixel of the city shaded against twenty-nine
       // lights (measured in Kerbside.app, 2026-11-22). The room you are in is lit by the page's
       // one indoor light. ``options.roomLights`` keeps them for a page that shows one house alone.
-      const light=new THREE.Mesh(new THREE.CylinderGeometry(.20,.23,.065,28),material('#e8d5ab',{emissive:'#efc77b',emissiveIntensity:options.roomLights?.35:.9}));light.position.set(x,y-.04,z);fg.add(light);
-      if(options.roomLights){const glow=new THREE.PointLight('#ffe0ad',.28,7,2);glow.position.set(x,y-.18,z);fg.add(glow);}
+      const light=new THREE.Mesh(new THREE.CylinderGeometry(.20,.23,.065,28),material(tone.body,{emissive:tone.glow,emissiveIntensity:(options.roomLights?.35:.9)*tone.gain}));light.position.set(x,y-.04,z);fg.add(light);
+      if(options.roomLights){const glow=new THREE.PointLight(tone.light,.28*tone.gain,7,2);glow.position.set(x,y-.18,z);fg.add(glow);}
+      }
     }
 
     for(const s of house.stairs.filter(s=>s.from_level===f.level&&s.guard_segment)) {

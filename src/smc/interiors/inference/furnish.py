@@ -12,8 +12,9 @@ from shapely.ops import unary_union
 from smc.interiors.inference.catalog import Catalog
 from smc.interiors.inference.dressing import Dresser
 from smc.interiors.inference.memo import geometry_cached
-from smc.interiors.inference.model import geo
+from smc.interiors.inference.model import geo, seed_for
 from smc.interiors.inference.partition import polygons
+from smc.interiors.inference.room_kits import NOOK, by_kit, choose_kit, clear_size
 
 WALK_RADIUS = 0.28
 
@@ -62,10 +63,15 @@ class RoomFurnisher:
         windows: list | None = None,
         walk_radius: float = WALK_RADIUS,
         dress: bool = False,
+        nook: bool = False,
     ):
         self.room, self.style, self.catalog = room, style, catalog
         # (Dressed only for the house kept: the engine also furnishes rooms to test a layout.)
         self.dress = dress
+        # A kitchen on a floor with no dining room takes a breakfast table where it fits.
+        self.nook = nook
+        # The room's kit (room_kits.py): which furniture size it tries first.
+        self.kit = choose_kit(room["kind"], *clear_size(room["shape"]), seed_for(room["id"] + ":kit"))
         # A role's wanted look (the hero pass's description): the library's nearest asset is drawn.
         self.prefer: dict[str, str] = {}
         self.p = room["shape"]
@@ -247,7 +253,7 @@ class RoomFurnisher:
             raise ValueError(f"{self.room['id']}: no {role} fits")
         return None
 
-    def dining_set(self):
+    def dining_set(self, sizes=None, *, required=True, sides=(-1, 1), ends=True):
         c = self.p.centroid
         x0, y0, x1, y1 = self.p.bounds
         spots = [
@@ -257,7 +263,8 @@ class RoomFurnisher:
         ]
         spots.sort(key=lambda q: math.dist(q, (c.x, c.y)))
         # (A table for six where the room takes one, then four, then two.)
-        sizes = ((1.8, 0.9), (1.3, 0.8), (0.9, 0.75)) if self.dress else ((1.3, 0.8), (0.9, 0.75))
+        if sizes is None:
+            sizes = by_kit(((1.8, 0.9), (1.3, 0.8), (0.9, 0.75)) if self.dress else ((1.3, 0.8), (0.9, 0.75)), self.kit)
         for w, d in sizes:
             for angle in (0, 90):
                 a = math.radians(angle)
@@ -265,7 +272,7 @@ class RoomFurnisher:
                     table_poly = oriented_box(x, y, w, d, angle)
                     chairs, targets = [], []
                     along = [-w / 4, w / 4] if w >= 1.2 and self.dress else [0.0]
-                    for sign in (-1, 1):
+                    for sign in sides:
                         off = d / 2 + 0.32
                         for t in along:
                             cx = x - math.sin(a) * off * sign + math.cos(a) * t
@@ -300,15 +307,24 @@ class RoomFurnisher:
                             target=targets[i],
                             required=True,
                         )
-                    if self.dress and w >= 1.2:
+                    if self.dress and ends and w >= 1.2:
                         # A chair at each end where there is room to sit at it.
                         for sign in (-1, 1):
                             off = w / 2 + 0.32
                             cx, cy = x + math.cos(a) * off * sign, y + math.sin(a) * off * sign
                             self.put("dining_chair", cx, cy, 0.43, 0.43, 0.85, angle + (90 if sign < 0 else -90),
                                      target=Point(cx + math.cos(a) * sign * 0.6, cy + math.sin(a) * sign * 0.6))
-                    return
-        raise ValueError(f"{self.room['id']}: no reachable dining set fits")
+                    return table
+        if required:
+            raise ValueError(f"{self.room['id']}: no reachable dining set fits")
+        return None
+
+    def breakfast_nook(self):
+        """A small table in a kitchen with no dining room: two facing chairs in a deep one, else one."""
+        depth = clear_size(self.p)[1]
+        if depth >= NOOK["deep_m"] and self.dining_set([NOOK["table"]], required=False, ends=False):
+            return
+        self.dining_set([NOOK["small"]], required=False, sides=(1,), ends=False)
 
     def on_top(self, parent, role="table_item", size=(0.19, 0.19, 0.12)):
         # (A dressed room has real things on its surfaces: dressing.py's scatter.)
@@ -336,13 +352,13 @@ class RoomFurnisher:
             beds = [(1.8, 2.05, 0.9), (1.5, 2, 0.85), (0.95, 2, 0.8)]
             if self.style["tier"] == "economy" or kind == "bedroom":
                 beds = beds[1:]
-            self.wall("bed", beds, required=True, bed=True)
+            self.wall("bed", by_kit(beds, self.kit), required=True, bed=True)
             table = self.wall("nightstand", [(0.45, 0.4, 0.5)])
             self.on_top(table, "counter_item", (0.1, 0.1, 0.1))
             self.wall("dresser", [(0.9, 0.45, 0.85)])
         elif kind == "living":
-            self.wall("sofa", [(2.2, 0.85, 0.85), (1.65, 0.8, 0.8)], required=True)
-            table = self.centre("coffee_table", [(0.9, 0.5, 0.4), (0.6, 0.45, 0.4)])
+            self.wall("sofa", by_kit([(2.2, 0.85, 0.85), (1.65, 0.8, 0.8)], self.kit), required=True)
+            table = self.centre("coffee_table", by_kit([(0.9, 0.5, 0.4), (0.6, 0.45, 0.4)], self.kit))
             self.on_top(table)
             self.wall("armchair", [(0.75, 0.8, 0.9)])
         elif kind == "dining":
@@ -353,6 +369,8 @@ class RoomFurnisher:
             self.wall("refrigerator", [(0.72, 0.72, 1.85)], required=True)
             counter = self.wall("counter", [(1.0, 0.62, 0.91), (0.65, 0.62, 0.91)])
             self.on_top(counter, "counter_item")
+            if self.nook:
+                self.breakfast_nook()
         elif kind in {"full_bathroom", "toilet"}:
             self.wall("toilet", [(0.55, 0.72, 0.78)], required=True)
             self.wall("bath_sink", [(0.65, 0.5, 0.85)], required=True)
@@ -363,7 +381,7 @@ class RoomFurnisher:
                     required=True,
                 )
         elif kind == "office":
-            desk = self.wall("desk", [(1.2, 0.6, 0.75), (0.95, 0.55, 0.75)], required=True)
+            desk = self.wall("desk", by_kit([(1.2, 0.6, 0.75), (0.95, 0.55, 0.75)], self.kit), required=True)
             x, _, y = desk["position_m"]
             a = math.radians(desk["rotation_deg"])
             nx, ny = -math.sin(a), math.cos(a)

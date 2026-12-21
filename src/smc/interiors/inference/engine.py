@@ -410,6 +410,8 @@ def _build(
                     style, room["kind"], o["id"], o.get("entrance", False)
                 )
         objects = []
+        # (A kitchen doubles as the place to eat on a floor with no dining room: room_kits.NOOK.)
+        dining_here = any(r["kind"] == "dining" for r in rooms)
         for r in rooms:
             portals = [
                 LineString(o["segment"]["coordinates"]) for o in openings if r["id"] in o["rooms"]
@@ -426,6 +428,7 @@ def _build(
                         portal_zones=zones,
                         windows=(spec.envelope or {}).get("windows", []),
                         dress=True,
+                        nook=r["kind"] == "kitchen" and not dining_here,
                     ).furnish()
                 )
         # Record a cabinet divider only when it physically narrows an open transition.
