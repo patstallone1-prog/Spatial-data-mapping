@@ -623,7 +623,7 @@ function guestFrame(now) {
   state.indoors = said.indoors;
   setHint(said.hint);
   // (Sat down at a table in the city the view may be third person, to watch yourself eat: docs/81.)
-  if (said.indoors && !state.firstPerson && !(typeof livingCity !== "undefined" && livingCity?.seated?.())) { setFirstPerson(true); state.autoFirstPerson = true; }
+  // (Indoors the view stays behind the walker: indoorCamera, module 21.)
   if (!said.indoors && state.autoFirstPerson) setFirstPerson(false);
   // The lamp of the room the walker is in, from the attached region's.
   indoorLight.intensity = said.light ? INDOOR_LIGHT_CD : 0;

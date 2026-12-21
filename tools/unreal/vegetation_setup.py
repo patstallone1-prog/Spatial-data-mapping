@@ -28,6 +28,28 @@ except ImportError:          # the planning functions also run (and are tested) 
 FOLDER = "/Game/KerbsideRuntime/Vegetation"
 
 
+#: Where no tree of a kind has been grown for the city, the trees Unreal 5.8 ships grown with its
+#: Procedural Vegetation Editor (engine content, Experimental/ProceduralVegetationEditor): a full
+#: broadleaf with real bark and leaf twigs for the street's round, gnarled and slender trees, the
+#: conifer for conifers. A modelled tree in place of the page's crown of cards (the owner,
+#: 2026-12-21: "trees water look realistic"). Each candidate is tried in turn and only a static
+#: mesh is used; KERBSIDE_ENGINE_TREES=0 keeps the page's trees where nothing was grown.
+PVE = "/ProceduralVegetationEditor/SampleAssets/StarterContent"
+ENGINE_SAMPLES = {
+    "broadleaf": [f"{PVE}/DeciduousTree_01/PVE_Sample_Deciduous_Tree_01", f"{PVE}/DeciduousTree_01/PVE_Deciduous_Tree_01"],
+    "conifer": [f"{PVE}/ConiferTree_01/PVE_Sample_Conifer_Tree_01", f"{PVE}/ConiferTree_01/PVE_Conifer_01"],
+}
+ENGINE_KIND = {"model:round": "broadleaf", "model:gnarled": "broadleaf", "model:slender": "broadleaf",
+               "broadleaf": "broadleaf", "deciduous": "broadleaf", "conifer": "conifer"}
+
+
+def engine_sample_paths(kind: str) -> list[str]:
+    """The engine's grown trees to try for a kind with none of its own ([] for a palm, say)."""
+    if os.environ.get("KERBSIDE_ENGINE_TREES", "1") == "0":
+        return []
+    return ENGINE_SAMPLES.get(ENGINE_KIND.get(kind, ""), [])
+
+
 def enabled() -> bool:
     return os.environ.get("KERBSIDE_TREE_SPECIES", "1") != "0"
 
@@ -54,12 +76,19 @@ class Vegetation:
         self.on = enabled()
         self.kinds: dict[str, dict] = {}
         self.assets: dict[str, object] = {}
+        self.sources: dict[str, str] = {}
 
     def asset(self, kind: str):
         if kind not in self.assets:
-            path = f"{FOLDER}/{asset_name(kind)}"
-            self.assets[kind] = unreal.EditorAssetLibrary.load_asset(path) \
-                if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+            self.assets[kind] = None
+            for path in [f"{FOLDER}/{asset_name(kind)}", *engine_sample_paths(kind)]:
+                if not unreal.EditorAssetLibrary.does_asset_exist(path):
+                    continue
+                found = unreal.EditorAssetLibrary.load_asset(path)
+                if isinstance(found, unreal.StaticMesh):
+                    self.assets[kind] = found
+                    self.sources[kind] = path
+                    break
         return self.assets[kind]
 
     def plant(self, actors, tile: dict, extras: dict, tile_actors: list) -> int:
@@ -97,4 +126,4 @@ class Vegetation:
 
     def report(self) -> dict:
         return {"species_swap": self.on, "asset_folder": FOLDER,
-                "kinds": {k: {**v, "asset": f"{FOLDER}/{asset_name(k)}"} for k, v in sorted(self.kinds.items())}}
+                "kinds": {k: {**v, "asset": self.sources.get(k, f"{FOLDER}/{asset_name(k)}")} for k, v in sorted(self.kinds.items())}}

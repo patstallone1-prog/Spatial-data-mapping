@@ -38,9 +38,12 @@ globalThis.OffscreenCanvas = class {
 // Stage the world's .js files with lib/mesh pointed at the builder.
 const stage = fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "spawn-kit-"));
 fs.copyFileSync(path.join(here, "builder.mjs"), path.join(stage, "builder.mjs"));
-for (const f of fs.readdirSync(world)) {
+// (Kerbside's own glue pieces, pieces/*.js, stand beside the world's files: they call its furniture.)
+const pieceDir = path.join(here, "pieces");
+const sources = [...fs.readdirSync(world).map((f) => [world, f]), ...(fs.existsSync(pieceDir) ? fs.readdirSync(pieceDir).map((f) => [pieceDir, f]) : [])];
+for (const [dir, f] of sources) {
   if (!f.endsWith(".js")) continue;
-  let s = fs.readFileSync(path.join(world, f), "utf8");
+  let s = fs.readFileSync(path.join(dir, f), "utf8");
   s = s.replace(/from\s*(['"])lib\/mesh\1/g, "from './builder.mjs'").replace(/from\s*(['"])lib\/[^'"]+\1/g, "from './builder.mjs'");
   fs.writeFileSync(path.join(stage, f.replace(/\.js$/, ".mjs")), s.replace(/from\s*(['"])\.\/([\w-]+)\.js\1/g, "from './$2.mjs'").replace(/import\s*(['"])\.\/([\w-]+)\.js\1/g, "import './$2.mjs'"));
 }
@@ -95,6 +98,18 @@ if (clipY !== null) for (const b of m.buckets) {
     let high = -Infinity;
     for (let k = 0; k < 3; k++) high = Math.max(high, (b.positions[t * 9 + k * 3 + 1] + 0.5) * size[1]);
     if (high > clipY) continue;
+    P.push(...b.positions.slice(t * 9, t * 9 + 9)); U.push(...b.uvs.slice(t * 6, t * 6 + 6)); C.push(...b.colors.slice(t * 9, t * 9 + 9));
+  }
+  b.positions = P; b.uvs = U; b.colors = C;
+}
+// Keep only what lies within a half-width of the middle (a bed without the nightstands drawn with
+// it: Kerbside places its own): SPAWN_KIT_KEEP_X, in metres, by each triangle's middle.
+const keepX = process.env.SPAWN_KIT_KEEP_X ? Number(process.env.SPAWN_KIT_KEEP_X) : null;
+if (keepX !== null) for (const b of m.buckets) {
+  const P = [], U = [], C = [];
+  for (let t = 0; t < b.positions.length / 9; t++) {
+    const mid = (b.positions[t * 9] + b.positions[t * 9 + 3] + b.positions[t * 9 + 6]) / 3 * size[0];
+    if (Math.abs(mid) > keepX) continue;
     P.push(...b.positions.slice(t * 9, t * 9 + 9)); U.push(...b.uvs.slice(t * 6, t * 6 + 6)); C.push(...b.colors.slice(t * 9, t * 9 + 9));
   }
   b.positions = P; b.uvs = U; b.colors = C;

@@ -253,7 +253,7 @@
       "furniture:overhead_wire": "furniture.overhead_wire", "furniture:trolley_wire": "furniture.overhead_wire",
       "bridge_cable": "furniture.overhead_wire", "furniture:power_tower": "furniture.tower", "furniture:comm_tower": "furniture.tower",
       "furniture:floodlight": "furniture.floodlight", "furniture:parking_meter": "furniture.parking_meter",
-      "furniture:bench": "furniture.bench", "bench": "furniture.bench", "furniture:planter": "furniture.raised_bed", "furniture:hanging_basket": "vegetation.foliage", "furniture:wall_lantern": "building.facade_detail", "furniture:bike_rack": "furniture.bike_rack",
+      "furniture:bench": "furniture.bench", "bench": "furniture.bench", "furniture:planter": "furniture.raised_bed", "furniture:a_board": "furniture.sign_plate", "furniture:hanging_basket": "vegetation.foliage", "furniture:wall_lantern": "building.facade_detail", "furniture:bike_rack": "furniture.bike_rack",
       "furniture:cylinder": "furniture.bollard", "furniture:bus_stop": "furniture.shelter", "furniture:shelter": "furniture.shelter",
       "furniture:blank_ad": "furniture.ad_panel", "furniture:station_entrance": "furniture.station_entrance",
       "structure:cabinet": "furniture.cabinet", "parking_wheel_stop": "furniture.wheel_stop",

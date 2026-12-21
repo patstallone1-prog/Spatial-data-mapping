@@ -256,7 +256,7 @@ def test_the_walker_swims_in_kerbside_water():
     assert "class KERBSIDEWORLD_API UKerbsideMovement : public UCharacterMovementComponent" in header
     assert "virtual float ImmersionDepth() const override;" in header
     assert "WaterVolume->bWaterVolume = true;" in body and "UpdatedComponent->SetPhysicsVolume(WaterVolume, true);" in body
-    assert "bCanEverSwim = true;" in body and "Buoyancy = 1.1f;" in body
+    assert "NavAgentProps.bCanSwim = true;" in body and "Buoyancy = 1.1f;" in body
     assert "SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName)" in actors
     assert "FRotator(bSwimming ? Look.Pitch : 0, Look.Yaw, 0)" in actors
 

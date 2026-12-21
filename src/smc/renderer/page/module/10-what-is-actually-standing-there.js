@@ -980,9 +980,24 @@ function addSidewalkSeating(frame, width, seed) {
     if (insideCarriageway(x, z, 0) || buildingAt(x, z)) continue;
     const [ax, , az] = frame(along + 1, SEATING_OUT_M, 0), yaw = streetModelYaw(ax - x, az - z);
     if (random(seed + s * 5.3) < ROSE_SCREEN_SHARE) PLANTER_SPOTS.push({ model: "rose-trellis", x, y: y + BUILDING_LIFT_M, z, yaw: yaw + Math.PI / 2 });
-    else PLANTER_SPOTS.push({ model: "flower-pot", x, y: y + BUILDING_LIFT_M, z, yaw, scale: PLANTER_SCALE });
+    else PLANTER_SPOTS.push({ model: "spawn/street-tub", x, y: y + BUILDING_LIFT_M, z, yaw, scale: STREET_TUB_SCALE });
+  }
+  // The café's chalk board (the owner's Spawn A-board) out on the pavement past the tables' end,
+  // facing along it, where the walk is not narrowed below its clear width.
+  {
+    const along = width / 2 + 0.75, [x, y, z] = frame(along, SEATING_OUT_M * 0.6, 0);
+    if (!insideCarriageway(x, z, 0.3) && !buildingAt(x, z) && random(seed + 8.1) < A_BOARD_SHARE) {
+      const [ax, , az] = frame(along + 1, SEATING_OUT_M * 0.6, 0);
+      A_BOARD_SPOTS.push({ x, y: y + BUILDING_LIFT_M, z, yaw: streetModelYaw(ax - x, az - z) + Math.PI / 2 });
+    }
   }
 }
+//: The Spawn street tub (0.96 m across, 0.67 m tall) drawn a little smaller at a café's end.
+const STREET_TUB_SCALE = 0.8;
+const A_BOARD_SHARE = 0.7;
+const A_BOARD_SPOTS = [];
+//: The Spawn patio umbrella (1.75 m across) drawn at the size of the café umbrellas it replaces.
+const PATIO_SHADE_SCALE = 1.25;
 //: The pot is modelled 0.40 m tall, a pot for a step; on the pavement it is a planter twice that.
 const PLANTER_SCALE = 2.1;
 const ROSE_SCREEN_SHARE = 0.3;
@@ -1089,9 +1104,14 @@ function emitShopfronts() {
   const sets = flushSink(SEATING_SET_SINK, awningMaterial("seating"), "street_cafe");
   if (sets) {
     groups.mapped3d.add(sets);
-    placeStreetModels("bistro-set", CAFE_SET_SPOTS.splice(0), { group: groups.mapped3d, surface: "street_cafe", hide: [sets] });
+    const spots = CAFE_SET_SPOTS.splice(0);
+    placeStreetModels("bistro-set", spots, { group: groups.mapped3d, surface: "street_cafe", hide: [sets] });
+    // The umbrellas as the owner's Spawn patio shade, over each set (the drawn ones hidden when
+    // it has loaded, as the sets are).
+    placeStreetModels("spawn/patio-shade", spots.map((p) => ({ ...p, scale: PATIO_SHADE_SCALE })), { group: groups.mapped3d, surface: "street_cafe", hide: seating ? [seating] : [] });
   }
-  for (const model of ["flower-pot", "rose-trellis"])
+  placeStreetModels("spawn/a-board", A_BOARD_SPOTS.splice(0), { group: groups.mapped3d, surface: "furniture:a_board" });
+  for (const model of ["spawn/street-tub", "rose-trellis"])
     placeStreetModels(model, PLANTER_SPOTS.filter((spot) => spot.model === model), { group: groups.mapped3d, surface: "furniture:planter" });
   PLANTER_SPOTS.length = 0;
   placeStreetModels("hanging-basket", HANGING_BASKET_SPOTS.splice(0), { group: groups.mapped3d, surface: "furniture:hanging_basket" });

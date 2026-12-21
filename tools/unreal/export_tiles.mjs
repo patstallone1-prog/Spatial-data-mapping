@@ -79,7 +79,11 @@ class NoRenderer {
 }
 //: A picture not read: one pixel, so what reads its size (the nature runtime's terrain) still can.
 const blankPicture = () => { const t = new THREE_REAL.Texture(); t.image = { width: 1, height: 1, data: new Uint8Array(4) }; return t; };
-const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature)\//;
+//: (The street's models too, city/models/street and the owner's Spawn ones in city/models/spawn:
+//: without them the tiles had the page's stand-in boxes where it draws a bench, a litter can, a
+//: meter or a shelter, and nothing at all where it draws only a model -- hydrants, post boxes,
+//: fountains, bollards, phone boxes, news racks, tree grates.)
+const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
@@ -592,6 +596,10 @@ async function main() {
       }
       if (!o.isMesh || !o.geometry) return;
       if (skipUp(o, root)) return;
+      // A stand-in a street model has replaced is not the object (09b modelInstead), and a street
+      // model's far version is the same object again, for distance: the near model is the one.
+      if (o.userData?.modelInstead) return;
+      if (o.userData?.detailFrom > 0 && String(o.userData?.model || "").startsWith("street:")) return;
       // Every surface has a name the page gave it; what has none is named for the layer it is
       // in and the geometry it is, so nothing arrives in Unreal as "unlabelled".
       const layer = room ? "rooms" : GROUPS.find((g) => k.groups[g] === root) || "scene";

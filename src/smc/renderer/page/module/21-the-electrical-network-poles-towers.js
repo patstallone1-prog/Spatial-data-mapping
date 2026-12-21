@@ -2590,6 +2590,8 @@ function placeCamera() {
     camera.lookAt(aim);
     return;
   }
+  // Indoors the view stays behind the walker, as the owner's Spawn world does it (indoorCamera).
+  if ((state.indoors || state.indoorRoom) && !META && typeof avatar !== "undefined" && indoorCamera()) return;
   // The headset's follow view is always on the walker, wherever it was put down or walked to.
   if (META && typeof avatar !== "undefined") state.target.copy(avatar.position);
   // The camera rig's views off the orbit: on the car (hood, bumper), or beside the road (module 32).
@@ -2673,6 +2675,64 @@ function placeCamera() {
   camera.lookAt(look);
   if (state.tilt > 0) camera.rotateX(Math.min(state.tilt, ORBIT_MAX_TILT));
   fitViewToAltitude();
+}
+//: The view indoors, from the owner's Spawn world (its walk.js camera): a pivot at the walker's
+//: shoulder, the camera on an arm behind it and a little to one side, looking the way the arm
+//: points (so the walker stands off centre, the room ahead in view). Three rays along the arm (its
+//: middle and a hand's breadth each side) stop it short of the nearest wall; it comes in at once
+//: and eases back out. Under the ceiling always. Nearer than ``hide_m`` the walker is not drawn.
+const INDOOR_CAMERA = { pivot_m: 1.42, reach_m: 3.42, shoulder_m: 0.32, side_m: 0.14, wall_gap_m: 0.18,
+  ease_out: 6, hide_m: 0.92, show_m: 1.16, pitch: [-0.25, 0.9], ceiling_m: 2.4, near_m: 0.06 };
+let indoorBoom = INDOOR_CAMERA.reach_m, indoorCameraAt = 0;
+const indoorRay = new THREE.Raycaster(), indoorRayFrom = new THREE.Vector3(), indoorRayDir = new THREE.Vector3();
+//: How far along a horizontal ray from (x, z) towards (dx, dz) (a unit vector) the first wall is.
+function indoorRayClear(x, z, dx, dz, reach, segments) {
+  let best = reach;
+  for (const [ax, az, bx, bz] of segments) {
+    const ex = bx - ax, ez = bz - az, den = dx * ez - dz * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((ax - x) * ez - (az - z) * ex) / den, u = ((ax - x) * dz - (az - z) * dx) / den;
+    if (t > 0 && t < best && u >= 0 && u <= 1) best = t;
+  }
+  return best;
+}
+function indoorCamera() {
+  if (state.firstPerson || state.explore || avatar.userData?.inCar) return false;
+  const C = INDOOR_CAMERA, now = performance.now(), dt = Math.min(0.1, (now - (indoorCameraAt || now)) / 1000);
+  indoorCameraAt = now;
+  const feet = Number.isFinite(state.floorY) ? state.floorY : walkerGroundAt(avatar.position.x, avatar.position.z);
+  const px = avatar.position.x, pz = avatar.position.z, py = feet + C.pivot_m;
+  const el = Math.max(C.pitch[0], Math.min(C.pitch[1], state.pitch));
+  const sy = Math.sin(state.yaw), cy = Math.cos(state.yaw), ce = Math.cos(el), se = Math.sin(el);
+  // The arm: behind (the orbit's own direction) and out to the right shoulder.
+  const rx = cy, rz = -sy;
+  let ax = sy * ce * C.reach_m + rx * C.shoulder_m, az = cy * ce * C.reach_m + rz * C.shoulder_m;
+  const flat = Math.hypot(ax, az), ux = ax / flat, uz = az / flat;
+  const segments = [...wallSegmentsNear(px, pz), ...wallSegmentsNear(px + ax, pz + az)];
+  let clearFlat = flat;
+  for (const side of [0, C.side_m, -C.side_m]) {
+    const ox = px + rx * side, oz = pz + rz * side;
+    let hit = indoorRayClear(ox, oz, ux, uz, flat + C.wall_gap_m, segments);
+    // (In a city shop its own room's walls stop the view: a small group, cast against directly.)
+    if (state.indoorRoom) {
+      indoorRay.set(indoorRayFrom.set(ox, py, oz), indoorRayDir.set(ux, 0, uz)); indoorRay.far = flat + C.wall_gap_m;
+      const first = indoorRay.intersectObject(state.indoorRoom, true).find((h) => h.object.visible !== false && !h.object.userData?.noCameraBlock);
+      if (first) hit = Math.min(hit, first.distance);
+    }
+    if (hit < flat + C.wall_gap_m) clearFlat = Math.min(clearFlat, Math.max(C.near_m, hit - C.wall_gap_m));
+  }
+  const free = C.reach_m * (clearFlat / flat);
+  indoorBoom = Math.min(free, indoorBoom + (free - indoorBoom) * (1 - Math.exp(-dt * C.ease_out)));
+  const k = indoorBoom / C.reach_m;
+  const cx = px + ax * k, cz = pz + az * k;
+  const camY = Math.min(feet + C.ceiling_m, py + se * indoorBoom);
+  camera.position.set(cx, camY, cz);
+  camera.lookAt(cx - sy * ce * 10, camY - se * 10 + (py - camY) * 0.35, cz - cy * ce * 10);
+  if (indoorBoom < C.hide_m && avatar.visible) { avatar.visible = false; walkerHiddenByCamera = true; }
+  else if (walkerHiddenByCamera && indoorBoom > C.show_m) { walkerHiddenByCamera = false; avatar.visible = true; }
+  cameraPulledIn = indoorBoom < C.reach_m - 0.01;
+  fitViewToAltitude();
+  return true;
 }
 //: Pulled in closer than this to the walker, the view is from its eyes (placeCamera).
 const ORBIT_MIN_WALKER_M = 1.6;

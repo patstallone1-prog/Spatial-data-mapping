@@ -123,6 +123,8 @@ def install(project: Path) -> dict:
         modules.append({"Name": "Kerbside", "Type": "Runtime", "LoadingPhase": "Default"})
     plugins = metadata.setdefault("Plugins", [])
     for name in ("KerbsideWorld", "CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water", "ChaosVehiclesPlugin",
+                 # (Its grown sample trees stand in for species not yet grown: vegetation_setup.)
+                 "ProceduralVegetationEditor",
                  *extra_enabled):
         entry = next((p for p in plugins if p["Name"] == name), None)
         if entry is None:

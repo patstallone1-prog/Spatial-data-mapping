@@ -981,6 +981,8 @@ function setAppMode(mode, chosen = false) {
       transitUrl: sharedAsset("transit-stops.json"),
       // Inside a shop: the walker's eyes at (x, y, z), looking along ``yaw``; and back out.
       firstPerson: (on) => setFirstPerson(on),
+      // A shop's room the view stays behind you in (module 21 indoorCamera), stopped by its walls.
+      indoorView: (room) => { state.indoorRoom = room || null; },
       isFirstPerson: () => Boolean(state.firstPerson),
       // ``yaw``: the way the walker is to face (its rotation: atan2 of the way it walks). The view
       // is put behind it looking the same way (the view's yaw is half a turn from the body's).

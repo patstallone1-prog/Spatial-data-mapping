@@ -2,12 +2,16 @@ import { fittedKitchenFixtures } from "../city/restaurant-room.mjs";
 import { restaurantScene } from "../city/restaurant-scene.mjs";
 import {TourWorld,inPolygon} from './tour-world.mjs';
 import {applyLayoutRules} from './layout-rules.mjs';
+import {withSpawnFurniture} from './home-kit-swap.mjs';
 export const prepareGeneratedHouse = house => applyLayoutRules(house);
 // Adapter keeps generated geometry local, and leaves other addresses on their existing path.
 export function mountGeneratedInterior(THREE, house, entry, context, buildInferredHouse) {
   // Every house passes the layout rules as it loads: no wall across a stair's way on or off, and
   // no table that leaves no way past it (layout-rules.mjs).
   house=context.customized?house:applyLayoutRules(house);
+  // The owner's Spawn furniture drawn in the pieces it suits (home-kit-swap.mjs); a house someone
+  // furnished by hand keeps what they chose.
+  if(!context.customized&&!context.foodService)house=withSpawnFurniture(house);
   const {origin, floorY, assetBase, loadAsset, feetY, pointInRing} = context;
   const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true});
   if (context.foodService) for (const floor of house.storeys) {

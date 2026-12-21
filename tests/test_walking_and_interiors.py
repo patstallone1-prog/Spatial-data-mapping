@@ -271,15 +271,16 @@ def test_inferred_furniture_fits_room_and_keeps_entry_clear() -> None:
     assert ((position["x"] - 4) ** 2 + (position["z"] - 3) ** 2) ** 0.5 > 1.2
 
 
-def test_inside_a_house_the_view_is_first_person_and_the_roof_stays() -> None:
+def test_inside_a_house_the_view_stays_behind_the_walker_and_the_roof_stays() -> None:
     js = _page_js()
     update = _extract("updateDoors", js)
     assert "insideEntranceRecess(insideEntry, x, z)" in update
-    # (Sat down at a table in the city the view may be third person, to watch yourself eat: docs/81.)
-    assert 'if (insideId && insideEntry?.interior && !state.firstPerson && !(typeof livingCity !== "undefined" && livingCity?.seated?.())) {' in update
-    assert "state.autoFirstPerson = true;" in update
+    # Indoors the view is the owner's Spawn third person (module 21 indoorCamera), not the eyes.
+    assert "setFirstPerson(true)" not in update and "state.autoFirstPerson = true;" not in update
     assert "if (!insideId && state.autoFirstPerson) setFirstPerson(false);" in update
-    assert update.index("buildInterior(entry)") < update.index("setFirstPerson(true)")
+    assert "state.indoors = Boolean(insideId && insideEntry?.interior);" in update
+    camera = _extract("placeCamera", js)
+    assert "indoorCamera()" in camera
     # No view from above into a house: nothing lifts a roof off, so no roof can go missing.
     for gone in ("ceilingRoom", "setCeilingView", "applyCutaway", "cutawayEntry", "roomCameraPose"):
         assert gone not in js, gone

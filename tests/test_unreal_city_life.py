@@ -89,7 +89,7 @@ def test_a_grown_species_stands_as_tall_as_the_measured_tree(monkeypatch):
     assert ground.nanite_policy("foliage:broadleaf", None, False, "vegetation.foliage") is True
     assert ground.preserve_area(["vegetation.foliage"]) and not ground.preserve_area(["vegetation.tree"])
     source = (PLUGIN / "KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
-    assert "Settings.bPreserveArea = bPreserveArea" in source
+    assert "Settings.ShapePreservation = bPreserveArea ? ENaniteShapePreservation::PreserveArea" in source
 
 
 @pytest.mark.skipif(NODE is None, reason="node is needed")

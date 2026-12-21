@@ -402,7 +402,9 @@ bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component,
     // shows (as before) on a machine or scalability level without virtual texturing.
     Component->VirtualTextureRenderPassType = bDrawInMainPass
         ? ERuntimeVirtualTextureMainPassType::Always : ERuntimeVirtualTextureMainPassType::Exclusive;
-    Component->VirtualTextureSortPriority = static_cast<int8>(FMath::Clamp(Priority, 0, 127));
+    // (UE 5.8 has no per-component RVT sort priority: the order primitives are written into a
+    // runtime virtual texture is their translucency sort priority.)
+    Component->SetTranslucentSortPriority(FMath::Clamp(Priority, 0, 127));
     Component->MarkRenderStateDirty();
     return true;
 }
@@ -418,7 +420,7 @@ bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnab
     {
         Settings.PositionPrecision = FMath::Clamp(PositionPrecision, 0, 8);
         // Leaf cards: keep their area as Nanite simplifies, so a crown does not thin at a distance.
-        Settings.bPreserveArea = bPreserveArea;
+        Settings.ShapePreservation = bPreserveArea ? ENaniteShapePreservation::PreserveArea : ENaniteShapePreservation::None;
         // The same full-detail fallback ConfigureWorldMesh requires of a collider, set here so
         // the mesh compiles once rather than once for Nanite and again for its fallback.
         Settings.GenerateFallback = ENaniteGenerateFallback::Enabled;

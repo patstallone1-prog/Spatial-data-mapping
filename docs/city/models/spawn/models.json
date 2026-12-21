@@ -184,7 +184,7 @@
   },
   "bollard": {
    "file": "bollard.glb",
-   "far_file": "bollard-far.glb",
+   "far_file": null,
    "piece": "transit",
    "thing": {
     "kind": "guard"
@@ -195,7 +195,7 @@
     0.32
    ],
    "triangles": 1264,
-   "far_triangles": 1264,
+   "far_triangles": null,
    "license": "owner's content",
    "source": "https://www.spawn.co/",
    "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
@@ -214,101 +214,6 @@
    ],
    "triangles": 3356,
    "far_triangles": 3356,
-   "license": "owner's content",
-   "source": "https://www.spawn.co/",
-   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
-  },
-  "street-lamp": {
-   "file": "street-lamp.glb",
-   "far_file": null,
-   "piece": "streetlight",
-   "thing": {
-    "type": 0,
-    "phase": 0
-   },
-   "size_m": [
-    10,
-    10,
-    9
-   ],
-   "triangles": 1264,
-   "far_triangles": null,
-   "license": "owner's content",
-   "source": "https://www.spawn.co/",
-   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
-  },
-  "signal-mast": {
-   "file": "signal-mast.glb",
-   "far_file": null,
-   "piece": "streetlight",
-   "thing": {
-    "type": 1,
-    "phase": 0
-   },
-   "size_m": [
-    10,
-    10,
-    9
-   ],
-   "triangles": 5384,
-   "far_triangles": null,
-   "license": "owner's content",
-   "source": "https://www.spawn.co/",
-   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
-  },
-  "signal-mast-cross": {
-   "file": "signal-mast-cross.glb",
-   "far_file": null,
-   "piece": "streetlight",
-   "thing": {
-    "type": 2,
-    "phase": 0
-   },
-   "size_m": [
-    10,
-    10,
-    9
-   ],
-   "triangles": 5384,
-   "far_triangles": null,
-   "license": "owner's content",
-   "source": "https://www.spawn.co/",
-   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
-  },
-  "patio-chair": {
-   "file": "patio-chair.glb",
-   "far_file": "patio-chair-far.glb",
-   "piece": "patio",
-   "thing": {
-    "kind": "chair",
-    "ink": 1
-   },
-   "size_m": [
-    0.56,
-    0.92,
-    0.64
-   ],
-   "triangles": 4000,
-   "far_triangles": 422,
-   "license": "owner's content",
-   "source": "https://www.spawn.co/",
-   "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
-  },
-  "patio-table": {
-   "file": "patio-table.glb",
-   "far_file": "patio-table-far.glb",
-   "piece": "patio",
-   "thing": {
-    "kind": "table",
-    "ink": 1
-   },
-   "size_m": [
-    0.8,
-    1.14,
-    0.8
-   ],
-   "triangles": 7880,
-   "far_triangles": 160,
    "license": "owner's content",
    "source": "https://www.spawn.co/",
    "source_note": "Made in the owner's own Spawn world; Spawn's terms assign what is made there to its owner. Translated to glTF by tools/spawn-kit (Kerbside's own builder; none of Spawn's library)."
