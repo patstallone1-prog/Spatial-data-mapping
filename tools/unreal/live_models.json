@@ -1,0 +1,411 @@
+{
+ "schema": "kerbside.live_models/1",
+ "about": "The web city's vehicle bodies (docs/city/vehicles.mjs bodyOf, traffic tier) for Unreal's live city (server/live, AKerbsideLiveCity). A snapshot vehicle's `model` names one of `models`; an unknown model falls back by its `kind`. Written by server/live/models.mjs; imported by tools/unreal/live_city_setup.py.",
+ "frame": {
+  "units": "m",
+  "forward": "-z",
+  "right": "+x",
+  "up": "+y",
+  "ground": "y=0",
+  "scale_to_cm": 100,
+  "ue_yaw_offset_deg": 90
+ },
+ "import_folder": "/Game/KerbsideRuntime/Live",
+ "models": {
+  "bike": {
+   "file": "docs/city/models/fleet/bike-npc.glb",
+   "source": "fleet",
+   "kinds": [
+    "bike"
+   ],
+   "dims": [
+    0.65,
+    1.1,
+    1.8
+   ],
+   "materials": [
+    "frame"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "frame"
+  },
+  "bus": {
+   "file": "docs/city/models/fleet/bus-npc.glb",
+   "source": "fleet",
+   "kinds": [
+    "bus"
+   ],
+   "dims": [
+    2.59,
+    3.1,
+    12.2
+   ],
+   "materials": [
+    "atlas-e6b5309a",
+    "paint-atlas",
+    "glass"
+   ],
+   "vertex_colour": false,
+   "textures": 2,
+   "paint_slot": "paint-atlas"
+  },
+  "civic": {
+   "file": "docs/city/models/cars/civic-npc.glb",
+   "source": "car",
+   "kinds": [
+    "compact_ev",
+    "economy",
+    "sedan"
+   ],
+   "dims": [
+    2.129,
+    1.476,
+    4.555
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "tyre",
+    "metal",
+    "body"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "cuore": {
+   "file": "docs/city/models/fleet/cuore-npc.glb",
+   "source": "fleet",
+   "kinds": [
+    "economy"
+   ],
+   "dims": [
+    1.854,
+    1.608,
+    3.64
+   ],
+   "materials": [
+    "body",
+    "glass"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "e450": {
+   "file": "docs/city/models/cars/e450-npc.glb",
+   "source": "car",
+   "kinds": [
+    "ambulance"
+   ],
+   "dims": [
+    2.584,
+    2.665,
+    7
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "tyre",
+    "metal",
+    "body"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "frontier": {
+   "file": "docs/city/models/cars/frontier-npc.glb",
+   "source": "car",
+   "kinds": [
+    "pickup",
+    "tow_truck"
+   ],
+   "dims": [
+    2.268,
+    2.07,
+    5.228
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "metal",
+    "body"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "glk": {
+   "file": "docs/city/models/cars/glk-npc.glb",
+   "source": "car",
+   "kinds": [
+    "suv"
+   ],
+   "dims": [
+    1.99,
+    1.672,
+    4.522
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "tyre",
+    "metal",
+    "body"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "jeep": {
+   "file": "docs/city/models/fleet/jeep-full.glb",
+   "source": "fleet",
+   "kinds": [
+    "suv"
+   ],
+   "dims": [
+    1.94,
+    1.93,
+    4.23
+   ],
+   "materials": [
+    "paint-atlas"
+   ],
+   "vertex_colour": false,
+   "textures": 1,
+   "paint_slot": "paint-atlas"
+  },
+  "porsche": {
+   "file": "docs/city/models/fleet/porsche-npc.glb",
+   "source": "fleet",
+   "kinds": [
+    "sports"
+   ],
+   "dims": [
+    1.901,
+    1.37,
+    4.52
+   ],
+   "materials": [
+    "body",
+    "glass"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "promaster": {
+   "file": "docs/city/models/cars/promaster-npc.glb",
+   "source": "car",
+   "kinds": [
+    "delivery_van"
+   ],
+   "dims": [
+    2.493,
+    2.55,
+    6.364
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "tyre",
+    "metal",
+    "body"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "sonata": {
+   "file": "docs/city/models/cars/sonata-npc.glb",
+   "source": "car",
+   "kinds": [
+    "compact_ev",
+    "patrol",
+    "sedan",
+    "taxi"
+   ],
+   "dims": [
+    2.107,
+    1.464,
+    4.855
+   ],
+   "materials": [
+    "glass",
+    "trim",
+    "metal",
+    "body",
+    "tyre"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  },
+  "truck": {
+   "file": "docs/city/models/fleet/truck-full.glb",
+   "source": "fleet",
+   "kinds": [
+    "box_truck"
+   ],
+   "dims": [
+    2.293,
+    3.073,
+    7.101
+   ],
+   "materials": [
+    "body",
+    "glass"
+   ],
+   "vertex_colour": true,
+   "textures": 0,
+   "paint_slot": "body"
+  }
+ },
+ "kinds": {
+  "ambulance": {
+   "fallback_model": "e450",
+   "dims": [
+    2.584,
+    2.665,
+    7
+   ],
+   "livery": null
+  },
+  "box_truck": {
+   "fallback_model": "truck",
+   "dims": [
+    2.293,
+    3.073,
+    7.101
+   ],
+   "livery": null
+  },
+  "bus": {
+   "fallback_model": "bus",
+   "dims": [
+    2.59,
+    3.1,
+    12.2
+   ],
+   "livery": null
+  },
+  "compact_ev": {
+   "fallback_model": "civic",
+   "dims": [
+    1.77,
+    1.6,
+    4.15
+   ],
+   "livery": null
+  },
+  "delivery_van": {
+   "fallback_model": "promaster",
+   "dims": [
+    2.05,
+    2.52,
+    6.363
+   ],
+   "livery": null
+  },
+  "economy": {
+   "fallback_model": "civic",
+   "dims": [
+    1.854,
+    1.608,
+    3.64
+   ],
+   "livery": null
+  },
+  "patrol": {
+   "fallback_model": "sonata",
+   "dims": [
+    1.94,
+    1.55,
+    5.15
+   ],
+   "livery": "#ffffff"
+  },
+  "pickup": {
+   "fallback_model": "frontier",
+   "dims": [
+    2.03,
+    1.96,
+    5.89
+   ],
+   "livery": null
+  },
+  "refuse_truck": {
+   "fallback_model": "sonata",
+   "dims": [
+    2.5,
+    3.5,
+    9.6
+   ],
+   "livery": null
+  },
+  "sedan": {
+   "fallback_model": "civic",
+   "dims": [
+    1.84,
+    1.45,
+    4.92
+   ],
+   "livery": null
+  },
+  "sports": {
+   "fallback_model": "porsche",
+   "dims": [
+    1.901,
+    1.37,
+    4.52
+   ],
+   "livery": null
+  },
+  "street_sweeper": {
+   "fallback_model": "sonata",
+   "dims": [
+    2.4,
+    3,
+    6.2
+   ],
+   "livery": null
+  },
+  "suv": {
+   "fallback_model": "glk",
+   "dims": [
+    1.94,
+    1.93,
+    4.23
+   ],
+   "livery": null
+  },
+  "taxi": {
+   "fallback_model": "sonata",
+   "dims": [
+    1.865,
+    1.475,
+    4.855
+   ],
+   "livery": "#f2c018"
+  },
+  "tow_truck": {
+   "fallback_model": "frontier",
+   "dims": [
+    2.03,
+    1.96,
+    5.89
+   ],
+   "livery": null
+  }
+ },
+ "people": {
+  "source": "the player characters' roster: [/Script/KerbsideWorld.KerbsideWalker] Roster and Animation (tools/unreal/characters_setup.py), on the UE5 mannequin skeleton",
+  "web_models": "the page's MakeHuman crowd lives in the asset store (crowd/current.json), not in the repository, on its own skeleton: not imported",
+  "pick": "roster[look.seed % roster count], preferring Quinn-based entries for look.sex 'f' and Manny-based for 'm' when the roster has both",
+  "ue_yaw_offset_deg": -90,
+  "scale_by_height": true,
+  "reference_height_m": 1.78
+ }
+}

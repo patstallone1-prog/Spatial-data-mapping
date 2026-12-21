@@ -8,5 +8,9 @@ public class KerbsideWorld : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "PhysicsCore", "ChaosVehicles", "CelestialVault", "DaySequence"
         });
+        // The live city (AKerbsideLiveCity): the sidecar polled over HTTP (its header names the
+        // request types), its snapshots read as JSON.
+        PublicDependencyModuleNames.Add("HTTP");
+        PrivateDependencyModuleNames.Add("Json");
     }
 }

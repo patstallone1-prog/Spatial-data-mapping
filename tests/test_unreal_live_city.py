@@ -1,0 +1,233 @@
+"""The web city's living city in Unreal (docs/146-unreal-live-city.md): the page's vehicle models
+imported, the plugin's settings written in a block of their own, one AKerbsideLiveCity placed, and
+the plugin's C++ talking to the sidecar (server/live) in the frame and on the port it serves."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld"
+HEADER = (PLUGIN / "Public/KerbsideLiveCity.h").read_text()
+SOURCE = (PLUGIN / "Private/KerbsideLiveCity.cpp").read_text()
+
+
+def load(monkeypatch, unreal=None):
+    if unreal is None:
+        monkeypatch.delitem(sys.modules, "unreal", raising=False)
+        monkeypatch.setattr("builtins.__import__", _no_unreal(__import__))
+    else:
+        monkeypatch.setitem(sys.modules, "unreal", unreal)
+    spec = importlib.util.spec_from_file_location("live_city_setup", ROOT / "tools/unreal/live_city_setup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _no_unreal(real):
+    def guarded(name, *args, **kwargs):
+        if name == "unreal":
+            raise ImportError("not in the editor")
+        return real(name, *args, **kwargs)
+    return guarded
+
+
+def test_the_plan_imports_every_model_of_the_manifest_from_this_checkout(monkeypatch):
+    setup = load(monkeypatch)
+    assert setup.unreal is None, "the planning runs outside the editor"
+    manifest = setup.load_manifest()
+    plan = setup.import_plan(manifest)
+    assert [p["model"] for p in plan] == sorted(manifest["models"])
+    assert setup.missing_sources(plan) == []
+    assert len({p["folder"] for p in plan}) == len(plan)
+    assert all(p["folder"].startswith("/Game/KerbsideRuntime/Live/") for p in plan)
+    assert all(p["yaw_offset"] == 90 for p in plan), "the page's models face -z"
+    by = {p["model"]: p for p in plan}
+    assert by["civic"]["vertex_colour"] and by["civic"]["paint_slot"] == "body"
+    assert not by["bus"]["vertex_colour"] and by["bus"]["paint_slot"] == "paint-atlas"
+    assert {"sedan", "economy"} <= set(by["civic"]["kinds"]) and "taxi" in by["sonata"]["kinds"]
+    kinds = setup.kind_models(manifest)
+    for kind in ("sedan", "suv", "taxi", "bus", "delivery_van", "pickup", "sports", "economy", "compact_ev"):
+        assert kinds[kind] in manifest["models"], kind
+    with pytest.raises(ValueError):
+        setup.load_manifest(ROOT / "docs/city/rules.json")
+
+
+def test_the_settings_block_is_its_own_and_names_the_plugins_properties(monkeypatch):
+    setup = load(monkeypatch)
+    models = [{"model": "civic", "meshes": ["/Game/KerbsideRuntime/Live/civic/body.body", "/Game/KerbsideRuntime/Live/civic/glass.glass"],
+               "kinds": ["economy", "sedan"], "yaw_offset": 90.0, "paint_slot": "body"},
+              {"model": "bus", "meshes": ["/Game/KerbsideRuntime/Live/bus/atlas.atlas"], "kinds": ["bus"], "yaw_offset": 90.0, "paint_slot": ""}]
+    block = setup.config_block(models, {"sedan": "civic", "bus": "bus"}, url="http://127.0.0.1:8791", repo="/r e/po", import_yaw=0.0)
+    assert block.startswith("[/Script/KerbsideWorld.KerbsideLiveCity]\n")
+    assert "SidecarUrl=http://127.0.0.1:8791" in block and "RepoPath=/r e/po" in block and "ImportYaw=0.000000" in block
+    assert '+Models=(Model="civic",Meshes=("/Game/KerbsideRuntime/Live/civic/body.body","/Game/KerbsideRuntime/Live/civic/glass.glass"),Kinds=("economy","sedan"),YawOffset=90.000000,PaintSlot="body")' in block
+    assert 'PaintSlot="None"' in block
+    assert block.count("ClearArray") == 2 and '+KindModels=(Kind="sedan",Model="civic")' in block
+    # Every key written is a property of AKerbsideLiveCity or of its structs.
+    for key in ("SidecarUrl", "RepoPath", "ImportYaw", "Models", "KindModels"):
+        assert re.search(rf"\b{key}\b", HEADER), key
+    for field in ("Model", "Meshes", "Kinds", "YawOffset", "PaintSlot", "Kind"):
+        assert re.search(rf"UPROPERTY\([^)]*\) [^;]*\b{field}\b", HEADER), field
+    assert "UCLASS(Config=Game" in HEADER and "UPROPERTY(Config" in HEADER
+    # Written beside the runtime's and the characters' blocks, never over them; again in place.
+    other = "; BEGIN KERBSIDE MANAGED RUNTIME\n[/Script/KerbsideWorld.KerbsideWalker]\n+Roster=/Game/A.A\n; END KERBSIDE MANAGED RUNTIME\n"
+    once = setup.managed("[/Script/EngineSettings.GeneralProjectSettings]\nProjectID=1\n\n" + other, block)
+    twice = setup.managed(once, block.replace("8791", "8792"))
+    assert other.strip() in twice and "ProjectID=1" in twice
+    assert twice.count(setup.BEGIN) == 1 and "8792" in twice and "8791" not in twice
+    with pytest.raises(ValueError):
+        setup.managed(f"{setup.BEGIN}\nhalf a block", block)
+
+
+def test_the_repository_is_written_only_when_the_plugin_cannot_find_it(monkeypatch, tmp_path):
+    setup = load(monkeypatch)
+    repo = tmp_path / "repo"
+    (repo / "server/live").mkdir(parents=True)
+    (repo / "server/live/serve.mjs").write_text("// sidecar")
+    (repo / "unreal/Kerbside").mkdir(parents=True)
+    assert setup.repo_for(repo / "unreal/Kerbside", root=repo) is None, "the plugin looks two folders up"
+    (tmp_path / "elsewhere/Kerbside").mkdir(parents=True)
+    assert setup.repo_for(tmp_path / "elsewhere/Kerbside", root=repo) == str(repo.resolve())
+    # (And so does the C++.)
+    assert 'TEXT("../..")' in SOURCE and "KERBSIDE_REPO" in SOURCE
+    saved = tmp_path / "Saved"
+    assert setup.import_yaw_from_report(saved) == 0.0
+    (saved / "KerbsideValidation").mkdir(parents=True)
+    (saved / "KerbsideValidation/import.json").write_text(json.dumps({"import_yaw": -90.0}))
+    assert setup.import_yaw_from_report(saved) == -90.0
+
+
+def test_one_live_city_is_placed_with_its_settings(monkeypatch):
+    spawned, destroyed = [], []
+
+    class Actor:
+        def __init__(self, cls):
+            self.cls, self.props, self.label, self.folder = cls, {}, None, None
+
+        def set_actor_label(self, label): self.label = label
+        def set_folder_path(self, folder): self.folder = folder
+        def set_editor_property(self, key, value): self.props[key] = value
+        def get_name(self): return "KerbsideLiveCity_0"
+
+    class KerbsideLiveCity:
+        pass
+
+    old = Actor(KerbsideLiveCity)
+    old.__class__ = type("Old", (Actor, KerbsideLiveCity), {})
+
+    class Actors:
+        def get_all_level_actors(self): return [old, object()]
+        def destroy_actor(self, actor): destroyed.append(actor)
+
+        def spawn_actor_from_class(self, cls, at):
+            actor = Actor(cls)
+            spawned.append(actor)
+            return actor
+
+    fake = types.SimpleNamespace(KerbsideLiveCity=KerbsideLiveCity, EditorActorSubsystem=object, Vector=lambda *a: a,
+                                 get_editor_subsystem=lambda cls: Actors())
+    setup = load(monkeypatch, fake)
+    monkeypatch.setenv("KERBSIDE_LIVE_PEOPLE", "120")
+    report = setup.place_live_city(types.SimpleNamespace(get_name=lambda: "City_r1"), import_yaw=0.0)
+    assert report["enabled"] and report["world"] == "City_r1"
+    assert destroyed == [old] and len(spawned) == 1
+    props = spawned[0].props
+    assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 150,
+                     "visible_radius_cm": 40000.0, "import_yaw": 0.0}
+    # Each is one of the actor's UPROPERTYs (Python's names: bLaunchSidecar is launch_sidecar).
+    for name in ("SidecarUrl", "bLaunchSidecar", "MaxPeople", "MaxVehicles", "VisibleRadiusCm", "ImportYaw"):
+        assert re.search(rf"UPROPERTY\([^)]*\) [^;]*\b{name}\b", HEADER), name
+    no_plugin = load(monkeypatch, types.SimpleNamespace())
+    assert no_plugin.place_live_city(None)["enabled"] is False
+
+
+def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(monkeypatch, tmp_path):
+    imported = {}
+
+    class Slot:
+        def __init__(self, name): self.material_slot_name = name
+
+    class StaticMesh:
+        def __init__(self, path, slots):
+            self.path, self.slots, self.set = path, [Slot(s) for s in slots], {}
+
+        def get_editor_property(self, key): return self.slots
+        def set_material(self, i, material): self.set[i] = material
+        def get_path_name(self): return self.path
+
+    meshes = {"/Game/KerbsideRuntime/Live/civic/body": StaticMesh("/Game/KerbsideRuntime/Live/civic/body.body", ["body"]),
+              "/Game/KerbsideRuntime/Live/civic/glass": StaticMesh("/Game/KerbsideRuntime/Live/civic/glass.glass", ["glass"]),
+              "/Game/KerbsideRuntime/Live/civic/trim": StaticMesh("/Game/KerbsideRuntime/Live/civic/trim.trim", ["trim|1"]),
+              "/Game/KerbsideRuntime/Live/civic/M_body": object()}
+
+    class Task:
+        pass
+
+    tools = types.SimpleNamespace(import_asset_tasks=lambda tasks: imported.setdefault("tasks", tasks))
+    library = types.SimpleNamespace(list_assets=lambda folder, recursive=True: list(meshes), load_asset=lambda p: meshes[p],
+                                    save_loaded_asset=lambda a: True)
+    fake = types.SimpleNamespace(AssetImportTask=Task, AssetToolsHelpers=types.SimpleNamespace(get_asset_tools=lambda: tools),
+                                 EditorAssetLibrary=library, StaticMesh=StaticMesh)
+    setup = load(monkeypatch, fake)
+    entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
+    got = setup.import_model(entry, "VERTEX", "PAINT")
+    task = imported["tasks"][0]
+    assert task.filename.endswith("docs/city/models/cars/civic-npc.glb") and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
+    assert task.automated and task.replace_existing
+    assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
+    assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
+    assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "VERTEX"}
+    assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {}, "the page's glass stays as imported"
+
+
+def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_player_is():
+    serve = (ROOT / "server/live/serve.mjs").read_text()
+    port = re.search(r"DEFAULT_PORT = (\d+)", serve).group(1)
+    assert f'TEXT("http://127.0.0.1:{port}")' in HEADER
+    assert port == "8791"
+    assert 'TEXT("/live?frame=ue")' in SOURCE and 'url.searchParams.get("frame") === "ue"' in serve
+    assert 'TEXT("/command")' in SOURCE and '\\"op\\":\\"player\\",\\"ue\\"' in SOURCE and "body?.ue" in serve
+    assert "FHttpModule::Get().CreateRequest()" in SOURCE and "FJsonSerializer::Deserialize" in SOURCE
+    # Build: the HTTP and Json modules; nothing of the editor's.
+    build = (PLUGIN / "KerbsideWorld.Build.cs").read_text()
+    assert 'PublicDependencyModuleNames.Add("HTTP")' in build and 'PrivateDependencyModuleNames.Add("Json")' in build
+    for text in (HEADER, SOURCE):
+        assert "WITH_EDITOR" not in text and "UnrealEd" not in text and "Editor.h" not in text
+    includes = re.findall(r'#include "([^"]+)"', SOURCE + HEADER)
+    assert "HttpModule.h" in includes and "Interfaces/IHttpRequest.h" in includes and "KerbsideLiveCity.generated.h" in includes
+    # Pools capped; people wear the roster with the walker's animation, driven by their speed.
+    assert "MaxPeople = 300" in HEADER and "MaxVehicles = 150" in HEADER
+    assert "KerbsideWalker" in SOURCE and "SetAnimInstanceClass" in SOURCE and "SetSkeletalMeshAsset" in SOURCE
+    assert "Acceleration = " in SOURCE and "Velocity = NewVelocity" in SOURCE
+    # Paint and lights as custom primitive data; the material that reads the paint is the setup's.
+    assert "SetCustomPrimitiveDataVector3(PaintData" in SOURCE
+    setup = (ROOT / "tools/unreal/live_city_setup.py").read_text()
+    assert '"use_custom_primitive_data", True' in setup and '"primitive_data_index", 0' in setup
+    # The sidecar it starts is stopped with play; it is started with the heap the sidecar is measured at.
+    assert "TerminateProc(Sidecar" in SOURCE and "--max-old-space-size=1024" in SOURCE
+    # The HUD's: wallet, clock, shops.
+    for name in ("WalletCents", "OwedCents", "ClockLabel", "GameHour", "bNight", "NearbyShops"):
+        assert re.search(rf"UPROPERTY\(BlueprintReadOnly[^)]*\) [^;]*\b{name}\b", HEADER), name
+    # Only these new files: the walker's and the world actors' files are not this change's.
+    assert "KerbsideLiveCity" not in (PLUGIN / "Private/KerbsideWorldActors.cpp").read_text()
+
+
+def test_the_frames_agree_page_metres_to_unreal_centimetres():
+    """The sidecar's ?frame=ue is the page's (x, z, y) * 100, as setup_world.py places the player and
+    apply_world_changes.py to_ue maps a change."""
+    sys.path.insert(0, str(ROOT / "tools/unreal"))
+    try:
+        import apply_world_changes
+    finally:
+        sys.path.pop(0)
+    assert apply_world_changes.to_ue(1.5, 2.0, -2.25) == (150.0, -225.0, 200.0)
+    serve = (ROOT / "server/live/serve.mjs").read_text()
+    assert "x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null" in serve
