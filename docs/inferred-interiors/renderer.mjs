@@ -7,6 +7,9 @@ import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
 // Shared renderer for the bounded interior lab and Kerbside's generated-house overlay.
 // Geometry uses the serialized metre contract. GLTFs fit the exact collision/support box.
+//: Ceilings' and trims' shades: linen, chalk, oat, alabaster, parchment, ecru, bone, wheat,
+//: sandstone, putty, biscuit, mushroom (docs/138, section 7). Walls keep their own colours.
+const ROOM_NEUTRALS=['#efe8da','#f3f0e8','#e6dbc6','#f0ece2','#f2ebdd','#e9dfcb','#ece4d4','#e3d1ae','#d9c7a8','#d4c8b4','#dcc9aa','#cdbfae'];
 export function buildInferredHouse(THREE, house, options = {}) {
   const {loadAsset, assetBase, wallHeight = 0.95, exterior = true, explode = 0, floor = -1, ceilings = false, editor = false, exteriorThickness = .28, exteriorColor = null, entranceDoors = true} = options;
   const group = new THREE.Group(), floorGroups = [], doors = [], segments = [], pending = [], assetErrors = [];
@@ -203,8 +206,13 @@ export function buildInferredHouse(THREE, house, options = {}) {
   const houseSeed=[...String(house.id||'')].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7);
   const trimName=house.style.style==='classic'?['painted','oak','walnut'][houseSeed%3]:['modern','modern','oak'][houseSeed%3];
   const roomTrim=ROOM_TRIMS[trimName];
+  // Ceilings and trim in tans and not-quite-whites (docs/138), never the walls' own colour: a
+  // ceiling shade for the house, a step warmer or cooler a storey, and its paint trim another.
+  const neutralMix=Math.imul(houseSeed^0x9e3779b9,2654435761)>>>0;
+  const ceilingBase=(neutralMix>>>8)%ROOM_NEUTRALS.length;
+  const ceilingShade=(level)=>ROOM_NEUTRALS[(ceilingBase+((level*5+(neutralMix>>>20))%3)-1+ROOM_NEUTRALS.length)%ROOM_NEUTRALS.length];
   const trimColour=roomTrim.tone==='wood'?(house.style.wood||'#9a7956'):roomTrim.tone==='dark'?'#'+new THREE.Color(house.style.wood||'#9a7956').multiplyScalar(.58).getHexString()
-    :['#f1ece1','#ece6d8','#f4f1ea','#e9e3d3'][(houseSeed>>3)%4];
+    :ROOM_NEUTRALS[(houseSeed>>3)%ROOM_NEUTRALS.length];
   const trimMat=material(trimColour,{roughness:roomTrim.tone==='paint'?.5:.62});
   // The walls' shade (Spawn's fitted rooms): darker down to the floor and up into the ceiling,
   // into a corner where walls meet, and each way a wall faces lit a little differently -- so two
@@ -566,7 +574,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // The ceiling: a slab out to the middle of the outer walls, from its plaster (15 cm down) up
     // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
     // run into it and it into the slab above: nothing open between them.
-    if(ceilings){const c=slab(fg,slabRing,'#e6decf',f.elevation_m+f.height_m-.15,.15,
+    if(ceilings){const c=slab(fg,slabRing,ceilingShade(f.level),f.elevation_m+f.height_m-.15,.15,
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     const pieces=wallPieces(f.walls);
     jointSegments=pieces.map(p=>[p.a,p.b]);

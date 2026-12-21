@@ -1154,6 +1154,47 @@ function storefrontInnerFaces(feature, plan, bottom, height, garages = []) {
   return new THREE.Mesh(geometry, storefrontInnerMaterial);
 }
 
+//: A building's outside corners eased: each convex corner of its footprint cut back to a short
+//: arc (``r_m``, in ``segments`` facets), so a wall turns a corner the way rendered and plastered
+//: walls do rather than on a knife edge (the owner, 2026-12-20: "slightly rounded building
+//: corners so its not a 90 degree angle"). Never more than ``max_share`` of either wall beside it;
+//: corners that turn less than ``min_turn_rad`` (a wall nearly straight on) are left.
+const BUILDING_CORNER_ROUND = Object.freeze({ r_m: 0.07, segments: 3, max_share: 0.3, min_turn_rad: 0.35 });
+function roundedFootprintShape(shape, R = BUILDING_CORNER_ROUND) {
+  if (!shape?.extractPoints) return shape;
+  const { shape: outer, holes } = shape.extractPoints(1);
+  const ring = outer.filter((p, i) => i === 0 || p.distanceTo(outer[i - 1]) > 1e-6);
+  if (ring.length > 2 && ring[0].distanceTo(ring.at(-1)) < 1e-6) ring.pop();
+  if (ring.length < 3) return shape;
+  const ccw = !THREE.ShapeUtils.isClockWise(ring);
+  const out = [];
+  for (let i = 0; i < ring.length; i += 1) {
+    const P = ring[i], A = ring[(i + ring.length - 1) % ring.length], B = ring[(i + 1) % ring.length];
+    const d1 = A.clone().sub(P), d2 = B.clone().sub(P), l1 = d1.length(), l2 = d2.length();
+    if (l1 < 1e-6 || l2 < 1e-6) { out.push(P.clone()); continue; }
+    d1.divideScalar(l1); d2.divideScalar(l2);
+    const theta = Math.acos(Math.max(-1, Math.min(1, d1.dot(d2))));   // the corner's own angle
+    const cross = (P.x - A.x) * (B.y - P.y) - (P.y - A.y) * (B.x - P.x);
+    if ((ccw ? cross <= 0 : cross >= 0) || Math.PI - theta < R.min_turn_rad) { out.push(P.clone()); continue; }
+    const half = theta / 2;
+    const t = Math.min(R.r_m / Math.tan(half), R.max_share * Math.min(l1, l2));
+    const r = t * Math.tan(half);
+    if (!(t > 0.005)) { out.push(P.clone()); continue; }
+    const T1 = P.clone().addScaledVector(d1, t), T2 = P.clone().addScaledVector(d2, t);
+    const C = P.clone().addScaledVector(d1.clone().add(d2).normalize(), r / Math.sin(half));
+    const a1 = Math.atan2(T1.y - C.y, T1.x - C.x);
+    let a2 = Math.atan2(T2.y - C.y, T2.x - C.x), da = a2 - a1;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    for (let k = 0; k <= R.segments; k += 1) {
+      const a = a1 + da * k / R.segments;
+      out.push(new THREE.Vector2(C.x + Math.cos(a) * r, C.y + Math.sin(a) * r));
+    }
+  }
+  const rounded = new THREE.Shape(out);
+  for (const h of holes) rounded.holes.push(new THREE.Path(h));
+  return rounded;
+}
 function buildingMesh(feature) {
   // A station under the street has no walls above it.
   if (feature.underground) return null;
@@ -1228,7 +1269,9 @@ function buildingMesh(feature) {
     if (hillLift !== 0) archetype.position.y = hillLift;
     return archetype;
   }
-  let geom = shaped ? shaped.geometry : new THREE.ExtrudeGeometry(shape, {
+  // (Its corners eased, unless a researched storefront is cut out of the plain shell.)
+  const plainShell = !shaped && !(typeof storeExteriorFor === "function" && storeExteriorFor(feature));
+  let geom = shaped ? shaped.geometry : new THREE.ExtrudeGeometry(plainShell ? roundedFootprintShape(shape) : shape, {
     depth: height, bevelEnabled: false, UVGenerator: FACADE_UV,
   });
   if (!shaped) geom.rotateX(-Math.PI / 2);

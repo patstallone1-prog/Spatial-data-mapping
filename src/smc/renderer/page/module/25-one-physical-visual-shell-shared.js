@@ -1264,7 +1264,7 @@ function buildHomeShell(entry) {
 // picked for the house from four -- light blue, light green, rose, white. The lining is the walls'
 // own inner face with every door and window cut out of it, so a window on the outside is a window
 // from inside, on every side. The plain floors stand down when the real rooms are built.
-const PLAIN_ROOM_PAINTS = [0xcbdde9, 0xd0e4cb, 0xebcdd1, 0xf3f1ec];   // light blue, light green, rose, white
+const PLAIN_ROOM_PAINTS = [0xcbdde9, 0xd0e4cb, 0xebcdd1, 0xe6dbc6];   // light blue, light green, rose, oat
 function plainRoomPaint(seed) {
   return PLAIN_ROOM_PAINTS[Math.floor(random(seed * 29 + 3) * PLAIN_ROOM_PAINTS.length) % PLAIN_ROOM_PAINTS.length];
 }
@@ -1288,7 +1288,7 @@ function plainRoomsFor(entry) {
     floor.position.y = floorY + level * step + 0.01;
     floor.receiveShadow = true;
     floor.userData.surface = "plain_room_floor";
-    const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape), ceilingMaterial);
+    const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape), ceilingMaterialFor(seed + level));
     ceiling.rotation.x = -Math.PI / 2;
     ceiling.position.y = floorY + Math.min((level + 1) * step, visible) - 0.07;
     ceiling.userData.surface = "plain_room_ceiling";
@@ -1534,7 +1534,11 @@ interiorGroup.userData.compileGate = true;
 root.add(interiorGroup);
 const interiorsBuilt = new Set();
 const plasterMaterial = new THREE.MeshStandardMaterial({ color: 0xece6dc, roughness: 0.92, side: THREE.DoubleSide });
-const ceilingMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.95, side: THREE.DoubleSide });
+const ceilingMaterial = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.95, side: THREE.DoubleSide });
+//: A house's ceilings in tans and not-quite-whites (docs/138): six shared materials, picked by seed.
+const CEILING_NEUTRALS = [0xefe8da, 0xf0ece2, 0xe6dbc6, 0xf2ebdd, 0xe9dfcb, 0xece4d4];
+const ceilingMaterials = CEILING_NEUTRALS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
+function ceilingMaterialFor(seed) { return ceilingMaterials[Math.floor(random(seed * 13 + 5) * ceilingMaterials.length) % ceilingMaterials.length]; }
 const INTERIOR_WALL_PALETTES = [
   [0xf2eee7, 0xe6eadf, 0xeae3dd, 0xe8edf0, 0xe8e5df],
   [0xf0e9df, 0xe8e3d6, 0xe5e9e4, 0xe8e4ed, 0xe9e6e0],

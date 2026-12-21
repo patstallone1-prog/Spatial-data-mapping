@@ -193,12 +193,12 @@ test("a long thin lot with a wedge at one end is angled stalls along its lane ed
   assert.match(M14, /if \(stripAngled\) rows\.length = 0;/);
 });
 
-test("plain rooms: every house one of light blue, light green, rose and white", () => {
+test("plain rooms: every house one of light blue, light green, rose and oat (no white: the owner, 2026-12-20)", () => {
   const make = new Function(`${fn(M07, "random")}
     ${slice(M25, "const PLAIN_ROOM_PAINTS", "function plainRoomsFor(")}
     return { plainRoomPaint, PLAIN_ROOM_PAINTS };`);
   const { plainRoomPaint, PLAIN_ROOM_PAINTS } = make();
-  assert.deepEqual(PLAIN_ROOM_PAINTS, [0xcbdde9, 0xd0e4cb, 0xebcdd1, 0xf3f1ec]);
+  assert.deepEqual(PLAIN_ROOM_PAINTS, [0xcbdde9, 0xd0e4cb, 0xebcdd1, 0xe6dbc6]);
   const seen = new Map();
   for (let id = 1; id <= 4000; id += 1) {
     const paint = plainRoomPaint(id * 7919);

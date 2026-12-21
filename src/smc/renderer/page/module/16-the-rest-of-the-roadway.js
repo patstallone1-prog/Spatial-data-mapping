@@ -657,6 +657,8 @@ function* addFrontageFillSteps() {
         return { kind: "bare", point };
       }
       const to = outTo(point, from);
+      { const [wx, wz] = point(to + 0.12);
+        if (to - from > 0.3 && typeof FRONT_PLANTER_STATIONS !== "undefined" && buildingAt(wx, wz)) FRONT_PLANTER_STATIONS.push({ point, from, to, top, ux: (b[0] - a[0]) / run, uz: (b[1] - a[1]) / run }); }
       // Stopped by the survey's reach rather than by a house front: the setback beyond, if any,
       // is the ground pass's to pave (addFrontageSetbacks), once it knows where the lawns are.
       if (to + FRONTAGE_PROBE_M > reach)
@@ -835,6 +837,7 @@ function addFrontageSetbacks(coveredAt) {
       d += FRONTAGE_SETBACK_PROBE_M;
     }
     frontageSetbackStats[front ? "front" : lawn ? "lawn" : under ? "open" : "underlayEnd"] = (frontageSetbackStats[front ? "front" : lawn ? "lawn" : under ? "open" : "underlayEnd"] || 0) + 1;
+    if (front && typeof FRONT_PLANTER_STATIONS !== "undefined") FRONT_PLANTER_STATIONS.push({ point: s.point, from: s.from, to: d - FRONTAGE_SETBACK_PROBE_M, top: s.top + FRONTAGE_BELOW_M, ux: s.ux, uz: s.uz });
     if (d - s.from < FRONTAGE_MIN_M) continue;
     const key = `${s.color}|${s.opacity}`;
     if (!sinks.has(key)) sinks.set(key, { color: s.color, opacity: s.opacity, position: [], uv: [], index: [] });

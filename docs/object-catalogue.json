@@ -278,7 +278,7 @@
       "furniture:fire_hydrant": "furniture.hydrant",
       "furniture:hydrant": "furniture.hydrant", "furniture:post_box": "furniture.post_box", "furniture:drinking_fountain": "furniture.drinking_fountain",
       "furniture:phone_box": "furniture.phone_box", "furniture:news_rack": "furniture.news_rack", "furniture:bollard": "furniture.bollard",
-      "furniture:tree_grate": "ground.tree_pit", "corner_post": "building.facade_detail", "tree_pit_soil": "ground.tree_pit", "pebbles": "ground.tree_pit", "house_trim": "building.facade_detail",
+      "furniture:tree_grate": "ground.tree_pit", "corner_post": "building.facade_detail", "tree_pit_soil": "ground.tree_pit", "pebbles": "ground.tree_pit", "planter": "furniture.raised_bed", "planter_plants": "furniture.raised_bed", "garage_sign": "building.facade_detail", "house_trim": "building.facade_detail",
       "furniture:litter_bin": "furniture.litter_bin",
       "furniture:trash_can": "furniture.litter_bin",
       "furniture:wheeled_bin": "furniture.wheeled_bin", "house_shell": "building.exterior",

@@ -725,7 +725,7 @@ function facadeGlass(material, kind = null) {
   const coded = !material.transparent || material.userData?.glassCoded !== false;
   const key = `kbFacadeGlass${curtain ? "C" : metal ? "M" : ""}${coded ? "" : "T"}`;
   const f = (v) => Number(v).toFixed(6);
-  return patchMaterial(material, key, (sh) => {
+  patchMaterial(material, key, (sh) => {
     sh.uniforms.kbNight = NIGHT.night; sh.uniforms.kbGlassCube = { value: glassCube() };
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbFW;")
       .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 kbP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nkbP = instanceMatrix * kbP;\n#endif\nkbFW = (modelMatrix * kbP).xyz; }");
@@ -803,8 +803,391 @@ function facadeGlass(material, kind = null) {
 }
 #include <opaque_fragment>`);
   });
+  // A wall's painted panes show the rooms behind them (windowRoom, below), and the wall its dust.
+  if (coded && !curtain && !metal) windowRoom(material, { frame: "wall" });
+  if (!curtain && !metal) wallDust(material);
+  return material;
 }
 globalThis.__kerbsideFacadeGlass = facadeGlass;
+// ---- the room behind a window -------------------------------------------------------------
+//: What a window shows from the street, drawn into its glass with no geometry (interior mapping):
+//: a room behind each pane -- its walls in one of a dozen paints, mostly tans and not-quite
+//: whites, a wooden floor in planks, an off-white ceiling with its lamp, a picture on the back
+//: wall, something against the back wall (a sofa, a bed, a sideboard) and a tall shelf against a
+//: side wall -- lit as a room is by day (what comes in through the window, falling off toward
+//: the back and into the corners) and, at night, by its own lamp where the window is one of the
+//: lit ones (nightWindows' own pick). Over the room, just behind the glass, what hangs in about
+//: two windows in three: venetian blinds lowered some way (a third of them tilted open, the room
+//: in slits between the slats), a roller or a roman shade, curtains drawn back to the sides or
+//: across (some of them sheer), or a cafe curtain over the lower half. The glass is set back in
+//: its frame: a reveal's shadow under its head and down one side, a sash bead's groove round it,
+//: and a meeting rail across a tall sash's middle. The owner, 2026-12-20: "baked rooms behind
+//: windows way too many are currently just dark ... way more realistic blinds and curtains ...
+//: some slitted ones".
+//: ``frame``: "pane" (the window's own plane, its picture spanning the pane, u and v 0..1: the
+//: houses' window decals) or "wall" (glass marked in a wall's picture, module 07: a room for every
+//: few metres of wall, the dressing measured from the pane's edges in the picture itself).
+const WINDOW_ROOM = Object.freeze({
+  // Paints of a room's walls: linen, tan, off-white, sand, pale sage, blush, pale blue, cream,
+  // putty, mushroom, a warm grey, a deep green (sRGB).
+  walls: ["#e9e0cf", "#ddcdb2", "#efe9dc", "#d6c6a8", "#ccd5c8", "#dcc5b6", "#c8d2dc", "#e9dcbd", "#cfc3ad", "#c2b4a1", "#bdb8ae", "#7d8f7a"],
+  // Its ceiling and trim: chalk, ivory, bone, parchment.
+  trims: ["#f2eee6", "#efe7d6", "#e8e1d2", "#ece3cc"],
+  floors: ["#8a6142", "#a57b52", "#6e4b33", "#b89468"],
+  fabric: ["#7b8794", "#6f7a5b", "#9a5b44", "#c9bba3", "#4d5a6e", "#8c7a68", "#a89a86", "#5c4f5e"],
+  curtains: ["#e8e0d0", "#cfc4b0", "#8a3b3b", "#3d4f6b", "#6b7a5a", "#d8cfc2", "#5a4a6b", "#b8a27a"],
+  blinds: ["#f1ede4", "#e4dccb", "#c7a77f", "#d9d7d0"],
+  //: Shares of what hangs in a window, in order: nothing, venetian, roller, roman, curtains, cafe.
+  dress: [0.3, 0.24, 0.1, 0.07, 0.24, 0.05],
+  slat_m: 0.034, open_share: 0.35, sheer_share: 0.3,
+  //: The light in a room by day (steady: the front's own light is dithered, by its shadows, and a
+  //: room lit from it sparkled), how much of it is left at night, and the lamp's.
+  indoor: { day: [0.53, 0.51, 0.47], night: 0.06, lamp: 1.7 },
+  //: The pane set back in its frame: the reveal's shadow (m, and how dark), the bead's groove.
+  reveal_m: 0.075, reveal: 0.5, bead_m: 0.028,
+  // A wall's rooms (frame "wall"): a room's width and a storey.
+  cell_m: [3.2, 3.0],
+});
+function windowRoomGlsl() {
+  const W = WINDOW_ROOM, c = (hex) => { const k = new THREE.Color(hex); return `vec3(${[k.r, k.g, k.b].map((v) => v.toFixed(4)).join(", ")})`; };
+  const list = (name, arr) => `const vec3 ${name}[${arr.length}] = vec3[${arr.length}](${arr.map(c).join(", ")});`;
+  const cum = []; W.dress.reduce((s, v) => (cum.push(s + v), s + v), 0);
+  return `#ifndef KB_WINDOW_ROOM
+#define KB_WINDOW_ROOM
+${list("KB_RM_WALLS", W.walls)}
+${list("KB_RM_TRIMS", W.trims)}
+${list("KB_RM_FLOORS", W.floors)}
+${list("KB_RM_FABRIC", W.fabric)}
+${list("KB_RM_CURTAINS", W.curtains)}
+${list("KB_RM_BLINDS", W.blinds)}
+float kbRmH(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
+// A ray against a box: the distance in, or a long way when it misses; the face it enters by.
+float kbRmBox(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 n) {
+  vec3 inv = 1.0 / d, t0 = (lo - o) * inv, t1 = (hi - o) * inv, a = min(t0, t1), b = max(t0, t1);
+  float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
+  n = tn == a.x ? vec3(-sign(d.x), 0.0, 0.0) : tn == a.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z));
+  return (tn > tf || tf < 0.0 || tn < 0.0) ? 1e9 : tn;
+}
+// The room behind a pane w by h (m), the eye's ray d from o on the glass (x along, y up, z out of
+// the room). hs: four of the window's hashes. light: the day's light in the room; lamp: its own.
+vec3 kbRmRoom(vec3 o, vec3 d, float w, float h, vec4 hs, vec3 light, vec3 lamp) {
+  float W = max(w + 1.3, 2.5) * (0.9 + 0.35 * hs.w);
+  float ox = (hs.y - 0.5) * 0.5 * (W - w);
+  float fy = -h * 0.5 - (0.72 + 0.22 * hs.z);
+  float cy = max(fy + 2.6 + 0.35 * hs.x, h * 0.5 + 0.2);
+  float D = 3.0 + 2.8 * hs.w;
+  vec3 lo = vec3(ox - W * 0.5, fy, -D), hi = vec3(ox + W * 0.5, cy, 0.0);
+  vec3 sd = vec3(abs(d.x) > 1e-4 ? d.x : 1e-4, abs(d.y) > 1e-4 ? d.y : 1e-4, min(d.z, -1e-4));
+  vec3 tb = (mix(lo, hi, step(0.0, sd)) - o) / sd;
+  float t = min(min(tb.x, tb.y), tb.z);
+  vec3 p = o + sd * t;
+  int ip = int(hs.y * 11.99), it = int(hs.z * 3.99), iw = int(hs.w * 3.99), ifb = int(fract(hs.x * 7.3) * 7.99);
+  vec3 paint = KB_RM_WALLS[ip], trim = KB_RM_TRIMS[it], wood = KB_RM_FLOORS[iw];
+  vec3 col; float face;
+  if (t == tb.z) {
+    // The back wall: its skirting, and a picture.
+    col = p.y < fy + 0.11 ? trim : paint; face = 0.9;
+    vec2 pc = vec2(ox + (hs.z - 0.5) * 0.8, fy + 1.55);
+    vec2 ph = vec2(0.28 + 0.2 * hs.x, 0.2 + 0.12 * hs.w);
+    vec2 q = abs(p.xy - pc);
+    if (q.x < ph.x && q.y < ph.y) col = (q.x > ph.x - 0.035 || q.y > ph.y - 0.035) ? mix(vec3(0.12, 0.09, 0.06), vec3(0.62, 0.5, 0.3), step(0.6, hs.z))
+      : mix(KB_RM_CURTAINS[int(fract(hs.w * 5.1) * 7.99)], KB_RM_FABRIC[int(fract(hs.y * 3.7) * 7.99)], smoothstep(-0.1, 0.1, (p.x - pc.x) + (p.y - pc.y) * 0.7));
+  } else if (t == tb.x) {
+    col = p.y < fy + 0.11 ? trim : paint; face = 0.74;
+  } else if (sd.y < 0.0) {
+    // The floor: planks along the room, each a shade of its own, the seams darker.
+    float k = floor(p.x / 0.13), s = fract(p.x / 0.13);
+    col = wood * (0.84 + 0.28 * kbRmH(k + hs.w * 17.0)) * (s < 0.06 ? 0.7 : 1.0); face = 1.0;
+  } else {
+    // The ceiling, and the lamp in its middle.
+    col = trim * 0.92; face = 0.7;
+    if (length(p.xz - vec2(ox, -D * 0.5)) < 0.17) { col = vec3(0.95, 0.92, 0.85); face = 0.9 + 5.0 * dot(lamp, vec3(0.33)); }
+  }
+  // Against the back wall: a sofa, a bed end on, a sideboard or a desk; against a side wall, a
+  // tall shelf of books or a wardrobe.
+  vec3 n;
+  float kind = fract(hs.x * 3.3);
+  float bw = 1.3 + 0.9 * hs.z, bh = kind < 0.35 ? 0.82 : kind < 0.6 ? 0.58 : kind < 0.85 ? 0.86 : 0.76;
+  float bd = kind < 0.35 ? 0.88 : kind < 0.6 ? 2.0 : 0.46;
+  float bx = ox + (fract(hs.w * 9.1) - 0.5) * (W - bw) * 0.6;
+  float tf = kbRmBox(o, sd, vec3(bx - bw * 0.5, fy, -D), vec3(bx + bw * 0.5, fy + bh, -D + bd), n);
+  if (tf < t) {
+    t = tf; p = o + sd * t;
+    col = kind < 0.6 ? KB_RM_FABRIC[ifb] : wood * 0.95;
+    if (kind < 0.35 && p.y > fy + 0.45 && p.z < -D + bd * 0.62) col *= 0.82;   // the sofa's back above its seat
+    if (kind >= 0.35 && kind < 0.6 && p.y > fy + bh - 0.06) col = trim * 1.02;   // the bed's sheet
+    face = n.y > 0.5 ? 1.0 : n.z > 0.5 ? 0.86 : 0.7;
+  }
+  float side = hs.y < 0.5 ? -1.0 : 1.0, sw = 0.8 + 0.3 * hs.x;
+  vec3 slo = vec3(side < 0.0 ? lo.x : hi.x - 0.38, fy, -D * 0.5 - sw * 0.5), shi = vec3(side < 0.0 ? lo.x + 0.38 : hi.x, fy + 1.75 + 0.3 * hs.z, -D * 0.5 + sw * 0.5);
+  float ts = fract(hs.z * 5.7) < 0.7 ? kbRmBox(o, sd, slo, shi, n) : 1e9;
+  if (ts < t) {
+    t = ts; p = o + sd * t;
+    bool books = fract(hs.w * 2.9) < 0.6;
+    col = books ? mix(wood, trim, step(0.5, hs.x)) : wood * 1.1;
+    if (books && abs(n.x) > 0.5) {
+      float shelf = fract((p.y - fy) / 0.34), bk = floor(p.z / 0.045);
+      col = shelf < 0.08 ? col : KB_RM_FABRIC[int(kbRmH(bk + floor((p.y - fy) / 0.34) * 13.0) * 7.99)] * (0.7 + 0.5 * kbRmH(bk * 3.1));
+      if (shelf > 0.08 && shelf < 0.2 + 0.4 * kbRmH(bk * 7.7)) col = vec3(0.05);   // over the books' tops
+    }
+    face = abs(n.x) > 0.5 ? 0.86 : n.y > 0.5 ? 0.95 : 0.78;
+  }
+  // The day's light falls off away from the window and into the corners; the lamp's from the
+  // ceiling's middle.
+  float fall = mix(1.0, 0.5, clamp(-p.z / D, 0.0, 1.0));
+  float e = min(min(p.x - lo.x, hi.x - p.x), min(p.y - lo.y, hi.y - p.y));
+  e = min(e, p.z + D + (t == tb.z ? 9.0 : 0.0));
+  float ao = 0.68 + 0.32 * smoothstep(0.0, 0.4, e);
+  float near = 1.0 / (1.0 + 0.35 * dot(p - vec3(ox, cy, -D * 0.5), p - vec3(ox, cy, -D * 0.5)));
+  return col * face * ao * (light * fall + lamp * (0.25 + 1.1 * near));
+}
+// What hangs behind the glass: its colour and how much of the room it hides. x from the pane's
+// left and y down from its top (m); w, h the pane's size; k the window's dressing hash, hs its others.
+vec4 kbRmDress(float x, float y, float w, float h, float k, vec4 hs) {
+  float lower = 0.18 + 0.72 * hs.w;                       // how far down a blind or a shade is
+  if (k < ${cum[0].toFixed(4)}) return vec4(0.0);
+  if (k < ${cum[1].toFixed(4)}) {
+    // Venetian blinds: slats, each lit along its curve; tilted open, the room in the gaps.
+    if (y > h * lower) return vec4(0.0);
+    vec3 c = KB_RM_BLINDS[int(fract(hs.x * 4.7) * 3.99)];
+    float s = fract(y / ${W.slat_m.toFixed(4)});
+    bool open = fract(hs.z * 6.1) < ${W.open_share.toFixed(3)};
+    float gap = open ? 0.42 : 0.07;
+    float rail = step(h * lower - 0.03, y);
+    if (s > 1.0 - gap && rail < 0.5) return vec4(c * 0.35, open ? 0.0 : 0.85);
+    return vec4(c * mix(0.72, 1.06, smoothstep(0.0, 0.7, s)) * (rail > 0.5 ? 0.8 : 1.0), 1.0);
+  }
+  if (k < ${cum[3].toFixed(4)}) {
+    // A roller shade, or a roman one folded every 16 cm; its hem a little darker.
+    if (y > h * lower) return vec4(0.0);
+    vec3 c = KB_RM_BLINDS[int(fract(hs.y * 4.3) * 3.99)] * (fract(hs.x * 3.1) < 0.3 ? vec3(0.93, 0.95, 1.0) : vec3(1.0));
+    float roman = k > ${cum[2].toFixed(4)} ? 1.0 : 0.0;
+    float f = fract((h * lower - y) / 0.16);
+    float shade = mix(1.0, 0.82 + 0.22 * smoothstep(0.0, 0.85, f), roman) * (y > h * lower - 0.03 ? 0.82 : 1.0);
+    return vec4(c * shade, 0.97);
+  }
+  if (k < ${cum[4].toFixed(4)}) {
+    // Curtains: a panel each side, gathered in folds; drawn back some way, or across with a slit.
+    vec3 c = KB_RM_CURTAINS[int(fract(hs.x * 7.7) * 7.99)];
+    bool across = fract(hs.z * 4.9) < 0.14;
+    float cw = across ? w * 0.5 - 0.015 : w * (0.1 + 0.26 * hs.w);
+    float fromEdge = min(x, w - x);
+    float sheer = fract(hs.y * 8.3) < ${W.sheer_share.toFixed(3)} ? 1.0 : 0.0;
+    float fold = 0.72 + 0.28 * cos(6.2831853 * (x / 0.085 + 0.3 * sin(y * 3.0)));
+    if (fromEdge < cw) return vec4(c * fold, 1.0);
+    if (sheer > 0.5) return vec4(vec3(0.94, 0.93, 0.9) * (0.88 + 0.12 * fold), 0.5);
+    return vec4(0.0);
+  }
+  // A cafe curtain over the lower half, on a rod.
+  if (y < h * 0.5) return vec4(0.0);
+  float fold = 0.78 + 0.22 * cos(6.2831853 * x / 0.06);
+  return vec4(KB_RM_CURTAINS[int(fract(hs.w * 3.3) * 7.99)] * fold * (y < h * 0.5 + 0.025 ? 0.5 : 1.0), 0.95);
+}
+#endif`;
+}
+//: Draws the room behind a window's glass into ``material`` (patched after nightWindows and
+//: facadeGlass, whose uniforms it shares). ``frame``: "pane" or "wall", as above.
+function windowRoom(material, { frame = "pane" } = {}) {
+  if (!material || !material.isMeshStandardMaterial || !material.map) return material;
+  const f = (v) => Number(v).toFixed(5);
+  return patchMaterial(material, frame === "pane" ? "kbWindowRoomPane" : "kbWindowRoomWall", (sh) => {
+    const W = WINDOW_ROOM;
+    sh.uniforms.kbNight = NIGHT.night; sh.uniforms.kbLit = NIGHT.lit; sh.uniforms.kbWarm = NIGHT.warm;
+    sh.uniforms.kbGlassCube ||= { value: glassCube() };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;")
+      .replace("#include <project_vertex>", `#include <project_vertex>
+{ mat4 kbIM = modelMatrix; kbRmInst = 0.0;
+#ifdef USE_INSTANCING
+  kbIM = modelMatrix * instanceMatrix; kbRmInst = 1.0;
+#endif
+  kbRmW = (kbIM * vec4(transformed, 1.0)).xyz; kbRmC = kbIM[3].xyz; kbRmX = kbIM[0].xyz; kbRmY = kbIM[1].xyz; }`);
+    const decl = (re, text) => (re.test(sh.fragmentShader) ? "" : text);
+    const uniforms = decl(/uniform\s+float\s+kbNight\s*;/, "uniform float kbNight; ") + decl(/uniform\s+float\s+kbLit\s*;/, "uniform float kbLit; ")
+      + decl(/uniform\s+vec3\s+kbWarm\s*;/, "uniform vec3 kbWarm; ") + decl(/uniform\s+samplerCube\s+kbGlassCube\s*;/, "uniform samplerCube kbGlassCube; ");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;\n${uniforms}\n${windowRoomGlsl()}`)
+      // (The glass is drawn opaque: its picture's alpha, a third, was tested and hashed away
+      // before the room was drawn into it, and the pane sparkled with the wall behind.)
+      .replace("#include <alphatest_fragment>", `#ifdef USE_MAP
+{ float kbRa0 = texture2D(map, vMapUv).a;
+  diffuseColor.a = mix(diffuseColor.a, 1.0, ${frame === "pane" ? "smoothstep(0.08, 0.16, kbRa0) * (1.0 - smoothstep(0.7, 0.85, kbRa0))" : "0.0"}); }
+#endif
+#include <alphatest_fragment>`)
+      .replace("#include <opaque_fragment>", `#ifdef USE_MAP
+{
+  float kbRa = texture2D(map, vMapUv).a;
+  // The glass: in a pane's picture its grey layer (a third opaque), in a wall's its marked alpha.
+  float kbRg = ${frame === "pane" ? "smoothstep(0.08, 0.16, kbRa) * (1.0 - smoothstep(0.7, 0.85, kbRa))" : "smoothstep(0.08, 0.2, kbRa) * (1.0 - smoothstep(0.55, 0.62, kbRa))"};
+  if (kbRg > 0.01) {
+    vec2 kbU = vMapUv;
+#ifndef FLAT_SHADED
+    vec3 kbGn = normalize(inverseTransformDirection(vNormal, viewMatrix));
+#else
+    vec3 kbGn = normalize(inverseTransformDirection(cross(dFdx(vViewPosition), dFdy(vViewPosition)), viewMatrix));
+#endif
+    vec3 kbT, kbUp, kbC; float kbW, kbHh; vec2 kbP;
+    ${frame === "pane" ? `
+    // The pane's own frame: its plane's axes, which span it (an instance's matrix), or found from
+    // the picture's change across the screen. (USE_INSTANCING is the vertex shader's only: the
+    // fragment is told by kbRmInst.)
+    kbT = kbRmX; kbUp = kbRmY; kbC = kbRmC;
+    if (kbRmInst < 0.5) { vec2 kbDx = dFdx(kbU), kbDy = dFdy(kbU); vec3 kbPx = dFdx(kbRmW), kbPy = dFdy(kbRmW);
+      float kbDet = kbDx.x * kbDy.y - kbDx.y * kbDy.x;
+      if (abs(kbDet) > 1e-14) { kbT = (kbPx * kbDy.y - kbPy * kbDx.y) / kbDet; kbUp = (kbPy * kbDx.x - kbPx * kbDy.x) / kbDet;
+        kbC = kbRmW + kbT * (0.5 - kbU.x) + kbUp * (0.5 - kbU.y); } }
+    kbW = length(kbT); kbHh = length(kbUp);
+    kbP = (kbU - 0.5) * vec2(kbW, kbHh);` : `
+    // A wall's rooms, a cell of it each.
+    { vec2 kbDx = dFdx(kbU), kbDy = dFdy(kbU); vec3 kbPx = dFdx(kbRmW), kbPy = dFdy(kbRmW);
+      float kbDet = kbDx.x * kbDy.y - kbDx.y * kbDy.x;
+      kbT = abs(kbDet) > 1e-14 ? (kbPx * kbDy.y - kbPy * kbDx.y) / kbDet : vec3(1.0, 0.0, 0.0);
+      kbUp = abs(kbDet) > 1e-14 ? (kbPy * kbDx.x - kbPx * kbDy.x) / kbDet : vec3(0.0, 1.0, 0.0); }
+    // (Its axes from the face's own normal, exact: the screen's change in a position thousands of
+    // metres out is a few per cent off, and the room it framed was scattered pixel by pixel.)
+    vec3 kbTn = normalize(cross(vec3(0.0, 1.0, 0.0), kbGn));
+    if (dot(kbTn, kbT) < 0.0) kbTn = -kbTn;
+    vec2 kbCellM = vec2(${f(W.cell_m[0])}, ${f(W.cell_m[1])});
+    vec2 kbQ = vec2(dot(kbRmW, kbTn), kbRmW.y) / kbCellM;
+    kbW = 1.2; kbHh = 1.5;
+    kbP = (fract(kbQ) - 0.5) * kbCellM * vec2(0.6, 0.75);
+    kbC = kbRmW + kbTn * (0.5 - fract(kbQ.x)) * kbCellM.x + vec3(0.0, (0.5 - fract(kbQ.y)) * kbCellM.y, 0.0);`}
+    vec3 kbTx, kbUy, kbNz;
+    if (${frame === "pane" ? "kbRmInst > 0.5" : "false"}) { kbTx = normalize(kbT); kbUy = normalize(kbUp - kbTx * dot(kbUp, kbTx)); kbNz = normalize(cross(kbTx, kbUy)); }
+    else { kbNz = kbGn; kbTx = normalize(cross(vec3(0.0, 1.0, 0.0), kbGn)); if (dot(kbTx, kbT) < 0.0) kbTx = -kbTx; kbUy = normalize(cross(kbNz, kbTx)); if (kbUy.y < 0.0) kbUy = -kbUy; }
+    if (dot(kbNz, cameraPosition - kbC) < 0.0) { kbNz = -kbNz; kbTx = -kbTx; kbP.x = -kbP.x; }
+    vec3 kbD = normalize(kbRmW - cameraPosition);
+    vec3 kbDl = vec3(dot(kbD, kbTx), dot(kbD, kbUy), dot(kbD, kbNz));
+    // The window's own hashes: the first is nightWindows' (its lit ones lit here too).
+    float kbH0 = fract(sin(dot(floor(kbC / vec3(1.1, 1.4, 1.1)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    vec4 kbHs = vec4(fract(kbH0 * 91.37 + 0.13), fract(kbH0 * 517.3 + 0.71), fract(kbH0 * 33.7 + 0.29), fract(kbH0 * 7.13 + 0.57));
+    // (A floor of a house hangs the same in most of its windows.)
+    float kbHg = fract(sin(dot(floor(vec2(kbC.x + kbC.z, kbC.y) / vec2(9.0, 2.8)), vec2(41.3, 17.9))) * 43758.5453);
+    float kbK = fract(kbHs.z * 13.1) < 0.62 ? kbHg : fract(kbH0 * 3.71);
+    float kbOn = kbNight * step(kbH0, kbLit);
+    vec3 kbDay = vec3(${W.indoor.day.map(f).join(", ")}) * mix(1.0, ${f(W.indoor.night)}, kbNight);
+    vec3 kbSky = kbDay * 1.15, kbSun = kbDay * 0.5;
+    vec3 kbLamp = kbWarm * kbOn * ${f(W.indoor.lamp)} * (0.6 + 0.6 * fract(kbH0 * 13.0));
+    vec3 kbRoom = kbRmRoom(vec3(kbP, 0.0), kbDl, kbW, kbHh, kbHs, kbDay, kbLamp);
+    // What hangs behind the glass (lit through it by day, glowing with the lamp at night).
+    ${frame === "pane" ? `
+    float kbG0 = 4.0 / 128.0, kbG1 = 124.0 / 128.0;
+    float kbGx = clamp((kbU.x - kbG0) / (kbG1 - kbG0), 0.0, 1.0) * kbW, kbGy = clamp((kbG1 - kbU.y) / (kbG1 - kbG0), 0.0, 1.0) * kbHh;` : `
+    // (In a wall's picture the pane's edges are found in it: whether the picture is still glass a
+    // blind's drop above, or a curtain's width to either side.)
+    vec2 kbUv = vec2(1.0 / max(length(kbT), 1e-3), 1.0 / max(length(kbUp), 1e-3));   // the picture's u and v a metre
+    float kbDrop = 0.25 + 0.8 * kbHs.w, kbCw = 0.1 + 0.22 * kbHs.w;
+    float kbUpA = texture2D(map, kbU + vec2(0.0, kbDrop * kbUv.y)).a;
+    float kbSideA = max(texture2D(map, kbU - vec2(kbCw * kbUv.x, 0.0)).a, texture2D(map, kbU + vec2(kbCw * kbUv.x, 0.0)).a);
+    // (As the pane's: a blind from the head down, curtains in from the sides; given as the
+    // pane's own measures, a pane the dressing just reaches.)
+    float kbBlind = step(0.9, kbUpA), kbCurt = step(0.9, kbSideA);
+    float kbGy = kbBlind > 0.5 ? mod(kbRmW.y, 0.5) : 9.0, kbGx = kbCurt > 0.5 ? 0.0 : 9.0;
+    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbHs.w) : 0.0;
+    kbGx = kbCurt > 0.5 ? mod(dot(kbRmW, kbTn), 0.5) : 9.0;
+    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbHs.w) + 1.0 : 18.0;
+    kbK = min(kbK, ${(W.dress.slice(0,5).reduce((a,b)=>a+b,0) - 0.001).toFixed(4)});   // (no cafe curtain: its half is not found here)`}
+    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbHs);
+    vec3 kbDrLit = kbDr.rgb * (kbSky * 0.62 + kbSun * 0.32) + kbDr.rgb * kbLamp * 0.55;
+    vec3 kbSee = mix(kbRoom, kbDrLit, kbDr.a);
+    ${frame === "pane" ? `
+    // The glass set back in its frame: the head's shadow and one jamb's, the bead's groove round
+    // it, and a tall sash's meeting rail (in the frame's own colour, read off the picture's edge).
+    float kbTop = kbGy, kbBot = kbHh - kbGy, kbSide = mix(kbGx, kbW - kbGx, step(0.5, kbHs.y));
+    float kbRev = max(1.0 - smoothstep(0.0, ${f(W.reveal_m)}, kbTop), 0.6 * (1.0 - smoothstep(0.0, ${f(W.reveal_m * 0.6)}, kbSide)));
+    kbSee *= 1.0 - ${f(W.reveal)} * kbRev;
+    float kbEdge = min(min(kbGx, kbW - kbGx), min(kbTop, kbBot));
+    kbSee *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.006, abs(kbEdge - ${f(W.bead_m)})));
+    vec3 kbFrame = texture2D(map, vec2(1.5 / 128.0, 0.5)).rgb;
+#if defined( USE_COLOR ) && !defined( USE_COLOR_ALPHA )
+    kbFrame *= vColor;
+#endif
+    kbFrame *= kbSky * 0.9 + kbSun * 0.6;
+    if (kbHh > 1.1 && kbHs.y > 0.42 && abs(kbGy - kbHh * 0.5) < 0.024) kbSee = kbFrame * (kbGy < kbHh * 0.5 ? 1.0 : 0.72);
+    if (kbBot < 0.03) kbSee = kbFrame * 1.08;   // the bottom rail catches the sky` : ""}
+    // The glass mirrors the street at a slant, little face on.
+    vec3 kbVv = normalize(vViewPosition);
+    float kbCos = clamp(abs(dot(normalize(normal), kbVv)), 0.0, 1.0);
+    vec3 kbRw = inverseTransformDirection(reflect(-kbVv, normalize(normal)), viewMatrix);
+    vec3 kbEnv = textureCube(kbGlassCube, vec3(-kbRw.x, kbRw.yz)).rgb;
+    float kbFr = (0.06 + 0.94 * pow(1.0 - kbCos, 4.0)) * mix(0.8, 0.12, kbNight);
+    outgoingLight = mix(outgoingLight, mix(kbSee, kbEnv, kbFr), kbRg);
+    diffuseColor.a = mix(diffuseColor.a, 1.0, kbRg);
+  }
+}
+#endif
+#include <opaque_fragment>`);
+  });
+}
+globalThis.__kerbsideWindowRoom = windowRoom;
+//: A wall's weather and its surface (the owner, 2026-12-20: "add some dust onto walls as well as
+//: more 3d texture"): the render's small relief in the light, near to (bumps a few centimetres
+//: across, gone by ``relief_to_m``); dust washed down it in streaks and gathered in patches, a
+//: warm grey over the paint; and under a painted window the run of dirt off its sill.
+const WALL_DUST = Object.freeze({ relief: 0.34, relief_m: [0.045, 0.16], relief_to_m: 26, streak: 0.1, patch: 0.08, sill: 0.13, sill_m: 0.4,
+  tone: [0.86, 0.83, 0.77] });
+function wallDust(material) {
+  if (!material || !material.isMeshStandardMaterial) return material;
+  const D = WALL_DUST, f = (v) => Number(v).toFixed(5);
+  return patchMaterial(material, "kbWallDust", (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbWdW;")
+      .replace("#include <project_vertex>", `#include <project_vertex>
+{ vec4 kbP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  kbP = instanceMatrix * kbP;
+#endif
+  kbWdW = (modelMatrix * kbP).xyz; }`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 kbWdW;
+float kbWdHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float kbWdN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(kbWdHash(i), kbWdHash(i + vec3(1, 0, 0)), f.x), mix(kbWdHash(i + vec3(0, 1, 0)), kbWdHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(kbWdHash(i + vec3(0, 0, 1)), kbWdHash(i + vec3(1, 0, 1)), f.x), mix(kbWdHash(i + vec3(0, 1, 1)), kbWdHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float kbWdRelief(vec3 p) { return kbWdN(p / ${f(D.relief_m[0])}) * 0.6 + kbWdN(p / ${f(D.relief_m[1])} + 7.0) * 0.4; }`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+{ // The render's relief, in the light only, on a wall (not a roof) and only near to.
+  vec3 kbNw = inverseTransformDirection(normal, viewMatrix);
+  float kbNear = 1.0 - smoothstep(${f(D.relief_to_m * 0.4)}, ${f(D.relief_to_m)}, length(vViewPosition));
+  if (abs(kbNw.y) < 0.6 && kbNear > 0.0) {
+    vec3 kbTa = normalize(cross(vec3(0.0, 1.0, 0.0), kbNw)), kbBa = cross(kbNw, kbTa);
+    float kbE = 0.012, kbH0 = kbWdRelief(kbWdW);
+    float kbGu = (kbWdRelief(kbWdW + kbTa * kbE) - kbH0) / kbE, kbGv = (kbWdRelief(kbWdW + kbBa * kbE) - kbH0) / kbE;
+    vec3 kbBent = normalize(kbNw - (kbTa * kbGu + kbBa * kbGv) * ${f(D.relief)} * 0.01 * kbNear);
+    normal = normalize((viewMatrix * vec4(kbBent, 0.0)).xyz);
+  } }`)
+      .replace("#include <opaque_fragment>", `{
+  vec3 kbNw = inverseTransformDirection(normal, viewMatrix);
+  float kbWall = 1.0;
+#ifdef USE_MAP
+  float kbA = texture2D(map, vMapUv).a;
+  kbWall = step(0.9, kbA);
+#endif
+  if (abs(kbNw.y) < 0.6 && kbWall > 0.5) {
+    vec3 kbTa = normalize(cross(vec3(0.0, 1.0, 0.0), kbNw));
+    float kbAlong = dot(kbWdW, kbTa);
+    // Streaks washed down the wall (long upright noise), patches where dust settles.
+    float kbSt = smoothstep(0.55, 0.88, kbWdN(vec3(kbAlong * 4.0, kbWdW.y * 0.22, 3.1)));
+    float kbPa = smoothstep(0.42, 0.85, kbWdN(kbWdW * 0.33 + 11.0));
+    float kbDirt = ${f(D.streak)} * kbSt + ${f(D.patch)} * kbPa;
+#ifdef USE_MAP
+    // Under a painted window: the sill's run of dirt, fading down the wall.
+    { vec2 kbDy = dFdy(vMapUv), kbDx = dFdx(vMapUv); vec3 kbPy = dFdy(kbWdW), kbPx = dFdx(kbWdW);
+      float kbDet = kbDx.x * kbDy.y - kbDx.y * kbDy.x;
+      if (abs(kbDet) > 1e-14) {
+        vec3 kbPv = (kbPy * kbDx.x - kbPx * kbDy.x) / kbDet;
+        float kbVm = 1.0 / max(length(kbPv), 1e-3) * sign(kbPv.y + 1e-6);   // the picture's v a metre up
+        for (int k = 1; k <= 2; k++) {
+          float kbAb = texture2D(map, vMapUv + vec2(0.0, kbVm * ${f(D.sill_m)} * float(k) * 0.5)).a;
+          float kbGl = step(0.15, kbAb) * (1.0 - step(0.9, kbAb));
+          kbDirt += kbGl * ${f(D.sill)} * (k == 1 ? 1.0 : 0.55) * (0.5 + 0.5 * kbWdN(vec3(kbAlong * 9.0, kbWdW.y * 1.5, 5.0)));
+        }
+      } }
+#endif
+    outgoingLight = mix(outgoingLight, outgoingLight * vec3(${D.tone.map(f).join(", ")}), clamp(kbDirt, 0.0, 0.35));
+  }
+}
+#include <opaque_fragment>`);
+  });
+}
+globalThis.__kerbsideWallDust = wallDust;
 // ---- the sun's shadows and the light off the street: a low-detail stand-in for the world -------
 //
 // Nothing here casts a shadow the usual way (a shadow map draws every building, tree and kerb
@@ -1055,7 +1438,7 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // and colour and the same broom finish ("lip": the walk's marks without its joints), one long
     // strip. ("apron": the same plain pour, for a dropped walk drawn apart from the walk; a
     // driveway's, module 19, keeps the walk's own squares.)
-    curb: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
+    curb: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144, edge: true },
     apron: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
     // A kerb island's top (module 16): one pour down its length, jointed across it every six
     // feet and nowhere along it, so its sides are each one edge; its slabs a shade apart at most
@@ -1296,6 +1679,9 @@ NEAR_SURFACE.walkCanvas ||= { value: new THREE.Vector3(0.12, 0.12, 0.12) };
 NEAR_SURFACE.walkSquares ||= {
   grey: { share: 0.73, lo: 0.6, hi: 0.73, tint: [1.035, 1.0, 0.94] },
   buff: { lo: 0.72, hi: 0.82, tint: [1.07, 1.0, 0.86] },
+  // The kerb's top and face, and the gutter strip below them (waterworks, #b0a48f): one warm
+  // concrete a shade tanner than the squares, so the edge reads apart (the owner, 2026-12-20).
+  edge: { level: 0.665, tint: [1.075, 0.995, 0.85] },
   kin: 0.55, kin_squares: 3.2, rough: [0.65, 0.9], median_kin: 0.85, warm: 0.03, worn: 0.07, joint_rough: 0.95,
   // The weather over the walk: damp and wear in patches metres across (a value noise at two
   // scales), darkening by up to ``damp``; moss a faint green in the joints where it is damp.
@@ -1624,7 +2010,7 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet + 0.05 * kbWxMoss - 0.06 * kbWxPebL, 0.6, 0.97);
 }`;
 };
-NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144) {
+NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144, edge = false) {
   if (!mode) return "";
   const M = Number(slabM).toFixed(5);   // metres a square
   const walk = mode === "walk" || mode === "median" ? 1 : 0, median = mode === "median";
@@ -1730,8 +2116,9 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   vec3 kbSwTint = ${walk}.0 > 0.5 ? mix(${v3(Q.grey.tint)}, ${v3(Q.buff.tint)}, kbSwBuff) : ${v3(Q.grey.tint)};
   float kbSwWarm = ${walk}.0 > 0.5 ? (kbSwH5 - 0.5) * ${f(2 * Q.warm)} : 0.0;
   kbSwTint *= vec3(1.0 + kbSwWarm, 1.0, 1.0 - kbSwWarm);
-  kbSwL = mix(kbSwL, ${f((Q.grey.lo + Q.grey.hi) / 2)}, kbSwPlain);
-  kbSwTint = mix(kbSwTint, ${v3(Q.grey.tint)}, kbSwPlain);
+  // (The kerb's lip and face, on the walk's own mesh or the curb's: the edge's warm concrete.)
+  kbSwL = mix(kbSwL, ${f(Q.edge.level)}, ${edge ? "1.0" : "kbSwPlain"});
+  kbSwTint = mix(kbSwTint, ${v3(Q.edge.tint)}, ${edge ? "1.0" : "kbSwPlain"});
   vec3 kbSwSq = pow(clamp(kbSwL * kbSwTint, 0.0, 1.0), vec3(2.2));
   // The painted map is the grit and the stain (about its own mean, kbNsWalkCanvas); the square
   // is the colour, the material's own tint over it (a service yard's darker concrete).
@@ -1852,7 +2239,7 @@ if (kbNsNear.z * kbNsTile.z > 0.0) {
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(1.0), clamp(kbNsD, 0.0, 2.5), ${detail}), kbNsF);
 }
 ${NEAR_SURFACE.grainColor(kind)}
-${NEAR_SURFACE.scoredColor(NEAR_SURFACE.kinds[kind].scored, NEAR_SURFACE.kinds[kind].slabs, NEAR_SURFACE.kinds[kind].slab_m)}`)
+${NEAR_SURFACE.scoredColor(NEAR_SURFACE.kinds[kind].scored, NEAR_SURFACE.kinds[kind].slabs, NEAR_SURFACE.kinds[kind].slab_m, !!NEAR_SURFACE.kinds[kind].edge)}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (kbNsNear.z * kbNsTile.z > 0.0 && kbNsTile.y > 0.0) {
   vec3 kbNsR = texture2D(kbNsRelief, kbNsAt).xyz * 2.0 - 1.0;

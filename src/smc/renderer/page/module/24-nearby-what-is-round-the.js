@@ -1344,6 +1344,7 @@ function updateDoors(dt) {
     if (Math.hypot(door.cx - x, door.cz - z) > DOOR_DRAW_M * 1.2 && !door.open) hideDoor(door);
   }
   pumpHomeDecals();
+  pumpFrontPlanters();
   updateHomeShells(x, z);
   updateShellGlass();
   for (const door of doorsShown) {
