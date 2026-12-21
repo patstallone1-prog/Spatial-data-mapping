@@ -1,0 +1,185 @@
+// The living city for Unreal, on this machine (docs/146-unreal-live-city.md):
+//
+//     node server/live/serve.mjs [port]          (default 8791, on 127.0.0.1 only)
+//
+// The page's own people, traffic and buses (sim.mjs) stepped ten times a second on the game's
+// clock round wherever the Unreal player is, and the city server's economy (economy.mjs) for the
+// player's commands. Unreal's AKerbsideLiveCity polls it:
+//
+//   GET  /live            the snapshot: {t, clock, people, vehicles, economy, ...} in the page's
+//                         metres; /live?frame=ue in Unreal's (cm; x east, y south, z up; yaw in
+//                         degrees), which is what the plugin asks for.
+//   GET  /health          {ok, ready, ...}: answered at once, while the district is still loading.
+//   POST /command         {op: "player", x, z, yaw, speed, driving} (or {op: "player", ue: {x, y,
+//                         z, yaw}} in Unreal's frame) -- where the player is, each half second;
+//                         (``ue.speed`` in cm/s); {command, args} -- a player's command to the city (CityWorld: "status",
+//                         "buy", "take_job", ...), answered as the city server answers;
+//                         {op: "wallet"} / {op: "shops"} -- read only.
+//
+// Environment: KERBSIDE_LIVE_PORT, KERBSIDE_LIVE_HOST (127.0.0.1), KERBSIDE_LIVE_STATE (the economy's
+// directory; default server/live/state), KERBSIDE_LIVE_CACHE (the district's cache file; default
+// server/live/cache/district.json), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
+// (the Marina's box only, not City mode's four neighbourhoods). Run it with
+// ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+
+import { loadCity } from "../city/http.mjs";
+import { DEFAULT_CACHE, loadDistrict } from "./district.mjs";
+import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
+import { LiveCity } from "./sim.mjs";
+
+export const DEFAULT_PORT = 8791;
+//: How often the street is stepped (ms) and the wallet read again for the snapshot (ms).
+export const STEP_MS = 100, WALLET_MS = 2000;
+//: A step's allowance for working out new routes (ms; the page's is 4 a 16 ms frame).
+export const PLAN_MS = 15;
+const HEADERS = Object.freeze({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+
+// ---- Unreal's frame ------------------------------------------------------------------------------
+//
+// The page: metres, x east, y up, z south; a heading ``yaw`` faces (-sin yaw, -cos yaw) in (x, z).
+// Unreal: centimetres, x east, y south, z up (tools/unreal/apply_world_changes.py to_ue); a yaw of
+// psi degrees faces (cos psi, sin psi) in (x, y).
+
+//: A page yaw (radians) as Unreal's (degrees), and back.
+export const yawToUe = (yaw) => (Math.atan2(-Math.cos(yaw), -Math.sin(yaw)) * 180) / Math.PI;
+export const yawFromUe = (deg) => { const r = (deg * Math.PI) / 180; return Math.atan2(-Math.cos(r), -Math.sin(r)); };
+const r1 = (v) => Math.round(v * 10) / 10 + 0;   // (+ 0: never -0 in the JSON)
+//: A snapshot's people and vehicles in Unreal's frame (``y`` the page's height, when it has one).
+export function inUnreal(snap) {
+  const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100) });
+  return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
+    people: snap.people.map(one), vehicles: snap.vehicles.map(one) };
+}
+//: Where the player is from a command: the page's metres, or Unreal's cm under ``ue``.
+export function playerFrom(body) {
+  if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
+    const u = body.ue;
+    return { x: u.x / 100, z: u.y / 100, y: Number.isFinite(u.z) ? u.z / 100 : null, yaw: Number.isFinite(u.yaw) ? yawFromUe(u.yaw) : 0,
+      speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, driving: Boolean(body.driving) };
+  }
+  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, driving: Boolean(body?.driving) };
+}
+
+// ---- the sidecar ---------------------------------------------------------------------------------
+
+export class LiveSidecar {
+  //: ``area``: null (City mode's whole area, as the page plays it) or "marina" (the Marina's box only:
+  //: about half the memory). ``planMs``: a step's allowance for new routes (sim.mjs).
+  constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
+    Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
+    this.ready = false; this.error = null; this.city = null; this.economy = null; this.snap = null; this.text = null; this.ueText = null;
+    this.wallet = null; this.walletAt = -Infinity; this.shops = []; this.started = now(); this.stepMs = 0; this.worstStepMs = 0;
+  }
+  //: The district (from the cache when it can), the city on it, the economy beside it.
+  load() {
+    const { R, canon } = loadCity();
+    const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, log: this.log });
+    this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
+    this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, log: this.log });
+    if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
+    this.ready = true;
+    this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
+    return this;
+  }
+  step() {
+    if (!this.ready) return null;
+    const t0 = performance.now();
+    const snap = this.city.step(this.now());
+    snap.economy = { wallet: this.wallet, shops: this.shops };
+    snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
+    this.snap = snap; this.text = null; this.ueText = null;
+    const ms = performance.now() - t0;
+    this.stepMs = this.stepMs ? this.stepMs * 0.9 + ms * 0.1 : ms; this.worstStepMs = Math.max(this.worstStepMs, ms);
+    if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
+    return snap;
+  }
+  async refreshWallet() {
+    try {
+      this.wallet = await this.economy.wallet();
+      const P = this.city.player;
+      this.shops = this.economy.shopsNear(P.x, P.z);
+    } catch (error) { this.wallet = { joined: false, error: error.message }; }
+  }
+  //: The snapshot as JSON, written once a step whoever asks.
+  liveText(frame = "page") {
+    if (!this.snap) return null;
+    if (frame === "ue") return (this.ueText ??= JSON.stringify(inUnreal(this.snap)));
+    return (this.text ??= JSON.stringify(this.snap));
+  }
+  async command(body) {
+    if (!body || typeof body !== "object") return { status: 400, body: { ok: false, error: "send JSON" } };
+    if (!this.ready) return { status: 503, body: { ok: false, ready: false, error: this.error || "the city is still loading" } };
+    if (body.op === "player") {
+      const p = playerFrom(body);
+      if (!this.city.setPlayer(p)) return { status: 400, body: { ok: false, error: "no position" } };
+      this.economy?.setPosition(p.x, p.z);
+      return { status: 200, body: { ok: true } };
+    }
+    if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
+    if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }
+    if (body.op === "shops") return { status: 200, body: { ok: true, shops: this.economy.shopsNear(this.city.player.x, this.city.player.z, Number(body.reach) || 40) } };
+    if (typeof body.command !== "string") return { status: 400, body: { ok: false, error: "no command" } };
+    try {
+      const out = await this.economy.command(body.command, body.args || {});
+      this.walletAt = -Infinity;
+      return { status: 200, body: out };
+    } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+  }
+  health() {
+    return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
+      rss_mb: Math.round(process.memoryUsage().rss / 1e6), heap_mb: Math.round(process.memoryUsage().heapUsed / 1e6), up_s: Math.round((this.now() - this.started) / 1000) };
+  }
+}
+
+//: The HTTP server over a sidecar (not yet listening). ``start`` loads and steps it.
+export function serve(sidecar, { host = "127.0.0.1" } = {}) {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    const send = (status, body) => res.writeHead(status, HEADERS).end(typeof body === "string" ? body : JSON.stringify(body));
+    if (req.method === "GET" && url.pathname === "/health") return send(200, sidecar.health());
+    if (req.method === "GET" && url.pathname === "/live") {
+      const text = sidecar.liveText(url.searchParams.get("frame") === "ue" ? "ue" : "page");
+      return text ? send(200, text) : send(503, { ok: false, ready: sidecar.ready, error: sidecar.error || "the city is still loading" });
+    }
+    if (req.method === "POST" && url.pathname === "/command") {
+      const chunks = []; let bytes = 0;
+      for await (const chunk of req) { chunks.push(chunk); bytes += chunk.length; if (bytes > 64_000) return send(413, { ok: false, error: "too large" }); }
+      let body = null;
+      try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null"); } catch { return send(400, { ok: false, error: "not JSON" }); }
+      const out = await sidecar.command(body);
+      return send(out.status, out.body);
+    }
+    return send(404, { ok: false, error: "not here: GET /live, GET /health, POST /command" });
+  });
+  server.host = host;
+  return server;
+}
+
+//: Listen, then load (so /health answers while the district loads), then step every STEP_MS.
+export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {}) {
+  const sidecar = new LiveSidecar(opts), server = serve(sidecar, { host });
+  return new Promise((done) => {
+    server.listen(port, host, () => {
+      sidecar.log(`kerbside live city on http://${host}:${server.address().port}/live (loading)`);
+      setImmediate(() => {
+        try { sidecar.load(); } catch (error) { sidecar.error = error.message; sidecar.log(`kerbside live city could not load: ${error.stack || error}`); }
+        let busy = false;
+        sidecar.timer = setInterval(() => {
+          if (busy || !sidecar.ready) return;
+          busy = true;
+          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}`); } finally { busy = false; }
+        }, STEP_MS);
+      });
+      done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); server.close(); } });
+    });
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const env = process.env;
+  start({ port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
+    state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
+    area: env.KERBSIDE_LIVE_AREA === "marina" ? "marina" : null });
+}
