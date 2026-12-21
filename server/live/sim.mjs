@@ -1,0 +1,432 @@
+// The living city run headless for Unreal (docs/146-unreal-live-city.md): the page's own people
+// and traffic -- fleet.mjs Roster, City and Drivers, transit.mjs's timetabled Muni buses with
+// service-traffic.mjs keeping them behind what is in their lane -- on the game's clock (clock.mjs:
+// a day in 72 real minutes), round wherever the Unreal player is.
+//
+// It is view.mjs's frame (tick + frameCity) with the drawing taken out: the scan once a second
+// (or on moving 40 m), each person where their day has them (City.personAt), each car parked
+// where it stands or along its leg -- driven by the rules (Drivers.step) within SIM_M of the
+// player, braking for them and for everyone on foot, and placed by its day further off -- and the
+// buses by the timetable, held up by the traffic ahead. What is only the page's (the detail tiers,
+// the walk rails, the close lock, the crash scenes, the police) is not run: Unreal draws whatever
+// this says, where it says.
+//
+// ``now``: the real clock (ms), injected so a run can be repeated exactly (tests/live_city_sidecar.test.mjs).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { clockOf, fleetTime } from "../../docs/city/clock.mjs";
+import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, edgeKey, junctionAt, segOf, signalAt } from "../../docs/city/fleet.mjs";
+import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
+import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
+import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
+import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
+import { REGION, ROOT } from "./district.mjs";
+import { LIVERY } from "./models.mjs";
+
+//: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
+export const SIM_M = 240;
+//: Where City mode starts you when Unreal has not said where it is: Chestnut and Fillmore
+//: (module 30 CITY_AREA.start).
+export const START_LONLAT = [-122.4363, 37.8008];
+//: The most people and vehicles a snapshot lists, the nearest first (Unreal pools as many: docs/146).
+export const LIMITS = Object.freeze({ people: 300, vehicles: 150, reach_m: 400, scan_reach_m: 450, parked_m: 160, scan_every_ms: 1000, rescan_m: 40 });
+//: How long a step may spend on a sliced pass (ms).
+const SCAN_STEP_MS = 40;
+//: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
+const EASE_M = 7;
+//: Where the sidecar keeps less than the page (rules.json density; otherwise the page's own): it
+//: runs beside Unreal on a 16 GB Mac. The residents looked at each pass are always those whose
+//: home or work is within the scan's reach and ``scan_ring_m`` (the page does so only past 30,000
+//: followed). The visitors driving through are 6,000 and not 15,000, and 0.75 of their trips are
+//: driven in sight and not 0.3 -- the same through traffic on the street (15,000 x 0.3 = 6,000 x
+//: 0.75), each visitor's day planned for a third as many visitors (their plans were most of the
+//: heap). Every day in sight stays planned (``plans_max`` above the ~24,000 a pass looks at: below
+//: it, each pass planned everyone again), and a day's plans are let go when the game's day turns.
+export const SIDECAR_DENSITY = Object.freeze({ scan_ring_over: 0, scan_ring_m: 350, visitors_max: 6000, through_driven: 0.75, plans_max: 32000 });
+//: The rules as the sidecar runs them: the page's, with SIDECAR_DENSITY over its density.
+export function sidecarRules(R, density = SIDECAR_DENSITY) {
+  const out = Object.create(Object.getPrototypeOf(R));
+  Object.defineProperties(out, Object.getOwnPropertyDescriptors(R));
+  out.density = { ...(R.density || {}), ...density };
+  return out;
+}
+
+const json = (path) => JSON.parse(readFileSync(resolve(ROOT, path), "utf8"));
+const optionalJson = (path) => { try { return json(path); } catch { return null; } };
+const round = (v, k = 100) => Math.round(v * k) / k + 0;
+const wrapYaw = (a) => { let y = a % (Math.PI * 2); if (y > Math.PI) y -= Math.PI * 2; if (y < -Math.PI) y += Math.PI * 2; return y; };
+
+export class LiveCity {
+  //: ``district``: from district.mjs loadDistrict. ``seed``: the roster's (the page's region name,
+  //: so these are the page's people). ``transit``: false to run without the buses.
+  constructor({ R, district, seed = REGION, now = () => Date.now(), transit = true, sliced = false, planMs = null, density = SIDECAR_DENSITY, log = () => {} }) {
+    if (density) R = sidecarRules(R, density);
+    //: ``sliced``: the pass a slice a step (the server, which must keep answering), not whole.
+    //: ``planMs``: a step's allowance for working out new routes (fleet.mjs budgetPlans; the page's is
+    //: 4 ms a frame): whoever is left is worked out on a later step. Null (the tests): no limit, so a
+    //: run is the same every time.
+    this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
+    this.lastCarAt = new Map();
+    this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
+    this.F = district.frame;
+    this.CLOCK = clockOf(R);
+    this.fleetAt = (ms) => fleetTime(this.CLOCK, ms, R.clock.zone);
+    const [sx, sz] = this.F.fromLonLat(START_LONLAT[0], START_LONLAT[1]);
+    //: The player as Unreal last said: page metres (x east, z south), yaw (the page's: 0 facing -z).
+    this.player = { x: sx, z: sz, y: null, yaw: 0, speed: 0, driving: false, at: 0, said: false };
+    const streets = district.streets;
+    const roster = new Roster(R, { seed, toLonLat: this.F.toLonLat });
+    // City mode's whole area: the homes round you housed, not all at once (view.mjs; fleet.mjs
+    // setRing). (Every home in the ring at once -- no time budget -- so a run is the same each time.)
+    if (R.density?.house_ring_m) roster.setRing(this.player, { house: R.density.house_ring_m, keep: R.density.keep_ring_m ?? R.density.house_ring_m * 1.5, budgetMs: Infinity });
+    roster.add(district.places);
+    // The turn law by the game's weekday and hour (view.mjs applyTurnLaw).
+    const turnRules = optionalJson("docs/city/turn-rules.json");
+    if (turnRules && streets.applyTurnRules) {
+      try { streets.ruleClock = this.lawClock(); streets.turnLaw = streets.applyTurnRules(turnRules, (lon, lat) => this.F.fromLonLat(lon, lat)); } catch (error) { log(`turn rules: ${error.message}`); }
+    }
+    this.lawAt = 0;
+    this.roster = roster; this.streets = streets;
+    const D = new Drivers(streets, { ...TRAFFIC, main_green_share: R.traffic?.main_green_share ?? 0.5 });
+    D.laneCap = R.density?.lane_block_cap || 0;
+    this.drivers = D;
+    const delay = (v, leg, day) => (D.delays && !D.delays.size ? 0 : (D.delayOf(City.legKey(v, leg, day)) || 0) / 60);
+    const city = new City(R, roster, streets, { seed, timeAt: this.fleetAt, delay });
+    city.through = R.density?.through_driven ?? 0.3;
+    this.city = city;
+    const n = streets.closeThroughBuildings?.((x, z) => Boolean(city.footprintAt(x, z))) || 0;
+    // The visitors' cars and the commuters (view.mjs: so many to a place by how busy it is).
+    const [lon, lat] = this.F.toLonLat(this.player.x, this.player.z);
+    const busy = Math.max(R.density?.default?.traffic ?? 1, ...((R.density?.hotspots || []).filter((h) => lat >= h.bbox[0] - 0.01 && lat <= h.bbox[2] + 0.01 && lon >= h.bbox[1] - 0.01 && lon <= h.bbox[3] + 0.01).map((h) => h.traffic || 1)));
+    roster.visitorsUpTo(Math.min(R.density?.visitors_max ?? 5000, Math.round(roster.places.size * (R.density?.visitors_per_place ?? 0.8) * busy)));
+    roster.commutersUpTo(R.density?.commuters?.count ?? 0);
+    // The real bus routes and Muni's timetable (view.mjs makeLines), the stops within the area.
+    this.lines = [];
+    if (transit) {
+      const stops = optionalJson("docs/transit-stops.json")?.stops || [], timetable = optionalJson("docs/city/muni-routes.json");
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const p of roster.list) { x0 = Math.min(x0, p.x); z0 = Math.min(z0, p.z); x1 = Math.max(x1, p.x); z1 = Math.max(z1, p.z); }
+      const near = stops.filter((s) => { const [x, z] = this.F.fromLonLat(s.lon, s.lat); return x > x0 - 100 && x < x1 + 100 && z > z0 - 100 && z < z1 + 100; });
+      try { this.lines = buildLines(R, near, streets, (a, b) => this.F.fromLonLat(a, b), timetable?.lines ? timetable : null); } catch (error) { log(`bus lines: ${error.message}`); }
+      city.setLines(this.lines);
+    }
+    this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
+    this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
+    this.people = []; this.vehicles = []; this.buses = []; this.lastMs = null; this.frames = 0;
+    this.legRoutes = new Map();
+    log(`live city: ${roster.people.size} residents housed, ${roster.vehicles.size} vehicles (${roster.visitors.size} visitors', ${roster.commuters.size} commuters'), ${roster.places.size} places, ${this.lines.length} bus routes${n ? `, ${n} pieces of street through buildings not driven` : ""}`);
+  }
+  //: The turn law's clock: the game's weekday (Monday 0) and hour (view.mjs lawClock).
+  lawClock(ms = this.now()) { const tt = this.fleetAt(ms); return { day: ((tt.weekday ?? 3) + 6) % 7, hour: (tt.gameMinute ?? 720) / 60 }; }
+
+  //: Where the player is (page metres; from Unreal's cm by the plugin). Traffic yields to them and
+  //: the street round them is the one kept.
+  setPlayer({ x, z, y = null, yaw = 0, speed = 0, driving = false } = {}) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    Object.assign(this.player, { x, z, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true });
+    return true;
+  }
+
+  //: One step of the street to real time ``ms`` (default: now). Returns the snapshot.
+  step(ms = this.now()) {
+    const dt = this.lastMs === null ? 0.1 : Math.max(0, Math.min(0.25, (ms - this.lastMs) / 1000));
+    this.lastMs = ms; this.frames += 1;
+    const focus = { x: this.player.x, z: this.player.z }, c = this.city;
+    // The homes round you housed and those far off let go -- never one whose people are in sight.
+    if (this.roster.ring) {
+      const seen = new Set();
+      for (const e of this.scan.people) seen.add(e.p?.id);
+      for (const e of this.scan.vehicles) { seen.add(e.v?.id); if (e.v?.owner) seen.add(e.v.owner); }
+      this.roster.houseNear(focus, seen);
+    }
+    if (ms - this.lawAt > 15000 && this.streets.ruleBan) { this.lawAt = ms; try { this.streets.setRuleClock(this.lawClock(ms)); } catch { /* the law as it was */ } }
+    // The full pass once a second, or on moving 40 m (view.mjs tick).
+    if (!this.scanning && (ms - this.scanAt.ms >= LIMITS.scan_every_ms || Math.hypot(focus.x - this.scanAt.x, focus.z - this.scanAt.z) > LIMITS.rescan_m)) {
+      this.scanAt = { x: focus.x, z: focus.z, ms };
+      if (this.sliced) { c.scanBegin(ms, focus, LIMITS.scan_reach_m, LIMITS.parked_m); this.scanning = true; }
+      else { this.scan = c.scan(ms, focus, LIMITS.scan_reach_m, LIMITS.parked_m); this.warm = true; }
+    }
+    if (this.scanning) {
+      // A slice at a time, up to SCAN_STEP_MS a step, so the server keeps answering (the first pass,
+      // with nobody yet out, planning everyone's day, takes some seconds).
+      const t0 = performance.now();
+      for (let done = null; !done && performance.now() - t0 < SCAN_STEP_MS;) {
+        done = c.scanMore(2500);
+        if (done) { this.scan = done; this.scanning = false; this.warm = true; }
+      }
+    }
+    const tt = this.fleetAt(ms), tsec = ms / 1000;
+    // A new game day: yesterday's plans let go (planOf keys them id:day), not kept to plans_max.
+    if (this.day !== undefined && tt.day !== this.day) { const keep = `:${tt.day}`; for (const k of [...c.plans.keys()]) if (!k.endsWith(keep)) c.plans.delete(k); }
+    this.day = tt.day;
+    // The buses where the timetable has them, held up by what is ahead (view.mjs holdBuses).
+    if (this.lines.length) {
+      prepareBusTracks(this.lines, ms, focus.x, focus.z, LIMITS.reach_m + 150, 3);
+      this.buses = busesAt(this.lines, ms, this.busLag, { x: focus.x, z: focus.z, r: LIMITS.reach_m + 40 }).filter((b) => Math.abs(b.x - focus.x) < LIMITS.reach_m && Math.abs(b.z - focus.z) < LIMITS.reach_m);
+      this.holdBuses(dt, tsec);
+    }
+    if (this.planMs) c.budgetPlans(this.planMs);
+    this.people = this.framePeople(tt, focus);
+    if (this.planMs) c.budgetPlans(this.planMs);
+    this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
+    for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms }); }
+    if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
+    return this.snapshot(ms, tt);
+  }
+
+  framePeople(tt, focus) {
+    const out = [], c = this.city, reach = LIMITS.reach_m;
+    for (const e of this.scan.people) {
+      const seg = e.seg && tt.minute < e.seg.t1 && tt.minute >= e.seg.t0 ? e.seg : undefined;
+      let pos = null;
+      try { pos = c.personAt(e.p, tt, seg, focus); } catch { pos = null; }
+      if (!pos || pos.indoors || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) continue;
+      // Stepping round you: a walker who would walk into you goes by a pace to the side (view.mjs).
+      if (pos.moving && !this.player.driving) {
+        const fx = -Math.sin(pos.yaw), fz = -Math.cos(pos.yaw), dx = this.player.x - pos.x, dz = this.player.z - pos.z;
+        const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+        if (ahead > -0.5 && ahead < 3 && Math.abs(side) < 0.9) { const k = (side >= 0 ? -1 : 1) * (0.95 - Math.abs(side)); pos = { ...pos, x: pos.x + fz * k, z: pos.z - fx * k }; }
+      }
+      out.push({ e, pos });
+    }
+    return out;
+  }
+
+  frameVehicles(tt, tsec, dt, focus) {
+    const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R;
+    const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
+    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0 });
+    let gateLoads = null;
+    for (const e of this.scan.vehicles) {
+      const v = e.v, s0 = e.s;
+      const base = { id: v.id, vehicle: v, model: v.model, shade: v.shade, plate: v.plate || null };
+      if (s0.state !== "driving") { parkedAt(base, s0); out.push(base); continue; }
+      let leg = s0.leg, route = null, key = null;
+      if (s0.roam) {
+        const owner = c.roster.people.get(v.owner), round0 = owner && c.roamDrive(owner, s0.leg, tt);
+        if (!round0) {
+          const pos = owner && c.personAt(owner, tt, undefined, focus);
+          if (pos && pos.mode === "drive") { Object.assign(base, pos, { moving: true }); out.push(base); }
+          continue;
+        }
+        leg = round0; route = round0.route; key = `${v.id}:${round0.key}`;
+      } else {
+        c._planDeferred = false;
+        try { route = c.legRoute(leg); } catch { route = null; }
+        key = City.legKey(v, leg, tt.day);
+        if (route) { if (this.legRoutes.size > 4000) this.legRoutes.clear(); this.legRoutes.set(v.id, { key, route }); }
+        else { const kept = this.legRoutes.get(v.id); if (kept?.key === key) route = kept.route; }
+      }
+      if (!route || route.length < 1) {
+        // Its route put off to a later step (planMs): where it was a moment ago (view.mjs).
+        const was = !route && c._planDeferred && this.lastCarAt.get(v.id);
+        if (was && tt.ms - was.ms < 2000) { Object.assign(base, { x: was.x, z: was.z, yaw: was.yaw, moving: false, speed: 0 }); out.push(base); }
+        continue;
+      }
+      const dayStart = tt.ms - tt.minute * 60000;
+      const startS = (dayStart + leg.t0 * 60000) / 1000, durS = Math.max(1, (leg.t1 - leg.t0) * 60);
+      const sched = (ts) => Math.max(0, Math.min(1, (ts - startS) / durS)) * route.length;
+      const unsched = (d) => startS + (d / route.length) * durS;
+      const [w, , l] = v.bike ? BIKE_DIMS : VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan;
+      const lagged = sched(tsec - D.delayOf(key));
+      const probe = alongRoute(route, lagged);
+      const off = Math.hypot(probe.x - focus.x, probe.z - focus.z);
+      if (off < SIM_M || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
+        // (Not onto a block already full each way: view.mjs laneGate.)
+        if (!D.stateOf(v.id) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
+        sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: false, bike: Boolean(v.bike) });
+        legOf.set(v.id, { base, route });
+      } else if (lagged >= route.length - 0.5) out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)));
+      else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
+      else {
+        const pos = this.easeToSpots(route, lagged, alongRoute(route, lagged, v.bike ? BIKE_LANE : DRIVE_LANE));
+        Object.assign(base, pos, { moving: true, speed: route.length / durS });
+        out.push(base);
+      }
+    }
+    // Driven by the rules: the player (on foot, or their car) and everyone on foot near are braked for.
+    const obstacles = [], blockers = [];
+    if (this.player.said && !this.player.driving) obstacles.push({ id: "me", x: this.player.x, z: this.player.z, player: true });
+    if (this.player.said && this.player.driving) {
+      const [bw, , bl] = VEHICLE_DIMS.sedan;
+      blockers.push({ x: this.player.x, z: this.player.z, yaw: this.player.yaw, v: this.player.speed, length: bl, width: bw, kind: "your car" });
+    }
+    for (const { pos, e } of this.people) if (!pos.down && Math.abs(pos.x - focus.x) < SIM_M && Math.abs(pos.z - focus.z) < SIM_M) obstacles.push({ id: e.p.id, x: pos.x, z: pos.z });
+    for (const b of this.buses) {
+      if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
+      const [bw, , bl] = VEHICLE_DIMS.bus;
+      blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.dwelling ? 0 : b.speed || 0, length: bl, width: bw, kind: b.dwelling ? "a bus at its stop" : "a bus" });
+    }
+    if (sim.length) {
+      const step = D.step(Math.min(dt || 0.1, 0.1), tsec, sim, obstacles, blockers);
+      for (const r0 of step.cars) {
+        const { base } = legOf.get(r0.id), route = r0.route || legOf.get(r0.id).route;
+        if (r0.arrived) { out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE))); continue; }
+        const pos = this.easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
+        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2, speed: Math.abs(r0.v), braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing), sim: true });
+        out.push(base);
+      }
+    }
+    return out;
+  }
+
+  //: The streets' blocks: each run of street pieces from one junction (or end) to the next, both
+  //: ways, under one id (view.mjs blocksOf).
+  blocksOf() {
+    if (this.blocks) return this.blocks;
+    const S = this.streets, out = { of: new Map(), dir: new Map(), blocks: [] };
+    const nb = (a) => { const s0 = new Set(); for (const e of S.edges[a]) if (e.drive || S.edges[e.to]?.some((x) => x.to === a && x.drive)) s0.add(e.to); return s0; };
+    const deg = new Map(), degOf = (a) => { let d = deg.get(a); if (d === undefined) deg.set(a, d = nb(a).size); return d; };
+    for (let a = 0; a < S.nodes.length; a += 1) {
+      if (degOf(a) === 2 || degOf(a) === 0) continue;
+      for (const b0 of nb(a)) {
+        if (out.of.has(`${a}>${b0}`) || out.of.has(`${b0}>${a}`)) continue;
+        const id = out.blocks.length, keys = [];
+        let prev = a, cur = b0, lanes = 0, guard = 0;
+        for (;;) {
+          const e = S.edges[prev].find((x) => x.to === cur), back = S.edges[cur].find((x) => x.to === prev);
+          lanes = Math.max(lanes, (e || back).lanes || 0);
+          keys.push(`${prev}>${cur}`, `${cur}>${prev}`);
+          out.dir.set(`${prev}>${cur}`, 0); out.dir.set(`${cur}>${prev}`, 1);
+          if (degOf(cur) !== 2 || guard++ > 400) break;
+          const next = [...nb(cur)].find((x) => x !== prev);
+          if (next === undefined || next === a) break;
+          prev = cur; cur = next;
+        }
+        for (const k of keys) out.of.set(k, id);
+        out.blocks.push({ id, lanes });
+      }
+    }
+    return (this.blocks = out);
+  }
+  //: The cars on each block, each way, as the drivers last stepped them (view.mjs blockLoads).
+  blockLoads() {
+    const D = this.drivers, out = new Map();
+    if (!D?.lastLanes) return out;
+    const B = this.blocksOf(), lane = new Map();
+    for (const [key, list] of D.lastLanes) {
+      const id = B.of.get(key);
+      if (id === undefined) continue;
+      const k = `${id}:${B.dir.get(key) || 0}`;
+      out.set(k, (out.get(k) || 0) + list.length);
+      for (const x of list) { const lk = `${k}:${x.lane ?? 0}`, n = (lane.get(lk) || 0) + 1; lane.set(lk, n); if (n > (out.get(`${k}:max`) || 0)) out.set(`${k}:max`, n); }
+    }
+    return out;
+  }
+  //: Whether a car not yet driven near you may come in on ``route`` at ``d``: not onto a block whose
+  //: lanes that way already hold ``lane_block_cap`` cars each (view.mjs laneGate). One turned away
+  //: keeps that leg out of sight; none is turned away within ``lane_gate_near_m`` of you.
+  laneGate(route, d, key, loads, off) {
+    const R = this.R, cap = R.density?.lane_block_cap;
+    if (!cap || !route?.ids) return true;
+    if (this.gatedLegs.has(key)) return false;
+    if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
+    const B = this.blocksOf(), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    let k0 = null;
+    for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
+      const ek = edgeKey(route, i), id = B.of.get(ek);
+      if (id === undefined) continue;
+      const k = `${id}:${B.dir.get(ek) || 0}`, lanes = Math.max(1, B.blocks[id]?.lanes || 1);
+      k0 ??= k;
+      if ((loads.get(k) || 0) >= cap * lanes || (loads.get(`${k}:max`) || 0) >= cap) {
+        if (this.gatedLegs.size > 6000) this.gatedLegs.delete(this.gatedLegs.keys().next().value);
+        this.gatedLegs.set(key, true); this.gate.turned += 1;
+        return false;
+      }
+    }
+    if (k0) loads.set(k0, (loads.get(k0) || 0) + 1);
+    return true;
+  }
+
+  //: A car's way eased in from its kerb spot and out to the next (view.mjs easeToSpots).
+  easeToSpots(route, d, pos, { steered = false } = {}) {
+    const start = route.startSpot && !route.startSpot.lot && !steered ? route.startSpot : null, E0 = EASE_M;
+    const k0 = start && d < E0 ? 1 - d / E0 : 0, k1 = route.endSpot && route.length - d < EASE_M ? 1 - (route.length - d) / EASE_M : 0;
+    const S = k1 > k0 ? route.endSpot : start, k = Math.max(k0, k1);
+    if (!S || k <= 0) return pos;
+    const e = k * k * (3 - 2 * k), E = k1 > k0 ? EASE_M : E0;
+    const de = (k1 > k0 ? 1 : -1) * 6 * k * (1 - k) / E, Lx = S.x - pos.x, Lz = S.z - pos.z;
+    const ux = -Math.sin(pos.yaw ?? 0), uz = -Math.cos(pos.yaw ?? 0), hx = ux + Lx * de, hz = uz + Lz * de;
+    return { ...pos, x: pos.x + Lx * e, z: pos.z + Lz * e, yaw: Math.atan2(-hx, -hz) };
+  }
+
+  //: The buses behind whatever is in their lane and at red lights: late, never slowed by the timetable (view.mjs holdBuses).
+  holdBuses(dt, tsec) {
+    const others = [];
+    for (const v of this.vehicles) if (!v.parked && v.model !== "bike") others.push({ id: v.id, x: v.x, z: v.z, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
+    if (this.player.said && this.player.driving) others.push({ id: "!you", x: this.player.x, z: this.player.z, length: VEHICLE_DIMS.sedan[2] });
+    for (const b of this.buses) others.push({ id: b.id, x: b.x, z: b.z, length: VEHICLE_DIMS.bus[2] });
+    for (const b of this.buses) {
+      if (b.dwelling) continue;
+      const way = wayAhead(b, VEHICLE_DIMS.bus[2], others, this.signalsNear(b, tsec), b.id);
+      const pace = paceFor(way.gap, b.speed || 0), mem = this.busMem.get(b.id) || this.busMem.set(b.id, {}).get(b.id);
+      if (pace < (b.speed || 0) - 0.05 && !letOn(mem, pace < 0.3, dt, /light/.test(way.why || ""))) {
+        this.busLag.set(b.id, (this.busLag.get(b.id) || 0) + lagFor(pace, b.speed, dt));
+        b.heldBy = way.why; b.speed = Math.min(b.speed || 0, pace);
+        continue;
+      }
+      const lag = this.busLag.get(b.id);
+      if (lag) { const left = lag - dt * 0.25; if (left > 0) this.busLag.set(b.id, left); else this.busLag.delete(b.id); }
+    }
+  }
+  signalsNear(at, tsec) {
+    const s = this.streets;
+    if (!this.signalNodes) { this.signalNodes = []; for (let i = 0; i < s.nodes.length; i += 1) if (junctionAt(s, i) === "signal") this.signalNodes.push(i); }
+    const out = [];
+    for (const i of this.signalNodes) {
+      const n = s.nodes[i];
+      if (Math.abs(n.x - at.x) > SERVICE.look_m + 20 || Math.abs(n.z - at.z) > SERVICE.look_m + 20) continue;
+      out.push({ x: n.x, z: n.z, line: TRAFFIC.stop_line_m, light: (bearing) => signalAt(s, i, bearing, tsec) });
+    }
+    return out;
+  }
+
+  //: The game's clock as the HUD shows it.
+  clockAt(ms, tt = this.fleetAt(ms)) {
+    const phase = this.CLOCK.phase(ms);
+    return { real_ms: ms, game_ms: Math.round(tt.gameMs), label: tt.label, hour: round(tt.gameMinute / 60, 1000), day: tt.day, weekday: tt.weekday,
+      night: phase >= 1, rate: round(this.CLOCK.rate(ms), 100), day_minutes: this.CLOCK.dayReal / 60000, night_minutes: this.CLOCK.nightReal / 60000 };
+  }
+
+  //: What Unreal draws: the nearest people and vehicles, in the page's metres (x east, z south;
+  //: ``y`` null: Unreal traces the ground), each with what it needs to pick its mesh and animation.
+  snapshot(ms = this.lastMs ?? this.now(), tt = this.fleetAt(ms)) {
+    const P = this.player, d2 = (q) => (q.x - P.x) ** 2 + (q.z - P.z) ** 2;
+    const clock = this.clockAt(ms, tt), night = clock.night;
+    const people = this.people.map(({ e, pos }) => {
+      const p = e.p, moving = Boolean(pos.moving);
+      return { id: p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+        speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
+        activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
+        role: p.visitor ? (p.kind || "visitor") : p.role || null };
+    }).sort((a, b) => d2(a) - d2(b) || (a.id < b.id ? -1 : 1)).slice(0, LIMITS.people);
+    const vehicles = [];
+    for (const v of this.vehicles) {
+      const body = v.model === "bike" ? { source: "fleet", id: "bike", kind: "bike" } : bodyOf(v.model, v.shade);
+      const moving = Boolean(v.moving);
+      vehicles.push({ id: v.id, x: round(v.x), y: null, z: round(v.z), yaw: round(wrapYaw(v.yaw || 0), 1000), speed: round(v.speed || 0), moving, parked: Boolean(v.parked),
+        kind: v.model, model: body.id, paint: paintHex(v.model, v.shade), plate: v.plate,
+        lights: { head: night && !v.parked, brake: Boolean(v.braking) || (moving && (v.speed || 0) < 0.5), signal: v.signal || 0, reverse: Boolean(v.reversing) } });
+    }
+    for (const b of this.buses) {
+      vehicles.push({ id: b.id, x: round(b.x), y: null, z: round(b.z), yaw: round(wrapYaw(b.yaw || 0), 1000), speed: round(b.speed || 0), moving: Boolean(b.moving && (b.speed || 0) > 0.05), parked: false,
+        kind: "bus", model: "bus", paint: null, plate: null, route: b.route, sign: b.sign, stop: b.dwelling ? b.stopName : null, next: b.nextName || null,
+        lights: { head: night, brake: Boolean(b.dwelling) || Boolean(b.heldBy), signal: 0, reverse: false } });
+    }
+    // (Those moving first, then the parked: a street of parked cars would fill the list.)
+    vehicles.sort((a, b) => Number(a.parked) - Number(b.parked) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
+    return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
+      player: { x: round(P.x), z: round(P.z), said: P.said }, warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
+      counts: { people_near: this.people.length, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
+  }
+}
+
+//: A car's paint as #rrggbb (vehicles.mjs paintOf); a cab's yellow and a patrol car's white (their
+//: liveries' ground: models.mjs LIVERY); null for a model's own (the ambulance's, the bus's).
+export function paintHex(model, shade) {
+  if (LIVERY[model]) return LIVERY[model];
+  if (["ambulance", "bus", "tow_truck"].includes(model)) return null;
+  const p = paintOf(model, shade);
+  return typeof p === "string" && /^#[0-9a-f]{6}$/i.test(p) ? p.toLowerCase() : null;
+}

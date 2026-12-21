@@ -306,7 +306,7 @@ function showDoor(door) {
     surround.rotation.y = hinge.rotation.y;
     const casing = new THREE.Mesh(boxesGeometry([[-C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width + C / 2, (DOOR_HEIGHT_M + C) / 2, C, DOOR_HEIGHT_M + C], [door.width / 2, DOOR_HEIGHT_M + C / 2, door.width, C]]
       .map(([x, y, w, h]) => [w, h, DOOR_SEAT.casing_d_m, x, y, 0, wood, 0.7])), woodDoorMaterial);
-    casing.castShadow = true; surround.add(casing);
+    casing.castShadow = true; casing.userData.surface = "door:wood"; surround.add(casing);
     // (No pad of "wall made good" round it, and none over a window it stands on: the house's own
     // wall runs to its casing, and a window the door could not be moved off is left out of the
     // wall by the shell -- buildHomeShell.)
@@ -489,6 +489,7 @@ function addFrontStair(door, plan) {
   group.position.set(door.cx, 0, door.cz);
   group.rotation.y = Math.atan2(-door.nx, -door.nz);
   group.traverse((o) => { if (o.isMesh) o.renderOrder = INTERIOR_ORDER; });
+  group.userData.surface ??= "inferred:stairs";   // (what the Unreal export names it)
   doorGroup.add(group);
   door.frontStairMesh = group;
   const each = rise / steps;
@@ -557,6 +558,7 @@ function addSideStair(door, plan) {
     box(footSide * near, footSide * (near + tread), street + each * (steps - 1 - k));
   }
   group.traverse((o) => { if (o.isMesh) o.renderOrder = INTERIOR_ORDER; });
+  group.userData.surface ??= "inferred:stairs";   // (what the Unreal export names it)
   doorGroup.add(group);
   door.frontStairMesh = group;
   door.frontStairSurface = (x, z) => {
@@ -621,6 +623,7 @@ function addStoop(door, street, floor, plan = planInwardStoop(door, street, floo
   group.rotation.y = Math.atan2(door.nx, door.nz);
   // Drawn before the doorway portal, which reveals it through the facade.
   group.traverse((o) => { if (o.isMesh) o.renderOrder = INTERIOR_ORDER; });
+  group.userData.surface ??= "inferred:stairs";   // (what the Unreal export names it)
   doorGroup.add(group);
   door.stoop = group;
   // The walker climbs it: the height at a point is the tread it stands on.
@@ -851,6 +854,7 @@ function addGate(door, street) {
     group.add(path);
   }
   group.traverse((o) => { if (o.isMesh) o.renderOrder = INTERIOR_ORDER; });
+  group.userData.surface ??= "fence:gate";   // (what the Unreal export names it)
   doorGroup.add(group);
   const [ex, ez] = at(width / 2, out);
   gateStats.drawn += 1;
@@ -912,6 +916,25 @@ function hideDoor(door) {
   doorsShown.delete(door);
 }
 
+//: Every door drawn at once, not only those near the walker: the Unreal export has no walker,
+//: and a house whose door was never drawn has no opening cut for it, no stoop and no door
+//: (tools/unreal/export_tiles.mjs). ``near(x, z)`` limits it to the tiles exported.
+window.kerbsideDoors = {
+  group: doorGroup,
+  showAll(near = null) {
+    let shown = 0;
+    for (const bucket of footprintGrid.values()) {
+      for (const entry of bucket) {
+        for (const door of entry.doors || []) {
+          if (door.mesh || (near && !near(door.cx, door.cz))) continue;
+          showDoor(door);
+          if (door.mesh) shown += 1;
+        }
+      }
+    }
+    return shown;
+  },
+};
 function doorsNear(x, z, reach) {
   const found = [];
   const seen = new Set();

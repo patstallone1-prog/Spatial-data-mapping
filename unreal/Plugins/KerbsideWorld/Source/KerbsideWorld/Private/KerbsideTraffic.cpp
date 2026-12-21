@@ -331,7 +331,7 @@ bool AKerbsideTraffic::ExitCar(APlayerController* Player)
 void AKerbsideTraffic::DriveByKeys(APlayerController* Player)
 {
     AWheeledVehiclePawn* Car = Driven.Get();
-    if (GFrameCounter != EnteredFrame && Player->WasInputKeyJustPressed(EKeys::E)) { ExitCar(Player); return; }
+    if (GFrameCounter != EnteredFrame && Player->WasInputKeyJustPressed(EKeys::Enter)) { ExitCar(Player); return; }
     UChaosVehicleMovementComponent* Move = Car ? Car->GetVehicleMovementComponent() : nullptr;
     if (!Move) return;
     const auto Down = [Player](const FKey& A, const FKey& B) { return Player->IsInputKeyDown(A) || Player->IsInputKeyDown(B) ? 1.f : 0.f; };

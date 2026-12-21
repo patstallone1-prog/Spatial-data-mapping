@@ -258,6 +258,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.replace_existing = False
     task.save = True
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    share_pictures(folder)
     available = {name[len("inside:"):]: n for name, n in manifest.get("surfaces", {}).items() if name.startswith("inside:")}
     placed = 0
     for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
@@ -287,7 +288,98 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     return placed
 
 
+#: An import in parts, each its own Unreal process (tools/unreal/import_world.py), so a whole
+#: city is not held in one: a 16 GB Mac filled its disk with swap at 10-19 tiles in one process.
+#:   all     one process does everything (the default, as before)
+#:   start   makes the map: sky, ground volumes; no tiles
+#:   tiles   opens the map, adds the tiles in KERBSIDE_TILES ("ix:iz;ix:iz"), saves it
+#:   finish  opens the map, places what spans the city (water, traffic, people, the spawn),
+#:           saves it, makes it the default and writes the report from the parts'
+PHASES = ("all", "start", "tiles", "finish")
+
+
+def import_phase() -> str:
+    phase = os.environ.get("KERBSIDE_IMPORT_PHASE", "all")
+    if phase not in PHASES:
+        raise ValueError(f"KERBSIDE_IMPORT_PHASE must be one of {PHASES}")
+    return phase
+
+
+def phase_tiles(manifest: dict, phase: str, asked: str | None) -> list[dict]:
+    """The manifest's tiles this process imports."""
+    if phase in ("start", "finish"):
+        return []
+    if phase == "all" or not asked:
+        if phase == "tiles":
+            raise ValueError("KERBSIDE_IMPORT_PHASE=tiles needs KERBSIDE_TILES")
+        return list(manifest["tiles"])
+    want = {k.strip() for k in asked.split(";") if k.strip()}
+    chosen = [t for t in manifest["tiles"] if f"{t['ix']}:{t['iz']}" in want]
+    missing = want - {f"{t['ix']}:{t['iz']}" for t in chosen}
+    if missing:
+        raise ValueError(f"Tiles not in the manifest: {sorted(missing)}")
+    return chosen
+
+
+#: The numbers a batch adds up, merged by the finishing process (merge_parts).
+SUMMED = ("meshes", "static_colliders", "room_meshes", "foliage_material_slots", "grass_clumps", "meshes_kept_dry")
+
+
+def merge_parts(parts: list[dict]) -> dict:
+    """One report from the batches': sums, the bounds that hold them all, the first spawn, and
+    every tile's audit (a tile imported twice is an error)."""
+    out = {k: 0 for k in SUMMED}
+    out.update({"collision_triangle_audit": [], "lo": [math.inf] * 3, "hi": [-math.inf] * 3, "spawn_gltf_m": None,
+                "sections": {}})
+    seen = set()
+    for part in parts:
+        for k in SUMMED:
+            out[k] += part.get(k, 0)
+        for audit in part.get("collision_triangle_audit", []):
+            if audit["tile"] in seen:
+                raise ValueError(f"{audit['tile']} imported twice")
+            seen.add(audit["tile"])
+            out["collision_triangle_audit"].append(audit)
+        out["lo"] = [min(a, b) for a, b in zip(out["lo"], part.get("lo", out["lo"]), strict=True)]
+        out["hi"] = [max(a, b) for a, b in zip(out["hi"], part.get("hi", out["hi"]), strict=True)]
+        out["spawn_gltf_m"] = out["spawn_gltf_m"] or part.get("spawn_gltf_m")
+        for name, section in (part.get("sections") or {}).items():
+            out["sections"].setdefault(name, []).append(section)
+    return out
+
+
+def parts_dir() -> Path:
+    return Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation" / f"import-parts-{MAP_NAME}"
+
+
+#: Where the page's pictures live once imported: one texture a picture (the exporter names each
+#: by its pixels, kx_<hash>), shared by every tile that shows it.
+PICTURES = "/Game/KerbsideRuntime/Pictures"
+PICTURE_NAME = re.compile(r"kx_[0-9a-f]{16}")
+
+
+def share_pictures(folder: str) -> dict:
+    """Each picture a tile brought moved to PICTURES, or, when another tile already brought it,
+    the tile's copy folded into that one (its materials pointed there) and deleted."""
+    moved = folded = 0
+    for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        found = PICTURE_NAME.search(asset_path.rsplit("/", 1)[-1])
+        if not found:
+            continue
+        asset = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if not isinstance(asset, unreal.Texture):
+            continue
+        shared = f"{PICTURES}/{found.group(0)}"
+        if unreal.EditorAssetLibrary.does_asset_exist(shared):
+            if unreal.EditorAssetLibrary.consolidate_assets(unreal.EditorAssetLibrary.load_asset(shared), [asset]):
+                folded += 1
+        elif unreal.EditorAssetLibrary.rename_asset(asset_path, shared):
+            moved += 1
+    return {"moved": moved, "folded": folded}
+
+
 def main() -> None:
+    phase = import_phase()
     path, fetched = manifest_path()
     manifest = validate_manifest(path)
     reuse = os.environ.get("KERBSIDE_REUSE_IMPORTED_REVISION", "")
@@ -299,7 +391,11 @@ def main() -> None:
     # against the hashes Kerbside published for it instead: the plugin carries no page.
     if not fetched and hashlib.sha256(page.read_bytes()).hexdigest() != manifest["renderer_sha256"]:
         raise ValueError("Renderer changed after tile export; re-export before importing")
-    if unreal.EditorAssetLibrary.does_asset_exist(LEVEL):
+    tiles = phase_tiles(manifest, phase, os.environ.get("KERBSIDE_TILES"))
+    opening = phase in ("tiles", "finish")
+    if opening and not unreal.EditorAssetLibrary.does_asset_exist(LEVEL):
+        raise RuntimeError(f"{LEVEL} does not exist; run KERBSIDE_IMPORT_PHASE=start first")
+    if not opening and unreal.EditorAssetLibrary.does_asset_exist(LEVEL):
         raise RuntimeError(f"{LEVEL} exists; refusing to replace a saved map. Use a new revision path.")
     yaw = import_probe()
     # All failures before this point are non-mutating. The user's currently open world
@@ -308,13 +404,19 @@ def main() -> None:
     import ground_setup
     import streaming_setup
     # A World Partition map (streaming_setup) unless KERBSIDE_WORLD_PARTITION=0.
-    if not streaming_setup.new_level(levels, LEVEL):
+    if opening:
+        if not levels.load_level(LEVEL):
+            raise RuntimeError(f"Could not open {LEVEL}")
+        # (A World Partition map keeps each actor in its own file: a batch adds its tiles' actors
+        # and saves them without loading the others -- which a commandlet cannot always do.)
+    elif not streaming_setup.new_level(levels, LEVEL):
         raise RuntimeError("Could not create dedicated Kerbside map")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    scene = actors.spawn_actor_from_class(unreal.KerbsideCelestialSky, unreal.Vector(0, 0, 0))
-    scene.set_actor_label("Kerbside — Epic Celestial Vault, San Francisco live clock")
-    scene.sync_clock()
-    scene.apply_weather()
+    if not opening:
+        scene = actors.spawn_actor_from_class(unreal.KerbsideCelestialSky, unreal.Vector(0, 0, 0))
+        scene.set_actor_label("Kerbside — Epic Celestial Vault, San Francisco live clock")
+        scene.sync_clock()
+        scene.apply_weather()
     meshes, colliders, room_meshes = 0, 0, 0
     collision_audit = []
     physics = {}
@@ -328,7 +430,9 @@ def main() -> None:
     lo, hi = [math.inf] * 3, [-math.inf] * 3
     kept_dry = 0
     # Ground and paint through the ground RVT, Nanite by surface (ground_setup); HLOD layers.
-    ground = ground_setup.Ground(manifest, actors, archetype, blocks)
+    ground = ground_setup.Ground(manifest, actors, archetype, blocks, place=not opening)
+    import surfaces_setup
+    skins = surfaces_setup.Surfaces()
     streaming = streaming_setup.Streaming()
     # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
     import cesium_setup
@@ -341,7 +445,8 @@ def main() -> None:
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
     extras_by_tile = {}
     spawn = None
-    for tile in manifest["tiles"]:
+    pictures = {"moved": 0, "folded": 0}
+    for tile in tiles:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}"
         source = (path.parent / tile["file"]).resolve()
@@ -353,6 +458,8 @@ def main() -> None:
             task.replace_existing = False
             task.save = True
             unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+            for k, v in share_pictures(folder).items():
+                pictures[k] += v
         imported = []
         for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
             asset = unreal.EditorAssetLibrary.load_asset(asset_path)
@@ -426,6 +533,8 @@ def main() -> None:
             tile_actors.append((actor, surfaces))
             streaming.assign(actor, [k["id"] for k in kinds], layer)
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
+            # What is left in the tile's own glTF materials: vertex colour x picture x tint.
+            skins.dress(component, surfaces)
             unreal.EditorAssetLibrary.save_loaded_asset(mesh)
             meshes += 1
             colliders += int(blocking)
@@ -455,6 +564,31 @@ def main() -> None:
         vegetation.plant(actors, tile, extras, tile_actors)
         if spawn is None and tile.get("spawn_gltf_m"):
             spawn = tile["spawn_gltf_m"]
+    part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
+            "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
+            "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
+            "sections": {"ground_rvt": ground.report(), "surfaces": skins.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
+                         "interiors": interiors.report(), "pictures": pictures}}
+    if phase in ("start", "tiles"):
+        streaming.finish(actors)
+        if not levels.save_current_level():
+            raise RuntimeError(f"Saving {LEVEL} failed")
+        parts = parts_dir()
+        parts.mkdir(parents=True, exist_ok=True)
+        name = "start" if phase == "start" else "tiles-" + hashlib.sha1(";".join(sorted(f"{t['ix']}:{t['iz']}" for t in tiles)).encode()).hexdigest()[:10]
+        (parts / f"{name}.json").write_text(json.dumps(part, indent=1) + "\n")
+        unreal.log(f"Kerbside import {phase}: {len(tiles)} tiles into {LEVEL}")
+        return
+    sections = {}
+    if phase == "finish":
+        merged = merge_parts([json.loads(f.read_text()) for f in sorted(parts_dir().glob("*.json"))])
+        meshes, colliders, room_meshes = merged["meshes"], merged["static_colliders"], merged["room_meshes"]
+        foliage_slots, grass_clumps, kept_dry = merged["foliage_material_slots"], merged["grass_clumps"], merged["meshes_kept_dry"]
+        collision_audit, lo, hi, spawn, sections = merged["collision_triangle_audit"], merged["lo"], merged["hi"], merged["spawn_gltf_m"], merged["sections"]
+        if len(collision_audit) != len(manifest["tiles"]):
+            raise RuntimeError(f"{len(collision_audit)} of {len(manifest['tiles'])} tiles imported; finish refused")
+        for tile in manifest["tiles"]:
+            extras_by_tile[(tile["ix"], tile["iz"])] = lighting_setup.tile_extras(tile, path.parent)
     if colliders == 0 or spawn is None:
         raise RuntimeError("No world collision or supported road spawn; refusing release")
     # The wet film over everything the rain reaches, a little beyond the tiles.
@@ -466,6 +600,14 @@ def main() -> None:
     # Chaos vehicle traffic on the lanes (cars_setup.py: City Sample's and the template's cars).
     import cars_setup
     traffic = cars_setup.place(actors, world_now, manifest, path.parent)
+    # The app's own people, traffic and economy, run by the sidecar (server/live) and drawn here
+    # (AKerbsideLiveCity, live_city_setup.py): its models imported once, then the actor placed.
+    import live_city_setup
+    live = {"enabled": False, "reason": "KerbsideWorld built without AKerbsideLiveCity"}
+    if live_city_setup.available():
+        made = live_city_setup.import_models()
+        live_city_setup.write_config(made["models"], made["kinds"], yaw)
+        live = live_city_setup.place_live_city(world_now, import_yaw=yaw)
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
     import water_setup
@@ -497,7 +639,8 @@ def main() -> None:
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
               "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
-              "crowd": crowd, "traffic": traffic, "cesium": globe, "water": water.report(),
+              "pictures": pictures, "import_phase": phase, "batches": sections,
+              "crowd": crowd, "traffic": traffic, "live_city": live, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
                                             unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),
               "object_catalogue": {"version": CATALOGUE["version"], "physical_materials": sorted(physics),

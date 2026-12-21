@@ -181,7 +181,8 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
     # pictures never read (Node draws none, and they held gigabytes).
     assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.volume - a.volume)" in source
-    assert 'name: "kerbside_no_pictures"' in source
+    # Pictures are kept now (each named by its pixels, kx_<hash>), not dropped.
+    assert "function exportedPicture(" in source and "kx_" in source
     # A shop's stand-in backdrop out where its real room is laid out (the page hides it there),
     # back in where it is not; a shop's glass exported see-through.
     assert "back.userData.exportSkip = true" in shells and "cut(e.exportBackdrop, null, tile)" in rooms
@@ -201,7 +202,8 @@ def test_importer_wires_the_city_life_modules():
                  "interiors.dress_windows(component, surfaces, tile)", "crowd_setup.place(actors, world_now",
                  "cesium_setup.place(actors, manifest)"):
         assert call in source, call
-    assert source.index("crowd_setup.place(") < source.index("levels.save_current_level()")
+    # (The crowd is placed in the import's finish, before that part's own save.)
+    assert source.index("crowd_setup.place(") < source.rindex("levels.save_current_level()")
     streaming = (UNREAL / "streaming_setup.py").read_text()
     assert "lamps |trees |rooms |spots" in streaming
 

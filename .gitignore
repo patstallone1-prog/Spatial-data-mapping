@@ -185,3 +185,7 @@ supabase/.temp/
 
 # GlobalBuildingAtlas cut to the regions (scripts/fetch_gba_heights.py): CC BY-NC heights, not committed
 data/gba/
+
+# The Unreal live-city sidecar: its district cache and its own economy (secret, device key, world).
+server/live/cache/
+server/live/state/

@@ -57,6 +57,20 @@ def lint_owned(path: str) -> bool:
 
 RULES = [
     (["tools/build_city_interior_envelopes.mjs"], ["tests/city_interior_server.test.mjs"]),
+    # Unreal kept up to date with main: the update pass, its batch export, its installer, and the
+    # engine finder they share.
+    (
+        ["tools/unreal/auto_update.py", "tools/unreal/export_world.py",
+         "tools/unreal/install_auto_update.py", "tools/unreal/engine_paths.py"],
+        ["tests/test_unreal_auto_update.py", "tests/test_unreal_one_click.py"],
+    ),
+    # The whole city in Unreal: the phased import, its surfaces and pictures, the walker's keys.
+    (
+        ["tools/unreal/import_world.py", "tools/unreal/surfaces_setup.py", "tools/unreal/unpack_models.mjs",
+         "tools/unreal/setup_world.py", "tools/unreal/ground_setup.py", "tools/unreal/export_tiles.mjs",
+         "tools/unreal/package_plugin.py", "unreal/Plugins/KerbsideWorld/Source/**"],
+        ["tests/test_unreal_full_world.py", "tests/test_unreal_one_click.py", "tests/test_unreal_city_life.py"],
+    ),
     (
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],
@@ -108,6 +122,11 @@ RULES = [
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.
     (["tools/spawn-kit/home.mjs", "tools/spawn-kit/pieces/*"], ["tests/city_clean_spawn_1221.test.mjs", "tests/test_spawn_library.py"]),
+    # The live city for Unreal (docs/146): the sidecar runs the page's city in Node, the plugin's C++
+    # and the editor script that sets it up are read as text or with a stand-in for ``unreal``.
+    (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/test_unreal_live_city.py"]),
+    (["tools/unreal/live_city_setup.py", "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideLiveCity.*",
+      "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/KerbsideWorld.Build.cs"], ["tests/test_unreal_live_city.py"]),
 ]
 #: Files a module reads by directory rather than by name: a change to one of them is a change to
 #: each module named here, and selects those modules' consumers. The page's shell and module
