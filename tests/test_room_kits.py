@@ -6,7 +6,14 @@ from shapely.geometry import LineString, box
 
 from smc.interiors.inference.catalog import Catalog
 from smc.interiors.inference.furnish import RoomFurnisher
-from smc.interiors.inference.room_kits import KIT_NAMES, KITS, by_kit, choose_kit, clear_size, fitting_kits
+from smc.interiors.inference.room_kits import (
+    KIT_NAMES,
+    KITS,
+    by_kit,
+    choose_kit,
+    clear_size,
+    fitting_kits,
+)
 from smc.interiors.inference.style import house_style
 
 
