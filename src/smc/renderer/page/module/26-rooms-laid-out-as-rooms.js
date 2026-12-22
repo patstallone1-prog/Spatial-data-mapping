@@ -1423,6 +1423,18 @@ function buildInterior(entry) {
     doorSpecs: [...interiorDoorSpecs.values()].map((spec) => ({ ...spec })),
     plan: `${plan.src === "resplan" ? "ResPlan dwelling" : "Swiss Dwellings building"} ${plan.id}${nx * ny > 1 ? ` ×${nx * ny}` : ""} (${source.license || ""})` };
   interiorsBuilt.add(entry);
+  kbRoomsBackdrop(entry);
+}
+
+//: The stand-in room a storefront has behind its glass (storefront-renderer.mjs drawBackdrop: a
+//: counter, white stands with boxes on them) is there only while the building has no rooms of its
+//: own, nor one of the city's (``cityRoom``): it stood among the real ones, a row of coloured
+//: boxes in the middle of a living room (docs/148).
+function kbRoomsBackdrop(entry) {
+  entry.way._roomsIn = Boolean(entry.interior || entry.cityRoom);
+  const back = typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(entry.way)?.getObjectByName("store-backdrop") : null;
+  if (back) back.visible = !entry.way._roomsIn;
+  return Boolean(back);
 }
 
 // Captured on opening the editor, never on the render loop. The snapshot stays
@@ -1507,6 +1519,7 @@ function removeInterior(entry) {
   });
   entry.interior = null;
   interiorsBuilt.delete(entry);
+  if (typeof kbRoomsBackdrop === "function") kbRoomsBackdrop(entry);
   if (typeof syncPlainRooms === "function") syncPlainRooms(entry);
   // The furniture files no house draws now are let go a little later (module 23).
   if (typeof sweepGeneratedInteriorAssets === "function" && !removeInterior.sweep)

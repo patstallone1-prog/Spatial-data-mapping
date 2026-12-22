@@ -1052,7 +1052,7 @@ function setAppMode(mode, chosen = false) {
       // shops round the walker, view.mjs previewShops): true where it has one.
       showFittedShop: id => { const g = cityShopGuest(id); return g ? g.api.cityShop.show(id) : kbShowFittedShop(id); },
       // (The stand-in room behind a shop's glass gives way to its real one, and comes back when that goes.)
-      shopBackdrop: (id, on) => { if (!cityShopGuest(id)) kbShopBackdrop(id, on); },
+      shopBackdrop: (id, on) => { const g = cityShopGuest(id); if (g) g.api.cityShop.backdrop?.(id, on); else kbShopBackdrop(id, on); },
       // The building whose fitted interior the walker is in (module 24's enteredEntry), by id.
       insideFitted: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null)
         || (activeGuest?.ready && activeGuest.api.cityShop ? activeGuest.api.cityShop.inside() : null),

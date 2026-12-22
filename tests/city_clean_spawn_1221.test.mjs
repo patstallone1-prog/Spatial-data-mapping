@@ -156,3 +156,18 @@ test("the kit index is what tools/spawn-kit/home.mjs exports, every piece named 
   }
   assert.match(fs.readFileSync(new URL("../tools/spawn-kit/pieces/kerbhome.js", import.meta.url), "utf8"), /FRAME/);
 });
+
+test("a shop front's stand-in room is gone while the building has rooms, and back when they go", () => {
+  const M26 = read("26-rooms-laid-out-as-rooms.js"), at = M26.indexOf("function kbRoomsBackdrop");
+  const back = { visible: true }, way = { osm_id: 1 }, drawn = new Map([[way, { getObjectByName: () => back }]]);
+  const fn = Function("storeExteriorDrawn", `${M26.slice(at, M26.indexOf("\n}\n", at) + 3)}; return kbRoomsBackdrop;`)(drawn);
+  const entry = { way, interior: {} };
+  fn(entry); assert.equal(back.visible, false);
+  entry.interior = null; fn(entry); assert.equal(back.visible, true);
+  entry.cityRoom = true; fn(entry); assert.equal(back.visible, false);
+  // Asked in every place rooms come and go, of the region that holds the building.
+  assert.match(M26, /interiorsBuilt\.delete\(entry\);\n  if \(typeof kbRoomsBackdrop/);
+  assert.match(read("23-pins-1-2-and-3.js"), /entry\.interior = interior;\n    kbRoomsBackdrop\(entry\);/);
+  assert.match(M12, /feature\._roomsIn/);
+  assert.match(read("30-the-living-city.js"), /cityShop\.backdrop\?\.\(id, on\)/);
+});

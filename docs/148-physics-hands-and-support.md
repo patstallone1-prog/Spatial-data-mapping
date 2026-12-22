@@ -72,3 +72,10 @@ bar), eat it, throw it or give it.
 * Unpacking or taking apart something with several things in it leaves them at your feet, but one.
 * Each thing says where it goes before you take it: "goes in your inventory" or "carried in your hands".
 * Food you had in the inventory before this is in one bag in your hands. Nothing is lost.
+
+## The stand-in shop room
+
+A storefront has a flat stand-in room behind its glass (a counter, white stands with coloured boxes)
+until the building's own rooms are built. In the attached region (the whole Marina in City mode) nothing
+ever took it away, so it stood among the real furniture of any building with a shop front. It now goes
+when the building's rooms come and returns when they go (`kbRoomsBackdrop`, module 26), whoever built them.
