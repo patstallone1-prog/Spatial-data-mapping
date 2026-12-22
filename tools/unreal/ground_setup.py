@@ -345,6 +345,10 @@ return float4(Own * (1.0 - share) + Rvt * over, saturate(rough));
 BESIDE_HLSL = f"return max({HEIGHT_TEXEL_CM}, 0.75 * max(length(ddx(W.xy)), length(ddy(W.xy))));"
 
 
+def enabled() -> bool:
+    return os.environ.get("KERBSIDE_GROUND_RVT", "1") != "0"
+
+
 def ground_blend(own, paint, own_rough, paint_rough, z, heights, nz, opacity):
     """GROUND_HLSL in Python: (colour, roughness) a ground pixel draws under paint of ``opacity``,
     read as the texture holds it (its colour and roughness over an empty texel's)."""

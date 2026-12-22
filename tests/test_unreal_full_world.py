@@ -390,3 +390,24 @@ console.log(JSON.stringify({ other, cut, left: [...prim.getIndices().getArray()]
     finally:
         script.unlink()
     assert out == {"other": 0, "cut": 1, "left": [1, 3, 2], "y": [0, -0.012, -0.012, 0]}
+
+
+def test_no_unreal_script_uses_a_name_it_does_not_have():
+    # They run only inside Unreal, minutes into an import: a name lost in an edit is found here.
+    import builtins
+    import dis
+    import types
+
+    def codes(code):
+        yield code
+        for const in code.co_consts:
+            if isinstance(const, types.CodeType):
+                yield from codes(const)
+    lost = []
+    for path in sorted((ROOT / "tools/unreal").glob("*.py")):
+        top = compile(path.read_text(), str(path), "exec")
+        every = [(code, i) for code in codes(top) for i in dis.get_instructions(code)]
+        have = {i.argval for code, i in every if i.opname == "STORE_GLOBAL" or (code is top and i.opname == "STORE_NAME")}
+        have |= set(dir(builtins)) | {"__file__", "__annotations__", "__conditional_annotations__"}
+        lost += [f"{path.name}: {i.argval}" for _, i in every if i.opname in ("LOAD_GLOBAL", "LOAD_NAME") and i.argval not in have]
+    assert not lost, lost
