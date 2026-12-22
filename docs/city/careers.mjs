@@ -152,12 +152,15 @@ export function jobBoard(R, st, openings, { now = 0, top = 3 } = {}) {
     const pay = rung ? rung.pay : o.pay, short = rung ? unmet(R, st.career, o.role, rung) : null;
     const barred = convicted && (checks.roles || []).includes(o.role);
     const known = hoursIn(st.career, ladder.family), family = familyName(R, ladder.family);
+    // (At a door with a game, what you are taken on as is the best your hours reach, whichever seat
+    // stands empty: said, and what the place is ranked by.)
+    const best = rung && !barred && !yours && (short || o.portal) ? bestRung(R, st.career, o.role) : null;
+    const start = best && best.id !== rung.id ? best : null, get = start && !short ? start.pay : pay;
     // (More than you earn is half as far off as less.)
-    const off = target ? (pay >= target ? (pay - target) / target / 2 : (target - pay) / target) : 0;
+    const off = target ? (get >= target ? (get - target) / target / 2 : (target - get) / target) : 0;
     const fit = [];
     if (known >= 0.1) fit.push(`You have ${hoursText(known)} h of ${family}`);
-    if (st.job && !yours && pay > st.job.pay) fit.push(`${R.fmt(pay - st.job.pay)} an hour more than you earn`);
-    const start = short && !barred ? bestRung(R, st.career, o.role) : null;
+    if (st.job && !yours && get > st.job.pay) fit.push(`${R.fmt(get - st.job.pay)} an hour more than you earn`);
     const row = { key, role: o.role, rank: rung?.id || null, title: rung ? rung.title : o.title || spec.title, pay, place: o.pl, label: o.label, d: o.d || 0, open: o.open || 1,
       shifts: o.shifts || null, spec, portal: Boolean(o.portal), opening: o.opening || null, yours, qualifies: !short && !barred,
       need: rung ? (rung.hours ? { hours: rung.hours, have: known, what: family } : rung.any ? { hours: rung.any, have: hoursAll(st.career), what: "work of any kind" } : null) : null,
@@ -167,8 +170,13 @@ export function jobBoard(R, st, openings, { now = 0, top = 3 } = {}) {
     seen.set(key, row); out.push(row);
   }
   out.sort((a, b) => Number(b.yours) - Number(a.yours) || Number(b.qualifies) - Number(a.qualifies) || (a.qualifies ? b.score - a.score : a.left - b.left || b.score - a.score) || a.d - b.d);
-  let n = 0;
-  for (const r of out) r.group = r.yours ? "yours" : !r.qualifies ? "later" : n++ < top ? "top" : "open";
+  // (The best fits are different jobs: three cafés wanting the same thing would be one idea.)
+  const best = new Set();
+  for (const r of out) {
+    const pick = !r.yours && r.qualifies && best.size < top && !best.has(r.title);
+    if (pick) best.add(r.title);
+    r.group = r.yours ? "yours" : !r.qualifies ? "later" : pick ? "top" : "open";
+  }
   return out;
 }
 

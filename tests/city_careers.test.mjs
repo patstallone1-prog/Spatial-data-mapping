@@ -252,13 +252,15 @@ test("the board: what you can start, nearest your wage and what you know, first;
     o("cook", "line_cook", "far", 900), o("cook", "line_cook", "near", 100), o("cook", "line_cook", "k1", 10), { role: "cook", opening: "o1", title: "Grill cook", pay: m(27), pl: { id: "z" }, d: 200, label: "Ben's" }]);
   assert.equal(rows[0].yours, true);
   // (They could be a sous chef: the grill cook's pay is nearer that than a line cook's.)
-  assert.deepEqual(rows.filter((r) => r.group === "top").map((r) => r.place.id), ["z", "near", "far"]);
+  assert.deepEqual(rows.filter((r) => r.group === "top").map((r) => r.place.id), ["z", "near", "b"], "three different jobs");
   const chef = rows.find((r) => r.place.id === "a");
   assert.equal(chef.qualifies, false); assert.equal(chef.group, "later");
   assert.match(chef.why, /Head chef needs 50 hours of cooking: you have 30/);
   assert.deepEqual([chef.need.hours, chef.need.have], [50, 30]); assert.equal(chef.start.title, "Sous chef");
   assert.equal(rows.find((r) => r.place.id === "c").open, 2, "two seats of one rung are one row");
   assert.equal(rows.find((r) => r.place.id === "g").start.title, "Lube technician and helper");
+  const wash = jobBoard(R, st, [o("cook", "dishwasher", "p", 50, { portal: true })])[0];
+  assert.equal(wash.pay, m(19.66)); assert.equal(wash.start.title, "Sous chef", "what the door would take you on as");
   assert.ok(rows.findIndex((r) => r.place.id === "a") < rows.findIndex((r) => r.place.id === "g"), "the nearest reached first");
   assert.equal(hoursText(0.05), "0"); assert.equal(hoursText(9.99), "9.9"); assert.equal(hoursText(49.99), "49");
 });

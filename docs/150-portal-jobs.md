@@ -84,7 +84,7 @@ next one. A game hour is about three real minutes on average, so a thousand is a
 ## The board
 
 Phone → Assets → Jobs (`jobBoard` in `careers.mjs`). It lists the seats nobody holds in the city's own
-ledger of jobs (`staffing.mjs`) and the openings players' businesses post. First the three best fits
+ledger of jobs (`staffing.mjs`) and the openings players' businesses post. First the three best fits, each a different job
 (nearest what you earn or could earn, then the work you know, then distance), then the rest open to
 you, then those that ask for more hours. Each has the pay, the place, how far, the hours asked and
 yours, and a button to show it on the map. A job with no game is started at the place, from its row.
