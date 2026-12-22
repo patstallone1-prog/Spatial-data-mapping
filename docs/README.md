@@ -44,7 +44,7 @@ physics plan · 90 dressed interiors and the physics ring
 76 frame freezes (11-27) · 93 frame hitches and the audit (12-01) · 108 frame cost on 12-05
 
 ## The living city: people, money, law
-150 doors into work: customer or employee, hours, milestones, the jobs board ·
+149 carrying in the hand · 150 doors into work: customer or employee, hours, milestones, the jobs board ·
 37 business, legal and careers plan · 39 messages · 40 NPC intent plan · 41 objects and commerce ·
 42 game clock and night · 43 ad media and bike racks · 45 city server · 45 login · 46 credit, books,
 voices · 47 kitchen game · 49 proxy light and NPC minds · 51 near-ring people · 54 shopping in person

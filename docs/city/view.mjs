@@ -58,6 +58,7 @@ import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
+import { createUseHold } from "./use-hold.mjs";
 import { TOOLS as TOOL_VERBS, affordances, hintChips, steady } from "./affordances.mjs";
 import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
@@ -2813,15 +2814,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: The meals waiting on their tables (food.mjs).
   const served = createServing({ THREE, R, add: (g) => group.add(g), makeDish: (item) => makeDish(THREE, R, item), tables: () => tablesHere(), seats: () => seatsHere(), inventory: () => self()?.inventory || {}, notify: (t) => notify(t) });
   //: A click on your meal: sat down at its place (the seat nearest its plate) with it in front of
-  //: you, and eating begins with a right click (or a click on it). No seat: the plate taken up in the
-  //: hand, eaten standing.
+  //: you, and eating is the right button held (or the food pressed and held). No seat: the plate
+  //: taken up in the hand, eaten standing.
   function sitToMeal(m) {
     const seat = served.seatOf(m);
     // The one being eaten once you are at it (marked on the way, the walk from across the room
     // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
     if (seat) {
-      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
-    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Hold right click to eat.`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Hold right click to eat."); });
   }
   //: ``item`` into your hand now (the city told; the bar follows).
   function holdItem(item, tries = 0) {
@@ -5670,6 +5671,7 @@ diffuseColor.rgb *= kbCloth;`);
     // What is in the hand to eat or drink: held as it is held, eaten as U says.
     const inHand = self()?.hands || null;
     eatPlay.sync(inHand && R.items[inHand]?.kind === "prepared_food" && !car.active && !car.riding && !climbPlay.busy ? inHand : null);
+    stepUseHold();
     eatPlay.step(dt);
     if (pose.kind && pose.step) {
       // The step in (stepInFor): the lead foot forward over step_s, the body going with it; then
@@ -5872,7 +5874,9 @@ diffuseColor.rgb *= kbCloth;`);
     bone.quaternion.premultiply(qPar.clone().invert().multiply(qRot).multiply(qPar));
   }
   const ease = (t) => t * t * (3 - 2 * t);
-  function afterPose() {
+  //: Something carried on the walker: from the bag, off a shelf, or to eat.
+  const handsFull = () => Boolean(eatPlay.active || (heldMesh && !heldHidden) || handProduct.mesh);
+  function afterPose(dt = 1 / 60) {
     if (!ctx.avatar.visible) return;
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
@@ -5901,7 +5905,7 @@ diffuseColor.rgb *= kbCloth;`);
       return;
     }
     // Food or a drink in hand: held as it is held, raised to the mouth (eat-play.mjs).
-    if (eatPlay.pose()) return;
+    if (eatPlay.pose(dt)) return;
     const B = rigBones(), p = self();
     const hold = p?.hands && !heldHidden ? physOf(R, p.hands).hold : null;
     const fwd = (b, a) => turn(b, -1, 0, 0, a);
@@ -6086,14 +6090,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
+    // The mouth wiped (Kimodo's WipeMouth): its last frames bend the wrist right back on itself.
+    if (ctx.moveActive?.() === "WipeMouth") grip.easeWrists();
     // (A planned grip says which of these the arms start from; it then takes them to the thing.)
     const productGrip = !hold && handProduct.mesh?.userData.grip && handProduct.mesh.parent === ctx.avatar;   // (a shop's product in the hand)
     const planned = (hold && heldMesh?.userData.grip) || productGrip ? grip.holdKind() : null, carry = planned || hold;
+    // (Carried by its plan: the arm from the clip itself, carry.mjs.)
+    if (planned) { if (grip.pose(B, { dt })) return; }
     if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
     else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
     else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
     else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
-    if ((hold && heldMesh?.userData.grip) || productGrip) { grip.pose(B); return; }
+    if (planned) return;
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -6509,7 +6517,12 @@ diffuseColor.rgb *= kbCloth;`);
     const h = aim.kind === "person" ? 1.35 : aim.kind === "car" ? aim.y : aim.t.nature ? 1.2 : 0.75;
     return { arm: Math.max(0.5, Math.min(2.1, Math.PI / 2 + Math.atan2(h - SHOULDER_M, Math.max(0.45, aim.d)))) };
   }
-  //: U (or a right click): use what you hold -- eat, drink, take, wear or take off.
+  //: U (or a right click) on the page (module 22's contextmenu): nothing by itself -- it comes as
+  //: the button goes down on a Mac, before anyone can tell a use from a look round. The button's own
+  //: hold decides (useHold): held still, food is eaten while it is; tapped, a thing is used.
+  function useByMouse() { if (!useHold.busy(performance.now())) useSelected(); }
+  //: A use asked for outright (a tapped right click, a chip, a button of the panel): take, wear or
+  //: take off; of food or drink, one mouthful.
   async function useSelected() {
     const p = self();
     if (!p || car.active) return;
@@ -6519,7 +6532,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
     // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
     if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
-    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
+    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.once(); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
     notify(it.wear ? (r.wearing ? `Wearing the ${it.name.toLowerCase()}.` : `Took off the ${it.name.toLowerCase()}.`) : `${it.name}: ${Object.entries(r.effect || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ") || "done"}.`);
@@ -6591,7 +6604,7 @@ diffuseColor.rgb *= kbCloth;`);
     const swings = swingOf(R, p.hands, p.vitals.strength).ok;
     // A swing of what you hold has its button; a punch is X alone (no button for it).
     if (it && swings && (who || target)) out.push({ id: "strike", label: `Swing the ${name}: ${who ? who.person?.name || "them" : target.spec.name.toLowerCase()}`, key: "X", run: swingKey });
-    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: "Right click", run: useSelected });
+    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: it.kind === "prepared_food" ? "Hold right click" : "Right click", run: useSelected });
     if (it && !it.parcel && throwOf(R, p.hands, p.vitals.strength).ok) out.push({ id: "throw", label: `Throw the ${name}`, key: "Q", run: throwKey });
     // What you carry, put down: before anything else can be taken up.
     if (loadOf(p).length && !it?.parcel) out.push({ id: "put_down", label: `Put down ${loadText(p).replace(/\(.*\)/, (s) => (s.length > 34 ? "" : s)).trim()}`, key: "", run: () => putDownLoad().then((r) => { if (!r.ok) notify(r.error); }) });
@@ -7487,7 +7500,7 @@ diffuseColor.rgb *= kbCloth;`);
     const owed = view?.billing?.owed(p.account) || 0;
     if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "You & wallet", run: () => openPanel(true) });
     if (p.vitals.health < 40) out.push({ label: "You are hurt: rest (Z at a bed) or see a doctor", run: () => openSide("help") });
-    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (a right click), or rest", run: () => openSide("bag") });
+    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (hold right click), or rest", run: () => openSide("bag") });
     for (const b of p.bookings || []) {
       const it = R.items[b.item], there = Math.hypot(me().x - b.place.x, me().z - b.place.z) < R.stores.reach_m;
       out.push({ label: there ? `Have your ${it.name.toLowerCase()} here` : `Your booking: ${it.name} at ${address(b.place.name) || "the place"}`, sub: "Booked in the Shop", x: b.place.x, z: b.place.z, run: () => (there ? useBooking(b) : openSide("online")) });
@@ -8301,16 +8314,20 @@ diffuseColor.rgb *= kbCloth;`);
   }
 
   // ---- the mouse on things ----------------------------------------------------------------------
-  //: A press held on the food or drink in your hand: a mouthful at a time while held (eat-play.mjs,
-  //: as U); let go and it stops after the mouthful. True when the press was the food's.
-  const press = { eat: false };
+  //: A press held on the food or drink in your hand: eaten while it is held, as with the right button
+  //: (and, as with it, not by a drag that began there). True when the press was the food's.
+  const press = { eat: false }, pressHold = createUseHold();
   function pressDown(ray) {
     if (!self() || !ray || !eatPlay.active || car.active || !eatPlay.root) return false;
-    if (!ray.intersectObject(eatPlay.root, true).length) return false;
-    press.eat = true; eatPlay.press(true);
+    if (!eatPlay.hit(ray)) return false;
+    press.eat = true; pressHold.down(performance.now(), pointerAt.x, pointerAt.y);
     return true;
   }
-  function pressUp() { if (press.eat) { press.eat = false; eatPlay.press(false); } }
+  function pressUp() {
+    if (!press.eat) return;
+    press.eat = false;
+    if (pressHold.up(performance.now()) === "tap") sayHold();
+  }
   const rayPt = new THREE.Vector3();
   const floorAt = (x, z) => (shop.frame && Number.isFinite(shop.frame.y) ? shop.frame.y : groundAt(x, z));
   //: How far along the ray it passes within ``r`` of (x, y, z); Infinity when it does not.
@@ -9014,8 +9031,9 @@ diffuseColor.rgb *= kbCloth;`);
     cityStart ||= { x: me().x, z: me().z };
     if (!court.active) police.frame(dt);
     court.frame(dt);
-    // Free to fidget while standing about (docs/85): nothing else has the body.
-    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !eatPlay.active && !hurt.locked);
+    // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
+    // hand (a head scratched, a watch looked at, took what was held up to the face with it: docs/149).
+    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !handsFull() && !hurt.locked);
     if (district.city) { district.city.wet = wetNow(); district.city.through = R.density?.through_driven ?? THROUGH_DRIVEN; }
     if (transit.ride) followRide();
     stepWork();
@@ -11298,8 +11316,8 @@ diffuseColor.rgb *= kbCloth;`);
   // page's, asked first of enterKey. The shop and the taxi are the top bar's buttons.
   // (V's shift tasks are R's; B's bicycle and J's board are Enter's and the To do list's; K's pets
   // are on your profile; E's climbing is Space's; H is ? or /; PageUp / PageDown are Shift + Up / Down.
-  // G's picking up is a click's; U's using is a right click's (and a click on the food); C's thrust
-  // and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
+  // G's picking up is a click's; U's using is a right click's (food and drink: held, there or on the
+  // food); C's thrust and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
   const KEYS = {
     i: () => openSide("bag"),
     x: () => swingKey(), "shift+x": () => thrustKey(), q: () => throwKey(), " ": () => jumpKey(), z: () => restKey(),
@@ -11326,20 +11344,35 @@ diffuseColor.rgb *= kbCloth;`);
     learnKey(k1);
     run();
   });
-  //: Keys held down now (U held eats on).
+  //: Keys held down now.
   const keyHeld = {};
   addEventListener("keydown", (e) => { if ((e.key === "r" || e.key === "R") && !typing(e.target)) keyHeld.r = true; }, true);
-  //: The right button held (module 22: useDown / useUp): what a right click uses goes on while it is
-  //: down -- eating or drinking to the end (as U held did).
-  function useDown() { keyHeld.u = true; }
-  function useUp() { if (keyHeld.u) { keyHeld.u = false; eatPlay.press(false); } }
+  //: The right button (module 22: useDown / useUp): eating and drinking go on while it is held still
+  //: (use-hold.mjs); dragged, it turns the view and nothing is used.
+  const useHold = createUseHold(), pointerAt = { x: 0, y: 0 };
+  function useDown() { useHold.down(performance.now(), pointerAt.x, pointerAt.y); }
+  function useUp() {
+    if (useHold.up(performance.now()) !== "tap") return;
+    const p = self();
+    if (p?.hands && R.items[p.hands]?.kind === "prepared_food") sayHold(); else if (p?.hands) useSelected();
+  }
+  //: (Tapped, food is not eaten: how it is, said now and then.)
+  let saidHold = -1e9;
+  function sayHold() { const now = performance.now(); if (now - saidHold > 20000) { saidHold = now; notify("Hold the right button to eat or drink; let go to stop."); } }
+  // (With Control held, a Mac's left button is its right one.)
+  let useBit = 2;
+  addEventListener("pointerdown", (e) => { pointerAt.x = e.clientX; pointerAt.y = e.clientY; if (e.button === 2) useBit = 2; else if (e.button === 0 && e.ctrlKey && e.target?.tagName === "CANVAS") { useBit = 1; useDown(); } }, true);
+  addEventListener("pointerup", (e) => { if (e.button === 0 && useBit === 1) useUp(); }, true);
+  addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const now = performance.now(); pointerAt.x = e.clientX; pointerAt.y = e.clientY; useHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & useBit)); pressHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & 1)); }, true);
+  //: Each frame: whether what is in the hand is being eaten.
+  function stepUseHold() { const now = performance.now(); eatPlay.press(useHold.held(now) || pressHold.held(now)); }
   addEventListener("keyup", (e) => {
     if (e.key === "Shift") body.sprintHeld = false;
     if (e.key.startsWith("Arrow")) arrowsHeld.delete(e.key);
 
     if (e.key === "r" || e.key === "R") { keyHeld.r = false; toolWorkKey(false); }
   });
-  addEventListener("blur", () => { body.sprintHeld = false; keyHeld.u = false; keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
+  addEventListener("blur", () => { body.sprintHeld = false; useHold.cancel(performance.now()); pressHold.cancel(performance.now()); keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
 
   async function toggleCar() {
     if (!ctx.enabled() || entry) return;
@@ -12056,7 +12089,7 @@ ${HOMES_CSS}
         else if (kept && slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
         // Off the bar (and out of your hand) into the bag's first free place: nothing has to be held.
         if (slotOf >= 0 && slotOf < BAR) { const free = slots.findIndex((v, i) => i >= BAR && !v); if (free >= 0) btns.push(h("button", { textContent: slotOf === chosen ? "Put away in the bag" : "To the bag", onclick: () => { slots = swap(slots, slotOf, free); saveSlots(); syncSlots(); drawSide(); } })); }
-        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (right click)`, onclick: () => useSelected() }));
+        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (${it.kind === "prepared_food" ? "hold " : ""}right click)`, onclick: () => useSelected() }));
         if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(putDown(pickId), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
         if (!it.parcel) for (const { peer, pid } of peers) btns.push(h("button", { textContent: `Give to ${peer.name}`, onclick: () => say(send("give_item", { to: pid, item: pickId }), (r) => `Gave ${r.to} the ${it.name.toLowerCase()}.`).then(() => syncSlots(true)) }));
         detail.push(h("div", {}, ...btns), ...commerce().bagExtra(pickId), ...commerce().packing(side));
@@ -12240,7 +12273,7 @@ ${HOMES_CSS}
       ["Shift (hold)", "sprint, while stamina lasts"], ["Shift + Up / Down", "standing still where there is a level above or below (a bridge's deck, a lower deck): up or down to it"],
       ["Space", "jump, as high as your legs push against your weight and load; running, on the way you are going. At a fence, a wall, a tree or a ladder: onto it, over it, or the first holds of a climb (then the arrows). Climbing or on a top: push off, or jump down"],
       ["A click", "in a shop or a restaurant: on a chair, sit down (walk to get up); on a product on a shelf, take it (into your hands or basket); on someone who works there, they come over and ask what you need (a waiter's menu link lets you order). On the food or drink in your hand: a bite or a sip; held down, eat or drink on to the end. On a thing on the ground (a courier's order at the door too): walk over and pick it up, then click the ground to set it down there. Too heavy to lift, or something loose like a log or a chair: walk up to it, hands on it, and Up pushes it; click again to let go. With nails in your hand, on wood: a nail set there, held for the hammer; click again and it drops. With the messages open, on someone: talk. On another player: who they are. A click is never a blow"],
-      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. A right click is a bite or a sip; held down, eat or drink it all. On a home of yours: its property menu. Shift + right click: the exterior editor"],
+      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. Food and drink: hold it down to eat or drink, let go to stop; a drag looks round and uses nothing. On a home of yours: its property menu. Shift + right click: the exterior editor"],
       ["1 – 8", "choose from the bar at the bottom: what is chosen is in your hand (an empty slot is an empty hand)"], ["I", "the inventory: the grid and the bar; click a thing, then a slot, to move it"],
       ["X", "swing what is in your hand (a punch, empty-handed) at what is in front: a thing, a tree, a person"],
       ["Shift + X", "the point or head of what you hold instead of a swing: a crowbar jabs, a sledgehammer rams, a knife stabs, a spade jabs -- less than a swing, but straight in. Empty-handed, the flat of the hand instead of a punch: shove a person (they rock, stagger or fall by their balance; a fall is battery if seen), or give something loose a shove (a log, a chair)"],
@@ -12837,7 +12870,7 @@ ${HOMES_CSS}
       lying: () => [...lying].map(([id, r]) => ({ id, item: r.sku, falling: Boolean(r.falling), ready: r.ready, at: r.holder.position.toArray(), y: view?.items?.get(id)?.y ?? null })), ring: () => ({ ...(physicsRing()?.stats || {}) }), top: topNear, ground: groundRight, solver: (x, z) => { const t0 = performance.now(); for (let i = 0; i < 400; i += 1) groundRight(x + (i % 20) * 0.5 - 5, z + Math.floor(i / 20) * 0.5 - 5); return (performance.now() - t0) / 400; },
     },
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
-    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
+    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected: useByMouse, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, place: q.indoors ? String(q.indoors) : null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,

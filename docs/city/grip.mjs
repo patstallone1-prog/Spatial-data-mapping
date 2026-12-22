@@ -322,6 +322,9 @@ export function attitudeTurn(facts, attitude) {
 //: A hand on the thing, in the thing's frame. ``nb`` / ``ab``: the way the palm faces and the
 //: thumb's side wanted in the body's frame (turned into the thing's by ``q``); a bar is held
 //: along ``bar`` (the thumb's side follows it), anything else as asked.
+//: What counts as thin and flat to a hand closing round it (m): a phone is 73 mm by 8.
+const SLAB = Object.freeze({ thick_m: 0.022, wide_m: [0.05, 0.095] });
+
 function place(facts, q, side, role, kind, at, { nb, ab, bar = null, snap = false, t = null, share = 1, rung, handle = null }) {
   const inv = quat.inverse(q);
   let n = quat.rotate(inv, nb), a;
@@ -420,7 +423,11 @@ export function gripPlan(R, facts, { strength = 20, movement = "walk", action = 
     return best;
   }
   function wrapHand(side, w, rung, opt = {}) {
-    // The palm on the wider face where it has one, from the hand's own side.
+    // The palm from the hand's own side; but a thin flat thing (a phone, a card, a bar of chocolate) lies
+    // with its back along the palm, the fingers round one edge of it and the thumb round the other: from
+    // its side the hand closed past it, on nothing.
+    const [hu, hv] = [w.s.hu, w.s.hv], thin = !w.s.round && 2 * Math.min(hu, hv) < SLAB.thick_m && 2 * Math.max(hu, hv) > SLAB.wide_m[0] && 2 * Math.max(hu, hv) < SLAB.wide_m[1];
+    if (thin && !opt.nb) opt = { ...opt, nb: quat.rotate(q, AX[facts.cross[hu < hv ? 0 : 1]]) };
     return place(facts, q, side, opt.role || "wrap", opt.kind || "power", lineAt(facts, w.t), { nb: opt.nb || inward(side), ab: quat.rotate(q, V.mul(Lx, sign)), bar: Lx, snap: !w.s.round, t: w.t, share: opt.share ?? 1, rung });
   }
   //: A flat hand under it (palm up), under the weight; ``dx`` to one side of it (body's left +).
