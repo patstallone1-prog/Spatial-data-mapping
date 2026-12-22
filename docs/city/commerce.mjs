@@ -13,6 +13,7 @@
 //   - breaking what is not yours yields litter, never goods;
 //   - every sale is the thing's own: one buyer, one record, one entry in the books.
 
+import { carried } from "./inventory.mjs";
 import { Things, ThingError, conditionBand } from "./things.mjs";
 import { Outcomes, droppedPackage, eventRng, reclaim, wheelRemoval, deviceState, containerContents } from "./outcomes.mjs";
 import { verbsOf, repairKit, comfortOf, recipeFor } from "./uses.mjs";
@@ -196,8 +197,23 @@ export function installCommerce(CityWorld, CityError) {
   //: Putting down: the record (and what is in it) on the ground; a delivery may be put down too,
   //: and stays the customer's in your care (only you or they may lift it).
   //: ``spot``: set down there (a click on the ground within reach), else at your feet.
-  W.cmd_drop = function (pid, { item, qty = 1, thing = null, spot: to = null }) {
+  //: ``all``: the bag you carry, whole, with what is in it (picked up again as it was).
+  W.cmd_drop = function (pid, { item, qty = 1, thing = null, spot: to = null, all = false }) {
     const p = this.player(pid), spec = this.R.items[item], B = T(this);
+    const load = all ? carried(this.R, p.inventory).filter((l) => !this.R.items[l.item].parcel) : [];
+    if (load.length && (load.length > 1 || load[0].qty > 1)) {
+      const spot = this.placeSpot(p, to), ids = [], id = this.id("item"), contents = {};
+      for (const l of load) {
+        for (const th of B.heldBy(p.account, l.item).slice(0, l.qty)) { guard(() => B.move(th, { kind: "ground", x: spot.x, z: spot.z }, { t: this.now, why: "put down" })); ids.push(th.id); }
+        contents[l.item] = l.qty; delete p.inventory[l.item];
+      }
+      // (An armful of one thing is so many of it; a bag is a bag.)
+      const bag = Boolean(p.bag) || load.length > 1;
+      this.items.set(id, { id, item: bag ? "grocery_tote" : load[0].item, qty: bag ? 1 : load[0].qty, ...(bag ? { contents } : {}), ...spot, by: pid, at: this.now, things: ids });
+      if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+      p.bag = null; if (load.some((l) => l.item === p.hands)) p.hands = null;
+      return { dropped: id, spot, item: bag ? "grocery_tote" : load[0].item, contents: bag ? contents : null };
+    }
     qty = Math.max(1, qty | 0);
     if (!spec || !(p.inventory[item] >= qty)) fail("you are not carrying that");
     const spot = this.placeSpot ? this.placeSpot(p, to) : { x: p.x ?? 0, z: p.z ?? 0 };
@@ -210,7 +226,7 @@ export function installCommerce(CityWorld, CityError) {
     take(p.inventory, item, qty);
     for (const slot of Object.keys(p.worn)) if (p.worn[slot] === item && !p.inventory[item]) p.worn[slot] = null;
     const id = this.id("item");
-    this.items.set(id, { id, item, qty, x: spot.x, z: spot.z, by: pid, at: this.now, things: ids, look: ids.length === 1 ? B.all.get(ids[0])?.pack || null : null });
+    this.items.set(id, { id, item, qty, ...spot, by: pid, at: this.now, things: ids, look: ids.length === 1 ? B.all.get(ids[0])?.pack || null : null });
     if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
     return { dropped: id, spot };
   };
@@ -868,6 +884,7 @@ export function installCommerce(CityWorld, CityError) {
     if (c.status === "sold") fail("it sold: the money is in your account");
     if (!near(p, c.place.x, c.place.z, S(this).reach_m * 3)) fail(`collect it at ${c.place.name || "the shop"}`);
     const th = T(this).all.get(c.thing);
+    if (th) this.takeUp(p, th.sku);
     if (th) { guard(() => T(this).move(th, { kind: "held", holder: p.account }, { t: this.now, why: "collected" })); give(p.inventory, th.sku, 1); }
     c.status = "done"; c.ended = "collected";
     return { item: c.sku };

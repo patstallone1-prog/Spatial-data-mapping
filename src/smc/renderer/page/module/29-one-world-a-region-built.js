@@ -685,9 +685,9 @@ function kbShopDoors(id) {
 //: The stand-in room behind a shop's glass (storefront-renderer.mjs drawBackdrop), shown or hidden.
 function kbShopBackdrop(id, on) {
   const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
-  const drawn = entry ? storeExteriorDrawn.get(entry.way) : null, back = drawn?.getObjectByName("store-backdrop");
-  if (back) back.visible = Boolean(on);
-  return Boolean(back);
+  if (!entry) return false;
+  entry.cityRoom = !on;
+  return kbRoomsBackdrop(entry);
 }
 //: The windows of its storefront, as { windows: [{x, z, width, sill, height}] }, or null.
 function kbShopWindows(id) {
@@ -731,7 +731,7 @@ window.kerbsideGuestApi = {
   // The living city's shops in this world (module 30).
   cityShop: {
     has: (id) => typeof footprintById !== "undefined" && footprintById.has(String(id)),
-    show: kbShowFittedShop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
+    show: kbShowFittedShop, backdrop: kbShopBackdrop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
     inside: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null),
     floorCut: (id, y) => (typeof kbShopFloorCut === "function" ? kbShopFloorCut(id, y) : false),
   },

@@ -9,11 +9,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { RING, createPhysicsRing, loadRapier } from "../docs/city/physics-ring.mjs";
+import { RING, createPhysicsRing } from "../docs/city/physics-ring.mjs";
+import { loadJolt } from "../docs/city/physics-jolt.mjs";
 import { fieldOfParts, partsOf, pushOff, shapeOf, stackState } from "../docs/city/stand-on.mjs";
 
 const S = JSON.parse(readFileSync(new URL("../docs/city/physics-scenarios.json", import.meta.url), "utf8"));
-const R = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const SOLVER = globalThis.__SOLVER || await loadJolt(new URL("../docs/vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href);
 
 const hollowParts = (b, { wall, floor }) => partsOf(shapeOf(b, fieldOfParts(b, [[b[0], b[1], b[2], b[3], b[1] + floor, b[5]], [b[0], b[1], b[2], b[0] + wall, b[4], b[5]], [b[3] - wall, b[1], b[2], b[3], b[4], b[5]], [b[0], b[1], b[2], b[3], b[4], b[2] + wall], [b[0], b[1], b[5] - wall, b[3], b[4], b[5]]])));
 
@@ -24,7 +25,7 @@ export function runStand(sc) {
     things.set(t.key, { key: t.key, x: t.x, z: t.z || 0, start: o.position.clone(), movable: { object: o, box: t.box, kg: t.kg, mu: t.mu, parts: t.hollow ? hollowParts(t.box, t.hollow) : undefined } });
   }
   scene.updateMatrixWorld(true);
-  const ring = createPhysicsRing(R, THREE, { ground: () => 0, solids: () => [...things.values()].map((t) => ({ key: t.key, movable: t.movable })) });
+  const ring = createPhysicsRing(SOLVER, THREE, { ground: () => 0, solids: () => [...things.values()].map((t) => ({ key: t.key, movable: t.movable })) });
   let foot = null, worst = 0;
   for (const act of sc.acts) {
     if (act.wake) ring.wake(0, 0, 4, [...things.values()]);

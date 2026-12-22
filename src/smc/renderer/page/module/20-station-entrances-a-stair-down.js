@@ -1333,6 +1333,54 @@ function placePlate(post, cx, cz, yaw, w, h, top, floor) {
   return null;
 }
 
+//: The top of the highest plate a sign post carries: a corner's post is as tall as what is on it
+//: (San Francisco's run to about 4.3 m), before a second post is stood beside it.
+const PLATE_MAX_TOP_M = 4.3;
+//: A plate that does not fit under the others on its post, above them: from ``bottom`` up, over
+//: anything it would meet; null when its top would pass ``ceiling``.
+function placePlateAbove(post, cx, cz, yaw, w, h, bottom, ceiling) {
+  for (let tries = 0; tries < 12; tries += 1) {
+    if (bottom + h > ceiling) return null;
+    const rect = plateRect(post, cx, cz, yaw, w, bottom, bottom + h);
+    const other = plateClash(rect);
+    if (!other) { signStats.raised = (signStats.raised || 0) + 1; return registerPlate(rect); }
+    bottom = other.top + PLATE_GAP_M;
+  }
+  return null;
+}
+//: Sign posts moved onto the walk, an island or a stop's kerb can come to stand beside each
+//: other after the inventory's points were joined: those a shared pole's reach apart on the same
+//: ground are one post, holding what both held. A post with the Muni flag keeps its place (the
+//: flag is at the kerb); otherwise the earlier one does (a stop sign's, surveyed the best).
+function shareSignPosts(posts) {
+  const cell = PLATE_SAME_POST_M, grid = new Map(), key = (i, j) => `${i}:${j}`;
+  const holds = (post) => post.rows.some((row) => plateStyleFor(row.item) === "muni_flag");
+  const gone = new Set();
+  for (const post of posts) {
+    if (post.kind !== "sign" || post.signal || !post.anchor) continue;
+    const i = Math.floor(post.anchor.x / cell), j = Math.floor(post.anchor.z / cell);
+    let into = null, best = PLATE_SAME_POST_M;
+    for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) {
+      for (const other of grid.get(key(i + a, j + b)) || []) {
+        const d = Math.hypot(other.anchor.x - post.anchor.x, other.anchor.z - post.anchor.z);
+        if (d <= best && samePostGround(other.anchor, post.anchor)) { into = other; best = d; }
+      }
+    }
+    if (into) {
+      if (holds(post) && !holds(into)) { into.anchor = post.anchor; into.raw = post.raw; }
+      into.rows.push(...post.rows);
+      gone.add(post);
+      continue;
+    }
+    const k = key(i, j);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(post);
+  }
+  for (let k = posts.length - 1; k >= 0; k -= 1) if (gone.has(posts[k])) posts.splice(k, 1);
+  signStats.shared = (signStats.shared || 0) + gone.size;
+  return gone.size;
+}
+
 //: A kerb ramp and its warning pad, as one quadrilateral: the pad's street edge, then back
 //: across the ramp to its flared footway edge (addTactileWarningPad).
 function rampFootprint(c) {
@@ -1712,6 +1760,7 @@ function addOfficialSignPlates(records, signalHeads = []) {
     post.anchor = { ...post.anchor, x: spot[0], z: spot[1], y: (top ?? pavementTopAt(spot[0], spot[1]) ?? ROAD_TOP_M + KERB_FALLBACK) + groundLiftAt(spot[0], spot[1]) };
     kbTransferStats.postsMoved += 1;
   }
+  shareSignPosts(posts);
   signStats.footings = drawSignFootings();
   // The backs read the same atlas for their outline and are painted over it in grey, so
   // they are sunk by atlas as the faces are.
@@ -1769,7 +1818,10 @@ function addOfficialSignPlates(records, signalHeads = []) {
       const standoff = post.signal ? SIGNAL_POLE_R_M + PLATE_STANDOFF_M : PLATE_STANDOFF_M;
       const cx = post.anchor.x + nx * standoff;
       const cz = post.anchor.z + nz * standoff;
-      const rect = placePlate(post, cx, cz, yaw, slot.w, slot.h, top, post.anchor.y + PLATE_MIN_BOTTOM_M);
+      const under = placePlate(post, cx, cz, yaw, slot.w, slot.h, top, post.anchor.y + PLATE_MIN_BOTTOM_M);
+      // (No room under the others: over them, on a taller post, before a second post.)
+      const rect = under || (post.signal ? null
+        : placePlateAbove(post, cx, cz, yaw, slot.w, slot.h, highest + PLATE_GAP_M, post.anchor.y + PLATE_MAX_TOP_M));
       if (!rect) {
         if (!overflow.length) overflowYaw = yaw;
         overflow.push(row);
@@ -1785,7 +1837,7 @@ function addOfficialSignPlates(records, signalHeads = []) {
       let backSink = backSinks.get(shadow.atlas.index);
       if (!backSink) backSinks.set(shadow.atlas.index, backSink = newSink());
       quad(backSink, shadow, cx - nx * 0.004, cz - nz * 0.004, yaw, rect.bottom, rect.top, true);
-      top = rect.bottom - PLATE_GAP_M;
+      if (under) top = rect.bottom - PLATE_GAP_M;
       signs += 1;
       signStats.plates += 1;
     }

@@ -15,6 +15,7 @@
 // nothing more. Nothing is made per frame: the entries, their poses and the ring's thing are
 // written over.
 
+import { isPartOfRoom } from "./world-changes.mjs";
 import { STAND, lockOn, makeField, needsRing, partsOf, pushOff, rasterTop, scaleShape, shapeOf, sinkStep, softSink, stackState, stepBlocked, underfoot } from "./stand-on.mjs";
 
 const G = 9.81;
@@ -28,6 +29,9 @@ export const STAND_PLAY = Object.freeze({
   //: A thing going along the floor faster than this under someone stood still on it has gone from
   //: under them (m/s).
   shot_mps: 1.1,
+  //: ... and is shot back by their legs as they go: to this many times its own speed, the other way,
+  //: less one (it stops, and a little over).
+  shot_back: 1.5,
   //: Stacks are looked at no oftener than this (ms), and one counts as going over when its centre
   //: of gravity is this far past its support (m).
   stack_every_ms: 2000, stack_over_m: 0.03,
@@ -150,7 +154,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
         if (!t.shape) continue;
         if (t.body === undefined) { try { t.body = law()?.body(c.surface, { size_m: [c.holder[3] - c.holder[0], c.holder[4] - c.holder[1], c.holder[5] - c.holder[2]], ...(o.userData?.body || {}) }) ?? undefined; } catch { t.body = null; } }
         const kind = t.body?.hold?.kind;
-        t.movable = Boolean(t.body && !t.body.wall && !o.userData?.fixed && (kind === "loose" || kind === "wheeled"));
+        t.movable = Boolean(t.body && !t.body.wall && !isPartOfRoom(o) && (kind === "loose" || kind === "wheeled"));
         t.seen = stamp; near.push(t);
       } else if (o.isInstancedMesh && e.i >= 0 && c.a?.collision?.shape !== "trunk") {
         o.getMatrixAt(e.i, M4); M4.premultiply(o.matrixWorld); M4.decompose(V, Q4, S3);
@@ -183,7 +187,8 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
   }
   //: The parts a holder is given to the ring as (view.mjs ringSolids): its real shape where it is
   //: known, else nothing (its one box).
-  function partsFor(o) { const s = holderShape.get(o)?.shape; return s && s.field ? partsOf(s) : undefined; }
+  //: (``box``, ``surface``: given, one not looked at yet is looked at now.)
+  function partsFor(o, box = null, surface = "") { const s = holderShape.get(o)?.shape || (box ? shapeOfHolder(o, box, surface, { left: 1 }) : null); return s && s.field ? partsOf(s) : undefined; }
 
   //: The movable things near as stackState's (each with its foot and its top), reused.
   const STK = [];
@@ -346,7 +351,9 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
       // too far to be stood on. The fall is the jump's own from here.
       if (O.air > 0.2 || (f.on === null && f.vy < -1.8) || slid) {
         const vx = f.vx, vy = Math.min(0, f.vy), vz = f.vz, x = f.x, y = f.y, z = f.z;
-        leave();
+        // (Gone from under them: their legs shoot it back as they go on, or they would come down on it again.)
+        const back = slid && t.movable ? -kgOf(t) * P.shot_back : 0;
+        leave(back ? [vx * back, 0, vz * back] : null);
         if (slid) notify("It goes from under you.");
         fly({ x, y, z, vx, vy, vz });
         return false;

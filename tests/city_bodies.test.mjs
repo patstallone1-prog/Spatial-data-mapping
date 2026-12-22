@@ -344,6 +344,9 @@ test("take_ground: a hand takes what the ground gives, within reach, and only th
   assert.equal(w.player("ana").inventory.grass_blades, 1);
   assert.equal(w.submit("ana", "take_ground", { x: 40, z: 0, item: "handful_of_dirt", at }).ok, false, "too far");
   assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "umbrella", at }).ok, false, "not the ground's to give");
+  // One thing in the hands at a time: the grass goes down before the dirt is taken up.
+  assert.match(w.submit("ana", "take_ground", { x: 1, z: 0, item: "handful_of_dirt", at }).error, /hands are full: put down the/);
+  assert.equal(w.submit("ana", "drop", { item: "grass_blades", at }).ok, true);
   assert.equal(w.submit("ana", "take_ground", { x: 1, z: 0, item: "handful_of_dirt", at }).ok, true);
 });
 

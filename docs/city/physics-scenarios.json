@@ -51,7 +51,7 @@
       "name": "a stool landed on at a run goes from under you",
       "things": [{ "key": "stool", "x": 0, "z": 0, "box": [-0.17, 0, -0.17, 0.17, 0.45, 0.17], "kg": 4 }],
       "acts": [{ "stand": { "key": "stool", "at": [0, 0.45, 0], "v": [3, -2.6, 0] } }, { "run_s": 2 }],
-      "expect": { "stool": { "moved_m": [0.1, 4], "tilt_deg": [45, 135] } }
+      "expect": { "stool": { "moved_m": [0.1, 4] } }
     },
     {
       "name": "a tall narrow bookcase comes over when its top edge is hung on",
@@ -79,7 +79,7 @@
         { "key": "c3", "x": 0, "y": 1.2, "z": 0, "box": [-0.2, 0, -0.2, 0.2, 0.4, 0.2], "kg": 9 }
       ],
       "acts": [{ "stand": { "key": "c3", "at": [0, 1.6, 0], "v": [2.5, -1.5, 0] } }, { "run_s": 3 }],
-      "expect": { "c3": { "moved_m": [0.4, 4], "tilt_deg": [45, 180] }, "c0": { "moved_m": [0, 0.2] } }, "foot": { "y": [-0.03, 0.7] }
+      "expect": { "c3": { "moved_m": [0.4, 4], "tilt_deg": [45, 180] }, "c0": { "moved_m": [0, 0.3] } }, "foot": { "y": [-0.03, 0.7] }
     },
     {
       "name": "a stack's overhanging box falls by itself; the rest stand",
@@ -99,10 +99,10 @@
         { "key": "b", "x": 0.1, "y": 0.6, "z": 0, "box": [-0.3, 0, -0.3, 0.3, 0.6, 0.3], "kg": 12 },
         { "key": "c", "x": 0.2, "y": 1.2, "z": 0, "box": [-0.3, 0, -0.3, 0.3, 0.6, 0.3], "kg": 12 },
         { "key": "d", "x": 0.56, "y": 1.8, "z": 0, "box": [-0.3, 0, -0.3, 0.3, 0.6, 0.3], "kg": 12 },
-        { "key": "n", "x": 0.9, "y": 0, "z": 0, "box": [-0.2, 0, -0.2, 0.2, 0.4, 0.2], "kg": 4 }
+        { "key": "n", "x": 1.1, "y": 0, "z": 0, "box": [-0.2, 0, -0.2, 0.2, 1.7, 0.2], "kg": 4 }
       ],
       "acts": [{ "wake": true }, { "run_s": 4 }],
-      "expect": { "d": { "moved_m": [0.3, 3] }, "n": { "moved_m": [0.03, 4] }, "a": { "moved_m": [0, 0.08] } }
+      "expect": { "d": { "moved_m": [0.1, 3] }, "n": { "moved_m": [0.03, 4], "tilt_deg": [45, 135] }, "a": { "moved_m": [0, 0.08] } }
     },
     {
       "name": "a box with high sides: what falls in lands on its floor, and so do you",

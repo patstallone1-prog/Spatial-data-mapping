@@ -1541,6 +1541,7 @@ function buildingMesh(feature) {
       // (A copy of its tag: the renderer hands one tag object to every mesh of a front, walls too.)
       mounted?.getObjectByName("mapped-store-signs")?.traverse(o=>{ if(o.isMesh && o.userData.surface==="inferred_storefront") o.userData={...o.userData,surface:"storefront_sign"}; });
       storeExteriorDrawn.set(feature,exteriorGroup);
+      if(feature._roomsIn){const back=exteriorGroup.getObjectByName("store-backdrop");if(back)back.visible=false;}   // (its rooms were built before its front: kbRoomsBackdrop)
       // Its walls' inside faces: the designed front's windows are holes in the facade
       // (cutExteriorWallBands) and the facade is drawn from the street only, so a shop with no
       // room built behind its glass showed straight through to the street beyond.

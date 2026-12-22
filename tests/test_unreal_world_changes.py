@@ -25,9 +25,9 @@ def test_each_kind_becomes_one_action_and_plain_damage_is_left_alone():
         {"key": "street.bin@1,1", "broken": 1, "archetype": "street.bin", "x": 1, "z": 1},
     ]
     acts = {a["key"]: a for a in awc.plan_changes(records)}
-    assert set(acts) == {"a", "furn:osm-9:sofa1", "w", "m"}
+    # (A room's furniture is part of the room, docs/148: an old record of it pushed is not carried out.)
+    assert set(acts) == {"a", "w", "m"}
     assert acts["a"]["op"] == "lay" and acts["a"]["tilt_deg"] == 25 and acts["a"]["at"] == (100.0, 200.0, 0.0)
-    assert acts["furn:osm-9:sofa1"]["op"] == "place" and acts["furn:osm-9:sofa1"]["local"] == (100.0, 200.0, 0.0)
     assert acts["w"]["op"] == "decal" and acts["w"]["size_cm"] >= awc.HOLE_CM
     assert acts["m"]["half_cm"] == 120.0
 

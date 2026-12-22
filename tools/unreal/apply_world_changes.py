@@ -1,10 +1,9 @@
 """The city's kept changes, replayed on the Unreal map (docs/89 P-5).
 
-The browser decides what a meeting does (docs/city/bodies.mjs; Rapier carries it out near the
+The browser decides what a meeting does (docs/city/bodies.mjs; Jolt carries it out near the
 player, docs/city/physics-ring.mjs) and the city keeps the outcome (docs/city/world-changes.mjs:
 the ``damage`` list of the world's saved books). Unreal does not run the meeting again: it puts the
-same outcome on its own copy of the street -- a post leaning or laid down, a piece of furniture
-where it was pushed, a run of fence holed, a wall cracked or broken through -- so the two agree.
+same outcome on its own copy of the street -- a post leaning or laid down, a run of fence holed, a wall cracked or broken through -- so the two agree.
 
 ``plan_changes`` turns the records into actions in Unreal's frame (cm; x east, y south, z up: the
 page's (x, z, y) * 100, as setup_world.py places the player) and runs anywhere (it is tested);
@@ -13,8 +12,6 @@ page's (x, z, y) * 100, as setup_world.py places the player) and runs anywhere (
 * ``lay``: the nearest actor or instanced-mesh instance tagged with the archetype within
   ``FIND_CM`` of the spot, turned about a level axis through its foot, square to the blow, by the
   recorded tilt (and, down, moved aside of the car's way);
-* ``place``: a fitted interior's piece (tagged ``furn:<house>:<object>``) set to the kept pose in
-  its room's frame;
 * ``hole``: the merged fence's instances within the recorded half width hidden;
 * ``decal``: a crack or hole decal on the wall's face.
 
@@ -72,10 +69,6 @@ def plan_changes(records: list[dict]) -> list[dict]:
             out.append({"op": "lay", "key": d["key"], "archetype": d.get("archetype"), "at": to_ue(x, y, z), "axis": (0.0, 0.0, 1.0), "tilt_deg": 0.0,
                         "to": to_ue(x + float(pose.get("dx", 0)), float(pose.get("y", y)), z + float(pose.get("dz", 0))),
                         "quat": quat_to_ue(pose.get("qx", 0), pose.get("qy", 0), pose.get("qz", 0), pose.get("qw", 1)) if "qw" in pose else None})
-        elif kind == "furniture" and {"x", "y", "z"} <= pose.keys():
-            out.append({"op": "place", "key": d["key"], "tag": f"furn:{d.get('place')}:{d.get('object')}",
-                        "local": to_ue(pose["x"], pose["y"], pose["z"]), "quat": quat_to_ue(pose.get("qx", 0), pose.get("qy", 0), pose.get("qz", 0), pose.get("qw", 1)),
-                        "tipped": state == "tipped"})
         elif kind == "merged":
             out.append({"op": "hole", "key": d["key"], "archetype": d.get("archetype"), "at": to_ue(x, y, z), "half_cm": float(pose.get("w", 1.3)) * 100.0})
         elif kind == "wall" and d.get("face"):
@@ -124,13 +117,6 @@ def apply_actions(actions: list[dict]) -> dict:  # pragma: no cover - runs in th
                 turn = unreal.Quat(axis, math.radians(act["tilt_deg"]))
                 a.set_actor_rotation((turn * a.get_actor_quat()).rotator(), False)
             a.set_actor_location(unreal.Vector(*act["to"]), False, False)
-        elif op == "place":
-            a = next((x for x in actors if x.actor_has_tag(act["tag"])), None)
-            if a is None:
-                counts["miss"] = counts.get("miss", 0) + 1
-                continue
-            q = act["quat"]
-            a.set_actor_relative_transform(unreal.Transform(unreal.Vector(*act["local"]), unreal.Quat(q[0], q[1], q[2], q[3]).rotator(), unreal.Vector(1, 1, 1)), False, False)
         elif op == "hole":
             for a in actors:
                 if act.get("archetype") and not a.actor_has_tag(act["archetype"]):

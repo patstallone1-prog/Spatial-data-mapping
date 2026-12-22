@@ -155,3 +155,40 @@ def test_the_page_draws_every_plate_through_the_one_placement_and_no_all_way_pla
     panels = _extract("addInstancedFurniturePanels", js)
     assert "placePlate(" in panels and "plateClash(" in panels
     assert 'placed.sign_audit = auditSignPlates(plates.spots);' in js
+
+
+def _run_shared(body: str) -> dict:
+    js = _page_js()
+    extra = "\n".join(re.search(rf"const {n} = [^;]+;", js).group(0) for n in ("PLATE_SAME_POST_M", "PLATE_MAX_TOP_M"))
+    stand_ins = """
+    function plateStyleFor(item) { return item.style; }
+    function samePostGround(a, b) { return Math.abs(a.y - b.y) < 1.5; }
+    """
+    return _run("\n".join([extra, stand_ins, _extract("placePlateAbove", js), _extract("shareSignPosts", js), body]))
+
+
+def test_posts_that_come_to_stand_together_are_one_post() -> None:
+    out = _run_shared("""
+      const at = (x, z, style, kind = "sign", y = 0) => ({ anchor: { x, y, z }, raw: { x, z }, kind, rows: [{ item: { style } }] });
+      const posts = [at(0, 0, "stop"), at(0.2, 0.1, "parking"), at(0.1, 0, "muni_flag"), at(40, 0, "parking"),
+                     at(0.1, 0.1, "lamp", "lantern"), at(0.1, 0.1, "parking", "sign", 9)];
+      const shared = shareSignPosts(posts);
+      console.log(JSON.stringify({ shared, left: posts.length, rows: posts[0].rows.length, x: posts[0].anchor.x }));
+    """)
+    # The two beside the stop sign are on its post, which stands where the Muni flag must be; the
+    # one down the street, the lantern, and the one on the deck above are their own.
+    assert out == {"shared": 2, "left": 4, "rows": 3, "x": 0.1}
+
+
+def test_a_plate_with_no_room_below_goes_above_before_a_second_post() -> None:
+    out = _run_shared("""
+      const post = { plates: null };
+      const low = placePlate(post, 0, 0, 0, 0.45, 0.6, 2.7, 2.1);
+      const none = placePlate(post, 0, 0, 0, 0.45, 0.6, low.bottom - PLATE_GAP_M, 2.0);
+      const over = placePlateAbove(post, 0, 0, 0, 0.45, 0.6, low.top + PLATE_GAP_M, PLATE_MAX_TOP_M);
+      const again = placePlateAbove(post, 0, 0, 0, 0.45, 0.6, low.top + PLATE_GAP_M, PLATE_MAX_TOP_M);
+      const third = placePlateAbove(post, 0, 0, 0, 0.45, 0.6, low.top + PLATE_GAP_M, PLATE_MAX_TOP_M);
+      console.log(JSON.stringify({ none, max: PLATE_MAX_TOP_M, heights: [low, over, again].map((r) => [r.bottom, r.top]), third }));
+    """)
+    assert out["none"] is None and out["third"] is None
+    assert _disjoint(out["heights"]) and all(top <= out["max"] for _, top in out["heights"])

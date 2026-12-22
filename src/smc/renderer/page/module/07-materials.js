@@ -880,7 +880,10 @@ function crossingTexture() {
   // Wear, concentrated where tyres cross it rather than sprayed evenly over the paint. A bar
   // that is uniformly speckled reads as dirty card; a bar worn in two tracks reads as a road
   // marking that has had a year of traffic over it.
-  for (const track of [0.22, 0.7]) {
+  // (Only on the paint: "source-atop" lays nothing where there is none. One of the two tracks lay
+  // over the gap, and its flecks were bits of paint on the bare road between the bars.)
+  ctx.globalCompositeOperation = "source-atop";
+  for (const track of [0.15, 0.36]) {
     for (let i = 0; i < size * 6; i += 1) {
       const x = (track + (random(i * 11) - 0.5) * 0.20) * size;
       const y = random(i * 5) * size;
@@ -921,6 +924,7 @@ function crossingEdgeTexture() {
   ctx.fillStyle = "rgba(244, 245, 240, 0.96)";
   ctx.fillRect(0, 0, size, bar);
   ctx.fillRect(0, size - bar, size, bar);
+  ctx.globalCompositeOperation = "source-atop";   // (wear on the lines, never on the road between)
   for (let i = 0; i < size * 4; i += 1) {
     const y = random(i * 5) < 0.5 ? random(i * 3) * bar : size - bar + random(i * 3) * bar;
     ctx.fillStyle = random(i * 9) < 0.7 ? "rgba(24,26,28,0.28)" : "rgba(255,255,255,0.14)";
