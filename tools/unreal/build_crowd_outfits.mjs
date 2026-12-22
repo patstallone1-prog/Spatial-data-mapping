@@ -35,7 +35,8 @@ if (crowdDir === "--store") {
   build = current.build;
   if (!/^[0-9a-f]{6,64}$/.test(build || "")) throw new Error(`crowd/current.json names no build (${build})`);
   const done = resolve(outDir, "outfits.json");
-  if (existsSync(done) && JSON.parse(readFileSync(done, "utf8")).build === build) {
+  const was = existsSync(done) ? JSON.parse(readFileSync(done, "utf8")) : null;
+  if (was && was.build === build && was.merged) {
     console.log(JSON.stringify({ build, kept: true }));
     process.exit(0);
   }
@@ -122,11 +123,25 @@ for (const sex of ["male", "female"]) {
       else if (m === hat) colour(pick(r, HAT));
       else if (slot === "mouth") colour("5a2a2a");
     }
+    // One mesh a person: every part worn moved into the body's mesh (they share its skin and its
+    // morphs), so Unreal imports one skeletal mesh with a material a part, not a mesh a part.
+    const worn = root.listNodes().filter((node) => node.getMesh() && node.getSkin());
+    const bodyNode = worn.find((node) => node.getMesh().listPrimitives().some((p) => p.getMaterial()?.getName() === "skin")) || worn[0];
+    if (bodyNode) {
+      const into = bodyNode.getMesh();
+      for (const node of worn) {
+        if (node === bodyNode || node.getSkin() !== bodyNode.getSkin()) continue;
+        const mesh = node.getMesh();
+        for (const prim of mesh.listPrimitives()) { mesh.removePrimitive(prim); into.addPrimitive(prim); }
+        node.setMesh(null);
+      }
+      into.setName(`${sex}_body`);
+    }
     await doc.transform(prune());
     const name = `${sex}_${String(n + 1).padStart(2, "0")}`;
     await io.write(resolve(outDir, `${name}.glb`), doc);
     outfits.push({ name, sex, old, tone, hair: Boolean(hair), chosen, height_m: body.height_m });
   }
 }
-writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
 console.log(JSON.stringify({ outfits: outfits.length }));

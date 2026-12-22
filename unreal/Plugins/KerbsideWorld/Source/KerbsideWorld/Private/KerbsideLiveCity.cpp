@@ -193,9 +193,19 @@ void AKerbsideLiveCity::LoadAssets()
         if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
         else if (P.Contains(TEXT("Manny")) || Lower.Contains(TEXT("/male_"))) WearableM.Add(I);
         // Its own clips, where people_setup put them beside it.
-        const FString Folder = FPackageName::GetLongPackagePath(FSoftObjectPath(P).GetLongPackageName());
-        auto Clip = [&Folder](const TCHAR* Name) {
-            return Cast<UAnimSequence>(FSoftObjectPath(FString::Printf(TEXT("%s/%s.%s"), *Folder, Name, Name)).TryLoad());
+        // (Interchange puts the mesh a folder or two down, <person>/<person>/SkeletalMeshes; the
+        // clips are at <person>/: looked for from the mesh's folder up.)
+        const FString MeshFolder = FPackageName::GetLongPackagePath(FSoftObjectPath(P).GetLongPackageName());
+        auto Clip = [&MeshFolder](const TCHAR* Name) -> UAnimSequence* {
+            FString Folder = MeshFolder;
+            for (int32 Up = 0; Up < 4 && Folder.Len() > 6; ++Up)
+            {
+                const FString Path = FString::Printf(TEXT("%s/%s.%s"), *Folder, Name, Name);
+                if (FPackageName::DoesPackageExist(FSoftObjectPath(Path).GetLongPackageName()))
+                    return Cast<UAnimSequence>(FSoftObjectPath(Path).TryLoad());
+                Folder = FPackageName::GetLongPackagePath(Folder);
+            }
+            return nullptr;
         };
         WearIdle.Add(Clip(TEXT("Idle"))); WearWalk.Add(Clip(TEXT("Walk"))); WearRun.Add(Clip(TEXT("Run")));
         const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;

@@ -331,3 +331,16 @@ def test_the_bay_has_its_waves_and_a_seawall_at_its_edge():
     assert 'if (surface === "water") return;' in export and '"water" || surface === "beach"' not in export
     page = (ROOT / "src/smc/renderer/page/module/02-reconstructed-world-objects.js").read_text()
     assert "groundY: (x, z) => terrainHeightAt(x, z)," in page and "sandAt: (x, z) => nearBeach(x, z)" in page
+
+
+def test_a_person_is_one_mesh_and_the_people_can_be_refreshed_alone():
+    builder = (ROOT / "tools/unreal/build_crowd_outfits.mjs").read_text()
+    assert "into.addPrimitive(prim)" in builder and "merged: true" in builder
+    refresh = _plain("refresh_people_water")
+    text = "[/Script/KerbsideWorld.KerbsideLiveCity]\nA=1\n!PeopleMeshes=ClearArray\n+PeopleMeshes=\"/Game/old.old\"\nB=2\n"
+    out = refresh.people_block(text, ["/Game/P/a.a", "/Game/P/b.b"])
+    assert out == '[/Script/KerbsideWorld.KerbsideLiveCity]\nA=1\n!PeopleMeshes=ClearArray\n+PeopleMeshes="/Game/P/a.a"\n+PeopleMeshes="/Game/P/b.b"\nB=2\n'
+    with pytest.raises(ValueError):
+        refresh.people_block("[x]\nA=1\n", ["/Game/P/a.a"])
+    cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    assert "for (int32 Up = 0; Up < 4" in cpp

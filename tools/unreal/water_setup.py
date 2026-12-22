@@ -31,9 +31,11 @@ WAVES = "WW_KerbsideBay"
 EPIC_WAVES = "/Water/Waves/GerstnerWaves_Ocean.GerstnerWaves_Ocean"
 #: The bay's chop in centimetres: wavelengths 1.5-18 m, heights 4-45 cm, from the west-north-west
 #: (the afternoon sea breeze through the Golden Gate), spread wide, the short waves steep.
-CHOP = {"num_waves": 24, "seed": 11, "randomness": 0.4,
-        "min_wavelength": 150.0, "max_wavelength": 1800.0, "wavelength_falloff": 2.0,
-        "min_amplitude": 4.0, "max_amplitude": 45.0, "amplitude_falloff": 2.0,
+#: (Sixteen waves to 22 cm: summed at their worst a metre and a half, a chop in fact of 20-40 cm
+#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall.)
+CHOP = {"num_waves": 16, "seed": 11, "randomness": 0.4,
+        "min_wavelength": 150.0, "max_wavelength": 1500.0, "wavelength_falloff": 2.0,
+        "min_amplitude": 3.0, "max_amplitude": 22.0, "amplitude_falloff": 2.0,
         "wind_angle_deg": 20.0, "direction_angular_spread_deg": 60.0,
         "small_wave_steepness": 0.45, "large_wave_steepness": 0.2, "steepness_falloff": 1.0}
 
