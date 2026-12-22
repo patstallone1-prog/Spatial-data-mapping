@@ -275,7 +275,7 @@ export function createApp(phone) {
     }
     const pins = pinsNow().slice().sort((a, b) => (a.order ?? 9) - (b.order ?? 9) || a.d - b.d);
     out.push(h("h3", {}, pins.length ? "Your tasks and work near you" : "Nothing to do on the map just now"));
-    if (!pins.length) out.push(note("The task board's work, your job, deliveries, errands, interviews and court dates show here and on the map."));
+    if (!pins.length) out.push(note("The task board's work, your job, deliveries, errands and court dates show here and on the map."));
     out.push(h("div", { className: "mlist" }, ...pins.slice(0, 24).map((p) => item(pinOf(p.kind), p.label, `${pinOf(p.kind).name}${p.sub ? ` · ${p.sub}` : ""}`, dText(p.x, p.z), () => { select(p); st.follow = false; centreOn(p.x, p.z); }))));
     return out;
   }

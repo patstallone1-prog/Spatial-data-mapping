@@ -1,12 +1,12 @@
 // The Assets app's figures (docs/city/phone/assets-book.mjs): a car's value by its age, miles and
 // damage, its fees and fuel a year; a home at the neighbourhood's market price, taxed on what was
-// paid; goods of value; and the jobs that suit you, with what each asks.
+// paid; and goods of value. (Its jobs page reads careers.mjs: tests/city_careers.test.mjs.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { loadRules, vehicleFees } from "../docs/city/core.mjs";
-import { assetBook, carValue, recommendJobs, usedShare } from "../docs/city/phone/assets-book.mjs";
+import { assetBook, carValue, usedShare } from "../docs/city/phone/assets-book.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const m = R.money;
@@ -45,25 +45,4 @@ test("the book: a car's fees and fuel, a home taxed on its price paid, goods of 
   assert.ok(home.tax > home.paid * 0.01 && home.tax < home.paid * 0.02, "about 1.2% of the price paid");
   assert.ok(home.change > 0, "a home's value rising");
   assert.equal(book.some((a) => a.sku === "coffee"), false, "a coffee is not an asset");
-});
-
-test("jobs that suit you: your job first, then by pay and fit; a record check said, and kept against you", () => {
-  const roles = R.jobs.roles;
-  const pl = (id) => ({ id, x: 0, z: 0, keys: new Set() });
-  const openings = [
-    { role: "barista", spec: roles.barista, pl: pl("c1"), d: 100, label: "Café One" },
-    { role: "security_guard", spec: roles.security_guard, pl: pl("s1"), d: 300, label: "Bank" },
-    { role: "mechanic", spec: roles.mechanic, pl: pl("g1"), d: 900, label: "Garage" },
-    { role: "barista", spec: roles.barista, pl: pl("c1"), d: 100, label: "Café One" },
-  ];
-  const clean = recommendJobs(R, { job: null, experience: { mechanic: 6 }, record: [] }, openings, { now: Date.UTC(2026, 10, 1) });
-  assert.equal(clean.length, 3, "one line a job and place");
-  assert.equal(clean[0].role, "mechanic", "experience and pay");
-  const guard = clean.find((j) => j.role === "security_guard");
-  assert.ok(guard.needs.some((n) => /clean record/.test(n)));
-  assert.ok(clean.every((j) => j.needs[0].startsWith("An interview")));
-  const record = recommendJobs(R, { job: { role: "barista", place: { id: "c1" }, pay: roles.barista.pay }, experience: {}, record: [{ charge: "theft", at: Date.UTC(2026, 5, 1) }] }, openings, { now: Date.UTC(2026, 10, 1) });
-  assert.equal(record[0].yours, true, "your own job first");
-  assert.equal(record.at(-1).role, "security_guard", "a conviction it checks for puts it last");
-  assert.ok(record.at(-1).fit.some((f) => /conviction/.test(f)));
 });

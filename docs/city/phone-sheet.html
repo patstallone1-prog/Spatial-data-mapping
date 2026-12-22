@@ -132,7 +132,7 @@ const api = {
   tasks: () => [
     { id: "a", kind: "dropoff", label: "Deliver to 2201 Bay Street", sub: "where you are going next", x: 520, z: 400, d: 280, order: 0 },
     { id: "b", kind: "shift", label: "Work: Barista at Blue Bottle", sub: "06:00–14:00", x: 230, z: 590, d: 240, order: 1 },
-    { id: "c", kind: "interview", label: "Interview: cashier at Safeway", sub: "in Messages", x: 330, z: 470, d: 140, order: 1 },
+    { id: "c", kind: "job", label: "Cashier at Safeway", sub: "hiring now", x: 330, z: 470, d: 140, order: 1 },
     { id: "d", kind: "court", label: "Court date: parking appeal", sub: "Thursday 10:00", x: 50, z: 150, d: 290, order: 1 },
     { id: "e", kind: "courier", label: "Courier: 3 parcels on Chestnut", sub: "₡42 · 1.2 km", x: 610, z: 590, d: 420, order: 3, take: async () => ({ ok: true }), steps: ["Pick up at Marina Hardware", "Drop at 2210 Chestnut", "Drop at 2300 Chestnut"] },
     { id: "f", kind: "errand", label: "Errand: Mrs Okafor", sub: "₡12 + what it costs · buy milk", x: 150, z: 450, d: 150, order: 4, take: async () => ({ ok: true }) },
@@ -152,7 +152,9 @@ const api = {
   mortgageTerms: (price) => ({ upfront: Math.round(price * 0.22), monthly: Math.round(price * 0.8 * 0.0062) }),
   market: () => w.marketListings("ana"), whenText: (at) => `${Math.max(1, Math.round((w.now - at) / 3_600_000))} h ago`,
   photos, syncSlots: () => {},
-  openings: () => [["barista", shopAt[0], 240], ["clerk", shopAt[2], 140], ["delivery_driver", shopAt[1], 420], ["cook", shopAt[0], 240]].filter(([r]) => R.jobs.roles[r]).map(([role, pl, d]) => ({ role, spec: R.jobs.roles[role], pl, d, label: pl.label })),
+  openings: () => [["barista", "barista", shopAt[0], 240], ["clerk", "cashier", shopAt[2], 40], ["delivery_driver", null, shopAt[1], 420], ["cook", "dishwasher", shopAt[1], 310], ["cook", "chef", shopAt[0], 240], ["mechanic", "mechanic", shopAt[2], 520], ["grocer", "grocery_manager", shopAt[1], 420]]
+    .map(([role, position, pl, d]) => ({ role, position, pl, d, label: pl.label, open: 1, portal: ["barista", "cook", "mechanic"].includes(role) })),
+  startWork: async () => true,
   placeArg: (p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, keys: ["shop:cafe"], lon: AT.lon, lat: AT.lat, county: AT.county }), placeName: (p) => p?.label || p?.name || "",
   hints: () => hints, setHints: (v) => { hints = v; }, timeState: () => ({ practice: true, held, label: "Mon 15:30" }), holdTime: () => { held = true; return { ok: true }; }, releaseTime: () => { held = false; return { ok: true }; },
   account: () => ({ state: "off", why: "the offline practice game", name: "Ana Ruiz", id: "ana", server: null, canSwitch: false }),

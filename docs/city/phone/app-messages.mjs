@@ -1,5 +1,5 @@
 // Messages: the city's message board as a phone's conversations (messages-panel.mjs drawn in the
-// phone's screen, in the phone's own look). Players, the city's people (interviewers, lawyers, your
+// phone's screen, in the phone's own look). Players, the city's people (lawyers, your
 // boss, cab drivers, buyers) and the city's notices; jury summonses and court dates arrive here.
 export function createApp(phone) {
   const { api } = phone;

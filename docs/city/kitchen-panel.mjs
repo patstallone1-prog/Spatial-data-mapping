@@ -173,12 +173,13 @@ export function kitchenPanel(api) {
     if (k === "e" || k === " ") { e.preventDefault(); keyUse(); return; }
     if (k === "delete" || k === "backspace" || k === "q") { e.preventDefault(); keyBin(); }
   }
+  //: True once it is up (its loading goes on), false where it would not open (and why was said).
   async function open(pl) {
-    if (el) return;
+    if (el) return true;
     if (!doc.getElementById("city-kitchen-style")) doc.head.append(h("style", { id: "city-kitchen-style", textContent: STYLE }));
     const place = placeArg(pl);
     const r = await send("kitchen_open", { place });
-    if (!r.ok) { notify(r.error); return; }
+    if (!r.ok) { notify(r.error); return false; }
     if (!st || st.place.id !== place.id || r.kitchen.serverPrep) {
       st?.scene?.dispose();
       st = { place, tab: "line", items: new Map(), groups: new Map(), held: null, sel: null, ticket: null, extras: new Set(), lab: { name: "" }, results: [], passOrder: [], walk: null, pop: null, canvas: h("canvas", { tabIndex: 0 }) };
@@ -206,7 +207,7 @@ export function kitchenPanel(api) {
       if(st.k.serverPrep) await restoreBoard();
       loading.remove();
     }
-    if (!el) return;
+    if (!el) return true;
     st.canvas.focus();
     resize();
     hud();
@@ -215,12 +216,15 @@ export function kitchenPanel(api) {
     last = performance.now();
     const loop = (t) => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; if (el) { step(dt); raf = requestAnimationFrame(loop); } };
     raf = requestAnimationFrame(loop);
+    return true;
   }
   function close() {
+    const was = Boolean(el);
     el?.remove(); el = null;
     removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); removeEventListener("resize", resize);
     keys.clear();
     clearInterval(poll); cancelAnimationFrame(raf);
+    if (was) api.onClose?.();   // (out of the kitchen: a shift begun at the door ends with it, view.mjs)
   }
   function resize() { if (el && st?.scene) st.scene.resize(el.clientWidth, el.clientHeight); }
   async function refresh() {

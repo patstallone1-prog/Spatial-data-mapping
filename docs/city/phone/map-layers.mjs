@@ -59,7 +59,7 @@ export const PIN = {
   pickup: { name: "Pick up", colour: "#30a14e", path: "M5 8l7-4 7 4v8l-7 4-7-4zM5 8l7 4 7-4M12 12v8" },
   dropoff: { name: "Deliver", colour: "#30a14e", path: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5" },
   errand: { name: "Errand", colour: "#ff9f0a", path: "M6 9h12l-1 11H7zM9 9V7a3 3 0 0 1 6 0v2" },
-  interview: { name: "Job interview", colour: "#5e5ce6", path: "M4 9h16v10H4zM9 9V6h6v3M4 13h16" },
+  job: { name: "Hiring", colour: "#5e5ce6", path: "M4 9h16v10H4zM9 9V6h6v3M4 13h16" },
   shift: { name: "Your shift", colour: "#0a84ff", path: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2" },
   court: { name: "Court date", colour: "#bf5af2", path: "M5 20h14M7 20v-8M12 20v-8M17 20v-8M4 12h16L12 5z" },
   favour: { name: "A favour", colour: "#ff375f", path: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" },

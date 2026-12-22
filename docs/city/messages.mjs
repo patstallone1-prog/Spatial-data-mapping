@@ -1,13 +1,12 @@
 // The city's messages: the one layer every kind of conversation goes through (docs/39).
 //
 // A thread has members and messages; a message may carry choices, which run on the world (vote,
-// pay, answer an interviewer) and are answered once per member. Three tabs read the threads:
+// pay, answer your lawyer) and are answered once per member. Three tabs read the threads:
 //
 // * players -- direct messages, groups players make of their friends, the neighbours' group
 //   (everyone whose home is in the same neighbourhood) and the Kerbside council (everyone);
 // * npc -- people of the city writing to you: your lawyer with how the case is going and how it
-//   went, an interviewer whose questions you answer (and who becomes your boss when you are
-//   hired), the cab driver on the way, at the kerb, and about to go;
+//   went, your boss from the day you start a job, the cab driver on the way, at the kerb, and about to go;
 // * system -- the day in Kerbside, City Hall's measures with their votes and results, and your
 //   notices: fines, late penalties, summonses and jury duty.
 //
@@ -27,9 +26,9 @@ const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000;
 export const THREAD_CAP = 60, TEXT_MAX = 500, GROUP_MAX = 24, NAME_MAX = 40;
 export const TABS = ["players", "npc", "system"];
 export const MESSAGE_COMMANDS = ["send_message", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
-  "add_friend", "unfriend", "answer", "apply_job", "ride_note", "serve_jury"];
+  "add_friend", "unfriend", "answer", "ride_note", "serve_jury"];
 //: The world actions a message's choice may run, and nothing else.
-const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "interview", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", ...TRIAL_ACTS]);
+const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", ...TRIAL_ACTS]);
 
 const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, digestFrom: null, ride: {}, jurySince: {}, hood: {} });
 const pair = (a, b) => [a, b].sort().join("|");
@@ -271,77 +270,10 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     lawyerSays(this, t, fill(`${absent ? L.absent : ""}${L.verdict[o] || L.verdict.other}`, { outcome: c.verdict?.name || o, charge: charge(this, c), name: p.name.split(" ")[0] }));
   };
 
-  // ---- the npc side: interviews and the boss --------------------------------------------------------
-  //: Applying for a job: an interviewer's questions in your messages; answered, a decision a little
-  //: later -- and the interviewer is your boss from then on.
-  W.cmd_apply_job = function (pid, { role, place }) {
-    const R = this.R, spec = R.jobs.roles[role], I = MR(this).interview;
-    if (!spec || !R.jobs.player_jobs.includes(role)) fail("that job is not open to players");
-    if (!place?.id || !spec.at.some((k) => (place.keys || []).includes(k))) fail(`a ${spec.title.toLowerCase()} works at ${spec.at.join(" or ")}`);
-    const p = this.player(pid);
-    if (this.bizAt(place.id)) fail("a player runs that business: apply to its openings in the Jobs tab");
-    this.recordCheck(p, role);
-    const id = `npc:job:${pid}:${place.id}:${role}`;
-    const old = this.thread(id);
-    if (old && ["interview", "deciding"].includes(old.data.status)) fail("your interview there is under way: see your messages");
-    if (old && old.data.status === "declined" && this.now < old.data.retry) fail(`they will look at a new application ${when(this, old.data.retry)}`);
-    if (old && old.data.status === "hired" && p.job?.place?.id === place.id && p.job.role === role) fail("you work there already");
-    const where = place.name || "the shop";
-    const t = this.openThread(id, () => ({ tab: "npc", kind: "interviewer", name: nameFor(`${place.id}:${role}`), tag: "Interviewer", members: [pid], data: {} }));
-    t.kind = "interviewer"; t.tag = "Interviewer";
-    const bank = [...(I.questions[role] || []), ...I.questions.any];
-    const r = rng("interview", pid, place.id, role, this.now);
-    const picked = [];
-    while (picked.length < Math.min(I.asked, bank.length)) { const q = bank[Math.floor(r() * bank.length)]; if (!picked.includes(q)) picked.push(q); }
-    t.data = { role, title: spec.title, place: { id: String(place.id), x: place.x, z: place.z, name: place.name || null, keys: [...(place.keys || [])] }, qs: picked.map((q) => q.id),
-      i: 0, score: 0, status: "interview", started: this.now };
-    this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(I.hello, { name: p.name.split(" ")[0], interviewer: t.name, title: spec.title.toLowerCase(), place: where, n: picked.length }) });
-    this.askNext(t);
-    this.log("applied", { player: pid, role });
-    return { thread: t.id };
-  };
-  const questionById = (w, id) => { const I = MR(w).interview; for (const list of Object.values(I.questions)) { const q = list.find((x) => x.id === id); if (q) return q; } return null; };
-  W.askNext = function (t) {
-    const q = questionById(this, t.data.qs[t.data.i]);
-    this.post(t, { from: "npc", name: t.name, tag: t.tag, text: q.q,
-      choices: q.a.map(([label], k) => ({ id: String(k), label, act: { cmd: "interview", args: { q: q.id, k } } })) });
-  };
-  W.mail_interview = function (pid, { thread, q, k }) {
-    const t = this.thread(thread);
-    if (!t || t.data.status !== "interview" || t.data.qs[t.data.i] !== q) fail("that question has gone");
-    t.data.score += questionById(this, q).a[k]?.[1] ?? 0;
-    t.data.i += 1;
-    if (t.data.i < t.data.qs.length) { this.askNext(t); return {}; }
-    const I = MR(this).interview;
-    t.data.status = "deciding"; t.data.decide = this.now + I.decide_minutes * MIN;
-    this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(I.thanks, { minutes: I.decide_minutes }) });
-    return {};
-  };
-  //: The decision: the answers, experience in the role, and the record.
-  W.interviewStep = function () {
-    const I = MR(this).interview;
-    for (const t of M(this).threads.values()) {
-      if (t.kind !== "interviewer" || t.data.status !== "deciding" || this.now < t.data.decide) continue;
-      const pid = t.members[0], p = this.players.get(pid);
-      if (!p) continue;
-      const most = t.data.qs.length * 2;
-      const exp = (p.experience || {})[t.data.role] > 0 ? 1 : 0;
-      const score = t.data.score + exp - this.priorsOf(p);
-      if (score >= Math.ceil(most * I.pass_share)) {
-        try { this.cmd_take_job(pid, { role: t.data.role, place: t.data.place }); }
-        catch (error) { t.data.status = "declined"; t.data.retry = this.now + DAY; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: `Sorry -- ${error.message}.` }); continue; }
-        t.data.status = "hired"; t.kind = "boss"; t.tag = "Boss";
-        const sh = this.shiftNear?.(p.job);
-        this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(I.hired, { name: p.name.split(" ")[0], title: t.data.title.toLowerCase(), shift: !sh ? "when you can" : sh.start <= this.now ? "on now, so come in when you can" : when(this, sh.start) }) });
-        p.job.boss = t.id;
-      } else {
-        t.data.status = "declined"; t.data.retry = this.now + DAY;
-        this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(I.declined, { when: when(this, t.data.retry) }) });
-      }
-    }
-  };
-  //: A boss writes before a shift, after a late start, on a promotion -- and every job has one,
-  //: whether it came through an interview or not.
+  // ---- the npc side: the boss --------------------------------------------------------------------------
+  //: A boss writes on your first day, before a shift, after a late start, on a promotion or a step up,
+  //: and when your hours reach a milestone. Every job has one: you start by going in at the door
+  //: (careers.mjs), and the thread opens itself.
   W.bossStep = function () {
     const B = MR(this).boss;
     for (const p of this.players.values()) {
@@ -352,7 +284,8 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
           data: { role: p.job.role, title: p.job.title, place: p.job.place, status: "hired" } }));
         t.kind = "boss"; t.tag = "Boss"; t.data.status = "hired";
         p.job.boss = t.id;
-        if (!t.msgs.length) this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.welcome, { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name || "the shop" }) });
+        // (A thread that was an application once is the boss's from here, and starts again.)
+        if (!t.msgs.length || t.data.applied) { delete t.data.applied; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.welcome, { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name || "the shop" }) }); }
       }
       const d = t.data, soon = p.clocked ? null : startWithin(this, p.job, HOUR);
       if (soon && d.reminded !== soon) {
@@ -361,6 +294,10 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
       }
       if (p.clocked?.late && d.lateFor !== p.clocked.since) { d.lateFor = p.clocked.since; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: B.late }); }
       if (p.promoted && d.promoted !== p.promoted.at) { d.promoted = p.promoted.at; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.promoted, { title: p.promoted.title, pay: this.R.fmt(p.promoted.pay) }) }); }
+      const up = p.stepped_up, last = p.career?.last;
+      if (up && d.stepped !== up.at) { d.stepped = up.at; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.stepped_up, { name: p.name.split(" ")[0], title: up.title.toLowerCase(), pay: this.R.fmt(up.pay) }) }); }
+      // (Once, by whoever is the boss when it is reached: not again by the next job's.)
+      if (last && !last.told) { last.told = true; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.milestone, { name: p.name.split(" ")[0], hours: last.hours, bonus: this.R.fmt(last.pay) }).replace("1 hours", "1 hour") }); }
     }
     // A boss no longer: the job ended.
     for (const t of M(this).threads.values()) {
@@ -548,7 +485,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   W.mailStep = function () {
     const m = M(this), day = this.time.day, newDay = m.day !== null && m.day !== day;
     if (m.day === null) { m.day = day; m.digestFrom = this.now; }
-    this.groupsStep(); this.lawyerStep(); this.interviewStep(); this.bossStep(); this.noticeStep(); this.juryStep(newDay);
+    this.groupsStep(); this.lawyerStep(); this.bossStep(); this.noticeStep(); this.juryStep(newDay);
     if (newDay) { m.day = day; this.digest(); }
   };
   const wrap = (name, after) => { const fn = W[name]; W[name] = function (...args) { const r = fn.apply(this, args); after.call(this, r, ...args); return r; }; };
@@ -590,5 +527,15 @@ function mailLoad(o) {
   const m = fresh();
   if (!o) return m;
   Object.assign(m, o, { threads: new Map((o.threads || []).map((t) => [t.id, t])) });
+  for (const t of m.threads.values()) if (t.kind === "interviewer") closeApplication(m, t);
   return m;
+}
+//: Saved when jobs were applied for in the messages: that thread is kept to read, its questions no
+//: longer answerable, and becomes the boss's own if you start work there (bossStep).
+function closeApplication(m, t) {
+  const open = ["interview", "deciding"].includes(t.data?.status);
+  t.kind = "boss"; t.tag = "Manager";
+  t.data = { role: t.data?.role, title: t.data?.title, place: t.data?.place, status: "former", applied: true };
+  for (const x of (t.msgs ||= [])) if (x.choices) x.expired = true;
+  if (open) t.msgs.push({ id: ++m.seq, t: t.last || 0, from: "npc", name: t.name, tag: t.tag, text: "We take people on at the door now, with no interview: come in as an employee and start." });
 }

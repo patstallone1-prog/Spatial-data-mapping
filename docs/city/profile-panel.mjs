@@ -125,7 +125,7 @@ export function profilePanel(api) {
   function business(w, p, st) {
     const out = [];
     out.push(tile("Your job", st.job ? h("table", {}, row("Role", st.job.title), row("Pay", `${money(st.job.pay)} an hour`), row("At", address(st.job.place?.name) || "your workplace"), row("On shift", st.clocked ? "yes" : "no"),
-      row("Earned this year", money(st.ytd.wages))) : note("No job. The Shop's Jobs tab lists who is hiring near you."), act("See jobs", () => { openSide("online"); getSide().cat = "jobs"; drawSide(); api.close(); return null; })));
+      row("Earned this year", money(st.ytd.wages))) : note("No job. Your phone lists who needs people now, near you."), act("See jobs", () => { api.close(); api.seeJobs?.(); return null; })));
     const mine = st.businesses || [];
     for (const b of mine) {
       const wk = b.week;

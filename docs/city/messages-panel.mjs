@@ -33,7 +33,7 @@ const CSS = `
 #city-msg .row .pre{opacity:.7;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #city-msg .row time,#city-msg .msg time{opacity:.55;font-size:11px;white-space:nowrap}
 #city-msg .tag{font:600 10px/1 system-ui,sans-serif;padding:3px 6px;border-radius:6px;background:rgba(255,255,255,.14);text-transform:uppercase;letter-spacing:.04em}
-#city-msg .tag.Boss,#city-msg .tag.Lawyer{background:#7c3aed}#city-msg .tag.Interviewer{background:#0e7490}#city-msg .tag[class*=Cab]{background:#ca8a04}
+#city-msg .tag.Boss,#city-msg .tag.Lawyer{background:#7c3aed}#city-msg .tag[class*=Cab]{background:#ca8a04}
 #city-msg .tag.Official,#city-msg .tag.Daily{background:#334155}#city-msg .tag.Neighbours{background:#15803d}#city-msg .tag.Everyone{background:#9a3412}
 #city-msg .dot{width:8px;height:8px;border-radius:4px;background:#f59e0b;flex:none;margin-top:6px}
 #city-msg h4{margin:10px 6px 4px;font:700 11px/1.2 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;opacity:.65}
@@ -209,7 +209,7 @@ export function messagesPanel(api) {
     }
     const rows = ib.tabs[ui.tab];
     out.push(h("h4", { textContent: ui.tab === "players" ? "Conversations" : ui.tab === "npc" ? "People of the city" : "Official" }));
-    if (!rows.length) out.push(h("p", { className: "note", textContent: ui.tab === "npc" ? "Lawyers, interviewers, your boss and cab drivers write to you here." : ui.tab === "system" ? "The day in Kerbside, City Hall's votes, and your notices come here." : "No conversations yet." }));
+    if (!rows.length) out.push(h("p", { className: "note", textContent: ui.tab === "npc" ? "Lawyers, your boss and cab drivers write to you here." : ui.tab === "system" ? "The day in Kerbside, City Hall's votes, and your notices come here." : "No conversations yet." }));
     for (const r of rows) {
       out.push(h("div", { className: "row", role: "button", tabIndex: 0, onclick: () => { ui.thread = r.id; draw(true); }, onkeydown: (e) => { if (e.key === "Enter") { ui.thread = r.id; draw(true); } } },
         ui.phone ? h("i", { className: "face", style: `background:${faceTint(r.name || r.tag || "?")}`, textContent: faceText(r.name || r.tag || "?") }) : null,

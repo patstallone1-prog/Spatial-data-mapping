@@ -16,7 +16,7 @@ This is how a player works in a food shop as an employee. It runs on the city's 
 
 ## Getting in
 
-Take a cook, server, barista or baker job at any food shop (the Shop's Jobs tab), then clock in there.
+Go in at any food shop's door as an employee: you are taken on, clocked in and put on the line ([150](150-portal-jobs.md)).
 
 The action bar and the to-do list offer **Work the kitchen**. The owner of a player business can open their own kitchen at any time.
 

@@ -99,6 +99,8 @@ import { aisleMap } from "./aisles.mjs";
 import { workshopPanel } from "./workshop-panel.mjs";
 import { isWorkshop, visitingCars } from "./workshop.mjs";
 import { kitchenPanel } from "./kitchen-panel.mjs";
+import { hoursText } from "./careers.mjs";
+import { portalDoor } from "./portal-door.mjs";
 import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { StandIns, standInPerson, standInSpot } from "./stand-in.mjs";
@@ -2384,7 +2386,7 @@ diffuseColor.rgb *= kbCloth;`);
     } }));
   const enterprise = () => (enterpriseUI ||= enterprisePanels({ goToCourt: (id) => court.enter(id), R, h, act, notify, send, self, me, getView: () => view, ctx, district, address, placeArg,
     openSide, closeSide, drawSide, getSide: () => side, editInterior: editHome, todoReset: () => { todoKey = ""; drawTodo(); }, books: (...a) => finance().books(...a),
-    openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+    seeJobs: () => jobsPhone(), openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
   //: Your home: what you came for, its rent, what you keep there (homes-panels.mjs).
   let homesUI = null;
   const homesUi = () => (homesUI ||= homesPanels({ R, h, el, notify, send, self, me, now: gameNow, getView: () => view, placeArg, places: () => district.places || [], isShop: (x) => storesAt(R, x.keys).length > 0,
@@ -2394,10 +2396,78 @@ diffuseColor.rgb *= kbCloth;`);
     unasked: typeof location !== "undefined" && /[?&]home=0(&|$)/.test(location.search) && !/[?&]ask=1(&|$)/.test(location.search) }));
   let bayUI = null;
   const workshop = () => (bayUI ||= workshopPanel({ R, h, doc, THREE, send, notify, self, getView: () => view, makeCar,
-    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg }));
+    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg,
+    walkIns: true, atWork: () => Boolean(portalShift), onClose: () => endPortalShift() }));
   //: A food shop's line, lab and pantry, for its staff and its owner.
   let kitchenUI = null;
-  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore }));
+  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore, onClose: () => endPortalShift() }));
+
+  // ---- doors with work behind them: "Enter as a customer or an employee?" (portal-door.mjs) -----
+  // Where a kitchen or a repair bay is played, going in asks which you are. A customer goes in as
+  // ever; an employee is taken on if need be, clocked in and put straight into the game, and coming
+  // out of the game ends the shift and pays it. careers.mjs has who may be what; docs/150.
+  let portalUI = null, portalShift = null, customerAt = null;
+  const portal = () => (portalUI ||= portalDoor({ R, h, doc, me }));
+  const cityWorld = () => world || view;
+  //: What you would be in at ``place`` as an employee, or null where its door has no question.
+  const portalOffer = (place) => (place && self() ? cityWorld()?.workOffer?.(myId, placeArg(place)) || null : null);
+  //: Whether the job you hold is worked in its place's own game (asked every frame: kept by job).
+  let portalJobKey = "", portalJobIs = false;
+  function portalJob(p = self()) {
+    if (!p?.job) return false;
+    const key = `${p.job.place.id}|${p.job.role}|${p.job.business || ""}`;
+    if (key !== portalJobKey) {
+      const pl = district.placeById?.get(p.job.place.id);
+      if (!pl) return false;
+      portalJobKey = key; portalJobIs = ["kitchen", "workshop"].includes(portalOffer(pl)?.kind);
+    }
+    return portalJobIs;
+  }
+  //: In at a place's door: asked first where there is work of its own; true when it was dealt with.
+  function goInto(place, customer) {
+    const offer = portalOffer(place);
+    if (!offer) return customer();
+    const also = offer.kind === "room" && !offer.held ? null : offer.kind === "room" && !cityWorld().bizAt(place.id) ? cityWorld().workOffer(myId, placeArg(place), { game: true }) : null;
+    portal().ask(placeName(place) || address(place.name) || "This place", offer, also, { customer: () => { customerAt = String(place.id); customer(); }, employee: () => startShift(place), game: () => startShift(place, { game: true }) });
+    return true;
+  }
+  //: Taken on (or back to work), clocked in, and into the game; a job with none has its tasks on the floor.
+  async function startShift(place, args = {}) {
+    const r = await send("start_work", { place: placeArg(place), spots: spotsFor(place), ...args });
+    if (!r.ok) { notify(r.error); return false; }
+    customerAt = null;
+    const kind = r.game, said = r.owner ? null : `${r.stepped ? `You have the hours now: ${r.job.title}` : r.hired ? `You're on: ${r.job.title}` : `On shift: ${r.job.title}`}, ${R.fmt(r.job.pay)} an hour.`;
+    todoKey = ""; drawTodo();
+    if (!kind) {
+      notify(`${said} Tasks come every minute or so (R where the orange ring is).`);
+      if (place.front && !shop.place) enterShop(place, { asStaff: true });
+      return true;
+    }
+    if (said) notify(`${said} ${kind === "kitchen" ? "Paid while you cook, serve and prep." : "Paid while you work on the cars."} Esc ends the shift.`);
+    portalShift = r.owner ? null : { id: String(place.id) };
+    if (kind === "kitchen") { if (!(await kitchen().open(place))) await endPortalShift(); }
+    else workshop().open(place, { work: true });
+    return true;
+  }
+  //: Out of the game: a shift begun at the door is over, and paid.
+  async function endPortalShift() {
+    if (!portalShift) return;
+    portalShift = null;
+    if (!self()?.clocked) { notify("Your shift is over: nothing was done for a while, so you were sent home. Paid for the time you worked."); return; }
+    const r = await send("clock_out");
+    if (r.ok) notify(r.worked > 0 ? `Shift over: ${hoursText(r.worked / 3_600_000)} hours worked, ${R.fmt(r.net)} after tax.` : "Shift over: nothing was done, so nothing is paid.");
+    todoKey = ""; drawTodo();
+  }
+  //: A milestone's bonus or a step up, said once on the screen (the boss writes as well).
+  let careerSeen = null;
+  function careerNews(p) {
+    const at = p.career?.last?.at || 0;
+    if (careerSeen === null) { careerSeen = at; return; }
+    if (at <= careerSeen) return;
+    careerSeen = at;
+    const l = p.career.last;
+    notify(`${l.hours.toLocaleString("en-US")} hour${l.hours === 1 ? "" : "s"} worked: a ${R.fmt(l.pay)} bonus, ${R.fmt(l.net)} after tax.`);
+  }
 
   // ---- the person serving: walk up to them and they ask what you want (clerk.mjs) --------------
   // In a shop, a café or a restaurant there is no buy button: whoever is at work there -- the host
@@ -2827,7 +2897,7 @@ diffuseColor.rgb *= kbCloth;`);
     return r;
   }
   let profileUI = null;
-  const profile = () => (profileUI ||= profilePanel({ R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
+  const profile = () => (profileUI ||= profilePanel({ seeJobs: () => jobsPhone(), R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
     legacy: TABS, crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
@@ -3021,11 +3091,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: the city's own, not a player's): its stand-in keeps it at every hour (stand-in.mjs, docs/134).
   //: Its own staff still keep to its hours; a player's business is open when its owner says.
   const letIn = (pl) => { const b = (world || view)?.bizAt?.(pl.id); return isMyWorkplace(pl) || b?.owner === self()?.account || (!b?.owner && globalThis.__kerbsideStandIns1216 !== false); };
-  function nearestShop() {
+  //: Into the shop in front of you: asked first where it has work of its own (goInto).
+  const intoShop = (place) => goInto(place, () => { if (!(place.front && enterShop(place))) openStore(place); return true; });
+  //: The garage whose door you are at, where it is no shop (a shop's own door has its bay's work too).
+  const nearestBay = () => nearestShop((pl) => !sells(pl), district.workshops || []);
+  function nearestShop(test = sells, places = district.places) {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
-    for (const pl of district.places) {
-      if (!sells(pl)) continue;
+    for (const pl of places) {
+      if (!test(pl)) continue;
       const I = pl.front || pl.inside;
       let d;
       if (I) {
@@ -4781,8 +4855,9 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- work and rest -----------------------------------------------------------------------------
   async function workKey() {
     const p = self();
-    if (!p?.job) { notify("No job: walk up to a shop that is hiring and take one (Enter, then the SHOP panel by the door; or the City panel's Here tab)."); return; }
+    if (!p?.job) { notify("No job: your phone's Assets, under Jobs, has who needs people now. Go to one and start."); return; }
     const place = district.placeById?.get(p.job.place.id), was = Boolean(p.clocked);
+    if (!was && place && portalJob(p)) { startShift(place); return; }
     const r = await send(was ? "clock_out" : "clock_in", was ? {} : { spots: place ? spotsFor(place) : null });
     notify(r.ok ? (was ? "Clocked out and paid for the time worked." : `At work as ${p.job.title.toLowerCase()}: tasks come every minute or so (R where the orange ring is). Paid ${R.fmt(p.job.pay / 6)} a 10 minutes worked, tax held back; idle 30 minutes and you are sent home.`) : r.error);
   }
@@ -5077,11 +5152,13 @@ diffuseColor.rgb *= kbCloth;`);
   function enterBuilding(id) {
     if (!self() || car.active || transit.ride || court.active || police.locked) return false;
     const place = district.places?.find((pl) => String(pl.id) === String(id) && storesAt(R, pl.keys).length);
+    // (A garage sells nothing over a counter: its door is its service desk's, and its mechanics'.)
+    const bay = !place && (district.workshops || []).find((pl) => String(pl.id) === String(id));
+    if (bay) return goInto(bay, () => { workshop().open(bay); return true; });
     if (!place) { notify("Closed: nothing here sells to the public."); return false; }
     const hrs = shopHoursNow(place);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
-    if (!(place.front && enterShop(place))) openStore(place);
-    return true;
+    return intoShop(place);
   }
   function enterShop(place, { asStaff = false } = {}) {
     cueCamera("door");
@@ -5263,7 +5340,8 @@ diffuseColor.rgb *= kbCloth;`);
     pos.x = at.x; pos.z = at.z; pos.at_y = F.y; pos.moving = false;
     pos.yaw = staff ? Math.atan2(F.I.nx, F.I.nz) : Math.atan2(-F.I.nx, -F.I.nz);
   }
-  function isMyWorkplace(place) { const j = self()?.job; return Boolean(j && place && j.place.id === place.id); }
+  //: (Not while you are in it as a customer, off shift: what you answered at its door, goInto.)
+  function isMyWorkplace(place) { const p = self(), j = p?.job; return Boolean(j && place && j.place.id === place.id && (p.clocked || customerAt !== String(place.id))); }
   //: Walking inside: the arrows as outside, kept to the room (and in front of the counter, unless
   //: you work here); walking back out through the front leaves.
   //: One frame of the arrows indoors: {x, z, pace} the unit way to go and the share of the pace,
@@ -7366,7 +7444,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.errand) return { label: `Errand: bring ${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")} to ${p.errand.to.name || "their door"} — Yes at the door`, x: p.errand.to.x, z: p.errand.to.z, colour: 0xffb020 };
     if (p.clocked?.task) return { label: `${p.clocked.task.label} — V there`, x: p.clocked.task.x, z: p.clocked.task.z, colour: 0xff9f1c };
     // A shift to go to: the workplace, and clock in there (the action bar's Clock in, or the prompt).
-    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — clock in there`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
+    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — ${portalJob(p) ? "go in as an employee" : "clock in there"}`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
     return null;
   }
   //: Whether the hour is in one of the job's shifts (a shift past midnight runs on into the next day).
@@ -7395,9 +7473,11 @@ diffuseColor.rgb *= kbCloth;`);
     const recurring = [];
     if (p.job) {
       const spec = R.jobs.roles[p.job.role], atWork = Math.hypot(me().x - p.job.place.x, me().z - p.job.place.z) < R.jobs.workplace_reach_m;
-      if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
-      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? "Clock in: you are at work" : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : openSide("online")) });
-    } else recurring.push({ label: "Find a job", sub: "The Shop's Jobs: hiring near you", run: () => { openSide("online"); side.cat = "jobs"; drawSide(); } });
+      if (p.clocked?.portal) { if (!portalShift) recurring.push({ label: `Still on shift: ${p.job.title}`, sub: "Go back in to carry on, or clock out here", run: workKey }); }
+      else if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
+      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? (portalJob(p) ? `Start work: ${p.job.title}, at the door` : "Clock in: you are at work") : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : jobsPhone("job")) });
+    } else recurring.push({ label: "Find a job", sub: "Who needs people now, near you", run: () => jobsPhone() });
+    careerNews(p);
     recurring.push(...homesUi().todo(p));      // the rent
     recurring.push(...enterprise().todo(p));   // shifts, court, recruiters, your businesses
     recurring.push(...kitchen().todo(p));      // tickets up, the owner's answers, a tip for the cook
@@ -7551,18 +7631,27 @@ diffuseColor.rgb *= kbCloth;`);
     if (key !== staffKey) { staffKey = key; return roster.staffing(day, players); }
     return roster.staffing(day);
   }
-  function onlineJobs() {
-    const here = me(), S = R.online_store, out = [], staff = cityStaffing();
+  //: (For the phone's board, careers.mjs jobBoard: with the openings at players' own businesses, on
+  //: their owners' terms. ``portal``: started by going in at its door as an employee.)
+  function jobOpenings() {
+    const here = me(), S = R.online_store, out = [], staff = cityStaffing(), w = cityWorld();
+    for (const o of self() ? w?.openings?.values?.() || [] : []) {
+      const pl = district.placeById?.get(o.place.id) || o.place, d = Math.hypot(pl.x - here.x, pl.z - here.z);
+      if (w.biz?.get(o.business)?.owner !== self().account) out.push({ role: o.role, opening: o.id, pl, d, label: o.name, title: o.title, pay: o.pay, shifts: o.shifts, open: 1, portal: Boolean(w.gameAt?.(placeArg(pl))) });
+    }
     if (!staff) return out;
     const within = S.jobs_within_m || 2500, mine = new Set(R.jobs.player_jobs);
     for (const o of staff.openings()) {
       if (!mine.has(o.role)) continue;
       const pl = district.placeById?.get(o.place), d = Math.hypot(o.x - here.x, o.z - here.z);
       if (!pl || d > within) continue;
-      out.push({ role: o.role, spec: R.jobs.roles[o.role], pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay });
+      // (Its game's own job is at the door; a server's or a clerk's at the same place is on the floor.)
+      out.push({ role: o.role, pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay, portal: w?.gameAt?.(placeArg(pl))?.role === o.role });
     }
-    return out.sort((a, b) => a.d - b.d).slice(0, S.jobs_listed || 40);
+    return out.sort((a, b) => a.d - b.d);
   }
+  //: The phone at its jobs: the openings, or your own job.
+  const jobsPhone = (tab = "jobs") => phoneOpen("assets", { tab });
   //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
   //: The streets' blocks: each run of street pieces from one junction (or end) to the next, both
   //: ways, under one id -- what a "block" is when cars are counted on it. Kept per street graph.
@@ -7699,7 +7788,7 @@ diffuseColor.rgb *= kbCloth;`);
       return [{ id: "ride", label: transit.ride.stop ? `Stopping at ${v?.nextName || "the next stop"}` : `Next stop: ${v?.nextName || "…"} (ask to get off)`, key: "Enter", run: requestStop }];
     }
     for (const b of p.bookings || []) if (Math.hypot(here.x - b.place.x, here.z - b.place.z) < R.stores.reach_m) out.push({ id: `booking:${b.id}`, label: `Have your ${R.items[b.item].name.toLowerCase()}`, key: "", run: () => useBooking(b) });
-    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: `Clock in: ${p.job.title}`, key: "", run: workKey });
+    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: portalJob(p) ? `Start work: ${p.job.title}` : `Clock in: ${p.job.title}`, key: "", run: workKey });
     const task = p.clocked?.task;
     if (task) out.push({ id: "task", label: working ? `${task.label}: ${Math.min(100, Math.round((performance.now() - working.started) / 10 / working.seconds))}%` : `Task: ${task.label}`, key: "R", run: taskKey });
     const bay = shop.place || nearestPlace(undefined, R.jobs.workplace_reach_m, district.workshops || []);
@@ -7743,7 +7832,13 @@ diffuseColor.rgb *= kbCloth;`);
       // (Its hours: shut, the door is locked to the public -- not to its staff or its owner.)
       const hrs = shopHoursNow(shopAt), names = storesAt(R, shopAt.keys).map((s) => s.name).join(", ");
       if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
-      else out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+      else {
+        const work = portalOffer(shopAt);   // (a door with work of its own says so: Enter asks which you are)
+        out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${work ? ", as a customer or to work" : ""}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); intoShop(shopAt); } });
+      }
+    } else {
+      const garage = nearestBay();
+      if (garage) out.push({ id: "shop", label: `Go in: ${placeName(garage) || "the garage"}, as a customer or to work`, key: "Enter", run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
@@ -7813,7 +7908,10 @@ diffuseColor.rgb *= kbCloth;`);
     const place = nearestShop();
     if (place) {
       const hrs = shopHoursNow(place);
-      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } if (!(place.front && enterShop(place))) openStore(place); } });
+      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } intoShop(place); } });
+    } else {
+      const garage = nearestBay();
+      if (garage) here.push({ d: garage.distance, run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     const door = myGarageHere();
     if (door) here.push({ d: door.d, run: () => garageKey(door) });
@@ -8744,7 +8842,7 @@ diffuseColor.rgb *= kbCloth;`);
     const dist = (o) => Math.hypot(here.x - o.x, here.z - o.z);
     if (p.job) {
       const atWork = dist(p.job.place) <= R.jobs.workplace_reach_m;
-      if (!p.clocked && atWork) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
+      if (!p.clocked && atWork && !portalJob(p)) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
       if (p.clocked && dist(p.job.place) > R.jobs.workplace_reach_m * 2) out.push({ id: `out:${p.job.place.id}`, label: "Clock out", text: "You have left work. Clock out (paid for the time worked)?", run: workKey });
     }
     if (p.delivery && p.delivery.stage !== "pickup" && dist(p.delivery.to) <= R.delivery.reach_m) {
@@ -11889,7 +11987,7 @@ ${HOMES_CSS}
           h("td", { textContent: `${R.fmt(priceOf(id))}${t1 ? ` +${R.fmt(t1)}` : ""}` }), h("td", {}, qty(id, it)));
       });
       const extra = [];
-      // Services and hiring are the Shop's (the top bar): Services and Jobs, at their own prices.
+      // Services are the Shop's (the top bar), at their own prices; openings are in the phone.
       // A service booked for here is had here.
       const mine = (p.bookings || []).filter((b) => b.place.id === place.id);
       if (mine.length) extra.push(h("h4", { textContent: "Booked here" }), h("div", {}, ...mine.map((b) => act(`Have your ${R.items[b.item].name.toLowerCase()}`, () => useBooking(b), true))));
@@ -11900,8 +11998,8 @@ ${HOMES_CSS}
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
-        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}: apply in the Shop's Jobs.` : ""}` }),
-        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }) : ""));
+        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone, under Assets.` : ""}` }),
+        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => jobsPhone()) : ""));
       if (deliveryHere(place) && !p.delivery) extra.push(h("h4", { textContent: "Deliveries" }), act(`Take a delivery gig (${R.fmt(R.delivery.base_pay)} + ${R.fmt(R.delivery.pay_per_km)}/km)`, () => takeDelivery(place)));
       extra.push(...enterprise().storeExtra(place));   // buy the business, or manage yours
       const count = lines.reduce((a, l) => a + l.qty, 0);
@@ -12064,12 +12162,11 @@ ${HOMES_CSS}
       const here = me();
       const homes = listings().map((l) => ({ l, cat: "homes", name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, price: l.price, d: Math.hypot(l.x - here.x, l.z - here.z) }));
       const match = (name, extra = "") => !query || name.toLowerCase().includes(query) || extra.toLowerCase().includes(query);
-      const services = onlineServices(), jobs = onlineJobs();
-      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["jobs", "Jobs"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
+      const services = onlineServices();
+      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
       const counts = Object.fromEntries(cats.map(([k]) => [k, 0]));
       for (const x of wares) if (match(x.it.name, x.from.join(" "))) { counts[x.cat] += 1; counts.all += 1; }
       for (const x of services) if (match(x.it.name, x.label)) { counts.services += 1; counts.all += 1; }
-      for (const x of jobs) if (match(x.spec.title, x.label)) { counts.jobs += 1; counts.all += 1; }
       for (const x of homes) if (match(x.name, x.l.neighbourhood || "")) { counts.homes += 1; counts.all += 1; }
       counts.business = [...(w.biz?.values() || [])].filter((b) => b.owner === p.account && b.status === "open").length;
       counts.law = [...(w.cases?.values() || [])].filter((c) => c.pid === p.id && !c.closed).length;
@@ -12090,19 +12187,9 @@ ${HOMES_CSS}
         out.push(h("h4", { textContent: "Services — at their own price, booked here and had there" }), rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No place near you gives that." }),
           ...(mine.length ? [h("h4", { textContent: "Your bookings" }), ...mine] : []));
       }
-      if (side.cat === "jobs" || (side.cat === "all" && query)) {
-        const list = jobs.filter((x) => match(x.title || x.spec.title, x.label)).sort((a, b) => side.sort === "hi" ? b.spec.pay - a.spec.pay : side.sort === "lo" ? a.spec.pay - b.spec.pay : a.d - b.d);
-        const rows = list.map(({ role, spec, pl, d, label, title, open }) => h("tr", {}, h("td", {}, h("b", { textContent: title || spec.title }), h("div", { className: "note", textContent: `${label} · ${shiftText(spec)} · ${Math.round(d)} m${open > 1 ? ` · ${open} open` : ""}` })),
-          h("td", { textContent: `${R.fmt(spec.pay)}/h` }),
-          h("td", {}, p.job?.place?.id === pl.id && p.job.role === role ? h("span", { className: "note", textContent: "Your job" })
-            : h("button", { className: "primary", textContent: p.job ? "Switch" : "Apply", onclick: () => send("apply_job", { role, place: placeArg(pl) }).then((r) => { notify(r.ok ? `Applied: the interviewer at ${label} has written to you in Messages.` : r.error); if (r.ok) messages().open("npc", r.thread); drawSide(); }) }))));
-        out.push(h("h4", { textContent: "Jobs — hiring near you, at their pay" }),
-          p.job ? h("p", { className: "note" }, `You work as ${p.job.title.toLowerCase()} at ${address(p.job.place.name) || "your workplace"} (${R.fmt(p.job.pay)}/h). `, act("Quit", () => send("quit_job"))) : "",
-          rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No openings near you." }));
-      }
       if (finance().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the online lender
       if (enterprise().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the Business and Law tabs
-      if (side.cat !== "homes" && side.cat !== "services" && side.cat !== "jobs") {
+      if (side.cat !== "homes" && side.cat !== "services") {
         const list = wares.filter((x) => (side.cat === "all" || x.cat === side.cat) && match(x.it.name, x.from.join(" "))).sort((a, b) => order(a, b, a.it.name, b.it.name));
         const rows = list.slice(0, 120).map(({ id, it, from, price }) => {
           const tax = itemTax(R, chain, it, price, w.laws);
@@ -12293,7 +12380,7 @@ ${HOMES_CSS}
         h("button", { className: "primary", textContent: "Open the shop", onclick: () => openStore(place) }));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (jobs.length) out.push(h("h4", { textContent: "Hiring" }), h("p", { className: "note", textContent: jobs.map((r) => `${R.jobs.roles[r].title} ${R.fmt(R.jobs.roles[r].pay)}/h`).join(", ") }),
-        act("Apply in the Shop's Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }));
+        act("See the openings", () => jobsPhone()));
       const staff = district.people.filter((x) => x.work === place.id).slice(0, 8);
       if (staff.length) out.push(h("h4", { textContent: "Works here" }), h("p", { className: "note", textContent: staff.map((x) => `${x.name} (${x.title}, ${R.jobs.roles[x.role].shifts.map(([a, b]) => `${a % 24}–${b % 24}`)[x.shift % Math.max(1, R.jobs.roles[x.role].shifts.length)] || "days"})`).join("; ") }));
       const record = w.registry.assets.get(`building:${place.id}`);
@@ -12532,7 +12619,7 @@ ${HOMES_CSS}
     if (g && Number.isFinite(g.x)) add(p.delivery ? (p.delivery.stage === "pickup" ? "pickup" : "dropoff") : p.errand && /^Errand/.test(g.label) ? "errand" : p.clocked?.task ? "shift" : /^Go to work/.test(g.label) ? "shift" : "you_go", g.label.split(" — ")[0], g.x, g.z, { sub: "where you are going next", order: 0, steps: p.task?.steps });
     for (const o of todoItems()) {
       if (!Number.isFinite(o.x) || o.now) continue;
-      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /interview/i.test(o.label) ? "interview" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
+      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
       add(k, o.label, o.x, o.z, { sub: o.sub || "", order: 1 });
     }
     if (!p.task && !p.delivery) for (const o of taskOffers()) {
@@ -12612,7 +12699,7 @@ ${HOMES_CSS}
     },
     syncSlots: () => syncSlots(true),
     // Assets.
-    openings: () => onlineJobs(), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
     hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),

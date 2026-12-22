@@ -45,7 +45,7 @@ export function loadRules(json) {
       else walk(v);
     }
   };
-  for (const key of ["start", "tolls", "managed_lanes", "enforcement", "items", "transit", "delivery", "business", "damage", "errands", "harm", "tasks"]) if (R[key]) walk(R[key]);
+  for (const key of ["start", "tolls", "managed_lanes", "enforcement", "items", "transit", "delivery", "business", "damage", "errands", "harm", "tasks", "careers"]) if (R[key]) walk(R[key]);
   R.damage.repair_cost = Object.fromEntries(Object.entries(json.damage.repair_cost).map(([k, v]) => [k, cur.money(v)]));
   R.vitals.health.hospital_bill = cur.money(json.vitals.health.hospital_bill);
   if (json.vitals.health.revive_bill !== undefined) R.vitals.health.revive_bill = cur.money(json.vitals.health.revive_bill);
