@@ -118,13 +118,11 @@ console.log(JSON.stringify(out));
     assert "copy.position.y = original.position.y + upperHeight - height" in build
 
 
-def test_only_a_bedroom_has_a_door_and_a_closet_stands_open() -> None:
+def test_no_room_has_a_door_only_a_way_through() -> None:
     js = _page_js()
-    assert 'const DOORED_ROOMS = new Set(["bedroom"]);' in js
     build = _extract("buildInterior", js)
-    assert 'kind: sides.includes("storage") ? "doorway"' in build
-    assert 'if (spec.kind !== "private") continue;' in build
-    assert "rotation.y = spec.kind === \"private\" ? 0 : 1.05" not in build
+    assert "DOORED_ROOMS" not in js and '"private"' not in build
+    assert "leaf" not in build and "fittedWalls(entry, {" in build
 
 
 def test_a_small_thing_is_centred_on_its_surface_and_wholly_on_it() -> None:

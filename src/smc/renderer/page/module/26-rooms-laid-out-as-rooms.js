@@ -807,6 +807,53 @@ function clipToFootprint(entry, ax, az, bx, bz) {
   return out;
 }
 
+// The rooms' woodwork (docs/room-trim.mjs, docs/154-room-trim.md): baseboard, crown, cased doorways
+// and corner guards. Null until it has arrived (a house waits for it), false if it cannot.
+let ROOM_TRIM = null;
+if (typeof sharedAsset === "function") import(sharedAsset("room-trim.mjs")).then((m) => { ROOM_TRIM = m; })
+  .catch((error) => { ROOM_TRIM = false; console.warn("kerbside: no room trim", error); });
+else ROOM_TRIM = false;
+
+//: A fitted plan's walls and trim, a storey's worth. The plan gives rooms with the walls' depth left
+//: between them; drawn as a face to a room, a wall was a sheet with nothing at its ends and a slot
+//: of nothing in every doorway. ``walls`` ({ s: a room's side, out: away from the room, depth,
+//: ends }) are put together as solid ones, each face in the paint of the room it looks into, a wall
+//: over every doorway, and the trim over that.
+function fittedWalls(entry, { walls, openings, rooms, floorY, up, height, look, faces }) {
+  const lining = ROOM_TRIM.liningOf(entry, (p) => [...p], floorY + up, entry.homeShell ? null : liningGlass(entry));
+  const outline = [...lining.rings, ...lining.bays.filter((b) => b.y0 < 0.12 && b.y1 > 0.5).map((b) => b.ring)];
+  const plan = ROOM_TRIM.trimPlan({ outline, outlineTop: [...lining.rings, ...lining.bays.filter((b) => b.y0 < height - 0.3 && b.y1 >= height - 0.05).map((b) => b.ring)],
+    gaps: lining.gaps.filter((g) => g.y1 > 0 && g.y0 < height), doors: lining.doors.filter((d) => Math.abs(d.y0) < 0.9 && d.y1 > 1.2).map((d) => ({ ...d, h: d.y1 })), openings, ceiling: height,
+    walls: walls.map(({ s, out, depth, ends }) => ({ a: [s[0] + out[0] * depth / 2, s[1] + out[1] * depth / 2], b: [s[2] + out[0] * depth / 2, s[3] + out[1] * depth / 2], thick: depth, ea: ends[0], eb: ends[1] })) }, look);
+  if (!plan) return null;
+  const meshes = ROOM_TRIM.trimMeshes(THREE, plan, look, { y: floorY });
+  if (faces) {
+    const byPaint = new Map(), middle = (r) => r.pts.reduce((p, q) => [p[0] + q[0] / r.pts.length, p[1] + q[1] / r.pts.length], [0, 0]);
+    const paintAt = (x, z) => (rooms.find((r) => pointInRing(x, z, r.pts))
+      || rooms.reduce((best, r) => { const m = middle(r), d = Math.hypot(m[0] - x, m[1] - z); return d < best.d ? { d, paint: r.paint } : best; }, { d: Infinity, paint: 0 })).paint;
+    const face = (a, b, nx, nz, y0, y1) => {
+      const paint = paintAt((a[0] + b[0]) / 2 + nx * 0.15, (a[1] + b[1]) / 2 + nz * 0.15);
+      if (!byPaint.has(paint)) byPaint.set(paint, new ROOM_TRIM.TrimFaces());
+      byPaint.get(paint).quad([a[0], floorY + y0, a[1]], [b[0], floorY + y0, b[1]], [b[0], floorY + y1, b[1]], [a[0], floorY + y1, a[1]], [nx, 0, nz]);
+    };
+    const onOutline = (x, z) => outline.some((ring) => ring.some((a, i) => {
+      const b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L);
+      return t > -0.01 && t < 1.01 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / L < 0.006;
+    }));
+    for (const loop of plan.loops) for (const s of loop.sides) if (!onOutline((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2)) face(s.a, s.b, s.nx, s.nz, 0, height);
+    for (const h of plan.headers) {
+      const L = Math.hypot(h.b[0] - h.a[0], h.b[1] - h.a[1]) || 1, nx = -(h.b[1] - h.a[1]) / L, nz = (h.b[0] - h.a[0]) / L, d = h.thick / 2;
+      for (const k of [1, -1]) face([h.a[0] + nx * d * k, h.a[1] + nz * d * k], [h.b[0] + nx * d * k, h.b[1] + nz * d * k], nx * k, nz * k, h.y0, height);
+    }
+    for (const [paint, F] of byPaint) {
+      const wall = new THREE.Mesh(ROOM_TRIM.facesGeometry(THREE, F), paintMaterial(paint));
+      wall.castShadow = wall.receiveShadow = true; wall.userData.surface = "interior_partition";
+      meshes.push(wall);
+    }
+  }
+  return { plan, meshes };
+}
+
 function wallQuads(segments, bottom, height) {
   const positions = [], uv = [];
   for (const [ax, az, bx, bz] of segments) {
@@ -1039,12 +1086,12 @@ function outsideWallLining(entry, group, floorY, height, paint = null) {
     const boxes = [];
     for (const t of trimmed) for (const b of HOUSE_DETAIL.insideTrim(t.o, INTERIOR_WALL_INSET_M, 0.02)) {
       if (t.low && b.kind !== "inside_casing") continue;
-      const box = wallBox(t.a, t.ux, t.uz, t.nx, t.nz, b, HOUSE_FIXTURE_MATERIALS.inside);
+      const box = wallBox(t.a, t.ux, t.uz, t.nx, t.nz, b, entry.trimMaterial || HOUSE_FIXTURE_MATERIALS.inside);
       box.updateMatrix(); box.geometry.applyMatrix4(box.matrix); boxes.push(box.geometry);
     }
     const geometry = boxes.length ? mergeParts(boxes) : null;
     if (geometry) {
-      const trim = new THREE.Mesh(geometry, HOUSE_FIXTURE_MATERIALS.inside);
+      const trim = new THREE.Mesh(geometry, entry.trimMaterial || HOUSE_FIXTURE_MATERIALS.inside);
       trim.receiveShadow = true; trim.userData.surface = "interior_window_reveal";
       group.add(trim);
     }
@@ -1097,6 +1144,7 @@ function buildInterior(entry) {
   // baths and sofas behind its sign. Residential upper floors require a separate envelope.
   if (!HEADSET && commercialInterior(entry)) return;
   if (entry.interior || !INTERIORS || !entry.fit) return;
+  if (typeof ROOM_TRIM !== "undefined" && ROOM_TRIM === null) return;   // on its way
   const [ti, rotated, nx, ny, lon, lat, yawDeg, L, W, storeys, storeyM] = entry.fit;
   const plan = INTERIORS.library[ti];
   if (!plan) return;
@@ -1127,7 +1175,7 @@ function buildInterior(entry) {
   group.name = `interior:${entry.way.osm_id}`;
   const segments = [];
   const colouredSegments = new Map();
-  const drawnPartitions = new Set();
+  const drawnPartitions = new Set(), solidWalls = [];
   const doorsInPlan = [];
   const interiorDoorSpecs = new Map();
   const roomSpecs = [];
@@ -1220,14 +1268,15 @@ function buildInterior(entry) {
             const doorKey = `${Math.round(dx * 10)}:${Math.round(dz * 10)}`;
             if (!interiorDoorSpecs.has(doorKey) && insideFootprint(entry, dx, dz)) {
               const sides = sidesOf(ax, az, bx, bz);
-              interiorDoorSpecs.set(doorKey, { x: dx, z: dz, width: Math.min(1.25, Math.max(0.75, dw)),
+              interiorDoorSpecs.set(doorKey, { lines: [], x: dx, z: dz, width: Math.min(1.25, Math.max(0.75, dw)),
                 yaw: -Math.atan2(bz - az, bx - ax),
-                // A door into a bedroom is a door, shut; a closet's opening and every other one is
-                // a frame with no leaf to block it; between the open rooms not even that.
-                kind: sides.includes("storage") ? "doorway"
-                  : sides.some((k) => DOORED_ROOMS.has(k)) ? "private"
-                  : sides.every((k) => OPEN_PLAN.has(k)) ? "open_plan" : "doorway" });
+                // An open way through, cased in wood: the only doors are those to the street
+                // (docs/154-room-trim.md). Between the open rooms not even a casing.
+                kind: sides.every((k) => OPEN_PLAN.has(k)) ? "open_plan" : "doorway" });
             }
+            // Where this room's side of the wall is, from the door's own line (the wall's depth there).
+            const spec = interiorDoorSpecs.get(doorKey);
+            if (spec) spec.lines.push((ax - dx) * Math.sin(spec.yaw) + (az - dz) * Math.cos(spec.yaw));
             const half = Math.max(0.45, dw / 2) / len;
             pieces = pieces.flatMap(([p, q]) => (t - half > q || t + half < p) ? [[p, q]]
               : [[p, Math.max(p, t - half)], [Math.min(q, t + half), q]].filter(([r, s]) => s - r > 1e-3));
@@ -1248,6 +1297,23 @@ function buildInterior(entry) {
               const [sideA, sideB] = sidesOf(s[0], s[1], s[2], s[3]);
               if (OPEN_PLAN.has(sideA) && OPEN_PLAN.has(sideB)) continue;
               segments.push(s);
+              // As deep as the plan leaves between this room and the next; at a room's corner run
+              // on by as much, so the two walls there close it.
+              {
+                const L = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1; let ox = -(s[3] - s[1]) / L, oz = (s[2] - s[0]) / L;
+                if (pointInRing(mx + ox * 0.06, mz + oz * 0.06, pts)) { ox = -ox; oz = -oz; }
+                let depth = 0.1;
+                for (const r of accessRooms) for (let m = 0; m < r.pts.length; m += 1) {
+                  const a = r.pts[m], b = r.pts[(m + 1) % r.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) continue;
+                  const vx = (b[0] - a[0]) / l, vz = (b[1] - a[1]) / l; if (Math.abs(vx * ox + vz * oz) > 0.1) continue;
+                  const t = (mx - a[0]) * vx + (mz - a[1]) * vz, d = (a[0] - mx) * ox + (a[1] - mz) * oz;
+                  if (t > 0 && t < l && d > 0.02 && d < 0.5 && (depth === 0.1 || d < depth)) depth = d;
+                }
+                // (Not where the room itself goes on past the corner.)
+                const ux = (s[2] - s[0]) / L * 0.05, uz = (s[3] - s[1]) / L * 0.05;
+                const corner = (x, z, k) => (pts.some((v) => Math.hypot(v[0] - x, v[1] - z) < 0.02) && !pointInRing(x + ux * k - ox * 0.03, z + uz * k - oz * 0.03, pts) ? Math.min(depth, 0.15) : 0);
+                solidWalls.push({ s, out: [ox, oz], depth, ends: [corner(s[0], s[1], -1), corner(s[2], s[3], 1)] });
+              }
               const aKey = `${Math.round(s[0] * 100)}:${Math.round(s[1] * 100)}`;
               const bKey = `${Math.round(s[2] * 100)}:${Math.round(s[3] * 100)}`;
               const segmentKey = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
@@ -1323,6 +1389,11 @@ function buildInterior(entry) {
       group.add(skin);
     }
   }
+  // The house's way with its woodwork: its windows' trim in the rooms is of it too.
+  const trim = typeof ROOM_TRIM !== "undefined" && ROOM_TRIM ? ROOM_TRIM : null;
+  const houseWay = trim && HOUSE_DETAIL ? HOUSE_DETAIL.houseStyle(houseSeed, homeSpec?.material?.name) : null;
+  const look = trim?.trimLook({ id: houseSeed, style: houseWay && (houseWay.casing === "bead" || houseWay.cornice === "brackets") ? "traditional" : null });
+  if (trim) ROOM_TRIM.dressWindows(THREE, entry, look.tone);
   // The outside walls' inner face, inset, with the building's own doors open through it; and
   // the threshold at each door. (A house drawn as its own shell has no lining, and its shell
   // has its own reveals.)
@@ -1341,43 +1412,22 @@ function buildInterior(entry) {
     sill.userData.surface = "interior_threshold";
     group.add(sill);
   }
-  for (const [paint, roomSegments] of colouredSegments) {
+  // The rooms' walls and their trim, together (fittedWalls); the bare faces without it.
+  const doorways = [...interiorDoorSpecs.values()].filter((spec) => spec.kind !== "open_plan").map((spec) => {
+    const near = spec.lines.filter((v) => Math.abs(v) < 0.45), lo = near.length ? Math.min(...near) : -0.05, hi = near.length ? Math.max(...near) : 0.05;
+    const v = (lo + hi) / 2, thick = Math.max(0.1, hi - lo), ux = Math.cos(spec.yaw), uz = -Math.sin(spec.yaw), x = spec.x + Math.sin(spec.yaw) * v, z = spec.z + Math.cos(spec.yaw) * v, half = spec.width / 2;
+    return { a: [x - ux * half, z - uz * half], b: [x + ux * half, z + uz * half], width: spec.width, height: DOOR_HEIGHT_M, thick, type: "doorway" };
+  });
+  const storeyWalls = (up, tall, faces) => fittedWalls(entry, { walls: solidWalls, openings: doorways, rooms: roomSpecs, floorY, up, height: tall, look, faces });
+  const ground = trim ? storeyWalls(0, height, true) : null;
+  if (ground) { for (const mesh of ground.meshes) if (mesh.userData.surface !== "room_trim") group.add(mesh); }
+  else for (const [paint, roomSegments] of colouredSegments) {
     const partitions = new THREE.Mesh(wallQuads(roomSegments, floorY, height), paintMaterial(paint));
     partitions.castShadow = true;
     group.add(partitions);
   }
-  const roomDoors = [];
-  for (const spec of interiorDoorSpecs.values()) {
-    // Between the open rooms there is no door at all: they are one space.
-    if (spec.kind === "open_plan") continue;
-    const frame = new THREE.Group();
-    frame.position.set(spec.x, floorY, spec.z);
-    frame.rotation.y = spec.yaw;
-    for (const x of [-spec.width / 2, spec.width / 2]) {
-      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.055, DOOR_HEIGHT_M, 0.09),
-        furnishingMaterials.wood);
-      jamb.position.set(x, DOOR_HEIGHT_M / 2, 0);
-      frame.add(jamb);
-    }
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(spec.width, 0.06, 0.09), furnishingMaterials.wood);
-    lintel.position.y = DOOR_HEIGHT_M;
-    frame.add(lintel);
-    frame.userData = { surface: "interior_door", grade: "fitted_plan_not_measured" };
-    group.add(frame);
-    if (spec.kind !== "private") continue;
-    const leaf = new THREE.Group();
-    leaf.position.x = -spec.width / 2;
-    // A bedroom's door is shut until it is opened (Enter, next to it).
-    leaf.rotation.y = 0;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.9, DOOR_HEIGHT_M - 0.07, 0.045),
-      doorMaterial);
-    panel.position.set(spec.width * 0.45, DOOR_HEIGHT_M / 2, 0);
-    leaf.add(panel);
-    frame.add(leaf);
-    roomDoors.push({ x: spec.x, z: spec.z, leaf, open: false, angle: 0 });
-  }
-  // Share static wall/floor batches before repeating storeys; furniture and
-  // door groups remain independent for asset replacement and leaf details.
+  // Share static wall/floor batches before repeating storeys; furniture
+  // stays apart for asset replacement.
   batchHomeShell(group);
   const lights = [];
   roomSpecs.forEach((room, index) => {
@@ -1402,7 +1452,7 @@ function buildInterior(entry) {
   ceiling.userData.surface = "interior_ceiling";
   group.add(slab, ceiling);
   if (storeyStep) {
-    const groundObjects = [...group.children];
+    const groundObjects = [...group.children];   // (the trim is laid for each storey: the street door is the ground's)
     // A floor on each storey line with a storey's room above it; the top one runs to the roof.
     for (let level = 1; level * storeyStep + 2.3 <= visibleHeight + 1e-6; level += 1) {
       const upperHeight = Math.min(storeyStep, visibleHeight - level * storeyStep) - 0.06;
@@ -1426,9 +1476,11 @@ function buildInterior(entry) {
       upperFloor.position.y = floorY;
       upperFloor.receiveShadow = true;
       upper.add(upperFloor);
+      if (trim) for (const mesh of storeyWalls(upper.position.y, upperHeight, false)?.meshes || []) upper.add(mesh);
       group.add(upper);
     }
   }
+  if (ground) for (const mesh of ground.meshes) if (mesh.userData.surface === "room_trim") group.add(mesh);
   group.traverse((o) => { if (o.isMesh) o.renderOrder = entry.homeShell ? 0 : INTERIOR_ORDER; });
   group.userData = { surface: "interior", grade: "inferred", plan: plan.id, source: plan.src,
     attribution: (INTERIORS.sources[plan.src] || {}).attribution, storeys, stretch: [entry.fit[11], entry.fit[12]] };
@@ -1437,7 +1489,7 @@ function buildInterior(entry) {
   const floorSurface = (x, z) => (insideFootprint(entry, x, z) ? floorY : null);
   standingSurfaces.add(floorSurface);
   if (typeof syncPlainRooms === "function") queueMicrotask(() => syncPlainRooms(entry));
-  entry.interior = { group, segments, floorSurface, rooms: roomSpecs, lights, roomDoors, floorY, height,
+  entry.interior = { group, segments, floorSurface, rooms: roomSpecs, lights, floorY, height, trimPlan: ground?.plan || null,
     doorSpecs: [...interiorDoorSpecs.values()].map((spec) => ({ ...spec })),
     plan: `${plan.src === "resplan" ? "ResPlan dwelling" : "Swiss Dwellings building"} ${plan.id}${nx * ny > 1 ? ` ×${nx * ny}` : ""} (${source.license || ""})` };
   interiorsBuilt.add(entry);
@@ -1503,7 +1555,7 @@ function fittedInteriorSnapshot(entry) {
   const segments = () => interior.segments.map((s) => ({coordinates:[...s],structural_status:"unverified_game_partition"}));
   const doorSnapshot = (d) => {
     const dx=Math.cos(d.yaw)*d.width/2, dz=-Math.sin(d.yaw)*d.width/2;
-    return {segment:[[d.x-dx,d.z-dz],[d.x+dx,d.z+dz]],type:d.kind==="private"?"single_door":"doorway",leaf_count:d.kind==="private"?1:0};
+    return {segment:[[d.x-dx,d.z-dz],[d.x+dx,d.z+dz]],type:"doorway",leaf_count:0};
   };
   const nativeDoors = (entry.doors || []).filter((d)=>[d.cx,d.cz,d.ux,d.uz,d.width].every(Number.isFinite)).map((d)=>({
     segment:[[d.cx-d.ux*d.width/2,d.cz-d.uz*d.width/2],[d.cx+d.ux*d.width/2,d.cz+d.uz*d.width/2]],
