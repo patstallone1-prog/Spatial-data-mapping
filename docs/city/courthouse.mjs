@@ -332,24 +332,14 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     }
   }
   for (const r of COURT_PLAN.rooms) for (const side of ["n", "s", "w", "e"]) wallRun(r, side);
-  // Doors: frames in walnut; each door leaf open into its room (the courtroom's a pair, with
-  // round windows); a lit sign over the courtroom's.
+  // Ways between the rooms: open, framed in walnut through the wall's depth (no doors but the
+  // street's, docs/154-room-trim.md; the holding cell has its bars); a lit sign over the courtroom's.
   for (const d of COURT_PLAN.doors) {
     if (d.open) continue;
     const across = d.x1 - d.x0 < 0.5, len = across ? d.z1 - d.z0 : d.x1 - d.x0, cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2;
     for (const s of [-1, 1]) { const g = across ? new THREE.BoxGeometry(0.3, DOOR_H + 0.1, 0.1) : new THREE.BoxGeometry(0.1, DOOR_H + 0.1, 0.3); add(g, M.walnut, across ? cx : cx + s * len / 2, (DOOR_H + 0.1) / 2, across ? cz + s * len / 2 : cz); }
     add(across ? new THREE.BoxGeometry(0.3, 0.12, len + 0.2) : new THREE.BoxGeometry(len + 0.2, 0.12, 0.3), M.walnut, cx, DOOR_H + 0.06, cz);
     if (d.bars) { for (let k = 0; k < 9; k += 1) add(new THREE.CylinderGeometry(0.015, 0.015, DOOR_H, 6), M.steel, cx, DOOR_H / 2, d.z0 + (k + 0.5) * len / 9); continue; }
-    const leaves = d.id === "court" ? 2 : 1, lw = len / leaves;
-    for (let k = 0; k < leaves; k += 1) {
-      const leaf = new THREE.Group(), hinge = across ? d.z0 + (k === 0 ? 0 : len) : d.x0 + (k === 0 ? 0 : len);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.05, DOOR_H - 0.05, lw - 0.04), M.walnut); slab.position.set(0, (DOOR_H - 0.05) / 2, (k === 0 ? 1 : -1) * lw / 2); leaf.add(slab);
-      if (d.id === "court") { const port = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), glass || M.screen); port.position.set(0.03, 1.6, (k === 0 ? 1 : -1) * lw / 2); port.rotation.y = Math.PI / 2; leaf.add(port); }
-      const push = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.04), M.brass); push.position.set(0.05, 1.05, (k === 0 ? 1 : -1) * (lw - 0.12)); leaf.add(push);
-      leaf.position.set(across ? cx : hinge, 0, across ? hinge : cz);
-      leaf.rotation.y = (across ? 0 : Math.PI / 2) + (k === 0 ? 1 : -1) * 1.35;
-      G.add(leaf);
-    }
     if (d.sign) {
       const t = tex(512, 128, (x, w, h) => { x.fillStyle = "#1c2433"; x.fillRect(0, 0, w, h); x.fillStyle = "#e9d9a8"; x.font = "bold 54px Georgia, serif"; x.textAlign = "center"; x.fillText(d.sign, w / 2, 62); x.font = "28px Georgia, serif"; x.fillText(judge ? `HON. ${judge.toUpperCase()}` : "CRIMINAL", w / 2, 106); });
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.45), new THREE.MeshBasicMaterial({ map: t })); sg.position.set(cx - 0.12, DOOR_H + 0.45, cz); sg.rotation.y = -Math.PI / 2; G.add(sg);

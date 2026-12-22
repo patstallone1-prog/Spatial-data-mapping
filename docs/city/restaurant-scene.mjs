@@ -1,6 +1,7 @@
 // The plan and its collision bounds share restaurant-local metres, +Z away from the entrance.
 import { placeSetting } from "./tableware.mjs";
 import { tableParts } from "./restaurant-room.mjs";
+import { TRIM_WOODS, insetRing, trimColour, trimLook, trimMeshes, trimPlan } from "../room-trim.mjs";
 //: A restaurant's look. Every city-drawn restaurant had the one cream wall (the owner at the
 //: Good Life Pizza, 2026-12-02: "walls set to a boring gray"). A place's walls, the panelling
 //: under them, its wood, its seats and the pictures on its walls now go together, by what it
@@ -234,6 +235,19 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
       }
     }
     frame=identity;
+    // Its woodwork (room-trim.mjs, docs/154): a base along the walls, a moulding at the ceiling, a
+    // casing round the street door, in the look's own dark wood; nothing across the windows.
+    const face=.0235,gaps=[],doors=[{p:[plan.doorX-.65,face],q:[plan.doorX+.65,face],h:2.28}];
+    let area=0;for(let i=1;i<plan.ring.length;i++)area+=plan.ring[i-1][0]*plan.ring[i][1]-plan.ring[i][0]*plan.ring[i-1][1];const into=area>0?1:-1;
+    for(let i=1;i<plan.ring.length;i++){
+      const [x,z]=plan.ring[i-1],[xx,zz]=plan.ring[i],len=Math.hypot(xx-x,zz-z);if(!len)continue;const ux=(xx-x)/len,uz=(zz-z)/len;
+      const hole=(u0,u1,y0,y1)=>{const at=u=>[x+ux*u-uz*into*face,z+uz*u+ux*into*face];gaps.push({p:at(Math.max(0,u0)),q:at(Math.min(len,u1)),y0,y1});};
+      for(const w of plan.windows){const u=(w.x-x)*ux+(w.z-z)*uz;if(Math.abs((w.x-x)*uz-(w.z-z)*ux)<.16&&u>=0&&u<=len)hole(u-w.width/2,u+w.width/2,Math.max(0,w.sill),Math.min(3.16,w.sill+w.height));}
+      if(Math.max(z,zz)<.08&&!plan.windows.length&&len>3)hole(.22,len-.22,.62,2.64);
+    }
+    const look=trimLook({id:name||"",usage:"restaurant",service:plan.service.style,tier:plan.service.tier,wood:finish.darkWood||0x5b3a24});
+    const trim=trimPlan({outline:[insetRing(plan.ring,face)],gaps,doors,ceiling:3.16},look);
+    for(const mesh of trimMeshes(T,trim,look,{material:tone=>material(tone in TRIM_WOODS?finish.darkWood||0x5b3a24:trimColour(tone))}))group.add(mesh);
   }
   function table(f){
     const tier=f.finish==="dining"?"dining":f.finish==="counter"?"counter":"casual";
