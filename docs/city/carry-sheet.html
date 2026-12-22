@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Carry sheet</title>
+<!-- The carrying test, drawn (docs/149-carrying-in-the-hand.md): the walker holding each thing through
+     standing, walking, running, stopping and turning (carry-check.mjs), with the arm's joints measured
+     against a person's limits. The game's own figure, clips, grips and food.
+     ?items=bagel,coffee,...   ?body=male|female|soldier   ?look=body|hand|near|over|left|back|side|face
+     ?at=stand,walk,run,turn  (a picture of each, in columns; "stand:over@1.2" another look, at 1.2 s)   ?eat=1 (the command to eat held)
+     window.sheetReady when drawn; window.sheetResult the measures; window.sheet.draw({ items, look, at, eat }) for another. -->
+<style>body{margin:0;background:#cfd6da;font:11px system-ui;overflow:hidden}.tag{position:fixed;background:#fffc;padding:2px 5px;border-radius:4px;white-space:pre;line-height:1.25}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createAvatarBuilder, defaultAvatar } from "../avatar-builder.mjs";
+import { objectKit } from "./objects.mjs";
+import { limbBones } from "./climb-pose.mjs";
+import { CARRY_RUN, CARRY_THINGS, carryLine, holdFor, runCarry } from "./carry-check.mjs";
+const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) || d;
+const body = get("body", "male");
+let items, look, parts, eating;
+const json = async (u) => (await fetch(u)).json();
+const R = await json("./rules.json"), O = await json("./objects.json"), G = await json("./grips.json");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.autoClear = false; renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 0.02, 60);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x778877, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(-2, 5, 4); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0x93a08a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const kit = objectKit(THREE, { loadModel: (u) => loader.loadAsync(u), asset: (p) => "../" + p }, O, R);
+let fig;
+if (body === "soldier") { fig = (await new GLTFLoader().loadAsync("https://threejs.org/examples/models/gltf/Soldier.glb")).scene; fig.rotation.y = Math.PI; }
+else fig = (await createAvatarBuilder({ THREE, GLTFLoader, base: "/store/avatars" }).build(defaultAvatar(body))).root;
+fig.name = "imported-realistic-demo-character";
+const moves = (await loader.loadAsync(`./models/moves/variants/${body}.glb`)).animations, clips = Object.fromEntries(moves.map((c) => [c.name, c]));
+const avatar = new THREE.Group(); avatar.add(fig); scene.add(avatar);
+fig.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+const mixer = new THREE.AnimationMixer(fig);
+let rows = 1, cols = 1, tags = [];
+const FROM = { body: [-1.7, 0.35, 3.1], side: [-3.3, 0.2, 0.3], back: [-0.75, 0.35, -0.55], left: [0.62, 0.1, 0.3], hand: [-0.62, 0.22, 0.72], near: [-0.24, 0.12, 0.36], over: [0.06, 0.45, 0.16], face: [-0.5, 0.02, 0.85], cheek: [0.75, 0.0, 0.35] };
+function tile(row, col, label, hand, look, head) {
+  const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows), x = col * w, y = innerHeight - (row + 1) * h;
+  renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true);
+  renderer.setClearColor((row + col) % 2 ? 0xd6dcdf : 0xc9d1d6); renderer.clear();
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), avatar.rotation.y), at = new THREE.Vector3();
+  const from = FROM[look] || FROM.hand;
+  if (look === "body" || look === "side") at.set(0, 0.95, 0.1).applyQuaternion(turn).add(avatar.position);
+  else if (look === "face" || look === "cheek") { head.getWorldPosition(at); at.y += 0.02; }
+  else { hand.getWorldPosition(at); at.add(new THREE.Vector3(0.03, 0, 0.06).applyQuaternion(turn)); }
+  camera.position.set(...from).applyQuaternion(turn).add(at); camera.lookAt(at);
+  renderer.render(scene, camera);
+  tags.push({ x, y: innerHeight - y - h, text: label });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function one(sku, row) {
+  avatar.position.set(0, 0, 0); avatar.rotation.set(0, 0, 0); mixer.stopAllAction(); avatar.updateMatrixWorld(true);
+  const driver = holdFor({ THREE, avatar, R, O, G, kit, sku, eat: eating });
+  for (let i = 0; i < 60 && driver.dressed && !driver.dressed(); i += 1) await wait(50);
+  const B = limbBones(avatar), head = avatar.getObjectByName("mixamorigHead");
+  const when = { stand: eating ? 1.05 : 2, walk: 4.15, run: 6.2, stop: 7.2, turn: 9.2 };
+  const want = parts.map((x) => { const [, name, l, t] = /^(\w+)(?::(\w+))?(?:@([\d.]+))?$/.exec(x); return { name, look: l || look, t: t ? +t : when[name], done: false }; });
+  const r = runCarry({ THREE, avatar, fig, mixer, clips, driver, onFrame: ({ name, t }) => want.forEach((w, col) => { if (w.done || w.name !== name || t < w.t) return; w.done = true; avatar.updateMatrixWorld(true); tile(row, col, `${sku} · ${name}`, B.rHand, w.look, head); }) });
+  const L = carryLine(r); tags.find((t) => t.text.startsWith(`${sku} ·`)).text += `\nwrist ${L["wrist bend"]}  side ${L["side bend"]}  turn ${L["forearm turn"]}\nover: ${L.over}`;
+  driver.done?.();
+  return L;
+}
+//: The sheet for these things: ``draw({ items, look, at, eat })``. Returns the measures.
+async function draw(o = {}) {
+  items = String(o.items || get("items", CARRY_THINGS.slice(0, 4).join(","))).split(","); look = o.look || get("look", "body"); parts = String(o.at || get("at", "stand,walk,run,turn")).split(","); eating = o.eat ?? q.get("eat") === "1";
+  rows = items.length; cols = parts.length; tags = [];
+  document.querySelectorAll(".tag").forEach((d) => d.remove()); renderer.setScissorTest(false); renderer.setClearColor(0xcfd6da); renderer.clear();
+  const out = {};
+  for (let i = 0; i < items.length; i += 1) out[items[i]] = await one(items[i], i);
+  for (const t of tags) { const d = document.createElement("div"); d.className = "tag"; d.style.left = `${t.x + 4}px`; d.style.top = `${t.y + 4}px`; d.textContent = t.text; document.body.appendChild(d); }
+  return out;
+}
+window.sheet = { THREE, scene, avatar, draw, CARRY_RUN };
+window.sheetResult = await draw(); window.sheetReady = true;
+</script></body></html>

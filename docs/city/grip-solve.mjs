@@ -51,7 +51,7 @@ export function distanceTo(shape, p, only = null) {
       if (here < d) d = here;
     }
     // (Inside: no deeper than its nearer end.)
-    if (d < 0) d = Math.max(d, Math.abs(t) - shape.L / 2);
+    if (d < 0) d = Math.max(d, Math.abs(t - (shape.mid || 0)) - shape.L / 2);
   }
   if (only !== "body") for (const bar of shape.bars || []) {
     const ax = bar.axis || AX[bar.along], h = bar.span / 2, rel = V.sub(p, bar.at), s = clamp(V.dot(rel, ax), -h, h);
@@ -67,9 +67,12 @@ export function handParts(H, w, f, n, a, g, just = -1) {
   const base = (df, da, dn = 0) => V.add(V.add(V.add(w, V.mul(f, df)), V.mul(a, da)), V.mul(n, dn));
   const digits = [];
   const names = ["index", "middle", "ring", "pinky"], spread = [0.36, 0.12, -0.12, -0.36];
+  // (``H.bases``: where this figure's own knuckles are, [along f, along a, along n] -- carry.mjs
+  // handOf. Without them, the hand of rules.json.)
+  const root = (name, df, da) => { const b = H.bases?.[name]; return b ? base(b[0], b[1], b[2]) : base(df, da, 0); };
   for (let k = 0; k < 4; k += 1) {
     if (just >= 0 && just !== k) { digits.push(null); continue; }
-    let at = base(H.palm_l_m, spread[k] * H.palm_w_m, 0), th = 0;
+    let at = root(names[k], H.palm_l_m, spread[k] * H.palm_w_m), th = 0;
     const bones = [];
     for (let j = 0; j < 3; j += 1) {
       th += g[k][j];
@@ -88,7 +91,7 @@ export function handParts(H, w, f, n, a, g, just = -1) {
   const k0 = clamp(g[4][0] / H.thumb_max[0], -0.3, 1);
   const d1 = V.norm(V.add(V.mul(d0, 1 - k0), V.mul(dOpp, k0)));
   const ev = V.add(f, V.mul(n, -0.6)), e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
-  let at = base(H.palm_l_m * 0.22, H.palm_w_m * 0.46, 0), th = 0;
+  let at = root("thumb", H.palm_l_m * 0.22, H.palm_w_m * 0.46), th = 0;
   const thumb = [];
   for (let j = 0; j < 3; j += 1) {
     if (j) th += g[4][j];
@@ -127,27 +130,31 @@ export function solveWrap(shape, placement, H) {
   const dist = (p) => { tests += 1; return distanceTo(shape, p, only); };
   // The palm in from outside along its facing until it meets the surface.
   const reach = Math.max(...shape.size) + 0.2;
-  let pc = V.sub(placement.at, V.mul(n, reach)), met = false;
+  // (By its edge, "clip": ``at`` is on the edge; the palm comes up under it a little way in.)
+  const clip = kind === "clip", from = clip ? V.add(placement.at, V.mul(f, CLIP.in_m)) : placement.at;
+  let pc = V.sub(from, V.mul(n, reach)), met = false;
   for (let i = 0; i < 64; i += 1) {
     const d = dist(pc);
     if (d <= SOLVE.skin_m) { met = true; break; }
-    if (V.dot(V.sub(pc, placement.at), n) > reach) break;
+    if (V.dot(V.sub(pc, from), n) > reach) break;
     pc = V.add(pc, V.mul(n, Math.max(d * 0.9, 0.0004)));
   }
-  if (!met) pc = placement.at.slice();
+  if (!met) pc = from.slice();
   // Where on the palm the thing sits: across the finger roots for a bar held or hooked, the
   // middle of the palm for a thing lying on it or pressed.
   // (A thin bar lies across the finger roots; a thick thing fills the palm.)
   let thick = 0;
   if (kind === "power") for (thick = 0.004; thick < 0.12 && dist(V.add(pc, V.mul(n, thick))) < 0; thick += 0.004);
-  const seat = kind === "power" ? 0.78 - 0.26 * clamp((thick / 2 - 0.012) / 0.028, 0, 1) : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : 0.5;
-  let wrist = V.sub(V.sub(pc, V.mul(n, H.palm_t_m / 2)), V.mul(f, H.palm_l_m * seat));
+  const seat = kind === "power" ? 0.78 - 0.26 * clamp((thick / 2 - 0.012) / 0.028, 0, 1) : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : clip ? CLIP.seat : 0.5;
+  let wrist = V.sub(V.sub(pc, V.mul(n, H.palm_t_m / 2)), V.mul(f, H.palm_l_m * seat + (clip ? CLIP.in_m : 0)));
   const g = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   // The palm's whole face clear of the surface: backed off the little it takes.
   for (let i = 0; i < 40; i += 1) {
     const { palm } = handParts(H, wrist, f, n, a, g);
     let deep = 0;
     for (const p of palm) deep = Math.min(deep, dist(p));
+    // (A figure's own knuckles, where it has them lower or higher than the plain hand's: out of it too.)
+    if (H.bases) for (const k of ["index", "middle", "ring", "pinky", "thumb"]) { const b = H.bases[k]; deep = Math.min(deep, dist(V.add(V.add(V.add(wrist, V.mul(f, b[0])), V.mul(a, b[1])), V.mul(n, b[2]))) - r * 0.9); }
     if (deep >= -SOLVE.skin_m) break;
     wrist = V.sub(wrist, V.mul(n, Math.min(0.004, -deep)));
   }
@@ -158,7 +165,12 @@ export function solveWrap(shape, placement, H) {
   for (let k = 0; k < 5; k += 1) {
     const lim = limits(k);
     let stood = false;
-    if (k === 4 && clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < 0) {
+    if (k === 4 && clip) {
+      // Over the edge: the thumb raised only as far as it takes to clear it, then closed down on
+      // the other face from there.
+      for (let u = 0; u <= 1.0001 && !stood; u += 0.1) { g[4][0] = lim[0] * u; tests += 3 * (SOLVE.samples + 1); stood = clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) >= 0; }
+      if (!stood) g[4][0] = 0;
+    } else if (k === 4 && clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < 0) {
       // The thumb at rest is through it (a thick handle fills the palm): stood in front of the
       // palm instead, leaning back as far as it takes to be clear, and bent on over from there.
       for (const lean of [0, 0.25, 0.5, 0.75, 1]) {
@@ -241,6 +253,10 @@ export function wrapHolds(w, kind = w.kind) {
   if (kind === "platform" || kind === "press" || kind === "clamp") return w.palm || w.touching >= 1;
   return w.touching >= 2 || (w.palm && w.touching >= 1);
 }
+
+//: How a thing is held by its edge ("clip": a bagel, a slice, a newspaper): how far in from the edge
+//: the palm meets it, and where on the palm that is (its share of the way to the knuckles).
+export const CLIP = Object.freeze({ in_m: 0.01, seat: 0.86 });
 
 // ---- stored ---------------------------------------------------------------------------------------
 
