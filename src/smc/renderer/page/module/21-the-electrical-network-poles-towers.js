@@ -2592,6 +2592,7 @@ function placeCamera() {
   }
   // Indoors the view stays behind the walker, as the owner's Spawn world does it (indoorCamera).
   if ((state.indoors || state.indoorRoom) && !META && typeof avatar !== "undefined" && indoorCamera()) return;
+  if (typeof indoorLensLeft === "function") indoorLensLeft();
   // The headset's follow view is always on the walker, wherever it was put down or walked to.
   if (META && typeof avatar !== "undefined") state.target.copy(avatar.position);
   // The camera rig's views off the orbit: on the car (hood, bumper), or beside the road (module 32).
@@ -2676,16 +2677,22 @@ function placeCamera() {
   if (state.tilt > 0) camera.rotateX(Math.min(state.tilt, ORBIT_MAX_TILT));
   fitViewToAltitude();
 }
-//: The view indoors, from the owner's Spawn world (its walk.js camera): a pivot at the walker's
-//: shoulder, the camera on an arm behind it and a little to one side, looking the way the arm
-//: points (so the walker stands off centre, the room ahead in view). Three rays along the arm (its
-//: middle and a hand's breadth each side) stop it short of the nearest wall; it comes in at once
-//: and eases back out. Under the ceiling always. Nearer than ``hide_m`` the walker is not drawn.
+//: The view indoors, as the owner's Spawn world has it (its walk.js; docs/148): a pivot at the
+//: walker's shoulder, the camera on an arm behind it and a little to one side, looking exactly the
+//: way the arm points -- so moving in or out along the arm never tips or turns the picture -- and a
+//: wide lens (66 degrees, where the street's is 50: through 50 a room is seen as if zoomed in on).
+//: Three rays along the arm (its middle and a hand's breadth each side) stop it short of the
+//: nearest wall, big piece of furniture, floor or ceiling; it comes in at once and eases back out.
+//: Nearer than ``hide_m`` the walker is not drawn. It never turns by itself to see round a thing.
+//: ``pitch0``: the look-down it starts with when you come in; from there it is yours.
 const INDOOR_CAMERA = { pivot_m: 1.42, reach_m: 3.42, shoulder_m: 0.32, side_m: 0.14, wall_gap_m: 0.18,
-  ease_out: 6, hide_m: 0.92, show_m: 1.16, pitch: [-0.25, 0.9], ceiling_m: 2.4, near_m: 0.06 };
-let indoorBoom = INDOOR_CAMERA.reach_m, indoorCameraAt = 0;
+  ease_out: 6, hide_m: 0.92, show_m: 1.16, pitch0: 0.22, pitch: [-0.75, 1.2], ceiling_m: 2.4, floor_m: 0.16, near_m: 0.06,
+  fov: 65.9, fov_tall: 77.3, lens_rate: 9, step_rate: 18, step_m: 0.18,
+  // What of a room's furniture stops the view: a piece at least this wide and this deep.
+  block_m: 0.4, block_ms: 250 };
+let indoorBoom = INDOOR_CAMERA.reach_m, indoorCameraAt = 0, indoorPivotY = null, indoorLensOn = false, indoorIn = false;
 const indoorRay = new THREE.Raycaster(), indoorRayFrom = new THREE.Vector3(), indoorRayDir = new THREE.Vector3();
-//: How far along a horizontal ray from (x, z) towards (dx, dz) (a unit vector) the first wall is.
+//: How far along a level ray from (x, z) towards (dx, dz) (a unit vector) the first wall is.
 function indoorRayClear(x, z, dx, dz, reach, segments) {
   let best = reach;
   for (const [ax, az, bx, bz] of segments) {
@@ -2696,41 +2703,123 @@ function indoorRayClear(x, z, dx, dz, reach, segments) {
   }
   return best;
 }
+//: The big furniture round the walker (object-catalogue.mjs): outline, foot and top. Gathered a few
+//: times a second, not every frame.
+const indoorThings = { list: [], at: -1e9, x: 0, z: 0 };
+function indoorThingsNear(x, z, now) {
+  const C = INDOOR_CAMERA, T = indoorThings;
+  if (now - T.at < C.block_ms && Math.hypot(x - T.x, z - T.z) < 0.5) return T.list;
+  T.at = now; T.x = x; T.z = z; T.list = [];
+  const prox = typeof objectProximity !== "undefined" ? objectProximity : null;
+  for (const s of prox?.solidsNear?.(x, z, C.reach_m + 1.5) || []) {
+    if (!s.holder || !s.pts || Math.min(s.box[3] - s.box[0], s.box[5] - s.box[2]) < C.block_m) continue;
+    s.object.updateWorldMatrix?.(true, false);
+    const foot = s.object.matrixWorld ? s.object.matrixWorld.elements[13] + s.box[1] : s.low;
+    T.list.push({ pts: s.pts, low: foot, high: foot + s.box[4] - s.box[1] });
+  }
+  return T.list;
+}
+//: How far along the ray (level part (dx, dz), a unit vector; ``up`` metres risen for each metre
+//: along it) the first of ``things`` is met. One the ray starts inside of is not in its way.
+function indoorThingClear(x, y, z, dx, dz, up, reach, things) {
+  let best = reach;
+  for (const t of things) {
+    const n = t.pts.length / 2;
+    let into = Infinity, out = -Infinity;
+    for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+      const ax = t.pts[j * 2], az = t.pts[j * 2 + 1], ex = t.pts[i * 2] - ax, ez = t.pts[i * 2 + 1] - az, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const d = ((ax - x) * ez - (az - z) * ex) / den, u = ((ax - x) * dz - (az - z) * dx) / den;
+      if (u < 0 || u > 1) continue;
+      if (d < into) into = d; if (d > out) out = d;
+    }
+    if (!(into > 0) || into >= best) continue;
+    // Met where the ray, over the thing's outline, is between its foot and its top.
+    const y0 = y + up * into, y1 = y + up * Math.min(out, best);
+    if (Math.min(y0, y1) < t.high && Math.max(y0, y1) > t.low) {
+      const from = y0 >= t.low && y0 <= t.high ? into : up ? Math.max(into, ((y0 > t.high ? t.high : t.low) - y) / up) : into;
+      if (from < best) best = from;
+    }
+  }
+  return best;
+}
+//: The lens eased to the room's, and back to the street's once you are out.
+function indoorLens(on, dt) {
+  if (!on && !indoorLensOn) return;
+  const C = INDOOR_CAMERA, street = typeof FIRST_PERSON_FOV !== "undefined" ? FIRST_PERSON_FOV : 50;
+  const goal = on ? (camera.aspect < 1 ? C.fov_tall : C.fov) : street;
+  const next = Math.abs(goal - camera.fov) < 0.15 ? goal : camera.fov + (goal - camera.fov) * (1 - Math.exp(-dt * C.lens_rate));
+  indoorLensOn = on || next !== goal;
+  if (next !== camera.fov) { camera.fov = next; camera.updateProjectionMatrix(); }
+}
+//: Out of the room: the street's lens again, eased from where it was.
+var indoorLeftAt = 0;
+function indoorLensLeft() {
+  indoorIn = false;
+  if (!indoorLensOn) { indoorLeftAt = 0; return; }
+  const now = performance.now(), dt = Math.min(0.1, (now - (indoorLeftAt || now - 16)) / 1000);
+  indoorLeftAt = now;
+  indoorLens(false, dt);
+}
 function indoorCamera() {
   if (state.firstPerson || state.explore || avatar.userData?.inCar) return false;
   const C = INDOOR_CAMERA, now = performance.now(), dt = Math.min(0.1, (now - (indoorCameraAt || now)) / 1000);
   indoorCameraAt = now;
   const feet = Number.isFinite(state.floorY) ? state.floorY : walkerGroundAt(avatar.position.x, avatar.position.z);
-  const px = avatar.position.x, pz = avatar.position.z, py = feet + C.pivot_m;
+  const px = avatar.position.x, pz = avatar.position.z;
+  // Just come in: at the look-down of a room, the arm out as far as there is room for.
+  if (!indoorIn) { indoorIn = true; indoorPivotY = null; indoorBoom = C.reach_m; if (!dragging) state.pitch = C.pitch0; }
+  // (A stair's steps are eased over, never by more than step_m.)
+  const wantY = feet + C.pivot_m;
+  indoorPivotY = indoorPivotY === null || Math.abs(indoorPivotY - wantY) > 1.2 ? wantY : indoorPivotY + (wantY - indoorPivotY) * (1 - Math.exp(-dt * C.step_rate));
+  const py = indoorPivotY = Math.max(wantY - C.step_m, Math.min(wantY + C.step_m, indoorPivotY));
   const el = Math.max(C.pitch[0], Math.min(C.pitch[1], state.pitch));
   const sy = Math.sin(state.yaw), cy = Math.cos(state.yaw), ce = Math.cos(el), se = Math.sin(el);
   // The arm: behind (the orbit's own direction) and out to the right shoulder.
   const rx = cy, rz = -sy;
-  let ax = sy * ce * C.reach_m + rx * C.shoulder_m, az = cy * ce * C.reach_m + rz * C.shoulder_m;
-  const flat = Math.hypot(ax, az), ux = ax / flat, uz = az / flat;
-  const segments = [...wallSegmentsNear(px, pz), ...wallSegmentsNear(px + ax, pz + az)];
-  let clearFlat = flat;
-  for (const side of [0, C.side_m, -C.side_m]) {
-    const ox = px + rx * side, oz = pz + rz * side;
-    let hit = indoorRayClear(ox, oz, ux, uz, flat + C.wall_gap_m, segments);
-    // (In a city shop its own room's walls stop the view: a small group, cast against directly.)
-    if (state.indoorRoom) {
-      indoorRay.set(indoorRayFrom.set(ox, py, oz), indoorRayDir.set(ux, 0, uz)); indoorRay.far = flat + C.wall_gap_m;
-      const first = indoorRay.intersectObject(state.indoorRoom, true).find((h) => h.object.visible !== false && !h.object.userData?.noCameraBlock);
-      if (first) hit = Math.min(hit, first.distance);
+  const ax = sy * ce * C.reach_m + rx * C.shoulder_m, az = cy * ce * C.reach_m + rz * C.shoulder_m;
+  const flat = Math.hypot(ax, az), ux = ax / flat, uz = az / flat, up = (se * C.reach_m) / flat;
+  const segments = wallSegmentsNear(px, pz).concat(wallSegmentsNear(px + ax, pz + az)), things = indoorThingsNear(px, pz, now);
+  const armClear = (x0, z0) => {
+    let clear = flat;
+    for (const side of [0, C.side_m, -C.side_m]) {
+      const ox = x0 + rx * side, oz = z0 + rz * side;
+      let hit = indoorRayClear(ox, oz, ux, uz, flat + C.wall_gap_m, segments);
+      hit = Math.min(hit, indoorThingClear(ox, py, oz, ux, uz, up, hit, things));
+      // (In a city shop its own room's walls stop the view: a small group, cast against directly.)
+      if (state.indoorRoom) {
+        const k = Math.hypot(1, up);
+        indoorRay.set(indoorRayFrom.set(ox, py, oz), indoorRayDir.set(ux / k, up / k, uz / k)); indoorRay.far = (flat + C.wall_gap_m) * k;
+        const first = indoorRay.intersectObject(state.indoorRoom, true).find((h) => h.object.visible !== false && !h.object.userData?.noCameraBlock);
+        if (first) hit = Math.min(hit, first.distance / k);
+      }
+      if (hit < flat + C.wall_gap_m) clear = Math.min(clear, Math.max(C.near_m, hit - C.wall_gap_m));
     }
-    if (hit < flat + C.wall_gap_m) clearFlat = Math.min(clearFlat, Math.max(C.near_m, hit - C.wall_gap_m));
+    return clear;
+  };
+  let ox = px, oz = pz, clearFlat = armClear(px, pz);
+  // In a doorway one side ray meets the jamb: the arm is swung from the clear middle of the opening.
+  if (clearFlat < C.hide_m) {
+    for (const off of [0.18, -0.18, 0.34, -0.34]) {
+      if (indoorRayClear(px, pz, rx * Math.sign(off), rz * Math.sign(off), Math.abs(off) + 0.12, segments) < Math.abs(off) + 0.12) continue;
+      const got = armClear(px + rx * off, pz + rz * off);
+      if (got > clearFlat + 0.4) { clearFlat = got; ox = px + rx * off; oz = pz + rz * off; }
+    }
   }
+  // Under the ceiling, over the floor.
+  if (up > 0) clearFlat = Math.min(clearFlat, Math.max(C.near_m, (feet + C.ceiling_m - py) / up));
+  else if (up < 0) clearFlat = Math.min(clearFlat, Math.max(C.near_m, (feet + C.floor_m - py) / up));
   const free = C.reach_m * (clearFlat / flat);
   indoorBoom = Math.min(free, indoorBoom + (free - indoorBoom) * (1 - Math.exp(-dt * C.ease_out)));
   const k = indoorBoom / C.reach_m;
-  const cx = px + ax * k, cz = pz + az * k;
-  const camY = Math.min(feet + C.ceiling_m, py + se * indoorBoom);
+  const cx = ox + ax * k, cz = oz + az * k, camY = py + se * indoorBoom;
   camera.position.set(cx, camY, cz);
-  camera.lookAt(cx - sy * ce * 10, camY - se * 10 + (py - camY) * 0.35, cz - cy * ce * 10);
+  camera.lookAt(cx - sy * ce * 10, camY - se * 10, cz - cy * ce * 10);
   if (indoorBoom < C.hide_m && avatar.visible) { avatar.visible = false; walkerHiddenByCamera = true; }
   else if (walkerHiddenByCamera && indoorBoom > C.show_m) { walkerHiddenByCamera = false; avatar.visible = true; }
-  cameraPulledIn = indoorBoom < C.reach_m - 0.01;
+  // (Always the near plane of a view pulled in: a ceiling or a lamp is never far off in a room.)
+  cameraPulledIn = true;
+  indoorLens(true, dt);
   fitViewToAltitude();
   return true;
 }
@@ -2946,7 +3035,9 @@ canvas.addEventListener("pointermove", (e) => {
     // where it is rather than tilting it up (ORBIT_MIN_PITCH), and does not wind the pitch on
     // under the ground either, so dragging back up moves the view at once.
     const v = state.pitch + dy * 0.004;
-    if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(orbitMinPitch(), Math.min(1.28, v));
+    // (In a room you may look up too: the arm comes down behind you, stopped by the floor.)
+    if (state.indoors || state.indoorRoom) state.pitch = Math.max(INDOOR_CAMERA.pitch[0], Math.min(INDOOR_CAMERA.pitch[1], v));
+    else if (!(cameraOnGround && v < state.pitch)) state.pitch = Math.max(orbitMinPitch(), Math.min(1.28, v));
     state.tilt = 0;
   }
   last = [e.clientX, e.clientY];

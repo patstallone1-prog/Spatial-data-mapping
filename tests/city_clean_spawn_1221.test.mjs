@@ -13,14 +13,14 @@ const read = (f) => fs.readFileSync(new URL(f, MOD), "utf8");
 const M12 = read("12-what-a-roof-is-made.js"), M21 = read("21-the-electrical-network-poles-towers.js");
 
 //: The indoor camera on its own, with a stand-in walker and walls.
-function indoorRig(walls) {
+function indoorRig(walls, things = []) {
   const src = M21.slice(M21.indexOf("const INDOOR_CAMERA"), M21.indexOf("//: Pulled in closer than this"));
   const camera = new THREE.PerspectiveCamera();
   const avatar = new THREE.Object3D();
   const state = { yaw: 0, pitch: 0, firstPerson: false, explore: false, floorY: 0 };
-  const rig = Function("THREE", "state", "avatar", "camera", "wallSegmentsNear", "walkerGroundAt", "fitViewToAltitude",
-    `let cameraPulledIn = false, walkerHiddenByCamera = false; ${src}\nreturn { indoorCamera, INDOOR_CAMERA, get pulledIn() { return cameraPulledIn; }, get hidden() { return walkerHiddenByCamera; } };`)(
-    THREE, state, avatar, camera, () => walls, () => 0, () => {});
+  const rig = Function("THREE", "state", "avatar", "camera", "wallSegmentsNear", "walkerGroundAt", "fitViewToAltitude", "objectProximity",
+    `let dragging = false, cameraPulledIn = false, walkerHiddenByCamera = false; ${src}\nreturn { indoorCamera, indoorLensLeft, INDOOR_CAMERA, get pulledIn() { return cameraPulledIn; }, get hidden() { return walkerHiddenByCamera; } };`)(
+    THREE, state, avatar, camera, () => walls, () => 0, () => {}, { solidsNear: () => things });
   return { ...rig, rig, state, avatar, camera };
 }
 
@@ -29,8 +29,9 @@ test("indoors the view is behind the walker at the Spawn reach, and a wall pulls
   const open = indoorRig([]);
   assert.equal(open.indoorCamera(), true);
   const C = open.INDOOR_CAMERA;
+  assert.equal(open.state.pitch, C.pitch0, "in through the door, at the room's own look-down");
   const flat = Math.hypot(open.camera.position.x, open.camera.position.z);
-  assert.ok(Math.abs(flat - Math.hypot(C.reach_m, C.shoulder_m)) < 1e-6, `open floor reach ${flat}`);
+  assert.ok(Math.abs(flat - Math.hypot(C.reach_m * Math.cos(C.pitch0), C.shoulder_m)) < 1e-6, `open floor reach ${flat}`);
   assert.ok(open.camera.position.z > 3, "behind (yaw 0 looks to -z)");
   assert.ok(open.camera.position.x > 0.2, "out over the right shoulder");
   assert.equal(open.avatar.visible, true);
@@ -40,19 +41,55 @@ test("indoors the view is behind the walker at the Spawn reach, and a wall pulls
   assert.ok(near.camera.position.z < 1.2 - C.wall_gap_m * 0.95, `stopped at ${near.camera.position.z}`);
   assert.ok(near.camera.position.z > 0.5);
   assert.equal(near.rig.pulledIn, true);
+  assert.ok(near.camera.position.distanceTo(new THREE.Vector3(0, C.pivot_m, 0)) < 1.3);
   // Backed against a wall: the camera is closer than hide_m, and the walker is not drawn over it.
   const tight = indoorRig([[-5, 0.4, 5, 0.4]]);
   tight.indoorCamera();
   assert.equal(tight.avatar.visible, false);
   // Never up through the ceiling, whatever the pitch.
   const up = indoorRig([]);
-  up.state.pitch = 5;
   up.indoorCamera();
+  up.state.pitch = 5;
+  for (let i = 0; i < 5; i += 1) up.indoorCamera();
   assert.ok(up.camera.position.y <= C.ceiling_m + 1e-9);
   // In the eyes (the player's own choice, V) the rig stands aside.
   const eyes = indoorRig([]);
   eyes.state.firstPerson = true;
   assert.equal(eyes.indoorCamera(), false);
+});
+
+test("indoors the picture never turns by itself: the arm coming in moves the view and does not tip it", () => {
+  const look = (r) => r.camera.getWorldDirection(new THREE.Vector3());
+  const open = indoorRig([]), near = indoorRig([[-5, 1.2, 5, 1.2]]);
+  open.indoorCamera(); near.indoorCamera();
+  open.camera.updateMatrixWorld(); near.camera.updateMatrixWorld();
+  assert.ok(look(open).distanceTo(look(near)) < 1e-6);
+  // The outdoor view's turn round walls is not worked out in there, to be handed over at a drag.
+  const M32 = read("32-the-magic-camera.js"), step = M32.slice(M32.indexOf("function plainViewStep"), M32.indexOf("var PLAIN_TRIES"));
+  assert.ok(step.indexOf("state.indoors || state.indoorRoom") < step.indexOf("plainViewDodge()"));
+  assert.match(step, /MAGIC\.yawOff = MAGIC\.pitchOff = MAGIC\.goalYaw = MAGIC\.goalPitch = 0/);
+});
+
+test("indoors the lens is a room's, and the street's again outside", () => {
+  const r = indoorRig([]);
+  r.camera.fov = 50; r.camera.aspect = 1.6;
+  const t0 = performance.now(), real = performance.now.bind(performance);
+  let t = 0;
+  performance.now = () => t0 + (t += 16);
+  try {
+    for (let i = 0; i < 120; i += 1) r.indoorCamera();
+    assert.ok(Math.abs(r.camera.fov - r.INDOOR_CAMERA.fov) < 0.2, `lens ${r.camera.fov}`);
+    for (let i = 0; i < 120; i += 1) r.indoorLensLeft();
+    assert.equal(r.camera.fov, 50);
+  } finally { performance.now = real; }
+});
+
+test("a wardrobe behind you stops the view, a coffee table is looked over", () => {
+  const thing = (z, h) => ({ holder: true, object: {}, box: [-0.6, 0, -0.3, 0.6, h, 0.3], low: 0, pts: [-0.6, z - 0.3, 0.6, z - 0.3, 0.6, z + 0.3, -0.6, z + 0.3] });
+  const tall = indoorRig([], [thing(2, 2.1)]), low = indoorRig([], [thing(2, 0.45)]);
+  tall.indoorCamera(); low.indoorCamera();
+  assert.ok(tall.camera.position.z < 1.7 - tall.INDOOR_CAMERA.wall_gap_m * 0.9, `stopped at ${tall.camera.position.z}`);
+  assert.ok(low.camera.position.z > 3, `over it at ${low.camera.position.z}`);
 });
 
 test("building walls and roofs draw from both faces, so no wall is seen through from inside", () => {
