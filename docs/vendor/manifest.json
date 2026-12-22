@@ -46,15 +46,17 @@
     "modification": "none; pages import-map esm.sh three@0.160.0 URLs onto these files",
     "purpose": "renderer core and loaders served from the site, not a year-cached CDN stub"
   },
-  "rapier3d-compat": {
-    "version": "0.14.0",
-    "license": "Apache-2.0",
-    "source": "https://registry.npmjs.org/@dimforge/rapier3d-compat/-/rapier3d-compat-0.14.0.tgz",
-    "upstream": "https://github.com/dimforge/rapier.js",
-    "file": "rapier3d-compat-0.14.0.mjs",
-    "sha256": "b9f252644ebf751f84c598c6c146e62d61b35cca43cedb494de94e0368437ea2",
-    "license_file": "rapier3d-LICENSE.txt",
-    "modification": "none: the package's rapier.es.js (its WebAssembly inlined)",
-    "purpose": "Moving bodies near the player: pushes carried through things, slides, tips (docs/city/physics-ring.mjs, docs/89 P-1)"
+  "jolt-physics": {
+    "version": "1.1.2",
+    "license": "MIT",
+    "source": "https://registry.npmjs.org/jolt-physics/-/jolt-physics-1.1.2.tgz",
+    "upstream": "https://github.com/jrouwe/JoltPhysics.js (Jolt Physics: https://github.com/jrouwe/JoltPhysics)",
+    "file": "jolt-physics-1.1.2/jolt-physics.mjs",
+    "sha256": "dbf26c49be76946b9f881961862512d2dafed687a36a8314e140c7c09c18ef6d",
+    "wasm_file": "jolt-physics-1.1.2/jolt-physics.wasm.wasm",
+    "wasm_sha256": "13de99d6b111f8a9ed934d39bfa9093ea767e05a2cc1b30ff1025d5f175b5080",
+    "license_file": "jolt-physics-1.1.2/LICENSE",
+    "modification": "dist/jolt-physics.wasm.js renamed; not otherwise changed",
+    "purpose": "rigid bodies near the walker (docs/city/physics-jolt.mjs, docs/148)"
   }
 }

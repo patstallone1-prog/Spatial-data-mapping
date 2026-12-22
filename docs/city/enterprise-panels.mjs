@@ -6,6 +6,7 @@
 import { cityTime, storesAt } from "./core.mjs";
 import { goingRate, itemsFor, leastWage, rolesFor, unitCost } from "./enterprise.mjs";
 import { DAYS, everyDay, formatWeek } from "./opening-hours.mjs";
+import { familyName, hoursText } from "./careers.mjs";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -244,7 +245,7 @@ export function enterprisePanels(api) {
         h("h4", { textContent: "Hire a player, or post an opening" }),
         h("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" }, role, h("small", { textContent: "₡/h" }), wage,
           ...others.map((q) => act(`Offer ${q.name}`, () => run("hire", { business: id, player: q.id, role: role.value, wage: R.money(+wage.value) }, `Offered to ${q.name}.`))),
-          act("Post on the Jobs tab", () => run("post_opening", { business: id, role: role.value, wage: R.money(+wage.value) }, "Posted: it shows on the Jobs tab and to recruiters."))));
+          act("Post the opening", () => run("post_opening", { business: id, role: role.value, wage: R.money(+wage.value) }, "Posted: it shows on players' phones and to recruiters."))));
     }
     if (side.tab === "hours") {
       const o = num(b.hours[0], { min: "0", max: "23", style: "width:3.4em" }), c = num(b.hours[1], { min: "1", max: "30", style: "width:3.4em" });
@@ -367,10 +368,10 @@ export function enterprisePanels(api) {
   function drawRecruiter(side, close, status, w, p, place, tabs = "") {
     side.el.classList.add("wide");
     const title = h("h3", {}, h("span", { textContent: place ? `${address(place.name) || "Staffing agency"} — a recruiter` : "A headhunter" }), close);
-    const rel = p.reliability, exp = p.experience || {};
-    const expText = Object.entries(exp).map(([r, n]) => `${R.jobs.roles[r]?.title || r}: ${n} tasks`).join(", ") || "none yet";
+    const rel = p.reliability;
+    const expText = Object.entries(p.career?.ms || {}).filter(([, ms]) => ms > 0).map(([family, ms]) => `${hoursText(ms / 3_600_000)} h of ${familyName(R, family)}`).join(", ") || "none yet";
     const offers = (p.job_offers || []).map((o) => h("tr", {}, h("td", {}, h("b", { textContent: o.title }), h("div", { className: "note", textContent: `${address(o.place.name) || "a workplace"} · fee ${R.fmt(o.fee)}, from your pay as it comes · until ${when(o.expires)}` })),
-      h("td", { textContent: `${R.fmt(o.pay)}/h` }), h("td", {}, act("Take it", () => run("take_offer", { offer: o.id }, (r) => `Hired: ${r.job.title}. Go there and clock in.`), true), act("No", () => run("dismiss_offer", { offer: o.id }, "Declined.")))));
+      h("td", { textContent: `${R.fmt(o.pay)}/h` }), h("td", {}, act("Take it", () => run("take_offer", { offer: o.id }, (r) => `Hired: ${r.job.title}. Go there to start.`), true), act("No", () => run("dismiss_offer", { offer: o.id }, "Declined.")))));
     const direct = (p.employment_offers || []).map((o) => h("tr", {}, h("td", {}, h("b", { textContent: `${o.title} at ${o.name}` }), h("div", { className: "note", textContent: shiftsText(o.shifts) })),
       h("td", { textContent: `${R.fmt(o.pay)}/h` }), h("td", {}, act("Accept", () => run("accept_employment", { offer: o.id }, (r) => `Hired: ${r.job.title} at ${o.name}.`), true), act("No", () => run("decline_employment", { offer: o.id }, "Declined.")))));
     const ask = () => {
@@ -422,9 +423,8 @@ export function enterprisePanels(api) {
       }
       const openings = [...(w.openings?.values() || [])].filter((o) => w.biz.get(o.business)?.owner !== p.account);
       out.push(h("h4", { textContent: "Openings at players' businesses" }),
-        openings.length ? h("table", { className: "wares" }, ...openings.map((o) => h("tr", {}, h("td", {}, h("b", { textContent: `${o.title} at ${o.name}` }), h("div", { className: "note", textContent: shiftsText(o.shifts) })),
-          h("td", { textContent: `${R.fmt(o.pay)}/h` }), h("td", {}, act("Apply", () => run("accept_employment", { opening: o.id }, (r) => `Hired: ${r.job.title} at ${o.name}.`), true)))))
-          : h("p", { className: "note", textContent: "None posted." }),
+        h("p", { className: "note", textContent: openings.length ? `${openings.length} posted: on your phone, with everyone else who needs people now.` : "None posted." }),
+        openings.length ? act("See the openings", () => api.seeJobs?.()) : "",
         h("h4", { textContent: "Careers" }), act("Ask a headhunter for better jobs", () => openRecruiter()));
       return true;
     }

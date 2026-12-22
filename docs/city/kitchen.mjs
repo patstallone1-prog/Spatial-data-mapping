@@ -32,6 +32,7 @@ import { cityTime, itemTax, storesAt } from "./core.mjs";
 import { bizOpen, estimateWeek, groupOf, itemsFor, priceDemand, startingHours, unitCost } from "./enterprise.mjs";
 import { FIRST, LAST, hash32, rng } from "./people.mjs";
 import { menuDishes } from "./menu-dish.mjs";
+import { HOURS } from "./opening-hours.mjs";
 
 const HOUR = 3_600_000, DAY = 86_400_000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -686,10 +687,10 @@ export function installKitchen(CityWorld, CityError) {
     const b = this.bizAt(place?.id);
     if (b && b.owner === p.account) return "owner";
     if (p.job?.place?.id === String(place?.id) || p.job?.place?.id === place?.id) {
-      if (!p.clocked) fail("clock in first: the kitchen is for staff on shift");
+      if (!p.clocked) fail("clock in first (go in at the door as an employee): the kitchen is for staff on shift");
       return "staff";
     }
-    fail("staff only: work here (the Shop's Jobs) to get into the kitchen");
+    fail("staff only: go in at the door as an employee to work the kitchen");
   };
   W.onLine = function (k, pid) {
     const p = this.players.get(pid);
@@ -714,7 +715,8 @@ export function installKitchen(CityWorld, CityError) {
     // (Its owner's hours, or the restaurant's real ones: opening-hours.mjs.)
     const open = b ? bizOpen(b, t) : bizOpen(startingHours(this.R, k.place?.id ?? k.id, k.kind), t);
     if (!open || (b && b.status !== "open")) return 0;
-    return this.R.business.hour_curves[groupOf(this.R, k.kind)][t.hour] ?? 0;
+    const busy = this.R.business.hour_curves[groupOf(this.R, k.kind)][t.hour] ?? 0;
+    return HOURS.roundTheClock ? Math.max(busy, KR(this).tickets.quiet_busy) : busy;
   };
   //: The dishes customers can order: the menu, less what the pantry cannot make.
   W.kitchenMenu = function (k) {

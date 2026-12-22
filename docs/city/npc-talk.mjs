@@ -16,7 +16,7 @@
 export const TALK_TEXT_MAX = 400, TALK_HISTORY_MAX = 8;
 //: The parts a character can play in a conversation; each is shown different things about the
 //: player (server/npc/share.mjs).
-export const TALK_ROLES = ["resident", "banker", "lawyer", "boss", "interviewer", "driver", "shopkeeper", "doctor"];
+export const TALK_ROLES = ["resident", "banker", "lawyer", "boss", "driver", "shopkeeper", "doctor"];
 
 const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const words = (s) => clean(s).toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, " ").split(" ").filter(Boolean);
@@ -79,7 +79,6 @@ const ROLE_OPENING = {
   doctor: ["Hello, I'm {name}. What brings you in today?"],
   driver: ["Where to?", "Hi. Hop in."],
   boss: ["There you are. Ready for your shift?"],
-  interviewer: ["Thanks for coming in. I'm {name}. Shall we start?"],
 };
 const FALLBACK = {
   reserved: ["I'd rather not get into that just now.", "I'm not sure what to tell you.", "Let me think about that."],

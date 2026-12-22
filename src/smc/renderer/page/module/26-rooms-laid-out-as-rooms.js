@@ -952,7 +952,7 @@ function liningMaterial(paint) {
   return LINING_PAINT.get(paint);
 }
 function outsideWallLining(entry, group, floorY, height, paint = null) {
-  const lining = [], glass = group ? liningGlass(entry) : new Map(), cut = [];
+  const lining = [], glass = group ? liningGlass(entry) : new Map(), cut = [], trimmed = [];
   // A run of lining from t = from to t = to on edge i, cut round the storefront's glass: full
   // height between the windows, and under the sill and over the head of each.
   const run = (i, from, to, ax, az, bx, bz, ox, oz) => {
@@ -974,6 +974,8 @@ function outsideWallLining(entry, group, floorY, height, paint = null) {
         const [x, z] = p(at); cut.push([[x - ox, sill, z - oz], [x, sill, z], [x, head, z], [x - ox, head, z - oz]]);
       }
       r(a, b, sill, sill); r(a, b, head, head);
+      const L = Math.hypot(bx - ax, bz - az), N = Math.hypot(ox, oz);
+      if (head - sill > 0.3 && (b - a) * L > 0.25) trimmed.push({ a: [ax, az], ux: (bx - ax) / L, uz: (bz - az) / L, nx: ox / N, nz: oz / N, low: sill < 0.2, o: { u: a * L, v: floorY + sill, w: (b - a) * L, h: head - sill } });
       t = Math.max(t, b);
     }
     if (to > t) lining.push([...p(t), ...p(to)]);
@@ -1030,6 +1032,22 @@ function outsideWallLining(entry, group, floorY, height, paint = null) {
     const panes = new THREE.Mesh(geometry, paintMaterial);
     panes.userData.surface = "interior_window_reveal";
     group.add(panes);
+  }
+  // Each window's trim in the room, as a house's has (insideTrim, docs/152); no stool under glass
+  // that comes down to the floor.
+  if (trimmed.length && HOUSE_DETAIL?.insideTrim) {
+    const boxes = [];
+    for (const t of trimmed) for (const b of HOUSE_DETAIL.insideTrim(t.o, INTERIOR_WALL_INSET_M, 0.02)) {
+      if (t.low && b.kind !== "inside_casing") continue;
+      const box = wallBox(t.a, t.ux, t.uz, t.nx, t.nz, b, HOUSE_FIXTURE_MATERIALS.inside);
+      box.updateMatrix(); box.geometry.applyMatrix4(box.matrix); boxes.push(box.geometry);
+    }
+    const geometry = boxes.length ? mergeParts(boxes) : null;
+    if (geometry) {
+      const trim = new THREE.Mesh(geometry, HOUSE_FIXTURE_MATERIALS.inside);
+      trim.receiveShadow = true; trim.userData.surface = "interior_window_reveal";
+      group.add(trim);
+    }
   }
   if (reveals.length) {
     const position = [];
@@ -1423,6 +1441,18 @@ function buildInterior(entry) {
     doorSpecs: [...interiorDoorSpecs.values()].map((spec) => ({ ...spec })),
     plan: `${plan.src === "resplan" ? "ResPlan dwelling" : "Swiss Dwellings building"} ${plan.id}${nx * ny > 1 ? ` ×${nx * ny}` : ""} (${source.license || ""})` };
   interiorsBuilt.add(entry);
+  kbRoomsBackdrop(entry);
+}
+
+//: The stand-in room a storefront has behind its glass (storefront-renderer.mjs drawBackdrop: a
+//: counter, white stands with boxes on them) is there only while the building has no rooms of its
+//: own, nor one of the city's (``cityRoom``): it stood among the real ones, a row of coloured
+//: boxes in the middle of a living room (docs/148).
+function kbRoomsBackdrop(entry) {
+  entry.way._roomsIn = Boolean(entry.interior || entry.cityRoom);
+  const back = typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(entry.way)?.getObjectByName("store-backdrop") : null;
+  if (back) back.visible = !entry.way._roomsIn;
+  return Boolean(back);
 }
 
 // Captured on opening the editor, never on the render loop. The snapshot stays
@@ -1507,6 +1537,7 @@ function removeInterior(entry) {
   });
   entry.interior = null;
   interiorsBuilt.delete(entry);
+  if (typeof kbRoomsBackdrop === "function") kbRoomsBackdrop(entry);
   if (typeof syncPlainRooms === "function") syncPlainRooms(entry);
   // The furniture files no house draws now are let go a little later (module 23).
   if (typeof sweepGeneratedInteriorAssets === "function" && !removeInterior.sweep)

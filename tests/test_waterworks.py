@@ -284,3 +284,20 @@ def test_the_page_asks_the_photograph_before_it_lays_a_pan():
     assert "gutterSeen:gutterInPhotograph" in page
     assert 'return best?.verdict !== "absent";' in page
     assert "loadImageryTruth(),\n  ]);" in page
+
+
+def test_a_drain_where_the_kerb_is_let_down_is_a_grate_alone():
+    # A mouth in the kerb's face, drawn where a crossing's ramp has none, was a black box
+    # standing 11 cm out of the ramp in front of its pad.
+    r = _node("""
+const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
+const kerb = (x, z) => ({x: x, z: 5, nx: 0, nz: 1, ax: 1, az: 0});
+const names = (form, low) => W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1",
+  drains: [{id: "d1", p: [20 / 88000, -4 / 111000], f: form, s: "storm"}]}],
+  {place, ground: () => 0, kerb, document: null, roadTop: 0.06, kerbSegments: () => [[0, 0, 40, 0, 5]], ...(low ? {kerbLow: () => true} : {})})
+  .children.map((c) => c.name).filter((n) => /grates|curb-/.test(n)).sort();
+process.stdout.write(JSON.stringify({kerb: names("curb_grate"), ramp: names("curb_grate", true), opening: names("curb_opening"), openingAtRamp: names("curb_opening", true)}));
+""")
+    assert r["kerb"] == ["waterworks-curb-lips", "waterworks-curb-openings", "waterworks-grates-in-gutter"]
+    assert r["ramp"] == ["waterworks-grates-in-gutter"] == r["openingAtRamp"]
+    assert r["opening"] == ["waterworks-curb-lips", "waterworks-curb-openings"]

@@ -292,7 +292,7 @@ def test_the_lining_is_cut_round_the_storefront_glass_and_wears_the_house_paint(
     # plan is in metres east/north of an origin at the page's (0, 0): z = -north. Two windows,
     # 2 m and 3 m wide, sills 0.5 m, 2 m tall, either side of the door.
     script = "\n".join([
-        "const INTERIOR_WALL_INSET_M=0.08, DOOR_HEIGHT_M=2.1, plasterMaterial={plaster:true};",
+        "const INTERIOR_WALL_INSET_M=0.08, DOOR_HEIGHT_M=2.1, plasterMaterial={plaster:true}, HOUSE_DETAIL=null;",
         "class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.userData={};}}",
         "const THREE={Mesh, BufferGeometry: class {setAttribute(k,v){this[k]=v;} computeVertexNormals(){}},",
         "  Float32BufferAttribute: class {constructor(a){this.array=a;}},",

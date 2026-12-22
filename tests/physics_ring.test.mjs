@@ -5,17 +5,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { RING, createPhysicsRing, loadRapier, rectOf, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+import { RING, createPhysicsRing, rectOf, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+import { loadJolt } from "../docs/city/physics-jolt.mjs";
 
 const S = JSON.parse(readFileSync(new URL("../docs/city/physics-scenarios.json", import.meta.url), "utf8"));
-const R = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const SOLVER = globalThis.__SOLVER || await loadJolt(new URL("../docs/vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href);
 
 function run(sc) {
   const scene = new THREE.Group(), holders = new Map();
   for (const t of sc.things) if (!t.fixed) { const o = new THREE.Object3D(); o.position.set(t.x, 0, t.z); scene.add(o); holders.set(t.key, o); }
   scene.updateMatrixWorld(true);
   let settled = [];
-  const ring = createPhysicsRing(R, THREE, {
+  const ring = createPhysicsRing(SOLVER, THREE, {
     ground: () => 0,
     walls: () => sc.walls || [],
     solids: () => sc.things.map((t) => (t.fixed ? { key: t.key, pts: t.fixed, low: 0, high: t.high } : { key: t.key, movable: { object: holders.get(t.key), box: t.box, kg: t.kg, mu: t.mu } })),
@@ -57,7 +58,7 @@ test("a full ring of fixed things steps inside the frame budget", () => {
   // stalls now and then.)
   let ring, built = Infinity;
   for (let k = 0; k < 3; k += 1) {
-    ring = createPhysicsRing(R, THREE, { ground: () => 0, solids: () => things });
+    ring = createPhysicsRing(SOLVER, THREE, { ground: () => 0, solids: () => things });
     const b0 = performance.now();
     ring.push({ key: "m0", x: things[0].movable.object.position.x, z: things[0].movable.object.position.z, movable: things[0].movable }, { ux: 1, uz: 0, speed: 3 });
     built = Math.min(built, performance.now() - b0);
@@ -80,4 +81,34 @@ test("a rectangular outline is a turned box; any other is a hull", () => {
   assert.ok(Math.abs(r.yaw - 0.5) < 1e-9);
   assert.equal(rectOf([0, 0, 2, 0, 2.5, 1, 0, 1]), null);
   assert.equal(rectOf([0, 0, 1, 0, 0.5, 1]), null);
+});
+
+test("the vendored solver is the one its manifest names, with its licence", async () => {
+  const { readFileSync } = await import("node:fs"), { createHash } = await import("node:crypto");
+  const at = (p) => new URL(`../docs/vendor/${p}`, import.meta.url), M = JSON.parse(readFileSync(at("manifest.json")))["jolt-physics"];
+  const sha = (p) => createHash("sha256").update(readFileSync(at(p))).digest("hex");
+  assert.equal(sha(M.file), M.sha256); assert.equal(sha(M.wasm_file), M.wasm_sha256);
+  assert.match(readFileSync(at(M.license_file), "utf8"), /MIT|Permission is hereby granted/);
+});
+
+test("a thing let go of comes to rest on what is under it: a table's top, the slope it is on", () => {
+  // A table's top as its own box (parts), and ground that falls one in five.
+  const slope = (x) => -0.2 * x;
+  const scene = new THREE.Group(), table = new THREE.Group(); table.position.set(0, 0, 0);
+  const ring = createPhysicsRing(SOLVER, THREE, { ground: (x) => (x > 3 ? slope(x - 3) : 0), walls: () => [], onSettle: (list) => out.push(...list),
+    solids: () => [{ key: "table", x: 0, z: 0, low: 0, high: 0.75, pts: [-0.6, -0.4, 0.6, -0.4, 0.6, 0.4, -0.6, 0.4], object: table, parts: [[-0.6, 0.72, -0.4, 0.6, 0.75, 0.4]] }] });
+  const out = [];
+  const let_go = (key, x, y, z, v) => { const o = new THREE.Group(); scene.add(o); o.position.set(x, y, z); o.updateMatrixWorld(true); assert.ok(ring.release({ key, x, z, movable: { object: o, box: [-0.1, 0, -0.1, 0.1, 0.15, 0.1], kg: 0.5 } }, { v })); return o; };
+  const run = () => { for (let i = 0; i < 400 && !out.length; i += 1) ring.step(1 / 30); };
+  const a = let_go("a", 0, 0.95, 0, [0, 0, 0]); run();
+  assert.ok(Math.abs(a.position.y - 0.75) < 0.02, `on the table: ${a.position.y}`); assert.equal(out[0].dropped, true);
+  out.length = 0;
+  const b = let_go("b", 0, 0.3, 0, [0, 0, 0]); run();
+  assert.ok(Math.abs(b.position.y) < 0.02, `under it, on the floor: ${b.position.y}`);
+  out.length = 0;
+  const c = let_go("c", 7, slope(4) + 0.4, 0, [0, 0, 0]); run();
+  // (Whichever way it lies: its lowest corner is on the slope.)
+  let gap = Infinity;
+  for (const x of [-0.1, 0.1]) for (const y of [0, 0.15]) for (const z of [-0.1, 0.1]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(c.matrixWorld); gap = Math.min(gap, p.y - slope(p.x - 3)); }
+  assert.ok(Math.abs(gap) < 0.02, `on the slope: ${gap}`);
 });

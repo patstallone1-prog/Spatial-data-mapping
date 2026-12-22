@@ -28,7 +28,7 @@ windows · 64 parking lanes and kerb lines · 65 garages, fences, courts, moves 
 87 island outlines · 88 fixes 11-30 · 91 camera rig, shadows, kerbs · 96 fixes 12-02 (plain camera, hill
 shops, door seams, Lombard poles) · 98 one island builder, the sidewalk by the houses, crowd
 clothing packs · 108 fences by property, signs that stand, recessed entries and garages ·
-111 no bare ground in the street, a height for every building, islands confirmed, signs on the walk, fog
+152 every window's glass, frame and moulding · 111 no bare ground in the street, a height for every building, islands confirmed, signs on the walk, fog
 and wind ·
 `nature-atlas-audit.md` ·
 `nature-ecotones-audit.md` · `tunnel-geometry.md` · `tunnel-ground-safety-audit.md`
@@ -44,12 +44,14 @@ physics plan · 90 dressed interiors and the physics ring
 76 frame freezes (11-27) · 93 frame hitches and the audit (12-01) · 108 frame cost on 12-05
 
 ## The living city: people, money, law
+149 carrying in the hand · 150 doors into work: customer or employee, hours, milestones, the jobs board ·
 37 business, legal and careers plan · 39 messages · 40 NPC intent plan · 41 objects and commerce ·
 42 game clock and night · 43 ad media and bike racks · 45 city server · 45 login · 46 credit, books,
 voices · 47 kitchen game · 49 proxy light and NPC minds · 51 near-ring people · 54 shopping in person
 and favours · 55 MakeHuman crowd · 56–57 animals · 58 trials · 67 law, police, courthouse ·
 85 snap, prices, sentences · 94 plans: realism, all of San Francisco, working staff, NPC minds ·
 109 City plans written up and never built (ledger, 12-05) ·
+151 homes, rent and eviction ·
 95 city realism: real opening hours, census population, block days, who knows whom, shifts, litter
 
 ## Bodies, vehicles and controls

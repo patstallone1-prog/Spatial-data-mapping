@@ -135,6 +135,18 @@ function plainZoom(factor) {
 function plainViewStep(dt, riding, moving, held) {
   const key = riding === "drive" ? "drive" : riding ? "ride" : "walk", V = PLAIN_VIEW[key], k = Math.min(1, dt * 4);
   const want = PLAIN_ZOOM[key] ?? V.dist_m;
+  // In a room the view is indoorCamera's (module 21), and it is yours: nothing here turns it. The
+  // turn round a wall was still being worked out in there, where it was never drawn -- the house's
+  // own walls block every view from outside, so it wound up to 2.2 rad -- and the first drag gave
+  // you all of it at once (magicCameraDragged): the view leapt half round the room.
+  if (state.indoors || state.indoorRoom) {
+    MAGIC.yawOff = MAGIC.pitchOff = MAGIC.goalYaw = MAGIC.goalPitch = 0; MAGIC.push = MAGIC.pushGoal = 0; MAGIC.back = 0;
+    MAGIC.near = null; MAGIC.lead = 0; MAGIC.plainKey = "indoors";
+    // (Standing still nothing else places the view: the arm would stop half way back out.)
+    if (!moving) placeCamera();
+    return;
+  }
+  if (!moving && typeof indoorLensOn !== "undefined" && indoorLensOn) placeCamera();
   // The first view of a session is the view itself, not the map's steep look-down eased from
   // once you first move: the city opened on a shot from over the roofs, down onto the grey
   // insides of the building behind you (the owner, 2026-12-13). And getting in or out of a car
@@ -211,7 +223,7 @@ function plainWallRoom(yaw) {
 }
 //: The yaw a turn from ``from`` to ``to`` may reach, walls allowing.
 function wallTurnStep(from, to) {
-  if (!(typeof plainViewOn === "function" && plainViewOn()) || state.firstPerson || state.indoors) return to;
+  if (!(typeof plainViewOn === "function" && plainViewOn()) || state.firstPerson || state.indoors || state.indoorRoom) return to;
   const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   if (Math.abs(delta) < 1e-6) return to;
   const here = plainWallRoom(from), there = plainWallRoom(to + Math.sign(delta) * WALL_TURN.probe_rad);

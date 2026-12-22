@@ -58,6 +58,7 @@ import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
+import { createUseHold } from "./use-hold.mjs";
 import { TOOLS as TOOL_VERBS, affordances, hintChips, steady } from "./affordances.mjs";
 import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
@@ -73,10 +74,11 @@ import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, star
 import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
-import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
+import { createPhysicsRing, slideSpeed } from "./physics-ring.mjs";
+import { loadJolt } from "./physics-jolt.mjs";
 import { createStandPlay } from "./stand-play.mjs";
-import { changeKey } from "./world-changes.mjs";
-import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
+import { changeKey, isPartOfRoom } from "./world-changes.mjs";
+import { BAR, GRID, arrange, barSlotOf, canTake, carried, carriedText, pocketable, pocketed, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
 import { THEME_CSS } from "./theme.mjs";
@@ -87,6 +89,7 @@ import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
+import { HOMES_CSS, homesPanels } from "./homes-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
@@ -97,6 +100,8 @@ import { aisleMap } from "./aisles.mjs";
 import { workshopPanel } from "./workshop-panel.mjs";
 import { isWorkshop, visitingCars } from "./workshop.mjs";
 import { kitchenPanel } from "./kitchen-panel.mjs";
+import { hoursText } from "./careers.mjs";
+import { portalDoor } from "./portal-door.mjs";
 import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { StandIns, standInPerson, standInSpot } from "./stand-in.mjs";
@@ -1301,6 +1306,9 @@ diffuseColor.rgb *= kbCloth;`);
     if (y === undefined) { y = ctx.groundAt(x, z) ?? 0; if (groundCache.size > 30000) groundCache.clear(); groundCache.set(key, y); }
     return y;
   };
+  //: The same, right at (x, z): what a thing put down there lies on (the metre-square's height is out
+  //: by a kerb's at a kerb).
+  const groundRight = (x, z) => ctx.groundAt(x, z) ?? groundAt(x, z);
   function base(x, y, z, yaw, s) { E.set(0, yaw, 0); Q.setFromEuler(E); return B.compose(V.set(x, y, z), Q, S3.set(s, s, s)); }
   //: Who is drawn: the people in view, nearest first, up to MAX_PEOPLE. The crowd round you is
   //: over a thousand at a busy hour (1,274 at the Marina, 2026-11-11); it had been the first 700
@@ -2379,13 +2387,88 @@ diffuseColor.rgb *= kbCloth;`);
     } }));
   const enterprise = () => (enterpriseUI ||= enterprisePanels({ goToCourt: (id) => court.enter(id), R, h, act, notify, send, self, me, getView: () => view, ctx, district, address, placeArg,
     openSide, closeSide, drawSide, getSide: () => side, editInterior: editHome, todoReset: () => { todoKey = ""; drawTodo(); }, books: (...a) => finance().books(...a),
-    openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+    seeJobs: () => jobsPhone(), openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+  //: Your home: what you came for, its rent, what you keep there (homes-panels.mjs).
+  let homesUI = null;
+  const homesUi = () => (homesUI ||= homesPanels({ R, h, el, notify, send, self, me, now: gameNow, getView: () => view, placeArg, places: () => district.places || [], isShop: (x) => storesAt(R, x.keys).length > 0,
+    address, storyCard, openSide, drawSide, startNav, insideId: () => ctx.insideFitted?.() ?? null, synced: () => syncSlots(true),
+    openHomes: () => { if (side?.kind !== "online") openSide("online"); side.cat = "homes"; side.homeKind = "rent"; drawSide(); },
+    // (A page opened by a test, straight into the streets, is not asked: ?ask=1 asks it.)
+    unasked: typeof location !== "undefined" && /[?&]home=0(&|$)/.test(location.search) && !/[?&]ask=1(&|$)/.test(location.search) }));
   let bayUI = null;
   const workshop = () => (bayUI ||= workshopPanel({ R, h, doc, THREE, send, notify, self, getView: () => view, makeCar,
-    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg }));
+    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg,
+    walkIns: true, atWork: () => Boolean(portalShift), onClose: () => endPortalShift() }));
   //: A food shop's line, lab and pantry, for its staff and its owner.
   let kitchenUI = null;
-  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore }));
+  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore, onClose: () => endPortalShift() }));
+
+  // ---- doors with work behind them: "Enter as a customer or an employee?" (portal-door.mjs) -----
+  // Where a kitchen or a repair bay is played, going in asks which you are. A customer goes in as
+  // ever; an employee is taken on if need be, clocked in and put straight into the game, and coming
+  // out of the game ends the shift and pays it. careers.mjs has who may be what; docs/150.
+  let portalUI = null, portalShift = null, customerAt = null;
+  const portal = () => (portalUI ||= portalDoor({ R, h, doc, me }));
+  const cityWorld = () => world || view;
+  //: What you would be in at ``place`` as an employee, or null where its door has no question.
+  const portalOffer = (place) => (place && self() ? cityWorld()?.workOffer?.(myId, placeArg(place)) || null : null);
+  //: Whether the job you hold is worked in its place's own game (asked several times a second: kept by job).
+  let portalJobKey = "", portalJobIs = false;
+  function portalJob(p = self()) {
+    if (!p?.job) return false;
+    const key = `${p.job.place.id}|${p.job.role}|${p.job.business || ""}`;
+    if (key !== portalJobKey) {
+      const pl = district.placeById?.get(p.job.place.id);
+      if (!pl) return false;
+      portalJobKey = key; portalJobIs = ["kitchen", "workshop"].includes(portalOffer(pl)?.kind);
+    }
+    return portalJobIs;
+  }
+  //: In at a place's door: asked first where there is work of its own; true when it was dealt with.
+  function goInto(place, customer) {
+    const offer = portalOffer(place);
+    if (!offer) return customer();
+    const also = offer.kind === "room" && !cityWorld().bizAt(place.id) ? cityWorld().workOffer(myId, placeArg(place), { game: true }) : null;
+    portal().ask(placeName(place) || address(place.name) || "This place", offer, also, { customer: () => { customerAt = String(place.id); customer(); }, employee: () => startShift(place), game: () => startShift(place, { game: true }) });
+    return true;
+  }
+  //: Taken on (or back to work), clocked in, and into the game; a job with none has its tasks on the floor.
+  async function startShift(place, args = {}) {
+    const r = await send("start_work", { place: placeArg(place), spots: spotsFor(place), ...args });
+    if (!r.ok) { notify(r.error); return false; }
+    customerAt = null;
+    const kind = r.game, said = r.owner ? null : `${r.stepped ? `You have the hours now: ${r.job.title}` : r.hired ? `You're on: ${r.job.title}` : `On shift: ${r.job.title}`}, ${R.fmt(r.job.pay)} an hour.`;
+    todoKey = ""; drawTodo();
+    if (!kind) {
+      notify(`${said} Tasks come every minute or so (R where the orange ring is).`);
+      if (place.front && !shop.place) enterShop(place, { asStaff: true });
+      return true;
+    }
+    if (said) notify(`${said} ${kind === "kitchen" ? "Paid while you cook, serve and prep." : "Paid while you work on the cars."} Esc ends the shift.`);
+    portalShift = r.owner ? null : { id: String(place.id) };
+    if (kind === "kitchen") { if (!(await kitchen().open(place))) await endPortalShift(); }
+    else workshop().open(place, { work: true });
+    return true;
+  }
+  //: Out of the game: a shift begun at the door is over, and paid.
+  async function endPortalShift() {
+    if (!portalShift) return;
+    portalShift = null;
+    if (!self()?.clocked) { notify("Your shift is over: nothing was done for a while, so you were sent home. Paid for the time you worked."); return; }
+    const r = await send("clock_out");
+    if (r.ok) notify(r.worked > 0 ? `Shift over: ${hoursText(r.worked / 3_600_000)} hours worked, ${R.fmt(r.net)} after tax.` : "Shift over: nothing was done, so nothing is paid.");
+    todoKey = ""; drawTodo();
+  }
+  //: A milestone's bonus or a step up, said once on the screen (the boss writes as well).
+  let careerSeen = null;
+  function careerNews(p) {
+    const at = p.career?.last?.at || 0;
+    if (careerSeen === null) { careerSeen = at; return; }
+    if (at <= careerSeen) return;
+    careerSeen = at;
+    const l = p.career.last;
+    notify(`${l.hours.toLocaleString("en-US")} hour${l.hours === 1 ? "" : "s"} worked: a ${R.fmt(l.pay)} bonus, ${R.fmt(l.net)} after tax.`);
+  }
 
   // ---- the person serving: walk up to them and they ask what you want (clerk.mjs) --------------
   // In a shop, a café or a restaurant there is no buy button: whoever is at work there -- the host
@@ -2731,21 +2814,22 @@ diffuseColor.rgb *= kbCloth;`);
   //: The meals waiting on their tables (food.mjs).
   const served = createServing({ THREE, R, add: (g) => group.add(g), makeDish: (item) => makeDish(THREE, R, item), tables: () => tablesHere(), seats: () => seatsHere(), inventory: () => self()?.inventory || {}, notify: (t) => notify(t) });
   //: A click on your meal: sat down at its place (the seat nearest its plate) with it in front of
-  //: you, and eating begins with a right click (or a click on it). No seat: the plate taken up in the
-  //: hand, eaten standing.
+  //: you, and eating is the right button held (or the food pressed and held). No seat: the plate
+  //: taken up in the hand, eaten standing.
   function sitToMeal(m) {
     const seat = served.seatOf(m);
     // The one being eaten once you are at it (marked on the way, the walk from across the room
     // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
     if (seat) {
-      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
-    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Hold right click to eat.`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Hold right click to eat."); });
   }
   //: ``item`` into your hand now (the city told; the bar follows).
   function holdItem(item, tries = 0) {
-    // On the bar: chosen there (the hand follows the bar). A meal from its table: held as it is.
+    // On the bar: chosen there (the hand follows the bar). Carried: out of the bag you hold. A meal from its table: held as it is.
     const i = slots.indexOf(item);
     if (i >= 0 && i < BAR) { if (chosen !== i) selectSlot(i); return; }
+    if (loadOf().some((l) => l.item === item)) { if (self().hands !== item) send("hold", { item }).then(() => syncSlots(true)); return; }
     if (served.eating()?.item === item) { send("hold", { item }).then((r) => { if (r?.ok === false) notify(r.error); syncSlots(true); }); return; }
     if (tries < 15) setTimeout(() => holdItem(item, tries + 1), 100);
   }
@@ -2814,7 +2898,7 @@ diffuseColor.rgb *= kbCloth;`);
     return r;
   }
   let profileUI = null;
-  const profile = () => (profileUI ||= profilePanel({ R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
+  const profile = () => (profileUI ||= profilePanel({ seeJobs: () => jobsPhone(), R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
     legacy: TABS, crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
@@ -3008,11 +3092,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: the city's own, not a player's): its stand-in keeps it at every hour (stand-in.mjs, docs/134).
   //: Its own staff still keep to its hours; a player's business is open when its owner says.
   const letIn = (pl) => { const b = (world || view)?.bizAt?.(pl.id); return isMyWorkplace(pl) || b?.owner === self()?.account || (!b?.owner && globalThis.__kerbsideStandIns1216 !== false); };
-  function nearestShop() {
+  //: Into the shop in front of you: asked first where it has work of its own (goInto).
+  const intoShop = (place) => goInto(place, () => { if (!(place.front && enterShop(place))) openStore(place); return true; });
+  //: The garage whose door you are at, where it is no shop (a shop's own door has its bay's work too).
+  const nearestBay = () => nearestShop((pl) => !sells(pl), district.workshops || []);
+  function nearestShop(test = sells, places = district.places) {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
-    for (const pl of district.places) {
-      if (!sells(pl)) continue;
+    for (const pl of places) {
+      if (!test(pl)) continue;
       const I = pl.front || pl.inside;
       let d;
       if (I) {
@@ -3360,9 +3448,11 @@ diffuseColor.rgb *= kbCloth;`);
     const st = r.struck || {};
     // Carried out by the ring where it has come (a holder loose enough to move): it goes its own
     // way from here, through whatever else it meets.
-    // (A shop's fixture is drawn with the rest of its room: it is never slid away from that.)
-    if (o.userData?.fixed && (st.whole === "tipped" || r.pass === "shoved" || r.pass === "pushed")) { r.pass = "blocked"; st.whole = st.sheds_kg > 0 ? st.whole : "rocked"; }
-    const ring = k.c.holder && o.parent && !o.userData.tipped && !o.userData.fixed ? physicsRing() : null;
+    // (What furnishes a room is part of it: never slid, tipped or rocked away from what stands on it.)
+    const fixed = isPartOfRoom(o);
+    if (fixed && (st.whole === "tipped" || r.pass === "shoved" || r.pass === "pushed")) { r.pass = "blocked"; st.whole = "holds"; r.text = null; }
+    if (fixed && !o.userData.store_fixture) st.sheds_kg = 0;
+    const ring = k.c.holder && o.parent && !o.userData.tipped && !fixed ? physicsRing() : null;
     const tips = st.whole === "tipped", slides = (r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005;
     if (ring && (tips || slides)) {
       o.updateWorldMatrix(true, false);
@@ -3376,7 +3466,8 @@ diffuseColor.rgb *= kbCloth;`);
     else if (tips) { if (tipThing(k, ux, uz)) gave = "through"; }
     else if ((r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005) { if (shiftThing(k, ux, uz, Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m)), r.pass === "shoved") && r.pass === "shoved") gave = "through"; }
     else if (r.pass === "pushed") shiftThing(k, ux, uz, 0.04, false);
-    if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
+    if (fixed) { /* (stands as it stood) */ }
+    else if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
     if (st.sheds_kg > 0) {
       // Something falls off it: small things from its upper shelves, onto the floor on your side.
       o.updateWorldMatrix(true, false);
@@ -3458,20 +3549,21 @@ diffuseColor.rgb *= kbCloth;`);
     }
   }
   // ---- the moving-body ring (physics-ring.mjs; docs/89 P-1, P-3, P-4) ----------------------------
-  // A shoved or tipped piece of furniture is carried out by Rapier near you: it slides its friction
-  // distance, pushes what it meets, stops at walls and fixed things, goes over when struck high.
-  // Rapier is loaded the first time you are inside a fitted room or bump a holder; until it has
-  // come, the scripted moves above stand in. When it settles, what moved is kept by the city
+  // A loose thing pushed, dropped, thrown or stood on is carried out by Jolt (physics-jolt.mjs) near
+  // you: it slides its friction distance, pushes what it meets, stops at walls and fixed things,
+  // goes over when struck high, and rests on what is really under it. (A room's own furniture is
+  // fixed: isPartOfRoom.) Jolt is loaded the first time you are inside a fitted room or something
+  // is let go of; until it has come, the scripted moves above stand in. When it settles, what moved is kept by the city
   // (world_change) so a reload, or another player, finds it as it was left.
   let ringP = null, ringLoad = null;
-  const RAPIER_URL = new URL("../vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href;
+  const JOLT_URL = new URL("../vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href;
   function physicsRing() {
     if (ringP || ringLoad === false) return ringP;
-    ringLoad ||= loadRapier(RAPIER_URL).then((Rp) => {
-      ringP = createPhysicsRing(Rp, THREE, {
+    ringLoad ||= loadJolt(JOLT_URL).then((solver) => {
+      ringP = createPhysicsRing(solver, THREE, {
         solids: (x, z, r) => ringSolids(x, z, r),
         walls: (x, z) => ctx.wallSegments?.(x, z) || [],
-        ground: (x, z) => ctx.floorY?.() ?? groundAt(x, z),
+        ground: (x, z) => ctx.floorY?.() ?? groundRight(x, z),
         onSettle: (out) => ringSettled(out),
       });
     }).catch((error) => { console.warn("kerbside: physics ring", error); ringLoad = false; });
@@ -3487,30 +3579,19 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
-      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
-      else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
+      if (body && !body.wall && !isPartOfRoom(s.object) && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
+      else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high, object: s.object, parts: Math.hypot(s.x - x, s.z - z) < 4 ? standPlay.partsFor(s.object, s.box, s.surface) : undefined });
     }
     return out;
-  }
-  //: The fitted room ``o`` is in (inferred-interiors renderer: userData.house) and its group.
-  function roomOf(o) {
-    for (let p = o.parent; p; p = p.parent) if (p.userData?.surface === "interior" && p.userData.house != null) return p;
-    return null;
   }
   const RING_POSE = { M: new THREE.Matrix4(), I: new THREE.Matrix4(), V: new THREE.Vector3(), Q: new THREE.Quaternion(), S: new THREE.Vector3() };
   function ringSettled(out) {
     const changes = [];
     for (const m of out) {
-      const o = m.object, room = roomOf(o), state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
+      if (m.object.userData?.cityItem) { itemSettled(m); continue; }
+      const o = m.object, state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
       if (state === "tipped") o.userData.tipped = true;
-      if (room && o.userData?.id != null) {
-        // In the room's own frame: it is kept wherever the house is next drawn.
-        room.updateWorldMatrix(true, false); o.updateWorldMatrix(true, false);
-        RING_POSE.M.copy(RING_POSE.I.copy(room.matrixWorld).invert()).multiply(o.matrixWorld).decompose(RING_POSE.V, RING_POSE.Q, RING_POSE.S);
-        const place = String(room.userData.house), object = String(o.userData.id);
-        changes.push({ key: changeKey("furniture", { place, object }), kind: "furniture", state, x: m.pose.x, z: m.pose.z, place, object, archetype: o.userData.surface || null,
-          pose: { x: RING_POSE.V.x, y: RING_POSE.V.y, z: RING_POSE.V.z, qx: RING_POSE.Q.x, qy: RING_POSE.Q.y, qz: RING_POSE.Q.z, qw: RING_POSE.Q.w } });
-      } else if (o.userData?.surface) {
+      if (o.userData?.surface && !isPartOfRoom(o)) {
         changes.push({ key: changeKey("whole", { archetype: o.userData.surface, x: m.start.x, z: m.start.z }), kind: "whole", state, x: m.start.x, z: m.start.z, archetype: o.userData.surface,
           pose: { dx: m.pose.x - m.start.x, dz: m.pose.z - m.start.z, y: m.pose.y, qx: m.pose.qx, qy: m.pose.qy, qz: m.pose.qz, qw: m.pose.qw } });
       }
@@ -4200,21 +4281,98 @@ diffuseColor.rgb *= kbCloth;`);
       const d = cam ? Math.hypot(cam.position.x - t.x, cam.position.z - t.z) : t.d;
       const was = lying.get(t.id);
       const tier = tierFor(projectedPx(size, d, fov, viewH), was?.tier || null, OBJ.lod);
-      if (tier === "cull") continue;
+      if (tier === "cull" && !was?.falling) continue;
       seen.add(t.id);
       if (was && was.tier === tier && was.sku === sku) continue;
+      if (was?.falling) continue;
       if (was) was.holder.removeFromParent();
       const holder = new THREE.Group();
-      // Each lies its own way round (by its id), on the ground where it is.
-      holder.position.set(t.x, groundAt(t.x, t.z) + 0.01, t.z); holder.rotation.y = (hash32(String(t.id)) % 628) / 100;
+      // As it came to rest (settle_item); else its own way round (by its id), on what is under it.
+      holder.position.set(t.x, restOf(t), t.z);
+      if (t.q) holder.quaternion.fromArray(t.q); else holder.rotation.y = (hash32(String(t.id)) % 628) / 100;
       holder.userData.keep = false;
       lyingGroup.add(holder);
       const rec = { holder, sku, tier, ready: false };
       lying.set(t.id, rec);
       kit.dress(holder, sku, { tier }).then((ok) => { rec.ready = ok; }).catch(() => {});
     }
-    for (const [id, rec] of lying) if (!seen.has(id)) { rec.holder.removeFromParent(); lying.delete(id); }
+    for (const [id, rec] of lying) if (!seen.has(id) && !rec.falling) { rec.holder.removeFromParent(); lying.delete(id); }
     void at;
+  }
+  //: What a thing lies on: where it came to rest, else the floor of the room you are both in, else
+  //: the ground.
+  function restOf(t) {
+    if (Number.isFinite(t.y)) return t.y;
+    const f = ctx.floorY?.(), at = me();
+    return (Number.isFinite(f) && Math.hypot(t.x - at.x, t.z - at.z) < 12 && ctx.insideFitted?.() ? f : restGround(t)) + 0.005;
+  }
+  const restAt = new Map();   // (a thing that has not been let go of here: its ground, looked up once)
+  function restGround(t) {
+    if (!t.id) return groundRight(t.x, t.z);
+    const was = restAt.get(t.id);
+    if (was && was.x === t.x && was.z === t.z && performance.now() - was.t < 4000) return was.y;
+    if (restAt.size > 600) restAt.clear();
+    const y = groundRight(t.x, t.z);
+    restAt.set(t.id, { x: t.x, z: t.z, y, t: performance.now() });
+    return y;
+  }
+  //: A thing let go of at (x, y, z), going ``v`` m/s and turning ``w`` rad/s: it falls and comes to
+  //: rest on what is really there (Jolt: physicsRing), and the city is told where (settle_item).
+  //: ``id``: its place in the books (cmd_drop's, cmd_throw's).
+  async function letGo(id, item, { x, y, z }, { v = [0, 0, 0], w = [0, 0, 0] } = {}) {
+    if (!id) return;
+    const holder = new THREE.Group(), rec = { holder, sku: item, tier: "near", ready: false, falling: true };
+    holder.position.set(x, y, z); holder.rotation.y = faceYaw(); holder.userData.cityItem = id;
+    lying.get(id)?.holder.removeFromParent();
+    lyingGroup.add(holder); lying.set(id, rec);
+    const mesh = thingMeshOf(item); holder.add(mesh);
+    // (Its model in place of the plain shape before it is weighed up: its box is what falls.)
+    await Promise.race([Promise.resolve(kit?.dress(holder, item, { tier: "near" })).catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
+    rec.ready = true;
+    if (!physicsRing() && ringLoad) await Promise.race([ringLoad, new Promise((r) => setTimeout(r, 2500))]);
+    const ring = physicsRing();
+    if (!holder.parent) { rec.falling = false; return; }
+    holder.updateMatrixWorld(true);
+    const B = LET_GO.B.makeEmpty(), I = LET_GO.I.copy(holder.matrixWorld).invert();
+    holder.traverse((o) => { if (!o.isMesh || !o.geometry) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); B.union(LET_GO.b.copy(o.geometry.boundingBox).applyMatrix4(LET_GO.M.multiplyMatrices(I, o.matrixWorld))); });
+    if (B.isEmpty()) B.set(LET_GO.lo.set(-0.08, 0, -0.08), LET_GO.hi.set(0.08, 0.1, 0.08));
+    // (A sheet or a leaf: thickened upward only, so it lies on the floor and not over it.)
+    const hold = [B.min.x, B.min.y, B.min.z, B.max.x, Math.max(B.max.y, B.min.y + 0.024), B.max.z];
+    const thing = { key: `item:${id}`, x, z, movable: { object: holder, box: hold, kg: Math.max(0.05, physOf(R, item).kg || 0.3) } };
+    let gone = false;
+    for (let k = 0; ring && k < 30 && !gone; k += 1) { gone = ring.release(thing, { v, w }); if (!gone) await new Promise((r) => setTimeout(r, 150)); }
+    if (!gone) { rec.falling = false; holder.position.y = restOf({ x, z }); }
+  }
+  const LET_GO = { B: new THREE.Box3(), b: new THREE.Box3(), M: new THREE.Matrix4(), I: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
+  function itemSettled(m) {
+    const id = m.object.userData.cityItem, rec = lying.get(id), p = m.pose, thing = view?.items?.get(id);
+    if (rec) rec.falling = false;
+    if (thing) Object.assign(thing, { x: p.x, y: p.y, z: p.z, q: [p.qx, p.qy, p.qz, p.qw] });
+    send("settle_item", { id, pose: p }).catch(() => {});
+  }
+  //: What you hold (or ``item``; ``all``: the whole of what you carry, a bag with what is in it)
+  //: put down: let go of just in front of you, at ``at`` where given
+  //: ({x, y, z}: a spot clicked), or thrown down by a blow (``v``). It rests on what is there.
+  async function putDown(item, { at = null, v = null, all = false } = {}) {
+    const a = me(), feet = a.y - (ctx.standY || 0), yaw = faceYaw();
+    let x = at?.x ?? a.x - Math.sin(yaw) * 0.42, z = at?.z ?? a.z - Math.cos(yaw) * 0.42;
+    if (!at && ctx.wallsStop?.(a.x, a.z, x, z)) { x = a.x; z = a.z; }
+    // (At a table or a counter, from over its top; on the floor, from the knees: set down, not dropped.)
+    const y = at ? at.y + 0.03 : feet + (v ? 1.0 : Math.min(1.15, Math.max(0.25, topNear(x, z, feet) + 0.06)));
+    const r = await send("drop", { item, all, spot: { x, z, y }, home: ctx.insideFitted?.() ?? undefined });
+    if (r.ok) letGo(r.dropped, r.item || item, { x, y, z }, { v: v || [0, 0, 0], w: v ? [2, 1, 3] : [0, 0, 0] });
+    return r;
+  }
+  //: How high over the feet the furniture at (x, z) stands (0: only floor).
+  function topNear(x, z, feet) {
+    let top = 0;
+    for (const s of ctx.objects?.()?.solidsNear?.(x, z, 1.2) || []) if (s.pts && inRing(x, z, s.pts) && s.high - feet < 1.3) top = Math.max(top, s.high - feet);
+    return top;
+  }
+  function inRing(x, z, pts) {
+    let c = false;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) if ((pts[i + 1] > z) !== (pts[j + 1] > z) && x < ((pts[j] - pts[i]) * (z - pts[i + 1])) / (pts[j + 1] - pts[i + 1]) + pts[i]) c = !c;
+    return c;
   }
   function drawThings(now) {
     const p = me();
@@ -4222,11 +4380,12 @@ diffuseColor.rgb *= kbCloth;`);
     drawLying(list);
     let k = 0;
     list.forEach((t, i) => {
-      const y = groundAt(t.x, t.z);
-      E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(t.x, y + 0.03, t.z), Q, S3.set(1, 1, 1)); thingRing.setMatrixAt(i, M);
-      if (lying.get(t.id)?.ready) return;
-      E.set(0, now / 900 + i, 0); Q.setFromEuler(E);
-      M.compose(V.set(t.x, y + 0.2 + Math.sin(now / 400 + i) * 0.05, t.z), Q, S3.set(1, 1, 1)); thingMesh.setMatrixAt(k, M);
+      const y = restOf(t), fell = lying.get(t.id);
+      E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(t.x, y + 0.03, t.z), Q, fell?.falling ? S3.set(0, 0, 0) : S3.set(1, 1, 1)); thingRing.setMatrixAt(i, M);
+      if (fell?.ready || fell?.falling) return;
+      // (One with no model yet: a plain box, standing on what is under it as anything does.)
+      E.set(0, (hash32(String(t.id)) % 628) / 100, 0); Q.setFromEuler(E);
+      M.compose(V.set(t.x, y + 0.12, t.z), Q, S3.set(1, 1, 1)); thingMesh.setMatrixAt(k, M);
       thingMesh.setColorAt(k, C.set(thingColour(t.item)));
       k += 1;
     });
@@ -4248,6 +4407,8 @@ diffuseColor.rgb *= kbCloth;`);
     const shelf = floor.near(at, faceYaw());
     if (shelf) { takeProduct(shelf.item); return; }
     if (grab) { grab.run(); refresh(); return; }
+    // Hands that carry something: that goes down first.
+    if (loadOf(pl).length) { const r = await putDownLoad(); if (!r.ok) notify(r.error); return; }
     const lift = liftKg(R, pl.vitals.strength), near = thingsNear(at.x, at.z, PICK_REACH_M);
     const t = near.find((x) => physOf(R, x.item).kg <= lift) || near[0];
     if (!t) { notify("Nothing within reach to pick up. Things on the ground have a yellow ring."); return; }
@@ -4284,6 +4445,8 @@ diffuseColor.rgb *= kbCloth;`);
     const pl = self();
     if (!pl) return;
     const ph = physOf(R, t.item), lift = liftKg(R, pl.vitals.strength);
+    // (No hands for it: what you carry goes down first.)
+    if (!t.courier || loadOf(pl).length) { const can = canTake(R, { inventory: served.without(pl.inventory), bag: pl.bag }, t.courier ? "parcel" : t.item, t.qty || 1); if (!can.ok) { notify(`Y${can.reason.slice(1)}. Click the ground to put it down.`.replace(/^Yo room/, "No room")); return; } }
     // Reach down for it either way: too heavy, you strain and let go.
     if (ph.kg > lift) { startAct("strain", 1.0, 0.7, () => notify(`${ph.name} (${ph.kg} kg) is too heavy for you to lift: you can lift ${Math.round(lift)} kg at strength ${Math.round(pl.vitals.strength)}. Workouts at a gym build strength.`)); return; }
     startAct("pickup", 0.85, 0.5, async () => {
@@ -4292,7 +4455,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!r.ok) { notify(r.error); return; }
       if (t.debris) { t.debris.mesh.removeFromParent(); debrisParts.splice(debrisParts.indexOf(t.debris), 1); }
       if (t.courier) { notify(`Picked up the order (${ph.kg} kg). Now to ${self()?.delivery?.to.name || "the address"}: follow the green light; at the door you are asked to hand it over.`); syncSlots(true); return; }
-      notify(`Picked up ${R.items[r.item].name.toLowerCase()}${r.qty > 1 ? ` x${r.qty}` : ""} — ${weightClass(R, ph.kg, pl.vitals.strength)}, ${ph.kg} kg (carrying ${r.carry.kg} of ${r.carry.capacity} kg).${carried ? " Click where it should go to set it down." : ""}`);
+      notify(`Picked up ${R.items[r.item].name.toLowerCase()}${r.qty > 1 ? ` x${r.qty}` : ""} — ${weightClass(R, ph.kg, pl.vitals.strength)}, ${ph.kg} kg (${pocketable(R, r.item) && !r.contents ? "in your inventory" : "in your hands: click the ground, or Hands on the bar, to put it down"}).${carried ? " Click where it should go to set it down." : ""}`);
       syncSlots(true);
       if (carried) holdPicked(r.item);
     });
@@ -4693,8 +4856,9 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- work and rest -----------------------------------------------------------------------------
   async function workKey() {
     const p = self();
-    if (!p?.job) { notify("No job: walk up to a shop that is hiring and take one (Enter, then the SHOP panel by the door; or the City panel's Here tab)."); return; }
+    if (!p?.job) { notify("No job: your phone's Assets, under Jobs, has who needs people now. Go to one and start."); return; }
     const place = district.placeById?.get(p.job.place.id), was = Boolean(p.clocked);
+    if (!was && place && portalJob(p)) { startShift(place); return; }
     const r = await send(was ? "clock_out" : "clock_in", was ? {} : { spots: place ? spotsFor(place) : null });
     notify(r.ok ? (was ? "Clocked out and paid for the time worked." : `At work as ${p.job.title.toLowerCase()}: tasks come every minute or so (R where the orange ring is). Paid ${R.fmt(p.job.pay / 6)} a 10 minutes worked, tax held back; idle 30 minutes and you are sent home.`) : r.error);
   }
@@ -4989,11 +5153,13 @@ diffuseColor.rgb *= kbCloth;`);
   function enterBuilding(id) {
     if (!self() || car.active || transit.ride || court.active || police.locked) return false;
     const place = district.places?.find((pl) => String(pl.id) === String(id) && storesAt(R, pl.keys).length);
+    // (A garage sells nothing over a counter: its door is its service desk's, and its mechanics'.)
+    const bay = !place && (district.workshops || []).find((pl) => String(pl.id) === String(id));
+    if (bay) return goInto(bay, () => { workshop().open(bay); return true; });
     if (!place) { notify("Closed: nothing here sells to the public."); return false; }
     const hrs = shopHoursNow(place);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
-    if (!(place.front && enterShop(place))) openStore(place);
-    return true;
+    return intoShop(place);
   }
   function enterShop(place, { asStaff = false } = {}) {
     cueCamera("door");
@@ -5175,7 +5341,8 @@ diffuseColor.rgb *= kbCloth;`);
     pos.x = at.x; pos.z = at.z; pos.at_y = F.y; pos.moving = false;
     pos.yaw = staff ? Math.atan2(F.I.nx, F.I.nz) : Math.atan2(-F.I.nx, -F.I.nz);
   }
-  function isMyWorkplace(place) { const j = self()?.job; return Boolean(j && place && j.place.id === place.id); }
+  //: (Not while you are in it as a customer, off shift: what you answered at its door, goInto.)
+  function isMyWorkplace(place) { const p = self(), j = p?.job; return Boolean(j && place && j.place.id === place.id && (p.clocked || customerAt !== String(place.id))); }
   //: Walking inside: the arrows as outside, kept to the room (and in front of the counter, unless
   //: you work here); walking back out through the front leaves.
   //: One frame of the arrows indoors: {x, z, pace} the unit way to go and the share of the pace,
@@ -5504,6 +5671,7 @@ diffuseColor.rgb *= kbCloth;`);
     // What is in the hand to eat or drink: held as it is held, eaten as U says.
     const inHand = self()?.hands || null;
     eatPlay.sync(inHand && R.items[inHand]?.kind === "prepared_food" && !car.active && !car.riding && !climbPlay.busy ? inHand : null);
+    stepUseHold();
     eatPlay.step(dt);
     if (pose.kind && pose.step) {
       // The step in (stepInFor): the lead foot forward over step_s, the body going with it; then
@@ -5706,7 +5874,9 @@ diffuseColor.rgb *= kbCloth;`);
     bone.quaternion.premultiply(qPar.clone().invert().multiply(qRot).multiply(qPar));
   }
   const ease = (t) => t * t * (3 - 2 * t);
-  function afterPose() {
+  //: Something carried on the walker: from the bag, off a shelf, or to eat.
+  const handsFull = () => Boolean(eatPlay.active || (heldMesh && !heldHidden) || handProduct.mesh);
+  function afterPose(dt = 1 / 60) {
     if (!ctx.avatar.visible) return;
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
@@ -5735,7 +5905,7 @@ diffuseColor.rgb *= kbCloth;`);
       return;
     }
     // Food or a drink in hand: held as it is held, raised to the mouth (eat-play.mjs).
-    if (eatPlay.pose()) return;
+    if (eatPlay.pose(dt)) return;
     const B = rigBones(), p = self();
     const hold = p?.hands && !heldHidden ? physOf(R, p.hands).hold : null;
     const fwd = (b, a) => turn(b, -1, 0, 0, a);
@@ -5920,14 +6090,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
+    // The mouth wiped (Kimodo's WipeMouth): its last frames bend the wrist right back on itself.
+    if (ctx.moveActive?.() === "WipeMouth") grip.easeWrists();
     // (A planned grip says which of these the arms start from; it then takes them to the thing.)
     const productGrip = !hold && handProduct.mesh?.userData.grip && handProduct.mesh.parent === ctx.avatar;   // (a shop's product in the hand)
     const planned = (hold && heldMesh?.userData.grip) || productGrip ? grip.holdKind() : null, carry = planned || hold;
+    // (Carried by its plan: the arm from the clip itself, carry.mjs.)
+    if (planned) { if (grip.pose(B, { dt })) return; }
     if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
     else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
     else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
     else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
-    if ((hold && heldMesh?.userData.grip) || productGrip) { grip.pose(B); return; }
+    if (planned) return;
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -6343,7 +6517,12 @@ diffuseColor.rgb *= kbCloth;`);
     const h = aim.kind === "person" ? 1.35 : aim.kind === "car" ? aim.y : aim.t.nature ? 1.2 : 0.75;
     return { arm: Math.max(0.5, Math.min(2.1, Math.PI / 2 + Math.atan2(h - SHOULDER_M, Math.max(0.45, aim.d)))) };
   }
-  //: U (or a right click): use what you hold -- eat, drink, take, wear or take off.
+  //: U (or a right click) on the page (module 22's contextmenu): nothing by itself -- it comes as
+  //: the button goes down on a Mac, before anyone can tell a use from a look round. The button's own
+  //: hold decides (useHold): held still, food is eaten while it is; tapped, a thing is used.
+  function useByMouse() { if (!useHold.busy(performance.now())) useSelected(); }
+  //: A use asked for outright (a tapped right click, a chip, a button of the panel): take, wear or
+  //: take off; of food or drink, one mouthful.
   async function useSelected() {
     const p = self();
     if (!p || car.active) return;
@@ -6353,7 +6532,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
     // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
     if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
-    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
+    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.once(); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
     notify(it.wear ? (r.wearing ? `Wearing the ${it.name.toLowerCase()}.` : `Took off the ${it.name.toLowerCase()}.`) : `${it.name}: ${Object.entries(r.effect || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ") || "done"}.`);
@@ -6373,24 +6552,29 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.faceTo?.(me().x + fx, me().z + fz);
     startAct("throw", 0.6, 0.55, () => {
       // Its flight, step by step over the ground as it is, and whoever it meets on the way.
-      const at = me(), g0 = groundAt(at.x, at.z);
-      let x = at.x + fx * 0.4, z = at.z + fz * 0.4, y = g0 + t.release, vh = t.speed * Math.cos(t.angle), vy = t.speed * Math.sin(t.angle), hit = null;
+      const at = me(), g0 = at.y - (ctx.standY || 0), floor = ctx.insideFitted?.() ? ctx.floorY?.() : null;
+      const under = (px, pz) => (Number.isFinite(floor) ? floor : groundRight(px, pz));
+      let x = at.x + fx * 0.4, z = at.z + fz * 0.4, y = g0 + t.release, vh = t.speed * Math.cos(t.angle), vy = t.speed * Math.sin(t.angle), hit = null, stopped = false;
       const path = [[x, y, z]];
       for (let k = 0; k < 400; k += 1) {
         const dt = 0.02;
+        // (A wall in the way: it comes back off it, and falls.)
+        if (k % 3 === 0 && ctx.wallsStop?.(x, z, x + fx * vh * dt * 3, z + fz * vh * dt * 3)) { vh *= -0.25; stopped = true; break; }
         x += fx * vh * dt; z += fz * vh * dt; vy -= 9.81 * dt; y += vy * dt;
-        const gy = groundAt(x, z);
+        const gy = under(x, z);
         if (!hit) for (const q of visible.people) if (!q.indoors && !q.down && Math.hypot(q.x - x, q.z - z) < 0.5 && y - gy < 1.9) { hit = q; break; }
         path.push([x, Math.max(y, gy), z]);
-        if (hit || y <= gy) break;
+        // (From here down it is the solver's: over a table, against a chair, along the floor.)
+        if (hit || y <= gy + 0.02 || (vy < 0 && y - gy < 1.2 && topNear(x, z, gy) > y - gy - 0.1)) break;
       }
       const end = path[path.length - 1], mesh = thingMeshOf(item);
       group.add(mesh); mesh.position.set(...path[0]);
       heldHidden = true;
       flying.push({ mesh, path, t0: performance.now(), each: 20, done: async () => {
         heldHidden = false;
-        const r = await send("throw", { item, to: { x: end[0], z: end[2] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
+        const r = await send("throw", { item, to: { x: end[0], z: end[2], y: end[1] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
         if (!r.ok) { notify(r.error); return; }
+        if (r.dropped) letGo(r.dropped, r.landed, { x: end[0], y: end[1] + 0.03, z: end[2] }, { v: hit ? [fx * 0.5, 0, fz * 0.5] : [fx * vh * 0.6, stopped ? 0 : Math.abs(vy) * 0.2, fz * vh * 0.6], w: [vh * fz, 1, -vh * fx] });
         const name = R.items[item]?.name.toLowerCase() || "it";
         if (r.hit) {
           const h = r.hit;
@@ -6420,8 +6604,10 @@ diffuseColor.rgb *= kbCloth;`);
     const swings = swingOf(R, p.hands, p.vitals.strength).ok;
     // A swing of what you hold has its button; a punch is X alone (no button for it).
     if (it && swings && (who || target)) out.push({ id: "strike", label: `Swing the ${name}: ${who ? who.person?.name || "them" : target.spec.name.toLowerCase()}`, key: "X", run: swingKey });
-    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: "Right click", run: useSelected });
+    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: it.kind === "prepared_food" ? "Hold right click" : "Right click", run: useSelected });
     if (it && !it.parcel && throwOf(R, p.hands, p.vitals.strength).ok) out.push({ id: "throw", label: `Throw the ${name}`, key: "Q", run: throwKey });
+    // What you carry, put down: before anything else can be taken up.
+    if (loadOf(p).length && !it?.parcel) out.push({ id: "put_down", label: `Put down ${loadText(p).replace(/\(.*\)/, (s) => (s.length > 34 ? "" : s)).trim()}`, key: "", run: () => putDownLoad().then((r) => { if (!r.ok) notify(r.error); }) });
     return out;
   }
   const archetypeId = (a) => (typeof a === "string" ? a : a?.id);
@@ -6943,12 +7129,10 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The city's kept changes (world-changes.mjs) put on this page's world: made by others, or
   //: before a reload. A street thing laid or leaning as it was left; a fence holed; a wall cracked;
-  //: a fitted room's furniture where it was pushed (once you are near enough to have it drawn).
-  //: Furniture goes back where its layout had it when the record is mended.
   function applyChanges(prox, dmg) {
     const here = me();
     for (const [key, d] of dmg) {
-      if (!d.change || applied.has(key) || d.kind === "furniture") continue;
+      if (!d.change || applied.has(key)) continue;
       if (Math.hypot(d.x - here.x, d.z - here.z) > (d.kind === "wall" ? 400 : 120)) continue;
       const p = d.pose || {};
       if (d.kind === "instance") {
@@ -6962,7 +7146,7 @@ diffuseColor.rgb *= kbCloth;`);
       } else if (d.kind === "whole" || d.kind === "merged") {
         // (Only drawn things near you are known by where they stand: tried again as you come near.)
         const k = prox.blocked?.(d.x, d.z, 0.5);
-        if (!k || k.i >= 0) continue;
+        if (!k || k.i >= 0 || isPartOfRoom(k.c.o)) continue;
         if (d.kind === "merged") { if (!k.c.holder && !k.c.trunk) { holeIn(k.c.o, d.x, d.z, p.w || 1.3); applied.set(key, { holed: true }); } continue; }
         if (p.fate) { layObject({ whole: k.c.o, key, x: d.x, z: d.z }, { tilt_deg: p.tilt_deg || 20 }, p.fx || 0, p.fz || 1); applied.set(key, { laid: true }); continue; }
         const o = k.c.o;
@@ -6975,27 +7159,6 @@ diffuseColor.rgb *= kbCloth;`);
         if (Number.isFinite(p.qw)) { o.parent.getWorldQuaternion(RING_POSE.Q); o.quaternion.copy(RING_POSE.Q.invert().multiply(new THREE.Quaternion(p.qx, p.qy, p.qz, p.qw))); }
         o.updateMatrixWorld(true); prox.invalidate?.(o);
         applied.set(key, { laid: true });
-      }
-    }
-    // A fitted room's furniture: each holder near you, by its room and its id.
-    for (const h of prox.holdersNear?.() || []) {
-      const o = h.object, room = roomOf(o);
-      if (!room || o.userData?.id == null) continue;
-      const key = changeKey("furniture", { place: String(room.userData.house), object: String(o.userData.id) }), d = dmg.get(key), was = applied.get(key);
-      if (d?.change && d.pose && (!was || was.at !== d.at)) {
-        if (ringP?.active) continue;   // (moving now: it is put where it settles)
-        const first = was?.first || { position: o.position.clone(), quaternion: o.quaternion.clone() };
-        // (Kept in the room's frame; the holder's parent may be a storey or a room inside it.)
-        room.updateWorldMatrix(true, false);
-        RING_POSE.M.compose(RING_POSE.V.set(d.pose.x, d.pose.y, d.pose.z), RING_POSE.Q.set(d.pose.qx ?? 0, d.pose.qy ?? 0, d.pose.qz ?? 0, d.pose.qw ?? 1), RING_POSE.S.set(1, 1, 1)).premultiply(room.matrixWorld);
-        RING_POSE.M.premultiply(RING_POSE.I.copy(o.parent.matrixWorld).invert());
-        RING_POSE.M.decompose(o.position, o.quaternion, RING_POSE.S);
-        o.userData.tipped = d.state === "tipped";
-        o.updateMatrixWorld(true); prox.invalidate?.(o);
-        applied.set(key, { at: d.at, first, object: o });
-      } else if (!d && was?.first && was.object === o) {
-        o.position.copy(was.first.position); o.quaternion.copy(was.first.quaternion); o.userData.tipped = false;
-        o.updateMatrixWorld(true); prox.invalidate?.(o); applied.delete(key);
       }
     }
     if (applied.size > 2000) applied.delete(applied.keys().next().value);
@@ -7294,7 +7457,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.errand) return { label: `Errand: bring ${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")} to ${p.errand.to.name || "their door"} — Yes at the door`, x: p.errand.to.x, z: p.errand.to.z, colour: 0xffb020 };
     if (p.clocked?.task) return { label: `${p.clocked.task.label} — V there`, x: p.clocked.task.x, z: p.clocked.task.z, colour: 0xff9f1c };
     // A shift to go to: the workplace, and clock in there (the action bar's Clock in, or the prompt).
-    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — clock in there`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
+    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — ${portalJob(p) ? "go in as an employee" : "clock in there"}`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
     return null;
   }
   //: Whether the hour is in one of the job's shifts (a shift past midnight runs on into the next day).
@@ -7323,9 +7486,12 @@ diffuseColor.rgb *= kbCloth;`);
     const recurring = [];
     if (p.job) {
       const spec = R.jobs.roles[p.job.role], atWork = Math.hypot(me().x - p.job.place.x, me().z - p.job.place.z) < R.jobs.workplace_reach_m;
-      if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
-      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? "Clock in: you are at work" : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : openSide("online")) });
-    } else recurring.push({ label: "Find a job", sub: "The Shop's Jobs: hiring near you", run: () => { openSide("online"); side.cat = "jobs"; drawSide(); } });
+      if (p.clocked?.portal) { if (!portalShift) recurring.push({ label: `Still on shift: ${p.job.title}`, sub: "Go back in to carry on, or clock out here", run: workKey }); }
+      else if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
+      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? (portalJob(p) ? `Start work: ${p.job.title}, at the door` : "Clock in: you are at work") : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : jobsPhone("job")) });
+    } else recurring.push({ label: "Find a job", sub: "Who needs people now, near you", run: () => jobsPhone() });
+    careerNews(p);
+    recurring.push(...homesUi().todo(p));      // the rent
     recurring.push(...enterprise().todo(p));   // shifts, court, recruiters, your businesses
     recurring.push(...kitchen().todo(p));      // tickets up, the owner's answers, a tip for the cook
     out.push(...recurring);
@@ -7334,7 +7500,7 @@ diffuseColor.rgb *= kbCloth;`);
     const owed = view?.billing?.owed(p.account) || 0;
     if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "You & wallet", run: () => openPanel(true) });
     if (p.vitals.health < 40) out.push({ label: "You are hurt: rest (Z at a bed) or see a doctor", run: () => openSide("help") });
-    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (a right click), or rest", run: () => openSide("bag") });
+    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (hold right click), or rest", run: () => openSide("bag") });
     for (const b of p.bookings || []) {
       const it = R.items[b.item], there = Math.hypot(me().x - b.place.x, me().z - b.place.z) < R.stores.reach_m;
       out.push({ label: there ? `Have your ${it.name.toLowerCase()} here` : `Your booking: ${it.name} at ${address(b.place.name) || "the place"}`, sub: "Booked in the Shop", x: b.place.x, z: b.place.z, run: () => (there ? useBooking(b) : openSide("online")) });
@@ -7478,18 +7644,27 @@ diffuseColor.rgb *= kbCloth;`);
     if (key !== staffKey) { staffKey = key; return roster.staffing(day, players); }
     return roster.staffing(day);
   }
-  function onlineJobs() {
-    const here = me(), S = R.online_store, out = [], staff = cityStaffing();
+  //: (For the phone's board, careers.mjs jobBoard: with the openings at players' own businesses, on
+  //: their owners' terms. ``portal``: started by going in at its door as an employee.)
+  function jobOpenings() {
+    const here = me(), S = R.online_store, out = [], staff = cityStaffing(), w = cityWorld();
+    for (const o of self() ? w?.openings?.values?.() || [] : []) {
+      const pl = district.placeById?.get(o.place.id) || o.place, d = Math.hypot(pl.x - here.x, pl.z - here.z);
+      if (w.biz?.get(o.business)?.owner !== self().account) out.push({ role: o.role, opening: o.id, pl, d, label: o.name, title: o.title, pay: o.pay, shifts: o.shifts, open: 1, portal: Boolean(w.gameAt?.(placeArg(pl))) });
+    }
     if (!staff) return out;
     const within = S.jobs_within_m || 2500, mine = new Set(R.jobs.player_jobs);
     for (const o of staff.openings()) {
       if (!mine.has(o.role)) continue;
       const pl = district.placeById?.get(o.place), d = Math.hypot(o.x - here.x, o.z - here.z);
       if (!pl || d > within) continue;
-      out.push({ role: o.role, spec: R.jobs.roles[o.role], pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay });
+      // (Its game's own job is at the door; a server's or a clerk's at the same place is on the floor.)
+      out.push({ role: o.role, pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay, portal: w?.gameAt?.(placeArg(pl))?.role === o.role });
     }
-    return out.sort((a, b) => a.d - b.d).slice(0, S.jobs_listed || 40);
+    return out.sort((a, b) => a.d - b.d);
   }
+  //: The phone at its jobs: the openings, or your own job.
+  const jobsPhone = (tab = "jobs") => phoneOpen("assets", { tab });
   //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
   //: The streets' blocks: each run of street pieces from one junction (or end) to the next, both
   //: ways, under one id -- what a "block" is when cars are counted on it. Kept per street graph.
@@ -7626,7 +7801,7 @@ diffuseColor.rgb *= kbCloth;`);
       return [{ id: "ride", label: transit.ride.stop ? `Stopping at ${v?.nextName || "the next stop"}` : `Next stop: ${v?.nextName || "…"} (ask to get off)`, key: "Enter", run: requestStop }];
     }
     for (const b of p.bookings || []) if (Math.hypot(here.x - b.place.x, here.z - b.place.z) < R.stores.reach_m) out.push({ id: `booking:${b.id}`, label: `Have your ${R.items[b.item].name.toLowerCase()}`, key: "", run: () => useBooking(b) });
-    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: `Clock in: ${p.job.title}`, key: "", run: workKey });
+    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: portalJob(p) ? `Start work: ${p.job.title}` : `Clock in: ${p.job.title}`, key: "", run: workKey });
     const task = p.clocked?.task;
     if (task) out.push({ id: "task", label: working ? `${task.label}: ${Math.min(100, Math.round((performance.now() - working.started) / 10 / working.seconds))}%` : `Task: ${task.label}`, key: "R", run: taskKey });
     const bay = shop.place || nearestPlace(undefined, R.jobs.workplace_reach_m, district.workshops || []);
@@ -7670,7 +7845,13 @@ diffuseColor.rgb *= kbCloth;`);
       // (Its hours: shut, the door is locked to the public -- not to its staff or its owner.)
       const hrs = shopHoursNow(shopAt), names = storesAt(R, shopAt.keys).map((s) => s.name).join(", ");
       if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
-      else out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+      else {
+        const work = portalOffer(shopAt);   // (a door with work of its own says so: Enter asks which you are)
+        out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${work ? ", as a customer or to work" : ""}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); intoShop(shopAt); } });
+      }
+    } else {
+      const garage = nearestBay();
+      if (garage) out.push({ id: "shop", label: `Go in: ${placeName(garage) || "the garage"}, as a customer or to work`, key: "Enter", run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
@@ -7698,6 +7879,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const q of promptsHere()) if (declined.has(q.id)) out.push({ id: q.id, label: q.label, key: "", run: q.run });
     if (p.resting) out.push({ id: "rest", label: "Get up", key: "Z", run: restKey });
     else { const bed = bedHere(); if (bed) out.push({ id: "rest", label: bed.home ? "Sleep in your bed" : "Lie down on the bed", key: "Z", run: restKey }); }
+    out.push(...homesUi().actions());
     return out;
   }
 
@@ -7739,7 +7921,10 @@ diffuseColor.rgb *= kbCloth;`);
     const place = nearestShop();
     if (place) {
       const hrs = shopHoursNow(place);
-      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } if (!(place.front && enterShop(place))) openStore(place); } });
+      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } intoShop(place); } });
+    } else {
+      const garage = nearestBay();
+      if (garage) here.push({ d: garage.distance, run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     const door = myGarageHere();
     if (door) here.push({ d: door.d, run: () => garageKey(door) });
@@ -7952,7 +8137,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!pickInRoom(t.x, t.z)) continue;
       const ph = physOf(R, t.item), heavy = ph.kg > lift && !t.courier;
       const nm = String((ph.name && ph.name !== "it" ? ph.name : null) || R.items[t.item]?.name || String(t.item || "thing").replace(/_/g, " ")).toLowerCase();
-      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm}` });
+      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm} (${takeHint(t.courier ? "parcel" : t.item, t.qty || 1)})` });
     }
     // Loose things of the street's to push (a bin, a crate): never what is fixed down.
     const prox = shop.place || ctx.insideFitted?.() ? null : ctx.objects?.();
@@ -7963,10 +8148,12 @@ diffuseColor.rgb *= kbCloth;`);
     // The ground under the pointer: to set down what a click picked up, or to take a little of it.
     const g = groundHit(ray, 30);
     if (g) {
-      const carried = carry.item && self()?.hands === carry.item;
-      const kind = carried ? "set_down" : gatherKind(g.x, g.z);
+      // (Carried from the click that picked it up, or from a shop: that, within a step or two of you.)
+      const load = loadOf(you), mine = load.length && !load.some((l) => R.items[l.item]?.parcel) && Math.hypot(g.x - at.x, g.z - at.z) < 2.6;
+      const carried = (carry.item && self()?.hands === carry.item) || mine;
+      const kind = carried ? "set_down" : load.length ? null : gatherKind(g.x, g.z);
       if (kind) {
-        const name = carried ? R.items[carry.item]?.name : null;
+        const name = carried ? (load.length > 1 || you.bag ? "bag" : R.items[load[0]?.item || carry.item]?.name) : null;
         const c = add(carried ? "set_down" : "gather", g.x, g.y, g.z, 0, { g, gather: kind, label: carried ? `Set the ${String(name || "it").toLowerCase()} down here` : GATHER_LABEL[kind] });
         if (c) { c.sx = px; c.sy = py; c.rpx = 0; }
       }
@@ -7983,7 +8170,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: The candidate a click at (px, py) is for (pick.mjs choosePick), or null.
   function pickAt(ray, px, py) {
     if (!Number.isFinite(px)) return null;
-    const held = carry.item && self()?.hands === carry.item ? { carry: true } : null;
+    const held = (carry.item && self()?.hands === carry.item) || loadOf().length ? { carry: true } : null;
     return choosePick(pickCandidates(ray, px, py), px, py, { held }).best;
   }
   //: Do what the chosen candidate is for.
@@ -8121,22 +8308,26 @@ diffuseColor.rgb *= kbCloth;`);
         if (!r.ok) { notify(String(r.error).startsWith("no such command") ? `${GATHER_LABEL[item] || "Take it"}: not yet in this city's rules.` : r.error); return; }
         notify(`${String(R.items[r.item || item]?.name || item.replace(/_/g, " "))} -- in your hand.`);
         syncSlots(true);
-        holdItem(r.item || item);
+        if (pocketable(R, r.item || item)) holdItem(r.item || item);
       });
     });
   }
 
   // ---- the mouse on things ----------------------------------------------------------------------
-  //: A press held on the food or drink in your hand: a mouthful at a time while held (eat-play.mjs,
-  //: as U); let go and it stops after the mouthful. True when the press was the food's.
-  const press = { eat: false };
+  //: A press held on the food or drink in your hand: eaten while it is held, as with the right button
+  //: (and, as with it, not by a drag that began there). True when the press was the food's.
+  const press = { eat: false }, pressHold = createUseHold();
   function pressDown(ray) {
     if (!self() || !ray || !eatPlay.active || car.active || !eatPlay.root) return false;
-    if (!ray.intersectObject(eatPlay.root, true).length) return false;
-    press.eat = true; eatPlay.press(true);
+    if (!eatPlay.hit(ray)) return false;
+    press.eat = true; pressHold.down(performance.now(), pointerAt.x, pointerAt.y);
     return true;
   }
-  function pressUp() { if (press.eat) { press.eat = false; eatPlay.press(false); } }
+  function pressUp() {
+    if (!press.eat) return;
+    press.eat = false;
+    if (pressHold.up(performance.now()) === "tap") sayHold();
+  }
   const rayPt = new THREE.Vector3();
   const floorAt = (x, z) => (shop.frame && Number.isFinite(shop.frame.y) ? shop.frame.y : groundAt(x, z));
   //: How far along the ray it passes within ``r`` of (x, y, z); Infinity when it does not.
@@ -8236,6 +8427,7 @@ diffuseColor.rgb *= kbCloth;`);
   const carry = { item: null };
   //: The thing a click picked up, put in your hand (the bar slot it went to, once the inventory has it).
   function holdPicked(item, tries = 0) {
+    if (!pocketable(R, item)) { carry.item = item; return; }
     const i = slots.indexOf(item);
     if (i >= 0 && i < BAR) { carry.item = item; if (chosen !== i) selectSlot(i); return; }
     if (tries < 15) setTimeout(() => holdPicked(item, tries + 1), 100);
@@ -8254,12 +8446,12 @@ diffuseColor.rgb *= kbCloth;`);
   //: Setting down what you carry where the ground was clicked: walked to, bent down for, put there --
   //: not dropped.
   function placeAt(ray, hit = null) {
-    const g = hit || groundHit(ray), id = carry.item;
+    const g = hit || groundHit(ray), id = self()?.hands === carry.item && carry.item ? carry.item : loadOf()[0]?.item || carry.item;
     if (!g) { notify("Click the ground where it should go."); return; }
     const put = () => {
       ctx.faceTo?.(g.x, g.z);
       reachFor("setdown", Math.max(0, g.y - (me().y - ctx.standY)), "grip", async () => {
-        const r = await send("drop", { item: id, spot: { x: g.x, z: g.z } });
+        const load = loadOf(), r = await putDown(id, { at: g, all: load.some((l) => l.item === id) });
         if (!r.ok) { notify(r.error); return; }
         carry.item = null;
         notify(`Set down the ${R.items[id].name.toLowerCase()}.`);
@@ -8573,13 +8765,35 @@ diffuseColor.rgb *= kbCloth;`);
   //: What you have just bought at a till (shop-floor.mjs): put in the chosen slot -- your hand --
   //: as it comes into the inventory; what was there goes to the slot the new thing landed in.
   let toHand = null;
+  //: What you carry in your hands (inventory.mjs: what does not go in the inventory): [{ item, qty }],
+  //: and in words. A meal waiting on its table is not carried.
+  const loadOf = (p = self()) => (p ? carried(R, served.without(p.inventory)) : []);
+  const loadText = (p = self()) => carriedText(R, loadOf(p), p?.bag);
+  const oneOf = (id) => (R.items[id]?.name || id).toLowerCase();
+  //: The hint on a thing to be had: where it goes, or what has to be put down first.
+  function takeHint(id, qty = 1) {
+    const p = self();
+    if (!p || R.items[id]?.service) return "";
+    const t = canTake(R, { inventory: served.without(p.inventory), bag: p.bag }, id, qty);
+    return t.pocket ? "goes in your inventory" : t.ok ? "carried in your hands" : `hands full: put down ${loadText(p)} first`;
+  }
+  //: Put down what you carry: the thing, the armful, the bag with all that is in it.
+  async function putDownLoad(at = null) {
+    const p = self(), load = loadOf(p);
+    if (!load.length) return { ok: false, error: "Nothing in your hands to put down." };
+    if (load.some((l) => R.items[l.item]?.parcel)) return { ok: false, error: "The parcel is someone's delivery: hand it over, or cancel the gig." };
+    const text = loadText(p), r = await putDown(p.hands && load.some((l) => l.item === p.hands) ? p.hands : load[0].item, { all: true, at });
+    if (r.ok) notify(`Put down ${text}. A click picks it up.`);
+    syncSlots(true);
+    return r;
+  }
   function saveSlots() { store.set(SLOTS_KEY, { slots, chosen }); }
   function syncSlots(now = false) {
     const p = self();
     if (!p) return;
     // (An empty hand stays empty: something new goes to another slot, and is held when you choose it.)
     // (A meal waiting on its table is not on the bar: food.mjs. The one being eaten is in the hand.)
-    const next = arrange(slots, served.without(p.inventory), slots[chosen] ? -1 : chosen);
+    const next = arrange(slots, pocketed(R, served.without(p.inventory)), slots[chosen] ? -1 : chosen), load = loadOf(p);
     if (toHand && (p.inventory[toHand] || 0) > 0) {
       // (The stack that has just come in, where there were some of it already; else its first.)
       const fresh = next.findIndex((v, i) => v === toHand && slots[i] !== toHand), k = fresh >= 0 ? fresh : next.indexOf(toHand);
@@ -8587,8 +8801,12 @@ diffuseColor.rgb *= kbCloth;`);
       toHand = null;
     }
     if (next.some((v, i) => v !== slots[i])) { slots = next; saveSlots(); }
-    const want = served.eating()?.item || slots[chosen] || null;
-    if (p.hands !== want && !holding && !car.active) {
+    // (Hands that carry something hold that: the bar is for when they are free.)
+    const want = served.eating()?.item || (load.length ? (load.some((l) => l.item === p.hands) ? p.hands : load[0].item) : slots[chosen]) || null;
+    // (The books count a meal on its table among what your hands are for: nothing else is asked of
+    // them till it is eaten or left.)
+    const books = carried(R, p.inventory);
+    if (p.hands !== want && !holding && !car.active && (!books.length || books.some((l) => l.item === want))) {
       holding = true;
       send(want ? "hold" : "stow", want ? { item: want } : {}).finally(() => { holding = false; drawHotbar(); });
     }
@@ -8597,6 +8815,7 @@ diffuseColor.rgb *= kbCloth;`);
   }
   function selectSlot(i) {
     if (i < 0 || i >= BAR || pose.kind) return;
+    if (loadOf().length && slots[i]) { notify(`Your hands are full: put down ${loadText()} first (click the ground, or Hands on the bar).`); return; }
     chosen = i; saveSlots(); syncSlots();
     const id = slots[i];
     if (id) { const ph = physOf(R, id), p = self(); notify(`${i + 1}: ${ph.name} — ${weightClass(R, ph.kg, p?.vitals.strength ?? 20)}, ${ph.kg} kg, ${ph.hold === "two_hands" ? "in both arms" : ph.hold === "shoulder" ? "on the shoulder" : "in your hand"}.`); }
@@ -8612,10 +8831,14 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self(), on = Boolean(ctx.enabled() && p && ctx.cityMode?.() !== false);
     hotbar.hidden = !on;
     if (!on) return;
-    const key = JSON.stringify([slots.slice(0, BAR), chosen, slots.slice(0, BAR).map((_, i) => slotCount(slots, p.inventory, i)), p.hands]);
+    const key = JSON.stringify([slots.slice(0, BAR), chosen, slots.slice(0, BAR).map((_, i) => slotCount(slots, p.inventory, i)), p.hands, loadOf(p), p.bag]);
     if (key === hotbarKey) return;
     hotbarKey = key;
-    hotbar.replaceChildren(...slots.slice(0, BAR).map((id, i) => {
+    const load = loadOf(p), full = load.length > 0, inHand = load.find((l) => l.item === p.hands) || load[0];
+    const hands = h("button", { className: `slot hands${full ? " on" : ""}`, title: full ? `In your hands: ${loadText(p)}. A click puts it down.` : "Your hands are free: what does not go in the inventory (food, things for the home) is carried here, one load at a time.", onclick: () => { if (full) putDownLoad().then((r) => { if (!r.ok) notify(r.error); }); } });
+    hands.innerHTML = `<em>${full && (p.bag || load.length > 1) ? "Bag" : "Hands"}</em>${slotFace(inHand?.item, load.reduce((n, l) => n + l.qty, 0))}`;
+    hotbar.classList.toggle("carrying", full);
+    hotbar.replaceChildren(hands, ...slots.slice(0, BAR).map((id, i) => {
       const b = h("button", { className: `slot${i === chosen ? " on" : ""}`, title: id ? `${i + 1}: ${R.items[id]?.name}` : `${i + 1}: empty hand`, onclick: () => selectSlot(i) });
       b.innerHTML = `<em>${i + 1}</em>${slotFace(id, slotCount(slots, p.inventory, i))}`;
       return b;
@@ -8636,7 +8859,7 @@ diffuseColor.rgb *= kbCloth;`);
     const dist = (o) => Math.hypot(here.x - o.x, here.z - o.z);
     if (p.job) {
       const atWork = dist(p.job.place) <= R.jobs.workplace_reach_m;
-      if (!p.clocked && atWork) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
+      if (!p.clocked && atWork && !portalJob(p)) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
       if (p.clocked && dist(p.job.place) > R.jobs.workplace_reach_m * 2) out.push({ id: `out:${p.job.place.id}`, label: "Clock out", text: "You have left work. Clock out (paid for the time worked)?", run: workKey });
     }
     if (p.delivery && p.delivery.stage !== "pickup" && dist(p.delivery.to) <= R.delivery.reach_m) {
@@ -8808,8 +9031,9 @@ diffuseColor.rgb *= kbCloth;`);
     cityStart ||= { x: me().x, z: me().z };
     if (!court.active) police.frame(dt);
     court.frame(dt);
-    // Free to fidget while standing about (docs/85): nothing else has the body.
-    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !eatPlay.active && !hurt.locked);
+    // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
+    // hand (a head scratched, a watch looked at, took what was held up to the face with it: docs/149).
+    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !handsFull() && !hurt.locked);
     if (district.city) { district.city.wet = wetNow(); district.city.through = R.density?.through_driven ?? THROUGH_DRIVEN; }
     if (transit.ride) followRide();
     stepWork();
@@ -8889,7 +9113,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
-      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); refreshDoors(now); npcGarages(); clerkCheck();
+      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); homesUi().tick(moments.busy || ctx.enabled?.() === false || ctx.cityMode?.() === false); refreshDoors(now); npcGarages(); clerkCheck();
       if (side && ["ride", "tasks"].includes(side.kind)) drawSide();
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
@@ -10973,7 +11197,7 @@ diffuseColor.rgb *= kbCloth;`);
   globalThis.document.body.append(flash);
   function knockBack(dx, dz, speed) {
     // What you hold: kept if the grip has it to spare, else knocked out of your hands (the game's own drop).
-    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; send("drop", { item: lost }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
+    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; putDown(lost, { v: [dx * 1.5, 1, dz * 1.5] }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
     // Taken on the guard, the fists up from a punch just thrown (Block); else knocked off balance
     // (Stumble) -- Kimodo's, docs/85, over whatever the walker was doing.
     if (!car.active && !car.riding && speed < 4) moveOnce(performance.now() - punchAt < PUNCH_RESET_MS ? "Block" : "Stumble", { fade: 0.06, out: 0.25 }, true);
@@ -11092,8 +11316,8 @@ diffuseColor.rgb *= kbCloth;`);
   // page's, asked first of enterKey. The shop and the taxi are the top bar's buttons.
   // (V's shift tasks are R's; B's bicycle and J's board are Enter's and the To do list's; K's pets
   // are on your profile; E's climbing is Space's; H is ? or /; PageUp / PageDown are Shift + Up / Down.
-  // G's picking up is a click's; U's using is a right click's (and a click on the food); C's thrust
-  // and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
+  // G's picking up is a click's; U's using is a right click's (food and drink: held, there or on the
+  // food); C's thrust and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
   const KEYS = {
     i: () => openSide("bag"),
     x: () => swingKey(), "shift+x": () => thrustKey(), q: () => throwKey(), " ": () => jumpKey(), z: () => restKey(),
@@ -11120,20 +11344,35 @@ diffuseColor.rgb *= kbCloth;`);
     learnKey(k1);
     run();
   });
-  //: Keys held down now (U held eats on).
+  //: Keys held down now.
   const keyHeld = {};
   addEventListener("keydown", (e) => { if ((e.key === "r" || e.key === "R") && !typing(e.target)) keyHeld.r = true; }, true);
-  //: The right button held (module 22: useDown / useUp): what a right click uses goes on while it is
-  //: down -- eating or drinking to the end (as U held did).
-  function useDown() { keyHeld.u = true; }
-  function useUp() { if (keyHeld.u) { keyHeld.u = false; eatPlay.press(false); } }
+  //: The right button (module 22: useDown / useUp): eating and drinking go on while it is held still
+  //: (use-hold.mjs); dragged, it turns the view and nothing is used.
+  const useHold = createUseHold(), pointerAt = { x: 0, y: 0 };
+  function useDown() { useHold.down(performance.now(), pointerAt.x, pointerAt.y); }
+  function useUp() {
+    if (useHold.up(performance.now()) !== "tap") return;
+    const p = self();
+    if (p?.hands && R.items[p.hands]?.kind === "prepared_food") sayHold(); else if (p?.hands) useSelected();
+  }
+  //: (Tapped, food is not eaten: how it is, said now and then.)
+  let saidHold = -1e9;
+  function sayHold() { const now = performance.now(); if (now - saidHold > 20000) { saidHold = now; notify("Hold the right button to eat or drink; let go to stop."); } }
+  // (With Control held, a Mac's left button is its right one.)
+  let useBit = 2;
+  addEventListener("pointerdown", (e) => { pointerAt.x = e.clientX; pointerAt.y = e.clientY; if (e.button === 2) useBit = 2; else if (e.button === 0 && e.ctrlKey && e.target?.tagName === "CANVAS") { useBit = 1; useDown(); } }, true);
+  addEventListener("pointerup", (e) => { if (e.button === 0 && useBit === 1) useUp(); }, true);
+  addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const now = performance.now(); pointerAt.x = e.clientX; pointerAt.y = e.clientY; useHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & useBit)); pressHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & 1)); }, true);
+  //: Each frame: whether what is in the hand is being eaten.
+  function stepUseHold() { const now = performance.now(); eatPlay.press(useHold.held(now) || pressHold.held(now)); }
   addEventListener("keyup", (e) => {
     if (e.key === "Shift") body.sprintHeld = false;
     if (e.key.startsWith("Arrow")) arrowsHeld.delete(e.key);
 
     if (e.key === "r" || e.key === "R") { keyHeld.r = false; toolWorkKey(false); }
   });
-  addEventListener("blur", () => { body.sprintHeld = false; keyHeld.u = false; keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
+  addEventListener("blur", () => { body.sprintHeld = false; useHold.cancel(performance.now()); pressHold.cancel(performance.now()); keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
 
   async function toggleCar() {
     if (!ctx.enabled() || entry) return;
@@ -11236,6 +11475,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
 #city-story button{min-width:120px;padding:10px 18px;border:0;border-radius:12px;background:#fff;color:#0c1118;font:700 14px/1 system-ui,sans-serif;cursor:pointer;transition:transform .12s,opacity .12s}
 #city-story button:hover{transform:translateY(-1px)}#city-story button:active{transform:none;opacity:.85}
 #city-story button.ghost{background:rgba(255,255,255,.1);color:#fff}
+${HOMES_CSS}
 @keyframes city-pop{0%{opacity:0;transform:translateY(10px) scale(.96)}7%{opacity:1;transform:none}82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
 #city-side{position:fixed;right:12px;top:var(--city-under,72px);z-index:37;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - var(--city-under,72px) - 130px);min-height:160px;overflow:auto;background:var(--cp,#fff);color:var(--ci,#16202a);
  border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.24);font:13px/1.4 system-ui,sans-serif;padding:12px}
@@ -11251,7 +11491,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
 #city-side kbd{font:600 10px/1 ui-monospace,monospace;border:1px solid rgba(128,128,128,.55);border-radius:4px;padding:2px 4px;margin-left:2px;opacity:.85}
 #city-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:35;display:flex;gap:3px;align-items:flex-end;padding:3px;background:rgba(17,24,39,.72);border-radius:10px}
 #city-bar .slot{position:relative;width:54px;height:54px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:7px;padding:3px;color:#fff;cursor:pointer;font:9px/1.05 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}
-#city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}
+#city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}#city-bar .slot.hands{width:62px;margin-right:8px;border-style:dashed}#city-bar .slot.hands.on{border-style:solid}#city-bar.carrying .slot:not(.hands){opacity:.55}#city-bar.carrying .slot.on:not(.hands){border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
 #city-bar .slot em{position:absolute;left:3px;top:2px;font:600 9px/1 ui-monospace,monospace;opacity:.8;font-style:normal}
 #city-bar .slot i,#city-side .grid .slot i{display:block;width:20px;height:16px;border-radius:3px;margin-bottom:2px}#city-bar .slot i.empty{background:none}
 #city-bar .slot span{max-height:2.1em;overflow:hidden;text-align:center}#city-bar .slot b{position:absolute;right:3px;top:2px;font-size:10px}
@@ -11406,6 +11646,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
   const injuryWord = (j) => `${String(j.type || "injury").replace(/_/g, " ")}${j.severity ? ` · ${["", "minor", "moderate", "serious", "severe", "critical"][Math.max(1, Math.min(5, Math.round(j.severity)))]}` : ""}`;
   const chips = (list) => { if (!list?.length) return null; const c = el("div", "chips"); for (const j of list.slice(0, 6)) c.append(el("span", "chip", injuryWord(j))); return c; };
   const moneyRow = (label, value, cls = "") => { const r = el("div", `row ${cls}`); r.append(el("span", "", label), el("b", "", value)); return r; };
+  //: What dying or being held took from you (homes.mjs loseOnHand), in words.
+  const lostText = (d) => { const l = Object.entries(d?.lost || {}); return l.length ? `${d.homeless ? "You have no home, so everything in your inventory is gone" : "Gone, from your hands"}: ${l.map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.` : null; };
   //: Dead: FATAL, then revived at the hospital, put back where you came in, the fee owed.
   async function deathMoment(d) {
     await heldMoment("fatal", "Fatal", 2800, () => {
@@ -11420,6 +11662,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       el("h2", "", "You were rushed to the hospital and revived"),
       el("p", "sub", `${String(d.cause || "your injuries").replace(/_/g, " ")} · back on your feet at ${Math.round(d.after?.health ?? 50)} health`),
       chips(d.injuries),
+      lostText(d) ? el("p", "sub", lostText(d)) : null,
       big,
       el("span", "debt", "Owed to the hospital — in Bills, due in 30 days"),
     ]);
@@ -11436,6 +11679,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
     parts.push(el("h2", "", "Released from Northern Station"));
     parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    if (Object.keys(c?.lost || {}).length) parts.push(el("p", "sub", `Taken from you when you were booked: ${Object.entries(c.lost).map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}. What you keep at home is safe.`));
     if (c?.events?.length) {
       const ol = el("ol");
       for (const e of c.events) {
@@ -11695,7 +11939,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (panel) { panel.remove(); panel = null; }
     const el = h("section", { id: "city-side", className: "city-win" });
     el.setAttribute("aria-label", { store: "Shop", bag: "Inventory", sell: "Selling", ride: "Buses and taxis", tasks: "Task board", online: "Online store", business: "Your business",
-      buy: "Buying a business", recruiter: "Recruiter", released: "Released", pets: "Pets", time: "Time" }[kind] || "Controls");
+      buy: "Buying a business", recruiter: "Recruiter", released: "Released", home: "Your things at home", pets: "Pets", time: "Time" }[kind] || "Controls");
     doc.body.append(el);
     side = { kind, el, place, store: 0 };
     drawSide();
@@ -11723,6 +11967,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (animals().draw(side, { close, status, w, p })) return;
     if (finance().draw(side, { close, status, w, p })) return;
     if (enterprise().draw(side, { close, status, w, p })) return;
+    if (homesUi().draw(side, { close, status, w, p })) return;
     if (commerce().draw(side, { close, status, w, p })) return;   // selling: offers, listings, consignment (commerce-panels.mjs)   // law offices, recruiters, your business (enterprise-panels.mjs)
     if (side.kind === "store") {
       // The shop's wares and prices: choose how many of each, then Checkout shows the total with
@@ -11770,12 +12015,12 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const rows = store0.items.filter((id) => !R.items[id].service && !walkedHere).map((id) => {
         const it = R.items[id], ph = physOf(R, id);
         const t1 = itemTax(R, chain, it, priceOf(id), w.laws);
-        const info = `${effectText(it)}${it.service ? "" : ` · ${weightClass(R, ph.kg, p.vitals.strength)}`}`;
+        const info = `${effectText(it)}${it.service ? "" : ` · ${weightClass(R, ph.kg, p.vitals.strength)} · ${pocketable(R, id) ? "goes in your inventory" : "carried in your hands"}`}`;
         return h("tr", { style: cart[id] ? "background:rgba(31,111,235,.08)" : "" }, h("td", {}, h("b", { textContent: it.name }), h("div", { className: "note", textContent: info })),
           h("td", { textContent: `${R.fmt(priceOf(id))}${t1 ? ` +${R.fmt(t1)}` : ""}` }), h("td", {}, qty(id, it)));
       });
       const extra = [];
-      // Services and hiring are the Shop's (the top bar): Services and Jobs, at their own prices.
+      // Services are the Shop's (the top bar), at their own prices; openings are in the phone.
       // A service booked for here is had here.
       const mine = (p.bookings || []).filter((b) => b.place.id === place.id);
       if (mine.length) extra.push(h("h4", { textContent: "Booked here" }), h("div", {}, ...mine.map((b) => act(`Have your ${R.items[b.item].name.toLowerCase()}`, () => useBooking(b), true))));
@@ -11786,8 +12031,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
-        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}: apply in the Shop's Jobs.` : ""}` }),
-        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }) : ""));
+        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone, under Assets.` : ""}` }),
+        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => jobsPhone()) : ""));
       if (deliveryHere(place) && !p.delivery) extra.push(h("h4", { textContent: "Deliveries" }), act(`Take a delivery gig (${R.fmt(R.delivery.base_pay)} + ${R.fmt(R.delivery.pay_per_km)}/km)`, () => takeDelivery(place)));
       extra.push(...enterprise().storeExtra(place));   // buy the business, or manage yours
       const count = lines.reduce((a, l) => a + l.qty, 0);
@@ -11820,7 +12065,16 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       };
       const grid = h("div", { className: "grid" }, ...Array.from({ length: GRID }, (_, k) => cell(BAR + k)));
       const bar = h("div", { className: "grid", style: "margin-top:8px;padding-top:6px;border-top:2px solid rgba(128,128,128,.3)" }, ...Array.from({ length: BAR }, (_, k) => cell(k)));
-      const pickId = side.pick && p.inventory[side.pick] > 0 ? side.pick : slots[chosen];
+      const load = loadOf(p);
+      const handsBox = h("div", { className: "grid", style: "margin-bottom:8px" }, ...load.map((l) => {
+        const b = h("button", { className: `slot${p.hands === l.item ? " on" : ""}`, title: `${R.items[l.item]?.name} ×${l.qty}`, onclick: () => { side.pick = l.item; if (p.hands !== l.item) send("hold", { item: l.item }).then(() => drawSide()); drawSide(); } });
+        b.innerHTML = slotFace(l.item, l.qty);
+        return b;
+      }));
+      const handsRow = h("div", {}, h("h4", { textContent: `In your hands${load.length ? (p.bag || load.length > 1 ? ": a bag" : "") : ": nothing"}` }), load.length ? handsBox : "",
+        load.length ? h("div", {}, h("button", { className: "primary", textContent: `Put down ${p.bag || load.length > 1 ? "the bag" : "what you carry"}`, onclick: () => say(putDownLoad(), () => "Put down.") })) : "",
+        h("p", { className: "note", textContent: load.length ? "This is carried, not kept in the inventory. Put it down before you take up something else." : "Food, groceries and things for the home are carried here, one load at a time. Tools, clothes, medicine and repair materials go in the inventory below." }));
+      const pickId = side.pick && p.inventory[side.pick] > 0 ? side.pick : load.length ? p.hands || load[0].item : slots[chosen];
       const detail = [];
       if (pickId) {
         const it = R.items[pickId] || { name: pickId }, ph = physOf(R, pickId), n = p.inventory[pickId] || 0;
@@ -11830,16 +12084,16 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
           h("p", { className: "note", textContent: `${weightClass(R, ph.kg, p.vitals.strength)}, ${ph.kg} kg · ${ph.material} · held ${ph.hold === "two_hands" ? "in both arms" : ph.hold === "shoulder" ? "on the shoulder" : ph.hold === "tool" ? "by the handle" : "in one hand"}${effectText(it) ? ` · ${effectText(it)}` : ""}` }),
           h("p", { className: "note", textContent: `X: ${sw.ok ? (sw.kind === "blunt" ? `swings it (${Math.round(sw.joules)} J${sw.breaks ? ", and it breaks" : ""})` : `strikes with it (${R.tools.kinds[sw.kind]?.name.toLowerCase() || "a tool"}, ${R.tools.kinds[sw.kind]?.energy_j || "?"} J at full strength)`) : sw.reason} · Q: ${th.ok ? `throws it about ${Math.round(th.range)} m${th.lands !== "whole" ? ` (it ${th.lands === "spills" ? "spills" : "breaks"})` : ""}` : th.reason}` }));
         const btns = [];
-        const slotOf = slots.indexOf(pickId);
-        if (slotOf >= BAR || slotOf < 0) btns.push(h("button", { textContent: `To the bar (${chosen + 1})`, onclick: () => { const at = slots.indexOf(pickId); if (at >= 0) { slots = swap(slots, at, chosen); saveSlots(); syncSlots(); drawSide(); } } }));
-        else if (slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
+        const slotOf = slots.indexOf(pickId), kept = pocketable(R, pickId);
+        if (kept && (slotOf >= BAR || slotOf < 0)) btns.push(h("button", { textContent: `To the bar (${chosen + 1})`, onclick: () => { const at = slots.indexOf(pickId); if (at >= 0) { slots = swap(slots, at, chosen); saveSlots(); syncSlots(); drawSide(); } } }));
+        else if (kept && slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
         // Off the bar (and out of your hand) into the bag's first free place: nothing has to be held.
         if (slotOf >= 0 && slotOf < BAR) { const free = slots.findIndex((v, i) => i >= BAR && !v); if (free >= 0) btns.push(h("button", { textContent: slotOf === chosen ? "Put away in the bag" : "To the bag", onclick: () => { slots = swap(slots, slotOf, free); saveSlots(); syncSlots(); drawSide(); } })); }
-        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (right click)`, onclick: () => useSelected() }));
-        if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(send("drop", { item: pickId }), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
+        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (${it.kind === "prepared_food" ? "hold " : ""}right click)`, onclick: () => useSelected() }));
+        if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(putDown(pickId), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
         if (!it.parcel) for (const { peer, pid } of peers) btns.push(h("button", { textContent: `Give to ${peer.name}`, onclick: () => say(send("give_item", { to: pid, item: pickId }), (r) => `Gave ${r.to} the ${it.name.toLowerCase()}.`).then(() => syncSlots(true)) }));
         detail.push(h("div", {}, ...btns), ...commerce().bagExtra(pickId), ...commerce().packing(side));
-      } else detail.push(h("p", { className: "note", textContent: "Empty hand: X punches. Shops sell food, medicine, tools and clothes (Enter at a shop, then the SHOP panel by the door); things on the ground with a yellow ring are picked up with G." }));
+      } else detail.push(h("p", { className: "note", textContent: "Empty hand: X punches. Shops sell food, medicine, tools and clothes (Enter at a shop, then the SHOP panel by the door); things on the ground with a yellow ring are picked up with a click." }));
       const here = me();
       const cars = w.registry.held(p.account).filter((a) => a.kind === "vehicle").map((a) => {
         const spec = R.vehicles.models[a.attrs.model];
@@ -11850,8 +12104,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         return tr;
       });
       const homes = [...w.registry.owned(p.account, "home"), ...w.registry.held(p.account).filter((a) => a.kind === "home" && a.owner !== p.account)].map((a) => row(`${address(a.attrs.address) || "A home"}${a.attrs.label ? " " + a.attrs.label : ""}`, `${Math.round(Math.hypot(a.attrs.x - here.x, a.attrs.z - here.z))} m`));
-      side.el.replaceChildren(title, status, grid, bar,
-        h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand." }),
+      side.el.replaceChildren(title, status, handsRow, grid, bar,
+        h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand when nothing is carried." }),
         ...detail,
         p.delivery ? h("div", {}, act("Cancel the delivery", () => send("cancel_delivery"))) : "",
         h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Balance", R.fmt(w.ledger.balance(p.account))), row("Owed", R.fmt(w.billing.owed(p.account)))));
@@ -11941,12 +12195,11 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const here = me();
       const homes = listings().map((l) => ({ l, cat: "homes", name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, price: l.price, d: Math.hypot(l.x - here.x, l.z - here.z) }));
       const match = (name, extra = "") => !query || name.toLowerCase().includes(query) || extra.toLowerCase().includes(query);
-      const services = onlineServices(), jobs = onlineJobs();
-      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["jobs", "Jobs"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
+      const services = onlineServices();
+      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
       const counts = Object.fromEntries(cats.map(([k]) => [k, 0]));
       for (const x of wares) if (match(x.it.name, x.from.join(" "))) { counts[x.cat] += 1; counts.all += 1; }
       for (const x of services) if (match(x.it.name, x.label)) { counts.services += 1; counts.all += 1; }
-      for (const x of jobs) if (match(x.spec.title, x.label)) { counts.jobs += 1; counts.all += 1; }
       for (const x of homes) if (match(x.name, x.l.neighbourhood || "")) { counts.homes += 1; counts.all += 1; }
       counts.business = [...(w.biz?.values() || [])].filter((b) => b.owner === p.account && b.status === "open").length;
       counts.law = [...(w.cases?.values() || [])].filter((c) => c.pid === p.id && !c.closed).length;
@@ -11967,19 +12220,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         out.push(h("h4", { textContent: "Services — at their own price, booked here and had there" }), rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No place near you gives that." }),
           ...(mine.length ? [h("h4", { textContent: "Your bookings" }), ...mine] : []));
       }
-      if (side.cat === "jobs" || (side.cat === "all" && query)) {
-        const list = jobs.filter((x) => match(x.title || x.spec.title, x.label)).sort((a, b) => side.sort === "hi" ? b.spec.pay - a.spec.pay : side.sort === "lo" ? a.spec.pay - b.spec.pay : a.d - b.d);
-        const rows = list.map(({ role, spec, pl, d, label, title, open }) => h("tr", {}, h("td", {}, h("b", { textContent: title || spec.title }), h("div", { className: "note", textContent: `${label} · ${shiftText(spec)} · ${Math.round(d)} m${open > 1 ? ` · ${open} open` : ""}` })),
-          h("td", { textContent: `${R.fmt(spec.pay)}/h` }),
-          h("td", {}, p.job?.place?.id === pl.id && p.job.role === role ? h("span", { className: "note", textContent: "Your job" })
-            : h("button", { className: "primary", textContent: p.job ? "Switch" : "Apply", onclick: () => send("apply_job", { role, place: placeArg(pl) }).then((r) => { notify(r.ok ? `Applied: the interviewer at ${label} has written to you in Messages.` : r.error); if (r.ok) messages().open("npc", r.thread); drawSide(); }) }))));
-        out.push(h("h4", { textContent: "Jobs — hiring near you, at their pay" }),
-          p.job ? h("p", { className: "note" }, `You work as ${p.job.title.toLowerCase()} at ${address(p.job.place.name) || "your workplace"} (${R.fmt(p.job.pay)}/h). `, act("Quit", () => send("quit_job"))) : "",
-          rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No openings near you." }));
-      }
       if (finance().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the online lender
       if (enterprise().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the Business and Law tabs
-      if (side.cat !== "homes" && side.cat !== "services" && side.cat !== "jobs") {
+      if (side.cat !== "homes" && side.cat !== "services") {
         const list = wares.filter((x) => (side.cat === "all" || x.cat === side.cat) && match(x.it.name, x.from.join(" "))).sort((a, b) => order(a, b, a.it.name, b.it.name));
         const rows = list.slice(0, 120).map(({ id, it, from, price }) => {
           const tax = itemTax(R, chain, it, price, w.laws);
@@ -11996,18 +12239,17 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         const rows = pick.slice(0, side.cat === "homes" ? 60 : 8).map(({ l, name, d }) => {
           const terms = l.kind === "sale" ? mortgageTerms(R, l.price) : null;
           return h("tr", {}, h("td", {}, h("b", { textContent: name }),
-            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
+            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${(l.traits || []).join(", ")} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
             h("td", { textContent: l.kind === "sale" ? R.fmt(l.price) : `${R.fmt(l.price)}/mo` }),
-            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. It is your home now.`) }),
-              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. It is your home now.`) }))
-              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). It is your home now.`) })));
+            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. You live there now, and your things came with you.`) }),
+              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. You live there now, and your things came with you.`) }))
+              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). You live there now, and your things came with you.`) })));
         });
-        const mine = [...w.registry.owned(p.account, "home")].map((a) => h("div", {}, `${address(a.attrs.address) || "Your home"}${a.attrs.label ? " " + a.attrs.label : ""} `, act("Sell", () => send("sell_home", { home: a.id }))));
+        if (side.cat === "homes") out.push(...homesUi().yours());
         out.push(h("h4", { textContent: "Real estate — at the market's price, not marked up" }),
           h("div", { className: "tabs" }, ...[["sale", "For sale"], ["rent", "To rent"]].map(([k, label]) => h("button", { textContent: label, "aria-pressed": String(side.homeKind === k), onclick: () => { side.homeKind = k; drawSide(); } }))),
           rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "Nothing of that kind listed this week." }),
-          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "",
-          ...(mine.length || p.lease ? [h("h4", { textContent: "Yours" }), ...mine, p.lease ? h("div", {}, `Renting at ${R.fmt(p.lease.rent)}/mo `, act("Give notice and move out", () => send("end_lease"))) : ""] : []));
+          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "");
       }
       side.el.replaceChildren(...out);
       return;
@@ -12031,7 +12273,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       ["Shift (hold)", "sprint, while stamina lasts"], ["Shift + Up / Down", "standing still where there is a level above or below (a bridge's deck, a lower deck): up or down to it"],
       ["Space", "jump, as high as your legs push against your weight and load; running, on the way you are going. At a fence, a wall, a tree or a ladder: onto it, over it, or the first holds of a climb (then the arrows). Climbing or on a top: push off, or jump down"],
       ["A click", "in a shop or a restaurant: on a chair, sit down (walk to get up); on a product on a shelf, take it (into your hands or basket); on someone who works there, they come over and ask what you need (a waiter's menu link lets you order). On the food or drink in your hand: a bite or a sip; held down, eat or drink on to the end. On a thing on the ground (a courier's order at the door too): walk over and pick it up, then click the ground to set it down there. Too heavy to lift, or something loose like a log or a chair: walk up to it, hands on it, and Up pushes it; click again to let go. With nails in your hand, on wood: a nail set there, held for the hammer; click again and it drops. With the messages open, on someone: talk. On another player: who they are. A click is never a blow"],
-      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. A right click is a bite or a sip; held down, eat or drink it all. On a home of yours: its property menu. Shift + right click: the exterior editor"],
+      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. Food and drink: hold it down to eat or drink, let go to stop; a drag looks round and uses nothing. On a home of yours: its property menu. Shift + right click: the exterior editor"],
       ["1 – 8", "choose from the bar at the bottom: what is chosen is in your hand (an empty slot is an empty hand)"], ["I", "the inventory: the grid and the bar; click a thing, then a slot, to move it"],
       ["X", "swing what is in your hand (a punch, empty-handed) at what is in front: a thing, a tree, a person"],
       ["Shift + X", "the point or head of what you hold instead of a swing: a crowbar jabs, a sledgehammer rams, a knife stabs, a spade jabs -- less than a swing, but straight in. Empty-handed, the flat of the hand instead of a punch: shove a person (they rock, stagger or fall by their balance; a fall is battery if seen), or give something loose a shove (a log, a chair)"],
@@ -12140,7 +12382,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     you(w, p) {
       const st = w.cmd_status.call(w, myId);
       const out = [h("table", {}, row("Balance", R.fmt(st.balance)), row("Owed", R.fmt(st.owed)), row("Where", st.where),
-        row("Home", st.home ? `a room at ${district.placeById?.get(st.home.building)?.name || "building " + st.home.building}, paid to ${new Date(st.home.paid_until).toLocaleDateString()}` : "none"),
+        ...(homesUi().list().map((x) => row(x.here ? "Home" : "Also yours", `${x.title}. ${x.sub}`))), ...(st.home ? [] : [row("Home", "none")]),
         row("Job", st.job ? `${st.job.title}, ${R.fmt(st.job.pay)}/h` : "none"), row("At work", st.clocked ? `since ${new Date(st.clocked.since).toLocaleTimeString()}` : "no"),
         row("Earned this year", R.fmt(st.ytd.wages)), row("Tax held back", R.fmt(st.ytd.withheld)), row("FasTrak", st.fastrak ? `${st.fastrak.tag}, ${R.fmt(st.fastrak.balance)}, Flex ${st.fastrak.flex}` : "none"),
         row("City", online.state === "online" ? "online: one city for everyone, kept by its server" : online.state === "connecting" ? "connecting…" : `offline practice (${online.why}): nothing here is kept in the city`),
@@ -12171,7 +12413,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         h("button", { className: "primary", textContent: "Open the shop", onclick: () => openStore(place) }));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (jobs.length) out.push(h("h4", { textContent: "Hiring" }), h("p", { className: "note", textContent: jobs.map((r) => `${R.jobs.roles[r].title} ${R.fmt(R.jobs.roles[r].pay)}/h`).join(", ") }),
-        act("Apply in the Shop's Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }));
+        act("See the openings", () => jobsPhone()));
       const staff = district.people.filter((x) => x.work === place.id).slice(0, 8);
       if (staff.length) out.push(h("h4", { textContent: "Works here" }), h("p", { className: "note", textContent: staff.map((x) => `${x.name} (${x.title}, ${R.jobs.roles[x.role].shifts.map(([a, b]) => `${a % 24}–${b % 24}`)[x.shift % Math.max(1, R.jobs.roles[x.role].shifts.length)] || "days"})`).join("; ") }));
       const record = w.registry.assets.get(`building:${place.id}`);
@@ -12410,7 +12652,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (g && Number.isFinite(g.x)) add(p.delivery ? (p.delivery.stage === "pickup" ? "pickup" : "dropoff") : p.errand && /^Errand/.test(g.label) ? "errand" : p.clocked?.task ? "shift" : /^Go to work/.test(g.label) ? "shift" : "you_go", g.label.split(" — ")[0], g.x, g.z, { sub: "where you are going next", order: 0, steps: p.task?.steps });
     for (const o of todoItems()) {
       if (!Number.isFinite(o.x) || o.now) continue;
-      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /interview/i.test(o.label) ? "interview" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
+      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
       add(k, o.label, o.x, o.z, { sub: o.sub || "", order: 1 });
     }
     if (!p.task && !p.delivery) for (const o of taskOffers()) {
@@ -12479,6 +12721,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     // Shop.
     wares: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z), chain = jurisdictionAt(R, lon, lat, district.county).chain; return onlineWares().map((x) => { const price = Math.round(x.it.price * R.online_store.markup * 100) / 100; return { ...x, cat: categoryOf(x.it), price, tax: itemTax(R, chain, x.it, price, view?.laws) }; }); },
     categories: () => CATEGORIES, services: () => onlineServices(), effectText, weightWord: (kg) => (self() ? weightClass(R, kg, self().vitals.strength) : null),
+    yourHomes: () => homesUi().list(), homeAct: (a) => homesUi().run(a),
     homes: () => { const here = me(); return listings().map((l) => ({ l, name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, d: Math.hypot(l.x - here.x, l.z - here.z) })); },
     mortgageTerms: (price) => mortgageTerms(R, price),
     market: () => view?.marketListings?.(myId) || [],   // (the server's view carries them: phone-world.mjs fromJSON)
@@ -12489,7 +12732,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     syncSlots: () => syncSlots(true),
     // Assets.
-    openings: () => onlineJobs(), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
     hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
@@ -12621,8 +12864,13 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.
+    hands: {
+      ask: (command, args) => send(command, args), sync: () => syncSlots(true), load: () => loadText(), hint: takeHint, slots: () => slots.filter(Boolean), down: putDown, downAll: putDownLoad, throw: () => throwKey(), pick: () => pickUp(),
+      lying: () => [...lying].map(([id, r]) => ({ id, item: r.sku, falling: Boolean(r.falling), ready: r.ready, at: r.holder.position.toArray(), y: view?.items?.get(id)?.y ?? null })), ring: () => ({ ...(physicsRing()?.stats || {}) }), top: topNear, ground: groundRight, solver: (x, z) => { const t0 = performance.now(); for (let i = 0; i < 400; i += 1) groundRight(x + (i % 20) * 0.5 - 5, z + Math.floor(i / 20) * 0.5 - 5); return (performance.now() - t0) / 400; },
+    },
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
-    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
+    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected: useByMouse, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, place: q.indoors ? String(q.indoors) : null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,

@@ -725,6 +725,9 @@ def test_ground_cover_is_clipped_off_the_carriageway() -> None:
     body = _extract("ringGeometry", js)
     assert "clipToRoad" in body, "ring geometry no longer has a carriageway clip"
     assert "insideCarriageway" in body, "the clip does not consult the carriageway"
+    # Paving that only straddles the edge is left for the fine cut (recutGroundOffRoads): dropped
+    # here three metres at a time, it left teeth of bare ground down both sides of an alley.
+    assert "(ra + rb + rc) >= (slabs ? 3 : 2)" in body
     # And it is on by default, because the caller that forgets is the one that puts a garden in
     # the road.
     assert re.search(r"function ringGeometry\(rings, y, clipToRoad = true, excludeAt = null, slabs = false\)", js)
@@ -3346,7 +3349,7 @@ def test_grass_excludes_paved_paths_and_hard_courts_but_not_sports_grass() -> No
     # Grass is clipped to road geometry on the CPU; a fine GPU mask removes paths
     # and courts without deleting whole boundary triangles from the lawn.
     assert "const blockedAt = (x, y) => insideCarriageway(x, -y, 0.15);" in js
-    assert "if (!(centre && (ra + rb + rc) >= 2)) kept.push(a, b, c);" in js
+    assert "if (!(centre && (ra + rb + rc) >= (slabs ? 3 : 2))) kept.push(a, b, c);" in js
     assert 'maskedGrassMaterial(grassTexture("park", variant), grassMask' in js
     assert 'maskedGrassMaterial(grassTexture("yard", variant), grassMask' in js
 

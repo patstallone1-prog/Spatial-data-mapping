@@ -51,8 +51,8 @@ export const CONTROLS = [
     label: (s) => ({ land_top: `Jump onto ${the(s.front.jump)}`, vault: `Vault ${the(s.front.jump)}`, catch_top: `Jump up ${the(s.front.jump)}`, catch_holds: `Jump onto ${the(s.front.jump)}` }[s.front.jump.action] || "Jump"), ok: () => true },
   // Eating and drinking.
   // A click on the food or drink does the same; held, either goes on to the end.
-  { id: "sip", key: "rclick", verb: "Sip", priority: 45, when: (s) => Boolean(s.held?.drink && s.eating), label: (s) => `Sip the ${lower(s.held.name)} (hold: drink it)`, ok: () => true },
-  { id: "bite", key: "rclick", verb: "Eat", priority: 45, when: (s) => Boolean(s.held?.food && !s.held.drink && s.eating), label: (s) => `${s.eating?.label || "A bite"} of the ${lower(s.held.name)} (hold: eat it)`, ok: () => true },
+  { id: "sip", key: "rclick", verb: "Sip", priority: 45, when: (s) => Boolean(s.held?.drink && s.eating), label: (s) => `Sip the ${lower(s.held.name)} (hold)`, ok: () => true },
+  { id: "bite", key: "rclick", verb: "Eat", priority: 45, when: (s) => Boolean(s.held?.food && !s.held.drink && s.eating), label: (s) => `${s.eating?.label || "A bite"} of the ${lower(s.held.name)} (hold)`, ok: () => true },
   { id: "use", key: "rclick", verb: "Use", priority: 40, when: (s) => Boolean(s.held && !s.held.food && (s.held.use || s.held.wear)), label: (s) => (s.held.wear ? `Wear the ${lower(s.held.name)}` : `Use the ${lower(s.held.name)}`), ok: () => true },
   // What is held, on what is in front.
   { id: "swing", key: "x", verb: "Swing", priority: 35, when: (s) => (s.mode === "walk" || s.mode === "inside") && Boolean(s.front?.thing),

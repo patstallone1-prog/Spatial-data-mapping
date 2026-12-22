@@ -1,8 +1,8 @@
 // Tableware at its real sizes: plates, bowls, cups, mugs and glasses turned on a lathe from their
 // profiles, cutlery cut from its outline, and a few things food comes in (a sushi board, a diner's
 // basket, a bamboo steamer, a to-go cup, foil). Each drinking vessel carries its inner profile (for
-// the liquid in it, eat-play.mjs) and where a hand holds it: a wine glass by its stem, a mug by
-// its handle, a pint round its body.
+// the liquid in it, eat-play.mjs) and where a hand holds it: a wine glass by its stem, a pint
+// or a mug round its body (eat-grip.mjs).
 //
 // Frames: a vessel stands on its base at the origin, +y up; a handle sticks out along +x; the side
 // drunk from is +z. Cutlery lies along +z (its business end, a fork's tines, a knife's blade, at

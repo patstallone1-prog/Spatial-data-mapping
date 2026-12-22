@@ -1,5 +1,5 @@
 // The city's messages (docs/city/messages.mjs, docs/39): players' friends, groups, neighbours and the
-// council; the lawyer who writes as the case goes, the interviewer who becomes the boss, the cab
+// council; the lawyer who writes as the case goes, the boss from the first day of a job, the cab
 // driver who will not wait for ever; City Hall's votes, the day in Kerbside, notices and jury duty.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -158,49 +158,40 @@ test("the lawyer writes as the case goes: taken on, two updates, the day before,
   assert.match(lastText(thread(w, "ana", (x) => x.kind === "lawyer")), /^Good to hear from you again/);
 });
 
-test("applying: an interviewer's questions, answered from the messages; hired, the interviewer is the boss", () => {
+test("a job has a boss from its first day: a welcome, word before a shift, and a former boss after", () => {
   const w = world();
-  const r = w.submit("ben", "apply_job", { role: "barista", place: cafe });
-  assert.equal(r.ok, true, r.error);
-  assert.equal(w.submit("ben", "apply_job", { role: "barista", place: cafe }).ok, false, "one interview at a time");
-  let t = thread(w, "ben", (x) => x.id === r.thread);
-  assert.equal(t.tag, "Interviewer");
-  for (let i = 0; i < R.messages.interview.asked; i += 1) {
-    t = thread(w, "ben", (x) => x.id === r.thread);
-    const q = t.msgs.at(-1);
-    const best = q.choices.find((c) => R.messages.interview.questions[Object.keys(R.messages.interview.questions).find((k) => R.messages.interview.questions[k].some((x) => x.id === c.act.args.q))]
-      .find((x) => x.id === c.act.args.q).a[c.act.args.k][1] === 2);
-    assert.equal(w.submit("ben", "answer", { thread: t.id, message: q.id, choice: best.id }).ok, true);
-  }
-  assert.equal(w.players.get("ben").job, null, "not yet: they will let you know");
-  runTo(w, w.now + (R.messages.interview.decide_minutes + 1) * 60_000);
-  t = thread(w, "ben", (x) => x.id === r.thread);
-  assert.equal(t.tag, "Boss"); assert.equal(t.kind, "boss");
-  assert.match(lastText(t), /you've got the job/);
-  assert.equal(w.players.get("ben").job.role, "barista");
-  // The boss writes before the shift.
+  assert.equal(w.submit("ben", "apply_job", { role: "barista", place: cafe }).ok, false, "nobody is interviewed");
+  assert.equal(w.submit("ben", "start_work", { place: cafe, at: at(cafe) }).ok, true);
+  w.step(w.now + 1000);
+  const boss = () => thread(w, "ben", (x) => x.id === "npc:job:ben:w200:barista");
+  assert.equal(boss().tag, "Boss"); assert.equal(boss().kind, "boss");
+  assert.match(lastText(boss()), /^Welcome to Corner Café, Ben\. .* our barista now/);
+  w.submit("ben", "clock_out");
   let sh = w.shiftNear(w.players.get("ben").job);
   if (sh.start <= w.now) sh = w.shiftNear(w.players.get("ben").job, sh.end + 1);
   runTo(w, sh.start - 30 * 60_000);
-  assert.match(lastText(thread(w, "ben", (x) => x.id === r.thread)), /^Heads up: your shift starts/);
+  assert.match(lastText(boss()), /^Heads up: your shift starts/);
   w.submit("ben", "quit_job");
   w.step(w.now + 1000);
-  assert.equal(thread(w, "ben", (x) => x.id === r.thread).tag, "Former boss");
+  assert.equal(boss().tag, "Former boss");
 });
 
-test("poor answers are turned down kindly, with a day before trying again", () => {
-  const w = world();
-  const r = w.submit("cy", "apply_job", { role: "barista", place: cafe });
-  for (let i = 0; i < R.messages.interview.asked; i += 1) {
-    const t = thread(w, "cy", (x) => x.id === r.thread), q = t.msgs.at(-1);
-    const worst = q.choices.find((c) => /Nothing|No reason|Ignore|Wait and hope|Whichever|Not my fault|Keep trying|Yes, it's close|Leave it|Take the long|street|Pour a small/.test(c.label)) || q.choices[q.choices.length - 1];
-    w.submit("cy", "answer", { thread: t.id, message: q.id, choice: worst.id });
-  }
-  runTo(w, w.now + (R.messages.interview.decide_minutes + 1) * 60_000);
-  const t = thread(w, "cy", (x) => x.id === r.thread);
-  assert.equal(t.tag, "Interviewer");
-  assert.match(lastText(t), /gone with someone else/);
-  assert.equal(w.submit("cy", "apply_job", { role: "barista", place: cafe }).ok, false, "not again today");
+test("a saved interview is closed on loading, and its thread is the boss's if you start there", () => {
+  const w = world(), id = "npc:job:ben:w200:barista";
+  const t = w.openThread(id, () => ({ tab: "npc", kind: "interviewer", name: "Pat Lee", tag: "Interviewer", members: ["ben"], data: { role: "barista", title: "Barista", place: { id: "w200" }, qs: ["a", "b"], i: 1, score: 2, status: "interview" } }));
+  w.post(t, { from: "npc", name: t.name, tag: t.tag, text: "Why this job?", choices: [{ id: "0", label: "I like coffee", act: { cmd: "interview", args: { q: "a", k: 0 } } }] });
+  const w2 = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(w.toJSON())));
+  const now = () => thread(w2, "ben", (x) => x.id === id);
+  assert.equal(now().kind, "boss"); assert.equal(now().tag, "Manager"); assert.equal(now().waiting, false);
+  assert.match(lastText(now()), /no interview/);
+  const q = now().msgs.find((x) => x.choices);
+  assert.equal(w2.submit("ben", "answer", { thread: id, message: q.id, choice: "0" }).ok, false);
+  assert.ok(now().msgs.at(-1).id > q.id && now().unread >= 1);
+  const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(w2.toJSON())));
+  assert.equal(thread(again, "ben", (x) => x.id === id).msgs.length, now().msgs.length, "once");
+  w2.submit("ben", "start_work", { place: cafe, at: at(cafe) });
+  w2.step(w2.now + 1000);
+  assert.equal(now().tag, "Boss"); assert.match(lastText(now()), /^Welcome to Corner Café/);
 });
 
 test("the cab driver: on the way, at the kerb, about to go; asked, waits a minute more, once", () => {

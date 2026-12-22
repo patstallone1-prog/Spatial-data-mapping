@@ -3,6 +3,7 @@ import {inPolygon} from './tour-world.mjs';
 import {retailFixture} from './retail-fixtures.mjs';
 import {wallRoom,wallRoomCuts,wallTileColour,wallCapColour} from './finishes.mjs';
 import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/tableware.mjs';
+import {groundStorey} from './grounding.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
 // Shared renderer for the bounded interior lab and Kerbside's generated-house overlay.
@@ -40,7 +41,9 @@ export function downlightSpots(poly){
   return out;
 }
 export function buildInferredHouse(THREE, house, options = {}) {
-  const {loadAsset, assetBase, wallHeight = 0.95, exterior = true, explode = 0, floor = -1, ceilings = false, editor = false, exteriorThickness = .28, exteriorColor = null, entranceDoors = true} = options;
+  const {loadAsset, assetBase, wallHeight = 0.95, exterior = true, explode = 0, floor = -1, ceilings = false, editor = false, exteriorThickness = .28, exteriorColor = null, entranceDoors = true, ground = true, keepAll = editor} = options;
+  // Every piece's holder by storey and id: set down on what is drawn beneath it once the models are in.
+  const holders = new Map();
   const group = new THREE.Group(), floorGroups = [], doors = [], segments = [], pending = [], assetErrors = [];
   const material = (color, extra={}) => new THREE.MeshStandardMaterial({color, roughness:0.72, ...extra});
   const wood = material(house.style.wood), fabric = material(house.style.fabric);
@@ -489,7 +492,10 @@ export function buildInferredHouse(THREE, house, options = {}) {
   }
   function furnish(parent,o) {
     const holder=new THREE.Group();holder.position.set(...o.position_m);holder.rotation.y=-o.rotation_deg*Math.PI/180;
-    holder.userData={...o,editorTarget:{type:'object',id:o.id}, surface:`furnishing:${o.role}`};parent.add(holder);
+    holder.userData={...o,editorTarget:{type:'object',id:o.id}, surface:`furnishing:${o.role}`,fixed:true};parent.add(holder);
+    if(!holders.has(parent))holders.set(parent,new Map());holders.get(parent).set(o.id,holder);
+    // (Not shown until it has something under it: groundPieces.)
+    if(ground&&['object','seat'].includes(o.support?.kind))holder.visible=false;
     const placeholder=new THREE.Group();fixture(placeholder,o);holder.add(placeholder);
     if(o.asset.procedural||!loadAsset||!assetBase)return;
     const job=Promise.resolve(loadAsset(new URL(o.asset.model,assetBase).href)).then((scene)=>{
@@ -742,5 +748,36 @@ export function buildInferredHouse(THREE, house, options = {}) {
     }
   }
   group.userData={surface:'interior',grade:'inferred',engine:'kerbside-polygon-v1',house:house.id??null};
-  return {group,floorGroups,doors,segments,pending,assetErrors,ready:Promise.all(pending)};
+  // Nothing stands in the air (grounding.mjs, docs/148): run when every model is in, a few
+  // milliseconds at a time so a house arriving is not felt.
+  const grounded={moved:0,dropped:0,cords:0};
+  const trianglesIn=holder=>{
+    const out=[],inverse=holder.matrixWorld.clone(),m=holder.matrixWorld.clone(),v=new THREE.Vector3();
+    holder.updateWorldMatrix(true,true);inverse.copy(holder.matrixWorld).invert();
+    holder.traverse(n=>{const p=n.isMesh&&n.geometry?.attributes?.position;if(!p)return;
+      m.multiplyMatrices(inverse,n.matrixWorld);const index=n.geometry.index,count=index?index.count:p.count;
+      for(let i=0;i<count;i++){v.fromBufferAttribute(p,index?index.getX(i):i).applyMatrix4(m);out.push(v.x,v.y,v.z);}
+    });
+    return out;
+  };
+  async function groundPieces() {
+    let t0=performance.now();
+    for(const [index,floorGroup] of floorGroups.entries()) {
+      const f=floorGroup.userData?.storey??house.storeys[index],mine=holders.get(floorGroup);if(!f||!mine)continue;
+      try {
+        for(const g of groundStorey(f,id=>mine.has(id)?trianglesIn(mine.get(id)):null,{windows:house.envelope?.windows||[],...(exterior?{outer_m:exteriorThickness/2+.003}:{})})) {
+          if(performance.now()-t0>3){await new Promise(r=>setTimeout(r,8));t0=performance.now();}
+          const holder=g&&mine.get(g.id);if(!holder)continue;
+          if(g.drop){if(keepAll)continue;grounded.dropped++;holder.removeFromParent();mine.delete(g.id);continue;}
+          if(g.cord_m){const cord=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,g.cord_m,6),dark);cord.position.y=holder.userData.size_m[1]+g.cord_m/2;holder.add(cord);grounded.cords++;continue;}
+          holder.position.set(...g.at);if(g.rotation_deg!==undefined)holder.rotation.y=-g.rotation_deg*Math.PI/180;
+          holder.userData.position_m=g.at;grounded.moved++;
+        }
+      } catch(error){assetErrors.push({id:`grounding:${f.level}`,message:String(error)});}
+      for(const holder of mine.values())holder.visible=true;
+    }
+    return grounded;
+  }
+  const ready=Promise.all(pending).then(async done=>{if(ground)await groundPieces();return done;});
+  return {group,floorGroups,doors,segments,pending,assetErrors,ready,grounded};
 }

@@ -25,8 +25,8 @@ import { playerShare } from "./share.mjs";
 
 //: Model calls a player may make: so many in a window (per warm instance).
 export const LIMIT = { calls: 24, window_ms: 10 * 60_000 };
-const THREAD_ROLE = { lawyer: "lawyer", boss: "boss", interviewer: "interviewer", driver: "driver" };
-const OCCUPATION = { banker: "office", lawyer: "office", boss: "retail", interviewer: "office", driver: "transport", shopkeeper: "retail", doctor: "care" };
+const THREAD_ROLE = { lawyer: "lawyer", boss: "boss", driver: "driver" };
+const OCCUPATION = { banker: "office", lawyer: "office", boss: "retail", driver: "transport", shopkeeper: "retail", doctor: "care" };
 
 export class NpcService {
   constructor({ city, model = null, fetch = globalThis.fetch, now = () => Date.now(), limit = LIMIT }) {

@@ -1009,6 +1009,7 @@ function requestGeneratedInterior(entry) {
       interior.group = holder;
     }
     entry.interior = interior;
+    kbRoomsBackdrop(entry);
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
     // No street door into a bathroom: the rooms are the stored house's, in its own metres.

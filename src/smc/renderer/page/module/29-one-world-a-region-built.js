@@ -132,7 +132,7 @@ function releaseHostWorld() {
   // Keep this initial bounded window's lightweight collision footprints: looking
   // at another city must not let the stationary walker pass through its old house.
   MERGED.clear();
-  BUILDING_VISUAL_RANGES.clear();
+  BUILDING_VISUAL_RANGES.clear(); PAINTED_WALLS.clear();
   indoorCutEntry = null;
   indoorCut.count.value = 0;
 }
@@ -685,9 +685,9 @@ function kbShopDoors(id) {
 //: The stand-in room behind a shop's glass (storefront-renderer.mjs drawBackdrop), shown or hidden.
 function kbShopBackdrop(id, on) {
   const entry = typeof footprintById !== "undefined" ? footprintById.get(String(id)) : null;
-  const drawn = entry ? storeExteriorDrawn.get(entry.way) : null, back = drawn?.getObjectByName("store-backdrop");
-  if (back) back.visible = Boolean(on);
-  return Boolean(back);
+  if (!entry) return false;
+  entry.cityRoom = !on;
+  return kbRoomsBackdrop(entry);
 }
 //: The windows of its storefront, as { windows: [{x, z, width, sill, height}] }, or null.
 function kbShopWindows(id) {
@@ -717,7 +717,16 @@ function kbEnterFittedShop(id, x, z) {
   if (enteredEntry === entry && insideFootprint(entry, x, z)) return { inside: true };
   const door = (entry.doors || []).filter((d) => !d.atGrade).sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z))[0];
   if (!door) return null;
-  return { at: toggleDoor(door) || null };
+  // Its rooms not here yet: the door swings and the walker goes through once they are (enteringDoor),
+  // as at a house's. No way in at all, and it says so, and the city opens its own room for the shop:
+  // it used to answer that you were in, and you stood outside an open door (2026-12-22).
+  if (!entry.interior && Math.hypot(door.cx - x, door.cz - z) <= DOOR_REACH_M * 2) {
+    toggleDoor(door, { wait: true });
+    return enteringDoor?.door === door ? { waiting: true } : null;
+  }
+  const at = toggleDoor(door);
+  if (!at) { door.open = false; return null; }
+  return { at };
 }
 window.kerbsideGuestApi = {
   // The kerb islands as laid (docs/98), x/z rings in this region's frame.
@@ -731,7 +740,7 @@ window.kerbsideGuestApi = {
   // The living city's shops in this world (module 30).
   cityShop: {
     has: (id) => typeof footprintById !== "undefined" && footprintById.has(String(id)),
-    show: kbShowFittedShop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
+    show: kbShowFittedShop, backdrop: kbShopBackdrop, doors: kbShopDoors, windows: kbShopWindows, enter: kbEnterFittedShop,
     inside: () => (typeof enteredEntry !== "undefined" && enteredEntry?.way ? String(enteredEntry.way.osm_id) : null),
     floorCut: (id, y) => (typeof kbShopFloorCut === "function" ? kbShopFloorCut(id, y) : false),
   },
@@ -820,7 +829,7 @@ window.kerbsideGuestApi = {
     footprintById.clear();
     MERGED.clear();
     GARAGE_DOORS.clear(); garageDoors?.reset();
-    BUILDING_VISUAL_RANGES.clear();
+    BUILDING_VISUAL_RANGES.clear(); PAINTED_WALLS.clear();
     HOME_RENDER.clear();
     interiorsBuilt.clear();
     if (DATA.ways) DATA.ways.length = 0;
@@ -837,6 +846,7 @@ window.kerbsideGuestApi = {
       typeof PEDESTRIAN_TEXTURES !== "undefined" ? PEDESTRIAN_TEXTURES : null,
       typeof MERGED !== "undefined" ? MERGED : null,
       typeof BUILDING_VISUAL_RANGES !== "undefined" ? BUILDING_VISUAL_RANGES : null,
+      typeof PAINTED_WALLS !== "undefined" ? PAINTED_WALLS : null,
       typeof HOME_RENDER !== "undefined" ? HOME_RENDER : null,
       typeof CANONICAL_MATERIALS !== "undefined" ? CANONICAL_MATERIALS : null,
       typeof officialCurbGrid !== "undefined" ? officialCurbGrid : null,

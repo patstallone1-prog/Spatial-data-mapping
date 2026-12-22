@@ -30,6 +30,7 @@ const HEAT = ["grill", "fry", "boil", "saute", "bake", "micro", "toast", "steam"
 const SNAP_M = 0.14;   // dropped within this of a product, it is centred onto it
 const STYLE = `
 #city-kitchen{position:fixed;inset:0;z-index:30;font:13px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;color:#f1f5f9;user-select:none;background:#111}
+body:has(> #city-kitchen) :is(#city-top,#city-bar,#city-hints,#city-prompt){visibility:hidden}
 #city-kitchen canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 #city-kitchen .glass{background:rgba(17,24,39,.82);-webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15);border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.32)}
 #city-kitchen button{font:inherit;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.09);color:inherit;border-radius:7px;padding:4px 9px;cursor:pointer}
@@ -173,12 +174,13 @@ export function kitchenPanel(api) {
     if (k === "e" || k === " ") { e.preventDefault(); keyUse(); return; }
     if (k === "delete" || k === "backspace" || k === "q") { e.preventDefault(); keyBin(); }
   }
+  //: True once it is up (its loading goes on), false where it would not open (and why was said).
   async function open(pl) {
-    if (el) return;
+    if (el) return true;
     if (!doc.getElementById("city-kitchen-style")) doc.head.append(h("style", { id: "city-kitchen-style", textContent: STYLE }));
     const place = placeArg(pl);
     const r = await send("kitchen_open", { place });
-    if (!r.ok) { notify(r.error); return; }
+    if (!r.ok) { notify(r.error); return false; }
     if (!st || st.place.id !== place.id || r.kitchen.serverPrep) {
       st?.scene?.dispose();
       st = { place, tab: "line", items: new Map(), groups: new Map(), held: null, sel: null, ticket: null, extras: new Set(), lab: { name: "" }, results: [], passOrder: [], walk: null, pop: null, canvas: h("canvas", { tabIndex: 0 }) };
@@ -206,7 +208,7 @@ export function kitchenPanel(api) {
       if(st.k.serverPrep) await restoreBoard();
       loading.remove();
     }
-    if (!el) return;
+    if (!el) return true;
     st.canvas.focus();
     resize();
     hud();
@@ -215,12 +217,15 @@ export function kitchenPanel(api) {
     last = performance.now();
     const loop = (t) => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; if (el) { step(dt); raf = requestAnimationFrame(loop); } };
     raf = requestAnimationFrame(loop);
+    return true;
   }
   function close() {
+    const was = Boolean(el);
     el?.remove(); el = null;
     removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); removeEventListener("resize", resize);
     keys.clear();
     clearInterval(poll); cancelAnimationFrame(raf);
+    if (was) api.onClose?.();   // (out of the kitchen: a shift begun at the door ends with it, view.mjs)
   }
   function resize() { if (el && st?.scene) st.scene.resize(el.clientWidth, el.clientHeight); }
   async function refresh() {
@@ -1098,21 +1103,21 @@ export function kitchenPanel(api) {
   function hud() {
     if (!el || !st?.scene) return;
     const kk = k();
-    for (const n of el.querySelectorAll(".hud")) n.remove();
+    for (const n of el.querySelectorAll(".khud")) n.remove();   // (not "hud": the page's own side panel is that, and its width and columns came with it)
     const tabs = [["line", "The line"], ["lab", "The lab"], [kk.role === "owner" ? "owner" : "you", kk.role === "owner" ? "Owner" : "Your record"]];
-    const parts = [h("div", { className: "top glass hud" },
+    const parts = [h("div", { className: "top glass khud" },
       h("b", { textContent: `${kk.name} — kitchen` }),
       h("div", { className: "tabs chips" }, ...tabs.map(([id, label]) => h("button", { textContent: label, "aria-pressed": String(st.tab === id), onclick: () => { st.tab = id; hud(); } }))),
       h("span", { className: "note status grow", textContent: statusText() }),
       kk.covering ? h("button", { textContent: "Take the line back", onclick: () => cover(false) }) : h("button", { textContent: `Hand the line to ${kk.cooks[0].split(" ")[0]} (NPC)`, onclick: () => cover(true) }),
       h("button", { textContent: "×", title: "Close (Esc)", onclick: close }))];
-    if (st.tab === "owner" || st.tab === "you") parts.push(h("div", { className: "sheet glass hud" }, ...(st.tab === "owner" ? ownerTab() : recordTab())));
+    if (st.tab === "owner" || st.tab === "you") parts.push(h("div", { className: "sheet glass khud" }, ...(st.tab === "owner" ? ownerTab() : recordTab())));
     else {
       if (st.tab === "line") {
         const msg = kk.covering ? `${kk.cooks[0]} is covering the line.` : !kk.tickets.length ? (kk.busy <= 0.04 ? "No customers: the restaurant is closed. Try something new in the lab." : "No tickets yet. The next one is coming.") : null;
-        parts.push(h("div", { className: "rail hud" }, ...(msg ? [h("div", { className: "glass note", style: "padding:8px 10px", textContent: msg })] : kk.tickets.map(ticketCard))));
+        parts.push(h("div", { className: "rail khud" }, ...(msg ? [h("div", { className: "glass note", style: "padding:8px 10px", textContent: msg })] : kk.tickets.map(ticketCard))));
       }
-      parts.push(h("div", { className: "side glass hud" }, ...(st.tab === "lab" ? labSide() : lineSide())));
+      parts.push(h("div", { className: "side glass khud" }, ...(st.tab === "lab" ? labSide() : lineSide())));
       parts.push(dock());
       parts.push(hintBar());
     }
@@ -1195,7 +1200,7 @@ export function kitchenPanel(api) {
     const bits = [];
     const chip = (label, fn, primary = false, title = "") => h("button", { className: `chip${primary ? " primary" : ""}`, textContent: label, title, onclick: fn });
     if (st.pouring) {
-      return h("div", { className: "hint glass hud" }, h("b", { textContent: "Pour the blend:" }),
+      return h("div", { className: "hint glass khud" }, h("b", { textContent: "Pour the blend:" }),
         ...st.scene.vessels.map((_, index) => chip(`Into bowl ${index + 1}`, () => pourInto({ type: "vessel", index }), index === 0)),
         h("span", { className: "note", textContent: "or click a dish on the counter to pour it over" }));
     }
@@ -1222,7 +1227,7 @@ export function kitchenPanel(api) {
       if (s.items.length > 1 && !homogeneous) bits.push(h("span", { className: "note", textContent: "Click it again to choose one thing in it." }));
     } else bits.push(h("span", { className: "note", textContent: "Click a bin to take what the ticket needs (Shift-click: how much · hover + 1–9) · drag from a bin or a dish straight onto a station · or press Fetch in the recipe." }));
     if (!g) bits.push(chip("Pantry (B)", openPantry));
-    return h("div", { className: "hint glass hud" }, ...bits);
+    return h("div", { className: "hint glass khud" }, ...bits);
   }
   //: A free place on the counter near the cook (for "Counter" from the bar).
   function freeSpot() {
@@ -1240,8 +1245,8 @@ export function kitchenPanel(api) {
     const list = dialled();
     if (!list.length) return null;
     const fold = h("button", { className: "fold glass", textContent: st.dockShut ? "Dials ▸" : "Dials ▾", title: "Show or hide the appliances' dials (the tags over each one stay)", onclick: () => { st.dockShut = !st.dockShut; hud(); } });
-    if (st.dockShut) return h("div", { className: "dock hud" }, fold);
-    return h("div", { className: "dock hud" }, fold, ...list.map((spec) => {
+    if (st.dockShut) return h("div", { className: "dock khud" }, fold);
+    return h("div", { className: "dock khud" }, fold, ...list.map((spec) => {
       const level = st.k.appliances?.[spec.id]?.level || "off";
       return h("div", { className: "dial glass", "data-dial": spec.id },
         h("div", { className: "head" }, h("b", { textContent: spec.name }), h("span", { className: "read" })),
@@ -1266,7 +1271,7 @@ export function kitchenPanel(api) {
       const read=h("output",{textContent:slider.value+"%"});
       const preview=()=>{read.textContent=slider.value+"%";const knife=st.scene.layout.board.knife;if(knife)knife.position.x=(+slider.value/100-.5)*.15;};
       slider.oninput=preview;preview();
-      return h("div",{className:"pop list glass hud",style:"left:50%;top:50%"},h("b",{textContent:"Cutting board"}),h("label",{},"Blade position ",slider,read),
+      return h("div",{className:"pop list glass khud",style:"left:50%;top:50%"},h("b",{textContent:"Cutting board"}),h("label",{},"Blade position ",slider,read),
         h("div", { className: "chips" }, ...[["split", "Halve here"], ["slice", "Slice (6)"], ["dice", "Dice (16)"], ["mince", "Mince (25)"]].map(([mode, textContent]) => h("button", { textContent, className: mode === "split" ? "primary" : "", onclick: () => { st.pop = null; walkTo(standAt(p.g), () => cutAtBoard(p.g, mode, +slider.value / 100)); hud(); } }))),
         h("span", { className: "note", textContent: "Halve where the blade is, then take either piece; any piece can go back on the board to be cut again." }),
         h("button", { textContent: "Take it off the board", onclick: () => { st.pop = null; st.sel = { gid: p.g.gid, uid: null }; walkTo(standAt(p.g), () => pickSelected()); hud(); } }));
@@ -1291,7 +1296,7 @@ export function kitchenPanel(api) {
           const r=await run("kitchen_prepare",{action:"shape",shape:spec,parts:portions(g)});
           if(!r)return;itemsOf(g).forEach((it,i)=>it.lot=r.parts[i].lot);
         } for (const it of itemsOf(g)) it.shape = spec; st.pop = null; layout(g); hud(); };
-      return h("div", { className: "pop list glass hud", style: "left:50%;top:50%" }, form, h("label", {}, "Width ", span), h("label", {}, "Width / length ", aspect), readout, apply,
+      return h("div", { className: "pop list glass khud", style: "left:50%;top:50%" }, form, h("label", {}, "Width ", span), h("label", {}, "Width / length ", aspect), readout, apply,
         h("button", { textContent: "Cancel", onclick: () => { st.pop = null; hud(); } }));
     }
     if (p.kind === "quantity" || p.kind === "portion") {
@@ -1310,7 +1315,7 @@ export function kitchenPanel(api) {
         st.pop = null; hud();
         if (source) take(p.ing, amount); else splitPortion(p.group, amount / p.max);
       };
-      return h("form", { className: "pop list glass hud", style: "left:50%;top:50%", onsubmit: submit },
+      return h("form", { className: "pop list glass khud", style: "left:50%;top:50%", onsubmit: submit },
         h("b", { textContent: source ? iname(p.ing) : productName(p.group) }),
         h("label", {}, `${shakes ? "Shakes" : `Quantity (${unit})`} · ${Number(p.max.toFixed(2))} available${shakes ? ` · ${ING[p.ing].grams} g a shake` : ""}`, input),
         ...(shakes ? [h("span", { className: "row" }, nudge(-1), nudge(1))] : []),
@@ -1319,12 +1324,12 @@ export function kitchenPanel(api) {
     }
     if (p.kind === "proc") {
       const spec = stationSpec(p.id);
-      return h("div", { className: "pop glass hud", style: `left:${p.x}px;top:${p.y}px` }, h("b", { textContent: spec.name }),
+      return h("div", { className: "pop glass khud", style: `left:${p.x}px;top:${p.y}px` }, h("b", { textContent: spec.name }),
         ...spec.does.map((pr) => h("button", { textContent: P[pr].name, onclick: () => { st.pop = null; walkTo(stationStand(p.id), () => placeOn(p.id, pr)); hud(); } })));
     }
     if (p.kind === "store") {
       const name = { fridge: "The fridge", freezer: "The freezer", dry: "The dry-goods shelves" }[p.kept] || "Ingredient bins";
-      return h("div", { className: "pop list glass hud", style: "left:50%;top:50%" }, h("b", { textContent: name }),
+      return h("div", { className: "pop list glass khud", style: "left:50%;top:50%" }, h("b", { textContent: name }),
         ...(p.list.length ? p.list.map((i) => h("button", { className: "row", onclick: () => { st.pop = null; const bin = st.scene.bins.find(b => b.ing === i); walkTo(bin?.approach || st.scene.storage[ING[i].kept].approach, () => chooseQuantity(i)); hud(); } }, h("span", { textContent: iname(i) }), h("span", { className: "note", textContent: displayAmount(R, i, st.k.pantry[i]) })))
           : [h("p", { className: "note", textContent: "Empty: the owner has not ordered anything kept here." })]),
         h("button", { textContent: "Close", onclick: () => { st.pop = null; hud(); } }));

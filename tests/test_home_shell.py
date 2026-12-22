@@ -69,6 +69,7 @@ def test_foyer_removes_partition_and_collision_together():
 def test_retiring_shell_restores_exact_city_batch():
     out = run_js(["setBatchedHomeVisible"], """
       const index = {array:new Uint32Array([0,1,2,3,4,5]), needsUpdate:false};
+      const BATCH_HIDDEN=new Set();
       const BUILDING_VISUAL_RANGES=new Map([['1',[{mesh:{geometry:{getIndex:()=>index}},
         start:3,indices:[3,4,5]}]]]);
       setBatchedHomeVisible(1,false); const hidden=Array.from(index.array);

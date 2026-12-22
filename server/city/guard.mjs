@@ -19,6 +19,8 @@ export const LIMITS = Object.freeze({
   map_error_m: 60,
   //: The home you are given on joining is one you stand near.
   join_home_m: 500,
+  //: And the one found for how you want to play is within this of where you came in (rules.json start.goals within_m).
+  start_home_m: 1800,
   //: Commands a player may send in a window (ms).
   rate: [80, 10_000],
   bytes: 24_000, depth: 7, string: 2_000, keys: 120,
@@ -108,6 +110,7 @@ export function eligible(world, canon, srv, pid, command, args, here) {
     if (Math.hypot(args.home.x - here.x, args.home.z - here.z) > LIMITS.join_home_m) delete args.home;
     else if (args.home.use !== "residential") delete args.home;
   }
+  if (command === "choose_start") args.places = args.places.filter((q) => Math.hypot(q.x - here.x, q.z - here.z) <= LIMITS.start_home_m);
   if (command === "pick_up" && args.found) {
     // A found thing is one of today's seeded ones (its id says which; each is picked up once in
     // the whole world), or a crash's debris, of which a player takes only so many a day.

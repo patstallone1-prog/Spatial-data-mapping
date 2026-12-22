@@ -1460,12 +1460,13 @@ function buildingMesh(feature) {
   walls.color.setHex(0xffffff);
   roof.vertexColors = true;
   walls.vertexColors = true;
+  const windowsPainted = kind === "building" && !isHome && !oneStoreyShop;
   for (const part of geom.groups) {
     const slice = geom.clone();
     // Its own userData (clone() shares the source's), and no building tag on the roof: nothing
     // ever hides a roof. (A view from above into a house used to lift it off, and the roof was
     // left missing when that view did not come back cleanly.)
-    slice.userData = {};
+    slice.userData = windowsPainted && part.materialIndex !== 0 ? { paintedId: feature.osm_id } : {};
     slice.clearGroups();
     // ExtrudeGeometry comes back non-indexed, in which case a group's start and count are a
     // straight run of vertices rather than a run of indices into them.
@@ -1480,7 +1481,7 @@ function buildingMesh(feature) {
       for(const partition of partitions) for(const band of appearanceBands) {
         const clipped=clipFacadeBand(geom,partition.indices,hillLift+band.bottom,hillLift+band.top);
         if(!clipped.getAttribute("position").count) {clipped.dispose();continue;}
-        clipped.userData={};
+        clipped.userData=windowsPainted && !partition.front ? { paintedId: feature.osm_id } : {};
         const bandWalls=walls.clone();
         bandWalls.map=partition.front ? bareFacadeTextureFor(band.material,seed) : facadeTextureFor(band.material,seed);
         bandWalls.roughness=band.material.rough;bandWalls.metalness=band.material.metal;
@@ -1541,6 +1542,7 @@ function buildingMesh(feature) {
       // (A copy of its tag: the renderer hands one tag object to every mesh of a front, walls too.)
       mounted?.getObjectByName("mapped-store-signs")?.traverse(o=>{ if(o.isMesh && o.userData.surface==="inferred_storefront") o.userData={...o.userData,surface:"storefront_sign"}; });
       storeExteriorDrawn.set(feature,exteriorGroup);
+      if(feature._roomsIn){const back=exteriorGroup.getObjectByName("store-backdrop");if(back)back.visible=false;}   // (its rooms were built before its front: kbRoomsBackdrop)
       // Its walls' inside faces: the designed front's windows are holes in the facade
       // (cutExteriorWallBands) and the facade is drawn from the street only, so a shop with no
       // room built behind its glass showed straight through to the street beyond.

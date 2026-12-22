@@ -117,6 +117,8 @@ export class Canon {
       for (const [k, v] of Object.entries(value)) out[k] = walk(v, k, depth + 1);
       return out;
     };
+    // (Where someone new may live: of the homes their page offers, the ones the city has a record of.)
+    if (command === "choose_start") args = { ...args, places: (Array.isArray(args?.places) ? args.places : []).filter((p) => p && this.place(p.id)?.use === "residential") };
     const out = walk(args || {}, "", 0);
     if (command === "workshop_intake" && out.visitor) out.visitor = this.serviceDriver(out.visitor,out.place?.id,time);
     if ("rivals" in out) {

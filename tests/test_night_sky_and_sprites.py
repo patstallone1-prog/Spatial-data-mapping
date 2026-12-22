@@ -64,6 +64,7 @@ const nearestKerbAt = (x, z) => ({ x, z: -6, nx: 0, nz: -1, ax: 1, az: 0, half: 
 const streetSquareKerb = (k) => k;
 const insideJunctionBox = () => false, onCrossingGround = () => false, insideBikeLane = () => false;
 const insideCarriageway = (x, z) => z > -6, buildingAt = () => false;
+const rackFootAt = (x, z, y) => y;   // (the drawn ground there, where there is some)
 const pavementTopAt = () => 0.13, groundLiftAt = () => 0, ROAD_TOP_M = 0.02, KERB_FALLBACK = 0.126;
 """ + js + """
 const site = [{ id: 's', p: [10, 7], racks: 1, placement: 'sidewalk' }];

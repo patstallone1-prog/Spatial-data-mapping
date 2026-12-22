@@ -1073,7 +1073,7 @@ function fencePatternMaterial(pattern) {
 
 //: The paved covers laid from parcels (a parcel is surveyed to the property line, not the kerb),
 //: cut off the roadway again once every roadway is known (recutGroundOffRoads).
-const ROAD_CUT_SURFACES = new Set(["plaza", "front_walk", "service_yard", "neutral_ground"]);
+const ROAD_CUT_SURFACES = new Set(["plaza", "front_walk", "service_yard", "neutral_ground", "park:skatepark_surface"]);
 //: ringGeometry cuts these covers off the carriageway as it lays them, but with the roadways known
 //: at that moment. Where a region is built in pieces (City mode's area), some streets are indexed
 //: after the ground is down, and what was paved on them stayed: slabs of pavement across the

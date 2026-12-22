@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { cityTime, loadRules } from "../docs/city/core.mjs";
 import { City, DOOR_STEP_M, Roster } from "../docs/city/fleet.mjs";
 import { canLift, jumpOf, liftKg, physOf, swingOf, throwOf, weightClass } from "../docs/city/handling.mjs";
-import { BAR, SLOTS, arrange, barSlotOf, swap } from "../docs/city/inventory.mjs";
+import { BAR, SLOTS, STACK, arrange, barSlotOf, bulky, canTake, carried, pocketable, swap } from "../docs/city/inventory.mjs";
 import { Streets, placeFromBuilding } from "../docs/city/people.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 
@@ -231,11 +231,60 @@ test("picking up the same thing twice stacks it, and a full inventory says so", 
   assert.ok(w.submit("me", "pick_up", { id: "a1" }).ok);
   assert.ok(w.submit("me", "pick_up", { id: "a2" }).ok);
   assert.equal(p.inventory.apple, 2);
-  for (let k = 0; k < 32; k += 1) p.inventory[`full${k}`] = 1;   // every slot taken
-  w.items.set("a3", { id: "a3", item: "water", qty: 1, x: 0.5, z: 0 });
+  const things = Object.keys(R.items).filter((id) => pocketable(R, id) && id !== "hammer").sort((a, b) => R.items[a].kg - R.items[b].kg).slice(0, 32);
+  for (const id of things) p.inventory[id] = 1;   // every slot taken
+  w.items.set("a3", { id: "a3", item: "hammer", qty: 1, x: 0.5, z: 0 });
   const r = w.submit("me", "pick_up", { id: "a3" });
   assert.equal(r.ok, false);
   assert.match(r.error, /no room/);
+});
+
+test("only things of use go in the inventory; the rest is carried, one load at a time (docs/148)", () => {
+  for (const id of ["shovel", "hammer", "jacket", "boots", "bandage", "prescription", "duct_tape", "flashlight", "umbrella", "leash"]) assert.ok(pocketable(R, id), `${id} is kept`);
+  for (const id of ["apple", "groceries", "coffee", "grass_blades", "twig", "pebble", "bouquet", "toy", "lamp", "cushion", "candle", "brick", "bicycle", "parcel", "ladder"]) assert.ok(!pocketable(R, id), `${id} is carried`);
+  for (const id of R.inventory.items) assert.ok(R.items[id], `${id} is an item`);
+  const w = world(), p = w.players.get("me"), put = (id, item, extra = {}) => w.items.set(id, { id, item, qty: 1, x: 0.5, z: 0, ...extra });
+  put("a", "apple"); put("b", "twig"); put("h", "hammer");
+  assert.ok(w.submit("me", "pick_up", { id: "a" }).ok);
+  const no = w.submit("me", "pick_up", { id: "b" });
+  assert.equal(no.ok, false); assert.match(no.error, /put down the apples first/i);
+  // A thing of use still goes in the inventory; but it is not held while the hands carry something.
+  assert.ok(w.submit("me", "pick_up", { id: "h" }).ok);
+  assert.match(w.submit("me", "hold", { item: "hammer" }).error, /hands are full/);
+  assert.ok(w.submit("me", "hold", { item: "apple" }).ok);
+  const down = w.submit("me", "drop", { item: "apple", spot: { x: 0.4, z: 0.1, y: 0.74 } });
+  assert.ok(down.ok); assert.equal(w.items.get(down.dropped).y, 0.74, "on the table it was put on");
+  assert.ok(w.submit("me", "hold", { item: "hammer" }).ok);
+  assert.ok(w.submit("me", "pick_up", { id: "b" }).ok);
+  assert.equal(p.hands, null, "the hammer is back in the inventory");
+  assert.ok(w.submit("me", "drop", { item: "twig" }).ok);
+  // A till bags what goes in a bag; the bag is put down and taken up whole.
+  p.inventory.bread = 1; p.inventory.milk = 2; p.bag = true;
+  const bag = w.submit("me", "drop", { item: "bread", all: true });
+  assert.ok(bag.ok, bag.error); assert.deepEqual(carried(R, p.inventory), []); assert.deepEqual(w.items.get(bag.dropped).contents, { bread: 1, milk: 2 });
+  assert.ok(w.submit("me", "pick_up", { id: bag.dropped }).ok);
+  assert.equal(p.inventory.milk, 2); assert.equal(p.inventory.hammer, 1);
+  assert.equal(p.inventory.grocery_tote, undefined, "the bag is what it is in, not another thing");
+  assert.ok(canTake(R, p, "eggs", 1, { till: true }).ok && !canTake(R, p, "eggs").ok, "a till packs it in; off the ground it does not go in");
+  assert.ok(bulky(R, "flat_pack_shelf") && !canTake(R, p, "flat_pack_shelf", 1, { till: true }).ok);
+  // Things that came with no bag to carry them (a box unpacked): at your feet, but for one.
+  p.bag = null; const n = w.items.size;
+  const r = w.submit("me", "status");
+  assert.equal(carried(R, p.inventory).length, 1); assert.equal(w.items.size, n + 1); assert.equal(r.fell.length, 1);
+  assert.ok(!canTake(R, { inventory: { pebble: STACK } }, "pebble").ok, "a handful is a handful");
+});
+
+test("a thing let go of lies where it came to rest: told once by who let go of it, near it", () => {
+  const w = world(), p = w.players.get("me");
+  p.inventory.apple = 1;
+  const { dropped: id } = w.submit("me", "drop", { item: "apple" });
+  const pose = { x: 0.6, y: 0.76, z: 0.2, qx: 0, qy: 0.7071, qz: 0, qw: 0.7071 };
+  assert.ok(w.submit("me", "settle_item", { id, pose }).ok);
+  assert.equal(w.items.get(id).y, 0.76); assert.equal(w.items.get(id).q.length, 4);
+  assert.equal(w.submit("me", "settle_item", { id, pose: { ...pose, x: 60 } }).ok, false, "not that far");
+  assert.equal(w.submit("me", "settle_item", { id, pose: { x: 1, y: NaN, z: 1 } }).ok, false);
+  assert.ok(w.submit("me", "move_item", { id, to: { x: 1, z: 0 } }).ok);
+  assert.equal(w.items.get(id).y, undefined, "pushed off it, it is on the ground again");
 });
 
 test("X aims at the nearest target's height and turns to it; G walks over with the legs", async () => {

@@ -14,7 +14,8 @@ import { createMechanics } from "../docs/city/mechanics.mjs";
 import { createCollisions } from "../docs/city/mechanics-collide.mjs";
 import { createWork } from "../docs/city/mechanics-work.mjs";
 import { createBodies } from "../docs/city/bodies.mjs";
-import { createPhysicsRing, loadRapier } from "../docs/city/physics-ring.mjs";
+import { createPhysicsRing } from "../docs/city/physics-ring.mjs";
+import { loadJolt } from "../docs/city/physics-jolt.mjs";
 import { jumpOf } from "../docs/city/handling.mjs";
 import { STAND } from "../docs/city/stand-on.mjs";
 
@@ -22,13 +23,13 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const catalogue = read("../docs/object-catalogue.json"), CAT = JSON.parse(catalogue), RULES = JSON.parse(read("../docs/city/rules.json"));
 globalThis.fetch = async () => ({ json: async () => JSON.parse(catalogue) });
 const M = createMechanics(CAT), LAW = createBodies(M, createCollisions(M, CAT), CAT, RULES, createWork(M));
-const RAPIER = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const SOLVER = globalThis.__SOLVER || await loadJolt(new URL("../docs/vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href);
 const LEGS = jumpOf(RULES, RULES.vitals.start.strength, 0);
 
 const slab = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.set(x, y + h / 2, z); return m; };
 //: A piece of furniture: a holder named for its role with its drawn parts under it.
 function furnishing(role, size, x, z, build, extra = {}) {
-  const o = new THREE.Group(); o.userData = { surface: `furnishing:${role}`, size_m: size, ...extra };
+  const o = new THREE.Group(); o.userData = { surface: `furnishing:${role}`, size_m: size, loose: true, ...extra };   // (loose: a room's own furniture never moves)
   for (const m of build(size)) o.add(m);
   o.position.set(x, 0, z);
   return o;
@@ -89,7 +90,7 @@ function page(holders, { outline = null, crowd = null } = {}) {
   }
   let ring = null;
   const stand = createStandPlay({ THREE, ctx, notify: (t) => notes.push(t), law: () => LAW, climber: () => ({ kg: 75 }),
-    ring: () => (ring ||= createPhysicsRing(RAPIER, THREE, { ground: () => 0, solids: () => holders.filter((o) => o.userData.surface !== "furnishing:fixed").map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: LAW.body(o.userData.surface, { size_m: o.userData.size_m }).kg, parts: stand.partsFor(o) } })) })) });
+    ring: () => (ring ||= createPhysicsRing(SOLVER, THREE, { ground: () => 0, solids: () => holders.filter((o) => o.userData.surface !== "furnishing:fixed").map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: LAW.body(o.userData.surface, { size_m: o.userData.size_m }).kg, parts: stand.partsFor(o) } })) })) });
   const play = createClimbPlay({ THREE, ctx, notify: (t) => notes.push(t), legs: () => LEGS, climber: () => ({ strength: 20 }), stand });
   const feet = () => avatar.position.y - standY;
   //: Frames on: the page's own order (the climb or the flight has the body; the ring steps after).
@@ -217,7 +218,8 @@ test("a mattress gives under you by its foam; a loose cushion shoots from under 
   c.jumpWalking(0.8); c.frames(2, [], () => !c.play.airborne);
   assert.ok(c.ring(), "borne on by the ring");
   c.frames(3);
-  assert.ok(Math.hypot(cushion.position.x, cushion.position.z - 0.7) > 0.1, `it slid ${Math.hypot(cushion.position.x, cushion.position.z - 0.7).toFixed(2)} m`);
+  // (0.8 m/s against a floor's 0.45: v^2 / 2 mu g, seven centimetres.)
+  assert.ok(Math.hypot(cushion.position.x, cushion.position.z - 0.7) > 0.04, `it slid ${Math.hypot(cushion.position.x, cushion.position.z - 0.7).toFixed(2)} m`);
   const t = page([furnishing("table", [0.9, 0.7, 0.9], 0, 0.95, table)]); await settle();
   t.jumpWalking(1.5); t.frames(2, [], () => !t.play.airborne); t.frames(1);
   assert.equal(t.play.mode, "stand"); assert.ok(t.stand.state.sink_m === 0 && Math.abs(t.feet() - 0.7) < 0.02, `a table holds you at ${t.feet().toFixed(3)}`);
