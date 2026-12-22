@@ -13,7 +13,7 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
   // furnished by hand keeps what they chose.
   if(!context.customized&&!context.foodService)house=withSpawnFurniture(house);
   const {origin, floorY, assetBase, loadAsset, feetY, pointInRing} = context;
-  const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true});
+  const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true,keepAll:Boolean(context.customized)});
   if (context.foodService) for (const floor of house.storeys) {
     const fixtures = fittedKitchenFixtures(floor, context.foodService);
     if (!fixtures.length) continue;
@@ -52,7 +52,7 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
     floorSurface.stairs=onStair||(house.ramps||[]).some(r=>inPolygon(p[0],p[1],r.footprint));return surface;
   };
   floorSurface.stairs=false;floorSurface.priority=2;
-  const result={group:built.group,floorSurface,roomDoors,floorY,height:house.storeys[0].height_m-.15,
+  const result={group:built.group,ready:built.ready,grounded:built.grounded,floorSurface,roomDoors,floorY,height:house.storeys[0].height_m-.15,
     lights:roomSpecs.map(r=>r.light),plan:house.schema==='kerbside.inferred_store/1'||house.schema==='kerbside.inferred_specialty_shop/1'?`Generated ${house.kind.replaceAll('_',' ')} hypothesis · ${house.id}`:context.kind==='restaurant'?`Generated restaurant tenancy hypothesis · ${house.id}`:`Generated ${house.households||1}-home hypothesis · ${house.id}`,generated:true,house};
   Object.defineProperty(result,'rooms',{get:()=>roomSpecs.filter(r=>r.level===levelAt())});
   Object.defineProperty(result,'segments',{get:()=>{

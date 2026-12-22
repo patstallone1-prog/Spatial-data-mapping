@@ -458,6 +458,8 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
       catch (error) { stats.failed += 1; if (stats.failed < 4) console.warn("room failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
     }
     for (let t = 0; t < WAIT_S && list.some((e) => e.generatedInteriorPending); t += 1) await sleep(1000);
+    // (And its models in, each thing set down on what is under it: docs/148.)
+    await Promise.race([Promise.allSettled(list.map((e) => e.interior?.ready)), sleep(WAIT_S * 1000)]);
     let here = 0;
     for (const e of list) {
       const shop = R.commercial(e), home = R.isHome(e);

@@ -75,7 +75,7 @@ import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, 
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
 import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
 import { createStandPlay } from "./stand-play.mjs";
-import { changeKey } from "./world-changes.mjs";
+import { changeKey, isPartOfRoom } from "./world-changes.mjs";
 import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
@@ -3360,9 +3360,11 @@ diffuseColor.rgb *= kbCloth;`);
     const st = r.struck || {};
     // Carried out by the ring where it has come (a holder loose enough to move): it goes its own
     // way from here, through whatever else it meets.
-    // (A shop's fixture is drawn with the rest of its room: it is never slid away from that.)
-    if (o.userData?.fixed && (st.whole === "tipped" || r.pass === "shoved" || r.pass === "pushed")) { r.pass = "blocked"; st.whole = st.sheds_kg > 0 ? st.whole : "rocked"; }
-    const ring = k.c.holder && o.parent && !o.userData.tipped && !o.userData.fixed ? physicsRing() : null;
+    // (What furnishes a room is part of it: never slid, tipped or rocked away from what stands on it.)
+    const fixed = isPartOfRoom(o);
+    if (fixed && (st.whole === "tipped" || r.pass === "shoved" || r.pass === "pushed")) { r.pass = "blocked"; st.whole = "holds"; r.text = null; }
+    if (fixed && !o.userData.store_fixture) st.sheds_kg = 0;
+    const ring = k.c.holder && o.parent && !o.userData.tipped && !fixed ? physicsRing() : null;
     const tips = st.whole === "tipped", slides = (r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005;
     if (ring && (tips || slides)) {
       o.updateWorldMatrix(true, false);
@@ -3376,7 +3378,8 @@ diffuseColor.rgb *= kbCloth;`);
     else if (tips) { if (tipThing(k, ux, uz)) gave = "through"; }
     else if ((r.pass === "shoved" || r.pass === "pushed") && st.moved_m > 0.005) { if (shiftThing(k, ux, uz, Math.max(0.03, Math.min(r.pass === "shoved" ? 0.9 : 0.12, st.moved_m)), r.pass === "shoved") && r.pass === "shoved") gave = "through"; }
     else if (r.pass === "pushed") shiftThing(k, ux, uz, 0.04, false);
-    if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
+    if (fixed) { /* (stands as it stood) */ }
+    else if (st.whole === "rocked" || st.sheds_kg > 0 || (r.pass === "blocked" && (body.hold.kind === "loose" || body.hold.sway_n_m))) rockThing(k, ux, uz, Math.max(0.5, Math.min(5, st.tip_deg || (st.sway_m ? 0.8 : 1))));
     if (st.sheds_kg > 0) {
       // Something falls off it: small things from its upper shelves, onto the floor on your side.
       o.updateWorldMatrix(true, false);
@@ -3487,30 +3490,18 @@ diffuseColor.rgb *= kbCloth;`);
     for (const s of ctx.objects?.()?.solidsNear?.(x, z, r) || []) {
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
-      if (body && !body.wall && !s.object.userData?.fixed && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
+      if (body && !body.wall && !isPartOfRoom(s.object) && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
       else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
     }
     return out;
-  }
-  //: The fitted room ``o`` is in (inferred-interiors renderer: userData.house) and its group.
-  function roomOf(o) {
-    for (let p = o.parent; p; p = p.parent) if (p.userData?.surface === "interior" && p.userData.house != null) return p;
-    return null;
   }
   const RING_POSE = { M: new THREE.Matrix4(), I: new THREE.Matrix4(), V: new THREE.Vector3(), Q: new THREE.Quaternion(), S: new THREE.Vector3() };
   function ringSettled(out) {
     const changes = [];
     for (const m of out) {
-      const o = m.object, room = roomOf(o), state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
+      const o = m.object, state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
       if (state === "tipped") o.userData.tipped = true;
-      if (room && o.userData?.id != null) {
-        // In the room's own frame: it is kept wherever the house is next drawn.
-        room.updateWorldMatrix(true, false); o.updateWorldMatrix(true, false);
-        RING_POSE.M.copy(RING_POSE.I.copy(room.matrixWorld).invert()).multiply(o.matrixWorld).decompose(RING_POSE.V, RING_POSE.Q, RING_POSE.S);
-        const place = String(room.userData.house), object = String(o.userData.id);
-        changes.push({ key: changeKey("furniture", { place, object }), kind: "furniture", state, x: m.pose.x, z: m.pose.z, place, object, archetype: o.userData.surface || null,
-          pose: { x: RING_POSE.V.x, y: RING_POSE.V.y, z: RING_POSE.V.z, qx: RING_POSE.Q.x, qy: RING_POSE.Q.y, qz: RING_POSE.Q.z, qw: RING_POSE.Q.w } });
-      } else if (o.userData?.surface) {
+      if (o.userData?.surface && !isPartOfRoom(o)) {
         changes.push({ key: changeKey("whole", { archetype: o.userData.surface, x: m.start.x, z: m.start.z }), kind: "whole", state, x: m.start.x, z: m.start.z, archetype: o.userData.surface,
           pose: { dx: m.pose.x - m.start.x, dz: m.pose.z - m.start.z, y: m.pose.y, qx: m.pose.qx, qy: m.pose.qy, qz: m.pose.qz, qw: m.pose.qw } });
       }
@@ -6943,12 +6934,10 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: The city's kept changes (world-changes.mjs) put on this page's world: made by others, or
   //: before a reload. A street thing laid or leaning as it was left; a fence holed; a wall cracked;
-  //: a fitted room's furniture where it was pushed (once you are near enough to have it drawn).
-  //: Furniture goes back where its layout had it when the record is mended.
   function applyChanges(prox, dmg) {
     const here = me();
     for (const [key, d] of dmg) {
-      if (!d.change || applied.has(key) || d.kind === "furniture") continue;
+      if (!d.change || applied.has(key)) continue;
       if (Math.hypot(d.x - here.x, d.z - here.z) > (d.kind === "wall" ? 400 : 120)) continue;
       const p = d.pose || {};
       if (d.kind === "instance") {
@@ -6962,7 +6951,7 @@ diffuseColor.rgb *= kbCloth;`);
       } else if (d.kind === "whole" || d.kind === "merged") {
         // (Only drawn things near you are known by where they stand: tried again as you come near.)
         const k = prox.blocked?.(d.x, d.z, 0.5);
-        if (!k || k.i >= 0) continue;
+        if (!k || k.i >= 0 || isPartOfRoom(k.c.o)) continue;
         if (d.kind === "merged") { if (!k.c.holder && !k.c.trunk) { holeIn(k.c.o, d.x, d.z, p.w || 1.3); applied.set(key, { holed: true }); } continue; }
         if (p.fate) { layObject({ whole: k.c.o, key, x: d.x, z: d.z }, { tilt_deg: p.tilt_deg || 20 }, p.fx || 0, p.fz || 1); applied.set(key, { laid: true }); continue; }
         const o = k.c.o;
@@ -6975,27 +6964,6 @@ diffuseColor.rgb *= kbCloth;`);
         if (Number.isFinite(p.qw)) { o.parent.getWorldQuaternion(RING_POSE.Q); o.quaternion.copy(RING_POSE.Q.invert().multiply(new THREE.Quaternion(p.qx, p.qy, p.qz, p.qw))); }
         o.updateMatrixWorld(true); prox.invalidate?.(o);
         applied.set(key, { laid: true });
-      }
-    }
-    // A fitted room's furniture: each holder near you, by its room and its id.
-    for (const h of prox.holdersNear?.() || []) {
-      const o = h.object, room = roomOf(o);
-      if (!room || o.userData?.id == null) continue;
-      const key = changeKey("furniture", { place: String(room.userData.house), object: String(o.userData.id) }), d = dmg.get(key), was = applied.get(key);
-      if (d?.change && d.pose && (!was || was.at !== d.at)) {
-        if (ringP?.active) continue;   // (moving now: it is put where it settles)
-        const first = was?.first || { position: o.position.clone(), quaternion: o.quaternion.clone() };
-        // (Kept in the room's frame; the holder's parent may be a storey or a room inside it.)
-        room.updateWorldMatrix(true, false);
-        RING_POSE.M.compose(RING_POSE.V.set(d.pose.x, d.pose.y, d.pose.z), RING_POSE.Q.set(d.pose.qx ?? 0, d.pose.qy ?? 0, d.pose.qz ?? 0, d.pose.qw ?? 1), RING_POSE.S.set(1, 1, 1)).premultiply(room.matrixWorld);
-        RING_POSE.M.premultiply(RING_POSE.I.copy(o.parent.matrixWorld).invert());
-        RING_POSE.M.decompose(o.position, o.quaternion, RING_POSE.S);
-        o.userData.tipped = d.state === "tipped";
-        o.updateMatrixWorld(true); prox.invalidate?.(o);
-        applied.set(key, { at: d.at, first, object: o });
-      } else if (!d && was?.first && was.object === o) {
-        o.position.copy(was.first.position); o.quaternion.copy(was.first.quaternion); o.userData.tipped = false;
-        o.updateMatrixWorld(true); prox.invalidate?.(o); applied.delete(key);
       }
     }
     if (applied.size > 2000) applied.delete(applied.keys().next().value);

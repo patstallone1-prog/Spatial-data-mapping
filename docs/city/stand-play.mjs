@@ -15,6 +15,7 @@
 // nothing more. Nothing is made per frame: the entries, their poses and the ring's thing are
 // written over.
 
+import { isPartOfRoom } from "./world-changes.mjs";
 import { STAND, lockOn, makeField, needsRing, partsOf, pushOff, rasterTop, scaleShape, shapeOf, sinkStep, softSink, stackState, stepBlocked, underfoot } from "./stand-on.mjs";
 
 const G = 9.81;
@@ -150,7 +151,7 @@ export function createStandPlay({ THREE, ctx, notify = () => {}, law = () => nul
         if (!t.shape) continue;
         if (t.body === undefined) { try { t.body = law()?.body(c.surface, { size_m: [c.holder[3] - c.holder[0], c.holder[4] - c.holder[1], c.holder[5] - c.holder[2]], ...(o.userData?.body || {}) }) ?? undefined; } catch { t.body = null; } }
         const kind = t.body?.hold?.kind;
-        t.movable = Boolean(t.body && !t.body.wall && !o.userData?.fixed && (kind === "loose" || kind === "wheeled"));
+        t.movable = Boolean(t.body && !t.body.wall && !isPartOfRoom(o) && (kind === "loose" || kind === "wheeled"));
         t.seen = stamp; near.push(t);
       } else if (o.isInstancedMesh && e.i >= 0 && c.a?.collision?.shape !== "trunk") {
         o.getMatrixAt(e.i, M4); M4.premultiply(o.matrixWorld); M4.decompose(V, Q4, S3);

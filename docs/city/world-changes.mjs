@@ -7,24 +7,27 @@
 // A record: { key, kind, state, archetype, x, z, y?, pose?, face?, marks?, by, at, mend_at }.
 //   kind  -- "instance" (one of many drawn together: a meter, a pole, a bin), "whole" (a thing
 //            drawn as itself: a street tree, a bench), "merged" (a run of fence drawn as one mesh),
-//            "wall" (a building's wall), "furniture" (a fitted interior's piece: ``place`` the
-//            building, ``object`` its id in the layout).
+//            "wall" (a building's wall). What furnishes a room is part of the room and is never
+//            moved (isPartOfRoom, docs/148), so no change to it is kept.
 //   state -- how it was left (STATES, worst last).
 //   pose  -- where it now is, for "moved", "tipped", "leaning" and "down": the meeting's own figures
-//            ({ fate, tilt_deg, fx, fz, bias, along, across } for a street thing; { x, y, z, qx, qy,
-//            qz, qw } in its room's frame for furniture).
+//            ({ fate, tilt_deg, fx, fz, bias, along, across }, or { dx, dz, y, qx, qy, qz, qw }).
 //   face  -- where on a wall: { px, pz, nx, nz, y, size }.
 
 //: How a thing can be left, least to worst. A thing is never set back to a lesser state by a later
 //: meeting: a hole is not made a crack again.
 export const STATES = ["marked", "moved", "cracked", "leaning", "tipped", "breached", "down", "gone"];
-export const KINDS = ["instance", "whole", "merged", "wall", "furniture"];
+export const KINDS = ["instance", "whole", "merged", "wall"];
+//: What furnishes a room -- a sofa, the lamp on a table, a picture, a shop's shelf -- stays where
+//: the room has it: walking into it, climbing on it or driving at the house never shifts, rocks or
+//: lifts it, nor what stands on it. (``fixed``: anything else set the same way; ``loose``: a thing
+//: somebody put down in the room, which is not of it.)
+export const isPartOfRoom = (o) => Boolean(o?.userData?.fixed || (!o?.userData?.loose && String(o?.userData?.surface || "").startsWith("furnishing:")));
 //: Hours until it is put right, by kind and state: the city mends its street things and fences
-//: (repair_hours, as broken ones), an owner their walls; furniture stays where it was left until
-//: someone tidies the room (a day); marks wear off.
+//: (repair_hours, as broken ones), an owner their walls; marks wear off.
 export const MEND_H = {
   instance: { default: 48 }, whole: { default: 72, down: 24 * 30 }, merged: { default: 72 },
-  wall: { default: 24 * 5, marked: 24 }, furniture: { default: 24 },
+  wall: { default: 24 * 5, marked: 24 },
 };
 //: The most marks kept on one thing; how far from the player (m) a change may be sent; key length.
 export const CHANGE = { marks: 12, reach_m: 40, key_max: 120 };
@@ -33,9 +36,8 @@ export const CHANGE = { marks: 12, reach_m: 40, key_max: 120 };
 export const worse = (a, b) => (STATES.indexOf(b) > STATES.indexOf(a) ? b : a);
 
 //: A stable key for a thing changed (so a reload, or another player, finds the same one): by what
-//: it is and where it stands, to the decimetre; furniture by its building and its id.
-export function changeKey(kind, { archetype = "", x = 0, z = 0, place = null, object = null } = {}) {
-  if (kind === "furniture") return `furn:${place}:${object}`.slice(0, CHANGE.key_max);
+//: it is and where it stands, to the decimetre.
+export function changeKey(kind, { archetype = "", x = 0, z = 0, place = null } = {}) {
   if (kind === "wall") return `wall:${place}:${Math.round(x * 2)}:${Math.round(z * 2)}`.slice(0, CHANGE.key_max);
   return `${kind}:${archetype}:${Math.round(x * 10)}:${Math.round(z * 10)}`.slice(0, CHANGE.key_max);
 }
@@ -57,7 +59,6 @@ export function cleanChange(c) {
   if (x === null || z === null) return null;
   const out = { key: c.key, kind, state, x, z, archetype: typeof c.archetype === "string" ? c.archetype.slice(0, 80) : null };
   if (num(c.y) !== null) out.y = num(c.y);
-  if (kind === "furniture") { out.place = String(c.place ?? "").slice(0, 60); out.object = String(c.object ?? "").slice(0, 60); }
   if (kind === "wall") out.place = String(c.place ?? "").slice(0, 60);
   const pose = pick(c.pose, ["fate", "tilt_deg", "fx", "fz", "bias", "along", "across", "dx", "dz", "w", "x", "y", "z", "qx", "qy", "qz", "qw"], -1e7, 1e7);
   if (pose) out.pose = pose;

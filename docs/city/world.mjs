@@ -2040,7 +2040,8 @@ export class CityWorld {
     w.laws = o.laws || {};
     w.items = new Map((o.items || []).map((x) => [x.id, x]));
     w.found = new Set(o.found || []);
-    w.damage = new Map((o.damage || []).map((d) => [d.key, d]));
+    // (Books from before docs/148 may hold a room's furniture pushed about: it stands where its room has it.)
+    w.damage = new Map((o.damage || []).filter((d) => d.kind !== "furniture").map((d) => [d.key, d]));
     w.market = { taken: new Set(o.market?.taken || []) };
     w.harm = new Map((o.harm || []).map((h) => [h.id, h]));
     w.homeInteriors = new Map(o.homeInteriors || []);

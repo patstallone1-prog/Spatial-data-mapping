@@ -28,7 +28,7 @@ const LEGS = jumpOf(RULES, RULES.vitals.start.strength, 0);
 const slab = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.set(x, y + h / 2, z); return m; };
 //: A piece of furniture: a holder named for its role with its drawn parts under it.
 function furnishing(role, size, x, z, build, extra = {}) {
-  const o = new THREE.Group(); o.userData = { surface: `furnishing:${role}`, size_m: size, ...extra };
+  const o = new THREE.Group(); o.userData = { surface: `furnishing:${role}`, size_m: size, loose: true, ...extra };   // (loose: a room's own furniture never moves)
   for (const m of build(size)) o.add(m);
   o.position.set(x, 0, z);
   return o;
