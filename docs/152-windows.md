@@ -23,8 +23,9 @@ so what is built sits exactly on what is drawn. Left out: a window cut by a corn
 one against the next building, one below the ground, a shop's own street floor, and glass or metal
 fronts, whose skin is the window.
 
-One building at a time, nearest first, within 55 m; let go past 75 m; 14 buildings and 260 windows
-each at most. Nearer than 38 m they go up only while out of sight, so nothing appears in front of
-you. `kerbsidePaintedFrames()` in the console says how many stand.
+One building at a time, nearest first, within 55 m; let go past 75 m; 14 buildings at most,
+a few windows a frame (2.5 ms), each building put up whole. Nearer than 38 m they go up only while out of sight, so nothing appears in front of
+you, except in the first seconds after you arrive somewhere. What stands is counted on the group
+`painted-window-frames` (`userData.stats`).
 
 Tests: `tests/window_frames.test.mjs`.

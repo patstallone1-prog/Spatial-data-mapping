@@ -79,7 +79,7 @@ body:has(> #city-bay) :is(#city-top,#city-bar,#city-hints,#city-prompt){visibili
 #city-bay .busy{position:absolute;right:14px;top:14px;background:#172a31e6;border-radius:8px;padding:6px 11px;color:#f1c46b}
 #city-bay .pick{position:absolute;z-index:4;background:#132328f8;border:1px solid #f1c46b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:230px;box-shadow:0 10px 28px #000a}
 #city-bay .pick b{font-size:13px}#city-bay .pick button{text-align:left}#city-bay .pick small{display:block;color:#9fb3b1;font-size:12px}
-#city-bay aside{overflow:auto;background:#182a30;border-left:1px solid #2a3d43;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+#city-bay aside{overflow:auto;background:#182a30;border-left:1px solid #2a3d43;padding:14px 14px 110px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
 #city-bay aside section{background:#1e3238;border:1px solid #2c444b;border-radius:10px;padding:10px 12px}
 #city-bay aside h3{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#9fb3b1}
 #city-bay .quote{font-style:italic;color:#e8eee9}

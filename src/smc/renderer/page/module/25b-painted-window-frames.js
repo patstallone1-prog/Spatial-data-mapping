@@ -6,7 +6,7 @@
 // is getting glass panes window mold etc"). Near you, each of those painted panes has its frame,
 // bars, casing and sill built round it, exactly where the picture has it: the place is read back
 // from the wall's own triangles, their picture's uv and the rule that painted it (WINDOW_STYLES).
-const PAINTED_FRAMES = Object.freeze({ reach_m: 55, keep_m: 75, buildings: 14, windows: 200, up_m: 34, seen_far_m: 38,
+const PAINTED_FRAMES = Object.freeze({ reach_m: 55, keep_m: 75, buildings: 14, windows: 600, slice_ms: 2.5, up_m: 34, seen_far_m: 38,
   frame_w: 0.05, frame_out: 0.03, casing_w: 0.075, casing_out: 0.022, sill_h: 0.045, sill_out: 0.07, bar_w: 0.03, bar_out: 0.022 });
 
 const paintedPanes = new Map();
@@ -70,7 +70,7 @@ function paintedWindowParts(o, P = PAINTED_FRAMES) {
   }
   out.push({ kind: "frame", u: mid, v: o.v + f / 2, w: o.w, h: f, d: P.frame_out });
   if (o.arched) {
-    const r = o.w / 2, N = 8;
+    const r = o.w / 2, N = 6;
     for (let k = 0; k < N; k += 1) {
       const a = Math.PI * (k + 0.5) / N, seg = (rad) => 2 * rad * Math.tan(Math.PI / (2 * N));
       out.push({ kind: "frame", u: mid + Math.cos(a) * (r - f / 2), v: o.v + spring + Math.sin(a) * (r - f / 2), w: f, h: seg(r), d: P.frame_out, turn: a });
@@ -103,16 +103,17 @@ function paintedBox(out, { x, y, z, ux, uz, nx, nz, w, h, d, turn }) {
   }
 }
 
-//: A building's painted walls as the runs above, from its range in the merged meshes.
+//: A building's painted walls as the runs above, from its stretches of the merged meshes.
 function paintedRunsOf(id) {
   const triangles = [];
-  for (const { mesh, indices } of BUILDING_VISUAL_RANGES.get(id) || []) {
+  for (const { mesh, start, count } of PAINTED_WALLS.get(id) || []) {
     const said = mesh.material?.map?.userData;
     if (!said || said.bare || said.flat || !Number.isFinite(said.style) || ["glass", "metal"].includes(said.material?.name)) continue;
     const pos = mesh.geometry.getAttribute("position"), uv = mesh.geometry.getAttribute("uv");
-    if (!uv) continue;
-    for (let k = 0; k + 2 < indices.length; k += 3) {
-      const at = [indices[k], indices[k + 1], indices[k + 2]];
+    const index = mesh.geometry.getIndex();
+    if (!uv || !index) continue;
+    for (let k = start; k + 2 < start + count; k += 3) {
+      const at = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
       triangles.push({ style: said.style, p: at.map((i) => [pos.getX(i), pos.getY(i), pos.getZ(i)]), t: at.map((i) => [uv.getX(i), uv.getY(i)]) });
     }
   }
@@ -121,12 +122,15 @@ function paintedRunsOf(id) {
 
 const paintedFrameGroup = new THREE.Group(); paintedFrameGroup.name = "painted-window-frames"; root.add(paintedFrameGroup);
 const paintedFrames = new Map();     // building id -> { mesh, windows } (mesh null: it has none)
-const paintedFrameStats = { buildings: 0, windows: 0, built: 0 };
-window.kerbsidePaintedFrames = () => ({ ...paintedFrameStats });
+//: What stands, on the group itself: each window of the world runs this code for itself, and a
+//: figure on the page would be whichever ran last.
+const paintedFrameStats = paintedFrameGroup.userData.stats = { buildings: 0, windows: 0, built: 0, near: 0, walls: 0, ticks: 0 };
 
-function buildPaintedFrames(entry) {
+//: Built a few windows a frame (``slice_ms``), all of a building put up at once when it is done.
+function* buildPaintedFrames(entry) {
   const id = String(entry.way.osm_id), feature = entry.way, shop = typeof hasStorefront === "function" && hasStorefront(feature), out = { pos: [], nor: [], uv: [], ix: [] };
   let windows = 0;
+  yield;
   for (const run of paintedRunsOf(id)) {
     const L = Math.hypot(run.U[0], run.U[2]), ux = run.U[0] / L, uz = run.U[2] / L, list = paintedWindowsOn(run);
     if (!list.length) continue;
@@ -137,6 +141,7 @@ function buildPaintedFrames(entry) {
     if (insideFootprint(entry, mx + nx * 0.25, mz + nz * 0.25)) { nx = -nx; nz = -nz; }
     // (A shop's street front has its own ground floor built over the picture.)
     const front = shop && streetDistanceFacing({ x: mx, z: mz, nx, nz }) < 26;
+    yield;
     for (const o of list) {
       if (windows >= PAINTED_FRAMES.windows) break;
       if (front && o.row === 0) continue;
@@ -145,12 +150,21 @@ function buildPaintedFrames(entry) {
       if (run.O[1] + o.v < terrainGroundAt(x, z) + 0.2) continue;  // or one in the hill
       if (o.v > PAINTED_FRAMES.up_m) continue;
       windows += 1;
+      if (windows % 8 === 0) yield;
       for (const b of paintedWindowParts(o)) {
         paintedBox(out, { x: run.O[0] + ux * b.u, y: run.O[1] + b.v, z: run.O[2] + uz * b.u, ux, uz, nx, nz, w: b.w, h: b.h, d: b.d, turn: b.turn || 0 });
       }
     }
   }
+  // A photographed front's windows stand a hand out from the wall as flat panels: framed as they stand.
+  const F = feature._photoWindows;
+  if (F) for (const o of F.list) {
+    if (windows >= PAINTED_FRAMES.windows || o.v > PAINTED_FRAMES.up_m) continue;
+    windows += 1;
+    for (const b of paintedWindowParts({ ...o, bars: [] })) paintedBox(out, { x: F.x + F.tx * b.u, y: b.v + F.lift, z: F.z + F.tz * b.u, ux: F.tx, uz: F.tz, nx: F.nx, nz: F.nz, w: b.w, h: b.h, d: F.out + b.d, turn: b.turn || 0 });
+  }
   if (!out.ix.length) { paintedFrames.set(id, { mesh: null, windows: 0 }); return; }
+  yield;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(out.pos, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(out.nor, 3));
@@ -178,10 +192,16 @@ function framedFootprints(x, z, r) {
 }
 //: One building's frames at a time, the nearest first, put up out of sight or from far enough that
 //: they are a pixel or two, as a house's shell is; taken down past ``keep_m``.
-let paintedFrameTick = 0;
+let paintedFrameTick = 0, framesUnderWay = null;
 function updatePaintedFrames(x, z) {
   const P = PAINTED_FRAMES;
-  if (++paintedFrameTick % 20) return;
+  if (framesUnderWay) {
+    const until = performance.now() + P.slice_ms;
+    do { if (framesUnderWay.next().done) { framesUnderWay = null; break; } } while (performance.now() < until);
+    return;
+  }
+  if (++paintedFrameTick % 6) return;
+  const arriving = framesArrival(x, z);
   for (const [id] of [...paintedFrames]) {
     const e = footprintById.get(id);
     if (!e || entryDistance(e, x, z) > P.keep_m) dropPaintedFrames(id);
@@ -190,19 +210,25 @@ function updatePaintedFrames(x, z) {
   const near = [];
   for (const e of framedFootprints(x, z, P.reach_m)) {
     const id = String(e.way.osm_id);
-    if (paintedFrames.has(id) || HOME_RENDER.has(id) || e.customWindowShell || BATCH_HIDDEN.has(id) || !BUILDING_VISUAL_RANGES.has(id)) continue;
+    if (paintedFrames.has(id) || HOME_RENDER.has(id) || e.customWindowShell || BATCH_HIDDEN.has(id) || !(PAINTED_WALLS.has(id) || e.way._photoWindows)) continue;
     near.push([entryDistance(e, x, z), e]);
   }
   near.sort((a, b) => a[0] - b[0]);
   let standing = 0; for (const f of paintedFrames.values()) if (f.mesh) standing += 1;
   if (standing < P.buildings) for (const [d, e] of near) {
-    if (d < P.seen_far_m && !unseenForSwap(e.minX, -50, e.minZ, e.maxX, 200, e.maxZ) && worldSettledForFrames()) continue;
-    buildPaintedFrames(e);
+    if (d < P.seen_far_m && !arriving && !unseenForSwap(e.minX, -50, e.minZ, e.maxX, 200, e.maxZ)) continue;
+    framesUnderWay = buildPaintedFrames(e);
     break;
   }
-  paintedFrameStats.buildings = standing;
+  paintedFrameStats.buildings = standing; paintedFrameStats.near = near.length; paintedFrameStats.walls = PAINTED_WALLS.size; paintedFrameStats.ticks += 1;
   paintedFrameStats.windows = [...paintedFrames.values()].reduce((s, f) => s + f.windows, 0);
 }
-//: Before the first view they go up in sight as well: there is nothing yet for them to change.
-let framesSettledAt = 0;
-function worldSettledForFrames() { framesSettledAt ||= performance.now(); return performance.now() - framesSettledAt > 20_000; }
+//: Just arrived -- the page opened, or the walker set down somewhere else (a taxi, a hospital) -- they
+//: go up in sight as well: nothing there has been looked at yet for them to change.
+let framesArrivedAt = -Infinity, framesAt = null;
+function framesArrival(x, z) {
+  const now = performance.now();
+  if (!framesAt || Math.hypot(x - framesAt[0], z - framesAt[1]) > 40) framesArrivedAt = now;
+  framesAt = [x, z];
+  return now - framesArrivedAt < 15_000;
+}

@@ -82,3 +82,28 @@ test("a built window is trimmed in the room: casing, stool and apron, on the lin
   assert.equal(insideTrim(o, 0.08, 0.062, { arched: true }).filter((p) => p.kind === "inside_casing").length, 0, "an arch's casing follows it");
   assert.match(M25, /D\.insideTrim\(o, depth, glassBack/);
 });
+
+test("every painted wall is on record, and only painted ones: a house's bare walls are not", () => {
+  const M5 = page("05-near-the-walker-whole-blocks.js"), M12 = page("12-what-a-roof-is-made.js"), M29 = page("29-one-world-a-region-built.js");
+  assert.match(M12, /const windowsPainted = kind === "building" && !isHome && !oneStoreyShop;/);
+  assert.equal(M12.match(/paintedId: feature\.osm_id/g).length, 2);
+  assert.match(M5, /PAINTED_WALLS\.set\(id, list = \[\]\)/);
+  assert.equal(M29.match(/PAINTED_WALLS\.clear\(\)/g).length, 2, "let go with the region");
+  assert.match(M25b, /!\(PAINTED_WALLS\.has\(id\) \|\| e\.way\._photoWindows\)/);
+});
+
+test("going into a shop waits for its rooms, and never says you are in when you are not", () => {
+  const M29 = page("29-one-world-a-region-built.js"), body = cut(M29, "function kbEnterFittedShop", "window.kerbsideGuestApi");
+  const run = ({ interior, clear = true, far = false, waits = true }) => {
+    const door = { cx: far ? 60 : 1, cz: 0, open: false }, entry = { interior, doors: [door] };
+    const ctx = { entry, door, Math, enteringDoor: null };
+    return vm.runInNewContext(`let enteredEntry = null, enteringDoor = null; const DOOR_REACH_M = 3, insideFootprint = () => false, kbFittedShopEntry = () => entry;
+      const toggleDoor = (d, { wait = false } = {}) => { d.open = true; if (wait) { if (${waits}) enteringDoor = { door: d }; return null; } return ${interior && clear} ? { x: 0, z: 0 } : null; };
+      ${body}; kbEnterFittedShop("1", 0, 0)`, ctx);
+  };
+  assert.ok(run({ interior: true }).at);
+  assert.equal(run({ interior: false }).waiting, true);
+  assert.equal(run({ interior: false, waits: false }), null, "no rooms coming: the city's own room");
+  assert.equal(run({ interior: true, clear: false }), null, "no clear spot: the same");
+  assert.equal(run({ interior: false, far: true }), null);
+});
