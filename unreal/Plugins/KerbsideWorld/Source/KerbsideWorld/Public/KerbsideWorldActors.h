@@ -163,6 +163,11 @@ private:
     float TurnBackLeft = 0.f;
     bool bBackLatched = false;
     float SinceLook = 10.f;
+public:
+    /** How far the view turns for the mouse: under half the engine's own (which flung the view
+     *  round). Kerbside.ini [/Script/KerbsideWorld.KerbsideWalker] LookSensitivity, or -KerbsideLook=. */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Camera") float LookSensitivity = .45f;
+private:
     /**
      * -KerbsideShots=<dir>: pictures of the street round the walker, for checking a build by
      * eye where no one can look at the window (four ways round, then from above the shoulder
@@ -174,6 +179,7 @@ private:
     float ShotsAfter = 60.f, ShotsClock = 0.f;
     int32 ShotsTaken = 0;
     bool bShotsQuit = false;
+    bool bShotsPlaced = false;
 };
 
 /** The few words the app has on screen: the controls card (? or /) and, at first, how to get them. */

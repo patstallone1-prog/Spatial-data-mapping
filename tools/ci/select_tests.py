@@ -71,6 +71,13 @@ RULES = [
          "tools/unreal/package_plugin.py", "unreal/Plugins/KerbsideWorld/Source/**"],
         ["tests/test_unreal_full_world.py", "tests/test_unreal_one_click.py", "tests/test_unreal_city_life.py"],
     ),
+    # Unreal's water and shore, its people, and the app it is packed into.
+    (
+        ["tools/unreal/water_setup.py", "tools/unreal/water_outlines.mjs", "tools/unreal/people_setup.py",
+         "tools/unreal/live_city_setup.py", "tools/unreal/build_crowd_outfits.mjs", "tools/unreal/package_app.py"],
+        ["tests/test_unreal_full_world.py", "tests/test_unreal_live_city.py", "tests/test_unreal_package_app.py",
+         "tests/unreal_water.test.mjs"],
+    ),
     (
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],

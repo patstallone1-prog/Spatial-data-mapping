@@ -105,6 +105,12 @@ def unpack_live_models() -> None:
         return
     files = sorted({str(root / m["file"]) for m in json.loads(manifest.read_text())["models"].values()})
     subprocess.run([node, str(HERE / "unpack_models.mjs"), str(root / "build/unreal-models"), *files], cwd=HERE, check=True)
+    # The people: the app's crowd as it is now, dressed (build_crowd_outfits.mjs). Offline, or the
+    # store away, the outfits already built stay (or the walker's roster, where there are none).
+    crowd = subprocess.run([node, str(HERE / "build_crowd_outfits.mjs"), "--store", str(root / "build/unreal-crowd")],
+                           cwd=HERE, check=False)
+    if crowd.returncode:
+        print("[people] the app's crowd could not be fetched; the outfits already built (if any) stay", flush=True)
 
 
 def main() -> int:

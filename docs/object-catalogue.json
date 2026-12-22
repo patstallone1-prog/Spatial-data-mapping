@@ -299,7 +299,7 @@
       "deadwood:": "vegetation.stick", "awning:": "building.awning", "furnishing:": "interior.furniture",
       "furniture:signal_lens": "furniture.traffic_signal", "fence:": "barrier.fence_board", "mapped3d:": "building.exterior",
       "park_facility:": "building.exterior", "bus_zone:": "ground.paint", "bridge_": "structure.bridge", "tunnel_": "structure.tunnel",
-      "nature_": "vegetation.wild_plant", "park:playground": "furniture.play_equipment", "park:picnic": "furniture.picnic_table", "park:": "ground.lawn", "ground:": "furniture.bollard", "furniture:": "furniture.bollard", "structure:": "furniture.cabinet"
+      "nature_": "vegetation.wild_plant", "park:playground": "furniture.play_equipment", "park:picnic": "furniture.picnic_table", "park:": "ground.lawn", "ground:": "furniture.bollard", "furniture:": "furniture.bollard", "structure:": "furniture.cabinet", "scene:": "building.facade_detail"
     },
     "notes": "A name is looked up with any '|' suffix dropped and its first space read as ':' (the renderer writes both 'furniture street_light' and 'furniture:street_light'); a post named after its fence ('fence:chainlink_post') is that fence. An exact name wins, then the longest matching prefix. 'ground:*' and 'furniture:*' left over are small mapped objects the page drew without a kind of their own: they are solid at body height, as a bollard is."
   },

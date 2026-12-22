@@ -122,7 +122,11 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     Boom->bDoCollisionTest = true;
     Boom->ProbeSize = 18.f;
     Boom->bEnableCameraLag = true;
-    Boom->CameraLagSpeed = 12.f;
+    Boom->CameraLagSpeed = 10.f;
+    // The view turns smoothly to where it is asked to (a mouse flick, the swing round behind the
+    // walker): it did not fly round with every count of the mouse.
+    Boom->bEnableCameraRotationLag = true;
+    Boom->CameraRotationLagSpeed = 9.f;
     ShoulderCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ShoulderCamera"));
     ShoulderCamera->SetupAttachment(Boom, USpringArmComponent::SocketName);
     ShoulderCamera->FieldOfView = 80.f;
@@ -207,6 +211,7 @@ void AKerbsideWalker::BeginPlay()
     Heading = GetActorRotation().Yaw;
     if (FParse::Param(FCommandLine::Get(), TEXT("KerbsideNearby"))) NearbyThings->bShowOnScreen = true;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideLook="), LookSensitivity);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShotsAfter="), ShotsAfter);
     bShotsQuit = FParse::Param(FCommandLine::Get(), TEXT("KerbsideShotsQuit"));
     CaptureMouse();
@@ -242,6 +247,25 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
 void AKerbsideWalker::TakeShots(float DeltaSeconds)
 {
     ShotsClock += DeltaSeconds;
+    // -KerbsideAt=<x>,<y>[,<yaw>] (world cm): stood there, on whatever is under it, a little
+    // before the first picture -- once the ground there has streamed in.
+    FString At;
+    if (!bShotsPlaced && ShotsClock > ShotsAfter - 8.f && FParse::Value(FCommandLine::Get(), TEXT("KerbsideAt="), At))
+    {
+        TArray<FString> Parts;
+        At.ParseIntoArray(Parts, TEXT(","));
+        if (Parts.Num() >= 2)
+        {
+            const float X = FCString::Atof(*Parts[0]), Y = FCString::Atof(*Parts[1]);
+            FHitResult Hit;
+            const FVector Top(X, Y, 100000.f), Bottom(X, Y, -100000.f);
+            float Z = GetActorLocation().Z;
+            if (GetWorld()->LineTraceSingleByChannel(Hit, Top, Bottom, ECC_Visibility)) Z = Hit.ImpactPoint.Z + 100.f;
+            SetActorLocation(FVector(X, Y, Z), false, nullptr, ETeleportType::TeleportPhysics);
+            if (Parts.Num() >= 3) Heading = FCString::Atof(*Parts[2]);
+        }
+        bShotsPlaced = true;
+    }
     // One every four seconds once the world is in: time for the view to turn and the near
     // detail to stream before each.
     const float Due = ShotsAfter + ShotsTaken * 4.f;
@@ -335,7 +359,7 @@ void AKerbsideWalker::Steer(float Dt)
     if (Speed > .4f && SinceLook > 1.2f)
     {
         const bool Eyes = IsFirstPerson();
-        const float Follow = Eyes ? 6.f : .9f, MaxRate = FMath::RadiansToDegrees(Eyes ? 3.f : 1.4f);
+        const float Follow = Eyes ? 4.f : .7f, MaxRate = FMath::RadiansToDegrees(Eyes ? 2.2f : 1.0f);
         FRotator View = Controller->GetControlRotation();
         const float Delta = FMath::FindDeltaAngleDegrees(View.Yaw, Heading);
         const float Turn = FMath::Clamp(Delta * (1.f - FMath::Exp(-Follow * Dt)), -MaxRate * Dt, MaxRate * Dt);
@@ -514,13 +538,13 @@ void AKerbsideWalker::LookYaw(float Value)
 {
     if (bMouseFree || FMath::IsNearlyZero(Value)) return;
     SinceLook = 0.f;
-    AddControllerYawInput(Value);
+    AddControllerYawInput(Value * LookSensitivity);
 }
 void AKerbsideWalker::LookPitch(float Value)
 {
     if (bMouseFree || FMath::IsNearlyZero(Value)) return;
     SinceLook = 0.f;
-    AddControllerPitchInput(Value);
+    AddControllerPitchInput(Value * LookSensitivity);
 }
 
 TArray<FString> AKerbsideHUD::ControlLines()

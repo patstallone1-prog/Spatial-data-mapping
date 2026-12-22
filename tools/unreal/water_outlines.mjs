@@ -147,25 +147,85 @@ function joined(seed, low, nx, nz) {
   return out;
 }
 
-export function waterBodies({ isSea, isLow = null, inland = [], seaY }, bounds, { step = 2, tolerance = 1.0, minArea = 150, grow = 0 } = {}) {
+//: The sea's cells over `bounds` (before growing): the page's sea, and the ground at its level
+//: that joins it (isLow). [grid, nx, nz].
+function seaCells({ isSea, isLow = null }, bounds, step) {
   const [x0, z0, x1, z1] = bounds;
   const nx = Math.max(1, Math.ceil((x1 - x0) / step)), nz = Math.max(1, Math.ceil((z1 - z0) / step));
   const grid = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
     grid[j * nx + i] = isSea(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step) ? 1 : 0;
   }
-  let wetGrid = grid;
-  if (isLow) {
-    const low = new Uint8Array(nx * nz);
-    for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
-      low[j * nx + i] = isLow(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step) ? 1 : 0;
-    }
-    // The sea is the ground at its level that joins it; where the map says water but the ground
-    // stands above the sea (a pier, a seawall's top) it is land.
-    const wet = new Uint8Array(nx * nz);
-    for (let k = 0; k < wet.length; k += 1) wet[k] = grid[k] && low[k];
-    wetGrid = joined(wet, low, nx, nz);
+  if (!isLow) return [grid, nx, nz];
+  const low = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j += 1) for (let i = 0; i < nx; i += 1) {
+    low[j * nx + i] = isLow(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step) ? 1 : 0;
   }
+  const wet = new Uint8Array(nx * nz);
+  for (let k = 0; k < wet.length; k += 1) wet[k] = grid[k] && low[k];
+  return [joined(wet, low, nx, nz), nx, nz];
+}
+
+//: What stands where the land meets the sea, for Unreal to build (water_setup.py): a stone wall
+//: from the ground's edge down into the water where the land stands over it, sand where the page
+//: lays sand at the sea's edge (``sandAt``: a mapped beach, low). Walked along the real waterline
+//: (the sea before it is grown under the land), each point's land read `inland` metres in from it.
+//: Where the line runs along the area's own edge (the sea going on past the tiles) nothing is built.
+//:   -> [{ kind: "wall" | "sand", points: [[x, z, top_y], ...] }]
+export function shoreRuns({ isSea, isLow = null, seaY, groundY, sandAt = () => false }, bounds,
+                          { step = 2, tolerance = 0.6, inland = 2, minRun = 4, coping = 0.12, minRise = 0.35 } = {}) {
+  const [x0, z0, x1, z1] = bounds;
+  const [wet, nx, nz] = seaCells({ isSea, isLow }, bounds, step);
+  const loops = marchingLoops((i, j) => wet[j * nx + i] === 1, nx, nz, x0 + step / 2, z0 + step / 2, step);
+  const edge = step * 1.01;
+  const inside = ([x, z]) => x > x0 + edge && x < x1 - edge && z > z0 + edge && z < z1 - edge;
+  const runs = [];
+  for (const loop of loops) {
+    if (Math.abs(signedArea(loop)) < 8) continue;
+    // Round water counter-clockwise (x, z as a plane): the land is on the right of the way along.
+    const marks = loop.map((p, k) => {
+      const a = loop[(k - 1 + loop.length) % loop.length], b = loop[(k + 1) % loop.length];
+      const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+      const land = [p[0] + (dz / len) * inland, p[1] - (dx / len) * inland];
+      if (!inside(p)) return null;
+      if (sandAt(land[0], land[1])) return { kind: "sand", p, top: groundY(land[0], land[1]) };
+      return { kind: "wall", p, top: Math.max(groundY(land[0], land[1]), seaY + minRise) + coping };
+    });
+    // Runs of one kind, starting where the kind changes (or the loop leaves the area), so none is
+    // cut in two at the loop's arbitrary first point.
+    let start = marks.findIndex((m, k) => m && (!marks[(k - 1 + marks.length) % marks.length]
+      || marks[(k - 1 + marks.length) % marks.length].kind !== m.kind));
+    if (start < 0) start = marks[0] ? 0 : -1;
+    if (start < 0) continue;
+    let run = null;
+    for (let n = 0; n <= marks.length; n += 1) {
+      const m = marks[(start + n) % marks.length];
+      if (run && (!m || m.kind !== run.kind || n === marks.length)) {
+        if (n === marks.length && m && m.kind === run.kind) run.marks.push(m);
+        if (run.marks.length >= minRun) runs.push(run);
+        run = null;
+      }
+      if (n === marks.length) break;
+      if (m && !run) run = { kind: m.kind, marks: [] };
+      if (m) run.marks.push(m);
+    }
+  }
+  return runs.map(({ kind, marks }) => {
+    // The tops evened along the run (a median of five), so one odd reading is no step in the wall.
+    const tops = marks.map((_, k) => {
+      const near = marks.slice(Math.max(0, k - 2), k + 3).map((m) => m.top).sort((a, b) => a - b);
+      return near[Math.floor(near.length / 2)];
+    });
+    const kept = simplifyOpen(marks.map((m, k) => [m.p[0], m.p[1], k]), tolerance);
+    return { kind, points: kept.map(([x, z, k]) => [round(x), round(z), round(tops[k])]) };
+  });
+}
+
+export function waterBodies({ isSea, isLow = null, inland = [], seaY }, bounds, { step = 2, tolerance = 1.0, minArea = 150, grow = 0 } = {}) {
+  const [x0, z0, x1, z1] = bounds;
+  // The sea is the ground at its level that joins it; where the map says water but the ground
+  // stands above the sea (a pier, a seawall's top) it is land.
+  const [wetGrid, nx, nz] = seaCells({ isSea, isLow }, bounds, step);
   const sea0 = grow > 0 ? grown(wetGrid, nx, nz, Math.round(grow / step)) : wetGrid;
   const loops = marchingLoops((i, j) => sea0[j * nx + i] === 1, nx, nz, x0 + step / 2, z0 + step / 2, step);
   // Outer shores only (counter-clockwise round water); a hole is land in the water -- a pier's

@@ -1,7 +1,7 @@
 // The water handed to Unreal: shores traced from the page's sea test, ponds at their own level.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { marchingLoops, signedArea, simplifyLoop, waterBodies } from "../tools/unreal/water_outlines.mjs";
+import { marchingLoops, shoreRuns, signedArea, simplifyLoop, waterBodies } from "../tools/unreal/water_outlines.mjs";
 
 test("a block of water traces one counter-clockwise shore of its area", () => {
   const loops = marchingLoops((i, j) => i >= 2 && i < 8 && j >= 2 && j < 8, 10, 10, 0, 0, 1);
@@ -54,4 +54,32 @@ test("the shore is where the ground meets the sea, not the coarse map; low groun
   }, [0, 0, 100, 100], { step: 2 });
   assert.equal(bodies.length, 1);
   assert.ok(Math.abs(bodies[0].area_m2 - 100 * 42) < 150, String(bodies[0].area_m2));
+});
+
+test("the shore: a stone wall up to the land's height, sand by a beach, nothing along the tiles' edge", () => {
+  // The bay to the north (z < 40); land south of it, 3 m up, but a low beach for x < 30.
+  const sample = {
+    isSea: (x, z) => z < 40,
+    seaY: 0,
+    groundY: (x, z) => (z < 40 ? -4 : x < 30 ? 0.6 : 3),  // the seabed under the bay
+    sandAt: (x, z) => x < 30 && z > 38,
+  };
+  const runs = shoreRuns(sample, [0, 0, 100, 100], { step: 2 });
+  const walls = runs.filter((r) => r.kind === "wall"), sand = runs.filter((r) => r.kind === "sand");
+  assert.equal(walls.length, 1);
+  assert.equal(sand.length, 1);
+  const wall = walls[0].points;
+  for (const [x, z, top] of wall) {
+    assert.ok(x > 2 && x < 98, "not along the tiles' own edge");
+    assert.ok(Math.abs(z - 40) <= 1.01, "on the waterline");
+    assert.ok(x < 31 || Math.abs(top - 3.12) < 1e-6, "the land's height and a coping");
+  }
+  assert.ok(wall.length <= 4, "a straight wall is a few points");
+  for (const [x] of sand[0].points) assert.ok(x < 32);
+});
+
+test("a low shore still has a wall above the water", () => {
+  const runs = shoreRuns({ isSea: (x, z) => z < 40, seaY: 0.2, groundY: () => 0.25 }, [0, 0, 100, 100], { step: 2 });
+  assert.equal(runs.length, 1);
+  for (const [, , top] of runs[0].points) assert.ok(Math.abs(top - (0.2 + 0.35 + 0.12)) < 1e-6);
 });
