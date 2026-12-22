@@ -643,10 +643,6 @@ export async function startCity(ctx) {
   //: under the name. Looked at every few seconds; built again only when the sign, the shop's
   //: name or its door has changed, and taken down when the business closes or the sign is removed.
   const storeSigns = new Map();   // business id -> { key, group }
-  // The cash machines (atms.mjs): the ones that are really there, in the walls they are mapped at.
-  const atms = createAtms({ THREE, group, groundAt, fromLonLat: (lon, lat) => ctx.fromLonLat(lon, lat), R, doc: globalThis.document, me, send, notify,
-    h: (...a) => h(...a), buildings: () => district.allBuildings, world: () => view, player: () => self(), faceTo: (x, z) => ctx.faceTo?.(x, z), act: (m) => moveOnce(m), onOpen: () => { closeSide(); closePanel(); } });
-  fetch(ctx.asset("city/atms.json")).then((r) => (r.ok ? r.json() : null)).then((json) => atms.load(json)).catch(() => {});
   let storeSignsAt = -1e9;
   function dropStoreSign(id) {
     const have = storeSigns.get(id);
@@ -873,6 +869,10 @@ export async function startCity(ctx) {
   // Whatever is made under it in play has its shaders compiled before it is drawn (module 27's
   // compile gate): made in play, each new surface froze the page while it compiled.
   group.userData.compileGate = true;
+  // The cash machines (atms.mjs): the ones that are really there, in the walls they are mapped at.
+  const atms = createAtms({ THREE, group, groundAt: (...a) => groundAt(...a), fromLonLat: (lon, lat) => ctx.fromLonLat(lon, lat), R, doc: globalThis.document, me: () => me(), send, notify,
+    h: (...a) => h(...a), buildings: () => district.allBuildings, world: () => view, player: () => self(), faceTo: (x, z) => ctx.faceTo?.(x, z), act: (m) => moveOnce(m), onOpen: () => { closeSide(); closePanel(); } });
+  fetch(ctx.asset("city/atms.json")).then((r) => (r.ok ? r.json() : null)).then((json) => atms.load(json)).catch(() => {});
   ctx.root.add(group);
   // What moves is left out of the stand-in the shadows are traced through (proxy-light.mjs).
   globalThis.__kerbsideProxyLight?.dynamic.add(group);
