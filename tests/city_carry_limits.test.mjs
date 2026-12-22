@@ -103,6 +103,26 @@ test("food goes to the mouth only while the command is held, and comes back when
   assert.deepEqual(eat.root.children.filter((o) => o.visible && o.name === "held-food"), [], "put away, nothing is left in the air");
 });
 
+test("a fork, a spoon and chopsticks stay in the hand all the way to the mouth, the wrist one a person has", () => {
+  const rig = carryRig(THREE, "male", ["Idle~1"]), { avatar } = rig, eat = createEatPlay({ THREE, ctx: { avatar, standY: 0 }, R }), meter = createArmMeter(THREE), rests = {}, B = {};
+  for (const side of ["R", "L"]) { B[side] = handBones(rig.fig, side); rests[side] = armRest(THREE, B[side], side); }
+  rig.mixer.clipAction(rig.clips["Idle~1"]).play();
+  const p = new THREE.Vector3(), h = new THREE.Vector3(), head = new THREE.Vector3();
+  for (const [sku, kind, side] of [["salad", "fork", "R"], ["ramen", "chopsticks", "R"], ["soup", "spoon", "R"], ["sushi_set", "chopsticks", "R"]]) {
+    eat.sync(sku);
+    const tool = eat.root.children.find((o) => o.userData.utensil?.kind === kind); assert.ok(tool, `${sku} is eaten with ${kind}`);
+    let near = Infinity, off = 0;
+    for (let i = 0; i < 6 * 60; i += 1) {
+      rig.mixer.update(1 / 60); avatar.updateMatrixWorld(true); eat.press(i < 200); eat.step(1 / 60); eat.pose(1 / 60); avatar.updateMatrixWorld(true);
+      const A = meter.read(B[side], rests[side], {}); assert.deepEqual(overLimits(A), [], `${sku} at ${i}: ${JSON.stringify(A)}`);
+      if (i > 30) { const L = meter.read(B.L, rests.L, {}); assert.deepEqual(overLimits(L), []); assert.ok(L.elbow > 45 && Math.abs(L.dev) < 20 && L.flex < 45, `${sku}: the plate on an easy left hand: ${JSON.stringify(L)}`); }
+      tool.localToWorld(p.fromArray(tool.userData.utensil.grip)); off = Math.max(off, Math.abs(p.distanceTo(B[side].hand.getWorldPosition(h)) - Math.hypot(0.1, 0.045, 0.018)));
+      tool.localToWorld(p.fromArray(tool.userData.utensil.tip)); B[side].hand.getWorldPosition(h); avatar.getObjectByName("mixamorigHead").getWorldPosition(head); near = Math.min(near, p.distanceTo(head));
+    }
+    assert.ok(off < 0.002, `${sku}: the ${kind} ${(off * 1000).toFixed(0)} mm out of the hand`); assert.ok(near < 0.2, `${sku}: it comes to the mouth (${near.toFixed(2)} m)`);
+  }
+});
+
 test("the right button: held still it is a use, dragged it is a look round, tapped it is a tap", () => {
   const H = createUseHold(), hold = USE_HOLD.hold_s * 1000;
   H.down(0, 100, 100); assert.equal(H.held(hold - 10), false); assert.equal(H.held(hold + 10), true); assert.equal(H.up(900), "held"); assert.equal(H.held(1000), false);

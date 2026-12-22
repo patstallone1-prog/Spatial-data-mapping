@@ -37,7 +37,8 @@ const planOf = (hands, attitude = "up") => ({ ok: true, rung: hands.length === 2
 export function drinkHold(sku, kg, spec) {
   const shape = vesselShape(spec.outer), h = shape.L, g = spec.grip || { kind: "wrap", at: [0, h * 0.45, 0] };
   // (By the stem where it has one; else round it, below the lip, the whole hand on its side.)
-  const y = g.kind === "stem" ? g.at[1] : Math.max(0.044, Math.min(h * 0.46, h - 0.05));
+  // (A low cup lower down, the little finger under it: higher, the thumb and a finger close over the rim.)
+  const y = g.kind === "stem" ? g.at[1] : Math.max(0.03, Math.min(h * 0.46, h - 0.05));
   const k = spec.handle ? 1 : -1, hand = { side: "R", role: "wrap", kind: "power", at: [0, y, 0], n: [k, 0, 0], a: [0, 1, 0], f: [0, 0, k], t: y, share: 1, handle: null };
   return { facts: facts(sku, kg, shape, { level: true }), shape, plan: planOf([hand]), rim: [0, spec.rim, spec.inner[spec.inner.length - 1][0]] };
 }

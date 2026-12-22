@@ -119,9 +119,39 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
     if (firstPerson() && ctx.camera) { const c = ctx.camera(); const p = c.getWorldPosition(V()); return p.addScaledVector(UP, -0.1).addScaledVector(fwd(), 0.3); }
     return mouthOf();
   }
+  //: Where the lips of the figure drawn are, in its head bone's frame, off its own skin (found once a
+  //: figure; null for one whose skin says nothing). The nose is what stands furthest out in the middle
+  //: of a face, the mouth a little under it: taken as so far from the head bone, whose place in the
+  //: head is each skeleton's own, a bagel went to the bridge of the nose.
+  const lipsAt = new WeakMap(), LIPS_UNDER_NOSE_M = 0.033;
+  function lipsOf(head) {
+    if (lipsAt.has(head)) return lipsAt.get(head);
+    let skin = null, out = null;
+    av().traverse((o) => { if (o.isSkinnedMesh && o.userData.slot === "body" && o.skeleton.bones.includes(head)) skin = o; });
+    const G = skin?.geometry, P = G?.getAttribute("position"), I = G?.getAttribute("skinIndex"), W = G?.getAttribute("skinWeight");
+    if (P && I && W) {
+      const hi = skin.skeleton.bones.indexOf(head), v = V(), mid = [];
+      for (let i = 0; i < P.count; i += 1) {
+        let on = false;
+        for (let k = 0; k < 4 && !on; k += 1) on = I.getComponent(i, k) === hi && W.getComponent(i, k) > 0.5;
+        if (on && Math.abs(v.fromBufferAttribute(P, i).applyMatrix4(skin.bindMatrix).x) < 0.01) mid.push([v.x, v.y, v.z]);
+      }
+      const nose = mid.reduce((b, p) => (!b || p[2] > b[2] ? p : b), null);
+      if (nose) {
+        const y = nose[1] - LIPS_UNDER_NOSE_M, z = mid.reduce((m, p) => (Math.abs(p[1] - y) < 0.006 ? Math.max(m, p[2]) : m), -Infinity);
+        if (z > nose[2] - 0.05) out = V(0, y, z).applyMatrix4(skin.skeleton.boneInverses[hi]);
+      }
+    }
+    lipsAt.set(head, out);
+    return out;
+  }
   function mouthOf() {
     const B = rig();
-    if (B.head) { const h = B.head.getWorldPosition(V()); return h.addScaledVector(UP, 0.06).addScaledVector(fwd(), 0.095); }
+    if (B.head) {
+      const lips = lipsOf(B.head);
+      if (lips) return B.head.localToWorld(V().copy(lips));
+      const h = B.head.getWorldPosition(V()); return h.addScaledVector(UP, 0.06).addScaledVector(fwd(), 0.095);
+    }
     return at(0, 1.58, 0.1);
   }
 
@@ -137,10 +167,9 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
   //: Where a hand holds a thing, in the thing's frame: the palm's contact point ``c``, the way the
   //: fingers point ``f`` and the way the palm faces ``n``; and how far the fingers close.
   function gripOf(obj, hand) {
-    const u = obj.userData.utensil;
-    if (u) return { c: V(...u.grip), f: V(0, 0, 1), n: V(0, -1, 0), curl: 0.8 };
-    // A plate (or a bowl, a basket) on the flat of the left hand, the thumb over its rim.
-    return { c: V(-0.07, -0.002, 0.02), f: V(1, 0, 0), n: V(0, 1, 0), curl: 0.15 };
+    // A plate (or a bowl, a basket) on the flat of the left hand, the fingers ahead under it and a
+    // little inward, as a waiter's are (straight across you, the wrist was bent to both its limits).
+    return { c: V(-0.02, -0.002, 0.02), f: V(0.36, 0, -0.93), n: V(0, 1, 0), curl: 0.15 };
   }
   //: The world targets for a hand gripping ``obj``: its wrist, the way its fingers point and its
   //: thumb side.
@@ -301,14 +330,15 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
       // (The food is in the hand: its plate is not carried about.)
       dish.group.visible = false;
     } else if (c.hands.L === "plate") {
-      poseOf(dish.group, at(-0.06, 1.0, 0.34), away);
+      // (At the height of the elbow bent square: lower, the arm hung straight and the wrist was wrung.)
+      poseOf(dish.group, at(-0.12, 1.12, 0.34), away);
     } else if (dish.form === "drink") {
       // (Placed below with the glass.)
     } else {
       poseOf(dish.group, at(0, 1.0, 0.34), away);
     }
     // Rest places (between mouthfuls): a glass at the chest, a food at the chest, utensils over the plate.
-    const restR = c.sit ? c.sit.point.clone().addScaledVector(Rt, 0.17).addScaledVector(F, -0.12).setY(c.sit.point.y + 0.12) : at(0.15, 1.04, 0.3);
+    const restR = c.sit ? c.sit.point.clone().addScaledVector(Rt, 0.17).addScaledVector(F, -0.12).setY(c.sit.point.y + 0.12) : c.hands.L === "plate" ? at(0.03, 1.21, 0.32) : at(0.15, 1.04, 0.3);
     const restL = c.sit ? c.sit.point.clone().addScaledVector(Lf, 0.17).addScaledVector(F, -0.12).setY(c.sit.point.y + 0.12) : at(-0.12, 1.06, 0.3);
     let streamOn = false;
 
@@ -368,9 +398,11 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
     if (tool) {
       const part = c.part, tgt = part && name && ["cut", "scoop", "spoon"].includes(name) ? targetOf(part) : null;
       const restTip = restR.clone();
-      const down = V().copy(F).multiplyScalar(0.55).addScaledVector(UP, -0.8).normalize();
-      const toFace = V().copy(away).multiplyScalar(0.85).addScaledVector(Lf, 0.35).addScaledVector(UP, 0.15).normalize();
-      let tip = restTip, dir = V().copy(F).multiplyScalar(0.9).addScaledVector(UP, -0.3).normalize();
+      // (Inward from its own side, and down: straight ahead of you the wrist was bent back to its limit.)
+      const down = V().copy(F).multiplyScalar(0.35).addScaledVector(Lf, 0.5).addScaledVector(UP, -0.8).normalize(), downL = V().copy(F).multiplyScalar(0.35).addScaledVector(Rt, 0.5).addScaledVector(UP, -0.8).normalize();
+      // (To the mouth from the hand's own side: from straight ahead, the hand had to point back at you.)
+      const toFace = V().copy(away).multiplyScalar(0.5).addScaledVector(Lf, 0.85).addScaledVector(UP, 0.12).normalize();
+      let tip = restTip, dir = V().copy(F).multiplyScalar(0.35).addScaledVector(Lf, 0.65).addScaledVector(UP, -0.65).normalize();
       // In the cut, the fork (left hand) holds and the knife (right) saws; then the fork carries.
       const carrier = name === "cut" && other ? other : tool;
       if (name && tgt) {
@@ -381,10 +413,10 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
         if (ph === "chew") c.chew += dt;
         if (ph === "swallow") c.gulp = Math.sin(Math.PI * u);
       }
-      placeUtensil(tool, tip, name === "spoon" && ["raise", "mouth"].includes(ph) ? V().copy(toFace).setY(0).normalize() : dir);
+      placeUtensil(tool, tip, name === "spoon" && ["raise", "mouth"].includes(ph) ? V().copy(toFace).setY(0).normalize() : dir, dt);
       // The fork in the left hand: holding the food while the knife cuts, then to the mouth.
       if (other) {
-        let ltip = restL.clone(), ldir = down.clone();
+        let ltip = restL.clone(), ldir = downL.clone();
         if (name === "cut" && tgt) {
           const pin = tgt.clone().addScaledVector(Lf, 0.015);
           if (ph === "reach") ltip = restL.clone().lerp(pin, u);
@@ -392,14 +424,14 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
           else if (["raise", "mouth", "pull", "lower"].includes(ph)) {
             const atMouth = M.clone().addScaledVector(F, ph === "mouth" ? -0.03 * u : 0);
             ltip = ph === "raise" ? pin.clone().lerp(atMouth, u) : ph === "mouth" ? atMouth : ph === "pull" ? M.clone().addScaledVector(F, 0.04 * u) : M.clone().addScaledVector(F, 0.04).lerp(restL, u);
-            ldir = ph === "lower" ? down : V().copy(away).multiplyScalar(0.85).addScaledVector(Rt, 0.35).addScaledVector(UP, 0.15).normalize();
+            ldir = ph === "lower" ? downL : V().copy(away).multiplyScalar(0.5).addScaledVector(Rt, 0.85).addScaledVector(UP, 0.12).normalize();
           }
         }
-        placeUtensil(other, ltip, ldir);
+        placeUtensil(other, ltip, ldir, dt);
       }
       // What is on the fork goes with its tip.
       if (c.carry) { const holder = carrier; const t = holder.localToWorld(V(...holder.userData.utensil.tip)); c.carry.position.copy(t).addScaledVector(UP, 0.006); c.carry.quaternion.copy(holder.getWorldQuaternion(Q())); }
-      c.objR = tool; c.objL = other || null;
+      c.objR = tool; c.objL = other || null; c.carrier = carrier;
     }
 
     // ---- a piece picked up by hand (fries, a wing, a nigiri) ----
@@ -502,8 +534,14 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
     return frame ? frame.localToWorld(V(n.x, n.y, n.z)) : null;
   }
   //: A utensil with its working tip at ``tip``, pointing along ``dir``, its top face up.
-  function placeUtensil(u, tip, dir) {
-    const d = dir.clone().normalize(), side = V().crossVectors(UP, d);
+  //: (It turns there in ``TURN_S`` or so, in the walker's own frame: pointed the new way at once, from
+  //: the plate to the mouth, the arm was thrown out straight for a moment to follow it.)
+  const TURN_S = 0.1;
+  function placeUtensil(u, tip, dir, dt = 0) {
+    const kit = u.userData.utensil, d = dir.clone().normalize(), body = av().getWorldQuaternion(Q());
+    if (kit.way) { d.copy(kit.way.lerp(d.applyQuaternion(body.clone().invert()), 1 - Math.exp(-dt / TURN_S)).normalize()).applyQuaternion(body); }
+    else kit.way = d.clone().applyQuaternion(body.clone().invert());
+    const side = V().crossVectors(UP, d);
     if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
     side.normalize();
     const y = V().crossVectors(d, side).normalize();
@@ -524,6 +562,17 @@ export function createEatPlay({ THREE, ctx, R, notify = () => {}, finish = async
     const reachTo = (side, obj) => {
       const rest = obj && carrier.arms.restOf(activeFigure(av()), side);
       if (!rest) return;
+      const kit = obj.userData.utensil;
+      if (kit) {
+        // The hand goes to the handle its own easiest way, then the fork is where the hand has it.
+        const p = obj.localToWorld(V(...kit.grip)), d = V(0, 0, 1).applyQuaternion(obj.getWorldQuaternion(Q()));
+        kit.round = carrier.arms.onRod(rest, p, d, 0.35, kit.round ?? null, dt);
+        ik.grip(rest.B.hand, 0.7);
+        const by = carrier.arms.rodAt(rest, V()).sub(p);
+        obj.position.add(by); obj.updateMatrixWorld(true);
+        if (c.carry && obj === c.carrier) c.carry.position.add(by);
+        return;
+      }
       const h = handOn(obj, side);
       carrier.arms.set(rest, h.wrist, h.f, h.a, 0.35);
       ik.grip(rest.B.hand, h.curl);

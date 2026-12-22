@@ -14,7 +14,7 @@ const AX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 //: The steps a joint closes by (rad), the bisections that refine the touch, and what counts as
 //: touching (m). The work is bounded: 5 digits x 3 joints x (range / step + refine) tests.
-export const SOLVE = Object.freeze({ step: 0.06, refine: 6, touch_m: 0.002, skin_m: 0.0005, open_back: -0.3, samples: 4 });
+export const SOLVE = Object.freeze({ step: 0.06, refine: 6, touch_m: 0.002, skin_m: 0.0005, open_back: -0.3, samples: 4, thumb_round_m: 0.045, thin_m: 0.02, back_m: Object.freeze([0, 0.008, 0.014, 0.02, 0.026]) });
 
 //: The solid a shape's slices make: between the middles of two like slices the section runs
 //: straight from one to the other; a step (a stem into a shade, a shaft into a head) stays a step.
@@ -60,6 +60,9 @@ export function distanceTo(shape, p, only = null) {
   return d;
 }
 
+//: How much a thumb's bend turns with its lean (``g.lean``): see handParts, and carry.mjs wrapDirections.
+export const THUMB_ROUND = 1.1;
+
 //: The hand's parts for a wrist at ``w`` with fingers along ``f``, palm facing ``n`` and thumb
 //: side ``a``, its joints bent by ``g`` ([index, middle, ring, pinky, thumb] x 3 rad): the bones
 //: as [from, to] pairs per digit, and the palm's face points.
@@ -90,7 +93,8 @@ export function handParts(H, w, f, n, a, g, just = -1) {
   const dOpp = V.norm(V.add(V.add(V.mul(n, 0.85), V.mul(f, 0.35 - (g.lean || 0))), V.mul(a, 0.1)));
   const k0 = clamp(g[4][0] / H.thumb_max[0], -0.3, 1);
   const d1 = V.norm(V.add(V.mul(d0, 1 - k0), V.mul(dOpp, k0)));
-  const ev = V.add(f, V.mul(n, -0.6)), e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
+  // (Leaned back, it bends on round the thing, not back the way it came: ``THUMB_ROUND``.)
+  const ev = V.add(f, V.mul(n, -0.6 + THUMB_ROUND * (g.lean || 0))), e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
   let at = root("thumb", H.palm_l_m * 0.22, H.palm_w_m * 0.46), th = 0;
   const thumb = [];
   for (let j = 0; j < 3; j += 1) {
@@ -123,6 +127,22 @@ function clearance(shape, bones, j, r, only) {
 //: many digits end on the surface), palm (whether the palm is on it), inside (the deepest any
 //: part is through it, m), opposed (the thumb and two fingers both on it), tests (distance tests made) }.
 export function solveWrap(shape, placement, H) {
+  if (placement.kind !== "clip") {
+    let w = closeHand(shape, placement, H);
+    // (A phone fills the hand from side to side: the hand drawn back a little, till its thumb has
+    // room to come round the near edge onto the face.)
+    if (w.thin && !w.opposed) for (const back of SOLVE.back_m) { const v = closeHand(shape, placement, H, [null, 0, back]); if (v.opposed && v.inside < 0.001) { w = v; break; } }
+    return w;
+  }
+  let best = null;
+  for (const hold of CLIP.holds) {
+    const w = closeHand(shape, placement, H, hold);
+    if (w.opposed && w.inside < 0.001) return w;
+    if (!best || w.touching - w.inside * 1000 > best.touching - best.inside * 1000) best = w;
+  }
+  return best;
+}
+function closeHand(shape, placement, H, hold = null) {
   const { n, a, f, kind } = placement, r = H.finger_r_m;
   // A hand on a bar handle closes on the bar alone (the slices of the body are its hull there).
   const only = placement.handle && placement.handle !== "stick" ? "bars" : placement.handle === "stick" ? "body" : null;
@@ -145,8 +165,10 @@ export function solveWrap(shape, placement, H) {
   // (A thin bar lies across the finger roots; a thick thing fills the palm.)
   let thick = 0;
   if (kind === "power") for (thick = 0.004; thick < 0.12 && dist(V.add(pc, V.mul(n, thick))) < 0; thick += 0.004);
-  const seat = kind === "power" ? 0.78 - 0.26 * clamp((thick / 2 - 0.012) / 0.028, 0, 1) : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : clip ? CLIP.seat : 0.5;
+  const seat = kind === "power" ? 0.78 - 0.26 * clamp((thick / 2 - 0.012) / 0.028, 0, 1) : kind === "hook" ? 0.98 : kind === "pinch" ? 0.9 : clip ? hold[0] : 0.5;
   let wrist = V.sub(V.sub(pc, V.mul(n, H.palm_t_m / 2)), V.mul(f, H.palm_l_m * seat + (clip ? CLIP.in_m : 0)));
+  if (clip) wrist = V.sub(wrist, V.mul(a, hold[1]));
+  else if (hold) wrist = V.sub(wrist, V.mul(f, hold[2]));
   const g = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   // The palm's whole face clear of the surface: backed off the little it takes.
   for (let i = 0; i < 40; i += 1) {
@@ -154,7 +176,7 @@ export function solveWrap(shape, placement, H) {
     let deep = 0;
     for (const p of palm) deep = Math.min(deep, dist(p));
     // (A figure's own knuckles, where it has them lower or higher than the plain hand's: out of it too.)
-    if (H.bases) for (const k of ["index", "middle", "ring", "pinky", "thumb"]) { const b = H.bases[k]; deep = Math.min(deep, dist(V.add(V.add(V.add(wrist, V.mul(f, b[0])), V.mul(a, b[1])), V.mul(n, b[2]))) - r * 0.9); }
+    if (H.bases) for (const k of ["index", "middle", "ring", "pinky", "thumb"]) { const b = H.bases[k]; deep = Math.min(deep, dist(V.add(V.add(V.add(wrist, V.mul(f, b[0])), V.mul(a, b[1])), V.mul(n, b[2]))) - r * (k === "thumb" && kind === "power" ? 1.6 : 0.9)); }
     if (deep >= -SOLVE.skin_m) break;
     wrist = V.sub(wrist, V.mul(n, Math.min(0.004, -deep)));
   }
@@ -164,21 +186,33 @@ export function solveWrap(shape, placement, H) {
   const ends = [0, 0, 0, 0, 0];
   for (let k = 0; k < 5; k += 1) {
     const lim = limits(k);
-    let stood = false;
-    if (k === 4 && clip) {
-      // Over the edge: the thumb raised only as far as it takes to clear it, then closed down on
-      // the other face from there.
-      for (let u = 0; u <= 1.0001 && !stood; u += 0.1) { g[4][0] = lim[0] * u; tests += 3 * (SOLVE.samples + 1); stood = clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) >= 0; }
-      if (!stood) g[4][0] = 0;
-    } else if (k === 4 && clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < 0) {
-      // The thumb at rest is through it (a thick handle fills the palm): stood in front of the
+    let stood = false, over = 0;
+    // Over the edge of a flat thing: the thumb brought down from in front of the palm as far as it
+    // goes clear of it, then closed on the other face from there. (Raised from beside the palm, it
+    // was clear at once, under the thing, and closed on its underside: a bagel lay on an open hand.)
+    if (k === 4 && (clip || hold)) {
+      for (let u = 1; u > -0.001; u -= 0.1) {
+        g[4][0] = lim[0] * u; tests += 3 * (SOLVE.samples + 1);
+        const T = handParts(H, wrist, f, n, a, g, 4).digits[4];
+        const clear = clearance(shape, T, 0, r, only) >= 0 && V.dot(V.sub(T[2][1], pc), n) > r;
+        if (clear) { stood = true; over = u; } else if (stood) break;
+      }
+      g[4][0] = stood ? lim[0] * over : 0;
+    }
+    if (k === 4 && !stood && !clip && ((kind === "power" && thick > SOLVE.thumb_round_m) || clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < 0)) {
+      // The thumb at rest is through it (a thick handle fills the palm), or the thing is too thick
+      // for it to come over the fingers (a glass: it goes round the near side): stood in front of the
       // palm instead, leaning back as far as it takes to be clear, and bent on over from there.
-      for (const lean of [0, 0.25, 0.5, 0.75, 1]) {
+      let top = -Infinity, best = 0;
+      for (const lean of [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5]) {
         g.lean = lean; g[4][0] = lim[0];
         tests += 3 * (SOLVE.samples + 1);
-        if (clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) >= 0) { stood = true; break; }
+        const c = clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only);
+        if (c > top) { top = c; best = lean; }
+        if (c >= 0) { stood = true; break; }
       }
-      if (!stood) { g.lean = 0; g[4][0] = 0; }
+      // (Clear nowhere: the best of them, unless beside the palm is better.)
+      if (!stood) { g.lean = 0; g[4][0] = 0; if (clearance(shape, handParts(H, wrist, f, n, a, g, 4).digits[4], 0, r, only) < top) { g.lean = best; g[4][0] = lim[0]; stood = true; } }
     }
     if (k < 4) {
       // A finger: all three joints close together; the bone that meets the surface stops its own
@@ -244,7 +278,7 @@ export function solveWrap(shape, placement, H) {
   for (let k = 0; k < 5; k += 1) inside = Math.max(inside, -ends[k]);
   const on = ends.map((d) => d <= SOLVE.touch_m);
   const touching = on.filter(Boolean).length;
-  return { side: placement.side, kind, wrist, f, n, a, g, touching, on, palm: palmGap <= SOLVE.touch_m * 1.5, inside: Math.max(0, inside), opposed: on[4] && on.slice(0, 4).filter(Boolean).length >= 2, tests };
+  return { side: placement.side, kind, wrist, f, n, a, g, touching, on, palm: palmGap <= SOLVE.touch_m * 1.5, inside: Math.max(0, inside), opposed: on[4] && (!clip || g[4][0] > 0) && on.slice(0, 4).filter(Boolean).length >= 2, thin: kind === "power" && thick < SOLVE.thin_m, tests };
 }
 
 //: Whether a wrap is good enough to be used: nothing through the surface, and the hand on it.
@@ -256,7 +290,9 @@ export function wrapHolds(w, kind = w.kind) {
 
 //: How a thing is held by its edge ("clip": a bagel, a slice, a newspaper): how far in from the edge
 //: the palm meets it, and where on the palm that is (its share of the way to the knuckles).
-export const CLIP = Object.freeze({ in_m: 0.01, seat: 0.86 });
+//: ``holds``: the ways tried, each [that share, how far toward the thumb the thing lies (m)], until one
+//: has the thumb down on it.
+export const CLIP = Object.freeze({ in_m: 0.01, holds: [[0.62, 0], [0.55, 0.012], [0.7, 0.012], [0.7, 0.024], [0.86, 0.012], [0.86, 0.024], [0.45, 0], [0.86, 0]] });
 
 // ---- stored ---------------------------------------------------------------------------------------
 

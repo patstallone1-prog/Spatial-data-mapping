@@ -13,7 +13,7 @@
 // limits. Nothing is allocated per frame.
 import { LIMITS, armRest, handBones } from "./arm-limits.mjs";
 import { quat, vec as V } from "./grip.mjs";
-import { distanceTo, solveWrap, wrapHolds } from "./grip-solve.mjs";
+import { THUMB_ROUND, distanceTo, solveWrap, wrapHolds } from "./grip-solve.mjs";
 
 const RAD = Math.PI / 180, clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 //: The least and most an arm is bent by a carry (rad): never locked straight, never folded shut.
@@ -236,6 +236,8 @@ export function createJolt() {
 // ---- the figure's own hand -----------------------------------------------------------------------
 
 const DIGITS = ["Index", "Middle", "Ring", "Pinky", "Thumb"];
+//: How deep a drawn hand is through the palm, as a share of its length.
+const PALM_DEEP = 0.44;
 //: The hand of rules.json (``H``) with this figure's own proportions: where its knuckles are and how
 //: long its fingers are -- so the fingers are closed on the thing with the bones that are drawn.
 export function handOf(THREE, fig, side, rest, H) {
@@ -253,7 +255,9 @@ export function handOf(THREE, fig, side, rest, H) {
     // (A rig with no tip bone: the last joint a little shorter than the one before.)
     fingers[key] = [l[0], l[1], p[3] ? Math.min(l[1], p[2].distanceTo(p[3])) : l[1] * 0.85];
   }
-  return { ...H, palm_l_m: bases.middle[0], bases, fingers };
+  // (The flesh of the palm stands 20 to 25 mm out from the bones on both figures, a fifth of its
+  // length: with the plain hand's 14 a slice of pizza lay inside it, its toppings showing through.)
+  return { ...H, palm_l_m: bases.middle[0], palm_t_m: PALM_DEEP * bases.middle[0], bases, fingers };
 }
 
 // ---- the arm on the figure -----------------------------------------------------------------------
@@ -339,6 +343,48 @@ export function createArms(THREE, avatarOf) {
     B.upper.updateWorldMatrix(false, true);
     return joints;
   }
+  //: Arm ``rest`` to a thin handle (a fork, chopsticks) at ``p`` (world) running along ``d``, held as a
+  //: pen is: its end out past the finger ends on the palm's side, its tail over the web of the thumb. Which way round it the hand comes is the hand's own
+  //: choice, the one easiest for the arm: told it (palm down, whatever way the fork pointed), a fork at
+  //: the mouth asked for a hand folded back on its own arm. ``was``: the turn it had (rad; it is kept to
+  //: unless another is a good deal easier), given back.
+  const ROD = Object.freeze({ way: Object.freeze([0.7, 0.62, -0.35]), f: 0.1, n: 0.045, a: 0.018, ways: 24 });   // (along f, n, a)
+  const [rodF, rodN, rodA] = (() => {
+    // The hand's f, n and a in a frame whose first axis is the handle.
+    const d = V.norm(ROD.way), x = V.norm(V.sub([0, 0, 1], V.mul(d, d[2]))), y = V.cross(d, x);
+    return [0, 1, 2].map((k) => [d[k], x[k], y[k]]);
+  })();
+  const rD = V3(), rX = V3(), rY = V3(), rF = V3(), rA = V3(), rN = V3(), rW = V3();
+  function rodHand(rest, p, phi) {
+    const c = Math.cos(phi), k = Math.sin(phi), hand = rest.side === "R" ? 1 : -1;   // (a left hand: its mirror image)
+    const put = (o, r) => o.copy(rD).multiplyScalar(r[0]).addScaledVector(rX, r[1] * c - hand * r[2] * k).addScaledVector(rY, r[1] * k + hand * r[2] * c);
+    put(rF, rodF); put(rA, rodA); put(rN, rodN);
+    rW.copy(p).addScaledVector(rF, -ROD.f).addScaledVector(rN, -ROD.n).addScaledVector(rA, -ROD.a);
+  }
+  function onRod(rest, p, d, swivel, was = null, dt = 0) {
+    rD.copy(d).normalize(); rX.set(0, 1, 0).addScaledVector(rD, -rD.y);
+    if (rX.lengthSq() < 1e-4) rX.set(1, 0, 0).addScaledVector(rD, -rD.x);
+    rX.normalize(); rY.crossVectors(rD, rX);
+    let best = 0, least = Infinity;
+    for (let i = 0; i < ROD.ways; i += 1) {
+      const phi = (i / ROD.ways) * 2 * Math.PI;
+      rodHand(rest, p, phi); reach(rest, rW, swivel); turnsOf(rest, rF, rA, J3);
+      const over = (v, lo, hi) => Math.max(0, v - hi * RAD, -lo * RAD - v), o = over(J3[0], HOLD.twist, HOLD.twist) + over(J3[1], HOLD.ext, HOLD.flex) + over(J3[2], HOLD.ulnar, HOLD.radial);
+      const far = was === null ? 0 : Math.abs(Math.atan2(Math.sin(phi - was), Math.cos(phi - was)));
+      const cost = (J3[0] / 1.2) ** 2 + (J3[1] / 0.8) ** 2 + (J3[2] / 0.4) ** 2 + 40 * o + 200 * short + 0.35 * far * far;
+      if (cost < least) { least = cost; best = phi; }
+    }
+    // (Turned to it, not jumped.)
+    if (was !== null) best = was + Math.atan2(Math.sin(best - was), Math.cos(best - was)) * (1 - Math.exp(-dt / 0.08));
+    rodHand(rest, p, best); reach(rest, rW, swivel); laid(rest, turnsOf(rest, rF, rA, J3));
+    return best;
+  }
+  //: Where the hand of ``rest`` as it now stands has a handle held so (world), into ``out``.
+  function rodAt(rest, out) {
+    handFrame(rest, W, f, a);
+    if (rest.side === "R") n.crossVectors(a, f); else n.crossVectors(f, a);
+    return out.copy(W).addScaledVector(f, ROD.f).addScaledVector(n, ROD.n).addScaledVector(a, ROD.a);
+  }
   const JA = [0, 0, 0], JB = [0, 0, 0];
   //: The arm ``k`` of the way from one hold to another, by its joints (so what lies between is as
   //: easy for it as the two ends): each { to, f, a, swivel }.
@@ -373,7 +419,7 @@ export function createArms(THREE, avatarOf) {
   }
   //: The hand's own frame as it stands: the wrist, the fingers' way, the thumb's side (world).
   function handFrame(rest, at, fw, aw) { rest.B.hand.getWorldQuaternion(q); at.setFromMatrixPosition(rest.B.hand.matrixWorld); fw.copy(rest.f).applyQuaternion(q); aw.copy(rest.a).applyQuaternion(q); }
-  return { restOf, set, between, handFrame, easeWrist, joints };
+  return { restOf, set, onRod, rodAt, between, handFrame, easeWrist, joints };
 }
 
 //: The directions of a wrap's fifteen finger bones, as shares of the hand's own (f, n, a): what
@@ -384,7 +430,7 @@ export function wrapDirections(H, w) {
   const d0 = V.norm([0.75, 0.12, 0.62]), dOpp = V.norm([0.35 - (g.lean || 0), 0.85, 0.1]);   // (f, n, a)
   const k0 = clamp(g[4][0] / H.thumb_max[0], -0.3, 1);
   const d1 = V.norm(V.add(V.mul(d0, 1 - k0), V.mul(dOpp, k0)));
-  const ev = [1, -0.6, 0], e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
+  const ev = [1, -0.6 + THUMB_ROUND * (g.lean || 0), 0], e1 = V.norm(V.sub(ev, V.mul(d1, V.dot(ev, d1))));
   let th = 0;
   for (let j = 0; j < 3; j += 1) {
     if (j) th += g[4][j];
