@@ -1021,10 +1021,51 @@ function nearestRoomDoor() {
   }
   return best;
 }
+//: An open door's leaf that comes between the view and you, or that the view is all but inside of, is
+//: not drawn from indoors: coming in at 2031 Chestnut the view stopped against the back of the open
+//: door and the whole picture was black (2026-12-22). The view itself stays where it is: pulled in
+//: past every leaf it would sit on your shoulder in each doorway.
+const LEAF_CLEAR_M = 0.35;
+const leafLens = new THREE.Vector3(), leafYou = new THREE.Vector3(), leafMatrix = new THREE.Matrix4(), leafBox = new THREE.Box3(), leafRay = new THREE.Ray(), leafHit = new THREE.Vector3();
+function leafInView(leaf, angle) {
+  if (!state.indoors || state.firstPerson || !(angle > 0.05)) return false;
+  if (Math.hypot(leaf.parent.position.x - camera.position.x, leaf.parent.position.z - camera.position.z) > 6 && leaf.parent.parent === doorGroup) return false;
+  leaf.updateMatrix(); leafMatrix.copy(leaf.matrix);
+  for (let p = leaf.parent; p && p !== root; p = p.parent) { p.updateMatrix(); leafMatrix.premultiply(p.matrix); }
+  leafMatrix.invert();
+  if (!leaf.userData.box) {
+    leaf.userData.box = new THREE.Box3();
+    const part = new THREE.Matrix4();
+    leaf.traverse((o) => {
+      if (!o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      part.identity();
+      for (let q = o; q && q !== leaf; q = q.parent) { q.updateMatrix(); part.premultiply(q.matrix); }
+      leaf.userData.box.union(leafBox.copy(o.geometry.boundingBox).applyMatrix4(part));
+    });
+  }
+  const box = leaf.userData.box;
+  if (box.isEmpty()) return false;
+  leafLens.copy(camera.position).applyMatrix4(leafMatrix);
+  if (box.distanceToPoint(leafLens) < LEAF_CLEAR_M) return true;
+  leafYou.set(avatar.position.x, walkerFeetY() + 1.2, avatar.position.z).applyMatrix4(leafMatrix);
+  leafRay.origin.copy(leafLens); leafRay.direction.copy(leafYou).sub(leafLens);
+  const far = leafRay.direction.length(); if (far < 0.05) return false;
+  leafRay.direction.divideScalar(far);
+  return Boolean(leafRay.intersectBox(box, leafHit)) && leafHit.distanceTo(leafLens) < far;
+}
+//: (Only what this hid is shown again: a front with its own door keeps this one's leaf undrawn.)
+function clearLeafFromView(leaf, angle) {
+  const hide = leafInView(leaf, angle);
+  if (hide === Boolean(leaf.userData.outOfView)) return;
+  if (hide && !leaf.visible) return;
+  leaf.userData.outOfView = hide; leaf.visible = !hide;
+}
 function swingRoomDoors(dt) {
   for (const entry of interiorsBuilt) {
     for (const d of entry.interior?.roomDoors || []) {
       const target = d.open ? 1.45 : 0;
+      if (d.leaf.parent) clearLeafFromView(d.leaf, d.angle);
       if (Math.abs(target - d.angle) < 1e-3) continue;
       d.angle += Math.sign(target - d.angle) * Math.min(Math.abs(target - d.angle), dt * 3.0);
       d.leaf.rotation.y = d.angle;
@@ -1380,6 +1421,7 @@ function updateDoors(dt) {
     const target = door.open ? Math.PI / 2 * 0.95 : 0;
     door.angle += Math.sign(target - door.angle) * Math.min(Math.abs(target - door.angle), dt * 3.5);
     door.leaf.parent.rotation.y = Math.atan2(-door.uz, door.ux) - door.inward * door.angle;
+    clearLeafFromView(door.leaf, door.angle);
     // (A door seated in its shell's opening shows the house's own rooms through it, not a plane.)
     door.opening.visible = door.angle > 0.05 && !door.entry.interior && !door.seated;
     // A recessed entry is open to the street whether or not its door is: its stair and landing

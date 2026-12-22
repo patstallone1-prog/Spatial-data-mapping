@@ -147,7 +147,7 @@ function* buildPaintedFrames(entry) {
       if (front && o.row === 0) continue;
       const [x, z] = at(o.u + o.w / 2, 0.3), next = buildingAt(x, z);
       if (next && String(next.osm_id) !== id) continue;            // a wall against the next building's
-      if (run.O[1] + o.v < terrainGroundAt(x, z) + 0.2) continue;  // or one in the hill
+      if (run.O[1] + o.v + o.h * 0.45 < terrainGroundAt(x, z)) continue;  // or one mostly in the hill
       if (o.v > PAINTED_FRAMES.up_m) continue;
       windows += 1;
       if (windows % 8 === 0) yield;
