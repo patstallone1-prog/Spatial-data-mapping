@@ -71,7 +71,7 @@ easiest for the arm; the fork comes to the mouth from the hand's own side. A pla
 of the bent elbow, on the flat of the left hand.
 
 **Eating only while the command is held** (`use-hold.mjs`). The right button held still for 0.18 s
-eats; dragged, it turns the view and uses nothing; tapped on food, it says how. Let go before the bite
+(and three frames, so that a slow frame is not taken for a hold) eats; dragged, it turns the view and uses nothing; tapped on food, it says how. Let go before the bite
 and it comes back down uneaten. A press held on the food itself does the same. The buttons in the bag
 and the hint strip still take one mouthful. With anything in the hand, the idle moves are left out.
 
@@ -113,6 +113,10 @@ taken up, 3 to 30 ms (food held by an edge is the dearest: several holds are tri
 
 ## 6. What is left
 
+* In the whole city (one run, 4 to 10 frames a second) a bagel and a coffee were carried and the bagel
+  eaten as here, and a look round and a tap were seen to lift the bagel 15 cm, uneaten: one long frame
+  passed for a hold. That is put right and tested in node; the city was not run again after it. A hammer
+  and a tote were not seen there, only on the sheet.
 * The burger is held at both sides with the thumbs up, not tucked under it.
 * Several apples in one hand are the same loose heap as before, and one can overhang the palm.
 * In the first third of a second the arm is still on its way from the idle clip, whose own wrist is bent

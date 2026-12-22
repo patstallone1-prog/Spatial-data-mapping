@@ -124,13 +124,20 @@ test("a fork, a spoon and chopsticks stay in the hand all the way to the mouth, 
 });
 
 test("the right button: held still it is a use, dragged it is a look round, tapped it is a tap", () => {
-  const H = createUseHold(), hold = USE_HOLD.hold_s * 1000;
+  const U = createUseHold(), hold = USE_HOLD.hold_s * 1000;
+  // (Asked every frame, 60 a second, as the page does.)
+  let at = 0; const run = (to) => { let r = false; for (; at <= to; at += 1000 / 60) r = U.held(at); return r; };
+  const H = { ...U, down: (t, x, y) => { at = t; U.down(t, x, y); }, held: (t) => { run(t); return U.held(t); }, up: (t) => { run(t); return U.up(t); } };
   H.down(0, 100, 100); assert.equal(H.held(hold - 10), false); assert.equal(H.held(hold + 10), true); assert.equal(H.up(900), "held"); assert.equal(H.held(1000), false);
   // A drag, slow or quick, never eats, however long it goes on.
   H.down(2000, 100, 100); H.move(2050, 112, 100); assert.equal(H.held(2300), false); H.move(6000, 100, 100); assert.equal(H.held(6000), false); assert.equal(H.up(6100), "drag");
   // Once eating, the view can be turned.
   H.down(7000, 0, 0); H.move(7600, 300, 40); assert.equal(H.held(7700), true); H.up(7800);
   H.down(8000, 0, 0); assert.equal(H.up(8080), "tap"); assert.equal(H.busy(8100), true); assert.equal(H.busy(8400), false);
+  // One long frame (a slow machine): the drag or the release is read before it counts as held.
+  U.down(20000, 0, 0); assert.equal(U.held(20250), false); U.move(20260, 30, 0); assert.equal(U.held(20500), false); assert.equal(U.held(20750), false); assert.equal(U.up(20800), "drag");
+  U.down(21000, 0, 0); assert.equal(U.held(21250), false); assert.equal(U.up(21260), "tap");
+  U.down(22000, 0, 0); U.held(22250); U.held(22500); assert.equal(U.held(22750), true); assert.equal(U.up(22800), "held");
   // Its release lost (let go outside the window): the next move ends it.
   H.down(9000, 0, 0); assert.equal(H.held(9500), true); H.move(9600, 5, 5, false); assert.equal(H.held(9700), false);
   H.down(9900, 0, 0); H.cancel(9950); assert.equal(H.up(9960), null);
