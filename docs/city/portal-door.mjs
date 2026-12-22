@@ -20,6 +20,7 @@ const NTH = ["1", "2", "3"];
 const STYLE = `
 #city-portal{position:fixed;left:50%;bottom:calc(var(--city-under,72px) + 64px);transform:translateX(-50%);z-index:40;width:min(460px,calc(100vw - 32px));background:rgba(17,24,39,.94);color:#f3f4f6;
   border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;font:14px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+body:has(> #city-portal) :is(#city-top,#city-hints){visibility:hidden}
 #city-portal .where{font-size:12px;color:#a9b6c4;padding-right:32px}
 #city-portal h3{margin:2px 0 10px;font-size:16px;font-weight:650;padding-right:32px}
 #city-portal .way{display:flex;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;margin-top:8px;cursor:pointer}
@@ -31,7 +32,7 @@ const STYLE = `
 #city-portal .next{margin:10px 2px 0;font-size:12.5px;color:#c3ccd6}
 #city-portal .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden}#city-portal .bar i{display:block;height:100%;background:#2f6fe4}
 #city-portal .keys{margin:9px 2px 0;font-size:12px;color:#8f9baa}
-#city-portal .shut{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:13px;border:0;background:rgba(255,255,255,.1);color:inherit;font:16px/1 system-ui,sans-serif;cursor:pointer}
+#city-portal .shut{position:absolute;top:10px;right:10px;width:26px;height:26px;display:grid;place-items:center;padding:0;border-radius:13px;border:0;background:rgba(255,255,255,.1);color:inherit;font:16px/1 system-ui,sans-serif;cursor:pointer}
 `;
 
 //: What the card says of an offer: the ways in, each {id, title, sub, pay, off}, and the rung above
@@ -45,7 +46,7 @@ export function portalWays(R, offer, also = null) {
     if (o.shut) return { id, title: "Employee", sub: `No shift just now: ${/^(closed|shut)/i.test(o.shut) ? o.shut : `closed, ${o.shut}`}`, pay: null, off: true };
     if (o.barred) return { id, title: "Employee", sub: o.barred, pay: null, off: true };
     const how = o.step ? `A step up: you have the hours. ${kind.goes}` : o.held ? kind.goes : `${kind.goes}. No interview`;
-    return { id, title: `Employee: ${o.title}`, sub: o.leaves ? `${how}. You leave your job as ${o.leaves.title.toLowerCase()}${o.leaves.place ? ` at ${o.leaves.place}` : ""}` : how, pay: `${R.fmt(o.pay)}/h`, off: false };
+    return { id, title: `Employee: ${o.title}`, sub: o.leaves ? `${how}. You leave your job as ${o.leaves.title.toLowerCase()}${o.leaves.place ? ` at ${o.leaves.place.split(",")[0]}` : ""}` : how, pay: `${R.fmt(o.pay)}/h`, off: false };
   };
   ways.push(employee(offer, "employee"));
   if (also) ways.push(employee({ ...also, leaves: { title: offer.title } }, "game"));

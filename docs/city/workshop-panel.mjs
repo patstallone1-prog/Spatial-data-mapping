@@ -40,6 +40,7 @@ const STEP_VIEW = { talk: "overview", inspect: "left", diagnose: "overview", par
 const STYLE = `
 #city-bay{position:fixed;inset:0;z-index:31;background:#121d22;color:#eef2f0;font:14px/1.42 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;grid-template-rows:auto auto 1fr;user-select:none}
 #city-bay *{box-sizing:border-box}
+body:has(> #city-bay) :is(#city-top,#city-bar,#city-hints,#city-prompt){visibility:hidden}
 #city-bay button{font:inherit;color:inherit;background:#26383f;border:1px solid #3f585f;padding:7px 11px;border-radius:8px;cursor:pointer}
 #city-bay button:hover{border-color:#f1c46b}#city-bay button:focus-visible{outline:2px solid #f1c46b;outline-offset:1px}
 #city-bay .primary{background:#f1c46b;color:#162127;border-color:#f1c46b;font-weight:650}

@@ -2411,7 +2411,7 @@ diffuseColor.rgb *= kbCloth;`);
   const cityWorld = () => world || view;
   //: What you would be in at ``place`` as an employee, or null where its door has no question.
   const portalOffer = (place) => (place && self() ? cityWorld()?.workOffer?.(myId, placeArg(place)) || null : null);
-  //: Whether the job you hold is worked in its place's own game (asked every frame: kept by job).
+  //: Whether the job you hold is worked in its place's own game (asked several times a second: kept by job).
   let portalJobKey = "", portalJobIs = false;
   function portalJob(p = self()) {
     if (!p?.job) return false;
@@ -2427,7 +2427,7 @@ diffuseColor.rgb *= kbCloth;`);
   function goInto(place, customer) {
     const offer = portalOffer(place);
     if (!offer) return customer();
-    const also = offer.kind === "room" && !offer.held ? null : offer.kind === "room" && !cityWorld().bizAt(place.id) ? cityWorld().workOffer(myId, placeArg(place), { game: true }) : null;
+    const also = offer.kind === "room" && !cityWorld().bizAt(place.id) ? cityWorld().workOffer(myId, placeArg(place), { game: true }) : null;
     portal().ask(placeName(place) || address(place.name) || "This place", offer, also, { customer: () => { customerAt = String(place.id); customer(); }, employee: () => startShift(place), game: () => startShift(place, { game: true }) });
     return true;
   }

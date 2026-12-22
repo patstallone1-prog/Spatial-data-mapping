@@ -7,7 +7,7 @@
 
 import { button, figure, group, h, header, note, row, segments } from "./ui.mjs";
 import { assetBook } from "./assets-book.mjs";
-import { familyName, hoursAll, hoursText, jobBoard, nextMilestone, nextRung, rungOf } from "../careers.mjs";
+import { bestRung, familyName, hoursAll, hoursText, jobBoard, nextMilestone, nextRung, rungOf } from "../careers.mjs";
 import { metresText } from "./routes.mjs";
 
 const TABS = [["owned", "Owned"], ["job", "Your job"], ["jobs", "Jobs"]];
@@ -92,10 +92,12 @@ export function createApp(phone) {
       h("div", { style: "display:flex;gap:16px" }, figure(`${fmt(j.pay)}/h`, "Pay"), figure(p.clocked ? "On shift" : "Off", "Now", p.clocked ? "good" : ""))));
     // The next rung in this line: what it pays and how far off it is (one your hours reach already
     // is yours the next time you go in).
-    const up = j.business ? null : nextRung(api.R, career, j.role), now = rungOf(api.R, j);
+    const up = j.business ? null : nextRung(api.R, career, j.role), now = rungOf(api.R, j), best = j.business ? null : bestRung(api.R, career, j.role);
     const rel = api.status().reliability;
     body.append(group("The work", row("Shifts", clockText(spec.shifts)), row("Days", days(spec)), rel ? row("Shifts worked", `${rel.shifts}, ${rel.on_time} on time`) : null, row("Distance", metresText(d)),
       p.clocked?.task ? row("Now", p.clocked.task.label) : null));
+    if (best && best.pay > now.pay) body.append(h("div", { className: "pcard" }, h("div", { style: "display:flex;justify-content:space-between;gap:10px" }, h("b", {}, `You have the hours: ${best.title}`), h("b", { style: "color:#30d158" }, `${fmt(Math.max(best.pay, j.pay))}/h`)),
+      h("div", { className: "pnote", style: "margin:2px 0 0" }, "Yours the next time you start work here.")));
     if (up && up.rung.pay > now.pay) body.append(h("div", { className: "pcard" }, h("div", { style: "display:flex;justify-content:space-between;gap:10px" }, h("b", {}, `Next: ${up.rung.title}`), h("b", { style: "color:#30d158" }, `${fmt(up.rung.pay)}/h`)),
       h("div", { className: "pnote", style: "margin:2px 0 0" }, `${hoursText(up.unmet.have)} of ${up.unmet.need} hours of ${up.unmet.what}`), meter(up.unmet.have / up.unmet.need)));
     body.append(...hoursCard(career));
@@ -119,7 +121,7 @@ export function createApp(phone) {
       h("div", { style: `font-size:14px;color:${o.qualifies ? "#c7c7cc" : "#ff9f0a"}` }, o.qualifies || o.need ? `${o.qualifies ? "✓ " : ""}${asks}` : "", !o.qualifies && o.need ? meter(o.need.have / o.need.hours) : null),
       !o.qualifies && !o.need ? h("div", { style: "font-size:14px;color:#ff9f0a" }, o.why) : null,
       o.fit.length && o.qualifies ? h("div", { style: "font-size:14px;color:#64d2ff;margin-top:2px" }, o.fit.join(" · ")) : null,
-      o.start && o.portal ? h("div", { style: "font-size:14px;color:#c7c7cc;margin-top:4px" }, `You could start there now as ${o.start.title.toLowerCase()}, ${fmt(o.start.pay)}/h.`) : null,
+      o.start && o.portal ? h("div", { style: "font-size:14px;color:#c7c7cc;margin-top:4px" }, `${o.qualifies ? "Your hours start you there as" : "You could start there now as"} ${o.start.title.toLowerCase()}, ${fmt(o.start.pay)}/h.`) : null,
       h("div", { className: "pnote", style: "margin:4px 0 8px" }, !o.qualifies && !(o.start && o.portal) ? "" : o.portal ? "Go in at its door as an employee to start." : near ? "You are here: start when you like." : "Go there, and start from here or the door."),
       h("div", { style: "display:flex;gap:8px;align-items:center" }, o.yours ? h("span", { className: "pnote", style: "margin:0" }, "Your job") : start,
         button("Show on the map", () => phone.show("maps", { focus: { x: o.place.x, z: o.place.z, label: `${o.title} at ${o.label}`, kind: "job" } }), start ? "pill" : "pill primary")));

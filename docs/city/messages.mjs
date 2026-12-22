@@ -285,7 +285,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         t.kind = "boss"; t.tag = "Boss"; t.data.status = "hired";
         p.job.boss = t.id;
         // (A thread that was an application once is the boss's from here, and starts again.)
-        if (!t.msgs.length || t.data.applied) { delete t.data.applied; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.welcome, { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name || "the shop" }) }); }
+        if (!t.msgs.length || t.data.applied) { delete t.data.applied; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.welcome, { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name?.split(",")[0] || "the shop" }) }); }
       }
       const d = t.data, soon = p.clocked ? null : startWithin(this, p.job, HOUR);
       if (soon && d.reminded !== soon) {
