@@ -725,6 +725,9 @@ def test_ground_cover_is_clipped_off_the_carriageway() -> None:
     body = _extract("ringGeometry", js)
     assert "clipToRoad" in body, "ring geometry no longer has a carriageway clip"
     assert "insideCarriageway" in body, "the clip does not consult the carriageway"
+    # Paving that only straddles the edge is left for the fine cut (recutGroundOffRoads): dropped
+    # here three metres at a time, it left teeth of bare ground down both sides of an alley.
+    assert "(ra + rb + rc) >= (slabs ? 3 : 2)" in body
     # And it is on by default, because the caller that forgets is the one that puts a garden in
     # the road.
     assert re.search(r"function ringGeometry\(rings, y, clipToRoad = true, excludeAt = null, slabs = false\)", js)

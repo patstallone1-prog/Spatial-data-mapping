@@ -1558,7 +1558,9 @@ function ringGeometry(rings, y, clipToRoad = true, excludeAt = null, slabs = fal
           const ca = Math.hypot(gx(c) - gx(a), gy(c) - gy(a));
           const longest = Math.max(ab, bc, ca);
           if (agree || longest < RING_CLIP_M) {
-            if (!(centre && (ra + rb + rc) >= 2)) kept.push(a, b, c);
+            // (Paving that straddles the edge is kept: recutGroundOffRoads trims it to a hand's
+            // breadth. Dropped here, 3 m at a time, it left teeth of bare ground down an alley.)
+            if (!(centre && (ra + rb + rc) >= (slabs ? 3 : 2))) kept.push(a, b, c);
             continue;
           }
           if (longest === ab) { const m = cutAt(a, b); stack.push(a, m, c, m, b, c); }

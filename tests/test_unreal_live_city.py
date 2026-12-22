@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -240,3 +241,29 @@ def test_the_frames_agree_page_metres_to_unreal_centimetres():
     assert apply_world_changes.to_ue(1.5, 2.0, -2.25) == (150.0, -225.0, 200.0)
     serve = (ROOT / "server/live/serve.mjs").read_text()
     assert "x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null" in serve
+
+
+def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tmp_path):
+    """The pickup's tyres came in the same part as its rims: polished metal, they were white."""
+    if not (ROOT / "tools/unreal/node_modules/@gltf-transform").exists():
+        pytest.skip("needs tools/unreal's node packages")
+    files = [ROOT / f"docs/city/models/cars/{name}-full.glb" for name in ("frontier", "civic")]
+    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), *map(str, files)], check=True, capture_output=True)
+
+    def parts(path):
+        data = path.read_bytes()
+        gltf = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+        found = {}
+        for mesh in gltf["meshes"]:
+            for part in mesh["primitives"]:
+                name = gltf["materials"][part["material"]]["name"]
+                found[name] = found.get(name, 0) + gltf["accessors"][part["indices"]]["count"] // 3
+        return found
+
+    before, after = parts(files[0]), parts(tmp_path / files[0].name)
+    assert after["tyre-black"] > 4000 and after["metal"] + after["tyre-black"] == before["metal"]
+    # (A car with tyres of its own keeps them: what is black in its metal is trim.)
+    civic = parts(tmp_path / files[1].name)
+    assert "tyre-black" not in civic and civic["trim-black"] > 0 and civic["tyre"] == parts(files[1])["tyre"]
+    setup = load(monkeypatch, types.SimpleNamespace())
+    assert setup.part_kind("tyre-black") == "tyre" and setup.part_kind("trim-black") == "trim"

@@ -2479,7 +2479,7 @@ registerLazyLayer("waterworks", async () => {
     ground:(x,z)=>groundLiftAt(x,z), roadTop:ROAD_TOP_M, kerbH:renderedKerbHeight(null),
     kerb:(x,z,reach)=>nearestKerbAt(x,z,reach), onRoad:(x,z,slack=0.4)=>insideCarriageway(x,z,slack),
     wet:(x,z)=>mappedWaterAt(x,z)===true, kerbSegments, inArea, headset:HEADSET, postNear:kerbPostNear,
-    gutterSeen:gutterInPhotograph});
+    gutterSeen:gutterInPhotograph, kerbLow:(x,z)=>window.kerbsideKerbLowAt(x,z)!==null});
   // (Its gutter round an island that is not there, cut: docs/134, module 18.)
   try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
   groups.furniture.add(group);

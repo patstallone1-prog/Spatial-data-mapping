@@ -275,12 +275,12 @@ export function gutterRuns(kerbed, { fill = 9, least = 5 } = {}) {
 export function buildWaterworks(THREE, tiles, {
   place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad = () => false, postNear = () => false,
   wet = () => false, kerbSegments = () => [], inArea = () => true, document: doc = globalThis.document,
-  headset = false, gutterSeen = () => true,
+  headset = false, gutterSeen = () => true, kerbLow = () => false,
 } = {}) {
   const group = new THREE.Group();
   group.name = "waterworks";
   const routesOf = new Map();
-  const counts = { gutter_dishes: 0, drains_in_gutter: 0, streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
+  const counts = { gutter_dishes: 0, drains_in_gutter: 0, drains_at_ramps: 0, streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
     clarifiers: 0, digesters: 0, basins: 0, plants: 0, underground: 0 };
   const forms = {};
   const near = [];
@@ -552,6 +552,12 @@ export function buildWaterworks(THREE, tiles, {
     route?.to && `drains to ${route.to}`].filter(Boolean).join(" · ");
   const tag = (matrix, text) => Object.assign(matrix, { basis: text });
   for (const { d, tile, seat } of seats) {
+    // Where the kerb is let down -- a crossing's ramp, a driveway -- it has no face to open: the
+    // city sets a grate alone there. (Drawn with its mouth, it was a black box across the ramp.)
+    const low = Boolean(seat.atKerb && kerbLow(seat.kx + seat.nx * 0.1, seat.kz + seat.nz * 0.1));
+    if (low) counts.drains_at_ramps += 1;
+    // (One that was all mouth sat on the kerb's line: its grate goes in the gutter.)
+    if (low && d.f === "curb_opening") Object.assign(seat, seatDrain("curb_grate", seat.kx, seat.kz, { ...seat, x: seat.kx, z: seat.kz }));
     const yaw = Math.atan2(-seat.az, seat.ax);
     const road = level(seat.x, seat.z) + roadTop;
     // On a gutter that was laid, the drain is in the channel: its flow line dished to it.
@@ -561,15 +567,15 @@ export function buildWaterworks(THREE, tiles, {
     counts.drains += 1;
     const route = routeText(d, tile), basis = basisText(d, route);
     near.push({ x: seat.x, z: seat.z, kind: "drain", form: d.f, id: d.id, system: d.s, route });
-    if (seat.atKerb && (d.f === "curb_grate" || d.f === "curb_opening")) {
+    if (!low && seat.atKerb && (d.f === "curb_grate" || d.f === "curb_opening")) {
       // The opening in the kerb face, and the angle iron over it.
       // The kerb the page drew may stand a little either side of its kerb line, so the dark
       // opening runs from behind the face to just in front of it: it reads as the mouth in
       // the kerb face whichever way the face sits.
       // (On a pan the mouth reaches down to the dished flow line under the road's top.)
-      const deep = SIZE.openingDeep + 0.14, low = onPan ? flowLine : 0;
+      const deep = SIZE.openingDeep + 0.14, down = onPan ? flowLine : 0;
       const fx = seat.kx + seat.nx * (SIZE.openingDeep - deep / 2), fz = seat.kz + seat.nz * (SIZE.openingDeep - deep / 2);
-      placed.slot.push(tag(pose(fx, road + (SIZE.openingH - low) / 2 + 0.004, fz, yaw, SIZE.curbOpening, SIZE.openingH + low, deep), basis));
+      placed.slot.push(tag(pose(fx, road + (SIZE.openingH - down) / 2 + 0.004, fz, yaw, SIZE.curbOpening, SIZE.openingH + down, deep), basis));
       placed.lip.push(pose(seat.kx - seat.nx * 0.14, road + SIZE.openingH + 0.012, seat.kz - seat.nz * 0.14, yaw,
         SIZE.curbOpening + 0.06, 0.02, 0.025));
       // The dished apron the gutter falls into, round the inlet.
@@ -599,7 +605,7 @@ export function buildWaterworks(THREE, tiles, {
         }
       }
     }
-    if (d.f === "curb_opening") continue;
+    if (d.f === "curb_opening" && !low) continue;
     // A grate in a laid gutter lies in the dish, at the pan's depth under its middle.
     const grateDeep = gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m);
     const sunk = onPan && d.f !== "round_grate" && d.f !== "trench";
