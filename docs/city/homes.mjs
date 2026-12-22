@@ -121,6 +121,7 @@ export function installHomes(CityWorld, CityError) {
     if (home) {
       if (p.lease) this.endLease(p, "moved");
       this.letHome(p, home);
+      p.sent_home = this.now;
     }
     this.log("chose_start", { player: pid, goal });
     return { goal, home: p.home, placed: Boolean(home), rent: p.lease?.rent ?? null, next: p.lease?.next ?? null, traits: home?.traits || null, neighbourhood: home?.hood.name || null };
@@ -361,7 +362,8 @@ export function installHomes(CityWorld, CityError) {
   };
   //: Everything on you gone: the inventory but the clothes you are in, and your cash. What is at home
   //: is safe, and so is the Kerbcard.
-  W.loseAll = function (p, why) { return { lost: this.loseOnHand(p), lost_cash: this.loseCash(p, why) }; };
+  // (And put back outside their home: guard.mjs lets them be there at once.)
+  W.loseAll = function (p, why) { p.sent_home = this.now; return { lost: this.loseOnHand(p), lost_cash: this.loseCash(p, why) }; };
   const die = W.die;
   W.die = function (p, cause) {
     const out = die.call(this, p, cause);

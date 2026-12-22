@@ -91,7 +91,7 @@ import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
-import { HOMES_CSS, homesPanels } from "./homes-panels.mjs";
+import { HOMES_CSS, homesPanels, outsideDoor } from "./homes-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
@@ -2398,7 +2398,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: Your home: what you came for, its rent, what you keep there (homes-panels.mjs).
   let homesUI = null;
   const homesUi = () => (homesUI ||= homesPanels({ R, h, el, notify, send, self, me, now: gameNow, getView: () => view, placeArg, places: () => district.places || [], isShop: (x) => storesAt(R, x.keys).length > 0,
-    address, storyCard, openSide, drawSide, startNav, insideId: () => ctx.insideFitted?.() ?? null, synced: () => syncSlots(true),
+    address, storyCard, openSide, drawSide, startNav, standAtHome, insideId: () => ctx.insideFitted?.() ?? null, synced: () => syncSlots(true),
     openHomes: () => { if (side?.kind !== "online") openSide("online"); side.cat = "homes"; side.homeKind = "rent"; drawSide(); },
     // (A page opened by a test, straight into the streets, is not asked: ?ask=1 asks it.)
     unasked: typeof location !== "undefined" && /[?&]home=0(&|$)/.test(location.search) && !/[?&]ask=1(&|$)/.test(location.search) }));
@@ -4118,22 +4118,45 @@ diffuseColor.rgb *= kbCloth;`);
     cityRoomAt = performance.now();
     ctx.joinCityRoom(self().name);
   }
-  //: The home you own is where you start (the page reads this at its next load, when you have
-  //: chosen no spawn point of your own): kept as its door's place on the map, and dropped when
-  //: you no longer own one.
+  //: Right outside your home, owned or rented: a step from its door on the street side, your back to
+  //: it ({x, z, yaw, home}); null with no home, or none in the part of the city that is built. Where
+  //: you start, and where you are put back when you are wasted or arrested (docs/151).
+  function homeSpot() {
+    const p = self();
+    if (!p?.home) return null;
+    const pl = p.home.building ? district.placeById?.get(String(p.home.building)) || (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
+    return outsideDoor(pl?.door || pl?.front, p.home) || (Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z, yaw: null, home: p.home } : null);
+  }
+  //: Kept for the page's next load, which reads it before the city is up (module 28 HOME_SPAWN_KEY).
   let homeSpawnKept;
   function homeSpawn() {
     const p = self();
     if (!p || !view) return;
-    // Your home, owned or rented: where you live is where you start.
-    const owned = Boolean(p.home && (p.home.building || Number.isFinite(p.home.x)));
-    const pl = owned ? (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
-    const at = owned ? (pl?.door ? { x: pl.door.x, z: pl.door.z } : Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z } : null) : null;
-    const [lon, lat] = at ? ctx.toLonLat(at.x, at.z) : [null, null];
-    const next = at ? JSON.stringify({ lon: +lon.toFixed(7), lat: +lat.toFixed(7), label: address(p.home.address || pl?.name) || p.home.label || null }) : null;
+    const at = homeSpot(), [lon, lat] = at ? ctx.toLonLat(at.x, at.z) : [null, null];
+    const next = at ? JSON.stringify({ lon: +lon.toFixed(7), lat: +lat.toFixed(7), label: address(p.home.address) || p.home.label || null, ...(at.yaw === null ? {} : { yaw: +(at.yaw + Math.PI).toFixed(3) }) }) : null;
     if (next === homeSpawnKept) return;
     homeSpawnKept = next;
     try { if (next) localStorage.setItem("kerbside:home-spawn", next); else if (online.state !== "connecting") localStorage.removeItem("kerbside:home-spawn"); } catch { /* private mode */ }
+  }
+  //: Put outside your home now.
+  function standAtHome() {
+    const at = homeSpot();
+    if (!at || at.yaw === null || car.active || car.riding || transit.ride || shop.place) return false;
+    ctx.placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
+    cityStart = { x: at.x, z: at.z };
+    return true;
+  }
+  //: Come into the city: outside your home, where the page did not know it as it loaded (a new
+  //: device, or a home you moved to elsewhere). Once for each set of books, and never once you have
+  //: walked off.
+  let startedAs = null;
+  function startAtHome() {
+    const books = `${online.state}:${myId}`;
+    if (startedAs === books || online.state === "connecting" || !cityStart || !self()?.home || ctx.cityMode?.() === false) return;
+    const at = homeSpot(), here = me();
+    if (!at || at.yaw === null) return;
+    startedAs = books;
+    if (Math.hypot(here.x - cityStart.x, here.z - cityStart.z) < 2 && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
   }
   //: How fast the bars let you walk: slowed when spent; Shift sprints while stamina lasts.
   function walkFactorNow() {
@@ -9038,6 +9061,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepTaxi(dt);
     stepPatrol(dt, now);
     cityStart ||= { x: me().x, z: me().z };
+    startAtHome();
     if (!court.active) police.frame(dt);
     court.frame(dt);
     // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
@@ -9203,10 +9227,8 @@ diffuseColor.rgb *= kbCloth;`);
     kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,
     groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     homeAt: () => {
-      const p = self(), owned = Boolean(p?.home && (p.home.building || Number.isFinite(p.home.x)));
-      const pl = owned ? (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
-      const at = owned ? (pl?.door ? { x: pl.door.x, z: pl.door.z } : Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z } : null) : null;
-      return at ? { ...at, label: "home" } : { ...(cityStart || { x: me().x, z: me().z }), label: "at your spawn point" };
+      const at = homeSpot();
+      return at ? { ...at, yaw: at.yaw ?? 0, label: "home" } : { ...(cityStart || { x: me().x, z: me().z }), label: "at your spawn point" };
     } });
   // A hearing of yours at the courthouse: brought there by the link in your summons, the case
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
@@ -11662,8 +11684,7 @@ ${HOMES_CSS}
   async function deathMoment(d) {
     await heldMoment("fatal", "Fatal", 2800, () => {
       exitAll();
-      const at = cityStart || { x: me().x, z: me().z };
-      ctx.moveAvatarTo(at.x, at.z, true);
+      if (!standAtHome()) { const at = cityStart || { x: me().x, z: me().z }; ctx.moveAvatarTo(at.x, at.z, true); }
       ctx.avatarVisible(true);
     });
     const big = el("span", "big", `−${R.fmt(d.fee || 0)}`);

@@ -46,6 +46,13 @@ away would lose you your home, so **no deadline runs while you are away**, and o
 days of an absence count toward the next month's rent. "Away" is three game hours since you were
 last here. A mortgage keeps the same clock.
 
+## Where you start
+
+In City mode you start right outside your home, rented or owned: a step from its door, facing the
+street. A newcomer is put there as soon as they are given one. It is also where you are put back when you
+are wasted or arrested. It comes before a spawn point you chose, which is Explore's (and City's, for
+someone with no home there).
+
 ## What is kept, and what is lost
 
 - **At home** (put away there, put up, or set down inside): safe, always. It is yours to take back

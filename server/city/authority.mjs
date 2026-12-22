@@ -225,7 +225,7 @@ export class CityAuthority {
       let result;
       try {
         rate(srv, pid, real);
-        const here = position(this.canon, srv, pid, clean.at, real);
+        const here = position(this.canon, srv, pid, clean.at, real, world.players.get(pid));
         const canonical = INTERIOR_COMMANDS.has(command)?prepareInterior(world,this.canon,srv,pid,command,{...clean,at:here}):this.canon.canonical(command, { ...clean, at: here }, { week: Math.floor(world.time.day / 7), time:world.time });
         result = world.submit(pid, command, eligible(world, this.canon, srv, pid, command, canonical, here));
         clean = { ...clean, at: here };
