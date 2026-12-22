@@ -86,7 +86,7 @@ def apply_actions(actions: list[dict]) -> dict:  # pragma: no cover - runs in th
         raise RuntimeError("apply_actions runs inside the Unreal editor")
     subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import streaming_setup  # noqa: PLC0415 -- a World Partition map loads no cell by itself
+    import streaming_setup  # a World Partition map loads no cell by itself
     streaming_setup.load_everything()
     actors = subsystem.get_all_level_actors()
     counts: dict[str, int] = {}

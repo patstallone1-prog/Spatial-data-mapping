@@ -1369,6 +1369,7 @@ function updateDoors(dt) {
   pumpHomeDecals();
   pumpFrontPlanters();
   updateHomeShells(x, z);
+  if (typeof updatePaintedFrames === "function") updatePaintedFrames(x, z);
   updateShellGlass();
   for (const door of doorsShown) {
     // A door whose leaf was taken off its hinge (a window let go beside this one empties its

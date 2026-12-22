@@ -309,7 +309,7 @@ function facadeTexture() {
 let PANE_SINK = null;
 function pane(ctx, x, y, w, h, lit, seed, options = {}) {
   // (An arched head's corners are wall: only the pane below the arch's spring is marked whole.)
-  PANE_SINK?.push([x, options.arched ? y + w * 0.3 : y, w, options.arched ? h - w * 0.3 : h, lit]);
+  PANE_SINK?.push([x, options.arched ? y + w * 0.3 : y, w, options.arched ? h - w * 0.3 : h, lit, { x, y, w, h, bars: options.bars, arched: options.arched }]);
   ctx.fillStyle = "rgba(0,0,0,0.30)";
   ctx.fillRect(x - 2, y - 2, w + 4, h + 4);                  // the reveal
   const glass = ctx.createLinearGradient(0, y, 0, y + h);
