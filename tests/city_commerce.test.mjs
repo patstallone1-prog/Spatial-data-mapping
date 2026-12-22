@@ -3,6 +3,7 @@
 // outcomes.mjs, resale.mjs, commerce.mjs). The acceptance examples of the plan's section 7 are
 // each a test here.
 
+import { carried } from "../docs/city/inventory.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -300,6 +301,8 @@ test("consignment sells for you, less the shop's share, or comes back to collect
   w.ledger.check();
 });
 
+//: What Ana carries put down (docs/148: one load in the hands at a time).
+function free(w) { const p = w.players.get("ana"), l = carried(R, p.inventory)[0]; if (l) assert.ok(w.submit("ana", "drop", { item: l.item, all: true }).ok); }
 test("uses: read, put up at home (it rests you better), give, cook, freshen up, fill and drink, light, charge, lock, take apart", () => {
   const w = world();
   w.players.get("ana").home = { room: "room:h", building: "h", x: 0, z: 0, paid_until: NOON + 7 * 86_400_000 };
@@ -308,21 +311,22 @@ test("uses: read, put up at home (it rests you better), give, cook, freshen up, 
   const rd = w.submit("ana", "apply", { item: "book", verb: "read" });
   assert.ok(rd.ok && rd.first && rd.reading > 0, rd.error);
   assert.equal(w.submit("ana", "apply", { item: "book", verb: "read" }).first, false, "read again: less from it");
-  buy(w, "ana", "lamp", ["shop:home"]); buy(w, "ana", "house_plant", ["shop:home"]);
+  free(w); buy(w, "ana", "lamp", ["shop:home"]);
   assert.ok(w.submit("ana", "apply", { item: "lamp", verb: "place" }).ok);
+  buy(w, "ana", "house_plant", ["shop:home"]);
   const pl = w.submit("ana", "apply", { item: "house_plant", verb: "place" });
   assert.ok(pl.comfort.rest_bonus > 0);
   assert.equal(comfortOf(R, ["lamp", "lamp"]).points, comfortOf(R, ["lamp"]).points, "two lamps light a room no better than one");
-  buy(w, "ana", "bouquet", ["shop:florist"]);
+  free(w); buy(w, "ana", "bouquet", ["shop:florist"]);
   assert.equal(w.submit("ana", "apply", { item: "bouquet", verb: "gift" }).ok, false, "to whom?");
   const gift = w.submit("ana", "apply", { item: "bouquet", verb: "gift", npc: { id: "npc:7", name: "Lee", x: 1, z: 0 } });
   assert.ok(gift.ok && w.rapportOf("ana", "npc:7") > 0, gift.error);
-  buy(w, "ana", "dry_pasta", ["shop:grocery"]); buy(w, "ana", "vegetables", ["shop:grocery"]);
+  free(w); buy(w, "ana", "dry_pasta", ["shop:grocery"]); buy(w, "ana", "vegetables", ["shop:grocery"]);
   const cook = w.submit("ana", "apply", { item: "dry_pasta", verb: "cook" });
   assert.ok(cook.ok && p.inventory.pasta_dish === 2 && !p.inventory.dry_pasta, cook.error);
   buy(w, "ana", "toothpaste", ["shop:grocery"]);
   assert.ok(w.submit("ana", "apply", { item: "toothpaste", verb: "groom" }).ok && p.fresh_until > NOON);
-  buy(w, "ana", "bucket", ["shop:hardware"]);
+  free(w); buy(w, "ana", "bucket", ["shop:hardware"]);
   assert.ok(w.submit("ana", "apply", { item: "bucket", verb: "fill" }).ok, "filled at home");
   const drink = w.submit("ana", "apply", { item: "bucket", verb: "drink_fill" });
   assert.ok(drink.ok, drink.error);
@@ -339,7 +343,7 @@ test("uses: read, put up at home (it rests you better), give, cook, freshen up, 
   const ch = w.submit("ana", "apply", { item: "batteries", verb: "charge", device: "flashlight" });
   assert.ok(ch.ok && ch.charge === 1, ch.error);
   assert.ok(w.submit("ana", "apply", { item: "flashlight", verb: "light" }).lit);
-  buy(w, "ana", "small_table", ["shop:home"]);
+  free(w); buy(w, "ana", "small_table", ["shop:home"]);
   assert.equal(w.submit("ana", "apply", { item: "small_table", verb: "disassemble" }).ok, false, "needs a tool");
   buy(w, "ana", "hammer", ["shop:hardware"]);
   const apart = w.submit("ana", "apply", { item: "small_table", verb: "disassemble" });

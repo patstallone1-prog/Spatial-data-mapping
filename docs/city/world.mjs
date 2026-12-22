@@ -25,7 +25,7 @@ import { RESPONSE, injuryAt, instinct } from "./hit-reaction.mjs";
 import { temperamentOf } from "./temperament.mjs";
 import { CRASH, PANES, damageLevel, impactOn } from "./crash.mjs";
 import { canLift, swingOf, throwOf } from "./handling.mjs";
-import { SLOTS, STACK, slotsUsed } from "./inventory.mjs";
+import { canTake, carried, carriedText } from "./inventory.mjs";
 import { ENTERPRISE_COMMANDS, chargeClass, installEnterprise } from "./enterprise.mjs";
 import { MESSAGE_COMMANDS, installMessages } from "./messages.mjs";
 import { COMMERCE_COMMANDS, installCommerce } from "./commerce.mjs";
@@ -78,6 +78,8 @@ const LABOUR = { dig: { stamina: 0.8, tool: "shovel" }, carve: { stamina: 0.15, 
   //: Setting a nail on the wood by hand, point first, ready for the hammer (a click with nails in the hand).
   set_nail: { stamina: 0.02, tool: null } };
 //: How far from where you stand you can set a thing down (m).
+//: How far (m) a thing let go of may roll or fall from where it was let go, and how long after (ms) it is told.
+const SETTLE = { reach_m: 12, ms: 60_000 };
 const PLACE_REACH_M = 2.5;
 const NAILS_PER_BOX = 50;
 //: A hurt resident treated out of sight (cmd_npc_treated): out of view for ``unseen_ms`` and more
@@ -145,13 +147,38 @@ export class CityWorld {
     try {
       const result = { ok: true, ...(fn.call(this, pid, args) || {}) };
       const p = this.players.get(pid);
-      if (p) handsCheck(p);
+      if (p) { handsCheck(p); const fell = this.settleHands(p); if (fell.length) result.fell = fell; }
       return result;
     }
     catch (error) {
       if (error instanceof CityError || error instanceof LedgerError || error instanceof PropertyError) return { ok: false, error: error.message };
       throw error;
     }
+  }
+
+  //: Can you take it up as well as what you have (inventory.mjs canTake)? Throws why not; else whether
+  //: what you carry is then in a bag.
+  takeUp(p, item, qty = 1, opts = {}) {
+    const t = canTake(this.R, p, item, qty, opts);
+    if (!t.ok) throw new CityError(t.reason);
+    p.bag = t.bag || null;
+    return t;
+  }
+  //: After any command: hands that carry something hold nothing out of the inventory as well; and
+  //: what came to you with no bag to carry it in (a box unpacked, a thing taken apart) is at your
+  //: feet, all but what is in your hands. Returns what was put down so: [item].
+  settleHands(p) {
+    if (!p.inventory) return [];
+    const load = carried(this.R, p.inventory), fell = [];
+    if (load.reduce((n, l) => n + l.qty, 0) <= 1) p.bag = null;
+    if (!load.length) return fell;
+    // (Which of it is held is then asked for -- cmd_hold: a meal on its table is in neither hand.)
+    if (p.hands && !load.some((l) => l.item === p.hands)) p.hands = null;
+    if (load.length > 1 && !p.bag) {
+      if (p.x === undefined) p.bag = true;
+      else for (const l of load) if (l.item !== (p.hands || load[0].item) && !this.R.items[l.item].parcel) { this.cmd_drop(p.id, { item: l.item, qty: l.qty }); fell.push(l.item); }
+    }
+    return fell;
   }
 
   // ---- arriving -------------------------------------------------------------------------------
@@ -321,6 +348,7 @@ export class CityWorld {
     if (!consumed) {
       const c = this.carry(p);
       if (c.kg + (spec.kg || 0) * qty > c.capacity) throw new CityError(`too heavy to carry: ${c.kg} of ${c.capacity} kg already (strength carries more)`);
+      this.takeUp(p, item, qty, { till: true });
     }
     const here = this.where(p);
     const price = spec.price * qty;
@@ -373,7 +401,7 @@ export class CityWorld {
     if (!to || !Number.isFinite(to.x) || !Number.isFinite(to.z)) throw new CityError("throw where?");
     // No further than the throw goes (with a little slack for a slope).
     const d = p.x === undefined ? 0 : Math.hypot(to.x - p.x, to.z - p.z);
-    if (d > t.range * 1.3 + 2) to = { x: p.x + (to.x - p.x) * (t.range / d), z: p.z + (to.z - p.z) * (t.range / d) };
+    if (d > t.range * 1.3 + 2) to = { y: to.y, x: p.x + (to.x - p.x) * (t.range / d), z: p.z + (to.z - p.z) * (t.range / d) };
     take(p.inventory, item, 1); handsCheck(p);
     for (const slot of Object.keys(p.worn)) if (p.worn[slot] === item && !p.inventory[item]) p.worn[slot] = null;
     p.vitals = { ...p.vitals, stamina: Math.max(0, p.vitals.stamina - (0.3 + t.energy / 300)) };
@@ -381,7 +409,7 @@ export class CityWorld {
     const landed = t.lands === "whole" ? item : t.lands === "breaks" ? t.breaksTo : null;
     if (landed && this.R.items[landed]) {
       const id = this.id("item");
-      this.items.set(id, { id, item: landed, qty: 1, x: to.x, z: to.z, by: pid, at: this.now });
+      this.items.set(id, { id, item: landed, qty: 1, x: to.x, z: to.z, ...(Number.isFinite(to.y) ? { y: +to.y } : {}), by: pid, at: this.now });
       if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
       out.dropped = id; out.landed = landed;
     }
@@ -415,26 +443,33 @@ export class CityWorld {
       }
     }
     this.stockCheck(place, lines);
-    const after = { ...p.inventory };
-    for (const l of lines) if (!this.R.items[l.item].service) after[l.item] = (after[l.item] || 0) + l.qty;
     const c = this.carry(p);
     const bagged = overflow === "bag" ? {} : null;
     if (bagged) {
-      // One at a time into your inventory while there is room and you can carry it; the rest in bags.
+      // One at a time into your inventory, or the bag in your hands, while there is room and you can
+      // carry it; the rest (what is too big for a bag, too) is left at the door.
       const into = { ...p.inventory };
-      let carried = c.kg;
+      let kgNow = c.kg, bag = p.bag;
       for (const l of lines) {
         const spec = this.R.items[l.item];
         if (spec.service) continue;
         for (let k = 0; k < l.qty; k += 1) {
           const next = { ...into, [l.item]: (into[l.item] || 0) + 1 };
-          if (slotsUsed(next) <= SLOTS && carried + (spec.kg || 0) <= c.capacity) { into[l.item] = next[l.item]; carried += spec.kg || 0; }
+          const t = canTake(this.R, { inventory: into, bag }, l.item, 1, { till: true });
+          if (t.ok && kgNow + (spec.kg || 0) <= c.capacity) { into[l.item] = next[l.item]; kgNow += spec.kg || 0; bag = t.bag; }
           else bagged[l.item] = (bagged[l.item] || 0) + 1;
         }
       }
     } else {
-      if (slotsUsed(after) > SLOTS) throw new CityError(`no room in your inventory for it all: ${SLOTS} slots of up to ${STACK} each`);
       if (c.kg + kg > c.capacity) throw new CityError(`too heavy to carry it all: ${c.kg} of ${c.capacity} kg already, and the basket is ${Math.round(kg * 10) / 10} kg`);
+      const into = { ...p.inventory };
+      let bag = p.bag;
+      for (const l of lines) {
+        if (this.R.items[l.item].service) continue;
+        const t = canTake(this.R, { inventory: into, bag }, l.item, l.qty, { till: true });
+        if (!t.ok) throw new CityError(t.reason);
+        into[l.item] = (into[l.item] || 0) + l.qty; bag = t.bag;
+      }
     }
     const balance = this.ledger.balance(p.account);
     if (balance < price + tax) throw new CityError(`not enough credits: the total is ${this.R.fmt(price + tax)} and you have ${this.R.fmt(balance)}`);
@@ -449,7 +484,7 @@ export class CityWorld {
       else {
         const bag = left?.[l.item] ? Math.min(left[l.item], l.qty) : 0;
         if (bag) left[l.item] -= bag;
-        if (l.qty > bag) p.inventory[l.item] = (p.inventory[l.item] || 0) + l.qty - bag;
+        if (l.qty > bag) { this.takeUp(p, l.item, l.qty - bag, { till: true }); p.inventory[l.item] = (p.inventory[l.item] || 0) + l.qty - bag; }
       }
       if (spec.needs) this.permit(p, spec.needs, -l.qty);
     }
@@ -479,21 +514,18 @@ export class CityWorld {
     const effect = this.useEffect(p, spec);
     return { item, effect, vitals: p.vitals };
   }
-  //: Putting something down where you stand, for anyone to pick up.
-  //: Putting something down: at your feet, or (``spot``: {x, z}) set down where you clicked within reach.
-  cmd_drop(pid, { item, qty = 1, spot: to = null }) {
-    const p = this.player(pid);
-    const spec = this.R.items[item];
-    qty = Math.max(1, qty | 0);
-    if (!spec || !(p.inventory[item] >= qty)) throw new CityError("you are not carrying that");
-    if (spec.parcel) throw new CityError("the parcel is someone's delivery: hand it over, or cancel the gig");
-    take(p.inventory, item, qty);
-    for (const slot of Object.keys(p.worn)) if (p.worn[slot] === item && !p.inventory[item]) p.worn[slot] = null;
-    handsCheck(p);
-    const id = this.id("item"), spot = this.placeSpot(p, to);
-    this.items.set(id, { id, item, qty, x: spot.x, z: spot.z, by: pid, at: this.now });
-    if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
-    return { dropped: id, spot };
+  // (Putting something down: commerce.mjs cmd_drop, where its record goes with it.)
+  //: Where a thing let go of came to rest (the page's physics, docs/148): on the ground, a table, a
+  //: step -- its place, its height and how it lies. Told by whoever let go of it, near it, soon after.
+  cmd_settle_item(pid, { id, pose = {} } = {}) {
+    const p = this.player(pid), thing = this.items.get(id);
+    if (!thing) throw new CityError("nothing there");
+    const q = ["qx", "qy", "qz", "qw"].map((k) => +pose[k]), n = Math.hypot(...q);
+    if (![pose.x, pose.y, pose.z].every(Number.isFinite) || !(n > 0.5 && n < 1.5)) throw new CityError("where did it come to rest?");
+    if (thing.by !== pid || this.now - thing.at > SETTLE.ms) throw new CityError("it is not yours to move");
+    if (Math.hypot(pose.x - thing.x, pose.z - thing.z) > SETTLE.reach_m) throw new CityError("it did not go that far");
+    Object.assign(thing, { x: +pose.x, y: +pose.y, z: +pose.z, q: q.map((v) => Math.round((v / n) * 1e4) / 1e4) });
+    return { id, x: thing.x, y: thing.y, z: thing.z };
   }
   //: Picking up what lies within reach: something dropped, or a thing found on the pavement
   //: (``found``: the district's own, seeded by its day; each is picked up once).
@@ -515,14 +547,23 @@ export class CityWorld {
     if (Math.hypot((p.x ?? 1e9) - thing.x, (p.z ?? 1e9) - thing.z) > 4) throw new CityError("too far to reach");
     const c = this.carry(p);
     // One thing too heavy for you to lift at all, or more than you can carry with the rest.
-    const lift = canLift(this.R, thing.item, p.vitals.strength, c.kg, c.capacity, thing.qty);
+    if (thing.contents) { const kg = Object.entries(thing.contents).reduce((s, [k, n]) => s + (this.R.items[k]?.kg || 0) * n, 0); if (c.kg + kg > c.capacity) throw new CityError(`the bag is ${Math.round(kg * 10) / 10} kg: too heavy for you with what you carry`); }
+    const lift = canLift(this.R, thing.item, p.vitals.strength, c.kg, c.capacity, thing.contents ? 1 : thing.qty);
     if (!lift.ok) throw new CityError(lift.reason);
-    // More of a thing you have goes on its stack (STACK to a slot), then into a slot of its own.
-    if (slotsUsed({ ...p.inventory, [thing.item]: (p.inventory[thing.item] || 0) + thing.qty }) > SLOTS) throw new CityError(`no room in your inventory: all ${SLOTS} slots are full`);
-    p.inventory[thing.item] = (p.inventory[thing.item] || 0) + thing.qty;
+    if (thing.contents) {
+      // A bag put down with things in it: up again as it was.
+      const load = carried(this.R, p.inventory);
+      if (load.length) throw new CityError(`your hands are full: put down ${carriedText(this.R, load, p.bag)} first`);
+      for (const [k, n] of Object.entries(thing.contents)) p.inventory[k] = (p.inventory[k] || 0) + n;
+      p.bag = true;
+    } else {
+      // Into the inventory if it is a thing of use, else into your hands.
+      this.takeUp(p, thing.item, thing.qty);
+      p.inventory[thing.item] = (p.inventory[thing.item] || 0) + thing.qty;
+    }
     if (thing.found) { this.found.add(thing.id); if (this.found.size > 2000) this.found.delete(this.found.values().next().value); }
     else this.items.delete(thing.id);
-    return { item: thing.item, qty: thing.qty, carry: this.carry(p), class: lift.class };
+    return { item: thing.item, qty: thing.qty, ...(thing.contents ? { contents: thing.contents } : {}), carry: this.carry(p), class: lift.class };
   }
   //: Taking from the ground under your hand what a hand can take from it: a few blades of grass, a
   //: handful of dirt or sand, a pebble, a twig, fallen leaves (rules items marked ``from_ground``;
@@ -536,7 +577,7 @@ export class CityWorld {
     const c = this.carry(p);
     const lift = canLift(this.R, item, p.vitals.strength, c.kg, c.capacity, 1);
     if (!lift.ok) throw new CityError(lift.reason);
-    if (slotsUsed({ ...p.inventory, [item]: (p.inventory[item] || 0) + 1 }) > SLOTS) throw new CityError(`no room in your inventory: all ${SLOTS} slots are full`);
+    this.takeUp(p, item);
     p.inventory[item] = (p.inventory[item] || 0) + 1;
     return { item, qty: 1, kg: spec.kg, surface: surface ? String(surface).slice(0, 60) : null, carry: this.carry(p) };
   }
@@ -548,6 +589,9 @@ export class CityWorld {
     if (!spec || !(p.inventory[item] >= qty) || spec.parcel) throw new CityError("you are not carrying that to give");
     const c = this.carry(q);
     if (c.kg + (spec.kg || 0) * qty > c.capacity) throw new CityError(`${q.name} cannot carry any more`);
+    const room = canTake(this.R, q, item, qty);
+    if (!room.ok) throw new CityError(`${q.name} has their hands full`);
+    q.bag = room.bag || null;
     take(p.inventory, item, qty);
     q.inventory[item] = (q.inventory[item] || 0) + qty;
     return { to: q.name, item, qty };
@@ -637,6 +681,7 @@ export class CityWorld {
     if (metres < D.distance_m[0] * 0.5 || metres > D.distance_m[1] * 1.6) throw new CityError("that address is out of the delivery area");
     const c = this.carry(p);
     if (c.kg + this.R.items.parcel.kg > c.capacity) throw new CityError("you cannot carry the parcel: put something down");
+    this.takeUp(p, "parcel");
     const km = metres / 1000;
     p.delivery = { id: this.id("delivery"), from: { id: place.id, name: place.name || null, x: place.x, z: place.z }, to: { id: to.id, name: to.name || null, x: to.x, z: to.z },
       km, pay: D.base_pay + Math.round(D.pay_per_km * km), taken: this.now, due: this.afterReal((D.minutes + D.minutes_per_km * km) * 60_000) };
@@ -1017,10 +1062,13 @@ export class CityWorld {
   }
 
   // ---- in your hands -----------------------------------------------------------------------------
-  //: Taking something out of the bag into your hands (what you strike with, or hand over).
+  //: Taking something out of the inventory into your hands (what you strike with, or hand over) --
+  //: or, of a bag you carry, the thing out of it.
   cmd_hold(pid, { item }) {
     const p = this.player(pid);
     if (!(p.inventory[item] > 0)) throw new CityError("you are not carrying that");
+    const load = carried(this.R, p.inventory);
+    if (load.length && !load.some((l) => l.item === item)) throw new CityError(`your hands are full: put down ${carriedText(this.R, load, p.bag)} first`);
     p.hands = item;
     return { hands: p.hands };
   }
@@ -1279,8 +1327,8 @@ export class CityWorld {
   }
   //: Where a thing set down goes: ``at`` if it is within reach of you, else at your feet.
   placeSpot(p, at) {
-    if (at && Number.isFinite(at.x) && Number.isFinite(at.z) && (p.x === undefined || Math.hypot(at.x - p.x, at.z - p.z) <= PLACE_REACH_M)) return { x: +at.x, z: +at.z };
-    return { x: p.x ?? 0, z: p.z ?? 0 };
+    if (at && Number.isFinite(at.x) && Number.isFinite(at.z) && (p.x === undefined || Math.hypot(at.x - p.x, at.z - p.z) <= PLACE_REACH_M)) return { x: +at.x, z: +at.z, ...(Number.isFinite(at.y) ? { y: +at.y } : {}) };
+    return { x: p.x ?? 0, z: p.z ?? 0, ...(at && Number.isFinite(at.y) ? { y: +at.y } : {}) };
   }
   //: Something lying on the ground pushed along (a click on it, then the arrows): it is where
   //: you pushed it, no further than a stride a step from where it was.
@@ -1291,6 +1339,8 @@ export class CityWorld {
     if (p.x !== undefined && Math.hypot(thing.x - p.x, thing.z - p.z) > 4) throw new CityError("too far to reach");
     const d = Math.hypot(to.x - thing.x, to.z - thing.z), k = d > 1.5 ? 1.5 / d : 1;
     thing.x += (to.x - thing.x) * k; thing.z += (to.z - thing.z) * k;
+    // (Off what it lay on, it is on the ground under it again, however the ground goes.)
+    delete thing.y; delete thing.q;
     return { id, x: thing.x, z: thing.z };
   }
   //: An open-handed shove (mechanics-work.mjs shove decides whether they stay up). Only one that
@@ -1569,6 +1619,7 @@ export class CityWorld {
     qty = Math.max(1, Math.min(20, qty | 0));
     const c = this.carry(p);
     if (c.kg + (spec.kg || 0) * qty > c.capacity) throw new CityError(`too heavy to carry: ${c.kg} of ${c.capacity} kg already`);
+    this.takeUp(p, item, qty, { till: true });
     const here = this.where(p);
     const price = Math.round(spec.price * S.markup * qty * 100) / 100;
     const tax = itemTax(this.R, here.chain, spec, price, this.laws);
@@ -1669,6 +1720,7 @@ export class CityWorld {
     if (Math.hypot((p.x ?? 1e9) - d.from.x, (p.z ?? 1e9) - d.from.z) > this.R.tasks.courier.reach_m) throw new CityError("this is not the shop");
     const c = this.carry(p);
     if (c.kg + this.R.items.parcel.kg > c.capacity) throw new CityError("you cannot carry the order: put something down");
+    this.takeUp(p, "parcel");
     d.stage = "carry";
     p.inventory.parcel = (p.inventory.parcel || 0) + 1;
     if (p.task?.id === d.task) p.task.progress = 1;
@@ -2064,7 +2116,7 @@ export class CityWorld {
 const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", "clock_out", "buy", "give_money",
   "buy_vehicle", "offer", "accept", "decline", "return", "take", "drive", "park", "pay_meter", "refuel", "get_fastrak", "set_flex",
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
-  "use", "drop", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
+  "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
   ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS]);

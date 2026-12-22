@@ -1,7 +1,7 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>Stand sheet</title>
 <!-- Standing on things on its own (docs/131): the city's own stand-play.mjs, climb-play.mjs, the
-     bodies' law and the moving-body ring (Rapier), with furniture drawn as plain blocks and the
+     bodies' law and the moving-body ring (Jolt), with furniture drawn as plain blocks and the
      walker's figure. The walker walks at the thing and jumps (Space), as in the game.
      ?case=bench|table|box|high|bed|stool|tower|stack|walkoff   ?t=seconds (run on, then hold: for pictures)
      ?speed=1.5 (the pace walked at)   ?view=side|front|top
@@ -16,7 +16,8 @@ import { createMechanics } from "./mechanics.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
 import { createWork } from "./mechanics-work.mjs";
 import { createBodies } from "./bodies.mjs";
-import { createPhysicsRing, loadRapier } from "./physics-ring.mjs";
+import { createPhysicsRing } from "./physics-ring.mjs";
+import { loadJolt } from "./physics-jolt.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createStandPlay } from "./stand-play.mjs";
 import { jumpOf } from "./handling.mjs";
@@ -36,7 +37,7 @@ const grid = new THREE.GridHelper(10, 20, 0x777777, 0x8a8a8a); grid.position.y =
 
 const CAT = await (await fetch("../object-catalogue.json")).json(), RULES = await (await fetch("./rules.json")).json();
 const M = createMechanics(CAT), LAW = createBodies(M, createCollisions(M, CAT), CAT, RULES, createWork(M));
-const RAPIER = await loadRapier(new URL("../vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const SOLVER = await loadJolt(new URL("../vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href);
 const LEGS = jumpOf(RULES, RULES.vitals.start.strength, 0);
 
 // ---- the furniture: holders named for their role, drawn as plain blocks -------------------------
@@ -88,7 +89,7 @@ const ctx = {
 };
 const bodyOf = (o) => LAW.body(o.userData.surface, { size_m: o.userData.size_m, ...(o.userData.body || {}) });
 let ring = null;
-const getRing = () => (ring ||= createPhysicsRing(RAPIER, THREE, { ground: () => 0, solids: () => holders.filter((o) => !o.userData.fixed).map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: bodyOf(o).kg, parts: stand.partsFor(o) } })) }));
+const getRing = () => (ring ||= createPhysicsRing(SOLVER, THREE, { ground: () => 0, solids: () => holders.filter((o) => !o.userData.fixed).map((o) => ({ key: o.uuid, x: o.position.x, z: o.position.z, movable: { object: o, box: o.userData.box, kg: bodyOf(o).kg, parts: stand.partsFor(o) } })) }));
 const stand = createStandPlay({ THREE, ctx, notify: (t) => { notes.push(t); }, law: () => LAW, ring: getRing, climber: () => ({ kg: 75 }) });
 const play = createClimbPlay({ THREE, ctx, notify: (t) => { notes.push(t); }, legs: () => LEGS, climber: () => ({ strength: RULES.vitals.start.strength }), stand });
 

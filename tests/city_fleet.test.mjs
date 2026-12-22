@@ -223,6 +223,7 @@ test("the world records harm: a car hits you, you hit someone, the online store 
   assert.equal(coffee.price, R.items.coffee.price * 2);
   assert.equal(w.players.get("me").inventory.coffee, 1);
   assert.equal(w.submit("me", "buy_online", { item: "doctor_visit" }).ok, false);
+  assert.ok(w.submit("me", "use", { item: "coffee" }).ok);   // (hands free for the order)
   // A courier task: picked up at the shop (there, not from afar), delivered for the pay.
   const take = w.submit("me", "take_task", { task: { kind: "courier", title: "Courier", from: { id: "s1", name: "Blue Cup", x: 300, z: 0 }, to: { id: "h1", name: "12 Test Street", x: 300, z: 500 } } });
   assert.ok(take.ok, take.error);

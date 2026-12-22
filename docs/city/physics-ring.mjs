@@ -1,7 +1,7 @@
 // Moving bodies near the player (docs/89, Part 2, P-1 and P-3): a pushed crate pushes the next,
 // a shoved table slides until its friction stops it or a wall does, a bookcase struck high tips.
 //
-// Rapier (docs/vendor/rapier3d-compat-0.14.0.mjs, Apache-2.0) only MOVES things. What a meeting
+// The solver (Jolt: physics-jolt.mjs, chosen over Rapier in docs/148) only MOVES things. What a meeting
 // does to them -- shoved, tipped, rocked, broken -- is still decided by the material laws
 // (bodies.mjs walkInto / meet); this carries it out, through everything else in the way.
 //
@@ -27,7 +27,9 @@ export const RING = {
   hz: 30, max_steps: 3, reach_m: 30, max_static: 2000, max_dynamic: 100,
   wall_h_m: 3, wall_t_m: 0.12, gravity: -9.81,
   // A thing at rest: under ``rest_mps`` (and turning under ``rest_rad_s``) for ``settle_ms``.
-  rest_mps: 0.04, rest_rad_s: 0.06, settle_ms: 500, give_up_ms: 6000,
+  // Still going after ``give_up_ms`` it is let go only if nothing in it goes faster than
+  // ``creep_mps`` (a thing in the air falls first), or after ``end_ms`` whatever it does.
+  rest_mps: 0.04, rest_rad_s: 0.06, settle_ms: 500, give_up_ms: 6000, creep_mps: 0.25, end_ms: 30000,
   // Friction where a thing gives none of its own (timber on timber, a crate on a floor).
   mu: 0.45, restitution: 0.05,
   // A tip: the blow's point this share of its height up.
@@ -40,6 +42,9 @@ export const RING = {
   load_feet: [0.13, 0.05, 0.13], load_mu: 0.8, load_land_mps: 1.6,
   // A push given over this long (s: the legs' push, body-moves JUMP.crouch_s), a walk got going
   // over this long, and the most such blows in hand at once.
+  // The ground outdoors, as it lies (slopes, kerbs): this far round, by squares of this side; flat
+  // (within ``level_m`` where it is felt for) it is one slab.
+  ground_m: 7, ground_cell_m: 0.5, level_m: 0.015,
   load_blow_s: 0.2, load_gait_s: 0.4, blows_max: 6,
 };
 
@@ -67,56 +72,58 @@ export const tipSpeed = (h, w, spare = 1.35) => {
   return omega * h * RING.tip_at * spare;
 };
 
-let rapier = null, loading = null;
-//: Rapier, loaded once (its WebAssembly is inlined: one file).
-export async function loadRapier(url) {
-  if (rapier) return rapier;
-  loading ||= import(url).then(async (m) => { const R = m.default || m; await R.init(); rapier = R; return R; });
-  return loading;
-}
-
-//: A ring for the page. ``R`` Rapier; ``THREE``; ``solids(x, z, r)`` the solids near (x, z):
+//: A ring for the page. ``solver`` (physics-jolt.mjs); ``THREE``; ``solids(x, z, r)`` the solids near (x, z):
 //: [{ key, pts: [x, z, ...] its outline, low, high, movable? }] where ``movable`` is
 //: { object (the holder), box [x0, y0, z0, x1, y1, z1] in its own frame, kg, mu }; ``walls(x, z)``
 //: [[ax, az, bx, bz], ...]; ``ground(x, z)`` the floor's height; ``onSettle([{ key, object,
 //: moved_m, tilt_deg, pose }])``.
-export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, onSettle = () => {} }) {
+export function createPhysicsRing(solver, THREE, { solids, walls = () => [], ground, onSettle = () => {} }) {
   let world = null, centre = null, acc = 0, quiet = 0, born = 0;
-  const bodies = new Map();   // key -> { body, thing, start: {x, y, z}, up0 }
-  const byHandle = new Map(); // a body's handle -> the same
+  const bodies = new Map();   // key -> { body (its ``owner`` this record), thing, start: {x, y, z}, up0 }
   const stats = { builds: 0, steps: 0, settled: 0, fixed: 0, moving: 0, ms: 0 };
-  const V = new THREE.Vector3(), Q = new THREE.Quaternion(), PQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  const V = new THREE.Vector3(), Q = new THREE.Quaternion(), PQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3();
 
   function addMoving(key, m) {
     if (bodies.has(key) || bodies.size >= RING.max_dynamic) return bodies.get(key) || null;
     const o = m.object, b = m.box;
     o.updateWorldMatrix(true, false);
     o.matrixWorld.decompose(V, Q, new THREE.Vector3());
-    const desc = R.RigidBodyDesc.dynamic().setTranslation(V.x, V.y, V.z).setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }).setCanSleep(true).setCcdEnabled(true);
-    const body = world.createRigidBody(desc);
     // One box, or its parts (a floor and sides): its mass shared among them by their volume.
-    const parts = Array.isArray(m.parts) && m.parts.length ? m.parts : [b], kg = Math.max(0.5, m.kg || 10);
-    let vol = 0;
-    for (const p of parts) vol += Math.max(1e-6, (p[3] - p[0]) * (p[4] - p[1]) * (p[5] - p[2]));
-    for (const p of parts) {
-      const hx = Math.max(0.03, (p[3] - p[0]) / 2), hy = Math.max(0.03, (p[4] - p[1]) / 2), hz = Math.max(0.03, (p[5] - p[2]) / 2);
-      world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation((p[0] + p[3]) / 2, (p[1] + p[4]) / 2, (p[2] + p[5]) / 2)
-        .setMass(kg * Math.max(1e-6, (p[3] - p[0]) * (p[4] - p[1]) * (p[5] - p[2])) / vol).setFriction(m.mu ?? RING.mu).setRestitution(RING.restitution), body);
-    }
-    if (m.awake) body.wakeUp(); else body.sleep();
+    const body = world.moving({ x: V.x, y: V.y, z: V.z, q: Q, boxes: Array.isArray(m.parts) && m.parts.length ? m.parts : [b], kg: Math.max(0.5, m.kg || 10),
+      mu: m.mu ?? RING.mu, e: RING.restitution, awake: Boolean(m.awake) });
     const rec = { body, key, thing: m, start: { x: V.x, y: V.y, z: V.z }, up0: UP.clone().applyQuaternion(Q) };
-    bodies.set(key, rec); byHandle.set(body.handle, rec);
+    bodies.set(key, rec); body.owner = rec;
     stats.moving = bodies.size;
     return rec;
   }
 
+  //: The ground: one slab where it is level; else its own shape near, and a slab under the lowest of
+  //: it beyond.
+  function layGround(x, z, gy) {
+    const N = Math.round(RING.ground_m / RING.ground_cell_m), n = 2 * N + 1, at = (i, k) => ground(x + (i - N) * RING.ground_cell_m, z + (k - N) * RING.ground_cell_m);
+    let level = true;
+    for (const [i, k] of [[N, N], [0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1], [N, 0], [0, N], [n - 1, N], [N, n - 1], [N + 2, N], [N - 2, N], [N, N + 2], [N, N - 2]]) { const y = at(i, k); if (Number.isFinite(y) && Math.abs(y - gy) > RING.level_m) { level = false; break; } }
+    let low = gy;
+    if (!level) {
+      const verts = new Float32Array(n * n * 3), tris = [];
+      for (let k = 0; k < n; k += 1) for (let i = 0; i < n; i += 1) {
+        const y = at(i, k), v = (k * n + i) * 3;
+        verts[v] = x + (i - N) * RING.ground_cell_m; verts[v + 1] = Number.isFinite(y) ? y : gy; verts[v + 2] = z + (k - N) * RING.ground_cell_m;
+        low = Math.min(low, verts[v + 1]);
+        if (i + 1 < n && k + 1 < n) { const a = k * n + i; tris.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+      }
+      world.fixedMesh(verts, tris, RING.mu);
+      low -= 0.05;
+    }
+    world.fixedBox(x, low - 0.5, z, RING.reach_m + 4, 0.5, RING.reach_m + 4, null, RING.mu);
+  }
+
   function build(x, z, keep) {
-    world = new R.World({ x: 0, y: RING.gravity, z: 0 });
-    world.timestep = 1 / RING.hz;
+    world = solver.open(RING.gravity);
     centre = { x, z }; acc = 0; quiet = 0; born = performance.now();
-    bodies.clear(); byHandle.clear(); stats.builds += 1; stats.fixed = 0;
+    bodies.clear(); stats.builds += 1; stats.fixed = 0;
     const gy = Number.isFinite(keep?.floor) ? keep.floor : ground(x, z);
-    world.createCollider(R.ColliderDesc.cuboid(RING.reach_m + 4, 0.1, RING.reach_m + 4).setTranslation(x, gy - 0.1, z).setFriction(RING.mu));
+    layGround(x, z, gy);
     // (Past ``max_static`` the nearest are kept: a far fence gives way to the bench beside you.)
     let near = solids(x, z, RING.reach_m) || [];
     if (near.length > RING.max_static) {
@@ -125,6 +132,16 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     }
     for (const s of near) {
       if (s.movable) { addMoving(s.key, s.movable); continue; }
+      // A fixture whose own shape is known (its shelves, its sides, a table's top): those boxes.
+      if (s.parts?.length && s.object && stats.fixed + s.parts.length <= RING.max_static) {
+        s.object.updateWorldMatrix(true, false); s.object.matrixWorld.decompose(V, Q, SC);
+        for (const p of s.parts) {
+          LV.set(((p[0] + p[3]) / 2) * SC.x, ((p[1] + p[4]) / 2) * SC.y, ((p[2] + p[5]) / 2) * SC.z).applyQuaternion(Q).add(V);
+          world.fixedBox(LV.x, LV.y, LV.z, Math.max(0.005, Math.abs(((p[3] - p[0]) / 2) * SC.x)), Math.max(0.005, Math.abs(((p[4] - p[1]) / 2) * SC.y)), Math.max(0.005, Math.abs(((p[5] - p[2]) / 2) * SC.z)), Q, RING.mu);
+          stats.fixed += 1;
+        }
+        continue;
+      }
       if (stats.fixed >= RING.max_static || !s.pts || s.pts.length < 6) continue;
       const lo = Number.isFinite(s.low) ? s.low : gy, hi = Number.isFinite(s.high) ? s.high : gy + 1.2;
       // A rectangle (most outlines: a bench, a bin, a fixture) is a turned box, seven times
@@ -133,15 +150,13 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (box) {
         Q.setFromAxisAngle(UP, -box.yaw);
         const h = Math.max(hi, lo + 0.05) - lo;
-        world.createCollider(R.ColliderDesc.cuboid(box.hx, h / 2, box.hz).setTranslation(box.x, lo + h / 2, box.z)
-          .setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }).setFriction(RING.mu));
+        world.fixedBox(box.x, lo + h / 2, box.z, box.hx, h / 2, box.hz, Q, RING.mu);
         stats.fixed += 1;
         continue;
       }
       const pts = new Float32Array((s.pts.length / 2) * 6);
       for (let i = 0, j = 0; i < s.pts.length; i += 2) { pts[j++] = s.pts[i]; pts[j++] = lo; pts[j++] = s.pts[i + 1]; pts[j++] = s.pts[i]; pts[j++] = Math.max(hi, lo + 0.05); pts[j++] = s.pts[i + 1]; }
-      const desc = R.ColliderDesc.convexHull(pts);
-      if (desc) { world.createCollider(desc.setFriction(RING.mu)); stats.fixed += 1; }
+      if (world.fixedHull(pts, RING.mu)) stats.fixed += 1;
     }
     for (const [ax, az, bx, bz] of walls(x, z) || []) {
       if (stats.fixed >= RING.max_static) break;
@@ -149,11 +164,11 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (L < 0.05) continue;
       const yaw = Math.atan2(bz - az, bx - ax);
       Q.setFromAxisAngle(UP, -yaw);
-      world.createCollider(R.ColliderDesc.cuboid(L / 2 + RING.wall_t_m / 2, RING.wall_h_m / 2, RING.wall_t_m / 2)
-        .setTranslation((ax + bx) / 2, gy + RING.wall_h_m / 2, (az + bz) / 2).setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }).setFriction(RING.mu));
+      world.fixedBox((ax + bx) / 2, gy + RING.wall_h_m / 2, (az + bz) / 2, L / 2 + RING.wall_t_m / 2, RING.wall_h_m / 2, RING.wall_t_m / 2, Q, RING.mu);
       stats.fixed += 1;
     }
     if (keep) addMoving(keep.key, keep.movable);
+    world.ready();
   }
 
   // ---- a load: someone stood on (or hung from) a moving thing -------------------------------------
@@ -167,34 +182,31 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
   const FEET = RING.load_feet;
   function dropLoad() {
     if (!load) return;
-    if (world && load.body) world.removeRigidBody(load.body);
+    if (world && load.body) world.remove(load.body);
     load = null;
   }
   //: What the feet are on now: a moving thing's record, "fixed" (the floor, a thing held down), or
   //: null (nothing: in the air). Asked of the solver's own contacts.
-  let under = null;
-  const touch = (other) => { const p = other.parent(); const r = p ? byHandle.get(p.handle) : null; if (r) under = r; else if (!under) under = "fixed"; };
   function feetOn() {
-    under = null;
-    if (load?.body) world.contactPairsWith(load.collider, touch);
-    return under;
+    const t = load?.body ? world.touching(load.body) : null;
+    return t?.owner ?? t;
   }
   // A blow given over a little time (a push-off, the legs getting a walk going): a body's whole
   // momentum given a light thing in one step drives it into the floor. At most ``blows_max`` at once.
   const blows = [];
   function blow(rec, x, y, z, ix, iy, iz, seconds = RING.load_blow_s) {
     if (!rec || blows.length >= RING.blows_max || !(ix || iy || iz)) return;
-    const t = rec.body.translation(), q = rec.body.rotation(), n = Math.max(1, Math.round(seconds * RING.hz));
+    const { t, q } = world.read(rec.body), n = Math.max(1, Math.round(seconds * RING.hz));
     LV.set(x - t.x, y - t.y, z - t.z).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w).invert());
     blows.push({ rec, lx: LV.x, ly: LV.y, lz: LV.z, ix: ix / n, iy: iy / n, iz: iz / n, n, gait: seconds === RING.load_gait_s });
   }
   function stepBlows() {
     for (let i = blows.length - 1; i >= 0; i -= 1) {
-      const B = blows[i], b = B.rec.body, t = b.translation(), q = b.rotation();
+      const B = blows[i], b = B.rec.body, { t, q } = world.read(b);
       // (A stride's push ends when the feet have left the thing: stepped off it, or fallen.)
       if (B.gait && (!load?.body || load.on !== B.rec)) { blows.splice(i, 1); continue; }
       LV.set(B.lx, B.ly, B.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
-      b.applyImpulseAtPoint({ x: B.ix, y: B.iy, z: B.iz }, { x: t.x + LV.x, y: t.y + LV.y, z: t.z + LV.z }, true);
+      world.impulse(b, B.ix, B.iy, B.iz, t.x + LV.x, t.y + LV.y, t.z + LV.z);
       if ((B.n -= 1) <= 0) blows.splice(i, 1);
     }
   }
@@ -203,23 +215,23 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     load = null; blows.length = 0;
     const out = [];
     for (const [key, r] of bodies) {
-      const t = r.body.translation(), q = r.body.rotation();
+      const { t, q } = world.read(r.body);
       const moved = Math.hypot(t.x - r.start.x, t.z - r.start.z);
       const up = UP.clone().applyQuaternion(Q.set(q.x, q.y, q.z, q.w));
       const tilt = (Math.acos(Math.max(-1, Math.min(1, up.dot(r.up0)))) * 180) / Math.PI;
-      if (moved > 0.01 || tilt > 2) out.push({ key, object: r.thing.object, start: r.start, moved_m: moved, tilt_deg: tilt, pose: { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w } });
+      if (r.dropped || moved > 0.01 || tilt > 2) out.push({ key, dropped: Boolean(r.dropped), object: r.thing.object, start: r.start, moved_m: moved, tilt_deg: tilt, pose: { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w } });
     }
-    world.free?.(); world = null; bodies.clear(); byHandle.clear(); stats.moving = 0; stats.settled += 1;
+    world.close(); world = null; bodies.clear(); stats.moving = 0; stats.settled += 1;
     if (out.length) onSettle(out);
   }
 
   //: Where each moving thing now is, put on its holder (in its parent's frame).
   function sync() {
     for (const r of bodies.values()) {
-      if (r.body.isSleeping()) continue;
+      if (world.asleep(r.body)) continue;
       const o = r.thing.object;
       if (!o.parent) continue;
-      const t = r.body.translation(), q = r.body.rotation();
+      const { t, q } = world.read(r.body);
       V.set(t.x, t.y, t.z); o.parent.worldToLocal(V); o.position.copy(V);
       o.parent.getWorldQuaternion(PQ);
       o.quaternion.copy(PQ.invert().multiply(Q.set(q.x, q.y, q.z, q.w)));
@@ -237,14 +249,27 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (!world || Math.hypot(thing.x - centre.x, thing.z - centre.z) > RING.reach_m / 2) { if (world) teardown(); build(thing.x, thing.z, thing); }
       const rec = bodies.get(thing.key) || addMoving(thing.key, thing.movable);
       if (!rec) return false;
-      const kg = rec.body.mass();
-      rec.body.wakeUp();
+      const kg = rec.body.kg;
+      world.wake(rec.body);
       if (tip) {
         const b = thing.movable.box, h = b[4] - b[1], w = Math.abs(ux) > Math.abs(uz) ? b[3] - b[0] : b[5] - b[2];
-        const top = rec.body.translation(), v = tipSpeed(h, w);
-        rec.body.applyImpulseAtPoint({ x: ux * kg * v * 0.5, y: 0, z: uz * kg * v * 0.5 }, { x: top.x, y: top.y + b[1] + h * RING.tip_at, z: top.z }, true);
-      } else rec.body.applyImpulse({ x: ux * kg * speed, y: 0, z: uz * kg * speed }, true);
+        const top = world.read(rec.body).t, v = tipSpeed(h, w);
+        world.impulse(rec.body, ux * kg * v * 0.5, 0, uz * kg * v * 0.5, top.x, top.y + b[1] + h * RING.tip_at, top.z);
+      } else world.impulse(rec.body, ux * kg * speed, 0, uz * kg * speed);
       quiet = 0;
+      return true;
+    },
+    //: ``thing`` (as push's; its holder already where it is let go) let go of, going (vx, vy, vz) m/s
+    //: and turning (wx, wy, wz) rad/s: it falls, meets what is there and comes to rest on it.
+    //: ``onSettle`` then says where, as for anything else.
+    release(thing, { v = [0, 0, 0], w = [0, 0, 0] } = {}) {
+      if (!thing?.movable?.object) return false;
+      if (!world || Math.hypot(thing.x - centre.x, thing.z - centre.z) > RING.ground_m - 2) { if (load) return false; if (world) teardown(); build(thing.x, thing.z, null); }
+      const rec = addMoving(thing.key, { ...thing.movable, awake: true });
+      if (!rec) return false;
+      rec.dropped = true;
+      world.speed(rec.body, v[0], v[1], v[2]); world.turn(rec.body, w[0], w[1], w[2]);
+      quiet = 0; born = performance.now();
       return true;
     },
     //: Someone of ``kg`` come to stand on ``thing`` (as push's) with their feet at the world point
@@ -262,18 +287,17 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       let woken = 0;
       for (const r of bodies.values()) {
         if (woken >= RING.load_wake_max) break;
-        const t = r.body.translation();
-        if (Math.hypot(t.x - x, t.z - z) <= RING.load_wake_m) { r.body.wakeUp(); woken += 1; }
+        const { t } = world.read(r.body);
+        if (Math.hypot(t.x - x, t.z - z) <= RING.load_wake_m) { world.wake(r.body); woken += 1; }
       }
       if (hang) {
-        const t = rec.body.translation(), q = rec.body.rotation();
+        const { t, q } = world.read(rec.body);
         LV.set(x - t.x, y - t.y, z - t.z).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w).invert());
         load = { key: thing.key, kg, body: null, hang: { rec, lx: LV.x, ly: LV.y, lz: LV.z }, want: null };
       } else {
         const fall = Math.max(vy, -RING.load_land_mps);
-        const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + FEET[1] + 0.004, z).setLinvel(vx, fall, vz).lockRotations().setCcdEnabled(true).setCanSleep(true));
-        const collider = world.createCollider(R.ColliderDesc.cuboid(FEET[0], FEET[1], FEET[2]).setMass(kg).setFriction(RING.load_mu).setRestitution(0), body);
-        load = { key: thing.key, kg, body, collider, hang: null, want: null, on: rec };
+        const body = world.moving({ x, y: y + FEET[1] + 0.004, z, boxes: [[-FEET[0], -FEET[1], -FEET[2], FEET[0], FEET[1], FEET[2]]], kg, mu: RING.load_mu, awake: true, upright: true, v: [vx, fall, vz] });
+        load = { key: thing.key, kg, body, hang: null, want: null, on: rec };
       }
       quiet = 0; born = performance.now();
       return true;
@@ -288,9 +312,8 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       const was = load.want, now = vx === null || vx === undefined ? null : [vx, vz];
       const dx = (now ? now[0] : 0) - (was ? was[0] : 0), dz = (now ? now[1] : 0) - (was ? was[1] : 0);
       if (Boolean(was) !== Boolean(now)) {
-        load.collider.setFriction(now ? 0 : RING.load_mu);
-        load.collider.setFrictionCombineRule(now ? R.CoefficientCombineRule.Min : R.CoefficientCombineRule.Average);
-        if (!now) { const v = load.body.linvel(), u = load.on?.body ? load.on.body.linvel() : null; load.body.setLinvel({ x: u ? u.x : 0, y: v.y, z: u ? u.z : 0 }, true); }
+        world.grip(load.body, now ? 0 : RING.load_mu);
+        if (!now) { const { v } = world.read(load.body), u = load.on?.body ? world.read(load.on.body).v : null; world.speed(load.body, u ? u.x : 0, v.y, u ? u.z : 0); }
       }
       if (Math.hypot(dx, dz) > 0.2 && load.on?.body) { const f = this.footing(); blow(load.on, f.x, f.y, f.z, -load.kg * dx, 0, -load.kg * dz, RING.load_gait_s); }
       load.want = now;
@@ -302,18 +325,18 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (!load || !world) return null;
       const rec = bodies.get(load.key);
       FOOT.key = load.key; FOOT.hung = Boolean(load.hang); FOOT.up = 1;
-      if (rec) { const q = rec.body.rotation(); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(rec.up0); }
+      if (rec) { const { q } = world.read(rec.body); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(rec.up0); }
       if (load.hang) {
-        const H = load.hang, b = H.rec.body, t = b.translation(), q = b.rotation(), v = b.linvel();
+        const H = load.hang, { t, q, v } = world.read(H.rec.body);
         LV.set(H.lx, H.ly, H.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
         FOOT.x = t.x + LV.x; FOOT.y = t.y + LV.y; FOOT.z = t.z + LV.z; FOOT.vx = v.x; FOOT.vy = v.y; FOOT.vz = v.z;
         return FOOT;
       }
-      const t = load.body.translation(), v = load.body.linvel();
+      const { t, v } = world.read(load.body);
       FOOT.x = t.x; FOOT.y = t.y - FEET[1]; FOOT.z = t.z; FOOT.vx = v.x; FOOT.vy = v.y; FOOT.vz = v.z;
       // What they are on as of the last step: a moving thing (its key), "fixed", or null (the air).
       FOOT.on = load.on?.key ?? load.on ?? null;
-      if (load.on?.body) { const q = load.on.body.rotation(); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(load.on.up0); FOOT.key = load.on.key; }
+      if (load.on?.body) { const { q } = world.read(load.on.body); FOOT.up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w)).dot(load.on.up0); FOOT.key = load.on.key; }
       return FOOT;
     },
     //: The load gone (stepped off, fallen, or jumped: ``ix, iy, iz`` the push's blow, N s, on
@@ -339,7 +362,7 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       if (!world || Math.hypot(x - centre.x, z - centre.z) > RING.reach_m / 2) { if (world) teardown(); build(x, z, null); }
       for (const t of things) if (t?.movable?.object && !bodies.has(t.key)) addMoving(t.key, t.movable);
       let n = 0;
-      for (const rec of bodies.values()) { const t = rec.body.translation(); if (Math.hypot(t.x - x, t.z - z) <= r && n < RING.load_wake_max) { rec.body.wakeUp(); n += 1; } }
+      for (const rec of bodies.values()) { const { t } = world.read(rec.body); if (Math.hypot(t.x - x, t.z - z) <= r && n < RING.load_wake_max) { world.wake(rec.body); n += 1; } }
       quiet = 0; born = performance.now();
       return n;
     },
@@ -347,7 +370,7 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
     tiltOf(key) {
       const r = bodies.get(key);
       if (!r) return null;
-      const q = r.body.rotation(), up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
+      const { q } = world.read(r.body), up = LV.set(0, 1, 0).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
       return (Math.acos(Math.max(-1, Math.min(1, up.dot(r.up0)))) * 180) / Math.PI;
     },
     //: A frame on (``dt`` s): stepped at its own rate, the moved things put where they are, and the
@@ -358,26 +381,31 @@ export function createPhysicsRing(R, THREE, { solids, walls = () => [], ground, 
       acc = Math.min(acc + dt, RING.max_steps / RING.hz);
       while (acc >= 1 / RING.hz) {
         if (load?.hang) {
-          // A climber's weight, at where they hang.
-          const H = load.hang, b = H.rec.body, t = b.translation(), q = b.rotation();
+          // A climber's weight, at where they hang: no more than keeps it going down with them, for
+          // they fall no faster than anything does (all of it, on a light thing, flung it across the room).
+          const H = load.hang, b = H.rec.body, { t, q } = world.read(b);
           LV.set(H.lx, H.ly, H.lz).applyQuaternion(LQ.set(q.x, q.y, q.z, q.w));
-          b.applyImpulseAtPoint({ x: 0, y: (load.kg * RING.gravity) / RING.hz, z: 0 }, { x: t.x + LV.x, y: t.y + LV.y, z: t.z + LV.z }, true);
-        } else if (load?.want) { const v = load.body.linvel(); load.body.setLinvel({ x: load.want[0], y: v.y, z: load.want[1] }, true); }
+          H.fall = (H.fall || 0) - RING.gravity / RING.hz;
+          const down = b.v.y + b.w.z * LV.x - b.w.x * LV.z, share = (load.kg * b.kg) / (load.kg + b.kg);
+          world.impulse(b, 0, -Math.max(0, Math.min((load.kg * -RING.gravity) / RING.hz, (down + H.fall) * share)), 0, t.x + LV.x, t.y + LV.y, t.z + LV.z);
+        } else if (load?.want) { const { v } = world.read(load.body); world.speed(load.body, load.want[0], v.y, load.want[1]); }
         if (blows.length) stepBlows();
-        world.step(); acc -= 1 / RING.hz; stats.steps += 1;
+        world.step(1 / RING.hz); acc -= 1 / RING.hz; stats.steps += 1;
         if (load?.body) load.on = feetOn();
       }
       sync();
-      let moving = false;
+      let moving = false, fast = 0;
       for (const r of bodies.values()) {
-        if (r.body.isSleeping()) continue;
-        const v = r.body.linvel(), w = r.body.angvel();
-        if (Math.hypot(v.x, v.y, v.z) > RING.rest_mps || Math.hypot(w.x, w.y, w.z) > RING.rest_rad_s) { moving = true; break; }
+        if (world.asleep(r.body)) continue;
+        const { v, w } = world.read(r.body), mps = Math.hypot(v.x, v.y, v.z);
+        fast = Math.max(fast, mps);
+        if (mps > RING.rest_mps || Math.hypot(w.x, w.y, w.z) > RING.rest_rad_s) moving = true;
       }
       quiet = moving || blows.length ? 0 : quiet + dt * 1000;
       // (Stood on: kept, however still -- its bodies sleep under the load, and wake with it.)
       if (load) { stats.ms = performance.now() - t0; return; }
-      if (quiet >= RING.settle_ms || performance.now() - born > RING.give_up_ms) teardown();
+      const age = performance.now() - born;
+      if (quiet >= RING.settle_ms || (age > RING.give_up_ms && fast < RING.creep_mps) || age > RING.end_ms) teardown();
       stats.ms = performance.now() - t0;
     },
     //: Let go of everything now (a scene cut, leaving the building).

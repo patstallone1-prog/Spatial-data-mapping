@@ -13,7 +13,7 @@ It is built into the stack that was there, not beside it:
 | Piece | File | What it is |
 |---|---|---|
 | The rules | `docs/city/stand-on.mjs` (pure) | A body's real top, the jump's lock, pads, stability object by object, the push-off |
-| The solver | `docs/city/physics-ring.mjs` (Rapier, extended) | Someone stood on a thing is a body in the ring; things may be several boxes; stacks wake |
+| The solver | `docs/city/physics-ring.mjs` (Jolt since docs/148; Rapier before) | Someone stood on a thing is a body in the ring; things may be several boxes; stacks wake |
 | The page | `docs/city/stand-play.mjs`, hooks in `climb-play.mjs` and `view.mjs` | What is near, the walker on a top, the flights |
 | The data | `docs/object-catalogue.json`, `bodies.mjs` | Foam and fibre fill as substances; cushion and pillow bodies; a `pad` on sofa, armchair, bed |
 | The scenarios | `docs/city/physics-scenarios.json` (`stand`) | Twelve cases the ring must land, shared like the push scenarios |

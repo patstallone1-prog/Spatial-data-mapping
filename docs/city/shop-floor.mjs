@@ -14,6 +14,7 @@
 // Coordinates: the page's (x, z); a room's plan is x across from its middle, z in from its front
 // (``F.at(z, x)`` to the page, ``F.local(x, z)`` back).
 
+import { carried } from "./inventory.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { Queue, STEER, runTask, steer, storeNav, task } from "./npc-steer.mjs";
 import { canWalkStore } from "./store-room.mjs";
@@ -310,7 +311,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
     const r = await send("pay_lane", { place: S.place, lane: t.kind });
     if (!r.ok) { notify(r.error); return r; }
     const n = r.lines.reduce((a, l) => a + l.qty, 0);
-    notify(`${t.kind === "self" ? "Scanned and paid" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""} for ${n} ${n === 1 ? "thing" : "things"}: yours, in your inventory (I).${r.bags?.length ? ` ${r.bags.reduce((a, b) => a + b.qty, 0)} more than you can carry are bagged by the door: click them to pick them up, or stow them in your car.` : ""}`);
+    notify(`${t.kind === "self" ? "Scanned and paid" : "Paid"} ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""} for ${n} ${n === 1 ? "thing" : "things"}: yours, ${carried(R, self()?.inventory).length ? "in your hands (things of use in your inventory, I)" : "in your inventory (I)"}.${r.bags?.length ? ` ${r.bags.reduce((a, b) => a + b.qty, 0)} that would not go in the bag, or more than you can carry, are by the door: click them to pick them up, or stow them in your car.` : ""}`);
     // (What you were holding as you paid -- else the last thing rung up -- is in your hand now.)
     bought(S.hand && r.lines.some((l) => l.item === S.hand) ? S.hand : r.lines.at(-1)?.item, r.lines);
     sync(true);
@@ -356,7 +357,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   //: null. Its id changes with what you carry, so it is asked again when you come back with more.
   //: Always, at any till (2026-12-14, the owner: "when you walk up to the counter ... the prompt
   //: always pops up allowing you to pay, leave and gain the items"): with something to pay for,
-  //: Buy (it is yours, in your inventory), Buy and leave, or Not yet; with nothing, leave the shop
+  //: Buy (it is yours, in your hands or your inventory), Buy and leave, or Not yet; with nothing, leave the shop
   //: or go on shopping. The nearest till, an open lane's or not (a closed lane's shopper is served
   //: by the open lane's cashier: pay). ``leave``: the page's way out of the shop.
   function offer(here, hour = 12, { leave = null } = {}) {

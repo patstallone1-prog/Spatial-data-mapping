@@ -73,10 +73,11 @@ import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, star
 import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
 import { CLOSE, REJOIN, byWall, closeLock, feetTracker, rejoinSpot } from "./close-lock.mjs";
-import { createPhysicsRing, loadRapier, slideSpeed } from "./physics-ring.mjs";
+import { createPhysicsRing, slideSpeed } from "./physics-ring.mjs";
+import { loadJolt } from "./physics-jolt.mjs";
 import { createStandPlay } from "./stand-play.mjs";
 import { changeKey, isPartOfRoom } from "./world-changes.mjs";
-import { BAR, GRID, arrange, barSlotOf, slotCount, swap } from "./inventory.mjs";
+import { BAR, GRID, arrange, barSlotOf, canTake, carried, carriedText, pocketable, pocketed, slotCount, swap } from "./inventory.mjs";
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
 import { THEME_CSS } from "./theme.mjs";
@@ -2743,9 +2744,10 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: ``item`` into your hand now (the city told; the bar follows).
   function holdItem(item, tries = 0) {
-    // On the bar: chosen there (the hand follows the bar). A meal from its table: held as it is.
+    // On the bar: chosen there (the hand follows the bar). Carried: out of the bag you hold. A meal from its table: held as it is.
     const i = slots.indexOf(item);
     if (i >= 0 && i < BAR) { if (chosen !== i) selectSlot(i); return; }
+    if (loadOf().some((l) => l.item === item)) { if (self().hands !== item) send("hold", { item }).then(() => syncSlots(true)); return; }
     if (served.eating()?.item === item) { send("hold", { item }).then((r) => { if (r?.ok === false) notify(r.error); syncSlots(true); }); return; }
     if (tries < 15) setTimeout(() => holdItem(item, tries + 1), 100);
   }
@@ -3461,17 +3463,18 @@ diffuseColor.rgb *= kbCloth;`);
     }
   }
   // ---- the moving-body ring (physics-ring.mjs; docs/89 P-1, P-3, P-4) ----------------------------
-  // A shoved or tipped piece of furniture is carried out by Rapier near you: it slides its friction
-  // distance, pushes what it meets, stops at walls and fixed things, goes over when struck high.
-  // Rapier is loaded the first time you are inside a fitted room or bump a holder; until it has
-  // come, the scripted moves above stand in. When it settles, what moved is kept by the city
+  // A loose thing pushed, dropped, thrown or stood on is carried out by Jolt (physics-jolt.mjs) near
+  // you: it slides its friction distance, pushes what it meets, stops at walls and fixed things,
+  // goes over when struck high, and rests on what is really under it. (A room's own furniture is
+  // fixed: isPartOfRoom.) Jolt is loaded the first time you are inside a fitted room or something
+  // is let go of; until it has come, the scripted moves above stand in. When it settles, what moved is kept by the city
   // (world_change) so a reload, or another player, finds it as it was left.
   let ringP = null, ringLoad = null;
-  const RAPIER_URL = new URL("../vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href;
+  const JOLT_URL = new URL("../vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href;
   function physicsRing() {
     if (ringP || ringLoad === false) return ringP;
-    ringLoad ||= loadRapier(RAPIER_URL).then((Rp) => {
-      ringP = createPhysicsRing(Rp, THREE, {
+    ringLoad ||= loadJolt(JOLT_URL).then((solver) => {
+      ringP = createPhysicsRing(solver, THREE, {
         solids: (x, z, r) => ringSolids(x, z, r),
         walls: (x, z) => ctx.wallSegments?.(x, z) || [],
         ground: (x, z) => ctx.floorY?.() ?? groundAt(x, z),
@@ -3491,7 +3494,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!s.holder) { out.push(s); continue; }
       const body = holderBody(s.object, s.box, s.surface), kind = body?.hold?.kind;
       if (body && !body.wall && !isPartOfRoom(s.object) && (kind === "loose" || kind === "wheeled")) out.push({ key: s.object.uuid, x: s.x, z: s.z, movable: { object: s.object, box: s.box, kg: body.kg, parts: standPlay.partsFor(s.object) } });
-      else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high });
+      else out.push({ key: s.object.uuid, pts: s.pts, low: s.low, high: s.high, object: s.object, parts: Math.hypot(s.x - x, s.z - z) < 4 ? standPlay.partsFor(s.object, s.box, s.surface) : undefined });
     }
     return out;
   }
@@ -3499,6 +3502,7 @@ diffuseColor.rgb *= kbCloth;`);
   function ringSettled(out) {
     const changes = [];
     for (const m of out) {
+      if (m.object.userData?.cityItem) { itemSettled(m); continue; }
       const o = m.object, state = m.tilt_deg > 45 ? "tipped" : m.tilt_deg > 8 ? "leaning" : "moved";
       if (state === "tipped") o.userData.tipped = true;
       if (o.userData?.surface && !isPartOfRoom(o)) {
@@ -4191,21 +4195,85 @@ diffuseColor.rgb *= kbCloth;`);
       const d = cam ? Math.hypot(cam.position.x - t.x, cam.position.z - t.z) : t.d;
       const was = lying.get(t.id);
       const tier = tierFor(projectedPx(size, d, fov, viewH), was?.tier || null, OBJ.lod);
-      if (tier === "cull") continue;
+      if (tier === "cull" && !was?.falling) continue;
       seen.add(t.id);
       if (was && was.tier === tier && was.sku === sku) continue;
+      if (was?.falling) continue;
       if (was) was.holder.removeFromParent();
       const holder = new THREE.Group();
-      // Each lies its own way round (by its id), on the ground where it is.
-      holder.position.set(t.x, groundAt(t.x, t.z) + 0.01, t.z); holder.rotation.y = (hash32(String(t.id)) % 628) / 100;
+      // As it came to rest (settle_item); else its own way round (by its id), on what is under it.
+      holder.position.set(t.x, restOf(t), t.z);
+      if (t.q) holder.quaternion.fromArray(t.q); else holder.rotation.y = (hash32(String(t.id)) % 628) / 100;
       holder.userData.keep = false;
       lyingGroup.add(holder);
       const rec = { holder, sku, tier, ready: false };
       lying.set(t.id, rec);
       kit.dress(holder, sku, { tier }).then((ok) => { rec.ready = ok; }).catch(() => {});
     }
-    for (const [id, rec] of lying) if (!seen.has(id)) { rec.holder.removeFromParent(); lying.delete(id); }
+    for (const [id, rec] of lying) if (!seen.has(id) && !rec.falling) { rec.holder.removeFromParent(); lying.delete(id); }
     void at;
+  }
+  //: What a thing lies on: where it came to rest, else the floor of the room you are both in, else
+  //: the ground.
+  function restOf(t) {
+    if (Number.isFinite(t.y)) return t.y;
+    const f = ctx.floorY?.(), at = me();
+    return (Number.isFinite(f) && Math.hypot(t.x - at.x, t.z - at.z) < 12 && ctx.insideFitted?.() ? f : groundAt(t.x, t.z)) + 0.005;
+  }
+  //: A thing let go of at (x, y, z), going ``v`` m/s and turning ``w`` rad/s: it falls and comes to
+  //: rest on what is really there (Jolt: physicsRing), and the city is told where (settle_item).
+  //: ``id``: its place in the books (cmd_drop's, cmd_throw's).
+  async function letGo(id, item, { x, y, z }, { v = [0, 0, 0], w = [0, 0, 0] } = {}) {
+    if (!id) return;
+    const holder = new THREE.Group(), rec = { holder, sku: item, tier: "near", ready: false, falling: true };
+    holder.position.set(x, y, z); holder.rotation.y = faceYaw(); holder.userData.cityItem = id;
+    lying.get(id)?.holder.removeFromParent();
+    lyingGroup.add(holder); lying.set(id, rec);
+    const mesh = thingMeshOf(item); holder.add(mesh);
+    // (Its model in place of the plain shape before it is weighed up: its box is what falls.)
+    await Promise.race([Promise.resolve(kit?.dress(holder, item, { tier: "near" })).catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
+    rec.ready = true;
+    if (!physicsRing() && ringLoad) await Promise.race([ringLoad, new Promise((r) => setTimeout(r, 2500))]);
+    const ring = physicsRing();
+    if (!holder.parent) { rec.falling = false; return; }
+    holder.updateMatrixWorld(true);
+    const B = LET_GO.B.makeEmpty(), I = LET_GO.I.copy(holder.matrixWorld).invert();
+    holder.traverse((o) => { if (!o.isMesh || !o.geometry) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); B.union(LET_GO.b.copy(o.geometry.boundingBox).applyMatrix4(LET_GO.M.multiplyMatrices(I, o.matrixWorld))); });
+    if (B.isEmpty()) B.set(LET_GO.lo.set(-0.08, 0, -0.08), LET_GO.hi.set(0.08, 0.1, 0.08));
+    // (A sheet or a leaf: thickened upward only, so it lies on the floor and not over it.)
+    const hold = [B.min.x, B.min.y, B.min.z, B.max.x, Math.max(B.max.y, B.min.y + 0.024), B.max.z];
+    if (!ring || !ring.release({ key: `item:${id}`, x, z, movable: { object: holder, box: hold, kg: Math.max(0.05, physOf(R, item).kg || 0.3) } }, { v, w })) { rec.falling = false; holder.position.y = restOf({ x, z }); }
+  }
+  const LET_GO = { B: new THREE.Box3(), b: new THREE.Box3(), M: new THREE.Matrix4(), I: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
+  function itemSettled(m) {
+    const id = m.object.userData.cityItem, rec = lying.get(id), p = m.pose, thing = view?.items?.get(id);
+    if (rec) rec.falling = false;
+    if (thing) Object.assign(thing, { x: p.x, y: p.y, z: p.z, q: [p.qx, p.qy, p.qz, p.qw] });
+    send("settle_item", { id, pose: p }).catch(() => {});
+  }
+  //: What you hold (or ``item``; ``all``: the whole of what you carry, a bag with what is in it)
+  //: put down: let go of just in front of you, at ``at`` where given
+  //: ({x, y, z}: a spot clicked), or thrown down by a blow (``v``). It rests on what is there.
+  async function putDown(item, { at = null, v = null, all = false } = {}) {
+    const a = me(), feet = a.y - (ctx.standY || 0), yaw = faceYaw();
+    let x = at?.x ?? a.x - Math.sin(yaw) * 0.42, z = at?.z ?? a.z - Math.cos(yaw) * 0.42;
+    if (!at && ctx.wallsStop?.(a.x, a.z, x, z)) { x = a.x; z = a.z; }
+    // (At a table or a counter, from over its top; on the floor, from the knees: set down, not dropped.)
+    const y = at ? at.y + 0.03 : feet + (v ? 1.0 : Math.min(1.15, Math.max(0.25, topNear(x, z, feet) + 0.06)));
+    const r = await send("drop", { item, all, spot: { x, z, y } });
+    if (r.ok) letGo(r.dropped, r.item || item, { x, y, z }, { v: v || [0, 0, 0], w: v ? [2, 1, 3] : [0, 0, 0] });
+    return r;
+  }
+  //: How high over the feet the furniture at (x, z) stands (0: only floor).
+  function topNear(x, z, feet) {
+    let top = 0;
+    for (const s of ctx.objects?.()?.solidsNear?.(x, z, 1.2) || []) if (s.pts && inRing(x, z, s.pts) && s.high - feet < 1.3) top = Math.max(top, s.high - feet);
+    return top;
+  }
+  function inRing(x, z, pts) {
+    let c = false;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) if ((pts[i + 1] > z) !== (pts[j + 1] > z) && x < ((pts[j] - pts[i]) * (z - pts[i + 1])) / (pts[j + 1] - pts[i + 1]) + pts[i]) c = !c;
+    return c;
   }
   function drawThings(now) {
     const p = me();
@@ -4213,11 +4281,12 @@ diffuseColor.rgb *= kbCloth;`);
     drawLying(list);
     let k = 0;
     list.forEach((t, i) => {
-      const y = groundAt(t.x, t.z);
-      E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(t.x, y + 0.03, t.z), Q, S3.set(1, 1, 1)); thingRing.setMatrixAt(i, M);
-      if (lying.get(t.id)?.ready) return;
-      E.set(0, now / 900 + i, 0); Q.setFromEuler(E);
-      M.compose(V.set(t.x, y + 0.2 + Math.sin(now / 400 + i) * 0.05, t.z), Q, S3.set(1, 1, 1)); thingMesh.setMatrixAt(k, M);
+      const y = restOf(t), fell = lying.get(t.id);
+      E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(t.x, y + 0.03, t.z), Q, fell?.falling ? S3.set(0, 0, 0) : S3.set(1, 1, 1)); thingRing.setMatrixAt(i, M);
+      if (fell?.ready || fell?.falling) return;
+      // (One with no model yet: a plain box, standing on what is under it as anything does.)
+      E.set(0, (hash32(String(t.id)) % 628) / 100, 0); Q.setFromEuler(E);
+      M.compose(V.set(t.x, y + 0.12, t.z), Q, S3.set(1, 1, 1)); thingMesh.setMatrixAt(k, M);
       thingMesh.setColorAt(k, C.set(thingColour(t.item)));
       k += 1;
     });
@@ -4239,6 +4308,8 @@ diffuseColor.rgb *= kbCloth;`);
     const shelf = floor.near(at, faceYaw());
     if (shelf) { takeProduct(shelf.item); return; }
     if (grab) { grab.run(); refresh(); return; }
+    // Hands that carry something: that goes down first.
+    if (loadOf(pl).length) { const r = await putDownLoad(); if (!r.ok) notify(r.error); return; }
     const lift = liftKg(R, pl.vitals.strength), near = thingsNear(at.x, at.z, PICK_REACH_M);
     const t = near.find((x) => physOf(R, x.item).kg <= lift) || near[0];
     if (!t) { notify("Nothing within reach to pick up. Things on the ground have a yellow ring."); return; }
@@ -4275,6 +4346,8 @@ diffuseColor.rgb *= kbCloth;`);
     const pl = self();
     if (!pl) return;
     const ph = physOf(R, t.item), lift = liftKg(R, pl.vitals.strength);
+    // (No hands for it: what you carry goes down first.)
+    if (!t.courier || loadOf(pl).length) { const can = canTake(R, { inventory: served.without(pl.inventory), bag: pl.bag }, t.courier ? "parcel" : t.item, t.qty || 1); if (!can.ok) { notify(`Y${can.reason.slice(1)}. Click the ground to put it down.`.replace(/^Yo room/, "No room")); return; } }
     // Reach down for it either way: too heavy, you strain and let go.
     if (ph.kg > lift) { startAct("strain", 1.0, 0.7, () => notify(`${ph.name} (${ph.kg} kg) is too heavy for you to lift: you can lift ${Math.round(lift)} kg at strength ${Math.round(pl.vitals.strength)}. Workouts at a gym build strength.`)); return; }
     startAct("pickup", 0.85, 0.5, async () => {
@@ -4283,7 +4356,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!r.ok) { notify(r.error); return; }
       if (t.debris) { t.debris.mesh.removeFromParent(); debrisParts.splice(debrisParts.indexOf(t.debris), 1); }
       if (t.courier) { notify(`Picked up the order (${ph.kg} kg). Now to ${self()?.delivery?.to.name || "the address"}: follow the green light; at the door you are asked to hand it over.`); syncSlots(true); return; }
-      notify(`Picked up ${R.items[r.item].name.toLowerCase()}${r.qty > 1 ? ` x${r.qty}` : ""} — ${weightClass(R, ph.kg, pl.vitals.strength)}, ${ph.kg} kg (carrying ${r.carry.kg} of ${r.carry.capacity} kg).${carried ? " Click where it should go to set it down." : ""}`);
+      notify(`Picked up ${R.items[r.item].name.toLowerCase()}${r.qty > 1 ? ` x${r.qty}` : ""} — ${weightClass(R, ph.kg, pl.vitals.strength)}, ${ph.kg} kg (${pocketable(R, r.item) && !r.contents ? "in your inventory" : "in your hands: click the ground, or Hands on the bar, to put it down"}).${carried ? " Click where it should go to set it down." : ""}`);
       syncSlots(true);
       if (carried) holdPicked(r.item);
     });
@@ -6364,24 +6437,29 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.faceTo?.(me().x + fx, me().z + fz);
     startAct("throw", 0.6, 0.55, () => {
       // Its flight, step by step over the ground as it is, and whoever it meets on the way.
-      const at = me(), g0 = groundAt(at.x, at.z);
-      let x = at.x + fx * 0.4, z = at.z + fz * 0.4, y = g0 + t.release, vh = t.speed * Math.cos(t.angle), vy = t.speed * Math.sin(t.angle), hit = null;
+      const at = me(), g0 = at.y - (ctx.standY || 0), floor = ctx.insideFitted?.() ? ctx.floorY?.() : null;
+      const under = (px, pz) => (Number.isFinite(floor) ? floor : groundAt(px, pz));
+      let x = at.x + fx * 0.4, z = at.z + fz * 0.4, y = g0 + t.release, vh = t.speed * Math.cos(t.angle), vy = t.speed * Math.sin(t.angle), hit = null, stopped = false;
       const path = [[x, y, z]];
       for (let k = 0; k < 400; k += 1) {
         const dt = 0.02;
+        // (A wall in the way: it comes back off it, and falls.)
+        if (k % 3 === 0 && ctx.wallsStop?.(x, z, x + fx * vh * dt * 3, z + fz * vh * dt * 3)) { vh *= -0.25; stopped = true; break; }
         x += fx * vh * dt; z += fz * vh * dt; vy -= 9.81 * dt; y += vy * dt;
-        const gy = groundAt(x, z);
+        const gy = under(x, z);
         if (!hit) for (const q of visible.people) if (!q.indoors && !q.down && Math.hypot(q.x - x, q.z - z) < 0.5 && y - gy < 1.9) { hit = q; break; }
         path.push([x, Math.max(y, gy), z]);
-        if (hit || y <= gy) break;
+        // (From here down it is the solver's: over a table, against a chair, along the floor.)
+        if (hit || y <= gy + 0.02 || (vy < 0 && y - gy < 1.2 && topNear(x, z, gy) > y - gy - 0.1)) break;
       }
       const end = path[path.length - 1], mesh = thingMeshOf(item);
       group.add(mesh); mesh.position.set(...path[0]);
       heldHidden = true;
       flying.push({ mesh, path, t0: performance.now(), each: 20, done: async () => {
         heldHidden = false;
-        const r = await send("throw", { item, to: { x: end[0], z: end[2] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
+        const r = await send("throw", { item, to: { x: end[0], z: end[2], y: end[1] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
         if (!r.ok) { notify(r.error); return; }
+        if (r.dropped) letGo(r.dropped, r.landed, { x: end[0], y: end[1] + 0.03, z: end[2] }, { v: hit ? [fx * 0.5, 0, fz * 0.5] : [fx * vh * 0.6, stopped ? 0 : Math.abs(vy) * 0.2, fz * vh * 0.6], w: [vh * fz, 1, -vh * fx] });
         const name = R.items[item]?.name.toLowerCase() || "it";
         if (r.hit) {
           const h = r.hit;
@@ -6413,6 +6491,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (it && swings && (who || target)) out.push({ id: "strike", label: `Swing the ${name}: ${who ? who.person?.name || "them" : target.spec.name.toLowerCase()}`, key: "X", run: swingKey });
     if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: "Right click", run: useSelected });
     if (it && !it.parcel && throwOf(R, p.hands, p.vitals.strength).ok) out.push({ id: "throw", label: `Throw the ${name}`, key: "Q", run: throwKey });
+    // What you carry, put down: before anything else can be taken up.
+    if (loadOf(p).length && !it?.parcel) out.push({ id: "put_down", label: `Put down ${loadText(p).replace(/\(.*\)/, (s) => (s.length > 34 ? "" : s)).trim()}`, key: "", run: () => putDownLoad().then((r) => { if (!r.ok) notify(r.error); }) });
     return out;
   }
   const archetypeId = (a) => (typeof a === "string" ? a : a?.id);
@@ -7920,7 +8000,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!pickInRoom(t.x, t.z)) continue;
       const ph = physOf(R, t.item), heavy = ph.kg > lift && !t.courier;
       const nm = String((ph.name && ph.name !== "it" ? ph.name : null) || R.items[t.item]?.name || String(t.item || "thing").replace(/_/g, " ")).toLowerCase();
-      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm}` });
+      add("pick_up", t.x, floorAt(t.x, t.z) + 0.12, t.z, 0.22, { t, name: nm, label: heavy ? `Push the ${nm} (${ph.kg} kg: too heavy to lift)` : `Pick up the ${nm} (${takeHint(t.courier ? "parcel" : t.item, t.qty || 1)})` });
     }
     // Loose things of the street's to push (a bin, a crate): never what is fixed down.
     const prox = shop.place || ctx.insideFitted?.() ? null : ctx.objects?.();
@@ -7931,10 +8011,12 @@ diffuseColor.rgb *= kbCloth;`);
     // The ground under the pointer: to set down what a click picked up, or to take a little of it.
     const g = groundHit(ray, 30);
     if (g) {
-      const carried = carry.item && self()?.hands === carry.item;
-      const kind = carried ? "set_down" : gatherKind(g.x, g.z);
+      // (Carried from the click that picked it up, or from a shop: that, within a step or two of you.)
+      const load = loadOf(you), mine = load.length && !load.some((l) => R.items[l.item]?.parcel) && Math.hypot(g.x - at.x, g.z - at.z) < 2.6;
+      const carried = (carry.item && self()?.hands === carry.item) || mine;
+      const kind = carried ? "set_down" : load.length ? null : gatherKind(g.x, g.z);
       if (kind) {
-        const name = carried ? R.items[carry.item]?.name : null;
+        const name = carried ? (load.length > 1 || you.bag ? "bag" : R.items[load[0]?.item || carry.item]?.name) : null;
         const c = add(carried ? "set_down" : "gather", g.x, g.y, g.z, 0, { g, gather: kind, label: carried ? `Set the ${String(name || "it").toLowerCase()} down here` : GATHER_LABEL[kind] });
         if (c) { c.sx = px; c.sy = py; c.rpx = 0; }
       }
@@ -7951,7 +8033,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: The candidate a click at (px, py) is for (pick.mjs choosePick), or null.
   function pickAt(ray, px, py) {
     if (!Number.isFinite(px)) return null;
-    const held = carry.item && self()?.hands === carry.item ? { carry: true } : null;
+    const held = (carry.item && self()?.hands === carry.item) || loadOf().length ? { carry: true } : null;
     return choosePick(pickCandidates(ray, px, py), px, py, { held }).best;
   }
   //: Do what the chosen candidate is for.
@@ -8089,7 +8171,7 @@ diffuseColor.rgb *= kbCloth;`);
         if (!r.ok) { notify(String(r.error).startsWith("no such command") ? `${GATHER_LABEL[item] || "Take it"}: not yet in this city's rules.` : r.error); return; }
         notify(`${String(R.items[r.item || item]?.name || item.replace(/_/g, " "))} -- in your hand.`);
         syncSlots(true);
-        holdItem(r.item || item);
+        if (pocketable(R, r.item || item)) holdItem(r.item || item);
       });
     });
   }
@@ -8204,6 +8286,7 @@ diffuseColor.rgb *= kbCloth;`);
   const carry = { item: null };
   //: The thing a click picked up, put in your hand (the bar slot it went to, once the inventory has it).
   function holdPicked(item, tries = 0) {
+    if (!pocketable(R, item)) { carry.item = item; return; }
     const i = slots.indexOf(item);
     if (i >= 0 && i < BAR) { carry.item = item; if (chosen !== i) selectSlot(i); return; }
     if (tries < 15) setTimeout(() => holdPicked(item, tries + 1), 100);
@@ -8222,12 +8305,12 @@ diffuseColor.rgb *= kbCloth;`);
   //: Setting down what you carry where the ground was clicked: walked to, bent down for, put there --
   //: not dropped.
   function placeAt(ray, hit = null) {
-    const g = hit || groundHit(ray), id = carry.item;
+    const g = hit || groundHit(ray), id = self()?.hands === carry.item && carry.item ? carry.item : loadOf()[0]?.item || carry.item;
     if (!g) { notify("Click the ground where it should go."); return; }
     const put = () => {
       ctx.faceTo?.(g.x, g.z);
       reachFor("setdown", Math.max(0, g.y - (me().y - ctx.standY)), "grip", async () => {
-        const r = await send("drop", { item: id, spot: { x: g.x, z: g.z } });
+        const load = loadOf(), r = await putDown(id, { at: g, all: load.some((l) => l.item === id) });
         if (!r.ok) { notify(r.error); return; }
         carry.item = null;
         notify(`Set down the ${R.items[id].name.toLowerCase()}.`);
@@ -8541,13 +8624,35 @@ diffuseColor.rgb *= kbCloth;`);
   //: What you have just bought at a till (shop-floor.mjs): put in the chosen slot -- your hand --
   //: as it comes into the inventory; what was there goes to the slot the new thing landed in.
   let toHand = null;
+  //: What you carry in your hands (inventory.mjs: what does not go in the inventory): [{ item, qty }],
+  //: and in words. A meal waiting on its table is not carried.
+  const loadOf = (p = self()) => (p ? carried(R, served.without(p.inventory)) : []);
+  const loadText = (p = self()) => carriedText(R, loadOf(p), p?.bag);
+  const oneOf = (id) => (R.items[id]?.name || id).toLowerCase();
+  //: The hint on a thing to be had: where it goes, or what has to be put down first.
+  function takeHint(id, qty = 1) {
+    const p = self();
+    if (!p || R.items[id]?.service) return "";
+    const t = canTake(R, { inventory: served.without(p.inventory), bag: p.bag }, id, qty);
+    return t.pocket ? "goes in your inventory" : t.ok ? "carried in your hands" : `hands full: put down ${loadText(p)} first`;
+  }
+  //: Put down what you carry: the thing, the armful, the bag with all that is in it.
+  async function putDownLoad(at = null) {
+    const p = self(), load = loadOf(p);
+    if (!load.length) return { ok: false, error: "Nothing in your hands to put down." };
+    if (load.some((l) => R.items[l.item]?.parcel)) return { ok: false, error: "The parcel is someone's delivery: hand it over, or cancel the gig." };
+    const text = loadText(p), r = await putDown(p.hands && load.some((l) => l.item === p.hands) ? p.hands : load[0].item, { all: true, at });
+    if (r.ok) notify(`Put down ${text}. A click picks it up.`);
+    syncSlots(true);
+    return r;
+  }
   function saveSlots() { store.set(SLOTS_KEY, { slots, chosen }); }
   function syncSlots(now = false) {
     const p = self();
     if (!p) return;
     // (An empty hand stays empty: something new goes to another slot, and is held when you choose it.)
     // (A meal waiting on its table is not on the bar: food.mjs. The one being eaten is in the hand.)
-    const next = arrange(slots, served.without(p.inventory), slots[chosen] ? -1 : chosen);
+    const next = arrange(slots, pocketed(R, served.without(p.inventory)), slots[chosen] ? -1 : chosen), load = loadOf(p);
     if (toHand && (p.inventory[toHand] || 0) > 0) {
       // (The stack that has just come in, where there were some of it already; else its first.)
       const fresh = next.findIndex((v, i) => v === toHand && slots[i] !== toHand), k = fresh >= 0 ? fresh : next.indexOf(toHand);
@@ -8555,8 +8660,12 @@ diffuseColor.rgb *= kbCloth;`);
       toHand = null;
     }
     if (next.some((v, i) => v !== slots[i])) { slots = next; saveSlots(); }
-    const want = served.eating()?.item || slots[chosen] || null;
-    if (p.hands !== want && !holding && !car.active) {
+    // (Hands that carry something hold that: the bar is for when they are free.)
+    const want = served.eating()?.item || (load.length ? (load.some((l) => l.item === p.hands) ? p.hands : load[0].item) : slots[chosen]) || null;
+    // (The books count a meal on its table among what your hands are for: nothing else is asked of
+    // them till it is eaten or left.)
+    const books = carried(R, p.inventory);
+    if (p.hands !== want && !holding && !car.active && (!books.length || books.some((l) => l.item === want))) {
       holding = true;
       send(want ? "hold" : "stow", want ? { item: want } : {}).finally(() => { holding = false; drawHotbar(); });
     }
@@ -8565,6 +8674,7 @@ diffuseColor.rgb *= kbCloth;`);
   }
   function selectSlot(i) {
     if (i < 0 || i >= BAR || pose.kind) return;
+    if (loadOf().length && slots[i]) { notify(`Your hands are full: put down ${loadText()} first (click the ground, or Hands on the bar).`); return; }
     chosen = i; saveSlots(); syncSlots();
     const id = slots[i];
     if (id) { const ph = physOf(R, id), p = self(); notify(`${i + 1}: ${ph.name} — ${weightClass(R, ph.kg, p?.vitals.strength ?? 20)}, ${ph.kg} kg, ${ph.hold === "two_hands" ? "in both arms" : ph.hold === "shoulder" ? "on the shoulder" : "in your hand"}.`); }
@@ -8580,10 +8690,14 @@ diffuseColor.rgb *= kbCloth;`);
     const p = self(), on = Boolean(ctx.enabled() && p && ctx.cityMode?.() !== false);
     hotbar.hidden = !on;
     if (!on) return;
-    const key = JSON.stringify([slots.slice(0, BAR), chosen, slots.slice(0, BAR).map((_, i) => slotCount(slots, p.inventory, i)), p.hands]);
+    const key = JSON.stringify([slots.slice(0, BAR), chosen, slots.slice(0, BAR).map((_, i) => slotCount(slots, p.inventory, i)), p.hands, loadOf(p), p.bag]);
     if (key === hotbarKey) return;
     hotbarKey = key;
-    hotbar.replaceChildren(...slots.slice(0, BAR).map((id, i) => {
+    const load = loadOf(p), full = load.length > 0, inHand = load.find((l) => l.item === p.hands) || load[0];
+    const hands = h("button", { className: `slot hands${full ? " on" : ""}`, title: full ? `In your hands: ${loadText(p)}. A click puts it down.` : "Your hands are free: what does not go in the inventory (food, things for the home) is carried here, one load at a time.", onclick: () => { if (full) putDownLoad().then((r) => { if (!r.ok) notify(r.error); }); } });
+    hands.innerHTML = `<em>${full && (p.bag || load.length > 1) ? "Bag" : "Hands"}</em>${slotFace(inHand?.item, load.reduce((n, l) => n + l.qty, 0))}`;
+    hotbar.classList.toggle("carrying", full);
+    hotbar.replaceChildren(hands, ...slots.slice(0, BAR).map((id, i) => {
       const b = h("button", { className: `slot${i === chosen ? " on" : ""}`, title: id ? `${i + 1}: ${R.items[id]?.name}` : `${i + 1}: empty hand`, onclick: () => selectSlot(i) });
       b.innerHTML = `<em>${i + 1}</em>${slotFace(id, slotCount(slots, p.inventory, i))}`;
       return b;
@@ -10941,7 +11055,7 @@ diffuseColor.rgb *= kbCloth;`);
   globalThis.document.body.append(flash);
   function knockBack(dx, dz, speed) {
     // What you hold: kept if the grip has it to spare, else knocked out of your hands (the game's own drop).
-    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; send("drop", { item: lost }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
+    if (self()?.hands && speed > 0 && !grip.jolt(speed * 12)) { const lost = self().hands; putDown(lost, { v: [dx * 1.5, 1, dz * 1.5] }).then((r) => { if (r?.ok !== false) { notify(`The blow knocks the ${String(R.items[lost]?.name || lost).toLowerCase()} out of your hands.`); syncSlots(true); } }); }
     // Taken on the guard, the fists up from a punch just thrown (Block); else knocked off balance
     // (Stumble) -- Kimodo's, docs/85, over whatever the walker was doing.
     if (!car.active && !car.riding && speed < 4) moveOnce(performance.now() - punchAt < PUNCH_RESET_MS ? "Block" : "Stumble", { fade: 0.06, out: 0.25 }, true);
@@ -11219,7 +11333,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
 #city-side kbd{font:600 10px/1 ui-monospace,monospace;border:1px solid rgba(128,128,128,.55);border-radius:4px;padding:2px 4px;margin-left:2px;opacity:.85}
 #city-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:35;display:flex;gap:3px;align-items:flex-end;padding:3px;background:rgba(17,24,39,.72);border-radius:10px}
 #city-bar .slot{position:relative;width:54px;height:54px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:7px;padding:3px;color:#fff;cursor:pointer;font:9px/1.05 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}
-#city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}
+#city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}#city-bar .slot.hands{width:62px;margin-right:8px;border-style:dashed}#city-bar .slot.hands.on{border-style:solid}#city-bar.carrying .slot:not(.hands){opacity:.55}#city-bar.carrying .slot.on:not(.hands){border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
 #city-bar .slot em{position:absolute;left:3px;top:2px;font:600 9px/1 ui-monospace,monospace;opacity:.8;font-style:normal}
 #city-bar .slot i,#city-side .grid .slot i{display:block;width:20px;height:16px;border-radius:3px;margin-bottom:2px}#city-bar .slot i.empty{background:none}
 #city-bar .slot span{max-height:2.1em;overflow:hidden;text-align:center}#city-bar .slot b{position:absolute;right:3px;top:2px;font-size:10px}
@@ -11738,7 +11852,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const rows = store0.items.filter((id) => !R.items[id].service && !walkedHere).map((id) => {
         const it = R.items[id], ph = physOf(R, id);
         const t1 = itemTax(R, chain, it, priceOf(id), w.laws);
-        const info = `${effectText(it)}${it.service ? "" : ` · ${weightClass(R, ph.kg, p.vitals.strength)}`}`;
+        const info = `${effectText(it)}${it.service ? "" : ` · ${weightClass(R, ph.kg, p.vitals.strength)} · ${pocketable(R, id) ? "goes in your inventory" : "carried in your hands"}`}`;
         return h("tr", { style: cart[id] ? "background:rgba(31,111,235,.08)" : "" }, h("td", {}, h("b", { textContent: it.name }), h("div", { className: "note", textContent: info })),
           h("td", { textContent: `${R.fmt(priceOf(id))}${t1 ? ` +${R.fmt(t1)}` : ""}` }), h("td", {}, qty(id, it)));
       });
@@ -11788,7 +11902,16 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       };
       const grid = h("div", { className: "grid" }, ...Array.from({ length: GRID }, (_, k) => cell(BAR + k)));
       const bar = h("div", { className: "grid", style: "margin-top:8px;padding-top:6px;border-top:2px solid rgba(128,128,128,.3)" }, ...Array.from({ length: BAR }, (_, k) => cell(k)));
-      const pickId = side.pick && p.inventory[side.pick] > 0 ? side.pick : slots[chosen];
+      const load = loadOf(p);
+      const handsBox = h("div", { className: "grid", style: "margin-bottom:8px" }, ...load.map((l) => {
+        const b = h("button", { className: `slot${p.hands === l.item ? " on" : ""}`, title: `${R.items[l.item]?.name} ×${l.qty}`, onclick: () => { side.pick = l.item; if (p.hands !== l.item) send("hold", { item: l.item }).then(() => drawSide()); drawSide(); } });
+        b.innerHTML = slotFace(l.item, l.qty);
+        return b;
+      }));
+      const handsRow = h("div", {}, h("h4", { textContent: `In your hands${load.length ? (p.bag || load.length > 1 ? ": a bag" : "") : ": nothing"}` }), load.length ? handsBox : "",
+        load.length ? h("div", {}, h("button", { className: "primary", textContent: `Put down ${p.bag || load.length > 1 ? "the bag" : "what you carry"}`, onclick: () => say(putDownLoad(), () => "Put down.") })) : "",
+        h("p", { className: "note", textContent: load.length ? "This is carried, not kept in the inventory. Put it down before you take up something else." : "Food, groceries and things for the home are carried here, one load at a time. Tools, clothes, medicine and repair materials go in the inventory below." }));
+      const pickId = side.pick && p.inventory[side.pick] > 0 ? side.pick : load.length ? p.hands || load[0].item : slots[chosen];
       const detail = [];
       if (pickId) {
         const it = R.items[pickId] || { name: pickId }, ph = physOf(R, pickId), n = p.inventory[pickId] || 0;
@@ -11798,16 +11921,16 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
           h("p", { className: "note", textContent: `${weightClass(R, ph.kg, p.vitals.strength)}, ${ph.kg} kg · ${ph.material} · held ${ph.hold === "two_hands" ? "in both arms" : ph.hold === "shoulder" ? "on the shoulder" : ph.hold === "tool" ? "by the handle" : "in one hand"}${effectText(it) ? ` · ${effectText(it)}` : ""}` }),
           h("p", { className: "note", textContent: `X: ${sw.ok ? (sw.kind === "blunt" ? `swings it (${Math.round(sw.joules)} J${sw.breaks ? ", and it breaks" : ""})` : `strikes with it (${R.tools.kinds[sw.kind]?.name.toLowerCase() || "a tool"}, ${R.tools.kinds[sw.kind]?.energy_j || "?"} J at full strength)`) : sw.reason} · Q: ${th.ok ? `throws it about ${Math.round(th.range)} m${th.lands !== "whole" ? ` (it ${th.lands === "spills" ? "spills" : "breaks"})` : ""}` : th.reason}` }));
         const btns = [];
-        const slotOf = slots.indexOf(pickId);
-        if (slotOf >= BAR || slotOf < 0) btns.push(h("button", { textContent: `To the bar (${chosen + 1})`, onclick: () => { const at = slots.indexOf(pickId); if (at >= 0) { slots = swap(slots, at, chosen); saveSlots(); syncSlots(); drawSide(); } } }));
-        else if (slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
+        const slotOf = slots.indexOf(pickId), kept = pocketable(R, pickId);
+        if (kept && (slotOf >= BAR || slotOf < 0)) btns.push(h("button", { textContent: `To the bar (${chosen + 1})`, onclick: () => { const at = slots.indexOf(pickId); if (at >= 0) { slots = swap(slots, at, chosen); saveSlots(); syncSlots(); drawSide(); } } }));
+        else if (kept && slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
         // Off the bar (and out of your hand) into the bag's first free place: nothing has to be held.
         if (slotOf >= 0 && slotOf < BAR) { const free = slots.findIndex((v, i) => i >= BAR && !v); if (free >= 0) btns.push(h("button", { textContent: slotOf === chosen ? "Put away in the bag" : "To the bag", onclick: () => { slots = swap(slots, slotOf, free); saveSlots(); syncSlots(); drawSide(); } })); }
         if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (right click)`, onclick: () => useSelected() }));
-        if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(send("drop", { item: pickId }), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
+        if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(putDown(pickId), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
         if (!it.parcel) for (const { peer, pid } of peers) btns.push(h("button", { textContent: `Give to ${peer.name}`, onclick: () => say(send("give_item", { to: pid, item: pickId }), (r) => `Gave ${r.to} the ${it.name.toLowerCase()}.`).then(() => syncSlots(true)) }));
         detail.push(h("div", {}, ...btns), ...commerce().bagExtra(pickId), ...commerce().packing(side));
-      } else detail.push(h("p", { className: "note", textContent: "Empty hand: X punches. Shops sell food, medicine, tools and clothes (Enter at a shop, then the SHOP panel by the door); things on the ground with a yellow ring are picked up with G." }));
+      } else detail.push(h("p", { className: "note", textContent: "Empty hand: X punches. Shops sell food, medicine, tools and clothes (Enter at a shop, then the SHOP panel by the door); things on the ground with a yellow ring are picked up with a click." }));
       const here = me();
       const cars = w.registry.held(p.account).filter((a) => a.kind === "vehicle").map((a) => {
         const spec = R.vehicles.models[a.attrs.model];
@@ -11818,8 +11941,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         return tr;
       });
       const homes = [...w.registry.owned(p.account, "home"), ...w.registry.held(p.account).filter((a) => a.kind === "home" && a.owner !== p.account)].map((a) => row(`${address(a.attrs.address) || "A home"}${a.attrs.label ? " " + a.attrs.label : ""}`, `${Math.round(Math.hypot(a.attrs.x - here.x, a.attrs.z - here.z))} m`));
-      side.el.replaceChildren(title, status, grid, bar,
-        h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand." }),
+      side.el.replaceChildren(title, status, handsRow, grid, bar,
+        h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand when nothing is carried." }),
         ...detail,
         p.delivery ? h("div", {}, act("Cancel the delivery", () => send("cancel_delivery"))) : "",
         h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Balance", R.fmt(w.ledger.balance(p.account))), row("Owed", R.fmt(w.billing.owed(p.account)))));

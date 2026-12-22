@@ -1,6 +1,6 @@
 """The city's kept changes, replayed on the Unreal map (docs/89 P-5).
 
-The browser decides what a meeting does (docs/city/bodies.mjs; Rapier carries it out near the
+The browser decides what a meeting does (docs/city/bodies.mjs; Jolt carries it out near the
 player, docs/city/physics-ring.mjs) and the city keeps the outcome (docs/city/world-changes.mjs:
 the ``damage`` list of the world's saved books). Unreal does not run the meeting again: it puts the
 same outcome on its own copy of the street -- a post leaning or laid down, a run of fence holed, a wall cracked or broken through -- so the two agree.

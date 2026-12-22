@@ -5,17 +5,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { RING, createPhysicsRing, loadRapier, rectOf, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+import { RING, createPhysicsRing, rectOf, slideSpeed, tipSpeed } from "../docs/city/physics-ring.mjs";
+import { loadJolt } from "../docs/city/physics-jolt.mjs";
 
 const S = JSON.parse(readFileSync(new URL("../docs/city/physics-scenarios.json", import.meta.url), "utf8"));
-const R = await loadRapier(new URL("../docs/vendor/rapier3d-compat-0.14.0.mjs", import.meta.url).href);
+const SOLVER = globalThis.__SOLVER || await loadJolt(new URL("../docs/vendor/jolt-physics-1.1.2/jolt-physics.mjs", import.meta.url).href);
 
 function run(sc) {
   const scene = new THREE.Group(), holders = new Map();
   for (const t of sc.things) if (!t.fixed) { const o = new THREE.Object3D(); o.position.set(t.x, 0, t.z); scene.add(o); holders.set(t.key, o); }
   scene.updateMatrixWorld(true);
   let settled = [];
-  const ring = createPhysicsRing(R, THREE, {
+  const ring = createPhysicsRing(SOLVER, THREE, {
     ground: () => 0,
     walls: () => sc.walls || [],
     solids: () => sc.things.map((t) => (t.fixed ? { key: t.key, pts: t.fixed, low: 0, high: t.high } : { key: t.key, movable: { object: holders.get(t.key), box: t.box, kg: t.kg, mu: t.mu } })),
@@ -57,7 +58,7 @@ test("a full ring of fixed things steps inside the frame budget", () => {
   // stalls now and then.)
   let ring, built = Infinity;
   for (let k = 0; k < 3; k += 1) {
-    ring = createPhysicsRing(R, THREE, { ground: () => 0, solids: () => things });
+    ring = createPhysicsRing(SOLVER, THREE, { ground: () => 0, solids: () => things });
     const b0 = performance.now();
     ring.push({ key: "m0", x: things[0].movable.object.position.x, z: things[0].movable.object.position.z, movable: things[0].movable }, { ux: 1, uz: 0, speed: 3 });
     built = Math.min(built, performance.now() - b0);

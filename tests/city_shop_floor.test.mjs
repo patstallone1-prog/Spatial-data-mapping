@@ -61,7 +61,7 @@ test("taken off the shelf it is gone from it; paid for at a lane it is yours", a
   const paid = await pay.run();
   assert.equal(paid.ok, true, paid?.error);
   assert.equal(w.players.get("ana").inventory[sku], 1);
-  assert.ok(notes.some((n) => /yours, in your inventory/.test(n)));
+  assert.ok(notes.some((n) => /yours, in your (hands|inventory)/.test(n)));
 });
 
 test("walking out with what is unpaid puts it back; the shelf drawn as the world has it", async () => {
