@@ -1302,6 +1302,9 @@ diffuseColor.rgb *= kbCloth;`);
     if (y === undefined) { y = ctx.groundAt(x, z) ?? 0; if (groundCache.size > 30000) groundCache.clear(); groundCache.set(key, y); }
     return y;
   };
+  //: The same, right at (x, z): what a thing put down there lies on (the metre-square's height is out
+  //: by a kerb's at a kerb).
+  const groundRight = (x, z) => ctx.groundAt(x, z) ?? groundAt(x, z);
   function base(x, y, z, yaw, s) { E.set(0, yaw, 0); Q.setFromEuler(E); return B.compose(V.set(x, y, z), Q, S3.set(s, s, s)); }
   //: Who is drawn: the people in view, nearest first, up to MAX_PEOPLE. The crowd round you is
   //: over a thousand at a busy hour (1,274 at the Marina, 2026-11-11); it had been the first 700
@@ -3477,7 +3480,7 @@ diffuseColor.rgb *= kbCloth;`);
       ringP = createPhysicsRing(solver, THREE, {
         solids: (x, z, r) => ringSolids(x, z, r),
         walls: (x, z) => ctx.wallSegments?.(x, z) || [],
-        ground: (x, z) => ctx.floorY?.() ?? groundAt(x, z),
+        ground: (x, z) => ctx.floorY?.() ?? groundRight(x, z),
         onSettle: (out) => ringSettled(out),
       });
     }).catch((error) => { console.warn("kerbside: physics ring", error); ringLoad = false; });
@@ -4218,7 +4221,17 @@ diffuseColor.rgb *= kbCloth;`);
   function restOf(t) {
     if (Number.isFinite(t.y)) return t.y;
     const f = ctx.floorY?.(), at = me();
-    return (Number.isFinite(f) && Math.hypot(t.x - at.x, t.z - at.z) < 12 && ctx.insideFitted?.() ? f : groundAt(t.x, t.z)) + 0.005;
+    return (Number.isFinite(f) && Math.hypot(t.x - at.x, t.z - at.z) < 12 && ctx.insideFitted?.() ? f : restGround(t)) + 0.005;
+  }
+  const restAt = new Map();   // (a thing that has not been let go of here: its ground, looked up once)
+  function restGround(t) {
+    if (!t.id) return groundRight(t.x, t.z);
+    const was = restAt.get(t.id);
+    if (was && was.x === t.x && was.z === t.z && performance.now() - was.t < 4000) return was.y;
+    if (restAt.size > 600) restAt.clear();
+    const y = groundRight(t.x, t.z);
+    restAt.set(t.id, { x: t.x, z: t.z, y, t: performance.now() });
+    return y;
   }
   //: A thing let go of at (x, y, z), going ``v`` m/s and turning ``w`` rad/s: it falls and comes to
   //: rest on what is really there (Jolt: physicsRing), and the city is told where (settle_item).
@@ -4242,7 +4255,10 @@ diffuseColor.rgb *= kbCloth;`);
     if (B.isEmpty()) B.set(LET_GO.lo.set(-0.08, 0, -0.08), LET_GO.hi.set(0.08, 0.1, 0.08));
     // (A sheet or a leaf: thickened upward only, so it lies on the floor and not over it.)
     const hold = [B.min.x, B.min.y, B.min.z, B.max.x, Math.max(B.max.y, B.min.y + 0.024), B.max.z];
-    if (!ring || !ring.release({ key: `item:${id}`, x, z, movable: { object: holder, box: hold, kg: Math.max(0.05, physOf(R, item).kg || 0.3) } }, { v, w })) { rec.falling = false; holder.position.y = restOf({ x, z }); }
+    const thing = { key: `item:${id}`, x, z, movable: { object: holder, box: hold, kg: Math.max(0.05, physOf(R, item).kg || 0.3) } };
+    let gone = false;
+    for (let k = 0; ring && k < 30 && !gone; k += 1) { gone = ring.release(thing, { v, w }); if (!gone) await new Promise((r) => setTimeout(r, 150)); }
+    if (!gone) { rec.falling = false; holder.position.y = restOf({ x, z }); }
   }
   const LET_GO = { B: new THREE.Box3(), b: new THREE.Box3(), M: new THREE.Matrix4(), I: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
   function itemSettled(m) {
@@ -6438,7 +6454,7 @@ diffuseColor.rgb *= kbCloth;`);
     startAct("throw", 0.6, 0.55, () => {
       // Its flight, step by step over the ground as it is, and whoever it meets on the way.
       const at = me(), g0 = at.y - (ctx.standY || 0), floor = ctx.insideFitted?.() ? ctx.floorY?.() : null;
-      const under = (px, pz) => (Number.isFinite(floor) ? floor : groundAt(px, pz));
+      const under = (px, pz) => (Number.isFinite(floor) ? floor : groundRight(px, pz));
       let x = at.x + fx * 0.4, z = at.z + fz * 0.4, y = g0 + t.release, vh = t.speed * Math.cos(t.angle), vy = t.speed * Math.sin(t.angle), hit = null, stopped = false;
       const path = [[x, y, z]];
       for (let k = 0; k < 400; k += 1) {
@@ -12712,6 +12728,11 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.
+    hands: {
+      ask: (command, args) => send(command, args), sync: () => syncSlots(true), load: () => loadText(), hint: takeHint, slots: () => slots.filter(Boolean), down: putDown, downAll: putDownLoad, throw: () => throwKey(), pick: () => pickUp(),
+      lying: () => [...lying].map(([id, r]) => ({ id, item: r.sku, falling: Boolean(r.falling), ready: r.ready, at: r.holder.position.toArray(), y: view?.items?.get(id)?.y ?? null })), ring: () => ({ ...(physicsRing()?.stats || {}) }), top: topNear, ground: groundRight, solver: (x, z) => { const t0 = performance.now(); for (let i = 0; i < 400; i += 1) groundRight(x + (i % 20) * 0.5 - 5, z + Math.floor(i / 20) * 0.5 - 5); return (performance.now() - t0) / 400; },
+    },
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
     enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.

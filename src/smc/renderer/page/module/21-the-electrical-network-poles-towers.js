@@ -546,7 +546,7 @@ function placeCityBikeRacks(records, standing = []) {
       why.racks += 1;
       const [x, z] = at;
       const top = corral ? undefined : pavementTopAt(x, z);
-      const y = groundLiftAt(x, z) + (corral ? ROAD_TOP_M : top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top);
+      const y = rackFootAt(x, z, groundLiftAt(x, z) + (corral ? ROAD_TOP_M : top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top));
       // The U's +x along the kerb on the pavement, across it in a corral.
       const ux = corral ? k.nx : k.ax, uz = corral ? k.nz : k.az;
       const yaw = Math.atan2(-uz, ux);
@@ -568,6 +568,13 @@ function placeCityBikeRacks(records, standing = []) {
   }
   return out;
 }
+//: What a rack at (x, z) stands on: the ground as it is walked on there. ``y`` is the height a kerb's
+//: pavement would have, and held only where there is pavement: in a plaza, a lot or a strip the
+//: walk leaves out, a rack stood its kerb's height (15 to 19 cm) in the air (one in six, docs/148).
+function rackFootAt(x, z, y) {
+  const g = typeof walkerGroundAt === "function" ? walkerGroundAt(x, z, y) : null;
+  return Number.isFinite(g) && Math.abs(g - y) < 0.6 ? g : y;
+}
 //: The racks drawn: two legs and the bend over them, galvanised, for every rack of the city's
 //: and every inventory rack not already standing among them.
 function addBikeRacks(cityRacks, inventory = []) {
@@ -576,7 +583,7 @@ function addBikeRacks(cityRacks, inventory = []) {
     if (!a || racks.some((r) => (r.x - a.x) ** 2 + (r.z - a.z) ** 2 < 6 * 6)) continue;
     const raw = nearestKerbAt(a.x, a.z);
     const k = raw ? streetSquareKerb(raw) : null;
-    racks.push({ id: `inventory:${racks.length}`, x: a.x, y: a.y, z: a.z, yaw: k ? Math.atan2(-k.az, k.ax) : 0, corral: false, slots: [] });
+    racks.push({ id: `inventory:${racks.length}`, x: a.x, y: rackFootAt(a.x, a.z, a.y), z: a.z, yaw: k ? Math.atan2(-k.az, k.ax) : 0, corral: false, slots: [] });
   }
   if (!racks.length) return 0;
   const { height, half, pipe } = BIKE_RACK, legH = height - half;

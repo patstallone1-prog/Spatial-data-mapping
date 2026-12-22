@@ -264,7 +264,12 @@ export function createPhysicsRing(solver, THREE, { solids, walls = () => [], gro
     //: ``onSettle`` then says where, as for anything else.
     release(thing, { v = [0, 0, 0], w = [0, 0, 0] } = {}) {
       if (!thing?.movable?.object) return false;
-      if (!world || Math.hypot(thing.x - centre.x, thing.z - centre.z) > RING.ground_m - 2) { if (load) return false; if (world) teardown(); build(thing.x, thing.z, null); }
+      if (!world || Math.hypot(thing.x - centre.x, thing.z - centre.z) > RING.ground_m - 2) {
+        // (Busy somewhere else, with someone stood on a thing or things still falling: asked again when it is not.)
+        if (world && (load || quiet < RING.settle_ms / 2)) return false;
+        if (world) teardown();
+        build(thing.x, thing.z, null);
+      }
       const rec = addMoving(thing.key, { ...thing.movable, awake: true });
       if (!rec) return false;
       rec.dropped = true;

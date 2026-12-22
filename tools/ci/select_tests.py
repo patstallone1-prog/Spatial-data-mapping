@@ -101,6 +101,8 @@ RULES = [
         ["tests/test_home_lobby.py", "tests/test_tunnel_app_release.py"],
     ),
     (["docs/vendor/three-0.160.0/**"], ["tests/test_renderer_boot.py"]),
+    # Jolt (docs/148): the solver the moving-body ring, standing and stacking are run through.
+    (["docs/vendor/jolt-physics-*/**"], ["tests/physics_ring.test.mjs", "tests/city_stand_ring.test.mjs", "tests/city_stand_play.test.mjs"]),
     # the storefront lab is its own package with its own suite; one repo test runs it
     (["storefronts-lab/**"], ["tests/test_storefronts_lab.py"]),
     # the mechanics holdout is run by hand (docs/62); a change to it runs the calibration suite

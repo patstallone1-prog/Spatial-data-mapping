@@ -82,3 +82,33 @@ test("a rectangular outline is a turned box; any other is a hull", () => {
   assert.equal(rectOf([0, 0, 2, 0, 2.5, 1, 0, 1]), null);
   assert.equal(rectOf([0, 0, 1, 0, 0.5, 1]), null);
 });
+
+test("the vendored solver is the one its manifest names, with its licence", async () => {
+  const { readFileSync } = await import("node:fs"), { createHash } = await import("node:crypto");
+  const at = (p) => new URL(`../docs/vendor/${p}`, import.meta.url), M = JSON.parse(readFileSync(at("manifest.json")))["jolt-physics"];
+  const sha = (p) => createHash("sha256").update(readFileSync(at(p))).digest("hex");
+  assert.equal(sha(M.file), M.sha256); assert.equal(sha(M.wasm_file), M.wasm_sha256);
+  assert.match(readFileSync(at(M.license_file), "utf8"), /MIT|Permission is hereby granted/);
+});
+
+test("a thing let go of comes to rest on what is under it: a table's top, the slope it is on", () => {
+  // A table's top as its own box (parts), and ground that falls one in five.
+  const slope = (x) => -0.2 * x;
+  const scene = new THREE.Group(), table = new THREE.Group(); table.position.set(0, 0, 0);
+  const ring = createPhysicsRing(SOLVER, THREE, { ground: (x) => (x > 3 ? slope(x - 3) : 0), walls: () => [], onSettle: (list) => out.push(...list),
+    solids: () => [{ key: "table", x: 0, z: 0, low: 0, high: 0.75, pts: [-0.6, -0.4, 0.6, -0.4, 0.6, 0.4, -0.6, 0.4], object: table, parts: [[-0.6, 0.72, -0.4, 0.6, 0.75, 0.4]] }] });
+  const out = [];
+  const let_go = (key, x, y, z, v) => { const o = new THREE.Group(); scene.add(o); o.position.set(x, y, z); o.updateMatrixWorld(true); assert.ok(ring.release({ key, x, z, movable: { object: o, box: [-0.1, 0, -0.1, 0.1, 0.15, 0.1], kg: 0.5 } }, { v })); return o; };
+  const run = () => { for (let i = 0; i < 400 && !out.length; i += 1) ring.step(1 / 30); };
+  const a = let_go("a", 0, 0.95, 0, [0, 0, 0]); run();
+  assert.ok(Math.abs(a.position.y - 0.75) < 0.02, `on the table: ${a.position.y}`); assert.equal(out[0].dropped, true);
+  out.length = 0;
+  const b = let_go("b", 0, 0.3, 0, [0, 0, 0]); run();
+  assert.ok(Math.abs(b.position.y) < 0.02, `under it, on the floor: ${b.position.y}`);
+  out.length = 0;
+  const c = let_go("c", 7, slope(4) + 0.4, 0, [0, 0, 0]); run();
+  // (Whichever way it lies: its lowest corner is on the slope.)
+  let gap = Infinity;
+  for (const x of [-0.1, 0.1]) for (const y of [0, 0.15]) for (const z of [-0.1, 0.1]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(c.matrixWorld); gap = Math.min(gap, p.y - slope(p.x - 3)); }
+  assert.ok(Math.abs(gap) < 0.02, `on the slope: ${gap}`);
+});
