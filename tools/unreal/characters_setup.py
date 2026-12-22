@@ -83,13 +83,13 @@ def mannequin_variant(name: str, mesh: str, material: str, colour: tuple) -> str
     parent = unreal.EditorAssetLibrary.load_asset(source_mi)
     unreal.MaterialEditingLibrary.set_material_instance_parent(mi, parent.get_editor_property("parent") or parent)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mi, "Base Color", unreal.LinearColor(*colour, 1))
-    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
     copy = unreal.EditorAssetLibrary.duplicate_asset(source_mesh, target)
     materials = copy.get_editor_property("materials")
     for slot in materials:
         slot.set_editor_property("material_interface", mi)
     copy.set_editor_property("materials", materials)
-    unreal.EditorAssetLibrary.save_loaded_asset(copy)
+    unreal.EditorAssetLibrary.save_loaded_asset(copy, only_if_is_dirty=False)
     return f"{target}.SKM_{slug}"
 
 

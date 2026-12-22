@@ -167,7 +167,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
         mel.connect_material_expressions(picture, "A", alpha, "B")
         mel.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -260,7 +260,7 @@ class Surfaces:
                 mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", self.reliefs[made["relief"]])
                 for key in ("K", "Mean", "S"):
                     mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*made[key]))
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         self.looks[name] = mi
         return mi, cut
 

@@ -113,7 +113,7 @@ def physical_material(material_id: str, cache: dict):
     asset.set_editor_property("static_friction", values["static_friction"])
     asset.set_editor_property("restitution", values["restitution"])
     asset.set_editor_property("density", max(values["density_g_cm3"], 0.001))
-    unreal.EditorAssetLibrary.save_loaded_asset(asset)
+    unreal.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
     cache[material_id] = asset
     return asset
 
@@ -302,7 +302,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
         streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
-        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
         placed += 1
     return placed
 
@@ -556,7 +556,7 @@ def main() -> None:
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
             # What is left in the tile's own glTF materials: vertex colour x picture x tint.
             dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
-            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
             meshes += 1
             colliders += int(blocking)
         for key, got in model_got.items():

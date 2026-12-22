@@ -109,7 +109,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     assert 'PICTURES = "/Game/KerbsideRuntime/Pictures"' in setup and "consolidate_assets" in setup
     assert setup.count("share_pictures(folder)") == 2   # a tile's pictures, and its rooms'
     ground = (UNREAL / "ground_setup.py").read_text()
-    assert 'GROUND_MASTER = "M_KerbsideGround4"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
+    assert 'GROUND_MASTER = "M_KerbsideGround5"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
     assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface))" in ground
 
@@ -274,7 +274,7 @@ def test_people_wear_the_apps_crowd():
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround4"', 'PAINT_MASTER = "M_KerbsidePaint4"'):
+                  'GROUND_MASTER = "M_KerbsideGround5"', 'PAINT_MASTER = "M_KerbsidePaint5"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")

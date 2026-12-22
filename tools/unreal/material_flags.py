@@ -50,7 +50,7 @@ def mark(material, usages) -> bool:
             unreal.log_warning(f"Kerbside materials: {material.get_name()} has no {prop}: {error}")
     if changed:
         unreal.MaterialEditingLibrary.recompile_material(material)
-        unreal.EditorAssetLibrary.save_loaded_asset(material)
+        unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
     return changed
 
 

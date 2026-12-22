@@ -15,6 +15,8 @@
 //
 //   node tools/unreal/export_tiles.mjs [--tile 250] [--out build/unreal] [--only x,y]
 //   node tools/unreal/export_tiles.mjs --water-only <export dir>   (adds water.json to an export)
+//   node tools/unreal/export_tiles.mjs --city-ground "-9:-4;-6:-2" --out <scratch>
+//        (the road, kerbs and stalls between those tiles, for the live city: server/live/ground)
 //
 // Run from the repository root after the page has been built:
 //   node tools/unreal/export_tiles.mjs                       the corridor
@@ -34,6 +36,7 @@ import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImage
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
+import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
@@ -334,6 +337,15 @@ function pageModule() {
   // its own site; Node's loader takes files only, so each is read from docs/ where it is built.
   // (And any other module it imports by URL -- the rooms' empty-shell and adapter modules.)
   js = js.replace(/(?<![\w.$])import\((?!["'])/g, "globalThis.__kerbsideImport(");
+  // (The page's own tests of its ground, for --city-ground: it hands them to a region's page only.)
+  js += `
+globalThis.__kerbsideCityGround = {
+  onRoad: (x, z) => insideCarriageway(x, z, 0),
+  kerbAt: (x, z, reach) => nearestKerbAt(x, z, reach),
+  parking: (x, z, ax, az) => (typeof kerbParking === "function" ? kerbParking(x, z, ax, az, 0, null) : null),
+  stalls: () => (typeof cityParkingStalls === "function" ? cityParkingStalls() : []),
+};
+`;
   mkdirSync(OUT, { recursive: true });
   const path = resolve(OUT, "page.mjs");
   writeFileSync(path, js);
@@ -504,7 +516,7 @@ async function main() {
   const k = globalThis.kerbside;
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
   // --water-only <export>: the page's water for an export already made, without cutting it again.
-  const waterOnly = flag("--water-only", null);
+  const waterOnly = flag("--water-only", null), cityGround = flag("--city-ground", null);
   if (waterOnly) {
     const dir = resolve(ROOT, waterOnly), path = resolve(dir, "manifest.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
@@ -515,6 +527,22 @@ async function main() {
   }
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
+  // --city-ground <x:z;...>: the roadway, kerbs and stalls over those tiles for the live city
+  // (server/live/ground.mjs), and nothing else.
+  if (cityGround) {
+    const G = globalThis.__kerbsideCityGround, at = cityGround.split(";").map((t) => t.split(":").map(Number)), from = performance.now();
+    // (The kerbs' driveways and paint, and the car parks, are drawn a moment after the ground.)
+    await settleFurniture(k);
+    const box = [Math.min(...at.map((t) => t[0])) * TILE_M, Math.min(...at.map((t) => t[1])) * TILE_M, (Math.max(...at.map((t) => t[0])) + 1) * TILE_M, (Math.max(...at.map((t) => t[1])) + 1) * TILE_M];
+    const g = sampleGround({ box, ...G, stalls: G.stalls() }), b = k.DATA.bbox;
+    const page = createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex").slice(0, 16);
+    mkdirSync(dirname(DEFAULT_GROUND), { recursive: true });
+    writeFileSync(DEFAULT_GROUND, packGround(g, { page, frame: { mid_lon: (b.west + b.east) / 2, mid_lat: (b.south + b.north) / 2 } }));
+    const no = {};
+    for (const q of g.kerbs) if (q.why) no[REASONS[q.why]] = (no[REASONS[q.why]] || 0) + 1;
+    console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
+    return;
+  }
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
   // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
   await settleFurniture(k);
@@ -542,6 +570,13 @@ async function main() {
   const tileKey = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
   const only = ONLY ? new Set(ONLY.split(";")) : null;
 
+  // The tiles an earlier run wrote (--resume): their triangles are counted, so every surface keeps
+  // its place in the depth order, and not held -- cutting all twelve again to write five was what
+  // ran the second run out of memory too.
+  const done = new Set();
+  if (RESUME && existsSync(resolve(OUT, "manifest.partial.json"))) {
+    for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
+  }
   const m4 = new THREE.Matrix4();
   let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0;
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
@@ -566,6 +601,13 @@ async function main() {
       }
     }
     g.applyMatrix4(matrixWorld);
+    // What the page draws from under the road (a gutter's pan, a grate in its dish: its shader
+    // gives them the road's own depth) lies flush on it here: Unreal has no such shader, and the
+    // asphalt covered all but the pan's outer edge -- a thin white line with a black band inside.
+    if (material?.userData?.sunken) {
+      const sink = g.getAttribute("kbSink"), p = g.getAttribute("position");
+      for (let i = 0; i < p.count; i += 1) p.setY(i, p.getY(i) + (sink ? sink.getX(i) : 0) + (material.userData.sink || 0) + SUNKEN_LIFT_M);
+    }
     // Positions, uvs and vertex colours only. Normals are left to the importer (tick
     // "recompute normals"): shipping them was a third of every tile.
     // -- but for what the page shades round (a pole, a hydrant, a sofa, a car): flat normals drew
@@ -623,6 +665,7 @@ async function main() {
     const baseKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}${map ? `|${map.uuid}` : ""}${squares ? "|squares" : ""}${skin ? `|skin:${skin}` : ""}${round ? "|round" : ""}${finish}`;
     for (const [place, list] of byTile) {
       const [key, cell] = place.split("@");
+      if (done.has(key)) continue;
       const matKey = cell ? `${baseKey}|cell:${cell}` : baseKey;
       const part = new THREE.BufferGeometry();
       for (const name of Object.keys(g.attributes)) {
@@ -764,6 +807,13 @@ async function main() {
         }
         return;
       }
+      // Overhead wires are lines in the page; a line is nothing in Unreal, and the black steel
+      // frames where two streets' trolley wires cross hung in the air by themselves.
+      if (o.isLineSegments && /_wire$/.test(o.userData?.surface || "") && !skipUp(o, root)) {
+        const wires = wireGeometry(o, only && ((x, z) => only.has(tileKey(x, z)) && !done.has(tileKey(x, z))));
+        if (wires) { add(wires, new THREE.Matrix4(), new THREE.MeshStandardMaterial({ color: o.material.color?.getHex?.() ?? 0x2c302f, roughness: 0.55, metalness: 0.4 }), o.userData.surface, 0, into); wires.dispose(); }
+        return;
+      }
       if (!o.isMesh || !o.geometry) return;
       if (skipUp(o, root)) return;
       // (A door's dark opening and its portal are hidden until it is opened: not the door.)
@@ -903,7 +953,8 @@ async function main() {
       // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
       // surface is opaque, as before.
       // (A shop's glass too: exported opaque, every furnished shop was hidden behind its front.)
-      const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || /storefront|glass/.test(bucket.surface));
+      // (Its sign is not glass: its picture cuts it out. Sent see-through, Nanite could not draw it.)
+      const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || (/storefront|glass/.test(bucket.surface) && !/sign/.test(bucket.surface)));
       const material = new THREE.MeshStandardMaterial({
         // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
         color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
@@ -1000,6 +1051,32 @@ async function main() {
 //: and RVT paint take their colour per vertex (RGBA, linear), ground marks where it is stacked
 //: (alpha 0), and paint that is stacked or does not face up moves to "<surface>:geometry",
 //: which is drawn as the mesh it always was.
+const SUNKEN_LIFT_M = 0.006;
+//: A line's segments as thin wires: three-sided, WIRE_M across, open at the ends.
+const WIRE_M = 0.026;
+export function wireGeometry(lines, wanted = null) {
+  const from = lines.geometry.getAttribute("position"), index = lines.geometry.index, n = index ? index.count : from.count;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), over = new THREE.Vector3(), out = [];
+  for (let i = 0; i + 1 < n; i += 2) {
+    a.fromBufferAttribute(from, index ? index.getX(i) : i).applyMatrix4(lines.matrixWorld);
+    b.fromBufferAttribute(from, index ? index.getX(i + 1) : i + 1).applyMatrix4(lines.matrixWorld);
+    if (!(a.distanceTo(b) > 0.01) || (wanted && !wanted((a.x + b.x) / 2, (a.z + b.z) / 2))) continue;
+    way.subVectors(b, a).normalize();
+    side.set(-way.z, 0, way.x);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+    side.normalize(); over.crossVectors(side, way).normalize();
+    const ring = [0, 1, 2].map((k) => { const t = k * Math.PI * 2 / 3; return [side, over].map((v, j) => v.clone().multiplyScalar((j ? Math.sin(t) : Math.cos(t)) * WIRE_M / 2)).reduce((p, q) => p.add(q)); });
+    for (let k = 0; k < 3; k += 1) {
+      const p = ring[k], q = ring[(k + 1) % 3];
+      for (const [end, r] of [[a, p], [b, q], [b, p], [a, p], [a, q], [b, q]]) out.push(end.x + r.x, end.y + r.y, end.z + r.z);
+    }
+  }
+  if (!out.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
+  return g;
+}
+
 function layerTile(buckets, roles, totals) {
   const role = (surface) => roles[surface]?.layer || null;
   const groundBuckets = [...buckets.values()].filter((b) => role(b.surface) === "ground");
@@ -1016,7 +1093,11 @@ function layerTile(buckets, roles, totals) {
     share.set(b.surface, s);
   }
   const nonWriters = [...share].filter(([, [n, of]]) => of && n / of >= NON_WRITER_SHARE).map(([s]) => s).sort();
-  const writers = groundGrid(parts(groundBuckets.filter((b) => !nonWriters.includes(b.surface))));
+  // Every painted line in the tile: only another's paint, over or under, is in a paint's way. (The
+  // ground is not: each pixel of it takes paint at its own height only, ground_setup GROUND_HLSL.
+  // Judged by the ground, a crossing's end by a kerb was cut off along its triangles and drawn as
+  // a mesh of its own over the road: a torn white edge, 2026-12-22.)
+  const paints = groundGrid(parts([...buckets.values()].filter((b) => role(b.surface) === "paint")));
   const moved = new Map();
   for (const [matKey, bucket] of [...buckets]) {
     const layer = role(bucket.surface);
@@ -1035,11 +1116,11 @@ function layerTile(buckets, roles, totals) {
         kept.push(g);
         continue;
       }
-      // Paint goes into the RVT where it faces up, is not covered, and no other level that writes
-      // into the RVT lies over or under it; elsewhere it stays the mesh it was.
-      const over = trianglesWhere(grid, p, coveredAt), level = trianglesWhere(writers, p, otherLevelAt);
+      // Paint goes into the RVT where it faces up; where another level's paint lies over it as
+      // well (a street under a bridge, both painted) the lower one stays the mesh it was.
+      const over = trianglesWhere(grid, p, coveredAt), level = trianglesWhere(paints, p, otherLevelAt);
       const rvt = new Uint8Array(over.length);
-      for (let t = 0; t < rvt.length; t += 1) rvt[t] = !over[t] && !level[t] && facesUp(p, t * 9) ? 1 : 0;
+      for (let t = 0; t < rvt.length; t += 1) rvt[t] = !(over[t] && level[t]) && facesUp(p, t * 9) ? 1 : 0;
       const keep = pick(g, rvt, 1), drop = pick(g, rvt, 0);
       if (drop) {
         const surface = `${bucket.surface}${GEOMETRY_SUFFIX}`;

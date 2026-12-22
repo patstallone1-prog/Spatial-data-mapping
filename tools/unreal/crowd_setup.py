@@ -93,7 +93,7 @@ def _definition(use: str):
     if definition is not None:
         slot = unreal.SmartObjectSlotDefinition()
         definition.set_editor_property("slots", [slot])
-        unreal.EditorAssetLibrary.save_loaded_asset(definition)
+        unreal.EditorAssetLibrary.save_loaded_asset(definition, only_if_is_dirty=False)
     return definition
 
 

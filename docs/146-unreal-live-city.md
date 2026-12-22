@@ -68,7 +68,7 @@ At play, `AKerbsideLiveCity` does the following:
 - **Sidecar:** if `/live` does not answer, it runs `node --max-old-space-size=1024 <repo>/server/live/serve.mjs`. The repository is `RepoPath`, else `KERBSIDE_REPO`, else two folders above the project. It stops that process at the end of play.
 - **Vehicles:** each is drawn as the page's own model.
   - Parts are pooled static meshes, turned 90° plus the import's own yaw.
-  - Paint goes in custom primitive data 0–2, which `M_KerbsideLivePaint` reads; head and brake lights go in 3 and 4.
+  - Paint goes in custom primitive data 0–2, which `M_KerbsideLiveCoat` reads; head and brake lights go in 3 and 4.
   - They are solid to the player.
 - **People:** pooled characters wearing the player roster's meshes (`characters_setup.py`), with the walker's animation Blueprint.
   - A movement component that simulates nothing gives the animation its velocity and acceleration.

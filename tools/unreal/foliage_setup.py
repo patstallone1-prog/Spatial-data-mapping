@@ -9,7 +9,7 @@ and puts it on a city map:
   canvas, which the exporter cannot carry) and a grass clump mesh;
 * ``MPC_KerbsideFoliage`` with ``Wind`` and ``Walker``, which KerbsideCelestialSky writes every
   frame;
-* ``M_KerbsideFoliage2``: masked, two-sided, its colour the texture times the vertex colour
+* ``M_KerbsideFoliage3``: masked, two-sided, its colour the texture times the vertex colour
   times a tint, and a world-position offset that sways trees and shrubs by the square of their
   height fraction in the wind, flutters leaves, waves grass and presses it away from the walker
   -- the vertex shader docs/foliage-motion.mjs runs on the web, in Unreal's units (cm, z up);
@@ -39,7 +39,7 @@ except ImportError:          # the texture and mesh writers also run (and are te
 FOLDER = "/Game/KerbsideRuntime/Foliage"
 MPC = f"{FOLDER}/MPC_KerbsideFoliage"
 # (2: light through the leaves, each plant's own green; a new name, or a project keeps the older.)
-MASTER = f"{FOLDER}/M_KerbsideFoliage2"
+MASTER = f"{FOLDER}/M_KerbsideFoliage3"
 
 #: A leaf's colour and how it is lit. The page's leaf greens are drawn for its own softer light:
 #: taken as they stood under Unreal's sun and sky a crown was a neon yellow. Here the green is
@@ -50,10 +50,14 @@ LEAF_HLSL = r"""
 float leafy = saturate(Leaf);
 float seed = frac(UV2.x * 7.31 + 0.17), old = frac(UV2.x * 3.77 + 0.61);
 float g = dot(Base, float3(0.2126, 0.7152, 0.0722));
-float3 C = lerp(Base, lerp(float3(g, g, g), Base, 0.74) * 0.62, leafy);
+float3 C = lerp(Base, lerp(float3(g, g, g), Base, 0.7), leafy);
+// A leaf gives back some 7% of the light, not the third the page draws it with under its own lamps
+// (a whole street of lime), and no more red than two thirds of its green.
+C *= lerp(1.0, min(1.0, 0.068 / max(g, 1e-4)), leafy);
+C.r = lerp(C.r, min(C.r, C.g * 0.66), leafy);
 C *= lerp(float3(1, 1, 1), lerp(float3(0.86, 0.95, 1.06), float3(1.12, 1.02, 0.84), seed) * lerp(0.86, 1.12, old), leafy);
 C *= lerp(1.0, lerp(0.72, 1.06, saturate(UV1.x)), leafy);
-Through = C * float3(1.05, 1.0, 0.42) * 0.55 * leafy;
+Through = C * float3(0.95, 1.0, 0.40) * 0.8 * leafy;
 NormalOut = normalize(lerp(normalize(N) * Side, normalize(normalize(N) * Side * 0.45 + float3(0, 0, 0.75)), leafy));
 return C;
 """
@@ -304,7 +308,7 @@ def ensure_collection():
         p.set_editor_property("default_value", value)
         params.append(p)
     mpc.set_editor_property("vector_parameters", params)
-    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc, only_if_is_dirty=False)
     return mpc
 
 
@@ -381,7 +385,7 @@ def ensure_master(mpc, white):
     mel.connect_material_property(lit, "Through", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     mel.connect_material_property(lit, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -412,10 +416,10 @@ def ensure_instances(master, textures):
             mel.set_material_instance_texture_parameter_value(mi, "Leaves", textures[texture])
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
             mel.set_material_instance_scalar_parameter_value(mi, "Flutter", flutter)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         elif mi.get_editor_property("parent") != master:
             unreal.MaterialEditingLibrary.set_material_instance_parent(mi, master)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         made[kind] = mi
     return made
 
@@ -489,7 +493,7 @@ def own_instance(kind: str, base, material):
             mel.set_material_instance_parent(mi, base)
             mel.set_material_instance_texture_parameter_value(mi, "Leaves", picture)
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         _OWN[key] = mi
     return _OWN[key]
 

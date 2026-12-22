@@ -149,7 +149,7 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
     assert no_plugin.place_live_city(None)["enabled"] is False
 
 
-def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(monkeypatch, tmp_path):
+def test_each_part_of_a_vehicle_wears_what_it_is_made_of(monkeypatch, tmp_path):
     imported, nanite = {}, {}
 
     class Slot:
@@ -175,25 +175,26 @@ def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(mon
 
     tools = types.SimpleNamespace(import_asset_tasks=lambda tasks: imported.setdefault("tasks", tasks))
     library = types.SimpleNamespace(list_assets=lambda folder, recursive=True: list(meshes), load_asset=lambda p: meshes[p],
-                                    save_loaded_asset=lambda a: True)
+                                    save_loaded_asset=lambda a, only_if_is_dirty=True: not only_if_is_dirty)
     fake = types.SimpleNamespace(AssetImportTask=Task, AssetToolsHelpers=types.SimpleNamespace(get_asset_tools=lambda: tools),
                                  EditorAssetLibrary=library, StaticMesh=StaticMesh,
                                  BlendMode=types.SimpleNamespace(BLEND_OPAQUE="opaque", BLEND_MASKED="masked"),
                                  KerbsideWorldLibrary=types.SimpleNamespace(
-                                     configure_surface_nanite=lambda mesh, on, *_: nanite.__setitem__(mesh.path, on) or True))
+                                     configure_surface_nanite=lambda mesh, on, precision, area, full: nanite.__setitem__(mesh.path, (on, full)) or True))
     setup = load(monkeypatch, fake)
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
-    got = setup.import_model(entry, "VERTEX", "PAINT")
+    got = setup.import_model(entry, {k: k.upper() for k in setup.PARTS}, "PAINT")
     task = imported["tasks"][0]
     # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
     assert task.filename.endswith(("docs/city/models/cars/civic-npc.glb", "build/unreal-models/civic-npc.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
-    assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "VERTEX"}
-    assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {}, "the page's glass stays as imported"
-    # (Nanite draws nothing see-through: on it, a car's windows were the engine's grey default.)
-    assert nanite == {"/Game/KerbsideRuntime/Live/civic/glass.glass": False}
+    assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "TRIM"}
+    assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {0: "GLASS"}
+    # Drawn whole, near and in every shadow and reflection: Unreal's own fallback cut a wheel to a dozen sides.
+    assert set(nanite.values()) == {(True, True)} and len(nanite) == 3
+    assert [setup.part_kind(s) for s in ("Metal|2", "tyre", "seat")] == ["metal", "tyre", "trim"]
 
 
 def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_player_is():

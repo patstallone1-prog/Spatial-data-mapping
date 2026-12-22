@@ -84,7 +84,7 @@ def test_a_material_a_game_draws_on_people_is_marked_for_it():
     flags = load("material_flags")
     people = flags.usages_for("/Game/KerbsideRuntime/People/Looks/M_KerbsidePerson_cloth")
     assert "skeletal_mesh" in people and "morph_targets" in people
-    assert flags.usages_for("/Game/KerbsideRuntime/Live/M_KerbsideLivePaint") == ("nanite",)
+    assert flags.usages_for("/Game/KerbsideRuntime/Live/M_KerbsideLiveCoat") == ("nanite",)
     assert flags.usages_for("/Game/KerbsideRuntime/Interiors/M_KerbsideGlass2") == ()
     assert "instanced_static_meshes" in flags.usages_for("/Game/KerbsideRuntime/Water/M_KerbsideSeawall")
     assert "material_flags.mark_all()" in (UNREAL / "setup_world.py").read_text()

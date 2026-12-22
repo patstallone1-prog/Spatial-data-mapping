@@ -138,7 +138,7 @@ def part_master(kind: str):
         mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -147,8 +147,11 @@ def dress_person(mesh, name: str) -> int:
     from ground_setup import picture_of
     from surfaces_setup import TINT_NAMES, _values, pick
     mel, done = unreal.MaterialEditingLibrary, 0
-    slots = mesh.get_editor_property("materials")
-    for slot in slots:
+    slots = []
+    for slot in mesh.get_editor_property("materials"):
+        # (A copy of the slot: one read from the body is a copy already, and setting it set nothing.)
+        slot = slot.copy()
+        slots.append(slot)
         was = slot.get_editor_property("material_interface")
         if was is None or "/Looks/" in was.get_path_name():
             continue
@@ -166,12 +169,19 @@ def dress_person(mesh, name: str) -> int:
                 mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
             if tint is not None:
                 mel.set_material_instance_vector_parameter_value(mi, "Tint", tint)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         slot.set_editor_property("material_interface", mi)
         done += 1
     if done:
         mesh.set_editor_property("materials", slots)
-        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+        # (Saved whether or not Unreal thinks it changed: a commandlet marks nothing as changed, and
+        # everyone was dressed on every import and grey in every game.)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"Kerbside people: {name}'s clothes were not saved")
+        left = [s.get_editor_property("material_interface") for s in mesh.get_editor_property("materials")]
+        bare = [m.get_name() for m in left if m and "/Looks/" not in m.get_path_name()]
+        if bare:
+            raise RuntimeError(f"Kerbside people: {name} still wears {', '.join(bare)}")
     return done
 
 

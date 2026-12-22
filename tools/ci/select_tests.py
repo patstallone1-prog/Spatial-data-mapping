@@ -138,7 +138,7 @@ RULES = [
     (["tools/spawn-kit/home.mjs", "tools/spawn-kit/pieces/*"], ["tests/city_clean_spawn_1221.test.mjs", "tests/test_spawn_library.py"]),
     # The live city for Unreal (docs/146): the sidecar runs the page's city in Node, the plugin's C++
     # and the editor script that sets it up are read as text or with a stand-in for ``unreal``.
-    (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/test_unreal_live_city.py"]),
+    (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/live_city_ground.test.mjs", "tests/test_unreal_live_city.py"]),
     (["tools/unreal/live_city_setup.py", "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideLiveCity.*",
       "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/KerbsideWorld.Build.cs"], ["tests/test_unreal_live_city.py"]),
 ]

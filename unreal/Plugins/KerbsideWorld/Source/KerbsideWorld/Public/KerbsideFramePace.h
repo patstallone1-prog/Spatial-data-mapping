@@ -52,5 +52,6 @@ private:
     float Settling = 0.f;
     float SinceChange = 0.f;
     int32 TooSlow = INDEX_NONE;
+    int32 Hitches = 0;
     bool bHeld = false;
 };

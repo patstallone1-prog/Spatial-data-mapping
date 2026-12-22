@@ -756,6 +756,9 @@ bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component,
     // (UE 5.8 has no per-component RVT sort priority: the order primitives are written into a
     // runtime virtual texture is their translucency sort priority.)
     Component->SetTranslucentSortPriority(FMath::Clamp(Priority, 0, 127));
+    // Its rank, for its material: what it writes beside its colour, and takes no colour from below
+    // (ground_setup.py RANK_DATA).
+    Component->SetDefaultCustomPrimitiveDataFloat(0, static_cast<float>(FMath::Clamp(Priority, 0, 127)));
     Component->MarkRenderStateDirty();
     return true;
 }

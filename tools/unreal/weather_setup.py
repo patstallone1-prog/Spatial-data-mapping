@@ -53,7 +53,7 @@ def ensure_collection():
     wet.set_editor_property("parameter_name", "Wetness")
     wet.set_editor_property("default_value", 0.0)
     mpc.set_editor_property("scalar_parameters", [wet])
-    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc, only_if_is_dirty=False)
     return mpc
 
 
@@ -101,7 +101,7 @@ def _decal_material(name: str, mpc, mode, *, roughness: float | None, darken: fl
         film.set_editor_property("r", roughness)
         mel.connect_material_property(film, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 

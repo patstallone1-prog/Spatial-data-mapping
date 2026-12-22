@@ -7,12 +7,12 @@ needs for them, once, under /Game/KerbsideRuntime/Ground, and dresses each city 
 
 * ``RVT_KerbsideGround`` (colour and roughness) and ``RVT_KerbsideGroundHeight`` (height), and
   one volume of each over the city, always loaded;
-* ``M_KerbsideGround4``: ground writes its own colour, facing and height into them, then draws the
+* ``M_KerbsideGround5``: ground writes its own colour, facing and height into them, then draws the
   composited RVT texel wherever it faces up, sits at the height the RVT holds, and is not
   stacked (vertex alpha 1). Kerb faces, places under a freeway and anything a few centimetres
   off the RVT's height draw their own colour. Two ground meshes within a few centimetres of each
   other show the very same texel, so any fight between them cannot be seen;
-* ``M_KerbsidePaint4``: paint (and a crossing's pads, set flush in their ramps) writes its colour, opacity and height into the RVTs in the page's
+* ``M_KerbsidePaint5``: paint (and a crossing's pads, set flush in their ramps) writes its colour, opacity and height into the RVTs in the page's
   depth order and is not a surface of its own in the main pass. Writing its height keeps a
   line that runs under a kerb from showing on the kerb's top.
 
@@ -40,12 +40,19 @@ except ImportError:          # the planning functions also run (and are tested) 
     unreal = None
 
 FOLDER = "/Game/KerbsideRuntime/Ground"
-RVT_COLOUR = "RVT_KerbsideGround"
+RVT_COLOUR = "RVT_KerbsideGroundRanked"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
 # (Each change of what a master draws takes a new name, or a project keeps its older one. 4: the
-# photographs' relief, the asphalt's stones, paint peeling in flakes, the crossing pads' domes.)
-GROUND_MASTER = "M_KerbsideGround4"
-PAINT_MASTER = "M_KerbsidePaint4"
+# photographs' relief, the asphalt's stones, paint peeling in flakes, the crossing pads' domes.
+# 5: what lies on what, by rank; asphalt, concrete and paint as light as they are.)
+GROUND_MASTER = "M_KerbsideGround5"
+PAINT_MASTER = "M_KerbsidePaint5"
+#: The virtual texture is one picture from above, and two grounds at one height wrote into it in no
+#: order: the road's black came up on the walk's edge beside it. Each writes its rank with its colour
+#: (its sort priority, over RANK_SCALE, in the texture's specular), and a ground takes the texture's
+#: colour only from what ranks above it (paint, a tree's pit in the walk); its own is its own.
+RANK_SCALE = 32.0
+RANK_DATA = 0        # custom primitive data (ConfigureGroundLayer)
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
@@ -89,7 +96,7 @@ float2 HalfG = max(float2(0.0055, 0.0055), PxG * 0.75);
 float2 GrG = saturate((HalfG - D) / PxG + 0.5) * (1.0 - smoothstep(M / 10.0, M / 4.0, PxG));
 float Groove = max(GrG.x, GrG.y);
 float Wear = 0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy);
-return Sq * (1.0 - Wear * Groove);
+return Sq * 0.74 * (1.0 - Wear * Groove);
 """
 #: The page's near-surface photographs (module 02 NEAR_SURFACE: Poly Haven CC0, docs/textures/near)
 #: by the ground kind each surface is: (photo, metres a photograph spans, its mean colour,
@@ -110,6 +117,10 @@ NEAR_KINDS = {
 #: What a kind draws finer than its photograph (the masters' ``Finish``): asphalt its stones; on
 #: the paint master, a line its flakes, a crossing pad its domes.
 FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
+#: What the page's colour is times, and what is added, to be as light as the thing is: the page's
+#: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
+#: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
+ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0))}
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
     ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
@@ -156,6 +167,7 @@ struct FKb {
 GRAIN_HLSL = NOISE_HLSL + r"""
 float3 n = normalize(N) * Side;
 NormalOut = n; RoughOut = Rough;
+Base = Base * Gain + Lift;
 if (Detail <= 0.0) return Base;
 float3 f = abs(n.z) > 0.6 ? float3(0, 0, 1) : abs(n.x) > abs(n.y) ? float3(sign(n.x), 0, 0) : float3(0, sign(n.y), 0);
 bool level = abs(n.z) > 0.6;
@@ -211,6 +223,7 @@ float px = max(max(length(ddx(W.xy)), length(ddy(W.xy))) * 0.01, 1e-5);
 float2 g1 = W.xy / TileCm;
 float3 grit = Texture2DSample(Photo, PhotoSampler, g1).rgb / max(Mean, 0.02);
 float3 r = Texture2DSample(Bump, BumpSampler, g1).rgb * 2.0 - 1.0;
+Base = Base * Gain + Lift;
 if (Finish < 0.5) return Base;
 if (Finish < 1.5) {
   float close = 1.0 - smoothstep(0.006, 0.02, px);
@@ -311,7 +324,7 @@ NANITE_POSITION_PRECISION = 5
 GROUND_HLSL = f"""
 float up = saturate((abs(Nz) - {UP_MIN}) / {UP_FADE});
 float match = 1.0 - saturate((abs(Z - RvtHeight) - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM});
-float use = up * match * step(0.5, Writes);
+float use = up * match * smoothstep(0.3, 0.8, RvtRank * {RANK_SCALE} - Rank);
 NormalOut = normalize(lerp(OwnNormal, RvtNormal, use));
 return float4(lerp(Own, Rvt, use), lerp(OwnRough, RvtRough, use));
 """
@@ -321,12 +334,13 @@ def enabled() -> bool:
     return os.environ.get("KERBSIDE_GROUND_RVT", "1") != "0"
 
 
-def ground_blend(own, rvt, own_rough, rvt_rough, z, rvt_height, nz, writes):
+def ground_blend(own, rvt, own_rough, rvt_rough, z, rvt_height, nz, rank, rvt_rank):
     """GROUND_HLSL in Python: (colour, roughness) a ground pixel draws."""
     sat = lambda v: max(0.0, min(1.0, v))  # noqa: E731
     up = sat((abs(nz) - UP_MIN) / UP_FADE)
     match = 1.0 - sat((abs(z - rvt_height) - HEIGHT_MATCH_CM) / HEIGHT_FADE_CM)
-    use = up * match * (1.0 if writes >= 0.5 else 0.0)
+    over = sat((rvt_rank - rank - 0.3) / 0.5)
+    use = up * match * over * over * (3.0 - 2.0 * over)
     return tuple(o + (r - o) * use for o, r in zip(own, rvt, strict=True)), own_rough + (rvt_rough - own_rough) * use
 
 
@@ -445,13 +459,13 @@ def ensure_texture(name: str, material_type, tile_count: int):
     _set(texture, "tile_size", 2)                 # 2^(2+6) = 256 px
     _set(texture, "tile_border_size", 2)
     _set(texture, "tile_count", tile_count)
-    unreal.EditorAssetLibrary.save_loaded_asset(texture)
+    unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
     return texture
 
 
 def ensure_textures(side_cm: float) -> dict:
     kinds = unreal.RuntimeVirtualTextureMaterialType
-    return {"colour": ensure_texture(RVT_COLOUR, kinds.BASE_COLOR_NORMAL_ROUGHNESS, tile_count_log2(side_cm, COLOUR_TEXEL_CM)),
+    return {"colour": ensure_texture(RVT_COLOUR, kinds.BASE_COLOR_NORMAL_SPECULAR, tile_count_log2(side_cm, COLOUR_TEXEL_CM)),
             "height": ensure_texture(RVT_HEIGHT, kinds.WORLD_HEIGHT, tile_count_log2(side_cm, HEIGHT_TEXEL_CM))}
 
 
@@ -517,6 +531,10 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         ports[key] = X(unreal.MaterialExpressionScalarParameter, -1400, -1160 + i * 60)
         _set(ports[key], "parameter_name", key)
         _set(ports[key], "default_value", default)
+    for key, value, y in (("Gain", 1.0, -1010), ("Lift", 0.0, -955)):
+        ports[key] = X(unreal.MaterialExpressionVectorParameter, -1700, y)
+        _set(ports[key], "parameter_name", key)
+        _set(ports[key], "default_value", unreal.LinearColor(value, value, value, 1))
     ports["Mean"] = X(unreal.MaterialExpressionVectorParameter, -1400, -900)
     _set(ports["Mean"], "parameter_name", "Mean")
     _set(ports["Mean"], "default_value", unreal.LinearColor(0.19, 0.19, 0.19, 1))
@@ -549,6 +567,15 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     mel.connect_material_expressions(grain, "RoughOut", out, "Roughness")
     mel.connect_material_expressions(grain, "NormalOut", out, "Normal")
     mel.connect_material_expressions(z, "", out, "WorldHeight")
+    rank = X(unreal.MaterialExpressionScalarParameter, -900, 620)
+    _set(rank, "parameter_name", "Rank")
+    _set(rank, "use_custom_primitive_data", True)
+    _set(rank, "primitive_data_index", RANK_DATA)
+    share = X(unreal.MaterialExpressionMultiply, -650, 620)
+    _set(share, "const_b", 1.0 / RANK_SCALE)
+    mel.connect_material_expressions(rank, "", share, "A")
+    if not mel.connect_material_expressions(share, "", out, "Specular"):
+        raise RuntimeError(f"{name}: the rank did not connect")
     mel.connect_material_expressions(grain if paint else cut, "AlphaOut" if paint else "", out, "Opacity")
     if paint:
         # Seen only where no RVT volume draws the paint (Exclusive): as the mesh it was.
@@ -559,7 +586,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         kinds = unreal.RuntimeVirtualTextureMaterialType
         sample = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, -500)
         _set(sample, "virtual_texture", textures["colour"])
-        _set(sample, "material_type", kinds.BASE_COLOR_NORMAL_ROUGHNESS)
+        _set(sample, "material_type", kinds.BASE_COLOR_NORMAL_SPECULAR)
         height = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, -260)
         _set(height, "virtual_texture", textures["height"])
         _set(height, "material_type", kinds.WORLD_HEIGHT)
@@ -576,7 +603,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         _set(normal_out, "output_name", "NormalOut")
         _set(normal_out, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
         _set(custom, "additional_outputs", [normal_out])
-        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "RvtHeight", "Nz", "Writes", "OwnNormal", "RvtNormal"]
+        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "RvtHeight", "Nz", "Rank", "RvtRank", "OwnNormal", "RvtNormal"]
         inputs = []
         for n in names:
             ci = unreal.CustomInput()
@@ -586,8 +613,9 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         for source, pin, name_ in ((shade, "", "Own"), (sample, "BaseColor", "Rvt"), (grain, "RoughOut", "OwnRough"),
                                    (grain, "NormalOut", "OwnNormal"), (sample, "Normal", "RvtNormal"),
                                    (sample, "Roughness", "RvtRough"), (z, "", "Z"), (height, "WorldHeight", "RvtHeight"),
-                                   (nz, "", "Nz"), (cut, "", "Writes")):
-            mel.connect_material_expressions(source, pin, custom, name_)
+                                   (nz, "", "Nz"), (rank, "", "Rank"), (sample, "Specular", "RvtRank")):
+            if not mel.connect_material_expressions(source, pin, custom, name_):
+                raise RuntimeError(f"{name}: {name_} did not connect")
         rgb = X(unreal.MaterialExpressionComponentMask, -350, -320)
         for channel, on in (("r", True), ("g", True), ("b", True), ("a", False)):
             _set(rgb, channel, on)
@@ -610,7 +638,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         mel.connect_material_property(switch_c, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(switch_r, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -755,11 +783,14 @@ class Ground:
                         mel.set_material_instance_texture_parameter_value(mi, "Bump", self.bumps[near[0]])
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
+                    gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(gain, gain, gain, 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
                     mel.set_material_instance_vector_parameter_value(mi, "Mean", unreal.LinearColor(*[c ** 2.2 for c in mean], 1))
                     mel.set_material_instance_scalar_parameter_value(mi, "Detail", detail)
-                unreal.EditorAssetLibrary.save_loaded_asset(mi)
+                unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
             self.pictured[key] = mi
             self.counts["pictured_materials"] = len(self.pictured)
         return self.pictured[key]

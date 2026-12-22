@@ -195,7 +195,7 @@ export function sunkenMaterial(material, sink = 0, G = GUTTER) {
 }`);
   };
   material.customProgramCacheKey = () => "kbSunken";
-  material.userData = { ...material.userData, sunken: true };
+  material.userData = { ...material.userData, sunken: true, sink };
   return material;
 }
 //: How far a gutter sample may be moved to reach the kerb the page drew (m).

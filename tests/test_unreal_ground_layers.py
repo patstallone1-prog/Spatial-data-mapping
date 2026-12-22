@@ -119,17 +119,18 @@ console.log(JSON.stringify({
     assert out["plain"][:4] == pytest.approx([0.2, 0.4, 0.8, 0.5])
 
 
-def test_ground_pixel_takes_the_rvt_only_facing_up_at_its_height_and_not_stacked(monkeypatch):
+def test_ground_pixel_takes_the_rvt_only_facing_up_at_its_height_and_from_what_lies_on_it(monkeypatch):
     g = module("ground_setup", monkeypatch)
     own, rvt = (0.3, 0.3, 0.3), (1.0, 1.0, 1.0)
-    at = lambda **k: g.ground_blend(own, rvt, 0.9, 0.6, **{"z": 0, "rvt_height": 0, "nz": 1, "writes": 1, **k})[0]  # noqa: E731
+    at = lambda **k: g.ground_blend(own, rvt, 0.9, 0.6, **{"z": 0, "rvt_height": 0, "nz": 1, "rank": 6, "rvt_rank": 15, **k})[0]  # noqa: E731
     assert at() == rvt                                      # open road under a lane line: the line
     assert at(nz=0.0) == own                                # a kerb's face keeps its own colour
     assert at(z=15, rvt_height=0) == own                    # a kerb top over a line at road level
     assert at(z=0.4, rvt_height=0) == rvt                   # a few mm between stacked ground layers
-    assert at(writes=0) == own                              # stacked (under a freeway)
+    assert at(rvt_rank=6) == own                            # the road beside a walk at one height: never each other's
+    assert at(rvt_rank=3) == own and at(rvt_rank=10) == rvt  # nor what lies under it; a tree's pit in it, yes
     # The HLSL is generated from the same constants the Python mirror reads.
-    for value in (g.UP_MIN, g.UP_FADE, g.HEIGHT_MATCH_CM, g.HEIGHT_FADE_CM):
+    for value in (g.UP_MIN, g.UP_FADE, g.HEIGHT_MATCH_CM, g.HEIGHT_FADE_CM, g.RANK_SCALE):
         assert str(value) in g.GROUND_HLSL
 
 

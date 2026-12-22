@@ -96,7 +96,7 @@ def static_from_skeletal(skeletal, path: str):
             if material and i < len(static.get_editor_property("static_materials")):
                 static.set_material(i, material)
         unreal.KerbsideWorldLibrary.configure_surface_nanite(static, True, 4, True)
-        unreal.EditorAssetLibrary.save_loaded_asset(static)
+        unreal.EditorAssetLibrary.save_loaded_asset(static, only_if_is_dirty=False)
         return static
     except Exception as error:  # (Geometry Scripting's API moves between versions)
         unreal.log_warning(f"Kerbside trees: {skeletal.get_name()} not made static ({error}); the page's trees stay")

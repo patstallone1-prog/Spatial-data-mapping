@@ -6,6 +6,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
+#include "RHIGlobals.h"
+#include "RenderUtils.h"
 #include "Scalability.h"
 
 namespace
@@ -61,6 +63,7 @@ void UKerbsideFramePace::OnWorldBeginPlay(UWorld& World)
     int32 Asked = INDEX_NONE;
     if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideQuality="), Asked)) Hold(Asked);
     else Apply(FMath::Clamp(Step, 0, Steps - 1));
+    UE_LOG(LogTemp, Display, TEXT("Kerbside pace: %s, Nanite %s"), *GRHIAdapterName, UseNanite(GMaxRHIShaderPlatform) ? TEXT("on") : TEXT("off"));
     if (IConsoleVariable* Fastest = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
         if (Fastest->GetFloat() <= 0.f) Fastest->Set(FastestFps, ECVF_SetByGameSetting);
 }
@@ -100,11 +103,18 @@ void UKerbsideFramePace::Tick(float DeltaTime)
     const float Took = static_cast<float>(FApp::GetDeltaTime());
     SinceChange += Took;
     // A change needs a moment before its frames are its own.
-    if (bHeld || Took > HitchSeconds || (Settling += Took) < SettleSeconds) return;
+    if (Took > HitchSeconds) { ++Hitches; return; }
+    if ((Settling += Took) < SettleSeconds) return;
     Window.Add(Took);
     if (Window.Seconds < WindowSeconds) return;
     const float Mean = Window.MeanMs();
     Window = {};
+    if (bHeld)
+    {
+        // Held at a step: what that step costs here, to choose by.
+        UE_LOG(LogTemp, Display, TEXT("Kerbside pace: held at step %d, %.1f ms a frame, %d long stops so far"), Step, Mean, Hitches);
+        return;
+    }
     const int32 Next = NextStep(Step, Mean, 1000.f / FMath::Max(10.f, WantedFps), SinceChange, TooSlow);
     if (Next == Step) return;
     if (Next > Step) TooSlow = FMath::Max(TooSlow, Next - 1);

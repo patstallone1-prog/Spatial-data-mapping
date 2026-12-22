@@ -110,6 +110,8 @@ test("residents without a car take a taxi or the bus on a long trip, and the cab
   // The cab is in the traffic while the fare rides, and the fare is not on the pavement.
   const p = [...roster.people.values()].find((q) => city.planOf(q, t).segs.some((s) => s.taxi && s.rider));
   const ride = city.planOf(p, t).segs.find((s) => s.taxi && s.rider);
+  // Their own car stays where it was: the cab's ride is the cab's (it drove along inside the cab).
+  for (const q of roster.people.values()) assert.ok(city.planOf(q, t).drives.every((s) => !s.cab), `${q.id}'s own car drives the cab's ride`);
   const mid = timeAt(DAY + ((ride.t0 + ride.t1) / 2) * 60_000);
   const A = roster.places.get(ride.from);
   const scan = city.scan(mid.ms, { x: A.x, z: A.z }, 3000);

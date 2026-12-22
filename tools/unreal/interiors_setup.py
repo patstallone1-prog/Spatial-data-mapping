@@ -158,7 +158,7 @@ def _material(name: str, glass: bool, night_mpc):
         mel.connect_material_property(dim, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(warm, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 

@@ -195,7 +195,7 @@ def ensure_pictures(wanted: list[tuple[str, str]], flat: bool) -> dict:
         if texture.get_editor_property("srgb") != srgb or texture.get_editor_property("compression_settings") != kind:
             texture.set_editor_property("compression_settings", kind)
             texture.set_editor_property("srgb", srgb)
-            unreal.EditorAssetLibrary.save_loaded_asset(texture)
+            unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
         out[(folder, file)] = texture
     return out
 

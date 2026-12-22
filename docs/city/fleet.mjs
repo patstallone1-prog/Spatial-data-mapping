@@ -1201,7 +1201,7 @@ export class City {
         ax = k.ax * sgn; az = k.az * sgn;
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
-      } else if (this.kerbside && P.need_kerb) continue;
+      } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
       if (this.clashes(x, z, ax, az, halfLen, hold)) continue;
       if (legal++ < pickOf) continue;
       if (resident || win) this.take(x, z, ax, az, halfLen, hold);
@@ -1638,7 +1638,7 @@ export class City {
     // The car left at work (or wherever it was driven, not home): its kerb spot held from when it
     // pulled in till it is driven off, so no other car is put in it meanwhile.
     if (v) {
-      const drives = segs.filter((s) => s.kind === "go" && s.mode === "drive");
+      const drives = segs.filter((s) => s.kind === "go" && s.mode === "drive" && !s.cab);
       const hold = (at, t0, t1) => { if (at !== p.home && at !== null && at !== undefined && t1 > t0) this.spotOf(v, at, { day: t.day, t0, t1 }); };
       let at = startAt, since = 0;
       for (const s of drives) { hold(at, since, s.t0); at = s.to; since = s.t1; }
@@ -1649,7 +1649,9 @@ export class City {
     // back to it. (The drive ended at the door itself: the driver went in from the middle of the
     // street, and set out from there.)
     if (v && !v.bike && globalThis.__kerbsideFixes1212 !== false && globalThis.__kerbsideParkWalk1212 !== false) this.walkToAndFromCar(p, v, segs);
-    return { segs, drives: segs.filter((s) => s.mode === "drive" || (s.kind === "roam" && s.drive)), start: startAt };
+    // (Their own car's: not the cab they rode in. Counted, their car drove the fare's whole way
+    // inside the cab, and was then at the wrong end of it: 2026-12-22.)
+    return { segs, drives: segs.filter((s) => (s.mode === "drive" && !s.cab) || (s.kind === "roam" && s.drive)), start: startAt };
   }
   // -- the shops' doors ---------------------------------------------------------------------------
   //: Who is booked into a shop on a day (customers, and those waiting at its door): [{who, t0, t1,
@@ -2238,7 +2240,7 @@ export class City {
       }
     }
     if (trips.some(trip => trip.service)) this.admitShoppers(p, t.day, segs);
-    return { segs, drives: segs.filter((s) => s.mode === "drive"), start: null, visitor: true };
+    return { segs, drives: segs.filter((s) => s.mode === "drive" && !s.cab), start: null, visitor: true };
   }
   // -- where they are ----------------------------------------------------------------------------
   //: Someone out of doors at ``t``: where, which way they face, and what they are about; null
