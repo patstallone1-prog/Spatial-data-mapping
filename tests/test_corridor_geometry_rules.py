@@ -3349,7 +3349,7 @@ def test_grass_excludes_paved_paths_and_hard_courts_but_not_sports_grass() -> No
     # Grass is clipped to road geometry on the CPU; a fine GPU mask removes paths
     # and courts without deleting whole boundary triangles from the lawn.
     assert "const blockedAt = (x, y) => insideCarriageway(x, -y, 0.15);" in js
-    assert "if (!(centre && (ra + rb + rc) >= 2)) kept.push(a, b, c);" in js
+    assert "if (!(centre && (ra + rb + rc) >= (slabs ? 3 : 2))) kept.push(a, b, c);" in js
     assert 'maskedGrassMaterial(grassTexture("park", variant), grassMask' in js
     assert 'maskedGrassMaterial(grassTexture("yard", variant), grassMask' in js
 
