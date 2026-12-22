@@ -43,7 +43,7 @@ The sidecar runs beside Unreal on a 16 GB Mac, so `sim.mjs SIDECAR_DENSITY` chan
 - **Through traffic:** there are 6,000 visitors instead of 15,000, and 0.75 of their trips are driven in sight instead of 0.3. That keeps the same through traffic on the street (15,000 × 0.3 = 6,000 × 0.75), with a third as many visitor days to plan.
 - **Plans:** `plans_max` is 32,000, which is above the roughly 24,000 people a pass looks at. The previous game day's plans are dropped when the day turns.
 
-These parts of the page are not run here: the drawn kerbs and drawn navigation map, the page's doors, the crash scenes, the police, the walk rails and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
+The drawn kerbs, stalls and lanes come from a file saved out of the page (`server/live/ground`, docs/147). These parts of the page are not run here: the page's doors, the crash scenes, the police, the walk rails and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
 
 Measured on this Mac, City mode's whole area, at about 10 steps a second:
 

@@ -199,6 +199,9 @@ def test_surface_looks_are_shared_and_read_interchange_names():
     s = _surfaces()
     assert s.pick(["Base Color Factor", "Emissive"], s.TINT_NAMES) == "Base Color Factor"
     assert s.pick(["RoughnessFactor", "MetallicFactor"], s.ROUGH_NAMES) == "RoughnessFactor"
+    # A texture's own settings are not a colour: (1, 1, 0), its tiling, made every white sign yellow.
+    assert s.pick(["BaseColorTexture_TilingMethod", "SheenColorFactor"], s.TINT_NAMES) is None
+    assert s.pick(["MetallicRoughnessTexture_TexCoord"], s.ROUGH_NAMES) is None
     a = s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.5, 0.5, 0.5), 0.8, 0.0)
     assert a == s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.5004, 0.5, 0.5), 0.8, 0.0)
     assert a != s.look_key("M_KerbsideSurface", "/Game/P/kx_1", (0.6, 0.5, 0.5), 0.8, 0.0)
@@ -293,7 +296,7 @@ def test_signs_are_cut_out_and_one_sided():
     s = _surfaces()
     assert s.is_sign("furniture:sign_plate") and s.is_sign("storefront_sign") and not s.is_sign("fence:board")
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
-    assert "_master(SIGN, True, two_sided=False, flat=flat)" in text and "material.get_blend_mode()" in text
+    assert "_master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE" in text and "material.get_blend_mode()" in text
 
 
 def test_people_stand_on_the_ground_not_roofs():
@@ -411,3 +414,21 @@ def test_no_unreal_script_uses_a_name_it_does_not_have():
         have |= set(dir(builtins)) | {"__file__", "__annotations__", "__conditional_annotations__"}
         lost += [f"{path.name}: {i.argval}" for _, i in every if i.opname in ("LOAD_GLOBAL", "LOAD_NAME") and i.argval not in have]
     assert not lost, lost
+
+
+def test_a_cut_out_is_told_from_glass_by_the_export_not_by_unreal(tmp_path):
+    # With Substrate on, Interchange brings both in as translucent: every sign was kept as glass.
+    import struct
+    import types
+    s = _surfaces()
+    text = json.dumps({"materials": [{"name": "furniture:sign_plate|a1", "alphaMode": "MASK"}, {"name": "window", "alphaMode": "BLEND"}, {"name": "walk"}]}).encode()
+    text += b" " * (-len(text) % 4)
+    glb = tmp_path / "tile.glb"
+    glb.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(text)) + struct.pack("<I4s", len(text), b"JSON") + text)
+    assert s.cut_out_names(glb) == {"furniture:sign_plate"}
+    s.unreal = types.SimpleNamespace(BlendMode=types.SimpleNamespace(BLEND_OPAQUE=0, BLEND_MASKED=1))
+    glass = types.SimpleNamespace(get_blend_mode=lambda: 7)
+    s.learn(glb)
+    assert not s.see_through(glass, "furniture:sign_plate") and s.see_through(glass, "window")
+    setup = (ROOT / "tools/unreal/setup_world.py").read_text()
+    assert setup.count("surfaces_setup.learn(source)") == 2      # the tiles and the rooms

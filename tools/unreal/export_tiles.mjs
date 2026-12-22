@@ -34,13 +34,14 @@ import { GLTFLoader as RealGLTFLoader } from "three/examples/jsm/loaders/GLTFLoa
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
-import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
+import { SurfaceStats, baseName, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
 import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
+import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -344,6 +345,28 @@ globalThis.__kerbsideCityGround = {
   kerbAt: (x, z, reach) => nearestKerbAt(x, z, reach),
   parking: (x, z, ax, az) => (typeof kerbParking === "function" ? kerbParking(x, z, ax, az, 0, null) : null),
   stalls: () => (typeof cityParkingStalls === "function" ? cityParkingStalls() : []),
+  // (What module 30's ctx.drawnNav hands the page's own city, in this page's own frame, and how wide
+  // each street is drawn: view.mjs buildDistrict.)
+  drawn: () => {
+    const H = window.kerbsideIslandHooks(), ways = [], streets = [];
+    for (const way of DATA.ways || []) {
+      if (way.kind !== "street" || way.tunnel_kind === "underground" || !Array.isArray(way.points) || way.points.length < 2) continue;
+      let halves = null; try { halves = drawnHalvesOf(way); } catch { halves = null; }
+      streets.push({ id: way.osm_id ?? null, lanes: way.lanes_fit || way.lanes || 2, parking_sides: way.parking_sides ?? null, lane_blocks: way._laneBlocks || null,
+        halves: Array.isArray(halves) && halves.length === way.points.length && halves.every((v) => v > 0) ? halves : null });
+      let profile = null; try { profile = laneMarkingProfile(way, renderedRoadWidth(way)); } catch { profile = null; }
+      if (profile && profile.road > 0) ways.push({ id: way.osm_id ?? null, pts: way.points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }), profile: { ...profile }, oneway: H.onewaySign(way) });
+    }
+    const bars = (H.legends || []).filter((c) => c.kind === "bar" && Array.isArray(c.corners) && c.corners.length === 4).map(({ corners: [p0, p1, p2, p3] }) => {
+      const ax = (p0[0] + p3[0]) / 2, az = (p0[1] + p3[1]) / 2, bx = (p1[0] + p2[0]) / 2, bz = (p1[1] + p2[1]) / 2;
+      return { x: (ax + bx) / 2, z: (az + bz) / 2, ax, az, bx, bz };
+    });
+    return { ways, streets, bars, lines: H.paintedLines.map((r) => ({ kind: r.key, xz: r.xz })),
+      bikeBands: H.bikeBands.map((b) => ({ x: b.x, z: b.z, ux: b.ux, uz: b.uz, along: b.along, across: b.across })),
+      crossings: H.crossings.map((p) => ({ x: p.x, z: p.z, ux: Math.cos(p.bearing), uz: Math.sin(p.bearing), length: p.length, width: p.width || 3.7 })),
+      islands: [...H.laid, ...(typeof CENTRE_PARKING_STRIPS !== "undefined" ? [...CENTRE_PARKING_STRIPS.values()].flatMap((c) => c.bands) : [])],
+      walkAt: (x, z) => pavementTopAt(x, z) !== undefined, junctionAt: (x, z) => Boolean(H.insideJunctionBox(x, z) || H.insideIntersection(x, z)) };
+  },
 };
 `;
   mkdirSync(OUT, { recursive: true });
@@ -534,12 +557,14 @@ async function main() {
     // (The kerbs' driveways and paint, and the car parks, are drawn a moment after the ground.)
     await settleFurniture(k);
     const box = [Math.min(...at.map((t) => t[0])) * TILE_M, Math.min(...at.map((t) => t[1])) * TILE_M, (Math.max(...at.map((t) => t[0])) + 1) * TILE_M, (Math.max(...at.map((t) => t[1])) + 1) * TILE_M];
-    const g = sampleGround({ box, ...G, stalls: G.stalls() }), b = k.DATA.bbox;
+    const g = sampleGround({ box, ...G, stalls: G.stalls(), drawn: G.drawn() }), b = k.DATA.bbox;
     const page = createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex").slice(0, 16);
     mkdirSync(dirname(DEFAULT_GROUND), { recursive: true });
     writeFileSync(DEFAULT_GROUND, packGround(g, { page, frame: { mid_lon: (b.west + b.east) / 2, mid_lat: (b.south + b.north) / 2 } }));
     const no = {};
     for (const q of g.kerbs) if (q.why) no[REASONS[q.why]] = (no[REASONS[q.why]] || 0) + 1;
+    const V = g.drawn;
+    console.log(`as painted: ${V.ways.length} streets (${V.streets.filter((q) => q.halves).length} with their widths), ${V.lines.length} lines, ${V.bars.length} stop bars, ${V.crossings.length} crossings, ${V.bikeBands.length} bike-lane bands, ${V.islands.length} islands`);
     console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
     return;
   }
@@ -938,6 +963,7 @@ async function main() {
     const [ix, iz] = key.split(":").map(Number);
     let tileTris = 0, insideTris = 0;
     const grass = lawnClumps(key, buckets);
+    closePavementSeams(key, buckets, roles, groundLayers);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
     const surfaces = {};
@@ -1075,6 +1101,34 @@ export function wireGeometry(lines, wanted = null) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
   return g;
+}
+
+//: What a seam in the pavement shows (pavement_seams.mjs): the road under it, the low layers. Any
+//: other ground there was laid on purpose.
+const SEAM_SHOWS = /^(road|terrain|tile|perimeter|nature_terrain)|underlay|gutter/;
+function closePavementSeams(key, buckets, roles, totals) {
+  const [ix, iz] = key.split(":").map(Number), box = [ix * TILE_M, iz * TILE_M, (ix + 1) * TILE_M, (iz + 1) * TILE_M];
+  const walks = [], laid = [];
+  for (const b of buckets.values()) {
+    if (b.inside || roles[b.surface]?.layer !== "ground") continue;
+    const surface = baseName(b.surface), walk = /^walk(_narrow)?$/.test(surface);
+    if (!walk && SEAM_SHOWS.test(surface)) continue;
+    for (const g of b.geometries) {
+      if (g.index) throw new Error(`tile ${key}: ${b.surface} is indexed; its seams cannot be read`);
+      if (walk) walks.push({ position: g.getAttribute("position").array, g, bucket: b }); else laid.push(g.getAttribute("position").array);
+    }
+  }
+  if (!walks.length) return;
+  const got = closeSeams({ walks, laid, box }), byPart = new Map();
+  for (const piece of got.pieces) { if (!byPart.has(piece.part)) byPart.set(piece.part, []); byPart.get(piece.part).push(piece); }
+  for (const [n, pieces] of byPart) {
+    const { g, bucket } = walks[n], from = Object.fromEntries(Object.entries(g.attributes).map(([name, a]) => [name, a]));
+    const made = seamAttributes(pieces, from), piece = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(from)) piece.setAttribute(name, new THREE.BufferAttribute(new a.array.constructor(made[name]), a.itemSize, a.normalized));
+    bucket.geometries.push(piece);
+  }
+  totals.pavement_seams = (totals.pavement_seams || 0) + got.gaps;
+  totals.pavement_seams_m2 = Math.round(((totals.pavement_seams_m2 || 0) + got.m2) * 100) / 100;
 }
 
 function layerTile(buckets, roles, totals) {

@@ -171,8 +171,8 @@ def dress_person(mesh, name: str) -> int:
         picture = picture_of(was)
         if picture:
             mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
-        if tint is not None:
-            mel.set_material_instance_vector_parameter_value(mi, "Tint", tint)
+        # (White where it has none: a kept one may hold the yellow a texture's tiling was read as.)
+        mel.set_material_instance_vector_parameter_value(mi, "Tint", tint if tint is not None else unreal.LinearColor(1, 1, 1, 1))
         unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         slot.set_editor_property("material_interface", mi)
         done += 1

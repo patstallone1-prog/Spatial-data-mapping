@@ -26,7 +26,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { loadCity } from "../city/http.mjs";
-import { DEFAULT_CACHE, loadDistrict } from "./district.mjs";
+import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { LiveCity } from "./sim.mjs";
@@ -77,8 +77,8 @@ export class LiveSidecar {
   //: The district (from the cache when it can), the city on it, the economy beside it.
   load() {
     const { R, canon } = loadCity();
-    const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, log: this.log });
-    const ground = readGround(DEFAULT_GROUND, district.frame);
+    const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
+    const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });

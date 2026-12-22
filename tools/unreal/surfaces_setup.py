@@ -21,7 +21,9 @@ material is changed. One instance a look, shared by every tile.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
+import struct
 
 import skins
 
@@ -37,14 +39,17 @@ SOLID = "M_KerbsideSkin"
 CUT = "M_KerbsideSkinCut"
 #: A sign's face: cut out like the page's (alphaTest 0.5) and one-sided, as the page draws it, so
 #: its back is the sign's back, not its words mirrored.
-SIGN = "M_KerbsideSkinSign"
+#: White sheeting gives back about seven tenths of the light: at all of it the sun washed the words
+#: off a sign, and its thin letters are read a mip sharper than the ground's.
+SIGN = "M_KerbsideSignFace"
+SIGN_WHITE, SIGN_MIP_BIAS = 0.7, -1.0
 SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
                  "furniture:shelter_ad", "furniture_shelter_ad")
 #: Surfaces with materials of their own elsewhere, by the first word of their name: leaves and
 #: bark (foliage_setup), the water. (Any name with "tree" or "water" in it was once left alone,
 #: and "street" has one: every street lamp, tree grate and drain cover came in white.)
 KEEP = re.compile(r"^(foliage|tree|grass|water)(:|$)")
-TINT_NAMES = ("basecolorfactor", "basecolor", "diffusecolor", "color")
+TINT_NAMES = ("basecolorfactor", "basecolor", "diffusecolor")
 ROUGH_NAMES = ("roughnessfactor", "roughness")
 METAL_NAMES = ("metallicfactor", "metallic")
 
@@ -54,8 +59,29 @@ def kept(surface: str) -> bool:
     return bool(KEEP.match(surface.split("|")[0].lower()))
 
 
-def see_through(material) -> bool:
+#: Surfaces the export cuts out by their picture (glTF alphaMode MASK), by name (``learn``).
+#: Unreal cannot be asked: with Substrate on, Interchange brings a cut-out in as translucent, the
+#: same as glass (InterchangeglTFPipeline.cpp), and every sign was taken for a window -- pale, its
+#: back's words showing through its front.
+CUT_OUT: set[str] = set()
+
+
+def cut_out_names(source) -> set[str]:
+    """The surfaces of one .glb that are cut out by their pictures."""
+    with open(source, "rb") as f:
+        size = struct.unpack("<12xI4x", f.read(20))[0]
+        document = json.loads(f.read(size))
+    return {m["name"].split("|")[0] for m in document.get("materials", []) if m.get("alphaMode") == "MASK"}
+
+
+def learn(source) -> None:
+    CUT_OUT.update(cut_out_names(source))
+
+
+def see_through(material, surface: str) -> bool:
     """Glass: a slot drawn blended keeps its own material (interiors_setup gives a window its own)."""
+    if surface in CUT_OUT or material is None:
+        return False
     try:
         return material.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
     except Exception:  # (an engine without it)
@@ -68,8 +94,13 @@ def own_tile_material(path: str) -> bool:
 
 
 def pick(names: list[str], wanted: tuple[str, ...]) -> str | None:
-    """The first of ``names`` matching ``wanted`` in order (case, spaces and _ ignored)."""
+    """The first of ``names`` matching ``wanted`` in order (case, spaces and _ ignored).
+
+    Never one that says how a texture is laid: Interchange leaves a factor of 1 out, and with no
+    BaseColorFactor there the next name with "basecolor" in it was BaseColorTexture_TilingMethod,
+    (1, 1, 0) -- as a tint, yellow. Every white sign was yellow and every green one lime."""
     flat = {n: n.lower().replace("_", "").replace(" ", "") for n in names}
+    flat = {n: f for n, f in flat.items() if "texture" not in f}
     for want in wanted:
         for name, f in flat.items():
             if want in f:
@@ -99,7 +130,7 @@ def is_sign(surface: str) -> bool:
     return surface.startswith(SIGN_SURFACES)
 
 
-def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
+def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: float = 1.0, mip_bias: float = 0.0):
     """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
@@ -118,12 +149,18 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
     vertex = X(unreal.MaterialExpressionVertexColor, -900, -200)
     picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
     _set(picture, "parameter_name", "Picture")
-    white = _load("/Engine/EngineResources/WhiteSquareTexture")
-    if white:
-        _set(picture, "texture", white)
+    if mip_bias:
+        _set(picture, "mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
+        _set(picture, "const_mip_value", mip_bias)
+    blank = _load("/Engine/EngineResources/WhiteSquareTexture")
+    if blank:
+        _set(picture, "texture", blank)
     tint = X(unreal.MaterialExpressionVectorParameter, -900, 260)
     _set(tint, "parameter_name", "Tint")
     _set(tint, "default_value", unreal.LinearColor(1, 1, 1, 1))
+    lit = X(unreal.MaterialExpressionMultiply, -600, 220)
+    mel.connect_material_expressions(tint, "", lit, "A")
+    _set(lit, "const_b", white)
     rough = X(unreal.MaterialExpressionScalarParameter, -600, 360)
     _set(rough, "parameter_name", "Roughness")
     _set(rough, "default_value", 0.8)
@@ -135,7 +172,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
     mel.connect_material_expressions(picture, "RGB", a, "B")
     b = X(unreal.MaterialExpressionMultiply, -400, 0)
     mel.connect_material_expressions(a, "", b, "A")
-    mel.connect_material_expressions(tint, "", b, "B")
+    mel.connect_material_expressions(lit, "", b, "B")
     ports = {"Base": b, "Rough": rough, **skins.world_inputs(mat, -900, 560)}
     for i, (key, default) in enumerate((("K", (1, 1, 0, 0)), ("Mean", (0.5, 0.5, 0.5, 0.6)), ("S", (1, 1, 0.4, 1)))):
         ports[key] = X(unreal.MaterialExpressionVectorParameter, -900, 900 + i * 110)
@@ -144,7 +181,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
     ports["Walk"] = X(unreal.MaterialExpressionScalarParameter, -900, 1240)
     _set(ports["Walk"], "parameter_name", "ReliefWalk")
     _set(ports["Walk"], "default_value", 1.0)
-    for key, texture, sampler, y in (("Photo", white, "COLOR", 1320), ("Relief", flat, "LINEAR_COLOR", 1420)):
+    for key, texture, sampler, y in (("Photo", blank, "COLOR", 1320), ("Relief", flat, "LINEAR_COLOR", 1420)):
         ports[key] = X(unreal.MaterialExpressionTextureObjectParameter, -900, y)
         _set(ports[key], "parameter_name", f"Skin{key}")
         if texture:
@@ -218,7 +255,7 @@ class Surfaces:
         flat = next(iter(self.reliefs.values()), None)
         self.solid = _master(SOLID, False, flat=flat)
         self.cut = _master(CUT, True, flat=flat)
-        self.sign = _master(SIGN, True, two_sided=False, flat=flat)
+        self.sign = _master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
@@ -270,7 +307,7 @@ class Surfaces:
         done = 0
         for i, surface in enumerate(surfaces):
             material = component.get_material(i)
-            if material is None or kept(surface) or see_through(material) or not own_tile_material(material.get_path_name()):
+            if material is None or kept(surface) or see_through(material, surface) or not own_tile_material(material.get_path_name()):
                 self.counts["kept"] += 1
                 continue
             skin = skins.split(slots[i])[1] if slots else None

@@ -18,6 +18,12 @@ stays the source: a fault that was the page's is fixed in the page, and both hav
 | A torn edge on lines, letters and a crossing's end | The height that keeps a deck from wearing the street's paint has texels of 5 cm: at a line's edge one is half empty. A crossing also floats 6 cm, the most the ground allowed | The nearest of five heights is taken, and paint writes the height of the ground it lies on (`FloatCm`) |
 | Black steel frames hanging over junctions | They are where trolley wires cross, and the wires, being lines, were not sent | The wires go too, 26 mm thick (`wireGeometry`) |
 | Shop signs Unreal could not draw | Taken for glass because their name has "storefront" in it | Cut out by their pictures, as signs |
+| White signs yellow, green ones lime, every pictured surface short of blue | Unreal's glTF importer leaves out a colour factor of 1. The look-up for "base colour" then took the next name it found, `BaseColorTexture_TilingMethod`, which is (1, 1, 0): yellow as a tint | A name with "texture" in it is never a colour, a gloss or a metalness (`surfaces_setup.pick`); people and trees kept from before are given their tint again |
+| Signs pale, see-through and mirrored | With Substrate on, 5.8 brings a cut-out in as see-through, the same as glass (`InterchangeglTFPipeline.cpp`), so asking Unreal what was glass gave every sign | The export's own file is asked (`surfaces_setup.learn`, alphaMode) |
+| A black box across a crossing's ramp | A drain's mouth in the kerb's face, drawn at a kerb's height where the kerb is let down | There the drain is a grate alone, in the gutter (`waterworks/renderer.mjs` `kerbLow`; both have it) |
+| Teeth of bare ground along an alley | Paving that lay partly on a road was dropped three metres at a time, before the fine cut got to it | What straddles the edge is left for the fine cut (`ringGeometry`; both have it) |
+| Black slits and small holes in the pavement | The page's walks are strips, and two can stop a finger short of meeting | The exporter carries the slab beside a gap on across it (`pavement_seams.mjs`) |
+| White tyres on the pickup | Its tyres came in one part with its rims, told apart by colour alone, and were polished metal | What is black in a car's metal is a part of its own (`unpack_models.mjs` `blackOutOfMetal`) |
 
 ## Street lines are splines
 
@@ -70,6 +76,11 @@ cars stood on the walk or inside one another, and nobody could tell the road fro
 `export_tiles.mjs --city-ground "-9:-4;-6:-2" --out <scratch>` now bakes the roadway, the kerbs (with
 driveways and painted kerb) and the car parks' stalls into `server/live/ground/marina.json.gz`, and
 the simulation reads them as the page does. Run it again when the page's streets change.
+
+It bakes the lanes as painted too: the lines, stop bars, crossings, islands, the walks, and how wide
+each street is drawn. The page's cars drive on those (docs/137a). Without them the simulation guessed
+each lane from the map's centre line, and a car going straight on over an offset junction crossed two
+corners of the pavement on the way.
 
 A resident who took a cab also had their own car drive the whole way inside it: the cab's ride was
 counted among their car's. That was the page's fault, and is put right in `docs/city/fleet.mjs` for both.

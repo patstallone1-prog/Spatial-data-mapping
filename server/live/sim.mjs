@@ -17,7 +17,8 @@ import { resolve } from "node:path";
 
 import { clockOf, fleetTime } from "../../docs/city/clock.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, edgeKey, junctionAt, segOf, signalAt } from "../../docs/city/fleet.mjs";
-import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
+import { DrawnNav } from "../../docs/city/drawn-nav.mjs";
+import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLaneIslands } from "../../docs/city/people.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
 import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
@@ -78,6 +79,11 @@ export class LiveCity {
     this.player = { x: sx, z: sz, y: null, yaw: 0, speed: 0, driving: false, at: 0, said: false };
     const streets = district.streets;
     // The streets as wide as they are drawn (view.mjs), where the ground was drawn (ground.mjs).
+    // The lanes, stop bars, crossings and islands as they are painted (view.mjs buildDistrict); none
+    // where none was saved: never another city's left from before.
+    setLaneIslands(ground?.islands || null);
+    const nav = setDrawnNav(ground?.drawn ? new DrawnNav(ground.drawn) : null);
+    if (nav) log(`live city: ${nav.stats.ways} streets as painted, ${nav.stats.lineSegs} pieces of paint, ${nav.stats.bars} stop bars, ${nav.stats.crossings} crossings`);
     if (ground) log(`live city: ${streets.calibrate(ground.kerbAt)} streets' widths from the drawn kerbs`);
     const roster = new Roster(R, { seed, toLonLat: this.F.toLonLat });
     // City mode's whole area: the homes round you housed, not all at once (view.mjs; fleet.mjs

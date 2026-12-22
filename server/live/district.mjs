@@ -6,9 +6,9 @@
 // start reads it instead of working it out again.
 //
 // Nothing here is a second city: the ways are handed to people.mjs Streets and the places to
-// fleet.mjs Roster exactly as the page hands them over (sim.mjs). What the page has and the
-// sidecar has not -- the drawn kerbs, the drawn navigation map, the page's doors -- is left out,
-// as the page leaves it out before those have loaded.
+// fleet.mjs Roster exactly as the page hands them over (sim.mjs). How wide each street is drawn and
+// where it is parked on come from the ground saved out of the page (ground.mjs), where there is
+// one; the page's doors, which the sidecar has not, are left out.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -144,11 +144,21 @@ export function boxOf(area, F) {
   return { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) };
 }
 
+//: The ways with what the page drew of them (ground.mjs ``streets``: view.mjs buildDistrict's
+//: halves, lane_blocks, parking_sides, lanes). Not kept in the cache, which is the map's alone.
+export function asDrawn(ways, ground) {
+  if (!ground?.streets?.size) return ways;
+  return ways.map((w) => {
+    const d = w.kind === "street" ? ground.streets.get(String(w.id)) : null;
+    return d ? { ...w, lanes: d.lanes || w.lanes, parking_sides: d.parking_sides ?? w.parking_sides, lane_blocks: d.lane_blocks || null, halves: d.halves?.length === w.pts.length ? d.halves : null } : w;
+  });
+}
+
 //: The district: from the cache when it was made from the same area and canon, else built (and
 //: the cache written). ``area``: null (City mode's whole area, as the page), "marina", or a
 //: [south, west, north, east] box -- the places and streets cut to it after loading (the cache is
 //: always the whole area's). {ways, places, streets, frame, source, from: "cache" | "built", ms}.
-export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = AREA_WAYS, area = null, write = true, log = () => {} } = {}) {
+export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = AREA_WAYS, area = null, write = true, ground = null, log = () => {} } = {}) {
   const t0 = performance.now();
   const F = frameOf(canon.projection);
   const source = `${digest(areaPath)}:${JSON.stringify(canon.projection)}`;
@@ -162,8 +172,8 @@ export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = A
   const box = area ? boxOf(area, F) : null;
   if (cached) {
     const cut = clipTo({ ways: cached.ways, places: cached.places }, box);
-    const streets = new Streets(cut.ways);
-    const out = { ways: cut.ways, places: cut.places.map(revive), streets, frame: F, source, from: "cache", ms: 0, box };
+    const ways = asDrawn(cut.ways, ground), streets = new Streets(ways, { onRoad: ground?.onRoad || null });
+    const out = { ways, places: cut.places.map(revive), streets, frame: F, source, from: "cache", ms: 0, box };
     out.ms = Math.round(performance.now() - t0);
     log(`live district from the cache: ${out.places.length} places, ${out.ways.length} ways in ${out.ms} ms`);
     return out;
@@ -176,7 +186,7 @@ export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = A
     writeFileSync(cachePath, JSON.stringify({ schema: CACHE_SCHEMA, source, made: new Date().toISOString(), ways, places: places.map(freeze) }));
   }
   let out = { ways, places, streets, frame: F, source, from: "built", ms: 0, box };
-  if (box) { const cut = clipTo({ ways, places }, box); out = { ...out, ways: cut.ways, places: cut.places, streets: new Streets(cut.ways) }; }
+  if (box || ground) { const cut = clipTo({ ways, places }, box), drawn = asDrawn(cut.ways, ground); out = { ...out, ways: drawn, places: cut.places, streets: new Streets(drawn, { onRoad: ground?.onRoad || null }) }; }
   out.ms = Math.round(performance.now() - t0);
   log(`live district built: ${places.length} places, ${ways.length} ways in ${out.ms} ms${write && cachePath ? ` (cached: ${(statSync(cachePath).size / 1e6).toFixed(1)} MB)` : ""}`);
   return out;

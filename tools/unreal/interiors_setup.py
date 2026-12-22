@@ -179,7 +179,7 @@ class Interiors:
         for i, surface in enumerate(surfaces):
             kind = glass_for(surface)
             # (Only what the page drew see-through: a window's opaque parts keep their colours.)
-            if kind == "glass" and not surfaces_setup.see_through(component.get_material(i)):
+            if kind == "glass" and not surfaces_setup.see_through(component.get_material(i), surface):
                 continue
             if kind:
                 component.set_material(i, self.room if kind == "room" else self.glass)

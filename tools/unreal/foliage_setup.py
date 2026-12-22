@@ -492,8 +492,9 @@ def own_instance(kind: str, base, material):
                                        unreal.MaterialInstanceConstantFactoryNew())
             mel.set_material_instance_parent(mi, base)
             mel.set_material_instance_texture_parameter_value(mi, "Leaves", picture)
-            mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
-            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+        # (Its tint every time: one kept from before may hold a texture's tiling read as yellow.)
+        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
+        unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         _OWN[key] = mi
     return _OWN[key]
 

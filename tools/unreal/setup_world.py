@@ -267,6 +267,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
+    surfaces_setup.learn(source)
     available = {name[len("inside:"):]: n for name, n in manifest.get("surfaces", {}).items() if name.startswith("inside:")}
     placed = 0
     for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
@@ -277,7 +278,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         surfaces = [canonical_surface(str(s.material_slot_name).split("|")[0], available) for s in slots]
         kinds = [archetype(s) for s in surfaces]
         # (Glass and other see-through things are not Nanite's to draw.)
-        solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface)
+        solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface, name)
                         for name, slot in zip(surfaces, slots, strict=True))
         if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, False):
             raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
@@ -471,6 +472,7 @@ def main() -> None:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}"
         source = (path.parent / tile["file"]).resolve()
+        surfaces_setup.learn(source)
         if not reuse:
             task = unreal.AssetImportTask()
             task.filename = str(source)

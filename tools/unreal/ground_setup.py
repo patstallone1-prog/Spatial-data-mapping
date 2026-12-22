@@ -36,6 +36,7 @@ import os
 import re
 
 import skins
+import surfaces_setup
 
 try:
     import unreal
@@ -441,12 +442,6 @@ def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id:
     return None
 
 
-def seen_through(mesh) -> bool:
-    """Whether any of a mesh's materials is translucent."""
-    slots = (slot.get_editor_property("material_interface") for slot in mesh.get_editor_property("static_materials"))
-    return any(m is not None and "TRANSLUCENT" in str(m.get_blend_mode()).upper() for m in slots)
-
-
 def preserve_area(archetype_ids: list[str]) -> bool:
     """Leaf cards keep their area as Nanite simplifies them, so a crown stays full far away."""
     return any(a in {"vegetation.foliage", "vegetation.shrub"} for a in archetype_ids)
@@ -768,8 +763,9 @@ class Ground:
         """Before ConfigureWorldMesh: Nanite on, off or as imported, by what the surface is."""
         decisions = {nanite_policy(s, role(s, self.layers)[0], blocking, a) for s, a in zip(surfaces, archetype_ids, strict=True)}
         decision = False if False in decisions else True if True in decisions else None
-        if decision is not False and seen_through(mesh):
-            decision = False      # (a sign cut from a picture: Nanite draws nothing see-through)
+        slots = mesh.get_editor_property("static_materials")
+        if any(surfaces_setup.see_through(slot.get_editor_property("material_interface"), s) for slot, s in zip(slots, surfaces, strict=True)):
+            decision = False      # (glass: Nanite draws nothing see-through)
         if decision is None:
             self.counts["nanite_as_imported"] += 1
             return
