@@ -61,6 +61,8 @@ export async function packWorld(exportDirs, outDir, { title = "The Marina", log 
   };
   for (const t of allTiles) {
     const exportDir = t.dir;
+    // (Unreal lays the lane lines itself, from the tile's lines file; the downloaded world draws its tiles as they are.)
+    if (t.lines) throw new Error(`${t.file}: its lane lines are apart, for Unreal; export with KERBSIDE_STREET_SPLINES=0 for the downloaded world`);
     const { glb, want } = await pack(t.file, exportDir);
     // A tile's rooms, a file of their own: the app loads them only round you.
     let rooms = null;

@@ -185,6 +185,8 @@ def ensure_material(name: str, paint: bool):
         metal = lib.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 400)
         metal.set_editor_property("r", 0.25)
         lib.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+    import material_flags
+    material_flags.mark(material, ("nanite",))
     lib.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
     return material
@@ -223,6 +225,11 @@ def import_model(entry: dict, vertex, paint) -> list[str]:
                 if any(name.startswith(k) for k in KEEP_IMPORTED):
                     continue
                 asset.set_material(i, paint if entry["paint_slot"] and name.startswith(entry["paint_slot"].lower()) else vertex)
+            unreal.EditorAssetLibrary.save_loaded_asset(asset)
+        # (Nanite draws nothing see-through: a car's glass on it was the grey default material.)
+        glass = [s.material_interface for s in asset.get_editor_property("static_materials") if s.material_interface]
+        if any(m.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED) for m in glass):
+            unreal.KerbsideWorldLibrary.configure_surface_nanite(asset, False, 5, False, False)
             unreal.EditorAssetLibrary.save_loaded_asset(asset)
         meshes.append(f"{asset.get_path_name()}")
     if not meshes:

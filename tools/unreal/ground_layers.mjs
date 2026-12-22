@@ -23,7 +23,7 @@
 // triangle is drawn changes.
 
 /** Which archetypes of docs/object-catalogue.json are ground: flat, at grade, walked or driven
- *  on or lying under what is. Steps, tactile domes and the like keep their own relief. */
+ *  on or lying under what is. Steps and the like keep their own relief. */
 export const GROUND_ARCHETYPES = new Set([
   "ground.road", "ground.sidewalk", "ground.kerb", "ground.curb_ramp", "ground.terrain",
   "ground.tree_pit", "ground.lawn", "ground.court", "ground.trail", "ground.forest_floor",
@@ -31,6 +31,9 @@ export const GROUND_ARCHETYPES = new Set([
 ]);
 /** Paint is the catalogue's road paint and markings. */
 export const PAINT_ARCHETYPE = "ground.paint";
+/** Set flush in the ground it lies on, so drawn into it as paint is: a crossing's pad. (As a mesh
+ *  of its own, 3 cm proud of its ramp, it stood on the ramp like a card laid down.) */
+export const FLUSH_ARCHETYPES = new Set(["ground.tactile"]);
 export const TERRAIN_ARCHETYPE = "ground.terrain";
 /** A triangle faces up when its normal is within ~25 degrees of vertical. */
 export const UP = 0.9;
@@ -121,7 +124,7 @@ export function surfaceRoles(stats, catalogue) {
     const upFraction = s.area > 0 ? s.up / s.area : 0;
     let layer = null;
     if (GROUND_ARCHETYPES.has(archetype)) layer = "ground";
-    else if (archetype === PAINT_ARCHETYPE && !normalise(surface).endsWith(GEOMETRY_SUFFIX)) layer = "paint";
+    else if ((archetype === PAINT_ARCHETYPE || FLUSH_ARCHETYPES.has(archetype)) && !normalise(surface).endsWith(GEOMETRY_SUFFIX)) layer = "paint";
     roles[surface] = { layer, archetype, terrain: archetype === TERRAIN_ARCHETYPE, offset: [top.factor, top.units], render_order: top.order,
                        up_fraction: +upFraction.toFixed(4), area_m2: +s.area.toFixed(2),
                        height_m: Number.isFinite(s.minY) ? [+s.minY.toFixed(3), +s.maxY.toFixed(3)] : null };

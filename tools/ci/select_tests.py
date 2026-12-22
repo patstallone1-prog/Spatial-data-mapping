@@ -71,6 +71,13 @@ RULES = [
          "tools/unreal/package_plugin.py", "unreal/Plugins/KerbsideWorld/Source/**"],
         ["tests/test_unreal_full_world.py", "tests/test_unreal_one_click.py", "tests/test_unreal_city_life.py"],
     ),
+    # What the surfaces are made of in Unreal, and the streets' lines laid as splines.
+    (
+        ["tools/unreal/skins.py", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
+         "tools/unreal/surfaces_setup.py", "tools/unreal/ground_setup.py", "tools/unreal/street_lines*", "tools/unreal/export_tiles.mjs",
+         "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideStreetLines.*"],
+        ["tests/test_unreal_skins.py", "tests/test_unreal_full_world.py", "tests/unreal_street_lines.test.mjs"],
+    ),
     # Unreal's water and shore, its people, and the app it is packed into.
     (
         ["tools/unreal/water_setup.py", "tools/unreal/water_outlines.mjs", "tools/unreal/people_setup.py",

@@ -51,6 +51,24 @@ def test_install_rejects_user_edit_without_partial_writes(tmp_path):
     assert header.read_text() == "// my change\n" and project.read_bytes() == original
 
 
+def test_icloud_copies_of_the_sources_leave_the_build(tmp_path):
+    project = project_at(tmp_path)
+    first = installer.install(project)
+    cpp = next(tmp_path / rel for rel in first["files"] if rel.endswith("KerbsideWater.cpp"))
+    before = cpp.stat().st_mtime_ns
+    same, other = cpp.with_name("KerbsideWater 2.cpp"), cpp.with_name("KerbsideWater 3.cpp")
+    same.write_bytes(cpp.read_bytes())
+    other.write_text("// someone's edit")
+    mine = cpp.with_name("My notes 2.cpp")
+    mine.write_text("// not a copy of anything installed")
+    found = installer.install(project)["synced_copies"]
+    assert found["removed"] == 1 and len(found["kept"]) == 1
+    assert not same.exists() and not other.exists() and mine.exists()
+    assert (tmp_path / found["kept"][0]).read_text() == "// someone's edit"   # kept, never lost
+    assert not found["kept"][0].endswith(".cpp")
+    assert cpp.stat().st_mtime_ns == before   # one already right is not rewritten
+
+
 def test_plugin_update_cannot_regress_imported_default_city(tmp_path):
     project = project_at(tmp_path)
     installer.install(project)
@@ -296,7 +314,9 @@ def test_the_walker_wears_a_default_character_and_grips_by_the_ground():
     actors = (source / "Private/KerbsideWorldActors.cpp").read_text()
     assert "UCLASS(Blueprintable, Config=Game)" in header and "UPROPERTY(Config" in header
     assert "PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand())" in actors
-    assert "SetLeaderPoseComponent(GetMesh())" in actors, "a MetaHuman follows the walker's animation"
+    assert "Part->SetLeaderPoseComponent(Own, true);" in actors, "a MetaHuman follows the walker's animation"
+    # It follows a mesh that has a pose: with no body on the walker, a MetaHuman slid along stiff.
+    assert "if (!Base || !Anim)" in actors and "Own->SetSkeletalMesh(Base);" in actors
     assert "Move->GroundFriction = BaseGroundFriction * Grip" in actors
 
 

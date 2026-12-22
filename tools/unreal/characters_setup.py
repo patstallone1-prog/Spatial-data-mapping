@@ -1,13 +1,16 @@
 """The default characters: ten, one given to each player at random. Run inside UE.
 
-Prebuilt, not made here. Two of Epic's sources, in order:
+Prebuilt, not made here, in order:
 
+* **The app's own crowd** (people_setup.py): dressed people, each with an idle, a walk and a run
+  of their own, so whoever the player is given looks like the people about them and moves as
+  they do. Nine of the ten places, where they are imported.
 * **MetaHumans** -- the presets that ship with the MetaHumanCharacter plugin (Ada, Bo, Celeste,
   ...), rigged and textured by Epic's cloud service and assembled in the editor (the
   metahuman_presets.py; that step needs the editor with a GPU, not a commandlet). Each built
   one is a Blueprint whose body, face and clothes follow the walker's animated mesh.
 * **Epic's mannequins** -- Manny and Quinn from the third-person template, the same skeleton and
-  animation, in different colours, filling whatever places the MetaHumans have not.
+  animation, in different colours, filling whatever places are left.
 
 Customisation is left out on purpose: Epic's character customiser (Mutable) is beta in 5.8 and
 ships no MetaHuman setup to plug in; building one is from-scratch work.
@@ -45,6 +48,8 @@ MANNEQUIN_VARIANTS = (
     ("Quinn Ochre", "SKM_Quinn_Simple", "Quinn/MI_Quinn_01", (0.78, 0.58, 0.18)),
 )
 ROSTER_SIZE = 10
+#: Where people_setup.py puts the app's crowd: <name>/<name>/SkeletalMeshes/<name>, its clips in <name>.
+PEOPLE = "/Game/KerbsideRuntime/People"
 
 
 def _exists(path: str) -> bool:
@@ -88,11 +93,29 @@ def mannequin_variant(name: str, mesh: str, material: str, colour: tuple) -> str
     return f"{target}.SKM_{slug}"
 
 
+def crowd_people() -> list[tuple[str, str]]:
+    """The app's people in the project, women and men in turn, each with the clip it walks by."""
+    found = []
+    for n in range(1, 25):
+        for who in ("female", "male"):
+            name = f"{who}_{n:02d}"
+            body = f"{PEOPLE}/{name}/{name}/SkeletalMeshes/{name}"
+            if _exists(body) and all(_exists(f"{PEOPLE}/{name}/{clip}") for clip in ("Idle", "Walk", "Run")):
+                found.append((f"Neighbour {len(found) + 1}", f"{body}.{name}"))
+    return found
+
+
 def roster() -> list[tuple[str, str]]:
     chosen = built_metahumans()[:ROSTER_SIZE]
-    if os.environ.get("KERBSIDE_REQUIRE_METAHUMANS") == "1" and len(chosen) != ROSTER_SIZE:
-        missing = sorted(set(METAHUMANS) - {name for name, _ in chosen})
-        raise RuntimeError(f"MetaHuman roster incomplete: {missing}")
+    if os.environ.get("KERBSIDE_REQUIRE_METAHUMANS") == "1":
+        if len(chosen) != ROSTER_SIZE:
+            missing = sorted(set(METAHUMANS) - {name for name, _ in chosen})
+            raise RuntimeError(f"MetaHuman roster incomplete: {missing}")
+        return chosen
+    people = crowd_people()
+    if people:
+        chosen = people[:ROSTER_SIZE - min(1, len(chosen))] + chosen
+        return chosen[:ROSTER_SIZE]
     for name, mesh, material, colour in MANNEQUIN_VARIANTS:
         if len(chosen) >= ROSTER_SIZE:
             break
@@ -110,7 +133,8 @@ def config_block(entries: list[tuple[str, str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> None:
+def install() -> list[tuple[str, str]]:
+    """Write the roster into the project's DefaultGame.ini; returns it ([] where there is nobody)."""
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -118,7 +142,7 @@ def main() -> None:
 
     entries = roster()
     if not entries:
-        raise RuntimeError("no MetaHuman built and no mannequin in /Game/Characters; nothing to give players")
+        return entries
     config = Path(unreal.Paths.project_dir()) / "Config/DefaultGame.ini"
     original = config.read_text() if config.exists() else ""
     config.write_text(managed_config(original, config_block(entries)))
@@ -127,6 +151,12 @@ def main() -> None:
     report.write_text(json.dumps({"roster": [{"name": n, "asset": p} for n, p in entries],
                                   "metahumans": sum(1 for _, p in entries if "/MetaHumans/" in p)}, indent=1))
     unreal.log(f"Kerbside roster: {', '.join(n for n, _ in entries)}")
+    return entries
+
+
+def main() -> None:
+    if not install():
+        raise RuntimeError("no person, MetaHuman or mannequin in the project; nothing to give players")
 
 
 if __name__ == "__main__":

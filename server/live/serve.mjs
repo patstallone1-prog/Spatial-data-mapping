@@ -1,6 +1,7 @@
 // The living city for Unreal, on this machine (docs/146-unreal-live-city.md):
 //
-//     node server/live/serve.mjs [port]          (default 8791, on 127.0.0.1 only)
+//     node server/live/serve.mjs [port] [--area marina] [--parent <pid>]
+//                                                (default 8791, on 127.0.0.1 only; --parent: stops with it)
 //
 // The page's own people, traffic and buses (sim.mjs) stepped ten times a second on the game's
 // clock round wherever the Unreal player is, and the city server's economy (economy.mjs) for the
@@ -177,9 +178,27 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
   });
 }
 
+//: ``--parent <pid>``: stop when that process has gone (Unreal closed, crashed or was force-quit:
+//: a sidecar left behind stepped an empty city for the rest of the day, half a core and a gigabyte
+//: of it, 2026-12-21). Returns the timer, or null without a parent to watch.
+export function followParent(pid, { every = 3000, alive = processAlive, stop = () => process.exit(0), log = console.log } = {}) {
+  if (!Number.isInteger(pid) || pid <= 1) return null;
+  const timer = setInterval(() => {
+    if (alive(pid)) return;
+    clearInterval(timer); log(`kerbside live city: ${pid} has gone, stopping`); stop();
+  }, every);
+  timer.unref?.();
+  return timer;
+}
+//: Whether a process is still there (signal 0: asked, not sent; one of another user's is there too).
+export function processAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const env = process.env;
+  const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+  followParent(Number(asked("--parent")));
   start({ port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
-    area: env.KERBSIDE_LIVE_AREA === "marina" ? "marina" : null });
+    area: (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null });
 }

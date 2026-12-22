@@ -12,7 +12,7 @@ import { loadCity } from "../server/city/http.mjs";
 import { AREAS, CACHE_SCHEMA, REGION, boxOf, frameOf, loadDistrict } from "../server/live/district.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
 import { MANIFEST, manifest } from "../server/live/models.mjs";
-import { inUnreal, playerFrom, start, yawFromUe, yawToUe } from "../server/live/serve.mjs";
+import { followParent, inUnreal, playerFrom, processAlive, start, yawFromUe, yawToUe } from "../server/live/serve.mjs";
 import { LIMITS, LiveCity, SIDECAR_DENSITY, START_LONLAT, paintHex, sidecarRules } from "../server/live/sim.mjs";
 
 const { R, canon } = loadCity();
@@ -210,4 +210,15 @@ test("the models Unreal imports are the page's bodies, and the manifest is up to
   }
   for (const kind of ["sedan", "suv", "taxi", "delivery_van", "bus", "economy", "sports", "pickup"]) assert.ok(want.models[want.kinds[kind].fallback_model], kind);
   assert.equal(want.frame.ue_yaw_offset_deg, 90);
+});
+
+test("the sidecar stops when Unreal has gone, and never watches nothing", async () => {
+  assert.equal(followParent(NaN), null); assert.equal(followParent(0), null); assert.equal(followParent(1), null);
+  assert.ok(processAlive(process.pid));
+  let there = true, stopped = 0;
+  const timer = followParent(4242, { every: 5, alive: () => there, stop: () => { stopped += 1; }, log: () => {} });
+  await new Promise((done) => setTimeout(done, 30)); assert.equal(stopped, 0);
+  there = false;
+  await new Promise((done) => setTimeout(done, 40)); assert.equal(stopped, 1, "once");
+  clearInterval(timer);
 });

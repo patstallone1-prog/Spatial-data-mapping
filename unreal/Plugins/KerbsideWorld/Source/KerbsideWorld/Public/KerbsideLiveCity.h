@@ -7,6 +7,7 @@
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.generated.h"
 
 class FJsonObject;
@@ -104,6 +105,10 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString RepoPath;
     /** Node (empty: /opt/homebrew/bin/node, /usr/local/bin/node, /usr/bin/node). */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString NodePath;
+    /** The part of the city the sidecar keeps ("marina": the exported map, half the memory; empty: all of it). */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString LiveArea = TEXT("marina");
+    /** New bodies and cars made for one snapshot, at most: the rest come with the next. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxMadeAtOnce = 4;
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideLiveModel> Models;
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideLiveKindModel> KindModels;
     /** People's meshes (empty: the player roster, [/Script/KerbsideWorld.KerbsideWalker] Roster). */
@@ -183,21 +188,18 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<USkeletalMesh>> Wearable;
     TArray<int32> WearableF, WearableM;
     /** A body's own clips (the app's crowd, people_setup.py: Idle, Walk, Run beside the mesh),
-     *  by Wearable index; empty where the body walks on the animation Blueprint. */
-    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearIdle;
-    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearWalk;
-    UPROPERTY(Transient) TArray<TObjectPtr<class UAnimSequence>> WearRun;
+     *  by Wearable index; none where the body walks on the animation Blueprint. */
+    UPROPERTY(Transient) TArray<FKerbsideGaitClips> WearClips;
     /** Each body's own height, cm (its bounds), so a person is scaled to their own height. */
     TArray<float> WearHeight;
-    /** Per pooled person: which body, which clip now (0 idle, 1 walk, 2 run; -1 none). */
+    /** Per pooled person: which body. */
     TArray<int32> NpcWear;
-    TArray<int8> NpcGait;
     UPROPERTY(Transient) TObjectPtr<UClass> AnimClass = nullptr;
 
     TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Pending;
     double LastPoll = -1e9, LastPlayer = -1e9, LastSnapshot = 0.0, Interval = .1, RetryAt = 0.0;
-    int32 Failures = 0;
-    bool bLaunched = false;
+    int32 Failures = 0, Launches = 0, MadeNow = 0;
+    bool bLaunched = false, bReading = false;
     FProcHandle Sidecar;
 
     void LoadAssets();

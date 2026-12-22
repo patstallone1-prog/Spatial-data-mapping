@@ -5,10 +5,13 @@ boards, a sign's face -- and lays a picture over it (a canvas the page draws, a 
 photograph). The exporter keeps both (export_tiles.mjs: COLOR_0, the material's picture named
 ``kx_<hash>``). Interchange's glTF materials keep only the picture and the base colour factor:
 the vertex colour, which carries most of the city's colour, was lost, and the houses came in
-white. Here every such slot takes an instance of ``M_KerbsideSurface`` (or
-``M_KerbsideSurfaceCut`` where the page cuts the picture's alpha):
+white. Here every such slot takes an instance of ``M_KerbsideSkin`` (or
+``M_KerbsideSkinCut`` where the page cuts the picture's alpha):
 
     base colour = vertex colour x Picture x Tint;   roughness, metallic as the page set them
+
+and over that, what the surface is made of (skins.py): the photograph of its kind and its relief,
+laid in metres of the world -- a brick wall's courses, painted boards, a pole's scuffed steel.
 
 Ground and paint (ground_setup), windows and rooms (interiors_setup) and foliage
 (foliage_setup) keep their own materials: only a slot still holding the tile's own Interchange
@@ -18,6 +21,9 @@ material is changed. One instance a look, shared by every tile.
 from __future__ import annotations
 
 import hashlib
+import re
+
+import skins
 
 try:
     import unreal
@@ -25,15 +31,19 @@ except ImportError:  # (tests import the plain parts)
     unreal = None
 
 FOLDER = "/Game/KerbsideRuntime/Surfaces"
-SOLID = "M_KerbsideSurface"
-CUT = "M_KerbsideSurfaceCut"
+# (Skin: with the photographs and relief -- names of their own, so a project's older masters are
+# not reused.)
+SOLID = "M_KerbsideSkin"
+CUT = "M_KerbsideSkinCut"
 #: A sign's face: cut out like the page's (alphaTest 0.5) and one-sided, as the page draws it, so
 #: its back is the sign's back, not its words mirrored.
-SIGN = "M_KerbsideSurfaceSign"
+SIGN = "M_KerbsideSkinSign"
 SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
                  "furniture:shelter_ad", "furniture_shelter_ad")
-#: Surfaces with materials of their own elsewhere.
-KEEP = ("foliage", "tree", "glass", "window", "room", "water", "grass")
+#: Surfaces with materials of their own elsewhere, by the first word of their name: leaves and
+#: bark (foliage_setup), the water. (Any name with "tree" or "water" in it was once left alone,
+#: and "street" has one: every street lamp, tree grate and drain cover came in white.)
+KEEP = re.compile(r"^(foliage|tree|grass|water)(:|$)")
 TINT_NAMES = ("basecolorfactor", "basecolor", "diffusecolor", "color")
 ROUGH_NAMES = ("roughnessfactor", "roughness")
 METAL_NAMES = ("metallicfactor", "metallic")
@@ -41,8 +51,15 @@ METAL_NAMES = ("metallicfactor", "metallic")
 
 def kept(surface: str) -> bool:
     """A surface another setup dresses."""
-    s = surface.lower()
-    return any(k in s for k in KEEP)
+    return bool(KEEP.match(surface.split("|")[0].lower()))
+
+
+def see_through(material) -> bool:
+    """Glass: a slot drawn blended keeps its own material (interiors_setup gives a window its own)."""
+    try:
+        return material.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
+    except Exception:  # (an engine without it)
+        return False
 
 
 def own_tile_material(path: str) -> bool:
@@ -60,9 +77,9 @@ def pick(names: list[str], wanted: tuple[str, ...]) -> str | None:
     return None
 
 
-def look_key(master: str, picture: str | None, tint, rough: float, metal: float) -> str:
+def look_key(master: str, picture: str | None, tint, rough: float, metal: float, skin: str | None = None) -> str:
     """The name of one look's instance: the same look in any tile shares it."""
-    raw = f"{master}|{picture}|{','.join(f'{c:.3f}' for c in tint)}|{rough:.2f}|{metal:.2f}"
+    raw = f"{master}|{picture}|{','.join(f'{c:.3f}' for c in tint)}|{rough:.2f}|{metal:.2f}" + (f"|{skin}" if skin else "")
     return f"MI_{master[2:]}_{hashlib.sha1(raw.encode()).hexdigest()[:12]}"
 
 
@@ -82,7 +99,8 @@ def is_sign(surface: str) -> bool:
     return surface.startswith(SIGN_SURFACES)
 
 
-def _master(name: str, cut: bool, two_sided: bool = True):
+def _master(name: str, cut: bool, two_sided: bool = True, flat=None):
+    """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
@@ -90,6 +108,7 @@ def _master(name: str, cut: bool, two_sided: bool = True):
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", two_sided)
+    _set(mat, "tangent_space_normal", False)
     _set(mat, "used_with_nanite", True)
     _set(mat, "used_with_static_lighting", True)
     if cut:
@@ -117,8 +136,30 @@ def _master(name: str, cut: bool, two_sided: bool = True):
     b = X(unreal.MaterialExpressionMultiply, -400, 0)
     mel.connect_material_expressions(a, "", b, "A")
     mel.connect_material_expressions(tint, "", b, "B")
-    mel.connect_material_property(b, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    ports = {"Base": b, "Rough": rough, **skins.world_inputs(mat, -900, 560)}
+    for i, (key, default) in enumerate((("K", (1, 1, 0, 0)), ("Mean", (0.5, 0.5, 0.5, 0.6)), ("S", (1, 1, 0.4, 1)))):
+        ports[key] = X(unreal.MaterialExpressionVectorParameter, -900, 900 + i * 110)
+        _set(ports[key], "parameter_name", f"Skin{key}")
+        _set(ports[key], "default_value", unreal.LinearColor(*default))
+    ports["Walk"] = X(unreal.MaterialExpressionScalarParameter, -900, 1240)
+    _set(ports["Walk"], "parameter_name", "ReliefWalk")
+    _set(ports["Walk"], "default_value", 1.0)
+    for key, texture, sampler, y in (("Photo", white, "COLOR", 1320), ("Relief", flat, "LINEAR_COLOR", 1420)):
+        ports[key] = X(unreal.MaterialExpressionTextureObjectParameter, -900, y)
+        _set(ports[key], "parameter_name", f"Skin{key}")
+        if texture:
+            _set(ports[key], "texture", texture)
+        _set(ports[key], "sampler_type", getattr(unreal.MaterialSamplerType, f"SAMPLERTYPE_{sampler}"))
+    skin = skins.custom(mat, skins.SKIN_HLSL, list(ports), returns="3", outputs={"NormalOut": "3", "RoughOut": "1"},
+                        at=(-200, 0), description="Kerbside skin: photograph and relief")
+    for key, source in ports.items():
+        # (A vector parameter's first pin is its colour alone; the shaders read all four.)
+        pin = "RGBA" if key in ("K", "Mean", "S") else ""
+        if not mel.connect_material_expressions(source, pin, skin, key):
+            raise RuntimeError(f"{name}: {key} did not connect")
+    mel.connect_material_property(skin, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(skin, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(skin, "RoughOut", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
     if cut:
         alpha = X(unreal.MaterialExpressionMultiply, -600, 160)
@@ -169,14 +210,24 @@ def _is_cut(material) -> bool:
 
 
 class Surfaces:
-    def __init__(self):
-        self.solid = _master(SOLID, False)
-        self.cut = _master(CUT, True)
-        self.sign = _master(SIGN, True, two_sided=False)
+    def __init__(self, manifest: dict | None = None):
+        #: Each skin the export names (skins.py), as pictures and parameters.
+        self.skins = {i: made for i, spec in ((manifest or {}).get("skins") or {}).items() if (made := skins.parameters(spec))}
+        self.photos = skins.ensure_pictures([m["colour"] for m in self.skins.values()], flat=False)
+        self.reliefs = skins.ensure_pictures([m["relief"] for m in self.skins.values()] or [("near", "metal-normal.jpg")], flat=True)
+        flat = next(iter(self.reliefs.values()), None)
+        self.solid = _master(SOLID, False, flat=flat)
+        self.cut = _master(CUT, True, flat=flat)
+        self.sign = _master(SIGN, True, two_sided=False, flat=flat)
         self.looks: dict = {}
-        self.counts = {"slots": 0, "kept": 0, "cut": 0}
+        self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
-    def look(self, material, sign: bool = False):
+    def skin(self, skin: str | None) -> dict | None:
+        """A skin's parameters where both its pictures are in the project."""
+        made = self.skins.get(skin) if skin else None
+        return made if made and made["colour"] in self.photos and made["relief"] in self.reliefs else None
+
+    def look(self, material, sign: bool = False, skin: str | None = None):
         from ground_setup import picture_of
         picture = picture_of(material)
         vectors = _values(material, "vector_parameter_values")
@@ -188,7 +239,9 @@ class Surfaces:
         metal = float(scalars[mk]) if mk else 0.0
         cut = sign or _is_cut(material)
         master = self.sign if sign else self.cut if cut else self.solid
-        name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal)
+        made = None if sign else self.skin(skin)
+        name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
+                        repr(sorted(made.items())) if made else None)
         if name in self.looks:
             return self.looks[name], cut
         mi = _load(f"{FOLDER}/Looks/{name}")
@@ -202,19 +255,27 @@ class Surfaces:
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1.0))
             mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
             mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+            if made:
+                mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", self.photos[made["colour"]])
+                mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", self.reliefs[made["relief"]])
+                for key in ("K", "Mean", "S"):
+                    mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*made[key]))
             unreal.EditorAssetLibrary.save_loaded_asset(mi)
         self.looks[name] = mi
         return mi, cut
 
-    def dress(self, component, surfaces: list[str]) -> int:
-        """Each slot of one city mesh still holding its tile's own material; returns how many."""
+    def dress(self, component, surfaces: list[str], slots: list[str] | None = None) -> int:
+        """Each slot of one city mesh still holding its tile's own material; returns how many.
+        ``slots``: the slots' own names, which carry their skins (skins.split)."""
         done = 0
         for i, surface in enumerate(surfaces):
             material = component.get_material(i)
-            if material is None or kept(surface) or not own_tile_material(material.get_path_name()):
+            if material is None or kept(surface) or see_through(material) or not own_tile_material(material.get_path_name()):
                 self.counts["kept"] += 1
                 continue
-            mi, cut = self.look(material, sign=is_sign(surface))
+            skin = skins.split(slots[i])[1] if slots else None
+            mi, cut = self.look(material, sign=is_sign(surface), skin=skin)
+            self.counts["skinned"] += int(self.skin(skin) is not None)
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)
             done += 1
@@ -222,4 +283,4 @@ class Surfaces:
         return done
 
     def report(self) -> dict:
-        return {**self.counts, "looks": len(self.looks)}
+        return {**self.counts, "looks": len(self.looks), "skins": len(self.skins)}

@@ -1,0 +1,70 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "KerbsideGaitAnim.generated.h"
+
+class UAnimSequence;
+class USkeletalMesh;
+
+/** A body's own clips (people_setup.py puts Idle, Walk and Run beside each of the app's people). */
+USTRUCT(BlueprintType)
+struct FKerbsideGaitClips
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Idle = nullptr;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Walk = nullptr;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Run = nullptr;
+    bool IsValid() const { return Walk != nullptr; }
+    /** The clips beside ``Mesh`` (its folder, or up to three above: Interchange nests the mesh). */
+    static FKerbsideGaitClips Beside(const USkeletalMesh* Mesh);
+};
+
+/** What the gait is made of at a moment: the shares of idle, walk and run (they sum to one). */
+struct FKerbsideGaitWeights
+{
+    float Idle = 1.f, Walk = 0.f, Run = 0.f;
+};
+
+/** Evaluates the three clips and blends them, off the game thread. */
+struct FKerbsideGaitProxy : public FAnimInstanceProxy
+{
+    FKerbsideGaitProxy() = default;
+    explicit FKerbsideGaitProxy(UAnimInstance* Instance) : FAnimInstanceProxy(Instance) {}
+    virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override;
+    virtual void Update(float DeltaSeconds) override;
+    virtual bool Evaluate(FPoseContext& Output) override;
+
+private:
+    const UAnimSequence* Idle = nullptr;
+    const UAnimSequence* Walk = nullptr;
+    const UAnimSequence* Run = nullptr;
+    float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
+};
+
+/**
+ * The gait of one of the app's own bodies: idle, walk and run blended by how fast the body really
+ * goes, the walk and the run in step with each other, each stride as long as the body's own. A
+ * pooled person of the city and the player both wear it. (They had been single clips played one at
+ * a time: each change of pace snapped to a new clip's first frame, and a body too slow for the
+ * cut-off slid along in its idle.)
+ */
+UCLASS(Transient, NotBlueprintable)
+class KERBSIDEWORLD_API UKerbsideGaitAnim : public UAnimInstance
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(Transient) FKerbsideGaitClips Clips;
+    /** Speed over the ground, cm/s, and the body's scale (a taller person's stride is longer). */
+    float Speed = 0.f, BodyScale = 1.f;
+    /** Where in the idle this body starts, seconds: so a crowd does not breathe as one. */
+    float Start = 0.f;
+
+    /** The paces the clips were made at, cm/s for a body at its own size (module 22 of the page). */
+    static constexpr float WalkPace = 140.f, RunPace = 360.f;
+    static FKerbsideGaitWeights WeightsFor(float SpeedCm);
+
+protected:
+    virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FKerbsideGaitProxy(this); }
+};

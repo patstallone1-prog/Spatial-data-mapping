@@ -109,7 +109,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     assert 'PICTURES = "/Game/KerbsideRuntime/Pictures"' in setup and "consolidate_assets" in setup
     assert setup.count("share_pictures(folder)") == 2   # a tile's pictures, and its rooms'
     ground = (UNREAL / "ground_setup.py").read_text()
-    assert 'GROUND_MASTER = "M_KerbsideGround3"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
+    assert 'GROUND_MASTER = "M_KerbsideGround4"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
     assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface))" in ground
 
@@ -132,7 +132,7 @@ def test_the_exporter_draws_and_keeps_the_pages_pictures():
     assert 'createElement: (tag) => (tag === "canvas" ? pictureCanvas()' in source
     # A material's picture: its own bucket, its transform in the uvs, a name by its pixels.
     for text in ("const map = pictureOf(material);", "bakePictureUv(g, map);", "t.name = `kx_${pictureHash(map.image)}`;",
-                 "maxTextureSize: PICTURE_MAX_PX", "alphaTest: bucket.material?.alphaTest || 0",
+                 "maxTextureSize: DRAWN_MAX_PX", "alphaTest: bucket.material?.alphaTest || (!glass && bucket.map && cutsPicture(bucket.material, bucket.map) ? 0.5 : 0)",
                  "await Promise.all(pictureLoads)"):
         assert text in source
     assert "parser.loadTexture = () => Promise.resolve(blankPicture())" not in source
@@ -183,10 +183,13 @@ def test_surfaces_change_only_a_tiles_own_materials():
     assert s.own_tile_material("/Game/KerbsideRuntime/Tiles/City_r1/tile_0_0/tile_0_0/Materials/house_shell.house_shell")
     assert not s.own_tile_material("/Game/KerbsideRuntime/Ground/M_KerbsideGround2.M_KerbsideGround2")
     assert not s.own_tile_material("/Game/KerbsideRuntime/Interiors/M_KerbsideGlass.M_KerbsideGlass")
-    for kept in ("foliage:model_round", "window", "tree:trunk_x", "room"):
+    for kept in ("foliage:model_round", "tree:trunk_x", "tree:model:round|2", "water", "grass"):
         assert s.kept(kept)
-    for dressed in ("house_shell", "building", "fence:board", "furniture:sign_plate", "door:wood"):
-        assert not s.kept(dressed)
+    # ("street", "tree_grate" and "waterworks" have those words in them and are not them: every
+    # lamp post, tree grate and drain cover stood there white.)
+    for dressed in ("house_shell", "building", "fence:board", "furniture:sign_plate", "door:wood", "furniture:street_light",
+                    "furniture:tree_grate", "tree_pit_soil", "waterworks:gutter", "plain_room_floor", "inside:bedroom"):
+        assert not s.kept(dressed), dressed
 
 
 def test_surface_looks_are_shared_and_read_interchange_names():
@@ -201,7 +204,8 @@ def test_surface_looks_are_shared_and_read_interchange_names():
 
 def test_setup_world_dresses_surfaces_and_places_the_live_city():
     text = (ROOT / "tools/unreal/setup_world.py").read_text()
-    assert "skins.dress(component, surfaces)" in text and '"surfaces": skins.report()' in text
+    assert "dresser = surfaces_setup.Surfaces(manifest)" in text and '"surfaces": dresser.report()' in text
+    assert "dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])" in text
     assert "live_city_setup.place_live_city(world_now, import_yaw=yaw)" in text
 
 
@@ -225,7 +229,8 @@ def test_sidewalk_squares_flag_matches_exporter():
 def test_a_long_export_can_resume():
     text = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
     assert 'process.argv.includes("--resume")' in text
-    assert 'writeFileSync(partial, JSON.stringify({ tiles: manifest.tiles, surfaces: manifest.surfaces }))' in text
+    assert "writeFileSync(partial, JSON.stringify({ ...manifest, skins }))" in text
+    assert "/^--[a-z-]+=/.test(a)" in text   # --only=x:z is --only x:z, never the whole city
     assert "before.surfaces" in text
     assert "roomPlan?.byTile?.delete(key)" in text and "pictureLoads.length = 0" in text
 
@@ -261,14 +266,15 @@ def test_people_wear_the_apps_crowd():
     block = live.config_block([], {}, people=["/Game/KerbsideRuntime/People/male_01/male_01.male_01"])
     assert '+PeopleMeshes="/Game/KerbsideRuntime/People/male_01/male_01.male_01"' in block
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
-    assert "Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);" in cpp and "void AKerbsideLiveCity::Pace(" in cpp
+    # Their own idle, walk and run, blended by the pace they go at (KerbsideGaitAnim).
+    assert "Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass());" in cpp and "Gait->Speed = SpeedCm;" in cpp
     assert (ROOT / "tools/unreal/build_crowd_outfits.mjs").exists()
 
 
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround3"', 'PAINT_MASTER = "M_KerbsidePaint3"'):
+                  'GROUND_MASTER = "M_KerbsideGround4"', 'PAINT_MASTER = "M_KerbsidePaint4"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")
@@ -284,7 +290,7 @@ def test_signs_are_cut_out_and_one_sided():
     s = _surfaces()
     assert s.is_sign("furniture:sign_plate") and s.is_sign("storefront_sign") and not s.is_sign("fence:board")
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
-    assert "_master(SIGN, True, two_sided=False)" in text and "material.get_blend_mode()" in text
+    assert "_master(SIGN, True, two_sided=False, flat=flat)" in text and "material.get_blend_mode()" in text
 
 
 def test_people_stand_on_the_ground_not_roofs():
@@ -342,5 +348,5 @@ def test_a_person_is_one_mesh_and_the_people_can_be_refreshed_alone():
     assert out == '[/Script/KerbsideWorld.KerbsideLiveCity]\nA=1\n!PeopleMeshes=ClearArray\n+PeopleMeshes="/Game/P/a.a"\n+PeopleMeshes="/Game/P/b.b"\nB=2\n'
     with pytest.raises(ValueError):
         refresh.people_block("[x]\nA=1\n", ["/Game/P/a.a"])
-    cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
-    assert "for (int32 Up = 0; Up < 4" in cpp
+    cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideGaitAnim.cpp").read_text()
+    assert "for (int32 Up = 0; Up < 4" in cpp and "Sequence->GetSkeleton() == Mesh->GetSkeleton()" in cpp

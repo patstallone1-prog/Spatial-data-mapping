@@ -12,7 +12,14 @@ public class KerbsideWorld : ModuleRules
         // request types), its snapshots read as JSON.
         PublicDependencyModuleNames.Add("HTTP");
         PrivateDependencyModuleNames.Add("Json");
+        // The tour's frame times (AKerbsideWalker::TakeTour).
+        PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
         // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.
         PrivateDependencyModuleNames.Add("Water");
+        // The street lines' ribbons, baked in the editor (AKerbsideStreetLines).
+        if (Target.bBuildEditor)
+        {
+            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
+        }
     }
 }

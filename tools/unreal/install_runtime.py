@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -17,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BEGIN = "; BEGIN KERBSIDE MANAGED RUNTIME"
 END = "; END KERBSIDE MANAGED RUNTIME"
 
+#: (Ray tracing off: Lumen here traces in software, so the ray tracing copy of every mesh was
+#: built and held for nothing -- on a 16 GB Mac, memory the city itself needed. Motion blur off, as
+#: the app has none: at a low frame rate it smeared the whole street.)
 ENGINE_CONFIG = """[/Script/EngineSettings.GameMapsSettings]
 GlobalDefaultGameMode=/Script/KerbsideWorld.KerbsideGameMode
 
@@ -31,6 +35,9 @@ r.VirtualTextures=True
 r.MegaLights.EnableForProject=True
 r.DefaultFeature.AutoExposure=True
 r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
+r.RayTracing=False
+r.RayTracing.RayTracingProxies.ProjectEnabled=False
+r.DefaultFeature.MotionBlur=False
 
 [/Script/Engine.PhysicsSettings]
 DefaultGravityZ=-980.0
@@ -93,6 +100,39 @@ def optional_plugins(env: dict | None = None) -> tuple[list[str], list[str]]:
     return copy, enable
 
 
+#: "KerbsideWater 2.cpp": what iCloud calls its other version of a file rewritten while it synced.
+NUMBERED = re.compile(r"^(?P<stem>.+) \d+(?P<suffix>\.[^.]+)$")
+
+
+def clear_synced_copies(home: Path, installed) -> dict:
+    """Take iCloud's numbered copies of the installed sources out of the build's way.
+
+    A project under ~/Documents is synced by iCloud, and Unreal compiles every .cpp in a module's
+    folder: one numbered copy there and nothing builds. A copy the same as its original is removed;
+    one that differs is kept, moved to Saved/KerbsideInstall/synced-copies. Only copies of files
+    this installer put there are looked at."""
+    done = {"removed": 0, "kept": []}
+    originals = set(installed)
+    for folder in {p.parent for p in originals}:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            named = NUMBERED.match(path.name)
+            original = path.with_name(named["stem"] + named["suffix"]) if named else None
+            if original not in originals or not path.is_file() or not original.is_file():
+                continue
+            if digest(path) == digest(original):
+                path.unlink()
+                done["removed"] += 1
+                continue
+            rel = path.relative_to(home)
+            kept = home / "Saved/KerbsideInstall/synced-copies" / rel.parent / f"{digest(path)[:12]} {path.name}.txt"
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), kept)
+            done["kept"].append(str(kept.relative_to(home)))
+    return done
+
+
 def install(project: Path) -> dict:
     project = project.resolve()
     if project.suffix != ".uproject" or not project.is_file():
@@ -117,6 +157,7 @@ def install(project: Path) -> dict:
         rel = str(target.relative_to(home))
         if target.exists() and digest(target) != previous["files"].get(rel):
             raise ValueError(f"User-modified/unmanaged source: {target}; refusing overwrite")
+    synced = clear_synced_copies(home, copies)
     metadata = json.loads(project.read_text())
     modules = metadata.setdefault("Modules", [])
     if not modules:
@@ -139,14 +180,16 @@ def install(project: Path) -> dict:
             shutil.copy2(target, dest)
     for target, source in copies.items():
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+        # (One already as it should be is left alone: each file rewritten is one iCloud may copy.)
+        if not target.exists() or digest(target) != digest(source):
+            shutil.copy2(source, target)
     project.write_text(json.dumps(metadata, indent=2) + "\n")
     for name, block in (("DefaultEngine.ini", ENGINE_CONFIG), ("DefaultInput.ini", INPUT_CONFIG)):
         path = home / "Config" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         original = path.read_text() if path.exists() else ""
         path.write_text(managed_config(original, engine_config(original) if name == "DefaultEngine.ini" else block))
-    result = {"schema_version": 1, "source": str(ROOT), "project": str(project),
+    result = {"schema_version": 1, "source": str(ROOT), "project": str(project), "synced_copies": synced,
               "files": {str(p.relative_to(home)): digest(p) for p in copies}}
     registry.parent.mkdir(parents=True, exist_ok=True)
     registry.write_text(json.dumps(result, indent=2) + "\n")

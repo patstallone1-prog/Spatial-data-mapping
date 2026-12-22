@@ -1,0 +1,118 @@
+{
+ "schema": "kerbside.wall_patterns/1",
+ "source": "docs/wall-relief.mjs",
+ "patterns": {
+  "brick-running": {
+   "tile_m": [
+    1.218,
+    1.206
+   ],
+   "depth_m": 0.009,
+   "mean_height": 0.6698
+  },
+  "brick-common": {
+   "tile_m": [
+    1.218,
+    1.206
+   ],
+   "depth_m": 0.009,
+   "mean_height": 0.6642
+  },
+  "lap-narrow": {
+   "tile_m": [
+    2.4,
+    0.816
+   ],
+   "depth_m": 0.012,
+   "mean_height": 0.6155
+  },
+  "lap-wide": {
+   "tile_m": [
+    3,
+    1.216
+   ],
+   "depth_m": 0.014,
+   "mean_height": 0.6155
+  },
+  "shingle": {
+   "tile_m": [
+    1.6,
+    1.04
+   ],
+   "depth_m": 0.012,
+   "mean_height": 0.578
+  },
+  "board-batten": {
+   "tile_m": [
+    1.2,
+    2.4
+   ],
+   "depth_m": 0.019,
+   "mean_height": 0.2857
+  },
+  "stucco-sand": {
+   "tile_m": [
+    1.2,
+    1.2
+   ],
+   "depth_m": 0.0035,
+   "mean_height": 0.5067
+  },
+  "stucco-dash": {
+   "tile_m": [
+    1.6,
+    1.6
+   ],
+   "depth_m": 0.006,
+   "mean_height": 0.6009
+  },
+  "stucco-smooth": {
+   "tile_m": [
+    2.4,
+    2.4
+   ],
+   "depth_m": 0.0025,
+   "mean_height": 0.6411
+  },
+  "concrete-board": {
+   "tile_m": [
+    2.4,
+    1.2
+   ],
+   "depth_m": 0.005,
+   "mean_height": 0.4658
+  },
+  "concrete-panel": {
+   "tile_m": [
+    2.4,
+    2.4
+   ],
+   "depth_m": 0.007,
+   "mean_height": 0.7793
+  },
+  "stone-ashlar": {
+   "tile_m": [
+    2.4,
+    2
+   ],
+   "depth_m": 0.024,
+   "mean_height": 0.6463
+  },
+  "stone-rubble": {
+   "tile_m": [
+    2,
+    1.75
+   ],
+   "depth_m": 0.03,
+   "mean_height": 0.6519
+  },
+  "tile": {
+   "tile_m": [
+    1.216,
+    1.216
+   ],
+   "depth_m": 0.003,
+   "mean_height": 0.849
+  }
+ }
+}

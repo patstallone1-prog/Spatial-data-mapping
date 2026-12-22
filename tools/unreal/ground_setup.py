@@ -7,12 +7,12 @@ needs for them, once, under /Game/KerbsideRuntime/Ground, and dresses each city 
 
 * ``RVT_KerbsideGround`` (colour and roughness) and ``RVT_KerbsideGroundHeight`` (height), and
   one volume of each over the city, always loaded;
-* ``M_KerbsideGround``: ground writes its own colour and height into them, then draws the
+* ``M_KerbsideGround4``: ground writes its own colour, facing and height into them, then draws the
   composited RVT texel wherever it faces up, sits at the height the RVT holds, and is not
   stacked (vertex alpha 1). Kerb faces, places under a freeway and anything a few centimetres
   off the RVT's height draw their own colour. Two ground meshes within a few centimetres of each
   other show the very same texel, so any fight between them cannot be seen;
-* ``M_KerbsidePaint``: paint writes its colour, opacity and height into the RVTs in the page's
+* ``M_KerbsidePaint4``: paint (and a crossing's pads, set flush in their ramps) writes its colour, opacity and height into the RVTs in the page's
   depth order and is not a surface of its own in the main pass. Writing its height keeps a
   line that runs under a kerb from showing on the kerb's top.
 
@@ -30,7 +30,9 @@ from __future__ import annotations
 
 import math
 import os
-from pathlib import Path
+import re
+
+import skins
 
 try:
     import unreal
@@ -40,10 +42,10 @@ except ImportError:          # the planning functions also run (and are tested) 
 FOLDER = "/Game/KerbsideRuntime/Ground"
 RVT_COLOUR = "RVT_KerbsideGround"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
-# (2: the tile's picture multiplied in -- the asset names changed so a project's older masters,
-# vertex colour alone, are not reused.)
-GROUND_MASTER = "M_KerbsideGround3"
-PAINT_MASTER = "M_KerbsidePaint3"
+# (Each change of what a master draws takes a new name, or a project keeps its older one. 4: the
+# photographs' relief, the asphalt's stones, paint peeling in flakes, the crossing pads' domes.)
+GROUND_MASTER = "M_KerbsideGround4"
+PAINT_MASTER = "M_KerbsidePaint4"
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
@@ -91,20 +93,26 @@ return Sq * (1.0 - Wear * Groove);
 """
 #: The page's near-surface photographs (module 02 NEAR_SURFACE: Poly Haven CC0, docs/textures/near)
 #: by the ground kind each surface is: (photo, metres a photograph spans, its mean colour,
-#: detail -- the share of its light and dark laid on). The asphalt's grit, the concrete's pores.
+#: detail -- the share of its light and dark laid on, relief -- how hard its facing bends the
+#: light). The asphalt's grit, the concrete's pores. "tactile": a crossing pad (no photograph:
+#: its domes are worked out, PAINT_HLSL).
 NEAR_KINDS = {
-    "asphalt": ("asphalt", 3.2, (0.471, 0.471, 0.471), 1.0),
-    "road-paint": ("asphalt", 3.2, (0.471, 0.471, 0.471), 0.3),
-    "concrete": ("concrete", 2.4, (0.566, 0.532, 0.451), 1.0),
-    "soil": ("soil", 2.0, (0.308, 0.302, 0.295), 0.9),
-    "lawn": ("lawn", 2.0, (0.419, 0.413, 0.400), 0.55),
-    "sand": ("sand", 6.0, (0.444, 0.438, 0.430), 0.8),
-    "court": ("court", 2.0, (0.281, 0.261, 0.258), 0.7),
-    "trail": ("trail", 3.0, (0.461, 0.456, 0.447), 0.85),
+    "asphalt": ("asphalt", 3.2, (0.471, 0.471, 0.471), 1.0, 0.9),
+    "road-paint": ("asphalt", 3.2, (0.471, 0.471, 0.471), 0.3, 0.45),
+    "concrete": ("concrete", 2.4, (0.566, 0.532, 0.451), 1.0, 0.6),
+    "soil": ("soil", 2.0, (0.308, 0.302, 0.295), 0.9, 0.8),
+    "lawn": ("lawn", 2.0, (0.419, 0.413, 0.400), 0.55, 0.5),
+    "sand": ("sand", 6.0, (0.444, 0.438, 0.430), 0.8, 0.6),
+    "court": ("court", 2.0, (0.281, 0.261, 0.258), 0.7, 0.4),
+    "trail": ("trail", 3.0, (0.461, 0.456, 0.447), 0.85, 0.7),
+    "tactile": ("concrete", 2.4, (0.566, 0.532, 0.451), 0.25, 0.0),
 }
+#: What a kind draws finer than its photograph (the masters' ``Finish``): asphalt its stones; on
+#: the paint master, a line its flakes, a crossing pad its domes.
+FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
-    ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
+    ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
     ("road", "asphalt"), ("parking_lot", "asphalt"), ("inferred:asphalt", "asphalt"), ("service_yard", "asphalt"),
     ("driveway", "concrete"), ("walk", "concrete"), ("front_walk", "concrete"), ("kerb", "concrete"),
     ("curb", "concrete"), ("inferred:paving", "concrete"), ("waterworks:gutter", "concrete"), ("median", "concrete"),
@@ -122,18 +130,122 @@ def near_kind(surface: str) -> str | None:
     return None
 
 
+#: The page's noises (module 02 NEAR_SURFACE.grainPars), as a struct a Custom node can hold.
+NOISE_HLSL = r"""
+struct FKb {
+  float H(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+  float N(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(H(i), H(i + float2(1, 0)), f.x), lerp(H(i + float2(0, 1)), H(i + float2(1, 1)), f.x), f.y); }
+  // The nearest stone: how far, the gap to the next, which.
+  float3 Stones(float2 p) {
+    float2 i = floor(p), f = frac(p); float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      float2 g = float2(x, y); float h = H(i + g); float d = length(g + float2(h, frac(h * 57.31)) - f);
+      if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+    }
+    return float3(d1, d2 - d1, id);
+  }
+} kb;
+"""
 #: The page's blend (02 kbNsD): the photograph and a second, turned, larger sampling of it, over
-#: its mean, laid on by Detail; fading out far off, where the photograph would only repeat.
-GRAIN_HLSL = r"""
+#: its mean, laid on by Detail; its relief (NormalOut, in the world); the asphalt's own stones
+#: (Finish 1: basalt, grey, pale and red-brown chert in a dark binder, patches leaner and richer,
+#: hairline cracks). Drawn into the ground's virtual texture as well as on the ground, so nothing
+#: here fades by the distance to the camera: a page of it is kept however the camera moves, and
+#: its smaller versions are what is seen far off.
+GRAIN_HLSL = NOISE_HLSL + r"""
+float3 n = normalize(N) * Side;
+NormalOut = n; RoughOut = Rough;
 if (Detail <= 0.0) return Base;
-float2 uv = W.xy / TileCm;
+float3 f = abs(n.z) > 0.6 ? float3(0, 0, 1) : abs(n.x) > abs(n.y) ? float3(sign(n.x), 0, 0) : float3(0, sign(n.y), 0);
+bool level = abs(n.z) > 0.6;
+float3 T = level ? float3(1, 0, 0) : float3(f.y, -f.x, 0), B = level ? float3(0, -1, 0) : float3(0, 0, 1);
+float2 uv = float2(dot(W, T), -dot(W, B)) / TileCm;
+float px = max(max(length(ddx(uv)), length(ddy(uv))) * TileCm * 0.01, 1e-5);
 float3 C = Texture2DSample(Photo, PhotoSampler, uv).rgb;
 float2 uv2 = float2(0.8 * uv.x + 0.6 * uv.y, -0.6 * uv.x + 0.8 * uv.y) * 0.37 + 0.31;
 float3 C2 = Texture2DSample(Photo, PhotoSampler, uv2).rgb;
 float3 M = max(Mean, 0.02);
 float3 D = lerp(C, C * (C2 / M), 0.35) / M;
-float F = 1.0 - smoothstep(6000.0, 12000.0, distance(W, Cam));
-return lerp(Base, Base * lerp(float3(1.0, 1.0, 1.0), clamp(D, 0.0, 2.5), Detail), F);
+float3 Out = Base * lerp(float3(1, 1, 1), clamp(D, 0.0, 2.5), Detail);
+float3 r = Texture2DSample(Bump, BumpSampler, uv).rgb * 2.0 - 1.0;
+float2 lean = r.rg * Relief;
+if (level && Finish > 0.5) {
+  float2 p = fmod(abs(W.xy) * 0.01, 64.0);
+  float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
+  if (fine > 0.0) {
+    float3 s = kb.Stones(p * 85.0);
+    float3 t = s.z < 0.46 ? float3(0.62, 0.62, 0.62) : s.z < 0.78 ? float3(1, 1, 1) : s.z < 0.91 ? float3(1.42, 1.38, 1.28)
+      : s.z < 0.965 ? float3(1.28, 0.98, 0.80) : float3(2.1, 2.1, 2.1);
+    t *= 0.9 + 0.2 * kb.H(floor(p * 340.0));
+    float body = smoothstep(0.03, 0.13, s.y);
+    float3 g = lerp(float3(0.46, 0.46, 0.46), t, body) / 0.8;
+    Out = lerp(Out, Out * g, fine * 0.85);
+    RoughOut = lerp(RoughOut, RoughOut + (s.z > 0.78 ? -0.12 : 0.04) * body, fine);
+  }
+  if (mid > 0.0) {
+    float speck = step(0.962, kb.H(floor(p * 30.0))) * (1.0 - smoothstep(0.012, 0.04, px));
+    float lean2 = (kb.N(p * 7.0) - 0.5) * 0.2 + (kb.N(p * 1.3 + 9.1) - 0.5) * 0.15 + (kb.N(p * 0.31 + 4.7) - 0.5) * 0.1;
+    Out *= 1.0 + mid * (speck * 0.5 + lean2);
+    float gate = smoothstep(0.56, 0.72, kb.N(p * 0.11 + 3.1));
+    float v = kb.N(p * 0.9) + 0.5 * kb.N(p * 2.3 + 11.7) + 0.07 * kb.N(p * 15.0);
+    float slope = length(float2(ddx(v), ddy(v))) / px;
+    float off = abs(v - 0.78) / max(slope, 0.05);
+    float crack = (1.0 - smoothstep(0.0015, 0.003 + px, off)) * min(1.0, 0.006 / (px + 0.002));
+    Out *= 1.0 - 0.62 * crack * gate * mid;
+  }
+}
+NormalOut = normalize(T * lean.x + B * lean.y + n * max(r.b, 0.2));
+return Out;
+"""
+#: Paint, into the ground's virtual texture (module 02 NEAR_SURFACE.grainColor "paint", module 09
+#: tactileDomes). Finish 1, a painted line: worn by zones, crazed and peeled away in flakes where
+#: it is worn, the road seen through; its film smooths the asphalt under it. Finish 2, a crossing
+#: pad: six truncated domes a 48 cm tile, each flank facing its own way, dirt round its foot.
+#: UV: the pad's own tile. AlphaOut: how much paint is left.
+PAINT_HLSL = NOISE_HLSL + r"""
+float3 n = normalize(N) * Side; if (n.z < 0.0) n = -n;
+NormalOut = n; RoughOut = Rough; AlphaOut = Alpha;
+float2 p = fmod(abs(W.xy) * 0.01, 64.0);
+float px = max(max(length(ddx(W.xy)), length(ddy(W.xy))) * 0.01, 1e-5);
+float2 g1 = W.xy / TileCm;
+float3 grit = Texture2DSample(Photo, PhotoSampler, g1).rgb / max(Mean, 0.02);
+float3 r = Texture2DSample(Bump, BumpSampler, g1).rgb * 2.0 - 1.0;
+if (Finish < 0.5) return Base;
+if (Finish < 1.5) {
+  float close = 1.0 - smoothstep(0.006, 0.02, px);
+  float zone = kb.N(p * 0.31 + 2.3) * 0.55 + kb.N(p * 0.93 + 8.1) * 0.3 + kb.N(p * 2.7 + 1.7) * 0.15;
+  float worn = smoothstep(0.38, 0.86, zone);
+  float2 q = p * 38.0 + float2(kb.N(p * 11.0), kb.N(p * 11.0 + 5.3)) * 1.6;
+  float3 flake = kb.Stones(q), big = kb.Stones(q * 0.32 + 31.0), bit = kb.Stones(q * 3.4 + 13.0);
+  float gone = max(step(lerp(0.985, 0.32, worn), flake.z), step(lerp(1.2, 0.55, worn), big.z) * step(0.25, flake.z));
+  float craze = (1.0 - smoothstep(0.015, 0.05, flake.y)) * smoothstep(0.15, 0.6, worn) * step(0.5, kb.H(floor(q) + 3.0));
+  float left = step(0.8, bit.z) * step(0.18, bit.y);
+  AlphaOut = Alpha * (1.0 - gone * (1.0 - left) * close);
+  float3 C = Base * lerp(float3(1, 1, 1), clamp(grit, 0.0, 2.0), Detail);
+  C *= 1.0 - (0.02 + 0.22 * worn * worn) * (1.0 - close);
+  C *= (1.0 - 0.45 * craze * close) * (1.0 - 0.12 * worn * close) * (1.0 - 0.05 * close * kb.N(p * 6.0));
+  NormalOut = normalize(float3(r.r * Relief, -r.g * Relief, 0) + n * max(r.b, 0.2));
+  RoughOut = saturate(Rough + 0.2 * worn);
+  return C;
+}
+float2 d = UV * 6.0 - 0.375, c = frac(d + 0.5) - 0.5;
+float rad = length(c), flank = smoothstep(0.13, 0.26, rad), top = 1.0 - flank;
+float show = 1.0 - smoothstep(0.1, 0.42, max(length(ddx(d)), length(ddy(d))));
+// Which way the pad's own two ways run on the ground.
+float2 wx = ddx(W.xy), wy = ddy(W.xy); float det = wx.x * wy.y - wx.y * wy.x; det = abs(det) < 1e-9 ? 1e-9 : det;
+float2 du = float2(ddx(d.x), ddy(d.x)), dv = float2(ddx(d.y), ddy(d.y));
+float2 U = float2(wy.y * du.x - wx.y * du.y, wx.x * du.y - wy.x * du.x) / det, V = float2(wy.y * dv.x - wx.y * dv.y, wx.x * dv.y - wy.x * dv.x) / det;
+U /= max(length(U), 1e-6); V /= max(length(V), 1e-6);
+float2 out2 = rad > 1e-4 ? c / rad * (flank * (1.0 - flank) * 4.0) : float2(0, 0);
+NormalOut = normalize(n + float3(U * out2.x + V * out2.y, 0) * 0.95 * show);
+float foot = flank * (1.0 - smoothstep(0.26, 0.36, rad)), cell = kb.H(floor(d / 12.0)), dirt = kb.N(p * 9.0) * 0.6 + kb.N(p * 41.0) * 0.4;
+// (Federal yellow as a street wears it: the panel scuffed grey, the domes' tops rubbed paler.)
+float3 yellow = float3(0.52, 0.315, 0.028) * (0.93 + 0.14 * cell);
+float3 C = lerp(yellow, float3(0.20, 0.17, 0.115), saturate(0.10 + 0.34 * smoothstep(0.35, 0.85, dirt) * flank + 0.22 * foot * show));
+C = lerp(C, float3(0.62, 0.45, 0.13), 0.35 * top * show * smoothstep(0.3, 0.7, dirt));
+RoughOut = 0.72 - 0.16 * top * show;
+return C * lerp(float3(1, 1, 1), clamp(grit, 0.0, 2.0), Detail);
 """
 #: A picture's alpha as the page cuts it (alphaTest): faint specks a page discards (a crossing's
 #: gaps carry the worn paint's flecks at a few percent) are nothing, not a faint white.
@@ -142,8 +254,8 @@ PHOTOS = "/Game/KerbsideRuntime/Ground/Photos"
 
 
 def ensure_photos() -> dict:
-    """The near photographs in Unreal, imported once from docs/textures/near."""
-    root = Path(__file__).resolve().parents[2] / "docs/textures/near"
+    """The near photographs in Unreal, imported once from docs/textures/near (skins.folders)."""
+    root = skins.folders()["near"]
     out, todo = {}, []
     for photo in sorted({v[0] for v in NEAR_KINDS.values()}):
         path = f"{PHOTOS}/{photo}-color"
@@ -175,8 +287,11 @@ GROUND_ARCHETYPES = {
     "ground.sand", "ground.gutter", "ground.deck",
 }
 PAINT_ARCHETYPE = "ground.paint"
-#: Texels of the colour RVT, cm; the height RVT is coarser.
-COLOUR_TEXEL_CM = 1.2
+#: Laid flush in the ground it is on, as paint is: a crossing pad (ground_layers.mjs FLUSH_ARCHETYPES).
+FLUSH_ARCHETYPES = {"ground.tactile"}
+#: Texels of the colour RVT, cm (a dome of a crossing pad is 2.3 cm, a road's stone 1.2); the
+#: height RVT is coarser.
+COLOUR_TEXEL_CM = 0.5
 HEIGHT_TEXEL_CM = 5.0
 TILE_PX = 256
 #: Ground shows the RVT where its height is within MATCH cm of the RVT's, fading over FADE cm:
@@ -197,6 +312,7 @@ GROUND_HLSL = f"""
 float up = saturate((abs(Nz) - {UP_MIN}) / {UP_FADE});
 float match = 1.0 - saturate((abs(Z - RvtHeight) - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM});
 float use = up * match * step(0.5, Writes);
+NormalOut = normalize(lerp(OwnNormal, RvtNormal, use));
 return float4(lerp(Own, Rvt, use), lerp(OwnRough, RvtRough, use));
 """
 
@@ -242,7 +358,7 @@ def validate(ground: dict, archetype, blocks) -> None:
         found = archetype(surface)["id"]
         if layer == "ground" and found not in GROUND_ARCHETYPES:
             raise ValueError(f"{surface!r} exported as ground but catalogued {found!r}")
-        if layer == "paint" and (found != PAINT_ARCHETYPE or blocks(surface)):
+        if layer == "paint" and (found not in {PAINT_ARCHETYPE, *FLUSH_ARCHETYPES} or blocks(surface)):
             raise ValueError(f"{surface!r} exported as paint but catalogued {found!r}")
         if layer == "paint" and surface.endswith(GEOMETRY_SUFFIX):
             raise ValueError(f"{surface!r}: paint kept as geometry cannot go into the RVT")
@@ -272,13 +388,18 @@ def tile_count_log2(side_cm: float, texel_cm: float, low: int = 6, high: int = 1
     return max(low, min(high, math.ceil(math.log2(max(tiles, 1)))))
 
 
+#: Glass is never Nanite's to draw: with it on, every window in the city was the engine's grey
+#: default material, bright white in the sun.
+GLASS = re.compile(r"^(window|house_window|canonical_window|glass)(:|\||$)")
 #: Nanite foliage: trunks, crowns and shrubs (KERBSIDE_NANITE_FOLIAGE=0 leaves them as imported).
 FOLIAGE_ARCHETYPES = {"vegetation.tree", "vegetation.foliage", "vegetation.shrub"}
 
 
 def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id: str) -> bool | None:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
-    if layer == "paint" or archetype_id == PAINT_ARCHETYPE:
+    if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
+        return False
+    if GLASS.match(surface):
         return False
     if layer == "ground" or blocking:
         return True
@@ -334,8 +455,8 @@ def ensure_textures(side_cm: float) -> dict:
             "height": ensure_texture(RVT_HEIGHT, kinds.WORLD_HEIGHT, tile_count_log2(side_cm, HEIGHT_TEXEL_CM))}
 
 
-def _graph(name: str, textures: dict, paint: bool):
-    """M_KerbsideGround3 / M_KerbsidePaint3: the vertex colour (the exporter bakes it, RGBA)
+def _graph(name: str, textures: dict, paint: bool, bump=None):
+    """GROUND_MASTER / PAINT_MASTER: the vertex colour (the exporter bakes it, RGBA)
     times the page's picture of the surface (``Picture``, its uvs), as the page draws it."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
@@ -344,6 +465,7 @@ def _graph(name: str, textures: dict, paint: bool):
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", True)
+    _set(mat, "tangent_space_normal", False)
     _set(mat, "used_with_nanite", True)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     vertex = X(unreal.MaterialExpressionVertexColor, -1600, -200)
@@ -374,40 +496,6 @@ def _graph(name: str, textures: dict, paint: bool):
         _set(shade, "inputs", ports)
         mel.connect_material_expressions(coords, "", shade, "UV")
         mel.connect_material_expressions(tint, "", shade, "Tint")
-    # The page's photograph laid over it, near (GRAIN_HLSL), by the kind's parameters.
-    grain = X(unreal.MaterialExpressionCustom, -950, -560)
-    _set(grain, "code", GRAIN_HLSL)
-    _set(grain, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    _set(grain, "description", "Kerbside near photograph")
-    ports = []
-    for n in ("Base", "W", "Cam", "TileCm", "Mean", "Detail", "Photo"):
-        ci = unreal.CustomInput()
-        ci.set_editor_property("input_name", n)
-        ports.append(ci)
-    _set(grain, "inputs", ports)
-    world = X(unreal.MaterialExpressionWorldPosition, -1400, -760)
-    cam = X(unreal.MaterialExpressionCameraPositionWS, -1400, -700)
-    tile_cm = X(unreal.MaterialExpressionScalarParameter, -1400, -640)
-    _set(tile_cm, "parameter_name", "TileCm")
-    _set(tile_cm, "default_value", 320.0)
-    mean = X(unreal.MaterialExpressionVectorParameter, -1400, -580)
-    _set(mean, "parameter_name", "Mean")
-    _set(mean, "default_value", unreal.LinearColor(0.19, 0.19, 0.19, 1))
-    detail = X(unreal.MaterialExpressionScalarParameter, -1400, -520)
-    _set(detail, "parameter_name", "Detail")
-    _set(detail, "default_value", 0.0)
-    photo = X(unreal.MaterialExpressionTextureObjectParameter, -1400, -460)
-    _set(photo, "parameter_name", "Photo")
-    if white:
-        _set(photo, "texture", white)
-    mel.connect_material_expressions(shade, "", grain, "Base")
-    mel.connect_material_expressions(world, "", grain, "W")
-    mel.connect_material_expressions(cam, "", grain, "Cam")
-    mel.connect_material_expressions(tile_cm, "", grain, "TileCm")
-    mel.connect_material_expressions(mean, "", grain, "Mean")
-    mel.connect_material_expressions(detail, "", grain, "Detail")
-    mel.connect_material_expressions(photo, "", grain, "Photo")
-    shade = grain
     cut = X(unreal.MaterialExpressionCustom, -1350, -120)
     _set(cut, "code", CUT_HLSL)
     _set(cut, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
@@ -419,11 +507,36 @@ def _graph(name: str, textures: dict, paint: bool):
     _set(cut, "inputs", ports)
     mel.connect_material_expressions(vertex, "A", cut, "VA")
     mel.connect_material_expressions(picture, "A", cut, "PA")
-    rough = X(unreal.MaterialExpressionScalarParameter, -1200, 0)
+    rough = X(unreal.MaterialExpressionScalarParameter, -1400, 20)
     _set(rough, "parameter_name", "Roughness")
     _set(rough, "default_value", PAINT_ROUGHNESS if paint else GROUND_ROUGHNESS)
-    up = X(unreal.MaterialExpressionConstant3Vector, -1200, 120)
-    _set(up, "constant", unreal.LinearColor(0, 0, 1, 0))
+    # What it is made of (GRAIN_HLSL, PAINT_HLSL), by the kind's parameters.
+    ports = {"Base": shade, "Rough": rough, **skins.world_inputs(mat, -1400, -1500)}
+    ports.pop("Rel")
+    for i, (key, default) in enumerate((("TileCm", 320.0), ("Detail", 0.0), ("Relief", 0.0), ("Finish", 0.0))):
+        ports[key] = X(unreal.MaterialExpressionScalarParameter, -1400, -1160 + i * 60)
+        _set(ports[key], "parameter_name", key)
+        _set(ports[key], "default_value", default)
+    ports["Mean"] = X(unreal.MaterialExpressionVectorParameter, -1400, -900)
+    _set(ports["Mean"], "parameter_name", "Mean")
+    _set(ports["Mean"], "default_value", unreal.LinearColor(0.19, 0.19, 0.19, 1))
+    for key, texture, sampler, y in (("Photo", white, "COLOR", -820), ("Bump", bump, "LINEAR_COLOR", -740)):
+        ports[key] = X(unreal.MaterialExpressionTextureObjectParameter, -1400, y)
+        _set(ports[key], "parameter_name", key)
+        if texture:
+            _set(ports[key], "texture", texture)
+        _set(ports[key], "sampler_type", getattr(unreal.MaterialSamplerType, f"SAMPLERTYPE_{sampler}"))
+    outputs = {"NormalOut": "3", "RoughOut": "1"}
+    if paint:
+        ports["UV"] = X(unreal.MaterialExpressionTextureCoordinate, -1600, -620)
+        ports["Alpha"] = cut
+        outputs["AlphaOut"] = "1"
+    grain = skins.custom(mat, PAINT_HLSL if paint else GRAIN_HLSL, list(ports), returns="3", outputs=outputs, at=(-950, -560),
+                         description="Kerbside paint and pads" if paint else "Kerbside near photograph and relief")
+    for key, source in ports.items():
+        if not mel.connect_material_expressions(source, "", grain, key):
+            raise RuntimeError(f"{name}: {key} did not connect")
+    shade = grain
     where = X(unreal.MaterialExpressionWorldPosition, -1200, 240)
     z = X(unreal.MaterialExpressionComponentMask, -1000, 240)
     for channel, on in (("r", False), ("g", False), ("b", True), ("a", False)):
@@ -433,14 +546,15 @@ def _graph(name: str, textures: dict, paint: bool):
     # where it writes and 0 where it is stacked.
     out = X(unreal.MaterialExpressionRuntimeVirtualTextureOutput, -400, 400)
     mel.connect_material_expressions(shade, "", out, "BaseColor")
-    mel.connect_material_expressions(rough, "", out, "Roughness")
-    mel.connect_material_expressions(up, "", out, "Normal")
+    mel.connect_material_expressions(grain, "RoughOut", out, "Roughness")
+    mel.connect_material_expressions(grain, "NormalOut", out, "Normal")
     mel.connect_material_expressions(z, "", out, "WorldHeight")
-    mel.connect_material_expressions(cut, "", out, "Opacity")
+    mel.connect_material_expressions(grain if paint else cut, "AlphaOut" if paint else "", out, "Opacity")
     if paint:
         # Seen only where no RVT volume draws the paint (Exclusive): as the mesh it was.
         mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.connect_material_property(grain, "RoughOut", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.connect_material_property(grain, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
     else:
         kinds = unreal.RuntimeVirtualTextureMaterialType
         sample = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, -500)
@@ -458,14 +572,19 @@ def _graph(name: str, textures: dict, paint: bool):
         _set(custom, "code", GROUND_HLSL)
         _set(custom, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
         _set(custom, "description", "Kerbside ground: own colour or the ground RVT")
-        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "RvtHeight", "Nz", "Writes"]
+        normal_out = unreal.CustomOutput()
+        _set(normal_out, "output_name", "NormalOut")
+        _set(normal_out, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        _set(custom, "additional_outputs", [normal_out])
+        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "RvtHeight", "Nz", "Writes", "OwnNormal", "RvtNormal"]
         inputs = []
         for n in names:
             ci = unreal.CustomInput()
             ci.set_editor_property("input_name", n)
             inputs.append(ci)
         _set(custom, "inputs", inputs)
-        for source, pin, name_ in ((shade, "", "Own"), (sample, "BaseColor", "Rvt"), (rough, "", "OwnRough"),
+        for source, pin, name_ in ((shade, "", "Own"), (sample, "BaseColor", "Rvt"), (grain, "RoughOut", "OwnRough"),
+                                   (grain, "NormalOut", "OwnNormal"), (sample, "Normal", "RvtNormal"),
                                    (sample, "Roughness", "RvtRough"), (z, "", "Z"), (height, "WorldHeight", "RvtHeight"),
                                    (nz, "", "Nz"), (cut, "", "Writes")):
             mel.connect_material_expressions(source, pin, custom, name_)
@@ -483,7 +602,11 @@ def _graph(name: str, textures: dict, paint: bool):
         mel.connect_material_expressions(shade, "", switch_c, "No")
         switch_r = X(unreal.MaterialExpressionVirtualTextureFeatureSwitch, -150, -160)
         mel.connect_material_expressions(alpha, "", switch_r, "Yes")
-        mel.connect_material_expressions(rough, "", switch_r, "No")
+        mel.connect_material_expressions(grain, "RoughOut", switch_r, "No")
+        switch_n = X(unreal.MaterialExpressionVirtualTextureFeatureSwitch, -150, 0)
+        mel.connect_material_expressions(custom, "NormalOut", switch_n, "Yes")
+        mel.connect_material_expressions(grain, "NormalOut", switch_n, "No")
+        mel.connect_material_property(switch_n, "", unreal.MaterialProperty.MP_NORMAL)
         mel.connect_material_property(switch_c, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(switch_r, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(mat)
@@ -545,6 +668,9 @@ class Ground:
         self.layers = layers(manifest) if enabled() else None
         self.pictured: dict = {}
         self.photos = ensure_photos()
+        # Their relief, the same pictures the walls' photographs have (skins.py).
+        reliefs = skins.ensure_pictures([("near", f"{v[0]}-normal.jpg") for v in NEAR_KINDS.values()], flat=True)
+        self.bumps = {file[: -len("-normal.jpg")]: texture for (_, file), texture in reliefs.items()}
         self.counts = {"ground_meshes": 0, "ground_non_writer_meshes": 0, "paint_meshes": 0, "paint_geometry_meshes": 0,
                        "nanite_on": 0, "nanite_off": 0, "nanite_as_imported": 0}
         if not self.layers:
@@ -552,8 +678,8 @@ class Ground:
         validate(self.layers, archetype, blocks)
         corner, size = volume_box(manifest, self.layers)
         self.textures = ensure_textures(size[0])
-        self.ground = _graph(GROUND_MASTER, self.textures, paint=False)
-        self.paint = _graph(PAINT_MASTER, self.textures, paint=True)
+        self.ground = _graph(GROUND_MASTER, self.textures, paint=False, bump=self.bumps.get("asphalt"))
+        self.paint = _graph(PAINT_MASTER, self.textures, paint=True, bump=self.bumps.get("asphalt"))
         self.volumes = place_volumes(actors, self.textures, corner, size) if place else []
         self.box = {"corner_cm": corner, "size_cm": size,
                     "colour_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], COLOUR_TEXEL_CM)), 3),
@@ -567,7 +693,7 @@ class Ground:
             self.counts["nanite_as_imported"] += 1
             return
         if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, decision, NANITE_POSITION_PRECISION,
-                                                                    preserve_area(archetype_ids)):
+                                                                    preserve_area(archetype_ids), blocking):
             raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
         self.counts["nanite_on" if decision else "nanite_off"] += 1
 
@@ -624,7 +750,11 @@ class Ground:
                 if picture:
                     mel.set_material_instance_texture_parameter_value(mi, PICTURE_PARAMETER, picture)
                 if photo:
-                    _, tile_m, mean, detail = near
+                    _, tile_m, mean, detail, relief = near
+                    if near[0] in self.bumps:
+                        mel.set_material_instance_texture_parameter_value(mi, "Bump", self.bumps[near[0]])
+                        mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
+                    mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
                     mel.set_material_instance_vector_parameter_value(mi, "Mean", unreal.LinearColor(*[c ** 2.2 for c in mean], 1))

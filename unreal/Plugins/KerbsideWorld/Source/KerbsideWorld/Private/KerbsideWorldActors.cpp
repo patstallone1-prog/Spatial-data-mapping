@@ -12,6 +12,11 @@
 #include "KerbsideCelestialSky.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Animation/AnimInstance.h"
+#include "HAL/PlatformMemory.h"
+#include "Misc/FileHelper.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
+#include "KerbsideGaitAnim.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -167,20 +172,42 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
     if (!Roster.IsValidIndex(Index)) return false;
     UObject* Loaded = Roster[Index].TryLoad();
     if (!Loaded) return false;
-    if (!Animation.IsNull())
-    {
-        if (UClass* Anim = Animation.TryLoadClass<UAnimInstance>()) GetMesh()->SetAnimInstanceClass(Anim);
-    }
+    UClass* Anim = Animation.IsNull() ? nullptr : Animation.TryLoadClass<UAnimInstance>();
+    USkeletalMeshComponent* Own = GetMesh();
     if (USkeletalMesh* Body = Cast<USkeletalMesh>(Loaded))
     {
         Appearance->SetChildActorClass(nullptr);
-        GetMesh()->SetSkeletalMesh(Body);
-        GetMesh()->SetVisibility(true);
+        Own->SetSkeletalMesh(Body);
+        Own->SetVisibility(true);
+        // One of the app's own people walks on its own clips; a mannequin on Epic's locomotion.
+        const FKerbsideGaitClips Clips = FKerbsideGaitClips::Beside(Body);
+        Own->SetAnimInstanceClass(Clips.IsValid() ? UKerbsideGaitAnim::StaticClass() : Anim);
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Gait->Clips = Clips;
+        // At the walker's own height, whatever the body was made at.
+        const float Tall = Body->GetImportedBounds().BoxExtent.Z * 2.f;
+        Own->SetRelativeScale3D(FVector(Clips.IsValid() && Tall > 120.f && Tall < 230.f ? 2.f * GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() / Tall : .97f));
     }
     else if (UClass* Class = Cast<UClass>(Loaded))
     {
-        // A built MetaHuman: its body, face and clothes follow the walker's animated mesh,
-        // which is still played (for the pose) but not drawn.
+        // A built MetaHuman: its body, face and clothes follow the walker's animated mesh, which
+        // is still played (for the pose) but not drawn. The walker's own mesh has to be a body on
+        // the same bones: with none, there was no pose to follow, and the MetaHuman slid along
+        // stiff (and warned of a bone out of range thousands of times a minute).
+        USkeletalMesh* Base = nullptr;
+        for (const FSoftObjectPath& Path : Roster)
+        {
+            USkeletalMesh* Mesh = Cast<USkeletalMesh>(Path.TryLoad());
+            if (Mesh && !FKerbsideGaitClips::Beside(Mesh).IsValid()) { Base = Mesh; break; }
+        }
+        if (!Base) Base = Cast<USkeletalMesh>(PoseMesh.TryLoad());
+        if (!Base || !Anim)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Kerbside walker: no mannequin to pose %s with; passed over"), *Class->GetName());
+            return false;
+        }
+        Own->SetSkeletalMesh(Base);
+        Own->SetAnimInstanceClass(Anim);
+        Own->SetRelativeScale3D(FVector(.97f));
         Appearance->SetChildActorClass(Class);
         if (AActor* Child = Appearance->GetChildActor())
         {
@@ -188,13 +215,13 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
             Child->GetComponents<USkeletalMeshComponent>(Parts);
             for (USkeletalMeshComponent* Part : Parts)
             {
-                Part->SetLeaderPoseComponent(GetMesh());
-                Part->SetOwnerNoSee(true);
+                Part->SetLeaderPoseComponent(Own, true);
+                Part->SetOwnerNoSee(IsFirstPerson());
                 Part->bCastHiddenShadow = true;
             }
         }
-        GetMesh()->SetVisibility(false);
-        GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Own->SetVisibility(false);
+        Own->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     }
     else return false;
     Wearing = Index;
@@ -213,6 +240,7 @@ void AKerbsideWalker::BeginPlay()
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideLook="), LookSensitivity);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShotsAfter="), ShotsAfter);
+    LoadTour();
     bShotsQuit = FParse::Param(FCommandLine::Get(), TEXT("KerbsideShotsQuit"));
     CaptureMouse();
     FString Asked;
@@ -238,10 +266,95 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     const float Grip = GripFor(Surface);
     Move->GroundFriction = BaseGroundFriction * Grip;
     Move->BrakingDecelerationWalking = BaseBraking * Grip;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
+    {
+        Gait->Speed = GetVelocity().Size2D();
+        Gait->BodyScale = GetMesh()->GetRelativeScale3D().Z;
+    }
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     Steer(DeltaSeconds);
-    if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
+    if (Tour.Num()) TakeTour(DeltaSeconds);
+    else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
+}
+
+void AKerbsideWalker::LoadTour()
+{
+    FString File;
+    TArray<FString> Lines;
+    if (!FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File) || !FFileHelper::LoadFileToStringArray(Lines, *File)) return;
+    for (const FString& Line : Lines)
+    {
+        TArray<FString> P;
+        if (Line.StartsWith(TEXT("#")) || Line.ParseIntoArray(P, TEXT(","), false) < 4) continue;
+        FTourStop Stop;
+        Stop.Name = FPaths::MakeValidFileName(P[0]);
+        Stop.At = FVector2D(FCString::Atod(*P[1]), FCString::Atod(*P[2]));
+        Stop.Yaw = FCString::Atof(*P[3]);
+        if (P.Num() > 4) Stop.Pitch = FCString::Atof(*P[4]);
+        if (P.Num() > 5) Stop.Arm = FCString::Atof(*P[5]);
+        if (P.Num() > 6) Stop.Seconds = FCString::Atof(*P[6]);
+        if (P.Num() > 7) Stop.Walk = FCString::Atof(*P[7]);
+        Tour.Add(Stop);
+    }
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %d stops from %s"), Tour.Num(), *File);
+}
+
+void AKerbsideWalker::TakeTour(float DeltaSeconds)
+{
+    ShotsClock += DeltaSeconds;
+    if (!Controller || ShotsClock < ShotsAfter) return;
+    if (!Tour.IsValidIndex(ShotsTaken))
+    {
+        if (bShotsQuit && ShotsClock > TourUntil + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+        return;
+    }
+    const FTourStop& Stop = Tour[ShotsTaken];
+    if (!bShotsPlaced)
+    {
+        // Stood on whatever is under the place: from a little over the walker's own height first,
+        // so an awning or a crown over the walk is not taken for the ground.
+        FHitResult Hit;
+        const float Now = GetActorLocation().Z;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideTour), false, this);
+        const FVector2D At = Stop.At;
+        float Z = Now;
+        if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, Now + 400.f), FVector(At, Now - 3000.f), ECC_Visibility, Params)
+            || GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, 100000.f), FVector(At, -100000.f), ECC_Visibility, Params)) Z = Hit.ImpactPoint.Z + 95.f;
+        SetActorLocation(FVector(At, Z), false, nullptr, ETeleportType::TeleportPhysics);
+        GetCharacterMovement()->StopMovementImmediately();
+        Heading = Stop.Yaw;
+        Boom->TargetArmLength = Stop.Arm;
+        bShotsPlaced = true;
+        TourUntil = ShotsClock + Stop.Seconds;
+        TourFrames = 0; TourSlow = 0; TourWorst = 0.f; TourTime = 0.f; TourGame = 0.0; TourRender = 0.0; TourGpu = 0.0;
+        return;
+    }
+    FRotator View = Controller->GetControlRotation();
+    View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
+    Controller->SetControlRotation(View);
+    SinceLook = 0.f; ControlsHintSeconds = 0.f;
+    ForwardHeld = Stop.Walk;
+    // What the frames cost here, but for the first two seconds (the jump itself).
+    if (ShotsClock > TourUntil - Stop.Seconds + 2.f)
+    {
+        ++TourFrames; TourTime += DeltaSeconds; TourWorst = FMath::Max(TourWorst, DeltaSeconds);
+        if (DeltaSeconds > .1f) ++TourSlow;
+        TourGame += FPlatformTime::ToMilliseconds(GGameThreadTime);
+        TourRender += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+        TourGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+    }
+    if (ShotsClock < TourUntil) return;
+    ForwardHeld = 0.f;
+    const float N = FMath::Max(1, TourFrames);
+    const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s"),
+           *Stop.Name, N / FMath::Max(.001f, TourTime), TourWorst * 1000.f, TourSlow, TourFrames, TourGame / N, TourRender / N, TourGpu / N,
+           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString());
+    if (!ShotsDir.IsEmpty()) FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsDir, Stop.Name + TEXT(".png")), false, false);
+    ++ShotsTaken;
+    bShotsPlaced = false;
+    TourUntil = ShotsClock;
 }
 
 void AKerbsideWalker::TakeShots(float DeltaSeconds)
@@ -647,7 +760,7 @@ bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component,
     return true;
 }
 
-bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea)
+bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea, bool bFullFallback)
 {
     if (!Mesh) return false;
 #if WITH_EDITOR
@@ -661,10 +774,12 @@ bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnab
         Settings.ShapePreservation = bPreserveArea ? ENaniteShapePreservation::PreserveArea : ENaniteShapePreservation::None;
         // The same full-detail fallback ConfigureWorldMesh requires of a collider, set here so
         // the mesh compiles once rather than once for Nanite and again for its fallback.
-        Settings.GenerateFallback = ENaniteGenerateFallback::Enabled;
-        Settings.FallbackTarget = ENaniteFallbackTarget::PercentTriangles;
+        // (What nothing collides with keeps the engine's own small one: a second full copy of every
+        // room and every sign was a good part of the city's memory.)
+        Settings.GenerateFallback = bFullFallback ? ENaniteGenerateFallback::Enabled : ENaniteGenerateFallback::PlatformDefault;
+        Settings.FallbackTarget = bFullFallback ? ENaniteFallbackTarget::PercentTriangles : ENaniteFallbackTarget::Auto;
         Settings.FallbackPercentTriangles = 1.f;
-        Settings.FallbackRelativeError = 0.f;
+        Settings.FallbackRelativeError = bFullFallback ? 0.f : 1.f;
         Settings.KeepPercentTriangles = 1.f;
         Settings.TrimRelativeError = 0.f;
     }

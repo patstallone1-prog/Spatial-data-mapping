@@ -96,6 +96,9 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Character") TArray<FString> RosterNames;
     /** The animation the walker's mesh plays: Epic's unarmed locomotion. */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Character") FSoftClassPath Animation;
+    /** The body that poses a MetaHuman when the roster has no mannequin of its own. */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Character")
+    FSoftObjectPath PoseMesh = FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"));
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Character") FString CharacterName;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Character") TObjectPtr<class UChildActorComponent> Appearance;
 
@@ -175,6 +178,19 @@ private:
      * (default 60) to stream in; -KerbsideShotsQuit ends the game after.
      */
     void TakeShots(float DeltaSeconds);
+    /**
+     * -KerbsideTour=<file>: a walk round the city for checking it, a line a stop: name, x, y (world
+     * cm), yaw[, pitch, arm cm, seconds, walk 0-1]. At each a picture <name>.png in the shots
+     * folder and a line in the log: the frame rate there, its worst frame, what the game, render
+     * and GPU each took, and the memory left.
+     */
+    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f; };
+    void LoadTour();
+    void TakeTour(float DeltaSeconds);
+    TArray<FTourStop> Tour;
+    float TourUntil = 0.f, TourTime = 0.f, TourWorst = 0.f;
+    int32 TourFrames = 0, TourSlow = 0;
+    double TourGame = 0.0, TourRender = 0.0, TourGpu = 0.0;
     FString ShotsDir;
     float ShotsAfter = 60.f, ShotsClock = 0.f;
     int32 ShotsTaken = 0;
@@ -244,10 +260,11 @@ public:
      * its vertex positions step 2^-PositionPrecision cm rather than Nanite's automatic step for a
      * 250 m tile, so kerb lips and ramp edges keep their measured heights, and its fallback (what
      * collision cooks from) keeps every source triangle, compiled once. Off for paint: thin layers
-     * are what Nanite's simplification pushes asphalt through.
+     * are what Nanite's simplification pushes asphalt through. bFullFallback false for what
+     * nothing collides with: the engine's own small fallback.
      */
     UFUNCTION(BlueprintCallable, Category="Kerbside")
-    static bool ConfigureSurfaceNanite(class UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea = false);
+    static bool ConfigureSurfaceNanite(class UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea = false, bool bFullFallback = true);
 };
 
 /**

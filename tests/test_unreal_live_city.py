@@ -150,10 +150,12 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
 
 
 def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(monkeypatch, tmp_path):
-    imported = {}
+    imported, nanite = {}, {}
 
     class Slot:
-        def __init__(self, name): self.material_slot_name = name
+        def __init__(self, name):
+            self.material_slot_name = name
+            self.material_interface = types.SimpleNamespace(get_blend_mode=lambda: "translucent" if name == "glass" else "opaque")
 
     class StaticMesh:
         def __init__(self, path, slots):
@@ -175,7 +177,10 @@ def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(mon
     library = types.SimpleNamespace(list_assets=lambda folder, recursive=True: list(meshes), load_asset=lambda p: meshes[p],
                                     save_loaded_asset=lambda a: True)
     fake = types.SimpleNamespace(AssetImportTask=Task, AssetToolsHelpers=types.SimpleNamespace(get_asset_tools=lambda: tools),
-                                 EditorAssetLibrary=library, StaticMesh=StaticMesh)
+                                 EditorAssetLibrary=library, StaticMesh=StaticMesh,
+                                 BlendMode=types.SimpleNamespace(BLEND_OPAQUE="opaque", BLEND_MASKED="masked"),
+                                 KerbsideWorldLibrary=types.SimpleNamespace(
+                                     configure_surface_nanite=lambda mesh, on, *_: nanite.__setitem__(mesh.path, on) or True))
     setup = load(monkeypatch, fake)
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
     got = setup.import_model(entry, "VERTEX", "PAINT")
@@ -187,6 +192,8 @@ def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(mon
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
     assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "VERTEX"}
     assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {}, "the page's glass stays as imported"
+    # (Nanite draws nothing see-through: on it, a car's windows were the engine's grey default.)
+    assert nanite == {"/Game/KerbsideRuntime/Live/civic/glass.glass": False}
 
 
 def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_player_is():
