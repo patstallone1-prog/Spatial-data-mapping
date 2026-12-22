@@ -112,6 +112,7 @@ RULES = [
     # The City's block fingerprints (docs/95): the tool writes docs/city/blocks.json from the
     # server's record; the record it writes is what the test reads.
     (["tools/build_city_blocks.mjs"], ["tests/city_blocks.test.mjs"]),
+    (["scripts/build_atms.py", "docs/city/atms.json", "docs/city/sf-map.json"], ["tests/test_atms_build.py", "tests/city_atms.test.mjs"]),
     # The people's engine in its fifteen situations (docs/106): the runner prints the table the
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),

@@ -16,6 +16,7 @@
 //
 // Tested in tests/city_phone_world.test.mjs.
 
+import { moneyAccounts } from "./wallet.mjs";
 import { dayRecord, foldEntries, keepDays, netWorth } from "./phone/figures.mjs";
 
 export const PHONE_COMMANDS = ["call_taxi", "cancel_taxi", "buy_listing"];
@@ -81,11 +82,11 @@ export function installPhone(CityWorld, CityError) {
     if (l.status !== "listed") fail("someone has asked for it already");
     const seller = this.players.get(l.pid);
     if (!seller) fail("the seller has left the city");
-    if (this.ledger.balance(p.account) < l.price) fail(`not enough: it is ${this.R.fmt(l.price)}`);
     const escrow = this.ledger.open(`escrow:${l.id}`, "escrow");
-    this.ledger.transfer(p.account, escrow, l.price, { kind: "purchase", memo: `Held for ${seller.name}: ${this.R.items[l.sku]?.name || l.sku}`, at: this.now, key: `buy-listing:${l.id}:${pid}` });
+    // (A no gives back all of it, the card's fee too, the way it was paid.)
+    const paid = this.payFor(p, [[escrow, l.price]], { kind: "purchase", memo: `Held for ${seller.name}: ${this.R.items[l.sku]?.name || l.sku}`, key: `buy-listing:${l.id}:${pid}` });
     l.escrow = escrow;
-    l.buyer = { id: `player:${pid}`, player: pid, name: p.name, km: 0, asked: this.now };
+    l.buyer = { id: `player:${pid}`, player: pid, name: p.name, km: 0, asked: this.now, paid: paid.from, ...(paid.fee ? { fee: paid.fee } : {}) };
     l.status = "buyer";
     const t = marketThread(this, l.pid);
     if (t) this.post(t, { from: "npc", name: p.name, text: `${p.name} wants your ${itemName(this, l.sku)} for ${this.R.fmt(l.price)}, and has paid it: the money is held until you say. Sell it to them?`,
@@ -99,9 +100,10 @@ export function installPhone(CityWorld, CityError) {
     const b = l.buyer;
     if (!b?.player || !l.escrow) return;
     const left = w.ledger.balance(l.escrow), buyer = w.players.get(b.player);
-    if (left > 0 && buyer) w.ledger.transfer(l.escrow, buyer.account, left, { kind: "purchase", memo: `Refunded: ${w.R.items[l.sku]?.name || l.sku}`, at: w.now, key: `refund:${l.id}:${b.asked}` });
+    if (left > 0 && buyer) w.ledger.transfer(l.escrow, b.paid === "cash" ? w.cashOf(buyer) : buyer.account, left, { kind: "purchase", memo: `Refunded: ${w.R.items[l.sku]?.name || l.sku}`, at: w.now, key: `refund:${l.id}:${b.asked}` });
+    if (left > 0 && buyer && b.fee) w.ledger.transfer("business:bank", buyer.account, b.fee, { kind: "purchase", memo: "Kerbcard fee refunded", at: w.now, key: `refund-fee:${l.id}:${b.asked}` });
     const t = buyer ? marketThread(w, b.player) : null;
-    if (t) w.post(t, { from: "system", text: `${why}: your ${w.R.fmt(left)} for the ${itemName(w, l.sku)} is back in your account.` });
+    if (t) w.post(t, { from: "system", text: `${why}: your ${w.R.fmt(left)} for the ${itemName(w, l.sku)} is back ${b.paid === "cash" ? "with you, in cash" : "on your Kerbcard"}.` });
   };
   const accept = W.cmd_accept_buyer;
   W.cmd_accept_buyer = function (pid, args = {}) {
@@ -118,7 +120,7 @@ export function installPhone(CityWorld, CityError) {
     take(p.inventory, l.sku, 1); give(buyer.inventory, l.sku, 1);
     if (p.hands === l.sku && !p.inventory[l.sku]) p.hands = null;
     const held = this.ledger.balance(l.escrow);
-    if (held > 0) this.ledger.transfer(l.escrow, p.account, held, { kind: "resale", memo: `Sold to ${buyer.name}: ${this.R.items[l.sku]?.name || l.sku}`, at: this.now, key: `sold-player:${l.id}` });
+    if (held > 0) this.earnCash(l.escrow, p, held, { kind: "resale", memo: `Sold to ${buyer.name}: ${this.R.items[l.sku]?.name || l.sku}`, key: `sold-player:${l.id}` });
     l.status = "done"; l.ended = "sold";
     const t = marketThread(this, buyer.id);
     if (t) this.post(t, { from: "system", text: `${p.name} sold you the ${itemName(this, l.sku)}: it is in your bag.` });
@@ -163,10 +165,10 @@ export function installPhone(CityWorld, CityError) {
   //: Today's line of ``p.money_days``: what you are worth now, and the day's money in and out so far.
   function recordMoney(w, p, day) {
     const j = w.ledger.journal, from = p.money_seq || 0;
-    const fresh = [];
-    for (let i = j.length - 1; i >= 0 && j[i].seq > from; i -= 1) if (j[i].lines.some(([a]) => a === p.account)) fresh.push(j[i]);
+    const fresh = [], mine = moneyAccounts(p.account);
+    for (let i = j.length - 1; i >= 0 && j[i].seq > from; i -= 1) if (j[i].lines.some(([a]) => mine.includes(a))) fresh.push(j[i]);
     // Entries of an earlier day still unfolded (the world asleep over midnight) are folded into today.
-    const folded = foldEntries(fresh, p.account);
+    const folded = foldEntries(fresh, mine);
     if (j.length) p.money_seq = j[j.length - 1].seq;
     const worth = netWorth(w.R, w.cmd_status(p.id), p.loans);
     const days = p.money_days || [];

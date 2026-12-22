@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { loadRules, vitalsStep } from "../docs/city/core.mjs";
 import { CityWorld, PLAYER_COMMANDS } from "../docs/city/world.mjs";
 import { INJURY, INJURY_COMMANDS, deltaVWith, healed, injuryCap, mendingInjuries, occupantFatalChance, occupantInjury, pedestrianFatalChance, treatmentQuote, vehicleKg } from "../docs/city/injury.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const NOON = Date.UTC(2026, 10, 18, 20, 0, 0), HOUR = 3_600_000;
@@ -61,7 +62,7 @@ test("a clinic's treatment: an estimate first, then healed whole for it -- paid,
   const r = w.submit("me", "treatment", { fee: q.quote.fee });
   assert.ok(r.ok, r.error);
   assert.equal(p.vitals.health, 100);
-  assert.equal(before - w.ledger.balance(p.account), q.quote.fee, "paid");
+  assert.equal(before - w.ledger.balance(p.account), q.quote.fee + cardFee(R, q.quote.fee), "paid, with the card's fee");
   assert.equal(mendingInjuries(p.injuries, w.now).length, 0, "treated");
   // Short: billed instead.
   p.vitals.health = 10;

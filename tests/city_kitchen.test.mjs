@@ -100,11 +100,11 @@ test("a shift on the line: tickets come in, plates are served and tipped, the pa
   const plates = t.lines.map((l) => perfect(R, l));
   const before = { ...k.pantry };
   takeFor(w, plates);
-  const bal = w.ledger.balance("player:ana");
+  const bal = w.purse(w.players.get("ana")).cash;
   const r = w.submit("ana", "kitchen_serve", { place: diner, ticket: t.id, plates, elapsed: 25, at: at(diner) });
   assert.equal(r.ok, true, r.error);
   assert.ok(r.score >= 95, `scored ${r.score}`);
-  assert.ok(r.tip > 0 && w.ledger.balance("player:ana") === bal + r.tip, "tipped");
+  assert.ok(r.tip > 0 && w.purse(w.players.get("ana")).cash === bal + r.tip, "tipped, in cash");
   for (const [i, n] of Object.entries(needs(plates.flat()))) assert.equal(k.pantry[i] || 0, before[i] - n, `${i} came out of the pantry`);
   assert.equal(k.staff.ana.served, 1);
   // Serving what you never took is refused.

@@ -1096,7 +1096,7 @@ export function installEnterprise(CityWorld, CityError) {
     const c = cid ? this.caseOf(p, cid) : null;
     const list = lawyersAt(this.R, place, this.tenantNames).map((l) => ({ ...l, skill: undefined, price: this.lawyerPrice(p, l, c),
       odds: c && l.takes.includes(c.class) ? oddsLabel(this.R, verdictWeights(this.R, { skill: l.skill, evidence: c.evidence, priors: c.priors, criminal: c.class === "criminal" })) : null,
-      free: l.role === "public" && this.ledger.balance(p.account) < this.R.business.law.roles.public.means_under.balance }));
+      free: l.role === "public" && this.purse(p).total < this.R.business.law.roles.public.means_under.balance }));
     return { lawyers: list, self_odds: c ? oddsLabel(this.R, verdictWeights(this.R, { skill: this.R.business.law.self_skill, evidence: c.evidence, priors: c.priors, criminal: c.class === "criminal" })) : null };
   };
   W.lawyerPrice = function (p, l, c) {
@@ -1119,10 +1119,10 @@ export function installEnterprise(CityWorld, CityError) {
     if (!l) fail("no such lawyer there");
     if (!l.takes.includes(c.class)) fail(`${l.name} does not take ${c.class} cases`);
     const price = this.lawyerPrice(p, l, c);
-    if (l.role === "public" && this.ledger.balance(p.account) >= L.roles.public.means_under.balance) fail(`the public defender is for those with less than ${R.fmt(L.roles.public.means_under.balance)}`);
+    if (l.role === "public" && this.purse(p).total >= L.roles.public.means_under.balance) fail(`the public defender is for those with less than ${R.fmt(L.roles.public.means_under.balance)}`);
     if (price > 0) {
       const firm = this.ledger.open(`firm:law:${place.id}`, "business");
-      this.ledger.transfer(p.account, firm, price, { kind: "retainer", memo: `${l.name}, ${l.title.toLowerCase()}`, at: this.now });
+      this.payFor(p, [[firm, price]], { kind: "retainer", memo: `${l.name}, ${l.title.toLowerCase()}` });
     }
     const [a, b2] = L.court_days, r = rng("court", c.id)();
     const days = a + Math.floor(r * (b2 - a + 1)) + (L.roles[l.role].prep_days || 0);

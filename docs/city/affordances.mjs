@@ -84,6 +84,8 @@ export const CONTROLS = [
     ok: (s) => (!s.front.thing.wood ? "Nails go into wood" : (s.held.nails || 0) > 0 || "No nails: a box of nails at the hardware store") },
   // The nail you set by hand (a click with nails in the hand), the hammer now in it.
   { id: "hammer_set", key: "r", verb: "Hammer in", priority: 38, when: (s) => Boolean(s.nail_set) && s.held?.strike === "hammer", label: () => "Drive the nail you set (tap R, steadily)", ok: () => true },
+  // At a cash machine (atms.mjs).
+  { id: "atm", key: "r", verb: "Cash machine", priority: 40, when: (s) => Boolean(s.atm) && s.mode === "walk", label: (s) => s.atm.label, ok: () => true },
   // On shift: the task at the orange ring.
   { id: "task", key: "r", verb: "Do the task", priority: 39, when: (s) => Boolean(s.task) && (s.mode === "walk" || s.mode === "inside"), label: (s) => s.task.label, ok: () => true },
   { id: "throw", key: "q", verb: "Throw", priority: 20, when: (s) => s.mode === "walk" && Boolean(s.held && !s.held.food), label: (s) => `Throw the ${lower(s.held.name)}`, ok: () => true },

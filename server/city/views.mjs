@@ -8,6 +8,8 @@
 // their counts, what lies in the street. Other people's money, messages, bags, bills, court
 // cases, cars, vitals and whereabouts are not in it at all.
 
+import { moneyAccounts } from "../../docs/city/wallet.mjs";
+
 //: Asset kinds whose title is public record (as a county recorder's is), and what of them shows.
 const PUBLIC_ASSETS = new Set(["building", "home"]);
 const PUBLIC_ATTRS = ["name", "use", "assessed", "lon", "lat", "county", "area", "floors", "building", "label", "address", "type", "beds", "sqft", "x", "z", "interior_unit_id"];
@@ -26,7 +28,7 @@ export function viewFor(world, pid, copy = null) {
   const me = world.players.get(pid) || null;
   const others = [...world.players.keys()].filter((id) => id !== pid);
   const otherIds = new Set(others), plain = others.every((id) => id.length === 25 && /^p[0-9a-f]{24}$/.test(id));
-  const mine = new Set(me ? [me.account] : []);
+  const mine = new Set(me ? moneyAccounts(me.account) : []);
   for (const b of o.enterprise?.biz || []) if (me && (b.owner === me.account || b.owner_pid === pid)) mine.add(b.account);
   //: Whether a text names another player. Ids are read out of the text and looked up, instead of
   //: the text being searched for every other player in turn: with a hundred players that search,
@@ -153,7 +155,7 @@ export function leaks(view, pid, world) {
   const others = [...world.players.values()].filter((p) => p.id !== pid);
   const accounts = new Map(view.ledger.accounts);
   for (const p of others) {
-    if (accounts.has(p.account)) out.push(`balance of ${p.id}`);
+    if (moneyAccounts(p.account).some((a) => accounts.has(a))) out.push(`balance of ${p.id}`);
     const seen = view.players.find((x) => x.id === p.id);
     if (seen && (Object.keys(seen.inventory || {}).length || seen.vitals || seen.x !== undefined || seen.lon !== undefined)) out.push(`body of ${p.id}`);
     if (view.billing.bills.some((b) => b.payer === p.account && !accounts.has(b.payee))) out.push(`bills of ${p.id}`);

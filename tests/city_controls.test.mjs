@@ -11,6 +11,7 @@ import { canLift, jumpOf, liftKg, physOf, swingOf, throwOf, weightClass } from "
 import { BAR, SLOTS, STACK, arrange, barSlotOf, bulky, canTake, carried, pocketable, swap } from "../docs/city/inventory.mjs";
 import { Streets, placeFromBuilding } from "../docs/city/people.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const timeAt = (ms) => cityTime(ms, R.clock.zone);
@@ -145,7 +146,7 @@ test("the shop's checkout: the whole basket with tax, or nothing", () => {
   assert.equal(p.inventory.hammer, 1);
   assert.equal(p.inventory.nails, 2);
   assert.ok(r.tax > 0);
-  assert.equal(before - w.ledger.balance(p.account), r.total);
+  assert.equal(before - w.ledger.balance(p.account), r.total + cardFee(R, r.total));
   // Not sold here; more than you can pay for: nothing bought.
   assert.equal(w.submit("me", "checkout", { place, cart: [{ item: "coffee", qty: 1 }] }).ok, false);
   const rich = w.submit("me", "checkout", { place, cart: [{ item: "drill", qty: 20 }, { item: "ladder", qty: 20 }] });

@@ -54,8 +54,8 @@ last here. A mortgage keeps the same clock.
 - **Evicted or foreclosed**: your cars stay yours. Of what was at home, what goes in an inventory and
   still fits is kept, the most valuable first; the rest is gone. With another home of your own,
   everything goes there instead.
-- **Killed**: what is in your hands is gone. Your inventory is kept if you have a home, lost if not.
-- **Arrested or jailed**: what you have on you is gone. The clothes you wear are not.
+- **Killed, arrested or jailed**: your inventory and the cash on you are gone, whether or not you have a
+  home (docs/155). The clothes you wear are not, nor is your Kerbcard balance.
 
 Later, when theft is added, home is also where a stolen thing or car is brought to become yours. That
 is not in this.

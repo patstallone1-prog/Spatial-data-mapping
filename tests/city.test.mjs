@@ -483,7 +483,7 @@ test("a bus fare, a taxi meter and a delivery gig", () => {
   w.submit("ana", "join", { name: "Ana", at });
   const start = w.ledger.balance("player:ana");
   w.submit("ana", "board", { kind: "bus" });
-  assert.equal(w.ledger.balance("player:ana"), start - R.transit.bus_fare);
+  assert.equal(w.ledger.balance("player:ana"), start - R.transit.bus_fare - cardFee(R, R.transit.bus_fare), "by Kerbcard, with its fee");
   assert.equal(w.submit("ana", "board", { kind: "taxi" }).ok, false, "riding already");
   w.submit("ana", "alight");
   w.submit("ana", "board", { kind: "taxi" });
@@ -684,6 +684,7 @@ test("a shop's staff stand behind its counter", () => {
 
 // ---- street life, density, where you are, and the vehicles (2026-11-08) ------------------------
 import { densityAt } from "../docs/city/people.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 function gridStreets(n = 8, step = 100) {
   const ways = [];

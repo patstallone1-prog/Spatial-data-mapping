@@ -245,10 +245,10 @@ test("selling: one identity, one buyer, at the counter that knows it; the offer 
   assert.ok(q.ok, q.error);
   assert.equal(w.submit("ana", "sell_quote", { item: "hammer", channel: "specialist", place: hw }).quote.amount, q.quote.amount, "asking again: the same quote");
   assert.equal(w.submit("ana", "sell_quote", { item: "hammer", channel: "pawn", place: hw }).ok, false, "a hardware store has no second-hand counter");
-  const before = w.ledger.balance("player:ana");
+  const before = w.purse(w.players.get("ana")).cash;
   const s = w.submit("ana", "sell", { quote: q.quote.id });
   assert.ok(s.ok, s.error);
-  assert.equal(w.ledger.balance("player:ana"), before + q.quote.amount);
+  assert.equal(w.purse(w.players.get("ana")).cash, before + q.quote.amount, "handed over in cash");
   const th = w.thingBook().get(q.quote.thing);
   assert.equal(th.at.kind, "shelf"); assert.equal(th.owner, "business:hw1");
   assert.equal(w.submit("ana", "sell", { quote: q.quote.id }).ok, false, "the same thing is not sold twice");
@@ -277,10 +277,10 @@ test("a listing waits for a buyer; shipped, the buyer's money is held and paid o
   assert.equal(w.submit("ana", "ship_listing", { listing: listing.id, place: ps }).ok, false, "pack it first");
   assert.ok(w.submit("ana", "apply", { item: "padded_envelope", verb: "pack", what: "book" }).ok);
   assert.ok(w.submit("ana", "apply", { item: "padded_envelope", verb: "seal" }).ok);
-  const before = w.ledger.balance("player:ana");
+  const before = w.purse(w.players.get("ana")).cash;
   const sh = w.submit("ana", "ship_listing", { listing: listing.id, place: ps });
   assert.ok(sh.ok, sh.error);
-  assert.equal(w.ledger.balance("player:ana"), before + acc.receipt.seller);
+  assert.equal(w.purse(w.players.get("ana")).cash, before + acc.receipt.seller);
   assert.equal(w.ledger.balance(listing.escrow), 0, "the buyer's money paid out whole");
   assert.equal(w.ledger.balance("business:platform"), acc.receipt.commission);
   w.ledger.check();

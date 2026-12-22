@@ -82,6 +82,8 @@ import { BAR, GRID, arrange, barSlotOf, canTake, carried, carriedText, pocketabl
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
 import { THEME_CSS } from "./theme.mjs";
+import { entryOf, payPlan, payText, purseOf } from "./wallet.mjs";
+import { createAtms } from "./atms.mjs";
 import { PROFILE_CSS, profilePanel } from "./profile-panel.mjs";
 import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
 import { createSolid } from "./solid.mjs";
@@ -280,9 +282,9 @@ export function wealthOf(R, st) {
   assets.sort((a, b) => b.value - a.value);
   for (const b of st.bills || []) debts.push({ kind: "bill", label: b.memo || String(b.kind || "bill").replace(/_/g, " "), value: Math.max(0, Math.round(b.owed || 0)), due: b.due });
   for (const m of st.mortgages || []) debts.push({ kind: "mortgage", label: `Mortgage on ${String(m.home || "your home").replace(/^home:/, "home ")}`, value: Math.max(0, Math.round(m.owed || 0)) });
-  const cash = Math.round(st.balance || 0), fastrak = Math.round(st.fastrak?.balance || 0);
+  const card = Math.round(st.balance || 0), notes = Math.round(st.cash || 0), cash = card + notes, fastrak = Math.round(st.fastrak?.balance || 0);
   const owned = assets.reduce((t, a) => t + a.value, 0), owing = debts.reduce((t, d) => t + d.value, 0);
-  return { cash, fastrak, assets, debts, owned, owing, net: cash + fastrak + owned - owing };
+  return { cash, card, notes, fastrak, assets, debts, owned, owing, net: cash + fastrak + owned - owing };
 }
 //: A traffic signal's head stands at the corner of its junction: the junction is the nearest
 //: signalled node of the streets (junctionAt) within this.
@@ -641,6 +643,10 @@ export async function startCity(ctx) {
   //: under the name. Looked at every few seconds; built again only when the sign, the shop's
   //: name or its door has changed, and taken down when the business closes or the sign is removed.
   const storeSigns = new Map();   // business id -> { key, group }
+  // The cash machines (atms.mjs): the ones that are really there, in the walls they are mapped at.
+  const atms = createAtms({ THREE, group, groundAt, fromLonLat: (lon, lat) => ctx.fromLonLat(lon, lat), R, doc: globalThis.document, me, send, notify,
+    h: (...a) => h(...a), buildings: () => district.allBuildings, world: () => view, player: () => self(), faceTo: (x, z) => ctx.faceTo?.(x, z), act: (m) => moveOnce(m), onOpen: () => { closeSide(); closePanel(); } });
+  fetch(ctx.asset("city/atms.json")).then((r) => (r.ok ? r.json() : null)).then((json) => atms.load(json)).catch(() => {});
   let storeSignsAt = -1e9;
   function dropStoreSign(id) {
     const have = storeSigns.get(id);
@@ -653,6 +659,7 @@ export async function startCity(ctx) {
   function syncStoreSigns(now) {
     if (now - storeSignsAt < 3000) return;
     storeSignsAt = now;
+    atms.place();
     const src = world || view, designs = src?.businessInteriors, biz = src?.biz, seen = new Set();
     if (designs && biz && typeof document !== "undefined") {
       for (const [id, design] of designs) {
@@ -2899,7 +2906,7 @@ diffuseColor.rgb *= kbCloth;`);
   }
   let profileUI = null;
   const profile = () => (profileUI ||= profilePanel({ seeJobs: () => jobsPhone(), R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
-    legacy: TABS, crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
+    legacy: TABS, openFinances: () => phoneOpen("finances"), crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId) }));
@@ -6734,6 +6741,7 @@ diffuseColor.rgb *= kbCloth;`);
       prompt: q ? { yes: q.label || "Yes", no: "No" } : null,
       eating: eatPlay.active && w ? { label: w.tool === "hand" ? "A bite" : w.tool === "spoon" ? "A spoonful" : w.form === "drink" ? "A sip" : "A forkful" } : null,
       task: shiftTask && Math.hypot(me().x - shiftTask.x, me().z - shiftTask.z) <= R.work_tasks.task_reach_m ? { label: `${shiftTask.label}${working ? "…" : ""}` } : null,
+      atm: p && mode === "walk" && atms.near() ? { label: "Pay cash in at the cash machine" } : null,
       nail_set: Boolean(nailSet) };
   }
 
@@ -6862,6 +6870,7 @@ diffuseColor.rgb *= kbCloth;`);
     const a = list.find((x) => x.key === "r");
     // A nail you set, with the hammer in hand: a blow on it, wherever you face.
     if (s.held?.strike === "hammer" && nailSet && Math.hypot(nailSet.point.x - me().x, nailSet.point.z - me().z) <= R.tools.reach_m + 0.4) { hammerBlow(); return; }
+    if (a?.id === "atm") { atms.open(); return; }
     if (a?.id === "task" || (!a && p.clocked)) { taskKey(); return; }
     if (!a) {
       const held = s.held;
@@ -7498,7 +7507,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (t?.steps) t.steps.forEach((s, i) => { if (!stepDone(p, i) && !(g && g.label.startsWith(s))) out.push({ label: stepAt(s), sub: t.title, detail: "task", run: () => openSide("tasks") }); });
     if (p.errand && !(g && /^Errand/.test(g.label))) out.push({ label: `Errand for ${p.errand.to.who || "a neighbour"}: ${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")}`, x: p.errand.to.x, z: p.errand.to.z, detail: "errand", run: () => openSide("tasks") });
     const owed = view?.billing?.owed(p.account) || 0;
-    if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "You & wallet", run: () => openPanel(true) });
+    if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "Finances, on your phone", run: () => phoneOpen("finances") });
     if (p.vitals.health < 40) out.push({ label: "You are hurt: rest (Z at a bed) or see a doctor", run: () => openSide("help") });
     if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (hold right click), or rest", run: () => openSide("bag") });
     for (const b of p.bookings || []) {
@@ -11572,13 +11581,13 @@ ${HOMES_CSS}
   popBox.setAttribute("aria-live", "polite");
   doc.body.append(popBox);
   const POPS_MAX = 3;
-  function popUp(amount, why, life = 3.8) {
+  function popUp(amount, why, life = 3.8, how = "") {
     if (!ctx.enabled?.()) return;
     const el = doc.createElement("div");
     el.className = amount === null ? "pop note" : "pop";
     el.style.setProperty("--life", `${life}s`);
     if (amount !== null) el.append(Object.assign(doc.createElement("span"), { className: `amt ${amount < 0 ? "neg" : "pos"}`, textContent: `${amount < 0 ? "−" : "+"}${R.fmt(Math.abs(amount))}` }));
-    if (why) el.append(Object.assign(doc.createElement("span"), { className: "why", textContent: amount === null ? why : `for ${why.charAt(0).toLowerCase()}${why.slice(1)}` }));
+    if (why) el.append(Object.assign(doc.createElement("span"), { className: "why", textContent: `${amount === null ? why : `for ${why.charAt(0).toLowerCase()}${why.slice(1)}`}${how ? ` (${how})` : ""}` }));
     popBox.append(el);
     while (popBox.children.length > POPS_MAX) popBox.firstChild.remove();
     setTimeout(() => el.remove(), life * 1000 + 100);
@@ -11596,9 +11605,8 @@ ${HOMES_CSS}
     for (let i = j.length - 1; i >= 0 && j[i].seq > popSeq; i -= 1) fresh.push(j[i]);
     popSeq = last;
     for (const e of fresh.reverse().slice(-POPS_MAX)) {
-      let mine = 0;
-      for (const [a, v] of e.lines) if (a === p.account) mine += v;
-      if (mine) popUp(mine, String(e.memo || e.kind || "").replace(/_/g, " ").trim() || null);
+      const x = entryOf(e, p.account);
+      if (x) popUp(x.amount, String(e.memo || e.kind || "").replace(/_/g, " ").trim() || null, 3.8, x.how === "both" ? "" : x.how === "cash" ? "cash" : x.fee ? `Kerbcard, ${R.fmt(x.fee)} fee` : "Kerbcard");
     }
   }
   //: The moments that stop the game (the owner, 12-06). Dead: the frame held where it is, tinted
@@ -11647,7 +11655,9 @@ ${HOMES_CSS}
   const chips = (list) => { if (!list?.length) return null; const c = el("div", "chips"); for (const j of list.slice(0, 6)) c.append(el("span", "chip", injuryWord(j))); return c; };
   const moneyRow = (label, value, cls = "") => { const r = el("div", `row ${cls}`); r.append(el("span", "", label), el("b", "", value)); return r; };
   //: What dying or being held took from you (homes.mjs loseOnHand), in words.
-  const lostText = (d) => { const l = Object.entries(d?.lost || {}); return l.length ? `${d.homeless ? "You have no home, so everything in your inventory is gone" : "Gone, from your hands"}: ${l.map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.` : null; };
+  const lostText = (d) => { const l = Object.entries(d?.lost || {}); return l.length ? `Gone from your inventory: ${l.map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.` : null; };
+  const cashText = (d) => (d?.lost_cash ? `The ${R.fmt(d.lost_cash)} in cash you had on you is gone.` : null);
+  const KEPT = "What is at home and on your Kerbcard is safe.";
   //: Dead: FATAL, then revived at the hospital, put back where you came in, the fee owed.
   async function deathMoment(d) {
     await heldMoment("fatal", "Fatal", 2800, () => {
@@ -11662,7 +11672,7 @@ ${HOMES_CSS}
       el("h2", "", "You were rushed to the hospital and revived"),
       el("p", "sub", `${String(d.cause || "your injuries").replace(/_/g, " ")} · back on your feet at ${Math.round(d.after?.health ?? 50)} health`),
       chips(d.injuries),
-      lostText(d) ? el("p", "sub", lostText(d)) : null,
+      lostText(d) || cashText(d) ? el("p", "sub", [lostText(d), cashText(d), KEPT].filter(Boolean).join(" ")) : null,
       big,
       el("span", "debt", "Owed to the hospital — in Bills, due in 30 days"),
     ]);
@@ -11679,7 +11689,7 @@ ${HOMES_CSS}
     const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
     parts.push(el("h2", "", "Released from Northern Station"));
     parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
-    if (Object.keys(c?.lost || {}).length) parts.push(el("p", "sub", `Taken from you when you were booked: ${Object.entries(c.lost).map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}. What you keep at home is safe.`));
+    if (lostText(c) || cashText(c)) parts.push(el("p", "sub", ["Taken from you when you were booked.", lostText(c), cashText(c), KEPT].filter(Boolean).join(" ")));
     if (c?.events?.length) {
       const ol = el("ol");
       for (const e of c.events) {
@@ -11701,7 +11711,7 @@ ${HOMES_CSS}
     for (const f of booked.fines || []) money.append(moneyRow(String(f.memo || f.kind || "Fine").replace(/_/g, " "), `−${R.fmt(f.amount || 0)}`));
     money.append(moneyRow("Fines owed", `−${R.fmt(booked.total || 0)}`, "total"));
     if (court) money.append(moneyRow("Court date", court));
-    if (c) money.append(moneyRow("Balance", R.fmt(c.after.balance)), moneyRow("Owed in bills", R.fmt(c.after.owed)));
+    if (c) money.append(moneyRow("Kerbcard", R.fmt(c.after.balance)), moneyRow("Owed in bills", R.fmt(c.after.owed)));
     parts.push(money);
     await storyCard("arrested", parts);
     send("acknowledge_custody", {});
@@ -11717,14 +11727,14 @@ ${HOMES_CSS}
       await storyCard("treated", [el("div", "kick", place?.name || "Clinic"), el("h2", "", "Nothing to treat"), el("p", "sub", "You're at full health with no injuries mending.")], [{ label: "OK" }]);
       return;
     }
-    const short = q.balance < quote.fee;
+    const pay = payPlan(R, { cash: q.cash || 0, card: q.balance }, quote.fee), short = !pay.enough;
     const yes = await storyCard("treated", [
       el("div", "kick", place?.name || "Clinic"),
       el("h2", "", "Treatment estimate"),
       el("p", "sub", `Back to full health from ${100 - quote.missing}${quote.injuries.length ? `, ${quote.injuries.length} injur${quote.injuries.length === 1 ? "y" : "ies"} treated` : ""}`),
       chips(quote.injuries),
       el("span", "big", R.fmt(quote.fee)),
-      el("span", "debt", short ? `More than you have (${R.fmt(q.balance)}): the rest is billed to you` : `Paid from your balance (${R.fmt(q.balance)})`),
+      el("span", "debt", short ? `More than you have in cash (${R.fmt(q.cash || 0)}) or on your Kerbcard (${R.fmt(q.balance)}): it is billed to you` : `Paid by ${payText(R, pay)}`),
     ], [{ label: "Not now", ghost: true, value: false }, { label: "Get treated", value: true }]);
     if (!yes) return;
     const r = await send("treatment", { fee: quote.fee });
@@ -11921,9 +11931,9 @@ ${HOMES_CSS}
     const task = p.clocked?.task;
     const job = p.clocked ? `<div class="gig" style="color:#ffc46b">${task ? `${esc(task.label)}${working ? ` — ${Math.min(100, Math.round((performance.now() - working.started) / 10 / working.seconds))}%` : ` (V, ${Math.round(Math.hypot(me().x - task.x, me().z - task.z))} m)`}` : "On shift"}</div>` : "";
     const hands = p.hands ? `<div class="carry">In hand: ${esc(R.items[p.hands]?.name || p.hands)}</div>` : "";
-    const owed = w.billing.owed(p.account);
+    const owed = w.billing.owed(p.account), purse = purseOf(w.ledger, p.account);
     const img = portrait();
-    const html = `<div class="who"><div class="face"${img ? ` style="background-image:url(${img})"` : ""}></div><div class="money">${R.fmt(w.ledger.balance(p.account))}<small>${owed ? `owed ${R.fmt(owed)}` : esc(p.name || "You")}</small></div></div>`
+    const html = `<div class="who"><div class="face"${img ? ` style="background-image:url(${img})"` : ""}></div><div class="money" title="Kerbcard, and the cash on you">${R.fmt(purse.card)}<small>${R.fmt(purse.cash)} cash${owed ? ` · owe ${R.fmt(owed)}` : ""}</small></div></div>`
       + bar("Health", v.health, v.health < 25 ? "#ff6b5e" : "#e2483d") + bar("Stamina", v.stamina, v.stamina < S.low ? "#ffb84d" : "#e8a33b") + bar("Strength", v.strength, "#3c8fd6")
       + `<div class="carry">Carrying ${c.kg} of ${c.capacity} kg${state ? ` · ${state}` : ""}</div>${hands}${gig}${job}`;
     if (html === profileKey) return;
@@ -11961,8 +11971,8 @@ ${HOMES_CSS}
     const w = view, p = self();
     const close = h("button", { textContent: "×", title: "Close (or the key that opened it)", onclick: closeSide });
     if (!w || !p) { side.el.replaceChildren(h("h3", {}, h("span", { textContent: "The living city" }), close), h("p", { className: "note", textContent: "Setting up your place in the city…" })); return; }
-    const c = w.carry(p);
-    const status = h("p", { className: "note", textContent: `Balance ${R.fmt(w.ledger.balance(p.account))} · carrying ${c.kg} of ${c.capacity} kg · health ${Math.round(p.vitals.health)}, stamina ${Math.round(p.vitals.stamina)}, strength ${Math.round(p.vitals.strength)}` });
+    const c = w.carry(p), purse = purseOf(w.ledger, p.account);
+    const status = h("p", { className: "note", textContent: `Kerbcard ${R.fmt(purse.card)} · cash ${R.fmt(purse.cash)} · carrying ${c.kg} of ${c.capacity} kg · health ${Math.round(p.vitals.health)}, stamina ${Math.round(p.vitals.stamina)}, strength ${Math.round(p.vitals.strength)}` });
     const say = async (promise, text) => { const r = await promise; notify(r.ok ? text(r) : r.error); drawSide(); };
     if (animals().draw(side, { close, status, w, p })) return;
     if (finance().draw(side, { close, status, w, p })) return;
@@ -11982,7 +11992,7 @@ ${HOMES_CSS}
       const tabs = stores.length > 1 ? h("div", { className: "tabs" }, ...stores.map((s2, i) => h("button", { textContent: s2.name, "aria-pressed": String(i === side.store), onclick: () => { side.store = i; drawSide(); } }))) : null;
       if (!shop.place && Math.hypot(me().x - place.x, me().z - place.z) > R.stores.reach_m * 2) { side.el.replaceChildren(title, h("p", { className: "note", textContent: "You have walked away from the shop." })); return; }
       side.cart ||= {};
-      const cart = side.cart, balance = w.ledger.balance(p.account);
+      const cart = side.cart;
       const lines = Object.entries(cart).filter(([, n]) => n > 0).map(([id, qty]) => {
         const it = R.items[id], price = priceOf(id) * qty;
         return { id, qty, it, price, tax: itemTax(R, chain, it, price, w.laws) };
@@ -11990,17 +12000,18 @@ ${HOMES_CSS}
       const sub = lines.reduce((a, l) => a + l.price, 0), tax = lines.reduce((a, l) => a + l.tax, 0), total = sub + tax;
       if (side.confirm && lines.length) {
         const rows = lines.map((l) => h("tr", {}, h("td", { textContent: `${l.qty} × ${l.it.name}` }), h("td", { textContent: R.fmt(l.price) }), h("td", { textContent: l.tax ? `+${R.fmt(l.tax)} tax` : "" })));
-        const short = balance < total;
+        const pay = payPlan(R, purse, total), short = !pay.enough, had = pay.from === "cash" ? purse.cash : purse.card;
         side.el.replaceChildren(title, h("h4", { textContent: "Checkout" }), h("table", { className: "wares" }, ...rows),
-          h("table", {}, row("Subtotal", R.fmt(sub)), row(`Sales tax (${(salesRate(R, chain, w.laws) * 100).toFixed(2)}%, on what is taxed)`, R.fmt(tax)), row("Total", R.fmt(total)), row("Your balance", `${R.fmt(balance)} → ${R.fmt(balance - total)}`)),
-          short ? h("p", { className: "note", style: "color:#e2483d", textContent: `Not enough credits: ${R.fmt(total - balance)} short. Take something out of the basket.` }) : "",
+          h("table", {}, row("Subtotal", R.fmt(sub)), row(`Sales tax (${(salesRate(R, chain, w.laws) * 100).toFixed(2)}%, on what is taxed)`, R.fmt(tax)), row("Total", R.fmt(total)), ...(pay.fee ? [row(`Kerbcard fee (${Math.round(R.wallet.card_fee * 1000) / 10}%; none in cash)`, R.fmt(pay.fee))] : []),
+            row("Cash on you", R.fmt(purse.cash)), row("Kerbcard", R.fmt(purse.card)), ...(short ? [] : [row(pay.from === "cash" ? "Paid in cash" : "Paid by Kerbcard", `${R.fmt(had)} → ${R.fmt(had - pay.total)}`)])),
+          short ? h("p", { className: "note", style: "color:#e2483d", textContent: "Neither your cash nor your Kerbcard covers this. Take something out of the basket." }) : "",
           h("div", { style: "display:flex;gap:6px;justify-content:flex-end;margin-top:8px" },
             h("button", { textContent: "Back to the shop", onclick: () => { side.confirm = false; drawSide(); } }),
-            h("button", { className: "primary", textContent: `Confirm — pay ${R.fmt(total)}`, disabled: short, onclick: async () => {
+            h("button", { className: "primary", textContent: short ? "Not enough" : `Pay ${R.fmt(pay.total)} ${pay.from === "cash" ? "in cash" : "by Kerbcard"}`, disabled: short, onclick: async () => {
               const r = await send("checkout", { place, cart: lines.map((l) => ({ item: l.id, qty: l.qty })) });
               if (!r.ok) { notify(r.error); return; }
               side.cart = {}; side.confirm = false;
-              notify(`Paid ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}. In your inventory (I).`);
+              notify(`Paid ${R.fmt(r.paid?.total ?? r.total)} ${r.paid?.from === "cash" ? "in cash" : "by Kerbcard"}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}. In your inventory (I).`);
               syncSlots(true); drawSide();
             } })));
         return;
@@ -12108,7 +12119,7 @@ ${HOMES_CSS}
         h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand when nothing is carried." }),
         ...detail,
         p.delivery ? h("div", {}, act("Cancel the delivery", () => send("cancel_delivery"))) : "",
-        h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Balance", R.fmt(w.ledger.balance(p.account))), row("Owed", R.fmt(w.billing.owed(p.account)))));
+        h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Kerbcard", R.fmt(purse.card)), row("Cash on you", R.fmt(purse.cash)), row("Owed", R.fmt(w.billing.owed(p.account)))));
       return;
     }
     if (side.kind === "ride") {
@@ -12337,7 +12348,7 @@ ${HOMES_CSS}
     if (!w) { panel.replaceChildren(head, h("p", { className: "note", textContent: "Connecting to the city…" })); return; }
     if (!p) {
       // Joined in the background (ensureJoined): only a moment before the district is there.
-      panel.replaceChildren(head, h("p", { className: "note", textContent: `Setting up your place in the city: ${R.fmt(R.start.balance)} in Credits (a placeholder currency at par with the dollar), a rented room in the building beside you with its first week free, and no car.` }));
+      panel.replaceChildren(head, h("p", { className: "note", textContent: `Setting up your place in the city: ${R.fmt(R.start.balance)} on your Kerbcard (Credits, a placeholder currency at par with the dollar), a rented room in the building beside you with its first week free, and no car.` }));
       ensureJoined();
       return;
     }
@@ -12346,61 +12357,7 @@ ${HOMES_CSS}
     tab = profile().state.tab === "relationships" ? "people" : profile().state.tab;
     profile().draw(panel, w, p, close);
   }
-  //: The top of the window: you at a glance.
-  function youAtAGlance(w, p, close) {
-    const st = w.cmd_status.call(w, myId), worth = wealthOf(R, st), img = portrait();
-    const money = (v) => R.fmt(v);
-    const bar = (label, value, colour) => h("div", { className: "bar", innerHTML: `<span>${label}</span><i style="--v:${Math.max(0, Math.min(100, value)).toFixed(1)}%;--c:${colour}"></i><b>${Math.round(value)}</b>` });
-    const tile = (title, ...kids) => h("section", { className: "tile" }, h("h4", { textContent: title }), ...kids);
-    const me = h("div", { className: "me" }, h("div", { className: "face", style: img ? `background-image:url(${img})` : "" }),
-      h("div", {}, h("h2", { textContent: st.name || p.name || "You" }),
-        h("div", { className: "worth" }, h("span", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }), h("small", { textContent: "net worth: what you have and own, less what you owe" }))),
-      close);
-    const stats = tile("Stats", bar("Health", st.vitals.health, "#e2483d"), bar("Stamina", st.vitals.stamina, "#e8a33b"), bar("Strength", st.vitals.strength, "#3c8fd6"),
-      h("table", {}, row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`), row("Job", st.job ? `${st.job.title}, ${money(st.job.pay)}/h` : "none"),
-        row("Home", st.home ? (st.home.label || st.home.address || district.placeById?.get(st.home.building)?.name || `building ${st.home.building}`) : "none"), row("Where", st.where)));
-    const bank = tile("Bank account", h("table", {}, row("Balance", money(worth.cash)), row("FasTrak prepaid", st.fastrak ? money(worth.fastrak) : "no tag"),
-      row("Earned this year", money(st.ytd.wages)), row("Tax held back", money(st.ytd.withheld))));
-    const debts = tile("Debts", worth.debts.length ? h("table", {}, ...worth.debts.slice(0, 8).map((d) => row(d.label, money(d.value))),
-      h("tr", { className: "sum" }, h("td", { textContent: "Owed in all" }), h("td", { className: "neg", textContent: money(worth.owing) })))
-      : h("p", { className: "note", textContent: "You owe nothing." }), worth.debts.length ? h("button", { textContent: "See the bills", onclick: () => { tab = "bills"; refresh(); } }) : null);
-    const credit = tile("Credit", ...finance().creditTile());
-    const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-10).reverse();
-    const history = tile("Recent history", recent.length ? h("table", {}, ...recent.map((e) => {
-      const amount = e.lines.find(([a]) => a === p.account)[1];
-      return h("tr", {}, h("td", { textContent: `${String(e.kind).replace(/_/g, " ")}${e.memo ? ": " + e.memo : ""}` }), h("td", { className: amount < 0 ? "neg" : "", textContent: money(amount) }));
-    })) : h("p", { className: "note", textContent: "Nothing yet: what you earn, buy and pay shows here." }));
-    const assets = tile("Significant assets", worth.assets.length ? h("table", {}, ...worth.assets.slice(0, 8).map((a) => row(a.label, money(a.value))),
-      h("tr", { className: "sum" }, h("td", { textContent: "Owned in all" }), h("td", { textContent: money(worth.owned) })))
-      : h("p", { className: "note", textContent: "No car, home or building of your own yet." }));
-    const net = tile("Net worth", h("table", {}, row("Money", money(worth.cash + worth.fastrak)), row("What you own", money(worth.owned)),
-      h("tr", {}, h("td", { textContent: "What you owe" }), h("td", { className: worth.owing ? "neg" : "", textContent: worth.owing ? `−${money(worth.owing)}` : money(0) })),
-      h("tr", { className: "sum" }, h("td", { textContent: "Net worth" }), h("td", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }))));
-    return [me, h("div", { className: "tiles" }, stats, bank, debts, credit, assets, net, history)];
-  }
   const TABS = {
-    you(w, p) {
-      const st = w.cmd_status.call(w, myId);
-      const out = [h("table", {}, row("Balance", R.fmt(st.balance)), row("Owed", R.fmt(st.owed)), row("Where", st.where),
-        ...(homesUi().list().map((x) => row(x.here ? "Home" : "Also yours", `${x.title}. ${x.sub}`))), ...(st.home ? [] : [row("Home", "none")]),
-        row("Job", st.job ? `${st.job.title}, ${R.fmt(st.job.pay)}/h` : "none"), row("At work", st.clocked ? `since ${new Date(st.clocked.since).toLocaleTimeString()}` : "no"),
-        row("Earned this year", R.fmt(st.ytd.wages)), row("Tax held back", R.fmt(st.ytd.withheld)), row("FasTrak", st.fastrak ? `${st.fastrak.tag}, ${R.fmt(st.fastrak.balance)}, Flex ${st.fastrak.flex}` : "none"),
-        row("City", online.state === "online" ? "online: one city for everyone, kept by its server" : online.state === "connecting" ? "connecting…" : `offline practice (${online.why}): nothing here is kept in the city`),
-        row("Party", party.session ? `room ${party.session.room}: who you see walking with you` : "walking alone (Play together to see friends)"))];
-      if (st.job) out.push(h("div", {}, st.clocked ? act("Clock out", () => send("clock_out")) : act("Clock in", () => send("clock_in"), true), act("Quit the job", () => send("quit_job"))));
-      out.push(h("h4", { textContent: "Your body" }), h("table", {}, row("Health", `${Math.round(st.vitals.health)} of 100`), row("Stamina", `${Math.round(st.vitals.stamina)} of 100`), row("Strength", `${Math.round(st.vitals.strength)} of 100`),
-        row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`)));
-      const hurt = (st.injuries || []).slice(-6).reverse();
-      const SEV = ["", "minor", "moderate", "serious", "severe", "critical"];
-      out.push(h("h4", { textContent: "Injuries mending" }), hurt.length ? h("table", {}, ...hurt.map((x) => row(`${String(x.type).replace(/_/g, " ")} (${SEV[Math.max(1, Math.min(5, Math.round(x.severity || 1)))]})`, `${x.cause || ""}${x.at ? `, ${new Date(x.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}`)))
-        : h("p", { className: "note", textContent: "None. Injuries hold your health down while they mend; a clinic can treat them." }));
-      if ((p.injuries || []).length) out.push(h("p", { className: "note", textContent: `Health can come back to ${Math.round(st.injury_cap ?? 100)} while they mend.` }));
-      const goods = Object.entries(st.inventory || {});
-      if (goods.length) out.push(h("p", { className: "note", textContent: goods.map(([k, v]) => `${v} ${R.items[k]?.name.toLowerCase() || k}`).join(", ") }), h("button", { textContent: "Open your bag (I)", onclick: () => openSide("bag") }));
-      const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-8).reverse();
-      if (recent.length) out.push(h("h4", { textContent: "Recent" }), h("table", {}, ...recent.map((e) => row(`${e.kind}${e.memo ? ": " + e.memo : ""}`, R.fmt(e.lines.find(([a]) => a === p.account)[1])))));
-      return out;
-    },
     here(w, p) {
       const place = nearestPlace(() => true, 45);
       if (!place) return [h("p", { className: "note", textContent: "Walk up to a building to see what it does: its shops to buy from, its jobs, and whether its owner would sell." })];
@@ -12458,14 +12415,6 @@ ${HOMES_CSS}
         !owned.length ? h("p", {className: "note", textContent: "Buy a home to apply a design, or explore the Interior Studio in practice mode."}) : null,
         h("a", {href: new URL("../interior-lab/", new URL(ctx.asset("city/"), location.href)).href, target: "_blank", rel: "noopener", textContent: "Open practice studio"}),h("p", { className: "note", textContent: `${all.filter((l) => l.kind === "sale").length} homes for sale and ${all.filter((l) => l.kind === "rent").length} to rent in this district this week.` }),
         h("button", { className: "primary", textContent: "Browse the listings (O, Real estate)", onclick: () => { openSide("online"); if (side) { side.cat = "homes"; drawSide(); } } })];
-    },
-    bills(w, p) {
-      const all = [...w.billing.bills.values()].filter((b) => b.payer === p.account).slice(-20).reverse();
-      if (!all.length) return [h("p", { className: "note", textContent: "No bills. Tolls without FasTrak, lane violations, speed camera and parking notices, rent and property tax come here, each with its due date; unpaid, a notice adds its penalty." })];
-      return all.map((b) => h("div", { style: "border-top:1px solid rgba(128,128,128,.25);padding:4px 0" },
-        h("b", { textContent: `${b.memo || b.kind}` }), h("div", { className: "note", textContent: `${b.kind.replace(/_/g, " ")} · ${R.fmt(b.owed)}${b.stage ? ` (notice ${b.stage + 1})` : ""} · ${b.status === "open" ? "due " + new Date(b.due).toLocaleDateString() : b.status}${b.hearing ? " · hearing " + new Date(b.hearing).toLocaleDateString() : ""}${b.reason ? " · " + b.reason : ""}` }),
-        // A fine is a case: pay it, or contest it (yourself at a hearing, or with a lawyer hired there and then).
-        b.status === "open" ? h("div", {}, act("Pay", () => send("pay_bill", { bill: b.id }), true), [...(w.cases?.values() || [])].some((c) => c.bill === b.id && !c.closed && !c.verdict) ? act("Contest", () => { openSide("contest"); side.bill = b.id; drawSide(); return null; }) : null) : null));
     },
     taxes(w, p) {
       const s = w.taxSummary(myId);
@@ -12701,9 +12650,11 @@ ${HOMES_CSS}
     clock: () => { const t = timeAt(gameNow()), m = /^(\w+)\s+(\d+:\d+)/.exec(t.label || ""), day = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" }[m?.[1]];
       return { time: m ? m[2] : t.label, date: `${day || m?.[1] || ""}${clockHeld() ? " · time held" : ""}` }; },
     badges: () => ({ messages: messages().unread() }), objective: () => { const g = objective(); return g && { ...g, d: Number.isFinite(g.x) ? Math.hypot(g.x - me().x, g.z - me().z) : NaN, dText: Number.isFinite(g.x) ? `${Math.round(Math.hypot(g.x - me().x, g.z - me().z))} m away` : "", kind: "you_go" }; },
-    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
+    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); const u = purseOf(view.ledger, p.account); return { balance: R.fmt(u.card), cash: R.fmt(u.cash), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
     onOpen: () => { closeSide(); closePanel(); }, onClose: () => { sideOut(); },
     messages: () => messages(),
+    // Finances: the machine by its id, if it is in this part of the city; where you are; its files.
+    atmHere: (id) => atms.spots().find((s) => s.id === id) || null, lonLat: () => ctx.toLonLat(me().x, me().z), asset: (f) => ctx.asset(f),
     // Maps.
     mapData: phoneMap, tasks: phonePins, stops: () => district.stops || [], nextBuses: (name) => { const s = (district.stops || []).find((x) => x.name === name); return s ? nextBuses(s, Date.now()) : []; },
     search: (q) => { const k = q.toLowerCase(), here = me(); return district.places.filter((pl) => `${pl.name || ""} ${storesAt(R, pl.keys).map((s) => s.name).join(" ")} ${(pl.tenants || []).map((t) => t.n).join(" ")}`.toLowerCase().includes(k)).map((pl) => ({ label: placeName(pl) || "A place", sub: address(pl.name) || "", x: pl.x, z: pl.z, d: Math.hypot(pl.x - here.x, pl.z - here.z) })).sort((a, b) => a.d - b.d).slice(0, 20); },
@@ -12863,7 +12814,7 @@ ${HOMES_CSS}
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
-    enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    atms, enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.
     hands: {
       ask: (command, args) => send(command, args), sync: () => syncSlots(true), load: () => loadText(), hint: takeHint, slots: () => slots.filter(Boolean), down: putDown, downAll: putDownLoad, throw: () => throwKey(), pick: () => pickUp(),

@@ -34,7 +34,7 @@ export function loadCity() {
   // (And each census tract's people: the households the server resolves must be the page's.)
   attachNeighbourhoods(R, json("../../docs/city/neighbourhoods.json"));
   attachBlocks(R, json("../../docs/city/blocks.json"));
-  const canon=new Canon(json("./canon/marina.json"),R);canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
+  const canon=new Canon(json("./canon/marina.json"),R);canon.atms=new Map(json("../../docs/city/atms.json").atms.map((a)=>[a.id,a]));canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
 }
 
 export function storeFrom(env) {

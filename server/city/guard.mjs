@@ -110,6 +110,12 @@ export function eligible(world, canon, srv, pid, command, args, here) {
     if (Math.hypot(args.home.x - here.x, args.home.z - here.z) > LIMITS.join_home_m) delete args.home;
     else if (args.home.use !== "residential") delete args.home;
   }
+  if (command === "atm_deposit") {
+    // The machine is the record's: which one is the client's word, where it stands is not.
+    const a = canon.atms?.get(String(args.atm?.id));
+    if (!a) throw new Refused("there is no such cash machine");
+    args.atm = { id: a.id, lon: a.p[0], lat: a.p[1], name: String(args.atm.name || a.name).slice(0, 80) };
+  }
   if (command === "choose_start") args.places = args.places.filter((q) => Math.hypot(q.x - here.x, q.z - here.z) <= LIMITS.start_home_m);
   if (command === "pick_up" && args.found) {
     // A found thing is one of today's seeded ones (its id says which; each is picked up once in

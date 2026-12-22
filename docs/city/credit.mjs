@@ -183,7 +183,7 @@ export function installCredit(CityWorld, CityError) {
     const seller = mine.reduce((s, b) => s + (b.loan?.left > 0 ? b.loan.left * b.loan.monthly : 0), 0);
     if (seller) kinds.add("business");
     f.kinds = kinds.size;
-    f.cash = this.ledger.balance(p.account);
+    f.cash = this.purse(p).total;
     f.debt = this.billing.owed(p.account) + loans.reduce((s, l) => s + l.owed, 0) + (p.mortgages || []).reduce((s, m) => s + m.owed, 0) + seller;
     f.obligations = loans.reduce((s, l) => s + l.monthly, 0) + (p.mortgages || []).reduce((s, m) => s + m.monthly, 0) + mine.reduce((s, b) => s + (b.loan?.left > 0 ? b.loan.monthly : 0), 0)
       + (p.lease?.rent || 0);
@@ -319,10 +319,12 @@ export function installCredit(CityWorld, CityError) {
       const e = this.ledger.journal[i];
       if (e.seq <= from) break;
       last = Math.max(last, e.seq);
-      for (const [account, v] of e.lines) {
-        if (!account.startsWith("player:")) continue;
-        const p = this.players.get(account.slice(7));
-        if (!p) continue;
+      // (Each player's side of it as one sum: cash paid in at a machine is only its fee.)
+      const net = new Map();
+      for (const [account, v] of e.lines) if (account.startsWith("player:")) { const id = account.slice(7).replace(/:cash$/, ""); net.set(id, (net.get(id) || 0) + v); }
+      for (const [id, v] of net) {
+        const p = this.players.get(id);
+        if (!p || !v) continue;
         const day = Math.floor((e.at || this.now) / DAY), cell = (book(p).flow[day] ||= [0, 0]);
         if (v > 0) { if (!NOT_INCOME.has(e.kind)) cell[0] += v; } else if (e.kind !== "owner_funds") cell[1] -= v;
       }

@@ -9,6 +9,7 @@ import { button, figure, group, h, header, note, row, segments } from "./ui.mjs"
 import { assetBook } from "./assets-book.mjs";
 import { bestRung, familyName, hoursAll, hoursText, jobBoard, nextMilestone, nextRung, rungOf } from "../careers.mjs";
 import { metresText } from "./routes.mjs";
+import { cashAccount } from "../wallet.mjs";
 
 const TABS = [["owned", "Owned"], ["job", "Your job"], ["jobs", "Jobs"]];
 const ICON = { vehicle: ["🚗", "#636366"], home: ["⌂", "#ff9f0a"], building: ["▦", "#5e5ce6"], business: ["€", "#30a14e"], goods: ["◆", "#0a84ff"] };
@@ -21,7 +22,7 @@ export function createApp(phone) {
   function signature() {
     const p = api.player(), w = api.world();
     if (!p || !w) return "none";
-    return [st.tab, st.open, w.ledger.balance(p.account), p.job?.role, p.job?.place?.id, p.job?.title, Boolean(p.clocked), Math.floor((p.career?.total || 0) / 360_000), Object.keys(p.inventory || {}).length, st.tab === "jobs" ? Math.floor(api.me().x / 40) + "," + Math.floor(api.me().z / 40) : ""].join("|");
+    return [st.tab, st.open, w.ledger.balance(p.account) + w.ledger.balance(cashAccount(p.account)), p.job?.role, p.job?.place?.id, p.job?.title, Boolean(p.clocked), Math.floor((p.career?.total || 0) / 360_000), Object.keys(p.inventory || {}).length, st.tab === "jobs" ? Math.floor(api.me().x / 40) + "," + Math.floor(api.me().z / 40) : ""].join("|");
   }
   function draw(force = false) {
     if (!st.el) return;

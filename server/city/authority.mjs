@@ -22,6 +22,7 @@ import { CityWorld } from "../../docs/city/world.mjs";
 import { openSession, readSession, keyHash, KEY_PATTERN } from "./auth.mjs";
 import { Refused } from "./canon.mjs";
 import { eligible, position, rate, sanitize } from "./guard.mjs";
+import { RESET_ID, backupId, markReset, resetDue, resetPlayers } from "./reset.mjs";
 import {INTERIOR_COMMANDS,sanitizeInterior,prepareInterior} from "./interiors.mjs";
 import { applyWelcome, repairWelcome } from "./welcome.mjs";
 import { viewFor } from "./views.mjs";
@@ -36,7 +37,7 @@ const TRIES = 12;
 //: queued one behind another, to learn the same number. (An action always asks.)
 const VERSION_FRESH_MS = 750;
 const pause = (i) => new Promise((done) => setTimeout(done, i ? 4 + Math.random() * 12 * i : 0));
-const freshServer = () => ({ pos: {}, rate: {}, found: {}, reqs: {}, stepped: 0 });
+const freshServer = () => ({ pos: {}, rate: {}, found: {}, reqs: {}, stepped: 0, resets: [RESET_ID] });
 
 export class CityAuthority {
   //: ``voices``: whether a model answers for the city's people (server/npc): the world then leaves
@@ -78,10 +79,33 @@ export class CityAuthority {
     const session = readSession(this.secret, body.token, this.now());
     if (!session) return { ok: false, error: "sign in again", code: "session" };
     if(this.store.identityFor&&(await this.store.identityFor(session.kh)||null)!==(session.aid||null))return{ok:false,error:"your account changed: sign in again",code:"session"};
+    await this.freshStart();
     if (body.op === "sync") return this.inReadTurn(() => this.sync(session, body.since));
     if (body.op === "cmd") return this.inTurn(() => this.command(session, body));
     if (body.op === "grants") return this.inTurn(() => this.grants(session));
     return { ok: false, error: "no such request" };
+  }
+
+  //: The one reset of everyone here before the Kerbcard (reset.mjs): asked of the record once by each
+  //: server, done by the first to find it due, the record as it was kept beside it first.
+  freshStart() {
+    if (this.started) return null;
+    return this.inTurn(async () => {
+      for (let i = 0; i < TRIES && !this.started; i += 1) {
+        await pause(i);
+        const { version, world, srv } = await this.load();
+        if (!resetDue(srv, version)) { this.started = true; break; }
+        const keep = backupId(this.worldId);
+        if (!(await this.store.version(keep))) {
+          const kept = await this.store.commit(keep, 0, this.cache.state, null);
+          if (!kept.ok && !(await this.store.version(keep))) throw new Error("the city's record could not be kept before the reset");
+        }
+        const did = resetPlayers(world);
+        markReset(srv);
+        const done = await this.commit(version, world, srv, { pid: "server", command: "fresh_start", args: did, at: world.now, real: this.now() });
+        if (done.ok) { this.started = true; this.live = null; }
+      }
+    });
   }
 
   //: The world as stored, brought up to now: {version, world, srv}.

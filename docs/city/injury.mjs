@@ -17,6 +17,7 @@
 //
 // Pure: installed on CityWorld's prototype, as hospital.mjs is.
 import { rng } from "./people.mjs";
+import { payPlan } from "./wallet.mjs";
 
 export const INJURY_COMMANDS = ["treatment_quote", "treatment", "acknowledge_death", "acknowledge_custody", "occupant_hurt"];
 
@@ -173,7 +174,7 @@ export function installInjury(CityWorld, CityError) {
   //: What the clinic would charge to heal you whole, and what it would treat.
   W.cmd_treatment_quote = function (pid) {
     const p = this.player(pid);
-    return { quote: treatmentQuote(prices(this.R), p.vitals.health, mendingInjuries(p.injuries, this.now)), balance: this.ledger.balance(p.account) };
+    return { quote: treatmentQuote(prices(this.R), p.vitals.health, mendingInjuries(p.injuries, this.now)), balance: this.ledger.balance(p.account), cash: this.purse(p).cash };
   };
   //: Treated: whole again, the injuries treated, the fee paid -- or billed if it is more than you
   //: have. ``fee``: the estimate you agreed to (the clinic keeps to it).
@@ -183,9 +184,8 @@ export function installInjury(CityWorld, CityError) {
     const amount = Number.isFinite(+fee) && +fee > 0 ? Math.min(Math.round(+fee), q.fee) : q.fee;
     if (q.missing < 1 && !q.injuries.length) throw new CityError("there is nothing for them to treat");
     let paid = 0, billed = 0, bill = null;
-    if (this.ledger.balance(p.account) >= amount) {
-      this.ledger.open("business:hospital", "business");
-      this.ledger.transfer(p.account, "business:hospital", amount, { kind: "medical", memo: "Hospital treatment", at: this.now });
+    if (payPlan(this.R, this.purse(p), amount).enough) {
+      this.payFor(p, [[this.ledger.open("business:hospital", "business"), amount]], { kind: "medical", memo: "Hospital treatment" });
       paid = amount;
     } else {
       bill = this.billing.issue({ payer: p.account, payee: "business:hospital", kind: "medical", amount, memo: "Hospital treatment", at: this.now, due_days: 30, penalties: [Math.round(amount * 0.1)] });
