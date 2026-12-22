@@ -1008,19 +1008,6 @@ function setHint(text) {
   }
 }
 
-//: The door of a room in the house the walker is in, within reach.
-function nearestRoomDoor() {
-  if (!state.indoors) return null;
-  let best = null, bestD = 1.7;
-  for (const entry of interiorsBuilt) {
-    for (const d of entry.interior?.roomDoors || []) {
-      if (d.y !== undefined && Math.abs(d.y - walkerFeetY()) > 1.5) continue;
-      const dist = Math.hypot(d.x - avatar.position.x, d.z - avatar.position.z);
-      if (dist < bestD) { best = d; bestD = dist; }
-    }
-  }
-  return best;
-}
 //: An open door's leaf that comes between the view and you, or that the view is all but inside of, is
 //: not drawn from indoors: coming in at 2031 Chestnut the view stopped against the back of the open
 //: door and the whole picture was black (2026-12-22). The view itself stays where it is: pulled in
@@ -1060,17 +1047,6 @@ function clearLeafFromView(leaf, angle) {
   if (hide === Boolean(leaf.userData.outOfView)) return;
   if (hide && !leaf.visible) return;
   leaf.userData.outOfView = hide; leaf.visible = !hide;
-}
-function swingRoomDoors(dt) {
-  for (const entry of interiorsBuilt) {
-    for (const d of entry.interior?.roomDoors || []) {
-      const target = d.open ? 1.45 : 0;
-      if (d.leaf.parent) clearLeafFromView(d.leaf, d.angle);
-      if (Math.abs(target - d.angle) < 1e-3) continue;
-      d.angle += Math.sign(target - d.angle) * Math.min(Math.abs(target - d.angle), dt * 3.0);
-      d.leaf.rotation.y = d.angle;
-    }
-  }
 }
 
 function nearestDoor() {
@@ -1179,13 +1155,11 @@ function walkableStairRecessAt(x,z){
   return entries.some(e=>stairRecessClear(e,x,z));
 }
 
-//: The nearest room door or gate opened or shut ({ said }), or the nearest front door opened and
+//: The nearest gate opened or shut ({ said }), or the nearest front door opened and
 //: the walker taken through it ({ at }, in this world's metres; see toggleDoor); null where there
 //: is none near. An attached region answers for its own (toggleNearestDoor): it had only its
-//: front doors, so in a detail window no room door or garden gate ever opened.
+//: front doors, so in a detail window no garden gate ever opened.
 function operateNearestDoor() {
-  const roomDoor = nearestRoomDoor();
-  if (roomDoor) { roomDoor.open = !roomDoor.open; return { said: roomDoor.open ? "Door opened" : "Door shut" }; }
   const gate = nearestGate();
   const door = nearestDoor();
   const ax = avatar.position.x, az = avatar.position.z;
@@ -1459,14 +1433,10 @@ function updateDoors(dt) {
   // walls. A view put in the walker's eyes before (an old saved state) is given back on leaving.
   if (!insideId && state.autoFirstPerson) setFirstPerson(false);
   state.indoors = Boolean(insideId && insideEntry?.interior);
-  swingRoomDoors(dt);
   swingGates(dt);
-  const roomDoor = nearestRoomDoor();
-  const gateNear = !roomDoor ? nearestGate() : null;
+  const gateNear = nearestGate();
   if (gateNear && (!door || Math.hypot(gateNear.cx - x, gateNear.cz - z) < Math.hypot(door.cx - x, door.cz - z))) {
     setHint(`Enter — ${gateNear.open ? "close" : "open"} the gate`);
-  } else if (roomDoor) {
-    setHint(`Enter — ${roomDoor.open ? "close" : "open"} the door`);
   } else if (door) {
     setHint(door.atGrade ? "No house interior"
       : enteredEntry === door.entry && insideFootprint(door.entry, x, z) ? "Enter — go out"
