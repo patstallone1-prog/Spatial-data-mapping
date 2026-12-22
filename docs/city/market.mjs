@@ -47,13 +47,23 @@ export function unitsOf(R, place) {
   }
   return out;
 }
+//: What a home is like: { nice (1-5), condition, view, outside, parking, price (their share of its
+//: price), words }, seeded by the home, so it is the same for everyone and every week.
+export function homeTraits(R, unit) {
+  const N = R.housing.niceness, r = rng(unit.id, "traits"), roll = r(), v = r(), o = r(), k = r();
+  let at = 0, c = N.condition[N.condition.length - 1];
+  for (const x of N.condition) { at += x.share; if (roll < at) { c = x; break; } }
+  // (A flat's floor is in its number: 301 is on the third.)
+  const flat = unit.type !== "single_family", floor = flat ? Math.floor((Number(String(unit.id).split(":").pop()) || 0) / 100) : 0;
+  const view = flat && floor >= N.view.from_floor && v < N.view.share, outside = o < N.outside[unit.type], parking = k < N.parking[unit.type];
+  const price = c.price * (view ? N.view.price : 1) * (outside ? N.outside.price : 1) * (parking ? N.parking.price : 1);
+  const words = [c.name, view ? "a view" : null, outside ? (flat ? "a balcony" : "a garden") : null, parking ? (flat ? "a parking space" : "a garage") : null].filter(Boolean);
+  return { nice: c.nice, condition: c.name, view, outside, parking, price, words };
+}
 //: What a home would sell for and rent at (whole currency units): its square feet at the
-//: neighbourhood's price, less a square foot the bigger it is, and its own spread (condition,
-//: view, light) seeded by the home.
+//: neighbourhood's price, less a square foot the bigger it is, by how nice it is (homeTraits).
 export function homePrices(R, unit, hood) {
-  const H = R.housing, r = rng(unit.id, "price");
-  const [lo, hi] = H.spread;
-  const spread = lo + (hi - lo) * r();
+  const H = R.housing, spread = homeTraits(R, unit).price;
   const size = (unit.sqft / 1000) ** H.size_exponent;
   const sale = Math.round(unit.sqft * hood.sale_psf * size * spread * H.sale_type_share[unit.type] / 1000) * 1000;
   const rent = Math.round(unit.sqft * hood.rent_psf * size * spread * H.rent_type_share[unit.type] / 25) * 25;
@@ -72,10 +82,10 @@ export function homeListings(R, places, { week, county = null } = {}) {
       const kind = roll < rate.sale ? "sale" : roll < rate.sale + rate.rent ? "rent" : null;
       if (!kind) continue;
       const prices = homePrices(R, unit, hood);
-      const whole = kind === "sale" ? prices.sale : prices.rent;
+      const whole = kind === "sale" ? prices.sale : prices.rent, traits = homeTraits(R, unit);
       out.push({ id: `${kind}:${unit.id}:${week}`, kind, home: unit.id, building: place.id, label: unit.label, type: unit.type, beds: unit.beds, sqft: unit.sqft,
         floor: unit.floor, price: R.money(whole), psf: Math.round(whole / unit.sqft * (kind === "rent" ? 100 : 1)) / (kind === "rent" ? 100 : 1),
-        neighbourhood: hood.name, address: place.name || null, x: place.x, z: place.z, lon: place.lon, lat: place.lat });
+        neighbourhood: hood.name, nice: traits.nice, traits: traits.words, address: place.name || null, x: place.x, z: place.z, lon: place.lon, lat: place.lat });
     }
   }
   return out;

@@ -3,7 +3,19 @@
   "note": "The living city's rules as data: one file read by the viewer (docs/city/core.mjs) and the Python core (smc.city.rules). Amounts are in whole currency units (Credits, a placeholder currency at par with the US dollar so real-world figures read as they are). Every figure says where it comes from; 'approx.' marks a figure taken as representative where the exact schedule varies by place or could not be confirmed.",
   "currency": {"code": "KCR", "symbol": "₡", "name": "Credits", "minor_units": 2, "placeholder": true, "par": "USD"},
   "clock": {"zone": "America/Los_Angeles", "day_minutes": 48, "night_minutes": 24, "epoch": "2026-11-14T08:00:00Z", "start": "2026-11-14", "lat": 37.8, "lon": -122.43, "basis": "a game day is 72 real minutes: 48 from sunrise to sunset, 24 from sunset to the next sunrise (2026-11-14: real darkness was unplayable). The sun keeps its real path for the game date at San Francisco; day k starts at sunrise of start + k days, at real epoch + k cycles. The books (hours, shifts, pay, rent, NPC days, the sky) read the game clock; what moves moves in real seconds (clock.mjs)"},
-  "start": {"balance": 2000, "room_rent_per_day": 45, "free_room_days": 7, "residency_days_to_vote": 7},
+  "start": {"balance": 2000, "room_rent_per_day": 45, "residency_days_to_vote": 7,
+    "goals": {
+      "basis": "what someone wants from the city, asked once as they arrive (docs/151): it finds their first home. rent_share is how far up the rents near where they came in that home stands (0 the cheapest, 1 the dearest), nice how run-down or how nice it is (housing.niceness); style is how much each goal cares for making a living, for money and for trouble (0 to 2), and style_shift what each step more of it moves the share",
+      "default": "career", "within_m": 1500, "places": 48,
+      "style_shift": {"economy": 0.1, "money": -0.08, "trouble": -0.12},
+      "kinds": {
+        "career": {"label": "Work and be part of the city", "text": "Take a job, serve customers, open a shop. You start in a decent flat close to work.", "rent_share": 0.4, "nice": [3, 4], "style": {"economy": 2, "money": 1, "trouble": 0}, "near_work": true},
+        "money": {"label": "Get rich", "text": "Start small, save, and climb. You start in a small, cheap place, so more of what you earn is yours.", "rent_share": 0.1, "nice": [2, 3], "style": {"economy": 1, "money": 2, "trouble": 0}},
+        "life": {"label": "Enjoy the city", "text": "Explore, meet people, make a home. You start somewhere nicer, with the rent to match.", "rent_share": 0.6, "nice": [4, 5], "style": {"economy": 1, "money": 0, "trouble": 0}},
+        "trouble": {"label": "Cause trouble", "text": "Fights, fast cars, crime. You start in the cheapest room going, and it is one less thing to lose.", "rent_share": 0.0, "nice": [1, 2], "style": {"economy": 0, "money": 1, "trouble": 2}}
+      }
+    }
+  },
   "jurisdictions": {
     "basis": "approx. city limits as boxes [west, south, east, north]; the county where no city box holds the point",
     "cities": [
@@ -1077,7 +1089,18 @@
     "multi_unit_tags": ["apartments", "residential", "dormitory", "mixed_use"],
     "listing_rate": {"single_family": {"sale": 0.012, "rent": 0.006}, "apartment": {"sale": 0.004, "rent": 0.028}},
     "size_exponent": -0.12,
-    "spread": [0.85, 1.15],
+    "niceness": {
+      "basis": "how nice a home is, out of 5, and what that does to its price: its condition (a seeded share of homes in each, approx. as listings describe themselves), then a view from the fourth floor up, somewhere of your own outside, and a place to park. The shares of price are approximations of what listings ask for each",
+      "condition": [
+        {"name": "Run-down", "share": 0.12, "price": 0.78, "nice": 1},
+        {"name": "Dated", "share": 0.26, "price": 0.9, "nice": 2},
+        {"name": "Well kept", "share": 0.34, "price": 1.0, "nice": 3},
+        {"name": "Renovated", "share": 0.2, "price": 1.12, "nice": 4},
+        {"name": "Luxury", "share": 0.08, "price": 1.3, "nice": 5}
+      ],
+      "view": {"from_floor": 4, "share": 0.6, "price": 1.05}, "outside": {"apartment": 0.25, "single_family": 0.9, "price": 1.03}, "parking": {"apartment": 0.3, "single_family": 0.85, "price": 1.05}
+    },
+    "storage": {"basis": "how much a home holds of what you put away in it (kg): by its floor area", "kg_per_sqft": 0.5, "least_kg": 120},
     "rent_type_share": {"single_family": 0.85, "apartment": 1.0},
     "sale_type_share": {"single_family": 1.0, "apartment": 0.92},
     "beds_by_sqft": [[0, 0], [520, 1], [780, 2], [1150, 3], [1700, 4], [2600, 5]],
@@ -1105,7 +1128,17 @@
       "county:san-francisco": {"sale_psf": 1000, "rent_psf": 4.3}
     },
     "mortgage": {"basis": "a 30-year fixed loan (approx. 6.3%, late 2025), 20% down, closing costs 2% of the price; a payment every 30 days; three missed and the bank forecloses", "rate": 0.063, "years": 30, "down_share": 0.2, "closing_share": 0.02, "missed_to_foreclose": 3},
-    "lease": {"basis": "a month's rent ahead and a month's deposit; rent every 30 days; two missed and the landlord evicts", "deposit_months": 1, "missed_to_evict": 2}
+    "lease": {
+      "basis": "a month's rent ahead and a month's deposit (none for the first home you are given, whose first month is free); the rent billed every 30 days and due in 5, 5% more when late (approx., as San Francisco leases have it); unpaid by then the landlord warns you, and a week later you are out (a real eviction takes months: the owner's rule, 2026-12-22). Away from the game (away_hours of game time since you were last here) no deadline runs, and only the first away_counts_days of an absence count toward the next month: wages come only from playing, and a night's sleep is ten game days",
+      "month_days": 30, "pay_days": 5, "late_share": 0.05, "evict_after_days": 7, "deposit_months": 1, "away_hours": 3, "away_counts_days": 5,
+      "says": {
+        "due": "Your rent for {home} is due: {amount}, within {days} days.",
+        "warning": "Your rent for {home} is late. You owe {amount}. If it is not paid within {days} days you will be evicted, and you will only keep your cars and what you can carry in your inventory.",
+        "thanks": "Thank you, the rent has come through. We are all square.",
+        "evicted": "You have been evicted from {home} for unpaid rent. {lost} Your cars are still yours.",
+        "foreclosed": "The bank has taken {home} for unpaid mortgage payments. {lost} Your cars are still yours."
+      }
+    }
   },
   "harm": {"basis": "what a blow or a car does to someone, and a crash to a car. A person on foot hit by a car is hurt by the impact speed (approx., after the pedestrian injury-risk curves of Rosen and Sander 2009 and the AAA Foundation's 2011 study: few serious injuries under 10 mph, most over 25 mph); a blow by its energy (rules.json tools: a punch 20-40 J, a sledgehammer 300-500 J). Each band names the injuries it can be; the kind is recorded with the person, its effects (a limp, a cast) are for a later round. Hospital bills approx. 2025 California emergency charges before insurance. A battery is California Penal Code 242/243(a): a fine of up to $2,000. Cars: the share of condition an impact takes by its speed (a 10 mph bump dents, 25 mph wrecks), towed from where it stopped and repaired at a body shop (approx. 2025 Bay Area rates).", "pedestrian": [{"over": 0, "severity": 0, "types": ["nudged"], "health": [0, 1], "hospital_h": 0, "recover_h": 0, "bill": 0}, {"over": 1.2, "severity": 1, "types": ["bruised hip", "grazed hands", "bruised shoulder", "bruised knee"], "health": [4, 10], "hospital_h": 0, "recover_h": 0, "bill": 0}, {"over": 2.5, "severity": 2, "types": ["sprained ankle", "sprained wrist", "bruised ribs", "whiplash"], "health": [10, 18], "hospital_h": 0, "recover_h": 24, "bill": 350}, {"over": 4.5, "severity": 3, "types": ["broken ankle", "broken wrist", "broken collarbone", "broken foot"], "health": [18, 32], "hospital_h": 6, "recover_h": 72, "bill": 4200}, {"over": 7, "severity": 4, "types": ["broken leg", "broken pelvis", "fractured ribs", "concussion"], "health": [30, 55], "hospital_h": 48, "recover_h": 240, "bill": 18000}, {"over": 11, "severity": 5, "types": ["head injury", "internal injuries", "multiple fractures"], "health": [55, 95], "hospital_h": 168, "recover_h": 720, "bill": 65000}], "blow": [{"over": 0, "severity": 1, "types": ["bruise", "split lip", "sore jaw"], "health": [2, 6], "hospital_h": 0, "recover_h": 0, "bill": 0}, {"over": 60, "severity": 2, "types": ["black eye", "cut brow", "bloody nose"], "health": [6, 12], "hospital_h": 0, "recover_h": 12, "bill": 0}, {"over": 150, "severity": 3, "types": ["broken nose", "broken finger", "cracked rib"], "health": [12, 25], "hospital_h": 3, "recover_h": 72, "bill": 2500}, {"over": 350, "severity": 4, "types": ["concussion", "broken arm", "broken jaw"], "health": [25, 45], "hospital_h": 24, "recover_h": 240, "bill": 12000}, {"over": 700, "severity": 5, "types": ["fractured skull", "severe head injury"], "health": [45, 90], "hospital_h": 120, "recover_h": 720, "bill": 48000}], "down_s": 75, "npc_health": 100, "retaliate_chance": 0.45, "retaliate_health": [3, 9], "battery_fine": 2000, "witness_reach_m": 30, "driver_crash_health_per_ms": 2.2, "vehicle": {"fine_at": 85, "dented_at": 55, "broken_at": 25, "scratch_under_ms": 1.5, "loss_per_ms": 6.5, "tow_after_min": 20, "repair_hours": 24, "repair_per_point": 55, "kg": {"car": 1500, "truck": 2600, "van": 2500, "bus": 13000}}},
   "credit": {

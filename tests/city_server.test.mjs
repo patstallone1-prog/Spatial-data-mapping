@@ -465,3 +465,22 @@ test("city kitchen reserves stock and uses its own timer and preparation history
   assert.ok((await cmd("lab_test",{build:[split.parts[0],...dice.parts]})).ok);
 
 });
+
+test("the first home comes from the city's own record: its price, its place, near where you came in", async () => {
+  const c = city();
+  await c.join("ana");
+  const close = homes.filter((h) => Math.hypot(h.x - homes[0].x, h.z - homes[0].z) < 1200).slice(0, 30), far = homes.filter((h) => Math.hypot(h.x - homes[0].x, h.z - homes[0].z) > LIMITS.start_home_m + 200)[0];
+  // (A place the city has no record of, a shop, one across town, and a lie about a home's size: none of it counts.)
+  const lies = [{ id: "nowhere", use: "residential", x: 0, z: 0 }, { id: shop.id, use: "residential" }, ...(far ? [{ id: far.id }] : [])];
+  const only = await c.cmd("ana", "choose_start", { goal: "life", places: lies, at: near(homes[0]) });
+  assert.equal(only.result.ok, false, "none of those is a home to give, and she may choose again");
+  await c.join("ben");
+  const r = (await c.cmd("ben", "choose_start", { goal: "money", places: [...lies, ...close.map((h) => ({ id: h.id, area: 9999, floors: 40 }))], at: near(homes[0]) })).result;
+  assert.equal(r.ok, true); assert.ok(r.placed);
+  assert.ok(close.some((h) => String(h.id) === String(r.home.building)));
+  const { startHomes } = await import("../docs/city/homes.mjs");
+  assert.ok(startHomes(R, close).some((h) => `home:${h.unit.id}` === r.home.room && h.rent === r.rent), "at the rent the record makes it");
+  // Another player is not shown what she keeps, or what she came for.
+  const seen = (await c.A.handle({ op: "sync", token: await c.as("ana") }));
+  assert.doesNotMatch(JSON.stringify(seen), /"goal":"money"/);
+});

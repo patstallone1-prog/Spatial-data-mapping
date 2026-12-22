@@ -649,7 +649,8 @@ test("buying a home with a mortgage, renting another, and the bills that follow"
   assert.equal(p.home.room, `home:${sale.home}`);
   assert.equal(w.registry.get(`home:${sale.home}`).owner, "player:ana");
   assert.equal(w.submit("ben", "rent_home", { listing: lease }).ok, true);
-  w.step(WED_13 + 31 * 86_400_000);
+  // (Both in the city all the while: away from it, neither month would run on.)
+  for (let h = 0; h <= 31 * 24; h += 2) { for (const who of ["ana", "ben"]) w.submit(who, "status", { at }); w.step(WED_13 + h * 3_600_000); }
   assert.ok(w.billing.open("player:ana").some((b) => b.kind === "mortgage"), "the first mortgage payment");
   assert.ok(w.billing.open("player:ben").some((b) => b.kind === "rent"), "the first month's rent");
   w.ledger.check();

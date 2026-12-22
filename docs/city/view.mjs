@@ -88,6 +88,7 @@ import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
+import { HOMES_CSS, homesPanels } from "./homes-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
@@ -2384,6 +2385,13 @@ diffuseColor.rgb *= kbCloth;`);
   const enterprise = () => (enterpriseUI ||= enterprisePanels({ goToCourt: (id) => court.enter(id), R, h, act, notify, send, self, me, getView: () => view, ctx, district, address, placeArg,
     openSide, closeSide, drawSide, getSide: () => side, editInterior: editHome, todoReset: () => { todoKey = ""; drawTodo(); }, books: (...a) => finance().books(...a),
     openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+  //: Your home: what you came for, its rent, what you keep there (homes-panels.mjs).
+  let homesUI = null;
+  const homesUi = () => (homesUI ||= homesPanels({ R, h, el, notify, send, self, me, now: gameNow, getView: () => view, placeArg, places: () => district.places || [], isShop: (x) => storesAt(R, x.keys).length > 0,
+    address, storyCard, openSide, drawSide, startNav, insideId: () => ctx.insideFitted?.() ?? null, synced: () => syncSlots(true),
+    openHomes: () => { if (side?.kind !== "online") openSide("online"); side.cat = "homes"; side.homeKind = "rent"; drawSide(); },
+    // (A page opened by a test, straight into the streets, is not asked: ?ask=1 asks it.)
+    unasked: typeof location !== "undefined" && /[?&]home=0(&|$)/.test(location.search) && !/[?&]ask=1(&|$)/.test(location.search) }));
   let bayUI = null;
   const workshop = () => (bayUI ||= workshopPanel({ R, h, doc, THREE, send, notify, self, getView: () => view, makeCar,
     visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg }));
@@ -4276,7 +4284,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!at && ctx.wallsStop?.(a.x, a.z, x, z)) { x = a.x; z = a.z; }
     // (At a table or a counter, from over its top; on the floor, from the knees: set down, not dropped.)
     const y = at ? at.y + 0.03 : feet + (v ? 1.0 : Math.min(1.15, Math.max(0.25, topNear(x, z, feet) + 0.06)));
-    const r = await send("drop", { item, all, spot: { x, z, y } });
+    const r = await send("drop", { item, all, spot: { x, z, y }, home: ctx.insideFitted?.() ?? undefined });
     if (r.ok) letGo(r.dropped, r.item || item, { x, y, z }, { v: v || [0, 0, 0], w: v ? [2, 1, 3] : [0, 0, 0] });
     return r;
   }
@@ -7390,6 +7398,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
       else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? "Clock in: you are at work" : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : openSide("online")) });
     } else recurring.push({ label: "Find a job", sub: "The Shop's Jobs: hiring near you", run: () => { openSide("online"); side.cat = "jobs"; drawSide(); } });
+    recurring.push(...homesUi().todo(p));      // the rent
     recurring.push(...enterprise().todo(p));   // shifts, court, recruiters, your businesses
     recurring.push(...kitchen().todo(p));      // tickets up, the owner's answers, a tip for the cook
     out.push(...recurring);
@@ -7762,6 +7771,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const q of promptsHere()) if (declined.has(q.id)) out.push({ id: q.id, label: q.label, key: "", run: q.run });
     if (p.resting) out.push({ id: "rest", label: "Get up", key: "Z", run: restKey });
     else { const bed = bedHere(); if (bed) out.push({ id: "rest", label: bed.home ? "Sleep in your bed" : "Lie down on the bed", key: "Z", run: restKey }); }
+    out.push(...homesUi().actions());
     return out;
   }
 
@@ -8987,7 +8997,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
-      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); refreshDoors(now); npcGarages(); clerkCheck();
+      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); homesUi().tick(moments.busy || ctx.enabled?.() === false || ctx.cityMode?.() === false); refreshDoors(now); npcGarages(); clerkCheck();
       if (side && ["ride", "tasks"].includes(side.kind)) drawSide();
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
@@ -11334,6 +11344,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
 #city-story button{min-width:120px;padding:10px 18px;border:0;border-radius:12px;background:#fff;color:#0c1118;font:700 14px/1 system-ui,sans-serif;cursor:pointer;transition:transform .12s,opacity .12s}
 #city-story button:hover{transform:translateY(-1px)}#city-story button:active{transform:none;opacity:.85}
 #city-story button.ghost{background:rgba(255,255,255,.1);color:#fff}
+${HOMES_CSS}
 @keyframes city-pop{0%{opacity:0;transform:translateY(10px) scale(.96)}7%{opacity:1;transform:none}82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
 #city-side{position:fixed;right:12px;top:var(--city-under,72px);z-index:37;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - var(--city-under,72px) - 130px);min-height:160px;overflow:auto;background:var(--cp,#fff);color:var(--ci,#16202a);
  border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.24);font:13px/1.4 system-ui,sans-serif;padding:12px}
@@ -11504,6 +11515,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
   const injuryWord = (j) => `${String(j.type || "injury").replace(/_/g, " ")}${j.severity ? ` · ${["", "minor", "moderate", "serious", "severe", "critical"][Math.max(1, Math.min(5, Math.round(j.severity)))]}` : ""}`;
   const chips = (list) => { if (!list?.length) return null; const c = el("div", "chips"); for (const j of list.slice(0, 6)) c.append(el("span", "chip", injuryWord(j))); return c; };
   const moneyRow = (label, value, cls = "") => { const r = el("div", `row ${cls}`); r.append(el("span", "", label), el("b", "", value)); return r; };
+  //: What dying or being held took from you (homes.mjs loseOnHand), in words.
+  const lostText = (d) => { const l = Object.entries(d?.lost || {}); return l.length ? `${d.homeless ? "You have no home, so everything in your inventory is gone" : "Gone, from your hands"}: ${l.map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.` : null; };
   //: Dead: FATAL, then revived at the hospital, put back where you came in, the fee owed.
   async function deathMoment(d) {
     await heldMoment("fatal", "Fatal", 2800, () => {
@@ -11518,6 +11531,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       el("h2", "", "You were rushed to the hospital and revived"),
       el("p", "sub", `${String(d.cause || "your injuries").replace(/_/g, " ")} · back on your feet at ${Math.round(d.after?.health ?? 50)} health`),
       chips(d.injuries),
+      lostText(d) ? el("p", "sub", lostText(d)) : null,
       big,
       el("span", "debt", "Owed to the hospital — in Bills, due in 30 days"),
     ]);
@@ -11534,6 +11548,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
     parts.push(el("h2", "", "Released from Northern Station"));
     parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    if (Object.keys(c?.lost || {}).length) parts.push(el("p", "sub", `Taken from you when you were booked: ${Object.entries(c.lost).map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}. What you keep at home is safe.`));
     if (c?.events?.length) {
       const ol = el("ol");
       for (const e of c.events) {
@@ -11793,7 +11808,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (panel) { panel.remove(); panel = null; }
     const el = h("section", { id: "city-side", className: "city-win" });
     el.setAttribute("aria-label", { store: "Shop", bag: "Inventory", sell: "Selling", ride: "Buses and taxis", tasks: "Task board", online: "Online store", business: "Your business",
-      buy: "Buying a business", recruiter: "Recruiter", released: "Released", pets: "Pets", time: "Time" }[kind] || "Controls");
+      buy: "Buying a business", recruiter: "Recruiter", released: "Released", home: "Your things at home", pets: "Pets", time: "Time" }[kind] || "Controls");
     doc.body.append(el);
     side = { kind, el, place, store: 0 };
     drawSide();
@@ -11821,6 +11836,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (animals().draw(side, { close, status, w, p })) return;
     if (finance().draw(side, { close, status, w, p })) return;
     if (enterprise().draw(side, { close, status, w, p })) return;
+    if (homesUi().draw(side, { close, status, w, p })) return;
     if (commerce().draw(side, { close, status, w, p })) return;   // selling: offers, listings, consignment (commerce-panels.mjs)   // law offices, recruiters, your business (enterprise-panels.mjs)
     if (side.kind === "store") {
       // The shop's wares and prices: choose how many of each, then Checkout shows the total with
@@ -12103,18 +12119,17 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         const rows = pick.slice(0, side.cat === "homes" ? 60 : 8).map(({ l, name, d }) => {
           const terms = l.kind === "sale" ? mortgageTerms(R, l.price) : null;
           return h("tr", {}, h("td", {}, h("b", { textContent: name }),
-            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
+            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${(l.traits || []).join(", ")} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
             h("td", { textContent: l.kind === "sale" ? R.fmt(l.price) : `${R.fmt(l.price)}/mo` }),
-            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. It is your home now.`) }),
-              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. It is your home now.`) }))
-              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). It is your home now.`) })));
+            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. You live there now, and your things came with you.`) }),
+              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. You live there now, and your things came with you.`) }))
+              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). You live there now, and your things came with you.`) })));
         });
-        const mine = [...w.registry.owned(p.account, "home")].map((a) => h("div", {}, `${address(a.attrs.address) || "Your home"}${a.attrs.label ? " " + a.attrs.label : ""} `, act("Sell", () => send("sell_home", { home: a.id }))));
+        if (side.cat === "homes") out.push(...homesUi().yours());
         out.push(h("h4", { textContent: "Real estate — at the market's price, not marked up" }),
           h("div", { className: "tabs" }, ...[["sale", "For sale"], ["rent", "To rent"]].map(([k, label]) => h("button", { textContent: label, "aria-pressed": String(side.homeKind === k), onclick: () => { side.homeKind = k; drawSide(); } }))),
           rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "Nothing of that kind listed this week." }),
-          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "",
-          ...(mine.length || p.lease ? [h("h4", { textContent: "Yours" }), ...mine, p.lease ? h("div", {}, `Renting at ${R.fmt(p.lease.rent)}/mo `, act("Give notice and move out", () => send("end_lease"))) : ""] : []));
+          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "");
       }
       side.el.replaceChildren(...out);
       return;
@@ -12247,7 +12262,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     you(w, p) {
       const st = w.cmd_status.call(w, myId);
       const out = [h("table", {}, row("Balance", R.fmt(st.balance)), row("Owed", R.fmt(st.owed)), row("Where", st.where),
-        row("Home", st.home ? `a room at ${district.placeById?.get(st.home.building)?.name || "building " + st.home.building}, paid to ${new Date(st.home.paid_until).toLocaleDateString()}` : "none"),
+        ...(homesUi().list().map((x) => row(x.here ? "Home" : "Also yours", `${x.title}. ${x.sub}`))), ...(st.home ? [] : [row("Home", "none")]),
         row("Job", st.job ? `${st.job.title}, ${R.fmt(st.job.pay)}/h` : "none"), row("At work", st.clocked ? `since ${new Date(st.clocked.since).toLocaleTimeString()}` : "no"),
         row("Earned this year", R.fmt(st.ytd.wages)), row("Tax held back", R.fmt(st.ytd.withheld)), row("FasTrak", st.fastrak ? `${st.fastrak.tag}, ${R.fmt(st.fastrak.balance)}, Flex ${st.fastrak.flex}` : "none"),
         row("City", online.state === "online" ? "online: one city for everyone, kept by its server" : online.state === "connecting" ? "connecting…" : `offline practice (${online.why}): nothing here is kept in the city`),
@@ -12586,6 +12601,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     // Shop.
     wares: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z), chain = jurisdictionAt(R, lon, lat, district.county).chain; return onlineWares().map((x) => { const price = Math.round(x.it.price * R.online_store.markup * 100) / 100; return { ...x, cat: categoryOf(x.it), price, tax: itemTax(R, chain, x.it, price, view?.laws) }; }); },
     categories: () => CATEGORIES, services: () => onlineServices(), effectText, weightWord: (kg) => (self() ? weightClass(R, kg, self().vitals.strength) : null),
+    yourHomes: () => homesUi().list(), homeAct: (a) => homesUi().run(a),
     homes: () => { const here = me(); return listings().map((l) => ({ l, name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, d: Math.hypot(l.x - here.x, l.z - here.z) })); },
     mortgageTerms: (price) => mortgageTerms(R, price),
     market: () => view?.marketListings?.(myId) || [],   // (the server's view carries them: phone-world.mjs fromJSON)

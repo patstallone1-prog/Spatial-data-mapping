@@ -210,7 +210,7 @@ export function installCommerce(CityWorld, CityError) {
       // (An armful of one thing is so many of it; a bag is a bag.)
       const bag = Boolean(p.bag) || load.length > 1;
       this.items.set(id, { id, item: bag ? "grocery_tote" : load[0].item, qty: bag ? 1 : load[0].qty, ...(bag ? { contents } : {}), ...spot, by: pid, at: this.now, things: ids });
-      if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+      this.trimGround();
       p.bag = null; if (load.some((l) => l.item === p.hands)) p.hands = null;
       return { dropped: id, spot, item: bag ? "grocery_tote" : load[0].item, contents: bag ? contents : null };
     }
@@ -227,7 +227,7 @@ export function installCommerce(CityWorld, CityError) {
     for (const slot of Object.keys(p.worn)) if (p.worn[slot] === item && !p.inventory[item]) p.worn[slot] = null;
     const id = this.id("item");
     this.items.set(id, { id, item, qty, ...spot, by: pid, at: this.now, things: ids, look: ids.length === 1 ? B.all.get(ids[0])?.pack || null : null });
-    if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+    this.trimGround();
     return { dropped: id, spot };
   };
   const pickUp = W.cmd_pick_up;

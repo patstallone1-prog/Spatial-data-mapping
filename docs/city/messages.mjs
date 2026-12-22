@@ -433,7 +433,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     for (const p of this.players.values()) {
       const seen = (m.seen[p.id] ||= {});
       for (const b of this.billing.bills.values()) {
-        if (b.payer !== p.account) continue;
+        if (b.payer !== p.account || b.quiet) continue;
         const k = b.id;
         if (seen[k] === undefined && b.status === "open") {
           seen[k] = b.stage || 0;

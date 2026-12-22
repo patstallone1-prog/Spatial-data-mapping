@@ -43,6 +43,7 @@ import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
 import { INJURY_COMMANDS, deltaVWith, injuryCap, installInjury, mendingInjuries, pedestrianFatalChance, vehicleKg } from "./injury.mjs";
 import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
+import { HOME_COMMANDS, installHomes } from "./homes.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
 
@@ -192,11 +193,8 @@ export class CityWorld {
       hands: null, errand: null, mortgages: [], lease: null, injuries: [], task: null };
     this.players.set(pid, p);
     if (home) {
-      // A room in the building you start beside, its first week free (rent after: rent_due).
-      const room = `room:${home.id}:${pid}`;
-      this.registry.register(room, "room", "business:landlords", { building: home.id, address: home.name || null }, this.now);
-      this.registry.lease(room, "business:landlords", account, this.now + this.R.start.free_room_days * DAY, 0, this.now);
-      p.home = { room, building: home.id, x: home.x, z: home.z, paid_until: this.now + this.R.start.free_room_days * DAY };
+      // A room in the building you start beside, until you say how you want to play (homes.mjs).
+      this.letRoom(p, home);
     }
     this.log("join", { player: pid });
     return { balance: this.ledger.balance(account), home: p.home };
@@ -228,7 +226,7 @@ export class CityWorld {
       sales_rate: salesRate(this.R, here.chain, this.laws), resident_days: (this.now - p.resident_since) / DAY,
       vitals: p.vitals, inventory: p.inventory, worn: p.worn, carry: this.carry(p), resting: p.resting, delivery: p.delivery, ride: p.ride, fainted: p.fainted,
       injuries: mendingInjuries(p.injuries, this.now).map((j) => ({ type: j.type, severity: j.severity, cause: j.cause || null, at: j.at })), died: p.died || null, custody: p.custody || null, injury_cap: injuryCap(p.injuries, this.now),
-      hands: p.hands, errand: p.errand, bookings: p.bookings || [], mortgages: p.mortgages || [], lease: p.lease, homes: this.registry.owned(p.account, "home").map(slim),
+      hands: p.hands, errand: p.errand, bookings: p.bookings || [], mortgages: p.mortgages || [], lease: p.lease, goal: p.goal || null, stored: p.stored || {}, evicted: p.evicted || null, homes: this.registry.owned(p.account, "home").map(slim),
       ...this.enterpriseStatus(p),
     };
   }
@@ -410,7 +408,7 @@ export class CityWorld {
     if (landed && this.R.items[landed]) {
       const id = this.id("item");
       this.items.set(id, { id, item: landed, qty: 1, x: to.x, z: to.z, ...(Number.isFinite(to.y) ? { y: +to.y } : {}), by: pid, at: this.now });
-      if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+      this.trimGround();
       out.dropped = id; out.landed = landed;
     }
     if (hit?.id) out.hit = this.cmd_strike_person(pid, { npc: hit, witnesses, thrown: { item, joules: t.energy } });
@@ -495,7 +493,7 @@ export class CityWorld {
       const id = this.id("item"), at = place?.door || place || p;
       this.items.set(id, { id, item, qty, x: at.x ?? p.x ?? 0, z: at.z ?? p.z ?? 0, by: pid, at: this.now, bagged: String(place?.id ?? "") });
       bags.push({ id, item, qty });
-      if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+      this.trimGround();
     }
     this.log("checkout", { player: pid, lines: lines.length, price, tax });
     return { lines, price, tax, total: price + tax, effects, balance: this.ledger.balance(p.account), carry: this.carry(p), vitals: p.vitals, ...(bags.length ? { bags } : {}) };
@@ -529,6 +527,11 @@ export class CityWorld {
   }
   //: Picking up what lies within reach: something dropped, or a thing found on the pavement
   //: (``found``: the district's own, seeded by its day; each is picked up once).
+  //: Only so many things lie about: the oldest goes, but never what someone left in their own home.
+  trimGround() {
+    if (this.items.size <= 400) return;
+    for (const [id, x] of this.items) if (!x.kept) { this.items.delete(id); return; }
+  }
   cmd_pick_up(pid, { id, found = null }) {
     const p = this.player(pid);
     let thing = this.items.get(id);
@@ -1322,7 +1325,7 @@ export class CityWorld {
     const spot = this.placeSpot(p, to);
     const id = this.id("item");
     this.items.set(id, { id, item: "nail", qty: 1, x: spot.x, z: spot.z, by: pid, at: this.now });
-    if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+    this.trimGround();
     return { dropped: id, spot };
   }
   //: Where a thing set down goes: ``at`` if it is within reach of you, else at your feet.
@@ -1845,9 +1848,6 @@ export class CityWorld {
     }
     return this.registry.get(id);
   }
-  moveIn(p, a) {
-    p.home = { room: a.id, building: a.attrs.building, x: a.attrs.x, z: a.attrs.z, paid_until: Infinity, address: a.attrs.address, label: a.attrs.label, kind: a.kind };
-  }
   //: Buying a home on the market: outright, or with a mortgage (20% down and the closing costs
   //: now; a payment every 30 days). The seller pays the transfer taxes; the assessed value
   //: becomes the price (Proposition 13). You move in.
@@ -1871,9 +1871,11 @@ export class CityWorld {
     a.attrs.assessed = price; a.attrs.bought = this.now; a.attrs.price = price;
     if (mortgage) p.mortgages = [...(p.mortgages || []), { home: a.id, loan: terms.loan, owed: terms.loan, monthly: terms.monthly, rate: terms.rate, next: this.now + 30 * DAY, missed: 0 }];
     this.market.taken.add(listing.home);
-    this.moveIn(p, a);
+    // Everything you keep at home comes with you (homes.mjs); the place you rented is given up.
+    const moved = this.moveIn(p, a);
+    if (p.lease) this.endLease(p, "moved");
     this.log("home", { player: pid, home: a.id, price, mortgage });
-    return { home: slim(a), price, terms: mortgage ? terms : null, transfer_tax: t };
+    return { home: slim(a), price, moved, terms: mortgage ? terms : null, transfer_tax: t };
   }
   //: Renting a home on the market: a month ahead and a month's deposit; rent every 30 days.
   cmd_rent_home(pid, { listing }) {
@@ -1885,29 +1887,22 @@ export class CityWorld {
     if (a.owner !== "business:landlords" || a.custody !== "owner") throw new CityError("it is let already");
     const deposit = rent * L.deposit_months;
     if (this.ledger.balance(p.account) < rent + deposit) throw new CityError(`you need ${this.R.fmt(rent + deposit)}: the first month and a deposit`);
-    if (p.lease) this.endLease(p, "moved out");
+    if (p.lease) this.endLease(p, "moved");
     this.ledger.transfer(p.account, "business:landlords", deposit, { kind: "deposit", memo: a.id, at: this.now });
-    this.registry.lease(a.id, "business:landlords", p.account, this.now + 30 * DAY, rent, this.now);
-    p.lease = { home: a.id, rent, deposit, next: this.now + 30 * DAY, missed: 0 };
+    const moved = this.lease(p, a, { rent, deposit, paid: rent });
     this.market.taken.add(listing.home);
-    this.moveIn(p, a);
-    return { home: slim(a), rent, deposit };
+    return { home: slim(a), rent, deposit, moved };
   }
-  endLease(p, reason) {
-    const a = this.registry.assets.get(p.lease.home);
-    if (a && a.holder === p.account) this.registry.giveBack(a.id, p.account, this.now);
-    if (reason !== "evicted" && p.lease.deposit) this.ledger.transfer("business:landlords", p.account, p.lease.deposit, { kind: "deposit", memo: "deposit returned", at: this.now });
-    if (p.home?.room === p.lease.home) p.home = null;
-    this.log("lease_end", { player: p.id, home: p.lease.home, reason });
-    p.lease = null;
-  }
-  cmd_end_lease(pid) { const p = this.player(pid); if (!p.lease) throw new CityError("no lease"); this.endLease(p, "moved out"); return {}; }
   //: Selling a home you own back into the market at its value now; the mortgage is paid off from
   //: the price, and you pay the transfer taxes.
-  cmd_sell_home(pid, { home }) {
+  //: (Sold from under you with no other home of yours to go to, only when told so: ``leave``.)
+  cmd_sell_home(pid, { home, leave = false }) {
     const p = this.player(pid);
     const a = this.registry.get(home);
     if (a.owner !== p.account || a.kind !== "home") throw new CityError("not your home");
+    const other = this.registry.owned(p.account, "home").find((x) => x.id !== a.id && x.custody === "owner");
+    const living = p.home?.room === a.id;
+    if (living && !other && !leave && Object.keys(p.stored || {}).length + this.putUp(p).length) throw new CityError("you live there and have no other home: only what fits your inventory would come with you");
     const hood = neighbourhoodAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);
     const price = this.R.money(homePrices(this.R, { id: a.id.slice(5), sqft: a.attrs.sqft, type: a.attrs.type }, hood).sale);
     const here = jurisdictionAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);
@@ -1917,14 +1912,20 @@ export class CityWorld {
     this.ledger.pay(p.account, [[this.treasury(here.county), t.county], [this.treasury(here.city || here.county), t.city]], { kind: "transfer_tax", memo: a.id, at: this.now });
     const m = (p.mortgages || []).find((x) => x.home === a.id);
     if (m) { this.ledger.burn(p.account, Math.min(m.owed, this.ledger.balance(p.account)), "system_fee", { at: this.now, memo: "mortgage paid off" }); p.mortgages = p.mortgages.filter((x) => x !== m); }
-    if (p.home?.room === a.id) p.home = null;
     this.market.taken.delete(a.id.slice(5));
-    return { price, transfer_tax: t };
+    if (!living) return { price, transfer_tax: t };
+    if (other) return { price, transfer_tax: t, moved: this.moveIn(p, other) };
+    p.home = null;
+    return { price, transfer_tax: t, ...this.clearHome(p) };
   }
-  //: Each 30 days: the mortgage payment and the rent, billed; missed ones counted, and at the
-  //: limit, foreclosure or eviction.
+  //: Each 30 days: the mortgage payment billed; missed ones counted, and at the limit, foreclosure.
+  //: And the rent (homes.mjs rentStep).
   housingMonth(p) {
+    const gone = this.awayStep(p);
     for (const m of p.mortgages || []) {
+      // (Away from the game, no payment falls overdue: homes.mjs awayStep.)
+      m.next += gone.skip;
+      if (gone.away) for (const b of this.billing.open(p.account)) if (b.kind === "mortgage" && b.memo.endsWith(m.home)) b.due += gone.since;
       while (this.now >= m.next) {
         const interest = Math.round(m.owed * (m.rate ?? this.R.housing.mortgage.rate) / 12);
         m.owed = Math.max(0, m.owed + interest - m.monthly);
@@ -1936,22 +1937,12 @@ export class CityWorld {
         const a = this.registry.get(m.home);
         if (a.owner === p.account) this.registry.gift(a.id, p.account, "business:bank", this.now);
         for (const b of this.billing.open(p.account)) if (b.kind === "mortgage" && b.memo.endsWith(m.home)) this.billing.dismiss(b.id, this.now, "foreclosed");
-        if (p.home?.room === m.home) p.home = null;
         p.mortgages = p.mortgages.filter((x) => x !== m);
+        if (p.home?.room === m.home) this.evict(p, "foreclosed");
         this.log("foreclosure", { player: p.id, home: m.home });
       }
     }
-    const l = p.lease;
-    if (l) {
-      while (this.now >= l.next) {
-        this.billing.issue({ payer: p.account, payee: "business:landlords", kind: "rent", amount: l.rent, memo: `Rent, ${l.home}`, at: l.next, due_days: 5, penalties: [Math.round(l.rent * 0.05)], key: `rent:${l.home}:${l.next}` });
-        const a = this.registry.assets.get(l.home);
-        if (a) a.until = l.next + 30 * DAY;
-        l.next += 30 * DAY;
-      }
-      l.missed = this.billing.open(p.account).filter((b) => b.kind === "rent" && b.memo === `Rent, ${l.home}` && this.now > b.due).length;
-      if (l.missed >= this.R.housing.lease.missed_to_evict) this.endLease(p, "evicted");
-    }
+    this.rentStep(p, gone);
   }
 
   // ---- the party's own measures ---------------------------------------------------------------
@@ -1995,14 +1986,6 @@ export class CityWorld {
       if (p.counter && this.now >= p.counter.due) this.counterLands(p, true);
       if (p.clocked) this.nextTask(p);
       this.housingMonth(p);
-      // The room: after its free week, a day's rent each day, or a notice.
-      if (p.home && this.now > p.home.paid_until) {
-        const days = Math.ceil((this.now - p.home.paid_until) / DAY);
-        const rent = days * this.R.start.room_rent_per_day;
-        try { this.ledger.transfer(p.account, "business:landlords", rent, { kind: "rent", at: this.now }); }
-        catch { this.billing.issue({ payer: p.account, payee: "business:landlords", kind: "rent", amount: rent, memo: "room rent", at: this.now, due_days: 3, penalties: [Math.round(rent * 0.1)] }); }
-        p.home.paid_until += days * DAY;
-      }
       // Parking: a meter run out is a ticket an hour; three unpaid and the car is towed.
       for (const [vid, spot] of Object.entries(p.parked)) {
         // (One charged as it leaves is paid to the meter's limit: ticketed past that.)
@@ -2109,6 +2092,7 @@ export class CityWorld {
       p.worn = p.worn || {};
       p.injuries = p.injuries || [];
     }
+    w.homesLoad();
     return w;
   }
 }
@@ -2119,7 +2103,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS]);
+  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
@@ -2143,6 +2127,8 @@ installHospital(CityWorld, CityError);
 installInjury(CityWorld, CityError);
 //: The carts, the litter cans and what is in them, emptied on the streets' runs (refuse.mjs).
 installRefuse(CityWorld, CityError, { things: (w) => (w._things ||= new Things(w.R, { seed: w.seed })) });
+//: Your home: found for how you want to play, its rent, what you keep there, losing it (homes.mjs).
+installHomes(CityWorld, CityError);
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).
 installFavours(CityWorld, CityError);
 

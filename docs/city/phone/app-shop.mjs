@@ -170,6 +170,9 @@ export function createApp(phone) {
 
   // ---- homes ------------------------------------------------------------------------------------
   function homes(body, p, w) {
+    const own = api.yourHomes?.() || [];
+    body.append(own.length ? group(own.length > 1 ? "Your homes" : "Your home", ...own.map((x) => row(x.title, h("span", { style: "display:flex;gap:6px" }, ...x.acts.map((a) => button(a.label, () => api.homeAct(a).then(() => draw(true)), `pill${a.primary ? " primary" : a.danger ? " danger" : ""}`))), { sub: x.sub })))
+      : note("You have no home. Without one, dying costs you everything in your inventory."));
     body.append(h("div", { className: "chips" }, ...[["sale", "For sale"], ["rent", "To rent"]].map(([k, label]) => h("button", { type: "button", "aria-pressed": String(st.homeKind === k), onclick: () => { st.homeKind = k; draw(true); } }, label))));
     const list = api.homes().filter((x) => x.l.kind === st.homeKind).sort((a, b) => a.d - b.d).slice(0, 40);
     if (!list.length) { body.append(note("Nothing of that kind listed this week.")); return; }
@@ -177,14 +180,13 @@ export function createApp(phone) {
     for (const { l, name, d } of list) {
       const terms = l.kind === "sale" ? api.mortgageTerms(l.price) : null;
       body.append(h("section", { className: "pcard" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px" }, h("b", {}, name), h("b", {}, l.kind === "sale" ? fmt(l.price) : `${fmt(l.price)}/mo`)),
-        h("div", { className: "pnote", style: "margin:2px 0 8px" }, `${l.sqft ? `${l.sqft.toLocaleString()} sq ft · ` : ""}${l.neighbourhood || ""} · ${metresText(d)}${terms ? ` · ${fmt(terms.upfront)} down, then ${fmt(terms.monthly)}/mo` : ""}`),
+        h("div", { className: "pnote", style: "margin:2px 0 8px" }, `${l.sqft ? `${l.sqft.toLocaleString()} sq ft · ` : ""}${l.neighbourhood || ""} · ${(l.traits || []).join(", ")} · ${metresText(d)}${terms ? ` · ${fmt(terms.upfront)} down, then ${fmt(terms.monthly)}/mo` : ""}`),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
-          ...(l.kind === "sale" ? [button("Mortgage", () => say(api.send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${fmt(r.price)}: ${fmt(r.terms.monthly)} a month. It is your home now.`), "pill primary"),
+          ...(l.kind === "sale" ? [button("Mortgage", () => say(api.send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${fmt(r.price)}: ${fmt(r.terms.monthly)} a month. You live there now, and your things came with you.`), "pill primary"),
             button("Outright", () => say(api.send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${fmt(r.price)}.`), "pill")]
             : [button("Rent", () => say(api.send("rent_home", { listing: l }), (r) => `Rented at ${fmt(r.rent)} a month.`), "pill primary")]),
           Number.isFinite(l.x) ? button("Map", () => phone.show("maps", { focus: { x: l.x, z: l.z, label: name, kind: "home" } }), "pill") : null)));
     }
-    if (p.lease) body.append(group("Yours", row("Renting", `${fmt(p.lease.rent)}/mo`)));
   }
 
   // ---- sell -------------------------------------------------------------------------------------
