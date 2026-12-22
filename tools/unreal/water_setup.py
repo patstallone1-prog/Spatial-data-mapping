@@ -38,6 +38,79 @@ CHOP = {"num_waves": 24, "seed": 11, "randomness": 0.4,
         "small_wave_steepness": 0.45, "large_wave_steepness": 0.2, "steepness_falloff": 1.0}
 
 
+#: The seawall's stone: the page's stone photograph (Poly Haven stone_wall, docs/textures/near),
+#: laid on every face by world position (the blocks are scaled, so their own uvs would stretch),
+#: darker and greener where the tide wets it, a band to half a metre over the still water.
+SEAWALL = "M_KerbsideSeawall"
+SEAWALL_HLSL = r"""
+float3 n = abs(normalize(N));
+n = n / (n.x + n.y + n.z);
+float3 c = Texture2DSample(Photo, PhotoSampler, W.yz / TileCm).rgb * n.x
+         + Texture2DSample(Photo, PhotoSampler, W.xz / TileCm).rgb * n.y
+         + Texture2DSample(Photo, PhotoSampler, W.xy / TileCm).rgb * n.z;
+float wet = 1.0 - smoothstep(SeaZ + 20.0, SeaZ + 60.0, W.z);
+float3 weed = c * float3(0.42, 0.50, 0.40);
+return lerp(c * 0.95, weed, wet * 0.85);
+"""
+
+
+def seawall_material():
+    """The seawall's material, made once (SEAWALL_HLSL over the stone photograph)."""
+    lib = unreal.EditorAssetLibrary
+    path = f"{FOLDER}/{SEAWALL}"
+    if lib.does_asset_exist(path):
+        return lib.load_asset(path)
+    import ground_setup
+    photo = ground_setup.ensure_photos().get("stone") or _import_stone()
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(SEAWALL, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
+    custom = X(unreal.MaterialExpressionCustom, -500, 0)
+    custom.set_editor_property("code", SEAWALL_HLSL)
+    custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    ports = []
+    for name in ("W", "N", "TileCm", "SeaZ", "Photo"):
+        port = unreal.CustomInput()
+        port.set_editor_property("input_name", name)
+        ports.append(port)
+    custom.set_editor_property("inputs", ports)
+    world = X(unreal.MaterialExpressionWorldPosition, -900, -200)
+    normal = X(unreal.MaterialExpressionVertexNormalWS, -900, -100)
+    tile = X(unreal.MaterialExpressionScalarParameter, -900, 0)
+    tile.set_editor_property("parameter_name", "TileCm")
+    tile.set_editor_property("default_value", 200.0)
+    sea = X(unreal.MaterialExpressionScalarParameter, -900, 100)
+    sea.set_editor_property("parameter_name", "SeaZ")
+    sea.set_editor_property("default_value", 0.0)
+    texture = X(unreal.MaterialExpressionTextureObjectParameter, -900, 200)
+    texture.set_editor_property("parameter_name", "Photo")
+    if photo:
+        texture.set_editor_property("texture", photo)
+    for source, port in ((world, "W"), (normal, "N"), (tile, "TileCm"), (sea, "SeaZ"), (texture, "Photo")):
+        mel.connect_material_expressions(source, "", custom, port)
+    mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = X(unreal.MaterialExpressionConstant, -500, 200)
+    rough.set_editor_property("r", 0.85)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    lib.save_loaded_asset(mat)
+    return mat
+
+
+def _import_stone():
+    root = Path(__file__).resolve().parents[2] / "docs/textures/near/stone-color.jpg"
+    if not root.exists():
+        return None
+    task = unreal.AssetImportTask()
+    task.filename = str(root)
+    task.destination_path = f"{FOLDER}/Photos"
+    task.automated = True
+    task.replace_existing = True
+    task.save = True
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    return unreal.EditorAssetLibrary.load_asset(f"{FOLDER}/Photos/stone-color")
+
+
 def enabled() -> bool:
     return os.environ.get("KERBSIDE_WATER", "1") != "0"
 
@@ -159,19 +232,62 @@ class Water:
         zone.set_folder_path("Kerbside/Water")
         # A little past the city on every side, so the bay's far edge is not seen ending.
         zone.set_editor_property("zone_extent", unreal.Vector2D((x1 - x0) * 100.0 + 40000.0, (z1 - z0) * 100.0 + 40000.0))
-        waves, source = _waves()
-        self.counts["waves"] = source
+        waves = None
         for n, body in enumerate(bodies):
             if body["kind"] == "ocean":
                 actor = _body(actors, unreal.WaterBodyOcean, body, f"Kerbside bay {n}")
-                if waves:
-                    _set_waves(actor, waves)
+                if not self._chop(actor):
+                    # (an older plugin, without UKerbsideWaterWaves: the asset route, which UE 5.8's
+                    # Python cannot fill -- the bay is flat then, and the report says so)
+                    waves = waves or _waves()
+                    self.counts["waves"] = waves[1] if waves[0] and _set_waves(actor, waves[0]) else "flat"
                 self.counts["oceans"] += 1
             else:
                 name = body.get("name") or f"pond {n}"
                 _body(actors, unreal.WaterBodyLake, body, f"Kerbside {name}")
                 self.counts["lakes"] += 1
             self.counts["bodies"] += 1
+        self.build_shore(actors)
+
+    def build_shore(self, actors) -> None:
+        """The seawalls (water.json "shore", walls; sand is the beach's own ground)."""
+        runs = [r for r in (self.data or {}).get("shore", []) if r.get("kind") == "wall" and len(r.get("points", [])) >= 2]
+        self.counts["shore_walls"] = 0
+        self.counts["shore_sand"] = sum(1 for r in (self.data or {}).get("shore", []) if r.get("kind") == "sand")
+        if not runs or not hasattr(unreal, "KerbsideShore"):
+            return
+        sea_z = self.data["sea_y"] * 100.0
+        shore = actors.spawn_actor_from_class(unreal.KerbsideShore, unreal.Vector(0, 0, sea_z))
+        shore.set_actor_label("Kerbside seawall")
+        shore.set_folder_path("Kerbside/Water")
+        material = seawall_material()
+        if material:
+            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                f"MI_{SEAWALL}_{abs(int(sea_z))}", FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()) \
+                if not unreal.EditorAssetLibrary.does_asset_exist(f"{FOLDER}/MI_{SEAWALL}_{abs(int(sea_z))}") \
+                else unreal.EditorAssetLibrary.load_asset(f"{FOLDER}/MI_{SEAWALL}_{abs(int(sea_z))}")
+            unreal.MaterialEditingLibrary.set_material_instance_parent(mi, material)
+            unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "SeaZ", sea_z)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            shore.set_stone(mi)
+        bottom = sea_z - 250.0     # well under the lowest trough, into the seabed
+        for run in runs:
+            points = [unreal.Vector(*ue_xy(x, z), top * 100.0) for x, z, top in run["points"]]
+            self.counts["shore_walls"] += shore.add_wall(points, bottom, 70.0)
+
+    def _chop(self, actor) -> bool:
+        """The bay's chop (CHOP) set by the plugin's UKerbsideWaterWaves on the body itself."""
+        lib = getattr(unreal, "KerbsideWaterWaves", None)
+        if lib is None:
+            return False
+        c = CHOP
+        top = lib.set_chop(actor, c["num_waves"], c["seed"], c["randomness"], c["min_wavelength"], c["max_wavelength"],
+                           c["wavelength_falloff"], c["min_amplitude"], c["max_amplitude"], c["amplitude_falloff"],
+                           c["wind_angle_deg"], c["direction_angular_spread_deg"], c["small_wave_steepness"],
+                           c["large_wave_steepness"], c["steepness_falloff"])
+        self.counts["waves"] = "kerbside"
+        self.counts["max_wave_cm"] = round(float(top), 1)
+        return top > 0
 
     def report(self) -> dict:
         return dict(self.counts)

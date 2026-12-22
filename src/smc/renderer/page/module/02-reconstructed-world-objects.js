@@ -3180,6 +3180,10 @@ globalThis.kerbsideWaterSample = {
   // the coarse atlas's); the exporter keeps only what joins the sea.
   isLow: (x, z) => inlandWaterAt(x, z) !== 1 && terrainHeightAt(x, z) <= SEA_Y + 0.25,
   inland: () => INLAND_WATER.map((w) => ({ level: w.level, rings: w.rings || [], name: w.name || null })),
+  // The shore's own ground (the exporter's shore pass: a stone wall where the land stands over
+  // the water, sand where the page lays sand at the sea's edge).
+  groundY: (x, z) => terrainHeightAt(x, z),
+  sandAt: (x, z) => nearBeach(x, z) && terrainHeightAt(x, z) <= SEA_Y + BEACH_RISE_M,
 };
 // Inland water at its own shape and level, one mesh for the region (INLAND_WATER).
 if (INLAND_WATER.length) {

@@ -12,5 +12,7 @@ public class KerbsideWorld : ModuleRules
         // request types), its snapshots read as JSON.
         PublicDependencyModuleNames.Add("HTTP");
         PrivateDependencyModuleNames.Add("Json");
+        // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.
+        PrivateDependencyModuleNames.Add("Water");
     }
 }

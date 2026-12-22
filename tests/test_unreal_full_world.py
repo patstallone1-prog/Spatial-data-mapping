@@ -314,3 +314,20 @@ def test_scene_pieces_are_catalogued_for_the_import():
 
     prefixes = find(json.loads((ROOT / "docs/object-catalogue.json").read_text()))
     assert prefixes is not None and prefixes.get("scene:") == "building.facade_detail"
+
+
+def test_the_bay_has_its_waves_and_a_seawall_at_its_edge():
+    water = (ROOT / "tools/unreal/water_setup.py").read_text()
+    assert "lib.set_chop(actor," in water and "self.build_shore(actors)" in water
+    assert "shore.add_wall(points, bottom, 70.0)" in water and 'SEAWALL = "M_KerbsideSeawall"' in water
+    plugin = ROOT / "unreal/Plugins/KerbsideWorld"
+    waves = (plugin / "Source/KerbsideWorld/Private/KerbsideWaterWaves.cpp").read_text()
+    assert "Waves->RecomputeWaves(" in waves and "Body->SetWaterWaves(Waves);" in waves
+    shore = (plugin / "Source/KerbsideWorld/Private/KerbsideShore.cpp").read_text()
+    assert "const FVector2D Land(Along.Y, -Along.X);" in shore
+    assert '"Water"' in (plugin / "Source/KerbsideWorld/KerbsideWorld.Build.cs").read_text()
+    export = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
+    assert "shoreRuns({ isSea: sample.isSea" in export
+    assert 'if (surface === "water") return;' in export and '"water" || surface === "beach"' not in export
+    page = (ROOT / "src/smc/renderer/page/module/02-reconstructed-world-objects.js").read_text()
+    assert "groundY: (x, z) => terrainHeightAt(x, z)," in page and "sandAt: (x, z) => nearBeach(x, z)" in page

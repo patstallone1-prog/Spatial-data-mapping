@@ -35,7 +35,7 @@ import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttri
 import { SurfaceStats, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
-import { waterBodies } from "./water_outlines.mjs";
+import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -478,11 +478,16 @@ function writeWater(dir, tiles, manifest) {
   const bounds = [Math.min(...tiles.map((t) => t.x0)), Math.min(...tiles.map((t) => t.z0)),
                   Math.max(...tiles.map((t) => t.x1)), Math.max(...tiles.map((t) => t.z1))];
   const bodies = waterBodies({ isSea: sample.isSea, isLow: sample.isLow, inland: sample.inland(), seaY: sample.seaY }, bounds, { step: 2, grow: 2 });
+  // What stands at the sea's edge (a stone wall, or sand), where the page can say (shoreRuns).
+  const shore = sample.groundY ? shoreRuns({ isSea: sample.isSea, isLow: sample.isLow, seaY: sample.seaY,
+    groundY: sample.groundY, sandAt: sample.sandAt }, bounds, { step: 2 }) : [];
   const text = JSON.stringify({ schema: "kerbside.water/1", units: "glTF metres: x east, z south, y up",
-    sea_y: sample.seaY, bounds, bodies });
+    sea_y: sample.seaY, bounds, bodies, shore });
   writeFileSync(resolve(dir, "water.json"), text);
   manifest.water = { file: "water.json", bodies: bodies.length, oceans: bodies.filter((b) => b.kind === "ocean").length,
+                     shore: shore.length,
                      sha256: createHash("sha256").update(text).digest("hex") };
+  console.log(`shore: ${shore.filter((r) => r.kind === "wall").length} walls, ${shore.filter((r) => r.kind === "sand").length} sand`);
   console.log(`water: ${bodies.length} bodies (${bodies.map((b) => `${b.kind} ${b.area_m2} m2 at ${b.surface_y} m`).join(", ")})`);
   return manifest.water;
 }
@@ -746,7 +751,8 @@ async function main() {
       const roomFallback = room ? (material_of(o)?.transparent ? "window" : room === "shell" ? "house_shell" : "interior") : null;
       const surface = o.userData.surface || o.userData.kind || (room ? surfaceUp(o, root) || roomFallback : o.parent?.userData?.surface)
         || `${layer}:${(o.geometry.type || "mesh").replace(/Geometry$/, "").toLowerCase()}`;
-      if (surface === "water" || surface === "beach") return;
+      // (The water is Unreal's own; a beach is ground like any other -- sand to the water's edge.)
+      if (surface === "water") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
       // leaf material; its trunk and limbs keep the tree's.
       const leaf = String(surface).startsWith("tree:") && material_of(o)?.alphaTest > 0;

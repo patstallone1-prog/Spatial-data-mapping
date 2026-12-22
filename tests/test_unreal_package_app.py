@@ -1,0 +1,44 @@
+"""Kerbside in Unreal packed as its own Mac app (tools/unreal/package_app.py)."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/unreal"))
+import package_app  # noqa: E402
+
+
+def test_the_cook_and_the_app_go_to_the_drive_given(tmp_path):
+    command = package_app.uat_command(Path("/E"), Path("/P/Kerbside.uproject"), "City_r1222q", tmp_path, Path("/C"))
+    assert command[:2] == ["/E/Engine/Build/BatchFiles/RunUAT.sh", "BuildCookRun"]
+    assert "-map=/Game/KerbsideRuntime/Maps/City_r1222q" in command
+    for flag in (f"-CookOutputDir={tmp_path / 'cook'}", f"-stagingdirectory={tmp_path / 'stage'}", f"-archivedirectory={tmp_path}"):
+        assert flag in command
+    assert "-AdditionalCookerOptions=-LocalDataCachePath=/C -ZenDataPath=/C/Zen" in command
+    with pytest.raises(ValueError):
+        package_app.uat_command(Path("/E"), Path("/P/K.uproject"), "../x", tmp_path, Path("/C"))
+
+
+def test_the_default_map_is_the_projects(tmp_path):
+    (tmp_path / "Config").mkdir()
+    (tmp_path / "Config/DefaultEngine.ini").write_text(
+        "[/Script/EngineSettings.GameMapsSettings]\nGameDefaultMap=/Game/KerbsideRuntime/Maps/City_r1222q.City_r1222q\n")
+    assert package_app.default_map(tmp_path / "Kerbside.uproject") == "City_r1222q"
+
+
+def test_the_app_is_found_and_linked_not_over_a_real_app(tmp_path):
+    app = tmp_path / "out/Mac/Kerbside.app"
+    app.mkdir(parents=True)
+    (tmp_path / "out/stage/Mac/Kerbside.app").mkdir(parents=True)
+    assert package_app.archived_app(tmp_path / "out") == app
+    home = tmp_path / "home"
+    link = package_app.link_into_applications(app, home)
+    assert link.is_symlink() and link.resolve() == app.resolve()
+    package_app.link_into_applications(app, home)          # again: the link is replaced
+    link.unlink()
+    (home / "Applications" / package_app.LINK_NAME).mkdir()
+    with pytest.raises(FileExistsError):
+        package_app.link_into_applications(app, home)

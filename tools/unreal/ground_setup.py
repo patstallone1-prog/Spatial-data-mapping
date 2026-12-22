@@ -110,7 +110,7 @@ NEAR_OF = (
     ("curb", "concrete"), ("inferred:paving", "concrete"), ("waterworks:gutter", "concrete"), ("median", "concrete"),
     ("island", "concrete"), ("plaza", "concrete"), ("tree_pit", "soil"), ("inferred:grass", "lawn"),
     ("lawn", "lawn"), ("terrain", "lawn"), ("park", "lawn"), ("pebbles", "trail"), ("trail", "trail"),
-    ("court", "court"), ("sand", "sand"),
+    ("court", "court"), ("sand", "sand"), ("beach", "sand"),
 )
 
 
