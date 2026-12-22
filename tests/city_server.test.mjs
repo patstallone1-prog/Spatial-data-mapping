@@ -465,3 +465,25 @@ test("city kitchen reserves stock and uses its own timer and preparation history
   assert.ok((await cmd("lab_test",{build:[split.parts[0],...dice.parts]})).ok);
 
 });
+
+test("work at a door is the server's to give: hours, rungs and the bay's next car, through saves", async () => {
+  const c = city();
+  const shop = [...canon.places.values()].find((p) => p.keys.includes("shop:american") && p.keys.includes("use:restaurant"));
+  const garage = [...canon.places.values()].find((p) => p.keys.includes("use:gas_station"));
+  const cmd = async (place, name, data = {}) => { const r = await c.cmd("ana", name, { at: near(place), place, ...data }, c.make()); return r.result ?? r; };
+  assert.ok((await cmd(shop, "join", { name: "Ana" })).ok);
+  const chef = await cmd(shop, "start_work", { rank: "chef", career: { ms: { kitchen: 1e12 } }, hours: 5000 });
+  assert.equal(chef.ok, false); assert.match(chef.error, /needs 50 hours of cooking: you have 0/);
+  const r = await cmd(shop, "start_work", { place: { ...shop, keys: ["shop:bakery"] } });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.game, "kitchen"); assert.equal(r.job.title, "Dishwasher and prep cook", "the place is the server's, not the page's");
+  assert.ok((await cmd(shop, "kitchen_open")).ok);
+  assert.ok((await cmd(shop, "clock_out")).ok);
+  c.clock.t += 3_600_000;   // (across town)
+  const bay = await cmd(garage, "start_work");
+  assert.ok(bay.ok, bay.error); assert.equal(bay.job.title, "Lube technician and helper");
+  const next = await cmd(garage, "workshop_walk_in");
+  assert.ok(next.ok, next.error); assert.ok(next.order.active && next.order.walk_in);
+  const saved = c.stored().state.world.players.find((p) => p.job);
+  assert.equal(saved.job.rank, "helper"); assert.equal(saved.career.v, 1);
+});

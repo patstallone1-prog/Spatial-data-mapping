@@ -43,6 +43,7 @@ import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
 import { INJURY_COMMANDS, deltaVWith, injuryCap, installInjury, mendingInjuries, pedestrianFatalChance, vehicleKg } from "./injury.mjs";
 import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
+import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
 
@@ -235,16 +236,19 @@ export class CityWorld {
   carry(p) { return { kg: carriedKg(this.R, p.inventory), capacity: Math.round(carryCapacity(this.R, p.vitals.strength, p.inventory) * 10) / 10 }; }
 
   // ---- work -----------------------------------------------------------------------------------
-  cmd_take_job(pid, { role, place }) {
+  //: Hired at the city's own places as you walk in (careers.mjs cmd_start_work): on the best rung of
+  //: the role your hours reach, or the ``rank`` asked for if they reach that.
+  cmd_take_job(pid, { role, place, rank = null }) {
     const spec = this.R.jobs.roles[role];
     if (!spec || !this.R.jobs.player_jobs.includes(role)) throw new CityError("that job is not open to players");
     if (!place?.id || !spec.at.some((k) => (place.keys || []).includes(k))) throw new CityError(`a ${spec.title.toLowerCase()} works at ${spec.at.join(" or ")}`);
     const p = this.player(pid);
-    if (this.bizAt(place.id)) throw new CityError("a player runs that business: apply to its openings in the Jobs tab");
+    if (this.bizAt(place.id)) throw new CityError("a player runs that business: see its openings in Jobs (your phone's Assets)");
     this.recordCheck(p, role);
+    const rung = this.qualify(p, role, rank);
     if (p.clocked) this.cmd_clock_out(pid);
     this.leaveStaff(p);
-    p.job = { role, title: spec.title, pay: spec.pay, level: 0, place: { id: place.id, x: place.x, z: place.z, name: place.name || null }, employer: `business:${place.id}` };
+    p.job = { role, rank: rung.id, title: rung.title, pay: rung.pay, level: 0, place: { id: place.id, x: place.x, z: place.z, name: place.name || null }, employer: `business:${place.id}` };
     this.ledger.open(p.job.employer, "business");
     this.log("hired", { player: pid, role });
     return { job: p.job };
@@ -265,7 +269,7 @@ export class CityWorld {
     this.payWork(p, true);
     p.clocked = null;
     const promoted = this.shiftDone(p, shift);   // a shift counted, and perhaps a promotion
-    return { balance: this.ledger.balance(p.account), promoted };
+    return { balance: this.ledger.balance(p.account), promoted, net: shift.net || 0, worked: shift.worked || 0 };
   }
   //: Pay for the time worked since the last pay: by the employer, out of what the business takes
   //: in (minted as its takings, since the NPC economy is not yet one book with the players'), with
@@ -275,22 +279,27 @@ export class CityWorld {
   payWork(p, final = false) {
     if (!p.clocked || !p.job) return null;
     const every = this.R.jobs.pay_every_minutes * 60_000;
-    const span = this.now - p.clocked.paid_to;
+    const shift = p.clocked, span = this.now - shift.paid_to;
     if (!final && span < every) return null;
     if (Math.hypot((p.x ?? 1e9) - p.job.place.x, (p.z ?? 1e9) - p.job.place.z) > this.R.jobs.workplace_reach_m * 2) {
       // Walked off the job: paid to now and clocked out.
       final = true;
     }
     // Pay is for work done: a stretch with no task done earns nothing, and three in a row send you home.
+    // (In a kitchen or a bay it is the hands that count, by the real second: careers.mjs handsBusy.)
     const windows = Math.max(1, Math.floor(span / every));
-    const worked = (p.clocked.done || 0) > 0;
+    const worked = (p.clocked.done || 0) > 0 || this.handsBusy(p);
     p.clocked.done = 0;
     p.clocked.idle = worked ? 0 : (p.clocked.idle || 0) + windows;
     let sentHome = false;
-    if (!worked && p.clocked.idle >= this.R.work_tasks.idle_windows_to_dismiss) { final = true; sentHome = true; }
+    if (!worked && this.idledOut(p)) { final = true; sentHome = true; }
     let gross = worked ? Math.round(p.job.pay * span / 3_600_000) : 0;
     if (gross > 0 && p.clocked.dock) { const d = Math.min(gross, p.clocked.dock); gross -= d; p.clocked.dock -= d; }
     p.clocked.paid_to = this.now;
+    // The hours count towards better jobs and the milestones' bonuses (a long gap between steps as
+    // no more than the idle stretches a shift allows).
+    if (worked) shift.worked = (shift.worked || 0) + span;
+    if (worked) this.workedTime(p, Math.min(span, every * this.R.work_tasks.idle_windows_to_dismiss));
     if (final) { p.clocked = null; if (sentHome) { p.sent_home = this.now; this.log("sent_home", { player: p.id }); } }
     if (gross <= 0) return null;
     const year = this.time.year;
@@ -313,6 +322,7 @@ export class CityWorld {
       { kind: "wage", memo: `${p.job.title}, ${(span / 60_000).toFixed(0)} min`, at: this.now });
     if (fee) { p.job.fee_due.left -= fee; if (p.job.fee_due.left <= 0) delete p.job.fee_due; }
     p.ytd.wages += gross; p.ytd.withheld += w.total;
+    shift.net = (shift.net || 0) + w.net - fee;
     this.log("paid", { player: p.id, gross, net: w.net, where: here.name });
     return { gross, ...w };
   }
@@ -1782,6 +1792,7 @@ export class CityWorld {
   nextTask(p) {
     const c = p.clocked;
     if (!c || c.task || this.now < (c.next_task || 0)) return;
+    if (c.portal) return;   // (in the kitchen or the bay, the game is the work: careers.mjs)
     const n = (c.tasks_total || 0) + (c.skipped || 0);
     const t = shiftTask(this.R, p.job.role, (hash(`${p.id}:${c.since}:${n}`) % 1000) / 1000);
     const spot = c.spots?.[t.where] || c.spots?.counter || null;
@@ -2119,7 +2130,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS]);
+  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
@@ -2145,6 +2156,8 @@ installInjury(CityWorld, CityError);
 installRefuse(CityWorld, CityError, { things: (w) => (w._things ||= new Things(w.R, { seed: w.seed })) });
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).
 installFavours(CityWorld, CityError);
+//: Working lives: hours, ladders, milestones, in at the door as an employee (careers.mjs).
+installCareers(CityWorld, CityError);
 
 function take(inv, item, n) { inv[item] = (inv[item] || 0) - n; if (inv[item] <= 0) delete inv[item]; }
 //: The hands let go of what is no longer carried.

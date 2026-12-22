@@ -9,7 +9,7 @@ threads rather than new systems.
   - A thread has members (a list of players, or everyone) and messages.
   - A message may carry choices. Each member answers a choice once. A choice can only run world actions from a short allow-list:
     - `vote`, `pay_bill`, `contest`, `add_friend`;
-    - interview answers, lawyer questions, jury replies, asking the cab to wait.
+    - lawyer questions, jury replies, asking the cab to wait.
   - NPC and system text comes from `rules.json` `messages`, never from a client. A player can write only plain text (at most 500 characters) in player and NPC threads.
 - **Hooks:** `installMessages()` wraps the world's methods that "speak", so the rest of the world does not know messages exist. It wraps:
   - `step`;
@@ -27,7 +27,7 @@ threads rather than new systems.
 | Tab | Threads |
 |---|---|
 | **Players** | Direct messages. Groups of friends that you make, add to and leave. The **neighbours' group**: everyone whose home is in the same neighbourhood, joined and left automatically. The **Kerbside council**: everyone in the city. |
-| **NPC** | **Lawyer:** taken on with odds, two updates chosen by how the evidence looks, the day before, the hour before, then the verdict. Each case together and each thank-you builds rapport, which brings a warmer hello and up to 15% off. **Interviewer:** 2–3 questions answered from choices, then a decision 15 minutes later. If hired, the same thread becomes **Boss** (shift reminders, a note after a late start, promotions), and **Former boss** after the job ends. **Cab driver:** on the way, at the kerb, and about to leave; asked once, the driver waits a minute more. |
+| **NPC** | **Lawyer:** taken on with odds, two updates chosen by how the evidence looks, the day before, the hour before, then the verdict. Each case together and each thank-you builds rapport, which brings a warmer hello and up to 15% off. **Boss:** from the first day of a job: a welcome, shift reminders, a note after a late start, promotions and milestones of hours; **Former boss** after the job ends. (There were interviews until [150](150-portal-jobs.md).) **Cab driver:** on the way, at the kerb, and about to leave; asked once, the driver waits a minute more. |
 | **System** | **Kerbside today:** a digest at the turn of each day (measures, hires, court decisions, fines, crashes and so on). **City Hall:** each measure, with Vote yes / Vote no in the message, and the result. **Notices:** fines and bills you can pay or contest from the message, late penalties, summonses, court decisions, and **jury duty**. |
 
 ## Jury duty

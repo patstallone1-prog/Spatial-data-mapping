@@ -63,14 +63,14 @@ test("a service booked online is paid at its own price and had at the place", ()
   assert.ok(w.submit("ana", "buy", { item: "glasses", place: optician }).ok);
 });
 
-test("the Shop lists services and jobs; a shop's panel points there; work is on the to-do list", () => {
-  assert.ok(VIEW.includes('["services", "Services"], ["jobs", "Jobs"]'));
+test("the Shop lists services, the phone the openings; a shop's panel points there; work is on the to-do list", () => {
+  assert.ok(VIEW.includes('["services", "Services"], ["business", "Business"]'), "no Jobs tab in the Shop");
   assert.ok(VIEW.includes('send("book_service", { item: id, place: placeArg(pl) })'));
-  assert.ok(VIEW.includes('send("apply_job", { role, place: placeArg(pl) })'), "applying opens an interview in Messages");
+  assert.ok(VIEW.includes('act("Jobs", () => jobsPhone())') && VIEW.includes('send("start_work", { place: placeArg(place)'), "nobody applies: you go in and start (docs/150)");
   // A shop's own panel lists goods -- but for a shop you walk round, whose goods are on its shelves (shop-floor.mjs).
   assert.ok(VIEW.includes("store0.items.filter((id) => !R.items[id].service && !walkedHere)"), "a shop's own panel lists goods");
   assert.ok(VIEW.includes("Go to work: ${p.job.title}") && VIEW.includes('"Clock in: you are at work"'));
-  assert.ok(VIEW.includes('label: `Clock in: ${p.job.title}`, key: "", run: workKey'), "clock in on the action bar");
+  assert.ok(VIEW.includes('`Clock in: ${p.job.title}`, key: "", run: workKey'), "clock in on the action bar");
 });
 
 // A two-lane-each-way avenue running north (-z), a left turn onto a cross street at z = -200.

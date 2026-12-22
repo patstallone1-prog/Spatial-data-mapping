@@ -87,6 +87,9 @@ export const BIN_START = {
   ...Object.fromEntries(Object.keys(MOUNTS).map((site) => ["mount:" + site, 12])),
 };
 export const SHOP_LIMIT = 350;
+//: What marks a driver the world itself sent in (careers.mjs cmd_workshop_walk_in): a symbol, which
+//: no command from a page can carry.
+export const WALK_IN = Symbol("walk-in");
 export function isWorkshop(R, place, business) {
   return (
     ["auto_parts", "fuel"].includes(business?.kind) ||
@@ -170,7 +173,7 @@ export function installWorkshop(World, CityError) {
     if (visitor) {
       if (
         !staff ||
-        !/^(npc:.+:\d+|visitor:\d+)$/.test(visitor.id) ||
+        !(/^(npc:.+:\d+|visitor:\d+)$/.test(visitor.id) || visitor.door === WALK_IN) ||
         vehicle !== "veh:" + visitor.id ||
         visitor.vehicle !== vehicle ||
         visitor.plate !== plateOf(visitor.id) ||

@@ -20,7 +20,7 @@ and icons drawn for this game:
 | Maps | the district drawn from its own records; you; every task where it is; ways there with times; a taxi called and followed; Go | Apple Maps |
 | Shop | categories over a grid of photos; an item's page with its photo and name pinned at the top; Buy; other players' listings; Services; Homes; Sell | eBay |
 | Finances | net worth over time; the past month in and out by category; debts with the next payment and rates; bills and fines, each payable; credit score | a bank app |
-| Assets | what you own, with market value, price paid, upkeep, tax and change a year; your job; Jobs for you | — |
+| Assets | what you own, with market value, price paid, upkeep, tax and change a year; your job and hours; Jobs: who needs people now ([150](150-portal-jobs.md)) | — |
 | Settings | quality, frame rate, the camera, hints, the controls, the clock, sound, your account | iOS Settings |
 
 ## The play screen

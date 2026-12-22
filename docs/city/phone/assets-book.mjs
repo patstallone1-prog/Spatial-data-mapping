@@ -1,6 +1,5 @@
 // The Assets app's figures: every valuable thing you own with what it is worth now, what you paid,
-// what it costs to keep a year (and how much of that is tax), and how its value is moving; and the
-// Jobs tabs: your job, and the openings that suit you best with their pay, hours and what they ask.
+// what it costs to keep a year (and how much of that is tax), and how its value is moving.
 // Pure, from your status (world.mjs cmd_status) and the rules: tests/city_phone_assets.test.mjs.
 //
 // Only what the city really charges is counted as upkeep: a car's registration and licence fee
@@ -100,38 +99,5 @@ export function assetBook(R, st, { chain = ["city:san-francisco"], year = 2026, 
       change: -Math.round(it.price * n * 0.6 / life), changeShare: -1 / life, at: null });
   }
   out.sort((a, b) => b.value - a.value);
-  return out;
-}
-
-//: The openings that suit you, best first: [{role, title, pay, place, d, hours, days, needs: [text],
-//: fit: [text], score, yours}]. ``openings``: [{role, spec, pl, d, label}] (view.mjs onlineJobs);
-//: ``st``: your status (job, experience, record).
-export function recommendJobs(R, st, openings, { now = 0 } = {}) {
-  const L = R.business?.law || {}, checks = L.record_checks || { roles: [], charges: [] };
-  const since = now - (L.record_years || 7) * YEAR;
-  const conviction = (st.record || []).find((l) => (checks.charges || []).includes(l.charge) && l.at >= since);
-  const seen = new Set(), out = [];
-  for (const o of openings || []) {
-    const spec = o.spec || R.jobs?.roles?.[o.role] || {};
-    const shifts = (spec.shifts || []).map(([a, b]) => `${String(a % 24).padStart(2, "0")}:00–${String(b % 24).padStart(2, "0")}:00`).join(" or ") || "any time";
-    const needs = [`An interview in Messages (${R.messages?.interview?.asked ?? 3} questions)`];
-    const fit = [];
-    let score = (spec.pay || 0) / 100;
-    if ((checks.roles || []).includes(o.role)) {
-      needs.push(`A clean record: no ${checks.charges.join(" or ")} conviction in ${L.record_years || 7} years`);
-      if (conviction) { fit.push("Your record has a conviction this job checks for"); score -= 1000; }
-    }
-    if (/driver/.test(o.role)) needs.push("A driving licence: you drive the firm's vehicle");
-    const exp = st.experience?.[o.role] || 0;
-    if (exp > 0) { fit.push(`You have done this work before (${exp} shifts)`); score += 20 + exp; }
-    const yours = Boolean(st.job && st.job.role === o.role && String(st.job.place?.id) === String(o.pl?.id));
-    if (st.job && !yours && (spec.pay || 0) > (st.job.pay || 0)) { fit.push(`Pays more than your job (${spec.pay - st.job.pay > 0 ? "+" : ""}${Math.round((spec.pay - st.job.pay) / 100)} an hour)`); score += 10; }
-    score -= (o.d || 0) / 200;
-    const key = `${o.role}:${o.pl?.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ role: o.role, title: spec.title || o.role, pay: spec.pay || 0, place: o.pl, label: o.label, d: o.d || 0, hours: shifts, days: spec.days || "every day", needs, fit, score, yours });
-  }
-  out.sort((a, b) => Number(b.yours) - Number(a.yours) || b.score - a.score);
   return out;
 }
