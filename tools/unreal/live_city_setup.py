@@ -10,7 +10,7 @@ roster (characters_setup.py) walking with the walker's animation.
 This script, run in the editor:
 
 * imports the page's vehicle models (``live_models.json``, written by server/live/models.mjs from
-  docs/city/vehicles.mjs) into ``/Game/KerbsideRuntime/Live/<model>/`` -- each model's parts as
+  docs/city/vehicles.mjs) into ``/Game/KerbsideRuntime/Live/Full/<model>/`` -- each model's parts as
   separate static meshes, its vertex colours read by ``M_KerbsideLivePart`` (metal, rubber,
   trim and glass each its own instance) and its paint by ``M_KerbsideLiveCoat`` (the car's colour as custom primitive data 0-2);
 * writes ``[/Script/KerbsideWorld.KerbsideLiveCity]`` into the project's DefaultGame.ini (its own
@@ -48,6 +48,8 @@ PARTS = {
     "metal": (0.95, 0.30, 0.5, (0.62, 0.62, 0.63)),
     "tyre": (0.0, 0.93, 0.25, (0.80, 0.80, 0.80)),
     "glass": (0.0, 0.05, 0.75, None),
+    "lamp": (0.0, 0.08, 0.6, (1.0, 1.0, 1.0)),
+    "interior": (0.0, 0.80, 0.3, (1.0, 1.0, 1.0)),
     "trim": (0.0, 0.48, 0.45, (1.0, 1.0, 1.0)),
 }
 CAR_GLASS = (0.010, 0.013, 0.015)

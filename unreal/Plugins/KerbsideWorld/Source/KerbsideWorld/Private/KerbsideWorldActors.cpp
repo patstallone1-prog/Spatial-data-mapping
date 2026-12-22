@@ -167,6 +167,14 @@ float AKerbsideWalker::GripFor(float SurfaceFriction)
     return FMath::Clamp(SurfaceFriction / .7f, .2f, 1.3f);
 }
 
+float AKerbsideWalker::SoleCm(const USkeletalMesh* Body)
+{
+    // The app's people stand barefoot on zero, and their shoes go under it by the sole.
+    if (!Body) return 0.f;
+    const FBoxSphereBounds Bounds = Body->GetImportedBounds();
+    return FMath::Clamp(static_cast<float>(Bounds.BoxExtent.Z - Bounds.Origin.Z), 0.f, 8.f);
+}
+
 bool AKerbsideWalker::WearCharacter(int32 Index)
 {
     if (!Roster.IsValidIndex(Index)) return false;
@@ -186,6 +194,7 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
         // At the walker's own height, whatever the body was made at.
         const float Tall = Body->GetImportedBounds().BoxExtent.Z * 2.f;
         Own->SetRelativeScale3D(FVector(Clips.IsValid() && Tall > 120.f && Tall < 230.f ? 2.f * GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() / Tall : .97f));
+        Own->SetRelativeLocation(FVector(0.f, 0.f, SoleCm(Body) * Own->GetRelativeScale3D().Z - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
     }
     else if (UClass* Class = Cast<UClass>(Loaded))
     {
@@ -749,16 +758,15 @@ bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component,
         if (!Texture) return false;
     Component->RuntimeVirtualTextures.Reset();
     for (URuntimeVirtualTexture* Texture : Textures) Component->RuntimeVirtualTextures.Add(Texture);
-    // Exclusive: drawn in the main pass only when no volume renders the RVT, so paint still
-    // shows (as before) on a machine or scalability level without virtual texturing.
+    // Never, not Exclusive: Exclusive leaves the main pass only where a volume also sets "Hide
+    // Primitives", which none did, so every painted mesh was drawn a second time over the road: an
+    // opaque sheet, black between a crossing's bars and torn where it met the road's own copy.
+    // (The project always runs with r.VirtualTextures: install_runtime.py.)
     Component->VirtualTextureRenderPassType = bDrawInMainPass
-        ? ERuntimeVirtualTextureMainPassType::Always : ERuntimeVirtualTextureMainPassType::Exclusive;
+        ? ERuntimeVirtualTextureMainPassType::Always : ERuntimeVirtualTextureMainPassType::Never;
     // (UE 5.8 has no per-component RVT sort priority: the order primitives are written into a
     // runtime virtual texture is their translucency sort priority.)
     Component->SetTranslucentSortPriority(FMath::Clamp(Priority, 0, 127));
-    // Its rank, for its material: what it writes beside its colour, and takes no colour from below
-    // (ground_setup.py RANK_DATA).
-    Component->SetDefaultCustomPrimitiveDataFloat(0, static_cast<float>(FMath::Clamp(Priority, 0, 127)));
     Component->MarkRenderStateDirty();
     return true;
 }

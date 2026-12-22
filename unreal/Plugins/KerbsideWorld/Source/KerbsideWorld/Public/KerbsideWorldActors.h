@@ -102,6 +102,8 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Character") FString CharacterName;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Character") TObjectPtr<class UChildActorComponent> Appearance;
 
+    /** How far under its zero a body's shoes reach (cm): it is stood that much higher. */
+    static float SoleCm(const class USkeletalMesh* Body);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
@@ -247,7 +249,7 @@ public:
     /**
      * Ground and paint through the ground runtime virtual textures (tools/unreal/ground_setup.py).
      * Ground draws itself and writes into Textures (bDrawInMainPass); paint only writes into them,
-     * and is drawn as a mesh only where no RVT volume renders it. Priority is the page's depth
+     * and is never drawn as a mesh of its own. Priority is the page's depth
      * order (0 at the bottom), so paint lands over asphalt as the browser draws it, with no two
      * coplanar surfaces in the main pass to fight.
      */

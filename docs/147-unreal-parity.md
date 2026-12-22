@@ -13,10 +13,9 @@ stays the source: a fault that was the page's is fixed in the page, and both hav
 | Signs with no words, or cut wrong | Pictures with alpha went out as JPEG, which has none | PNG where the picture is cut or see-through, and sign atlases at 2048 px |
 | Crossing pads a flat yellow square, 3 cm over the ramp | A mesh of its own | Part of the ground's surface, its domes drawn as relief |
 | Lamp posts, tree grates and drain covers white | "street", "tree_grate" and "waterworks" have "tree" and "water" in them, and those were left to other materials | Matched by the name's first word (`surfaces_setup.kept`) |
-
 | A black hole along the kerbs | The page draws a gutter's pan from under the road by a trick of its shader, and Unreal has no such shader: only the pan's edge showed | The exporter lays what is sunken flush (`kbSink`, `sunken`) |
-| The road's black on the walk's edge, and the walk's grey on the road | The ground's virtual texture is one picture from above, and two grounds at one height wrote it in no order | Each writes its **rank** with its colour, and takes colour only from what ranks above it: paint on a road, a tree's pit in a walk (`ground_setup.py` `GROUND_HLSL`) |
-| A torn white edge at a crossing's end | Its paint by a kerb was cut off triangle by triangle and drawn as a mesh of its own | It stays in the ground's texture; only paint over other paint (a bridge over a street) is kept apart |
+| Black between a crossing's bars, and paint like a sheet laid over the road | Two faults. Every marking was drawn twice, once in the ground's virtual texture and once as a mesh of its own (`Exclusive` hides it only where a volume also says so). And the texture never held the road: the ground is Nanite, and in 5.8 a Nanite mesh writes nothing into a runtime virtual texture, so where a marking had no paint the black of an empty texel was taken for asphalt | Paint is never drawn but into the texture (`Never`). The texture is paint alone, with how much of it there is, and the ground lays it over its own colour by that (`GROUND_HLSL`) |
+| A torn edge on lines, letters and a crossing's end | The height that keeps a deck from wearing the street's paint has texels of 5 cm: at a line's edge one is half empty. A crossing also floats 6 cm, the most the ground allowed | The nearest of five heights is taken, and paint writes the height of the ground it lies on (`FloatCm`) |
 | Black steel frames hanging over junctions | They are where trolley wires cross, and the wires, being lines, were not sent | The wires go too, 26 mm thick (`wireGeometry`) |
 | Shop signs Unreal could not draw | Taken for glass because their name has "storefront" in it | Cut out by their pictures, as signs |
 
@@ -45,8 +44,9 @@ road beside a white walk under lime trees. The masters bring each to what the re
 (asphalt about 5%, concrete a third, worn paint 65%, a leaf 7%; `ALBEDO`, `LEAF_HLSL`).
 
 A vehicle's parts are metal, rubber, trim, dark glass and paint under a clear coat (`PARTS` in
-`live_city_setup.py`), and it is drawn whole: Unreal's own cut-down copy of it had wheels of a dozen
-sides.
+`live_city_setup.py`), and it is drawn from the page's full model, the one a player drives: the
+page's traffic copies are cut to a seventh and crack along their panels, and Nanite thins a far car
+by itself.
 
 ## People
 
@@ -55,7 +55,12 @@ do for itself (`material_flags.py` marks every master), and the clothes put on t
 saved -- a commandlet marks nothing as changed, and Unreal saves only what is. Everything a setup
 script changes is now saved whether marked or not, and the import stops if anyone is left bare. They slid because a body took one clip or
 none: `UKerbsideGaitAnim` blends the body's own idle, walk and run by the pace it really goes at.
-The player is one of them; a MetaHuman follows a mannequin that has a pose to follow.
+Most had no head, hair or shoes: a body shape that leaves a part as it was is written as a list of
+zeros with no data, and Unreal's importer drops the part it is on with only a warning. The shapes are
+not drawn in Unreal, so they are left out, and the import stops if a part is missing. Skin under
+clothes is cut away as the page's shader hides it (`cutCovered`), shoes stand on the ground and not in
+it (`SoleCm`), the ground is felt for every short pace, and a body is imported again when its outfit
+changes. The player is one of them; a MetaHuman follows a mannequin that has a pose to follow.
 
 ## The living city's ground
 

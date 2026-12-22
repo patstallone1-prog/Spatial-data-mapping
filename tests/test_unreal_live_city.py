@@ -186,7 +186,7 @@ def test_each_part_of_a_vehicle_wears_what_it_is_made_of(monkeypatch, tmp_path):
     got = setup.import_model(entry, {k: k.upper() for k in setup.PARTS}, "PAINT")
     task = imported["tasks"][0]
     # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
-    assert task.filename.endswith(("docs/city/models/cars/civic-npc.glb", "build/unreal-models/civic-npc.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
+    assert task.filename.endswith(("docs/city/models/cars/civic-full.glb", "build/unreal-models/civic-full.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}

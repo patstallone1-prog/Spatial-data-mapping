@@ -192,6 +192,8 @@ private:
     UPROPERTY(Transient) TArray<FKerbsideGaitClips> WearClips;
     /** Each body's own height, cm (its bounds), so a person is scaled to their own height. */
     TArray<float> WearHeight;
+    //: How far each body\'s shoes reach below its zero (cm).
+    TArray<float> WearSole;
     /** Per pooled person: which body. */
     TArray<int32> NpcWear;
     UPROPERTY(Transient) TObjectPtr<UClass> AnimClass = nullptr;

@@ -3,6 +3,7 @@
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,8 +28,9 @@ namespace
     const TCHAR* WalkerSection = TEXT("/Script/KerbsideWorld.KerbsideWalker");
     //: The roster's people are about this tall (cm); a person of the city is scaled to their own height.
     constexpr float RosterHeightCm = 178.f;
-    //: Re-trace the ground under someone once they have gone this far (cm).
-    constexpr float RetraceCm = 120.f;
+    //: Re-trace the ground under someone once they have gone this far (cm): a short pace. At 120 a
+    //: walker up a kerb or a sloping block went in to the ankles.
+    constexpr float RetraceCm = 30.f;
     //: A gap between snapshots longer than this (s) is not eased over: they are put where they are.
     constexpr double SnapAfter = .6;
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
@@ -183,7 +185,7 @@ void AKerbsideLiveCity::LoadAssets()
     for (const FSoftObjectPath& P : PeopleMeshes) Paths.Add(P.ToString());
     if (Paths.Num() == 0 && GConfig) GConfig->GetArray(WalkerSection, TEXT("Roster"), Paths, GGameIni);
     Wearable.Reset(); WearableF.Reset(); WearableM.Reset();
-    WearClips.Reset(); WearHeight.Reset();
+    WearClips.Reset(); WearHeight.Reset(); WearSole.Reset();
     for (const FString& P : Paths)
     {
         USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
@@ -195,6 +197,7 @@ void AKerbsideLiveCity::LoadAssets()
         WearClips.Add(FKerbsideGaitClips::Beside(Mesh));
         const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
         WearHeight.Add(Tall > 50.f && Tall < 260.f ? Tall : RosterHeightCm);
+        WearSole.Add(AKerbsideWalker::SoleCm(Mesh));
     }
     FString Anim = PeopleAnimation.ToString();
     if (Anim.IsEmpty() && GConfig) GConfig->GetString(WalkerSection, TEXT("Animation"), Anim, GGameIni);
@@ -658,6 +661,7 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
         const bool Own = WearClips.IsValidIndex(Index) && WearClips[Index].IsValid();
         // The app's crowd walks on its own clips (Pace); a mannequin on the animation Blueprint.
         Body->SetRelativeRotation(FRotator(0.f, Own ? CrowdYawOffset : PersonYawOffset, 0.f));
+        Body->SetRelativeLocation(FVector(0.f, 0.f, (WearSole.IsValidIndex(Index) ? WearSole[Index] : 0.f) - Npc->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
         if (Own)
         {
             Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass());

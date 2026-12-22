@@ -12,8 +12,8 @@ next to Unreal in a Node "sidecar", and Unreal draws what the sidecar reports.
 | `server/live/sim.mjs` | `view.mjs`'s frame without the drawing. It runs `fleet.mjs` `Roster`, `City` and `Drivers`, with the page's roster seed (`sf-corridor`), so the people are the page's own: the same names, homes and days. Their homes are housed in a ring round the player. `transit.mjs` buses run on Muni's timetable, and `service-traffic.mjs` holds them behind whatever is ahead of them. It also has the turn law and the lane gate. Everything runs on the game clock (`clock.mjs`: 48 minutes of day and 24 of night). |
 | `server/live/economy.mjs` | The city server's own `CityAuthority` (doc 45), running in the same process on a file store (`server/live/state/`). It is a separate world (`kerbside-unreal`) with its own randomly generated secret and device key. Every command passes through the server's guard, its canon and `CityWorld`. |
 | `server/live/serve.mjs` | The HTTP door (see below). |
-| `server/live/models.mjs` → `tools/unreal/live_models.json` | Every vehicle body the page can draw (`vehicles.mjs bodyOf`, traffic tier), together with its GLB, kinds, size, materials and paint slot. |
-| `tools/unreal/live_city_setup.py` | Editor script: imports those GLBs into `/Game/KerbsideRuntime/Live/<model>/`, writes `[/Script/KerbsideWorld.KerbsideLiveCity]` into its own managed block in `DefaultGame.ini`, and provides `place_live_city(world)`. |
+| `server/live/models.mjs` → `tools/unreal/live_models.json` | Every vehicle body the page can draw (`vehicles.mjs bodyOf`, full tier), together with its GLB, kinds, size, materials and paint slot. |
+| `tools/unreal/live_city_setup.py` | Editor script: imports those GLBs into `/Game/KerbsideRuntime/Live/Full/<model>/`, writes `[/Script/KerbsideWorld.KerbsideLiveCity]` into its own managed block in `DefaultGame.ini`, and provides `place_live_city(world)`. |
 | `KerbsideLiveCity.h/.cpp` (plugin) | `AKerbsideLiveCity`: polls the sidecar, keeps pools of vehicles and people, and starts the sidecar if nothing answers. |
 
 ## The door

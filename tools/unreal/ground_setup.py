@@ -5,16 +5,19 @@ with the GPU's depth bias, which glTF cannot carry. The exporter (ground_layers.
 surface's role and depth order into the manifest (``ground_layers``); this makes what Unreal
 needs for them, once, under /Game/KerbsideRuntime/Ground, and dresses each city mesh:
 
-* ``RVT_KerbsideGround`` (colour and roughness) and ``RVT_KerbsideGroundHeight`` (height), and
-  one volume of each over the city, always loaded;
-* ``M_KerbsideGround5``: ground writes its own colour, facing and height into them, then draws the
-  composited RVT texel wherever it faces up, sits at the height the RVT holds, and is not
-  stacked (vertex alpha 1). Kerb faces, places under a freeway and anything a few centimetres
-  off the RVT's height draw their own colour. Two ground meshes within a few centimetres of each
-  other show the very same texel, so any fight between them cannot be seen;
-* ``M_KerbsidePaint5``: paint (and a crossing's pads, set flush in their ramps) writes its colour, opacity and height into the RVTs in the page's
-  depth order and is not a surface of its own in the main pass. Writing its height keeps a
-  line that runs under a kerb from showing on the kerb's top.
+* ``RVT_KerbsideGroundRanked`` (the paint: its colour, facing, roughness and how much of it there
+  is) and ``RVT_KerbsideGroundHeight`` (the height of the ground it lies on), and one volume of each
+  over the city, always loaded;
+* ``M_KerbsidePaint6``: paint (and a crossing's pads, set flush in their ramps) writes itself into
+  them in the page's depth order, and is never drawn as a mesh of its own;
+* ``M_KerbsideGround6``: ground draws its own colour, and over it the paint the textures hold
+  wherever it faces up at the height that paint lies at. Kerb faces, a deck over a painted road and
+  a walk beside a line keep their own colour.
+
+The textures hold paint alone. Ground does not write into them: it is Nanite, and in UE 5.8 a Nanite
+mesh writes nothing into a runtime virtual texture (Nanite::FSceneProxyBase::
+DrawStaticElementsInternal is empty). An earlier material took a texel for the road's with the paint
+on it, and drew the black of an empty one between a crossing's bars.
 
 Paint that is stacked or does not face up arrives as ``<surface>:geometry`` and is drawn as the
 mesh it always was. Nothing here moves a vertex or a collider.
@@ -44,15 +47,19 @@ RVT_COLOUR = "RVT_KerbsideGroundRanked"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
 # (Each change of what a master draws takes a new name, or a project keeps its older one. 4: the
 # photographs' relief, the asphalt's stones, paint peeling in flakes, the crossing pads' domes.
-# 5: what lies on what, by rank; asphalt, concrete and paint as light as they are.)
-GROUND_MASTER = "M_KerbsideGround5"
-PAINT_MASTER = "M_KerbsidePaint5"
-#: The virtual texture is one picture from above, and two grounds at one height wrote into it in no
-#: order: the road's black came up on the walk's edge beside it. Each writes its rank with its colour
-#: (its sort priority, over RANK_SCALE, in the texture's specular), and a ground takes the texture's
-#: colour only from what ranks above it (paint, a tree's pit in the walk); its own is its own.
-RANK_SCALE = 32.0
-RANK_DATA = 0        # custom primitive data (ConfigureGroundLayer)
+# 5: asphalt, concrete and paint as light as they are. 6: the textures are paint over nothing.)
+GROUND_MASTER = "M_KerbsideGround6"
+PAINT_MASTER = "M_KerbsidePaint6"
+#: How much paint a texel holds, in the colour texture's specular: paint writes 1 by its opacity over
+#: what the engine clears an empty texel to (FClearValueBinding::DefaultNormal8Bit; its colour is 0,
+#: so what is read is the paint's colour already times its share).
+EMPTY = round(128.0 / 255.0, 5)
+#: How far over its ground the page floats a paint (cm), so its picture does not fight the road's: a
+#: crossing 6, any other 3. It writes the height of the ground it lies on, not its own: at 6 a crossing
+#: stood at the very edge of what a ground takes (HEIGHT_MATCH_CM), and tore wherever the road dipped.
+FLOAT_DATA = 0        # custom primitive data
+FLOAT_CM = 3.0
+FLOATS_CM = {"crossing": 6.0, "crossing_edges": 6.0}
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
@@ -323,25 +330,33 @@ NANITE_POSITION_PRECISION = 5
 #: ground_blend() below, which the tests check.
 GROUND_HLSL = f"""
 float up = saturate((abs(Nz) - {UP_MIN}) / {UP_FADE});
-float match = 1.0 - saturate((abs(Z - RvtHeight) - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM});
-float use = up * match * smoothstep(0.3, 0.8, RvtRank * {RANK_SCALE} - Rank);
-NormalOut = normalize(lerp(OwnNormal, RvtNormal, use));
-return float4(lerp(Own, Rvt, use), lerp(OwnRough, RvtRough, use));
+// The nearest of five heights round here: a texel of it ({HEIGHT_TEXEL_CM} cm) at a line's edge is half
+// empty, and one alone ate the edge off every line and letter.
+float off = min(abs(Z - H0), min(min(abs(Z - H1), abs(Z - H2)), min(abs(Z - H3), abs(Z - H4))));
+float over = up * (1.0 - saturate((off - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM}));
+float paint = saturate((Held - {EMPTY}) / (1.0 - {EMPTY}));
+float share = over * paint;
+NormalOut = normalize(lerp(OwnNormal, RvtNormal, share));
+float rough = OwnRough * (1.0 - share) + over * max(RvtRough - {EMPTY} * (1.0 - paint), 0.0);
+return float4(Own * (1.0 - share) + Rvt * over, saturate(rough));
 """
 
+#: Where the four heights beside a point are read: a texel out, or a pixel's width where that is more.
+BESIDE_HLSL = f"return max({HEIGHT_TEXEL_CM}, 0.75 * max(length(ddx(W.xy)), length(ddy(W.xy))));"
 
-def enabled() -> bool:
-    return os.environ.get("KERBSIDE_GROUND_RVT", "1") != "0"
 
-
-def ground_blend(own, rvt, own_rough, rvt_rough, z, rvt_height, nz, rank, rvt_rank):
-    """GROUND_HLSL in Python: (colour, roughness) a ground pixel draws."""
+def ground_blend(own, paint, own_rough, paint_rough, z, heights, nz, opacity):
+    """GROUND_HLSL in Python: (colour, roughness) a ground pixel draws under paint of ``opacity``,
+    read as the texture holds it (its colour and roughness over an empty texel's)."""
     sat = lambda v: max(0.0, min(1.0, v))  # noqa: E731
+    rvt = tuple(c * opacity for c in paint)
+    rvt_rough, held = (paint_rough * opacity + EMPTY * (1 - opacity)), opacity + EMPTY * (1 - opacity)
     up = sat((abs(nz) - UP_MIN) / UP_FADE)
-    match = 1.0 - sat((abs(z - rvt_height) - HEIGHT_MATCH_CM) / HEIGHT_FADE_CM)
-    over = sat((rvt_rank - rank - 0.3) / 0.5)
-    use = up * match * over * over * (3.0 - 2.0 * over)
-    return tuple(o + (r - o) * use for o, r in zip(own, rvt, strict=True)), own_rough + (rvt_rough - own_rough) * use
+    over = up * (1.0 - sat((min(abs(z - h) for h in heights) - HEIGHT_MATCH_CM) / HEIGHT_FADE_CM))
+    there = sat((held - EMPTY) / (1.0 - EMPTY))
+    share = over * there
+    rough = own_rough * (1 - share) + over * max(rvt_rough - EMPTY * (1 - there), 0.0)
+    return tuple(o * (1 - share) + r * over for o, r in zip(own, rvt, strict=True)), sat(rough)
 
 
 def layers(manifest: dict) -> dict | None:
@@ -420,6 +435,12 @@ def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id:
     if archetype_id in FOLIAGE_ARCHETYPES and os.environ.get("KERBSIDE_NANITE_FOLIAGE", "1") != "0":
         return True
     return None
+
+
+def seen_through(mesh) -> bool:
+    """Whether any of a mesh's materials is translucent."""
+    slots = (slot.get_editor_property("material_interface") for slot in mesh.get_editor_property("static_materials"))
+    return any(m is not None and "TRANSLUCENT" in str(m.get_blend_mode()).upper() for m in slots)
 
 
 def preserve_area(archetype_ids: list[str]) -> bool:
@@ -560,25 +581,28 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     for channel, on in (("r", False), ("g", False), ("b", True), ("a", False)):
         _set(z, channel, on)
     mel.connect_material_expressions(where, "", z, "")
-    # Into the RVTs: colour, roughness, height, and (paint) its opacity; ground's alpha is 1
-    # where it writes and 0 where it is stacked.
-    out = X(unreal.MaterialExpressionRuntimeVirtualTextureOutput, -400, 400)
-    mel.connect_material_expressions(shade, "", out, "BaseColor")
-    mel.connect_material_expressions(grain, "RoughOut", out, "Roughness")
-    mel.connect_material_expressions(grain, "NormalOut", out, "Normal")
-    mel.connect_material_expressions(z, "", out, "WorldHeight")
-    rank = X(unreal.MaterialExpressionScalarParameter, -900, 620)
-    _set(rank, "parameter_name", "Rank")
-    _set(rank, "use_custom_primitive_data", True)
-    _set(rank, "primitive_data_index", RANK_DATA)
-    share = X(unreal.MaterialExpressionMultiply, -650, 620)
-    _set(share, "const_b", 1.0 / RANK_SCALE)
-    mel.connect_material_expressions(rank, "", share, "A")
-    if not mel.connect_material_expressions(share, "", out, "Specular"):
-        raise RuntimeError(f"{name}: the rank did not connect")
-    mel.connect_material_expressions(grain if paint else cut, "AlphaOut" if paint else "", out, "Opacity")
     if paint:
-        # Seen only where no RVT volume draws the paint (Exclusive): as the mesh it was.
+        # Into the RVTs: its colour, facing, roughness and height, by its opacity.
+        out = X(unreal.MaterialExpressionRuntimeVirtualTextureOutput, -400, 400)
+        mel.connect_material_expressions(shade, "", out, "BaseColor")
+        mel.connect_material_expressions(grain, "RoughOut", out, "Roughness")
+        mel.connect_material_expressions(grain, "NormalOut", out, "Normal")
+        mel.connect_material_expressions(grain, "AlphaOut", out, "Opacity")
+        floats = X(unreal.MaterialExpressionScalarParameter, -1000, 320)
+        _set(floats, "parameter_name", "FloatCm")
+        _set(floats, "default_value", FLOAT_CM)
+        _set(floats, "use_custom_primitive_data", True)
+        _set(floats, "primitive_data_index", FLOAT_DATA)
+        lies = X(unreal.MaterialExpressionSubtract, -700, 280)
+        mel.connect_material_expressions(z, "", lies, "A")
+        mel.connect_material_expressions(floats, "", lies, "B")
+        mel.connect_material_expressions(lies, "", out, "WorldHeight")
+        there = X(unreal.MaterialExpressionConstant, -650, 620)
+        _set(there, "r", 1.0)
+        if not mel.connect_material_expressions(there, "", out, "Specular"):
+            raise RuntimeError(f"{name}: the paint's share did not connect")
+    if paint:
+        # (Only an editor preview shows these: the paint is never drawn but into the RVTs.)
         mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(grain, "RoughOut", unreal.MaterialProperty.MP_ROUGHNESS)
         mel.connect_material_property(grain, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
@@ -587,9 +611,31 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         sample = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, -500)
         _set(sample, "virtual_texture", textures["colour"])
         _set(sample, "material_type", kinds.BASE_COLOR_NORMAL_SPECULAR)
-        height = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, -260)
-        _set(height, "virtual_texture", textures["height"])
-        _set(height, "material_type", kinds.WORLD_HEIGHT)
+        beside = X(unreal.MaterialExpressionCustom, -1200, 900)
+        _set(beside, "code", BESIDE_HLSL)
+        _set(beside, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", "W")
+        _set(beside, "inputs", [ci])
+        mel.connect_material_expressions(where, "", beside, "W")
+        heights = []
+        for i, (dx, dy) in enumerate(((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
+            height = X(unreal.MaterialExpressionRuntimeVirtualTextureSample, -900, 700 + 220 * i)
+            _set(height, "virtual_texture", textures["height"])
+            _set(height, "material_type", kinds.WORLD_HEIGHT)
+            if i:
+                way = X(unreal.MaterialExpressionConstant3Vector, -1500, 700 + 220 * i)
+                _set(way, "constant", unreal.LinearColor(dx, dy, 0, 0))
+                step = X(unreal.MaterialExpressionMultiply, -1300, 700 + 220 * i)
+                mel.connect_material_expressions(way, "", step, "A")
+                mel.connect_material_expressions(beside, "", step, "B")
+                there = X(unreal.MaterialExpressionAdd, -1100, 700 + 220 * i)
+                mel.connect_material_expressions(where, "", there, "A")
+                mel.connect_material_expressions(step, "", there, "B")
+                if not any(mel.connect_material_expressions(there, "", height, pin)
+                           for pin in ("World Position", "WorldPosition", "World Position (Absolute)")):
+                    raise RuntimeError(f"{name}: height {i} did not connect")
+            heights.append(height)
         normal = X(unreal.MaterialExpressionVertexNormalWS, -1200, 360)
         nz = X(unreal.MaterialExpressionComponentMask, -1000, 360)
         for channel, on in (("r", False), ("g", False), ("b", True), ("a", False)):
@@ -598,12 +644,12 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         custom = X(unreal.MaterialExpressionCustom, -600, -300)
         _set(custom, "code", GROUND_HLSL)
         _set(custom, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-        _set(custom, "description", "Kerbside ground: own colour or the ground RVT")
+        _set(custom, "description", "Kerbside ground: its own colour, and the paint on it")
         normal_out = unreal.CustomOutput()
         _set(normal_out, "output_name", "NormalOut")
         _set(normal_out, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
         _set(custom, "additional_outputs", [normal_out])
-        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "RvtHeight", "Nz", "Rank", "RvtRank", "OwnNormal", "RvtNormal"]
+        names = ["Own", "Rvt", "OwnRough", "RvtRough", "Z", "Nz", "Held", "OwnNormal", "RvtNormal", "H0", "H1", "H2", "H3", "H4"]
         inputs = []
         for n in names:
             ci = unreal.CustomInput()
@@ -612,8 +658,9 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         _set(custom, "inputs", inputs)
         for source, pin, name_ in ((shade, "", "Own"), (sample, "BaseColor", "Rvt"), (grain, "RoughOut", "OwnRough"),
                                    (grain, "NormalOut", "OwnNormal"), (sample, "Normal", "RvtNormal"),
-                                   (sample, "Roughness", "RvtRough"), (z, "", "Z"), (height, "WorldHeight", "RvtHeight"),
-                                   (nz, "", "Nz"), (rank, "", "Rank"), (sample, "Specular", "RvtRank")):
+                                   (sample, "Roughness", "RvtRough"), (z, "", "Z"),
+                                   (nz, "", "Nz"), (sample, "Specular", "Held"),
+                                   *((h, "WorldHeight", f"H{i}") for i, h in enumerate(heights))):
             if not mel.connect_material_expressions(source, pin, custom, name_):
                 raise RuntimeError(f"{name}: {name_} did not connect")
         rgb = X(unreal.MaterialExpressionComponentMask, -350, -320)
@@ -699,7 +746,7 @@ class Ground:
         # Their relief, the same pictures the walls' photographs have (skins.py).
         reliefs = skins.ensure_pictures([("near", f"{v[0]}-normal.jpg") for v in NEAR_KINDS.values()], flat=True)
         self.bumps = {file[: -len("-normal.jpg")]: texture for (_, file), texture in reliefs.items()}
-        self.counts = {"ground_meshes": 0, "ground_non_writer_meshes": 0, "paint_meshes": 0, "paint_geometry_meshes": 0,
+        self.counts = {"ground_meshes": 0, "paint_meshes": 0, "paint_geometry_meshes": 0,
                        "nanite_on": 0, "nanite_off": 0, "nanite_as_imported": 0}
         if not self.layers:
             return
@@ -717,6 +764,8 @@ class Ground:
         """Before ConfigureWorldMesh: Nanite on, off or as imported, by what the surface is."""
         decisions = {nanite_policy(s, role(s, self.layers)[0], blocking, a) for s, a in zip(surfaces, archetype_ids, strict=True)}
         decision = False if False in decisions else True if True in decisions else None
+        if decision is not False and seen_through(mesh):
+            decision = False      # (a sign cut from a picture: Nanite draws nothing see-through)
         if decision is None:
             self.counts["nanite_as_imported"] += 1
             return
@@ -726,12 +775,8 @@ class Ground:
         self.counts["nanite_on" if decision else "nanite_off"] += 1
 
     def dress(self, component, surfaces: list[str], tile: dict) -> str | None:
-        """Ground or paint material and RVT settings on one city mesh; returns its layer.
-
-        Ground the exporter found mostly covered in this tile (a tunnel: ``rvt_non_writers``)
-        takes the ground material but writes nothing into the RVT, so its colour and height
-        never land under the street above it.
-        """
+        """Ground or paint material on one city mesh, and paint's place in the RVTs; returns its
+        layer."""
         if not self.layers:
             return None
         found = {role(s, self.layers) for s in surfaces}
@@ -742,17 +787,15 @@ class Ground:
             self.counts["paint_geometry_meshes"] += 1
         if layer is None:
             return None
-        writes = not (layer == "ground" and set(surfaces) & set(tile.get("rvt_non_writers") or []))
-        textures = [self.textures["colour"], self.textures["height"]]
-        if writes and not unreal.KerbsideWorldLibrary.configure_ground_layer(component, textures, layer == "ground", priority):
+        if layer == "paint" and not unreal.KerbsideWorldLibrary.configure_ground_layer(
+                component, [self.textures["colour"], self.textures["height"]], False, priority):
             raise RuntimeError(f"RVT setup failed for {component.get_name()}")
-        if not writes:
-            self.counts["ground_non_writer_meshes"] += 1
         master = self.ground if layer == "ground" else self.paint
         for i, surface in enumerate(surfaces):
             component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface)))
         if layer == "paint":
             component.set_cast_shadow(False)
+            component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
         self.counts[f"{layer}_meshes"] += 1
         return layer
 

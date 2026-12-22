@@ -13,6 +13,7 @@ Run in the editor:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -38,6 +39,8 @@ PARTS = {
     "cloth": (False, True, 0.86, 0.25, 0.35),    # a nap that catches the light edge-on
     "shoes": (False, True, 0.5, 0.45, 0.0),
 }
+#: The outfit file a body was imported from (its fingerprint), kept on the body.
+SOURCE_TAG = "KerbsideOutfit"
 #: Which kind an outfit's material is, by the part its name starts with (build_crowd_outfits.mjs).
 PART_OF = {"skin": "skin", "head": "skin", "mouth": "skin", "eyes": "eyes", "hair": "hair", "eyebrows": "hair",
            "facial_hair": "hair", "shoes": "shoes"}
@@ -158,18 +161,19 @@ def dress_person(mesh, name: str) -> int:
         label = was.get_name()
         path = f"{LOOKS}/MI_{name}_{label}".replace("-", "_")
         mi = _load(path)
+        vectors = _values(was, "vector_parameter_values")
+        tint = vectors.get(pick(list(vectors), TINT_NAMES) or "")
         if not mi:
-            vectors = _values(was, "vector_parameter_values")
-            tint = vectors.get(pick(list(vectors), TINT_NAMES) or "")
             mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
                 path.rsplit("/", 1)[1], LOOKS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
             mel.set_material_instance_parent(mi, part_master(part_kind(label)))
-            picture = picture_of(was)
-            if picture:
-                mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
-            if tint is not None:
-                mel.set_material_instance_vector_parameter_value(mi, "Tint", tint)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+        # (Every time: one kept from an older outfit has that one's colour, and a picture since gone.)
+        picture = picture_of(was)
+        if picture:
+            mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
+        if tint is not None:
+            mel.set_material_instance_vector_parameter_value(mi, "Tint", tint)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         slot.set_editor_property("material_interface", mi)
         done += 1
     if done:
@@ -188,7 +192,14 @@ def dress_person(mesh, name: str) -> int:
 def import_outfit(path: Path) -> dict | None:
     folder = f"{FOLDER}/{path.stem}"
     lib = unreal.EditorAssetLibrary
-    if not lib.does_directory_exist(folder) or not lib.list_assets(folder, recursive=True):
+    made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    held = lib.list_assets(folder, recursive=True) if lib.does_directory_exist(folder) else []
+    if held and not any(lib.get_metadata_tag(lib.load_asset(a), SOURCE_TAG) == made_from for a in held if "/SkeletalMeshes/" in a):
+        # Their outfit was built anew since: kept, a person would wear the old one for good. (One in
+        # use, the player's, cannot be deleted: it is imported over.)
+        lib.delete_directory(folder)
+        held = []
+    if not held:
         task = unreal.AssetImportTask()
         task.filename = str(path)
         task.destination_path = folder
@@ -211,7 +222,14 @@ def import_outfit(path: Path) -> dict | None:
     if mesh is None:
         unreal.log_warning(f"Kerbside people: no body in {path.name}")
         return None
+    # (Unreal drops a part it cannot read with no more than a warning: people without heads.)
+    sections = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).get_num_sections(mesh, 0)
+    if sections < len(mesh.get_editor_property("materials")):
+        raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
     dressed = dress_person(mesh, path.stem)
+    if lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
+        lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
+        lib.save_loaded_asset(mesh, only_if_is_dirty=False)
     return {"name": path.stem, "dressed": dressed, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
 
 
