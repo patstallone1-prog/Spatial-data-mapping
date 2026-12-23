@@ -237,3 +237,11 @@ test("the view goes round to the side of the door where there is room for it, an
   assert.deepEqual(wide, street);
   assert.ok(nook.some((y) => Math.cos(y - 1) > 0.5) && nook.length < 6, String(nook));
 });
+
+test("a designed shop front has no stair cut into the house behind it: its door and rooms are at the pavement", () => {
+  // (Seen in the page 2026-12-22: nine steps behind a drawn glass front, and the walker stopped at it.)
+  const src = readFileSync(new URL("../src/smc/renderer/page/module/24-nearby-what-is-round-the.js", import.meta.url), "utf8");
+  const show = src.slice(src.indexOf("const pe = door.photoEntry;"), src.indexOf("const leafGround = door.atGrade"));
+  assert.match(show, /const shopFront = Boolean\(door\.entry\.way\._hasDesignedFront\);\n  if \(shopFront\) \{\n    ground = entryFloorY\(door\.entry\);\n    stoopPlan = null;/);
+  assert.match(show, /shopFront \? SHOP_LOWERED_MAX_M : ROOMS_LOWERED_MAX_M/);
+});

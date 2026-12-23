@@ -208,7 +208,15 @@ function showDoor(door) {
   if (!door.entry.way._hasDesignedFront) doorClearOfWindows(door, Math.min(street, entryFloorY(door.entry)), Math.max(street, entryFloorY(door.entry)));
   const pe = door.photoEntry;
   let ground, stoopPlan, frontStair = null;
-  if (pe) {
+  // (A designed shop front is drawn from its pictures with its door at the pavement: no stair is cut
+  // into the house behind it. One was, wherever the ground inside the footprint rose -- nine steps
+  // behind the glass at the foot of a hill block -- and the walker stood stopped at a front whose
+  // door could not be reached: seen 2026-12-22, docs/153. Its rooms are at the street, as shops' are.)
+  const shopFront = Boolean(door.entry.way._hasDesignedFront);
+  if (shopFront) {
+    ground = entryFloorY(door.entry);
+    stoopPlan = null;
+  } else if (pe) {
     // The photograph says how this door is reached: up a long or a short flight to the
     // threshold it measured, into an alcove at the pavement, or straight in. The rooms are at
     // the threshold.
@@ -245,7 +253,7 @@ function showDoor(door) {
   // the house is entered at street level and its floor is the street's (the hill inside the
   // footprint is hidden while the walker is in it -- see indoorGroundCut). A house whose floor
   // is a full storey up keeps its closed street door, and says it has no interior.
-  if (door.atGrade && ground - street <= ROOMS_LOWERED_MAX_M && !door.entry.interior && !pe) {
+  if (door.atGrade && ground - street <= (shopFront ? SHOP_LOWERED_MAX_M : ROOMS_LOWERED_MAX_M) && !door.entry.interior && (!pe || shopFront)) {
     // (The door with them: its leaf and casing were left hung at the floor's old height, up to a
     // storey's half over the pavement, with a gap under them: docs/153.)
     ground = door.entry.floorY = street + 0.05;
@@ -273,7 +281,7 @@ function showDoor(door) {
   if (recess) { addStoop(door, street, street, recess); door.inferredRecess = true; }
   else if (!door.atGrade) addStoop(door, street, ground, stoopPlan);
   if (frontStair) (frontStair.side ? addSideStair : addFrontStair)(door, frontStair);
-  if (pe?.gate) addGate(door, street);
+  if (pe?.gate && !shopFront) addGate(door, street);
   // Independent of photo/UI flags: a raised runtime leaf must have a real flight up to it.
   if (!Number.isFinite(leafGround) || !Number.isFinite(street)
       || (leafGround - street > .1524 && !door.stoopPlan && !door.frontStair)) return;
@@ -985,7 +993,9 @@ doorHint.style.cssText = "position:fixed;left:50%;bottom:72px;transform:translat
 doorHint.hidden = true;
 document.body.appendChild(doorHint);
 
-//: The most the rooms are brought down to meet a street door below the house's floor.
+//: The most the rooms are brought down to meet a street door below the house's floor; a shop's, whose
+//: door is drawn at the pavement whatever the hill behind it does (m).
+const SHOP_LOWERED_MAX_M = 4.0;
 const ROOMS_LOWERED_MAX_M = 1.6;
 //: Messages over the view fade after this long; the same message is not shown again until
 //: something else has been shown or the walker has moved on.

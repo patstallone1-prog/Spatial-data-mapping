@@ -117,7 +117,7 @@ def test_messages_fade_and_no_house_promises_a_floor_it_cannot_reach() -> None:
     assert "storey up" not in update and '"No house interior"' in update
     show = _extract("showDoor", js)
     # A small rise: the rooms come down to the street door and the door opens.
-    assert "ground - street <= ROOMS_LOWERED_MAX_M" in show and "door.entry.roomsLowered = true;" in show
+    assert "ground - street <= (shopFront ? SHOP_LOWERED_MAX_M : ROOMS_LOWERED_MAX_M)" in show and "door.entry.roomsLowered = true;" in show
 
 
 def test_houses_are_clad_in_material_not_hung_with_photographs() -> None:
