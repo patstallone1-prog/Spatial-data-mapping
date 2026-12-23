@@ -1,6 +1,7 @@
 #include "KerbsideDoors.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -92,6 +93,15 @@ FTransform AKerbsideDoors::LeafAt(const FKerbsideDoorLeaf& Leaf, const FVector2D
     // (Its mesh is as wide along whichever of its own axes the import laid the leaf.)
     const bool bAlongX = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(ImportYaw))) > .5f;
     return FTransform(FRotator(0.f, Yaw + ImportYaw, 0.f), At, FVector(bAlongX ? Leaf.Scale : 1.f, bAlongX ? 1.f : Leaf.Scale, 1.f));
+}
+
+FTransform AKerbsideDoors::RampAt(const FKerbsideDoor& Door, FVector& OutHalf)
+{
+    const FVector Into(Door.Into, 0.0);
+    const FVector From = FVector(FVector2D(Door.At), Door.Ramp.Y) - Into * Door.Ramp.X, To = FVector(FVector2D(Door.At), Door.Ramp.Z) + Into * 12.0;
+    const FRotator Lies = (To - From).Rotation();
+    OutHalf = FVector((To - From).Size() * .5, Door.WidthCm * .5 + 20.0, 5.0);
+    return FTransform(Lies, (From + To) * .5 - Lies.Quaternion().GetUpVector() * OutHalf.Z);
 }
 
 int32 AKerbsideDoors::Nearest(const TArray<FKerbsideDoor>& Doors, const FVector& Feet, float ReachCm, float& OutCm)
@@ -202,12 +212,27 @@ void UKerbsideDoorways::Hang(FMoving& M)
             Hung->RegisterComponent();
             M.Leaves.Add(Hung);
         }
+    if (const FKerbsideDoor& Door = Tile->Doors[M.Door]; Door.Ramp.X > 0.0)
+    {
+        FVector Half;
+        const FTransform At = AKerbsideDoors::RampAt(Door, Half);
+        UBoxComponent* Ramp = NewObject<UBoxComponent>(Tile, NAME_None, RF_Transient);
+        Ramp->SetMobility(EComponentMobility::Movable);
+        Ramp->SetBoxExtent(Half, false);
+        Ramp->SetWorldTransform(At);
+        Ramp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        Ramp->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Ramp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+        Ramp->RegisterComponent();
+        M.Ramp = Ramp;
+    }
 }
 
 void UKerbsideDoorways::PutBack(FMoving& M)
 {
     for (const TWeakObjectPtr<UStaticMeshComponent>& Leaf : M.Leaves) if (Leaf.IsValid()) Leaf->DestroyComponent();
     M.Leaves.Reset();
+    if (M.Ramp.IsValid()) M.Ramp->DestroyComponent();
     if (AKerbsideDoors* Tile = M.Tile.Get()) Tile->ShowShut(M.Door, true);
 }
 

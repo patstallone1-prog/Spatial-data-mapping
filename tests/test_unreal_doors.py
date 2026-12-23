@@ -30,6 +30,8 @@ def test_a_door_is_hung_where_the_page_hangs_it(tmp_path):
     # x east, z south, y up in metres: x east, y south, z up in centimetres.
     assert door["at"] == (1000.0, 2000.0, 300.0) and door["floor_z"] == 300.0
     assert door["leaves"][0]["hinge"] == pytest.approx((955.0, 2005.0, 300.0)) and door["leaves"][0]["sliding"] is False
+    assert door["ramp"] == (0.0, 0.0, 0.0)
+    assert doors_setup.door_values({**ROW, "ramp": {"out": 0.95, "y": 2.4, "top": 3.0}})["ramp"] == pytest.approx((95.0, 240.0, 300.0))
     assert doors_setup.lights(data) == [(1100.0, 2400.0, 540.0)]
 
 

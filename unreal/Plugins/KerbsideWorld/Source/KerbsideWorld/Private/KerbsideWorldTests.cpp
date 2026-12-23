@@ -404,6 +404,14 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
     Glass.bSliding = true; Glass.Scale = 1.f;
     TestTrue(TEXT("A sliding leaf goes along the front"), AKerbsideDoors::LeafAt(Glass, Into, 85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
 
+    // The way up to a floor over the pavement: from the ground a metre out to the floor inside.
+    FKerbsideDoor Raised;
+    Raised.At = FVector(100.0, 200.0, 0.0); Raised.Into = FVector2D(0.0, 1.0); Raised.WidthCm = 90.f; Raised.Ramp = FVector(95.0, -20.0, 40.0);
+    FVector Half;
+    const FTransform Lies = AKerbsideDoors::RampAt(Raised, Half);
+    TestTrue(TEXT("The ramp starts on the ground"), Lies.TransformPosition(FVector(-Half.X, 0.0, Half.Z)).Equals(FVector(100.0, 105.0, -20.0), .1));
+    TestTrue(TEXT("And ends on the floor"), Lies.TransformPosition(FVector(Half.X, 0.0, Half.Z)).Equals(FVector(100.0, 212.0, 40.0), .1));
+
     TArray<FKerbsideDoor> Doors;
     for (const FVector& At : { FVector(0, 0, 0), FVector(120, 0, 0), FVector(20, 0, 300) }) { FKerbsideDoor D; D.At = At; Doors.Add(D); }
     float Cm = 0.f;

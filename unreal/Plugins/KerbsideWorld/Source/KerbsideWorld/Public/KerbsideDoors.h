@@ -5,6 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "KerbsideDoors.generated.h"
 
+class UBoxComponent;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
 class UStaticMesh;
@@ -44,6 +45,9 @@ struct KERBSIDEWORLD_API FKerbsideDoor
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FVector2D Into = FVector2D(1.0, 0.0);
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") float WidthCm = 100.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") float FloorZ = 0.f;
+    /** A floor over the pavement by more than a step (check_doors.mjs rampFor): how far out the way up
+        to it starts (cm; 0: none), the ground there and its top. Nobody sees it; you walk up it. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FVector Ramp = FVector::ZeroVector;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") TArray<FKerbsideDoorLeaf> Leaves;
 
     bool Opens() const { return State == FName(TEXT("opens")); }
@@ -80,6 +84,9 @@ public:
     static FTransform LeafAt(const FKerbsideDoorLeaf& Leaf, const FVector2D& Into, float AngleDegrees, float ImportYaw);
     /** The nearest of ``Doors`` to feet at ``Feet``, within ``ReachCm`` and about its height, or -1. */
     static int32 Nearest(const TArray<FKerbsideDoor>& Doors, const FVector& Feet, float ReachCm, float& OutCm);
+
+    /** The ramp's box: its middle and the way it lies, and half its size. */
+    static FTransform RampAt(const FKerbsideDoor& Door, FVector& OutHalf);
 
     /** One door's leaves out of the shut set, or back in it. */
     void ShowShut(int32 Door, bool bShown);
@@ -134,6 +141,7 @@ private:
         float Angle = 0.f, Alone = 0.f, Waited = 0.f;
         bool bOpen = true;
         TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves;
+        TWeakObjectPtr<UBoxComponent> Ramp;
     };
     FMoving* Find(const AKerbsideDoors* Tile, int32 Door);
     bool RoomIn(const FKerbsideDoor& Door) const;

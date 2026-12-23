@@ -57,6 +57,7 @@ def door_values(row: dict) -> dict:
     x, y, z = cm(row["at"])
     return {"building": row["building"], "kind": row["kind"], "state": row["state"], "at": (x, y, z),
             "into": tuple(row["into"]), "width_cm": row["width"] * 100.0, "floor_z": row["floor"] * 100.0,
+            "ramp": tuple(row["ramp"][k] * 100.0 for k in ("out", "y", "top")) if row.get("ramp") else (0.0, 0.0, 0.0),
             "leaves": [{"leaf": leaf["leaf"], "hinge": cm(leaf["at"]), "yaw": leaf["yaw"], "swing": float(leaf["swing"]),
                         "width_cm": leaf["width"] * 100.0, "scale": leaf["scale"], "sliding": bool(leaf.get("sliding"))}
                        for leaf in row["leaves"]]}
@@ -141,6 +142,7 @@ class Doors:
                 door.set_editor_property(name, unreal.Name(values[name]))
             door.set_editor_property("at", unreal.Vector(*values["at"]))
             door.set_editor_property("into", unreal.Vector2D(*values["into"]))
+            door.set_editor_property("ramp", unreal.Vector(*values["ramp"]))
             for name in ("width_cm", "floor_z"):
                 door.set_editor_property(name, values[name])
             hung = []
