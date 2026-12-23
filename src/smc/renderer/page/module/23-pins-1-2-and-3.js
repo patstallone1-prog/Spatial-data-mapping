@@ -772,8 +772,10 @@ function requestStoreInteriors(base) {
             const shop = /^interiors\/(v[0-9]+\/)?shops\//.test(String(ref.file));
             if (shop && !shopLayoutFits(entry, ref)) continue;
             // The site's own accepted interior, where it has one, stays; but a shop fitted by the
-            // current engines replaces the site's older layout for the same shop.
-            if (entry.generatedInteriorRef && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
+            // current engines replaces the site's older layout for the same shop, and a home whose
+            // rooms were laid out again (docs/166) its older one: that is the same home, refurnished.
+            const again = /^interiors\/v4\/houses\//.test(String(ref.file));
+            if (entry.generatedInteriorRef && !again && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
             entry.generatedInteriorRef = {...ref, base, fileBase: store};
             if (entry.interior) removeInterior(entry);
           }

@@ -15,6 +15,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UAnimInstance;
+class AKerbsidePlay;
 
 /** One of the web city's vehicle bodies, imported by live_city_setup.py: its parts (static meshes,
  *  drawn at one transform), the vehicle kinds it is drawn for, its turn (the page's models face -z:
@@ -148,6 +149,27 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TSoftObjectPtr<class UMaterialInterface> SignalMaterial;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int32 SignalsLit = 0;
 
+    /** What the doors, stretchers and light bars of play.mjs are drawn in (KerbsidePlay.h). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TSoftObjectPtr<class UMaterialInterface> PlayMaterial;
+    /** A car or a bus there is to get into. */
+    struct FTaken
+    {
+        FString Id;
+        bool bBus = false;
+        FVector At = FVector::ZeroVector;
+        float Yaw = 0.f, Turn = 0.f;
+        FBox Box = FBox(ForceInit);
+        FLinearColor Paint = FLinearColor::Gray;
+        TArray<TObjectPtr<UStaticMesh>> Meshes;
+    };
+    /** The nearest parked car or stood bus to ``From``, by its sides. */
+    bool NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const;
+    /** The player has it: it is drawn by AKerbsideCar from now on. */
+    void Take(const FString& Id);
+    bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
+    /** One message to the sidecar (JSON), nothing waited for. */
+    void Tell(const FString& Body);
+
     /** Whether an actor is ground to walk on: the importer's tag from docs/object-catalogue.json. */
     static bool IsGround(const AActor* Actor);
     /** The highest ground under (or a little over) a point: anything else in the way -- a car, a
@@ -214,6 +236,13 @@ private:
         float GroundZ = 0.f, GroundPitch = 0.f, GroundRoll = 0.f;
         FVector2D Traced = FVector2D(1e12, 1e12);
         double TraceAgain = 0.0;
+        /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
+        FName Act;
+        float Mouth = 0.f, Lift = 0.f;
+        /** A vehicle's kind, whether it stands parked, and its paint. */
+        FName Kind;
+        bool bParked = false;
+        FLinearColor Paint = FLinearColor::Gray;
     };
     struct FCarSlot
     {
@@ -236,6 +265,10 @@ private:
     TMap<FName, FName> ModelOfKind;
     UPROPERTY(Transient) TArray<TObjectPtr<USkeletalMesh>> Wearable;
     TArray<int32> WearableF, WearableM;
+    /** "police:f" and so on: which body wears that uniform. */
+    TMap<FName, int32> Uniforms;
+    TSet<FString> Taken;
+    UPROPERTY(Transient) TObjectPtr<AKerbsidePlay> Play = nullptr;
     /** A body's own clips (the app's crowd, people_setup.py: Idle, Walk, Run beside the mesh),
      *  by Wearable index; none where the body walks on the animation Blueprint. */
     UPROPERTY(Transient) TArray<FKerbsideGaitClips> WearClips;
@@ -277,7 +310,7 @@ private:
     int32 TakeCar(FName Model);
     void FreeCar(int32 Slot);
     void Pace(int32 Slot, float SpeedCm, float Turning);
-    int32 TakeNpc(const TSharedPtr<FJsonObject>& Look);
+    int32 TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role);
     void FreeNpc(int32 Slot);
     void Draw(double Now);
 };

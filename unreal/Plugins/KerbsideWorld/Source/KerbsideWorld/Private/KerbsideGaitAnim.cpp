@@ -4,35 +4,71 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/AnimNodeBase.h"
 #include "AnimationRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "Misc/PackageName.h"
+
+UAnimSequence* FKerbsideGaitClips::Clip(const USkeletalMesh* Mesh, const TCHAR* Name)
+{
+    if (!Mesh) return nullptr;
+    FString Folder = FPackageName::GetLongPackagePath(Mesh->GetPackage()->GetName());
+    for (int32 Up = 0; Up < 4 && Folder.Len() > 6; ++Up)
+    {
+        const FString Path = FString::Printf(TEXT("%s/%s"), *Folder, Name);
+        if (FPackageName::DoesPackageExist(Path))
+        {
+            UAnimSequence* Sequence = Cast<UAnimSequence>(FSoftObjectPath(FString::Printf(TEXT("%s.%s"), *Path, Name)).TryLoad());
+            // (A clip made for another skeleton cannot pose this body: better none than a T.)
+            return Sequence && Sequence->GetSkeleton() == Mesh->GetSkeleton() ? Sequence : nullptr;
+        }
+        Folder = FPackageName::GetLongPackagePath(Folder);
+    }
+    return nullptr;
+}
 
 FKerbsideGaitClips FKerbsideGaitClips::Beside(const USkeletalMesh* Mesh)
 {
     FKerbsideGaitClips Found;
     if (!Mesh) return Found;
-    auto Clip = [Mesh](const TCHAR* Name) -> UAnimSequence*
-    {
-        FString Folder = FPackageName::GetLongPackagePath(Mesh->GetPackage()->GetName());
-        for (int32 Up = 0; Up < 4 && Folder.Len() > 6; ++Up)
-        {
-            const FString Path = FString::Printf(TEXT("%s/%s"), *Folder, Name);
-            if (FPackageName::DoesPackageExist(Path))
-            {
-                UAnimSequence* Sequence = Cast<UAnimSequence>(FSoftObjectPath(FString::Printf(TEXT("%s.%s"), *Path, Name)).TryLoad());
-                // (A clip made for another skeleton cannot pose this body: better none than a T.)
-                return Sequence && Sequence->GetSkeleton() == Mesh->GetSkeleton() ? Sequence : nullptr;
-            }
-            Folder = FPackageName::GetLongPackagePath(Folder);
-        }
-        return nullptr;
-    };
-    Found.Idle = Clip(TEXT("Idle"));
-    Found.Walk = Clip(TEXT("Walk"));
-    Found.Run = Clip(TEXT("Run"));
-    Found.TurnLeft = Clip(TEXT("TurnLeft"));
-    Found.TurnRight = Clip(TEXT("TurnRight"));
+    Found.Idle = Clip(Mesh, TEXT("Idle"));
+    Found.Walk = Clip(Mesh, TEXT("Walk"));
+    Found.Run = Clip(Mesh, TEXT("Run"));
+    Found.TurnLeft = Clip(Mesh, TEXT("TurnLeft"));
+    Found.TurnRight = Clip(Mesh, TEXT("TurnRight"));
     return Found;
+}
+
+bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
+{
+    static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp"));
+    bHolds = Act == Fall;
+    return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up;
+}
+
+void UKerbsideGaitAnim::Once(FName Act)
+{
+    OnceUntil = 0.0;
+    DoingName = NAME_None;
+    Do(Act);
+    if (Doing) { ++DoingNumber; OnceUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + Doing->GetPlayLength() : 0.0; }
+}
+
+void UKerbsideGaitAnim::Do(FName Act)
+{
+    if (GetWorld() && GetWorld()->GetTimeSeconds() < OnceUntil) return;
+    if (Act == DoingName) return;
+    DoingName = Act;
+    Doing = nullptr;
+    if (Act.IsNone()) return;
+    const TObjectPtr<UAnimSequence>* Had = Acts.Find(Act);
+    if (!Had)
+    {
+        const USkeletalMeshComponent* Body = GetSkelMeshComponent();
+        Had = &Acts.Add(Act, FKerbsideGaitClips::Clip(Body ? Body->GetSkeletalMeshAsset() : nullptr, *Act.ToString()));
+    }
+    Doing = *Had;
+    if (Doing) ++DoingNumber;
 }
 
 FKerbsideGaitWeights UKerbsideGaitAnim::WeightsFor(float SpeedCm)
@@ -65,11 +101,21 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
     TurnLeft = Gait->Clips.TurnLeft;
     TurnRight = Gait->Clips.TurnRight;
     Turning = Gait->Turning;
+    Mouth = Gait->Mouth;
+    ActAsked = Gait->Doing;
+    if (ActNumber != Gait->DoingNumber && ActAsked) { ActNumber = Gait->DoingNumber; if (Act == ActAsked) ActTime = 0.f; }
+    bOnceAsked = UKerbsideGaitAnim::PlaysOnce(Gait->DoingName, bHoldsAsked);
 }
 
 void FKerbsideGaitProxy::Update(float DeltaSeconds)
 {
     if (!Walk) return;
+    // What they are doing comes in over the gait, and goes; from one to another by way of standing,
+    // unless the first has hardly begun (or it is a blow, which waits for nothing).
+    if (Act != ActAsked && (ActShown < .15f || !Act || (ActAsked && bOnceAsked))) { Act = ActAsked; bActOnce = bOnceAsked; bActHolds = bHoldsAsked; ActTime = 0.f; }
+    const bool bOver = Act && bActOnce && !bActHolds && ActTime > Act->GetPlayLength() - .18f;
+    ActShown = FMath::FInterpConstantTo(ActShown, Act && Act == ActAsked && !bOver ? 1.f : 0.f, DeltaSeconds, bActOnce ? 9.f : 5.f);
+    ActTime += DeltaSeconds;
     // Turning on the spot: the step turn comes in quickly and goes as the feet come together. A
     // body without one steps the walk in place, at the pace the turn asks of its feet.
     const float Turn = UKerbsideGaitAnim::StepTurnFor(Speed, Turning);
@@ -102,14 +148,32 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
     const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown);
     const double IdleAt = FMath::Fmod(double(IdleTime), double(FMath::Max(.1f, Idle->GetPlayLength())));
     // The step turn over whatever is under it.
+    auto Over = [&](const UAnimSequence* Clip, double Time, float Share)
+    {
+        FPoseContext Other(Output);
+        Sample(Clip, Time, Other);
+        FAnimationPoseData Into(Output);
+        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - FMath::SmoothStep(0.f, 1.f, Share));
+    };
     auto Finish = [&]()
     {
         const UAnimSequence* Round = bTurnRight ? TurnRight : TurnLeft;
-        if (!Round || TurnShown < .001f) return true;
-        FPoseContext Other(Output);
-        Sample(Round, FMath::Fmod(double(TurnTime), double(FMath::Max(.1f, Round->GetPlayLength()))), Other);
-        FAnimationPoseData Into(Output);
-        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - FMath::SmoothStep(0.f, 1.f, TurnShown));
+        if (Round && TurnShown > .001f) Over(Round, FMath::Fmod(double(TurnTime), double(FMath::Max(.1f, Round->GetPlayLength()))), TurnShown);
+        // (And what they are doing over all of it.)
+        if (Act && ActShown > .001f)
+        {
+            const double Long = FMath::Max(.1f, Act->GetPlayLength());
+            Over(Act, bActOnce ? FMath::Min(double(ActTime), Long - .001) : FMath::Fmod(double(ActTime), Long), ActShown);
+        }
+        // Their mouth: the jaw's bone turned down about its hinge (its x runs across the face), as far
+        // as the page's head shader opens it.
+        if (Mouth > .01f)
+        {
+            const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+            const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(TEXT("Jaw"));
+            const FCompactPoseBoneIndex Jaw = Mesh == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+            if (Jaw.GetInt() != INDEX_NONE) Output.Pose[Jaw].SetRotation(Output.Pose[Jaw].GetRotation() * FQuat(FVector::XAxisVector, UKerbsideGaitAnim::JawOpen * FMath::Min(1.f, Mouth)));
+        }
         return true;
     };
     if (W.Idle > .999f) { Sample(Idle, IdleAt, Output); return Finish(); }

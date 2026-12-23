@@ -3,6 +3,8 @@
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideJson.h"
+#include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -23,6 +25,8 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+
+using namespace KerbsideJson;
 
 namespace
 {
@@ -48,44 +52,6 @@ namespace
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
     constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4;
 
-    double Num(const TSharedPtr<FJsonObject>& O, const TCHAR* Key, double Default = 0.0)
-    {
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::Number ? V->AsNumber() : Default;
-    }
-    bool HasNum(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
-    {
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::Number;
-    }
-    FString Str(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
-    {
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::String ? V->AsString() : FString();
-    }
-    bool Flag(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
-    {
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::Boolean && V->AsBool();
-    }
-    TSharedPtr<FJsonObject> Obj(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
-    {
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::Object ? V->AsObject() : nullptr;
-    }
-    const TArray<TSharedPtr<FJsonValue>>* Arr(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
-    {
-        static const TArray<TSharedPtr<FJsonValue>> None;
-        const TSharedPtr<FJsonValue> V = O.IsValid() ? O->TryGetField(Key) : nullptr;
-        return V.IsValid() && V->Type == EJson::Array ? &V->AsArray() : &None;
-    }
-    //: "#rrggbb" as linear colour (the paint's sRGB as the page gives it).
-    bool Paint(const FString& Hex, FLinearColor& Out)
-    {
-        if (Hex.Len() != 7 || !Hex.StartsWith(TEXT("#"))) return false;
-        Out = FLinearColor(FColor::FromHex(Hex));
-        return true;
-    }
     float LerpYaw(float A, float B, float T)
     {
         return A + FMath::FindDeltaAngleDegrees(A, B) * T;
@@ -96,10 +62,6 @@ namespace
         if (Name.IsEmpty() || Name.Len() > 60) return false;
         for (const TCHAR C : Name) if (!(FChar::IsLower(C) || C == TEXT('_') || FChar::IsDigit(C))) return false;
         return true;
-    }
-    FString Quoted(const FString& Text)
-    {
-        return TEXT("\"") + Text.ReplaceCharWithEscapedChar() + TEXT("\"");
     }
 }
 
@@ -165,6 +127,53 @@ void AKerbsideLiveCity::BeginPlay()
     if (!SidecarUrl.Contains(TEXT("://")) || SidecarUrl.EndsWith(TEXT("://"))) SidecarUrl = TEXT("http://127.0.0.1:8791");
     LoadAssets();
     MakeSignals();
+    // What happens to you in it: the police, an ambulance, a hearing, talk, sound (KerbsidePlay.h).
+    FActorSpawnParameters Params;
+    Params.ObjectFlags |= RF_Transient;
+    Play = GetWorld()->SpawnActor<AKerbsidePlay>(AKerbsidePlay::StaticClass(), FTransform::Identity, Params);
+    if (Play) { Play->City = this; Play->BoxMaterial = PlayMaterial.LoadSynchronous(); }
+}
+
+void AKerbsideLiveCity::Tell(const FString& Body)
+{
+    if (bConnected && !bEnded) Post(Body, FString());
+}
+
+bool AKerbsideLiveCity::WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const
+{
+    const FAgent* A = Vehicles.Find(Id);
+    if (!A || !A->bDrawn) return false;
+    At = A->Drawn.At; Facing = FRotator(A->Drawn.Pitch, A->Drawn.Yaw, A->Drawn.Roll); SpeedCm = A->Drawn.bMoving ? A->Drawn.Speed : 0.f;
+    return true;
+}
+
+bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const
+{
+    const FString* Best = nullptr;
+    double Near = WithinCm;
+    for (const TPair<FString, FAgent>& P : Vehicles)
+    {
+        const FAgent& A = P.Value;
+        const FBox* Box = BoxOf.Find(A.Model);
+        // A parked car, or a bus stood at its stop; nobody's car is pulled up beside in the traffic.
+        const bool bBus = A.Kind == TEXT("bus");
+        if (!A.bDrawn || !Box || !Box->IsValid || (!bBus && !A.bParked) || (bBus && A.Drawn.bMoving && A.Drawn.Speed > 40.f) || A.Kind == TEXT("bike") || A.Kind == TEXT("bicycle")) continue;
+        const float* Offset = YawOf.Find(A.Model);
+        const FQuat Turn = FRotator(0.f, A.Drawn.Yaw + (Offset ? *Offset : 90.f) + ImportYaw, 0.f).Quaternion();
+        const FVector Local = Turn.UnrotateVector(From - A.Drawn.At);
+        const double D = FMath::Sqrt(FBox2D(FVector2D(Box->Min), FVector2D(Box->Max)).ComputeSquaredDistanceToPoint(FVector2D(Local)));
+        if (D >= Near || FMath::Abs(From.Z - 88.0 - A.Drawn.At.Z) > 200.0) continue;
+        Near = D; Best = &P.Key;
+        Out.Id = P.Key; Out.bBus = bBus; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+        Out.Box = *Box; Out.Paint = A.Paint; Out.Meshes = MeshesOf.FindRef(A.Model);
+    }
+    return Best != nullptr;
+}
+
+void AKerbsideLiveCity::Take(const FString& Id)
+{
+    Taken.Add(Id);
+    if (FAgent* A = Vehicles.Find(Id)) { FreeCar(A->Slot); Vehicles.Remove(Id); }
 }
 
 void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
@@ -181,6 +190,8 @@ void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
         FPlatformProcess::TerminateProc(Sidecar, true);
         FPlatformProcess::CloseProc(Sidecar);
     }
+    if (IsValid(Play)) Play->Destroy();
+    Play = nullptr;
     for (AKerbsideLiveNpc* Npc : NpcPool) if (IsValid(Npc)) Npc->Destroy();
     NpcPool.Reset();
     Super::EndPlay(Reason);
@@ -205,14 +216,18 @@ void AKerbsideLiveCity::LoadAssets()
     for (const FSoftObjectPath& P : PeopleMeshes) Paths.Add(P.ToString());
     if (Paths.Num() == 0 && GConfig) GConfig->GetArray(WalkerSection, TEXT("Roster"), Paths, GGameIni);
     Wearable.Reset(); WearableF.Reset(); WearableM.Reset();
-    WearClips.Reset(); WearHeight.Reset(); WearSole.Reset();
+    WearClips.Reset(); WearHeight.Reset(); WearSole.Reset(); Uniforms.Reset();
     for (const FString& P : Paths)
     {
         USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
         if (!Mesh) continue;
         const int32 I = Wearable.Add(Mesh);
         const FString Lower = P.ToLower();
-        if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
+        // A uniform (build_crowd_outfits.mjs UNIFORMS: male_police_01): for those on that duty alone.
+        FString Duty;
+        for (const TCHAR* Name : { TEXT("police"), TEXT("paramedic"), TEXT("judge") }) if (Lower.Contains(FString::Printf(TEXT("male_%s_"), Name))) Duty = Name;
+        if (!Duty.IsEmpty()) Uniforms.Add(FName(*(Duty + (Lower.Contains(TEXT("/female_")) ? TEXT(":f") : TEXT(":m")))), I);
+        else if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
         else if (P.Contains(TEXT("Manny")) || Lower.Contains(TEXT("/male_"))) WearableM.Add(I);
         WearClips.Add(FKerbsideGaitClips::Beside(Mesh));
         const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
@@ -534,6 +549,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         HomeAt = FVector(Num(Home, TEXT("x")), Num(Home, TEXT("y")), 0.0);
         HomeYaw = static_cast<float>(Num(Home, TEXT("yaw")));
     }
+    if (Play) Play->Read(Obj(Root, TEXT("play")));
     MadeNow = 0;
     bWarming = Flag(Root, TEXT("warming"));
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -576,7 +592,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
     {
         if (Shown >= MaxVehicles) break;
         const TSharedPtr<FJsonObject> O = V.IsValid() && V->Type == EJson::Object ? V->AsObject() : nullptr;
-        if (!O.IsValid()) continue;
+        if (!O.IsValid() || Taken.Contains(Str(O, TEXT("id")))) continue;
         FName Model(*Str(O, TEXT("model")));
         if (!MeshesOf.Contains(Model) || MeshesOf[Model].Num() == 0) { const FName* K = ModelOfKind.Find(FName(*Str(O, TEXT("kind")))); Model = K ? *K : NAME_None; }
         if (Model.IsNone() || !MeshesOf.Contains(Model)) continue;
@@ -591,6 +607,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         const TSharedPtr<FJsonObject> Lights = Obj(O, TEXT("lights"));
         FLinearColor Colour;
         const bool bPainted = Paint(Str(O, TEXT("paint")), Colour);
+        A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
         for (UStaticMeshComponent* Part : CarSlots[A->Slot].Parts)
         {
             if (!Part) continue;
@@ -608,9 +625,10 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         const TSharedPtr<FJsonObject> O = V.IsValid() && V->Type == EJson::Object ? V->AsObject() : nullptr;
         FAgent* A = O.IsValid() ? Place(People, O, nullptr) : nullptr;
         if (!A) continue;
-        if (A->Slot == INDEX_NONE) A->Slot = TakeNpc(Obj(O, TEXT("look")));
+        if (A->Slot == INDEX_NONE) A->Slot = TakeNpc(Obj(O, TEXT("look")), Str(O, TEXT("role")));
         if (A->Slot == INDEX_NONE) { A->bSeen = false; continue; }
         Shown += 1;
+        A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift"));
         if (AKerbsideLiveNpc* Npc = NpcPool[A->Slot])
         {
             const TSharedPtr<FJsonObject> Look = Obj(O, TEXT("look"));
@@ -688,7 +706,8 @@ void AKerbsideLiveCity::Draw(double Now)
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     const FVector Me = Pawn ? Pawn->GetActorLocation() : FVector(1e9);
-    const bool bAfoot = Pawn && Pawn->IsA<ACharacter>();
+    // (While an officer has hold of you they are as near as they need to be.)
+    const bool bAfoot = Pawn && Pawn->IsA<ACharacter>() && !(Play && Play->IsHeld());
     for (TPair<FString, FAgent>& P : Vehicles)
     {
         FAgent& A = P.Value;
@@ -759,10 +778,11 @@ void AKerbsideLiveCity::Draw(double Now)
         if (USkeletalMeshComponent* Body = Npc->GetMesh())
             if (const bool bShadow = Far2 < PeopleShadowCm * PeopleShadowCm; bool(Body->CastShadow) != bShadow) Body->SetCastShadow(bShadow);
         const float Half = Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-        Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Half), FRotator(0.f, S.Yaw, 0.f));
+        Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Half + A.Lift), FRotator(0.f, S.Yaw, 0.f));
         if (UKerbsideLiveMovement* Move = Npc->LiveMovement())
             Move->Drive(Speed > 1.f ? FRotator(0.f, S.Yaw, 0.f).Vector() * Speed : FVector::ZeroVector);
         Pace(A.Slot, Speed, Turning);
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
     }
 }
 
@@ -918,7 +938,7 @@ void AKerbsideLiveCity::Pace(int32 Slot, float SpeedCm, float Turning)
     }
 }
 
-int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
+int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role)
 {
     if (Wearable.Num() == 0) return INDEX_NONE;
     int32 Slot = NpcUsed.Find(false);
@@ -940,7 +960,8 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
     const int32 Seed = static_cast<int32>(Num(Look, TEXT("seed")));
     const FString Sex = Str(Look, TEXT("sex"));
     const TArray<int32>& Pick = Sex == TEXT("f") && WearableF.Num() ? WearableF : Sex == TEXT("m") && WearableM.Num() ? WearableM : TArray<int32>();
-    const int32 Index = Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
+    const int32* Uniform = Role.IsEmpty() ? nullptr : Uniforms.Find(FName(*(Role + (Sex == TEXT("f") ? TEXT(":f") : TEXT(":m")))));
+    const int32 Index = Uniform ? *Uniform : Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
     AKerbsideLiveNpc* Npc = NpcPool[Slot];
     USkeletalMeshComponent* Body = Npc->GetMesh();
     while (NpcWear.Num() <= Slot) NpcWear.Add(INDEX_NONE);

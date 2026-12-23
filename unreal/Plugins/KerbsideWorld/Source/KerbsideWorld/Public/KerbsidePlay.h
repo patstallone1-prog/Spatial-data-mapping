@@ -1,0 +1,140 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/StreamableManager.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "KerbsidePlay.generated.h"
+
+class AKerbsideLiveCity;
+class AKerbsideWalker;
+class AHUD;
+class FJsonObject;
+class UAudioComponent;
+class UBoxComponent;
+class UCanvas;
+class UMaterialInterface;
+class USoundAttenuation;
+class USoundWave;
+class USoundWaveProcedural;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+/** One of the city's own cars, taken by the player (docs/167-unreal-systems.md): its body as the
+ *  traffic wears it, driven as a car steers -- about its back axle, less at speed -- stood on the
+ *  street under its four wheels, and stopped by whatever is solid. */
+UCLASS(NotPlaceable, Transient)
+class KERBSIDEWORLD_API AKerbsideCar : public APawn
+{
+    GENERATED_BODY()
+public:
+    AKerbsideCar();
+    UPROPERTY() TObjectPtr<UBoxComponent> Body;
+    UPROPERTY() TObjectPtr<class USpringArmComponent> Boom;
+    UPROPERTY() TObjectPtr<class UCameraComponent> Camera;
+    FString Id;
+    float Speed = 0.f, Steering = 0.f;
+
+    void Wear(const TArray<TObjectPtr<UStaticMesh>>& Meshes, float Turn, const FBox& Box, const FLinearColor& Paint);
+    virtual void Tick(float DeltaSeconds) override;
+
+    /** What a pedal, a brake or neither does to the speed in ``Dt`` (cm/s). Pure. */
+    static float NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt);
+    /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
+    static float TurnRate(float Speed, float Steer, float WheelbaseCm);
+
+    static constexpr float TopCm = 3100.f, ReverseCm = 700.f;
+private:
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+    float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f;
+    bool bStood = false;
+};
+
+/**
+ * What happens to the player, as the city's own rules have it (server/live/play.mjs): the page's
+ * police, ambulance, hearings, talk and sound are run by the sidecar, and this shows them. Each
+ * snapshot's ``play`` part is read (Read) and drawn between: sounds played where they are at the
+ * loudness they are heard at, coming in and going out; people's recorded lines; the doors, stretcher and
+ * light bars as boxes; captions, picks and cards on the HUD; and the player walked, turned and
+ * posed while someone else has hold of them. What the player does goes back (Act).
+ */
+UCLASS(NotPlaceable, Transient)
+class KERBSIDEWORLD_API AKerbsidePlay : public AActor
+{
+    GENERATED_BODY()
+public:
+    AKerbsidePlay();
+    static AKerbsidePlay* In(const UWorld* World);
+
+    UPROPERTY() TObjectPtr<AKerbsideLiveCity> City;
+    UPROPERTY() TObjectPtr<UMaterialInterface> BoxMaterial;
+
+    void Read(const TSharedPtr<FJsonObject>& Play);
+    /** Tell the sidecar what the player did: ``Fields`` are JSON members after "act". */
+    void Act(const FString& What, const FString& Fields = FString());
+
+    /** Enter: out of the car or off the bus, or into the nearest within ``WithinCm``. False: neither. */
+    bool Use(float WithinCm);
+    bool IsAway() const { return Driving.IsValid() || !Riding.IsEmpty(); }
+    /** Someone has hold of the player: no steering of their own. */
+    bool IsHeld() const { return bHeld; }
+    bool IsInCourt() const { return Courthouse.IsValid(); }
+
+    void DrawOn(AHUD* Hud, UCanvas* Canvas) const;
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+    struct FHint { FString Id, Word; };
+    TArray<FHint> Hints;
+    int32 SoundsPlaying() const { return Steady.Num(); }
+
+private:
+    struct FNote { FString Text; double At = 0.0; };
+    struct FPlaying { TWeakObjectPtr<UAudioComponent> Sound; FString File; float Gain = 0.f, Rate = 1.f; FVector At = FVector::ZeroVector; bool bPlaced = false, bSeen = false, bLoop = false; };
+    struct FBoxAt { FVector From = FVector::ZeroVector, To = FVector::ZeroVector, Size = FVector::OneVector; float YawFrom = 0.f, YawTo = 0.f; double At = 0.0; bool bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
+
+    TArray<TPair<int32, FNote>> Notes;
+    FString LineName, LineText, CaptionName, CaptionText, CaptionTag, MomentKind, MomentTitle;
+    TArray<FString> MomentLines;
+    bool bLineMe = false;
+    int32 MomentNumber = 0;
+    double MomentAt = 0.0;
+    float Health = -1.f;
+
+    bool bHeld = false, bHidden = false;
+    int32 Placed = -1;
+    double PutOutAt = 0.0;
+
+    TMap<FString, FPlaying> Steady;
+    TSet<int32> Heard, Said;
+    UPROPERTY() TMap<FString, TObjectPtr<USoundWave>> Waves;
+    TSet<FString> Fetching, Missing;
+    TMap<int32, TWeakObjectPtr<UAudioComponent>> Voices;
+    UPROPERTY() TObjectPtr<USoundAttenuation> Placement;
+    FStreamableManager Streamable;
+
+    TMap<FString, FBoxAt> Boxes;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BoxPool;
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> BoxFree;
+
+    TWeakObjectPtr<AActor> Courthouse;
+    TWeakObjectPtr<AKerbsideCar> Driving;
+    TArray<TWeakObjectPtr<AKerbsideCar>> Left;
+    TWeakObjectPtr<AKerbsideWalker> Walker;
+    FString Riding, RidingKind;
+    FVector RideFrom = FVector::ZeroVector;
+    double RideCm = 0.0, UsedAt = -10.0;
+
+    void ReadYou(const TSharedPtr<FJsonObject>& You);
+    void ReadSounds(const TSharedPtr<FJsonObject>& Sounds);
+    void ReadVoices(const TSharedPtr<FJsonObject>& Play);
+    void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
+    void ReadCourt(const TSharedPtr<FJsonObject>& Court);
+    USoundWave* Wave(const FString& File);
+    UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
+    void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);
+    void Keys();
+    void LeaveCar();
+    void LeaveBus();
+    AKerbsideWalker* Me() const;
+};

@@ -1,6 +1,7 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideDoors.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -289,8 +290,12 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     }
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
-    Steer(DeltaSeconds);
-    KeepOnGround(DeltaSeconds);
+    if (bHeldFast) BeHeld(DeltaSeconds);
+    else
+    {
+        Steer(DeltaSeconds);
+        KeepOnGround(DeltaSeconds);
+    }
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
@@ -301,13 +306,80 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
 void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 {
     WaitingAt = At; WaitingYaw = Yaw; bSeeAlongThen = bSeeAlong;
-    WaitedSeconds = 0.f; bWaiting = true;
+    WaitedSeconds = 0.f; bWaiting = true; bIndoorsBelow = false;
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
     // Over the place, so the tiles there are the ones brought in.
     SetActorLocation(FVector(At, GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
     Heading = Yaw;
     TurnBackLeft = 0.f;
+}
+
+void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
+{
+    bWaiting = false; bIndoorsBelow = true;
+    GetCharacterMovement()->StopMovementImmediately();
+    SetActorLocation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), false, nullptr, ETeleportType::TeleportPhysics);
+    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    Heading = Yaw; TurnBackLeft = 0.f;
+    SetActorRotation(FRotator(0.f, Yaw, 0.f));
+    if (Controller) Controller->SetControlRotation(FRotator(-8.f, Yaw, 0.f));
+}
+
+void AKerbsideWalker::Hold(const FVector2D& At, float Yaw)
+{
+    if (!bHeldFast)
+    {
+        bHeldFast = true;
+        HeldZ = GetActorLocation().Z;
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+    }
+    HeldAt = At; HeldYaw = Yaw;
+}
+
+void AKerbsideWalker::LetGo()
+{
+    if (!bHeldFast) return;
+    bHeldFast = false;
+    HeldAct = NAME_None;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(NAME_None);
+    if (!bWaiting) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AKerbsideWalker::BeHeld(float Dt)
+{
+    // Walked where they take you: at a walk, on your feet, and turned at what a person turns at.
+    const FVector Was = GetActorLocation();
+    const FVector2D To = FMath::Vector2DInterpConstantTo(FVector2D(Was), HeldAt, Dt, 260.f);
+    float Z = 0.f;
+    if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(To, Was.Z + 60.f), 400.f, Z)) HeldZ = FMath::FInterpTo(HeldZ, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f, Dt, 12.f);
+    const float By = FMath::Clamp(FMath::FindDeltaAngleDegrees(Heading, HeldYaw), -260.f * Dt, 260.f * Dt);
+    Heading = FRotator::NormalizeAxis(Heading + By);
+    SetActorLocationAndRotation(FVector(To, HeldZ), FRotator(0.f, Heading, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+    const float Speed = Dt > 0.f ? static_cast<float>((To - FVector2D(Was)).Size()) / Dt : 0.f;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
+    {
+        Gait->Speed = Speed;
+        Gait->Turning = Dt > 0.f ? By / Dt : 0.f;
+        // (Taken along in cuffs is a walk of its own.)
+        Gait->Do(Speed > 20.f ? (HeldAct == TEXT("Cuffed") ? FName(TEXT("CuffedWalk")) : NAME_None) : HeldAct);
+    }
+}
+
+void AKerbsideWalker::Away(bool bAway)
+{
+    SetActorHiddenInGame(bAway);
+    SetActorEnableCollision(!bAway);
+    SetActorTickEnabled(!bAway);
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->SetComponentTickEnabled(!bAway);
+    if (!bAway) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AKerbsideWalker::PlayAct(FName Act)
+{
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Once(Act);
 }
 
 void AKerbsideWalker::StartAtHome()
@@ -351,7 +423,7 @@ void AKerbsideWalker::KeepOnGround(float Dt)
     {
         if ((SinceSafe += Dt) > .5f) { SinceSafe = 0.f; SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true; }
     }
-    else if (bSafe && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
+    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
     {
         UE_LOG(LogTemp, Display, TEXT("Kerbside walker: fell off the city at %s, put back"), *Here.ToCompactString());
         StandAt(SafeAt, Heading, false);
@@ -722,6 +794,7 @@ void AKerbsideWalker::UseVehicle()
     // Whichever is nearer you: a car, or a door (KerbsideDoors).
     UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->Use(DoorCm >= 0.f ? DoorCm : 450.f)) return;
     for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this, DoorCm >= 0.f ? DoorCm : 450.f)) return;
     if (Doorways) Doorways->Use();
 }
@@ -752,7 +825,7 @@ void AKerbsideWalker::LookPitch(float Value)
     AddControllerPitchInput(Value * LookSensitivity);
 }
 
-TArray<FString> AKerbsideHUD::ControlLines(bool bCars)
+TArray<FString> AKerbsideHUD::ControlLines()
 {
     TArray<FString> Lines = {
         TEXT("Arrows or W A S D   walk; Left / Right turn, Down turns you round"),
@@ -760,18 +833,19 @@ TArray<FString> AKerbsideHUD::ControlLines(bool bCars)
         TEXT("Shift (hold)   sprint      Space   jump"),
         TEXT("F   first person / behind"),
         TEXT("Esc   let the mouse go      Click   take it back"),
+        TEXT("1 to 6   say what is offered: a word each, under what they said"),
+        TEXT("X   hit what is in front of you"),
         TEXT("? or /   this card"),
     };
-    // (Said only where there is one to get into: the city's own traffic is not yet yours to drive.)
-    Lines.Insert(bCars ? TEXT("Enter   in and out of the car or the door beside you") : TEXT("Enter   open or close the door you are at"), 4);
+    Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 4);
     return Lines;
 }
 
 void AKerbsideHUD::DrawHUD()
 {
     Super::DrawHUD();
+    if (!Canvas) return;
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
-    if (!Canvas || !Walker) return;
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f, Line = 22.f;
     // The city's clock and your money, top right as the app's bar has them.
@@ -783,9 +857,11 @@ void AKerbsideHUD::DrawHUD()
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), Canvas->ClipX - Wide - 52.f, 22.f, Wide + 28.f, High + 14.f);
         DrawText(Text, FLinearColor::White, Canvas->ClipX - Wide - 38.f, 29.f, Font, 1.1f);
     }
+    if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->DrawOn(this, Canvas);
+    if (!Walker) return;
     if (Walker->bShowControls)
     {
-        const TArray<FString> Lines = ControlLines(static_cast<bool>(TActorIterator<AKerbsideTraffic>(GetWorld())));
+        const TArray<FString> Lines = ControlLines();
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), X - 14.f, 24.f, 600.f, Line * (Lines.Num() + 1) + 20.f);
         DrawText(TEXT("Controls"), FLinearColor::White, X, 34.f, Font, 1.1f);
         for (int32 I = 0; I < Lines.Num(); ++I) DrawText(Lines[I], FLinearColor(.92f, .92f, .92f), X, 34.f + Line * (I + 1), Font);

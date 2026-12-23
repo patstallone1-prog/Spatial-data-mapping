@@ -9,12 +9,12 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from smc.interiors.inference.arrangements import Arranger
 from smc.interiors.inference.catalog import Catalog
 from smc.interiors.inference.dressing import Dresser
 from smc.interiors.inference.memo import geometry_cached
 from smc.interiors.inference.model import geo, seed_for
 from smc.interiors.inference.partition import polygons
-from smc.interiors.inference.arrangements import Arranger
 from smc.interiors.inference.room_kits import NOOK, by_kit, choose_kit, clear_size
 
 WALK_RADIUS = 0.28

@@ -17,6 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass, replace
+from typing import ClassVar
 
 from shapely.geometry import Point
 from shapely.ops import unary_union
@@ -185,7 +186,7 @@ class Arranger:
         order = self.shuffled(names)
         if long_side > 5.6 and area > 17:
             order.insert(0 if self.roll("zones") < 0.7 else 1, "zones")
-        return [(n, getattr(self, f"_living_{n}")) for n in order + ["facing"]]
+        return [(n, getattr(self, f"_living_{n}")) for n in [*order, "facing"]]
 
     def _seating(self, extra, *, first=None, sofas=((2.2, 0.88), (1.65, 0.82))):
         """A sofa on a wall with the television on the wall it faces, and ``extra`` pieces with it."""
@@ -207,7 +208,7 @@ class Arranger:
                         pieces = [pieces[0], screen]
                     for more in extra(w, d, gap, room):
                         end = -1 if more and more[0].s > 0 else 1
-                        yield wall, s, [replace(pieces[0], aside=end * (w / 2 - 0.08))] + pieces[1:] + more
+                        yield wall, s, [replace(pieces[0], aside=end * (w / 2 - 0.08)), *pieces[1:], *more]
 
     def _living_facing(self):
         side = 1 if self.roll("side") < 0.5 else -1
@@ -294,7 +295,6 @@ class Arranger:
         mark = self._mark()
         pieces = [Piece("bed", 0, BACK_M, w, d, h, required=True)]
         pieces += [Piece("nightstand", k * (w / 2 + 0.06 + 0.225), BACK_M, 0.45, 0.4, 0.5, reach=0.0) for k in stands]
-        x, y = wall.at(s, BACK_M + d / 2)
         foot = oriented_box(*wall.at(s, BACK_M + d + 0.38), w, 0.7, wall.angle)
         # One side clear from beyond the nightstand to the foot: where you get in.
         reach = d - 0.5
@@ -316,7 +316,7 @@ class Arranger:
 
     # ---- kitchens ---------------------------------------------------------------------------------
     #: What a run is made of: role, width, depth, height.
-    UNITS = {"fridge": ("refrigerator", 0.72, 0.7, 1.85), "sink": ("sink_counter", 0.85, 0.62, 0.91), "cooker": ("cooker", 0.65, 0.62, 0.91),
+    UNITS: ClassVar[dict] = {"fridge": ("refrigerator", 0.72, 0.7, 1.85), "sink": ("sink_counter", 0.85, 0.62, 0.91), "cooker": ("cooker", 0.65, 0.62, 0.91),
              "worktop": ("counter", 0.6, 0.62, 0.91), "wide": ("counter", 1.0, 0.62, 0.91), "narrow": ("counter", 0.4, 0.62, 0.91)}
 
     def run(self, names, start=0.0) -> tuple[list[Piece], float]:
@@ -354,7 +354,7 @@ class Arranger:
                         for w in (1.6, 1.2):
                             top = Piece("counter", long / 2, BACK_M + 0.7 + KITCHEN_AISLE_M, w, 0.75, 0.91, reach=0.0)
                             stools = [Piece("bar_stool", long / 2 + k * w / 4, top.o + 0.8, 0.4, 0.4, 0.75, 180.0, reach=0.0) for k in (-1, 1)]
-                            got = self.lay(wall, s, pieces + [top] + stools) or self.lay(wall, s, pieces + [top])
+                            got = self.lay(wall, s, [*pieces, top, *stools]) or self.lay(wall, s, [*pieces, top])
                             if got:
                                 return got
             return None
