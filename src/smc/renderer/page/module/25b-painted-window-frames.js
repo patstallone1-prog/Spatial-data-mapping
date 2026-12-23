@@ -110,7 +110,7 @@ const windowGrades = { measured: "reviewed_inferred_visual_parameters", read: "i
 function windowWallsBuilt(record) {
   if (record.walls) return record.walls;
   const { feature, id } = record, walls = record.walls = [], entry = footprintById.get(id), runs = paintedWallRuns(record.tris);
-  record.skinned = record.tris.length > 0 && record.tris.every((t) => t.style < 0); record.tris = null;
+  record.skinned = record.tris.length > 0 && record.tris.every((t) => t.style < 0); record.styled = record.tris.some((t) => t.style >= 0); record.tris = null;
   if (!entry) return walls;
   const flat = [], own = (p) => p && String(p.osm_id) === id;
   for (const run of runs) {
@@ -396,8 +396,8 @@ window.kerbsideWallWindows = {
       const id = String(e.way.osm_id), way = e.way, record = PAINTED_WALLS.get(id), home = HOME_RENDER.get(id), fit = frontageFitFor(way);
       const row = { id, x: (e.minX + e.maxX) / 2, z: (e.minZ + e.maxZ) / 2, archetype: way.archetype, home: Boolean(home), fit: Boolean(fit), fit_windows: (fit?.openings || []).filter((o) => (o.role || o.kind) === "window").length,
         read: Boolean(HOME_OPENINGS.buildings[id]), plan: Boolean(typeof storeExteriorFor === "function" && storeExteriorFor(way)), wall_reading: MATERIAL_ASSIGNMENTS.assigned?.[id]?.basis || null };
-      if (record) { row.one_storey_shop = Boolean(record.oneStorey); row.skin = Boolean(record.skinned && !record.oneStorey); row.shop_glazing = Boolean(record.shop); for (const w of record.walls || []) row[w.grade] = (row[w.grade] || 0) + w.windows.length; }
-      if (home) { const layout = homeWindowLayout(e, home); for (const edge of layout?.edges || []) for (const o of edge.windows) { const k = o.grade === "image_on_prior_geometry" ? (o.confidence === undefined ? "measured" : "read") : "laid"; row[k] = (row[k] || 0) + 1; } }
+      if (record) { row.one_storey_shop = Boolean(record.oneStorey); row.skin = Boolean(record.skinned && !record.oneStorey); row.shop_glazing = Boolean(record.shop); row.was_painted = Boolean(record.styled) && !record.oneStorey; for (const w of record.walls || []) { const k = w.grade === "read" ? "read_windows" : w.grade; row[k] = (row[k] || 0) + w.windows.length; } }
+      if (home) { const layout = homeWindowLayout(e, home); for (const edge of layout?.edges || []) for (const o of edge.windows) { const k = o.grade === "image_on_prior_geometry" ? (o.confidence === undefined ? "measured" : "read_windows") : "laid"; row[k] = (row[k] || 0) + 1; } }
       yield row;
     }
   },

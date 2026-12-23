@@ -42,6 +42,7 @@ import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
+import { windowAudit, windowSources } from "./window_audit.mjs";
 import { doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,7 +63,7 @@ const RESUME = process.argv.includes("--resume");
 // corridor could ever be exported, which is why seven of the eight built worlds had no tiles.
 const REGION = flag("--region", null);
 const WORLD = REGION ? `docs/app-regions/${REGION}` : "docs";
-const PAGE = "app-model.html";
+const PAGE = process.env.KERBSIDE_PAGE || "app-model.html";
 const GROUPS = ["streets", "mapped3d", "ground", "furniture"];
 
 // ---- the browser the page expects, minus the drawing ------------------------------------
@@ -653,6 +654,19 @@ async function main() {
   let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
+  // The windows of every building that is not a house (the page's module 25b): built now, their
+  // doors known, with their frames, casings, heads and sills in the round -- the page has those only
+  // near the walker. --windows-only: where each building's windows come from, and nothing cut.
+  const wallWindows = globalThis.kerbsideWallWindows;
+  if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build())}`);
+  if (process.argv.includes("--windows-only")) {
+    const near = ONLY ? new Set(ONLY.split(";")) : null;
+    const rows = [...wallWindows.sources()].filter((r) => !near || near.has(`${Math.floor(r.x / TILE_M)}:${Math.floor(r.z / TILE_M)}`));
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...windowSources(rows), rows }));
+    console.log(JSON.stringify(windowSources(rows), null, 1));
+    return;
+  }
   // The advertising is asked for the first time a face is drawn (module 19), and nothing is drawn
   // here: every shelter's and billboard's face came to Unreal a blank cream sheet.
   console.log(`advertising faces asked for: ${askPictures(k.scene)}`);
@@ -987,6 +1001,10 @@ async function main() {
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
+  if (wallWindows) {
+    const near = only && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => only.has(tileKey(x + i * 60, z + j * 60)))));
+    for (const trim of wallWindows.trim(near || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
+  }
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);
@@ -1040,6 +1058,7 @@ async function main() {
     }
     console.log(`resume: ${written.size} tiles kept from the last run`);
   }
+  const windows = windowAudit();
   //: One bucket's parts as the one mesh it is written as.
   function drawnBucket(key, matKey, bucket) {
     const flat = mergeGeometries(alignAttributes(bucket.geometries), false);
@@ -1064,6 +1083,7 @@ async function main() {
       alphaTest: bucket.material?.alphaTest || (!glass && bucket.map && cutsPicture(bucket.material, bucket.map) ? 0.5 : 0),
     });
     material.name = skinnedName(bucket.surface, bucket.skin);
+    windows.note(bucket.surface, bucket.material, merged.index.count / 3, bucket.surface === "window" && !glass);
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `${bucket.surface}`;
     mesh.userData = { surface: bucket.surface, material_key: matKey };
@@ -1209,6 +1229,10 @@ async function main() {
   writeWater(OUT, manifest.tiles, manifest);
   manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
   writeFileSync(resolve(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
+  // No window may be only a picture on a wall (docs/152).
+  const paintedOn = windows.failures();
+  if (paintedOn.length) throw new Error(`windows painted on walls:\n  ${paintedOn.join("\n  ")}`);
+  console.log(`no window is painted on a wall: ${windows.count.glass} triangles of glass, ${windows.count.frames} of frames and mouldings`);
   console.log(`wrote ${manifest.tiles.length} tiles to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 }
 
