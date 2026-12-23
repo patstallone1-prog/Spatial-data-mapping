@@ -432,9 +432,10 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     TourWalk = 0.f;
     const float N = FMath::Max(1, TourFrames);
     const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
-    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s"),
+    const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s"),
            *Stop.Name, N / FMath::Max(.001f, TourTime), TourWorst * 1000.f, TourSlow, TourFrames, TourGame / N, TourRender / N, TourGpu / N,
-           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString());
+           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""));
     if (!ShotsDir.IsEmpty()) FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsDir, Stop.Name + TEXT(".png")), false, false);
     ++ShotsTaken;
     bShotsPlaced = false;
