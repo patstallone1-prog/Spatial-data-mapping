@@ -90,7 +90,8 @@ async function standHeroNear(entry) {
   return entry.near;
 }
 function lookAtHeroes() {
-  if (!heroesStanding.length || typeof camera === "undefined") return;
+  // (The headset keeps the plain models: their houses are gone from its world too.)
+  if (!heroesStanding.length || typeof camera === "undefined" || (typeof HEADSET !== "undefined" && HEADSET)) return;
   const at = groups.mapped3d.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
   for (const entry of heroesStanding) {
     const gap = heroGap(entry, at.x, at.z), near = gap < HERO_DRAW.near_m + (entry.shown ? HERO_DRAW.slack_m : 0);
@@ -101,7 +102,8 @@ function lookAtHeroes() {
   }
 }
 async function standHeroes() {
-  await Promise.all(HERO_BUILDINGS.map(async (hero) => {
+  // (A page built round one place stands only the heroes in it, as it does its houses.)
+  await Promise.all(HERO_BUILDINGS.filter((hero) => !(typeof BUILD_WINDOW !== "undefined" && BUILD_WINDOW) || BUILD_WINDOW.near([hero.at])).map(async (hero) => {
     const pts = (hero.rings.length ? hero.rings.flat() : [hero.at]).map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; });
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
     const entry = { hero, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), shown: false };
@@ -112,7 +114,7 @@ async function standHeroes() {
   }));
   lookAtHeroes();
 }
-if (HERO_BUILDINGS.length && !(typeof HEADSET !== "undefined" && HEADSET)) {
+if (HERO_BUILDINGS.length) {
   const heroesUp = standHeroes().catch((error) => console.warn("kerbside: a hero building did not stand", error));
   setInterval(() => { try { lookAtHeroes(); } catch { /* the camera is not up yet */ } }, HERO_DRAW.look_ms);
   //: Every hero near, its plain model taken away: the Unreal export has no walker to come near.

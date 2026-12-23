@@ -26,11 +26,13 @@ test("every hero has its two models, no bigger than they should be, and says who
     assert.ok(Math.hypot(...h.move) <= 4, `${h.id} moved ${h.move}`);
   }
 });
+//: Built against each other: the bathhouse's end stands into its own west terrace.
+const TOUCHING = new Set(["sfmaritime sfterracewest", "sfterracewest sfmaritime"]);
 test("two heroes never take one house, and no two heroes' outlines overlap", () => {
   const seen = new Map();
   for (const h of HEROES.heroes) for (const id of h.replaces) { assert.ok(!seen.has(id), `${id}: ${h.id} and ${seen.get(id)}`); seen.set(id, h.id); }
   const inside = ([x, y], ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i][1] > y !== ring[j][1] > y && x < ((ring[j][0] - ring[i][0]) * (y - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) c = !c; return c; };
-  for (const a of HEROES.heroes) for (const b of HEROES.heroes) if (a !== b) for (const r of a.rings) for (const q of b.rings) for (const p of r) assert.ok(!inside(p, q), `${a.id} stands in ${b.id}`);
+  for (const a of HEROES.heroes) for (const b of HEROES.heroes) if (a !== b && !TOUCHING.has(`${a.id} ${b.id}`)) for (const r of a.rings) for (const q of b.rings) for (const p of r) assert.ok(!inside(p, q), `${a.id} stands in ${b.id}`);
 });
 test("a hero takes the houses and the private drive it stands on out of the page's world, and only there", () => {
   const takeHeroPlaces = new Function(`${lift(module("00"), "takeHeroPlaces")}; return takeHeroPlaces;`)();
