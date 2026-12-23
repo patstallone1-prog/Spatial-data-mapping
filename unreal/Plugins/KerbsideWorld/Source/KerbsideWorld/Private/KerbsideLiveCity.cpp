@@ -155,8 +155,9 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
     {
         const FAgent& A = P.Value;
         const FBox* Box = BoxOf.Find(A.Model);
-        // A parked car, or a bus stood at its stop; nobody's car is pulled up beside in the traffic.
-        const bool bBus = A.Kind == TEXT("bus");
+        // A parked car, or a bus stood at its stop or a taxi at the lights; nobody else's car is got
+        // into in the traffic.
+        const bool bTaxi = !A.bParked && A.Model == TEXT("taxi"), bBus = bTaxi || A.Kind == TEXT("bus");
         if (!A.bDrawn || !Box || !Box->IsValid || (!bBus && !A.bParked) || (bBus && A.Drawn.bMoving && A.Drawn.Speed > 40.f) || A.Kind == TEXT("bike") || A.Kind == TEXT("bicycle")) continue;
         const float* Offset = YawOf.Find(A.Model);
         const FQuat Turn = FRotator(0.f, A.Drawn.Yaw + (Offset ? *Offset : 90.f) + ImportYaw, 0.f).Quaternion();
@@ -164,7 +165,7 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
         const double D = FMath::Sqrt(FBox2D(FVector2D(Box->Min), FVector2D(Box->Max)).ComputeSquaredDistanceToPoint(FVector2D(Local)));
         if (D >= Near || FMath::Abs(From.Z - 88.0 - A.Drawn.At.Z) > 200.0) continue;
         Near = D; Best = &P.Key;
-        Out.Id = P.Key; Out.bBus = bBus; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+        Out.Id = P.Key; Out.bBus = bBus; Out.bTaxi = bTaxi; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
         Out.Box = *Box; Out.Paint = A.Paint; Out.Meshes = MeshesOf.FindRef(A.Model);
     }
     return Best != nullptr;

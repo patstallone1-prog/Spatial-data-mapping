@@ -534,7 +534,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     {
         UsedAt = Now;
         FVector At; FRotator Facing; float Speed = 0.f;
-        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Notes.Emplace(-1, FNote{ TEXT("Wait for the stop."), Now }); return true; }
+        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Notes.Emplace(-1, FNote{ RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop."), Now }); return true; }
         LeaveBus();
         return true;
     }
@@ -560,9 +560,9 @@ bool AKerbsidePlay::Use(float WithinCm)
     UsedAt = Now;
     if (Found.bBus)
     {
-        Riding = Found.Id; RidingKind = TEXT("bus"); RideCm = 0.0; RideFrom = Who->GetActorLocation(); Walker = Who;
+        Riding = Found.Id; RidingKind = Found.bTaxi ? TEXT("taxi") : TEXT("bus"); RideCm = 0.0; RideFrom = Who->GetActorLocation(); Walker = Who;
         Who->Away(true);
-        Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"bus\",\"id\":%s"), *Quoted(Found.Id)));
+        Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
         return true;
     }
     FActorSpawnParameters Params;

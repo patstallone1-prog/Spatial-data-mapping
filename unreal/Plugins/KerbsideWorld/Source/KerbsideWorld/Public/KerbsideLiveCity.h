@@ -155,7 +155,7 @@ public:
     struct FTaken
     {
         FString Id;
-        bool bBus = false;
+        bool bBus = false, bTaxi = false;
         FVector At = FVector::ZeroVector;
         float Yaw = 0.f, Turn = 0.f;
         FBox Box = FBox(ForceInit);

@@ -297,7 +297,7 @@ export class LivePlay {
   async ride({ kind, id, off = false, km = 0 }) {
     if (off) { this.riding = null; const r = await this.send("alight", { km }); if (r.ok && r.fare) this.notify(`${r.kind === "taxi" ? "Taxi" : "Bus"} fare: ${this.R.fmt(r.fare)}`); return r; }
     const r = await this.send("board", { kind, vehicle: id });
-    if (r.ok) { this.riding = { kind, id }; if (kind === "bus") this.notify(`On the bus: ${this.R.fmt(r.ride.fare)}. Enter to get off at a stop.`); } else this.notify(r.error);
+    if (r.ok) { this.riding = { kind, id }; if (kind === "bus") this.notify(`On the bus: ${this.R.fmt(r.ride.fare)}. Enter to get off at a stop.`); else this.notify(`In a taxi: ${this.R.fmt(this.R.transit.taxi_flag)} and ${this.R.fmt(this.R.transit.taxi_per_km)} a km. Enter when it stops, to get out and pay.`); } else this.notify(r.error);
     return r;
   }
 
