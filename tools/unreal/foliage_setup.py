@@ -9,7 +9,7 @@ and puts it on a city map:
   canvas, which the exporter cannot carry) and a grass clump mesh;
 * ``MPC_KerbsideFoliage`` with ``Wind`` and ``Walker``, which KerbsideCelestialSky writes every
   frame;
-* ``M_KerbsideFoliage3``: masked, two-sided, its colour the texture times the vertex colour
+* ``M_KerbsideFoliage4``: masked, two-sided, its colour the texture times the vertex colour
   times a tint, and a world-position offset that sways trees and shrubs by the square of their
   height fraction in the wind, flutters leaves, waves grass and presses it away from the walker
   -- the vertex shader docs/foliage-motion.mjs runs on the web, in Unreal's units (cm, z up);
@@ -39,7 +39,7 @@ except ImportError:          # the texture and mesh writers also run (and are te
 FOLDER = "/Game/KerbsideRuntime/Foliage"
 MPC = f"{FOLDER}/MPC_KerbsideFoliage"
 # (2: light through the leaves, each plant's own green; a new name, or a project keeps the older.)
-MASTER = f"{FOLDER}/M_KerbsideFoliage3"
+MASTER = f"{FOLDER}/M_KerbsideFoliage4"
 
 #: A leaf's colour and how it is lit. The page's leaf greens are drawn for its own softer light:
 #: taken as they stood under Unreal's sun and sky a crown was a neon yellow. Here the green is
@@ -343,6 +343,10 @@ def ensure_master(mpc, white):
     rough = X(unreal.MaterialExpressionConstant, -400, 120)
     rough.set_editor_property("r", 0.85)
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # (A leaf throws back little of the sky: at the default the crowns were washed pale by it.)
+    shine = X(unreal.MaterialExpressionConstant, -400, 180)
+    shine.set_editor_property("r", 0.12)
+    mel.connect_material_property(shine, "", unreal.MaterialProperty.MP_SPECULAR)
     custom = X(unreal.MaterialExpressionCustom, -400, 400)
     custom.set_editor_property("code", WPO_HLSL)
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)

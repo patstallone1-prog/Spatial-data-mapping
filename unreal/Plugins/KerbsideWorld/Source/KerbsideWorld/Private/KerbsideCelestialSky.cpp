@@ -244,6 +244,10 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
         Post.bOverride_AutoExposureBias = true;
         Post.AutoExposureBias = FMath::Log2(FMath::Lerp(1.f, Look.Exposure / .94f, K * Day)) - .35f * K * Night;
         // Contrast with the sun's height: a little more in the long light, none under cloud.
+        // The eye's own white: shade lit by the blue sky alone is seen as grey, not blue (the app's
+        // concrete in shade is warm; here the pavements came out the colour of the sky).
+        Post.bOverride_WhiteTemp = true;
+        Post.WhiteTemp = 7600.f;
         Post.bOverride_ColorContrast = Post.bOverride_ColorSaturation = true;
         const float Low = Day * (1.f - FMath::SmoothStep(8.f, 35.f, Up)) * (1.f - Overcast);
         const float Contrast = 1.f + K * (.03f + .05f * Low), Saturation = 1.f + K * .04f * Low - K * .08f * Night;

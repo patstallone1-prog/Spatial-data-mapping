@@ -382,6 +382,7 @@ def share_pictures(folder: str) -> dict:
     """Each picture a tile brought moved to PICTURES, or, when another tile already brought it,
     the tile's copy folded into that one (its materials pointed there) and deleted."""
     moved = folded = 0
+    before = material_pictures(folder)
     for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
         found = PICTURE_NAME.search(asset_path.rsplit("/", 1)[-1])
         if not found:
@@ -395,7 +396,41 @@ def share_pictures(folder: str) -> dict:
                 folded += 1
         elif unreal.EditorAssetLibrary.rename_asset(asset_path, shared):
             moved += 1
-    return {"moved": moved, "folded": folded}
+    return {"moved": moved, "folded": folded, "pointed_again": keep_pictures(before)}
+
+
+def material_pictures(folder: str) -> dict[str, dict[str, str]]:
+    """{material: {parameter: its picture's shared name (kx_...)}} of the materials a tile brought."""
+    out = {}
+    for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        if "/Materials/" not in asset_path:
+            continue
+        material = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if not isinstance(material, unreal.MaterialInstanceConstant):
+            continue
+        for value in material.get_editor_property("texture_parameter_values"):
+            found = PICTURE_NAME.search(value.parameter_value.get_path_name()) if value.parameter_value else None
+            if found:
+                out.setdefault(asset_path, {})[str(value.parameter_info.name)] = found.group(0)
+    return out
+
+
+def keep_pictures(before: dict[str, dict[str, str]]) -> int:
+    """Every material pointed at the shared picture it had, and saved so: one whose picture had been
+    moved but was not itself saved came back without it (four rooms' floors and a house's front
+    were drawn blank, 2026-12-23). Returns how many had to be pointed again."""
+    mended = 0
+    for asset_path, pictures in before.items():
+        material = unreal.EditorAssetLibrary.load_asset(asset_path)
+        now = {str(v.parameter_info.name): v.parameter_value.get_path_name() if v.parameter_value else "" for v in material.get_editor_property("texture_parameter_values")}
+        for parameter, picture in pictures.items():
+            shared = f"{PICTURES}/{picture}"
+            if now.get(parameter, "").startswith(shared + ".") or not unreal.EditorAssetLibrary.does_asset_exist(shared):
+                continue
+            unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(material, parameter, unreal.EditorAssetLibrary.load_asset(shared))
+            mended += 1
+        unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return mended
 
 
 def main() -> None:
@@ -467,7 +502,7 @@ def main() -> None:
     extras_by_tile = {}
     street_lines: dict = {}
     spawn = None
-    pictures = {"moved": 0, "folded": 0}
+    pictures = {"moved": 0, "folded": 0, "pointed_again": 0}
     for tile in tiles:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}"
