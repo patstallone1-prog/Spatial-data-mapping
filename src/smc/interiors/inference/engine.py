@@ -203,6 +203,35 @@ def connect(
     return connections
 
 
+def cabinet_dividers(openings: list[dict], objects: list[dict]) -> None:
+    """What the cabinets leave of each open way between two rooms, set on the opening."""
+    # Record a cabinet divider only when it physically narrows an open transition.
+    # A broad open connection has no door leaf; the remaining clear span is explicit.
+    for o in openings:
+        if o["type"] != "full_access":
+            continue
+        line = shape(o["segment"])
+        dividers = [
+            item
+            for item in objects
+            if item["role"] in {"counter", "sink_counter"}
+            and item["room_id"] in o["rooms"]
+            and line.intersection(shape(item["footprint"]).buffer(0.28)).length > 0.2
+        ]
+        if dividers:
+            clear = line.difference(
+                unary_union([shape(item["footprint"]).buffer(0.28) for item in dividers])
+            )
+            spans = lines(clear)
+            if spans and max(s.length for s in spans) >= 0.9:
+                o |= {
+                    "type": "partial_cabinet",
+                    "blocked_by": [i["id"] for i in dividers],
+                    "clear_width_m": max(s.length for s in spans),
+                    "passable_segments": [geo(s) for s in spans if s.length >= 0.9],
+                }
+
+
 def stairs(
     core: Polygon, hall, elevation: float, height: float, level: int, access_line=None
 ) -> dict:
@@ -431,31 +460,7 @@ def _build(
                         nook=r["kind"] == "kitchen" and not dining_here,
                     ).furnish()
                 )
-        # Record a cabinet divider only when it physically narrows an open transition.
-        # A broad open connection has no door leaf; the remaining clear span is explicit.
-        for o in openings:
-            if o["type"] != "full_access":
-                continue
-            line = shape(o["segment"])
-            dividers = [
-                item
-                for item in objects
-                if item["role"] in {"counter", "sink_counter"}
-                and item["room_id"] in o["rooms"]
-                and line.intersection(shape(item["footprint"]).buffer(0.28)).length > 0.2
-            ]
-            if dividers:
-                clear = line.difference(
-                    unary_union([shape(item["footprint"]).buffer(0.28) for item in dividers])
-                )
-                spans = lines(clear)
-                if spans and max(s.length for s in spans) >= 0.9:
-                    o |= {
-                        "type": "partial_cabinet",
-                        "blocked_by": [i["id"] for i in dividers],
-                        "clear_width_m": max(s.length for s in spans),
-                        "passable_segments": [geo(s) for s in spans if s.length >= 0.9],
-                    }
+        cabinet_dividers(openings, objects)
         walls = []
         accented = set()
         for a, b in combinations(rooms, 2):

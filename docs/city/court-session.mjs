@@ -24,6 +24,8 @@ export function createCourtSession(api) {
   const doc = globalThis.document;
   const box = (() => { if (!doc) return null; if (!doc.getElementById("city-court-css")) doc.head.append(Object.assign(doc.createElement("style"), { id: "city-court-css", textContent: CSS })); const el = doc.createElement("div"); el.id = "city-court"; el.hidden = true; doc.body.append(el); return el; })();
   const caption = (name, tag, text, hint = true) => {
+    // (No page: the sidecar tells Unreal, server/live/play.mjs.)
+    api.caption?.(text ? { name: name || "", tag: tag || "", text } : null);
     if (!box) return;
     box.hidden = !text; if (!text) return;
     box.innerHTML = "";
@@ -44,9 +46,9 @@ export function createCourtSession(api) {
     const here = me();
     back = { x: here.x, y: here.y - ctx.standY, z: here.z, yaw: ctx.avatar?.rotation.y ?? 0, fp: Boolean(ctx.isFirstPerson?.()) };
     // Under where you stood, closed in: the page's own world put away while you are here.
-    O = { x: here.x - 6, y: (ctx.groundAt?.(here.x, here.z) ?? here.y) - 70, z: here.z - 25 };
+    O = api.originFor?.(here) || { x: here.x - 6, y: (ctx.groundAt?.(here.x, here.z) ?? here.y) - 70, z: here.z - 25 };
     const judgeName = typeof file.judge === "string" ? file.judge.replace(/^(the )?(hon\.?|judge)\s+/i, "") : "";
-    built = buildCourthouse(THREE, { judge: judgeName, glass });
+    built = (api.build || buildCourthouse)(THREE, { judge: judgeName, glass });
     built.group.position.set(O.x, O.y, O.z);
     group.add(built.group);
     hidden = [];

@@ -1,0 +1,84 @@
+// What happens to the player in Unreal (server/live/play.mjs, docs/167-unreal-systems.md): the
+// page's police, ambulance, court, talk and sound, run by the sidecar with nothing drawn.
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { loadCity } from "../server/city/http.mjs";
+import { THREE, boxesOf } from "../server/live/boxes.mjs";
+import { loadDistrict } from "../server/live/district.mjs";
+import { LivePlay, actOf, touching } from "../server/live/play.mjs";
+import { inUnreal } from "../server/live/serve.mjs";
+import { LiveCity } from "../server/live/sim.mjs";
+
+const { R, canon } = loadCity();
+const CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-play-")), "district.json");
+const BLOCKS = [37.7990, -122.4392, 37.8026, -122.4334], T0 = Date.UTC(2026, 11, 17, 19, 0);
+
+function city({ answer = () => ({ ok: true }), self = null } = {}) {
+  const at = { ms: T0 }, sent = [];
+  const live = new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false });
+  live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => self, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }),
+    send: async (command, args) => { sent.push([command, args]); return { ok: true, ...answer(command, args) }; } });
+  const step = (n = 1) => { let s = null; for (let i = 0; i < n; i += 1) { s = live.step(at.ms); at.ms += 100; } return s; };
+  return { live, at, sent, step };
+}
+//: Stood a pace in front of someone out on the street.
+function face(c) {
+  c.step(3);
+  const q = c.live.play.people.find((p) => !p.down && !p.moving) || c.live.play.people[0];
+  c.live.setPlayer?.({ x: q.x, z: q.z + 1, yaw: 0, speed: 0, driving: false, y: 0.9 });
+  Object.assign(c.live.player, { x: q.x, z: q.z + 1, yaw: 0, speed: 0, driving: false });
+  Object.assign(c.live.play.at, { x: q.x, z: q.z + 1, yaw: 0 });
+  return q;
+}
+
+test("what the scenes build is read off as boxes, turned and scaled as they stand", () => {
+  const root = new THREE.Group(), g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.5), new THREE.MeshStandardMaterial({ color: 0xff0000 }));
+  g.position.set(10, 0, 5); g.rotation.y = Math.PI / 2; m.position.set(1, 0.5, 0); g.add(m); root.add(g);
+  const [b] = boxesOf(root);
+  assert.ok(Math.abs(b.x - 10) < 1e-6 && Math.abs(b.z - 4) < 1e-6, "turned about its group");
+  assert.deepEqual([b.sx, b.sy, b.sz, b.colour, b.lit], [2, 1, 0.5, "#ff0000", 0]);
+  g.visible = false; assert.equal(boxesOf(root).length, 0);
+});
+
+test("two cars meet by their bodies, not by their middles", () => {
+  assert.ok(touching({ x: 0, z: 0, yaw: 0 }, 4.6, 1.8, { x: 1.7, z: 0, yaw: 0 }, 4.6, 1.8));
+  assert.ok(!touching({ x: 0, z: 0, yaw: 0 }, 4.6, 1.8, { x: 2.4, z: 0, yaw: 0 }, 4.6, 1.8), "side by side in their lanes");
+});
+
+test("a snapshot carries the play part, in Unreal's frame too", () => {
+  const c = city(), s = c.step(5);
+  assert.ok(s.play && Array.isArray(s.play.sounds.steady) && s.play.moment === null);
+  const u = inUnreal(s);
+  assert.ok(u.play.sounds.steady.every((q) => q.file && q.gain > 0 && q.gain <= 1));
+  JSON.parse(JSON.stringify(u));
+});
+
+test("a punch lands on whoever is in front, and one knocked down is fetched by an ambulance", async () => {
+  const c = city({ answer: (k) => (k === "strike_person" ? { down: true, injury: { type: "concussion", severity: 3 }, response: "down" } : {}) }), q = face(c);
+  c.live.play.people = [{ ...q }];
+  const r = await c.live.play.punch();
+  assert.ok(r.ok && !r.missed); assert.equal(c.sent[0][0], "strike_person");
+  let ambulance = false, crew = 0, boxes = 0;
+  const T = performance.now, t0 = T.call(performance); let k = 0; performance.now = () => t0 + (k * 100);
+  try { for (; k < 1500 && !(ambulance && crew && boxes); k += 1) { const s = c.step(); ambulance ||= s.vehicles.some((v) => v.model === "ambulance"); crew = Math.max(crew, s.people.filter((p) => /medic|paramedic|crew/i.test(`${p.id} ${p.role}`)).length); boxes = Math.max(boxes, s.play.boxes.length); } } finally { performance.now = T; }
+  assert.ok(ambulance, "an ambulance comes"); assert.ok(crew >= 2, `${crew} crew`); assert.ok(boxes > 0, "its doors and stretcher");
+});
+
+test("a crime that is called in brings the police", async () => {
+  const c = city({ answer: (k) => (k === "report_crime" ? { reported: true, pursuit: true } : {}) });
+  face(c);
+  const P = c.live.play;
+  P.police.arrestNow({ id: "o1", crime: "battery", severity: 3 }, { x: P.at.x, z: P.at.z });
+  let units = 0; const T = performance.now, t0 = T.call(performance); let k = 0; performance.now = () => t0 + k * 100;
+  try { for (; k < 600 && !units; k += 1) { c.step(); units = P.police.vehicles().length + P.police.people().length; } } finally { performance.now = T; }
+  assert.ok(units > 0, "a patrol car, or its officers");
+});
+
+test("the clip for what someone is doing", () => {
+  assert.equal(actOf({ gesture: { kind: "hands_up" } }), "HandsUp"); assert.equal(actOf({ activity: "talking with you" }), "Talk");
+  assert.equal(actOf({ activity: "walking home" }, true), null);
+});

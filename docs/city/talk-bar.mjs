@@ -27,17 +27,19 @@ const CALLS_EVERY_S = [1100, 2300];
 //: job, mood, standing}, talkTo(who), letGo(id), askFavour(who, kind, {offer}), fmt(money), free()
 //: (nothing else is up), callers() (kinds of call that make sense now), ring(on), base (URL).
 export function createTalkBar(v) {
-  const { h } = v, doc = globalThis.document;
-  const el = h("div", { id: "city-say", role: "region", "aria-label": "Talking" });
-  if (!doc.getElementById("city-say-css")) doc.head.append(Object.assign(doc.createElement("style"), { id: "city-say-css", textContent: CSS }));
-  doc.body.append(el);
+  // (No page of its own: the sidecar's (server/live/play.mjs) gives ``show`` for what the bar says, for
+  // Unreal to draw, and ``load`` for the script's files.)
+  const { h } = v, doc = v.show ? null : globalThis.document;
+  const el = doc && h("div", { id: "city-say", role: "region", "aria-label": "Talking" });
+  if (doc && !doc.getElementById("city-say-css")) doc.head.append(Object.assign(doc.createElement("style"), { id: "city-say-css", textContent: CSS }));
+  doc?.body.append(el);
   const S = { ready: false, voices: false, conv: null, who: null, entry: null, stood: 0, at: null, met: new Map(), recent: [], until: 0, nextCall: null, call: null, ringing: null, shown: "", packs: new Map(), heardAt: 0 };
   const speaking = new Map();       // person id -> {jaw, voice, until, t0, text, rate}
   const queue = [];                 // lines waiting for the one before: {t, run}
   let now = 0;
 
   const base = new URL(v.base, globalThis.location?.href || "http://localhost/").href;
-  const get = (name) => fetch(new URL(name, base)).then((r) => (r.ok ? r.json() : null));
+  const get = v.load || ((name) => fetch(new URL(name, base)).then((r) => (r.ok ? r.json() : null)));
   S.loading = Promise.all([get("npc-script.json"), get("npc-voices.json").catch(() => null)]).then(([script, voices]) => {
     if (!script) return;
     setScript(script); S.ready = true;
@@ -80,6 +82,7 @@ export function createTalkBar(v) {
     const sig = JSON.stringify([line, opts.map((o) => o.id), Boolean(S.ringing)]);
     if (sig === S.shown) return;
     S.shown = sig;
+    if (!el) { v.show({ line, ringing: S.ringing?.name || null, hints: S.ringing ? [{ id: "answer", word: "Answer" }, { id: "ignore", word: "Ignore" }] : opts.map((o) => ({ id: o.id, word: o.word })) }); return; }
     el.classList.toggle("on", Boolean(line || opts.length || S.ringing));
     const button = (label, title, run, quiet = false) => h("button", { type: "button", className: quiet ? "quiet" : "", textContent: label, title, onclick: (e) => { e.stopPropagation(); run(); e.target.blur?.(); } });
     el.replaceChildren(...[
@@ -185,7 +188,8 @@ export function createTalkBar(v) {
   return {
     get ready() { return S.ready; }, loading: S.loading,
     get talkingTo() { return S.call ? null : S.who?.id || null; },
-    mouthOf, exclaim, ring, end, speak, pick, state: S,
+    mouthOf, exclaim, ring, end, speak, state: S,
+    pick: (id) => (S.ringing ? (id === "answer" ? answerCall() : id === "ignore" ? stopRinging() : null) : pick(id)),
     //: A line picked in a side panel: said by them (or by you), after ``after`` (your line) if there is one.
     voice(id, line, after = null) {
       const me = id === "!you", e = me ? null : v.people().find((q) => q.id === id), who = me ? v.self() : e ? v.personOf(e) : { id };

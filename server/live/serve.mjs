@@ -30,6 +30,7 @@ import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { outsideDoor } from "./home.mjs";
+import { LivePlay } from "./play.mjs";
 import { LiveCity } from "./sim.mjs";
 
 export const DEFAULT_PORT = 8791;
@@ -54,8 +55,19 @@ export function inUnreal(snap) {
   const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100), ...(q.turn ? { turn: r1((-q.turn * 180) / Math.PI) } : {}) });
   return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
     lights: (snap.lights || []).map((q) => ({ x: r1(q.x * 100), y: r1(q.z * 100), ways: q.ways })), home: snap.home ? { ...snap.home, x: r1(snap.home.x * 100), y: r1(snap.home.z * 100), yaw: r1(yawToUe(snap.home.yaw)) } : null,
-    people: snap.people.map(one), vehicles: snap.vehicles.map(one) };
+    people: snap.people.map((q) => ({ ...one(q), ...(q.lift ? { lift: r1(q.lift * 100) } : {}) })), vehicles: snap.vehicles.map(one), ...(snap.play ? { play: playInUnreal(snap.play) } : {}) };
 }
+//: What becomes of the player (play.mjs), in Unreal's frame. A box's sizes: along x (its width), y
+//: (its depth) and z (its height), turned about the upright.
+export function playInUnreal(p) {
+  const at = (q) => (Number.isFinite(q.x) ? { ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: Number.isFinite(q.y) ? r1(q.y * 100) : null } : q);
+  const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
+  return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
+    boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
+    sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+}
+//: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
+export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 } : body);
 //: Where the player is from a command: the page's metres, or Unreal's cm under ``ue``.
 export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
@@ -74,6 +86,8 @@ export class LiveSidecar {
   constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
     this.ready = false; this.error = null; this.city = null; this.economy = null; this.snap = null; this.text = null; this.ueText = null;
+    //: The player's own record as the books have it, and their hearings open now.
+    this.record = null; this.hearings = [];
     this.wallet = null; this.walletAt = -Infinity; this.shops = []; this.started = now(); this.stepMs = 0; this.worstStepMs = 0;
   }
   //: The district (from the cache when it can), the city on it, the economy beside it.
@@ -85,6 +99,13 @@ export class LiveSidecar {
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
+    this.city.play = new LivePlay({ R, live: this.city, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings,
+      send: async (command, args) => {
+        if (!this.economy) return { ok: false, error: "the economy is off" };
+        const out = await this.economy.command(command, args), r = out?.result || {};
+        this.walletAt = -Infinity;
+        return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
+      } });
     this.ready = true;
     this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;
@@ -116,6 +137,9 @@ export class LiveSidecar {
       // (A home from the first moment, near where the city opens: they start outside its door.)
       if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); this.joined = (await this.economy.ensureJoined()).ok; }
       this.wallet = await this.economy.wallet();
+      const { world, player } = await this.economy.read();
+      this.record = player;
+      this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && c.summons && !["decided", "closed"].includes(c.status)).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
     } catch (error) { this.wallet = { joined: false, error: error.message }; }
@@ -134,6 +158,9 @@ export class LiveSidecar {
       if (!this.city.setPlayer(p)) return { status: 400, body: { ok: false, error: "no position" } };
       this.economy?.setPosition(p.x, p.z);
       return { status: 200, body: { ok: true } };
+    }
+    if (typeof body.act === "string") {
+      try { return { status: 200, body: await this.city.play.act(actFrom(body)) }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }
