@@ -250,7 +250,7 @@ def _to_the_eye(material, source, pin: str = ""):
     """``source`` as emissive light, as bright on the screen whatever the camera is exposed for."""
     lib = unreal.MaterialEditingLibrary
     eye = lib.create_material_expression(material, unreal.MaterialExpressionEyeAdaptationInverse, 200, 0)
-    if not lib.connect_material_expressions(source, pin, eye, "LightValue"):
+    if not lib.connect_material_expressions(source, pin, eye, "LightValueInput"):
         raise RuntimeError(f"{material.get_name()}: its light did not connect")
     return eye
 
