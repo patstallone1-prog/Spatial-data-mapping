@@ -167,7 +167,8 @@ test("the budget: a pharmacy's and a hardware store's room within the draw calls
   assert.ok(pharmacy.total.draws <= 62, `pharmacy: ${pharmacy.total.draws} draws`);
   // (12-13, the counter-only goods imported: a hardware store shows 35 products, 11 more -- the
   // knife, tapes, gloves, glue, padlock, cord, brush, hose, brick, block -- so 12 more draw calls.)
-  assert.ok(hardware.total.draws <= 66, `hardware: ${hardware.total.draws} draws`);
+  // (12-22: and one for the room's own baseboard and trim, docs/154-room-trim.md.)
+  assert.ok(hardware.total.draws <= 67, `hardware: ${hardware.total.draws} draws`);
   assert.ok(pharmacy.stock.skus <= STORE_STOCK.skus && pharmacy.stock.instances <= 900 && hardware.stock.instances <= 900);
   assert.ok(pharmacy.total.triangles <= 140_000, `pharmacy: ${pharmacy.total.triangles} triangles`);
   assert.ok(hardware.total.triangles <= 140_000, `hardware: ${hardware.total.triangles} triangles`);

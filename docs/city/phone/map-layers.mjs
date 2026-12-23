@@ -69,6 +69,7 @@ export const PIN = {
   jury: { name: "Jury service", colour: "#bf5af2", path: "M5 20h14M7 20v-8M12 20v-8M17 20v-8M4 12h16L12 5z" },
   car: { name: "Your car", colour: "#636366", path: "M5 15l1.5-5h11l1.5 5v3H5zM7 18v1M17 18v1M7.5 13.5h.01M16.5 13.5h.01" },
   home: { name: "Home", colour: "#ff9f0a", path: "M4 11l8-7 8 7v9H4z" },
+  atm: { name: "Cash machine", colour: "#248a3d", path: "M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 12h.01M18 12h.01" },
   place: { name: "Place", colour: "#ff453a", path: "M12 3a6 6 0 0 0-6 6c0 4.5 6 12 6 12s6-7.5 6-12a6 6 0 0 0-6-6z" },
 };
 export const pinOf = (kind) => PIN[kind] || PIN.place;

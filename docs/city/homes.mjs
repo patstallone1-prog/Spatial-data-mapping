@@ -121,6 +121,7 @@ export function installHomes(CityWorld, CityError) {
     if (home) {
       if (p.lease) this.endLease(p, "moved");
       this.letHome(p, home);
+      p.sent_home = this.now;
     }
     this.log("chose_start", { player: pid, goal });
     return { goal, home: p.home, placed: Boolean(home), rent: p.lease?.rent ?? null, next: p.lease?.next ?? null, traits: home?.traits || null, neighbourhood: home?.hood.name || null };
@@ -346,13 +347,12 @@ export function installHomes(CityWorld, CityError) {
   };
 
   // ---- what you have on you, lost ------------------------------------------------------------------
-  //: ``all`` you have on you, or only what is in your hands. (Clothes you are wearing stay on.)
-  W.loseOnHand = function (p, all) {
+  //: All you have on you. (Clothes you are wearing stay on.)
+  W.loseOnHand = function (p) {
     const lost = {};
     if (p.delivery) try { this.cmd_cancel_delivery(p.id); } catch { /* nothing to call off */ }
     const worn = new Set(Object.values(p.worn || {}).filter(Boolean));
     for (const [id, n] of Object.entries(p.inventory || {})) {
-      if (!all && pocketable(this.R, id)) continue;
       const k = n - (worn.has(id) ? 1 : 0);
       if (k > 0) { lost[id] = k; add(p.inventory, id, -k); }
     }
@@ -360,18 +360,20 @@ export function installHomes(CityWorld, CityError) {
     p.bag = null;
     return lost;
   };
+  //: Everything on you gone: the inventory but the clothes you are in, and your cash. What is at home
+  //: is safe, and so is the Kerbcard.
+  // (And put back outside their home: guard.mjs lets them be there at once.)
+  W.loseAll = function (p, why) { p.sent_home = this.now; return { lost: this.loseOnHand(p), lost_cash: this.loseCash(p, why) }; };
   const die = W.die;
   W.die = function (p, cause) {
     const out = die.call(this, p, cause);
-    // (With a home, the hospital sends your things there and you have them again; what was in your hands is gone.)
-    out.lost = this.loseOnHand(p, !p.home); out.homeless = !p.home;
-    return out;
+    return Object.assign(out, this.loseAll(p, "wasted"));
   };
   for (const held of ["custody", "jail"]) {
     const was = W[held];
     W[held] = function (p, ...rest) {
       const out = was.call(this, p, ...rest);
-      if (out) out.lost = this.loseOnHand(p, true);
+      if (out) Object.assign(out, this.loseAll(p, "arrested"));
       return out;
     };
   }

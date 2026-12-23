@@ -728,6 +728,13 @@ function kbEnterFittedShop(id, x, z) {
   if (!at) { door.open = false; return null; }
   return { at };
 }
+//: A door to walk through (module 24 doorPassage) in this page's metres: ``p`` as the attached region
+//: ``g`` that holds the door gave it, or this page's own.
+function kbHostPassage(g, p) {
+  if (!g || !p) return p;
+  const s = Math.sign(g.sx) || 1;
+  return { ...p, x: g.ox + p.x * g.sx, y: p.y + (g.oy || 0), z: g.oz + p.z, ux: p.ux * s, nx: p.nx * s };
+}
 window.kerbsideGuestApi = {
   // The kerb islands as laid (docs/98), x/z rings in this region's frame.
   islandShapes: () => (typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : []),
@@ -777,7 +784,7 @@ window.kerbsideGuestApi = {
   })() : (() => { const [x0, y0] = xy(DATA.bbox.west, DATA.bbox.south); const [x1, y1] = xy(DATA.bbox.east, DATA.bbox.north);
     return [x0, -y1, x1, -y0]; })(),
   walkerGroundAt, walkerGroundInfo, elevatedDecksAt, walkableStairRecessAt, tunnelSurfaceAt, tunnelMoveAllowed, tunnelWalkMeshes, approachPassageAt, groundLiftAt, wallSegmentsNear, terrainTiles, exteriorLanding, firstBuildingCollision,
-  walkerFootprintBlocked, walkerFootprintInside, openingNear, takeDoorEntry, interiorsOnStopReport,
+  walkerFootprintBlocked, walkerFootprintInside, openingNear, passDoorway, doorPassage, takeDoorEntry, interiorsOnStopReport,
   // Its buildings' exterior edits, drawn in its own world (openExteriorEditor on the page).
   exteriorEditorContext, hasExteriorBuilding: (id) => buildingWayById.has(String(id)),
   deckEdgeSegmentsNear, deckLevels: () => DECK_LEVEL_REPORT,

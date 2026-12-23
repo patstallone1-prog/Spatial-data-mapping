@@ -86,7 +86,9 @@ test("no shop glass stands on the pavement: a timber base under it, a timber rai
   const body = cut(read("docs/storefront-renderer.mjs"), "export function drawBody", "export function drawObserved");
   assert.match(body, /raw\.v < GLASS_BASE_M \+ 0\.1/);
   assert.match(body, /if \(lowGlass\) box\(S, o\.u \+ o\.w \/ 2, \(baseFrom \+ glassFrom\) \/ 2/);
-  assert.match(body, /box\(fm === X \? S : fm, u, o\.v \+ 0\.1, 0\.06, o\.w - t \* 2, 0\.6, 0\.035, f\.door_style === 'timber_glazed' \? '#76523b' : wood\)/);
+  assert.match(body, /box\(fm === X \? S : fm, \(r0 \+ r1\) \/ 2, o\.v \+ 0\.1, 0\.06, r1 - r0, 0\.6, 0\.035, f\.door_style === 'timber_glazed' \? '#76523b' : wood\)/);
+  // (Laid leaf by leaf since the leaves open, docs/153: together, from jamb to jamb.)
+  assert.match(body, /const r0 = a \+ \(first \? t : 0\), r1 = b - \(last \? t : 0\);/);
   // Read fronts with windows to the ground exist: they are what this is for.
   const low = Object.values(collection.buildings).flatMap((b) => b.facades).filter((f) => f.openings.some((o) => o.component_kind === "window" && o.v < 0.28 && o.h > 0.7));
   assert.ok(low.length > 20, `fronts with glass to the ground (${low.length})`);

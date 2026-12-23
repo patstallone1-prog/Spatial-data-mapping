@@ -95,7 +95,7 @@ def ensure_layers() -> dict:
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
-        unreal.EditorAssetLibrary.save_loaded_asset(layer)
+        unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
         made[kind] = layer
     return made
 

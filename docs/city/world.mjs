@@ -44,6 +44,7 @@ import { INJURY_COMMANDS, deltaVWith, injuryCap, installInjury, mendingInjuries,
 import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
 import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { HOME_COMMANDS, installHomes } from "./homes.mjs";
+import { WALLET_COMMANDS, installWallet } from "./wallet.mjs";
 import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
@@ -220,7 +221,7 @@ export class CityWorld {
     const p = this.player(pid);
     const here = this.where(p);
     return {
-      name: p.name, balance: this.ledger.balance(p.account), owed: this.billing.owed(p.account), where: here.name, chain: here.chain,
+      name: p.name, balance: this.ledger.balance(p.account), cash: this.purse(p).cash, owed: this.billing.owed(p.account), where: here.name, chain: here.chain,
       home: p.home, job: p.job, clocked: p.clocked, fastrak: p.fastrak, ytd: p.ytd, driving: p.driving,
       vehicles: this.registry.owned(p.account, "vehicle").map(slim), holds: this.registry.held(p.account).map(slim),
       properties: this.registry.owned(p.account, "building").map(slim), bills: this.billing.open(p.account),
@@ -362,8 +363,7 @@ export class CityWorld {
     const price = spec.price * qty;
     const tax = itemTax(this.R, here.chain, spec, price, this.laws);
     const shop = this.ledger.open(`business:${place.id}`, "business");
-    this.ledger.pay(p.account, [[shop, price], [this.treasury(here.city || here.county), tax]].filter(([, v]) => v > 0),
-      { kind: "purchase", memo: `${qty > 1 ? qty + " x " : ""}${spec.name}`, at: this.now });
+    const paid = this.payFor(p, [[shop, price], [this.treasury(here.city || here.county), tax]], { kind: "purchase", memo: `${qty > 1 ? qty + " x " : ""}${spec.name}` });
     if (spec.needs) this.permit(p, spec.needs, -qty);
     let effect = null;
     if (consumed) for (let i = 0; i < qty; i += 1) effect = this.useEffect(p, spec);
@@ -479,11 +479,8 @@ export class CityWorld {
         into[l.item] = (into[l.item] || 0) + l.qty; bag = t.bag;
       }
     }
-    const balance = this.ledger.balance(p.account);
-    if (balance < price + tax) throw new CityError(`not enough credits: the total is ${this.R.fmt(price + tax)} and you have ${this.R.fmt(balance)}`);
-    const shop = this.tillOf(place);
-    this.ledger.pay(p.account, [[shop, price], [this.treasury(here.city || here.county), tax]].filter(([, v]) => v > 0),
-      { kind: "purchase", memo: lines.map((l) => `${l.qty > 1 ? l.qty + " x " : ""}${this.R.items[l.item].name}`).join(", ").slice(0, 120), at: this.now });
+    const paid = this.payFor(p, [[this.tillOf(place), price], [this.treasury(here.city || here.county), tax]],
+      { kind: "purchase", memo: lines.map((l) => `${l.qty > 1 ? l.qty + " x " : ""}${this.R.items[l.item].name}`).join(", ").slice(0, 120) });
     this.soldHere(place, lines, pid);
     const effects = [], left = bagged ? { ...bagged } : null;
     for (const l of lines) {
@@ -506,7 +503,7 @@ export class CityWorld {
       this.trimGround();
     }
     this.log("checkout", { player: pid, lines: lines.length, price, tax });
-    return { lines, price, tax, total: price + tax, effects, balance: this.ledger.balance(p.account), carry: this.carry(p), vitals: p.vitals, ...(bags.length ? { bags } : {}) };
+    return { lines, price, tax, total: price + tax, paid, effects, balance: this.ledger.balance(p.account), carry: this.carry(p), vitals: p.vitals, ...(bags.length ? { bags } : {}) };
   }
   cmd_use(pid, { item }) {
     const p = this.player(pid);
@@ -663,7 +660,7 @@ export class CityWorld {
     if (p.ride) throw new CityError("you are riding already");
     if (!["bus", "taxi"].includes(kind)) throw new CityError("only buses and taxis take fares");
     const T = this.R.transit;
-    if (kind === "bus") this.ledger.transfer(p.account, T.payee.bus, T.bus_fare, { kind: "fare", memo: "Bus fare", at: this.now });
+    if (kind === "bus") this.payFor(p, [[T.payee.bus, T.bus_fare]], { kind: "fare", memo: "Bus fare" });
     p.resting = false;
     p.ride = { kind, vehicle, since: this.now, x: p.x, z: p.z, fare: kind === "bus" ? T.bus_fare : 0 };
     return { ride: p.ride };
@@ -678,7 +675,7 @@ export class CityWorld {
     const hours = (this.now - ride.since) / 3_600_000;
     const dist = Math.max(0, Math.min(Number(km) || 0, hours * 90 + 0.5));
     const fare = T.taxi_flag + Math.round(T.taxi_per_km * dist);
-    try { this.ledger.transfer(p.account, T.payee.taxi, fare, { kind: "fare", memo: `Taxi, ${dist.toFixed(1)} km`, at: this.now }); }
+    try { this.payFor(p, [[T.payee.taxi, fare]], { kind: "fare", memo: `Taxi, ${dist.toFixed(1)} km` }); }
     catch { this.billing.issue({ payer: p.account, payee: T.payee.taxi, kind: "fare", amount: fare, memo: `Taxi fare, ${dist.toFixed(1)} km`, at: this.now, due_days: 7, penalties: [Math.round(fare * 0.5)] }); }
     return { fare, kind: "taxi", km: dist };
   }
@@ -728,7 +725,10 @@ export class CityWorld {
   }
   cmd_give_money(pid, { to, amount }) {
     const p = this.player(pid), q = this.player(to);
-    this.ledger.transfer(p.account, q.account, Math.round(amount), { kind: "gift", at: this.now });
+    // (Hand to hand in cash if you have it, else from one Kerbcard to the other.)
+    const n = Math.round(amount);
+    if (n > 0 && this.purse(p).cash >= n) this.earnCash(this.cashOf(p), q, n, { kind: "gift" });
+    else this.ledger.transfer(p.account, q.account, n, { kind: "gift", at: this.now });
     return { balance: this.ledger.balance(p.account) };
   }
 
@@ -746,14 +746,16 @@ export class CityWorld {
     const vid = this.id(`vehicle:${model}`);
     this.registry.register(vid, "vehicle", "business:dealership", { model, value: price, year: this.time.year - used_years,
       plate: plate(vid), odometer_km: used_years * 14000, fuel_l: 30, registered_until: this.now + 365 * DAY, x: p.x, z: p.z }, this.now);
+    let paid;
     try {
-      this.registry.sell(vid, "business:dealership", p.account, price, { at: this.now,
-        taxes: [[this.treasury(here.city || here.county), tax], ["authority:dmv", fees.total]] });
+      paid = this.planPay(p, price + tax + fees.total);
+      this.registry.sell(vid, "business:dealership", p.account, price, { at: this.now, payer: paid.account,
+        taxes: [[this.treasury(here.city || here.county), tax], ["authority:dmv", fees.total], ["business:bank", paid.fee]] });
     } catch (error) { this.registry.assets.delete(vid); throw error; }
     // A new car is built outside the city: the dealership pays the factory.
     if (!used_years) this.ledger.burn("business:dealership", Math.round(price * 0.88), "vehicle_manufacture", { at: this.now });
     this.log("vehicle", { player: pid, vehicle: vid, price });
-    return { vehicle: vid, price, tax, fees };
+    return { vehicle: vid, price, tax, fees, paid: { from: paid.from, fee: paid.fee, total: paid.total } };
   }
   cmd_offer(pid, { asset, to, price = 0, kind = "sale", hours = 2 }) {
     const p = this.player(pid), q = this.player(to);
@@ -835,7 +837,7 @@ export class CityWorld {
     const here = this.where(p);
     const tax = spot.offstreet ? Math.round(amount * (this.R.taxes.local.parking_tax[here.city] || 0)) : 0;
     try {
-      this.ledger.pay(p.account, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking", at: this.now, memo: `Meter, ${minutes} min` });
+      this.payFor(p, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking", memo: `Meter, ${minutes} min` });
       return { minutes, amount: amount + tax };
     } catch {
       this.billing.issue({ payer: p.account, payee: "authority:sfmta", kind: "parking", amount: amount + tax, memo: `Meter, ${minutes} min`, at: this.now,
@@ -866,7 +868,7 @@ export class CityWorld {
     const rate = this.meterRate();
     const amount = Math.round(rate * hours);
     const tax = spot.offstreet ? Math.round(amount * (this.R.taxes.local.parking_tax[here.city] || 0)) : 0;
-    this.ledger.pay(p.account, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking", at: this.now });
+    this.payFor(p, [["authority:sfmta", amount], [this.treasury(here.city || here.county), tax]], { kind: "parking" });
     spot.paid_until = Math.max(spot.paid_until, this.now) + hours * 3_600_000;
     return { paid_until: spot.paid_until, amount, tax };
   }
@@ -881,12 +883,12 @@ export class CityWorld {
     const l = Math.min(space, litres);
     if (spec.fuel === "electric") {
       const cost = Math.round(l * 1.6 * price.electric_per_kwh);
-      this.ledger.transfer(p.account, "business:fuel", cost, { kind: "charge", at: this.now });
+      this.payFor(p, [["business:fuel", cost]], { kind: "charge" });
       a.attrs.fuel_l = (a.attrs.fuel_l || 0) + l;
       return { litres: l, cost };
     }
     const excise = l * price.excise_per_litre, sales = l * price.sales_per_litre, cost = l * price.per_litre;
-    this.ledger.pay(p.account, [["business:fuel", cost - excise - sales], [`treasury:${this.R.jurisdictions.state}`, excise], [this.treasury(here.city || here.county), sales]].map(([a2, v]) => [a2, Math.round(v)]), { kind: "fuel", at: this.now });
+    this.payFor(p, [["business:fuel", cost - excise - sales], [`treasury:${this.R.jurisdictions.state}`, excise], [this.treasury(here.city || here.county), sales]].map(([a2, v]) => [a2, Math.round(v)]), { kind: "fuel", at: this.now });
     a.attrs.fuel_l = (a.attrs.fuel_l || 0) + l;
     return { litres: l, cost: Math.round(cost), tax: Math.round(excise + sales) };
   }
@@ -1637,11 +1639,10 @@ export class CityWorld {
     const price = Math.round(spec.price * S.markup * qty * 100) / 100;
     const tax = itemTax(this.R, here.chain, spec, price, this.laws);
     const shop = this.ledger.open(S.payee, "business");
-    this.ledger.pay(p.account, [[shop, price], [this.treasury(here.city || here.county), tax]].filter(([, v]) => v > 0),
-      { kind: "purchase", memo: `Online: ${qty > 1 ? qty + " x " : ""}${spec.name}`, at: this.now });
+    const paid = this.payFor(p, [[shop, price], [this.treasury(here.city || here.county), tax]], { kind: "purchase", memo: `Online: ${qty > 1 ? qty + " x " : ""}${spec.name}` });
     p.inventory[item] = (p.inventory[item] || 0) + qty;
     this.log("purchase", { player: pid, item, qty, price, store: "online" });
-    return { item, qty, price, tax, store: "Online store", carry: this.carry(p) };
+    return { item, qty, price, tax, paid, store: "Online store", carry: this.carry(p) };
   }
   //: A service booked in the online store (rules.json online_store.services): paid at its own
   //: price, not marked up, to the place that gives it, and had when you get there (cmd_use_booking).
@@ -1657,12 +1658,11 @@ export class CityWorld {
     const here = lon !== undefined ? jurisdictionAt(this.R, lon, lat, place.county || p.county) : this.where(p);
     const tax = itemTax(this.R, here.chain, spec, spec.price, this.laws);
     const shop = this.ledger.open(`business:${place.id}`, "business");
-    this.ledger.pay(p.account, [[shop, spec.price], [this.treasury(here.city || here.county), tax]].filter(([, v]) => v > 0),
-      { kind: "purchase", memo: `Booked: ${spec.name}`, at: this.now });
+    const paid = this.payFor(p, [[shop, spec.price], [this.treasury(here.city || here.county), tax]], { kind: "purchase", memo: `Booked: ${spec.name}` });
     const booking = { id: `b${this.now.toString(36)}${p.bookings.length}`, item, place: { id: place.id, x: place.x, z: place.z, name: place.name || null }, at: this.now };
     p.bookings.push(booking);
     this.log("booked", { player: pid, item, place: place.id });
-    return { booking, price: spec.price, tax };
+    return { booking, price: spec.price, tax, paid };
   }
   //: Having a booked service, at the place it was booked at.
   cmd_use_booking(pid, { booking }) {
@@ -1779,7 +1779,7 @@ export class CityWorld {
     if (tip > 0) {
       const shop = this.ledger.open(p.job.employer, "business");
       this.ledger.mint(shop, tip, "npc_income", { at: this.now, memo: "tips" });
-      this.ledger.transfer(shop, p.account, tip, { kind: "tip", memo: task.label, at: this.now });
+      this.earnCash(shop, p, tip, { kind: "tip", memo: task.label });
     }
     p.clocked.done = (p.clocked.done || 0) + 1;
     p.clocked.tasks_total = (p.clocked.tasks_total || 0) + 1;
@@ -2114,8 +2114,10 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
+  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
+//: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
+installWallet(CityWorld, CityError);
 installEnterprise(CityWorld, CityError);
 //: Crime and getting caught: offences kept until a camera, an officer or a witness's call brings them in (law.mjs).
 installLaw(CityWorld, CityError);

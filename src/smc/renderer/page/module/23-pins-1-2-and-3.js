@@ -644,6 +644,40 @@ function doorsOffBathrooms(entry, kindAt) {
   return changed;
 }
 window.kerbsideBathroomDoors = () => ({ ...bathroomDoorStats });   // (for checks)
+//: The way in at each street door left clear of furniture. A stored layout was furnished without
+//: knowing where this page cuts the door, or how far in from the wall its recess sets it: at 2031
+//: Chestnut a sofa stood right across the recess, and the walker was stopped at the pavement by
+//: something behind the wall (docs/153). ``house`` as it is to be drawn, less what stands in the
+//: recess or in the first stride past the leaf, and less what stands on those things or hangs there.
+//: What lies flat past the leaf (a mat, a rug) stays. ``origin``: the layout's own, page metres.
+const WAY_IN = { stride_m: 1.5, side_m: 0.08, recess_m: 0.9, flat_m: 0.06 };
+const wayInStats = { houses: 0, cleared: 0, roles: {} };
+function clearTheWayIn(entry, house, origin) {
+  const floor = house?.storeys?.[0];
+  if (!floor?.objects?.length || !entry.doors?.length) return house;
+  const gone = new Set();
+  for (const d of entry.doors) {
+    const plan = d.stoopPlan, deep = plan ? plan.depth || 0 : entry.way._hasDesignedFront ? 0 : WAY_IN.recess_m, wide = Math.max(d.width, plan?.width || 0) / 2;
+    for (const o of floor.objects) {
+      const ring = o.footprint?.coordinates?.[0];
+      if (!ring || o.support?.kind === "ceiling" || gone.has(o.id)) continue;
+      let a0 = Infinity, a1 = -Infinity, i0 = Infinity, i1 = -Infinity;
+      for (const [x, y] of ring) {
+        const dx = origin[0] + x - d.cx, dz = -origin[1] - y - d.cz, a = dx * d.ux + dz * d.uz, i = dx * d.nx + dz * d.nz;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); i0 = Math.min(i0, i); i1 = Math.max(i1, i);
+      }
+      const across = (half) => a0 < half && a1 > -half, flat = (o.size_m?.[1] ?? 1) < WAY_IN.flat_m;
+      if ((i0 < deep && i1 > -0.3 && across(wide)) || (!flat && i0 < deep + WAY_IN.stride_m && i1 > deep - 0.05 && across(d.width / 2 + WAY_IN.side_m))) gone.add(o.id);
+    }
+  }
+  if (!gone.size) return house;
+  // (And what was on them, and on that.)
+  for (let more = true; more;) { more = false; for (const o of floor.objects) if (!gone.has(o.id) && gone.has(o.support?.id)) { gone.add(o.id); more = true; } }
+  wayInStats.houses += 1; wayInStats.cleared += gone.size;
+  for (const o of floor.objects) if (gone.has(o.id)) wayInStats.roles[o.role] = (wayInStats.roles[o.role] || 0) + 1;
+  return { ...house, storeys: [{ ...floor, objects: floor.objects.filter((o) => !gone.has(o.id)) }, ...house.storeys.slice(1)] };
+}
+window.kerbsideWayIn = () => structuredClone(wayInStats);   // (for checks)
 function interiorStatus(id) {
   const e=footprintById.get(String(id));
   if(!e)return null;
@@ -990,11 +1024,18 @@ function requestGeneratedInterior(entry) {
     }
     const foodService=house.schema==="kerbside.inferred_restaurant/1" || house.storeys.some(f=>f.rooms.some(r=>r.kind==="professional_kitchen"))
       ? await restaurantServiceFor(entry,house.kind) : null;
+    // No street door into a bathroom: the rooms are the stored house's, in its own metres.
+    {
+      const rooms = (house.storeys?.[0]?.rooms || []).map((r) => ({ kind: r.kind, ring: r.polygon?.coordinates?.[0] || [] }));
+      doorsOffBathrooms(entry, (x, z) => { const lx = x - origin[0], ly = -z - origin[1]; return (rooms.find((r) => pointInRing(lx, ly, r.ring)) || {}).kind || null; });
+    }
+    // (Then, with the doors where they stay, the way in at each. A room someone furnished is theirs.)
+    if (!customized) house = clearTheWayIn(entry, house, origin);
     const interior = adapter.mountGeneratedInterior(THREE, house, entry, {
       foodService,
       origin, floorY, exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
       loadAsset: generatedInteriorAsset,
-      feetY: walkerFeetY, pointInRing, kind: ref.kind, customized
+      feetY: walkerFeetY, pointInRing, kind: ref.kind, customized, liningGlass: entry.homeShell ? null : liningGlass(entry)
     }, rendererModule.buildInferredHouse);
     // The engine draws no outside walls here (exterior: false): the house's shell is them. A
     // building with no shell -- every restaurant, and a house the shells do not reach -- has
@@ -1012,11 +1053,6 @@ function requestGeneratedInterior(entry) {
     kbRoomsBackdrop(entry);
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
-    // No street door into a bathroom: the rooms are the stored house's, in its own metres.
-    {
-      const rooms = (house.storeys?.[0]?.rooms || []).map((r) => ({ kind: r.kind, ring: r.polygon?.coordinates?.[0] || [] }));
-      doorsOffBathrooms(entry, (x, z) => { const lx = x - origin[0], ly = -z - origin[1]; return (rooms.find((r) => pointInRing(lx, ly, r.ring)) || {}).kind || null; });
-    }
   }).catch(error => {
     entry.customWindowShell?.restore();entry.customWindowShell=null;
     entry.generatedInteriorFailed = true; entry.customInteriorFailed = true;
@@ -1046,6 +1082,7 @@ function requestInteriors() {
         entry.doors = (record[13] || []).map(([edge, t, width, source]) => doorOn(entry, edge, t, width, source))
           .filter(Boolean);
         settleDoors(entry);
+        doorsToDrawnFront(entry, entry.doors);
       }
       console.info(`kerbside: interiors for ${Object.keys(data.buildings).length} buildings, `
         + `${data.library.length} plans (${JSON.stringify(data.summary.stretch)} stretch)`);
@@ -1158,6 +1195,43 @@ function moveDoorOffGarages(entry, door) {
   garageDoorStats.moved += 1;
   if (door.source !== 2) garageDoorStats.measuredMoved += 1;
   return moved;
+}
+//: A designed shop front draws its own door, and the way in is there and nowhere else: each door of
+//: ``entry`` goes to the nearest door drawn on its own wall (one leaf of it: of a pair, the one on
+//: the right going in). Before anything is made from where the door is -- the rooms, the linings,
+//: the city's own shop rooms. (Of 60 fronts round Chestnut Street, 2026-12-22, the doorway stood
+//: 0.3 to 5 m along the wall from the drawn door at more than 40: you went in through the glass.)
+const DRAWN_DOOR_MAX_M = 6, DRAWN_LEAF_MIN_M = 0.7;
+function doorsToDrawnFront(entry, doors) {
+  const plan = doors.length && typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null;
+  if (!plan?.origin_lon_lat) return;
+  const [ox, north] = xy(...plan.origin_lon_lat), leaves = [];
+  for (const f of plan.facades || []) {
+    const ax = ox + f.a[0], az = -(north + f.a[1]), dx = f.b[0] - f.a[0], dz = -(f.b[1] - f.a[1]), length = Math.hypot(dx, dz);
+    if (length < 0.3) continue;
+    for (const o of f.openings || []) {
+      const n = o.leaf_count || (o.w > 1.6 ? 2 : 1), w = o.w / n;
+      if (o.component_kind !== "door" || !(w >= DRAWN_LEAF_MIN_M) || o.v > 0.6) continue;
+      const at = []; for (let i = 0; i < n; i += 1) { const u = (o.u + w * (i + 0.5)) / length; at.push([ax + dx * u, az + dz * u]); }
+      leaves.push({ at, w, taken: false });
+    }
+  }
+  for (const door of doors) {
+    let best = null, near = DRAWN_DOOR_MAX_M;
+    for (const drawn of leaves) {
+      const [mx, mz] = [0, 1].map((k) => drawn.at.reduce((sum, p) => sum + p[k], 0) / drawn.at.length), along = Math.abs((mx - door.cx) * door.ux + (mz - door.cz) * door.uz);
+      if (!drawn.taken && Math.abs((mx - door.cx) * door.nx + (mz - door.cz) * door.nz) < 0.4 && along < near) { near = along; best = drawn; }
+    }
+    if (!best) continue;
+    // (The right of someone going in along (nx, nz): (-nz, nx).)
+    const [x, z] = best.at.reduce((p, q) => ((q[0] - p[0]) * -door.nz + (q[1] - p[1]) * door.nx > 0 ? q : p));
+    const a = entry.local[door.edge], b = entry.local[door.edge + 1], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+    const moved = doorOn(entry, door.edge, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L2, best.w, door.source);
+    if (!moved) continue;
+    best.taken = true;
+    // (What a photograph read of it goes with it.)
+    Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, width: moved.width });
+  }
 }
 function settleDoors(entry) {
   if (entry.way._structure) { entry.doors = []; return; }
@@ -1331,7 +1405,7 @@ function wallSegmentsNear(x, z) {
           const [ax, az] = ring[i];
           const [bx, bz] = ring[i + 1];
           const edgeLength = Math.hypot(bx - ax, bz - az);
-          const gaps = (entry.doors || []).filter((d) => d.edge === i && (d.open || d.stoopPlan))
+          const gaps = (entry.doors || []).filter((d) => d.edge === i && (d.open || d.angle > 0.95 || d.stoopPlan))
             .map((d) => d.stoopPlan?.width ? { ...d,
               t0: (d.t0 + d.t1) / 2 - d.stoopPlan.width / (2 * edgeLength),
               t1: (d.t0 + d.t1) / 2 + d.stoopPlan.width / (2 * edgeLength) } : d)
@@ -1359,7 +1433,7 @@ function wallSegmentsNear(x, z) {
             if (b - a > 0.01) out.push([d.cx + d.ux * a + d.nx * depth,
               d.cz + d.uz * a + d.nz * depth, d.cx + d.ux * b + d.nx * depth,
               d.cz + d.uz * b + d.nz * depth]);
-          if (!d.open) out.push([
+          if (!d.open && !(d.angle > 0.95)) out.push([
             d.cx - d.ux * half + d.nx * depth, d.cz - d.uz * half + d.nz * depth,
             d.cx + d.ux * half + d.nx * depth, d.cz + d.uz * half + d.nz * depth]);
         }
@@ -1399,6 +1473,7 @@ function walkerFootprintInside(x, z) {
     for (const entry of footprintGrid.get(`${gx + dx}:${gz + dz}`) || []) {
       if (typeof enteredEntry !== "undefined" && entry === enteredEntry) continue;
       if (typeof stairRecessClear === "function" && stairRecessClear(entry, x, z)) continue;
+      if (typeof openDoorwayAt === "function" && openDoorwayAt(entry, x, z)) continue;
       if (insideFootprint(entry, x, z)) return true;
     }
   return false;
@@ -1427,6 +1502,7 @@ function walkerFootprintBlocked(x, z, fromX, fromZ) {
         // Inside the house entered by its door, its walls (wallSegmentsNear) are what hold the walker.
         if (typeof enteredEntry !== "undefined" && entry === enteredEntry) continue;
         if(typeof stairRecessClear === "function" && stairRecessClear(entry,px,pz))continue;
+        if (typeof openDoorwayAt === "function" && openDoorwayAt(entry, px, pz)) continue;
         const ring = entry.local;
         let near = Infinity;
         for (let i = 1; i < ring.length; i += 1) {
@@ -1682,6 +1758,13 @@ function moveWalker(mx, mz) {
   if (walled && distance > 1e-6 && typeof nudgeToOpening === "function") {
     const to = nudgeToOpening(p.x, p.z, mx / distance, mz / distance, distance, objects);
     if (to) { p.x = to[0]; p.z = to[1]; if (typeof walkerGroundAt === "function") feet = walkerGroundAt(p.x, p.z, feet); }
+  }
+  // In at an open door: the house is entered this frame, in whichever world its walls are.
+  if (typeof passDoorway === "function") {
+    const g = typeof guestUnder === "function" && activeGuest ? guestUnder(p.x, p.z) : null;
+    const door = g?.ready && g.api.passDoorway ? g.api.passDoorway(...hostToGuest(g, p.x, p.z)) : passDoorway(p.x, p.z);
+    // (A shop with the living city's own room behind its open door: the room goes up round them.)
+    if (door?.cityRoom && !door.entry.interior && typeof livingCity !== "undefined") livingCity?.walkedInto?.(String(door.entry.way.osm_id));
   }
   const moved = Math.hypot(p.x - avatar.position.x, p.z - avatar.position.z);
   avatar.position.x = p.x;

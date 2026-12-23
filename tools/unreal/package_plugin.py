@@ -34,7 +34,8 @@ VERSION = "1.0.0"
 BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setup.py", "lighting_setup.py",
            "interiors_setup.py", "vegetation_setup.py", "cesium_setup.py", "crowd_setup.py", "foliage_setup.py",
            "weather_setup.py", "water_setup.py", "cars_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py",
-           "surfaces_setup.py", "live_city_setup.py", "people_setup.py"]
+           "surfaces_setup.py", "live_city_setup.py", "people_setup.py", "street_lines_setup.py", "characters_setup.py",
+           "skins.py", "material_flags.py"]
 #: Engine plugins the importer and the runtime need; listed in the descriptor, enabled with it.
 NEEDS = ["CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water", "ChaosVehiclesPlugin"]
 SOURCE_SUFFIXES = {".h", ".cpp", ".cs"}
@@ -126,6 +127,10 @@ def package(out: Path, publisher: str, engine: str, year: int = 2026) -> Path:
     python = out / "Content/Python"
     for name in BUNDLED:
         shutil.copy2(UNREAL / name, python / name)
+    # The photographs and reliefs the surfaces are laid with (skins.py folders).
+    for source in (ROOT / "docs/textures/near", ROOT / "docs/textures/relief", UNREAL / "textures"):
+        target = python / "textures" / ("" if source == UNREAL / "textures" else source.name)
+        shutil.copytree(source, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copy2(ROOT / "src/smc/world/catalogue.py", python / "kerbside_catalogue.py")
     shutil.copy2(ROOT / "docs/object-catalogue.json", python / "object-catalogue.json")
     (out / "CREDITS.md").write_text(credits())

@@ -1,6 +1,6 @@
 {
  "schema": "kerbside.live_models/1",
- "about": "The web city's vehicle bodies (docs/city/vehicles.mjs bodyOf, traffic tier) for Unreal's live city (server/live, AKerbsideLiveCity). A snapshot vehicle's `model` names one of `models`; an unknown model falls back by its `kind`. Written by server/live/models.mjs; imported by tools/unreal/live_city_setup.py.",
+ "about": "The web city's vehicle bodies (docs/city/vehicles.mjs bodyOf, full tier) for Unreal's live city (server/live, AKerbsideLiveCity). A snapshot vehicle's `model` names one of `models`; an unknown model falls back by its `kind`. Written by server/live/models.mjs; imported by tools/unreal/live_city_setup.py.",
  "frame": {
   "units": "m",
   "forward": "-z",
@@ -10,7 +10,7 @@
   "scale_to_cm": 100,
   "ue_yaw_offset_deg": 90
  },
- "import_folder": "/Game/KerbsideRuntime/Live",
+ "import_folder": "/Game/KerbsideRuntime/Live/Full",
  "models": {
   "bike": {
    "file": "docs/city/models/fleet/bike-npc.glb",
@@ -31,7 +31,7 @@
    "paint_slot": "frame"
   },
   "bus": {
-   "file": "docs/city/models/fleet/bus-npc.glb",
+   "file": "docs/city/models/fleet/bus-full.glb",
    "source": "fleet",
    "kinds": [
     "bus"
@@ -51,7 +51,7 @@
    "paint_slot": "paint-atlas"
   },
   "civic": {
-   "file": "docs/city/models/cars/civic-npc.glb",
+   "file": "docs/city/models/cars/civic-full.glb",
    "source": "car",
    "kinds": [
     "compact_ev",
@@ -65,17 +65,19 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
     "tyre",
+    "interior",
     "metal",
-    "body"
+    "body",
+    "trim"
    ],
    "vertex_colour": true,
    "textures": 0,
    "paint_slot": "body"
   },
   "cuore": {
-   "file": "docs/city/models/fleet/cuore-npc.glb",
+   "file": "docs/city/models/fleet/cuore-full.glb",
    "source": "fleet",
    "kinds": [
     "economy"
@@ -94,7 +96,7 @@
    "paint_slot": "body"
   },
   "e450": {
-   "file": "docs/city/models/cars/e450-npc.glb",
+   "file": "docs/city/models/cars/e450-full.glb",
    "source": "car",
    "kinds": [
     "ambulance"
@@ -106,17 +108,19 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
     "tyre",
+    "interior",
     "metal",
-    "body"
+    "body",
+    "trim"
    ],
    "vertex_colour": true,
    "textures": 0,
    "paint_slot": "body"
   },
   "frontier": {
-   "file": "docs/city/models/cars/frontier-npc.glb",
+   "file": "docs/city/models/cars/frontier-full.glb",
    "source": "car",
    "kinds": [
     "pickup",
@@ -129,16 +133,18 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
+    "interior",
     "metal",
-    "body"
+    "body",
+    "trim"
    ],
    "vertex_colour": true,
    "textures": 0,
    "paint_slot": "body"
   },
   "glk": {
-   "file": "docs/city/models/cars/glk-npc.glb",
+   "file": "docs/city/models/cars/glk-full.glb",
    "source": "car",
    "kinds": [
     "suv"
@@ -150,10 +156,12 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
     "tyre",
+    "interior",
     "metal",
-    "body"
+    "body",
+    "trim"
    ],
    "vertex_colour": true,
    "textures": 0,
@@ -178,7 +186,7 @@
    "paint_slot": "paint-atlas"
   },
   "porsche": {
-   "file": "docs/city/models/fleet/porsche-npc.glb",
+   "file": "docs/city/models/fleet/porsche-full.glb",
    "source": "fleet",
    "kinds": [
     "sports"
@@ -197,7 +205,7 @@
    "paint_slot": "body"
   },
   "promaster": {
-   "file": "docs/city/models/cars/promaster-npc.glb",
+   "file": "docs/city/models/cars/promaster-full.glb",
    "source": "car",
    "kinds": [
     "delivery_van"
@@ -209,17 +217,19 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
     "tyre",
+    "interior",
     "metal",
-    "body"
+    "body",
+    "trim"
    ],
    "vertex_colour": true,
    "textures": 0,
    "paint_slot": "body"
   },
   "sonata": {
-   "file": "docs/city/models/cars/sonata-npc.glb",
+   "file": "docs/city/models/cars/sonata-full.glb",
    "source": "car",
    "kinds": [
     "compact_ev",
@@ -234,9 +244,11 @@
    ],
    "materials": [
     "glass",
-    "trim",
+    "lamp",
+    "interior",
     "metal",
     "body",
+    "trim",
     "tyre"
    ],
    "vertex_colour": true,

@@ -5,7 +5,7 @@ house's windowed shell and every building's rooms with its own builders -- the i
 generated plans, the fitted plans, a house's plain rooms; a shop keeps its shell and the backdrop
 behind its glass, as on the street -- so Unreal shows what the app shows through each window, and
 what a person inside sees (the owner's rule: real rooms behind glass, never a painted one where a
-room is built). This module only dresses the glass: every window surface clear (M_KerbsideGlass).
+room is built). This module only dresses the glass: every window surface clear (M_KerbsideGlass2).
 
 M_KerbsideWindowRoom (a room drawn inside the glass by interior mapping) is kept for office
 curtain walls, which have no built rooms (the page's curtain_room); the export has no surface of
@@ -18,6 +18,8 @@ from __future__ import annotations
 import math
 import os
 
+import surfaces_setup
+
 try:
     import unreal
 except ImportError:          # the planning functions also run (and are tested) outside Unreal
@@ -26,6 +28,11 @@ except ImportError:          # the planning functions also run (and are tested) 
 FOLDER = "/Game/KerbsideRuntime/Interiors"
 #: Window glass surfaces (catalogue building.window, without frames and reveals).
 GLASS = {"window", "house_window", "glass:window", "canonical_window", "storefront"}
+#: The clear glass: what is behind it seen plainly head on, the sky and the street across in it
+#: as the view slants (a pane reflects a twentieth face on and nearly all edge on). It was a
+#: fifth of a flat blue-white film, which the sun turned into a white card.
+GLASS_MASTER = "M_KerbsideGlass2"
+GLASS_HLSL = "float c = saturate(abs(dot(normalize(N), normalize(V)))); return lerp(0.92, 0.16, pow(c, 0.42));"
 ROOM_CM = (360.0, 300.0)      # a room's width and depth, its height
 WINDOW_HLSL = f"""
 float3 n = normalize(float3(N.x, N.y, 0) + float3(1e-5, 0, 0));
@@ -106,9 +113,11 @@ def _material(name: str, glass: bool, night_mpc):
         tlm = unreal.TranslucencyLightingMode
         mat.set_editor_property("translucency_lighting_mode", getattr(tlm, "TLM_SURFACE_FORWARD_SHADING", None) or tlm.TLM_SURFACE_PER_PIXEL_LIGHTING)
         tint = X(unreal.MaterialExpressionConstant3Vector, -300, 0)
-        tint.set_editor_property("constant", unreal.LinearColor(0.55, 0.62, 0.64, 1))
-        opacity = X(unreal.MaterialExpressionConstant, -300, 100)
-        opacity.set_editor_property("r", 0.22)
+        tint.set_editor_property("constant", unreal.LinearColor(0.012, 0.016, 0.017, 1))
+        import skins
+        opacity = skins.custom(mat, GLASS_HLSL, ["N", "V"], returns="1", at=(-300, 100), description="Kerbside glass")
+        for cls, pin in ((unreal.MaterialExpressionVertexNormalWS, "N"), (unreal.MaterialExpressionCameraVectorWS, "V")):
+            mel.connect_material_expressions(X(cls, -600, 100), "", opacity, pin)
         mel.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
     else:
@@ -149,7 +158,7 @@ def _material(name: str, glass: bool, night_mpc):
         mel.connect_material_property(dim, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(warm, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -161,7 +170,7 @@ class Interiors:
         if not self.on:
             return
         self.room = _material("M_KerbsideWindowRoom", False, night_mpc)
-        self.glass = _material("M_KerbsideGlass", True, night_mpc)
+        self.glass = _material(GLASS_MASTER, True, night_mpc)
 
     def dress_windows(self, component, surfaces: list[str], tile: dict) -> int:
         if not self.on:
@@ -169,6 +178,9 @@ class Interiors:
         changed = 0
         for i, surface in enumerate(surfaces):
             kind = glass_for(surface)
+            # (Only what the page drew see-through: a window's opaque parts keep their colours.)
+            if kind == "glass" and not surfaces_setup.see_through(component.get_material(i), surface):
+                continue
             if kind:
                 component.set_material(i, self.room if kind == "room" else self.glass)
                 self.counts["window_room_slots" if kind == "room" else "clear_glass_slots"] += 1

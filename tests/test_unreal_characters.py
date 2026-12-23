@@ -39,6 +39,25 @@ def test_legacy_ada_and_new_presets_are_discovered_once_only_when_classes_load(m
         module.roster()
 
 
+def test_the_player_is_one_of_the_apps_people_with_clips_of_their_own(monkeypatch):
+    people = "/Game/KerbsideRuntime/People"
+    assets = {"/Game/Characters/MetaHumans/Unpacked/Ada/BP_Ada"}
+    for i in range(1, 13):
+        for who in ("female", "male"):
+            name = f"{who}_{i:02d}"
+            assets |= {f"{people}/{name}/{name}/SkeletalMeshes/{name}", *(f"{people}/{name}/{c}" for c in ("Idle", "Walk", "Run"))}
+    assets.remove(f"{people}/male_01/Walk")          # imported without its walk: not given to anyone
+    library = types.SimpleNamespace(does_asset_exist=lambda path: path in assets, load_blueprint_class=lambda path: True)
+    monkeypatch.delenv("KERBSIDE_REQUIRE_METAHUMANS", raising=False)
+    module = load("characters_setup", monkeypatch, types.SimpleNamespace(EditorAssetLibrary=library))
+    entries = module.roster()
+    assert len(entries) == module.ROSTER_SIZE and entries[-1][0] == "Ada"
+    paths = [path for _, path in entries[:-1]]
+    assert paths[0] == f"{people}/female_01/female_01/SkeletalMeshes/female_01.female_01"
+    assert not any("male_01/male_01/SkeletalMeshes/male_01." in p and "/female" not in p for p in paths)
+    assert len({name for name, _ in entries}) == module.ROSTER_SIZE
+
+
 @pytest.mark.parametrize("value", ["", "../Ada", "Bo,Bo", "Bo,unknown"])
 def test_acquisition_rejects_unknown_or_duplicate_presets(monkeypatch, value):
     module = load("metahuman_presets", monkeypatch)

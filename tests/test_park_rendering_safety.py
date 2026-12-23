@@ -78,7 +78,8 @@ console.log(JSON.stringify({inside,outside,blocked:Boolean(buildingAt(inside.x,i
     assert result["outside"] == {"x": -2, "z": 5}
 
 
-def test_open_door_does_not_let_walker_cross_canonical_footprint():
+def test_a_gap_in_the_walls_with_no_rooms_behind_it_does_not_let_the_walker_into_the_footprint():
+    # (An open door with its rooms behind it is walked through: tests/through_door.test.mjs.)
     js = _page_js()
     result = run_js("""
 const WALK_SUBSTEP_M=.18,WALKER_RADIUS_M=.35,FOOTPRINT_CELL=60,footprintGrid=new Map();

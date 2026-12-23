@@ -10,9 +10,9 @@ roster (characters_setup.py) walking with the walker's animation.
 This script, run in the editor:
 
 * imports the page's vehicle models (``live_models.json``, written by server/live/models.mjs from
-  docs/city/vehicles.mjs) into ``/Game/KerbsideRuntime/Live/<model>/`` -- each model's parts as
-  separate static meshes, its vertex colours read by ``M_KerbsideLiveVertex`` and its paint by
-  ``M_KerbsideLivePaint`` (the car's colour as custom primitive data 0-2);
+  docs/city/vehicles.mjs) into ``/Game/KerbsideRuntime/Live/Full/<model>/`` -- each model's parts as
+  separate static meshes, its vertex colours read by ``M_KerbsideLivePart`` (metal, rubber,
+  trim and glass each its own instance) and its paint by ``M_KerbsideLiveCoat`` (the car's colour as custom primitive data 0-2);
 * writes ``[/Script/KerbsideWorld.KerbsideLiveCity]`` into the project's DefaultGame.ini (its own
   managed block: the runtime's and the characters' blocks are left as they are);
 * ``place_live_city(world)`` puts one AKerbsideLiveCity in the open level (setup_world.py calls it
@@ -37,16 +37,28 @@ ROOT = HERE.parents[1]
 MANIFEST = HERE / "live_models.json"
 FOLDER = "/Game/KerbsideRuntime/Live"
 MATERIALS = f"{FOLDER}/Materials"
-VERTEX_MATERIAL = "M_KerbsideLiveVertex"
-PAINT_MATERIAL = "M_KerbsideLivePaint"
+VERTEX_MATERIAL = "M_KerbsideLivePart"
+PAINT_MATERIAL = "M_KerbsideLiveCoat"
+#: What each part of a vehicle is made of, by the start of its slot's name: (metallic, roughness,
+#: specular, its colour times). The page's cars are lit by its own lamps, one gloss for all: white
+#: plastic wheels under a sky. The body is paint under a clear coat (PAINT_MATERIAL). Glass is dark
+#: and shines, and is not see-through: nothing is modelled behind most of it, and a see-through part
+#: is one Nanite cannot draw.
+PARTS = {
+    "metal": (0.95, 0.30, 0.5, (0.62, 0.62, 0.63)),
+    "tyre": (0.0, 0.93, 0.25, (0.80, 0.80, 0.80)),
+    "glass": (0.0, 0.05, 0.75, None),
+    "lamp": (0.0, 0.08, 0.6, (1.0, 1.0, 1.0)),
+    "interior": (0.0, 0.80, 0.3, (1.0, 1.0, 1.0)),
+    "trim": (0.0, 0.48, 0.45, (1.0, 1.0, 1.0)),
+}
+CAR_GLASS = (0.010, 0.013, 0.015)
 SECTION = "[/Script/KerbsideWorld.KerbsideLiveCity]"
 BEGIN = "; BEGIN KERBSIDE LIVE CITY"
 END = "; END KERBSIDE LIVE CITY"
 DEFAULT_URL = "http://127.0.0.1:8791"
 SIDECAR = "server/live/serve.mjs"
 FOLDER_LABEL = "Kerbside/Live city"
-#: Materials left as imported on a vertex-coloured model (see-through; the page's own glass).
-KEEP_IMPORTED = ("glass",)
 
 
 def load_manifest(path: Path = MANIFEST) -> dict:
@@ -158,36 +170,84 @@ def _exists(path: str) -> bool:
     return unreal.EditorAssetLibrary.does_asset_exist(path)
 
 
+def part_kind(slot: str) -> str:
+    """What a slot of a vehicle is made of (PARTS); what is not named is trim."""
+    low = slot.split("|")[0].lower()
+    return next((kind for kind in PARTS if low.startswith(kind)), "trim")
+
+
 def ensure_material(name: str, paint: bool):
     """A material that shows a mesh's vertex colours (glTF COLOR_0), and with ``paint`` multiplies
-    them by the car's paint, read from the component's custom primitive data 0-2."""
+    them by the car's paint, read from the component's custom primitive data 0-2, under a coat."""
     path = f"{MATERIALS}/{name}"
     if _exists(path):
         return unreal.EditorAssetLibrary.load_asset(path)
     lib = unreal.MaterialEditingLibrary
     material = _tools().create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
-    colour = lib.create_material_expression(material, unreal.MaterialExpressionVertexColor, -700, 0)
-    base = colour
     if paint:
-        tint = lib.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -700, 220)
-        tint.set_editor_property("parameter_name", "Paint")
-        tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+        material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+    X = lambda cls, x, y: lib.create_material_expression(material, cls, x, y)  # noqa: E731
+
+    def scalar(key: str, value: float, y: int):
+        node = X(unreal.MaterialExpressionScalarParameter, -400, y)
+        node.set_editor_property("parameter_name", key)
+        node.set_editor_property("default_value", value)
+        return node
+
+    colour = X(unreal.MaterialExpressionVertexColor, -900, 0)
+    tint = X(unreal.MaterialExpressionVectorParameter, -900, 220)
+    tint.set_editor_property("parameter_name", "Paint" if paint else "Tint")
+    tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+    if paint:
         tint.set_editor_property("use_custom_primitive_data", True)
         tint.set_editor_property("primitive_data_index", 0)
-        base = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, -400, 100)
-        lib.connect_material_expressions(colour, "", base, "A")
-        lib.connect_material_expressions(tint, "", base, "B")
-    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = lib.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 300)
-    rough.set_editor_property("r", 0.35 if paint else 0.6)
-    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    base = X(unreal.MaterialExpressionMultiply, -600, 100)
+    lib.connect_material_expressions(colour, "", base, "A")
+    lib.connect_material_expressions(tint, "", base, "B")
+    if not paint:
+        # Its own colour in place of the mesh's (glass): Own 1.
+        flat = X(unreal.MaterialExpressionVectorParameter, -900, 420)
+        flat.set_editor_property("parameter_name", "Flat")
+        flat.set_editor_property("default_value", unreal.LinearColor(*CAR_GLASS, 1.0))
+        own = scalar("Own", 0.0, 520)
+        mixed = X(unreal.MaterialExpressionLinearInterpolate, -200, 100)
+        lib.connect_material_expressions(base, "", mixed, "A")
+        lib.connect_material_expressions(flat, "", mixed, "B")
+        lib.connect_material_expressions(own, "", mixed, "Alpha")
+        base = mixed
+    # (Through one set of attributes: the coat's two pins are not among those Python can name.)
+    out = X(unreal.MaterialExpressionMakeMaterialAttributes, 100, 200)
+    material.set_editor_property("use_material_attributes", True)
+    pins = [(base, "BaseColor"), (scalar("Roughness", 0.42 if paint else 0.5, 200), "Roughness"), (scalar("Metallic", 0.0, 280), "Metallic"),
+            (scalar("Specular", 0.5, 360), "Specular")]
     if paint:
-        metal = lib.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 400)
-        metal.set_editor_property("r", 0.25)
-        lib.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+        pins += [(scalar("Coat", 1.0, 440), "ClearCoat"), (scalar("CoatRoughness", 0.06, 600), "ClearCoatRoughness")]
+    for source, pin in pins:
+        if not lib.connect_material_expressions(source, "", out, pin):
+            raise RuntimeError(f"{name}: {pin} did not connect")
+    if not lib.connect_material_property(out, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES):
+        raise RuntimeError(f"{name}: its attributes did not connect")
+    import material_flags
+    material_flags.mark(material, ("nanite",))
     lib.recompile_material(material)
-    unreal.EditorAssetLibrary.save_loaded_asset(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
     return material
+
+
+def ensure_part(kind: str, master):
+    """The instance of ``master`` (VERTEX_MATERIAL) a vehicle's metal, tyres, trim or glass wears."""
+    path = f"{MATERIALS}/MI_KerbsideLive_{kind}"
+    if _exists(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    lib, (metallic, rough, specular, tint) = unreal.MaterialEditingLibrary, PARTS[kind]
+    made = _tools().create_asset(f"MI_KerbsideLive_{kind}", MATERIALS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    lib.set_material_instance_parent(made, master)
+    for key, value in (("Metallic", metallic), ("Roughness", rough), ("Specular", specular), ("Own", 1.0 if tint is None else 0.0)):
+        lib.set_material_instance_scalar_parameter_value(made, key, value)
+    if tint:
+        lib.set_material_instance_vector_parameter_value(made, "Tint", unreal.LinearColor(*tint, 1.0))
+    unreal.EditorAssetLibrary.save_loaded_asset(made, only_if_is_dirty=False)
+    return made
 
 
 #: The page's models unpacked for Unreal (tools/unreal/unpack_models.mjs, run by import_world.py):
@@ -201,7 +261,7 @@ def unpacked(source: Path) -> Path:
     return copy if copy.exists() else source
 
 
-def import_model(entry: dict, vertex, paint) -> list[str]:
+def import_model(entry: dict, parts: dict, paint) -> list[str]:
     """One model's parts as static meshes (replacing an earlier import), their materials set:
     the asset paths of its meshes."""
     task = unreal.AssetImportTask()
@@ -216,14 +276,16 @@ def import_model(entry: dict, vertex, paint) -> list[str]:
         asset = unreal.EditorAssetLibrary.load_asset(path)
         if not isinstance(asset, unreal.StaticMesh):
             continue
-        if entry["vertex_colour"]:
-            slots = asset.get_editor_property("static_materials")
-            for i, slot in enumerate(slots):
-                name = str(slot.material_slot_name).split("|")[0].lower()
-                if any(name.startswith(k) for k in KEEP_IMPORTED):
-                    continue
-                asset.set_material(i, paint if entry["paint_slot"] and name.startswith(entry["paint_slot"].lower()) else vertex)
-            unreal.EditorAssetLibrary.save_loaded_asset(asset)
+        for i, slot in enumerate(asset.get_editor_property("static_materials")):
+            name, kind = str(slot.material_slot_name).split("|")[0].lower(), part_kind(str(slot.material_slot_name))
+            if entry["vertex_colour"] and entry["paint_slot"] and name.startswith(entry["paint_slot"].lower()):
+                asset.set_material(i, paint)
+            elif entry["vertex_colour"] or kind == "glass":   # (a pictured model keeps its pictures)
+                asset.set_material(i, parts[kind])
+        # (The whole mesh as its fallback too: Unreal's own cut the wheels to a dozen sides, and that
+        # is what a machine without Nanite, and every shadow and reflection, is drawn from.)
+        unreal.KerbsideWorldLibrary.configure_surface_nanite(asset, True, 5, False, True)
+        unreal.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
         meshes.append(f"{asset.get_path_name()}")
     if not meshes:
         raise RuntimeError(f"Interchange imported no meshes for {entry['source']}")
@@ -237,9 +299,10 @@ def import_models(manifest: dict | None = None) -> dict:
     if missing:
         raise FileNotFoundError(f"live models not in this checkout: {missing}")
     vertex, paint = ensure_material(VERTEX_MATERIAL, False), ensure_material(PAINT_MATERIAL, True)
+    parts = {kind: ensure_part(kind, vertex) for kind in PARTS}
     models = []
     for entry in plan:
-        models.append({**entry, "meshes": import_model(entry, vertex, paint)})
+        models.append({**entry, "meshes": import_model(entry, parts, paint)})
         unreal.log(f"Kerbside live city: {entry['model']} ({len(models[-1]['meshes'])} parts)")
     return {"models": models, "kinds": kind_models(manifest)}
 

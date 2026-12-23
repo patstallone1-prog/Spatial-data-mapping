@@ -95,7 +95,7 @@ def seawall_material():
     rough.set_editor_property("r", 0.85)
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(mat)
-    lib.save_loaded_asset(mat)
+    lib.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -155,7 +155,7 @@ def _waves():
             generator.set_editor_property(name, value)
         waves.set_editor_property("gerstner_wave_generator", generator)
         asset.set_editor_property("water_waves", waves)
-        unreal.EditorAssetLibrary.save_loaded_asset(asset)
+        unreal.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
         return asset, "kerbside"
     except Exception as error:  # (the plugin's API moves between versions)
         unreal.log_warning(f"Kerbside water: own waves not made ({error}); using Unreal's ocean waves")
@@ -270,7 +270,7 @@ class Water:
                 else unreal.EditorAssetLibrary.load_asset(f"{FOLDER}/MI_{SEAWALL}_{abs(int(sea_z))}")
             unreal.MaterialEditingLibrary.set_material_instance_parent(mi, material)
             unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "SeaZ", sea_z)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
             shore.set_stone(mi)
         bottom = sea_z - 250.0     # well under the lowest trough, into the seabed
         for run in runs:

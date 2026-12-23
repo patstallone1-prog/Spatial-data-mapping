@@ -46,6 +46,7 @@ def _catalogue_path() -> Path:
 
 
 import engine_paths  # noqa: E402
+import skins  # noqa: E402
 
 object_catalogue = _catalogue_module()
 CATALOGUE = object_catalogue.load(_catalogue_path())
@@ -112,12 +113,13 @@ def physical_material(material_id: str, cache: dict):
     asset.set_editor_property("static_friction", values["static_friction"])
     asset.set_editor_property("restitution", values["restitution"])
     asset.set_editor_property("density", max(values["density_g_cm3"], 0.001))
-    unreal.EditorAssetLibrary.save_loaded_asset(asset)
+    unreal.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
     cache[material_id] = asset
     return asset
 
 
 def canonical_surface(slot: str, available: dict) -> str:
+    slot = skins.split(slot)[0]          # (what it is made of rides in the name: skins.py)
     if slot in available:
         return slot
     # Unreal may append a duplicate-name counter. Do not treat arbitrary unknown
@@ -244,7 +246,12 @@ def manifest_path() -> tuple[Path, bool]:
     return path.resolve(), True
 
 
-def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, yaw: float, streaming) -> int:
+#: Rooms are drawn to here (cm, to the middle of their 62 m square): past it a window shows its
+#: glass, and the rooms of the next streets cost nothing.
+ROOMS_DRAWN_CM = 13000.0
+
+
+def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, yaw: float, streaming, dresser) -> int:
     """A tile's rooms (its own rooms file): furnished rooms behind the windows, no collision, near
     detail only (never in a building's far stand-in). Returns the meshes placed."""
     rooms = tile.get("rooms")
@@ -257,8 +264,10 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.automated = True
     task.replace_existing = False
     task.save = True
+    import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
+    surfaces_setup.learn(source)
     available = {name[len("inside:"):]: n for name, n in manifest.get("surfaces", {}).items() if name.startswith("inside:")}
     placed = 0
     for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
@@ -268,6 +277,11 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         slots = mesh.get_editor_property("static_materials")
         surfaces = [canonical_surface(str(s.material_slot_name).split("|")[0], available) for s in slots]
         kinds = [archetype(s) for s in surfaces]
+        # (Glass and other see-through things are not Nanite's to draw.)
+        solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface, name)
+                        for name, slot in zip(surfaces, slots, strict=True))
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, False):
+            raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
         if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, False):
             raise RuntimeError(f"Room mesh setup failed for {mesh.get_name()}")
         actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
@@ -280,10 +294,16 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component.set_collision_profile_name("NoCollision")
         component.set_simulate_physics(False)
         component.set_editor_property("receives_decals", False)
-        component.set_cast_shadow(any(k["shadow"]["casts"] for k in kinds))
+        # (The house's walls keep the sun out; a shadow map of every chair behind them, and a
+        # place in the street's bounced light, cost more than the street did.)
+        component.set_cast_shadow(False)
+        component.set_editor_property("affect_distance_field_lighting", False)
+        component.set_editor_property("affect_dynamic_indirect_lighting", False)
+        component.set_cull_distance(ROOMS_DRAWN_CM)
+        dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
         streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
-        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
         placed += 1
     return placed
 
@@ -432,24 +452,27 @@ def main() -> None:
     # Ground and paint through the ground RVT, Nanite by surface (ground_setup); HLOD layers.
     ground = ground_setup.Ground(manifest, actors, archetype, blocks, place=not opening)
     import surfaces_setup
-    skins = surfaces_setup.Surfaces()
+    dresser = surfaces_setup.Surfaces(manifest)
     streaming = streaming_setup.Streaming()
     # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
     import cesium_setup
     import crowd_setup
     import interiors_setup
     import lighting_setup
+    import street_lines_setup
     import vegetation_setup
     lighting = lighting_setup.Lighting()
     vegetation = vegetation_setup.Vegetation()
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
     extras_by_tile = {}
+    street_lines: dict = {}
     spawn = None
     pictures = {"moved": 0, "folded": 0}
     for tile in tiles:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}"
         source = (path.parent / tile["file"]).resolve()
+        surfaces_setup.learn(source)
         if not reuse:
             task = unreal.AssetImportTask()
             task.filename = str(source)
@@ -534,8 +557,8 @@ def main() -> None:
             streaming.assign(actor, [k["id"] for k in kinds], layer)
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
             # What is left in the tile's own glTF materials: vertex colour x picture x tint.
-            skins.dress(component, surfaces)
-            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+            dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
             meshes += 1
             colliders += int(blocking)
         for key, got in model_got.items():
@@ -553,7 +576,9 @@ def main() -> None:
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
                                 "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
                                 "model_faces_welded": model_welds})
-        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming)
+        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming, dresser)
+        for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
+            street_lines[key] = street_lines.get(key, 0) + n
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
         # Each tile's Interchange results and build data let go before the next: held, a district
         # of 35 tiles took a 16 GB Mac 11 GB into swap and filled its disk (2026-12-21).
@@ -567,8 +592,8 @@ def main() -> None:
     part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
             "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
-            "sections": {"ground_rvt": ground.report(), "surfaces": skins.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-                         "interiors": interiors.report(), "pictures": pictures}}
+            "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
+                         "interiors": interiors.report(), "pictures": pictures, "street_lines": street_lines}}
     if phase in ("start", "tiles"):
         streaming.finish(actors)
         if not levels.save_current_level():
@@ -607,6 +632,9 @@ def main() -> None:
     if live_city_setup.available():
         import people_setup
         people_setup.import_people()
+        # The player is one of them too (or a mannequin, where they are not in the project).
+        import characters_setup
+        characters_setup.install()
         made = live_city_setup.import_models()
         live_city_setup.write_config(made["models"], made["kinds"], yaw)
         live = live_city_setup.place_live_city(world_now, import_yaw=yaw)
@@ -615,6 +643,9 @@ def main() -> None:
     import water_setup
     water = water_setup.Water(manifest, path.parent)
     water.place(actors)
+    # Every master marked for what it is drawn on (material_flags.py), or a game draws it grey.
+    import material_flags
+    material_flags.mark_all()
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))
     start.set_actor_label("Kerbside — road-grounded spawn")
@@ -641,7 +672,7 @@ def main() -> None:
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
               "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
-              "pictures": pictures, "import_phase": phase, "batches": sections,
+              "pictures": pictures, "street_lines": street_lines, "import_phase": phase, "batches": sections,
               "crowd": crowd, "traffic": traffic, "live_city": live, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
                                             unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()), LEVEL),

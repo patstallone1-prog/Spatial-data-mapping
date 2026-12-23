@@ -9,7 +9,7 @@ and puts it on a city map:
   canvas, which the exporter cannot carry) and a grass clump mesh;
 * ``MPC_KerbsideFoliage`` with ``Wind`` and ``Walker``, which KerbsideCelestialSky writes every
   frame;
-* ``M_KerbsideFoliage``: masked, two-sided, its colour the texture times the vertex colour
+* ``M_KerbsideFoliage3``: masked, two-sided, its colour the texture times the vertex colour
   times a tint, and a world-position offset that sways trees and shrubs by the square of their
   height fraction in the wind, flutters leaves, waves grass and presses it away from the walker
   -- the vertex shader docs/foliage-motion.mjs runs on the web, in Unreal's units (cm, z up);
@@ -38,7 +38,29 @@ except ImportError:          # the texture and mesh writers also run (and are te
 
 FOLDER = "/Game/KerbsideRuntime/Foliage"
 MPC = f"{FOLDER}/MPC_KerbsideFoliage"
-MASTER = f"{FOLDER}/M_KerbsideFoliage"
+# (2: light through the leaves, each plant's own green; a new name, or a project keeps the older.)
+MASTER = f"{FOLDER}/M_KerbsideFoliage3"
+
+#: A leaf's colour and how it is lit. The page's leaf greens are drawn for its own softer light:
+#: taken as they stood under Unreal's sun and sky a crown was a neon yellow. Here the green is
+#: settled (a little less bright, a little less pure), each plant leans its own way about it, and
+#: the sun coming through a leaf is the warm part. A card takes its light as part of a round
+#: crown, not as the flat card it is.
+LEAF_HLSL = r"""
+float leafy = saturate(Leaf);
+float seed = frac(UV2.x * 7.31 + 0.17), old = frac(UV2.x * 3.77 + 0.61);
+float g = dot(Base, float3(0.2126, 0.7152, 0.0722));
+float3 C = lerp(Base, lerp(float3(g, g, g), Base, 0.7), leafy);
+// A leaf gives back some 7% of the light, not the third the page draws it with under its own lamps
+// (a whole street of lime), and no more red than two thirds of its green.
+C *= lerp(1.0, min(1.0, 0.068 / max(g, 1e-4)), leafy);
+C.r = lerp(C.r, min(C.r, C.g * 0.66), leafy);
+C *= lerp(float3(1, 1, 1), lerp(float3(0.86, 0.95, 1.06), float3(1.12, 1.02, 0.84), seed) * lerp(0.86, 1.12, old), leafy);
+C *= lerp(1.0, lerp(0.72, 1.06, saturate(UV1.x)), leafy);
+Through = C * float3(0.95, 1.0, 0.40) * 0.8 * leafy;
+NormalOut = normalize(lerp(normalize(N) * Side, normalize(normalize(N) * Side * 0.45 + float3(0, 0, 0.75)), leafy));
+return C;
+"""
 
 #: The vertex offset, in cm, from UV1 = (height fraction, plant height m), UV2 = (phase, kind:
 #: 1 tree, 2 shrub, 3 grass), the wind (toward x, toward y, m/s) and the walker (x, y, z cm,
@@ -286,7 +308,7 @@ def ensure_collection():
         p.set_editor_property("default_value", value)
         params.append(p)
     mpc.set_editor_property("vector_parameters", params)
-    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc, only_if_is_dirty=False)
     return mpc
 
 
@@ -295,12 +317,14 @@ def ensure_master(mpc, white):
     if mat:
         return mat
     mel = unreal.MaterialEditingLibrary
-    mat = _tools().create_asset("M_KerbsideFoliage", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    mat = _tools().create_asset(MASTER.rsplit("/", 1)[1], FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     mat.set_editor_property("two_sided", True)
     mat.set_editor_property("opacity_mask_clip_value", 0.42)
     mat.set_editor_property("used_with_instanced_static_meshes", True)
     mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("tangent_space_normal", False)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     tex = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, -200)
     tex.set_editor_property("parameter_name", "Leaves")
@@ -315,7 +339,6 @@ def ensure_master(mpc, white):
     mel.connect_material_expressions(colour, "", m1, "B")
     mel.connect_material_expressions(m1, "", m2, "A")
     mel.connect_material_expressions(tint, "", m2, "B")
-    mel.connect_material_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     rough = X(unreal.MaterialExpressionConstant, -400, 120)
     rough.set_editor_property("r", 0.85)
@@ -350,8 +373,19 @@ def ensure_master(mpc, white):
                          (where, "WorldPos"), (leaf, "Leaf")):
         mel.connect_material_expressions(source, "", custom, name)
     mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    import skins
+    ports = {"Base": m2, "UV1": uv1, "UV2": uv2, "Leaf": leaf, **skins.world_inputs(mat, -900, -700)}
+    for unused in ("W", "Rel"):
+        ports.pop(unused)
+    lit = skins.custom(mat, LEAF_HLSL, list(ports), returns="3", outputs={"Through": "3", "NormalOut": "3"}, at=(-200, -200),
+                       description="Kerbside leaf colour and light")
+    for name, source in ports.items():
+        mel.connect_material_expressions(source, "", lit, name)
+    mel.connect_material_property(lit, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(lit, "Through", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    mel.connect_material_property(lit, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 
 
@@ -382,7 +416,10 @@ def ensure_instances(master, textures):
             mel.set_material_instance_texture_parameter_value(mi, "Leaves", textures[texture])
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
             mel.set_material_instance_scalar_parameter_value(mi, "Flutter", flutter)
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+        elif mi.get_editor_property("parent") != master:
+            unreal.MaterialEditingLibrary.set_material_instance_parent(mi, master)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         made[kind] = mi
     return made
 
@@ -455,8 +492,9 @@ def own_instance(kind: str, base, material):
                                        unreal.MaterialInstanceConstantFactoryNew())
             mel.set_material_instance_parent(mi, base)
             mel.set_material_instance_texture_parameter_value(mi, "Leaves", picture)
-            mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
-            unreal.EditorAssetLibrary.save_loaded_asset(mi)
+        # (Its tint every time: one kept from before may hold a texture's tiling read as yellow.)
+        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1))
+        unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         _OWN[key] = mi
     return _OWN[key]
 

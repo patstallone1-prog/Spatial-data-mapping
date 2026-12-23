@@ -16,6 +16,11 @@
       }
     }
   },
+  "wallet": {
+    "basis": "the owner, 2026-12-22 (docs/155): wages, task pay and bonuses go onto the Kerbcard, tips and sales are cash; a purchase is paid in cash where the cash covers all of it, else by card with card_fee on top; cash is paid onto the card at a cash machine for atm.fee. atm.reach_m is from the machine as it is recorded, which can be a building's depth from its wall; the page asks for 2 m of the machine as it stands. atm.step is the smallest change to the amount, in dollars.",
+    "card_fee": 0.02,
+    "atm": {"fee": 0.05, "reach_m": 40, "step": 1}
+  },
   "jurisdictions": {
     "basis": "approx. city limits as boxes [west, south, east, north]; the county where no city box holds the point",
     "cities": [

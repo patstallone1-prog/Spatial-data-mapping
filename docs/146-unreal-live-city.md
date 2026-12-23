@@ -12,8 +12,8 @@ next to Unreal in a Node "sidecar", and Unreal draws what the sidecar reports.
 | `server/live/sim.mjs` | `view.mjs`'s frame without the drawing. It runs `fleet.mjs` `Roster`, `City` and `Drivers`, with the page's roster seed (`sf-corridor`), so the people are the page's own: the same names, homes and days. Their homes are housed in a ring round the player. `transit.mjs` buses run on Muni's timetable, and `service-traffic.mjs` holds them behind whatever is ahead of them. It also has the turn law and the lane gate. Everything runs on the game clock (`clock.mjs`: 48 minutes of day and 24 of night). |
 | `server/live/economy.mjs` | The city server's own `CityAuthority` (doc 45), running in the same process on a file store (`server/live/state/`). It is a separate world (`kerbside-unreal`) with its own randomly generated secret and device key. Every command passes through the server's guard, its canon and `CityWorld`. |
 | `server/live/serve.mjs` | The HTTP door (see below). |
-| `server/live/models.mjs` → `tools/unreal/live_models.json` | Every vehicle body the page can draw (`vehicles.mjs bodyOf`, traffic tier), together with its GLB, kinds, size, materials and paint slot. |
-| `tools/unreal/live_city_setup.py` | Editor script: imports those GLBs into `/Game/KerbsideRuntime/Live/<model>/`, writes `[/Script/KerbsideWorld.KerbsideLiveCity]` into its own managed block in `DefaultGame.ini`, and provides `place_live_city(world)`. |
+| `server/live/models.mjs` → `tools/unreal/live_models.json` | Every vehicle body the page can draw (`vehicles.mjs bodyOf`, full tier), together with its GLB, kinds, size, materials and paint slot. |
+| `tools/unreal/live_city_setup.py` | Editor script: imports those GLBs into `/Game/KerbsideRuntime/Live/Full/<model>/`, writes `[/Script/KerbsideWorld.KerbsideLiveCity]` into its own managed block in `DefaultGame.ini`, and provides `place_live_city(world)`. |
 | `KerbsideLiveCity.h/.cpp` (plugin) | `AKerbsideLiveCity`: polls the sidecar, keeps pools of vehicles and people, and starts the sidecar if nothing answers. |
 
 ## The door
@@ -43,7 +43,7 @@ The sidecar runs beside Unreal on a 16 GB Mac, so `sim.mjs SIDECAR_DENSITY` chan
 - **Through traffic:** there are 6,000 visitors instead of 15,000, and 0.75 of their trips are driven in sight instead of 0.3. That keeps the same through traffic on the street (15,000 × 0.3 = 6,000 × 0.75), with a third as many visitor days to plan.
 - **Plans:** `plans_max` is 32,000, which is above the roughly 24,000 people a pass looks at. The previous game day's plans are dropped when the day turns.
 
-These parts of the page are not run here: the drawn kerbs and drawn navigation map, the page's doors, the crash scenes, the police, the walk rails and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
+The drawn kerbs, stalls and lanes come from a file saved out of the page (`server/live/ground`, docs/147). These parts of the page are not run here: the page's doors, the crash scenes, the police, the walk rails and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
 
 Measured on this Mac, City mode's whole area, at about 10 steps a second:
 
@@ -68,7 +68,7 @@ At play, `AKerbsideLiveCity` does the following:
 - **Sidecar:** if `/live` does not answer, it runs `node --max-old-space-size=1024 <repo>/server/live/serve.mjs`. The repository is `RepoPath`, else `KERBSIDE_REPO`, else two folders above the project. It stops that process at the end of play.
 - **Vehicles:** each is drawn as the page's own model.
   - Parts are pooled static meshes, turned 90° plus the import's own yaw.
-  - Paint goes in custom primitive data 0–2, which `M_KerbsideLivePaint` reads; head and brake lights go in 3 and 4.
+  - Paint goes in custom primitive data 0–2, which `M_KerbsideLiveCoat` reads; head and brake lights go in 3 and 4.
   - They are solid to the player.
 - **People:** pooled characters wearing the player roster's meshes (`characters_setup.py`), with the walker's animation Blueprint.
   - A movement component that simulates nothing gives the animation its velocity and acceleration.

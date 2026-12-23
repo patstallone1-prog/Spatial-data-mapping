@@ -1070,7 +1070,7 @@ export function installKitchen(CityWorld, CityError) {
     if (tip > 0) {
       const employer = role === "owner" ? b.account : this.ledger.open(p.job.employer, "business");
       this.ledger.mint(employer, tip, "npc_income", { at: this.now, memo: "tips" });
-      this.ledger.transfer(employer, p.account, tip, { kind: "tip", memo: `tip from ${t.who}`, at: this.now });
+      this.earnCash(employer, p, tip, { kind: "tip", memo: `tip from ${t.who}` });
     }
     const rec = staffRec(k, pid);
     rec.served += 1; rec.score_sum += score; rec.tips += tip; rec.sales += price; rec.comps += compCost; rec.comps_n += comps.length;
@@ -1206,7 +1206,7 @@ export function installKitchen(CityWorld, CityError) {
     if (a <= 0) { m.tipped = true; return {}; }
     const cook = this.players.get(m.cook);
     if (!cook) fail("the cook has gone");
-    this.ledger.transfer(p.account, cook.account, a, { kind: "tip", memo: `tip for ${R_name(this, m)}`, at: this.now });
+    this.payFor(p, [[this.cashOf(cook), a]], { kind: "tip", memo: `tip for ${R_name(this, m)}` });
     m.tipped = true;
     const k = this.kitchens.get(m.place);
     if (k) staffRec(k, m.cook).tips += a;

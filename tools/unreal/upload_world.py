@@ -55,7 +55,7 @@ def plan(packed: Path, name: str) -> tuple[str, list[tuple[str, Path, str, str]]
 
 def _tile_files(tile: dict) -> list[str]:
     names = [tile["file"]]
-    for key in ("rooms", "extras", "grass"):
+    for key in ("rooms", "extras", "grass", "lines"):
         part = tile.get(key)
         if isinstance(part, dict) and part.get("file"):
             names.append(part["file"])

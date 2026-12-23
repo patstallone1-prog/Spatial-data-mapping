@@ -1238,6 +1238,10 @@ PROXY_LIGHT.opticsOf ||= function opticsOf(material) {
 //: sky's illuminance; the eye's adaptation, which the exposure stands for, brings that most of
 //: the way back -- 0.55 reads as a room by day, not a cave.)
 PROXY_LIGHT.indoorSky ??= 0.55;
+//: How much of that light has been round the room before it lands: off the floor and the walls, it
+//: comes from every side alike. (The open street's has a sky above and next to nothing below: in a
+//: room that left every ceiling black, and the walls and the woodwork on them near it.)
+PROXY_LIGHT.indoorRound ??= 0.65;
 //: Mark everything under ``object`` as a room's (KB_INDOOR): its materials are lit as a room is.
 //: A material already drawn is given its new shader (and the compile gate holds what draws it).
 PROXY_LIGHT.indoorLight ||= function indoorLight(object) {
@@ -1263,7 +1267,7 @@ PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
   shader.uniforms.kbPLMap = P.map; shader.uniforms.kbPLBounce = P.bounce; shader.uniforms.kbPLBox = P.box; shader.uniforms.kbPLK = P.k; shader.uniforms.kbPLSun = P.sun; shader.uniforms.kbPLLampMap = P.lampMap; shader.uniforms.kbPLLamp = P.lamp;
   shader.uniforms.kbFSMap = P.fineMap; shader.uniforms.kbFSMoving = P.fineMoving; shader.uniforms.kbFSMat = P.fineMat; shader.uniforms.kbFSK = P.fineK; shader.uniforms.kbFSDir = P.fineDir; shader.uniforms.kbFSMatM = P.fineMatM; shader.uniforms.kbFSW = P.fineWarp; shader.uniforms.kbSOpt = P.opticsOf(material);
   // A room's own materials (indoorLight): lit as a room is, never by the street's stand-in.
-  if (material?.userData?.kbIndoor) shader.fragmentShader = `#define KB_INDOOR\n#define KB_INDOOR_SKY ${PROXY_LIGHT.indoorSky.toFixed(3)}\n` + shader.fragmentShader;
+  if (material?.userData?.kbIndoor) shader.fragmentShader = `#define KB_INDOOR\n#define KB_INDOOR_SKY ${PROXY_LIGHT.indoorSky.toFixed(3)}\n#define KB_INDOOR_ROUND ${PROXY_LIGHT.indoorRound.toFixed(3)}\n` + shader.fragmentShader;
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbPLw;")
     .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 kbPLp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nkbPLp = instanceMatrix * kbPLp;\n#endif\nkbPLw = (modelMatrix * kbPLp).xyz; }");
   // (KB_PROXY_LIGHT: the stand-in's maps are in this program -- the concrete's weather reads them
@@ -1317,6 +1321,9 @@ if (kbPLK.w > 0.0) {
 #endif
 ${begin.replace(call, `${call}\n directLight.color *= kbLit;\n#ifdef KB_CONCRETE\n directLight.color *= ${PROXY_LIGHT.concrete("sun")};\n#endif`)}
 #if defined( RE_IndirectDiffuse )
+#if defined( KB_INDOOR ) && NUM_HEMI_LIGHTS > 0
+irradiance = mix(irradiance, hemisphereLights[0].skyColor * vec3(1.0, 0.96, 0.9), KB_INDOOR_ROUND);
+#endif
 irradiance = irradiance * kbSky + kbBnc;
 #ifdef KB_CONCRETE
 // (Concrete in the open takes the sky a little cooler than the sun; in shadow, cooler and darker.)

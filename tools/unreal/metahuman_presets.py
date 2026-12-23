@@ -130,7 +130,7 @@ class Acquisition:
             # that authoritative gate passes, including across re-entrant Slate frames.
             self.record(name, "wait_for_assembly_ready")
             yield lambda character=character: self.subsystem.can_build_meta_human(character, False)
-            if not lib.save_loaded_asset(character):
+            if not lib.save_loaded_asset(character, only_if_is_dirty=False):
                 raise RuntimeError("Character save failed; inspect Saved staging volume")
             if not self.subsystem.can_build_meta_human(character, False):
                 yield lambda character=character: self.subsystem.can_build_meta_human(
@@ -154,7 +154,7 @@ class Acquisition:
             path, cls = self.blueprint(name)
             if not cls:
                 raise RuntimeError("Assembly did not produce a valid Blueprint: " + path)
-            if not lib.save_loaded_asset(character):
+            if not lib.save_loaded_asset(character, only_if_is_dirty=False):
                 raise RuntimeError("Post-assembly character save failed")
             self.release()
             self.record(

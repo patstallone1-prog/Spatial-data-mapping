@@ -3,13 +3,17 @@
 // EXT_meshopt_compression, KHR_mesh_quantization, EXT_texture_webp -- and Unreal's glTF importer
 // reads none of the three: every vehicle came in with no meshes.)
 //
+// What is black in a car's `metal` part is taken out of it as a part of its own (blackOutOfMetal).
+//
 //   node tools/unreal/unpack_models.mjs <out dir> <model.glb> [<model.glb> ...]
 //
-// Each is written to <out dir>/<its file name>, skipped when that is newer than its source.
+// Each is written to <out dir>/<its file name>, skipped when that is newer than its source and
+// than this script.
 // Prints one JSON line: {written, kept}.
 
 import { mkdirSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dequantize } from "@gltf-transform/functions";
@@ -25,11 +29,41 @@ mkdirSync(out, { recursive: true });
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
+const mine = statSync(fileURLToPath(import.meta.url)).mtimeMs;
+
+//: A triangle of `metal` darker than this is not metal.
+const BLACK = 0.2;
+//: The black triangles of each `metal` part, as a part of their own: the pickup's tyres came in the
+//: same part as its rims, told apart by their colour alone, and drawn as polished metal black
+//: rubber shows the sky -- white tyres. They are its tyres where the car has no `tyre` part, else
+//: black trim. The corners are shared; only the lists of triangles are split.
+function blackOutOfMetal(doc) {
+  const root = doc.getRoot(), named = (name) => root.listMaterials().some((m) => m.getName() === name);
+  const kind = named("tyre") ? "trim-black" : "tyre-black";
+  let material = null;
+  for (const mesh of root.listMeshes()) for (const part of mesh.listPrimitives()) {
+    const colour = part.getAttribute("COLOR_0"), index = part.getIndices();
+    if (part.getMaterial()?.getName() !== "metal" || !colour || !index) continue;
+    const black = [], rest = [], v = [];
+    for (let k = 0; k + 2 < index.getCount(); k += 3) {
+      const ids = [0, 1, 2].map((j) => index.getScalar(k + j));
+      let sum = 0;
+      for (const id of ids) { colour.getElement(id, v); sum += v[0] + v[1] + v[2]; }
+      (sum / 9 < BLACK ? black : rest).push(...ids);
+    }
+    if (!black.length || !rest.length) continue;
+    material ||= part.getMaterial().clone().setName(kind);
+    const list = (ids) => doc.createAccessor().setType("SCALAR").setBuffer(index.getBuffer()).setArray(new Uint32Array(ids));
+    mesh.addPrimitive(part.clone().setIndices(list(black)).setMaterial(material));
+    part.setIndices(list(rest));
+  }
+}
 for (const file of files) {
   const target = resolve(out, basename(file));
-  try { if (statSync(target).mtimeMs >= statSync(file).mtimeMs) { done.kept += 1; continue; } } catch { /* not yet */ }
+  try { if (statSync(target).mtimeMs >= Math.max(mine, statSync(file).mtimeMs)) { done.kept += 1; continue; } } catch { /* not yet */ }
   const doc = await io.read(file);
   await doc.transform(dequantize());
+  blackOutOfMetal(doc);
   for (const texture of doc.getRoot().listTextures()) {
     if (texture.getMimeType() !== "image/webp") continue;
     const image = await loadImage(Buffer.from(texture.getImage()));

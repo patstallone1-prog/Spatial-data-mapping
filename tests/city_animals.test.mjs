@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { loadRules } from "../docs/city/core.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { AMBIENT, ANIMAL_COMMANDS, FLIGHT, MOVE, PET, SPECIES, ambientCell, animalTier, birdAt, flightIn, windXZ, hurtPet, impactHarm, newPet, petMood, ratAt, settlePet, stepPet, stoopCat, vetQuote, walkedDog } from "../docs/city/animals.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const HOUR = 3_600_000;
@@ -67,7 +68,7 @@ test("the world: adopt at a pet shop or online, feed from what you carry, tie up
   const before = w.ledger.balance(p.account);
   const { pet, fee } = w.cmd_adopt_pet("a", { species: "dog", breed: "retriever", name: "Biscuit", place: petShop });
   assert.equal(fee, SPECIES.dog.fee);
-  assert.equal(w.ledger.balance(p.account), before - fee);
+  assert.equal(w.ledger.balance(p.account), before - fee - cardFee(R, fee));
   const online = w.cmd_adopt_pet("a", { species: "cat", name: "Mog" });
   assert.equal(online.fee, Math.round(SPECIES.cat.fee * PET.online_fee), "brought to you costs more");
   assert.equal(w.pets("a").length, 2);
@@ -92,7 +93,7 @@ test("the world: adopt at a pet shop or online, feed from what you carry, tie up
   const healed = w.cmd_vet_treat("a", { pet: pet.id, place: vet });
   assert.equal(healed.pet.injury, 0);
   assert.ok(healed.pet.health >= 85 && healed.price === hurt.pet.quote);
-  assert.equal(w.ledger.balance(p.account), bal - healed.price);
+  assert.equal(w.ledger.balance(p.account), bal - healed.price - cardFee(R, healed.price));
   // Death, and the record gone only when you say so.
   const end = w.cmd_pet_hurt("a", { pet: online.pet.id, amount: 100, cause: "a car" });
   assert.ok(end.died);

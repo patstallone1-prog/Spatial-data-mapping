@@ -272,6 +272,12 @@ function cityAreaStep() {
 //: and only of an edge with more of the area past it; built round where you will be, led along
 //: the way you are going, and slid to lie inside the area.
 const cityWindowState = { at: 0, lon: null, lat: null, t: 0, margin: null, asked: 0, last: null, heapAsked: 0, km2: 0, perKm2: 0, side: null };
+//: The walker about to be put at (x, z), not walking there (home, a hospital, a courthouse): no way of
+//: going to be read from it. Put 26 m off to their own door as the city opened, they were taken to be
+//: driving, and a second window was built ahead of them with the first hardly up (2026-12-22).
+function cityWalkerJumps(x, z) {
+  if (Math.hypot(x - avatar.position.x, z - avatar.position.z) > 5) cityWindowState.lon = null;
+}
 //: The side of the next window (m): the full CITY_AREA.windowM, or less where the heap has not
 //: room for a window of what the last one cost a km² beside the one you are in (two are held while
 //: one is swapped for the next), down to windowMinM.
@@ -378,7 +384,7 @@ function withCityAreaWays(data) {
   return { ...data, key: `${data.key}+area`, ways: [...data.ways, ...extra], area: extra.length,
     halves: halves ? (way) => (way._area ? null : halves(way)) : null };
 }
-//: Where City mode starts you: the spawn point you set, else your home (startSpawn), when that is
+//: Where City mode starts you: outside your home, else the spawn point you set (startSpawn), when that is
 //: in the area -- once a page load, so back to the home screen and in again leaves you where you
 //: were. (The spawn was lost here once: the page's first view is the free one, which sends the
 //: view and not the walker, so the walker was still "elsewhere" and went to Chestnut & Fillmore.)
@@ -602,6 +608,8 @@ function setAppMode(mode, chosen = false) {
       if (outsideTerrainGrid(x, z)) return true;
       return insideCarriageway(x, z, 0) || structuresAt(x, z).length > 0;
     };
+    //: How fast the walk clip goes over the ground at its own rate (m/s): its feet hold at this.
+    const WALK_CLIP_MS = 1.45, DOOR_STEP_WAY = new THREE.Vector3();
     const context = {
       THREE, root, asset: sharedAsset, avatar, standY: AVATAR_STAND_Y, button,
       // The view's camera: the crowd is drawn where it can be seen.
@@ -837,6 +845,7 @@ function setAppMode(mode, chosen = false) {
         avatar.position.y = y;
       },
       moveAvatarTo: (x, z, keepHeight = false) => {
+        cityWalkerJumps(x, z);
         avatar.position.x = x; avatar.position.z = z;
         if (!keepHeight) avatar.position.y = AVATAR_STAND_Y + walkerGroundAt(x, z, walkerFeetY());
         else avatar.position.y = AVATAR_STAND_Y + walkerGroundAt(x, z);
@@ -864,6 +873,8 @@ function setAppMode(mode, chosen = false) {
       steer: (dt, speed) => walkSteer(dt, speed),
       // The walker turned to face (x, z): reaching for a thing, throwing.
       faceTo: (x, z) => { const dx = x - avatar.position.x, dz = z - avatar.position.z; if (dx * dx + dz * dz > 1e-6) avatar.rotation.y = Math.atan2(dx, dz); },
+      //: The room the indoor view would have turned to ``yaw`` (m); null outside (module 21).
+      viewRoom: (yaw) => (typeof indoorRoomFor === "function" ? indoorRoomFor(yaw) : null),
       //: The view swung round behind the car as it turns, not snapped.
       followYaw: (yaw, dt) => {
         let d = yaw - state.yaw;
@@ -987,6 +998,7 @@ function setAppMode(mode, chosen = false) {
       // ``yaw``: the way the walker is to face (its rotation: atan2 of the way it walks). The view
       // is put behind it looking the same way (the view's yaw is half a turn from the body's).
       placeAvatar: (x, y, z, yaw = null) => {
+        cityWalkerJumps(x, z);
         avatar.position.set(x, y + AVATAR_STAND_Y, z);
         if (yaw !== null) { avatar.rotation.y = yaw; state.yaw = yaw + Math.PI; }
         state.target.copy(avatar.position); placeCamera();
@@ -1067,6 +1079,31 @@ function setAppMode(mode, chosen = false) {
         if (!g) return kbShopDoors(id);
         return g.api.cityShop.doors(id).map((d) => { const nx = d.nx * g.sx, len = Math.hypot(nx, d.nz) || 1; return { x: g.ox + d.x * g.sx, z: g.oz + d.z, nx: nx / len, nz: d.nz / len }; });
       },
+      //: The door to walk through at building ``id``, or the nearest within ``reach`` m (docs/153).
+      doorPassage: (id, reach = 14) => {
+        const at = avatar.position, g = id !== null && id !== undefined ? cityShopGuest(id) : activeGuest?.ready && !hostWorldActive ? activeGuest : null;
+        if (g) return g.api.doorPassage ? kbHostPassage(g, g.api.doorPassage(id, ...hostToGuest(g, at.x, at.z), reach)) : null;
+        return doorPassage(id, at.x, at.z, reach);
+      },
+      //: In or out by the nearest door without the walk (it was stopped on the way up).
+      doorWithoutWalk: () => enterOrLeave(false),
+      //: The walker's legs for a step whose facing is not its way: ``speed`` m/s (back: under 0) with
+      //: the body turned to ``h`` (atan2 of the way it faces); ``turning``: stepping round on the spot.
+      doorStep: (speed, h, turning = 0) => {
+        const ud = avatar.userData, moving = Math.abs(speed) > 0.05 || turning !== 0, y = avatar.position.y;
+        avatar.rotation.y = h;
+        ud.pace = 0.6; ud.onStairs = false; ud.grade = 0; ud.stepTurn = turning !== 0;
+        if (typeof WALKER_MOVES !== "undefined") WALKER_MOVES.gaitAt = performance.now();   // (no setting-off take for a step or two)
+        if (typeof walkerTurnMove === "function") walkerTurnMove(turning);
+        ud.walkPhase += speed / 12;
+        animateAvatar(0, DOOR_STEP_WAY, moving);
+        if (moving && avatarActiveAction && !turning) avatarActiveAction.timeScale = speed / WALK_CLIP_MS;
+        ud.stepTurn = false;
+        // (On a shop's own floor the height is the room's; from the eyes the view goes with the body.)
+        if (Number.isFinite(state.floorY)) avatar.position.y = y;
+        if (state.firstPerson) { state.target.copy(avatar.position); placeCamera(); }
+      },
+      heldKeys: () => held, firstPersonHeadset: () => HEADSET,
       // Someone going in or out at (x, z): the door there swings open, and shut behind them.
       nudgeDoor: (x, z) => {
         if (typeof doorsNear === "undefined") return;

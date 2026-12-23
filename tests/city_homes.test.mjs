@@ -131,9 +131,9 @@ test("what you keep at home: put away, taken, safe when you die, and moved with 
   assert.equal(w.submit("ana", "home_store", { item: "hammer", qty: 5 }).ok, false);
   assert.equal(w.submit("ana", "home_take", { item: "hammer", qty: 5 }).ok, false);
   ok(w.submit("ana", "home_take", { item: "bread" }));
-  // Killed: what was in the hands is gone; the inventory comes back, as there is a home for it.
+  // Killed: everything on you is gone; what is at home is not.
   const d = w.die(p, "a fall");
-  assert.deepEqual(d.lost, { bread: 1 }); assert.deepEqual(p.inventory, { hammer: 1 });
+  assert.deepEqual(d.lost, { hammer: 1, bread: 1 }); assert.deepEqual(p.inventory, {}); assert.deepEqual(p.stored, { hammer: 1 });
   // Moved to another: everything there goes too.
   w.ledger.mint(p.account, R.money(50_000), "external_trade");
   const l = homeListings(R, Array.from({ length: 300 }, (_, i) => ({ ...places[i % 60], id: `q${i}` })), { week: Math.floor(w.time.day / 7) }).find((x) => x.kind === "rent");
@@ -141,7 +141,8 @@ test("what you keep at home: put away, taken, safe when you die, and moved with 
   assert.equal(r.moved, 1); assert.notEqual(p.home.room, old); assert.deepEqual(p.stored, { hammer: 1 });
   assert.equal(w.registry.get(old).custody, "owner");
   // Arrested: what is on you is gone, what is at home is not.
-  assert.deepEqual(w.custody(p, [], {}).lost, { hammer: 1 });
+  p.inventory = { bread: 2 };
+  assert.deepEqual(w.custody(p, [], {}).lost, { bread: 2 });
   assert.deepEqual(p.inventory, {}); assert.deepEqual(p.stored, { hammer: 1 });
   w.ledger.check();
 });
@@ -170,9 +171,9 @@ test("evicted: the most valuable that fits is kept, the rest is lost, the cars s
   assert.deepEqual(e.kept, { hammer: 1 }); assert.equal(e.lost.bread, 3);
   assert.equal(p.inventory.hammer, 1); assert.deepEqual(p.stored, {});
   assert.equal(w.registry.get("car:x").owner, p.account);
-  // And with no home, dying costs the inventory too.
+  // And dying costs what is on you, home or none.
   const d = w.die(p, "a fall");
-  assert.ok(d.homeless && d.lost.hammer === 1); assert.deepEqual(p.inventory, {});
+  assert.equal(d.lost.hammer, 1); assert.deepEqual(p.inventory, {});
   const { kept } = packBest(R, { hammer: 500 }, {}, 1e9);
   assert.ok(kept.hammer < 500 && kept.hammer > 0, "no more than the slots hold");
 });

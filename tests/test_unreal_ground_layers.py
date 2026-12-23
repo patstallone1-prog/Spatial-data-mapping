@@ -119,18 +119,32 @@ console.log(JSON.stringify({
     assert out["plain"][:4] == pytest.approx([0.2, 0.4, 0.8, 0.5])
 
 
-def test_ground_pixel_takes_the_rvt_only_facing_up_at_its_height_and_not_stacked(monkeypatch):
+def test_ground_wears_the_paint_on_it_by_how_much_there_is_and_only_at_its_height(monkeypatch):
     g = module("ground_setup", monkeypatch)
-    own, rvt = (0.3, 0.3, 0.3), (1.0, 1.0, 1.0)
-    at = lambda **k: g.ground_blend(own, rvt, 0.9, 0.6, **{"z": 0, "rvt_height": 0, "nz": 1, "writes": 1, **k})[0]  # noqa: E731
-    assert at() == rvt                                      # open road under a lane line: the line
-    assert at(nz=0.0) == own                                # a kerb's face keeps its own colour
-    assert at(z=15, rvt_height=0) == own                    # a kerb top over a line at road level
-    assert at(z=0.4, rvt_height=0) == rvt                   # a few mm between stacked ground layers
-    assert at(writes=0) == own                              # stacked (under a freeway)
+    own, white = (0.3, 0.3, 0.3), (1.0, 1.0, 1.0)
+
+    def at(**k):
+        k = {"z": 0, "heights": [0] * 5, "nz": 1, "opacity": 1, **k}
+        colour, rough = g.ground_blend(own, white, 0.9, 0.6, **k)
+        return [round(c, 6) for c in colour], round(rough, 6)
+    road = ([0.3] * 3, 0.9)
+    assert at() == ([1.0] * 3, 0.6)                         # road under a lane line: the line
+    # Between a crossing's bars and where paint has flaked away there is none: the road, not the
+    # black of an empty texel (Nanite ground writes nothing into the texture itself).
+    assert at(opacity=0) == road
+    assert at(opacity=0.5) == ([0.65] * 3, 0.75)            # a worn edge: half of each
+    assert at(nz=0.0) == road                               # a kerb's face keeps its own colour
+    assert at(z=15) == road                                 # a kerb's top over a line at road level
+    assert at(z=500) == road                                # a deck over a painted road
+    assert at(z=0.4) == at()                                # a few mm between stacked ground layers
+    # A line's edge, where the height's own texel is half empty: whole, by the texel beside it.
+    assert at(z=1000, heights=[420, 1000, 0, 1000, 420]) == at()
     # The HLSL is generated from the same constants the Python mirror reads.
-    for value in (g.UP_MIN, g.UP_FADE, g.HEIGHT_MATCH_CM, g.HEIGHT_FADE_CM):
+    for value in (g.UP_MIN, g.UP_FADE, g.HEIGHT_MATCH_CM, g.HEIGHT_FADE_CM, g.EMPTY):
         assert str(value) in g.GROUND_HLSL
+    source = (UNREAL / "ground_setup.py").read_text()
+    assert 'if layer == "paint" and not unreal.KerbsideWorldLibrary.configure_ground_layer(' in source
+    assert '_set(there, "r", 1.0)' in source and 'out, "Specular"' in source   # paint's share, over EMPTY
 
 
 def test_roles_are_checked_against_the_catalogue(monkeypatch):
@@ -173,7 +187,8 @@ def test_nanite_is_off_for_paint_on_for_ground_and_solids_else_as_imported(monke
     assert "Settings.PositionPrecision" in body and "FallbackPercentTriangles = 1.f" in body
     assert body.index("NotifyNaniteSettingsChanged()") < body.index("FinishCompilation(PendingMeshes)")
     layer = source.split("bool UKerbsideWorldLibrary::ConfigureGroundLayer")[1].split("\n}\n")[0]
-    assert "ERuntimeVirtualTextureMainPassType::Exclusive" in layer and "SetTranslucentSortPriority(" in layer
+    # (Never: with Exclusive the paint was drawn over the road as well, black between its bars.)
+    assert "ERuntimeVirtualTextureMainPassType::Never;" in layer and "SetTranslucentSortPriority(" in layer
 
 
 def test_streaming_keeps_one_per_city_actors_loaded_and_tiles_streamed(monkeypatch):

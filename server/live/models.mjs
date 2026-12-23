@@ -1,8 +1,9 @@
 // Which of the web city's own models each live vehicle is drawn with in Unreal, written out as
 // tools/unreal/live_models.json for tools/unreal/live_city_setup.py to import
 // (docs/146-unreal-live-city.md). Read off docs/city/vehicles.mjs -- the bodies the page draws
-// (bodyOf: the bought-in cars and the user's fleet pack) at the traffic's tier ("npc") -- so the
-// two cannot drift apart: tests/live_city_sidecar.test.mjs checks the file against this.
+// (bodyOf: the bought-in cars and the user's fleet pack) at their fullest tier: Unreal draws them
+// with Nanite, which thins a far one itself, where the page's traffic copies are cut to a seventh and
+// crack along their panels -- so the two cannot drift apart: tests/live_city_sidecar.test.mjs checks the file against this.
 //
 //     node server/live/models.mjs            (writes tools/unreal/live_models.json)
 import { readFileSync, writeFileSync } from "node:fs";
@@ -27,9 +28,9 @@ export function liveModels() {
     const m = models[id] ||= { file: `docs/${file}`, source, kinds: [], dims: dims.map((v) => Math.round(v * 1000) / 1000) };
     if (!m.kinds.includes(kind)) m.kinds.push(kind);
   };
-  for (const [id, spec] of Object.entries(CAR_MODELS)) add(id, bodyFile({ source: "car", id }, "npc"), spec.kind, spec.dims, "car");
-  for (const [kind, mix] of Object.entries(BODY_MIX)) for (const [id] of mix) if (CAR_MODELS[id]) add(id, bodyFile({ source: "car", id }, "npc"), kind, CAR_MODELS[id].dims, "car");
-  for (const [kind, id] of Object.entries(FLEET_FOR)) add(id, fleetFile(kind, "npc"), kind, FLEET_DIMS[id], "fleet");
+  for (const [id, spec] of Object.entries(CAR_MODELS)) add(id, bodyFile({ source: "car", id }, "full"), spec.kind, spec.dims, "car");
+  for (const [kind, mix] of Object.entries(BODY_MIX)) for (const [id] of mix) if (CAR_MODELS[id]) add(id, bodyFile({ source: "car", id }, "full"), kind, CAR_MODELS[id].dims, "car");
+  for (const [kind, id] of Object.entries(FLEET_FOR)) add(id, fleetFile(kind, "full"), kind, FLEET_DIMS[id], "fleet");
   add("bike", "city/models/fleet/bike-npc.glb", "bike", [0.65, 1.1, 1.8], "fleet");
   for (const m of Object.values(models)) m.kinds.sort();
   // What each file holds (its glTF header): its materials, whether it is coloured per vertex (the
@@ -62,9 +63,9 @@ export function manifest() {
   }
   return {
     schema: "kerbside.live_models/1",
-    about: "The web city's vehicle bodies (docs/city/vehicles.mjs bodyOf, traffic tier) for Unreal's live city (server/live, AKerbsideLiveCity). A snapshot vehicle's `model` names one of `models`; an unknown model falls back by its `kind`. Written by server/live/models.mjs; imported by tools/unreal/live_city_setup.py.",
+    about: "The web city's vehicle bodies (docs/city/vehicles.mjs bodyOf, full tier) for Unreal's live city (server/live, AKerbsideLiveCity). A snapshot vehicle's `model` names one of `models`; an unknown model falls back by its `kind`. Written by server/live/models.mjs; imported by tools/unreal/live_city_setup.py.",
     frame: FRAME,
-    import_folder: "/Game/KerbsideRuntime/Live",
+    import_folder: "/Game/KerbsideRuntime/Live/Full",
     models: Object.fromEntries(Object.entries(models).sort(([a], [b]) => a.localeCompare(b))),
     kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => a.localeCompare(b))),
     people: {

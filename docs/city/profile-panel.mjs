@@ -17,7 +17,7 @@
 
 import { BACKSTORY_MAX } from "./social.mjs";
 
-const TABS = [["you", "You"], ["business", "Business"], ["finances", "Finances"], ["assets", "Assets"], ["relationships", "Relationships"]];
+const TABS = [["you", "You"], ["business", "Business"], ["laws", "Laws"], ["assets", "Assets"], ["relationships", "Relationships"]];
 const DAY = 86_400_000;
 //: A small picture for each kind of thing owned (drawn here: no files to fetch).
 const ICON = {
@@ -46,7 +46,7 @@ body #city.pop .ptabs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;m
 body #city.pop .ptabs button{padding:11px 6px;font:700 14px/1.1 system-ui,sans-serif;border-radius:10px;margin:0}
 body #city.pop .ptabs button[aria-pressed=true]{background:#2f6fe4;border-color:#2f6fe4;color:#fff}
 body #city.pop .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;align-items:start}
-body #city.pop .figs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+body #city.pop .figs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 10px}
 body #city.pop .fig{border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 10px}
 body #city.pop .fig small{display:block;color:var(--cm);font-size:11px}body #city.pop .fig b{font-size:17px}
 body #city.pop .assets{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
@@ -67,7 +67,7 @@ body #city.pop .talk form{display:flex;gap:6px}body #city.pop .talk input{flex:1
 @media (max-width:640px){body #city.pop .ptabs{grid-template-columns:repeat(3,1fr)}body #city.pop .figs{grid-template-columns:repeat(2,1fr)}}`;
 
 export function profilePanel(api) {
-  const { R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide, drawSide, legacy, crossAt, editHome, redraw, peers, family } = api;
+  const { R, h, act, row, send, notify, me, district, address, wealthOf, portrait, openSide, getSide, drawSide, legacy, crossAt, editHome, redraw, peers, family } = api;
   const ui = { tab: "you", asset: null, legacy: null, story: null };
   const money = (v) => R.fmt(Math.round(v));
   const tile = (title, ...kids) => h("section", { className: "tile" }, h("h4", { textContent: title }), ...kids.filter((k) => k !== null && k !== undefined && k !== ""));
@@ -110,7 +110,7 @@ export function profilePanel(api) {
     const rep = w.creditReport ? w.creditReport(p.id) : null, own = assetsOf(w, p, st);
     const stats = tile("How you are", bar("Health", st.vitals.health, "#e2483d"), bar("Stamina", st.vitals.stamina, "#e8a33b"), bar("Strength", st.vitals.strength, "#3c8fd6"),
       h("table", {}, row("Job", st.job ? `${st.job.title}, ${money(st.job.pay)}/h` : "none"), row("Home", homeLine(st)), row("Where", st.where), row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`)));
-    const figs = h("div", { className: "figs" }, ...[["Balance", money(worth.cash)], ["You own", money(worth.owned)], ["You owe", money(worth.owing)], ["Credit score", rep ? `${rep.score} · ${rep.band}` : "—"]]
+    const figs = h("div", { className: "figs" }, ...[["Kerbcard", money(worth.card)], ["Cash on you", money(worth.notes)], ["You own", money(worth.owned)], ["You owe", money(worth.owing)], ["Credit score", rep ? `${rep.score} · ${rep.band}` : "—"]]
       .map(([k, v]) => h("div", { className: "fig" }, h("small", { textContent: k }), h("b", { textContent: v }))));
     const owned = tile("What you own", own.length ? h("div", { className: "assets" }, ...own.slice(0, 10).map((x) => assetCard(x))) : note("No car, home, building or business of your own yet."),
       own.length > 10 ? act(`All ${own.length}`, () => { go("assets"); return null; }) : null);
@@ -120,7 +120,7 @@ export function profilePanel(api) {
     const story = tile("Your story", box, h("div", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" },
       act("Save", () => send("set_backstory", { text: ui.story }).then((r) => { if (r.ok) { ui.story = r.backstory; notify("Your story is saved: other players see it on your name."); } return r; }), true),
       h("small", { className: "note", textContent: "Shown to other players. The city's people are never told it." })));
-    return [figs, h("div", { className: "cols" }, stats, owned, story)];
+    return [figs, act("Open Finances on your phone", () => { api.close(); api.openFinances?.(); return null; }, true), h("div", { className: "cols" }, stats, owned, story)];
   }
   function business(w, p, st) {
     const out = [];
@@ -137,15 +137,10 @@ export function profilePanel(api) {
     if (!mine.length) out.push(tile("Your businesses", note("None yet. Lease a vacant storefront or buy a shop: the Shop's Business tab explains how."), act("Business tab", () => { openSide("online"); getSide().cat = "business"; drawSide(); api.close(); return null; })));
     return [h("div", { className: "cols" }, ...out)];
   }
-  function finances(w, p, st, worth) {
-    const bank = tile("Bank account", h("table", {}, row("Balance", money(worth.cash)), row("FasTrak prepaid", st.fastrak ? money(worth.fastrak) : "no tag"), row("Earned this year", money(st.ytd.wages)), row("Tax held back", money(st.ytd.withheld)),
-      h("tr", { className: "sum" }, h("td", { textContent: "Net worth" }), h("td", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }))));
-    const credit = tile("Credit", ...finance().creditTile());
-    const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-14).reverse();
-    const history = tile("Recent history", recent.length ? h("table", {}, ...recent.map((e) => { const amount = e.lines.find(([a]) => a === p.account)[1];
-      return h("tr", {}, h("td", { textContent: `${String(e.kind).replace(/^mint:/, "").replace(/_/g, " ")}${e.memo ? `: ${e.memo}` : ""}`.slice(0, 60) }), h("td", { className: amount < 0 ? "neg" : "", textContent: money(amount) })); })) : note("Nothing yet."));
-    // The city's laws set the rates you pay: what is in force, what is being voted on, and a measure of your own.
-    return [h("div", { className: "cols" }, bank, credit, tile("Bills and fines", ...legacy.bills(w, p)), tile("Taxes", ...legacy.taxes(w, p)), tile("City laws and votes", ...legacy.laws(w, p)), history)];
+  //: Your money is the phone's (Finances); here, the city's laws, which set the rates you pay: what
+  //: is in force, what is being voted on, and a measure of your own.
+  function laws(w, p) {
+    return [h("div", { className: "cols" }, tile("Taxes and rates", ...legacy.taxes(w, p)), tile("City laws and votes", ...legacy.laws(w, p)))];
   }
   function assets(w, p, st) {
     const own = assetsOf(w, p, st);
@@ -189,7 +184,7 @@ export function profilePanel(api) {
     const head = h("div", { className: "me" }, h("div", { className: "face", style: img ? `background-image:url(${img})` : "" }),
       h("div", {}, h("h2", { textContent: st.name || p.name || "You" }), h("div", { className: "worth" }, h("span", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }), h("small", { textContent: "net worth" }))), close);
     const tabs = h("div", { className: "ptabs", role: "tablist" }, ...TABS.map(([k, label]) => h("button", { textContent: label, "aria-pressed": String(ui.tab === k), onclick: () => go(k) })));
-    const body = ui.tab === "business" ? business(w, p, st) : ui.tab === "finances" ? finances(w, p, st, worth) : ui.tab === "assets" ? assets(w, p, st) : ui.tab === "relationships" ? relationships(w, p) : you(w, p, st, worth);
+    const body = ui.tab === "business" ? business(w, p, st) : ui.tab === "laws" ? laws(w, p) : ui.tab === "assets" ? assets(w, p, st) : ui.tab === "relationships" ? relationships(w, p) : you(w, p, st, worth);
     const keepFocus = document.activeElement?.tagName === "TEXTAREA" && panel.contains(document.activeElement);
     if (keepFocus) return;   // typing your story: the window is left as it is until you are done
     // Typing to someone on Relationships: the page is drawn again as the city moves, and the box keeps the cursor.

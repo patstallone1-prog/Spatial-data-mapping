@@ -74,7 +74,7 @@ def ensure_collection():
     p.set_editor_property("parameter_name", "Night")
     p.set_editor_property("default_value", 0.0)
     mpc.set_editor_property("scalar_parameters", [p])
-    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc, only_if_is_dirty=False)
     return mpc
 
 

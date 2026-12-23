@@ -1,8 +1,9 @@
 #include "KerbsideLiveCity.h"
 
 #include "Animation/AnimInstance.h"
-#include "Animation/AnimSequence.h"
-#include "Misc/PackageName.h"
+#include "Async/Async.h"
+#include "KerbsideGaitAnim.h"
+#include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,8 +28,9 @@ namespace
     const TCHAR* WalkerSection = TEXT("/Script/KerbsideWorld.KerbsideWalker");
     //: The roster's people are about this tall (cm); a person of the city is scaled to their own height.
     constexpr float RosterHeightCm = 178.f;
-    //: Re-trace the ground under someone once they have gone this far (cm).
-    constexpr float RetraceCm = 120.f;
+    //: Re-trace the ground under someone once they have gone this far (cm): a short pace. At 120 a
+    //: walker up a kerb or a sloping block went in to the ankles.
+    constexpr float RetraceCm = 30.f;
     //: A gap between snapshots longer than this (s) is not eased over: they are put where they are.
     constexpr double SnapAfter = .6;
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
@@ -183,7 +185,7 @@ void AKerbsideLiveCity::LoadAssets()
     for (const FSoftObjectPath& P : PeopleMeshes) Paths.Add(P.ToString());
     if (Paths.Num() == 0 && GConfig) GConfig->GetArray(WalkerSection, TEXT("Roster"), Paths, GGameIni);
     Wearable.Reset(); WearableF.Reset(); WearableM.Reset();
-    WearIdle.Reset(); WearWalk.Reset(); WearRun.Reset(); WearHeight.Reset();
+    WearClips.Reset(); WearHeight.Reset(); WearSole.Reset();
     for (const FString& P : Paths)
     {
         USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
@@ -192,24 +194,10 @@ void AKerbsideLiveCity::LoadAssets()
         const FString Lower = P.ToLower();
         if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
         else if (P.Contains(TEXT("Manny")) || Lower.Contains(TEXT("/male_"))) WearableM.Add(I);
-        // Its own clips, where people_setup put them beside it.
-        // (Interchange puts the mesh a folder or two down, <person>/<person>/SkeletalMeshes; the
-        // clips are at <person>/: looked for from the mesh's folder up.)
-        const FString MeshFolder = FPackageName::GetLongPackagePath(FSoftObjectPath(P).GetLongPackageName());
-        auto Clip = [&MeshFolder](const TCHAR* Name) -> UAnimSequence* {
-            FString Folder = MeshFolder;
-            for (int32 Up = 0; Up < 4 && Folder.Len() > 6; ++Up)
-            {
-                const FString Path = FString::Printf(TEXT("%s/%s.%s"), *Folder, Name, Name);
-                if (FPackageName::DoesPackageExist(FSoftObjectPath(Path).GetLongPackageName()))
-                    return Cast<UAnimSequence>(FSoftObjectPath(Path).TryLoad());
-                Folder = FPackageName::GetLongPackagePath(Folder);
-            }
-            return nullptr;
-        };
-        WearIdle.Add(Clip(TEXT("Idle"))); WearWalk.Add(Clip(TEXT("Walk"))); WearRun.Add(Clip(TEXT("Run")));
+        WearClips.Add(FKerbsideGaitClips::Beside(Mesh));
         const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
         WearHeight.Add(Tall > 50.f && Tall < 260.f ? Tall : RosterHeightCm);
+        WearSole.Add(AKerbsideWalker::SoleCm(Mesh));
     }
     FString Anim = PeopleAnimation.ToString();
     if (Anim.IsEmpty() && GConfig) GConfig->GetString(WalkerSection, TEXT("Animation"), Anim, GGameIni);
@@ -231,7 +219,7 @@ void AKerbsideLiveCity::Tick(float DeltaSeconds)
 
 void AKerbsideLiveCity::Poll(double Now)
 {
-    if (Pending.IsValid() || Now < RetryAt || Now - LastPoll < PollSeconds) return;
+    if (Pending.IsValid() || bReading || Now < RetryAt || Now - LastPoll < PollSeconds) return;
     LastPoll = Now;
     TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
     Request->SetURL(SidecarUrl + TEXT("/live?frame=ue"));
@@ -252,7 +240,9 @@ void AKerbsideLiveCity::OnLive(FHttpRequestPtr Request, FHttpResponsePtr Respons
     {
         // Nothing listening: start it (once), and ask again more slowly meanwhile.
         bConnected = false; Failures += 1;
-        if (bLaunchSidecar && !bLaunched) LaunchSidecar();
+        // (And again if it has since stopped, a few times at most: a city that lost its sidecar
+        // stood empty for the rest of the game.)
+        if (bLaunchSidecar && Launches < 3 && (!bLaunched || (Failures > 4 && !FPlatformProcess::IsProcRunning(Sidecar)))) { Failures = 0; LaunchSidecar(); }
         RetryAt = Now + FMath::Min(5.0, .5 * Failures);
         return;
     }
@@ -263,13 +253,28 @@ void AKerbsideLiveCity::OnLive(FHttpRequestPtr Request, FHttpResponsePtr Respons
         RetryAt = Now + .5;
         return;
     }
-    TSharedPtr<FJsonObject> Root;
-    const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
-    if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid()) return;
     bConnected = true; Failures = 0;
-    if (LastSnapshot > 0.0) Interval = FMath::Clamp(FMath::Lerp(Interval, Now - LastSnapshot, .2), .05, .5);
-    LastSnapshot = Now;
-    Apply(Root, Now);
+    // Read off the game thread (a busy street is a couple of hundred kilobytes ten times a second);
+    // the next is not asked for until this one is in.
+    bReading = true;
+    TWeakObjectPtr<AKerbsideLiveCity> Self(this);
+    Async(EAsyncExecution::ThreadPool, [Self, Response]()
+    {
+        TSharedPtr<FJsonObject> Root;
+        const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+        const bool bRead = FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid();
+        AsyncTask(ENamedThreads::GameThread, [Self, Root = MoveTemp(Root), bRead]()
+        {
+            AKerbsideLiveCity* City = Self.Get();
+            if (!City || !City->GetWorld()) return;
+            City->bReading = false;
+            if (!bRead) return;
+            const double At = City->GetWorld()->GetRealTimeSeconds();
+            if (City->LastSnapshot > 0.0) City->Interval = FMath::Clamp(FMath::Lerp(City->Interval, At - City->LastSnapshot, .2), .05, .5);
+            City->LastSnapshot = At;
+            City->Apply(Root, At);
+        });
+    });
 }
 
 void AKerbsideLiveCity::SendPlayer(double Now)
@@ -353,7 +358,7 @@ FString AKerbsideLiveCity::FindNode() const
 
 bool AKerbsideLiveCity::LaunchSidecar()
 {
-    bLaunched = true;   // (tried once, whatever happens)
+    bLaunched = true; ++Launches;
     const FString Repo = FindRepo(), Node = FindNode();
     if (Repo.IsEmpty() || Node.IsEmpty())
     {
@@ -365,8 +370,10 @@ bool AKerbsideLiveCity::LaunchSidecar()
     FString Port = TEXT("8791");
     int32 Colon = INDEX_NONE;
     if (SidecarUrl.FindLastChar(TEXT(':'), Colon)) { const FString Tail = SidecarUrl.Mid(Colon + 1); if (Tail.IsNumeric()) Port = Tail; }
-    const FString Params = FString::Printf(TEXT("--max-old-space-size=1024 \"%s\" %s"), *FPaths::Combine(Repo, TEXT("server/live/serve.mjs")), *Port);
-    Sidecar = FPlatformProcess::CreateProc(*Node, *Params, true, true, true, nullptr, 0, *Repo, nullptr);
+    const FString Params = FString::Printf(TEXT("--max-old-space-size=1024 \"%s\" %s --parent %u%s"),
+        *FPaths::Combine(Repo, TEXT("server/live/serve.mjs")), *Port, FPlatformProcess::GetCurrentProcessId(),
+        LiveArea.IsEmpty() ? TEXT("") : *(TEXT(" --area ") + LiveArea));
+    Sidecar = FPlatformProcess::CreateProc(*Node, *Params, true, true, true, nullptr, -1, *Repo, nullptr);   // (below the game: -1)
     UE_LOG(LogTemp, Log, TEXT("Kerbside live city: started %s %s (%s)"), *Node, *Params, Sidecar.IsValid() ? TEXT("running") : TEXT("failed"));
     return Sidecar.IsValid();
 }
@@ -438,6 +445,7 @@ float AKerbsideLiveCity::GroundAt(FAgent& Agent, const FVector& At)
 void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
 {
     ReadEconomy(Root);
+    MadeNow = 0;
     bWarming = Flag(Root, TEXT("warming"));
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
@@ -563,7 +571,8 @@ int32 AKerbsideLiveCity::TakeCar(FName Model)
     }
     if (Free == INDEX_NONE)
     {
-        if (CarSlots.Num() >= MaxVehicles) return INDEX_NONE;
+        if (CarSlots.Num() >= MaxVehicles || MadeNow >= MaxMadeAtOnce) return INDEX_NONE;
+        ++MadeNow;
         FCarSlot Slot;
         Slot.Root = NewObject<USceneComponent>(this);
         Slot.Root->SetMobility(EComponentMobility::Movable);
@@ -611,23 +620,13 @@ void AKerbsideLiveCity::FreeCar(int32 Slot)
 
 void AKerbsideLiveCity::Pace(int32 Slot, float SpeedCm)
 {
-    // A body with its own clips: idle standing, walking up to a brisk pace, running past it; each
-    // clip played at the person's own speed, so the feet keep to the ground.
-    if (!NpcPool.IsValidIndex(Slot) || !NpcWear.IsValidIndex(Slot)) return;
-    const int32 W = NpcWear[Slot];
-    if (!WearWalk.IsValidIndex(W) || !WearWalk[W]) return;
-    USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
-    const float Scale = FMath::Max(.1f, NpcPool[Slot]->GetActorScale3D().Z);
-    const int8 Gait = SpeedCm < 15.f ? 0 : (SpeedCm > 260.f && WearRun[W]) ? 2 : 1;
-    UAnimSequence* Seq = Gait == 0 ? (WearIdle[W] ? WearIdle[W].Get() : WearWalk[W].Get()) : Gait == 2 ? WearRun[W].Get() : WearWalk[W].Get();
-    if (NpcGait[Slot] != Gait)
+    // A body with its own clips walks on them (UKerbsideGaitAnim), at the speed it really goes.
+    if (!NpcPool.IsValidIndex(Slot)) return;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(NpcPool[Slot]->GetMesh()->GetAnimInstance()))
     {
-        Body->PlayAnimation(Seq, true);
-        NpcGait[Slot] = Gait;
+        Gait->Speed = SpeedCm;
+        Gait->BodyScale = NpcPool[Slot]->GetActorScale3D().Z;
     }
-    // The Soldier's walk covers about 1.4 m a second and its run about 3.6, at its own size.
-    const float Nominal = (Gait == 2 ? 360.f : 140.f) * Scale;
-    Body->SetPlayRate(Gait == 0 ? 1.f : FMath::Clamp(SpeedCm / Nominal, .5f, 1.8f));
 }
 
 int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
@@ -636,7 +635,9 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
     int32 Slot = NpcUsed.Find(false);
     if (Slot == INDEX_NONE)
     {
-        if (NpcPool.Num() >= MaxPeople) return INDEX_NONE;
+        // (A few new bodies a snapshot: a street of three hundred made in one frame was a freeze.)
+        if (NpcPool.Num() >= MaxPeople || MadeNow >= MaxMadeAtOnce) return INDEX_NONE;
+        ++MadeNow;
         FActorSpawnParameters Params;
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         Params.ObjectFlags |= RF_Transient;
@@ -653,16 +654,24 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look)
     const int32 Index = Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
     AKerbsideLiveNpc* Npc = NpcPool[Slot];
     USkeletalMeshComponent* Body = Npc->GetMesh();
-    while (NpcWear.Num() <= Slot) { NpcWear.Add(INDEX_NONE); NpcGait.Add(-1); }
+    while (NpcWear.Num() <= Slot) NpcWear.Add(INDEX_NONE);
     if (Body->GetSkeletalMeshAsset() != Wearable[Index])
     {
         Body->SetSkeletalMeshAsset(Wearable[Index]);
-        const bool Own = WearWalk.IsValidIndex(Index) && WearWalk[Index];
+        const bool Own = WearClips.IsValidIndex(Index) && WearClips[Index].IsValid();
         // The app's crowd walks on its own clips (Pace); a mannequin on the animation Blueprint.
         Body->SetRelativeRotation(FRotator(0.f, Own ? CrowdYawOffset : PersonYawOffset, 0.f));
-        if (Own) Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-        else if (AnimClass) { Body->SetAnimationMode(EAnimationMode::AnimationBlueprint); Body->SetAnimInstanceClass(AnimClass); }
-        NpcGait[Slot] = -1;
+        Body->SetRelativeLocation(FVector(0.f, 0.f, (WearSole.IsValidIndex(Index) ? WearSole[Index] : 0.f) - Npc->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+        if (Own)
+        {
+            Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass());
+            if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()))
+            {
+                Gait->Clips = WearClips[Index];
+                Gait->Start = static_cast<float>(FMath::Abs(Seed) % 997) * .013f;
+            }
+        }
+        else if (AnimClass) Body->SetAnimInstanceClass(AnimClass);
     }
     NpcWear[Slot] = Index;
     Npc->SetActorHiddenInGame(false);

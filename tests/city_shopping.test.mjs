@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { loadRules } from "../docs/city/core.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { SHELF_UNITS, carrierSpec, checkoutLines, roomFor } from "../docs/city/shopping.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const T0 = Date.UTC(2026, 10, 9, 18, 0);
@@ -49,7 +50,7 @@ test("off the shelf into a basket, paid at a lane: the money, the stock and the 
   assert.equal(r.ok, true, r.error);
   const ana = w.players.get("ana");
   assert.equal(ana.inventory[a], 2);
-  assert.equal(w.ledger.balance(ana.account), before - r.total);
+  assert.equal(w.ledger.balance(ana.account), before - r.total - cardFee(R, r.total));
   assert.ok(r.total >= 2 * R.items[a].price);
   // Sold: still off the shelf until it is filled again.
   assert.equal(w.onShelf(grocer, a), SHELF_UNITS - 2);

@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
+import { coverMask } from "../../docs/city/npc-figures.mjs";
 
 let [crowdDir, outDir] = process.argv.slice(2);
 const flag = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : d; };
@@ -36,7 +37,7 @@ if (crowdDir === "--store") {
   if (!/^[0-9a-f]{6,64}$/.test(build || "")) throw new Error(`crowd/current.json names no build (${build})`);
   const done = resolve(outDir, "outfits.json");
   const was = existsSync(done) ? JSON.parse(readFileSync(done, "utf8")) : null;
-  if (was && was.build === build && was.merged) {
+  if (was && was.build === build && was.merged && was.whole) {
     console.log(JSON.stringify({ build, kept: true }));
     process.exit(0);
   }
@@ -65,6 +66,36 @@ const TOP = ["1f2a44", "f2f0ea", "3c4b3a", "7a1f24", "2d6a8a", "c9b37e", "5a5a5e
 const BOTTOM = ["22252c", "2f3d57", "4b4a45", "6e5b43", "1a1a1a", "8c8478", "3f4a3a", "5b2e2e"];
 const SHOES = ["161616", "3b2a1e", "efefea", "5c4a3a", "2a2f3a"];
 const HAT = ["1d2a3f", "7a1f24", "2b2b2b", "c9b37e"];
+
+//: How far skin beside covered skin is drawn in (npc-figures.mjs VERTEX_POSITION's 12 mm).
+const TUCK_M = 0.012;
+//: The skin under what a person wears, cut away: each point of the body names the parts over it
+//: (_COVER0.._COVER3, 12 bits each: npc-figures.mjs coverMask), and the page hides it in its shader.
+//: Unreal's import drops those numbers, so toes came through shoes and the body through its clothes.
+//: Triangles wholly under a part go; a covered point of one that stays is drawn in. Returns how many went.
+export function cutCovered(prim, mask) {
+  const words = mask.map((_, k) => prim.getAttribute(`_COVER${k}`));
+  const position = prim.getAttribute("POSITION"), normal = prim.getAttribute("NORMAL"), indices = prim.getIndices();
+  if (!words[0] || !indices) return 0;
+  const over = Array.from({ length: position.getCount() }, (_, i) => mask.some((m, k) => words[k] && (Math.round(words[k].getScalar(i)) & m) !== 0));
+  const kept = [], drawn = new Set();
+  const all = indices.getArray();
+  for (let i = 0; i < all.length; i += 3) {
+    const tri = [all[i], all[i + 1], all[i + 2]];
+    if (tri.every((v) => over[v])) continue;
+    kept.push(...tri);
+    for (const v of tri) if (over[v]) drawn.add(v);
+  }
+  // (Its own copy: the parts share the body's points in the file.)
+  const moved = position.clone(), p = [], n = [];
+  for (const v of drawn) {
+    position.getElement(v, p); normal.getElement(v, n);
+    moved.setElement(v, p.map((x, k) => x - n[k] * TUCK_M));
+  }
+  prim.setAttribute("POSITION", moved);
+  prim.setIndices(indices.clone().setArray(new Uint32Array(kept)));
+  return (all.length - kept.length) / 3;
+}
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const crowd = JSON.parse(readFileSync(resolve(crowdDir, "crowd.json"), "utf8"));
@@ -123,6 +154,12 @@ for (const sex of ["male", "female"]) {
       else if (m === hat) colour(pick(r, HAT));
       else if (slot === "mouth") colour("5a2a2a");
     }
+    // Skin under what they wear goes, as the page hides it.
+    const names = new Set([...keep].map((m) => m.getName()));
+    const mask = coverMask(body.parts.map((part, index) => ({ index, id: part.id })).filter((part) => names.has(part.id)), body.parts);
+    let cut = 0;
+    for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) if (prim.getMaterial()?.getName() === "skin") cut += cutCovered(prim, mask);
+    if (!cut) throw new Error(`${sex} ${n + 1}: no skin lies under what they wear; the body has no cover`);
     // One mesh a person: every part worn moved into the body's mesh (they share its skin and its
     // morphs), so Unreal imports one skeletal mesh with a material a part, not a mesh a part.
     const worn = root.listNodes().filter((node) => node.getMesh() && node.getSkin());
@@ -136,12 +173,18 @@ for (const sex of ["male", "female"]) {
         node.setMesh(null);
       }
       into.setName(`${sex}_body`);
+      // The page's body shapes (heavier, older) are not drawn in Unreal, and a shape that leaves a
+      // part as it was is written as a list of zeros with no data: legal, but Unreal's importer
+      // then drops the whole part -- heads, hair and shoes went missing.
+      for (const prim of into.listPrimitives()) for (const target of prim.listTargets()) prim.removeTarget(target);
+      into.setWeights([]).setExtras({});
+      bodyNode.setWeights([]);
     }
     await doc.transform(prune());
     const name = `${sex}_${String(n + 1).padStart(2, "0")}`;
     await io.write(resolve(outDir, `${name}.glb`), doc);
-    outfits.push({ name, sex, old, tone, hair: Boolean(hair), chosen, height_m: body.height_m });
+    outfits.push({ name, sex, old, tone, skin_cut: cut, hair: Boolean(hair), chosen, height_m: body.height_m });
   }
 }
-writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, whole: true, credit: crowd.credit, clips: crowd.clips, outfits }, null, 1));
 console.log(JSON.stringify({ outfits: outfits.length }));

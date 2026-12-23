@@ -152,7 +152,7 @@ def test_the_model_draws_accepted_fits_and_builds_their_entries():
     assert "fit?.primary_entry" in door and "door.photoEntry = pe" in door
     show = _extract("showDoor", js)
     assert 'pe.kind === "flat_alcove" ? planAlcove(door, street, pe.alcove)' in show
-    assert "if (pe?.gate) addGate(door, street);" in show
+    assert "if (pe?.gate && !shopFront) addGate(door, street);" in show
     gate = _extract("addGate", js)
     assert "const recessed = Boolean(door.stoopPlan) && setback < 1.0;" in gate
     # Opens with Enter, swings, and blocks the walker while it is shut.

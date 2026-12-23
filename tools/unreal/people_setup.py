@@ -13,6 +13,7 @@ Run in the editor:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,27 @@ ROOT = HERE.parents[1]
 OUTFITS = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", ROOT / "build/unreal-crowd"))
 FOLDER = "/Game/KerbsideRuntime/People"
 CLIPS = ("Idle", "Walk", "Run")
+#: The people's own masters, one a kind of part: glTF's stand-ins are the engine plugin's, which
+#: cannot be marked for skinned meshes, and a game drew every person in the grey default instead.
+LOOKS = f"{FOLDER}/Looks"
+#: kind: (cut by its picture's alpha, two-sided, roughness, specular, sheen)
+PARTS = {
+    "skin": (False, False, 0.52, 0.42, 0.0),     # lit through (subsurface), a little oily
+    "eyes": (True, False, 0.12, 0.5, 0.0),
+    "hair": (True, True, 0.46, 0.35, 0.0),
+    "cloth": (False, True, 0.86, 0.25, 0.35),    # a nap that catches the light edge-on
+    "shoes": (False, True, 0.5, 0.45, 0.0),
+}
+#: The outfit file a body was imported from (its fingerprint), kept on the body.
+SOURCE_TAG = "KerbsideOutfit"
+#: Which kind an outfit's material is, by the part its name starts with (build_crowd_outfits.mjs).
+PART_OF = {"skin": "skin", "head": "skin", "mouth": "skin", "eyes": "eyes", "hair": "hair", "eyebrows": "hair",
+           "facial_hair": "hair", "shoes": "shoes"}
+
+
+def part_kind(material_name: str) -> str:
+    """The kind of part a material dresses: "top__male_casualsuit01" is cloth, "head__basemesh" skin."""
+    return PART_OF.get(material_name.split("__")[0].lower(), "cloth")
 
 
 def outfit_files(folder: Path = OUTFITS) -> list[Path]:
@@ -47,10 +69,137 @@ def report_path() -> Path:
     return Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation/people.json"
 
 
+#: Woven cloth: threads over and under in the garment's own uvs, seen close to; and the light its
+#: nap throws back edge-on. Colour out; nothing where Sheen is 0 (skin, hair, shoes).
+CLOTH_HLSL = r"""
+if (Sheen <= 0.0) return Base;
+float2 T = UV * 420.0;
+float Px = max(fwidth(T.x), fwidth(T.y));
+float2 F = frac(T) - 0.5;
+float Over = frac((floor(T.x) + floor(T.y)) * 0.5) * 2.0;
+float Thread = lerp(cos(F.x * 3.1416), cos(F.y * 3.1416), step(0.5, Over));
+float3 C = Base * lerp(1.0, 0.82 + 0.26 * Thread, 1.0 - smoothstep(0.3, 0.9, Px));
+float Edge = pow(1.0 - saturate(dot(N, V)), 3.0);
+return C * (1.0 + Sheen * Edge) + Sheen * Edge * 0.02;
+"""
+
+
+def _load(path: str):
+    return unreal.EditorAssetLibrary.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+
+
+def part_master(kind: str):
+    """M_KerbsidePerson_<kind>: its picture x tint, marked for skinned bodies."""
+    import material_flags
+    name, (cut, both, rough, spec, sheen) = f"M_KerbsidePerson_{kind}", PARTS[kind]
+    found = _load(f"{LOOKS}/{name}")
+    if found:
+        return found
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, LOOKS, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("two_sided", both)
+    if cut:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("opacity_mask_clip_value", 0.4)
+        mat.set_editor_property("dithered_lod_transition", True)
+    if kind == "skin":
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+    X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
+    picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
+    picture.set_editor_property("parameter_name", "Picture")
+    white = _load("/Engine/EngineResources/WhiteSquareTexture")
+    if white:
+        picture.set_editor_property("texture", white)
+    tint = X(unreal.MaterialExpressionVectorParameter, -900, 260)
+    tint.set_editor_property("parameter_name", "Tint")
+    tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    colour = X(unreal.MaterialExpressionMultiply, -640, 80)
+    mel.connect_material_expressions(picture, "RGB", colour, "A")
+    mel.connect_material_expressions(tint, "", colour, "B")
+    cloth = X(unreal.MaterialExpressionCustom, -400, 80)
+    cloth.set_editor_property("code", CLOTH_HLSL)
+    cloth.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cloth.set_editor_property("description", "Kerbside cloth")
+    ports = []
+    for n in ("Base", "UV", "N", "V", "Sheen"):
+        port = unreal.CustomInput()
+        port.set_editor_property("input_name", n)
+        ports.append(port)
+    cloth.set_editor_property("inputs", ports)
+    value = X(unreal.MaterialExpressionConstant, -640, 420)
+    value.set_editor_property("r", sheen)
+    for source, pin in ((colour, "Base"), (X(unreal.MaterialExpressionTextureCoordinate, -640, 200), "UV"),
+                        (X(unreal.MaterialExpressionVertexNormalWS, -640, 280), "N"),
+                        (X(unreal.MaterialExpressionCameraVectorWS, -640, 350), "V"), (value, "Sheen")):
+        mel.connect_material_expressions(source, "", cloth, pin)
+    mel.connect_material_property(cloth, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for amount, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 520), (spec, unreal.MaterialProperty.MP_SPECULAR, 600)):
+        constant = X(unreal.MaterialExpressionConstant, -400, y)
+        constant.set_editor_property("r", amount)
+        mel.connect_material_property(constant, "", prop)
+    if cut:
+        mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+    return mat
+
+
+def dress_person(mesh, name: str) -> int:
+    """Each part of an imported person in the people's own masters, its picture and colour kept."""
+    from ground_setup import picture_of
+    from surfaces_setup import TINT_NAMES, _values, pick
+    mel, done = unreal.MaterialEditingLibrary, 0
+    slots = []
+    for slot in mesh.get_editor_property("materials"):
+        # (A copy of the slot: one read from the body is a copy already, and setting it set nothing.)
+        slot = slot.copy()
+        slots.append(slot)
+        was = slot.get_editor_property("material_interface")
+        if was is None or "/Looks/" in was.get_path_name():
+            continue
+        label = was.get_name()
+        path = f"{LOOKS}/MI_{name}_{label}".replace("-", "_")
+        mi = _load(path)
+        vectors = _values(was, "vector_parameter_values")
+        tint = vectors.get(pick(list(vectors), TINT_NAMES) or "")
+        if not mi:
+            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                path.rsplit("/", 1)[1], LOOKS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+            mel.set_material_instance_parent(mi, part_master(part_kind(label)))
+        # (Every time: one kept from an older outfit has that one's colour, and a picture since gone.)
+        picture = picture_of(was)
+        if picture:
+            mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
+        # (White where it has none: a kept one may hold the yellow a texture's tiling was read as.)
+        mel.set_material_instance_vector_parameter_value(mi, "Tint", tint if tint is not None else unreal.LinearColor(1, 1, 1, 1))
+        unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+        slot.set_editor_property("material_interface", mi)
+        done += 1
+    if done:
+        mesh.set_editor_property("materials", slots)
+        # (Saved whether or not Unreal thinks it changed: a commandlet marks nothing as changed, and
+        # everyone was dressed on every import and grey in every game.)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"Kerbside people: {name}'s clothes were not saved")
+        left = [s.get_editor_property("material_interface") for s in mesh.get_editor_property("materials")]
+        bare = [m.get_name() for m in left if m and "/Looks/" not in m.get_path_name()]
+        if bare:
+            raise RuntimeError(f"Kerbside people: {name} still wears {', '.join(bare)}")
+    return done
+
+
 def import_outfit(path: Path) -> dict | None:
     folder = f"{FOLDER}/{path.stem}"
     lib = unreal.EditorAssetLibrary
-    if not lib.does_directory_exist(folder) or not lib.list_assets(folder, recursive=True):
+    made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    held = lib.list_assets(folder, recursive=True) if lib.does_directory_exist(folder) else []
+    if held and not any(lib.get_metadata_tag(lib.load_asset(a), SOURCE_TAG) == made_from for a in held if "/SkeletalMeshes/" in a):
+        # Their outfit was built anew since: kept, a person would wear the old one for good. (One in
+        # use, the player's, cannot be deleted: it is imported over.)
+        lib.delete_directory(folder)
+        held = []
+    if not held:
         task = unreal.AssetImportTask()
         task.filename = str(path)
         task.destination_path = folder
@@ -73,7 +222,26 @@ def import_outfit(path: Path) -> dict | None:
     if mesh is None:
         unreal.log_warning(f"Kerbside people: no body in {path.name}")
         return None
-    return {"name": path.stem, "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+    # (Unreal drops a part it cannot read with no more than a warning: people without heads.)
+    sections = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).get_num_sections(mesh, 0)
+    if sections < len(mesh.get_editor_property("materials")):
+        raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
+    dressed = dress_person(mesh, path.stem)
+    if lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
+        lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
+        lib.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return {"name": path.stem, "dressed": dressed, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+
+
+def seconds(clips: dict) -> dict:
+    """How long each clip runs: a clip of no length is a pose, and a person on it would not walk."""
+    out = {}
+    for clip, path in clips.items():
+        asset = unreal.EditorAssetLibrary.load_asset(path.split(".")[0])
+        out[clip] = round(float(asset.get_play_length()), 3) if asset else 0.0
+        if out[clip] < 0.2:
+            raise RuntimeError(f"Kerbside people: {path} runs {out[clip]} s; re-import the person")
+    return out
 
 
 def import_people() -> list[dict]:

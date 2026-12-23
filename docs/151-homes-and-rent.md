@@ -46,6 +46,13 @@ away would lose you your home, so **no deadline runs while you are away**, and o
 days of an absence count toward the next month's rent. "Away" is three game hours since you were
 last here. A mortgage keeps the same clock.
 
+## Where you start
+
+In City mode you start right outside your home, rented or owned: a step from its door, facing the
+street. A newcomer is put there as soon as they are given one. It is also where you are put back when you
+are wasted or arrested. It comes before a spawn point you chose, which is Explore's (and City's, for
+someone with no home there).
+
 ## What is kept, and what is lost
 
 - **At home** (put away there, put up, or set down inside): safe, always. It is yours to take back
@@ -54,8 +61,8 @@ last here. A mortgage keeps the same clock.
 - **Evicted or foreclosed**: your cars stay yours. Of what was at home, what goes in an inventory and
   still fits is kept, the most valuable first; the rest is gone. With another home of your own,
   everything goes there instead.
-- **Killed**: what is in your hands is gone. Your inventory is kept if you have a home, lost if not.
-- **Arrested or jailed**: what you have on you is gone. The clothes you wear are not.
+- **Killed, arrested or jailed**: your inventory and the cash on you are gone, whether or not you have a
+  home (docs/155). The clothes you wear are not, nor is your Kerbcard balance.
 
 Later, when theft is added, home is also where a stolen thing or car is brought to become yours. That
 is not in this.

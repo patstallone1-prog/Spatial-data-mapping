@@ -27,9 +27,10 @@ GROUND_COUNTS = ("stacked_ground_triangles", "paint_rvt_triangles", "paint_geome
 
 
 def _files(tile: dict) -> list[str]:
-    """Every file of the export a tile names: its mesh, its rooms, its lamps/trees/spots, its grass."""
+    """Every file of the export a tile names: its mesh, its rooms, its lamps/trees/spots, its grass,
+    its street lines."""
     names = [tile["file"]]
-    for key in ("rooms", "extras", "grass"):
+    for key in ("rooms", "extras", "grass", "lines"):
         part = tile.get(key)
         if isinstance(part, dict) and part.get("file"):
             names.append(part["file"])
@@ -80,6 +81,14 @@ def merge_manifests(manifests: list[dict]) -> dict:
         for name, count in m.get("surfaces", {}).items():
             surfaces[name] = surfaces.get(name, 0) + count
     out["surfaces"] = dict(sorted(surfaces.items()))
+    # What the surfaces are made of, by id (the same id is the same skin): triangles summed.
+    found: dict = {}
+    for m in manifests:
+        for i, spec in (m.get("skins") or {}).items():
+            kept = found.setdefault(i, {**spec, "triangles": 0})
+            kept["triangles"] += spec.get("triangles", 0)
+    if found:
+        out["skins"] = dict(sorted(found.items()))
     for key in COUNTS:
         out[key] = sum(m.get(key, 0) for m in manifests)
     rooms = None

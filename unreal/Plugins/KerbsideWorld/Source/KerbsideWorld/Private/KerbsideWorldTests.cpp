@@ -2,11 +2,15 @@
 #include "Misc/AutomationTest.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
+#include "KerbsideFramePace.h"
+#include "KerbsideGaitAnim.h"
+#include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SplineComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
@@ -22,14 +26,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWalkerDefaults, "Kerbside.World.Walker
 bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
 {
     const AKerbsideWalker* Walker = GetDefault<AKerbsideWalker>();
-    TestEqual(TEXT("Seven feet in centimetres"), Walker->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), 106.68f);
-    TestEqual(TEXT("First-person baseline"), Walker->GetCharacterMovement()->MaxWalkSpeed, 536.448f);
+    TestEqual(TEXT("A person's height, 1.75 m"), Walker->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), 87.5f);
+    TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 402.f);
     TestEqual(TEXT("Gravity enabled"), Walker->GetCharacterMovement()->GravityScale, 1.f);
     TestEqual(TEXT("Curb step limit"), Walker->GetCharacterMovement()->MaxStepHeight, 20.f);
     TestTrue(TEXT("Camera rotates independently of translation"), Walker->Camera->bUsePawnControlRotation);
     TestNotNull(TEXT("Over-the-shoulder view"), Walker->ShoulderCamera.Get());
-    TestFalse(TEXT("Through the eyes first"), Walker->ShoulderCamera->bAutoActivate);
-    TestTrue(TEXT("Body unseen from inside"), Walker->GetMesh()->bOwnerNoSee);
+    TestTrue(TEXT("Over the shoulder first, as the app"), Walker->ShoulderCamera->bAutoActivate);
+    TestFalse(TEXT("So the body is seen"), Walker->GetMesh()->bOwnerNoSee);
     // The default character: by name, by index, else a roll; never out of the roster.
     const TArray<FString> Names = {TEXT("Ada"), TEXT("Bo"), TEXT("Celeste")};
     TestEqual(TEXT("Asked by name"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("bo"), 7), 1);
@@ -177,13 +181,14 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     AddInfo(FString::Printf(TEXT("Settled position %s; mode %d"), *Walker->GetActorLocation().ToString(), int32(Movement->MovementMode)));
     TestTrue(TEXT("Gravity settles capsule on floor"), Movement->IsMovingOnGround());
     TestTrue(TEXT("Feet meet floor without sinking or floating"),
-        FMath::Abs(Walker->GetActorLocation().Z - 106.68f) < 3.f);
+        FMath::Abs(Walker->GetActorLocation().Z - 87.5f) < 3.f);
     const FVector BeforeLook = Walker->GetActorLocation();
     Walker->Camera->SetRelativeRotation(FRotator(-40, 75, 0));
     for (int32 Step = 0; Step < 30; ++Step) Tick();
     TestTrue(TEXT("Camera rotation leaves feet in place"),
         Walker->GetActorLocation().Equals(BeforeLook, .1f));
-    for (int32 Step = 0; Step < 180; ++Step)
+    // (With no player at the keys it goes at its slowest, about 24 cm a second: AKerbsideWalker::Steer.)
+    for (int32 Step = 0; Step < 900; ++Step)
     {
         Walker->AddMovementInput(FVector::ForwardVector, 1.f, true);
         Tick();
@@ -194,6 +199,59 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideFramePaceTest, "Kerbside.World.FramePace",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideFramePaceTest::RunTest(const FString& Parameters)
+{
+    const float Wanted = 1000.f / 30.f;
+    TestEqual(TEXT("At its pace, left alone"), UKerbsideFramePace::NextStep(2, 30.f, Wanted, 100.f, INDEX_NONE), 2);
+    TestEqual(TEXT("A little slow: one step"), UKerbsideFramePace::NextStep(2, 40.f, Wanted, 5.f, INDEX_NONE), 3);
+    TestEqual(TEXT("Eight frames a second: two"), UKerbsideFramePace::NextStep(2, 125.f, Wanted, 5.f, INDEX_NONE), 4);
+    TestEqual(TEXT("Never off the ladder"), UKerbsideFramePace::NextStep(5, 125.f, Wanted, 5.f, INDEX_NONE), 5);
+    TestEqual(TEXT("Room to spare: finer, in time"), UKerbsideFramePace::NextStep(2, 12.f, Wanted, 60.f, INDEX_NONE), 1);
+    TestEqual(TEXT("Not at once"), UKerbsideFramePace::NextStep(2, 12.f, Wanted, 5.f, INDEX_NONE), 2);
+    TestEqual(TEXT("Not back to one found too slow"), UKerbsideFramePace::NextStep(2, 12.f, Wanted, 60.f, 1), 2);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGaitTest, "Kerbside.World.Gait",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGaitTest::RunTest(const FString& Parameters)
+{
+    const FKerbsideGaitWeights Still = UKerbsideGaitAnim::WeightsFor(0.f), Walking = UKerbsideGaitAnim::WeightsFor(140.f), Running = UKerbsideGaitAnim::WeightsFor(420.f);
+    TestEqual(TEXT("Standing is all idle"), Still.Idle, 1.f);
+    TestEqual(TEXT("A walk is all walk"), Walking.Walk, 1.f);
+    TestEqual(TEXT("A run is all run"), Running.Run, 1.f);
+    for (float Speed = 0.f; Speed < 600.f; Speed += 7.f)
+    {
+        const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Speed);
+        TestTrue(TEXT("Shares add up to one body"), FMath::IsNearlyEqual(W.Idle + W.Walk + W.Run, 1.f, .001f));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideStreetLineSplit, "Kerbside.World.StreetLines",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideStreetLineSplit::RunTest(const FString& Parameters)
+{
+    // A broken line of three strokes round a gentle bend, and a long straight before it.
+    FKerbsideStreetLine Line;
+    Line.Points = {{0, 0, 0}, {3000, 0, 0}, {3914, 0, 0}, {4219, 0, 0}, {5133, 60, 0}, {5437, 90, 0}};
+    Line.Gaps = {1, 3};
+    USplineComponent* Spline = NewObject<USplineComponent>();
+    TArray<int32> PointAt;
+    AKerbsideStreetLines::LaySpline(Line, *Spline, &PointAt);
+    TestEqual(TEXT("Each point has its place"), PointAt.Num(), Line.Points.Num());
+    const TArray<FVector2D> Strokes = AKerbsideStreetLines::SplitStrokes(Line, *Spline, PointAt);
+    if (!TestEqual(TEXT("Split at its gaps"), Strokes.Num(), 3)) return false;
+    TestTrue(TEXT("Each as long as it was painted"), FMath::IsNearlyEqual(Strokes[0].Y - Strokes[0].X, 3000.0, 2.0)
+        && FMath::IsNearlyEqual(Strokes[1].Y - Strokes[1].X, 305.0, 2.0));
+    TestTrue(TEXT("With road between"), Strokes[1].X - Strokes[0].Y > 900.0 && Strokes[2].X - Strokes[1].Y > 900.0);
+    for (double Along = 0.0; Along <= 2600.0; Along += 100.0)
+        TestTrue(TEXT("The straight stays straight"), FMath::Abs(Spline->GetLocationAtDistanceAlongSpline(Along, ESplineCoordinateSpace::Local).Y) < .5);
     return true;
 }
 #endif

@@ -40,7 +40,7 @@ test('runtime snapshot captures doors, windows, model metadata and stays stable'
  const entry={fit:[0,false,1,1,100,200],way:{osm_id:123},local:[[100,-200],[110,-200],[110,-208],[100,-208]],doors:[{cx:100,cz:-202,ux:0,uz:1,width:1}],homeShell:{group:{userData:{windows:[{edge:0,u:1,v:11,w:1.2,h:1.4}]}}},interior:{floorY:10,height:2.8,rooms:[{kind:'living',pts:[[100,-200],[110,-200],[110,-208],[100,-208]],paint:0,tile:[0,0]}],segments:[[103,-201,103,-203]],doorSpecs:[{x:103,z:-204,width:1,yaw:0,kind:'private'}],group:{children:[holder]}}};
  const captured=context.fittedInteriorSnapshot(entry);
  assert.equal(captured.levels[0].objects[0].asset.id,'sofa');assert.equal(captured.levels[0].objects[0].position[1],10);
- assert.equal(captured.levels[0].openings.length,2);assert.equal(captured.levels[0].openings[0].leaf_count,1);assert.equal(captured.windows[0].v,1);
+ assert.equal(captured.levels[0].openings.length,2);assert.equal(captured.levels[0].openings[0].leaf_count,0);assert.equal(captured.windows[0].v,1);
  assert.equal(captured.levels[0].segments[0].structural_status,'unverified_game_partition');assert.equal(captured.metadata.stairs,'unknown');
  holder.position.x=106;assert.equal(context.fittedInteriorSnapshot(entry).levels[0].objects[0].position[0],102);
  assert.doesNotThrow(()=>fittedHouseForEditing(captured));

@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -149,11 +150,13 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
     assert no_plugin.place_live_city(None)["enabled"] is False
 
 
-def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(monkeypatch, tmp_path):
-    imported = {}
+def test_each_part_of_a_vehicle_wears_what_it_is_made_of(monkeypatch, tmp_path):
+    imported, nanite = {}, {}
 
     class Slot:
-        def __init__(self, name): self.material_slot_name = name
+        def __init__(self, name):
+            self.material_slot_name = name
+            self.material_interface = types.SimpleNamespace(get_blend_mode=lambda: "translucent" if name == "glass" else "opaque")
 
     class StaticMesh:
         def __init__(self, path, slots):
@@ -173,20 +176,26 @@ def test_a_vertex_coloured_model_gets_the_live_materials_and_keeps_its_glass(mon
 
     tools = types.SimpleNamespace(import_asset_tasks=lambda tasks: imported.setdefault("tasks", tasks))
     library = types.SimpleNamespace(list_assets=lambda folder, recursive=True: list(meshes), load_asset=lambda p: meshes[p],
-                                    save_loaded_asset=lambda a: True)
+                                    save_loaded_asset=lambda a, only_if_is_dirty=True: not only_if_is_dirty)
     fake = types.SimpleNamespace(AssetImportTask=Task, AssetToolsHelpers=types.SimpleNamespace(get_asset_tools=lambda: tools),
-                                 EditorAssetLibrary=library, StaticMesh=StaticMesh)
+                                 EditorAssetLibrary=library, StaticMesh=StaticMesh,
+                                 BlendMode=types.SimpleNamespace(BLEND_OPAQUE="opaque", BLEND_MASKED="masked"),
+                                 KerbsideWorldLibrary=types.SimpleNamespace(
+                                     configure_surface_nanite=lambda mesh, on, precision, area, full: nanite.__setitem__(mesh.path, (on, full)) or True))
     setup = load(monkeypatch, fake)
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
-    got = setup.import_model(entry, "VERTEX", "PAINT")
+    got = setup.import_model(entry, {k: k.upper() for k in setup.PARTS}, "PAINT")
     task = imported["tasks"][0]
     # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
-    assert task.filename.endswith(("docs/city/models/cars/civic-npc.glb", "build/unreal-models/civic-npc.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/civic"
+    assert task.filename.endswith(("docs/city/models/cars/civic-full.glb", "build/unreal-models/civic-full.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
-    assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "VERTEX"}
-    assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {}, "the page's glass stays as imported"
+    assert meshes["/Game/KerbsideRuntime/Live/civic/trim"].set == {0: "TRIM"}
+    assert meshes["/Game/KerbsideRuntime/Live/civic/glass"].set == {0: "GLASS"}
+    # Drawn whole, near and in every shadow and reflection: Unreal's own fallback cut a wheel to a dozen sides.
+    assert set(nanite.values()) == {(True, True)} and len(nanite) == 3
+    assert [setup.part_kind(s) for s in ("Metal|2", "tyre", "seat")] == ["metal", "tyre", "trim"]
 
 
 def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_player_is():
@@ -232,3 +241,29 @@ def test_the_frames_agree_page_metres_to_unreal_centimetres():
     assert apply_world_changes.to_ue(1.5, 2.0, -2.25) == (150.0, -225.0, 200.0)
     serve = (ROOT / "server/live/serve.mjs").read_text()
     assert "x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null" in serve
+
+
+def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tmp_path):
+    """The pickup's tyres came in the same part as its rims: polished metal, they were white."""
+    if not (ROOT / "tools/unreal/node_modules/@gltf-transform").exists():
+        pytest.skip("needs tools/unreal's node packages")
+    files = [ROOT / f"docs/city/models/cars/{name}-full.glb" for name in ("frontier", "civic")]
+    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), *map(str, files)], check=True, capture_output=True)
+
+    def parts(path):
+        data = path.read_bytes()
+        gltf = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+        found = {}
+        for mesh in gltf["meshes"]:
+            for part in mesh["primitives"]:
+                name = gltf["materials"][part["material"]]["name"]
+                found[name] = found.get(name, 0) + gltf["accessors"][part["indices"]]["count"] // 3
+        return found
+
+    before, after = parts(files[0]), parts(tmp_path / files[0].name)
+    assert after["tyre-black"] > 4000 and after["metal"] + after["tyre-black"] == before["metal"]
+    # (A car with tyres of its own keeps them: what is black in its metal is trim.)
+    civic = parts(tmp_path / files[1].name)
+    assert "tyre-black" not in civic and civic["trim-black"] > 0 and civic["tyre"] == parts(files[1])["tyre"]
+    setup = load(monkeypatch, types.SimpleNamespace())
+    assert setup.part_kind("tyre-black") == "tyre" and setup.part_kind("trim-black") == "trim"

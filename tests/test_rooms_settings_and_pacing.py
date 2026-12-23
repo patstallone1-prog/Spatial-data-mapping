@@ -92,11 +92,10 @@ def test_rooms_are_painted_carpeted_and_opened_to_each_other() -> None:
     assert "new THREE.Mesh(new THREE.ShapeGeometry(shape), carpetMaterial(style, colour))" in build
     assert "map.repeat.set(1 / 0.6, 1 / 0.6)" in _extract("carpetMaterial", js)
     assert "addRug(" not in js
-    # No wall between the kitchen, the living room and the dining room; a door into a bedroom.
+    # No wall between the kitchen, the living room and the dining room; every other way through is open, no door in it.
     assert "if (OPEN_PLAN.has(sideA) && OPEN_PLAN.has(sideB)) continue;" in build
-    assert 'sides.some((k) => DOORED_ROOMS.has(k)) ? "private"' in build
-    assert "roomDoors.push(" in build
-    assert "nearestRoomDoor()" in js and "swingRoomDoors(dt)" in _extract("updateDoors", js)
+    assert 'kind: sides.every((k) => OPEN_PLAN.has(k)) ? "open_plan" : "doorway"' in build
+    assert "roomDoors.push(" not in js and "nearestRoomDoor" not in js and "swingRoomDoors" not in js
 
 
 def test_inside_a_house_the_walker_walks() -> None:
@@ -118,7 +117,7 @@ def test_messages_fade_and_no_house_promises_a_floor_it_cannot_reach() -> None:
     assert "storey up" not in update and '"No house interior"' in update
     show = _extract("showDoor", js)
     # A small rise: the rooms come down to the street door and the door opens.
-    assert "ground - street <= ROOMS_LOWERED_MAX_M" in show and "door.entry.roomsLowered = true;" in show
+    assert "ground - street <= (shopFront ? SHOP_LOWERED_MAX_M : ROOMS_LOWERED_MAX_M)" in show and "door.entry.roomsLowered = true;" in show
 
 
 def test_houses_are_clad_in_material_not_hung_with_photographs() -> None:

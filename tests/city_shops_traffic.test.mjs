@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { loadRules, shopKinds, storesAt } from "../docs/city/core.mjs";
 import { BIKE_LANE, DRIVE_LANE, LANE, Streets, alongRoute, lanePlan } from "../docs/city/people.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const VIEW = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
@@ -49,7 +50,7 @@ test("a service booked online is paid at its own price and had at the place", ()
   const b = w.submit("ana", "book_service", { item: "haircut", place: salon });
   assert.ok(b.ok, b.error);
   assert.equal(b.price, R.items.haircut.price, "not marked up");
-  assert.equal(before - w.ledger.balance(w.players.get("ana").account), b.price + b.tax);
+  assert.equal(before - w.ledger.balance(w.players.get("ana").account), b.price + b.tax + cardFee(R, b.price + b.tax));
   assert.equal(w.submit("ana", "book_service", { item: "haircut", place: { ...salon, keys: ["shop:cafe"] } }).ok, false, "not given at a café");
   assert.equal(w.submit("ana", "use_booking", { booking: b.booking.id }).ok, false, "had there, not here");
   Object.assign(w.players.get("ana"), { x: 402, z: 1 });

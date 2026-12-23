@@ -118,6 +118,8 @@ const SURFACE_COLOUR = [
   // (A room's furniture keeps its colours where its model has them; a textured piece, a warm wood.)
   [/^(plain_room|interior|rooms:|furniture:|fixture|store_|shop_)/, 0xb59a7a],
 ];
+//: A surface's name without the look the exporter adds to it for Unreal ("building__kb1a2b3c4dx").
+const surfaceOf = (name) => String(name || "").replace(/__kb[0-9a-f]{8}x?.*$/, "");
 function surfaceColour(surface) {
   for (const [re, c] of SURFACE_COLOUR) if (re.test(surface)) return c;
   return null;
@@ -188,7 +190,7 @@ const planted = [];
 //: broad trees wear); its trunk and limbs the page's bark.
 function plant(o) {
   if (!vegetation) { planted.push(o); return; }
-  const surface = o.material.name || o.name || "";
+  const surface = surfaceOf(o.material.name || o.name);
   if (/^(foliage|understorey):/.test(surface)) {
     const pair = vegetation.leafCardTextures(THREE, { form: "street", layout: "spray", size: 1024, seed: 11 });
     o.material.map = pair.map; if (pair.normalMap) o.material.normalMap = pair.normalMap;
@@ -209,7 +211,7 @@ async function loadTile(t, file = t.file) {
   const gltf = await loader.parseAsync(await r.arrayBuffer(), BASE);
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
-    const surface = o.material?.name || o.name || "";
+    const surface = surfaceOf(o.material?.name || o.name);
     // (The ground is drawn flat and carries no normals: they are worked out here, for the light.)
     if (!o.geometry.getAttribute("normal")) o.geometry.computeVertexNormals();
     if (o.material) {

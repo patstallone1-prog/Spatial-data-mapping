@@ -14,11 +14,19 @@ export const HOMES_CSS = `
 #city-story .want button[aria-checked=true]{background:#8fd0ff;color:#0c1118}
 @media (max-width:560px){#city-story .goals{grid-template-columns:1fr}#city-story .want{flex-direction:column;align-items:flex-start}}`;
 
+//: How far out from a door you are stood (m): clear of its leaf and its step.
+export const OUTSIDE_M = 1.7;
+//: The spot right outside ``door`` ({x, z, nx, nz}: n is the way in), facing the street.
+export function outsideDoor(door, home = null) {
+  if (!door || ![door.x, door.z, door.nx, door.nz].every(Number.isFinite)) return null;
+  return { x: door.x - door.nx * OUTSIDE_M, z: door.z - door.nz * OUTSIDE_M, yaw: Math.atan2(-door.nx, -door.nz), home };
+}
+
 const WANTS = [["economy", "Working and trading"], ["money", "Making money"], ["trouble", "Crime and chaos"]];
 const HOW = ["Not much", "Some", "A lot"];
 
 export function homesPanels(api) {
-  const { R, h, el, notify, send, self, me, now, getView, placeArg, places, isShop, address, storyCard, openSide, drawSide, startNav, insideId } = api;
+  const { R, h, el, notify, send, self, me, now, getView, placeArg, places, isShop, address, storyCard, openSide, drawSide, startNav, standAtHome, insideId } = api;
   const st = { asking: false, asked: false, evictedAt: 0 };
   const nameOf = (id) => R.items[id]?.name || id;
 
@@ -68,9 +76,11 @@ export function homesPanels(api) {
     const asset = getView()?.registry.assets.get(a.room), money = el("div", "money");
     money.append(line("Neighbourhood", r.neighbourhood || "—"), line("Size", asset?.attrs.sqft ? `${asset.attrs.beds ? `${asset.attrs.beds} bed` : "Studio"}, ${asset.attrs.sqft.toLocaleString("en-US")} sq ft` : "A room"),
       line("Condition", r.traits?.words.join(", ") || "—"), line("Rent", `${R.fmt(r.rent)} a month`), line("First month", "Free"));
+    // (Stood outside it already, behind the card.)
+    const there = standAtHome?.();
     const go = await storyCard("start", [el("div", "kick", "Your first home"), el("h2", "", `${address(a.address) || "A home near you"}${a.label ? ` ${a.label}` : ""}`),
-      el("p", "sub", "Things you leave at home are safe, even if you die or are arrested. Miss the rent and your landlord warns you. A week later you are evicted."), money],
-      [{ label: "Later", ghost: true, value: false }, { label: "Show me the way", value: true }]);
+      el("p", "sub", "You start right outside it. Things you leave at home are safe, even if you die or are arrested. Miss the rent and your landlord warns you. A week later you are evicted."), money],
+      there ? [{ label: "Start here", value: false }] : [{ label: "Later", ghost: true, value: false }, { label: "Show me the way", value: true }]);
     if (go === true) startNav(a.x, a.z, "Home");
   }
   const list = (goods) => Object.entries(goods || {}).map(([id, n]) => `${nameOf(id)}${n > 1 ? ` ×${n}` : ""}`).join(", ");
@@ -78,7 +88,7 @@ export function homesPanels(api) {
     const other = Boolean(e.moved);
     const see = await storyCard("evicted", [el("div", "kick", e.reason === "foreclosed" ? "Foreclosed" : "Evicted"), el("h2", "", `You have lost ${address(e.home) || "your home"}`),
       el("p", "sub", other ? "Your things were moved to your other home." : `${Object.keys(e.kept).length ? `You kept: ${list(e.kept)}.` : "Nothing there fitted your inventory."}${Object.keys(e.lost).length ? ` You lost: ${list(e.lost)}.` : ""} Your cars are still yours.`),
-      other ? null : el("p", "sub", "While you have no home, dying costs you everything in your inventory.")],
+      other ? null : el("p", "sub", "While you have no home, there is nowhere to keep things: what is on you is lost if you die or are arrested.")],
       other ? [{ label: "Continue" }] : [{ label: "Continue", ghost: true, value: false }, { label: "Find a home", value: true }]);
     send("acknowledge_eviction");
     if (see === true && !other) api.openHomes();
@@ -103,7 +113,7 @@ export function homesPanels(api) {
   }
   function yours() {
     const w = getView(), p = self(), rows = w && p ? yourHomes(R, w, p, now()) : [];
-    if (!rows.length) return [h("h4", { textContent: "Your home" }), h("p", { className: "note", textContent: "You have no home. Without one, dying costs you everything in your inventory." })];
+    if (!rows.length) return [h("h4", { textContent: "Your home" }), h("p", { className: "note", textContent: "You have no home, so nowhere to keep things safe: what is on you is lost if you die or are arrested." })];
     return [h("h4", { textContent: rows.length > 1 ? "Your homes" : "Your home" }), ...rows.map((x) => h("div", { className: "home-row" }, h("b", { textContent: x.title }),
       h("p", { className: "note", style: x.warn ? "color:#c62828;font-weight:600" : "", textContent: x.sub }),
       h("div", {}, ...x.acts.map((a) => h("button", { className: a.primary ? "primary" : "", textContent: a.label, onclick: () => run(a).then(drawSide) })))))];
