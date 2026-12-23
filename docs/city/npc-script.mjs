@@ -5,6 +5,7 @@
 // Pure: no DOM, no network, no clock. The page fetches the files and hands them over:
 //   setScript(json of npc-script.json)        once, before anything else
 //   setVoices(json of npc-voices.json)        who sounds like what, and where each clip is
+//   addClips(pack)                            for each pack of each file named in its ``parts``
 //   addPackMeta(packName, json of the pack's .json)   jaw and word times, fetched with its audio
 //
 // person: {id, sex ("m"/"f"/"male"/"female") or female, age, tone, role, job, type, mood, standing}
@@ -32,6 +33,8 @@
 //       late promoted milestone stepped_up chat; driver: coming here leaving left aboard).
 //   answerText(state, hintId) -> {said: {id, text}, line, hints: [], ends: true}
 //   voiceFor(person) -> {key, voice, rate} or null   steady for a person id
+//   playerVoice(sex) -> the same shape: the two voices only the player's own lines (a hint's
+//       ``say``, a talk's ``said``) are recorded in. Play clipFor(said.id, playerVoice(sex)).
 //   clipFor(lineId, voiceFor(person)) -> {pack, start, length, jaw, words, voice} or null
 //       jaw: digits 0-9 at 25 a second; words: [[word, start seconds]] (null until the pack's
 //       json is added). ``voice``: who was really recorded, when not the one asked.
@@ -290,7 +293,7 @@ export const ageBand = (age) => (age < 25 ? "young" : age >= 60 ? "old" : "adult
 export function voiceFor(person = {}) {
   if (!VOICES) return null;
   const sex = sexOf(person), band = ageBand(ageOf(person));
-  const all = Object.entries(VOICES.voices).filter(([, v]) => v.sex === sex);
+  const all = Object.entries(VOICES.voices).filter(([, v]) => v.sex === sex && !v.player);
   const main = all.filter(([, v]) => v.core);
   const near = main.filter(([, v]) => v.age === band);
   const pool = near.length ? near : main.length ? main : all;
@@ -299,6 +302,13 @@ export function voiceFor(person = {}) {
   const kid = ageOf(person) < 13 ? 1.1 : 1;
   const rate = Math.round(kid * (0.965 + (hash32(String(person.id), "rate") % 8) / 100) * 1000) / 1000;
   return { key, voice: VOICES.voices[key], rate };
+}
+
+export function playerVoice(sex) {
+  if (!VOICES) return null;
+  const want = sexOf({ sex, id: "player" });
+  const found = Object.entries(VOICES.voices).find(([, v]) => v.player && v.sex === want);
+  return found ? { key: found[0], voice: found[1], rate: 1 } : null;
 }
 
 export function clipFor(lineId, voice) {

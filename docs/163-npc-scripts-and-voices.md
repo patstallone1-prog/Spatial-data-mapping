@@ -1,0 +1,66 @@
+# 163. What the people say, and how they sound
+
+Status: built (script, module, tools); wired into the game separately.
+
+Nobody types to a person in the city. The player is shown one-word hints, their own character says a
+whole line, and the other answers aloud.
+
+## Parts
+
+| File | What it is |
+| --- | --- |
+| `tools/npc-voices/src/*.txt` | The writing. Edit here. |
+| `tools/npc-voices/build_script.py` | Builds `docs/city/npc-script.json` from the writing. |
+| `docs/city/npc-script.mjs` | Pure module: picks what is said, the hints, the voice, the clip. Its head comment is the interface. |
+| `tools/npc-voices/voice.py` | Records, packs and checks the clips; writes `docs/city/npc-voices.json`. |
+| `tests/npc_script.test.mjs` | Every talk ends, hints are one word, no assistant talk, length spread, voices. |
+
+Audio is not in the repository. Masters (24 kHz wav) and packs (`<group>.<voice>.<n>.webm`, Opus at
+24 kbit/s, with a `.json` of jaw and word times beside each) are built under `$KERBSIDE_VOICES` and
+published from its `packs/` folder.
+
+## Voices and licences
+
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 (model and its voices), run on
+this computer with the `kokoro` package (Apache 2.0). Nothing paid and no account. Thirteen English
+voices speak for the people (`VOICES` in `voice.py`: eight main ones a person keeps, five more for
+passers-by) and two more, used by nobody else, for the player's own lines. Age is suggested by a
+small pitch shift and speed; each sort of person has a pace of their own (`TYPE_VOICE`).
+
+Jaw: one digit 0-9 at 25 a second from the clip's loudness, closed where a word starts with m, b or
+p. Word start times are Kokoro's own token times. Loudness is -20 LUFS a clip, silence trimmed.
+
+## Adding lines and recording again
+
+Write the line under its section in `tools/npc-voices/src/` (the format is at the top of
+`build_script.py`), then:
+
+```sh
+python3 tools/npc-voices/build_script.py
+node --test tests/npc_script.test.mjs
+```
+
+Ids come from the words, so only new or changed lines are recorded. Set up once, with everything on a
+disk with room (about 4 GB with the masters):
+
+```sh
+export KERBSIDE_VOICES=/path/to/voices HF_HOME=/path/to/voices/hf
+uv venv --python 3.12 "$KERBSIDE_VOICES/venv"
+uv pip install --python "$KERBSIDE_VOICES/venv/bin/python" "torch==2.8.0" "kokoro==0.9.4" "misaki[en]" soundfile \
+  https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+PY="$KERBSIDE_VOICES/venv/bin/python"
+nice -n 15 $PY tools/npc-voices/voice.py synth            # two voices for every line; resumes
+nice -n 15 $PY tools/npc-voices/voice.py synth --upto 3   # the main voices for street talk and reactions
+$PY tools/npc-voices/voice.py check
+$PY tools/npc-voices/voice.py pack
+```
+
+(`torch` 2.16 does not load the text front end; 2.8.0 does.) One `synth` at a time: it uses two
+threads and waits while the system disk has under 2.5 GB free.
+
+Texts are never voiced, and neither is a line with a `{slot}`: those are read.
+
+## Not checked
+
+The clips were checked by numbers (length against word count, peaks, loudness), not by ear.
+Safari's playback of Opus in WebM has not been tried; if it fails there, `pack` can also write m4a.
