@@ -1044,7 +1044,11 @@ function cutGarageOpenings(geometry, feature) {
   // (Two garages back to back, or at a corner: their bays kept apart.)
   GARAGE_OPENINGS.separateBays(frames);
   for (let k = frames.length - 1; k >= 0; k -= 1) if (!(frames[k].depth > 0)) { garageCutStats.shallow += 1; frames.splice(k, 1); }
-  if (!frames.length) return null;
+  // Only a door with its opening is a door: one that got none hung a recess's depth behind the
+  // solid wall, unseen from the street and a second skin over the wall from the rooms. (Two at one
+  // corner, 1901 Chestnut: their garages met, and the second had no room.)
+  const opened = (set) => { feature.garages = garages.filter((g) => set.has(garageFrameFor(g))); };
+  if (!frames.length) { opened(new Set()); return null; }
   const source = geometry.index ? geometry.toNonIndexed() : geometry;
   const names = Object.keys(source.attributes), out = Object.fromEntries(names.map((n) => [n, []]));
   const groups = source.groups.length ? source.groups : [{ start: 0, count: source.attributes.position.count, materialIndex: 1 }];
@@ -1077,6 +1081,7 @@ function cutGarageOpenings(geometry, feature) {
   geometry.dispose();
   garageCutStats.cut += cutFrames.size;
   garageCutStats.notInWall += frames.length - cutFrames.size;
+  opened(cutFrames);
   return { geometry: result, frames: [...cutFrames] };
 }
 //: The garage behind an opening: a bare concrete floor, painted block walls and ceiling, lit from

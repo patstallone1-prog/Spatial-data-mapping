@@ -143,3 +143,28 @@ test("a garage door is one door from both sides, its panels proud of both, its s
   assert.match(page("25-one-physical-visual-shell-shared.js"), /\* g\.h, 0, \(u1 - u0\) \* g\.w, \(v1 - v0\) \* g\.h, 0\.024, mat/);
   assert.match(page("25c-front-planters-and-garage-signs.js"), /-GARAGE_RECESS_M \+ 0\.022/);
 });
+
+test("a garage that gets no opening has no door either: two at one corner, only one has its garage", async () => {
+  const THREE = await import("three").catch(() => import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)));
+  const G = await import(new URL("../docs/garage-openings.mjs", import.meta.url));
+  const source = readFileSync(new URL("../src/smc/renderer/page/module/12-what-a-roof-is-made.js", import.meta.url), "utf8");
+  const from = source.indexOf("const garageCutStats = "), to = source.indexOf("//: The garage behind an opening:");
+  const make = new Function("THREE", "GARAGE_OPENINGS", "xy", "garageFrameFor", "window", `${source.slice(from, to)}; return cutGarageOpenings;`);
+  // A narrow corner house, 3.4 m by 8 m: a door on its short front and one on its side, at the corner.
+  const ring = [[0, 0], [3.4, 0], [3.4, 8], [0, 8]];
+  const front = { a: ring[0], b: ring[1], t: 0.5, w: 2.4, n: 180 }, side = { a: ring[1], b: ring[2], t: 0.2, w: 2.4, n: 90 };
+  const frameFor = (g) => { if (!g._frame) { g._frame = G.garageFrame(g); g._frame.base = 0; } return g._frame; };
+  const cut = make(THREE, G, (x, y) => [x, y], frameFor, {});
+  const walls = () => {
+    const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
+    return new THREE.ExtrudeGeometry(shape, { depth: 9, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  };
+  const corner = { points: ring, garages: [front, side] };
+  const got = cut(walls(), corner);
+  assert.equal(got.frames.length, 1);
+  assert.deepEqual(corner.garages.map((g) => g._frame), got.frames, "the doors left are the ones with an opening");
+  // Too shallow a house for a garage: no opening, and no door on its solid wall.
+  const thin = { points: ring.map(([x, y]) => [x, y / 8]), garages: [{ ...front, _frame: undefined }] };
+  assert.equal(cut(walls(), thin), null);
+  assert.deepEqual(thin.garages, []);
+});

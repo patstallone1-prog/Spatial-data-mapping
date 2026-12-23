@@ -164,10 +164,14 @@ the 43 doors in the owner's own tile:
 - **The little signs** were at the same depth as the door's raised panels. They are 1 cm in front.
 - **From inside** the door was a sheet drawn from the street only, with its raised panels hanging in
   the air. It is one door now, the same picture on both sides, with panels proud of both.
+- **A door with no opening** is not drawn. Where two garages meet at one corner (1901 Chestnut) only
+  one can have its room, and the other's door hung 25 cm behind the solid wall: nothing from the
+  street, a second skin over the wall from inside.
 
 ## Tests
 
 - `tests/garage_openings.test.mjs`:
+  - a garage that gets no opening has no door either;
   - the door is in its wall's plane, square to it;
   - the opening is cut right through, and only the opening;
   - the garage behind is inside the building, facing in;
