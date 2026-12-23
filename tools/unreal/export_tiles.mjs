@@ -61,6 +61,8 @@ const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ?
 const TILE_M = Number(flag("--tile", 250));
 const OUT = resolve(ROOT, flag("--out", "build/unreal"));
 const ONLY = flag("--only", null);
+// --rooms-only x:z;...: of the tiles written, those whose buildings get their rooms (all of them).
+const ROOMS_AT = flag("--rooms-only", ONLY);
 // --resume: the tiles an earlier run of the same export wrote (manifest.partial.json, kept after
 // each tile) are kept, not built again -- a long export that ran out of memory carries on.
 const RESUME = process.argv.includes("--resume");
@@ -693,7 +695,7 @@ async function main() {
   // walker (--no-rooms: the massing only, as before 2026-12-19).
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
-  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ONLY ? new Set(ONLY.split(";")) : null);
+  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
   let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
