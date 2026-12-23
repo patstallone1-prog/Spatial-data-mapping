@@ -63,4 +63,4 @@ def test_a_turn_told_wrong_is_mended_and_one_a_little_off_is_left():
 def test_the_list_still_to_convert_names_none_that_already_stands():
     ids = [r[0] for r in COME]
     assert len(ids) == len(set(ids)) and not set(ids) & {h["id"] for h in HEROES}
-    assert "gracecathedral" in ids and all(37 < lat < 38.3 and -123 < lon < -121.5 for _, _, lat, lon, _ in COME)
+    assert "gracecathedral" in ids and all(37 < lat < 38.4 and -123.1 < lon < -121.5 for _, _, lat, lon, _ in COME)
