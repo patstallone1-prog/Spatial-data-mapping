@@ -5,6 +5,7 @@
 // .mjs, crowdLook) and colours them. Unreal needs a mesh a look, so here each outfit keeps the
 // body, its face parts and one of each garment, with the page's own skin and hair pictures and a
 // colour for each, and the body's Idle, Walk and Run clips (the three.js Soldier's Mixamo moves),
+// as the page plays them on a civilian -- civilWalk, standAs),
 // with the page's step turns on the spot (TurnLeft, TurnRight: docs/city/models/moves/variants).
 //
 //   node tools/unreal/build_crowd_outfits.mjs <crowd dir | --store> <out dir> [--per-sex 12]
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
+import * as THREE from "three";
 import { coverMask } from "../../docs/city/npc-figures.mjs";
 
 let [crowdDir, outDir] = process.argv.slice(2);
@@ -38,7 +40,7 @@ if (crowdDir === "--store") {
   if (!/^[0-9a-f]{6,64}$/.test(build || "")) throw new Error(`crowd/current.json names no build (${build})`);
   const done = resolve(outDir, "outfits.json");
   const was = existsSync(done) ? JSON.parse(readFileSync(done, "utf8")) : null;
-  if (was && was.build === build && was.merged && was.whole && was.turns && was.planted) {
+  if (was && was.build === build && was.merged && was.whole && was.turns && was.planted && was.civil) {
     console.log(JSON.stringify({ build, kept: true }));
     process.exit(0);
   }
@@ -101,26 +103,210 @@ export function cutCovered(prim, mask) {
 //: The page's step turns (their own whole-body turn taken out: whoever wears them does the turning),
 //: put on the body by its joints' names, as the page plays them on it. Returns those added.
 const TURNS = ["TurnLeft", "TurnRight"];
+//: The take both are made from: a short step with each foot, 7 cm up. (Of the page's others, one lifts a
+//: knee to the waist and the turns to the right move one foot; that way is this one in a mirror.) Only
+//: the stepping is kept, so a turn of half a second steps at once.
+const TURN_TAKE = "TurnLeft~3";
 export function addTurns(doc, moves) {
-  const root = doc.getRoot(), joints = new Map(root.listNodes().map((n) => [n.getName(), n]));
-  const buffer = root.listBuffers()[0] || doc.createBuffer(), copies = new Map(), added = [];
-  // (As plain numbers: the page's file packs its turns into short integers.)
-  const plain = (a) => { const n = a.getElementSize(), out = new Float32Array(a.getCount() * n), e = []; for (let i = 0; i < a.getCount(); i += 1) { a.getElement(i, e); out.set(e, i * n); } return out; };
-  const copy = (a) => copies.get(a) || copies.set(a, doc.createAccessor().setArray(plain(a)).setType(a.getType()).setBuffer(buffer)).get(a);
-  for (const name of TURNS) {
-    const from = moves.getRoot().listAnimations().find((a) => a.getName() === `${name}~1`);
-    if (!from) continue;
-    const to = doc.createAnimation(name);
-    for (const channel of from.listChannels()) {
-      const joint = joints.get(channel.getTargetNode()?.getName()), sampler = channel.getSampler();
-      if (!joint) continue;
-      const s = doc.createAnimationSampler().setInput(copy(sampler.getInput())).setOutput(copy(sampler.getOutput())).setInterpolation(sampler.getInterpolation());
-      to.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(joint).setTargetPath(channel.getTargetPath()).setSampler(s));
+  const root = doc.getRoot(), buffer = root.listBuffers()[0] || doc.createBuffer();
+  const from = moves.getRoot().listAnimations().find((a) => a.getName() === TURN_TAKE), them = moves.getRoot().listNodes();
+  if (!from) return [];
+  const body = new Map(them.map((n) => [n, new THREE.Object3D()])), top = new THREE.Object3D(), by = new Map(them.map((n) => [n.getName(), n]));
+  const rest = () => { for (const [n, o] of body) { o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); o.scale.fromArray(n.getScale()); } top.updateMatrixWorld(true); };
+  for (const n of them) for (const c of n.listChildren()) body.get(n).add(body.get(c));
+  for (const o of body.values()) if (!o.parent) top.add(o);
+  const channels = from.listChannels().filter((c) => body.has(c.getTargetNode())), end = Math.max(...channels.map((c) => { const k = c.getSampler().getInput(); return k.getScalar(k.getCount() - 1); }));
+  const plain = new Map(channels.map((c) => { const q = c.getSampler(), take = (a) => { const e = []; return Array.from({ length: a.getCount() }, (_, i) => [...a.getElement(i, e)]); }; return [c, { at: take(q.getInput()).map((v) => v[0]), v: take(q.getOutput()) }]; }));
+  const pose = (t) => {
+    rest();
+    for (const [c, { at, v }] of plain) {
+      let k = 0;
+      while (k < at.length - 2 && at[k + 1] < t) k += 1;
+      const u = at.length < 2 ? 0 : Math.max(0, Math.min(1, (t - at[k]) / (at[k + 1] - at[k]))), o = body.get(c.getTargetNode()), x = v[k], y = v[Math.min(k + 1, v.length - 1)];
+      if (c.getTargetPath() === "rotation") o.quaternion.fromArray(x).normalize().slerp(new THREE.Quaternion(...y).normalize(), u);
+      else (c.getTargetPath() === "translation" ? o.position : o.scale).fromArray(x.map((e, i) => e + (y[i] - e) * u));
     }
+    top.updateMatrixWorld(true);
+  };
+  const height = (side) => body.get(by.get(`mixamorig:${side}Foot`)).matrixWorld.elements[13];
+  // The stepping: from a tenth of a second before a foot leaves the ground to a tenth after.
+  const times = Array.from({ length: Math.round(end * 30) + 1 }, (_, i) => i / 30), up = times.filter((t) => { pose(t); const l = height("Left"), r = height("Right"); pose(0); return Math.max(l - height("Left"), r - height("Right")) > 0.01; });
+  if (!up.length) throw new Error(`${TURN_TAKE}: nobody steps`);
+  const t0 = Math.max(0, up[0] - 0.1), t1 = Math.min(end, up[up.length - 1] + 0.1), n = Math.round((t1 - t0) * 30);
+  const world = (o) => o.getWorldQuaternion(new THREE.Quaternion()), glass = (q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w);
+  rest();
+  const still = new Map(them.map((q) => [q, world(body.get(q))])), other = (q) => by.get(q.getName().replace(/Left|Right/, (s) => (s === "Left" ? "Right" : "Left"))) || q;
+  const turned = channels.filter((c) => c.getTargetPath() === "rotation").map((c) => c.getTargetNode()), hips = channels.find((c) => c.getTargetPath() === "translation" && /Hips$/.test(c.getTargetNode().getName()))?.getTargetNode();
+  const mine = new Map(root.listNodes().map((q) => [q.getName(), q])), keys = Float32Array.from({ length: n + 1 }, (_, i) => i / 30);
+  const input = doc.createAccessor().setType("SCALAR").setArray(keys).setBuffer(buffer), added = [];
+  for (const name of TURNS) {
+    const out = new Map(turned.map((q) => [q, new Float32Array(keys.length * 4)])), at = new Float32Array(keys.length * 3);
+    for (let i = 0; i <= n; i += 1) {
+      pose(t0 + i / 30);
+      const place = hips ? body.get(hips).position.clone() : null;
+      if (name === "TurnRight") {
+        // In a mirror: what the other side's bone turned from its rest, the other way about.
+        const want = new Map(turned.map((q) => { const o = other(q); return [q, glass(world(body.get(o)).multiply(still.get(o).clone().invert())).multiply(still.get(q))]; }));
+        const order = them.filter((q) => want.has(q)).sort((x, y) => depth(x) - depth(y));
+        rest();
+        for (const q of order) { const o = body.get(q); o.quaternion.copy(world(o.parent).invert().multiply(want.get(q))); o.updateMatrixWorld(true); }
+        if (place) place.x = 2 * hips.getTranslation()[0] - place.x;
+      }
+      for (const q of turned) {
+        const a = out.get(q), r = body.get(q).quaternion;
+        if (i && r.x * a[i * 4 - 4] + r.y * a[i * 4 - 3] + r.z * a[i * 4 - 2] + r.w * a[i * 4 - 1] < 0) r.set(-r.x, -r.y, -r.z, -r.w);
+        r.toArray(a, i * 4);
+      }
+      if (place) place.toArray(at, i * 3);
+    }
+    const to = doc.createAnimation(name);
+    const put = (q, path, type, values) => {
+      const joint = mine.get(q.getName());
+      if (!joint) return;
+      const s = doc.createAnimationSampler().setInput(input).setOutput(doc.createAccessor().setType(type).setArray(values).setBuffer(buffer)).setInterpolation("LINEAR");
+      to.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(joint).setTargetPath(path).setSampler(s));
+    };
+    for (const q of turned) put(q, "rotation", "VEC4", out.get(q));
+    if (hips) put(hips, "translation", "VEC3", at);
     if (to.listChannels().length < 40) throw new Error(`${name}: only ${to.listChannels().length} of the body's joints are in the page's clip`);
     added.push(name);
   }
   return added;
+  function depth(q) { let d = 0; for (let o = body.get(q); o; o = o.parent) d += 1; return d; }
+}
+
+//: Standing, one of the page's own takes of somebody stood waiting in place of the file's Idle, which is
+//: a soldier's: knees bent, shoulders up, the arms held off the body. (The page stands its people out
+//: of it as it loads them: npc-figures.mjs poseIdle.) ``k``: which take.
+export function standAs(doc, moves, k) {
+  const takes = moves.getRoot().listAnimations().filter((a) => /^Idle~[0-9]+$/.test(a.getName())), from = takes[k % takes.length], root = doc.getRoot();
+  if (!from) throw new Error("the page has no take of somebody standing");
+  const joints = new Map(root.listNodes().map((n) => [n.getName(), n])), buffer = root.listBuffers()[0];
+  const old = root.listAnimations().find((a) => a.getName() === "Idle"), at = old ? root.listAnimations().indexOf(old) : -1, to = doc.createAnimation("Idle");
+  const plain = (a) => { const n = a.getElementSize(), out = new Float32Array(a.getCount() * n), e = []; for (let i = 0; i < a.getCount(); i += 1) { a.getElement(i, e); out.set(e, i * n); } return doc.createAccessor().setType(a.getType()).setArray(out).setBuffer(buffer); };
+  for (const channel of from.listChannels()) {
+    const joint = joints.get(channel.getTargetNode()?.getName()), sampler = channel.getSampler();
+    if (!joint) continue;
+    const s = doc.createAnimationSampler().setInput(plain(sampler.getInput())).setOutput(plain(sampler.getOutput())).setInterpolation(sampler.getInterpolation());
+    to.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(joint).setTargetPath(channel.getTargetPath()).setSampler(s));
+  }
+  if (to.listChannels().length < 40) throw new Error(`Idle: only ${to.listChannels().length} of the body's joints are in the page's take`);
+  if (at >= 0) old.dispose();
+  return from.getName();
+}
+
+//: The walk's arms as the page swings them (npc-figures.mjs swingArms, its numbers): the file's are a
+//: soldier's march, stiff from the shoulder with the elbows locked. Each is a pendulum on the stride,
+//: against its own side's leg and a little after it, the elbow bent, more on the way forward.
+const SWING = { arm: 0.27, forward: -0.06, lag: 0.38, out: 0.13, bend: 0.22, bendMore: 0.34, bendLag: 0.75, chest: 0.045, wrist: 0.12 };
+export function civilWalk(doc) {
+  const root = doc.getRoot(), walk = root.listAnimations().find((a) => a.getName() === "Walk"), body = new Map(), bones = {};
+  if (!walk) throw new Error("the body has no Walk");
+  for (const n of root.listNodes()) {
+    const o = new THREE.Object3D();
+    o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); o.scale.fromArray(n.getScale());
+    body.set(n, o);
+    const key = n.getName().replace(/^mixamorig:?/i, "").toLowerCase();
+    if (!bones[key]) bones[key] = n;
+  }
+  const top = new THREE.Object3D();
+  for (const n of root.listNodes()) { for (const c of n.listChildren()) body.get(n).add(body.get(c)); }
+  for (const o of body.values()) if (!o.parent) top.add(o);
+  const B = (key) => { const n = bones[key]; if (!n) throw new Error(`the body has no ${key}`); return body.get(n); };
+  const channels = walk.listChannels().filter((c) => body.has(c.getTargetNode())), rotated = new Map(channels.filter((c) => c.getTargetPath() === "rotation").map((c) => [c.getTargetNode(), c]));
+  const length = Math.max(...channels.map((c) => { const a = c.getSampler().getInput().getArray(); return a[a.length - 1]; }));
+  const sample = (t) => {
+    for (const c of channels) {
+      const v = sampleAt(c.getSampler(), t, c.getTargetPath() === "rotation"), o = body.get(c.getTargetNode());
+      (c.getTargetPath() === "rotation" ? o.quaternion : c.getTargetPath() === "translation" ? o.position : o.scale).fromArray(v);
+    }
+    top.updateMatrixWorld(true);
+  };
+  const pos = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+  const turnWorld = (o, q) => { const pw = o.parent.getWorldQuaternion(new THREE.Quaternion()); o.quaternion.premultiply(pw.clone().invert().multiply(q).multiply(pw)); o.updateMatrixWorld(true); };
+  const aim = (o, from, to) => { const at = pos(o); turnWorld(o, new THREE.Quaternion().setFromUnitVectors(from.clone().sub(at).normalize(), to.clone().sub(at).normalize())); };
+  const about = (x, y, z, a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z), a);
+  // The stride's start (the left foot furthest ahead), and the passing step, whose arms hang.
+  let most = -Infinity, start = 0, least = Infinity, passing = 0;
+  for (let f = 0; f < 60; f += 1) {
+    const t = (f / 60) * length;
+    sample(t);
+    const l = pos(B("leftfoot")), r = pos(B("rightfoot")), d = Math.hypot(l.x - r.x, l.z - r.z) + Math.abs(l.y - r.y) * 2;
+    if (l.z - r.z > most) { most = l.z - r.z; start = t; }
+    if (d < least) { least = d; passing = t; }
+  }
+  sample(passing);
+  const arms = ["left", "right"].flatMap((s) => ["shoulder", "arm", "forearm", "hand"].map((k) => bones[s + k])), hang = new Map(arms.map((n) => [n, body.get(n).quaternion.clone()]));
+  const left = Math.sign(pos(B("leftarm")).x - pos(B("hips")).x) || 1, chest = bones.spine2 || bones.spine1, moved = [...arms, chest];
+  const keys = Float32Array.from({ length: Math.max(2, Math.round(length * 30)) + 1 }, (_, i, n = Math.max(2, Math.round(length * 30))) => (i / n) * length), out = new Map(moved.map((n) => [n, new Float32Array(keys.length * 4)]));
+  keys.forEach((t, i) => {
+    sample(t);
+    const phi = (2 * Math.PI * (t - start)) / length, swing = (side) => Math.cos(phi - SWING.lag - (side === "left" ? Math.PI : 0));
+    for (const n of arms) body.get(n).quaternion.copy(hang.get(n));
+    top.updateMatrixWorld(true);
+    turnWorld(body.get(chest), about(0, 1, 0, SWING.chest * left * swing("right")));
+    for (const side of ["left", "right"]) {
+      const up = B(`${side}arm`), fore = B(`${side}forearm`), hand = B(`${side}hand`), away = side === "left" ? left : -left, c = swing(side);
+      const th = SWING.arm * c + SWING.forward, ahead = Math.max(0, c);
+      const d = new THREE.Vector3(away * SWING.out * (1 - 0.7 * ahead), -Math.cos(th), Math.sin(th)).normalize();
+      aim(up, pos(fore), pos(up).add(d));
+      const bend = SWING.bend + SWING.bendMore * (0.5 + 0.5 * Math.cos(phi - SWING.bendLag - (side === "left" ? Math.PI : 0)));
+      const f = d.clone().multiplyScalar(Math.cos(bend)).add(new THREE.Vector3(0, 0, 1).sub(d.clone().multiplyScalar(d.z)).normalize().multiplyScalar(Math.sin(bend)));
+      f.x -= away * 0.1 * Math.sin(bend);
+      aim(fore, pos(hand), pos(fore).add(f.normalize()));
+      turnWorld(hand, about(1, 0, 0, SWING.wrist * Math.sin(phi - SWING.lag - (side === "left" ? Math.PI : 0))));
+    }
+    for (const n of moved) {
+      const q = body.get(n).quaternion, a = out.get(n);
+      if (i && q.x * a[i * 4 - 4] + q.y * a[i * 4 - 3] + q.z * a[i * 4 - 2] + q.w * a[i * 4 - 1] < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      q.toArray(a, i * 4);
+    }
+  });
+  const buffer = root.listBuffers()[0], input = doc.createAccessor().setType("SCALAR").setArray(keys).setBuffer(buffer);
+  for (const n of moved) {
+    const s = doc.createAnimationSampler().setInput(input).setOutput(doc.createAccessor().setType("VEC4").setArray(out.get(n)).setBuffer(buffer)).setInterpolation("LINEAR");
+    walk.addSampler(s);
+    if (rotated.has(n)) rotated.get(n).setSampler(s); else walk.addChannel(doc.createAnimationChannel().setTargetNode(n).setTargetPath("rotation").setSampler(s));
+  }
+  return moved.length;
+}
+
+//: The soldier's boots are flat where his foot bone is level; these bodies' slopes down 16 to 20
+//: degrees to the toe, so in his walk and run they went about on their heels, the toes 5 to 8 cm up.
+//: Each foot is pitched by that much, about the line across it. Returns the pitch, in degrees.
+export function flatSoles(doc) {
+  const root = doc.getRoot(), body = new Map(), named = new Map(), top = new THREE.Object3D();
+  for (const n of root.listNodes()) { body.set(n, new THREE.Object3D()); const key = n.getName().replace(/^mixamorig:?/i, ""); if (!named.has(key)) named.set(key, n); }
+  for (const n of root.listNodes()) for (const c of n.listChildren()) body.get(n).add(body.get(c));
+  for (const o of body.values()) if (!o.parent) top.add(o);
+  const rest = () => { for (const [n, o] of body) { o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); o.scale.fromArray(n.getScale()); } top.updateMatrixWorld(true); };
+  const pos = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), slope = {}, buffer = root.listBuffers()[0];
+  rest();
+  for (const side of ["Left", "Right"]) { const a = pos(body.get(named.get(`${side}Foot`))), b = pos(body.get(named.get(`${side}ToeBase`))); slope[side] = Math.atan2(a.y - b.y, Math.hypot(a.x - b.x, a.z - b.z)); }
+  for (const clip of root.listAnimations().filter((a) => ["Walk", "Run"].includes(a.getName()))) {
+    const channels = clip.listChannels().filter((c) => body.has(c.getTargetNode()));
+    for (const side of ["Left", "Right"]) {
+      const foot = named.get(`${side}Foot`), toe = named.get(`${side}ToeBase`), channel = channels.find((c) => c.getTargetNode() === foot && c.getTargetPath() === "rotation");
+      if (!channel) throw new Error(`${clip.getName()}: ${side}Foot does not turn`);
+      const from = channel.getSampler(), keys = from.getInput().getArray(), out = new Float32Array(keys.length * 4);
+      keys.forEach((t, i) => {
+        rest();
+        for (const c of channels) {
+          const turn = c.getTargetPath() === "rotation", v = sampleAt(c.getSampler(), t, turn), o = body.get(c.getTargetNode());
+          (turn ? o.quaternion : c.getTargetPath() === "translation" ? o.position : o.scale).fromArray(v);
+        }
+        top.updateMatrixWorld(true);
+        const o = body.get(foot), along = pos(body.get(toe)).sub(pos(o)).normalize(), pw = o.parent.getWorldQuaternion(new THREE.Quaternion());
+        // (Across the foot, level: as it goes round with the leg.)
+        const across = new THREE.Vector3(1, 0, 0).sub(along.clone().multiplyScalar(along.x)).setY(0).normalize();
+        o.quaternion.premultiply(pw.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(across, slope[side])).multiply(pw)).toArray(out, i * 4);
+      });
+      for (let i = 1; i < keys.length; i += 1) { let d = 0; for (let k = 0; k < 4; k += 1) d += out[i * 4 + k] * out[i * 4 - 4 + k]; if (d < 0) for (let k = 0; k < 4; k += 1) out[i * 4 + k] *= -1; }
+      const s = doc.createAnimationSampler().setInput(from.getInput()).setOutput(doc.createAccessor().setType("VEC4").setArray(out).setBuffer(buffer)).setInterpolation("LINEAR");
+      clip.addSampler(s); channel.setSampler(s);
+    }
+  }
+  return Object.values(slope).map((a) => Math.round(a * 573) / 10);
 }
 
 // ---- feet on the ground ----
@@ -295,12 +481,15 @@ for (const sex of ["male", "female"]) {
       bodyNode.setWeights([]);
     }
     if (addTurns(doc, moves).length !== TURNS.length) throw new Error(`${sex}: the page's step turns are missing`);
+    const stood = standAs(doc, moves, n);
+    civilWalk(doc);
+    flatSoles(doc);
     const feet = plantFeet(doc);
     await doc.transform(prune());
     const name = `${sex}_${String(n + 1).padStart(2, "0")}`;
     await io.write(resolve(outDir, `${name}.glb`), doc);
-    outfits.push({ name, sex, old, tone, skin_cut: cut, feet_cm: feet, hair: Boolean(hair), chosen, height_m: body.height_m });
+    outfits.push({ name, sex, old, tone, skin_cut: cut, feet_cm: feet, stands: stood, hair: Boolean(hair), chosen, height_m: body.height_m });
   }
 }
-writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, whole: true, turns: true, planted: true, credit: crowd.credit, clips: [...crowd.clips, ...TURNS], outfits }, null, 1));
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, whole: true, turns: true, planted: true, civil: true, credit: crowd.credit, clips: [...crowd.clips, ...TURNS], outfits }, null, 1));
 console.log(JSON.stringify({ outfits: outfits.length }));
