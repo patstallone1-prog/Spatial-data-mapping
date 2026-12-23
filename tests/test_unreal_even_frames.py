@@ -76,7 +76,7 @@ def test_the_city_has_two_levels_and_the_far_one_is_always_there():
     assert 'set_editor_property("is_spatially_loaded", False)' in source and '"enable_auto_lod_generation", bool(kind)' in source
     assert "streaming.set_up_map(" in (ROOT / "tools/unreal/setup_world.py").read_text()
     cpp = (SOURCE / "Private/KerbsideStreaming.cpp").read_text()
-    assert "SetDefaultHLODLayer(nullptr)" in cpp and "bIsSpatiallyLoaded = false" in cpp and "*Navigation = nullptr" in cpp
+    assert "SetDefaultHLODLayer(nullptr)" in cpp and "bIsSpatiallyLoaded = false" in cpp and "NewObject<UNullNavSysConfig>" in cpp
     command = s.hlod_build_command("/E", "/P.uproject", "/Game/M")
     assert "-SetupHLODs" in command and "-BuildHLODs" in command
 
