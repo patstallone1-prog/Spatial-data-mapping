@@ -1211,6 +1211,8 @@ const groundReady = (async () => {
   // property lines -- schools, yards, the parks' surveyed ones, the closed car parks -- with their
   // ways in, then the ground's mapped and inferred fences where neither already stands. The courts
   // and the park areas' own fences come later, and carry on from whatever is there.
+  // (Every garage door is hung by now: nothing is planted or fenced right before one.)
+  noteGarageAprons(DATA.ways);
   window.kerbsideFenceGates = noteParkAreaGates(PARK_EVIDENCE?.areas || []);
   window.kerbsidePropertyFences = await buildPropertyFences().catch((error) => { console.warn("kerbside: property fences", error); return null; });
   await runStepsSliced(buildFencesSteps(ground));

@@ -168,3 +168,15 @@ test("a garage that gets no opening has no door either: two at one corner, only 
   assert.equal(cut(walls(), thin), null);
   assert.deepEqual(thin.garages, []);
 });
+
+test("nothing is planted or fenced in the two metres before a garage door, cut in the kerb or not", async () => {
+  const G = await import(new URL("../docs/garage-openings.mjs", import.meta.url));
+  const source = readFileSync(new URL("../src/smc/renderer/page/module/13-photographed-facades.js", import.meta.url), "utf8");
+  const from = source.indexOf("const GARAGE_APRON_M = "), to = source.indexOf("//: Beyond a driveway's side");
+  const run = new Function("garageFrameFor", "DRIVEWAY_ZONES", "pointInRing", `${source.slice(from, to)}; return { noteGarageAprons, inDriveway };`);
+  const { noteGarageAprons, inDriveway } = run((g) => G.garageFrame(g), [], () => false);
+  // A house by a cell's corner, its door 2.4 m wide at x 8, facing south (page +z).
+  noteGarageAprons([{ kind: "building", garages: [{ a: [4, 0], b: [12, 0], t: 0.5, w: 2.4, n: 180 }] }]);
+  for (const [x, z] of [[8, 0.1], [6.7, 1], [9.3, 1.9]]) assert.ok(inDriveway(x, z), `${x},${z}`);
+  for (const [x, z] of [[8, 2.4], [6.3, 1], [8, -1]]) assert.ok(!inDriveway(x, z), `${x},${z}`);
+});

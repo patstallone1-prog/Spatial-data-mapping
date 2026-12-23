@@ -167,6 +167,8 @@ the 43 doors in the owner's own tile:
 - **A door with no opening** is not drawn. Where two garages meet at one corner (1901 Chestnut) only
   one can have its room, and the other's door hung 25 cm behind the solid wall: nothing from the
   street, a second skin over the wall from inside.
+- **Two metres before every door** are kept clear of trees, bushes and fences (`onGarageApron`). The
+  rule only knew the way from a dropped kerb: a conifer grew through a door on Jefferson Street.
 
 ## Tests
 
