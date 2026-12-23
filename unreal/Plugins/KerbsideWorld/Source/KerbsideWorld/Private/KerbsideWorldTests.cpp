@@ -91,6 +91,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWeatherLooks, "Kerbside.World.WeatherL
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWeatherLooks::RunTest(const FString& Parameters)
 {
+    // The sun comes through a partly cloudy sky, and not through an overcast one.
+    {
+        FKerbsideWeatherLook Partly, Cloudy;
+        AKerbsideCelestialSky::LookFor("partly_cloudy", Partly); AKerbsideCelestialSky::LookFor("cloudy", Cloudy);
+        TestTrue(TEXT("Sun on a partly cloudy day"), AKerbsideCelestialSky::CloudShade(Partly.CloudCoverage * Partly.CloudDensity) < .2f);
+        TestTrue(TEXT("None on a cloudy one"), AKerbsideCelestialSky::CloudShade(Cloudy.CloudCoverage * Cloudy.CloudDensity) > .9f);
+    }
     FKerbsideWeatherLook Sunny, Partly, Cloudy, Fog, Rain, None;
     TestTrue(TEXT("sunny"), AKerbsideCelestialSky::LookFor("sunny", Sunny));
     TestTrue(TEXT("partly_cloudy"), AKerbsideCelestialSky::LookFor("partly_cloudy", Partly));

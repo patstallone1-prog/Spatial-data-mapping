@@ -116,6 +116,8 @@ public:
     UFUNCTION(BlueprintPure, Category="Kerbside|Weather")
     static float NextWetness(float Wet, float Rain, float FogDensity, float DeltaSeconds, float Soak = 180.f, float Dry = 1200.f);
 
+    /** How much of the clouds' shadow falls on the ground: a hint of it under an open sky, all of it when overcast. */
+    UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static float CloudShade(float Overcast);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static bool LookFor(FName Name, FKerbsideWeatherLook& Look);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static TArray<FName> WeatherNames();
     /** The direction the wind blows toward, in the world's frame (east +X, north -Y), unit length. */

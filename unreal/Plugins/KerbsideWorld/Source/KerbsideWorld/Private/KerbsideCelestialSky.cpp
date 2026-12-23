@@ -205,6 +205,11 @@ float AKerbsideCelestialSky::SunDegrees() const
     return SunLightComponent ? FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-SunLightComponent->GetDirection().Z, -1.0, 1.0))) : 45.f;
 }
 
+float AKerbsideCelestialSky::CloudShade(float Overcast)
+{
+    return FMath::Lerp(.12f, 1.f, FMath::SmoothStep(.5f, .85f, Overcast));
+}
+
 void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
 {
     const float K = FMath::Clamp(DaylightCharacter, 0.f, 1.f);
@@ -213,6 +218,15 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
     // 1 with the sun up, 0 once it is well under: the night's share is the rest.
     const float Day = FMath::SmoothStep(-6.f, 3.f, Up), Night = 1.f - FMath::SmoothStep(-12.f, -2.f, Up);
     const float Overcast = FMath::Clamp(Current.CloudCoverage * Current.CloudDensity, 0.f, 1.f);
+    // The clouds' shade on the ground, by how much of the sky they cover. Whole, a sky half open laid
+    // one soft shadow over the entire district: no sun in it at any hour, nor any moon.
+    const float Shade = CloudShade(Overcast);
+    for (UDirectionalLightComponent* Light : {ToRawPtr(SunLightComponent), ToRawPtr(MoonLightComponent)})
+        if (Light && FMath::Abs(Light->CloudShadowStrength - Shade) > .02f)
+        {
+            Light->CloudShadowStrength = Shade;
+            Light->MarkRenderStateDirty();
+        }
     if (SunLightComponent)
     {
         // The atmosphere already reddens a low sun. This is the rest of the evening's warmth: a
