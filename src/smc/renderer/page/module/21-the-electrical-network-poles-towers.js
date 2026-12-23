@@ -2768,20 +2768,12 @@ function indoorLensLeft() {
   indoorLeftAt = now;
   indoorLens(false, dt);
 }
-function indoorCamera() {
-  if (state.firstPerson || state.explore || avatar.userData?.inCar) return false;
-  const C = INDOOR_CAMERA, now = performance.now(), dt = Math.min(0.1, (now - (indoorCameraAt || now)) / 1000);
-  indoorCameraAt = now;
-  const feet = Number.isFinite(state.floorY) ? state.floorY : walkerGroundAt(avatar.position.x, avatar.position.z);
-  const px = avatar.position.x, pz = avatar.position.z;
-  // Just come in: at the look-down of a room, the arm out as far as there is room for.
-  if (!indoorIn) { indoorIn = true; indoorPivotY = null; indoorBoom = C.reach_m; if (!dragging) state.pitch = C.pitch0; }
-  // (A stair's steps are eased over, never by more than step_m.)
-  const wantY = feet + C.pivot_m;
-  indoorPivotY = indoorPivotY === null || Math.abs(indoorPivotY - wantY) > 1.2 ? wantY : indoorPivotY + (wantY - indoorPivotY) * (1 - Math.exp(-dt * C.step_rate));
-  const py = indoorPivotY = Math.max(wantY - C.step_m, Math.min(wantY + C.step_m, indoorPivotY));
+//: The arm of the room view for the view turned to ``yaw``, its foot ``py`` up over the floor at
+//: ``feet``: where it starts, which way it goes, and how far it is ``free`` (m).
+function indoorArm(yaw, feet, py, now) {
+  const C = INDOOR_CAMERA, px = avatar.position.x, pz = avatar.position.z;
   const el = Math.max(C.pitch[0], Math.min(C.pitch[1], state.pitch));
-  const sy = Math.sin(state.yaw), cy = Math.cos(state.yaw), ce = Math.cos(el), se = Math.sin(el);
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), ce = Math.cos(el), se = Math.sin(el);
   // The arm: behind (the orbit's own direction) and out to the right shoulder.
   const rx = cy, rz = -sy;
   const ax = sy * ce * C.reach_m + rx * C.shoulder_m, az = cy * ce * C.reach_m + rz * C.shoulder_m;
@@ -2816,7 +2808,28 @@ function indoorCamera() {
   // Under the ceiling, over the floor.
   if (up > 0) clearFlat = Math.min(clearFlat, Math.max(C.near_m, (feet + C.ceiling_m - py) / up));
   else if (up < 0) clearFlat = Math.min(clearFlat, Math.max(C.near_m, (feet + C.floor_m - py) / up));
-  const free = C.reach_m * (clearFlat / flat);
+  return { el, sy, cy, ce, se, ax, az, ox, oz, free: C.reach_m * (clearFlat / flat) };
+}
+//: How much room the view would have behind you turned to ``yaw`` (m), before it is turned there; null
+//: where it is not the room view (the street's, or from your own eyes).
+function indoorRoomFor(yaw) {
+  if (!indoorIn || state.firstPerson || state.explore || avatar.userData?.inCar) return null;
+  const feet = Number.isFinite(state.floorY) ? state.floorY : walkerGroundAt(avatar.position.x, avatar.position.z);
+  return indoorArm(yaw, feet, feet + INDOOR_CAMERA.pivot_m, performance.now()).free;
+}
+function indoorCamera() {
+  if (state.firstPerson || state.explore || avatar.userData?.inCar) return false;
+  const C = INDOOR_CAMERA, now = performance.now(), dt = Math.min(0.1, (now - (indoorCameraAt || now)) / 1000);
+  indoorCameraAt = now;
+  const feet = Number.isFinite(state.floorY) ? state.floorY : walkerGroundAt(avatar.position.x, avatar.position.z);
+  const px = avatar.position.x, pz = avatar.position.z;
+  // Just come in: at the look-down of a room, the arm out as far as there is room for.
+  if (!indoorIn) { indoorIn = true; indoorPivotY = null; indoorBoom = C.reach_m; if (!dragging) state.pitch = C.pitch0; }
+  // (A stair's steps are eased over, never by more than step_m.)
+  const wantY = feet + C.pivot_m;
+  indoorPivotY = indoorPivotY === null || Math.abs(indoorPivotY - wantY) > 1.2 ? wantY : indoorPivotY + (wantY - indoorPivotY) * (1 - Math.exp(-dt * C.step_rate));
+  const py = indoorPivotY = Math.max(wantY - C.step_m, Math.min(wantY + C.step_m, indoorPivotY));
+  const arm = indoorArm(state.yaw, feet, py, now), { el, sy, cy, ce, se, ax, az, ox, oz } = arm, free = arm.free;
   indoorBoom = Math.min(free, indoorBoom + (free - indoorBoom) * (1 - Math.exp(-dt * C.ease_out)));
   const k = indoorBoom / C.reach_m;
   const cx = ox + ax * k, cz = oz + az * k, camY = py + se * indoorBoom;

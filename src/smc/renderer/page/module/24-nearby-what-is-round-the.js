@@ -1308,7 +1308,7 @@ function passageOf(door, x, z) {
     ask: () => { if (!entry.interior && entryRoomsPossible(entry)) buildInterior(entry); },
     begin: () => { passingDoor = door; door.npcShut = null; enteringDoor = null; },
     //: The leaf at ``angle``, the hand on it: this frame, not the next.
-    drive: (angle) => { door.drive = door.angle = angle; if (angle > 0.02) door.open = true; hangLeaf(door); },
+    drive: (angle) => { door.drive = door.angle = angle; door.open = angle > 0.02; hangLeaf(door); },   // (shut, it is a wall again: for the view too)
     //: The living city's own room is behind it (a shop with no rooms of the page's).
     cityRoom: (on) => { door.cityRoom = on; },
     //: Let go of: it stands open, or swings shut by itself.
