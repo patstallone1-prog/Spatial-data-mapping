@@ -33,6 +33,34 @@ def cache_arguments(cache: Path) -> list[str]:
     return [f"-LocalDataCachePath={cache}", f"-ZenDataPath={cache / 'Zen'}"]
 
 
+def spent_reporters(listing: str, after_s: int = 120) -> list[int]:
+    """Unreal's crash reporters (``ps -axo pid=,etime=,ucomm=,command=``) that have had their two minutes.
+
+    On this Mac one never ends by itself: it keeps a whole core busy until it is stopped. Four of
+    them, one three hours old, took the city from 30 frames a second to 5 (2026-12-23)."""
+    found = []
+    for line in listing.splitlines():
+        pid, age, name, _ = (line.split(None, 3) + ["", "", "", ""])[:4]
+        if not name.startswith("CrashReportClie"):
+            continue
+        days, _, clock = age.rpartition("-")
+        seconds = 0
+        for part in clock.split(":"):
+            seconds = seconds * 60 + int(part)
+        if seconds + int(days or 0) * 86400 >= after_s:
+            found.append(int(pid))
+    return found
+
+
+def stop_spent_reporters() -> int:
+    """Stops them. What a crash left (its log and minidump, in Saved/Crashes) is not touched."""
+    listing = subprocess.run(["ps", "-axo", "pid=,etime=,ucomm=,command="], capture_output=True, text=True, check=False).stdout
+    pids = spent_reporters(listing)
+    for pid in pids:
+        subprocess.run(["kill", "-9", str(pid)], check=False)
+    return len(pids)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=None, help="found by engine_paths.py when left out")
@@ -71,6 +99,7 @@ def main() -> int:
         return 0
     cache.mkdir(parents=True, exist_ok=True)
     args.log.resolve().parent.mkdir(parents=True, exist_ok=True)
+    stop_spent_reporters()
     return subprocess.call(command, env=env)
 
 

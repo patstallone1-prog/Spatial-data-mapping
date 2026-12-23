@@ -178,7 +178,7 @@ def tell(report: dict) -> str:
 
 
 def walk(project: Path, engine: Path, out: Path, tour: Path, level: str | None, extra: list[str], xcode: Path | None = None, cache: Path | None = None) -> Path:
-    from launch_macos import cache_arguments, launch_command
+    from launch_macos import cache_arguments, launch_command, stop_spent_reporters
     trace = out / "walk.utrace"
     out.mkdir(parents=True, exist_ok=True)
     command = launch_command(project, engine, out / "walk.log", [
@@ -193,6 +193,7 @@ def walk(project: Path, engine: Path, out: Path, tour: Path, level: str | None, 
     env = dict(os.environ)
     if xcode:
         env["DEVELOPER_DIR"] = str(xcode / "Contents/Developer")
+    stop_spent_reporters()
     subprocess.run(command, check=False, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if not trace.is_file():
         raise SystemExit(f"No trace was written; see {out / 'walk.log'}")

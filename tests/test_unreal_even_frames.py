@@ -92,6 +92,15 @@ def test_an_ordinary_frame_is_picked_after_the_loading_and_away_from_the_stops()
     assert freezes.ordinary(rows[:10], 80) is None
 
 
+def test_a_crash_reporter_that_will_not_end_is_stopped_before_the_city_starts():
+    from launch_macos import spent_reporters
+    listing = """22817 02:53:57 CrashReportClien CrashReportClient /a/CrashReport-UE-Kerbside-pid-21685
+53514    00:40 CrashReportClien CrashReportClient /a/b -Unattended
+  860 04:54:04 Google Chrome /Applications/Google Chrome.app CrashReportClient
+  900 1-00:00:01 CrashReportClien CrashReportClient"""
+    assert spent_reporters(listing) == [22817, 900]
+
+
 def test_the_far_city_is_made_by_our_own_builders_which_a_mac_has():
     """Unreal's Mesh Approximate is built for Windows alone, and stops the build on a Mac."""
     import streaming_setup as s
