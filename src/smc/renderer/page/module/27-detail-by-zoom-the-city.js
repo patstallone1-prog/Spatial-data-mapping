@@ -394,7 +394,7 @@ function animate(now) {
   // where the walker stands. From here as well, its focus was its own unset target (0, 0) in the
   // follow view, so every frame looked a 1.5 km jump and the layer rebuilt -- 2026-11-20.)
   if(grassStrands&&grassSurfaceAt&&!ATTACH){const focus=state.firstPerson?avatar.position:state.target;
-    grassStrands.update(focus.x,focus.z,camera.position.y-focus.y);}
+    grassStrands.update(focus.x,focus.z,camera.position.y-focus.y,grassLibrary.eyeOnGrass(camera));}
   FRAME_JOBS.mark("grass and leaves");
   stepAvatar(now);
   FRAME_JOBS.mark("walker");

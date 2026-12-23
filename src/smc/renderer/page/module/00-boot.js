@@ -436,6 +436,9 @@ const grassLibrary = await import(sharedAsset("grass-strands.mjs?rev=__GRASS_STR
   .catch(error=>{console.warn("kerbside: grass strands unavailable; retaining textured turf",error);return null;});
 var grassStrands = null;
 var grassSurfaceAt = null;
+//: Whether a place is under a wood (its floor grows less grass), and how full a phone's grass is.
+var grassWoods = null;
+const PHONE_GRASS = globalThis.matchMedia?.("(pointer: coarse)")?.matches ? .45 : 1;
 //: Where grass grows on this page's ground: off every path, wall, road, building and water.
 var grassSampleAt = null;
 //: Wind in the trees and shrubs, grass parted underfoot (docs/foliage-motion.mjs): one for this

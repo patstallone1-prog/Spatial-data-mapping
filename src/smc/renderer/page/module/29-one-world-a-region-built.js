@@ -640,7 +640,7 @@ function guestTick({ eye, dist, firstPerson, at, dt }) {
   state.dist = dist;
   state.firstPerson = firstPerson;
   avatar.position.copy(at);
-  if(grassStrands&&grassSurfaceAt)grassStrands.update(at.x,at.z,camera.position.y-at.y);
+  if(grassStrands&&grassSurfaceAt)grassStrands.update(at.x,at.z,camera.position.y-at.y,grassLibrary.eyeOnGrass(camera));
   foliageMotion?.update(performance.now(),at);
   treeNearStep(at, performance.now(), camera.position.y - at.y);
   leafLitterStep(at, performance.now(), camera.position.y - at.y);
