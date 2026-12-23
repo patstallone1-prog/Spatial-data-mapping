@@ -588,12 +588,10 @@ def test_storefronts_are_drawn_for_their_trade_on_a_ground_storey_of_their_own()
     to go with the building, and a standalone shop is built differently from one under flats."""
     source = _source()
     assert "function addStorefronts(group, feature, seed, height, tint)" in source
-    assert "function storefrontTexture(trade, variant, frameHex, standalone, preserveWall = false, widthM = 5.5)" in source
-    # Doors sized to the front: a pair where a wide one takes them, one leaf in a narrow one.
-    assert "const STOREFRONT_WIDTHS_M = [" in source and "PAIR_DOOR_TRADES" in source
-    for trade in ("restaurant", "cafe", "bar", "grocery", "clothing", "books", "salon",
-                  "pharmacy", "bank", "laundry", "hardware", "florist", "hotel"):
-        assert f'case "{trade}":' in source, trade
+    # Its glass is built, round the building's own doors, not a picture of a front with a door,
+    # glass and goods painted on it (docs/152).
+    assert "function storefrontGlazing(trade, variant, from, width, height, standalone, doors = [])" in source
+    assert "function storefrontTexture(" not in source and "PAIR_DOOR_TRADES" in source
     assert "const STOREFRONT_PALETTES = {" in source
     assert "const harmonious = neutral || apart <= 40 || Math.abs(apart - 180) <= 25;" in source
     assert "const contrast = Math.abs(h.l - hsl.l) >= 0.16;" in source
