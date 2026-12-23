@@ -205,3 +205,23 @@ test("given back when an arrow is pressed: the door left open or shut, never hel
   assert.equal(W.keepsGoing(held), true); assert.equal(W.keepsGoing(new Set(["ArrowUp", "ArrowLeft"])), false);
   assert.equal(W.keepsGoing(new Set()), true); assert.equal(W.keepsGoing(held), false, "let go and pressed again");
 });
+
+test("the way in is left clear of furniture: the recess and a stride past the leaf, and what stood on it", () => {
+  const { clearTheWayIn } = new Function("window", `${line(M23, /const WAY_IN = [^\n]+/)}\n${line(M23, /const wayInStats = [^\n]+/)}\n${fn(M23, "clearTheWayIn")}\nreturn { clearTheWayIn };`)({});
+  // (A house in from z = 0, the layout's own axes east and north of an origin at 100, 50.)
+  const door = { width: 1, cx: 104, cz: -50, ux: 1, uz: 0, nx: 0, nz: -1, stoopPlan: { depth: 0.9, width: 1.6 } }, entry = { doors: [door], way: {} };
+  const at = (id, role, x0, y0, x1, y1, support = "floor", h = 0.8, on = null) => ({ id, role, size_m: [x1 - x0, h, y1 - y0], support: { kind: support, id: on }, footprint: { coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] } });
+  const objects = [at("sofa", "sofa", 3, 0.2, 5.2, 1.1), at("cushion", "cushion", 4, 0.4, 4.3, 0.7, "seat", 0.2, "sofa"), at("table", "side_table", 3.9, 2, 4.2, 2.3), at("rug", "rug", 3, 1.5, 5, 3, "floor", 0.01),
+    at("lamp", "ceiling_light", 3.9, 0.5, 4.1, 0.7, "ceiling"), at("chair", "armchair", 5, 1.5, 5.8, 2.3), at("far", "bed", 3, 4, 5, 6)];
+  const house = { storeys: [{ objects }, { objects: [at("up", "sofa", 3, 0.2, 5.2, 1.1)] }] }, out = clearTheWayIn(entry, house, [100, 50]);
+  assert.deepEqual(out.storeys[0].objects.map((o) => o.id), ["rug", "lamp", "chair", "far"]);
+  assert.equal(out.storeys[1].objects.length, 1); assert.equal(objects.length, 7, "the stored house is not touched");
+  // Before the rooms are built, and once the doors are where they stay.
+  const made = M23.slice(M23.indexOf("function requestGeneratedInterior(")), order = ["doorsOffBathrooms(entry", "clearTheWayIn(entry, house, origin)", "adapter.mountGeneratedInterior("].map((k) => made.indexOf(k));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], String(order));
+});
+test("a door goes down with its rooms: its leaf is hung at the floor they were lowered to, in reach of a hand", () => {
+  const show = fn(M24, "showDoor");
+  assert.match(show, /ground = door\.entry\.floorY = street \+ 0\.05;/);
+  assert.ok(show.indexOf("ground = door.entry.floorY") < show.indexOf("const leafGround = door.atGrade ? street : ground;"));
+});

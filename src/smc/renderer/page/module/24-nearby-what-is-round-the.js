@@ -246,7 +246,9 @@ function showDoor(door) {
   // footprint is hidden while the walker is in it -- see indoorGroundCut). A house whose floor
   // is a full storey up keeps its closed street door, and says it has no interior.
   if (door.atGrade && ground - street <= ROOMS_LOWERED_MAX_M && !door.entry.interior && !pe) {
-    door.entry.floorY = street + 0.05;
+    // (The door with them: its leaf and casing were left hung at the floor's old height, up to a
+    // storey's half over the pavement, with a gap under them: docs/153.)
+    ground = door.entry.floorY = street + 0.05;
     door.entry.roomsLowered = true;
     door.atGrade = false;
   }

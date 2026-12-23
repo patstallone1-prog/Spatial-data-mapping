@@ -643,6 +643,40 @@ function doorsOffBathrooms(entry, kindAt) {
   if (changed) entry.shellNeedsRebuild = true;
   return changed;
 }
+//: The way in at each street door left clear of furniture. A stored layout was furnished without
+//: knowing where this page cuts the door, or how far in from the wall its recess sets it: at 2031
+//: Chestnut a sofa stood right across the recess, and the walker was stopped at the pavement by
+//: something behind the wall (docs/153). ``house`` as it is to be drawn, less what stands in the
+//: recess or in the first stride past the leaf, and less what stands on those things or hangs there.
+//: What lies flat past the leaf (a mat, a rug) stays. ``origin``: the layout's own, page metres.
+const WAY_IN = { stride_m: 1.5, side_m: 0.08, recess_m: 0.9, flat_m: 0.06 };
+const wayInStats = { houses: 0, cleared: 0, roles: {} };
+function clearTheWayIn(entry, house, origin) {
+  const floor = house?.storeys?.[0];
+  if (!floor?.objects?.length || !entry.doors?.length) return house;
+  const gone = new Set();
+  for (const d of entry.doors) {
+    const plan = d.stoopPlan, deep = plan ? plan.depth || 0 : entry.way._hasDesignedFront ? 0 : WAY_IN.recess_m, wide = Math.max(d.width, plan?.width || 0) / 2;
+    for (const o of floor.objects) {
+      const ring = o.footprint?.coordinates?.[0];
+      if (!ring || o.support?.kind === "ceiling" || gone.has(o.id)) continue;
+      let a0 = Infinity, a1 = -Infinity, i0 = Infinity, i1 = -Infinity;
+      for (const [x, y] of ring) {
+        const dx = origin[0] + x - d.cx, dz = -origin[1] - y - d.cz, a = dx * d.ux + dz * d.uz, i = dx * d.nx + dz * d.nz;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); i0 = Math.min(i0, i); i1 = Math.max(i1, i);
+      }
+      const across = (half) => a0 < half && a1 > -half, flat = (o.size_m?.[1] ?? 1) < WAY_IN.flat_m;
+      if ((i0 < deep && i1 > -0.3 && across(wide)) || (!flat && i0 < deep + WAY_IN.stride_m && i1 > deep - 0.05 && across(d.width / 2 + WAY_IN.side_m))) gone.add(o.id);
+    }
+  }
+  if (!gone.size) return house;
+  // (And what was on them, and on that.)
+  for (let more = true; more;) { more = false; for (const o of floor.objects) if (!gone.has(o.id) && gone.has(o.support?.id)) { gone.add(o.id); more = true; } }
+  wayInStats.houses += 1; wayInStats.cleared += gone.size;
+  for (const o of floor.objects) if (gone.has(o.id)) wayInStats.roles[o.role] = (wayInStats.roles[o.role] || 0) + 1;
+  return { ...house, storeys: [{ ...floor, objects: floor.objects.filter((o) => !gone.has(o.id)) }, ...house.storeys.slice(1)] };
+}
+window.kerbsideWayIn = () => structuredClone(wayInStats);   // (for checks)
 window.kerbsideBathroomDoors = () => ({ ...bathroomDoorStats });   // (for checks)
 function interiorStatus(id) {
   const e=footprintById.get(String(id));
@@ -990,6 +1024,13 @@ function requestGeneratedInterior(entry) {
     }
     const foodService=house.schema==="kerbside.inferred_restaurant/1" || house.storeys.some(f=>f.rooms.some(r=>r.kind==="professional_kitchen"))
       ? await restaurantServiceFor(entry,house.kind) : null;
+    // No street door into a bathroom: the rooms are the stored house's, in its own metres.
+    {
+      const rooms = (house.storeys?.[0]?.rooms || []).map((r) => ({ kind: r.kind, ring: r.polygon?.coordinates?.[0] || [] }));
+      doorsOffBathrooms(entry, (x, z) => { const lx = x - origin[0], ly = -z - origin[1]; return (rooms.find((r) => pointInRing(lx, ly, r.ring)) || {}).kind || null; });
+    }
+    // (Then, with the doors where they stay, the way in at each. A room someone furnished is theirs.)
+    if (!customized) house = clearTheWayIn(entry, house, origin);
     const interior = adapter.mountGeneratedInterior(THREE, house, entry, {
       foodService,
       origin, floorY, exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
@@ -1012,11 +1053,6 @@ function requestGeneratedInterior(entry) {
     kbRoomsBackdrop(entry);
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
-    // No street door into a bathroom: the rooms are the stored house's, in its own metres.
-    {
-      const rooms = (house.storeys?.[0]?.rooms || []).map((r) => ({ kind: r.kind, ring: r.polygon?.coordinates?.[0] || [] }));
-      doorsOffBathrooms(entry, (x, z) => { const lx = x - origin[0], ly = -z - origin[1]; return (rooms.find((r) => pointInRing(lx, ly, r.ring)) || {}).kind || null; });
-    }
   }).catch(error => {
     entry.customWindowShell?.restore();entry.customWindowShell=null;
     entry.generatedInteriorFailed = true; entry.customInteriorFailed = true;
