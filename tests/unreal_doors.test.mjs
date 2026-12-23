@@ -65,3 +65,20 @@ test("floors and walls hold you up; a chair, a rug and a lamp do not shut you in
   for (const s of ["furnishing:sofa", "furnishing:carpet", "room_trim", "canonical_window"]) assert.ok(!holdsYou(s), s);
   assert.ok(!holdsYou("interior", true));
 });
+
+test("a walker goes in at a cut doorway, and not through a shut wall, a low lintel or on to nothing", async () => {
+  const { pointTriangle2, walkIn } = await import("../tools/unreal/check_doors.mjs");
+  assert.ok(Math.abs(pointTriangle2([0, 1, 0], [-1, 0, -1], [1, 0, -1], [0, 0, 2]) - 1) < 1e-9);
+  assert.ok(Math.abs(pointTriangle2([3, 0, 0], [0, 0, 0], [1, 0, 0], [0, 0, 1]) - 4) < 1e-9);
+  const quad = (surface, [x0, y0, z0], [x1, y1, z1]) => {     // an upright or level rectangle
+    const p = y0 === y1 ? [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]] : [[x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0]];
+    return [{ surface, a: p[0], b: p[1], c: p[2] }, { surface, a: p[0], b: p[2], c: p[3] }];
+  };
+  const door = { at: [0, 0.15, 0], into: [0, 1], kind: "home" };
+  const street = quad("walk", [-3, 0, -3], [3, 0, 0]), floor = quad("room_structure", [-3, 0.15, 0], [3, 0.15, 5]);
+  const wall = (half) => [...quad("house_shell", [-3, -0.5, 0], [-half, 3, 0]), ...quad("house_shell", [half, -0.5, 0], [3, 3, 0])];
+  assert.equal(walkIn(door, [...street, ...floor, ...wall(0.45)]).ok, true);
+  assert.equal(walkIn(door, [...street, ...floor, ...wall(0)]).why, "house_shell");
+  assert.equal(walkIn(door, [...street, ...floor, ...wall(0.45), ...quad("sign", [-1, 1.5, 0.1], [1, 1.9, 0.1])]).why, "sign");
+  assert.equal(walkIn(door, [...street, ...wall(0.45)]).why, "no floor");
+});

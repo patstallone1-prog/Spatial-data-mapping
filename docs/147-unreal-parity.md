@@ -143,3 +143,42 @@ in the plugin's own folder, where Unreal compiles it and the build fails. `insta
 rewrites only what changed, removes copies that are the same as their original and moves the rest to
 `Saved/KerbsideInstall/synced-copies`. Better still is a project kept outside iCloud: with
 *Optimize Mac Storage* on, a map's files can be sent away and fetched again in the middle of play.
+
+## Going indoors (2026-12-23)
+
+You could not go into any building in Unreal, and there were four reasons, one behind another:
+
+1. **Every door was a piece of wall.** The exporter merged each tile's door leaves with their
+   casings (one surface, `door:wood`), and the import made that mesh solid: 1330 doors welded shut.
+   The wall behind them was cut right through, as the page cuts it; the leaf was what stopped you.
+2. **Nothing opened a door.** Enter asked the traffic for a car and did nothing else.
+3. **There was no floor behind it.** The rooms were drawn to be seen through windows
+   (`import_rooms`: "no collision"), so past a door you would have fallen on to the hill below.
+4. **Parts of a house could be missing.** A building's rooms are kept to 12,000 triangles, the
+   smallest pieces left out first, and a stair's step is a small piece.
+
+Now:
+
+- **The leaves go out by themselves** (`tools/unreal/doors.mjs`, `takeDoors` in the exporter), each in
+  its own frame: hinge at nought, x along the leaf. A made door is one of 4 kinds in 7 finishes at any
+  width, so it is one file a kind and finish, widened where it hangs; a designed shop front's drawn door
+  is taken out of the front by the page's own list of which triangles are which leaf (`doorLeaves`);
+  a gate across an entry goes the same way. The casing, steps, recess and wall stay in the tile.
+  `doors/tile_x_z.json` says where each hangs, which way it swings and what is behind it.
+- **A door says why it does not open**, as the page does: "Locked: nobody is in" (no rooms),
+  "No house interior" (its floor is a storey over the pavement).
+- **`AKerbsideDoors`**, one a tile: every shut leaf an instance with a box to walk into, no tick,
+  streamed with the tile and part of its far stand-in. **`UKerbsideDoorways`** looks for the door
+  nearest you five times a second; Enter opens it. The leaf that moves is taken out of its set and
+  drawn by a component of its own until it is shut again: 85° into the house at 200° a second, not
+  solid while it is open, stopped against you when it shuts, and shut by itself once you are
+  2.6 m off for two and a half seconds. It opens only when a floor of the rooms is there to stand on.
+- **Enter takes whichever is nearer**, the car or the door. No new key.
+- **Floors, walls, stairs, guards and ceilings are solid** (`room_structure`, a surface of its own in
+  the rooms file; never left out for the triangle budget). Furniture is not, so nothing shuts you in.
+- **One lamp** in the room you are in, at the room's own light, as the page's indoor light.
+- Backed against a wall, the view comes in to your shoulder and your own body is not drawn over it.
+
+`node tools/unreal/check_doors.mjs <export>` walks a capsule the size of the player in at every door
+of an export and says what stood in its way, without Unreal. A tour's ninth column presses Enter
+that many seconds in, so `-KerbsideTour` can walk into a house.
