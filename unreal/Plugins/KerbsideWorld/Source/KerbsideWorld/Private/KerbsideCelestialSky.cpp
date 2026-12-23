@@ -181,10 +181,7 @@ void AKerbsideCelestialSky::SyncClock()
     const FDateTime Real = FDateTime::UtcNow();
     const FDateTime Start(1970, 1, 1);
     const FDateTime UTC = bGameClock ? Start + FTimespan::FromSeconds(FKerbsideGameClock::Game((Real - Start).GetTotalSeconds())) : Real;
-    const FString Text = FText::AsDateTime(UTC, TEXT("yyyy-MM-dd'T'HH:mm:ss"),
-        TEXT("America/Los_Angeles"), FInternationalization::Get().GetCulture(TEXT("en-US"))).ToString();
-    FDateTime Local;
-    if (!FDateTime::ParseIso8601(*Text, Local)) return;
+    const FDateTime Local = UTC + FTimespan::FromHours(FKerbsideGameClock::PacificHours(UTC));
     const bool ChangedDate = Year != Local.GetYear() || int(Month) != Local.GetMonth() || Day != Local.GetDay();
     Year = Local.GetYear(); Month = EMonth(Local.GetMonth()); Day = Local.GetDay();
     GMT_TimeZone = FMath::RoundToInt((Local - UTC).GetTotalHours());
@@ -195,7 +192,7 @@ void AKerbsideCelestialSky::SyncClock()
     ShowDaylight((UTC - Start).GetTotalSeconds() + (Shown - Hour) * 3600.0);
     // Said when the sky starts and once an hour of its own: the hour asked for, the one the vault
     // has, and where its sun is, so a sky that has stopped following the clock can be seen to.
-    if (GetWorld() && GetWorld()->IsGameWorld() && int32(Shown) != HourSaid && ClockShown > 3)
+    if (GetWorld() && GetWorld()->IsGameWorld() && HasActorBegunPlay() && int32(Shown) != HourSaid)
     {
         HourSaid = int32(Shown);
         UE_LOG(LogTemp, Display, TEXT("Kerbside sky: %.2f h asked for, %.2f h in the vault (%s), sun %.1f degrees up, %.0f lux, weather %s"),

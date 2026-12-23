@@ -273,6 +273,12 @@ bool FKerbsideGameClockTest::RunTest(const FString& Parameters)
     };
     for (const auto& Row : Known)
         TestTrue(TEXT("The app's time of day"), FMath::Abs(FKerbsideGameClock::Game(Row[0]) - Row[1]) < 2.0);
+    // The day and the minute the clocks change, 2026: 8 March 10:00 UTC and 1 November 09:00 UTC.
+    TestEqual(TEXT("Winter"), FKerbsideGameClock::PacificHours(FDateTime(2026, 12, 23, 9)), -8);
+    TestEqual(TEXT("Before spring"), FKerbsideGameClock::PacificHours(FDateTime(2026, 3, 8, 9, 59)), -8);
+    TestEqual(TEXT("Spring"), FKerbsideGameClock::PacificHours(FDateTime(2026, 3, 8, 10)), -7);
+    TestEqual(TEXT("Before autumn"), FKerbsideGameClock::PacificHours(FDateTime(2026, 11, 1, 8, 59)), -7);
+    TestEqual(TEXT("Autumn"), FKerbsideGameClock::PacificHours(FDateTime(2026, 11, 1, 9)), -8);
     TestTrue(TEXT("Two thirds of it is day"), FMath::IsNearlyEqual(FKerbsideGameClock::DayMinutes / FKerbsideGameClock::NightMinutes, 2.0));
     return true;
 }
