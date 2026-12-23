@@ -1308,8 +1308,10 @@ function passageOf(door, x, z) {
   if (S && !onStair) {
     if (S.side) before.push(w / 2 + S.footSide * (S.landingLength / 2 + S.flightRun + 0.35), -S.width / 2, w / 2, -S.width / 2);
     else before.push(w / 2, -(S.run + 0.4));
-  } else if (!S && inward < 0 && (inward < -(deep + 0.95) || Math.abs(a - w / 2) > w / 2) && (deep > 0.3 || Math.abs(a - w / 2) > -inward)) before.push(w / 2, -(deep + 0.6));
-  const inHouse = insideFootprint(entry, x, z) && inward > 0;
+  }
+  const inHouse = insideFootprint(entry, x, z) && inward > 0, side = Math.abs(a - w / 2);
+  // (Beside it, level with it or past it -- round a corner, along a front that stands forward: out to the pavement first.)
+  if (!S && !inHouse && (inward > -0.5 ? side > w / 2 + 0.3 : (inward < -(deep + 0.95) || side > w / 2) && (deep > 0.3 || side > -inward))) before.push(w / 2, -(deep + 0.6));
   return {
     id: String(entry.way.osm_id), x: p.x, z: p.z, y: hung.y, ux, uz, nx: door.nx, nz: door.nz,
     w, r: own ? F.leaf.r : w - 0.09, handleY: own ? F.y + F.leaf.handle_y - hung.y : DOOR_HEIGHT_M / 2 - 0.02, sliding: Boolean(own && F.leaf.sliding), before, inside: inHouse, angle: door.angle || 0, drawn: door.leaf,
@@ -1358,9 +1360,8 @@ function operateNearestDoor(walk = false) {
 function walksThroughDoors() { return !HEADSET && typeof livingCity !== "undefined" && Boolean(livingCity?.throughDoor) && !state.explore; }
 //: The nearest door, gate or room door opened or shut, and the walker taken through a front door
 //: (Enter; X in the headset). What happened, in a few words, or null where there is none near.
-function enterOrLeave() {
+function enterOrLeave(walk = walksThroughDoors()) {
   const g = !hostWorldActive && activeGuest && activeGuest.ready ? activeGuest : null;
-  const walk = walksThroughDoors();
   let done = g ? g.api.toggleNearestDoor(walk) : operateNearestDoor(walk);
   if (!done) return null;
   if (done.passage) {

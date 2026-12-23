@@ -25,6 +25,7 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   let P = null, O = null, crossed = false, shown = 0, lastR = 0, lastHand = "R", rests = null, looked = null, lookYaw = 0, letGoAt = -1e9, was = null;
 
   const inOf = (x, z) => (x - P.x) * P.nx + (z - P.z) * P.nz, alongOf = (x, z) => (x - P.x) * P.ux + (z - P.z) * P.uz;
+  const overSill = (a, i) => a > -0.35 && a < P.w + 0.35 && (O.dir > 0 ? i > 0.05 : i < -0.05);
   //: The avatar's own turn (atan2 of the way it faces) for a facing ``h`` in the door's frame.
   const turnOf = (h) => { const s = Math.sin(h), c = Math.cos(h); return Math.atan2(P.ux * s + P.nx * c, P.uz * s + P.nz * c); };
   const facing = () => { const r = ctx.avatar.rotation.y, x = Math.sin(r), z = Math.cos(r); return Math.atan2(x * P.ux + z * P.uz, x * P.nx + z * P.nz); };
@@ -44,7 +45,8 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
       o.dir, { free: free(), angle: P.angle || 0, h: facing() });
     lastR = ctx.avatar.rotation.y;
     // (Already past where it would stop, it may be over the sill as it starts.)
-    crossed = o.dir > 0 ? inOf(at.x, at.z) > 0.05 : inOf(at.x, at.z) < -0.05;
+    // -- in the doorway, that is: beside it, level with a wall that stands forward of it, they are outside.
+    crossed = overSill(alongOf(at.x, at.z), inOf(at.x, at.z));
     return true;
   }
   //: One frame of it (the page's walker step runs it): whether the walker's legs are this's.
@@ -64,7 +66,7 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
     const ahead = gone > 1e-5 ? (dx * Math.sin(r) + dz * Math.cos(r)) / gone : 0, speed = gone > 1e-5 ? out.pace * (ahead < -0.35 ? -1 : 1) : 0;
     ctx.doorStep(speed, r, !speed && out.turning ? (by < 0 ? 1 : -1) : 0);
     const now = me(), i1 = inOf(now.x, now.z);
-    if (!crossed && (O.dir > 0 ? i1 > 0.05 : i1 < -0.05)) { crossed = true; O.crossed?.(); if (!P) return true; }
+    if (!crossed && overSill(alongOf(now.x, now.z), i1)) { crossed = true; O.crossed?.(); if (!P) return true; }
     look(dt);
     return true;
   }

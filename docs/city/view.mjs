@@ -4944,7 +4944,9 @@ diffuseColor.rgb *= kbCloth;`);
     if (!I) return null;
     const doorAt = drawnDoors.get(String(place.id)) || place.door;
     const kind = view?.kitchenKind?.(place);
-    if (kind && place.ring && doorAt) {
+    // (Walked in at the door drawn, the room is on the wall that door is in: a corner building's can be
+    // round the corner from its front.)
+    if ((kind || drawnDoors.has(String(place.id))) && place.ring && doorAt) {
       const front = frontOf(place.ring,place.x,place.z,doorAt);
       if (front) I=front;
     }
@@ -4953,6 +4955,11 @@ diffuseColor.rgb *= kbCloth;`);
     if (place.ring && place.shops?.length <= 1) {
       const across=place.ring.map(([x,z])=>(x-I.x)*I.nz-(z-I.z)*I.nx);
       W=Math.max(W,Math.min(22,2*Math.max(...across.map(Math.abs))));
+    }
+    if (kind && doorAt) {
+      // (A long wall with its door toward one end: the room is moved along it to have the door in it.)
+      const v=(doorAt.x-I.x)*I.nz-(doorAt.z-I.z)*I.nx, over=Math.abs(v)-(W/2-0.7);
+      if (over>0 && over<20) I={...I,x:I.x+I.nz*Math.sign(v)*over,z:I.z-I.nx*Math.sign(v)*over};
     }
     // A shop's box room inside its building, wherever the front's middle is (fitRoomRect: it stood
     // out over the pavement of a narrow or corner building); the frame moves to the room's middle.
@@ -5294,7 +5301,8 @@ diffuseColor.rgb *= kbCloth;`);
         if (why !== "through" && !fitted) openShop = { id: String(place.id), place, asStaff }; else dropNextRoom();
         // (Its rooms never came: the city's own room for the shop, as before.)
         if (why === "no rooms") enterShop(place, { asStaff, own: true });
-        else if (why === "blocked") notify("Something is in the way of the door.");
+        // (Something in the way it could not get round: in without the walk, rather than left outside.)
+        else if (why === "blocked") enterShop(place, { asStaff, own: true });
       } });
   }
   //: Out of the city's own room by its door; false where no door is drawn (leaveShop puts you out).
@@ -5305,7 +5313,7 @@ diffuseColor.rgb *= kbCloth;`);
     standUp();
     return doorWalk.start(P, { dir: -1, held: heldNow(), own: true, mover: doorStepInShop,
       crossed: () => { openShop = { id: String(place.id), place, asStaff: shop.staff }; leaveShop(false, true); },
-      done: (why, crossed) => { if (!crossed && why === "blocked") { notify("Something is in the way of the door."); } } });
+      done: (why, crossed) => { if (!crossed && why === "blocked") leaveShop(); } });
   }
   //: Through a door of the page's (a house, a flat, a fitted shop): module 24 enterOrLeave asks. Which
   //: way: out if you are in it, else in. False where the page has to do it its own way.
@@ -5314,7 +5322,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!P || shop.place || (!P.inside && !P.possible() && !P.ready())) return false;
     standUp();
     return doorWalk.start(P, { dir: P.inside ? -1 : 1, held: heldNow(),
-      done: (why, crossed) => { if (!crossed) { if (why === "no rooms") notify("Its rooms have not arrived: try the door again in a moment."); else if (why === "blocked") notify("Something is in the way of the door."); } } });
+      done: (why, crossed) => { if (!crossed) { if (why === "no rooms") notify("Its rooms have not arrived: try the door again in a moment."); else if (why === "blocked" && !ctx.doorWithoutWalk?.()) notify("Something is in the way of the door."); } } });
   }
   //: A shop's door left standing open (you stopped half way through it): walked in at by hand, its
   //: room goes up round you as if you had not stopped.

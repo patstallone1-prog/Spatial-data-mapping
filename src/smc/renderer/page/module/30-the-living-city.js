@@ -1085,6 +1085,8 @@ function setAppMode(mode, chosen = false) {
         if (g) return g.api.doorPassage ? kbHostPassage(g, g.api.doorPassage(id, ...hostToGuest(g, at.x, at.z), reach)) : null;
         return doorPassage(id, at.x, at.z, reach);
       },
+      //: In or out by the nearest door without the walk (it was stopped on the way up).
+      doorWithoutWalk: () => enterOrLeave(false),
       //: The walker's legs for a step whose facing is not its way: ``speed`` m/s (back: under 0) with
       //: the body turned to ``h`` (atan2 of the way it faces); ``turning``: stepping round on the spot.
       doorStep: (speed, h, turning = 0) => {

@@ -257,3 +257,16 @@ test("a shop's room is laid out round the door that is drawn, and clear past it"
     for (let u = 0.6; u <= 1.6; u += 0.1) assert.ok(canWalkStore(plan, plan.doorX, u, false), `${kind} ${width}x${depth} door ${doorX.toFixed(1)}: ${u.toFixed(1)} m in`);
   }
 });
+
+test("beside a door, level with its wall, is not through it", () => {
+  const source = fs.readFileSync(new URL("../docs/city/door-walk.mjs", import.meta.url), "utf8");
+  assert.match(source, /const overSill = \(a, i\) => a > -0\.35 && a < P\.w \+ 0\.35 && \(O\.dir > 0 \? i > 0\.05 : i < -0\.05\);/);
+  assert.equal(source.match(/overSill\(/g).length, 2);
+});
+
+test("stopped on the way up to a door, the walker goes in without the walk", () => {
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  assert.match(view, /else if \(why === "blocked"\) enterShop\(place, \{ asStaff, own: true \}\);/);
+  assert.match(view, /why === "blocked" && !ctx\.doorWithoutWalk\?\.\(\)/);
+  assert.match(view, /if \(!crossed && why === "blocked"\) leaveShop\(\);/);
+});
