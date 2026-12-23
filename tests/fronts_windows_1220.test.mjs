@@ -106,7 +106,7 @@ function house(id) {
   };
 }
 
-test("rooms keep their wall colours; ceilings and trim are tans and not-quite-whites", () => {
+test("rooms keep their wall colours; ceilings are tans and not-quite-whites", () => {
   const neutral = new Set(["efe8da", "f3f0e8", "e6dbc6", "f0ece2", "f2ebdd", "e9dfcb", "ece4d4", "e3d1ae", "d9c7a8", "d4c8b4", "dcc9aa", "cdbfae"]);
   const ceilings = new Set();
   for (let k = 0; k < 24; k += 1) {
@@ -119,6 +119,4 @@ test("rooms keep their wall colours; ceilings and trim are tans and not-quite-wh
     });
   }
   assert.ok(ceilings.size >= 3, `not one ceiling colour for every house (${[...ceilings]})`);
-  const R = fs.readFileSync(new URL("../docs/inferred-interiors/renderer.mjs", import.meta.url), "utf8");
-  assert.match(R, /:ROOM_NEUTRALS\[\(houseSeed>>3\)%ROOM_NEUTRALS\.length\];/, "paint trim from the same shades");
 });

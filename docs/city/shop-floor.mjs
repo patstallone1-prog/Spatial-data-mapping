@@ -17,7 +17,7 @@
 import { carried } from "./inventory.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { Queue, STEER, runTask, steer, storeNav, task } from "./npc-steer.mjs";
-import { canWalkStore } from "./store-room.mjs";
+import { canShopStore } from "./store-room.mjs";
 import { canWalkFitted, shelvesOf, takeQuad, tillPlaces } from "./fitted-floor.mjs";
 import { CARRIERS, carrierStacks, stackStand } from "./shop-carriers.mjs";
 import { carrierSpec, trolleyLoad } from "./shopping.mjs";
@@ -54,7 +54,7 @@ export function shopFloor({ THREE, R, send, notify, getView, self, kit = null, s
   function room(place, F, plan, parent) {
     close(true);
     Object.assign(S, { place, F, plan, floorY: F.y, parent, items: [], tills: [], agents: new Map(), queues: [], hideLeft: {} });
-    S.grid = storeNav(plan, canWalkStore, 0.3);
+    S.grid = storeNav(plan, canShopStore, 0.3);
     placeStacks(carrierStacks({ doorX: plan.doorX ?? 0, width: plan.width ?? F.W ?? 8, free: (x, z) => S.grid.freeAt(x, z), carts: Boolean(plan.grocery) }));
     // The tills: each staffed lane (its shopper's place, its cashier's), each self-checkout, a
     // small shop's counter.

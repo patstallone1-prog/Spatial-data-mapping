@@ -62,24 +62,16 @@ function house(id, style) {
       objects: [], openings: [] }],
   };
 }
-const posts = (g) => { const out = []; g.traverse((o) => { if (o.userData?.surface === "corner_post") out.push(o); }); return out; };
-
-test("rooms are trimmed house by house: posts where walls meet, skirting, cornice, shaded walls", () => {
-  const built = buildInferredHouse(THREE, house("trim-a", "contemporary"), { wallHeight: 2.6, exterior: false });
-  const group = built.group || built;
-  // The T where the partition meets the cross wall has a post; the free ends do not.
-  const p = posts(group);
-  assert.equal(p.length, 1);
-  assert.ok(Math.hypot(p[0].position.x - 5, p[0].position.z - 4) < 0.01);
-  let shaded = 0;
-  group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.kbRoomShade) shaded += 1; });
-  assert.ok(shaded >= 4, "the walls' faces take the room's shade");
-  // Different houses take different trim: some classic ones a chair rail, some modern ones a slim board.
-  const heights = new Set();
-  for (let k = 0; k < 12; k += 1) for (const style of ["classic", "contemporary"]) {
-    const g = buildInferredHouse(THREE, house(`h${k}`, style), { wallHeight: 2.6, exterior: false });
-    let skirt = 0; (g.group || g).traverse((o) => { if (o.userData?.surface === "skirting") skirt = o.geometry.parameters.height; });
-    heights.add(skirt.toFixed(3));
-  }
-  assert.ok(heights.size >= 3, `skirting heights ${[...heights]}`);
+test("walls take the room's shade, on top of the page's own room light", () => {
+  let shaded = 0, chained = 0;
+  const hook = THREE.Material.prototype.onBeforeCompile, key = THREE.Material.prototype.customProgramCacheKey;
+  try {
+    THREE.Material.prototype.onBeforeCompile = function () { chained += 1; };
+    THREE.Material.prototype.customProgramCacheKey = () => "page";
+    const { group } = buildInferredHouse(THREE, house("trim-a", "contemporary"), { wallHeight: 2.6, exterior: false });
+    group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.kbRoomShade) {
+      shaded += 1; m.onBeforeCompile({ uniforms: {}, vertexShader: "", fragmentShader: "" }); assert.equal(m.customProgramCacheKey(), "kbRoomShade|page");
+    } });
+  } finally { THREE.Material.prototype.onBeforeCompile = hook; THREE.Material.prototype.customProgramCacheKey = key; }
+  assert.ok(shaded >= 4 && chained === shaded, "the walls are lit as the trim beside them is");
 });

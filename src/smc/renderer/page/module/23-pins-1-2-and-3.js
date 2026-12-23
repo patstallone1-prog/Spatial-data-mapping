@@ -994,7 +994,7 @@ function requestGeneratedInterior(entry) {
       foodService,
       origin, floorY, exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
       loadAsset: generatedInteriorAsset,
-      feetY: walkerFeetY, pointInRing, kind: ref.kind, customized
+      feetY: walkerFeetY, pointInRing, kind: ref.kind, customized, liningGlass: entry.homeShell ? null : liningGlass(entry)
     }, rendererModule.buildInferredHouse);
     // The engine draws no outside walls here (exterior: false): the house's shell is them. A
     // building with no shell -- every restaurant, and a house the shells do not reach -- has

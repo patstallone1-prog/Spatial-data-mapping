@@ -92,11 +92,10 @@ def test_rooms_are_painted_carpeted_and_opened_to_each_other() -> None:
     assert "new THREE.Mesh(new THREE.ShapeGeometry(shape), carpetMaterial(style, colour))" in build
     assert "map.repeat.set(1 / 0.6, 1 / 0.6)" in _extract("carpetMaterial", js)
     assert "addRug(" not in js
-    # No wall between the kitchen, the living room and the dining room; a door into a bedroom.
+    # No wall between the kitchen, the living room and the dining room; every other way through is open, no door in it.
     assert "if (OPEN_PLAN.has(sideA) && OPEN_PLAN.has(sideB)) continue;" in build
-    assert 'sides.some((k) => DOORED_ROOMS.has(k)) ? "private"' in build
-    assert "roomDoors.push(" in build
-    assert "nearestRoomDoor()" in js and "swingRoomDoors(dt)" in _extract("updateDoors", js)
+    assert 'kind: sides.every((k) => OPEN_PLAN.has(k)) ? "open_plan" : "doorway"' in build
+    assert "roomDoors.push(" not in js and "nearestRoomDoor" not in js and "swingRoomDoors" not in js
 
 
 def test_inside_a_house_the_walker_walks() -> None:

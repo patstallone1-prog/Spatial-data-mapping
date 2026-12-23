@@ -15,6 +15,7 @@
 //: Each trade's room: what is on the walls (``wall``), what stands in rows on the floor
 //: (``island``), anything by the window (``front``), what is at the back (``rear``), and the
 //: counter (``till``: "side" by the door, "back" across the back, "bar" down one side).
+import { trimLook, trimPlan, unlitTrimMesh } from "../room-trim.mjs";
 import { SUPERMARKET_KINDS, drawGrocery, inPocket, planGrocery, signCanvas } from "./grocery-room.mjs";
 import { shelfKit, shelfLevels, shelfModelFor, shelfUnits } from "./shelf-kit.mjs";
 
@@ -269,16 +270,17 @@ function storeShelves(fixtures, program) {
   return out;
 }
 
-//: Whether one can stand at (x, z): inside the room, off every fixture, and (not staff) out of
-//: the stock room and from behind the till.
+//: The way through to a stock room, open (docs/154-room-trim.md).
+export const STOCK_WAY_M = 1.1;
+//: Whether one can stand at (x, z): inside the room, off every fixture, and (not staff) not behind
+//: the till.
 export function canWalkStore(plan, x, z, staff = false) {
   const half = plan.width / 2;
   if (x < -half + 0.25 || x > half - 0.25 || z < 0.12 || z > plan.depth - 0.25) return false;
   for (const f of plan.fixtures) {
     if (staff && inPocket(f, x, z)) continue;   // a lane's cashier, in the pocket
     if (f.role === "partition") {
-      if (Math.abs(z - f.z) < 0.25 && !(staff && Math.abs(x - f.door) < 0.5)) return false;
-      if (!staff && z > f.z) return false;
+      if (Math.abs(z - f.z) < 0.25 && Math.abs(x - f.door) > STOCK_WAY_M / 2 - 0.2) return false;
       continue;
     }
     if (Math.abs(x - f.x) < f.w / 2 + 0.2 && Math.abs(z - f.z) < f.d / 2 + 0.2) return false;
@@ -286,6 +288,9 @@ export function canWalkStore(plan, x, z, staff = false) {
   }
   return true;
 }
+
+//: Where a shopper goes: the shop floor, not on through the way to the stock room (you may).
+export const canShopStore = (plan, x, z) => canWalkStore(plan, x, z) && !plan.fixtures.some((f) => f.role === "partition" && z > f.z - 0.25);
 
 //: The room's fixtures as meshes (unlit, shaded by hand, as the shop room's are): one group in
 //: the plan's frame. ``seed`` varies the goods' colours; ``tint`` is the shop's own colour.
@@ -353,10 +358,11 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
     switch (f.role) {
       case "partition": {
         frame = new THREE.Matrix4().setPosition(0, 0, f.z);
-        const half = plan.width / 2, gap = 0.9;
-        box((-half + f.door - gap / 2) / 2 - half / 2 + half / 2, 1.6, 0, f.door - gap / 2 + half, 3.2, 0.1, 0xd8d0c2);
+        // (An open way through to the stock room, cased with the room's trim below: no door in it.)
+        const half = plan.width / 2, gap = STOCK_WAY_M;
+        box((-half + f.door - gap / 2) / 2, 1.6, 0, f.door - gap / 2 + half, 3.2, 0.1, 0xd8d0c2);
         box((f.door + gap / 2 + half) / 2, 1.6, 0, half - f.door - gap / 2, 3.2, 0.1, 0xd8d0c2);
-        box(f.door, 2.6, 0, gap, 1.2, 0.1, 0xd8d0c2); box(f.door, 1.05, 0.02, gap - 0.06, 2.1, 0.04, 0x7a6248);
+        box(f.door, 2.65, 0, gap, 1.1, 0.1, 0xd8d0c2);
         break;
       }
       // The shelves across the back of the shop floor: the trade's units, the shop's wares on them.
@@ -483,19 +489,37 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
     mesh.userData.shared = true; mesh.userData.sharedInteriorAsset = true;
     g.add(mesh);
   }
+  const way = STOCK_WAY_M / 2;
   // Each fixture also stands in the page's collider index (object-catalogue.mjs holders; docs/89
   // P-7): a box its size, named for what it is, so a thing pushed or a car driven into the shop
   // meets it. Drawn together above, it is held where it stands (``fixed``): it rocks and sheds,
   // never slides away from its drawing.
   for (const f of plan.fixtures) {
     if (!(f.w > 0) || !(f.d > 0)) continue;
-    const h = f.role === "partition" ? 2.4 : f.h ?? (f.role === "till" || f.role === "counter" || f.role === "bar" ? 1.05 : 1.8);
+    if (f.role === "partition") {   // the wall either side of its way through
+      for (const [x0, x1] of [[-f.w / 2, f.door - way], [f.door + way, f.w / 2]]) {
+        if (x1 - x0 < 0.05) continue;
+        const holder = new THREE.Group(); holder.position.set((x0 + x1) / 2, 0, f.z);
+        holder.userData = { surface: "furnishing:shelf", size_m: [x1 - x0, 2.4, f.d], fixed: true, store_fixture: f.role };
+        holder.add(new THREE.Object3D()); g.add(holder);
+      }
+      continue;
+    }
+    const h = f.h ?? (f.role === "till" || f.role === "counter" || f.role === "bar" ? 1.05 : 1.8);
     const holder = new THREE.Group();
     holder.position.set(f.x, 0, f.z);
-    holder.userData = { surface: `furnishing:${f.role === "stocked" ? "shelf" : f.role === "partition" ? "shelf" : f.role}`, size_m: [f.w, h, f.d], fixed: true, store_fixture: f.role };
+    holder.userData = { surface: `furnishing:${f.role === "stocked" ? "shelf" : f.role}`, size_m: [f.w, h, f.d], fixed: true, store_fixture: f.role };
     holder.add(new THREE.Object3D());
     g.add(holder);
   }
+  // The room's own woodwork (room-trim.mjs, docs/154): a rubber base round the walls, square
+  // casings at the stock room's way through, a slim bead at the ceiling. Unlit, as the room is.
+  const HW = Math.max(0.25, plan.width / 2 - 0.031), back = Math.max(0.5, plan.depth - 0.031), part = plan.fixtures.find((f) => f.role === "partition");
+  const look = trimLook({ id: seed, usage: "retail" });
+  const trim = trimPlan({ outline: [[[-HW, 0], [HW, 0], [HW, back], [-HW, back]]], ceiling: 3.2, gaps: [{ p: [-HW, 0], q: [HW, 0], y0: 0, y1: 3.2 }],
+    walls: part ? [{ a: [-HW, part.z], b: [part.door - way, part.z], thick: 0.1, ea: 0.02, eb: 0 }, { a: [part.door + way, part.z], b: [HW, part.z], thick: 0.1, ea: 0, eb: 0.02 }] : [],
+    openings: part ? [{ a: [part.door - way, part.z], b: [part.door + way, part.z], width: STOCK_WAY_M, height: 2.1, thick: 0.1, type: "doorway" }] : [] }, look);
+  const woodwork = unlitTrimMesh(THREE, trim, look, mat(0xffffff, { vertexColors: true })); if (woodwork) g.add(woodwork);
   return g;
 }
 

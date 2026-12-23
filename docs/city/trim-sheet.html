@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Room trim sheet</title>
+<!-- A stored house, flat, shop or restaurant with its woodwork (room-trim.mjs, docs/154), no city:
+     ?at=inferred-interiors/houses/<area>/<id>.json (any layout under docs/), or ?room=store|restaurant
+     for the city's own rooms. ?bare=1 leaves the furniture out. window.view(px,py,pz,tx,ty,tz,fov)
+     draws a picture; window.ways lists the doorways, window.spots the outside corners. -->
+<style>html,body{margin:0;height:100%;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { buildInferredHouse } from "../inferred-interiors/renderer.mjs";
+import { applyLayoutRules } from "../inferred-interiors/layout-rules.mjs";
+import { storeFixtures, planStore } from "./store-room.mjs";
+import { restaurantScene, restaurantLook } from "./restaurant-scene.mjs";
+const q = new URLSearchParams(location.search), scene = new THREE.Scene(); scene.background = new THREE.Color(0xa9bccb);
+scene.add(new THREE.HemisphereLight(0xf6f1e8, 0x9a8f80, 2.1)); const sun = new THREE.DirectionalLight(0xfff6e8, 0.9); sun.position.set(3, 8, 6); scene.add(sun);
+window.ways = []; window.spots = [];
+window.show = async (at, bare = false) => {
+  for (const o of scene.children.filter((o) => o.name === "sheet")) scene.remove(o);
+  const holder = new THREE.Group(); holder.name = "sheet"; scene.add(holder);
+  if (at === "store" || at === "restaurant") {
+    if (at === "store") {
+      const W = 12, D = 20, plan = planStore({ width: W, depth: D, doorX: 0, name: "Market" }, "supermarket"), flat = (c, side) => new THREE.MeshBasicMaterial({ color: c, side });
+      holder.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 3.2, D - 0.03).translate(0, 1.6, (D - 0.03) / 2), [flat(0xd3cbbd, 2), flat(0xd3cbbd, 2), flat(0xf4f2ee, 1), flat(0x8a6f55, 1), flat(0xe4ddd1, 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1 })]));
+      holder.add(storeFixtures(THREE, plan, {})); return { part: plan.fixtures.find((f) => f.role === "partition") || null };
+    }
+    const plan = { ring: [[-4, 0], [4, 0], [4, 7], [1, 7], [1, 11], [-4, 11], [-4, 0]], doorX: -1.5, depth: 11, counterZ: 8, windows: [{ x: 2, z: 0, width: 2.4, sill: 0.6, height: 2 }], fixtures: [], service: { style: "casual", tier: "standard" } };
+    holder.add(restaurantScene(THREE, plan, { doc: document, name: "Trattoria", finish: restaurantLook("Trattoria", "italian", "casual", 3) })); return {};
+  }
+  let house = applyLayoutRules(await (await fetch("../" + at)).json()); if (bare) for (const f of house.storeys) f.objects = [];
+  const t0 = performance.now(), built = buildInferredHouse(THREE, house, { wallHeight: 4.5, exterior: true, ceilings: true, exteriorThickness: 0.16 }), ms = performance.now() - t0;
+  holder.add(built.group); await built.ready;
+  window.ways = built.trims.map((p) => p.openings.map((d) => ({ c: d.c, n: [d.vx, d.vz], u: [d.ux, d.uz], w: d.lo + d.hi })));
+  window.spots = built.trims.map((p) => ({ out: p.corners.filter((c) => !c.inside).map((c) => ({ p: c.c.p, m: c.c.m })), in: p.corners.filter((c) => c.inside).map((c) => ({ p: c.c.p, m: c.c.m })), ends: p.ends.map((e) => ({ p: [(e.s.a[0] + e.s.b[0]) / 2, (e.s.a[1] + e.s.b[1]) / 2], m: [e.s.nx, e.s.nz] })) }));
+  let tris = 0; built.group.traverse((o) => { if (o.userData?.surface === "room_trim") tris += o.geometry.index.count / 3; });
+  return { id: house.id, look: built.trimLook, ms, tris, floors: house.storeys.map((f) => f.elevation_m), heights: house.storeys.map((f) => f.height_m) };
+};
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(960, 640); renderer.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(renderer.domElement);
+const cam = new THREE.PerspectiveCamera(60, 960 / 640, 0.03, 100);
+window.view = (px, py, pz, tx, ty, tz, fov = 60) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(px, py, pz); cam.lookAt(tx, ty, tz); renderer.render(scene, cam); return renderer.domElement.toDataURL("image/jpeg", 0.85); };
+if (q.get("at") || q.get("room")) await window.show(q.get("at") || q.get("room"), q.get("bare") === "1");
+window.sheetReady = true;
+</script></body></html>

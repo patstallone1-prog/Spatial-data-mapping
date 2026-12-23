@@ -3,6 +3,7 @@ import { restaurantScene } from "../city/restaurant-scene.mjs";
 import {TourWorld,inPolygon} from './tour-world.mjs';
 import {applyLayoutRules} from './layout-rules.mjs';
 import {withSpawnFurniture} from './home-kit-swap.mjs';
+import {dressWindows,liningOf} from '../room-trim.mjs';
 export const prepareGeneratedHouse = house => applyLayoutRules(house);
 // Adapter keeps generated geometry local, and leaves other addresses on their existing path.
 export function mountGeneratedInterior(THREE, house, entry, context, buildInferredHouse) {
@@ -13,7 +14,10 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
   // furnished by hand keeps what they chose.
   if(!context.customized&&!context.foodService)house=withSpawnFurniture(house);
   const {origin, floorY, assetBase, loadAsset, feetY, pointInRing} = context;
-  const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true,keepAll:Boolean(context.customized)});
+  const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true,keepAll:Boolean(context.customized),
+    lining:house.envelope?.windows_customized?null:liningOf(entry,([x,z])=>[x-origin[0],-z-origin[1]],floorY,context.liningGlass||null)});
+  // The windows' trim in the rooms (the shell's) in the house's own woodwork (docs/154).
+  if(built.trimLook)dressWindows(THREE,entry,built.trimLook.tone);
   if (context.foodService) for (const floor of house.storeys) {
     const fixtures = fittedKitchenFixtures(floor, context.foodService);
     if (!fixtures.length) continue;
@@ -27,7 +31,6 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
   const world=(p)=>[east+p[0],-north-p[1]], local=(x,z)=>[x-east,-z-north];
   const levelAt=()=>{const y=(feetY()??floorY)-floorY;let best=0;
     for(const f of house.storeys)if(f.elevation_m<=y+.22)best=f.level;return best;};
-  const roomDoors=built.doors.map(d=>({...d,x:east+d.x,z:-north-d.z,y:floorY+house.storeys[d.level].elevation_m}));
   const roomSpecs=house.storeys.flatMap(f=>f.rooms.map(r=>{
     const pts=r.polygon.coordinates[0].map(world),c=pts.reduce((a,b)=>[a[0]+b[0]/pts.length,a[1]+b[1]/pts.length],[0,0]);
     return {kind:r.kind,pts,level:f.level,light:[c[0],floorY+f.elevation_m+f.height_m-.2,c[1]]};
@@ -52,7 +55,7 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
     floorSurface.stairs=onStair||(house.ramps||[]).some(r=>inPolygon(p[0],p[1],r.footprint));return surface;
   };
   floorSurface.stairs=false;floorSurface.priority=2;
-  const result={group:built.group,ready:built.ready,grounded:built.grounded,floorSurface,roomDoors,floorY,height:house.storeys[0].height_m-.15,
+  const result={group:built.group,ready:built.ready,grounded:built.grounded,floorSurface,floorY,height:house.storeys[0].height_m-.15,
     lights:roomSpecs.map(r=>r.light),plan:house.schema==='kerbside.inferred_store/1'||house.schema==='kerbside.inferred_specialty_shop/1'?`Generated ${house.kind.replaceAll('_',' ')} hypothesis · ${house.id}`:context.kind==='restaurant'?`Generated restaurant tenancy hypothesis · ${house.id}`:`Generated ${house.households||1}-home hypothesis · ${house.id}`,generated:true,house};
   Object.defineProperty(result,'rooms',{get:()=>roomSpecs.filter(r=>r.level===levelAt())});
   Object.defineProperty(result,'segments',{get:()=>{
@@ -63,11 +66,6 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
       for(const shape of o.collision_polygons||[o.footprint]){const r=shape.coordinates[0];for(let i=0;i<r.length-1;i++)out.push([...world(r[i]),...world(r[i+1])]);}
     }
     for(const s of house.stairs.filter(s=>s.from_level===level||s.to_level===level))if(s.guard_segment)out.push([...world(s.guard_segment.coordinates[0]),...world(s.guard_segment.coordinates[1])]);
-    for(const d of roomDoors)if(d.level===level&&!d.open){
-      const o=house.storeys[level].openings.find(o=>Math.hypot((o.segment.coordinates[0][0]+o.segment.coordinates[1][0])/2-(d.x-east),
-        (o.segment.coordinates[0][1]+o.segment.coordinates[1][1])/2-(-north-d.z))<.01);
-      if(o)out.push([...world(o.segment.coordinates[0]),...world(o.segment.coordinates[1])]);
-    }
     return out;
   }});
   return result;

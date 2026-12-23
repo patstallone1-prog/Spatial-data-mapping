@@ -672,6 +672,8 @@ const HOUSE_FIXTURE_MATERIALS = {
   lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
 HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
+// (In the house's own woodwork once its rooms are laid out: room-trim.mjs dressWindows, docs/154.)
+HOUSE_FIXTURE_MATERIALS.inside.userData.windowTrim = true;
 const HOUSE_LAMP_GLOW = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.3, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 });
 const CURTAIN_COLOURS = [0xe8e0d0, 0xcfc4b0, 0x8a3b3b, 0x3d4f6b, 0x6b7a5a, 0xd8cfc2, 0x5a4a6b, 0xb8a27a];
 const curtainMaterials = new Map();
@@ -1119,11 +1121,11 @@ function buildHomeShell(entry) {
         }
         // Its trim in the room: casing, stool and apron on the lining (the owner, 2026-12-22: every
         // window with its glass and its moulding, from inside as well as from the street).
-        for (const b of D.insideTrim(o, depth, glassBack, { arched: arch })) group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.inside));
+        for (const b of D.insideTrim(o, depth, glassBack, { arched: arch })) group.add(wallBox(a, ux, uz, nx, nz, b, entry.trimMaterial || HOUSE_FIXTURE_MATERIALS.inside));
         if (arch) {
           const ring = homeWindowShape(o, -D.DETAIL.inside_w); ring.holes.push(homeWindowShape(o));
           const geometry = new THREE.ExtrudeGeometry(ring, { depth: D.DETAIL.inside_out, bevelEnabled: false }); geometry.translate(-o.w / 2, -o.h / 2, 0);
-          const casing = new THREE.Mesh(geometry, HOUSE_FIXTURE_MATERIALS.inside), n = depth + D.DETAIL.inside_out;
+          const casing = new THREE.Mesh(geometry, entry.trimMaterial || HOUSE_FIXTURE_MATERIALS.inside), n = depth + D.DETAIL.inside_out;
           casing.position.set(a[0] + ux * (o.u + o.w / 2) + nx * n, o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2) + nz * n); casing.rotation.y = pane.rotation.y;
           group.add(casing);
         }
@@ -1629,8 +1631,6 @@ function carpetMaterial(style, colourIndex) {
 const CARPET_SHARE = { bedroom: 0.7, living: 0.45, office: 0.55, dining: 0.2, corridor: 0.35 };
 //: The rooms that open into each other: no wall between a kitchen, a living room and a dining room.
 const OPEN_PLAN = new Set(["living", "dining", "kitchen"]);
-//: The rooms that close: a door you open. Only a bedroom; a closet (storage) is open to the room.
-const DOORED_ROOMS = new Set(["bedroom"]);
 function interiorWallMaterial(theme, kind) {
   const family = ["living", "dining", "corridor", "stair"].includes(kind) ? 0
     : kind === "kitchen" ? 1 : kind === "bedroom" ? 2
