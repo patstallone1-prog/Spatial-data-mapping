@@ -141,3 +141,27 @@ test("a shop's stock room is through an open way, cased; you may walk in, shoppe
   // Nothing stands in it to be bumped into.
   g.traverse((o) => { if (o.userData?.store_fixture === "partition") assert.ok(Math.abs(o.position.x - 3) > o.userData.size_m[0] / 2 + 0.4); });
 });
+
+test("outside walls meet at any corner without standing into the room, and a stairwell's edges share no plane", () => {
+  const house = applyLayoutRules(JSON.parse(fs.readFileSync(new URL("../docs/inferred-residential/residential-osm-259928418.json", import.meta.url), "utf8")));
+  for (const f of house.storeys) f.objects = [];
+  const T = 0.16, built = buildInferredHouse(THREE, house, { wallHeight: 4.5, exterior: true, ceilings: true, exteriorThickness: T }); built.group.updateMatrixWorld(true);
+  const ring = house.storeys[0].footprint.coordinates[0].slice(0, -1), n = ring.length;
+  const reach = ring.map((c, i) => { const p = ring[(i - 1 + n) % n], q = ring[(i + 1) % n], a = Math.atan2(c[1] - p[1], c[0] - p[0]), b = Math.atan2(q[1] - c[1], q[0] - c[0]), turn = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); return T / 2 * Math.tan(turn / 2); });
+  let seen = 0;
+  built.group.traverse((o) => {
+    const t = o.userData?.editorTarget; if (t?.type !== "exterior" || t.level !== 0 || !o.isMesh || !o.geometry.parameters?.width) return;
+    const { width, depth } = o.geometry.parameters;
+    for (const x of [-width / 2, width / 2]) for (const z of [-depth / 2, depth / 2]) {
+      // (How far past its own edge's nearer end, along the edge.)
+      const p = new THREE.Vector3(x, 0, z).applyMatrix4(o.matrixWorld), c = ring[t.edge], q = ring[(t.edge + 1) % n], L = Math.hypot(q[0] - c[0], q[1] - c[1]), u = ((p.x - c[0]) * (q[0] - c[0]) + (p.z - c[1]) * (q[1] - c[1])) / L;
+      const i = u < 0 ? t.edge : u > L ? (t.edge + 1) % n : -1; if (i < 0) continue;
+      seen += 1; assert.ok(Math.max(-u, u - L) <= reach[i] + 0.002, `corner ${i}: ${Math.max(-u, u - L).toFixed(3)} past, ${reach[i].toFixed(3)} is enough`);
+    }
+  });
+  assert.ok(seen > 8, `${seen} wall ends looked at`);
+  const holes = (surface, k) => { const out = []; built.group.traverse((o) => { if (o.userData?.surface === surface) out.push(o.geometry.parameters.shapes.holes.map((h) => h.getPoints().map((p) => [p.x, p.y]))); }); return out[k]; };
+  const over = holes("subfloor", 1)[0], under = holes("ceiling", 0)[0]; assert.ok(over && under);
+  const box = (r) => [0, 1].map((k) => Math.max(...r.map((p) => p[k])) - Math.min(...r.map((p) => p[k])));
+  assert.ok(box(over)[0] > box(under)[0] + 0.015 && box(over)[1] > box(under)[1] + 0.015);
+});
