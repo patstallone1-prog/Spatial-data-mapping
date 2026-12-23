@@ -56,7 +56,15 @@ What was taken out of the frames (a walk through the Marina, 2026-12-22):
   the city itself having over 70% of the machine's (`MostOfMemory`): a Mac keeps some 1.5 GB free by
   writing the rest to the disk, so at 21 GB on a 16 GB machine there still seemed to be room, and the
   longest stops (up to 32 s) were the disk.
-* **Three prepared levels.** In full round the player; the buildings' merged shells out to 900 m; and
-  past that a coarser one of the same shells, with the far ground and trees, that is always in
-  memory. They are made once, after an import, by `tools/unreal/build_hlods.py`, and only ever loaded.
-  Until that has been run there is nothing drawn past the loaded tiles.
+* **Two prepared levels, none between.** Everything within 200 m of the player is there in full, in
+  squares of 125 m (`tools/unreal/cells.mjs`). Past that there is one stand-in that is always in
+  memory: a small merged shell for each square's buildings, with its colours in one picture, and the
+  far ground and trees. Stand-ins are made once, after an import, by `tools/unreal/build_hlods.py`,
+  and only ever loaded. Until that has been run there is nothing drawn past the loaded squares.
+* **What the levels were before 2026-12-23.** There were meant to be three, and there were none. A
+  World Partition map drops a stand-in layer that its own settings do not name, and no one had told it
+  of the city's. It used the new map's default one, for everything: 90 stand-ins that were each a full
+  copy of a square, rooms and chairs too. The build ground to a halt on the seventh.
+  `KerbsideStreaming.cpp` now writes the map's settings itself, and `DescribeCity` reads them back.
+* **No pathfinding of Unreal's own.** The live city says where everybody goes. Unreal's navigation
+  system kept a copy of every wall (484 MB) for paths nobody asked for, so the map has none.

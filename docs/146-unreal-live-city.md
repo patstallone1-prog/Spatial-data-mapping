@@ -44,6 +44,7 @@ The sidecar runs beside Unreal on a 16 GB Mac, so `sim.mjs SIDECAR_DENSITY` chan
 
 - **Residents scanned:** each pass looks only at residents whose home or work is within reach + 350 m. The page does this only above 30,000 followed people.
 - **Through traffic:** there are 6,000 visitors instead of 15,000, and 0.75 of their trips are driven in sight instead of 0.3. That keeps the same through traffic on the street (15,000 × 0.3 = 6,000 × 0.75), with a third as many visitor days to plan.
+- **People far off are records.** Someone beyond 220 m is looked at every 3 s, each in their own turn, and is a line in the sidecar's memory only. From there in they are followed every step, and Unreal gives a body to the 140 nearest within 150 m (a shadow within 45 m). Cars have bodies to 280 m (`sim.mjs LIMITS`, `KerbsideLiveCity.h`).
 - **Plans:** `plans_max` is 32,000, which is above the roughly 24,000 people a pass looks at. The previous game day's plans are dropped when the day turns.
 
 The drawn kerbs, stalls and lanes come from a file saved out of the page (`server/live/ground`, docs/147). People within 82 m of the player walk on the page's own rails (`walkers.mjs`, `docs/city/walk-rails.mjs`): they step round you, wait behind you, and wait at the kerb for the light or a gap. These parts of the page are not run here: the page's doors, the crash scenes, the police and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
