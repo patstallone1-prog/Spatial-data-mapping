@@ -66,6 +66,8 @@ import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
 import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { cityEars } from "./sound-scene.mjs";
+import { createTalkBar } from "./talk-bar.mjs";
+import { clerkSay, scriptReady } from "./npc-script.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
@@ -1497,14 +1499,15 @@ diffuseColor.rgb *= kbCloth;`);
       // held up to film, walking or not -- and talking (to you, to each other, on the phone).
       const clip = p.gesture?.kind === "film" ? "film" : p.gesture?.kind === "phone" ? "call" : clipFor(p, hash32(p.id));
       // (A word in the street, npc-mind.mjs: talking or listening as their turn has them.)
-      const talking = p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
+      // (Someone whose recorded voice is playing: the mouth is the recording's own, talk-bar.mjs.)
+      const mouth = talkBar?.mouthOf(p.id), talking = mouth !== null && mouth !== undefined ? true : mouth === undefined && talkBar?.says(p.id) ? true : p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
       // (A cyclist sat on the bicycle as it is drawn: on the ground under it, its crank turned as
       // its wheels have gone.)
       const bike = p.ride === "bike" ? p.bike : null;
       const mv = crowdMoveFor(p, clip), move = mv && figures.canMove?.(mv.name) ? mv : null;
       return { id: p.id, move: move?.name || null, moveKey: move?.key ?? null, moveAt: move?.at ?? null, x: p.x, y: y + (bike ? 0 : (p.lift || 0) + (p.stepLift || 0)), z: p.z, yaw: p.yaw, height: body.height, build: body.build, female: body.female,
         moving: Boolean(p.moving), speed: p.speed ?? (RUNNING.test(p.activity || "") ? 3.6 : p.person.pace), look,
-        clip, talking, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
+        clip, talking, mouth: mouth ?? null, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
     }), now, dtFig, ready, want);
     {
       // Each in the form the lock left them: the characters drawn above; then the jointed figures,
@@ -2372,7 +2375,7 @@ diffuseColor.rgb *= kbCloth;`);
   // Businesses, the law and careers: their panels (enterprise-panels.mjs), made on first use.
   let enterpriseUI = null, messagesUI = null, commerceUI = null;
   //: The messages strip at the side of the screen (messages-panel.mjs): players, NPCs, the city.
-  const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talk: (body) => talk(body), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
+  const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })),
     courtPlace: () => enterprise().courtPlace?.(),
     // In the phone (docs/79-phone.md): a thread asked for anywhere comes up on the phone's screen.
@@ -2695,16 +2698,35 @@ diffuseColor.rgb *= kbCloth;`);
     const line = clerkLineFor(place, e);
     const said = /help|get you|look(ing)? for|what can/i.test(line.text) ? line.text : `Hi, can I help you? ${line.text}`;
     const parts = lineParts(said).map((x) => (typeof x === "string" ? x : { link: x.link, run: () => shopWindowUI().open(windowSpec(place, line)) }));
+    if (scriptReady()) { showClerk(place, e); return; }
     messages().npc({ id: e.person.id, name: e.person.name, title: line.who ? line.who.charAt(0).toUpperCase() + line.who.slice(1) : e.person.title, role: "resident", tone: "warm" }, {}, { opening: parts });
   }
   function showClerk(place, e) {
     hideClerk();
     const line = clerkLineFor(place, e);
     if (!/^(counter|standin):/.test(String(e.person.id))) talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
+    // What they say is the people's script's, in their own voice; the menu or the wares are a word
+    // beside it, with how the shop works, a bit of chat and a way to go (docs/163).
+    const said = scriptReady() ? clerkSay(line.kind, "greet", clerkContext(place, e)) : null;
+    if (said) { drawClerk(place, e, line, said); return; }
     const parts = lineParts(line.text).map((x) => (typeof x === "string" ? x : h("a", { href: "#", textContent: x.link, onclick: (ev) => { ev.preventDefault(); shopWindowUI().open(windowSpec(place, line)); } })));
     clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
       h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", {}, ...parts),
       h("button", { textContent: "×", title: "Not now", onclick: () => { clerk.dismissed = e.id; hideClerk(); } }));
+    doc.body.append(clerk.el);
+    clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
+  }
+  const clerkContext = (place, e) => ({ person: speakerOf(e) || { id: e.person.id, name: e.person.name }, place: place.id, hour: gameHour(), seed: `${place.id}|${clerk.visits}`, turn: clerk.turn = (clerk.turn || 0) + 1, recent: clerk.said ||= [] });
+  function drawClerk(place, e, line, said) {
+    clerk.said = [...(clerk.said || []), said.id].slice(-24);
+    talkBar?.speak(e.id, { ...(speakerOf(e) || { id: e.person.id, name: e.person.name }), role: "shopkeeper" }, said, { x: e.x, z: e.z });
+    const word = (label, title, run) => h("button", { type: "button", className: "say", textContent: label, title, onclick: run });
+    const more = (moment) => () => { const next = clerkSay(line.kind, moment, clerkContext(place, e)); if (next) drawClerk(place, e, line, next); };
+    clerk.el?.remove();
+    clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
+      h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", { textContent: said.text }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, line.link ? word(line.link.kind === "menu" ? "Menu" : "Shop", line.link.kind === "menu" ? "See the menu" : "See what they have", () => shopWindowUI().open(windowSpec(place, line))) : null,
+        word("How", "Ask how it works here", more("how")), word("Chat", "Pass the time of day", more("chat")), word("Bye", "Not now", () => { const b = clerkSay(line.kind, "bye", clerkContext(place, e)); if (b) talkBar?.speak(e.id, speakerOf(e) || { id: e.person.id }, b, { x: e.x, z: e.z }); clerk.dismissed = e.id; hideClerk(); })));
     doc.body.append(clerk.el);
     clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
   }
@@ -2893,7 +2915,22 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Money: the bank's desks, your credit, the online lender, a business's books, talking (finance-panels.mjs).
   let financeUI = null;
-  const finance = () => (financeUI ||= financePanels({ R, h, act, notify, send, self, getView: () => view, placeArg, address, openSide, drawSide, getSide: () => side, talk, onTalk: (who) => talkTo(who), askFavour: (who, kind, o) => askFavour(who, kind, o) }));
+  const finance = () => (financeUI ||= financePanels({ R, h, act, notify, send, self, getView: () => view, placeArg, address, openSide, drawSide, getSide: () => side, onTalk: (who) => talkTo(who), askFavour: (who, kind, o) => askFavour(who, kind, o),
+    // The words are the people's script's (docs/163), said in their voice as they are picked.
+    speakerOf: (who) => { const e = visible.people.find((q) => q.id === who.id); return e ? speakerOf(e) : { ...who, sex: who.sex || null }; },
+    talkContext: () => ({ weather: weatherWord(), hour: gameHour(), seed: Math.floor(Date.now() / 60000) }),
+    speak: (id, line, after = null) => talkBar?.voice(id, line, after) }));
+  //: Who someone near you is, as the people's script asks for it (npc-script.mjs): their sex, age,
+  //: tone, work and temper, and what you are to each other.
+  function speakerOf(e) {
+    const q = e?.person; if (!q) return null;
+    const known = self()?.people?.[q.id]?.talks || 0, t = temperamentOf(q);
+    const mood = t.temper > 0.72 ? "cross" : e.moving && (e.speed || 0) > 1.6 ? "rushed" : t.temper < 0.3 ? "chatty" : "calm";
+    return { id: q.id ?? e.id, name: q.name || "Someone", title: q.title || null, sex: q.sex || null, age: q.age, role: "resident", job: q.role || q.base?.role || null, tone: toneOfPerson(q), mood, standing: standingOf(known) };
+  }
+  const tones = new Map();
+  function toneOfPerson(q) { let t = tones.get(q.id); if (!t) { t = ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4]; if (tones.size > 4000) tones.clear(); tones.set(q.id, t); } return t; }
+  const weatherWord = () => { const W = globalThis.kerbsideWeather || {}; return W.rain ? "rain" : (W.fog || 0) > 0.25 ? "fog" : (figures?.wind?.strength || 0) > 0.52 ? "wind" : (W.cloud || 0) < 0.35 ? "sun" : "clear"; };
   //: Asking someone you are talking with for a hand (npc-favours.mjs): what they are on their way
   //: to, from their day, and the world weighs it; a yes is begun here (favour-run.mjs).
   async function askFavour(who, kind, { offer = 0 } = {}) {
@@ -2914,8 +2951,6 @@ diffuseColor.rgb *= kbCloth;`);
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId) }));
-  //: Something said to one of the city's people: the server's answer, or null when there is no server to ask (the box answers with a set line).
-  async function talk(body) { return online.state === "online" && online.client?.talk ? online.client.talk(body) : null; }
   const worldKey = () => (world ? SAVE_SOLO : "kerbside:city:server");
   function syncHomeEditor() {
     const p = view?.players.get(myId);
@@ -2941,7 +2976,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: A command as the player: asked of the city's server, which decides it; in the practice
   //: world, done here.
   //: The city's sound (docs/164): made below, once there is a city to hear.
-  let ears = null;
+  let ears = null, talkBar = null;
   async function send(command, args = {}) {
     const full = { ...args, at: whereNow() };
     if (world) { const r = world.submit(myId, command, full); ears?.done(command, r.ok); if (r.ok && ["customize_home","customize_business"].includes(command)) save(); refresh(); return r; }
@@ -6999,6 +7034,7 @@ diffuseColor.rgb *= kbCloth;`);
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
         const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
+        setTimeout(() => cry("shove", who.x, who.z, 6, who.id), 300);
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -8216,6 +8252,8 @@ diffuseColor.rgb *= kbCloth;`);
   function talkToPerson(e) {
     const p = e.person, tt = fleetAt(Date.now());
     talkTo({ id: p.id, name: p.name, title: p.title });
+    // (Near you, they answer there and then: the words along the bottom, talk-bar.mjs.)
+    if (talkBar?.ready && Math.hypot(e.x - me().x, e.z - me().z) < 4 && talkBar.start(e)) return;
     const show = (context) => messages().npc({ id: p.id, name: p.name, title: p.title, role: "resident", tone: context?.tone?.family || "reserved" }, context ? { npc: context } : {});
     const request = district.city.characterContext(p, tt, view);
     if (request.state === "ready") show(request.context);
@@ -9296,7 +9334,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
       standPlay.tick(dt);
     }
-    ears?.tick();
+    ears?.tick(); talkBar?.frame(now / 1000, dt);
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
     served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
@@ -9334,6 +9372,7 @@ diffuseColor.rgb *= kbCloth;`);
     const now = performance.now();
     if (kind === "crash") ears?.hear(byYou && Math.abs(car.speed || 0) < 4 ? "crash_small" : "crash", { x, z });
     else if (kind === "fight") ears?.hear("punch", { x, z });
+    if (kind === "crash" || kind === "fight") setTimeout(() => cry(kind, x, z), 700);
     // (A siren is one incident carried along with it: the ones who looked do not look again, the
     // next along the street do; it never pushes a fight or a crash out of the list.)
     if (kind === "siren") {
@@ -9399,6 +9438,30 @@ diffuseColor.rgb *= kbCloth;`);
     vehicles: () => (court.active ? [] : [...wheels(), ...police.vehicles()]), people: () => lastDrawnFolk,
     dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
     unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
+  // The people's voices, and the words you answer them with (talk-bar.mjs, docs/163).
+  const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
+  let onPhoneCall = false;
+  talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
+    base: ctx.asset("city/"), voiceBase: () => ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30, voice: ctx.avatarSex?.() === "female" ? "player_f" : "player_m" }),
+    talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
+    onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
+    // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
+    free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
+    callers: () => { const p = self(), out = ["wrong_number", "spam"]; if (!p) return []; if (p.job) out.push("boss", "boss"); if (p.lease) out.push("landlord"); if (p.home) out.push("neighbour"); if (callerNames()) out.push("friend", "friend", "friend"); return out; },
+    caller: (kind) => {
+      const p = self(), boss = kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null, friend = kind === "friend" ? callerNames() : null;
+      const name = friend?.name || boss || { landlord: "Landlord", neighbour: "Neighbour", boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number", full = friend && district.roster?.people?.get?.(friend.id);
+      return { id: friend?.id || `call:${kind}:${p?.id}`, name, sex: full?.sex || null, age: full?.age || 42, tone: full ? toneOfPerson(full) : ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
+    } }) : null;
+  //: Someone near what happened says so: the nearest who can be heard, one at a time.
+  let lastCry = 0;
+  function cry(kind, x, z, reach = 14, id = null) {
+    const now = performance.now();
+    if (!talkBar?.ready || now - lastCry < 1800) return;
+    let best = null, bd = reach;
+    for (const q of visible.people) { if (q.down || q.fall || q.indoors || !q.person || (id && q.id !== id)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { best = q; bd = d; } }
+    if (best && talkBar.exclaim(kind, best)) lastCry = now;
+  }
   function sendPatrol(inc) {
     const s = district.streets;
     if (patrol.phase || !s) return false;

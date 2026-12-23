@@ -39,6 +39,6 @@ test("the page asks at every way in, ends the shift with the game, and has no in
   assert.ok(view.includes("intoShop(shopAt); } });"), "the action's button");
   assert.equal(view.match(/onClose: \(\) => endPortalShift\(\)/g).length, 2, "the kitchen and the bay");
   assert.ok(!/apply_job|\["jobs", "Jobs"\]|interview/i.test(view));
-  for (const f of ["messages.mjs", "messages-panel.mjs", "npc-talk.mjs", "phone/app-assets.mjs", "phone/map-layers.mjs", "phone/app-maps.mjs"]) assert.ok(!/apply_job|mail_interview|interviewStep|askNext|questionById/.test(read(`../docs/city/${f}`)), f);
+  for (const f of ["messages.mjs", "messages-panel.mjs", "npc-script.mjs", "phone/app-assets.mjs", "phone/map-layers.mjs", "phone/app-maps.mjs"]) assert.ok(!/apply_job|mail_interview|interviewStep|askNext|questionById/.test(read(`../docs/city/${f}`)), f);
   assert.equal(R.messages.interview, undefined);
 });

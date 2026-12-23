@@ -40,12 +40,8 @@ const pause = (i) => new Promise((done) => setTimeout(done, i ? 4 + Math.random(
 const freshServer = () => ({ pos: {}, rate: {}, found: {}, reqs: {}, stepped: 0, resets: [RESET_ID] });
 
 export class CityAuthority {
-  //: ``voices``: whether a model answers for the city's people (server/npc): the world then leaves
-  //: a real question in a thread unanswered, for the server to answer (``say``).
-  //: ``announce(world, version)``: say each committed version to the pages listening
-  //: (announce.mjs), and ``liveInfo`` where they listen -- both null where nobody can listen.
-  constructor({ R, canon, store, secret, worldId = WORLD_ID, now = () => Date.now(), voices = false, announce = null, liveInfo = null }) {
-    Object.assign(this, { R, canon, store, secret, worldId, now, voices, announce, liveInfo, cache: null, line: Promise.resolve(), live: null, versionAt: -Infinity, versionSeen: 0, announced: 0 });
+  constructor({ R, canon, store, secret, worldId = WORLD_ID, now = () => Date.now(), announce = null, liveInfo = null }) {
+    Object.assign(this, { R, canon, store, secret, worldId, now, announce, liveInfo, cache: null, line: Promise.resolve(), live: null, versionAt: -Infinity, versionSeen: 0, announced: 0 });
   }
   //: One at a time within this instance (it never races itself); other instances are told apart
   //: by the store's compare-and-swap.
@@ -118,7 +114,6 @@ export class CityAuthority {
     world.authoritativeJobs = true;
     world.knowTenants?.(this.canon.tenants);
     world.knowPlaces?.(this.canon.placeList ||= [...this.canon.places.values()]);
-    world.voices = Boolean(this.voices);
     world.step(this.gameNow());
     return { version: doc?.version ?? 0, world, srv: doc ? structuredClone(doc.state.server) : freshServer() };
   }
@@ -161,8 +156,7 @@ export class CityAuthority {
       world.authoritativeJobs = true;
       world.knowTenants?.(this.canon.tenants);
       world.knowPlaces?.(this.canon.placeList ||= [...this.canon.places.values()]);
-      world.voices = Boolean(this.voices);
-      L = this.live = { version: doc?.version ?? 0, world, srv: doc ? structuredClone(doc.state.server) : freshServer(), text: null, at: 0, views: new Map() };
+        L = this.live = { version: doc?.version ?? 0, world, srv: doc ? structuredClone(doc.state.server) : freshServer(), text: null, at: 0, views: new Map() };
     }
     L.world.step(this.gameNow());
     return L;

@@ -11,8 +11,6 @@
 //   - "argue": not for nothing, or not for that long -- the terms they would take (a sum, or a
 //     shorter favour). Asked again with the terms met, they help.
 //   - "refuse": politely no. "ignore": they walk on.
-// The model only voices the decision; it may also notice an ask in what you said that the
-// words here did not (``[[favour:kind]]`` in its reply), which is then put to the world the same
 // way. Pure (tests/city_npc_favours.test.mjs); installed on CityWorld's prototype.
 
 import { hash32 } from "./people.mjs";
@@ -24,13 +22,13 @@ export const FAVOUR_COMMANDS = ["ask_favour", "favour_done"];
 //: What can be asked: how big a thing it is (the cost of it to anyone), how long it takes, and
 //: what it gives you (``kg``: what you can carry with their hands on it too).
 export const FAVOURS = {
-  make_way: { label: "step aside", size: 0.15, minutes: 0.5, words: /\b((move|step|get) (aside|over|out of (the|my) way)|let me (in|through|past|by|get (in|to (my|the) (car|door)))|(you'?re|you are) (in|blocking) (the|my) (way|door|car)|excuse me,? (can|could) i (get|squeeze) (by|past|through))\b/ },
-  hold_door: { label: "hold the door", size: 0.1, minutes: 0.3, words: /\b(hold|get) (the|that) door\b/ },
-  wait: { label: "wait a moment", size: 0.35, minutes: 2, words: /\b(wait (here|for me|a (sec|second|minute|moment|bit))|hold on (a|for)|hang on|stay (here|put)|watch my (car|bike|bags?|stuff|things))\b/ },
-  carry: { label: "help carry something", size: 1, minutes: 6, kg: 25, words: /\b(carry|lift|give me a hand|help me (with|carry|lift|load|get) (this|these|the|my|it)|heavy|too much to carry|load (my|the) (car|van|truck))\b/ },
-  come: { label: "come along", size: 1.2, minutes: 8, words: /\b(come with me|follow me|walk with me|show me (the way|where)|take me to)\b/ },
-  ride: { label: "give you a lift", size: 2.2, minutes: 15, words: /\b((give|get) me a (ride|lift)|can i (get in|ride with you|come with you in)|drive me|let me (in your|ride in your) car|pick me up)\b/ },
-  move_house: { label: "help move furniture", size: 3, minutes: 30, kg: 45, words: /\b(help me move|moving (house|out|in|my stuff)|move (my|a|the|this) (couch|sofa|fridge|bed|table|dresser|furniture|boxes))\b/ },
+  make_way: { label: "step aside", size: 0.15, minutes: 0.5 },
+  hold_door: { label: "hold the door", size: 0.1, minutes: 0.3 },
+  wait: { label: "wait a moment", size: 0.35, minutes: 2 },
+  carry: { label: "help carry something", size: 1, minutes: 6, kg: 25 },
+  come: { label: "come along", size: 1.2, minutes: 8 },
+  ride: { label: "give you a lift", size: 2.2, minutes: 15 },
+  move_house: { label: "help move furniture", size: 3, minutes: 30, kg: 45 },
 };
 //: What a minute of someone's time is fairly paid (money units): a little above the city's wage.
 export const FAIR_PER_MINUTE = 0.55;
@@ -38,20 +36,6 @@ export const BANDS = { help: 0.55, argue: 0.3, refuse: 0.1 };
 //: How much what they are doing matters to them, by its kind (on their way to, or at).
 export const MATTERS = { shift: 1.1, work: 0.45, school: 0.4, errand: 0.12, meal: 0.1, evening: 0.06, home: 0.05, leisure: 0.03, idle: 0 };
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
-
-//: The favour asked in ``text`` (a player's words): a kind of FAVOURS, or null.
-export function askedFavour(text) {
-  const t = String(text || "").toLowerCase();
-  // (Most specific first: "help me move my couch" is furniture, not carrying.)
-  for (const k of ["move_house", "ride", "hold_door", "make_way", "carry", "come", "wait"]) if (FAVOURS[k].words.test(t)) return k;
-  return null;
-}
-//: A kind the model tagged in its reply (``[[favour:carry]]``) and the reply without the tag.
-export function favourTag(reply) {
-  const m = /\[\[favour:([a-z_]+)\]\]/i.exec(String(reply || ""));
-  const kind = m && FAVOURS[m[1].toLowerCase()] ? m[1].toLowerCase() : null;
-  return { kind, text: String(reply || "").replace(/\s*\[\[favour:[a-z_]+\]\]\s*/gi, " ").trim() };
-}
 
 //: What someone is doing now and how much time they have to spare, from their day's plan
 //: (fleet.mjs planOf: segs of {kind: go | stay, t0, t1, act: {kind, start, label}}) at ``minute``:
