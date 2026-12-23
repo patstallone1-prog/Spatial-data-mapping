@@ -196,8 +196,12 @@ def finish(audio, words):
     return audio, {"jaw": "".join(str(int(round(v))) for v in jaw), "words": words}
 
 
+def disk_is_low():
+    return shutil.disk_usage("/").free < 2.5e9
+
+
 def wait_for_disk():
-    while shutil.disk_usage("/").free < 2.5e9:
+    while disk_is_low():
         print("system disk under 2.5 GB free: waiting", flush=True)
         time.sleep(60)
 
@@ -214,6 +218,7 @@ def synth(args):
     print(f"{len(jobs)} clips wanted, {len(todo)} to record", flush=True)
     if not todo:
         return
+    wait_for_disk()          # (before the model is in memory: it is what swaps)
     import torch
     from kokoro import KModel, KPipeline
     torch.set_num_threads(2)
@@ -222,7 +227,10 @@ def synth(args):
     start, seconds = time.time(), 0.0
     for n, (_, _, _, voice, line) in enumerate(todo):
         if n % 50 == 0:
-            wait_for_disk()
+            # A synth that sat waiting would hold its 1.6 GB in swap: it stops instead, and
+            # is run again (status 3) when there is room.
+            if disk_is_low():
+                sys.exit(3)
             if n:
                 print(f"{n}/{len(todo)}  {seconds / 60:.1f} min of audio in {(time.time() - start) / 60:.1f} min", flush=True)
         kokoro, _, _, pitch, speed, _ = VOICES[voice]
