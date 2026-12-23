@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideDoors.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
@@ -290,6 +291,9 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     Steer(DeltaSeconds);
     KeepOnGround(DeltaSeconds);
+    // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
+    if (!IsFirstPerson() && ShoulderCamera)
+        GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
     if (Tour.Num()) TakeTour(DeltaSeconds);
     else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
 }
@@ -371,6 +375,7 @@ void AKerbsideWalker::LoadTour()
         if (P.Num() > 5) Stop.Arm = FCString::Atof(*P[5]);
         if (P.Num() > 6) Stop.Seconds = FCString::Atof(*P[6]);
         if (P.Num() > 7) Stop.Walk = FCString::Atof(*P[7]);
+        if (P.Num() > 8) Stop.Enter = FCString::Atof(*P[8]);   // seconds in, Enter is pressed
         Tour.Add(Stop);
     }
     UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %d stops from %s"), Tour.Num(), *File);
@@ -387,7 +392,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         if (bShotsQuit && ShotsClock > TourUntil + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
         return;
     }
-    const FTourStop& Stop = Tour[ShotsTaken];
+    FTourStop& Stop = Tour[ShotsTaken];
     if (!bShotsPlaced)
     {
         // Stood on whatever is under the place: from a little over the walker's own height first,
@@ -413,6 +418,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     Controller->SetControlRotation(View);
     SinceLook = 0.f; ControlsHintSeconds = 0.f;
     TourWalk = Stop.Walk;
+    if (Stop.Enter >= 0.f && !Stop.bEntered && ShotsClock > TourUntil - Stop.Seconds + Stop.Enter) { Stop.bEntered = true; UseVehicle(); }
     // What the frames cost here, but for the first two seconds (the jump itself).
     if (ShotsClock > TourUntil - Stop.Seconds + 2.f)
     {
@@ -712,7 +718,11 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player) return;
-    for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this)) return;
+    // Whichever is nearer you: a car, or a door (KerbsideDoors).
+    UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
+    for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this, DoorCm >= 0.f ? DoorCm : 450.f)) return;
+    if (Doorways) Doorways->Use();
 }
 
 void AKerbsideWalker::KerbsideWeather()
@@ -752,7 +762,7 @@ TArray<FString> AKerbsideHUD::ControlLines(bool bCars)
         TEXT("? or /   this card"),
     };
     // (Said only where there is one to get into: the city's own traffic is not yet yours to drive.)
-    if (bCars) Lines.Insert(TEXT("Enter   in and out of the car beside you"), 4);
+    Lines.Insert(bCars ? TEXT("Enter   in and out of the car or the door beside you") : TEXT("Enter   open or close the door you are at"), 4);
     return Lines;
 }
 
@@ -782,6 +792,14 @@ void AKerbsideHUD::DrawHUD()
     else if (Walker->ControlsHintSeconds > 0.f)
     {
         DrawText(TEXT("? or /  controls      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
+    }
+    // What the door you are at says (the app's hint line, KerbsideDoors).
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty())
+    {
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .82f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Doorways->Line(), FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .82f, Font, 1.15f);
     }
     if (Walker->IsMouseFree())
         DrawText(TEXT("Click in the window to play"), FLinearColor::White, Canvas->ClipX * .5f - 110.f, Canvas->ClipY * .5f, Font, 1.2f);

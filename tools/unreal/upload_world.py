@@ -55,10 +55,10 @@ def plan(packed: Path, name: str) -> tuple[str, list[tuple[str, Path, str, str]]
 
 def _tile_files(tile: dict) -> list[str]:
     names = [tile["file"]]
-    for key in ("rooms", "extras", "grass", "lines"):
+    for key in ("rooms", "extras", "grass", "lines", "doors"):
         part = tile.get(key)
         if isinstance(part, dict) and part.get("file"):
-            names.append(part["file"])
+            names += [part["file"], *part.get("leaves", [])]
     return names
 
 

@@ -28,12 +28,12 @@ GROUND_COUNTS = ("stacked_ground_triangles", "paint_rvt_triangles", "paint_geome
 
 def _files(tile: dict) -> list[str]:
     """Every file of the export a tile names: its mesh, its rooms, its lamps/trees/spots, its grass,
-    its street lines."""
+    its street lines, its doors and the leaves they are drawn with."""
     names = [tile["file"]]
-    for key in ("rooms", "extras", "grass", "lines"):
+    for key in ("rooms", "extras", "grass", "lines", "doors"):
         part = tile.get(key)
         if isinstance(part, dict) and part.get("file"):
-            names.append(part["file"])
+            names += [part["file"], *part.get("leaves", [])]
     return names
 
 

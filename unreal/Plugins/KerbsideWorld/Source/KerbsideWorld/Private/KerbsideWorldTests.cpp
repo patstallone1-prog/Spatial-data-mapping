@@ -3,6 +3,7 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
@@ -380,6 +381,53 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     Edge->Tiles = Tiles; Edge->TileCm = 1000.f; Edge->InsideCm = 50.f;
     TestTrue(TEXT("Holds the middle"), Edge->Holds({-500, 1500}));
     TestFalse(TEXT("Not beyond"), Edge->Holds({-1500, 1500}));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideDoorsOpen, "Kerbside.World.Doors",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
+{
+    // Hung whichever way round, a leaf turns into the house (tests/unreal_doors.test.mjs has the
+    // exporter's half of it: its yaw and its swing).
+    FKerbsideDoorLeaf Leaf;
+    Leaf.Hinge = FVector(100.0, 200.0, 30.0); Leaf.Yaw = 90.f; Leaf.Swing = -1.f; Leaf.WidthCm = 90.f; Leaf.Scale = .9f;
+    const FVector2D Into(1.0, 0.0);
+    for (const float ImportYaw : { 0.f, 90.f, -90.f })
+    {
+        // The end of the leaf, as the import lays a glTF point a metre along x.
+        const FVector End = FRotator(0.f, -ImportYaw, 0.f).RotateVector(FVector(100.0, 0.0, 0.0));
+        TestTrue(TEXT("Shut, along the wall"), AKerbsideDoors::LeafAt(Leaf, Into, 0.f, ImportYaw).TransformPosition(End).Equals(FVector(100.0, 290.0, 30.0), .1));
+        TestTrue(TEXT("Open, into the house"), AKerbsideDoors::LeafAt(Leaf, Into, 90.f, ImportYaw).TransformPosition(End).Equals(FVector(190.0, 200.0, 30.0), .1));
+    }
+    FKerbsideDoorLeaf Glass = Leaf;
+    Glass.bSliding = true; Glass.Scale = 1.f;
+    TestTrue(TEXT("A sliding leaf goes along the front"), AKerbsideDoors::LeafAt(Glass, Into, 85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
+
+    TArray<FKerbsideDoor> Doors;
+    for (const FVector& At : { FVector(0, 0, 0), FVector(120, 0, 0), FVector(20, 0, 300) }) { FKerbsideDoor D; D.At = At; Doors.Add(D); }
+    float Cm = 0.f;
+    TestEqual(TEXT("The nearest"), AKerbsideDoors::Nearest(Doors, FVector(80, 0, 10), 250.f, Cm), 1);
+    TestEqual(TEXT("And how far"), Cm, 40.f);
+    TestEqual(TEXT("Not the one overhead"), AKerbsideDoors::Nearest(Doors, FVector(20, 0, 10), 250.f, Cm), 0);
+    TestEqual(TEXT("None in reach"), AKerbsideDoors::Nearest(Doors, FVector(900, 0, 0), 250.f, Cm), int32(INDEX_NONE));
+
+    float Angle = 0.f;
+    for (int32 I = 0; I < 60; ++I) Angle = UKerbsideDoorways::Turn(Angle, true, 1.f / 60.f, UKerbsideDoorways::OpenDegrees, UKerbsideDoorways::DegreesPerSecond);
+    TestEqual(TEXT("Open within a second, and no further"), Angle, UKerbsideDoorways::OpenDegrees);
+    TestEqual(TEXT("Beside the shut leaf"), UKerbsideDoorways::LeafCm(Leaf, 0.f, FVector2D(130.0, 250.0)), 30.f, .1f);
+    TestTrue(TEXT("Clear of it once it is open"), UKerbsideDoorways::LeafCm(Leaf, 90.f, FVector2D(130.0, 250.0)) > 45.f);
+    TestTrue(TEXT("It shuts behind you"), UKerbsideDoorways::ShutsItself(400.f, 3.f));
+    TestFalse(TEXT("Not on you"), UKerbsideDoorways::ShutsItself(100.f, 30.f));
+
+    FKerbsideDoor Home; Home.Kind = TEXT("home"); Home.State = TEXT("opens");
+    TestEqual(TEXT("A home"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Enter — go in")));
+    TestEqual(TEXT("From inside"), UKerbsideDoorways::LineFor(Home, false, true, false), FString(TEXT("Enter — go out")));
+    Home.State = TEXT("no_rooms");
+    TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());
+    TestEqual(TEXT("And says so"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Locked: nobody is in")));
+    Home.State = TEXT("at_grade");
+    TestEqual(TEXT("Its floor a storey up"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("No house interior")));
     return true;
 }
 

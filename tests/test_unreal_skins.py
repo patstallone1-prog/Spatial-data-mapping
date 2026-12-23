@@ -76,7 +76,7 @@ def test_the_lines_leave_the_tile_they_are_laid_over():
     # After the ground layers are settled, so a line under or over another street stays a mesh.
     assert exporter.index("layerTile(buckets, roles, groundLayers);") < exporter.index("const lines = takeLines(buckets);")
     for script in ("merge_exports.py", "upload_world.py"):
-        assert '"grass", "lines")' in (UNREAL / script).read_text()
+        assert '"grass", "lines", "doors")' in (UNREAL / script).read_text()
     assert "KERBSIDE_STREET_SPLINES=0" in (UNREAL / "pack_world.mjs").read_text()
 
 

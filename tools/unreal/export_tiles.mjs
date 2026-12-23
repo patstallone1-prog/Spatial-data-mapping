@@ -24,6 +24,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { cellsOf } from "./cells.mjs";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -422,7 +423,9 @@ async function buildShells(k, only) {
     catch (error) { stats.failed += 1; if (stats.failed < 3) console.warn("shell failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
   }
   stats.seconds = Math.round((performance.now() - t0) / 1000);
-  return { stats, byTile, doors: takeDoors(k, byTile) };
+  // (Not for the downloaded world, which hangs none: they stay in its tiles, as its lane lines do.)
+  const hung = process.env.KERBSIDE_DOORS !== "0" && process.env.KERBSIDE_STREET_SPLINES !== "0";
+  return { stats, byTile, doors: hung ? takeDoors(k, byTile) : new Map() };
 }
 
 //: A mesh's triangles as two geometries on the same vertices: those of ``ranges`` (a leaf's), and
@@ -1107,9 +1110,10 @@ async function main() {
       scene.add(mesh);
     }
     const glb = Buffer.from(await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: DRAWN_MAX_PX }));
-    const file = `doors/leaf_${key}.glb`;
+    // (Its hash in its name: two exports' leaves of one kind are the same to a hair, not to a byte.)
+    const sha256 = createHash("sha256").update(glb).digest("hex"), file = `doors/leaf_${key}_${sha256.slice(0, 8)}.glb`;
     writeFileSync(resolve(OUT, file), glb);
-    const entry = { file, triangles, surfaces, bytes: glb.byteLength, sha256: createHash("sha256").update(glb).digest("hex") };
+    const entry = { file, triangles, surfaces, bytes: glb.byteLength, sha256 };
     leafFiles.set(key, entry);
     return entry;
   }
@@ -1134,7 +1138,7 @@ async function main() {
       basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
     const file = `doors/tile_${key.replace(":", "_")}.json`;
     writeFileSync(resolve(OUT, file), text);
-    return { file, count: doors.length, states, sha256: createHash("sha256").update(text).digest("hex") };
+    return { file, leaves: Object.values(leaves).map((l) => l.file), count: doors.length, states, sha256: createHash("sha256").update(text).digest("hex") };
   }
   async function writeTile(key) {
     const buckets = tiles.get(key);
@@ -1151,7 +1155,7 @@ async function main() {
     let spawn = null;
     for (const [matKey, bucket] of buckets) {
       const { merged, mesh } = drawnBucket(key, matKey, bucket);
-      (bucket.inside ? insideScene : scene).add(mesh);
+      if (bucket.inside) insideScene.add(mesh); else scene.add(...cellsOf(mesh));
       if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }
       if (!spawn && bucket.surface === "road") {
         const positions = merged.getAttribute("position");

@@ -213,6 +213,10 @@ def validate_manifest(path: Path) -> dict:
                 raise ValueError("Rooms path escapes export directory")
             if asset.stat().st_size != rooms["bytes"] or hashlib.sha256(asset.read_bytes()).hexdigest() != rooms["sha256"]:
                 raise ValueError(f"Stale/corrupt rooms: {asset}")
+        if tile.get("doors"):
+            import doors_setup
+            for leaf in doors_setup.tile_doors(tile, path.parent)["leaves"].values():
+                doors_setup.verified(leaf, path.parent)
     return manifest
 
 
@@ -252,8 +256,9 @@ ROOMS_DRAWN_CM = 13000.0
 
 
 def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, yaw: float, streaming, dresser) -> int:
-    """A tile's rooms (its own rooms file): furnished rooms behind the windows, no collision, near
-    detail only (never in a building's far stand-in). Returns the meshes placed."""
+    """A tile's rooms (its own rooms file): furnished rooms behind the windows and the doors, near
+    detail only (never in a building's far stand-in). Their floors, walls and stairs are solid, for
+    whoever goes in; the furniture is not. Returns the meshes placed."""
     rooms = tile.get("rooms")
     if not rooms or not rooms_enabled():
         return 0
@@ -264,6 +269,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.automated = True
     task.replace_existing = False
     task.save = True
+    import doors_setup
     import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
@@ -280,9 +286,10 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         # (Glass and other see-through things are not Nanite's to draw.)
         solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface, name)
                         for name, slot in zip(surfaces, slots, strict=True))
-        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, False):
+        holds = doors_setup.STRUCTURE in surfaces
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, holds):
             raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
-        if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, False):
+        if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, holds):
             raise RuntimeError(f"Room mesh setup failed for {mesh.get_name()}")
         actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
         actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
@@ -291,7 +298,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component = actor.get_component_by_class(unreal.StaticMeshComponent)
         if not component.set_static_mesh(mesh):
             raise RuntimeError(f"Could not attach room mesh {mesh.get_name()}")
-        component.set_collision_profile_name("NoCollision")
+        component.set_collision_profile_name("BlockAll" if holds else "NoCollision")
         component.set_simulate_physics(False)
         component.set_editor_property("receives_decals", False)
         # (The house's walls keep the sun out; a shadow map of every chair behind them, and a
@@ -499,6 +506,9 @@ def main() -> None:
     lighting = lighting_setup.Lighting()
     vegetation = vegetation_setup.Vegetation()
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
+    import doors_setup
+    doors = doors_setup.Doors(manifest, path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw,
+                              {"canonical_surface": canonical_surface, "share_pictures": share_pictures}, streaming, dresser, interiors)
     extras_by_tile = {}
     street_lines: dict = {}
     spawn = None
@@ -612,6 +622,7 @@ def main() -> None:
                                 "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
                                 "model_faces_welded": model_welds})
         room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming, dresser)
+        doors.hang(actors, tile)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n
         grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
@@ -628,7 +639,7 @@ def main() -> None:
             "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
             "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-                         "interiors": interiors.report(), "pictures": pictures, "street_lines": street_lines}}
+                         "interiors": interiors.report(), "doors": doors.report(), "pictures": pictures, "street_lines": street_lines}}
     if phase in ("start", "tiles"):
         streaming.finish(actors)
         if not levels.save_current_level():
@@ -723,7 +734,7 @@ def main() -> None:
               "collision_triangle_audit": collision_audit,
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-              "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
+              "interiors": interiors.report(), "doors": doors.report(), "room_meshes": room_meshes, "downloaded": fetched,
               "pictures": pictures, "street_lines": street_lines, "import_phase": phase, "batches": sections,
               "crowd": crowd, "traffic": traffic, "live_city": live, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),
