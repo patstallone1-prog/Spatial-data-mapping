@@ -144,6 +144,7 @@ private:
     FKerbsideWeatherLook Target;
     float ClockSeconds = 0.f;
     int32 ClockShown = 0;
+    int32 HourSaid = -1;
     float RainClock = 0.f;
     TArray<FVector> DropSeeds;      // x, y in [0,1) and a phase, per streak
     TArray<FTransform> DropTransforms;

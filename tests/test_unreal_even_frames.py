@@ -81,6 +81,17 @@ def test_the_city_has_two_levels_and_the_far_one_is_always_there():
     assert "-SetupHLODs" in command and "-BuildHLODs" in command
 
 
+def test_an_ordinary_frame_is_picked_after_the_loading_and_away_from_the_stops():
+    long, usual = [0.9] * 40, [0.03] * 60
+    at, rows = 0.0, []
+    for took in long + usual[:20] + [0.3] + usual:
+        rows.append(row("GameThread", freezes.FRAME, at, at + took, 0))
+        at += took
+    found = freezes.ordinary(rows, 80)
+    assert found["frames"] == 30 and abs(found["ms"] - 900) < 1
+    assert freezes.ordinary(rows[:10], 80) is None
+
+
 def test_the_far_city_is_made_by_our_own_builders_which_a_mac_has():
     """Unreal's Mesh Approximate is built for Windows alone, and stops the build on a Mac."""
     import streaming_setup as s

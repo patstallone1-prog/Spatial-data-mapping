@@ -191,8 +191,16 @@ void AKerbsideCelestialSky::SyncClock()
     if (ChangedDate) Super::OnConstruction(GetActorTransform());
     const float Hour = Local.GetHour() + Local.GetMinute()/60.f + Local.GetSecond()/3600.f;
     const float Shown = HeldHour >= 0.f ? FMath::Fmod(HeldHour, 24.f) : Hour;
-    SetTimeOfDay(Shown);
+    const bool Set = SetTimeOfDay(Shown);
     ShowDaylight((UTC - Start).GetTotalSeconds() + (Shown - Hour) * 3600.0);
+    // Said when the sky starts and once an hour of its own: the hour asked for, the one the vault
+    // has, and where its sun is, so a sky that has stopped following the clock can be seen to.
+    if (GetWorld() && GetWorld()->IsGameWorld() && int32(Shown) != HourSaid && ClockShown > 3)
+    {
+        HourSaid = int32(Shown);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside sky: %.2f h asked for, %.2f h in the vault (%s), sun %.1f degrees up, %.0f lux, weather %s"),
+            Shown, GetTimeOfDay(), Set ? TEXT("set") : TEXT("NOT set"), SunDegrees(), SunLightIntensity, *Weather.ToString());
+    }
 }
 
 float AKerbsideCelestialSky::SunDegrees() const

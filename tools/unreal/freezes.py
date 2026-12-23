@@ -8,7 +8,8 @@
 trace, with no window, twice: once for how long every frame took, then for everything that ran
 inside the frames that stopped. For each of those it says how long it was, which thread held it up
 and the functions that thread spent it in (their own time, without what they called), and at the
-end the functions that cost the most over all the stops. The same is written to freezes.json.
+end the functions that cost the most over all the stops, and what an ordinary frame is made of
+(thirty in a row of the usual length). The same is written to freezes.json.
 
 Only one Unreal at a time on a 16 GB Mac: run it through tools/dev/heavy_lock.mjs.
 """
@@ -102,6 +103,22 @@ def summary(stops: list[dict], most: int = 15) -> dict:
             "worst_ms": max((s["ms"] for s in stops), default=0), "by_thread": order(by), "functions": order(functions)[:most]}
 
 
+def ordinary(rows, stop_ms: float, run: int = 30) -> dict | None:
+    """The steadiest ``run`` frames in a row after the city has been read in: what the usual rate
+    is made of. Half of them nearest the middle length, none of them a stop."""
+    frames = sorted(((float(r["StartTime"]), float(r["EndTime"])) for r in rows if FRAME in r["TimerName"]))
+    lengths = [(e - s) * 1000 for s, e in frames]
+    if len(frames) < 2 * run:
+        return None
+    middle = sorted(lengths[len(lengths) // 2:])[len(lengths) // 4]
+    best = min((i for i in range(len(frames) // 2, len(frames) - run + 1) if max(lengths[i:i + run]) < stop_ms),
+               key=lambda i: abs(sum(lengths[i:i + run]) / run - middle), default=None)
+    if best is None:
+        return None
+    return {"start": frames[best][0], "end": frames[best + run - 1][1], "frames": run,
+            "ms": (frames[best + run - 1][1] - frames[best][0]) * 1000}
+
+
 def rows_of(path: Path) -> list[dict]:
     with path.open(newline="", encoding="utf-8-sig") as source:
         return list(csv.DictReader(source))
@@ -126,13 +143,22 @@ def read(engine: Path, trace: Path, out: Path, stop_ms: float, most: int) -> dic
     # The first stops are the city being read in, before anyone plays; the worst are looked into.
     worst = sorted(sorted(stops, key=lambda f: -f["ms"])[:most], key=lambda f: f["start"])
     files = [out / f"stop-{i}.csv" for i in range(len(worst))]
-    if worst:
+    usual, usual_csv = ordinary(frames, stop_ms), out / "ordinary.csv"
+    jobs = [*zip(files, worst, strict=True), *([(usual_csv, usual)] if usual else [])]
+    if jobs:
         insights(engine, trace, [f'TimingInsights.ExportTimingEvents "{f}" -columns="{columns}" -threads="GameThread,RenderThread*,RHI*,GPU*" '
-                                 f'-startTime={w["start"]:.6f} -endTime={w["end"]:.6f}' for f, w in zip(files, worst, strict=True)], out / "stops.log")
+                                 f'-startTime={w["start"]:.6f} -endTime={w["end"]:.6f}' for f, w in jobs], out / "stops.log")
     explained = [explain(w, rows_of(f)) for f, w in zip(files, worst, strict=True) if f.is_file()]
+    each = None
+    if usual and usual_csv.is_file():
+        told = explain(usual, rows_of(usual_csv), 30)
+        each = {"frames": usual["frames"], "ms": round(usual["ms"] / usual["frames"], 1),
+                "threads": {name: {"busy_ms": round(t["busy_ms"] / usual["frames"], 2),
+                                   "functions": [[k, round(v / usual["frames"], 2)] for k, v in t["functions"]]}
+                            for name, t in told["threads"].items()}}
     seconds = [float(r["EndTime"]) - float(r["StartTime"]) for r in frames]
     report = {"trace": str(trace), "frames": len(seconds), "stop_ms": stop_ms, "stopped": len(stops),
-              "mean_ms": round(1000 * sum(seconds) / max(1, len(seconds)), 1), "summary": summary(explained), "stops": explained}
+              "mean_ms": round(1000 * sum(seconds) / max(1, len(seconds)), 1), "ordinary": each, "summary": summary(explained), "stops": explained}
     (out / "freezes.json").write_text(json.dumps(report, indent=1) + "\n")
     return report
 
@@ -142,6 +168,12 @@ def tell(report: dict) -> str:
     lines = [f"{report['frames']} frames, {report['mean_ms']} ms each on average; {report['stopped']} longer than {report['stop_ms']:.0f} ms, the worst {s['worst_ms']:.0f} ms."]
     lines += [f"  {b['what']}: {b['stops']} stops, {b['ms']:.0f} ms" for b in s["by_thread"]]
     lines += ["In those stops, the functions that took the most:"] + [f"  {f['ms']:7.1f} ms in {f['stops']} stops  {f['what']}" for f in s["functions"]]
+    if report.get("ordinary"):
+        each = report["ordinary"]
+        lines.append(f"An ordinary frame ({each['ms']} ms, over {each['frames']} in a row):")
+        for name, t in sorted(each["threads"].items(), key=lambda kv: -kv[1]["busy_ms"])[:4]:
+            lines.append(f"  {name}: {t['busy_ms']} ms busy")
+            lines += [f"    {ms:6.2f} ms  {what}" for what, ms in t["functions"][:14]]
     return "\n".join(lines)
 
 
