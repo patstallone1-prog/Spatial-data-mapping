@@ -56,8 +56,8 @@ by itself.
 
 A sidewalk's concrete has the page's own weather (2026-12-23): each square's shade, its stains, gum
 and grime, and its cracks, which are one text in both (`concreteCracks` in module 02, `CRACK_HLSL`
-in `ground_setup.py`; a test holds them the same). About one square in six at its most worn has
-one; its route comes from the square's sides, so a crack goes on over a joint. The squares' place is
+in `ground_setup.py`; a test holds them the same). About one sound square in twenty has
+one and half of the most worn; its route comes from the square's sides, so a crack goes on over a joint. The squares' place is
 two uvs, the place in a block of 32 and the block, because Nanite keeps 14 bits of a uv: as one
 number a joint was 11 cm out. Tiles exported before then need a fresh export and import.
 
