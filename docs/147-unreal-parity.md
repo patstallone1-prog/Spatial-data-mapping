@@ -146,15 +146,20 @@ rewrites only what changed, removes copies that are the same as their original a
 
 ## Going indoors (2026-12-23)
 
-You could not go into any building in Unreal, and there were four reasons, one behind another:
+You could not go into any building in Unreal, and there were five reasons, one behind another:
 
 1. **Every door was a piece of wall.** The exporter merged each tile's door leaves with their
    casings (one surface, `door:wood`), and the import made that mesh solid: 1330 doors welded shut.
-   The wall behind them was cut right through, as the page cuts it; the leaf was what stopped you.
+   A house's wall behind them was cut right through, as the page cuts it; the leaf was what stopped
+   you. A shop's was not: its designed front has the doorway, and 3 cm behind it the building's own
+   wall ran straight across.
 2. **Nothing opened a door.** Enter asked the traffic for a car and did nothing else.
 3. **There was no floor behind it.** The rooms were drawn to be seen through windows
    (`import_rooms`: "no collision"), so past a door you would have fallen on to the hill below.
-4. **Parts of a house could be missing.** A building's rooms are kept to 12,000 triangles, the
+4. **Most shops had no room at all**: only the ones with a fitted interior did (22 of 98). The
+   others' rooms are the living city's, laid out as you come up to them, and the export runs no
+   living city.
+5. **Parts of a house could be missing.** A building's rooms are kept to 12,000 triangles, the
    smallest pieces left out first, and a stair's step is a small piece.
 
 Now:
@@ -165,8 +170,18 @@ Now:
   is taken out of the front by the page's own list of which triangles are which leaf (`doorLeaves`);
   a gate across an entry goes the same way. The casing, steps, recess and wall stay in the tile.
   `doors/tile_x_z.json` says where each hangs, which way it swings and what is behind it.
+- **A shop's wall is cut to its doorway** (`cutDoorway`), its picture's edges kept in step.
+- **Every shop gets the room its trade has on the page** (`tools/unreal/shop_rooms.mjs`): the same
+  plans and fixtures (`planStore`, `planRestaurant`, `storeFixtures`, `restaurantScene`), laid out
+  from the building's outline and its door. Its shelves are bare: the goods on them are thousands of
+  models a shop, the living city's to bring.
+- **A door opens only if you can get in at it.** As a tile is written, a walker the size of the
+  player's is sent in at each door through everything that will be solid (`check_doors.mjs`): it has
+  to come to stand on the rooms' own floor. About one door in twenty stays shut, nearly all because
+  the house's plan has a wall just inside it. A floor laid over the pavement by more than a step (a shop on a hill)
+  gets a ramp nobody sees, 16 to 80 cm; the page sets you down on the floor there.
 - **A door says why it does not open**, as the page does: "Locked: nobody is in" (no rooms),
-  "No house interior" (its floor is a storey over the pavement).
+  "No house interior" (its floor is a storey over the pavement, or nobody could get in).
 - **`AKerbsideDoors`**, one a tile: every shut leaf an instance with a box to walk into, no tick,
   streamed with the tile and part of its far stand-in. **`UKerbsideDoorways`** looks for the door
   nearest you five times a second; Enter opens it. The leaf that moves is taken out of its set and
