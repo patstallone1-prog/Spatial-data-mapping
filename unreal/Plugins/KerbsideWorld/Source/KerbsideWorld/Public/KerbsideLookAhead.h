@@ -36,12 +36,17 @@ public:
     UPROPERTY(Config) float KeepSeconds = 90.f;
     /** Free memory (MB) under which only the way ahead is made ready. */
     UPROPERTY(Config) float SpareMemoryMB = 1500.f;
+    /** And the share of the machine's memory the city itself may have before the same. */
+    UPROPERTY(Config) float MostOfMemory = .7f;
 
     struct FPlace { FVector At = FVector::ZeroVector; float Left = 0.f; };
     /** The places after Dt seconds more with the player at Here: the nearest first. Pure. */
     static void Remember(TArray<FPlace>& Places, const FVector& Here, float Dt, float StepCm, float Keep, int32 Most);
     /** Where a player at At going Velocity (cm/s) will be: never further than Furthest. Pure. */
     static FVector Ahead(const FVector& At, const FVector& Velocity, float Seconds, float Furthest);
+
+    /** Is there room to hold more than the way ahead? bHad: was there, a moment ago. Pure. */
+    static bool HasSpare(float FreeMB, float UsedMB, float TotalMB, float NeedMB, float MostUsed, bool bHad);
 
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void OnWorldBeginPlay(UWorld& World) override;

@@ -382,6 +382,8 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!Controller || ShotsClock < ShotsAfter) return;
     if (!Tour.IsValidIndex(ShotsTaken))
     {
+        // Where the memory went, once, at the end (a file in the project's Saved/Profiling/MemReports).
+        if (GEngine && FParse::Param(FCommandLine::Get(), TEXT("KerbsideMemory")) && !bMemoryTold) { bMemoryTold = true; GEngine->Exec(GetWorld(), TEXT("memreport -full")); }
         if (bShotsQuit && ShotsClock > TourUntil + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
         return;
     }
@@ -410,7 +412,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
     Controller->SetControlRotation(View);
     SinceLook = 0.f; ControlsHintSeconds = 0.f;
-    ForwardHeld = Stop.Walk;
+    TourWalk = Stop.Walk;
     // What the frames cost here, but for the first two seconds (the jump itself).
     if (ShotsClock > TourUntil - Stop.Seconds + 2.f)
     {
@@ -421,7 +423,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         TourGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
     }
     if (ShotsClock < TourUntil) return;
-    ForwardHeld = 0.f;
+    TourWalk = 0.f;
     const float N = FMath::Max(1, TourFrames);
     const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
     UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s"),
@@ -723,7 +725,8 @@ void AKerbsideWalker::KerbsideWind()
     for (TActorIterator<AKerbsideCelestialSky> It(GetWorld()); It; ++It) It->CycleWind();
 }
 
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Value; }
+// (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }
 void AKerbsideWalker::MoveRight(float Value) { RightHeld = Value; }
 void AKerbsideWalker::LookYaw(float Value)
 {

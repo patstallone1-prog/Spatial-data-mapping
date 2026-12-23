@@ -201,6 +201,8 @@ private:
     void LoadTour();
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
+    float TourWalk = 0.f;
+    bool bMemoryTold = false;
     float TourUntil = 0.f, TourTime = 0.f, TourWorst = 0.f;
     int32 TourFrames = 0, TourSlow = 0;
     double TourGame = 0.0, TourRender = 0.0, TourGpu = 0.0;

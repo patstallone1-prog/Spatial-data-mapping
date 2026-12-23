@@ -304,6 +304,9 @@ bool FKerbsideLookAheadTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The nearest first"), Places[0].At.X > Places[1].At.X && Places[1].At.X > Places[2].At.X);
     for (int32 I = 0; I < 100; ++I) UKerbsideLookAhead::Remember(Places, Places[0].At, 1.f, 6000.f, 90.f, 3);
     TestEqual(TEXT("Those left are let go in time"), Places.Num(), 1);
+    TestTrue(TEXT("Room on a machine half used"), UKerbsideLookAhead::HasSpare(5000.f, 8000.f, 16384.f, 1500.f, .7f, false));
+    TestFalse(TEXT("None while the city is on the disk, whatever is free"), UKerbsideLookAhead::HasSpare(5000.f, 21000.f, 16384.f, 1500.f, .7f, true));
+    TestFalse(TEXT("None with little free"), UKerbsideLookAhead::HasSpare(1200.f, 8000.f, 16384.f, 1500.f, .7f, true));
     return true;
 }
 
