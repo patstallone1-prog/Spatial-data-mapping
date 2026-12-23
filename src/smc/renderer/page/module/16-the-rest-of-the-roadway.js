@@ -265,6 +265,8 @@ const roadwayFilled = fillRoadwayToKerbs();
 const islandStats = { islands: 0, shapes: 0, sidesMost: 0, dividers: 0, twinCovered: 0, twinShapes: 0, skirts: 0 };
 //: Every island shape laid, x/z rings: what the living city's lanes keep clear of (people.mjs leftOf).
 const KB_ISLAND_RINGS_LAID = [];
+//: (A var, so module 15 can ask before this has run whether the list is there: kbLaidDividerShapes.)
+var kbRingsListed = true;
 
 //: Whether ``ring`` is a median: lying along the carriageway nearest its middle, between
 //: ISLAND_MEDIAN_WIDTH_M wide and at least ISLAND_MEDIAN_LONG times as long as it is wide.

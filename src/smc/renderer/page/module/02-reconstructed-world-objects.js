@@ -1761,7 +1761,17 @@ NEAR_SURFACE.walkGrid ||= (() => {
     g.lines.push({ key, realm, c: points, left: edges?.left || null, right: edges?.right || null, street: edges?.street || 0, paved: edges?.paved || null, under: Boolean(edges?.under) });
     g.soon();
   };
-  g.soon = () => { if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; g.build(); }, 400); };
+  // (Each build reads every walk there is. While a city's walks were still being laid it was built
+  // again every 0.4 s, a third of the whole load: it waits now for as long as REST builds take, so
+  // it is never more than a small part of the time, however many walks come and however slow the machine.)
+  const REST = 12;
+  g.soon = () => {
+    if (g.timer) return;
+    g.timer = setTimeout(() => {
+      const from = performance.now();
+      g.timer = 0; g.build(); g.build_ms = performance.now() - from;
+    }, Math.min(8000, Math.max(400, (g.build_ms || 0) * REST)));
+  };
   g.forget = (realm) => {
     const before = g.lines.length;
     g.lines = g.lines.filter((l) => l.realm !== realm);
@@ -1889,18 +1899,22 @@ NEAR_SURFACE.walkGrid ||= (() => {
       const dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1e-9;
       const ci0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / cell) - r), ci1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) - x0) / cell) + r);
       const cj0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / cell) - r), cj1 = Math.min(n - 1, Math.floor((Math.max(az, bz) - z0) / cell) + r);
+      const RR = R * R, half = f[12], under = f[13];
       for (let cj = cj0; cj <= cj1; cj += 1) for (let ci = ci0; ci <= ci1; ci += 1) {
         const px = x0 + (ci + 0.5) * cell, pz = z0 + (cj + 0.5) * cell;
-        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / ll));
+        let t = ((px - ax) * dx + (pz - az) * dz) / ll;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = px - ax - dx * t, ez = pz - az - dz * t, dd = ex * ex + ez * ez;
+        if (!(dd <= RR)) continue;
         // (Owned by the walk whose ribbon is nearest -- inside it, nothing -- not whose spine is: the
         // strip by the houses lay nearer another walk's spine and took its squares.)
-        const d0 = Math.hypot(px - ax - dx * t, pz - az - dz * t), d = Math.max(0, d0 - f[12]) + f[13], k = cj * n + ci;
-        if (d0 > R || d >= dist[k]) continue;
+        const d0 = Math.sqrt(dd), d = (d0 > half ? d0 - half : 0) + under, k = cj * n + ci;
+        if (d >= dist[k]) continue;
         dist[k] = d;
         frame[k * 4] = f[4]; frame[k * 4 + 1] = f[5]; frame[k * 4 + 2] = f[6]; frame[k * 4 + 3] = f[7];
         // (A kerb line only near its walk: carried on into a plaza or a corner beyond, it was a lip
         // drawn across the middle of it.)
-        const near = d0 <= f[12] + cell * 0.75;
+        const near = d0 <= half + cell * 0.75;
         kerb[k * 4] = near ? f[8] : 0; kerb[k * 4 + 1] = near ? f[9] : 0; kerb[k * 4 + 2] = near ? f[10] : 0; kerb[k * 4 + 3] = near ? f[11] : 0;
       }
     }
