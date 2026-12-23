@@ -90,3 +90,9 @@ shared by every house and nothing runs per frame.
 - About 1 doorway in 100 in the stored houses, and 7 in 100 in the fitted plans, is not cased: the
   plan's own walls there do not leave a clear pair of sides. They are open and their ends are wrapped.
 - Furniture is not moved for the trim. A piece laid hard against a wall covers its base.
+- The new room light was seen in the real page in one restaurant, at night. By day, and in homes, it
+  has not been looked at yet. `PROXY_LIGHT.indoorRound` at 0 gives the old light.
+- In a city shop whose building is not a rectangle, the building's own inside wall stands in front of
+  the shop's box and hides its base and ceiling bead (seen in one pharmacy).
+- Furniture models that load after a room is laid are still lit as if outdoors, so white chairs look
+  brighter than the walls beside them.
