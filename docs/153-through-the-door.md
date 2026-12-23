@@ -61,7 +61,8 @@ Enter at a door (a house, a flat, a shop, a restaurant, in or out):
 4. **Open** it. Going in, the leaf goes ahead of the hand and you follow it. Coming out, you pull it
    toward you and step back out of its way.
 5. **Walk through.** If the rooms are still loading you stand at the open door until they are in.
-6. **Turn back, take the handle and shut it**, then turn to go on your way.
+6. **Turn back, take the handle and shut it**, then turn to go on your way; going in, a step or two
+   on into the room, so that the view has room behind you.
 
 The walker is never moved except by a step, and a step is stopped by whatever stops anyone. The leaf
 has one angle, and the hand is put on that leaf in the same frame, so they cannot come apart. Every
@@ -86,3 +87,28 @@ frame is worked out from where the walker really is and how much time has gone, 
   never opened. The leaf's own vertices are now turned where they are, so there is nothing more to
   draw and no new material.
 * `tests/through_door.test.mjs`.
+
+## Seen in the real page, and what is left
+
+Seen at midday, at 4 to 14 frames a second, before the last three changes below: in and out at 2031
+Chestnut and at a house, and in and out of a restaurant's room with the front's own drawn door
+swinging; an arrow stopping it part way; and an open door walked through by hand, in and out, at the
+first two. By hand into the restaurant was not shown: the check was spoilt there.
+
+Tested only by the node tests, not yet looked at in the page: the step on into the room; a shut leaf
+stopping the view as soon as it is shut (the view had slipped out through it for a moment); the view
+turning to the side of the door that has room; and a held back arrow no longer setting you walking
+out after you stop half way into a shop's room.
+
+Not looked at: something in the hand, the elbow, sliding doors, doors up a flight of steps, a shop
+front with its own fitted rooms, other players' view of it.
+
+What is left:
+
+* Of 63 designed fronts near Chestnut, 41 have their drawn door in the page's doorway. Nine have no
+  drawn door near, and 13 have one 0.3 to 11 m off.
+  There the doorway works but the drawn door does not swing.
+* In the restaurant's room the view was too close to see the walker. The change above is meant to
+  mend it.
+* The rate the walk clip is played at (`WALK_CLIP_MS`) is a guess: the feet may slide a little.
+* In the headset the old way in is kept.
