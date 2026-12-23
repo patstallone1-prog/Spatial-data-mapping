@@ -650,8 +650,10 @@ export function buildInferredHouse(THREE, house, options = {}) {
     const wells=f.level>0?[...house.stairs.filter(s=>s.from_level===f.level-1),...(house.ramps||[]).filter(s=>s.from_level===f.level-1)].map(s=>s.footprint):[];
     // (Three centimetres in from the outline: on it, its edge lay in the house shell's own wall face,
     // and the two fought along every floor line from the street, docs/101. Still inside the walls.)
+    // (Its hole for the stairs a centimetre wider than the ceiling's under it: cut on one line, the
+    // two edges lay in one plane and fought all round the stairwell.)
     const slabRing=grown(f.footprint,-SLAB_INSET_M);
-    const sub=slab(fg,slabRing,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
+    const sub=slab(fg,slabRing,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells.map(w=>grown(w,.01)));sub.userData={surface:'subfloor',grade:'inferred'};
     for(const [k,room] of f.rooms.entries()) {
       if(room.kind==='stair')continue;
       // (Grown by a little over half the thinnest wall's depth: the finish runs in under the
@@ -711,6 +713,13 @@ export function buildInferredHouse(THREE, house, options = {}) {
     jointSegments=null;storeyWays=[];
     if(exterior) {
       const ring=f.footprint.coordinates[0];
+      // How far an outside wall runs past a corner of the plan: to where its far face meets the
+      // next wall's, by the angle they turn. (Half its depth at every corner: right at a square one;
+      // at any other its end stood out of the next wall's face, a strip down the corner of the room.)
+      const meets=i=>{
+        const n=ring.length-1,p=ring[(i-1+n)%n],c=ring[i%n],q=ring[(i+1)%n],ax=c[0]-p[0],az=c[1]-p[1],bx=q[0]-c[0],bz=q[1]-c[1];
+        return exteriorThickness/2*Math.min(2,Math.tan(Math.abs(Math.atan2(ax*bz-az*bx,ax*bx+az*bz))/2));
+      };
       for(let i=0;i<ring.length-1;i++) {
         const a=ring[i],b=ring[i+1],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);if(length<.01)continue;
         const ux=dx/length,uz=dz/length,top=Math.min(wallHeight,f.height_m-.10),bottom=Math.min(0,...f.rooms.map(r=>(r.elevation_m??f.elevation_m)-f.elevation_m)),cuts=[];
@@ -728,7 +737,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
           if(!holes.some(o=>u>o[0]&&u<o[2]&&v>o[1]&&v<o[3])){
             const room=wallRoom(f,a,b,u),insideLeft=inPolygon(a[0]+ux*u-uz*.2,a[1]+uz*u+ux*.2,f.inside),inner=room?.materials.wall||house.style.walls[0],outer=exteriorColor||house.style.stone;
             const p=[a[0]+ux*xs[x],a[1]+uz*xs[x]],q=[a[0]+ux*xs[x+1],a[1]+uz*xs[x+1]];
-            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner,[x===0?exteriorThickness/2:0,x===xs.length-2?exteriorThickness/2:0]);
+            const firstChild=fg.children.length;wall(fg,p,q,f.elevation_m+ys[y],ys[y+1]-ys[y],insideLeft?[inner,outer]:[outer,inner],exteriorThickness,inner,[x===0?meets(i):0,x===xs.length-2?meets(i+1):0]);
             for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'exterior',edge:i,level:f.level};
           }
         }
