@@ -119,7 +119,11 @@ def test_frame_is_confirmed_after_rendering_and_never_while_paused():
     start = body.index("if (!worldPaused) {")
     rendered = body.index("renderer.render(scene, camera);", start)
     confirm = body.index("if (!ATTACH) markBootRendered();", rendered)
-    assert body[start:confirm].count("}") == 0
+    # Still inside the block that is skipped while paused: it is never closed on the way.
+    depth = 0
+    for at, sign in enumerate(body[start:confirm]):
+        depth += {"{": 1, "}": -1}.get(sign, 0)
+        assert depth > 0 or at < len("if (!worldPaused) {")
 
 
 def test_three_loads_from_the_site_not_a_cached_cdn_stub():
