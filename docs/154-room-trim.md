@@ -53,11 +53,13 @@ There are no door leaves inside any of them, nor in the courthouse, whose frames
 there already. Its holding cell keeps its bars. Walls are cut wherever a doorway is, for walking too.
 You can walk into a supermarket's stock room; shoppers still stay on the shop floor.
 
-Three faults next to the trim went with it:
+Faults next to the trim that went with it:
 
 - Every room's floor stopped five centimetres short of its walls (a wrong sign). It now runs in under
   the baseboard, and two rooms' floors no longer flicker where they meet in a doorway.
 - Round a stairwell the floor's edge and the ceiling's edge lay in one plane and flickered.
+- Rooms were lit by a sky above and almost nothing below, so ceilings were black and walls and trim
+  near it. Most of a room's light now comes from every side (`PROXY_LIGHT.indoorRound`, module 02).
 - Outside walls that meet at an angle other than a square one poked into the room at the corner.
 
 ## Cost
