@@ -175,10 +175,15 @@ Now:
   plans and fixtures (`planStore`, `planRestaurant`, `storeFixtures`, `restaurantScene`), laid out
   from the building's outline and its door. Its shelves are bare: the goods on them are thousands of
   models a shop, the living city's to bring.
+- **The ground stops at a house's walls** (`tools/unreal/house_ground.mjs`). The page draws its yards,
+  paving and hill straight through the houses and hides them by shader once you are inside; here they
+  lay over the floors of 35 of one tile's 39 buildings with rooms. They are cut to 5 cm inside the
+  walls, and in front of a garage up to its door, 28 cm back. (Checked by unit tests and, but for the
+  garages, a replay on an earlier export; not yet seen in Unreal.)
 - **A door opens only if you can get in at it.** As a tile is written, a walker the size of the
   player's is sent in at each door through everything that will be solid (`check_doors.mjs`): it has
-  to come to stand on the rooms' own floor. About one door in twenty stays shut, nearly all because
-  the house's plan has a wall just inside it. A floor laid over the pavement by more than a step (a shop on a hill)
+  to come to stand on the rooms' own floor. Replayed on two tiles, 149 of 174 doors let
+  you in, 13 had no rooms and 12 stay shut, most because the house's plan has a wall just inside. A floor laid over the pavement by more than a step (a shop on a hill)
   gets a ramp nobody sees, 16 to 80 cm; the page sets you down on the floor there.
 - **A door says why it does not open**, as the page does: "Locked: nobody is in" (no rooms),
   "No house interior" (its floor is a storey over the pavement, or nobody could get in).
