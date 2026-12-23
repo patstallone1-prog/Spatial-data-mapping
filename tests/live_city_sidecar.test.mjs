@@ -11,6 +11,7 @@ import { clockOf, fleetTime } from "../docs/city/clock.mjs";
 import { loadCity } from "../server/city/http.mjs";
 import { AREAS, CACHE_SCHEMA, REGION, boxOf, frameOf, loadDistrict } from "../server/live/district.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
+import { OUTSIDE_M, outsideDoor } from "../server/live/home.mjs";
 import { MANIFEST, manifest } from "../server/live/models.mjs";
 import { followParent, inUnreal, playerFrom, processAlive, start, yawFromUe, yawToUe } from "../server/live/serve.mjs";
 import { LIMITS, LiveCity, SIDECAR_DENSITY, START_LONLAT, paintHex, sidecarRules } from "../server/live/sim.mjs";
@@ -221,4 +222,53 @@ test("the sidecar stops when Unreal has gone, and never watches nothing", async 
   there = false;
   await new Promise((done) => setTimeout(done, 40)); assert.equal(stopped, 1, "once");
   clearInterval(timer);
+});
+
+test("whoever walks into you goes round on their feet: nobody slid, put, or walked through you", () => {
+  const spun = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  let ms = T0, met = null, nearest = 9, slid = 0, hops = 0, spins = 0, seen = 0;
+  const city = new LiveCity({ R, district: district(), now: () => ms }), was = new Map();
+  let me = { x: city.player.x, z: city.player.z };
+  for (let i = 0; i < 420; i += 1) {
+    city.setPlayer({ ...me, speed: 0 });
+    const snap = city.step(ms); ms += 100;
+    if (i > 30 && i % 100 === 40) {
+      const w = snap.people.find((p) => p.moving && Math.hypot(p.x - me.x, p.z - me.z) > 6 && Math.hypot(p.x - me.x, p.z - me.z) < 60);
+      if (w) { met = w.id; me = { x: w.x - Math.sin(w.yaw) * 5, z: w.z - Math.cos(w.yaw) * 5 }; }
+    }
+    for (const p of snap.people) {
+      const d = Math.hypot(p.x - me.x, p.z - me.z), q = was.get(p.id);
+      was.set(p.id, p);
+      if (!q || i < 30 || d > 70) continue;
+      if (p.id === met) nearest = Math.min(nearest, d);
+      const m = Math.hypot(p.x - q.x, p.z - q.z);
+      seen += 1;
+      if (m > 0.03 && !p.moving) slid += 1;
+      if (m > 1) hops += 1;
+      if (Math.abs(spun(p.yaw - q.yaw)) > 0.6) spins += 1;
+    }
+  }
+  assert.ok(met && seen > 500, `${seen} steps watched`);
+  assert.ok(nearest > 0.45 && nearest < 5, `passed ${nearest.toFixed(2)} m off`);
+  assert.equal(slid, 0, "their feet go when they do");
+  assert.ok(hops <= seen * 0.002, `${hops} hops in ${seen}`);
+  assert.ok(spins <= seen * 0.002, `${spins} turned at once in ${seen}`);
+});
+
+test("the lights the lamps show: each crossing's phase for sixteen bearings, as the traffic obeys them", () => {
+  const [, snap] = run(3), ues = inUnreal(snap);
+  assert.ok(snap.lights.length > 0, "there are signals on Chestnut and Fillmore");
+  for (const l of snap.lights) assert.match(l.ways, /^[rag]{16}$/);
+  assert.ok(snap.lights.some((l) => l.ways.includes("g") && l.ways.includes("r")), "one street goes while the other waits");
+  assert.ok(Math.abs(ues.lights[0].x - snap.lights[0].x * 100) < 1 && Math.abs(ues.lights[0].y - snap.lights[0].z * 100) < 1);
+  assert.equal(snap.vehicles.filter((v) => v.model === "bike" && !v.parked).length, 0, "no bicycle rides itself");
+});
+
+test("home: right outside the front door, the back to it", () => {
+  // A door in a north-facing front: the way in is south (+z); the street is north (-z).
+  const at = outsideDoor({ x: 10, z: 20, nx: 0, nz: 1 });
+  assert.ok(Math.abs(at.x - 10) < 1e-9 && Math.abs(at.z - (20 - OUTSIDE_M)) < 1e-9);
+  assert.ok(Math.abs(-Math.sin(at.yaw)) < 1e-9 && Math.abs(-Math.cos(at.yaw) - -1) < 1e-9, "facing the street");
+  assert.equal(outsideDoor(null), null);
+  assert.equal(outsideDoor({ x: 1, z: 2 }), null);
 });

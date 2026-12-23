@@ -35,7 +35,7 @@ BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setu
            "interiors_setup.py", "vegetation_setup.py", "cesium_setup.py", "crowd_setup.py", "foliage_setup.py",
            "weather_setup.py", "water_setup.py", "cars_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py",
            "surfaces_setup.py", "live_city_setup.py", "people_setup.py", "street_lines_setup.py", "characters_setup.py",
-           "skins.py", "material_flags.py"]
+           "skins.py", "material_flags.py", "start_place.py"]
 #: Engine plugins the importer and the runtime need; listed in the descriptor, enabled with it.
 NEEDS = ["CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water", "ChaosVehiclesPlugin"]
 SOURCE_SUFFIXES = {".h", ".cpp", ".cs"}

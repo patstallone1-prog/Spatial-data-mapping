@@ -212,7 +212,7 @@ def test_setup_world_dresses_surfaces_and_places_the_live_city():
     text = (ROOT / "tools/unreal/setup_world.py").read_text()
     assert "dresser = surfaces_setup.Surfaces(manifest)" in text and '"surfaces": dresser.report()' in text
     assert "dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])" in text
-    assert "live_city_setup.place_live_city(world_now, import_yaw=yaw)" in text
+    assert "live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=" in text
 
 
 def test_models_are_unpacked_for_unreal():
@@ -301,7 +301,8 @@ def test_signs_are_cut_out_and_one_sided():
 
 def test_people_stand_on_the_ground_not_roofs():
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
-    assert "FVector(At.X, At.Y, Ref + 180.f)" in cpp
+    # Only what was imported to be walked on counts; a roof, an awning or a parked car over them is looked through.
+    assert 'kerbside.traversal:walk_on' in cpp and "FindGround" in cpp and "AddIgnoredActor" in cpp
 
 
 def test_the_import_fetches_the_apps_crowd_from_the_store():

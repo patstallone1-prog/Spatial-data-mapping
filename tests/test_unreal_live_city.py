@@ -141,7 +141,7 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
     assert report["enabled"] and report["world"] == "City_r1"
     assert destroyed == [old] and len(spawned) == 1
     props = spawned[0].props
-    assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 150,
+    assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 200,
                      "visible_radius_cm": 40000.0, "import_yaw": 0.0}
     # Each is one of the actor's UPROPERTYs (Python's names: bLaunchSidecar is launch_sidecar).
     for name in ("SidecarUrl", "bLaunchSidecar", "MaxPeople", "MaxVehicles", "VisibleRadiusCm", "ImportYaw"):
@@ -214,7 +214,7 @@ def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_pl
     includes = re.findall(r'#include "([^"]+)"', SOURCE + HEADER)
     assert "HttpModule.h" in includes and "Interfaces/IHttpRequest.h" in includes and "KerbsideLiveCity.generated.h" in includes
     # Pools capped; people wear the roster with the walker's animation, driven by their speed.
-    assert "MaxPeople = 300" in HEADER and "MaxVehicles = 150" in HEADER
+    assert "MaxPeople = 300" in HEADER and "MaxVehicles = 200" in HEADER
     assert "KerbsideWalker" in SOURCE and "SetAnimInstanceClass" in SOURCE and "SetSkeletalMeshAsset" in SOURCE
     assert "Acceleration = " in SOURCE and "Velocity = NewVelocity" in SOURCE
     # Paint and lights as custom primitive data; the material that reads the paint is the setup's.
@@ -226,8 +226,9 @@ def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_pl
     # The HUD's: wallet, clock, shops.
     for name in ("WalletCents", "OwedCents", "ClockLabel", "GameHour", "bNight", "NearbyShops"):
         assert re.search(rf"UPROPERTY\(BlueprintReadOnly[^)]*\) [^;]*\b{name}\b", HEADER), name
-    # Only these new files: the walker's and the world actors' files are not this change's.
-    assert "KerbsideLiveCity" not in (PLUGIN / "Private/KerbsideWorldActors.cpp").read_text()
+    # The HUD shows them, and the player starts outside their home as the sidecar says it.
+    actors = (PLUGIN / "Private/KerbsideWorldActors.cpp").read_text()
+    assert "It->ClockLabel" in actors and "bHasHome" in actors
 
 
 def test_the_frames_agree_page_metres_to_unreal_centimetres():

@@ -44,7 +44,8 @@ def test_lamps_light_from_dusk_to_dawn_and_the_cpp_uses_the_same_curve(monkeypat
     assert "(OffAbove - SunElevationDegrees) / (OffAbove - FullBelow)" in body and "T * T * (3.f - 2.f * T)" in body
     assert "r.MegaLights.EnableForProject" in source and "SetCastShadows(bShadows)" in source
     assert "IsUsedAsAtmosphereSunLight()" in source
-    assert "r.MegaLights.EnableForProject=True" in (UNREAL / "install_runtime.py").read_text()
+    # (Off: it traces in hardware only, which is off here, so it lit nothing and said so in red.)
+    assert "r.MegaLights.EnableForProject=False" in (UNREAL / "install_runtime.py").read_text()
     assert light.lamp_colour(0xffd9a0) == pytest.approx((1.0, 0xd9 / 255, 0xa0 / 255))
     assert light.to_world_cm(1, 2, 3) == (100, 300, 200)
 
