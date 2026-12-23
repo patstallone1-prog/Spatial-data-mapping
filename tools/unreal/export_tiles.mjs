@@ -698,8 +698,13 @@ async function main() {
   if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build(nearWanted))}`);
   if (process.argv.includes("--windows-only")) {
     const rows = [...wallWindows.sources()].filter((r) => !windowsWanted || windowsWanted.has(`${Math.floor(r.x / TILE_M)}:${Math.floor(r.z / TILE_M)}`));
+    const mouldings = {};      // (triangles in the round, by tile)
+    for (const trim of wallWindows.trim(nearWanted || undefined)) {
+      trim.geometry.computeBoundingBox(); const b = trim.geometry.boundingBox, tile = `${Math.floor((b.min.x + b.max.x) / 2 / TILE_M)}:${Math.floor((b.min.z + b.max.z) / 2 / TILE_M)}`;
+      mouldings[tile] = (mouldings[tile] || 0) + trim.geometry.getIndex().count / 3; trim.geometry.dispose();
+    }
     mkdirSync(OUT, { recursive: true });
-    writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...windowSources(rows), rows }));
+    writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...windowSources(rows), built: wallWindows.stats, mouldings, rows }));
     console.log(JSON.stringify(windowSources(rows), null, 1));
     return;
   }
