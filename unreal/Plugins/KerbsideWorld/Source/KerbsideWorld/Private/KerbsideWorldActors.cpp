@@ -835,6 +835,7 @@ TArray<FString> AKerbsideHUD::ControlLines()
         TEXT("Esc   let the mouse go      Click   take it back"),
         TEXT("1 to 6   say what is offered: a word each, under what they said"),
         TEXT("X   hit what is in front of you"),
+        TEXT("T   your phone: the map, then messages, then what there is to do"),
         TEXT("? or /   this card"),
     };
     Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 4);

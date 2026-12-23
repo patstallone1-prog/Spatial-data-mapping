@@ -493,6 +493,22 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneMap, "Kerbside.World.PhoneMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
+{
+    FVector2D A(-300.0, 0.0), B(50.0, 0.0);
+    TestTrue(TEXT("A street that comes in"), AKerbsidePlay::CutToSquare(A, B, 100.0));
+    TestEqual(TEXT("is cut at the edge"), A.X, -100.0, .001);
+    TestEqual(TEXT("and kept where it ends"), B.X, 50.0, .001);
+    FVector2D C(-300.0, 200.0), D(300.0, 200.0);
+    TestFalse(TEXT("One that goes by is not drawn"), AKerbsidePlay::CutToSquare(C, D, 100.0));
+    FVector2D E(-300.0, -300.0), F(300.0, 300.0);
+    TestTrue(TEXT("One right across"), AKerbsidePlay::CutToSquare(E, F, 100.0));
+    TestEqual(TEXT("has both its ends on the edge"), E.X + F.X, 0.0, .001);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideActs, "Kerbside.World.Acts",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideActs::RunTest(const FString& Parameters)

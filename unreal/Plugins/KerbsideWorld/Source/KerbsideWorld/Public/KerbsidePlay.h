@@ -88,6 +88,9 @@ public:
     TArray<FHint> Hints;
     int32 SoundsPlaying() const { return Steady.Num(); }
 
+    /** A line cut to a square of half-side ``Reach`` about nought; false if none of it is in there. */
+    static bool CutToSquare(FVector2D& A, FVector2D& B, double Reach);
+
 private:
     struct FNote { FString Text; double At = 0.0; };
     struct FPlaying { TWeakObjectPtr<UAudioComponent> Sound; FString File; float Gain = 0.f, Rate = 1.f; FVector At = FVector::ZeroVector; bool bPlaced = false, bSeen = false, bLoop = false; };
@@ -100,6 +103,13 @@ private:
     int32 MomentNumber = 0;
     double MomentAt = 0.0;
     float Health = -1.f;
+
+    /** The phone (server/live/phone.mjs): the page it is at, its rows, and the map's streets and pins. */
+    struct FPhoneRow { FString Text, Sub; bool bStrong = false, bMe = false; };
+    struct FPhonePin { FVector2D At; FString Name, Kind; };
+    struct FPhoneLine { FVector2D A, B; bool bMain = false; };
+    struct FPhone { FString Page, Title; TArray<FPhoneRow> Rows; TArray<FPhoneLine> Lines; TArray<FPhonePin> Pins; double Reach = 26000.0; };
+    FPhone Phone;
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;
@@ -130,6 +140,8 @@ private:
     void ReadVoices(const TSharedPtr<FJsonObject>& Play);
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
+    void ReadPhone(const TSharedPtr<FJsonObject>& Told);
+    void DrawPhone(AHUD* Hud, UFont* Font, float W, float H) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
     void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);

@@ -66,6 +66,7 @@ export function playInUnreal(p) {
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
+    ...(p.phone?.map ? { phone: { ...p.phone, map: { reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
@@ -101,7 +102,7 @@ export class LiveSidecar {
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
-    this.city.play = new LivePlay({ R, live: this.city, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings,
+    this.city.play = new LivePlay({ R, live: this.city, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -140,7 +141,7 @@ export class LiveSidecar {
       if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); this.joined = (await this.economy.ensureJoined()).ok; }
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
-      this.record = player;
+      this.record = player; this.world = world;
       this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && !c.closed).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
