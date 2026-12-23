@@ -244,14 +244,15 @@ export function clearOfGarages(THREE, geometry, toPage, frames, G = GARAGE) {
     if (out.length > start) groups.push([start, out.length - start, part.materialIndex]);
   }
   if (!cut) return null;
+  // (Only the corners still used: the box round it is of what is left.)
+  const to = new Map(), index2 = out.map((i) => { if (!to.has(i)) to.set(i, to.size); return to.get(i); });
   const result = new THREE.BufferGeometry();
   for (const n of names) {
-    const a = geometry.attributes[n], kind = (a.isInterleavedBufferAttribute ? a.data.array : a.array).constructor, array = new kind((P.count + extra) * wide[n]);
-    for (let i = 0; i < P.count; i += 1) array.set(read[n](i), i * wide[n]);
-    array.set(added[n], P.count * wide[n]);
-    result.setAttribute(n, new THREE.BufferAttribute(array, wide[n], a.normalized));
+    const a = geometry.attributes[n], kind = (a.isInterleavedBufferAttribute ? a.data.array : a.array).constructor, w = wide[n], array = new kind(to.size * w);
+    for (const [i, j] of to) for (let k = 0, from = i < P.count ? read[n](i) : null; k < w; k += 1) array[j * w + k] = from ? from[k] : added[n][(i - P.count) * w + k];
+    result.setAttribute(n, new THREE.BufferAttribute(array, w, a.normalized));
   }
-  result.setIndex(out);
+  result.setIndex(index2);
   if (geometry.groups.length) for (const [start, n, material] of groups) result.addGroup(start, n, material);
   return result;
 }

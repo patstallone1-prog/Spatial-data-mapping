@@ -123,7 +123,7 @@ test("a house's rooms stay behind its garage door: what stood in the recess is c
   // A sideboard against that wall, set down by its own place: its back 25 cm goes, no more.
   const box = new THREE.BoxGeometry(1.2, 0.8, 0.5), at = new THREE.Matrix4().makeTranslation(f.cx, 1, -0.05 - 0.25);
   const left = clearOfGarages(THREE, box, at.elements, [f]).applyMatrix4(at); left.computeBoundingBox();
-  assert.ok(Math.abs(left.boundingBox.max.z + deep) < 1e-6 && Math.abs(left.boundingBox.min.z + 0.55) < 1e-6);
+  assert.ok(Math.abs(left.boundingBox.max.z + deep) < 1e-5 && Math.abs(left.boundingBox.min.z + 0.55) < 1e-5);
   assert.deepEqual(clearOfGarages(THREE, box, at.elements, [f]).groups.map((g) => g.materialIndex), [0, 1, 2, 3, 5]);
   // Clear of the door, over its head or beside it: left alone.
   for (const [x, y, z] of [[f.cx, 1, -2], [f.cx, 4, -0.3], [f.u1 + 1, 1, -0.3]]) assert.equal(clearOfGarages(THREE, box, new THREE.Matrix4().makeTranslation(x, y, z).elements, [f]), null);

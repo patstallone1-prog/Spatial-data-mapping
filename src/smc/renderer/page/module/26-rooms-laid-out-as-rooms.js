@@ -1520,6 +1520,7 @@ function clearRoomsOfGarages(entry, group, later = [4000, 15000]) {
     // (A shared model's file stays as it is: this one mesh has a cut copy, its own.)
     if (!o.userData.sharedInteriorAsset) o.geometry.dispose();
     got.userData.garageCut = true; o.geometry = got; n += 1;
+    if (!got.index.count) { o.visible = false; o.userData = { ...o.userData, exportSkip: true }; }   // (all of it stood there)
   });
   for (const ms of later) setTimeout(() => { if (entry.interior?.group === group) clearRoomsOfGarages(entry, group, []); }, ms);
   return n;
