@@ -74,7 +74,7 @@ def archetype(surface: str) -> dict:
 
 
 #: Surfaces drawn from a model rather than built by the page: their fine detail Unreal welds.
-MODEL_SURFACE = re.compile(r"^(furniture:|hero:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|vehicle|car:)")
+MODEL_SURFACE = re.compile(r"^(furniture:|hero:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|garage_surround|vehicle|car:)")
 
 
 def blocks(surface: str) -> bool:

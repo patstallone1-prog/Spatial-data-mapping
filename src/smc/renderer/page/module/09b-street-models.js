@@ -44,14 +44,14 @@ function streetModelNow(model) {
 //: foot -- stands, and the turn about the vertical from its own +x), into ``group``, with
 //: ``surface`` on every batch; ``hide``, the meshes it stands in for, hidden once it is in.
 //: Returns a promise of the meshes added (none on the headset, which keeps the drawn ones).
-function placeStreetModels(model, spots, { group, surface, hide = [], castShadow = false, from = 0, extra = null } = {}) {
+function placeStreetModels(model, spots, { group, surface, hide = [], castShadow = false, from = 0, extra = null, part = null, cell = STREET_MODEL_CELL_M } = {}) {
   if (!spots.length || (typeof HEADSET !== "undefined" && HEADSET)) return Promise.resolve([]);
   return streetModelFile(model).then((gltf) => {
     if (!gltf) return [];
     gltf.scene.updateMatrixWorld(true);
     const cells = new Map();
     for (const spot of spots) {
-      const key = `${Math.floor(spot.x / STREET_MODEL_CELL_M)}:${Math.floor(spot.z / STREET_MODEL_CELL_M)}`;
+      const key = `${Math.floor(spot.x / cell)}:${Math.floor(spot.z / cell)}`;
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(spot);
     }
@@ -60,7 +60,7 @@ function placeStreetModels(model, spots, { group, surface, hide = [], castShadow
     for (const list of cells.values()) {
       let first = true;
       gltf.scene.traverse((node) => {
-        if (!node.isMesh) return;
+        if (!node.isMesh || (part && node.name !== part && node.parent?.name !== part)) return;   // (one variant of a file that holds several)
         const mesh = new THREE.InstancedMesh(node.geometry, node.material, list.length);
         list.forEach((spot, i) => {
           const k = spot.scale || 1;
