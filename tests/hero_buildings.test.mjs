@@ -76,3 +76,10 @@ test("a hero stands turned as its row says, on the ground before its front; Lomb
   assert.ok(beds.min.y < 8 && beds.max.y > 12, "the beds follow the ground");
   assert.equal(groups.mapped3d.children.length, 2, "the plain models are taken away");
 });
+
+test("the Unreal export lets the heroes' models in: a model it does not know never answers", () => {
+  const src = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8");
+  const lets = new RegExp(src.match(/const ROOM_MODEL = \/(.*)\/;/)[1]);
+  assert.ok(lets.test("file:///x/docs/city/models/heroes/sfoctagon.glb") && lets.test("/store/city/models/heroes/sfoctagon-far.glb"));
+  assert.ok(!lets.test("file:///x/docs/city/models/cars/van.glb"));
+});

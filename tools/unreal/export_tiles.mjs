@@ -204,7 +204,7 @@ function modelPictures(url) {
 //: without them the tiles had the page's stand-in boxes where it draws a bench, a litter can, a
 //: meter or a shelter, and nothing at all where it draws only a model -- hydrants, post boxes,
 //: fountains, bollards, phone boxes, news racks, tree grates.)
-const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn)\//;
+const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn|city\/models\/heroes)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
@@ -695,7 +695,9 @@ async function main() {
     return;
   }
   // The hero buildings (module 25d) stand near only round a walker: all of them, near, here.
-  const heroes = await globalThis.kerbsideHeroes?.showAll();
+  // (Not waited for for ever: a model this loader does not know never answers, and an export stood
+  // still on that for forty minutes.)
+  const heroes = await Promise.race([globalThis.kerbsideHeroes?.showAll(), new Promise((_, no) => { setTimeout(() => no(new Error("the hero buildings' models never came")), 300000).unref(); })]);
   if (heroes) console.log(`hero buildings: ${heroes.near} of ${heroes.listed} stand, ${heroes.missing} models missing`);
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
   // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
