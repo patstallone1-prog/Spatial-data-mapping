@@ -150,6 +150,9 @@ RULES = [
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.
     (["tools/spawn-kit/home.mjs", "tools/spawn-kit/pieces/*"], ["tests/city_clean_spawn_1221.test.mjs", "tests/test_spawn_library.py"]),
+    # Hero buildings (docs/162): the converter and the placer, what they wrote, and the list to come.
+    (["tools/spawn-kit/landmark.mjs", "tools/spawn-kit/place_heroes.py", "docs/heroes.json", "docs/city/models/heroes/*", "data/heroes-to-come.json"],
+     ["tests/hero_buildings.test.mjs", "tests/test_hero_buildings.py"]),
     # The live city for Unreal (docs/146): the sidecar runs the page's city in Node, the plugin's C++
     # and the editor script that sets it up are read as text or with a stand-in for ``unreal``.
     (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/live_city_ground.test.mjs", "tests/test_unreal_live_city.py"]),
