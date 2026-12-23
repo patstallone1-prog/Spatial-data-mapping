@@ -669,6 +669,8 @@ const HOUSE_FIXTURE_MATERIALS = {
   blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
   inside: new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.6, metalness: 0 }),   // a window's trim in the room
   camera: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.45, metalness: 0.1 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0x9a7b42, roughness: 0.45, metalness: 0.6 }),
+  mailGreen: new THREE.MeshStandardMaterial({ color: 0x2f4034, roughness: 0.55, metalness: 0.2 }),
   lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
 HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
@@ -737,6 +739,39 @@ function wallBox(a, ux, uz, nx, nz, b, material) {
   if (Math.abs(n + d / 2) < 0.006) { d += WALL_BOX_SINK_M; n += WALL_BOX_SINK_M / 2; }
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.004, b.w), Math.max(0.004, b.h), d), material);
   mesh.position.set(a[0] + ux * b.u + nx * n, b.v, a[1] + uz * b.u + nz * n);
+  mesh.rotation.y = Math.atan2(-nx, -nz);
+  return mesh;
+}
+//: A letter box or a meter as made things: each was one plain box, and beside a door read as a
+//: black square hung on the wall (the owner, 2026-12-23). ``put`` lays one box or disc on the wall
+//: (in the fixture's own frame, metres from its middle; ``out`` from its face to the street).
+function houseBoxParts(b, seed) {
+  const H = HOUSE_FIXTURE_MATERIALS, parts = [], face = b.n - b.d / 2;
+  const put = (u, v, w, h, d, out, material, round = false) => parts.push({ box: { u: b.u + u, v: b.v + v, w, h, d, n: face - out - d / 2 }, material, round });
+  if (b.kind === "mailbox") {
+    const body = [H.dark, H.metal, H.camera, H.mailGreen][(seed >>> 3) % 4], trim = body === H.dark || body === H.mailGreen ? H.brass : H.dark;
+    parts.push({ box: { ...b, h: b.h * 0.8, v: b.v - b.h * 0.1, w: b.w * 0.92 }, material: body });
+    put(0, b.h * 0.36, b.w, 0.05, b.d + 0.025, -b.d, body);                 // the lid, over its front
+    put(0, b.h * 0.24, b.w * 0.62, 0.012, 0.004, 0, trim);                  // the slot
+    put(0, 0, b.w * 0.3, 0.035, 0.004, 0, trim);                            // the name plate
+    for (const s of [-1, 1]) put(s * b.w * 0.28, -b.h * 0.54, 0.014, 0.03, 0.06, -0.08, trim);   // the newspaper hooks
+  } else if (b.kind === "gas_meter") {
+    parts.push({ box: { ...b, h: b.h * 0.6, v: b.v + b.h * 0.14, d: b.d * 0.72, n: b.n + b.d * 0.1 }, material: H.metal });
+    put(0, b.h * 0.2, 0.15, 0.09, 0.02, -b.d * 0.24, H.camera);             // the index, white behind its glass
+    put(0, b.h * 0.2, 0.12, 0.03, 0.004, -b.d * 0.24 + 0.02, H.lens);
+    for (const s of [-1, 1]) put(s * b.w * 0.34, -b.h * 0.33, 0.034, b.h * 0.36, 0.034, -b.d * 0.6, H.vent);     // its pipes, to the ground
+    put(b.w * 0.34, -b.h * 0.2, 0.09, 0.09, 0.08, -b.d * 0.7, H.metal, true);                                    // the regulator
+  } else {
+    parts.push({ box: { ...b, d: b.d * 0.55, n: b.n + b.d * 0.225 }, material: H.metal });
+    put(0, b.h * 0.08, 0.17, 0.17, 0.075, -b.d * 0.45, H.lens, true);       // the round glass of the meter
+    put(0, b.h * 0.08, 0.186, 0.186, 0.02, -b.d * 0.45, H.camera, true);
+    put(0, b.h * 0.08, 0.09, 0.028, 0.004, -b.d * 0.45 + 0.075, H.camera);
+  }
+  return parts;
+}
+function wallDisc(a, ux, uz, nx, nz, b, material) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.d, 14).rotateX(Math.PI / 2), material);
+  mesh.position.set(a[0] + ux * b.u + nx * b.n, b.v, a[1] + uz * b.u + nz * b.n);
   mesh.rotation.y = Math.atan2(-nx, -nz);
   return mesh;
 }
@@ -1207,8 +1242,10 @@ function buildHomeShell(entry) {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, n: b.n - b.d / 2 - 0.003, d: 0.006, w: b.w * 0.5, h: b.w * 0.5, v: b.v + b.h * 0.22 }, HOUSE_FIXTURE_MATERIALS.lens));
         } else if (b.kind === "lamp_arm") {
           group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
+        } else if (["mailbox", "gas_meter", "electric_meter"].includes(b.kind)) {
+          for (const part of houseBoxParts(b, seed)) group.add((part.round ? wallDisc : wallBox)(a, ux, uz, nx, nz, part.box, part.material));
         } else {
-          const mat = b.kind === "mailbox" ? HOUSE_FIXTURE_MATERIALS.dark : b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
+          const mat = b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
             : b.kind === "downspout" ? (trimMaterials.values().next().value || shellFrame) : HOUSE_FIXTURE_MATERIALS.metal;
           group.add(wallBox(a, ux, uz, nx, nz, b, mat));
         }

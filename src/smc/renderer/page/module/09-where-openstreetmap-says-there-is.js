@@ -2545,7 +2545,8 @@ function garagePanel(opening, tint) {
   const bearing = Math.atan2(nx, -nz);
   // Wood, every one: San Francisco's garage doors are panelled wood under their paint, and the
   // two wood designs (4 and 5) are the ones that read as that.
-  const map = garageTextureFor(4 + (opening.s % 2), tint);
+  // (Its stain by where it stands: the same door the same wood every visit, its neighbour's another.)
+  const map = garageTextureFor(4 + (opening.s % 2), tint, Math.abs(Math.round(cx * 7.3 + cy * 13.1)) % GARAGE_WOODS.length);
   // A photographed garage stands as tall as the photograph shows it.
   const height = f.height;
   const mesh = new THREE.Mesh(

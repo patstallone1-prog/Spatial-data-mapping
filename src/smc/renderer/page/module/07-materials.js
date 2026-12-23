@@ -961,7 +961,70 @@ const GARAGE_STYLES = 6;
 //: A roller door's clear height. San Francisco's ground-floor garages sit just under three
 //: metres; the city records the width of every cut but not its height.
 const GARAGE_HEIGHT_M = 2.7;
-const GARAGE_WOODS = ["#8a5a35", "#a46f43", "#6f4a2e", "#b8875a"];
+const GARAGE_WOODS = ["#8a5a35", "#a46f43", "#6f4a2e", "#b8875a", "#5a3d2b"];
+
+//: A wooden garage door's picture: rails and stiles with raised panels between them, each board with
+//: its own tone and grain. It was drawn 128 across (2 cm of door a pixel, a blur from the pavement),
+//: its stain taken from the house's colour, which gave nearly every pale house the same one
+//: (the owner, 2026-12-23). Half a centimetre a pixel now, the stain by the door's own place; the
+//: near shell's raised panels (garageDoorDetail) are cut from the same grid.
+function garageWoodTexture(variant, stain) {
+  const size = 512, [cols, rows] = variant === 4 ? [4, 6] : [2, 4];
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const rgb = [1, 3, 5].map((i) => parseInt(GARAGE_WOODS[stain].slice(i, i + 2), 16));
+  const shade = (k) => `rgb(${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join(",")})`;
+  let seed = 1 + stain * 7919 + variant * 104729;
+  const next = () => random((seed += 1));
+  // One board: its tone, its long fine grain, now and then a darker streak.
+  const board = (x, y, w, h, along) => {
+    const tone = 0.9 + next() * 0.2;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = shade(tone); ctx.fillRect(x, y, w, h);
+    const across = along ? h : w, long = along ? w : h;
+    for (let i = 0; i < across * 0.9; i += 1) {
+      const at = next() * across, bend = (next() - 0.5) * 7, dark = next() < 0.6;
+      ctx.strokeStyle = shade(tone * (dark ? 0.72 + next() * 0.14 : 1.1 + next() * 0.1));
+      ctx.globalAlpha = 0.16 + next() * 0.3; ctx.lineWidth = next() < 0.12 ? 2 : 0.8;
+      ctx.beginPath();
+      if (along) { ctx.moveTo(x, y + at); ctx.bezierCurveTo(x + long * 0.3, y + at + bend, x + long * 0.7, y + at - bend, x + long, y + at + bend * 0.4); }
+      else { ctx.moveTo(x + at, y); ctx.bezierCurveTo(x + at + bend, y + long * 0.3, x + at - bend, y + long * 0.7, x + at + bend * 0.4, y + long); }
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const pw = size / cols, ph = size / rows, rail = 0.09 * Math.min(pw, ph) + 5;
+  for (let r = 0; r < rows; r += 1) {
+    board(0, r * ph, size, ph, true);
+    for (let c = 0; c <= cols; c += 1) board(c * pw - rail, r * ph + rail, 2 * rail, ph - 2 * rail, false);
+    for (let c = 0; c < cols; c += 1) {
+      const x = c * pw + rail, y = r * ph + rail, w = pw - 2 * rail, h = ph - 2 * rail, b = 7;
+      board(x, y, w, h, true);
+      // The panel's bevel: lit along its foot, in shade under the rail over it, as daylight falls.
+      for (const [k, points] of [[0.5, [[x, y], [x + w, y], [x + w - b, y + b], [x + b, y + b]]], [1.22, [[x, y + h], [x + w, y + h], [x + w - b, y + h - b], [x + b, y + h - b]]],
+        [0.72, [[x, y], [x + b, y + b], [x + b, y + h - b], [x, y + h]]], [0.8, [[x + w, y], [x + w - b, y + b], [x + w - b, y + h - b], [x + w, y + h]]]]) {
+        ctx.fillStyle = shade(k); ctx.globalAlpha = 0.62;
+        ctx.beginPath(); points.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 0.75; ctx.strokeStyle = shade(0.36); ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+    }
+    // The joint between two sections of the door.
+    ctx.globalAlpha = 0.8; ctx.fillStyle = shade(0.3); ctx.fillRect(0, r * ph - 1.5, size, 3);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, size - 5, size - 5);
+  // Weather: the foot of the door greyed where the street splashes it.
+  const foot = ctx.createLinearGradient(0, size * 0.82, 0, size);
+  foot.addColorStop(0, "rgba(70,62,54,0)"); foot.addColorStop(1, "rgba(70,62,54,0.34)");
+  ctx.fillStyle = foot; ctx.fillRect(0, size * 0.82, size, size * 0.18);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 
 function garageTexture(variant, base) {
   const size = 128;
@@ -1058,7 +1121,12 @@ function garageTexture(variant, base) {
 //: house's wall now runs to the door's casing and the garage's jambs -- 2026-12-04.)
 
 const GARAGE_CACHE = new Map();
-function garageTextureFor(variant, tint) {
+function garageTextureFor(variant, tint, stain = null) {
+  if (variant >= 4 && stain !== null) {
+    const key = `wood:${variant}:${stain}`;
+    if (!GARAGE_CACHE.has(key)) GARAGE_CACHE.set(key, garageWoodTexture(variant, stain));
+    return GARAGE_CACHE.get(key);
+  }
   // Keyed on the colour quantised to three levels a channel. A door painted the house's exact
   // shade and a door two per cent off it are the same door; twenty-seven buckets times six
   // designs is a few dozen canvases for fourteen thousand garages.

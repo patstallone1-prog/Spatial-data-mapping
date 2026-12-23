@@ -1966,7 +1966,7 @@ float kbWxF(vec2 p) { return kbWxN(p) * 0.62 + kbWxN(p * 2.37 + 7.1) * 0.38; }
 // A mark in a cell of a grid: its middle and size the cell's own, its outline not a circle.
 float kbWxSpot(vec2 p, float cell, float r0, float r1, float share, float px) {
   vec2 g = p / cell, i = floor(g), v = (g - i - 0.2 - 0.6 * vec2(kbWxH(i + 3.1), kbWxH(i + 9.7))) * cell;
-  // (Turned by a number of its own: by ``h``, which every mark drawn has near its top, they were
+  // (Turned by a number of its own: by its share, which every mark drawn has near the top, they were
   // all one three-cornered shape facing one way.)
   float h = kbWxH(i + 21.3), r = mix(r0, r1, kbWxH(i + 5.9)), a = atan(v.y, v.x + 1e-6), t = kbWxH(i + 13.7) * 6.283;
   float d = length(v) * (1.0 + 0.14 * sin(a * 2.0 + t) + 0.1 * sin(a * 3.0 + t * 5.0) + 0.07 * sin(a * 5.0 + t * 9.0));

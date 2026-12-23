@@ -634,6 +634,7 @@ async function main() {
       }
     }
     g.applyMatrix4(matrixWorld);
+    if (material?.userData?.wire === "chainlink") { material = wireLook(material); wireUv(g); }
     // What the page draws from under the road (a gutter's pan, a grate in its dish: its shader
     // gives them the road's own depth) lies flush on it here: Unreal has no such shader, and the
     // asphalt covered all but the pan's outer edge -- a thin white line with a black band inside.
@@ -810,7 +811,7 @@ async function main() {
     const key = tileKey(x, z);
     if (only && !only.has(key)) return null;
     let e = extras.get(key);
-    if (!e) extras.set(key, e = { lamps: [], trees: [], spots: [] });
+    if (!e) extras.set(key, e = { lamps: [], trees: [], spots: [], signals: [] });
     return e;
   };
   const point = new THREE.Vector3();
@@ -878,6 +879,7 @@ async function main() {
         const at = new THREE.Vector3();
         const near = (x, z) => [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([dx, dz]) => only.has(tileKey(x + dx, z + dz)));
         const trunk = String(named).startsWith("tree:"), spot = spotFor(named, catalogue);
+        const lens = /^furniture:signal_lens:([012])$/.exec(String(named))?.[1];
         if (trunk && !o.geometry.boundingBox) o.geometry.computeBoundingBox();
         for (let i = 0; i < o.count; i += 1) {
           o.getMatrixAt(i, m4);
@@ -887,6 +889,7 @@ async function main() {
             if (!near(at.x, at.z)) continue;
           }
           if (trunk || spot) at.setFromMatrixPosition(world);
+          if (lens !== undefined) { const row = signalRecord(world.elements, Number(lens)); extra(world.elements[12], world.elements[14])?.signals.push(row); }
           if (trunk) extra(at.x, at.z)?.trees.push(treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)));
           if (spot) {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
@@ -1048,12 +1051,13 @@ async function main() {
     }
     let extrasEntry = null;
     const found = extras.get(key);
-    if (found && (found.lamps.length || found.trees.length || found.spots.length)) {
+    if (found && (found.lamps.length || found.trees.length || found.spots.length || found.signals.length)) {
       const text = JSON.stringify({ schema: "kerbside.tile_extras/1", units: "glTF metres, y up; yaw degrees about up",
-        lamps: "x, y, z, colour, lumens", trees: "x, base y, z, yaw, height, crown radius, kind", spots: "x, y, z, yaw, archetype, uses", ...found });
+        lamps: "x, y, z, colour, lumens", trees: "x, base y, z, yaw, height, crown radius, kind", spots: "x, y, z, yaw, archetype, uses",
+        signals: "x, y, z, yaw (radians: the lens faces (sin yaw, cos yaw) in x, z), lens (0 red, 1 amber, 2 green)", ...found });
       const file = `extras/${name.replace(/\.glb$/, ".json")}`;
       writeFileSync(resolve(OUT, file), text);
-      extrasEntry = { file, lamps: found.lamps.length, trees: found.trees.length, spots: found.spots.length,
+      extrasEntry = { file, lamps: found.lamps.length, trees: found.trees.length, spots: found.spots.length, signals: found.signals.length,
                       sha256: createHash("sha256").update(text).digest("hex") };
     }
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
@@ -1231,6 +1235,11 @@ function takeLines(buckets) {
   return lines;
 }
 
+//: A traffic light's lens from its instance (module 20 addTrafficSignalHeads): where it is, the way it
+//: faces (its own z, in radians) and which it is. Unreal lights it by the city's phases.
+export function signalRecord(e, lens) {
+  return [+e[12].toFixed(3), +e[13].toFixed(3), +e[14].toFixed(3), +Math.atan2(e[8], e[10]).toFixed(4), lens];
+}
 //: What the page does the first time it draws a thing (mesh.onBeforeRender: its poster fetched), done
 //: for everything that waits on it. Returns how many.
 export function askPictures(scene) {
@@ -1264,6 +1273,43 @@ export function finishOf(material, fallback = { roughness: 0.9, metalness: 0 }) 
     finishes.set(material.uuid, { roughness: Math.max(0.05, rough * (r ?? 0.7)), metalness: metal * (m ?? 0.3) });
   }
   return finishes.get(material.uuid);
+}
+//: Chain link is wires the page's shader works out from where a point is (module 17
+//: chainlinkMaterial): sent as it stood, every such fence was a solid sheet. A picture of the same
+//: wires then, WIRE_REPEAT diamonds a side of WIRE_TILE_M, cut out, laid by the same place in the
+//: world. (A little thicker than the wire's 4.8 mm: a mask keeps only whole pixels.)
+const WIRE_REPEAT = 8, WIRE_TILE_M = WIRE_REPEAT / 14.142, WIRE_PX = 512, WIRE_SHOWN_M = 0.0065;
+const wireLooks = new Map();
+function wireLook(material) {
+  if (!wireLooks.has(material.uuid)) {
+    const canvas = createCanvas(WIRE_PX, WIRE_PX), ctx = canvas.getContext("2d"), step = WIRE_PX / WIRE_REPEAT;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = WIRE_SHOWN_M / WIRE_TILE_M * WIRE_PX;
+    // (Where the page's wires are: at the halves of its spacing.)
+    for (let i = -WIRE_REPEAT; i < WIRE_REPEAT * 2; i += 1) for (const lean of [1, -1]) {
+      const from = (i + 0.5) * step;
+      ctx.beginPath(); ctx.moveTo(from - lean * 8, -8); ctx.lineTo(from + lean * (WIRE_PX + 8), WIRE_PX + 8); ctx.stroke();
+    }
+    const map = new THREE_REAL.Texture(canvas);
+    map.wrapS = map.wrapT = THREE_REAL.RepeatWrapping; map.colorSpace = THREE_REAL.SRGBColorSpace;
+    const look = material.clone(); look.userData = { ...material.userData };
+    look.map = map; look.alphaTest = 0.5; look.transparent = false;
+    wireLooks.set(material.uuid, look);
+  }
+  return wireLooks.get(material.uuid);
+}
+export function wireUv(g) {
+  const p = g.getAttribute("position"), uv = new Float32Array(p.count * 2);
+  for (let t = 0; t + 2 < p.count; t += 3) {
+    const ux = p.getX(t + 1) - p.getX(t), uy = p.getY(t + 1) - p.getY(t), uz = p.getZ(t + 1) - p.getZ(t);
+    const vx = p.getX(t + 2) - p.getX(t), vy = p.getY(t + 2) - p.getY(t), vz = p.getZ(t + 2) - p.getZ(t);
+    let nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, nz) || 1; nx /= len; nz /= len;
+    for (let k = t; k < t + 3; k += 1) { uv[k * 2] = (p.getX(k) * nz - p.getZ(k) * nx) / WIRE_TILE_M; uv[k * 2 + 1] = p.getY(k) / WIRE_TILE_M; }
+    // (Near nought, which is where Unreal's meshes keep a uv finest: a whole number of tiles off.)
+    const du = Math.floor(uv[t * 2]), dv = Math.floor(uv[t * 2 + 1]);
+    for (let k = t; k < t + 3; k += 1) { uv[k * 2] -= du; uv[k * 2 + 1] -= dv; }
+  }
+  g.setAttribute("uv", new THREE_REAL.BufferAttribute(uv, 2));
 }
 //: The picture a material shows, when it has one that was drawn or read (a 1-px stand-in, an
 //: empty texture or a picture never read is none).
