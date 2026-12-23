@@ -130,6 +130,69 @@ test("no wall wears a picture of windows, and the places they stand are still ke
   assert.equal(M29.match(/PAINTED_WALLS\.clear\(\)/g).length, 2, "let go with the region");
 });
 
+//: Module 25b run whole on one made-up building: 12 by 9 m, 9 m high, street to the south (+z).
+const M5 = page("05-near-the-walker-whole-blocks.js");
+async function building({ photo = null, read = null, door = null, shop = null, neighbour = null, skin = false } = {}) {
+  const THREE = await import("../docs/vendor/three-0.160.0/three.module.min.js"), local = [[0, 0], [0, 9], [12, 9], [12, 0], [0, 0]].map(([x, z]) => [x + 100, z + 200]);
+  const way = { osm_id: 7, points: local, _photoWindows: photo }, entry = { way, local, minX: 100, maxX: 112, minZ: 200, maxZ: 209, doors: door ? [door] : [] };
+  const inside = (x, z) => x > 100 && x < 112 && z > 200 && z < 209;
+  const ctx = { THREE, Math, Map, Set, Proxy, Number, String, Object, Float32Array, Uint16Array, Uint32Array, Infinity, performance: { now: () => 0 }, setTimeout: () => {}, way, entry, shop,
+    random: (v) => { const x = Math.sin(v * 12.9898) * 43758.5453; return x - Math.floor(x); }, window: {}, groups: { mapped3d: new THREE.Group() }, root: new THREE.Group(),
+    footprintById: new Map([["7", entry]]), insideFootprint: (e, x, z) => inside(x, z), buildingAt: (x, z) => (inside(x, z) ? way : neighbour && neighbour(x, z) ? { osm_id: 8 } : null),
+    terrainGroundAt: () => 3, entryFloorY: () => 3, DOOR_HEIGHT_M: 2.1, wallPoint: (w) => ({ x: w.x, z: w.z }), HOME_OPENINGS: { buildings: read ? { 7: { walls: read } } : {} },
+    INTERIORS_SETTLED: true, HOME_OPENINGS_SETTLED: true, WINDOW_GLASS: { tint: 0x5c6468, opacity: 0.4, roughness: 0.1, envMapIntensity: 0.7 }, paneGlassTexture: () => null, realGlass: (m) => m, nightWindows: (m) => m,
+    BUILDING_VISUAL_RANGES: new Map(), BATCH_HIDDEN: new Set(), HOME_RENDER: new Map(), footprintGrid: new Map(), FOOTPRINT_CELL: 16, entryDistance: () => 0, frontageFitFor: () => null, MATERIAL_ASSIGNMENTS: {}, homeWindowLayout: () => null };
+  return vm.runInNewContext(`(() => { ${cut(M5, "const PAINTED_WALLS", "const HOME_RENDER")}
+${cut(M7, "let PANE_SINK", "function trimCourse")}
+${cut(M7, "const WINDOW_STYLES", "//: The photographed materials")}
+${cut(M11, "const STOREFRONT_LIGHTS", "function addStorefronts")}
+    const record = windowWallsOf(way, 11, 9), ring = way.points;
+    // Its walls as ExtrudeGeometry leaves them: a bay 4 m, a storey 3 m, standing at 3 m.
+    for (let e = 0; e < 4; e += 1) { const [ax, az] = ring[e], [bx, bz] = ring[e + 1], L = Math.hypot(bx - ax, bz - az), c = [[0, 0], [L, 0], [L, 9], [0, 9]];
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(c.flatMap(([u, v]) => [ax + (bx - ax) * u / L, 3 + v, az + (bz - az) * u / L]), 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(c.flatMap(([u, v]) => [u / 4, v / 3]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+      noteWindowWalls(record, g, [0, 1, 2, 0, 2, 3], ${skin} || (way._photoWindows !== null && e === 1)); }
+    record.shop = shop;
+    ${M25b}
+    window.kerbsideWallWindows.build();
+    return { record, group: builtWindowGroup, stats: builtWindowStats, trim: [...window.kerbsideWallWindows.trim()], sources: [...window.kerbsideWallWindows.sources()], ranges: BUILDING_VISUAL_RANGES }; })()`, ctx);
+}
+const outside = (mesh, reach = 0.11) => {
+  const p = mesh.geometry.getAttribute("position"), n = mesh.geometry.getAttribute("normal"), ix = mesh.geometry.getIndex().array;
+  for (let i = 0; i < p.count; i += 1) { const x = p.getX(i) - 100, z = p.getZ(i) - 200, off = Math.max(-x, x - 12, -z, z - 9); assert.ok(off > 0.005 - 1e-3 && off < reach || off > -1e-3 && reach > 0.1, `${off} m off the walls`); }
+  for (let k = 0; k < ix.length; k += 3) { const [a, b, c] = [0, 1, 2].map((j) => [p.getX(ix[k + j]), p.getY(ix[k + j]), p.getZ(ix[k + j])]), e = b.map((v, i) => v - a[i]), f = c.map((v, i) => v - a[i]);
+    assert.ok((e[1] * f[2] - e[2] * f[1]) * n.getX(ix[k]) + (e[2] * f[0] - e[0] * f[2]) * n.getY(ix[k]) + (e[0] * f[1] - e[1] * f[0]) * n.getZ(ix[k]) > 0, "wound to face out"); }
+};
+
+test("a wall's windows stand out from it, face the street and are two draws, whatever the building", async () => {
+  const { record, group, stats, trim, ranges } = await building();
+  assert.ok(stats.windows >= 30 && stats.laid === stats.windows, `${stats.windows}`);
+  assert.deepEqual([...group.children].map((m) => m.userData.surface), ["window_frame", "window"]);
+  for (const m of group.children) outside(m, 0.05);
+  assert.equal(trim.length, 1); outside(trim[0], 0.11); assert.equal(trim[0].userData.grade, "procedural_not_measured");
+  assert.equal(new Set(record.walls.map((w) => `${Math.round(w.nx)},${Math.round(w.nz)}`)).size, 4, "all four walls");
+  assert.equal(ranges.get("7").length, 2, "put out of sight with their building");
+  assert.ok(stats.triangles / stats.windows < 34, `${stats.triangles / stats.windows} triangles a window`);
+  assert.equal(record.tris, null, "the walls' triangles are let go");
+});
+
+test("measured windows stand where they were measured, and the laid out ones are not on that wall", async () => {
+  const fit = { x: 100, z: 209, tx: 1, tz: 0, nx: 0, nz: 1, lift: 3, list: [{ u: 2, v: 4, w: 1.4, h: 1.7, design: { vertical_bars: [0.5], trim: { colour: "#224466" } } }] };
+  const { record, stats } = await building({ photo: fit }), south = record.walls.filter((w) => w.nz > 0.9);
+  assert.equal(stats.measured, 1); assert.equal(south.length, 1); assert.equal(south[0].grade, "measured");
+  const o = south[0].windows[0]; assert.deepEqual([o.u, o.v, o.w, o.h, o.bars.length, o.frame], [2, 4, 1.4, 1.7, 1, "#224466"]); assert.ok(Math.abs(south[0].z - 209) < 1e-6);
+  const seen = await building({ read: { 1: [[3, 4, 1.2, 1.5, 0.8]] } });
+  assert.equal(seen.stats.read, 1); assert.equal(seen.record.walls.filter((w) => w.nz > 0.9).length, 1); assert.ok(seen.stats.laid > 10);
+});
+
+test("none over a door, none against the next building, none on a glass tower's skin", async () => {
+  const at = (b) => b.record.walls.flatMap((w) => w.windows.map((o) => [w.x + w.ux * (o.u + o.w / 2), w.y + o.v, w.z + w.uz * (o.u + o.w / 2)])), all = at(await building());
+  const [x] = all.find(([, y, z]) => z > 208.9 && y < 5), doored = at(await building({ door: { cx: x, cz: 209, width: 1, nx: 0, nz: -1 } }));
+  assert.ok(doored.length < all.length && !doored.some(([px, y, z]) => z > 208.9 && y < 5 && Math.abs(px - x) < 0.6));
+  assert.ok(!at(await building({ neighbour: (px) => px > 112 })).some(([px]) => px > 111.9));
+  assert.equal(at(await building({ skin: true })).length, 0);
+});
+
 test("the export fails on a painted window, and not on a bare wall or a glass tower's skin", () => {
   const painted = { userData: { style: 3, material: { name: "stucco" } } }, bare = { userData: { style: 0, bare: true, material: { name: "brick" } } };
   assert.ok(paintedWindowPicture(painted) && paintedWindowPicture({ paintedWindows: true, userData: {} }));
