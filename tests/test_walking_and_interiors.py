@@ -89,7 +89,8 @@ class TestWalls:
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
 
-    def test_a_wall_stops_the_walker_and_even_an_open_door_keeps_it_outside(self):
+    def test_a_wall_stops_the_walker_and_an_open_door_with_no_rooms_behind_it_keeps_it_outside(self):
+        # (With rooms behind it an open door is walked through: tests/through_door.test.mjs, docs/153.)
         out = self._run("""
             const res = {};
             moveWalker(0, 5);   // straight at the south wall

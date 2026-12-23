@@ -124,6 +124,7 @@ import { makeDish } from "./dish-models.mjs";
 import { buildSignage, normalizeSignage } from "../interior-lab/signage.mjs";
 import { createFpArms } from "./fp-arms.mjs";
 import { createGripPlay } from "./grip-play.mjs";
+import { createDoorWalk } from "./door-walk.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
 import { carsMeet } from "./impact-motion.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
@@ -5161,20 +5162,23 @@ diffuseColor.rgb *= kbCloth;`);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
     return intoShop(place);
   }
-  function enterShop(place, { asStaff = false } = {}) {
+  //: ``walked``: over the sill on foot (walkIn, walkedInto): the room goes up round you where you are.
+  function enterShop(place, { asStaff = false, walked = false, own = false } = {}) {
+    if (!walked && !own && walkIn(place, asStaff)) return true;
     cueCamera("door");
-    const F = shopFrame(place);
+    const F = walked && nextRoom?.id === String(place.id) ? nextRoom.F : shopFrame(place);
     if (!F) return false;
     if (car.active || transit.ride) return false;
     leaveShop(true);
     // A shop whose building has its interior fitted (the Interior Studio's, or the one inferred for
     // its trade and its space) is walked into as that interior; its staff, at work, get the room
     // their tasks are laid out in.
-    if (!asStaff && !isMyWorkplace(place) && ctx.enterFittedShop?.(place.id)) { notify(`In ${storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop"}. Walk up to whoever is serving and they'll ask what you want; click a chair to sit. Walk out through the door to leave.`); refresh(); return true; }
+    if (!asStaff && !walked && !own && !isMyWorkplace(place) && ctx.enterFittedShop?.(place.id)) { notify(`In ${storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop"}. Walk up to whoever is serving and they'll ask what you want; click a chair to sit. Walk out through the door to leave.`); refresh(); return true; }
     dropShopPreview(String(place.id));   // (the room seen from the street: the same one, built again for you in it)
     shop.place = place; shop.frame = F; shop.staff = asStaff || isMyWorkplace(place) || view.bizAt(place.id)?.owner === self()?.account;
     if(F.restaurant) (district.placeById?.get(place.id) || place).diningFrame=F;
-    shop.room = buildRoom(place, F, !shop.staff && tryOn.sells(place)); globalThis.__kerbsideIndoorLight?.(shop.room); group.add(shop.room);
+    if (nextRoom && walked && nextRoom.F === F) { shop.room = nextRoom.room; shop.room.visible = true; nextRoom = null; } else shop.room = buildRoom(place, F, !shop.staff && tryOn.sells(place));
+    globalThis.__kerbsideIndoorLight?.(shop.room); group.add(shop.room);
     if (F.store && !shop.staff) tryOn.dress(place, F.store, shop.room);
     if (F.store && !shop.staff) floor.room(place, F, F.store, shop.room);
     if (F.store && shop.room?.userData.faced) send("shelf_faced", { place, faced: shop.room.userData.faced }).catch(() => {});
@@ -5186,14 +5190,92 @@ diffuseColor.rgb *= kbCloth;`);
     if (ctx.indoorView) ctx.indoorView(shop.room); else ctx.firstPerson?.(true);
     // A couple of steps in: turned round, the checkout panel by the door is in plain view.
     const start = F.restaurant || F.store ? F.at(.6,(F.restaurant || F.store).doorX) : F.at(Math.max(0.9, Math.min(1.9, F.L.counter - 0.7)), 0);
-    ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(F.I.nx, F.I.nz));   // (facing in)
-    ctx.setPitch?.(-0.06);
+    if (walked) ctx.placeAvatar(me().x, F.y, me().z);
+    else { ctx.placeAvatar(start.x, F.y, start.z, Math.atan2(F.I.nx, F.I.nz)); ctx.setPitch?.(-0.06); }   // (facing in)
     if(F.restaurant) notify(shop.staff ? "Your shift: V for your task. Walk back through the entrance to leave." : "Walk up to the counter and you'll be asked what you'd like; click a chair to sit. Walk back through the entrance to leave.");
     else notify(`In ${storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop"}. ${shop.staff ? "V for your task." : "Walk up to the till and you'll be asked what you're after."} Enter at the door, or walking out, leaves.`);
     refresh();
     return true;
   }
-  function leaveShop(quiet = false) {
+  // ---- through the door, on your own feet (docs/153-through-the-door.md) --------------------------
+  //: Which hands have nothing in them, for the handle: "both", "R", "L" or "none" (an elbow, then).
+  function freeHands() {
+    const p = self(), held = p?.hands && !heldHidden ? grip.holdSides?.() || (["two_hands"].includes(physOf(R, p.hands).hold) ? "both" : "R")
+      : handProduct.mesh ? grip.holdSides?.() || "R" : eatPlay.active ? "R" : null;
+    return held === "both" ? "none" : held === "R" ? "L" : held === "L" ? "R" : "both";
+  }
+  const doorWalk = createDoorWalk({ THREE, ctx, me, free: freeHands, curl: (bone, k) => reachIK.grip(bone, k),
+    // (Both hands full: the elbow nearest it put to the door.)
+    elbow: (k) => { const B = rigBones(); turn(B.rUpper, -1, 0, 0, 0.55 * k); turn(B.rUpper, 0, 0, 1, -0.35 * k); turn(B.spine, 0, 1, 0, 0.25 * k); },
+    stopped: () => Boolean(car.active || car.riding || cycle.active || transit.ride || entry || court.active || police.locked || police.pose || hurt.locked || seated.on || pose.kind || air.up || climbPlay.climbing || pushing.on) });
+  //: The city's own room for the shop you are walking up to: built as you set off, so that it is there
+  //: when the door opens. {id, F, room}
+  let nextRoom = null;
+  function dropNextRoom() { if (nextRoom?.room) disposeRoom(nextRoom.room); nextRoom = null; }
+  //: A step in the doorway of the city's own room: free between the jambs, and the room's floor past it.
+  function doorStepInShop(dx, dz) {
+    const F = shop.frame;
+    if (!F) return ctx.moveWalker(dx, dz);
+    const p = me(), q = F.local(p.x + dx, p.z + dz), plan = F.restaurant || F.store;
+    if (q.u < 0.75 && Math.abs(q.v - (plan?.doorX || 0)) < 0.7) { ctx.placeAvatar(p.x + dx, F.y, p.z + dz); return Math.hypot(dx, dz); }
+    return inRoom(dx, dz) || 0;
+  }
+  const heldNow = () => ctx.heldKeys?.() || null;
+  //: Into a shop by its door: turned to it, up to it, the handle, in, and shut behind you. False where
+  //: that cannot be (no door drawn here, already in): the caller has its own way in.
+  function walkIn(place, asStaff) {
+    if (doorWalk.on) return true;
+    if (shop.place || ctx.firstPersonHeadset?.()) return false;
+    const P = ctx.doorPassage?.(place.id, 14);
+    if (!P) return false;
+    if (P.inside) return ctx.insideFitted?.() === String(place.id) ? throughDoor(P) : false;
+    const names = storesAt(R, place.keys).map((x) => x.name).join(" and ") || place.name || "the shop";
+    // (Its own interior where it has one; the city's room for the rest, and for its staff at work.)
+    const fitted = !asStaff && !isMyWorkplace(place) && Boolean(ctx.showFittedShop?.(place.id)) && P.possible();
+    leaveShop(true);
+    if (!fitted) { dropNextRoom(); const F = shopFrame(place); if (!F) return false; nextRoom = { id: String(place.id), F, room: buildRoom(place, F, !(asStaff || isMyWorkplace(place)) && tryOn.sells(place)) }; nextRoom.room.visible = false; group.add(nextRoom.room); }
+    return doorWalk.start(P, { dir: 1, held: heldNow(), own: !fitted, mover: fitted ? null : doorStepInShop,
+      crossed: () => {
+        if (!fitted) { enterShop(place, { asStaff, walked: true }); return; }
+        cueCamera("door"); notify(`In ${names}. Walk up to whoever is serving and they'll ask what you want; click a chair to sit. Walk out through the door to leave.`); refresh();
+      },
+      done: (why, crossed) => {
+        if (crossed) return;
+        if (why !== "through" && !fitted) openShop = { id: String(place.id), place, asStaff }; else dropNextRoom();
+        // (Its rooms never came: the city's own room for the shop, as before.)
+        if (why === "no rooms") enterShop(place, { asStaff, own: true });
+        else if (why === "blocked") notify("Something is in the way of the door.");
+      } });
+  }
+  //: Out of the city's own room by its door; false where no door is drawn (leaveShop puts you out).
+  function walkOut() {
+    if (doorWalk.on) return true;
+    const place = shop.place, P = place && ctx.doorPassage?.(place.id, 14);
+    if (!P || ctx.firstPersonHeadset?.()) return false;
+    standUp();
+    return doorWalk.start(P, { dir: -1, held: heldNow(), own: true, mover: doorStepInShop,
+      crossed: () => { openShop = { id: String(place.id), place, asStaff: shop.staff }; leaveShop(false, true); },
+      done: (why, crossed) => { if (!crossed && why === "blocked") { notify("Something is in the way of the door."); } } });
+  }
+  //: Through a door of the page's (a house, a flat, a fitted shop): module 24 enterOrLeave asks. Which
+  //: way: out if you are in it, else in. False where the page has to do it its own way.
+  function throughDoor(P) {
+    if (doorWalk.on) return true;
+    if (!P || shop.place || (!P.inside && !P.possible() && !P.ready())) return false;
+    standUp();
+    return doorWalk.start(P, { dir: P.inside ? -1 : 1, held: heldNow(),
+      done: (why, crossed) => { if (!crossed) { if (why === "no rooms") notify("Its rooms have not arrived: try the door again in a moment."); else if (why === "blocked") notify("Something is in the way of the door."); } } });
+  }
+  //: A shop's door left standing open (you stopped half way through it): walked in at by hand, its
+  //: room goes up round you as if you had not stopped.
+  let openShop = null;
+  function walkedInto(id) {
+    if (shop.place || doorWalk.on || openShop?.id !== String(id)) return false;
+    const o = openShop;
+    return enterShop(o.place, { asStaff: o.asStaff, walked: true });
+  }
+  //: ``keep``: out on foot, left where you stand; else put on the pavement in front of the door.
+  function leaveShop(quiet = false, keep = false) {
     if (shop.place) cueCamera("door");
     if (!shop.place) return;
     standUp(); hideClerk(); shopWin?.close();
@@ -5205,7 +5287,7 @@ diffuseColor.rgb *= kbCloth;`);
     ctx.setFloor?.(null); ctx.floorCut?.(null, null);
     ctx.indoorView?.(null);
     if (!shop.was) ctx.firstPerson?.(false);
-    const exit=F.at(-1.6,(F.restaurant || F.store)?.doorX || 0);
+    const exit=keep ? me() : F.at(-1.6,(F.restaurant || F.store)?.doorX || 0);
     ctx.moveAvatarTo(exit.x,exit.z);
     if (side?.kind === "store") closeSide();
     if (!quiet) notify("Back out on the street.");
@@ -5364,6 +5446,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!F) return false;
     // On the shop's floor, whatever the ground under the building is.
     if (!air.up && Math.abs(me().y - ctx.standY - F.y) > 0.05) ctx.placeAvatar(me().x, F.y, me().z);
+    // Coming in at the door, or going out by it: that has the legs, until an arrow takes them back.
+    if (doorWalk.on) { if (held.size && !doorWalk.keepsGoing(held)) doorWalk.cancel(); else if (doorWalk.step(dt)) return true; }
     // A click's errand (over to a product on a shelf, a seat, a spot to set down): walked on the
     // room's own floor plan; an arrow pressed takes the legs back.
     if (reach.t && !held.size) { if (stepReach(dt, inRoom)) return true; }
@@ -5392,7 +5476,16 @@ diffuseColor.rgb *= kbCloth;`);
     const p = me();
     const want = F.local(p.x + dx, p.z + dz);
     const plan0 = F.restaurant || F.store;
-    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) { leaveShop(); return null; }
+    if (want.u < .24 && (!plan0 || Math.abs(want.v-plan0.doorX)<.65)) {
+      // At the door: standing open it is walked out of; shut, you stop and open it (docs/153).
+      const P = ctx.doorPassage?.(shop.place.id, 14);
+      if (P && P.angle > 0.95) {
+        if (want.u < -0.35) { openShop = { id: String(shop.place.id), place: shop.place, asStaff: shop.staff }; leaveShop(false, true); return null; }
+        ctx.placeAvatar(p.x + dx, F.y, p.z + dz); return Math.hypot(dx, dz);
+      }
+      if (P && walkOut()) return null;
+      leaveShop(); return null;
+    }
     const behind = shop.staff || isMyWorkplace(shop.place);
     const was = F.local(p.x, p.z);
     // The counter is in the way, but for its gap at the right-hand end where staff go through.
@@ -6128,7 +6221,8 @@ diffuseColor.rgb *= kbCloth;`);
     heldMesh.quaternion.copy(qAv.invert().multiply(qHand));
     heldMesh.userData.swungFromRest = true;
   }
-  ctx.avatar.userData.afterPose = afterPose;
+  // (The hand on a door goes on last, over what the rest of the body is doing.)
+  ctx.avatar.userData.afterPose = (dt) => { afterPose(dt); if (ctx.avatar.visible) doorWalk.pose(dt || 1 / 60); };
   //: X (or a click): swing what you hold at what is in front -- if it is a thing that swings.
   //: X goes for the nearest thing or person within reach, whichever way you face: you turn to
   //: it, and the blow is aimed at it -- a jab at its height with an empty hand, what you hold
@@ -7830,7 +7924,7 @@ diffuseColor.rgb *= kbCloth;`);
       out.push(...floor.actions(here, faceYaw(), gameHour()));
       out.push(...tryOn.actions(here));
       if (p.hands) out.push(...handActions(p));
-      out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => { standUp(); moveOnce("OpenDoor"); leaveShop(); } });
+      out.push({ id: "leave", label: "Leave by the door", key: "Enter", run: () => { standUp(); if (!walkOut()) { moveOnce("OpenDoor"); leaveShop(); } } });
       return out;
     }
     // Inside a shop's fitted interior (enterShop): buying is from here, and the kitchen to its staff.
@@ -7847,7 +7941,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
       else {
         const work = portalOffer(shopAt);   // (a door with work of its own says so: Enter asks which you are)
-        out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${work ? ", as a customer or to work" : ""}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); intoShop(shopAt); } });
+        out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${work ? ", as a customer or to work" : ""}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { intoShop(shopAt); } });
       }
     } else {
       const garage = nearestBay();
@@ -7894,6 +7988,7 @@ diffuseColor.rgb *= kbCloth;`);
   //: then opens the door in front of you, if there is one.
   function enterKey({ map = false } = {}) {
     if (map) { const door = myGarageHere(); return door ? (garageKey(door), true) : false; }
+    if (doorWalk.on) return true;   // (on your way through a door already)
     if (!self()) return false;
     if (cycle.active) { dismountBicycle(); return true; }
     if (car.active || car.riding) { toggleCar(); return true; }
@@ -7905,10 +8000,13 @@ diffuseColor.rgb *= kbCloth;`);
     if (till) { till.run().then(() => refresh()); return true; }
     if (shop.place) {
       const at = shop.frame.local(me().x, me().z);
-      if (at.u < 2.2) { leaveShop(); return true; }
+      if (at.u < 2.2) { if (!walkOut()) leaveShop(); return true; }
       notify("Walk to the door to leave (Enter there).");
       return true;
     }
+    // In a fitted shop, at its door: out by it.
+    const inId = ctx.insideFitted?.(), P = inId ? ctx.doorPassage?.(inId, 2.4) : null;
+    if (P?.inside && throughDoor(P)) return true;
     const here = [];
     const bus = nearestFare("bus");
     if (bus) here.push({ d: bus.d, run: () => board(bus) });
@@ -12826,7 +12924,7 @@ ${HOMES_CSS}
         return best;
       },
       shops: (reach = 150) => { const at = me(); return (district.places || []).filter((pl) => pl.shops?.length && pl.front && Math.hypot(pl.x - at.x, pl.z - at.z) < reach).map((pl) => ({ id: pl.id, name: pl.name, kind: pl.shops[0], x: pl.x, z: pl.z, d: Math.hypot(pl.x - at.x, pl.z - at.z) })).sort((p, q) => p.d - q.d); },
-      enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl)); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
+      enterFitted: (id) => Boolean(ctx.enterFittedShop?.(id)), enterRoom: (id) => { const pl = (district.places || []).find((q) => String(q.id) === String(id)); return Boolean(pl && pl.front && enterShop(pl, { own: true })); }, room: () => (shop.frame ? { store: Boolean(shop.frame.store), restaurant: Boolean(shop.frame.restaurant), fixtures: (shop.frame.store?.fixtures || []).map((f) => f.role) } : null), inside: () => ctx.insideFitted?.() ?? null,
       walk: (dx, dz) => ctx.moveWalker(dx, dz), holders: () => (ctx.objects?.()?.holdersNear?.() || []).map(({ object, ...h }) => ({ ...h, tipped: Boolean(object.userData.tipped) })),
       picture: (...a) => ctx.pictureFrom?.(...a) ?? null,
       //: Who is taking a blow now (strikePerson: from the fist's contact), and the cars struck on foot.
@@ -12862,7 +12960,8 @@ ${HOMES_CSS}
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
-    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
+    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
+    walkOn: (held) => doorWalk.keepsGoing(held), throughDoor, walkedInto, doorWalk, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.
     hands: {

@@ -1,0 +1,70 @@
+# 153. Through the door
+
+The owner, 2026-12-22: "Add animations for entrance and exit. The player will need to first turn
+towards the door they are going through, then walk through, stopping to open it when within arm's
+length, and finally close the door when inside. If a door is open you should also be able to walk
+the character through; currently there's a glitch that stops you."
+
+## The glitch: why an open door stopped you
+
+Two things in the page know where a building is.
+
+* Its **walls** (`wallSegmentsNear`, module 23): lines, with a gap where a door stands open. These
+  were right.
+* Its **outline**, asked three ways each step: does this step cross it (`firstBuildingCollision`),
+  is the body in it (`walkerFootprintBlocked`), is the walker inside a building they never went into
+  (`keepWalkerOutside`, which puts them back on the pavement). These took the whole outline for
+  solid, doorways too, unless the house was the one *entered*, and only Enter ever set that.
+
+So the wall had a hole in it and the outline did not. Measured in the real page before any change,
+with the door wide open (1.49 rad), no wall within reach and the up arrow held: the walker stopped
+0.38 m short of the door at 2031 Chestnut and 0.36 m short of a house's. The same outline also kept
+you out of the shallow alcoves most Marina doors stand in, so the door itself was out of reach.
+
+You met it often because Enter could leave a door standing open with you outside: it swung the door,
+waited eight seconds for the rooms, gave up, and left the door open.
+
+**The fix** is one rule asked everywhere the outline is asked, `openDoorwayAt` (module 24): the strip
+between the jambs of a door that is open, from just before the wall to just past the leaf, is a way
+through. Only once the leaf is out of the way, and only where there is a room behind it. Stepping
+past the leaf makes the house the one you are in (`passDoorway`), the same as Enter does. An alcove
+is walked into, up to its door. A shut door, the wall beside an open one, and a door with nothing
+behind it are as solid as they were.
+
+A door with no rooms behind it and no shop used to swing open on nothing. It now says it is locked.
+
+## Going through a door
+
+Enter at a door (a house, a flat, a shop, a restaurant, in or out):
+
+1. **Turn** to it, stepping round on the spot, no faster than a person turns.
+2. **Walk** up to arm's length, by the mouth of its alcove or the foot of its steps if it has them.
+3. **Stop and reach** for the handle, with the hand on the handle's side.
+4. **Open** it. Going in, the leaf goes ahead of the hand and you follow it. Coming out, you pull it
+   toward you and step back out of its way.
+5. **Walk through.** If the rooms are still loading you stand at the open door until they are in.
+6. **Turn back, take the handle and shut it**, then turn to go on your way.
+
+The walker is never moved except by a step, and a step is stopped by whatever stops anyone. The leaf
+has one angle, and the hand is put on that leaf in the same frame, so they cannot come apart. Every
+frame is worked out from where the walker really is and how much time has gone, so it is the same at
+4 frames a second as at 60.
+
+* **Something in the hand:** the free hand is used; with both full, an elbow.
+* **An arrow pressed** gives the walker straight back, where they stand. Arrows already down when it
+  starts do not count until let go. The leaf shuts by itself if they are clear of it, or stays open.
+* **Cars, falls, arrests** and anything else that takes the body stop it the same way.
+* **By hand:** an open door can be walked through both ways. It does not shut itself.
+* **No new keys.**
+
+## Where it is
+
+* `docs/city/through-door.mjs`: the sequence, as plain numbers in the door's own frame.
+* `docs/city/door-walk.mjs`: joins it to the walker, the leaf, the view and the arm.
+* `docs/city/view.mjs`: `walkIn`, `walkOut`, `throughDoor`, `walkedInto`; which hands are free.
+* Module 24: `openDoorwayAt`, `passDoorway`, `doorPassage`, and `swingFrontLeaf`.
+* `docs/storefront-renderer.mjs`: notes which of a shop front's vertices are its door
+  (`doorLeaves`). The drawn doors of designed shop fronts were one solid piece with the front and
+  never opened. The leaf's own vertices are now turned where they are, so there is nothing more to
+  draw and no new material.
+* `tests/through_door.test.mjs`.

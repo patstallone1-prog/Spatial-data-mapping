@@ -1920,6 +1920,7 @@ function firstBuildingCollision(fromX, fromZ, toX, toZ) {
           const onEdge = (qx * dz - qz * dx) / denominator;
           if (along < 0 || along > 1 || onEdge < 0 || onEdge > 1) continue;
           if(typeof stairRecessClear === "function" && stairRecessClear(entry,fromX+dx*along,fromZ+dz*along))continue;
+          if (typeof openDoorwayAt === "function" && openDoorwayAt(entry, fromX + dx * along, fromZ + dz * along)) continue;
           if (first === null || along < first) first = along;
         }
       }
@@ -2204,7 +2205,7 @@ function stepAvatar(now) {
   // The city walking you somewhere (over to a thing G picks up) has the legs this frame; an
   // arrow pressed takes them back.
   if (typeof livingCity !== "undefined" && livingCity?.autoWalk) {
-    if (held.size) livingCity.cancelAutoWalk?.();
+    if (held.size && !livingCity.walkOn?.(held)) livingCity.cancelAutoWalk?.();
     else if (livingCity.autoWalk(dt)) { updateAvatarMixer(dt); return; }
   }
   if (!held.size) {
@@ -2241,7 +2242,7 @@ function stepAvatar(now) {
   move.multiplyScalar(surfaceSpeed * dt);
   GPS_LEASH.on = false;   // walking yourself: the walker is yours until R or Reset view
   requestInteriors();
-  // Canonical footprints stay solid for the walker, including when a door is open.
+  // Canonical footprints stay solid for the walker, but for an open door (docs/153).
   const moved = moveWalker(move.x, move.z);
   const lon = midLon + avatar.position.x / metersPerLon;
   const lat = midLat - avatar.position.z / metersPerLat;
