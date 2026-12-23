@@ -696,18 +696,18 @@ async function main() {
   const windowsWanted = ONLY ? new Set(ONLY.split(";")) : null;
   const nearWanted = windowsWanted && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => windowsWanted.has(`${Math.floor((x + i * 60) / TILE_M)}:${Math.floor((z + j * 60) / TILE_M)}`))));
   if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build(nearWanted))}`);
-  if (process.argv.includes("--windows-only")) {
-    const rows = [...wallWindows.sources()].filter((r) => !windowsWanted || windowsWanted.has(`${Math.floor(r.x / TILE_M)}:${Math.floor(r.z / TILE_M)}`));
-    const mouldings = {};      // (triangles in the round, by tile)
+  if (wallWindows) {
+    const tileOf = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`, mouldings = {};      // (triangles in the round, by tile)
+    const rows = [...wallWindows.sources()].filter((r) => !windowsWanted || windowsWanted.has(tileOf(r.x, r.z))), from = windowSources(rows);
     for (const trim of wallWindows.trim(nearWanted || undefined)) {
-      trim.geometry.computeBoundingBox(); const b = trim.geometry.boundingBox, tile = `${Math.floor((b.min.x + b.max.x) / 2 / TILE_M)}:${Math.floor((b.min.z + b.max.z) / 2 / TILE_M)}`;
+      trim.geometry.computeBoundingBox(); const b = trim.geometry.boundingBox, tile = tileOf((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2);
       mouldings[tile] = (mouldings[tile] || 0) + trim.geometry.getIndex().count / 3; trim.geometry.dispose();
     }
     mkdirSync(OUT, { recursive: true });
-    writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...windowSources(rows), built: wallWindows.stats, mouldings, rows }));
-    console.log(JSON.stringify(windowSources(rows), null, 1));
-    return;
+    writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...from, built: wallWindows.stats, mouldings, rows }));
+    console.log(`where the windows are from: ${JSON.stringify(from)}`);
   }
+  if (process.argv.includes("--windows-only")) return;
   // The advertising is asked for the first time a face is drawn (module 19), and nothing is drawn
   // here: every shelter's and billboard's face came to Unreal a blank cream sheet.
   console.log(`advertising faces asked for: ${askPictures(k.scene)}`);

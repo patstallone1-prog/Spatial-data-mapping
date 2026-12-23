@@ -54,8 +54,8 @@ nearest first; let go past 75 m; 14 buildings at most; 2.5 ms a frame. What stan
 is `window_frame`. At its end the export fails if any material still wears a picture of windows
 (`tools/unreal/window_audit.mjs`), and says how much glass and frame it wrote.
 
-`node tools/unreal/export_tiles.mjs --windows-only --no-rooms --only "-7:-2" --out <dir>` cuts nothing and
-writes `windows.json`: for every building, what says where its windows are.
+Every export writes `windows.json` beside its tiles: for every building, what says where its windows are.
+`--windows-only` writes that and cuts nothing.
 
 ## Inside (`insideTrim`, `docs/house-detail.mjs`)
 
