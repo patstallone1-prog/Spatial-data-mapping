@@ -108,6 +108,9 @@ function paintedBox(out, { x, y, z, ux, uz, nx, nz, w, h, d, turn, colour }) {
 //: point of it (x, y, z), the way along (ux, uz) and out (nx, nz), and its windows ({ u, v, w, h, bars,
 //: arched, shop }) in metres from that point.
 const windowGrades = { measured: "reviewed_inferred_visual_parameters", read: "image_on_prior_geometry", laid: "procedural_not_measured" };
+//: The sashes of a window nothing says the bars of: a meeting rail across a tall one, a post up the
+//: middle of a wide one, and a small one a single light.
+const sashBars = (w, h) => [...(h > w * 1.15 && h > 0.9 ? [{ vertical: false, at: 0.5 }] : []), ...(w > 1.45 ? [{ vertical: true, at: 0.5 }] : [])];
 function windowWallsBuilt(record) {
   if (record.walls) return record.walls;
   const { feature, id } = record, walls = record.walls = [], entry = footprintById.get(id), runs = paintedWallRuns(record.tris);
@@ -165,7 +168,7 @@ function windowWallsBuilt(record) {
     if (F && F.nx * nx + F.nz * nz > 0.99 && Math.abs((mx - F.x) * nx + (mz - F.z) * nz) < 0.5) continue;   // (the fit has this wall)
     const out = proud(mx, mz, nx, nz); if (out === null) continue;
     const top = feature._hillLiftM ? feature._hillLiftM + record.height : record.height, wall = { x: a[0] + nx * out, y: entryFloorY(entry), z: a[1] + nz * out, ux, uz, nx, nz, grade: "read" };
-    wall.windows = keep(wall, list.map(([u, v, w, h]) => ({ u, v, w, h, bars: [], arched: false })).filter((o) => o.w > 0.25 && o.h > 0.25 && o.u >= 0.05 && o.u + o.w <= L - 0.05 && wall.y + o.v + o.h < top - 0.1), false);
+    wall.windows = keep(wall, list.map(([u, v, w, h]) => ({ u, v, w, h, bars: sashBars(w, h), arched: false })).filter((o) => o.w > 0.25 && o.h > 0.25 && o.u >= 0.05 && o.u + o.w <= L - 0.05 && wall.y + o.v + o.h < top - 0.1), false);
     if (wall.windows.length) { walls.push(wall); read.push(wall); }
   }
   // A shop's own street floor, glazed round its door (module 11).
@@ -186,7 +189,7 @@ function windowWallsBuilt(record) {
     if (!list.length) continue;
     const wall = { x: w.x, y: w.y, z: w.z, ux: w.ux, uz: w.uz, nx: w.nx, nz: w.nz, grade: "laid" };
     wall.windows = keep(wall, list, true);
-    for (const o of wall.windows) if (w.y + o.v - entryFloorY(entry) > PAINTED_FRAMES.up_m) o.high = true;
+    for (const o of wall.windows) { if (!o.bars.length) o.bars = sashBars(o.w, o.h); if (w.y + o.v - entryFloorY(entry) > PAINTED_FRAMES.up_m) o.high = true; }
     if (wall.windows.length) walls.push(wall);
   }
   return walls;
