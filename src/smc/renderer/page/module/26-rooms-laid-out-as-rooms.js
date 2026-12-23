@@ -1484,7 +1484,7 @@ function buildInterior(entry) {
   group.traverse((o) => { if (o.isMesh) o.renderOrder = entry.homeShell ? 0 : INTERIOR_ORDER; });
   group.userData = { surface: "interior", grade: "inferred", plan: plan.id, source: plan.src,
     attribution: (INTERIORS.sources[plan.src] || {}).attribution, storeys, stretch: [entry.fit[11], entry.fit[12]] };
-  clearRoomsOfGarages(entry, group);
+  if (typeof clearRoomsOfGarages === "function") clearRoomsOfGarages(entry, group);
   interiorGroup.add(group);
   const source = INTERIORS.sources[plan.src] || {};
   const floorSurface = (x, z) => (insideFootprint(entry, x, z) ? floorY : null);

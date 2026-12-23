@@ -1050,8 +1050,8 @@ function requestGeneratedInterior(entry) {
       interior.group = holder;
     }
     entry.interior = interior;
-    clearRoomsOfGarages(entry, interior.group);
     kbRoomsBackdrop(entry);
+    clearRoomsOfGarages(entry, interior.group);
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
   }).catch(error => {
