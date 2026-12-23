@@ -274,3 +274,15 @@ def test_exporter_stand_in_browser_reads_the_world_files_the_page_asks_for():
     source = (UNREAL / "export_tiles.mjs").read_text()
     assert "head: stub()" in source                       # the page appends its loading style to <head>
     assert 'new URL(String(url?.url ?? url), "http://localhost/").pathname' in source
+
+
+def test_a_kerb_is_the_walks_pour_and_only_a_walk_has_squares(monkeypatch):
+    """The page's kerbs and medians are the walk's middle grey over a dark canvas; in Unreal they were the canvas."""
+    ground = module("ground_setup", monkeypatch)
+    made_of = {"9421d7fe": {"near": {"scored": "lip"}}, "f5cfcfb9": {"near": {"scored": "walk"}}, "ac9958cd": {"near": {"kind": "roof-gravel"}}}
+    scored = lambda slot: ground.Ground.scored(types.SimpleNamespace(made_of=made_of), slot)  # noqa: E731
+    assert [scored(f"{s}x") for s in ("kerb__kb9421d7fe", "walk__kbf5cfcfb9", "building__kbac9958cd")] == ["lip", "walk", None]
+    assert "lip" in ground.POURED and "walk" not in ground.POURED
+    canvas = [(c / 255) ** 2.2 for c in (100, 103, 96)]
+    pour = [(0.665 * c) ** 2.2 * 0.74 * 0.93 for c in (1.075, 0.995, 0.85)]   # SQUARES_HLSL's upright faces
+    assert [round(c * g, 2) for c, g in zip(canvas, ground.POUR_GAIN, strict=True)] == pytest.approx([round(p, 2) for p in pour], abs=0.02)

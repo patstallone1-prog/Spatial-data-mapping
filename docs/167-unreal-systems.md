@@ -10,6 +10,7 @@ page's own code, so it is not written twice: the live sidecar runs it, and Unrea
 | Ambulance, paramedics, stretcher, tow truck | `crash-scene.mjs` | the same, and `play.boxes` for doors, stretcher and light bars |
 | A hearing: summons, courtroom, jury, verdict | `court-session.mjs`, `courthouse.mjs` | `/Game/KerbsideRuntime/Court`, stood where the sidecar says |
 | Talking by picked words, phone calls, chatter | `talk-bar.mjs`, `npc-script.json` | `AKerbsidePlay` draws the line and the words; keys 1 to 6 pick one |
+| The phone: map, messages, what there is to do | `server/live/phone.mjs` over the page's streets, threads and tasks | `AKerbsidePlay::DrawPhone`; `T` turns the page, 1 to 6 answer a message |
 | Voices | packs in the store | `GET /voice?n=` gives a line's samples; the jaw follows `mouth` |
 | Sound | `soundscape.mjs`, `sound-levels.mjs` | sound waves imported from the same masters, same gains and fades |
 | Punching, taking a parked car, buses | `hits`, `strike_vehicle`, `board` | `X`, `Enter`, `AKerbsideCar` |
@@ -20,7 +21,7 @@ Money, records, cases and fines are the same economy as before (`server/live/eco
 
 `GET /live?frame=ue` has a `play` part (its fields are at the top of `play.mjs`). What the player
 does goes to `POST /command` as `{"act": …}`: `pick`, `punch`, `car`, `out`, `ride`, `hear`, `self`,
-`room`. Being held is a pose and a place: while `play.you.hold` is set, Unreal's controls are off
+`room`, `phone`. Being held is a pose and a place: while `play.you.hold` is set, Unreal's controls are off
 and the walker stands where the sidecar puts it. `place.n` counts the placings, so one missed answer
 does not move you twice.
 
@@ -48,5 +49,5 @@ node tools/unreal/build_crowd_outfits.mjs build/unreal-crowd/src/<build>/ build/
 
 ## Not in Unreal yet
 
-The map, the phone's screen, the task list, taxis to ride, drivers seen in cars, wheels that turn,
-bus destination signs, and dogs. Texts still arrive, and are answered by the same picked words.
+Drivers seen in cars, wheels that turn, bus destination signs, taxi roof signs, number plates, dogs,
+and being led to an address step by step (the map shows where it is).

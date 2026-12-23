@@ -727,15 +727,15 @@ void AKerbsidePlay::DrawPhone(AHUD* Hud, UFont* Font, float W, float H) const
     // Which of the three pages this is.
     static const TCHAR* Names[] = { TEXT("map"), TEXT("messages"), TEXT("todo") };
     for (int32 I = 0; I < 3; ++I) Hud->DrawRect(Phone.Page == Names[I] ? Blue : FLinearColor(.5f, .52f, .55f), X + Wide * .5f - 24.f + 18.f * I, Y + High - 16.f, 12.f, 4.f);
-    const float Top = Y + 50.f, Room = High - 76.f;
+    const float Top = Y + 50.f, Deep = High - 76.f;
     if (Phone.Page == TEXT("map"))
     {
         // North up, you in the middle, the streets as the cars have them.
         const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
         if (!Pawn) return;
-        const float Side = FMath::Min(Wide - 2.f * Pad, Room), Left = X + (Wide - Side) * .5f, Scale = Side * .5f / Phone.Reach;
-        const FVector2D Me(Pawn->GetActorLocation()), Mid(Left + Side * .5f, Top + Side * .5f);
-        Hud->DrawRect(FLinearColor(.80f, .82f, .79f), Left, Top, Side, Side);
+        const float Side = FMath::Min(Wide - 2.f * Pad, Deep), West = X + (Wide - Side) * .5f, Scale = Side * .5f / Phone.Reach;
+        const FVector2D Me(Pawn->GetActorLocation()), Mid(West + Side * .5f, Top + Side * .5f);
+        Hud->DrawRect(FLinearColor(.80f, .82f, .79f), West, Top, Side, Side);
         for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhoneLine& L : Phone.Lines)
         {
             if (L.bMain != (Pass == 1)) continue;
@@ -758,7 +758,7 @@ void AKerbsidePlay::DrawPhone(AHUD* Hud, UFont* Font, float W, float H) const
             Hud->DrawRect(Colour, S.X - 4.f, S.Y - 4.f, 8.f, 8.f);
             // A name where there is room for one.
             float TextW = 0.f, TextH = 0.f; Hud->GetTextSize(P.Name, TextW, TextH, Font, .85f);
-            const FVector2D T(FMath::Clamp(S.X + 9.f, Left, FMath::Max<double>(Left, Left + Side - TextW - 2.f)), FMath::Clamp(S.Y - TextH * .5f, Top, Top + Side - TextH));
+            const FVector2D T(FMath::Clamp(S.X + 9.f, West, FMath::Max<double>(West, West + Side - TextW - 2.f)), FMath::Clamp(S.Y - TextH * .5f, Top, Top + Side - TextH));
             if (Written.ContainsByPredicate([&](const FVector2D& Q) { return FMath::Abs(Q.Y - T.Y) < TextH && FMath::Abs(Q.X - T.X) < 130.f; })) continue;
             Written.Add(T);
             Hud->DrawText(P.Name, Ink, T.X, T.Y, Font, .85f);
@@ -788,7 +788,7 @@ void AKerbsidePlay::DrawPhone(AHUD* Hud, UFont* Font, float W, float H) const
     {
         const TArray<FString> Lines = Fit(R.Text, 1.f, Wide - 2.f * Pad - 20.f), Subs = Fit(R.Sub, .85f, Wide - 2.f * Pad - 20.f);
         const float Tall = 20.f * Lines.Num() + 17.f * Subs.Num() + 12.f;
-        if (At + Tall > Top + Room) break;
+        if (At + Tall > Top + Deep) break;
         Hud->DrawRect(R.bMe ? FLinearColor(.55f, .72f, 1.f) : R.bStrong ? FLinearColor(.99f, .99f, .99f) : FLinearColor(.86f, .865f, .86f), X + Pad, At, Wide - 2.f * Pad, Tall);
         float Row = At + 6.f;
         for (const FString& Line : Lines) { Hud->DrawText(Line, Ink, X + Pad + 10.f, Row, Font, 1.f); Row += 20.f; }

@@ -226,7 +226,20 @@ function typePriorFor(archetype) {
   return (MATERIAL_ASSIGNMENTS.type_priors || {})[archetype] || null;
 }
 
+//: A skin of glass or metal is a tower's (an office's, a mill's). On anything lower than this the
+//: matcher that fits whole walls has read the windows for the wall: such a building stood as a blank
+//: blue mirror once no window was painted on it. Only the reader that saw it nearly all glass is
+//: believed there; otherwise it is the concrete of a building nothing is known of.
+const SKIN_FROM_M = 15;
 function pickMaterial(seed, height, archetype, facade = null, osmId = null, home = false, feature = null) {
+  const picked = wallReadFor(seed, height, archetype, facade, osmId, home, feature);
+  if (!["glass", "metal"].includes(picked.name) || height >= SKIN_FROM_M || picked.materialBasis === "opus_read_background"
+      || ["industrial", "gas_station"].includes(archetype)) return picked;
+  return { ...MATERIALS.find((m) => m.name === PHOTO_CLASS_TO_MATERIAL[DEFAULT_CLADDING]),
+    ...(home ? { photoLabel: DEFAULT_CLADDING } : {}), materialBasis: "low_building_skin_not_believed" };
+}
+
+function wallReadFor(seed, height, archetype, facade = null, osmId = null, home = false, feature = null) {
   const fit = feature ? frontageFitFor(feature) : null;
   const shopKind = Boolean(typePriorFor(archetype));
   if (shopKind && facade && ["glass", "metal"].includes(facade.m)) facade = null;

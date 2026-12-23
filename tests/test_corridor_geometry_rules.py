@@ -3430,7 +3430,8 @@ def test_a_facade_matched_from_its_photographs_outranks_the_die() -> None:
   wall_bases: { t: "business_type_prior_from_opus_reads" },
   type_priors: { restaurant: { class: "stucco_render", confidence: 0.45, colours: ["#d9d2c3"] } },
 };""")
-    parts += [_extract(name, js) for name in ("typePriorFor", "pickMaterial", "random")]
+    parts += [_extract(name, js) for name in ("typePriorFor", "pickMaterial", "wallReadFor", "random")]
+    parts.insert(0, "const SKIN_FROM_M = 15;")
     parts.append("""
 console.log(JSON.stringify({
   opusRead: pickMaterial(7, 8, "restaurant", { m: "glass", conf: 2 }, 42).name,
@@ -3448,8 +3449,9 @@ console.log(JSON.stringify({
     assert out.returncode == 0, out.stderr
     result = json.loads(out.stdout)
     assert result["believed"] == "brick" and result["doubted"] and result["unknownRender"], result
-    # The photograph outranks the archetype's habits: a glass house is a glass house.
-    assert result["glassOnAHouse"] == "glass", result
+    # The matcher read the windows for the wall: with no window painted on it, a low building of
+    # "glass" was a blank blue mirror. Only a tower's skin is believed (pickMaterial, 2026-12-23).
+    assert result["glassOnAHouse"] == "concrete" and "const SKIN_FROM_M = 15;" in js, result
     # Nothing read off the building: concrete, not a die's throw.
     assert result["nothingRead"] == "concrete", result
     # Opus read the wall apart from its windows: that is the shell, whatever the matcher said.

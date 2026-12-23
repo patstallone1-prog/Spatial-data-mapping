@@ -124,7 +124,7 @@ def test_houses_are_clad_in_material_not_hung_with_photographs() -> None:
     js = _page_js()
     assert "const FACADE_PHOTOS = false;" in js
     assert "if (!FACADE_PHOTOS) return false;" in _extract("photographedEdge", js)
-    pick = _extract("pickMaterial", js)
+    pick = _extract("wallReadFor", js)
     # Nothing read off the building: concrete, from the photographed concrete library.
     assert 'const DEFAULT_CLADDING = "concrete";' in js
     assert "photoLabel: DEFAULT_CLADDING" in pick and "default_concrete_not_inferred" in pick

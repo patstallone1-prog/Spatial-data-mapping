@@ -244,6 +244,13 @@ FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
 ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0))}
+#: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
+#: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is
+#: the canvas. Laid as it came they were less than half as light as the walk, and green under a blue
+#: sky. What the canvas (its mean, 100 103 96) is times to be the walk's upright faces (SQUARES_HLSL);
+#: a kerb's paint is in the corners' colours, over it.
+POURED = ("lip", "median")
+POUR_GAIN = (2.58, 2.04, 1.68)
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
     ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
@@ -915,21 +922,21 @@ class Ground:
         master = self.ground if layer == "ground" else self.paint
         slots = component.get_editor_property("static_mesh").get_editor_property("static_materials") if layer == "ground" else []
         for i, surface in enumerate(surfaces):
-            squares = i < len(slots) and self.in_squares(str(slots[i].get_editor_property("material_slot_name")))
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), squares))
+            scored = self.scored(str(slots[i].get_editor_property("material_slot_name"))) if i < len(slots) else None
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED))
         if layer == "paint":
             component.set_cast_shadow(False)
             component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
         self.counts[f"{layer}_meshes"] += 1
         return layer
 
-    def in_squares(self, slot: str) -> bool:
-        """Whether a slot's uvs are a sidewalk's squares: the page cuts its kind into them
-        (export_tiles.mjs squaresOf, by the same field of its skin)."""
+    def scored(self, slot: str) -> str | None:
+        """How the page finishes a slot's concrete: "walk" cuts it into a sidewalk's squares, and its
+        uvs are those (export_tiles.mjs squaresOf, by the same field of its skin); the POURED are plain."""
         spec = self.made_of.get(skins.split(slot)[1] or "") or {}
-        return (spec.get("near") or {}).get("scored") == "walk"
+        return (spec.get("near") or {}).get("scored")
 
-    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False):
+    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False):
         """The master with the surface's picture and the page's photograph for its kind (one
         instance a master, picture and kind, shared by every tile); the master itself where the
         surface has neither."""
@@ -937,9 +944,10 @@ class Ground:
         photo = self.photos.get(near[0]) if near else None
         if picture is None and photo is None and not squares:
             return master
-        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares)
+        poured = poured and photo is not None
+        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured)
         if key not in self.pictured:
-            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "")
+            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "")
             name = f"MI_{master.get_name()}_{tag}".replace("-", "_")[:120]
             path = f"{FOLDER}/Pictured/{name}"
             mi = _load(path)
@@ -959,7 +967,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(gain, gain, gain, 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(POUR_GAIN if poured else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)

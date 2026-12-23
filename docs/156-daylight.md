@@ -62,3 +62,7 @@ Two faults found on 2026-12-23, both from pictures that looked wrong beside the 
 * **There was no sun.** The clouds' shadow on the ground was at full strength in every weather, and
   under a partly cloudy sky it covered the whole district. It goes by how much of the sky is covered
   (`CloudShade`): a hint of it up to half, all of it when overcast. The moon's the same.
+  **Corrected 2026-12-23:** that was set on `CloudShadowStrength`, which is not the one the ground
+  reads (`CloudShadowOnSurfaceStrength`), so the city still had no sun. Both are set now, and under
+  half cover the clouds cast none. Seen by turning things off one at a time in one run: a line
+  `!console command` in a tour file is put to the console on the way to the next stop.

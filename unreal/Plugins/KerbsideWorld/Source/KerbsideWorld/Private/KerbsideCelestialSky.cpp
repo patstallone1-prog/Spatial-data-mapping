@@ -228,9 +228,13 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
     // one soft shadow over the entire district: no sun in it at any hour, nor any moon.
     const float Shade = CloudShade(Overcast);
     for (UDirectionalLightComponent* Light : {ToRawPtr(SunLightComponent), ToRawPtr(MoonLightComponent)})
-        if (Light && FMath::Abs(Light->CloudShadowStrength - Shade) > .02f)
+        if (Light && FMath::Abs(Light->CloudShadowOnSurfaceStrength - Shade) > .02f)
         {
-            Light->CloudShadowStrength = Shade;
+            // (On the ground is a strength of its own. CloudShadowStrength alone was turned down here
+            // until 2026-12-23, and the city still never had a sunlit wall or a shadow.) Under half
+            // cover there is none worth its cost: the clouds are not drawn from the sun at all.
+            Light->CloudShadowOnSurfaceStrength = Light->CloudShadowOnAtmosphereStrength = Light->CloudShadowStrength = Shade;
+            Light->bCastCloudShadows = Shade > .2f;
             Light->MarkRenderStateDirty();
         }
     if (SunLightComponent)
