@@ -113,7 +113,8 @@ def ensure_layers() -> dict:
             own = not builder.isupper()
             layer.set_editor_property("layer_type", unreal.HLODLayerType.CUSTOM if own else getattr(unreal.HLODLayerType, builder))
             if own:
-                layer.set_editor_property("hlod_builder_class", getattr(unreal, builder).static_class())
+                # (By its path: Python is given no name for a class no blueprint can use.)
+                layer.set_editor_property("hlod_builder_class", unreal.load_class(None, f"/Script/KerbsideWorld.{builder}"))
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
