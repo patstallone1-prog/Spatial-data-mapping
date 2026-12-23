@@ -57,6 +57,9 @@ def lint_owned(path: str) -> bool:
 
 RULES = [
     (["tools/build_city_interior_envelopes.mjs"], ["tests/city_interior_server.test.mjs"]),
+    # Checks run by hand on the real page: the rooms' trim, the walk through a door.
+    (["tools/dev/room-trim/**"], ["tests/room_trim.test.mjs"]),
+    (["tools/dev/door_walk_check.js"], ["tests/through_door.test.mjs"]),
     # Unreal kept up to date with main: the update pass, its batch export, its installer, and the
     # engine finder they share.
     (
