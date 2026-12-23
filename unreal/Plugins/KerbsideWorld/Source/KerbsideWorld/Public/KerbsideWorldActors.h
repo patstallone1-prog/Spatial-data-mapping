@@ -245,7 +245,16 @@ public:
     static TArray<FBox> WallsFor(const TArray<FIntPoint>& Tiles, float TileCm, float InsideCm);
     /** Whether a place is on the map, inside the walls. */
     UFUNCTION(BlueprintPure, Category="Kerbside|Edge") bool Holds(const FVector2D& At) const;
+    /** How far ahead a car going so fast (cm/s) must see the edge to stop short of it, at a firm brake. Pure. */
+    static float StoppingCm(float Speed) { return 450.f + Speed * .3f + Speed * Speed / (2.f * 600.f); }
+    /** Told once you come up to it (the HUD shows the line for a few seconds). */
+    void Say();
+    /** The line to show now, or empty. */
+    FString Line() const;
     virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+private:
+    double SaidAt = -1000.0;
 };
 
 UCLASS()

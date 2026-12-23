@@ -40,6 +40,7 @@ import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, setDrawnNav, drawnNav, drawnNavMap, surveyTurns, setLaneIslands, alongRoute, laneCount, laneOffset, islandAt, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
+import { EDGE, atEdge, cutAtEdge, startFrom } from "./area-edge.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busTrackStats, busesAt, prepareBusTracks, stopsOf } from "./transit.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
@@ -3168,8 +3169,10 @@ diffuseColor.rgb *= kbCloth;`);
     if (steer && b.v > 0.15) b.yaw += steer * dt * Math.min(2.4, 0.7 + 3 / (1 + b.v));
     let dx = -Math.sin(b.yaw) * b.v * dt, dz = -Math.cos(b.yaw) * b.v * dt;
     if (ctx.inArea && !ctx.inArea(b.x + dx * 4, b.z + dz * 4) && ctx.inArea(b.x, b.z)) {
-      b.v = 0; dx = 0; dz = 0;
-      if (performance.now() - cycle.saidEdge > 4000) { cycle.saidEdge = performance.now(); notify(BOUNDARY_MESSAGE); }
+      // The edge of City mode's area: stopped, and off it (docs/161).
+      b.v = 0; cycle.saidEdge = performance.now();
+      dismountBicycle(); notify(BOUNDARY_MESSAGE);
+      return true;
     }
     const x0 = b.x, z0 = b.z, want = Math.hypot(dx, dz);
     const moved = ctx.moveWalker(dx, dz);
@@ -3736,10 +3739,11 @@ diffuseColor.rgb *= kbCloth;`);
     car.yaw = ctl.yaw; car.speed = ctl.v;
     if (step.event === "parked") notify("Parked. Enter to get out.");
     else if (step.event === "stopped") notify(car.light && car.light.light !== "green" && car.light.toLine < 12 ? "Stopped at the line. Up when it is green." : "Stopped.");
-    // City mode's area ends here: the car stops at its edge (not a crash).
+    // City mode's area ends here: the car stops at its edge (not a crash) and you get out of it
+    // (docs/161). It is parked there: get in again and back away from the edge.
     if (ctx.inArea && !ctx.inArea(car.x + dx * 4, car.z + dz * 4) && ctx.inArea(car.x, car.z)) {
       ctl.v = 0; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = 0; dx = 0; dz = 0;
-      if (performance.now() - (car.edgeSaid || 0) > 4000) { car.edgeSaid = performance.now(); notify(BOUNDARY_MESSAGE); }
+      if (performance.now() - (car.edgeSaid || 0) > 4000) { car.edgeSaid = performance.now(); exitCar().then(() => notify(BOUNDARY_MESSAGE)); }
     }
     // The car's own body: it is moved as the walker is (a third of a metre round), and so went
     // through any gap a person fits -- a walk gate, the space between a fence's posts, a fence
@@ -4092,6 +4096,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!car.riding || !party.session) return;
     const driver = party.session.players().find((p) => p.id === car.riding);
     if (!driver?.at || !driver.car?.driving) { car.riding = null; ctx.avatarVisible(true); notify("Your ride has ended."); refresh(); return; }
+    // (Their car stops at the edge of the area, and so does your ride: docs/161.)
+    if (ctx.inArea && atEdge({ x: driver.at.x, z: driver.at.z, yaw: driver.at.yaw ?? 0 }, ctx.inArea, 5)) { car.riding = null; ctx.avatarVisible(true); notify(BOUNDARY_MESSAGE); refresh(); return; }
     ctx.moveAvatarTo(driver.at.x, driver.at.z, true);
   }
 
@@ -4601,8 +4607,8 @@ diffuseColor.rgb *= kbCloth;`);
     const offTo = (x, z) => { ctx.moveAvatarTo(at.x, at.z); if (ctx.moveWalker) ctx.moveWalker(x - at.x, z - at.z); else ctx.moveAvatarTo(x, z); };
     if (v?.pole && Math.hypot(v.pole.x - at.x, v.pole.z - at.z) < 30 && besideOf(at, v.pole).right > 0.5) offTo(v.pole.x, v.pole.z);
     else offTo(at.x + Math.cos(yaw) * out, at.z - Math.sin(yaw) * out);
-    if (ride.vehicle === taxi.id) Object.assign(taxi, { phase: null, route: null, at: null, dest: null });
-    notify(why && r.ok ? why : r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}.` : `Off the bus${v?.stopName ? ` at ${v.stopName}` : ""}.`) : r.error);
+    if (ride.vehicle === taxi.id) taxiGoesBack();
+    notify(why && r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}. ${why}` : why) : r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}.` : `Off the bus${v?.stopName ? ` at ${v.stopName}` : ""}.`) : r.error);
     refresh();
   }
   //: The line a route bus runs (a timetabled trip's id carries its line's key).
@@ -4623,6 +4629,11 @@ diffuseColor.rgb *= kbCloth;`);
         alight(stand, `${edge.name ? `Off the ${v.route} at ${edge.name}. ` : ""}${BOUNDARY_MESSAGE}`);
         return;
       }
+    }
+    // Any other cab, on its own way out of the area: you are put out at the last of it, and it goes on.
+    if (!ride.route && ctx.inArea && v.id !== taxi.id) {
+      if (atEdge(v, ctx.inArea)) { alight(ride.inside || v, BOUNDARY_MESSAGE); return; }
+      ride.inside = { x: v.x, z: v.z, yaw: v.yaw };
     }
     ride.seen = performance.now();
     ride.km += Math.hypot(v.x - ride.x, v.z - ride.z) / 1000;
@@ -4653,7 +4664,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!route) { notify("No taxi can get to you here."); return; }
     if (stop) route = routeOnTo(route, stop);
     taxi.n += 1;
-    Object.assign(taxi, { id: `taxi:${myId}:${taxi.n}`, phase: "coming", route, d: 0, dest, since: performance.now() });
+    // (Where it came from: it goes back there when you are out of it. taxiGoesBack.)
+    Object.assign(taxi, { id: `taxi:${myId}:${taxi.n}`, phase: "coming", route, d: 0, dest, home: route.pts[0], since: performance.now() });
     closeSide();
     const mins = Math.max(1, Math.round(route.length / TL.taxi_speed_ms / 60));
     taxi.warned = false;
@@ -4699,9 +4711,19 @@ diffuseColor.rgb *= kbCloth;`);
     const b = end ? end.from : s?.nearest(d.x, d.z, "drive", 250);
     let route = a !== null && a !== undefined && b !== null && b !== undefined ? s.route(a, b, "drive") : null;
     if (route && end) route = routeOnTo(route, end);
+    // It goes no further than the edge of City mode's area: a trip to beyond it ends there.
+    if (route && ctx.inArea) route = cutAtEdge(route, ctx.inArea) || { pts: [[taxi.at.x, taxi.at.z]], s: [0], length: 0, edge: true };
     taxi.phase = "riding"; taxi.d = 0;
     send("ride_note", { note: "aboard" });
     taxi.route = route || { pts: [[taxi.at.x, taxi.at.z]], s: [0], length: 0 };
+  }
+  //: Your fare over, the cab drives off back where it came from, one of the traffic again, until it
+  //: is there or out of sight; with no way back, it is gone.
+  function taxiGoesBack() {
+    const s = district.streets, from = taxi.at, home = taxi.home;
+    const a = from && s ? s.nearest(from.x, from.z, "drive", 80) : null, b = home && s ? s.nearest(home[0], home[1], "drive", 120) : null;
+    const known = (x) => x !== null && x !== undefined, route = known(a) && known(b) && a !== b ? startFrom(s.route(a, b, "drive"), from) : null;
+    Object.assign(taxi, route ? { phase: "back", route, d: 0, v: 0, dest: null } : { phase: null, route: null, at: null, dest: null });
   }
   function stepTaxi(dt) {
     if (!taxi.phase || !taxi.route) { taxi.at = null; return; }
@@ -4726,6 +4748,7 @@ diffuseColor.rgb *= kbCloth;`);
       taxi.d = Math.min(R0.length, taxi.d + taxi.v * dt);
     }
     const done = taxi.d >= R0.length - 0.05;
+    if (taxi.phase === "back" && (done || (taxi.at && Math.hypot(taxi.at.x - me().x, taxi.at.z - me().z) > EDGE.gone_m))) { Object.assign(taxi, { phase: null, route: null, at: null }); return; }
     const pos = alongRoute(R0, taxi.d, KERB);
     taxi.at = { id: taxi.id, model: "taxi", x: pos.x, z: pos.z, yaw: pos.yaw, speed: done || taxi.phase === "waiting" ? 0 : taxi.v ?? TL.taxi_speed_ms, moving: !done && (taxi.v ?? 1) > 0.2, shade: 0, passes: ghost };
     if (done && taxi.phase === "coming") { taxi.phase = "waiting"; taxi.waitSince = performance.now(); notify(`Your taxi has pulled up: Enter to get in. It waits ${TL.taxi_max_wait_s} s.`); send("ride_note", { note: "here", seconds: TL.taxi_max_wait_s }); }
@@ -4736,7 +4759,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!taxi.warned && limit - waited <= 20) { taxi.warned = true; send("ride_note", { note: "leaving", seconds: Math.max(1, Math.round(limit - waited)) }); }
       if (waited > limit) { Object.assign(taxi, { phase: null, route: null, at: null }); notify("The taxi gave up waiting and left."); send("ride_note", { note: "left" }); }
     }
-    if (done && taxi.phase === "riding" && transit.ride?.vehicle === taxi.id && !taxi.paying) { taxi.paying = true; alight(taxi.at).finally(() => { taxi.paying = false; }); }
+    if (done && taxi.phase === "riding" && transit.ride?.vehicle === taxi.id && !taxi.paying) { taxi.paying = true; alight(taxi.at, R0.edge ? BOUNDARY_MESSAGE : null).finally(() => { taxi.paying = false; }); }
   }
   //: A bus at the stop you stand at waits for you to get on -- so long and no longer
   //: (transit_lines.bus_hold_s): held past its time, it runs that much behind (``busLag``) and
@@ -12289,7 +12312,7 @@ ${HOMES_CSS}
         out.push(h("p", { className: "note", textContent: `The nearest bus stop is ${near.name}, ${Math.round(near.d)} m away (${near.routes.join(", ")}).` }));
       } else out.push(h("p", { className: "note", textContent: "No bus routes run through this district's streets." }));
       out.push(h("h4", { textContent: "A taxi" }));
-      if (taxi.phase) out.push(h("p", { className: "note", textContent: taxi.phase === "coming" ? `On its way to you: ${Math.round(Math.max(0, taxi.route.length - taxi.d))} m off, then to ${taxi.dest.name}.` : `Waiting for you at the kerb, to take you to ${taxi.dest.name}: Enter to get in.` }),
+      if (taxi.phase && taxi.phase !== "back") out.push(h("p", { className: "note", textContent: taxi.phase === "coming" ? `On its way to you: ${Math.round(Math.max(0, taxi.route.length - taxi.d))} m off, then to ${taxi.dest.name}.` : `Waiting for you at the kerb, to take you to ${taxi.dest.name}: Enter to get in.` }),
         h("button", { textContent: "Cancel the taxi", onclick: () => { Object.assign(taxi, { phase: null, route: null, at: null }); drawSide(); } }));
       else {
         const fare = (x, z) => R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * Math.hypot(x - me().x, z - me().z) * 1.3 / 1000);
@@ -12791,7 +12814,7 @@ ${HOMES_CSS}
   }
   //: The taxi you called, for the map: where it is, how long it will be, what it has cost so far.
   function phoneTaxi() {
-    if (!taxi.phase) return null;
+    if (!taxi.phase || taxi.phase === "back") return null;
     const left = taxi.route ? Math.max(0, taxi.route.length - taxi.d) : 0, limit = TL.taxi_max_wait_s + ((world || view)?.rideState?.(myId)?.extend ? 60 : 0);
     const km = transit.ride?.vehicle === taxi.id ? transit.ride.km : 0;
     return { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left, etaS: left / TL.taxi_speed_ms, waitLeft: taxi.phase === "waiting" ? limit - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * km) };

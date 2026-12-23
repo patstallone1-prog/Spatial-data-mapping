@@ -381,6 +381,9 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     Edge->Tiles = Tiles; Edge->TileCm = 1000.f; Edge->InsideCm = 50.f;
     TestTrue(TEXT("Holds the middle"), Edge->Holds({-500, 1500}));
     TestFalse(TEXT("Not beyond"), Edge->Holds({-1500, 1500}));
+    // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
+    TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
+    TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);
     return true;
 }
 

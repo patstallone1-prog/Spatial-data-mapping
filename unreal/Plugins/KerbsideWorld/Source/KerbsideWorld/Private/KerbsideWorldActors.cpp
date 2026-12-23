@@ -802,12 +802,22 @@ void AKerbsideHUD::DrawHUD()
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .82f - 7.f, Wide + 28.f, High + 14.f);
         DrawText(Doorways->Line(), FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .82f, Font, 1.15f);
     }
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    if (const FString Said = Edge ? Edge->Line() : FString(); !Said.IsEmpty())
+    {
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Said, Wide, High, Font, 1.15f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .74f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Said, FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .74f, Font, 1.15f);
+    }
     if (Walker->IsMouseFree())
         DrawText(TEXT("Click in the window to play"), FLinearColor::White, Canvas->ClipX * .5f - 110.f, Canvas->ClipY * .5f, Font, 1.2f);
 }
 
 AKerbsideWorldEdge::AKerbsideWorldEdge()
 {
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = .1f;
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
@@ -834,6 +844,27 @@ bool AKerbsideWorldEdge::Holds(const FVector2D& At) const
     if (!Tiles.Contains(T)) return false;
     for (const FBox& Wall : WallsFor(Tiles, TileCm, InsideCm)) if (Wall.IsInsideXY(FVector(At, 0.0))) return false;
     return true;
+}
+
+void AKerbsideWorldEdge::Say()
+{
+    SaidAt = GetWorld()->GetTimeSeconds();
+}
+
+FString AKerbsideWorldEdge::Line() const
+{
+    return GetWorld()->GetTimeSeconds() - SaidAt < 5.0 ? TEXT("World boundary reached: the city ends here.") : FString();
+}
+
+void AKerbsideWorldEdge::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    // On foot against it: a wall nobody sees says what it is. (In a car: AKerbsideTraffic::StopAtEdge.)
+    const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+    const AKerbsideWalker* Walker = Player ? Cast<AKerbsideWalker>(Player->GetPawn()) : nullptr;
+    if (!Walker || !Tiles.Num()) return;
+    const FVector2D At(Walker->GetActorLocation()), Way(Walker->GetLastMovementInputVector());
+    if (!Way.IsNearlyZero() && Holds(At) && !Holds(At + Way.GetSafeNormal() * 90.0)) Say();
 }
 
 void AKerbsideWorldEdge::BeginPlay()
