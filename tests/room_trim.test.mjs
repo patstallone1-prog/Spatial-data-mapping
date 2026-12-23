@@ -64,6 +64,7 @@ test("a wall's end is wrapped in wood, a corner that stands out is guarded, and 
   const p = trimPlan({ outline: [[[0, 0], [8, 0], [8, 6], [0, 6]]], walls: [{ a: [4, 0], b: [4, 2], thick: 0.1, ea: 0.05, eb: 0 }, { a: [6, 6], b: [6, 4], thick: 0.1, ea: 0.05, eb: 0, top: 1.1 }], ceiling: 2.6 }, LOOK);
   assert.equal(p.ends.length, 2);
   assert.deepEqual(p.ends.map((e) => e.h).sort(), [1.1, 2.6]);
+  assert.deepEqual(p.caps.map((w) => w.top), [1.1]);
   const L = trimPlan({ outline: [[[0, 0], [8, 0], [8, 3], [4, 3], [4, 6], [0, 6]]], ceiling: 2.6 }, LOOK);
   assert.equal(L.corners.filter((c) => !c.inside).length, 1);
   assert.equal(L.corners.filter((c) => c.inside).length, 5);

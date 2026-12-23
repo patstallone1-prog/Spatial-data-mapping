@@ -6,7 +6,7 @@ import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/ta
 import {groundStorey} from './grounding.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
-import {insetRing,trimLook,trimMeshes,trimPlan} from '../room-trim.mjs';
+import {baseHeight,insetRing,trimLook,trimMeshes,trimPlan} from '../room-trim.mjs';
 // Shared renderer for the bounded interior lab and Kerbside's generated-house overlay.
 // Geometry uses the serialized metre contract. GLTFs fit the exact collision/support box.
 //: Ceilings' shades: linen, chalk, oat, alabaster, parchment, ecru, bone, wheat,
@@ -100,11 +100,12 @@ export function buildInferredHouse(THREE, house, options = {}) {
     mesh.rotation.x=-Math.PI/2; mesh.position.y=y; mesh.castShadow=mesh.receiveShadow=true; parent.add(mesh); return mesh;
   }
   // A room's outline grown by ``d`` metres all round (each side moved out square to itself, the
-  // corners met): its floor runs half way under the walls round it.
+  // corners met): its floor runs half way under the walls round it. (Its sign was the wrong way
+  // about until 2026-12-22: every floor stopped five centimetres short of its walls.)
   function grown(geometry, d) {
     const ring=geometry.coordinates[0].slice(0, -1);if(ring.length<3)return geometry;
     let area=0;for(let i=0;i<ring.length;i++){const p=ring[i],q=ring[(i+1)%ring.length];area+=p[0]*q[1]-q[0]*p[1];}
-    const s=area>0?-1:1,out=[];
+    const s=area>0?1:-1,out=[];
     for(let i=0;i<ring.length;i++){
       const p=ring[(i-1+ring.length)%ring.length],c=ring[i],n=ring[(i+1)%ring.length];
       const l1=Math.hypot(c[0]-p[0],c[1]-p[1])||1,l2=Math.hypot(n[0]-c[0],n[1]-c[1])||1;
@@ -265,6 +266,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
   // crown, casings round every doorway and guards on the corners, one mesh a storey.
   const roomTrim=trimLook({id:house.id,style:house.style.style,usage:house.style.usage||(house.schema==='kerbside.inferred_house/1'||house.schema==='kerbside.inferred_residential/1'?null:'shop'),
     tier:house.style.tier,service:house.style.service_tier,wood:house.style.wood});
+  const tileFrom=baseHeight(roomTrim)-.006;
   const houseSeed=[...String(house.id||'')].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7);
   // Ceilings in tans and not-quite-whites (docs/138), never the walls' own colour: a shade for
   // the house, a step warmer or cooler a storey.
@@ -650,10 +652,12 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // and the two fought along every floor line from the street, docs/101. Still inside the walls.)
     const slabRing=grown(f.footprint,-SLAB_INSET_M);
     const sub=slab(fg,slabRing,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells);sub.userData={surface:'subfloor',grade:'inferred'};
-    for(const room of f.rooms) {
+    for(const [k,room] of f.rooms.entries()) {
       if(room.kind==='stair')continue;
-      // (Grown by half the thinnest wall's depth: the finish runs half way under the walls.)
-      const mesh=plane(fg,grown(room.polygon,.05),room.materials.floor,(room.elevation_m??f.elevation_m)+.01,[],room.materials.floor_finish);
+      // (Grown by a little over half the thinnest wall's depth: the finish runs in under the
+      // baseboard. Two rooms' floors lap in the doorway between them, so each lies a millimetre
+      // over the last: level, they fought there.)
+      const mesh=plane(fg,grown(room.polygon,.055),room.materials.floor,(room.elevation_m??f.elevation_m)+.01+(k%6)*.0012,[],room.materials.floor_finish);
       mesh.userData={roomId:room.id,kind:room.kind,grade:'inferred',editorTarget:{type:room.kind==='stair'?'stairs':'floor',id:room.id,level:f.level}};
     }
     for(const region of f.finish_regions||[]){const mesh=plane(fg,region.polygon,region.color,f.elevation_m+(region.kind==='carpet'?.024:.018),[],region.finish);mesh.userData={surface:'custom_floor_region',editorTarget:{type:'floor',id:region.room_id,regionId:region.id,level:f.level},grade:'user_edit'};}
@@ -685,7 +689,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       const p=[(a[0]+b[0])/2,(a[1]+b[1])/2],L=Math.hypot(b[0]-a[0],b[1]-a[1]),left=[p[0]-(b[1]-a[1])/L*.12,p[1]+(b[0]-a[0])/L*.12],right=[2*p[0]-left[0],2*p[1]-left[1]];
       const wet=point=>f.rooms.some(r=>['full_bathroom','toilet','professional_kitchen'].includes(r.kind)&&inPolygon(...point,r.polygon));
       const paint=customPaint,faces=[wet(left)?floorMaterial(wallTileColour(house,paint[0]),'tile'):paint[0],wet(right)?floorMaterial(wallTileColour(house,paint[1]),'tile'):paint[1]];
-      if(wet(left)||wet(right))wall(fg,a,b,f.elevation_m+.12,Math.min(1.08,wallHeight-.12),faces,(w.thickness_m||.10)+.006);
+      if(wet(left)||wet(right))wall(fg,a,b,f.elevation_m+tileFrom,Math.min(1.2,wallHeight)-tileFrom,faces,(w.thickness_m||.10)+.006);
       for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'wall',index:wallIndex,level:f.level};
       segments.push({level:f.level,line:[...a,...b]});
     }

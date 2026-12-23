@@ -31,7 +31,7 @@ const cove = (drop, out) => [[0, drop], [0.008, drop], [0.012, drop * 0.82], [ou
 //: plain house), ``head`` its head's height and ``cap`` the strip over it, ``reveal`` the lining's
 //: edge left showing inside it. ``rail``: a chair rail's height.
 export const TRIM_LOOKS = {
-  modern: { base: base(0.095, 0.013, false), crown: cove(0.05, 0.045), w: 0.07, t: [0.022, 0.022], head: 0.07, cap: 0, corner: 0.022 },
+  modern: { base: base(0.095, 0.016, false), crown: cove(0.05, 0.045), w: 0.07, t: [0.022, 0.022], head: 0.07, cap: 0, corner: 0.022 },
   painted: { base: base(0.14, 0.015, true, 0.008), crown: cove(0.11, 0.085), w: 0.08, t: [0.017, 0.027], head: 0.095, cap: 0.018, corner: 0.03 },
   craftsman: { base: base(0.15, 0.016, false, 0.007), crown: cove(0.075, 0.05), w: 0.09, t: [0.024, 0.024], head: 0.125, cap: 0.022, corner: 0.035 },
   victorian: { base: base(0.18, 0.016, true, 0.009), crown: cove(0.14, 0.11), w: 0.095, t: [0.018, 0.029], head: 0.115, cap: 0.024, corner: 0.032, rail: 0.86 },
@@ -39,7 +39,9 @@ export const TRIM_LOOKS = {
   shop: { base: [[0.012, 0], [0.007, 0.02], [0.007, 0.1], [0, 0.1]], crown: [[0, 0.03], [0.018, 0.03], [0.018, 0]], w: 0.06, t: [0.018, 0.018], head: 0.06, cap: 0, corner: 0.03 },
   dining: { base: base(0.14, 0.015, true), crown: cove(0.09, 0.07), w: 0.08, t: [0.017, 0.025], head: 0.09, cap: 0.018, corner: 0.03 },
 };
-export const JAMB_T = 0.018, GUARD_T = 0.007;
+export const JAMB_T = 0.018, GUARD_T = 0.007, CAP_T = 0.022;
+//: How high a look's baseboard stands: a wet room's wall tiles start on it.
+export const baseHeight = (look) => Math.max(...(TRIM_LOOKS[look.shape] || TRIM_LOOKS.modern).base.map((p) => p[1]));
 const REVEAL = 0.006, STUB_M = 0.3, EPS = 1e-6;
 
 export function trimSeed(id) {
@@ -178,7 +180,7 @@ export function trimPlan({ outline, outlineTop = null, walls = [], openings = []
   const S = TRIM_LOOKS[look.shape] || TRIM_LOOKS.modern;
   const rects = walls.map((w) => wallRect(w.a, w.b, w.thick, w.ea, w.eb));
   const loops = floorLoops(outline, rects); if (!loops) return null;
-  const plan = { loops, S, ceiling, openings: [], runs: [], corners: [], ends: [], doors: [], wells: [], headers: [] }, blocks = [];
+  const plan = { loops, S, ceiling, openings: [], runs: [], corners: [], ends: [], caps: [], doors: [], wells: [], headers: [] }, blocks = [];
   // The doorways: where their two sides really are, what face there is either side to put a casing on.
   for (const o of openings) {
     const h = casedHeight(o, ceiling); if (h === null) continue;
@@ -223,6 +225,8 @@ export function trimPlan({ outline, outlineTop = null, walls = [], openings = []
   plan.runs.push(...runsOf(loops, blocks, 0.01, baseTop, "base"));
   if (!cut) plan.runs.push(...runsOf(top, blocks, ceiling - crownDrop, ceiling, "crown"));
   if (S.rail && !cut) plan.runs.push(...runsOf(loops, blocks, S.rail - 0.03, S.rail + 0.03, "rail"));
+  // A low wall's top, boarded from end to end.
+  for (const w of walls) if (w.top && w.top < ceiling - 0.01 && !cut) plan.caps.push(w);
   // The outside corners the doorways have not covered: a wall's end wrapped, any other guarded.
   const covered = (p) => plan.openings.some((d) => { const x = p[0] - d.c[0], z = p[1] - d.c[1], u = x * d.ux + z * d.uz, v = x * d.vx + z * d.vz; return Math.abs(v) < d.T / 2 + 0.01 && (Math.abs(u + d.lo) < 0.01 || Math.abs(u - d.hi) < 0.01); });
   for (const L of loops) {
@@ -395,7 +399,11 @@ export function trimGeometry(plan, { y = 0, slab = 0.155, split = false } = {}) 
     // The end of a wall in one piece: a board over it, turned back along both faces.
     const wrap = (side, u0, u1, skip) => block(wood, side.a, side.ux, side.uz, side.nx, side.nz, u0, u1, 0, g, 0, top, "BD" + skip);
     wrap(s, -g, s.len + g, "T"); wrap(before, before.len - e.legs[0], before.len, "RT"); wrap(after, 0, e.legs[1], "LT");
-    if (top < ceiling) block(wood, s.a, s.ux, s.uz, s.nx, s.nz, -g - 0.006, s.len + g + 0.006, -0.03, g + 0.006, top, top + 0.02);
+  });
+  for (const w of plan.caps) tell("corner", wood, () => {
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L, o = GUARD_T + 0.008, half = w.thick / 2 + o;
+    // (Run into the wall it meets; past its own end by the lip.)
+    block(wood, w.a, ux, uz, -uz, ux, -(w.ea || o), L + (w.eb || o), -half, half, w.top - 0.002, w.top + CAP_T);
   });
   for (const k of plan.corners) tell("corner", wood, () => {
     const { before, after, w } = k, g = GUARD_T, top = k.h < ceiling - 0.01 ? k.h : ceiling - (k.inside ? crownDrop * 0.8 : 0), at = (d, y) => [k.c.p[0] + k.c.m[0] * d, y, k.c.p[1] + k.c.m[1] * d];
