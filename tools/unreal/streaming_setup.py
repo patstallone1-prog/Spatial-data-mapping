@@ -125,7 +125,9 @@ def shape_far(layer) -> None:
     for name, value in FAR_SHELL.items():
         shell.set_editor_property(name, value)
     picture = shell.get_editor_property("material_settings")
-    picture.set_editor_property("texture_sizing_type", unreal.TextureSizingType.USE_SINGLE_TEXTURE_SIZE)
+    # (Unreal's own enum repeats its name in its members', and which part Python drops differs by version.)
+    one_size = next(m for m in dir(unreal.TextureSizingType) if m.endswith("USE_SINGLE_TEXTURE_SIZE"))
+    picture.set_editor_property("texture_sizing_type", getattr(unreal.TextureSizingType, one_size))
     picture.set_editor_property("texture_size", unreal.IntPoint(FAR_PICTURE_PX, FAR_PICTURE_PX))
     # (Its colour is all that reads at that distance: no pictures of its bumps, shine or metal.)
     for name in ("normal_map", "metallic_map", "roughness_map", "specular_map", "ambient_occlusion_map"):
