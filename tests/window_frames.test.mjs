@@ -1,20 +1,22 @@
-// Every window with its glass, its frame and its moulding (the owner, 2026-12-22): the painted ones
-// (module 25b) given frames where their picture has them, the built ones trimmed inside too.
+// Every window with its glass, its frame and its moulding (the owner, 2026-12-22), and none of them only
+// painted on its wall (2026-12-23): built where the wall's bays put them or a photograph saw them (module 25b).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { insideTrim, DETAIL } from "../docs/house-detail.mjs";
+import { paintedWindowPicture, windowAudit, windowSources } from "../tools/unreal/window_audit.mjs";
 
 const page = (n) => readFileSync(new URL(`../src/smc/renderer/page/module/${n}`, import.meta.url), "utf8");
-const M7 = page("07-materials.js"), M25b = page("25b-painted-window-frames.js"), M25 = page("25-one-physical-visual-shell-shared.js");
+const M7 = page("07-materials.js"), M25b = page("25b-painted-window-frames.js"), M25 = page("25-one-physical-visual-shell-shared.js"), M11 = page("11-storefronts.js");
 // The painting rule and the reading of it, lifted out of the page together.
 const cut = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j); };
 const lib = vm.runInNewContext(`const random = (s) => { const x = Math.sin(s * 12.9898) * 43758.5453; return x - Math.floor(x); };
 ${cut(M7, "let PANE_SINK", "function trimCourse")}
 ${cut(M7, "const WINDOW_STYLES", "//: The photographed materials")}
-${cut(M25b, "const PAINTED_FRAMES", "//: A building's painted walls as the runs")}
-({ paintedPanesOf, paintedWallRuns, paintedWindowsOn, paintedWindowParts, paintedBox, styles: WINDOW_STYLES.length, PAINTED_FRAMES })`, { Math, Proxy, Map, Number });
+${cut(M25b, "const PAINTED_FRAMES", "//: A shop's fronts, a photograph's windows")}
+${cut(M11, "const STOREFRONT_LIGHTS", "function addStorefronts")}
+({ builtWindowFaces, BUILT_WINDOW, storefrontGlazing, paintedPanesOf, paintedWallRuns, paintedWindowsOn, paintedWindowParts, paintedBox, styles: WINDOW_STYLES.length, PAINTED_FRAMES })`, { Math, Proxy, Map, Number });
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 //: A wall ``w`` by ``h`` metres along +x, pictured as FACADE_UV does: a bay a unit along, a storey a unit up.
@@ -83,13 +85,69 @@ test("a built window is trimmed in the room: casing, stool and apron, on the lin
   assert.match(M25, /D\.insideTrim\(o, depth, glassBack/);
 });
 
-test("every painted wall is on record, and only painted ones: a house's bare walls are not", () => {
-  const M5 = page("05-near-the-walker-whole-blocks.js"), M12 = page("12-what-a-roof-is-made.js"), M29 = page("29-one-world-a-region-built.js");
-  assert.match(M12, /const windowsPainted = kind === "building" && !isHome && !oneStoreyShop;/);
-  assert.equal(M12.match(/paintedId: feature\.osm_id/g).length, 2);
-  assert.match(M5, /PAINTED_WALLS\.set\(id, list = \[\]\)/);
+const area = (pts) => Math.abs(pts.reduce((n, [x, y], i) => { const [p, q] = pts[(i + 1) % pts.length]; return n + x * q - p * y; }, 0)) / 2;
+const boxOf = (o) => [o.u - lib.PAINTED_FRAMES.casing_w, o.v - lib.PAINTED_FRAMES.sill_h, o.u + o.w + lib.PAINTED_FRAMES.casing_w];
+
+test("a built window is glass in its own plane, what is behind it, bars and trim, none over another", () => {
+  for (const o of [{ u: 1, v: 1, w: 1.1, h: 1.6, bars: [{ vertical: false, at: 0.5 }, { vertical: true, at: 0.5 }] }, { u: 1, v: 1, w: 1.1, h: 1.7, bars: [], arched: true }, { u: 0, v: 0.4, w: 3, h: 2.4, bars: [], shop: true }]) for (const pick of [0.1, 0.45, 0.9]) {
+    const faces = plain(lib.builtWindowFaces(o, pick)), of = (k) => faces.filter((f) => f.kind === k), sum = (k) => of(k).reduce((n, f) => n + area(f.pts), 0);
+    assert.ok(of("glass").length && of("back").length && of("trim").length >= 4);
+    assert.ok(Math.abs(sum("glass") - sum("back")) < 1e-6, "something stands behind every bit of the glass");
+    for (const g of of("glass")) for (const b of [...of("back")]) assert.ok(g.d - b.d > 0.005, "the glass stands clear of it");
+    const B = lib.BUILT_WINDOW, P = lib.PAINTED_FRAMES;
+    assert.ok(B.back < B.glass && B.glass < B.bar && B.bar < P.bar_out && B.trim < P.casing_out && B.trim < P.frame_out && B.trim < P.sill_out && B.trim < P.head_out, "the flat trim is inside the trim in the round");
+    const [x0, y0, x1] = boxOf(o);
+    for (const f of faces) for (const [u, v] of f.pts) assert.ok(u >= x0 - 1e-9 && u <= x1 + 1e-9 && v >= y0 - 1e-9);
+    if (!o.arched) assert.ok(Math.abs(sum("trim") + sum("glass") - (x1 - x0) * (o.h + P.sill_h + P.casing_w + P.head_h)) < 1e-6, "trim and glass meet with no gap and no overlap");
+    // Faces outward: every face winds the same way as its wall's (u, v).
+    for (const f of faces) assert.ok(f.pts.reduce((n, [x, y], i) => { const [p, q] = f.pts[(i + 1) % 4]; return n + x * q - p * y; }, 0) > 0);
+  }
+  assert.ok(plain(lib.builtWindowFaces({ u: 0, v: 0, w: 1, h: 1, bars: [], shop: true }, 0.1)).filter((f) => f.kind === "back").length === 1, "a shop's glass has no bedroom blind");
+});
+
+test("a shop's glazing stands clear of its doors, off the pavement and under its band", () => {
+  for (const trade of ["shop", "bar", "bank", "office", "grocery"]) for (const variant of [0, 4]) for (const doors of [[], [[3, 4]], [[-1, 0.9]]]) {
+    const got = plain(lib.storefrontGlazing(trade, variant, 0, 7.5, 3.8, false, doors));
+    assert.ok(got.length >= 1, trade);
+    for (const o of got) {
+      assert.ok(o.u >= 0 && o.u + o.w <= 7.5 && o.v > 0.1 && o.v + o.h < 3.8 && o.w > 0.3);
+      for (const [a, b] of doors) assert.ok(o.u >= b + 0.15 || o.u + o.w <= a - 0.15, `${trade}: over a door`);
+    }
+  }
+});
+
+test("no wall wears a picture of windows, and the places they stand are still kept", () => {
+  const M5 = page("05-near-the-walker-whole-blocks.js"), M7b = M7, M10 = page("10-what-is-actually-standing-there.js"), M12 = page("12-what-a-roof-is-made.js"), M29 = page("29-one-world-a-region-built.js");
+  // The only wall pictures are bare claddings, and the skins of glass and metal buildings.
+  assert.doesNotMatch(M12, /[^l]facadeTextureFor\(/, "walls ask for wallTextureFor or bareFacadeTextureFor");
+  assert.match(M7b, /const wallTextureFor = \(material, seed\) => \(wallIsSkin\(material\) \? facadeTextureFor\(material, seed\) : bareFacadeTextureFor\(material, seed\)\);/);
+  assert.match(M7b, /if \(panes\.length\) texture\.paintedWindows = true;/);
+  for (const m of [M7b, M11]) assert.doesNotMatch(m, /southWindowTexture|storefrontTexture\(/);
+  assert.equal(M12.match(/noteWindowWalls\(windowWalls/g).length, 2, "the whole wall, and a photographed front's other walls");
+  assert.match(M5, /style: bare \? -1 : record\.style/);
+  // A photograph's windows are built where it measured them, not drawn as flat pictures.
+  assert.match(M10, /feature\._photoWindows \|\|= [^\n]+design: o\.design \|\| null \}\);\n\s+continue;/);
   assert.equal(M29.match(/PAINTED_WALLS\.clear\(\)/g).length, 2, "let go with the region");
-  assert.match(M25b, /!\(PAINTED_WALLS\.has\(id\) \|\| e\.way\._photoWindows\)/);
+});
+
+test("the export fails on a painted window, and not on a bare wall or a glass tower's skin", () => {
+  const painted = { userData: { style: 3, material: { name: "stucco" } } }, bare = { userData: { style: 0, bare: true, material: { name: "brick" } } };
+  assert.ok(paintedWindowPicture(painted) && paintedWindowPicture({ paintedWindows: true, userData: {} }));
+  for (const map of [null, bare, { userData: { flat: true } }, { userData: { style: 2, material: { name: "glass" } } }, { userData: {} }]) assert.ok(!paintedWindowPicture(map));
+  const audit = windowAudit();
+  audit.note("building", { map: bare }, 100); audit.note("window", { map: null }, 40); audit.note("window_frame", {}, 60);
+  assert.deepEqual(audit.failures(), []); assert.deepEqual(audit.count, { glass: 40, frames: 60 });
+  audit.note("building", { map: painted }, 12); audit.note("window", {}, 2, true);
+  assert.equal(audit.failures().length, 2);
+  const X = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8");
+  assert.match(X, /windows\.note\(bucket\.surface, bucket\.material/); assert.match(X, /if \(paintedOn\.length\) throw new Error/); assert.match(X, /of wallWindows\.trim\(/);
+});
+
+test("the count tells a measured window from a laid out one", () => {
+  const rows = [{ home: true, fit: true, fit_windows: 4, measured: 4, laid: 6 }, { home: true, read: true, read_windows: 3 }, { was_painted: true, laid: 20 }, { was_painted: true, fit: true, fit_windows: 5, measured: 5, laid: 8, wall_reading: "opus_wall_reading" }, { skin: true }];
+  const { homes, others } = windowSources(rows);
+  assert.deepEqual([homes.buildings, homes.with_accepted_fit, homes.windows_measured, homes.windows_read, homes.windows_laid_out], [2, 1, 4, 3, 6]);
+  assert.deepEqual([others.were_painted, others.were_painted_with_any_measured, others.windows_laid_out, others.wall_material_read, others.skins], [2, 1, 28, 1, 1]);
 });
 
 test("going into a shop waits for its rooms, and never says you are in when you are not", () => {
