@@ -643,6 +643,7 @@ function doorsOffBathrooms(entry, kindAt) {
   if (changed) entry.shellNeedsRebuild = true;
   return changed;
 }
+window.kerbsideBathroomDoors = () => ({ ...bathroomDoorStats });   // (for checks)
 //: The way in at each street door left clear of furniture. A stored layout was furnished without
 //: knowing where this page cuts the door, or how far in from the wall its recess sets it: at 2031
 //: Chestnut a sofa stood right across the recess, and the walker was stopped at the pavement by
@@ -677,7 +678,6 @@ function clearTheWayIn(entry, house, origin) {
   return { ...house, storeys: [{ ...floor, objects: floor.objects.filter((o) => !gone.has(o.id)) }, ...house.storeys.slice(1)] };
 }
 window.kerbsideWayIn = () => structuredClone(wayInStats);   // (for checks)
-window.kerbsideBathroomDoors = () => ({ ...bathroomDoorStats });   // (for checks)
 function interiorStatus(id) {
   const e=footprintById.get(String(id));
   if(!e)return null;
