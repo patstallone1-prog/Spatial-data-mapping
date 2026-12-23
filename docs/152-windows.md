@@ -11,7 +11,16 @@ a repeat up it. Shops with flats above wore a second drawing over their south wa
 a shop with no designed front a drawing of a shop front, goods, door and all. None said anything about the
 building it was on. All three are gone from the walls.
 
-COUNTS
+In the 12 exported tiles (1,346 buildings; `windows.json`, 2026-12-23), what says where the windows are:
+
+| | Houses (1,207) | Buildings that had painted windows (100) |
+|---|---|---|
+| An accepted photo fit from the facade run | 155 | 9 |
+| Else openings read off photographs | 111 | 16 |
+| Neither: laid out by rule, a guess | 941 | 75 |
+
+Having one counts a building once: its other walls are still laid out by rule. Of the windows on the 100, 33
+are measured, 119 read and 6,912 laid out, so about 2 in 100 stand where a photograph says.
 
 | Building | Where its windows are | Glass, frame and moulding outside | Inside |
 |---|---|---|---|
