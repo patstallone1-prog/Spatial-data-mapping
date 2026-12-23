@@ -136,7 +136,7 @@ export function settle(found) {
 }
 //: Every door of a tile (its doors file's ``data``) walked in at: [{door, ok, why, at, ramp}], ok null
 //: for one shut anyway. ``glb``, ``rooms``: the tile's two files.
-export function checkDoors(data, glb, rooms, catalogue) {
+export function checkDoors(data, glb, rooms, catalogue, parts = [...trianglesOf(glb), ...(rooms ? trianglesOf(rooms).filter((p) => p.surface === "room_structure") : [])]) {
   const cell = 4, grid = new Map();
   const solid = (s) => {
     const a = catalogue.archetypes[archetypeOf(s, catalogue)];
@@ -159,8 +159,7 @@ export function checkDoors(data, glb, rooms, catalogue) {
       }
     }
   };
-  for (const part of trianglesOf(glb)) if (solid(part.surface)) put(part);
-  if (rooms) for (const part of trianglesOf(rooms)) if (part.surface === "room_structure") put(part);
+  for (const part of parts) if (part.surface === "room_structure" || solid(part.surface)) put(part);
   const through = new Map();
   for (const m of middles) for (const t of grid.get(`${Math.floor(m.at[0] / cell)}:${Math.floor(m.at[2] / cell)}`) || []) {
     if (!/^(terrain|yard|park|walk|kerb|road|canonical|building|roof)/.test(t.surface)) continue;
