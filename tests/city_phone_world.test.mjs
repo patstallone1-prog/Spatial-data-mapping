@@ -11,6 +11,7 @@ import { CityWorld, PLAYER_COMMANDS } from "../docs/city/world.mjs";
 import { PHONE_COMMANDS } from "../docs/city/phone-world.mjs";
 import { leaks, viewFor } from "../server/city/views.mjs";
 import { eligible } from "../server/city/guard.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const NOW = Date.UTC(2026, 10, 9, 18, 0), HOUR = 3_600_000, DAY = 86_400_000;
@@ -57,7 +58,7 @@ test("another player's listing: the money held, the thing handed over on a yes",
   const before = { ana: w.ledger.balance("player:ana"), bo: w.ledger.balance("player:bo") };
   const r = w.submit("bo", "buy_listing", { listing: id });
   assert.equal(r.ok, true, r.error);
-  assert.equal(w.ledger.balance("player:bo"), before.bo - R.money(10));
+  assert.equal(w.ledger.balance("player:bo"), before.bo - R.money(10) - cardFee(R, R.money(10)));
   assert.equal(w.submit("bo", "buy_listing", { listing: id }).ok, false, "asked for already");
   const thread = w.thread("npc:market:ana");
   assert.ok(thread.msgs.at(-1).choices.some((c) => c.act.cmd === "accept_buyer"), "the seller is asked in Messages");
@@ -65,7 +66,8 @@ test("another player's listing: the money held, the thing handed over on a yes",
   assert.equal(a.ok, true, a.error);
   assert.equal(w.players.get("bo").inventory.hammer, 1);
   assert.equal(w.players.get("ana").inventory.hammer, undefined);
-  assert.equal(w.ledger.balance("player:ana"), before.ana + R.money(10));
+  assert.equal(w.ledger.balance("player:ana"), before.ana);
+  assert.equal(w.purse(w.players.get("ana")).cash, R.money(10), "sold for cash");
   w.ledger.check();
 });
 

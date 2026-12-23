@@ -183,7 +183,7 @@ export function installFavours(CityWorld, CityError) {
     const rec = this.favourRecord(id);
     rec.asked[pid] = (rec.asked[pid] || 0) + 1;
     offer = Math.max(0, Math.min(this.R.money(500), Math.round(+offer || 0)));
-    if (offer && this.ledger.balance(p.account) < offer) fail(`you have only ${this.R.fmt(this.ledger.balance(p.account))}`);
+    if (offer) this.planPay(p, offer);
     const spare = Math.max(0, Math.min(600, +on?.spare || 0));
     const where = { kind: MATTERS[on?.kind] !== undefined ? on.kind : "idle", spare, label: typeof on?.label === "string" ? on.label.slice(0, 60) : null };
     const standing = standingOf(p.people?.[id]?.talks || 0);
@@ -191,7 +191,7 @@ export function installFavours(CityWorld, CityError) {
       today: { done: rec.done, asked: rec.asked[pid], grudge: rec.grudge[pid] || 0 }, money: this.R.money(1), day: rec.day });
     const out = { ...d, standing, npc: id };
     if (d.verdict === "help") {
-      if (offer) this.ledger.transfer(p.account, this.ledger.open(`resident:${id}`, "resident"), offer, { kind: "tip", memo: `For ${F.label}`, at: this.now });
+      if (offer) this.payFor(p, [[this.ledger.open(`resident:${id}`, "resident"), offer]], { kind: "tip", memo: `For ${F.label}` });
       p.favour = { id: this.id("favour"), npc: id, name: String(npc.name || "Someone").slice(0, 60), kind, since: this.now, until: this.now + Math.max(2, F.minutes * 2.5) * 60_000, on: where, wage: Math.max(0, +npc.wage || 0), paid: offer };
       out.favour = p.favour;
     }

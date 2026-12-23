@@ -1,14 +1,15 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>Eat sheet</title>
 <!-- Eating and drinking on their own (eat-play.mjs, dish-models.mjs): the walker's figure with a dish
-     or a drink, U for a mouthful (held: all of it). ?dish=beer ?sit=1 (at a table) ?auto=1 (eats
-     by itself) ?t=seconds (run on, then hold) ?view=front|side|close -->
+     or a drink, U held to eat (let go: it comes back down). ?dish=beer ?sit=1 (at a table) ?auto=1 (eats
+     by itself) ?t=seconds (run on, then hold) ?view=front|side|close ?body=male|female (the game's own figures; else the Soldier) -->
 <style>body{margin:0;background:#cfd6da;font:12px system-ui;overflow:hidden}#hud{position:fixed;left:8px;top:8px;background:#fffd;padding:6px 8px;border-radius:6px;white-space:pre}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
 </head><body><div id="hud">loading…</div>
 <script type="module">
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createAvatarBuilder, defaultAvatar } from "../avatar-builder.mjs";
 import { createEatPlay } from "./eat-play.mjs";
 const q = new URLSearchParams(location.search), dish = q.get("dish") || "beer", sit = q.get("sit") === "1";
 const hud = document.getElementById("hud");
@@ -28,8 +29,11 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshSta
 // A table in front (its top at 0.76 m), when sitting.
 const tableTop = 0.76;
 if (sit) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.7), new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.6 })); t.position.set(0, tableTop - 0.02, 0.55); t.receiveShadow = true; scene.add(t); }
-const gltf = await new GLTFLoader().loadAsync("https://threejs.org/examples/models/gltf/Soldier.glb");
-const avatar = new THREE.Group(); gltf.scene.rotation.y = Math.PI; avatar.add(gltf.scene);
+const body = q.get("body");
+let gltf;
+if (body) { gltf = { scene: (await createAvatarBuilder({ THREE, GLTFLoader, base: "/store/avatars" }).build(defaultAvatar(body))).root, animations: (await new GLTFLoader().loadAsync(`./models/moves/variants/${body}.glb`)).animations.filter((a) => a.name === "Idle~1") }; gltf.scene.name = "imported-realistic-demo-character"; }
+else { gltf = await new GLTFLoader().loadAsync("https://threejs.org/examples/models/gltf/Soldier.glb"); gltf.scene.rotation.y = Math.PI; }
+const avatar = new THREE.Group(); avatar.add(gltf.scene);
 gltf.scene.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 avatar.name = "walker"; scene.add(avatar);
 const mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations.find((a) => /idle/i.test(a.name)) || gltf.animations[0]).play(); mixer.update(0);
@@ -49,13 +53,13 @@ function frame(dtForce = null) {
   clock += dt;
   if (dt) { mixer.update(dt); eat.step(dt); }
   avatar.updateMatrixWorld(true);
-  eat.pose();
+  eat.pose(dt);
   const w = eat.what;
   const head = avatar.getObjectByName("mixamorigHead")?.getWorldPosition(new THREE.Vector3()) || new THREE.Vector3(0, 1.6, 0);
   // (side: from the walker's left, level with the mouth; front: from before it; wide: the whole figure.)
   const off = view === "front" ? [0.25, -0.05, 1.0] : view === "wide" ? [1.9, -0.35, 0.7] : [0.95, -0.05, 0.3];
   camera.position.set(head.x + off[0], head.y + off[1], head.z + off[2]); camera.lookAt(head.x, head.y - (view === "wide" ? 0.25 : 0.12), head.z + 0.15);
-  hud.textContent = `${dish}${sit ? " at a table" : ""} · ${w ? `${w.form}/${w.tool} ${w.action || "holding"} ${w.phase || ""} · ${(w.left * 100).toFixed(0)}% left` : finished.length ? "finished" : "-"}\nU: a mouthful (hold: all of it)`;
+  hud.textContent = `${dish}${sit ? " at a table" : ""} · ${w ? `${w.form}/${w.tool} ${w.action || "holding"} ${w.phase || ""} · ${(w.left * 100).toFixed(0)}% left` : finished.length ? "finished" : "-"}\nhold U to eat`;
   if (renderer.domElement.width !== innerWidth || renderer.domElement.height !== innerHeight) { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix(); }
   renderer.render(scene, camera);
   if (dtForce === null) requestAnimationFrame(() => frame());

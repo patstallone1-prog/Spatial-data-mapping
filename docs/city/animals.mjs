@@ -534,7 +534,7 @@ export function installAnimals(CityWorld, CityError, { storesAt = null } = {}) {
       if (!near(this, p, place)) fail("walk up to the shop first");
       to = this.ledger.open(`business:${place.id}`, "business");
     } else { fee = Math.round(fee * PET.online_fee); to = this.treasury ? this.treasury(this.where?.(p)?.city || this.where?.(p)?.county) : null; }
-    if (to) this.ledger.pay(p.account, [[to, fee]], { kind: "purchase", memo: `adoption: ${S.name.toLowerCase()}`, at: this.now });
+    if (to) this.payFor(p, [[to, fee]], { kind: "purchase", memo: `adoption: ${S.name.toLowerCase()}` });
     const id = this.id ? this.id("pet") : `pet:${Object.keys(petsOf(p)).length + 1}:${this.now}`;
     const pet = newPet(id, species, breed, name, this.now);
     pet.at = p.x !== undefined ? { x: p.x, z: p.z } : null;
@@ -595,7 +595,7 @@ export function installAnimals(CityWorld, CityError, { storesAt = null } = {}) {
     if (!near(this, p, place)) fail("walk up to the surgery first");
     if (x.mode === "home") fail(`${x.name} is at home: bring it with you`);
     const price = vetQuote(x), shop = this.ledger.open(`business:${place.id}`, "business");
-    this.ledger.pay(p.account, [[shop, price]], { kind: "purchase", memo: `vet: ${x.name}`, at: this.now });
+    this.payFor(p, [[shop, price]], { kind: "purchase", memo: `vet: ${x.name}` });
     const was = x.injury;
     x.injury = 0; x.cause = null; x.health = Math.max(x.health, 85); x.treated = this.now;
     this.log?.("pet_treated", { player: pid, pet: x.id, price, injury: was });

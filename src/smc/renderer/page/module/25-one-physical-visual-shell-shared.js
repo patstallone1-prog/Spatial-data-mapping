@@ -234,7 +234,10 @@ function knownWindowsOnEdge(entry, edge) {
   const observed = HOME_OPENINGS.buildings[id]?.walls[String(edge)];
   return observed ? observed.map(([u, v, w, h]) => ({ u, v: bottom + v, w, h })) : [];
 }
+//: Buildings whose walls are put out of sight just now (something else is drawn in their place).
+const BATCH_HIDDEN = new Set();
 function setBatchedHomeVisible(id, visible) {
+  if (visible) BATCH_HIDDEN.delete(String(id)); else BATCH_HIDDEN.add(String(id));
   for (const { mesh, start, indices } of BUILDING_VISUAL_RANGES.get(String(id)) || []) {
     const index = mesh.geometry.getIndex();
     if (!index) continue;
@@ -664,10 +667,11 @@ const HOUSE_FIXTURE_MATERIALS = {
   vent: new THREE.MeshStandardMaterial({ color: 0x2e2c29, roughness: 0.9, metalness: 0.2 }),
   rod: new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: 0.4, metalness: 0.7 }),
   blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
+  inside: new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.6, metalness: 0 }),   // a window's trim in the room
   camera: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.45, metalness: 0.1 }),
   lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
-HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
+HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
 const HOUSE_LAMP_GLOW = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.3, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 });
 const CURTAIN_COLOURS = [0xe8e0d0, 0xcfc4b0, 0x8a3b3b, 0x3d4f6b, 0x6b7a5a, 0xd8cfc2, 0x5a4a6b, 0xb8a27a];
 const curtainMaterials = new Map();
@@ -1112,6 +1116,16 @@ function buildHomeShell(entry) {
           const shape=homeWindowShape(o);shape.holes.push(homeWindowShape(o,.05));
           const geometry=new THREE.ExtrudeGeometry(shape,{depth:.03,bevelEnabled:false});geometry.translate(-o.w/2,-o.h/2,-.032);
           const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.copy(pane.position);frame.rotation.copy(pane.rotation);group.add(frame);
+        }
+        // Its trim in the room: casing, stool and apron on the lining (the owner, 2026-12-22: every
+        // window with its glass and its moulding, from inside as well as from the street).
+        for (const b of D.insideTrim(o, depth, glassBack, { arched: arch })) group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.inside));
+        if (arch) {
+          const ring = homeWindowShape(o, -D.DETAIL.inside_w); ring.holes.push(homeWindowShape(o));
+          const geometry = new THREE.ExtrudeGeometry(ring, { depth: D.DETAIL.inside_out, bevelEnabled: false }); geometry.translate(-o.w / 2, -o.h / 2, 0);
+          const casing = new THREE.Mesh(geometry, HOUSE_FIXTURE_MATERIALS.inside), n = depth + D.DETAIL.inside_out;
+          casing.position.set(a[0] + ux * (o.u + o.w / 2) + nx * n, o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2) + nz * n); casing.rotation.y = pane.rotation.y;
+          group.add(casing);
         }
         // Blinds or curtains inside, just behind the lining (seen from the street and the room).
         const dress = D.windowDressing(o, seed, windowIndex++);

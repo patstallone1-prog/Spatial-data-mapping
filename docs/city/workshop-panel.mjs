@@ -40,6 +40,7 @@ const STEP_VIEW = { talk: "overview", inspect: "left", diagnose: "overview", par
 const STYLE = `
 #city-bay{position:fixed;inset:0;z-index:31;background:#121d22;color:#eef2f0;font:14px/1.42 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;grid-template-rows:auto auto 1fr;user-select:none}
 #city-bay *{box-sizing:border-box}
+body:has(> #city-bay) :is(#city-top,#city-bar,#city-hints,#city-prompt){visibility:hidden}
 #city-bay button{font:inherit;color:inherit;background:#26383f;border:1px solid #3f585f;padding:7px 11px;border-radius:8px;cursor:pointer}
 #city-bay button:hover{border-color:#f1c46b}#city-bay button:focus-visible{outline:2px solid #f1c46b;outline-offset:1px}
 #city-bay .primary{background:#f1c46b;color:#162127;border-color:#f1c46b;font-weight:650}
@@ -78,7 +79,7 @@ const STYLE = `
 #city-bay .busy{position:absolute;right:14px;top:14px;background:#172a31e6;border-radius:8px;padding:6px 11px;color:#f1c46b}
 #city-bay .pick{position:absolute;z-index:4;background:#132328f8;border:1px solid #f1c46b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:230px;box-shadow:0 10px 28px #000a}
 #city-bay .pick b{font-size:13px}#city-bay .pick button{text-align:left}#city-bay .pick small{display:block;color:#9fb3b1;font-size:12px}
-#city-bay aside{overflow:auto;background:#182a30;border-left:1px solid #2a3d43;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+#city-bay aside{overflow:auto;background:#182a30;border-left:1px solid #2a3d43;padding:14px 14px 110px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
 #city-bay aside section{background:#1e3238;border:1px solid #2c444b;border-radius:10px;padding:10px 12px}
 #city-bay aside h3{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#9fb3b1}
 #city-bay .quote{font-style:italic;color:#e8eee9}
@@ -109,8 +110,9 @@ const STYLE = `
 @media(max-width:820px){#city-bay .work{grid-template-columns:1fr;grid-template-rows:minmax(240px,48%) 1fr}#city-bay aside{border-left:0;border-top:1px solid #2a3d43}#city-bay header{padding:8px 10px}}
 `;
 
-export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, makeCar, visitors, placeArg }) {
+export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, makeCar, visitors, placeArg, walkIns = false, onClose = null, atWork = () => false }) {
   let root, place, scene, timer, frame = 0, sidebar, order, currentSite = null, busy = false, generation = 0;
+  let nextWalkIn = 0, straight = false;
   let held = null, drag = null, ghost = null, card = null, picker = null, view = "overview", pins = {}, focusStep = null;
   const log = [];
   const staff = () => canWorkBay(self(), place, getView().bizAt(place.id));
@@ -120,6 +122,7 @@ export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, m
 
   // ---- opening, closing, the keys ------------------------------------------------------------------
   function close() {
+    const was = Boolean(root);
     generation++;
     clearInterval(timer); cancelAnimationFrame(frame);
     scene?.dispose(); scene = null;
@@ -127,6 +130,7 @@ export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, m
     order = null; busy = false; held = null; drag = null;
     window.removeEventListener("keydown", key, true);
     window.removeEventListener("keyup", key, true);
+    if (was) onClose?.();   // (out of the bay: a shift begun at the door ends with it, view.mjs)
   }
   function key(e) {
     e.stopImmediatePropagation();
@@ -137,8 +141,23 @@ export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, m
       else close();
     }
   }
-  function open(pl) {
+  //: The next car: at the city's own shops, with none of a customer's in the bay, one drives in
+  //: (careers.mjs cmd_workshop_walk_in). ``straight``: come to work, you are put on it at once.
+  async function walkIn() {
+    if (!walkIns || busy || order || Date.now() < nextWalkIn || !staff() || getView().bizAt(place.id)) return;
+    const waiting = [...getView().workOrders.values()].find((o) => o.shop === String(place.id) && o.active && o.npc);
+    if (waiting) { if (straight) { straight = false; show(waiting); } return; }
+    nextWalkIn = Date.now() + 4000;
+    const gen = generation, r = await send("workshop_walk_in", { place });
+    if (gen !== generation || !root || !r.ok) return;
+    if (r.wait) nextWalkIn = Date.now() + r.wait + 200;
+    if (!r.order || order) return;
+    notify(`${r.order.customer} has driven in: ${name(r.order)}, ${r.order.plate}.`);
+    if (straight) { straight = false; show(r.order); } else desk();
+  }
+  function open(pl, { work = false } = {}) {
     if (root) close();
+    straight = work; nextWalkIn = 0;
     place = placeArg(pl);
     log.length = 0;
     if (!doc.getElementById("city-bay-style")) doc.head.append(h("style", { id: "city-bay-style", textContent: STYLE }));
@@ -147,9 +166,13 @@ export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, m
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", key, true);
     desk();
+    walkIn();
     timer = setInterval(() => {
       if (!root || busy) return;
       if (!self() || Math.hypot(self().x - place.x, self().z - place.z) > R.jobs.workplace_reach_m) { close(); return; }
+      // (Sent home, or clocked out from elsewhere: a shift begun at the door is over.)
+      if (atWork() && !staff()) { close(); return; }
+      walkIn();
       if (order) {
         const latest = getView().workOrders.get(order.vehicle);
         if (latest && latest.id === order.id && latest.revision > order.revision) { order = latest; scene.update(order); controls(); }
@@ -241,7 +264,7 @@ export function workshopPanel({ R, h, doc, THREE, send, notify, self, getView, m
       const cards = h("div", { className: "jobs" });
       for (const v of here) cards.append(h("div", { className: "job" }, h("b", { textContent: v.name }), h("span", { className: "meta", textContent: `${name(v)} · ${v.plate}` }),
         btn("Write a work order", () => command("workshop_intake", { vehicle: v.vehicle, visitor: v }), "primary")));
-      list.append(here.length ? cards : h("p", { className: "note", textContent: "No customers with a car parked here right now." }));
+      list.append(here.length ? cards : h("p", { className: "note", textContent: walkIns && !view.bizAt(place.id) ? "No one at the counter just now: the next car is on its way in." : "No customers with a car parked here right now." }));
     } else list.append(h("p", { className: "note", textContent: "Clock in here as a mechanic to work on customers' cars." }));
     list.append(h("p", {}, btn("Refresh", desk)));
     root.replaceChildren(header(), list);

@@ -741,6 +741,9 @@ const MERGED = new Map();
 // A nearby house can replace its batched facade with a shell cut around the
 // same windows and doors used by its interior. Keep reversible index ranges.
 const BUILDING_VISUAL_RANGES = new Map();
+//: The walls whose windows are painted in their picture: building id -> [{ mesh, start, count }] into
+//: the merged meshes, for the frames built round those windows near you (module 25b).
+const PAINTED_WALLS = new Map();
 const HOME_RENDER = new Map();
 //: Every building's wall as drawn: vertex tint, cladding map, finish (exterior editor).
 const BUILDING_WALL_LOOK = new Map();
@@ -895,6 +898,11 @@ function flushMerged(group, match = () => true) {
         if (!list) BUILDING_VISUAL_RANGES.set(range.id, list = []);
         list.push({ mesh, start: range.start, indices: range.indices });
       }
+      for (const { id, start, count } of merged.userData.paintedRanges || []) {
+        let list = PAINTED_WALLS.get(id);
+        if (!list) PAINTED_WALLS.set(id, list = []);
+        list.push({ mesh, start, count });
+      }
       // The class survives the merge, so the probe and the audit can still say what is underfoot.
       mesh.userData.surface = bucket.surface;
       mesh.userData.mergeKey = key;
@@ -931,7 +939,7 @@ function mergeParts(parts) {
   const colours = new Float32Array(vertices * 3);
   const merged = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
   let v = 0, k = 0;
-  const homeRanges = [];
+  const homeRanges = [], paintedRanges = [];
   for (const geometry of parts) {
     const position = geometry.getAttribute("position");
     const uv = geometry.getAttribute("uv");
@@ -960,6 +968,7 @@ function mergeParts(parts) {
     if (geometry.userData.homeId !== undefined)
       homeRanges.push({ id: String(geometry.userData.homeId), start,
         indices: merged.slice(start, k) });
+    if (geometry.userData.paintedId !== undefined) paintedRanges.push({ id: String(geometry.userData.paintedId), start, count: k - start });
     v += n;
     geometry.dispose();
   }
@@ -970,6 +979,7 @@ function mergeParts(parts) {
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   geometry.setIndex(new THREE.BufferAttribute(merged, 1));
   geometry.userData.homeRanges = homeRanges;
+  if (paintedRanges.length) geometry.userData.paintedRanges = paintedRanges;
   return geometry;
 }
 

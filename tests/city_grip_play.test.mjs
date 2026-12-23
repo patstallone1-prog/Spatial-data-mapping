@@ -39,7 +39,8 @@ function setup({ strength = 20, solidAt = null } = {}) {
   const said = [], grip = createGripPlay({ THREE, ctx, R, O, strength: () => strength, notify: (m) => said.push(m) });
   grip.setData(D);
   const hold = (sku) => { const h = grip.holderFor(sku); if (h) avatar.add(h); return h; };
-  const pose = (opt) => { reset(avatar); return grip.pose(B, opt); };
+  // (A second at once: the arm is through easing from the clip to the carry.)
+  const pose = (opt) => { reset(avatar); return grip.pose(B, { dt: 1, ...opt }); };
   return { avatar, B, grip, hold, pose, said, ctx };
 }
 const V = (a) => new THREE.Vector3(...a);
@@ -54,9 +55,10 @@ test("a hammer in one hand: head down ahead, the wrist on its solved place, ever
   assert.equal(rep.rung, "handle_1"); assert.equal(rep.wraps[0].stored, true, "from grips.json, not solved here");
   assert.equal(S.grip.holdKind(), "hang");
   const f = factsOf(R, O, D, "hammer"), plan = S.grip.plan;
-  // The head points ahead and down.
+  // The head points ahead and down: as far down as the wrist lets it (docs/149; it was 55 degrees,
+  // which bent the wrist past what a wrist does).
   const head = V([0, f.action.end, 0]).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion()));
-  assert.ok(head.y < -0.7 && head.z > 0.4, `head points ${head.toArray().map((x) => x.toFixed(2))}`);
+  assert.ok(head.y < -0.15 && head.z > 0.4, `head points ${head.toArray().map((x) => x.toFixed(2))}`);
   // The wrist is where the wrap has it on the hammer.
   assert.equal(S.grip.report().cache.solved, 0);
   assert.equal(plan.passive.hands.length, 1);
@@ -75,11 +77,12 @@ test("the hand is on the thing: wrist, palm and fingers agree with the solve", (
     plan.passive.hands.forEach((hd, i) => {
       const w = got.wraps.passive[i], hand = hd.side === "R" ? S.B.rHand : S.B.lHand, name = hd.side === "R" ? "Right" : "Left";
       const want = h.localToWorld(V(w.wrist)), at = wp(hand);
-      assert.ok(want.distanceTo(at) < 0.03, `${sku} ${hd.side}: wrist ${(want.distanceTo(at) * 100).toFixed(1)} cm from its place`);
+      assert.ok(want.distanceTo(at) < (w.kind === "hook" ? 0.05 : 0.03), `${sku} ${hd.side}: wrist ${(want.distanceTo(at) * 100).toFixed(1)} cm from its place`);
       // The hand's own frame as posed: fingers along the wrap's f, thumb side along its a.
       const qH = h.getWorldQuaternion(new THREE.Quaternion());
       const f0 = wp(S.avatar.getObjectByName(`mixamorig${name}HandMiddle1`)).sub(at).normalize(), fw = V(w.f).applyQuaternion(qH);
-      assert.ok(f0.dot(fw) > 0.995, `${sku} ${hd.side}: the fingers' way (${f0.dot(fw).toFixed(3)})`);
+      // (Hung from the hand by a bar, a bag or a toolbox turns on it.)
+      assert.ok(f0.dot(fw) > (w.kind === "hook" ? 0.85 : 0.995), `${sku} ${hd.side}: the fingers' way (${f0.dot(fw).toFixed(3)})`);
       const a0 = wp(S.avatar.getObjectByName(`mixamorig${name}HandIndex1`)).sub(wp(S.avatar.getObjectByName(`mixamorig${name}HandPinky1`))), aw = V(w.a).applyQuaternion(qH);
       a0.addScaledVector(f0, -a0.dot(f0)).normalize();
       assert.ok(a0.dot(aw) > 0.99, `${sku} ${hd.side}: the thumb's side`);
@@ -183,7 +186,7 @@ test("a shop's product taken into the hand is held by its planned grip, as what 
   const show = view.slice(view.indexOf("function showProduct("), view.indexOf("function placeHandProduct("));
   assert.match(show, /grip\.holderFor\(sku/);
   assert.match(show, /!heldMesh\?\.userData\.grip/);
-  assert.match(view, /\|\| productGrip\) \{ grip\.pose\(B\); return; \}/);
+  assert.match(view, /if \(planned\) \{ if \(grip\.pose\(B, \{ dt \}\)\) return; \}/);
   assert.match(view, /handProduct\.mesh\?\.userData\.grip && grip\.held !== handProduct\.sku\) \{ showProduct\(handProduct\.sku, "hands"\)/);
   // Taken in a shop's first-person view, then seen from outside: asked for its plan then (once).
   assert.match(view, /handProduct\.plainFor !== handProduct\.sku && !ctx\.isFirstPerson\?\.\(\) && !heldMesh\?\.userData\.grip\) \{ showProduct\(handProduct\.sku, "hands"\)/);

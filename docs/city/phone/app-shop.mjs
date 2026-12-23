@@ -10,6 +10,9 @@ import { button, group, h, header, keep, note, row } from "./ui.mjs";
 import { listingChance, offerFor, resaleGroup } from "../resale.mjs";
 import { metresText } from "./routes.mjs";
 import { card } from "./photos.mjs";
+import { payPlan, purseOf } from "../wallet.mjs";
+
+const payWord = (pay) => (pay.from === "cash" ? "cash" : "Kerbcard");
 
 const TABS = [["goods", "Shop"], ["players", "From players"], ["services", "Services"], ["homes", "Homes"], ["sell", "Sell"]];
 const STAT = { health: ["Health", "#ff453a"], stamina: ["Stamina", "#ff9f0a"], strength: ["Strength", "#0a84ff"] };
@@ -35,6 +38,7 @@ export function createApp(phone) {
   if (!doc.getElementById("kb-phone-shop-css")) doc.head.append(h("style", { id: "kb-phone-shop-css", textContent: CSS }));
   const st = { el: null, tab: "goods", cat: "all", query: "", open: null, sig: "", homeKind: "sale", price: {}, scroll: {} };
   const R = api.R, fmt = api.fmt;
+  const payNote = (pay) => (pay.fee && pay.enough ? `Your cash does not cover it, so your Kerbcard pays: ${fmt(pay.fee)} of this is its fee. ` : "");
 
   const img = (sku, alt = "") => {
     const i = h("img", { alt, loading: "lazy", src: api.photos?.get(sku) || card(R, sku) });
@@ -44,7 +48,7 @@ export function createApp(phone) {
   function signature() {
     const p = api.player(), w = api.world();
     if (!p || !w) return "none";
-    return [st.tab, st.cat, st.open?.id, w.ledger.balance(p.account), Object.entries(p.inventory || {}).length, (w.listingsOf?.(p.id) || []).map((l) => `${l.id}:${l.status}`).join(","), api.market().length].join("|");
+    return [st.tab, st.cat, st.open?.id, w.ledger.seq, Object.entries(p.inventory || {}).length, (w.listingsOf?.(p.id) || []).map((l) => `${l.id}:${l.status}`).join(","), api.market().length].join("|");
   }
   function draw(force = false) {
     if (!st.el) return;
@@ -96,34 +100,34 @@ export function createApp(phone) {
     if (o.kind === "goods") {
       const x = api.wares().find((y) => y.id === o.id);
       if (!x) { st.open = null; draw(true); return; }
-      const it = x.it, balance = w.ledger.balance(p.account), total = x.price + (x.tax || 0);
+      const it = x.it, total = x.price + (x.tax || 0), pay = payPlan(R, purseOf(w.ledger, p.account), total);
       body.append(h("div", { className: "sdetail" }, img(x.id, it.name), h("h3", {}, it.name), h("div", { className: "price" }, fmt(x.price)), x.tax ? h("div", { className: "pnote", style: "text-align:center;margin:0" }, `+ ${fmt(x.tax)} sales tax`) : null));
       body.append(...facts(it, x));
-      const buy = button(balance < total ? `Not enough: ${fmt(total - balance)} short` : `Buy · ${fmt(total)}`, async (e) => {
+      const buy = button(pay.enough ? `Buy · ${fmt(pay.total)} ${payWord(pay)}` : `Not enough for ${fmt(total)}`, async (e) => {
         e.currentTarget.disabled = true;
         const r = await api.send("buy_online", { item: x.id });
         api.notify(r.ok ? `Bought: ${it.name}, ${fmt(r.price)}${r.tax ? ` + ${fmt(r.tax)} tax` : ""}. It is in your inventory (I).` : r.error);
         if (r.ok) { api.syncSlots?.(); phone.toast(`${it.name} is in your inventory`); }
         draw(true);
-      }, "primary wide", { disabled: balance < total });
-      body.append(h("div", { className: "sbuy" }, buy, note(`Brought to you. In the city's shops it is ${fmt(it.price)} (${x.from.slice(0, 2).join(", ")}).`)));
+      }, "primary wide", { disabled: !pay.enough });
+      body.append(h("div", { className: "sbuy" }, buy, note(`${payNote(pay)}Brought to you. In the city's shops it is ${fmt(it.price)} (${x.from.slice(0, 2).join(", ")}).`)));
       return;
     }
     // Another player's listing.
     const l = api.market().find((y) => y.id === o.id);
     if (!l) { body.append(note(st.asked === o.id ? "Asked for: your money is held for the seller until they say yes in Messages. A no, or no answer in two game days, and it comes back." : "That listing has gone.")); return; }
-    const it = R.items[l.sku] || { name: l.sku }, balance = w.ledger.balance(p.account);
+    const it = R.items[l.sku] || { name: l.sku }, pay = payPlan(R, purseOf(w.ledger, p.account), l.price);
     body.append(h("div", { className: "sdetail" }, img(l.sku, it.name), h("h3", {}, it.name), h("div", { className: "price" }, fmt(l.price)), h("div", { className: "pnote", style: "text-align:center;margin:0" }, `from ${l.seller || "a player"}`)));
     body.append(...facts(it, null), group("The listing", row("New in the shops", fmt(it.price || 0)), row("Listed", api.whenText(l.listed)), l.status === "buyer" ? row("Status", "someone has asked") : null));
-    const buy = button(balance < l.price ? `Not enough: ${fmt(l.price - balance)} short` : `Buy · ${fmt(l.price)}`, async (e) => {
+    const buy = button(pay.enough ? `Buy · ${fmt(pay.total)} ${payWord(pay)}` : `Not enough for ${fmt(l.price)}`, async (e) => {
       e.currentTarget.disabled = true;
       const r = await api.send("buy_listing", { listing: l.id });
       if (r.ok) st.asked = l.id;
       api.notify(r.ok ? `Asked for: ${fmt(l.price)} is held for ${l.seller || "the seller"} until they say yes in Messages.` : r.error);
       if (r.ok) phone.toast("The seller has your offer: Messages");
       draw(true);
-    }, "primary wide", { disabled: balance < l.price || l.status !== "listed" });
-    body.append(h("div", { className: "sbuy" }, buy, note("Your money is held, not paid, until the seller says yes. A no, or no answer in two game days, and it comes back.")));
+    }, "primary wide", { disabled: !pay.enough || l.status !== "listed" });
+    body.append(h("div", { className: "sbuy" }, buy, note(`${payNote(pay)}Your money is held, not paid, until the seller says yes. A no, or no answer in two game days, and it comes back.`)));
   }
   function facts(it, x) {
     const out = [];
@@ -170,6 +174,9 @@ export function createApp(phone) {
 
   // ---- homes ------------------------------------------------------------------------------------
   function homes(body, p, w) {
+    const own = api.yourHomes?.() || [];
+    body.append(own.length ? group(own.length > 1 ? "Your homes" : "Your home", ...own.map((x) => row(x.title, h("span", { style: "display:flex;gap:6px" }, ...x.acts.map((a) => button(a.label, () => api.homeAct(a).then(() => draw(true)), `pill${a.primary ? " primary" : a.danger ? " danger" : ""}`))), { sub: x.sub })))
+      : note("You have no home. Without one, dying costs you everything in your inventory."));
     body.append(h("div", { className: "chips" }, ...[["sale", "For sale"], ["rent", "To rent"]].map(([k, label]) => h("button", { type: "button", "aria-pressed": String(st.homeKind === k), onclick: () => { st.homeKind = k; draw(true); } }, label))));
     const list = api.homes().filter((x) => x.l.kind === st.homeKind).sort((a, b) => a.d - b.d).slice(0, 40);
     if (!list.length) { body.append(note("Nothing of that kind listed this week.")); return; }
@@ -177,14 +184,13 @@ export function createApp(phone) {
     for (const { l, name, d } of list) {
       const terms = l.kind === "sale" ? api.mortgageTerms(l.price) : null;
       body.append(h("section", { className: "pcard" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px" }, h("b", {}, name), h("b", {}, l.kind === "sale" ? fmt(l.price) : `${fmt(l.price)}/mo`)),
-        h("div", { className: "pnote", style: "margin:2px 0 8px" }, `${l.sqft ? `${l.sqft.toLocaleString()} sq ft · ` : ""}${l.neighbourhood || ""} · ${metresText(d)}${terms ? ` · ${fmt(terms.upfront)} down, then ${fmt(terms.monthly)}/mo` : ""}`),
+        h("div", { className: "pnote", style: "margin:2px 0 8px" }, `${l.sqft ? `${l.sqft.toLocaleString()} sq ft · ` : ""}${l.neighbourhood || ""} · ${(l.traits || []).join(", ")} · ${metresText(d)}${terms ? ` · ${fmt(terms.upfront)} down, then ${fmt(terms.monthly)}/mo` : ""}`),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
-          ...(l.kind === "sale" ? [button("Mortgage", () => say(api.send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${fmt(r.price)}: ${fmt(r.terms.monthly)} a month. It is your home now.`), "pill primary"),
+          ...(l.kind === "sale" ? [button("Mortgage", () => say(api.send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${fmt(r.price)}: ${fmt(r.terms.monthly)} a month. You live there now, and your things came with you.`), "pill primary"),
             button("Outright", () => say(api.send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${fmt(r.price)}.`), "pill")]
             : [button("Rent", () => say(api.send("rent_home", { listing: l }), (r) => `Rented at ${fmt(r.rent)} a month.`), "pill primary")]),
           Number.isFinite(l.x) ? button("Map", () => phone.show("maps", { focus: { x: l.x, z: l.z, label: name, kind: "home" } }), "pill") : null)));
     }
-    if (p.lease) body.append(group("Yours", row("Renting", `${fmt(p.lease.rent)}/mo`)));
   }
 
   // ---- sell -------------------------------------------------------------------------------------

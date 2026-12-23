@@ -19,6 +19,12 @@ export const LIMITS = Object.freeze({
   map_error_m: 60,
   //: The home you are given on joining is one you stand near.
   join_home_m: 500,
+  //: And the one found for how you want to play is within this of where you came in (rules.json start.goals within_m).
+  start_home_m: 1800,
+  //: You start outside your home, and are put back there when you are wasted or arrested: the one jump
+  //: allowed, to within ``home_m`` of it, by one just sent there (homes.mjs ``sent_home``) or not heard
+  //: from for ``away_s`` (the page loaded again).
+  home_m: 60, away_s: 20,
   //: Commands a player may send in a window (ms).
   rate: [80, 10_000],
   bytes: 24_000, depth: 7, string: 2_000, keys: 120,
@@ -72,7 +78,7 @@ export function sanitize(args, command) {
 
 //: Where the player is, as the server holds it: the client's (x, z) if it is on the map and
 //: within reach of where it was last seen; longitude, latitude and county are the server's own.
-export function position(canon, srv, pid, at, realNow) {
+export function position(canon, srv, pid, at, realNow, player = null) {
   const last = srv.pos[pid] || null;
   if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) {
     if (!last) throw new Refused("the city does not know where you are", "position");
@@ -87,7 +93,11 @@ export function position(canon, srv, pid, at, realNow) {
   }
   if (last) {
     const moved = Math.hypot(at.x - last.x, at.z - last.z), seconds = Math.max(0, (realNow - last.t) / 1000);
-    if (moved > LIMITS.speed_mps * seconds + LIMITS.slack_m) throw new Refused("you cannot have got there that fast", "movement");
+    if (moved > LIMITS.speed_mps * seconds + LIMITS.slack_m) {
+      const h = player?.home, atHome = Number.isFinite(h?.x) && Math.hypot(at.x - h.x, at.z - h.z) <= LIMITS.home_m;
+      if (!atHome || !(player.sent_home || seconds >= LIMITS.away_s)) throw new Refused("you cannot have got there that fast", "movement");
+      player.sent_home = null;
+    }
   }
   return { x: at.x, z: at.z, lon, lat, county: canon.county };
 }
@@ -108,6 +118,13 @@ export function eligible(world, canon, srv, pid, command, args, here) {
     if (Math.hypot(args.home.x - here.x, args.home.z - here.z) > LIMITS.join_home_m) delete args.home;
     else if (args.home.use !== "residential") delete args.home;
   }
+  if (command === "atm_deposit") {
+    // The machine is the record's: which one is the client's word, where it stands is not.
+    const a = canon.atms?.get(String(args.atm?.id));
+    if (!a) throw new Refused("there is no such cash machine");
+    args.atm = { id: a.id, lon: a.p[0], lat: a.p[1], name: String(args.atm.name || a.name).slice(0, 80) };
+  }
+  if (command === "choose_start") args.places = args.places.filter((q) => Math.hypot(q.x - here.x, q.z - here.z) <= LIMITS.start_home_m);
   if (command === "pick_up" && args.found) {
     // A found thing is one of today's seeded ones (its id says which; each is picked up once in
     // the whole world), or a crash's debris, of which a player takes only so many a day.

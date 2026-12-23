@@ -336,7 +336,7 @@ export function createPhone(api) {
       return b;
     }));
     const widgets = [];
-    if (money) widgets.push(h("button", { type: "button", className: "widget", onclick: () => phone.show("finances") }, h("small", {}, "Wallet"), h("div", { className: "money" }, h("b", {}, money.balance), money.owed ? h("span", { style: "color:#ff9f0a" }, `owed ${money.owed}`) : h("span", { style: "opacity:.7" }, money.where || ""))));
+    if (money) widgets.push(h("button", { type: "button", className: "widget", onclick: () => phone.show("finances") }, h("small", {}, "Wallet"), h("div", { className: "money" }, h("b", {}, money.balance), h("span", { style: "opacity:.85" }, `${money.cash} cash`), money.owed ? h("span", { style: "color:#ff9f0a" }, `owed ${money.owed}`) : h("span", { style: "opacity:.7" }, money.where || ""))));
     if (goal) widgets.push(h("button", { type: "button", className: "widget", onclick: () => phone.show("maps", { focus: goal }) }, h("small", {}, "Next"), h("b", {}, goal.label), Number.isFinite(goal.d) ? h("span", { style: "opacity:.75;font-size:14px" }, goal.dText) : null));
     return h("div", { className: "home" }, h("div", { className: "clock" }, h("b", {}, t.time), h("span", {}, t.date)), ...widgets, apps, h("div", { className: "dock" }, "Swipe up from the bar to close an app · T or Esc puts the phone away"));
   }

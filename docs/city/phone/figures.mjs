@@ -11,6 +11,8 @@ const DAY = 86_400_000;
 //: hint]. The entry's kind and memo say it (world.mjs, credit.mjs, commerce.mjs, enterprise.mjs
 //: post them); the sign of your line says which way it went.
 const CATEGORY_RULES = [
+  [/^atm_deposit$/, "Card and machine fees"],
+  [/^lost_cash$/, "Cash lost"],
   [/^wage$|wages|npc_wage|payroll|juror_fee|gig|tip|public_contract/, "Work"],
   [/^resale$|business_sale|sale$|external_trade/, "Selling"],
   [/owner_draw|owner_funds|business|licence|headhunter/, "Business"],
@@ -37,15 +39,16 @@ export function categoryOf(kind = "", memo = "") {
 }
 
 //: Your lines of journal ``entries`` folded into {in: {category: amount}, out: {category: amount}}
-//: (amounts positive). ``account``: yours.
+//: (amounts positive). ``account``: yours, or both of yours (the Kerbcard and the cash): an entry
+//: between the two is only what it cost.
 export function foldEntries(entries, account) {
-  const out = { in: {}, out: {} };
+  const out = { in: {}, out: {} }, mine = new Set(Array.isArray(account) ? account : [account]);
   for (const e of entries || []) {
-    for (const [a, v] of e.lines || []) {
-      if (a !== account || !v) continue;
-      const cat = categoryOf(e.kind, e.memo), side = v > 0 ? "in" : "out";
-      out[side][cat] = (out[side][cat] || 0) + Math.abs(v);
-    }
+    let v = 0;
+    for (const [a, x] of e.lines || []) if (mine.has(a)) v += x;
+    if (!v) continue;
+    const cat = categoryOf(e.kind, e.memo), side = v > 0 ? "in" : "out";
+    out[side][cat] = (out[side][cat] || 0) + Math.abs(v);
   }
   return out;
 }
@@ -69,8 +72,8 @@ export function netWorth(R, st, loans = []) {
   // Loans (p.loans: not in the status; the view's wealthOf leaves them out, and counted the loan's
   // cash with nothing against it).
   for (const l of loans || []) if (l.status === "open") owing += Math.max(0, Math.round(l.owed || 0));
-  const cash = Math.round(st.balance || 0) + Math.round(st.fastrak?.balance || 0);
-  return { cash, owned, owing, net: cash + owned - owing };
+  const card = Math.round(st.balance || 0), notes = Math.round(st.cash || 0), tolls = Math.round(st.fastrak?.balance || 0), cash = card + notes + tolls;
+  return { cash, card, notes, tolls, owned, owing, net: cash + owned - owing };
 }
 
 //: One day's record: {day, cash, owned, owing, net, in, out}. ``prev``: the day's record so far

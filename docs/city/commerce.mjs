@@ -210,7 +210,7 @@ export function installCommerce(CityWorld, CityError) {
       // (An armful of one thing is so many of it; a bag is a bag.)
       const bag = Boolean(p.bag) || load.length > 1;
       this.items.set(id, { id, item: bag ? "grocery_tote" : load[0].item, qty: bag ? 1 : load[0].qty, ...(bag ? { contents } : {}), ...spot, by: pid, at: this.now, things: ids });
-      if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+      this.trimGround();
       p.bag = null; if (load.some((l) => l.item === p.hands)) p.hands = null;
       return { dropped: id, spot, item: bag ? "grocery_tote" : load[0].item, contents: bag ? contents : null };
     }
@@ -227,7 +227,7 @@ export function installCommerce(CityWorld, CityError) {
     for (const slot of Object.keys(p.worn)) if (p.worn[slot] === item && !p.inventory[item]) p.worn[slot] = null;
     const id = this.id("item");
     this.items.set(id, { id, item, qty, ...spot, by: pid, at: this.now, things: ids, look: ids.length === 1 ? B.all.get(ids[0])?.pack || null : null });
-    if (this.items.size > 400) this.items.delete(this.items.keys().next().value);
+    this.trimGround();
     return { dropped: id, spot };
   };
   const pickUp = W.cmd_pick_up;
@@ -771,7 +771,7 @@ export function installCommerce(CityWorld, CityError) {
     // The shop buys with what it took today (its till), and the rest of its day's cash from its own trade.
     const till = this.ledger.balance(shop), fromTill = Math.min(till, q.amount), fresh = q.amount - fromTill;
     if (fresh > 0) this.ledger.mint(shop, fresh, "external_trade", { at: this.now, memo: "second-hand purchases", key: `buy:${qid}:${th.v}` });
-    if (q.amount > 0) this.ledger.transfer(shop, p.account, q.amount, { kind: "resale", memo: `Sold: ${this.R.items[th.sku].name} (${S(this).channels[q.channel].name})`, at: this.now, key: `sold:${qid}:${th.v}` });
+    if (q.amount > 0) this.earnCash(shop, p, q.amount, { kind: "resale", memo: `Sold: ${this.R.items[th.sku].name} (${S(this).channels[q.channel].name})`, key: `sold:${qid}:${th.v}` });
     k.cash[buyer] = (k.cash[buyer] || 0) + q.amount;
     k.bought[`${buyer}:${th.sku}`] = (k.bought[`${buyer}:${th.sku}`] || 0) + 1;
     guard(() => B.move(th, q.channel === "recycler" ? { kind: "shelf", place: "recycling" } : { kind: "shelf", place: q.place?.id || q.channel }, { t: this.now, why: `sold (${q.channel})` }));
@@ -817,7 +817,7 @@ export function installCommerce(CityWorld, CityError) {
     const th = B.all.get(l.thing);
     if (!th || th.at.kind !== "held" || th.at.holder !== p.account) fail("you are not carrying it any more");
     if (l.channel === "listing") {
-      this.ledger.mint(p.account, l.price, "external_trade", { at: this.now, memo: `Sold on the board: ${this.R.items[l.sku].name}`, key: `board:${l.id}` });
+      this.ledger.mint(this.cashOf(p), l.price, "external_trade", { at: this.now, memo: `Sold on the board: ${this.R.items[l.sku].name}`, key: `board:${l.id}` });
       th.owner = `npc:${l.buyer.id}`; th.reserved = null; B.end(th, "sold", this.now); take(p.inventory, l.sku, 1);
       l.status = "done"; l.ended = "sold";
       this.log("resold", { player: pid, sku: l.sku, channel: "listing", amount: l.price });
@@ -852,7 +852,7 @@ export function installCommerce(CityWorld, CityError) {
     const box = B.all.get(th.at.parent);
     if (!box || box.at.kind !== "held" || box.at.holder !== p.account || box.box.seal !== "intact" || !/shipping_box|padded_envelope/.test(box.sku)) fail("seal it in a shipping box or a padded envelope you carry");
     const r = l.receipt, here = this.where(p);
-    const lines = [[p.account, r.seller], [this.ledger.open("business:platform", "business"), r.commission], [this.ledger.open("business:carrier", "business"), r.carrier], [this.treasury(here.city || here.county), r.tax]].filter(([, v]) => v > 0);
+    const lines = [[this.cashOf(p), r.seller], [this.ledger.open("business:platform", "business"), r.commission], [this.ledger.open("business:carrier", "business"), r.carrier], [this.treasury(here.city || here.county), r.tax]].filter(([, v]) => v > 0);
     this.ledger.pay(l.escrow, lines, { kind: "resale", memo: `Shipped: ${this.R.items[l.sku].name}`, at: this.now, key: `shipped:${l.id}` });
     th.owner = `npc:${l.buyer.id}`; th.reserved = null;
     B.end(box, "shipped", this.now);
@@ -931,7 +931,7 @@ export function installCommerce(CityWorld, CityError) {
           const shopCut = Math.round(c.price * C.commission);
           const shop = this.ledger.open(`business:${c.place.id}`, "business");
           this.ledger.mint(shop, c.price, "external_trade", { at: this.now, memo: `consignment sale ${c.id}`, key: `consign:${c.id}` });
-          if (p) this.ledger.transfer(shop, p.account, c.price - shopCut, { kind: "resale", memo: `Sold on consignment: ${this.R.items[c.sku].name} (less ${Math.round(C.commission * 100)}%)`, at: this.now, key: `consign-paid:${c.id}` });
+          if (p) this.earnCash(shop, p, c.price - shopCut, { kind: "resale", memo: `Sold on consignment: ${this.R.items[c.sku].name} (less ${Math.round(C.commission * 100)}%)`, at: this.now, key: `consign-paid:${c.id}` });
           const th = T(this).all.get(c.thing); if (th) { th.owner = shop; T(this).end(th, "sold", this.now); }
           c.status = "sold"; c.paid = c.price - shopCut;
           const t = marketThread(this, c.pid);

@@ -1460,12 +1460,13 @@ function buildingMesh(feature) {
   walls.color.setHex(0xffffff);
   roof.vertexColors = true;
   walls.vertexColors = true;
+  const windowsPainted = kind === "building" && !isHome && !oneStoreyShop;
   for (const part of geom.groups) {
     const slice = geom.clone();
     // Its own userData (clone() shares the source's), and no building tag on the roof: nothing
     // ever hides a roof. (A view from above into a house used to lift it off, and the roof was
     // left missing when that view did not come back cleanly.)
-    slice.userData = {};
+    slice.userData = windowsPainted && part.materialIndex !== 0 ? { paintedId: feature.osm_id } : {};
     slice.clearGroups();
     // ExtrudeGeometry comes back non-indexed, in which case a group's start and count are a
     // straight run of vertices rather than a run of indices into them.
@@ -1480,7 +1481,7 @@ function buildingMesh(feature) {
       for(const partition of partitions) for(const band of appearanceBands) {
         const clipped=clipFacadeBand(geom,partition.indices,hillLift+band.bottom,hillLift+band.top);
         if(!clipped.getAttribute("position").count) {clipped.dispose();continue;}
-        clipped.userData={};
+        clipped.userData=windowsPainted && !partition.front ? { paintedId: feature.osm_id } : {};
         const bandWalls=walls.clone();
         bandWalls.map=partition.front ? bareFacadeTextureFor(band.material,seed) : facadeTextureFor(band.material,seed);
         bandWalls.roughness=band.material.rough;bandWalls.metalness=band.material.metal;

@@ -45,7 +45,7 @@ export function loadRules(json) {
       else walk(v);
     }
   };
-  for (const key of ["start", "tolls", "managed_lanes", "enforcement", "items", "transit", "delivery", "business", "damage", "errands", "harm", "tasks"]) if (R[key]) walk(R[key]);
+  for (const key of ["start", "tolls", "managed_lanes", "enforcement", "items", "transit", "delivery", "business", "damage", "errands", "harm", "tasks", "careers"]) if (R[key]) walk(R[key]);
   R.damage.repair_cost = Object.fromEntries(Object.entries(json.damage.repair_cost).map(([k, v]) => [k, cur.money(v)]));
   R.vitals.health.hospital_bill = cur.money(json.vitals.health.hospital_bill);
   if (json.vitals.health.revive_bill !== undefined) R.vitals.health.revive_bill = cur.money(json.vitals.health.revive_bill);
@@ -362,14 +362,15 @@ export class Registry {
   note(a, kind, from, to, at, extra = {}) { a.history.push({ kind, from, to, at, ...extra }); if (a.history.length > 40) a.history.shift(); }
   owned(owner, kind = null) { return [...this.assets.values()].filter((a) => a.owner === owner && (!kind || a.kind === kind)); }
   held(holder) { return [...this.assets.values()].filter((a) => a.holder === holder); }
-  //: A sale: title, money and its taxes in one entry, or nothing at all.
-  sell(id, seller, buyer, price, { taxes = [], at = 0, key = null } = {}) {
+  //: A sale: title, money and its taxes in one entry, or nothing at all. (``payer``: the account the
+  //: money leaves, where it is not the one the title goes to: a buyer's cash.)
+  sell(id, seller, buyer, price, { taxes = [], at = 0, key = null, payer = buyer } = {}) {
     const a = this.get(id);
     if (a.owner !== seller) throw new PropertyError("only the owner sells it");
     if (a.custody !== "owner" || a.holder !== seller) throw new PropertyError("it must be back with its owner to be sold");
     const extra = taxes.reduce((s, [, v]) => s + v, 0);
-    if (this.ledger.balance(buyer) < price + extra) throw new PropertyError("the buyer cannot pay");
-    const entry = price > 0 || extra > 0 ? this.ledger.post([[buyer, -(price + extra)], ...(price > 0 ? [[seller, price]] : []), ...taxes.filter(([, v]) => v > 0)],
+    if (this.ledger.balance(payer) < price + extra) throw new PropertyError("the buyer cannot pay");
+    const entry = price > 0 || extra > 0 ? this.ledger.post([[payer, -(price + extra)], ...(price > 0 ? [[seller, price]] : []), ...taxes.filter(([, v]) => v > 0)],
       { kind: "sale", memo: id, at, key }) : null;
     a.owner = a.holder = buyer; a.custody = "owner";
     this.note(a, "sale", seller, buyer, at, { price });

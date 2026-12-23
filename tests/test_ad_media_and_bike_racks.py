@@ -89,7 +89,7 @@ def test_racks_stand_along_the_kerb_on_the_pavement_and_across_it_in_a_corral():
       const nearestKerbAt=(x,z)=>({x,z:5,nx:0,nz:1,ax:1,az:0,half:5});
       const streetSquareKerb=(k)=>k;
       const insideCarriageway=(x,z)=>z<5,insideJunctionBox=()=>false,onCrossingGround=()=>false,insideBikeLane=()=>false;
-      const buildingAt=(x,z)=>z>9,pavementTopAt=()=>0.19,groundLiftAt=()=>0;
+      const buildingAt=(x,z)=>z>9,pavementTopAt=()=>0.19,groundLiftAt=()=>0,rackFootAt=(x,z,y)=>y;
       const out=placeCityBikeRacks([{id:'s',p:[0,-7],racks:2,placement:'sidewalk'},{id:'c',p:[40,-7],racks:3,placement:'roadway'}]);
       console.log(JSON.stringify(out.map(r=>({id:r.id,x:r.x,z:r.z,ux:Math.cos(r.yaw),uz:-Math.sin(r.yaw),corral:r.corral,
         slots:r.slots.map(s=>({x:s.x,z:s.z,fx:-Math.sin(s.yaw),fz:-Math.cos(s.yaw),lock:[s.lock.x,s.lock.z]}))}))));

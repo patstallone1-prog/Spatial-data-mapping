@@ -915,8 +915,8 @@ function setContributorMode(on) {
 }
 //: Where Explore world puts you: a place you chose, kept on this device.
 var SPAWN_KEY = "kerbside:spawn";
-//: The home you own in the city (docs/city/view.mjs keeps it here): where you start when you have
-//: chosen no spawn point of your own.
+//: Right outside your home in the city, owned or rented (docs/city/view.mjs keeps it here): where
+//: City mode starts you, and Explore when you have chosen no spawn point of your own.
 var HOME_SPAWN_KEY = "kerbside:home-spawn";
 function readSpawnAt(key) {
   try {
@@ -926,8 +926,13 @@ function readSpawnAt(key) {
 }
 function readSpawn() { return readSpawnAt(SPAWN_KEY); }
 function readHomeSpawn() { const home = readSpawnAt(HOME_SPAWN_KEY); return home ? { ...home, home: true } : null; }
-//: Where you start: the point you chose, else the home you own, else the page's default.
-function startSpawn() { return readSpawn() || readHomeSpawn(); }
+//: Where you start: in City mode outside your home (the owner, 2026-12-22), else the point you chose;
+//: in Explore the point you chose, else your home. Neither: the page's default.
+function startSpawn() {
+  const inCity = typeof cityLock !== "undefined" && cityLock, home = readHomeSpawn();
+  if (inCity && home) { const [x, y] = xy(home.lon, home.lat); if (cityAreaHolds(x, -y)) return home; }
+  return readSpawn() || home;
+}
 //: The pavement nearest (x, z): out of the roadway, a step and a half in from the kerb. Null where
 //: no kerb is drawn near (a park, a pier), or where the point is on a pavement already.
 function sidewalkNear(x, z) {

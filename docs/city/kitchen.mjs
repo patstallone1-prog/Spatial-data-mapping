@@ -32,6 +32,7 @@ import { cityTime, itemTax, storesAt } from "./core.mjs";
 import { bizOpen, estimateWeek, groupOf, itemsFor, priceDemand, startingHours, unitCost } from "./enterprise.mjs";
 import { FIRST, LAST, hash32, rng } from "./people.mjs";
 import { menuDishes } from "./menu-dish.mjs";
+import { HOURS } from "./opening-hours.mjs";
 
 const HOUR = 3_600_000, DAY = 86_400_000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -686,10 +687,10 @@ export function installKitchen(CityWorld, CityError) {
     const b = this.bizAt(place?.id);
     if (b && b.owner === p.account) return "owner";
     if (p.job?.place?.id === String(place?.id) || p.job?.place?.id === place?.id) {
-      if (!p.clocked) fail("clock in first: the kitchen is for staff on shift");
+      if (!p.clocked) fail("clock in first (go in at the door as an employee): the kitchen is for staff on shift");
       return "staff";
     }
-    fail("staff only: work here (the Shop's Jobs) to get into the kitchen");
+    fail("staff only: go in at the door as an employee to work the kitchen");
   };
   W.onLine = function (k, pid) {
     const p = this.players.get(pid);
@@ -714,7 +715,8 @@ export function installKitchen(CityWorld, CityError) {
     // (Its owner's hours, or the restaurant's real ones: opening-hours.mjs.)
     const open = b ? bizOpen(b, t) : bizOpen(startingHours(this.R, k.place?.id ?? k.id, k.kind), t);
     if (!open || (b && b.status !== "open")) return 0;
-    return this.R.business.hour_curves[groupOf(this.R, k.kind)][t.hour] ?? 0;
+    const busy = this.R.business.hour_curves[groupOf(this.R, k.kind)][t.hour] ?? 0;
+    return HOURS.roundTheClock ? Math.max(busy, KR(this).tickets.quiet_busy) : busy;
   };
   //: The dishes customers can order: the menu, less what the pantry cannot make.
   W.kitchenMenu = function (k) {
@@ -1068,7 +1070,7 @@ export function installKitchen(CityWorld, CityError) {
     if (tip > 0) {
       const employer = role === "owner" ? b.account : this.ledger.open(p.job.employer, "business");
       this.ledger.mint(employer, tip, "npc_income", { at: this.now, memo: "tips" });
-      this.ledger.transfer(employer, p.account, tip, { kind: "tip", memo: `tip from ${t.who}`, at: this.now });
+      this.earnCash(employer, p, tip, { kind: "tip", memo: `tip from ${t.who}` });
     }
     const rec = staffRec(k, pid);
     rec.served += 1; rec.score_sum += score; rec.tips += tip; rec.sales += price; rec.comps += compCost; rec.comps_n += comps.length;
@@ -1204,7 +1206,7 @@ export function installKitchen(CityWorld, CityError) {
     if (a <= 0) { m.tipped = true; return {}; }
     const cook = this.players.get(m.cook);
     if (!cook) fail("the cook has gone");
-    this.ledger.transfer(p.account, cook.account, a, { kind: "tip", memo: `tip for ${R_name(this, m)}`, at: this.now });
+    this.payFor(p, [[this.cashOf(cook), a]], { kind: "tip", memo: `tip for ${R_name(this, m)}` });
     m.tipped = true;
     const k = this.kitchens.get(m.place);
     if (k) staffRec(k, m.cook).tips += a;

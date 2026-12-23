@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { loadRules, shopKinds, storesAt } from "../docs/city/core.mjs";
 import { BIKE_LANE, DRIVE_LANE, LANE, Streets, alongRoute, lanePlan } from "../docs/city/people.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
+import { cardFee } from "../docs/city/wallet.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const VIEW = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
@@ -49,7 +50,7 @@ test("a service booked online is paid at its own price and had at the place", ()
   const b = w.submit("ana", "book_service", { item: "haircut", place: salon });
   assert.ok(b.ok, b.error);
   assert.equal(b.price, R.items.haircut.price, "not marked up");
-  assert.equal(before - w.ledger.balance(w.players.get("ana").account), b.price + b.tax);
+  assert.equal(before - w.ledger.balance(w.players.get("ana").account), b.price + b.tax + cardFee(R, b.price + b.tax));
   assert.equal(w.submit("ana", "book_service", { item: "haircut", place: { ...salon, keys: ["shop:cafe"] } }).ok, false, "not given at a café");
   assert.equal(w.submit("ana", "use_booking", { booking: b.booking.id }).ok, false, "had there, not here");
   Object.assign(w.players.get("ana"), { x: 402, z: 1 });
@@ -63,14 +64,14 @@ test("a service booked online is paid at its own price and had at the place", ()
   assert.ok(w.submit("ana", "buy", { item: "glasses", place: optician }).ok);
 });
 
-test("the Shop lists services and jobs; a shop's panel points there; work is on the to-do list", () => {
-  assert.ok(VIEW.includes('["services", "Services"], ["jobs", "Jobs"]'));
+test("the Shop lists services, the phone the openings; a shop's panel points there; work is on the to-do list", () => {
+  assert.ok(VIEW.includes('["services", "Services"], ["business", "Business"]'), "no Jobs tab in the Shop");
   assert.ok(VIEW.includes('send("book_service", { item: id, place: placeArg(pl) })'));
-  assert.ok(VIEW.includes('send("apply_job", { role, place: placeArg(pl) })'), "applying opens an interview in Messages");
+  assert.ok(VIEW.includes('act("Jobs", () => jobsPhone())') && VIEW.includes('send("start_work", { place: placeArg(place)'), "nobody applies: you go in and start (docs/150)");
   // A shop's own panel lists goods -- but for a shop you walk round, whose goods are on its shelves (shop-floor.mjs).
   assert.ok(VIEW.includes("store0.items.filter((id) => !R.items[id].service && !walkedHere)"), "a shop's own panel lists goods");
   assert.ok(VIEW.includes("Go to work: ${p.job.title}") && VIEW.includes('"Clock in: you are at work"'));
-  assert.ok(VIEW.includes('label: `Clock in: ${p.job.title}`, key: "", run: workKey'), "clock in on the action bar");
+  assert.ok(VIEW.includes('`Clock in: ${p.job.title}`, key: "", run: workKey'), "clock in on the action bar");
 });
 
 // A two-lane-each-way avenue running north (-z), a left turn onto a cross street at z = -200.

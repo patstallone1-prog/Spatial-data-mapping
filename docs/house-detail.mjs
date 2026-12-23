@@ -31,6 +31,7 @@ export const DETAIL = Object.freeze({
   belt_h: 0.09, belt_out: 0.035,
   cap_h: 0.07, cap_out: 0.05,
   downspout_r: 0.04, downspout_off: 0.07,
+  inside_w: 0.07, inside_out: 0.028, stool_h: 0.03, stool_out: 0.055,   // a window's trim on the room's side
   vent_w: 0.4, vent_h: 0.15, vent_every: 2.4,
   grime_h: 0.3,
 });
@@ -126,6 +127,22 @@ export function windowTrim(o, kind = "full", { arched = false, frameLeft = true,
   const sillW = o.w + 2 * (kind === "full" ? cw : D.casing_thin_w) + 2 * D.sill_horn * (kind === "full" ? 1 : 0.4);
   out.push({ kind: "sill", u: o.u + o.w / 2, v: o.v - D.sill_h * ss / 2, n: -D.sill_out * ss / 2, w: sillW, h: D.sill_h * ss, d: D.sill_out * ss });
   if (kind === "full") out.push({ kind: "apron", u: o.u + o.w / 2, v: o.v - D.sill_h * ss - D.apron_h / 2, n: -D.apron_out / 2, w: o.w + cw, h: D.apron_h, d: D.apron_out });
+  return out;
+}
+
+//: The same window's trim in the room: a casing up its sides and over its head on the wall's inner
+//: face (``depth`` in from the outer one), a stool along the bottom from the glass (``glassBack``)
+//: out into the room, and the apron under it. ``arched``: the casing follows the arch in the page.
+export function insideTrim(o, depth, glassBack, { arched = false } = {}) {
+  const D = DETAIL, out = [], w = D.inside_w, d = D.inside_out, n = depth + d / 2;
+  if (!arched) {
+    for (const u of [o.u - w / 2, o.u + o.w + w / 2]) out.push({ kind: "inside_casing", u, v: o.v + o.h / 2, n, w, h: o.h, d });
+    out.push({ kind: "inside_casing", u: o.u + o.w / 2, v: o.v + o.h + w / 2, n: n + 0.002, w: o.w + 2 * w, h: w, d });
+  }
+  const back = Math.min(glassBack + 0.004, depth), front = depth + D.stool_out;
+  out.push({ kind: "stool", u: o.u + o.w / 2, v: o.v - D.stool_h / 2 + 0.006, n: (depth + front) / 2, w: o.w + 2 * w + 0.05, h: D.stool_h, d: front - depth });
+  if (depth - back > 0.006) out.push({ kind: "stool", u: o.u + o.w / 2, v: o.v - D.stool_h / 2 + 0.006, n: (back + depth) / 2, w: o.w, h: D.stool_h, d: depth - back });
+  out.push({ kind: "inside_apron", u: o.u + o.w / 2, v: o.v - D.stool_h - 0.03, n, w: o.w + 2 * w, h: 0.06, d: d * 0.7 });
   return out;
 }
 

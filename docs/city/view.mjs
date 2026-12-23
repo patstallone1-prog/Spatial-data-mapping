@@ -58,6 +58,7 @@ import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
 import { createEatPlay } from "./eat-play.mjs";
+import { createUseHold } from "./use-hold.mjs";
 import { TOOLS as TOOL_VERBS, affordances, hintChips, steady } from "./affordances.mjs";
 import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
@@ -81,6 +82,8 @@ import { BAR, GRID, arrange, barSlotOf, canTake, carried, carriedText, pocketabl
 import { enterprisePanels } from "./enterprise-panels.mjs";
 import { FINANCE_CSS, financePanels } from "./finance-panels.mjs";
 import { THEME_CSS } from "./theme.mjs";
+import { entryOf, payPlan, payText, purseOf } from "./wallet.mjs";
+import { createAtms } from "./atms.mjs";
 import { PROFILE_CSS, profilePanel } from "./profile-panel.mjs";
 import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
 import { createSolid } from "./solid.mjs";
@@ -88,6 +91,7 @@ import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
 import { messagesPanel } from "./messages-panel.mjs";
 import { commercePanels } from "./commerce-panels.mjs";
+import { HOMES_CSS, homesPanels, outsideDoor } from "./homes-panels.mjs";
 import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
@@ -98,6 +102,8 @@ import { aisleMap } from "./aisles.mjs";
 import { workshopPanel } from "./workshop-panel.mjs";
 import { isWorkshop, visitingCars } from "./workshop.mjs";
 import { kitchenPanel } from "./kitchen-panel.mjs";
+import { hoursText } from "./careers.mjs";
+import { portalDoor } from "./portal-door.mjs";
 import { recipeOf } from "./kitchen.mjs";
 import { clerkLine, clerkNear, lineParts } from "./clerk.mjs";
 import { StandIns, standInPerson, standInSpot } from "./stand-in.mjs";
@@ -276,9 +282,9 @@ export function wealthOf(R, st) {
   assets.sort((a, b) => b.value - a.value);
   for (const b of st.bills || []) debts.push({ kind: "bill", label: b.memo || String(b.kind || "bill").replace(/_/g, " "), value: Math.max(0, Math.round(b.owed || 0)), due: b.due });
   for (const m of st.mortgages || []) debts.push({ kind: "mortgage", label: `Mortgage on ${String(m.home || "your home").replace(/^home:/, "home ")}`, value: Math.max(0, Math.round(m.owed || 0)) });
-  const cash = Math.round(st.balance || 0), fastrak = Math.round(st.fastrak?.balance || 0);
+  const card = Math.round(st.balance || 0), notes = Math.round(st.cash || 0), cash = card + notes, fastrak = Math.round(st.fastrak?.balance || 0);
   const owned = assets.reduce((t, a) => t + a.value, 0), owing = debts.reduce((t, d) => t + d.value, 0);
-  return { cash, fastrak, assets, debts, owned, owing, net: cash + fastrak + owned - owing };
+  return { cash, card, notes, fastrak, assets, debts, owned, owing, net: cash + fastrak + owned - owing };
 }
 //: A traffic signal's head stands at the corner of its junction: the junction is the nearest
 //: signalled node of the streets (junctionAt) within this.
@@ -649,6 +655,7 @@ export async function startCity(ctx) {
   function syncStoreSigns(now) {
     if (now - storeSignsAt < 3000) return;
     storeSignsAt = now;
+    atms.place();
     const src = world || view, designs = src?.businessInteriors, biz = src?.biz, seen = new Set();
     if (designs && biz && typeof document !== "undefined") {
       for (const [id, design] of designs) {
@@ -862,6 +869,10 @@ export async function startCity(ctx) {
   // Whatever is made under it in play has its shaders compiled before it is drawn (module 27's
   // compile gate): made in play, each new surface froze the page while it compiled.
   group.userData.compileGate = true;
+  // The cash machines (atms.mjs): the ones that are really there, in the walls they are mapped at.
+  const atms = createAtms({ THREE, group, groundAt: (...a) => groundAt(...a), fromLonLat: (lon, lat) => ctx.fromLonLat(lon, lat), R, doc: globalThis.document, me: () => me(), send, notify,
+    h: (...a) => h(...a), buildings: () => district.allBuildings, world: () => view, player: () => self(), faceTo: (x, z) => ctx.faceTo?.(x, z), act: (m) => moveOnce(m), onOpen: () => { closeSide(); closePanel(); } });
+  fetch(ctx.asset("city/atms.json")).then((r) => (r.ok ? r.json() : null)).then((json) => atms.load(json)).catch(() => {});
   ctx.root.add(group);
   // What moves is left out of the stand-in the shadows are traced through (proxy-light.mjs).
   globalThis.__kerbsideProxyLight?.dynamic.add(group);
@@ -2383,13 +2394,88 @@ diffuseColor.rgb *= kbCloth;`);
     } }));
   const enterprise = () => (enterpriseUI ||= enterprisePanels({ goToCourt: (id) => court.enter(id), R, h, act, notify, send, self, me, getView: () => view, ctx, district, address, placeArg,
     openSide, closeSide, drawSide, getSide: () => side, editInterior: editHome, todoReset: () => { todoKey = ""; drawTodo(); }, books: (...a) => finance().books(...a),
-    openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+    seeJobs: () => jobsPhone(), openKitchen: (place) => { const pl = (district.places || []).find((x) => String(x.id) === String(place.id)); if (pl) { closeSide(); kitchen().open(pl); } else notify("Go to the restaurant to open its kitchen."); } }));
+  //: Your home: what you came for, its rent, what you keep there (homes-panels.mjs).
+  let homesUI = null;
+  const homesUi = () => (homesUI ||= homesPanels({ R, h, el, notify, send, self, me, now: gameNow, getView: () => view, placeArg, places: () => district.places || [], isShop: (x) => storesAt(R, x.keys).length > 0,
+    address, storyCard, openSide, drawSide, startNav, standAtHome, insideId: () => ctx.insideFitted?.() ?? null, synced: () => syncSlots(true),
+    openHomes: () => { if (side?.kind !== "online") openSide("online"); side.cat = "homes"; side.homeKind = "rent"; drawSide(); },
+    // (A page opened by a test, straight into the streets, is not asked: ?ask=1 asks it.)
+    unasked: typeof location !== "undefined" && /[?&]home=0(&|$)/.test(location.search) && !/[?&]ask=1(&|$)/.test(location.search) }));
   let bayUI = null;
   const workshop = () => (bayUI ||= workshopPanel({ R, h, doc, THREE, send, notify, self, getView: () => view, makeCar,
-    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg }));
+    visitors: place => visitingCars(visible.people, district.city, fleetAt(Date.now()), place, !world), placeArg,
+    walkIns: true, atWork: () => Boolean(portalShift), onClose: () => endPortalShift() }));
   //: A food shop's line, lab and pantry, for its staff and its owner.
   let kitchenUI = null;
-  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore }));
+  const kitchen = () => (kitchenUI ||= kitchenPanel({ R, h, send, notify, self, getView: () => view, placeArg, district, me, clock: CLOCK, address, doc, THREE, loadModel: ctx.loadModel, asset: ctx.asset, npcStore: ctx.npcStore, onClose: () => endPortalShift() }));
+
+  // ---- doors with work behind them: "Enter as a customer or an employee?" (portal-door.mjs) -----
+  // Where a kitchen or a repair bay is played, going in asks which you are. A customer goes in as
+  // ever; an employee is taken on if need be, clocked in and put straight into the game, and coming
+  // out of the game ends the shift and pays it. careers.mjs has who may be what; docs/150.
+  let portalUI = null, portalShift = null, customerAt = null;
+  const portal = () => (portalUI ||= portalDoor({ R, h, doc, me }));
+  const cityWorld = () => world || view;
+  //: What you would be in at ``place`` as an employee, or null where its door has no question.
+  const portalOffer = (place) => (place && self() ? cityWorld()?.workOffer?.(myId, placeArg(place)) || null : null);
+  //: Whether the job you hold is worked in its place's own game (asked several times a second: kept by job).
+  let portalJobKey = "", portalJobIs = false;
+  function portalJob(p = self()) {
+    if (!p?.job) return false;
+    const key = `${p.job.place.id}|${p.job.role}|${p.job.business || ""}`;
+    if (key !== portalJobKey) {
+      const pl = district.placeById?.get(p.job.place.id);
+      if (!pl) return false;
+      portalJobKey = key; portalJobIs = ["kitchen", "workshop"].includes(portalOffer(pl)?.kind);
+    }
+    return portalJobIs;
+  }
+  //: In at a place's door: asked first where there is work of its own; true when it was dealt with.
+  function goInto(place, customer) {
+    const offer = portalOffer(place);
+    if (!offer) return customer();
+    const also = offer.kind === "room" && !cityWorld().bizAt(place.id) ? cityWorld().workOffer(myId, placeArg(place), { game: true }) : null;
+    portal().ask(placeName(place) || address(place.name) || "This place", offer, also, { customer: () => { customerAt = String(place.id); customer(); }, employee: () => startShift(place), game: () => startShift(place, { game: true }) });
+    return true;
+  }
+  //: Taken on (or back to work), clocked in, and into the game; a job with none has its tasks on the floor.
+  async function startShift(place, args = {}) {
+    const r = await send("start_work", { place: placeArg(place), spots: spotsFor(place), ...args });
+    if (!r.ok) { notify(r.error); return false; }
+    customerAt = null;
+    const kind = r.game, said = r.owner ? null : `${r.stepped ? `You have the hours now: ${r.job.title}` : r.hired ? `You're on: ${r.job.title}` : `On shift: ${r.job.title}`}, ${R.fmt(r.job.pay)} an hour.`;
+    todoKey = ""; drawTodo();
+    if (!kind) {
+      notify(`${said} Tasks come every minute or so (R where the orange ring is).`);
+      if (place.front && !shop.place) enterShop(place, { asStaff: true });
+      return true;
+    }
+    if (said) notify(`${said} ${kind === "kitchen" ? "Paid while you cook, serve and prep." : "Paid while you work on the cars."} Esc ends the shift.`);
+    portalShift = r.owner ? null : { id: String(place.id) };
+    if (kind === "kitchen") { if (!(await kitchen().open(place))) await endPortalShift(); }
+    else workshop().open(place, { work: true });
+    return true;
+  }
+  //: Out of the game: a shift begun at the door is over, and paid.
+  async function endPortalShift() {
+    if (!portalShift) return;
+    portalShift = null;
+    if (!self()?.clocked) { notify("Your shift is over: nothing was done for a while, so you were sent home. Paid for the time you worked."); return; }
+    const r = await send("clock_out");
+    if (r.ok) notify(r.worked > 0 ? `Shift over: ${hoursText(r.worked / 3_600_000)} hours worked, ${R.fmt(r.net)} after tax.` : "Shift over: nothing was done, so nothing is paid.");
+    todoKey = ""; drawTodo();
+  }
+  //: A milestone's bonus or a step up, said once on the screen (the boss writes as well).
+  let careerSeen = null;
+  function careerNews(p) {
+    const at = p.career?.last?.at || 0;
+    if (careerSeen === null) { careerSeen = at; return; }
+    if (at <= careerSeen) return;
+    careerSeen = at;
+    const l = p.career.last;
+    notify(`${l.hours.toLocaleString("en-US")} hour${l.hours === 1 ? "" : "s"} worked: a ${R.fmt(l.pay)} bonus, ${R.fmt(l.net)} after tax.`);
+  }
 
   // ---- the person serving: walk up to them and they ask what you want (clerk.mjs) --------------
   // In a shop, a café or a restaurant there is no buy button: whoever is at work there -- the host
@@ -2735,15 +2821,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: The meals waiting on their tables (food.mjs).
   const served = createServing({ THREE, R, add: (g) => group.add(g), makeDish: (item) => makeDish(THREE, R, item), tables: () => tablesHere(), seats: () => seatsHere(), inventory: () => self()?.inventory || {}, notify: (t) => notify(t) });
   //: A click on your meal: sat down at its place (the seat nearest its plate) with it in front of
-  //: you, and eating begins with a right click (or a click on it). No seat: the plate taken up in the
-  //: hand, eaten standing.
+  //: you, and eating is the right button held (or the food pressed and held). No seat: the plate
+  //: taken up in the hand, eaten standing.
   function sitToMeal(m) {
     const seat = served.seatOf(m);
     // The one being eaten once you are at it (marked on the way, the walk from across the room
     // counted as walking off from it: served.step lets go of a meal more than 3.5 m away).
     if (seat) {
-      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Right click for a mouthful (hold: eat it all).`); });
-    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Right click for a mouthful."); });
+      goTo(seat.x, seat.z, 1.1, () => { m.eating = true; sitAt(seat); holdItem(m.item); notify(`Sat down to the ${String(R.items[m.item]?.name || "meal").toLowerCase()}. Hold right click to eat.`); });
+    } else goTo(m.x, m.z, 0.9, () => { m.eating = true; holdItem(m.item); notify("No seat at that table: the plate's in your hand. Hold right click to eat."); });
   }
   //: ``item`` into your hand now (the city told; the bar follows).
   function holdItem(item, tries = 0) {
@@ -2819,8 +2905,8 @@ diffuseColor.rgb *= kbCloth;`);
     return r;
   }
   let profileUI = null;
-  const profile = () => (profileUI ||= profilePanel({ R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
-    legacy: TABS, crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
+  const profile = () => (profileUI ||= profilePanel({ seeJobs: () => jobsPhone(), R, h, act, row, send, notify, me, district, address, wealthOf, portrait, finance, openSide, getSide: () => side, drawSide,
+    legacy: TABS, openFinances: () => phoneOpen("finances"), crossAt, editHome, redraw: () => refresh(), close: () => { if (panel) openPanel(); },
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId) }));
@@ -3013,11 +3099,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: the city's own, not a player's): its stand-in keeps it at every hour (stand-in.mjs, docs/134).
   //: Its own staff still keep to its hours; a player's business is open when its owner says.
   const letIn = (pl) => { const b = (world || view)?.bizAt?.(pl.id); return isMyWorkplace(pl) || b?.owner === self()?.account || (!b?.owner && globalThis.__kerbsideStandIns1216 !== false); };
-  function nearestShop() {
+  //: Into the shop in front of you: asked first where it has work of its own (goInto).
+  const intoShop = (place) => goInto(place, () => { if (!(place.front && enterShop(place))) openStore(place); return true; });
+  //: The garage whose door you are at, where it is no shop (a shop's own door has its bay's work too).
+  const nearestBay = () => nearestShop((pl) => !sells(pl), district.workshops || []);
+  function nearestShop(test = sells, places = district.places) {
     const p = me(), reach = R.stores.door_reach_m ?? 3.5;
     let best = null, bestD = reach;
-    for (const pl of district.places) {
-      if (!sells(pl)) continue;
+    for (const pl of places) {
+      if (!test(pl)) continue;
       const I = pl.front || pl.inside;
       let d;
       if (I) {
@@ -4028,22 +4118,48 @@ diffuseColor.rgb *= kbCloth;`);
     cityRoomAt = performance.now();
     ctx.joinCityRoom(self().name);
   }
-  //: The home you own is where you start (the page reads this at its next load, when you have
-  //: chosen no spawn point of your own): kept as its door's place on the map, and dropped when
-  //: you no longer own one.
+  //: Right outside your home, owned or rented: a step from its door on the street side, your back to
+  //: it ({x, z, yaw, home}); null with no home, or none in the part of the city that is built. Where
+  //: you start, and where you are put back when you are wasted or arrested (docs/151).
+  function homeSpot() {
+    const p = self();
+    if (!p?.home) return null;
+    const pl = p.home.building ? district.placeById?.get(String(p.home.building)) || (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
+    return outsideDoor(pl?.door || pl?.front, p.home) || (Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z, yaw: null, home: p.home } : null);
+  }
+  //: Kept for the page's next load, which reads it before the city is up (module 28 HOME_SPAWN_KEY).
   let homeSpawnKept;
   function homeSpawn() {
     const p = self();
     if (!p || !view) return;
-    // Your home, owned or rented: where you live is where you start.
-    const owned = Boolean(p.home && (p.home.building || Number.isFinite(p.home.x)));
-    const pl = owned ? (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
-    const at = owned ? (pl?.door ? { x: pl.door.x, z: pl.door.z } : Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z } : null) : null;
-    const [lon, lat] = at ? ctx.toLonLat(at.x, at.z) : [null, null];
-    const next = at ? JSON.stringify({ lon: +lon.toFixed(7), lat: +lat.toFixed(7), label: address(p.home.address || pl?.name) || p.home.label || null }) : null;
+    const at = homeSpot(), [lon, lat] = at ? ctx.toLonLat(at.x, at.z) : [null, null];
+    const next = at ? JSON.stringify({ lon: +lon.toFixed(7), lat: +lat.toFixed(7), label: address(p.home.address) || p.home.label || null, ...(at.yaw === null ? {} : { yaw: +(at.yaw + Math.PI).toFixed(3) }) }) : null;
     if (next === homeSpawnKept) return;
     homeSpawnKept = next;
     try { if (next) localStorage.setItem("kerbside:home-spawn", next); else if (online.state !== "connecting") localStorage.removeItem("kerbside:home-spawn"); } catch { /* private mode */ }
+  }
+  //: Put outside your home now.
+  function standAtHome() {
+    const at = homeSpot();
+    if (!at || at.yaw === null || car.active || car.riding || transit.ride || shop.place) return false;
+    ctx.placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
+    cityStart = { x: at.x, z: at.z };
+    // (And seen from where the house behind you is not in the way: module 32.)
+    if (!ctx.isFirstPerson?.()) globalThis.kerbsideOpeningShot?.(true);
+    return true;
+  }
+  //: Come into the city: outside your home, where the page did not know it as it loaded (a new
+  //: device, or a home you moved to elsewhere). Once for each set of books, and never once you have
+  //: walked off.
+  let startedAs = null, strolled = 0, outSince = 0;
+  function startAtHome(now) {
+    if (ctx.enabled()) outSince ||= now;
+    const books = `${online.state}:${myId}`;
+    if (startedAs === books || online.state === "connecting" || !self()?.home || ctx.cityMode?.() === false) return;
+    const at = homeSpot(), here = me();
+    if (!at || at.yaw === null) return;
+    startedAs = books;
+    if (strolled < 3 && (!outSince || now - outSince < 60_000) && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
   }
   //: How fast the bars let you walk: slowed when spent; Shift sprints while stamina lasts.
   function walkFactorNow() {
@@ -4084,6 +4200,7 @@ diffuseColor.rgb *= kbCloth;`);
     kickThings();
     climbPlay.noteSpeed(metres, dt);   // a jump carries on at the pace you were going
     if (!self() || !(metres > 0) || inWater()) return;   // (a swim is counted by swim)
+    strolled += metres;
     body.walked += Math.min(metres, dt * 2.6 * (body.sprinting ? R.vitals.stamina.sprint_factor : 1));
     if (body.sprinting) body.sprint += dt;
   }
@@ -4276,7 +4393,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!at && ctx.wallsStop?.(a.x, a.z, x, z)) { x = a.x; z = a.z; }
     // (At a table or a counter, from over its top; on the floor, from the knees: set down, not dropped.)
     const y = at ? at.y + 0.03 : feet + (v ? 1.0 : Math.min(1.15, Math.max(0.25, topNear(x, z, feet) + 0.06)));
-    const r = await send("drop", { item, all, spot: { x, z, y } });
+    const r = await send("drop", { item, all, spot: { x, z, y }, home: ctx.insideFitted?.() ?? undefined });
     if (r.ok) letGo(r.dropped, r.item || item, { x, y, z }, { v: v || [0, 0, 0], w: v ? [2, 1, 3] : [0, 0, 0] });
     return r;
   }
@@ -4773,8 +4890,9 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- work and rest -----------------------------------------------------------------------------
   async function workKey() {
     const p = self();
-    if (!p?.job) { notify("No job: walk up to a shop that is hiring and take one (Enter, then the SHOP panel by the door; or the City panel's Here tab)."); return; }
+    if (!p?.job) { notify("No job: your phone's Assets, under Jobs, has who needs people now. Go to one and start."); return; }
     const place = district.placeById?.get(p.job.place.id), was = Boolean(p.clocked);
+    if (!was && place && portalJob(p)) { startShift(place); return; }
     const r = await send(was ? "clock_out" : "clock_in", was ? {} : { spots: place ? spotsFor(place) : null });
     notify(r.ok ? (was ? "Clocked out and paid for the time worked." : `At work as ${p.job.title.toLowerCase()}: tasks come every minute or so (R where the orange ring is). Paid ${R.fmt(p.job.pay / 6)} a 10 minutes worked, tax held back; idle 30 minutes and you are sent home.`) : r.error);
   }
@@ -5069,11 +5187,13 @@ diffuseColor.rgb *= kbCloth;`);
   function enterBuilding(id) {
     if (!self() || car.active || transit.ride || court.active || police.locked) return false;
     const place = district.places?.find((pl) => String(pl.id) === String(id) && storesAt(R, pl.keys).length);
+    // (A garage sells nothing over a counter: its door is its service desk's, and its mechanics'.)
+    const bay = !place && (district.workshops || []).find((pl) => String(pl.id) === String(id));
+    if (bay) return goInto(bay, () => { workshop().open(bay); return true; });
     if (!place) { notify("Closed: nothing here sells to the public."); return false; }
     const hrs = shopHoursNow(place);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
-    if (!(place.front && enterShop(place))) openStore(place);
-    return true;
+    return intoShop(place);
   }
   function enterShop(place, { asStaff = false } = {}) {
     cueCamera("door");
@@ -5255,7 +5375,8 @@ diffuseColor.rgb *= kbCloth;`);
     pos.x = at.x; pos.z = at.z; pos.at_y = F.y; pos.moving = false;
     pos.yaw = staff ? Math.atan2(F.I.nx, F.I.nz) : Math.atan2(-F.I.nx, -F.I.nz);
   }
-  function isMyWorkplace(place) { const j = self()?.job; return Boolean(j && place && j.place.id === place.id); }
+  //: (Not while you are in it as a customer, off shift: what you answered at its door, goInto.)
+  function isMyWorkplace(place) { const p = self(), j = p?.job; return Boolean(j && place && j.place.id === place.id && (p.clocked || customerAt !== String(place.id))); }
   //: Walking inside: the arrows as outside, kept to the room (and in front of the counter, unless
   //: you work here); walking back out through the front leaves.
   //: One frame of the arrows indoors: {x, z, pace} the unit way to go and the share of the pace,
@@ -5584,6 +5705,7 @@ diffuseColor.rgb *= kbCloth;`);
     // What is in the hand to eat or drink: held as it is held, eaten as U says.
     const inHand = self()?.hands || null;
     eatPlay.sync(inHand && R.items[inHand]?.kind === "prepared_food" && !car.active && !car.riding && !climbPlay.busy ? inHand : null);
+    stepUseHold();
     eatPlay.step(dt);
     if (pose.kind && pose.step) {
       // The step in (stepInFor): the lead foot forward over step_s, the body going with it; then
@@ -5786,7 +5908,9 @@ diffuseColor.rgb *= kbCloth;`);
     bone.quaternion.premultiply(qPar.clone().invert().multiply(qRot).multiply(qPar));
   }
   const ease = (t) => t * t * (3 - 2 * t);
-  function afterPose() {
+  //: Something carried on the walker: from the bag, off a shelf, or to eat.
+  const handsFull = () => Boolean(eatPlay.active || (heldMesh && !heldHidden) || handProduct.mesh);
+  function afterPose(dt = 1 / 60) {
     if (!ctx.avatar.visible) return;
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
@@ -5815,7 +5939,7 @@ diffuseColor.rgb *= kbCloth;`);
       return;
     }
     // Food or a drink in hand: held as it is held, raised to the mouth (eat-play.mjs).
-    if (eatPlay.pose()) return;
+    if (eatPlay.pose(dt)) return;
     const B = rigBones(), p = self();
     const hold = p?.hands && !heldHidden ? physOf(R, p.hands).hold : null;
     const fwd = (b, a) => turn(b, -1, 0, 0, a);
@@ -6000,14 +6124,18 @@ diffuseColor.rgb *= kbCloth;`);
     if (pushing.on) { fwd(B.rUpper, 1.3); fwd(B.lUpper, 1.3); fwd(B.rFore, 0.35); fwd(B.lFore, 0.35); fwd(B.spine, 0.22); return; }
     // A nail held on the wood: the left hand out to it, the right with what it holds.
     if (nailSet) { fwd(B.lUpper, Math.max(0.6, Math.min(1.8, nailSet.arm)) - 0.1); fwd(B.lFore, 0.9); }
+    // The mouth wiped (Kimodo's WipeMouth): its last frames bend the wrist right back on itself.
+    if (ctx.moveActive?.() === "WipeMouth") grip.easeWrists();
     // (A planned grip says which of these the arms start from; it then takes them to the thing.)
     const productGrip = !hold && handProduct.mesh?.userData.grip && handProduct.mesh.parent === ctx.avatar;   // (a shop's product in the hand)
     const planned = (hold && heldMesh?.userData.grip) || productGrip ? grip.holdKind() : null, carry = planned || hold;
+    // (Carried by its plan: the arm from the clip itself, carry.mjs.)
+    if (planned) { if (grip.pose(B, { dt })) return; }
     if (carry === "hand") { fwd(B.rUpper, 0.15); fwd(B.rFore, 0.55); }
     else if (carry === "tool") { fwd(B.rUpper, 0.25); fwd(B.rFore, 0.95); }
     else if (carry === "two_hands") { fwd(B.rUpper, 0.75); fwd(B.lUpper, 0.75); fwd(B.rFore, 0.8); fwd(B.lFore, 0.8); }
     else if (carry === "shoulder") { fwd(B.rUpper, 1.5); fwd(B.rFore, 1.9); }
-    if ((hold && heldMesh?.userData.grip) || productGrip) { grip.pose(B); return; }
+    if (planned) return;
     // A load in both arms sits between the hands, wherever the model's arms put them.
     if (hold === "two_hands" && heldMesh?.parent === ctx.avatar && B.rHand && B.lHand) {
       ctx.avatar.updateMatrixWorld(true);
@@ -6423,7 +6551,12 @@ diffuseColor.rgb *= kbCloth;`);
     const h = aim.kind === "person" ? 1.35 : aim.kind === "car" ? aim.y : aim.t.nature ? 1.2 : 0.75;
     return { arm: Math.max(0.5, Math.min(2.1, Math.PI / 2 + Math.atan2(h - SHOULDER_M, Math.max(0.45, aim.d)))) };
   }
-  //: U (or a right click): use what you hold -- eat, drink, take, wear or take off.
+  //: U (or a right click) on the page (module 22's contextmenu): nothing by itself -- it comes as
+  //: the button goes down on a Mac, before anyone can tell a use from a look round. The button's own
+  //: hold decides (useHold): held still, food is eaten while it is; tapped, a thing is used.
+  function useByMouse() { if (!useHold.busy(performance.now())) useSelected(); }
+  //: A use asked for outright (a tapped right click, a chip, a button of the panel): take, wear or
+  //: take off; of food or drink, one mouthful.
   async function useSelected() {
     const p = self();
     if (!p || car.active) return;
@@ -6433,7 +6566,7 @@ diffuseColor.rgb *= kbCloth;`);
     // Food and drink: a mouthful at a time (eat-play.mjs), the city told at the last of it.
     // (Not taken up yet this frame -- just handed it, or just sat down to it: up now, not eaten whole.)
     if (it.kind === "prepared_food" && !eatPlay.active && !car.active && !car.riding) { try { eatPlay.sync(p.hands); } catch (error) { console.warn("kerbside: the meal could not be taken up", error); } }
-    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.press(true); if (!keyHeld.u) eatPlay.press(false); return; }
+    if (it.kind === "prepared_food" && eatPlay.active) { eatPlay.once(); return; }
     const r = await send("use", { item: p.hands });
     if (!r.ok) { notify(r.error); return; }
     notify(it.wear ? (r.wearing ? `Wearing the ${it.name.toLowerCase()}.` : `Took off the ${it.name.toLowerCase()}.`) : `${it.name}: ${Object.entries(r.effect || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ") || "done"}.`);
@@ -6505,7 +6638,7 @@ diffuseColor.rgb *= kbCloth;`);
     const swings = swingOf(R, p.hands, p.vitals.strength).ok;
     // A swing of what you hold has its button; a punch is X alone (no button for it).
     if (it && swings && (who || target)) out.push({ id: "strike", label: `Swing the ${name}: ${who ? who.person?.name || "them" : target.spec.name.toLowerCase()}`, key: "X", run: swingKey });
-    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: "Right click", run: useSelected });
+    if (it && (it.use || it.wear)) out.push({ id: "use", label: it.wear ? (Object.values(p.worn || {}).includes(p.hands) ? `Take off the ${name}` : `Wear the ${name}`) : `${it.kind === "prepared_food" || it.use.stamina ? "Eat or drink" : "Use"}: ${name}`, key: it.kind === "prepared_food" ? "Hold right click" : "Right click", run: useSelected });
     if (it && !it.parcel && throwOf(R, p.hands, p.vitals.strength).ok) out.push({ id: "throw", label: `Throw the ${name}`, key: "Q", run: throwKey });
     // What you carry, put down: before anything else can be taken up.
     if (loadOf(p).length && !it?.parcel) out.push({ id: "put_down", label: `Put down ${loadText(p).replace(/\(.*\)/, (s) => (s.length > 34 ? "" : s)).trim()}`, key: "", run: () => putDownLoad().then((r) => { if (!r.ok) notify(r.error); }) });
@@ -6635,6 +6768,7 @@ diffuseColor.rgb *= kbCloth;`);
       prompt: q ? { yes: q.label || "Yes", no: "No" } : null,
       eating: eatPlay.active && w ? { label: w.tool === "hand" ? "A bite" : w.tool === "spoon" ? "A spoonful" : w.form === "drink" ? "A sip" : "A forkful" } : null,
       task: shiftTask && Math.hypot(me().x - shiftTask.x, me().z - shiftTask.z) <= R.work_tasks.task_reach_m ? { label: `${shiftTask.label}${working ? "…" : ""}` } : null,
+      atm: p && mode === "walk" && atms.near() ? { label: "Pay cash in at the cash machine" } : null,
       nail_set: Boolean(nailSet) };
   }
 
@@ -6763,6 +6897,7 @@ diffuseColor.rgb *= kbCloth;`);
     const a = list.find((x) => x.key === "r");
     // A nail you set, with the hammer in hand: a blow on it, wherever you face.
     if (s.held?.strike === "hammer" && nailSet && Math.hypot(nailSet.point.x - me().x, nailSet.point.z - me().z) <= R.tools.reach_m + 0.4) { hammerBlow(); return; }
+    if (a?.id === "atm") { atms.open(); return; }
     if (a?.id === "task" || (!a && p.clocked)) { taskKey(); return; }
     if (!a) {
       const held = s.held;
@@ -7358,7 +7493,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (p.errand) return { label: `Errand: bring ${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")} to ${p.errand.to.name || "their door"} — Yes at the door`, x: p.errand.to.x, z: p.errand.to.z, colour: 0xffb020 };
     if (p.clocked?.task) return { label: `${p.clocked.task.label} — V there`, x: p.clocked.task.x, z: p.clocked.task.z, colour: 0xff9f1c };
     // A shift to go to: the workplace, and clock in there (the action bar's Clock in, or the prompt).
-    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — clock in there`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
+    if (p.job && !p.clocked && onShift(p.job)) return { label: `Go to work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"} — ${portalJob(p) ? "go in as an employee" : "clock in there"}`, x: p.job.place.x, z: p.job.place.z, colour: 0x2e86c1 };
     return null;
   }
   //: Whether the hour is in one of the job's shifts (a shift past midnight runs on into the next day).
@@ -7387,18 +7522,21 @@ diffuseColor.rgb *= kbCloth;`);
     const recurring = [];
     if (p.job) {
       const spec = R.jobs.roles[p.job.role], atWork = Math.hypot(me().x - p.job.place.x, me().z - p.job.place.z) < R.jobs.workplace_reach_m;
-      if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
-      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? "Clock in: you are at work" : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : openSide("online")) });
-    } else recurring.push({ label: "Find a job", sub: "The Shop's Jobs: hiring near you", run: () => { openSide("online"); side.cat = "jobs"; drawSide(); } });
+      if (p.clocked?.portal) { if (!portalShift) recurring.push({ label: `Still on shift: ${p.job.title}`, sub: "Go back in to carry on, or clock out here", run: workKey }); }
+      else if (p.clocked && !p.clocked.task) recurring.push({ label: `At work as ${p.job.title.toLowerCase()}: your next task is coming`, sub: `Tasks every minute or so; R where the orange ring is · ${R.fmt(p.job.pay)}/h`, run: () => openSide("tasks") });
+      else if (!p.clocked && !(g && g.label.startsWith("Go to work"))) recurring.push({ label: atWork ? (portalJob(p) ? `Start work: ${p.job.title}, at the door` : "Clock in: you are at work") : `Work: ${p.job.title} at ${address(p.job.place.name) || "your workplace"}`, sub: `${shiftText(spec)} · ${R.fmt(p.job.pay)}/h`, x: p.job.place.x, z: p.job.place.z, run: () => (atWork ? workKey() : jobsPhone("job")) });
+    } else recurring.push({ label: "Find a job", sub: "Who needs people now, near you", run: () => jobsPhone() });
+    careerNews(p);
+    recurring.push(...homesUi().todo(p));      // the rent
     recurring.push(...enterprise().todo(p));   // shifts, court, recruiters, your businesses
     recurring.push(...kitchen().todo(p));      // tickets up, the owner's answers, a tip for the cook
     out.push(...recurring);
     if (t?.steps) t.steps.forEach((s, i) => { if (!stepDone(p, i) && !(g && g.label.startsWith(s))) out.push({ label: stepAt(s), sub: t.title, detail: "task", run: () => openSide("tasks") }); });
     if (p.errand && !(g && /^Errand/.test(g.label))) out.push({ label: `Errand for ${p.errand.to.who || "a neighbour"}: ${p.errand.items.map((i) => R.items[i].name.toLowerCase()).join(", ")}`, x: p.errand.to.x, z: p.errand.to.z, detail: "errand", run: () => openSide("tasks") });
     const owed = view?.billing?.owed(p.account) || 0;
-    if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "You & wallet", run: () => openPanel(true) });
+    if (owed) out.push({ label: `Pay what you owe: ${R.fmt(owed)}`, sub: "Finances, on your phone", run: () => phoneOpen("finances") });
     if (p.vitals.health < 40) out.push({ label: "You are hurt: rest (Z at a bed) or see a doctor", run: () => openSide("help") });
-    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (a right click), or rest", run: () => openSide("bag") });
+    if (p.vitals.stamina < R.vitals.stamina.low) out.push({ label: "Tired: eat or drink something (hold right click), or rest", run: () => openSide("bag") });
     for (const b of p.bookings || []) {
       const it = R.items[b.item], there = Math.hypot(me().x - b.place.x, me().z - b.place.z) < R.stores.reach_m;
       out.push({ label: there ? `Have your ${it.name.toLowerCase()} here` : `Your booking: ${it.name} at ${address(b.place.name) || "the place"}`, sub: "Booked in the Shop", x: b.place.x, z: b.place.z, run: () => (there ? useBooking(b) : openSide("online")) });
@@ -7542,18 +7680,27 @@ diffuseColor.rgb *= kbCloth;`);
     if (key !== staffKey) { staffKey = key; return roster.staffing(day, players); }
     return roster.staffing(day);
   }
-  function onlineJobs() {
-    const here = me(), S = R.online_store, out = [], staff = cityStaffing();
+  //: (For the phone's board, careers.mjs jobBoard: with the openings at players' own businesses, on
+  //: their owners' terms. ``portal``: started by going in at its door as an employee.)
+  function jobOpenings() {
+    const here = me(), S = R.online_store, out = [], staff = cityStaffing(), w = cityWorld();
+    for (const o of self() ? w?.openings?.values?.() || [] : []) {
+      const pl = district.placeById?.get(o.place.id) || o.place, d = Math.hypot(pl.x - here.x, pl.z - here.z);
+      if (w.biz?.get(o.business)?.owner !== self().account) out.push({ role: o.role, opening: o.id, pl, d, label: o.name, title: o.title, pay: o.pay, shifts: o.shifts, open: 1, portal: Boolean(w.gameAt?.(placeArg(pl))) });
+    }
     if (!staff) return out;
     const within = S.jobs_within_m || 2500, mine = new Set(R.jobs.player_jobs);
     for (const o of staff.openings()) {
       if (!mine.has(o.role)) continue;
       const pl = district.placeById?.get(o.place), d = Math.hypot(o.x - here.x, o.z - here.z);
       if (!pl || d > within) continue;
-      out.push({ role: o.role, spec: R.jobs.roles[o.role], pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay });
+      // (Its game's own job is at the door; a server's or a clerk's at the same place is on the floor.)
+      out.push({ role: o.role, pl, d, label: placeName(pl), title: o.title, position: o.position, open: o.open, pay: o.pay, portal: w?.gameAt?.(placeArg(pl))?.role === o.role });
     }
-    return out.sort((a, b) => a.d - b.d).slice(0, S.jobs_listed || 40);
+    return out.sort((a, b) => a.d - b.d);
   }
+  //: The phone at its jobs: the openings, or your own job.
+  const jobsPhone = (tab = "jobs") => phoneOpen("assets", { tab });
   //: The ledger of jobs: every job held (who, where, as what, at what pay, since when), yours first.
   //: The streets' blocks: each run of street pieces from one junction (or end) to the next, both
   //: ways, under one id -- what a "block" is when cars are counted on it. Kept per street graph.
@@ -7690,7 +7837,7 @@ diffuseColor.rgb *= kbCloth;`);
       return [{ id: "ride", label: transit.ride.stop ? `Stopping at ${v?.nextName || "the next stop"}` : `Next stop: ${v?.nextName || "…"} (ask to get off)`, key: "Enter", run: requestStop }];
     }
     for (const b of p.bookings || []) if (Math.hypot(here.x - b.place.x, here.z - b.place.z) < R.stores.reach_m) out.push({ id: `booking:${b.id}`, label: `Have your ${R.items[b.item].name.toLowerCase()}`, key: "", run: () => useBooking(b) });
-    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: `Clock in: ${p.job.title}`, key: "", run: workKey });
+    if (p.job && !p.clocked && Math.hypot(here.x - p.job.place.x, here.z - p.job.place.z) < R.jobs.workplace_reach_m) out.push({ id: "clock", label: portalJob(p) ? `Start work: ${p.job.title}` : `Clock in: ${p.job.title}`, key: "", run: workKey });
     const task = p.clocked?.task;
     if (task) out.push({ id: "task", label: working ? `${task.label}: ${Math.min(100, Math.round((performance.now() - working.started) / 10 / working.seconds))}%` : `Task: ${task.label}`, key: "R", run: taskKey });
     const bay = shop.place || nearestPlace(undefined, R.jobs.workplace_reach_m, district.workshops || []);
@@ -7734,7 +7881,13 @@ diffuseColor.rgb *= kbCloth;`);
       // (Its hours: shut, the door is locked to the public -- not to its staff or its owner.)
       const hrs = shopHoursNow(shopAt), names = storesAt(R, shopAt.keys).map((s) => s.name).join(", ");
       if (hrs && !hrs.open && !letIn(shopAt)) out.push({ id: "shop", label: `Closed: ${names} (${hrs.text})`, key: "Enter", run: () => notify(`${names}: closed, ${hrs.text}.`) });
-      else out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); if (!(shopAt.front && enterShop(shopAt))) openStore(shopAt); } });
+      else {
+        const work = portalOffer(shopAt);   // (a door with work of its own says so: Enter asks which you are)
+        out.push({ id: "shop", label: `${shopAt.front ? "Go in" : "Shop"}: ${names}${work ? ", as a customer or to work" : ""}${hrs ? ` (${hrs.text})` : ""}`, key: "Enter", run: () => { if (shopAt.front) moveOnce("OpenDoor"); intoShop(shopAt); } });
+      }
+    } else {
+      const garage = nearestBay();
+      if (garage) out.push({ id: "shop", label: `Go in: ${placeName(garage) || "the garage"}, as a customer or to work`, key: "Enter", run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     out.push(...enterprise().actions(p, here));   // a storefront to lease, your business, your hearing
     out.push(...kitchen().actions(p, here));      // the kitchen, for its staff on shift and its owner
@@ -7762,6 +7915,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const q of promptsHere()) if (declined.has(q.id)) out.push({ id: q.id, label: q.label, key: "", run: q.run });
     if (p.resting) out.push({ id: "rest", label: "Get up", key: "Z", run: restKey });
     else { const bed = bedHere(); if (bed) out.push({ id: "rest", label: bed.home ? "Sleep in your bed" : "Lie down on the bed", key: "Z", run: restKey }); }
+    out.push(...homesUi().actions());
     return out;
   }
 
@@ -7803,7 +7957,10 @@ diffuseColor.rgb *= kbCloth;`);
     const place = nearestShop();
     if (place) {
       const hrs = shopHoursNow(place);
-      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } if (!(place.front && enterShop(place))) openStore(place); } });
+      here.push({ d: place.distance, run: () => { if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return; } intoShop(place); } });
+    } else {
+      const garage = nearestBay();
+      if (garage) here.push({ d: garage.distance, run: () => goInto(garage, () => { workshop().open(garage); return true; }) });
     }
     const door = myGarageHere();
     if (door) here.push({ d: door.d, run: () => garageKey(door) });
@@ -8193,16 +8350,20 @@ diffuseColor.rgb *= kbCloth;`);
   }
 
   // ---- the mouse on things ----------------------------------------------------------------------
-  //: A press held on the food or drink in your hand: a mouthful at a time while held (eat-play.mjs,
-  //: as U); let go and it stops after the mouthful. True when the press was the food's.
-  const press = { eat: false };
+  //: A press held on the food or drink in your hand: eaten while it is held, as with the right button
+  //: (and, as with it, not by a drag that began there). True when the press was the food's.
+  const press = { eat: false }, pressHold = createUseHold();
   function pressDown(ray) {
     if (!self() || !ray || !eatPlay.active || car.active || !eatPlay.root) return false;
-    if (!ray.intersectObject(eatPlay.root, true).length) return false;
-    press.eat = true; eatPlay.press(true);
+    if (!eatPlay.hit(ray)) return false;
+    press.eat = true; pressHold.down(performance.now(), pointerAt.x, pointerAt.y);
     return true;
   }
-  function pressUp() { if (press.eat) { press.eat = false; eatPlay.press(false); } }
+  function pressUp() {
+    if (!press.eat) return;
+    press.eat = false;
+    if (pressHold.up(performance.now()) === "tap") sayHold();
+  }
   const rayPt = new THREE.Vector3();
   const floorAt = (x, z) => (shop.frame && Number.isFinite(shop.frame.y) ? shop.frame.y : groundAt(x, z));
   //: How far along the ray it passes within ``r`` of (x, y, z); Infinity when it does not.
@@ -8734,7 +8895,7 @@ diffuseColor.rgb *= kbCloth;`);
     const dist = (o) => Math.hypot(here.x - o.x, here.z - o.z);
     if (p.job) {
       const atWork = dist(p.job.place) <= R.jobs.workplace_reach_m;
-      if (!p.clocked && atWork) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
+      if (!p.clocked && atWork && !portalJob(p)) out.push({ id: `in:${p.job.place.id}`, label: "Clock in", text: `Clock in at ${address(p.job.place.name) || "work"} as ${p.job.title.toLowerCase()}?`, run: workKey });
       if (p.clocked && dist(p.job.place) > R.jobs.workplace_reach_m * 2) out.push({ id: `out:${p.job.place.id}`, label: "Clock out", text: "You have left work. Clock out (paid for the time worked)?", run: workKey });
     }
     if (p.delivery && p.delivery.stage !== "pickup" && dist(p.delivery.to) <= R.delivery.reach_m) {
@@ -8904,10 +9065,12 @@ diffuseColor.rgb *= kbCloth;`);
     stepTaxi(dt);
     stepPatrol(dt, now);
     cityStart ||= { x: me().x, z: me().z };
+    startAtHome(now);
     if (!court.active) police.frame(dt);
     court.frame(dt);
-    // Free to fidget while standing about (docs/85): nothing else has the body.
-    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !eatPlay.active && !hurt.locked);
+    // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
+    // hand (a head scratched, a watch looked at, took what was held up to the face with it: docs/149).
+    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !handsFull() && !hurt.locked);
     if (district.city) { district.city.wet = wetNow(); district.city.through = R.density?.through_driven ?? THROUGH_DRIVEN; }
     if (transit.ride) followRide();
     stepWork();
@@ -8987,7 +9150,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepBody(dt); stepToolWork(); stepPushing(dt); stepNailSet(); stepFlying(); drawHeld(); garageRemote(now); ctx.garages?.tick(dt); stepSeat();
     if (now - lastHints > 250) { lastHints = now; drawHints(now); }
     if (now - lastRefresh > 500) {
-      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); refreshDoors(now); npcGarages(); clerkCheck();
+      lastRefresh = now; syncHomeEditor(); drawParked(); carMarks(); checkFainted(); syncDamage(); hud(); syncSlots(); drawPrompt(); homesUi().tick(moments.busy || ctx.enabled?.() === false || ctx.cityMode?.() === false); refreshDoors(now); npcGarages(); clerkCheck();
       if (side && ["ride", "tasks"].includes(side.kind)) drawSide();
       drawGoal(); checkSightseeing();
       if (district.places.length) listings();
@@ -9068,10 +9231,8 @@ diffuseColor.rgb *= kbCloth;`);
     kerbNear: (x, z, r) => ctx.kerbAt?.(x, z, null, null, r) || null,
     groundAt: (x, z) => ctx.groundAt?.(x, z) ?? groundAt(x, z),
     homeAt: () => {
-      const p = self(), owned = Boolean(p?.home && (p.home.building || Number.isFinite(p.home.x)));
-      const pl = owned ? (district.places || []).find((x) => String(x.id) === String(p.home.building)) : null;
-      const at = owned ? (pl?.door ? { x: pl.door.x, z: pl.door.z } : Number.isFinite(p.home.x) ? { x: p.home.x, z: p.home.z } : null) : null;
-      return at ? { ...at, label: "home" } : { ...(cityStart || { x: me().x, z: me().z }), label: "at your spawn point" };
+      const at = homeSpot();
+      return at ? { ...at, yaw: at.yaw ?? 0, label: "home" } : { ...(cityStart || { x: me().x, z: me().z }), label: "at your spawn point" };
     } });
   // A hearing of yours at the courthouse: brought there by the link in your summons, the case
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
@@ -11190,8 +11351,8 @@ diffuseColor.rgb *= kbCloth;`);
   // page's, asked first of enterKey. The shop and the taxi are the top bar's buttons.
   // (V's shift tasks are R's; B's bicycle and J's board are Enter's and the To do list's; K's pets
   // are on your profile; E's climbing is Space's; H is ? or /; PageUp / PageDown are Shift + Up / Down.
-  // G's picking up is a click's; U's using is a right click's (and a click on the food); C's thrust
-  // and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
+  // G's picking up is a click's; U's using is a right click's (food and drink: held, there or on the
+  // food); C's thrust and shove are Shift + X: the point or the flat of the hand instead of X's swing.)
   const KEYS = {
     i: () => openSide("bag"),
     x: () => swingKey(), "shift+x": () => thrustKey(), q: () => throwKey(), " ": () => jumpKey(), z: () => restKey(),
@@ -11218,20 +11379,35 @@ diffuseColor.rgb *= kbCloth;`);
     learnKey(k1);
     run();
   });
-  //: Keys held down now (U held eats on).
+  //: Keys held down now.
   const keyHeld = {};
   addEventListener("keydown", (e) => { if ((e.key === "r" || e.key === "R") && !typing(e.target)) keyHeld.r = true; }, true);
-  //: The right button held (module 22: useDown / useUp): what a right click uses goes on while it is
-  //: down -- eating or drinking to the end (as U held did).
-  function useDown() { keyHeld.u = true; }
-  function useUp() { if (keyHeld.u) { keyHeld.u = false; eatPlay.press(false); } }
+  //: The right button (module 22: useDown / useUp): eating and drinking go on while it is held still
+  //: (use-hold.mjs); dragged, it turns the view and nothing is used.
+  const useHold = createUseHold(), pointerAt = { x: 0, y: 0 };
+  function useDown() { useHold.down(performance.now(), pointerAt.x, pointerAt.y); }
+  function useUp() {
+    if (useHold.up(performance.now()) !== "tap") return;
+    const p = self();
+    if (p?.hands && R.items[p.hands]?.kind === "prepared_food") sayHold(); else if (p?.hands) useSelected();
+  }
+  //: (Tapped, food is not eaten: how it is, said now and then.)
+  let saidHold = -1e9;
+  function sayHold() { const now = performance.now(); if (now - saidHold > 20000) { saidHold = now; notify("Hold the right button to eat or drink; let go to stop."); } }
+  // (With Control held, a Mac's left button is its right one.)
+  let useBit = 2;
+  addEventListener("pointerdown", (e) => { pointerAt.x = e.clientX; pointerAt.y = e.clientY; if (e.button === 2) useBit = 2; else if (e.button === 0 && e.ctrlKey && e.target?.tagName === "CANVAS") { useBit = 1; useDown(); } }, true);
+  addEventListener("pointerup", (e) => { if (e.button === 0 && useBit === 1) useUp(); }, true);
+  addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const now = performance.now(); pointerAt.x = e.clientX; pointerAt.y = e.clientY; useHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & useBit)); pressHold.move(now, e.clientX, e.clientY, Boolean(e.buttons & 1)); }, true);
+  //: Each frame: whether what is in the hand is being eaten.
+  function stepUseHold() { const now = performance.now(); eatPlay.press(useHold.held(now) || pressHold.held(now)); }
   addEventListener("keyup", (e) => {
     if (e.key === "Shift") body.sprintHeld = false;
     if (e.key.startsWith("Arrow")) arrowsHeld.delete(e.key);
 
     if (e.key === "r" || e.key === "R") { keyHeld.r = false; toolWorkKey(false); }
   });
-  addEventListener("blur", () => { body.sprintHeld = false; keyHeld.u = false; keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
+  addEventListener("blur", () => { body.sprintHeld = false; useHold.cancel(performance.now()); pressHold.cancel(performance.now()); keyHeld.r = false; arrowsHeld.clear(); eatPlay.press(false); pressUp(); toolWorkKey(false); });
 
   async function toggleCar() {
     if (!ctx.enabled() || entry) return;
@@ -11334,6 +11510,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
 #city-story button{min-width:120px;padding:10px 18px;border:0;border-radius:12px;background:#fff;color:#0c1118;font:700 14px/1 system-ui,sans-serif;cursor:pointer;transition:transform .12s,opacity .12s}
 #city-story button:hover{transform:translateY(-1px)}#city-story button:active{transform:none;opacity:.85}
 #city-story button.ghost{background:rgba(255,255,255,.1);color:#fff}
+${HOMES_CSS}
 @keyframes city-pop{0%{opacity:0;transform:translateY(10px) scale(.96)}7%{opacity:1;transform:none}82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
 #city-side{position:fixed;right:12px;top:var(--city-under,72px);z-index:37;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - var(--city-under,72px) - 130px);min-height:160px;overflow:auto;background:var(--cp,#fff);color:var(--ci,#16202a);
  border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.24);font:13px/1.4 system-ui,sans-serif;padding:12px}
@@ -11430,13 +11607,13 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
   popBox.setAttribute("aria-live", "polite");
   doc.body.append(popBox);
   const POPS_MAX = 3;
-  function popUp(amount, why, life = 3.8) {
+  function popUp(amount, why, life = 3.8, how = "") {
     if (!ctx.enabled?.()) return;
     const el = doc.createElement("div");
     el.className = amount === null ? "pop note" : "pop";
     el.style.setProperty("--life", `${life}s`);
     if (amount !== null) el.append(Object.assign(doc.createElement("span"), { className: `amt ${amount < 0 ? "neg" : "pos"}`, textContent: `${amount < 0 ? "−" : "+"}${R.fmt(Math.abs(amount))}` }));
-    if (why) el.append(Object.assign(doc.createElement("span"), { className: "why", textContent: amount === null ? why : `for ${why.charAt(0).toLowerCase()}${why.slice(1)}` }));
+    if (why) el.append(Object.assign(doc.createElement("span"), { className: "why", textContent: `${amount === null ? why : `for ${why.charAt(0).toLowerCase()}${why.slice(1)}`}${how ? ` (${how})` : ""}` }));
     popBox.append(el);
     while (popBox.children.length > POPS_MAX) popBox.firstChild.remove();
     setTimeout(() => el.remove(), life * 1000 + 100);
@@ -11454,9 +11631,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     for (let i = j.length - 1; i >= 0 && j[i].seq > popSeq; i -= 1) fresh.push(j[i]);
     popSeq = last;
     for (const e of fresh.reverse().slice(-POPS_MAX)) {
-      let mine = 0;
-      for (const [a, v] of e.lines) if (a === p.account) mine += v;
-      if (mine) popUp(mine, String(e.memo || e.kind || "").replace(/_/g, " ").trim() || null);
+      const x = entryOf(e, p.account);
+      if (x) popUp(x.amount, String(e.memo || e.kind || "").replace(/_/g, " ").trim() || null, 3.8, x.how === "both" ? "" : x.how === "cash" ? "cash" : x.fee ? `Kerbcard, ${R.fmt(x.fee)} fee` : "Kerbcard");
     }
   }
   //: The moments that stop the game (the owner, 12-06). Dead: the frame held where it is, tinted
@@ -11504,12 +11680,15 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
   const injuryWord = (j) => `${String(j.type || "injury").replace(/_/g, " ")}${j.severity ? ` · ${["", "minor", "moderate", "serious", "severe", "critical"][Math.max(1, Math.min(5, Math.round(j.severity)))]}` : ""}`;
   const chips = (list) => { if (!list?.length) return null; const c = el("div", "chips"); for (const j of list.slice(0, 6)) c.append(el("span", "chip", injuryWord(j))); return c; };
   const moneyRow = (label, value, cls = "") => { const r = el("div", `row ${cls}`); r.append(el("span", "", label), el("b", "", value)); return r; };
+  //: What dying or being held took from you (homes.mjs loseOnHand), in words.
+  const lostText = (d) => { const l = Object.entries(d?.lost || {}); return l.length ? `Gone from your inventory: ${l.map(([id, n]) => `${(R.items[id]?.name || id).toLowerCase()}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.` : null; };
+  const cashText = (d) => (d?.lost_cash ? `The ${R.fmt(d.lost_cash)} in cash you had on you is gone.` : null);
+  const KEPT = "What is at home and on your Kerbcard is safe.";
   //: Dead: FATAL, then revived at the hospital, put back where you came in, the fee owed.
   async function deathMoment(d) {
     await heldMoment("fatal", "Fatal", 2800, () => {
       exitAll();
-      const at = cityStart || { x: me().x, z: me().z };
-      ctx.moveAvatarTo(at.x, at.z, true);
+      if (!standAtHome()) { const at = cityStart || { x: me().x, z: me().z }; ctx.moveAvatarTo(at.x, at.z, true); }
       ctx.avatarVisible(true);
     });
     const big = el("span", "big", `−${R.fmt(d.fee || 0)}`);
@@ -11518,6 +11697,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       el("h2", "", "You were rushed to the hospital and revived"),
       el("p", "sub", `${String(d.cause || "your injuries").replace(/_/g, " ")} · back on your feet at ${Math.round(d.after?.health ?? 50)} health`),
       chips(d.injuries),
+      lostText(d) || cashText(d) ? el("p", "sub", [lostText(d), cashText(d), KEPT].filter(Boolean).join(" ")) : null,
       big,
       el("span", "debt", "Owed to the hospital — in Bills, due in 30 days"),
     ]);
@@ -11534,6 +11714,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
     parts.push(el("h2", "", "Released from Northern Station"));
     parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    if (lostText(c) || cashText(c)) parts.push(el("p", "sub", ["Taken from you when you were booked.", lostText(c), cashText(c), KEPT].filter(Boolean).join(" ")));
     if (c?.events?.length) {
       const ol = el("ol");
       for (const e of c.events) {
@@ -11555,7 +11736,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     for (const f of booked.fines || []) money.append(moneyRow(String(f.memo || f.kind || "Fine").replace(/_/g, " "), `−${R.fmt(f.amount || 0)}`));
     money.append(moneyRow("Fines owed", `−${R.fmt(booked.total || 0)}`, "total"));
     if (court) money.append(moneyRow("Court date", court));
-    if (c) money.append(moneyRow("Balance", R.fmt(c.after.balance)), moneyRow("Owed in bills", R.fmt(c.after.owed)));
+    if (c) money.append(moneyRow("Kerbcard", R.fmt(c.after.balance)), moneyRow("Owed in bills", R.fmt(c.after.owed)));
     parts.push(money);
     await storyCard("arrested", parts);
     send("acknowledge_custody", {});
@@ -11571,14 +11752,14 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       await storyCard("treated", [el("div", "kick", place?.name || "Clinic"), el("h2", "", "Nothing to treat"), el("p", "sub", "You're at full health with no injuries mending.")], [{ label: "OK" }]);
       return;
     }
-    const short = q.balance < quote.fee;
+    const pay = payPlan(R, { cash: q.cash || 0, card: q.balance }, quote.fee), short = !pay.enough;
     const yes = await storyCard("treated", [
       el("div", "kick", place?.name || "Clinic"),
       el("h2", "", "Treatment estimate"),
       el("p", "sub", `Back to full health from ${100 - quote.missing}${quote.injuries.length ? `, ${quote.injuries.length} injur${quote.injuries.length === 1 ? "y" : "ies"} treated` : ""}`),
       chips(quote.injuries),
       el("span", "big", R.fmt(quote.fee)),
-      el("span", "debt", short ? `More than you have (${R.fmt(q.balance)}): the rest is billed to you` : `Paid from your balance (${R.fmt(q.balance)})`),
+      el("span", "debt", short ? `More than you have in cash (${R.fmt(q.cash || 0)}) or on your Kerbcard (${R.fmt(q.balance)}): it is billed to you` : `Paid by ${payText(R, pay)}`),
     ], [{ label: "Not now", ghost: true, value: false }, { label: "Get treated", value: true }]);
     if (!yes) return;
     const r = await send("treatment", { fee: quote.fee });
@@ -11775,9 +11956,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     const task = p.clocked?.task;
     const job = p.clocked ? `<div class="gig" style="color:#ffc46b">${task ? `${esc(task.label)}${working ? ` — ${Math.min(100, Math.round((performance.now() - working.started) / 10 / working.seconds))}%` : ` (V, ${Math.round(Math.hypot(me().x - task.x, me().z - task.z))} m)`}` : "On shift"}</div>` : "";
     const hands = p.hands ? `<div class="carry">In hand: ${esc(R.items[p.hands]?.name || p.hands)}</div>` : "";
-    const owed = w.billing.owed(p.account);
+    const owed = w.billing.owed(p.account), purse = purseOf(w.ledger, p.account);
     const img = portrait();
-    const html = `<div class="who"><div class="face"${img ? ` style="background-image:url(${img})"` : ""}></div><div class="money">${R.fmt(w.ledger.balance(p.account))}<small>${owed ? `owed ${R.fmt(owed)}` : esc(p.name || "You")}</small></div></div>`
+    const html = `<div class="who"><div class="face"${img ? ` style="background-image:url(${img})"` : ""}></div><div class="money" title="Kerbcard, and the cash on you">${R.fmt(purse.card)}<small>${R.fmt(purse.cash)} cash${owed ? ` · owe ${R.fmt(owed)}` : ""}</small></div></div>`
       + bar("Health", v.health, v.health < 25 ? "#ff6b5e" : "#e2483d") + bar("Stamina", v.stamina, v.stamina < S.low ? "#ffb84d" : "#e8a33b") + bar("Strength", v.strength, "#3c8fd6")
       + `<div class="carry">Carrying ${c.kg} of ${c.capacity} kg${state ? ` · ${state}` : ""}</div>${hands}${gig}${job}`;
     if (html === profileKey) return;
@@ -11793,7 +11974,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (panel) { panel.remove(); panel = null; }
     const el = h("section", { id: "city-side", className: "city-win" });
     el.setAttribute("aria-label", { store: "Shop", bag: "Inventory", sell: "Selling", ride: "Buses and taxis", tasks: "Task board", online: "Online store", business: "Your business",
-      buy: "Buying a business", recruiter: "Recruiter", released: "Released", pets: "Pets", time: "Time" }[kind] || "Controls");
+      buy: "Buying a business", recruiter: "Recruiter", released: "Released", home: "Your things at home", pets: "Pets", time: "Time" }[kind] || "Controls");
     doc.body.append(el);
     side = { kind, el, place, store: 0 };
     drawSide();
@@ -11815,12 +11996,13 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     const w = view, p = self();
     const close = h("button", { textContent: "×", title: "Close (or the key that opened it)", onclick: closeSide });
     if (!w || !p) { side.el.replaceChildren(h("h3", {}, h("span", { textContent: "The living city" }), close), h("p", { className: "note", textContent: "Setting up your place in the city…" })); return; }
-    const c = w.carry(p);
-    const status = h("p", { className: "note", textContent: `Balance ${R.fmt(w.ledger.balance(p.account))} · carrying ${c.kg} of ${c.capacity} kg · health ${Math.round(p.vitals.health)}, stamina ${Math.round(p.vitals.stamina)}, strength ${Math.round(p.vitals.strength)}` });
+    const c = w.carry(p), purse = purseOf(w.ledger, p.account);
+    const status = h("p", { className: "note", textContent: `Kerbcard ${R.fmt(purse.card)} · cash ${R.fmt(purse.cash)} · carrying ${c.kg} of ${c.capacity} kg · health ${Math.round(p.vitals.health)}, stamina ${Math.round(p.vitals.stamina)}, strength ${Math.round(p.vitals.strength)}` });
     const say = async (promise, text) => { const r = await promise; notify(r.ok ? text(r) : r.error); drawSide(); };
     if (animals().draw(side, { close, status, w, p })) return;
     if (finance().draw(side, { close, status, w, p })) return;
     if (enterprise().draw(side, { close, status, w, p })) return;
+    if (homesUi().draw(side, { close, status, w, p })) return;
     if (commerce().draw(side, { close, status, w, p })) return;   // selling: offers, listings, consignment (commerce-panels.mjs)   // law offices, recruiters, your business (enterprise-panels.mjs)
     if (side.kind === "store") {
       // The shop's wares and prices: choose how many of each, then Checkout shows the total with
@@ -11835,7 +12017,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const tabs = stores.length > 1 ? h("div", { className: "tabs" }, ...stores.map((s2, i) => h("button", { textContent: s2.name, "aria-pressed": String(i === side.store), onclick: () => { side.store = i; drawSide(); } }))) : null;
       if (!shop.place && Math.hypot(me().x - place.x, me().z - place.z) > R.stores.reach_m * 2) { side.el.replaceChildren(title, h("p", { className: "note", textContent: "You have walked away from the shop." })); return; }
       side.cart ||= {};
-      const cart = side.cart, balance = w.ledger.balance(p.account);
+      const cart = side.cart;
       const lines = Object.entries(cart).filter(([, n]) => n > 0).map(([id, qty]) => {
         const it = R.items[id], price = priceOf(id) * qty;
         return { id, qty, it, price, tax: itemTax(R, chain, it, price, w.laws) };
@@ -11843,17 +12025,18 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const sub = lines.reduce((a, l) => a + l.price, 0), tax = lines.reduce((a, l) => a + l.tax, 0), total = sub + tax;
       if (side.confirm && lines.length) {
         const rows = lines.map((l) => h("tr", {}, h("td", { textContent: `${l.qty} × ${l.it.name}` }), h("td", { textContent: R.fmt(l.price) }), h("td", { textContent: l.tax ? `+${R.fmt(l.tax)} tax` : "" })));
-        const short = balance < total;
+        const pay = payPlan(R, purse, total), short = !pay.enough, had = pay.from === "cash" ? purse.cash : purse.card;
         side.el.replaceChildren(title, h("h4", { textContent: "Checkout" }), h("table", { className: "wares" }, ...rows),
-          h("table", {}, row("Subtotal", R.fmt(sub)), row(`Sales tax (${(salesRate(R, chain, w.laws) * 100).toFixed(2)}%, on what is taxed)`, R.fmt(tax)), row("Total", R.fmt(total)), row("Your balance", `${R.fmt(balance)} → ${R.fmt(balance - total)}`)),
-          short ? h("p", { className: "note", style: "color:#e2483d", textContent: `Not enough credits: ${R.fmt(total - balance)} short. Take something out of the basket.` }) : "",
+          h("table", {}, row("Subtotal", R.fmt(sub)), row(`Sales tax (${(salesRate(R, chain, w.laws) * 100).toFixed(2)}%, on what is taxed)`, R.fmt(tax)), row("Total", R.fmt(total)), ...(pay.fee ? [row(`Kerbcard fee (${Math.round(R.wallet.card_fee * 1000) / 10}%; none in cash)`, R.fmt(pay.fee))] : []),
+            row("Cash on you", R.fmt(purse.cash)), row("Kerbcard", R.fmt(purse.card)), ...(short ? [] : [row(pay.from === "cash" ? "Paid in cash" : "Paid by Kerbcard", `${R.fmt(had)} → ${R.fmt(had - pay.total)}`)])),
+          short ? h("p", { className: "note", style: "color:#e2483d", textContent: "Neither your cash nor your Kerbcard covers this. Take something out of the basket." }) : "",
           h("div", { style: "display:flex;gap:6px;justify-content:flex-end;margin-top:8px" },
             h("button", { textContent: "Back to the shop", onclick: () => { side.confirm = false; drawSide(); } }),
-            h("button", { className: "primary", textContent: `Confirm — pay ${R.fmt(total)}`, disabled: short, onclick: async () => {
+            h("button", { className: "primary", textContent: short ? "Not enough" : `Pay ${R.fmt(pay.total)} ${pay.from === "cash" ? "in cash" : "by Kerbcard"}`, disabled: short, onclick: async () => {
               const r = await send("checkout", { place, cart: lines.map((l) => ({ item: l.id, qty: l.qty })) });
               if (!r.ok) { notify(r.error); return; }
               side.cart = {}; side.confirm = false;
-              notify(`Paid ${R.fmt(r.total)}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}. In your inventory (I).`);
+              notify(`Paid ${R.fmt(r.paid?.total ?? r.total)} ${r.paid?.from === "cash" ? "in cash" : "by Kerbcard"}${r.tax ? ` (${R.fmt(r.tax)} of it tax)` : ""}: ${r.lines.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ")}. In your inventory (I).`);
               syncSlots(true); drawSide();
             } })));
         return;
@@ -11873,7 +12056,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
           h("td", { textContent: `${R.fmt(priceOf(id))}${t1 ? ` +${R.fmt(t1)}` : ""}` }), h("td", {}, qty(id, it)));
       });
       const extra = [];
-      // Services and hiring are the Shop's (the top bar): Services and Jobs, at their own prices.
+      // Services are the Shop's (the top bar), at their own prices; openings are in the phone.
       // A service booked for here is had here.
       const mine = (p.bookings || []).filter((b) => b.place.id === place.id);
       if (mine.length) extra.push(h("h4", { textContent: "Booked here" }), h("div", {}, ...mine.map((b) => act(`Have your ${R.items[b.item].name.toLowerCase()}`, () => useBooking(b), true))));
@@ -11884,8 +12067,8 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
-        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}: apply in the Shop's Jobs.` : ""}` }),
-        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }) : ""));
+        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone, under Assets.` : ""}` }),
+        h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => jobsPhone()) : ""));
       if (deliveryHere(place) && !p.delivery) extra.push(h("h4", { textContent: "Deliveries" }), act(`Take a delivery gig (${R.fmt(R.delivery.base_pay)} + ${R.fmt(R.delivery.pay_per_km)}/km)`, () => takeDelivery(place)));
       extra.push(...enterprise().storeExtra(place));   // buy the business, or manage yours
       const count = lines.reduce((a, l) => a + l.qty, 0);
@@ -11942,7 +12125,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         else if (kept && slotOf !== chosen) btns.push(h("button", { textContent: `Hold it (${slotOf + 1})`, onclick: () => { selectSlot(slotOf); drawSide(); } }));
         // Off the bar (and out of your hand) into the bag's first free place: nothing has to be held.
         if (slotOf >= 0 && slotOf < BAR) { const free = slots.findIndex((v, i) => i >= BAR && !v); if (free >= 0) btns.push(h("button", { textContent: slotOf === chosen ? "Put away in the bag" : "To the bag", onclick: () => { slots = swap(slots, slotOf, free); saveSlots(); syncSlots(); drawSide(); } })); }
-        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (right click)`, onclick: () => useSelected() }));
+        if (inHand && (it.use || it.wear)) btns.push(h("button", { className: "primary", textContent: it.wear ? (worn ? "Take off (right click)" : "Wear (right click)") : `${it.kind === "prepared_food" || it.use?.stamina ? "Eat or drink" : "Use"} (${it.kind === "prepared_food" ? "hold " : ""}right click)`, onclick: () => useSelected() }));
         if (!it.parcel) btns.push(h("button", { textContent: "Put down", onclick: () => say(putDown(pickId), () => `Put down: ${it.name.toLowerCase()}. A click picks it up.`).then(() => syncSlots(true)) }));
         if (!it.parcel) for (const { peer, pid } of peers) btns.push(h("button", { textContent: `Give to ${peer.name}`, onclick: () => say(send("give_item", { to: pid, item: pickId }), (r) => `Gave ${r.to} the ${it.name.toLowerCase()}.`).then(() => syncSlots(true)) }));
         detail.push(h("div", {}, ...btns), ...commerce().bagExtra(pickId), ...commerce().packing(side));
@@ -11961,7 +12144,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         h("p", { className: "note", textContent: cursorSlot >= 0 ? "Now click the slot to put it in (it swaps with what is there)." : "Click a thing, then a slot, to move it. The bottom row is your bar: 1-8 choose; what is chosen is in your hand when nothing is carried." }),
         ...detail,
         p.delivery ? h("div", {}, act("Cancel the delivery", () => send("cancel_delivery"))) : "",
-        h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Balance", R.fmt(w.ledger.balance(p.account))), row("Owed", R.fmt(w.billing.owed(p.account)))));
+        h("h4", { textContent: "Also yours" }), h("table", {}, ...cars, ...homes, row("Kerbcard", R.fmt(purse.card)), row("Cash on you", R.fmt(purse.cash)), row("Owed", R.fmt(w.billing.owed(p.account)))));
       return;
     }
     if (side.kind === "ride") {
@@ -12048,12 +12231,11 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       const here = me();
       const homes = listings().map((l) => ({ l, cat: "homes", name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, price: l.price, d: Math.hypot(l.x - here.x, l.z - here.z) }));
       const match = (name, extra = "") => !query || name.toLowerCase().includes(query) || extra.toLowerCase().includes(query);
-      const services = onlineServices(), jobs = onlineJobs();
-      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["jobs", "Jobs"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
+      const services = onlineServices();
+      const cats = [["all", "All"], ...CATEGORIES, ["services", "Services"], ["business", "Business"], ["law", "Law & record"], ["loans", "Loans"], ["homes", "Real estate"]];
       const counts = Object.fromEntries(cats.map(([k]) => [k, 0]));
       for (const x of wares) if (match(x.it.name, x.from.join(" "))) { counts[x.cat] += 1; counts.all += 1; }
       for (const x of services) if (match(x.it.name, x.label)) { counts.services += 1; counts.all += 1; }
-      for (const x of jobs) if (match(x.spec.title, x.label)) { counts.jobs += 1; counts.all += 1; }
       for (const x of homes) if (match(x.name, x.l.neighbourhood || "")) { counts.homes += 1; counts.all += 1; }
       counts.business = [...(w.biz?.values() || [])].filter((b) => b.owner === p.account && b.status === "open").length;
       counts.law = [...(w.cases?.values() || [])].filter((c) => c.pid === p.id && !c.closed).length;
@@ -12074,19 +12256,9 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         out.push(h("h4", { textContent: "Services — at their own price, booked here and had there" }), rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No place near you gives that." }),
           ...(mine.length ? [h("h4", { textContent: "Your bookings" }), ...mine] : []));
       }
-      if (side.cat === "jobs" || (side.cat === "all" && query)) {
-        const list = jobs.filter((x) => match(x.title || x.spec.title, x.label)).sort((a, b) => side.sort === "hi" ? b.spec.pay - a.spec.pay : side.sort === "lo" ? a.spec.pay - b.spec.pay : a.d - b.d);
-        const rows = list.map(({ role, spec, pl, d, label, title, open }) => h("tr", {}, h("td", {}, h("b", { textContent: title || spec.title }), h("div", { className: "note", textContent: `${label} · ${shiftText(spec)} · ${Math.round(d)} m${open > 1 ? ` · ${open} open` : ""}` })),
-          h("td", { textContent: `${R.fmt(spec.pay)}/h` }),
-          h("td", {}, p.job?.place?.id === pl.id && p.job.role === role ? h("span", { className: "note", textContent: "Your job" })
-            : h("button", { className: "primary", textContent: p.job ? "Switch" : "Apply", onclick: () => send("apply_job", { role, place: placeArg(pl) }).then((r) => { notify(r.ok ? `Applied: the interviewer at ${label} has written to you in Messages.` : r.error); if (r.ok) messages().open("npc", r.thread); drawSide(); }) }))));
-        out.push(h("h4", { textContent: "Jobs — hiring near you, at their pay" }),
-          p.job ? h("p", { className: "note" }, `You work as ${p.job.title.toLowerCase()} at ${address(p.job.place.name) || "your workplace"} (${R.fmt(p.job.pay)}/h). `, act("Quit", () => send("quit_job"))) : "",
-          rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "No openings near you." }));
-      }
       if (finance().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the online lender
       if (enterprise().online(side, out, w, p)) { side.el.replaceChildren(...out); return; }   // the Business and Law tabs
-      if (side.cat !== "homes" && side.cat !== "services" && side.cat !== "jobs") {
+      if (side.cat !== "homes" && side.cat !== "services") {
         const list = wares.filter((x) => (side.cat === "all" || x.cat === side.cat) && match(x.it.name, x.from.join(" "))).sort((a, b) => order(a, b, a.it.name, b.it.name));
         const rows = list.slice(0, 120).map(({ id, it, from, price }) => {
           const tax = itemTax(R, chain, it, price, w.laws);
@@ -12103,18 +12275,17 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         const rows = pick.slice(0, side.cat === "homes" ? 60 : 8).map(({ l, name, d }) => {
           const terms = l.kind === "sale" ? mortgageTerms(R, l.price) : null;
           return h("tr", {}, h("td", {}, h("b", { textContent: name }),
-            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
+            h("div", { className: "note", textContent: `${sqft(l.sqft)} · ${l.neighbourhood} · ${(l.traits || []).join(", ")} · ${R.fmt(R.money(l.psf))}/sq ft${l.kind === "rent" ? "/mo" : ""}${terms ? ` · ${R.fmt(terms.upfront)} down and closing, then ${R.fmt(terms.monthly)}/mo` : ""} · ${Math.round(d)} m` })),
             h("td", { textContent: l.kind === "sale" ? R.fmt(l.price) : `${R.fmt(l.price)}/mo` }),
-            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. It is your home now.`) }),
-              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. It is your home now.`) }))
-              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). It is your home now.`) })));
+            h("td", {}, l.kind === "sale" ? h("span", {}, h("button", { className: "primary", textContent: "Mortgage", onclick: () => say(send("buy_home", { listing: l, mortgage: true }), (r) => `Bought for ${R.fmt(r.price)}: ${R.fmt(r.terms.monthly)} a month on the mortgage. You live there now, and your things came with you.`) }),
+              h("button", { textContent: "Outright", onclick: () => say(send("buy_home", { listing: l, mortgage: false }), (r) => `Bought outright for ${R.fmt(r.price)}. You live there now, and your things came with you.`) }))
+              : h("button", { className: "primary", textContent: "Rent", onclick: () => say(send("rent_home", { listing: l }), (r) => `Rented at ${R.fmt(r.rent)} a month (a ${R.fmt(r.deposit)} deposit). You live there now, and your things came with you.`) })));
         });
-        const mine = [...w.registry.owned(p.account, "home")].map((a) => h("div", {}, `${address(a.attrs.address) || "Your home"}${a.attrs.label ? " " + a.attrs.label : ""} `, act("Sell", () => send("sell_home", { home: a.id }))));
+        if (side.cat === "homes") out.push(...homesUi().yours());
         out.push(h("h4", { textContent: "Real estate — at the market's price, not marked up" }),
           h("div", { className: "tabs" }, ...[["sale", "For sale"], ["rent", "To rent"]].map(([k, label]) => h("button", { textContent: label, "aria-pressed": String(side.homeKind === k), onclick: () => { side.homeKind = k; drawSide(); } }))),
           rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "Nothing of that kind listed this week." }),
-          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "",
-          ...(mine.length || p.lease ? [h("h4", { textContent: "Yours" }), ...mine, p.lease ? h("div", {}, `Renting at ${R.fmt(p.lease.rent)}/mo `, act("Give notice and move out", () => send("end_lease"))) : ""] : []));
+          side.cat === "all" && pick.length > 8 ? h("button", { textContent: `All ${pick.length} homes`, onclick: () => { side.cat = "homes"; drawSide(); } }) : "");
       }
       side.el.replaceChildren(...out);
       return;
@@ -12138,7 +12309,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
       ["Shift (hold)", "sprint, while stamina lasts"], ["Shift + Up / Down", "standing still where there is a level above or below (a bridge's deck, a lower deck): up or down to it"],
       ["Space", "jump, as high as your legs push against your weight and load; running, on the way you are going. At a fence, a wall, a tree or a ladder: onto it, over it, or the first holds of a climb (then the arrows). Climbing or on a top: push off, or jump down"],
       ["A click", "in a shop or a restaurant: on a chair, sit down (walk to get up); on a product on a shelf, take it (into your hands or basket); on someone who works there, they come over and ask what you need (a waiter's menu link lets you order). On the food or drink in your hand: a bite or a sip; held down, eat or drink on to the end. On a thing on the ground (a courier's order at the door too): walk over and pick it up, then click the ground to set it down there. Too heavy to lift, or something loose like a log or a chair: walk up to it, hands on it, and Up pushes it; click again to let go. With nails in your hand, on wood: a nail set there, held for the hammer; click again and it drops. With the messages open, on someone: talk. On another player: who they are. A click is never a blow"],
-      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. A right click is a bite or a sip; held down, eat or drink it all. On a home of yours: its property menu. Shift + right click: the exterior editor"],
+      ["Right click", "use what is in your hand: eat, drink, take medicine, wear or take off. Food and drink: hold it down to eat or drink, let go to stop; a drag looks round and uses nothing. On a home of yours: its property menu. Shift + right click: the exterior editor"],
       ["1 – 8", "choose from the bar at the bottom: what is chosen is in your hand (an empty slot is an empty hand)"], ["I", "the inventory: the grid and the bar; click a thing, then a slot, to move it"],
       ["X", "swing what is in your hand (a punch, empty-handed) at what is in front: a thing, a tree, a person"],
       ["Shift + X", "the point or head of what you hold instead of a swing: a crowbar jabs, a sledgehammer rams, a knife stabs, a spade jabs -- less than a swing, but straight in. Empty-handed, the flat of the hand instead of a punch: shove a person (they rock, stagger or fall by their balance; a fall is battery if seen), or give something loose a shove (a log, a chair)"],
@@ -12202,7 +12373,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (!w) { panel.replaceChildren(head, h("p", { className: "note", textContent: "Connecting to the city…" })); return; }
     if (!p) {
       // Joined in the background (ensureJoined): only a moment before the district is there.
-      panel.replaceChildren(head, h("p", { className: "note", textContent: `Setting up your place in the city: ${R.fmt(R.start.balance)} in Credits (a placeholder currency at par with the dollar), a rented room in the building beside you with its first week free, and no car.` }));
+      panel.replaceChildren(head, h("p", { className: "note", textContent: `Setting up your place in the city: ${R.fmt(R.start.balance)} on your Kerbcard (Credits, a placeholder currency at par with the dollar), a rented room in the building beside you with its first week free, and no car.` }));
       ensureJoined();
       return;
     }
@@ -12211,61 +12382,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     tab = profile().state.tab === "relationships" ? "people" : profile().state.tab;
     profile().draw(panel, w, p, close);
   }
-  //: The top of the window: you at a glance.
-  function youAtAGlance(w, p, close) {
-    const st = w.cmd_status.call(w, myId), worth = wealthOf(R, st), img = portrait();
-    const money = (v) => R.fmt(v);
-    const bar = (label, value, colour) => h("div", { className: "bar", innerHTML: `<span>${label}</span><i style="--v:${Math.max(0, Math.min(100, value)).toFixed(1)}%;--c:${colour}"></i><b>${Math.round(value)}</b>` });
-    const tile = (title, ...kids) => h("section", { className: "tile" }, h("h4", { textContent: title }), ...kids);
-    const me = h("div", { className: "me" }, h("div", { className: "face", style: img ? `background-image:url(${img})` : "" }),
-      h("div", {}, h("h2", { textContent: st.name || p.name || "You" }),
-        h("div", { className: "worth" }, h("span", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }), h("small", { textContent: "net worth: what you have and own, less what you owe" }))),
-      close);
-    const stats = tile("Stats", bar("Health", st.vitals.health, "#e2483d"), bar("Stamina", st.vitals.stamina, "#e8a33b"), bar("Strength", st.vitals.strength, "#3c8fd6"),
-      h("table", {}, row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`), row("Job", st.job ? `${st.job.title}, ${money(st.job.pay)}/h` : "none"),
-        row("Home", st.home ? (st.home.label || st.home.address || district.placeById?.get(st.home.building)?.name || `building ${st.home.building}`) : "none"), row("Where", st.where)));
-    const bank = tile("Bank account", h("table", {}, row("Balance", money(worth.cash)), row("FasTrak prepaid", st.fastrak ? money(worth.fastrak) : "no tag"),
-      row("Earned this year", money(st.ytd.wages)), row("Tax held back", money(st.ytd.withheld))));
-    const debts = tile("Debts", worth.debts.length ? h("table", {}, ...worth.debts.slice(0, 8).map((d) => row(d.label, money(d.value))),
-      h("tr", { className: "sum" }, h("td", { textContent: "Owed in all" }), h("td", { className: "neg", textContent: money(worth.owing) })))
-      : h("p", { className: "note", textContent: "You owe nothing." }), worth.debts.length ? h("button", { textContent: "See the bills", onclick: () => { tab = "bills"; refresh(); } }) : null);
-    const credit = tile("Credit", ...finance().creditTile());
-    const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-10).reverse();
-    const history = tile("Recent history", recent.length ? h("table", {}, ...recent.map((e) => {
-      const amount = e.lines.find(([a]) => a === p.account)[1];
-      return h("tr", {}, h("td", { textContent: `${String(e.kind).replace(/_/g, " ")}${e.memo ? ": " + e.memo : ""}` }), h("td", { className: amount < 0 ? "neg" : "", textContent: money(amount) }));
-    })) : h("p", { className: "note", textContent: "Nothing yet: what you earn, buy and pay shows here." }));
-    const assets = tile("Significant assets", worth.assets.length ? h("table", {}, ...worth.assets.slice(0, 8).map((a) => row(a.label, money(a.value))),
-      h("tr", { className: "sum" }, h("td", { textContent: "Owned in all" }), h("td", { textContent: money(worth.owned) })))
-      : h("p", { className: "note", textContent: "No car, home or building of your own yet." }));
-    const net = tile("Net worth", h("table", {}, row("Money", money(worth.cash + worth.fastrak)), row("What you own", money(worth.owned)),
-      h("tr", {}, h("td", { textContent: "What you owe" }), h("td", { className: worth.owing ? "neg" : "", textContent: worth.owing ? `−${money(worth.owing)}` : money(0) })),
-      h("tr", { className: "sum" }, h("td", { textContent: "Net worth" }), h("td", { className: worth.net < 0 ? "neg" : "", textContent: money(worth.net) }))));
-    return [me, h("div", { className: "tiles" }, stats, bank, debts, credit, assets, net, history)];
-  }
   const TABS = {
-    you(w, p) {
-      const st = w.cmd_status.call(w, myId);
-      const out = [h("table", {}, row("Balance", R.fmt(st.balance)), row("Owed", R.fmt(st.owed)), row("Where", st.where),
-        row("Home", st.home ? `a room at ${district.placeById?.get(st.home.building)?.name || "building " + st.home.building}, paid to ${new Date(st.home.paid_until).toLocaleDateString()}` : "none"),
-        row("Job", st.job ? `${st.job.title}, ${R.fmt(st.job.pay)}/h` : "none"), row("At work", st.clocked ? `since ${new Date(st.clocked.since).toLocaleTimeString()}` : "no"),
-        row("Earned this year", R.fmt(st.ytd.wages)), row("Tax held back", R.fmt(st.ytd.withheld)), row("FasTrak", st.fastrak ? `${st.fastrak.tag}, ${R.fmt(st.fastrak.balance)}, Flex ${st.fastrak.flex}` : "none"),
-        row("City", online.state === "online" ? "online: one city for everyone, kept by its server" : online.state === "connecting" ? "connecting…" : `offline practice (${online.why}): nothing here is kept in the city`),
-        row("Party", party.session ? `room ${party.session.room}: who you see walking with you` : "walking alone (Play together to see friends)"))];
-      if (st.job) out.push(h("div", {}, st.clocked ? act("Clock out", () => send("clock_out")) : act("Clock in", () => send("clock_in"), true), act("Quit the job", () => send("quit_job"))));
-      out.push(h("h4", { textContent: "Your body" }), h("table", {}, row("Health", `${Math.round(st.vitals.health)} of 100`), row("Stamina", `${Math.round(st.vitals.stamina)} of 100`), row("Strength", `${Math.round(st.vitals.strength)} of 100`),
-        row("Carrying", `${st.carry.kg} of ${st.carry.capacity} kg`)));
-      const hurt = (st.injuries || []).slice(-6).reverse();
-      const SEV = ["", "minor", "moderate", "serious", "severe", "critical"];
-      out.push(h("h4", { textContent: "Injuries mending" }), hurt.length ? h("table", {}, ...hurt.map((x) => row(`${String(x.type).replace(/_/g, " ")} (${SEV[Math.max(1, Math.min(5, Math.round(x.severity || 1)))]})`, `${x.cause || ""}${x.at ? `, ${new Date(x.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}`)))
-        : h("p", { className: "note", textContent: "None. Injuries hold your health down while they mend; a clinic can treat them." }));
-      if ((p.injuries || []).length) out.push(h("p", { className: "note", textContent: `Health can come back to ${Math.round(st.injury_cap ?? 100)} while they mend.` }));
-      const goods = Object.entries(st.inventory || {});
-      if (goods.length) out.push(h("p", { className: "note", textContent: goods.map(([k, v]) => `${v} ${R.items[k]?.name.toLowerCase() || k}`).join(", ") }), h("button", { textContent: "Open your bag (I)", onclick: () => openSide("bag") }));
-      const recent = w.ledger.journal.filter((e) => e.lines.some(([a]) => a === p.account)).slice(-8).reverse();
-      if (recent.length) out.push(h("h4", { textContent: "Recent" }), h("table", {}, ...recent.map((e) => row(`${e.kind}${e.memo ? ": " + e.memo : ""}`, R.fmt(e.lines.find(([a]) => a === p.account)[1])))));
-      return out;
-    },
     here(w, p) {
       const place = nearestPlace(() => true, 45);
       if (!place) return [h("p", { className: "note", textContent: "Walk up to a building to see what it does: its shops to buy from, its jobs, and whether its owner would sell." })];
@@ -12278,7 +12395,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         h("button", { className: "primary", textContent: "Open the shop", onclick: () => openStore(place) }));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (jobs.length) out.push(h("h4", { textContent: "Hiring" }), h("p", { className: "note", textContent: jobs.map((r) => `${R.jobs.roles[r].title} ${R.fmt(R.jobs.roles[r].pay)}/h`).join(", ") }),
-        act("Apply in the Shop's Jobs", () => { openSide("online"); side.cat = "jobs"; drawSide(); }));
+        act("See the openings", () => jobsPhone()));
       const staff = district.people.filter((x) => x.work === place.id).slice(0, 8);
       if (staff.length) out.push(h("h4", { textContent: "Works here" }), h("p", { className: "note", textContent: staff.map((x) => `${x.name} (${x.title}, ${R.jobs.roles[x.role].shifts.map(([a, b]) => `${a % 24}–${b % 24}`)[x.shift % Math.max(1, R.jobs.roles[x.role].shifts.length)] || "days"})`).join("; ") }));
       const record = w.registry.assets.get(`building:${place.id}`);
@@ -12323,14 +12440,6 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
         !owned.length ? h("p", {className: "note", textContent: "Buy a home to apply a design, or explore the Interior Studio in practice mode."}) : null,
         h("a", {href: new URL("../interior-lab/", new URL(ctx.asset("city/"), location.href)).href, target: "_blank", rel: "noopener", textContent: "Open practice studio"}),h("p", { className: "note", textContent: `${all.filter((l) => l.kind === "sale").length} homes for sale and ${all.filter((l) => l.kind === "rent").length} to rent in this district this week.` }),
         h("button", { className: "primary", textContent: "Browse the listings (O, Real estate)", onclick: () => { openSide("online"); if (side) { side.cat = "homes"; drawSide(); } } })];
-    },
-    bills(w, p) {
-      const all = [...w.billing.bills.values()].filter((b) => b.payer === p.account).slice(-20).reverse();
-      if (!all.length) return [h("p", { className: "note", textContent: "No bills. Tolls without FasTrak, lane violations, speed camera and parking notices, rent and property tax come here, each with its due date; unpaid, a notice adds its penalty." })];
-      return all.map((b) => h("div", { style: "border-top:1px solid rgba(128,128,128,.25);padding:4px 0" },
-        h("b", { textContent: `${b.memo || b.kind}` }), h("div", { className: "note", textContent: `${b.kind.replace(/_/g, " ")} · ${R.fmt(b.owed)}${b.stage ? ` (notice ${b.stage + 1})` : ""} · ${b.status === "open" ? "due " + new Date(b.due).toLocaleDateString() : b.status}${b.hearing ? " · hearing " + new Date(b.hearing).toLocaleDateString() : ""}${b.reason ? " · " + b.reason : ""}` }),
-        // A fine is a case: pay it, or contest it (yourself at a hearing, or with a lawyer hired there and then).
-        b.status === "open" ? h("div", {}, act("Pay", () => send("pay_bill", { bill: b.id }), true), [...(w.cases?.values() || [])].some((c) => c.bill === b.id && !c.closed && !c.verdict) ? act("Contest", () => { openSide("contest"); side.bill = b.id; drawSide(); return null; }) : null) : null));
     },
     taxes(w, p) {
       const s = w.taxSummary(myId);
@@ -12517,7 +12626,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     if (g && Number.isFinite(g.x)) add(p.delivery ? (p.delivery.stage === "pickup" ? "pickup" : "dropoff") : p.errand && /^Errand/.test(g.label) ? "errand" : p.clocked?.task ? "shift" : /^Go to work/.test(g.label) ? "shift" : "you_go", g.label.split(" — ")[0], g.x, g.z, { sub: "where you are going next", order: 0, steps: p.task?.steps });
     for (const o of todoItems()) {
       if (!Number.isFinite(o.x) || o.now) continue;
-      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /interview/i.test(o.label) ? "interview" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
+      const k = /court|hearing|trial/i.test(o.label) ? "court" : /jury/i.test(o.label) ? "jury" : /booking|have your/i.test(o.label) ? "booking" : /work|clock in|shift/i.test(o.label) ? "shift" : /errand/i.test(o.label) ? "errand" : /favour/i.test(o.label) ? "favour" : "task";
       add(k, o.label, o.x, o.z, { sub: o.sub || "", order: 1 });
     }
     if (!p.task && !p.delivery) for (const o of taskOffers()) {
@@ -12566,9 +12675,11 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     clock: () => { const t = timeAt(gameNow()), m = /^(\w+)\s+(\d+:\d+)/.exec(t.label || ""), day = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" }[m?.[1]];
       return { time: m ? m[2] : t.label, date: `${day || m?.[1] || ""}${clockHeld() ? " · time held" : ""}` }; },
     badges: () => ({ messages: messages().unread() }), objective: () => { const g = objective(); return g && { ...g, d: Number.isFinite(g.x) ? Math.hypot(g.x - me().x, g.z - me().z) : NaN, dText: Number.isFinite(g.x) ? `${Math.round(Math.hypot(g.x - me().x, g.z - me().z))} m away` : "", kind: "you_go" }; },
-    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); return { balance: R.fmt(view.ledger.balance(p.account)), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
+    money: () => { const p = self(); if (!p || !view) return null; const owed = view.billing.owed(p.account); const [lon, lat] = ctx.toLonLat(me().x, me().z); const u = purseOf(view.ledger, p.account); return { balance: R.fmt(u.card), cash: R.fmt(u.cash), owed: owed ? R.fmt(owed) : "", where: jurisdictionAt(R, lon, lat, district.county).name }; },
     onOpen: () => { closeSide(); closePanel(); }, onClose: () => { sideOut(); },
     messages: () => messages(),
+    // Finances: the machine by its id, if it is in this part of the city; where you are; its files.
+    atmHere: (id) => atms.spots().find((s) => s.id === id) || null, lonLat: () => ctx.toLonLat(me().x, me().z), asset: (f) => ctx.asset(f),
     // Maps.
     mapData: phoneMap, tasks: phonePins, stops: () => district.stops || [], nextBuses: (name) => { const s = (district.stops || []).find((x) => x.name === name); return s ? nextBuses(s, Date.now()) : []; },
     search: (q) => { const k = q.toLowerCase(), here = me(); return district.places.filter((pl) => `${pl.name || ""} ${storesAt(R, pl.keys).map((s) => s.name).join(" ")} ${(pl.tenants || []).map((t) => t.n).join(" ")}`.toLowerCase().includes(k)).map((pl) => ({ label: placeName(pl) || "A place", sub: address(pl.name) || "", x: pl.x, z: pl.z, d: Math.hypot(pl.x - here.x, pl.z - here.z) })).sort((a, b) => a.d - b.d).slice(0, 20); },
@@ -12586,6 +12697,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     // Shop.
     wares: () => { const [lon, lat] = ctx.toLonLat(me().x, me().z), chain = jurisdictionAt(R, lon, lat, district.county).chain; return onlineWares().map((x) => { const price = Math.round(x.it.price * R.online_store.markup * 100) / 100; return { ...x, cat: categoryOf(x.it), price, tax: itemTax(R, chain, x.it, price, view?.laws) }; }); },
     categories: () => CATEGORIES, services: () => onlineServices(), effectText, weightWord: (kg) => (self() ? weightClass(R, kg, self().vitals.strength) : null),
+    yourHomes: () => homesUi().list(), homeAct: (a) => homesUi().run(a),
     homes: () => { const here = me(); return listings().map((l) => ({ l, name: `${l.beds ? `${l.beds} bd` : "Studio"} ${l.type === "single_family" ? "house" : "flat"}${l.label ? " " + l.label : ""} — ${address(l.address) || "a home"}`, d: Math.hypot(l.x - here.x, l.z - here.z) })); },
     mortgageTerms: (price) => mortgageTerms(R, price),
     market: () => view?.marketListings?.(myId) || [],   // (the server's view carries them: phone-world.mjs fromJSON)
@@ -12596,7 +12708,7 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     syncSlots: () => syncSlots(true),
     // Assets.
-    openings: () => onlineJobs(), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
+    openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
     hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
@@ -12727,14 +12839,14 @@ body:has(#city-story:not([hidden])) #city-pops,body:has(#city-moment:not([hidden
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => stepReach(dt) || stepNav(dt), cancelAutoWalk: () => { reach.t = null; stopNav(); }, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
-    enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
+    atms, enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.
     hands: {
       ask: (command, args) => send(command, args), sync: () => syncSlots(true), load: () => loadText(), hint: takeHint, slots: () => slots.filter(Boolean), down: putDown, downAll: putDownLoad, throw: () => throwKey(), pick: () => pickUp(),
       lying: () => [...lying].map(([id, r]) => ({ id, item: r.sku, falling: Boolean(r.falling), ready: r.ready, at: r.holder.position.toArray(), y: view?.items?.get(id)?.y ?? null })), ring: () => ({ ...(physicsRing()?.stats || {}) }), top: topNear, ground: groundRight, solver: (x, z) => { const t0 = performance.now(); for (let i = 0; i < 400; i += 1) groundRight(x + (i % 20) * 0.5 - 5, z + Math.floor(i / 20) * 0.5 - 5); return (performance.now() - t0) / 400; },
     },
     walkFactor: walkFactorNow, walked, hover, orderHere: (lines) => { clerk.place = placeInside(); return buyHere(lines, true); }, shopFloor: () => ({ ...floor.state(), fine: floor.fineCount() }), shelfItems: (r = 4, n = 40) => floor.itemsNear(me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z, d: Math.hypot(it.x - me().x, it.z - me().z) })).sort((a, b) => a.d - b.d).slice(0, n), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null, gatherKind: (x, z) => gatherKind(x, z), spaces: (r = 4) => (handProduct.sku ? floor.spacesFor(handProduct.sku, me(), r).map((it) => ({ sku: it.sku, x: it.x, y: it.y, z: it.z })) : []), handProduct: () => (handProduct.mesh ? { sku: handProduct.sku, fp: handProduct.mesh.parent === group, at: handProduct.mesh.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)), parts: (() => { let n = 0; handProduct.mesh.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() } : null), carrying: () => ({ carry: carry.item, product: handProduct.sku, trolley: self()?.trolley || null }), aimed: () => { const c = aimNow(); return c ? { kind: c.kind, label: pickLabel(c), d: +c.d.toFixed(2), sx: Math.round(c.sx), sy: Math.round(c.sy) } : null; }, served: () => served.list().map((m) => ({ id: m.id, item: m.item, x: m.x, y: m.y, z: m.z, eating: m.eating })), tables: () => tablesHere(), actions: () => actionsHere().map((a) => ({ id: a.id, label: a.label, key: a.key })), openStore, openSide, pickUp, board, things: () => thingsNear(me().x, me().z, 60),
-    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected, swingKey, throwKey, jumpKey, climbKey,
+    enterKey, taxiKey, garageHere: myGarageHere, garages: () => ctx.garages, garageRemote: () => remote.door, car: () => car, myBuildings, busLag, click, useSelected: useByMouse, swingKey, throwKey, jumpKey, climbKey,
     //: The people drawn within ``r`` metres, nearest first, and the act under way, for checks.
     peopleNear: (r = 10) => { const at = me(); return visible.people.map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, d: Math.hypot(q.x - at.x, q.z - at.z), moving: Boolean(q.moving), indoors: Boolean(q.indoors), down: Boolean(q.down), name: q.person?.name, activity: q.activity || null, gesture: q.gesture?.kind || null, phone: carriesPhone(q.person), figure: figures.stateOf?.(q.id) || null, place: q.indoors ? String(q.indoors) : null, mind: q.mind || null, chat: q.chat || null, talking: q.talking ?? null, move: q.move || null })).filter((q) => q.d <= r).sort((a, b) => a.d - b.d); },
     //: The walkers' plans held now (walk-plan.mjs), for checks: how many, and each one's line,

@@ -1,6 +1,6 @@
 // The panels for money: a bank's bankers and their desks, your credit file, the online lender,
 // a business's books as charts and tables, and the box you talk to a character in. Kept out of
-// view.mjs, which calls these through a few hooks (draw, creditTile, online, books, talkBox).
+// view.mjs, which calls these through a few hooks (draw, online, books, talkBox).
 //
 // Charts follow one small system: a fixed order of colours (never cycled; past six, "Other"),
 // 2px lines, a gap between a ring's parts, a legend whenever there is more than one series, a
@@ -256,15 +256,6 @@ export function financePanels(api) {
         act("Pay off", () => send("repay_loan", { loan: l.id }).then((r) => { notify(r.ok ? `${l.name} paid off.` : r.error); drawSide(); return r; }))]),
       ...rep.mortgages.map((m) => [`Mortgage${m.missed ? ` · ${m.missed} missed` : ""}`, money(m.owed), money(m.monthly), rate(m.rate), ""])])];
   }
-  //: The credit part of the You panel.
-  function creditTile() {
-    const w = getView(), p = self();
-    if (!w?.creditReport || !p) return [];
-    const rep = w.creditReport(p.id);
-    return [...scoreBlock(rep), h("table", {}, ...rep.factors.map((f) => h("tr", { title: f.text }, h("td", { textContent: `${f.label} (${Math.round(f.weight * 100)}%)` }), h("td", { className: "num", textContent: `${Math.round(f.value * 100)}/100` })))),
-      ...loanRows(rep, w), rep.marks.length ? h("p", { className: "note", textContent: `On file: ${rep.marks.map((m) => `${m.kind} (${m.what})`).join(", ")}.` }) : "",
-      act("Borrow online", () => { openSide("online"); getSide().cat = "loans"; drawSide(); }), h("p", { className: "note", textContent: "A banker at a bank gives a better rate than the online lender." })];
-  }
 
   // ---- asking for a loan ----------------------------------------------------------------------------------
   //: The form for one kind of loan, the lender's answer, and the button that takes it.
@@ -369,5 +360,5 @@ export function financePanels(api) {
       ...scoreBlock(rep), ...loanForm(side, w, p, products, {}).out, h("h4", { textContent: "Your loans" }), ...loanRows(rep, w));
     return true;
   }
-  return { draw, online, creditTile, books, talkBox, lineChart, ringChart };
+  return { draw, online, books, talkBox, lineChart, ringChart };
 }

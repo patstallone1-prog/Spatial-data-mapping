@@ -30,7 +30,7 @@ buttons along the bottom.
 | **Shift + ↑ / ↓** | Standing still where there is another level above or below (a bridge's deck, a freeway's lower deck): up or down to it. This replaced PageUp / PageDown. Anywhere else, or while walking, Shift + ↑ is the usual sprint and Shift + ↓ the usual turn round. |
 | **Space** | Jump, as high as your legs push against your weight and load; running, the jump carries forward. At a low wall or fence: onto it or over it (a vault). At anything climbable that is higher (a chain-link fence, a tree, a ladder, a wall with holds): the first holds of a climb, by a jump if it needs one, and then the arrows climb. Climbing: push off. On a top: jump down. This replaced E. |
 | **Click** | See "The mouse" below. A click is never a blow. |
-| **Right click** | Use what is in your hand (it was U): with food, one bite (at a table the knife cuts and the fork carries; soup by the spoonful); with a drink, one sip; held down, eat or drink on to the end. With medicine: take it. With clothes: wear or take off. With anything else that has a use: use it. On a building with a home you own or rent, within 18 m: its property menu, to edit the interior (`ownedInteriorContext`). Shift + right click: the exterior editor. |
+| **Right click** | Use what is in your hand (it was U): with food or a drink, held down: you eat (at a table the knife cuts and the fork carries; soup by the spoonful) or drink for as long as it is held, and what is in your hand comes back down when you let go (docs/149). A tap or a drag to look round takes no bite. With medicine: take it. With clothes: wear or take off. With anything else that has a use: use it. On a building with a home you own or rent, within 18 m: its property menu, to edit the interior (`ownedInteriorContext`). Shift + right click: the exterior editor. |
 | **1 – 8** | Choose a slot on the bar of eight. What is in it is in your hand; an empty slot is an empty hand. |
 | **I** | The inventory: a grid of 24 above the bar. Click a thing, then a slot, to move it. |
 | **X** | Swing what you hold at what is in front: a thing, a tree, a window, a person. Tools strike by their kind (axe, hatchet, sledgehammer, crowbar, hammer, spade, knife…). Any other rigid thing long and light enough strikes as a blunt blow by its mass and length. Empty-handed it is a punch, and the hand is hurt by what it hits. Glass breaks when it lands a blow. Soft things, two-handed loads and things too small or too heavy do not swing, and it says why. Striking a person is battery. |
@@ -52,8 +52,8 @@ buttons along the bottom.
 task board: the Task board button and the Tasks list, top left), **K** (pets: your profile,
 Relationships › Family), **E** (climbing: Space; letting go: Space pushes off, Down out of a tree),
 **H** (? or /), **PageUp / PageDown** (Shift + ↑ / ↓), **G** (picking up: a click, on the ground, a
-shelf or a courier's order), **U** (using: a right click, or a click on the food; held, either eats
-on), **C** (thrust and shove: Shift + X, the point or the flat of the hand instead of X's swing).
+shelf or a courier's order), **U** (using: a right click; food and drink, the right button or a press on the food,
+held), **C** (thrust and shove: Shift + X, the point or the flat of the hand instead of X's swing).
 **T** and **O** went in PR #226 (Taxi and Shop on the top bar).
 
 ### The mouse
@@ -169,7 +169,7 @@ change.
 | **Carve / whittle** | R (hold) | Holding a knife plus a stick or branch in the other slot, or a carving block in front | Thin slicing cuts along the grain that shape the piece. Mostly a craft and repair action. |
 | **Dig** | R (hold) | Holding a shovel or trowel; soil, turf, sand or gravel underfoot | Cone-index soil resistance (`soils`), so turf is slow and sand quick. Can bury and dig up things. |
 | **Hammer in** | R (tap) | Holding a hammer, with nails in the bag; wood in front | Repeated face strikes on a nail's head (`nail` implement). It goes in until withdrawal grip and length match. |
-| **Sip / bite** | Right click, or a click on it (was U tap) | Holding a drink or food | One sip or bite: a share of it, with its effect scaled. The item is lighter and shows what is left. |
+| **Sip / bite** | Right click held, or a press on it held (was U) | Holding a drink or food | One sip or bite: a share of it, with its effect scaled. The item is lighter and shows what is left. |
 | **Finish it** | Either held down (was U held) | Holding a drink or food | Drink or eat the rest. |
 | **Climb** | Space (was E) | Facing a wall, fence, tree, ladder, rock or pole within reach, where the climbing engine finds holds that hold (`climb().holds`) | You take the holds. Arrows move up, down and across, each step a release test (`releases`). A limb that cannot let go stays, and the chip says why. Stamina drains with `effort`. If `holds` turns false (rain, sweat, tiredness, a pack) you slip and fall, hurt by the height. Space pushes off. |
 | **Mantle / vault** | Space | Facing an edge between waist and chin height (a low wall, a fence top, a ledge) | Space still means "go up": a jump that ends on top. Hands press down (the climbing engine's press share), so strength and the edge's depth decide whether you make it. |
@@ -312,7 +312,7 @@ deployed):**
   pushes and shoves (`mechanics-work.mjs` `push`, `shove`). R held saws, pries, cuts, carves (knife)
   and digs (spade); R tapped hammers in a nail (`drive`). The engine's words say what each blow does
   (`strike-preview.mjs`).
-* **4 done.** A right click (was U) or a click on the food takes a mouthful, and held eats on (`eat-play.mjs`). The dish is drawn as the cook
+* **4 done.** The right button held (was U), or a press held on the food, eats for as long as it is held (`eat-play.mjs`, docs/149). The dish is drawn as the cook
   made it (`plated.mjs`).
 * **5 done.** Space climbs (`climb-play.mjs`): onto, over, up and off walls, or the first holds of a
   climb, then the arrows. E is gone.

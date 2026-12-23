@@ -67,7 +67,7 @@ def test_a_mast_is_a_pole_with_a_cell_head_and_a_cabinet_is_a_low_box() -> None:
         "import * as THREE from " + json.dumps(THREE.as_uri()) + ";",
         re.search(r"const STRUCTURE_POLE_M = [0-9.]+;", js).group(0),
         re.search(r"const STRUCTURE_BOX_M = [0-9.]+;", js).group(0),
-        "const FACADE_UV = undefined;",
+        "const FACADE_UV = undefined, window = {};",
         "const xy = (lon, lat) => [(lon + 122.43) * 88000, (lat - 37.8) * 111000];",
         "const groundBaseFor = () => 0, random = () => 0.5, outbuildingTexture = () => null;",
         "function footprintShape(points) { const s = new THREE.Shape(); points.forEach((p, i) => { const [x, y] = xy(...p); i ? s.lineTo(x, y) : s.moveTo(x, y); }); return s; }",

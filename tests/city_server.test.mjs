@@ -465,3 +465,44 @@ test("city kitchen reserves stock and uses its own timer and preparation history
   assert.ok((await cmd("lab_test",{build:[split.parts[0],...dice.parts]})).ok);
 
 });
+
+test("the first home comes from the city's own record: its price, its place, near where you came in", async () => {
+  const c = city();
+  await c.join("ana");
+  const close = homes.filter((h) => Math.hypot(h.x - homes[0].x, h.z - homes[0].z) < 1200).slice(0, 30), far = homes.filter((h) => Math.hypot(h.x - homes[0].x, h.z - homes[0].z) > LIMITS.start_home_m + 200)[0];
+  // (A place the city has no record of, a shop, one across town, and a lie about a home's size: none of it counts.)
+  const lies = [{ id: "nowhere", use: "residential", x: 0, z: 0 }, { id: shop.id, use: "residential" }, ...(far ? [{ id: far.id }] : [])];
+  const only = await c.cmd("ana", "choose_start", { goal: "life", places: lies, at: near(homes[0]) });
+  assert.equal(only.result.ok, false, "none of those is a home to give, and she may choose again");
+  await c.join("ben");
+  const r = (await c.cmd("ben", "choose_start", { goal: "money", places: [...lies, ...close.map((h) => ({ id: h.id, area: 9999, floors: 40 }))], at: near(homes[0]) })).result;
+  assert.equal(r.ok, true); assert.ok(r.placed);
+  assert.ok(close.some((h) => String(h.id) === String(r.home.building)));
+  const { startHomes } = await import("../docs/city/homes.mjs");
+  assert.ok(startHomes(R, close).some((h) => `home:${h.unit.id}` === r.home.room && h.rent === r.rent), "at the rent the record makes it");
+  // Another player is not shown what she keeps, or what she came for.
+  const seen = (await c.A.handle({ op: "sync", token: await c.as("ana") }));
+  assert.doesNotMatch(JSON.stringify(seen), /"goal":"money"/);
+});
+
+test("work at a door is the server's to give: hours, rungs and the bay's next car, through saves", async () => {
+  const c = city();
+  const shop = [...canon.places.values()].find((p) => p.keys.includes("shop:american") && p.keys.includes("use:restaurant"));
+  const garage = [...canon.places.values()].find((p) => p.keys.includes("use:gas_station"));
+  const cmd = async (place, name, data = {}) => { const r = await c.cmd("ana", name, { at: near(place), place, ...data }, c.make()); return r.result ?? r; };
+  assert.ok((await cmd(shop, "join", { name: "Ana" })).ok);
+  const chef = await cmd(shop, "start_work", { rank: "chef", career: { ms: { kitchen: 1e12 } }, hours: 5000 });
+  assert.equal(chef.ok, false); assert.match(chef.error, /needs 50 hours of cooking: you have 0/);
+  const r = await cmd(shop, "start_work", { place: { ...shop, keys: ["shop:bakery"] } });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.game, "kitchen"); assert.equal(r.job.title, "Dishwasher and prep cook", "the place is the server's, not the page's");
+  assert.ok((await cmd(shop, "kitchen_open")).ok);
+  assert.ok((await cmd(shop, "clock_out")).ok);
+  c.clock.t += 3_600_000;   // (across town)
+  const bay = await cmd(garage, "start_work");
+  assert.ok(bay.ok, bay.error); assert.equal(bay.job.title, "Lube technician and helper");
+  const next = await cmd(garage, "workshop_walk_in");
+  assert.ok(next.ok, next.error); assert.ok(next.order.active && next.order.walk_in);
+  const saved = c.stored().state.world.players.find((p) => p.job);
+  assert.equal(saved.job.rank, "helper"); assert.equal(saved.career.v, 1);
+});

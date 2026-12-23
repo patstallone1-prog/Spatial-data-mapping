@@ -19,6 +19,8 @@ Built on 2026-11-12 in `docs/city/enterprise.mjs` (the world) and `docs/city/ent
 
 ## 1. Jobs (done in this change, and what follows)
 
+> Since 2026-12-22 jobs are started at the door and the Shop has no Jobs tab: [150](150-portal-jobs.md).
+
 Done:
 - The Shop has a **Jobs** tab: the openings at the places around you. Each role is listed at its three nearest workplaces, with the pay, the shifts and the distance. Apply, or switch from the job you have.
 - The **to-do list** now carries work:

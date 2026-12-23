@@ -1096,7 +1096,7 @@ export function installEnterprise(CityWorld, CityError) {
     const c = cid ? this.caseOf(p, cid) : null;
     const list = lawyersAt(this.R, place, this.tenantNames).map((l) => ({ ...l, skill: undefined, price: this.lawyerPrice(p, l, c),
       odds: c && l.takes.includes(c.class) ? oddsLabel(this.R, verdictWeights(this.R, { skill: l.skill, evidence: c.evidence, priors: c.priors, criminal: c.class === "criminal" })) : null,
-      free: l.role === "public" && this.ledger.balance(p.account) < this.R.business.law.roles.public.means_under.balance }));
+      free: l.role === "public" && this.purse(p).total < this.R.business.law.roles.public.means_under.balance }));
     return { lawyers: list, self_odds: c ? oddsLabel(this.R, verdictWeights(this.R, { skill: this.R.business.law.self_skill, evidence: c.evidence, priors: c.priors, criminal: c.class === "criminal" })) : null };
   };
   W.lawyerPrice = function (p, l, c) {
@@ -1119,10 +1119,10 @@ export function installEnterprise(CityWorld, CityError) {
     if (!l) fail("no such lawyer there");
     if (!l.takes.includes(c.class)) fail(`${l.name} does not take ${c.class} cases`);
     const price = this.lawyerPrice(p, l, c);
-    if (l.role === "public" && this.ledger.balance(p.account) >= L.roles.public.means_under.balance) fail(`the public defender is for those with less than ${R.fmt(L.roles.public.means_under.balance)}`);
+    if (l.role === "public" && this.purse(p).total >= L.roles.public.means_under.balance) fail(`the public defender is for those with less than ${R.fmt(L.roles.public.means_under.balance)}`);
     if (price > 0) {
       const firm = this.ledger.open(`firm:law:${place.id}`, "business");
-      this.ledger.transfer(p.account, firm, price, { kind: "retainer", memo: `${l.name}, ${l.title.toLowerCase()}`, at: this.now });
+      this.payFor(p, [[firm, price]], { kind: "retainer", memo: `${l.name}, ${l.title.toLowerCase()}` });
     }
     const [a, b2] = L.court_days, r = rng("court", c.id)();
     const days = a + Math.floor(r * (b2 - a + 1)) + (L.roles[l.role].prep_days || 0);
@@ -1232,6 +1232,7 @@ export function installEnterprise(CityWorld, CityError) {
     const L = this.R.business.law;
     for (const bill of this.billing.bills.values()) {
       if (bill.status !== "open" || !bill.collections || !bill.payer.startsWith("player:")) continue;
+      if (bill.kind === "rent") continue;   // the landlord's matter (homes.mjs): a warning, then eviction
       if (bill.kind === "loan" || bill.kind === "loan_default") continue;   // a lender's own matter (credit.mjs): default, not a summons
       const p = this.players.get(bill.payer.slice(7));
       if (!p) continue;
@@ -1303,6 +1304,11 @@ export function installEnterprise(CityWorld, CityError) {
     const C = BR(this).careers, sh = this.shiftNear(p.job);
     if (!sh || !p.clocked) return;
     p.clocked.shift = sh;
+    // (In again during a shift already started -- out for lunch, or out of the kitchen's door --
+    // is not late a second time.)
+    const again = p.job.on_shift === sh.start;
+    if (this.now > sh.start) p.job.on_shift = sh.start;
+    if (again) return;
     if (this.now > sh.start + C.late_grace_minutes * 60_000 && this.now < sh.end) {
       p.clocked.late = true;
       p.clocked.dock = Math.round(p.job.pay * C.late_dock_minutes / 60);
@@ -1319,10 +1325,11 @@ export function installEnterprise(CityWorld, CityError) {
     if (!p.job) return null;
     const level = p.job.level || 0;
     if (rel.since_promotion >= C.promote_shifts && rel.on_time_since / rel.since_promotion >= C.promote_reliability && level < C.max_level) {
-      const titles = C.levels[p.job.role];
+      // (Raises within the rung you were taken on at: a step up a rung is by hours, careers.mjs.)
+      const rung = this.rungHeld(p), titles = rung.base ? C.levels[p.job.role] : null;
       p.job.level = level + 1;
       p.job.pay = Math.round(p.job.pay * (1 + C.level_raise));
-      p.job.title = titles?.[level + 1] || (level === 0 ? `Senior ${p.job.title.toLowerCase()}` : "Shift lead");
+      p.job.title = titles?.[level + 1] || (rung.hours >= C.senior_hours ? p.job.title : level === 0 ? `Senior ${p.job.title.toLowerCase()}` : "Shift lead");
       rel.since_promotion = 0; rel.on_time_since = 0;
       p.promoted = { title: p.job.title, pay: p.job.pay, at: this.now };
       if (p.job.business) { const b = this.biz.get(p.job.business), s = b?.staff.find((x) => x.player === p.id); if (s) { s.wage = p.job.pay; s.title = p.job.title; } }
@@ -1332,8 +1339,8 @@ export function installEnterprise(CityWorld, CityError) {
     return null;
   };
   //: What pay a role gets at a place: the role's at the level, and the employer's own premium.
-  W.payAt = function (role, place, level = 0) {
-    const C = BR(this).careers, base = this.R.jobs.roles[role].pay;
+  W.payAt = function (role, place, level = 0, base = this.R.jobs.roles[role].pay) {
+    const C = BR(this).careers;
     const premium = 0.95 + 0.17 * rng("premium", place.id, role)();
     return Math.round(base * Math.pow(1 + C.level_raise, level) * premium);
   };
@@ -1355,10 +1362,13 @@ export function installEnterprise(CityWorld, CityError) {
         try { this.recordCheck(p, role); } catch { continue; }
         let level = role === p.job?.role ? p.job.level || 0 : 0;
         if (role === p.job?.role && (exp[role] || 0) >= H.level_up_tasks && good) level = Math.min(C.max_level, level + 1);
-        const pay = this.payAt(role, pl, level);
+        // (On the best rung your hours reach: careers.mjs.)
+        const rung = this.rungReached(p, role);
+        if (!rung) continue;
+        const pay = this.payAt(role, pl, level, rung.pay);
         if (pay < floor) continue;
-        const titles = C.levels[role];
-        options.push({ role, level, pay, title: titles?.[level] || (level ? `Senior ${spec.title.toLowerCase()}` : spec.title), place: slimPlace(pl) });
+        const titles = rung.base ? C.levels[role] : null;
+        options.push({ role, rank: rung.id, level, pay, title: level ? titles?.[level] || (rung.hours >= C.senior_hours ? rung.title : `Senior ${rung.title.toLowerCase()}`) : rung.title, place: slimPlace(pl) });
       }
     }
     for (const o of this.openings.values()) {
@@ -1387,7 +1397,7 @@ export function installEnterprise(CityWorld, CityError) {
     }
     if (p.clocked) this.cmd_clock_out(pid);
     this.leaveStaff(p);
-    p.job = { role: o.role, title: o.title, pay: o.pay, level: o.level, place: { id: o.place.id, x: o.place.x, z: o.place.z, name: o.place.name || null },
+    p.job = { role: o.role, rank: o.rank || null, title: o.title, pay: o.pay, level: o.level, place: { id: o.place.id, x: o.place.x, z: o.place.z, name: o.place.name || null },
       employer: `business:${o.place.id}`, fee_due: { agency: this.ledger.open("firm:staffing", "business"), left: o.fee } };
     this.ledger.open(p.job.employer, "business");
     p.job_offers = [];

@@ -5,6 +5,8 @@
 // knows your name and nothing else. Amounts are written out (R.fmt), so the model is never left
 // to convert units.
 
+import { familyName } from "../../docs/city/careers.mjs";
+
 const DAY = 86_400_000;
 
 export function playerShare(world, pid, role, character = null) {
@@ -32,9 +34,9 @@ export function playerShare(world, pid, role, character = null) {
       evidence: c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin", court_set: Boolean(c.court), has_lawyer: Boolean(c.lawyer) }));
     out.record = (p.record || []).map((l) => `${l.charge.replace(/_/g, " ")}: ${l.outcome}`);
     out.on_probation = Boolean(p.probation);
-  } else if (role === "boss" || role === "interviewer") {
+  } else if (role === "boss") {
     out.job = p.job ? { title: p.job.title, pay_per_hour: fmt(p.job.pay), on_shift_now: Boolean(p.clocked) } : null;
-    out.experience = Object.fromEntries(Object.entries(p.experience || {}).map(([r, n]) => [R.jobs.roles[r]?.title || r, `${n} tasks done`]));
+    out.experience = Object.fromEntries(Object.entries(p.career?.ms || {}).map(([family, ms]) => [familyName(R, family), `${Math.floor(ms / 3_600_000)} hours worked`]));
     out.shifts = p.reliability ? { worked: p.reliability.shifts, on_time: p.reliability.on_time } : null;
     out.has_a_record = Boolean((p.record || []).length);
   } else if (role === "doctor") {

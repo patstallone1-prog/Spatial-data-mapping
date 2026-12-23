@@ -100,7 +100,7 @@ export class LiveEconomy {
   async wallet() {
     const { world, player } = await this.read();
     if (!player) return { joined: false };
-    return { joined: true, name: player.name, balance: world.ledger.balance(player.account), owed: world.billing.owed(player.account),
+    return { joined: true, name: player.name, balance: world.ledger.balance(player.account), cash: world.purse(player).cash, owed: world.billing.owed(player.account),
       job: player.job?.role || null, clocked: Boolean(player.clocked), home: player.home?.building || null, currency: "cents" };
   }
   //: The city's shops within ``reach`` m of (x, z), from its record: what a buy may name.

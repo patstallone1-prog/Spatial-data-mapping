@@ -378,7 +378,7 @@ function withCityAreaWays(data) {
   return { ...data, key: `${data.key}+area`, ways: [...data.ways, ...extra], area: extra.length,
     halves: halves ? (way) => (way._area ? null : halves(way)) : null };
 }
-//: Where City mode starts you: the spawn point you set, else your home (startSpawn), when that is
+//: Where City mode starts you: outside your home, else the spawn point you set (startSpawn), when that is
 //: in the area -- once a page load, so back to the home screen and in again leaves you where you
 //: were. (The spawn was lost here once: the page's first view is the free one, which sends the
 //: view and not the walker, so the walker was still "elsewhere" and went to Chestnut & Fillmore.)
