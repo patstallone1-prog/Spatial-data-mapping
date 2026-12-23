@@ -616,6 +616,7 @@ export async function startCity(ctx) {
     roster.visitorsUpTo(Math.min(R.density?.visitors_max ?? 5000, Math.round(roster.places.size * (R.density?.visitors_per_place ?? 0.8) * busy)));
     // Those who live and work outside, driving through once a day (rules.json density.commuters).
     roster.commutersUpTo(R.density?.commuters?.count ?? 0);
+    roster.homeTaken = (home) => Boolean(view?.market?.taken?.has(home));
     if (roster.dirty) { store.set(`kerbside:city:roster:${region}`, roster.toJSON()); roster.dirty = false; }
     district.cameras = speedCameras([...district.allWays.values()], data);
     ensureJoined();
@@ -7357,7 +7358,9 @@ diffuseColor.rgb *= kbCloth;`);
   function listings() {
     const week = Math.floor(timeAt(gameNow()).day / 7);
     if (district.listingsWeek !== week || !district.listings) {
-      district.listings = homeListings(R, district.places, { week, county: district.county }).map((l) => ({ ...l, county: district.county }));
+      // (The flats commuters have moved into are lived in, and off the market: fleet.mjs flatOf.)
+      const moved = district.city?.settleMovers(timeAt(gameNow())) || null;
+      district.listings = homeListings(R, district.places, { week, county: district.county }).filter((l) => !moved?.has(l.home)).map((l) => ({ ...l, county: district.county }));
       district.listingsWeek = week;
       drawSigns();
     }
@@ -12610,7 +12613,7 @@ ${HOMES_CSS}
         const a = district.city?.about(p, tt);
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
-        if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
+        if (a.visitor) out.push(h("p", { className: "note", textContent: a.resident ? `Moved into ${a.lives || "a flat here"} not long ago; ${a.near ? "works in the neighbourhood" : "works across town"}.` : `${a.title}: passing through the district.` }));
         // Who they are, in a word (temperament.mjs personalityOf, docs/127).
         const pers = personalityOf(roster?.people?.get(p.id) || p);
         if (pers) out.push(h("p", { className: "note", textContent: `${pers.label}: ${PERSONALITIES[pers.type].about}.` }));

@@ -142,10 +142,27 @@ test("commuters drive through once a day, seen, from one side of the district to
     assert.ok(p.commuter && p.visitor && roster.visitorOf(p.id) === p);
     const plan = city.planOf(p, t);
     assert.ok(p.partial && p.balance >= 800 && Array.isArray(p.bills), "a row in a table: a balance and no more");
+    if (p.pattern === "lives" || p.near) {
+      // Moved into a flat of the district's that stood empty: home, out and home again.
+      assert.ok(p.flat && roster.places.get(p.home)?.use === "residential", `${p.id} has no home`);
+      assert.equal(roster.moved.get(p.flat), p.id);
+      if (!plan.segs.length) continue;
+      const drives = plan.segs.filter((s) => s.mode === "drive");
+      assert.equal(drives.length, 2, p.id);
+      assert.ok(drives.some((s) => s.from === p.home) && drives.some((s) => s.to === p.home), p.id);
+      assert.ok(plan.segs.every((s, i) => s.unseen === false && s.t1 >= s.t0 && (!i || s.t0 >= plan.segs[i - 1].t1 - 1e-6)), p.id);
+      continue;
+    }
     if (p.pattern === "works") {
       // In for the morning, the car at the kerb all day, out in the evening: to the same door every day.
       if (!plan.segs.length) continue;   // (no kerb free at their door that day)
       worked += 1;
+      // (Or, on a shift past midnight, at work as the day begins, home, and in again in the evening.)
+      if (plan.start) {
+        assert.equal(plan.start, plan.segs.at(-1).place);
+        assert.ok(["stay,walk,drive,drive,walk,stay", "walk,drive,drive,walk,stay"].includes(plan.segs.map((s) => s.mode || s.kind).join()), p.id);
+        continue;
+      }
       assert.deepEqual(plan.segs.map((s) => s.mode || s.kind), ["drive", "walk", "stay", "walk", "drive"], p.id);
       const stay = plan.segs[2];
       assert.equal(stay.act.label, "At work");
@@ -164,9 +181,10 @@ test("commuters drive through once a day, seen, from one side of the district to
     assert.equal(city.vehicleAt(roster.vehicles.get(p.car), t) !== null, true);
   }
   const through = [...roster.commuters.values()].filter((p) => p.pattern === "through").length;
-  assert.ok(through >= 20 && through <= 60, `${through} of 80 drive through; the rest work here`);
+  const works = [...roster.commuters.values()].filter((p) => p.pattern === "works" && !p.near).length;
+  assert.ok(through >= 10 && through <= 35, `${through} of 80 drive through; the rest work or live here`);
   assert.ok(driven >= through * 0.75, `${driven} of ${through} drove through`);
-  assert.ok(worked >= (80 - through) * 0.6, `${worked} of ${80 - through} found a kerb at their work`);
+  assert.ok(worked >= works * 0.5, `${worked} of ${works} found a kerb at their work`);
 });
 
 test("a partial person's money moves only when something makes it: a crash is billed to them", () => {
