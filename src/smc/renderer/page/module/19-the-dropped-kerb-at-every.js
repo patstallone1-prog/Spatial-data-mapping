@@ -1583,16 +1583,16 @@ function framePoint(x, y, z, yaw, lx, ly, lz) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   return { x: x + lx * c + lz * s, y: y + ly, z: z - lx * s + lz * c };
 }
-//: A shelter's light box: the end panel at its downstream end (+x in its frame), across its
+//: A shelter's light box: the cased panel at its downstream end (+x in its frame), across its
 //: depth, a face to each side -- one to the people inside it, one to the pavement ahead.
-//: (Its box is SHELTER_PARTS' "frame" at shelterAdBox(); STOP_SHELTER is declared below.)
-const shelterAdBox = () => ({ x: STOP_SHELTER.length / 2 - 0.04, y: 0.25 + 1.95 / 2 });
+//: (The case round it is SHELTER_AD_PARTS; ``out`` a face from the box's middle, in its frame.)
+const SHELTER_AD_BOX = { x: 1.97, y: 1.265, out: 0.056 };
 function addShelterAdFaces(shelters, creatives) {
-  const faces = [], box = shelterAdBox();
+  const faces = [], box = SHELTER_AD_BOX;
   for (const sh of shelters) {
     const id = `shelter:${Math.round(sh.x)}:${Math.round(sh.z)}`;
     for (const side of [1, -1]) {
-      const p = framePoint(sh.x, sh.y, sh.z, sh.yaw, box.x + side * 0.083, box.y, 0);
+      const p = framePoint(sh.x, sh.y, sh.z, sh.yaw, box.x + side * box.out, box.y, 0);
       faces.push({ ...p, yaw: sh.yaw + side * Math.PI / 2, id, clip: [sh.x, sh.z] });
     }
   }
@@ -1859,6 +1859,8 @@ const STOP_SHELTER = { length: 4.0, depth: 1.5, height: 2.65 };
 const STOP_ZONE = { behind: 18.0, ahead: 2.0, from: 0.25, width: 3.0, line: 0.15 };
 const stopMaterials = {
   frame: new THREE.MeshStandardMaterial({ color: 0x5f676b, roughness: 0.45, metalness: 0.55 }),
+  // The advertising case: the shelter model's own dark painted steel.
+  case: new THREE.MeshStandardMaterial({ color: 0x2b3439, roughness: 0.42, metalness: 0.5 }),
   roof: new THREE.MeshStandardMaterial({ color: STOP_ROOF_RED, roughness: 0.45, metalness: 0.25 }),
   // A shelter's panels are glass (module 02 realGlass, below).
   glass: new THREE.MeshStandardMaterial({ color: 0xcfe3ea, roughness: 0.05, metalness: 0.1, transparent: true,
@@ -1875,26 +1877,43 @@ realGlass(stopMaterials.glass, { paneUv: true });   // a box's every face runs 0
 const SHELTER_PARTS = [
   ["roof", 0, STOP_SHELTER.height, 0, STOP_SHELTER.length + 0.2, 0.1, STOP_SHELTER.depth + 0.25],
   ["frame", -STOP_SHELTER.length / 2, STOP_SHELTER.height / 2, -STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
-  ["frame", STOP_SHELTER.length / 2, STOP_SHELTER.height / 2, -STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
+  // (The downstream end's posts, as the model's are: in from the advertising case beyond them.)
+  ["frame", STOP_SHELTER.length / 2 - 0.22, STOP_SHELTER.height / 2, -STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
   ["frame", -STOP_SHELTER.length / 2, STOP_SHELTER.height / 2, STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
-  ["frame", STOP_SHELTER.length / 2, STOP_SHELTER.height / 2, STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
+  ["frame", STOP_SHELTER.length / 2 - 0.22, STOP_SHELTER.height / 2, STOP_SHELTER.depth / 2, 0.07, STOP_SHELTER.height, 0.07],
   ["glass", 0, 1.3, -STOP_SHELTER.depth / 2, STOP_SHELTER.length - 0.1, 2.0, 0.02],
   ["glass", -STOP_SHELTER.length / 2, 1.3, 0, 0.02, 2.0, STOP_SHELTER.depth - 0.1],
   ["seat", -0.4, 0.46, -STOP_SHELTER.depth / 2 + 0.28, 2.2, 0.05, 0.42],
   ["frame", -1.4, 0.23, -STOP_SHELTER.depth / 2 + 0.28, 0.06, 0.46, 0.36],
   ["frame", 0.6, 0.23, -STOP_SHELTER.depth / 2 + 0.28, 0.06, 0.46, 0.36],
   ["panel", STOP_SHELTER.length / 2 - 0.6, 1.25, -STOP_SHELTER.depth / 2 + 0.03, 1.0, 1.7, 0.05],
-  // The advertising light box across the downstream end (its faces: addShelterAdFaces).
-  ["frame", STOP_SHELTER.length / 2 - 0.04, 0.25 + 1.95 / 2, 0, 0.14, 1.95, 1.32],
+];
+//: The advertising case across the downstream end (the owner's ask, 2026-12-23: posts wide enough to
+//: hold the poster). It was a bare box 1.32 m across hung on the model's 5 cm posts, off the ground,
+//: its poster wider than the 0.9 m between them. Now a case that stands by itself: two posts 12 cm
+//: wide from the pavement to the roof's beam, a skirt and a foot, a rail under the poster and a
+//: deeper head over it, and the light box set back 3 cm inside them, so a 4 by 6 ft poster
+//: (AD_LIGHT_BOX, the two faces: addShelterAdFaces) has a frame round it on either side. Beyond the
+//: model's end post (x 1.87), under its roof's width, and within the ground a shelter is
+//: fitted on (its length and SHELTER_AD_OVER, its depth).
+const SHELTER_AD_OVER = 0.12;
+const SHELTER_AD_PARTS = [
+  ["case", SHELTER_AD_BOX.x, 1.24, -0.665, 0.18, 2.48, 0.12],
+  ["case", SHELTER_AD_BOX.x, 1.24, 0.665, 0.18, 2.48, 0.12],
+  ["case", SHELTER_AD_BOX.x, 0.3, 0, 0.17, 0.16, 1.21],
+  ["case", SHELTER_AD_BOX.x, 2.255, 0, 0.17, 0.21, 1.21],
+  ["case", SHELTER_AD_BOX.x, 0.13, 0, 0.11, 0.18, 1.21],
+  ["case", SHELTER_AD_BOX.x, 0.02, 0, 0.19, 0.04, 1.49],
+  ["frame", SHELTER_AD_BOX.x, SHELTER_AD_BOX.y, 0, 0.105, 1.78, 1.21],
 ];
 //: The shelters: the owner's Spawn shelter (docs/city/models/spawn: canopy, glazed back and end,
 //: bench and route cabinet; its open side +z to the kerb, as the drawn one's) over the drawn body,
-//: which is hidden once it is in; the advertising light box (the last part) stays drawn, with its
+//: which is hidden once it is in; the advertising case (SHELTER_AD_PARTS) stays drawn, with its
 //: faces (addShelterAdFaces), at the downstream end.
 function stopShelters(shelters) {
   const body = [];
-  const placed = instanceParts(SHELTER_PARTS.slice(0, -1), shelters, "furniture:shelter", body);
-  instanceParts(SHELTER_PARTS.slice(-1), shelters, "furniture:shelter");
+  const placed = instanceParts(SHELTER_PARTS, shelters, "furniture:shelter", body);
+  instanceParts(SHELTER_AD_PARTS, shelters, "furniture:shelter");
   placeStreetModelPair("spawn/bus-shelter", shelters.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })), { group: groups.furniture,
     surface: "furniture:shelter", castShadow: true, swapM: 60, hide: body });
   return placed;
@@ -2062,7 +2081,7 @@ function addTransitStops(transit, creatives = {}) {
     const builtIsle = onIsland && typeof kbNearestIsland === "function" ? kbNearestIsland(x, z, 6) : null;
     if (builtIsle && typeof kbStopOnIsland === "function") {
       const ground = groundLiftAt(x, z) + ROAD_TOP_M;
-      const fit = stop.physical === "shelter" ? kbStopOnIsland({ x, y: ground + 0.25, z, yaw: Math.atan2(-nx, -nz) }, STOP_SHELTER.length, STOP_SHELTER.depth) : null;
+      const fit = stop.physical === "shelter" ? kbStopOnIsland({ x, y: ground + 0.25, z, yaw: Math.atan2(-nx, -nz) }, STOP_SHELTER.length + SHELTER_AD_OVER, STOP_SHELTER.depth) : null;
       if (fit) shelters.push(fit);
       const p = typeof kbtInset === "function" ? kbtInset(x, z, builtIsle.s.ring, 0.5) : [x, z];
       poles.push({ ...item, p: [lonOf(p[0]), latOf(p[1])] });
@@ -2109,7 +2128,7 @@ function addTransitStops(transit, creatives = {}) {
           if (fits(sx, sz) && !shelters.some((o) => Math.hypot(o.x - sx, o.z - sz) < STOP_SHELTER.length + 1)) { shelterAt = { x: sx, y: anchor.y, z: sz, yaw }; break search; }
         }
       // (On or by an island built: wholly on it, square to its kerb, or not there. Docs/135a.)
-      if (shelterAt && typeof kbStopOnIsland === "function") shelterAt = kbStopOnIsland(shelterAt, STOP_SHELTER.length, STOP_SHELTER.depth + 0.25);
+      if (shelterAt && typeof kbStopOnIsland === "function") shelterAt = kbStopOnIsland(shelterAt, STOP_SHELTER.length + SHELTER_AD_OVER, STOP_SHELTER.depth + 0.25);
       if (shelterAt) shelters.push(shelterAt);
     }
     if (stop.physical === "bench" || (stop.physical === "shelter" && !shelterAt)) {

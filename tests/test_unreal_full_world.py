@@ -112,9 +112,9 @@ def test_pictures_are_shared_and_ground_wears_them():
     assert 'PICTURES = "/Game/KerbsideRuntime/Pictures"' in setup and "consolidate_assets" in setup
     assert setup.count("share_pictures(folder)") == 2   # a tile's pictures, and its rooms'
     ground = (UNREAL / "ground_setup.py").read_text()
-    assert 'GROUND_MASTER = "M_KerbsideGround6"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
+    assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface))" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), squares)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -223,13 +223,13 @@ def test_models_are_unpacked_for_unreal():
     assert "unpack_live_models()" in (ROOT / "tools/unreal/import_world.py").read_text()
 
 
-def test_sidewalk_squares_flag_matches_exporter():
-    import re
+def test_sidewalk_squares_match_the_exporter():
     ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
     exporter = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
-    flag = int(re.search(r"SQUARES_FLAG = (\d+)", ground).group(1))
-    assert f"SQUARES_FLAG = {flag}" in exporter
-    assert f"UV.x - {flag}.0" in ground and "0.9144" in ground
+    assert "SQUARES_BLOCK = 32\n" in ground and "SQUARES_BLOCK = 32, SQUARES_WRAP = 1024;" in exporter
+    # (An export made before the two sets of uvs still has its flag read.)
+    assert "UV.x - 2048.0" in ground and "0.9144" in ground
+    assert '(spec.get("near") or {}).get("scored") == "walk"' in ground
 
 
 def test_a_long_export_can_resume():
@@ -280,7 +280,7 @@ def test_people_wear_the_apps_crowd():
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround6"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
+                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")

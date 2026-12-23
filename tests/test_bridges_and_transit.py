@@ -52,7 +52,8 @@ def test_stops_are_drawn_built_and_painted_and_entrances_go_down() -> None:
     stops = _extract("addTransitStops", js)
     assert "shelters: stopShelters(shelters)" in stops
     shelters = _extract("stopShelters", js)
-    assert 'instanceParts(SHELTER_PARTS.slice(0, -1), shelters, "furniture:shelter", body)' in shelters
+    assert 'instanceParts(SHELTER_PARTS, shelters, "furniture:shelter", body)' in shelters
+    assert 'instanceParts(SHELTER_AD_PARTS, shelters, "furniture:shelter")' in shelters
     assert '"spawn/bus-shelter"' in shelters and "hide: body" in shelters
     assert "benches: stopBenches(benches)" in stops
     assert 'instanceParts(BENCH_PARTS, benches, "furniture:bench", drawn)' in _extract("stopBenches", js)

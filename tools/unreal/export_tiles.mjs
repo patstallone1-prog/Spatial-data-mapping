@@ -581,8 +581,14 @@ async function main() {
   let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
+  // The advertising is asked for the first time a face is drawn (module 19), and nothing is drawn
+  // here: every shelter's and billboard's face came to Unreal a blank cream sheet.
+  console.log(`advertising faces asked for: ${askPictures(k.scene)}`);
   // Every picture the page asked for is in before anything is cut (a load can ask for another).
-  for (let seen = -1; seen !== pictureLoads.length;) { seen = pictureLoads.length; await Promise.all(pictureLoads); }
+  for (let seen = -1; seen !== pictureLoads.length;) {
+    seen = pictureLoads.length; await Promise.all(pictureLoads);
+    await new Promise((r) => setTimeout(r, 200));     // (what waits on a picture draws with it, and may ask again)
+  }
   // (Let them go: the list held every picture for the whole export.)
   pictureLoads.length = 0;
   console.log(`page built in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${k.DATA.ways.length} ways; pictures ${JSON.stringify(pictureStats)}`);
@@ -688,7 +694,8 @@ async function main() {
     // the material's name in the tile, its numbers once in the manifest (surfaces_setup.py).
     const skin = skinOf(material);
     if (skin) skinTriangles.set(skin, (skinTriangles.get(skin) || 0) + [...byTile.values()].reduce((sum, list) => sum + list.length, 0));
-    const finish = gathered ? `|r${(material?.roughness ?? 0.9).toFixed(1)}|m${(material?.metalness ?? 0).toFixed(1)}` : "";
+    const made = finishOf(material);
+    const finish = gathered ? `|r${made.roughness.toFixed(1)}|m${made.metalness.toFixed(1)}` : material?.metalnessMap || material?.roughnessMap ? `|finish:${material.uuid}` : "";
     const baseKey = `${surface}|${colour.toString(16)}|${material && material.transparent ? "t" : "o"}${inside ? "|inside" : ""}${map ? `|${map.uuid}` : ""}${squares ? "|squares" : ""}${skin ? `|skin:${skin}` : ""}${round ? "|round" : ""}${finish}`;
     for (const [place, list] of byTile) {
       const [key, cell] = place.split("@");
@@ -985,7 +992,7 @@ async function main() {
       const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || (/storefront|glass/.test(bucket.surface) && !/sign/.test(bucket.surface)));
       const material = new THREE.MeshStandardMaterial({
         // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
-        color: bucket.baked ? 0xffffff : bucket.colour, roughness: bucket.material?.roughness ?? 0.9, metalness: bucket.material?.metalness ?? 0,
+        color: bucket.baked ? 0xffffff : bucket.colour, ...finishOf(bucket.material),
         vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
         side: THREE.DoubleSide,
         // Its picture, and a cut-out's edge (a picket fence's gaps, a leaf): alphaTest kept.
@@ -1224,6 +1231,40 @@ function takeLines(buckets) {
   return lines;
 }
 
+//: What the page does the first time it draws a thing (mesh.onBeforeRender: its poster fetched), done
+//: for everything that waits on it. Returns how many.
+export function askPictures(scene) {
+  let n = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh || !Object.hasOwn(o, "onBeforeRender")) return;
+    try { o.onBeforeRender(); n += 1; } catch { /* (it wants a renderer: not a picture's) */ }
+  });
+  return n;
+}
+//: How rough and how metal a material is. A model that keeps them in a picture has factors of 1 and
+//: 1 (a post box, a litter bin, a tree grate, a bench, a fountain), and the picture is not sent: each
+//: was rough bare metal in Unreal, nearly black. The picture's own mean over it, then, which is the
+//: thing itself where it is a palette of flat colours. (glTF: green is roughness, blue metal.)
+const finishes = new Map();
+export function finishOf(material, fallback = { roughness: 0.9, metalness: 0 }) {
+  const rough = material?.roughness ?? fallback.roughness, metal = material?.metalness ?? fallback.metalness;
+  if (!material?.metalnessMap && !material?.roughnessMap) return { roughness: rough, metalness: metal };
+  if (!finishes.has(material.uuid)) {
+    const mean = (map, channel) => {
+      const image = map?.image;
+      if (!image || !(image.width > 0)) return null;
+      try {
+        const data = typeof image.getContext === "function" ? image.getContext("2d").getImageData(0, 0, image.width, image.height).data : image.data;
+        let sum = 0; const n = data.length / 4;
+        for (let i = 0; i < n; i += 1) sum += data[i * 4 + channel];
+        return n ? sum / n / 255 : null;
+      } catch { return null; }
+    };
+    const r = mean(material.roughnessMap, 1), m = mean(material.metalnessMap, 2);
+    finishes.set(material.uuid, { roughness: Math.max(0.05, rough * (r ?? 0.7)), metalness: metal * (m ?? 0.3) });
+  }
+  return finishes.get(material.uuid);
+}
 //: The picture a material shows, when it has one that was drawn or read (a 1-px stand-in, an
 //: empty texture or a picture never read is none).
 function pictureOf(material) {
@@ -1267,7 +1308,7 @@ export function roundShaded(g, material, matrix) {
 //: lays nothing over it.
 export const skins = {};
 const skinTriangles = new Map();
-const NEAR_FIELDS = ["tile_m", "mean", "relief", "photo", "detail"];
+const NEAR_FIELDS = ["tile_m", "mean", "relief", "photo", "detail", "scored"];
 function skinOf(material) {
   const NS = globalThis.__kerbsideNearSurface, WR = globalThis.__kerbsideWallRelief;
   const kind = NS?.kindOf?.(material) || null, relief = WR?.of?.(material) || null;
@@ -1289,20 +1330,21 @@ function squaresOf(material) {
   return near?.scored === "walk" ? { slab_m: near.slab_m || 0.9144 } : null;
 }
 //: The uvs Unreal's ground material reads a sidewalk's squares from (ground_setup SQUARES_HLSL):
-//: u = SQUARES_FLAG + the point's place along the squares' grid, v across it, in squares, each
-//: taken modulo SQUARES_WRAP (the squares' shades repeat every 1,024 squares, and the numbers
-//: stay small enough for a float to keep the joints sharp). The grid is the page's own
-//: (NEAR_SURFACE.walkGrid: the nearest walk's way and origin in 6 m cells); where no walk is
-//: near, the world's axes, as the page's own fallback is a mesh's uvs.
-export const SQUARES_FLAG = 2048, SQUARES_WRAP = 1024;
+//: ``uv`` a point's place along the squares' grid and across it within a block of SQUARES_BLOCK
+//: squares, ``uv1`` which block (whole numbers, one for a triangle), out of SQUARES_WRAP squares,
+//: after which their shades repeat. In two because Nanite keeps 14 bits of a uv: as one number past
+//: two thousand a corner was out by up to an eighth of a square, and every joint ran crooked. The
+//: grid is the page's own (NEAR_SURFACE.walkGrid: the nearest walk's way and origin in 6 m cells);
+//: where no walk is near, the world's axes, as the page's own fallback is a mesh's uvs.
+export const SQUARES_BLOCK = 32, SQUARES_WRAP = 1024;
 function squaresUv(g, { slab_m }) {
   const pos = g.getAttribute("position");
   const grid = globalThis.__kerbsideNearSurface?.walkGrid;
   const data = grid?.map?.value?.image?.data, box = grid?.box?.value, n = box?.w | 0;
-  const uv = new Float32Array(pos.count * 2);
+  const uv = new Float32Array(pos.count * 2), block = new Float32Array(pos.count * 2);
   // (Wrapped a triangle at a time, by its first corner: wrapped a point at a time, a triangle
   // across the line would stretch over a thousand squares.)
-  const base = (a) => Math.floor(a / SQUARES_WRAP) * SQUARES_WRAP;
+  const which = (a) => Math.floor(a / SQUARES_BLOCK), blocks = SQUARES_WRAP / SQUARES_BLOCK, wrapped = (k) => ((k % blocks) + blocks) % blocks;
   let bx = 0, bz = 0;
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -1319,11 +1361,12 @@ function squaresUv(g, { slab_m }) {
         }
       }
     }
-    if (i % 3 === 0) { bx = base(gx); bz = base(gz); }
-    uv[i * 2] = SQUARES_FLAG + gx - bx;
-    uv[i * 2 + 1] = gz - bz;
+    if (i % 3 === 0) { bx = which(gx); bz = which(gz); }
+    uv[i * 2] = gx - bx * SQUARES_BLOCK; uv[i * 2 + 1] = gz - bz * SQUARES_BLOCK;
+    block[i * 2] = wrapped(bx); block[i * 2 + 1] = wrapped(bz);
   }
   g.setAttribute("uv", new THREE_REAL.BufferAttribute(uv, 2));
+  g.setAttribute("uv1", new THREE_REAL.BufferAttribute(block, 2));
 }
 //: The picture's repeat, offset and turn (texture.matrix) put into the uvs, so the tile's
 //: material shows it with none (Unreal's glTF materials read no texture transform).
