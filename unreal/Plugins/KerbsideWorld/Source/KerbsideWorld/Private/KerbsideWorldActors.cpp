@@ -42,6 +42,7 @@
 #include "Engine/Font.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "WorldPartition/WorldPartitionSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "VT/RuntimeVirtualTexture.h"
 #include "VT/RuntimeVirtualTextureEnum.h"
@@ -435,9 +436,12 @@ void AKerbsideWalker::LoadTour()
     FString File;
     TArray<FString> Lines;
     if (!FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File) || !FFileHelper::LoadFileToStringArray(Lines, *File)) return;
+    TArray<FString> Before;
     for (const FString& Line : Lines)
     {
         TArray<FString> P;
+        // "!command": put to the console on the way to the next stop (one thing at a time turned off).
+        if (Line.StartsWith(TEXT("!"))) { Before.Add(Line.Mid(1).TrimStartAndEnd()); continue; }
         if (Line.StartsWith(TEXT("#")) || Line.ParseIntoArray(P, TEXT(","), false) < 4) continue;
         FTourStop Stop;
         Stop.Name = FPaths::MakeValidFileName(P[0]);
@@ -448,6 +452,7 @@ void AKerbsideWalker::LoadTour()
         if (P.Num() > 6) Stop.Seconds = FCString::Atof(*P[6]);
         if (P.Num() > 7) Stop.Walk = FCString::Atof(*P[7]);
         if (P.Num() > 8) Stop.Enter = FCString::Atof(*P[8]);   // seconds in, Enter is pressed
+        Stop.Before = MoveTemp(Before); Before.Reset();
         Tour.Add(Stop);
     }
     UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %d stops from %s"), Tour.Num(), *File);
@@ -467,23 +472,24 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     FTourStop& Stop = Tour[ShotsTaken];
     if (!bShotsPlaced)
     {
-        // Stood on whatever is under the place: from a little over the walker's own height first,
-        // so an awning or a crown over the walk is not taken for the ground.
-        FHitResult Hit;
-        const float Now = GetActorLocation().Z;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideTour), false, this);
-        const FVector2D At = Stop.At;
-        float Z = Now;
-        if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, Now + 400.f), FVector(At, Now - 3000.f), ECC_Visibility, Params)
-            || GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, 100000.f), FVector(At, -100000.f), ECC_Visibility, Params)) Z = Hit.ImpactPoint.Z + 95.f;
-        SetActorLocation(FVector(At, Z), false, nullptr, ETeleportType::TeleportPhysics);
-        GetCharacterMovement()->StopMovementImmediately();
-        Heading = Stop.Yaw;
+        // Moved as the game moves you: held over the place until its ground has come in.
+        StandAt(Stop.At, Stop.Yaw, false);
         Boom->TargetArmLength = Stop.Arm;
         bShotsPlaced = true;
-        TourUntil = ShotsClock + Stop.Seconds;
+        TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
+        for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }
         TourFrames = 0; TourSlow = 0; TourWorst = 0.f; TourTime = 0.f; TourGame = 0.0; TourRender = 0.0; TourGpu = 0.0;
         return;
+    }
+    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in.)
+    if (TourFrames == 0 && TourWaited < 30.f)
+    {
+        UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
+        if (bWaiting || (TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
+        {
+            TourWaited += DeltaSeconds;
+            TourUntil = ShotsClock + Stop.Seconds;
+        }
     }
     FRotator View = Controller->GetControlRotation();
     View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;

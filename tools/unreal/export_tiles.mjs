@@ -977,8 +977,9 @@ async function main() {
       // (A shell's merged walls and panes carry no name of their own: glass is a window, the rest
       // the house's shell; a room's unnamed pieces are its interior.)
       const roomFallback = room ? (material_of(o)?.transparent ? "window" : room === "shell" ? "house_shell" : "interior") : null;
-      const surface = o.userData.surface || o.userData.kind || (room ? surfaceUp(o, root) || roomFallback : o.parent?.userData?.surface)
+      const given = o.userData.surface || o.userData.kind || (room ? surfaceUp(o, root) || roomFallback : o.parent?.userData?.surface)
         || `${layer}:${(o.geometry.type || "mesh").replace(/Geometry$/, "").toLowerCase()}`;
+      const surface = turfPad(given, material_of(o)) ? "park" : given;
       // (The water is Unreal's own; a beach is ground like any other -- sand to the water's edge.)
       if (surface === "water") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
@@ -1482,6 +1483,12 @@ function takeLines(buckets) {
   }
   return lines;
 }
+
+/** The pad under a field of play in a park, filed with the courts but laid in the park's own grass: a
+ *  lawn. As a court it took the courts' paving, and since it lies a few centimetres from the park, now
+ *  over it and now under, it broke up through the lawn in shards of another green. */
+export const turfPad = (surface, material, grass = globalThis.__kerbsideGrass) =>
+  surface === "court" && !!material?.map && !!grass && [...grass.values()].includes(material.map);
 
 //: A traffic light's lens from its instance (module 20 addTrafficSignalHeads): where it is, the way it
 //: faces (its own z, in radians) and which it is. Unreal lights it by the city's phases.

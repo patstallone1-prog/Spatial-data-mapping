@@ -82,3 +82,13 @@ test("a letter box and the meters are made things, on the wall and within their 
     }
   }
 });
+
+test("a field's pad in a park goes out as the lawn it is; a paved court's stays a court", () => {
+  const turfPad = Function(`${taken(TILES, "export const turfPad").split("\n\n")[0]}; return turfPad;`)();
+  const grass = {}, paving = {}, kinds = new Map([["park:2", grass]]);
+  assert.equal(turfPad("court", { map: grass }, kinds), true);
+  assert.equal(turfPad("court", { map: paving }, kinds), false);
+  assert.equal(turfPad("walk", { map: grass }, kinds), false);
+  assert.equal(turfPad("court", { map: grass }, undefined), false);
+  assert.match(TILES, /turfPad\(given, material_of\(o\)\) \? "park"/);
+});

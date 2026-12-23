@@ -62,6 +62,22 @@ int32 AKerbsideGrassField::PlantSods(const TArray<UStaticMesh*>& Meshes, const T
     return Held();
 }
 
+FBox AKerbsideGrassField::SodBounds() const
+{
+    FBox Box(ForceInit);
+    const FSod* Sods = reinterpret_cast<const FSod*>(Packed.GetData());
+    for (int32 K = 0; K < Held(); ++K) Box += FVector(Sods[K].I * SodCm, Sods[K].J * SodCm, Sods[K].Y * 100.);
+    return Box;
+}
+
+#if WITH_EDITOR
+void AKerbsideGrassField::GetStreamingBounds(FBox& OutRuntimeBounds, FBox& OutEditorBounds) const
+{
+    if (!Held()) { Super::GetStreamingBounds(OutRuntimeBounds, OutEditorBounds); return; }
+    OutRuntimeBounds = OutEditorBounds = SodBounds();
+}
+#endif
+
 void AKerbsideGrassField::BeginPlay()
 {
     Super::BeginPlay();

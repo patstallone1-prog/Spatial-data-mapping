@@ -31,6 +31,14 @@ public:
     UFUNCTION(BlueprintPure, Category="Kerbside|Foliage") int32 Standing() const;
     UFUNCTION(BlueprintPure, Category="Kerbside|Foliage") int32 Held() const { return Packed.Num() / SodBytes; }
 
+#if WITH_EDITOR
+    /** Where its sods are. Its sod meshes hold none until it plays, so it was taken to stand at the
+     *  world's origin, was filed under the cell there, and never came in where its lawn is. */
+    virtual void GetStreamingBounds(FBox& OutRuntimeBounds, FBox& OutEditorBounds) const override;
+#endif
+    /** The box round the sods it holds (cm), from the packed sods themselves. */
+    FBox SodBounds() const;
+
     static constexpr int32 SodBytes = 16;
     static constexpr int32 LevelCount = 6;
     /** The floats the material reads for a sod: mask, cover, length, slope x, slope y, hue. */

@@ -8,6 +8,7 @@
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideGrass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideStreetLines.h"
@@ -26,6 +27,9 @@
 #include "EngineGlobals.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWalkerDefaults, "Kerbside.World.WalkerDefaults",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -490,6 +494,28 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
     TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
     TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassPlace, "Kerbside.World.GrassPlace",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
+{
+    // Two sods, 1.2 km west of the origin: the field streams where they are, not at the origin.
+    TArray<uint8> Sods; Sods.SetNumZeroed(2 * AKerbsideGrassField::SodBytes);
+    const int16 At[2][2] = {{-2400, -900}, {-2300, -890}};
+    for (int32 K = 0; K < 2; ++K) FMemory::Memcpy(Sods.GetData() + K * AKerbsideGrassField::SodBytes, At[K], 4);
+    const FString File = FPaths::CreateTempFilename(*FPaths::ProjectSavedDir(), TEXT("sods"));
+    TestTrue(TEXT("Written"), FFileHelper::SaveArrayToFile(Sods, *File));
+    AKerbsideGrassField* Field = NewObject<AKerbsideGrassField>(GetTransientPackage());
+    UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage());
+    TArray<UStaticMesh*> Meshes; Meshes.Init(Mesh, AKerbsideGrassField::LevelCount);
+    TArray<float> Reaches; Reaches.Init(100.f, AKerbsideGrassField::LevelCount);
+    TestEqual(TEXT("Both are held"), Field->PlantSods(Meshes, Reaches, nullptr, File), 2);
+    FBox Runtime, Editor; Field->GetStreamingBounds(Runtime, Editor);
+    TestEqual(TEXT("West edge"), Runtime.Min.X, -120000.0, 1.0);
+    TestEqual(TEXT("East edge"), Runtime.Max.X, -115000.0, 1.0);
+    IFileManager::Get().Delete(*File);
     return true;
 }
 
