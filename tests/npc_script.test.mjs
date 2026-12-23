@@ -151,19 +151,38 @@ test("voices match the person and stay theirs", () => {
     assert.deepEqual(S.voiceFor(p), v);
   }
   assert.equal(S.clipFor("x", "m_old").voice, "f_adult");
+  S.setVoices({ voices: { ...voices, me: { sex: "f", age: "adult", player: true } }, packs: [{ name: "p", voice: "f_adult", ids: ["x"], at: [0, 1.5] }] });
+  assert.equal(S.playerVoice("female").key, "me");
+  for (let i = 0; i < 100; i++) assert.notEqual(S.voiceFor(person(i)).key, "me");
   S.addPackMeta("p", { x: { jaw: "0990", words: [["hi", 0]] } });
   assert.equal(S.clipFor("x", "f_adult").jaw, "0990");
   assert.equal(S.clipFor("nothing", "f_adult"), null);
 });
 
 const INDEX = new URL("../docs/city/npc-voices.json", import.meta.url);
-test("the recorded clips: every line that can be voiced, by two voices", { skip: !fs.existsSync(INDEX) }, () => {
+test("the recorded clips: each line that is voiced by two voices, the player's by their own two", { skip: !fs.existsSync(INDEX) }, () => {
   const index = JSON.parse(fs.readFileSync(INDEX));
+  const packs = index.parts ? index.parts.flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, INDEX))).packs) : index.packs;
   const by = new Map();
-  for (const p of index.packs) {
+  for (const p of packs) {
     assert.ok(index.voices[p.voice], p.voice);
+    assert.equal(p.at.length, 2 * p.ids.length, p.name);
     p.ids.forEach((id) => by.set(id, [...(by.get(id) || []), p.voice]));
   }
-  for (const l of npc) if (!l.text_only && /\w/.test(l.t)) assert.ok((by.get(l.id) || []).length >= (l.who?.types || l.who?.sex ? 1 : 2), `${l.id} ${l.t}`);
-  for (const l of npc) if (l.who?.sex) for (const v of by.get(l.id) || []) assert.equal(index.voices[v].sex, l.who.sex, l.t);
+  // (Texts are read, never voiced; neither is a line with a slot, or a picture for a word.)
+  const lines = [];
+  (function walk(v, key, mine) {
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, key, mine));
+    if (!v || typeof v !== "object") return;
+    if (typeof v.t === "string") { if (!v.text_only && /[A-Za-z]/.test(v.t)) lines.push([v, mine || key === "you"]); return; }
+    for (const [k, x] of Object.entries(v)) if (k !== "text") walk(x, k, mine);
+  })(script, "", false);
+  for (const [l, mine] of lines) {
+    const voices = by.get(l.id) || [];
+    assert.ok(voices.length >= 2, `${l.id} ${l.t}`);
+    for (const v of voices) {
+      assert.equal(Boolean(index.voices[v].player), mine, l.t);
+      if (l.who?.sex) assert.equal(index.voices[v].sex, l.who.sex, l.t);
+    }
+  }
 });
