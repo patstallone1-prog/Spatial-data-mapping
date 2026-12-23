@@ -7,9 +7,9 @@
 // (or on moving 40 m), each person where their day has them (City.personAt), each car parked
 // where it stands or along its leg -- driven by the rules (Drivers.step) within SIM_M of the
 // player, braking for them and for everyone on foot, and placed by its day further off -- and the
-// buses by the timetable, held up by the traffic ahead. What is only the page's (the detail tiers,
-// the walk rails, the close lock, the crash scenes, the police) is not run: Unreal draws whatever
-// this says, where it says.
+// buses by the timetable, held up by the traffic ahead. Those on foot near the player walk as the page
+// has them walk (walkers.mjs: the walk rails). What is only the page's (the detail tiers, the crash
+// scenes, the police) is not run: Unreal draws whatever this says, where it says.
 //
 // ``now``: the real clock (ms), injected so a run can be repeated exactly (tests/live_city_sidecar.test.mjs).
 import { readFileSync } from "node:fs";
@@ -24,9 +24,12 @@ import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.m
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { LIVERY } from "./models.mjs";
+import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
 export const SIM_M = 240;
+//: The player walks on at the pace last said for at most this long while no news of them comes (s).
+const AHEAD_S = 0.35;
 //: Where City mode starts you when Unreal has not said where it is: Chestnut and Fillmore
 //: (module 30 CITY_AREA.start).
 export const START_LONLAT = [-122.4363, 37.8008];
@@ -76,7 +79,7 @@ export class LiveCity {
     this.fleetAt = (ms) => fleetTime(this.CLOCK, ms, R.clock.zone);
     const [sx, sz] = this.F.fromLonLat(START_LONLAT[0], START_LONLAT[1]);
     //: The player as Unreal last said: page metres (x east, z south), yaw (the page's: 0 facing -z).
-    this.player = { x: sx, z: sz, y: null, yaw: 0, speed: 0, driving: false, at: 0, said: false };
+    this.player = { x: sx, z: sz, y: null, yaw: 0, speed: 0, vx: 0, vz: 0, driving: false, at: 0, said: false };
     const streets = district.streets;
     // The streets as wide as they are drawn (view.mjs), where the ground was drawn (ground.mjs).
     // The lanes, stop bars, crossings and islands as they are painted (view.mjs buildDistrict); none
@@ -121,6 +124,10 @@ export class LiveCity {
       try { this.lines = buildLines(R, near, streets, (a, b) => this.F.fromLonLat(a, b), timetable?.lines ? timetable : null); } catch (error) { log(`bus lines: ${error.message}`); }
       city.setLines(this.lines);
     }
+    this.walkers = new Walkers({
+      walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
+      wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
+    });
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.people = []; this.vehicles = []; this.buses = []; this.lastMs = null; this.frames = 0;
@@ -132,10 +139,17 @@ export class LiveCity {
 
   //: Where the player is (page metres; from Unreal's cm by the plugin). Traffic yields to them and
   //: the street round them is the one kept.
-  setPlayer({ x, z, y = null, yaw = 0, speed = 0, driving = false } = {}) {
+  setPlayer({ x, z, y = null, yaw = 0, speed = 0, vx = 0, vz = 0, driving = false } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    Object.assign(this.player, { x, z, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true });
+    Object.assign(this.player, { x, z, vx: Number.isFinite(vx) ? vx : 0, vz: Number.isFinite(vz) ? vz : 0, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true });
     return true;
+  }
+
+  //: Where the player is by now: where they were last said to be, and on from there at the pace they
+  //: were going (what is told is a tenth of a second old, more on a slow frame).
+  playerAt(ms) {
+    const P = this.player, s = Math.max(0, Math.min(AHEAD_S, (ms - P.at) / 1000));
+    return { x: P.x + P.vx * s, z: P.z + P.vz * s, yaw: P.yaw, speed: P.speed };
   }
 
   //: One step of the street to real time ``ms`` (default: now). Returns the snapshot.
@@ -177,7 +191,7 @@ export class LiveCity {
       this.holdBuses(dt, tsec);
     }
     if (this.planMs) c.budgetPlans(this.planMs);
-    this.people = this.framePeople(tt, focus);
+    this.people = this.framePeople(tt, tsec, dt, focus);
     if (this.planMs) c.budgetPlans(this.planMs);
     this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms }); }
@@ -185,22 +199,22 @@ export class LiveCity {
     return this.snapshot(ms, tt);
   }
 
-  framePeople(tt, focus) {
-    const out = [], c = this.city, reach = LIMITS.reach_m;
+  framePeople(tt, tsec, dt, focus) {
+    const day = [], c = this.city, reach = LIMITS.reach_m;
     for (const e of this.scan.people) {
       const seg = e.seg && tt.minute < e.seg.t1 && tt.minute >= e.seg.t0 ? e.seg : undefined;
       let pos = null;
       try { pos = c.personAt(e.p, tt, seg, focus); } catch { pos = null; }
       if (!pos || pos.indoors || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) continue;
-      // Stepping round you: a walker who would walk into you goes by a pace to the side (view.mjs).
-      if (pos.moving && !this.player.driving) {
-        const fx = -Math.sin(pos.yaw), fz = -Math.cos(pos.yaw), dx = this.player.x - pos.x, dz = this.player.z - pos.z;
-        const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
-        if (ahead > -0.5 && ahead < 3 && Math.abs(side) < 0.9) { const k = (side >= 0 ? -1 : 1) * (0.95 - Math.abs(side)); pos = { ...pos, x: pos.x + fz * k, z: pos.z - fx * k }; }
-      }
-      out.push({ e, pos });
+      day.push({ e, pos });
     }
-    return out;
+    // Walked there as the page walks them: round you, waiting, turning on their feet (walkers.mjs).
+    const cars = [];
+    for (const v of this.vehicles) if (Math.abs(v.x - focus.x) < 160 && Math.abs(v.z - focus.z) < 160) cars.push(v);
+    for (const b of this.buses) cars.push({ ...b, model: "bus", parked: false });
+    if (this.player.said && this.player.driving) cars.push({ ...this.playerAt(tt.ms), model: "sedan", parked: false });
+    this.walkers.setCars(cars);
+    return this.walkers.step(day, this.player.said && !this.player.driving ? this.playerAt(tt.ms) : null, focus, dt, tt.ms, tsec);
   }
 
   frameVehicles(tt, tsec, dt, focus) {
@@ -256,13 +270,13 @@ export class LiveCity {
       }
     }
     // Driven by the rules: the player (on foot, or their car) and everyone on foot near are braked for.
-    const obstacles = [], blockers = [];
-    if (this.player.said && !this.player.driving) obstacles.push({ id: "me", x: this.player.x, z: this.player.z, player: true });
+    const obstacles = [], blockers = [], { x: yx, z: yz } = this.playerAt(tt.ms), you = { x: yx, z: yz };
+    if (this.player.said && !this.player.driving) obstacles.push({ id: "me", ...you, player: true });
     if (this.player.said && this.player.driving) {
       const [bw, , bl] = VEHICLE_DIMS.sedan;
-      blockers.push({ x: this.player.x, z: this.player.z, yaw: this.player.yaw, v: this.player.speed, length: bl, width: bw, kind: "your car" });
+      blockers.push({ ...you, yaw: this.player.yaw, v: this.player.speed, length: bl, width: bw, kind: "your car" });
     }
-    for (const { pos, e } of this.people) if (!pos.down && Math.abs(pos.x - focus.x) < SIM_M && Math.abs(pos.z - focus.z) < SIM_M) obstacles.push({ id: e.p.id, x: pos.x, z: pos.z });
+    for (const { pos, e } of this.people) if (!pos.down && Math.abs(pos.x - focus.x) < SIM_M && Math.abs(pos.z - focus.z) < SIM_M) obstacles.push(pos.moving || !c.kerbside?.onRoad ? { id: e.p.id, x: pos.x, z: pos.z } : { id: e.p.id, x: pos.x, z: pos.z, road: Boolean(c.kerbside.onRoad(pos.x, pos.z)) });
     for (const b of this.buses) {
       if (Math.abs(b.x - focus.x) > SIM_M || Math.abs(b.z - focus.z) > SIM_M) continue;
       const [bw, , bl] = VEHICLE_DIMS.bus;
@@ -274,7 +288,7 @@ export class LiveCity {
         const { base } = legOf.get(r0.id), route = r0.route || legOf.get(r0.id).route;
         if (r0.arrived) { out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE))); continue; }
         const pos = this.easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
-        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2, speed: Math.abs(r0.v), braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing), sim: true });
+        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2, speed: Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing), sim: true });
         out.push(base);
       }
     }
@@ -366,6 +380,8 @@ export class LiveCity {
     const others = [];
     for (const v of this.vehicles) if (!v.parked && v.model !== "bike") others.push({ id: v.id, x: v.x, z: v.z, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
     if (this.player.said && this.player.driving) others.push({ id: "!you", x: this.player.x, z: this.player.z, length: VEHICLE_DIMS.sedan[2] });
+    // (You on foot in the road: a bus stops for you as a car does.)
+    if (this.player.said && !this.player.driving && this.city.kerbside?.onRoad?.(this.player.x, this.player.z) !== false) others.push({ id: "!you", ...(({ x, z }) => ({ x, z }))(this.playerAt(this.lastMs)), length: 0.8 });
     for (const b of this.buses) others.push({ id: b.id, x: b.x, z: b.z, length: VEHICLE_DIMS.bus[2] });
     for (const b of this.buses) {
       if (b.dwelling) continue;
@@ -408,7 +424,7 @@ export class LiveCity {
       const p = e.p, moving = Boolean(pos.moving);
       return { id: p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
-        activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
+        turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };
     }).sort((a, b) => d2(a) - d2(b) || (a.id < b.id ? -1 : 1)).slice(0, LIMITS.people);
     const vehicles = [];

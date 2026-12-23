@@ -12,8 +12,8 @@
 //                         degrees), which is what the plugin asks for.
 //   GET  /health          {ok, ready, ...}: answered at once, while the district is still loading.
 //   POST /command         {op: "player", x, z, yaw, speed, driving} (or {op: "player", ue: {x, y,
-//                         z, yaw}} in Unreal's frame) -- where the player is, each half second;
-//                         (``ue.speed`` in cm/s); {command, args} -- a player's command to the city (CityWorld: "status",
+//                         z, yaw}} in Unreal's frame) -- where the player is, each step;
+//                         (``ue.speed``, ``ue.vx``, ``ue.vy`` in cm/s); {command, args} -- a player's command to the city (CityWorld: "status",
 //                         "buy", "take_job", ...), answered as the city server answers;
 //                         {op: "wallet"} / {op: "shops"} -- read only.
 //
@@ -50,7 +50,7 @@ export const yawFromUe = (deg) => { const r = (deg * Math.PI) / 180; return Math
 const r1 = (v) => Math.round(v * 10) / 10 + 0;   // (+ 0: never -0 in the JSON)
 //: A snapshot's people and vehicles in Unreal's frame (``y`` the page's height, when it has one).
 export function inUnreal(snap) {
-  const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100) });
+  const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100), ...(q.turn ? { turn: r1((-q.turn * 180) / Math.PI) } : {}) });
   return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
     people: snap.people.map(one), vehicles: snap.vehicles.map(one) };
 }
@@ -59,9 +59,9 @@ export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
     const u = body.ue;
     return { x: u.x / 100, z: u.y / 100, y: Number.isFinite(u.z) ? u.z / 100 : null, yaw: Number.isFinite(u.yaw) ? yawFromUe(u.yaw) : 0,
-      speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, driving: Boolean(body.driving) };
+      speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, vx: Number.isFinite(u.vx) ? u.vx / 100 : 0, vz: Number.isFinite(u.vy) ? u.vy / 100 : 0, driving: Boolean(body.driving) };
   }
-  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, driving: Boolean(body?.driving) };
+  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, vx: body?.vx ?? 0, vz: body?.vz ?? 0, driving: Boolean(body?.driving) };
 }
 
 // ---- the sidecar ---------------------------------------------------------------------------------
