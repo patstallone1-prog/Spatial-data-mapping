@@ -1,20 +1,18 @@
 """Native foliage for the imported city: leaves that are leaves, wind in them, grass underfoot.
 
 The tile exporter (export_tiles.mjs) writes a tree's leaf cards as their own ``foliage:<kind>``
-surface, every plant vertex's sway inputs in UV1/UV2, and the lawn grass of each tile as clump
-positions. This makes what Unreal needs for them -- once, under /Game/KerbsideRuntime/Foliage --
+surface and every plant vertex's sway inputs in UV1/UV2 (the grass is grass_setup.py's). This makes what Unreal needs for them -- once, under /Game/KerbsideRuntime/Foliage --
 and puts it on a city map:
 
 * leaf, needle, palm-frond and litter textures (painted here, as the page paints its own in a
-  canvas, which the exporter cannot carry) and a grass clump mesh;
+  canvas, which the exporter cannot carry);
 * ``MPC_KerbsideFoliage`` with ``Wind`` and ``Walker``, which KerbsideCelestialSky writes every
   frame;
 * ``M_KerbsideFoliage4``: masked, two-sided, its colour the texture times the vertex colour
   times a tint, and a world-position offset that sways trees and shrubs by the square of their
-  height fraction in the wind, flutters leaves, waves grass and presses it away from the walker
+  height fraction in the wind and flutters leaves
   -- the vertex shader docs/foliage-motion.mjs runs on the web, in Unreal's units (cm, z up);
-* an instance of it per kind of surface, assigned to the tiles' material slots, and an
-  AKerbsideGrassField per tile with that tile's clumps.
+* an instance of it per kind of surface, assigned to the tiles' material slots.
 
 Nothing here moves a collider or a measured surface: the offset is drawn only.
 
@@ -63,8 +61,7 @@ return C;
 """
 
 #: The vertex offset, in cm, from UV1 = (height fraction, plant height m), UV2 = (phase, kind:
-#: 1 tree, 2 shrub, 3 grass), the wind (toward x, toward y, m/s) and the walker (x, y, z cm,
-#: press radius cm). Mirrors docs/foliage-motion.mjs: a crown's top sways about a quarter of a
+#: 1 tree, 2 shrub) and the wind (toward x, toward y, m/s). Mirrors docs/foliage-motion.mjs: a crown's top sways about a quarter of a
 #: percent of its height per m/s, at a period that slows with height.
 WPO_HLSL = r"""
 float t = saturate(UV1.x);
@@ -81,14 +78,6 @@ if (kind > 0.5 && kind < 2.5) {
     off.xy = dir * amp * t * t * (0.7 + 0.45 * swing);
     float flutter = sin(Time * (6.5 + v * 0.45) + dot(WorldPos, float3(0.131, 0.077, 0.113)));
     off += float3(-dir.y * 0.6, dir.x * 0.6, 0.5) * flutter * 0.6 * v * t * min(1.0, hm * 0.25) * Leaf;
-}
-if (kind > 2.5) {
-    float wave = sin(Time * 1.7 - dot(WorldPos.xy, dir) * 0.0035 + ph * 0.15);
-    off.xy = dir * t * t * (0.35 * v + 0.45 * v * wave);
-    float2 d = WorldPos.xy - Walker.xy;
-    float press = (1.0 - smoothstep(Walker.w * 0.3, Walker.w, length(d))) * step(abs(WorldPos.z - Walker.z), 150.0);
-    off.xy += normalize(d + 0.0001) * press * t * 8.0;
-    off.z -= press * t * t * 7.5;
 }
 return off;
 """
@@ -213,58 +202,6 @@ def paint_textures(out: Path) -> dict[str, Path]:
     made["white"] = out / "T_White.png"
     white.save(made["white"])
     return made
-
-
-def write_grass_clump(path: Path) -> Path:
-    """A clump of eleven blades, 30-55 cm, as glTF (metres, y up): UV1 = (blade height fraction,
-    the blade's height in m), UV2 = (0, 3) -- grass -- for the material's bend and press."""
-    positions, colours, uv0, uv1, uv2, indices = [], [], [], [], [], []
-    for j in range(11):
-        a = j * 2.39996 + _noise(j, 1) * .4
-        r = .03 + _noise(j, 2) * .16
-        h = .30 + _noise(j, 3) * .25
-        w = .011 + _noise(j, 4) * .006
-        lean = .06 + _noise(j, 5) * .12
-        x, z = math.cos(a) * r, math.sin(a) * r
-        tx, tz = -math.sin(a), math.cos(a)            # the blade's flat across
-        ox, oz = math.cos(a) * lean, math.sin(a) * lean
-        base = len(positions)
-        for (u, frac, width) in ((-1, 0, w), (1, 0, w), (-1, .55, w * .6), (1, .55, w * .6), (0, 1, 0)):
-            positions.append((x + tx * width * u + ox * frac * frac, h * frac, z + tz * width * u + oz * frac * frac))
-            shade = .55 + .45 * frac
-            colours.append((.30 * shade, .44 * shade, .17 * shade, 1.0))
-            uv0.append(((u + 1) / 2, 1 - frac))
-            uv1.append((frac, h))
-            uv2.append((0.0, 3.0))
-        indices += [base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4]
-    blob, views, accessors = b"", [], []
-
-    def add(values, kind, ctype=5126, target=34962):
-        nonlocal blob
-        flat = [c for v in values for c in (v if isinstance(v, tuple) else (v,))]
-        data = struct.pack(f"<{len(flat)}{'f' if ctype == 5126 else 'H'}", *flat)
-        while len(blob) % 4:
-            blob += b"\0"
-        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data), "target": target})
-        blob += data
-        acc = {"bufferView": len(views) - 1, "componentType": ctype, "count": len(values), "type": kind}
-        if kind == "VEC3":
-            acc["min"] = [min(v[i] for v in values) for i in range(3)]
-            acc["max"] = [max(v[i] for v in values) for i in range(3)]
-        accessors.append(acc)
-        return len(accessors) - 1
-    attrs = {"POSITION": add(positions, "VEC3"), "COLOR_0": add(colours, "VEC4"), "TEXCOORD_0": add(uv0, "VEC2"),
-             "TEXCOORD_1": add(uv1, "VEC2"), "TEXCOORD_2": add(uv2, "VEC2")}
-    index = add(indices, "SCALAR", 5123, 34963)
-    gltf = {"asset": {"version": "2.0", "generator": "kerbside foliage_setup.py"},
-            "scenes": [{"nodes": [0]}], "scene": 0, "nodes": [{"mesh": 0, "name": "grass_clump"}],
-            "materials": [{"name": "grass", "doubleSided": True, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}],
-            "meshes": [{"name": "grass_clump", "primitives": [{"attributes": attrs, "indices": index, "material": 0}]}],
-            "accessors": accessors, "bufferViews": views,
-            "buffers": [{"byteLength": len(blob), "uri": "data:application/octet-stream;base64," + base64.b64encode(blob).decode()}]}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(gltf))
-    return path
 
 
 TEXTURE_NAMES = {"leaf_broad": "T_Leaf_Broad", "leaf_needle": "T_Leaf_Needle", "leaf_palm": "T_Leaf_Palm",
@@ -400,7 +337,6 @@ KINDS = {
     "leaf_palm": ("leaf_palm", (0.45, 0.58, 0.30), 1.0),
     "bark": ("white", (0.36, 0.29, 0.22), 0.0),
     "shrub": ("leaf_broad", (0.34, 0.48, 0.24), 1.0),
-    "grass": ("white", (0.80, 1.00, 0.70), 0.0),
     "litter_leaf": ("leaf_litter", (1, 1, 1), 0.0),
     "litter_needle": ("needle_duff", (1, 1, 1), 0.0),
     "litter_eucalyptus": ("eucalyptus_litter", (1, 1, 1), 0.0),
@@ -429,7 +365,7 @@ def ensure_instances(master, textures):
 
 
 def ensure_assets(work: Path):
-    """Everything under FOLDER, made once; returns (instances, grass clump mesh). Unreal's Python
+    """Everything under FOLDER, made once; returns (instances, the grass: grass_setup.ensure_grass). Unreal's Python
     has no PIL: paint the textures first with ``python foliage_setup.py <work dir>``."""
     try:
         files = paint_textures(work / "textures")
@@ -437,18 +373,14 @@ def ensure_assets(work: Path):
         files = {k: work / "textures" / f"{n}.png" for k, n in TEXTURE_NAMES.items()}
         if not all(f.is_file() for f in files.values()):
             raise RuntimeError(f"paint the foliage textures first: python tools/unreal/foliage_setup.py {work}")
-    clump = write_grass_clump(work / "SM_GrassClump.gltf")
     missing = [f for f in files.values() if not unreal.EditorAssetLibrary.does_asset_exist(f"{FOLDER}/{f.stem}")]
     if missing:
         _import(missing, FOLDER)
-    if not unreal.EditorAssetLibrary.does_asset_exist(f"{FOLDER}/SM_GrassClump"):
-        _import([clump], FOLDER)
     textures = {k: _load(f"{FOLDER}/{f.stem}") for k, f in files.items()}
     mpc = ensure_collection()
     master = ensure_master(mpc, textures["white"])
-    meshes = [a for a in unreal.EditorAssetLibrary.list_assets(FOLDER, recursive=True) if "GrassClump" in a]
-    grass = next((m for m in (unreal.EditorAssetLibrary.load_asset(a) for a in meshes) if isinstance(m, unreal.StaticMesh)), None)
-    return ensure_instances(master, textures), grass
+    import grass_setup  # noqa: PLC0415 (needs the editor's unreal)
+    return ensure_instances(master, textures), grass_setup.ensure_grass(work, mpc)
 
 
 def kind_for(surface: str) -> str | None:
@@ -475,7 +407,7 @@ _OWN: dict = {}
 def own_instance(kind: str, base, material):
     """The kind's instance with the page's own picture and tint, where the tile brought one (the
     exporter keeps each material's picture, kx_<hash>); else the kind's painted one."""
-    if kind in ("grass",) or material is None:
+    if material is None:
         return base
     from ground_setup import picture_of
     import surfaces_setup
@@ -517,30 +449,13 @@ def dress_component(component, surfaces: list[str], instances: dict) -> int:
     return changed
 
 
-def plant_grass(actors, tile: dict, export_dir: Path, clump, instance):
-    """One grass field for a tile. Its clumps are glTF metres; the probe-calibrated import makes
-    world (x, z, y) * 100 the same place, as the spawn is placed, so they go in world space."""
-    entry = tile.get("grass")
-    if not entry or not clump:
-        return 0
-    data = json.loads((export_dir / entry["file"]).read_text())
-    transforms = []
-    for x, y, z, turn, scale in data["clumps"]:
-        transforms.append(unreal.Transform(location=unreal.Vector(x * 100, z * 100, y * 100),
-                                           rotation=unreal.Rotator(0, turn, 0), scale=unreal.Vector(scale, scale, scale)))
-    field = actors.spawn_actor_from_class(unreal.KerbsideGrassField, unreal.Vector(0, 0, 0))
-    field.set_actor_label(f"Kerbside grass {tile['ix']},{tile['iz']}")
-    field.set_folder_path("Kerbside/Grass")
-    return field.plant_clumps(clump, instance, transforms, 6000.0)
-
-
 def main() -> None:
     """Dress an already imported map (KERBSIDE_FOLIAGE_MAP) from its export (KERBSIDE_TILE_MANIFEST)."""
     level = os.environ["KERBSIDE_FOLIAGE_MAP"]
     manifest_path = Path(os.environ["KERBSIDE_TILE_MANIFEST"]).resolve()
     manifest = json.loads(manifest_path.read_text())
     work = Path(unreal.Paths.project_saved_dir()) / "KerbsideFoliage"
-    instances, clump = ensure_assets(work)
+    instances, grown = ensure_assets(work)
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(level):
         raise RuntimeError(f"cannot load {level}")
@@ -560,10 +475,11 @@ def main() -> None:
             surfaces = [canonical_surface(str(s.material_slot_name).split("|")[0], tile["surfaces"])
                         for s in mesh.get_editor_property("static_materials")]
             dressed += dress_component(component, surfaces, instances)
-    grass = sum(plant_grass(actors, t, manifest_path.parent, clump, instances["grass"]) for t in manifest["tiles"])
+    import grass_setup  # noqa: PLC0415
+    grass = sum(grass_setup.plant(actors, t, manifest_path.parent, grown) for t in manifest["tiles"])
     if not levels.save_current_level():
         raise RuntimeError("could not save the dressed map")
-    unreal.log(json.dumps({"foliage_slots": dressed, "grass_clumps": grass, "level": level}))
+    unreal.log(json.dumps({"foliage_slots": dressed, "grass_sods": grass, "level": level}))
 
 
 if __name__ == "__main__":

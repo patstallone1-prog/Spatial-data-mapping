@@ -25,6 +25,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { cellsOf } from "./cells.mjs";
+import { LAWN, SOFT, lawnSods } from "./grass_sods.mjs";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -872,53 +873,19 @@ async function main() {
     return copy;
   }
 
-  //: Grass clumps for Unreal over a tile's lawns -- park and yard ground -- about one a square
-  //: metre, deterministic per tile, and none where any hard surface (a path, a walk, a court,
-  //: a kerb, a tree pit) lies over the lawn: the page draws those on top of the turf.
-  const LAWN = new Set(["park", "yard"]), CLUMPS_PER_M2 = 0.9;
-  const SOFT = (s) => LAWN.has(s) || s === "terrain" || /^(tree|foliage|understorey|litter|deadwood):/.test(s)
-    || s.startsWith("building") || s === "roof" || s.startsWith("fence") || s === "wall";
-  function lawnClumps(key, buckets) {
-    const lawn = [], hard = new Map(), cell = 4;
+  //: A tile's grass for Unreal: the page's own sods over its park and yard ground (grass_sods.mjs).
+  function tileSods(key, buckets) {
+    const meshes = [];
     for (const bucket of buckets.values()) {
       const surface = String(bucket.surface).split("|")[0];
-      const isLawn = LAWN.has(surface);
-      if (!isLawn && SOFT(surface)) continue;
+      if (SOFT(surface) && !LAWN.has(surface)) continue;
       for (const g of bucket.geometries) {
-        const pos = g.getAttribute("position");
-        for (let t = 0; t + 2 < pos.count; t += 3) {
-          const a = [pos.getX(t), pos.getY(t), pos.getZ(t)], b = [pos.getX(t + 1), pos.getY(t + 1), pos.getZ(t + 1)], c = [pos.getX(t + 2), pos.getY(t + 2), pos.getZ(t + 2)];
-          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-          const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, len = Math.hypot(nx, ny, nz);
-          if (len < 1e-9 || Math.abs(ny) / len < 0.7) continue;          // only ground that faces up
-          if (isLawn) { lawn.push([a, b, c, Math.abs(ny) / 2]); continue; }
-          const minX = Math.floor(Math.min(a[0], b[0], c[0]) / cell), maxX = Math.floor(Math.max(a[0], b[0], c[0]) / cell);
-          const minZ = Math.floor(Math.min(a[2], b[2], c[2]) / cell), maxZ = Math.floor(Math.max(a[2], b[2], c[2]) / cell);
-          if ((maxX - minX + 1) * (maxZ - minZ + 1) > 4096) continue;
-          for (let gx = minX; gx <= maxX; gx += 1) for (let gz = minZ; gz <= maxZ; gz += 1) {
-            const k2 = `${gx}:${gz}`; if (!hard.has(k2)) hard.set(k2, []); hard.get(k2).push([a, b, c]);
-          }
-        }
+        const pos = g.getAttribute("position"), positions = new Float64Array(pos.count * 3);
+        for (let k = 0; k < pos.count; k += 1) { positions[k * 3] = pos.getX(k); positions[k * 3 + 1] = pos.getY(k); positions[k * 3 + 2] = pos.getZ(k); }
+        meshes.push({ surface, positions });
       }
     }
-    const inside = (x, z, [a, b, c]) => {
-      const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) return false;
-      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
-      return u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6;
-    };
-    let seed = [...key].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 2166136261);
-    const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return seed / 4294967296; };
-    const out = [];
-    for (const [a, b, c, area] of lawn) {
-      let n = area * CLUMPS_PER_M2; const whole = Math.floor(n) + (rnd() < n - Math.floor(n) ? 1 : 0);
-      for (let i = 0; i < whole; i += 1) {
-        let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
-        const x = a[0] + (b[0] - a[0]) * u + (c[0] - a[0]) * v, y = a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v, z = a[2] + (b[2] - a[2]) * u + (c[2] - a[2]) * v;
-        if ((hard.get(`${Math.floor(x / cell)}:${Math.floor(z / cell)}`) || []).some((t) => inside(x, z, t))) continue;
-        out.push([+x.toFixed(2), +y.toFixed(3), +z.toFixed(2), Math.round(rnd() * 360), +(0.75 + rnd() * 0.6).toFixed(2)]);
-      }
-    }
-    return out;
+    return lawnSods(meshes, (extras.get(key)?.trees || []).map((t) => ({ x: t[0], z: t[2] })));
   }
 
   // Lamps, trees and spots per tile (world_points.mjs): the places Unreal lights, plants and
@@ -1176,7 +1143,7 @@ async function main() {
     const scene = new THREE.Scene(), insideScene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
     let tileTris = 0, insideTris = 0;
-    const grass = lawnClumps(key, buckets);
+    const grass = tileSods(key, buckets);
     closePavementSeams(key, buckets, roles, groundLayers);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
@@ -1211,12 +1178,11 @@ async function main() {
     const lonlat = frame ? [[frame.mid_lon + x0 / frame.metres_per_lon, frame.mid_lat - z0 / frame.metres_per_lat],
                             [frame.mid_lon + (x0 + TILE_M) / frame.metres_per_lon, frame.mid_lat - (z0 + TILE_M) / frame.metres_per_lat]] : null;
     let grassEntry = null;
-    if (grass.length) {
-      const text = JSON.stringify({ schema: "kerbside.grass_clumps/1", units: "glTF metres, y up; yaw degrees",
-        basis: "inferred lawn cover on park/yard ground, off hard surfaces; not surveyed plants", clumps: grass });
-      const file = `grass/${name.replace(/\.glb$/, ".json")}`;
-      writeFileSync(resolve(OUT, file), text);
-      grassEntry = { file, count: grass.length, sha256: createHash("sha256").update(text).digest("hex") };
+    if (grass.count) {
+      const file = `grass/${name.replace(/\.glb$/, ".sods")}`;
+      writeFileSync(resolve(OUT, file), grass.data);
+      grassEntry = { file, count: grass.count, sha256: createHash("sha256").update(grass.data).digest("hex"),
+        basis: "inferred lawn cover on park/yard ground, off hard surfaces; not surveyed plants" };
     }
     let linesEntry = null;
     if (lines.length) {

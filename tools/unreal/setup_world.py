@@ -349,7 +349,7 @@ def phase_tiles(manifest: dict, phase: str, asked: str | None) -> list[dict]:
 
 
 #: The numbers a batch adds up, merged by the finishing process (merge_parts).
-SUMMED = ("meshes", "static_colliders", "room_meshes", "foliage_material_slots", "grass_clumps", "meshes_kept_dry")
+SUMMED = ("meshes", "static_colliders", "room_meshes", "foliage_material_slots", "grass_sods", "meshes_kept_dry")
 
 
 def merge_parts(parts: list[dict]) -> dict:
@@ -485,8 +485,9 @@ def main() -> None:
     archetype_counts: dict = {}
     # Leaves, bark, shrubs and litter get the wind-driven foliage material; lawns get grass.
     import foliage_setup
-    foliage, clump = foliage_setup.ensure_assets(Path(unreal.Paths.project_saved_dir()) / "KerbsideFoliage")
-    foliage_slots, grass_clumps = 0, 0
+    import grass_setup
+    foliage, grown = foliage_setup.ensure_assets(Path(unreal.Paths.project_saved_dir()) / "KerbsideFoliage")
+    foliage_slots, grass_sods = 0, 0
     import weather_setup
     weather = weather_setup.ensure_assets()
     lo, hi = [math.inf] * 3, [-math.inf] * 3
@@ -627,7 +628,7 @@ def main() -> None:
         doors.hang(actors, tile)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n
-        grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
+        grass_sods += grass_setup.plant(actors, tile, path.parent, grown)
         # Each tile's Interchange results and build data let go before the next: held, a district
         # of 35 tiles took a 16 GB Mac 11 GB into swap and filled its disk (2026-12-21).
         unreal.SystemLibrary.collect_garbage()
@@ -638,7 +639,7 @@ def main() -> None:
         if spawn is None and tile.get("spawn_gltf_m"):
             spawn = tile["spawn_gltf_m"]
     part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
-            "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
+            "foliage_material_slots": foliage_slots, "grass_sods": grass_sods, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
             "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
                          "interiors": interiors.report(), "doors": doors.report(), "pictures": pictures, "street_lines": street_lines}}
@@ -656,7 +657,7 @@ def main() -> None:
     if phase == "finish":
         merged = merge_parts([json.loads(f.read_text()) for f in sorted(parts_dir().glob("*.json"))])
         meshes, colliders, room_meshes = merged["meshes"], merged["static_colliders"], merged["room_meshes"]
-        foliage_slots, grass_clumps, kept_dry = merged["foliage_material_slots"], merged["grass_clumps"], merged["meshes_kept_dry"]
+        foliage_slots, grass_sods, kept_dry = merged["foliage_material_slots"], merged["grass_sods"], merged["meshes_kept_dry"]
         collision_audit, lo, hi, spawn, sections = merged["collision_triangle_audit"], merged["lo"], merged["hi"], merged["spawn_gltf_m"], merged["sections"]
         if len(collision_audit) != len(manifest["tiles"]):
             raise RuntimeError(f"{len(collision_audit)} of {len(manifest['tiles'])} tiles imported; finish refused")
@@ -732,7 +733,7 @@ def main() -> None:
               "diagnostic_reuse_revision": reuse,
               "renderer_sha256": manifest["renderer_sha256"], "meshes": meshes,
               "static_colliders": colliders,
-              "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "spawn_gltf_m": spawn, "import_yaw": yaw, "start": begin,
+              "foliage_material_slots": foliage_slots, "grass_sods": grass_sods, "spawn_gltf_m": spawn, "import_yaw": yaw, "start": begin,
               "collision_triangle_audit": collision_audit,
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),

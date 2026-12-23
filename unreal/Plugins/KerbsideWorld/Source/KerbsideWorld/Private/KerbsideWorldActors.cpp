@@ -1060,25 +1060,3 @@ int32 AKerbsideInstanceSet::PlaceInstances(UStaticMesh* Mesh, const TArray<FTran
     Instances->AddInstances(Transforms, false, true);
     return Instances->GetInstanceCount();
 }
-
-AKerbsideGrassField::AKerbsideGrassField()
-{
-    Grass = CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(TEXT("Grass"));
-    RootComponent = Grass;
-    Grass->SetMobility(EComponentMobility::Static);
-    Grass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Grass->SetCastShadow(false);
-    Grass->bEvaluateWorldPositionOffset = true;
-    PrimaryActorTick.bCanEverTick = false;
-}
-
-int32 AKerbsideGrassField::PlantClumps(UStaticMesh* Clump, UMaterialInterface* Material, const TArray<FTransform>& Clumps, float CullCm)
-{
-    if (!Clump || !Grass) return 0;
-    Grass->SetStaticMesh(Clump);
-    if (Material) Grass->SetMaterial(0, Material);
-    // Fade out over the last fifth of the range rather than stopping at a line.
-    Grass->SetCullDistances(FMath::RoundToInt(CullCm * .8f), FMath::RoundToInt(CullCm));
-    Grass->AddInstances(Clumps, false, true);
-    return Grass->GetInstanceCount();
-}
