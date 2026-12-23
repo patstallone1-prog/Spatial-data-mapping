@@ -50,6 +50,7 @@ function indexOf(roster) {
   const add = (m, k, v) => { if (k === null || k === undefined) return; let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(v); };
   // The cafés and grocers a regular is drawn from (the three nearest home).
   const shops = roster.list.filter((pl) => pl.keys?.has?.("shop:cafe") || pl.keys?.has?.("shop:grocery") || pl.keys?.has?.("shop:bakery") || pl.keys?.has?.("shop:deli"));
+  const nearOf = new Map();
   for (const p of roster.people.values()) {
     if (p.visitor) continue;
     add(byHome, p.home, p);
@@ -57,7 +58,19 @@ function indexOf(roster) {
     const h = homeOf(p);
     if (h && p.age >= 16) add(byCell, `${Math.floor(h.x / C)},${Math.floor(h.z / C)}`, p);
     if (h && p.age >= 18 && shops.length) {
-      const near = shops.map((s) => [Math.hypot(s.x - h.x, s.z - h.z), s]).sort((a, b) => a[0] - b[0]).slice(0, 3);
+      // (Once a home, not once a person, and the three kept as they are come by: a sort of every
+      // shop for every grown-up held a frame up for most of a second, 2026-12-22.)
+      let near = nearOf.get(p.home);
+      if (!near) {
+        near = [];
+        for (const s of shops) {
+          const d = Math.hypot(s.x - h.x, s.z - h.z);
+          if (near.length === 3 && !(d < near[2][0])) continue;
+          let at = near.length; while (at > 0 && d < near[at - 1][0]) at -= 1;
+          near.splice(at, 0, [d, s]); if (near.length > 3) near.pop();
+        }
+        nearOf.set(p.home, near);
+      }
       if (near[0][0] < 700) { const at = near[hash32(p.id, "regular") % near.length][1].id; add(byRegular, at, p); regularOf.set(p.id, at); }
     }
   }

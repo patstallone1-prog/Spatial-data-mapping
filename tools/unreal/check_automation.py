@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 REQUIRED = {"Kerbside.World.CollisionAcceptance", "Kerbside.World.SkyDefaults", "Kerbside.World.WalkerDefaults",
-            "Kerbside.World.CelestialDefaults", "Kerbside.World.WeatherLooks"}
+            "Kerbside.World.CelestialDefaults", "Kerbside.World.WeatherLooks", "Kerbside.World.GameClock",
+            "Kerbside.World.DayLook", "Kerbside.World.LookAhead", "Kerbside.World.StopCause"}
 
 
 def validate_report(path: Path) -> dict:

@@ -8,12 +8,13 @@ draws a hierarchical LOD (HLOD) of the rest, built offline from the same meshes:
   (Nanite), still reading the ground RVT, so roads do not change colour where streaming ends;
 * buildings and structures -> HL_KerbsideBuildings, MeshApproximate: one merged, simplified
   shell per cell with its materials baked, the large saving at a distance;
+* far off, those shells are merged again, coarser, into HL_KerbsideFar, always in memory;
 * trees    -> HL_KerbsideTrees, Instancing;
 * paint, furniture, fences and grass have no HLOD: near detail only.
 
 Always loaded: the sky, the ground RVT volumes, the wet-street decals, the player start; they are
 one per city, not per place. Build the HLODs after import with ``hlod_build_command`` (a separate
-commandlet; the import report carries it). KERBSIDE_WORLD_PARTITION=0 imports a plain level, as
+commandlet, ``tools/unreal/build_hlods.py``). KERBSIDE_WORLD_PARTITION=0 imports a plain level, as
 before.
 """
 
@@ -31,7 +32,18 @@ FOLDER = "/Game/KerbsideRuntime/HLOD"
 #: HLOD layer name -> its builder (unreal.HLODLayerType member).
 LAYERS = {"ground": ("HL_KerbsideGround", "INSTANCING"),
           "buildings": ("HL_KerbsideBuildings", "MESH_APPROXIMATE"),
-          "trees": ("HL_KerbsideTrees", "INSTANCING")}
+          "trees": ("HL_KerbsideTrees", "INSTANCING"),
+          "far": ("HL_KerbsideFar", "MESH_APPROXIMATE")}
+#: The three levels of the city, prepared once and only ever loaded (docs/157): in full round the
+#: player (the map's own runtime grid), the buildings' merged shells out to MEDIUM_CM, and past that
+#: a coarser one of the same shells that is always in memory, so there is something to see at once
+#: wherever the camera turns. The ground and the trees far off are the near ones' own meshes.
+MEDIUM_CM = 90000
+MEDIUM_CELL_CM = 25600
+LAYER_SETTINGS = {"buildings": {"is_spatially_loaded": True, "cell_size": MEDIUM_CELL_CM, "loading_range": float(MEDIUM_CM)},
+                  "ground": {"is_spatially_loaded": False}, "trees": {"is_spatially_loaded": False},
+                  "far": {"is_spatially_loaded": False}}
+PARENTS = {"buildings": "far"}
 #: Actor labels the importer gives what stands in one place (setup_world, foliage_setup).
 STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots )?-?\d+,-?\d+")
 
@@ -62,7 +74,7 @@ def hlod_build_command(engine: str, project: str, level: str) -> list[str]:
     """The commandlet that builds the map's HLOD actors after import."""
     return [f"{engine}/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor", project, level,
             "-run=WorldPartitionBuilderCommandlet", "-Builder=WorldPartitionHLODsBuilder",
-            "-AllowCommandletRendering", "-Unattended", "-NoSplash"]
+            "-SetupHLODs", "-BuildHLODs", "-AllowCommandletRendering", "-Unattended", "-NoSplash"]
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -95,8 +107,13 @@ def ensure_layers() -> dict:
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
-        unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
+        for name_, value in LAYER_SETTINGS[kind].items():
+            layer.set_editor_property(name_, value)
         made[kind] = layer
+    for kind, parent in PARENTS.items():
+        made[kind].set_editor_property("parent_layer", made[parent])
+    for layer in made.values():
+        unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
     return made
 
 

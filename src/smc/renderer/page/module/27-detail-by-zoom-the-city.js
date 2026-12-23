@@ -263,6 +263,71 @@ function requestFrame() {
 //: How far ahead of you the streaming looks: so many seconds on at your speed, and no further than this.
 const STREAM_LEAD_S = 4, STREAM_LEAD_M = 120;
 const streamLead = { x: 0, z: 0, t: 0, at: new THREE.Vector3() };
+//: The frames that stopped, and what each was doing (docs/157): in the console, kerbsideStops().
+//: The browser names what ran outside the loop, where it can (long-animation-frame).
+if (!ATTACH) {
+  try {
+    new PerformanceObserver((list) => FRAME_JOBS.explain(list.getEntries())).observe({ type: "long-animation-frame", buffered: false });
+  } catch { /* a browser without them: the jobs' own times still stand */ }
+  window.kerbsideStops = () => ({ ...FRAME_JOBS.summary(), last: FRAME_JOBS.stops(), jobs: FRAME_JOBS.jobs() });
+}
+//: What the buildings hide (docs/sight.mjs, docs/158). The buildings of this world as they were
+//: drawn, in the renderer's metres: a plain one's outline to its roof, one in parts its parts that
+//: stand on the ground, each to its lowest eave. A shop with glass on two sides hides nothing:
+//: the street behind it is seen through the corner.
+function kbSightBlockers() {
+  const out = [], seen = new Set(), v = new THREE.Vector3();
+  if (typeof footprintGrid === "undefined") return out;
+  root.updateWorldMatrix(true, false);
+  const put = (ring, base, top) => {
+    const pts = ring.map(([x, z]) => { v.set(x, 0, z).applyMatrix4(root.matrixWorld); return [v.x, v.z]; });
+    out.push({ pts, base: v.set(0, base, 0).applyMatrix4(root.matrixWorld).y, top: v.set(0, top, 0).applyMatrix4(root.matrixWorld).y });
+  };
+  for (const entries of footprintGrid.values()) for (const entry of entries) {
+    if (seen.has(entry)) continue;
+    seen.add(entry);
+    const way = entry.way, base = way._treeClipBase, top = way._treeClipRoof;
+    if (!Number.isFinite(base) || !Number.isFinite(top) || !(entry.local?.length >= 3)) continue;
+    const fronts = typeof storeExteriorFor === "function" ? storeExteriorFor(way)?.facades?.length || 0 : 0;
+    if (fronts > 1) continue;
+    if (way._solids) { for (const s of way._solids) put(s.ring, base, base + s.top); } else put(entry.local, base, top);
+  }
+  return out;
+}
+const kbSight = SIGHT_LIBRARY?.createSight() || null, kbSightWatch = kbSight ? SIGHT_LIBRARY.watchCamera(THREE, kbSight) : null;
+let kbSightOf = null, kbSightOn = true;
+//: Nothing drawn waits for its shader (docs/first-draw.mjs): a thing not ready is drawn a few frames
+//: later. Armed once the world is loaded; the light's stand-in goes by it too (proxy-light.mjs).
+const kbFirstDraw = FIRST_DRAW_LIBRARY?.createFirstDraw({ renderer, scene, camera,
+  target: () => (compileGateTarget ||= new THREE.WebGLRenderTarget(1, 1)), lights: () => kbSceneLights() }) || null;
+if (kbFirstDraw) window.kerbsideFirstDraw = globalThis.__kerbsideFirstDraw = kbFirstDraw;
+//: The scene's lights, looked for once in a while: the scene is tens of thousands of things.
+function kbSceneLights(now = performance.now()) {
+  if (!compileGateLights || now - compileGateLights.at > 2000) {
+    const list = [];
+    scene.traverse((o) => { if (o.isLight) list.push(o); });
+    compileGateLights = { at: now, list };
+  }
+  return compileGateLights.list;
+}
+function kbSightStep() {
+  if (!kbSight) return;
+  // The buildings standing are the attached region's once it is up, else this page's; changed the
+  // moment the region is, so none that has gone still hides.
+  const of = activeGuest ? (activeGuest.ready ? activeGuest.api : null) : hostWorldActive ? window : null;
+  if (of !== kbSightOf) {
+    kbSightOf = of;
+    const list = !of ? [] : of === window ? kbSightBlockers() : of.sightBlockers?.() || [];
+    kbSight.setBlockers(SIGHT_LIBRARY.makeBlockers(list));
+  }
+  camera.updateMatrixWorld();
+  const e = camera.matrixWorld.elements;
+  kbSight.step(e[12], e[13], e[14]);
+  kbSightWatch.measure(1);
+}
+//: For the console and the checks: on or off, and what was hidden of what was in view.
+window.kerbsideSight = kbSight ? { stats: kbSight.stats, set on(v) { kbSightOn = Boolean(v); }, get on() { return kbSightOn; }, get ready() { return kbSight.ready; },
+  step: (x, y, z) => kbSight.step(x, y, z), begin: () => kbSightWatch.begin(), end: () => kbSightWatch.end() } : null;
 //: The frame held as it is (the City's FATAL and ARRESTED screens, the owner 12-06): nothing is
 //: drawn or moved until it is let go. The frame is drawn once more and taken as a picture in the
 //: same turn (the canvas keeps no buffer, so a later read is blank), returned for the page to
@@ -278,18 +343,11 @@ function animate(now) {
   // is drawn: a frame withheld there is a frame of nothing in front of your eyes.
   const xrFrame = META && renderer.xr.isPresenting;
   if (!xrFrame) requestFrame();
-  if (frameHeld && !xrFrame) return;
+  if (frameHeld && !xrFrame) { FRAME_JOBS.rest(); return; }
   now = now || performance.now();
-  environmentController?.update(now,{indoors:Boolean(state.indoors)});
-  // The shadows and the light off the street: looked at again when you have moved on or the sun has.
-  proxyLightController?.update(now, state.firstPerson ? avatar.position : state.target, { dist: state.dist, indoors: Boolean(state.indoors) });
-  // And the fine ones near you, drawn from the sun's side (docs/fine-shadows.mjs).
-  // (Indoors the stand-in is off, but the fine map stays: the room's light reads it for the sun
-  // through its windows, module 02 KB_INDOOR.)
-  fineShadowController?.update(now, state.firstPerson ? avatar.position : state.target, { indoors: Boolean(state.indoors), level: state.indoors ? 1 : PROXY_LIGHT.k.value.w });
-  if(frameCount%60===0 && environmentController){const clock=document.getElementById("world-clock");
+  if(FRAME_JOBS.due("the clock's words",60) && environmentController){const clock=document.getElementById("world-clock");
     if(clock)clock.textContent=`Game time: ${environmentController.snapshot()?.localTime || ""} (a day in 72 minutes)`;}
-  if(frameCount%60===0 && !ATTACH){const output=document.getElementById("stream-status");
+  if(FRAME_JOBS.due("the streaming's words",60) && !ATTACH){const output=document.getElementById("stream-status");
     if(output)output.textContent=window.kerbsideStreamDetail?.() || "Preparing world streaming…";}
   // The frame-rate cap, and the idle rate when nothing moves.
   const eye = camera.matrixWorld.elements, drawn = lastDrawnEye.elements;
@@ -310,6 +368,19 @@ function animate(now) {
   // one -- forty.)
   lastFrameDrawnAt = interval ? Math.max(lastFrameDrawnAt + interval, now - interval) : now;
   lastDrawnEye.copy(camera.matrixWorld);
+  FRAME_JOBS.begin(idle || xrFrame);
+  // (After the cap above: the sky and the shadows are worked out for a frame that is drawn, not
+  // for every one the browser offers.)
+  environmentController?.update(now,{indoors:Boolean(state.indoors)});
+  FRAME_JOBS.mark("sky");
+  // The shadows and the light off the street: looked at again when you have moved on or the sun has.
+  proxyLightController?.update(now, state.firstPerson ? avatar.position : state.target, { dist: state.dist, indoors: Boolean(state.indoors) });
+  FRAME_JOBS.mark("street light");
+  // And the fine ones near you, drawn from the sun's side (docs/fine-shadows.mjs).
+  // (Indoors the stand-in is off, but the fine map stays: the room's light reads it for the sun
+  // through its windows, module 02 KB_INDOOR.)
+  fineShadowController?.update(now, state.firstPerson ? avatar.position : state.target, { indoors: Boolean(state.indoors), level: state.indoors ? 1 : PROXY_LIGHT.k.value.w });
+  FRAME_JOBS.mark("shadows");
   // The first frame drawn is the end of loading.
   const progress = document.getElementById("progress");
   if (progress && !progress.hidden) progress.hidden = true;
@@ -317,13 +388,16 @@ function animate(now) {
   markLoadSurvived(); // only after BOTH the streets and asynchronous ground have finished
   if(natureWorld?.tick(now,camera,state.firstPerson?avatar.position:state.target))lastMovedAt=now;
   globe?.update(camera);
+  FRAME_JOBS.mark("hills");
   foliageMotion?.update(now,avatar.position);natureMotion?.update(now,avatar.position);
   // (Not on an attached region's page: its host's frame moves its grass, through guestTick, to
   // where the walker stands. From here as well, its focus was its own unset target (0, 0) in the
   // follow view, so every frame looked a 1.5 km jump and the layer rebuilt -- 2026-11-20.)
   if(grassStrands&&grassSurfaceAt&&!ATTACH){const focus=state.firstPerson?avatar.position:state.target;
     grassStrands.update(focus.x,focus.z,camera.position.y-focus.y);}
+  FRAME_JOBS.mark("grass and leaves");
   stepAvatar(now);
+  FRAME_JOBS.mark("walker");
   // The trees round you in full (module 17). (An attached region's, from guestTick.)
   if (!ATTACH) { const focus = state.firstPerson ? avatar.position : state.target; treeNearStep(focus, now, camera.position.y - focus.y); leafLitterStep(avatar.position, now, camera.position.y - avatar.position.y); }
   // The leaves between the eye and the walker (or the car followed) thinned (module 17).
@@ -331,18 +405,22 @@ function animate(now) {
     const lc = typeof livingCity !== "undefined" ? livingCity : null;
     leafSeeThroughStep(camera.position, (lc?.driving || lc?.riding || state.explore) && !state.firstPerson ? state.target : avatar.position, now);
   }
+  FRAME_JOBS.mark("trees near you");
   if (multiplayer?.session?.tick(now)) lastMovedAt = now;
+  FRAME_JOBS.mark("other players");
   if (typeof livingCity !== "undefined" && livingCity?.tick(now) && (livingCity.driving || state.dist < 600)) lastMovedAt = now;
   if (typeof livingCity !== "undefined" && livingCity && (livingCity.driving || livingCity.riding)) avatar.visible = false;
+  FRAME_JOBS.mark("people and cars");
   updateCompass(now);
-  if (frameCount % 30 === 0) updateRouteWidth();
+  if (FRAME_JOBS.due("route width", 30)) updateRouteWidth();
   checkLightWindow(frameCount);
   noteFirstBuild();
   checkDetailExpansion(now);
   // Labels are re-sized and culled with the detail: only when the view has changed.
   if (cullDetailByDistance(frameCount) || frameCount % DETAIL_REINDEX_FRAMES === 0) cullLabelsByDistance(frameCount);
+  FRAME_JOBS.mark("what is near enough");
   frameCount += 1;
-  if (frameCount % 20 === 0) {
+  if (FRAME_JOBS.due("front photographs", 20)) {
     const focus = state.firstPerson ? avatar.position : state.target;
     // The fronts' photographs are fetched ahead of you, not round you: centred four seconds on
     // the way you are going (120 m at most), so those you are coming to are in before you reach
@@ -354,20 +432,24 @@ function animate(now) {
     was.at.set(focus.x + vx * lead, focus.y, focus.z + vz * lead);
     updateFacadeStreaming(was.at, camera.position.y - focus.y);
   }
+  FRAME_JOBS.mark("front photographs");
   if (activeGuest && activeGuest.ready) guestFrame(now);
   // (The walker through a door of the attached region's that has now swung open: module 24.)
   if (activeGuest && activeGuest.ready && activeGuest.api.takeDoorEntry) {
     const at = activeGuest.api.takeDoorEntry(), g = activeGuest;
     if (at) placeWalkerAtDoor({ x: g.ox + at.x * g.sx, z: g.oz + at.z, yaw: at.yaw * Math.sign(g.sx) });
   }
+  FRAME_JOBS.mark("the next district");
   updateTileTree(now);
-  if(natureWorld && (frameCount===1 || frameCount%20===0)) {
+  FRAME_JOBS.mark("far tiles");
+  if(natureWorld && FRAME_JOBS.due("hills round the Bay",20)) {
     natureWorld.hostBox.value.copy(hostWorldActive ? natureWorld.localBounds : new THREE.Vector4(1,1,0,0));
     const focus=state.firstPerson ? avatar.position : state.target;
     // Not in the headset: the near detail of the hills round the Bay (nine squares two
     // kilometres across, generated as you go) stands past its haze.
     if(!HEADSET)natureWorld.update(focus.x,focus.z);
   }
+  FRAME_JOBS.mark("hills round the Bay");
   keepMarkersFindable();
   metaXR?.update(now);
   // In the headset the world's positions are brought up to date every sixth frame, not every
@@ -381,12 +463,22 @@ function animate(now) {
   if (META && frameCount % 30 === 0) { headsetSettlePictures(); headsetSimplify(scene); }
   if (!worldPaused) {
     if (!xrFrame) runPreupload();
+    FRAME_JOBS.mark("sending a district to the graphics");
     if (!xrFrame) runCompileGate();
+    if (kbFirstDraw) { if (!kbFirstDraw.stats.armed && worldLoadedNow) kbFirstDraw.arm(); kbFirstDraw.step(now); }
+    FRAME_JOBS.mark("making shaders ready");
     // The near photographs out to all the ground in view but what is seen at a grazing angle.
     // The picture of the drawn ground round the walker, for feet to stand on (docs/ground-snap.mjs).
     if (kbGroundSnap && !xrFrame && !state.explore) kbGroundSnap.update(avatar.position.x, avatar.position.z, walkerGroundAt(avatar.position.x, avatar.position.z), performance.now());
     NEAR_SURFACE.follow(camera, (state.firstPerson ? avatar.position : state.target).y);
-    renderer.render(scene, camera);
+    FRAME_JOBS.mark("ground near you");
+    if (!xrFrame) kbSightStep();
+    FRAME_JOBS.mark("what the buildings hide");
+    if (kbSightOn && !cityAsTiles && !xrFrame) kbSightWatch?.begin();
+    kbFirstDraw?.begin();
+    try { renderer.render(scene, camera); } finally { kbFirstDraw?.end(); }
+    kbSightWatch?.end();
+    FRAME_JOBS.mark("the picture");
     if (!ATTACH) markBootRendered();
   }
   // For every window's build (yieldFrame, sliceBudget): a frame has been drawn, and when the
@@ -474,7 +566,7 @@ function runPreupload() {
 //: shaders compiled off the page's thread (compileAsync), then drawn once into one pixel with the
 //: scene's own lights -- what makes them ready for the card -- and put back where it was. A few
 //: frames late; never a frozen one. (var: the first adds can come before this part has run.)
-var COMPILE_GATE_LAYER = 29, COMPILE_GATE_MAX_MS = 4000;
+var COMPILE_GATE_LAYER = 29, COMPILE_GATE_MAX_MS = 8000;
 //: Feet on what is drawn (docs/ground-snap.mjs): the walker's height and the city's people's taken
 //: from a picture of the drawn ground where it is within a hand of the ground rule's. One for the
 //: page; an attached region's ground is in this page's scene and so in its picture.
@@ -620,13 +712,7 @@ function runCompileGate() {
   // Those still compiling are kept out of the one-pixel draw: drawn, they would compile there and then.
   const waiting = compileGateJobs.filter((j) => j.object.visible).map((j) => j.object);
   const t0 = performance.now();
-  // (The scene's lights, looked for once in a while: the scene is tens of thousands of things.)
-  if (!compileGateLights || now - compileGateLights.at > 2000) {
-    const list = [];
-    scene.traverse((o) => { if (o.isLight) list.push(o); });
-    compileGateLights = { at: now, list };
-  }
-  const lights = compileGateLights.list;
+  const lights = kbSceneLights(now);
   // Only what is drawn has its place worked out: the rest of the world's are this frame's already.
   const autoMatrices = scene.matrixWorldAutoUpdate;
   for (const j of due) if (j.object.parent) j.object.updateMatrixWorld(true);

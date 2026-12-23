@@ -125,7 +125,7 @@ def test_the_park_models_keep_to_the_near_budget_and_replace_the_boxes():
     assert 0.8 < manifest["park-bench"]["size_m"][1] < 0.95
     m18 = module("18")
     assert 'PARK_MODEL_FOR = [["park:picnic", "picnic-table"], ["park:bench", "park-bench"]]' in m18
-    assert "city/models/street/${model}.glb" in m18 and "box.visible = false" in m18
+    assert "streetModelFile(model)" in m18 and "box.visible = false" in m18
     assert "placeParkModule(benchParts(" not in m18 and "placeParkModule(picnicParts(" not in m18
 
 

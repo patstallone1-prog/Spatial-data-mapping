@@ -19,7 +19,7 @@ import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
   DRIVE_LANE, LANE, PAVE_M, chooseLane, laneCount, laneOffset, lanePlan, paveOffset, pavementRoute, shopSeen, turnAhead, workplacesByRole,
-  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, moveAhead, parseTurnLanes, turnLanesAt, drawnNav, drawnSeg } from "./people.mjs";
+  JUNCTION_SPAN_M, routeTurnBox, TURN_BOX, laneInto, LATER, moveAhead, parseTurnLanes, turnLanesAt, drawnNav, drawnSeg } from "./people.mjs";
 import { DRAWN_NAV } from "./drawn-nav.mjs";
 import { HOUSEHOLD_RULES, householdsFor } from "./households.mjs";
 import { roleWeightsFor, tractAt } from "./neighbourhoods.mjs";
@@ -1154,30 +1154,46 @@ export class City {
     const nodes = [nodeId], seen = new Set(nodes);
     for (let i = 0; i < nodes.length && nodes.length < P.search_nodes; i += 1)
       for (const e of s.edges[nodes[i]]) if (e.drive && !seen.has(e.to)) { seen.add(e.to); nodes.push(e.to); }
-    const cands = [];
+    // (Every metre and a half of every street round about, thousands of places, of which only the
+    // nearest ``max_tries`` are looked at: each is measured in plain numbers, and only those that
+    // can be among the nearest are made candidates. With all of them made, drawn for and sorted,
+    // one visitor's day held a frame up for tens of milliseconds, 2026-12-22.)
+    const found = [], near = [];   // found: [a, e, along, d] four by four
     // A corner further off costs more than its distance: the walk there goes round by the
     // streets, not across the block.
     const hop = new Map(nodes.map((id, i) => [id, i === 0 ? 0 : s.edges[nodeId].some((e) => e.to === id) ? 1 : 2]));
+    // Clear of a corner by 20 ft from the cross street's kerb (its half-width from the line). A
+    // driveway or a lane meeting the street is not a corner, nor is a bend in its line: there
+    // a car may stand across the point.
+    const kept = new Map();
+    const streetsAt = (id) => { let l = kept.get(id); if (!l) kept.set(id, l = s.edges[id].filter((x) => x.drive && x.cls !== "service")); return l; };
+    const cross = (id, name) => { let w = 0; for (const x of streetsAt(id)) if (x.name !== name) w = Math.max(w, x.half || 3); return Math.min(8, w); };
+    const corners = new Map();
+    const corner = (id) => { let c = corners.get(id); if (c === undefined) { const l = streetsAt(id); corners.set(id, c = new Set(l.map((x) => x.to)).size >= 3 || new Set(l.map((x) => x.name).filter(Boolean)).size > 1); } return c; };
     for (const a of nodes) for (const e of s.edges[a]) {
       if (!e.drive || e.cls === "service" || e.cls === "freeway") continue;
       if (e.park === false || (e.park === null && e.cls !== "residential")) continue;
       const n = s.nodes[a], b = s.nodes[e.to], len = e.length || 1;
-      // Clear of a corner by 20 ft from the cross street's kerb (its half-width from the line). A
-      // driveway or a lane meeting the street is not a corner, nor is a bend in its line: there
-      // a car may stand across the point.
-      const streetsAt = (id) => s.edges[id].filter((x) => x.drive && x.cls !== "service");
-      const cross = (id) => Math.min(8, Math.max(0, ...streetsAt(id).filter((x) => x.name !== e.name).map((x) => x.half || 3)));
-      const corner = (id) => new Set(streetsAt(id).map((x) => x.to)).size >= 3 || new Set(streetsAt(id).map((x) => x.name).filter(Boolean)).size > 1;
-      const lo = corner(a) ? P.junction_clear_m + cross(a) + halfLen : 0;
-      const hi = len - (corner(e.to) ? P.junction_clear_m + cross(e.to) + halfLen : 0);
+      const lo = corner(a) ? P.junction_clear_m + cross(a, e.name) + halfLen : 0;
+      const hi = len - (corner(e.to) ? P.junction_clear_m + cross(e.to, e.name) + halfLen : 0);
       if (hi < lo) continue;
-      const ux = (b.x - n.x) / len, uz = (b.z - n.z) / len;
+      const ux = (b.x - n.x) / len, uz = (b.z - n.z) / len, far = 1 + 0.6 * hop.get(a);
       for (let along = lo; along <= hi + 1e-6; along += P.step_m) {
         const cx = n.x + ux * along, cz = n.z + uz * along;
         const crow = Math.hypot(cx - door.x, cz - door.z);
         if (crow > P.max_walk_m) continue;
-        cands.push({ a, e, along, cx, cz, ux, uz, d: crow * (1 + 0.6 * hop.get(a)) + (hash32(vehicle.id, a, Math.round(along)) % 100) / 100 });
+        found.push(a, e, along, crow * far); near.push(crow * far);
       }
+    }
+    // (Each is put off by up to a metre of its own, by the car's plate: so one more than a metre
+    // past the last to be tried cannot be tried.)
+    const last = near.length > P.max_tries ? Float64Array.from(near).sort()[P.max_tries - 1] + 1 : Infinity;
+    const cands = [];
+    for (let i = 0; i < found.length; i += 4) {
+      if (found[i + 3] > last) continue;
+      const a = found[i], e = found[i + 1], along = found[i + 2], n = s.nodes[a], b = s.nodes[e.to], len = e.length || 1;
+      const ux = (b.x - n.x) / len, uz = (b.z - n.z) / len;
+      cands.push({ a, e, along, cx: n.x + ux * along, cz: n.z + uz * along, ux, uz, d: found[i + 3] + (hash32(vehicle.id, a, Math.round(along)) % 100) / 100 });
     }
     cands.sort((p, q) => p.d - q.d);
     // A home's cars keep their spots overnight: those are held, one car to a spot. A visitor's
@@ -1338,7 +1354,10 @@ export class City {
     const behind = a.edge && !a.garage && a.node !== undefined && a.node !== start && start !== goal ? a.node : null;
     const head = Math.max(1, pts.length);
     const mode = v?.bike ? "bike" : "drive";
-    const mid = start === goal ? null : (behind !== null && s.search(start, goal, mode, { from: behind })) || s.route(start, goal, mode);
+    // (No longer than the frame's allowance: a long way is looked for over several.)
+    const look = () => (behind !== null && s.search(start, goal, mode, { from: behind })) || s.route(start, goal, mode);
+    const mid = start === goal ? null : this._planUntil && s.within ? s.within(this._planUntil, look) : look();
+    if (mid === LATER) { this._planDeferred = true; return null; }
     if (mid) for (let i = 0; i < mid.pts.length; i += 1) push(mid.pts[i][0], mid.pts[i][1], mid.halves[i] ?? mid.halves[i - 1] ?? 3, mid.classes[i] ?? mid.classes[i - 1] ?? "residential", mid.ids?.[i] ?? -1, mid.parks?.[i] ?? mid.parks?.[i - 1] ?? null,
       mid.lanes?.[i] ?? mid.lanes?.[i - 1] ?? 2, mid.oneways?.[i] ?? mid.oneways?.[i - 1] ?? false, mid.bikes?.[i] ?? mid.bikes?.[i - 1] ?? null, mid.twins?.[i] ?? mid.twins?.[i - 1] ?? null);
     // No lawful way by the streets (one-way streets between, or a kerb cut off from the rest): no

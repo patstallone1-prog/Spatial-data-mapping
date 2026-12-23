@@ -1,6 +1,7 @@
 import {WEATHER,solarState,previewTime} from './sky-clock.mjs';
 import {Sky} from './vendor/three-sky-r160.mjs';
-import {makeClock,CLOCK_SPEC,clockTime} from './city/clock.mjs';
+import {makeClock,CLOCK_SPEC,clockTime,sunTimes} from './city/clock.mjs';
+import {dayLook,daylightAt,partAt,NIGHT_KEYS} from './day-look.mjs';
 import {createClouds} from './sky-clouds.mjs';
 import {createSunPath} from './sun-path.mjs';
 import {fogAt,seaBreeze} from './sf-fog.mjs';
@@ -8,8 +9,8 @@ import {fogAt,seaBreeze} from './sf-fog.mjs';
 // The sky, the sun and the weather, on the game's clock (city/clock.mjs: a day in 72 real
 // minutes, 48 of daylight and 24 of night). The night is meant to be played (2026-11-14): cool
 // blue rather than black, everything still readable.
-//  - The moon stands in for the sun as the directional light, at about a fifth of the day's
-//    intensity, slate-blue. It rises in the east as the sun sets in the west and climbs, and grows
+//  - The moon stands in for the sun as the directional light, at about a quarter of the day's
+//    strength, slate-blue. It rises in the east as the sun sets in the west and climbs, and grows
 //    brighter, as the night deepens.
 //  - The sky's own light (the hemisphere fill) stays up at night, tinted deep blue, so what is in
 //    shadow reads dark blue and never #000.
@@ -20,13 +21,11 @@ import {fogAt,seaBreeze} from './sf-fog.mjs';
 //  - Warm windows: the page's NIGHT uniforms (module 02), set here. (No rim round people: the
 //    owner had the blue glow taken off, 12-03.)
 export const NIGHT_LOOK=Object.freeze({
-  moon_share:.22,                // moonlight as a share of the day's directional light
   moon_colour:0x9fb0e0,          // desaturated slate-blue
-  // The hemisphere at full night: about half the day's fill in light (the colours are sRGB, so a
-  // pale blue: a deep one is near black in linear light), by day ~0.9-1.2 of near-white.
-  ambient_night:1.35,
+  // (The colours are sRGB, so a pale blue: a deep one is near black in linear light. How strong
+  // the night's lights are, and all of the day's, is day-look.mjs's.)
   ambient_sky_night:0x93a8dc, ambient_ground_night:0x3a4670,
-  ambient_sky_day:0xe4ecf4, ambient_ground_day:0x071013,
+  ambient_ground_day:0x15120e,
   dome_horizon:0x2a3a66, dome_zenith:0x070c1f,
   fog_night:[.63,.32,.1],        // HSL
 });
@@ -77,10 +76,16 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
   // Drawn at the far plane (xyww), after everything solid: whatever stands in front hides it.
   const farVertex='varying vec3 vDir; void main(){vDir=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}';
   const domeMaterial=new THREE.ShaderMaterial({side:THREE.BackSide,transparent:true,depthWrite:false,fog:false,
-    uniforms:{night:{value:0},horizon:{value:new THREE.Color(NIGHT_LOOK.dome_horizon)},zenith:{value:new THREE.Color(NIGHT_LOOK.dome_zenith)}},
+    // Dusk and dawn (the sun within a few degrees of the horizon): the sky's own model gives out
+    // there, a dull brown. Blue overhead, mauve round the horizon, gold to red where the sun is.
+    uniforms:{night:{value:0},dusk:{value:0},toSun:{value:new THREE.Vector3(0,0,1)},horizon:{value:new THREE.Color(NIGHT_LOOK.dome_horizon)},zenith:{value:new THREE.Color(NIGHT_LOOK.dome_zenith)}},
     vertexShader:farVertex,
-    fragmentShader:`uniform float night;uniform vec3 horizon,zenith;varying vec3 vDir;
-      void main(){float h=normalize(vDir).y;gl_FragColor=vec4(mix(horizon,zenith,smoothstep(-.05,.6,h)),night);
+    fragmentShader:`uniform float night,dusk;uniform vec3 horizon,zenith,toSun;varying vec3 vDir;
+      void main(){vec3 d=normalize(vDir);float h=d.y;
+        vec3 low=mix(vec3(.30,.27,.42),vec3(.98,.46,.20),pow(max(0.,dot(normalize(vec3(d.x,0.,d.z)+1e-5),toSun)*.5+.5),3.));
+        vec3 eve=mix(low,mix(vec3(.26,.32,.55),vec3(.09,.15,.36),smoothstep(.2,.8,h)),smoothstep(-.02,.34,h));
+        float a=max(night,dusk);
+        gl_FragColor=vec4(mix(eve,mix(horizon,zenith,smoothstep(-.05,.6,h)),night/max(a,.001)),a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`});
@@ -145,10 +150,23 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
   const moonDir=new THREE.Vector3(),sunDir=new THREE.Vector3(),lightDir=new THREE.Vector3();
   const moonColour=new THREE.Color(NIGHT_LOOK.moon_colour),dayColour=new THREE.Color();
   const C=(hex)=>new THREE.Color(hex);
-  const ambSkyDay=C(NIGHT_LOOK.ambient_sky_day),ambGroundDay=C(NIGHT_LOOK.ambient_ground_day),ambSkyNight=C(NIGHT_LOOK.ambient_sky_night),ambGroundNight=C(NIGHT_LOOK.ambient_ground_night);
-  const fogNight=new THREE.Color().setHSL(...NIGHT_LOOK.fog_night),fogDay=new THREE.Color();
+  const ambSkyDay=new THREE.Color(),ambGroundDay=C(NIGHT_LOOK.ambient_ground_day),ambSkyNight=C(NIGHT_LOOK.ambient_sky_night),ambGroundNight=C(NIGHT_LOOK.ambient_ground_night);
+  const fogNight=new THREE.Color().setHSL(...NIGHT_LOOK.fog_night),fogDay=new THREE.Color(),fogGrey=new THREE.Color();
   const smooth=THREE.MathUtils.smoothstep,lerp=THREE.MathUtils.lerp;
   let moonShow=0;
+  // The daylight's look now (day-look.mjs): one object, filled each time.
+  const look={sunColour:[0,0,0],sky:[0,0,0],haze:[0,0,0]};
+  //: Sunrise and sunset of the date shown, worked out again when the date is another day's.
+  let sunDay=null,sunDayFrom=0;
+  function daylight(ms){
+    // (A day from the middle of one night to the middle of the next.)
+    if(!sunDay||ms<sunDayFrom||ms>=sunDayFrom+86400000){
+      // Noon there, near enough for the day's sun.
+      const off=lon/15*3600000,noon=Math.floor((ms+off)/86400000)*86400000+43200000-off;
+      sunDay=sunTimes(noon,lat,lon);sunDayFrom=noon-43200000;
+    }
+    return daylightAt(ms,sunDay);
+  }
 
   function update(now,{indoors=false}={}) {
     sky.position.copy(camera.position);clouds.position.copy(camera.position);dome.position.copy(camera.position);
@@ -186,7 +204,7 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     // City mode: the game's time, not the wall clock's. Explore: live (setClock). The headset
     // sets its own noon.
     const date=override || clockNow(), s=pathState(date);
-    const day=smooth(s.altitude,-.12,.15),dark=1-day;
+    const day=smooth(s.altitude,-.12,.15);
     // San Francisco's fog and sea breeze on the game's date (sf-fog.mjs, docs/111): the haze
     // closes in to the fog's visibility (module 21 fitViewToAltitude), the sun dims through it, the
     // sky greys, and the afternoon breeze freshens from the west-north-west.
@@ -197,9 +215,12 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     globalThis.kerbsideWeather={rain:Boolean(weather.rain),cloud:Math.max(weather.cloud,fog.density*.8),fog:fog.density};
     // How far into the night: 0 as the sun sets, 1 with it a third of the way down.
     const depth=smooth(-s.altitude,.03,.55);
+    // (Fog whitens the sky with the sun up in it; with the sun low the sky's model turns all of it a
+    // brown peach, away from the sun as well: 2026-12-23.)
+    const murk=fog.density*smooth(s.altitude,.1,.45);
     for(const domeSky of [sky,captureSky]){
       const u=domeSky.material.uniforms;u.sunPosition.value.fromArray(s.direction).multiplyScalar(450000);
-      u.turbidity.value=weather.turbidity+14*fog.density;u.rayleigh.value=2*(1-.7*fog.density);u.mieCoefficient.value=.005+.03*fog.density;
+      u.turbidity.value=weather.turbidity+14*murk;u.rayleigh.value=2*(1-.7*murk);u.mieCoefficient.value=.005+.03*murk;
     }
     // The moon: across the sky from the sun, rising as it sinks.
     sunDir.fromArray(s.direction);
@@ -208,25 +229,32 @@ export function createEnvironment({THREE,scene,renderer,camera,sun,ambient,lat,l
     moonShow=depth*(1-weather.cloud*.75);
     moon.material.opacity=moonShow;halo.material.opacity=moonShow*.6;moon.visible=halo.visible=moonShow>.01&&!space;
     // The light: the sun's by day; by night the moon's, a fifth as strong and slate-blue.
-    const sunI=2*day*weather.sun*(1-.65*fog.density),moonI=2*NIGHT_LOOK.moon_share*depth*(1-.5*weather.cloud)*(1-.6*fog.density);
+    const u=daylight(+date);dayLook(u,s.altitude,look);
+    const clear=weather.sun*(1-.65*fog.density),sunI=look.sun*clear,moonI=NIGHT_KEYS.moon*depth*(1-.5*weather.cloud)*(1-.6*fog.density);
     const toSun=smooth(day,.04,.3);
     lightDir.copy(moonDir).lerp(sunDir,toSun).normalize();lightMix.toSun=toSun;lightMix.ready=true;
     sun.position.copy(lightDir).multiplyScalar(900);sun.intensity=sunI+moonI*(1-toSun);
-    dayColour.setHSL(.1,.16+dark*.3,.94);sun.color.copy(moonColour).lerp(dayColour,toSun);
+    dayColour.fromArray(look.sunColour);sun.color.copy(moonColour).lerp(dayColour,toSun);
     // The fill: never black; deep blue by night.
-    ambient.intensity=lerp(NIGHT_LOOK.ambient_night,.22+.68+weather.cloud*.35,day); // Low navigation fill, not photometric evidence.
-    if(ambient.groundColor){ambient.color.copy(ambSkyNight).lerp(ambSkyDay,day);ambient.groundColor.copy(ambGroundNight).lerp(ambGroundDay,day);}
+    // (Cloud takes the sun and gives some of it back as fill, whiter than a clear sky's.) As the
+    // sun goes under, the fill falls to the twilight's before the night's own comes up.
+    const veil=1-clear,nightFill=lerp(NIGHT_KEYS.twilight,NIGHT_KEYS.fill,depth);
+    ambient.intensity=lerp(nightFill,look.fill+veil*.42,day);
+    if(ambient.groundColor){ambSkyDay.fromArray(look.sky).lerp(fogDay.setRGB(.86,.89,.92),veil*.8);ambient.color.copy(ambSkyNight).lerp(ambSkyDay,day);ambient.groundColor.copy(ambGroundNight).lerp(ambGroundDay,day);}
     const clouded=deck.update(now,{look:true,date,weather,sunDir,altitude:s.altitude,day});
-    domeMaterial.uniforms.night.value=smooth(-s.altitude,-.02,.22)*.97;
+    domeMaterial.uniforms.night.value=smooth(-s.altitude,.03,.24)*.97;
+    domeMaterial.uniforms.dusk.value=smooth(-s.altitude,-.045,.02)*(1-.5*weather.cloud)*.95;
+    domeMaterial.uniforms.toSun.value.set(sunDir.x,0,sunDir.z).normalize();
     starMaterial.uniforms.show.value=smooth(-s.altitude,.1,.3)*(1-weather.cloud*.92);
     if(stars.visible)placeStars(date);
-    if(scene.fog){fogDay.setHSL(.58,.12-.08*fog.density,.035+.69-weather.cloud*.12+.06*fog.density);scene.fog.color.copy(fogNight).lerp(fogDay,day);}
+    if(scene.fog){fogDay.fromArray(look.haze).lerp(fogGrey.setHSL(.58,.05,.7-weather.cloud*.1+.06*fog.density),Math.max(fog.density,weather.cloud*.85));scene.fog.color.copy(fogNight).lerp(fogDay,day);}
+    renderer.toneMappingExposure=lerp(NIGHT_KEYS.exposure,look.exposure,day);
     // The page's night: windows lit by the hour.
     const hour=+new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',hourCycle:'h23'}).format(date);
     if(night){night.night.value=smooth(-s.altitude,-.03,.12);night.lit.value=litShare(hour);}
     latest={...s,preset:observed?.preset||preset,weatherBasis:observed?'nws_station_observation':'user_selected_visual_preset_not_live_observation',
       observed:observed&&{station:observed.station,at:observed.observed,standsIn:observed.standsIn,text:observed.text},date:date.toISOString(),live:!override,
-      game:!override,day,fog:{density:+fog.density.toFixed(2),visibility_m:Number.isFinite(fog.visibility_m)?Math.round(fog.visibility_m):null,kind:fog.kind},wind:breeze,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value}};
+      game:!override,day,part:s.altitude>-.015?partAt(u):{name:'night',at:depth},daylight:u,fog:{density:+fog.density.toFixed(2),visibility_m:Number.isFinite(fog.visibility_m)?Math.round(fog.visibility_m):null,kind:fog.kind},wind:breeze,clouds:clouded&&{pattern:clouded.name,blend:clouded.blend},moon:moonShow,stars:starMaterial.uniforms.show.value,night:night&&{dark:night.night.value,lit:night.lit.value}};
     // The reflections taken again as the light changes (the day is short now), never per frame.
     if(now-lastCapture>=300000 || (Math.abs(day-capturedDay)>.06 && now-lastCapture>=4000)){lastCapture=now;capturedDay=day;
       const next=pmrem.fromScene(skyScene,0,.1,100000);scene.environment=next.texture;environment?.dispose();environment=next;}

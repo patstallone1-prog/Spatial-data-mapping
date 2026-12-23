@@ -57,6 +57,12 @@ def lint_owned(path: str) -> bool:
 
 RULES = [
     (["tools/build_city_interior_envelopes.mjs"], ["tests/city_interior_server.test.mjs"]),
+    # What the buildings hide, checked on the real page; the freeze report and Unreal's daylight.
+    (["tools/dev/sight_check.js"], ["tests/sight.test.mjs"]),
+    (["tools/unreal/freezes.py", "tools/unreal/freeze_walk.txt", "tools/unreal/install_runtime.py",
+      "tools/unreal/streaming_setup.py", "tools/unreal/build_hlods.py",
+      "unreal/Plugins/KerbsideWorld/Source/**", "docs/day-look.mjs", "docs/city/clock.mjs"],
+     ["tests/test_unreal_even_frames.py"]),
     # Checks run by hand on the real page: the rooms' trim, the walk through a door.
     (["tools/dev/room-trim/**"], ["tests/room_trim.test.mjs"]),
     (["tools/dev/door_walk_check.js"], ["tests/through_door.test.mjs"]),

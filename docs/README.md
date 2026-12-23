@@ -28,7 +28,7 @@ windows · 64 parking lanes and kerb lines · 65 garages, fences, courts, moves 
 87 island outlines · 88 fixes 11-30 · 91 camera rig, shadows, kerbs · 96 fixes 12-02 (plain camera, hill
 shops, door seams, Lombard poles) · 98 one island builder, the sidewalk by the houses, crowd
 clothing packs · 108 fences by property, signs that stand, recessed entries and garages ·
-152 every window's glass, frame and moulding · 111 no bare ground in the street, a height for every building, islands confirmed, signs on the walk, fog
+152 every window's glass, frame and moulding · 156 the light through the day and night · 157 even frames, what a stopped one was doing · 158 what the buildings hide is not drawn · 111 no bare ground in the street, a height for every building, islands confirmed, signs on the walk, fog
 and wind ·
 `nature-atlas-audit.md` ·
 `nature-ecotones-audit.md` · `tunnel-geometry.md` · `tunnel-ground-safety-audit.md`

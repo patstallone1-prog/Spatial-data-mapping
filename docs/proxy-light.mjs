@@ -49,6 +49,7 @@ export const PROXY = {
   albedo_gain: 1.0,           // the stand-in's colour to a surface's own (measured: see capture())
   march_steps: 112, march_even: 64, march_growth: 0.14,   // a texel a step for the first 64, then longer strides
   fade_per_s: 2.5,
+  late_s: 0.045,              // a frame later than this is given a rest from it
   tiles: 3,                   // the stand-in is drawn a ninth a frame (tiles x tiles), so no frame pays for all of it
   lamp_size: 512, lamp_reach_m: 17, lamp_peak: 0.7,    // a street lamp's pool: how far it reaches, how bright under it
   lamp_colour: [1.0, 0.84, 0.62], lamp_strength: 2.4,  // warm white; against the night's own light (1.5 barely showed)
@@ -226,6 +227,9 @@ export function createProxyLight({ THREE, renderer, scene, sun, ambient, uniform
     state.pending = { c: snapCentre(focus.x, focus.z, extent, P.size), extent, y: focus.y, tile: 0, t0: now, ms: 0 };
   }
   function captureTile() {
+    // (What is not ready to be drawn is left out and asked for -- docs/first-draw.mjs -- and this part
+    // taken again once it is.)
+    const first = globalThis.__kerbsideFirstDraw, left = first?.stats.skipped;
     const job = state.pending, t0 = performance.now(), c = job.c, half = job.extent / 2, N = Math.max(1, P.tiles | 0);
     const i = job.tile % N, j = Math.floor(job.tile / N), w = job.extent / N, px = P.size / N;
     above.left = -half + i * w; above.right = above.left + w; above.bottom = -half + j * w; above.top = above.bottom + w;
@@ -247,7 +251,8 @@ export function createProxyLight({ THREE, renderer, scene, sun, ambient, uniform
       U.k.value.w = 0; U.lamp.value.x = U.lamp.value.y = U.lamp.value.z = 0;
       if (night?.night) night.night.value = 0;
       renderer.setClearColor(0x000000, 0);
-      drawTo(capture, () => renderer.render(scene, above));
+      first?.begin();
+      try { drawTo(capture, () => renderer.render(scene, above)); } finally { first?.end(); }
     } finally {
       scene.background = background;
       if (fog) { if (fog.isFogExp2) fog.density = fogWas; else { fog.near = fogWas[0]; fog.far = fogWas[1]; } }
@@ -258,7 +263,9 @@ export function createProxyLight({ THREE, renderer, scene, sun, ambient, uniform
       for (const h of U.captureHooks || []) try { h.after?.(); } catch (error) { console.warn("kerbside: stand-in hook", error); }
       for (const o of hidden) o.visible = true;
     }
-    job.ms = Math.max(job.ms, performance.now() - t0); job.tile += 1;
+    job.ms = Math.max(job.ms, performance.now() - t0);
+    if (first && first.stats.skipped !== left && (job.again = (job.again || 0) + 1) < 6) { job.held = 0; return false; }
+    job.tile += 1;
     if (job.tile < N * N) return false;
     // The last part is in: the whole square is the new one.
     above.left = -half; above.right = half; above.bottom = -half; above.top = half; above.updateProjectionMatrix();
@@ -299,7 +306,10 @@ export function createProxyLight({ THREE, renderer, scene, sun, ambient, uniform
     U.lamp.value.set(P.lamp_colour[0] * lamp, P.lamp_colour[1] * lamp, P.lamp_colour[2] * lamp, P.dapple);
     if (!want) { state.pending = null; return false; }
     let drawn = false;
-    if (state.pending) { if (!captureTile()) return true; drawn = true; }
+    // (Not in a frame that follows a late one, two in a row at most: the square there is still good.)
+    if (state.pending && dt > P.late_s && (state.pending.waited = (state.pending.waited || 0) + 1) < 3) return false;
+    if (state.pending?.again && globalThis.__kerbsideFirstDraw?.waiting && (state.pending.held = (state.pending.held || 0) + 1) < 240) return false;
+    if (state.pending) { state.pending.waited = 0; if (!captureTile()) return true; drawn = true; }
     else {
       const extent = extentFor(dist, state.extent, P), since = now - state.captured;
       const off = Math.max(Math.abs(focus.x - state.cx), Math.abs(focus.z - state.cz), Math.abs(focus.y - state.yc) * 2);

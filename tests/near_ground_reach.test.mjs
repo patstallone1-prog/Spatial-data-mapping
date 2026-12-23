@@ -62,7 +62,7 @@ function cameraFor(pose) {
 }
 
 test("the ring is worked out each frame from the camera, before the frame is drawn", () => {
-  assert.match(M27, /NEAR_SURFACE\.follow\(camera,[^\n]*\n\s*renderer\.render\(scene, camera\)/);
+  assert.match(M27, /NEAR_SURFACE\.follow\(camera,[^\n]*\n(?:\s*(?:if \(!xrFrame\) kbSightStep|if \(kbSightOn|kbFirstDraw\?\.begin|FRAME_JOBS)[^\n]*\n){0,5}\s*(?:try \{ )?renderer\.render\(scene, camera\)/);
   assert.ok(N.reach.flat_deg <= 3, "the horizon in view takes the ring to the far plane");
   assert.ok(N.reach.most_m >= CITY_FAR_M, "out to the City's far plane");
   assert.ok(N.reach.most_m >= CITY_FOG_NEAR_M * 2, "the fade is deep in the haze");

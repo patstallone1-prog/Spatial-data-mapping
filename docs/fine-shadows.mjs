@@ -35,8 +35,9 @@ export const FINE = {
   sun_deg: 2,            // the sun has moved this far: drawn again (between, the map is warped)
   warp_from_deg: 0.01,   // the warp is on once the sun is this far from where the map was drawn
   refresh_ms: 6000,      // and this often when streets have arrived since
-  min_el_deg: 5,         // below this the sun's shadows are longer than the square: off
-  fade_el_deg: 9,        // full strength from here up
+  // (A person's shadow at 3 degrees is 32 m long: the evening's longest are the ones to see.)
+  min_el_deg: 2,         // below this the sun's shadows are longer than the square: off
+  fade_el_deg: 5,        // full strength from here up
   normal_m: 0.07,        // a surface is looked up this far off itself (against its own shadow)
   bias_m: 0.05,          // and this much nearer the sun
 };
