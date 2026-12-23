@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { GARAGE, garageFrame, onFrame, bayDepth, outsideOpening, inWallPlane, garageBay, quadNormal, inRing, separateBays, bayOutline, clearOfGarages, behindFront, DOOR_CLEAR_M } from "../docs/garage-openings.mjs";
+
+//: The tests that need three run where the exporter is installed (tools/unreal, npm install); CI has not got it.
+const skip = !existsSync(new URL("../tools/unreal/node_modules/three", import.meta.url));
 
 // A house 8 m wide (x) and 10 m deep (y, plan north), its street wall along y = 0 facing south.
 const ring = [[0, 0], [8, 0], [8, 10], [0, 10]];
@@ -100,8 +103,8 @@ test("the page draws every garage door from this frame, in the wall, and cuts it
   assert.ok(opens.includes("setBatchedHomeVisible(`garage:${") && !opens.includes("PlaneGeometry(door.w * 0.97"));
 });
 
-test("a house's rooms stay behind its garage door: what stood in the recess is cut away, and nothing else", async () => {
-  const THREE = await import("three").catch(() => import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)));
+test("a house's rooms stay behind its garage door: what stood in the recess is cut away, and nothing else", { skip }, async () => {
+  const THREE = await import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url));
   const f = garageFrame(record); f.base = 0.2;
   const area = (g, keep = () => true) => {
     const p = g.getAttribute("position"), at = (k) => new THREE.Vector3().fromBufferAttribute(p, g.index ? g.index.getX(k) : k), n = g.index ? g.index.count : p.count;
@@ -144,8 +147,8 @@ test("a garage door is one door from both sides, its panels proud of both, its s
   assert.match(page("25c-front-planters-and-garage-signs.js"), /-GARAGE_RECESS_M \+ 0\.022/);
 });
 
-test("a garage that gets no opening has no door either: two at one corner, only one has its garage", async () => {
-  const THREE = await import("three").catch(() => import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)));
+test("a garage that gets no opening has no door either: two at one corner, only one has its garage", { skip }, async () => {
+  const THREE = await import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url));
   const G = await import(new URL("../docs/garage-openings.mjs", import.meta.url));
   const source = readFileSync(new URL("../src/smc/renderer/page/module/12-what-a-roof-is-made.js", import.meta.url), "utf8");
   const from = source.indexOf("const garageCutStats = "), to = source.indexOf("//: The garage behind an opening:");

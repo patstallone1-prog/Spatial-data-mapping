@@ -3,9 +3,11 @@
 // exporter runs as it is loaded, so its functions are taken from its text.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+//: The tests that need three run where the exporter is installed (tools/unreal, npm install); CI has not got it.
+const skip = !existsSync(new URL("../tools/unreal/node_modules/three", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const TILES = read("tools/unreal/export_tiles.mjs"), M19 = read("src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js");
 const M25 = read("src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js");
@@ -35,7 +37,7 @@ test("the advertising is asked for though nothing is drawn", () => {
   assert.equal(asked, 1);
 });
 
-test("chain link is laid by its place in the world, eight diamonds to a tile", () => {
+test("chain link is laid by its place in the world, eight diamonds to a tile", { skip }, () => {
   const THREE = createRequire(new URL("../tools/unreal/package.json", import.meta.url))("three");
   const wireUv = Function("THREE_REAL", "WIRE_TILE_M", `${taken(TILES, "export function wireUv")}; return wireUv;`)(THREE, 8 / 14.142);
   const g = new THREE.BufferGeometry();
