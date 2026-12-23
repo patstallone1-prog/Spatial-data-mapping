@@ -145,8 +145,8 @@ def tell(report: dict) -> str:
     return "\n".join(lines)
 
 
-def walk(project: Path, engine: Path, out: Path, tour: Path, level: str | None, extra: list[str]) -> Path:
-    from launch_macos import launch_command
+def walk(project: Path, engine: Path, out: Path, tour: Path, level: str | None, extra: list[str], xcode: Path | None = None, cache: Path | None = None) -> Path:
+    from launch_macos import cache_arguments, launch_command
     trace = out / "walk.utrace"
     out.mkdir(parents=True, exist_ok=True)
     command = launch_command(project, engine, out / "walk.log", [
@@ -154,14 +154,21 @@ def walk(project: Path, engine: Path, out: Path, tour: Path, level: str | None, 
         "-trace=cpu,gpu,frame,bookmark,loadtime,log", "-statnamedevents", f"-tracefile={trace}", *extra])
     if level:
         command.insert(2, level)
-    subprocess.run(command, check=False, env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if cache:
+        command += cache_arguments(cache)
+    # (Unattended: with no Xcode found it put up a box on a screen nobody was at, and waited on it.)
+    command.append("-unattended")
+    env = dict(os.environ)
+    if xcode:
+        env["DEVELOPER_DIR"] = str(xcode / "Contents/Developer")
+    subprocess.run(command, check=False, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if not trace.is_file():
         raise SystemExit(f"No trace was written; see {out / 'walk.log'}")
     return trace
 
 
 def main() -> int:
-    from engine_paths import DEFAULT_PROJECT, engines
+    from engine_paths import DEFAULT_PROJECT, engines, find_xcode
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["walk", "read"])
     parser.add_argument("trace", type=Path, nargs="?")
@@ -172,11 +179,13 @@ def main() -> int:
     parser.add_argument("--most", type=int, default=24, help="how many of the worst stops to look into")
     parser.add_argument("--project", type=Path, default=DEFAULT_PROJECT)
     parser.add_argument("--engine", type=Path, default=None)
+    parser.add_argument("--xcode", type=Path, default=None, help="found by engine_paths.py when left out")
+    parser.add_argument("--cache", type=Path, default=None, help="where Unreal keeps what it has worked out")
     parser.add_argument("extra", nargs="*", help="after --, more for Unreal")
     args = parser.parse_args()
     engine = args.engine or engines()[0][1]
     out = args.out.resolve()
-    trace = walk(args.project, engine, out, args.tour.resolve(), args.level, args.extra) if args.what == "walk" else args.trace.resolve()
+    trace = walk(args.project, engine, out, args.tour.resolve(), args.level, args.extra, args.xcode or find_xcode(), args.cache) if args.what == "walk" else args.trace.resolve()
     print(tell(read(engine, trace, out, args.stop_ms, args.most)))
     return 0
 
