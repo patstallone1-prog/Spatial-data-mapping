@@ -272,6 +272,12 @@ function cityAreaStep() {
 //: and only of an edge with more of the area past it; built round where you will be, led along
 //: the way you are going, and slid to lie inside the area.
 const cityWindowState = { at: 0, lon: null, lat: null, t: 0, margin: null, asked: 0, last: null, heapAsked: 0, km2: 0, perKm2: 0, side: null };
+//: The walker about to be put at (x, z), not walking there (home, a hospital, a courthouse): no way of
+//: going to be read from it. Put 26 m off to their own door as the city opened, they were taken to be
+//: driving, and a second window was built ahead of them with the first hardly up (2026-12-22).
+function cityWalkerJumps(x, z) {
+  if (Math.hypot(x - avatar.position.x, z - avatar.position.z) > 5) cityWindowState.lon = null;
+}
 //: The side of the next window (m): the full CITY_AREA.windowM, or less where the heap has not
 //: room for a window of what the last one cost a km² beside the one you are in (two are held while
 //: one is swapped for the next), down to windowMinM.
@@ -837,6 +843,7 @@ function setAppMode(mode, chosen = false) {
         avatar.position.y = y;
       },
       moveAvatarTo: (x, z, keepHeight = false) => {
+        cityWalkerJumps(x, z);
         avatar.position.x = x; avatar.position.z = z;
         if (!keepHeight) avatar.position.y = AVATAR_STAND_Y + walkerGroundAt(x, z, walkerFeetY());
         else avatar.position.y = AVATAR_STAND_Y + walkerGroundAt(x, z);
@@ -987,6 +994,7 @@ function setAppMode(mode, chosen = false) {
       // ``yaw``: the way the walker is to face (its rotation: atan2 of the way it walks). The view
       // is put behind it looking the same way (the view's yaw is half a turn from the body's).
       placeAvatar: (x, y, z, yaw = null) => {
+        cityWalkerJumps(x, z);
         avatar.position.set(x, y + AVATAR_STAND_Y, z);
         if (yaw !== null) { avatar.rotation.y = yaw; state.yaw = yaw + Math.PI; }
         state.target.copy(avatar.position); placeCamera();
