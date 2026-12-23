@@ -4,10 +4,11 @@ Before, the city map was one level: every tile's every mesh, collider and grass 
 once, near or not. A World Partition map loads the squares round the player (its runtime grid) in
 full and draws one stand-in (HLOD) of the rest, built offline from the same meshes and always there:
 
-* ground   -> HL_KerbsideGround, Instancing: the far ground is the ground meshes themselves
-  (Nanite), still reading the ground RVT, so roads do not change colour where streaming ends;
-* buildings and structures -> HL_KerbsideBuildings, MeshApproximate: one small merged shell per
-  square with its colours baked into one picture;
+* ground   -> HL_KerbsideGround, UKerbsideFarGroundBuilder: a square's ground in one trimmed mesh,
+  still reading the ground RVT, so roads do not change colour where streaming ends, and with nothing
+  to collide with (the ground meshes themselves brought every kerb's collision with them);
+* buildings and structures -> HL_KerbsideBuildings, UKerbsideFarBuilder: one small merged shell per
+  square in each surface's mean colour (KerbsideFar.cpp), no picture, its panes lit at night;
 * trees    -> HL_KerbsideTrees, Instancing;
 * paint, furniture, fences, rooms and grass have no stand-in: near detail only.
 
@@ -32,19 +33,23 @@ except ImportError:          # the planning functions also run (and are tested) 
     unreal = None
 
 FOLDER = "/Game/KerbsideRuntime/HLOD"
-#: HLOD layer name -> its builder (unreal.HLODLayerType member).
-LAYERS = {"ground": ("HL_KerbsideGround", "INSTANCING"),
-          "buildings": ("HL_KerbsideBuildings", "MESH_APPROXIMATE"),
+#: HLOD layer name -> its builder: an unreal.HLODLayerType member, or a class of the plugin's own.
+#: (Unreal's Mesh Approximate is built for Windows alone: on a Mac it stops the build.)
+LAYERS = {"ground": ("HL_KerbsideGround", "KerbsideFarGroundBuilder"),
+          "buildings": ("HL_KerbsideBuildings", "KerbsideFarBuilder"),
           "trees": ("HL_KerbsideTrees", "INSTANCING")}
 #: The city in full: squares of the exporter's own (cells.mjs CELL_M), read in when they come within
 #: NEAR_CM of the player. Past it a pixel of the app's window is a quarter of a metre and more.
 CELL_CM = 12500
 NEAR_CM = 20000
-#: The far buildings: what a pixel at NEAR_CM can show, and no more. Voxels of 60 cm, a face kept
-#: where leaving it out would move the wall by 25 cm; one picture a square, 1024 on a side.
-FAR_SHELL = {"approximation_accuracy": .6, "geometric_deviation": .25, "clamp_voxel_dimension": 512,
-             "support_ray_tracing": False, "allow_distance_field": False}
-FAR_PICTURE_PX = 1024
+#: The far buildings' material (KerbsideFar.cpp MaterialPath): the corners' colours, and by night the
+#: panes -- corners with no alpha -- lit in some rooms and not in others.
+FAR_MATERIAL = "M_KerbsideFar"
+FAR_ROOM_CM = 240
+FAR_LIT = 0.38
+FAR_NIGHT = f"""float3 cell = floor(P / {FAR_ROOM_CM:.1f} + 0.01);
+float room = frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+return (1.0 - Pane) * Night * step(room, {FAR_LIT}) * float3(1.0, 0.70, 0.40) * (0.45 + room);"""
 #: Actor labels the importer gives what stands in one place (setup_world, foliage_setup).
 STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots )?-?\d+,-?\d+")
 
@@ -94,6 +99,7 @@ def new_level(levels, path: str) -> bool:
 
 def ensure_layers() -> dict:
     tools = unreal.AssetToolsHelpers.get_asset_tools()
+    far_material()
     made = {}
     for kind, (name, builder) in LAYERS.items():
         path = f"{FOLDER}/{name}"
@@ -104,36 +110,48 @@ def ensure_layers() -> dict:
             if layer is None:
                 raise RuntimeError(f"Could not create HLOD layer {path}")
         try:
-            layer.set_editor_property("layer_type", getattr(unreal.HLODLayerType, builder))
+            own = not builder.isupper()
+            layer.set_editor_property("layer_type", unreal.HLODLayerType.CUSTOM if own else getattr(unreal.HLODLayerType, builder))
+            if own:
+                layer.set_editor_property("hlod_builder_class", getattr(unreal, builder).static_class())
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
         layer.set_editor_property("is_spatially_loaded", False)
         layer.set_editor_property("parent_layer", None)
-        if builder == "MESH_APPROXIMATE":
-            shape_far(layer)
         made[kind] = layer
     for layer in made.values():
         unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
     return made
 
 
-def shape_far(layer) -> None:
-    """A far square's shell and its one picture, as FAR_SHELL says."""
-    settings = layer.get_editor_property("hlod_builder_settings")
-    shell = settings.get_editor_property("mesh_approximation_settings")
-    for name, value in FAR_SHELL.items():
-        shell.set_editor_property(name, value)
-    picture = shell.get_editor_property("material_settings")
-    # (Unreal's own enum repeats its name in its members', and which part Python drops differs by version.)
-    one_size = next(m for m in dir(unreal.TextureSizingType) if m.endswith("USE_SINGLE_TEXTURE_SIZE"))
-    picture.set_editor_property("texture_sizing_type", getattr(unreal.TextureSizingType, one_size))
-    picture.set_editor_property("texture_size", unreal.IntPoint(FAR_PICTURE_PX, FAR_PICTURE_PX))
-    # (Its colour is all that reads at that distance: no pictures of its bumps, shine or metal.)
-    for name in ("normal_map", "metallic_map", "roughness_map", "specular_map", "ambient_occlusion_map"):
-        picture.set_editor_property(name, False)
-    shell.set_editor_property("material_settings", picture)
-    settings.set_editor_property("mesh_approximation_settings", shell)
+def far_material():
+    """What every far building wears: made once."""
+    path = f"{FOLDER}/{FAR_MATERIAL}"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    import skins
+    from live_city_setup import _to_the_eye
+    from surfaces_setup import night_input
+    lib = unreal.MaterialEditingLibrary
+    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(FAR_MATERIAL, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("used_with_nanite", True)
+    material.set_editor_property("two_sided", True)
+    colour = lib.create_material_expression(material, unreal.MaterialExpressionVertexColor, -700, 0)
+    rough = lib.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 200)
+    rough.set_editor_property("r", 0.8)
+    if not (lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            and lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)):
+        raise RuntimeError(f"{FAR_MATERIAL}: its colour did not connect")
+    lit = skins.custom(material, FAR_NIGHT, ["Pane", "Night", "P"], returns="3", at=(-300, 400), description="Kerbside far panes by night")
+    place = lib.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -700, 600)
+    for source, pin, key in ((colour, "A", "Pane"), (night_input(material, -700, 450), "", "Night"), (place, "", "P")):
+        if not lib.connect_material_expressions(source, pin, lit, key):
+            raise RuntimeError(f"{FAR_MATERIAL}: {key} did not connect")
+    lib.connect_material_property(_to_the_eye(material, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return material
 
 
 class Streaming:

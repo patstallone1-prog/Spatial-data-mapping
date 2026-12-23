@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
@@ -384,6 +385,21 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
     TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
     TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideFarShell, "Kerbside.World.FarShell",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideFarShell::RunTest(const FString& Parameters)
+{
+    // A square of houses 125 m by 125 m by 15 m: what is left out is what a pixel at 200 m cannot show.
+    const FBox Square(FVector::ZeroVector, FVector(12500.0, 12500.0, 1500.0));
+    const float Trim = UKerbsideFarBuilder::TrimFor(Square, 1e12);
+    TestNearlyEqual(TEXT("Twenty centimetres of it"), Trim * .01f * FMath::Sqrt(2.f * (12500.f * 12500.f + 2.f * 12500.f * 1500.f)), 20.f, .01f);
+    TestTrue(TEXT("More of a smaller thing's size"), UKerbsideFarBuilder::TrimFor(Square, 1e6) > Trim);
+    TestTrue(TEXT("No sashes"), UKerbsideFarBuilder::TooFine(TEXT("window_frame")));
+    TestFalse(TEXT("But panes"), UKerbsideFarBuilder::TooFine(TEXT("window")));
+    TestEqual(TEXT("A pane is marked for the night"), UKerbsideFarBuilder::Pane.A, 0.f);
     return true;
 }
 

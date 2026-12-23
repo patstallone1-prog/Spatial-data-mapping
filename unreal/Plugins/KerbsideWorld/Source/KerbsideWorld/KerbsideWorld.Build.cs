@@ -16,10 +16,11 @@ public class KerbsideWorld : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
         // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.
         PrivateDependencyModuleNames.Add("Water");
-        // The street lines' ribbons, baked in the editor (AKerbsideStreetLines).
+        // The street lines' ribbons and the far city's shells, made in the editor (AKerbsideStreetLines,
+        // UKerbsideFarBuilder).
         if (Target.bBuildEditor)
         {
-            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
+            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription", "ImageCore" });
         }
     }
 }
