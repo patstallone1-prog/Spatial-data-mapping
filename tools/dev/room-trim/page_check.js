@@ -28,7 +28,7 @@ const note = (r, f, extra) => { spots.push({ name: r.name, x: +(f.x - f.nx * 1.6
 const headsNear = (x, z, reach) => surfaces("over_doorway").map((o) => { const w = o.getWorldPosition(new V3()), u = new V3(1, 0, 0).transformDirection(o.matrixWorld); return { o, x: w.x, z: w.z, floor: w.y - o.geometry.parameters.height / 2 - 2.1, ux: u.x, uz: u.z, d: Math.hypot(w.x - x, w.z - z) }; }).filter((h) => h.d < reach).sort((a, b) => a.d - b.d);
 // Homes and shops with their own rooms: the nearest interior to their front, two of its doorways.
 const own = async (test, n = 1) => {
-  for (const pl of c.district.places.filter((p) => (p.front || p.door) && test(p)).slice(0, 40)) {
+  for (const pl of c.district.places.filter((p) => (p.front || p.door) && test(p)).slice(0, 8)) {
     if (n < 1) break; const f = pl.front || pl.door; await travel(f, 6000); const fitted = c.physics.enterFitted(pl.id) ? pl.id : null; await kb.sleep(fitted ? 8000 : 4000);
     const H = headsNear(P.x, P.z, 14); if (H.length < 2) continue; n -= 1;
     const r = { name: pl.name, id: pl.id, fitted, pics: [], draws: [], at: [], heads: H.length, cost: cost(H[0].o) }; for (const h of H.slice(0, 2)) await doorway(r, h);
