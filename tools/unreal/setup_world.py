@@ -74,7 +74,7 @@ def archetype(surface: str) -> dict:
 
 
 #: Surfaces drawn from a model rather than built by the page: their fine detail Unreal welds.
-MODEL_SURFACE = re.compile(r"^(furniture:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|vehicle|car:)")
+MODEL_SURFACE = re.compile(r"^(furniture:|hero:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|vehicle|car:)")
 
 
 def blocks(surface: str) -> bool:
@@ -451,7 +451,10 @@ def main() -> None:
     page = ROOT / "docs" / "app-model.html" if region == "sf-corridor" else ROOT / "docs/app-regions" / region / "app-model.html"
     # A local export must match this checkout's page. A downloaded world is checked file by file
     # against the hashes Kerbside published for it instead: the plugin carries no page.
-    if not fetched and hashlib.sha256(page.read_bytes()).hexdigest() != manifest["renderer_sha256"]:
+    # (KERBSIDE_EXPORTED_PAGE=<its sha256>: said by whoever knows that the page has moved on since
+    # this export and that its tiles still stand -- another part of the city changed, not these.)
+    known = os.environ.get("KERBSIDE_EXPORTED_PAGE", "")
+    if not fetched and manifest["renderer_sha256"] not in (known, hashlib.sha256(page.read_bytes()).hexdigest()):
         raise ValueError("Renderer changed after tile export; re-export before importing")
     tiles = phase_tiles(manifest, phase, os.environ.get("KERBSIDE_TILES"))
     opening = phase in ("tiles", "finish")

@@ -53,15 +53,17 @@ def _ground_surface(a: dict, b: dict, name: str) -> dict:
     return out
 
 
-def merge_manifests(manifests: list[dict]) -> dict:
-    """The one manifest: tiles in order, each once; surfaces' triangles and the rooms' counts summed."""
+def merge_manifests(manifests: list[dict], across_pages: bool = False) -> dict:
+    """The one manifest: tiles in order, each once; surfaces' triangles and the rooms' counts summed.
+    ``across_pages``: the batches may be of different pages (tiles added at the city's edge after the
+    page moved on); the first's page is the one named, and every page is listed under ``pages``."""
     if not manifests:
         raise ValueError("no exports to merge")
     first = manifests[0]
     for m in manifests[1:]:
         if m["frame"] != first["frame"]:
             raise ValueError("batches are in different frames")
-        if m["renderer_sha256"] != first["renderer_sha256"]:
+        if m["renderer_sha256"] != first["renderer_sha256"] and not across_pages:
             raise ValueError("batches were exported from different pages; export them again from one")
         if m.get("region") != first.get("region") or m.get("tile_m") != first.get("tile_m"):
             raise ValueError("batches are of different regions or tile sizes")
@@ -114,7 +116,21 @@ def merge_manifests(manifests: list[dict]) -> dict:
                 mine = ground["surfaces"].get(name)
                 ground["surfaces"][name] = entry if mine is None else _ground_surface(mine, entry, name)
     out["merged_from"] = len(manifests)
+    if across_pages:
+        out["pages"] = list(dict.fromkeys(m["renderer_sha256"] for m in manifests))
     return out
+
+
+def add_tiles(city: Path, more: Path, keys: set[str], out: Path) -> dict:
+    """``city``'s export with the tiles ``keys`` ("ix:iz") of a later one, ``more``, laid beside its
+    own, and ``more``'s water, which must be traced over both (export_tiles.mjs --water-over)."""
+    made = json.loads((more / "manifest.json").read_text())
+    had = {f"{t['ix']}:{t['iz']}" for t in made["tiles"]}
+    if keys - had:
+        raise ValueError(f"not in {more}: {sorted(keys - had)}")
+    if not made.get("water"):
+        raise ValueError(f"{more} has no water")
+    return merge([city, more], out, across_pages=True, keys=keys, water_of=more)
 
 
 def _place(source: Path, target: Path) -> None:
@@ -127,10 +143,14 @@ def _place(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
-def merge(exports: list[Path], out: Path) -> dict:
-    """Write the merged export to ``out``; returns its manifest. Every file is checked by its hash."""
+def merge(exports: list[Path], out: Path, across_pages: bool = False, keys: set[str] | None = None, water_of: Path | None = None) -> dict:
+    """Write the merged export to ``out``; returns its manifest. Every file is checked by its hash.
+    ``keys``: the tiles ("ix:iz") taken from the exports after the first (all of them)."""
     manifests = [json.loads((d / "manifest.json").read_text()) for d in exports]
-    merged = merge_manifests(manifests)
+    if keys is not None:
+        for m in manifests[1:]:
+            m["tiles"] = [t for t in m["tiles"] if f"{t['ix']}:{t['iz']}" in keys]
+    merged = merge_manifests(manifests, across_pages)
     owner = {}
     for d, m in zip(exports, manifests):
         for t in m["tiles"]:
@@ -147,6 +167,9 @@ def merge(exports: list[Path], out: Path) -> dict:
     for name in ("lanes.json", "page.mjs"):
         if (exports[0] / name).exists():
             _place(exports[0] / name, out / name)
+    if water_of:
+        merged["water"] = json.loads((water_of / "manifest.json").read_text())["water"]
+        _place(water_of / merged["water"]["file"], out / merged["water"]["file"])
     (out / "manifest.json").write_text(json.dumps(merged, indent=1))
     return merged
 
@@ -155,8 +178,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("exports", nargs="+", type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--add-tiles", help="x:z;x:z -- lay these tiles of the second export beside the first's own, though the page has moved on between them")
     args = ap.parse_args()
-    m = merge(args.exports, args.out)
+    if args.add_tiles:
+        if len(args.exports) != 2:
+            ap.error("--add-tiles takes the city's export and the later one")
+        m = add_tiles(*args.exports, set(args.add_tiles.split(";")), args.out)
+    else:
+        m = merge(args.exports, args.out)
     print(f"{len(m['tiles'])} tiles from {len(args.exports)} exports -> {args.out}")
 
 

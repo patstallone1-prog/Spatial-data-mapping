@@ -1,0 +1,1218 @@
+{
+"schema": "kerbside.heroes_to_come/1",
+"about": "The Bay Area landmarks of the owner's Spawn world not stood in Kerbside yet (docs/162-hero-buildings.md): id, name, lat, lon. Converted the same way: tools/spawn-kit/landmark.mjs, place_heroes.py.",
+"heroes": [
+[
+"sfhotaling",
+"Hotaling Building, San Francisco",
+37.79645,
+-122.40278
+],
+[
+"sfhaslett",
+"Haslett Warehouse, San Francisco",
+37.80756,
+-122.42032
+],
+[
+"sfarmory",
+"San Francisco Armory",
+37.76785,
+-122.42013
+],
+[
+"goldengatetheatre",
+"Golden Gate Theatre, San Francisco",
+37.78237,
+-122.41073
+],
+[
+"lottasfountain",
+"Lotta's Fountain, San Francisco",
+37.78794,
+-122.40331
+],
+[
+"sfoldstmary",
+"Old Saint Mary's Cathedral, San Francisco",
+37.79263,
+-122.40576
+],
+[
+"sfsingchong",
+"Sing Chong Building, San Francisco",
+37.79256,
+-122.40604
+],
+[
+"sfsingfat",
+"Sing Fat Building, San Francisco",
+37.79233,
+-122.40601
+],
+[
+"sfcourtappeals",
+"James R. Browning United States Courthouse, San Francisco",
+37.77973,
+-122.41134
+],
+[
+"sfgearytheater",
+"Geary Theater, San Francisco",
+37.78701,
+-122.41029
+],
+[
+"sfoldmint",
+"Old San Francisco Mint",
+37.78273,
+-122.40723
+],
+[
+"rinconannex",
+"Rincon Annex, San Francisco",
+37.7925,
+-122.39315
+],
+[
+"sfcarousel",
+"Carousel of Golden Gate Park, San Francisco",
+37.76791,
+-122.45803
+],
+[
+"sfsharon",
+"Sharon Building, Golden Gate Park",
+37.76832,
+-122.45815
+],
+[
+"sfbeachchalet",
+"Beach Chalet, San Francisco",
+37.76946,
+-122.51021
+],
+[
+"sfp35",
+"Pier 35, San Francisco",
+37.8072,
+-122.40627
+],
+[
+"sfp33",
+"Pier 33, San Francisco",
+37.8067,
+-122.40528
+],
+[
+"sfp29",
+"Pier 29 and Pier 31, San Francisco",
+37.80571,
+-122.40364
+],
+[
+"sfp19",
+"Pier 19 and Pier 23, San Francisco",
+37.80269,
+-122.40037
+],
+[
+"sfp17",
+"Pier 17, San Francisco",
+37.80157,
+-122.39918
+],
+[
+"sfp9",
+"Pier 9, San Francisco",
+37.80001,
+-122.39797
+],
+[
+"sfp5",
+"Pier 5, San Francisco",
+37.79828,
+-122.39642
+],
+[
+"sfp3",
+"Pier 3, San Francisco",
+37.79751,
+-122.39574
+],
+[
+"sfp1",
+"Pier 1, San Francisco",
+37.79683,
+-122.39511
+],
+[
+"sfdavieshall",
+"Louise M. Davies Symphony Hall, San Francisco",
+37.77765,
+-122.42055
+],
+[
+"schooneralma",
+"Scow Schooner Alma, San Francisco",
+37.81036,
+-122.42279
+],
+[
+"hallidiebuilding",
+"Hallidie Building, San Francisco",
+37.79001,
+-122.40301
+],
+[
+"audiffredbuilding",
+"Audiffred Building, San Francisco",
+37.79345,
+-122.39261
+],
+[
+"sfmarket245",
+"245 Market Street, San Francisco",
+37.79266,
+-122.39685
+],
+[
+"sfmarket215",
+"215 Market Street, San Francisco",
+37.79266,
+-122.39685
+],
+[
+"sfpier39",
+"Pier 39, San Francisco",
+37.8095,
+-122.4103
+],
+[
+"sfpier39b",
+"The promenade of Pier 39, San Francisco",
+37.8095,
+-122.4103
+],
+[
+"sfpier39c",
+"The far end of Pier 39, San Francisco",
+37.8095,
+-122.4103
+],
+[
+"sfstfrancis",
+"St. Francis Hotel, San Francisco",
+37.78782,
+-122.40846
+],
+[
+"sfmills",
+"Mills Building, San Francisco",
+37.79131,
+-122.40235
+],
+[
+"sfbankofitaly",
+"Bank of Italy Building, San Francisco",
+37.79454,
+-122.40301
+],
+[
+"sfcablecarbarn",
+"Cable Car Museum, San Francisco",
+37.79455,
+-122.41181
+],
+[
+"sfportalspast",
+"Portals of the Past, San Francisco",
+37.77077,
+-122.48249
+],
+[
+"sfhibernia",
+"Hibernia Bank Building, San Francisco",
+37.7812,
+-122.4123
+],
+[
+"sfmissionhigh",
+"Mission High School, San Francisco",
+37.76152,
+-122.427
+],
+[
+"sfcolumbarium",
+"San Francisco Columbarium",
+37.78066,
+-122.45708
+],
+[
+"sfhobart",
+"Hobart Building, San Francisco",
+37.78934,
+-122.40162
+],
+[
+"sf450sutter",
+"450 Sutter Street, San Francisco",
+37.78943,
+-122.40783
+],
+[
+"sfcurran",
+"Curran Theatre, San Francisco",
+37.78697,
+-122.41063
+],
+[
+"sfasianart",
+"Asian Art Museum, San Francisco",
+37.78021,
+-122.41658
+],
+[
+"sfdavidsoncross",
+"Mount Davidson Cross, San Francisco",
+37.73834,
+-122.45477
+],
+[
+"sffederalreserve",
+"Old Federal Reserve Bank, San Francisco",
+37.79427,
+-122.40119
+],
+[
+"sfmint",
+"San Francisco Mint",
+37.77013,
+-122.4274
+],
+[
+"sfstjoseph",
+"St. Joseph's Church, San Francisco",
+37.77378,
+-122.41453
+],
+[
+"sfbillgraham",
+"Bill Graham Civic Auditorium, San Francisco",
+37.77839,
+-122.4174
+],
+[
+"sffederal50",
+"Federal Building, 50 United Nations Plaza, San Francisco",
+37.78013,
+-122.41442
+],
+[
+"sfrusticbridge",
+"Rustic Bridge, Blue Heron Lake, San Francisco",
+37.76794,
+-122.47644
+],
+[
+"sfwharfsign",
+"Fisherman's Wharf sign, San Francisco",
+37.80833,
+-122.41572
+],
+[
+"sfpeacepagoda",
+"San Francisco Peace Pagoda",
+37.78507,
+-122.42985
+],
+[
+"sfteagarden",
+"Japanese Tea Garden, San Francisco",
+37.77011,
+-122.4704
+],
+[
+"sfcliffhouse",
+"Cliff House, San Francisco",
+37.77846,
+-122.51386
+],
+[
+"sutrobaths",
+"Sutro Baths, San Francisco",
+37.7801,
+-122.5137
+],
+[
+"sfmurphymill",
+"Murphy Windmill, San Francisco",
+37.765,
+-122.5087
+],
+[
+"sfdutchmill",
+"Dutch Windmill, San Francisco",
+37.77044,
+-122.50941
+],
+[
+"sfopera",
+"War Memorial Opera House, San Francisco",
+37.77865,
+-122.42036
+],
+[
+"sfveterans",
+"War Memorial Veterans Building, San Francisco",
+37.7796,
+-122.42057
+],
+[
+"sfpeterpaul",
+"Saints Peter and Paul Church, San Francisco",
+37.80138,
+-122.41018
+],
+[
+"sfsentinel",
+"Sentinel Building, San Francisco",
+37.79654,
+-122.40501
+],
+[
+"sfstmary",
+"Cathedral of Saint Mary of the Assumption, San Francisco",
+37.78423,
+-122.42539
+],
+[
+"sfcliffrow26",
+"White house on the cliff, Sea Cliff, San Francisco",
+37.78691,
+-122.49253
+],
+[
+"marincivic",
+"Marin County Civic Center",
+37.998,
+-122.531
+],
+[
+"goldengate",
+"Golden Gate Bridge",
+37.81976,
+-122.47856
+],
+[
+"rainbowtunnel",
+"Rainbow Tunnel",
+37.84322,
+-122.48574
+],
+[
+"rainbowtunnelnorth",
+"Rainbow Tunnel, north end",
+37.84593,
+-122.48645
+],
+[
+"deweymonument",
+"Dewey Monument, San Francisco",
+37.78793,
+-122.40752
+],
+[
+"fortpoint",
+"Fort Point, San Francisco",
+37.81055,
+-122.47708
+],
+[
+"fortpointwall",
+"The sea wall of Fort Point, San Francisco",
+37.81055,
+-122.47708
+],
+[
+"sfcliffrow09",
+"Yellow house on the cliff, Sea Cliff, San Francisco",
+37.78898,
+-122.48728
+],
+[
+"sfcliffrow02",
+"House on the cliff, Sea Cliff (2)",
+37.78986,
+-122.48582
+],
+[
+"bonitabridge",
+"Point Bonita Suspension Bridge",
+37.81588,
+-122.52905
+],
+[
+"pointbonita",
+"Point Bonita Lighthouse",
+37.8156,
+-122.52965
+],
+[
+"legionhonor",
+"California Palace of the Legion of Honor",
+37.78464,
+-122.50061
+],
+[
+"palacehotelsf",
+"Palace Hotel, San Francisco",
+37.78822,
+-122.40163
+],
+[
+"sfseacliffshingle",
+"Alfred G. Hanson Residence, Sea Cliff",
+37.78699,
+-122.48717
+],
+[
+"sfcliffrow03",
+"House on the cliff, Sea Cliff (3)",
+37.78971,
+-122.48593
+],
+[
+"sfcliffrow08",
+"Grey house on the cliff, Sea Cliff",
+37.789,
+-122.48716
+],
+[
+"sfcliffrow07",
+"House on the cliff, Sea Cliff, San Francisco",
+37.78906,
+-122.48699
+],
+[
+"sfcliffrow11",
+"House on the cliff, Sea Cliff (11)",
+37.7889,
+-122.48761
+],
+[
+"spreckelstemple",
+"Spreckels Temple of Music, San Francisco",
+37.76991,
+-122.46851
+],
+[
+"westinstfrancis",
+"The Westin St. Francis, San Francisco",
+37.78782,
+-122.40845
+],
+[
+"sffairmont",
+"Fairmont San Francisco",
+37.79237,
+-122.41065
+],
+[
+"dunsmuirhellman",
+"Dunsmuir House",
+37.74297,
+-122.14112
+],
+[
+"salesforcepark",
+"Salesforce Park",
+37.78905,
+-122.3969
+],
+[
+"salesforcesf",
+"Salesforce Tower",
+37.78978,
+-122.39693
+],
+[
+"fremont181",
+"181 Fremont",
+37.78976,
+-122.39534
+],
+[
+"transamerica",
+"Transamerica Pyramid",
+37.79517,
+-122.40279
+],
+[
+"coit",
+"Coit Tower",
+37.80237,
+-122.40583
+],
+[
+"sfdarkpassage",
+"Malloch Building, Telegraph Hill",
+37.8018,
+-122.40448
+],
+[
+"palacefinearts",
+"Palace of Fine Arts",
+37.80292,
+-122.4484
+],
+[
+"calacademy",
+"California Academy of Sciences",
+37.76986,
+-122.46609
+],
+[
+"deyoung",
+"de Young Museum",
+37.7715,
+-122.4687
+],
+[
+"ferrybuilding",
+"San Francisco Ferry Building",
+37.79552,
+-122.39347
+],
+[
+"cowpalace",
+"Cow Palace",
+37.70675,
+-122.41862
+],
+[
+"foxoakland",
+"Fox Oakland Theatre",
+37.808,
+-122.2701
+],
+[
+"oaklandauditorium",
+"Oakland Auditorium",
+37.79758,
+-122.26157
+],
+[
+"cathedralbuilding",
+"Cathedral Building, Oakland",
+37.8062,
+-122.27025
+],
+[
+"alamedatheatre",
+"Alameda Theatre",
+37.7648,
+-122.2432
+],
+[
+"lakemerrittpergola",
+"Pergola at Lake Merritt, Oakland",
+37.80854,
+-122.24972
+],
+[
+"angelislandbarracks",
+"Angel Island Immigration Station, Detention Barracks",
+37.86931,
+-122.42637
+],
+[
+"angelislandhospital",
+"Angel Island Immigration Station, Hospital",
+37.86987,
+-122.42549
+],
+[
+"angelislandpower",
+"Angel Island Immigration Station, Power House",
+37.87016,
+-122.42705
+],
+[
+"maybeckchurch",
+"First Church of Christ, Scientist, Berkeley",
+37.86576,
+-122.25586
+],
+[
+"chapelofthechimes",
+"Chapel of the Chimes, Oakland",
+37.83175,
+-122.24595
+],
+[
+"oaklandmuseum",
+"Oakland Museum of California",
+37.7986,
+-122.2632
+],
+[
+"elcampanil",
+"El Campanil, Mills College",
+37.77868,
+-122.18246
+],
+[
+"oaklandarena",
+"Oakland Arena",
+37.75028,
+-122.20293
+],
+[
+"oldsthilarys",
+"Old St. Hilary's, Tiburon",
+37.87867,
+-122.45611
+],
+[
+"shivavishnu",
+"Shiva-Vishnu Temple, Livermore",
+37.71337,
+-121.73181
+],
+[
+"camronstanford",
+"Camron-Stanford House, Oakland",
+37.80145,
+-122.2622
+],
+[
+"bigcberkeley",
+"The Big C, Berkeley",
+37.8746,
+-122.2496
+],
+[
+"lawrencehall",
+"Lawrence Hall of Science, Berkeley",
+37.8793,
+-122.2467
+],
+[
+"grandlaketheatre",
+"Grand Lake Theatre, Oakland",
+37.81149,
+-122.2477
+],
+[
+"castrotheatre",
+"Castro Theatre",
+37.76199,
+-122.43499
+],
+[
+"sfhuntingtonhotel",
+"The Huntington Hotel, Nob Hill",
+37.79157,
+-122.41211
+],
+[
+"sfcityhall",
+"San Francisco City Hall",
+37.77927,
+-122.41926
+],
+[
+"sfbrocklebank",
+"Brocklebank Apartments",
+37.79311,
+-122.41061
+],
+[
+"sfmasonic",
+"Masonic Auditorium, San Francisco",
+37.7915,
+-122.41257
+],
+[
+"sfnobhillbrownstone",
+"James C. Flood Mansion, San Francisco",
+37.79222,
+-122.4114
+],
+[
+"lowtide",
+"The bar beside Pier 28, San Francisco",
+37.78763,
+-122.38747
+],
+[
+"citylights",
+"City Lights, San Francisco",
+37.79765,
+-122.40657
+],
+[
+"alcatraz",
+"Alcatraz, San Francisco",
+37.82706,
+-122.42293
+],
+[
+"alcatraz64",
+"Building 64, Alcatraz",
+37.82677,
+-122.42168
+],
+[
+"pier45",
+"Pier 45, San Francisco",
+37.8099,
+-122.4165
+],
+[
+"pier26",
+"Piers 24 to 28, San Francisco",
+37.78894,
+-122.38775
+],
+[
+"exploratorium",
+"Exploratorium, San Francisco",
+37.80104,
+-122.39848
+],
+[
+"market845",
+"845 and 865 Market Street, San Francisco",
+37.78449,
+-122.40717
+],
+[
+"hallidieplaza",
+"Hallidie Plaza, San Francisco",
+37.7843,
+-122.4082
+],
+[
+"powellcanopy",
+"Powell Street Station, Market Street entrance, San Francisco",
+37.78436,
+-122.40746
+],
+[
+"powellcanopynorth",
+"Powell Street Station, Ellis Street entrance, San Francisco",
+37.78539,
+-122.40652
+],
+[
+"mccoveyquay",
+"McCovey Cove promenade",
+37.77767,
+-122.38876
+],
+[
+"bushstairs",
+"Stockton Street Tunnel stair, Bush Street",
+37.79031,
+-122.40717
+],
+[
+"yerbacorner",
+"Hillcrest Road, Yerba Buena Island",
+37.81198,
+-122.36462
+],
+[
+"columbusmedian",
+"Columbus Avenue median, San Francisco",
+37.80484,
+-122.41676
+],
+[
+"market101",
+"101 Market Street, San Francisco",
+37.79316,
+-122.39572
+],
+[
+"marketloggia",
+"Loggia at 101 Market Street, San Francisco",
+37.79332,
+-122.39593
+],
+[
+"floodbuilding",
+"Flood Building, San Francisco",
+37.78477,
+-122.40751
+],
+[
+"baybridgewest",
+"San Francisco-Oakland Bay Bridge, western span",
+37.79819,
+-122.37786
+],
+[
+"baybridgeeast",
+"San Francisco-Oakland Bay Bridge, eastern span",
+37.81547,
+-122.35815
+],
+[
+"bayislewest",
+"San Francisco-Oakland Bay Bridge, upper road on Yerba Buena Island",
+37.81251,
+-122.36274
+],
+[
+"bayisleeast",
+"San Francisco-Oakland Bay Bridge, lower road on Yerba Buena Island",
+37.81241,
+-122.36259
+],
+[
+"bayislepath",
+"San Francisco-Oakland Bay Bridge, path to the island",
+37.813,
+-122.36153
+],
+[
+"bayisleoff",
+"San Francisco-Oakland Bay Bridge, ramp to Treasure Island",
+37.81237,
+-122.36356
+],
+[
+"bayisleon",
+"San Francisco-Oakland Bay Bridge, ramp from Treasure Island",
+37.81157,
+-122.36308
+],
+[
+"bayisleloop",
+"San Francisco-Oakland Bay Bridge, ramp round to the island",
+37.81216,
+-122.36367
+],
+[
+"bayisleback",
+"San Francisco-Oakland Bay Bridge, end of the ramp to the island",
+37.81219,
+-122.36417
+],
+[
+"paintedladies",
+"The Painted Ladies, San Francisco",
+37.77625,
+-122.43275
+],
+[
+"sffullhouse",
+"The Full House Victorian, San Francisco",
+37.78636,
+-122.44197
+],
+[
+"chateautivoli",
+"Chateau Tivoli, San Francisco",
+37.77912,
+-122.43375
+],
+[
+"sfrussianembassy",
+"William Westerfeld House, San Francisco",
+37.77732,
+-122.43639
+],
+[
+"steinerflats",
+"Flats at Steiner and Grove, San Francisco",
+37.77586,
+-122.43279
+],
+[
+"sfarchbishops",
+"The Archbishop's Mansion, San Francisco",
+37.77767,
+-122.43359
+],
+[
+"conservatoryflowers",
+"Conservatory of Flowers, San Francisco",
+37.77261,
+-122.46023
+],
+[
+"sutro",
+"Sutro Tower",
+37.75524,
+-122.45286
+],
+[
+"sfmoma",
+"SFMOMA, San Francisco",
+37.78567,
+-122.40111
+],
+[
+"yerbatheatre",
+"Yerba Buena Center for the Arts, the theater",
+37.78501,
+-122.40134
+],
+[
+"yerbagallery",
+"Yerba Buena Center for the Arts, the galleries",
+37.78559,
+-122.40199
+],
+[
+"yerbaterrace",
+"Yerba Buena Gardens, the terrace",
+37.7846,
+-122.4016
+],
+[
+"yerbafalls",
+"Yerba Buena Gardens, the waterfall",
+37.7846,
+-122.4016
+],
+[
+"mosconewest",
+"Moscone West, San Francisco",
+37.78286,
+-122.40352
+],
+[
+"dolores",
+"Mission Dolores, San Francisco",
+37.7643,
+-122.4266
+],
+[
+"sfmendelsohnmodern",
+"Russell House, San Francisco",
+37.78923,
+-122.45538
+],
+[
+"sfmaybecktudor",
+"Roos House, San Francisco",
+37.79044,
+-122.45277
+],
+[
+"usfcalone",
+"Lone Mountain",
+37.77932,
+-122.45195
+],
+[
+"sfavery",
+"The Avery",
+37.78775,
+-122.39456
+],
+[
+"bellevuestaten",
+"The Bellevue-Staten, Oakland",
+37.80794,
+-122.25375
+],
+[
+"sftopofthemark",
+"InterContinental Mark Hopkins, San Francisco",
+37.79146,
+-122.4102
+],
+[
+"sfpetittrianon",
+"Koshland House, San Francisco",
+37.78917,
+-122.45598
+],
+[
+"sfeurekafolly",
+"Alfred E. Clarke Mansion, San Francisco",
+37.75962,
+-122.43957
+],
+[
+"oaklandtemple",
+"Oakland California Temple",
+37.80785,
+-122.19911
+],
+[
+"christthelight",
+"Cathedral of Christ the Light, Oakland",
+37.81055,
+-122.26314
+],
+[
+"dvadmin",
+"Dougherty Valley High School",
+37.76923,
+-121.9025
+],
+[
+"dvtheatre",
+"Dougherty Valley Performing Arts Center",
+37.76935,
+-121.90153
+],
+[
+"dvarts",
+"Music house, Dougherty Valley High School",
+37.76958,
+-121.90144
+],
+[
+"dvlib",
+"Library, Dougherty Valley High School",
+37.77023,
+-121.90178
+],
+[
+"dvcommons",
+"Commons, Dougherty Valley High School",
+37.76991,
+-121.90162
+],
+[
+"dvnorth",
+"North classroom house, Dougherty Valley High School",
+37.77087,
+-121.90254
+],
+[
+"dvsecond",
+"Second classroom house, Dougherty Valley High School",
+37.77041,
+-121.90285
+],
+[
+"dvthird",
+"Third classroom house, Dougherty Valley High School",
+37.76996,
+-121.90318
+],
+[
+"dvfourth",
+"South classroom house, Dougherty Valley High School",
+37.76955,
+-121.90326
+],
+[
+"dvshop",
+"Workshops, Dougherty Valley High School",
+37.77066,
+-121.90197
+],
+[
+"dvwest",
+"West hall, Dougherty Valley High School",
+37.76915,
+-121.90331
+],
+[
+"dvgym",
+"Gym, Dougherty Valley High School",
+37.76845,
+-121.9034
+],
+[
+"dvbath",
+"Dougherty Valley Aquatic Center",
+37.76813,
+-121.9044
+],
+[
+"dvcourt",
+"House at the tennis courts, Dougherty Valley High School",
+37.7674,
+-121.90461
+],
+[
+"dvports",
+"Portable classrooms, Dougherty Valley High School",
+37.76917,
+-121.90399
+],
+[
+"dvlot",
+"North portable classrooms, Dougherty Valley High School",
+37.77151,
+-121.9029
+],
+[
+"dvstores",
+"Stadium houses, Dougherty Valley High School",
+37.76851,
+-121.90429
+],
+[
+"dvquad",
+"Quad, Dougherty Valley High School",
+37.76983,
+-121.90226
+],
+[
+"dvwalks",
+"Covered walks, Dougherty Valley High School",
+37.77025,
+-121.90238
+],
+[
+"dvplaza",
+"Forecourt, Dougherty Valley High School",
+37.76903,
+-121.90296
+],
+[
+"dvsun",
+"Car park, Dougherty Valley High School",
+37.76855,
+-121.90155
+],
+[
+"dvstadium",
+"Stadium, Dougherty Valley High School",
+37.76905,
+-121.90518
+],
+[
+"dvball",
+"Baseball field, Dougherty Valley High School",
+37.77036,
+-121.9041
+],
+[
+"dvsoft",
+"Softball fields, Dougherty Valley High School",
+37.7685,
+-121.90609
+],
+[
+"dvtennis",
+"Tennis courts, Dougherty Valley High School",
+37.76755,
+-121.90528
+],
+[
+"dvpool",
+"Swimming pool, Dougherty Valley High School",
+37.76797,
+-121.90408
+],
+[
+"dvgarden",
+"Library lawn, Dougherty Valley High School",
+37.77048,
+-121.90185
+]
+]
+}

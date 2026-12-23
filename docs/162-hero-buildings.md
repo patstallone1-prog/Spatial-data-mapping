@@ -1,0 +1,51 @@
+# Hero buildings (docs/162)
+
+The owner, 2026-12-23: "convert the files in spawn for hero buildings there should be a list of them
+into an unreal readable format then put in the buildings to kerbside check for integration errors and
+you can use a mix of textures to make sure it looks clean and can edit to align it with kerbsides
+drawn streets. for now just take the city mode ones with a note to convert the rest of bay area later."
+
+24 landmarks modelled in the owner's own Spawn world stand on Kerbside's streets, in place of the
+houses that were generated there:
+
+* **Marina**: Fort Mason Center, Pier 2 of Fort Mason, Pier 3 of Fort Mason, West speaker tower of Aquatic Park, West station of Aquatic Park.
+* **Pacific Heights**: Temple Sherith Israel, Calvary Presbyterian Church, Swedenborgian Church, Flood Mansion on Broadway, Mrs. Doubtfire House, McElroy Octagon House, Haas-Lilienthal House, The Atherton House, Spreckels Mansion, Whittier Mansion, Bourn Mansion.
+* **Russian Hill**: National Maritime Museum, Terraces of Aquatic Park, West terrace of Aquatic Park, East speaker tower of Aquatic Park, East station of Aquatic Park, Lombard Street, Ghirardelli Square, The Buena Vista.
+
+**Still to come:** the 202 other Bay Area landmarks on the same list, `data/heroes-to-come.json`.
+The nearest are Nob Hill's (Grace Cathedral, the Fairmont, the Cable Car Barn), the Haslett Warehouse
+and the **Palace of Fine Arts** -- converted already, but it stands across the edge of the corridor's
+own ground, so its half would hang over nothing until the Presidio's side is drawn.
+
+## How it is done
+
+1. **`tools/spawn-kit/landmark.mjs`** runs each shape through that world's own writer and triangle
+   maker and keeps what is drawn: glTF in metres, one part a finish (brick, clay, stone, stucco, wood,
+   metal, glass, ...), its own colours, no pictures. `<id>.glb` near, `<id>-far.glb` a plainer one.
+   Soot and rain marks that world washes over a wall as a see-through skin are left out: drawn solid
+   they were black patches.
+2. **`tools/spawn-kit/place_heroes.py`** finds the houses each takes the place of, moves it onto the
+   footprint the city's map gives it (the Buena Vista stood 3.8 m out over Beach Street; the others
+   were within half a metre), finds how high its floor stands from the ground before its front, and
+   prints what is still in a road or on a neighbour. It writes `docs/heroes.json`.
+3. **The page** (module 25d) takes those houses out before anything is built (`takeHeroPlaces`, module
+   00), so none of their doors, garages or rooms are left inside, and stands the hero's outline in the
+   footprint index: solid, and clear of trees and lawns. Each finish wears Kerbside's own photographs
+   (`NEAR_SURFACE`), so a hero's brick is the brick of the street. The model near is fetched and drawn
+   within 170 m, the plain one beyond.
+4. **Unreal**: they are part of the page's scene, so the export writes them into their tiles like any
+   wall, and their finishes come across as skins. Unreal's city so far is the Marina's 12 tiles and
+   Fort Mason's corner; the others come in with their tiles as that city grows.
+
+Glass is a plain pane, never a picture of a room, and heroes have no rooms inside yet.
+
+**Lombard Street** is its flower beds: laid over the hill as this page draws it, and nothing of them
+on the carriageway. **Spreckels Mansion** has its own drive, which the map drew as a street through
+its garden: that street is gone.
+
+```
+node tools/spawn-kit/landmark.mjs <the world's files> <rows.json> <out> [id ...]
+python tools/spawn-kit/place_heroes.py <rows.json> <out> --write
+```
+
+Tests: `tests/hero_buildings.test.mjs`.

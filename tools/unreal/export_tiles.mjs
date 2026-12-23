@@ -333,7 +333,11 @@ function plantMotion(surface) {
 const material_of = (o) => (Array.isArray(o.material) ? o.material[0] : o.material);
 
 // ---- the page, as a module ---------------------------------------------------------------
+//: The page this export is of, as it was when it was read: a page built again while the tiles are
+//: being written (an hour and more) is another page, and the manifest once named that one.
+let PAGE_SHA = null;
 function pageModule() {
+  PAGE_SHA = createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex");
   const html = readFileSync(resolve(ROOT, WORLD, PAGE), "utf8");
   const start = html.indexOf('<script type="module">') + '<script type="module">'.length;
   let js = html.slice(start, html.indexOf("</script>", start));
@@ -632,8 +636,13 @@ async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS
 function writeWater(dir, tiles, manifest) {
   const sample = globalThis.kerbsideWaterSample;
   if (!sample || !tiles.length) return null;
-  const bounds = [Math.min(...tiles.map((t) => t.x0)), Math.min(...tiles.map((t) => t.z0)),
-                  Math.max(...tiles.map((t) => t.x1)), Math.max(...tiles.map((t) => t.z1))];
+  // --water-over x:z;x:z: traced over the box those tiles span instead (tiles added to a city whose
+  // others were exported before: one sea for all of it, tools/unreal/merge_exports.py --water-of).
+  const over = flag("--water-over", null)?.split(";").map((t) => t.split(":").map(Number));
+  const bounds = over ? [Math.min(...over.map((t) => t[0])) * TILE_M, Math.min(...over.map((t) => t[1])) * TILE_M,
+                         (Math.max(...over.map((t) => t[0])) + 1) * TILE_M, (Math.max(...over.map((t) => t[1])) + 1) * TILE_M]
+    : [Math.min(...tiles.map((t) => t.x0)), Math.min(...tiles.map((t) => t.z0)),
+       Math.max(...tiles.map((t) => t.x1)), Math.max(...tiles.map((t) => t.z1))];
   const bodies = waterBodies({ isSea: sample.isSea, isLow: sample.isLow, inland: sample.inland(), seaY: sample.seaY }, bounds, { step: 2, grow: 2 });
   // What stands at the sea's edge (a stone wall, or sand), where the page can say (shoreRuns).
   const shore = sample.groundY ? shoreRuns({ isSea: sample.isSea, isLow: sample.isLow, seaY: sample.seaY,
@@ -1043,7 +1052,7 @@ async function main() {
   }));
   const manifest = { schema_version: 2, geometry_contract: "active-nondegenerate-v1", region: REGION || "sf-corridor", tile_m: TILE_M, frame,
                      ground_layers: groundLayers, rooms: roomStats,
-                     renderer_sha256: createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex"),
+                     renderer_sha256: PAGE_SHA,
                      units: "metres, y up (glTF); the importer turns it z up",
                      degenerate_dropped: degenerateDropped, duplicate_faces_dropped: 0, tiles: [], surfaces: {} };
   mkdirSync(resolve(OUT, "tiles"), { recursive: true });
