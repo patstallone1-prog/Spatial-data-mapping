@@ -972,6 +972,8 @@ function buildHomeShell(entry) {
   // The inside of the outside walls in the house's own paint, not plaster white: one of the plain
   // rooms' four (plainRoomPaint), the walls all one colour. Real rooms paint their own stretches.
   shellPlaster.color.setHex(plainRoomPaint(Math.abs(Number(entry.way.osm_id) || 0)));
+  // An entry's walls are out of doors: the house's cladding, painted light (entryWallMaterial).
+  const entryWalls = entryWallMaterial(entry.way).clone();
   const shellGlass = homeGlassMaterial.clone();
   if (typeof nightWindows === "function") nightWindows(shellGlass);   // (a clone loses the night's patch)
   realGlass(shellGlass, { paneUv: true });                             // (and the glass's)
@@ -1258,11 +1260,11 @@ function buildHomeShell(entry) {
       const sides = [-1, 1].map((s) => [d.cx + ux * half * s, d.cz + uz * half * s,
         d.cx + ux * half * s + nx * depth, d.cz + uz * half * s + nz * depth]);
       group.add(new THREE.Mesh(wallQuads(sides, d.stoopPlan.street,
-        floor + DOOR_HEIGHT_M - d.stoopPlan.street), shellPlaster));
+        floor + DOOR_HEIGHT_M - d.stoopPlan.street), entryWalls));
       const jambs = [[-half, -d.width / 2], [d.width / 2, half]].map(([a, b]) => [
         d.cx + ux * a + nx * depth, d.cz + uz * a + nz * depth,
         d.cx + ux * b + nx * depth, d.cz + uz * b + nz * depth]);
-      group.add(new THREE.Mesh(wallQuads(jambs, floor, DOOR_HEIGHT_M), shellPlaster));
+      group.add(new THREE.Mesh(wallQuads(jambs, floor, DOOR_HEIGHT_M), entryWalls));
       // And its ceiling: looking up into a stairwell or an alcove sees its soffit, not the rooms.
       const top = floor + DOOR_HEIGHT_M;
       const corners = [[-half, 0], [half, 0], [half, depth], [-half, depth]]
@@ -1271,13 +1273,13 @@ function buildHomeShell(entry) {
       soffit.setAttribute("position", new THREE.Float32BufferAttribute(corners.flat(), 3));
       soffit.setIndex([0, 1, 2, 0, 2, 3]);
       soffit.computeVertexNormals();
-      group.add(new THREE.Mesh(soffit, shellPlaster));
+      group.add(new THREE.Mesh(soffit, entryWalls));
     }
   }
   const garageDetail = D ? garageDoorDetail(id, shellFrame) : { fixed: [], leaves: [] };
   for (const m of garageDetail.fixed) group.add(m);
   group.userData = { grade: "visual_detail_not_measured", windows: windowRegistry };
-  batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster]));
+  batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster, entryWalls]));
   // (After the batch: each door's leaf stays its own, to be folded away while its door is up.)
   for (const { key, leaf } of garageDetail.leaves) {
     group.add(leaf);

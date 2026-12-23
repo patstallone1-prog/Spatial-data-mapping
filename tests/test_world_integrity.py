@@ -251,7 +251,7 @@ console.log(JSON.stringify(parts));
 def test_the_recess_walls_are_drawn_with_the_stoop_and_stand_down_for_a_home_shell() -> None:
     js = _page_js()
     stoop = _extract("addStoop", js)
-    assert "door.recessWalls = recessRevealWalls(door, plan);" in stoop
+    assert "door.recessWalls = recessRevealWalls(door, plan, entryWallMaterial(door.entry.way));" in stoop
     assert stoop.index("group.add(door.recessWalls);") < stoop.index("group.traverse(")
     doors = _extract("updateDoors", js)
     assert "if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell && !door.entry.way?._hasDesignedFront;" in doors

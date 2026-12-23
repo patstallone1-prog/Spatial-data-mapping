@@ -682,8 +682,9 @@ const wallTextureFor = (material, seed) => (wallIsSkin(material) ? facadeTexture
 //: The same wall as facadeTextureFor -- the same material, variant and seed -- with no windows
 //: painted on it. A house is drawn on this, its windows real ones (homeWindowLayout), so the
 //: house the street sees and the house the walker opens are one surface.
-function bareFacadeTextureFor(material, seed) {
-  if (houseWallIsFlat(material)) {
+//: ``painted``: brick and stone too are given their joints under paint, not their photograph.
+function bareFacadeTextureFor(material, seed, painted = false) {
+  if (painted || houseWallIsFlat(material)) {
     const kind = nearWallKind(material);
     // One plain map a kind and a relief pattern: the pattern is the wall's (a few a material).
     const flatRelief = wallReliefFor(material, Math.floor(random(seed) * MATERIAL_VARIANTS));

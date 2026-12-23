@@ -132,10 +132,24 @@ test("quoins and dentils keep clear of the openings; brackets only under a flat 
 test("the shell: trim casts no shadow (no black line under a belt), no weathering on the walls", async () => {
   const { readFileSync } = await import("node:fs");
   const M25 = readFileSync(new URL("../src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", import.meta.url), "utf8");
-  assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster\]\)\);/);
+  assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster, entryWalls\]\)\);/);
   assert.match(M25, /mesh\.castShadow = !material\.transparent && \(!casting \|\| casting\.has\(material\)\);/);
   assert.ok(!M25.includes("D.weathering(") && !M25.includes("HOUSE_WEATHER"), "no grime band, no streaks under the sills");
   // Each house its own style; lamps, lanterns, downlights and cameras drawn.
   assert.match(M25, /const style = D\?\.houseStyle \? D\.houseStyle\(seed, spec\.material\?\.name\) : null;/);
   for (const k of ["lantern", "downlight", "camera", "doorbell_camera"]) assert.ok(M25.includes(`b.kind === "${k}"`), k);
+});
+
+test("an entry is painted light: mostly whites and beiges, on some houses the house's own colour", async () => {
+  const { entryPaint, ENTRY_WHITES } = await import("../docs/house-detail.mjs");
+  const blue = 0x4a6d92, n = 4000;
+  let own = 0;
+  for (let seed = 1; seed <= n; seed += 1) {
+    const hex = entryPaint(seed, blue), [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    assert.ok(Math.min(r, g, b) >= 140 && (Math.max(r, g, b) + Math.min(r, g, b)) / 2 >= 183, `${hex} is dark`);
+    if (!ENTRY_WHITES.includes(hex)) { own += 1; assert.ok(b > r, "a blue house's own colour is blue"); }
+    assert.equal(hex, entryPaint(seed, blue), "the same each time");
+  }
+  assert.ok(own / n > 0.2 && own / n < 0.4, `${own / n}`);
+  assert.ok(ENTRY_WHITES.includes(entryPaint(2, 0xdddddd)));
 });

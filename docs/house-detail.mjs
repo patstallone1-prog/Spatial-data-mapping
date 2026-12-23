@@ -64,6 +64,26 @@ export function houseStyle(seed = 1, materialName = "stucco") {
   };
 }
 
+//: What an entry is painted inside: its returns, back and ceiling, where you pass in to the door.
+//: Mostly whites and beiges (San Francisco's entries are painted to throw the light in), and on
+//: some houses the house's own colour, taken up light.
+export const ENTRY_WHITES = ["#f4f1ea", "#efe9dd", "#f2eee6", "#e9e2d3", "#ece4d6", "#e4dbc9", "#efe6d2", "#e7ded0", "#f0ece4", "#ddd3c0"];
+export const ENTRY_OWN_SHARE = 0.3, ENTRY_LIGHTEST = 0.86, ENTRY_DARKEST = 0.72;
+export function entryPaint(seed = 1, wall = 0xd9d3c7) {
+  const r = (k) => { const x = Math.sin((seed + 3) * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };
+  const hex = typeof wall === "string" ? parseInt(wall.slice(1), 16) : wall;
+  const [red, green, blue] = [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map((v) => v / 255);
+  const top = Math.max(red, green, blue), low = Math.min(red, green, blue), span = top - low;
+  const white = ENTRY_WHITES[Math.floor(r(1) * ENTRY_WHITES.length)];
+  // (A house of no colour of its own takes one of the whites too.)
+  if (r(2) >= ENTRY_OWN_SHARE || span < 0.04) return white;
+  const hue = (top === red ? ((green - blue) / span + 6) % 6 : top === green ? (blue - red) / span + 2 : (red - green) / span + 4) * 60;
+  const light = (top + low) / 2, sat = Math.min(0.42, span / (1 - Math.abs(2 * light - 1)));
+  const l = Math.min(ENTRY_LIGHTEST, Math.max(ENTRY_DARKEST, light + 0.18)), c = sat * Math.min(l, 1 - l);
+  const part = (n) => { const k = (n + hue / 30) % 12; return Math.round(255 * (l - c * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+  return `#${part(0)}${part(8)}${part(4)}`;
+}
+
 //: The cladding's kind of trim: full casings on wood, painted siding and brick; a narrow return
 //: on stucco and concrete; none on glass and metal.
 export function trimKind(materialName = "stucco") {
