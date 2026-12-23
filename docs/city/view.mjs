@@ -5483,6 +5483,7 @@ diffuseColor.rgb *= kbCloth;`);
         if (want.u < -0.35) { openShop = { id: String(shop.place.id), place: shop.place, asStaff: shop.staff }; leaveShop(false, true); return null; }
         ctx.placeAvatar(p.x + dx, F.y, p.z + dz); return Math.hypot(dx, dz);
       }
+      if (P && doorWalk.justStopped) return 0;   // (you stopped on your way in: it is swinging wide for you)
       if (P && walkOut()) return null;
       leaveShop(); return null;
     }

@@ -23,6 +23,7 @@ export const THROUGH = Object.freeze({
   shoulder_m: 0.18,
   swing_rad_s: 2.1, swing_up: 6,                    // the leaf under a hand, and how quickly it gets going (rad/s a second)
   open_rad: 1.49, go_rad: 1.0, take_rad: 1.05,      // wide open; let go of pushing in; let go of pulling
+  on_m: 1.5,                                        // and on into the room, once it is shut
   in_m: 1.22, out_m: -0.52,                         // how far in the walker goes before turning back, and how far out
   stall_s: 0.7, room_wait_s: 25, longest_s: 45,
 });
@@ -199,7 +200,7 @@ export function createThroughDoor() {
         return;
       }
       case "shut": shutFrom(dt, a, i, 1); return;
-      default: leaveIt(dt, 0);
+      default: leaveIt(dt, 0, a, i);
     }
   }
   //: The leaf shut from ``side`` of it (1 the room, -1 the street): the walker steps up with it as it
@@ -220,10 +221,15 @@ export function createThroughDoor() {
     if (out.angle < 0.004) { out.angle = 0; phase("settle"); }
   }
   //: Shut: the hand comes off it, and they turn to go on their way (``h``).
-  function leaveIt(dt, h) {
+  function leaveIt(dt, h, a, i) {
     if (t < P.hold_s) return;
     const off = holdTo(0, dt, P.let_go_s);
-    if (out.hold < 0.6 && face(h, dt, 1) < 0.03 && off) end("through");
+    if (out.hold >= 0.6) return;
+    const left = face(h, dt, 1);
+    // (In a room, a step or two on from the door: no nose against it, and room behind for the view.)
+    const more = D.dir > 0 && P.on_m - i > 0.04 && stall < 0.3;
+    if (more && left < 0.6) step(a, i, midA(), P.on_m, P.walk_ms * Math.max(0.4, Math.cos(left)), dt);
+    if (!more && left < 0.03 && off) end("through");
   }
   function goOut(dt, a, i) {
     const mid = midA();
@@ -286,7 +292,7 @@ export function createThroughDoor() {
         return;
       }
       case "shut": shutFrom(dt, a, i, -1); return;
-      default: leaveIt(dt, PI);
+      default: leaveIt(dt, PI, a, i);
     }
   }
   //: Where on the leaf the hand is, in the door's frame: [a, i] from the hinge, into ``into``.

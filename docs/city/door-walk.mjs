@@ -11,6 +11,9 @@ import { createThroughDoor } from "./through-door.mjs";
 //: Where the view goes while the leaf is shut behind them, from the way through (rad, round by the
 //: hinge as they turn): far enough to see the door and the hand on it, short of right round.
 const LOOK_BACK_RAD = 2.1;
+//: And round either way where a wall stands close there: tried from there on (rad further round), the
+//: first with room behind the walker for the view (m).
+const LOOK_TRY = Object.freeze([0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.7, 1.7, -2.3, 2.3, Math.PI]), LOOK_ROOM_M = 1.9;
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 
 //: ``ctx`` the page's (view.mjs); ``free()`` the hands with nothing in them ("both", "R", "L",
@@ -19,7 +22,7 @@ const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   const T = createThroughDoor(), arms = createArms(THREE, () => ctx.avatar);
   const V = () => new THREE.Vector3(), to = V(), fingers = V(), thumb = V(), hand2 = [0, 0], keys = new Set();
-  let P = null, O = null, crossed = false, shown = 0, lastR = 0, lastHand = "R", rests = null;
+  let P = null, O = null, crossed = false, shown = 0, lastR = 0, lastHand = "R", rests = null, looked = null, lookYaw = 0, letGoAt = -1e9;
 
   const inOf = (x, z) => (x - P.x) * P.nx + (z - P.z) * P.nz, alongOf = (x, z) => (x - P.x) * P.ux + (z - P.z) * P.uz;
   //: The avatar's own turn (atan2 of the way it faces) for a facing ``h`` in the door's frame.
@@ -31,7 +34,7 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   //: city's own room is behind it), crossed() once over the sill, done(why) at the end }.
   function start(p, o = {}) {
     if (P || !p || stopped()) return false;
-    P = p; O = o; crossed = false; shown = 0;
+    P = p; O = o; crossed = false; shown = 0; looked = null;
     keys.clear(); if (o.held) for (const k of o.held) keys.add(k);
     const m = ctx.moveActive?.(); if (m) ctx.stopMove?.(m);
     P.begin(); P.cityRoom(Boolean(o.own));
@@ -66,14 +69,26 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   //: The view: behind them on the way through; round to the door while they shut it; and on again.
   function look(dt) {
     const ph = T.out.phase, back = O.dir > 0 ? ph === "back" || ph === "shut" : ph === "draw" || ph === "shut";
-    const on = O.dir > 0 ? 0 : Math.PI, v = turnOf(on + (back ? (O.dir > 0 ? -LOOK_BACK_RAD : LOOK_BACK_RAD) : 0));
-    ctx.followYaw?.(v + Math.PI, dt * (back ? 0.75 : 0.9));
+    // (Asked once for each part of it: where the view goes, and whether it has room there.)
+    const part = `${back}:${crossed}:${ph === "settle"}`;
+    if (looked !== part) {
+      looked = part;
+      const on = O.dir > 0 ? 0 : Math.PI, want = turnOf(on + (back ? (O.dir > 0 ? -LOOK_BACK_RAD : LOOK_BACK_RAD) : 0)) + Math.PI;
+      let best = -1; lookYaw = want;
+      if (ctx.viewRoom && ph !== "settle") for (const by of LOOK_TRY) {
+        const room = ctx.viewRoom(want + by);
+        if (room === null) { lookYaw = want; if (crossed) looked = null; break; }   // (not in the room's view yet: asked again)
+        if (room > best + 0.3) { best = room; lookYaw = want + by; }
+        if (room >= LOOK_ROOM_M) break;
+      }
+    }
+    ctx.followYaw?.(lookYaw, dt * (back ? 0.75 : 0.9));
   }
   function finish(why) {
     const p = P, o = O;
     // Shut behind them; or left as it stands where they were stopped part way.
     p.finish(why === "through" ? false : p.angle > 0.2 && !(T.out.phase === "shut" && T.swingsClear(alongOf(me().x, me().z), inOf(me().x, me().z))));
-    P = null; O = null;
+    P = null; O = null; letGoAt = why === "through" ? -1e9 : performance.now();
     ctx.doorStep(0, ctx.avatar.rotation.y, 0);
     o.done?.(why, crossed);
   }
@@ -110,7 +125,9 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
     for (const k of held) if (!keys.has(k)) return false;
     return true;
   }
-  return { start, step, pose, keepsGoing, cancel: let_go, get on() { return Boolean(P); }, get phase() { return P ? T.out.phase : null; }, get passage() { return P; },
+  return { start, step, pose, keepsGoing, cancel: let_go, get on() { return Boolean(P); },
+    //: Whether you stopped it just now: the leaf is still swinging out of your way.
+    get justStopped() { return performance.now() - letGoAt < 1500; }, get phase() { return P ? T.out.phase : null; }, get passage() { return P; },
     //: For checks from outside: what it is doing, in numbers.
     report: () => (P ? { ...T.out, a: +alongOf(me().x, me().z).toFixed(3), i: +inOf(me().x, me().z).toFixed(3), joints: { ...arms.joints } } : null) };
 }

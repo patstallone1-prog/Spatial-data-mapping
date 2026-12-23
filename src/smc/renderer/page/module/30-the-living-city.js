@@ -866,6 +866,8 @@ function setAppMode(mode, chosen = false) {
       steer: (dt, speed) => walkSteer(dt, speed),
       // The walker turned to face (x, z): reaching for a thing, throwing.
       faceTo: (x, z) => { const dx = x - avatar.position.x, dz = z - avatar.position.z; if (dx * dx + dz * dz > 1e-6) avatar.rotation.y = Math.atan2(dx, dz); },
+      //: The room the indoor view would have turned to ``yaw`` (m); null outside (module 21).
+      viewRoom: (yaw) => (typeof indoorRoomFor === "function" ? indoorRoomFor(yaw) : null),
       //: The view swung round behind the car as it turns, not snapped.
       followYaw: (yaw, dt) => {
         let d = yaw - state.yaw;

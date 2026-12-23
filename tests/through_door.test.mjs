@@ -7,6 +7,7 @@ import { createThroughDoor, leafDistance, THROUGH } from "../docs/city/through-d
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const MODULE = "src/smc/renderer/page/module/";
+const VIEW = read("docs/city/view.mjs");
 const M23 = read(`${MODULE}23-pins-1-2-and-3.js`), M24 = read(`${MODULE}24-nearby-what-is-round-the.js`), M26 = read(`${MODULE}26-rooms-laid-out-as-rooms.js`);
 const fn = (src, name) => { const at = src.indexOf(`\nfunction ${name}(`); assert.ok(at >= 0, name); return src.slice(at + 1, src.indexOf("\n}\n", at) + 2); };
 const line = (src, re) => { const m = re.exec(src); assert.ok(m, String(re)); return m[0]; };
@@ -41,7 +42,7 @@ test("it ends the far side of a shut door from anywhere near, at any frame rate,
     const r = go({ dir, w, dt, a, i: i * -dir, h }), at = JSON.stringify({ dir, w, dt, a, i });
     assert.equal(r.out.ended, "through", at);
     assert.equal(r.out.angle, 0, at);
-    assert.ok(dir * r.i > 0.3, `${at}: ended at ${r.i}`);
+    assert.ok(dir > 0 ? r.i > 1.4 : r.i < -0.3, `${at}: ended at ${r.i}`);   // (in: a step or two on, room behind for the view)
     assert.ok(r.near > 0.18, `${at}: the leaf came to ${r.near.toFixed(2)} m of them`);
     assert.ok(r.leapt < 1.4 && r.turned < THROUGH.turn_rad_s + 0.01 && r.swung < 2.2, `${at}: ${r.leapt} m/s, ${r.turned} and ${r.swung} rad/s`);
     assert.ok(r.t < 16, `${at}: ${r.t} s`);
@@ -171,14 +172,14 @@ test("the drawn door swings: its own vertices turned about its hinge, and put ba
 
 // ---- the two joined: the walker, its legs and the leaf (city/door-walk.mjs) ----------------------
 //: A door in a wall that runs any way about, its hinge at (10, 20), and a walker with no walls but it.
-async function walked({ dir = 1, turn = 0.7, mirror = 1, held = null, cancelAt = null, start = [0.2, -1.6 * dir], dt = 0.06 } = {}) {
+async function walked({ dir = 1, turn = 0.7, mirror = 1, held = null, cancelAt = null, start = [0.2, -1.6 * dir], dt = 0.06, viewRoom = undefined } = {}) {
   const THREE = await import("../docs/vendor/three-0.160.0/three.module.min.js");
   const { createDoorWalk } = await import("../docs/city/door-walk.mjs");
-  const u = { x: Math.cos(turn), z: Math.sin(turn) }, n = { x: -u.z * mirror, z: u.x * mirror }, log = { steps: [], ready: 0, done: null, crossed: 0, finish: null, angles: [] };
+  const u = { x: Math.cos(turn), z: Math.sin(turn) }, n = { x: -u.z * mirror, z: u.x * mirror }, log = { steps: [], ready: 0, done: null, crossed: 0, finish: null, angles: [], yaws: [] };
   const avatar = new THREE.Group(); avatar.position.set(10 + u.x * start[0] + n.x * start[1], 1, 20 + u.z * start[0] + n.z * start[1]);
   const P = { x: 10, y: 0, z: 20, ux: u.x, uz: u.z, nx: n.x, nz: n.z, w: 0.92, r: 0.83, handleY: 1, before: [], inside: dir < 0, angle: 0,
     possible: () => true, ready: () => true, ask() {}, begin() {}, drive: (a) => log.angles.push(a), cityRoom() {}, finish: (open) => { log.finish = open; } };
-  const ctx = { avatar, moveWalker: (dx, dz) => { avatar.position.x += dx; avatar.position.z += dz; }, followYaw() {},
+  const ctx = { avatar, moveWalker: (dx, dz) => { avatar.position.x += dx; avatar.position.z += dz; }, viewRoom, followYaw(y) { if (log.yaws.at(-1) !== y) log.yaws.push(y); },
     doorStep: (speed, h, turning) => { avatar.rotation.y = h; log.steps.push([speed, h, turning]); } };
   const W = createDoorWalk({ THREE, ctx, me: () => avatar.position, free: () => "both", curl() {}, elbow() {}, stopped: () => false });
   assert.ok(W.start(P, { dir, held, crossed: () => { log.crossed += 1; }, done: (why) => { log.done = why; } }));
@@ -224,4 +225,15 @@ test("a door goes down with its rooms: its leaf is hung at the floor they were l
   const show = fn(M24, "showDoor");
   assert.match(show, /ground = door\.entry\.floorY = street \+ 0\.05;/);
   assert.ok(show.indexOf("ground = door.entry.floorY") < show.indexOf("const leafGround = door.atGrade ? street : ground;"));
+});
+
+test("once the leaf is shut it is a wall again, to the view as to a step, before the walker has turned away", () => {
+  assert.match(M24, /drive: \(angle\) => \{ door\.drive = door\.angle = angle; door\.open = angle > 0\.02;/);
+  assert.match(VIEW, /if \(P && doorWalk\.justStopped\) return 0;[^\n]*\n\s*if \(P && walkOut\(\)\) return null;/, "stopped half way in, a held arrow does not set them walking out");
+});
+test("the view goes round to the side of the door where there is room for it, and is left alone out in the street", async () => {
+  const seen = async (viewRoom) => (await walked({ viewRoom, turn: 0 })).log.yaws;
+  const wide = await seen(() => 3), street = await seen(() => null), nook = await seen((yaw) => (Math.cos(yaw - 1) > 0.5 ? 3 : 0.4));
+  assert.deepEqual(wide, street);
+  assert.ok(nook.some((y) => Math.cos(y - 1) > 0.5) && nook.length < 6, String(nook));
 });
