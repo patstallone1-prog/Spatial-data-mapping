@@ -29,6 +29,7 @@ import { loadCity } from "../city/http.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
+import { outsideDoor } from "./home.mjs";
 import { LiveCity } from "./sim.mjs";
 
 export const DEFAULT_PORT = 8791;
@@ -52,6 +53,7 @@ const r1 = (v) => Math.round(v * 10) / 10 + 0;   // (+ 0: never -0 in the JSON)
 export function inUnreal(snap) {
   const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100), ...(q.turn ? { turn: r1((-q.turn * 180) / Math.PI) } : {}) });
   return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
+    lights: (snap.lights || []).map((q) => ({ x: r1(q.x * 100), y: r1(q.z * 100), ways: q.ways })), home: snap.home ? { ...snap.home, x: r1(snap.home.x * 100), y: r1(snap.home.z * 100), yaw: r1(yawToUe(snap.home.yaw)) } : null,
     people: snap.people.map(one), vehicles: snap.vehicles.map(one) };
 }
 //: Where the player is from a command: the page's metres, or Unreal's cm under ``ue``.
@@ -91,6 +93,7 @@ export class LiveSidecar {
     if (!this.ready) return null;
     const t0 = performance.now();
     const snap = this.city.step(this.now());
+    snap.home = this.homeSpot();
     snap.economy = { wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
     this.snap = snap; this.text = null; this.ueText = null;
@@ -99,8 +102,19 @@ export class LiveSidecar {
     if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
     return snap;
   }
+  //: Right outside the player's home, facing the street ({x, z, yaw, building}: homes.mjs outsideDoor),
+  //: where they start and are put back; null until they have one (or with the economy off).
+  homeSpot() {
+    const id = this.wallet?.home;
+    if (!id || !this.city) return null;
+    if (this.homeOf?.building === id) return this.homeOf;
+    const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
+    return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
+  }
   async refreshWallet() {
     try {
+      // (A home from the first moment, near where the city opens: they start outside its door.)
+      if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); this.joined = (await this.economy.ensureJoined()).ok; }
       this.wallet = await this.economy.wallet();
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
@@ -200,8 +214,16 @@ export function processAlive(pid) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+  const area = (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null;
+  if (process.argv.includes("--home")) {
+    // Where the player starts, said once and done (tools/unreal/setup_world.py: the map's own start).
+    const side = new LiveSidecar({ cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, area, log: () => {} }).load();
+    await side.refreshWallet();
+    console.log(JSON.stringify(side.homeSpot()));
+    process.exit(0);
+  }
   followParent(Number(asked("--parent")));
   start({ port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
-    area: (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null });
+    area });
 }

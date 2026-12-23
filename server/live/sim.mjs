@@ -28,13 +28,16 @@ import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
 export const SIM_M = 240;
+//: The traffic lights sent (m from the player), and in how many bearings each junction's are given.
+const LIGHTS_M = 260;
+export const LIGHT_WAYS = 16;
 //: The player walks on at the pace last said for at most this long while no news of them comes (s).
 const AHEAD_S = 0.35;
 //: Where City mode starts you when Unreal has not said where it is: Chestnut and Fillmore
 //: (module 30 CITY_AREA.start).
 export const START_LONLAT = [-122.4363, 37.8008];
 //: The most people and vehicles a snapshot lists, the nearest first (Unreal pools as many: docs/146).
-export const LIMITS = Object.freeze({ people: 300, vehicles: 150, reach_m: 400, scan_reach_m: 450, parked_m: 160, scan_every_ms: 1000, rescan_m: 40 });
+export const LIMITS = Object.freeze({ people: 300, vehicles: 200, reach_m: 400, scan_reach_m: 450, parked_m: 260, scan_every_ms: 1000, rescan_m: 40 });
 //: How long a step may spend on a sliced pass (ms).
 const SCAN_STEP_MS = 40;
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -408,6 +411,22 @@ export class LiveCity {
     return out;
   }
 
+  //: The traffic lights near the player: each signalled junction and what it shows to a driver on each
+  //: of LIGHT_WAYS bearings (r, a or g; the first heading +z, on towards +x), which is how the page
+  //: lights each head by its own approach (view.mjs lightSignals).
+  lightsNear(tsec) {
+    const s = this.streets, P = this.player, out = [];
+    if (!this.signalNodes) this.signalsNear(P, tsec);
+    for (const i of this.signalNodes) {
+      const n = s.nodes[i];
+      if (Math.abs(n.x - P.x) > LIGHTS_M || Math.abs(n.z - P.z) > LIGHTS_M) continue;
+      let ways = "";
+      for (let k = 0; k < LIGHT_WAYS; k += 1) ways += (signalAt(s, i, (k / LIGHT_WAYS) * Math.PI * 2, tsec) || "r")[0];
+      out.push({ x: round(n.x), z: round(n.z), ways });
+    }
+    return out;
+  }
+
   //: The game's clock as the HUD shows it.
   clockAt(ms, tt = this.fleetAt(ms)) {
     const phase = this.CLOCK.phase(ms);
@@ -429,6 +448,9 @@ export class LiveCity {
     }).sort((a, b) => d2(a) - d2(b) || (a.id < b.id ? -1 : 1)).slice(0, LIMITS.people);
     const vehicles = [];
     for (const v of this.vehicles) {
+      // (A bicycle is never seen riding itself: its rider is not among the people Unreal can draw yet
+      // -- no body of theirs sits -- so one being ridden is not drawn, and one stood at a rack is.)
+      if (v.model === "bike" && !v.parked) continue;
       const body = v.model === "bike" ? { source: "fleet", id: "bike", kind: "bike" } : bodyOf(v.model, v.shade);
       const moving = Boolean(v.moving);
       vehicles.push({ id: v.id, x: round(v.x), y: null, z: round(v.z), yaw: round(wrapYaw(v.yaw || 0), 1000), speed: round(v.speed || 0), moving, parked: Boolean(v.parked),
@@ -443,7 +465,7 @@ export class LiveCity {
     // (Those moving first, then the parked: a street of parked cars would fill the list.)
     vehicles.sort((a, b) => Number(a.parked) - Number(b.parked) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
-      player: { x: round(P.x), z: round(P.z), said: P.said }, warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
+      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
       counts: { people_near: this.people.length, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
   }
 }

@@ -23,7 +23,7 @@ const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, 
 const TURN_RAD_S = 3.4, STEP_TURN_RAD_S = 0.9, STEP_TURN_MS = 0.6;
 //: Put further off than ``jump_m``, they are there at once (out of sight, or a door: nothing walks
 //: that in a step); nearer, they walk it, at up to this much their pace; nearer than ``slack_m``, stood.
-const WALK_TO = { jump_m: 9, share: 1.35, slack_m: 0.12, face_m: 0.35 };
+const WALK_TO = { jump_m: 14, share: 1.35, slack_m: 0.12, face_m: 0.35 };
 //: A car's body is kept this far off (m), looked up by cells of this size.
 const CAR_PAD_M = 0.3, CELL_M = 4;
 const wrap = (a) => { let y = (a + Math.PI) % (Math.PI * 2); if (y < 0) y += Math.PI * 2; return y - Math.PI; };
@@ -157,7 +157,7 @@ export class Walkers {
   //: Someone not on rails, from where they were drawn (``was``) to where their day has them: walked
   //: there facing the way they go, and turned at a body's pace.
   walkTo(pos, was, pace, dt) {
-    if (!was || pos.down || pos.through) return { ...pos };
+    if (!was || pos.down) return { ...pos };
     const dx = pos.x - was.x, dz = pos.z - was.z, m = Math.hypot(dx, dz);
     if (m > WALK_TO.jump_m) { this.stats.jumps += 1; return { ...pos }; }
     const most = Math.max(pace, pos.moving ? pos.speed ?? pos.walk?.pace ?? pace : 0) * WALK_TO.share * dt, still = !pos.moving && m < WALK_TO.slack_m;
