@@ -22,7 +22,7 @@ const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   const T = createThroughDoor(), arms = createArms(THREE, () => ctx.avatar);
   const V = () => new THREE.Vector3(), to = V(), fingers = V(), thumb = V(), hand2 = [0, 0], keys = new Set();
-  let P = null, O = null, crossed = false, shown = 0, lastR = 0, lastHand = "R", rests = null, looked = null, lookYaw = 0, letGoAt = -1e9;
+  let P = null, O = null, crossed = false, shown = 0, lastR = 0, lastHand = "R", rests = null, looked = null, lookYaw = 0, letGoAt = -1e9, was = null;
 
   const inOf = (x, z) => (x - P.x) * P.nx + (z - P.z) * P.nz, alongOf = (x, z) => (x - P.x) * P.ux + (z - P.z) * P.uz;
   //: The avatar's own turn (atan2 of the way it faces) for a facing ``h`` in the door's frame.
@@ -52,6 +52,8 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
     if (!P) return false;
     if (stopped()) { let_go("stopped"); return false; }
     const at = me(), a = alongOf(at.x, at.z), i = inOf(at.x, at.z), out = T.out;
+    // (Put somewhere else on the way there -- a journey, an arrest -- it is not walked back to.)
+    if (Math.abs(a) > 22 || Math.abs(i) > 22) { let_go("elsewhere"); return false; }
     T.frame(dt, a, i, O.own || O.dir < 0 || P.ready());
     if (!out.going) { finish(out.ended); return true; }
     const dx = P.ux * out.da + P.nx * out.di, dz = P.uz * out.da + P.nz * out.di, gone = Math.hypot(dx, dz);
@@ -86,6 +88,7 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   }
   function finish(why) {
     const p = P, o = O;
+    was = { why, crossed, phase: T.out.phase };
     // Shut behind them; or left as it stands where they were stopped part way.
     p.finish(why === "through" ? false : p.angle > 0.2 && !(T.out.phase === "shut" && T.swingsClear(alongOf(me().x, me().z), inOf(me().x, me().z))));
     P = null; O = null; letGoAt = why === "through" ? -1e9 : performance.now();
@@ -128,6 +131,8 @@ export function createDoorWalk({ THREE, ctx, me, free, curl, elbow, stopped }) {
   return { start, step, pose, keepsGoing, cancel: let_go, get on() { return Boolean(P); },
     //: Whether you stopped it just now: the leaf is still swinging out of your way.
     get justStopped() { return performance.now() - letGoAt < 1500; }, get phase() { return P ? T.out.phase : null; }, get passage() { return P; },
+    //: How the last one ended: {why, crossed, phase}.
+    get last() { return was; },
     //: For checks from outside: what it is doing, in numbers.
     report: () => (P ? { ...T.out, a: +alongOf(me().x, me().z).toFixed(3), i: +inOf(me().x, me().z).toFixed(3), joints: { ...arms.joints } } : null) };
 }
