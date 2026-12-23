@@ -104,8 +104,8 @@ public:
     void Know(AKerbsideDoors* Tile) { Tiles.AddUnique(Tile); }
     void Forget(AKerbsideDoors* Tile);
 
-    /** How far the door nearest you is (cm), or -1 with none in reach. */
-    float DoorCm() const { return bAtDoor ? NearCm : -1.f; }
+    /** How far the door nearest you is (cm), or -1 with none in reach that opens. */
+    float DoorCm() const { return bAtDoor && NearTile.IsValid() && NearTile->Doors.IsValidIndex(NearDoor) && NearTile->Doors[NearDoor].Opens() ? NearCm : -1.f; }
     /** Enter: the door nearest you opened, or shut, or why not said. False with none in reach. */
     bool Use();
     /** What there is to say just now, or nothing. */
