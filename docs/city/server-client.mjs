@@ -39,8 +39,6 @@ export function readLiveInfo(x) {
 export function cityClient({ url, key, fetch: f = globalThis.fetch, timeout = 10_000 }) {
   let token = null, pid = null, version = 0, n = 0, live = null;
   const run = Math.random().toString(36).slice(2, 8);
-  //: The voices of the city's people are next door to the city's server (server/npc).
-  const voices = url.replace(/\/api\/city(?=$|[?#])/, "/api/npc");
   async function post(body, to = url) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
@@ -73,7 +71,5 @@ export function cityClient({ url, key, fetch: f = globalThis.fetch, timeout = 10
     send: (command, args = {}) => signed({ op: "cmd", req: `${run}:${n += 1}`, command, args }),
     sync: (since = version) => signed({ op: "sync", since }),
     grants: () => signed({ op: "grants" }),
-    //: Something said to one of the city's people: {reply, source} (docs/city/npc-talk.mjs).
-    talk: (body = {}) => signed({ ...body, op: "talk" }, voices),
   };
 }

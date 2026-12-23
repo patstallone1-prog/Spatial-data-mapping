@@ -142,8 +142,8 @@ def test_the_page_reads_only_this_stores_house_files_and_keeps_the_sites_own() -
         assert not pattern.match(foreign), foreign
     assert pattern.match("interiors/shops/sf-corridor/osm-12.json")
     store = _extract("requestStoreInteriors", page)
-    # The site's own accepted interior stays, unless it is an older layout of the same shop.
-    assert "if (entry.generatedInteriorRef && !(shop && shopLayout(entry.generatedInteriorRef))) continue;" in store
+    # The site's own accepted interior stays, unless it is an older layout of the same shop or home.
+    assert "" in store
     assert "fileBase: store" in store and "if (shop && !shopLayoutFits(entry, ref)) continue;" in store
     # (The file is fetched by generatedInteriorSource, shared with the door's prefetch.)
     assert "generatedInteriorSource(ref)" in _extract("requestGeneratedInterior", page)

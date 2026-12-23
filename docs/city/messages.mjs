@@ -19,13 +19,14 @@ import { cityTime } from "./core.mjs";
 import { neighbourhoodAt } from "./market.mjs";
 import { oddsLabel, verdictWeights } from "./enterprise.mjs";
 import { TRIAL_ACTS } from "./trial.mjs";
-import { sortMessage } from "./npc-talk.mjs";
+import { answerText, scriptReady, textMessage } from "./npc-script.mjs";
+import { standingOf } from "./social.mjs";
 
 const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000;
 //: The most a thread keeps, a message says, a group holds.
 export const THREAD_CAP = 60, TEXT_MAX = 500, GROUP_MAX = 24, NAME_MAX = 40;
 export const TABS = ["players", "npc", "system"];
-export const MESSAGE_COMMANDS = ["send_message", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
+export const MESSAGE_COMMANDS = ["send_message", "reply_text", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
   "add_friend", "unfriend", "answer", "ride_note", "serve_jury"];
 //: The world actions a message's choice may run, and nothing else.
 const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", ...TRIAL_ACTS]);
@@ -84,7 +85,9 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     const asked = Object.entries(m.asked).filter(([, to]) => to.includes(pid)).map(([from]) => ({ id: from, name: nameOf(this, from) }));
     return { tabs: out, unread, friends, asked, sent: (m.asked[pid] || []).slice() };
   };
-  const publicData = (t) => (t.kind === "driver" ? { extend: Boolean(t.data.extend), ride: t.data.ride || 0 } : t.kind === "lawyer" ? { rapport: t.data.rapport || 0 } : null);
+  //: What a thread shows of its own data: the words you could answer with (``hints``), and the ride's or the lawyer's.
+  const publicData = (t) => ({ hints: t.data?.reply?.hints || null, ...(kindData(t) || {}) });
+  const kindData = (t) => (t.kind === "driver" ? { extend: Boolean(t.data.extend), ride: t.data.ride || 0 } : t.kind === "lawyer" ? { rapport: t.data.rapport || 0 } : null);
 
   W.cmd_read_thread = function (pid, { thread }) {
     const t = this.memberOf(this.thread(thread), pid);
@@ -140,9 +143,10 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
       t = this.dm(pid, to);
     } else t = this.memberOf(this.thread(thread), pid);
     if (t.tab === "system") fail("notices can not be answered here");
+    // (The city's people are answered by picking a reply: cmd_reply_text. Players write to players.)
+    if (t.tab === "npc") fail("pick one of the replies");
     const sent = this.post(t, { from: pid, name: p.name, text: body });
     t.read[pid] = sent.id;
-    if (t.tab === "npc") this.npcHeard(t, pid, body);
     return { thread: t.id, message: sent.id };
   };
   W.cmd_create_group = function (pid, { name, members = [] }) {
@@ -211,6 +215,63 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   };
   W.mail_ack = function () { return {}; };
 
+  // ---- the city's people, texting ------------------------------------------------------------------
+  //: Someone of the city writes: ``event`` of their kind in the people's script (npc-script.json
+  //: text; docs/163), as one or two short messages, with the words you could answer with. Without
+  //: the script, or without words of its own for this, ``text``: the rules' (rules.json messages).
+  W.npcSays = function (t, event, slots, text, choices = null) {
+    const msg = scriptReady() ? textMessage(t.kind, { event, slots, seed: `${t.id}|${t.msgs.length}`, person: { id: t.id, name: t.name }, recent: t.data.said || [] }) : null;
+    const lines = msg?.messages?.length ? msg.messages : [{ id: null, text }];
+    let sent = null;
+    lines.forEach((l, i) => { sent = this.post(t, { from: "npc", name: t.name, tag: t.tag, text: l.text, choices: i === lines.length - 1 ? choices : null }); });
+    if (msg) t.data.said = [...(t.data.said || []), ...lines.map((l) => l.id)].filter(Boolean).slice(-30);
+    t.data.reply = msg?.hints?.length ? { state: msg.state, hints: msg.hints, msg: sent.id } : null;
+    return sent;
+  };
+  //: Your answer, picked from the thread's words: your line, theirs, and what it does.
+  W.cmd_reply_text = function (pid, { thread, hint }) {
+    const p = this.player(pid), t = this.memberOf(this.thread(thread), pid), R0 = t.data?.reply;
+    if (t.tab !== "npc" || !R0) fail("nothing to answer there");
+    const h = R0.hints.find((x) => x.id === hint);
+    if (!h) fail("not a reply of yours");
+    const a = answerText(R0.state, hint);
+    t.data.reply = null;
+    const mine = this.post(t, { from: pid, name: p.name, text: a.said.text });
+    t.read[pid] = mine.id;
+    if (t.kind === "driver" && /^(minute|wait)$/i.test(h.word) && !t.data.extend) t.data.extend = true;
+    if (t.kind === "lawyer") {
+      const cid = t.data.cases?.[t.data.cases.length - 1];
+      if (/^odds$/i.test(h.word) && cid) { this.mail_lawyer_ask(pid, { case: cid, ask: "odds", thread: t.id }); return { thread: t.id }; }
+      if (/^thank/i.test(h.word) && cid && !t.data.thanked?.includes(cid)) { (t.data.thanked ||= []).push(cid); t.data.rapport = Math.min(10, t.data.rapport + 1); }
+    }
+    this.post(t, { from: "npc", name: t.name, tag: t.tag, text: a.line.text });
+    return { thread: t.id };
+  };
+  //: Now and then, by day, someone writes about nothing in particular: a neighbour, the landlord of
+  //: a home you rent, someone you know, a wrong number. One a day at most, and nobody writes again
+  //: until you have answered.
+  const CHATTER = { landlord: "Landlord", neighbour: "Neighbour", friend: "Friend", wrong_number: "Unknown number" };
+  W.chatterStep = function () {
+    if (!scriptReady()) return;
+    const tt = this.time, hour = (tt.minute ?? 0) / 60, m = M(this);
+    if (hour < 9 || hour > 21) return;
+    for (const p of this.players.values()) {
+      const c = ((m.chat ||= {})[p.id] ||= { day: null });
+      if (c.day === tt.day) continue;
+      const r = rng("chatter", p.id, tt.day), at = 9.5 + r() * 10;
+      if (hour < at) continue;
+      c.day = tt.day;
+      if (r() < 0.35) continue;
+      const known = Object.values(p.people || {}).filter((x) => /friend|familiar/.test(standingOf(x.talks)));
+      const kinds = ["wrong_number", ...(p.home ? ["neighbour", "neighbour"] : []), ...(p.home && (p.lease || p.rent || p.home.rent) ? ["landlord"] : []), ...(known.length ? ["friend", "friend", "friend"] : [])];
+      const kind = kinds[Math.floor(r() * kinds.length)], one = kind === "friend" ? known[Math.floor(r() * known.length)] : null;
+      const t = this.openThread(`npc:chat:${p.id}:${kind}${one ? `:${one.id}` : ""}`, () => ({ tab: "npc", kind, name: one?.name || (kind === "wrong_number" ? "Unknown number" : nameFor(`${kind}:${p.id}`)), tag: CHATTER[kind], members: [p.id], data: {} }));
+      if (t.data.reply) continue;
+      const events = scriptReady() && textMessage(kind, { slots: { name: p.name.split(" ")[0] }, seed: `${t.id}|${tt.day}`, recent: t.data.said || [] });
+      if (events) this.npcSays(t, events.event, { name: p.name.split(" ")[0] }, null);
+    }
+  };
+
   // ---- the npc side: lawyers ------------------------------------------------------------------------
   const lawyerThread = (w, pid, lawyer) => w.openThread(`npc:lawyer:${pid}:${lawyer.id}`, () => ({ tab: "npc", kind: "lawyer", name: lawyer.name,
     tag: "Lawyer", members: [pid], data: { lawyer: { id: lawyer.id, name: lawyer.name, firm: lawyer.firm, title: lawyer.title }, rapport: 0, cases: [] } }));
@@ -225,8 +286,10 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     const t = lawyerThread(this, pid, c.lawyer), r = t.data.rapport;
     const hello = r >= 4 ? L.hello_close : r >= 1 ? L.hello_again : L.hello;
     const first = p.name.split(" ")[0];
-    lawyerSays(this, t, fill(`${hello} ${L.taken}`, { name: first, lawyer: c.lawyer.name, title: c.lawyer.title.toLowerCase(), firm: c.lawyer.firm,
-      charge: charge(this, c), when: when(this, c.court), odds: oddsOf(this, p, c) }), [
+    const facts = { name: first, lawyer: c.lawyer.name, title: c.lawyer.title.toLowerCase(), firm: c.lawyer.firm,
+      charge: charge(this, c), when: when(this, c.court), odds: oddsOf(this, p, c) };
+    // (With the script's words you answer from its hints; without them, from the message's own choices.)
+    this.npcSays(t, "hello", facts, fill(`${hello} ${L.taken}`, facts), scriptReady() ? null : [
       { id: "odds", label: "What are my odds?", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "odds" } } },
       { id: "thanks", label: "Thank you", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "thanks" } } }]);
     if (!t.data.cases.includes(c.id)) t.data.cases.push(c.id);
@@ -254,10 +317,10 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
       const lines = c.evidence >= 0.66 ? L.updates_strong : c.evidence <= 0.4 ? L.updates_weak : L.updates_middling;
       const r = rng("lawyer-update", c.id), first = Math.floor(r() * lines.length);
       const second = lines.length > 1 ? (first + 1 + Math.floor(r() * (lines.length - 1))) % lines.length : first;
-      if (done < 1 && share >= 0.3) { lawyerSays(this, t, lines[first]); u[c.id] = 1; }
+      if (done < 1 && share >= 0.3) { if (lines === L.updates_middling) this.npcSays(t, "updates", {}, lines[first]); else { lawyerSays(this, t, lines[first]); t.data.reply = null; } u[c.id] = 1; }
       else if (done < 2 && share >= 0.65) { lawyerSays(this, t, lines[second]); u[c.id] = 2; }
-      else if (done < 3 && c.court - this.now <= 20 * HOUR && c.court > this.now) { lawyerSays(this, t, fill(L.day_before, { when: when(this, c.court), court: this.mailCourtName(c) })); u[c.id] = 3; }
-      else if (done < 4 && c.court - this.now <= HOUR && c.court > this.now) { lawyerSays(this, t, fill(L.hour_before, { court: this.mailCourtName(c) })); u[c.id] = 4; }
+      else if (done < 3 && c.court - this.now <= 20 * HOUR && c.court > this.now) { { const f = { when: when(this, c.court), court: this.mailCourtName(c) }; this.npcSays(t, "day_before", f, fill(L.day_before, f)); } u[c.id] = 3; }
+      else if (done < 4 && c.court - this.now <= HOUR && c.court > this.now) { { const f = { court: this.mailCourtName(c) }; this.npcSays(t, "hour_before", f, fill(L.hour_before, f)); } u[c.id] = 4; }
     }
   };
   W.mailCourtName = function (c = null) { return c?.court_name || this.R.business.law.courthouse.name; };
@@ -267,7 +330,9 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     if (!t) return;
     const L = MR(this).lawyer, o = c.verdict?.outcome;
     t.data.rapport = Math.min(10, t.data.rapport + 1);
-    lawyerSays(this, t, fill(`${absent ? L.absent : ""}${L.verdict[o] || L.verdict.other}`, { outcome: c.verdict?.name || o, charge: charge(this, c), name: p.name.split(" ")[0] }));
+    t.data.reply = null;
+    lawyerSays(this, t, fill(`${absent ? L.absent : ""}${L.verdict[o] || L.verdict.other}`, { outcome: c.verdict?.name || o, charge: charge(this, c), name: p.name.split(" ")[0] }),
+      t.data.thanked?.includes(c.id) ? null : [{ id: "thanks", label: "Thanks", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "thanks" } } }]);
   };
 
   // ---- the npc side: the boss --------------------------------------------------------------------------
@@ -285,19 +350,19 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         t.kind = "boss"; t.tag = "Boss"; t.data.status = "hired";
         p.job.boss = t.id;
         // (A thread that was an application once is the boss's from here, and starts again.)
-        if (!t.msgs.length || t.data.applied) { delete t.data.applied; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.welcome, { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name?.split(",")[0] || "the shop" }) }); }
+        if (!t.msgs.length || t.data.applied) { delete t.data.applied; { const f = { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name?.split(",")[0] || "the shop" }; this.npcSays(t, "welcome", f, fill(B.welcome, f)); } }
       }
       const d = t.data, soon = p.clocked ? null : startWithin(this, p.job, HOUR);
       if (soon && d.reminded !== soon) {
         d.reminded = soon;
-        this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.shift_soon, { when: when(this, soon) }) });
+        { const f = { when: when(this, soon) }; this.npcSays(t, "shift_soon", f, fill(B.shift_soon, f)); }
       }
-      if (p.clocked?.late && d.lateFor !== p.clocked.since) { d.lateFor = p.clocked.since; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: B.late }); }
-      if (p.promoted && d.promoted !== p.promoted.at) { d.promoted = p.promoted.at; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.promoted, { title: p.promoted.title, pay: this.R.fmt(p.promoted.pay) }) }); }
+      if (p.clocked?.late && d.lateFor !== p.clocked.since) { d.lateFor = p.clocked.since; this.npcSays(t, "late", {}, B.late); }
+      if (p.promoted && d.promoted !== p.promoted.at) { d.promoted = p.promoted.at; { const f = { title: p.promoted.title, pay: this.R.fmt(p.promoted.pay) }; this.npcSays(t, "promoted", f, fill(B.promoted, f)); } }
       const up = p.stepped_up, last = p.career?.last;
-      if (up && d.stepped !== up.at) { d.stepped = up.at; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.stepped_up, { name: p.name.split(" ")[0], title: up.title.toLowerCase(), pay: this.R.fmt(up.pay) }) }); }
+      if (up && d.stepped !== up.at) { d.stepped = up.at; { const f = { name: p.name.split(" ")[0], title: up.title.toLowerCase(), pay: this.R.fmt(up.pay) }; this.npcSays(t, "stepped_up", f, fill(B.stepped_up, f)); } }
       // (Once, by whoever is the boss when it is reached: not again by the next job's.)
-      if (last && !last.told) { last.told = true; this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(B.milestone, { name: p.name.split(" ")[0], hours: last.hours, bonus: this.R.fmt(last.pay) }).replace("1 hours", "1 hour") }); }
+      if (last && !last.told) { last.told = true; const f = { name: p.name.split(" ")[0], hours: last.hours, bonus: this.R.fmt(last.pay) }; this.npcSays(t, "milestone", f, fill(B.milestone, f).replace("1 hours", "1 hour")); }
     }
     // A boss no longer: the job ended.
     for (const t of M(this).threads.values()) {
@@ -323,7 +388,9 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
       m.ride[pid] = t.id;
     }
     const choices = note === "here" || note === "leaving" ? [{ id: "wait", label: D.wait_ask, act: { cmd: "ride_wait", args: {} } }] : null;
-    const sent = this.post(t, { from: "npc", name: t.name, tag: t.tag, text: fill(D[note], { name: p.name.split(" ")[0], minutes: Math.max(1, Math.round(minutes || 1)), seconds: Math.round(seconds || 0) }), choices });
+    const f = { name: p.name.split(" ")[0], minutes: Math.max(1, Math.round(minutes || 1)), seconds: Math.round(seconds || 0) };
+    const sent = this.npcSays(t, note, f, fill(D[note], f), scriptReady() ? null : choices);
+    if (t.data.reply && t.data.extend) t.data.reply = null;
     if (note === "left" || note === "aboard") for (const x of t.msgs) if (x.choices) x.expired = true;
     return { thread: t.id, message: sent.id };
   };
@@ -337,17 +404,6 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     return {};
   };
   W.rideState = function (pid) { const m = M(this), t = m.ride[pid] ? this.thread(m.ride[pid]) : null; return t ? { ride: t.data.ride, extend: t.data.extend } : null; };
-
-  //: What an npc says back to free text: a word that it was heard.
-  W.npcHeard = function (t, pid, text) {
-    // A real question, where the city's people have a voice (the server's model): left for the
-    // server to answer in the character's own words (server/npc). A greeting or an "ok" never is.
-    if (this.voices && sortMessage(text).route === "ai") return;
-    const H = MR(this).heard;
-    const said = H[t.kind] || H.other;
-    if (t.kind === "lawyer" && /thank/i.test(text)) { const cid = t.data.cases[t.data.cases.length - 1]; if (cid && !t.data.thanked?.includes(cid)) { (t.data.thanked ||= []).push(cid); t.data.rapport = Math.min(10, t.data.rapport + 1); } }
-    this.post(t, { from: "npc", name: t.name, tag: t.tag, text: said[Math.floor(rng("heard", t.id, t.msgs.length)() * said.length)] });
-  };
 
   // ---- system: City Hall, the day, notices, jury duty ---------------------------------------------
   const hall = (w) => w.openThread("sys:hall", () => ({ tab: "system", kind: "hall", name: "City Hall", tag: "Official", members: "all" }));
@@ -485,7 +541,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   W.mailStep = function () {
     const m = M(this), day = this.time.day, newDay = m.day !== null && m.day !== day;
     if (m.day === null) { m.day = day; m.digestFrom = this.now; }
-    this.groupsStep(); this.lawyerStep(); this.bossStep(); this.noticeStep(); this.juryStep(newDay);
+    this.groupsStep(); this.lawyerStep(); this.bossStep(); this.chatterStep(); this.noticeStep(); this.juryStep(newDay);
     if (newDay) { m.day = day; this.digest(); }
   };
   const wrap = (name, after) => { const fn = W[name]; W[name] = function (...args) { const r = fn.apply(this, args); after.call(this, r, ...args); return r; }; };

@@ -9,6 +9,7 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from smc.interiors.inference.arrangements import Arranger
 from smc.interiors.inference.catalog import Catalog
 from smc.interiors.inference.dressing import Dresser
 from smc.interiors.inference.memo import geometry_cached
@@ -137,9 +138,11 @@ class RoomFurnisher:
         base_y=None,
         target=None,
         solid=True,
+        placed=False,
     ):
         poly = oriented_box(x, y, w, d, angle)
-        if supported_by is None and not self.fits(poly, target):
+        # (``placed``: one of a group whose fit was checked as a whole, arrangements.py.)
+        if supported_by is None and not placed and not self.fits(poly, target):
             return None
         if supported_by is None:
             base = self.floor_y if base_y is None else base_y
@@ -348,7 +351,13 @@ class RoomFurnisher:
 
     def furnish(self):
         kind = self.room["kind"]
-        if "bedroom" in kind:
+        # The house that is kept has its main pieces laid out together (arrangements.py); the rooms
+        # furnished only to test a plan, and those no arrangement fits, a piece at a time.
+        arranged = self.dress and Arranger(self).arrange()
+        if arranged:
+            if "bedroom" in kind:
+                self.wall("dresser", [(0.9, 0.45, 0.85)])
+        elif "bedroom" in kind:
             beds = [(1.8, 2.05, 0.9), (1.5, 2, 0.85), (0.95, 2, 0.8)]
             if self.style["tier"] == "economy" or kind == "bedroom":
                 beds = beds[1:]
@@ -374,12 +383,9 @@ class RoomFurnisher:
         elif kind in {"full_bathroom", "toilet"}:
             self.wall("toilet", [(0.55, 0.72, 0.78)], required=True)
             self.wall("bath_sink", [(0.65, 0.5, 0.85)], required=True)
-            if kind == "full_bathroom":
-                self.wall(
-                    "bath_shower",
-                    [(1.7, 0.75, 0.60), (1.6, 0.75, 0.60), (1.45, 0.7, 0.60)],
-                    required=True,
-                )
+            if kind == "full_bathroom" and not self.wall("bath_shower", [(1.7, 0.75, 0.60), (1.6, 0.75, 0.60), (1.45, 0.7, 0.60)]):
+                # (No bath fits: a shower in its place, as a small San Francisco bathroom has.)
+                self.wall("shower", [(0.95, 0.9, 2.05), (0.85, 0.8, 2.05), (0.75, 0.75, 2.05)], required=True)
         elif kind == "office":
             desk = self.wall("desk", by_kit([(1.2, 0.6, 0.75), (0.95, 0.55, 0.75)], self.kit), required=True)
             x, _, y = desk["position_m"]

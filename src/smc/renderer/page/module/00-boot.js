@@ -386,6 +386,8 @@ if (!HOME_SKIPPED) Promise.all([homeLibrary(), accountLibrary().catch(() => null
 const worldStreaming = await import(sharedAsset("world-streaming.mjs?rev=__WORLD_STREAMING_HASH__"));
 // The frame's jobs, timed and given turns (docs/frame-work.mjs). (An attached region's page has a
 // loop of its own, and so its own jobs and turns.)
+//: Planter boxes and garden beds at house fronts (module 25c, docs/165).
+const planterKit = await import(sharedAsset("city/planter-kit.mjs?rev=__CITY_HASH__")).catch(() => null);
 const FRAME_JOBS = (await import(sharedAsset("frame-work.mjs"))).createFrameWork();
 // What the buildings hide from the camera (docs/sight.mjs, docs/158): the page's alone, since the
 // page's camera draws the attached region too. ``?sight=0`` draws everything, as before.

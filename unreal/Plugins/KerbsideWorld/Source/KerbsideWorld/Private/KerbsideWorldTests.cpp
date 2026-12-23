@@ -9,6 +9,7 @@
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -468,6 +469,40 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
     TestEqual(TEXT("And says so"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Locked: nobody is in")));
     Home.State = TEXT("at_grade");
     TestEqual(TEXT("Its floor a storey up"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("No house interior")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTakenCar, "Kerbside.World.TakenCar",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideTakenCar::RunTest(const FString& Parameters)
+{
+    const auto After = [](float Speed, float Throttle, float Brake, bool bHand, float Seconds)
+    {
+        for (float T = 0.f; T < Seconds; T += .02f) Speed = AKerbsideCar::NextSpeed(Speed, Throttle, Brake, bHand, .02f);
+        return Speed;
+    };
+    TestEqual(TEXT("Left alone it stands"), After(0.f, 0.f, 0.f, false, 2.f), 0.f);
+    TestTrue(TEXT("Sixty miles an hour in eight to twelve seconds"), After(0.f, 1.f, 0.f, false, 8.f) < 2682.f && After(0.f, 1.f, 0.f, false, 12.f) > 2682.f);
+    TestTrue(TEXT("Never past its top"), After(0.f, 1.f, 0.f, false, 120.f) <= AKerbsideCar::TopCm);
+    TestEqual(TEXT("The brake stops it, and does not throw it into reverse"), After(1300.f, 0.f, 1.f, false, 1.6f) > 0.f, false);
+    TestTrue(TEXT("Held, it backs away"), After(0.f, 0.f, 1.f, false, 2.f) < -100.f);
+    TestEqual(TEXT("The hand brake holds it"), After(600.f, 0.f, 0.f, true, 2.f), 0.f);
+    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
+    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideActs, "Kerbside.World.Acts",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideActs::RunTest(const FString& Parameters)
+{
+    bool bHolds = false;
+    TestTrue(TEXT("A fall is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("Fall"), bHolds));
+    TestTrue(TEXT("And they stay down"), bHolds);
+    TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
+    TestFalse(TEXT("And is over"), bHolds);
+    TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
     return true;
 }
 

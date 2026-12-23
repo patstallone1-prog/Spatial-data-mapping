@@ -88,7 +88,7 @@ test("planters stand where a house front is a sidewalk square or so back, clear 
   // Built once, after the openings settle; a right-handed frame for every box.
   assert.match(M25C, /!HOME_OPENINGS_SETTLED \|\| !INTERIORS_SETTLED\) return;/);
   assert.match(M25C, /makeBasis\(ax, up, ax\.clone\(\)\.cross\(up\)\)/);
-  for (const s of ["planter", "planter_plants", "garage_sign"]) assert.ok(M25C.includes(`"${s}"`), s);
+  for (const s of ["planter", "planter_plants", "planter_soil", "garage_sign"]) assert.ok(M25C.includes(`"${s}"`), s);
 });
 
 const rect = (x0, z0, x1, z1) => ({ type: "Polygon", coordinates: [[[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]]] });

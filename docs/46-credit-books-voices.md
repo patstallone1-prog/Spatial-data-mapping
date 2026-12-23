@@ -58,34 +58,14 @@ and shot, or shooting around alone. Anyone over the game's number waits at the s
 - City mode ignores a spawn point outside its area (that was the endless load: the walker's build and
   the area's build undid each other). A load that has stopped moving for 90 seconds is let through.
 
-## The voices of the city (`docs/city/npc-talk.mjs`, `server/npc/`, `/api/npc`)
+## The voices of the city
 
-1. **Sorting.** A greeting, thanks, goodbye, yes or no, a one-word reply, and every opening line are
-   answered from set lines in the character's tone. No model is called for these, on any path.
-2. **A real question** goes to `/api/npc` with the city session token. The server sorts it again, then
-   builds the prompt: one set of guidelines for every character, the character's cached sheet
-   (backstory, tone, finances, job, routes: `buildNpcContext`), then only what that character may know
-   of the player, read from the server's world: a banker gets the credit file, a lawyer the cases, a
-   boss the work record, a doctor the health; someone in the street gets a name.
-3. **Decisions are never the model's.** A banker is handed the bank's own answer to explain.
-4. With no key, a limit reached (24 model calls a player in ten minutes) or the model failing, the
-   character answers with a set line.
-
-To switch it on, set in Vercel (Production) and redeploy:
-
-| Variable | Value |
-| --- | --- |
-| `DEEPSEEK_API_KEY` | the key |
-| `DEEPSEEK_MODEL` | optional; default `deepseek-flash` (DeepSeek V4.1 Flash) |
-| `DEEPSEEK_BASE_URL` | optional; default `https://api.deepseek.com` |
-
-The model id is the one DeepSeek's own model list gives (`GET /models`). It also needs the city
-server set up (docs/45).
+Since 2026-12-23 nobody types to the city's people and no model is asked (docs/163): you pick a
+one-word hint, your character says the whole line, and the answer comes from the people's script.
+The banker still reads out the bank's own figures. `/api/npc`, `server/npc` and the `DEEPSEEK_*`
+settings are gone; the settings can be taken out of Vercel.
 
 ## Limits
 
 - A new account can borrow a small amount, give it away and abandon the account, as it can its
   starter grant.
-- The talk limit is per warm server instance, not global.
-- A resident's sheet is sent by the page (residents are simulated in each browser); what the
-  character knows of the player is never taken from the page.

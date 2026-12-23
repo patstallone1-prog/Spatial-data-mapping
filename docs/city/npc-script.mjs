@@ -47,6 +47,8 @@ export const JAW_FPS = 25;
 export const TONE_FAMILIES = ["reserved", "warm", "direct", "expressive"];
 
 export function setScript(script) { SCRIPT = script; }
+//: Whether the script has been handed over (the world's texts keep to the rules' words until it is).
+export const scriptReady = () => Boolean(SCRIPT);
 export function setVoices(index) {
   VOICES = index;
   CLIPS = new Map();

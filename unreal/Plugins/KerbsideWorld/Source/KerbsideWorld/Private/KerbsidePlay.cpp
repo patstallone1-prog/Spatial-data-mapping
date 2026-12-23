@@ -1,0 +1,760 @@
+#include "KerbsidePlay.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "HttpModule.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
+#include "KerbsideJson.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsideWorldActors.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundWave.h"
+#include "Sound/SoundWaveProcedural.h"
+
+using namespace KerbsideJson;
+
+namespace
+{
+    const TCHAR* SoundFolder = TEXT("/Game/KerbsideRuntime/Sounds");
+    const TCHAR* CourtFolder = TEXT("/Game/KerbsideRuntime/Court");
+    //: A steady sound comes in and goes out in this long (s); docs/city/sound-levels.mjs.
+    constexpr float FadeInS = .9f, FadeOutS = .7f, GlideS = .2f;
+    //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/ue_packs.py).
+    constexpr int32 VoiceHz = 24000;
+    //: A box (a door, a stretcher, a lamp) follows its next place over this long (s).
+    constexpr float BoxGlideS = .12f;
+    //: How near a parked car or a stood bus must be to get into it (cm), from its sides.
+    constexpr float BoardCm = 220.f;
+    constexpr int32 HintsMost = 6;
+
+    int16 FromUlaw(uint8 B)
+    {
+        B = ~B;
+        const int32 Mantissa = ((B & 0x0f) << 3) + 0x84, Value = (Mantissa << ((B & 0x70) >> 4)) - 0x84;
+        return static_cast<int16>((B & 0x80) ? -Value : Value);
+    }
+}
+
+// ---- the car ---------------------------------------------------------------------------------
+
+AKerbsideCar::AKerbsideCar()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    AutoPossessAI = EAutoPossessAI::Disabled;
+    Body = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
+    RootComponent = Body;
+    Body->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Body->SetCollisionObjectType(ECC_Pawn);
+    Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Body->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+    Body->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+    // (People are met by the city's rules, which say what comes of it; they are no wall to a car.
+    //  On foot you do not walk through it.)
+    Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
+    Boom->SetupAttachment(Body);
+    Boom->TargetArmLength = 680.f;
+    Boom->SocketOffset = FVector(0.f, 0.f, 170.f);
+    Boom->bEnableCameraRotationLag = true;
+    Boom->CameraRotationLagSpeed = 5.f;
+    Boom->bInheritRoll = false;
+    Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(Boom);
+    Camera->SetRelativeRotation(FRotator(-6.f, 0.f, 0.f));
+}
+
+void AKerbsideCar::Wear(const TArray<TObjectPtr<UStaticMesh>>& Meshes, float Turn, const FBox& Box, const FLinearColor& Paint)
+{
+    const FVector Size = Box.GetSize();
+    HalfLong = FMath::Max(80.f, static_cast<float>(FMath::Max(Size.X, Size.Y)) * .5f);
+    HalfWide = FMath::Max(40.f, static_cast<float>(FMath::Min(Size.X, Size.Y)) * .5f);
+    const float High = FMath::Max(100.f, static_cast<float>(Size.Z));
+    // (Off the road by a kerb and a slope's worth: the street is stood on, not run into.)
+    const float Under = 42.f, Half = FMath::Max(25.f, (High - Under) * .5f);
+    Body->SetBoxExtent(FVector(HalfLong, HalfWide, Half));
+    for (UStaticMesh* Mesh : Meshes)
+    {
+        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+        Part->SetupAttachment(Body);
+        Part->SetStaticMesh(Mesh);
+        Part->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -(Under + Half)), FRotator(0.f, Turn, 0.f));
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCustomPrimitiveDataVector3(0, FVector(Paint.R, Paint.G, Paint.B));
+        Part->RegisterComponent();
+        Parts.Add(Part);
+    }
+}
+
+float AKerbsideCar::NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt)
+{
+    const float Way = Speed >= 0.f ? 1.f : -1.f;
+    if (bHandbrake) return FMath::Abs(Speed) <= 900.f * Dt ? 0.f : Speed - Way * 900.f * Dt;
+    if (Brake > 0.f && Speed > 5.f) return FMath::Max(0.f, Speed - Brake * 850.f * Dt);
+    if (Throttle > 0.f && Speed < -5.f) return FMath::Min(0.f, Speed + Throttle * 850.f * Dt);
+    if (Brake > 0.f) return FMath::Max(-ReverseCm, Speed - Brake * 260.f * Dt);
+    // (Quick off the mark, less as it goes faster: 0 to 60 mph in about ten seconds.)
+    if (Throttle > 0.f) return FMath::Min(TopCm, Speed + Throttle * 420.f * (1.f - FMath::Square(FMath::Max(0.f, Speed) / TopCm)) * Dt);
+    return FMath::Abs(Speed) <= 90.f * Dt ? 0.f : Speed - Way * (60.f + FMath::Abs(Speed) * .05f) * Dt;
+}
+
+float AKerbsideCar::TurnRate(float Speed, float Steer, float WheelbaseCm)
+{
+    // The wheels go over 34 degrees at a crawl; at speed no further than the tyres hold (0.7 g).
+    const float Angle = FMath::Clamp(Steer, -1.f, 1.f) * FMath::DegreesToRadians(34.f);
+    const float Rate = Speed / FMath::Max(100.f, WheelbaseCm) * FMath::Tan(Angle), Most = 690.f / FMath::Max(150.f, FMath::Abs(Speed));
+    return FMath::Clamp(Rate, -Most, Most);
+}
+
+void AKerbsideCar::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    const float Dt = FMath::Min(DeltaSeconds, .05f);
+    const APlayerController* Player = Cast<APlayerController>(GetController());
+    float Throttle = 0.f, Brake = 0.f, Steer = 0.f;
+    bool bHand = !Player;
+    if (Player)
+    {
+        const auto Down = [Player](const FKey& A, const FKey& B) { return Player->IsInputKeyDown(A) || Player->IsInputKeyDown(B) ? 1.f : 0.f; };
+        Throttle = Down(EKeys::W, EKeys::Up); Brake = Down(EKeys::S, EKeys::Down);
+        Steer = Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left);
+        bHand = Player->IsInputKeyDown(EKeys::SpaceBar);
+        // Short of the end of the map it brakes by itself, whatever the pedal says (AKerbsideWorldEdge).
+        if (const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld()); Edge && Edge->Tiles.Num())
+        {
+            const float Way = FMath::Abs(Speed) > 30.f ? FMath::Sign(Speed) : Brake > 0.f ? -1.f : 1.f;
+            if (!Edge->Holds(FVector2D(GetActorLocation() + GetActorForwardVector() * Way * AKerbsideWorldEdge::StoppingCm(FMath::Abs(Speed)))) && (Throttle > 0.f || Brake > 0.f || FMath::Abs(Speed) > 30.f))
+            {
+                bHand = true;
+                if (FMath::Abs(Speed) < 60.f) Edge->Say();
+            }
+        }
+    }
+    else if (bStood && Speed == 0.f) return;
+    Steering = FMath::FInterpTo(Steering, Steer, Dt, 6.f);
+    Speed = NextSpeed(Speed, Throttle, Brake, bHand, Dt);
+    float Yaw = GetActorRotation().Yaw + FMath::RadiansToDegrees(TurnRate(Speed, Steering, HalfLong * 1.2f)) * Dt;
+    const FVector2D Ahead(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), Right(-Ahead.Y, Ahead.X);
+    // Turned about its back wheels, and on.
+    const FVector2D Was(GetActorLocation()), OldAhead(FVector2D(GetActorForwardVector()).GetSafeNormal());
+    const FVector2D At = Was - OldAhead * HalfLong * .6f + Ahead * HalfLong * .6f + Ahead * Speed * Dt;
+    // On its four wheels: up and down with the street, its nose and sides with it.
+    const float Deep = 42.f + Body->GetUnscaledBoxExtent().Z, Feet = GetActorLocation().Z - Deep;
+    float F = Feet, B = Feet, R = Feet, L = Feet;
+    const auto Under = [&](const FVector2D& P, float& Z) { return AKerbsideLiveCity::FindGround(GetWorld(), FVector(P, Feet + 160.f), 420.f, Z); };
+    float Z = Feet;
+    if (Under(At + Ahead * HalfLong * .6f, F) && Under(At - Ahead * HalfLong * .6f, B) && Under(At + Right * HalfWide * .8f, R) && Under(At - Right * HalfWide * .8f, L))
+    {
+        const float WantPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(F - B, HalfLong * 1.2f)), -22.f, 22.f), WantRoll = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(L - R, HalfWide * 1.6f)), -14.f, 14.f);
+        Pitch = bStood ? FMath::FInterpTo(Pitch, WantPitch, Dt, 10.f) : WantPitch;
+        Roll = bStood ? FMath::FInterpTo(Roll, WantRoll, Dt, 10.f) : WantRoll;
+        Z = bStood ? FMath::FInterpTo(Feet, (F + B) * .5f, Dt, 14.f) : (F + B) * .5f;
+        bStood = true;
+    }
+    FHitResult Hit;
+    const FVector Before = GetActorLocation();
+    SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), true, &Hit);
+    if (Hit.bBlockingHit && !Hit.bStartPenetrating) Speed *= FMath::Abs(FVector::DotProduct(Hit.ImpactNormal, GetActorForwardVector())) > .5 ? -.12f : .7f;
+    else if (Hit.bStartPenetrating && Hit.Component.IsValid())
+        // (Begun against something -- a car parked nose to tail with it: let go of it, not held for good.)
+        SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), false);
+    // What the city is told of its speed, and its brake lamps.
+    Body->ComponentVelocity = Dt > 0.f ? (GetActorLocation() - Before) / Dt : FVector::ZeroVector;
+    for (UStaticMeshComponent* Part : Parts) if (Part) Part->SetCustomPrimitiveDataFloat(4, Brake > 0.f || bHand ? 1.f : 0.f);
+}
+
+// ---- what happens to you ---------------------------------------------------------------------
+
+AKerbsidePlay::AKerbsidePlay()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    // Heard from where it is, and no quieter for it: how loud each is where you stand is worked out
+    // already (docs/city/sound-levels.mjs), the same as in the app.
+    Placement = CreateDefaultSubobject<USoundAttenuation>(TEXT("Placement"));
+    Placement->Attenuation.bAttenuate = false;
+    Placement->Attenuation.bSpatialize = true;
+    Placement->Attenuation.bAttenuateWithLPF = false;
+}
+
+AKerbsidePlay* AKerbsidePlay::In(const UWorld* World)
+{
+    if (!World) return nullptr;
+    const TActorIterator<AKerbsidePlay> It(World);
+    return It ? *It : nullptr;
+}
+
+AKerbsideWalker* AKerbsidePlay::Me() const
+{
+    if (Walker.IsValid() && IsAway()) return Walker.Get();
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    return PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+}
+
+void AKerbsidePlay::Act(const FString& What, const FString& Fields)
+{
+    if (City) City->Tell(FString::Printf(TEXT("{\"act\":%s%s%s}"), *Quoted(What), Fields.IsEmpty() ? TEXT("") : TEXT(","), *Fields));
+}
+
+void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
+{
+    if (!Play.IsValid()) return;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    Health = HasNum(Play, TEXT("health")) ? Float(Play, TEXT("health")) : -1.f;
+    TArray<TPair<int32, FNote>> Told;
+    for (const auto& O : Objects(Play, TEXT("notes")))
+    {
+        const int32 N = static_cast<int32>(Num(O, TEXT("n")));
+        const auto* Had = Notes.FindByPredicate([N](const TPair<int32, FNote>& Q) { return Q.Key == N; });
+        Told.Emplace(N, Had ? Had->Value : FNote{ Str(O, TEXT("text")), Now });
+    }
+    Notes = MoveTemp(Told);
+    const TSharedPtr<FJsonObject> Line = Obj(Play, TEXT("line")), Caption = Obj(Play, TEXT("caption")), Moment = Obj(Play, TEXT("moment"));
+    LineName = Str(Line, TEXT("name")); LineText = Str(Line, TEXT("text")); bLineMe = Flag(Line, TEXT("me"));
+    CaptionName = Str(Caption, TEXT("name")); CaptionText = Str(Caption, TEXT("text")); CaptionTag = Str(Caption, TEXT("tag"));
+    if (const int32 N = static_cast<int32>(Num(Moment, TEXT("n"))); N != MomentNumber) { MomentNumber = N; MomentAt = Now; }
+    MomentKind = Str(Moment, TEXT("kind")); MomentTitle = Str(Moment, TEXT("title"));
+    MomentLines.Reset();
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
+    Hints.Reset();
+    for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
+    ReadCourt(Obj(Play, TEXT("court")));
+    ReadYou(Obj(Play, TEXT("you")));
+    ReadSounds(Obj(Play, TEXT("sounds")));
+    ReadVoices(Play);
+    ReadBoxes(Play);
+}
+
+void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
+{
+    if (!You.IsValid()) return;
+    // Put out of the car: arrested, or killed at the wheel.
+    if (const double Out = Num(You, TEXT("out")); Out > 0.0 && Out != PutOutAt) { PutOutAt = Out; if (Driving.IsValid()) LeaveCar(); if (!Riding.IsEmpty()) LeaveBus(); }
+    AKerbsideWalker* Who = Me();
+    if (!Who) return;
+    const TSharedPtr<FJsonObject> Place = Obj(You, TEXT("place"));
+    const bool bHold = !Str(You, TEXT("hold")).IsEmpty(), bGone = Flag(You, TEXT("hidden"));
+    if (Place.IsValid())
+    {
+        const FVector2D At(Num(Place, TEXT("x")), Num(Place, TEXT("y")));
+        const float Yaw = Float(Place, TEXT("yaw"));
+        const int32 N = static_cast<int32>(Num(Place, TEXT("n")));
+        if (Flag(Place, TEXT("jump")) && N != Placed)
+        {
+            if (Driving.IsValid()) LeaveCar();
+            if (HasNum(Place, TEXT("z"))) Who->StandIn(FVector(At, Num(Place, TEXT("z"))), Yaw);
+            else Who->StandAt(At, Yaw, false);
+        }
+        else if (bHold) Who->Hold(At, Yaw);
+        Placed = N;
+    }
+    if (bHeld && !bHold) Who->LetGo();
+    bHeld = bHold;
+    if (bHeld) Who->HeldAct = FName(*Str(You, TEXT("pose")));
+    if (bGone != bHidden) { bHidden = bGone; if (!IsAway()) Who->SetActorHiddenInGame(bHidden); }
+}
+
+// ---- sounds ------------------------------------------------------------------------------------
+
+USoundWave* AKerbsidePlay::Wave(const FString& File)
+{
+    if (const TObjectPtr<USoundWave>* Had = Waves.Find(File)) return *Had;
+    if (Missing.Contains(File) || Fetching.Contains(File)) return nullptr;
+    // (Names are the sidecar's own list; nothing else is looked for.)
+    for (const TCHAR C : File) if (!(FChar::IsAlnum(C) || C == TEXT('_') || C == TEXT('-'))) { Missing.Add(File); return nullptr; }
+    const FString Asset = File.Replace(TEXT("-"), TEXT("_")), Path = FString::Printf(TEXT("%s/%s"), SoundFolder, *Asset);
+    if (!FPackageName::DoesPackageExist(Path)) { Missing.Add(File); return nullptr; }
+    Fetching.Add(File);
+    const FSoftObjectPath Soft(FString::Printf(TEXT("%s.%s"), *Path, *Asset));
+    TWeakObjectPtr<AKerbsidePlay> Self(this);
+    Streamable.RequestAsyncLoad(Soft, [Self, File, Soft]()
+    {
+        AKerbsidePlay* P = Self.Get();
+        if (!P) return;
+        P->Fetching.Remove(File);
+        if (USoundWave* Found = Cast<USoundWave>(Soft.ResolveObject())) P->Waves.Add(File, Found); else P->Missing.Add(File);
+    });
+    return nullptr;
+}
+
+UAudioComponent* AKerbsidePlay::PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At)
+{
+    if (!Sound || !City) return nullptr;
+    UAudioComponent* Out = NewObject<UAudioComponent>(this);
+    Out->bAutoDestroy = true;
+    Out->bIsUISound = false;
+    Out->SetSound(Sound);
+    Out->bAllowSpatialization = bPlaced;
+    Out->AttenuationSettings = bPlaced ? Placement.Get() : nullptr;
+    if (const float Hz = Float(O, TEXT("hz"), 20000.f); Hz < 19000.f) { Out->SetLowPassFilterEnabled(true); Out->SetLowPassFilterFrequency(Hz); }
+    Out->RegisterComponent();
+    Out->SetWorldLocation(At);
+    Out->SetPitchMultiplier(FMath::Clamp(Rate, .4f, 2.5f));
+    Out->SetVolumeMultiplier(Gain);
+    return Out;
+}
+
+void AKerbsidePlay::ReadSounds(const TSharedPtr<FJsonObject>& Sounds)
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    FVector Ear = FVector::ZeroVector; FRotator Facing = FRotator::ZeroRotator;
+    if (PC) PC->GetPlayerViewPoint(Ear, Facing);
+    const auto Where = [&Ear](const TSharedPtr<FJsonObject>& O) { return FVector(Num(O, TEXT("x"), Ear.X), Num(O, TEXT("y"), Ear.Y), Ear.Z - 20.0); };
+    for (TPair<FString, FPlaying>& P : Steady) P.Value.bSeen = false;
+    for (const auto& O : Objects(Sounds, TEXT("steady")))
+    {
+        const FString Key = Str(O, TEXT("key")), File = Str(O, TEXT("file"));
+        USoundWave* Sound = Wave(File);
+        if (!Sound || Key.IsEmpty()) continue;
+        const float Gain = Float(O, TEXT("gain")), Rate = Float(O, TEXT("rate"), 1.f);
+        const bool bPlaced = HasNum(O, TEXT("x"));
+        FPlaying& P = Steady.FindOrAdd(Key);
+        if (P.Sound.IsValid() && P.File != File) { P.Sound->FadeOut(FadeOutS, 0.f); P.Sound.Reset(); }
+        P.bSeen = true; P.At = Where(O); P.bPlaced = bPlaced;
+        if (!P.Sound.IsValid() || !P.Sound->IsPlaying())
+        {
+            P.File = File; P.Gain = Gain; P.Rate = Rate;
+            P.Sound = PlayAt(Sound, O, 1.f, Rate, bPlaced, P.At);
+            // (Come upon anywhere in it: a street of engines did not all start together.)
+            if (P.Sound.IsValid()) P.Sound->FadeIn(FadeInS, Gain, FMath::FRand() * FMath::Max(0.f, Sound->Duration - .1f));
+            continue;
+        }
+        if (FMath::Abs(P.Gain - Gain) > .004f) { P.Gain = Gain; P.Sound->AdjustVolume(GlideS, FMath::Max(.0005f, Gain)); }
+        if (FMath::Abs(P.Rate - Rate) > .01f) { P.Rate = Rate; P.Sound->SetPitchMultiplier(FMath::Clamp(Rate, .4f, 2.5f)); }
+    }
+    for (auto It = Steady.CreateIterator(); It; ++It)
+        if (!It.Value().bSeen) { if (It.Value().Sound.IsValid()) It.Value().Sound->FadeOut(FadeOutS, 0.f); It.RemoveCurrent(); }
+    TSet<int32> Now;
+    for (const auto& O : Objects(Sounds, TEXT("once")))
+    {
+        const int32 N = static_cast<int32>(Num(O, TEXT("n")));
+        USoundWave* Sound = Heard.Contains(N) ? nullptr : Wave(Str(O, TEXT("file")));
+        // (Not in yet: it is asked for, and played from the next snapshot if it is still told.)
+        if (Heard.Contains(N) || Sound) Now.Add(N);
+        if (!Sound) continue;
+        const bool bPlaced = HasNum(O, TEXT("x"));
+        if (UAudioComponent* Played = PlayAt(Sound, O, Float(O, TEXT("gain")), Float(O, TEXT("rate"), 1.f), bPlaced, Where(O))) Played->Play();
+    }
+    Heard = MoveTemp(Now);
+}
+
+void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
+{
+    TSet<int32> Now;
+    for (const auto& O : Objects(Play, TEXT("say")))
+    {
+        const int32 N = static_cast<int32>(Num(O, TEXT("n")));
+        Now.Add(N);
+        const FVector At(Num(O, TEXT("x")), Num(O, TEXT("y")), 0.0);
+        const float Gain = Float(O, TEXT("gain"));
+        if (Said.Contains(N))
+        {
+            if (const TWeakObjectPtr<UAudioComponent>* Playing = Voices.Find(N); Playing && Playing->IsValid())
+            {
+                if (Flag(O, TEXT("stop"))) (*Playing)->FadeOut(.08f, 0.f);
+                else (*Playing)->SetWorldLocation(FVector(At.X, At.Y, (*Playing)->GetComponentLocation().Z));
+            }
+            continue;
+        }
+        if (!City || Flag(O, TEXT("stop")) || Gain <= 0.f) continue;
+        TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+        Request->SetURL(FString::Printf(TEXT("%s/voice?n=%d"), *City->SidecarUrl, N));
+        Request->SetVerb(TEXT("GET"));
+        Request->SetTimeout(4.f);
+        TWeakObjectPtr<AKerbsidePlay> Self(this);
+        Request->OnProcessRequestComplete().BindLambda([Self, N, At, Gain](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+        {
+            if (Self.IsValid() && bOk && Response.IsValid() && Response->GetResponseCode() == 200) Self->SayLine(N, Response->GetContent(), At, Gain);
+        });
+        Request->ProcessRequest();
+    }
+    Said = MoveTemp(Now);
+    for (auto It = Voices.CreateIterator(); It; ++It) if (!It.Value().IsValid()) It.RemoveCurrent();
+}
+
+void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain)
+{
+    if (Ulaw.Num() < 200 || Ulaw.Num() > VoiceHz * 40) return;
+    TArray<uint8> Pcm;
+    Pcm.SetNumUninitialized(Ulaw.Num() * 2);
+    int16* To = reinterpret_cast<int16*>(Pcm.GetData());
+    for (int32 I = 0; I < Ulaw.Num(); ++I) To[I] = FromUlaw(Ulaw[I]);
+    USoundWaveProcedural* Line = NewObject<USoundWaveProcedural>(this);
+    Line->SetSampleRate(VoiceHz);
+    Line->NumChannels = 1;
+    Line->Duration = static_cast<float>(Ulaw.Num()) / VoiceHz;
+    Line->SoundGroup = SOUNDGROUP_Voice;
+    Line->bLooping = false;
+    Line->QueueAudio(Pcm.GetData(), Pcm.Num());
+    const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+    UAudioComponent* Voice = PlayAt(Line, nullptr, Gain, 1.f, true, FVector(At.X, At.Y, (Pawn ? Pawn->GetActorLocation().Z : 0.0) + 65.0));
+    if (!Voice) return;
+    Voice->Play();
+    // (A made wave has no end of its own: it is put away once it has been said.)
+    TWeakObjectPtr<UAudioComponent> Done(Voice);
+    FTimerHandle Timer;
+    GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateLambda([Done]() { if (Done.IsValid()) { Done->Stop(); Done->DestroyComponent(); } }), Line->Duration + .4f, false);
+    Voices.Add(Number, Voice);
+}
+
+// ---- doors, the stretcher, light bars ----------------------------------------------------------
+
+void AKerbsidePlay::ReadBoxes(const TSharedPtr<FJsonObject>& Play)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!Cube || !BoxMaterial) return;
+    for (TPair<FString, FBoxAt>& B : Boxes) B.Value.bSeen = false;
+    TMap<FIntPoint, float> Ground;   // (a stretcher's dozen pieces stand on one piece of road)
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const double Near = PC && PC->GetPawn() ? PC->GetPawn()->GetActorLocation().Z : 0.0;
+    for (const auto& O : Objects(Play, TEXT("boxes")))
+    {
+        const FVector2D At(Num(O, TEXT("x")), Num(O, TEXT("y")));
+        const FIntPoint Cell(FMath::FloorToInt32(At.X / 300.0), FMath::FloorToInt32(At.Y / 300.0));
+        float* Z = Ground.Find(Cell);
+        if (!Z)
+        {
+            float Found = 0.f;
+            if (!AKerbsideLiveCity::FindGround(GetWorld(), FVector(At, Near + 3000.0), 8000.f, Found)) continue;
+            Z = &Ground.Add(Cell, Found);
+        }
+        FBoxAt& B = Boxes.FindOrAdd(Str(O, TEXT("id")));
+        const FVector To(At, *Z + Num(O, TEXT("z")));
+        const float Yaw = Float(O, TEXT("yaw"));
+        const bool bNew = !B.Part.IsValid();
+        if (bNew)
+        {
+            UStaticMeshComponent* Part = nullptr;
+            while (!Part && BoxFree.Num()) Part = BoxFree.Pop().Get();
+            if (!Part)
+            {
+                Part = NewObject<UStaticMeshComponent>(this);
+                Part->SetMobility(EComponentMobility::Movable);
+                Part->SetupAttachment(RootComponent);
+                Part->SetStaticMesh(Cube);
+                Part->SetMaterial(0, BoxMaterial);
+                Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Part->RegisterComponent();
+                BoxPool.Add(Part);
+            }
+            Part->SetVisibility(true);
+            B.Part = Part;
+        }
+        const bool bFar = bNew || FVector::DistSquared(B.To, To) > 600.0 * 600.0;
+        B.From = bFar ? To : B.Part->GetComponentLocation(); B.To = To;
+        B.YawFrom = bFar ? Yaw : B.YawTo; B.YawTo = Yaw; B.At = Now; B.bSeen = true;
+        B.Size = FVector(FMath::Max(.5, Num(O, TEXT("sx"))), FMath::Max(.5, Num(O, TEXT("sy"))), FMath::Max(.5, Num(O, TEXT("sz")))) / 100.0;
+        FLinearColor Colour = FLinearColor::Gray;
+        Paint(Str(O, TEXT("colour")), Colour);
+        const float Lit = Float(O, TEXT("lit"));
+        B.Part->SetCustomPrimitiveDataVector3(0, FVector(Colour.R, Colour.G, Colour.B));
+        B.Part->SetCustomPrimitiveDataFloat(3, Lit);
+        B.Part->SetCastShadow(Lit <= 0.f);
+    }
+    for (auto It = Boxes.CreateIterator(); It; ++It)
+        if (!It.Value().bSeen) { if (It.Value().Part.IsValid()) { It.Value().Part->SetVisibility(false); BoxFree.Add(It.Value().Part); } It.RemoveCurrent(); }
+}
+
+// ---- the courthouse ----------------------------------------------------------------------------
+
+void AKerbsidePlay::ReadCourt(const TSharedPtr<FJsonObject>& Court)
+{
+    if (!Court.IsValid()) { if (AActor* Was = Courthouse.Get()) { Was->Destroy(); Courthouse.Reset(); } return; }
+    if (Courthouse.IsValid()) return;
+    const FString Path = FString::Printf(TEXT("%s/BP_Courthouse.BP_Courthouse_C"), CourtFolder);
+    AActor* Hall = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+    if (!Hall) return;
+    USceneComponent* Root = NewObject<USceneComponent>(Hall);
+    Hall->SetRootComponent(Root);
+    Root->RegisterComponent();
+    Hall->SetActorLocation(FVector(Num(Court, TEXT("x")), Num(Court, TEXT("y")), Num(Court, TEXT("z"))));
+    // Its parts, imported as one mesh a material (tools/unreal/court_setup.py).
+    for (int32 I = 0; I < 64; ++I)
+    {
+        const FString Name = FString::Printf(TEXT("SM_Court_%02d"), I), Package = FString::Printf(TEXT("%s/%s"), CourtFolder, *Name);
+        if (!FPackageName::DoesPackageExist(Package)) break;
+        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name));
+        if (!Mesh) continue;
+        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Hall);
+        Part->SetupAttachment(Root);
+        Part->SetStaticMesh(Mesh);
+        Part->SetRelativeRotation(FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f));
+        Part->SetCollisionProfileName(TEXT("BlockAll"));
+        Part->RegisterComponent();
+    }
+    // Lit as the page lights it: lamps along the hall and over the court (x east, y south, cm).
+    const FVector Lamps[] = { {600, 700, 330}, {600, 1700, 330}, {600, 2500, 330}, {1500, 900, 400}, {1500, 1900, 400}, {2100, 900, 400}, {2100, 1900, 400}, {2600, 1400, 400} };
+    for (const FVector& At : Lamps)
+    {
+        UPointLightComponent* Lamp = NewObject<UPointLightComponent>(Hall);
+        Lamp->SetupAttachment(Root);
+        Lamp->SetRelativeLocation(At);
+        Lamp->SetIntensityUnits(ELightUnits::Lumens);
+        Lamp->SetIntensity(3200.f);
+        Lamp->SetLightColor(FLinearColor(1.f, .93f, .82f));
+        Lamp->SetAttenuationRadius(1400.f);
+        Lamp->SetCastShadows(false);
+        Lamp->RegisterComponent();
+    }
+    Courthouse = Hall;
+}
+
+// ---- cars and buses ----------------------------------------------------------------------------
+
+bool AKerbsidePlay::Use(float WithinCm)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Now - UsedAt < .3) return true;   // (one press of Enter, read by the car and by the walker)
+    if (bHeld || IsInCourt()) { return true; }
+    if (Driving.IsValid())
+    {
+        UsedAt = Now;
+        if (FMath::Abs(Driving->Speed) > 250.f) { Notes.Emplace(-1, FNote{ TEXT("Stop first."), Now }); return true; }
+        LeaveCar();
+        return true;
+    }
+    if (!Riding.IsEmpty())
+    {
+        UsedAt = Now;
+        FVector At; FRotator Facing; float Speed = 0.f;
+        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Notes.Emplace(-1, FNote{ RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop."), Now }); return true; }
+        LeaveBus();
+        return true;
+    }
+    AKerbsideWalker* Who = Me();
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!Who || !PC || !City) return false;
+    // The car you left, first.
+    const float Reach = FMath::Min(WithinCm, BoardCm);
+    for (int32 I = Left.Num() - 1; I >= 0; --I)
+    {
+        AKerbsideCar* Car = Left[I].Get();
+        if (!Car) { Left.RemoveAt(I); continue; }
+        if (Car->Body->Bounds.GetBox().ComputeSquaredDistanceToPoint(Who->GetActorLocation()) > Reach * Reach) continue;
+        Left.RemoveAt(I);
+        Driving = Car; UsedAt = Now; Walker = Who;
+        Who->Away(true);
+        PC->Possess(Car);
+        Act(TEXT("car"), FString::Printf(TEXT("\"id\":%s,\"again\":true"), *Quoted(Car->Id)));
+        return true;
+    }
+    AKerbsideLiveCity::FTaken Found;
+    if (!City->NearestVehicle(Who->GetActorLocation(), Reach, Found)) return false;
+    UsedAt = Now;
+    if (Found.bBus)
+    {
+        Riding = Found.Id; RidingKind = Found.bTaxi ? TEXT("taxi") : TEXT("bus"); RideCm = 0.0; RideFrom = Who->GetActorLocation(); Walker = Who;
+        Who->Away(true);
+        Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
+        return true;
+    }
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Params.ObjectFlags |= RF_Transient;
+    AKerbsideCar* Car = GetWorld()->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Found.Yaw, 0.f), Found.At + FVector(0.0, 0.0, 100.0)), Params);
+    if (!Car) return false;
+    Car->Id = Found.Id;
+    Car->Wear(Found.Meshes, Found.Turn, Found.Box, Found.Paint);
+    City->Take(Found.Id);
+    Driving = Car; Walker = Who;
+    Who->Away(true);
+    PC->Possess(Car);
+    Act(TEXT("car"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Found.Id)));
+    return true;
+}
+
+void AKerbsidePlay::LeaveCar()
+{
+    AKerbsideCar* Car = Driving.Get();
+    AKerbsideWalker* Who = Walker.Get();
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    Driving.Reset();
+    if (!Car || !Who || !PC) return;
+    Car->Speed = 0.f;
+    // Out of the driver's door (the left), or the other where the map ends on that side.
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    const FVector Side = -Car->GetActorRightVector() * (Car->Body->GetScaledBoxExtent().Y + 60.f);
+    const bool bOther = Edge && Edge->Tiles.Num() && !Edge->Holds(FVector2D(Car->GetActorLocation() + Side * 1.4f));
+    Who->Away(false);
+    Who->TeleportTo(Car->GetActorLocation() + (bOther ? -Side : Side) + FVector(0.0, 0.0, 60.0), FRotator(0.f, Car->GetActorRotation().Yaw, 0.f), false, true);
+    PC->Possess(Who);
+    Left.Add(Car);
+    // (Three cars left about the town at most: the one longest gone is towed.)
+    if (Left.Num() > 3) { if (AKerbsideCar* Old = Left[0].Get()) Old->Destroy(); Left.RemoveAt(0); }
+    Act(TEXT("out"));
+}
+
+void AKerbsidePlay::LeaveBus()
+{
+    AKerbsideWalker* Who = Walker.Get();
+    FVector At; FRotator Facing; float Speed = 0.f;
+    const bool bThere = City && City->WhereIs(Riding, At, Facing, Speed);
+    Riding.Reset();
+    if (Who)
+    {
+        // Out on the kerb side: the right.
+        if (!bThere) { At = Who->GetActorLocation(); Facing = Who->GetActorRotation(); }
+        const FVector2D Out(At + FRotationMatrix(FRotator(0.f, Facing.Yaw, 0.f)).GetUnitAxis(EAxis::Y) * 260.0);
+        Who->Away(false);
+        Who->StandAt(Out, Facing.Yaw, false);
+    }
+    Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":%s,\"off\":true,\"km\":%.2f"), *Quoted(RidingKind), RideCm / 1e5));
+}
+
+// ---- each frame ----------------------------------------------------------------------------------
+
+void AKerbsidePlay::Keys()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC) return;
+    // A pick, while there is one to make: its number (the words are on the screen).
+    static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+    for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)
+        if (PC->WasInputKeyJustPressed(Numbers[I])) { Act(TEXT("pick"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Hints[I].Id))); return; }
+    if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
+    // X: a punch (the app's X, empty-handed).
+    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !bHeld && PC->WasInputKeyJustPressed(EKeys::X))
+    {
+        Who->PlayAct(TEXT("PunchCross"));
+        Act(TEXT("punch"));
+    }
+}
+
+void AKerbsidePlay::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    Keys();
+    for (TPair<FString, FPlaying>& P : Steady) if (P.Value.bPlaced && P.Value.Sound.IsValid())
+        P.Value.Sound->SetWorldLocation(FMath::VInterpTo(P.Value.Sound->GetComponentLocation(), P.Value.At, DeltaSeconds, 12.f));
+    for (TPair<FString, FBoxAt>& Pair : Boxes)
+    {
+        FBoxAt& B = Pair.Value;
+        if (!B.Part.IsValid()) continue;
+        const float K = FMath::Clamp(static_cast<float>(Now - B.At) / BoxGlideS, 0.f, 1.f);
+        B.Part->SetWorldTransform(FTransform(FRotator(0.f, B.YawFrom + FMath::FindDeltaAngleDegrees(B.YawFrom, B.YawTo) * K, 0.f), FMath::Lerp(B.From, B.To, K), B.Size));
+    }
+    if (!Riding.IsEmpty() && Walker.IsValid() && City)
+    {
+        FVector At; FRotator Facing; float Speed = 0.f;
+        const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+        const bool bThere = City->WhereIs(Riding, At, Facing, Speed);
+        // The end of the map: it goes on along its route without you (docs/161).
+        if (!bThere || (Edge && Edge->Tiles.Num() && !Edge->Holds(FVector2D(At) + FVector2D(Facing.Vector()) * 1200.0)))
+        {
+            if (Edge && bThere) Edge->Say();
+            LeaveBus();
+        }
+        else
+        {
+            RideCm += FVector::Dist2D(RideFrom, At); RideFrom = At;
+            Walker->SetActorLocationAndRotation(At + FVector(0.0, 0.0, 190.0), FRotator(0.f, Facing.Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+        }
+    }
+}
+
+void AKerbsidePlay::EndPlay(const EEndPlayReason::Type Reason)
+{
+    for (TPair<FString, FPlaying>& P : Steady) if (P.Value.Sound.IsValid()) P.Value.Sound->Stop();
+    Super::EndPlay(Reason);
+}
+
+// ---- on the screen -------------------------------------------------------------------------------
+
+void AKerbsidePlay::DrawOn(AHUD* Hud, UCanvas* Canvas) const
+{
+    if (!Hud || !Canvas) return;
+    UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const float W = Canvas->ClipX, H = Canvas->ClipY;
+    const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
+    {
+        float Wide = 0.f, High = 0.f;
+        Hud->GetTextSize(Text, Wide, High, Font, Scale);
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, Dark * Colour.A), (W - Wide) * .5f - 14.f, Y - 6.f, Wide + 28.f, High + 12.f);
+        Hud->DrawText(Text, Colour, (W - Wide) * .5f, Y, Font, Scale);
+        return High + 16.f;
+    };
+    // A line too long for the screen goes on under itself.
+    const auto Wrapped = [&](const FString& Text, float Scale, float Most)
+    {
+        TArray<FString> Words, Lines; Text.ParseIntoArray(Words, TEXT(" "));
+        FString Line;
+        for (const FString& Word : Words)
+        {
+            const FString Next = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+            float Wide = 0.f, High = 0.f; Hud->GetTextSize(Next, Wide, High, Font, Scale);
+            if (Wide > Most && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; } else Line = Next;
+        }
+        if (!Line.IsEmpty()) Lines.Add(Line);
+        return Lines;
+    };
+    if (Health >= 0.f)
+    {
+        const float X = 28.f, Y = H - 44.f, Wide = 180.f;
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
+        Hud->DrawRect(Health > 35.f ? FLinearColor(.27f, .72f, .36f, .95f) : FLinearColor(.85f, .16f, .14f, .95f), X, Y, Wide * FMath::Clamp(Health / 100.f, 0.f, 1.f), 8.f);
+    }
+    float Y = 92.f;
+    for (const TPair<int32, FNote>& N : Notes)
+    {
+        const float Age = static_cast<float>(Now - N.Value.At);
+        if (Age > 6.f) continue;
+        Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
+    }
+    const bool bCard = !MomentKind.IsEmpty();
+    if (bCard)
+    {
+        // Red for a death, blue for an arrest, as the app has them.
+        const bool bFatal = MomentKind == TEXT("fatal");
+        const float In = FMath::Clamp(static_cast<float>(Now - MomentAt) / .5f, 0.f, 1.f);
+        Hud->DrawRect(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, .62f * In), 0.f, 0.f, W, H);
+        const float Big = MomentLines.Num() ? 1.7f : 4.f;
+        float At = MomentLines.Num() ? H * .3f : H * .42f;
+        for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), 0.f);
+        for (const FString& Text : MomentLines) for (const FString& Line : Wrapped(Text, 1.15f, W * .7f)) At += Boxed(Line, At + 8.f, 1.15f, FLinearColor(.93f, .93f, .93f, In), .25f);
+    }
+    // What is being said, and what you can say back: a word each, picked by its number.
+    float Low = H * .86f;
+    if (Hints.Num())
+    {
+        float All = 0.f, High = 0.f; TArray<float> Wide;
+        for (int32 I = 0; I < Hints.Num(); ++I) { float X = 0.f; Hud->GetTextSize(FString::Printf(TEXT("%d  %s"), I + 1, *Hints[I].Word), X, High, Font, 1.2f); Wide.Add(X + 30.f); All += X + 40.f; }
+        float X = (W - All) * .5f;
+        for (int32 I = 0; I < Hints.Num(); ++I)
+        {
+            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), X, Low - 8.f, Wide[I], High + 16.f);
+            Hud->DrawText(FString::FromInt(I + 1), FLinearColor(1.f, .82f, .35f), X + 12.f, Low, Font, 1.2f);
+            Hud->DrawText(Hints[I].Word, FLinearColor::White, X + 34.f, Low, Font, 1.2f);
+            X += Wide[I] + 10.f;
+        }
+        Low -= High + 34.f;
+    }
+    const bool bCaption = !CaptionText.IsEmpty();
+    const FString Text = bCaption ? CaptionText : LineText, Name = bCaption ? CaptionName + (CaptionTag.IsEmpty() ? TEXT("") : TEXT("  ·  ") + CaptionTag) : LineName;
+    if (!Text.IsEmpty() && !bCard)
+    {
+        const TArray<FString> Lines = Wrapped(Text, 1.2f, W * .6f);
+        float At = Low - 30.f * Lines.Num() - 26.f;
+        if (!Name.IsEmpty()) { Boxed(Name, At, .95f, bCaption ? FLinearColor(.95f, .8f, .45f) : bLineMe ? FLinearColor(.6f, .8f, 1.f) : FLinearColor(1.f, .85f, .5f), .6f); }
+        At += 28.f;
+        for (const FString& Line : Lines) At += Boxed(Line, At, 1.2f, FLinearColor::White, .6f) - 4.f;
+    }
+}

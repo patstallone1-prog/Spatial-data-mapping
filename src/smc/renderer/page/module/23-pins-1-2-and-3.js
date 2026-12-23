@@ -734,7 +734,8 @@ const STORE_TILE_KEY = /^-?[0-9]{1,5}_-?[0-9]{1,5}$/;
 //: building the rerun tried and did not accept is ``retired`` in its tile: left unfurnished
 //: rather than given the older layout, fitted to a front it no longer has. interiors/v3: rooms
 //: dressed from the shared library (docs/90-dressed-interiors-and-physics.md), block by block.
-const STORE_INTERIOR_RUNS = ["interiors/v3", "interiors/v2", "interiors"];
+//: interiors/v4: rooms laid out in arrangements of their kind (docs/166): the city mode's homes.
+const STORE_INTERIOR_RUNS = ["interiors/v4", "interiors/v3", "interiors/v2", "interiors"];
 function storeInteriorBase() {
   // The site's own /store path: every deployment rewrites it to the store, so it is read from
   // this page's origin (the store's CORS lets only the site itself read the store directly).
@@ -771,8 +772,10 @@ function requestStoreInteriors(base) {
             const shop = /^interiors\/(v[0-9]+\/)?shops\//.test(String(ref.file));
             if (shop && !shopLayoutFits(entry, ref)) continue;
             // The site's own accepted interior, where it has one, stays; but a shop fitted by the
-            // current engines replaces the site's older layout for the same shop.
-            if (entry.generatedInteriorRef && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
+            // current engines replaces the site's older layout for the same shop, and a home whose
+            // rooms were laid out again (docs/166) its older one: that is the same home, refurnished.
+            const again = /^interiors\/v4\/houses\//.test(String(ref.file));
+            if (entry.generatedInteriorRef && !again && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
             entry.generatedInteriorRef = {...ref, base, fileBase: store};
             if (entry.interior) removeInterior(entry);
           }

@@ -12,6 +12,7 @@
 // scenes, the police) is not run: Unreal draws whatever this says, where it says.
 //
 // ``now``: the real clock (ms), injected so a run can be repeated exactly (tests/live_city_sidecar.test.mjs).
+import { actOf } from "./play.mjs";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -139,6 +140,7 @@ export class LiveCity {
     });
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
+    this.play = null; this.hits = [];
     this.people = []; this.vehicles = []; this.buses = []; this.lastMs = null; this.frames = 0;
     this.legRoutes = new Map();
     log(`live city: ${roster.people.size} residents housed, ${roster.vehicles.size} vehicles (${roster.visitors.size} visitors', ${roster.commuters.size} commuters'), ${roster.places.size} places, ${this.lines.length} bus routes${n ? `, ${n} pieces of street through buildings not driven` : ""}`);
@@ -207,6 +209,8 @@ export class LiveCity {
     if (this.planMs) c.budgetPlans(this.planMs);
     this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms }); }
+    //: What becomes of the player, and of whoever they meet (play.mjs), over the street as it is.
+    this.play?.step(dt, ms, tt, this.people, this.vehicles);
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
   }
@@ -306,6 +310,7 @@ export class LiveCity {
     }
     if (sim.length) {
       const step = D.step(Math.min(dt || 0.1, 0.1), tsec, sim, obstacles, blockers);
+      if (this.play && step.hits?.length) this.hits.push(...step.hits);
       for (const r0 of step.cars) {
         const { base } = legOf.get(r0.id), route = r0.route || legOf.get(r0.id).route;
         if (r0.arrived) { out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE))); continue; }
@@ -458,15 +463,16 @@ export class LiveCity {
   snapshot(ms = this.lastMs ?? this.now(), tt = this.fleetAt(ms)) {
     const P = this.player, d2 = (q) => (q.x - P.x) ** 2 + (q.z - P.z) ** 2;
     const clock = this.clockAt(ms, tt), night = clock.night;
-    const people = this.people.map(({ e, pos }) => {
-      const p = e.p, moving = Boolean(pos.moving);
-      return { id: p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+    const shown = this.play ? this.play.shownPeople.map((q) => ({ e: q.e || { p: q.person }, pos: q })) : this.people;
+    const people = shown.map(({ e, pos }) => {
+      const p = e.p, moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
+      return { id: pos.extra ? pos.id : p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };
     }).sort((a, b) => d2(a) - d2(b) || (a.id < b.id ? -1 : 1)).slice(0, LIMITS.people);
     const vehicles = [];
-    for (const v of this.vehicles) {
+    for (const v of this.play ? this.play.shownVehicles : this.vehicles) {
       // (A bicycle is never seen riding itself: its rider is not among the people Unreal can draw yet
       // -- no body of theirs sits -- so one being ridden is not drawn, and one stood at a rack is.)
       if (v.model === "bike" && !v.parked) continue;
@@ -474,7 +480,7 @@ export class LiveCity {
       const moving = Boolean(v.moving);
       vehicles.push({ id: v.id, x: round(v.x), y: null, z: round(v.z), yaw: round(wrapYaw(v.yaw || 0), 1000), speed: round(v.speed || 0), moving, parked: Boolean(v.parked),
         kind: v.model, model: body.id, paint: paintHex(v.model, v.shade), plate: v.plate,
-        lights: { head: night && !v.parked, brake: Boolean(v.braking) || (moving && (v.speed || 0) < 0.5), signal: v.signal || 0, reverse: Boolean(v.reversing) } });
+        lights: { head: night && !v.parked, brake: Boolean(v.braking) || (moving && (v.speed || 0) < 0.5), signal: v.signal || 0, reverse: Boolean(v.reversing), ...(v.siren ? { siren: true } : {}) } });
     }
     for (const b of this.buses) {
       vehicles.push({ id: b.id, x: round(b.x), y: null, z: round(b.z), yaw: round(wrapYaw(b.yaw || 0), 1000), speed: round(b.speed || 0), moving: Boolean(b.moving && (b.speed || 0) > 0.05), parked: false,
@@ -484,7 +490,7 @@ export class LiveCity {
     // (Those moving first, then the parked: a street of parked cars would fill the list.)
     vehicles.sort((a, b) => Number(a.parked) - Number(b.parked) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
-      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
+      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
   }
 }

@@ -9,8 +9,8 @@
 
 import { cityTime, storesAt } from "./core.mjs";
 import { bankersAt, creditRules } from "./credit.mjs";
-import { fallbackLine, setLine, sortMessage, talkText } from "./npc-talk.mjs";
-import { FAVOURS, askedFavour, favourLine } from "./npc-favours.mjs";
+import { scriptReady } from "./npc-script.mjs";
+import { Conversation } from "./talk-run.mjs";
 
 const DAY = 86_400_000;
 const NS = "http://www.w3.org/2000/svg";
@@ -53,7 +53,7 @@ const svg = (tag, attrs = {}, ...kids) => {
 const nice = (max) => { if (!(max > 0)) return 1; const p = 10 ** Math.floor(Math.log10(max)), m = max / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
 
 export function financePanels(api) {
-  const { R, h, act, notify, send, self, getView, placeArg, address, openSide, drawSide, getSide, talk } = api;
+  const { R, h, act, notify, send, self, getView, placeArg, address, openSide, drawSide, getSide } = api;
   const C = creditRules(R);
   const money = (v) => R.fmt(Math.round(v));
   const short = (v) => { const c = v / R.money(1), a = Math.abs(c); return `${c < 0 ? "−" : ""}${R.currency.symbol}${a >= 1e6 ? `${(a / 1e6).toFixed(1)}m` : a >= 1e4 ? `${Math.round(a / 1e3)}k` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : Math.round(a)}`; };
@@ -186,60 +186,30 @@ export function financePanels(api) {
   }
 
   // ---- talking to someone ---------------------------------------------------------------------------------
-  //: A conversation with a character: set lines answered here at once; a real question goes to the
-  //: city's server, which may have a model for it (and a set line of its own when it has not).
+  //: A conversation with a character, picked and not typed (talk-run.mjs, docs/163): what was said,
+  //: and under it the words you could answer with. ``state`` keeps it while the panel is redrawn.
   function talkBox(state, who, body = {}, redraw = drawSide) {
-    state.log ||= [{ from: "npc", text: setLine("opening", who) }];
-    // A line may carry a link (a waiter's menu): {parts: [string | {link, run}]}.
+    const c = state.conv ||= new Conversation({ who: api.speakerOf?.(who) || who, favours: who.role === "resident" && Boolean(api.askFavour), ctx: api.talkContext?.() || {} });
+    // (A line already said, which may carry a link -- a waiter's menu: {parts: [string | {link, run}]}.)
+    if (state.log?.length) { c.log.push(...state.log.splice(0)); c.turn ||= 1; }
+    if (!c.log.length && scriptReady()) c.begin();
+    if (who.role === "resident") api.onTalk?.(who);
     const line = (m) => (m.parts ? h("div", { className: m.from }, ...m.parts.map((x) => (typeof x === "string" ? x : h("a", { href: "#", textContent: x.link, onclick: (ev) => { ev.preventDefault(); x.run?.(); } }))))
       : h("div", { className: m.from, textContent: m.text }));
-    const log = h("div", { className: "log" }, ...state.log.map(line));
-    const input = h("input", { type: "text", maxLength: 400, placeholder: `Say something to ${String(who.name || "them").split(" ")[0]}…`, value: state.draft || "", oninput: (e) => { state.draft = e.target.value; } });
-    // While the box is up they stand and face you (view.mjs talkTo); each line keeps them a while longer.
-    if (who.role === "resident") api.onTalk?.(who);
-    const say = async (text, extra = {}) => {
-      const mine = talkText(text);
-      if (!mine && !extra.ask && !extra.favour) return;
+    const log = h("div", { className: "log" }, ...c.log.map(line));
+    const pick = async (id) => {
+      const r = c.pick(id);
+      if (!r) return;
       if (who.role === "resident") api.onTalk?.(who);
-      if (mine) state.log.push({ from: "me", text: mine });
-      state.draft = "";
-      const turn = state.log.length, sorted = sortMessage(mine);
-      // Asked for a hand (npc-favours.mjs): the world decides; the character says it.
-      const kind = who.role === "resident" ? extra.favour || askedFavour(mine) : null;
-      let reply = null, decided = null;
-      if (kind && api.askFavour) {
-        state.busy = true; redraw();
-        decided = await api.askFavour(who, kind, { offer: extra.offer || 0 });
-        state.busy = false;
-        if (decided && !decided.ok) { state.log.push({ from: "npc", text: decided.error || fallbackLine(who, turn) }); redraw(); return; }
-      }
-      if (sorted.route === "set" && !extra.ask && !decided) reply = setLine(sorted.intent, who, turn);
-      else {
-        state.busy = true; redraw();
-        const r = await talk({ role: who.role, text: mine || `(asks you to ${FAVOURS[kind]?.label || "help"})`, turn, history: state.log.slice(-9, -1), ...body, ...(decided ? { favour: true } : {}) });
-        state.busy = false;
-        reply = r?.ok && r.reply ? r.reply : decided ? favourLine(decided.verdict, { kind, terms: decided.terms, tone: who.tone, seed: `${who.id}|${turn}` }) : fallbackLine(who, turn);
-        // The character noticed an ask the words here did not: put to the world now.
-        if (!decided && r?.favour_hint && api.askFavour) {
-          state.log.push({ from: "npc", text: reply });
-          redraw();
-          return say("", { favour: r.favour_hint });
-        }
-      }
-      state.ask = decided && decided.verdict === "argue" && decided.terms?.pay ? { kind, pay: decided.terms.pay } : null;
-      state.log.push({ from: "npc", text: reply });
-      if (state.log.length > 40) state.log.splice(0, state.log.length - 40);
+      if (r.said) api.speak?.("!you", r.said);
+      if (r.line) api.speak?.(who.id, r.line, r.said);
       redraw();
+      if (r.favour) { api.speak?.(who.id, c.decided(r.favour.kind, await api.askFavour(who, r.favour.kind, { offer: r.favour.offer }), (v) => R.fmt(v))); redraw(); }
     };
-    state.say = say;
-    const form = h("form", { onsubmit: (e) => { e.preventDefault(); if (!state.busy) say(input.value); } }, input, h("button", { type: "submit", textContent: state.busy ? "…" : "Say", disabled: Boolean(state.busy) }));
     setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
-    // Asking a stranger for a hand, in so many words; and their terms, when they argue.
-    const asks = who.role === "resident" && api.askFavour ? h("div", { className: "asks", style: "display:flex;flex-wrap:wrap;gap:4px;margin-top:6px" },
-      ...(state.ask ? [h("button", { className: "primary", textContent: `Offer ${R.fmt(state.ask.pay)}`, disabled: Boolean(state.busy), onclick: () => say(`I'll give you ${R.fmt(state.ask.pay)} for it.`, { favour: state.ask.kind, offer: state.ask.pay }) })] : []),
-      ...[["carry", "Could you give me a hand carrying this?"], ["wait", "Could you wait here a moment?"], ["make_way", "Excuse me, could you step aside?"], ["come", "Could you come with me?"], ["ride", "Could you give me a lift?"]]
-        .map(([k, line]) => h("button", { textContent: FAVOURS[k].label.replace(/^./, (c) => c.toUpperCase()), title: line, disabled: Boolean(state.busy), onclick: () => say(line, { favour: k }) }))) : null;
-    return h("div", { className: "talk" }, log, form, asks || "");
+    const words = c.over ? [{ id: "again", word: "Chat", say: "" }] : c.options();
+    return h("div", { className: "talk" }, log, h("div", { className: "asks", role: "group", "aria-label": "What you could say", style: "display:flex;flex-wrap:wrap;gap:6px;margin-top:6px" },
+      ...words.map((o) => h("button", { type: "button", textContent: o.word, title: o.say || o.word, onclick: () => (o.id === "again" ? (c.begin(), redraw()) : pick(o.id)) }))));
   }
 
   // ---- your credit file -----------------------------------------------------------------------------------
@@ -335,7 +305,13 @@ export function financePanels(api) {
       const form = loanForm(side, w, p, banker.products, where);
       out.push(h("h4", { textContent: "What would you like to borrow?" }), ...form.out,
         h("h4", { textContent: `Talk to ${banker.name.split(" ")[0]}` }), talkBox(side.talk, who, where),
-        act("Ask them to explain the bank's answer", () => { const a = form.args(); return side.talk.say("Could you walk me through what the bank would say to this loan?", { ask: { product: a.product, amount: a.amount, months: a.months, bill: a.bill } }).then(() => ({ ok: true })); }));
+        act("Ask them to explain the bank's answer", () => send("loan_quote", form.args()).then((r) => {
+          // (The figures are the bank's own; the banker reads them out.)
+          const q = r.ok ? r.quote : { approved: false, reasons: [r.error] }, c = side.talk.conv;
+          c?.say({ text: "So what would the bank say to this one?" });
+          c?.hear({ id: null, text: q.approved ? `They'd do it: ${money(q.amount)} at ${rate(q.rate)}, ${money(q.monthly)} a month for ${q.months} months. That rate's from ${q.reasons.join("; ")}.` : `It's a no, I'm afraid. ${q.reasons[0]}.${q.max ? ` The most they'd lend you is ${money(q.max)}.` : ""}` });
+          drawSide(); return { ok: true };
+        })));
     }
     out.push(h("h4", { textContent: "Your file, as they see it" }), ...scoreBlock(rep), h("p", { className: "note", textContent: rep.factors.map((f) => `${f.label}: ${f.text}`).join(". ") + "." }), ...loanRows(rep, w));
     side.el.replaceChildren(...out);

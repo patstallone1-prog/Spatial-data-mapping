@@ -18,12 +18,14 @@ const CSS = `#city-court{position:fixed;left:50%;bottom:92px;transform:translate
 #city-court[hidden]{display:none}`;
 
 export function createCourtSession(api) {
-  const { THREE, R, ctx, group, send, notify, me, glass, onEnd } = api;
+  const { THREE, R, ctx, group, send, notify, me, glass, onEnd, hear } = api;
   const S = { active: false, phase: null };
   let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, startT = 0, exitNoted = 0, gavelT = -1;
   const doc = globalThis.document;
   const box = (() => { if (!doc) return null; if (!doc.getElementById("city-court-css")) doc.head.append(Object.assign(doc.createElement("style"), { id: "city-court-css", textContent: CSS })); const el = doc.createElement("div"); el.id = "city-court"; el.hidden = true; doc.body.append(el); return el; })();
   const caption = (name, tag, text, hint = true) => {
+    // (No page: the sidecar tells Unreal, server/live/play.mjs.)
+    api.caption?.(text ? { name: name || "", tag: tag || "", text } : null);
     if (!box) return;
     box.hidden = !text; if (!text) return;
     box.innerHTML = "";
@@ -44,9 +46,9 @@ export function createCourtSession(api) {
     const here = me();
     back = { x: here.x, y: here.y - ctx.standY, z: here.z, yaw: ctx.avatar?.rotation.y ?? 0, fp: Boolean(ctx.isFirstPerson?.()) };
     // Under where you stood, closed in: the page's own world put away while you are here.
-    O = { x: here.x - 6, y: (ctx.groundAt?.(here.x, here.z) ?? here.y) - 70, z: here.z - 25 };
+    O = api.originFor?.(here) || { x: here.x - 6, y: (ctx.groundAt?.(here.x, here.z) ?? here.y) - 70, z: here.z - 25 };
     const judgeName = typeof file.judge === "string" ? file.judge.replace(/^(the )?(hon\.?|judge)\s+/i, "") : "";
-    built = buildCourthouse(THREE, { judge: judgeName, glass });
+    built = (api.build || buildCourthouse)(THREE, { judge: judgeName, glass });
     built.group.position.set(O.x, O.y, O.z);
     group.add(built.group);
     hidden = [];
@@ -152,8 +154,8 @@ export function createCourtSession(api) {
     // The gavel: up, and down on the block twice.
     if (gavelT >= 0 && built) { gavelT += dt; const k = gavelT < 0.9 ? Math.abs(Math.sin(gavelT * Math.PI * 2.2)) : 0; built.gavel.rotation.x = -0.9 * k; if (gavelT >= 0.9) { gavelT = -1; built.gavel.rotation.x = 0; knock(); } }
   }
-  let ac = null;
-  function knock() { try { ac ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); for (const t of [0, 0.28]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = 180; g.gain.setValueAtTime(0.35, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.12); o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.14); } } catch { /* no sound */ } }
+  //: The block, struck (a recording: docs/164-sound.md).
+  function knock() { hear?.("gavel"); setTimeout(() => hear?.("gavel"), 280); }
   //: Raised floors: the bench's dais, the witness stand, the jury box's tiers.
   function floorAt(x, z) {
     if (x > 18.3 && x < 20.2 && z > 21.5 && z < 28.5) return 0.9;

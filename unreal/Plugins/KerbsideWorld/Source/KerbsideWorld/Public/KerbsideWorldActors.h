@@ -110,6 +110,17 @@ public:
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
+    /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
+    void StandIn(const FVector& Feet, float Yaw);
+    /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
+    void Hold(const FVector2D& At, float Yaw);
+    void LetGo();
+    bool IsHeldFast() const { return bHeldFast; }
+    FName HeldAct;
+    /** Off in a car or a bus, or back. */
+    void Away(bool bAway);
+    /** One of the body's own clips, once (KerbsideGaitAnim). */
+    void PlayAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
@@ -169,6 +180,10 @@ private:
     float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
     bool bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
+    bool bHeldFast = false, bIndoorsBelow = false;
+    FVector2D HeldAt = FVector2D::ZeroVector;
+    float HeldYaw = 0.f, HeldZ = 0.f;
+    void BeHeld(float DeltaSeconds);
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
@@ -221,7 +236,7 @@ class KERBSIDEWORLD_API AKerbsideHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
-    static TArray<FString> ControlLines(bool bCars = false);
+    static TArray<FString> ControlLines();
 };
 
 /**

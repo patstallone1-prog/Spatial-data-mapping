@@ -81,6 +81,8 @@ const CSS = `
 #city-msg.in-phone .msg time{display:block;margin-top:3px}
 #city-msg.in-phone .msg .choices button{border-radius:999px;padding:8px 14px;font-weight:600;background:rgba(255,255,255,.16)}
 #city-msg.in-phone .msg .choices button.primary{background:#0a84ff}
+#city-msg .replies{display:flex;flex-wrap:wrap;gap:7px;padding:8px 10px;justify-content:flex-end}#city-msg .replies button{border:1px solid rgba(10,132,255,.55);background:rgba(10,132,255,.14);color:inherit;border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
+#city-msg.in-phone .replies button{background:#0a84ff;border:0;color:#fff;font-size:15px;padding:9px 16px}
 #city-msg.in-phone form{padding:8px 10px 6px;border-top:1px solid #1c1c1e}
 #city-msg.in-phone input[type=text]{border-radius:18px;background:#1c1c1e;border:1px solid #3a3a3c;padding:9px 14px;font-size:16px}
 #city-msg.in-phone form button.primary{border-radius:50%;width:38px;height:38px;padding:0;font-size:0;background:#0a84ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V6M6 11l6-6 6 6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
@@ -89,7 +91,6 @@ const CSS = `
 `;
 
 import { exhibitSvg } from "./trial.mjs";
-import { sortMessage } from "./npc-talk.mjs";
 const TAB_LABEL = { players: "Players", npc: "NPC", system: "System" };
 //: A conversation's round face in the phone: initials on a colour of the name's own.
 const faceText = (name) => String(name).split(/\s+/).map((x) => x[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
@@ -273,7 +274,13 @@ export function messagesPanel(api) {
 
   function composer(t) {
     if (t.tab === "system") return null;
-    const input = keep(h("input", { type: "text", name: `say:${t.id}`, maxLength: 500, placeholder: t.kind === "dm" ? `Message ${t.name}` : t.tab === "npc" ? `Reply to ${t.name}` : `Message ${t.name}`, value: ui.draft, autocomplete: "off" }));
+    // The city's people: a few words to pick from, one each; what it sends shows on it (docs/163).
+    if (t.tab === "npc") {
+      const hints = t.data?.hints;
+      if (!hints?.length) return null;
+      return h("div", { className: "replies", role: "group", "aria-label": "Reply" }, ...hints.map((x) => h("button", { type: "button", textContent: x.word, title: x.say, onclick: () => run("reply_text", { thread: t.id, hint: x.id }) })));
+    }
+    const input = keep(h("input", { type: "text", name: `say:${t.id}`, maxLength: 500, placeholder: t.kind === "dm" ? `Message ${t.name}` : `Message ${t.name}`, value: ui.draft, autocomplete: "off" }));
     input.oninput = () => { ui.draft = input.value; };
     const form = h("form", {}, input, h("button", { className: "primary", type: "submit", textContent: "Send" }));
     form.onsubmit = async (e) => {
@@ -282,8 +289,6 @@ export function messagesPanel(api) {
       if (!text) return;
       ui.draft = ""; input.value = "";
       await run("send_message", { thread: t.id, text });
-      // A real question to one of the city's people: the server answers in their words, into the thread.
-      if (t.tab === "npc" && sortMessage(text).route === "ai") api.talk?.({ thread: t.id, text });
       panel.querySelector("input[name^='say:']")?.focus();
     };
     return form;

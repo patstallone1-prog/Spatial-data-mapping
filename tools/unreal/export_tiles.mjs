@@ -204,7 +204,7 @@ function modelPictures(url) {
 //: without them the tiles had the page's stand-in boxes where it draws a bench, a litter can, a
 //: meter or a shelter, and nothing at all where it draws only a model -- hydrants, post boxes,
 //: fountains, bollards, phone boxes, news racks, tree grates.)
-const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn|city\/models\/heroes)\//;
+const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn|city\/models\/heroes|city\/models\/plants)\//;
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,

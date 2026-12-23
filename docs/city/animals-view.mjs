@@ -329,5 +329,7 @@ export function animalsView(env) {
     side.el.replaceChildren(...rows);
     return true;
   }
-  return { frame, draw, leashKey, obstacles, counts: () => ({ ...counts, ...F.stats() }), figures: F, actors };
+  return { frame, draw, leashKey, obstacles, counts: () => ({ ...counts, ...F.stats() }), figures: F, actors,
+    //: The dogs about just now, for their bark (sound-scene.mjs): the walked ones, and yours.
+    dogsNear: () => [...[...heeled].filter(([, d]) => clock - d.seen < 1).map(([id, d]) => ({ id, x: d.x, z: d.z })), ...[...actors].filter(([, a]) => Number.isFinite(a.x)).map(([id, a]) => ({ id, x: a.x, z: a.z }))] };
 }

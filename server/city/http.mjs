@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 
 import { loadRules } from "../../docs/city/core.mjs";
+import { setScript } from "../../docs/city/npc-script.mjs";
 import { attachBlocks } from "../../docs/city/blocks.mjs";
 import { attachNeighbourhoods } from "../../docs/city/neighbourhoods.mjs";
 import { attachRealHours } from "../../docs/city/opening-hours.mjs";
@@ -29,6 +30,8 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "
 
 export function loadCity() {
   const R = loadRules(json("../../docs/city/rules.json"));
+  // (The words the city's people text with, and the replies you may pick: docs/163.)
+  setScript(json("../../docs/city/npc-script.json"));
   // (The businesses' real opening hours: the record is read here, never written.)
   attachRealHours(R, json("../../docs/city/opening-hours.json"));
   // (And each census tract's people: the households the server resolves must be the page's.)
@@ -48,7 +51,7 @@ let shared = null;
 //: The authority for this process (made once: a warm instance keeps its rules and its record).
 export function authority(env = process.env) {
   if (!env.KERBSIDE_CITY_SECRET) return null;
-  return (shared ||= new CityAuthority({ ...loadCity(), store: storeFrom(env), secret: env.KERBSIDE_CITY_SECRET, voices: Boolean(env.DEEPSEEK_API_KEY), ...liveFrom(env) }));
+  return (shared ||= new CityAuthority({ ...loadCity(), store: storeFrom(env), secret: env.KERBSIDE_CITY_SECRET, ...liveFrom(env) }));
 }
 //: Where the pages hear of each new version, and how the server says it: on the Supabase
 //: project's Realtime when the world is kept there, unless KERBSIDE_CITY_LIVE is "off".

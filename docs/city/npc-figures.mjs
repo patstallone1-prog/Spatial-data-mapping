@@ -1245,7 +1245,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const syl = Math.abs(Math.sin(s)) ** 0.8 * (0.55 + 0.45 * Math.sin(s * 0.37 + 1.3)) * (Math.sin(a.talk * 0.9) > -0.75 ? 1 : 0.15);
       mouth = 0.15 + 0.85 * syl;
     }
-    a.mouth += (mouth - a.mouth) * Math.min(1, dt * 18);
+    // (A recorded voice: as open as the recording has it, talk-bar.mjs.)
+    if (q.mouth !== null && q.mouth !== undefined) mouth = q.mouth;
+    a.mouth += (mouth - a.mouth) * Math.min(1, dt * (q.mouth === null || q.mouth === undefined ? 18 : 30));
     return a;
   }
   const FA = { a: 0, b: 0, w: 0 }, FB = { a: 0, b: 0, w: 0 };

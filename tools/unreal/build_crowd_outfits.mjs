@@ -24,6 +24,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
 import * as THREE from "three";
 import { coverMask } from "../../docs/city/npc-figures.mjs";
+import { DUTY } from "../../docs/city/wardrobe.mjs";
 
 let [crowdDir, outDir] = process.argv.slice(2);
 const flag = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : d; };
@@ -40,7 +41,7 @@ if (crowdDir === "--store") {
   if (!/^[0-9a-f]{6,64}$/.test(build || "")) throw new Error(`crowd/current.json names no build (${build})`);
   const done = resolve(outDir, "outfits.json");
   const was = existsSync(done) ? JSON.parse(readFileSync(done, "utf8")) : null;
-  if (was && was.build === build && was.merged && was.whole && was.turns && was.planted && was.civil) {
+  if (was && was.build === build && was.merged && was.whole && was.turns && was.planted && was.civil && was.acts) {
     console.log(JSON.stringify({ build, kept: true }));
     process.exit(0);
   }
@@ -193,6 +194,67 @@ export function standAs(doc, moves, k) {
   if (to.listChannels().length < 40) throw new Error(`Idle: only ${to.listChannels().length} of the body's joints are in the page's take`);
   if (at >= 0) old.dispose();
   return from.getName();
+}
+
+//: What else a person does, from the page's own takes (server/live/play.mjs actOf names them): the act's
+//: name in Unreal, and the take. Played over the gait by UKerbsideGaitAnim, read in when first wanted.
+export const ACTS = { Sit: "SeatIdle~1", Drive: "Drive~2", Talk: "Talk~2", Call: "Call~1", FoldArms: "FoldArms~1", LeanWall: "LeanWall~1", Browse: "Browse~2", Interact: "Interact~1",
+  Point: "Point~1", Halt: "Halt~1", Radio: "Radio~1", Cuffing: "Cuffing~1", HandsUp: "HandsUp~2", Cuffed: "Cuffed~1", CuffedWalk: "CuffedWalk~1", WallSpread: "WallSpread~3",
+  StretcherCarry: "StretcherCarry~1", StretcherLift: "StretcherLift~1", Kneel: "Kneel~2", CPR: "CPR~2", Push: "Push~1",
+  Fall: "Fall~1", LieHurt: "LieHurt~1", GetUp: "GetUp~1", HitHead: "HitHead~1", HitChest: "HitChest~1", PunchCross: "PunchCross~1", PunchGuard: "PunchGuard~1" };
+//: ``take`` of the page's, on this body as its clip ``name``.
+export function takeAs(doc, moves, take, name) {
+  const from = moves.getRoot().listAnimations().find((a) => a.getName() === take), root = doc.getRoot();
+  if (!from) throw new Error(`the page has no take ${take}`);
+  const joints = new Map(root.listNodes().map((n) => [n.getName(), n])), buffer = root.listBuffers()[0], to = doc.createAnimation(name), had = new Map();
+  const plain = (a) => { if (had.has(a)) return had.get(a); const n = a.getElementSize(), out = new Float32Array(a.getCount() * n), e = []; for (let i = 0; i < a.getCount(); i += 1) { a.getElement(i, e); out.set(e, i * n); } const c = doc.createAccessor().setType(a.getType()).setArray(out).setBuffer(buffer); had.set(a, c); return c; };
+  for (const channel of from.listChannels()) {
+    const joint = joints.get(channel.getTargetNode()?.getName()), sampler = channel.getSampler();
+    if (!joint || channel.getTargetPath() === "scale") continue;
+    const s = doc.createAnimationSampler().setInput(plain(sampler.getInput())).setOutput(plain(sampler.getOutput())).setInterpolation(sampler.getInterpolation());
+    to.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(joint).setTargetPath(channel.getTargetPath()).setSampler(s));
+  }
+  if (to.listChannels().length < 40) throw new Error(`${name}: only ${to.listChannels().length} of the body's joints are in the page's take`);
+  return to;
+}
+
+//: The jaw as a bone. The page opens a mouth in its shader, by how much of the jaw each point of the
+//: head is (_JAW) about its hinge (crowd.json jaw_pivot); Unreal's import drops the numbers. Here the
+//: jaw's points hang on a bone at the hinge, its x across the face (UKerbsideGaitAnim::Mouth turns it).
+//: Returns how many points it moves.
+export function jawBone(doc, pivot) {
+  const root = doc.getRoot(), m4 = (a) => new THREE.Matrix4().fromArray(a);
+  const node = root.listNodes().find((n) => n.getSkin() && n.getMesh()?.listPrimitives().some((p) => p.getAttribute("_JAW"))), skin = node?.getSkin();
+  const joints = skin?.listJoints() || [], head = joints.findIndex((j) => /Head$/.test(j.getName()));
+  if (head < 0) throw new Error("the head has no jaw to hang");
+  const inverse = skin.getInverseBindMatrices(), e = [], bind = m4(joints[head].getWorldMatrix()).multiply(m4(inverse.getElement(head, e)));
+  const at = bind.clone().multiply(new THREE.Matrix4().makeTranslation(...pivot)), local = m4(joints[head].getWorldMatrix()).invert().multiply(at);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), k = new THREE.Vector3(); local.decompose(p, q, k);
+  const jaw = doc.createNode("Jaw").setTranslation(p.toArray()).setRotation(q.toArray()).setScale(k.toArray());
+  joints[head].addChild(jaw);
+  const all = new Float32Array((joints.length + 1) * 16);
+  for (let i = 0; i < joints.length; i += 1) all.set(inverse.getElement(i, e), i * 16);
+  all.set(at.clone().invert().multiply(bind).toArray(), joints.length * 16);
+  skin.addJoint(jaw).setInverseBindMatrices(doc.createAccessor().setType("MAT4").setArray(all).setBuffer(root.listBuffers()[0]));
+  let moved = 0;
+  for (const prim of node.getMesh().listPrimitives()) {
+    const share = prim.getAttribute("_JAW");
+    if (!share) continue;
+    const J = prim.getAttribute("JOINTS_0"), W = prim.getAttribute("WEIGHTS_0"), n = J.getCount(), js = new Uint16Array(n * 4), ws = new Float32Array(n * 4), a = [], b = [];
+    for (let i = 0; i < n; i += 1) {
+      J.getElement(i, a); W.getElement(i, b);
+      const s = Math.max(0, Math.min(1, share.getScalar(i))), h = a.findIndex((j, c) => j === head && b[c] > 0);
+      if (s > 0.004 && h >= 0) {
+        let low = -1; for (let c = 0; c < 4; c += 1) if (c !== h && (low < 0 || b[c] < b[low])) low = c;
+        const most = b[h]; b[h] = most * (1 - s) + b[low]; a[low] = joints.length; b[low] = most * s; moved += 1;
+      }
+      js.set(a, i * 4); ws.set(b, i * 4);
+    }
+    const put = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(root.listBuffers()[0]);
+    prim.setAttribute("JOINTS_0", put("VEC4", js)).setAttribute("WEIGHTS_0", put("VEC4", ws));
+  }
+  if (!moved) throw new Error("nothing of the head is its jaw");
+  return moved;
 }
 
 //: The walk's arms as the page swings them (npc-figures.mjs swingArms, its numbers): the file's are a
@@ -399,10 +461,18 @@ export function plantFeet(doc) {
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const crowd = JSON.parse(readFileSync(resolve(crowdDir, "crowd.json"), "utf8"));
 const outfits = [];
+//: Uniforms (docs/city/wardrobe.mjs DUTY, and the court's): worn by those on duty, never dealt out to
+//: the street (AKerbsideLiveCity::LoadAssets reads the duty off the name).
+const UNIFORMS = [
+  { duty: "police", top: /worksuit|female_elegantsuit/, bottom: /worksuit|female_casualsuit01/, shoes: /boots/, hat: /baseball_cap/, colours: { top: DUTY.police.top, bottom: DUTY.police.legs, shoes: DUTY.police.shoes, hat: DUTY.police.cap } },
+  { duty: "paramedic", top: /worksuit|basic_tucked/, bottom: /cargo/, shoes: /boots/, hat: null, colours: { top: DUTY.paramedic.top, bottom: DUTY.paramedic.legs, shoes: DUTY.paramedic.shoes } },
+  { duty: "judge", top: /elegantsuit/, bottom: /elegantsuit/, shoes: /shoes0/, hat: null, colours: { top: "#0b0b0d", bottom: "#0b0b0d", shoes: "#0d0d0d" } },
+];
 for (const sex of ["male", "female"]) {
   const body = crowd.bodies[sex];
   const moves = await io.read(resolve(dirname(fileURLToPath(import.meta.url)), `../../docs/city/models/moves/variants/${sex}.glb`));
-  for (let n = 0; n < PER_SEX; n += 1) {
+  for (let n = 0; n < PER_SEX + UNIFORMS.length; n += 1) {
+    const uniform = UNIFORMS[n - PER_SEX] || null;
     const r = rng(0x9e3779b1 ^ (n * 7919 + (sex === "male" ? 1 : 2)));
     const doc = await io.read(resolve(crowdDir, body.file));
     const root = doc.getRoot();
@@ -415,14 +485,14 @@ for (const sex of ["male", "female"]) {
     // beard on some men.
     const keep = new Set([...(bySlot.skin || []), ...(bySlot.head || []), ...(bySlot.eyes || []), ...(bySlot.mouth || [])]);
     const chosen = {};
-    const take = (slot) => { if (bySlot[slot]?.length) { const m = pick(r, bySlot[slot]); keep.add(m); chosen[slot] = m.getName(); return m; } return null; };
+    const take = (slot) => { if (bySlot[slot]?.length) { const own = uniform?.[slot] && bySlot[slot].filter((q) => uniform[slot].test(q.getName())), m = pick(r, own?.length ? own : bySlot[slot]); keep.add(m); chosen[slot] = m.getName(); return m; } return null; };
     take("eyebrows");
     let top = null, bottom = null, dress = null;
-    if (bySlot.dress && r() < 0.3) dress = take("dress");
+    if (!uniform && bySlot.dress && r() < 0.3) dress = take("dress");
     else { top = take("top"); bottom = take("bottom"); }
     const shoes = take("shoes");
     const hair = r() < (sex === "male" ? 0.88 : 0.97) ? take("hair") : null;
-    const hat = r() < 0.18 ? take("hat") : null;
+    const hat = (uniform ? uniform.hat : r() < 0.18) ? take("hat") : null;
     if (sex === "male" && r() < 0.25) take("facial_hair");
     // Each part not worn goes, with what only it used.
     for (const node of root.listNodes()) {
@@ -447,6 +517,7 @@ for (const sex of ["male", "female"]) {
         try { m.setBaseColorTexture(texture(rel, "image/png")); m.setAlphaMode("MASK").setAlphaCutoff(0.4).setDoubleSided(true); } catch { /* (no picture: colour alone) */ }
         if (slot !== "eyes") colour(old && slot !== "eyebrows" ? "b8b4ac" : hairColour);
       }
+      else if (uniform && uniform.colours[slot]) colour(uniform.colours[slot].slice(1));
       else if (m === top) colour(pick(r, TOP));
       else if (m === bottom) colour(pick(r, BOTTOM));
       else if (m === dress) colour(pick(r, TOP));
@@ -454,6 +525,7 @@ for (const sex of ["male", "female"]) {
       else if (m === hat) colour(pick(r, HAT));
       else if (slot === "mouth") colour("5a2a2a");
     }
+    const jaw = jawBone(doc, body.jaw_pivot);
     // Skin under what they wear goes, as the page hides it.
     const names = new Set([...keep].map((m) => m.getName()));
     const mask = coverMask(body.parts.map((part, index) => ({ index, id: part.id })).filter((part) => names.has(part.id)), body.parts);
@@ -485,11 +557,13 @@ for (const sex of ["male", "female"]) {
     civilWalk(doc);
     flatSoles(doc);
     const feet = plantFeet(doc);
+    // (After the feet are planted: a fall, or someone lying hurt, is not stood on its shoes.)
+    for (const [act, take] of Object.entries(ACTS)) takeAs(doc, moves, take, act);
     await doc.transform(prune());
-    const name = `${sex}_${String(n + 1).padStart(2, "0")}`;
+    const name = uniform ? `${sex}_${uniform.duty}_01` : `${sex}_${String(n + 1).padStart(2, "0")}`;
     await io.write(resolve(outDir, `${name}.glb`), doc);
-    outfits.push({ name, sex, old, tone, skin_cut: cut, feet_cm: feet, stands: stood, hair: Boolean(hair), chosen, height_m: body.height_m });
+    outfits.push({ name, sex, ...(uniform ? { duty: uniform.duty } : {}), jaw_points: jaw, old, tone, skin_cut: cut, feet_cm: feet, stands: stood, hair: Boolean(hair), chosen, height_m: body.height_m });
   }
 }
-writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, whole: true, turns: true, planted: true, civil: true, credit: crowd.credit, clips: [...crowd.clips, ...TURNS], outfits }, null, 1));
+writeFileSync(resolve(outDir, "outfits.json"), JSON.stringify({ build, merged: true, whole: true, turns: true, planted: true, civil: true, acts: true, credit: crowd.credit, clips: [...crowd.clips, ...TURNS, ...Object.keys(ACTS)], outfits }, null, 1));
 console.log(JSON.stringify({ outfits: outfits.length }));

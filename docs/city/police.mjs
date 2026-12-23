@@ -61,7 +61,7 @@ export function createPolice(api) {
   const crimes = [];          // offences waiting on a witness: {id, offence, kind, x, z, t0, victim, plate, considered, callers}
   const units = new Map();    // cars sent: id -> unit
   const hidden = new Set();   // the city's own patrol cars taken off their round while they answer
-  let arrest = null, siren = null, cuffs = null, pose = null;
+  let arrest = null, cuffs = null, pose = null;
   const busy = () => new Set([...units.values()].map((u) => u.fromId));
   //: How long (ms) a caller points you out once their call is through.
   const POINT_MS = 2600;
@@ -721,48 +721,6 @@ export function createPolice(api) {
       if (n >= 12) break;
     }
     for (let i = n; i < bars.length; i += 1) bars[i].visible = false;
-    sirenSound(list);
-  }
-  //: The siren's sound, made once: silent until a siren is near. Made in the frame a siren first
-  //: came near, the audio context alone held that frame 150 ms (2026-12-01); it is made at a
-  //: quiet moment after the first key or click instead (a page may not play sound before one).
-  function sirenReady() {
-    if (siren) return true;
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) return false;
-    const ac = new AC();
-    const osc = ac.createOscillator(), osc2 = ac.createOscillator(), gain = ac.createGain(), mix = ac.createGain();
-    osc.type = "sawtooth"; osc2.type = "square"; mix.gain.value = 0.5; gain.gain.value = 0;
-    osc.connect(mix); osc2.connect(mix); mix.connect(gain); gain.connect(ac.destination);
-    osc.start(); osc2.start();
-    siren = { ac, osc, osc2, gain };
-    return true;
-  }
-  if (globalThis.addEventListener) {
-    const early = () => {
-      globalThis.removeEventListener("keydown", early, true); globalThis.removeEventListener("pointerdown", early, true);
-      // (No deadline: forced at 3 s it landed mid-run, 110 ms in a headless page. Never idle, the
-      // first siren near makes it, as before.)
-      (globalThis.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => { try { sirenReady(); } catch { /* no sound here */ } });
-    };
-    globalThis.addEventListener("keydown", early, true); globalThis.addEventListener("pointerdown", early, true);
-  }
-  // The siren: a wail (the pitch swept up and down over four seconds) while coming, the faster
-  // yelp in a chase, loudest near (WebAudio; silent until the page may play sound).
-  function sirenSound(list) {
-    const you = focus();
-    let near = null, nd = Infinity;
-    for (const v of list) if (v.siren) { const d = Math.hypot(v.x - you.x, v.z - you.z); if (d < nd) { nd = d; near = v; } }
-    if (!near || nd > 600) { if (siren) siren.gain.gain.value = 0; return; }
-    try {
-      if (!sirenReady()) return;
-      if (siren.ac.state === "suspended") siren.ac.resume().catch(() => {});
-      const t = siren.ac.currentTime, chase = units.get(near.id)?.phase === "pursuit";
-      const k = chase ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 0.36) : 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 4);
-      const f = 640 + 820 * k;
-      siren.osc.frequency.setTargetAtTime(f, t, 0.02); siren.osc2.frequency.setTargetAtTime(f * 1.003, t, 0.02);
-      siren.gain.gain.setTargetAtTime(Math.min(0.12, 0.12 / (1 + nd / 30)), t, 0.1);
-    } catch { /* no sound here */ }
   }
   // The cuffs: two steel rings and their chain, between your wrists, while you wear them.
   function cuffsOn(on) {

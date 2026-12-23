@@ -205,6 +205,12 @@ float AKerbsideCelestialSky::SunDegrees() const
     return SunLightComponent ? FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-SunLightComponent->GetDirection().Z, -1.0, 1.0))) : 45.f;
 }
 
+FLinearColor AKerbsideCelestialSky::CityGlow(float Overcast)
+{
+    // (Candelas a square metre.)
+    return FMath::Lerp(FLinearColor(.06f, .115f, .31f), FLinearColor(.24f, .22f, .25f), FMath::SmoothStep(.4f, .9f, Overcast));
+}
+
 float AKerbsideCelestialSky::CloudShade(float Overcast)
 {
     return FMath::Lerp(.12f, 1.f, FMath::SmoothStep(.5f, .85f, Overcast));
@@ -244,7 +250,19 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
     }
     // The sky's own light in the shade: less of it than the sky gives, so shade has depth; under
     // cloud, where there is nothing else, all of it.
-    if (SkyLightComponent) SkyLightComponent->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(Look.Fill / .78f * .88f, 1.f, FMath::Max(Overcast, 1.f - Day)), K));
+    // By night there is the city's own light on the sky (below), and more of it is let onto a wall no
+    // lamp reaches than the haze alone would give: an unlit yard is dark, but can be made out.
+    if (SkyLightComponent) SkyLightComponent->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(Look.Fill / .78f * .88f, 1.f, FMath::Max(Overcast, 1.f - Day)), K) * FMath::Lerp(1.f, 3.5f, K * Night));
+    // A city's sky is never black: its lamps light the air over it, most toward the horizon, navy in
+    // the clear and greyer and brighter under cloud (the app's night sky). A second, high and thin
+    // fog carries it, there by night alone; the sky's own light is read from it with the rest.
+    if (ExponentialHeightFogComponent)
+    {
+        const float Glow = K * Night;
+        ExponentialHeightFogComponent->SetSecondFogHeightFalloff(.002f);
+        ExponentialHeightFogComponent->SetSecondFogDensity(.0006f * Glow);
+        ExponentialHeightFogComponent->SetFogInscatteringColor(CityGlow(Overcast) * Glow);
+    }
     // Distance: the air's own haze, a little nearer than the real 20 km city would show it, and
     // more of it in the low light of morning and evening.
     if (SkyAtmosphereComponent)
