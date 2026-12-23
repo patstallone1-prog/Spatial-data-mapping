@@ -23,7 +23,7 @@ export function trianglesOf(buffer) {
     const Kind = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType], n = a.count * (a.type === "VEC3" ? 3 : 1);
     return new Kind(buffer.buffer.slice(buffer.byteOffset + at, buffer.byteOffset + at + n * Kind.BYTES_PER_ELEMENT));
   };
-  return gltf.meshes.flatMap((mesh) => mesh.primitives.map((p) => ({ surface: String(gltf.materials[p.material]?.name || mesh.name).split("|")[0], position: read(p.attributes.POSITION), index: read(p.indices) })));
+  return gltf.meshes.flatMap((mesh) => mesh.primitives.map((p) => ({ surface: String(gltf.materials[p.material]?.name || mesh.name).split("|")[0].split("__k")[0].replace(/:geometry$/, ""), position: read(p.attributes.POSITION), index: read(p.indices) })));
 }
 
 //: Squared distance from a point to a triangle (Ericson, Real-Time Collision Detection 5.1.5).
@@ -139,7 +139,7 @@ export function settle(found) {
 export function checkDoors(data, glb, rooms, catalogue) {
   const cell = 4, grid = new Map();
   const solid = (s) => {
-    const a = catalogue.archetypes[archetypeOf(s.replace(/:geometry$/, ""), catalogue)];
+    const a = catalogue.archetypes[archetypeOf(s, catalogue)];
     return a && a.collision.blocks.includes("character") && a.collision.source !== "host";
   };
   const wanted = new Set();

@@ -46,6 +46,7 @@ import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { cutGround, footprint } from "./house_ground.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
@@ -1130,29 +1131,58 @@ async function main() {
     }
     return out;
   }
-  //: Those cut out of a bucket's walls (doors.mjs cutDoorway), each geometry's own vertices kept in step.
-  function cutWalls(bucket, doorways) {
+  //: A bucket's triangles through ``cut`` (data, stride, its geometry's box) -> the new ones or null,
+  //: each vertex's own numbers (its picture's place, its colour) kept in step.
+  function recut(bucket, cut) {
+    let n = 0;
     bucket.geometries = bucket.geometries.map((g) => {
-      const names = Object.keys(g.attributes), wide = names.map((n) => g.getAttribute(n).itemSize), p = g.getAttribute("position");
+      const names = Object.keys(g.attributes), wide = names.map((name) => g.getAttribute(name).itemSize), p = g.getAttribute("position");
       if (names[0] !== "position" || g.index) return g;
       g.computeBoundingBox();
-      const b = g.boundingBox, near = doorways.filter(({ at }) => at[0] > b.min.x - 2 && at[0] < b.max.x + 2 && at[2] > b.min.z - 2 && at[2] < b.max.z + 2 && at[1] < b.max.y && at[1] + 3 > b.min.y);
-      if (!near.length) return g;
       const stride = wide.reduce((a, w) => a + w, 0);
-      let data = new Array(p.count * stride), cut = false;
-      for (let i = 0; i < p.count; i += 1) { let k = i * stride; names.forEach((n, j) => { const a = g.getAttribute(n); for (let c = 0; c < wide[j]; c += 1) data[k++] = a.array[i * wide[j] + c]; }); }
-      for (const d of near) { const got = cutDoorway(data, stride, d); if (got) { data = got; cut = true; doorsCut += 1; } }
-      if (!cut) return g;
-      const out = new THREE.BufferGeometry(), n = data.length / stride;
+      const got = cut(() => {
+        const data = new Float64Array(p.count * stride);
+        let from = 0;
+        names.forEach((name, j) => { const a = g.getAttribute(name).array; for (let i = 0; i < p.count; i += 1) for (let c = 0; c < wide[j]; c += 1) data[i * stride + from + c] = a[i * wide[j] + c]; from += wide[j]; });
+        return data;
+      }, stride, g.boundingBox);
+      if (!got) return g;
+      n += 1;
+      const out = new THREE.BufferGeometry(), count = got.length / stride;
       let from = 0;
       names.forEach((name, j) => {
-        const was = g.getAttribute(name), array = new was.array.constructor(n * wide[j]);
-        for (let i = 0; i < n; i += 1) for (let c = 0; c < wide[j]; c += 1) array[i * wide[j] + c] = data[i * stride + from + c];
+        const was = g.getAttribute(name), array = new was.array.constructor(count * wide[j]);
+        for (let i = 0; i < count; i += 1) for (let c = 0; c < wide[j]; c += 1) array[i * wide[j] + c] = got[i * stride + from + c];
         out.setAttribute(name, new THREE.BufferAttribute(array, wide[j], was.normalized)); from += wide[j];
       });
       out.userData = g.userData;
       return out;
+    }).filter((g) => g.getAttribute("position").count);
+    return n;
+  }
+  //: The doorways cut out of a bucket's walls (doors.mjs cutDoorway).
+  function cutWalls(bucket, doorways) {
+    recut(bucket, (read, stride, b) => {
+      const near = doorways.filter(({ at }) => at[0] > b.min.x - 2 && at[0] < b.max.x + 2 && at[2] > b.min.z - 2 && at[2] < b.max.z + 2 && at[1] < b.max.y && at[1] + 3 > b.min.y);
+      if (!near.length) return null;
+      let data = read(), cut = false;
+      for (const d of near) { const got = cutDoorway(data, stride, d); if (got) { data = got; cut = true; doorsCut += 1; } }
+      return cut ? data : null;
     });
+  }
+  //: The ground taken out of the tile's houses with rooms (house_ground.mjs): over their floors.
+  function clearFloors(key, buckets) {
+    const houses = (roomPlan?.byTile?.get(key) || []).filter((e) => e.exportRooms && e.local).map((e) => ({ floor: Number(e.exportRooms.floor), ...footprint(e.local) })).filter((h) => h.pieces);
+    let n = 0;
+    if (houses.length) for (const [matKey, bucket] of buckets) {
+      if (bucket.inside || !GROUND_INDOORS.test(bucket.surface)) continue;
+      n += recut(bucket, (read, stride, b) => {
+        const near = houses.filter((h) => h.box[0] < b.max.x && h.box[2] > b.min.x && h.box[1] < b.max.z && h.box[3] > b.min.z && h.floor - 0.05 < b.max.y);
+        return near.length ? cutGround(read(), stride, near) : null;
+      });
+      if (!bucket.geometries.length) buckets.delete(matKey);
+    }
+    return n;
   }
   let doorsCut = 0;
   async function writeDoors(key, glb, roomsGlb) {
@@ -1186,6 +1216,7 @@ async function main() {
     const scene = new THREE.Scene(), insideScene = new THREE.Scene();
     const [ix, iz] = key.split(":").map(Number);
     let tileTris = 0, insideTris = 0;
+    const cleared = clearFloors(key, buckets);
     const grass = tileSods(key, buckets);
     closePavementSeams(key, buckets, roles, groundLayers);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
@@ -1254,7 +1285,7 @@ async function main() {
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
                           triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, lines: linesEntry, rooms: roomsEntry, doors: doorsEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
-    if (doorsEntry) console.log(`  doors ${key}: ${JSON.stringify(doorsEntry.states)}, ${doorsCut} walls cut to a doorway`);
+    if (doorsEntry) console.log(`  doors ${key}: ${JSON.stringify(doorsEntry.states)}, ${doorsCut} walls cut to a doorway, ground cut out of the houses in ${cleared} pieces`);
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
     for (const b of buckets.values()) for (const g of b.geometries) g.dispose();
@@ -1518,6 +1549,8 @@ function pictureOf(material) {
 //: The side of the squares a tile's rooms are cut into (m): four to a tile's side.
 const ROOM_CELL_M = 62.5;
 const GROUND_LIKE = /^(road|walk|kerb|curb|crossing|marking|terrain|park|lawn|yard|parking_lot|driveway|median|plaza|tree_pit|beach|sand|inferred:|tactile|bus_zone|bike|waterworks)/;
+//: What of it runs on through a house (its own steps and landing do not).
+const GROUND_INDOORS = /^(?!inferred:stairs)(road|walk|kerb|curb|terrain|park|lawn|yard|service_yard|driveway|median|plaza|tree_pit|beach|sand|inferred:|footprint|island|tile$|perimeter)/;
 const groundLike = (surface) => GROUND_LIKE.test(String(surface));
 //: Whether the page shades a mesh round: its normals lean from its faces' own by more than a few
 //: degrees at a good share of the corners looked at. (Not one laid down mirrored: its winding
