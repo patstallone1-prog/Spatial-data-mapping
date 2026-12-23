@@ -36,7 +36,8 @@ export const TRIM_LOOKS = {
   craftsman: { base: base(0.15, 0.016, false, 0.007), crown: cove(0.075, 0.05), w: 0.09, t: [0.024, 0.024], head: 0.125, cap: 0.022, corner: 0.035 },
   victorian: { base: base(0.18, 0.016, true, 0.009), crown: cove(0.14, 0.11), w: 0.095, t: [0.018, 0.029], head: 0.115, cap: 0.024, corner: 0.032, rail: 0.86 },
   // Shops and restaurants: a rubber or plain wood base, square casings, a slim bead at the ceiling.
-  shop: { base: [[0.012, 0], [0.007, 0.02], [0.007, 0.1], [0, 0.1]], crown: [[0, 0.03], [0.018, 0.03], [0.018, 0]], w: 0.06, t: [0.018, 0.018], head: 0.06, cap: 0, corner: 0.03 },
+  // (The rubber stands proud of the corner guards behind it: at one thickness the two fought.)
+  shop: { base: [[0.014, 0], [0.009, 0.02], [0.009, 0.1], [0, 0.1]], crown: [[0, 0.03], [0.018, 0.03], [0.018, 0]], w: 0.06, t: [0.018, 0.018], head: 0.06, cap: 0, corner: 0.03 },
   dining: { base: base(0.14, 0.015, true), crown: cove(0.09, 0.07), w: 0.08, t: [0.017, 0.025], head: 0.09, cap: 0.018, corner: 0.03 },
 };
 export const JAMB_T = 0.018, GUARD_T = 0.007, CAP_T = 0.022;
