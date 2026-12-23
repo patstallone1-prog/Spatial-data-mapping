@@ -79,6 +79,25 @@ clothes is cut away as the page's shader hides it (`cutCovered`), shoes stand on
 it (`SoleCm`), the ground is felt for every short pace, and a body is imported again when its outfit
 changes. The player is one of them; a MetaHuman follows a mannequin that has a pose to follow.
 
+They sank to the ankles (2026-12-23): the walk itself put the shoes 5 to 10 cm under the ground, and a
+run 8 to 12, because the clips were made for a body with other legs. `build_crowd_outfits.mjs`
+(`plantFeet`) lifts the hips frame by frame so the lower sole is on the ground, and `outfits.json` says
+how far off each clip is left (0 cm on all 24). They turn on the spot by the page's own step turns
+(`TurnLeft`, `TurnRight`), the player too.
+
+## Start, edge and night
+
+The player starts outside their own front door (`start_place.py`; the sidecar's books say which), and
+`AKerbsideWorldEdge` is a wall nobody sees round the tiles that were built, 4 m inside the last of the
+ground. Unreal's red messages are off unless `-KerbsideMessages` is given.
+
+By night about four rooms in ten are lamplit (`surfaces_setup.LAMPLIT_HLSL`); past 105 m, where rooms
+stop being drawn, the same rule lights the glass, so a window does not change as you walk up to it.
+
+A picture several tiles share is kept once. Folding the copies together left five materials with no
+picture (four rooms' floors, a house's front), so each is now pointed at the shared one and saved
+(`keep_pictures`).
+
 ## The living city's ground
 
 The simulation behind Unreal's people and traffic is the page's own, run without the page
