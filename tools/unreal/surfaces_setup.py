@@ -35,13 +35,13 @@ except ImportError:  # (tests import the plain parts)
 FOLDER = "/Game/KerbsideRuntime/Surfaces"
 # (Skin: with the photographs and relief -- names of their own, so a project's older masters are
 # not reused.)
-SOLID = "M_KerbsideSkin"
-CUT = "M_KerbsideSkinCut"
+SOLID = "M_KerbsideSkin2"
+CUT = "M_KerbsideSkinCut2"
 #: A sign's face: cut out like the page's (alphaTest 0.5) and one-sided, as the page draws it, so
 #: its back is the sign's back, not its words mirrored.
 #: White sheeting gives back about seven tenths of the light: at all of it the sun washed the words
 #: off a sign, and its thin letters are read a mip sharper than the ground's.
-SIGN = "M_KerbsideSignFace"
+SIGN = "M_KerbsideSignFace2"
 SIGN_WHITE, SIGN_MIP_BIAS = 0.7, -1.0
 SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
                  "furniture:shelter_ad", "furniture_shelter_ad")
@@ -130,6 +130,40 @@ def is_sign(surface: str) -> bool:
     return surface.startswith(SIGN_SURFACES)
 
 
+#: How lit a room is by night (0..1) at P (cm): about four rooms in ten, each a warm pool of light
+#: some metres across that falls off into the next (the page lights four or five windows in ten, by
+#: a hash of where each is: module 02 nightWindows). One text for the rooms and, past where rooms are
+#: drawn, for the glass before them (interiors_setup), so a window does not change as you walk up.
+LAMPLIT_HLSL = """
+struct Lamplit
+{
+    float Hash(float3 C) { return frac(sin(dot(C, float3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float At(float3 P)
+    {
+        // (Kept small: the sine of a large number is not the same on every graphics card.)
+        float3 Q = float3(P.xy / 460.0, P.z / 330.0), C = floor(Q), F = Q - C;
+        C -= floor(C / 289.0) * 289.0;
+        F = smoothstep(0.25, 0.75, F);
+        float A = lerp(lerp(Hash(C), Hash(C + float3(1, 0, 0)), F.x), lerp(Hash(C + float3(0, 1, 0)), Hash(C + float3(1, 1, 0)), F.x), F.y);
+        C.z += 1.0;
+        float B = lerp(lerp(Hash(C), Hash(C + float3(1, 0, 0)), F.x), lerp(Hash(C + float3(0, 1, 0)), Hash(C + float3(1, 1, 0)), F.x), F.y);
+        return smoothstep(0.50, 0.66, lerp(A, B, F.z));
+    }
+} L;
+"""
+#: The colour of a lamp in a room, as light on what is in it.
+LAMPLIGHT = "float3(1.0, 0.70, 0.40)"
+
+
+def night_input(material, x: int, y: int):
+    """The city's night, 0 by day .. 1 (lighting_setup's collection)."""
+    import lighting_setup
+    night = unreal.MaterialEditingLibrary.create_material_expression(material, unreal.MaterialExpressionCollectionParameter, x, y)
+    _set(night, "collection", lighting_setup.ensure_collection())
+    _set(night, "parameter_name", "Night")
+    return night
+
+
 def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: float = 1.0, mip_bias: float = 0.0):
     """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
     path = f"{FOLDER}/{name}"
@@ -198,6 +232,18 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: floa
     mel.connect_material_property(skin, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
     mel.connect_material_property(skin, "RoughOut", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+    if two_sided:   # (every master but the signs')
+        from live_city_setup import _to_the_eye
+        indoors = X(unreal.MaterialExpressionScalarParameter, -200, 700)
+        _set(indoors, "parameter_name", "Indoors")
+        _set(indoors, "default_value", 0.0)
+        lamp = skins.custom(mat, LAMPLIT_HLSL + f"return Indoors * Night > 0.001 ? Colour * {LAMPLIGHT} * (Indoors * Night * 0.85 * L.At(P)) : 0.0;",
+                            ["Colour", "Indoors", "Night", "P"], returns="3", at=(0, 600), description="Kerbside lamplight in the rooms")
+        for key, source in (("Colour", skin), ("Indoors", indoors), ("Night", night_input(mat, -200, 800)),
+                            ("P", X(unreal.MaterialExpressionWorldPosition, -200, 900))):
+            if not mel.connect_material_expressions(source, "", lamp, key):
+                raise RuntimeError(f"{name}: {key} did not connect")
+        mel.connect_material_property(_to_the_eye(mat, lamp), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cut:
         alpha = X(unreal.MaterialExpressionMultiply, -600, 160)
         mel.connect_material_expressions(vertex, "A", alpha, "A")
@@ -264,7 +310,7 @@ class Surfaces:
         made = self.skins.get(skin) if skin else None
         return made if made and made["colour"] in self.photos and made["relief"] in self.reliefs else None
 
-    def look(self, material, sign: bool = False, skin: str | None = None):
+    def look(self, material, sign: bool = False, skin: str | None = None, indoors: bool = False):
         from ground_setup import picture_of
         picture = picture_of(material)
         vectors = _values(material, "vector_parameter_values")
@@ -278,7 +324,7 @@ class Surfaces:
         master = self.sign if sign else self.cut if cut else self.solid
         made = None if sign else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
-                        repr(sorted(made.items())) if made else None)
+                        (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") or None)
         if name in self.looks:
             return self.looks[name], cut
         mi = _load(f"{FOLDER}/Looks/{name}")
@@ -292,6 +338,8 @@ class Surfaces:
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1.0))
             mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
             mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+            if indoors and not sign:
+                mel.set_material_instance_scalar_parameter_value(mi, "Indoors", 1.0)
             if made:
                 mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", self.photos[made["colour"]])
                 mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", self.reliefs[made["relief"]])
@@ -301,9 +349,9 @@ class Surfaces:
         self.looks[name] = mi
         return mi, cut
 
-    def dress(self, component, surfaces: list[str], slots: list[str] | None = None) -> int:
+    def dress(self, component, surfaces: list[str], slots: list[str] | None = None, indoors: bool = False) -> int:
         """Each slot of one city mesh still holding its tile's own material; returns how many.
-        ``slots``: the slots' own names, which carry their skins (skins.split)."""
+        ``slots``: the slots' own names, which carry their skins (skins.split). ``indoors``: a room's, lamplit by night."""
         done = 0
         for i, surface in enumerate(surfaces):
             material = component.get_material(i)
@@ -311,7 +359,7 @@ class Surfaces:
                 self.counts["kept"] += 1
                 continue
             skin = skins.split(slots[i])[1] if slots else None
-            mi, cut = self.look(material, sign=is_sign(surface), skin=skin)
+            mi, cut = self.look(material, sign=is_sign(surface), skin=skin, indoors=indoors)
             self.counts["skinned"] += int(self.skin(skin) is not None)
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)

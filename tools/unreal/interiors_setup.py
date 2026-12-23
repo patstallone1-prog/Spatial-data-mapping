@@ -5,7 +5,7 @@ house's windowed shell and every building's rooms with its own builders -- the i
 generated plans, the fitted plans, a house's plain rooms; a shop keeps its shell and the backdrop
 behind its glass, as on the street -- so Unreal shows what the app shows through each window, and
 what a person inside sees (the owner's rule: real rooms behind glass, never a painted one where a
-room is built). This module only dresses the glass: every window surface clear (M_KerbsideGlass2).
+room is built). This module only dresses the glass: every window surface clear (M_KerbsideGlass3).
 
 M_KerbsideWindowRoom (a room drawn inside the glass by interior mapping) is kept for office
 curtain walls, which have no built rooms (the page's curtain_room); the export has no surface of
@@ -31,7 +31,7 @@ GLASS = {"window", "house_window", "glass:window", "canonical_window", "storefro
 #: The clear glass: what is behind it seen plainly head on, the sky and the street across in it
 #: as the view slants (a pane reflects a twentieth face on and nearly all edge on). It was a
 #: fifth of a flat blue-white film, which the sun turned into a white card.
-GLASS_MASTER = "M_KerbsideGlass2"
+GLASS_MASTER = "M_KerbsideGlass3"
 GLASS_HLSL = "float c = saturate(abs(dot(normalize(N), normalize(V)))); return lerp(0.92, 0.16, pow(c, 0.42));"
 ROOM_CM = (360.0, 300.0)      # a room's width and depth, its height
 WINDOW_HLSL = f"""
@@ -120,6 +120,15 @@ def _material(name: str, glass: bool, night_mpc):
             mel.connect_material_expressions(X(cls, -600, 100), "", opacity, pin)
         mel.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+        # By night, past where the rooms behind are drawn (setup_world ROOMS_DRAWN_CM), a lit one is
+        # the lamplight in its window.
+        from live_city_setup import _to_the_eye
+        lamp = skins.custom(mat, surfaces_setup.LAMPLIT_HLSL + f"float Far = smoothstep(10500.0, 13000.0, Depth); return Night * Far > 0.001 ? {surfaces_setup.LAMPLIGHT} * (Night * Far * 0.34 * L.At(P)) : 0.0;",
+                            ["Night", "P", "Depth"], returns="3", at=(-300, 500), description="Kerbside lit windows, far off")
+        for source, pin in ((surfaces_setup.night_input(mat, -600, 500), "Night"), (X(unreal.MaterialExpressionWorldPosition, -600, 600), "P"),
+                            (X(unreal.MaterialExpressionPixelDepth, -600, 700), "Depth")):
+            mel.connect_material_expressions(source, "", lamp, pin)
+        mel.connect_material_property(_to_the_eye(mat, lamp), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:
         mat.set_editor_property("used_with_nanite", True)
         custom = X(unreal.MaterialExpressionCustom, -700, 0)

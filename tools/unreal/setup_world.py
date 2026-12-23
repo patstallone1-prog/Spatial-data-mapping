@@ -300,7 +300,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component.set_editor_property("affect_distance_field_lighting", False)
         component.set_editor_property("affect_dynamic_indirect_lighting", False)
         component.set_cull_distance(ROOMS_DRAWN_CM)
-        dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
+        dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots], indoors=True)
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
         streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
