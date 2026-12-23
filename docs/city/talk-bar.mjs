@@ -36,14 +36,15 @@ export function createTalkBar(v) {
   const queue = [];                 // lines waiting for the one before: {t, run}
   let now = 0;
 
-  const get = (name) => fetch(new URL(name, v.base)).then((r) => (r.ok ? r.json() : null));
+  const base = new URL(v.base, globalThis.location?.href || "http://localhost/").href;
+  const get = (name) => fetch(new URL(name, base)).then((r) => (r.ok ? r.json() : null));
   S.loading = Promise.all([get("npc-script.json"), get("npc-voices.json").catch(() => null)]).then(([script, voices]) => {
     if (!script) return;
     setScript(script); S.ready = true;
     if (voices) { setVoices(voices); S.voices = true; S.store = voices.base || null; }
   }).catch((error) => console.warn("kerbside: the people's script did not load", error));
 
-  const packUrl = (pack, ext) => new URL(`${pack}.${ext}`, new URL(S.store || "voices/", v.voiceBase?.() || v.base)).href;
+  const packUrl = (pack, ext) => new URL(`${pack}.${ext}`, new URL(S.store || "voices/", base)).href;
   async function packMeta(pack) {
     if (!S.packs.has(pack)) S.packs.set(pack, fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
     return S.packs.get(pack);

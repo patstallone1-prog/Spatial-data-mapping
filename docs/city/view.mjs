@@ -9442,7 +9442,7 @@ diffuseColor.rgb *= kbCloth;`);
   const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
   let onPhoneCall = false;
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
-    base: ctx.asset("city/"), voiceBase: () => ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30, voice: ctx.avatarSex?.() === "female" ? "player_f" : "player_m" }),
+    base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30, voice: ctx.avatarSex?.() === "female" ? "player_f" : "player_m" }),
     talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
     onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
@@ -12937,7 +12937,7 @@ ${HOMES_CSS}
     // Assets.
     openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
-    sound: () => ears, hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
+    sound: () => ears, talk: () => talkBar, people: () => visible.people, hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
     sideInto, sideOut, openProfile: () => { phoneUI?.close(); openPanel(true); },
   };

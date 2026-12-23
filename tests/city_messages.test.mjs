@@ -150,7 +150,7 @@ test("the lawyer writes as the case goes: taken on, two updates, the day before,
   assert.equal(t.data.rapport, 1, "a case together");
   assert.ok(lastText(t).length > 10);
   // (Picked, not typed: the message's own word for it.)
-  const asks = t.msgs.find((m) => m.choices?.some((x) => x.id === "thanks"));
+  const asks = t.msgs.findLast((m) => m.choices?.some((x) => x.id === "thanks"));
   assert.equal(w.submit("ana", "answer", { thread: t.id, message: asks.id, choice: "thanks" }).ok, true);
   assert.equal(w.submit("ana", "send_message", { thread: t.id, text: "Thank you so much!" }).ok, false);
   assert.equal(thread(w, "ana", (x) => x.kind === "lawyer").data.rapport, 2, "and a thank-you");

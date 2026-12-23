@@ -18,7 +18,7 @@ const CSS = `#city-court{position:fixed;left:50%;bottom:92px;transform:translate
 #city-court[hidden]{display:none}`;
 
 export function createCourtSession(api) {
-  const { THREE, R, ctx, group, send, notify, me, glass, onEnd } = api;
+  const { THREE, R, ctx, group, send, notify, me, glass, onEnd, hear } = api;
   const S = { active: false, phase: null };
   let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, startT = 0, exitNoted = 0, gavelT = -1;
   const doc = globalThis.document;

@@ -330,7 +330,9 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     if (!t) return;
     const L = MR(this).lawyer, o = c.verdict?.outcome;
     t.data.rapport = Math.min(10, t.data.rapport + 1);
-    lawyerSays(this, t, fill(`${absent ? L.absent : ""}${L.verdict[o] || L.verdict.other}`, { outcome: c.verdict?.name || o, charge: charge(this, c), name: p.name.split(" ")[0] }));
+    t.data.reply = null;
+    lawyerSays(this, t, fill(`${absent ? L.absent : ""}${L.verdict[o] || L.verdict.other}`, { outcome: c.verdict?.name || o, charge: charge(this, c), name: p.name.split(" ")[0] }),
+      t.data.thanked?.includes(c.id) ? null : [{ id: "thanks", label: "Thanks", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "thanks" } } }]);
   };
 
   // ---- the npc side: the boss --------------------------------------------------------------------------
