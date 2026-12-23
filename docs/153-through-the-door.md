@@ -33,6 +33,24 @@ behind it are as solid as they were.
 
 A door with no rooms behind it and no shop used to swing open on nothing. It now says it is locked.
 
+### Two more things in the way
+
+Found by walking up to the same doors once their rooms were in.
+
+* **Furniture across the doorway.** Most houses are drawn from a stored layout, furnished without
+  knowing where the page cuts the front door or how far back its alcove sets it. At 2031 Chestnut a
+  sofa and a side table stood right across the alcove, behind the wall, so the walker stopped at the
+  pavement against something nobody could see. `clearTheWayIn` (module 23) now leaves out of the
+  drawn house whatever stands in the alcove or in the first 1.5 m past the leaf, with whatever stood
+  on it. Rugs stay. A house someone furnished by hand is left as they had it.
+* **Doors hung above the pavement.** Where a floor is a little over the street, the rooms are brought
+  down to street level. The door was not: its leaf was still hung at the floor's old height, 1.3 m
+  up at 2031 Chestnut, with a gap under it and its handle over the walker's head. It now comes down
+  with the rooms.
+
+A designed shop front also drew its door where the picture had it, up to several metres from the
+doorway the page cut. The page's door is now moved to the drawn one (`doorsToDrawnFront`).
+
 ## Going through a door
 
 Enter at a door (a house, a flat, a shop, a restaurant, in or out):
