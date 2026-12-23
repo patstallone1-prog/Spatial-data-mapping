@@ -143,3 +143,11 @@ test("a door whose leaf was taken off its hinge leaves the shown set, not the fr
   const M24 = read("src/smc/renderer/page/module/24-nearby-what-is-round-the.js");
   assert.match(cut(M24, "function updateDoors", "const door = nearestDoor();"), /if \(!door\.leaf\?\.parent\) \{ doorsShown\.delete\(door\); continue; \}/);
 });
+
+test("someone put at their own door is not taken to be driving there", () => {
+  const step = cut(M30, "function cityWalkerJumps", "//: The side of the next window");
+  const state = { lon: 1 }, jump = new Function("avatar", "cityWindowState", `${step}; return cityWalkerJumps;`)({ position: { x: 0, z: 0 } }, state);
+  jump(1, 1); assert.equal(state.lon, 1, "a step is a step");
+  jump(26, 0); assert.equal(state.lon, null);
+  for (const f of ["moveAvatarTo", "placeAvatar"]) assert.match(cut(M30, `      ${f}: (`, "avatar.position"), /cityWalkerJumps\(x, z\)/);
+});
