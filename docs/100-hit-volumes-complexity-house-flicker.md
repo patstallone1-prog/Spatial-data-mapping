@@ -1,5 +1,7 @@
 # 100. Plan: hit volumes, systems grown too complicated, why houses flicker, and house detail (2026-12-04)
 
+> **Status, 2026-12-23:** MOSTLY BUILT (docs/101). Open: hit volumes for cars and objects, and the clean-up of section 3.
+
 This note is a plan only. No code was changed for it. It covers the owner's four questions from 12-04:
 
 1. Hit volumes.

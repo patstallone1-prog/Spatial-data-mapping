@@ -1,5 +1,7 @@
 # 109 · City mode: plans written up and never built (ledger, 2026-12-05)
 
+> **Status, 2026-12-23:** OUT OF DATE IN PARTS. Since 2026-12-05: Cow Hollow, Pacific Heights and Russian Hill are in (docs/124), Unreal has merged far blocks (docs/157), 24 hero buildings stand (docs/162). The rest of the list still holds.
+
 Every plan, "not done" list and "next" step written for Kerbside City (not Explore) since docs/37,
 checked against the code on main (fc3af56a9) and the later write-ups. An item is listed only where
 the code has none of it, or the part named here is still missing. Where a later round built part of

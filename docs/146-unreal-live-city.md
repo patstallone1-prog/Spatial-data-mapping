@@ -91,7 +91,7 @@ At play, `AKerbsideLiveCity` does the following:
 
 What the page has and Unreal does not:
 
-- Going into homes and shops, the map, the phone and the tasks.
+- The map, the phone and the tasks. (Homes and shops can be entered since 2026-12-23: docs/147.)
 - Crashes, injuries, police and arrests.
 - Turning wheels, drivers in the cars, the words on a bus's sign, taxi signs, plates.
 - People's gestures and their work clothes; dogs; sound.

@@ -1,5 +1,7 @@
 # 24 — Third-party scans, building interiors, and what the renderer needs before the mesh
 
+> **Status, 2026-12-23:** PART PARKED. Outside scans (Part A) are not in use; the geometry work of Part B went on in docs/25.
+
 Research and planning only. Nothing here has been implemented. Written 2026-09-28.
 
 This covers two separate questions that arrived together:

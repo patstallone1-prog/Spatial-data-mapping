@@ -1,5 +1,7 @@
 # 113 · Planting plan: divider beds, front gardens, street-front trees
 
+> **Status, 2026-12-23:** MOSTLY OPEN. Built: Lombard's hedge and planter boxes at house fronts (page module 25c). Open: dividers planted by evidence, front gardens, garden trees.
+
 2026-12-06. A plan, not built. The owner's ask:
 
 > plan out adding bushes along road dividers like on lombard as well as in front of houses. we

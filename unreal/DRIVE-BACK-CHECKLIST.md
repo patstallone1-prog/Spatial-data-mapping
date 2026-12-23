@@ -1,5 +1,7 @@
 # When the HP P700 is back (Sunday 2026-12-20)
 
+> **Status, 2026-12-23:** FINISHED WITH. The drive is back and the city has been compiled, imported and played since; unreal/README.md is current.
+
 Laurence's MacBook can do all of this now, with the engine installed on it: [`TEST-MAC.md`](TEST-MAC.md).
 The import now brings each tile's rooms and the water in itself (setup_world.py, 2026-12-19).
 

@@ -1,5 +1,7 @@
 # 89 — Plan: interiors stack and physics engine (decisions, tests, costs)
 
+> **Status, 2026-12-23:** PARTLY BUILT. Physics and dressed rooms are built (docs/90). Hero interiors are not.
+
 2026-11-30. A plan only: no game code was changed. It answers two outside reports:
 
 - the "recommended interior-generation stack" (ATISS, Holodeck, ProcTHOR, Objaverse,

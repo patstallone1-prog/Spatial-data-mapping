@@ -1,5 +1,7 @@
 # 38 · Photo-derived lanes: where they stand, and what may go to production (2026-11-13)
 
+> **Status, 2026-12-23:** PARKED. Lanes come from the map and city records (docs/126, docs/127).
+
 ## 1. Where things stand
 
 **No lane or parking geometry in production comes from photographs today.** The corridor

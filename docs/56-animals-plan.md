@@ -1,5 +1,7 @@
 # 56 · Animals in the living city: a plan
 
+> **Status, 2026-12-23:** MOSTLY BUILT (docs/57). Open: sea animals, coyotes, licences and leash law.
+
 Status: partly built (2026-11-22): pets, the walked dogs, stoop cats, birds and rats are in; see [57](57-animals.md). The aim was to settle how animals live in the city,
 how much each one costs to run, and how they meet the player, before any code is written.
 

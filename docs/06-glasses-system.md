@@ -1,5 +1,7 @@
 # Glasses System — Capture, Transfer, Accuracy
 
+> **Status, 2026-12-23:** PARKED. Belongs to the street-capture product.
+
 Built 2026-08-20. Python reference in `src/smc/{capture,mapping,adapters}`, device client in
 `clients/glasses-android/`. 153 tests, lint clean.
 

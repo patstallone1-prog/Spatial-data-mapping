@@ -1,5 +1,7 @@
 # 138. Room kit interiors: a few fine rooms of each kind, fitted and varied in every house
 
+> **Status, 2026-12-23:** PARTLY BUILT. Built: seeded kit sizes for each room (`room_kits.py`), room trim (docs/154). Open: the 44 templates, the new stair kinds, kitchen and shower pieces.
+
 The owner asked for a new interior system built from a few prebuilt rooms. For every kind of room
 a house has, build about four high-detail versions. Give each version slots for different
 coloured and textured furniture, new paintings, and some room for its pieces to move: each piece

@@ -1,5 +1,7 @@
 # Camera-Only Fusion Mapping Network — Technical Re-Spec
 
+> **Status, 2026-12-23:** PARKED. The founding plan of the street-capture product; nothing in the city game waits on it.
+
 **Version:** Camera-only ("no spatial data"), gate-driven build
 **Date:** August 20, 2026
 **Premise:** Assume Meta never exposes depth, IMU, or spatial data. The app receives **only a plain RGB camera feed** from the glasses plus the **phone's own** GPS and motion sensors. All accuracy is manufactured in software from ordinary camera views. Privacy and Meta publisher-access issues are **explicitly deferred** for this version.

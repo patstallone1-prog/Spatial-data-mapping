@@ -1,5 +1,7 @@
 # 3D, mode-aware navigation — implementation plan only
 
+> **Status, 2026-12-23:** ON HOLD. No code. City routes come from the drawn streets instead (docs/119, docs/137a); this matters only if Explore becomes a real navigation app.
+
 Status: proposed, not implemented or enabled. Research checked October 11, 2026.
 
 ## Decision

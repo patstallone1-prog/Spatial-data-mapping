@@ -1,5 +1,7 @@
 # CARLA Harness
 
+> **Status, 2026-12-23:** NO LONGER NEEDED for the city; no work since August.
+
 Built 2026-08-20. Code in `src/smc/carla_gen/`, tests in `tests/`.
 
 ```bash
