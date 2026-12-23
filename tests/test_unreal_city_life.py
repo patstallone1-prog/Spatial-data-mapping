@@ -215,3 +215,11 @@ def test_hard_ground_tree_pits_are_lifted_once():
     src = (ROOT / "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js").read_text()
     assert "hardPits.positions.push(x, TREE_HARD_OPENING_Y, z)" in src
     assert "groundLiftAt(x, z) + TREE_HARD_OPENING_Y" not in src
+
+
+def test_the_freeze_walk_walks():
+    """The keys say 0 every frame, after the tour has said to walk: the walk stood still."""
+    from pathlib import Path
+    cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
+    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
+    assert "TourWalk = Stop.Walk;" in cpp
