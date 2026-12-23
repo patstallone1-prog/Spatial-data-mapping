@@ -53,6 +53,13 @@ There are no door leaves inside any of them, nor in the courthouse, whose frames
 there already. Its holding cell keeps its bars. Walls are cut wherever a doorway is, for walking too.
 You can walk into a supermarket's stock room; shoppers still stay on the shop floor.
 
+Three faults next to the trim went with it:
+
+- Every room's floor stopped five centimetres short of its walls (a wrong sign). It now runs in under
+  the baseboard, and two rooms' floors no longer flicker where they meet in a doorway.
+- Round a stairwell the floor's edge and the ceiling's edge lay in one plane and flickered.
+- Outside walls that meet at an angle other than a square one poked into the room at the corner.
+
 ## Cost
 
 Measured in Node on 84 stored layouts, without furniture, before and after:
@@ -60,8 +67,8 @@ Measured in Node on 84 stored layouts, without furniture, before and after:
 | Per house (median) | Before | After |
 | --- | --- | --- |
 | Meshes | 552 | 154 |
-| Triangles | 11,105 | 7,961 |
-| Build time | 14.5 ms | 16.9 ms |
+| Triangles | 11,105 | 7,965 |
+| Build time | 5.5 ms | 6.1 ms |
 
 The trim itself is about 3,300 triangles a house (1,760 a storey), in one mesh a storey, or two
 where the base is rubber. A fitted plan's trim is about 2,800 triangles a storey. The materials are
@@ -71,6 +78,9 @@ shared by every house and nothing runs per frame.
 
 - `tests/room_trim.test.mjs` covers casings on both sides, the base stopping, mitres, wall ends and
   a spread of the stored layouts. `tests/room_trim_fitted.test.mjs` runs real plans of the library.
+- `node tools/dev/room-trim/cost.mjs` measures the table above.
+- `tools/dev/room-trim/page_check.js` visits shops and homes in the real page, takes pictures of the
+  doorways and walks through them.
 - `docs/city/trim-sheet.html` shows any stored layout, or a city shop or restaurant, without the city.
 
 ## What is left
