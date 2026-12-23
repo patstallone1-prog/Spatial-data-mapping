@@ -54,6 +54,17 @@ A vehicle's parts are metal, rubber, trim, dark glass and paint under a clear co
 page's traffic copies are cut to a seventh and crack along their panels, and Nanite thins a far car
 by itself.
 
+A sidewalk's concrete has the page's own weather (2026-12-23): each square's shade, its stains, gum
+and grime, and its cracks, which are one text in both (`concreteCracks` in module 02, `CRACK_HLSL`
+in `ground_setup.py`; a test holds them the same). About one square in six at its most worn has
+one; its route comes from the square's sides, so a crack goes on over a joint. The squares' place is
+two uvs, the place in a block of 32 and the block, because Nanite keeps 14 bits of a uv: as one
+number a joint was 11 cm out. Tiles exported before then need a fresh export and import.
+
+What the page only does as it draws is done by the exporter: the advertising's pictures are asked
+for, chain link's wires become a cut-out picture, and a model whose roughness and metal are pictures
+goes out with their mean (it was bare metal). `extras` has each traffic light's lenses (`signals`).
+
 ## People
 
 They were grey twice over: their materials were never marked for skinned meshes, which a game cannot
