@@ -1,8 +1,8 @@
 """The live city's people in the app's own bodies (build_crowd_outfits.mjs), not Epic's mannequins.
 
 Imports each outfit (``build/unreal-crowd/<sex>_<nn>.glb``: the app's MakeHuman body dressed,
-with its Idle, Walk and Run clips) into ``/Game/KerbsideRuntime/People/<name>/`` and names its
-clips ``Idle``, ``Walk`` and ``Run`` there, which AKerbsideLiveCity plays (a body with its own
+with its Idle, Walk and Run clips and the page's step turns) into ``/Game/KerbsideRuntime/People/<name>/`` and names its
+clips ``Idle``, ``Walk``, ``Run``, ``TurnLeft`` and ``TurnRight`` there, which AKerbsideLiveCity plays (a body with its own
 clips walks on them; a mannequin keeps the walker's animation Blueprint). Writes
 ``Saved/KerbsideValidation/people.json``; live_city_setup.write_config lists the bodies as the
 live city's PeopleMeshes.
@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUTFITS = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", ROOT / "build/unreal-crowd"))
 FOLDER = "/Game/KerbsideRuntime/People"
-CLIPS = ("Idle", "Walk", "Run")
+CLIPS = ("Idle", "Walk", "Run", "TurnLeft", "TurnRight")
 #: The people's own masters, one a kind of part: glTF's stand-ins are the engine plugin's, which
 #: cannot be marked for skinned meshes, and a game drew every person in the grey default instead.
 LOOKS = f"{FOLDER}/Looks"

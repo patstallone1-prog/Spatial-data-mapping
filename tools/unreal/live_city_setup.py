@@ -39,6 +39,18 @@ FOLDER = "/Game/KerbsideRuntime/Live"
 MATERIALS = f"{FOLDER}/Materials"
 VERTEX_MATERIAL = "M_KerbsideLivePart"
 PAINT_MATERIAL = "M_KerbsideLiveCoat"
+#: The lamps of a car, lit as it drives (custom primitive data 3, head; 4, brake), and the lit lens
+#: of a traffic signal (its colour, custom primitive data 0-2). Both as bright to the eye by day as
+#: by night, as the page draws them (not tone-mapped).
+LAMP_MATERIAL = "M_KerbsideLiveLamp"
+SIGNAL_MATERIAL = "M_KerbsideSignalLamp"
+#: A car's lens is red behind, white or amber in front (the page's models face -z: Unreal's local -y).
+LAMP_HLSL = """
+float Red = saturate((C.r - 3.0 * max(C.g, C.b)) * 8.0);
+float Amber = saturate((C.r - C.b) * 3.0) * (1.0 - Red);
+float3 Front = lerp(float3(1.0, 0.92, 0.78), float3(1.0, 0.42, 0.04), Amber);
+return Red * (Head * 0.7 + Brake * 5.0) * float3(1.0, 0.02, 0.01) + (1.0 - Red) * step(P.y, 0.0) * Head * 5.0 * Front;
+"""
 #: What each part of a vehicle is made of, by the start of its slot's name: (metallic, roughness,
 #: specular, its colour times). The page's cars are lit by its own lamps, one gloss for all: white
 #: plastic wheels under a sky. The body is paint under a clear coat (PAINT_MATERIAL). Glass is dark
@@ -148,7 +160,7 @@ def import_yaw_from_report(saved_dir: Path) -> float:
         return 0.0
 
 
-def actor_settings(*, url: str = DEFAULT_URL, launch: bool = True, people: int = 300, vehicles: int = 150,
+def actor_settings(*, url: str = DEFAULT_URL, launch: bool = True, people: int = 300, vehicles: int = 200,
                    radius_m: float = 400.0, import_yaw: float = 0.0) -> dict:
     """The placed actor's properties (Python names of AKerbsideLiveCity's UPROPERTYs)."""
     return {"sidecar_url": url, "launch_sidecar": bool(launch), "max_people": int(people), "max_vehicles": int(vehicles),
@@ -234,6 +246,86 @@ def ensure_material(name: str, paint: bool):
     return material
 
 
+def _to_the_eye(material, source, pin: str = ""):
+    """``source`` as emissive light, as bright on the screen whatever the camera is exposed for."""
+    lib = unreal.MaterialEditingLibrary
+    eye = lib.create_material_expression(material, unreal.MaterialExpressionEyeAdaptationInverse, 200, 0)
+    if not lib.connect_material_expressions(source, pin, eye, "LightValue"):
+        raise RuntimeError(f"{material.get_name()}: its light did not connect")
+    return eye
+
+
+def ensure_signal():
+    """The lit lens of a traffic signal, in the colour its component says."""
+    path = f"{MATERIALS}/{SIGNAL_MATERIAL}"
+    if _exists(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    import material_flags
+    lib = unreal.MaterialEditingLibrary
+    material = _tools().create_asset(SIGNAL_MATERIAL, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    colour = lib.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -500, 0)
+    for key, value in (("parameter_name", "Colour"), ("default_value", unreal.LinearColor(1, 1, 1, 1)), ("use_custom_primitive_data", True), ("primitive_data_index", 0)):
+        colour.set_editor_property(key, value)
+    bright = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, -200, 0)
+    bright.set_editor_property("const_b", 6.0)
+    lib.connect_material_expressions(colour, "", bright, "A")
+    lib.connect_material_property(_to_the_eye(material, bright), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    material_flags.mark(material, ("instanced_static_meshes",))
+    lib.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return material
+
+
+def ensure_lamp():
+    """A car's lenses: their own colour, shining when the driver has them on (LAMP_HLSL)."""
+    path = f"{MATERIALS}/{LAMP_MATERIAL}"
+    if _exists(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    import material_flags
+    lib = unreal.MaterialEditingLibrary
+    material = _tools().create_asset(LAMP_MATERIAL, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+    X = lambda cls, x, y: lib.create_material_expression(material, cls, x, y)  # noqa: E731
+    colour, place = X(unreal.MaterialExpressionVertexColor, -900, 0), X(unreal.MaterialExpressionLocalPosition, -900, 200)
+    glow = X(unreal.MaterialExpressionCustom, -400, 200)
+    glow.set_editor_property("code", LAMP_HLSL)
+    glow.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    glow.set_editor_property("description", "Kerbside car lamps")
+    ports, sources = [], [("C", colour), ("P", place)]
+    for name, index in (("Head", 3), ("Brake", 4)):
+        node = X(unreal.MaterialExpressionScalarParameter, -900, 100 * index)
+        for key, value in (("parameter_name", name), ("default_value", 0.0), ("use_custom_primitive_data", True), ("primitive_data_index", index)):
+            node.set_editor_property(key, value)
+        sources.append((name, node))
+    for name, _ in sources:
+        port = unreal.CustomInput()
+        port.set_editor_property("input_name", name)
+        ports.append(port)
+    glow.set_editor_property("inputs", ports)
+    for name, source in sources:
+        if not lib.connect_material_expressions(source, "", glow, name):
+            raise RuntimeError(f"{LAMP_MATERIAL}: {name} did not connect")
+    lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(_to_the_eye(material, glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    for amount, prop, y in ((PARTS["lamp"][1], unreal.MaterialProperty.MP_ROUGHNESS, 500), (PARTS["lamp"][2], unreal.MaterialProperty.MP_SPECULAR, 600)):
+        constant = X(unreal.MaterialExpressionConstant, -400, y)
+        constant.set_editor_property("r", amount)
+        lib.connect_material_property(constant, "", prop)
+    material_flags.mark(material, ("nanite",))
+    lib.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return material
+
+
+def signal_lenses(extras_by_tile: dict) -> list[tuple]:
+    """Every signal lens of the export: ((x, y, z) world cm, the page's yaw, 0 red / 1 amber / 2 green)."""
+    out = []
+    for key in sorted(extras_by_tile):
+        for x, y, z, yaw, lens in extras_by_tile[key].get("signals", []):
+            out.append(((x * 100.0, z * 100.0, y * 100.0), float(yaw), int(lens)))
+    return out
+
+
 def ensure_part(kind: str, master):
     """The instance of ``master`` (VERTEX_MATERIAL) a vehicle's metal, tyres, trim or glass wears."""
     path = f"{MATERIALS}/MI_KerbsideLive_{kind}"
@@ -299,7 +391,7 @@ def import_models(manifest: dict | None = None) -> dict:
     if missing:
         raise FileNotFoundError(f"live models not in this checkout: {missing}")
     vertex, paint = ensure_material(VERTEX_MATERIAL, False), ensure_material(PAINT_MATERIAL, True)
-    parts = {kind: ensure_part(kind, vertex) for kind in PARTS}
+    parts = {kind: ensure_lamp() if kind == "lamp" else ensure_part(kind, vertex) for kind in PARTS}
     models = []
     for entry in plan:
         models.append({**entry, "meshes": import_model(entry, parts, paint)})
@@ -319,7 +411,7 @@ def write_config(models: list[dict], kinds: dict[str, str], import_yaw: float = 
     return config
 
 
-def place_live_city(world_or_level=None, import_yaw: float | None = None) -> dict:
+def place_live_city(world_or_level=None, import_yaw: float | None = None, signals: list | None = None) -> dict:
     """One AKerbsideLiveCity in the open level (``world_or_level``: the editor world setup_world.py
     builds; the actor goes in whatever level is current). setup_world.py should call this after
     ``cars_setup.place``: ``live_city_setup.place_live_city(world_now, import_yaw=yaw)``."""
@@ -335,12 +427,21 @@ def place_live_city(world_or_level=None, import_yaw: float | None = None) -> dic
     city.set_actor_label("Kerbside — live city (people, traffic, economy)")
     city.set_folder_path(FOLDER_LABEL)
     settings = actor_settings(url=os.environ.get("KERBSIDE_LIVE_URL", DEFAULT_URL), launch=os.environ.get("KERBSIDE_LIVE_LAUNCH", "1") != "0",
-                              people=int(os.environ.get("KERBSIDE_LIVE_PEOPLE", "300")), vehicles=int(os.environ.get("KERBSIDE_LIVE_VEHICLES", "150")),
+                              people=int(os.environ.get("KERBSIDE_LIVE_PEOPLE", "300")), vehicles=int(os.environ.get("KERBSIDE_LIVE_VEHICLES", "200")),
                               import_yaw=import_yaw)
     for key, value in settings.items():
         city.set_editor_property(key, value)
+    lenses = []
+    for at, page_yaw, which in signals or []:
+        lens = unreal.KerbsideSignalLens()
+        for key, value in (("at", unreal.Vector(*at)), ("page_yaw", page_yaw), ("lens", which)):
+            lens.set_editor_property(key, value)
+        lenses.append(lens)
+    if lenses:
+        city.set_editor_property("signal_lenses", lenses)
+        city.set_editor_property("signal_material", ensure_signal())
     world = getattr(world_or_level, "get_name", lambda: "the open level")()
-    return {"enabled": True, "actor": city.get_name(), "world": world, **settings}
+    return {"enabled": True, "actor": city.get_name(), "world": world, "signal_lenses": len(lenses), **settings}
 
 
 def main() -> None:

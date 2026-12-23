@@ -637,7 +637,7 @@ def main() -> None:
         characters_setup.install()
         made = live_city_setup.import_models()
         live_city_setup.write_config(made["models"], made["kinds"], yaw)
-        live = live_city_setup.place_live_city(world_now, import_yaw=yaw)
+        live = live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=live_city_setup.signal_lenses(extras_by_tile))
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
     import water_setup
@@ -647,8 +647,25 @@ def main() -> None:
     import material_flags
     material_flags.mark_all()
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
-    start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))
-    start.set_actor_label("Kerbside — road-grounded spawn")
+    # The player starts right outside their own front door, and stops at a wall nobody sees where the
+    # city ends (start_place.py).
+    import start_place
+
+    def walked_on(name: str) -> bool:
+        try:
+            return archetype(canonical_surface(name.split("|")[0], manifest["surfaces"]))["traversal"] == "walk_on"
+        except ValueError:
+            return False
+
+    begin = start_place.start(manifest, path.parent, spawn, walked_on, start_place.home())
+    x, y, z = begin["xyz"]
+    start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x * 100, z * 100, y * 100 + 95), unreal.Rotator(pitch=0, yaw=begin["yaw"], roll=0))
+    start.set_actor_label(f"Kerbside — start, {begin['where']}")
+    edge = actors.spawn_actor_from_class(unreal.KerbsideWorldEdge, unreal.Vector(0, 0, 0))
+    edge.set_actor_label("Kerbside — the end of the map (a wall nobody sees)")
+    edge.set_folder_path("Kerbside/City")
+    edge.set_editor_property("tiles", [unreal.IntPoint(ix, iz) for ix, iz in start_place.edge_tiles(manifest)])
+    edge.set_editor_property("tile_cm", float(manifest["tile_m"]) * 100.0)
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     world.get_world_settings().set_editor_property("default_game_mode", unreal.KerbsideGameMode.static_class())
     streaming.finish(actors)
@@ -667,7 +684,7 @@ def main() -> None:
               "diagnostic_reuse_revision": reuse,
               "renderer_sha256": manifest["renderer_sha256"], "meshes": meshes,
               "static_colliders": colliders,
-              "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "spawn_gltf_m": spawn, "import_yaw": yaw,
+              "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "spawn_gltf_m": spawn, "import_yaw": yaw, "start": begin,
               "collision_triangle_audit": collision_audit,
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
