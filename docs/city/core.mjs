@@ -69,22 +69,37 @@ export function loadRules(json) {
 
 // ---- the clock -----------------------------------------------------------------------------------
 
-const PARTS = new Map();
-//: The city's local time at ``ms``: the day (counted in local days), the minute of the day, the
-//: weekday (0 Sunday) and the calendar, in the rules' time zone.
-export function cityTime(ms, zone = "America/Los_Angeles") {
+const PARTS = new Map(), OFFSETS = new Map(), QUARTER_MS = 900_000;
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+//: How far ``zone``'s clocks are ahead of UTC at ``ms`` (ms). Asked of the browser once a quarter of
+//: an hour -- clocks change on one -- and kept: its formatter was asked for every bus, walker and
+//: job each frame, slow and all garbage (2026-12-22).
+function zoneOffset(ms, zone) {
+  let kept = OFFSETS.get(zone);
+  if (!kept) OFFSETS.set(zone, kept = new Map());
+  const quarter = Math.floor(ms / QUARTER_MS), had = kept.get(quarter);
+  if (had !== undefined) return had;
   let f = PARTS.get(zone);
   if (!f) {
     f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric",
-      day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", weekday: "short" });
+      day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
     PARTS.set(zone, f);
   }
-  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  const year = +p.year, month = +p.month, date = +p.day, hour = +p.hour % 24, minute = +p.minute, second = +p.second;
-  const day = Math.floor(Date.UTC(year, month - 1, date) / 86_400_000);
-  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
-  return { ms, year, month, date, hour, minute: hour * 60 + minute + second / 60, weekday, day,
-    label: `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday]} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
+  const at = quarter * QUARTER_MS, p = {};
+  for (const x of f.formatToParts(new Date(at))) p[x.type] = +x.value;
+  const off = Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - at;
+  if (kept.size > 4000) kept.clear();
+  kept.set(quarter, off);
+  return off;
+}
+//: The city's local time at ``ms``: the day (counted in local days), the minute of the day, the
+//: weekday (0 Sunday) and the calendar, in the rules' time zone.
+export function cityTime(ms, zone = "America/Los_Angeles") {
+  const local = Math.floor(ms) + zoneOffset(ms, zone), d = new Date(local);
+  const hour = d.getUTCHours(), minute = d.getUTCMinutes(), weekday = d.getUTCDay();
+  return { ms, year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate(), hour,
+    minute: hour * 60 + minute + d.getUTCSeconds() / 60, weekday, day: Math.floor(local / 86_400_000),
+    label: `${DAY_NAMES[weekday]} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
 }
 export const isWeekday = (t) => t.weekday >= 1 && t.weekday <= 5;
 export function inHours(hours, t) {

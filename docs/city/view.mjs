@@ -135,7 +135,7 @@ const PLAN_MS_A_FRAME = 4;
 const lastCarAt = new Map();
 //: Since when (ms) each car has waited for its route to be worked out (frameCity), and the most
 //: it may: past it, worked out whatever the frame's allowance.
-const carPlanWait = new Map(), CAR_PLAN_WAIT_MS = 1500, CAR_PLAN_FORCED_MOST = 2;   // (at most so many a frame)
+const carPlanWait = new Map(), CAR_PLAN_WAIT_MS = 1500, CAR_PLAN_FORCED_MOST = 2, CAR_PLAN_SLICE_MS = 6;   // (at most so many a frame)
 //: How far round you the last pass (solid.mjs) keeps things out of one another (m): all that is
 //: drawn moving -- the traffic is driven to 2 x SIM_M and placed by its day to the scan's edge.
 const SOLID_REACH_M = 320;
@@ -10949,6 +10949,9 @@ diffuseColor.rgb *= kbCloth;`);
         }
         leg = round; route = round.route; key = `${v.id}:${round.key}`;
       } else {
+        // (Made again by a scan, a leg takes the route found for it before.)
+        key = City.legKey(v, leg, tv.day);
+        if (leg.route === undefined) { const kept = legRoutes.get(v.id); if (kept && kept.key === key && kept.from === leg.from && kept.to === leg.to && kept.streets === c.streets) leg.route = kept.route; }
         c._planDeferred = false; route = c.legRoute(leg);
         // (Its route put off for the frame's allowance: no car waits on the road for it more than a
         // moment -- the walkers planned first could use every frame's allowance, and a car stood
@@ -10957,15 +10960,15 @@ diffuseColor.rgb *= kbCloth;`);
           const since = carPlanWait.get(v.id) ?? now;
           carPlanWait.set(v.id, since);
           if (now - since > CAR_PLAN_WAIT_MS && carPlanForced < CAR_PLAN_FORCED_MOST) {
-            carPlanForced += 1; const until = c._planUntil; c._planUntil = undefined; c._planDeferred = false; route = c.legRoute(leg); c._planUntil = until; }
+            // (A slice of its own, not all the time it wants: a long search goes on next frame -- Streets.within.)
+            carPlanForced += 1; const until = c._planUntil; c.budgetPlans(CAR_PLAN_SLICE_MS); c._planDeferred = false; route = c.legRoute(leg); c._planUntil = until; }
         }
         if (route) carPlanWait.delete(v.id);
-        key = City.legKey(v, leg, tv.day);
         // (A leg made again by each scan -- a visitor's -- has no route kept on it: the route this
         // car was given for this same leg, while its plan waits for the frame's allowance. Without
         // it a car the rules were driving was dropped for the frame, its state with it: every car
         // pulling out of a spot -- docs/133 -- was put back to the start, 2026-12-15.)
-        if (route) { if (legRoutes.size > 4000) legRoutes.clear(); legRoutes.set(v.id, { key, route }); }
+        if (route) { if (legRoutes.size > 4000) legRoutes.clear(); legRoutes.set(v.id, { key, route, from: leg.from, to: leg.to, streets: c.streets }); }
         else if (globalThis.__kerbsideLegRoute1215 !== false) { const kept = legRoutes.get(v.id); if (kept?.key === key) route = kept.route; }
       }
       if (!route || route.length < 1) {
@@ -11061,7 +11064,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (sim.length) {
       const dT0 = performance.now();
       // (For checks: a car pulling out that is not handed to the rules this frame -- why not.)
-      if (D.cars?.size) { const inSim = new Set(sim.map((q) => q.id)); for (const [id, st] of D.cars) if (st?.pull && !inSim.has(id) && pullGone.length < 200) { const e = scan.vehicles.find((q) => q.v.id === id); pullGone.push({ id, phase: st.pull.phase, state: e?.s?.state ?? "not in scan", leg: e?.s?.leg ? [e.s.leg.t0, e.s.leg.t1] : null, h: harmNow((world || view)?.harm?.get(id), gms) ? 1 : 0 }); } }
+      if (globalThis.__kerbsidePullCheck && D.cars?.size) { const inSim = new Set(sim.map((q) => q.id)); for (const [id, st] of D.cars) if (st?.pull && !inSim.has(id) && pullGone.length < 200) { const e = scan.vehicles.find((q) => q.v.id === id); pullGone.push({ id, phase: st.pull.phase, state: e?.s?.state ?? "not in scan", leg: e?.s?.leg ? [e.s.leg.t0, e.s.leg.t1] : null, h: harmNow((world || view)?.harm?.get(id), gms) ? 1 : 0 }); } }
       const step = D.step(Math.min(dt, 0.1), tsec, sim, obstacles, blockers);
       frameCost.drive += performance.now() - dT0;
       for (const r0 of step.cars) {

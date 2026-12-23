@@ -47,6 +47,27 @@ export const WRONG_WAY_MAX_M = 40;
 export const MEDIAN_REACH_M = 45;
 export const JUNCTION_JOIN_M = 13, JUNCTION_SPAN_M = 34, JUNCTION_LINK_M = 4;
 
+//: A route still being looked for (Streets.within), and how long one part done is kept for whoever
+//: asked for it (ms).
+export const LATER = Object.freeze({ later: true });
+const PART_KEPT_MS = 1500;
+//: What a route search keeps of each place it has met (Streets.search), in flat arrays used again by
+//: the next: ``g`` the cost there, ``prev`` the place before it (-1: the start), ``edge`` the piece
+//: of street between them, ``from`` the node that piece leaves.
+class SearchWork {
+  constructor() { this.mark = 0; this.n = 0; this.edge = []; this.heap = new Heap(); this.grow(4096); }
+  grow(n) {
+    const g = new Float64Array(n), seen = new Uint32Array(n), prev = new Int32Array(n), from = new Int32Array(n);
+    if (this.n) { g.set(this.g); seen.set(this.seen); prev.set(this.prev); from.set(this.from); }
+    Object.assign(this, { g, seen, prev, from, n });
+  }
+  begin() { this.mark += 1; this.heap.clear(); return this.heap; }
+  met(k) { return k < this.n && this.seen[k] === this.mark; }
+  put(k, g, prev, edge, from) {
+    if (k >= this.n) this.grow(Math.max(k + 1, this.n * 2));
+    this.g[k] = g; this.seen[k] = this.mark; this.prev[k] = prev; this.edge[k] = edge; this.from[k] = from;
+  }
+}
 //: A binary min-heap of (f, p, n) held in three parallel arrays: a push makes no tuple, a pop
 //: leaves the least in topF / topP / topN (the route searches push hundreds of thousands a second).
 class Heap {
@@ -73,6 +94,7 @@ class Heap {
     F[i] = f; P[i] = p; N[i] = n;
   }
   get size() { return this.f.length; }
+  clear() { this.f.length = this.p.length = this.n.length = 0; }
 }
 
 //: A district's streets as a graph in page metres. ``ways`` are the region's own streets and
@@ -397,11 +419,13 @@ export class Streets {
   route(a, b, mode = "walk") {
     if (a === null || b === null || a === undefined || b === undefined) return null;
     const found = this.search(a, b, mode);
+    if (found === LATER) return LATER;
     if (found || (mode !== "drive" && mode !== "bike")) return found;
     // No lawful way there: against a one-way street only for a last few metres (a kerb at the
     // wrong end of one) -- never a block of it. (Cars with no lawful way from where they came
     // in drove the length of Lombard against its traffic: 2026-11-13.)
     const any = this.search(a, b, "drive_any");
+    if (any === LATER) return LATER;
     return any && this.wrongWay(any) <= WRONG_WAY_MAX_M ? any : null;
   }
   //: How far a way goes against one-way streets (m).
@@ -657,9 +681,7 @@ export class Streets {
     if (to && from) {
       const L = Math.hypot(to.x - from.x, to.z - from.z), ux = (to.x - from.x) / (L || 1), uz = (to.z - from.z) / (L || 1);
       const off = LANE(e.half, e.cls, e.park ?? null);
-      let on = 0;
-      for (let d = 0.5; d < L; d += 1) if (islandAt(from.x + ux * d - uz * off, from.z + uz * d + ux * off)) on += 1;
-      if (on >= 2) cost = ISLAND_EDGE_COST_S;
+      if (islandsBeside(from.x - uz * off, from.z + ux * off, ux, uz, L) >= 2) cost = ISLAND_EDGE_COST_S;
     }
     e._isleGen = LANE_ISLANDS_GEN; e._isleCost = cost;
     return cost;
@@ -668,15 +690,37 @@ export class Streets {
   //: Valhalla's costing: a turn with the traffic is cheap, one across it dear, back the way it
   //: came dearest): from the way in (``p`` to ``n``) to the way out (``n`` to ``to``). A bend
   //: along one street is no turn; only where streets meet.
-  turnCost(p, n, to) {
+  turnCost(p, n, to, e = null) {
     const M = this.maneuver;
     if (p === undefined || p === null) return 0;
     // (A turn no car can make inside the kerbs as drawn -- turn boxes, surveyTurns -- is not
     // planned: the way goes on and turns at the next block.)
-    if (this.turnBan?.size && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
+    // (Asked at every corner of every way looked for: the bans are looked up only at the corners
+    // that have one, and a corner's own geometry is worked out once -- turnGeometry.)
+    if (this.turnBan?.size && this.bannedAt(this.turnBan, n) && this.turnBan.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     // (A turn the law bans here at this hour -- a sign, a mapped restriction: applyTurnRules.)
-    if (this.ruleBanNow?.size && this.ruleBanNow.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
+    if (this.ruleBanNow?.size && this.bannedAt(this.ruleBanNow, n) && this.ruleBanNow.has(`${p}>${n}>${to}`)) return TURN_BOX.ban_s;
     if (!M) return 0;
+    // (Kept on the way out itself, by the way in -- three or four of them -- while the streets and
+    // the costs are the same ones.)
+    const J0 = this.junctions(), out = e || this.edges[n].find((x) => x.to === to), many = this.edges[n].length;
+    if (!out) return this.turnGeometry(p, n, to, M);
+    if (out._turnOf !== J0 || out._turnM !== M || out._turnN !== many) { out._turnOf = J0; out._turnM = M; out._turnN = many; out._turnIn = []; out._turnS = []; }
+    const k = out._turnIn.indexOf(p);
+    if (k >= 0) return out._turnS[k];
+    const cost = this.turnGeometry(p, n, to, M);
+    out._turnIn.push(p); out._turnS.push(cost);
+    return cost;
+  }
+  //: Whether any ban of ``set`` ("p>n>to") is at node ``n``.
+  bannedAt(set, n) {
+    this._banNodes ??= new WeakMap();
+    let k = this._banNodes.get(set);
+    if (!k || k.size !== set.size) { k = { size: set.size, at: new Set() }; for (const t of set) k.at.add(Number(t.split(">")[1])); this._banNodes.set(set, k); }
+    return k.at.has(n);
+  }
+  //: What the turn costs by its shape alone (turnCost, the bans apart).
+  turnGeometry(p, n, to, M) {
     // (Back the way it came in the middle of a street is not driven at all -- a car that tried
     // turned and turned in the road: it goes on and comes round by the block. Only at a street's
     // dead end, where there is no going on. 2026-12-13.)
@@ -788,34 +832,63 @@ export class Streets {
     const any = this.search(a, b, "drive_any", { from, avoid });
     return any && this.wrongWay(any) <= WRONG_WAY_MAX_M ? any : null;
   }
+  //: ``ask()`` with its route searches given until ``until`` (performance.now's clock): LATER where one
+  //: has more to do, asked again next frame.
+  within(until, ask) { this.until = until; try { return ask(); } finally { this.until = null; } }
+  //: The number of being at ``e``'s far end come from ``n`` (1 up; two pieces between the same two
+  //: nodes are one), given the first time it is asked.
+  stateOf(n, e) {
+    if (e._stateOf === this) return e._state;
+    let k = 0;
+    for (const x of this.edges[n]) if (x.to === e.to && x._stateOf === this) { k = x._state; break; }
+    if (!k) k = this._states = (this._states || 0) + 1;
+    e._stateOf = this; e._state = k;
+    return k;
+  }
   search(a, b, mode, { from = null, avoid = null } = {}) {
-    const key = `${mode}:${a}:${b}`, keep = from === null && !avoid;
+    // (Kept from a node behind too: a visitor's trip is made afresh by every scan of the city, once a
+    // second, and its way was looked for afresh each time -- a quarter of a walk's frames, 2026-12-22.)
+    const key = from === null ? `${mode}:${a}:${b}` : `${mode}:${a}:${b}<${from}`, keep = !avoid;
     if (keep && this.routes.has(key)) return this.routes.get(key);
     const car = mode !== "walk", bike = mode === "bike";
     const goal = this.nodes[b], speed = bike ? BIKE_ROUTE.speed_ms / BIKE_ROUTE.track : car ? SPEED_MS.freeway / (this.leastCost || 1) : 1;
     // A driver's cost depends on the way it comes into a junction (a turn's cost), so a car's
     // search is over (the node it came from, the node it is at); a walker's over nodes alone.
-    const keyOf = car ? (p, n) => (p + 1) * 4194304 + n : (p, n) => n;
-    const k0 = keyOf(from ?? -1, a);
-    const g = new Map([[k0, 0]]), came = new Map(), open = new Heap();
-    open.push(0, from ?? -1, a);
-    let end = a === b ? k0 : null, visited = 0;
+    // The search's own arrays, kept from one to the next (SearchWork): a walker's place is the node's
+    // number, a driver's the piece of street come in by (stateOf). (Maps keyed by the pair were most
+    // of the search, and the search most of a walk's late frames, 2026-12-22. The ways are the same.)
+    // (``until`` set -- Streets.within: past that moment it stops where it is and is LATER; asked the
+    // same again it goes on from there. One at a time: another asked meanwhile waits its turn.)
+    const until = car && !avoid ? this.until : null, part = key;
+    let going = null;
+    if (until && this._part) {
+      if (this._part.key === part) going = this._part;
+      else if (performance.now() - this._part.at < PART_KEPT_MS) return LATER;
+    }
+    if (until) this._part = null;
+    const W = until ? (this._partWork ??= new SearchWork()) : car ? (this._carWork ??= new SearchWork()) : (this._footWork ??= new SearchWork());
+    const open = going ? W.heap : W.begin();
+    const first = car && from !== null ? this.edges[from]?.find((x) => x.to === a) : null;
+    const k0 = !car ? a : first ? this.stateOf(from, first) : 0;
+    if (!going) { W.put(k0, 0, -1, null, from ?? -1); open.push(0, k0, a); }
+    let end = a === b ? k0 : null, visited = going?.visited || 0;
     while (open.size && end === null) {
-      open.pop(); const f = open.topF, p = open.topP, n = open.topN;
-      const key = keyOf(p, n), gn = g.get(key);
+      open.pop(); const f = open.topF, key = open.topP, n = open.topN, p = W.from[key], gn = W.g[key];
       if (n === b) { end = key; break; }
       if (++visited > (car ? 160000 : 40000)) break;
+      // (Looked at every 64 places, this one put back for the next time.)
+      if (until && (visited & 63) === 0 && performance.now() > until) { open.push(f, key, n); this._part = { key: part, visited, at: performance.now() }; return LATER; }
       if (f > gn + Math.hypot(this.nodes[n].x - goal.x, this.nodes[n].z - goal.z) / speed + 1e-6) continue;   // a staler label
       for (const e of this.edges[n]) {
         if (mode === "drive" || bike ? !e.drive : mode === "drive_any" ? !(e.drive || this.edges[e.to].some((r) => r.to === n && r.drive)) : !e.walk) continue;
         let cost = gn + (bike ? this.bikeCost(e) : car ? this.driveCost(e) + this.islandCost(e, n) : e.length);
-        if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to);
+        if (car) cost += this.turnCost(p < 0 ? null : p, n, e.to, e);
         // Nor back the way it came by two turns a few metres apart (over a junction's own short
         // link, where neither turn alone is one: the cars that circled at such a corner, 12-13).
         if (car && p >= 0 && this.maneuver) {
           const P = this.nodes[p], N = this.nodes[n], lp = Math.hypot(N.x - P.x, N.z - P.z);
           if (lp < U_PIECE_M) {
-            const pk = came.get(key)?.[0], pp = pk === undefined ? -1 : pk === k0 ? (from ?? -1) : came.get(pk)?.[2] ?? -1;
+            const pk = W.prev[key], pp = pk < 0 ? -1 : W.from[pk];
             if (pp >= 0 && pp !== e.to) {
               const Q = this.nodes[pp], T = this.nodes[e.to], ax = P.x - Q.x, az = P.z - Q.z, bx = T.x - N.x, bz = T.z - N.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
               if (la > 0.5 && lb > 0.5 && (ax * bx + az * bz) / (la * lb) < -0.6) cost += TURN_BOX.ban_s;
@@ -825,11 +898,11 @@ export class Streets {
         // (``avoid``: what a stretch costs more just now, in the search's own units -- a jam, a
         // shut road; for a walker, a pavement blocked or crowded: npc-engine.mjs. Infinity: shut.)
         if (avoid) cost += avoid.get(`${n}>${e.to}`) || 0;
-        const nk = keyOf(n, e.to);
-        if (cost < (g.get(nk) ?? Infinity)) {
-          g.set(nk, cost); came.set(nk, [key, e, n]);
+        const nk = car ? this.stateOf(n, e) : e.to;
+        if (W.met(nk) ? cost < W.g[nk] : cost < Infinity) {   // (Infinity: shut, never taken)
+          W.put(nk, cost, key, e, n);
           const m = this.nodes[e.to];
-          open.push(cost + Math.hypot(m.x - goal.x, m.z - goal.z) / speed, n, e.to);
+          open.push(cost + Math.hypot(m.x - goal.x, m.z - goal.z) / speed, nk, e.to);
         }
       }
     }
@@ -837,7 +910,7 @@ export class Streets {
     if (end !== null) {
       const ids = [b], halves = [], classes = [], parks = [], lanes = [], oneways = [], bikes = [], twins = [], turns = [];
       for (let k = end; k !== k0;) {
-        const [pk, e, p] = came.get(k);
+        const pk = W.prev[k], e = W.edge[k], p = W.from[k];
         halves.push(e.half); classes.push(e.cls); parks.push(e.park ?? null); ids.push(p);
         lanes.push(e.lanes || 2); oneways.push(!this.edges[e.to].some((r) => r.to === p && r.drive)); bikes.push(e.bike || null);
         twins.push(car ? this.twinOf(p, e) : null); turns.push(e.turns || null);
@@ -1160,6 +1233,20 @@ export function setLaneIslands(rings) {
   LANE_ISLANDS = n ? grid : null;
   LANE_ISLANDS_NUM = n ? byNum : null;
   return n;
+}
+//: How many metres of a line (from (x, z) along (ux, uz) for ``length`` m, read every metre from its
+//: first half) are on an island: islandAt at each, the squares with no island passed over.
+//: (Asked of every piece of street a route looks at, tens of thousands after a new window: 2026-12-22.)
+function islandsBeside(x, z, ux, uz, length) {
+  if (!LANE_ISLANDS_NUM) return 0;
+  const C = ISLAND_LANE_CELL_M;
+  let on = 0, ci = NaN, cj = NaN, some = false;
+  for (let d = 0.5; d < length; d += 1) {
+    const px = x + ux * d, pz = z + uz * d, i = Math.floor(px / C), j = Math.floor(pz / C);
+    if (i !== ci || j !== cj) { ci = i; cj = j; some = LANE_ISLANDS_NUM.has(cellNum(i, j)); }
+    if (some && islandAt(px, pz)) on += 1;
+  }
+  return on;
 }
 //: Whether (x, z) is on one of the kerb islands (inside its outline), and how many times they have
 //: been set -- for a bus's body, which keeps off them (bus-path.mjs).

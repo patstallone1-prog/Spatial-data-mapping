@@ -384,6 +384,17 @@ if (!HOME_SKIPPED) Promise.all([homeLibrary(), accountLibrary().catch(() => null
   .then(([home, account]) => home.openHome({ ...homeContext(), account }))
   .catch((error) => console.warn("Home screen failed to load", error));
 const worldStreaming = await import(sharedAsset("world-streaming.mjs?rev=__WORLD_STREAMING_HASH__"));
+// The frame's jobs, timed and given turns (docs/frame-work.mjs). (An attached region's page has a
+// loop of its own, and so its own jobs and turns.)
+const FRAME_JOBS = (await import(sharedAsset("frame-work.mjs"))).createFrameWork();
+// What the buildings hide from the camera (docs/sight.mjs, docs/158): the page's alone, since the
+// page's camera draws the attached region too. ``?sight=0`` draws everything, as before.
+const SIGHT_LIBRARY = ATTACH || META || /[?&]sight=0\b/.test(globalThis.location?.search || "") || globalThis.__kerbsideNoFrames
+  ? null : await import(sharedAsset("sight.mjs"));
+// Nothing drawn waits for its shader (docs/first-draw.mjs, docs/157): the page's alone, its renderer
+// drawing the attached region too. ``?wait=1`` waits, as before.
+const FIRST_DRAW_LIBRARY = ATTACH || META || /[?&]wait=1\b/.test(globalThis.location?.search || "") || globalThis.__kerbsideNoFrames
+  ? null : await import(sharedAsset("first-draw.mjs"));
 //: How much of the world is held, and how wide a square is built in full round the walker. A
 //: desktop or laptop (not a phone or a tablet, and 8 GB or more where the browser says) builds an
 //: 800 m square, keeps 384 MiB of cells so a rebuild reuses what the last one fetched, and keeps

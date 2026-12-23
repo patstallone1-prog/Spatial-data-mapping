@@ -44,6 +44,33 @@ DefaultGravityZ=-980.0
 bSubstepping=True
 MaxSubstepDeltaTime=0.008333333
 MaxSubsteps=8
+
+; Even frames (docs/157-even-frames.md): what a frame may spend, in milliseconds, on tiles being
+; read, put into the world and taken out of it, and on clearing memory. What does not fit waits
+; for the next frame, behind the tile's far stand-in, which is always there.
+[/Script/Engine.StreamingSettings]
+s.AsyncLoadingTimeLimit=2.5
+s.PriorityAsyncLoadingExtraTime=2.0
+s.LevelStreamingActorsUpdateTimeLimit=2.0
+s.PriorityLevelStreamingActorsUpdateExtraTime=2.0
+s.LevelStreamingComponentsRegistrationGranularity=4
+s.LevelStreamingComponentsUnregistrationGranularity=4
+s.UnregisterComponentsTimeLimit=1.0
+s.UseBackgroundLevelStreaming=True
+
+[/Script/Engine.GarbageCollectionSettings]
+gc.IncrementalBeginDestroyEnabled=True
+gc.CreateGCClusters=True
+
+[ConsoleVariables]
+gc.AllowIncrementalReachability=1
+gc.AllowIncrementalGather=1
+gc.IncrementalReachabilityTimeLimit=0.002
+gc.IncrementalGatherTimeLimit=0.002
+wp.Runtime.BlockOnSlowStreaming=0
+wp.Runtime.MaxLoadingStreamingCells=2
+r.PSOPrecaching=1
+r.PSOPrecache.ProxyCreationWhenPSOReady=1
 """
 INPUT_CONFIG = """[/Script/Engine.InputSettings]
 +AxisMappings=(AxisName="KerbsideForward",Scale=1.0,Key=W)

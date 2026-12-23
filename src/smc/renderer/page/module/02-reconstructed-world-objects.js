@@ -1257,6 +1257,23 @@ PROXY_LIGHT.indoorLight ||= function indoorLight(object) {
   return object;
 };
 globalThis.__kerbsideIndoorLight = PROXY_LIGHT.indoorLight;
+//: The fog as three.js draws it, but for its colour towards the sun (or the moon, faintly).
+PROXY_LIGHT.haze ??= `#ifdef USE_FOG
+{
+  vec3 kbHaze = fogColor;
+  #if NUM_DIR_LIGHTS > 0
+  vec3 kbHC = directionalLights[0].color; float kbHI = max(kbHC.r, max(kbHC.g, kbHC.b));
+  float kbHS = max(0.0, dot(normalize(-vViewPosition), directionalLights[0].direction));
+  kbHaze = mix(kbHaze, kbHC / max(kbHI, 0.001), 0.5 * kbHS * kbHS * kbHS * kbHS * min(1.0, kbHI * 0.12));
+  #endif
+  #ifdef FOG_EXP2
+  float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+  #else
+  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, kbHaze, fogFactor);
+}
+#endif`;
 //: The lookup, put into a lit material's shader (``shader`` as onBeforeCompile is given it). A
 //: material with no lighting of its own (a sign, a lamp, the sky) is left as it is.
 PROXY_LIGHT.patch ||= function proxyLightPatch(shader, material) {
@@ -1305,6 +1322,12 @@ if (kbPLK.w > 0.0) {
     kbLit = mix(1.0, smoothstep(-kbL.a, kbL.a, kbY - kbL.r + 0.3), kbEdge * kbPLK.x);
     float kbOpen = clamp((kbY - kbL.b) / 22.0, 0.0, 1.0);
     kbSky = mix(1.0, mix(kbL.g, 1.0, kbOpen), kbEdge * kbPLK.z);
+    // Close shade. Under something -- a balcony, an awning, a deck, a crown: the stand-in's top
+    // stands well over this point -- the sky's light comes in from the side only; and a wall's
+    // foot, where it meets the pavement, sees half the sky the wall above it does.
+    float kbUnder = smoothstep(1.4, 3.6, kbL.b - kbY) * (1.0 - smoothstep(9.0, 16.0, kbL.b - kbY));
+    float kbFoot = (1.0 - smoothstep(0.0, 1.1, kbY - kbL.b)) * (1.0 - smoothstep(0.2, 0.6, abs(kbN.y)));
+    kbSky *= 1.0 - (0.34 * kbUnder + 0.2 * kbFoot * (1.0 - kbUnder)) * kbEdge;
     // Near you the shadow is the fine one: is anything between this point and the sun, as the
     // sun sees it? Four texels about the point, weighed by where it lies among them.
     float kbFe = 0.0, kbFl = kbFine(kbN, kbFe);
@@ -1396,7 +1419,10 @@ iblIrradiance *= kbSky;
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 radiance *= mix(1.0, kbSky * (0.4 + 0.6 * kbLit), min(1.0, kbPLK.x) * kbPLK.w);
-#endif`);
+#endif`)
+    // The haze takes the sun's colour looking towards it, and is the sky's own looking away
+    // (docs/156): the far end of a street is gold into a low sun and blue with it behind you.
+    .replace("#include <fog_fragment>", PROXY_LIGHT.haze);
 };
 //: Photographed surfaces near you (docs/51-near-ring-people-and-surfaces.md). Four materials --
 //: asphalt, concrete, wood and painted wood -- each have one photograph (docs/textures/near/,

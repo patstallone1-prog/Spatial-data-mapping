@@ -30,8 +30,10 @@ struct KERBSIDEWORLD_API FKerbsideWeatherLook
 };
 
 /**
- * Epic's Celestial Vault sky -- sun, moon, stars, atmosphere, volumetric clouds -- on San
- * Francisco's wall clock (ICU's America/Los_Angeles, the date's own daylight saving), with
+ * Epic's Celestial Vault sky -- sun, moon, stars, atmosphere, volumetric clouds -- on the city's
+ * game clock (KerbsideDaylight.h: a day in 72 real minutes, two thirds of it light, the same hour
+ * in every copy of the city) or, with -KerbsideClock=live, San Francisco's wall clock (ICU's
+ * America/Los_Angeles, the date's own daylight saving), with
  * weather: sunny, fair-weather cumulus, partly cloudy, high cirrus, a mackerel sky, overcast,
  * fog, drizzle, rain and a storm, and a wind that moves the clouds, bends
  * the rain and stirs anything that listens to wind sources. Changing either blends over
@@ -50,6 +52,18 @@ class KERBSIDEWORLD_API AKerbsideCelestialSky : public ACelestialVaultDaySequenc
 public:
     AKerbsideCelestialSky(const FObjectInitializer& Init = FObjectInitializer::Get());
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky") bool bLiveClock = true;
+    /** The city's own clock rather than the wall's. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky") bool bGameClock = true;
+    /** The sky held at an hour (0-24) of the clock's own date; below 0, it runs. -KerbsideHour= */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky") float HeldHour = -1.f;
+    /**
+     * The daylight's character (KerbsideDaylight.h, docs/156): how far the sun's colour, the sky's
+     * share, the haze and the picture's contrast follow it, 0 the plain physical sky. The sun's
+     * place is never touched, nor any material.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky", meta=(ClampMin="0", ClampMax="1")) float DaylightCharacter = 1.f;
+    /** Moonlight at the full, lux: above the real quarter of one, so an unlit street can be made out. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky", meta=(ClampMin="0")) float MoonLux = .9f;
     /** sunny, partly_cloudy, cloudy, fog or rain. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Sky") FName Weather = "partly_cloudy";
     /** Metres a second. San Francisco's afternoon sea breeze is four to nine. */
@@ -113,6 +127,9 @@ public:
     virtual void OnConstruction(const FTransform& Transform) override;
 private:
     void ShowLook(const FKerbsideWeatherLook& Look);
+    /** The light as the hour and the weather have it (each second, with the clock). */
+    void ShowDaylight(double UtcSeconds);
+    float SunDegrees() const;
     void ShowWind();
     void UpdateRain(float DeltaSeconds);
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CloudMaterial;
@@ -126,6 +143,7 @@ private:
     FKerbsideWeatherLook Current;
     FKerbsideWeatherLook Target;
     float ClockSeconds = 0.f;
+    int32 ClockShown = 0;
     float RainClock = 0.f;
     TArray<FVector> DropSeeds;      // x, y in [0,1) and a phase, per streak
     TArray<FTransform> DropTransforms;

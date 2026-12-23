@@ -736,6 +736,8 @@ function kbHostPassage(g, p) {
   return { ...p, x: g.ox + p.x * g.sx, y: p.y + (g.oy || 0), z: g.oz + p.z, ux: p.ux * s, nx: p.nx * s };
 }
 window.kerbsideGuestApi = {
+  // Its buildings as drawn, for what they hide (module 27, docs/sight.mjs).
+  sightBlockers: kbSightBlockers,
   // The kerb islands as laid (docs/98), x/z rings in this region's frame.
   islandShapes: () => (typeof KB_ISLAND_RINGS_LAID !== "undefined" ? KB_ISLAND_RINGS_LAID : []),
   // The bands of stalls down the middle of its streets (module 15 kbCentreParking, docs/135c).

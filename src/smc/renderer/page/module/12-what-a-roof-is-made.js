@@ -819,7 +819,7 @@ function shapedBuildingGeometry(feature, height) {
     // A roof or a courtyard on the outline itself keeps the building's own height: the lidar's
     // or the payload's, which the tag does not outrank.
     : [{ ...(spec.self || {}), outer: feature.points, holes: spec.holes, height_m: height }];
-  const caps = [], capUv = [], walls = [], wallUv = [];
+  const caps = [], capUv = [], walls = [], wallUv = [], solids = [];
   let top = 0;
   const local = (ring) => {
     const out = ring.map(([lon, lat]) => xy(lon, lat));
@@ -890,6 +890,8 @@ function shapedBuildingGeometry(feature, height) {
       const lo = Math.min(...s), hi = Math.max(...s);
       zAt = (p) => eave + roofH * (hi - (p[0] * dx + p[1] * dy)) / Math.max(hi - lo, 1e-6);
     }
+    // What of it stands from the ground up, and how high all round (docs/sight.mjs).
+    if (bottom < 0.05) solids.push({ ring: outer.map((p) => [p[0], -p[1]]), top: Math.min(...outer.map(zAt)) });
     for (const ring of [outer, ...holes]) {
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
@@ -956,7 +958,7 @@ function shapedBuildingGeometry(feature, height) {
   geometry.addGroup(0, caps.length / 3, 0);
   geometry.addGroup(caps.length / 3, walls.length / 3, 1);
   geometry.computeVertexNormals();
-  return { geometry, top };
+  return { geometry, top, solids };
 }
 
 //: Neighbours told apart (docs/84-buildings.md): the tint each building's walls were drawn in, by
@@ -1262,6 +1264,7 @@ function buildingMesh(feature) {
   const seed = Math.round((feature.points[0][0] * 1e5) + (feature.points[0][1] * 1e5) * 7919);
   // Runtime-only clearance extent, shared with the tree/house intersection cut.
   feature._treeClipBase=hillLift;feature._treeClipRoof=hillLift+height;
+  feature._solids=shaped ? shaped.solids : null;
   BUILDING_LIFT_M = hillLift;
   const archetype = placeArchetypeMesh(feature, seed);
   if (archetype) {

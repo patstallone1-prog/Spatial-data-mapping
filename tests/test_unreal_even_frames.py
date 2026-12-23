@@ -1,0 +1,80 @@
+"""The freeze report's reading of a trace, and Unreal's daylight against the app's (docs/156, 157)."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/unreal"))
+import freezes  # noqa: E402
+
+SOURCE = ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld"
+
+
+def row(thread, name, start, end, depth):
+    return {"ThreadName": thread, "TimerName": name, "StartTime": str(start), "EndTime": str(end), "Depth": str(depth)}
+
+
+def test_only_frames_over_the_limit_are_stops():
+    rows = [row("GameThread", freezes.FRAME, 0, 0.016, 0), row("GameThread", freezes.FRAME, 1, 1.2, 0), row("GameThread", "Other", 2, 3, 0)]
+    stops = freezes.frames_that_stopped(rows, 80)
+    assert [round(s["ms"]) for s in stops] == [200]
+
+
+def test_a_functions_own_time_is_without_what_it_called():
+    own = freezes.own_time([(0, 0.1, 0, "Tick"), (0.01, 0.09, 1, "AddToWorld"), (0.02, 0.05, 2, "Register")], 0, 0.1)
+    assert {k: round(v) for k, v in own.items()} == {"Tick": 20, "AddToWorld": 50, "Register": 30}
+
+
+def test_the_thread_that_was_busy_held_the_frame_and_waiting_is_not_work():
+    rows = [row("GameThread", freezes.FRAME, 0, 0.2, 0), row("GameThread", "GameThreadWaitForTask", 0.01, 0.19, 1),
+            row("RenderThread 1", "UploadTile", 0.0, 0.17, 0)]
+    told = freezes.explain({"start": 0, "end": 0.2, "ms": 200}, rows)
+    assert told["held_by"] == "RenderThread 1" and told["doing"] == "setting up the picture"
+    assert told["threads"]["RenderThread 1"]["functions"][0][0] == "UploadTile"
+    assert freezes.summary([told])["functions"][0]["what"] == "UploadTile"
+
+
+def test_a_frame_nothing_was_busy_in_was_the_machines():
+    told = freezes.explain({"start": 0, "end": 0.2, "ms": 200}, [row("GameThread", freezes.FRAME, 0, 0.01, 0)])
+    assert told["held_by"] is None and told["doing"] == "waiting on the machine"
+
+
+def test_unreals_daylight_is_the_apps():
+    cpp = (SOURCE / "Private/KerbsideDaylight.cpp").read_text()
+    keys = [[float(n) for n in re.findall(r"-?\d+\.\d*(?=f)", line)] for line in cpp.split("Keys[] = {")[1].split("};")[0].splitlines() if "{" in line]
+    said = subprocess.run(["node", "--input-type=module", "-e",
+                           "import {KEYS} from './docs/day-look.mjs'; import {CLOCK_SPEC,makeClock} from './docs/city/clock.mjs';"
+                           "const c=makeClock(CLOCK_SPEC);console.log(JSON.stringify({keys:KEYS.map(k=>[k.u,k.sun,k.kelvin,k.fill,k.exposure,...k.haze]),"
+                           "spec:CLOCK_SPEC,epoch:c.epoch}))"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    app = json.loads(said)
+    assert keys == app["keys"]
+    header = (SOURCE / "Public/KerbsideDaylight.h").read_text()
+    assert f"DayMinutes = {app['spec']['day_minutes']}.0, NightMinutes = {app['spec']['night_minutes']}.0" in header
+    assert f"Latitude = {app['spec']['lat']}, Longitude = {app['spec']['lon']}" in header
+    assert float(re.search(r"Epoch = ([\d.]+)", cpp)[1]) * 1000 == app["epoch"]
+
+
+def test_a_frames_budgets_are_set_and_nothing_blocks_on_a_tile():
+    import install_runtime
+    config = install_runtime.ENGINE_CONFIG
+    limits = {k: float(v) for k, v in re.findall(r"^(s\.[A-Za-z]*(?:TimeLimit|ExtraTime))=([\d.]+)$", config, re.M)}
+    assert len(limits) == 5 and all(v <= 2.5 for v in limits.values())
+    assert "wp.Runtime.BlockOnSlowStreaming=0" in config
+
+
+def test_the_city_has_three_levels_and_the_farthest_is_always_there():
+    import streaming_setup as s
+    assert s.PARENTS == {"buildings": "far"}
+    assert set(s.LAYER_SETTINGS) == set(s.LAYERS)
+    assert not s.LAYER_SETTINGS["far"]["is_spatially_loaded"] and not s.LAYER_SETTINGS["ground"]["is_spatially_loaded"]
+    command = s.hlod_build_command("/E", "/P.uproject", "/Game/M")
+    assert "-SetupHLODs" in command and "-BuildHLODs" in command
+
+
+def test_the_stand_ins_build_says_whether_it_finished():
+    import build_hlods
+    assert not build_hlods.outcome("LogWorldPartition: Error: no")["finished"]
+    assert build_hlods.outcome("LogInit: Display: Success - 0 error(s), 3 warning(s)")["finished"]

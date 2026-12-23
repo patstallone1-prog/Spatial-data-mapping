@@ -2,7 +2,9 @@
 #include "Misc/AutomationTest.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
+#include "KerbsideDaylight.h"
 #include "KerbsideFramePace.h"
+#include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
@@ -252,6 +254,71 @@ bool FKerbsideStreetLineSplit::RunTest(const FString& Parameters)
     TestTrue(TEXT("With road between"), Strokes[1].X - Strokes[0].Y > 900.0 && Strokes[2].X - Strokes[1].Y > 900.0);
     for (double Along = 0.0; Along <= 2600.0; Along += 100.0)
         TestTrue(TEXT("The straight stays straight"), FMath::Abs(Spline->GetLocationAtDistanceAlongSpline(Along, ESplineCoordinateSpace::Local).Y) < .5);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGameClockTest, "Kerbside.World.GameClock",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGameClockTest::RunTest(const FString& Parameters)
+{
+    // Real seconds and the game's, as docs/city/clock.mjs gives them.
+    const double Known[][2] = {
+        {1794643800.0, 1794675451.5},
+        {1794645000.0, 1794690713.1},
+        {1794646800.0, 1794729367.0},
+        {1794703200.0, 1795861275.6},
+    };
+    for (const auto& Row : Known)
+        TestTrue(TEXT("The app's time of day"), FMath::Abs(FKerbsideGameClock::Game(Row[0]) - Row[1]) < 2.0);
+    TestTrue(TEXT("Two thirds of it is day"), FMath::IsNearlyEqual(FKerbsideGameClock::DayMinutes / FKerbsideGameClock::NightMinutes, 2.0));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideDayLookTest, "Kerbside.World.DayLook",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideDayLookTest::RunTest(const FString& Parameters)
+{
+    const FKerbsideDayLook Morning = FKerbsideDayLook::At(0.f), Noon = FKerbsideDayLook::At(.45f), Evening = FKerbsideDayLook::At(.95f);
+    TestTrue(TEXT("Warm at either end of the day"), Morning.Kelvin < Noon.Kelvin - 1500.f && Evening.Kelvin < Morning.Kelvin);
+    TestTrue(TEXT("The sun strongest in the middle"), Noon.Sun > Morning.Sun && Noon.Sun > Evening.Sun);
+    float Last = Morning.Kelvin;
+    for (float U = 0.f; U <= 1.f; U += .005f)
+    {
+        const float Now = FKerbsideDayLook::At(U).Kelvin;
+        TestTrue(TEXT("Never a jump"), FMath::Abs(Now - Last) < 90.f);
+        Last = Now;
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideLookAheadTest, "Kerbside.World.LookAhead",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideLookAheadTest::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("Four seconds on at a walk"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(400, 0, 900), 4.f, 16000.f).Equals(FVector(1600, 0, 0), 1.f));
+    TestTrue(TEXT("No further than the furthest"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(9000, 0, 0), 4.f, 16000.f).Equals(FVector(16000, 0, 0), 1.f));
+    TArray<UKerbsideLookAhead::FPlace> Places;
+    for (float X = 0.f; X <= 30000.f; X += 1000.f) UKerbsideLookAhead::Remember(Places, FVector(X, 0, 0), 1.f, 6000.f, 90.f, 3);
+    TestEqual(TEXT("The last three places"), Places.Num(), 3);
+    TestTrue(TEXT("The nearest first"), Places[0].At.X > Places[1].At.X && Places[1].At.X > Places[2].At.X);
+    for (int32 I = 0; I < 100; ++I) UKerbsideLookAhead::Remember(Places, Places[0].At, 1.f, 6000.f, 90.f, 3);
+    TestEqual(TEXT("Those left are let go in time"), Places.Num(), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideStopCause, "Kerbside.World.StopCause",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideStopCause::RunTest(const FString& Parameters)
+{
+    FKerbsideStop Stop;
+    Stop.Ms = 200.f; Stop.GameMs = 180.f; Stop.TilesIn = 1;
+    TestEqual(TEXT("A tile"), Stop.Cause(), FString(TEXT("putting a tile in")));
+    Stop.GcMs = 120.f;
+    TestEqual(TEXT("Memory"), Stop.Cause(), FString(TEXT("clearing memory")));
+    Stop = FKerbsideStop(); Stop.Ms = 200.f; Stop.GameMs = 10.f; Stop.GpuMs = 20.f;
+    TestEqual(TEXT("Nothing of ours"), Stop.Cause(), FString(TEXT("waiting on the machine")));
+    Stop.RhiMs = 150.f; Stop.Shaders = 4;
+    TestEqual(TEXT("Shaders"), Stop.Cause(), FString(TEXT("making shaders")));
     return true;
 }
 #endif

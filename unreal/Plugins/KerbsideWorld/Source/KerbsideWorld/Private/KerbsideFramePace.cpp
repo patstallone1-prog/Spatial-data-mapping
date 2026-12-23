@@ -6,6 +6,11 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
+#include "PipelineStateCache.h"
+#include "ProfilingDebugging/MiscTrace.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
+#include "UObject/UObjectGlobals.h"
 #include "RHIGlobals.h"
 #include "RenderUtils.h"
 #include "Scalability.h"
@@ -36,6 +41,25 @@ namespace
             if (UKerbsideFramePace* Pace = World ? World->GetSubsystem<UKerbsideFramePace>() : nullptr)
                 Pace->Hold(Args.Num() ? FCString::Atoi(*Args[0]) : INDEX_NONE);
         }));
+    FAutoConsoleCommandWithWorldAndArgs StopsCommand(TEXT("KerbsideStops"),
+        TEXT("KerbsideStops: the frames that stopped so far, by what they were doing."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateStatic([](const TArray<FString>&, UWorld* World)
+        {
+            if (UKerbsideFramePace* Pace = World ? World->GetSubsystem<UKerbsideFramePace>() : nullptr)
+                UE_LOG(LogTemp, Display, TEXT("%s"), *Pace->StopsSoFar());
+        }));
+}
+
+FString FKerbsideStop::Cause() const
+{
+    // The part that took the frame first, then what that part was busy with.
+    if (GcMs > Ms * .3f) return TEXT("clearing memory");
+    const float Most = FMath::Max(FMath::Max(GameMs, RenderMs), FMath::Max(RhiMs, GpuMs));
+    if (Shaders > 0 && (Most == RhiMs || Most == RenderMs || Most < Ms * .5f)) return TEXT("making shaders");
+    if (Most < Ms * .5f) return TEXT("waiting on the machine");   // none of ours: the disk, memory, another program
+    if (Most == GpuMs) return TEXT("drawing");
+    if (Most == GameMs) return TilesIn > 0 ? TEXT("putting a tile in") : TilesOut > 0 ? TEXT("taking a tile out") : Loading > 0 ? TEXT("reading a tile") : TEXT("the game's own work");
+    return TilesIn > 0 || Loading > 0 ? TEXT("sending a tile to the graphics") : TEXT("setting up the picture");
 }
 
 int32 UKerbsideFramePace::NextStep(int32 Now, float MeanMs, float WantedMs, float SinceChange, int32 Floor)
@@ -61,6 +85,10 @@ void UKerbsideFramePace::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
     int32 Asked = INDEX_NONE;
+    GcBefore = FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddWeakLambda(this, [this]() { GcFrom = FPlatformTime::Seconds(); });
+    GcAfter = FCoreUObjectDelegates::GetPostGarbageCollect().AddWeakLambda(this, [this]() { GcMs += static_cast<float>((FPlatformTime::Seconds() - GcFrom) * 1000.0); });
+    TileIn = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* In) { if (In == GetWorld()) ++TilesIn; });
+    TileOut = FWorldDelegates::LevelRemovedFromWorld.AddWeakLambda(this, [this](ULevel*, UWorld* In) { if (In == GetWorld()) ++TilesOut; });
     if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideQuality="), Asked)) Hold(Asked);
     else Apply(FMath::Clamp(Step, 0, Steps - 1));
     UE_LOG(LogTemp, Display, TEXT("Kerbside pace: %s, Nanite %s"), *GRHIAdapterName, UseNanite(GMaxRHIShaderPlatform) ? TEXT("on") : TEXT("off"));
@@ -96,12 +124,59 @@ void UKerbsideFramePace::Apply(int32 At)
     UE_LOG(LogTemp, Display, TEXT("Kerbside pace: step %d (picture %.0f%%, light %d, shadows %d)"), At, To.Resolution, To.Light, To.Shadow);
 }
 
+void UKerbsideFramePace::Deinitialize()
+{
+    if (Stops.Num()) UE_LOG(LogTemp, Display, TEXT("%s"), *StopsSoFar());
+    FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(GcBefore);
+    FCoreUObjectDelegates::GetPostGarbageCollect().Remove(GcAfter);
+    FWorldDelegates::LevelAddedToWorld.Remove(TileIn);
+    FWorldDelegates::LevelRemovedFromWorld.Remove(TileOut);
+    Super::Deinitialize();
+}
+
+void UKerbsideFramePace::NoteFrame(float Seconds)
+{
+    Played += Seconds;
+    if (Seconds * 1000.f > StopMs)
+    {
+        FKerbsideStop Stop;
+        Stop.Ms = Seconds * 1000.f;
+        Stop.GameMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
+        Stop.RenderMs = FPlatformTime::ToMilliseconds(GRenderThreadTime);
+        Stop.RhiMs = FPlatformTime::ToMilliseconds(GRHIThreadTime);
+        Stop.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+        Stop.GcMs = GcMs; Stop.TilesIn = TilesIn; Stop.TilesOut = TilesOut;
+        Stop.Loading = IsAsyncLoading() ? GetNumAsyncPackages() : 0;
+        Stop.Shaders = PipelineStateCache::GetNumActivePipelinePrecompileTasks();
+        const FString Cause = Stop.Cause();
+        FCauseCount& Count = Stops.FindOrAdd(Cause);
+        ++Count.Times; Count.Ms += Stop.Ms; Count.Worst = FMath::Max(Count.Worst, Stop.Ms);
+        TRACE_BOOKMARK(TEXT("Kerbside stop %.0f ms: %s"), Stop.Ms, *Cause);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside stop: %.0f ms at %.1f s, %s (game %.0f, render %.0f, rhi %.0f, gpu %.0f, memory %.0f ms; %d reading, %d tiles in, %d out, %d shaders)"),
+               Stop.Ms, Played, *Cause, Stop.GameMs, Stop.RenderMs, Stop.RhiMs, Stop.GpuMs, Stop.GcMs, Stop.Loading, Stop.TilesIn, Stop.TilesOut, Stop.Shaders);
+    }
+    GcMs = 0.f; TilesIn = TilesOut = 0;
+}
+
+FString UKerbsideFramePace::StopsSoFar() const
+{
+    FString Out = FString::Printf(TEXT("Kerbside stops in %.0f s of play:"), Played);
+    if (!Stops.Num()) return Out + TEXT(" none");
+    TArray<FString> Causes;
+    Stops.GetKeys(Causes);
+    Causes.Sort([this](const FString& A, const FString& B) { return Stops[A].Ms > Stops[B].Ms; });
+    for (const FString& Cause : Causes)
+        Out += FString::Printf(TEXT(" %s %d times (%.0f ms in all, worst %.0f);"), *Cause, Stops[Cause].Times, Stops[Cause].Ms, Stops[Cause].Worst);
+    return Out;
+}
+
 void UKerbsideFramePace::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
     // (The world's own delta is capped and scaled: the time a frame really took.)
     const float Took = static_cast<float>(FApp::GetDeltaTime());
     SinceChange += Took;
+    NoteFrame(Took);
     // A change needs a moment before its frames are its own.
     if (Took > HitchSeconds) { ++Hitches; return; }
     if ((Settling += Took) < SettleSeconds) return;

@@ -1,0 +1,8 @@
+# The walk freezes.py takes (AKerbsideWalker's tour: name, x, y, yaw, pitch, arm, seconds, walk).
+# Stood still, then walks along the Marina's streets, across tile edges, and round to look back.
+still,-147500,-33000,250,-6,342,12,0
+along,-147500,-33000,180,-6,342,25,1
+back,-150500,-33000,0,-6,342,20,1
+north,-146300,-33300,270,-6,342,25,1
+turn,-146300,-36000,90,-6,342,10,0
+jump,-152000,-40000,180,-6,342,20,1

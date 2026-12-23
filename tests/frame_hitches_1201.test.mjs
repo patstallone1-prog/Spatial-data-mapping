@@ -170,7 +170,8 @@ test("the compile gate draws a few times a second, without working out the whole
   assert.match(gate, /scene\.matrixWorldAutoUpdate = false;/);
   assert.match(gate, /scene\.matrixWorldAutoUpdate = autoMatrices;/);
   assert.match(gate, /j\.object\.updateMatrixWorld\(true\)/);
-  assert.match(gate, /now - compileGateLights\.at > 2000/);
+  assert.match(gate, /const lights = kbSceneLights\(now\);/);
+  assert.match(js, /now - compileGateLights\.at > 2000/);
 });
 
 test("tables of one size in a room share their laid places", () => {

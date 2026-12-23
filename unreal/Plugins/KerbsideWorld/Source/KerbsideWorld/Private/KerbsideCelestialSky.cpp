@@ -1,8 +1,12 @@
 #include "KerbsideCelestialSky.h"
+#include "KerbsideDaylight.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
@@ -174,7 +178,9 @@ AKerbsideCelestialSky::AKerbsideCelestialSky(const FObjectInitializer& Init) : S
 void AKerbsideCelestialSky::SyncClock()
 {
     if (!bLiveClock) return;
-    const FDateTime UTC = FDateTime::UtcNow();
+    const FDateTime Real = FDateTime::UtcNow();
+    const FDateTime Start(1970, 1, 1);
+    const FDateTime UTC = bGameClock ? Start + FTimespan::FromSeconds(FKerbsideGameClock::Game((Real - Start).GetTotalSeconds())) : Real;
     const FString Text = FText::AsDateTime(UTC, TEXT("yyyy-MM-dd'T'HH:mm:ss"),
         TEXT("America/Los_Angeles"), FInternationalization::Get().GetCulture(TEXT("en-US"))).ToString();
     FDateTime Local;
@@ -183,7 +189,72 @@ void AKerbsideCelestialSky::SyncClock()
     Year = Local.GetYear(); Month = EMonth(Local.GetMonth()); Day = Local.GetDay();
     GMT_TimeZone = FMath::RoundToInt((Local - UTC).GetTotalHours());
     if (ChangedDate) Super::OnConstruction(GetActorTransform());
-    SetTimeOfDay(Local.GetHour() + Local.GetMinute()/60.f + Local.GetSecond()/3600.f);
+    const float Hour = Local.GetHour() + Local.GetMinute()/60.f + Local.GetSecond()/3600.f;
+    const float Shown = HeldHour >= 0.f ? FMath::Fmod(HeldHour, 24.f) : Hour;
+    SetTimeOfDay(Shown);
+    ShowDaylight((UTC - Start).GetTotalSeconds() + (Shown - Hour) * 3600.0);
+}
+
+float AKerbsideCelestialSky::SunDegrees() const
+{
+    return SunLightComponent ? FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-SunLightComponent->GetDirection().Z, -1.0, 1.0))) : 45.f;
+}
+
+void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
+{
+    const float K = FMath::Clamp(DaylightCharacter, 0.f, 1.f);
+    const FKerbsideDayLook Look = FKerbsideDayLook::At(FKerbsideGameClock::Daylight(UtcSeconds));
+    const float Up = SunDegrees();
+    // 1 with the sun up, 0 once it is well under: the night's share is the rest.
+    const float Day = FMath::SmoothStep(-6.f, 3.f, Up), Night = 1.f - FMath::SmoothStep(-12.f, -2.f, Up);
+    const float Overcast = FMath::Clamp(Current.CloudCoverage * Current.CloudDensity, 0.f, 1.f);
+    if (SunLightComponent)
+    {
+        // The atmosphere already reddens a low sun. This is the rest of the evening's warmth: a
+        // third of the look's colour, at most.
+        SunLightComponent->SetUseTemperature(true);
+        SunLightComponent->SetTemperature(FMath::Lerp(6500.f, FMath::Lerp(6500.f, Look.Kelvin, .34f), K));
+        SunLightIntensity = 120000.f * FMath::Lerp(1.f, Look.Sun / 2.55f, K * .5f);
+    }
+    // (The vault dims it by the moon's phase each time it turns the moon.)
+    MoonLightIntensity = MoonLux;
+    if (MoonLightComponent)
+    {
+        MoonLightComponent->SetUseTemperature(true);
+        MoonLightComponent->SetTemperature(FMath::Lerp(6500.f, 9000.f, K));
+    }
+    // The sky's own light in the shade: less of it than the sky gives, so shade has depth; under
+    // cloud, where there is nothing else, all of it.
+    if (SkyLightComponent) SkyLightComponent->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(Look.Fill / .78f * .88f, 1.f, FMath::Max(Overcast, 1.f - Day)), K));
+    // Distance: the air's own haze, a little nearer than the real 20 km city would show it, and
+    // more of it in the low light of morning and evening.
+    if (SkyAtmosphereComponent)
+        SkyAtmosphereComponent->SetAerialPespectiveViewDistanceScale(FMath::Lerp(1.f, 1.6f + 1.4f * (1.02f - FMath::Clamp(Look.Sun / 2.55f, 0.f, 1.f)) * Day, K));
+    if (GlobalPostProcessVolume)
+    {
+        FPostProcessSettings& Post = GlobalPostProcessVolume->Settings;
+        // The eye follows the light, slowly and not all the way: by night it stops where a street
+        // lamp's pool is bright and an unlit yard is dark, by day a shaded street stays shaded.
+        Post.bOverride_AutoExposureMinBrightness = Post.bOverride_AutoExposureMaxBrightness = true;
+        Post.AutoExposureMinBrightness = FMath::Lerp(1.2f, 9.f, Day);
+        Post.AutoExposureMaxBrightness = FMath::Lerp(5.f, 14.5f, FMath::SmoothStep(-6.f, 12.f, Up));
+        Post.bOverride_AutoExposureSpeedUp = Post.bOverride_AutoExposureSpeedDown = true;
+        Post.AutoExposureSpeedUp = ClockShown > 5 ? 3.f : 100.f;
+        Post.AutoExposureSpeedDown = ClockShown > 5 ? 1.2f : 100.f;
+        Post.bOverride_AutoExposureBias = true;
+        Post.AutoExposureBias = FMath::Log2(FMath::Lerp(1.f, Look.Exposure / .94f, K * Day)) - .35f * K * Night;
+        // Contrast with the sun's height: a little more in the long light, none under cloud.
+        Post.bOverride_ColorContrast = Post.bOverride_ColorSaturation = true;
+        const float Low = Day * (1.f - FMath::SmoothStep(8.f, 35.f, Up)) * (1.f - Overcast);
+        const float Contrast = 1.f + K * (.03f + .05f * Low), Saturation = 1.f + K * .04f * Low - K * .08f * Night;
+        Post.ColorContrast = FVector4(Contrast, Contrast, Contrast, 1.f);
+        Post.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
+        // Corners, eaves and the undersides of balconies: the short-range shade Lumen leaves soft.
+        Post.bOverride_AmbientOcclusionIntensity = Post.bOverride_AmbientOcclusionRadius = true;
+        Post.AmbientOcclusionIntensity = FMath::Lerp(.5f, .72f, K);
+        Post.AmbientOcclusionRadius = 120.f;
+    }
+    ++ClockShown;
 }
 
 bool AKerbsideCelestialSky::SetWeather(FName NewWeather)
@@ -337,7 +408,14 @@ void AKerbsideCelestialSky::BeginPlay()
         Light->SetCastShadows(true);
         Light->bCastDeepShadow = true;
         Light->SetDynamicShadowCascades(4);
+        // What stands on the ground touches it: a short trace over the picture for the last
+        // centimetres the shadow map is too coarse for.
+        Light->ContactShadowLength = .03f;
+        Light->MarkRenderStateDirty();
     }
+    FString Clock;
+    if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideClock="), Clock)) bGameClock = !Clock.Equals(TEXT("live"), ESearchCase::IgnoreCase);
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideHour="), HeldHour);
     SyncClock();
     FString Named;
     if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideWeather="), Named)) Weather = FName(*Named);
@@ -463,6 +541,18 @@ namespace
             ForEachSky(World, [&](AKerbsideCelestialSky& Sky)
             {
                 Sky.SetWetness(Args.Num() ? FCString::Atof(*Args[0]) : (Sky.Wetness > .5f ? 0.f : 1.f));
+            });
+        }));
+
+    FAutoConsoleCommandWithWorldAndArgs HourCommand(
+        TEXT("Kerbside.Hour"),
+        TEXT("Kerbside.Hour <0..24>: hold the sky at that hour; with none, let it run again."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            ForEachSky(World, [&](AKerbsideCelestialSky& Sky)
+            {
+                Sky.HeldHour = Args.Num() ? FCString::Atof(*Args[0]) : -1.f;
+                Sky.SyncClock();
             });
         }));
 

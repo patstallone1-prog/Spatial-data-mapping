@@ -141,7 +141,9 @@ export const CLOUD_FRAGMENT = `uniform sampler2D map;uniform vec4 cover;uniform 
     vec3 lit=vec3(.97,.97,.95),under=vec3(.6,.64,.7);
     vec3 c=mix(lit,under,thick*(.75-.35*toward));
     float low=day*(1.-smoothstep(.05,.3,alt));
-    c=mix(c,c*vec3(1.08,.72,.5),low*.85);
+    // (Gold on the sun's side of the sky, mauve grey away from it.)
+    float side=pow(dot(normalize(d.xz+1e-5),normalize(sunDir.xz+1e-5))*.5+.5,2.);
+    c=mix(c,c*mix(vec3(.70,.70,.84),vec3(1.08,.72,.5),side),low*.85);
     // The silver lining: the edges of the cloud nearest the sun.
     c+=vec3(1.,.95,.85)*pow(max(0.,dot(d,sunDir)),10.)*a*(1.-a)*2.4*day;
     // By night the clouds are the night sky's blue-grey, lit from below by the city.
