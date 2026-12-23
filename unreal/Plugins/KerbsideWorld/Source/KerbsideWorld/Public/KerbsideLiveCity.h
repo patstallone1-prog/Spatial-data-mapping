@@ -254,7 +254,7 @@ private:
     TArray<int32> LensInstance;
     TArray<bool> LensOn;
     int32 Failures = 0, Launches = 0, MadeNow = 0;
-    bool bLaunched = false, bReading = false;
+    bool bLaunched = false, bReading = false, bEnded = false;
     FProcHandle Sidecar;
 
     void LoadAssets();

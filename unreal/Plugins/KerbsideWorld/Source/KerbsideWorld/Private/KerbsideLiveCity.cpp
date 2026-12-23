@@ -169,6 +169,7 @@ void AKerbsideLiveCity::BeginPlay()
 
 void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
 {
+    bEnded = true;
     if (Pending.IsValid())
     {
         Pending->OnProcessRequestComplete().Unbind();
@@ -285,7 +286,9 @@ void AKerbsideLiveCity::OnLive(FHttpRequestPtr Request, FHttpResponsePtr Respons
         AsyncTask(ENamedThreads::GameThread, [Self, Root = MoveTemp(Root), bRead]()
         {
             AKerbsideLiveCity* City = Self.Get();
-            if (!City || !City->GetWorld()) return;
+            // (Read while the game was being left, it came to a city already put away, and the game
+            // stopped with an error on its way out.)
+            if (!City || City->bEnded || !City->GetWorld()) return;
             City->bReading = false;
             if (!bRead) return;
             const double At = City->GetWorld()->GetRealTimeSeconds();
