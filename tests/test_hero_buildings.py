@@ -52,7 +52,15 @@ def test_heroes_stand_on_the_houses_they_replace_and_out_of_the_streets():
         assert over < max(3.0, 0.02 * whole.area), f"{h['id']} stands {over:.0f} m2 in a street"
 
 
+def test_a_turn_told_wrong_is_mended_and_one_a_little_off_is_left():
+    clear = [[[-8.75, 0.1], [1.35, 0.1], [1.35, -25.4], [-8.75, -25.4]]]
+    home = unary_union(place.outline(clear, 261, (-80, -980)))
+    turn, at = place.mended_turn(clear, 278, (-81, -983), home)
+    assert abs(turn - 261) <= 0.5 and abs(at[0] + 80) < 0.3 and abs(at[1] + 980) < 0.3
+    assert place.mended_turn(clear, 263, (-81, -983), home) == (263, (-81, -983))
+
+
 def test_the_list_still_to_convert_names_none_that_already_stands():
     ids = [r[0] for r in COME]
     assert len(ids) == len(set(ids)) and not set(ids) & {h["id"] for h in HEROES}
-    assert "gracecathedral" in ids and all(37 < lat < 38.3 and -123 < lon < -121.5 for _, _, lat, lon in COME)
+    assert "gracecathedral" in ids and all(37 < lat < 38.3 and -123 < lon < -121.5 for _, _, lat, lon, _ in COME)

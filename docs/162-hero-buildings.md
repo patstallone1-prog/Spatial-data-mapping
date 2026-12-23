@@ -12,7 +12,8 @@ houses that were generated there:
 * **Pacific Heights**: Temple Sherith Israel, Calvary Presbyterian Church, Swedenborgian Church, Flood Mansion on Broadway, Mrs. Doubtfire House, McElroy Octagon House, Haas-Lilienthal House, The Atherton House, Spreckels Mansion, Whittier Mansion, Bourn Mansion.
 * **Russian Hill**: National Maritime Museum, Terraces of Aquatic Park, West terrace of Aquatic Park, East speaker tower of Aquatic Park, East station of Aquatic Park, Lombard Street, Ghirardelli Square, The Buena Vista.
 
-**Still to come:** the 202 other Bay Area landmarks on the same list, `data/heroes-to-come.json`.
+**Still to come:** the 1,112 other Bay Area entries of the same lists, `data/heroes-to-come.json`
+(San Francisco about 300 of them; Berkeley, Oakland, Stanford, San Jose and the North Bay the rest).
 The nearest are Nob Hill's (Grace Cathedral, the Fairmont, the Cable Car Barn), the Haslett Warehouse
 and the **Palace of Fine Arts** -- converted already, but it stands across the edge of the corridor's
 own ground, so its half would hang over nothing until the Presidio's side is drawn.
@@ -24,10 +25,11 @@ own ground, so its half would hang over nothing until the Presidio's side is dra
    metal, glass, ...), its own colours, no pictures. `<id>.glb` near, `<id>-far.glb` a plainer one.
    Soot and rain marks that world washes over a wall as a see-through skin are left out: drawn solid
    they were black patches.
-2. **`tools/spawn-kit/place_heroes.py`** finds the houses each takes the place of, moves it onto the
-   footprint the city's map gives it (the Buena Vista stood 3.8 m out over Beach Street; the others
-   were within half a metre), finds how high its floor stands from the ground before its front, and
-   prints what is still in a road or on a neighbour. It writes `docs/heroes.json`.
+2. **`tools/spawn-kit/place_heroes.py`** finds the houses each takes the place of, sets it on the
+   footprint the city's map gives it, finds how high its floor stands from the ground before its
+   front, and prints what is still in a road or on a neighbour. Nearly all lay on their footprints as
+   told; the Buena Vista was turned 17.5 degrees wrong, out over Beach Street, and is turned back
+   (`mended_turn`). It writes `docs/heroes.json`.
 3. **The page** (module 25d) takes those houses out before anything is built (`takeHeroPlaces`, module
    00), so none of their doors, garages or rooms are left inside, and stands the hero's outline in the
    footprint index: solid, and clear of trees and lawns. Each finish wears Kerbside's own photographs
@@ -48,4 +50,4 @@ node tools/spawn-kit/landmark.mjs <the world's files> <rows.json> <out> [id ...]
 python tools/spawn-kit/place_heroes.py <rows.json> <out> --write
 ```
 
-Tests: `tests/hero_buildings.test.mjs`.
+Tests: `tests/hero_buildings.test.mjs`, `tests/test_hero_buildings.py` (on their footprints, out of the streets).

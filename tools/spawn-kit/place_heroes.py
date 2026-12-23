@@ -7,6 +7,7 @@ turn, level, clear: the outline it takes, in metres in its own frame). For each 
 
 * the houses it takes the place of: every building of the page's payload with a third of its
   footprint (or of the hero's outline) inside the hero's outline;
+* the turn, where the one told plainly does not lie on that footprint;
 * how far to move it so that it stands on the footprint the city's map gives that building, not
   across the pavement or in the road: the shift, of up to MOVE_MOST_M, that puts most of its
   outline inside the footprints it replaces;
@@ -35,6 +36,11 @@ MID = (-122.41975, 37.79775)
 PER_LON, PER_LAT = 87962.735, 111320.0
 MOVE_MOST_M = 4.0
 TAKES = 0.33
+#: A turn is mended only where it was plainly wrong: up to TURN_MOST_DEG, and only when the outline
+#: then fits the footprint this much better (the Buena Vista was told 8 degrees the wrong side of
+#: west, and stood across the corner into Beach Street).
+TURN_MOST_DEG = 25
+TURN_GAINS = 0.1
 #: Not a building: Lombard's flower beds, laid over the drawn street's own hill.
 DRAPED = {"lombard"}
 
@@ -69,6 +75,23 @@ def outline(clear, turn: float, at: tuple[float, float]) -> list[Polygon]:
         # (turn: clockwise as a bird sees it; x east, z south, so x' = x cos - z sin, z' = x sin + z cos)
         out.append(Polygon([(at[0] + x * c - z * s, at[1] + x * s + z * c) for x, z in ring]).buffer(0))
     return out
+
+
+def fits(a, b) -> float:
+    """How well one outline lies on another: what they share of what they cover together."""
+    return a.intersection(b).area / a.union(b).area if a.area and b.area else 0.0
+
+
+def mended_turn(clear, turn: float, at: tuple[float, float], home) -> tuple[float, tuple[float, float]]:
+    """The turn (and where the row's own point then stands) at which the outline lies on ``home``,
+    middle on middle; as told unless another fits TURN_GAINS better."""
+    def middled(t):
+        whole = unary_union(outline(clear, t, at))
+        move = (home.centroid.x - whole.centroid.x, home.centroid.y - whole.centroid.y)
+        return fits(translate(whole, *move), home), move
+    told = middled(turn)[0]
+    best, by, move = max((middled(turn + d / 2)[0] - 1e-4 * abs(d), d / 2, middled(turn + d / 2)[1]) for d in range(-2 * TURN_MOST_DEG, 2 * TURN_MOST_DEG + 1))
+    return (turn + by, (at[0] + move[0], at[1] + move[1])) if best > told + TURN_GAINS else (turn, at)
 
 
 class Terrain:
@@ -121,6 +144,12 @@ def main() -> int:
         move = (0.0, 0.0)
         if taken:
             home, best = unary_union([h[1] for h in taken]), -1.0
+            told_turn, told_at = turn, at
+            turn, at = mended_turn(r["clear"], turn, at, home)
+            if turn != told_turn:
+                print(f"{r['id']:18} turned {turn - told_turn:+.1f} and moved {at[0] - told_at[0]:.1f}, {at[1] - told_at[1]:.1f} to lie on its footprint")
+                rings = outline(r["clear"], turn, at)
+                whole = unary_union(rings)
             steps = [k * 0.5 for k in range(int(-MOVE_MOST_M * 2), int(MOVE_MOST_M * 2) + 1)]
             for dx in steps:
                 for dz in steps:
@@ -161,7 +190,7 @@ def main() -> int:
         by_level = told is not None and abs(told - g0) > LEVEL_TRUST_M
         print(f"{r['id']:18} takes {len(ids)} moved {move} {'LEVEL' if by_level else 'front'} told {told and round(told, 2)} ground front {g0:.2f} mid {gm:.2f} edge {min(edge):.1f}..{max(edge):.1f} road m2 {in_road:.0f} on neighbours {over[:3]} drives {[streets[i]["osm_id"] for i in drives]} solid {len(solid)}/{len(rings)} box y {report['box'][0][1]}..{report['box'][1][1]}")
         heroes.append({
-            "id": r["id"], "name": r["name"], "at": lonlat(*stood), "turn": turn, "move": list(move),
+            "id": r["id"], "name": r["name"], "at": lonlat(*stood), "turn": round(turn, 2), "move": [round(stood[0] - r["x"], 1), round(stood[1] - r["z"], 1)],
             "front": lonlat(*(front or stood)), "level_y": round(told, 2) if by_level else None,
             "rings": [[lonlat(*p) for p in list(ring.exterior.coords)[:-1]] for ring in solid],
             "drives": sorted(str(streets[i]["osm_id"]) for i in drives), "replaces": sorted(ids), "height_m": round(report["box"][1][1], 2), "neighbourhood": r.get("hood"),
