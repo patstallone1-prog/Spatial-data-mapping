@@ -305,8 +305,14 @@ void AKerbsideCelestialSky::ShowLook(const FKerbsideWeatherLook& Look)
         VolumetricCloudComponent->SetVisibility(Look.CloudCoverage > .01f);
         if (!CloudMaterial && VolumetricCloudComponent->GetMaterial())
         {
-            CloudMaterial = UMaterialInstanceDynamic::Create(VolumetricCloudComponent->GetMaterial(), this);
-            VolumetricCloudComponent->SetMaterial(CloudMaterial);
+            // (The vault may have made it a dynamic one already: that one is used. Made again from it,
+            // Unreal refused -- "not a valid parent" -- and the sky had no clouds in any weather.)
+            CloudMaterial = Cast<UMaterialInstanceDynamic>(VolumetricCloudComponent->GetMaterial());
+            if (!CloudMaterial)
+            {
+                CloudMaterial = UMaterialInstanceDynamic::Create(VolumetricCloudComponent->GetMaterial(), this);
+                VolumetricCloudComponent->SetMaterial(CloudMaterial);
+            }
         }
         if (CloudMaterial)
         {

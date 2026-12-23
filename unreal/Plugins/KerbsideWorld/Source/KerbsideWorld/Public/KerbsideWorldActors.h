@@ -106,6 +106,10 @@ public:
     static float SoleCm(const class USkeletalMesh* Body);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
+    /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
+     *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
+     *  the last ground they stood on if they ever get off the city. */
+    void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
@@ -157,6 +161,13 @@ private:
     /** Enter: into the car beside you (AKerbsideTraffic), or out of it (the app's Enter). */
     void UseVehicle();
     void Steer(float DeltaSeconds);
+    void KeepOnGround(float DeltaSeconds);
+    void StartAtHome();
+    /** How fast it is turning (degrees a second), for its feet (UKerbsideGaitAnim). */
+    float TurningNow = 0.f;
+    FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
+    float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
+    bool bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
@@ -208,7 +219,31 @@ class KERBSIDEWORLD_API AKerbsideHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
-    static TArray<FString> ControlLines();
+    static TArray<FString> ControlLines(bool bCars = false);
+};
+
+/**
+ * The end of the map: a wall nobody sees, a little inside the last street that was built, along
+ * every side of a tile with no tile beyond it (setup_world.py gives it the tiles). Walkers and cars
+ * stop at it; nothing seen, and no camera, does. (The web city holds you to its own area too.)
+ */
+UCLASS(Blueprintable)
+class KERBSIDEWORLD_API AKerbsideWorldEdge : public AActor
+{
+    GENERATED_BODY()
+public:
+    AKerbsideWorldEdge();
+    /** The built tiles' indices (x east, y south) and their size (cm). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") TArray<FIntPoint> Tiles;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") float TileCm = 25000.f;
+    /** How far inside the edge the wall stands, how thick and how high. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") float InsideCm = 400.f;
+    static constexpr float ThickCm = 200.f, HighCm = 60000.f;
+    /** The walls: a box each, centre and half size. Pure. */
+    static TArray<FBox> WallsFor(const TArray<FIntPoint>& Tiles, float TileCm, float InsideCm);
+    /** Whether a place is on the map, inside the walls. */
+    UFUNCTION(BlueprintPure, Category="Kerbside|Edge") bool Holds(const FVector2D& At) const;
+    virtual void BeginPlay() override;
 };
 
 UCLASS()

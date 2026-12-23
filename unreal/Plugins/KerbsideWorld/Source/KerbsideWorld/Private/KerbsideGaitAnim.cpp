@@ -30,6 +30,8 @@ FKerbsideGaitClips FKerbsideGaitClips::Beside(const USkeletalMesh* Mesh)
     Found.Idle = Clip(TEXT("Idle"));
     Found.Walk = Clip(TEXT("Walk"));
     Found.Run = Clip(TEXT("Run"));
+    Found.TurnLeft = Clip(TEXT("TurnLeft"));
+    Found.TurnRight = Clip(TEXT("TurnRight"));
     return Found;
 }
 
@@ -46,6 +48,11 @@ FKerbsideGaitWeights UKerbsideGaitAnim::WeightsFor(float SpeedCm)
     return W;
 }
 
+float UKerbsideGaitAnim::StepTurnFor(float SpeedCm, float TurningDegrees)
+{
+    return FMath::SmoothStep(20.f, 60.f, FMath::Abs(TurningDegrees)) * (1.f - FMath::SmoothStep(60.f, 110.f, SpeedCm));
+}
+
 void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
     FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
@@ -55,14 +62,26 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
     Walk = Gait->Clips.Walk;
     Run = Gait->Clips.Run ? Gait->Clips.Run.Get() : Gait->Clips.Walk.Get();
     Speed = Gait->Speed / FMath::Max(.1f, Gait->BodyScale);
+    TurnLeft = Gait->Clips.TurnLeft;
+    TurnRight = Gait->Clips.TurnRight;
+    Turning = Gait->Turning;
 }
 
 void FKerbsideGaitProxy::Update(float DeltaSeconds)
 {
     if (!Walk) return;
+    // Turning on the spot: the step turn comes in quickly and goes as the feet come together. A
+    // body without one steps the walk in place, at the pace the turn asks of its feet.
+    const float Turn = UKerbsideGaitAnim::StepTurnFor(Speed, Turning);
+    const bool bClips = TurnLeft && TurnRight;
+    if (Turn > .05f && bTurnRight != (Turning > 0.f) && TurnShown < .35f) { bTurnRight = Turning > 0.f; TurnTime = 0.f; }
+    const float Way = bTurnRight == (Turning > 0.f) ? Turn : 0.f;
+    TurnShown = FMath::FInterpConstantTo(TurnShown, bClips ? Way : 0.f, DeltaSeconds, Way > TurnShown ? 8.f : 5.f);
+    if (TurnShown > 0.f) TurnTime += DeltaSeconds * UKerbsideGaitAnim::StepTurnRate; else TurnTime = 0.f;
+    const float Asked = bClips ? Speed : FMath::Max(Speed, Turn * FMath::Min(90.f, FMath::DegreesToRadians(FMath::Abs(Turning)) * 25.f));
     // The pace shown follows the real one in about a sixth of a second: a start or a stop is a step
     // taken, not a cut.
-    Shown = FMath::FInterpTo(Shown, Speed, DeltaSeconds, 9.f);
+    Shown = FMath::FInterpTo(Shown, Asked, DeltaSeconds, 9.f);
     IdleTime += DeltaSeconds;
     const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown);
     // One stride for both, as a share of a clip: what the ground passing under the feet asks.
@@ -82,7 +101,18 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
     };
     const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown);
     const double IdleAt = FMath::Fmod(double(IdleTime), double(FMath::Max(.1f, Idle->GetPlayLength())));
-    if (W.Idle > .999f) { Sample(Idle, IdleAt, Output); return true; }
+    // The step turn over whatever is under it.
+    auto Finish = [&]()
+    {
+        const UAnimSequence* Round = bTurnRight ? TurnRight : TurnLeft;
+        if (!Round || TurnShown < .001f) return true;
+        FPoseContext Other(Output);
+        Sample(Round, FMath::Fmod(double(TurnTime), double(FMath::Max(.1f, Round->GetPlayLength()))), Other);
+        FAnimationPoseData Into(Output);
+        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - FMath::SmoothStep(0.f, 1.f, TurnShown));
+        return true;
+    };
+    if (W.Idle > .999f) { Sample(Idle, IdleAt, Output); return Finish(); }
     // The walk and the run first, then the idle under them; a clip with no share is not read.
     const float Running = W.Run / FMath::Max(KINDA_SMALL_NUMBER, W.Walk + W.Run);
     if (Running < .999f) Sample(Walk, Stride * Walk->GetPlayLength(), Output);
@@ -101,5 +131,5 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
         FAnimationPoseData Into(Output);
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - W.Idle);
     }
-    return true;
+    return Finish();
 }

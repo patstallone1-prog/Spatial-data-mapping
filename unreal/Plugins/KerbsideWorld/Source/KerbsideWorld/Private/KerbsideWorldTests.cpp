@@ -6,6 +6,7 @@
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideLiveCity.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -321,4 +322,62 @@ bool FKerbsideStopCause::RunTest(const FString& Parameters)
     TestEqual(TEXT("Shaders"), Stop.Cause(), FString(TEXT("making shaders")));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideNobodyIntoYou, "Kerbside.World.NobodyIntoYou",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideNobodyIntoYou::RunTest(const FString& Parameters)
+{
+    // Someone walking straight at you goes round, step by step, and gets past.
+    const FVector2D You(0.0, 0.0);
+    FVector2D At(-300.0, 4.0);
+    double Nearest = 1e9, Furthest = 0.0;
+    for (int32 I = 0; I < 400 && At.X < 200.0; ++I)
+    {
+        const FVector2D Way = (FVector2D(400.0, 4.0) - At).GetSafeNormal();
+        const FVector2D Next = AKerbsideLiveCity::StepRound(At, At + Way * 4.0, You, 60.f);
+        Furthest = FMath::Max(Furthest, (Next - At).Size());
+        At = Next;
+        Nearest = FMath::Min(Nearest, At.Size());
+    }
+    TestTrue(TEXT("Never into you"), Nearest >= 59.5);
+    TestTrue(TEXT("Past you"), At.X >= 200.0);
+    TestTrue(TEXT("At a walk, not a jump aside"), Furthest < 4.5);
+    TestTrue(TEXT("Clear of you, straight on"), AKerbsideLiveCity::StepRound(FVector2D(200, 0), FVector2D(210, 0), You, 60.f).Equals(FVector2D(210, 0)));
+    // A signal facing south (the page's yaw 0) is read by those driving north: bearing pi, the ninth of sixteen.
+    FString Ways;
+    for (int32 I = 0; I < 16; ++I) Ways += I == 8 ? TEXT("g") : TEXT("r");
+    TestTrue(TEXT("Green to the traffic it faces"), AKerbsideLiveCity::LensLit(Ways, 0.f, 2));
+    TestFalse(TEXT("Its red is out"), AKerbsideLiveCity::LensLit(Ways, 0.f, 0));
+    TestTrue(TEXT("Red to the others"), AKerbsideLiveCity::LensLit(Ways, PI, 0));
+    // Feet step round on the spot, and not on a curve at a walk.
+    TestTrue(TEXT("A turn on the spot is stepped"), UKerbsideGaitAnim::StepTurnFor(0.f, 270.f) > .99f);
+    TestEqual(TEXT("A curve is walked"), UKerbsideGaitAnim::StepTurnFor(400.f, 120.f), 0.f);
+    TestEqual(TEXT("Standing is standing"), UKerbsideGaitAnim::StepTurnFor(0.f, 0.f), 0.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWorldEdgeWalls, "Kerbside.World.EdgeOfTheMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
+{
+    // Three tiles in an L: walled all round, open between them.
+    const TArray<FIntPoint> Tiles = { {-2, 0}, {-1, 0}, {-1, 1} };
+    const TArray<FBox> Walls = AKerbsideWorldEdge::WallsFor(Tiles, 1000.f, 50.f);
+    TestEqual(TEXT("A wall for every side with nothing beyond"), Walls.Num(), 8);
+    auto Blocked = [&](FVector2D From, FVector2D To)
+    {
+        for (int32 I = 0; I <= 400; ++I) for (const FBox& W : Walls) if (W.IsInsideXY(FVector(FMath::Lerp(From, To, I / 400.0), 0.0))) return true;
+        return false;
+    };
+    TestTrue(TEXT("West"), Blocked({-1500, 500}, {-2500, 500}));
+    TestTrue(TEXT("South of the L's foot"), Blocked({-500, 1500}, {-500, 2500}));
+    TestTrue(TEXT("South of its arm"), Blocked({-1500, 500}, {-1500, 1500}));
+    TestFalse(TEXT("From tile to tile"), Blocked({-1500, 500}, {-500, 500}));
+    TestFalse(TEXT("And round the corner"), Blocked({-500, 500}, {-500, 1500}));
+    AKerbsideWorldEdge* Edge = NewObject<AKerbsideWorldEdge>();
+    Edge->Tiles = Tiles; Edge->TileCm = 1000.f; Edge->InsideCm = 50.f;
+    TestTrue(TEXT("Holds the middle"), Edge->Holds({-500, 1500}));
+    TestFalse(TEXT("Not beyond"), Edge->Holds({-1500, 1500}));
+    return true;
+}
+
 #endif

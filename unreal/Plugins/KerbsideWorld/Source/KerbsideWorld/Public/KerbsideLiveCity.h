@@ -39,6 +39,17 @@ struct FKerbsideLiveKindModel
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FName Model;
 };
 
+/** One lens of a traffic signal's head: where it is (world cm), the way it faces (the page's yaw,
+ *  radians: it faces (sin, cos) in x east, z south) and which it is (0 red, 1 amber, 2 green). */
+USTRUCT(BlueprintType)
+struct FKerbsideSignalLens
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FVector At = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PageYaw = 0.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 Lens = 0;
+};
+
 /** A shop of the city's record near the player (what a buy may name). */
 USTRUCT(BlueprintType)
 struct FKerbsideLiveShop
@@ -64,7 +75,7 @@ public:
 };
 
 /** One of the city's people as drawn: a roster character with the walker's animation, put where
- *  the sidecar says (no collision, no movement of its own). Pooled by AKerbsideLiveCity. */
+ *  the sidecar says (no movement of its own), solid to the player when near. Pooled by AKerbsideLiveCity. */
 UCLASS(NotPlaceable, Transient)
 class KERBSIDEWORLD_API AKerbsideLiveNpc : public ACharacter
 {
@@ -83,12 +94,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FKerbsideLiveCommandDone, const F
  * (docs/146-unreal-live-city.md), which this actor starts if it is not running and RepoPath (or the
  * repository two folders above the project) has it.
  *
- * Ten times a second it asks the sidecar where everyone is (GET /live?frame=ue) and eases each one
- * there: vehicles as pooled static mesh parts of the page's own models (paint as custom primitive
+ * Ten times a second it asks the sidecar where everyone is (GET /live?frame=ue) and draws each one
+ * a moment behind, between the two places it was given either side of then: vehicles as pooled static mesh parts of the page's own models (paint as custom primitive
  * data 0-2; lights as 3 head, 4 brake), people as pooled characters wearing the player roster's
- * meshes with the walker's animation driven by their speed. Twice a second it tells the sidecar
+ * meshes with the walker's animation driven by their speed. Ten times a second it tells the sidecar
  * where the player is (POST /command), so the city round them is the one kept and the drivers
- * brake for them. Ground height is traced here (the sidecar has none).
+ * brake for them and the people step round them; and nobody is drawn into the player whatever the
+ * sidecar says. Ground height is traced here (the sidecar has none), on the ground alone.
  */
 UCLASS(Config=Game, Blueprintable)
 class KERBSIDEWORLD_API AKerbsideLiveCity : public AActor
@@ -122,10 +134,33 @@ public:
     /** The app's crowd bodies face the other way from Epic's mannequins once imported. */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float CrowdYawOffset = -90.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxPeople = 300;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxVehicles = 150;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxVehicles = 200;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float VisibleRadiusCm = 40000.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PollSeconds = .1f;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PlayerSeconds = .5f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PlayerSeconds = .1f;
+
+    /** Every traffic signal lens of the city (live_city_setup.py, from the export), and what they are lit with. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideSignalLens> SignalLenses;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TSoftObjectPtr<class UMaterialInterface> SignalMaterial;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int32 SignalsLit = 0;
+
+    /** Whether an actor is ground to walk on: the importer's tag from docs/object-catalogue.json. */
+    static bool IsGround(const AActor* Actor);
+    /** The highest ground under (or a little over) a point: anything else in the way -- a car, a
+     *  roof, an awning, a planter -- is looked through. False where there is none (a tile not in yet). */
+    static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
+    /** What a signal lens shows to the traffic it faces: ``Ways`` is the junction's light by the
+     *  bearing the traffic travels, sixteen of them (the sidecar's lightsNear). */
+    static bool LensLit(const FString& Ways, float PageYaw, int32 Lens);
+    /** Where someone on their way from ``From`` to ``To`` gets to this frame, never within
+     *  ``Clear`` of ``You``: round, not through. */
+    static FVector2D StepRound(const FVector2D& From, const FVector2D& To, const FVector2D& You, float Clear);
+
+    /** Right outside the player's home, facing the street (world cm; its height not known), once the
+     *  sidecar has said: where they start and are put back. */
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bHasHome = false;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FVector HomeAt = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") float HomeYaw = 0.f;
 
     // ---- for the HUD ---------------------------------------------------------------------------
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bConnected = false;
@@ -157,16 +192,24 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
+    /** Where one was at a moment of the sidecar's. */
+    struct FSeen
+    {
+        double T = 0.0;
+        FVector At = FVector::ZeroVector;
+        float Yaw = 0.f, Pitch = 0.f, Roll = 0.f, Speed = 0.f, Turn = 0.f;
+        bool bMoving = false;
+    };
     struct FAgent
     {
         int32 Slot = INDEX_NONE;
-        FVector From = FVector::ZeroVector, To = FVector::ZeroVector;
-        float FromYaw = 0.f, ToYaw = 0.f, Speed = 0.f;
-        double T0 = 0.0;
-        bool bMoving = false, bSeen = false, bFirst = true;
+        TArray<FSeen, TInlineAllocator<4>> Seen;   // oldest first
+        FSeen Drawn;                                // as last drawn
+        bool bSeen = false, bFirst = true, bDrawn = false, bGround = false, bSolid = false;
         FName Model;
-        float GroundZ = 0.f;
+        float GroundZ = 0.f, GroundPitch = 0.f, GroundRoll = 0.f;
         FVector2D Traced = FVector2D(1e12, 1e12);
+        double TraceAgain = 0.0;
     };
     struct FCarSlot
     {
@@ -184,6 +227,8 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LoadedMeshes;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> CarParts;
     TMap<FName, float> YawOf;
+    /** Each model's own box (cm, all its parts): how long it stands on the road, and whether you are in its way. */
+    TMap<FName, FBox> BoxOf;
     TMap<FName, FName> ModelOfKind;
     UPROPERTY(Transient) TArray<TObjectPtr<USkeletalMesh>> Wearable;
     TArray<int32> WearableF, WearableM;
@@ -199,7 +244,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UClass> AnimClass = nullptr;
 
     TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Pending;
-    double LastPoll = -1e9, LastPlayer = -1e9, LastSnapshot = 0.0, Interval = .1, RetryAt = 0.0;
+    double LastPoll = -1e9, LastPlayer = -1e9, LastT = 0.0, ClockOffset = 0.0, Interval = .1, RetryAt = 0.0, LastDraw = 0.0;
+    /** The signals' lights: one component a colour, an instance a lens; which lens each is, and lit. */
+    UPROPERTY(Transient) TArray<TObjectPtr<class UInstancedStaticMeshComponent>> SignalLights;
+    TArray<int32> LensInstance;
+    TArray<bool> LensOn;
     int32 Failures = 0, Launches = 0, MadeNow = 0;
     bool bLaunched = false, bReading = false;
     FProcHandle Sidecar;
@@ -214,10 +263,16 @@ private:
     bool LaunchSidecar();
     FString FindRepo() const;
     FString FindNode() const;
-    float GroundAt(FAgent& Agent, const FVector& At);
+    /** Agent's ground under ``At`` (its GroundZ, and for a car its slope), looked for again as it goes. */
+    void GroundUnder(FAgent& Agent, const FVector& At, float Yaw, const FBox* Car, bool bNear, double Now);
+    void MakeSignals();
+    void LightSignals(const TSharedPtr<FJsonObject>& Root);
+    /** Where an agent is at ``T`` of the sidecar's clock. */
+    static FSeen Between(const FAgent& Agent, double T);
+    void SetSolid(FAgent& Agent, bool bSolid);
     int32 TakeCar(FName Model);
     void FreeCar(int32 Slot);
-    void Pace(int32 Slot, float SpeedCm);
+    void Pace(int32 Slot, float SpeedCm, float Turning);
     int32 TakeNpc(const TSharedPtr<FJsonObject>& Look);
     void FreeNpc(int32 Slot);
     void Draw(double Now);
