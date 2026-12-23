@@ -4144,19 +4144,22 @@ diffuseColor.rgb *= kbCloth;`);
     if (!at || at.yaw === null || car.active || car.riding || transit.ride || shop.place) return false;
     ctx.placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
     cityStart = { x: at.x, z: at.z };
+    // (And seen from where the house behind you is not in the way: module 32.)
+    if (!ctx.isFirstPerson?.()) globalThis.kerbsideOpeningShot?.(true);
     return true;
   }
   //: Come into the city: outside your home, where the page did not know it as it loaded (a new
   //: device, or a home you moved to elsewhere). Once for each set of books, and never once you have
   //: walked off.
-  let startedAs = null;
-  function startAtHome() {
+  let startedAs = null, strolled = 0, outSince = 0;
+  function startAtHome(now) {
+    if (ctx.enabled()) outSince ||= now;
     const books = `${online.state}:${myId}`;
-    if (startedAs === books || online.state === "connecting" || !cityStart || !self()?.home || ctx.cityMode?.() === false) return;
+    if (startedAs === books || online.state === "connecting" || !self()?.home || ctx.cityMode?.() === false) return;
     const at = homeSpot(), here = me();
     if (!at || at.yaw === null) return;
     startedAs = books;
-    if (Math.hypot(here.x - cityStart.x, here.z - cityStart.z) < 2 && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
+    if (strolled < 3 && (!outSince || now - outSince < 60_000) && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
   }
   //: How fast the bars let you walk: slowed when spent; Shift sprints while stamina lasts.
   function walkFactorNow() {
@@ -4197,6 +4200,7 @@ diffuseColor.rgb *= kbCloth;`);
     kickThings();
     climbPlay.noteSpeed(metres, dt);   // a jump carries on at the pace you were going
     if (!self() || !(metres > 0) || inWater()) return;   // (a swim is counted by swim)
+    strolled += metres;
     body.walked += Math.min(metres, dt * 2.6 * (body.sprinting ? R.vitals.stamina.sprint_factor : 1));
     if (body.sprinting) body.sprint += dt;
   }
@@ -9061,7 +9065,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepTaxi(dt);
     stepPatrol(dt, now);
     cityStart ||= { x: me().x, z: me().z };
-    startAtHome();
+    startAtHome(now);
     if (!court.active) police.frame(dt);
     court.frame(dt);
     // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
