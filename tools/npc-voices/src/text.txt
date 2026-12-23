@@ -173,7 +173,7 @@ m: {seconds} seconds then i gotta move, theres a bus behind me
 > Coming
 y: coming now
 r: run a little
-r: ok
+r: ok. red jacket? no. ok, waiting
 > Minute
 y: one more minute please
 r: ...ok. one

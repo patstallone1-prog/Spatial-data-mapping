@@ -56,6 +56,8 @@ def lint_owned(path: str) -> bool:
 
 
 RULES = [
+    # The people's script and its voices: built from tools/npc-voices into docs/city.
+    (["tools/npc-voices/**"], ["tests/npc_script.test.mjs"]),
     (["tools/build_city_interior_envelopes.mjs"], ["tests/city_interior_server.test.mjs"]),
     # What the buildings hide, checked on the real page; the freeze report and Unreal's daylight.
     (["tools/dev/sight_check.js"], ["tests/sight.test.mjs"]),

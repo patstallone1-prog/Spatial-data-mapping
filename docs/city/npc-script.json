@@ -2791,7 +2791,10 @@
       "id": "driver.here.coming",
       "word": "Coming",
       "you": [{"id": "xca9a81c", "t": "coming now"}],
-      "replies": [{"id": "xaa38416", "t": "run a little"}, {"id": "x70fba79", "t": "ok"}]
+      "replies": [
+       {"id": "xaa38416", "t": "run a little"},
+       {"id": "x713e7c6", "t": "ok. red jacket? no. ok, waiting"}
+      ]
      },
      {
       "id": "driver.here.minute",
