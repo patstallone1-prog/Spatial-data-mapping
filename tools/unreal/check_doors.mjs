@@ -1,10 +1,12 @@
 // Whether you could walk in at every door of an export, before Unreal is asked to try:
-//   node --max-old-space-size=6000 tools/unreal/check_doors.mjs <export dir> [--tile ix:iz] [--list]
+//   node --max-old-space-size=6000 tools/unreal/check_doors.mjs <export dir> [--tile ix:iz] [--list] [--write]
 // For each door that opens (doors/tile_x_z.json) a walker the size of Unreal's (AKerbsideWalker: a
 // capsule 0.32 m round, 1.75 m tall, that steps up 0.2 m) goes from the doorstep to a metre and a half
 // inside, through everything the import makes solid. Says what stood in the way, by surface, and
-// where there was no floor.
-import { existsSync, readFileSync } from "node:fs";
+// where there was no floor. The exporter runs it on each tile as it is written; ``--write`` settles
+// the doors of an export made before it did.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { archetypeOf } from "./ground_layers.mjs";
@@ -78,40 +80,60 @@ const rampTriangles = (door, ramp) => {
   return [{ surface: "ramp", a, b, c }, { surface: "ramp", a, b: c, c: d }];
 };
 
-//: One door walked in at. ``near``: [{surface, a, b, c}] about it. The walker goes straight in, at the
-//: middle of the doorway or as far to a side of it as there is room, up or down on what it stands on.
+//: One door walked in at. ``near``: [{surface, a, b, c}] about it. The walker starts on the doorstep and
+//: goes wherever there is room to stand (a tenth of a metre at a time), up or down by a step at most:
+//: in where it gets to the rooms' own floor, clear of the door (a gate: past it). Says else what
+//: was in the way of the straightest try, the furthest in.
 export function walkIn(door, near, W = WALKER) {
   const ramp = door.ramp === undefined ? rampFor(door, near) : door.ramp;
   if (ramp) near = [...near, ...rampTriangles(door, ramp)];
-  const room = Math.max(0, door.width / 2 - W.radius + 0.02);
-  let first = null;
-  for (let v = 0; v <= room + 1e-9; v += 0.08) for (const side of v ? [1, -1] : [1]) {
-    const got = straightIn(door, near, W, v * side);
-    if (got.ok) return { ...got, ramp };
-    first ||= got;
+  const [nx, nz] = door.into, y0 = door.at[1], D = 0.1, gate = door.kind === "gate", enough = gate ? 0.6 : 0.75;
+  const spot = (i, j) => [door.at[0] + nx * i * D - nz * j * D, door.at[2] + nz * i * D + nx * j * D];
+  // What a walker standing at (i, j) came to from ``from``: {feet} or {why}.
+  const stand = (i, j, from, first) => {
+    const [x, z] = spot(i, j), { y: floor, surface } = floorAt(near, x, z, from + W.step + 0.01);
+    if (floor < from - (first ? 1.2 : 0.5)) return { why: "no floor" };
+    for (const t of near) {     // over a step's height and under the head, nearer than the walker is round
+      if (t.surface === "ramp" || Math.min(t.a[1], t.b[1], t.c[1]) > floor + W.tall || Math.max(t.a[1], t.b[1], t.c[1]) < floor + W.step + 0.02) continue;
+      for (let y = floor + W.radius + W.step; y <= floor + W.tall - W.radius + 1e-9; y += 0.12)
+        if (pointTriangle2([x, y, z], t.a, t.b, t.c) < (W.radius - W.slack) ** 2) return { why: t.surface };
+    }
+    return { feet: floor, on: surface };
+  };
+  const seen = new Set(), queue = [];
+  let best = { why: "nowhere to stand at the door", at: -0.8 };
+  for (const j of [0, 1, -1, 2, -2, 3, -3]) {
+    const got = stand(-7, j, Math.max(y0, door.floor ?? y0), true);
+    if (got.why) { if (!j) best = { why: got.why, at: -0.7 }; continue; }
+    seen.add(`-7:${j}`); queue.push([-7, j, got.feet]);
   }
-  return { ...first, ramp };
-}
-function straightIn(door, near, W, aside) {
-  const [nx, nz] = door.into, x0 = door.at[0] - nz * aside, z0 = door.at[2] + nx * aside, y0 = door.at[1];
-  let feet = null, last = "";
-  const end = door.kind === "gate" ? 0.6 : 1.05;
-  for (let s = -0.75; s <= end + 1e-9; s += 0.15) {
-    const x = x0 + nx * s, z = z0 + nz * s, from = feet ?? Math.max(y0, door.floor ?? y0), at = +s.toFixed(2);
-    const { y: floor, surface } = floorAt(near, x, z, from + W.step + 0.01);
-    if (floor < from - (feet === null ? 1.2 : 0.5)) return { ok: false, why: "no floor", at };
-    feet = floor; last = surface;
-    // What is over a step's height and under the head, nearer than the walker is round.
-    for (const t of near) {
-      if (t.surface === "ramp" || Math.min(t.a[1], t.b[1], t.c[1]) > feet + W.tall || Math.max(t.a[1], t.b[1], t.c[1]) < feet + W.step + 0.02) continue;
-      for (let y = feet + W.radius + W.step; y <= feet + W.tall - W.radius + 1e-9; y += 0.12)
-        if (pointTriangle2([x, y, z], t.a, t.b, t.c) < (W.radius - W.slack) ** 2) return { ok: false, why: t.surface, at };
+  while (queue.length) {
+    const [i, j, feet] = queue.shift();
+    for (const [di, dj] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) {
+      const a = i + di, b = j + dj, k = `${a}:${b}`;
+      // (Through the doorway, not round it: outside, within its width.)
+      if (seen.has(k) || a < -8 || a > 16 || Math.abs(b) > (a <= 1 ? door.width / 2 / D : 14)) continue;
+      const got = stand(a, b, feet, false);
+      if (got.why) { if (a * D > best.at) best = { why: got.why, at: +(a * D).toFixed(2) }; continue; }
+      if (a * D >= enough - 1e-9 && (gate || got.on === "room_structure")) return { ok: true, why: got.on, at: +(a * D).toFixed(2), ramp };
+      if (a * D >= enough && a * D > best.at) best = { why: `on ${got.on}, not its rooms' floor`, at: +(a * D).toFixed(2) };
+      seen.add(k); queue.push([a, b, got.feet]);
     }
   }
-  // (In: standing on the rooms' own floor.)
-  return door.kind === "gate" || last === "room_structure" ? { ok: true, why: last, at: end } : { ok: false, why: `on ${last}, not its rooms' floor`, at: end };
+  return { ok: false, ...best, ramp };
 }
 
+//: What was found, put on the doors themselves: one nobody gets in at stays shut (state no_way).
+//: Returns how many are in each state.
+export function settle(found) {
+  const states = {};
+  for (const { door, ok, why, ramp } of found) {
+    if (ok === false) { door.state = "no_way"; door.why = why; }
+    if (ok && ramp) door.ramp = ramp;
+    states[door.state] = (states[door.state] || 0) + 1;
+  }
+  return states;
+}
 //: Every door of a tile (its doors file's ``data``) walked in at: [{door, ok, why, at, ramp}], ok null
 //: for one shut anyway. ``glb``, ``rooms``: the tile's two files.
 export function checkDoors(data, glb, rooms, catalogue) {
@@ -163,11 +185,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (only && `${tile.ix}:${tile.iz}` !== only) continue;
     if (!tile.doors) continue;
     const read = (part) => (part ? readFileSync(resolve(dir, part.file)) : null);
-    const got = checkDoors(JSON.parse(read(tile.doors).toString("utf8")), read(tile), read(tile.rooms), catalogue), why = {};
+    const data = JSON.parse(read(tile.doors).toString("utf8")), got = checkDoors(data, read(tile), read(tile.rooms), catalogue), why = {};
     for (const g of got) {
       const k = g.ok === null ? `shut: ${g.why}` : g.ok ? `walked in (${g.door.kind})` : `blocked (${g.door.kind}): ${g.why}`;
       why[k] = (why[k] || 0) + 1; total[k] = (total[k] || 0) + 1;
       if (process.argv.includes("--list") && g.ok === false) console.log("   ", g.door.id, g.door.kind, g.why, `at ${g.at} m`, g.door.at.join(","));
+    }
+    if (process.argv.includes("--write")) {
+      tile.doors.states = settle(got);
+      const text = JSON.stringify(data);
+      writeFileSync(resolve(dir, tile.doors.file), text);
+      tile.doors.sha256 = createHash("sha256").update(text).digest("hex");
+      tile.doors.leaves ||= Object.values(data.leaves).map((l) => l.file);
+      writeFileSync(named, JSON.stringify(manifest, null, 1));
     }
     console.log(`${tile.ix}:${tile.iz}`, JSON.stringify(why));
   }

@@ -46,7 +46,7 @@ import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
-import { checkDoors } from "./check_doors.mjs";
+import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
 
@@ -1152,7 +1152,7 @@ async function main() {
   }
   let doorsCut = 0;
   async function writeDoors(key, glb, roomsGlb) {
-    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {}, states = {};
+    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {};
     mkdirSync(resolve(OUT, "doors"), { recursive: true });
     for (const e of list) {
       const id = String(e.way.osm_id), R = e.exportRooms;
@@ -1168,11 +1168,7 @@ async function main() {
     if (!doors.length) return null;
     // Whether a walker the size of Unreal's gets in at each (check_doors.mjs): one that does not --
     // rooms laid across it, a stair with no floor at its head -- stays shut, and says so.
-    for (const { door, ok, why, ramp } of checkDoors({ rooms, doors }, glb, roomsGlb, catalogue)) {
-      if (ok === false) { door.state = "no_way"; door.why = why; }
-      if (ok && ramp) door.ramp = ramp;
-      states[door.state] = (states[door.state] || 0) + 1;
-    }
+    const states = settle(checkDoors({ rooms, doors }, glb, roomsGlb, catalogue));
     const text = JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up; yaw degrees, x towards z",
       basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
     const file = `doors/tile_${key.replace(":", "_")}.json`;
