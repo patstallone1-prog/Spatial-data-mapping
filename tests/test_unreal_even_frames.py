@@ -65,11 +65,18 @@ def test_a_frames_budgets_are_set_and_nothing_blocks_on_a_tile():
     assert "wp.Runtime.BlockOnSlowStreaming=0" in config
 
 
-def test_the_city_has_three_levels_and_the_farthest_is_always_there():
+def test_the_city_has_two_levels_and_the_far_one_is_always_there():
+    """In full near the player and one stand-in of the rest; a layer the map is not told of is
+    dropped at the build, and the map's own took everything instead (a second city in memory)."""
     import streaming_setup as s
-    assert s.PARENTS == {"buildings": "far"}
-    assert set(s.LAYER_SETTINGS) == set(s.LAYERS)
-    assert not s.LAYER_SETTINGS["far"]["is_spatially_loaded"] and not s.LAYER_SETTINGS["ground"]["is_spatially_loaded"]
+    assert set(s.LAYERS) == {"ground", "buildings", "trees"}
+    cell = float(re.search(r"CELL_M = (\d+)", (ROOT / "tools/unreal/cells.mjs").read_text())[1])
+    assert s.CELL_CM == cell * 100 and 1.5 * s.CELL_CM <= s.NEAR_CM <= 30000
+    source = (ROOT / "tools/unreal/streaming_setup.py").read_text()
+    assert 'set_editor_property("is_spatially_loaded", False)' in source and '"enable_auto_lod_generation", bool(kind)' in source
+    assert "streaming.set_up_map(" in (ROOT / "tools/unreal/setup_world.py").read_text()
+    cpp = (SOURCE / "Private/KerbsideStreaming.cpp").read_text()
+    assert "SetDefaultHLODLayer(nullptr)" in cpp and "bIsSpatiallyLoaded = false" in cpp and "*Navigation = nullptr" in cpp
     command = s.hlod_build_command("/E", "/P.uproject", "/Game/M")
     assert "-SetupHLODs" in command and "-BuildHLODs" in command
 

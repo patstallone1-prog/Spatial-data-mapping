@@ -496,6 +496,8 @@ def main() -> None:
     import surfaces_setup
     dresser = surfaces_setup.Surfaces(manifest)
     streaming = streaming_setup.Streaming()
+    if not opening:
+        streaming.set_up_map(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world())
     # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
     import cesium_setup
     import crowd_setup

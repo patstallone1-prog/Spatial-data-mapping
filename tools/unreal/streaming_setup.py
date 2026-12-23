@@ -1,16 +1,19 @@
 """World Partition and HLODs for the imported city: near detail streams, far stays as a stand-in.
 
 Before, the city map was one level: every tile's every mesh, collider and grass field loaded at
-once, near or not. A World Partition map loads the tiles round the player (its runtime grid) and
-draws a hierarchical LOD (HLOD) of the rest, built offline from the same meshes:
+once, near or not. A World Partition map loads the squares round the player (its runtime grid) in
+full and draws one stand-in (HLOD) of the rest, built offline from the same meshes and always there:
 
 * ground   -> HL_KerbsideGround, Instancing: the far ground is the ground meshes themselves
   (Nanite), still reading the ground RVT, so roads do not change colour where streaming ends;
-* buildings and structures -> HL_KerbsideBuildings, MeshApproximate: one merged, simplified
-  shell per cell with its materials baked, the large saving at a distance;
-* far off, those shells are merged again, coarser, into HL_KerbsideFar, always in memory;
+* buildings and structures -> HL_KerbsideBuildings, MeshApproximate: one small merged shell per
+  square with its colours baked into one picture;
 * trees    -> HL_KerbsideTrees, Instancing;
-* paint, furniture, fences and grass have no HLOD: near detail only.
+* paint, furniture, fences, rooms and grass have no stand-in: near detail only.
+
+There is no level between (the owner, 2026-12-23): what is near enough to see well is there in full.
+A stand-in the map's own settings do not name is dropped at the build and the map's default one takes
+its place, which was a second copy of the whole city, rooms and all: KerbsideStreaming.cpp names them.
 
 Always loaded: the sky, the ground RVT volumes, the wet-street decals, the player start; they are
 one per city, not per place. Build the HLODs after import with ``hlod_build_command`` (a separate
@@ -32,18 +35,16 @@ FOLDER = "/Game/KerbsideRuntime/HLOD"
 #: HLOD layer name -> its builder (unreal.HLODLayerType member).
 LAYERS = {"ground": ("HL_KerbsideGround", "INSTANCING"),
           "buildings": ("HL_KerbsideBuildings", "MESH_APPROXIMATE"),
-          "trees": ("HL_KerbsideTrees", "INSTANCING"),
-          "far": ("HL_KerbsideFar", "MESH_APPROXIMATE")}
-#: The three levels of the city, prepared once and only ever loaded (docs/157): in full round the
-#: player (the map's own runtime grid), the buildings' merged shells out to MEDIUM_CM, and past that
-#: a coarser one of the same shells that is always in memory, so there is something to see at once
-#: wherever the camera turns. The ground and the trees far off are the near ones' own meshes.
-MEDIUM_CM = 90000
-MEDIUM_CELL_CM = 25600
-LAYER_SETTINGS = {"buildings": {"is_spatially_loaded": True, "cell_size": MEDIUM_CELL_CM, "loading_range": float(MEDIUM_CM)},
-                  "ground": {"is_spatially_loaded": False}, "trees": {"is_spatially_loaded": False},
-                  "far": {"is_spatially_loaded": False}}
-PARENTS = {"buildings": "far"}
+          "trees": ("HL_KerbsideTrees", "INSTANCING")}
+#: The city in full: squares of the exporter's own (cells.mjs CELL_M), read in when they come within
+#: NEAR_CM of the player. Past it a pixel of the app's window is a quarter of a metre and more.
+CELL_CM = 12500
+NEAR_CM = 20000
+#: The far buildings: what a pixel at NEAR_CM can show, and no more. Voxels of 60 cm, a face kept
+#: where leaving it out would move the wall by 25 cm; one picture a square, 1024 on a side.
+FAR_SHELL = {"approximation_accuracy": .6, "geometric_deviation": .25, "clamp_voxel_dimension": 512,
+             "support_ray_tracing": False, "allow_distance_field": False}
+FAR_PICTURE_PX = 1024
 #: Actor labels the importer gives what stands in one place (setup_world, foliage_setup).
 STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots )?-?\d+,-?\d+")
 
@@ -107,14 +108,30 @@ def ensure_layers() -> dict:
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
-        for name_, value in LAYER_SETTINGS[kind].items():
-            layer.set_editor_property(name_, value)
+        layer.set_editor_property("is_spatially_loaded", False)
+        layer.set_editor_property("parent_layer", None)
+        if builder == "MESH_APPROXIMATE":
+            shape_far(layer)
         made[kind] = layer
-    for kind, parent in PARENTS.items():
-        made[kind].set_editor_property("parent_layer", made[parent])
     for layer in made.values():
         unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
     return made
+
+
+def shape_far(layer) -> None:
+    """A far square's shell and its one picture, as FAR_SHELL says."""
+    settings = layer.get_editor_property("hlod_builder_settings")
+    shell = settings.get_editor_property("mesh_approximation_settings")
+    for name, value in FAR_SHELL.items():
+        shell.set_editor_property(name, value)
+    picture = shell.get_editor_property("material_settings")
+    picture.set_editor_property("texture_sizing_type", unreal.TextureSizingType.USE_SINGLE_TEXTURE_SIZE)
+    picture.set_editor_property("texture_size", unreal.IntPoint(FAR_PICTURE_PX, FAR_PICTURE_PX))
+    # (Its colour is all that reads at that distance: no pictures of its bumps, shine or metal.)
+    for name in ("normal_map", "metallic_map", "roughness_map", "specular_map", "ambient_occlusion_map"):
+        picture.set_editor_property(name, False)
+    shell.set_editor_property("material_settings", picture)
+    settings.set_editor_property("mesh_approximation_settings", shell)
 
 
 class Streaming:
@@ -123,13 +140,24 @@ class Streaming:
         self.layers = ensure_layers() if self.on else {}
         self.counts = {"ground": 0, "buildings": 0, "trees": 0, "near_only": 0, "always_loaded": 0}
 
+    def set_up_map(self, world) -> None:
+        """The map's own settings, once, as it is made (KerbsideStreaming.cpp)."""
+        if not self.on:
+            return
+        library = unreal.KerbsideStreamingLibrary
+        if not library.set_up_city(world, CELL_CM, NEAR_CM, list(self.layers.values())):
+            raise RuntimeError("The new map's streaming could not be set up")
+        self.said = library.describe_city(world)
+        unreal.log(f"Kerbside streaming: {self.said}")
+
     def assign(self, actor, archetype_ids: list[str], layer: str | None, near_only: bool = False) -> None:
         """``near_only``: never in a far stand-in (a house's rooms are not part of its outside)."""
         if not self.on:
             return
         kind = None if near_only else hlod_kind(archetype_ids, layer)
-        if kind:
-            actor.set_editor_property("hlod_layer", self.layers[kind])
+        # (Said of the near-only ones too: an actor told nothing is given the map's own stand-in.)
+        actor.set_editor_property("hlod_layer", self.layers[kind] if kind else None)
+        actor.set_editor_property("enable_auto_lod_generation", bool(kind))
         self.counts[kind or "near_only"] += 1
 
     def finish(self, actors) -> None:
@@ -145,6 +173,7 @@ class Streaming:
         if not self.on:
             return {"world_partition": False}
         return {"world_partition": True, "hlod_layers": {k: v[0] for k, v in LAYERS.items()},
+                "near_cm": NEAR_CM, "cell_cm": CELL_CM,
                 "actors": self.counts, "hlods_built": False,
                 "hlod_build_command": hlod_build_command(engine_hint, project, level)}
 

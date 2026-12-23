@@ -1,0 +1,83 @@
+#include "KerbsideStreaming.h"
+
+#include "AI/NavigationSystemConfig.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "UObject/UnrealType.h"
+#include "WorldPartition/HLOD/HLODLayer.h"
+#include "WorldPartition/RuntimeHashSet/RuntimePartition.h"
+#include "WorldPartition/RuntimeHashSet/WorldPartitionRuntimeHashSet.h"
+#include "WorldPartition/WorldPartition.h"
+
+#if WITH_EDITOR
+namespace
+{
+/** A property's value by its name: these settings have no functions of their own, only the editor's panel. */
+template <typename T> T* Setting(UObject* Of, const TCHAR* Name)
+{
+    FProperty* Property = Of ? Of->GetClass()->FindPropertyByName(Name) : nullptr;
+    return Property && Property->GetElementSize() == sizeof(T) ? Property->ContainerPtrToValuePtr<T>(Of) : nullptr;
+}
+
+TArray<FRuntimePartitionDesc>* PartitionsOf(UWorld* World)
+{
+    UWorldPartition* Partition = World ? World->GetWorldPartition() : nullptr;
+    return Partition ? Setting<TArray<FRuntimePartitionDesc>>(Partition->RuntimeHash, TEXT("RuntimePartitions")) : nullptr;
+}
+}
+#endif
+
+bool UKerbsideStreamingLibrary::SetUpCity(UWorld* World, int32 CellCm, int32 RangeCm, const TArray<UHLODLayer*>& FarLayers)
+{
+#if WITH_EDITOR
+    TArray<FRuntimePartitionDesc>* Partitions = PartitionsOf(World);
+    if (!Partitions || Partitions->Num() != 1 || FarLayers.Contains(nullptr)) return false;
+    FRuntimePartitionDesc& City = (*Partitions)[0];
+    uint32* Cell = Setting<uint32>(City.MainLayer, TEXT("CellSize"));
+    // (The engine keeps this class to itself: asked for by name.)
+    UClass* Persistent = FindObject<UClass>(nullptr, TEXT("/Script/Engine.RuntimePartitionPersistent"));
+    if (!Cell || !Persistent) return false;
+    UWorldPartition* Partition = World->GetWorldPartition();
+    Partition->Modify(); Partition->RuntimeHash->Modify(); City.MainLayer->Modify();
+    *Cell = uint32(CellCm);
+    City.MainLayer->LoadingRange = RangeCm;
+    City.MainLayer->bBlockOnSlowStreaming = false;
+    // One stand-in setup, always loaded, of exactly these layers.
+    City.HLODSetups.Reset();
+    FRuntimePartitionHLODSetup& Far = City.HLODSetups.AddDefaulted_GetRef();
+    Far.PartitionLayer = NewObject<URuntimePartition>(Partition->RuntimeHash, Persistent);
+    Far.PartitionLayer->LoadingRange = 0;
+    Far.PartitionLayer->Name = NAME_None;
+    Far.PartitionLayer->bClientOnlyVisible = true;
+    Far.bIsSpatiallyLoaded = false;
+    for (UHLODLayer* Layer : FarLayers) Far.HLODLayers.Add(Layer);
+    Partition->SetDefaultHLODLayer(nullptr);
+    AWorldSettings* Settings = World->GetWorldSettings();
+    if (TObjectPtr<UNavigationSystemConfig>* Navigation = Setting<TObjectPtr<UNavigationSystemConfig>>(Settings, TEXT("NavigationSystemConfig")))
+    {
+        Settings->Modify();
+        *Navigation = nullptr;
+    }
+    World->MarkPackageDirty();
+    return true;
+#else
+    return false;
+#endif
+}
+
+FString UKerbsideStreamingLibrary::DescribeCity(UWorld* World)
+{
+#if WITH_EDITOR
+    const TArray<FRuntimePartitionDesc>* Partitions = PartitionsOf(World);
+    if (!Partitions || Partitions->Num() == 0) return FString();
+    const FRuntimePartitionDesc& City = (*Partitions)[0];
+    const uint32* Cell = Setting<uint32>(City.MainLayer, TEXT("CellSize"));
+    int32 Always = 0, Other = 0;
+    for (const FRuntimePartitionHLODSetup& Setup : City.HLODSetups) (Setup.bIsSpatiallyLoaded ? Other : Always) += Setup.HLODLayers.Num();
+    return FString::Printf(TEXT("cell %u range %d far %d other %d default %d navigation %d"), Cell ? *Cell : 0u,
+        City.MainLayer ? City.MainLayer->LoadingRange : 0, Always, Other, World->GetWorldPartition()->GetDefaultHLODLayer() ? 1 : 0,
+        World->GetWorldSettings()->GetNavigationSystemConfig() ? 1 : 0);
+#else
+    return FString();
+#endif
+}
