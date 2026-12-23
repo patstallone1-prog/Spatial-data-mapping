@@ -15,7 +15,7 @@ var garageDoors = (() => {
   group.userData.bayWide = true;
   const doorMats = new Map();
   const doorMat = (map) => {
-    if (!doorMats.has(map)) doorMats.set(map, new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : 0xb9b2a6, roughness: 0.78, metalness: 0,
+    if (!doorMats.has(map)) doorMats.set(map, new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : 0xb9b2a6, roughness: 0.78, metalness: 0, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
     return doorMats.get(map);
   };

@@ -822,11 +822,12 @@ function houseNumberMaterial(text) {
 //: The garage openings on one wall of a house (its footprint edge from ``a``, along ux, uz):
 //: wherever its building's wall was cut for one (garageFrameFor, cutGarageOpenings), the same
 //: rectangle -- along the wall, from the door's foot to its head.
-function garageCutsOnEdge(entry, a, ux, uz, length) {
+//: ``every`` with the doors that stand on their wall uncut (a building too shallow for a garage).
+function garageCutsOnEdge(entry, a, ux, uz, length, every = false) {
   const out = [];
   for (const g of entry.way.garages || []) {
     const f = typeof garageFrameFor === "function" ? garageFrameFor(g) : null;
-    if (!f || !(f.depth > 0)) continue;
+    if (!f || !(every || f.depth > 0)) continue;
     const cx = f.cx, cz = -f.cy;
     const u = (cx - a[0]) * ux + (cz - a[1]) * uz, off = (cx - a[0]) * -uz + (cz - a[1]) * ux;
     if (Math.abs(off) > 0.05 || u < 0 || u > length) continue;
@@ -852,7 +853,9 @@ function garageDoorDetail(id, frame) {
     const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw), ax = Math.cos(g.yaw), az = -Math.sin(g.yaw);
     const put = (along, up, out_m, w, h, d, material, uvRect = null) => {
       const geo = new THREE.BoxGeometry(w, h, d);
-      if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1])); }
+      if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1]));
+        // (Its back, corners 20-23, by the same picture as the sheet's back round it: turned about.)
+        for (let i = 20; i < 24; i += 1) uv.setX(i, uvRect[0] + uvRect[2] - uv.getX(i)); }
       const m = new THREE.Mesh(geo, material);
       m.position.set(g.x + ax * along + fx * out_m, base + up, g.z + az * along + fz * out_m);
       m.rotation.y = g.yaw;
@@ -862,15 +865,16 @@ function garageDoorDetail(id, frame) {
     for (const s of [-1, 1]) put(s * (g.w / 2 + jw / 2), g.h / 2, 0.01, jw, g.h + jw, 0.05, frame);
     put(0, g.h + jw / 2, 0.01, g.w + 2 * jw, jw, 0.05, frame);
     out = leaf;
-    put(0, 0.012, 0.012, g.w, 0.024, 0.03, HOUSE_FIXTURE_MATERIALS.dark);
+    put(0, 0.012, 0, g.w, 0.024, 0.054, HOUSE_FIXTURE_MATERIALS.dark);
     // The raised panels: the variant's grid (4 x 6 or 2 x 4), each a shallow box carrying its part
-    // of the door's own picture.
+    // of the door's own picture, as proud of its back as of its face: with their backs in the
+    // sheet's own plane the two were drawn through each other, from inside, in patches.
     if (g.map) {
       const [cols, rows] = g.variant === 5 ? [2, 4] : g.variant === 4 || g.variant === 0 ? [4, 6] : [0, 0];
       const mat = garagePanelMaterial(g.map);
       for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
         const u0 = c / cols + 0.06 / cols, u1 = (c + 1) / cols - 0.06 / cols, v0 = 1 - (r + 1) / rows + 0.06 / rows, v1 = 1 - r / rows - 0.06 / rows;
-        put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0.006, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.012, mat, [u0, v0, u1, v1]);
+        put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.024, mat, [u0, v0, u1, v1]);
       }
     }
     leaves.push({ key: g.key, leaf });
@@ -1211,10 +1215,13 @@ function buildHomeShell(entry) {
     if (D && doors.length) {
       const floorLines = [], step = homeStoreyHeight(entry, top - floor);
       for (let y = floor + step; y < top - 1.2; y += step) floorLines.push(y);
-      const cutsAll = [...cuts, ...windows, ...bays];
+      // (Clear of each garage and the surround round it: letter boxes, meters and downspouts were
+      // hung across the doors, laid out as if there were none.)
+      const garages = garageCutsOnEdge(entry, a, ux, uz, length, true).map((g) => ({ ...g, u: g.u - 0.13, w: g.w + 0.26, h: g.h + 0.18 }));
+      const cutsAll = [...cuts, ...windows, ...bays, ...garages];
       for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec), style, bottom }))
         group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "quoin" ? quoinMaterial() : styleTrim));
-      const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, raised: Math.max(0, floor - bottom),
+      const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, garages, raised: Math.max(0, floor - bottom),
         units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed, style || undefined);
       for (const b of fixtures) {
         if (b.kind === "number") {

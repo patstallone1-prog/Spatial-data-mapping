@@ -153,3 +153,12 @@ test("an entry is painted light: mostly whites and beiges, on some houses the ho
   assert.ok(own / n > 0.2 && own / n < 0.4, `${own / n}`);
   assert.ok(ENTRY_WHITES.includes(entryPaint(2, 0xdddddd)));
 });
+
+test("nothing is hung across a garage's door", () => {
+  // The Marina's house: a garage right beside the front door, a lot line the other side.
+  const garages = [{ u: 4.3, w: 2.9, v: -0.4, h: 2.9 }], door = { u: 3.1, w: 1, v: 0, h: 2.1 };
+  for (let seed = 1; seed < 60; seed += 1) for (const b of frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [door], garages, units: 2, number: "12", raised: 0.6 }, seed, houseStyle(seed)))
+    for (const g of garages) assert.ok(b.u + b.w / 2 <= g.u + 1e-9 || b.u - b.w / 2 >= g.u + g.w - 1e-9 || b.v - b.h / 2 >= g.v + g.h, `${b.kind} at ${b.u} (seed ${seed})`);
+  // The letter box goes to the door's other side, not away.
+  assert.ok(frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [door], garages }, 5).some((b) => b.kind === "mailbox" && b.u < door.u));
+});

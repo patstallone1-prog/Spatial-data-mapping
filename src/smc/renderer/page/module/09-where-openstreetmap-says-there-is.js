@@ -2553,7 +2553,9 @@ function garagePanel(opening, tint) {
     new THREE.PlaneGeometry(width, height),
     // Drawn in front of whatever lies on the wall behind it -- a facade photograph, a window
     // panel -- even where depth precision at a distance cannot tell a few centimetres apart.
-    new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.78, metalness: 0.0,
+    // From inside the garage it is the same door: a sheet drawn from the street only was open to
+    // the street from in there, with its raised panels hanging in the air.
+    new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.78, metalness: 0.0, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
   );
   // (Level, at the ground at its middle: the opening behind it is cut to the same rectangle.)

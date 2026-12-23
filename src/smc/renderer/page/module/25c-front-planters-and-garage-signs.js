@@ -210,7 +210,8 @@ function buildFrontPlanters() {
         // On the wall beside the door, or where that is too near a corner, on the door itself.
         const onDoor = planterHash(`${id}:${g.t}:door`) < 0.35;
         const u = onDoor ? side * fr.width * 0.22 : side * (fr.width / 2 + GARAGE_SURROUND.jamb_w + 0.08 + GARAGE_SIGNS.w / 2);
-        const v = onDoor ? -GARAGE_RECESS_M + 0.012 : 0.012;
+        // (Clear of the door's raised panels, 12 mm proud: at their own depth it was drawn through them.)
+        const v = onDoor ? -GARAGE_RECESS_M + 0.022 : 0.012;
         signs.push({ x: cx + ux * u + onx * v, y: y0 + Math.min(GARAGE_SIGNS.at_m, fr.height - 0.4), z: cz + uz * u + onz * v, yaw: Math.atan2(onx, onz), k });
         stats.signs += 1;
       }

@@ -578,6 +578,7 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         stats.rooms += 1; here += 1; stats.shops_with_rooms += 1; stats.city_shops = (stats.city_shops || 0) + 1;
         stats.pieces_left_out += roomBudget(city.group);
         e.exportRooms = { floor: city.floor, lights: city.lights };
+        R.clearOfGarages?.(e, city.group);
         cut(city.group, "room", tile);
       }
       if (e.exportBackdrop) {
@@ -590,6 +591,8 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
         if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
         e.exportRooms = { floor: e.interior.floorY ?? e.floorY, lights: (e.interior.lights || []).filter(Boolean).map((l) => Array.from(l, (v) => +v.toFixed(2))) };
+        // (Now every model is in: none of it through a garage's door.)
+        stats.pieces_off_garages = (stats.pieces_off_garages || 0) + (R.clearOfGarages?.(e, e.interior.group) || 0);
         cut(e.interior.group, "room", tile);
       }
     }

@@ -137,6 +137,14 @@ function dropStorefrontGarages(feature) {
   const onFront = new Set(garagesOnWall(feature, wall).map((g) => g.ref));
   feature.garages = feature.garages.filter((g) => !onFront.has(g)
     || ((g.cut_m || g.w || 0) >= STORE_GARAGE_MIN_CUT_M && wall.span >= STORE_GARAGE_MIN_WALL_M));
+  // And none where the shop front drawn for the building stands: its piers and signs crossed the door.
+  const plan = feature.garages.length && typeof storeExteriorFor === "function" ? storeExteriorFor(feature) : null;
+  if (!plan?.origin_lon_lat) return;
+  const [ox, oy] = xy(...plan.origin_lon_lat);
+  feature.garages = feature.garages.filter((g) => {
+    const f = garageFrameFor(g);
+    return !f || !(plan.facades || []).some((face) => GARAGE_OPENINGS.behindFront(f, [ox + face.a[0], oy + face.a[1]], [ox + face.b[0], oy + face.b[1]]));
+  });
 }
 
 function storefrontColour(tint, trade, seed) {

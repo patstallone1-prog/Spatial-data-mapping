@@ -1484,6 +1484,7 @@ function buildInterior(entry) {
   group.traverse((o) => { if (o.isMesh) o.renderOrder = entry.homeShell ? 0 : INTERIOR_ORDER; });
   group.userData = { surface: "interior", grade: "inferred", plan: plan.id, source: plan.src,
     attribution: (INTERIORS.sources[plan.src] || {}).attribution, storeys, stretch: [entry.fit[11], entry.fit[12]] };
+  clearRoomsOfGarages(entry, group);
   interiorGroup.add(group);
   const source = INTERIORS.sources[plan.src] || {};
   const floorSurface = (x, z) => (insideFootprint(entry, x, z) ? floorY : null);
@@ -1494,6 +1495,34 @@ function buildInterior(entry) {
     plan: `${plan.src === "resplan" ? "ResPlan dwelling" : "Swiss Dwellings building"} ${plan.id}${nx * ny > 1 ? ` ×${nx * ny}` : ""} (${source.license || ""})` };
   interiorsBuilt.add(entry);
   kbRoomsBackdrop(entry);
+}
+
+//: The house's rooms kept behind its garage doors (GARAGE_OPENINGS.clearOfGarages): a door stands
+//: GARAGE_RECESS_M back in its wall, and the rooms run to the wall's face. Each mesh is looked at
+//: once; what is loaded later (the furniture's models) when it is in: ``later``.
+const garageClearedMeshes = new WeakSet();
+function clearRoomsOfGarages(entry, group, later = [4000, 15000]) {
+  const frames = (entry.way.garages || []).map((g) => garageFrameFor(g)).filter((f) => f && f.depth > 0);
+  if (!frames.length || !group) return 0;
+  let n = 0;
+  root.updateWorldMatrix(true, false); group.updateWorldMatrix(true, true);
+  const home = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), box = new THREE.Box3();
+  const mids = frames.map((f) => ({ x: f.cx, z: -f.cy, r: f.width / 2 + 0.4, y0: f.base, y1: f.base + f.height }));
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry?.attributes?.position || garageClearedMeshes.has(o)) return;
+    garageClearedMeshes.add(o);
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    m.multiplyMatrices(home, o.matrixWorld);
+    box.copy(o.geometry.boundingBox).applyMatrix4(m);
+    if (!mids.some((d) => box.max.y > d.y0 && box.min.y < d.y1 && box.max.x > d.x - d.r && box.min.x < d.x + d.r && box.max.z > d.z - d.r && box.min.z < d.z + d.r)) return;
+    const got = GARAGE_OPENINGS.clearOfGarages(THREE, o.geometry, m.elements, frames);
+    if (!got) return;
+    // (A shared model's file stays as it is: this one mesh has a cut copy, its own.)
+    if (!o.userData.sharedInteriorAsset) o.geometry.dispose();
+    got.userData.garageCut = true; o.geometry = got; n += 1;
+  });
+  for (const ms of later) setTimeout(() => { if (entry.interior?.group === group) clearRoomsOfGarages(entry, group, []); }, ms);
+  return n;
 }
 
 //: The stand-in room a storefront has behind its glass (storefront-renderer.mjs drawBackdrop: a
@@ -1583,6 +1612,7 @@ function removeInterior(entry) {
   // Its own geometry, and the textures drawn for it alone (a shop's shelf labels, a menu board:
   // canvases, one per label) -- the shared furniture files and shared finishes stay.
   entry.interior.group.traverse((o) => {
+    if (o.geometry?.userData.garageCut) o.geometry.dispose();   // (a shared model's own cut copy)
     if (o.userData.sharedInteriorAsset) return;
     if (o.geometry) o.geometry.dispose();
     for (const m of o.material ? [].concat(o.material) : []) if (m?.map?.isCanvasTexture) m.map.dispose();
@@ -1606,6 +1636,7 @@ window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...inter
 //: or downloaded for the app has the rooms behind its windows the page has. (A shell folds its
 //: house's batched block away, which the exporter drops as zero-area triangles.)
 window.kerbsideRoomBuild = {
+  clearOfGarages: (e, group) => clearRoomsOfGarages(e, group, []),
   buildHomeShell, buildInterior, removeHomeShell, removeInterior, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
   // A shop's stand-in room behind its glass (storefront-renderer.mjs), hidden where its real room is shown.
   shopBackdrop: (e) => (typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(e.way)?.getObjectByName("store-backdrop") || null : null),
