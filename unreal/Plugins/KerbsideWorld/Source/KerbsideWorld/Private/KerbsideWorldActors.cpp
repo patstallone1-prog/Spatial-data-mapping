@@ -919,6 +919,9 @@ bool UKerbsideWorldLibrary::ConfigureWorldMesh(UStaticMesh* Mesh, bool BlocksPla
         }
     }
 #endif
+    // Nobody here finds their way by Unreal's navigation (the city's own routes are walked), and what
+    // each mesh kept for it was half a gigabyte on the streets loaded (docs/157, 2026-12-23).
+    Mesh->MarkAsNotHavingNavigationData();
     Mesh->CreateBodySetup();
     UBodySetup* Body = Mesh->GetBodySetup();
     if (!Body) return false;
