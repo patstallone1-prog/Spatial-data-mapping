@@ -81,7 +81,24 @@ def test_the_city_has_two_levels_and_the_far_one_is_always_there():
     assert "-SetupHLODs" in command and "-BuildHLODs" in command
 
 
+def test_the_far_city_is_made_by_our_own_builders_which_a_mac_has():
+    """Unreal's Mesh Approximate is built for Windows alone, and stops the build on a Mac."""
+    import streaming_setup as s
+    head = (SOURCE / "Public/KerbsideFar.h").read_text()
+    for layer in ("ground", "buildings"):
+        assert f"class KERBSIDEWORLD_API U{s.LAYERS[layer][1]} " in head
+    assert "MESH_APPROXIMATE" not in {builder for _, builder in s.LAYERS.values()}
+    cpp = (SOURCE / "Private/KerbsideFar.cpp").read_text()
+    assert f"{s.FOLDER}/{s.FAR_MATERIAL}.{s.FAR_MATERIAL}" in cpp
+    # One mesh, trimmed, with nothing in memory for physics, paths or distance fields.
+    for wanted in ("Nanite.TrimRelativeError = TrimFor(", "bGenerateMeshDistanceField = false", "MarkAsNotHavingNavigationData()",
+                   "bNeverNeedsCookedCollisionData = true"):
+        assert wanted in cpp
+    assert "Pane" in s.FAR_NIGHT and "Night" in s.FAR_NIGHT
+
+
 def test_the_stand_ins_build_says_whether_it_finished():
     import build_hlods
     assert not build_hlods.outcome("LogWorldPartition: Error: no")["finished"]
     assert build_hlods.outcome("LogInit: Display: Success - 0 error(s), 3 warning(s)")["finished"]
+    assert build_hlods.outcome("Display: [1 / 14] Building HLOD actor HL_KerbsideTrees/a...\nDisplay: [2 / 14] Building HLOD actor b...")["built"] == 2

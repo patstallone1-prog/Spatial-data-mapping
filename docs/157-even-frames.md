@@ -58,13 +58,19 @@ What was taken out of the frames (a walk through the Marina, 2026-12-22):
   longest stops (up to 32 s) were the disk.
 * **Two prepared levels, none between.** Everything within 200 m of the player is there in full, in
   squares of 125 m (`tools/unreal/cells.mjs`). Past that there is one stand-in that is always in
-  memory: a small merged shell for each square's buildings, with its colours in one picture, and the
-  far ground and trees. Stand-ins are made once, after an import, by `tools/unreal/build_hlods.py`,
+  memory: a small merged shell for each square's buildings in their own mean colours, its windows dark by
+  day and some of them lit by night, one trimmed mesh of its ground, and the far trees. Stand-ins are made once, after an import, by `tools/unreal/build_hlods.py`,
   and only ever loaded. Until that has been run there is nothing drawn past the loaded squares.
 * **What the levels were before 2026-12-23.** There were meant to be three, and there were none. A
   World Partition map drops a stand-in layer that its own settings do not name, and no one had told it
   of the city's. It used the new map's default one, for everything: 90 stand-ins that were each a full
   copy of a square, rooms and chairs too. The build ground to a halt on the seventh.
   `KerbsideStreaming.cpp` now writes the map's settings itself, and `DescribeCity` reads them back.
+* **Our own maker of the shells** (`UKerbsideFarBuilder`, `KerbsideFar.cpp`). Unreal's own, Mesh
+  Approximate, is built for Windows only: on a Mac it stops the build with a null pointer. Ours
+  merges a square's walls, roofs, shop fronts and panes into one Nanite mesh with one material
+  (`M_KerbsideFar`), leaves out window frames and anything finer than 20 cm, and gives each surface
+  the mean of its picture. The ground's (`UKerbsideFarGroundBuilder`) keeps its own materials, so a
+  road does not change colour where the near squares end. Neither has collision or a distance field.
 * **No pathfinding of Unreal's own.** The live city says where everybody goes. Unreal's navigation
   system kept a copy of every wall (484 MB) for paths nobody asked for, so the map has none.
